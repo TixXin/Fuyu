@@ -152,14 +152,11 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
         let _ = knock.send(());
     });
     let door = single::answer_the_door(&places, Arc::clone(&heard));
-    #[cfg(target_os = "macos")]
     if let Some(kept) = kept_from_the_old
         && let Err(error) = single::hear_the_old(kept, heard)
     {
         log::error!("an old version started later will not be answered: {error}");
     }
-    #[cfg(windows)]
-    let _until_the_end = kept_from_the_old;
     let shut = door.inspect_err(|error| log::error!("a second start will not be heard: {error}")).ok();
     if !wait.is_zero() {
         log::info!("waiting {wait:?} before it opens again");

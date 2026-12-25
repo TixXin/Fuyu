@@ -13,11 +13,8 @@ use std::{
     time::Duration,
 };
 
-use super::Handed;
-use crate::{
-    places::Places,
-    start::{self, Asks, Start, Why},
-};
+use super::{Handed, asks_of_the_old};
+use crate::{places::Places, start::Asks};
 
 const MAX_SOCKET_PATH: usize = 100;
 const OLD_SPEAKS_WITHIN: Duration = Duration::from_secs(5);
@@ -63,19 +60,12 @@ fn remove_left_behind(path: &Path) -> Result<()> {
     }
 }
 
-fn asks_of_the_old(said: &str) -> Option<Asks> {
-    let (from, words) = said.split_once("\0\0")?;
-    match start::read(words.split('\0').skip(1).map(str::to_owned), Path::new(from)) {
-        Start::Main { why: Why::Asked, asks, .. } => Some(asks),
-        _ => None,
-    }
-}
-
 fn hear_one(caller: UnixStream) -> Option<Asks> {
     drop(caller.set_read_timeout(Some(OLD_SPEAKS_WITHIN)));
     let mut said = String::new();
     caller.take(super::LONGEST).read_to_string(&mut said).ok()?;
-    asks_of_the_old(&said)
+    let (from, words) = said.split_once("\0\0")?;
+    asks_of_the_old(from, words.split('\0'))
 }
 
 pub fn hear_the_old(mut door: Kept, handed: Handed) -> Result<()> {

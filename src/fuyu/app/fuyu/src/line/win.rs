@@ -6,36 +6,105 @@ use std::{
 
 use windows::{
     Win32::{
-        Foundation::{ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_NO_DATA, ERROR_PIPE_CONNECTED, GetLastError, HANDLE},
+        Foundation::{ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_NO_DATA, ERROR_PIPE_CONNECTED, GetLastError, HANDLE, HWND, LPARAM, LRESULT, WPARAM},
         Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND, SECURITY_IDENTIFICATION},
+        System::DataExchange::COPYDATASTRUCT,
+        System::LibraryLoader::GetModuleHandleW,
         System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT},
         System::Threading::CreateMutexW,
-        UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow},
+        UI::WindowsAndMessaging::{
+            ASFW_ANY, AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA, GetMessageW, GetWindowLongPtrW, MSG, RegisterClassW,
+            SetWindowLongPtrW, WM_CLOSE, WM_COPYDATA, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+        },
     },
-    core::{HRESULT, HSTRING},
+    core::{HRESULT, HSTRING, PCWSTR},
 };
 
-use crate::places::Places;
+use super::{Handed, asks_of_the_old};
+use crate::{places::Places, start::Asks};
 
 const ROOM: u32 = 64 * 1024;
+const OLD_SPEAKS: usize = 1542;
 
 pub type OldName = String;
-pub type Kept = OwnedHandle;
+
+pub struct Kept {
+    name: OldName,
+    _mutex: OwnedHandle,
+}
 
 pub fn old_name(identity: &str) -> OldName {
-    format!("{identity}-sim")
+    identity.to_owned()
 }
 
 pub fn claim(name: &OldName) -> Result<Option<Kept>> {
-    let made = match unsafe { CreateMutexW(None, false, &HSTRING::from(name.as_str())) } {
-        Ok(made) => made,
+    let mutex = HSTRING::from(format!("{name}-sim"));
+    let (made, said) = unsafe { (CreateMutexW(None, false, &mutex), GetLastError()) };
+    let made = match made {
+        Ok(made) => unsafe { OwnedHandle::from_raw_handle(made.0) },
         Err(error) if error.code() == HRESULT::from_win32(ERROR_ACCESS_DENIED.0) => return Ok(None),
         Err(error) => return Err(error.into()),
     };
-    let was_there = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
-    let kept = unsafe { OwnedHandle::from_raw_handle(made.0) };
-    Ok((!was_there).then_some(kept))
+    Ok((said != ERROR_ALREADY_EXISTS).then(|| Kept { name: name.clone(), _mutex: made }))
 }
+
+fn window_of(name: &str) -> (HSTRING, HSTRING) {
+    (HSTRING::from(format!("{name}-sic")), HSTRING::from(format!("{name}-siw")))
+}
+
+fn asks_in(said: &[u8]) -> Option<Asks> {
+    let said = String::from_utf8_lossy(said);
+    let (from, words) = said.split('\0').next()?.split_once('|')?;
+    asks_of_the_old(from, words.split('|'))
+}
+
+unsafe extern "system" fn hear_one(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    match message {
+        WM_CLOSE => LRESULT(0),
+        WM_COPYDATA => {
+            let handed = unsafe { (GetWindowLongPtrW(window, GWLP_USERDATA) as *const Handed).as_ref() };
+            let said = unsafe { (l.0 as *const COPYDATASTRUCT).as_ref() };
+            if let (Some(handed), Some(said)) = (handed, said)
+                && said.dwData == OLD_SPEAKS
+                && !said.lpData.is_null()
+                && u64::from(said.cbData) <= super::LONGEST
+                && let Some(asks) = asks_in(unsafe { std::slice::from_raw_parts(said.lpData.cast::<u8>(), said.cbData as usize) })
+            {
+                handed(asks);
+            }
+            LRESULT(1)
+        }
+        _ => unsafe { DefWindowProcW(window, message, w, l) },
+    }
+}
+
+fn stand_at_the_window(kept: &Kept, handed: &Handed) -> Result<()> {
+    let (class, title) = window_of(&kept.name);
+    let mut message = MSG::default();
+    unsafe {
+        let instance = GetModuleHandleW(None)?;
+        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(hear_one), hInstance: instance.into(), lpszClassName: PCWSTR(class.as_ptr()), ..Default::default() });
+        let window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, &class, &title, WS_POPUP, 0, 0, 0, 0, None, None, Some(instance.into()), None)?;
+        SetWindowLongPtrW(window, GWLP_USERDATA, std::ptr::from_ref(handed) as isize);
+        while GetMessageW(&mut message, None, 0, 0).0 > 0 {
+            DispatchMessageW(&message);
+        }
+    }
+    Err(Error::last_os_error())
+}
+
+pub fn hear_the_old(kept: Kept, handed: Handed) -> Result<()> {
+    std::thread::Builder::new().name("old-door".into()).spawn(move || {
+        if let Err(error) = stand_at_the_window(&kept, &handed) {
+            log::error!("an old version started later will not be answered: {error}");
+        }
+    })?;
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "win/old_tests.rs"]
+mod old_tests;
 
 pub struct Door {
     name: HSTRING,

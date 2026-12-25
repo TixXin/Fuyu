@@ -6,13 +6,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{goodbye::Step, places::Places, start::Asks};
+use crate::{
+    goodbye::Step,
+    places::Places,
+    start::{self, Asks, Start, Why},
+};
 
 #[cfg_attr(windows, path = "line/win.rs")]
 #[cfg_attr(target_os = "macos", path = "line/mac.rs")]
 mod line;
 
-#[cfg(target_os = "macos")]
 pub use line::hear_the_old;
 
 const LONGEST: u64 = 256 * 1024;
@@ -77,6 +80,13 @@ pub fn wait_out_the_old(name: &line::OldName, patience: Duration) -> Old {
                 return Old::Gone(None);
             }
         }
+    }
+}
+
+fn asks_of_the_old<'a>(from: &str, words: impl Iterator<Item = &'a str>) -> Option<Asks> {
+    match start::read(words.skip(1).map(str::to_owned), Path::new(from)) {
+        Start::Main { why: Why::Asked, asks, .. } => Some(asks),
+        _ => None,
     }
 }
 
