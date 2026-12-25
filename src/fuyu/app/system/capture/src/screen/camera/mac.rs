@@ -69,8 +69,10 @@ unsafe extern "C" {
     fn CFGetTypeID(object: Ref) -> usize;
     fn CFArrayGetCount(array: Ref) -> isize;
     fn CFArrayGetValueAtIndex(array: Ref, index: isize) -> Ref;
+    fn CFDictionaryGetTypeID() -> usize;
     fn CFDictionaryGetValue(dictionary: Ref, key: Ref) -> Ref;
-    fn CFNumberGetValue(number: Ref, kind: isize, value: *mut c_void) -> bool;
+    fn CFNumberGetTypeID() -> usize;
+    fn CFNumberGetValue(number: Ref, kind: isize, value: *mut c_void) -> u8;
     fn CFBooleanGetTypeID() -> usize;
     fn CFBooleanGetValue(boolean: Ref) -> u8;
 }
@@ -131,10 +133,20 @@ pub(super) fn draw_cg_image(
         Some((w, h)) if w > 0 && h > 0 => (w as usize, h as usize),
         _ => (raw_w, raw_h),
     };
+    let width_u32 = u32::try_from(width).map_err(|_| Error::invalid("the rectangle is too large"))?;
+    let height_u32 =
+        u32::try_from(height).map_err(|_| Error::invalid("the rectangle is too large"))?;
+    compose::check_size(width_u32, height_u32)?;
+    let pixels = width
+        .checked_mul(height)
+        .ok_or_else(|| Error::invalid("the rectangle is too large"))?;
+    let bytes = pixels
+        .checked_mul(4)
+        .ok_or_else(|| Error::invalid("the rectangle is too large"))?;
     let mut rgba = if opaque {
-        [0u8, 0, 0, 255].repeat(width * height)
+        [0u8, 0, 0, 255].repeat(pixels)
     } else {
-        vec![0u8; width * height * 4]
+        vec![0u8; bytes]
     };
     let space = srgb_space();
     let context = Owned(unsafe {
@@ -165,8 +177,8 @@ pub(super) fn draw_cg_image(
         compose::unpremultiply_rgba(&mut rgba);
     }
     Ok(Picture {
-        width: width as u32,
-        height: height as u32,
+        width: width_u32,
+        height: height_u32,
         rgba,
     })
 }
@@ -194,20 +206,20 @@ pub(super) struct WindowEntry {
 
 pub(super) fn number_i64(dictionary: Ref, key: Ref) -> Option<i64> {
     let value = unsafe { CFDictionaryGetValue(dictionary, key) };
-    if value.is_null() {
+    if value.is_null() || unsafe { CFGetTypeID(value) != CFNumberGetTypeID() } {
         return None;
     }
     let mut found = 0i64;
-    unsafe { CFNumberGetValue(value, INT64, (&raw mut found).cast()) }.then_some(found)
+    (unsafe { CFNumberGetValue(value, INT64, (&raw mut found).cast()) } != 0).then_some(found)
 }
 
 pub(super) fn number_f64(dictionary: Ref, key: Ref) -> Option<f64> {
     let value = unsafe { CFDictionaryGetValue(dictionary, key) };
-    if value.is_null() {
+    if value.is_null() || unsafe { CFGetTypeID(value) != CFNumberGetTypeID() } {
         return None;
     }
     let mut found = 0.0f64;
-    unsafe { CFNumberGetValue(value, FLOAT64, (&raw mut found).cast()) }.then_some(found)
+    (unsafe { CFNumberGetValue(value, FLOAT64, (&raw mut found).cast()) } != 0).then_some(found)
 }
 
 fn boolean(dictionary: Ref, key: Ref) -> Option<bool> {
@@ -227,6 +239,9 @@ pub(super) fn window_entries(list: u32, window: u32) -> Vec<WindowEntry> {
     (0..count)
         .filter_map(|index| {
             let entry = unsafe { CFArrayGetValueAtIndex(array.0, index) };
+            if entry.is_null() || unsafe { CFGetTypeID(entry) != CFDictionaryGetTypeID() } {
+                return None;
+            }
             let id = u32::try_from(number_i64(entry, unsafe { kCGWindowNumber })?).ok()?;
             let pid =
                 i32::try_from(number_i64(entry, unsafe { kCGWindowOwnerPID }).unwrap_or(0)).ok()?;
@@ -237,6 +252,7 @@ pub(super) fn window_entries(list: u32, window: u32) -> Vec<WindowEntry> {
             let bounds = unsafe { CFDictionaryGetValue(entry, kCGWindowBounds) };
             let mut area = CGRect::default();
             let read = !bounds.is_null()
+                && unsafe { CFGetTypeID(bounds) == CFDictionaryGetTypeID() }
                 && unsafe { CGRectMakeWithDictionaryRepresentation(bounds, &mut area) };
             read.then_some(WindowEntry {
                 id,
@@ -261,8 +277,8 @@ fn capture_planned(plan: &compose::RegionPlan) -> Result<Picture> {
     }
     let mut patches = Vec::with_capacity(plan.slices.len());
     for slice in &plan.slices {
-        let sampled = cg_capture_slice(slice.sample_rect, slice.sample_pixels)?;
-        let cut = compose::crop_slice(slice, sampled)?;
+        let sampled = cg_capture_slice(slice.sample_rect, slice.native_pixels)?;
+        let cut = compose::finish_slice(slice, sampled)?;
         patches.push((slice.canvas_pos, cut));
     }
     compose::finish_region(plan, patches)
@@ -270,7 +286,7 @@ fn capture_planned(plan: &compose::RegionPlan) -> Result<Picture> {
 
 impl Camera for System {
     fn region(&self, area: Rect) -> Result<Picture> {
-        let displays = mac::displays();
+        let displays = mac::display_geometries();
         let plan = compose::plan_region(area, &displays)?;
         allowed()?;
         capture_planned(&plan)
@@ -304,10 +320,10 @@ impl Camera for System {
             return Err(Error::failed("the window is minimized or hidden"));
         }
         allowed()?;
-        let displays = mac::displays();
+        let displays = mac::display_geometries();
         let scale = scale_for_window(bounds, &displays);
-        if let Some((area, picture)) = sck::capture_window(id, scale) {
-            return Ok((area.unwrap_or(bounds), picture));
+        if let Some(result) = sck::capture_window(id, scale, bounds) {
+            return result;
         }
         let image = Owned(unsafe {
             CGWindowListCreateImage(

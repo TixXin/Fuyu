@@ -1,6 +1,6 @@
 use std::{
     ffi::{CStr, c_char, c_void},
-    sync::mpsc,
+    sync::{OnceLock, mpsc},
     time::Duration,
 };
 
@@ -11,7 +11,7 @@ use super::{Changed, Monitors, Reader, overlap};
 
 const MAX_DISPLAYS: usize = 32;
 const DISPLAYS_POLL: Duration = Duration::from_secs(2);
-const MAIN_WAIT: Duration = Duration::from_millis(100);
+const MAIN_WAIT: Duration = Duration::from_millis(250);
 const LIBRARY: &CStr =
     c"/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices";
 
@@ -65,13 +65,18 @@ unsafe extern "C" {
 
 type Get = unsafe extern "C" fn(u32, *mut f32) -> i32;
 type Set = unsafe extern "C" fn(u32, f32) -> i32;
-type CanChange = unsafe extern "C" fn(u32) -> bool;
+type CanChange = unsafe extern "C" fn(u32) -> u8;
 
 #[derive(Clone, Copy)]
 struct ScreenFacts {
     id: u32,
     visible: CGRect,
     backing: f64,
+}
+
+struct NsScreens {
+    main_height: Option<f64>,
+    screens: Vec<ScreenFacts>,
 }
 
 fn sel(name: &CStr) -> Id {
@@ -167,11 +172,18 @@ fn send_rect(target: Id, name: &CStr) -> CGRect {
     out
 }
 
-fn read_ns_screens_on_main() -> Vec<ScreenFacts> {
+fn read_ns_screens_on_main() -> NsScreens {
     let pool = unsafe { objc_autoreleasePoolPush() };
     let class = unsafe { objc_getClass(c"NSScreen".as_ptr()) };
     let screens = send_id(class, c"screens");
     let count = send_usize(screens, c"count");
+    let main_height = if count > 0 {
+        let first = send_at(screens, c"objectAtIndex:", 0);
+        let height = send_rect(first, c"frame").height;
+        (height.is_finite() && height > 0.0).then_some(height)
+    } else {
+        None
+    };
     let str_class = unsafe { objc_getClass(c"NSString".as_ptr()) };
     let key = send_cstr(str_class, c"stringWithUTF8String:", c"NSScreenNumber".as_ptr());
     let mut found = Vec::with_capacity(count);
@@ -193,37 +205,63 @@ fn read_ns_screens_on_main() -> Vec<ScreenFacts> {
         });
     }
     unsafe { objc_autoreleasePoolPop(pool) };
-    found
+    NsScreens {
+        main_height,
+        screens: found,
+    }
 }
 
 unsafe extern "C" fn run_read_on_main(context: *mut c_void) {
-    let sender = unsafe { Box::from_raw(context.cast::<mpsc::SyncSender<Vec<ScreenFacts>>>()) };
+    let sender = unsafe { Box::from_raw(context.cast::<mpsc::SyncSender<NsScreens>>()) };
     let _ = sender.send(read_ns_screens_on_main());
 }
 
-fn ns_screens() -> Vec<ScreenFacts> {
+fn ns_screens() -> Option<NsScreens> {
     if unsafe { libc::pthread_main_np() } != 0 {
-        return read_ns_screens_on_main();
+        return Some(read_ns_screens_on_main());
     }
     if unsafe { NSApp }.is_null() {
-        return Vec::new();
+        return Some(NsScreens {
+            main_height: None,
+            screens: Vec::new(),
+        });
     }
     let (sender, receiver) = mpsc::sync_channel(1);
     let context = Box::into_raw(Box::new(sender)).cast::<c_void>();
     unsafe { dispatch_async_f(&raw const _dispatch_main_q, context, run_read_on_main) };
-    receiver.recv_timeout(MAIN_WAIT).unwrap_or_default()
+    receiver.recv_timeout(MAIN_WAIT).ok()
 }
 
 pub(crate) fn rect_from_cg(area: CGRect) -> Rect {
+    if !area.x.is_finite()
+        || !area.y.is_finite()
+        || !area.width.is_finite()
+        || !area.height.is_finite()
+    {
+        return Rect {
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 0,
+        };
+    }
     let x = area.x.round() as i32;
     let y = area.y.round() as i32;
+    if area.width <= 0.0 || area.height <= 0.0 {
+        return Rect {
+            x,
+            y,
+            width: 0,
+            height: 0,
+        };
+    }
     let right = (area.x + area.width).round() as i32;
     let bottom = (area.y + area.height).round() as i32;
     Rect {
         x,
         y,
-        width: (right - x).max(0),
-        height: (bottom - y).max(0),
+        width: right.saturating_sub(x).max(0),
+        height: bottom.saturating_sub(y).max(0),
     }
 }
 
@@ -250,7 +288,15 @@ pub(crate) fn scale_from_mode(
 }
 
 pub(crate) fn visible_to_cg(visible: CGRect, main_height: f64, bounds: Rect) -> Rect {
-    if visible.width <= 0.0 || visible.height <= 0.0 || main_height <= 0.0 {
+    if !visible.x.is_finite()
+        || !visible.y.is_finite()
+        || !visible.width.is_finite()
+        || !visible.height.is_finite()
+        || !main_height.is_finite()
+        || visible.width <= 0.0
+        || visible.height <= 0.0
+        || main_height <= 0.0
+    {
         return bounds;
     }
     let converted = rect_from_cg(CGRect {
@@ -287,14 +333,16 @@ fn display_scale(display: u32, bounds_width: f64, backing: Option<f64>) -> f32 {
     scale_from_mode(pixels, points, bounds_width, backing)
 }
 
-pub fn displays() -> Vec<Display> {
+fn collect_displays(facts: Option<&NsScreens>) -> Vec<Display> {
     let ids = active();
     if ids.is_empty() {
         return Vec::new();
     }
     let main_id = unsafe { CGMainDisplayID() };
-    let main_height = unsafe { CGDisplayBounds(main_id) }.height;
-    let facts = ns_screens();
+    let main_height = facts
+        .and_then(|ns| ns.main_height)
+        .unwrap_or_else(|| unsafe { CGDisplayBounds(main_id) }.height);
+    let screens = facts.map_or(&[][..], |ns| ns.screens.as_slice());
     ids.into_iter()
         .filter_map(|display| {
             let cg = unsafe { CGDisplayBounds(display) };
@@ -302,8 +350,9 @@ pub fn displays() -> Vec<Display> {
             if bounds.width <= 0 || bounds.height <= 0 {
                 return None;
             }
-            let screen = facts.iter().find(|entry| entry.id == display);
-            let work_area = screen.map_or(bounds, |entry| visible_to_cg(entry.visible, main_height, bounds));
+            let screen = screens.iter().find(|entry| entry.id == display);
+            let work_area =
+                screen.map_or(bounds, |entry| visible_to_cg(entry.visible, main_height, bounds));
             let scale = display_scale(display, cg.width, screen.map(|entry| entry.backing));
             Some(Display {
                 id: display.to_string(),
@@ -314,6 +363,15 @@ pub fn displays() -> Vec<Display> {
             })
         })
         .collect()
+}
+
+pub fn displays() -> Vec<Display> {
+    let facts = ns_screens();
+    collect_displays(facts.as_ref())
+}
+
+pub(crate) fn display_geometries() -> Vec<Display> {
+    collect_displays(None)
 }
 
 #[derive(Clone, Copy)]
@@ -330,19 +388,25 @@ fn symbol(library: *mut c_void, name: &CStr) -> Option<*mut c_void> {
 }
 
 fn load_symbols() -> Option<Symbols> {
-    let library = unsafe { libc::dlopen(LIBRARY.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };
-    if library.is_null() {
-        return None;
-    }
-    let get = symbol(library, c"DisplayServicesGetBrightness")?;
-    Some(Symbols {
-        get: unsafe { std::mem::transmute::<*mut c_void, Get>(get) },
-        set: symbol(library, c"DisplayServicesSetBrightness")
-            .map(|found| unsafe { std::mem::transmute::<*mut c_void, Set>(found) }),
-        can_change: symbol(library, c"DisplayServicesCanChangeBrightness")
-            .map(|found| unsafe { std::mem::transmute::<*mut c_void, CanChange>(found) }),
-        changed: symbol(library, c"DisplayServicesBrightnessChanged")
-            .map(|found| unsafe { std::mem::transmute::<*mut c_void, Set>(found) }),
+    static SYMBOLS: OnceLock<Option<Symbols>> = OnceLock::new();
+    *SYMBOLS.get_or_init(|| {
+        let library = unsafe { libc::dlopen(LIBRARY.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };
+        if library.is_null() {
+            return None;
+        }
+        let Some(get) = symbol(library, c"DisplayServicesGetBrightness") else {
+            unsafe { libc::dlclose(library) };
+            return None;
+        };
+        Some(Symbols {
+            get: unsafe { std::mem::transmute::<*mut c_void, Get>(get) },
+            set: symbol(library, c"DisplayServicesSetBrightness")
+                .map(|found| unsafe { std::mem::transmute::<*mut c_void, Set>(found) }),
+            can_change: symbol(library, c"DisplayServicesCanChangeBrightness")
+                .map(|found| unsafe { std::mem::transmute::<*mut c_void, CanChange>(found) }),
+            changed: symbol(library, c"DisplayServicesBrightnessChanged")
+                .map(|found| unsafe { std::mem::transmute::<*mut c_void, Set>(found) }),
+        })
     })
 }
 
@@ -357,7 +421,7 @@ impl Symbols {
         self.set.is_some()
             && self
                 .can_change
-                .is_none_or(|can_change| unsafe { can_change(display) })
+                .is_none_or(|can_change| unsafe { can_change(display) != 0 })
     }
 
     fn read(&self, display: u32) -> Result<Brightness> {
@@ -375,6 +439,9 @@ impl Symbols {
     }
 
     fn write(&self, display: u32, level: f32) -> Result<()> {
+        if !level.is_finite() {
+            return Err(Error::invalid("the brightness is not a number"));
+        }
         let refused = || Error::unsupported("this display does not accept a brightness change");
         if !self.can_set(display) {
             return Err(refused());
@@ -393,7 +460,7 @@ impl Symbols {
 }
 
 fn unsupported_panel() -> Error {
-    Error::unsupported("only a built-in display's brightness can be read")
+    Error::unsupported("only a built-in display's brightness is supported")
 }
 
 pub struct System {
@@ -423,7 +490,10 @@ impl Monitors for System {
     fn watch_displays(&self, changed: Changed) -> Result<Subscription> {
         let mut last = displays();
         Ok(self.poller.add(DISPLAYS_POLL, move || {
-            let now = displays();
+            let Some(facts) = ns_screens() else {
+                return Some(DISPLAYS_POLL);
+            };
+            let now = collect_displays(Some(&facts));
             if now != last {
                 last = now;
                 changed();

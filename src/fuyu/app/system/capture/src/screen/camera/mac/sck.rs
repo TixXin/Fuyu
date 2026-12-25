@@ -1,9 +1,10 @@
 use std::{
     ffi::{CStr, c_char, c_void},
-    sync::{Mutex, PoisonError, mpsc},
+    sync::{Mutex, OnceLock, PoisonError, mpsc},
     time::Duration,
 };
 
+use app_system_base::Result;
 use block2::RcBlock;
 use fuyu_system_capture::screen::Rect;
 
@@ -148,11 +149,82 @@ fn class(name: &CStr) -> Option<Id> {
 }
 
 fn load_framework() -> bool {
-    if class(c"SCScreenshotManager").is_some() {
-        return true;
+    static LOADED: OnceLock<bool> = OnceLock::new();
+    *LOADED.get_or_init(|| {
+        if class(c"SCScreenshotManager").is_some() {
+            return true;
+        }
+        let handle = unsafe { libc::dlopen(FRAMEWORK.as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL) };
+        if handle.is_null() {
+            return false;
+        }
+        if class(c"SCScreenshotManager").is_some() {
+            true
+        } else {
+            unsafe { libc::dlclose(handle) };
+            false
+        }
+    })
+}
+
+#[cfg(test)]
+fn instances_respond(target: Id, selector: &CStr) -> bool {
+    if target.is_null() {
+        return false;
     }
-    let handle = unsafe { libc::dlopen(FRAMEWORK.as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL) };
-    !handle.is_null() && class(c"SCScreenshotManager").is_some()
+    let call: unsafe extern "C" fn(Id, Id, Id) -> ObjcBool = unsafe { msg_send_fn() };
+    truthy(unsafe { call(target, sel(c"instancesRespondToSelector:"), sel(selector)) })
+}
+
+#[cfg(test)]
+pub(super) fn selectors_available() -> bool {
+    if !load_framework() {
+        return false;
+    }
+    let Some(content) = class(c"SCShareableContent") else {
+        return false;
+    };
+    let Some(manager) = class(c"SCScreenshotManager") else {
+        return false;
+    };
+    let Some(filter) = class(c"SCContentFilter") else {
+        return false;
+    };
+    let Some(config) = class(c"SCStreamConfiguration") else {
+        return false;
+    };
+    let Some(display) = class(c"SCDisplay") else {
+        return false;
+    };
+    let Some(window) = class(c"SCWindow") else {
+        return false;
+    };
+    responds(
+        content,
+        c"getShareableContentExcludingDesktopWindows:onScreenWindowsOnly:completionHandler:",
+    ) && responds(
+        manager,
+        c"captureImageWithFilter:configuration:completionHandler:",
+    ) && instances_respond(content, c"displays")
+        && instances_respond(content, c"windows")
+        && instances_respond(display, c"displayID")
+        && instances_respond(display, c"frame")
+        && instances_respond(window, c"windowID")
+        && instances_respond(window, c"frame")
+        && instances_respond(
+            filter,
+            c"initWithDisplay:excludingApplications:exceptingWindows:",
+        )
+        && instances_respond(filter, c"initWithDesktopIndependentWindow:")
+        && instances_respond(filter, c"contentRect")
+        && instances_respond(filter, c"pointPixelScale")
+        && instances_respond(config, c"setWidth:")
+        && instances_respond(config, c"setHeight:")
+        && instances_respond(config, c"setShowsCursor:")
+        && instances_respond(config, c"setCaptureResolution:")
+        && instances_respond(config, c"setColorSpaceName:")
+        && instances_respond(config, c"setSourceRect:")
+        && instances_respond(config, c"setIgnoreShadowsSingleWindow:")
 }
 
 fn responds(target: Id, selector: &CStr) -> bool {
@@ -255,7 +327,7 @@ fn shareable_content() -> Option<Obj> {
     receiver.recv_timeout(WAIT).ok().flatten()
 }
 
-fn shoot_filter(filter: Id, config: Id, opaque: bool) -> Option<Picture> {
+fn shoot_filter(filter: Id, config: Id, target: Option<(u32, u32)>, opaque: bool) -> Option<Picture> {
     let manager = class(c"SCScreenshotManager")?;
     let selector = c"captureImageWithFilter:configuration:completionHandler:";
     if !responds(manager, selector) {
@@ -274,7 +346,7 @@ fn shoot_filter(filter: Id, config: Id, opaque: bool) -> Option<Picture> {
         );
     }
     let image = receiver.recv_timeout(WAIT).ok().flatten()?;
-    draw_cg_image(image.0.0, None, opaque).ok()
+    draw_cg_image(image.0.0, target, opaque).ok()
 }
 
 fn make_config(width: u32, height: u32) -> Option<Obj> {
@@ -302,6 +374,79 @@ fn find_in_array(array: Id, id_sel: &CStr, wanted: u32) -> Option<Id> {
     None
 }
 
+pub(super) fn source_rect_in_display(sample: Rect, frame: CGRect) -> Option<CGRect> {
+    if !frame.x.is_finite()
+        || !frame.y.is_finite()
+        || !frame.width.is_finite()
+        || !frame.height.is_finite()
+        || frame.width <= 0.0
+        || frame.height <= 0.0
+        || sample.width <= 0
+        || sample.height <= 0
+    {
+        return None;
+    }
+    let left = (f64::from(sample.x) - frame.x).clamp(0.0, frame.width);
+    let top = (f64::from(sample.y) - frame.y).clamp(0.0, frame.height);
+    let right = (f64::from(sample.x) + f64::from(sample.width) - frame.x).clamp(left, frame.width);
+    let bottom =
+        (f64::from(sample.y) + f64::from(sample.height) - frame.y).clamp(top, frame.height);
+    let width = right - left;
+    let height = bottom - top;
+    (width > 0.0 && height > 0.0).then_some(CGRect {
+        x: left,
+        y: top,
+        width,
+        height,
+    })
+}
+
+pub(super) fn window_capture_area(
+    window_frame: CGRect,
+    content_rect: CGRect,
+    fallback: Rect,
+) -> Rect {
+    let valid = |rect: CGRect| {
+        rect.x.is_finite()
+            && rect.y.is_finite()
+            && rect.width.is_finite()
+            && rect.height.is_finite()
+            && rect.width > 0.0
+            && rect.height > 0.0
+    };
+    let (origin_x, origin_y, default_w, default_h) = if valid(window_frame) {
+        (
+            window_frame.x,
+            window_frame.y,
+            window_frame.width,
+            window_frame.height,
+        )
+    } else {
+        (
+            f64::from(fallback.x),
+            f64::from(fallback.y),
+            f64::from(fallback.width),
+            f64::from(fallback.height),
+        )
+    };
+    let (width, height) = if valid(content_rect) {
+        (content_rect.width, content_rect.height)
+    } else {
+        (default_w, default_h)
+    };
+    let area = rect_from_cg(CGRect {
+        x: origin_x,
+        y: origin_y,
+        width,
+        height,
+    });
+    if area.width > 0 && area.height > 0 {
+        area
+    } else {
+        fallback
+    }
+}
+
 pub(super) fn capture_slices(slices: &[SlicePlan]) -> Option<Vec<((u32, u32), Picture)>> {
     if !load_framework() {
         return None;
@@ -320,6 +465,7 @@ pub(super) fn capture_slices(slices: &[SlicePlan]) -> Option<Vec<((u32, u32), Pi
     for slice in slices {
         let sc_display = find_in_array(displays, c"displayID", slice.display_id)?;
         let frame = send_rect(sc_display, c"frame");
+        let source = source_rect_in_display(slice.sample_rect, frame)?;
         let allocated = send_id(filter_cls, c"alloc");
         let filter = Obj::owned(unsafe {
             init_display(
@@ -330,22 +476,20 @@ pub(super) fn capture_slices(slices: &[SlicePlan]) -> Option<Vec<((u32, u32), Pi
                 empty,
             )
         })?;
-        let config = make_config(slice.sample_pixels.0, slice.sample_pixels.1)?;
-        let source = CGRect {
-            x: f64::from(slice.sample_rect.x) - frame.x,
-            y: f64::from(slice.sample_rect.y) - frame.y,
-            width: f64::from(slice.sample_rect.width),
-            height: f64::from(slice.sample_rect.height),
-        };
+        let config = make_config(slice.native_pixels.0, slice.native_pixels.1)?;
         set_rect(config.0, c"setSourceRect:", source);
-        let sampled = shoot_filter(filter.0, config.0, true)?;
-        let cut = compose::crop_slice(slice, sampled).ok()?;
+        let sampled = shoot_filter(filter.0, config.0, Some(slice.native_pixels), true)?;
+        let cut = compose::finish_slice(slice, sampled).ok()?;
         patches.push((slice.canvas_pos, cut));
     }
     Some(patches)
 }
 
-pub(super) fn capture_window(window_id: u32, fallback_scale: f64) -> Option<(Option<Rect>, Picture)> {
+pub(super) fn capture_window(
+    window_id: u32,
+    fallback_scale: f64,
+    fallback_bounds: Rect,
+) -> Option<Result<(Rect, Picture)>> {
     if !load_framework() {
         return None;
     }
@@ -353,6 +497,7 @@ pub(super) fn capture_window(window_id: u32, fallback_scale: f64) -> Option<(Opt
     let content = shareable_content()?;
     let windows = send_id(content.0, c"windows");
     let sc_window = find_in_array(windows, c"windowID", window_id)?;
+    let window_frame = send_rect(sc_window, c"frame");
     let filter_cls = class(c"SCContentFilter")?;
     let init_window: unsafe extern "C" fn(Id, Id, Id) -> Id = unsafe { msg_send_fn() };
     let allocated = send_id(filter_cls, c"alloc");
@@ -363,8 +508,13 @@ pub(super) fn capture_window(window_id: u32, fallback_scale: f64) -> Option<(Opt
             sc_window,
         )
     })?;
-    let rect = send_rect(filter.0, c"contentRect");
-    if rect.width <= 0.0 || rect.height <= 0.0 {
+    let rect = if responds(filter.0, c"contentRect") {
+        send_rect(filter.0, c"contentRect")
+    } else {
+        window_frame
+    };
+    if !rect.width.is_finite() || !rect.height.is_finite() || rect.width <= 0.0 || rect.height <= 0.0
+    {
         return None;
     }
     let filter_scale = if responds(filter.0, c"pointPixelScale") {
@@ -379,10 +529,12 @@ pub(super) fn capture_window(window_id: u32, fallback_scale: f64) -> Option<(Opt
     };
     let width = (rect.width * scale).round().max(1.0) as u32;
     let height = (rect.height * scale).round().max(1.0) as u32;
+    if let Err(error) = compose::check_size(width, height) {
+        return Some(Err(error));
+    }
     let config = make_config(width, height)?;
     set_bool(config.0, c"setIgnoreShadowsSingleWindow:", true);
-    let picture = shoot_filter(filter.0, config.0, false)?;
-    let area = rect_from_cg(rect);
-    let area = (area.width > 0 && area.height > 0).then_some(area);
-    Some((area, picture))
+    let picture = shoot_filter(filter.0, config.0, None, false)?;
+    let area = window_capture_area(window_frame, rect, fallback_bounds);
+    Some(Ok((area, picture)))
 }

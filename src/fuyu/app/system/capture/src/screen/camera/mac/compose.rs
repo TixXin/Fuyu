@@ -9,8 +9,9 @@ const MIN_SAMPLE_POINTS: i32 = 2;
 pub(super) struct SlicePlan {
     pub display_id: u32,
     pub sample_rect: Rect,
-    pub sample_pixels: (u32, u32),
-    pub crop_offset: (u32, u32),
+    pub native_pixels: (u32, u32),
+    pub native_crop_offset: (u32, u32),
+    pub native_crop_pixels: (u32, u32),
     pub target_pixels: (u32, u32),
     pub canvas_pos: (u32, u32),
 }
@@ -24,15 +25,23 @@ pub(super) struct RegionPlan {
     pub slices: Vec<SlicePlan>,
 }
 
+fn display_scale(scale: f32) -> f64 {
+    if scale.is_finite() {
+        f64::from(scale).max(1.0)
+    } else {
+        1.0
+    }
+}
+
 fn scaled_len(points: i32, scale: f64) -> u32 {
     (f64::from(points.max(0)) * scale).round().max(1.0) as u32
 }
 
-fn scaled_offset(points: i32, scale: f64) -> u32 {
-    (f64::from(points.max(0)) * scale).round().max(0.0) as u32
+fn scaled_offset(points: i64, scale: f64) -> u32 {
+    (points.max(0) as f64 * scale).round().max(0.0) as u32
 }
 
-fn check_size(width: u32, height: u32) -> Result<()> {
+pub(super) fn check_size(width: u32, height: u32) -> Result<()> {
     let w = i64::from(width);
     let h = i64::from(height);
     if w <= 0 || h <= 0 {
@@ -50,11 +59,12 @@ fn expand_inside(shared: Rect, bounds: Rect) -> Rect {
             return (start, len);
         }
         let wanted = MIN_SAMPLE_POINTS.min(bound_len);
-        let bound_end = bound_start + bound_len;
-        let shifted = if start + wanted <= bound_end {
+        let bound_end = i64::from(bound_start) + i64::from(bound_len);
+        let start_i64 = i64::from(start);
+        let shifted = if start_i64 + i64::from(wanted) <= bound_end {
             start
         } else {
-            (bound_end - wanted).max(bound_start)
+            (bound_end - i64::from(wanted)).max(i64::from(bound_start)) as i32
         };
         (shifted, wanted)
     };
@@ -73,7 +83,7 @@ pub(super) fn best_scale(area: Rect, displays: &[Display]) -> f64 {
     for display in displays {
         if let Some(shared) = overlap(area, display.bounds) {
             let covered = i64::from(shared.width) * i64::from(shared.height);
-            let scale = f64::from(display.scale).max(1.0);
+            let scale = display_scale(display.scale);
             if best.is_none_or(|(prev, _)| covered > prev) {
                 best = Some((covered, scale));
             }
@@ -95,11 +105,11 @@ pub(super) fn plan_region(area: Rect, displays: &[Display]) -> Result<RegionPlan
         let Ok(display_id) = display.id.parse::<u32>() else {
             continue;
         };
-        let display_scale = f64::from(display.scale).max(1.0);
-        if display_scale > scale {
-            scale = display_scale;
+        let own_scale = display_scale(display.scale);
+        if own_scale > scale {
+            scale = own_scale;
         }
-        hits.push((display_id, display.bounds, shared));
+        hits.push((display_id, display.bounds, own_scale, shared));
     }
     if hits.is_empty() {
         return Err(Error::not_found("the rectangle is outside every display"));
@@ -108,34 +118,55 @@ pub(super) fn plan_region(area: Rect, displays: &[Display]) -> Result<RegionPlan
     let height = scaled_len(area.height, scale);
     check_size(width, height)?;
 
-    let single_whole = hits.len() == 1 && hits[0].2 == area;
+    let single_whole = hits.len() == 1 && hits[0].3 == area;
     let mut slices = Vec::with_capacity(hits.len());
-    for (display_id, bounds, shared) in hits {
-        let canvas_x = scaled_offset(shared.x - area.x, scale);
-        let canvas_y = scaled_offset(shared.y - area.y, scale);
-        let target_w = if single_whole {
+    for (display_id, bounds, own_scale, shared) in hits {
+        let left_pts = i64::from(shared.x) - i64::from(area.x);
+        let top_pts = i64::from(shared.y) - i64::from(area.y);
+        let right_pts = left_pts + i64::from(shared.width);
+        let bottom_pts = top_pts + i64::from(shared.height);
+        let canvas_x = scaled_offset(left_pts, scale).min(width);
+        let canvas_y = scaled_offset(top_pts, scale).min(height);
+        let canvas_right = if single_whole {
             width
         } else {
-            scaled_len(shared.width, scale).min(width.saturating_sub(canvas_x))
+            scaled_offset(right_pts, scale).min(width)
         };
-        let target_h = if single_whole {
+        let canvas_bottom = if single_whole {
             height
         } else {
-            scaled_len(shared.height, scale).min(height.saturating_sub(canvas_y))
+            scaled_offset(bottom_pts, scale).min(height)
         };
+        let target_w = canvas_right.saturating_sub(canvas_x);
+        let target_h = canvas_bottom.saturating_sub(canvas_y);
         if target_w == 0 || target_h == 0 {
             continue;
         }
         let sample_rect = expand_inside(shared, bounds);
-        let crop_x = scaled_offset(shared.x - sample_rect.x, scale);
-        let crop_y = scaled_offset(shared.y - sample_rect.y, scale);
-        let sample_w = scaled_len(sample_rect.width, scale).max(crop_x + target_w);
-        let sample_h = scaled_len(sample_rect.height, scale).max(crop_y + target_h);
+        let native_crop_x = scaled_offset(i64::from(shared.x) - i64::from(sample_rect.x), own_scale);
+        let native_crop_y = scaled_offset(i64::from(shared.y) - i64::from(sample_rect.y), own_scale);
+        let same_scale = (own_scale - scale).abs() < 1e-6;
+        let native_crop_w = if same_scale {
+            target_w
+        } else {
+            scaled_len(shared.width, own_scale)
+        };
+        let native_crop_h = if same_scale {
+            target_h
+        } else {
+            scaled_len(shared.height, own_scale)
+        };
+        let native_w = scaled_len(sample_rect.width, own_scale)
+            .max(native_crop_x.saturating_add(native_crop_w));
+        let native_h = scaled_len(sample_rect.height, own_scale)
+            .max(native_crop_y.saturating_add(native_crop_h));
+        check_size(native_w, native_h)?;
         slices.push(SlicePlan {
             display_id,
             sample_rect,
-            sample_pixels: (sample_w, sample_h),
-            crop_offset: (crop_x, crop_y),
+            native_pixels: (native_w, native_h),
+            native_crop_offset: (native_crop_x, native_crop_y),
+            native_crop_pixels: (native_crop_w, native_crop_h),
             target_pixels: (target_w, target_h),
             canvas_pos: (canvas_x, canvas_y),
         });
@@ -178,16 +209,71 @@ pub(super) fn crop(picture: &Picture, x: u32, y: u32, width: u32, height: u32) -
     })
 }
 
-pub(super) fn crop_slice(slice: &SlicePlan, sampled: Picture) -> Result<Picture> {
-    let (cx, cy) = slice.crop_offset;
-    let (tw, th) = slice.target_pixels;
-    if (cx, cy) == (0, 0) && (sampled.width, sampled.height) == (tw, th) {
-        let needed = (tw as usize).saturating_mul(th as usize).saturating_mul(4);
-        if sampled.rgba.len() >= needed {
-            return Ok(sampled);
+pub(super) fn scale_picture(picture: Picture, dst_w: u32, dst_h: u32) -> Result<Picture> {
+    if picture.width == dst_w && picture.height == dst_h {
+        return Ok(picture);
+    }
+    check_size(dst_w, dst_h)?;
+    let (src_w, src_h) = (picture.width as usize, picture.height as usize);
+    let Some(needed) = src_w.checked_mul(src_h).and_then(|n| n.checked_mul(4)) else {
+        return Err(Error::failed("the picture could not be resized"));
+    };
+    if src_w == 0 || src_h == 0 || picture.rgba.len() < needed {
+        return Err(Error::failed("the picture could not be resized"));
+    }
+    let (out_w, out_h) = (dst_w as usize, dst_h as usize);
+    let mut x_map = Vec::with_capacity(out_w);
+    for x in 0..out_w {
+        let pos = ((x as f64 + 0.5) * src_w as f64 / out_w as f64 - 0.5)
+            .clamp(0.0, (src_w - 1) as f64);
+        let x0 = pos.floor() as usize;
+        let x1 = (x0 + 1).min(src_w - 1);
+        let fx = ((pos - x0 as f64) * 256.0).round() as u32;
+        x_map.push((x0 * 4, x1 * 4, fx));
+    }
+    let src_stride = src_w * 4;
+    let mut rgba = Vec::with_capacity(out_w * out_h * 4);
+    for y in 0..out_h {
+        let pos = ((y as f64 + 0.5) * src_h as f64 / out_h as f64 - 0.5)
+            .clamp(0.0, (src_h - 1) as f64);
+        let y0 = pos.floor() as usize;
+        let y1 = (y0 + 1).min(src_h - 1);
+        let fy = ((pos - y0 as f64) * 256.0).round() as u32;
+        let iy = 256 - fy;
+        let row0 = &picture.rgba[y0 * src_stride..(y0 + 1) * src_stride];
+        let row1 = &picture.rgba[y1 * src_stride..(y1 + 1) * src_stride];
+        for &(x0, x1, fx) in &x_map {
+            let ix = 256 - fx;
+            for ch in 0..4 {
+                let top = u32::from(row0[x0 + ch]) * ix + u32::from(row0[x1 + ch]) * fx;
+                let bot = u32::from(row1[x0 + ch]) * ix + u32::from(row1[x1 + ch]) * fx;
+                let mixed = (top * iy + bot * fy + 32_768) >> 16;
+                rgba.push(mixed.min(255) as u8);
+            }
         }
     }
-    crop(&sampled, cx, cy, tw, th).ok_or_else(|| Error::failed("the picture could not be cropped"))
+    Ok(Picture {
+        width: dst_w,
+        height: dst_h,
+        rgba,
+    })
+}
+
+pub(super) fn finish_slice(slice: &SlicePlan, sampled: Picture) -> Result<Picture> {
+    let (cx, cy) = slice.native_crop_offset;
+    let (cw, ch) = slice.native_crop_pixels;
+    let cut = if (cx, cy) == (0, 0) && (sampled.width, sampled.height) == (cw, ch) {
+        let needed = (cw as usize).saturating_mul(ch as usize).saturating_mul(4);
+        if sampled.rgba.len() >= needed {
+            sampled
+        } else {
+            return Err(Error::failed("the picture could not be cropped"));
+        }
+    } else {
+        crop(&sampled, cx, cy, cw, ch)
+            .ok_or_else(|| Error::failed("the picture could not be cropped"))?
+    };
+    scale_picture(cut, slice.target_pixels.0, slice.target_pixels.1)
 }
 
 pub(super) fn finish_region(

@@ -19,6 +19,21 @@ use crate::screen::mac::CGRect;
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     fn CFStringCreateWithCString(allocator: Ref, text: *const c_char, encoding: u32) -> Ref;
+    fn CFDictionaryCreate(
+        allocator: Ref,
+        keys: *const Ref,
+        values: *const Ref,
+        count: isize,
+        key_callbacks: *const c_void,
+        value_callbacks: *const c_void,
+    ) -> Ref;
+    static kCFTypeDictionaryKeyCallBacks: c_void;
+    static kCFTypeDictionaryValueCallBacks: c_void;
+}
+
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGBitmapContextCreateImage(context: Ref) -> Ref;
 }
 
 unsafe extern "C" {
@@ -70,8 +85,9 @@ fn single_pixel_plan_expands_sample_inside_display_and_crops_exact_corner() {
     assert_eq!(plan.slices.len(), 1);
     let slice = &plan.slices[0];
     assert_eq!(slice.sample_rect, rect(1918, 1078, 2, 2));
-    assert_eq!(slice.sample_pixels, (2, 2));
-    assert_eq!(slice.crop_offset, (1, 1));
+    assert_eq!(slice.native_pixels, (2, 2));
+    assert_eq!(slice.native_crop_offset, (1, 1));
+    assert_eq!(slice.native_crop_pixels, (1, 1));
     assert_eq!(slice.target_pixels, (1, 1));
 
     let sampled = Picture {
@@ -81,9 +97,19 @@ fn single_pixel_plan_expands_sample_inside_display_and_crops_exact_corner() {
             1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 11, 22, 33, 255,
         ],
     };
-    let cut = compose::crop_slice(slice, sampled).unwrap();
+    let cut = compose::finish_slice(slice, sampled).unwrap();
     assert_eq!((cut.width, cut.height), (1, 1));
     assert_eq!(cut.rgba, [11, 22, 33, 255]);
+
+    let retina = [display(1, rect(0, 0, 1440, 900), 2.0)];
+    let retina_plan = compose::plan_region(rect(1439, 899, 1, 1), &retina).unwrap();
+    assert_eq!((retina_plan.width, retina_plan.height), (2, 2));
+    let rslice = &retina_plan.slices[0];
+    assert_eq!(rslice.sample_rect, rect(1438, 898, 2, 2));
+    assert_eq!(rslice.native_pixels, (4, 4));
+    assert_eq!(rslice.native_crop_offset, (2, 2));
+    assert_eq!(rslice.native_crop_pixels, (2, 2));
+    assert_eq!(rslice.target_pixels, (2, 2));
 }
 
 #[test]
@@ -98,13 +124,21 @@ fn cross_display_mixed_scale_region_composites_at_highest_scale_with_black_outsi
     assert!(!plan.single_whole);
     assert_eq!(plan.slices.len(), 2);
     assert_eq!(plan.slices[0].canvas_pos, (0, 2));
+    assert_eq!(plan.slices[0].native_pixels, (4, 4));
     assert_eq!(plan.slices[0].target_pixels, (4, 4));
     assert_eq!(plan.slices[1].canvas_pos, (4, 2));
+    assert_eq!(plan.slices[1].native_pixels, (2, 2));
+    assert_eq!(plan.slices[1].native_crop_pixels, (2, 2));
     assert_eq!(plan.slices[1].target_pixels, (4, 4));
 
+    let left_cut = compose::finish_slice(&plan.slices[0], solid(4, 4, [200, 10, 20, 255])).unwrap();
+    let right_cut =
+        compose::finish_slice(&plan.slices[1], solid(2, 2, [10, 200, 20, 255])).unwrap();
+    assert_eq!((right_cut.width, right_cut.height), (4, 4));
+
     let patches = vec![
-        (plan.slices[0].canvas_pos, solid(4, 4, [200, 10, 20, 255])),
-        (plan.slices[1].canvas_pos, solid(4, 4, [10, 200, 20, 255])),
+        (plan.slices[0].canvas_pos, left_cut),
+        (plan.slices[1].canvas_pos, right_cut),
     ];
     let out = compose::finish_region(&plan, patches).unwrap();
     assert_eq!((out.width, out.height), (8, 6));
@@ -113,6 +147,180 @@ fn cross_display_mixed_scale_region_composites_at_highest_scale_with_black_outsi
     let right_on_screen = (2 * 8 + 5) * 4;
     assert_eq!(&out.rgba[left_on_screen..left_on_screen + 4], &[200, 10, 20, 255]);
     assert_eq!(&out.rgba[right_on_screen..right_on_screen + 4], &[10, 200, 20, 255]);
+}
+
+#[test]
+fn mixed_scale_one_point_edge_crops_native_before_scaling_without_neighbor_bleed() {
+    let displays = [
+        display(1, rect(0, 0, 1440, 900), 2.0),
+        display(2, rect(1440, 0, 1920, 1080), 1.0),
+    ];
+    let plan = compose::plan_region(rect(1439, 100, 2, 1), &displays).unwrap();
+    assert_eq!((plan.width, plan.height), (4, 2));
+    assert_eq!(plan.slices.len(), 2);
+    let right = &plan.slices[1];
+    assert_eq!(right.sample_rect, rect(1440, 100, 2, 2));
+    assert_eq!(right.native_pixels, (2, 2));
+    assert_eq!(right.native_crop_offset, (0, 0));
+    assert_eq!(right.native_crop_pixels, (1, 1));
+    assert_eq!(right.target_pixels, (2, 2));
+
+    let sampled = Picture {
+        width: 2,
+        height: 2,
+        rgba: vec![
+            255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255,
+        ],
+    };
+    let scaled = compose::finish_slice(right, sampled).unwrap();
+    assert_eq!((scaled.width, scaled.height), (2, 2));
+    assert_eq!(scaled.rgba, [255, 0, 0, 255].repeat(4));
+}
+
+#[test]
+fn fractional_scale_multi_display_tiles_edge_to_edge_without_seams() {
+    let displays = [
+        display(1, rect(0, 0, 1, 10), 1.4),
+        display(2, rect(1, 0, 1, 10), 1.4),
+        display(3, rect(2, 0, 1, 10), 1.4),
+    ];
+    let plan = compose::plan_region(rect(0, 0, 3, 2), &displays).unwrap();
+    assert_eq!(plan.width, 4);
+    assert_eq!(plan.slices.len(), 3);
+    assert_eq!(plan.slices[0].canvas_pos.0, 0);
+    assert_eq!(
+        plan.slices[0].canvas_pos.0 + plan.slices[0].target_pixels.0,
+        plan.slices[1].canvas_pos.0
+    );
+    assert_eq!(
+        plan.slices[1].canvas_pos.0 + plan.slices[1].target_pixels.0,
+        plan.slices[2].canvas_pos.0
+    );
+    assert_eq!(
+        plan.slices[2].canvas_pos.0 + plan.slices[2].target_pixels.0,
+        plan.width
+    );
+
+    let weird = [
+        display(1, rect(0, 0, 100, 100), f32::NAN),
+        display(2, rect(100, 0, 100, 100), f32::INFINITY),
+    ];
+    let safe_plan = compose::plan_region(rect(50, 10, 100, 20), &weird).unwrap();
+    assert_eq!(safe_plan.scale, 1.0);
+    assert_eq!((safe_plan.width, safe_plan.height), (100, 20));
+}
+
+#[test]
+fn window_capture_area_preserves_desktop_origin_from_sc_window_frame() {
+    let fallback = rect(300, 200, 800, 600);
+    assert_eq!(
+        sck::window_capture_area(
+            cg(300.0, 200.0, 800.0, 600.0),
+            cg(0.0, 0.0, 800.0, 600.0),
+            fallback,
+        ),
+        rect(300, 200, 800, 600)
+    );
+    assert_eq!(
+        sck::window_capture_area(
+            cg(-1200.0, 100.0, 640.0, 480.0),
+            cg(0.0, 0.0, 640.0, 480.0),
+            rect(-1200, 100, 640, 480),
+        ),
+        rect(-1200, 100, 640, 480)
+    );
+    assert_eq!(
+        sck::window_capture_area(
+            cg(0.0, 0.0, 0.0, 0.0),
+            cg(0.0, 0.0, 700.0, 500.0),
+            fallback,
+        ),
+        rect(300, 200, 700, 500)
+    );
+    assert_eq!(
+        sck::window_capture_area(
+            cg(f64::NAN, 0.0, 800.0, 600.0),
+            cg(0.0, 0.0, 0.0, 0.0),
+            fallback,
+        ),
+        fallback
+    );
+}
+
+#[test]
+fn source_rect_clamps_fractional_display_frames_without_negative_origin() {
+    let clamped = sck::source_rect_in_display(
+        rect(1440, 0, 1920, 1080),
+        cg(1440.4, 0.0, 1920.0, 1080.0),
+    )
+    .unwrap();
+    assert_eq!(clamped.x, 0.0);
+    assert_eq!(clamped.y, 0.0);
+    assert!(clamped.width > 1919.0 && clamped.width <= 1920.0);
+    assert_eq!(clamped.height, 1080.0);
+    assert_eq!(
+        sck::source_rect_in_display(rect(0, 0, 10, 10), cg(100.0, 0.0, 50.0, 50.0)),
+        None
+    );
+    assert_eq!(
+        sck::source_rect_in_display(rect(0, 0, 10, 10), cg(0.0, 0.0, f64::NAN, 50.0)),
+        None
+    );
+}
+
+#[test]
+fn draw_cg_image_converts_srgb_preserves_row_order_handles_alpha_and_guards_size() {
+    let mut src: Vec<u8> = vec![
+        200, 50, 10, 255, 64, 32, 16, 128, 0, 0, 0, 0, 10, 20, 240, 255,
+    ];
+    let space = srgb_space();
+    assert!(!space.0.is_null());
+    let ctx = Owned(unsafe {
+        CGBitmapContextCreate(
+            src.as_mut_ptr().cast(),
+            2,
+            2,
+            8,
+            8,
+            space.0,
+            RGBA_PREMULTIPLIED_BIG,
+        )
+    });
+    assert!(!ctx.0.is_null());
+    let img = Owned(unsafe { CGBitmapContextCreateImage(ctx.0) });
+    assert!(!img.0.is_null());
+
+    let alpha_pic = draw_cg_image(img.0, None, false).unwrap();
+    assert_eq!((alpha_pic.width, alpha_pic.height), (2, 2));
+    assert_eq!(&alpha_pic.rgba[0..4], &[200, 50, 10, 255]);
+    assert_eq!(&alpha_pic.rgba[4..8], &[128, 64, 32, 128]);
+    assert_eq!(&alpha_pic.rgba[8..12], &[0, 0, 0, 0]);
+    assert_eq!(&alpha_pic.rgba[12..16], &[10, 20, 240, 255]);
+
+    let opaque_pic = draw_cg_image(img.0, None, true).unwrap();
+    assert_eq!((opaque_pic.width, opaque_pic.height), (2, 2));
+    assert_eq!(&opaque_pic.rgba[0..4], &[200, 50, 10, 255]);
+    assert_eq!(&opaque_pic.rgba[4..8], &[64, 32, 16, 255]);
+    assert_eq!(&opaque_pic.rgba[8..12], &[0, 0, 0, 255]);
+    assert_eq!(&opaque_pic.rgba[12..16], &[10, 20, 240, 255]);
+
+    assert_eq!(
+        draw_cg_image(img.0, Some((40_000, 10)), true)
+            .unwrap_err()
+            .code,
+        Code::Invalid
+    );
+    assert_eq!(
+        draw_cg_image(std::ptr::null(), None, true)
+            .unwrap_err()
+            .code,
+        Code::Failed
+    );
+}
+
+#[test]
+fn screen_capture_kit_selectors_exist_when_framework_is_present() {
+    assert!(sck::selectors_available());
 }
 
 #[test]
@@ -252,12 +460,45 @@ fn control_filtering_skips_offscreen_and_window_sized_frames_and_guards_ax_value
         controls::filter_control(cg(1000.0, 50.0, 40.0, 20.0), window),
         None
     );
+    assert_eq!(
+        controls::filter_control(cg(-1e15, 80.0, 2e15, 24.0), window),
+        Some(Some(rect(100, 80, 800, 24)))
+    );
+    assert_eq!(
+        controls::filter_control(cg(-1e15, -1e15, 2e15, 2e15), window),
+        Some(None)
+    );
+    assert_eq!(
+        controls::filter_control(cg(f64::NAN, 80.0, 40.0, 20.0), window),
+        None
+    );
 
     let text = Owned(unsafe {
         CFStringCreateWithCString(std::ptr::null(), c"not-ax-value".as_ptr(), 0x0800_0100)
     });
     assert!(!controls::is_ax_value(text.0));
     assert!(!controls::is_ax_value(std::ptr::null()));
+    assert!(!controls::is_ax_element(text.0));
+    assert!(!controls::is_ax_element(std::ptr::null()));
+
+    let key = Owned(unsafe {
+        CFStringCreateWithCString(std::ptr::null(), c"k".as_ptr(), 0x0800_0100)
+    });
+    let keys = [key.0];
+    let values = [text.0];
+    let dict = Owned(unsafe {
+        CFDictionaryCreate(
+            std::ptr::null(),
+            keys.as_ptr(),
+            values.as_ptr(),
+            1,
+            &raw const kCFTypeDictionaryKeyCallBacks,
+            &raw const kCFTypeDictionaryValueCallBacks,
+        )
+    });
+    assert!(!dict.0.is_null());
+    assert_eq!(number_i64(dict.0, key.0), None);
+    assert_eq!(number_f64(dict.0, key.0), None);
 }
 
 #[test]

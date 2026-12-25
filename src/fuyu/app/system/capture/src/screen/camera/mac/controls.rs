@@ -14,6 +14,8 @@ const MESSAGING_TIMEOUT: f32 = 0.15;
 const WINDOW_BUDGET: Duration = Duration::from_millis(500);
 const MATCH_TOLERANCE: f64 = 2.0;
 const MIN_CONTROL_SIDE: f64 = 4.0;
+const MAX_VISITED_FLOOR: usize = 4096;
+const MAX_VISITED_MULTIPLIER: usize = 4;
 const AX_VALUE_POINT: u32 = 1;
 const AX_VALUE_SIZE: u32 = 2;
 const AX_VALUE_RECT: u32 = 3;
@@ -48,12 +50,23 @@ unsafe extern "C" {
     fn AXUIElementSetMessagingTimeout(element: Ref, seconds: f32) -> i32;
     fn AXUIElementCopyAttributeValue(element: Ref, attribute: Ref, value: *mut Ref) -> i32;
     fn _AXUIElementGetWindow(element: Ref, window: *mut u32) -> i32;
+    fn AXUIElementGetTypeID() -> usize;
     fn AXValueGetTypeID() -> usize;
     fn AXValueGetValue(value: Ref, kind: u32, out: *mut c_void) -> u8;
 }
 
+pub(super) fn is_ax_element(value: Ref) -> bool {
+    !value.is_null() && unsafe { CFGetTypeID(value) == AXUIElementGetTypeID() }
+}
+
 pub(super) fn is_ax_value(value: Ref) -> bool {
     !value.is_null() && unsafe { CFGetTypeID(value) == AXValueGetTypeID() }
+}
+
+fn set_timeout(element: Ref) {
+    if !element.is_null() {
+        unsafe { AXUIElementSetMessagingTimeout(element, MESSAGING_TIMEOUT) };
+    }
 }
 
 fn attribute(element: Ref, name: &CStr) -> Option<Owned> {
@@ -66,18 +79,27 @@ fn attribute(element: Ref, name: &CStr) -> Option<Owned> {
     (status == 0 && !out.is_null()).then_some(Owned(out))
 }
 
-fn array_elements(element: Ref, name: &CStr) -> Vec<Owned> {
+fn array_elements(element: Ref, name: &CStr, max_take: usize) -> Vec<Owned> {
+    if max_take == 0 {
+        return Vec::new();
+    }
     let Some(list) = attribute(element, name) else {
         return Vec::new();
     };
     if unsafe { CFGetTypeID(list.0) != CFArrayGetTypeID() } {
         return Vec::new();
     }
-    let count = unsafe { CFArrayGetCount(list.0) };
-    (0..count)
+    let count = unsafe { CFArrayGetCount(list.0) }.max(0) as usize;
+    let take = count.min(max_take);
+    (0..take)
         .filter_map(|index| {
-            let item = unsafe { CFArrayGetValueAtIndex(list.0, index) };
-            Owned::retain(item)
+            let item = unsafe { CFArrayGetValueAtIndex(list.0, index as isize) };
+            if !is_ax_element(item) {
+                return None;
+            }
+            let held = Owned::retain(item)?;
+            set_timeout(held.0);
+            Some(held)
         })
         .collect()
 }
@@ -112,13 +134,25 @@ fn element_window_id(element: Ref) -> Option<u32> {
     (status == 0 && number != 0).then_some(number)
 }
 
+fn finite_rect(rect: CGRect) -> bool {
+    rect.x.is_finite()
+        && rect.y.is_finite()
+        && rect.width.is_finite()
+        && rect.height.is_finite()
+}
+
 pub(super) fn same_area(a: CGRect, b: CGRect) -> bool {
+    if !finite_rect(a) || !finite_rect(b) {
+        return false;
+    }
     let close = |left: f64, right: f64| (left - right).abs() <= MATCH_TOLERANCE;
     close(a.x, b.x) && close(a.y, b.y) && close(a.width, b.width) && close(a.height, b.height)
 }
 
 pub(super) fn overlaps_area(a: CGRect, b: CGRect) -> bool {
-    a.width > 0.0
+    finite_rect(a)
+        && finite_rect(b)
+        && a.width > 0.0
         && a.height > 0.0
         && b.width > 0.0
         && b.height > 0.0
@@ -136,25 +170,48 @@ pub(super) fn filter_control(frame: CGRect, window: CGRect) -> Option<Option<Rec
         && frame.height >= MIN_CONTROL_SIDE
         && !same_area(frame, window)
     {
-        let rect = rect_from_cg(frame);
-        if rect.width > 0 && rect.height > 0 {
-            return Some(Some(rect));
+        let left = frame.x.max(window.x);
+        let top = frame.y.max(window.y);
+        let right = (frame.x + frame.width).min(window.x + window.width);
+        let bottom = (frame.y + frame.height).min(window.y + window.height);
+        let clipped = CGRect {
+            x: left,
+            y: top,
+            width: right - left,
+            height: bottom - top,
+        };
+        if clipped.width >= MIN_CONTROL_SIDE
+            && clipped.height >= MIN_CONTROL_SIDE
+            && !same_area(clipped, window)
+        {
+            let rect = rect_from_cg(clipped);
+            if rect.width > 0 && rect.height > 0 {
+                return Some(Some(rect));
+            }
         }
     }
     Some(None)
 }
 
-fn find_root(app: Ref, window_id: u32, window_area: CGRect) -> Option<Owned> {
-    let mut windows = array_elements(app, c"AXWindows");
-    if let Some(exact) = windows
-        .iter()
-        .position(|candidate| element_window_id(candidate.0) == Some(window_id))
-    {
-        return Some(windows.swap_remove(exact));
+fn find_root(app: Ref, window_id: u32, window_area: CGRect, deadline: Instant) -> Option<Owned> {
+    let mut windows = array_elements(app, c"AXWindows", 256);
+    for index in 0..windows.len() {
+        if Instant::now() >= deadline {
+            return None;
+        }
+        if element_window_id(windows[index].0) == Some(window_id) {
+            return Some(windows.swap_remove(index));
+        }
     }
-    windows
-        .into_iter()
-        .find(|candidate| element_frame(candidate.0).is_some_and(|frame| same_area(frame, window_area)))
+    for candidate in windows {
+        if Instant::now() >= deadline {
+            return None;
+        }
+        if element_frame(candidate.0).is_some_and(|frame| same_area(frame, window_area)) {
+            return Some(candidate);
+        }
+    }
+    None
 }
 
 pub(super) fn parts(window: &str, limit: usize) -> Vec<Rect> {
@@ -177,17 +234,22 @@ pub(super) fn parts(window: &str, limit: usize) -> Vec<Rect> {
     if app.0.is_null() {
         return Vec::new();
     }
-    unsafe { AXUIElementSetMessagingTimeout(app.0, MESSAGING_TIMEOUT) };
+    set_timeout(app.0);
     let deadline = Instant::now() + WINDOW_BUDGET;
-    let Some(root) = find_root(app.0, window_id, entry.area) else {
+    let Some(root) = find_root(app.0, window_id, entry.area, deadline) else {
         return Vec::new();
     };
+    let max_visited = limit
+        .saturating_mul(MAX_VISITED_MULTIPLIER)
+        .max(MAX_VISITED_FLOOR);
     let mut frames = Vec::new();
-    let mut queue: VecDeque<Owned> = array_elements(root.0, c"AXChildren").into();
+    let mut visited = 0usize;
+    let mut queue: VecDeque<Owned> = array_elements(root.0, c"AXChildren", max_visited).into();
     while let Some(element) = queue.pop_front() {
-        if frames.len() >= limit || Instant::now() >= deadline {
+        if frames.len() >= limit || visited >= max_visited || Instant::now() >= deadline {
             break;
         }
+        visited += 1;
         if let Some(frame) = element_frame(element.0) {
             match filter_control(frame, entry.area) {
                 None => continue,
@@ -195,7 +257,10 @@ pub(super) fn parts(window: &str, limit: usize) -> Vec<Rect> {
                 Some(None) => {}
             }
         }
-        queue.extend(array_elements(element.0, c"AXChildren"));
+        let room = max_visited.saturating_sub(visited + queue.len());
+        if room > 0 {
+            queue.extend(array_elements(element.0, c"AXChildren", room));
+        }
     }
     frames
 }
