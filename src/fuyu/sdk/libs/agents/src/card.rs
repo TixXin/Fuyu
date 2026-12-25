@@ -129,7 +129,11 @@ impl Card {
                 let answers: Option<Vec<Vec<String>>> = questions.iter().map(Question::chosen).collect();
                 json!({ "answers": answers? })
             }
-            Verdict::Always | Verdict::AcceptEdits | Verdict::HandBack => return None,
+            Verdict::Always => {
+                self.always()?;
+                json!({ "reply": "always" })
+            }
+            Verdict::AcceptEdits | Verdict::HandBack => return None,
         };
         Some(answer.to_string())
     }
