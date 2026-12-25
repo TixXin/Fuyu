@@ -20,7 +20,7 @@ pub const ISLAND: &str = "island";
 pub const LOOK: &str = "look";
 pub const LANGUAGE: &str = "language";
 const TRAY: &str = "tray";
-const PROXY: &str = "proxy";
+pub const PROXY: &str = "proxy";
 const LAST_PAGE: &str = "last_page";
 const POSITION: &str = "position";
 

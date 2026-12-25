@@ -10,17 +10,24 @@ use app_shell_core::{
     pages::shortcut::{digit_modifiers, normalize},
     settings::{IslandSettings, LookSettings},
 };
+use app_shell_settings::Proxy;
 use app_system_machine::secrets::{RELEASE_SPACE, Secrets};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
-use crate::tastes::{ISLAND, LANGUAGE, LOOK};
+use crate::{
+    proxy::{NAME, OWNER},
+    tastes::{ISLAND, LANGUAGE, LOOK, PROXY},
+};
 
 const OLD: &str = "FUYU_NEXT_OLD";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const BOARD: &str = "fuyu-custom-panels";
 const PAGE_KEYS: &str = "island_keys_brought";
 const ISLAND_SETTINGS: &str = "island_settings_brought";
+const PROXY_FILE: &str = "network-proxy.json";
+const PROXY_SAFE: &str = "network-proxy";
+const PROXY_BROUGHT: &str = "proxy_brought";
 const RELEASED: bool = option_env!("FUYU_RELEASE_NAME").is_some();
 
 fn beneath(profile: &OsStr, name: &str) -> Option<OsString> {
@@ -62,9 +69,88 @@ pub fn board() -> Option<String> {
     kept(&home()?, BOARD)
 }
 
+fn old_keys(secrets: Option<&Secrets>) -> Option<legacy::Keys> {
+    secrets
+        .filter(|_| RELEASED)
+        .map(|new| legacy::Keys::system(new.clone(), RELEASE_SPACE))
+}
+
+pub fn proxy(kept: &Preferences, secrets: Option<&Secrets>) -> Proxy {
+    let program = std::env::current_exe().ok();
+    let install = install(
+        RELEASED,
+        |name| std::env::var_os(name),
+        program.as_deref().and_then(Path::parent),
+    );
+    if let Some(home) = install.home()
+        && let Err(error) = bring_proxy(kept, &home, old_keys(secrets).as_ref(), RELEASED)
+    {
+        log::warn!("the proxy of the old version was not brought over: {error}");
+    }
+    let (proxy, trouble) = kept.read(PROXY);
+    if let Some(trouble) = trouble {
+        log::warn!("the proxy is not understood, so the one of the system is used: {trouble}");
+    }
+    proxy
+}
+
+fn bring_proxy(
+    kept: &Preferences,
+    home: &Path,
+    keys: Option<&legacy::Keys>,
+    with_password: bool,
+) -> Result<(), String> {
+    if matches!(kept.get::<bool>(PROXY_BROUGHT), Ok(Some(true))) {
+        return Ok(());
+    }
+    let old: Proxy = match std::fs::read_to_string(home.join(PROXY_FILE)) {
+        Ok(text) => serde_json::from_str(text.trim_start_matches('\u{feff}'))
+            .map_err(|_| "its file is damaged")?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.kind().to_string()),
+    };
+    let mine = kept.get::<Proxy>(PROXY)?;
+    if mine.as_ref().is_none_or(|mine| *mine == old) {
+        let password = if with_password && !old.username.is_empty() {
+            bring_password(keys)
+        } else {
+            Ok(())
+        };
+        if mine.is_none() && old != Proxy::default() {
+            kept.set(PROXY, &old)?;
+        }
+        password?;
+    }
+    kept.set(PROXY_BROUGHT, &true)
+}
+
+fn bring_password(keys: Option<&legacy::Keys>) -> Result<(), String> {
+    let keys = keys.ok_or("the password store is not available")?;
+    let told = |error: app_system_base::Error| error.message;
+    if keys
+        .new
+        .list(OWNER, None)
+        .map_err(told)?
+        .iter()
+        .any(|name| name == NAME)
+    {
+        return Ok(());
+    }
+    match keys
+        .old
+        .read(&format!("{}{PROXY_SAFE}", keys.space), NAME)
+        .map_err(told)?
+    {
+        Some(password) if !password.is_empty() => {
+            keys.new.set(OWNER, NAME, &password).map_err(told)
+        }
+        _ => Ok(()),
+    }
+}
+
 pub fn serve(kernel: &Kernel, secrets: Option<&Secrets>) -> Result<(), String> {
     let program = std::env::current_exe().ok();
-    let keys = secrets.filter(|_| RELEASED).map(|new| legacy::Keys::system(new.clone(), RELEASE_SPACE));
+    let keys = old_keys(secrets);
     let install = install(RELEASED, |name| std::env::var_os(name), program.as_deref().and_then(Path::parent));
     bring_shortcuts(kernel, install.clone());
     legacy::provide(kernel, install, keys)
@@ -186,6 +272,11 @@ pub fn bring_island(kept: Preferences) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use app_system_machine::secrets::{MemoryVault, Vault};
+    use app_system_net::ProxySettings;
+
     use super::*;
     use app_shell_core::settings::Language;
 
@@ -211,6 +302,103 @@ mod tests {
         let written = r#"{"app":"fuyu","version":1,"keys":{"fuyu-custom-panels":"{}"}}"#;
         std::fs::write(home.path().join(settings::FILE), written).unwrap();
         assert_eq!(kept(home.path(), BOARD).as_deref(), Some("{}"));
+    }
+
+    struct Safe {
+        vault: Arc<MemoryVault>,
+        keys: legacy::Keys,
+        folder: tempfile::TempDir,
+    }
+
+    const WITH_ACCOUNT: &str = r#"{"mode":"manual","scheme":"http","host":"proxy.corp","port":8080,"username":"me","bypass":"*.corp"}"#;
+
+    fn safe(text: &str) -> (Safe, Preferences) {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join(PROXY_FILE), text).unwrap();
+        let vault = Arc::new(MemoryVault::new(100, true));
+        let new = Secrets::new(vault.clone(), folder.path(), "test.", Arc::new(|_| {}));
+        let keys = legacy::Keys {
+            old: vault.clone(),
+            new,
+            space: "test.".into(),
+        };
+        let kept = Preferences::open(folder.path().join("settings.json")).0;
+        (
+            Safe {
+                vault,
+                keys,
+                folder,
+            },
+            kept,
+        )
+    }
+
+    #[test]
+    fn the_old_proxy_comes_over_once_with_its_password() {
+        let (safe, kept) = safe(WITH_ACCOUNT);
+        safe.vault
+            .write("test.network-proxy", "proxy", "made up")
+            .unwrap();
+        let bring = || bring_proxy(&kept, safe.folder.path(), Some(&safe.keys), true);
+        bring().unwrap();
+        let proxy: Proxy = kept.get(PROXY).unwrap().unwrap();
+        let ProxySettings::Manual { url, bypass } =
+            crate::proxy::route(&proxy, Some(&safe.keys.new))
+        else {
+            panic!()
+        };
+        assert_eq!(
+            (url.as_str(), bypass.as_str()),
+            ("http://me:made%20up@proxy.corp:8080", "*.corp")
+        );
+        assert_eq!(
+            std::fs::read_to_string(safe.folder.path().join(PROXY_FILE)).unwrap(),
+            WITH_ACCOUNT
+        );
+        assert_eq!(
+            safe.vault
+                .read("test.network-proxy", "proxy")
+                .unwrap()
+                .as_deref(),
+            Some("made up")
+        );
+        safe.keys.new.remove(OWNER, NAME).unwrap();
+        kept.set(PROXY, &Proxy::default()).unwrap();
+        bring().unwrap();
+        assert_eq!(kept.get::<Proxy>(PROXY).unwrap(), Some(Proxy::default()));
+        assert!(safe.keys.new.list(OWNER, None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_proxy_chosen_here_stays_and_a_password_not_read_is_tried_again() {
+        let (safe, kept) = safe(WITH_ACCOUNT);
+        assert!(bring_proxy(&kept, safe.folder.path(), None, true).is_err());
+        assert_eq!(
+            kept.get::<Proxy>(PROXY).unwrap().unwrap().host,
+            "proxy.corp"
+        );
+        safe.vault
+            .write("test.network-proxy", "proxy", "made up")
+            .unwrap();
+        bring_proxy(&kept, safe.folder.path(), Some(&safe.keys), true).unwrap();
+        assert_eq!(safe.keys.new.get(OWNER, None, NAME).unwrap(), "made up");
+
+        let (safe, kept) = self::safe(WITH_ACCOUNT);
+        safe.vault
+            .write("test.network-proxy", "proxy", "made up")
+            .unwrap();
+        let mine = Proxy {
+            host: "mine".into(),
+            ..Proxy::default()
+        };
+        kept.set(PROXY, &mine).unwrap();
+        bring_proxy(&kept, safe.folder.path(), Some(&safe.keys), true).unwrap();
+        assert_eq!(kept.get::<Proxy>(PROXY).unwrap(), Some(mine));
+        assert!(safe.keys.new.list(OWNER, None).unwrap().is_empty());
+
+        let (safe, kept) = self::safe("{");
+        assert!(bring_proxy(&kept, safe.folder.path(), Some(&safe.keys), true).is_err());
+        assert_eq!(kept.get::<Proxy>(PROXY).unwrap(), None);
     }
 
     #[test]

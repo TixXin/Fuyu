@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use app_kernel::{Kernel, Limits, News, Options, Package, Patience, Status, Which};
+use app_kernel::{Kernel, Limits, News, Options, Package, Patience, Preferences, Status, Which};
 use app_sandbox::Sandbox;
 use app_shell_native::{Pixels, covered};
 use app_shell_settings::{NoKeys, NotFree, Proxy, island_keys};
@@ -62,7 +62,7 @@ pub struct Setup {
     pub card_keys: Arc<CardKeys>,
     pub stage: Arc<dyn system::Stage>,
     pub pins: pins::Pins,
-    pub proxy: Proxy,
+    pub kept: Preferences,
     pub changed: Arc<dyn Fn() + Send + Sync>,
     pub not_free: Arc<dyn Fn(Vec<NotFree>) + Send + Sync>,
     pub events: UnboundedSender<Event>,
@@ -243,7 +243,10 @@ impl Engine {
         usable("commands", system::plugins(&kernel));
         let net = usable("the network", system::net(&kernel, AGENT, folder, blobs.clone(), secrets.clone()));
         if let Some(net) = &net {
-            net.set_proxy(proxy::route(&setup.proxy, secrets.as_ref()));
+            net.set_proxy(proxy::route(
+                &old::proxy(&setup.kept, secrets.as_ref()),
+                secrets.as_ref(),
+            ));
         }
         usable("the machine", system::machine(&kernel));
         let levels = system::Levels::default();
@@ -466,7 +469,7 @@ mod tests {
             card_keys: Arc::new(CardKeys::new(futures::channel::mpsc::unbounded().0)),
             stage: crate::pick::stage(futures::channel::mpsc::unbounded().0),
             pins: crate::pins::wire().0,
-            proxy: Proxy::default(),
+            kept: Preferences::open(folder.join("settings.json")).0,
             changed: Arc::new(|| {}),
             not_free: Arc::new(|_| {}),
             events: futures::channel::mpsc::unbounded().0,

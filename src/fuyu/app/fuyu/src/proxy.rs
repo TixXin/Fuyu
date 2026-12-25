@@ -6,8 +6,8 @@ use futures::channel::mpsc::UnboundedSender;
 
 use crate::app::Event;
 
-const OWNER: &str = "fuyu";
-const NAME: &str = "proxy";
+pub const OWNER: &str = "fuyu";
+pub const NAME: &str = "proxy";
 
 pub struct Password {
     pub secrets: Secrets,
@@ -27,7 +27,16 @@ fn password(secrets: &Secrets) -> Option<String> {
 
 impl ProxyPassword for Password {
     fn is_kept(&self) -> bool {
-        password(&self.secrets).is_some()
+        match self.secrets.list(OWNER, None) {
+            Ok(names) => names.iter().any(|name| name == NAME),
+            Err(error) => {
+                log::warn!(
+                    "whether the proxy has a password is not known: {}",
+                    error.message
+                );
+                false
+            }
+        }
     }
 
     fn keep(&self, password: Option<&str>) -> Result<(), String> {
@@ -55,7 +64,7 @@ mod tests {
     use std::sync::Arc;
 
     use app_shell_settings::ProxyMode;
-    use app_system_machine::secrets::MemoryVault;
+    use app_system_machine::secrets::{MemoryVault, Vault};
     use futures::channel::mpsc::unbounded;
 
     use super::*;
@@ -66,6 +75,44 @@ mod tests {
             ProxySettings::System => "system".into(),
             ProxySettings::Direct => "direct".into(),
         }
+    }
+
+    struct Shut(MemoryVault);
+
+    impl Vault for Shut {
+        fn room(&self) -> usize {
+            self.0.room()
+        }
+
+        fn read(&self, _: &str, _: &str) -> app_system_base::Result<Option<String>> {
+            panic!("the value was read")
+        }
+
+        fn write(&self, service: &str, account: &str, value: &str) -> app_system_base::Result<()> {
+            self.0.write(service, account, value)
+        }
+
+        fn delete(&self, service: &str, account: &str) -> app_system_base::Result<()> {
+            self.0.delete(service, account)
+        }
+
+        fn accounts(&self, service: &str) -> app_system_base::Result<Option<Vec<String>>> {
+            self.0.accounts(service)
+        }
+    }
+
+    #[test]
+    fn whether_there_is_a_password_is_told_without_reading_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let vault = Arc::new(Shut(MemoryVault::new(100, true)));
+        let secrets = Secrets::new(vault.clone(), folder.path(), "test.", Arc::new(|_| {}));
+        let safe = Password {
+            secrets,
+            events: unbounded().0,
+        };
+        assert!(!safe.is_kept());
+        vault.write("test.plugin.fuyu", NAME, "made up").unwrap();
+        assert!(safe.is_kept());
     }
 
     #[test]
