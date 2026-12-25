@@ -33,12 +33,12 @@ impl Needs {
 }
 
 pub struct LocalApi {
-    settings: PathBuf,
+    asked: Option<PathBuf>,
 }
 
 impl LocalApi {
     pub fn new(asked: Option<PathBuf>) -> Self {
-        Self { settings: asked.unwrap_or_else(find::find) }
+        Self { asked }
     }
 
     pub fn call(&self, method: &str, path: &str, body: Option<&Value>, needs: Needs) -> Result<Value, String> {
@@ -46,7 +46,7 @@ impl LocalApi {
     }
 
     pub fn call_within(&self, limit: Duration, method: &str, path: &str, body: Option<&Value>, needs: Needs) -> Result<Value, String> {
-        let settings = find::load(&self.settings)?;
+        let settings = find::load(&self.asked.clone().unwrap_or_else(find::find))?;
         let body = body.map(Value::to_string);
         let request = Request { port: settings.port, token: &settings.token, method, path, body: body.as_deref() };
         answered(&settings, request.send(limit), needs)

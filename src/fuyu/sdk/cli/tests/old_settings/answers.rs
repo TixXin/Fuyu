@@ -152,6 +152,28 @@ fn an_agent_that_stays_open_finds_fuyu_again_after_every_start() {
 }
 
 #[test]
+fn an_agent_that_stays_open_follows_a_home_that_moves() {
+    let computer = Computer::new();
+    let (app_data, moved) = (computer.settings.parent().unwrap(), computer.folder.join("moved"));
+    std::fs::remove_file(&computer.settings).unwrap();
+    let mut agent = computer.launch(CLAUDE_CODE, from_json);
+    let mut notify = || {
+        agent.say(&call(1, "notify", json!({ "title": "x" })));
+        text(&agent.hear()).to_owned()
+    };
+    let missing = format!("Fuyu's local API settings were not found at {}. ", computer.settings.display());
+    assert!(notify().starts_with(&missing));
+    for home in [moved.join("one"), moved.join("two"), app_data.to_owned()] {
+        let island = Island::open();
+        keep(&home, &island, &island.token);
+        if home != app_data {
+            std::fs::write(app_data.join("home.json"), json!({ "home": home }).to_string()).unwrap();
+        }
+        assert_eq!((notify().as_str(), island.asked().len()), ("Shown on the Fuyu island.", 1), "{}", home.display());
+    }
+}
+
+#[test]
 fn a_person_gets_time_to_answer_and_a_fuyu_that_hangs_does_not() {
     let computer = Computer::with(Island::answering(LATE));
     let mut agent = computer.launch(CLAUDE_CODE, from_json);

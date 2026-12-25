@@ -1,4 +1,5 @@
 use std::ffi::OsString;
+use std::iter::{once, once_with};
 use std::path::{Path, PathBuf};
 
 use fuyu_relay::home_of_program;
@@ -59,9 +60,8 @@ impl Search<'_> {
         absolute((self.read)(name)?)
     }
 
-    fn named(&self) -> Option<PathBuf> {
-        let names = [Some(HOME), self.released.and(Some(HOME_BEFORE))];
-        names.into_iter().flatten().find_map(|name| absolute((self.read)(name)?.to_str()?.trim()))
+    fn named(&self, name: &str) -> Option<PathBuf> {
+        absolute((self.read)(name)?.to_str()?.trim())
     }
 
     fn app_data(&self) -> Option<PathBuf> {
@@ -76,17 +76,17 @@ impl Search<'_> {
     }
 
     fn find(&self) -> PathBuf {
-        if let Some(home) = self.named() {
+        if let Some(home) = self.named(HOME) {
             return home.join(FILE);
         }
         let app_data = self.app_data();
-        let usual = [self.program.and_then(portable), app_data.as_deref().and_then(pointed), app_data];
-        let usual: Vec<PathBuf> = usual.into_iter().flatten().collect();
+        let usual = [self.program.and_then(portable), app_data.clone()];
         let copied = self.program.and_then(home_of_program);
-        let before = self.released.and_then(|_| self.folder(PROFILE)).map(|profile| profile.join(BEFORE));
-        let homes = copied.iter().chain(&usual).chain(&before).map(|home| home.join(FILE));
-        let there = homes.into_iter().find(|file| file.is_file());
-        there.unwrap_or_else(|| usual.first().map(|home| home.join(FILE)).unwrap_or_else(|| PathBuf::from(FILE)))
+        let moved = once_with(|| app_data.as_deref().and_then(pointed));
+        let before = self.released.into_iter().flat_map(|_| [self.named(HOME_BEFORE), self.folder(PROFILE).map(|profile| profile.join(BEFORE))]);
+        let homes = once(copied).chain(usual.clone()).chain(moved).chain(before).flatten();
+        let there = homes.map(|home| home.join(FILE)).find(|file| file.is_file());
+        there.unwrap_or_else(|| usual.into_iter().flatten().next().unwrap_or_default().join(FILE))
     }
 }
 
@@ -164,43 +164,44 @@ mod tests {
     }
 
     #[test]
-    fn a_home_that_is_named_wins_whether_the_file_is_there_or_not() {
+    fn a_home_named_for_the_new_version_wins_whether_the_file_is_there_or_not() {
         let computer = Computer::new("named");
         computer.write(&computer.app_data("com.tixxin.fuyu"), FILE, "{}");
         let (one, two) = (computer.0.join("one"), computer.0.join("two"));
-        assert_eq!(computer.find(RELEASE, None, &[(HOME_BEFORE, &one)]), one.join(FILE));
-        assert_eq!(computer.find(RELEASE, None, &[(HOME_BEFORE, &one), (HOME, &two)]), two.join(FILE));
-        assert_eq!(computer.find(None, None, &[(HOME, &two)]), two.join(FILE));
+        for released in [RELEASE, None] {
+            assert_eq!(computer.find(released, None, &[("FUYU_HOME", &one), ("FUYU_NEXT_HOME", &two)]), two.join(FILE));
+        }
         for relative in ["relative", " "] {
-            assert_eq!(computer.find(RELEASE, None, &[(HOME_BEFORE, Path::new(relative))]), computer.app_data("com.tixxin.fuyu").join(FILE));
+            assert_eq!(computer.find(RELEASE, None, &[("FUYU_NEXT_HOME", Path::new(relative))]), computer.app_data("com.tixxin.fuyu").join(FILE));
         }
     }
 
     #[test]
-    fn without_a_name_it_is_the_first_place_that_has_the_file() {
+    fn it_is_the_first_place_that_has_the_file() {
         let computer = Computer::new("first");
-        let usual = computer.app_data("com.tixxin.fuyu").join(FILE);
-        assert_eq!(computer.find(RELEASE, None, &[]), usual);
-        let before = computer.write(&computer.0.join(BEFORE), FILE, "{}");
-        assert_eq!(computer.find(RELEASE, None, &[]), before);
-        computer.write(&computer.app_data("com.tixxin.fuyu"), FILE, "{}");
-        assert_eq!(computer.find(RELEASE, None, &[]), usual);
+        let (stick, app_data) = (computer.0.join("stick"), computer.app_data("com.tixxin.fuyu"));
+        let (moved, asked) = (computer.0.join("moved"), computer.0.join("asked"));
+        let (carried, program) = (stick.join("data"), stick.join("fuyu"));
+        let find = || computer.find(RELEASE, Some(&program), &[("FUYU_HOME", &asked)]);
+        assert_eq!(find(), app_data.join("local-api.json"));
+        computer.write(&stick, PORTABLE, "");
+        computer.write(&app_data, POINTER, &format!("\u{feff}{}", serde_json::json!({ "home": moved, "since": 1 })));
+        let places = [&carried, &app_data, &moved, &asked, &computer.0.join(".fuyu")];
+        let files = places.map(|folder| computer.write(folder, "local-api.json", "{}"));
+        for file in &files {
+            assert_eq!(&find(), file);
+            std::fs::remove_file(file).unwrap();
+        }
+        assert_eq!(find(), files[0], "with no file at all it is the place where it should be");
     }
 
     #[test]
-    fn a_home_that_was_moved_is_read_from_the_pointer() {
-        let computer = Computer::new("moved");
-        let (app_data, moved) = (computer.app_data("com.tixxin.fuyu"), computer.0.join("moved"));
-        let pointer = serde_json::json!({ "home": moved, "since": 1 }).to_string();
-        computer.write(&app_data, POINTER, &format!("\u{feff}{pointer}"));
-        assert_eq!(computer.find(RELEASE, None, &[]), moved.join(FILE));
-        let copy = computer.write(&app_data, FILE, "{}");
-        assert_eq!(computer.find(RELEASE, None, &[]), copy, "the copy for older commands does as well");
-        computer.write(&moved, FILE, "{}");
-        assert_eq!(computer.find(RELEASE, None, &[]), moved.join(FILE));
+    fn a_pointer_or_a_name_that_leads_nowhere_is_passed_over() {
+        let computer = Computer::new("nowhere");
+        let before = computer.write(&computer.0.join(".fuyu"), FILE, "{}");
         for broken in ["{", r#"{"home":"relative"}"#] {
-            computer.write(&app_data, POINTER, broken);
-            assert_eq!(computer.find(RELEASE, None, &[]), copy);
+            computer.write(&computer.app_data("com.tixxin.fuyu"), POINTER, broken);
+            assert_eq!(computer.find(RELEASE, None, &[("FUYU_HOME", Path::new("relative"))]), before);
         }
     }
 
