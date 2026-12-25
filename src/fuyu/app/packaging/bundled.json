@@ -2,6 +2,7 @@
   "plugins": [
     "agent-claude",
     "agent-codex",
+    "agent-history",
     "agent-usage",
     "agents",
     "ai-services",
