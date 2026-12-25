@@ -11,7 +11,7 @@ use crate::{board::most, files, names};
 
 pub const MANIFEST: &str = "plugin.toml";
 pub const CODE: &str = "plugin.wasm";
-const MEMORY_MOST: u32 = 2048;
+const MEMORY_MOST: u32 = 512;
 
 #[derive(Debug, Clone)]
 pub struct Package {

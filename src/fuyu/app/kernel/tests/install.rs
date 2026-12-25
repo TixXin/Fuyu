@@ -384,7 +384,7 @@ async fn a_folder_that_is_not_a_plugin_changes_nothing() {
         bad("@a/..", "1.0.0", ""),
         bad("@A/count", "1.0.0", ""),
         bad("@a/count", "latest", ""),
-        bad("@a/count", "9.0.0", "memory_mb = 99999"),
+        bad("@a/count", "9.0.0", "memory_mb = 513"),
         bad("@a/count", "9.0.1", "systems = [\"amiga\"]"),
         bad("@a/count", "9.0.2", "provides = [\"x/v1\", \"x/v1\"]"),
     ];
