@@ -220,6 +220,7 @@ impl Front {
         }
         cx.update(|cx| dress(self.tastes.look(), lang, cx));
         self.plugins.speak(lang == Lang::Zh);
+        self.slips.speak(lang);
         if let Some(engine) = self.engine.get() {
             engine.speak(lang);
         }

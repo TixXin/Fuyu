@@ -33,7 +33,7 @@ fn under(lang: Lang, cover: Cover) -> (Slips, Arc<Sent>, tempfile::TempDir) {
 
 fn beneath(lang: Lang, cover: Arc<Mutex<Option<Cover>>>) -> (Slips, Arc<Sent>, tempfile::TempDir) {
     let (sent, folder) = (Arc::new(Sent::default()), tempfile::tempdir().unwrap());
-    let titles = |plugin: &str| (plugin == "@a/tea").then(|| "Tea".to_owned());
+    let titles = |plugin: &str, lang| (plugin == "@a/tea").then(|| if lang == Lang::Zh { "茶" } else { "Tea" }.to_owned());
     let slips = Slips::with(Box::new(Arc::clone(&sent)), Box::new(titles), Box::new(move || *cover.lock().unwrap()), lang, folder.path().join("made").join("fuyu.png"));
     (slips, sent, folder)
 }
@@ -233,6 +233,28 @@ fn only_what_is_still_out_and_lost_something_is_sent_again() {
     *cover.lock().unwrap() = Some(Cover::default());
     slips.look(false, Instant::now());
     assert_eq!(sent.0.lock().unwrap().len(), before + 2);
+}
+
+#[test]
+fn what_comes_after_a_change_of_language_is_in_the_new_one() {
+    let cover = Arc::new(Mutex::new(Some(Cover::default())));
+    let (slips, sent, _folder) = beneath(Lang::En, Arc::clone(&cover));
+    let more = || Errand::More { count: 4, titles: vec!["a".into()] };
+    slips.send(Errand::Show(banner("@a/tea", "1", "")));
+    slips.send(more());
+    slips.speak(Lang::Zh);
+    slips.send(Errand::Show(banner("@a/tea", "2", "")));
+    slips.send(more());
+    let titles = |from: usize| sent.0.lock().unwrap()[from..].iter().map(|toast| toast.title.clone()).collect::<Vec<_>>();
+    assert_eq!(titles(0), ["Tea", "4 more reminders are waiting", "茶", "还有 4 条未处理的提醒"]);
+
+    let locked = Cover { locked: true, hides: true };
+    *cover.lock().unwrap() = Some(locked);
+    slips.send(Errand::Show(banner("@a/tea", "3", "")));
+    slips.speak(Lang::En);
+    *cover.lock().unwrap() = Some(Cover::default());
+    slips.look(false, Instant::now());
+    assert_eq!(titles(4), ["茶", "Tea"]);
 }
 
 #[test]

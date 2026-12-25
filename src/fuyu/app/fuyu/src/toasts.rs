@@ -79,13 +79,13 @@ impl Cover {
 }
 
 type Covered = Box<dyn Fn() -> Option<Cover> + Send + Sync>;
-type Titles = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
+type Titles = Box<dyn Fn(&str, Lang) -> Option<String> + Send + Sync>;
 
 pub struct Slips {
     post: Box<dyn Post>,
     titles: Titles,
     covered: Covered,
-    lang: Lang,
+    lang: Mutex<Lang>,
     picture: PathBuf,
     drawn: Once,
     swept: Once,
@@ -134,12 +134,20 @@ impl Slips {
             }
         };
         let post = Toasts::open(identity, Arc::new(told));
-        let titles = move |plugin: &str| engine.get()?.title_of(plugin, lang);
+        let titles = move |plugin: &str, lang| engine.get()?.title_of(plugin, lang);
         Self::with(Box::new(post), Box::new(titles), Box::new(Cover::now), lang, picture)
     }
 
     pub fn with(post: Box<dyn Post>, titles: Titles, covered: Covered, lang: Lang, picture: PathBuf) -> Self {
-        Self { post, titles, covered, lang, picture, drawn: Once::new(), swept: Once::new(), sounding: Mutex::default(), unnoticed: Mutex::default(), under_cover: Mutex::default(), lifted: Mutex::default(), refused: AtomicBool::new(false), over: AtomicBool::new(false) }
+        Self { post, titles, covered, lang: Mutex::new(lang), picture, drawn: Once::new(), swept: Once::new(), sounding: Mutex::default(), unnoticed: Mutex::default(), under_cover: Mutex::default(), lifted: Mutex::default(), refused: AtomicBool::new(false), over: AtomicBool::new(false) }
+    }
+
+    pub fn speak(&self, lang: Lang) {
+        *lock(&self.lang) = lang;
+    }
+
+    fn lang(&self) -> Lang {
+        *lock(&self.lang)
     }
 
     fn sounding(&self) -> MutexGuard<'_, HashSet<String>> {
@@ -160,7 +168,7 @@ impl Slips {
     }
 
     fn named(&self, banner: &Banner) -> Option<String> {
-        owner(&banner.plugin, &banner.id).and_then(|owner| (self.titles)(&owner)).filter(|name| !name.trim().is_empty())
+        owner(&banner.plugin, &banner.id).and_then(|owner| (self.titles)(&owner, self.lang())).filter(|name| !name.trim().is_empty())
     }
 
     fn title(&self, banner: &Banner) -> String {
@@ -175,7 +183,7 @@ impl Slips {
             Errand::Show(banner) => Some(self.toast(banner, cover)),
             Errand::PutBack(banner) => Some(Toast { silent: true, passive: true, ..self.toast(banner, cover) }),
             Errand::More { count, titles } => {
-                let title = Word::MoreWait.text(self.lang).replace("{}", &count.to_string());
+                let title = Word::MoreWait.text(self.lang()).replace("{}", &count.to_string());
                 let body = if cover.hides { String::new() } else { titles.join(BETWEEN) };
                 Some(Toast { id: MORE.to_owned(), title, body, buttons: Vec::new(), silent: true, passive: false })
             }
@@ -187,7 +195,7 @@ impl Slips {
         let id = packed(&banner.plugin, &banner.id);
         let buttons = banner.buttons.iter().filter(|button| button.travels() && !cover.locked);
         let (title, body) = if cover.hides {
-            (self.named(banner).unwrap_or_else(|| Word::Reminder.text(self.lang).to_owned()), Word::OneReminder.text(self.lang).to_owned())
+            (self.named(banner).unwrap_or_else(|| Word::Reminder.text(self.lang()).to_owned()), Word::OneReminder.text(self.lang()).to_owned())
         } else {
             (self.title(banner), banner.body.clone())
         };
