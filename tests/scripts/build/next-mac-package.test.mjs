@@ -212,8 +212,12 @@ function standIns(folder, identity = dev) {
 }
 
 function pack(folder, ...args) {
+  return packWith({}, folder, ...args);
+}
+
+function packWith(more, folder, ...args) {
   const script = path.join(root, "src/fuyu/app/packaging/mac/build.mjs");
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"))), ...more };
   return spawnSync(process.execPath, [script, "--target-dir", path.join(folder, "target"), ...args], { encoding: "utf8", env });
 }
 
@@ -333,5 +337,38 @@ test("an app that cannot be made leaves the one before it alone", { skip: !onMac
     assert.deepEqual(readdirSync(path.join(folder, "target", "dist")), []);
     assert.match(pack(folder, "--app", path.join(folder, "nowhere")).stderr, /--app: there is no/);
     assert.match(pack(folder, "--notarize").stderr, /needs --sign/);
+  });
+});
+
+function pretendTools(folder) {
+  const tools = path.join(folder, "tools");
+  mkdirSync(tools);
+  const scripts = {
+    codesign: "exit 0",
+    hdiutil: 'for last; do :; done; cat "$PRETEND_IMAGE" > "$last"',
+    xcrun: 'case "$1 $3" in "stapler "*.dmg) exit "$PRETEND_STAPLER";; esac',
+  };
+  for (const [name, does] of Object.entries(scripts)) writeFileSync(path.join(tools, name), `#!/bin/sh\n${does}\n`, { mode: 0o755 });
+  return `${tools}:${process.env.PATH}`;
+}
+
+test("a disk image that Apple refuses does not replace the good one or lie among the finished ones", { skip: !onMac }, () => {
+  inFolder((folder) => {
+    const inputs = [...standIns(folder), "--sign", "Nobody", "--notarize", "--dmg"];
+    const [PATH, image] = [pretendTools(folder), path.join(folder, "image")];
+    const dist = path.join(folder, "target", "dist");
+    const attempt = (words, stapler) => {
+      writeFileSync(image, words);
+      return packWith({ ...KEY, PATH, PRETEND_IMAGE: image, PRETEND_STAPLER: stapler }, folder, ...inputs);
+    };
+    assert.match(attempt("refused", "65").stderr, /xcrun failed with 65/);
+    assert.deepEqual(readdirSync(dist), []);
+    const good = attempt("good", "0");
+    assert.equal(good.status, 0, good.stderr);
+    const made = readdirSync(dist).sort();
+    assert.equal(made.length, 2);
+    assert.match(attempt("refused", "65").stderr, /xcrun failed with 65/);
+    assert.deepEqual(readdirSync(dist).sort(), made);
+    assert.equal(readFileSync(path.join(dist, made.find((name) => name.includes(".dmg"))), "utf8"), "good");
   });
 });

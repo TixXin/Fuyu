@@ -81,7 +81,7 @@ if (problems.length > 0) throw new Error(`the app is not as it should be:\n${pro
 
 const kind = Object.keys(given).some((name) => values[name]) ? "_aarch64-handmade" : "_aarch64";
 const stamp = `${stampOf(version, commit)}${kind}`;
-const image = join(out, `${stamp}.dmg`);
+const image = join(stage, `${stamp}.dmg`);
 for (const { command, args, said } of finishSteps({ identity, app, entitlements: allowed, work: stage, image }, values)) {
   run(command, args, { said });
 }
@@ -89,6 +89,7 @@ for (const { command, args, said } of finishSteps({ identity, app, entitlements:
 const folder = join(out, stamp);
 rmSync(folder, { recursive: true, force: true });
 copyTree(app, join(folder, name));
+if (values.dmg) copy(image, `${folder}.dmg`);
 for (const suffix of [kind, `${kind}.dmg`]) keepTwo(suffix);
 
-for (const made of [program, cli, join(folder, name), ...(values.dmg ? [image] : [])]) console.log(`${(sizeOf(made) / 1048576).toFixed(2)} MB  ${made}`);
+for (const made of [program, cli, join(folder, name), ...(values.dmg ? [`${folder}.dmg`] : [])]) console.log(`${(sizeOf(made) / 1048576).toFixed(2)} MB  ${made}`);

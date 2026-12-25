@@ -59,7 +59,7 @@ FUYU_HEAVY_REMOTE=off pnpm heavy -- node src/fuyu/app/packaging/mac/build.mjs
 
 ### 签名、公证、磁盘映像
 
-步骤写在 `mac/finish.mjs`，**默认一步都不做，也还没真跑过一次**。要做时加参数，按这个顺序：
+步骤写在 `mac/finish.mjs`，**默认一步都不做，也还没真跑过一次**。要做时加参数，按这个顺序，全过了才放进产出目录，哪步失败都不动那里原来的包：
 
 | 参数 | 做什么 | 要什么 |
 |---|---|---|
