@@ -126,7 +126,12 @@ pub fn set(text: &str, path: &[&str], value: &Value) -> Edited {
     let holder = read.holder(above)?;
     match holder.get(last) {
         Some(prop) if value_of(&prop).as_ref() == Some(value) => return Ok(text.to_owned()),
-        Some(prop) => prop.set_value(input(value)),
+        Some(prop) => {
+            if prop.value().is_some_and(|old| commented(&old)) {
+                return Err(Broken(format!("a comment inside {last} would be lost")));
+            }
+            prop.set_value(input(value));
+        }
         None => drop(holder.append(last, input(value))),
     }
     Ok(read.write())
@@ -168,7 +173,11 @@ pub fn remove(text: &str, path: &[&str]) -> Edited {
 }
 
 fn is_empty(object: CstObject) -> bool {
-    object.properties().is_empty()
+    object.properties().is_empty() && !object.children().iter().any(commented)
+}
+
+fn commented(node: &CstNode) -> bool {
+    node.is_comment() || node.children().iter().any(commented)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -227,7 +236,7 @@ fn cut_list(list: &CstArray, words: &str) -> Left {
         }
     }
     match left {
-        Left::Some if list.elements().is_empty() => Left::Nothing,
+        Left::Some if list.elements().is_empty() && !list.children().iter().any(commented) => Left::Nothing,
         left => left,
     }
 }
@@ -252,7 +261,7 @@ fn cut_object(object: &CstObject, words: &str) -> Left {
         left = Left::Some;
     }
     match left {
-        Left::Some if object.properties().is_empty() => Left::Nothing,
+        Left::Some if object.properties().is_empty() && !object.children().iter().any(commented) => Left::Nothing,
         left => left,
     }
 }

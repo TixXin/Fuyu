@@ -94,3 +94,12 @@ fn a_text_that_is_not_understood_is_left_alone() {
     assert!(set("{\"a\": 1}", &["a", "b"], &json!(1)).is_err());
     assert!(set("{}", &[], &json!(1)).is_err());
 }
+
+#[test]
+fn a_change_never_takes_a_comment_with_it() {
+    let text = "{\n  \"env\": { // mine\n    \"A\": \"1\" }\n}\n";
+    assert!(set(text, &["env"], &json!({ "B": "2" })).is_err());
+    let hooks = "{ \"hooks\": { /* mine */ \"Stop\": [{ \"command\": \"fuyu\" }] } }";
+    let left = cut(hooks, &["hooks"], "fuyu").unwrap();
+    assert!(left.contains("/* mine */") && !left.contains("command"), "{left}");
+}
