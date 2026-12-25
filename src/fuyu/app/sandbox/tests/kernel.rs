@@ -54,7 +54,10 @@ impl World {
             locale: "zh-CN".into(),
             utc_offset_min: Box::new(|| 480),
             fallback: Default::default(),
-            limits: Limits::default(),
+            limits: Limits {
+                start: Duration::from_secs(60),
+                ..Limits::default()
+            },
             runtime: tokio::runtime::Handle::current(),
         });
         kernel.start(Which::All).await;

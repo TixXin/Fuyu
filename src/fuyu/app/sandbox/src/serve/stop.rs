@@ -99,3 +99,31 @@ impl Stop {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        sync::{Arc, mpsc},
+        thread,
+    };
+
+    use super::*;
+
+    #[test]
+    fn a_rest_of_an_hour_ends_as_soon_as_it_is_forced() {
+        let stop = Arc::new(Stop::default());
+        let (tell, heard) = mpsc::channel();
+        let theirs = Arc::clone(&stop);
+        thread::spawn(move || {
+            tell.send("resting").unwrap();
+            theirs.rest(Duration::from_secs(60 * 60));
+            tell.send("awake").unwrap();
+        });
+        let next = || heard.recv_timeout(Duration::from_secs(60)).ok();
+        assert_eq!(next(), Some("resting"));
+        thread::sleep(Duration::from_millis(100));
+        assert!(heard.try_recv().is_err(), "it did not rest");
+        stop.force();
+        assert_eq!(next(), Some("awake"));
+    }
+}

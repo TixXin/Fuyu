@@ -83,15 +83,17 @@ mod tests {
     async fn a_process_counts_until_it_is_really_gone() {
         let dying = Arc::new(Dying::default());
         assert!(!dying.full().await);
+        let children: Vec<Child> = (0..DYING).map(|_| endless()).collect();
         let began = Instant::now();
-        for _ in 0..DYING {
-            dying.see_off(endless(), true);
+        for child in children {
+            dying.see_off(child, true);
         }
         assert!(dying.full().await);
         Arc::clone(&dying).room().await;
         assert!((3..20).contains(&began.elapsed().as_secs()));
-        dying.see_off(endless(), false);
+        let child = endless();
         let began = Instant::now();
+        dying.see_off(child, false);
         while *dying.0.borrow() > 0 {
             tokio::time::sleep(LOOK_AGAIN).await;
         }

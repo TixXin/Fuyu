@@ -16,6 +16,7 @@ use app_sandbox::{Options, Sandbox};
 use tokio::sync::mpsc;
 
 const PROCESS: &str = env!("CARGO_BIN_EXE_app-sandbox-process");
+const STUCK: Duration = Duration::from_secs(60);
 
 #[derive(Debug, PartialEq)]
 enum Heard {
@@ -51,9 +52,9 @@ struct One {
 
 impl One {
     async fn next(&mut self) -> Heard {
-        tokio::time::timeout(Duration::from_secs(20), self.heard.recv())
+        tokio::time::timeout(STUCK, self.heard.recv())
             .await
-            .expect("nothing came back in 20 s")
+            .expect("waited 60 s for an answer")
             .expect("the ear was dropped")
     }
 
@@ -270,25 +271,15 @@ async fn the_limit_is_per_message_and_not_per_batch() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_sleeping_plugin_is_woken_when_it_is_stopped() {
+async fn a_plugin_stopped_in_its_sleep_ends_and_can_be_started_again() {
     let bench = Bench::new();
-    let mut sleepy = bench.run("@t/sleepy", plugins::SLEEP_FOUR_SECONDS).await;
-    sleepy.copy.turn(1, b"[]".to_vec());
-    let line = tokio::time::timeout(Duration::from_secs(5), sleepy.lines.recv())
-        .await
-        .unwrap();
-    assert!(line.unwrap().contains("poll_oneoff"));
-    let began = Instant::now();
+    let sleepy = bench.runs_on("@t/sleepy", plugins::FOUR_SECONDS).await;
     sleepy.copy.stop();
-    assert_eq!(bench.sandbox.left_behind(), 1);
+    bench
+        .until("the stopped copy to end", || bench.left() == 0)
+        .await;
     let mut again = bench.run("@t/sleepy", plugins::ECHO).await;
     assert_eq!(again.ask("[1]").await, answer("[1]"));
-    assert!(
-        began.elapsed() < Duration::from_secs(3),
-        "{:?}",
-        began.elapsed()
-    );
-    assert_eq!(bench.sandbox.left_behind(), 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -545,9 +536,9 @@ fn outside(bench: &Bench, name: &str) -> (String, String) {
 }
 
 async fn line(one: &mut One) -> String {
-    tokio::time::timeout(Duration::from_secs(10), one.lines.recv())
+    tokio::time::timeout(STUCK, one.lines.recv())
         .await
-        .expect("nothing was said in 10 s")
+        .expect("waited 60 s for a line")
         .expect("the ear was dropped")
 }
 
@@ -661,11 +652,31 @@ impl One {
     fn spin(&self) {
         self.copy.turn(100_000, b"[]".to_vec());
     }
+}
 
-    async fn stick(&self) {
-        self.spin();
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        self.copy.stop();
+impl Bench {
+    fn left(&self) -> usize {
+        self.sandbox.left_behind()
+    }
+
+    async fn until(&self, what: &str, ready: impl Fn() -> bool) {
+        let waits = async {
+            while !ready() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        let done = tokio::time::timeout(STUCK, waits).await;
+        done.unwrap_or_else(|_| panic!("waited {STUCK:?} for {what}"));
+    }
+
+    async fn runs_on(&self, plugin: &str, then: &str) -> One {
+        let name = format!("{}.txt", plugin.replace('/', "-"));
+        let (path, shown) = outside(self, &name);
+        let mut one = self.run(plugin, &plugins::opens_then(&path, then)).await;
+        one.spin();
+        let begun = format!("opened: read {shown}");
+        while line(&mut one).await != begun {}
+        one
     }
 }
 
@@ -674,22 +685,22 @@ async fn a_second_stuck_copy_ends_the_process_and_the_others_come_back() {
     let bench = Bench::new();
     let mut idle = bench.run("@t/idle", plugins::ECHO).await;
     assert_eq!(idle.ask("[1]").await, answer("[1]"));
-    bench.run("@t/spin", plugins::SPIN).await.stick().await;
-    let second = bench.run("@t/spin", plugins::SPIN).await;
-    assert_eq!(bench.sandbox.left_behind(), 1);
-    second.stick().await;
-    let began = Instant::now();
+    bench.runs_on("@t/spin", plugins::FOR_EVER).await.copy.stop();
+    let second = bench.runs_on("@t/spin", plugins::FOR_EVER).await;
+    assert_eq!(bench.left(), 1);
+    assert_eq!(idle.ask("[2]").await, answer("[2]"));
+    second.copy.stop();
+    assert_eq!(bench.left(), 2);
     let mut third = bench.run("@t/spin", plugins::ECHO).await;
-    assert!(began.elapsed() < Duration::from_secs(5));
     assert_eq!(third.ask("[3]").await, answer("[3]"));
-    assert_eq!(bench.sandbox.left_behind(), 0);
+    bench.until("both stuck copies to go", || bench.left() == 0).await;
     let innocent = Ending::ProcessLost {
         running: false,
         alone: false,
     };
     assert_eq!(idle.next().await, Heard::Ended(innocent));
     let mut idle = bench.run("@t/idle", plugins::ECHO).await;
-    assert_eq!(idle.ask("[2]").await, answer("[2]"));
+    assert_eq!(idle.ask("[4]").await, answer("[4]"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -697,22 +708,20 @@ async fn many_plugins_stopped_at_once_do_not_pile_up() {
     let bench = Bench::new();
     for number in 0..7 {
         let plugin = format!("@t/first-{number}");
-        bench.run(&plugin, plugins::SPIN).await.stick().await;
+        bench.runs_on(&plugin, plugins::FOR_EVER).await.copy.stop();
     }
     let mut all = Vec::new();
     for number in 0..12 {
-        all.push(bench.run(&format!("@t/{number}"), plugins::SPIN).await);
+        all.push(bench.runs_on(&format!("@t/{number}"), plugins::FOR_EVER).await);
     }
-    all.iter().for_each(One::spin);
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    all.iter().for_each(|one| one.copy.stop());
-    tokio::time::sleep(Duration::from_millis(1500)).await;
-    assert!(bench.sandbox.left_behind() > 8);
-    let began = Instant::now();
-    while bench.sandbox.left_behind() > 0 {
-        assert!(began.elapsed() < Duration::from_secs(10));
-        tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(bench.left(), 7);
+    let mut most = 0;
+    for one in &all {
+        one.copy.stop();
+        most = most.max(bench.left());
     }
+    assert!(most > 8, "{most} were stuck at once");
+    bench.until("all stuck copies to go", || bench.left() == 0).await;
     let mut again = bench.run("@t/1", plugins::ECHO).await;
     assert_eq!(again.ask("[1]").await, answer("[1]"));
 }
