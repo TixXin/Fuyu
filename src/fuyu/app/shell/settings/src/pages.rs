@@ -15,6 +15,12 @@ use crate::{
     spec, startup, tray,
 };
 
+const TRAY_TITLE: Say = if cfg!(target_os = "macos") {
+    ("菜单栏", "Menu bar")
+} else {
+    ("托盘", "Tray")
+};
+
 pub const OVERVIEW: &str = "overview";
 pub const CHANGED: &str = "changed";
 pub const PLUGINS: &str = "plugins";
@@ -129,7 +135,7 @@ pub const GROUPS: &[Group] = &[
                 ("", ""),
                 island::KEYS,
             ),
-            drawn(TRAY, "panel-bottom", ("托盘", "Tray"), ("", "")),
+            drawn(TRAY, "panel-bottom", TRAY_TITLE, ("", "")),
         ],
     },
     Group {

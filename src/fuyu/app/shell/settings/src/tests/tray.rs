@@ -132,8 +132,8 @@ fn tray_settings_can_be_found_and_changed_in_the_window(cx: &mut TestAppContext)
     cx.simulate_accessibility_activation();
     cx.run_until_parked();
 
-    cx.simulate_keystrokes("ctrl-f");
-    cx.simulate_input("托盘卡片样式");
+    cx.simulate_keystrokes("secondary-f");
+    cx.simulate_input("卡片样式");
     wait(cx);
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
