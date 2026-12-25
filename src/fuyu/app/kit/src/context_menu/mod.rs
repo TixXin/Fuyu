@@ -259,6 +259,7 @@ impl Menu {
     fn row(at: usize, count: usize, item: MenuItem, here: bool, columns: (bool, bool), theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let colors = theme.colors;
         let folds = !item.inside.is_empty();
+        let keys = item.keys();
         let words = if item.danger { theme.tone(Tone::Danger) } else { colors.text };
         div()
             .id(("item", at))
@@ -274,7 +275,7 @@ impl Menu {
             .when_some(item.checked, |made, checked| made.aria_toggled(Toggled::from(checked)))
             .when(folds, |made| made.aria_expanded(false))
             .when(!item.hint.is_empty(), |made| made.aria_description(item.hint.clone()))
-            .when(!item.shortcut.is_empty(), |made| made.aria_keyshortcuts(item.shortcut.clone()))
+            .when(!keys.is_empty(), |made| made.aria_keyshortcuts(keys.clone()))
             .when(here, |made| made.aria_active_descendant().bg(if item.danger { theme.wash(Tone::Danger) } else { colors.press }))
             .flex()
             .items_center()
@@ -295,7 +296,7 @@ impl Menu {
                     .child(div().truncate().child(item.label))
                     .when(!item.hint.is_empty(), |made| made.child(div().sized(theme, Size::Xs).text_color(colors.dim).child(item.hint))),
             )
-            .when(!item.shortcut.is_empty(), |made| made.child(div().flex_none().pl(theme.space(Size::L)).sized(theme, Size::S).text_color(colors.dim).child(item.shortcut)))
+            .when(!keys.is_empty(), |made| made.child(div().flex_none().pl(theme.space(Size::L)).sized(theme, Size::S).text_color(colors.dim).child(keys)))
             .when(folds, |made| made.child(Icon::new("chevron-right").size(Size::S).paint(Tone::Dim)))
             .when(item.disabled, |made| made.opacity(FADED))
             .when(!item.disabled, |made| {

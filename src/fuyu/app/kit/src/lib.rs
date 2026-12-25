@@ -52,6 +52,7 @@ pub use control::{Choose, Draw, Opt, Press};
 pub use drag_out::DragOut;
 pub use live::{Amount, Live, Pace};
 pub use paste_hold::hold_while_pasting;
+pub use shortcut::{Keys, measuring};
 pub use stage::{install, stage};
 pub use theme::{Look, Motion, Paint, Palette, Radius, Scope, Size, Skin, Spec, Theme, Tone, contrast, hex, legible, openings, over, scope, unit};
 pub use words::{Lang, Word};

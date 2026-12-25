@@ -73,6 +73,10 @@ impl MenuItem {
         self.inside = groups;
         self
     }
+
+    pub(super) fn keys(&self) -> SharedString {
+        shortcut::Keys::in_window(&self.shortcut).shown()
+    }
 }
 
 impl MenuGroup {

@@ -91,6 +91,15 @@ fn a_tick_stays_open_and_a_shortcut_needs_no_menu(cx: &mut TestAppContext) {
     assert_eq!(log.take(), ["copy"]);
 }
 
+#[test]
+fn a_shortcut_is_written_the_way_the_system_writes_it() {
+    let mac = cfg!(target_os = "macos");
+    let keys = |keys: &str| MenuItem::new("copy", "复制").shortcut(keys.to_owned()).keys();
+    assert_eq!(keys("Ctrl+Shift+C"), if mac { "⇧⌘C" } else { "Ctrl+Shift+C" });
+    assert_eq!(keys(&keys("Alt+Delete")), if mac { "⌥⌦" } else { "Alt+Delete" });
+    assert_eq!(keys(""), "");
+}
+
 #[gpui::test]
 fn searching_looks_into_the_pages(cx: &mut TestAppContext) {
     let (log, cx) = opened(cx, true);
