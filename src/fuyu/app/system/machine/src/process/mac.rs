@@ -87,7 +87,47 @@ fn about(pid: u32) -> Option<libc::proc_bsdinfo> {
             size,
         )
     };
-    (written == size).then_some(info)
+    (written == size).then_some(info).or_else(|| about_any(pid))
+}
+
+fn about_any(pid: c_int) -> Option<libc::proc_bsdinfo> {
+    const SIZE: usize = 648;
+    const STARTED: usize = 0;
+    const STATUS: usize = 36;
+    const NAME: usize = 243;
+    const NAME_LENGTH: usize = 15;
+    const OWNER: usize = 420;
+    const PARENT: usize = 560;
+    const TERMINAL: usize = 572;
+    let mut name = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PID, pid];
+    let mut record = [0u8; SIZE];
+    let mut size: libc::size_t = SIZE;
+    let status = unsafe {
+        libc::sysctl(
+            name.as_mut_ptr(),
+            4,
+            record.as_mut_ptr().cast::<c_void>(),
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if status != 0 || size != SIZE {
+        return None;
+    }
+    let number = |at: usize| record[at..].first_chunk().map(|bytes| u32::from_ne_bytes(*bytes));
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    info.pbi_pid = pid.unsigned_abs();
+    info.pbi_ppid = number(PARENT)?;
+    info.pbi_uid = number(OWNER)?;
+    info.pbi_status = u32::from(record[STATUS]);
+    info.e_tdev = number(TERMINAL)?;
+    info.pbi_start_tvsec = u64::from_ne_bytes(*record[STARTED..].first_chunk()?);
+    info.pbi_start_tvusec = u64::from(number(STARTED + 8)?);
+    for (into, letter) in info.pbi_comm.iter_mut().zip(&record[NAME..NAME + NAME_LENGTH]) {
+        *into = *letter as _;
+    }
+    Some(info)
 }
 
 fn path_of(pid: u32) -> Option<String> {
@@ -447,6 +487,20 @@ mod tests {
         assert_eq!(args, ["a b", "--x"]);
         assert_eq!(env.len(), 1);
         assert_eq!(env["PATH"], "/bin");
+    }
+
+    #[test]
+    fn programs_of_the_system_are_known_as_well_as_our_own() {
+        let launchd = details(1).unwrap();
+        assert_eq!((launchd.parent, launchd.name.as_str()), (0, "launchd"));
+        assert!(launchd.args.is_empty() && launchd.env.is_empty() && launchd.tty.is_none());
+        assert!(entries().unwrap().iter().any(|one| one.pid == 1));
+        let own = std::process::id() as c_int;
+        let (usual, other) = (about(std::process::id()).unwrap(), about_any(own).unwrap());
+        assert_eq!(started(&usual), started(&other));
+        assert_eq!((usual.pbi_ppid, usual.pbi_uid, usual.e_tdev), (other.pbi_ppid, other.pbi_uid, other.e_tdev));
+        assert_eq!((usual.pbi_status, usual.pbi_comm), (other.pbi_status, other.pbi_comm));
+        assert!(about(999_999).is_none());
     }
 
     #[test]

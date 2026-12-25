@@ -8,6 +8,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+use std::ptr::null_mut;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -26,7 +27,9 @@ const LOCK_EX: c_int = 0x02;
 const LOCK_NB: c_int = 0x04;
 const O_NOFOLLOW: c_int = 0x0100;
 const CS_DARWIN_USER_TEMP_DIR: c_int = 65537;
-const PROC_PIDTBSDINFO: c_int = 3;
+const CTL_KERN: c_int = 1;
+const KERN_PROC: c_int = 14;
+const KERN_PROC_PID: c_int = 1;
 const PROC_PIDPATHINFO_MAXSIZE: usize = 4096;
 const EINTR: i32 = 4;
 const EAGAIN: i32 = 35;
@@ -43,33 +46,11 @@ struct PollFd {
     revents: c_short,
 }
 
-#[repr(C)]
-struct ProcBsdInfo {
-    pbi_flags: u32,
-    pbi_status: u32,
-    pbi_xstatus: u32,
-    pbi_pid: u32,
-    pbi_ppid: u32,
-    pbi_uid: u32,
-    pbi_gid: u32,
-    pbi_ruid: u32,
-    pbi_rgid: u32,
-    pbi_svuid: u32,
-    pbi_svgid: u32,
-    rfu_1: u32,
-    pbi_comm: [c_char; 16],
-    pbi_name: [c_char; 32],
-    pbi_nfiles: u32,
-    pbi_pgid: u32,
-    pbi_pjobc: u32,
-    e_tdev: u32,
-    e_tpgid: u32,
-    pbi_nice: i32,
-    pbi_start_tvsec: u64,
-    pbi_start_tvusec: u64,
+struct About {
+    parent: u32,
+    started: u64,
+    name: String,
 }
-
-const _: () = assert!(size_of::<ProcBsdInfo>() == 136);
 
 unsafe extern "C" {
     fn geteuid() -> u32;
@@ -80,7 +61,7 @@ unsafe extern "C" {
     fn poll(fds: *mut PollFd, nfds: c_uint, timeout: c_int) -> c_int;
     fn flock(fd: c_int, operation: c_int) -> c_int;
     fn confstr(name: c_int, buf: *mut c_char, len: usize) -> usize;
-    fn proc_pidinfo(pid: c_int, flavor: c_int, arg: u64, buffer: *mut c_void, buffersize: c_int) -> c_int;
+    fn sysctl(name: *mut c_int, count: c_uint, old: *mut c_void, old_size: *mut usize, new: *mut c_void, new_size: usize) -> c_int;
     fn proc_pidpath(pid: c_int, buffer: *mut c_void, buffersize: u32) -> c_int;
     fn responsibility_get_pid_responsible_for_pid(pid: c_int) -> c_int;
 }
@@ -247,7 +228,7 @@ pub(crate) fn connect(endpoint: &Endpoint) -> Connect {
     }
     let until = Instant::now() + BUSY_FOR;
     loop {
-        match UnixStream::connect(&sock) {
+        match UnixStream::connect(sock) {
             Ok(stream) => {
                 if !trusted(&stream, endpoint, uid) {
                     return Connect::Stranger;
@@ -455,12 +436,28 @@ fn trusted(stream: &UnixStream, endpoint: &Endpoint, uid: u32) -> bool {
     trusted_peer(expected.as_deref(), peer, uid, program.as_deref())
 }
 
-fn bsd_info(pid: u32) -> Option<ProcBsdInfo> {
+fn about(pid: u32) -> Option<About> {
+    const SIZE: usize = 648;
+    const STARTED: usize = 0;
+    const NAME: usize = 243;
+    const NAME_LENGTH: usize = 17;
+    const PARENT: usize = 560;
     let pid = c_int::try_from(pid).ok().filter(|pid| *pid > 0)?;
-    let mut info: ProcBsdInfo = unsafe { std::mem::zeroed() };
-    let size = c_int::try_from(size_of::<ProcBsdInfo>()).ok()?;
-    let written = unsafe { proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, (&raw mut info).cast::<c_void>(), size) };
-    (written == size).then_some(info)
+    let mut name = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid];
+    let mut record = [0u8; SIZE];
+    let mut size = SIZE;
+    let status = unsafe { sysctl(name.as_mut_ptr(), 4, record.as_mut_ptr().cast::<c_void>(), &raw mut size, null_mut(), 0) };
+    if status != 0 || size != SIZE {
+        return None;
+    }
+    let seconds = u64::from_ne_bytes(*record[STARTED..].first_chunk()?);
+    let micros = u32::from_ne_bytes(*record[STARTED + 8..].first_chunk()?);
+    let name = record[NAME..NAME + NAME_LENGTH].split(|letter| *letter == 0).next()?;
+    Some(About {
+        parent: u32::from_ne_bytes(*record[PARENT..].first_chunk()?),
+        started: seconds.saturating_mul(1_000_000).saturating_add(u64::from(micros)),
+        name: String::from_utf8_lossy(name).into_owned(),
+    })
 }
 
 fn program_of(pid: u32) -> Option<String> {
@@ -472,21 +469,8 @@ fn program_of(pid: u32) -> Option<String> {
     String::from_utf8(buffer).ok()
 }
 
-fn c_text(chars: &[c_char]) -> Option<String> {
-    let bytes: Vec<u8> = chars.iter().take_while(|&&ch| ch != 0).map(|&ch| ch as u8).collect();
-    (!bytes.is_empty()).then(|| String::from_utf8_lossy(&bytes).into_owned())
-}
-
-fn name_of(info: &ProcBsdInfo, path: Option<&str>) -> String {
-    path.and_then(|path| Path::new(path).file_name())
-        .map(|name| name.to_string_lossy().into_owned())
-        .or_else(|| c_text(&info.pbi_name))
-        .or_else(|| c_text(&info.pbi_comm))
-        .unwrap_or_default()
-}
-
-fn started_at(info: &ProcBsdInfo) -> u64 {
-    info.pbi_start_tvsec.saturating_mul(1_000_000).saturating_add(info.pbi_start_tvusec)
+fn file_name(path: &str) -> Option<String> {
+    Some(Path::new(path).file_name()?.to_string_lossy().into_owned())
 }
 
 fn responsible_parent(pid: u32) -> Option<u32> {
@@ -500,22 +484,14 @@ pub fn ancestors() -> Vec<Ancestor> {
     let mut chain: Vec<Ancestor> = Vec::new();
     let mut current = std::process::id();
     while chain.len() < MAX_ANCESTORS {
-        let Some(current_info) = bsd_info(current) else { break };
-        let parent = if current_info.pbi_ppid == LAUNCHD {
-            responsible_parent(current).unwrap_or(LAUNCHD)
-        } else {
-            current_info.pbi_ppid
-        };
-        if parent == 0 || parent == current || chain.iter().any(|seen| seen.pid == parent) {
+        let Some(above) = about(current).map(|current| current.parent) else { break };
+        let parent = if above == LAUNCHD { responsible_parent(current).unwrap_or(LAUNCHD) } else { above };
+        if parent <= LAUNCHD || parent == current || chain.iter().any(|seen| seen.pid == parent) {
             break;
         }
-        let Some(parent_info) = bsd_info(parent) else { break };
-        let path = program_of(parent);
-        chain.push(Ancestor {
-            pid: parent,
-            name: name_of(&parent_info, path.as_deref()),
-            started: Some(started_at(&parent_info)),
-        });
+        let Some(about) = about(parent) else { break };
+        let name = program_of(parent).as_deref().and_then(file_name).unwrap_or(about.name);
+        chain.push(Ancestor { pid: parent, name, started: Some(about.started) });
         current = parent;
     }
     chain

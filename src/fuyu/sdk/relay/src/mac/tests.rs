@@ -374,10 +374,20 @@ fn many_hooks_at_once_all_get_their_own_answer() {
 fn the_programs_above_start_with_the_one_that_ran_it() {
     let above = ancestors();
     assert_eq!(above.first().map(|one| one.pid), Some(parent_id()));
-    assert!(above.len() <= MAX_ANCESTORS);
+    assert!(above.len() <= MAX_ANCESTORS && above.iter().all(|one| one.pid > LAUNCHD));
     assert!(above.iter().all(|one| !one.name.is_empty() && one.started.is_some_and(|started| started > 0)));
     let mut pids: Vec<u32> = above.iter().map(|one| one.pid).collect();
     pids.sort_unstable();
     pids.dedup();
     assert_eq!(pids.len(), above.len());
 }
+#[test]
+fn a_program_of_the_system_is_seen_too_so_the_way_up_does_not_end_at_login() {
+    let launchd = about(LAUNCHD).unwrap();
+    assert_eq!((launchd.parent, launchd.name.as_str()), (0, "launchd"));
+    let me = about(std::process::id()).unwrap();
+    assert_eq!(me.parent, parent_id());
+    assert!(me.started > launchd.started && launchd.started > 1_000_000_000_000_000);
+    assert!(about(0).is_none() && about(u32::MAX).is_none() && about(999_999).is_none());
+}
+
