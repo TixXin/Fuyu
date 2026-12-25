@@ -30,7 +30,7 @@ refused = "The system did not allow it: {why}"
 asking = "Asking the system to stay awake"
 
 [hint]
-restore = "The computer sleeps as usual again when all agents stop, the phone disconnects or Fuyu quits."
+restore = "The computer sleeps as usual again when all agents stop, the phone disconnects or Fuyu quits. It may still sleep when a laptop's lid is closed."
 defaults = "Phone remote control is not here yet. Until then, only this manual timer works with the default settings. To stay awake while agents run, set When to keep awake to Whenever an agent runs."
 
 [banner]

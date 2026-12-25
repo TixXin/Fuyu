@@ -379,3 +379,19 @@ fn every_surface_passes_the_ui_checks_in_both_languages() {
         }
     }
 }
+
+#[test]
+fn closing_the_lid_is_said_to_be_stronger() {
+    for (locale, word) in [("zh", "盖子"), ("en", "lid")] {
+        let mut fake = new().locale(locale).start();
+        for surface in [header(), Surface::new(Point::Settings, PAGE)] {
+            let tree = serde_json::to_string(&fake.render(&surface)).unwrap();
+            assert!(tree.contains(word), "{tree}");
+            fake.audit(&surface);
+        }
+        for key in ["agentKeepAwake", "agentKeepAwakeOnBattery"] {
+            let line = CARGO.lines().find(|line| line.contains(&format!("key = \"{key}\""))).expect("the setting");
+            assert!(line.contains(word), "{line}");
+        }
+    }
+}

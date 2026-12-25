@@ -24,7 +24,7 @@
 - [ ] 设置页里的手动限时：清单里写了 `settings.page/v2`，主程序还不画
 - [ ] `agents/v1` 由 `@fuyu/agents` 提供了，这个插件还没和它一起跑过（测试里用的是假的会话单子）
 - [x] 有审批没处理也算忙：会话插件在等审批时标 `Waiting`（`plugins/agent-claude/tests/report.rs`），`Waiting` 算忙（有测试）
-- [ ] 真机：开着浮屿按一次命令，`powercfg /requests`（要管理员）里有「Fuyu @fuyu/keep-awake manual timer」，再按一次没了
+- [ ] 真机：开着浮屿按一次命令，`powercfg /requests`（要管理员）里有「Fuyu @fuyu/keep-awake manual timer」，再按一次没了；Mac 上看 `pmset -g assertions`
 - [ ] 真机：笔记本拔电源，代理那份放开，手动那份还在
 
 ## 旧代码的修复
