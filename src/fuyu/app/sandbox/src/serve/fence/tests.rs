@@ -112,6 +112,24 @@ fn links_in_the_own_folder_are_not_followed_out_of_it() {
     assert_eq!(fence.pass(&dangling, Wish::Follow), Err(ACCES));
 }
 
+#[test]
+fn a_link_out_of_the_own_folder_is_refused_however_the_folder_was_given() {
+    let ground = Ground::new();
+    link(&ground.data.join("out"), &ground.at("other"));
+    let alias = ground.at("alias of home");
+    link(&alias, &ground.home);
+    let through = alias.join("data").join("one");
+    let fence = Fence::new(&through);
+    for (fence, own) in [(&ground.fence, &ground.data), (&fence, &through)] {
+        for wish in ALL {
+            assert_eq!(fence.pass(&own.join("out/x"), wish), Err(ACCES), "{} {wish:?}", own.display());
+            assert!(fence.pass(&own.join("inner/new"), wish).is_ok(), "{} {wish:?}", own.display());
+        }
+        assert_eq!(fence.pass(own, Wish::Change), Err(ACCES), "{}", own.display());
+    }
+    assert_eq!(fence.pass(&alias, Wish::Change), Err(ACCES));
+}
+
 #[cfg(windows)]
 #[test]
 fn other_spellings_of_a_folder_are_the_same_folder() {
