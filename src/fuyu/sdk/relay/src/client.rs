@@ -9,6 +9,7 @@ use crate::os::{self, Connect, Stream};
 const PAUSE: Duration = Duration::from_millis(200);
 const LOOK: Duration = Duration::from_millis(20);
 const REPORT_WITHIN: Duration = Duration::from_secs(5);
+const STEADY: Duration = Duration::from_secs(1);
 
 /// How a request ended for the relay.
 #[derive(Debug, PartialEq, Eq)]
@@ -17,6 +18,8 @@ pub enum Outcome {
     HandBack,
     /// No app is listening.
     NotListening,
+    /// Something that is not the app listens in its place; nothing was sent to it.
+    Stranger,
 }
 
 /// The relay's side: how long it waits in all, and how long it tries to reconnect.
@@ -44,15 +47,24 @@ impl Client {
         let mut retry_until: Option<Instant> = None;
         loop {
             match os::connect(&self.endpoint) {
-                Connect::Open(mut stream) => match round(&mut stream, request, deadline) {
-                    Round::Reply(answer) => {
-                        stream.acknowledge();
-                        return answer.map_or(Outcome::HandBack, Outcome::Answer);
+                Connect::Open(mut stream) => {
+                    let opened = Instant::now();
+                    match round(&mut stream, request, deadline) {
+                        Round::Reply(answer) => {
+                            stream.acknowledge();
+                            return answer.map_or(Outcome::HandBack, Outcome::Answer);
+                        }
+                        Round::Late => return Outcome::HandBack,
+                        Round::Broken => {
+                            if opened.elapsed() >= STEADY {
+                                retry_until = None;
+                            }
+                            retry_until.get_or_insert_with(|| Instant::now() + self.reconnect);
+                        }
                     }
-                    Round::Late => return Outcome::HandBack,
-                    Round::Broken => retry_until = Some(Instant::now() + self.reconnect),
-                },
+                }
                 Connect::Nobody if retry_until.is_none() => return Outcome::NotListening,
+                Connect::Stranger if retry_until.is_none() => return Outcome::Stranger,
                 Connect::Nobody => {}
                 Connect::Stranger => return Outcome::HandBack,
             }

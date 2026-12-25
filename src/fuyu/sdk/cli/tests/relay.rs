@@ -140,6 +140,18 @@ fn without_the_app_an_approval_prints_nothing_and_a_report_is_kept() {
 }
 
 #[test]
+fn a_report_for_an_app_it_does_not_know_is_kept() {
+    let home = Home::new();
+    let (_desk, events) = home.open();
+    let record = serde_json::json!({ "program": std::env::temp_dir().join("not-fuyu.exe") }).to_string();
+    std::fs::write(home.0.join("relay.json"), record).unwrap();
+    let output = relay(&home.0, &["running", "codex", "notification"], "{}").wait_with_output().unwrap();
+    assert!(quiet(&output) && output.stdout.is_empty());
+    assert_eq!(fuyu_relay::drain(&home.0).len(), 1);
+    assert!(events.recv_timeout(Duration::from_millis(600)).is_err());
+}
+
+#[test]
 fn the_status_line_runs_the_users_own_command() {
     let home = Home::new();
     std::fs::write(home.0.join("claude-statusline-next.txt"), "echo mine").unwrap();

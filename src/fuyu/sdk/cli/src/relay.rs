@@ -60,7 +60,7 @@ pub fn run(args: &[String]) {
     let Some(request) = request(channel, rest, wait, body) else { return };
     match Client::new(Endpoint::new(&home)).send(&request) {
         Outcome::Answer(answer) => emit(&answer),
-        Outcome::NotListening if !wait => {
+        Outcome::NotListening | Outcome::Stranger if !wait => {
             store(&home, &request).ok();
         }
         _ if wait && agent == Some("cursor") => emit(ASK_YOURSELF),

@@ -179,6 +179,32 @@ fn another_program_holding_the_name_gets_nothing() {
     let (_desk, events) = Desk::open(&endpoint, Duration::from_secs(120)).unwrap();
     assert!(Desk::open(&endpoint, Duration::from_secs(120)).is_err());
     endpoint.record_program(&std::env::temp_dir().join("not-fuyu.exe")).unwrap();
+    assert_eq!(send(&endpoint, &request("ls", true)).recv_timeout(SOON).unwrap(), Outcome::Stranger);
+    assert!(events.recv_timeout(Duration::from_millis(600)).is_err());
+}
+
+#[test]
+fn only_so_many_questions_wait_at_once() {
+    let home = Home::new();
+    let endpoint = home.endpoint();
+    let (desk, events) = Desk::open(&endpoint, Duration::from_secs(120)).unwrap();
+    let mut waiting: Vec<_> = (0..64)
+        .map(|_| {
+            let asked = request("ls", true);
+            (asked.id.clone(), send(&endpoint, &asked))
+        })
+        .collect();
+    let cards: Vec<Card> = (0..64).map(|_| card(&events)).collect();
     assert_eq!(send(&endpoint, &request("ls", true)).recv_timeout(SOON).unwrap(), Outcome::HandBack);
     assert!(events.recv_timeout(Duration::from_millis(600)).is_err());
+    desk.decide(&cards[0].request.id, &cards[0].digest, Decision::HandBack).unwrap();
+    let at = waiting.iter().position(|(id, _)| *id == cards[0].request.id).unwrap();
+    assert_eq!(waiting.swap_remove(at).1.recv_timeout(SOON).unwrap(), Outcome::HandBack);
+    thread::sleep(Duration::from_millis(500));
+    let next = send(&endpoint, &request("ls", true));
+    card(&events);
+    desk.hand_back_all(SOON);
+    for one in waiting.into_iter().map(|(_, one)| one).chain([next]) {
+        assert_eq!(one.recv_timeout(SOON).unwrap(), Outcome::HandBack);
+    }
 }

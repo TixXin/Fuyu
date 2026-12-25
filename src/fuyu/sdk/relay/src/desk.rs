@@ -1,5 +1,5 @@
 use std::io::{self, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -14,6 +14,7 @@ use crate::pending::{Arrival, Card, Pending, Refusal};
 const LOOK: Duration = Duration::from_millis(100);
 const ACK: Duration = Duration::from_secs(2);
 const SEND_WITHIN: Duration = Duration::from_secs(10);
+const MOST_WAITING: usize = 64;
 
 /// What the app learns from the relays.
 #[derive(Debug)]
@@ -44,6 +45,25 @@ pub struct Desk {
     pending: Arc<Mutex<Pending>>,
     closing: Arc<AtomicBool>,
     arrived: Arc<Condvar>,
+    held: Arc<AtomicUsize>,
+}
+
+struct Place<'a>(&'a AtomicUsize);
+
+impl<'a> Place<'a> {
+    fn take(held: &'a AtomicUsize) -> Option<Self> {
+        if held.fetch_add(1, Ordering::SeqCst) < MOST_WAITING {
+            return Some(Self(held));
+        }
+        held.fetch_sub(1, Ordering::SeqCst);
+        None
+    }
+}
+
+impl Drop for Place<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 impl Desk {
@@ -51,7 +71,7 @@ impl Desk {
     pub fn open(endpoint: &Endpoint, patience: Duration) -> io::Result<(Desk, Receiver<Event>)> {
         let mut listener = os::Listener::bind(endpoint)?;
         let pending = Arc::new(Mutex::new(Pending::new(Some(&endpoint.home), patience)));
-        let desk = Desk { pending, closing: Arc::default(), arrived: Arc::default() };
+        let desk = Desk { pending, closing: Arc::default(), arrived: Arc::default(), held: Arc::default() };
         let (events, received) = channel();
         let accepting = desk.clone();
         let accept_events = events.clone();
@@ -63,7 +83,7 @@ impl Desk {
                 };
                 let desk = accepting.clone();
                 let events = accept_events.clone();
-                thread::spawn(move || desk.serve(stream, &events));
+                thread::Builder::new().name("relay-serve".to_owned()).spawn(move || desk.serve(stream, &events)).ok();
             }
         })?;
         let sweeping = desk.clone();
@@ -126,6 +146,11 @@ impl Desk {
             stream.wait_for_ack(ACK);
             return;
         }
+        let Some(_place) = Place::take(&self.held) else {
+            reply(&mut stream, &request.id, None).ok();
+            stream.wait_for_ack(ACK);
+            return;
+        };
         let id = request.id.clone();
         let arrival = self.lock().arrive(&request, now_ms());
         match arrival {
