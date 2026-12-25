@@ -108,4 +108,51 @@ impl Shape {
     pub async fn uninstall(self, fs: Arc<dyn Fs>, path: String, program: String) -> Result<(), String> {
         super::uninstall(&*fs, &path, &self.bare(&program)).await
     }
+
+    /// [`Shape::check`] when an old Fuyu keeps its hooks in a file of its own, `old`, beside the one
+    /// written here.
+    pub async fn check_beside(
+        self,
+        fs: Arc<dyn Fs>,
+        relay: Arc<dyn Relay>,
+        path: String,
+        old: &'static str,
+        program: String,
+    ) -> Found {
+        let theirs = sibling(&path, old);
+        if self.check(fs.clone(), relay.clone(), theirs, program.clone()).await == Found::Old {
+            return Found::Old;
+        }
+        self.check(fs, relay, path, program).await
+    }
+
+    /// Writes the hooks into the new file and takes the old entries out of the old one.
+    pub async fn install_beside(
+        self,
+        fs: Arc<dyn Fs>,
+        relay: Arc<dyn Relay>,
+        path: String,
+        old: &'static str,
+        program: String,
+    ) -> Result<Vec<String>, String> {
+        let theirs = sibling(&path, old);
+        let mut taken = self.install(fs.clone(), relay.clone(), path, program.clone()).await?;
+        if self.check(fs.clone(), relay.clone(), theirs.clone(), program.clone()).await == Found::Old {
+            let only_out = Self { hooks: &[], ..self };
+            taken.extend(only_out.install(fs, relay, theirs, program).await?);
+        }
+        Ok(taken)
+    }
+
+    /// Takes the hooks out of the new file and gives the old one its entries back.
+    pub async fn uninstall_beside(self, fs: Arc<dyn Fs>, path: String, old: &'static str, program: String) -> Result<(), String> {
+        let theirs = sibling(&path, old);
+        let done = self.uninstall(fs.clone(), path, program.clone()).await;
+        let back = self.uninstall(fs, theirs, program).await;
+        done.and(back)
+    }
+}
+
+fn sibling(path: &str, name: &str) -> String {
+    path.rsplit_once('/').map_or_else(|| name.to_owned(), |(folder, _)| format!("{folder}/{name}"))
 }

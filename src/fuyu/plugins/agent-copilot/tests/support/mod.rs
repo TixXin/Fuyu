@@ -16,7 +16,8 @@ use serde_json::{Value, json};
 
 pub const CARGO: &str = include_str!("../../Cargo.toml");
 pub const FOLDER: &str = "C:/home/.copilot";
-pub const CONFIG: &str = "C:/home/.copilot/hooks/fuyu-island.json";
+pub const OLD_CONFIG: &str = "C:/home/.copilot/hooks/fuyu-island.json";
+pub const CONFIG: &str = "C:/home/.copilot/hooks/fuyu-relay.json";
 pub const COMMAND: &str = "'C:/fuyu-home/bin/fuyu.exe' relay status copilot";
 pub const APPROVAL: &str = "'C:/fuyu-home/bin/fuyu.exe' relay approval copilot";
 

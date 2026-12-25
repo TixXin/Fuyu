@@ -16,7 +16,8 @@ use serde_json::{Value, json};
 
 pub const CARGO: &str = include_str!("../../Cargo.toml");
 pub const FOLDER: &str = "C:/home/.grok";
-pub const CONFIG: &str = "C:/home/.grok/hooks/fuyu-island.json";
+pub const OLD_CONFIG: &str = "C:/home/.grok/hooks/fuyu-island.json";
+pub const CONFIG: &str = "C:/home/.grok/hooks/fuyu-relay.json";
 pub const COMMAND: &str = "'C:/fuyu-home/bin/fuyu.exe' relay status grok";
 
 pub struct World {

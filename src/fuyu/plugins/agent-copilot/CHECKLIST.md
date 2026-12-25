@@ -32,6 +32,7 @@
 - [x] 停用插件时撤掉钩子
 - [x] 读不懂的文件不改
 - [x] 接管旧版浮屿的钩子，先另存原文件；移除时放回
+- [x] 写自己的 `fuyu-relay.json`，不和旧版的 `fuyu-island.json` 同名（旧版按文件名认自己的钩子）
 - [x] 设置里选的配置文件夹优先，其次是钩子带回的 `COPILOT_HOME`
 - [ ] `fuyu relay` 带回 `COPILOT_HOME`：主程序已改（`e-next` 的 `e8e500d8f`），还没进主线
 - [ ] Windows 上命令能在 PowerShell 里跑：插件直接用 `hook_line`，它按代理给写法的改动（`e-next` 的 `2d8812d59`）还没进主线

@@ -42,6 +42,8 @@ const SHAPE: Shape = Shape {
     versioned: true,
 };
 
+const OLD_FILE: &str = "fuyu-island.json";
+
 #[derive(Default)]
 pub struct CopilotCli;
 
@@ -62,12 +64,12 @@ impl Harness for CopilotCli {
     }
 
     fn path(configured: &str, from_env: &str, home: &str) -> String {
-        config_file(configured, from_env, home, ".copilot", "hooks/fuyu-island.json")
+        config_file(configured, from_env, home, ".copilot", "hooks/fuyu-relay.json")
     }
 
     fn folder(configured: &str, from_env: &str, home: &str) -> String {
         let path = Self::path(configured, from_env, home);
-        path.strip_suffix("/hooks/fuyu-island.json").unwrap_or(&path).to_owned()
+        path.strip_suffix("/hooks/fuyu-relay.json").unwrap_or(&path).to_owned()
     }
 
     fn chats(fs: Arc<dyn Fs>, folder: String) -> impl Future<Output = Vec<Chat>> + Movable + 'static {
@@ -84,7 +86,7 @@ impl Harness for CopilotCli {
         path: String,
         program: String,
     ) -> impl Future<Output = Found> + Movable + 'static {
-        SHAPE.check(fs, relay, path, program)
+        SHAPE.check_beside(fs, relay, path, OLD_FILE, program)
     }
 
     fn install(
@@ -93,7 +95,7 @@ impl Harness for CopilotCli {
         path: String,
         program: String,
     ) -> impl Future<Output = Result<Vec<String>, String>> + Movable + 'static {
-        SHAPE.install(fs, relay, path, program)
+        SHAPE.install_beside(fs, relay, path, OLD_FILE, program)
     }
 
     fn uninstall(
@@ -102,7 +104,7 @@ impl Harness for CopilotCli {
         program: String,
         _kept: Vec<String>,
     ) -> impl Future<Output = Result<(), String>> + Movable + 'static {
-        SHAPE.uninstall(fs, path, program)
+        SHAPE.uninstall_beside(fs, path, OLD_FILE, program)
     }
 }
 
