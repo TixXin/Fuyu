@@ -47,7 +47,9 @@ if (mistaken) throw new Error(mistaken);
 const cli = values.cli ?? join(cargo("src/fuyu/Cargo.toml", "fuyu-command", join(targets, "sdk"), compiling), "fuyu");
 const adapter = values.adapter ?? join(await buildAdapter(), "MediaRemoteAdapter.framework");
 
-rmSync(stage, { recursive: true, force: true });
+const emptyStage = () => rmSync(stage, { recursive: true, force: true });
+process.on("exit", emptyStage);
+emptyStage();
 mkdirSync(out, { recursive: true });
 
 const version = workspaceVersion();

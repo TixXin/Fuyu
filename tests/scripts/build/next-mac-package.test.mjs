@@ -292,6 +292,20 @@ test("plugins that should come with the app and are not given stop the packing",
   });
 });
 
+test("no second app is left behind, whether the packing worked or not", { skip: !onMac }, () => {
+  inFolder((folder) => {
+    const inputs = standIns(folder);
+    const target = path.join(folder, "target");
+    const apps = () => readdirSync(target, { recursive: true }).filter((name) => name.endsWith(".app"));
+    assert.equal(pack(folder, ...inputs).status, 0);
+    assert.equal(apps().length, 1, apps().join("\n"));
+    rmSync(path.join(folder, "bundled", BUNDLED[0]), { recursive: true });
+    assert.notEqual(pack(folder, ...inputs).status, 0);
+    assert.equal(apps().length, 1, apps().join("\n"));
+    assert.ok(apps()[0].startsWith("dist/"));
+  });
+});
+
 test("what is given or asked for may not lie where the packing cleans up", { skip: !onMac }, () => {
   inFolder((folder) => {
     const inputs = standIns(folder);

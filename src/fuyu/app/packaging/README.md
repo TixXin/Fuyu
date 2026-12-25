@@ -32,7 +32,7 @@ FUYU_HEAVY_REMOTE=off pnpm heavy -- node src/fuyu/app/packaging/mac/build.mjs
 
 只能在 Apple 芯片的 Mac 上跑。`--identity`、`--commit`、`--target-dir`、`--out` 和 Windows 那份一样。出来的是一个文件夹，名字带版本、日期和提交号，里面是 `Fuyu Next.app` 或 `Fuyu.app`；只留这次和上一份。只出包，不签名，不启动，不放进「应用程序」。
 
-- 默认产出在 `src/fuyu/app/target/package/dist/`。`release` 身份的包和装着的浮屿同一个标识，别双击，也别留在硬盘上：系统见到它，`fuyu://` 就可能打开错的那个。
+- 默认产出在 `src/fuyu/app/target/package/dist/`。`release` 身份的包和装着的浮屿同一个标识，别双击，也别留在硬盘上：系统见到它，`fuyu://` 就可能打开错的那个。脚本跑完不管成没成都清掉 `target/package/stage/`，不会另外留一份；中途被强行停掉的除外，再跑一次就清。
 - `--app <主程序>`、`--cli <命令行>` 用编好的，不再编；`--bundled <文件夹>` 用打好的插件，`--adapter <MediaRemoteAdapter.framework>` 用现成的。四样都给就不碰 cargo，几秒钟出一个包。给的东西和 `--out` 都不能放在构建目录的 `stage/`、`source/`、`export/` 里，那三个每次都会清。
 - 用了这四样里的任何一样，名字最后就多 `-handmade`：里面的东西不一定出自那个提交，不能冒充它。这种包自己留两份，不顶掉正经打的。
 - 主程序编的时候就定了身份：数据目录、密码、开机自启都跟着它走。所以给的主程序和 `--identity` 对不上就不打。
