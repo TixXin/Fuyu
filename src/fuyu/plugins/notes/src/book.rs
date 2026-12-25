@@ -43,6 +43,7 @@ pub struct Book {
     pub template: String,
     pub data_dir: String,
     pub db: Option<u64>,
+    pub reading: bool,
     pub dirty: BTreeSet<Key>,
     pub told: BTreeSet<String>,
     pub stamp: u64,

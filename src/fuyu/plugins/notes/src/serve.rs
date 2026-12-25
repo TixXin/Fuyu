@@ -1,4 +1,6 @@
+use std::future::poll_fn;
 use std::sync::Arc;
+use std::task::Poll;
 
 use fuyu_contracts_planner::notes::{Ask, Attach, Daily, Days, Notes, Range, Write};
 use fuyu_plugin::api::{BoxFuture, Caller};
@@ -34,6 +36,7 @@ fn room(content: &str) -> Result<(), Failure> {
 
 impl Server {
     async fn now(&self) -> Result<i64, Failure> {
+        poll_fn(|_| if lock(&self.book).reading { Poll::Pending } else { Poll::Ready(()) }).await;
         let now = self.timer.now(Caller::default(), ()).await?;
         let mut book = lock(&self.book);
         if book.db.is_none() {

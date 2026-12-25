@@ -69,7 +69,7 @@ pub struct Notes {
     #[serde(skip)]
     pub old_unread: bool,
     #[serde(skip)]
-    opening: bool,
+    today_asked: bool,
     #[serde(skip)]
     writing: bool,
     #[serde(skip)]
@@ -169,14 +169,20 @@ impl Notes {
     }
 
     fn load(&mut self, cx: &mut Cx<Act>) {
-        if !self.opening && lock(&self.book).db.is_none() {
-            self.opening = true;
+        let wanted = {
+            let mut book = lock(&self.book);
+            let wanted = !book.reading && book.db.is_none();
+            book.reading |= wanted;
+            wanted
+        };
+        if wanted {
             cx.run(store::open(cx.service::<DbV1>()), Act::Loaded);
         }
     }
 
     fn loaded(&mut self, loaded: Result<Loaded, Failure>, cx: &mut Cx<Act>) {
-        self.opening = false;
+        lock(&self.book).reading = false;
+        let today_asked = std::mem::take(&mut self.today_asked);
         match loaded {
             Ok(loaded) => {
                 self.trouble = None;
@@ -196,6 +202,9 @@ impl Notes {
                 self.settle(cx);
                 self.list(cx);
                 self.import(cx);
+                if today_asked {
+                    self.user(Act::Today, cx);
+                }
                 if let Some(run) = self.picking.take() {
                     self.picked(run, cx);
                 }
@@ -653,12 +662,16 @@ impl Plugin for Notes {
     fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
         match command {
             "open" => {
+                self.today_asked = false;
                 if lock(&self.book).db.is_some() {
                     self.leave(cx);
                     self.settle(cx);
                 }
             }
-            "today" => self.user(Act::Today, cx),
+            "today" => {
+                self.today_asked = lock(&self.book).reading;
+                self.user(Act::Today, cx);
+            }
             _ => {}
         }
     }
