@@ -34,7 +34,22 @@ fn step(put: Option<&str>, now: Option<&str>, ours: &str) -> Step {
     }
 }
 
-fn starts_on(old: Option<&Switches>, plugin: &str, off_at_first: bool) -> bool {
+pub trait Before {
+    fn wanted(&self, plugin: &str) -> Option<bool>;
+    fn settings(&self, plugin: &str) -> Vec<(&'static str, bool)>;
+}
+
+impl Before for Switches {
+    fn wanted(&self, plugin: &str) -> Option<bool> {
+        Switches::wanted(self, plugin)
+    }
+
+    fn settings(&self, plugin: &str) -> Vec<(&'static str, bool)> {
+        Switches::settings(self, plugin).collect()
+    }
+}
+
+fn starts_on(old: Option<&impl Before>, plugin: &str, off_at_first: bool) -> bool {
     old.and_then(|old| old.wanted(plugin)).unwrap_or(!off_at_first)
 }
 
@@ -76,7 +91,7 @@ fn keep(record: &Path, put: &BTreeMap<String, String>) {
     }
 }
 
-pub async fn install(kernel: &Kernel, folder: &Path, record: &Path, old: Option<&Switches>) {
+pub async fn install(kernel: &Kernel, folder: &Path, record: &Path, old: Option<&(impl Before + Sync)>) {
     let Ok(found) = fs::read_dir(folder) else { return log::error!("the bundled plugins could not be listed") };
     let mut put: BTreeMap<String, String> =
         fs::read(record).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
@@ -165,14 +180,29 @@ mod tests {
         assert_eq!(step(Some("1.0.0"), None, "1.1.0"), Step::Leave);
     }
 
+    struct Had;
+
+    impl Before for Had {
+        fn wanted(&self, plugin: &str) -> Option<bool> {
+            match plugin {
+                "@fuyu/had" => Some(true),
+                "@fuyu/had-not" => Some(false),
+                _ => None,
+            }
+        }
+
+        fn settings(&self, _: &str) -> Vec<(&'static str, bool)> {
+            Vec::new()
+        }
+    }
+
     #[test]
     fn the_old_switch_beats_what_the_plugin_says_about_itself() {
-        assert!(starts_on(None, "@fuyu/todos", false));
-        assert!(!starts_on(None, "@fuyu/ask", true));
-        let old = Switches::default();
-        assert!(starts_on(Some(&old), "@fuyu/ask", true));
-        assert!(!starts_on(Some(&old), "@fuyu/stock", false));
-        assert!(!starts_on(Some(&old), "@fuyu/about", true));
+        assert!(starts_on(None::<&Had>, "@fuyu/unknown", false));
+        assert!(!starts_on(None::<&Had>, "@fuyu/unknown", true));
+        assert!(starts_on(Some(&Had), "@fuyu/had", true));
+        assert!(!starts_on(Some(&Had), "@fuyu/had-not", false));
+        assert!(!starts_on(Some(&Had), "@fuyu/unknown", true));
     }
 
     #[test]

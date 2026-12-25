@@ -5,8 +5,19 @@ mod bundled;
 mod fake;
 
 use app_kernel::{Patience, Status, Why};
-use app_migrate::switches::Switches;
 use fake::{World, quiet};
+
+struct Had;
+
+impl bundled::Before for Had {
+    fn wanted(&self, plugin: &str) -> Option<bool> {
+        Some(plugin == "@fuyu/had")
+    }
+
+    fn settings(&self, plugin: &str) -> Vec<(&'static str, bool)> {
+        if plugin == "@fuyu/had" { vec![("showOnBar", false)] } else { Vec::new() }
+    }
+}
 
 #[tokio::test]
 async fn the_official_plugins_beside_the_program_are_renewed_as_before() {
@@ -24,7 +35,7 @@ async fn the_official_plugins_beside_the_program_are_renewed_as_before() {
         (plugin.version, plugin.official, world.kernel.deputy().map(|id| id.to_string()))
     };
     ships("1.0.0");
-    bundled::install(&world.kernel, &bundle, &record, None).await;
+    bundled::install(&world.kernel, &bundle, &record, None::<&Had>).await;
     assert_eq!(now(), ("1.0.0".into(), true, None));
     world.kernel.choose_deputy(Some("@fuyu/asks")).unwrap();
     let chosen = Some("@fuyu/asks".to_owned());
@@ -32,7 +43,7 @@ async fn the_official_plugins_beside_the_program_are_renewed_as_before() {
     let file = world.package("@fuyu/asks", "9.9.9", "quiet", "");
     assert!(world.kernel.install(file, false, Patience::User).await.is_err());
     ships("1.1.0");
-    bundled::install(&world.kernel, &bundle, &record, None).await;
+    bundled::install(&world.kernel, &bundle, &record, None::<&Had>).await;
     assert_eq!(now(), ("1.1.0".into(), true, chosen));
     assert_eq!(world.kernel.lapsed_deputy(), None);
 }
@@ -55,20 +66,19 @@ async fn whether_a_new_plugin_runs_is_decided_once_and_the_old_version_has_the_s
     let on_bar = |id: &str| world.kernel.settings(id).unwrap()["showOnBar"].clone();
 
     ships(&[("@fuyu/quiet-at-first", "1.0.0", bar), ("@fuyu/plain", "1.0.0", "")]);
-    bundled::install(&world.kernel, &bundle, &record, None).await;
+    bundled::install(&world.kernel, &bundle, &record, None::<&Had>).await;
     assert!(off("@fuyu/quiet-at-first") && !off("@fuyu/plain"));
 
-    let old = Switches::default();
-    ships(&[("@fuyu/system-monitor", "1.0.0", bar), ("@fuyu/stock", "1.0.0", "")]);
-    bundled::install(&world.kernel, &bundle, &record, Some(&old)).await;
-    assert!(!off("@fuyu/system-monitor") && off("@fuyu/stock"));
-    assert_eq!(on_bar("@fuyu/system-monitor"), false);
+    ships(&[("@fuyu/had", "1.0.0", bar), ("@fuyu/had-not", "1.0.0", "")]);
+    bundled::install(&world.kernel, &bundle, &record, Some(&Had)).await;
+    assert!(!off("@fuyu/had") && off("@fuyu/had-not"));
+    assert_eq!(on_bar("@fuyu/had"), false);
 
-    world.kernel.turn_on("@fuyu/stock").await.unwrap();
-    world.kernel.turn_off("@fuyu/system-monitor", Why::User).await.unwrap();
-    world.kernel.set("@fuyu/system-monitor", "showOnBar", Some(true.into())).unwrap();
-    ships(&[("@fuyu/system-monitor", "1.1.0", bar), ("@fuyu/stock", "1.1.0", "")]);
-    bundled::install(&world.kernel, &bundle, &record, Some(&old)).await;
-    assert!(off("@fuyu/system-monitor") && !off("@fuyu/stock"));
-    assert_eq!(on_bar("@fuyu/system-monitor"), true);
+    world.kernel.turn_on("@fuyu/had-not").await.unwrap();
+    world.kernel.turn_off("@fuyu/had", Why::User).await.unwrap();
+    world.kernel.set("@fuyu/had", "showOnBar", Some(true.into())).unwrap();
+    ships(&[("@fuyu/had", "1.1.0", bar), ("@fuyu/had-not", "1.1.0", "")]);
+    bundled::install(&world.kernel, &bundle, &record, Some(&Had)).await;
+    assert!(off("@fuyu/had") && !off("@fuyu/had-not"));
+    assert_eq!(on_bar("@fuyu/had"), true);
 }
