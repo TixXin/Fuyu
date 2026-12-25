@@ -18,6 +18,28 @@ pub struct Command {
     pub key: String,
     pub usual: String,
     pub held_by: Option<Words>,
+    pub not_free: Option<NoKeys>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoKeys {
+    Taken,
+    NotAllowed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotFree {
+    pub plugin: String,
+    pub command: String,
+    pub key: String,
+    pub why: NoKeys,
+}
+
+pub fn not_free(all: &[NotFree], plugin: &str, command: &str, key: &str) -> Option<NoKeys> {
+    let this = all
+        .iter()
+        .find(|one| one.plugin == plugin && one.command == command && one.key == key);
+    this.map(|one| one.why)
 }
 
 pub fn key(plugin: &str, command: &str) -> SharedString {
@@ -48,10 +70,15 @@ pub fn sections(commands: &[Command], lang: Lang) -> Vec<Section> {
 }
 
 fn field(command: &Command, lang: Lang) -> Field {
-    let trouble = command.held_by.as_ref().map(|holder| {
-        let holder = said(holder, lang);
-        format!("{}{holder}", Word::HeldBy.text(lang)).into()
-    });
+    let trouble = match (&command.held_by, command.not_free) {
+        (Some(holder), _) => {
+            let holder = said(holder, lang);
+            Some(format!("{}{holder}", Word::HeldBy.text(lang)).into())
+        }
+        (None, Some(NoKeys::Taken)) => Some(Word::KeysTaken.shared(lang)),
+        (None, Some(NoKeys::NotAllowed)) => Some(Word::KeysNotAllowed.shared(lang)),
+        (None, None) => None,
+    };
     let control = Control::Shortcut {
         value: command.key.clone().into(),
         trouble: trouble.unwrap_or_default(),

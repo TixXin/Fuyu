@@ -77,6 +77,7 @@ pub fn command(id: &str, key: &str) -> Command {
         key: key.into(),
         usual: key.into(),
         held_by: None,
+        not_free: None,
     }
 }
 

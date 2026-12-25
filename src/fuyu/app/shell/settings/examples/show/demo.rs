@@ -232,6 +232,7 @@ fn command(plugin: &str, of: Words, id: &str, title: Words, key: &str) -> Comman
         key: key.into(),
         usual: key.into(),
         held_by: None,
+        not_free: None,
     }
 }
 

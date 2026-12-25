@@ -1,5 +1,6 @@
 mod deputy;
 mod island;
+mod keys;
 mod look;
 mod place;
 mod proxy;

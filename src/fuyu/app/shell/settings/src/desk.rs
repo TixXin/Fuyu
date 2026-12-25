@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::{
     Act, Card, Doing, Facts, Offer, Source, Store,
-    commands::Command,
+    commands::{Command, NotFree, not_free},
     place::Place,
     proxy::{Proxy, ProxyPassword},
 };
@@ -28,6 +28,7 @@ pub struct Desk {
     kept: Preferences,
     kernel: Mutex<Option<Arc<Kernel>>>,
     password: Mutex<Option<Arc<dyn ProxyPassword>>>,
+    not_free: Mutex<Vec<NotFree>>,
 }
 
 impl Desk {
@@ -36,6 +37,7 @@ impl Desk {
             kept,
             kernel: Mutex::new(None),
             password: Mutex::new(None),
+            not_free: Mutex::default(),
         }
     }
 
@@ -46,6 +48,10 @@ impl Desk {
     fn password(&self) -> Option<Arc<dyn ProxyPassword>> {
         let password = self.password.lock().unwrap_or_else(PoisonError::into_inner);
         password.clone()
+    }
+
+    pub fn keys_not_free(&self, all: Vec<NotFree>) {
+        *self.not_free.lock().unwrap_or_else(PoisonError::into_inner) = all;
     }
 
     pub fn ready(&self, kernel: Arc<Kernel>) {
@@ -117,7 +123,7 @@ fn offers(plugins: &[Plugin], point: Point) -> Vec<Offer> {
         .collect()
 }
 
-fn commands(kernel: &Kernel, plugins: &[Plugin]) -> Vec<Command> {
+fn commands(kernel: &Kernel, plugins: &[Plugin], refused: &[NotFree]) -> Vec<Command> {
     let title = |id: &str| {
         let manifest = plugins
             .iter()
@@ -145,6 +151,10 @@ fn commands(kernel: &Kernel, plugins: &[Plugin]) -> Vec<Command> {
                 .as_deref()
                 .filter(|_| !one.holds_key)
                 .and_then(holder),
+            not_free: one
+                .key
+                .as_deref()
+                .and_then(|key| not_free(refused, &one.plugin, &one.command.id, key)),
         })
         .collect()
 }
@@ -197,11 +207,12 @@ impl Source for Desk {
             };
         };
         let plugins = kernel.plugins();
+        let refused = self.not_free.lock().unwrap_or_else(PoisonError::into_inner).clone();
         Facts {
             entries: kernel.read(),
             deputy: Store::deputy(&*kernel),
             hooks: Store::hooks(&*kernel),
-            commands: commands(&kernel, &plugins),
+            commands: commands(&kernel, &plugins, &refused),
             pages: offers(&plugins, Point::IslandPage),
             bar: offers(&plugins, Point::Collapsed),
             cards: plugins

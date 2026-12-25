@@ -13,8 +13,9 @@ use std::{
 use app_kernel::{Kernel, Limits, News, Options, Package, Patience, Status, Which};
 use app_sandbox::Sandbox;
 use app_shell_native::{Pixels, covered};
-use app_shell_settings::Proxy;
+use app_shell_settings::{NoKeys, NotFree, Proxy};
 use app_system_all::{self as system, Relay, RelaySetup};
+use app_system_base::Code;
 use app_system_base::main_thread::MainThread;
 use app_system_base::timer::{DueSink, Timer};
 use app_system_input::hotkey::{OnShortcut, Shortcuts, Unheld};
@@ -64,6 +65,7 @@ pub struct Setup {
     pub pins: pins::Pins,
     pub proxy: Proxy,
     pub changed: Arc<dyn Fn() + Send + Sync>,
+    pub not_free: Arc<dyn Fn(Vec<NotFree>) + Send + Sync>,
     pub events: UnboundedSender<Event>,
     pub main: MainThread,
 }
@@ -161,7 +163,13 @@ fn write_down(news: &News) {
     }
 }
 
-fn follow(news: &Receiver<News>, teller: &Teller, kernel: &Weak<Kernel>, shortcuts: Option<&Shortcuts>, changed: &dyn Fn(), events: &UnboundedSender<Event>) {
+fn refusal(unheld: &Unheld) -> NotFree {
+    let Unheld { shortcut, error } = unheld;
+    let why = if error.code == Code::Busy { NoKeys::Taken } else { NoKeys::NotAllowed };
+    NotFree { plugin: shortcut.plugin.clone(), command: shortcut.command.clone(), key: shortcut.key.clone(), why }
+}
+
+fn follow(news: &Receiver<News>, teller: &Teller, kernel: &Weak<Kernel>, shortcuts: Option<&Shortcuts>, changed: &dyn Fn(), not_free: &dyn Fn(Vec<NotFree>), events: &UnboundedSender<Event>) {
     let mut taken = Vec::new();
     for news in news {
         write_down(&news);
@@ -173,6 +181,7 @@ fn follow(news: &Receiver<News>, teller: &Teller, kernel: &Weak<Kernel>, shortcu
                 let Unheld { shortcut, error } = unheld;
                 log::warn!("{} for {} of {} is not free: {}", shortcut.key, shortcut.command, shortcut.plugin, error.message);
             }
+            not_free(unheld.iter().map(refusal).collect());
             taken = unheld;
         }
         if let News::Settings { plugin } = &news {
@@ -266,8 +275,8 @@ impl Engine {
         let teller = setup.teller.clone();
         let developing = setup.teller.clone();
         std::thread::Builder::new().name("news".into()).spawn({
-            let (teller, changed, events) = (setup.teller, setup.changed, setup.events);
-            move || follow(&news, &teller, &me, shortcuts.as_ref(), &*changed, &events)
+            let (teller, changed, not_free, events) = (setup.teller, setup.changed, setup.not_free, setup.events);
+            move || follow(&news, &teller, &me, shortcuts.as_ref(), &*changed, &*not_free, &events)
         })?;
         let which = if setup.safe { Which::Nothing } else { Which::All };
         runtime.block_on(kernel.start(which));
@@ -418,6 +427,8 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use app_sandbox::Options as Room;
+    use app_system_base::{poll::Poller, subscription::Subscription};
+    use app_system_input::hotkey::{Accelerator, Hotkeys, Keyboard, OnCommandPress, OnPress, OnRecorded, Shortcut};
 
     use super::*;
     use crate::ring::Bells;
@@ -439,6 +450,7 @@ mod tests {
             pins: crate::pins::wire().0,
             proxy: Proxy::default(),
             changed: Arc::new(|| {}),
+            not_free: Arc::new(|_| {}),
             events: futures::channel::mpsc::unbounded().0,
             main: Arc::new(|work| work()),
         }
@@ -448,6 +460,29 @@ mod tests {
     fn a_test_copy_moves_the_keys_the_installed_one_uses() {
         assert_eq!(moved("Ctrl+Shift+W"), "Alt+Ctrl+Shift+W");
         assert_eq!(moved("Ctrl+Alt+W"), "Ctrl+Alt+W");
+    }
+
+    struct NoKeyIsFree;
+
+    impl Keyboard for NoKeyIsFree {
+        fn claim(&self, _: Accelerator, _: bool, _: OnPress) -> app_system_base::Result<Subscription> {
+            Err(app_system_base::Error::busy("another program holds that shortcut"))
+        }
+
+        fn record(&self, _: OnRecorded) -> app_system_base::Result<Subscription> {
+            Ok(Subscription::new(|| {}))
+        }
+    }
+
+    #[test]
+    fn a_key_another_program_holds_is_told_apart_from_one_the_system_refuses() {
+        let hotkeys = Arc::new(Hotkeys::new(Arc::new(NoKeyIsFree), Poller::default()));
+        let press = OnCommandPress { front: Arc::new(|| None), select: Arc::new(|| unreachable!()), then: Arc::new(|_, _, _| {}) };
+        let wanted = |command: &str, key: &str| Shortcut { plugin: "@a/x".into(), command: command.into(), key: key.into(), only_in: Vec::new(), takes_selection: false };
+        let unheld = Shortcuts::new(hotkeys, press).sync(&[wanted("one", "Ctrl+Alt+K"), wanted("two", "K")]);
+        let told: Vec<_> = unheld.iter().map(refusal).map(|one| (one.plugin, one.command, one.key, one.why)).collect();
+        let told_of = |command: &str, key: &str, why| ("@a/x".to_owned(), command.to_owned(), key.to_owned(), why);
+        assert_eq!(told, [told_of("one", "Ctrl+Alt+K", NoKeys::Taken), told_of("two", "K", NoKeys::NotAllowed)]);
     }
 
     #[test]

@@ -13,7 +13,7 @@ mod store;
 mod window;
 mod words;
 
-pub use commands::Command;
+pub use commands::{Command, NoKeys, NotFree};
 pub use deputy::{Deputy, Hook};
 pub use desk::Desk;
 pub use pages::ids as pages;

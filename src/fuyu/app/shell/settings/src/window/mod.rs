@@ -348,6 +348,7 @@ impl SettingsWindow {
             return;
         };
         known.key.clone_from(&keys);
+        known.not_free = None;
         let kept = (keys != known.usual).then_some(keys);
         self.send(window, cx, move |source| {
             source.set_key(&plugin, &command, kept.as_deref())

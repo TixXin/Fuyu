@@ -152,11 +152,13 @@ impl Form {
                 let _ = this.update(cx, |this, cx| this.change(&key, Value::Text(SharedString::default()), cx));
             })
         });
+        let trouble = self.trouble(field, theme);
         let keys = div()
             .id("control")
             .role(Role::Button)
             .aria_label(format!("{}, {words}", field.title))
             .aria_disabled(off)
+            .when(!trouble.is_empty(), |made| made.aria_description(trouble))
             .min_w(unit(96.0))
             .h(theme.control_height(Size::M))
             .px(theme.space(Size::M))

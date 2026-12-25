@@ -48,6 +48,8 @@ words! {
     ChangedHint: "改过的设置会自动列在这里", "Settings you change are listed here";
     ShortcutsNothing: "还没有可以设快捷键的命令", "No commands to give keys to yet";
     HeldBy: "这组键现在归：", "These keys belong to: ";
+    KeysTaken: "被别的程序占着，换一组键", "Another program is using these keys. Pick others.";
+    KeysNotAllowed: "系统不让用这组键，换一组", "The system does not allow these keys. Pick others.";
     PluginsNothing: "还没有装插件", "No plugins installed";
     PluginsHint: "装上的插件会列在这里", "Plugins you install are listed here";
     PluginOpen: "开着", "On";

@@ -416,6 +416,10 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         pins: pins.clone(),
         proxy: tastes.proxy(),
         changed: Arc::new(move || drop(changes.unbounded_send(Event::Plugins))),
+        not_free: {
+            let desk = settings.desk();
+            Arc::new(move |all| desk.keys_not_free(all))
+        },
         events: events.clone(),
         main: {
             let works = events.clone();
