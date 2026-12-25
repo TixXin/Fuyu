@@ -178,3 +178,19 @@ fn a_note_too_long_to_edit_still_shows_its_pictures() {
     let tree = serde_json::to_string(&fake.render(&page())).unwrap();
     assert!(tree.contains("data:images/a.png") && !tree.contains("移除这张图片"));
 }
+
+#[test]
+fn a_row_without_a_title_says_what_is_in_the_note() {
+    let world = World::default();
+    let mut fake = world.start();
+    fake.click(&page(), "新建笔记");
+    let blobs = [world.copied(), world.copied()];
+    paste(&mut fake, &blobs);
+    fake.click(&page(), "返回笔记列表");
+    let title = |fake: &mut Fake<Notes>| fake.rows(&page(), "notes", 0, 1)[0].title[0].text.clone();
+    assert_eq!(title(&mut fake), "2 张图片");
+    let id = lock(&fake.plugin().book).notes[0].id.clone();
+    let line = lock(&fake.plugin().book).notes[0].content.clone();
+    lock(&fake.plugin().book).notes[0].content = format!("# 茶\n{line}");
+    assert_eq!((title(&mut fake), lock(&fake.plugin().book).notes[0].id.clone()), ("茶".to_owned(), id));
+}

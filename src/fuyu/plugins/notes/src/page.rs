@@ -13,7 +13,7 @@ const PREVIEW_CHARS: usize = 160;
 const SHOWN_WHEN_TOO_LONG: usize = 2_000;
 const MOST_AT_ONCE: u32 = 20;
 const THUMBNAIL: u32 = 64;
-const LARGE: u32 = 420;
+const LARGE: u32 = 320;
 
 fn sorted(book: &Book, now: i64) -> Vec<&Note> {
     let mut notes: Vec<&Note> = book.notes.iter().collect();
@@ -34,7 +34,7 @@ fn item(env: &Env, book: &Book, note: &Note, now: i64) -> Row {
     let summary = summary(&note.content, note.title.as_deref());
     let images = env.tf("page.images", &[("n", &summary.images)]);
     let title = match summary.title.as_str() {
-        "" if summary.images > 0 => images.clone(),
+        "" if summary.images > 0 => env.tf("page.onlyImages", &[("n", &summary.images)]),
         "" => env.t("page.untitled").to_owned(),
         title => title.to_owned(),
     };
