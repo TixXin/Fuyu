@@ -286,6 +286,23 @@ fn a_program_on_a_share_is_started_only_when_chosen_again() {
 }
 
 #[test]
+fn showing_a_share_program_in_its_folder_is_not_leave_to_start_it() {
+    let world = World::windows();
+    world.shell.refuse(&[".bat"]);
+    world.process.set_output("explorer.exe", printed(&[]));
+    world.file("//srv/share/a.bat");
+    world.es(&["\\\\srv\\share\\a.bat"]);
+    let mut fake = world.fake().start();
+    fake.show(&page());
+    fake.type_into(&page(), "q", "a");
+    fake.tap(&page(), "//srv/share/a.bat");
+    fake.click(&page(), "打开所在文件夹");
+    assert_eq!(world.shell.revealed(), [["//srv/share/a.bat"]]);
+    fake.tap(&page(), "//srv/share/a.bat");
+    assert!(!world.process.runs().iter().any(|run| run.program == "explorer.exe"));
+}
+
+#[test]
 fn on_a_mac_a_program_on_a_mounted_share_or_a_link_to_one_is_started_only_when_chosen_again() {
     for chosen in ["/Volumes/Team/Tool.app", "/Users/t/Desktop/Tool.app"] {
         let world = World::mac();

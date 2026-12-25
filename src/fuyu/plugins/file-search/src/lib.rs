@@ -239,6 +239,9 @@ impl FileSearch {
     fn went(&mut self, path: &str, went: Went, cx: &mut Cx<Act>) {
         match went {
             Went::Opened | Went::Revealed => {
+                if went == Went::Revealed {
+                    self.confirm.take_if(|asked| asked == path);
+                }
                 self.keep_opened(path);
                 if cx.setting::<bool>("autoCollapse") {
                     let island = cx.service::<IslandV1>();
