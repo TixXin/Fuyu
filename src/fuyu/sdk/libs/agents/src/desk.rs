@@ -144,6 +144,7 @@ pub enum Act {
     Trouble(String),
     Taken,
     Listened(bool),
+    Holders,
     Linked { id: String, link: String },
     Due(Due),
     Wanted,
@@ -170,6 +171,7 @@ impl<H: Harness> Plugin for Desk<H> {
         cx.watch(RelayV1::asked(), (), Act::Asked);
         cx.watch(RelayV1::told(), (), Act::Told);
         cx.watch(RelayV1::gone(), (), Act::Gone);
+        cx.watch(RelayV1::holders(), (), |()| Act::Holders);
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(HarnessV1::wanted(), (), |()| Act::Wanted);
         let relay = cx.service::<RelayV1>();
@@ -216,10 +218,7 @@ impl<H: Harness> Plugin for Desk<H> {
         if visible {
             self.check(cx);
             self.scan(cx);
-            let relay = cx.service::<RelayV1>();
-            cx.run(async move { listen::<H>(&*relay).await }, |listened| {
-                Act::Listened(listened.is_err_and(|failure| failure.code == code::TAKEN))
-            });
+            self.listen_again(cx);
         }
     }
 
@@ -245,7 +244,11 @@ impl<H: Harness> Plugin for Desk<H> {
                     self.trouble = trouble;
                 }
             }
-            Act::Told(told) => self.told(told, cx),
+            Act::Told(told) => {
+                self.taken = false;
+                self.told(told, cx);
+            }
+            Act::Holders => self.listen_again(cx),
             Act::Gone(gone) => {
                 self.early.retain(|asked| asked.id != gone.id);
                 self.cards.retain(|card| card.asked.id != gone.id);
@@ -345,6 +348,14 @@ impl<H: Harness> Plugin for Desk<H> {
 impl<H: Harness> Desk<H> {
     fn card(&mut self, id: &str) -> Option<&mut Card> {
         self.cards.iter_mut().find(|card| card.asked.id == id)
+    }
+
+    fn listen_again(&mut self, cx: &mut Cx<Act>) {
+        let relay = cx.service::<RelayV1>();
+        cx.run(
+            async move { listen::<H>(&*relay).await },
+            |listened| Act::Listened(listened.is_err_and(|failure| failure.code == code::TAKEN)),
+        );
     }
 
     fn path(&self, env: &Env) -> String {
@@ -539,13 +550,15 @@ impl<H: Harness> Desk<H> {
         if borrowed(H::AGENT, &told.body, &told.ancestors) {
             return;
         }
-        let from_env = moved::<H>(&told.env, &self.config_env);
+        let body = H::body(&told.body);
+        let starting = body.as_ref().is_some_and(|body| body.hook_event_name == "SessionStart");
+        let from_env = moved::<H>(&told.env, if starting { "" } else { &self.config_env });
         if from_env != self.config_env {
             self.config_env = from_env;
             self.check(cx);
             self.scan(cx);
         }
-        let Some(body) = H::body(&told.body) else { return };
+        let Some(body) = body else { return };
         let now = cx.now_ms();
         self.heard = true;
         if H::REWRITES_CONFIG && body.hook_event_name == "SessionStart" {
@@ -560,7 +573,9 @@ impl<H: Harness> Desk<H> {
         if matches!(body.hook_event_name.as_str(), "SessionStart" | "UserPromptSubmit" | "Stop") {
             self.find_link(&body.session_id, cx);
         }
-        self.settle(&body, cx);
+        if told.arrived_ms != 0 {
+            self.settle(&body, told.arrived_ms, cx);
+        }
         for card in &self.cards {
             sessions::set(&mut self.sessions, &card.body.session_id, Status::Waiting, now);
         }
@@ -572,10 +587,10 @@ impl<H: Harness> Desk<H> {
         }
     }
 
-    fn settle(&mut self, body: &Body, cx: &mut Cx<Act>) {
+    fn settle(&mut self, body: &Body, heard_ms: u64, cx: &mut Cx<Act>) {
         let event = body.hook_event_name.as_str();
         let over = |card: &Card| {
-            if card.body.session_id != body.session_id {
+            if card.body.session_id != body.session_id || card.asked.arrived_ms > heard_ms {
                 return false;
             }
             match event {
@@ -589,7 +604,13 @@ impl<H: Harness> Desk<H> {
                 _ => false,
             }
         };
-        let (gone, kept): (Vec<Card>, Vec<Card>) = std::mem::take(&mut self.cards).into_iter().partition(over);
+        let just_one = matches!(event, "PostToolUse" | "PostToolUseFailure" | "PermissionDenied");
+        let mut found = false;
+        let (gone, kept): (Vec<Card>, Vec<Card>) = std::mem::take(&mut self.cards).into_iter().partition(|card| {
+            let over = !(just_one && found) && over(card);
+            found |= over;
+            over
+        });
         self.cards = kept;
         for card in gone {
             self.respond(card.asked.id, card.asked.digest, Reply::HandBack, cx);
@@ -631,6 +652,12 @@ impl<H: Harness> Desk<H> {
             Some(refused @ (code::CHANGED | code::UNSUPPORTED | code::NOT_USER)) => {
                 let words = if refused == code::NOT_USER { "card.notUser" } else { "card.refused" };
                 self.trouble = cx.t(words).to_owned();
+                if let Some(card) = self.card(id) {
+                    card.sending = false;
+                }
+            }
+            Some(code::AWAY) => {
+                self.trouble = cx.t("card.away").to_owned();
                 if let Some(card) = self.card(id) {
                     card.sending = false;
                 }

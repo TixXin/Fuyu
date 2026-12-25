@@ -66,3 +66,20 @@ fn a_moved_codex_folder_is_read_from_the_hooks() {
     assert!(String::from_utf8(written).expect("utf-8").contains("relay approval codex"));
     assert!(world.fs.file(support::CONFIG).is_none());
 }
+
+#[test]
+fn a_one_off_codex_folder_from_a_hook_does_not_stick_after_it_is_gone() {
+    let mut world = World::new(None);
+    world.click("安装钩子");
+    assert!(world.shows("已接上"));
+    hook(&mut world, "SessionStart", json!({ "source": "startup" }), &[("CODEX_HOME", "relative-codex")]);
+    assert!(world.shows("已接上"));
+    hook(&mut world, "SessionStart", json!({ "source": "startup" }), &[("CODEX_HOME", "D:\\temp-once")]);
+    assert!(world.shows("还没接上"));
+    let saved = world.fake.stop();
+    let restarted = World::on(world.relay.clone(), world.fs.clone(), Some(saved));
+    assert!(restarted.fs.file("D:/temp-once/config.toml").is_none());
+    let mut world = restarted;
+    hook(&mut world, "SessionStart", json!({ "source": "startup" }), &[]);
+    assert!(world.shows("已接上"));
+}

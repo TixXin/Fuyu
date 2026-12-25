@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use fuyu_libs_agents::{CHANGED, Found, RETRIES, edit, read, set_aside, undo};
 use fuyu_plugin::api::Caller;
-use fuyu_system_data::fs::{Fs, Step};
+use fuyu_system_data::fs::{Fs, Remove, Step};
 use fuyu_system_relay::{HookLine, Relay};
 
 use crate::config::{self, BEGIN, Commands, END};
@@ -92,6 +92,12 @@ async fn uninstall_once(fs: &dyn Fs, path: &str, kept: &[String]) -> Result<(), 
     if lines(&next) == lines(&now) || restored && config::alike(&next, &now) {
         return undone;
     }
+    let emptied = next.trim_start_matches('\u{feff}').trim().is_empty();
     edit(fs, path, now, next, back(&[])).await?;
-    undo(fs, path).await.map(drop)
+    undo(fs, path).await?;
+    if emptied && read(fs, path).await?.is_some_and(|left| left.trim_start_matches('\u{feff}').trim().is_empty()) {
+        let gone = Remove { path: path.to_owned(), recursive: false, permanent: false };
+        fs.remove(Caller::default(), gone).await.map_err(|failure| failure.to_string())?;
+    }
+    Ok(())
 }

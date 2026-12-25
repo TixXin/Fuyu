@@ -513,6 +513,16 @@ fn the_island_tells_a_question_from_an_approval() {
 }
 
 #[test]
+fn one_finished_tool_takes_one_of_two_like_cards() {
+    let mut world = World::new(None);
+    let call = json!({ "command": "ls" });
+    world.ask("1", "approval", tool("s", "PermissionRequest", "Bash", call.clone()));
+    world.ask("2", "approval", tool("s", "PermissionRequest", "Bash", call.clone()));
+    world.told(tool("s", "PostToolUse", "Bash", call));
+    assert!(world.shows("想运行 Bash"));
+}
+
+#[test]
 fn an_allow_that_is_not_taken_keeps_the_card() {
     let mut world = World::new(None);
     world.ask("1", "approval", tool("s", "PermissionRequest", "Bash", json!({ "command": "ls" })));
@@ -523,6 +533,20 @@ fn an_allow_that_is_not_taken_keeps_the_card() {
     assert!(world.fake.banner("approval").is_some());
     world.relay.refuse(None);
     world.click("允许");
+    assert!(world.fake.banner("approval").is_none());
+}
+
+#[test]
+fn a_disconnected_hook_keeps_the_card_until_it_reconnects() {
+    let mut world = World::new(None);
+    world.ask("1", "approval", tool("s", "PermissionRequest", "Bash", json!({ "command": "ls" })));
+    world.relay.refuse(Some(code::AWAY));
+    world.click("允许");
+    assert!(world.shows("想运行 Bash"));
+    assert!(world.fake.banner("approval").is_some());
+    world.relay.refuse(None);
+    world.click("允许");
+    assert_eq!(world.relay.answered()[0].reply, Reply::Allow);
     assert!(world.fake.banner("approval").is_none());
 }
 

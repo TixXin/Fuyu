@@ -335,3 +335,12 @@ fn only_the_first_whole_folder_of_a_listed_claude_config_dir_is_used() {
     assert_eq!(ClaudeCode::path("", "a/b", "/h"), "/h/.claude/settings.json");
     assert_eq!(ClaudeCode::path("/chosen,x", "/a", "/h"), "/chosen,x/settings.json");
 }
+
+#[test]
+fn a_file_that_held_only_leftover_hooks_goes_with_them() {
+    let old = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"D:/was/bin/fuyu.exe relay status claudeCode"}]}]}}"#;
+    let mut world = World::new(Some(old));
+    world.click("移除钩子");
+    world.click("移除钩子");
+    assert!(world.fs.file(SETTINGS).is_none(), "{:?}", world.fs.file(SETTINGS));
+}

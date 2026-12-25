@@ -63,22 +63,68 @@ struct Chunk<'a> {
 }
 
 #[derive(Default)]
-struct Quote(Option<&'static str>);
+struct Quote {
+    long: Option<u8>,
+    depth: usize,
+}
 
 impl Quote {
     fn pass(&mut self, line: &str) {
-        match self.0 {
-            Some(mark) if line.matches(mark).count() % 2 == 1 => self.0 = None,
-            None if !line.trim_start().starts_with('#') => {
-                self.0 = ["\"\"\"", "'''"].into_iter().find(|mark| line.matches(mark).count() % 2 == 1);
+        let bytes = line.as_bytes();
+        let mut at = 0;
+        while at < bytes.len() {
+            if let Some(mark) = self.long {
+                if mark == b'"' && bytes[at] == b'\\' {
+                    at += 2;
+                } else if bytes[at..].starts_with(&[mark; 3]) {
+                    self.long = None;
+                    at += bytes[at..].iter().take_while(|byte| **byte == mark).count();
+                } else {
+                    at += 1;
+                }
+                continue;
             }
-            _ => {}
+            match bytes[at] {
+                b'#' => break,
+                mark @ (b'"' | b'\'') if bytes[at..].starts_with(&[mark; 3]) => {
+                    self.long = Some(mark);
+                    at += 3;
+                    continue;
+                }
+                mark @ (b'"' | b'\'') => at += string_length(&bytes[at + 1..], mark),
+                b'[' | b'{' => self.depth += 1,
+                b']' | b'}' => self.depth = self.depth.saturating_sub(1),
+                _ => {}
+            }
+            at += 1;
         }
     }
 
     fn inside(&self) -> bool {
-        self.0.is_some()
+        self.long.is_some() || self.depth > 0
     }
+}
+
+fn string_length(rest: &[u8], mark: u8) -> usize {
+    let mut at = 0;
+    while at < rest.len() && rest[at] != mark {
+        at += if mark == b'"' && rest[at] == b'\\' { 2 } else { 1 };
+    }
+    at + 1
+}
+
+fn closing<'a>(rest: &'a str, close: &str) -> Option<(&'a str, &'a str)> {
+    let bytes = rest.as_bytes();
+    let mut at = 0;
+    while at < bytes.len() {
+        match bytes[at] {
+            mark @ (b'"' | b'\'') => at += string_length(&bytes[at + 1..], mark),
+            b']' => return rest[at..].strip_prefix(close).map(|after| (&rest[..at], after)),
+            _ => {}
+        }
+        at += 1;
+    }
+    None
 }
 
 fn header(line: &str) -> Option<Kind> {
@@ -87,7 +133,7 @@ fn header(line: &str) -> Option<Kind> {
         Some(rest) => (rest, "]]", true),
         None => (line.strip_prefix('[')?, "]", false),
     };
-    let (name, after) = rest.split_once(close)?;
+    let (name, after) = closing(rest, close)?;
     let after = after.trim_start();
     let named = name.trim_start().starts_with(|first: char| first.is_alphanumeric() || "_\"'".contains(first));
     if !named || !(after.is_empty() || after.starts_with('#')) {
@@ -431,6 +477,9 @@ pub fn install(content: &str, commands: &Commands) -> Result<Installed, String> 
     if made != plain || outline(text).is_some_and(|was| was != plain) {
         return Err(BROKEN.to_owned());
     }
+    if strip(&next, true).at.is_none() {
+        return Err(BROKEN.to_owned());
+    }
     let taken = found.taken.concat();
     Ok(Installed { content: next, taken: Some(taken).filter(|taken| !taken.is_empty()).into_iter().collect() })
 }
@@ -488,3 +537,6 @@ pub fn remove(content: &str, give_back: &[String]) -> Result<String, String> {
     }
     Ok(format!("{mark}{next}"))
 }
+
+#[cfg(test)]
+mod tests;
