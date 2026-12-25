@@ -67,7 +67,7 @@ settings = [
   { key = "showControls", kind = "toggle", title = { zh = "提示里带播放按钮", en = "Buttons in the notice" }, default = true },
   { key = "lastOnly", kind = "toggle", title = { zh = "连着切歌只提示最后一首", en = "Only the last song when skipping" }, help = { zh = "换歌后等 1.2 秒再提示", en = "Waits 1.2 seconds after a song change" }, default = true },
   { key = "skipFrontmost", kind = "toggle", title = { zh = "播放器在最前面时不提示", en = "Quiet while the player is in front" }, default = false },
-  { key = "musicWheelReverse", kind = "toggle", title = { zh = "滚轮调进度反过来", en = "Reverse the wheel on the progress bar" }, help = { zh = "平时往下滚是快进，打开后往上滚是快进", en = "Normally scrolling down skips ahead; when on, scrolling up does" }, default = false },
+  { key = "musicWheelReverse", kind = "toggle", title = { zh = "滚轮调进度反过来", en = "Reverse the wheel on the progress bar" }, help = { zh = "平时往上滚是快进，打开后往下滚是快进", en = "Normally scrolling up skips ahead; when on, scrolling down does" }, default = false },
   { key = "autoTuckHoldMusic", kind = "toggle", title = { zh = "放歌时不自动贴边", en = "Stay out while music plays" }, help = { zh = "岛设了自动贴边时才有用，暂停后照常贴边", en = "Only matters when the island tucks itself away; it does so again once the music pauses" }, default = false },
   { key = "browsers", kind = "toggle", title = { zh = "浏览器里的声音也提示", en = "Also for browsers" }, default = false },
   { key = "appMode", kind = "choice", title = { zh = "提示哪些播放器", en = "Notify for" }, default = "all", options = [

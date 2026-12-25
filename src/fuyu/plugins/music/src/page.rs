@@ -108,7 +108,7 @@ fn place(music: &Music, song: &Song, playing: bool, env: &Env) -> Vec<Node> {
         let ends = row([walked.unwrap_or_else(|| text("").into()), total.into()]).align(Align::Between);
         return vec![column([Node::from(progress(env.t("place.name"), amount(now, song, playing, env))), ends.into()]).gap(Size::Xs).into()];
     }
-    let notch = if env.setting::<bool>("musicWheelReverse") { NOTCH_MS } else { -NOTCH_MS };
+    let notch = if env.setting::<bool>("musicWheelReverse") { -NOTCH_MS } else { NOTCH_MS };
     let (from, at) = if playing { (now.place.position_ms, u64::try_from(now.place.at_ms).unwrap_or_default()) } else { (position, 0) };
     let mut bar = slider(env.t("place.seek"), 0.0, song.duration_ms as f64, from as f64).step(1_000.0).clock().wheel(notch).on(Act::Seek);
     if playing {

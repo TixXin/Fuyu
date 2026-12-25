@@ -61,7 +61,7 @@ fn the_bar_walks_by_itself_and_nothing_wakes_the_plugin() {
     fake.show(&page());
     let tree = serde_json::to_value(fake.render(&page())).unwrap().to_string();
     let runs = serde_json::to_value(Runs { from: NOW, rate: 1.0 }).unwrap().to_string();
-    assert!(tree.contains(&format!("\"runs\":{runs}")) && tree.contains("\"value\":60000.0") && tree.contains("\"wheel\":-5000.0"), "{tree}");
+    assert!(tree.contains(&format!("\"runs\":{runs}")) && tree.contains("\"value\":60000.0") && tree.contains("\"wheel\":5000.0"), "{tree}");
     assert_eq!(waits(&fake), Vec::<u64>::new());
     fake.take_changed();
     fake.pass(60_000);
@@ -83,8 +83,9 @@ fn a_song_that_cannot_be_moved_only_shows_how_far_it_is() {
 fn the_wheel_can_be_turned_round_and_a_pause_stops_the_bar() {
     let world = World::default();
     let mut fake = world.start(vec![session(A, "雨伞", true)]);
-    fake.change_settings(BTreeMap::from([("musicWheelReverse".into(), json!(true))]));
     assert!(json_of(&fake.render(&page())).contains("\"wheel\":5000.0"));
+    fake.change_settings(BTreeMap::from([("musicWheelReverse".into(), json!(true))]));
+    assert!(json_of(&fake.render(&page())).contains("\"wheel\":-5000.0"));
     world.play(&mut fake, vec![session(A, "雨伞", false)]);
     let tree = json_of(&fake.render(&page()));
     assert!(tree.contains("调整进度") && !tree.contains("\"runs\""), "{tree}");
