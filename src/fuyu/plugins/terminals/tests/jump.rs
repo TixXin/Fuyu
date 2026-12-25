@@ -2,6 +2,7 @@ mod support;
 
 use fuyu_contracts_agents::jump::{Reach, Why};
 use support::{World, goto, host, lock, wait, window};
+use terminals::memory::{Book, Seen, prune};
 use terminals::missing::Role;
 
 const WT: &str = "windowsterminal";
@@ -388,4 +389,49 @@ fn the_log_keeps_no_titles_and_stays_small() {
     assert!(log.len() < 40_000, "{}", log.len());
     assert!(log.contains("claudeCode abcdefgh |"));
     assert!(!log.contains("secret") && !log.contains("private"));
+}
+
+#[test]
+fn the_desktop_in_front_does_not_count_as_seeing_a_session() {
+    let world = World::windows();
+    world.shows([window(3, 10, "explorer", "files")]);
+    world.runs(&[(100, "claude"), (50, "cmd"), (10, "explorer")]);
+    let session = with_host(goto("claudeCode", "here", "E:/a", ""), &[100], &[]);
+    assert!(wait(world.jumper.in_front(vec![session])).is_empty());
+}
+
+#[test]
+fn a_window_found_only_by_its_folder_is_not_remembered() {
+    let world = World::windows();
+    world.shows([window(1, 40, "code", "main.rs - app - Visual Studio Code")]);
+    world.runs(&[(100, "claude")]);
+    let landed = world.jump(with_host(goto("claudeCode", "s", "E:/app", "Fix it"), &[100], &[]));
+    assert_eq!(landed.app, "VS Code");
+    assert_eq!(world.file("seen.json"), "");
+}
+
+#[test]
+fn old_places_are_forgotten_and_no_more_than_256_are_kept() {
+    let now: u64 = 1_000 * 60 * 60 * 1000;
+    let seen = |seen_at| Seen { app: "cmd".to_string(), seen_at };
+    let mut book: Book = (0..300).map(|n| (format!("s{n}"), seen(now - n))).collect();
+    prune(&mut book, now);
+    assert_eq!(book.len(), 256);
+    assert!(book.contains_key("s0") && !book.contains_key("s299"));
+    book.insert("old".to_string(), seen(now - 49 * 60 * 60 * 1000));
+    book.remove("s1");
+    prune(&mut book, now);
+    assert!(!book.contains_key("old") && book.len() == 255);
+}
+
+#[test]
+fn a_mac_tab_that_could_not_be_picked_is_reported_as_only_the_window() {
+    let world = World::new("macos");
+    world.shows([window(1, 40, "ghostty", "work")]);
+    world.runs(&[(100, "claude"), (90, "zsh"), (80, "tmux")]);
+    world.runs(&[(700, "tmux"), (690, "zsh"), (680, "login"), (40, "ghostty")]);
+    world.has_tmux("/dev/ttys009\twork\t@1\t%2\t90\t1\n", "work\t700\t/dev/ttys001\t50\t$0\n");
+    world.says("/usr/bin/osascript", "no\n");
+    let landed = world.jump(with_host(goto("claudeCode", "s", "/Users/me/app", "Fix it"), &[100, 90], &[("TMUX", "/tmp/t,1,0")]));
+    assert_eq!((landed.reach, landed.app.as_str()), (Reach::Window, "Ghostty"));
 }

@@ -176,6 +176,14 @@ fn an_editor_terminal_is_asked_for_through_the_extension_link() {
 }
 
 #[test]
+fn a_very_long_title_is_cut_before_it_goes_into_the_link() {
+    let link = |title: &str| focus_link("vscode", "tixxin.fuyu", &[1], title);
+    let cut = link(&"修".repeat(500));
+    assert!(cut.len() < 1200 && cut.ends_with("%E2%80%A6"), "{}", cut.len());
+    assert!(!link(&"修".repeat(120)).ends_with("%E2%80%A6"));
+}
+
+#[test]
 fn panes_are_told_by_their_id_terminal_or_title() {
     let list = r#"[{"pane_id":0,"title":"◑ Fuyu 上游仓库","tty_name":"/dev/ttys002"},
         {"pane_id":4,"title":"✳ T7 shield sync","tty_name":"/dev/ttys007"},

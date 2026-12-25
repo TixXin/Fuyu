@@ -4,6 +4,8 @@ use serde_json::Value;
 
 use crate::memory::text_of;
 
+const MOST_TITLE: usize = 120;
+
 const EXTENSION_IDS: [&str; 2] = ["tixxin.fuyu", "tixxin.focusd-island"];
 
 const EDITORS: &[(&str, &str, &str)] = &[
@@ -51,7 +53,10 @@ pub fn focus_link(scheme: &str, extension: &str, pids: &[u32], title: &str) -> S
     let mut link = format!("{scheme}://{extension}/focus?pids={pids}");
     if !title.is_empty() {
         link.push_str("&title=");
-        link.push_str(&percent_encode(title));
+        match title.char_indices().nth(MOST_TITLE) {
+            Some((at, _)) => link.push_str(&percent_encode(&format!("{}…", title[..at].trim_end()))),
+            None => link.push_str(&percent_encode(title)),
+        }
     }
     link
 }
