@@ -49,6 +49,7 @@ pub fn banner(item: &Item, name: &str, more: u32, env: &Env) -> Banner {
     }
     let at = (item.source.clone(), item.id.clone());
     let open = button(env.t("action.open")).on(Act::Open(at.0.clone(), at.1.clone()));
+    let later = button(env.t("action.later")).on(Act::Later(at.0.clone(), at.1.clone()));
     let code = item.code.as_ref().filter(|_| env.setting("otpCopy"));
     let copy = code.map(|code| {
         button(env.tf("action.copy-code", &[("code", code)]))
@@ -60,7 +61,7 @@ pub fn banner(item: &Item, name: &str, more: u32, env: &Env) -> Banner {
         body: cut(&body, BODY),
         icon: symbol(),
         tone: Tone::Accent,
-        buttons: copy.into_iter().chain([open]).collect(),
+        buttons: copy.into_iter().chain([open, later]).collect(),
         on: fuyu_plugin::view::Action::of(&Act::Open(at.0, at.1)),
         ttl_ms: if item.source.starts_with("app:") {
             PICKED_MS

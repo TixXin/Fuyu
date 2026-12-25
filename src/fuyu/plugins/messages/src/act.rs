@@ -42,6 +42,7 @@ impl MessagesPlugin {
             Act::Open(source, id) => self.open(source, id, cx),
             Act::Copy(source, id) => self.copy(&source, &id, cx),
             Act::CopyCode(source, id) => self.copy_code(&source, &id, cx),
+            Act::Later(source, id) => self.put_off(source, id, cx),
             Act::See(source) => self.book.see(source.as_deref()),
             Act::SeeThread(source, id) => self.see_thread(&source, &id),
             Act::Drop(source, id) => self.drop_thread(&source, &id),
@@ -120,6 +121,7 @@ impl MessagesPlugin {
             }
             Act::Outcome(source, at_ms, outcome) => self.opened(&source, at_ms, outcome, cx),
             Act::Say(key) => self.say(cx.t(&key).to_owned(), cx),
+            Act::Due(due) => self.bring_back(&due, cx),
             Act::Stayed => {
                 if let Some(since) = self.staying_since.take()
                     && cx.now_ms() < since + HOUR_MS / 2
@@ -265,10 +267,16 @@ impl MessagesPlugin {
         for item in &items {
             cx.publish(MessagesV1::arrived(), &self.message(item, cx));
         }
+        self.raise(&items, cx);
+    }
+
+    pub(crate) fn raise(&mut self, items: &[Item], cx: &mut Cx<Act>) {
+        let Some(newest) = items.last() else { return };
+        let count = u32::try_from(items.len()).unwrap_or(u32::MAX);
         let more = self.up.as_ref().map_or(count - 1, |up| up.more + count);
         let name = self.name(&newest.source, cx);
         let banner = if self.hides_words() {
-            for item in &items {
+            for item in items {
                 *self.missed.entry(item.source.clone()).or_default() += 1;
             }
             notice::locked(

@@ -29,6 +29,7 @@ no-words = "The text can't be shown here"
 [action]
 open = "Open"
 open-in = "Open {source}"
+later = "Remind me in 5 minutes"
 copy = "Copy text"
 copy-code = "Copy {code}"
 drop = "Remove from here"

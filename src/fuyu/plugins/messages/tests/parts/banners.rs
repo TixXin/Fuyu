@@ -1,9 +1,10 @@
 use fuyu_plugin::Closed;
 use fuyu_system_input::clipboard::Content;
+use fuyu_system_base::timer::{Due, TimerV1};
 use fuyu_system_machine::power::PowerV1;
 use messages::{Act, NEW, SAID, UNREAD};
 
-use super::rig::{QQ, START, System, build, notice, quiet_rig};
+use super::rig::{QQ, Rig, START, System, build, notice, quiet_rig};
 
 #[test]
 fn a_code_can_be_copied_from_the_banner_and_leaves_no_trace() {
@@ -22,7 +23,7 @@ fn a_code_can_be_copied_from_the_banner_and_leaves_no_trace() {
         .into_iter()
         .map(|button| button.label)
         .collect();
-    assert_eq!(labels, ["复制 418209", "打开"]);
+    assert_eq!(labels, ["复制 418209", "打开", "5 分钟后再提醒"]);
     let id = rig.ids()[0].clone();
     rig.act(&Act::CopyCode("qq".into(), id));
     assert_eq!(rig.system.clipboard.content(), Content::text("418209"));
@@ -89,7 +90,7 @@ fn codes_are_left_alone_when_the_user_says_so() {
     let mut rig = build(System::default(), |fake| fake.setting("otpCopy", false));
     rig.there(&[]);
     rig.there(&[notice(1, QQ, START, &["青禾书店", "登录验证码 418209"])]);
-    assert_eq!(rig.fake.banner(NEW).unwrap().buttons.len(), 1);
+    assert_eq!(rig.fake.banner(NEW).unwrap().buttons.len(), 2);
     assert_eq!(rig.fake.plugin().told().messages[0].code, None);
 }
 
@@ -211,4 +212,52 @@ fn the_bar_counts_only_when_asked_to() {
     assert!(rig.fake.trail(UNREAD).is_none());
     rig.flash("Weixin.exe");
     assert_eq!(rig.fake.trail(UNREAD).unwrap().text, "新");
+}
+
+fn due(rig: &mut Rig) {
+    let at = i64::try_from(rig.fake.now()).unwrap();
+    let due = Due { id: "later".into(), seq: 1, due_ms: at, fired_ms: at, missed: false };
+    rig.fake.emit(TimerV1::due(), &due);
+}
+
+#[test]
+fn a_banner_put_off_comes_back_after_five_minutes_unless_it_was_seen() {
+    let mut rig = quiet_rig();
+    let mut all = vec![notice(1, QQ, START, &["小林", "一"])];
+    rig.there(&all);
+    let first = rig.ids()[0].clone();
+    rig.act(&Act::Later("qq".into(), first.clone()));
+    assert!(rig.fake.banner(NEW).is_none());
+    assert_eq!(rig.system.timer.set_for("later"), Some(300_000));
+    assert_eq!(rig.source("qq").unread, 1, "putting off is not reading");
+
+    rig.fake.pass(100_000);
+    due(&mut rig);
+    assert!(rig.fake.banner(NEW).is_none(), "too early");
+    rig.fake.pass(200_000);
+    due(&mut rig);
+    assert_eq!(rig.fake.banner(NEW).unwrap().body, "一");
+
+    rig.act(&Act::Later("qq".into(), first.clone()));
+    all.push(notice(2, QQ, START + 1, &["阿远", "二"]));
+    rig.there(&all);
+    assert_eq!(rig.fake.banner(NEW).unwrap().body, "二");
+    rig.act(&Act::SeeThread("qq".into(), first));
+    rig.fake.close_banner(NEW, Closed::Expired);
+    rig.fake.pass(300_000);
+    due(&mut rig);
+    assert!(rig.fake.banner(NEW).is_none(), "it was read in the meantime");
+}
+
+#[test]
+fn a_banner_that_comes_back_on_a_locked_screen_hides_the_words() {
+    let mut rig = quiet_rig();
+    rig.there(&[notice(1, QQ, START, &["小林", "看得见"])]);
+    let id = rig.ids()[0].clone();
+    rig.act(&Act::Later("qq".into(), id));
+    rig.fake.emit(PowerV1::lock(), &());
+    rig.fake.pass(300_000);
+    due(&mut rig);
+    let banner = rig.fake.banner(NEW).unwrap();
+    assert_eq!((banner.title.as_str(), banner.body.as_str(), banner.buttons.len()), ("QQ", "收到 1 条新消息", 0));
 }

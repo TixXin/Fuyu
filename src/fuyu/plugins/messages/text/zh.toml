@@ -29,6 +29,7 @@ no-words = "只知道有新消息，看不到内容"
 [action]
 open = "打开"
 open-in = "打开{source}"
+later = "5 分钟后再提醒"
 copy = "复制内容"
 copy-code = "复制 {code}"
 drop = "从这里去掉"

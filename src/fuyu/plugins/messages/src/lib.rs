@@ -7,6 +7,7 @@ mod feed;
 mod flash;
 mod hear;
 mod inbox;
+mod later;
 mod mask;
 mod notice;
 mod open;
@@ -30,7 +31,7 @@ use fuyu_plugin::view::Trail;
 use fuyu_plugin::{
     Closed, Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts, Watch,
 };
-use fuyu_system_base::timer::{Cancel, Every, TimerV1};
+use fuyu_system_base::timer::{Cancel, Due, Every, TimerV1};
 use fuyu_system_desktop::apps::App;
 use fuyu_system_desktop::windows::Window;
 use fuyu_system_integration::notify::{Access, Allowed, Badges, Notices, Rule, Sender};
@@ -42,6 +43,7 @@ use crate::dock::Dock;
 use crate::flash::Flashes;
 use crate::notice::Up;
 use crate::open::Outcome;
+use crate::later::Put;
 use crate::serve::{Service, Shared, Told};
 use crate::source::{Picked, SOURCES};
 
@@ -118,6 +120,8 @@ pub struct MessagesPlugin {
     #[serde(skip)]
     up: Option<Up>,
     #[serde(skip)]
+    later: Vec<Put>,
+    #[serde(skip)]
     bar: Option<Trail>,
     #[serde(skip)]
     staying_since: Option<u64>,
@@ -145,6 +149,7 @@ pub enum Act {
     Open(String, String),
     Copy(String, String),
     CopyCode(String, String),
+    Later(String, String),
     See(Option<String>),
     SeeThread(String, String),
     Drop(String, String),
@@ -188,6 +193,8 @@ pub enum Act {
     Say(String),
     #[serde(skip)]
     Stayed,
+    #[serde(skip)]
+    Due(Due),
 }
 
 impl MessagesPlugin {
@@ -287,6 +294,7 @@ impl Plugin for MessagesPlugin {
             known
         };
         cx.run(going, Act::Known);
+        cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(PowerV1::lock(), (), |()| Act::Locked(true));
         cx.watch(PowerV1::unlock(), (), |()| Act::Locked(false));
         let power = cx.service::<PowerV1>();

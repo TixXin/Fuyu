@@ -33,7 +33,7 @@
 - [ ] `messages/v1` 的 `arrived`、`changed`、`opened` 发出去了没有：假主程序不留发出的事件，没法测
 - [x] 桌面组件「未读消息」：总数加最多两家的条数，只有一家时点开就只看那家；没有未读时写「没有未读」（`the_widget_counts_by_source_and_opens_what_is_there`）；没在屏幕上看过
 - [ ] 悬停卡片、页头铃铛（先开 QQ、再微信、再其他）：主程序还不画
-- [ ] 岛关着时改发系统通知，带「打开 / 复制验证码 / 5 分钟后再提醒」：等主程序有这条路
+- [x] 岛关着时改发系统通知，带「打开 / 复制验证码 / 5 分钟后再提醒」：主程序把有按钮的横幅转成系统通知（b22db9a85，`app/fuyu/src/toasts/tests.rs`）；「5 分钟后再提醒」岛上的横幅也有，期间看过了就不再提醒（`a_banner_put_off_comes_back_after_five_minutes_unless_it_was_seen`、`a_banner_that_comes_back_on_a_locked_screen_hides_the_words`）；没在真机上看过
 - [ ] 点托盘图标打开 QQ、打开收在托盘里的微信
 - [ ] 修 QQ 通知通道（旧版用 PowerShell）
 - [ ] 微信的联系人和内容、联系人名单、多个微信分开算、点到对应聊天：归微信内容插件
