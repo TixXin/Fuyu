@@ -42,6 +42,7 @@ pub struct Found {
     pub state: State,
     pub folder: bool,
     pub size: u64,
+    pub remote: bool,
 }
 
 impl Found {
@@ -51,7 +52,7 @@ impl Found {
             fs::State::Missing => State::Missing,
             fs::State::Unreachable => State::Unreachable,
         };
-        Self { path, state, folder: status.kind == Some(Kind::Dir), size: status.size }
+        Self { path, state, folder: status.kind == Some(Kind::Dir), size: status.size, remote: status.remote }
     }
 }
 
@@ -129,7 +130,7 @@ impl Shelf {
             if item.size != one.size {
                 item.thumb = Thumb::Unasked;
             }
-            top.push(Item { path: one.path, state: one.state, folder: one.folder, size: one.size, added_ms: now, ..item });
+            top.push(Item { path: one.path, state: one.state, folder: one.folder, size: one.size, remote: one.remote, added_ms: now, ..item });
         }
         let ids: Vec<String> = top.iter().map(|item| item.id.clone()).collect();
         self.items.splice(0..0, top);
@@ -165,8 +166,8 @@ impl Shelf {
             let Some(item) = self.items.iter_mut().find(|item| item.path == one.path) else {
                 continue;
             };
-            changed |= item.state != one.state;
-            item.state = one.state;
+            changed |= item.state != one.state || item.remote != one.remote;
+            (item.state, item.remote) = (one.state, one.remote);
             if one.state == State::Present {
                 changed |= item.size != one.size || item.folder != one.folder;
                 (item.size, item.folder) = (one.size, one.folder);

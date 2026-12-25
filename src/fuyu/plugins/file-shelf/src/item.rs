@@ -31,6 +31,8 @@ pub struct Item {
     #[serde(skip)]
     pub state: State,
     #[serde(skip)]
+    pub remote: bool,
+    #[serde(skip)]
     pub thumb: Thumb,
 }
 
@@ -58,7 +60,7 @@ impl Item {
 
     pub fn wants_thumb(&self) -> bool {
         let fits = (1..=MAX_IMAGE).contains(&self.size);
-        self.thumb == Thumb::Unasked && self.state == State::Present && fits && self.is_picture() && !is_share(&self.path)
+        self.thumb == Thumb::Unasked && self.state == State::Present && fits && self.is_picture() && !self.remote && !is_share(&self.path)
     }
 
     pub fn matches(&self, query: &str) -> bool {

@@ -164,7 +164,7 @@ impl FileShelf {
             async move {
                 let found = work::look(&*fs, good.clone()).await.unwrap_or_else(|failure| {
                     eprintln!("what was dropped could not be looked at: {}", failure.code);
-                    let unknown = |path| Found { path, state: State::Present, folder: false, size: 0 };
+                    let unknown = |path| Found { path, state: State::Present, folder: false, size: 0, remote: true };
                     good.into_iter().map(unknown).collect()
                 });
                 Landed { found, refused, over }

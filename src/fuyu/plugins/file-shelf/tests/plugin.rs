@@ -141,6 +141,17 @@ fn a_disk_that_does_not_answer_keeps_its_files_and_says_so() {
 }
 
 #[test]
+fn a_picture_on_a_mounted_share_gets_no_small_picture() {
+    let world = World::with(&["/Volumes/photos/far.png", "/Users/me/near.png"]);
+    world.fs.on_network("/Volumes/photos");
+    let mut fake = world.fake().start();
+    fake.show(&page());
+    drop_in(&mut fake, &["/Volumes/photos/far.png", "/Users/me/near.png"]);
+    assert_eq!(row_of(&mut fake, "far.png").files, ["/Volumes/photos/far.png"]);
+    assert_eq!(world.image.thumbnails().len(), 1, "only the one on this computer is read");
+}
+
+#[test]
 fn nothing_is_asked_while_the_page_is_closed() {
     let world = World::default();
     let mut fake = world.without_fs().state(json!({ "shelf": { "items": [{ "id": "f1", "path": "C:/a.txt" }] } })).start();

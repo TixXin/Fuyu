@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 const DAY: i64 = 24 * 60 * 60 * 1_000;
 
 fn found(path: &str) -> Found {
-    Found { path: path.to_owned(), state: State::Present, folder: false, size: 1 }
+    Found { path: path.to_owned(), state: State::Present, folder: false, size: 1, remote: false }
 }
 
 fn shelf(paths: &[&str]) -> Shelf {

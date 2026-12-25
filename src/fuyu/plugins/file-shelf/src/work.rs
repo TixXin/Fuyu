@@ -218,7 +218,7 @@ async fn turn(fs: &dyn Fs, image: &dyn Image, item: &Item, target: Target) -> Re
     if settled.is_err() {
         remove(fs, held).await;
     }
-    Ok(Found { path: settled?, state: State::Present, folder: false, size: made.size })
+    Ok(Found { path: settled?, state: State::Present, folder: false, size: made.size, remote: item.remote })
 }
 
 pub async fn convert(fs: Arc<dyn Fs>, image: Arc<dyn Image>, items: Vec<Item>, target: Target) -> Seen<Made> {
