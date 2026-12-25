@@ -214,6 +214,10 @@ fn find_root(app: Ref, window_id: u32, window_area: CGRect, deadline: Instant) -
     None
 }
 
+pub(super) fn answers_elsewhere(pid: i32) -> bool {
+    pid > 0 && u32::try_from(pid) != Ok(std::process::id())
+}
+
 pub(super) fn parts(window: &str, limit: usize) -> Vec<Rect> {
     if limit == 0 || unsafe { AXIsProcessTrusted() } == 0 {
         return Vec::new();
@@ -226,7 +230,7 @@ pub(super) fn parts(window: &str, limit: usize) -> Vec<Rect> {
     }
     let Some(entry) = window_entries(INCLUDING_WINDOW, window_id)
         .into_iter()
-        .find(|entry| entry.id == window_id && entry.pid > 0)
+        .find(|entry| entry.id == window_id && answers_elsewhere(entry.pid))
     else {
         return Vec::new();
     };

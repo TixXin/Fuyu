@@ -516,3 +516,12 @@ fn invalid_and_missing_window_ids_return_contract_errors_without_prompting() {
         assert!(bounds.width >= 8 && bounds.height >= 8);
     }
 }
+
+#[test]
+fn controls_are_never_read_from_our_own_windows() {
+    let own = i32::try_from(std::process::id()).unwrap();
+    assert!(!controls::answers_elsewhere(own));
+    assert!(!controls::answers_elsewhere(0));
+    assert!(!controls::answers_elsewhere(-1));
+    assert!(controls::answers_elsewhere(1));
+}
