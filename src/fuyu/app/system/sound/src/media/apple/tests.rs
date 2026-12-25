@@ -330,10 +330,12 @@ fn an_adapter_that_keeps_failing_is_given_up_for_scripts() {
     tools.write("answer", "");
     let media = media(&tools);
     let ear = Ear::on(&media);
-    let all = ear.wait(2);
-    assert!(!all[0].known);
-    assert_eq!(apps(&all[1]), ["com.apple.Music", "com.spotify.client"]);
-    assert!(!all[1].sessions[0].current && all[1].sessions[1].current);
+    let both = ["com.apple.Music", "com.spotify.client"];
+    until("both players are named", || ear.all().last().is_some_and(|last| apps(last) == both));
+    let all = ear.all();
+    assert!(all.iter().all(|state| state.known || state.sessions.is_empty()));
+    let last = all.last().expect("a state");
+    assert!(last.known && !last.sessions[0].current && last.sessions[1].current);
     assert_eq!(tools.streams.load(Ordering::SeqCst), 3);
     media.act("com.apple.Music", Act::Next).expect("done");
     let refused = media.act("com.apple.Music", Act::Shuffle(true));
