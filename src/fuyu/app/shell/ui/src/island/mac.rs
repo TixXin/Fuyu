@@ -435,14 +435,23 @@ impl Island {
             && let Some(desktop) = switched.desktop.filter(|_| switched.desktops > 1)
         {
             let wait = motion.blink;
+            let shows_already = self.mac.notice.is_some();
             self.mac.notice = Some(ActiveSpaceNotice {
                 desktop,
                 since: at,
                 duration: wait,
-                enter: motion.base,
+                enter: if shows_already {
+                    Duration::ZERO
+                } else {
+                    motion.base
+                },
                 leave: motion.fast,
             });
-            self.mac.notice_opacity = if reduced { 1.0 } else { 0.0 };
+            self.mac.notice_opacity = if reduced || shows_already {
+                1.0
+            } else {
+                0.0
+            };
             let wake = if !reduced && wait > motion.fast {
                 wait - motion.fast
             } else {

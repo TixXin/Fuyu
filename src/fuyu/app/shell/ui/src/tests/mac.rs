@@ -593,3 +593,29 @@ fn a_faded_island_wakes_for_the_desktop_number_and_not_for_the_sweep_alone(
     assert!(has_sweep(&mut bench));
     assert_eq!(opacity(&mut bench), 0.35);
 }
+
+#[gpui::test]
+fn switching_again_changes_the_number_without_blinking(cx: &mut TestAppContext) {
+    let to = |desktop| SpaceSwitch {
+        direction: Some(SpaceDirection::Right),
+        desktop: Some(desktop),
+        desktops: 4,
+    };
+    let mut bench = bench(cx);
+    bench.ask(|island, _, cx| island.set_notch(Some(NOTCH), cx));
+    bench.wait(1_000);
+    bench.ask(|island, _, cx| island.space_switched(to(2), cx));
+    bench.wait(500);
+    let opacity = |bench: &mut Bench<'_>| bench.ask(|island, _, _| island.mac_notice_opacity());
+    assert_eq!(opacity(&mut bench), 1.0);
+
+    bench.ask(|island, _, cx| island.space_switched(to(3), cx));
+    bench.redraw();
+    assert!(bench.shows("桌面 3"));
+    assert_eq!(opacity(&mut bench), 1.0);
+
+    bench.wait(1_000);
+    assert!(bench.shows("桌面 3"));
+    bench.wait(700);
+    assert!(!bench.shows("桌面 3"));
+}
