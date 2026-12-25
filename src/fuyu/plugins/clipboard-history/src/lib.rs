@@ -10,6 +10,7 @@ mod missing;
 mod old;
 mod page;
 pub mod paste;
+mod pause;
 pub mod rules;
 pub mod search;
 pub mod secrets;
@@ -106,6 +107,8 @@ pub struct History {
     cleared: bool,
     #[serde(skip)]
     opening: bool,
+    #[serde(skip)]
+    toggling: bool,
     #[serde(skip)]
     watching: bool,
     #[serde(skip)]
@@ -391,6 +394,9 @@ impl History {
                 self.listen(cx);
             }
         }
+        if std::mem::take(&mut self.toggling) {
+            self.toggle(cx);
+        }
     }
 
     fn look(&mut self, look: Look, cx: &mut Cx<Act>) {
@@ -469,18 +475,6 @@ impl History {
                 self.screen.notice = Some(if failure.is(Failure::NOT_FOUND) { Notice::Missing } else { Notice::NotCopied });
             }
         }
-    }
-
-    fn pause(&mut self, paused: bool, cx: &mut Cx<Act>) {
-        {
-            let mut book = lock(&self.book);
-            if paused {
-                book.pause(None, now(cx));
-            } else {
-                book.resume();
-            }
-        }
-        self.settle(cx);
     }
 
     fn due(&mut self, id: &str, cx: &mut Cx<Act>) {
@@ -787,8 +781,7 @@ impl Plugin for History {
 
     fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
         if command == "pause" {
-            let paused = lock(&self.book).paused(now(cx));
-            self.pause(!paused, cx);
+            self.toggle(cx);
         }
     }
 
