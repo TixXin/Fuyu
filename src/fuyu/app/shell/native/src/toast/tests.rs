@@ -529,3 +529,9 @@ fn words_stay_off_the_lock_screen_when_any_of_the_three_settings_says_so() {
         assert!(!nobody_minds(settings), "{off}");
     }
 }
+
+#[cfg(windows)]
+#[test]
+fn windows_needs_no_permission_for_toasts() {
+    assert_eq!(super::toast_permission(), super::ToastPermission::NotNeeded);
+}

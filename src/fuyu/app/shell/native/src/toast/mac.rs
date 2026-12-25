@@ -21,7 +21,7 @@ use objc2_user_notifications::{
 };
 
 use super::{
-    Answer, BackendEvent, EventSink, ToastBackend, ToastButton, ToastIdentity,
+    Answer, BackendEvent, EventSink, ToastBackend, ToastButton, ToastIdentity, ToastPermission,
     text::{PreparedToast, category_key, decode_action_arg, encode_action_arg},
 };
 
@@ -166,6 +166,19 @@ fn authorization_status(center: &UNUserNotificationCenter) -> Option<UNAuthoriza
     });
     center.getNotificationSettingsWithCompletionHandler(&handler);
     rx.recv_timeout(SEND_WAIT).ok()
+}
+
+fn read_permission(status: Option<UNAuthorizationStatus>) -> ToastPermission {
+    match status {
+        Some(UNAuthorizationStatus::Authorized | UNAuthorizationStatus::Provisional | UNAuthorizationStatus::Ephemeral) => ToastPermission::Granted,
+        Some(UNAuthorizationStatus::Denied) => ToastPermission::Refused,
+        Some(UNAuthorizationStatus::NotDetermined) => ToastPermission::NotAsked,
+        _ => ToastPermission::Unknown,
+    }
+}
+
+pub(super) fn permission() -> ToastPermission {
+    autoreleasepool(|_| read_permission(current_center().and_then(|center| authorization_status(&center))))
 }
 
 fn make_category(key: &str, buttons: &[ToastButton]) -> Retained<UNNotificationCategory> {
@@ -521,6 +534,25 @@ mod tests {
         for answer in [Answer::Shown, Answer::Waiting, Answer::Refused] {
             assert_eq!(deliver(&shared, toast("two"), || Some(UNAuthorizationStatus::Authorized), || panic!("asked"), |_| answer), answer);
         }
+    }
+
+    #[test]
+    fn a_no_is_told_apart_from_never_asked_and_from_no_answer() {
+        for (status, wanted) in [
+            (Some(UNAuthorizationStatus::Authorized), ToastPermission::Granted),
+            (Some(UNAuthorizationStatus::Provisional), ToastPermission::Granted),
+            (Some(UNAuthorizationStatus::Denied), ToastPermission::Refused),
+            (Some(UNAuthorizationStatus::NotDetermined), ToastPermission::NotAsked),
+            (Some(UNAuthorizationStatus(99)), ToastPermission::Unknown),
+            (None, ToastPermission::Unknown),
+        ] {
+            assert_eq!(read_permission(status), wanted);
+        }
+    }
+
+    #[test]
+    fn a_program_without_a_bundle_cannot_tell_and_does_not_fall_over() {
+        assert_eq!(permission(), ToastPermission::Unknown);
     }
 
     #[test]

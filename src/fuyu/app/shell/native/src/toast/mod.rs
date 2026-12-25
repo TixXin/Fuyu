@@ -26,6 +26,22 @@ pub fn shows_words_when_locked(id: &str) -> bool {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToastPermission {
+    Granted,
+    Refused,
+    NotAsked,
+    Unknown,
+    NotNeeded,
+}
+
+pub fn toast_permission() -> ToastPermission {
+    #[cfg(target_os = "macos")]
+    return mac::permission();
+    #[cfg(not(target_os = "macos"))]
+    ToastPermission::NotNeeded
+}
+
 const DROP_PATIENCE: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
