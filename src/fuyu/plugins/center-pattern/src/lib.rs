@@ -132,6 +132,8 @@ pub enum Act {
     #[serde(skip)]
     Imported(Result<Option<Old>, Failure>),
     #[serde(skip)]
+    Carried(Result<(), Failure>),
+    #[serde(skip)]
     Due(Due),
     #[serde(skip)]
     Clock(TimerNow),
@@ -452,20 +454,19 @@ impl CenterPattern {
     }
 
     fn take_old(&mut self, old: Old, cx: &mut Cx<Act>) {
-        self.imported = true;
         let new_home = old.home.filter(|home| !home.is_empty());
         let home_changed = new_home.is_some() && new_home != self.legacy_home;
         if let Some(home) = new_home {
             self.legacy_home = Some(home);
         }
-        if !old.settings.is_empty() {
+        if old.settings.is_empty() {
+            self.imported = true;
+        } else {
             let legacy = cx.service::<LegacyV1>();
-            cx.send(async move {
-                legacy
-                    .adopt_settings(Caller::default(), old.settings)
-                    .await
-                    .map(drop)
-            });
+            cx.run(
+                async move { legacy.adopt_settings(Caller::default(), old.settings).await.map(drop) },
+                Act::Carried,
+            );
         }
         if home_changed {
             self.start_scan(cx, false);
@@ -611,6 +612,10 @@ impl Plugin for CenterPattern {
             Act::Imported(Ok(_)) => {}
             Act::Imported(Err(failure)) => {
                 eprintln!("could not import old center-pattern settings: {}", failure.code);
+            }
+            Act::Carried(Ok(())) => self.imported = true,
+            Act::Carried(Err(failure)) => {
+                eprintln!("could not carry old center-pattern settings: {}", failure.code);
             }
             Act::Due(due) => {
                 if due.id == MOOD_TIMER {

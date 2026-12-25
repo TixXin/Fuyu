@@ -6,9 +6,9 @@ use fuyu_plugin::api::Caller;
 use fuyu_system_base::Content;
 use fuyu_system_data::fs::{Fs, Read};
 use fuyu_system_legacy::{Legacy, Wanted};
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use crate::config::{Pattern, clamp_size};
+use crate::config::{DEFAULT_PET, Pattern, SIZE_DEFAULT, clamp_size};
 
 pub const SETTINGS_KEY: &str = "fuyu-settings";
 pub const PLUGINS_YML: &str = "plugins-v3/plugins.yml";
@@ -223,10 +223,12 @@ pub async fn fetch(legacy: Arc<dyn Legacy>, fs: Arc<dyn Fs>) -> Result<Option<Ol
         old.settings.insert("jellyfishNightDoze".to_owned(), Value::Bool(doze));
     }
     let Some(home) = legacy.home(Caller::default(), ()).await?.path else {
+        keep_changed(&mut old.settings);
         return Ok(Some(old));
     };
     let normalized = home.replace('\\', "/").trim_end_matches('/').to_owned();
     if normalized.is_empty() {
+        keep_changed(&mut old.settings);
         return Ok(Some(old));
     }
     if let Some(yml) = read_text(&*fs, format!("{normalized}/{PLUGINS_YML}")).await? {
@@ -235,5 +237,16 @@ pub async fn fetch(legacy: Arc<dyn Legacy>, fs: Arc<dyn Fs>) -> Result<Option<Ol
         }
     }
     old.home = Some(normalized);
+    keep_changed(&mut old.settings);
     Ok(Some(old))
+}
+
+fn keep_changed(settings: &mut BTreeMap<String, Value>) {
+    let defaults = json!({
+        "pattern": Pattern::Eyes.id(),
+        "pet": DEFAULT_PET,
+        "size": SIZE_DEFAULT,
+        "jellyfishNightDoze": false,
+    });
+    settings.retain(|key, value| defaults.get(key) != Some(value));
 }

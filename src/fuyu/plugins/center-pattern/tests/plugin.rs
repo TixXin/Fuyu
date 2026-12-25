@@ -1,4 +1,6 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use center_pattern::config::Pattern;
 use center_pattern::mood::CenterMood;
@@ -8,7 +10,7 @@ use fuyu_contracts_agents::{Session, Status};
 use fuyu_contracts_media::media::{MediaV1, Now as MediaNow, Player};
 use fuyu_contracts_plugins::commands::{CommandsV1, FakeCommands, Plugin as InstalledPlugin};
 use fuyu_plugin::api::{BoxFuture, Caller, Failure, Frame, Inbound};
-use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::{Node, check};
 use fuyu_plugin::{Plugin, Point, Surface};
 use fuyu_system_base::blob::{BlobV1, FakeBlob, Id as BlobId};
@@ -19,7 +21,7 @@ use fuyu_system_data::fs::{
 };
 use fuyu_system_image::image::{FakeImage, ImageV1, Step};
 use fuyu_system_image::{Code, Error as ImageError};
-use fuyu_system_legacy::{FakeLegacy, LegacyV1};
+use fuyu_system_legacy::{FakeLegacy, Home, Legacy, LegacyV1, Settings, Wanted};
 use serde_json::{Value, json};
 
 const CARGO: &str = include_str!("../Cargo.toml");
@@ -456,4 +458,92 @@ fn scan_failure_shows_error_state_and_manifest_setting_overrides_page_override()
     fake.send(Inbound::Settings { values: next_settings });
     assert_eq!(fake.plugin().override_pattern, None);
     assert_eq!(render_image_asset(&mut fake).as_deref(), Some("assets/patterns/bird.svg"));
+}
+
+struct RefusingLegacy {
+    inner: FakeLegacy,
+    refuse: AtomicBool,
+}
+
+impl Legacy for RefusingLegacy {
+    fn home(&self, caller: Caller, params: ()) -> BoxFuture<'_, Result<Home, Failure>> {
+        self.inner.home(caller, params)
+    }
+
+    fn settings(&self, caller: Caller, wanted: Wanted) -> BoxFuture<'_, Result<Settings, Failure>> {
+        self.inner.settings(caller, wanted)
+    }
+
+    fn adopt_secrets(&self, caller: Caller, params: ()) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        self.inner.adopt_secrets(caller, params)
+    }
+
+    fn adopt_settings(&self, caller: Caller, values: BTreeMap<String, Value>) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        if self.refuse.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(Failure::new("busy", "settings are closing")) });
+        }
+        self.inner.adopt_settings(caller, values)
+    }
+}
+
+#[test]
+fn settings_that_were_not_written_are_carried_again_and_defaults_are_left_out() {
+    let rig = Rig::new();
+    let legacy = Arc::new(RefusingLegacy { inner: FakeLegacy::default(), refuse: AtomicBool::new(true) });
+    legacy.inner.set_home("/old/.fuyu");
+    legacy.inner.put("fuyu-settings", r#"{"jellyfishNightDoze":false}"#);
+    rig.fs.put(
+        "/old/.fuyu/plugins-v3/plugins.yml",
+        "- id: center-pattern\n  config:\n    pattern: eyes\n    pet: xiaoba\n    size: 20\n",
+    );
+    let start = |state: Option<Value>| {
+        let fake = Fake::<CenterPattern>::new()
+            .manifest(CARGO)
+            .serve::<FsV1>(rig.fs.clone())
+            .serve::<TimerV1>(rig.timer.clone())
+            .serve::<BlobV1>(rig.blob.clone())
+            .serve::<ImageV1>(rig.image.clone())
+            .serve::<CommandsV1>(rig.commands.clone())
+            .serve::<LegacyV1>(legacy.clone());
+        match state {
+            Some(state) => fake.state(state),
+            None => fake,
+        }
+        .start()
+    };
+
+    let mut first = start(None);
+    assert!(!first.plugin().imported);
+    let saved = first.stop();
+
+    legacy.refuse.store(false, Ordering::SeqCst);
+    let second = start(Some(saved));
+    assert!(second.plugin().imported);
+    assert_eq!(legacy.inner.carried(), BTreeMap::from([("size".to_owned(), json!(20))]));
+}
+
+#[test]
+fn every_surface_passes_the_shared_checks_with_and_without_pets() {
+    for locale in LOCALES {
+        for pattern in ["eyes", "bird", "orb", "cat", "mark", "pet"] {
+            let rig = Rig::new();
+            let mut fake = rig.fake().locale(locale).setting("pattern", pattern).start();
+            fake.audit(&center_surface());
+            fake.audit(&manage_surface());
+            for n in 0..60 {
+                put_pet(&rig.fs, "/data/pets", &format!("pet{n:02}"), &"长".repeat(80));
+            }
+            fake.command("rescan");
+            fake.audit(&center_surface());
+            fake.audit(&manage_surface());
+        }
+        let mut failing = Fake::<CenterPattern>::new()
+            .manifest(CARGO)
+            .locale(locale)
+            .serve::<FsV1>(Arc::new(FailingFs))
+            .serve::<TimerV1>(Arc::new(FakeTimer::default()))
+            .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
+            .start();
+        failing.audit(&manage_surface());
+    }
 }
