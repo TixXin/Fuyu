@@ -1,6 +1,12 @@
 use std::sync::Arc;
 
-use app_kit::{Amount, Tone, icon::IconSource, text::Span, time_text::Clock};
+use app_kit::{
+    Amount, Live, Tone,
+    icon::IconSource,
+    text::Span,
+    time_text::Clock,
+    timed_text::{Fill, Sung, TimedLine, TimedWord},
+};
 use app_shell_core::{
     arbiter::{
         attention::Cause,
@@ -130,13 +136,49 @@ pub fn notice(plugin: &str, id: &str, banner: &view::Banner, arrival: Arrival, a
     }
 }
 
+fn sung(sung: &view::Sung, fallback: &str) -> Sung {
+    let mut line = TimedLine {
+        from: sung.line.from,
+        until: sung.line.until,
+        text: sung.line.text.clone().into(),
+        words: sung
+            .line
+            .words
+            .iter()
+            .map(|word| TimedWord::new(word.text.clone(), word.from, word.until))
+            .collect(),
+        translation: sung.line.translation.clone().into(),
+    };
+    if line.text.is_empty() && line.words.is_empty() && !fallback.is_empty() {
+        line.text = fallback.to_owned().into();
+    }
+    let playhead = match sung.playhead {
+        view::Playhead::At(millis) => Live::number(millis as f64),
+        view::Playhead::Walking { millis, at, rate } => Live::walking(millis as f64, at, rate),
+        view::Playhead::Live(_) => Live::default(),
+    };
+    let fill = match sung.fill {
+        view::TimedFill::Smooth => Fill::Smooth,
+        view::TimedFill::Words => Fill::Words,
+        view::TimedFill::Whole => Fill::Whole,
+    };
+    Sung { line, playhead, fill }
+}
+
 pub fn entry(plugin: &str, id: &str, trail: &view::Trail, rank: u32, page: Option<SharedString>, assets: Assets) -> TrailEntry {
+    let sung = trail.sung.as_ref().map(|item| sung(item, &trail.text));
+    let text = if !trail.text.is_empty() {
+        trail.text.clone().into()
+    } else {
+        sung.as_ref().map(Sung::text).unwrap_or_default()
+    };
     TrailEntry {
         key: key(plugin, id),
         plugin: plugin.to_owned().into(),
         name: trail.name.clone().into(),
         icon: trail.icon.as_ref().and_then(|source| icon(source, assets)),
-        text: trail.text.clone().into(),
+        text,
+        sung,
         time: trail.time.as_ref().map(clock),
         progress: trail.progress.as_ref().map(amount),
         tone: tone(trail.tone),
@@ -218,6 +260,26 @@ mod tests {
         assert_eq!(entry("@a/b", "c", &plain, 0, page.clone(), NONE).page, page);
         let pressed = view::Trail { on: view::Action("1".into()), ..plain };
         assert_eq!(entry("@a/b", "c", &pressed, 0, page, NONE).page, None);
+    }
+
+    #[test]
+    fn a_trail_with_sung_converts_playhead_and_fill_and_treats_live_as_not_started() {
+        let line = view::TimedLine::of_words([view::timed_word("hi ", 100, 300), view::timed_word("all", 300, 600)]);
+        let make = |playhead, fill| {
+            let trail = view::Trail {
+                name: "lyrics".into(),
+                text: "hi all".into(),
+                sung: Some(view::Sung { line: line.clone(), playhead, fill }),
+                ..view::Trail::default()
+            };
+            entry("@a/b", "c", &trail, 0, None, NONE).sung.expect("sung")
+        };
+        let paused = make(view::Playhead::At(250), view::TimedFill::Smooth);
+        assert_eq!((paused.playhead, paused.fill, paused.line.words.len()), (Live::number(250.0), Fill::Smooth, 2));
+        let walking = make(view::Playhead::Walking { millis: 100, at: 500, rate: 1.5 }, view::TimedFill::Words);
+        assert_eq!((walking.playhead, walking.fill), (Live::walking(100.0, 500, 1.5), Fill::Words));
+        let live = make(view::Playhead::Live("song".into()), view::TimedFill::Whole);
+        assert_eq!((live.playhead.at(1_000), live.playhead, live.fill), (None, Live::default(), Fill::Whole));
     }
 
     #[test]

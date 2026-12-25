@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use app_kit::{Amount, Tone, icon::IconSource, text::Span, time_text::Clock};
+use app_kit::{Amount, Tone, icon::IconSource, text::Span, time_text::Clock, timed_text::Sung};
 use app_shell_core::{
     arbiter::{
         banner::{Banner, Closed},
@@ -44,6 +44,7 @@ pub struct TrailEntry {
     pub name: SharedString,
     pub icon: Option<IconSource>,
     pub text: SharedString,
+    pub sung: Option<Sung>,
     pub time: Option<Clock>,
     pub progress: Option<Amount>,
     pub tone: Tone,

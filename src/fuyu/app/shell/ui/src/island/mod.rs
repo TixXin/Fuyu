@@ -117,6 +117,8 @@ pub struct Island {
     headers: headers::Headers,
     lines: lines::Lines,
     pub(crate) scroll: ScrollHandle,
+    #[cfg(test)]
+    pub(crate) draws: std::cell::Cell<usize>,
 }
 
 pub(crate) fn now(cx: &App) -> f64 {
@@ -177,6 +179,8 @@ impl Island {
             headers: headers::Headers::default(),
             lines: lines::Lines::default(),
             scroll: ScrollHandle::new(),
+            #[cfg(test)]
+            draws: std::cell::Cell::new(0),
         }
     }
 
@@ -222,6 +226,11 @@ impl Island {
 
     pub fn desk(&self) -> &Desk {
         &self.desk
+    }
+
+    #[cfg(test)]
+    pub fn draws(&self) -> usize {
+        self.draws.get()
     }
 
     fn book(&self) -> Book<'_> {

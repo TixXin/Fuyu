@@ -6,6 +6,7 @@ use app_kit::{
     icon::Icon,
     progress::{Progress, ProgressStyle},
     time_text::TimeText,
+    timed_text::{Sung, SungText},
     unit,
 };
 use app_shell_core::{
@@ -48,9 +49,18 @@ fn outlined(color: Hsla) -> Vec<BoxShadow> {
     }]
 }
 
-pub(crate) fn contents(entry: &TrailEntry, theme: &Theme) -> gpui::Div {
+fn entry_text(entry: &TrailEntry) -> SharedString {
+    if !entry.text.is_empty() {
+        entry.text.clone()
+    } else {
+        entry.sung.as_ref().map(Sung::text).unwrap_or_default()
+    }
+}
+
+fn item_contents(entry: &TrailEntry, theme: &Theme, live: bool) -> gpui::Div {
     let id = |part: &'static str| SharedString::from(format!("{}-{part}", entry.key));
     let tone = entry.tone;
+    let text = entry_text(entry);
     lettered(theme)
         .relative()
         .flex()
@@ -86,14 +96,24 @@ pub(crate) fn contents(entry: &TrailEntry, theme: &Theme) -> gpui::Div {
                 .clone()
                 .map(|clock| TimeText::new(id("time"), clock).size(Size::S).paint(tone)),
         )
-        .when(!entry.text.is_empty(), |made| {
-            made.child(
-                div()
-                    .max_w(unit(200.0))
-                    .truncate()
-                    .child(entry.text.clone()),
-            )
+        .when(!text.is_empty(), |made| match (&entry.sung, live) {
+            (Some(sung), true) => {
+                let mut sung = sung.clone();
+                if sung.line.text.is_empty() && sung.line.words.is_empty() {
+                    sung.line.text = text;
+                }
+                made.child(
+                    SungText::new(id("sung"), sung)
+                        .paint(tone)
+                        .max_width(unit(200.0)),
+                )
+            }
+            _ => made.child(div().max_w(unit(200.0)).truncate().child(text)),
         })
+}
+
+pub(crate) fn contents(entry: &TrailEntry, theme: &Theme) -> gpui::Div {
+    item_contents(entry, theme, true)
 }
 
 impl TrailEntry {
@@ -128,7 +148,7 @@ pub fn measured_plan(
                 Side::Right => Zone::Right,
             };
             let room = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
-            let drawn = contents(entry, theme)
+            let drawn = item_contents(entry, theme, false)
                 .into_any_element()
                 .layout_as_root(room, window, cx);
             Measured {

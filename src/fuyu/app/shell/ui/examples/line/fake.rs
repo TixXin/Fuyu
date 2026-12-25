@@ -50,6 +50,7 @@ impl Fake {
             name: key.into(),
             icon: Some(IconSource::Name(icon.into())),
             text: text.into(),
+            sung: None,
             time: None::<Clock>,
             progress: None,
             tone: app_kit::Tone::Plain,

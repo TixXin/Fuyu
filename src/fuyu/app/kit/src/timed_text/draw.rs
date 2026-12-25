@@ -33,6 +33,23 @@ pub(super) fn shift(along: f32, whole: f32, room: f32, steps: bool) -> f32 {
     wanted.min(most)
 }
 
+pub(super) fn paint_split(bounds: Bounds<Pixels>, left: f32, border: f32, bright: &gpui::ShapedLine, dim: &gpui::ShapedLine, window: &mut Window, cx: &mut App) {
+    let room = f32::from(bounds.size.width);
+    let border = border.clamp(0.0, room);
+    let spill = px(2.0);
+    let mut part = |from: f32, wide: f32, line: &gpui::ShapedLine, cx: &mut App| {
+        if wide <= 0.0 {
+            return;
+        }
+        let place = Bounds::new(point(bounds.left() + px(from), bounds.top() - spill), size(px(wide), bounds.size.height + spill * 2.0));
+        window.with_content_mask(Some(ContentMask { bounds: place }), |window| {
+            let _ = line.paint(point(bounds.left() + px(left), bounds.top()), bounds.size.height, TextAlign::Left, None::<Pixels>, window, cx);
+        });
+    };
+    part(0.0, border, bright, cx);
+    part(border, room - border, dim, cx);
+}
+
 pub(super) fn singing(one: Singing, state: Entity<Motion>) -> AnyElement {
     canvas(
         move |bounds, window, cx| {
@@ -57,7 +74,7 @@ pub(super) fn singing(one: Singing, state: Entity<Motion>) -> AnyElement {
             let word = one.words.get(one.sweep.word).map_or(0..0, |word| word.range.clone());
             let (start, end) = (edge(word.start), edge(word.end));
             let along = start + (end - start) * one.sweep.share;
-            let sung = if one.sweep.share > 0.0 || one.sweep.word > 0 { end } else { start };
+            let sung = if one.sweep.started { end } else { start };
             let left = if whole > room {
                 -shift(if one.steps { sung } else { along }, whole, room, one.steps)
             } else if one.center {
@@ -70,19 +87,7 @@ pub(super) fn singing(one: Singing, state: Entity<Motion>) -> AnyElement {
                 Lit::Words => sung,
                 Lit::Whole => whole,
             };
-            let border = (left + until).clamp(0.0, room);
-            let spill = px(2.0);
-            let mut part = |from: f32, wide: f32, line: &gpui::ShapedLine, cx: &mut App| {
-                if wide <= 0.0 {
-                    return;
-                }
-                let place = Bounds::new(point(bounds.left() + px(from), bounds.top() - spill), size(px(wide), bounds.size.height + spill * 2.0));
-                window.with_content_mask(Some(ContentMask { bounds: place }), |window| {
-                    let _ = line.paint(point(bounds.left() + px(left), bounds.top()), bounds.size.height, TextAlign::Left, None::<Pixels>, window, cx);
-                });
-            };
-            part(0.0, border, &bright, cx);
-            part(border, room - border, &dim, cx);
+            paint_split(bounds, left, left + until, &bright, &dim, window, cx);
         },
     )
     .size_full()

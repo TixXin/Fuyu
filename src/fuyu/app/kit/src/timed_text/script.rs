@@ -83,16 +83,7 @@ impl TimedLines {
         let mut lines: Vec<_> = lines.into_iter().collect();
         lines.sort_by_key(|line| line.from);
         for line in &mut lines {
-            let mut before = line.from;
-            for word in &mut line.words {
-                word.from = word.from.max(before);
-                word.until = word.until.max(word.from);
-                before = word.from;
-            }
-            let joined: String = line.words.iter().map(|word| word.text.as_ref()).collect();
-            if !joined.is_empty() && joined != line.text.as_ref() {
-                line.text = joined.into();
-            }
+            normalize(line);
         }
         Self(lines.into())
     }
@@ -146,6 +137,7 @@ impl TimedLines {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Sweep {
+    pub started: bool,
     pub word: usize,
     pub share: f32,
     pub next: Option<u64>,
@@ -158,14 +150,35 @@ pub(super) struct Sung {
     pub until: u64,
 }
 
+pub(super) fn normalize(line: &mut TimedLine) {
+    let mut before = line.from;
+    for word in &mut line.words {
+        word.from = word.from.max(before);
+        word.until = word.until.max(word.from);
+        before = word.from;
+    }
+    let joined: String = line.words.iter().map(|word| word.text.as_ref()).collect();
+    if !joined.is_empty() && joined != line.text.as_ref() {
+        line.text = joined.into();
+    }
+}
+
 fn length(text: &str) -> u64 {
     600 + text.chars().map(|letter| if letter.is_ascii() { 90 } else { 330 }).sum::<u64>()
 }
 
 pub(super) fn sung(line: &TimedLine, after: Option<u64>) -> Vec<Sung> {
     if line.words.is_empty() {
-        let most = line.from + length(&line.text);
-        let until = line.until.or(after).map_or(most, |until| until.min(most)).max(line.from + 1);
+        if line.text.is_empty() {
+            return Vec::new();
+        }
+        let until = line
+            .until
+            .unwrap_or_else(|| {
+                let most = line.from + length(&line.text);
+                after.map_or(most, |after| after.min(most))
+            })
+            .max(line.from + 1);
         return vec![Sung { range: 0..line.text.len(), from: line.from, until }];
     }
     let mut start = 0;
@@ -182,9 +195,9 @@ pub(super) fn sung(line: &TimedLine, after: Option<u64>) -> Vec<Sung> {
 pub(super) fn sweep(words: &[Sung], position: f64) -> Sweep {
     let begun = words.partition_point(|word| word.from as f64 <= position);
     let Some(word) = begun.checked_sub(1) else {
-        return Sweep { word: 0, share: 0.0, next: words.first().map(|word| word.from) };
+        return Sweep { started: false, word: 0, share: 0.0, next: words.first().map(|word| word.from) };
     };
     let Sung { from, until, .. } = words[word];
     let share = if position >= until as f64 { 1.0 } else { ((position - from as f64) / (until - from) as f64).clamp(0.0, 1.0) as f32 };
-    Sweep { word, share, next: words.get(begun).map(|word| word.from) }
+    Sweep { started: true, word, share, next: words.get(begun).map(|word| word.from) }
 }

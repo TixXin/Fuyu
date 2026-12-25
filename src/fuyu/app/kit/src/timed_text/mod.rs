@@ -1,5 +1,6 @@
 mod draw;
 mod script;
+mod sung;
 
 use std::{rc::Rc, time::Duration};
 
@@ -10,6 +11,7 @@ use crate::{control::{Choose, Edged, Lettered, Outlined, Ring, by_keyboard, plai
 use draw::{Lit, Singing, singing};
 pub use script::{Sight, TimedLine, TimedLines, TimedNow, TimedWord};
 use script::{sung, sweep};
+pub use sung::{Sung, SungText};
 
 const NOTES: u64 = 3;
 const NOTE: &str = "♪";

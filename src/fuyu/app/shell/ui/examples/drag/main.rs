@@ -77,6 +77,7 @@ impl Fake {
             name: key.into(),
             icon: Some(IconSource::Name(key.into())),
             text: text.into(),
+            sung: None,
             time: None,
             progress: None,
             tone: Tone::Plain,

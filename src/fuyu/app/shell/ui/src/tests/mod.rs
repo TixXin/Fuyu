@@ -11,6 +11,7 @@ mod open;
 mod pages;
 mod popup;
 mod stage;
+mod sung;
 mod timing;
 mod tuck;
 mod walk;
@@ -210,6 +211,7 @@ pub fn trail(key: &'static str, page: Option<&'static str>) -> TrailEntry {
         name: format!("trail {key}").into(),
         icon: Some(IconSource::Name("timer".into())),
         text: "some words".into(),
+        sung: None,
         time: None,
         progress: None,
         tone: Tone::Plain,

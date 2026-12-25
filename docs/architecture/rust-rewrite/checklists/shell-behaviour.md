@@ -24,12 +24,12 @@ last_reviewed: 2026-12-24
 | 4. 谁能占岛 | 4 | 2 | 4 | 2 | 0 | 0 | 0 | 12 |
 | 5. 页面 | 17 | 1 | 3 | 0 | 0 | 3 | 0 | 24 |
 | 6. 大小 | 5 | 1 | 3 | 2 | 0 | 1 | 0 | 12 |
-| 7. 收起条 | 5 | 1 | 4 | 2 | 1 | 3 | 0 | 16 |
+| 7. 收起条 | 6 | 1 | 4 | 2 | 1 | 3 | 0 | 17 |
 | 8. 贴边和全屏 | 18 | 0 | 4 | 2 | 1 | 1 | 0 | 26 |
 | 9. 多屏和位置 | 9 | 1 | 4 | 3 | 0 | 0 | 0 | 17 |
 | 10. 动效 | 7 | 1 | 1 | 1 | 1 | 1 | 0 | 12 |
 | 11. 无障碍和语言 | 5 | 1 | 0 | 2 | 2 | 2 | 0 | 12 |
-| **合计** | **102** | **11** | **29** | **22** | **8** | **18** | **0** | **190** |
+| **合计** | **103** | **11** | **29** | **22** | **8** | **18** | **0** | **191** |
 
 ## 1. 窗口、层级、入口
 
@@ -188,6 +188,7 @@ last_reviewed: 2026-12-24
 | G14 | 刘海屏分两翼，放不下借另一边。§1b；§9 `islandForm` | 没接上 | `core/bar/lanes.rs`、`core/place/notch.rs` 没人用 |
 | G15 | 新装插件放到项目少的那一侧。收起条.md「刘海两翼放不下：收进「+N」（C139.2，2026-11-19）」 | 漏了 | 一律按插件报的位置和次序放 |
 | G16 | 中心图案、歌词、用量环、会话环、未读数各自的样子。收起条.md | 不归岛 | 归各插件，收起条只给位置 |
+| G17 | 条上的一句歌词按进度逐字亮，放不下就滚到句尾；暂停、唱完、贴边、展开后不再重画；减少动画时一个词一个词亮、不滚。旧版 `KaraokeText.tsx` | 已一样 | `src/fuyu/app/kit/src/timed_text/sung.rs`、`ui/bar.rs`，插件用 `Trail.sung`。测试 `sung_trail_stops_redrawing_when_tucked_expanded_paused_or_finished`、`sung_trail_keeps_island_width_unchanged_while_playing`、`sung_short_line_does_not_scroll_and_long_line_starts_at_margin_and_ends_at_tail`、`sung_trail_respects_reduce_motion`。歌词插件还没用 |
 
 ## 8. 贴边和全屏
 

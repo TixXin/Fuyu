@@ -1,7 +1,7 @@
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
 use app_kit::{
-    Amount, Lang, Size, Tone,
+    Amount, Lang, Live, Size, Tone,
     button::{Button, ButtonStyle},
     code::Code,
     icon::IconSource,
@@ -11,6 +11,7 @@ use app_kit::{
     stack::Stack,
     text::Text,
     time_text::{Clock, TimeText},
+    timed_text::{Sung, TimedLine, TimedWord},
     toggle::Toggle,
 };
 use app_shell_core::{
@@ -198,6 +199,7 @@ impl Fake {
             name: key.into(),
             icon: Some(IconSource::Name(icon.into())),
             text: "".into(),
+            sung: None,
             time: None,
             progress: None,
             tone: Tone::Plain,
@@ -239,6 +241,91 @@ impl Fake {
             }));
         }
         all
+    }
+
+    pub fn sung_trail(&self) -> Vec<TrailEntry> {
+        let build = |parts: &[&str], step: u64, at: f64| {
+            let words = parts.iter().enumerate().map(|(index, part)| {
+                TimedWord::new(*part, index as u64 * step, (index as u64 + 1) * step)
+            });
+            let line = TimedLine::of_words(words);
+            let text = line.text.clone();
+            (text, Sung::new(line, Live::number(at)))
+        };
+        let (short_text, short_sung) = match self.lang {
+            Lang::Zh => build(&["晚风", "吹过", "旧码头"], 600, 900.0),
+            Lang::En => build(&["Evening ", "wind ", "on ", "the ", "pier"], 400, 1_000.0),
+        };
+        let (long_text, long_sung) = match self.lang {
+            Lang::Zh => build(
+                &[
+                    "沿途的",
+                    "灯火",
+                    "慢慢",
+                    "在夜色里",
+                    "亮起来，",
+                    "远处的",
+                    "潮声",
+                    "轻轻",
+                    "拍打着",
+                    "堤岸",
+                ],
+                400,
+                2_800.0,
+            ),
+            Lang::En => build(
+                &[
+                    "Lanterns ",
+                    "along ",
+                    "the ",
+                    "harbor ",
+                    "slowly ",
+                    "brighten ",
+                    "in ",
+                    "the ",
+                    "evening ",
+                    "mist ",
+                    "as ",
+                    "waves ",
+                    "roll ",
+                    "in",
+                ],
+                300,
+                2_900.0,
+            ),
+        };
+        vec![
+            TrailEntry {
+                key: "music/short".into(),
+                plugin: "music".into(),
+                name: self.say("歌词", "Lyrics").into(),
+                icon: Some(IconSource::Name("music".into())),
+                text: short_text,
+                sung: Some(short_sung),
+                time: None,
+                progress: None,
+                tone: Tone::Plain,
+                lane: Lane::Ongoing,
+                side: Side::Left,
+                rank: 0,
+                page: None,
+            },
+            TrailEntry {
+                key: "music/long".into(),
+                plugin: "music".into(),
+                name: self.say("歌词", "Lyrics").into(),
+                icon: Some(IconSource::Name("music".into())),
+                text: long_text,
+                sung: Some(long_sung),
+                time: None,
+                progress: None,
+                tone: Tone::Accent,
+                lane: Lane::Ongoing,
+                side: Side::Right,
+                rank: 1,
+                page: None,
+            },
+        ]
     }
 
     pub fn reminder(&self, id: &str) -> Notice {

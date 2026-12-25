@@ -166,6 +166,8 @@ fn spot(event: &MouseMoveEvent) -> (f64, f64) {
 
 impl Render for Island {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(test)]
+        self.draws.set(self.draws.get() + 1);
         self.watch_window_edge(window, cx);
         self.turn_to_card(window, cx);
         let theme = Self::theme(cx);

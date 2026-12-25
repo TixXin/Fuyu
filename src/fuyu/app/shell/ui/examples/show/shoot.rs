@@ -32,6 +32,9 @@ const STATES: &[(&str, Set)] = &[
         island.set_trail(Vec::new(), cx)
     }),
     ("bar", |_, _, _, _| {}),
+    ("bar-sung", |island, fake, _, cx| {
+        island.set_trail(fake.sung_trail(), cx)
+    }),
     ("strip", |island, _, window, cx| {
         island.tuck_away(window, cx)
     }),
@@ -202,6 +205,7 @@ pub async fn all(folder: &Path, cx: &mut AsyncApp) -> Done<()> {
         for (state, set) in STATES {
             let options = hidden(size(px(900.0), px(560.0)));
             let opening = cx.update(|cx| {
+                cx.set_reduce_motion(*state != "bar-sung");
                 Theme::new(&Spec {
                     lang,
                     look,
