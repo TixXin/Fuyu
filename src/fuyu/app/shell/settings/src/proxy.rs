@@ -1,4 +1,4 @@
-use std::net::Ipv6Addr;
+use std::net::{IpAddr, Ipv6Addr};
 
 use app_kit::{
     Lang, Opt, Tone,
@@ -37,6 +37,7 @@ pub enum ProxyMode {
 pub enum ProxyScheme {
     #[default]
     Http,
+    Https,
     Socks5,
 }
 
@@ -73,6 +74,7 @@ impl Proxy {
         };
         let scheme = match self.scheme {
             ProxyScheme::Http => "http",
+            ProxyScheme::Https => "https",
             ProxyScheme::Socks5 => "socks5",
         };
         let account = match password.filter(|password| !password.is_empty()) {
@@ -102,6 +104,11 @@ fn escaped(text: &str) -> String {
             _ => format!("%{byte:02X}"),
         })
         .collect()
+}
+
+fn is_here(host: &str) -> bool {
+    host.eq_ignore_ascii_case("localhost")
+        || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
 fn is_host(host: &str) -> bool {
@@ -163,7 +170,8 @@ impl Draft {
     pub fn checked(&self) -> Result<Proxy, Word> {
         let (scheme, rest) = match self.host.trim().split_once("://") {
             Some((named, rest)) => match named.to_ascii_lowercase().as_str() {
-                "http" | "https" => (ProxyScheme::Http, rest),
+                "http" => (ProxyScheme::Http, rest),
+                "https" => (ProxyScheme::Https, rest),
                 "socks" | "socks5" | "socks5h" => (ProxyScheme::Socks5, rest),
                 _ => return Err(Word::BadProxyHost),
             },
@@ -175,6 +183,11 @@ impl Draft {
         if !is_host(host) {
             return Err(Word::BadProxyHost);
         }
+        let is_pasted = self.host.contains("://");
+        let scheme = match scheme {
+            ProxyScheme::Https if is_pasted && is_here(host) => ProxyScheme::Http,
+            other => other,
+        };
         let typed = Some(self.port.trim()).filter(|port| !port.is_empty());
         let port = typed.or(pasted).and_then(|port| port.parse().ok());
         Ok(Proxy {
@@ -210,8 +223,9 @@ const MODES: [(ProxyMode, Choice); 3] = [
     (ProxyMode::Direct, ("direct", "不使用代理", "No proxy")),
 ];
 
-const SCHEMES: [(ProxyScheme, Choice); 2] = [
+const SCHEMES: [(ProxyScheme, Choice); 3] = [
     (ProxyScheme::Http, ("http", "HTTP", "HTTP")),
+    (ProxyScheme::Https, ("https", "HTTPS", "HTTPS")),
     (ProxyScheme::Socks5, ("socks5", "SOCKS5", "SOCKS5")),
 ];
 

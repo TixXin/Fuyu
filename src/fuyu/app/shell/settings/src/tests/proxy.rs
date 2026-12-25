@@ -53,6 +53,20 @@ fn a_pasted_link_is_taken_apart_and_its_account_is_dropped() {
             1080,
             ProxyScheme::Socks5,
         ),
+        (
+            "https://proxy.corp:443",
+            "",
+            "proxy.corp",
+            443,
+            ProxyScheme::Https,
+        ),
+        (
+            "https://127.0.0.1:7890",
+            "",
+            "127.0.0.1",
+            7890,
+            ProxyScheme::Http,
+        ),
         ("HTTP://[::1]:3128", "", "::1", 3128, ProxyScheme::Http),
         ("fe80::1", "3128", "fe80::1", 3128, ProxyScheme::Http),
     ];
@@ -77,6 +91,21 @@ fn what_makes_no_sense_is_refused_by_name() {
     for (host, port, why) in bad {
         assert_eq!(draft(host, port).checked(), Err(why), "{host}:{port}");
     }
+}
+
+#[test]
+fn a_proxy_behind_https_is_never_spoken_to_in_the_open() {
+    let mut draft = draft("https://proxy.corp:443", "");
+    assert!(draft.take("proxy/username", &text("bob")));
+    let made = draft.checked().unwrap();
+    let ProxyRoute::Manual { url, .. } = made.route(Some("pw")) else {
+        panic!()
+    };
+    assert_eq!(url, "https://bob:pw@proxy.corp:443");
+    assert!(draft.take("proxy/host", &text("127.0.0.1")));
+    assert!(draft.take("proxy/scheme", &text("https")));
+    assert!(draft.take("proxy/port", &text("8443")));
+    assert_eq!(draft.checked().unwrap().scheme, ProxyScheme::Https);
 }
 
 #[test]
