@@ -55,6 +55,34 @@ fn page_shortcuts_are_normalized_and_the_systems_own_are_refused() {
 }
 
 #[test]
+fn a_key_with_a_name_turns_the_page_however_it_is_written() {
+    for (saved, pressed) in [
+        ("Ctrl+PageDown", "pagedown"),
+        ("Ctrl+PageUp", "pageup"),
+        ("Ctrl+Page Up", "pageup"),
+        ("Ctrl+Home", "home"),
+        ("Ctrl+End", "end"),
+        ("Ctrl+Delete", "delete"),
+        ("Ctrl+Del", "delete"),
+        ("Ctrl+Backspace", "backspace"),
+        ("Ctrl+Insert", "insert"),
+        ("Ctrl+Enter", "enter"),
+        ("Ctrl+Return", "enter"),
+        ("Ctrl+Space", "space"),
+        ("Ctrl+Esc", "escape"),
+        ("Ctrl+Up", "up"),
+        ("Ctrl+Down", "down"),
+        ("Ctrl+Left", "left"),
+        ("Ctrl+5", "5"),
+    ] {
+        let step = pressed_cycle(pressed, CTRL, false, saved, PREVIOUS);
+        assert_eq!(step, Some(Step::Forward), "{saved}");
+        let other = pressed_cycle("tab", CTRL, false, saved, PREVIOUS);
+        assert_eq!(other, None, "{saved}");
+    }
+}
+
+#[test]
 fn cycling_uses_the_saved_shortcuts_and_the_defaults_for_bad_ones() {
     let back = Held {
         shift: true,

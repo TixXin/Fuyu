@@ -327,7 +327,14 @@ fn the_keys_for_turning_pages_are_drawn_as_the_ones_that_turn_them() {
         let (key, held) = pressed(&format!("{}+3", one.id));
         assert_eq!(pressed_digit(&key, held, false, &one.id), Some(3));
     }
-    for saved in [NEXT, PREVIOUS, "Control+Tab", "Cmd+K", "Alt+Shift+Right", "F6"] {
+    let named = [
+        "Esc", "Tab", "Enter", "Space", "Backspace", "Delete", "Insert", "Home", "End", "PageUp",
+        "PageDown", "Up", "Down", "Left", "Right", "F6", "K", "3",
+    ];
+    let named = named.map(|key| [format!("Ctrl+{key}"), format!("Control+Shift+{key}")]);
+    let others = [NEXT, PREVIOUS, "Control+Tab", "Cmd+K", "Alt+Shift+Right", "F6"];
+    let all = named.as_flattened().iter().map(String::as_str);
+    for saved in all.chain(others) {
         let settings = IslandSettings {
             next: saved.into(),
             previous: "Ctrl+Alt+F9".into(),
