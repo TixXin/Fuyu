@@ -381,6 +381,18 @@ fn a_row_has_a_menu_and_its_shortcuts(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [told(&[0, 1, 2, 3])]);
 }
 
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn on_a_mac_command_backspace_is_the_delete_of_the_row_menu(cx: &mut TestAppContext) {
+    use crate::context_menu::{MenuGroup, MenuItem, MenuSpec};
+    let menu: RowMenu = Rc::new(|_, _, _| MenuSpec::new("行", vec![MenuGroup::new(vec![MenuItem::new("delete", "删除").shortcut("Delete")])]));
+    let (_, log, cx) = filled(cx, ListSpec { name: "历史".into(), total: 4, ..ListSpec::default() }, Ways { menu: Some(menu), ..Ways::default() }, 4);
+    cx.keys("backspace");
+    assert!(log.take().is_empty());
+    cx.keys("cmd-backspace");
+    assert_eq!(log.take(), [Told::Done(ListDone::Menu { rows: vec!["r0".into()], item: "delete".into() })]);
+}
+
 #[gpui::test]
 fn a_row_is_renamed_in_its_place(cx: &mut TestAppContext) {
     let (_, log, cx) = filled(cx, ListSpec { name: "会话".into(), total: 2, ..ListSpec::default() }, Ways { renames: true, ..Ways::default() }, 2);

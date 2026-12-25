@@ -100,6 +100,43 @@ fn a_shortcut_is_written_the_way_the_system_writes_it() {
     assert_eq!(keys(""), "");
 }
 
+#[test]
+fn only_on_a_mac_is_command_backspace_the_delete_key() {
+    let menu = |items: Vec<MenuItem>| MenuSpec::new("条目", vec![MenuGroup::new(items)]);
+    let gone = || MenuItem::new("gone", "删除").shortcut("Delete");
+    let meant = |menu: &MenuSpec, name: &'static str, mac| menu.meant_on(&gpui::Keystroke::parse(name).expect("a key"), mac);
+    let one = menu(vec![gone()]);
+    assert_eq!(meant(&one, "cmd-backspace", true), Some("gone".into()));
+    assert_eq!(meant(&one, "delete", true), Some("gone".into()));
+    assert_eq!(meant(&one, "delete", false), Some("gone".into()));
+    for (name, mac) in [("ctrl-backspace", false), ("cmd-backspace", false), ("ctrl-backspace", true), ("backspace", true), ("backspace", false), ("cmd-shift-backspace", true), ("alt-backspace", true)] {
+        assert_eq!(meant(&one, name, mac), None, "{name} {mac}");
+    }
+    assert_eq!(meant(&menu(vec![gone().disabled(true)]), "cmd-backspace", true), None);
+    if cfg!(target_os = "macos") {
+        let both = menu(vec![gone(), MenuItem::new("wipe", "清掉").shortcut("Cmd+Backspace")]);
+        assert_eq!(meant(&both, "cmd-backspace", true), Some("wipe".into()));
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn on_a_mac_command_backspace_in_a_search_with_words_deletes_nothing(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let given = log.clone();
+    let cx = show(cx, move |_, _| {
+        let given = given.clone();
+        let spec = |_: &mut Window, _: &mut gpui::App| MenuSpec::new("条目", vec![MenuGroup::new(vec![MenuItem::new("delete", "删除").shortcut("Delete")])]).search();
+        ContextMenu::new("row", spec, Button::new("target", "一行").on_press(|_, _| {})).on_pick(move |id, _, _| given.add(id))
+    });
+    right_click(cx);
+    cx.need(Role::Menu, "条目");
+    cx.simulate_input("删");
+    cx.keys("cmd-backspace");
+    assert!(log.take().is_empty());
+    cx.need(Role::Menu, "条目");
+}
+
 #[gpui::test]
 fn searching_looks_into_the_pages(cx: &mut TestAppContext) {
     let (log, cx) = opened(cx, true);

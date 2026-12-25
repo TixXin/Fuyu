@@ -1,4 +1,4 @@
-use gpui::{Keystroke, SharedString};
+use gpui::{Keystroke, Modifiers, SharedString};
 
 use crate::{icon::IconSource, shortcut};
 
@@ -100,6 +100,18 @@ impl MenuSpec {
     }
 
     pub fn meant(&self, pressed: &Keystroke) -> Option<SharedString> {
+        self.meant_on(pressed, cfg!(target_os = "macos"))
+    }
+
+    pub(super) fn meant_on(&self, pressed: &Keystroke, mac: bool) -> Option<SharedString> {
+        let mut found = self.bound(pressed);
+        if found.is_empty() && mac && pressed.key == "backspace" && pressed.modifiers == Modifiers::command() {
+            found = self.bound(&Keystroke { key: "delete".into(), ..Keystroke::default() });
+        }
+        (found.len() == 1).then(|| found.remove(0))
+    }
+
+    fn bound(&self, pressed: &Keystroke) -> Vec<SharedString> {
         fn find(groups: &[MenuGroup], pressed: &Keystroke, found: &mut Vec<SharedString>) {
             for item in groups.iter().flat_map(|group| &group.items) {
                 if item.inside.is_empty() {
@@ -113,7 +125,7 @@ impl MenuSpec {
         }
         let mut found = Vec::new();
         find(&self.groups, pressed, &mut found);
-        (found.len() == 1).then(|| found.remove(0))
+        found
     }
 
     pub(super) fn page(&self, path: &[SharedString]) -> Option<(&[MenuGroup], Option<&MenuItem>)> {
