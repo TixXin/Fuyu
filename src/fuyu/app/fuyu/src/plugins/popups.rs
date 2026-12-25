@@ -143,10 +143,22 @@ impl Bridge {
     }
 
     pub(super) fn tallest_list(&self, at: &At) -> Option<f32> {
+        if at.surface.point == Point::Tray {
+            return Some(app_shell_ui::tray::CARD_ROOM.1 as f32);
+        }
         self.popup_room(at).map(|(_, height)| (height as f32 - AROUND_LIST).max(LEAST - AROUND_LIST))
     }
 
     pub(super) fn in_window(&self, at: &At, window: &mut Window, cx: &mut App, work: impl FnOnce(&mut Window, &mut App)) {
+        if at.surface.point == Point::Tray {
+            if let Some(own) = self.tray_window.get().filter(|_| self.shown.borrow().contains(at)) {
+                drop(own.update(cx, |_, window, cx| {
+                    work(window, cx);
+                    window.refresh();
+                }));
+            }
+            return;
+        }
         if at.surface.point != Point::Window {
             return work(window, cx);
         }

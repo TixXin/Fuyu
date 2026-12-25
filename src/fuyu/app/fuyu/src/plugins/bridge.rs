@@ -8,7 +8,8 @@ use std::{
 
 use app_kernel::{Kernel, News};
 use app_render::{Event, Page};
-use app_shell_ui::{Deed, HeaderEntry, Host, Island, PageEntry, board::Piece};
+use app_shell_core::{pages::layout::PageLayout, tray::Deed as TrayDeed};
+use app_shell_ui::{Deed, HeaderEntry, Host, Island, PageEntry, board::Piece, tray::TrayCard};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, Point, Surface, UserAct};
 use fuyu_view::{Action, Node, Rows};
@@ -16,7 +17,7 @@ use futures::{
     StreamExt,
     channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded},
 };
-use gpui::{AnyElement, App, AppContext, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Size, StatefulInteractiveElement, Styled, Window, WindowHandle, div};
+use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Size, StatefulInteractiveElement, Styled, Window, WindowHandle, div};
 
 use super::{
     assets, convert, home,
@@ -27,6 +28,8 @@ use super::{
 
 type Keeping = (PathBuf, home::OldLayout);
 type OpenSettings = Box<dyn Fn(&str)>;
+type OnTrayDeed = Box<dyn Fn(TrayDeed, &mut App)>;
+type OnTrayMenu = Box<dyn Fn(&mut App)>;
 
 pub enum Msg {
     Ready(Arc<Kernel>),
@@ -34,6 +37,7 @@ pub enum Msg {
     Told { at: At, event: Event },
     Seen { key: SharedString, seen: bool },
     Headers { keys: Vec<SharedString> },
+    TrayCards { plugins: Vec<SharedString> },
     Drawn { at: At, tree: Box<Node>, escaped: u64 },
     Rows { at: At, list: String, rows: Rows },
     Built { plugin: Arc<str>, failure: Option<String> },
@@ -107,6 +111,11 @@ pub struct Bridge {
     keeping: RefCell<Option<Keeping>>,
     pub(super) settings: RefCell<Option<OpenSettings>>,
     pub(super) wanted: RefCell<Option<Box<dyn Fn()>>>,
+    pub(super) tray_card: RefCell<Option<Entity<TrayCard>>>,
+    pub(super) tray_window: Cell<Option<AnyWindowHandle>>,
+    pub(super) tray_layout: RefCell<PageLayout>,
+    pub(super) tray_deed: RefCell<Option<OnTrayDeed>>,
+    pub(super) tray_menu: RefCell<Option<OnTrayMenu>>,
     pub(super) me: Weak<Bridge>,
 }
 
@@ -138,6 +147,11 @@ impl Bridge {
             keeping: RefCell::default(),
             settings: RefCell::default(),
             wanted: RefCell::default(),
+            tray_card: RefCell::default(),
+            tray_window: Cell::default(),
+            tray_layout: RefCell::default(),
+            tray_deed: RefCell::default(),
+            tray_menu: RefCell::default(),
             me: me.clone(),
         });
         (bridge, Teller(inbox))

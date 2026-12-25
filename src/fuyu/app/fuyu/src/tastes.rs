@@ -7,6 +7,7 @@ use app_kernel::Preferences;
 use app_shell_core::{
     place::Position,
     settings::{IslandSettings, Language, LookSettings},
+    tray::TraySettings,
 };
 use app_shell_settings::Proxy;
 use futures::channel::mpsc::UnboundedSender;
@@ -18,6 +19,7 @@ use crate::app::Event;
 pub const ISLAND: &str = "island";
 pub const LOOK: &str = "look";
 pub const LANGUAGE: &str = "language";
+const TRAY: &str = "tray";
 const PROXY: &str = "proxy";
 const LAST_PAGE: &str = "last_page";
 const POSITION: &str = "position";
@@ -64,6 +66,7 @@ impl Tastes {
                 ISLAND => Event::Tastes,
                 LOOK => Event::Look,
                 LANGUAGE => Event::Language,
+                TRAY => Event::TraySettings,
                 PROXY => Event::Proxy,
                 _ => return,
             };
@@ -106,6 +109,10 @@ impl Tastes {
 
     pub fn look(&self) -> LookSettings {
         self.known(LOOK)
+    }
+
+    pub fn tray(&self) -> TraySettings {
+        self.known::<TraySettings>(TRAY).cleaned()
     }
 
     pub fn island(&self) -> IslandSettings {
@@ -201,5 +208,33 @@ mod tests {
         fs::write(&path, odd).unwrap();
         assert_eq!(Tastes::open(path.clone(), unbounded().0).island(), IslandSettings::default());
         assert_eq!(fs::read_to_string(&path).unwrap(), odd);
+    }
+
+    #[test]
+    fn tray_settings_persist_clean_up_and_notify_on_change() {
+        use app_shell_core::tray::TrayStyle;
+
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("settings.json");
+        let (events, mut inbox) = unbounded();
+        let tastes = Tastes::open(path.clone(), events);
+        assert_eq!(tastes.tray(), TraySettings::default());
+
+        let chosen = TraySettings {
+            visible: false,
+            style: TrayStyle::Compact,
+            cards: vec!["one".into(), " ".into(), "one".into(), "two".into()],
+        };
+        app_shell_settings::Source::set_tray(&app_shell_settings::Desk::new(tastes.kept()), &chosen).unwrap();
+        assert!(matches!(inbox.try_recv(), Ok(Event::TraySettings)));
+        let expected = TraySettings { visible: false, style: TrayStyle::Compact, cards: vec!["one".into(), "two".into()] };
+        assert_eq!(tastes.tray(), expected);
+        assert_eq!(Tastes::open(path, unbounded().0).tray(), expected);
+
+        let odd_path = folder.path().join("odd.json");
+        let odd = r#"{"tray":"broken"}"#;
+        fs::write(&odd_path, odd).unwrap();
+        assert_eq!(Tastes::open(odd_path.clone(), unbounded().0).tray(), TraySettings::default());
+        assert_eq!(fs::read_to_string(&odd_path).unwrap(), odd);
     }
 }

@@ -61,6 +61,7 @@ impl Bridge {
             Msg::Told { at, event } => self.heard(at, event, cx),
             Msg::Seen { key, seen } => self.seen(&key, seen, cx),
             Msg::Headers { keys } => self.headers_now(&keys, cx),
+            Msg::TrayCards { plugins } => self.tray_cards_now(&plugins, cx),
             Msg::Kept(kept) => self.kept(*kept, island, window, cx),
             Msg::Widget { piece, tree } => {
                 self.drew_widget(&piece, *tree, window, cx);
@@ -137,7 +138,7 @@ impl Bridge {
             News::Fold => island.fold(window, cx),
             News::CloseWindow { plugin, window: id } => self.close_popup(&plugin, &id, cx),
             News::Settings { .. } => {}
-            News::Commands => {}
+            News::Commands => self.sync_tray(cx),
             News::Log { plugin, line } => log::debug!("plugins: {plugin}: {line}"),
             News::Trouble { .. } => {}
         }
@@ -179,6 +180,8 @@ impl Bridge {
         let (mut width, mut height) = self.room.get();
         if at.surface.point == Point::Header {
             height = headers::ROW;
+        } else if at.surface.point == Point::Tray {
+            (width, height) = app_shell_ui::tray::CARD_ROOM;
         }
         if let Some(popup) = self.popup_room(&at) {
             (width, height) = popup;
@@ -232,7 +235,7 @@ impl Bridge {
         }
     }
 
-    fn entries(&self, kernel: &Kernel, plugin: &Plugin) -> Vec<PageEntry> {
+    pub(super) fn entries(&self, kernel: &Kernel, plugin: &Plugin) -> Vec<PageEntry> {
         let (Some(standing), Some(manifest)) = (standing(&plugin.status), &plugin.manifest) else { return Vec::new() };
         let locale = self.locale();
         let assets = assets::of(kernel, &plugin.id);
@@ -263,5 +266,6 @@ impl Bridge {
         self.furnish(&kernel, &plugins, &mut pages, &mut headers, cx);
         island.set_pages(pages, cx);
         island.set_headers(headers, cx);
+        self.sync_tray(cx);
     }
 }

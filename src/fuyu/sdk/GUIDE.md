@@ -748,6 +748,18 @@ cx.put_line("peek", &line);
 - 最多 6 小段、合起来 64 字。还能写 `icon`、`level`、`ttl_ms`；`on` 空着时点它打开插件的页。
 - 同一个 `id` 再放一次就是改它，`cx.remove_line(id)` 撤掉。测试里用 `fake.line(id)` 读。
 
+### 托盘卡
+
+左键点托盘图标（Mac 是菜单栏图标）弹出的卡片里，插件自己的一块。每个插件最多 1 张，同时最多显示 4 张。`points` 里写一条，`view` 里看 `surface.point == Point::Tray` 画：
+
+```toml
+{ kind = "tray.card/v2", id = "tray", title = { zh = "正在播放", en = "Now playing" } }
+```
+
+- 默认不显示，用户在设置的「托盘」页打开。`title` 不写就用插件的名字。
+- 宽 302，最高 232，再高就在里面滚。画法、动作、`visible` 和页面一样；卡片关着时不会来要界面，别为它定时刷新。
+- 只想在托盘里放一个动作，用命令的 `in_tray = true`（第 6 节），不用画卡。
+
 ### 首页组件
 
 首页上用户自己摆的小卡片。`points` 里写一条 `widget/v2`，`view` 里看 `surface.point == Point::Widget` 和 `surface.id` 分开画。
@@ -1520,7 +1532,7 @@ for locale in LOCALES {
 
 - 开发包还没发到 crates.io。
 - `plugin dev` 只重编并打出错误。它的 `--app <主程序>` 用来把新包交给正在跑的浮屿，主程序那头还没接。
-- 桌面组件（`widget/v2` 现在只在首页画）、独立窗口、托盘、侧边翼、引导页、插件自己画的设置页等接入点：清单能写，主程序还不画。
+- 桌面组件（`widget/v2` 现在只在首页画）、独立窗口、侧边翼、引导页、插件自己画的设置页等接入点：清单能写，主程序还不画。
 - 命令不能打开岛或某一页；没有命令列表。
 - 绑活数据（滑条的 `bind`、`Figure::Live`、`Amount::Live`、`Sound::Live`、`Playhead::Live`）。
 - 页上单独的日期输入框（表单的 `Date` 和月历可以用）；把输入框标红。

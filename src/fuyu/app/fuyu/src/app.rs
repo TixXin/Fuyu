@@ -18,11 +18,11 @@ use app_shell_core::{
         desk::{Desk, Wishes},
     },
     open::session::OpenedBy,
-    tray::{Deed, IslandNow, IslandStep, MenuPick},
+    tray::{Deed, IslandNow, IslandStep, MenuPick, icon_shown, reopened},
 };
 use app_shell_native::{Moment, Signals, TrayTold, comfort};
-use app_shell_settings::{Desk as SettingsDesk, Target, island_keys};
-use app_shell_ui::{Island, Notice, OpenIsland};
+use app_shell_settings::{Desk as SettingsDesk, LoginItem, TRAY, Target, island_keys};
+use app_shell_ui::{Island, Notice, OpenIsland, tray::TrayCard};
 use futures::{
     StreamExt,
     channel::{
@@ -32,7 +32,7 @@ use futures::{
 };
 #[cfg(target_os = "macos")]
 use gpui::{Application, WindowingRequest};
-use gpui::{App, AsyncApp, QuitMode, WindowHandle};
+use gpui::{App, AppContext, AsyncApp, Entity, QuitMode, WindowHandle};
 
 use crate::{
     autostart,
@@ -60,6 +60,8 @@ use crate::{
     words::{Lang, Word},
 };
 
+mod tray;
+
 const GREETING_MS: f64 = 8_000.0;
 const SAYS_WHO: Duration = Duration::from_secs(8);
 const LOOK_AROUND: Duration = Duration::from_millis(800);
@@ -68,6 +70,10 @@ const SETTLED: Duration = Duration::from_millis(400);
 pub enum Event {
     Moment(Moment),
     Tray(TrayTold),
+    TrayDeed(Deed),
+    TrayMenu,
+    TraySettings,
+    Autostart(Option<bool>),
     Handed(Asks),
     OldCalled(Asks),
     Ring(Ring),
@@ -124,6 +130,8 @@ struct Front {
     pins: pins::Pins,
     events: UnboundedSender<Event>,
     tray: RefCell<Option<Menu>>,
+    tray_card: Entity<TrayCard>,
+    login: Option<Arc<dyn LoginItem>>,
     shown: Cell<IslandNow>,
     said_who: Cell<bool>,
     slips: Arc<Slips>,
@@ -227,6 +235,8 @@ impl Front {
             }
         }));
         self.list_in_tray();
+        cx.update(|cx| self.tray_card.update(cx, |card, cx| card.update_state(|state| state.island = now, cx)));
+        self.apply_tray_settings(cx);
     }
 
     fn layer_keys(&self) -> String {
@@ -296,18 +306,18 @@ impl Front {
         }
         match event {
             Event::Moment(moment) => self.moment(moment, cx),
-            Event::Tray(TrayTold::Clicked(_)) => {}
-            Event::Tray(TrayTold::Picked(id)) => match MenuPick::read(&id).map(|pick| pick.deed(self.shown.get())) {
-                Some(Deed::Island(step)) => self.step(step, cx),
-                Some(Deed::Settings) => cx.update(|cx| self.settings.show(Target::Overview, cx)),
-                Some(Deed::Command { plugin, id }) => {
-                    if let Some(engine) = self.engine.get() {
-                        engine.press(&plugin, &id);
-                    }
-                }
-                Some(_) => {}
+            Event::Tray(TrayTold::Clicked(icon)) => {
+                tray::ask_login(self.login.as_ref(), &self.events, cx);
+                cx.update(|cx| self.tray_card.update(cx, |card, cx| card.clicked(icon, cx)));
+            }
+            Event::Tray(TrayTold::Picked(id)) => match MenuPick::read(&id) {
+                Some(pick) => self.tray_deed(pick.deed(self.shown.get()), cx),
                 None => log::warn!("the tray has no row called {id}"),
             },
+            Event::TrayDeed(deed) => self.tray_deed(deed, cx),
+            Event::TrayMenu => self.tray_menu(cx),
+            Event::TraySettings => self.apply_tray_settings(cx),
+            Event::Autostart(on) => cx.update(|cx| self.login_told(on, cx)),
             Event::Handed(asks) if asks.only_developing() => {
                 if let Some(engine) = self.engine.get() {
                     engine.develop(&asks);
@@ -315,7 +325,13 @@ impl Front {
             }
             Event::Handed(asks) => {
                 if asks.files.is_empty() && asks.links.is_empty() {
-                    self.step(IslandStep::Show { focused: true }, cx);
+                    let action = reopened(self.tastes.tray().visible, self.shown.get() != IslandNow::Off);
+                    if action.shows_island {
+                        self.step(IslandStep::Show { focused: true }, cx);
+                    }
+                    if action.opens_settings {
+                        cx.update(|cx| self.settings.show(Target::Page(TRAY), cx));
+                    }
                 }
                 self.wanted(asks, cx);
             }
@@ -327,7 +343,13 @@ impl Front {
             Event::Ring(ring) => self.ring(ring, cx),
             Event::Tastes => {
                 let settings = self.tastes.island();
+                let quiet = settings.scenes.quiet_in_fullscreen;
+                let layout = settings.layout.clone();
                 drop(self.island.update(cx, |island, _, cx| island.set_settings(settings, cx)));
+                cx.update(|cx| {
+                    self.plugins.set_tray_layout(layout, cx);
+                    self.tray_card.update(cx, |card, cx| card.update_state(|state| state.quiet = Some(quiet), cx));
+                });
             }
             Event::Look => cx.update(|cx| self.redress(cx)),
             Event::Language => self.speak(Lang::chosen(self.tastes.language()), cx),
@@ -579,6 +601,10 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     bridge.on_settings(move |plugin| drop(asked_for.unbounded_send(Event::Settings(plugin.to_owned()))));
     let wanted_by = events.clone();
     bridge.on_wanted(move || drop(wanted_by.unbounded_send(Event::Wanted)));
+    let tray_deeds = events.clone();
+    bridge.on_tray_deed(move |deed, _| drop(tray_deeds.unbounded_send(Event::TrayDeed(deed))));
+    let tray_menus = events.clone();
+    bridge.on_tray_menu(move |_| drop(tray_menus.unbounded_send(Event::TrayMenu)));
     let chime = Arc::new(Chime::new(places.sounds()));
     let tastes = Tastes::open(places.settings(), events.clone());
     old::bring_island(tastes.kept());
@@ -640,16 +666,43 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
             island.remember_last_page(begins_at.map(Into::into));
         }));
     });
-    if let Some(item) = autostart::offered(places::BESIDE_THE_INSTALLED) {
-        settings.desk().login_ready(item);
+    let login = autostart::offered(places::BESIDE_THE_INSTALLED);
+    if let Some(item) = &login {
+        settings.desk().login_ready(Arc::clone(item));
     }
+    tray::ask_login(login.as_ref(), &events, cx);
     start_engine(&engine, setup, settings.desk());
     if let Some(notice) = greeting(mood, lang, app_system_base::clock::wall_ms() as f64) {
         drop(island.update(cx, |island, window, cx| island.notify_user(notice, window, cx)));
     }
+    let initial_island = tastes.island();
+    let initial_tray = tastes.tray();
+    let icon_on = icon_shown(initial_tray.visible, true);
+    let tray_card = cx.update(|cx| {
+        bridge.set_tray_layout(initial_island.layout, cx);
+        let host = bridge.clone();
+        let card = cx.new(|cx| {
+            let mut card = TrayCard::new(host, cx);
+            card.set_settings(initial_tray, cx);
+            card.update_state(
+                |state| {
+                    state.version = env!("CARGO_PKG_VERSION").into();
+                    state.island = IslandNow::Shown;
+                    state.quiet = Some(initial_island.scenes.quiet_in_fullscreen);
+                },
+                cx,
+            );
+            if icon_on {
+                card.warm(cx);
+            }
+            card
+        });
+        bridge.set_tray(card.clone(), cx);
+        card
+    });
     let picks = events.clone();
     let mark = cx.background_executor().spawn(async { crate::tray::kept_mark() }).await;
-    let tray = cx.update(|_| Menu::show(lang, mark, Arc::new(move |told| drop(picks.unbounded_send(Event::Tray(told))))));
+    let tray = cx.update(|_| Menu::show(lang, mark, icon_on, Arc::new(move |told| drop(picks.unbounded_send(Event::Tray(told))))));
     let tray = tray.inspect_err(|error| log::error!("there is no tray icon: {error}")).ok();
     log::info!("the island is up after {} ms", begun.elapsed().as_millis());
     let covers = Arc::clone(&slips);
@@ -672,6 +725,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         pins,
         events,
         tray: RefCell::new(tray),
+        tray_card,
+        login,
         shown: Cell::default(),
         said_who: Cell::new(false),
         slips,

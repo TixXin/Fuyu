@@ -25,9 +25,11 @@ fn answering() -> fake::Act {
         match message {
             Inbound::Start(start) => out.done(start.id, json!({ "serves": [] })),
             Inbound::Stop { id } => out.done(*id, json!(null)),
-            Inbound::Act { surface, act, .. } if act.action.0.contains(CLEARED) && surface.id == "main" => {
+            Inbound::Act { surface, act, .. } if act.action.0.contains(CLEARED) => {
                 answer = false;
-                out.said.push(Outbound::Changed { surface: surface.clone(), list: None });
+                if surface.id == "main" {
+                    out.said.push(Outbound::Changed { surface: surface.clone(), list: None });
+                }
             }
             Inbound::Render { id, surface, .. } => {
                 while surface.id == "late" && DRAWS_SLOWLY.load(Ordering::Acquire) {

@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use app_shell_core::tray::MenuPick;
+use app_shell_core::tray::{Deed, IslandNow, MenuPick};
 use app_shell_native::{Moment, TrayTold};
 
 use crate::app::Event;
@@ -89,15 +89,20 @@ pub enum Ending {
     Restart,
 }
 
+pub fn ending_deed(deed: &Deed) -> Option<Ending> {
+    match deed {
+        Deed::Quit => Some(Ending::Quit),
+        Deed::Restart => Some(Ending::Restart),
+        _ => None,
+    }
+}
+
 pub fn ending(event: &Event) -> Option<Ending> {
     match event {
         Event::WindowGone | Event::Moment(Moment::AskedToClose) => Some(Ending::Quit),
         Event::Handed(asks) if asks.quit => Some(Ending::Quit),
-        Event::Tray(TrayTold::Picked(id)) => match MenuPick::read(id) {
-            Some(MenuPick::Quit) => Some(Ending::Quit),
-            Some(MenuPick::Restart) => Some(Ending::Restart),
-            _ => None,
-        },
+        Event::TrayDeed(deed) => ending_deed(deed),
+        Event::Tray(TrayTold::Picked(id)) => MenuPick::read(id).map(|pick| pick.deed(IslandNow::Shown)).as_ref().and_then(ending_deed),
         _ => None,
     }
 }
@@ -135,6 +140,9 @@ mod tests {
         assert_eq!(picked("quit"), Some(Ending::Quit));
         assert_eq!(picked("restart"), Some(Ending::Restart));
         assert_eq!(picked("island"), None);
+        assert_eq!(ending(&Event::TrayDeed(Deed::Quit)), Some(Ending::Quit));
+        assert_eq!(ending(&Event::TrayDeed(Deed::Restart)), Some(Ending::Restart));
+        assert_eq!(ending(&Event::TrayDeed(Deed::Settings)), None);
     }
 
     #[test]

@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
 use app_kernel::Listed;
-use app_shell_core::tray::{Command, IslandNow};
+use app_shell_core::tray::{Command, IslandNow, listed};
 use app_shell_native::{Icon, Row, Tray, TrayTold};
 use app_shell_ui::tray::menu_rows;
+use gpui::Window;
 
 use crate::{
     places::BESIDE_THE_INSTALLED,
@@ -21,6 +22,7 @@ pub const STOP_WAITING: &str = "stop-waiting";
 
 pub fn wait(lang: Lang, told: Arc<dyn Fn(TrayTold) + Send + Sync>) -> std::io::Result<Tray> {
     let tray = Tray::show(picture(kept_mark())?, Word::WaitingHint.text(lang), told)?;
+    tray.menu_on_left_click();
     let row = |id: &str, word: Word, enabled| Row::Command { id: id.to_owned(), label: word.text(lang).to_owned(), on: None, enabled };
     tray.rows(&[row("waiting", Word::WaitingRow, false), Row::Line, row(STOP_WAITING, Word::WaitingQuit, true)])?;
     Ok(tray)
@@ -30,12 +32,13 @@ pub struct Menu {
     tray: Tray,
     lang: Lang,
     shown: Vec<Row>,
+    visible: bool,
 }
 
 pub fn rows(commands: Vec<Listed>, island: IslandNow, lang: Lang) -> Vec<Row> {
-    let wanted = commands.into_iter().filter(|listed| listed.command.in_tray);
+    let wanted = commands.into_iter().filter(|one| one.command.in_tray);
     let named = wanted.map(|Listed { plugin, command, .. }| Command { plugin: plugin.to_string(), id: command.id, name: command.title.get(lang.locale()).to_owned() });
-    menu_rows(&named.collect::<Vec<_>>(), island, lang.kit())
+    menu_rows(&listed(named), island, lang.kit())
 }
 
 fn hint(lang: Lang, development: bool) -> &'static str {
@@ -65,9 +68,10 @@ fn picture(_: Option<Vec<u8>>) -> std::io::Result<Icon> {
 }
 
 impl Menu {
-    pub fn show(lang: Lang, kept: Option<Vec<u8>>, told: Arc<dyn Fn(TrayTold) + Send + Sync>) -> std::io::Result<Self> {
-        let mut menu = Self { tray: Tray::show(picture(kept)?, hint(lang, BESIDE_THE_INSTALLED), told)?, lang, shown: Vec::new() };
+    pub fn show(lang: Lang, kept: Option<Vec<u8>>, visible: bool, told: Arc<dyn Fn(TrayTold) + Send + Sync>) -> std::io::Result<Self> {
+        let mut menu = Self { tray: Tray::show(picture(kept)?, hint(lang, BESIDE_THE_INSTALLED), told)?, lang, shown: Vec::new(), visible: true };
         menu.set(Vec::new(), IslandNow::Shown)?;
+        menu.set_visible(visible)?;
         Ok(menu)
     }
 
@@ -83,6 +87,18 @@ impl Menu {
             self.shown = rows;
         }
         Ok(())
+    }
+
+    pub fn set_visible(&mut self, on: bool) -> std::io::Result<()> {
+        if self.visible != on {
+            self.tray.visible(on)?;
+            self.visible = on;
+        }
+        Ok(())
+    }
+
+    pub fn pop_up(&self, window: &Window) -> Option<Box<dyn FnOnce() -> bool>> {
+        self.tray.pop_up(window)
     }
 }
 
