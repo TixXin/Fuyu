@@ -10,6 +10,7 @@ mod lines;
 mod look;
 mod more;
 mod reading;
+mod said;
 
 pub(crate) use aiming::Buttons;
 
@@ -114,6 +115,7 @@ pub struct Island {
     files: files::Files,
     gestures: gestures::Gestures,
     shown: reading::Shown,
+    said: Option<said::Said>,
     headers: headers::Headers,
     lines: lines::Lines,
     pub(crate) scroll: ScrollHandle,
@@ -176,6 +178,7 @@ impl Island {
             files: files::Files::default(),
             gestures: gestures::Gestures::default(),
             shown: reading::Shown::default(),
+            said: None,
             headers: headers::Headers::default(),
             lines: lines::Lines::default(),
             scroll: ScrollHandle::new(),
@@ -314,7 +317,7 @@ impl Island {
     fn wanted_face(&self) -> Face {
         if self.session.is_open() {
             Face::Panel
-        } else if self.shows_card() || self.lists_more() {
+        } else if self.shows_card() || self.lists_more() || self.said.is_some() {
             Face::Card
         } else if self.is_tucked() {
             Face::Strip

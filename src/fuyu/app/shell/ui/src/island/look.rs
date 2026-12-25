@@ -23,6 +23,9 @@ const CARD_SHARE_IN_PANEL: f64 = 0.45;
 
 impl Island {
     fn notice(&self) -> Option<Notice> {
+        if let Some(said) = self.said_as_a_card() {
+            return Some(said);
+        }
         let shown = self.desk.banners().shown();
         shown
             .and_then(|banner| {
@@ -255,7 +258,8 @@ impl Render for Island {
             })
             .on_drop(cx.listener(|island, paths: &ExternalPaths, window, cx| {
                 island.files_dropped(paths, window, cx)
-            }));
+            }))
+            .children(self.said_over(&theme));
         let color = theme.colors.base;
         let island = div()
             .absolute()

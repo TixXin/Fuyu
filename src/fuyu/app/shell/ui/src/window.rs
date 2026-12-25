@@ -152,7 +152,7 @@ impl Island {
         self.appear(false, window, cx);
     }
 
-    fn appear(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn appear(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         if on {
             self.follow_screens(cx);
         } else {

@@ -347,6 +347,7 @@ impl Island {
         let closes = self.collapse_rules().on_leave(leaving);
         let quiet = self.away.yielding.quiet;
         let waits = self.desk.banners().shown().is_some()
+            || self.said.is_some()
             || self.lists_more()
             || self.line_only_acts()
             || self.away.is_away()
@@ -542,6 +543,9 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.said_is(plugin, id) {
+            return self.unsay(window, cx);
+        }
         let told = self.desk.dismiss(plugin, id, now(cx));
         self.hear(told, cx);
         self.changed(window, cx);

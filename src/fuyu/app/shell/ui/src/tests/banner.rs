@@ -196,10 +196,10 @@ fn a_short_card_is_read_as_soon_as_it_is_drawn_and_each_card_is_read_anew(cx: &m
     assert!(bench.ask(|island, _, cx| island.page_card(cx)));
 }
 
-const YES: &str = "Ctrl+Alt+Y";
+pub(super) const YES: &str = "Ctrl+Alt+Y";
 const NO: &str = "Ctrl+Alt+N";
 
-fn approval(id: &str) -> Notice {
+pub(super) fn approval(id: &str) -> Notice {
     let mut approval = asking(id);
     let button = |label: &str, shortcut: &str, after_reading| Button {
         action: label.to_owned(),
@@ -213,7 +213,7 @@ fn approval(id: &str) -> Notice {
     approval
 }
 
-fn answers(bench: &Bench<'_>) -> Vec<String> {
+pub(super) fn answers(bench: &Bench<'_>) -> Vec<String> {
     let answer = |deed| match deed {
         Deed::BannerPressed { action, .. } => Some(action),
         _ => None,
@@ -221,7 +221,7 @@ fn answers(bench: &Bench<'_>) -> Vec<String> {
     bench.deeds().into_iter().filter_map(answer).collect()
 }
 
-fn key(bench: &mut Bench<'_>, key: &str) -> bool {
+pub(super) fn key(bench: &mut Bench<'_>, key: &str) -> bool {
     let known = bench.ask(|island, window, cx| island.press_card_key(key, window, cx));
     bench.redraw();
     known

@@ -10,6 +10,7 @@ mod line;
 mod open;
 mod pages;
 mod popup;
+mod said;
 mod stage;
 mod sung;
 mod timing;
@@ -74,6 +75,7 @@ pub struct Told {
     pub kept: Cell<Option<Position>>,
     pub positions: RefCell<Vec<Option<Position>>>,
     search: RefCell<Option<Entity<Input>>>,
+    answer: RefCell<Option<Entity<Input>>>,
     shelf: RefCell<Option<Entity<List>>>,
 }
 
@@ -117,7 +119,20 @@ impl Host for Told {
             .into_any_element()
     }
 
-    fn banner(&self, plugin: &str, id: &str, _: &mut Window, _: &mut App) -> AnyElement {
+    fn banner(&self, plugin: &str, id: &str, window: &mut Window, cx: &mut App) -> AnyElement {
+        if id == "form" {
+            let made = || {
+                let spec = InputSpec {
+                    name: "other answer".into(),
+                    ..InputSpec::default()
+                };
+                cx.new(|cx| Input::new(spec, window, cx))
+            };
+            let mut answer = self.answer.borrow_mut();
+            let field = answer.get_or_insert_with(made).clone();
+            let above = div().h(px(1_500.0));
+            return div().child(above).child(field).into_any_element();
+        }
         let view = words(format!("view {plugin} {id}"));
         let height = if id == "long" { 1_500.0 } else { 40.0 };
         div().h(px(height)).child(view).into_any_element()
