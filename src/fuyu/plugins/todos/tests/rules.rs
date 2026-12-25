@@ -308,3 +308,19 @@ fn text_and_repeat_numbers_are_held_to_their_limits() {
     let held = repeat::normalize(wild);
     assert_eq!((held.interval, held.remaining), (Some(365), Some(999)));
 }
+
+#[test]
+fn a_tilde_at_the_start_of_the_folder_is_the_home_folder() {
+    for (written, folder) in [
+        ("~", "/Users/me"),
+        ("~/a", "/Users/me/a"),
+        ("~\\a\\", "/Users/me/a"),
+        ("~abc", "/Users/me/~abc"),
+        ("/a", "/a"),
+        ("a", "/Users/me/a"),
+        ("C:\\a", "C:/a"),
+    ] {
+        assert_eq!(todos::export::folder(written, "/Users/me/").as_deref(), Some(folder), "{written}");
+    }
+    assert_eq!(todos::export::folder(" ", "/Users/me"), None);
+}

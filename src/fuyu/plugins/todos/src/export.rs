@@ -84,7 +84,13 @@ pub fn folder(stored: &str, home: &str) -> Option<String> {
         return None;
     }
     let absolute = stored.starts_with('/') || stored.as_bytes().get(1) == Some(&b':');
-    let full = if absolute { stored } else { format!("{}/{}", home.replace('\\', "/").trim_end_matches('/'), stored) };
+    let home = home.replace('\\', "/");
+    let home = home.trim_end_matches('/');
+    let full = match stored.strip_prefix('~') {
+        Some(inside) if inside.is_empty() || inside.starts_with('/') => format!("{home}{inside}"),
+        _ if absolute => stored,
+        _ => format!("{home}/{stored}"),
+    };
     Some(full.trim_end_matches('/').to_owned())
 }
 
