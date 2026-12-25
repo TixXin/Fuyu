@@ -99,7 +99,7 @@ pub struct Setting {
     pub max: Option<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub systems: Vec<String>,
-    /// `page`、`section`、`show_if`、`disabled_if`、`since`、`restart`、`sync` 等。
+    /// `page`、`section`、`show_if`（见 [`Setting::show_if`]）、`since`、`restart`、`sync` 等。
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }

@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use fuyu_api::Manifest;
+use fuyu_api::{Manifest, Setting, SettingKind, ShowIf, goes_round};
 use serde_json::{Map, Value};
 
 use crate::Failed;
@@ -46,7 +46,50 @@ pub fn problems(manifest: &Manifest, dir: &Path) -> Vec<String> {
             found.push(format!("重复了 / listed twice: {kind} {id}"));
         }
     }
+    for setting in &manifest.settings {
+        found.extend(condition_problems(&manifest.settings, setting));
+    }
     found
+}
+
+fn condition_problems(settings: &[Setting], setting: &Setting) -> Vec<String> {
+    let key = &setting.key;
+    let asked = match setting.show_if() {
+        Ok(asked) => asked,
+        Err(why) => return vec![format!("设置 {key} 的 show_if 读不懂 / show_if of setting {key}: {why}")],
+    };
+    let mut found = Vec::new();
+    for one in &asked {
+        if one.key == *key {
+            found.push(format!("设置 {key} 的 show_if 指着自己 / show_if of setting {key} asks for itself"));
+        } else if let Some(on) = settings.iter().find(|on| on.key == one.key) {
+            found.extend(one.is.iter().filter_map(|is| value_problem(key, on, is)));
+        } else {
+            found.push(format!("设置 {key} 的 show_if 里没有这个键 / show_if of setting {key} asks for an unknown key: {}", one.key));
+        }
+    }
+    if found.is_empty() && goes_round(settings, key) {
+        found.push(format!("设置 {key} 的 show_if 绕成了圈 / show_if of setting {key} goes round in a circle"));
+    }
+    found
+}
+
+fn value_problem(key: &str, on: &Setting, is: &Value) -> Option<String> {
+    let other = &on.key;
+    let fits = match on.kind {
+        SettingKind::Choice | SettingKind::Select | SettingKind::Multi => {
+            let offers = |option: &Value| ShowIf { key: String::new(), is: vec![is.clone()] }.holds(option.get("value").unwrap_or(option));
+            if !on.options.iter().any(offers) {
+                return Some(format!("设置 {key} 的 show_if：{other} 没有这个选项 / show_if of setting {key}: {other} has no such option: {is}"));
+            }
+            true
+        }
+        SettingKind::Toggle => is.is_boolean(),
+        SettingKind::Number | SettingKind::Slider => is.is_number(),
+        SettingKind::Weekday => is.as_f64().is_some_and(|day| (1.0..=7.0).contains(&day) && day.fract() == 0.0),
+        _ => is.is_string(),
+    };
+    (!fits).then(|| format!("设置 {key} 的 show_if：{other} 不会是这个值 / show_if of setting {key}: {other} can never be {is}"))
 }
 
 fn slug(part: &str) -> bool {

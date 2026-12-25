@@ -3,7 +3,7 @@ use app_kit::{
     form::{Control, Field, FormSpec, Section, Value},
     input::Limits,
 };
-use fuyu_api::{Setting, SettingKind, Words};
+use fuyu_api::{Setting, SettingKind, Words, is_wanted};
 use gpui::SharedString;
 use serde_json::{Number, Value as Json};
 
@@ -48,7 +48,16 @@ pub fn same(one: &Json, other: &Json) -> bool {
             .is_some_and(|(a, b)| a == b)
 }
 
+fn now<'a>(entry: &'a Entry, setting: &'a Setting) -> &'a Json {
+    entry.values.get(&setting.key).unwrap_or(&setting.default)
+}
+
 fn section(entry: &Entry, lang: Lang) -> Section {
+    let wanted = |setting: &&Setting| {
+        is_wanted(&entry.settings, &setting.key, &|setting| {
+            now(entry, setting).clone()
+        })
+    };
     Section {
         title: said(&entry.title, lang),
         hint: SharedString::default(),
@@ -56,13 +65,14 @@ fn section(entry: &Entry, lang: Lang) -> Section {
             .settings
             .iter()
             .filter(|setting| shown(setting))
+            .filter(wanted)
             .map(|setting| field(entry, setting, lang))
             .collect(),
     }
 }
 
 fn field(entry: &Entry, setting: &Setting, lang: Lang) -> Field {
-    let now = entry.values.get(&setting.key).unwrap_or(&setting.default);
+    let now = now(entry, setting);
     let mut field = Field::new(
         key(&entry.plugin, &setting.key),
         said(&setting.title, lang),

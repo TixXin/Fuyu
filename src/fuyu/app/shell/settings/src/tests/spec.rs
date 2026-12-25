@@ -5,7 +5,7 @@ use app_kit::{
 use fuyu_api::SettingKind;
 use serde_json::json;
 
-use super::{entry, sample, setting};
+use super::{entry, hanging, sample, setting};
 use crate::{Word, spec};
 
 #[test]
@@ -80,4 +80,21 @@ fn a_setting_for_another_system_is_left_out() {
     other.systems = vec!["plan9".into()];
     let made = spec::form(&[entry("p", vec![other])], None, Lang::En);
     assert!(made.sections.is_empty());
+}
+
+#[test]
+fn a_setting_is_there_only_while_the_one_it_hangs_on_says_so() {
+    let titles = |entry: &crate::Entry| {
+        let made = spec::form(std::slice::from_ref(entry), None, Lang::En);
+        let fields = made.sections.iter().flat_map(|section| &section.fields);
+        fields
+            .map(|field| field.title.to_string())
+            .collect::<Vec<_>>()
+    };
+    let mut entry = hanging();
+    assert_eq!(titles(&entry), ["sound", "volume", "note"]);
+    entry.values.insert("sound".into(), json!(false));
+    assert_eq!(titles(&entry), ["sound", "note"]);
+    entry.values.remove("sound");
+    assert_eq!(titles(&entry), ["sound", "volume", "note"]);
 }

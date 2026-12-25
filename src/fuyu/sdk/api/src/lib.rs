@@ -5,6 +5,7 @@ mod inbound;
 mod macros;
 mod manifest;
 mod message;
+mod show_if;
 mod small_map;
 mod surface;
 
@@ -15,6 +16,7 @@ pub use manifest::{Command, Manifest, PointEntry, Setting, SettingKind, Words};
 pub use message::{
     Closed, Edit, Inbound, Outbound, PROTOCOL, Ready, Start, Unknown, UserAct, raw, read_batch,
 };
+pub use show_if::{ShowIf, goes_round, is_wanted};
 pub use surface::{Frame, Point, Surface};
 
 pub use fuyu_view as view;

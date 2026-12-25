@@ -52,3 +52,46 @@ fn the_manifest_is_read_back_the_way_it_was_written() {
     bad.settings.push(bad.settings[0].clone());
     assert_eq!(problems(&bad, &dir).len(), 3);
 }
+
+#[test]
+fn a_condition_that_can_never_work_is_told_before_packing() {
+    let dir = scratch("conditions");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("icon.svg"), "<svg/>").unwrap();
+    let words = json!({ "zh": "中", "en": "en" });
+    let manifest = |show_if: serde_json::Value| {
+        let package = json!({
+            "name": "water", "version": "1.2.0", "license": "MIT", "repository": null,
+            "metadata": { "fuyu": {
+                "id": "@me/water", "title": words, "summary": words, "icon": "icon.svg", "categories": ["tools"],
+                "settings": [
+                    { "key": "sound", "kind": "toggle", "title": words, "default": true },
+                    { "key": "goal", "kind": "choice", "title": words, "options": [5, { "value": "x", "zh": "中", "en": "x" }], "default": 5 },
+                    { "key": "days", "kind": "weekday", "title": words, "default": [1] },
+                    { "key": "loop", "kind": "toggle", "title": words, "default": true, "show_if": { "key": "it" } },
+                    { "key": "it", "kind": "toggle", "title": words, "default": true, "show_if": show_if },
+                    { "key": "last", "kind": "text", "title": words, "default": "" },
+                ],
+            } },
+        });
+        manifest_of(&package).unwrap()
+    };
+    let good = manifest(json!([{ "key": "sound" }, { "key": "goal", "is": [5.0, "x"] }, { "key": "days", "is": 7 }, { "key": "last", "is": "" }]));
+    assert_eq!(problems(&good, &dir), Vec::<String>::new());
+    let written = to_toml(&good).unwrap();
+    assert_eq!(toml::from_str::<fuyu_api::Manifest>(&written).unwrap(), good);
+
+    let bad = [
+        (json!({ "key": "gone" }), "unknown key: gone"),
+        (json!({ "key": "it" }), "asks for itself"),
+        (json!({ "key": "loop" }), "goes round in a circle"),
+        (json!({ "key": "sound", "not": true }), "unknown field not"),
+        (json!({ "key": "goal", "is": 6 }), "goal has no such option: 6"),
+        (json!({ "key": "sound", "is": "yes" }), "sound can never be \"yes\""),
+        (json!({ "key": "days", "is": 8 }), "days can never be 8"),
+    ];
+    for (show_if, told) in bad {
+        let found = problems(&manifest(show_if), &dir);
+        assert!(found.iter().any(|one| one.contains("设置 it 的 show_if") && one.contains(told)), "{told}: {found:?}");
+    }
+}

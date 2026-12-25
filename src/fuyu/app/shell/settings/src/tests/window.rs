@@ -10,7 +10,7 @@ use gpui::{
 use serde_json::json;
 
 use super::{
-    entry, lock, setting,
+    entry, hanging, lock, setting,
     source::{Said, Told, card, facts},
 };
 use crate::{
@@ -358,4 +358,34 @@ fn a_plugin_found_by_searching_is_on_top_of_the_list(cx: &mut TestAppContext) {
         first.is_some_and(|name| name.starts_with("sought")),
         "{first:?}"
     );
+}
+
+#[gpui::test]
+fn a_switch_shows_and_hides_what_hangs_on_it_and_leaves_its_value_alone(cx: &mut TestAppContext) {
+    let mut facts = facts();
+    let mut entry = hanging();
+    entry.values.insert("volume".into(), json!("35"));
+    facts.entries = vec![entry];
+    let (told, shown, cx) = show_with(cx, facts, Target::Page(PLUGIN_SETTINGS), 980.0);
+    assert!(has(cx, "volume"));
+    press(cx, Role::Switch, "sound");
+    assert!(!has(cx, "volume"));
+    let off = Said::Set("first".into(), "sound".into(), Some(json!(false)));
+    assert_eq!(told.take(), [off]);
+    press(cx, Role::Tab, "Changed by me");
+    assert!(has(cx, "sound") && !has(cx, "volume"));
+    cx.simulate_keystrokes("secondary-f");
+    cx.simulate_input("volume");
+    wait(cx);
+    assert!(shown.read_with(cx, |shown, _| shown.hits.is_empty()));
+    cx.simulate_keystrokes("escape");
+    press(cx, Role::Tab, "Plugin settings");
+    press(cx, Role::Switch, "sound");
+    let all = nodes(cx);
+    let volume = all
+        .iter()
+        .find(|node| node.role() == Role::TextInput && node.label() == Some("volume"));
+    assert_eq!(volume.and_then(|node| node.value()), Some("35"));
+    let on = Said::Set("first".into(), "sound".into(), None);
+    assert_eq!(told.take(), [on]);
 }

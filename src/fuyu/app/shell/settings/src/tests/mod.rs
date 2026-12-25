@@ -69,3 +69,12 @@ pub fn sample() -> Vec<Entry> {
 pub fn lock<T>(value: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     value.lock().unwrap_or_else(PoisonError::into_inner)
 }
+
+pub fn hanging() -> Entry {
+    let mut volume = setting("volume", SettingKind::Text, json!("60"));
+    let asks = json!({ "key": "sound", "is": true });
+    volume.extra.insert("show_if".into(), asks);
+    let sound = setting("sound", SettingKind::Toggle, json!(true));
+    let note = setting("note", SettingKind::Text, json!(""));
+    entry("first", vec![sound, volume, note])
+}

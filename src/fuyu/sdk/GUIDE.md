@@ -854,6 +854,16 @@ let unit: String = env.setting("unit");
 - `weekday` 存的是数字数组，1 是周一、7 是周日，读成 `Vec<u8>`。
 - 可以写 `help = { zh, en }`、`min`、`max`、`systems = ["windows"]`。
 - 改了之后调 `settings_changed`；看得见的页自动重画。
+- 一项只在另一项是某个值时才有用，就写 `show_if`，用户改了那一项它当场出现或收起：
+
+```toml
+settings = [
+  { key = "sound", kind = "toggle", title = { zh = "响一声", en = "Play a sound" }, default = true },
+  { key = "volume", kind = "slider", min = 0, max = 100, title = { zh = "音量", en = "Volume" }, default = 60, show_if = { key = "sound", is = true } },
+]
+```
+
+`key` 是同一个插件里的另一项。`is` 可以是数组，对上一个就算；那一项是 `multi`、`list`、`weekday` 时，值里有一个对上就算；不写 `is` 等于 `is = true`。几个条件要同时成立就写成数组 `show_if = [{ … }, { … }]`。那一项自己没显示，这一项也不显示。藏起来的项值还在，插件照样读得到。写错了打包时会报，已经装上的则照样显示。
 
 ## 8. 时间和定时
 
@@ -1416,6 +1426,7 @@ for locale in LOCALES {
 | `icon not found` | `icon` 指的文件不存在 |
 | `categories is empty` | 至少写一个 |
 | `listed twice` | 接入点、命令、设置的 id 重复 |
+| `show_if of setting …` | 条件里的键不存在、绕成了圈，或者 `is` 是那一项不会有的值 |
 | `no wasm; add the cdylib crate type` | `[lib]` 的 `crate-type` 被删了 |
 
 ### 测试

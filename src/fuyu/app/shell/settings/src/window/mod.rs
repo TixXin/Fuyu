@@ -57,7 +57,7 @@ pub struct SettingsWindow {
     page: &'static str,
     first: Option<String>,
     pub(crate) query: SharedString,
-    hits: Vec<Hit>,
+    pub(crate) hits: Vec<Hit>,
     problem: Option<SharedString>,
     opened: Option<String>,
     busy: HashSet<String>,
