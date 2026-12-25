@@ -1,14 +1,79 @@
-//! Cutting a long JSON text into its parts, resting on the way.
+//! Reading a long text file piece by piece, and cutting a long JSON text into its parts, resting on
+//! the way.
 //!
 //! Reading a whole file with `serde_json` takes about 100 units of work a byte, all in one turn, so
-//! a file of ten megabytes is more than a plugin may do for one message. These two only look for
-//! where each part begins and ends; read the parts you want with `serde_json` afterwards. What is
+//! a file of ten megabytes is more than a plugin may do for one message. [`Text`] checks each piece in
+//! the turn that brought it. [`fields`] and [`items`] only look for where each part begins and ends; read the parts you want with `serde_json` afterwards. What is
 //! inside a part is not checked.
 
 use crate::timer::Pace;
 
 const STRIDE: usize = 256 << 10;
 const LIGHTER: usize = 8;
+
+/// A UTF-8 text that arrives in pieces cut anywhere, even inside a letter.
+#[derive(Debug, Default)]
+pub struct Text {
+    text: String,
+    cut: Vec<u8>,
+}
+
+impl Text {
+    /// How many bytes have come so far: where the next piece begins.
+    pub fn read(&self) -> u64 {
+        (self.text.len() + self.cut.len()) as u64
+    }
+
+    /// Adds the next piece of a file of `size` bytes, and says whether that was the last one; an
+    /// empty piece is always the last. `None` when it is not UTF-8.
+    pub fn add(&mut self, piece: &[u8], size: u64) -> Option<bool> {
+        let last = piece.is_empty() || self.read() + piece.len() as u64 >= size;
+        if self.read() == 0 && !last {
+            self.text.reserve_exact(usize::try_from(size).ok()?);
+        }
+        let mut rest = piece;
+        while !self.cut.is_empty()
+            && let Some((first, after)) = rest.split_first()
+        {
+            self.cut.push(*first);
+            rest = after;
+            match std::str::from_utf8(&self.cut) {
+                Ok(letter) => {
+                    self.text.push_str(letter);
+                    self.cut.clear();
+                }
+                Err(broken) if broken.error_len().is_none() => {}
+                Err(_) => return None,
+            }
+        }
+        let (whole, cut) = rest.split_at(rest.len() - unfinished(rest));
+        self.text.push_str(std::str::from_utf8(whole).ok()?);
+        self.cut.extend_from_slice(cut);
+        (!last || self.cut.is_empty()).then_some(last)
+    }
+
+    /// The text so far.
+    pub fn done(self) -> String {
+        self.text
+    }
+}
+
+fn unfinished(bytes: &[u8]) -> usize {
+    let tail = bytes
+        .iter()
+        .rev()
+        .take(3)
+        .position(|byte| byte & 0xC0 != 0x80);
+    tail.map_or(0, |after| {
+        let width = match bytes[bytes.len() - 1 - after] {
+            0xF0.. => 4,
+            0xE0.. => 3,
+            0xC0.. => 2,
+            _ => 1,
+        };
+        if width > after + 1 { after + 1 } else { 0 }
+    })
+}
 
 struct Scan {
     at: usize,
@@ -166,6 +231,42 @@ mod tests {
 
     fn array(text: &str) -> Option<Vec<&str>> {
         at_once(async { items(text, &mut Pace::new(Arc::new(FakeTimer::default()))).await })
+    }
+
+    #[test]
+    fn a_text_cut_anywhere_is_put_together_again() {
+        let whole = "a待办é🙂,b";
+        let size = whole.len() as u64;
+        for step in 1..=whole.len() {
+            let mut text = Text::default();
+            let mut ends = Vec::new();
+            for piece in whole.as_bytes().chunks(step) {
+                ends.push(text.add(piece, size).expect("good text"));
+            }
+            assert_eq!(ends.iter().filter(|end| **end).count(), 1, "{step}");
+            assert_eq!((ends.last(), text.read()), (Some(&true), size));
+            assert_eq!(text.done(), whole);
+        }
+        assert_eq!(Text::default().add(b"", 0), Some(true));
+    }
+
+    #[test]
+    fn a_text_with_broken_letters_is_refused() {
+        for (first, second) in [
+            (&b"a\xFFb"[..], &b""[..]),
+            (b"a\xE5", b"b"),
+            (b"a\xE5\xBE", b""),
+            (b"a\x80", b""),
+            (b"", b"\xE5\xBE"),
+        ] {
+            let mut text = Text::default();
+            let size = (first.len() + second.len()) as u64;
+            let fine = text
+                .add(first, size + u64::from(second.is_empty()))
+                .is_some()
+                && text.add(second, size).is_some();
+            assert!(!fine, "{first:?} {second:?}");
+        }
     }
 
     #[test]
