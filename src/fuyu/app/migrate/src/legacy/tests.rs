@@ -16,6 +16,8 @@ use crate::old::Install;
 use crate::tests::sqlite_store;
 use crate::weblocal::storage::OLD_ORIGIN;
 
+mod inventory;
+
 const SPACE: &str = "test.old.";
 const CALENDAR: &str = "@fuyu/calendar";
 const AI_SERVICES: &str = "@fuyu/ai-services";
