@@ -18,7 +18,7 @@ use app_system_all::{self as system, Relay, RelaySetup};
 use app_system_base::Code;
 use app_system_base::main_thread::MainThread;
 use app_system_base::timer::{DueSink, Timer};
-use app_system_input::hotkey::{OnShortcut, Shortcuts, Unheld};
+use app_system_input::hotkey::{OnShortcut, Shortcut, Shortcuts, Unheld};
 use app_system_input::{clipboard::Clipboard, paste::Leave};
 use app_system_integration::Shell;
 use app_system_machine::secrets::Secrets;
@@ -30,7 +30,7 @@ use tokio::runtime::{Handle, Runtime};
 use crate::{
     app::Event,
     bundled,
-    card_keys::CardKeys,
+    card_keys::{CardKeys, registered},
     chime::Chime,
     offer::{Offer, Told},
     old,
@@ -163,6 +163,10 @@ fn write_down(news: &News) {
     }
 }
 
+fn wanted(shortcut: Shortcut) -> Shortcut {
+    Shortcut { key: registered(&shortcut.key), ..shortcut }
+}
+
 fn refusal(unheld: &Unheld) -> NotFree {
     let Unheld { shortcut, error } = unheld;
     let why = if error.code == Code::Busy { NoKeys::Taken } else { NoKeys::NotAllowed };
@@ -176,7 +180,7 @@ fn follow(news: &Receiver<News>, teller: &Teller, kernel: &Weak<Kernel>, shortcu
         let is_change = matches!(news, News::Plugins | News::Commands | News::Status { .. });
         if let Some(shortcuts) = shortcuts.filter(|_| is_change) {
             let Some(commands) = kernel.upgrade().map(|kernel| kernel.commands()) else { return };
-            let unheld = shortcuts.sync(&system::shortcuts(commands));
+            let unheld = shortcuts.sync(&system::shortcuts(commands).into_iter().map(wanted).collect::<Vec<_>>());
             for unheld in unheld.iter().filter(|unheld| !taken.contains(*unheld)) {
                 let Unheld { shortcut, error } = unheld;
                 log::warn!("{} for {} of {} is not free: {}", shortcut.key, shortcut.command, shortcut.plugin, error.message);
@@ -435,7 +439,7 @@ impl Engine {
 mod tests {
     use app_sandbox::Options as Room;
     use app_system_base::{poll::Poller, subscription::Subscription};
-    use app_system_input::hotkey::{Accelerator, Hotkeys, Keyboard, OnCommandPress, OnPress, OnRecorded, Shortcut};
+    use app_system_input::hotkey::{Accelerator, Hotkeys, Keyboard, OnCommandPress, OnPress, OnRecorded};
 
     use super::*;
     use crate::ring::Bells;
@@ -485,11 +489,40 @@ mod tests {
     fn a_key_another_program_holds_is_told_apart_from_one_the_system_refuses() {
         let hotkeys = Arc::new(Hotkeys::new(Arc::new(NoKeyIsFree), Poller::default()));
         let press = OnCommandPress { front: Arc::new(|| None), select: Arc::new(|| unreachable!()), then: Arc::new(|_, _, _| {}) };
-        let wanted = |command: &str, key: &str| Shortcut { plugin: "@a/x".into(), command: command.into(), key: key.into(), only_in: Vec::new(), takes_selection: false };
+        let wanted = |command: &str, key: &str| super::wanted(Shortcut { plugin: "@a/x".into(), command: command.into(), key: key.into(), only_in: Vec::new(), takes_selection: false });
         let unheld = Shortcuts::new(hotkeys, press).sync(&[wanted("one", "Ctrl+Alt+K"), wanted("two", "K")]);
         let told: Vec<_> = unheld.iter().map(refusal).map(|one| (one.plugin, one.command, one.key, one.why)).collect();
         let told_of = |command: &str, key: &str, why| ("@a/x".to_owned(), command.to_owned(), key.to_owned(), why);
         assert_eq!(told, [told_of("one", "Ctrl+Alt+K", NoKeys::Taken), told_of("two", "K", NoKeys::NotAllowed)]);
+    }
+
+    #[derive(Clone, Default)]
+    struct EveryKeyIsFree(Arc<Mutex<Vec<Accelerator>>>);
+
+    impl Keyboard for EveryKeyIsFree {
+        fn claim(&self, accelerator: Accelerator, _: bool, _: OnPress) -> app_system_base::Result<Subscription> {
+            self.0.lock().unwrap().push(accelerator);
+            Ok(Subscription::new(|| {}))
+        }
+
+        fn record(&self, _: OnRecorded) -> app_system_base::Result<Subscription> {
+            Ok(Subscription::new(|| {}))
+        }
+    }
+
+    #[test]
+    fn a_command_is_registered_with_the_keys_that_are_drawn_for_it() {
+        use app_kit::badge::Keys;
+        let keyboard = EveryKeyIsFree::default();
+        let press = OnCommandPress { front: Arc::new(|| None), select: Arc::new(|| unreachable!()), then: Arc::new(|_, _, _| {}) };
+        let shortcuts = Shortcuts::new(Arc::new(Hotkeys::new(Arc::new(keyboard.clone()), Poller::default())), press);
+        for key in ["Ctrl+Shift+W", "shift + control + e", "Cmd+Shift+V", "Ctrl+Alt+Cmd+Space", "F8"] {
+            let command = Shortcut { plugin: "@a/x".into(), command: "open".into(), key: key.into(), only_in: Vec::new(), takes_selection: false };
+            assert!(shortcuts.sync(&[super::wanted(command)]).is_empty());
+            let claimed = keyboard.0.lock().unwrap().pop().unwrap();
+            assert_eq!(Some(claimed), Accelerator::parse(key));
+            assert_eq!(Keys::system_wide(&claimed.label()), Keys::system_wide(key));
+        }
     }
 
     #[test]

@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use app_kit::{
     Radius, Size, Theme, Tone,
+    badge::Keys,
     button::{Button, ButtonStyle},
     icon::Icon,
     unit,
@@ -136,7 +137,7 @@ impl Card<'_> {
                 Button::new((name, at), button.label.clone())
                     .style(style)
                     .tone(tone)
-                    .shortcut(button.shortcut.clone())
+                    .shortcut(Keys::system_wide(&button.shortcut).shown())
                     .disabled(locked)
                     .delay(Duration::from_millis(button.delay_ms.into()))
                     .size(Size::S)

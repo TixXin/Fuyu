@@ -1,5 +1,6 @@
 use app_kit::{
     Lang,
+    badge::Keys,
     form::{Control, Field, Section, Value},
 };
 use fuyu_api::Words;
@@ -36,9 +37,10 @@ pub struct NotFree {
 }
 
 pub fn not_free(all: &[NotFree], plugin: &str, command: &str, key: &str) -> Option<NoKeys> {
-    let this = all
-        .iter()
-        .find(|one| one.plugin == plugin && one.command == command && one.key == key);
+    let keys = Keys::system_wide(key);
+    let this = all.iter().find(|one| {
+        one.plugin == plugin && one.command == command && Keys::system_wide(&one.key) == keys
+    });
     this.map(|one| one.why)
 }
 

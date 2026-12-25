@@ -1,5 +1,6 @@
 use app_kit::{
     Lang, Radius, Size, Theme, Tone,
+    badge::Keys,
     context_menu::{ContextMenu, MenuGroup, MenuItem, MenuSpec},
     icon::IconSource,
     unit,
@@ -264,14 +265,12 @@ impl TrayCard {
             Some(hint) => tipped(made.aria_description(hint.clone()), hint, theme),
             None => made,
         };
+        let shortcut = Keys::system_wide(&feature.shortcut).shown();
         let state = match (on, style) {
             (false, TrayStyle::Entry) => Some(Word::Off.shared(lang)),
-            (true, TrayStyle::Entry) if !feature.shortcut.is_empty() => {
-                Some(feature.shortcut.clone())
-            }
+            (true, TrayStyle::Entry) if !shortcut.is_empty() => Some(shortcut.clone()),
             _ => None,
         };
-        let shortcut = feature.shortcut.clone();
         let picture = icon(feature.icon, if on { Tone::Plain } else { Tone::Dim });
         let made = tile(made, style, picture, feature.name.clone(), state, theme)
             .when(!shortcut.is_empty(), |made| {

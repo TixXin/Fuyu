@@ -221,3 +221,20 @@ fn every_picture_the_card_uses_is_there() {
         assert!(app_kit::has_icon(name), "{name}");
     }
 }
+
+#[gpui::test]
+fn a_feature_shows_the_keys_that_are_registered_for_it(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.click();
+    bench.settings(TrayStyle::Entry, &[]);
+    let drawn = |bench: &mut super::Bench| {
+        let node = bench.node("Shoot");
+        node.keyboard_shortcut().map(str::to_owned)
+    };
+    let mac = cfg!(target_os = "macos");
+    let first = if mac { "⌃1" } else { "Ctrl+1" };
+    assert_eq!(drawn(&mut bench).as_deref(), Some(first));
+    bench.state(|state| state.features[0].shortcut = "Shift+Win+2".into());
+    let second = if mac { "⇧⌘2" } else { "Shift+Win+2" };
+    assert_eq!(drawn(&mut bench).as_deref(), Some(second));
+}

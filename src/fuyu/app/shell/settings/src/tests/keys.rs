@@ -48,6 +48,10 @@ fn only_the_keys_that_were_refused_are_called_not_free() {
     }];
     let why = |plugin, command, key| not_free(&refused, plugin, command, key);
     assert_eq!(why("first", "open", "Ctrl+Shift+W"), Some(NoKeys::Taken));
+    assert_eq!(
+        why("first", "open", "shift + Control + w"),
+        Some(NoKeys::Taken)
+    );
     assert_eq!(why("first", "open", "Ctrl+Shift+E"), None);
     assert_eq!(why("first", "close", "Ctrl+Shift+W"), None);
     assert_eq!(why("second", "open", "Ctrl+Shift+W"), None);

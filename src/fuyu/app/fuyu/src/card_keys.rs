@@ -1,5 +1,6 @@
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
+use app_kit::badge::Keys;
 use app_system_input::hotkey::Hotkeys;
 use futures::channel::mpsc::UnboundedSender;
 
@@ -16,6 +17,10 @@ pub struct CardKeys {
 
 fn lock(keys: &Mutex<Vec<String>>) -> MutexGuard<'_, Vec<String>> {
     keys.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn registered(key: &str) -> String {
+    Keys::system_wide(key).accelerator().unwrap_or_else(|| key.to_owned())
 }
 
 impl CardKeys {
@@ -42,7 +47,7 @@ impl CardKeys {
         hotkeys.release(OWNER);
         for key in &wanted {
             let (events, pressed) = (self.events.clone(), key.clone());
-            let bound = hotkeys.bind(OWNER, key, key, move || drop(events.unbounded_send(Event::CardKey(pressed.clone()))));
+            let bound = hotkeys.bind(OWNER, key, &registered(key), move || drop(events.unbounded_send(Event::CardKey(pressed.clone()))));
             if let Err(error) = bound {
                 log::info!("{key} does not answer the card: {}", error.message);
             }
@@ -94,5 +99,81 @@ mod tests {
         keys.want(&[]);
         keys.hold();
         assert!(claimed.lock().unwrap().is_empty());
+    }
+
+    const HELD: [(&str, &[&str], &str); 4] = [
+        ("Ctrl", &["Ctrl", "Control"], "⌃"),
+        ("Alt", &["Alt", "Option"], "⌥"),
+        ("Shift", &["Shift"], "⇧"),
+        ("Win", &["Win", "Windows", "Meta", "Cmd", "Command", "Super"], "⌘"),
+    ];
+
+    const LAST: [(&str, &[&str], &str, &str); 14] = [
+        ("Y", &["Y", "y"], "Y", "Y"),
+        ("1", &["1"], "1", "1"),
+        ("F5", &["F5", "f5"], "F5", "F5"),
+        ("Space", &["Space"], "Space", "Space"),
+        ("Esc", &["Esc", "Escape"], "Esc", "Esc"),
+        ("Tab", &["Tab"], "Tab", "Tab"),
+        ("Enter", &["Enter", "Return"], "Enter", "↩"),
+        ("Backspace", &["Backspace"], "Backspace", "⌫"),
+        ("Delete", &["Delete", "Del"], "Delete", "⌦"),
+        ("Left", &["Left", "ArrowLeft"], "←", "←"),
+        ("Up", &["Up", "ArrowUp"], "↑", "↑"),
+        ("PageDown", &["PageDown", "Page Down"], "PageDown", "PageDown"),
+        ("PrintScreen", &["PrintScreen", "PrtSc", "Snapshot"], "PrintScreen", "PrintScreen"),
+        ("Pause", &["Pause", "PauseBreak"], "Pause", "Pause"),
+    ];
+
+    fn caps_of(held: Accelerator) -> Vec<String> {
+        let mac = cfg!(target_os = "macos");
+        let cap = |name: &str| {
+            let modifier = HELD.iter().find(|(known, ..)| *known == name).map(|(known, _, sign)| if mac { *sign } else { *known });
+            let last = || LAST.iter().find(|(known, ..)| *known == name).map(|(_, _, usual, sign)| if mac { *sign } else { *usual });
+            modifier.or_else(last).unwrap_or(name).to_owned()
+        };
+        held.label().split('+').map(cap).collect()
+    }
+
+    fn drawn(key: &str) -> Vec<String> {
+        app_kit::badge::key_text(&Keys::system_wide(key).shown()).iter().map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn however_a_key_is_written_it_is_drawn_as_the_one_that_is_registered() {
+        for (_, names, _) in HELD {
+            for (_, lasts, ..) in LAST {
+                for text in names.iter().flat_map(|name| lasts.iter().map(move |last| format!("{name}+{last}"))) {
+                    let claimed = Accelerator::parse(&text).expect("a shortcut");
+                    assert_eq!(Accelerator::parse(&registered(&text)), Some(claimed), "{text}");
+                    assert_eq!(drawn(&text), caps_of(claimed), "{text}");
+                }
+            }
+        }
+        for text in ["", "K", "Ctrl", "Ctrl+A+B", "Ctrl+Hyper+A", "Ctrl+F25"] {
+            assert_eq!(Accelerator::parse(&registered(text)), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn another_key_on_a_card_changes_what_is_drawn_and_what_is_registered_together() {
+        let keyboard = Pressed::default();
+        let claimed = Arc::clone(&keyboard.0);
+        let keys = CardKeys::new(unbounded().0);
+        keys.held_by(Arc::new(Hotkeys::new(Arc::new(keyboard), Poller::default())));
+        let mac = cfg!(target_os = "macos");
+        for (key, usual, signs) in [
+            ("Ctrl+Alt+Y", ["Ctrl", "Alt", "Y"], ["⌃", "⌥", "Y"]),
+            ("Ctrl+Alt+N", ["Ctrl", "Alt", "N"], ["⌃", "⌥", "N"]),
+            ("Ctrl+Shift+W", ["Ctrl", "Shift", "W"], ["⌃", "⇧", "W"]),
+            ("Shift+Win+V", ["Shift", "Win", "V"], ["⇧", "⌘", "V"]),
+        ] {
+            keys.want(&[key.into()]);
+            keys.hold();
+            let held: Vec<Accelerator> = claimed.lock().unwrap().iter().map(|held| held.0).collect();
+            assert_eq!(held, [Accelerator::parse(key).expect("a shortcut")]);
+            assert_eq!(drawn(key), if mac { signs } else { usual });
+            assert_eq!(caps_of(held[0]), drawn(key));
+        }
     }
 }
