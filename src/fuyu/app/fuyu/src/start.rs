@@ -82,7 +82,8 @@ pub fn read(words: impl IntoIterator<Item = String>, from: &Path) -> Start {
 }
 
 fn file_of(url: &str) -> Option<String> {
-    let path = Url::parse(url).ok()?.to_file_path().ok()?;
+    let here = Url::parse(url).ok().filter(|url| url.host().is_none())?;
+    let path = here.to_file_path().ok()?;
     Some(path.to_string_lossy().into_owned())
 }
 
