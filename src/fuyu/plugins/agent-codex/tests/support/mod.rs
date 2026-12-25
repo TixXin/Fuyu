@@ -11,6 +11,7 @@ use fuyu_plugin::{Failure, Surface};
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::view::Banner;
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_relay::{Asked, FakeRelay, RelayV1, Told};
 use serde_json::{Value, json};
 
@@ -67,6 +68,7 @@ impl World {
         let (terminals, others) = (Arc::new(FakeTerminals::default()), Arc::new(Others::default()));
         let fake = fake
             .serve::<RelayV1>(relay.clone())
+            .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
             .serve::<FsV1>(fs.clone())
             .serve::<TerminalsV1>(terminals.clone())
             .serve::<AgentsV1>(others.clone())

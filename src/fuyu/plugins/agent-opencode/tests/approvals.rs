@@ -59,3 +59,15 @@ fn always_is_offered_only_when_the_card_lists_every_rule() {
     world.ask("approval", "1", request(json!({ "permission_suggestions": suggested })));
     assert!(world.shows("允许") && !world.shows("总是允许"), "{:?}", world.texts());
 }
+
+#[test]
+fn with_the_switch_off_approvals_and_questions_go_straight_back() {
+    let mut world = World::new();
+    let page = world.page();
+    world.fake.toggle(&page, "在岛上批准", false);
+    world.ask("approval", "1", request(json!({})));
+    world.ask("ask", "2", request(json!({ "tool_name": "AskUserQuestion" })));
+    let replies: Vec<Reply> = world.relay.answered().into_iter().map(|answer| answer.reply).collect();
+    assert_eq!(replies, [Reply::HandBack, Reply::HandBack]);
+    assert!(world.fake.banner("approval").is_none());
+}

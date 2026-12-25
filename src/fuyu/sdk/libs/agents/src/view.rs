@@ -3,7 +3,7 @@ use fuyu_plugin::{
     Env, Node,
     view::{
         Banner, Button, Clock, Level, List, Size, Stack, Tone, Trail, badge, button, column, empty, icon, input, row,
-        row_item, text, time_text, toast,
+        row_item, text, time_text, toast, toggle,
     },
 };
 
@@ -271,6 +271,10 @@ pub fn page<H: Harness>(desk: &Desk<H>, env: &Env) -> Node {
     if desk.cards.len() > CARDS {
         let more = desk.cards.len() - CARDS;
         children.push(text(env.tf("banner.more", &[("count", &more)])).dim().into());
+    }
+    if let Some(on) = desk.approve {
+        children.push(toggle(env.t("approve.label"), on).on(Act::Approve).into());
+        children.push(text(env.t(if on { "approve.on" } else { "approve.off" })).dim().size(Size::S).into());
     }
     children.push(setup_view(desk, env));
     let rows = ordered(&desk.sessions).into_iter().map(|one| session_row(env, one, desk.unseen.contains(&one.id), H::name(&one.agent)));

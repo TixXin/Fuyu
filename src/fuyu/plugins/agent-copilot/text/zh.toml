@@ -92,3 +92,8 @@ ended = "已结束"
 done = "Copilot CLI 做完了"
 failed = "Copilot CLI 出错了"
 waiting = "Copilot CLI 在终端里等你"
+
+[approve]
+label = "在岛上批准"
+on = "开着：岛上出审批卡。终端里的提示可能要等这张卡处理完才出来：想在终端批就点「回终端处理」，不理它约 2 分钟后也会交回。"
+off = "关着：要批准的请求马上交回终端。"

@@ -11,6 +11,7 @@ use fuyu_plugin::fake::Fake;
 use fuyu_plugin::{Failure, Surface};
 use fuyu_system_base::timer::{FakeTimer, TimerV1};
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_relay::{Asked, FakeRelay, RelayV1, Told};
 use serde_json::{Value, json};
 
@@ -62,6 +63,7 @@ impl World {
         let fake = fake
             .manifest(CARGO)
             .serve::<RelayV1>(relay.clone())
+            .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
             .serve::<FsV1>(fs.clone())
             .serve::<TimerV1>(Arc::new(FakeTimer::default()))
             .serve::<TerminalsV1>(Arc::new(FakeTerminals::default()))

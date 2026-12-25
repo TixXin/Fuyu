@@ -9,6 +9,7 @@ use fuyu_plugin::Surface;
 use fuyu_plugin::fake::Fake;
 use fuyu_system_data::fs::{FakeFs, FsV1};
 use fuyu_system_desktop::windows::{Bounds, Window, WindowsV1};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_relay::{Ancestor, FakeRelay, RelayV1, Reply, Told};
 use serde_json::json;
 use support::{CARGO, World, tool};
@@ -98,7 +99,7 @@ fn falling_short_is_said_the_way_the_terminals_plugin_asks() {
 #[test]
 fn without_the_terminals_plugin_only_a_jump_that_was_asked_for_says_so() {
     let (relay, fs) = (Arc::new(FakeRelay::default()), Arc::new(FakeFs::default()));
-    let mut fake = Fake::<Claude>::new().manifest(CARGO).serve::<RelayV1>(relay).serve::<FsV1>(fs).start();
+    let mut fake = Fake::<Claude>::new().manifest(CARGO).serve::<RelayV1>(relay).serve::<LegacyV1>(Arc::new(FakeLegacy::default())).serve::<FsV1>(fs).start();
     let asked = fuyu_system_relay::Asked {
         id: "1".to_owned(),
         channel: "approval".to_owned(),
@@ -189,7 +190,7 @@ fn jumping_there_or_a_new_turn_counts_as_seen_and_the_mark_outlives_a_restart() 
     finished(&mut world);
     let state = world.fake.stop();
     let relay = Arc::new(FakeRelay::default());
-    let fake = Fake::<Claude>::new().manifest(CARGO).state(state).serve::<RelayV1>(relay);
+    let fake = Fake::<Claude>::new().manifest(CARGO).state(state).serve::<RelayV1>(relay).serve::<LegacyV1>(Arc::new(FakeLegacy::default()));
     let mut fake = fake.serve::<FsV1>(Arc::new(FakeFs::default())).start();
     let page = Surface::page("sessions");
     assert!(fake.row_texts(&page, "sessions", 0, 10).iter().any(|text| text.contains("没看")));

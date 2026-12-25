@@ -7,6 +7,7 @@ use agent_claude::{Claude, HOOKS};
 use fuyu_plugin::Surface;
 use fuyu_plugin::fake::Fake;
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_relay::{FakeRelay, RelayV1};
 use serde_json::Value;
 
@@ -161,6 +162,7 @@ fn settings_can_point_at_another_folder() {
         .manifest(CARGO)
         .setting("configDir", "D:\\claude")
         .serve::<RelayV1>(relay)
+        .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
         .serve::<FsV1>(fs.clone())
         .start();
     fake.change_settings(BTreeMap::new());
@@ -222,6 +224,7 @@ fn restart(relay: &Arc<FakeRelay>, fs: &Arc<FakeFs>, state: Value) -> World {
         .manifest(CARGO)
         .state(state)
         .serve::<RelayV1>(relay.clone())
+        .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
         .serve::<FsV1>(fs.clone())
         .start();
     World { fake, relay: relay.clone(), fs: fs.clone(), terminals: Default::default(), others: Default::default() }
@@ -274,7 +277,7 @@ fn a_settings_file_in_another_encoding_is_left_alone() {
     fs.set_known(KnownDirs { home: Some("C:/home".to_owned()), ..KnownDirs::default() });
     let utf16: Vec<u8> = "\u{feff}{}".encode_utf16().flat_map(u16::to_le_bytes).collect();
     fs.put(SETTINGS, utf16.clone());
-    let mut fake: Fake<Claude> = Fake::new().manifest(CARGO).serve::<RelayV1>(relay).serve::<FsV1>(fs.clone()).start();
+    let mut fake: Fake<Claude> = Fake::new().manifest(CARGO).serve::<RelayV1>(relay).serve::<LegacyV1>(Arc::new(FakeLegacy::default())).serve::<FsV1>(fs.clone()).start();
     let texts = fake.texts(&Surface::page("sessions"));
     assert!(texts.iter().any(|words| words.contains("读不懂")), "{texts:?}");
     assert_eq!(fs.file(SETTINGS).expect("settings"), utf16);

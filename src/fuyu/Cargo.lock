@@ -35,6 +35,7 @@ dependencies = [
  "fuyu-system-base",
  "fuyu-system-data",
  "fuyu-system-desktop",
+ "fuyu-system-legacy",
  "fuyu-system-relay",
  "serde",
  "serde_json",
@@ -50,6 +51,7 @@ dependencies = [
  "fuyu-system-base",
  "fuyu-system-data",
  "fuyu-system-desktop",
+ "fuyu-system-legacy",
  "fuyu-system-relay",
  "serde_json",
  "toml",
@@ -64,6 +66,7 @@ dependencies = [
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-data",
+ "fuyu-system-legacy",
  "fuyu-system-relay",
  "serde_json",
 ]
@@ -77,6 +80,7 @@ dependencies = [
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-data",
+ "fuyu-system-legacy",
  "fuyu-system-relay",
  "serde_json",
 ]
@@ -131,6 +135,7 @@ dependencies = [
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-data",
+ "fuyu-system-legacy",
  "fuyu-system-relay",
  "serde_json",
 ]
@@ -144,6 +149,7 @@ dependencies = [
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-data",
+ "fuyu-system-legacy",
  "fuyu-system-relay",
  "serde_json",
 ]
@@ -538,6 +544,7 @@ dependencies = [
  "fuyu-system-base",
  "fuyu-system-data",
  "fuyu-system-desktop",
+ "fuyu-system-legacy",
  "fuyu-system-relay",
  "serde",
  "serde_json",

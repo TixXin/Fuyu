@@ -21,6 +21,7 @@ fuyu-system-relay.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+fuyu-system-legacy.workspace = true
 fuyu-system-base.workspace = true
 
 [package.metadata.fuyu]
@@ -30,7 +31,7 @@ summary = { zh = "在岛上看 Droid 的会话、答它的审批", en = "See Dro
 icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["droid", "factory", "agent", "approval", "审批", "会话"]
-uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1", "agents/v1", "terminals/v1", "windows/v1"]
+uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1", "agents/v1", "terminals/v1", "windows/v1", "legacy/v1"]
 hooks = ["droid"]
 
 points = [

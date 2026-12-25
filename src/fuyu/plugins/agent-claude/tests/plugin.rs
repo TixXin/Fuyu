@@ -7,6 +7,7 @@ use fuyu_plugin::{Closed, Surface, Texts};
 use fuyu_plugin::api::Point;
 use fuyu_plugin::fake::{Fake, assert_texts};
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_relay::{FakeRelay, RelayV1, Reply, Told, code};
 use serde_json::{Value, json};
 
@@ -90,7 +91,7 @@ fn what_is_cut_cannot_be_allowed() {
         assert!(labels.iter().all(|label| !label.contains("允许") && !label.contains("批准")), "{tool_name}: {labels:?}");
         assert!(world.shows("内容太长"), "{tool_name}");
         assert!(serde_json::to_string(&world.card().content).expect("json").contains("内容太长"));
-        assert!(!world.shows("批准"));
+        assert!(!world.texts().iter().any(|text| text.contains("批准") && text != "在岛上批准"));
     }
 }
 
@@ -531,7 +532,7 @@ fn hooks_another_plugin_holds_are_said_out_loud() {
     relay.hold_elsewhere();
     let fs = Arc::new(FakeFs::default());
     fs.set_known(KnownDirs { home: Some("C:/home".to_owned()), ..KnownDirs::default() });
-    let fake = Fake::new().manifest(CARGO).serve::<RelayV1>(relay.clone()).serve::<FsV1>(fs.clone()).start();
+    let fake = Fake::new().manifest(CARGO).serve::<RelayV1>(relay.clone()).serve::<LegacyV1>(Arc::new(FakeLegacy::default())).serve::<FsV1>(fs.clone()).start();
     let mut world = World { fake, relay, fs, terminals: Default::default(), others: Default::default() };
     assert!(world.shows("另一个插件"));
     world.ask("1", "approval", tool("s", "PermissionRequest", "Bash", json!({ "command": "ls" })));

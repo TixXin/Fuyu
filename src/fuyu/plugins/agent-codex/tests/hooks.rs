@@ -6,6 +6,7 @@ use agent_codex::{Codex, HOOKS};
 use fuyu_plugin::Surface;
 use fuyu_plugin::fake::Fake;
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_relay::{FakeRelay, RelayV1};
 use serde_json::json;
 use support::{APPROVAL, BEGIN, CARGO, CONFIG, END, STATUS, World, fakes};
@@ -355,6 +356,7 @@ fn settings_can_point_at_another_folder() {
         .manifest(CARGO)
         .setting("configDir", "D:\\codex")
         .serve::<RelayV1>(relay)
+        .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
         .serve::<FsV1>(fs.clone())
         .start();
     fake.change_settings(BTreeMap::new());

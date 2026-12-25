@@ -92,3 +92,8 @@ ended = "Ended"
 done = "Droid is done"
 failed = "Droid failed"
 waiting = "Droid waits for you in the terminal"
+
+[approve]
+label = "Approve on the island"
+on = "On: approval cards show on the island. Droid asks in the terminal only after the card is dealt with: press “Answer in terminal” to answer there, or leave it and it goes back after about 2 minutes."
+off = "Off: approvals go straight back and Droid asks in the terminal, even for what auto mode would have let through."

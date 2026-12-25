@@ -6,6 +6,7 @@ use fuyu_plugin::{
 };
 use fuyu_system_base::timer::{Due, TimerV1, Wait};
 use fuyu_system_data::fs::{FsV1, Watch as Follow};
+use fuyu_system_legacy::LegacyV1;
 use fuyu_system_relay::{Asked, Gone, RelayV1, Reply, Respond, Told, code};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -14,6 +15,7 @@ use std::{
 };
 
 use crate::{
+    approve,
     borrowed::borrowed,
     card::{Card, Kind, Verdict},
     crew::{listen, moved, places},
@@ -66,6 +68,10 @@ pub struct Desk<H> {
     #[serde(skip)]
     pub(crate) cards: Vec<Card>,
     #[serde(skip)]
+    pub(crate) approve: Option<bool>,
+    #[serde(skip)]
+    early: Vec<Asked>,
+    #[serde(skip)]
     pub(crate) hooks: Found,
     #[serde(skip)]
     home: String,
@@ -115,6 +121,9 @@ fn failed(cx: &Cx<Act>, trouble: String) -> String {
 pub enum Act {
     Asked(Asked),
     Pending(Vec<Asked>),
+    Ready { approve: Option<bool>, then: Box<Act> },
+    Approve,
+    Kept(Result<(), String>),
     Told(Told),
     Gone(Gone),
     Placed(Result<(String, Place), String>),
@@ -162,15 +171,26 @@ impl<H: Harness> Plugin for Desk<H> {
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(HarnessV1::wanted(), (), |()| Act::Wanted);
         let relay = cx.service::<RelayV1>();
+        let switch = H::APPROVES.then(|| (cx.service::<FsV1>(), cx.service::<LegacyV1>()));
         cx.run(
             async move {
-                listen::<H>(&*relay).await?;
-                relay.pending(Caller::default(), ()).await
+                let approve = match switch {
+                    Some((fs, legacy)) => Some(approve::load(&*fs, &*legacy).await),
+                    None => None,
+                };
+                let found = async {
+                    listen::<H>(&*relay).await?;
+                    relay.pending(Caller::default(), ()).await
+                };
+                (approve, found.await)
             },
-            |found| match found {
-                Ok(waiting) => Act::Pending(waiting),
-                Err(failure) if failure.code == code::TAKEN => Act::Taken,
-                Err(failure) => Act::Trouble(failure.to_string()),
+            |(approve, found)| {
+                let then = match found {
+                    Ok(waiting) => Act::Pending(waiting),
+                    Err(failure) if failure.code == code::TAKEN => Act::Taken,
+                    Err(failure) => Act::Trouble(failure.to_string()),
+                };
+                Act::Ready { approve, then: Box::new(then) }
             },
         );
         self.resume = true;
@@ -195,10 +215,9 @@ impl<H: Harness> Plugin for Desk<H> {
             self.check(cx);
             self.scan(cx);
             let relay = cx.service::<RelayV1>();
-            cx.run(
-                async move { listen::<H>(&*relay).await },
-                |listened| Act::Listened(listened.is_err_and(|failure| failure.code == code::TAKEN)),
-            );
+            cx.run(async move { listen::<H>(&*relay).await }, |listened| {
+                Act::Listened(listened.is_err_and(|failure| failure.code == code::TAKEN))
+            });
         }
     }
 
@@ -210,8 +229,25 @@ impl<H: Harness> Plugin for Desk<H> {
                 self.asked(asked, cx);
             }
             Act::Pending(waiting) => waiting.into_iter().for_each(|asked| self.asked(asked, cx)),
+            Act::Ready { approve, then } => {
+                self.approve = approve;
+                std::mem::take(&mut self.early).into_iter().for_each(|asked| self.asked(asked, cx));
+                self.act(*then, cx);
+            }
+            Act::Approve => {
+                let on: bool = cx.value().unwrap_or_default();
+                self.switch(on, cx);
+            }
+            Act::Kept(done) => {
+                if let Err(trouble) = done {
+                    self.trouble = trouble;
+                }
+            }
             Act::Told(told) => self.told(told, cx),
-            Act::Gone(gone) => self.cards.retain(|card| card.asked.id != gone.id),
+            Act::Gone(gone) => {
+                self.early.retain(|asked| asked.id != gone.id);
+                self.cards.retain(|card| card.asked.id != gone.id);
+            }
             Act::Placed(Ok((home, place))) => {
                 self.home = home;
                 self.place = place;
@@ -423,8 +459,13 @@ impl<H: Harness> Desk<H> {
     }
 
     fn asked(&mut self, asked: Asked, cx: &mut Cx<Act>) {
-        if self.card(&asked.id).is_some() {
+        if self.card(&asked.id).is_some() || self.early.iter().any(|one| one.id == asked.id) {
             return;
+        }
+        match self.approve {
+            None if H::APPROVES => return self.early.push(asked),
+            Some(false) => return self.respond(asked.id, asked.digest, Reply::HandBack, cx),
+            _ => {}
         }
         let read = Card::read(asked.clone(), H::body).filter(|_| !borrowed(H::AGENT, &asked.body, &asked.ancestors));
         let Some(mut card) = read else {
@@ -449,6 +490,17 @@ impl<H: Harness> Desk<H> {
         self.unseen.insert(card.body.session_id.clone());
         self.cards.push(card);
         self.cards.sort_by(|a, b| (a.asked.arrived_ms, &a.asked.id).cmp(&(b.asked.arrived_ms, &b.asked.id)));
+    }
+
+    fn switch(&mut self, on: bool, cx: &mut Cx<Act>) {
+        self.approve = Some(on);
+        if !on {
+            for card in std::mem::take(&mut self.cards) {
+                self.respond(card.asked.id, card.asked.digest, Reply::HandBack, cx);
+            }
+        }
+        let fs = cx.service::<FsV1>();
+        cx.run(async move { approve::keep(&*fs, on).await }, Act::Kept);
     }
 
     fn tag(&mut self, session: &str, args: &[String]) {

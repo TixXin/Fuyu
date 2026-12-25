@@ -92,3 +92,8 @@ ended = "Ended"
 done = "{name} is done"
 failed = "{name} failed"
 waiting = "{name} waits for you in the terminal"
+
+[approve]
+label = "Approve on the island"
+on = "On: approval cards show on the island. Leave one alone and you can still answer in the terminal."
+off = "Off: no approval or question cards on the island; answer in the terminal."
