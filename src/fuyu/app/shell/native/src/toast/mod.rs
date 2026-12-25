@@ -16,6 +16,16 @@ use std::{
 
 use text::{PreparedToast, TagTable, prepare, tag_of};
 
+pub fn shows_words_when_locked(id: &str) -> bool {
+    #[cfg(windows)]
+    return win::shows_words_when_locked(id);
+    #[cfg(target_os = "macos")]
+    {
+        let _ = id;
+        false
+    }
+}
+
 const DROP_PATIENCE: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -10,7 +10,8 @@ use std::{
 };
 
 use app_shell_core::arbiter::{banner::Banner, outlet::Errand};
-use app_shell_native::{Toast, ToastButton, ToastIdentity, ToastTold, Toasts};
+use app_shell_native::{Toast, ToastButton, ToastIdentity, ToastTold, Toasts, shows_words_when_locked};
+use app_system_machine::power;
 use futures::channel::mpsc::UnboundedSender;
 
 use crate::{
@@ -54,11 +55,29 @@ impl Post for Toasts {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Cover {
+    pub locked: bool,
+    pub hides: bool,
+}
+
+impl Cover {
+    fn now() -> Self {
+        let locked = power::is_locked().unwrap_or_else(|error| {
+            log::debug!("whether the screen is locked is not known: {error}");
+            false
+        });
+        Self { locked, hides: locked && !shows_words_when_locked(places::NAME) }
+    }
+}
+
+type Covered = Box<dyn Fn() -> Cover + Send + Sync>;
 type Titles = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
 pub struct Slips {
     post: Box<dyn Post>,
     titles: Titles,
+    covered: Covered,
     lang: Lang,
     picture: PathBuf,
     drawn: Once,
@@ -98,11 +117,11 @@ impl Slips {
         };
         let post = Toasts::open(identity, Arc::new(told));
         let titles = move |plugin: &str| engine.get()?.title_of(plugin, lang);
-        Self::with(Box::new(post), Box::new(titles), lang, picture)
+        Self::with(Box::new(post), Box::new(titles), Box::new(Cover::now), lang, picture)
     }
 
-    pub fn with(post: Box<dyn Post>, titles: Titles, lang: Lang, picture: PathBuf) -> Self {
-        Self { post, titles, lang, picture, drawn: Once::new(), sounding: Mutex::default(), refused: AtomicBool::new(false), over: AtomicBool::new(false) }
+    pub fn with(post: Box<dyn Post>, titles: Titles, covered: Covered, lang: Lang, picture: PathBuf) -> Self {
+        Self { post, titles, covered, lang, picture, drawn: Once::new(), sounding: Mutex::default(), refused: AtomicBool::new(false), over: AtomicBool::new(false) }
     }
 
     fn sounding(&self) -> MutexGuard<'_, HashSet<String>> {
@@ -122,20 +141,29 @@ impl Slips {
         });
     }
 
+    fn named(&self, banner: &Banner) -> Option<String> {
+        owner(&banner.plugin, &banner.id).and_then(|owner| (self.titles)(&owner)).filter(|name| !name.trim().is_empty())
+    }
+
     fn title(&self, banner: &Banner) -> String {
-        let named = owner(&banner.plugin, &banner.id).and_then(|owner| (self.titles)(&owner));
-        match named {
-            Some(name) if !name.is_empty() && !banner.title.contains(&name) => [name.as_str(), &banner.title].map(str::trim).into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(BETWEEN),
+        match self.named(banner) {
+            Some(name) if !banner.title.contains(&name) => [name.as_str(), &banner.title].map(str::trim).into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(BETWEEN),
             _ => banner.title.clone(),
         }
     }
 
     fn toast(&self, banner: &Banner) -> Toast {
         let id = packed(&banner.plugin, &banner.id);
-        let buttons = banner.buttons.iter().filter(|button| button.travels());
+        let cover = (self.covered)();
+        let buttons = banner.buttons.iter().filter(|button| button.travels() && !cover.locked);
+        let (title, body) = if cover.hides {
+            (self.named(banner).unwrap_or_else(|| Word::Reminder.text(self.lang).to_owned()), Word::OneReminder.text(self.lang).to_owned())
+        } else {
+            (self.title(banner), banner.body.clone())
+        };
         Toast {
-            title: self.title(banner),
-            body: banner.body.clone(),
+            title,
+            body,
             buttons: buttons.map(|button| ToastButton { action: button.action.clone(), label: button.label.clone() }).collect(),
             silent: self.sounding().contains(&id),
             id,
@@ -164,7 +192,8 @@ impl Slips {
             Errand::More { count, titles } => {
                 self.draw();
                 let title = Word::MoreWait.text(self.lang).replace("{}", &count.to_string());
-                self.post.show(Toast { id: MORE.to_owned(), title, body: titles.join(BETWEEN), buttons: Vec::new(), silent: true });
+                let body = if (self.covered)().hides { String::new() } else { titles.join(BETWEEN) };
+                self.post.show(Toast { id: MORE.to_owned(), title, body, buttons: Vec::new(), silent: true });
             }
             Errand::Close { plugin, id } => self.post.close(&packed(&plugin, &id)),
             Errand::CloseMore => self.post.close(MORE),

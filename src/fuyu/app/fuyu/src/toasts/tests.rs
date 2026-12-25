@@ -20,9 +20,13 @@ impl Post for Arc<Sent> {
 }
 
 fn slips(lang: Lang) -> (Slips, Arc<Sent>, tempfile::TempDir) {
+    under(lang, Cover::default())
+}
+
+fn under(lang: Lang, cover: Cover) -> (Slips, Arc<Sent>, tempfile::TempDir) {
     let (sent, folder) = (Arc::new(Sent::default()), tempfile::tempdir().unwrap());
     let titles = |plugin: &str| (plugin == "@a/tea").then(|| "Tea".to_owned());
-    let slips = Slips::with(Box::new(Arc::clone(&sent)), Box::new(titles), lang, folder.path().join("made").join("fuyu.png"));
+    let slips = Slips::with(Box::new(Arc::clone(&sent)), Box::new(titles), Box::new(move || cover), lang, folder.path().join("made").join("fuyu.png"));
     (slips, sent, folder)
 }
 
@@ -85,6 +89,22 @@ fn what_needs_care_is_left_to_the_island() {
     let shown = sent.0.lock().unwrap();
     assert_eq!(shown.len(), 1);
     assert_eq!(shown[0].buttons.iter().map(|button| button.action.as_str()).collect::<Vec<_>>(), ["go"]);
+}
+
+#[test]
+fn a_locked_screen_has_no_buttons_and_says_nothing_when_the_system_hides_it() {
+    let secret = || Banner { body: "code 1234".into(), buttons: vec![Button { action: "go".into(), label: "Copy 1234".into(), ..Button::default() }], ..banner("@a/tea", "1", "From Ann") };
+    let shown = |cover: Cover, errand: Errand| {
+        let (slips, sent, _folder) = under(Lang::En, cover);
+        slips.send(errand);
+        let shown = sent.0.lock().unwrap()[0].clone();
+        (shown.title, shown.body, shown.buttons.len())
+    };
+    let (open, hidden) = (Cover { locked: true, hides: false }, Cover { locked: true, hides: true });
+    assert_eq!(shown(open, Errand::Show(secret())), ("Tea · From Ann".into(), "code 1234".into(), 0));
+    assert_eq!(shown(hidden, Errand::Show(secret())), ("Tea".into(), "1 new reminder".into(), 0));
+    assert_eq!(shown(hidden, Errand::Show(Banner { plugin: "@a/other".into(), ..secret() })).0, "Reminder");
+    assert_eq!(shown(hidden, Errand::More { count: 4, titles: vec!["From Ann".into()] }), ("4 more reminders are waiting".into(), String::new(), 0));
 }
 
 #[test]

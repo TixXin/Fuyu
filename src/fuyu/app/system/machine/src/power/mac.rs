@@ -131,7 +131,7 @@ fn uses_battery() -> bool {
     }
 }
 
-fn session_locked() -> bool {
+pub(super) fn session_locked() -> bool {
     const KEY: &CStr = c"CGSSessionScreenIsLocked";
     unsafe {
         let session = CGSessionCopyCurrentDictionary();

@@ -36,6 +36,13 @@ pub enum Change {
     Source,
 }
 
+pub fn is_locked() -> Result<bool> {
+    #[cfg(windows)]
+    return win::session_locked();
+    #[cfg(target_os = "macos")]
+    return Ok(mac::session_locked());
+}
+
 pub type Report = Box<dyn Fn(Change) + Send + Sync>;
 
 pub trait Session: Send + Sync {

@@ -24,5 +24,5 @@ pub use screen::{Pixels, Point, Screen, Spot, nearest};
 pub use shape::Outline;
 pub use system::{Panel, Signals, comfort, covered, cursor, front, front_spot, in_dock, left_button_down, screens, shift_down, taskbars, to_front};
 pub use taskbar::{Taskbar, TaskbarPart};
-pub use toast::{Toast, ToastButton, ToastIdentity, ToastTold, Toasts};
+pub use toast::{Toast, ToastButton, ToastIdentity, ToastTold, Toasts, shows_words_when_locked};
 pub use tray::{Icon, Row, Tray, TrayTold};

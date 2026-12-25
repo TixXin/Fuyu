@@ -403,3 +403,15 @@ fn real_system_toast_when_opted_in() {
     thread::sleep(Duration::from_secs(2));
     toasts.finish(Duration::from_secs(2));
 }
+
+#[cfg(windows)]
+#[test]
+fn words_stay_off_the_lock_screen_when_any_of_the_three_settings_says_so() {
+    use super::win::nobody_minds;
+    assert!(nobody_minds([None; 3]) && nobody_minds([Some(1); 3]));
+    for off in 0..3 {
+        let mut settings = [None, Some(1), None];
+        settings[off] = Some(0);
+        assert!(!nobody_minds(settings), "{off}");
+    }
+}

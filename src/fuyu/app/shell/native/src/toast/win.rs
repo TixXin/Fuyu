@@ -6,7 +6,7 @@ use windows::{
     UI::Notifications::{NotificationSetting, ToastActivatedEventArgs, ToastFailedEventArgs, ToastNotification, ToastNotificationManager},
     Win32::System::{
         Registry::{
-            HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ, RRF_NOEXPAND, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ,
+            HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ, RRF_NOEXPAND, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ,
             RegCloseKey, RegCreateKeyExW, RegGetValueW, RegSetValueExW,
         },
         WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize},
@@ -21,6 +21,8 @@ use super::{
 
 const GROUP: &str = "fuyu";
 const MAX_KEPT: usize = 32;
+const SETTINGS: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
+const PUSH: &str = r"Software\Microsoft\Windows\CurrentVersion\PushNotifications";
 
 struct WinRtApartment {
     initialized: bool,
@@ -115,6 +117,24 @@ fn ensure_aumid_registered(identity: &ToastIdentity) {
     if need_icon && let Some(icon) = icon.as_deref() {
         write_reg_string(key.0, w!("IconUri"), icon);
     }
+}
+
+fn read_reg_number(subkey: &str, name: PCWSTR) -> Option<u32> {
+    let mut value = 0u32;
+    let mut size = size_of::<u32>() as u32;
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(subkey), name, RRF_RT_REG_DWORD, None, Some((&raw mut value).cast()), Some(&mut size)) }.ok().ok()?;
+    Some(value)
+}
+
+pub(super) fn shows_words_when_locked(id: &str) -> bool {
+    let ours = valid_aumid(id).then(|| read_reg_number(&format!(r"{SETTINGS}\{id}"), w!("AllowToastsAboveLock"))).flatten();
+    let all = read_reg_number(SETTINGS, w!("NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK"));
+    let push = read_reg_number(PUSH, w!("LockScreenToastEnabled"));
+    nobody_minds([ours, all, push])
+}
+
+pub(super) fn nobody_minds(settings: [Option<u32>; 3]) -> bool {
+    !settings.contains(&Some(0))
 }
 
 fn allowed(setting: windows::core::Result<NotificationSetting>) -> bool {

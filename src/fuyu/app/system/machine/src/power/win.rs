@@ -70,7 +70,7 @@ pub struct System {
     pub messages: Arc<Messages>,
 }
 
-fn session_locked() -> Result<bool> {
+pub(super) fn session_locked() -> Result<bool> {
     let mut buffer = PWSTR::null();
     let mut bytes = 0u32;
     unsafe {

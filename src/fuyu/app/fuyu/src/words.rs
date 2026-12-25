@@ -50,6 +50,8 @@ words! {
     NoFolder: "找不到放数据的文件夹，浮屿打不开。", "Fuyu cannot open because there is no folder for its data.";
     Reopened: "浮屿刚才崩了，已经重新打开", "Fuyu crashed and has reopened";
     Later: "5 分钟后再提醒", "Remind me in 5 minutes";
+    Reminder: "提醒", "Reminder";
+    OneReminder: "有一条新提醒", "1 new reminder";
     MoreWait: "还有 {} 条未处理的提醒", "{} more reminders are waiting";
     Install: "要装插件「{}」吗？", "Install the plugin “{}”?";
     Replace: "要换掉已装的「{}」吗？", "Replace the installed “{}”?";
