@@ -341,6 +341,13 @@ fn a_clipboard_too_large_to_fill_is_said_and_nothing_is_copied() {
 }
 
 #[test]
+fn a_text_that_repeats_the_clipboard_is_measured_filled_in() {
+    let (world, mut fake) = use_text("{clipboard}{clipboard}", "a".repeat(3 << 19));
+    assert!(copied(&world).is_none());
+    assert!(shown(&mut fake).contains("太长了"));
+}
+
+#[test]
 fn a_text_that_only_names_the_variable_does_not_read_the_clipboard() {
     let (world, _) = use_text("{{clipboard}}", "a".repeat(8 << 20));
     assert_eq!(copied(&world).as_deref(), Some("{clipboard}"));
@@ -365,8 +372,10 @@ fn what_could_not_be_saved_is_tried_again() {
     add_phrase(&mut fake, 1, "a", "1");
     assert!(shown(&mut fake).contains("稍后会再试"));
     assert!(world.kept().is_empty());
+    assert_eq!(world.timer.set_for("save"), Some(5_000));
     ring(&mut fake);
     assert!(world.kept().is_empty());
+    assert_eq!(world.timer.set_for("save"), Some(10_000));
     world.broken.writes.store(false, Ordering::SeqCst);
     ring(&mut fake);
     assert!(world.kept().keys().any(|key| key.starts_with("p:")));
