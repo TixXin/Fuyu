@@ -146,6 +146,21 @@ fn a_background_wezterm_tab_is_activated() {
 }
 
 #[test]
+fn on_a_mac_a_wezterm_command_that_is_only_on_the_path_is_used() {
+    let world = World::new("macos");
+    let mut shown = window(1, 60, "wezterm-gui", "some other tab");
+    shown.app.as_mut().expect("an app").path = "/Applications/WezTerm.app".to_string();
+    world.shows([shown]);
+    world.runs(&[(100, "claude"), (90, "zsh"), (60, "wezterm-gui")]);
+    lock(&world.machine.found).insert("wezterm".to_string(), "/opt/homebrew/bin/wezterm".to_string());
+    world.says("/opt/homebrew/bin/wezterm cli list", r#"[{"pane_id":3,"title":"✳ Fix it"}]"#);
+    world.says("/opt/homebrew/bin/wezterm cli activate-pane --pane-id 3", "");
+    let landed = world.jump(with_host(goto("claudeCode", "s", "E:/app", "Fix it"), &[100, 90], &[("WEZTERM_PANE", "3")]));
+    assert_eq!(landed.reach, Reach::Session);
+    assert!(world.ran().iter().any(|line| line == "/opt/homebrew/bin/wezterm cli activate-pane --pane-id 3"), "{:?}", world.ran());
+}
+
+#[test]
 fn wezterm_is_only_asked_through_a_program_that_is_running_or_installed() {
     let world = World::windows();
     let env = [("WEZTERM_PANE", "3"), ("WEZTERM_EXECUTABLE", "C:/repo/wezterm-gui.exe")];

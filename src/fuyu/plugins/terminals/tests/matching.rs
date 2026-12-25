@@ -187,6 +187,8 @@ fn panes_are_told_by_their_id_terminal_or_title() {
     assert_eq!(wezterm_cli(Some(r"C:\w\wezterm-gui.exe"), "windows").as_deref(), Some("C:/w/wezterm.exe"));
     assert_eq!(wezterm_cli(Some("/A/WezTerm.app/x/wezterm-gui"), "macos").as_deref(), Some("/A/WezTerm.app/x/wezterm"));
     assert_eq!(wezterm_cli(None, "windows"), None);
+    let inside = "/Applications/WezTerm.app/Contents/MacOS/wezterm";
+    assert_eq!(wezterm_cli(Some("/Applications/WezTerm.app"), "macos").as_deref(), Some(inside));
 }
 
 #[test]

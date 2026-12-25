@@ -44,11 +44,23 @@ pub fn wezterm_pane(list: &str, pane: Option<&str>, tty: Option<&str>, title: &s
     only_tab_titled(panes.iter().map(|one| one.title.as_str()), title).map(|at| panes[at].pane_id)
 }
 
+fn is_bundle(path: &str, system: &str) -> bool {
+    system == "macos" && path.trim_end_matches('/').ends_with(".app")
+}
+
 pub fn wezterm_cli(gui: Option<&str>, system: &str) -> Option<String> {
     let path = gui.filter(|path| !path.is_empty())?.replace('\\', "/");
+    if is_bundle(&path, system) {
+        return Some(format!("{}/Contents/MacOS/wezterm", path.trim_end_matches('/')));
+    }
     let (folder, _) = path.rsplit_once('/')?;
     let file = if system == "macos" { "wezterm" } else { "wezterm.exe" };
     Some(format!("{folder}/{file}"))
+}
+
+async fn listed(process: &dyn Process, cli: String) -> Option<(String, String)> {
+    let list = output(process, &cli, &["cli", "list", "--format", "json"]).await?;
+    Some((cli, list))
 }
 
 pub async fn wezterm_activate(
@@ -59,15 +71,19 @@ pub async fn wezterm_activate(
     tty: Option<&str>,
     title: &str,
 ) -> bool {
-    let cli = match wezterm_cli(gui, system) {
-        Some(cli) => cli,
-        None => {
-            let found = process.which(Caller::default(), Which { name: "wezterm".to_string() }).await;
-            let Some(cli) = found.ok().flatten() else { return false };
-            cli
-        }
+    let beside = wezterm_cli(gui, system);
+    let may_look = beside.is_none() || gui.is_some_and(|gui| is_bundle(gui, system));
+    let mut asked = match beside {
+        Some(cli) => listed(process, cli).await,
+        None => None,
     };
-    let Some(list) = output(process, &cli, &["cli", "list", "--format", "json"]).await else { return false };
+    if asked.is_none() && may_look {
+        let on_path = process.which(Caller::default(), Which { name: "wezterm".to_string() }).await;
+        if let Some(cli) = on_path.ok().flatten() {
+            asked = listed(process, cli).await;
+        }
+    }
+    let Some((cli, list)) = asked else { return false };
     let Some(pane) = wezterm_pane(&list, env.get("WEZTERM_PANE").map(String::as_str), tty, title) else {
         return false;
     };
