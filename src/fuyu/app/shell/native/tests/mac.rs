@@ -9,7 +9,7 @@ use std::{
     rc::Rc,
 };
 
-use app_shell_native::{Kind, Moment, Outline, Panel, Pixels, Point, Reason, Signals, cursor, left_button_down, screens};
+use app_shell_native::{Kind, Moment, Outline, Panel, Pixels, Point, Reason, Signals, comfort, cursor, left_button_down, screens};
 use objc2::{
     ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::Retained,
@@ -17,8 +17,8 @@ use objc2::{
     sel,
 };
 use objc2_app_kit::{
-    NSApplicationActivationPolicy, NSBackingStoreType, NSColorSpace, NSEvent, NSPanel, NSPopUpMenuWindowLevel, NSResponder, NSScreen, NSView, NSWindow,
-    NSWindowDidChangeBackingPropertiesNotification, NSWindowStyleMask, NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification,
+    NSApplicationActivationPolicy, NSBackingStoreType, NSColorSpace, NSEvent, NSPanel, NSPopUpMenuWindowLevel, NSResponder, NSScreen, NSSystemColorsDidChangeNotification, NSView, NSWindow,
+    NSWindowDidChangeBackingPropertiesNotification, NSWindowStyleMask, NSWorkspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, NSWorkspaceActiveSpaceDidChangeNotification,
     NSWorkspaceWillPowerOffNotification,
 };
 use objc2_foundation::{NSNotificationCenter, NSPoint, NSRect, NSSize};
@@ -302,12 +302,33 @@ fn a_space_change_tells_front_before_space() {
     assert_eq!(*heard.borrow(), [Moment::FrontChanged, Moment::SpaceChanged]);
 }
 
+fn the_accent_colour_of_the_system_can_be_read() {
+    let accent = comfort().accent.expect("a Mac always has one");
+    assert!(accent <= 0xFF_FFFF, "{accent:#x}");
+}
+
+fn other_colours_and_other_comforts_of_the_system_are_told_at_once() {
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let ears = Rc::clone(&heard);
+    let signals = Signals::listen(Rc::new(move |moment| ears.borrow_mut().push(moment))).expect("this is the main thread");
+    unsafe { NSNotificationCenter::defaultCenter().postNotificationName_object(NSSystemColorsDidChangeNotification, None) };
+    assert_eq!(*heard.borrow(), [Moment::ComfortChanged]);
+    unsafe { NSWorkspace::sharedWorkspace().notificationCenter().postNotificationName_object(NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, None) };
+    let told = heard.borrow().len();
+    assert!(told > 1 && heard.borrow().iter().all(|moment| *moment == Moment::ComfortChanged), "{:?}", heard.borrow());
+    drop(signals);
+    unsafe { NSNotificationCenter::defaultCenter().postNotificationName_object(NSSystemColorsDidChangeNotification, None) };
+    assert_eq!(heard.borrow().len(), told, "nobody listens any more");
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn main() -> i32 {
     keyboard::application().setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
     stand_in_for_the_user();
-    let tests: [(&str, fn()); 23] = [
+    let tests: [(&str, fn()); 25] = [
         ("pop_ups_and_pins_stay_on_their_own_level", pop_ups_and_pins_stay_on_their_own_level),
+        ("the_accent_colour_of_the_system_can_be_read", the_accent_colour_of_the_system_can_be_read),
+        ("other_colours_and_other_comforts_of_the_system_are_told_at_once", other_colours_and_other_comforts_of_the_system_are_told_at_once),
         ("a_panel_beside_the_menu_bar_is_not_pushed_below_it", a_panel_beside_the_menu_bar_is_not_pushed_below_it),
         ("a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen", a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen),
         ("a_view_hears_when_the_shape_grows_under_the_pointer_and_shrinks_away_from_it", a_view_hears_when_the_shape_grows_under_the_pointer_and_shrinks_away_from_it),

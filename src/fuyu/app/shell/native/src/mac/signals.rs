@@ -8,7 +8,7 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSApplicationDidBecomeActiveNotification, NSApplicationDidChangeScreenParametersNotification,
-    NSApplicationDidResignActiveNotification, NSApplicationWillTerminateNotification, NSEvent, NSEventMask, NSEventType, NSNormalWindowLevel, NSWorkspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, NSWorkspaceActiveSpaceDidChangeNotification,
+    NSApplicationDidResignActiveNotification, NSApplicationWillTerminateNotification, NSEvent, NSEventMask, NSEventType, NSNormalWindowLevel, NSSystemColorsDidChangeNotification, NSWorkspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, NSWorkspaceActiveSpaceDidChangeNotification,
     NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidWakeNotification, NSWorkspaceWillPowerOffNotification,
 };
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName, NSPoint};
@@ -152,6 +152,7 @@ impl Signals {
                 Watch::on(&usual, NSApplicationDidResignActiveNotification, None, || log::info!("no longer in front")),
                 watch(&usual, NSApplicationDidChangeScreenParametersNotification, Moment::ScreensChanged),
                 watch(&usual, NSApplicationWillTerminateNotification, Moment::SessionOver),
+                watch(&usual, NSSystemColorsDidChangeNotification, Moment::ComfortChanged),
                 watch(&shared, NSWorkspaceDidWakeNotification, Moment::Resumed),
                 Watch::on(&shared, NSWorkspaceActiveSpaceDidChangeNotification, None, move || {
                     space_told(Moment::FrontChanged);
