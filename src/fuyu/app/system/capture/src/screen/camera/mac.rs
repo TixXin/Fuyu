@@ -1,9 +1,23 @@
+#[path = "mac/compose.rs"]
+mod compose;
+#[path = "mac/controls.rs"]
+mod controls;
+#[path = "mac/sck.rs"]
+mod sck;
+
+#[cfg(test)]
+#[path = "mac/tests.rs"]
+mod tests;
+
 use std::ffi::c_void;
 
 use app_system_base::{Error, Result};
 use fuyu_system_capture::screen::{Display, Rect};
 
-use super::{Camera, Picture, System, mac, shot::overlap};
+use super::{
+    Camera, Picture, System,
+    mac::{self, CGRect, rect_from_cg},
+};
 
 const ON_SCREEN: u32 = 1;
 const INCLUDING_WINDOW: u32 = 1 << 3;
@@ -12,24 +26,21 @@ const IGNORE_FRAMING: u32 = 1;
 const BEST_RESOLUTION: u32 = 1 << 3;
 const RGBA_PREMULTIPLIED_BIG: u32 = 1 | (4 << 12);
 const INT64: isize = 4;
+const FLOAT64: isize = 6;
+const MIN_WINDOW_SIDE: i32 = 8;
 
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-struct CGRect {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-}
-
-type Ref = *const c_void;
+pub(super) type Ref = *const c_void;
 
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     static kCGWindowNumber: Ref;
+    static kCGWindowOwnerPID: Ref;
     static kCGWindowLayer: Ref;
     static kCGWindowBounds: Ref;
     static kCGWindowSharingState: Ref;
+    static kCGWindowAlpha: Ref;
+    static kCGWindowIsOnscreen: Ref;
+    static kCGColorSpaceSRGB: Ref;
     static CGRectNull: CGRect;
     fn CGPreflightScreenCaptureAccess() -> bool;
     fn CGWindowListCreateImage(area: CGRect, list: u32, window: u32, image: u32) -> Ref;
@@ -37,6 +48,7 @@ unsafe extern "C" {
     fn CGRectMakeWithDictionaryRepresentation(dictionary: Ref, rect: *mut CGRect) -> bool;
     fn CGImageGetWidth(image: Ref) -> usize;
     fn CGImageGetHeight(image: Ref) -> usize;
+    fn CGColorSpaceCreateWithName(name: Ref) -> Ref;
     fn CGColorSpaceCreateDeviceRGB() -> Ref;
     fn CGBitmapContextCreate(
         data: *mut c_void,
@@ -52,14 +64,24 @@ unsafe extern "C" {
 
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
+    fn CFRetain(object: Ref) -> Ref;
     fn CFRelease(object: Ref);
+    fn CFGetTypeID(object: Ref) -> usize;
     fn CFArrayGetCount(array: Ref) -> isize;
     fn CFArrayGetValueAtIndex(array: Ref, index: isize) -> Ref;
     fn CFDictionaryGetValue(dictionary: Ref, key: Ref) -> Ref;
     fn CFNumberGetValue(number: Ref, kind: isize, value: *mut c_void) -> bool;
+    fn CFBooleanGetTypeID() -> usize;
+    fn CFBooleanGetValue(boolean: Ref) -> u8;
 }
 
-struct Owned(Ref);
+pub(super) struct Owned(pub Ref);
+
+impl Owned {
+    pub fn retain(object: Ref) -> Option<Self> {
+        (!object.is_null()).then(|| Self(unsafe { CFRetain(object) }))
+    }
+}
 
 impl Drop for Owned {
     fn drop(&mut self) {
@@ -79,26 +101,42 @@ fn allowed() -> Result<()> {
     ))
 }
 
-fn scale_at(displays: &[Display], area: Rect) -> f64 {
-    let found = displays
-        .iter()
-        .find(|display| overlap(display.bounds, area).is_some());
-    found
-        .map_or(1.0, |display| f64::from(display.scale))
-        .max(1.0)
+fn srgb_space() -> Owned {
+    let name = unsafe { kCGColorSpaceSRGB };
+    let named = if name.is_null() {
+        std::ptr::null()
+    } else {
+        unsafe { CGColorSpaceCreateWithName(name) }
+    };
+    Owned(if named.is_null() {
+        unsafe { CGColorSpaceCreateDeviceRGB() }
+    } else {
+        named
+    })
 }
 
-fn image(area: CGRect, list: u32, window: u32, options: u32) -> Result<Picture> {
-    let image = Owned(unsafe { CGWindowListCreateImage(area, list, window, options) });
-    if image.0.is_null() {
+pub(super) fn draw_cg_image(
+    image: Ref,
+    target: Option<(u32, u32)>,
+    opaque: bool,
+) -> Result<Picture> {
+    if image.is_null() {
         return Err(Error::failed("the screen could not be read"));
     }
-    let (width, height) = unsafe { (CGImageGetWidth(image.0), CGImageGetHeight(image.0)) };
-    if width == 0 || height == 0 {
+    let (raw_w, raw_h) = unsafe { (CGImageGetWidth(image), CGImageGetHeight(image)) };
+    if raw_w == 0 || raw_h == 0 {
         return Err(Error::failed("the screen could not be read"));
     }
-    let mut rgba = vec![0u8; width * height * 4];
-    let space = Owned(unsafe { CGColorSpaceCreateDeviceRGB() });
+    let (width, height) = match target {
+        Some((w, h)) if w > 0 && h > 0 => (w as usize, h as usize),
+        _ => (raw_w, raw_h),
+    };
+    let mut rgba = if opaque {
+        [0u8, 0, 0, 255].repeat(width * height)
+    } else {
+        vec![0u8; width * height * 4]
+    };
+    let space = srgb_space();
     let context = Owned(unsafe {
         CGBitmapContextCreate(
             rgba.as_mut_ptr().cast(),
@@ -119,8 +157,13 @@ fn image(area: CGRect, list: u32, window: u32, options: u32) -> Result<Picture> 
         width: width as f64,
         height: height as f64,
     };
-    unsafe { CGContextDrawImage(context.0, whole, image.0) };
+    unsafe { CGContextDrawImage(context.0, whole, image) };
     drop(context);
+    if opaque {
+        compose::make_opaque(&mut rgba);
+    } else {
+        compose::unpremultiply_rgba(&mut rgba);
+    }
     Ok(Picture {
         width: width as u32,
         height: height as u32,
@@ -128,16 +171,28 @@ fn image(area: CGRect, list: u32, window: u32, options: u32) -> Result<Picture> 
     })
 }
 
-fn points(area: Rect, scale: f64) -> CGRect {
-    CGRect {
-        x: f64::from(area.x) / scale,
-        y: f64::from(area.y) / scale,
-        width: f64::from(area.width) / scale,
-        height: f64::from(area.height) / scale,
-    }
+fn cg_capture_slice(area: Rect, size: (u32, u32)) -> Result<Picture> {
+    let cg = CGRect {
+        x: f64::from(area.x),
+        y: f64::from(area.y),
+        width: f64::from(area.width),
+        height: f64::from(area.height),
+    };
+    let image = Owned(unsafe { CGWindowListCreateImage(cg, ON_SCREEN, 0, BEST_RESOLUTION) });
+    draw_cg_image(image.0, Some(size), true)
 }
 
-fn number(dictionary: Ref, key: Ref) -> Option<i64> {
+pub(super) struct WindowEntry {
+    pub id: u32,
+    pub pid: i32,
+    pub layer: i64,
+    pub sharing: i64,
+    pub alpha: f64,
+    pub on_screen: bool,
+    pub area: CGRect,
+}
+
+pub(super) fn number_i64(dictionary: Ref, key: Ref) -> Option<i64> {
     let value = unsafe { CFDictionaryGetValue(dictionary, key) };
     if value.is_null() {
         return None;
@@ -146,7 +201,24 @@ fn number(dictionary: Ref, key: Ref) -> Option<i64> {
     unsafe { CFNumberGetValue(value, INT64, (&raw mut found).cast()) }.then_some(found)
 }
 
-fn shown(list: u32, window: u32) -> Vec<(u32, i64, i64, CGRect)> {
+pub(super) fn number_f64(dictionary: Ref, key: Ref) -> Option<f64> {
+    let value = unsafe { CFDictionaryGetValue(dictionary, key) };
+    if value.is_null() {
+        return None;
+    }
+    let mut found = 0.0f64;
+    unsafe { CFNumberGetValue(value, FLOAT64, (&raw mut found).cast()) }.then_some(found)
+}
+
+fn boolean(dictionary: Ref, key: Ref) -> Option<bool> {
+    let value = unsafe { CFDictionaryGetValue(dictionary, key) };
+    if value.is_null() || unsafe { CFGetTypeID(value) != CFBooleanGetTypeID() } {
+        return None;
+    }
+    Some(unsafe { CFBooleanGetValue(value) != 0 })
+}
+
+pub(super) fn window_entries(list: u32, window: u32) -> Vec<WindowEntry> {
     let array = Owned(unsafe { CGWindowListCopyWindowInfo(list, window) });
     if array.0.is_null() {
         return Vec::new();
@@ -155,91 +227,114 @@ fn shown(list: u32, window: u32) -> Vec<(u32, i64, i64, CGRect)> {
     (0..count)
         .filter_map(|index| {
             let entry = unsafe { CFArrayGetValueAtIndex(array.0, index) };
-            let id = u32::try_from(number(entry, unsafe { kCGWindowNumber })?).ok()?;
-            let layer = number(entry, unsafe { kCGWindowLayer })?;
-            let sharing = number(entry, unsafe { kCGWindowSharingState }).unwrap_or(1);
+            let id = u32::try_from(number_i64(entry, unsafe { kCGWindowNumber })?).ok()?;
+            let pid =
+                i32::try_from(number_i64(entry, unsafe { kCGWindowOwnerPID }).unwrap_or(0)).ok()?;
+            let layer = number_i64(entry, unsafe { kCGWindowLayer })?;
+            let sharing = number_i64(entry, unsafe { kCGWindowSharingState }).unwrap_or(1);
+            let alpha = number_f64(entry, unsafe { kCGWindowAlpha }).unwrap_or(1.0);
+            let on_screen = boolean(entry, unsafe { kCGWindowIsOnscreen }).unwrap_or(false);
             let bounds = unsafe { CFDictionaryGetValue(entry, kCGWindowBounds) };
             let mut area = CGRect::default();
             let read = !bounds.is_null()
                 && unsafe { CGRectMakeWithDictionaryRepresentation(bounds, &mut area) };
-            read.then_some((id, layer, sharing, area))
+            read.then_some(WindowEntry {
+                id,
+                pid,
+                layer,
+                sharing,
+                alpha,
+                on_screen,
+                area,
+            })
         })
         .collect()
 }
 
-fn pixels(area: CGRect, displays: &[Display]) -> Option<Rect> {
-    let inside = |display: &&Display| {
-        let scale = f64::from(display.scale).max(1.0);
-        let middle = (
-            (area.x + area.width / 2.0) * scale,
-            (area.y + area.height / 2.0) * scale,
-        );
-        let bounds = display.bounds;
-        middle.0 >= f64::from(bounds.x)
-            && middle.0 < f64::from(bounds.x + bounds.width)
-            && middle.1 >= f64::from(bounds.y)
-            && middle.1 < f64::from(bounds.y + bounds.height)
-    };
-    let scale = displays
-        .iter()
-        .find(inside)
-        .map_or(1.0, |display| f64::from(display.scale).max(1.0));
-    let whole = |value: f64| (value * scale).round() as i32;
-    let found = Rect {
-        x: whole(area.x),
-        y: whole(area.y),
-        width: whole(area.width),
-        height: whole(area.height),
-    };
-    (found.width > 0 && found.height > 0).then_some(found)
+fn scale_for_window(bounds: Rect, displays: &[Display]) -> f64 {
+    compose::best_scale(bounds, displays)
+}
+
+fn capture_planned(plan: &compose::RegionPlan) -> Result<Picture> {
+    if let Some(patches) = sck::capture_slices(&plan.slices) {
+        return compose::finish_region(plan, patches);
+    }
+    let mut patches = Vec::with_capacity(plan.slices.len());
+    for slice in &plan.slices {
+        let sampled = cg_capture_slice(slice.sample_rect, slice.sample_pixels)?;
+        let cut = compose::crop_slice(slice, sampled)?;
+        patches.push((slice.canvas_pos, cut));
+    }
+    compose::finish_region(plan, patches)
 }
 
 impl Camera for System {
     fn region(&self, area: Rect) -> Result<Picture> {
+        let displays = mac::displays();
+        let plan = compose::plan_region(area, &displays)?;
         allowed()?;
-        let area = points(area, scale_at(&mac::displays(), area));
-        image(area, ON_SCREEN, 0, BEST_RESOLUTION)
+        capture_planned(&plan)
     }
 
     fn display(&self, display: &Display) -> Result<Picture> {
-        self.region(display.bounds)
+        let plan = compose::plan_region(display.bounds, std::slice::from_ref(display))?;
+        allowed()?;
+        capture_planned(&plan)
     }
 
     fn window(&self, window: &str) -> Result<(Rect, Picture)> {
         let id: u32 = window
             .parse()
             .map_err(|_| Error::invalid("not a window id"))?;
-        allowed()?;
-        let found = shown(INCLUDING_WINDOW, id)
+        if id == 0 {
+            return Err(Error::gone("the window is closed"));
+        }
+        let entry = window_entries(INCLUDING_WINDOW, id)
             .into_iter()
-            .find(|entry| entry.0 == id)
-            .and_then(|entry| pixels(entry.3, &mac::displays()))
+            .find(|entry| entry.id == id)
             .ok_or_else(|| Error::gone("the window is closed"))?;
-        let picture = image(
-            unsafe { CGRectNull },
-            INCLUDING_WINDOW,
-            id,
-            IGNORE_FRAMING | BEST_RESOLUTION,
-        )?;
-        let area = Rect {
-            width: picture.width as i32,
-            height: picture.height as i32,
-            ..found
-        };
-        Ok((area, picture))
+        let bounds = rect_from_cg(entry.area);
+        if bounds.width <= 0 || bounds.height <= 0 {
+            return Err(Error::gone("the window is closed"));
+        }
+        if entry.sharing == 0 {
+            return Err(Error::failed("this window cannot be captured"));
+        }
+        if !entry.on_screen {
+            return Err(Error::failed("the window is minimized or hidden"));
+        }
+        allowed()?;
+        let displays = mac::displays();
+        let scale = scale_for_window(bounds, &displays);
+        if let Some((area, picture)) = sck::capture_window(id, scale) {
+            return Ok((area.unwrap_or(bounds), picture));
+        }
+        let image = Owned(unsafe {
+            CGWindowListCreateImage(
+                CGRectNull,
+                INCLUDING_WINDOW,
+                id,
+                IGNORE_FRAMING | BEST_RESOLUTION,
+            )
+        });
+        let picture = draw_cg_image(image.0, None, false)
+            .map_err(|_| Error::failed("this window cannot be captured"))?;
+        Ok((bounds, picture))
     }
 
     fn windows(&self) -> Result<Vec<(String, Rect)>> {
-        allowed()?;
-        let displays = mac::displays();
-        Ok(shown(ON_SCREEN | WITHOUT_DESKTOP, 0)
+        Ok(window_entries(ON_SCREEN | WITHOUT_DESKTOP, 0)
             .into_iter()
-            .filter(|entry| entry.1 == 0 && entry.2 != 0)
-            .filter_map(|entry| Some((entry.0.to_string(), pixels(entry.3, &displays)?)))
+            .filter(|entry| entry.layer == 0 && entry.sharing != 0 && entry.alpha > 0.0)
+            .filter_map(|entry| {
+                let bounds = rect_from_cg(entry.area);
+                (bounds.width >= MIN_WINDOW_SIDE && bounds.height >= MIN_WINDOW_SIDE)
+                    .then(|| (entry.id.to_string(), bounds))
+            })
             .collect())
     }
 
-    fn parts(&self, _: &str, _: usize) -> Vec<Rect> {
-        Vec::new()
+    fn parts(&self, window: &str, limit: usize) -> Vec<Rect> {
+        controls::parts(window, limit)
     }
 }
