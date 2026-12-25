@@ -78,8 +78,7 @@ pub struct State {
 
 pub struct Machine {
     store: Store<State>,
-    linker: Linker<State>,
-    module: Module,
+    init: Option<(Linker<State>, Module)>,
     calls: Option<Calls>,
 }
 
@@ -239,17 +238,19 @@ impl Machine {
             .map_err(|error| Gone::while_loading(&error))?;
         Ok(Self {
             store,
-            linker,
-            module,
+            init: Some((linker, module)),
             calls: None,
         })
     }
 
     pub fn begin(&mut self) -> Result<(), Gone> {
+        let (linker, module) = self
+            .init
+            .take()
+            .ok_or_else(|| Gone::new(Why::Load, "the plugin was already begun"))?;
         let store = &mut self.store;
-        let instance = self
-            .linker
-            .instantiate_and_start(&mut *store, &self.module)
+        let instance = linker
+            .instantiate_and_start(&mut *store, &module)
             .map_err(|error| Gone::while_loading(&error))?;
         if let Ok(begin) = instance.get_typed_func::<(), ()>(&*store, "_initialize")
             && let Err(error) = begin.call(&mut *store, ())
@@ -322,5 +323,9 @@ impl Machine {
 
     pub fn take_lines(&mut self) -> Vec<String> {
         self.store.data_mut().wasi.take_lines()
+    }
+
+    pub fn finish_lines(&mut self) -> Vec<String> {
+        self.store.data_mut().wasi.finish_lines()
     }
 }

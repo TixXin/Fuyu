@@ -142,6 +142,25 @@ fn frames(path: &Path) -> Result<VecDeque<Frame>> {
     Ok(frames)
 }
 
+fn join_pieces(mut pieces: Vec<Vec<u8>>) -> Vec<u8> {
+    if pieces.len() <= 1 {
+        return pieces.pop().unwrap_or_default();
+    }
+    let mut joined = vec![b'['];
+    for (index, piece) in pieces.into_iter().enumerate() {
+        let inner = piece
+            .strip_prefix(b"[")
+            .and_then(|rest| rest.strip_suffix(b"]"))
+            .unwrap_or(&piece);
+        if index > 0 && !inner.is_empty() {
+            joined.push(b',');
+        }
+        joined.extend_from_slice(inner);
+    }
+    joined.push(b']');
+    joined
+}
+
 pub fn replay(path: &Path) -> std::result::Result<Replayed, String> {
     let mut frames = frames(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let load: Load = frames
@@ -167,7 +186,7 @@ pub fn replay(path: &Path) -> std::result::Result<Replayed, String> {
         }
     };
     if let Err(gone) = machine.begin() {
-        replayed.lines = machine.take_lines();
+        replayed.lines = machine.finish_lines();
         replayed.now = Some(said(&gone));
         return Ok(replayed);
     }
@@ -175,7 +194,7 @@ pub fn replay(path: &Path) -> std::result::Result<Replayed, String> {
         let answer = machine.turn(turn.copy, &turn.bytes);
         replayed.lines.extend(machine.take_lines());
         match answer {
-            Ok(pieces) => replayed.turns.push((turn.bytes, pieces.concat())),
+            Ok(pieces) => replayed.turns.push((turn.bytes, join_pieces(pieces))),
             Err(gone) => {
                 replayed.turns.push((turn.bytes, Vec::new()));
                 replayed.now = Some(said(&gone));
@@ -183,6 +202,7 @@ pub fn replay(path: &Path) -> std::result::Result<Replayed, String> {
             }
         }
     }
+    replayed.lines.extend(machine.finish_lines());
     if matches!(machine.tape(), Tape::Playing(left) if left.iter().any(|frame| frame.op != GONE)) {
         return Err(format!(
             "after {} turns the replay went another way than the recording",

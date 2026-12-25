@@ -3,6 +3,7 @@ mod files;
 #[cfg(not(windows))]
 mod mac;
 mod machine;
+mod output;
 mod places;
 mod seat;
 mod stop;

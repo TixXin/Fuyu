@@ -1,3 +1,4 @@
+mod last_words;
 mod plugins;
 
 use std::{

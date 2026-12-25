@@ -49,6 +49,7 @@ struct Shared {
     dying: Arc<Dying>,
     stops: AtomicU64,
     sweeping: AtomicBool,
+    retrying: AtomicBool,
     next: AtomicU32,
     guarded: AtomicBool,
     leaving: AtomicBool,
@@ -178,6 +179,9 @@ impl Shared {
     }
 
     fn guard_again(&self) {
+        if self.retrying.swap(true, Ordering::SeqCst) {
+            return;
+        }
         let recent = {
             let mut losses = lock(&self.losses);
             losses.retain(|at| at.elapsed() < PROBATION);
@@ -188,20 +192,21 @@ impl Shared {
         let me = self.me.clone();
         let again = move || {
             std::thread::sleep(pause);
-            if let Some(shared) = me
-                .upgrade()
-                .filter(|shared| shared.guarded.load(Ordering::SeqCst))
+            let Some(shared) = me.upgrade() else { return };
+            shared.retrying.store(false, Ordering::SeqCst);
+            if shared.guarded.load(Ordering::SeqCst)
                 && let Err(error) = shared.lane(&Key::Official)
             {
                 (shared.options.note)(format!("the plugin process does not start: {error}"));
                 shared.guard_again();
             }
         };
-        drop(
-            std::thread::Builder::new()
-                .name("sandbox-again".into())
-                .spawn(again),
-        );
+        let started = std::thread::Builder::new()
+            .name("sandbox-again".into())
+            .spawn(again);
+        if started.is_err() {
+            self.retrying.store(false, Ordering::SeqCst);
+        }
     }
 }
 
@@ -215,6 +220,7 @@ impl Sandbox {
             dying: Arc::default(),
             stops: AtomicU64::new(0),
             sweeping: AtomicBool::new(false),
+            retrying: AtomicBool::new(false),
             next: AtomicU32::new(1),
             guarded: AtomicBool::new(false),
             leaving: AtomicBool::new(false),
@@ -240,6 +246,7 @@ impl Sandbox {
 
     pub fn close(&self) {
         self.0.guarded.store(false, Ordering::SeqCst);
+        self.0.leaving.store(true, Ordering::SeqCst);
         for (_, lane) in lock(&self.0.lanes).drain() {
             lane.close();
         }
@@ -350,5 +357,21 @@ mod tests {
         sandbox.stand_down();
         assert_eq!(told(), [None, None, None]);
         sandbox.kill_all();
+    }
+
+    #[test]
+    fn repeated_tidy_while_the_guard_cannot_start_schedules_only_one_retry() {
+        let sandbox = Sandbox::new(Options {
+            program: "no-such-program".into(),
+            args: Vec::new(),
+            reopen: None,
+            note: Arc::new(|_| {}),
+        });
+        assert!(sandbox.stand_guard().is_err());
+        for _ in 0..5 {
+            sandbox.0.tidy();
+        }
+        assert_eq!(lock(&sandbox.0.losses).len(), 1);
+        sandbox.close();
     }
 }

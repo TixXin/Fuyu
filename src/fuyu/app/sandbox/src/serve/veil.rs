@@ -101,7 +101,7 @@ fn part(name: &str, value: Value) -> Value {
             "code" => word(value),
             _ => veiled(value),
         }),
-        ("list", value) => word(value),
+        ("list" | "why", value) => word(value),
         (name, value) if CLEAR.contains(&name) => value,
         (_, value) => veiled(value),
     }
@@ -201,5 +201,26 @@ mod tests {
         assert_eq!(all[second..second + 8], [7; 8]);
         assert_eq!(all[second + 16], SECRET.len() as u8);
         assert!(all[second + HEAD..].starts_with(&vec![BLANK; SECRET.len()]));
+    }
+
+    #[test]
+    fn every_inbound_message_kind_can_still_be_read_after_veiling() {
+        let real = json!([
+            { "closed": { "surface": { "point": "island.banner/v2", "id": "remind" }, "why": "handed-back" } },
+            { "rows": { "id": 2, "surface": { "point": "island.page/v2", "id": "main" }, "list": "items", "from": 0, "to": 20 } },
+            { "render": { "id": 3, "surface": { "point": "island.page/v2", "id": "main" }, "frame": { "width": 360, "height": 420, "dark": true } } },
+            { "signal": { "watch": 4, "seq": 5, "body": { "secret": SECRET } } },
+            { "part": { "id": 6, "body": SECRET } },
+            { "cancel": { "id": 7 } },
+            { "settings": { "values": { "token": SECRET } } },
+            { "stop": { "id": 8 } }
+        ]);
+        let kept = batch(real.to_string().as_bytes());
+        assert!(!String::from_utf8_lossy(&kept).contains("hunter"));
+        let decoded = fuyu_api::read_batch::<fuyu_api::Inbound>(&kept);
+        assert_eq!(decoded.len(), 8);
+        for (index, item) in decoded.iter().enumerate() {
+            assert!(item.is_ok(), "message {index} failed: {item:?}");
+        }
     }
 }

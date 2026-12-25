@@ -30,6 +30,9 @@ const RIGHT_READ: u64 = 1 << 1;
 const RIGHT_WRITE: u64 = 1 << 6;
 
 pub fn errno(error: &IoError) -> u32 {
+    if cfg!(windows) && error.raw_os_error() == Some(131) {
+        return INVAL;
+    }
     match error.kind() {
         ErrorKind::NotFound => 44,
         ErrorKind::PermissionDenied => ACCES,
@@ -209,6 +212,17 @@ impl Opening {
     }
 }
 
+fn file_or_folder(file: File, place: &Path, truncate: bool, append: bool) -> IoResult<Handle> {
+    if file.metadata().is_ok_and(|meta| meta.is_dir()) {
+        drop(file);
+        return Folder::at(place);
+    }
+    if truncate {
+        file.set_len(0)?;
+    }
+    Ok(Handle::File { file, append })
+}
+
 fn open_file(ask: &Opening, place: &Path, fence: &Fence) -> IoResult<Handle> {
     let (create, exclusive, truncate) = (
         ask.flags & CREATE != 0,
@@ -228,23 +242,15 @@ fn open_file(ask: &Opening, place: &Path, fence: &Fence) -> IoResult<Handle> {
     if fence.is_own(place) && !fence.is_own(&os::place_of(&file)?) {
         return Err(ErrorKind::PermissionDenied.into());
     }
-    if truncate {
-        file.set_len(0)?;
-    }
-    Ok(Handle::File {
-        file,
-        append: ask.fd_flags & 1 == 1,
-    })
+    file_or_folder(file, place, truncate, ask.fd_flags & 1 == 1)
 }
 
 fn open_either(ask: &Opening, place: &Path, fence: &Fence) -> IoResult<Handle> {
     match open_file(ask, place, fence) {
         Err(error) if error.kind() == ErrorKind::PermissionDenied && place.is_dir() => {
-            Folder::at(place)
-        }
-        Ok(Handle::File { file, .. })
-            if cfg!(unix) && file.metadata().is_ok_and(|meta| meta.is_dir()) =>
-        {
+            if ask.writes() {
+                return Err(ErrorKind::IsADirectory.into());
+            }
             Folder::at(place)
         }
         opened => opened,
@@ -297,8 +303,9 @@ fn read_dir(
     cookie: u64,
     used: u32,
 ) -> Option<u32> {
-    view.slice(at, 0, Keep::All)?;
-    let mut room = vec![0; (length as usize).min(view.bytes.len())];
+    view.part(at, length)?;
+    view.part(used, 4)?;
+    let mut room = vec![0; length as usize];
     let waiting = Arc::clone(&view.wasi.waiting);
     let Some(Handle::Dir(folder)) = view.wasi.handles.get_mut(&fd) else {
         return Some(BADF);
@@ -472,28 +479,27 @@ fn link_paths(linker: &mut Linker<State>) -> Result<(), LinkerError> {
          to_dir: u32,
          to: u32,
          to_length: u32| {
-            let target = std::cell::RefCell::new(None);
-            let code = with(&mut caller, |view| {
-                let path = view.text(to, to_length)?;
-                match change(view.wasi, "write", to_dir, &path) {
-                    Ok(place) => {
-                        target.replace(Some(place));
-                        Some(OK)
-                    }
-                    Err(code) => Some(code),
-                }
-            })?;
-            let Some(target) = target.into_inner() else {
-                return Ok(code);
-            };
-            on_path(
-                &mut caller,
-                ("path_rename", "delete"),
-                dir,
-                at,
-                length,
-                |place| std::fs::rename(place, target),
-            )
+            with(&mut caller, |view| {
+                let from_path = view.text(at, length)?;
+                let to_path = view.text(to, to_length)?;
+                let from = match place(view.wasi, dir, &from_path, Wish::Change) {
+                    Ok(place) => place,
+                    Err(code) => return Some(code),
+                };
+                let target = match place(view.wasi, to_dir, &to_path, Wish::Change) {
+                    Ok(place) => place,
+                    Err(code) => return Some(code),
+                };
+                view.wasi.touches("delete", &from);
+                view.wasi.touches("write", &target);
+                Some(
+                    view.wasi
+                        .during("path_rename", from.display().to_string(), || {
+                            std::fs::rename(&from, &target)
+                        })
+                        .map_or_else(|error| errno(&error), |()| OK),
+                )
+            })
         },
     )?;
     Ok(())

@@ -81,8 +81,13 @@ impl<P> Leftovers<P> {
     fn of(&self, plugin: &str) -> Vec<watch::Receiver<()>> {
         let mut copies = lock(&self.copies);
         copies.retain(|_, trace| !trace.over());
-        let own = copies.values().filter(|trace| *trace.plugin == *plugin);
-        own.map(|trace| trace.gone.clone()).collect()
+        let mut leaving: Vec<(Instant, watch::Receiver<()>)> = copies
+            .values()
+            .filter(|trace| *trace.plugin == *plugin)
+            .filter_map(|trace| Some((trace.leaving?, trace.gone.clone())))
+            .collect();
+        leaving.sort_unstable_by_key(|(at, _)| *at);
+        leaving.into_iter().map(|(_, gone)| gone).collect()
     }
 
     pub fn crowds(&self) -> Vec<Crowd<P>> {
@@ -93,6 +98,10 @@ impl<P> Leftovers<P> {
             .filter(|trace| trace.leaving.is_some_and(|at| at.elapsed() >= self.slow))
             .filter_map(|trace| Some((&trace.plugin, trace.process.upgrade()?)))
             .collect();
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        for (plugin, _) in &stuck {
+            *counts.entry(plugin).or_default() += 1;
+        }
         let mut processes: Vec<Crowd<P>> = Vec::new();
         for (plugin, process) in &stuck {
             let known = processes
@@ -112,10 +121,15 @@ impl<P> Leftovers<P> {
             let doubled = crowd
                 .plugins
                 .iter()
-                .any(|plugin| stuck.iter().filter(|(other, _)| *other == plugin).count() > EACH);
+                .any(|plugin| counts.get(&**plugin).copied().unwrap_or(0) > EACH);
             let full = left > TOTAL;
             if doubled || full {
                 left -= crowd.plugins.len();
+                for plugin in &crowd.plugins {
+                    if let Some(count) = counts.get_mut(&**plugin) {
+                        *count -= 1;
+                    }
+                }
             }
             doubled || full
         });
@@ -216,5 +230,28 @@ mod tests {
         let leftovers = Leftovers::new(Duration::ZERO);
         let _running = leftovers.born(&"@a/one".into(), 1, &process);
         assert_eq!(leftovers.count(), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn running_copies_never_stall_new_ones_and_only_needed_processes_end() {
+        let (one, two) = (Arc::new(Process), Arc::new(Process));
+        let fresh = Leftovers::new(Duration::ZERO);
+        let _live = fresh.born(&"@a/live".into(), 1, &one);
+        let began = tokio::time::Instant::now();
+        fresh.room_for("@a/live", || unreachable!()).await;
+        assert_eq!(began.elapsed(), Duration::ZERO);
+
+        let mut stage = Stage::new(Duration::ZERO);
+        stage.stuck("@a/one", &one);
+        let _active = stage.leftovers.born(&"@a/one".into(), 99, &one);
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            stage.leftovers.room_for("@a/one", || {}),
+        )
+        .await
+        .expect("a running copy must not trap room_for in an endless loop");
+
+        stage.stuck("@a/one", &two);
+        assert_eq!(stage.leftovers.crowds().len(), 1);
     }
 }

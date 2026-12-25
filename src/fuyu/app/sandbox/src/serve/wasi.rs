@@ -14,6 +14,7 @@ use super::{
     files,
     machine::State,
     os,
+    output::Output,
     places::ACCES,
     stop::Stop,
     tape::{Host, Tape},
@@ -28,8 +29,6 @@ pub const INVAL: u32 = 28;
 pub const NOSYS: u32 = 52;
 const RIGHTS: u64 = 0x1fff_ffff;
 pub const LINE_LIMIT: usize = 8 << 10;
-const LOG_LIMIT: usize = 256 << 10;
-const LOG_LINES: usize = 1000;
 const OPENED_LIMIT: usize = 10_000;
 const IO_LIMIT: usize = 1 << 20;
 const PIECES: u32 = 1024;
@@ -98,65 +97,10 @@ pub enum Handle {
     Dir(Box<files::Folder>),
 }
 
-pub struct Output {
-    name: &'static str,
-    line: Vec<u8>,
-    ready: Vec<String>,
-    taken: usize,
-    lost: usize,
-}
-
-impl Output {
-    fn new(name: &'static str) -> Self {
-        Self {
-            name,
-            line: Vec::new(),
-            ready: Vec::new(),
-            taken: 0,
-            lost: 0,
-        }
-    }
-
-    fn take_in(&mut self, bytes: &[u8]) {
-        let (kept, lost) = bytes.split_at(bytes.len().min(LOG_LIMIT.saturating_sub(self.taken)));
-        self.taken += kept.len();
-        self.lost += lost.len();
-        for part in kept
-            .split_inclusive(|byte| *byte == b'\n')
-            .flat_map(|piece| piece.chunks(LINE_LIMIT))
-        {
-            self.line.extend_from_slice(part);
-            if !part.ends_with(b"\n") && self.line.len() < LINE_LIMIT {
-                continue;
-            }
-            if self.ready.len() < LOG_LINES {
-                self.ready.push(format!(
-                    "{}: {}",
-                    self.name,
-                    String::from_utf8_lossy(&self.line).trim_end()
-                ));
-            } else {
-                self.lost += self.line.len();
-            }
-            self.line.clear();
-        }
-    }
-
-    fn take_out(&mut self) -> Vec<String> {
-        if self.lost > 0 {
-            self.ready.push(format!(
-                "{}: dropped {} more bytes in this turn",
-                self.name, self.lost
-            ));
-        }
-        (self.taken, self.lost) = (0, 0);
-        std::mem::take(&mut self.ready)
-    }
-}
-
 pub struct Wasi {
     pub fence: Fence,
     refused: Vec<String>,
+    closed_lines: Vec<String>,
     pub handles: HashMap<u32, Handle>,
     pub next: u32,
     pub waiting: Waiting,
@@ -181,6 +125,7 @@ impl Wasi {
         Self {
             fence,
             refused: Vec::new(),
+            closed_lines: Vec::new(),
             handles,
             next: 4,
             waiting,
@@ -248,6 +193,15 @@ impl Wasi {
         during(&self.waiting, call, what, work)
     }
 
+    pub fn finish_lines(&mut self) -> Vec<String> {
+        for fd in [1, 2] {
+            if let Some(Handle::Output(output)) = self.handles.get_mut(&fd) {
+                output.flush();
+            }
+        }
+        self.take_lines()
+    }
+
     pub fn take_lines(&mut self) -> Vec<String> {
         let printed: Vec<String> = [1, 2]
             .iter()
@@ -259,6 +213,7 @@ impl Wasi {
             .collect();
         std::mem::take(&mut self.refused)
             .into_iter()
+            .chain(std::mem::take(&mut self.closed_lines))
             .chain(printed)
             .collect()
     }
@@ -287,7 +242,7 @@ impl View<'_> {
         Some(slice)
     }
 
-    fn part(&self, at: u32, length: u32) -> Option<&[u8]> {
+    pub fn part(&self, at: u32, length: u32) -> Option<&[u8]> {
         let at = at as usize;
         self.bytes.get(at..at.checked_add(length as usize)?)
     }
@@ -519,10 +474,10 @@ fn poll(view: &mut View<'_>, input: u32, output: u32, count: u32, done: u32) -> 
             return Some(NOSYS);
         }
         let (user, clock, mut left) = (view.get64(at)?, view.get32(at + 16)?, view.get64(at + 24)?);
+        let Some(now) = self::clock(clock) else {
+            return Some(INVAL);
+        };
         if view.part(at + 40, 1)?[0] & 1 == 1 {
-            let Some(now) = self::clock(clock) else {
-                return Some(INVAL);
-            };
             left = left.saturating_sub(now);
         }
         if soonest.is_none_or(|(_, least)| left < least) {
@@ -532,6 +487,8 @@ fn poll(view: &mut View<'_>, input: u32, output: u32, count: u32, done: u32) -> 
     let Some((user, left)) = soonest else {
         return Some(INVAL);
     };
+    view.part(output, 32)?;
+    view.part(done, 4)?;
     let left = Duration::from_nanos(left);
     view.wasi.slept = view.wasi.slept.saturating_add(left);
     if view.wasi.slept > SLEEP_LIMIT {
@@ -563,8 +520,11 @@ fn link_plain(linker: &mut Linker<State>) -> Result<(), LinkerError> {
     linker.func_wrap(
         MODULE,
         "clock_res_get",
-        |mut caller: Caller<'_, State>, _id: u32, out: u32| {
+        |mut caller: Caller<'_, State>, id: u32, out: u32| {
             with(&mut caller, |view| {
+                if clock(id).is_none() {
+                    return Some(INVAL);
+                }
                 view.put64(out, 100)?;
                 Some(OK)
             })
@@ -672,7 +632,10 @@ fn link_streams(linker: &mut Linker<State>) -> Result<(), LinkerError> {
                     return Some(BADF);
                 };
                 let to = match whence {
-                    0 => SeekFrom::Start(offset as u64),
+                    0 => match u64::try_from(offset) {
+                        Ok(offset) => SeekFrom::Start(offset),
+                        Err(_) => return Some(INVAL),
+                    },
                     1 => SeekFrom::Current(offset),
                     2 => SeekFrom::End(offset),
                     _ => return Some(INVAL),
@@ -703,13 +666,27 @@ fn link_streams(linker: &mut Linker<State>) -> Result<(), LinkerError> {
         MODULE,
         "fd_close",
         |mut caller: Caller<'_, State>, fd: u32| {
-            with(&mut caller, |view| {
-                let Some(handle) = view.wasi.handles.remove(&fd) else {
+            let code = with(&mut caller, |view| {
+                let Some(mut handle) = view.wasi.handles.remove(&fd) else {
                     return Some(BADF);
                 };
+                if let Handle::Output(output) = &mut handle {
+                    output.flush();
+                    view.wasi.closed_lines.extend(output.take_out());
+                }
                 view.wasi.during("fd_close", String::new(), || drop(handle));
                 Some(OK)
-            })
+            })?;
+            if code == OK
+                && caller.data().wasi.tape.plays()
+                && let Some(Handle::Output(mut output)) =
+                    caller.data_mut().wasi.handles.remove(&fd)
+            {
+                output.flush();
+                let lines = output.take_out();
+                caller.data_mut().wasi.closed_lines.extend(lines);
+            }
+            Ok(code)
         },
     )?;
     linker.func_wrap(

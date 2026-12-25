@@ -175,7 +175,7 @@ impl Lane {
         lock(&self.seats).insert(copy, seat);
         self.send(LOAD, copy, serde_json::to_vec(load).unwrap_or_default());
         if self.dead() {
-            self.bury();
+            self.tell(self.vacate());
         }
     }
 
@@ -267,18 +267,22 @@ impl Lane {
             drop(child.kill());
             self.dying.see_off(child, false);
         }
-        self.bury();
-    }
-
-    fn bury(&self) {
-        let seats: Vec<Seat> = lock(&self.seats).drain().map(|(_, seat)| seat).collect();
-        lock(&self.alive).clear();
-        lock(&self.parted).clear();
-        let recycled = self.recycled.load(Ordering::SeqCst);
-        if !recycled {
+        let seats = self.vacate();
+        if !self.recycled.load(Ordering::SeqCst) {
             let suspects = seats.iter().filter(|seat| seat.turning);
             (self.lost)(suspects.map(|seat| Arc::clone(&seat.plugin)).collect());
         }
+        self.tell(seats);
+    }
+
+    fn vacate(&self) -> Vec<Seat> {
+        lock(&self.alive).clear();
+        lock(&self.parted).clear();
+        lock(&self.seats).drain().map(|(_, seat)| seat).collect()
+    }
+
+    fn tell(&self, seats: Vec<Seat>) {
+        let recycled = self.recycled.load(Ordering::SeqCst);
         for seat in seats {
             seat.hears.ended(Ending::ProcessLost {
                 running: seat.turning && !recycled,
@@ -346,5 +350,97 @@ impl app_kernel::Running for Copy {
 impl Drop for Copy {
     fn drop(&mut self) {
         app_kernel::Running::stop(self);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicUsize;
+
+    use crate::leftover::Leftovers;
+
+    use super::*;
+
+    struct Silent(Mutex<Vec<Ending>>);
+
+    impl Hears for Silent {
+        fn answer(&self, _: Vec<u8>, _: bool) {}
+        fn log(&self, _: String) {}
+        fn opened(&self, _: String) {}
+        fn ended(&self, ending: Ending) {
+            lock(&self.0).push(ending);
+        }
+    }
+
+    fn dummy_load() -> Load {
+        Load {
+            code: "none.wasm".into(),
+            data: "none".into(),
+            memory_mb: 1,
+            tape: None,
+        }
+    }
+
+    #[test]
+    fn loading_into_a_dead_or_closed_lane_does_not_report_the_process_loss_again() {
+        let (prog, args): (&str, Vec<OsString>) = if cfg!(windows) {
+            ("cmd", vec!["/c".into(), "exit".into(), "0".into()])
+        } else {
+            ("true", Vec::new())
+        };
+        let losses = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&losses);
+        let lane = Lane::open(
+            Path::new(prog),
+            &args,
+            &Hello::default(),
+            false,
+            Arc::new(|_| {}),
+            Box::new(move |_| {
+                counted.fetch_add(1, Ordering::SeqCst);
+            }),
+            Arc::default(),
+        )
+        .unwrap();
+        let began = Instant::now();
+        while !lane.dead() && began.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(lane.dead());
+        assert_eq!(losses.load(Ordering::SeqCst), 1);
+
+        let leftovers = Leftovers::new(Duration::from_secs(3));
+        let hears = Arc::new(Silent(Mutex::default()));
+        let plugin: Arc<str> = "@a/one".into();
+        let alive = leftovers.born(&plugin, 1, &lane);
+        lane.load(1, &plugin, &dummy_load(), hears.clone(), alive);
+        assert_eq!(losses.load(Ordering::SeqCst), 1);
+        assert_eq!(lock(&hears.0).len(), 1);
+
+        let (stay, stay_args): (&str, Vec<OsString>) = if cfg!(windows) {
+            ("ping", vec!["-n".into(), "5".into(), "127.0.0.1".into()])
+        } else {
+            ("sleep", vec!["5".into()])
+        };
+        let closed_losses = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&closed_losses);
+        let closing = Lane::open(
+            Path::new(stay),
+            &stay_args,
+            &Hello::default(),
+            false,
+            Arc::new(|_| {}),
+            Box::new(move |_| {
+                counted.fetch_add(1, Ordering::SeqCst);
+            }),
+            Arc::default(),
+        )
+        .unwrap();
+        closing.close();
+        let alive = leftovers.born(&plugin, 2, &closing);
+        let hears = Arc::new(Silent(Mutex::default()));
+        closing.load(2, &plugin, &dummy_load(), hears.clone(), alive);
+        assert_eq!(closed_losses.load(Ordering::SeqCst), 0);
+        assert_eq!(lock(&hears.0).len(), 1);
     }
 }

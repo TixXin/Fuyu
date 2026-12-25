@@ -70,7 +70,7 @@ impl Stop {
 
     pub fn finish(&self) {
         self.over.store(true, Ordering::SeqCst);
-        self.ended.notify_one();
+        self.ended.notify_waiters();
     }
 
     pub fn over(&self) -> bool {
@@ -78,8 +78,11 @@ impl Stop {
     }
 
     pub async fn ended_within(&self, limit: Duration) -> bool {
+        let notified = self.ended.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
         self.over()
-            || tokio::time::timeout(limit, self.ended.notified())
+            || tokio::time::timeout(limit, notified)
                 .await
                 .is_ok()
             || self.over()
@@ -125,5 +128,22 @@ mod tests {
         assert!(heard.try_recv().is_err(), "it did not rest");
         stop.force();
         assert_eq!(next(), Some("awake"));
+    }
+
+    #[tokio::test]
+    async fn finish_wakes_every_waiter_at_once() {
+        let stop = Arc::new(Stop::default());
+        let first = {
+            let stop = Arc::clone(&stop);
+            tokio::spawn(async move { stop.ended_within(Duration::from_secs(5)).await })
+        };
+        let second = {
+            let stop = Arc::clone(&stop);
+            tokio::spawn(async move { stop.ended_within(Duration::from_secs(5)).await })
+        };
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        stop.finish();
+        assert!(first.await.unwrap());
+        assert!(second.await.unwrap());
     }
 }

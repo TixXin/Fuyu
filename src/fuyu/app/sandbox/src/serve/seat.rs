@@ -123,11 +123,23 @@ fn step(
 ) -> Result<Vec<Vec<u8>>, Gone> {
     if machine.is_none() {
         let tape = load.tape.as_deref().map(|path| Tape::record(path, load));
-        let tape = tape.transpose().unwrap_or_else(|error| {
-            seat.say(format!("this run is not recorded: {error}"));
-            None
-        });
-        let made = Machine::new(load, seat, tape.unwrap_or_default())?;
+        let mut tape = tape
+            .transpose()
+            .unwrap_or_else(|error| {
+                seat.say(format!("this run is not recorded: {error}"));
+                None
+            })
+            .unwrap_or_default();
+        let made = match Machine::new(load, seat, Tape::Off) {
+            Ok(mut made) => {
+                *made.tape() = tape;
+                made
+            }
+            Err(gone) => {
+                tape.gone(&gone);
+                return Err(gone);
+            }
+        };
         machine.insert(made).begin()?;
     }
     match machine {
@@ -157,7 +169,13 @@ pub async fn drive(seat: Arc<Seat>, load: Arc<Load>, mut inbox: mpsc::UnboundedR
         machine = back;
         let lines = machine
             .as_mut()
-            .map(Machine::take_lines)
+            .map(|machine| {
+                if out.is_err() || seat.stop.leaving() {
+                    machine.finish_lines()
+                } else {
+                    machine.take_lines()
+                }
+            })
             .unwrap_or_default();
         let panic = panic_in(&lines);
         for line in lines {
@@ -178,6 +196,11 @@ pub async fn drive(seat: Arc<Seat>, load: Arc<Load>, mut inbox: mpsc::UnboundedR
         }
     }
     drop(inbox);
+    if let Some(machine) = &mut machine {
+        for line in machine.finish_lines() {
+            seat.say(line);
+        }
+    }
     let clean = fallen.is_none();
     if let Some((gone, panic)) = fallen {
         seat.fall(gone, panic);
