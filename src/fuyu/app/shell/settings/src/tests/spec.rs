@@ -76,6 +76,13 @@ fn a_setting_for_another_system_is_left_out() {
 }
 
 #[test]
+fn a_setting_that_is_not_ready_is_not_shown() {
+    let mut early = setting("early", SettingKind::Toggle, json!(true));
+    early.extra.insert("hidden".into(), json!(true));
+    assert!(spec::sections(&[entry("p", vec![early])], Lang::En).is_empty());
+}
+
+#[test]
 fn a_setting_is_there_only_while_the_one_it_hangs_on_says_so() {
     let titles = |entry: &crate::Entry| {
         let made = spec::sections(std::slice::from_ref(entry), Lang::En);

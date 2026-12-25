@@ -31,7 +31,9 @@ pub fn parts(key: &str) -> Option<(&str, &str)> {
 }
 
 pub fn shown(setting: &Setting) -> bool {
-    setting.systems.is_empty() || setting.systems.iter().any(|system| system == SYSTEM)
+    let is_here =
+        setting.systems.is_empty() || setting.systems.iter().any(|system| system == SYSTEM);
+    is_here && setting.extra.get("hidden") != Some(&Json::Bool(true))
 }
 
 pub fn same(one: &Json, other: &Json) -> bool {

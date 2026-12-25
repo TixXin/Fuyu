@@ -946,6 +946,7 @@ let unit: String = env.setting("unit");
 - 能改的 `kind`：`toggle`、`number`、`slider`（要写 `min`、`max`）、`choice`、`multi`、`select`、`text`、`multiline`、`list`、`color`、`file`、`folder`、`hotkey`、`time`、`weekday`、`date`。只有 `password` 能写进清单但设置页上暂时改不了。
 - `weekday` 存的是数字数组，1 是周一、7 是周日，读成 `Vec<u8>`。
 - 可以写 `help = { zh, en }`、`min`、`max`、`systems = ["windows"]`。
+- 还没做好的设置写 `hidden = true`：设置页不显示它，键和存过的值留着，读到的还是存的值或默认值。
 - 改了之后调 `settings_changed`；看得见的页自动重画。
 - 一项只在另一项是某个值时才有用，就写 `show_if`，用户改了那一项它当场出现或收起：
 
