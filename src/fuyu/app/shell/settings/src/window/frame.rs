@@ -159,6 +159,7 @@ impl SettingsWindow {
             let items: Vec<_> = group
                 .pages
                 .iter()
+                .filter(|page| page.is_listed(&self.facts))
                 .map(|page| self.item(page, narrow, theme, cx))
                 .collect();
             let title = group.title(lang);

@@ -7,7 +7,7 @@ use app_shell_core::{
     settings::{IslandSettings, LookSettings},
 };
 use app_shell_settings::{
-    Act, Card, Command, Deputy, Doing, Entry, Facts, Offer, Place, Proxy, ProxyMode, Source,
+    Act, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Offer, Place, Proxy, ProxyMode, Source,
 };
 use fuyu_api::{Setting, SettingKind, Words};
 use serde_json::{Value, json};
@@ -314,6 +314,10 @@ impl Source for Demo {
         Ok(())
     }
 
+    fn set_at_login(&self, _: bool) -> Result<(), String> {
+        Ok(())
+    }
+
     fn place(&self) -> Option<Place> {
         None
     }
@@ -328,6 +332,7 @@ impl Source for Demo {
         Facts {
             fonts: Vec::new(),
             proxy_password: Some(true),
+            at_login: Some(AtLogin::Blocked),
             entries: entries(),
             deputy: Deputy::default(),
             hooks: Vec::new(),

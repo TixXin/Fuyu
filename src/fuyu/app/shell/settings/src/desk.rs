@@ -10,7 +10,7 @@ use fuyu_api::{Manifest, Point, Words};
 use serde_json::Value;
 
 use crate::{
-    Act, Card, Doing, Facts, Offer, Source, Store,
+    Act, Card, Doing, Facts, LoginItem, Offer, Source, Store,
     commands::{Command, NotFree, not_free},
     place::Place,
     proxy::{Proxy, ProxyPassword},
@@ -22,6 +22,7 @@ const PROXY: &str = "proxy";
 const WINDOW: &str = "settings-window";
 const BIGGEST_ICON: u64 = 1 << 20;
 const NOT_READY: &str = "the plugins are not running";
+const NO_LOGIN_ITEM: &str = "this copy cannot open at login";
 const NO_PASSWORDS: &str = "there is nowhere to keep a password";
 
 pub struct Desk {
@@ -29,6 +30,7 @@ pub struct Desk {
     kernel: Mutex<Option<Arc<Kernel>>>,
     password: Mutex<Option<Arc<dyn ProxyPassword>>>,
     not_free: Mutex<Vec<NotFree>>,
+    login: Mutex<Option<Arc<dyn LoginItem>>>,
 }
 
 impl Desk {
@@ -38,6 +40,7 @@ impl Desk {
             kernel: Mutex::new(None),
             password: Mutex::new(None),
             not_free: Mutex::default(),
+            login: Mutex::new(None),
         }
     }
 
@@ -48,6 +51,15 @@ impl Desk {
     fn password(&self) -> Option<Arc<dyn ProxyPassword>> {
         let password = self.password.lock().unwrap_or_else(PoisonError::into_inner);
         password.clone()
+    }
+
+    pub fn login_ready(&self, item: Arc<dyn LoginItem>) {
+        *self.login.lock().unwrap_or_else(PoisonError::into_inner) = Some(item);
+    }
+
+    fn login(&self) -> Option<Arc<dyn LoginItem>> {
+        let item = self.login.lock().unwrap_or_else(PoisonError::into_inner);
+        item.clone()
     }
 
     pub fn keys_not_free(&self, all: Vec<NotFree>) {
@@ -190,6 +202,10 @@ impl Source for Desk {
         self.password().ok_or(NO_PASSWORDS)?.keep(password)
     }
 
+    fn set_at_login(&self, on: bool) -> Result<(), String> {
+        self.login().ok_or(NO_LOGIN_ITEM)?.set(on)
+    }
+
     fn place(&self) -> Option<Place> {
         self.kept.get(WINDOW).ok().flatten()
     }
@@ -200,9 +216,11 @@ impl Source for Desk {
 
     fn facts(&self) -> Facts {
         let proxy_password = self.password().map(|password| password.is_kept());
+        let at_login = self.login().and_then(|item| item.now());
         let Ok(kernel) = self.kernel() else {
             return Facts {
                 proxy_password,
+                at_login,
                 ..Facts::default()
             };
         };
@@ -221,6 +239,7 @@ impl Source for Desk {
                 .collect(),
             fonts: Vec::new(),
             proxy_password,
+            at_login,
         }
     }
 

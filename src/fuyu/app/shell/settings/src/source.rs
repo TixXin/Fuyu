@@ -7,7 +7,9 @@ use fuyu_api::Words;
 use gpui::SharedString;
 use serde_json::Value;
 
-use crate::{Deputy, Entry, Hook, commands::Command, place::Place, proxy::Proxy, spec::said};
+use crate::{
+    AtLogin, Deputy, Entry, Hook, commands::Command, place::Place, proxy::Proxy, spec::said,
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Offer {
@@ -55,6 +57,7 @@ pub struct Facts {
     pub bar: Vec<Offer>,
     pub fonts: Vec<String>,
     pub proxy_password: Option<bool>,
+    pub at_login: Option<AtLogin>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +83,8 @@ pub trait Source: Send + Sync + 'static {
     fn set_proxy(&self, settings: &Proxy) -> Result<(), String>;
 
     fn set_proxy_password(&self, password: Option<&str>) -> Result<(), String>;
+
+    fn set_at_login(&self, on: bool) -> Result<(), String>;
 
     fn place(&self) -> Option<Place>;
 

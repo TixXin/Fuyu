@@ -96,7 +96,7 @@ pub fn look(query: &str, now: &Now) -> Vec<Hit> {
         return Vec::new();
     }
     let mut found: Vec<(bool, Vec<Hit>)> = Vec::new();
-    for page in pages::all() {
+    for page in pages::all().filter(|page| page.is_listed(now.facts)) {
         let mut hits = Vec::new();
         if query.is_in(&[&page.title(Lang::Zh), &page.title(Lang::En)]) {
             let hit = Hit {

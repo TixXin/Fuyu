@@ -22,11 +22,11 @@ use gpui::{
 };
 
 use crate::{
-    Facts, Source, Word, commands, deputy, island, look,
+    AtLogin, Facts, Source, Word, commands, deputy, island, look,
     pages::{self, Now, OVERVIEW, PLUGIN_SETTINGS, Page},
     place::Place,
     proxy::{self as proxies, Draft, Proxy},
-    row, spec,
+    row, spec, startup,
 };
 use hits::Hit;
 pub use open::{OpenSettings, open};
@@ -276,6 +276,12 @@ impl SettingsWindow {
             self.change_proxy(key, value, window, cx);
             return;
         }
+        if key == startup::KEY {
+            if let Value::Flag(on) = *value {
+                self.open_at_login(on, window, cx);
+            }
+            return;
+        }
         if key == deputy::KEY {
             if let Value::Text(chosen) = value {
                 let chosen = Some(chosen.to_string()).filter(|id| !id.is_empty());
@@ -313,6 +319,12 @@ impl SettingsWindow {
         let kept = (!spec::same(&value, &setting.default)).then(|| value.clone());
         entry.values.insert(name.clone(), value);
         self.send(window, cx, move |source| source.set(&plugin, &name, kept));
+    }
+
+    fn open_at_login(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.facts.at_login = Some(if on { AtLogin::On } else { AtLogin::Off });
+        self.send(window, cx, move |source| source.set_at_login(on));
+        self.reload(window, cx);
     }
 
     fn choose(&mut self, chosen: Option<String>, window: &mut Window, cx: &mut Context<Self>) {

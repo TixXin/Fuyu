@@ -6,6 +6,7 @@ mod place;
 mod proxy;
 mod source;
 mod spec;
+mod startup;
 mod window;
 
 use std::{

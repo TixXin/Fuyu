@@ -91,5 +91,10 @@ words! {
     OverviewIsland: "岛的设置", "The island";
     BadProxyHost: "主机没填或者写得不对", "The host is missing or not valid";
     BadProxyPort: "端口要在 1 到 65535 之间", "The port must be from 1 to 65535";
+    AtLogin: "登录时打开浮屿", "Open Fuyu when you sign in";
+    AtLoginHelp: "也就是开机自启：登录这台电脑后，岛自动出现", "Launch at startup: the island appears after you sign in to this computer";
+    AtLoginBlocked: "开机自启在任务管理器的「启动应用」里被关掉了，打开这个开关就恢复", "Launch at startup is turned off under Startup apps in Task Manager. Turn this on to bring it back";
+    AtLoginBlockedMac: "登录时打开在系统设置的「登录项」里被关掉了，打开这个开关就恢复", "Opening at login is turned off under Login Items in System Settings. Turn this on to bring it back";
+    AtLoginElsewhere: "现在开机打开的是另一份浮屿，打开这个开关就换成这一份", "Another copy of Fuyu opens at startup now. Turn this on to use this copy instead";
     HookAsk: "的审批由谁接", "approvals are taken by";
 }

@@ -14,6 +14,7 @@ pub enum Said {
     Look(LookSettings),
     Proxy(Proxy),
     ProxyPassword(Option<String>),
+    AtLogin(bool),
     Set(String, String, Option<Value>),
     Key(String, String, Option<String>),
     Act(String, Act),
@@ -132,6 +133,10 @@ impl Source for Told {
 
     fn set_proxy_password(&self, password: Option<&str>) -> Result<(), String> {
         self.note(Said::ProxyPassword(password.map(str::to_owned)))
+    }
+
+    fn set_at_login(&self, on: bool) -> Result<(), String> {
+        self.note(Said::AtLogin(on))
     }
 
     fn place(&self) -> Option<Place> {

@@ -9,7 +9,7 @@ use crate::{
     Facts, commands, deputy, island, look,
     proxy::{self, Draft, Proxy},
     row::{Part, Say, say},
-    spec,
+    spec, startup,
 };
 
 pub const OVERVIEW: &str = "overview";
@@ -19,6 +19,7 @@ pub const PLUGIN_SETTINGS: &str = "plugin-settings";
 pub const SHORTCUTS: &str = "shortcuts";
 pub const LOOK: &str = "look";
 pub const NETWORK: &str = "network";
+pub const STARTUP: &str = "startup";
 
 pub struct Page {
     pub id: &'static str,
@@ -155,7 +156,10 @@ pub const GROUPS: &[Group] = &[
     },
     Group {
         title: ("系统", "System"),
-        pages: &[drawn(NETWORK, "globe", ("网络", "Network"), ("", ""))],
+        pages: &[
+            drawn(STARTUP, "power", ("启动", "Startup"), ("", "")),
+            drawn(NETWORK, "globe", ("网络", "Network"), ("", "")),
+        ],
     },
 ];
 
@@ -188,6 +192,10 @@ pub struct Now<'a> {
 }
 
 impl Page {
+    pub fn is_listed(&self, facts: &Facts) -> bool {
+        self.id != STARTUP || facts.at_login.is_some()
+    }
+
     pub fn title(&self, lang: Lang) -> SharedString {
         say(self.title, lang)
     }
@@ -201,6 +209,7 @@ impl Page {
             CHANGED => changed(now),
             LOOK => look::sections(now.look, &now.facts.fonts, now.lang),
             NETWORK => proxy::sections(now.proxy, now.draft, now.facts.proxy_password, now.lang),
+            STARTUP => startup::sections(now.facts.at_login, now.lang),
             PLUGIN_SETTINGS => plugins(now),
             SHORTCUTS => commands::sections(&now.facts.commands, now.lang),
             _ => self
