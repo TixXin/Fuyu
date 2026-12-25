@@ -200,6 +200,33 @@ fn the_clipboard_is_held_from_before_a_paste_until_it_was_read(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn a_long_text_pasted_twice_goes_in_twice_and_whole(cx: &mut TestAppContext) {
+    let long: String = (0..4_000).map(|n| format!("第 {n} 行 and some words\n")).collect();
+    let (area, _, cx) = area(cx, chat());
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(long.clone())));
+    cx.keys("secondary-v");
+    cx.keys("secondary-v");
+    assert!(cx.update(|_, cx| area.read(cx).text(cx)) == format!("{long}{long}"));
+
+    cx.keys("secondary-a");
+    cx.keys("backspace");
+    let log = Log::default();
+    let (held, busy) = (log.clone(), Rc::new(std::cell::Cell::new(true)));
+    cx.update(|_, cx| {
+        let take = move || {
+            let hold = (!busy.replace(false)).then(|| Held(held.clone()));
+            held.add(if hold.is_some() { "held" } else { "busy" });
+            hold
+        };
+        hold_while_pasting(take, cx);
+    });
+    cx.keys("secondary-v");
+    cx.keys("secondary-v");
+    assert!(cx.update(|_, cx| area.read(cx).text(cx)) == format!("{long}{long}"));
+    assert_eq!(log.take(), ["busy", "held", "let go"]);
+}
+
+#[gpui::test]
 fn a_paste_from_the_menu_waits_for_the_clipboard_in_the_same_way(cx: &mut TestAppContext) {
     let log = Log::default();
     let (held, read) = (log.clone(), log.clone());
