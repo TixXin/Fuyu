@@ -5,6 +5,7 @@
     "agent-claude",
     "agent-codex",
     "agent-copilot",
+    "agent-cursor",
     "agent-droid",
     "agent-grok",
     "agent-history",

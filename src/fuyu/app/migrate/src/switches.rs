@@ -16,11 +16,12 @@ const NOTICES: &str = "app-notices";
 const BREAKS: &str = "@breaks";
 const BREAK_REMINDERS: &str = "fuyu-break-reminders";
 
-const SOURCES: [(&str, &[&str]); 50] = [
+const SOURCES: [(&str, &[&str]); 51] = [
     ("@fuyu/actions", &["actions"]),
     ("@fuyu/agent-claude", &["agents"]),
     ("@fuyu/agent-codex", &["agents"]),
     ("@fuyu/agent-copilot", &["agents"]),
+    ("@fuyu/agent-cursor", &["agents"]),
     ("@fuyu/agent-droid", &["agents"]),
     ("@fuyu/agent-grok", &["agents"]),
     ("@fuyu/agent-history", &["@fuyu/agent-history"]),
