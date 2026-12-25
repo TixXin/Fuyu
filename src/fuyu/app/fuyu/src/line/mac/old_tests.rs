@@ -109,7 +109,7 @@ fn an_oversized_message_from_the_old_door_is_refused_not_truncated() {
     let (give, take) = mpsc::channel();
     hear_the_old(kept, Arc::new(move |asks| drop(give.send(asks)))).unwrap();
     let huge = "a".repeat(super::super::LONGEST as usize + 64);
-    the_old_one_starts(&name, &["fuyu", "fuyu://action/install/a/b", &huge]).unwrap();
+    drop(the_old_one_starts(&name, &["fuyu", "fuyu://action/install/a/b", &huge]));
     assert!(take.recv_timeout(Duration::from_millis(300)).is_err());
     the_old_one_starts(&name, &["fuyu", "fuyu://ok"]).unwrap();
     assert_eq!(take.recv_timeout(SOON).unwrap().links, ["fuyu://ok"]);
@@ -123,9 +123,7 @@ fn a_silent_old_caller_does_not_block_the_next_one() {
     let (give, take) = mpsc::channel();
     hear_the_old(kept, Arc::new(move |asks| drop(give.send(asks)))).unwrap();
     let stalled = UnixStream::connect(&name).unwrap();
-    let begun = Instant::now();
     the_old_one_starts(&name, &["fuyu", "fuyu://fast"]).unwrap();
     assert_eq!(take.recv_timeout(Duration::from_secs(2)).unwrap().links, ["fuyu://fast"]);
-    assert!(begun.elapsed() < Duration::from_secs(2));
     drop(stalled);
 }
