@@ -238,7 +238,8 @@ pub struct Change {
     /// some, then ask again with [`Read::seq`].
     pub missing: Vec<Kind>,
     /// Text and HTML longer than [`INLINE_LIMIT`] and every picture are blobs that you release.
-    /// A picture is left out when there is text, and everything but files when there are files.
+    /// A picture is left out when there is text. When there are files everything else is left
+    /// out, except the picture that came along with a single file.
     #[serde(flatten)]
     pub content: Content,
 }
