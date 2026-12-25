@@ -1,9 +1,5 @@
-use objc2::{
-    MainThreadMarker, msg_send,
-    rc::{Retained, Weak},
-    runtime::AnyObject,
-};
-use objc2_app_kit::{NSAboutPanelOptionApplicationName, NSAboutPanelOptionApplicationVersion, NSApplication, NSEventModifierFlags, NSEventType, NSWindowStyleMask};
+use objc2::{MainThreadMarker, msg_send, rc::Retained, runtime::AnyObject, sel};
+use objc2_app_kit::{NSAboutPanelOptionApplicationName, NSAboutPanelOptionApplicationVersion, NSApplication, NSEventModifierFlags, NSEventType};
 use objc2_foundation::{NSDictionary, NSString};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,16 +18,31 @@ pub fn trigger() -> Trigger {
     event.map_or(Trigger::Click, |event| read(event.r#type(), event.modifierFlags(), || event.isARepeat()))
 }
 
+fn last_menu(app: &NSApplication) -> Option<Retained<AnyObject>> {
+    unsafe {
+        let bar: Option<Retained<AnyObject>> = msg_send![app, mainMenu];
+        let items: Option<Retained<AnyObject>> = bar.and_then(|bar| msg_send![&*bar, itemArray]);
+        let last: Option<Retained<AnyObject>> = items.and_then(|items| msg_send![&*items, lastObject]);
+        last.and_then(|last| msg_send![&*last, submenu])
+    }
+}
+
 pub fn list_windows_in_the_last_one() {
     let Some(marker) = MainThreadMarker::new() else { return };
     let app = NSApplication::sharedApplication(marker);
+    if let Some(menu) = last_menu(&app) {
+        let _: () = unsafe { msg_send![&*app, setWindowsMenu: &*menu] };
+    }
+}
+
+pub fn let_the_system_close(title: &str) {
+    let Some(marker) = MainThreadMarker::new() else { return };
+    let title = NSString::from_str(title);
     unsafe {
-        let bar: Option<Retained<AnyObject>> = msg_send![&*app, mainMenu];
-        let items: Option<Retained<AnyObject>> = bar.and_then(|bar| msg_send![&*bar, itemArray]);
-        let last: Option<Retained<AnyObject>> = items.and_then(|items| msg_send![&*items, lastObject]);
-        let menu: Option<Retained<AnyObject>> = last.and_then(|last| msg_send![&*last, submenu]);
-        if let Some(menu) = menu {
-            let _: () = msg_send![&*app, setWindowsMenu: &*menu];
+        let item: Option<Retained<AnyObject>> = last_menu(&NSApplication::sharedApplication(marker)).and_then(|menu| msg_send![&*menu, itemWithTitle: &*title]);
+        if let Some(item) = item {
+            let _: () = msg_send![&*item, setTarget: None::<&AnyObject>];
+            let _: () = msg_send![&*item, setAction: sel!(performClose:)];
         }
     }
 }
@@ -44,19 +55,6 @@ pub fn about(name: &str, version: &str) {
         let told: Retained<NSDictionary<NSString, AnyObject>> = NSDictionary::from_slices(&keys, &[name.as_ref(), version.as_ref()]);
         NSApplication::sharedApplication(marker).orderFrontStandardAboutPanelWithOptions(&told);
     }
-}
-
-pub fn close_typed_in() -> Option<Box<dyn FnOnce()>> {
-    let window = NSApplication::sharedApplication(MainThreadMarker::new()?).keyWindow()?;
-    if !window.styleMask().contains(NSWindowStyleMask::Closable) {
-        return None;
-    }
-    let window = Weak::from_retained(&window);
-    Some(Box::new(move || {
-        if let Some(window) = window.load() {
-            window.performClose(None);
-        }
-    }))
 }
 
 #[cfg(test)]

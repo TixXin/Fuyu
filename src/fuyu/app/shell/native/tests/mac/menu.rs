@@ -2,10 +2,15 @@ use std::cell::RefCell;
 
 use app_shell_native::{
     Kind,
-    menu::{Trigger, about, close_typed_in, list_windows_in_the_last_one, trigger},
+    menu::{Trigger, about, let_the_system_close, list_windows_in_the_last_one, trigger},
 };
-use objc2::{class, msg_send, rc::Retained, runtime::AnyObject};
-use objc2_app_kit::{NSApplication, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType};
+use objc2::{
+    class, msg_send,
+    rc::Retained,
+    runtime::{AnyObject, Sel},
+    sel,
+};
+use objc2_app_kit::{NSApplication, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSWindow};
 use objc2_foundation::{NSDate, NSDictionary, NSPoint, NSString};
 
 use super::{
@@ -52,19 +57,32 @@ pub(super) fn a_key_on_its_way_is_told_from_everything_else() {
 }
 
 pub(super) fn only_a_window_with_a_close_button_can_be_closed_from_the_menu() {
+    let app = application();
+    let _ = menus_of_two(&app, "Close Window");
+    let_the_system_close("Somewhere Else");
+    let_the_system_close("Close Window");
+    let item: Retained<AnyObject> = unsafe {
+        let bar: Retained<AnyObject> = msg_send![&*app, mainMenu];
+        let last: Retained<AnyObject> = msg_send![&*bar, itemAtIndex: 1isize];
+        let menu: Retained<AnyObject> = msg_send![&*last, submenu];
+        msg_send![&*menu, itemAtIndex: 0isize]
+    };
+    let (action, target): (Option<Sel>, Option<Retained<AnyObject>>) = unsafe { (msg_send![&*item, action], msg_send![&*item, target]) };
+    assert_eq!((action, target.is_none()), (Some(sel!(performClose:)), true), "whoever has the keyboard answers");
+    let can = |window: &NSWindow| -> bool { unsafe { msg_send![window, validateMenuItem: &*item] } };
+
     let window = settings_in_front();
-    let close = close_typed_in().expect("it has a close button");
-    assert!(window.isVisible());
-    close();
+    assert!(can(&window) && window.isVisible());
+    window.performClose(Some(&item));
     settle();
     assert!(!window.isVisible());
 
-    let island = shown(Kind::Island);
-    island.window.makeKeyWindow();
-    assert!(close_typed_in().is_none(), "the island stays");
-    island.window.orderOut(None);
+    for kind in [Kind::Island, Kind::Popup, Kind::Pin] {
+        let shown = shown(kind);
+        assert!(!can(&shown.window), "{kind:?} stays");
+        shown.window.orderOut(None);
+    }
     types_in_nothing();
-    assert!(close_typed_in().is_none());
 }
 
 pub(super) fn the_system_panel_about_fuyu_gets_its_name_and_version() {
@@ -72,21 +90,29 @@ pub(super) fn the_system_panel_about_fuyu_gets_its_name_and_version() {
     assert_eq!(ABOUT.take(), [("浮屿".to_owned(), "4.0.0".to_owned())]);
 }
 
-pub(super) fn the_last_menu_lists_the_windows_in_any_language() {
-    let app = application();
-    list_windows_in_the_last_one();
-    let last: Retained<AnyObject> = unsafe {
+fn menus_of_two(app: &NSApplication, title: &str) -> Retained<AnyObject> {
+    let title = NSString::from_str(title);
+    unsafe {
         let bar: Retained<AnyObject> = msg_send![class!(NSMenu), new];
         let mut last = None;
         for _ in 0..2 {
             let (item, menu): (Retained<AnyObject>, Retained<AnyObject>) = (msg_send![class!(NSMenuItem), new], msg_send![class!(NSMenu), new]);
+            let inside: Retained<AnyObject> = msg_send![class!(NSMenuItem), new];
+            let _: () = msg_send![&*inside, setTitle: &*title];
+            let _: () = msg_send![&*menu, addItem: &*inside];
             let _: () = msg_send![&*item, setSubmenu: &*menu];
             let _: () = msg_send![&*bar, addItem: &*item];
             last = Some(menu);
         }
-        let _: () = msg_send![&*app, setMainMenu: &*bar];
+        let _: () = msg_send![app, setMainMenu: &*bar];
         last.expect("there are two")
-    };
+    }
+}
+
+pub(super) fn the_last_menu_lists_the_windows_in_any_language() {
+    let app = application();
+    list_windows_in_the_last_one();
+    let last = menus_of_two(&app, "any");
     list_windows_in_the_last_one();
     let listed: Option<Retained<AnyObject>> = unsafe { msg_send![&*app, windowsMenu] };
     assert!(listed.is_some_and(|listed| std::ptr::eq(&*listed, &*last)));

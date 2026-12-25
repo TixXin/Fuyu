@@ -10,7 +10,7 @@ use app_kit::{
 };
 use app_shell_native::{
     Moment,
-    menu::{Trigger, about, close_typed_in, list_windows_in_the_last_one, trigger},
+    menu::{Trigger, about, let_the_system_close, list_windows_in_the_last_one, trigger},
 };
 use app_shell_settings::{CloseWindow, MinimizeWindow, ZoomWindow};
 use app_shell_ui::Island;
@@ -77,7 +77,9 @@ fn bar(words: &Words) -> [Menu; 3] {
 
 fn speak(lang: Lang, cx: &mut App) {
     cx.set_global(Spoken(lang));
-    cx.set_menus(bar(Words::of(lang)));
+    let words = Words::of(lang);
+    cx.set_menus(bar(words));
+    let_the_system_close(words.close);
     list_windows_in_the_last_one();
 }
 
@@ -130,10 +132,6 @@ fn install_hearing(reach: Reach, lang: Lang, trigger: impl Fn() -> Trigger + 'st
     });
     cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
     cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
-    cx.on_action(|_: &CloseWindow, cx| match close_typed_in() {
-        Some(close) => cx.spawn(async move |_| close()).detach(),
-        None => cx.propagate(),
-    });
     cx.on_action(move |_: &Quit, cx| quitting.wanted(trigger(), cx));
     speak(lang, cx);
 }

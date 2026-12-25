@@ -317,6 +317,20 @@ fn a_key_that_is_held_does_not_go_on_to_close_hide_or_minimize(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn only_a_window_that_can_be_closed_takes_the_command(cx: &mut TestAppContext) {
+    let bench = bench(Lang::Zh, cx);
+    let window = bench.open_settings(cx);
+    let takes = |window: AnyWindowHandle| {
+        let mut cx = VisualTestContext::from_window(window, cx);
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        cx.update(|window, cx| window.is_action_available(&CloseWindow, cx))
+    };
+    assert!(takes(window));
+    assert!(!takes(bench.island.into()));
+}
+
+#[gpui::test]
 fn a_click_in_the_menu_quits_at_once_and_says_nothing(cx: &mut TestAppContext) {
     let mut bench = bench(Lang::Zh, cx);
     bench.by.set(Trigger::Click);
