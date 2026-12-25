@@ -330,11 +330,18 @@ test("what is given or asked for may not lie where the packing cleans up", { ski
 test("an app that cannot be made leaves the one before it alone", { skip: !onMac }, () => {
   inFolder((folder) => {
     const inputs = standIns(folder);
+    assert.equal(pack(folder, ...inputs).status, 0);
+    const dist = path.join(folder, "target", "dist");
+    const [made] = readdirSync(dist);
+    const program = path.join(dist, made, "Fuyu Next.app", places(dev).program);
+    const before = readFileSync(program);
     writeFileSync(path.join(folder, "program"), `not a program ${dev.identifier}`);
     const done = pack(folder, ...inputs);
     assert.notEqual(done.status, 0);
     assert.match(done.stderr, /Contents\/MacOS\/fuyu-next is not a program/);
-    assert.deepEqual(readdirSync(path.join(folder, "target", "dist")), []);
+    assert.deepEqual(readdirSync(dist), [made]);
+    assert.ok(readFileSync(program).equals(before));
+    assert.deepEqual(contentProblems(dev, BUNDLED, found(path.join(dist, made, "Fuyu Next.app"))), []);
     assert.match(pack(folder, "--app", path.join(folder, "nowhere")).stderr, /--app: there is no/);
     assert.match(pack(folder, "--notarize").stderr, /needs --sign/);
   });
