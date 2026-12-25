@@ -417,3 +417,11 @@ fn sung_text_reduced_motion_steps_and_reads_full_text_not_words(cx: &mut TestApp
     }
     assert!(drawn.get() - before <= 6);
 }
+
+#[test]
+fn times_too_large_to_tell_apart_find_a_line() {
+    let from = (1_u64 << 53) + 1;
+    let lines = TimedLines::new([TimedLine::new(from, "很晚")]);
+    assert_eq!(lines.at((1_u64 << 53) as f64).now, TimedNow::Before);
+    assert_eq!(TimedLines::new([TimedLine::new(u64::MAX, "最晚")]).at(f64::MAX).now, TimedNow::Over);
+}

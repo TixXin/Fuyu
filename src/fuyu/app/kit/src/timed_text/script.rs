@@ -113,7 +113,9 @@ impl TimedLines {
         if position < lines[first].from as f64 {
             return Sight { now: TimedNow::Before, next: Some(lines[first].from), since: 0, row: None };
         }
-        let at = lines.partition_point(|line| line.from <= place) - 1;
+        let Some(at) = lines.partition_point(|line| line.from <= place).checked_sub(1) else {
+            return Sight { now: TimedNow::Before, next: Some(lines[first].from), since: 0, row: None };
+        };
         let line = &lines[at];
         let after = lines.get(at + 1).map(|next| next.from);
         if line.silent() {
@@ -126,7 +128,7 @@ impl TimedLines {
             (Some(until), Some(after)) => (after.saturating_sub(until) >= LONG_GAP).then_some(until),
             (Some(until), None) => Some(until),
             (None, Some(_)) => None,
-            (None, None) => Some(line.from + LAST_LINE),
+            (None, None) => Some(line.from.saturating_add(LAST_LINE)),
         };
         match quiet {
             Some(until) if place >= until => Sight { now: if after.is_some() { TimedNow::Gap } else { TimedNow::Over }, next: after, since: until, row: Some(at) },
