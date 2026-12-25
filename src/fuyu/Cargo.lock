@@ -146,6 +146,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "calculator"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-island",
+ "fuyu-contracts-search",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-input",
+ "fuyu-system-legacy",
+ "fuyu-system-net",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "calendar"
 version = "0.1.0"
 dependencies = [
