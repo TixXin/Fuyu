@@ -14,6 +14,7 @@ pub mod repeat;
 pub mod search;
 pub mod serve;
 pub mod settings;
+pub mod shots;
 pub mod store;
 mod summary;
 pub mod syntax;
@@ -22,6 +23,7 @@ mod upkeep;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use fuyu_contracts_capture::actions::{Run as Press, ScreenshotActionsV1};
 use fuyu_contracts_planner::holidays::{Days, HolidaysV1};
 use fuyu_contracts_planner::notes::{Ask, Daily, NotesV1};
 use fuyu_contracts_planner::todos::TodosV1;
@@ -36,6 +38,7 @@ use crate::item::{clean_title, priority_from};
 use crate::remind::{Armed, DAY, DONE};
 use crate::repeat::Marks;
 use crate::settings::Rules;
+use crate::shots::Shots;
 use crate::store::{Change, Loaded, Saved};
 
 pub const LIST: &str = "todos";
@@ -169,6 +172,8 @@ pub struct Todos {
     told: Option<search::Told>,
     #[serde(skip)]
     old: old::Moved,
+    #[serde(skip)]
+    shots: Shots,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -242,6 +247,10 @@ pub enum Act {
     Picked(Run),
     #[serde(skip)]
     Indexed(Result<(), Failure>),
+    #[serde(skip)]
+    ButtonWanted,
+    #[serde(skip)]
+    Shot(Press),
 }
 
 fn now(env: &Env) -> i64 {
@@ -277,6 +286,7 @@ impl Todos {
             Err(failure) => {
                 eprintln!("the todos could not be opened: {}", failure.code);
                 self.screen.problem = Some("problem.open");
+                self.shots_cannot_go(cx);
                 return;
             }
         };
@@ -297,6 +307,7 @@ impl Todos {
         self.roll(cx);
         self.index(cx);
         self.import(cx);
+        self.shots_can_go(cx);
         for act in std::mem::take(&mut self.waiting) {
             cx.post(act);
         }
@@ -521,6 +532,8 @@ impl Todos {
             Act::Wanted => self.reindex(cx),
             Act::Picked(run) => self.picked(&run, cx),
             Act::Indexed(result) => self.indexed(result, cx),
+            Act::ButtonWanted => {}
+            Act::Shot(run) => self.add_shot(&run, cx),
         }
     }
 }
@@ -539,6 +552,9 @@ impl Plugin for Todos {
         cx.watch(HolidaysV1::changed(), (), |_| Act::Calendar);
         cx.watch(SearchSourceV1::wanted(), (), |()| Act::Wanted);
         cx.watch(SearchSourceV1::run(), (), Act::Picked);
+        cx.watch(ScreenshotActionsV1::wanted(), (), |()| Act::ButtonWanted);
+        cx.watch(ScreenshotActionsV1::run(), (), Act::Shot);
+        self.offer_button(cx);
         let server = serve::Server { core: Arc::clone(&self.core), handle: cx.handle() };
         cx.provide::<TodosV1>(Arc::new(server));
         self.open(cx);
@@ -548,6 +564,14 @@ impl Plugin for Todos {
         if matches!(&act, Act::Picked(run) if !run.is_for(search::ME, search::SOURCE)) {
             return;
         }
+        let act = match act {
+            Act::ButtonWanted => return self.wants_button(cx),
+            Act::Shot(run) => match self.shot(run, cx) {
+                Some(act) => act,
+                None => return,
+            },
+            act => act,
+        };
         if !self.ready() {
             match act {
                 Act::Loaded(result) => {

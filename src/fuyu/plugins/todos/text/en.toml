@@ -215,3 +215,11 @@ title = "Todos"
 due = "Due {date}"
 planned = "Planned for {date}"
 gone = "This to-do is no longer there"
+
+[shot]
+todo = "Make a todo"
+added = "Todo added"
+from = "Screenshot: {name}"
+at = "Screenshot {time}"
+unread = "The to-dos cannot be read right now, so none was made"
+failed = "No todo was made"

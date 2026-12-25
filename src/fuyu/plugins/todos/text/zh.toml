@@ -215,3 +215,11 @@ title = "待办"
 due = "截止 {date}"
 planned = "计划于 {date}"
 gone = "这条待办已经不在了"
+
+[shot]
+todo = "建成待办"
+added = "已建成待办"
+from = "截图: {name}"
+at = "截图 {time}"
+unread = "待办文件现在读不出来，没建成"
+failed = "没建成待办"

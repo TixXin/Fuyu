@@ -74,7 +74,11 @@
 ## 3.5 里还没做的
 
 - [ ] 桌面组件（中、大）、侧边翼、悬停卡、岛面一行（主程序画不出这些接入点）
-- [ ] 同步数据、截图动作（`sync.data/v1`、`screenshot.actions/v1` 没有可用契约）
+- [ ] 同步数据（`sync.data/v1` 没有可用契约）
+- [x] 截图上的「建成待办」（`screenshot.actions/v1`，卡片和历史）：标题和备注取图里的字，规则照旧版；没字时标题写窗口名或时间（`shots::the_title_and_the_note_come_from_the_text`、`shots::without_text_the_title_says_where_or_when_it_was_taken`）
+- [x] 待办还没读完时按下不丢，也不先写；读不出来就说没建成；同一次按下只做一次（`shots::a_press_before_the_todos_are_read_waits_for_them`、`shots::a_shot_becomes_one_todo_without_the_path_of_the_picture`）
+- [ ] 截图建的待办不带图：备注现在放不了图，图的路径也不写进去（旧版会带）
+- [ ] 真的截一张图按一次（截图插件那头的按钮做好后在主程序里看）
 - [ ] 备注配图和截图保留的图（多行框不能贴图，页上放不了数据目录里的图）
 - [x] 日期月历用在添加框旁（`coverage::composer_calendar_schedules_new_todo_for_picked_date`）
 - [x] 清空全部归档、重置项目（`coverage::clear_all_history_and_reset_projects_require_confirm_and_persist`）
