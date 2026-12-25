@@ -82,6 +82,7 @@ pub struct Fake<P: Plugin> {
     now: u64,
     locale: String,
     system: String,
+    data_dir: String,
     utc_offset_min: i32,
     asking: Vec<(Press, u64)>,
     clicks: BTreeMap<u64, Click>,
@@ -124,6 +125,7 @@ impl<P: Plugin> Fake<P> {
             now: 1_800_000_000_000,
             locale: "zh-CN".to_owned(),
             system: "windows".to_owned(),
+            data_dir: String::new(),
             utc_offset_min: 480,
             asking: Vec::new(),
             clicks: BTreeMap::new(),
@@ -175,6 +177,12 @@ impl<P: Plugin> Fake<P> {
         self
     }
 
+    /// 插件自己的数据目录，也就是 `cx.data_dir()` 读到的；默认是空的。
+    pub fn data_dir(mut self, folder: &str) -> Self {
+        self.data_dir = folder.to_owned();
+        self
+    }
+
     pub fn setting(mut self, key: &str, value: impl Into<Value>) -> Self {
         self.settings.insert(key.to_owned(), value.into());
         self
@@ -220,7 +228,7 @@ impl<P: Plugin> Fake<P> {
             memory,
             locale: self.locale.clone(),
             utc_offset_min: self.utc_offset_min,
-            data_dir: String::new(),
+            data_dir: self.data_dir.clone(),
             system: self.system.clone(),
         })));
         let ready = self.answers.remove(&id).expect("插件没回启动").expect("插件启动失败");
