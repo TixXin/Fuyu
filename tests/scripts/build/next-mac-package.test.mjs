@@ -10,6 +10,7 @@ import { finishProblem, finishSteps } from "../../../src/fuyu/app/packaging/mac/
 import { entitlements, IDENTITIES, infoPlist, places, texts, toPlist, toStrings } from "../../../src/fuyu/app/packaging/mac/identity.mjs";
 import { IDENTITIES as ON_WINDOWS } from "../../../src/fuyu/app/packaging/windows/identity.mjs";
 
+const BUNDLED = JSON.parse(readFileSync(new URL("../../../src/fuyu/app/packaging/bundled.json", import.meta.url), "utf8")).plugins;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const { dev, release } = IDENTITIES;
 const onMac = process.platform === "darwin" && process.arch === "arm64";
@@ -189,8 +190,10 @@ test("the inside is signed before the app, and the app before Apple and the disk
 
 function standIns(folder) {
   const [bundled, framework] = [path.join(folder, "bundled"), path.join(folder, "MediaRemoteAdapter.framework")];
-  mkdirSync(path.join(bundled, "todos"), { recursive: true });
-  for (const file of ["plugin.toml", "plugin.wasm"]) writeFileSync(path.join(bundled, "todos", file), file);
+  for (const name of BUNDLED) {
+    mkdirSync(path.join(bundled, name), { recursive: true });
+    for (const file of ["plugin.toml", "plugin.wasm"]) writeFileSync(path.join(bundled, name, file), file);
+  }
   const version = path.join(framework, "Versions", "A");
   mkdirSync(path.join(version, "Resources"), { recursive: true });
   for (const file of ["Info.plist", "mediaremote-adapter.pl", "LICENSE"]) writeFileSync(path.join(version, "Resources", file), file);
@@ -223,7 +226,7 @@ test("programs that are built already become an app of either identity", { skip:
       assert.deepEqual(more, []);
       assert.match(made, new RegExp(`^${identity.productName.replace(" ", "-")}_\\d+\\.\\d+\\.\\d+_\\d{8}-[0-9a-f]{9,}_aarch64$`));
       const app = path.join(dist, made, `${identity.productName}.app`);
-      assert.deepEqual(contentProblems(identity, ["todos"], found(app)), []);
+      assert.deepEqual(contentProblems(identity, BUNDLED, found(app)), []);
       const version = /_([\d.]+)_/.exec(made)[1];
       assert.deepEqual(read(path.join(app, places(identity).description)), infoPlist(identity, version));
       for (const [language, file] of Object.entries(places(identity).texts)) assert.deepEqual(read(path.join(app, file)), texts(identity)[language]);
@@ -243,6 +246,17 @@ test("only this app and the one before it are kept", { skip: !onMac }, () => {
     const left = readdirSync(dist);
     assert.equal(left.filter((name) => name.startsWith("Fuyu-Next_")).length, 2);
     assert.ok(left.includes("Fuyu_0.1.0_20260101-aaaaaaaaa_aarch64"));
+  });
+});
+
+test("plugins that should come with the app and are not given stop the packing", { skip: !onMac }, () => {
+  inFolder((folder) => {
+    const inputs = standIns(folder);
+    rmSync(path.join(folder, "bundled", BUNDLED[0]), { recursive: true });
+    const done = pack(folder, ...inputs);
+    assert.notEqual(done.status, 0);
+    assert.ok(done.stderr.includes(`Contents/Resources/bundled/${BUNDLED[0]}/plugin.wasm is missing`), done.stderr);
+    assert.ok(!done.stderr.includes(`bundled/${BUNDLED[1]}/`), done.stderr);
   });
 });
 

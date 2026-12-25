@@ -111,9 +111,12 @@ export function packaging(identities, more = {}) {
     return commit;
   }
 
+  function bundledPlugins() {
+    return JSON.parse(readFileSync(join(source, "src/fuyu/app/packaging/bundled.json"), "utf8")).plugins;
+  }
+
   function buildPlugins(cli, into) {
-    const { plugins } = JSON.parse(readFileSync(join(source, "src/fuyu/app/packaging/bundled.json"), "utf8"));
-    for (const name of plugins) {
+    for (const name of bundledPlugins()) {
       const from = join("src/fuyu/plugins", name);
       run(cli, ["plugin", "build", from, "--out", join(into, name), "--target-dir", join(targets, "wasm")]);
     }
@@ -140,5 +143,5 @@ export function packaging(identities, more = {}) {
     for (const { name } of made.slice(2)) rmSync(join(out, name), { recursive: true });
   }
 
-  return { values, identity, targets, out, stage, source, cleaned: [stage, source, fresh], run, cargo, takeCommit, buildPlugins, workspaceVersion, stampOf, keepTwo };
+  return { values, identity, targets, out, stage, source, cleaned: [stage, source, fresh], run, cargo, takeCommit, bundledPlugins, buildPlugins, workspaceVersion, stampOf, keepTwo };
 }
