@@ -60,8 +60,8 @@ impl Unit {
         }
     }
 
-    pub(super) fn called(&mut self, incoming: Incoming) {
-        let refusal = if matches!(self.phase, Phase::Off) {
+    fn refusal(&self) -> Option<Failure> {
+        if matches!(self.phase, Phase::Off) {
             Some(not_ready(&self.id, "is off"))
         } else if self.queue.len() >= self.shared.limits.queued {
             Some(Failure::new(
@@ -70,8 +70,11 @@ impl Unit {
             ))
         } else {
             None
-        };
-        match refusal {
+        }
+    }
+
+    pub(super) fn called(&mut self, incoming: Incoming) {
+        match self.refusal() {
             Some(failure) => drop(incoming.reply.send(Err(failure))),
             None => self.queue.push_back(Queued::Call(incoming)),
         }
@@ -92,10 +95,9 @@ impl Unit {
     }
 
     pub(super) fn asked(&mut self, ask: Ask) {
-        if matches!(self.phase, Phase::Off) {
-            let _ = ask.reply.send(Err(not_ready(&self.id, "is off")));
-        } else {
-            self.queue.push_back(Queued::Ask(ask));
+        match self.refusal() {
+            Some(failure) => drop(ask.reply.send(Err(failure))),
+            None => self.queue.push_back(Queued::Ask(ask)),
         }
     }
 

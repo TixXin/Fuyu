@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use app_kernel::{Ending, Kernel, Limits, News, Status, Why};
 use fake::{World, lock, plain};
-use fuyu_api::{Inbound, SignalKind};
+use fuyu_api::{Frame, Inbound, SignalKind, Surface};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
@@ -195,4 +195,35 @@ async fn plugins_that_only_call_themselves_or_each_other_are_slowed_down_too() {
         assert!(asked.elapsed() < Duration::from_millis(100));
         world.kernel.turn_off("@a/one", Why::User).await.unwrap();
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn questions_wait_in_a_queue_that_has_an_end() {
+    let world = World::with(Limits {
+        queued: 5,
+        ..fake::quick()
+    });
+    world.fakes.script("mute", || Box::new(|_, _| Ok(())));
+    let folder = world.package("@a/mute", "1.0.0", "mute", "");
+    let installing = world
+        .kernel
+        .install(folder, false, app_kernel::Patience::User)
+        .await;
+    installing.unwrap();
+    let frame = Frame {
+        width: 1,
+        height: 1,
+        dark: false,
+    };
+    let asks = (0..8).map(|_| {
+        let kernel = std::sync::Arc::clone(&world.kernel);
+        tokio::spawn(async move { kernel.render("@a/mute", Surface::page("p"), frame).await })
+    });
+    let mut codes = Vec::new();
+    for ask in asks.collect::<Vec<_>>() {
+        codes.push(ask.await.unwrap().unwrap_err().code.to_string());
+    }
+    codes.sort();
+    assert_eq!(codes[..3], ["busy", "busy", "busy"], "{codes:?}");
+    assert_eq!(codes.iter().filter(|code| *code == "busy").count(), 3);
 }
