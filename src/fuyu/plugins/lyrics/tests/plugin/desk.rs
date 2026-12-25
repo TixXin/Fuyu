@@ -216,6 +216,16 @@ impl Desk {
         self.fake.reply(id, &());
     }
 
+    pub fn rested(&mut self) -> usize {
+        let mut turns = 0;
+        while let Some(id) = self.fake.calls().iter().find(|call| call.method == "wait" && call.body["millis"] == 0).map(|call| call.id) {
+            self.fake.reply(id, &());
+            turns += 1;
+            assert!(turns < 20, "it never ends");
+        }
+        turns
+    }
+
     pub fn texts(&mut self) -> String {
         self.fake.texts(&page()).join("\n")
     }

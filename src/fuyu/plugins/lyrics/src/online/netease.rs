@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
-use fuyu_system_net::net::Net;
 use serde_json::Value;
 
 use super::{Ask, Outcome, Query, address, amll, json, singers, trouble};
 use crate::format::{lrc, yrc};
 use crate::found::{Found, translate};
 use crate::simple::{Names, Simple};
+use crate::uses::Net;
 use crate::wait::both;
 
 const WHO: &str = "NetEase";

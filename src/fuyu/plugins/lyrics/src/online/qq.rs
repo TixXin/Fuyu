@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
-use fuyu_system_net::net::Net;
 use serde_json::{Value, json as object};
 
 use super::{Ask, Outcome, Query, address, json, singers, trouble};
 use crate::format::{lrc, qrc, qrc_cipher};
 use crate::found::{Found, translate};
 use crate::simple::{Names, Simple};
+use crate::uses::Net;
 
 const WHO: &str = "QQ Music";
 const SMARTBOX: &str = "https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg";
@@ -66,12 +66,16 @@ fn opened(text: &str) -> Option<String> {
 
 pub fn words_of(data: &Value, title: &str) -> Option<Found> {
     let lyric = opened(data["lyric"].as_str()?)?;
-    let mut lines = qrc::lines(&lyric);
-    if lines.iter().all(|line| line.words.is_empty()) {
-        lines = lrc::lines(&lyric);
-    }
     let translation = data["trans"].as_str().and_then(opened).unwrap_or_default();
-    translate(&mut lines, &lrc::lines(&translation));
+    read(&lyric, &translation, title)
+}
+
+fn read(lyric: &str, translation: &str, title: &str) -> Option<Found> {
+    let mut lines = qrc::lines(lyric);
+    if lines.iter().all(|line| line.words.is_empty()) {
+        lines = lrc::lines(lyric);
+    }
+    translate(&mut lines, &lrc::lines(translation));
     Found::without_credits(lines, title)
 }
 
@@ -88,10 +92,17 @@ async fn search(net: &Arc<dyn Net>, simple: &Simple, keyword: &str, query: &Quer
     Ok(simple.settled(|names| ranked_songs(&answer, query, names, by_title)).await)
 }
 
-async fn download(net: &Arc<dyn Net>, mid: &str, title: &str) -> Outcome<Option<Found>> {
+async fn download(net: &Arc<dyn Net>, simple: &Simple, mid: &str, title: &str) -> Outcome<Option<Found>> {
     let answer = ask(net, MUSICU, &[("data", &lyric_request(mid))]).await?;
     match answer["req"]["code"].as_i64() {
-        Some(0) => Ok(words_of(&answer["req"]["data"], title)),
+        Some(0) => {
+            let data = &answer["req"]["data"];
+            let Some(lyric) = data["lyric"].as_str().and_then(opened) else { return Ok(None) };
+            simple.rest(lyric.len()).await;
+            let translation = data["trans"].as_str().and_then(opened).unwrap_or_default();
+            simple.rest(lyric.len() + translation.len()).await;
+            Ok(read(&lyric, &translation, title))
+        }
         code => trouble(format!("{WHO} refused the lyrics ({})", code.unwrap_or(-1))),
     }
 }
@@ -103,7 +114,7 @@ pub async fn fetch(net: &Arc<dyn Net>, simple: &Simple, query: &Query, by_title:
     }
     let mut outcome = Ok(None);
     for mid in mids {
-        match download(net, &mid, &query.title).await {
+        match download(net, simple, &mid, &query.title).await {
             Ok(Some(found)) => return Ok(Some(found)),
             Ok(None) => {}
             failed => outcome = failed,

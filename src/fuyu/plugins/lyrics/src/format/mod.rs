@@ -9,6 +9,13 @@ use fuyu_contracts_media::lyrics::Word;
 
 pub const MAX_TEXT_BYTES: usize = 1024 * 1024;
 
+const LONGEST_TIMING: usize = 48;
+
+pub fn timing(text: &str) -> Option<(&str, &str)> {
+    let end = text.bytes().take(LONGEST_TIMING).position(|byte| byte == b')')?;
+    Some((&text[..end], &text[end + 1..]))
+}
+
 pub fn without_mark(text: &str) -> &str {
     text.trim_start_matches('\u{feff}')
 }

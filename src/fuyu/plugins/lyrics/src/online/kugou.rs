@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
-use fuyu_system_net::net::Net;
 use serde_json::Value;
 
 use super::{Ask, Outcome, Query, address, json, trouble};
 use crate::format::krc;
 use crate::found::Found;
 use crate::simple::{Names, Simple};
+use crate::uses::Net;
 
 const WHO: &str = "Kugou";
 const SONG_SEARCH: &str = "http://mobilecdn.kugou.com/api/v3/search/song";
@@ -41,14 +41,16 @@ async fn search(net: &Arc<dyn Net>, simple: &Simple, keyword: &str, query: &Quer
     Ok(simple.settled(|names| ranked_songs(&answer, query, names, by_title)).await)
 }
 
-async fn download(net: &Arc<dyn Net>, hash: &str, length: i64, title: &str) -> Outcome<Option<Found>> {
+async fn download(net: &Arc<dyn Net>, simple: &Simple, hash: &str, length: i64, title: &str) -> Outcome<Option<Found>> {
     let length = length.to_string();
     let answer = ask(net, LYRICS_SEARCH, &[("ver", "1"), ("man", "yes"), ("client", "pc"), ("hash", hash), ("duration", &length)]).await?;
     let first = &answer["candidates"][0];
     let (Some(id), Some(key)) = (first["id"].as_str(), first["accesskey"].as_str()) else { return Ok(None) };
     let asked = [("ver", "1"), ("client", "pc"), ("id", id), ("accesskey", key), ("fmt", "krc"), ("charset", "utf8")];
     let answer = ask(net, LYRICS_DOWNLOAD, &asked).await?;
-    Ok(answer["content"].as_str().and_then(krc::decrypt_base64).and_then(|text| krc::read(&text, title)))
+    let Some(text) = answer["content"].as_str().and_then(krc::decrypt_base64) else { return Ok(None) };
+    simple.rest(text.len()).await;
+    Ok(krc::read(&text, title))
 }
 
 pub async fn fetch(net: &Arc<dyn Net>, simple: &Simple, query: &Query, by_title: bool) -> Outcome<Option<Found>> {
@@ -58,7 +60,7 @@ pub async fn fetch(net: &Arc<dyn Net>, simple: &Simple, query: &Query, by_title:
     }
     let mut outcome = Ok(None);
     for (hash, length) in songs {
-        match download(net, &hash, length, &query.title).await {
+        match download(net, simple, &hash, length, &query.title).await {
             Ok(Some(found)) => return Ok(Some(found)),
             Ok(None) => {}
             failed => outcome = failed,

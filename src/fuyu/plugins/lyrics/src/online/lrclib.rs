@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use fuyu_system_net::net::Net;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -9,6 +8,7 @@ use crate::format::lrc;
 use crate::found::Found;
 use crate::matching::{base_title, clean_title, is_traditional, named_in_simplified};
 use crate::simple::{Names, Simple};
+use crate::uses::Net;
 
 const WHO: &str = "LRCLIB";
 const GET: &str = "https://lrclib.net/api/get";

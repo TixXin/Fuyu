@@ -1,11 +1,13 @@
 use fuyu_contracts_media::lyrics::{Line, Lyrics as Words};
 use fuyu_plugin::view::{
-    Align, Control, Empty, EmptyKind, Field, Opt, Section, Size, Span, Text, TimedLine, Tone, button, choice, column, empty, form, row,
+    Align, Control, Empty, EmptyKind, Field, List, Opt, Section, Size, Span, Text, TimedLine, Tone, button, choice, column, empty, form, row, row_item,
     text, timed_line, timed_text, timed_word,
 };
 use fuyu_plugin::{Env, Node};
 
+use crate::found::{LINE_BYTES, line_bytes, sent_bytes};
 use crate::matching::{fold, is_han};
+use crate::offsets::{player_key, player_name};
 use crate::playing::{Playing, Reach};
 use crate::sources::lock;
 use crate::wishes::{self, Intro, Look};
@@ -13,22 +15,31 @@ use crate::{Act, Lyrics, Notice, Outcome, Scope};
 
 pub const TOKEN_ROW: &str = "token";
 pub const FORGET_ROW: &str = "forget";
+pub const PLAYERS: &str = "players";
 
 const ROWS: u8 = 7;
 const ROWS_TRANSLATED: u8 = 5;
 const MAX_TREE_BYTES: usize = 180 * 1024;
-const WORD_BYTES: usize = 48;
-const LINE_BYTES: usize = 72;
 const INFLINK: &str = "https://github.com/apoint123/InfLink-rs";
 const BETTER_NCM: &str = "https://github.com/std-microblock/BetterNCM-Installer/releases/latest";
 const NETEASE_APPS: [&str; 2] = ["cloudmusic", "netease"];
 
 fn weight(lines: &[Line], words: bool) -> usize {
-    let line = |line: &Line| {
-        let timed: usize = line.words.iter().map(|word| word.text.len() + WORD_BYTES).sum();
-        LINE_BYTES + line.text.len() + line.translation.len() + if words { timed } else { 0 }
+    lines.iter().map(|line| line_bytes(line, words)).sum()
+}
+
+fn around(lines: &[Line], place_ms: i64) -> &[Line] {
+    let bare = |line: &Line| LINE_BYTES + sent_bytes(&line.text);
+    if lines.iter().map(bare).sum::<usize>() <= MAX_TREE_BYTES {
+        return lines;
+    }
+    let sung = u64::try_from(place_ms).map_or(0, |place| lines.partition_point(|line| line.from_ms <= place));
+    let fits = |lines: &mut dyn Iterator<Item = &Line>, mut room: usize| {
+        let fits = |line: &&Line| room.checked_sub(bare(line)).inspect(|left| room = *left).is_some();
+        lines.take_while(fits).count()
     };
-    lines.iter().map(line).sum()
+    let from = sung - fits(&mut lines[..sung].iter().rev(), MAX_TREE_BYTES / 4);
+    &lines[from..from + fits(&mut lines[from..].iter(), MAX_TREE_BYTES)]
 }
 
 pub fn timed_row(line: &Line, words: bool) -> TimedLine {
@@ -42,7 +53,8 @@ pub fn timed_row(line: &Line, words: bool) -> TimedLine {
     shown
 }
 
-pub fn timed(lines: &[Line], look: &Look) -> Vec<TimedLine> {
+pub fn timed(lines: &[Line], look: &Look, place_ms: i64) -> Vec<TimedLine> {
+    let lines = around(lines, place_ms);
     let words = look.words && weight(lines, true) <= MAX_TREE_BYTES;
     let translated = weight(lines, words) <= MAX_TREE_BYTES;
     let line = |line: &Line| {
@@ -57,7 +69,7 @@ fn lines(lyrics: &Lyrics, playing: &Playing, words: &Words, env: &Env) -> Node {
     let offset = wishes::offset_ms(env, playing, &lyrics.players, &lyrics.songs);
     let name = env.tf("page.name", &[("song", &playing.name())]);
     let translated = words.lines.iter().any(|line| !line.translation.is_empty());
-    let mut shown = timed_text(name, timed(&words.lines, &look), playing.playhead(env.now_ms()))
+    let mut shown = timed_text(name, timed(&words.lines, &look, playing.position_ms(env.now_ms()) - offset), playing.playhead(env.now_ms()))
         .offset(offset)
         .rows(if translated { ROWS_TRANSLATED } else { ROWS })
         .fill(look.fill())
@@ -174,6 +186,19 @@ fn inflink(playing: &Playing, env: &Env) -> Option<Node> {
     })
 }
 
+fn remembered(lyrics: &Lyrics, env: &Env) -> Node {
+    let playing = lyrics.screen.playing.as_ref().map(|playing| (player_key(&playing.player), playing.player.name.as_str()));
+    let known = |(key, ms): (&str, i64)| {
+        let here = playing.as_ref().filter(|(playing, name)| playing == key && !name.trim().is_empty());
+        let name = here.map_or_else(|| player_name(key), |(_, name)| name);
+        let forget = env.tf("offset.forget", &[("name", &name)]);
+        let forget = fuyu_plugin::view::Button::icon_only("rotate-ccw", forget).ghost().on(Act::Forget(key.to_owned()));
+        row_item(key, name).meta(text(seconds(ms, env)).dim().size(Size::S)).trail(forget)
+    };
+    let list = List::of(PLAYERS, lyrics.players.all().into_iter().map(known)).name(env.t("offset.players"));
+    column([Node::from(list)]).title(env.t("offset.players")).foldable(PLAYERS, false).into()
+}
+
 fn note(content: &str) -> Node {
     text(content).dim().size(Size::S).into()
 }
@@ -214,6 +239,9 @@ pub fn page(lyrics: &Lyrics, env: &Env) -> Node {
         }
     } else {
         whole = whole.push(empty(env.t("page.empty")).hint(env.t("page.emptyHint")));
+    }
+    if !lyrics.players.all().is_empty() {
+        whole = whole.push(remembered(lyrics, env));
     }
     let token = match lyrics.screen.notice {
         Some(Notice::TokenKept) => Some(("notice.tokenKept", Tone::Plain)),

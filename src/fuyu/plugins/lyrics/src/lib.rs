@@ -19,6 +19,7 @@ pub mod serve;
 pub mod sight;
 pub mod simple;
 pub mod sources;
+mod uses;
 pub mod wait;
 pub mod widget;
 pub mod wishes;
@@ -26,7 +27,7 @@ pub mod wishes;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use fuyu_contracts_island::{IslandV1, Open, Settings};
+use fuyu_contracts_island::{Open, Settings};
 use fuyu_contracts_media::lyrics::{Lyrics as Words, LyricsV1};
 use fuyu_contracts_media::lyrics_source::{Asked, LyricsSourceV1};
 use fuyu_contracts_media::media::{MediaV1, Now, Seek};
@@ -34,10 +35,7 @@ use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::Trail;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Surface, Texts};
 use fuyu_system_base::timer::{TimerV1, Wait};
-use fuyu_system_data::fs::FsV1;
-use fuyu_system_data::text::TextV1;
-use fuyu_system_machine::secrets::{List, Remove, SecretsV1, Set, value_fits};
-use fuyu_system_net::net::NetV1;
+use fuyu_system_machine::secrets::{List, Remove, Set, value_fits};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -48,6 +46,7 @@ use crate::online::apple::{Developer, TOKEN};
 use crate::playing::{Playing, Reach};
 use crate::serve::{BUILT_IN, PURE, Server, SourceServer, shown};
 use crate::sources::{Added, Shared, lock};
+use crate::uses::{FileCalls, IslandCalls, MediaCalls, NetCalls, SecretCalls, TextCalls};
 use crate::wait::unless;
 
 pub const PAGE: &str = "main";
@@ -114,6 +113,7 @@ pub enum Act {
     Pick,
     Shift(bool),
     Reset,
+    Forget(String),
     Scope,
     Again,
     Settings,
@@ -152,11 +152,11 @@ fn next(counter: &AtomicU64) -> u64 {
 impl Lyrics {
     fn finder(&self, cx: &Cx<Act>) -> Finder {
         Finder {
-            net: cx.service::<NetV1>(),
-            fs: cx.service::<FsV1>(),
-            secrets: cx.service::<SecretsV1>(),
+            net: cx.service::<NetCalls>(),
+            fs: cx.service::<FileCalls>(),
+            secrets: cx.service::<SecretCalls>(),
             timer: cx.service::<TimerV1>(),
-            text: cx.service::<TextV1>(),
+            text: cx.service::<TextCalls>(),
             book: Arc::clone(&self.book),
             developer: self.developer.clone(),
             handle: cx.handle(),
@@ -281,7 +281,7 @@ impl Lyrics {
         };
         let seek = seek_to(playing);
         let told = seek_to(&playing.telling());
-        let media = cx.service::<MediaV1>();
+        let media = cx.service::<MediaCalls>();
         match playing.reach() {
             Reach::Seek => cx.run(async move { media.seek(Caller::default(), seek).await }, Act::Moved),
             Reach::Align => {
@@ -314,13 +314,13 @@ impl Lyrics {
     }
 
     fn list_tokens(cx: &mut Cx<Act>) {
-        let secrets = cx.service::<SecretsV1>();
+        let secrets = cx.service::<SecretCalls>();
         let names = async move { secrets.list(Caller::default(), List::default()).await };
         cx.run(names, |names| Act::Tokens(names.is_ok_and(|names| names.names.iter().any(|name| name == TOKEN))));
     }
 
     fn token(&mut self, field: Option<&str>, value: Option<Value>, cx: &mut Cx<Act>) {
-        let secrets = cx.service::<SecretsV1>();
+        let secrets = cx.service::<SecretCalls>();
         let typed = value.as_ref().and_then(Value::as_str).unwrap_or_default().trim().to_owned();
         match field {
             Some(page::TOKEN_ROW) if value_fits(&typed) && typed.bytes().all(|byte| byte.is_ascii_graphic()) => {
@@ -385,14 +385,18 @@ impl Plugin for Lyrics {
             }
             Act::Shift(later) => self.set_offset(self.own_offset_ms() + if later { STEP_MS } else { -STEP_MS }, cx),
             Act::Reset => self.set_offset(0, cx),
+            Act::Forget(player) => {
+                self.players.set(&player, 0, MAX_PLAYERS);
+                self.show_line(cx);
+            }
             Act::Scope => self.scope = cx.value().unwrap_or(self.scope),
             Act::Again => self.start_over(true, cx),
             Act::Page => {
-                let island = cx.service::<IslandV1>();
+                let island = cx.service::<IslandCalls>();
                 cx.send(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await });
             }
             Act::Settings => {
-                let island = cx.service::<IslandV1>();
+                let island = cx.service::<IslandCalls>();
                 cx.send(async move { island.settings(Caller::default(), Settings::default()).await });
             }
             Act::Token => {

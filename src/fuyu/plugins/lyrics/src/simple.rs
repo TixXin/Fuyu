@@ -3,14 +3,17 @@ use std::sync::{Arc, Mutex};
 
 use fuyu_contracts_media::lyrics::Line;
 use fuyu_plugin::api::Caller;
-use fuyu_system_base::timer::Timer;
-use fuyu_system_data::text::{MAX_TEXTS, Text, Texts};
+use fuyu_system_base::timer::{Timer, Wait};
+use fuyu_system_data::text::{MAX_TEXTS, Texts};
 
 use crate::matching::{is_han, is_traditional, named_in_simplified, same_track, track_rank};
 use crate::sources::lock;
+use crate::uses::Text;
 use crate::wait::within;
 
 pub const PATIENCE_MS: u64 = 1_000;
+
+const MANY_BYTES: usize = 128 * 1024;
 
 type Track<'a> = (&'a str, &'a str, i64);
 
@@ -106,6 +109,14 @@ fn simplify_words(line: &mut Line, names: &Names) {
 impl Simple {
     pub fn new(text: Arc<dyn Text>, timer: Arc<dyn Timer>) -> Self {
         Self { text, timer, names: Names::default() }
+    }
+
+    pub async fn rest(&self, bytes: usize) {
+        if bytes >= MANY_BYTES
+            && let Err(failure) = self.timer.wait(Caller::default(), Wait { millis: 0 }).await
+        {
+            eprintln!("could not wait for the next turn: {}", failure.code);
+        }
     }
 
     pub async fn settled<T>(&self, judge: impl Fn(&Names) -> T) -> T {

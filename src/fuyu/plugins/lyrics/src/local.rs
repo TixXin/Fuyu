@@ -1,4 +1,4 @@
-use fuyu_system_data::fs::{Entry, Fs};
+use fuyu_system_data::fs::Entry;
 
 use crate::disk::{files, inside, name_parts, read, slashed};
 use crate::encoding::decode;
@@ -6,6 +6,7 @@ use crate::format::{lrc, ttml};
 use crate::found::Found;
 use crate::matching::{clean_title, fold, is_han, same_artist, variant_conflict};
 use crate::simple::{Names, Simple};
+use crate::uses::Fs;
 
 pub const MAX_FILE_BYTES: u64 = 512 * 1024;
 
@@ -70,6 +71,7 @@ pub async fn find(fs: &dyn Fs, simple: &Simple, folder: &str, title: &str, artis
         let candidate = candidates.swap_remove(first);
         let Some(bytes) = read(fs, inside(&folder, &candidate.name), MAX_FILE_BYTES).await else { continue };
         let text = decode(&bytes);
+        simple.rest(text.len()).await;
         let found = if candidate.is_ttml { ttml::read(&text) } else { lrc::read(&text, "") };
         if found.is_some() {
             return found;

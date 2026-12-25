@@ -1,12 +1,13 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
-use fuyu_system_net::net::{Net, SecretHeader};
+use fuyu_system_net::net::SecretHeader;
 use serde_json::Value;
 
 use super::{Ask, Outcome, Query, encoded, send, trouble};
 use crate::format::ttml;
 use crate::found::Found;
 use crate::simple::{Names, Simple};
+use crate::uses::Net;
 
 pub const TOKEN: &str = "apple-music-token";
 

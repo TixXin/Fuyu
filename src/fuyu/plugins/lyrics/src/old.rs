@@ -8,8 +8,8 @@ use fuyu_plugin::{Cx, Failure};
 use fuyu_system_base::pieces::Text;
 use fuyu_system_base::timer::{Pace, Timer, TimerV1};
 use fuyu_system_base::{Bytes, Content};
-use fuyu_system_data::fs::{At, Contents, Entry, Fs, FsV1, Kind, Put, Read};
-use fuyu_system_legacy::{Legacy, LegacyV1, Wanted};
+use fuyu_system_data::fs::{At, Contents, Entry, Kind, Put, Read};
+use fuyu_system_legacy::Wanted;
 use serde::de::{DeserializeSeed, MapAccess, Visitor};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -19,6 +19,7 @@ use crate::disk::inside;
 use crate::format::lrc;
 use crate::matching::stable_hash;
 use crate::offsets::{LIMIT_MS, MAX_PLAYERS, MAX_SONGS};
+use crate::uses::{FileCalls, Fs, Legacy, LegacyCalls};
 use crate::{Act, Lyrics};
 
 const KEYS: [&str; 3] = ["fuyu-settings", "fuyu-lyrics-offsets", "fuyu-lyrics-source-offsets"];
@@ -460,9 +461,9 @@ impl Lyrics {
             return;
         }
         if !self.old.settings || !self.old.secret {
-            cx.run(fetch_meta(cx.service::<LegacyV1>(), self.old), Act::OldMeta);
+            cx.run(fetch_meta(cx.service::<LegacyCalls>(), self.old), Act::OldMeta);
         } else if !self.old.cache {
-            let work = resume_cache(cx.service::<LegacyV1>(), cx.service::<FsV1>(), cx.service::<TimerV1>(), cx.now_ms());
+            let work = resume_cache(cx.service::<LegacyCalls>(), cx.service::<FileCalls>(), cx.service::<TimerV1>(), cx.now_ms());
             cx.run(work, Act::OldCache);
         }
     }
@@ -492,7 +493,7 @@ impl Lyrics {
         if !self.old.cache
             && let Some(home) = meta.home
         {
-            let work = migrate_cache(home, cx.service::<FsV1>(), cx.service::<TimerV1>(), cx.now_ms());
+            let work = migrate_cache(home, cx.service::<FileCalls>(), cx.service::<TimerV1>(), cx.now_ms());
             cx.run(work, Act::OldCache);
         }
     }

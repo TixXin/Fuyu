@@ -1,6 +1,9 @@
 use fuyu_contracts_media::lyrics::{Line, Word};
 
-use crate::found::{Found, plain, translate, worded};
+use super::MAX_TEXT_BYTES;
+use crate::found::{Found, line_bytes, plain, translate, worded};
+
+const MOST_LINES_BYTES: usize = 8 * MAX_TEXT_BYTES;
 
 struct Tag {
     ms: u64,
@@ -62,6 +65,7 @@ fn offset_of(line: &str) -> Option<i64> {
 pub fn lines(text: &str) -> Vec<Line> {
     let mut offset = 0i64;
     let mut lines = Vec::new();
+    let mut room = MOST_LINES_BYTES;
     for raw in text.lines() {
         if let Some(found) = offset_of(raw.trim()) {
             offset = found;
@@ -77,7 +81,10 @@ pub fn lines(text: &str) -> Vec<Line> {
         }
         rest.push_str(&raw[at..]);
         let line = line_of(first.ms, &rest);
+        let bytes = line_bytes(&line, true);
         for tag in &times {
+            let Some(left) = room.checked_sub(bytes) else { break };
+            room = left;
             lines.push(shifted(&line, |ms| (ms + tag.ms).saturating_sub(first.ms)));
         }
     }

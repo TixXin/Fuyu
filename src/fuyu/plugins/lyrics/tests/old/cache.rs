@@ -289,8 +289,12 @@ fn a_cache_file_larger_than_one_megabyte_is_read_in_pieces() {
     let world = World::new();
     let key = cache_key("长歌", "甲", 600_000);
     let mut lrc = String::with_capacity(1_200_000);
-    for n in 0..25_000_u64 {
-        lrc.push_str(&format!("[{:02}:{:02}.00]这是很长的一句歌词第{n:05}行\n", n / 60, n % 60));
+    for n in 0..5_500_u64 {
+        lrc.push_str(&format!("[{:02}:{:02}.00]", n / 60, n % 60));
+        for (at, word) in "这是很长的一句歌词逐字都有时间".chars().enumerate() {
+            lrc.push_str(&format!("<{:02}:{:02}.{:02}>{word}", n / 60, n % 60, at * 5));
+        }
+        lrc.push('\n');
     }
     assert!(lrc.len() > (1 << 20));
     put_old_cache(
@@ -301,6 +305,8 @@ fn a_cache_file_larger_than_one_megabyte_is_read_in_pieces() {
     let fake = world.start();
     assert_eq!(saved(&fake)["old"]["cache"], json!(true));
     let migrated = new_cache_json(&world.fs, &key).expect("large cache file migrated");
-    assert_eq!(migrated["found"]["lines"].as_array().unwrap().len(), 25_000);
+    let lines = migrated["found"]["lines"].as_array().unwrap();
+    assert_eq!(lines.len(), 5_500);
+    assert_eq!(lines[1]["text"], "这是很长的一句歌词逐字都有时间");
     assert!(!world.timer.waits().is_empty());
 }

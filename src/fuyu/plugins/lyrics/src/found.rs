@@ -5,6 +5,11 @@ use crate::matching::{clean_title, fold};
 
 pub const PURE_MUSIC: &str = "纯音乐，请欣赏";
 
+pub const MOST_BYTES: usize = 1 << 20;
+pub const LINE_BYTES: usize = 96;
+pub const WORD_BYTES: usize = 56;
+const MOST_BENEATH: usize = 2_000;
+
 const SAME_TIME_MS: u64 = 50;
 const CREDIT_WORDS: [&str; 30] = [
     "作词",
@@ -50,7 +55,42 @@ pub struct Found {
     pub lines: Vec<Line>,
 }
 
+pub fn sent_bytes(text: &str) -> usize {
+    let one = |byte: u8| match byte {
+        b'"' | b'\\' => 2,
+        0..=31 => 6,
+        _ => 1,
+    };
+    text.bytes().map(one).sum()
+}
+
+pub fn line_bytes(line: &Line, words: bool) -> usize {
+    let timed = || line.words.iter().map(|word| WORD_BYTES + sent_bytes(&word.text)).sum();
+    LINE_BYTES + sent_bytes(&line.text) + sent_bytes(&line.translation) + if words { timed() } else { 0 }
+}
+
 impl Found {
+    pub fn bytes(&self) -> usize {
+        self.lines.iter().map(|line| line_bytes(line, true)).sum()
+    }
+
+    pub fn fitted(mut self) -> Option<Self> {
+        let whole = self.bytes();
+        if whole <= MOST_BYTES {
+            return Some(self);
+        }
+        let bare: usize = self.lines.iter().map(|line| line_bytes(line, false)).sum();
+        if bare > MOST_BYTES {
+            eprintln!("the lyrics are left out: {bare} bytes without timed words, and {MOST_BYTES} is the most");
+            return None;
+        }
+        eprintln!("the lyrics lose their timed words: {whole} bytes with them, and {MOST_BYTES} is the most");
+        for line in &mut self.lines {
+            line.words = Vec::new();
+        }
+        Some(self)
+    }
+
     pub fn pure_music() -> Self {
         Self { lines: vec![Line { text: PURE_MUSIC.to_owned(), ..Line::default() }] }
     }
@@ -65,7 +105,7 @@ impl Found {
 
     pub fn of(lines: Vec<Line>) -> Option<Self> {
         let lines = tidy(lines);
-        lines.iter().any(|line| !line.text.is_empty()).then_some(Self { lines })
+        lines.iter().any(|line| !line.text.is_empty()).then_some(Self { lines }).and_then(Self::fitted)
     }
 
     pub fn without_credits(mut lines: Vec<Line>, title: &str) -> Option<Self> {
@@ -113,10 +153,11 @@ pub fn worded(from_ms: u64, text: &str, mut words: Vec<Word>) -> Line {
 }
 
 pub fn translate(lines: &mut [Line], translations: &[Line]) {
+    let mut said: Vec<&Line> = translations.iter().filter(|other| !matches!(other.text.as_str(), "" | "//")).collect();
+    said.sort_by_key(|other| other.from_ms);
     for line in lines.iter_mut().filter(|line| !line.text.is_empty()) {
-        let same = translations
-            .iter()
-            .find(|other| other.from_ms.abs_diff(line.from_ms) < SAME_TIME_MS && !matches!(other.text.as_str(), "" | "//"));
+        let first = said.partition_point(|other| other.from_ms + SAME_TIME_MS <= line.from_ms);
+        let same = said.get(first).filter(|other| other.from_ms < line.from_ms.saturating_add(SAME_TIME_MS));
         if let Some(same) = same.filter(|same| same.text != line.text) {
             line.translation.clone_from(&same.text);
         }
@@ -133,7 +174,7 @@ fn tidy(mut lines: Vec<Line>) -> Vec<Line> {
         };
         if last.text.is_empty() {
             *last = line;
-        } else if !line.text.is_empty() && line.text != last.text {
+        } else if !line.text.is_empty() && line.text != last.text && last.translation.len() <= MOST_BENEATH {
             let (main, other) = if last.words.is_empty() && !line.words.is_empty() { (line, last.clone()) } else { (last.clone(), line) };
             *last = beneath(main, other);
         }

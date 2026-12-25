@@ -10,11 +10,12 @@ use std::sync::Arc;
 
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::collect;
-use fuyu_system_net::net::{Chunk, Net, Request, SecretHeader};
+use fuyu_system_net::net::{Chunk, Request, SecretHeader};
 use serde_json::Value;
 
 use crate::matching::{base_title, title_key};
 use crate::simple::Names;
+use crate::uses::Net;
 
 pub const OWN_NAME: &str = concat!("Fuyu/", env!("CARGO_PKG_VERSION"), " (https://github.com/TixXin/fuyu)");
 pub const BROWSER_NAME: &str =

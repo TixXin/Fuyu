@@ -1,11 +1,12 @@
 use fuyu_plugin::api::Caller;
-use fuyu_system_data::fs::{Entry, Fs, KnownDirs};
+use fuyu_system_data::fs::{Entry, KnownDirs};
 
 use crate::disk::{files, inside, name_parts, read, slashed};
 use crate::encoding::{marked, unmarked_wide};
 use crate::format::krc;
 use crate::found::Found;
 use crate::simple::{Names, Simple};
+use crate::uses::Fs;
 
 const MAX_INI_BYTES: u64 = 64 * 1024;
 const MAX_KRC_BYTES: u64 = 2 * 1024 * 1024;
@@ -65,6 +66,7 @@ async fn find_in(fs: &dyn Fs, simple: &Simple, folder: &str, playing: (&str, &st
         let entry = found.swap_remove(newest);
         let bytes = read(fs, inside(folder, &entry.name), MAX_KRC_BYTES).await;
         let Some(text) = bytes.and_then(|bytes| krc::decrypt(&bytes)) else { continue };
+        simple.rest(text.len()).await;
         let words = simple.settled(|names| words_in_file(&text, playing, names)).await;
         if words.is_some() {
             return words;

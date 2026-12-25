@@ -1,6 +1,6 @@
 use fuyu_contracts_media::lyrics::Line;
 
-use super::sung;
+use super::{sung, timing as closed};
 use crate::found::worded;
 use crate::markup::{Markup, Piece, attribute};
 
@@ -22,7 +22,7 @@ fn line_of(line: &str) -> Option<Line> {
     let mut words = Vec::new();
     let mut pending = String::new();
     while let Some(open) = rest.find('(') {
-        let timed = rest[open + 1..].split_once(')').and_then(|(timing, after)| Some((pair(timing)?, after)));
+        let timed = closed(&rest[open + 1..]).and_then(|(timing, after)| Some((pair(timing)?, after)));
         match timed {
             Some(((from, lasts), after)) => {
                 pending.push_str(&rest[..open]);

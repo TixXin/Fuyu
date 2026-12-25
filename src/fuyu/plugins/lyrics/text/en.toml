@@ -40,6 +40,8 @@ none = "Not adjusted"
 earlier = "{n} s sooner"
 later = "{n} s later"
 reset = "Reset to not adjusted"
+players = "Remembered players"
+forget = "Reset {name} to not adjusted"
 
 [inflink]
 text = "For exact timing with NetEase, install these yourself:"

@@ -25,7 +25,7 @@ pub fn widget(lyrics: &Lyrics, env: &Env) -> Node {
     let look = wishes::look(env);
     let offset = wishes::offset_ms(env, playing, &lyrics.players, &lyrics.songs);
     let name = env.tf("page.name", &[("song", &playing.name())]);
-    let shown = timed_text(name, timed(&words.lines, &look), playing.playhead(env.now_ms())).offset(offset).rows(ROWS);
+    let shown = timed_text(name, timed(&words.lines, &look, playing.position_ms(env.now_ms()) - offset), playing.playhead(env.now_ms())).offset(offset).rows(ROWS);
     let shown = shown.fill(look.fill()).tone(look.tone()).untranslated().lead(playing.name());
     if look.even { shown.even() } else { shown }.into()
 }

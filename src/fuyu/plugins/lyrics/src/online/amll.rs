@@ -1,10 +1,9 @@
 use std::sync::Arc;
 
-use fuyu_system_net::net::Net;
-
 use super::{Ask, OWN_NAME, send};
 use crate::format::{MAX_TEXT_BYTES, ttml};
 use crate::found::Found;
+use crate::uses::Net;
 
 const BASE: &str = "https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main/ncm-lyrics";
 const TIMEOUT_MS: u32 = 4_000;

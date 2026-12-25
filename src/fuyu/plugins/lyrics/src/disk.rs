@@ -1,6 +1,8 @@
 use fuyu_plugin::api::Caller;
 use fuyu_system_base::Content;
-use fuyu_system_data::fs::{At, Entry, Fs, Kind, Read};
+use fuyu_system_data::fs::{At, Entry, Kind, Read};
+
+use crate::uses::Fs;
 
 pub fn slashed(path: &str) -> String {
     let path = path.trim().replace('\\', "/");

@@ -40,6 +40,8 @@ none = "没有调整"
 earlier = "提前 {n} 秒"
 later = "推后 {n} 秒"
 reset = "恢复成不调整"
+players = "记住的播放器调整"
+forget = "把 {name} 恢复成不调整"
 
 [inflink]
 text = "想让网易云的歌词对得准，可以自己装："

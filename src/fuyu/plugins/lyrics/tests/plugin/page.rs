@@ -218,6 +218,7 @@ fn a_huge_song_still_fits_on_the_page() {
     };
     let mut desk = Desk::lrclib(&[], &(0..600).map(line).collect::<String>());
     desk.play(&playing(song("渡口", "阿禾"), 10_500));
+    desk.rested();
     let shown = timed(&mut desk);
     assert_eq!(shown.lines.len(), 600);
     assert!(shown.lines.iter().all(|line| line.words.is_empty()));
@@ -247,4 +248,26 @@ fn the_widget_walks_with_the_song_and_opens_the_page_when_there_is_nothing() {
     let Node::TimedText(shown) = desk.fake.render(&widget) else { panic!("no lyrics") };
     assert_eq!((shown.lines.len(), shown.lines[0].text.as_str()), (3, "灯塔数着夜里的船"));
     assert!(shown.on_pick.is_empty(), "nothing is jumped to from the widget");
+}
+
+#[test]
+fn what_is_kept_for_each_player_is_listed_and_can_be_forgotten_while_nothing_plays() {
+    let mut desk = open(&[]);
+    assert!(!desk.texts().contains("记住的播放器调整"));
+    desk.act(&lyrics::Act::Scope, Some("Player".into()));
+    desk.act(&lyrics::Act::Shift(true), None);
+    let state = desk.fake.saved().cloned().expect("a state");
+    let mut again = Desk::with(&[], |_, _, _| {}, |fake| fake.state(state));
+    let texts = again.texts();
+    assert!(texts.contains("记住的播放器调整") && texts.contains("tape"), "{texts}");
+    again.fake.click(&page(), "把 tape 恢复成不调整");
+    assert!(!again.texts().contains("记住的播放器调整"));
+    assert_eq!(again.fake.plugin().players.get("tape.exe"), 0);
+}
+
+#[test]
+fn a_remembered_player_is_named_by_its_program() {
+    use lyrics::offsets::player_name;
+    let names = ["c:\\apps\\tape.exe", "spotifyab.spotifymusic_zpdnekdrzrea0!spotify", "com.apple.music", ".exe"].map(player_name);
+    assert_eq!(names, ["tape", "spotify", "com.apple.music", ".exe"]);
 }

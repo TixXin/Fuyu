@@ -4,10 +4,7 @@ use fuyu_contracts_media::lyrics::Song;
 use fuyu_plugin::Handle;
 use fuyu_plugin::api::Caller;
 use fuyu_system_base::timer::Timer;
-use fuyu_system_data::fs::Fs;
-use fuyu_system_data::text::Text;
-use fuyu_system_machine::secrets::{List, Secrets};
-use fuyu_system_net::net::Net;
+use fuyu_system_machine::secrets::List;
 
 use crate::cache::{self, Hit, Known};
 use crate::found::Found;
@@ -15,6 +12,7 @@ use crate::matching::{cache_key, title_fallback_eligible};
 use crate::online::{Outcome, Query, Trouble, apple, kugou, lrclib, netease, qq};
 use crate::simple::Simple;
 use crate::sources::{self, Added, Shared, lock};
+use crate::uses::{Fs, Net, Secrets, Text};
 use crate::{Act, kugou_cache, local};
 
 const APPLE_KEY: &str = "\u{1f}am";
@@ -143,6 +141,7 @@ impl Finder {
         for site in sites {
             match self.at(simple, site, query, by_title).await {
                 Ok(Some(lines)) => {
+                    simple.rest(lines.bytes()).await;
                     let (has_words, pure_music) = (lines.has_words(), lines.is_pure_music());
                     let hit = Hit { source: site.id().to_owned(), lines };
                     if !words_first || has_words {
@@ -244,6 +243,7 @@ impl Finder {
         }
         self.ask_plugins(&mut search, wanted, false).await;
         if let Some(hit) = &mut search.hit {
+            simple.rest(hit.lines.bytes()).await;
             simple.show(&mut hit.lines.lines, title, artist).await;
         }
         for trouble in &search.troubles {

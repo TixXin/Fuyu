@@ -92,6 +92,11 @@ pub fn player_key(player: &Player) -> String {
     if app.is_empty() { player.name.trim().to_lowercase() } else { app.to_lowercase() }
 }
 
+pub fn player_name(key: &str) -> &str {
+    let file = key.rsplit(['\\', '/', '!']).next().unwrap_or(key);
+    file.strip_suffix(".exe").filter(|name| !name.is_empty()).unwrap_or(file)
+}
+
 pub fn song_key(song: &Song) -> String {
     if song.title.is_empty() {
         return String::new();

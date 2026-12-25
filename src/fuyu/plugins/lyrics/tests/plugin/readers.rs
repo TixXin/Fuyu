@@ -29,6 +29,7 @@ fn read(files: &[(&str, Vec<u8>)]) -> Option<String> {
     };
     let mut desk = Desk::with(&settings, |fs, _, _| ready(fs), |fake| fake);
     desk.play(&playing(song("渡口", "阿禾"), 10_500));
+    desk.rested();
     assert!(desk.web.asked().is_empty());
     desk.line().filter(|line| line != "渡口 - 阿禾")
 }
