@@ -17,6 +17,7 @@ impl Harness for CodexCli {
     const AGENT: &'static str = "codex";
     const CHANNELS: &'static [&'static str] = &["approval", "status"];
     const CONFIG_ENV: &'static str = "CODEX_HOME";
+    const OLD_FOLDER: Option<&'static str> = Some("codex");
     const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
     const TRUST_NOTE: bool = true;
     const LATE_RESULTS: bool = true;

@@ -18,6 +18,8 @@ pub trait Harness: Default + 'static {
     const CHANNELS: &'static [&'static str];
     /// The environment variable that moves its configuration folder.
     const CONFIG_ENV: &'static str;
+    /// Its name in the old Fuyu's file of chosen configuration folders, when it was in there.
+    const OLD_FOLDER: Option<&'static str> = None;
     /// The words of the plugin.
     const TEXT: Texts;
     /// The agent skips hooks until the user trusts them: the page says so until one has called.

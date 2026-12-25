@@ -24,6 +24,7 @@ use crate::{
     hook::{Body, first_line, folder_name},
     host,
     jumps::Said,
+    old,
     scan::{self, Scanned, Stamp, WINDOW_MS},
     seen,
     sessions::{self, Happened},
@@ -50,6 +51,7 @@ pub struct Desk<H> {
     config_env: String,
     pub(crate) kept: Vec<String>,
     pub(crate) heard: bool,
+    folder_taken: bool,
     pub(crate) replies: BTreeMap<String, String>,
     pub(crate) unseen: BTreeSet<String>,
     cleared: BTreeMap<String, u64>,
@@ -126,7 +128,7 @@ pub enum Act {
     Kept(Result<(), String>),
     Told(Told),
     Gone(Gone),
-    Placed(Result<(String, Place), String>),
+    Placed(Result<(String, Place, bool), String>),
     Checked(Found),
     Refresh,
     Install,
@@ -248,7 +250,8 @@ impl<H: Harness> Plugin for Desk<H> {
                 self.early.retain(|asked| asked.id != gone.id);
                 self.cards.retain(|card| card.asked.id != gone.id);
             }
-            Act::Placed(Ok((home, place))) => {
+            Act::Placed(Ok((home, place, folder_taken))) => {
+                self.folder_taken = folder_taken;
                 self.home = home;
                 self.place = place;
                 self.check(cx);
@@ -351,12 +354,20 @@ impl<H: Harness> Desk<H> {
 
     fn locate(&mut self, cx: &mut Cx<Act>) {
         let (relay, fs) = (cx.service::<RelayV1>(), cx.service::<FsV1>());
+        let owed = H::OLD_FOLDER
+            .filter(|_| !self.folder_taken)
+            .map(|agent| (agent, cx.service::<LegacyV1>()));
+        let settled = self.folder_taken;
         cx.run(
             async move {
                 let dirs = fs.known_dirs(Caller::default(), ()).await?;
                 let program = relay.program(Caller::default(), ()).await?;
                 let home = dirs.home.unwrap_or_default();
-                Ok::<_, Failure>((home, Place { path: String::new(), program: program.path }))
+                let taken = match owed {
+                    Some((agent, legacy)) => old::take_folder(legacy, fs, agent, &home).await,
+                    None => settled,
+                };
+                Ok::<_, Failure>((home, Place { path: String::new(), program: program.path }, taken))
             },
             |found| Act::Placed(found.map_err(|failure| failure.to_string())),
         );

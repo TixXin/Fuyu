@@ -312,3 +312,26 @@ fn hooks_written_where_nothing_was_taken_promise_nothing_to_give_back() {
     assert!(world.shows("已接上") && !world.shows("旧浮屿"));
     assert!(world.fs.file(&format!("{SETTINGS}.before-fuyu-next")).is_none());
 }
+
+#[test]
+fn the_folder_chosen_in_the_old_fuyu_is_taken_over() {
+    let relay = Arc::new(FakeRelay::default());
+    let fs = Arc::new(FakeFs::default());
+    fs.set_known(KnownDirs { home: Some("C:/home".to_owned()), ..KnownDirs::default() });
+    let legacy = Arc::new(FakeLegacy::default());
+    legacy.set_home("C:/old");
+    fs.put("C:/old/agent-config-dirs.json", r#"{"version":1,"overrides":{"claudeCode":"~/elsewhere","codex":"x"}}"#);
+    let _fake: Fake<Claude> =
+        Fake::new().manifest(CARGO).serve::<RelayV1>(relay).serve::<FsV1>(fs).serve::<LegacyV1>(legacy.clone()).start();
+    assert_eq!(legacy.carried()["configDir"], "C:/home/elsewhere");
+}
+
+#[test]
+fn only_the_first_whole_folder_of_a_listed_claude_config_dir_is_used() {
+    use agent_claude::ClaudeCode;
+    use fuyu_libs_agents::Harness;
+    assert_eq!(ClaudeCode::path("", "/a,/b", "/h"), "/a/settings.json");
+    assert_eq!(ClaudeCode::path("", " ,/b", "/h"), "/b/settings.json");
+    assert_eq!(ClaudeCode::path("", "a/b", "/h"), "/h/.claude/settings.json");
+    assert_eq!(ClaudeCode::path("/chosen,x", "/a", "/h"), "/chosen,x/settings.json");
+}

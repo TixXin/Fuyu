@@ -11,6 +11,17 @@ use fuyu_system_relay::Relay;
 
 pub use crate::setup::HOOKS;
 
+fn listed_first(value: &str) -> &str {
+    let first = value
+        .split(',')
+        .map(str::trim)
+        .find(|part| !part.is_empty())
+        .unwrap_or_default();
+    let whole = first.starts_with(['/', '\\'])
+        || first.get(1..3).is_some_and(|after| after == ":/" || after == ":\\");
+    if whole { first } else { "" }
+}
+
 #[derive(Default)]
 pub struct ClaudeCode;
 
@@ -18,6 +29,7 @@ impl Harness for ClaudeCode {
     const AGENT: &'static str = "claudeCode";
     const CHANNELS: &'static [&'static str] = &["approval", "ask", "status"];
     const CONFIG_ENV: &'static str = "CLAUDE_CONFIG_DIR";
+    const OLD_FOLDER: Option<&'static str> = Some("claudeCode");
     const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
     const LINKS: bool = true;
 
@@ -26,7 +38,7 @@ impl Harness for ClaudeCode {
     }
 
     fn path(configured: &str, from_env: &str, home: &str) -> String {
-        config_file(configured, from_env, home, ".claude", "settings.json")
+        config_file(configured, listed_first(from_env), home, ".claude", "settings.json")
     }
 
     fn check(
