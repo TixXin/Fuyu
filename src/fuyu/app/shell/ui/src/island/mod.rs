@@ -1,5 +1,6 @@
 mod aiming;
 mod away;
+mod banners;
 mod beside;
 mod dim;
 mod events;
@@ -18,7 +19,7 @@ mod said;
 
 pub(crate) use aiming::Buttons;
 
-use std::rc::Rc;
+use std::{cell::Cell, collections::VecDeque, rc::Rc};
 
 use app_kit::{Motion, Theme};
 use app_shell_core::{
@@ -45,7 +46,7 @@ use app_shell_core::{
     settings::IslandSettings,
 };
 use app_shell_native::{FrontApp, Fullscreen, Outline, Panel, Signals};
-use gpui::{App, Context, ScrollHandle, SharedString, Task, Window};
+use gpui::{AnyWindowHandle, App, Context, ScrollHandle, SharedString, Task, Window};
 
 use crate::{
     drag::Put,
@@ -79,11 +80,13 @@ pub struct Island {
     settings: IslandSettings,
     room: Room,
     seat: Option<Seat>,
+    window: Cell<Option<AnyWindowHandle>>,
     pages: Vec<PageEntry>,
     book: Vec<Page>,
     trail: Vec<TrailEntry>,
     desk: Desk,
     notices: Vec<Notice>,
+    banner_notes: VecDeque<((String, String), banners::BannerNote)>,
     leaving: Option<Notice>,
     session: Session,
     presses: Presses,
@@ -146,11 +149,13 @@ impl Island {
             settings: settings.cleaned(),
             room,
             seat: None,
+            window: Cell::new(None),
             pages: Vec::new(),
             book: Vec::new(),
             trail: Vec::new(),
             desk,
             notices: Vec::new(),
+            banner_notes: VecDeque::new(),
             leaving: None,
             session: Session::default(),
             presses: Presses::default(),
@@ -205,7 +210,16 @@ impl Island {
 
     pub fn set_settings(&mut self, settings: IslandSettings, cx: &mut Context<Self>) {
         self.settings = settings.cleaned();
+        self.watch_idle(now(cx));
         self.sit(cx);
+        if let Some(handle) = self.window.get() {
+            let island = cx.weak_entity();
+            cx.defer(move |cx| {
+                drop(handle.update(cx, |_, window, cx| {
+                    drop(island.update(cx, |island, cx| island.schedule(window, cx)));
+                }));
+            });
+        }
         cx.notify();
     }
 

@@ -21,7 +21,7 @@ last_reviewed: 2026-12-24
 | 1. 窗口、层级、入口 | 8 | 2 | 2 | 6 | 3 | 3 | 0 | 24 |
 | 2. 悬停、展开、收起 | 18 | 2 | 2 | 2 | 0 | 3 | 0 | 27 |
 | 3. 键盘焦点 | 7 | 0 | 0 | 0 | 0 | 1 | 0 | 8 |
-| 4. 谁能占岛 | 4 | 2 | 4 | 2 | 0 | 0 | 0 | 12 |
+| 4. 谁能占岛 | 6 | 2 | 3 | 2 | 0 | 0 | 0 | 13 |
 | 5. 页面 | 17 | 1 | 3 | 0 | 0 | 3 | 0 | 24 |
 | 6. 大小 | 5 | 1 | 3 | 2 | 0 | 1 | 0 | 12 |
 | 7. 收起条 | 7 | 1 | 4 | 1 | 1 | 3 | 0 | 17 |
@@ -29,7 +29,7 @@ last_reviewed: 2026-12-24
 | 9. 多屏和位置 | 9 | 1 | 4 | 3 | 0 | 0 | 0 | 17 |
 | 10. 动效 | 7 | 1 | 1 | 1 | 1 | 1 | 0 | 12 |
 | 11. 无障碍和语言 | 6 | 1 | 0 | 1 | 2 | 2 | 0 | 12 |
-| **合计** | **106** | **12** | **27** | **20** | **8** | **18** | **0** | **191** |
+| **合计** | **108** | **12** | **26** | **20** | **8** | **18** | **0** | **192** |
 
 ## 1. 窗口、层级、入口
 
@@ -111,8 +111,8 @@ last_reviewed: 2026-12-24
 |---|---|---|---|
 | D1 | 横幅停几秒、一个插件能打断几次。§1 设置项 `messageNotice` | 故意不一样 | `shell-framework.md`「三、谁能占岛：一套仲裁」：默认 5 秒、最长 15 秒，10 分钟 3 次。`core/arbiter/`。测试 `a_banner_stays_at_most_fifteen_seconds` |
 | D2 | 消息能选一行预览、横幅、展开面板三种。§1 `messageNotice`、`messagePanelSeconds`；收起条.md「新消息展开面板（C11，2026-11-09）」 | 漏了 | 只有横幅一种，没有设置 |
-| D3 | 有待办、AI 会话、消息、音乐时不贴边，四个开关。§4 `autoTuckHold*` | 故意不一样 | `shell-framework.md`「二、岛的框架拆成 13 块」改成插件自己说「别收」。测试 `it_goes_away_when_left_alone_unless_a_plugin_has_something_going_on` |
-| D4 | 插件说了「有事，别收」真的不收（上一条改写后的） | 没接上 | `ui/island/away.rs` 的 `stay_out`、`let_go` 主程序没人调 |
+| D3 | 有待办、AI 会话、消息、音乐时不贴边，四个开关。§4 `autoTuckHold*` | 故意不一样 | `shell-framework.md`「二、岛的框架拆成 13 块」改成插件自己说「别收」，设置里留一个总开关「插件有事时先不收」。测试 `it_goes_away_when_left_alone_unless_a_plugin_has_something_going_on`、`the_busy_wait_switch_appears_only_for_idle_tucking` |
+| D4 | 插件说了「有事，别收」真的不收（上一条改写后的） | 已一样 | `core/arbiter/desk.rs` 记有事的插件（不限时、勿扰照记），`core/settings/tuck.rs` 的 `TuckSettings.waits`（默认开，设置页在「闲置多久后隐藏」下），`main/plugins/pages.rs` 把 `News::Stay` 转给 `Island::set_busy`。测试 `busy_plugins_are_remembered_without_a_time_limit_through_quiet_and_until_they_stop`、`it_waits_for_busy_plugins_by_default_and_reads_an_older_file_the_same_way`、`a_busy_plugin_holds_off_idle_tucking_until_it_finishes_stops_or_waiting_is_switched_off`、`stay_keeps_the_island_from_tucking_while_a_plugin_is_busy` |
 | D5 | 插件叫岛开页，要过次数和勿扰这一关。`shell-framework.md`「三、谁能占岛：一套仲裁」 | 已一样 | `main/plugins/asked.rs` 走 `ui/island/events.rs` 的 `jump`，次数和勿扰都管得到 |
 | D6 | 用户排先后、按插件关提醒、恢复被降级的插件。同上 | 没接上 | `ui/island/events.rs` 的 `set_wishes`、`restore_plugin` 主程序没人调 |
 | D7 | 手动暂停提醒；收起条上的勿扰按钮（`collapsedShowQuietButton` 默认开）。§1b 设置项 | 没接上 | `ui/island/events.rs` 的 `set_quiet` 主程序没人调；按钮没有 |
@@ -121,6 +121,7 @@ last_reviewed: 2026-12-24
 | D10 | 条中间那行字、呼吸灯、整岛染色、两侧短提示谁先谁后。收起条.md「文字的先后（C139.4，2026-11-22，#1053）」 | 没接上 | `core/arbiter/slot.rs`、`core/arbiter/gate.rs` 没人用；界面也没有这几样 |
 | D11 | 刘海下滑出的那一行，停 4 秒。§1b 收起条 | 已一样 | `ui/island/lines.rs`，`main/plugins/placed.rs` 调 `set_lines`。没在带刘海的 Mac 上看过 |
 | D12 | 新消息到时岛边双闪一下（`noticePulse` 默认开）。§10 | 漏了 | 没有 |
+| D13 | 点横幅本身打开对应内容或插件第一页，系统通知点正文走同一规则；审批和提问只打开不收走。新版 `fuyu_view::Banner.on` 与系统通知 | 已一样 | `ui/banner.rs`、`ui/island/banners.rs` 的 `open_banner` 与 `toast_pressed`，`main/plugins/bridge.rs` 接 `ToastOpened`，`main/ring.rs` 处理主程序自己的横幅。测试 `pressing_a_banner_runs_its_action_or_opens_its_page_and_closes_it`、`buttons_controls_and_dragging_do_not_open_the_banner`、`a_banner_that_waits_for_an_answer_opens_without_closing`、`a_banner_with_nowhere_to_go_is_not_a_button`、`the_keyboard_opens_a_focused_banner`、`a_toast_and_a_banner_deliver_the_same_action_even_after_leaving_the_queue`、`a_banner_with_its_own_action_keeps_it_and_otherwise_remembers_the_first_page`、`pressing_a_plugin_banner_or_its_toast_acts_or_opens_its_page` |
 
 ## 5. 页面
 
@@ -288,7 +289,6 @@ last_reviewed: 2026-12-24
 | 序 | 档 | 用户会看到什么 | 改哪里 | 约几行 | 归谁 |
 |---|---|---|---|---|---|
 | 1 | C | 拖动时不画两条中线；没有「重置位置」 | 中线要另开两个点得穿的小窗；重置在设置窗口加一项，调 `send_home` | 80–150 | shell/ui、shell/settings |
-| 2 | C | 插件说「有事别收」没用 | 主程序把插件的话转给 `stay_out`、`let_go`，SDK 要有对应的话 | 30–60 | 主程序、sdk |
 | 3 | B | 系统是日文、法文等时，界面从中文变成英文 | `main/words/win.rs`、`main/words/mac.rs` | 5–15 | 主程序 |
 | 4 | B | 右键收起的岛没反应 | `ui/island/look.rs` 接 `core/bar/menu.rs`，用托盘那套系统菜单 | 80–150 | shell/ui、shell/native |
 | 5 | B | 没有快捷键展开岛，也不能把岛退到窗口后面 | 主程序登记快捷键，调 `toggle` 和 `topmost`；`core/settings.rs` 加两项 | 120–200 | 主程序、shell/core |

@@ -55,6 +55,7 @@ impl Island {
             scroll: &self.shown.scroll,
             has_more: self.shown.has_more,
             is_read: self.shown.is_read(),
+            can_open: self.can_open_notice(notice),
         };
         card.draw(self.host.as_ref(), &theme, window, cx)
     }
@@ -94,6 +95,7 @@ impl Island {
                 scroll: &self.shown.scroll,
                 has_more: self.shown.has_more,
                 is_read: self.shown.is_read(),
+                can_open: self.can_open_notice(notice),
             }),
             headers: self.draw_headers(window, cx),
             shows_fold: self.collapse_rules().shows_button(),
@@ -163,7 +165,9 @@ impl Island {
                 AvailableSpace::MaxContent,
             );
             let mut card = self.card_or_list(notice.as_ref(), width, window, cx);
-            let drawn = measuring(window, cx, |window, cx| card.layout_as_root(room, window, cx));
+            let drawn = measuring(window, cx, |window, cx| {
+                card.layout_as_root(room, window, cx)
+            });
             f64::from(f32::from(drawn.height))
         });
         let lengths = Self::theme(cx).motion;
@@ -181,6 +185,7 @@ impl Render for Island {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
         self.draws.set(self.draws.get() + 1);
+        self.window.set(Some(window.window_handle()));
         self.watch_window_edge(window, cx);
         self.turn_to_card(window, cx);
         let theme = Self::theme(cx);

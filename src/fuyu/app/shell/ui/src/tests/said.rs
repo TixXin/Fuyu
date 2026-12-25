@@ -100,7 +100,7 @@ fn a_word_leaves_the_card_that_was_asked_for_in_front(cx: &mut TestAppContext) {
     assert_eq!(front(&mut bench).as_deref(), Some("newer"));
     say(&mut bench);
     bench.wait(100);
-    assert!(hears(&mut bench) && bench.shows("title newer "));
+    assert!(hears(&mut bench) && bench.shows("title newer"));
     bench.wait(STAY);
     bench.wait(1_000);
     assert!(!hears(&mut bench));

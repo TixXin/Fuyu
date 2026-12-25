@@ -82,6 +82,8 @@ pub struct Notice {
     pub banner: Banner,
     pub icon: Option<IconSource>,
     pub tone: Tone,
+    pub on: String,
+    pub page: Option<SharedString>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

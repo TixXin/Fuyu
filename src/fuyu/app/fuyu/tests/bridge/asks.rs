@@ -23,7 +23,7 @@ pub struct Rig {
     pub world: fake::World,
     pub bridge: Rc<plugins::Bridge>,
     teller: plugins::Teller,
-    island: WindowHandle<Island>,
+    pub island: WindowHandle<Island>,
     pub window: VisualTestContext,
 }
 
@@ -280,6 +280,64 @@ pub fn searching() -> fake::Act {
 }
 
 #[gpui::test]
+fn stay_keeps_the_island_from_tucking_while_a_plugin_is_busy(cx: &mut TestAppContext) {
+    let page = [point("island.page/v2", "main", "")];
+    let mut rig = Rig::new(cx, &[("@a/one", &page)]);
+    rig.ready(cx);
+    let mut settings = IslandSettings::default();
+    settings.tuck.idle_seconds = 5.0;
+    settings.scenes.when_idle = true;
+    settings.scenes.choose(app_shell_core::open::scenes::When::Idle);
+    rig.island
+        .update(cx, |island, window, cx| {
+            island.set_settings(settings, cx);
+            island.set_quiet(true, window, cx);
+        })
+        .expect("the island");
+    rig.window.simulate_mouse_move(gpui::point(px(20.0), px(680.0)), None, gpui::Modifiers::default());
+    rig.told(cx, News::Stay { plugin: "@a/one".into(), on: true });
+    rig.island
+        .update(cx, |island, window, cx| island.set_quiet(false, window, cx))
+        .expect("the island");
+    rig.window.executor().advance_clock(Duration::from_secs(360));
+    rig.frame(cx);
+    assert!(!rig.island.update(cx, |island, _, _| island.is_tucked()).expect("the island"));
+
+    rig.told(cx, News::Stay { plugin: "@a/one".into(), on: false });
+    rig.window.executor().advance_clock(Duration::from_secs(3));
+    rig.frame(cx);
+    assert!(!rig.island.update(cx, |island, _, _| island.is_tucked()).expect("the island"));
+    rig.window.executor().advance_clock(Duration::from_secs(3));
+    rig.frame(cx);
+    assert!(rig.island.update(cx, |island, _, _| island.is_tucked()).expect("the island"));
+    rig.close(cx);
+}
+
+fn notifying() -> fake::Act {
+    Box::new(|message, out| {
+        match message {
+            Inbound::Start(start) => {
+                out.done(start.id, json!({ "serves": [] }));
+                let cards = [("acted", "acted card", "CardOpened"), ("toasted", "toast card", "ToastActed"), ("paged", "page card", "")];
+                let some = if start.data_dir.contains("bare") { &cards[..0] } else { &cards[..] };
+                for &(id, title, on) in some {
+                    let banner = fuyu_view::Banner { title: title.into(), level: fuyu_view::Level::Urgent, on: fuyu_view::Action(on.into()), ..fuyu_view::Banner::default() };
+                    let content = fuyu_api::raw(&serde_json::to_value(banner).expect("a banner")).expect("raw");
+                    out.said.push(fuyu_api::Outbound::Put { surface: fuyu_api::Surface::new(Point::Banner, id), content });
+                }
+            }
+            Inbound::Stop { id } => out.done(*id, json!(null)),
+            Inbound::Render { id, surface, .. } => {
+                let tree: fuyu_view::Node = fuyu_view::text(format!("drawn:{}", surface.id)).into();
+                out.done(*id, serde_json::to_value(tree).expect("a tree"));
+            }
+            _ => {}
+        }
+        Ok(())
+    })
+}
+
+#[gpui::test]
 fn the_box_that_asked_for_it_has_the_keyboard_every_time_its_page_opens(cx: &mut TestAppContext) {
     let page = [point("island.page/v2", "main", "")];
     let mut rig = Rig::with(cx, searching, &[("@a/one", &page)], |_| {});
@@ -315,5 +373,45 @@ fn the_home_page_is_named_in_the_language_just_chosen(cx: &mut TestAppContext) {
     rig.see(cx, "the page in Chinese", |frame, _| frame.contains(zh) && !frame.contains(en));
     rig.bridge.speak(false);
     rig.see(cx, "the page in English", |frame, _| frame.contains(en) && !frame.contains(zh));
+    rig.close(cx);
+}
+
+#[gpui::test]
+fn pressing_a_plugin_banner_or_its_toast_acts_or_opens_its_page(cx: &mut TestAppContext) {
+    let wanted = Rc::new(Cell::new(0));
+    let counted = Rc::clone(&wanted);
+    let paged = [point("island.page/v2", "main", ""), point("island.banner/v2", "acted", ""), point("island.banner/v2", "toasted", ""), point("island.banner/v2", "paged", "")];
+    let bare = [point("island.banner/v2", "paged", "")];
+    let mut rig = Rig::with(cx, notifying, &[("@a/paged", &paged), ("@a/bare", &bare)], move |bridge| bridge.on_wanted(move || counted.set(counted.get() + 1)));
+    rig.ready(cx);
+    rig.see(cx, "the banner on the island", |frame, _| frame.contains("acted card"));
+    rig.press(cx, "acted card");
+    rig.see(cx, "the banner press reaching the plugin", |_, world| world.heard("@a/paged", "CardOpened") == 1);
+
+    rig.island.update(cx, |island, window, cx| island.show(false, window, cx)).expect("the island");
+    rig.frame(cx);
+    rig.island.update(cx, |island, window, cx| island.toast_pressed("@a/paged", "toasted", None, window, cx)).expect("the island");
+    rig.see(cx, "the toast press delivering the same action", |_, world| world.heard("@a/paged", "ToastActed") == 1);
+    assert_eq!((rig.is_open(cx), wanted.get()), (false, 0));
+
+    rig.island
+        .update(cx, |island, window, cx| {
+            island.withdraw("@a/paged", "paged", window, cx);
+            assert!(island.desk().banners().banner("@a/paged", "paged").is_none());
+            island.toast_pressed("@a/paged", "paged", None, window, cx);
+        })
+        .expect("the island");
+    rig.see(cx, "a toast whose banner left the queue opening the plugin page", |frame, _| frame.contains("drawn:main"));
+    assert_eq!((rig.is_open(cx), wanted.get()), (true, 1));
+
+    rig.island
+        .update(cx, |island, window, cx| {
+            island.show(true, window, cx);
+            island.fold(window, cx);
+            island.toast_pressed("@a/bare", "paged", None, window, cx);
+        })
+        .expect("the island");
+    rig.frame(cx);
+    assert!(!rig.is_open(cx));
     rig.close(cx);
 }

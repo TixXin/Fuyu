@@ -150,7 +150,10 @@ fn it_opens_on_the_page_of_the_one_that_reminded(cx: &mut TestAppContext) {
     bench.ask(|island, window, cx| island.open_page_of("b", window, cx));
     assert_eq!(bench.active().as_deref(), Some("b"));
     bench.ask(|island, window, cx| island.open_page_of("nobody", window, cx));
-    assert_eq!((bench.face(), bench.active()), (Face::Panel, Some("b".into())));
+    assert_eq!(
+        (bench.face(), bench.active()),
+        (Face::Panel, Some("b".into()))
+    );
 }
 
 #[gpui::test]
@@ -313,4 +316,63 @@ fn a_click_brings_up_the_card_of_that_reminder_and_not_of_the_oldest(cx: &mut Te
         bench.ask(|island, window, cx| island.withdraw("a", "1", window, cx));
         bench.wait(1_000);
     }
+}
+
+#[gpui::test]
+fn a_toast_and_a_banner_deliver_the_same_action_even_after_leaving_the_queue(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = bench(cx);
+    let mut on_island = waiting("1");
+    on_island.on = "open-item".to_owned();
+    put(&mut bench, on_island);
+    bench.deeds();
+    bench.ask(|island, window, cx| island.open_banner("a", "1", window, cx));
+    let from_card = answers(&bench.deeds());
+
+    show(&mut bench, false);
+    let mut on_toast = waiting("2");
+    on_toast.on = "open-item".to_owned();
+    put(&mut bench, on_toast);
+    bench.deeds();
+    bench.ask(|island, window, cx| island.toast_pressed("a", "2", None, window, cx));
+    let deeds = bench.deeds();
+    assert_eq!(answers(&deeds), from_card);
+    assert_eq!(answers(&deeds), ["open-item"]);
+    assert!(deeds.contains(&closed("2", Closed::Acted)) && deeds.contains(&taken_back("2")));
+
+    let mut late = waiting("3");
+    late.on = "open-late".to_owned();
+    put(&mut bench, late);
+    bench.ask(|island, window, cx| island.withdraw("a", "3", window, cx));
+    assert!(bench.ask(|island, _, _| island.desk().banners().banner("a", "3").is_none()));
+    bench.deeds();
+    bench.ask(|island, window, cx| {
+        island.toast_pressed("a", "3", None, window, cx);
+        island.toast_pressed("a", "gone", None, window, cx);
+    });
+    assert_eq!(
+        bench.deeds(),
+        [
+            Deed::BannerPressed {
+                plugin: "a".to_owned(),
+                id: "3".to_owned(),
+                action: "open-late".to_owned(),
+            },
+            Deed::ToastOpened {
+                plugin: "a".to_owned(),
+                id: "gone".to_owned(),
+            },
+        ]
+    );
+}
+
+fn answers(deeds: &[Deed]) -> Vec<String> {
+    deeds
+        .iter()
+        .filter_map(|deed| match deed {
+            Deed::BannerPressed { action, .. } => Some(action.clone()),
+            _ => None,
+        })
+        .collect()
 }

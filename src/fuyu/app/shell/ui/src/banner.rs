@@ -7,10 +7,11 @@ use app_kit::{
     icon::Icon,
     unit,
 };
-use app_shell_core::place::Notch;
+use app_shell_core::place::{Notch, starts_drag};
 use gpui::{
-    AnyElement, BoxShadow, Context, DefiniteLength, Div, FontWeight, Hsla, InteractiveElement, IntoElement,
-    ParentElement, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window,
+    AnyElement, BoxShadow, ClickEvent, Context, DefiniteLength, Div, FontWeight, Hsla,
+    InteractiveElement, IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement,
+    Pixels, Point, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window,
     accesskit::Live, div, prelude::FluentBuilder, px,
 };
 
@@ -33,6 +34,17 @@ fn edged(edge: Hsla) -> Vec<BoxShadow> {
     vec![line.spread_radius(px(1.0)).inset()]
 }
 
+#[derive(Default)]
+struct CardPress {
+    from: Option<Point<Pixels>>,
+    moved: bool,
+}
+
+fn dragged(from: Point<Pixels>, to: Point<Pixels>) -> bool {
+    let spot = |at: Point<Pixels>| (f64::from(f32::from(at.x)), f64::from(f32::from(at.y)));
+    starts_drag(spot(from), spot(to))
+}
+
 pub struct Card<'a> {
     pub notice: &'a Notice,
     pub more: usize,
@@ -43,6 +55,7 @@ pub struct Card<'a> {
     pub scroll: &'a ScrollHandle,
     pub has_more: bool,
     pub is_read: bool,
+    pub can_open: bool,
 }
 
 impl Card<'_> {
@@ -71,8 +84,15 @@ impl Card<'_> {
                 .justify_center()
                 .child(
                     div()
+                        .id(SharedString::from(format!(
+                            "more-below {} {}",
+                            banner.plugin, banner.id
+                        )))
                         .rounded(theme.radius(Radius::Medium))
                         .bg(theme.colors.base)
+                        .cursor_default()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(|_, _, cx| cx.stop_propagation())
                         .child(down),
                 )
         });
@@ -90,9 +110,20 @@ impl Card<'_> {
                     .flex_col()
                     .gap(unit(2.0))
                     .children(body)
-                    .children(
-                        view.map(|view| div().w_full().flex_none().mt(unit(6.0)).child(view)),
-                    ),
+                    .children(view.map(|view| {
+                        div()
+                            .id(SharedString::from(format!(
+                                "view {} {}",
+                                banner.plugin, banner.id
+                            )))
+                            .w_full()
+                            .flex_none()
+                            .mt(unit(6.0))
+                            .cursor_default()
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(|_, _, cx| cx.stop_propagation())
+                            .child(view)
+                    })),
             )
             .children(more)
     }
@@ -106,18 +137,32 @@ impl Card<'_> {
     ) -> AnyElement {
         let banner = &self.notice.banner;
         let tone = self.notice.tone;
-        let words = SharedString::from(format!("{} {}", banner.title, banner.body));
+        let words = if banner.body.is_empty() {
+            SharedString::from(banner.title.clone())
+        } else {
+            SharedString::from(format!("{} {}", banner.title, banner.body))
+        };
         let (plugin, id) = (banner.plugin.clone(), banner.id.clone());
         let close = {
             let island = cx.entity().downgrade();
             let (plugin, id) = (plugin.clone(), id.clone());
-            Button::icon_only("dismiss", "x", Word::Dismiss.text(theme.lang))
+            let button = Button::icon_only("dismiss", "x", Word::Dismiss.text(theme.lang))
                 .size(Size::S)
                 .on_press(move |window, cx| {
                     drop(island.update(cx, |island, cx| {
                         island.dismiss(&plugin, &id, window, cx);
                     }));
-                })
+                });
+            div()
+                .id(SharedString::from(format!(
+                    "close {} {}",
+                    banner.plugin, banner.id
+                )))
+                .flex_none()
+                .cursor_default()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(button)
         };
         let one_is_primary = banner.buttons.iter().any(|button| button.primary);
         let buttons: Vec<Button> = banner
@@ -184,6 +229,21 @@ impl Card<'_> {
         });
         let has_foot = !buttons.is_empty() || more.is_some();
         let foot = has_foot.then(|| {
+            let buttons = (!buttons.is_empty()).then(|| {
+                div()
+                    .id(SharedString::from(format!(
+                        "buttons {} {}",
+                        banner.plugin, banner.id
+                    )))
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(theme.space(Size::M))
+                    .cursor_default()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(|_, _, cx| cx.stop_propagation())
+                    .children(buttons)
+            });
             div()
                 .w_full()
                 .mt(unit(6.0))
@@ -217,13 +277,16 @@ impl Card<'_> {
         } else {
             Live::Polite
         };
+        let role = if self.can_open {
+            Role::Button
+        } else if banner.stays() {
+            Role::Alert
+        } else {
+            Role::Status
+        };
         lettered(theme)
             .id("banner")
-            .role(if banner.stays() {
-                Role::Alert
-            } else {
-                Role::Status
-            })
+            .role(role)
             .aria_label(words)
             .a11y_synthetic_children(move |tree| tree.parent_node().set_live(live))
             .w(px(self.width))
@@ -246,6 +309,52 @@ impl Card<'_> {
                 let (above, below) = if one_line { (10.0, 10.0) } else { (12.0, 16.0) };
                 let above = below_notch(self.notch).unwrap_or_else(|| unit(above).into());
                 made.px(unit(18.0)).pt(above).pb(unit(below))
+            })
+            .when(self.can_open, |made| {
+                let focus = theme.colors.focus;
+                let press = window.use_keyed_state(
+                    SharedString::from(format!("press {plugin} {id}")),
+                    cx,
+                    |_, _| CardPress::default(),
+                );
+                let (down, moving, up) = (press.clone(), press.clone(), press.clone());
+                made.tab_index(0)
+                    .rounded(theme.radius(Radius::Large))
+                    .focus_visible(move |style| style.shadow(edged(focus)))
+                    .cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, move |event, _, cx| {
+                        down.update(cx, |press, _| {
+                            *press = CardPress {
+                                from: Some(event.position),
+                                moved: false,
+                            };
+                        });
+                    })
+                    .on_mouse_move(move |event: &MouseMoveEvent, _, cx| {
+                        if event.pressed_button == Some(MouseButton::Left) {
+                            moving.update(cx, |press, _| {
+                                if press.from.is_some_and(|from| dragged(from, event.position)) {
+                                    press.moved = true;
+                                }
+                            });
+                        }
+                    })
+                    .on_mouse_up(MouseButton::Left, move |event: &MouseUpEvent, _, cx| {
+                        up.update(cx, |press, _| {
+                            if press.from.is_some_and(|from| dragged(from, event.position)) {
+                                press.moved = true;
+                            }
+                        });
+                    })
+                    .on_click(cx.listener(move |island, click: &ClickEvent, window, cx| {
+                        let moved = !click.is_keyboard()
+                            && press.update(cx, |press, _| std::mem::take(press).moved);
+                        if moved || island.was_dragged(click) {
+                            return;
+                        }
+                        cx.stop_propagation();
+                        island.open_banner(&plugin, &id, window, cx);
+                    }))
             })
             .children(icon)
             .child(

@@ -350,6 +350,7 @@ impl Fake {
             },
             icon: Some(IconSource::Name("timer".into())),
             tone: Tone::Plain,
+            ..Notice::default()
         }
     }
 
@@ -377,6 +378,7 @@ impl Fake {
             },
             icon: Some(IconSource::Name("circle-dot".into())),
             tone: Tone::Warn,
+            ..Notice::default()
         }
     }
 
@@ -417,6 +419,7 @@ impl Fake {
             },
             icon: Some(IconSource::Name("terminal".into())),
             tone: Tone::Warn,
+            ..Notice::default()
         }
     }
 
@@ -441,6 +444,7 @@ impl Fake {
             },
             icon: Some(IconSource::Name("arrow-big-up".into())),
             tone: Tone::Plain,
+            ..Notice::default()
         }
     }
 
@@ -456,6 +460,7 @@ impl Fake {
             },
             icon: Some(IconSource::Name("volume-2".into())),
             tone: Tone::Plain,
+            ..Notice::default()
         }
     }
 }

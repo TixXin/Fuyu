@@ -201,9 +201,9 @@ impl Host for Desktop {
             },
             Deed::BannerClosed { plugin, id, why: Closed::Dismissed } if plugin == FUYU && read(&id).is_some() => self.answer(id, DISMISS.to_owned(), cx),
             Deed::Toast(errand) => self.slips.send(errand),
-            Deed::ToastOpened { plugin, id } => {
-                drop(self.events.unbounded_send(Event::Slip(Slip::Opened { plugin: plugin.clone(), id: id.clone() })));
-                if plugin == FUYU && read(&id).is_some() {
+            Deed::ToastOpened { plugin, id } if plugin == FUYU => {
+                drop(self.events.unbounded_send(Event::Slip(Slip::Opened { plugin, id: id.clone() })));
+                if read(&id).is_some() {
                     self.answer(id, DISMISS.to_owned(), cx);
                 }
             }

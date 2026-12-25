@@ -68,6 +68,7 @@ impl Bridge {
                 cx.notify();
             }
             Msg::Editing(editing) => island.hold_page(HOME, editing, cx),
+            Msg::ToastOpened { plugin } => self.toast_opened(&plugin, island, window, cx),
             Msg::Drawn { at, tree, escaped } => {
                 self.in_window(&at, window, cx, |window, cx| self.draw(&at, *tree, window, cx));
                 if escaped != self.escaped(&at) {
@@ -117,8 +118,7 @@ impl Bridge {
                 }
             }
             News::Hold { plugin, page, held } => self.hold(At::new(&plugin, Point::IslandPage, &page), held, island, cx),
-            News::Stay { plugin, on: true } => _ = island.stay_out(&plugin, None, window, cx),
-            News::Stay { plugin, on: false } => island.let_go(&plugin, window, cx),
+            News::Stay { plugin, on } => island.set_busy(&plugin, on, window, cx),
             News::Plugins => self.book(island, cx),
             News::Status { plugin, status } => {
                 if matches!(status, Status::Off { .. } | Status::Broken { .. }) {

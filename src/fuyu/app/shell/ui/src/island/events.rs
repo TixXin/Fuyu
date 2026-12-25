@@ -2,8 +2,7 @@ use app_kit::DragOut;
 use app_shell_core::{
     arbiter::{
         attention::{Cause, Refused},
-        banner::{Closed, Told},
-        desk::{Reply, Wishes},
+        desk::Wishes,
     },
     open::{
         blank::BlankClick,
@@ -18,11 +17,7 @@ use futures::channel::oneshot;
 use gpui::{Context, MouseDownEvent, Pixels, Point, ScrollHandle, SharedString, Window, px};
 
 use super::{Face, Island, now};
-use crate::{
-    drag::is_beyond,
-    host::{Deed, Notice},
-    panel::Pulse,
-};
+use crate::{drag::is_beyond, host::Deed, panel::Pulse};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ask {
@@ -131,11 +126,16 @@ impl Island {
         self.changed(window, cx);
     }
 
-    pub fn open_page_of(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn page_of(&self, plugin: &str) -> Option<SharedString> {
         let order = self.book();
         let mut pages = order.order().into_iter().filter_map(|key| self.entry(key));
-        let page = pages.find(|page| page.plugin == plugin);
-        let page = page.map(|page| page.key.clone());
+        pages
+            .find(|page| page.plugin == plugin)
+            .map(|page| page.key.clone())
+    }
+
+    pub fn open_page_of(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let page = self.page_of(plugin);
         self.open_at(page.as_deref(), OpenedBy::Click, window, cx);
     }
 
@@ -267,6 +267,7 @@ impl Island {
     }
 
     pub(crate) fn watch_carrying(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.window.set(Some(window.window_handle()));
         cx.observe_global_in::<DragOut>(window, |island, window, cx| {
             if !DragOut::is_on(cx) {
                 island.away.pressing = false;
@@ -524,150 +525,10 @@ impl Island {
         }
     }
 
-    pub fn notify_user(
-        &mut self,
-        notice: Notice,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Reply {
-        let cleaned = Notice {
-            banner: notice.banner.cleaned(),
-            ..notice
-        };
-        let banner = cleaned.banner.clone();
-        let place = self
-            .notices
-            .iter()
-            .position(|notice| notice.banner.is(&banner.plugin, &banner.id));
-        match place {
-            Some(at) => self.notices[at] = cleaned,
-            None => self.notices.push(cleaned),
-        }
-        let (reply, told) = self.desk.banner(banner.clone(), now(cx));
-        if matches!(reply, Reply::Refused(_) | Reply::Nowhere) && place.is_none() {
-            self.notices.pop();
-        }
-        self.hear(told, cx);
-        self.changed(window, cx);
-        reply
-    }
-
-    pub fn withdraw(
-        &mut self,
-        plugin: &str,
-        id: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let told = self.desk.withdraw(plugin, id, now(cx));
-        self.hear(told, cx);
-        self.changed(window, cx);
-    }
-
-    pub(crate) fn dismiss(
-        &mut self,
-        plugin: &str,
-        id: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.said_is(plugin, id) {
-            return self.unsay(window, cx);
-        }
-        let told = self.desk.dismiss(plugin, id, now(cx));
-        self.hear(told, cx);
-        self.changed(window, cx);
-    }
-
-    pub(crate) fn answer(
-        &mut self,
-        plugin: &str,
-        id: &str,
-        action: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let deed = Deed::BannerPressed {
-            plugin: plugin.to_owned(),
-            id: id.to_owned(),
-            action: action.to_owned(),
-        };
-        self.tell(deed, cx);
-        let told = self.desk.act(plugin, id, now(cx));
-        self.hear(told, cx);
-        self.changed(window, cx);
-    }
-
-    pub fn toast_pressed(
-        &mut self,
-        plugin: &str,
-        id: &str,
-        action: Option<&str>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let banners = self.desk.banners();
-        let Some(banner) = banners.banner(plugin, id).filter(|one| one.travels()) else {
-            return;
-        };
-        let Some(action) = action else {
-            let answered_here = banner.buttons.iter().any(|button| !button.travels());
-            let deed = Deed::ToastOpened {
-                plugin: plugin.to_owned(),
-                id: id.to_owned(),
-            };
-            self.tell(deed, cx);
-            if answered_here {
-                return self.bring_up(plugin, id, window, cx);
-            }
-            let told = self.desk.act(plugin, id, now(cx));
-            self.hear(told, cx);
-            return self.changed(window, cx);
-        };
-        let mut buttons = banner.buttons.iter();
-        if buttons.any(|button| button.action == action && button.travels()) {
-            self.answer(plugin, id, action, window, cx);
-        }
-    }
-
-    pub fn bring_up(
-        &mut self,
-        plugin: &str,
-        id: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let told = self.desk.asked_for(plugin, id, now(cx));
-        self.hear(told, cx);
-        self.changed(window, cx);
-    }
-
-    pub fn more_pressed(&mut self) {
-        self.desk.more_used_up();
-    }
-
-    pub fn toast_shown(&mut self, plugin: &str, id: &str) {
-        self.desk.toast_shown(plugin, id);
-    }
-
-    pub fn toast_never_shown(
-        &mut self,
-        plugin: &str,
-        id: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.desk.toast_never_shown(plugin, id);
-        self.changed(window, cx);
-    }
-
-    pub fn toast_refused(&mut self, plugin: &str, id: &str) {
-        self.desk.toast_refused(plugin, id);
-    }
-
     pub fn plugin_stopped(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
         let told = self.desk.plugin_stopped(plugin, now(cx));
         self.hear(told, cx);
+        self.banner_notes.retain(|((owner, _), _)| owner != plugin);
         self.trail.retain(|entry| entry.plugin != plugin);
         self.drop_headers(plugin);
         self.drop_lines(plugin, cx);
@@ -710,37 +571,4 @@ impl Island {
     pub fn pressed_inside(&mut self, plugin: &str, cx: &mut Context<Self>) {
         self.desk.pressed_inside(plugin, now(cx));
     }
-
-    pub(super) fn hear(&mut self, told: Vec<Told>, cx: &mut Context<Self>) {
-        for one in told {
-            let deed = match one {
-                Told::Shown(banner) => {
-                    if self.draws_a_card() {
-                        self.leaving = None;
-                    }
-                    self.listing = false;
-                    Deed::BannerShown {
-                        plugin: banner.plugin,
-                        id: banner.id,
-                    }
-                }
-                Told::Closed(banner, why) => {
-                    let at = self
-                        .notices
-                        .iter()
-                        .position(|notice| notice.banner.is(&banner.plugin, &banner.id));
-                    let gone = at.map(|at| self.notices.remove(at));
-                    if self.shown.is_card(&banner.plugin, &banner.id) {
-                        self.leaving = gone;
-                    }
-                    why_closed(banner.plugin, banner.id, why)
-                }
-            };
-            self.tell(deed, cx);
-        }
-    }
-}
-
-fn why_closed(plugin: String, id: String, why: Closed) -> Deed {
-    Deed::BannerClosed { plugin, id, why }
 }

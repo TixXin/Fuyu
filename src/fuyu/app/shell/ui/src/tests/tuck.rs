@@ -267,3 +267,70 @@ fn the_strip_gets_narrower_when_the_time_loses_its_hour(cx: &mut TestAppContext)
     let after = strip_width(&mut bench);
     assert!(after < before, "{after} is not less than {before}");
 }
+
+#[gpui::test]
+fn a_busy_plugin_holds_off_idle_tucking_until_it_finishes_stops_or_waiting_is_switched_off(
+    cx: &mut TestAppContext,
+) {
+    let mut settings = tucking(TuckSettings {
+        idle_seconds: 5.0,
+        ..TuckSettings::default()
+    });
+    settings.scenes.when_idle = true;
+    settings
+        .scenes
+        .choose(app_shell_core::open::scenes::When::Idle);
+    let mut bench = bench_with(cx, settings.clone());
+
+    hide(&mut bench);
+    bench.ask(|island, window, cx| island.set_busy("a", true, window, cx));
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Strip);
+
+    bench.ask(|island, window, cx| {
+        island.bring_out(window, cx);
+        island.set_quiet(true, window, cx);
+    });
+    bench.wait(360_000);
+    assert_eq!(bench.face(), Face::Bar);
+    bench.ask(|island, window, cx| island.set_quiet(false, window, cx));
+    bench.wait(10_000);
+    assert_eq!(bench.face(), Face::Bar);
+
+    fill(&mut bench, true, true);
+    assert_eq!(bench.face(), Face::Strip);
+    fill(&mut bench, false, false);
+    assert_eq!(bench.face(), Face::Bar);
+    hide(&mut bench);
+    bench.ask(|island, window, cx| island.bring_out(window, cx));
+
+    bench.wait(3_000);
+    bench.ask(|island, window, cx| island.set_busy("a", false, window, cx));
+    bench.wait(3_500);
+    assert_eq!(bench.face(), Face::Bar);
+    bench.wait(2_000);
+    assert_eq!(bench.face(), Face::Strip);
+
+    bench.ask(|island, window, cx| {
+        island.bring_out(window, cx);
+        island.set_busy("a", true, window, cx);
+    });
+    bench.wait(8_000);
+    assert_eq!(bench.face(), Face::Bar);
+    settings.tuck.waits = false;
+    bench.ask(|island, _, cx| island.set_settings(settings.clone(), cx));
+    bench.wait(5_500);
+    assert_eq!(bench.face(), Face::Strip);
+
+    settings.tuck.waits = true;
+    bench.ask(|island, window, cx| {
+        island.set_settings(settings, cx);
+        island.bring_out(window, cx);
+        island.set_busy("a", true, window, cx);
+    });
+    bench.wait(8_000);
+    assert_eq!(bench.face(), Face::Bar);
+    bench.ask(|island, window, cx| island.plugin_stopped("a", window, cx));
+    bench.wait(5_500);
+    assert_eq!(bench.face(), Face::Strip);
+}

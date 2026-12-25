@@ -119,7 +119,7 @@ pub fn closed(why: Closed) -> fuyu_api::Closed {
     }
 }
 
-pub fn notice(plugin: &str, id: &str, banner: &view::Banner, arrival: Arrival, assets: Assets) -> Notice {
+pub fn notice(plugin: &str, id: &str, banner: &view::Banner, page: Option<SharedString>, arrival: Arrival, assets: Assets) -> Notice {
     let button = |button: &view::Button| Button { action: packed(button), label: button.label.clone(), delay_ms: button.waits_ms(), danger: button.tone == view::Tone::Danger, primary: button.style == view::ButtonStyle::Primary, after_reading: button.after_reading, shortcut: button.shortcut.clone() };
     let buttons = banner.buttons.iter().map(button).collect();
     Notice {
@@ -139,6 +139,8 @@ pub fn notice(plugin: &str, id: &str, banner: &view::Banner, arrival: Arrival, a
         },
         icon: banner.icon.as_ref().and_then(|source| icon(source, assets)),
         tone: tone(banner.tone),
+        on: banner.on.0.clone(),
+        page: page.filter(|_| banner.on.is_empty()),
     }
 }
 
@@ -229,7 +231,7 @@ mod tests {
     fn caused(level: view::Level, by_user: bool, buttons: usize) -> (Lane, Cause) {
         let buttons = vec![view::button("ok"); buttons];
         let banner = view::Banner { title: "t".into(), level, buttons, ..view::Banner::default() };
-        let notice = notice("@a/b", "c", &banner, Arrival { by_user, at: 5.0 }, NONE);
+        let notice = notice("@a/b", "c", &banner, None, Arrival { by_user, at: 5.0 }, NONE);
         (notice.banner.lane, notice.banner.cause)
     }
 
@@ -244,7 +246,7 @@ mod tests {
         let below = line("@a/b", "c", &view::Line { icon: of("blob:7"), ..view::Line::default() }, None, finds);
         assert_eq!(below.icon, Some(IconSource::Key("key".into())));
         let banner = view::Banner { icon: of("blob:7"), ..view::Banner::default() };
-        assert_eq!(notice("@a/b", "c", &banner, Arrival { by_user: false, at: 0.0 }, finds).icon, Some(IconSource::Key("key".into())));
+        assert_eq!(notice("@a/b", "c", &banner, None, Arrival { by_user: false, at: 0.0 }, finds).icon, Some(IconSource::Key("key".into())));
     }
 
     #[test]
@@ -261,7 +263,7 @@ mod tests {
     fn a_button_keeps_its_wait_and_its_warning() {
         let allow = view::Button { delay_ms: 500, ..view::button("allow") };
         let banner = view::Banner { title: "t".into(), buttons: vec![allow, view::button("deny").danger()], ..view::Banner::default() };
-        let made = notice("@a/b", "c", &banner, Arrival { by_user: false, at: 0.0 }, NONE).banner.buttons;
+        let made = notice("@a/b", "c", &banner, None, Arrival { by_user: false, at: 0.0 }, NONE).banner.buttons;
         let kept: Vec<_> = made.iter().map(|button| (button.label.as_str(), button.delay_ms, button.danger)).collect();
         assert_eq!(kept, [("allow", 500, false), ("deny", 0, true)]);
     }
@@ -271,10 +273,21 @@ mod tests {
         let plain = view::button("later").on(1);
         let allow = view::button("allow").on(2).seals("s");
         let banner = view::Banner { title: "t".into(), buttons: vec![plain, allow], ..view::Banner::default() };
-        let made = notice("@a/b", "c", &banner, Arrival { by_user: false, at: 0.0 }, NONE).banner.buttons;
+        let made = notice("@a/b", "c", &banner, None, Arrival { by_user: false, at: 0.0 }, NONE).banner.buttons;
         let kept: Vec<_> = made.into_iter().map(|button| (button.delay_ms, unpacked(button.action))).collect();
         let on = |action: &str, seal: &str| (view::Action(action.into()), seal.to_owned());
         assert_eq!(kept, [(0, on("1", "")), (500, on("2", "s"))]);
+    }
+
+    #[test]
+    fn a_banner_with_its_own_action_keeps_it_and_otherwise_remembers_the_first_page() {
+        let page = Some(SharedString::from("@a/b#p"));
+        let plain = view::Banner { title: "t".into(), ..view::Banner::default() };
+        let made = notice("@a/b", "c", &plain, page.clone(), Arrival { by_user: false, at: 0.0 }, NONE);
+        assert_eq!((made.on.as_str(), made.page), ("", page.clone()));
+        let pressed = view::Banner { on: view::Action("open".into()), ..plain };
+        let made = notice("@a/b", "c", &pressed, page, Arrival { by_user: false, at: 0.0 }, NONE);
+        assert_eq!((made.on.as_str(), made.page), ("open", None));
     }
 
     #[test]

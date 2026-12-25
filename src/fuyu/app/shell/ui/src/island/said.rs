@@ -63,6 +63,7 @@ impl Island {
             },
             icon: said.toast.icon.clone(),
             tone: said.toast.tone,
+            ..Notice::default()
         })
     }
 

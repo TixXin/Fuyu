@@ -309,14 +309,31 @@ fn another_request_on_the_same_card_waits_again(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_keys_on_a_card_are_the_ones_it_registers_and_the_ones_that_press_it(cx: &mut TestAppContext) {
+fn the_keys_on_a_card_are_the_ones_it_registers_and_the_ones_that_press_it(
+    cx: &mut TestAppContext,
+) {
     let mac = cfg!(target_os = "macos");
     for (keys, signs, stroke, others) in [
         (YES, "⌃⌥Y", "ctrl-alt-y", ["cmd-alt-y", "ctrl-alt-n"]),
         (NO, "⌃⌥N", "ctrl-alt-n", ["cmd-alt-n", "ctrl-alt-y"]),
-        ("Ctrl+Shift+K", "⌃⇧K", "ctrl-shift-k", ["cmd-shift-k", "ctrl-alt-k"]),
-        ("Ctrl+Shift+5", "⌃⇧5", if mac { "ctrl-%" } else { "ctrl-shift-5" }, ["ctrl-5", "ctrl-shift-4"]),
-        ("Shift+Win+J", "⇧⌘J", "shift-cmd-j", ["ctrl-shift-j", "ctrl-alt-j"]),
+        (
+            "Ctrl+Shift+K",
+            "⌃⇧K",
+            "ctrl-shift-k",
+            ["cmd-shift-k", "ctrl-alt-k"],
+        ),
+        (
+            "Ctrl+Shift+5",
+            "⌃⇧5",
+            if mac { "ctrl-%" } else { "ctrl-shift-5" },
+            ["ctrl-5", "ctrl-shift-4"],
+        ),
+        (
+            "Shift+Win+J",
+            "⇧⌘J",
+            "shift-cmd-j",
+            ["ctrl-shift-j", "ctrl-alt-j"],
+        ),
     ] {
         for face in [Face::Card, Face::Panel] {
             let mut bench = bench(cx);
@@ -338,7 +355,10 @@ fn the_keys_on_a_card_are_the_ones_it_registers_and_the_ones_that_press_it(cx: &
             let allow = nodes.iter().find(|node| node.label() == Some("allow"));
             let drawn = allow.and_then(|node| node.keyboard_shortcut());
             assert_eq!(drawn, Some(if mac { signs } else { keys }));
-            assert_eq!(drawn, Some(Keys::system_wide(&registered[0]).shown().as_ref()));
+            assert_eq!(
+                drawn,
+                Some(Keys::system_wide(&registered[0]).shown().as_ref())
+            );
             for other in others {
                 bench.keys(other);
                 assert_eq!(answers(&bench), [""; 0], "{other} for {keys}");
@@ -372,10 +392,215 @@ fn one_press_that_comes_from_the_window_and_the_system_answers_once(cx: &mut Tes
             assert!(key(&mut bench, YES));
             bench.keys("ctrl-alt-y");
         }
-        assert_eq!(answers(&bench), ["allow one"], "the window first: {window_first}");
+        assert_eq!(
+            answers(&bench),
+            ["allow one"],
+            "the window first: {window_first}"
+        );
         bench.wait(1_000);
         bench.wait(1_000);
         assert!(key(&mut bench, YES));
         assert_eq!(answers(&bench), ["allow two"]);
+    }
+}
+
+#[gpui::test]
+fn pressing_a_banner_runs_its_action_or_opens_its_page_and_closes_it(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    for id in ["1", "2", "3", "4"] {
+        let mut card = notice("b", id);
+        card.banner.body = "read me".to_owned();
+        card.on = "open-item".to_owned();
+        let reply = bench.ask(|island, window, cx| island.notify_user(card, window, cx));
+        assert_eq!(reply, Reply::Shown);
+        bench.wait(500);
+        bench.deeds();
+        bench.press(&format!("title {id} read me"));
+        let pressed = Deed::BannerPressed {
+            plugin: "b".to_owned(),
+            id: id.to_owned(),
+            action: "open-item".to_owned(),
+        };
+        assert_eq!(bench.deeds(), [pressed, closed("b", id, Closed::Acted)]);
+    }
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Bar);
+
+    bench.ask(|island, window, cx| island.notify_user(notice("b", "5"), window, cx));
+    bench.wait(500);
+    bench.deeds();
+    bench.press("title 5");
+    assert_eq!(bench.face(), Face::Panel);
+    assert_eq!(bench.active().as_deref(), Some("b"));
+    assert!(bench.deeds().contains(&closed("b", "5", Closed::Acted)));
+
+    bench.ask(|island, window, cx| {
+        island.go("a", window, cx);
+        let mut in_panel = notice("b", "6");
+        in_panel.on = "from-panel".to_owned();
+        island.notify_user(in_panel, window, cx);
+    });
+    bench.wait(500);
+    bench.deeds();
+    bench.press("title 6");
+    let from_panel = Deed::BannerPressed {
+        plugin: "b".to_owned(),
+        id: "6".to_owned(),
+        action: "from-panel".to_owned(),
+    };
+    assert_eq!(bench.deeds(), [from_panel, closed("b", "6", Closed::Acted)]);
+    assert_eq!(bench.active().as_deref(), Some("a"));
+
+    bench.ask(|island, window, cx| island.notify_user(notice("c", "7"), window, cx));
+    bench.wait(500);
+    bench.press("title 7");
+    assert_eq!(bench.active().as_deref(), Some("c"));
+}
+
+#[gpui::test]
+fn buttons_controls_and_dragging_do_not_open_the_banner(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    let mut long = asking("long");
+    long.on = "card".to_owned();
+    bench.ask(|island, window, cx| island.notify_user(long, window, cx));
+    bench.wait(1_000);
+    bench.deeds();
+    bench.press("往下还有");
+    assert_eq!(bench.deeds(), []);
+    bench.press("go long");
+    assert_eq!(answers(&bench), ["go"]);
+
+    let mut controls = asking("controls");
+    controls.on = "card".to_owned();
+    bench.ask(|island, window, cx| island.notify_user(controls, window, cx));
+    bench.wait(1_000);
+    bench.deeds();
+    bench.press("volume");
+    assert_eq!(bench.deeds(), []);
+    bench.press("row one");
+    assert_eq!(bench.deeds(), []);
+
+    let (left, top, _, _) = bench.sides("title controls").expect("card bounds");
+    let from = gpui::point(gpui::px(left as f32 + 24.0), gpui::px(top as f32 + 12.0));
+    let to = gpui::point(gpui::px(left as f32 + 64.0), gpui::px(top as f32 + 12.0));
+    let plain = gpui::Modifiers::default();
+    bench
+        .cx
+        .simulate_mouse_down(from, gpui::MouseButton::Left, plain);
+    bench
+        .cx
+        .simulate_mouse_move(to, Some(gpui::MouseButton::Left), plain);
+    bench
+        .cx
+        .simulate_mouse_up(to, gpui::MouseButton::Left, plain);
+    bench.redraw();
+    assert_eq!(bench.deeds(), []);
+    assert!(bench.shows("title controls"));
+
+    bench.press("知道了");
+    assert_eq!(bench.deeds(), [closed("a", "controls", Closed::Dismissed)]);
+}
+
+#[gpui::test]
+fn a_banner_that_waits_for_an_answer_opens_without_closing(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    let mut sealed = approval("1");
+    sealed.banner.sealed = true;
+    sealed.on = "inspect".to_owned();
+    bench.ask(|island, window, cx| island.notify_user(sealed, window, cx));
+    bench.wait(1_000);
+    bench.deeds();
+    let (left, top, _, _) = bench.sides("title 1").expect("card bounds");
+    bench.click(gpui::point(
+        gpui::px(left as f32 + 24.0),
+        gpui::px(top as f32 + 12.0),
+    ));
+    let inspected = Deed::BannerPressed {
+        plugin: "a".to_owned(),
+        id: "1".to_owned(),
+        action: "inspect".to_owned(),
+    };
+    assert_eq!(bench.deeds(), [inspected]);
+    assert!(bench.shows("allow"));
+    bench.ask(|island, window, cx| island.withdraw("a", "1", window, cx));
+
+    let mut question = notice("b", "2");
+    question.banner.lane = Lane::NeedsYou;
+    question.banner.cause = Cause::NeedsAnswer;
+    question.banner.buttons = vec![
+        Button {
+            action: "yes".to_owned(),
+            label: "yes".to_owned(),
+            ..Button::default()
+        },
+        Button {
+            action: "no".to_owned(),
+            label: "no".to_owned(),
+            ..Button::default()
+        },
+    ];
+    bench.ask(|island, window, cx| island.notify_user(question, window, cx));
+    bench.wait(500);
+    bench.deeds();
+    bench.press("title 2");
+    assert_eq!(bench.face(), Face::Panel);
+    assert_eq!(bench.active().as_deref(), Some("b"));
+    let still = !bench
+        .deeds()
+        .iter()
+        .any(|deed| matches!(deed, Deed::BannerClosed { .. }));
+    bench.wait(500);
+    assert!(still && bench.shows("yes"));
+}
+
+#[gpui::test]
+fn a_banner_with_nowhere_to_go_is_not_a_button(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.ask(|island, window, cx| island.notify_user(notice("nobody", "1"), window, cx));
+    bench.wait(500);
+    bench.deeds();
+    let nodes = bench.nodes();
+    let card = nodes
+        .iter()
+        .find(|node| node.label() == Some("title 1"))
+        .expect("the banner is drawn");
+    assert_eq!(card.role(), gpui::Role::Status);
+    bench.press("title 1");
+    assert_eq!(bench.deeds(), []);
+    assert_eq!(bench.face(), Face::Card);
+}
+
+fn focus_card(bench: &mut Bench<'_>, label: &str) {
+    for _ in 0..16 {
+        let focused = bench.cx.update(|window, _| {
+            let tree = window.last_a11y_tree_update()?;
+            let (_, node) = tree.nodes.iter().find(|(id, _)| *id == tree.focus)?;
+            node.label().map(str::to_owned)
+        });
+        if focused.as_deref() == Some(label) {
+            return;
+        }
+        bench.keys("tab");
+    }
+    panic!("could not focus {label:?}");
+}
+
+#[gpui::test]
+fn the_keyboard_opens_a_focused_banner(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    for (id, key_name, action) in [("1", "enter", "by-enter"), ("2", "space", "by-space")] {
+        let mut card = notice("b", id);
+        card.on = action.to_owned();
+        bench.ask(|island, window, cx| island.notify_user(card, window, cx));
+        bench.wait(500);
+        bench.deeds();
+        focus_card(&mut bench, &format!("title {id}"));
+        bench.press_key(key_name);
+        let pressed = Deed::BannerPressed {
+            plugin: "b".to_owned(),
+            id: id.to_owned(),
+            action: action.to_owned(),
+        };
+        assert_eq!(bench.deeds(), [pressed, closed("b", id, Closed::Acted)]);
     }
 }

@@ -45,6 +45,7 @@ pub enum Msg {
     Kept(Box<home::Kept>),
     Widget { piece: Piece, tree: Box<Node> },
     Editing(bool),
+    ToastOpened { plugin: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -351,7 +352,8 @@ impl Host for Bridge {
                     kernel.closed(&plugin, Surface::new(Point::Banner, &id), convert::closed(why));
                 }
             }
-            Deed::BannerShown { .. } | Deed::LastPage { .. } | Deed::Toast(_) | Deed::ToastOpened { .. } => {}
+            Deed::ToastOpened { plugin, .. } => drop(self.inbox.unbounded_send(Msg::ToastOpened { plugin })),
+            Deed::BannerShown { .. } | Deed::LastPage { .. } | Deed::Toast(_) => {}
         }
     }
 }

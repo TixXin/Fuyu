@@ -1,7 +1,10 @@
 use std::{collections::HashMap, sync::Arc};
 
 use app_kernel::{Kernel, Placed, Plugin};
-use app_shell_core::bar::{line::pieces, text::text_units};
+use app_shell_core::{
+    bar::{line::pieces, text::text_units},
+    open::session::OpenedBy,
+};
 use app_shell_ui::{Island, LineEntry};
 use fuyu_api::{Point, Surface};
 use fuyu_view::{Banner, Line, Node, Trail, check};
@@ -75,12 +78,24 @@ impl Bridge {
         if let Some(content) = &banner.content {
             self.draw(at, content.as_ref().clone(), window, cx);
         }
+        let page = first_page(&kernel, &at.plugin);
         let now = cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
         let arrival = convert::Arrival { by_user: there.by_user, at: now.as_secs_f64() * 1000.0 };
         let (svg, picture) = self.finders(&kernel, &at.plugin);
-        let notice = convert::notice(&at.plugin, &at.surface.id, &banner, arrival, Assets { svg: &svg, picture: &picture });
+        let notice = convert::notice(&at.plugin, &at.surface.id, &banner, page, arrival, Assets { svg: &svg, picture: &picture });
         let reply = island.notify_user(notice, window, cx);
         log::debug!("plugins: banner {} of {}: {reply:?}", at.surface.id, at.plugin);
+    }
+
+    pub(super) fn toast_opened(&self, plugin: &str, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+        let Some(kernel) = self.kernel() else { return };
+        let Some(key) = first_page(&kernel, plugin) else { return };
+        if island.is_hidden()
+            && let Some(show) = &*self.wanted.borrow()
+        {
+            show();
+        }
+        island.open_at(Some(&key), OpenedBy::Click, window, cx);
     }
 
     pub(super) fn draw(&self, at: &At, tree: Node, window: &mut Window, cx: &mut App) {

@@ -1,8 +1,8 @@
 mod banner;
 mod bar;
 mod carry;
-mod dim;
 mod covers;
+mod dim;
 mod drag;
 mod escape;
 mod files;
@@ -86,6 +86,7 @@ pub struct Told {
     search: RefCell<Option<Entity<Input>>>,
     answer: RefCell<Option<Entity<Input>>>,
     shelf: RefCell<Option<Entity<List>>>,
+    banner_list: RefCell<Option<Entity<List>>>,
 }
 
 impl Host for Told {
@@ -142,6 +143,33 @@ impl Host for Told {
             let field = answer.get_or_insert_with(made).clone();
             let above = div().h(px(1_500.0));
             return div().child(above).child(field).into_any_element();
+        }
+        if id == "controls" {
+            let mut list = self.banner_list.borrow_mut();
+            let list = list
+                .get_or_insert_with(|| {
+                    cx.new(|cx| {
+                        let spec = app_kit::list::ListSpec {
+                            name: "items".into(),
+                            total: 1,
+                            tallest: Some(60.0),
+                            ..Default::default()
+                        };
+                        let mut list = app_kit::list::List::new(spec, cx);
+                        let mut row = app_kit::list::Row::new("one", "row one");
+                        row.presses = true;
+                        list.put_rows(0, vec![row], cx);
+                        list
+                    })
+                })
+                .clone();
+            let slider = app_kit::slider::Slider::new("volume", "volume", 0.0, 100.0, 50.0);
+            return div()
+                .flex()
+                .flex_col()
+                .child(slider)
+                .child(list)
+                .into_any_element();
         }
         let view = words(format!("view {plugin} {id}"));
         let height = if id == "long" { 1_500.0 } else { 40.0 };
@@ -398,6 +426,13 @@ impl Bench<'_> {
 
     pub fn keys(&mut self, keys: &str) {
         self.cx.simulate_keystrokes(keys);
+        self.redraw();
+    }
+
+    pub fn press_key(&mut self, key: &'static str) {
+        self.keys(key);
+        let keystroke = gpui::Keystroke::parse(key).expect("a key");
+        self.cx.simulate_event(gpui::KeyUpEvent { keystroke });
         self.redraw();
     }
 

@@ -107,6 +107,17 @@ impl Island {
         self.changed(window, cx);
     }
 
+    pub fn set_busy(
+        &mut self,
+        plugin: &str,
+        on: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.desk.set_busy(plugin, on);
+        self.changed(window, cx);
+    }
+
     fn where_it_is(&self) -> Room {
         if self.away.hidden {
             Room::Gone
@@ -192,17 +203,21 @@ impl Island {
         self.watch_idle(now(cx));
     }
 
-    fn watch_idle(&mut self, at: f64) {
+    pub(super) fn watch_idle(&mut self, at: f64) {
         let scenes = &self.settings.scenes;
         let after = (scenes.when() == When::Idle).then_some(self.settings.tuck.idle_seconds * 1e3);
         self.desk.set_idle_tuck(after);
         let rules = self.collapse_rules();
         let kept_open = self.is_open() && (rules.held || rules.mode() == CollapseMode::Manual);
+        let held_by_plugin = self
+            .settings
+            .tuck
+            .waits_for(self.desk.is_busy() || self.desk.stays_out(at));
         let stays = self.is_tucked()
             || kept_open
             || self.away.pressing
             || self.desk.banners().shown().is_some()
-            || self.desk.stays_out(at);
+            || held_by_plugin;
         let view = if self.is_open() {
             self.active.clone().unwrap_or_default()
         } else {
@@ -251,7 +266,11 @@ impl Island {
                 let (width, height) = notch.tucked_size();
                 (width, height, notch.bottom_radius(true))
             }
-            None => (tuck.strip_width(self.bare_width), tuck.strip_height(), radius),
+            None => (
+                tuck.strip_width(self.bare_width),
+                tuck.strip_height(),
+                radius,
+            ),
         };
         let gone = self.away.yielding.leaves_no_strip;
         Shape {

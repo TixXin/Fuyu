@@ -1,0 +1,335 @@
+use app_shell_core::{
+    arbiter::{
+        attention::Cause,
+        banner::{Banner, Closed, Told},
+        desk::Reply,
+    },
+    open::session::OpenedBy,
+};
+use gpui::{Context, SharedString, Window};
+
+use super::{Island, now};
+use crate::host::{Deed, Notice};
+
+const KEPT_BANNERS: usize = 256;
+
+#[derive(Clone, Debug)]
+pub(super) struct BannerNote {
+    pub on: String,
+    pub page: Option<SharedString>,
+    pub timer: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum BannerOpen {
+    Act(String),
+    Page(SharedString),
+    Host,
+}
+
+fn waits_for_answer(banner: &Banner) -> bool {
+    banner.is_request()
+        || banner.cause == Cause::NeedsAnswer
+        || banner.buttons.iter().any(|button| !button.travels())
+}
+
+impl Island {
+    pub fn notify_user(
+        &mut self,
+        notice: Notice,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Reply {
+        let cleaned = Notice {
+            banner: notice.banner.cleaned(),
+            ..notice
+        };
+        let banner = cleaned.banner.clone();
+        let note = BannerNote {
+            on: cleaned.on.clone(),
+            page: cleaned.page.clone(),
+            timer: banner.cause == Cause::Timer,
+        };
+        let place = self
+            .notices
+            .iter()
+            .position(|notice| notice.banner.is(&banner.plugin, &banner.id));
+        match place {
+            Some(at) => self.notices[at] = cleaned,
+            None => self.notices.push(cleaned),
+        }
+        let (reply, told) = self.desk.banner(banner.clone(), now(cx));
+        if matches!(reply, Reply::Refused(_) | Reply::Nowhere) {
+            if place.is_none() {
+                self.notices.pop();
+            }
+        } else {
+            let key = (banner.plugin.clone(), banner.id.clone());
+            self.banner_notes.retain(|(known, _)| *known != key);
+            if self.banner_notes.len() >= KEPT_BANNERS {
+                self.banner_notes.pop_front();
+            }
+            self.banner_notes.push_back((key, note));
+        }
+        self.hear(told, cx);
+        self.changed(window, cx);
+        reply
+    }
+
+    pub fn withdraw(
+        &mut self,
+        plugin: &str,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let told = self.desk.withdraw(plugin, id, now(cx));
+        self.hear(told, cx);
+        self.changed(window, cx);
+    }
+
+    pub(crate) fn dismiss(
+        &mut self,
+        plugin: &str,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.said_is(plugin, id) {
+            return self.unsay(window, cx);
+        }
+        let told = self.desk.dismiss(plugin, id, now(cx));
+        self.hear(told, cx);
+        self.changed(window, cx);
+    }
+
+    pub(crate) fn answer(
+        &mut self,
+        plugin: &str,
+        id: &str,
+        action: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let deed = Deed::BannerPressed {
+            plugin: plugin.to_owned(),
+            id: id.to_owned(),
+            action: action.to_owned(),
+        };
+        self.tell(deed, cx);
+        let told = self.desk.act(plugin, id, now(cx));
+        self.hear(told, cx);
+        self.changed(window, cx);
+    }
+
+    fn note_of(&self, plugin: &str, id: &str, given: Option<&Notice>) -> Option<BannerNote> {
+        let from_notice = |notice: &Notice| BannerNote {
+            on: notice.on.clone(),
+            page: notice.page.clone(),
+            timer: notice.banner.cause == Cause::Timer,
+        };
+        if let Some(notice) = given {
+            return Some(from_notice(notice));
+        }
+        if let Some(notice) = self.notices.iter().find(|one| one.banner.is(plugin, id)) {
+            return Some(from_notice(notice));
+        }
+        self.banner_notes
+            .iter()
+            .find(|((owner, key), _)| owner == plugin && key == id)
+            .map(|(_, note)| note.clone())
+    }
+
+    fn what_opens(&self, plugin: &str, note: Option<&BannerNote>) -> Option<BannerOpen> {
+        if let Some(on) = note.map(|note| &note.on).filter(|on| !on.is_empty()) {
+            return Some(BannerOpen::Act(on.clone()));
+        }
+        let page = note
+            .and_then(|note| note.page.clone())
+            .filter(|key| self.entry(key).is_some())
+            .or_else(|| self.page_of(plugin));
+        if let Some(page) = page {
+            return Some(BannerOpen::Page(page));
+        }
+        note.is_some_and(|note| note.timer)
+            .then_some(BannerOpen::Host)
+    }
+
+    pub(super) fn can_open_notice(&self, notice: &Notice) -> bool {
+        let shown = self
+            .desk
+            .banners()
+            .shown()
+            .is_some_and(|banner| banner.is(&notice.banner.plugin, &notice.banner.id));
+        let note = self.note_of(&notice.banner.plugin, &notice.banner.id, Some(notice));
+        shown
+            && self
+                .what_opens(&notice.banner.plugin, note.as_ref())
+                .is_some()
+    }
+
+    fn open_for_banner(
+        &mut self,
+        plugin: &str,
+        id: &str,
+        from_toast: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let note = self.note_of(plugin, id, None);
+        match self.what_opens(plugin, note.as_ref()) {
+            Some(BannerOpen::Act(action)) => {
+                let deed = Deed::BannerPressed {
+                    plugin: plugin.to_owned(),
+                    id: id.to_owned(),
+                    action,
+                };
+                self.tell(deed, cx);
+                true
+            }
+            _ if from_toast => {
+                let deed = Deed::ToastOpened {
+                    plugin: plugin.to_owned(),
+                    id: id.to_owned(),
+                };
+                self.tell(deed, cx);
+                true
+            }
+            Some(BannerOpen::Page(page)) => {
+                self.open_at(Some(&page), OpenedBy::Click, window, cx);
+                true
+            }
+            Some(BannerOpen::Host) => {
+                let deed = Deed::ToastOpened {
+                    plugin: plugin.to_owned(),
+                    id: id.to_owned(),
+                };
+                self.tell(deed, cx);
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn open_banner(
+        &mut self,
+        plugin: &str,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(banner) = self.desk.banners().banner(plugin, id).cloned() else {
+            return;
+        };
+        if !self.open_for_banner(plugin, id, false, window, cx) {
+            return;
+        }
+        if !waits_for_answer(&banner) {
+            let told = self.desk.act(plugin, id, now(cx));
+            self.hear(told, cx);
+        }
+        self.changed(window, cx);
+    }
+
+    pub fn toast_pressed(
+        &mut self,
+        plugin: &str,
+        id: &str,
+        action: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let queued = self.desk.banners().banner(plugin, id).cloned();
+        if let Some(action) = action {
+            let Some(banner) = queued.filter(Banner::travels) else {
+                return;
+            };
+            let mut buttons = banner.buttons.iter();
+            if buttons.any(|button| button.action == action && button.travels()) {
+                self.answer(plugin, id, action, window, cx);
+            }
+            return;
+        }
+        if queued.as_ref().is_some_and(|banner| !banner.travels()) {
+            return;
+        }
+        self.open_for_banner(plugin, id, true, window, cx);
+        let Some(banner) = queued else {
+            return;
+        };
+        if waits_for_answer(&banner) {
+            return self.bring_up(plugin, id, window, cx);
+        }
+        let told = self.desk.act(plugin, id, now(cx));
+        self.hear(told, cx);
+        self.changed(window, cx);
+    }
+
+    pub fn bring_up(
+        &mut self,
+        plugin: &str,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let told = self.desk.asked_for(plugin, id, now(cx));
+        self.hear(told, cx);
+        self.changed(window, cx);
+    }
+
+    pub fn more_pressed(&mut self) {
+        self.desk.more_used_up();
+    }
+
+    pub fn toast_shown(&mut self, plugin: &str, id: &str) {
+        self.desk.toast_shown(plugin, id);
+    }
+
+    pub fn toast_never_shown(
+        &mut self,
+        plugin: &str,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.desk.toast_never_shown(plugin, id);
+        self.changed(window, cx);
+    }
+
+    pub fn toast_refused(&mut self, plugin: &str, id: &str) {
+        self.desk.toast_refused(plugin, id);
+    }
+
+    pub(super) fn hear(&mut self, told: Vec<Told>, cx: &mut Context<Self>) {
+        for one in told {
+            let deed = match one {
+                Told::Shown(banner) => {
+                    if self.draws_a_card() {
+                        self.leaving = None;
+                    }
+                    self.listing = false;
+                    Deed::BannerShown {
+                        plugin: banner.plugin,
+                        id: banner.id,
+                    }
+                }
+                Told::Closed(banner, why) => {
+                    let at = self
+                        .notices
+                        .iter()
+                        .position(|notice| notice.banner.is(&banner.plugin, &banner.id));
+                    let gone = at.map(|at| self.notices.remove(at));
+                    if self.shown.is_card(&banner.plugin, &banner.id) {
+                        self.leaving = gone;
+                    }
+                    why_closed(banner.plugin, banner.id, why)
+                }
+            };
+            self.tell(deed, cx);
+        }
+    }
+}
+
+fn why_closed(plugin: String, id: String, why: Closed) -> Deed {
+    Deed::BannerClosed { plugin, id, why }
+}
