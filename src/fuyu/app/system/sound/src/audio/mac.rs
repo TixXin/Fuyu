@@ -550,19 +550,17 @@ fn check_decoded(duration: f64, sample_rate: f64, channels: usize) -> Result<()>
 }
 
 fn read_sound_bytes(path: &Path) -> Result<Vec<u8>> {
-    let file = fs::File::open(path)
-        .map_err(|_| Error::not_found("cannot read the sound file"))?;
-    let metadata = file
-        .metadata()
-        .map_err(|_| Error::not_found("cannot read the sound file"))?;
+    let unreadable = |_| Error::not_found("cannot read the sound file");
+    let metadata = fs::metadata(path).map_err(unreadable)?;
     if !metadata.is_file() {
         return Err(Error::not_found("cannot read the sound file"));
     }
     check_size(metadata.len())?;
+    let file = fs::File::open(path).map_err(unreadable)?;
     let mut bytes = Vec::with_capacity(metadata.len() as usize);
     file.take(MAX_SOUND_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
-        .map_err(|_| Error::not_found("cannot read the sound file"))?;
+        .map_err(unreadable)?;
     check_size(bytes.len() as u64)?;
     Ok(bytes)
 }

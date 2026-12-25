@@ -514,3 +514,15 @@ fn the_real_output_can_be_read_and_watched_and_plays_silence() {
     assert!(finished.recv_timeout(Duration::from_secs(10)).is_ok());
     drop(sound);
 }
+
+#[test]
+fn a_pipe_is_refused_instead_of_waited_for() {
+    let dir = TestDir::new("sound-pipe");
+    let pipe = dir.join("bell.wav");
+    let made = std::process::Command::new("/usr/bin/mkfifo").arg(&pipe).status().unwrap();
+    assert!(made.success());
+    let (answer, heard) = mpsc::channel();
+    thread::spawn(move || drop(answer.send(read_sound_bytes(&pipe).map_err(|error| error.code))));
+    let answered = heard.recv_timeout(Duration::from_secs(5));
+    assert_eq!(answered.expect("nobody waits for the pipe"), Err(Code::NotFound));
+}
