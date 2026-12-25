@@ -28,3 +28,32 @@ pub fn running(command: &str) -> Option<Command> {
     process.arg("-c").arg(command);
     Some(process)
 }
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    use super::running;
+
+    #[test]
+    fn runs_a_chained_command_with_stdin_and_unicode_paths() {
+        let dir = std::env::temp_dir().join(format!("fuyu shell 中文 {}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("say it.txt");
+        std::fs::write(&file, "from-file").unwrap();
+        let quoted = format!("'{}'", file.to_string_lossy().replace('\'', "'\\''"));
+        let mut child = running(&format!("cat; printf ':'; cat {quoted}"))
+            .unwrap()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(b"from-stdin").unwrap();
+        let output = child.wait_with_output().unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), "from-stdin:from-file");
+    }
+}
