@@ -125,6 +125,7 @@ pub struct Screen {
 #[derive(Default)]
 struct Saving {
     busy: bool,
+    unsure: bool,
     more: bool,
     waiting: bool,
     failures: u32,
@@ -573,7 +574,7 @@ impl Plugin for Todos {
     }
 
     fn stop(&mut self, cx: &mut Cx<Act>) {
-        self.saving = Saving::default();
+        self.saving = Saving { unsure: self.saving.busy, ..Saving::default() };
         self.write(cx);
     }
 }

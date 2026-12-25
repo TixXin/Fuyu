@@ -430,14 +430,16 @@ impl Long {
     }
 
     fn start(&self) -> Fake<Todos> {
+        self.builder().serve::<DbV1>(self.db.clone()).start()
+    }
+
+    fn builder(&self) -> Fake<Todos> {
         Fake::<Todos>::new()
             .manifest(CARGO)
             .at(NOW)
-            .serve::<DbV1>(self.db.clone())
             .serve::<FsV1>(self.fs.clone())
             .serve::<LegacyV1>(old_home())
             .serve::<TimerV1>(self.timer.clone())
-            .start()
     }
 
     fn ring(&self, fake: &mut Fake<Todos>) {
@@ -510,6 +512,31 @@ fn a_save_that_fails_is_tried_again_later_and_later_and_then_completed() {
     world.db.stop_after(None);
     fake.click(&page(), "再试一次");
     assert!(!shows(&mut fake, "改动还没存进去") && world.db.items().len() == 3);
+}
+
+fn saves(fake: &mut Fake<Todos>) -> Vec<String> {
+    loop {
+        let asked = fake.calls().iter().find(|call| !call.body.to_string().contains("INSERT")).map(|call| (call.id, call.method.clone()));
+        let Some((id, method)) = asked else {
+            return fake.calls().iter().map(|call| call.body.to_string()).collect();
+        };
+        match method.as_str() {
+            "open" => fake.reply(id, &Opened { db: 1, set_aside: None }),
+            "transaction" => fake.reply(id, &Vec::<Changes>::new()),
+            _ => fake.reply(id, &()),
+        }
+    }
+}
+
+#[test]
+fn stopped_while_a_batch_is_being_written_the_import_is_not_called_finished() {
+    let world = Long::new(old_file(20, 8));
+    let mut fake = world.builder().start();
+    assert_eq!(saves(&mut fake).len(), 1);
+    fake.stop();
+    let asked = saves(&mut fake);
+    assert_eq!(asked.len(), 2, "{:?}", asked.iter().map(String::len).collect::<Vec<_>>());
+    assert!(!asked.iter().any(|one| one.contains("upgraded")));
 }
 
 #[test]

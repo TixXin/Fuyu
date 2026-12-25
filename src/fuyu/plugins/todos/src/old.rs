@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Failure};
-use fuyu_system_base::pieces::{fields, items};
+use fuyu_system_base::pieces::{Text, fields, items};
 use fuyu_system_base::timer::{Pace, Timer, TimerV1};
 use fuyu_system_base::{Bytes, Content};
 use fuyu_system_data::fs::{Contents, Read};
@@ -111,19 +111,17 @@ async fn read(fs: &dyn Disk, home: &str, names: &[&str]) -> Result<Option<String
     }
     for name in names {
         let path = format!("{home}/{name}");
-        let mut bytes = Vec::new();
+        let mut text = Text::default();
         loop {
-            let request = Read { path: path.clone(), offset: bytes.len() as u64, length: Some(PIECE), blob: false };
+            let request = Read { path: path.clone(), offset: text.read(), length: Some(PIECE), blob: false };
             match fs.read(Caller::default(), request).await {
                 Ok(Contents { content: Content::Bytes(Bytes(more)), size }) => {
-                    let done = more.is_empty() || (bytes.len() + more.len()) as u64 >= size;
-                    bytes.extend(more);
-                    if done {
-                        return String::from_utf8(bytes).map(Some).map_err(|_| unreadable());
+                    if text.add(&more, size).ok_or_else(unreadable)? {
+                        return Ok(Some(text.done()));
                     }
                 }
                 Ok(_) => return Err(unreadable()),
-                Err(failure) if failure.code == Failure::NOT_FOUND && bytes.is_empty() => break,
+                Err(failure) if failure.code == Failure::NOT_FOUND && text.read() == 0 => break,
                 Err(failure) => return Err(failure),
             }
         }

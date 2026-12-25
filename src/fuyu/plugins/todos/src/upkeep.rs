@@ -193,6 +193,9 @@ impl Todos {
             }
             return;
         }
+        if self.saving.unsure {
+            change.leave_out_mark();
+        }
         if change.statements.is_empty() {
             return;
         }

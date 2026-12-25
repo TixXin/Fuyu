@@ -54,6 +54,11 @@ impl Change {
         self.meta.iter().any(|(key, _)| *key == "upgraded")
     }
 
+    pub fn leave_out_mark(&mut self) {
+        self.meta.retain(|(key, _)| *key != "upgraded");
+        self.statements.retain(|one| one.sql != NOTE || one.params.first() != Some(&text("upgraded")));
+    }
+
     fn add(&mut self, statement: Statement) {
         self.bytes += size(&statement);
         self.statements.push(statement);
