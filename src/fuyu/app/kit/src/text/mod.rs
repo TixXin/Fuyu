@@ -192,7 +192,7 @@ impl RenderOnce for Text {
             if several && !open {
                 let folding = folding.downgrade();
                 let lines = self.lines;
-                let length = words.len();
+                let whole = words.clone();
                 div()
                     .relative()
                     .child(body)
@@ -200,7 +200,7 @@ impl RenderOnce for Text {
                         canvas(
                             move |_, _, cx| {
                                 let shown = layout.len();
-                                let over = shown < length || layout.wrapped_text().lines().count() > lines;
+                                let over = shown != whole.len() || layout.text() != whole.as_ref() || layout.wrapped_text().lines().count() > lines;
                                 cx.defer(move |cx| {
                                     let _ = folding.update(cx, |folding, cx| {
                                         if folding.cut != over {

@@ -55,3 +55,29 @@ fn text_that_is_bold_all_through_is_measured_as_bold(cx: &mut TestAppContext) {
     let (one, two) = (wide(cx, words), wide(cx, &format!("{words} ")));
     assert!(one <= two && two - one < 20.0, "{one} {two}");
 }
+
+#[gpui::test]
+fn text_only_a_letter_too_long_can_be_opened(cx: &mut TestAppContext) {
+    let count = Rc::new(std::cell::Cell::new(1_usize));
+    let (given, tall) = (Rc::clone(&count), Rc::new(std::cell::Cell::new(px(0.0))));
+    let seen = Rc::clone(&tall);
+    let cx = show(cx, move |_, _| {
+        let words = "a".repeat(given.get());
+        let seen = Rc::clone(&seen);
+        div().w(px(100.0)).child(Text::plain(("cut", given.get()), words.clone()).lines(2)).child(div().relative().child(words).child(gpui::canvas(move |bounds, _, _| seen.set(bounds.size.height), |_, (), _, _| {}).absolute().size_full()))
+    });
+    let mut one = px(0.0);
+    let mut opened = Vec::new();
+    for long in 1..80 {
+        count.set(long);
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        if long == 1 {
+            one = tall.get();
+        }
+        let over = tall.get() > one * 2.5;
+        assert_eq!(cx.node(Role::Button, "展开").is_some(), over, "{long} 个字，高 {:?}", tall.get());
+        opened.push(over);
+    }
+    assert!(opened.contains(&true) && opened.contains(&false));
+}
