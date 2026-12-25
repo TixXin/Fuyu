@@ -194,3 +194,22 @@ fn clicking_the_badge_turns_caps_lock_off_only_when_that_is_allowed() {
     fake.change_settings([("badgeClick".to_owned(), false.into())].into());
     assert!(fake.trail(CAPS_BADGE).unwrap().on.is_empty());
 }
+
+fn room_for(words: &str) -> u32 {
+    words.chars().map(|one| if one.is_ascii() { 7 } else { 14 }).sum()
+}
+
+#[test]
+fn a_display_that_cannot_be_dimmed_is_said_in_the_users_language() {
+    for (locale, words) in [("zh", "调不了亮度"), ("en", "Not adjustable")] {
+        let mut fake = Fake::<Indicators>::new().manifest(CARGO).locale(locale).start();
+        fake.show(&widget());
+        let state = BrightnessState { now: None, problem: Some("no display offers its brightness to be read".to_owned()) };
+        fake.emit(ScreenV1::brightness(), &state);
+        let said = fake.texts(&widget());
+        assert!(said.iter().any(|one| one == words), "{said:?}");
+        assert!(said.iter().all(|one| !one.contains("display offers")), "{said:?}");
+        let fits = words.split(' ').all(|word| room_for(word) <= 72) && room_for(words) <= 144;
+        assert!(fits, "{words} does not fit two lines of the smallest card");
+    }
+}

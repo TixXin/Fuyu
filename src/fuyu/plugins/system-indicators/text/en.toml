@@ -2,6 +2,7 @@
 volume_name = "Volume"
 brightness_name = "Brightness"
 unknown = "Not available"
+no_brightness = "Not adjustable"
 volume = "Volume {percent}%"
 brightness = "Brightness {percent}%"
 muted = "Muted"

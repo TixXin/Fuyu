@@ -2,6 +2,7 @@
 volume_name = "音量"
 brightness_name = "亮度"
 unknown = "读不到"
+no_brightness = "调不了亮度"
 volume = "音量 {percent}%"
 brightness = "亮度 {percent}%"
 muted = "已静音"
