@@ -40,3 +40,25 @@ fn a_large_folder_is_read_in_pieces_and_nothing_is_missed() {
         assert!(open.back.len() <= 1 && open.left.is_none());
     }
 }
+
+#[test]
+fn a_folder_opened_to_be_read_is_a_folder_and_a_file_is_a_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let fence = Fence::new(folder.path());
+    let (inner, file) = (fence.data().join("inner"), fence.data().join("file"));
+    std::fs::create_dir(&inner).unwrap();
+    std::fs::write(&file, "x").unwrap();
+    let ask = Opening {
+        dir: 3,
+        path: String::new(),
+        follow: true,
+        flags: 0,
+        rights: RIGHT_READ,
+        fd_flags: 0,
+        out: 0,
+    };
+    let opened = open_either(&ask, &inner, &fence);
+    assert!(matches!(opened, Ok(Handle::Dir(_))));
+    let opened = open_either(&ask, &file, &fence);
+    assert!(matches!(opened, Ok(Handle::File { .. })));
+}

@@ -237,6 +237,20 @@ fn open_file(ask: &Opening, place: &Path, fence: &Fence) -> IoResult<Handle> {
     })
 }
 
+fn open_either(ask: &Opening, place: &Path, fence: &Fence) -> IoResult<Handle> {
+    match open_file(ask, place, fence) {
+        Err(error) if error.kind() == ErrorKind::PermissionDenied && place.is_dir() => {
+            Folder::at(place)
+        }
+        Ok(Handle::File { file, .. })
+            if cfg!(unix) && file.metadata().is_ok_and(|meta| meta.is_dir()) =>
+        {
+            Folder::at(place)
+        }
+        opened => opened,
+    }
+}
+
 fn open(view: &mut View<'_>, ask: &Opening) -> Option<u32> {
     let wish = match (ask.follow, ask.flags & DIRECTORY != 0) {
         (true, _) => Wish::Follow,
@@ -260,12 +274,7 @@ fn open(view: &mut View<'_>, ask: &Opening) -> Option<u32> {
             if ask.flags & DIRECTORY != 0 {
                 return Folder::at(&place).map(Some);
             }
-            match open_file(ask, &place, &view.wasi.fence) {
-                Err(error) if error.kind() == ErrorKind::PermissionDenied && place.is_dir() => {
-                    Folder::at(&place).map(Some)
-                }
-                opened => opened.map(Some),
-            }
+            open_either(ask, &place, &view.wasi.fence).map(Some)
         });
     match result {
         Ok(Some(handle)) => {
