@@ -1,0 +1,77 @@
+[package]
+name = "health-reminders"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-island.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-machine.workspace = true
+fuyu-system-sound.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/health-reminders"
+title = { zh = "健康提醒", en = "Health Reminders" }
+summary = { zh = "久坐起身、定时喝水、护眼休息与自定义休息提醒", en = "Stand-up, hydration, eye-care, and custom break reminders" }
+icon = "assets/icon.svg"
+categories = ["productivity", "utilities"]
+keywords = ["health", "break", "sedentary", "stand up", "water", "hydration", "eye care", "20-20-20", "健康提醒", "休息提醒", "久坐", "喝水", "护眼"]
+uses = ["timer/v1", "power/v1", "audio/v1", "fs/v1", "island/v1", "legacy/v1"]
+
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "健康提醒", en = "Health Reminders" }, height = 440 },
+  { kind = "island.collapsed/v2", id = "bar", title = { zh = "健康进度", en = "Health progress" } },
+  { kind = "island.banner/v2", id = "due", title = { zh = "健康提醒通知", en = "Health reminder alert" } },
+  { kind = "widget/v2", id = "summary", title = { zh = "健康提醒", en = "Health Reminders" }, sizes = ["s", "m", "l"], settings = true },
+  { kind = "settings.page/v2", id = "breaks", title = { zh = "自定义休息提醒", en = "Custom break reminders" } },
+]
+
+commands = [
+  { id = "drink", title = { zh = "记录喝水 +1 杯", en = "Log +1 cup of water" } },
+  { id = "stand", title = { zh = "标记已起身", en = "Mark stood up" } },
+  { id = "eyeRestDone", title = { zh = "护眼休息完成", en = "Finish eye rest" } },
+  { id = "togglePause", title = { zh = "暂停 / 继续健康提醒", en = "Pause or resume health reminders" } },
+]
+
+settings = [
+  { key = "sedentaryEnabled", kind = "toggle", title = { zh = "开启久坐提醒", en = "Enable stand-up reminder" }, default = true, sync = "local" },
+  { key = "sedentaryIntervalMinutes", kind = "number", title = { zh = "连续工作间隔（分钟）", en = "Work interval (minutes)" }, min = 10, max = 180, default = 45, sync = "local" },
+  { key = "idleResetMinutes", kind = "number", title = { zh = "离开重置阈值（分钟）", en = "Away threshold (minutes)" }, min = 1, max = 60, default = 5, sync = "local", help = { zh = "锁屏、睡眠或关机超过此时间后按离开策略处理久坐与护眼计时。", en = "Applies the away policy to stand-up and eye timers after locking, sleeping, or shutdown past this threshold." } },
+  { key = "sedentarySnoozeMinutes", kind = "number", title = { zh = "久坐稍后时长（分钟）", en = "Stand-up snooze (minutes)" }, min = 1, max = 60, default = 10, sync = "local" },
+  { key = "awayBehavior", kind = "choice", title = { zh = "离开或锁屏时", en = "When locked or away" }, default = "reset", sync = "local", options = [
+    { value = "reset", zh = "清零久坐与护眼计时", en = "Reset stand-up and eye timers" },
+    { value = "pause", zh = "暂停计时，回来接着算", en = "Pause and resume when back" },
+  ] },
+  { key = "waterEnabled", kind = "toggle", title = { zh = "开启喝水提醒", en = "Enable hydration reminder" }, default = true, sync = "local" },
+  { key = "waterIntervalMinutes", kind = "number", title = { zh = "喝水提醒间隔（分钟）", en = "Hydration interval (minutes)" }, min = 15, max = 240, default = 60, sync = "local" },
+  { key = "waterGoalCups", kind = "number", title = { zh = "每日饮水目标（杯）", en = "Daily cup goal" }, min = 1, max = 20, default = 8, sync = "local" },
+  { key = "waterCupMl", kind = "number", title = { zh = "每杯容量（毫升）", en = "Cup size (ml)" }, min = 100, max = 600, default = 250, sync = "local" },
+  { key = "waterSnoozeMinutes", kind = "number", title = { zh = "喝水稍后时长（分钟）", en = "Hydration snooze (minutes)" }, min = 1, max = 60, default = 10, sync = "local" },
+  { key = "waterQuietAfterGoal", kind = "toggle", title = { zh = "达标后当日免打扰", en = "Mute hydration reminders once goal is met" }, default = true, sync = "local" },
+  { key = "eyeEnabled", kind = "toggle", title = { zh = "开启护眼提醒", en = "Enable eye-care reminder" }, default = true, sync = "local" },
+  { key = "eyeIntervalMinutes", kind = "number", title = { zh = "护眼提醒间隔（分钟）", en = "Eye-care interval (minutes)" }, min = 5, max = 120, default = 20, sync = "local" },
+  { key = "eyeRestSeconds", kind = "number", title = { zh = "单次远眺倒计时（秒）", en = "Eye rest duration (seconds)" }, min = 10, max = 300, default = 20, sync = "local" },
+  { key = "eyeSnoozeMinutes", kind = "number", title = { zh = "护眼稍后时长（分钟）", en = "Eye-care snooze (minutes)" }, min = 1, max = 30, default = 5, sync = "local" },
+  { key = "pauseOnQuiet", kind = "toggle", title = { zh = "全屏 / 勿扰时自动暂停提醒", en = "Auto-pause during fullscreen or quiet mode" }, default = true, sync = "local" },
+  { key = "sound", kind = "toggle", title = { zh = "到点轻柔提示音", en = "Gentle chime when due" }, default = false, sync = "local" },
+  { key = "showInBar", kind = "toggle", title = { zh = "在收起条显示进度", en = "Show progress in collapsed bar" }, default = false, sync = "local" },
+  { key = "barMetric", kind = "choice", title = { zh = "收起条显示内容", en = "Collapsed bar metric" }, default = "next", sync = "local", options = [
+    { value = "next", zh = "最近提醒", en = "Next due" },
+    { value = "water", zh = "今日喝水", en = "Water cups" },
+    { value = "sedentary", zh = "久坐倒计时", en = "Stand timer" },
+  ] },
+]
