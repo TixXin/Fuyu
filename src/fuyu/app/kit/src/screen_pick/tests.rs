@@ -312,7 +312,7 @@ fn buttons_from_the_caller_answer_to_presses_and_keys(cx: &mut TestAppContext) {
     buttons[0] = PickButton::new("save", "download", "保存").key("ctrl-s");
     buttons[1] = PickButton::new("pin", "pin", "贴住").key("t");
     let mut stage = open(cx, PickSpec { buttons, ..PickSpec::default() });
-    stage.cx.keys("t");
+    stage.cx.keys("i");
     assert!(stage.told.take().is_empty(), "nothing is selected yet");
     stage.click(200.0, 120.0);
     stage.cx.keys("ctrl-s");
@@ -381,4 +381,77 @@ fn the_card_of_keys_names_the_ones_that_work() {
         let undo = if cfg!(target_os = "macos") { "⌘Z / ⇧⌘Z" } else { "Ctrl+Z / Y" };
         assert!(rows.iter().any(|(keys, _)| keys == undo), "{rows:?}");
     }
+}
+
+#[gpui::test]
+fn keys_still_work_after_the_size_was_left_for_a_tool(cx: &mut TestAppContext) {
+    let mut stage = open(cx, PickSpec::default());
+    stage.drag((10.0, 200.0), (110.0, 260.0), Modifiers::default());
+    stage.cx.press(Role::Button, "改选区大小 100 × 60");
+    stage.cx.press(Role::Button, "矩形 (R)");
+    stage.cx.keys("enter");
+    assert!(matches!(stage.told.take()[..], [PickEvent::Done(_)]));
+}
+
+#[gpui::test]
+fn words_being_written_are_kept_when_the_size_is_typed(cx: &mut TestAppContext) {
+    let mut stage = open(cx, PickSpec::default());
+    stage.drag((10.0, 200.0), (110.0, 260.0), Modifiers::default());
+    stage.cx.keys("i");
+    stage.click(40.0, 220.0);
+    stage.cx.simulate_input("字");
+    let view = stage.view.clone();
+    let written = |stage: &mut Stage<'_>| stage.cx.update(|_, cx| view.read(cx).writing.as_ref().map(|writing| writing.input.read(cx).text(cx)));
+    assert_eq!(written(&mut stage).as_deref(), Some("字"));
+    stage.cx.press(Role::Button, "改选区大小 100 × 60");
+    assert_eq!((written(&mut stage), stage.marks()), (None, 1));
+    stage.cx.keys("enter enter");
+    let events = stage.told.take();
+    let Some(PickEvent::Done(picked)) = events.last() else { panic!("{events:?}") };
+    assert_eq!(picked.marks.len(), 1);
+}
+
+#[gpui::test]
+fn an_edge_pulled_onto_the_other_keeps_the_box_and_its_marks(cx: &mut TestAppContext) {
+    let mut stage = open(cx, PickSpec::default());
+    stage.drag((10.0, 200.0), (110.0, 260.0), Modifiers::default());
+    stage.cx.keys("r");
+    stage.drag((30.0, 210.0), (60.0, 240.0), Modifiers::default());
+    assert_eq!(stage.marks(), 1);
+    stage.cx.keys("r");
+    let view = stage.view.clone();
+    let tool = stage.cx.update(|_, cx| view.read(cx).editor.tool());
+    assert_eq!(tool, None);
+    stage.drag((110.0, 230.0), (11.0, 230.0), Modifiers::default());
+    assert_eq!((stage.marks(), stage.selection()), (1, Some(cut(10, 200, 100, 60))));
+}
+
+#[gpui::test]
+fn enter_on_a_button_presses_it_and_does_not_finish(cx: &mut TestAppContext) {
+    let mut stage = open(cx, PickSpec::default());
+    stage.drag((10.0, 200.0), (110.0, 260.0), Modifiers::default());
+    stage.cx.keys("tab enter");
+    assert!(!stage.told.take().iter().any(|event| matches!(event, PickEvent::Done(_))));
+    stage.cx.update(|window, cx| window.focus(&gpui::Focusable::focus_handle(stage.view.read(cx), cx), cx));
+    stage.cx.keys("enter");
+    assert!(stage.told.take().iter().any(|event| matches!(event, PickEvent::Done(_))));
+}
+
+#[gpui::test]
+fn a_mark_carried_out_of_the_box_leaves_nothing_behind(cx: &mut TestAppContext) {
+    let mut stage = open(cx, PickSpec::default());
+    stage.drag((10.0, 200.0), (110.0, 260.0), Modifiers::default());
+    stage.cx.keys("r");
+    stage.drag((30.0, 210.0), (60.0, 240.0), Modifiers::default());
+    stage.cx.keys("r");
+    let (from, near, far) = (stage.at(30.0, 225.0), stage.at(40.0, 225.0), stage.at(260.0, 40.0));
+    let view = stage.view.clone();
+    stage.cx.simulate_mouse_move(from, None, Modifiers::default());
+    stage.cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    let mut over = |to| {
+        stage.cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+        stage.cx.run_until_parked();
+        stage.cx.update(|_, cx| view.read(cx).layers.over.is_some())
+    };
+    assert_eq!((over(near), over(far)), (true, false));
 }

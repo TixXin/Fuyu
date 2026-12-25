@@ -334,7 +334,7 @@ impl ImageAnnotate {
                 self.leave(event.is_held, cx);
                 return;
             }
-            (false, "enter") => Some(Act::Done),
+            (false, "enter") => self.focus.is_focused(window).then_some(Act::Done),
             (false, "delete" | "backspace") => Some(Act::Delete),
             (false, letter) => Tool::from_letter(letter).filter(|tool| self.editor.tools().contains(tool)).map(Act::Choose),
             _ => step(&event.keystroke),

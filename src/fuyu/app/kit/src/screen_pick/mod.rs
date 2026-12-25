@@ -385,9 +385,13 @@ impl ScreenPick {
                     self.changed(cx);
                 }
             }
-            Some(Drag::Move(..) | Drag::Resize(..)) => {
+            Some(Drag::Move(_, start) | Drag::Resize(_, start)) => {
                 if self.chosen().is_none() {
-                    self.clear(cx);
+                    if self.editor.marks().is_empty() {
+                        self.clear(cx);
+                    } else {
+                        self.selection = Some(start);
+                    }
                 }
             }
             Some(Drag::Ruler) | None => {}
@@ -470,6 +474,7 @@ impl ScreenPick {
     }
 
     fn resize_by_typing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.commit_text(window, cx);
         let Some(area) = self.chosen() else { return };
         let lang = Theme::of(cx).lang;
         let value = SharedString::from(format!("{} × {}", area.width, area.height));
@@ -494,6 +499,7 @@ impl ScreenPick {
 
     fn act(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         self.commit_text(window, cx);
+        self.sizing = None;
         window.focus(&self.focus, cx);
         self.notice = None;
         match act {
@@ -546,6 +552,9 @@ impl ScreenPick {
         }
         let key = event.keystroke.key.as_str();
         let control = held.control || held.platform;
+        if key == "enter" && !control && !self.focus.is_focused(window) {
+            return;
+        }
         cx.stop_propagation();
         if key == "escape" {
             if self.editor.picked().is_some() && !self.session.read(cx).over() {

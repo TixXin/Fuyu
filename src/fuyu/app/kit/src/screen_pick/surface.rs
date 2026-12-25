@@ -19,7 +19,7 @@ const SPACE: f32 = 4.0;
 pub(super) struct Layers {
     pub(super) base: Option<Arc<RenderImage>>,
     marked: Option<(u64, Cut, Arc<RenderImage>)>,
-    over: Option<(u64, Mark, Cut, Arc<RenderImage>)>,
+    pub(super) over: Option<(u64, Mark, Cut, Arc<RenderImage>)>,
     gone: Vec<Arc<RenderImage>>,
 }
 
@@ -70,16 +70,19 @@ impl ScreenPick {
                 }
             }
         }
-        match self.editor.live().zip(area) {
+        let live = self.editor.live().zip(area).and_then(|(live, area)| {
+            let cut = if matches!(live.kind, Kind::Spotlight { .. }) { Some(area) } else { Cut::around(live.bounds().grown(live.size * 4.0 + 2.0)).overlap(area) };
+            Some((live, area, cut?))
+        });
+        match live {
             None => {
                 if let Some(old) = self.layers.over.take() {
                     self.layers.gone.push(old.3);
                 }
             }
-            Some((live, area)) => {
-                let cut = if matches!(live.kind, Kind::Spotlight { .. }) { Some(area) } else { Cut::around(live.bounds().grown(live.size * 4.0 + 2.0)).overlap(area) };
-                let same = self.layers.over.as_ref().is_some_and(|held| held.0 == version && held.1 == *live && Some(held.2) == cut);
-                if !same && let Some(cut) = cut {
+            Some((live, area, cut)) => {
+                let same = self.layers.over.as_ref().is_some_and(|held| held.0 == version && held.1 == *live && held.2 == cut);
+                if !same {
                     let live = live.clone();
                     let mut marks = settled;
                     marks.push(live.clone());

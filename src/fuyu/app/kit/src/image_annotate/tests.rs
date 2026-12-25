@@ -517,3 +517,10 @@ fn a_picture_with_see_through_dots_comes_out_the_same_in_any_memory() {
     let picture = Picture::new(2, 2, rgba).unwrap();
     assert_eq!(*picture.rgba_in(lend), picture.rgba()[..]);
 }
+
+#[gpui::test]
+fn enter_on_a_button_presses_it_and_does_not_finish(cx: &mut TestAppContext) {
+    let (_, told, cx) = annotate(cx);
+    cx.keys("tab enter");
+    assert!(!told.take().contains(&Annotated::Done));
+}
