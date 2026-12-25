@@ -2,10 +2,11 @@ mod fake;
 
 use std::time::Duration;
 
-use app_kernel::{Ending, News, Status, Why};
+use app_kernel::{Ending, Kernel, Limits, News, Status, Why};
 use fake::{World, lock, plain};
 use fuyu_api::{Inbound, SignalKind};
-use serde_json::json;
+use serde_json::{Value, json};
+use tokio::time::Instant;
 
 const HOARD: &str = "provides = [\"hoard/v1\"]";
 
@@ -129,4 +130,69 @@ async fn a_signal_with_an_endless_name_is_not_taken() {
     let told = troubles(&world, "64 bytes");
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(!told[0].contains(&long));
+}
+
+fn restless(own: &'static str, next: &'static str) -> impl Fn() -> fake::Act {
+    move || {
+        let serves: &'static [&'static str] = Box::leak(Box::new([own]));
+        plain(serves, move |message, out| {
+            if let Inbound::Call { id, method, .. } = message {
+                out.done(*id, json!(null));
+                if method == "go" {
+                    out.call(next, "go", json!(null), None);
+                }
+            }
+            Ok(())
+        })
+    }
+}
+
+async fn slowed(kernel: &Kernel, id: &str) -> bool {
+    let plugins = kernel.plugins();
+    plugins.iter().any(|now| &*now.id == id && now.slowed)
+}
+
+async fn pass(steps: usize) {
+    for _ in 0..steps {
+        for _ in 0..10 {
+            tokio::task::yield_now().await;
+        }
+        tokio::time::advance(Duration::from_millis(50)).await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn plugins_that_only_call_themselves_or_each_other_are_slowed_down_too() {
+    for (first, second) in [("one/v1", "one/v1"), ("one/v1", "two/v1")] {
+        let world = World::with(Limits {
+            often_for: Duration::from_secs(10),
+            ..fake::quick()
+        });
+        world.fakes.script("one", restless("one/v1", second));
+        world.fakes.script("two", restless("two/v1", first));
+        world
+            .install("@a/one", "one", "provides = [\"one/v1\"]")
+            .await;
+        world
+            .install("@a/two", "two", "provides = [\"two/v1\"]")
+            .await;
+        world.call(first, "go", Value::Null).await.unwrap();
+        for _ in 0..1_000 {
+            if slowed(&world.kernel, "@a/one").await {
+                break;
+            }
+            pass(1).await;
+        }
+        assert!(slowed(&world.kernel, "@a/one").await);
+        pass(40).await;
+        let before = world.heard("@a/one", "\"go\"");
+        pass(40).await;
+        let woken = world.heard("@a/one", "\"go\"") - before;
+        assert!((1..=3).contains(&woken), "{woken} times in two seconds");
+
+        let asked = Instant::now();
+        world.call("one/v1", "hello", Value::Null).await.unwrap();
+        assert!(asked.elapsed() < Duration::from_millis(100));
+        world.kernel.turn_off("@a/one", Why::User).await.unwrap();
+    }
 }

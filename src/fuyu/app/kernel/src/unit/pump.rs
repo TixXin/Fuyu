@@ -5,7 +5,7 @@ use serde_json::value::RawValue;
 use tokio::time::Instant;
 
 use super::{Ask, Incoming, Phase, Question, Queued, Turn, Unit, Waiting, is_fresh, not_ready};
-use crate::{cause::Cause, news::News, runner::BATCH_LIMIT};
+use crate::{cause::Cause, lock, news::News, runner::BATCH_LIMIT};
 
 const MESSAGES: usize = 256;
 const BATCH: usize = 1 << 20;
@@ -148,17 +148,29 @@ impl Unit {
     }
 
     pub(super) fn held_back(&self) -> Option<Instant> {
+        let until = self.pace.not_before(self.shared.limits.slow_gap)?;
         let waits = self.open()
             && self.turn.is_none()
             && (self.news || !self.queue.is_empty())
             && !self.for_the_user()
-            && !self
-                .queue
-                .iter()
-                .any(|queued| matches!(queued, Queued::Call(_)));
-        waits
-            .then(|| self.pace.not_before(self.shared.limits.slow_gap))
-            .flatten()
+            && !self.called_by_others();
+        waits.then_some(until)
+    }
+
+    fn called_by_others(&self) -> bool {
+        let book = lock(&self.shared.book);
+        let slowed = |plugin: &str| {
+            let unit = book.units.get(plugin);
+            unit.is_some_and(|unit| unit.slowed.load(Ordering::Relaxed))
+        };
+        self.queue.iter().any(|queued| {
+            let Queued::Call(incoming) = queued else {
+                return false;
+            };
+            let caller = incoming.cause.path.last();
+            incoming.cause.is_by_user()
+                || caller.is_none_or(|caller| *caller != self.id && !slowed(caller))
+        })
     }
 
     fn count_wake(&mut self) {
