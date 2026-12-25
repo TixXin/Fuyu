@@ -112,7 +112,7 @@ impl Rig {
         self.island.update(cx, |island, window, cx| island.fold(window, cx)).expect("the island window is there");
     }
 
-    fn is_open(&self, cx: &mut TestAppContext) -> bool {
+    pub fn is_open(&self, cx: &mut TestAppContext) -> bool {
         self.island.update(cx, |island, _, _| island.is_open()).expect("the island window is there")
     }
 

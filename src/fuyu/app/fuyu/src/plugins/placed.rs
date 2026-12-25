@@ -91,7 +91,7 @@ impl Bridge {
         let Some(kernel) = self.kernel() else { return };
         let is_new_page = at.surface.point == Point::IslandPage && self.element(at).is_none();
         let view = self.view(&kernel, at, cx);
-        let takes = Takes::of(&tree);
+        let (takes, escape) = (Takes::of(&tree), tree.escape().cloned());
         view.update(cx, |page, cx| {
             page.set(tree, window, cx);
             if is_new_page {
@@ -99,6 +99,7 @@ impl Bridge {
             }
         });
         self.takes_now(at, takes);
+        self.escape_now(at, escape);
     }
 
     pub(super) fn trails(&self, island: &mut Island, cx: &mut Context<Island>) {

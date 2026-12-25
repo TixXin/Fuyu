@@ -173,5 +173,9 @@ pub trait Host {
         false
     }
 
+    fn escape(&self, _page: &SharedString, _cx: &mut App) -> bool {
+        false
+    }
+
     fn files_dropped(&self, _page: &SharedString, _paths: Vec<PathBuf>, _cx: &mut App) {}
 }

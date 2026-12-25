@@ -6,6 +6,8 @@ mod fake;
 mod asks;
 #[path = "bridge/early.rs"]
 mod early;
+#[path = "bridge/escape.rs"]
+mod escape;
 #[path = "bridge/files.rs"]
 mod files;
 #[path = "bridge/furnished.rs"]

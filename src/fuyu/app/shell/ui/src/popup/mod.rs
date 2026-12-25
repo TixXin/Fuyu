@@ -41,6 +41,10 @@ pub trait PopupHost {
     fn content(&self, window: &mut Window, cx: &mut App) -> AnyElement;
 
     fn told(&self, deed: PopupDeed, window: &mut Window, cx: &mut App);
+
+    fn escape(&self, _cx: &mut App) -> bool {
+        false
+    }
 }
 
 type Eyes = Rc<dyn Fn() -> Looked>;

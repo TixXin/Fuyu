@@ -56,10 +56,13 @@ impl Sheet {
     fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let stroke = &event.keystroke;
         let closes_a_window = closes_a_window(stroke);
-        if closes_a_window && event.is_held {
-            cx.stop_propagation();
-        } else if closes_a_window || stroke.key == "escape" && !stroke.modifiers.modified() {
-            cx.stop_propagation();
+        let escapes = stroke.key == "escape" && !stroke.modifiers.modified();
+        if !closes_a_window && !escapes {
+            return;
+        }
+        cx.stop_propagation();
+        let taken = event.is_held || escapes && self.host.escape(cx);
+        if !taken {
             drop(self.popup.update(cx, |popup, cx| popup.close(cx)));
         }
     }

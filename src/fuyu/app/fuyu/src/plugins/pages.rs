@@ -67,8 +67,11 @@ impl Bridge {
                 cx.notify();
             }
             Msg::Editing(editing) => island.hold_page(HOME, editing, cx),
-            Msg::Drawn { at, tree } => {
+            Msg::Drawn { at, tree, escaped } => {
                 self.in_window(&at, window, cx, |window, cx| self.draw(&at, *tree, window, cx));
+                if escaped != self.escaped(&at) {
+                    self.escape_forgotten(&at);
+                }
                 cx.notify();
             }
             Msg::Built { plugin, failure } => {
@@ -181,10 +184,11 @@ impl Bridge {
             (width, height) = popup;
         }
         let frame = Frame { width, height, dark: is_dark(cx) };
+        let escaped = self.escaped(&at);
         cx.spawn(async move |_| {
             let answer = kernel.render(&at.plugin, at.surface.clone(), frame).await;
             match answer.map(|bytes| serde_json::from_slice::<Node>(&bytes)) {
-                Ok(Ok(tree)) => drop(inbox.unbounded_send(Msg::Drawn { at, tree: Box::new(tree) })),
+                Ok(Ok(tree)) => drop(inbox.unbounded_send(Msg::Drawn { at, tree: Box::new(tree), escaped })),
                 other => log::warn!("plugins: {} drew nothing: {other:?}", at.plugin),
             }
         })
@@ -224,6 +228,7 @@ impl Bridge {
             self.render(at.clone(), cx);
         } else {
             self.shown.borrow_mut().remove(at);
+            self.escape_forgotten(at);
         }
     }
 

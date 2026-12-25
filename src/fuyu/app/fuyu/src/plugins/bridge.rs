@@ -34,7 +34,7 @@ pub enum Msg {
     Told { at: At, event: Event },
     Seen { key: SharedString, seen: bool },
     Headers { keys: Vec<SharedString> },
-    Drawn { at: At, tree: Box<Node> },
+    Drawn { at: At, tree: Box<Node>, escaped: u64 },
     Rows { at: At, list: String, rows: Rows },
     Built { plugin: Arc<str>, failure: Option<String> },
     Stores { blobs: Blobs, data: PathBuf },
@@ -101,6 +101,8 @@ pub struct Bridge {
     lined: RefCell<Option<At>>,
     pub(super) takes: RefCell<HashMap<At, Takes>>,
     pub(super) dropped: RefCell<HashMap<At, Vec<PathBuf>>>,
+    pub(super) escapes: RefCell<HashMap<At, Action>>,
+    pub(super) escaped: RefCell<HashMap<At, u64>>,
     pub(super) home: RefCell<Option<home::Home>>,
     keeping: RefCell<Option<Keeping>>,
     pub(super) settings: RefCell<Option<OpenSettings>>,
@@ -130,6 +132,8 @@ impl Bridge {
             lined: RefCell::default(),
             takes: RefCell::default(),
             dropped: RefCell::default(),
+            escapes: RefCell::default(),
+            escaped: RefCell::default(),
             home: RefCell::default(),
             keeping: RefCell::default(),
             settings: RefCell::default(),
@@ -308,6 +312,10 @@ impl Host for Bridge {
 
     fn takes_files(&self, page: &SharedString, _: &App) -> bool {
         self.page_takes(page)
+    }
+
+    fn escape(&self, page: &SharedString, _: &mut App) -> bool {
+        At::of(Point::IslandPage, page).is_some_and(|at| self.takes_escape(&at))
     }
 
     fn files_dropped(&self, page: &SharedString, paths: Vec<PathBuf>, _: &mut App) {

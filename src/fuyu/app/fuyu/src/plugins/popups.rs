@@ -72,6 +72,10 @@ impl PopupHost for Inside {
         div().relative().size_full().child(body).children(toasts).into_any_element()
     }
 
+    fn escape(&self, _: &mut App) -> bool {
+        self.bridge.upgrade().is_some_and(|bridge| bridge.takes_escape(&self.at))
+    }
+
     fn told(&self, deed: PopupDeed, window: &mut Window, cx: &mut App) {
         self.window.set(Some(window.window_handle()));
         if let (PopupDeed::Seen(seen), Some(bridge)) = (deed, self.bridge.upgrade()) {

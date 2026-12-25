@@ -176,6 +176,10 @@ impl Host for Desktop {
         self.plugins.takes_files(page, cx)
     }
 
+    fn escape(&self, page: &SharedString, cx: &mut App) -> bool {
+        self.plugins.escape(page, cx)
+    }
+
     fn files_dropped(&self, page: &SharedString, paths: Vec<PathBuf>, cx: &mut App) {
         self.plugins.files_dropped(page, paths, cx);
     }

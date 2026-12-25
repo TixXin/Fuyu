@@ -52,7 +52,9 @@ impl Island {
         }
         if escape_closes(&press, false) {
             cx.stop_propagation();
-            self.fold(window, cx);
+            if !press.repeat && !self.page_takes_escape(cx) {
+                self.fold(window, cx);
+            }
             return;
         }
         let digit = pressed_digit(press.key, held, press.repeat, &self.settings.digits)
@@ -84,6 +86,11 @@ impl Island {
         } else if !modifiers.modified() && self.leaf(press.key, cx) {
             cx.stop_propagation();
         }
+    }
+
+    fn page_takes_escape(&self, cx: &mut Context<Self>) -> bool {
+        let page = self.seen.as_ref();
+        page.is_some_and(|page| self.host.escape(page, cx))
     }
 
     fn leaf(&mut self, key: &str, cx: &mut Context<Self>) -> bool {

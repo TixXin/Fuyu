@@ -9,7 +9,8 @@ use app_shell_core::popup::{Anchor, Front};
 use app_shell_native::Moment;
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext, Entity, FocusHandle, InteractiveElement,
-    IntoElement, KeyDownEvent, Keystroke, Styled, TestAppContext, VisualTestContext, Window, div, size,
+    IntoElement, KeyDownEvent, Keystroke, Styled, TestAppContext, VisualTestContext, Window, div,
+    size,
 };
 
 use crate::{Popup, PopupDeed, PopupHost, PopupSpec, popup::Looked};
@@ -22,6 +23,8 @@ struct Heard {
     list: FocusHandle,
     deeds: RefCell<Vec<PopupDeed>>,
     menu: RefCell<bool>,
+    takes_escape: Cell<bool>,
+    escapes: Cell<usize>,
 }
 
 impl PopupHost for Rc<Heard> {
@@ -44,6 +47,11 @@ impl PopupHost for Rc<Heard> {
         }
         self.deeds.borrow_mut().push(deed);
     }
+
+    fn escape(&self, _: &mut App) -> bool {
+        self.escapes.set(self.escapes.get() + 1);
+        self.takes_escape.get()
+    }
 }
 
 struct Bench<'a> {
@@ -58,6 +66,8 @@ fn bench(pinned: Option<(i32, i32)>, cx: &mut TestAppContext) -> Bench<'_> {
         list: cx.update(|cx| cx.focus_handle()),
         deeds: RefCell::default(),
         menu: RefCell::default(),
+        takes_escape: Cell::default(),
+        escapes: Cell::default(),
     });
     let host = Rc::new(Rc::clone(&heard));
     let seen = Rc::new(Cell::new(Looked {
@@ -100,6 +110,16 @@ impl Bench<'_> {
 
     fn window(&mut self) -> Option<AnyWindowHandle> {
         self.cx.windows().first().copied()
+    }
+
+    fn hold(&mut self, keys: &'static str) {
+        let window = self.window().expect("no window");
+        let held = KeyDownEvent {
+            keystroke: Keystroke::parse(keys).expect("keys"),
+            is_held: true,
+            prefer_character_input: false,
+        };
+        VisualTestContext::from_window(window, self.cx).simulate_event(held);
     }
 
     fn key(&mut self, key: &str) {
@@ -145,18 +165,27 @@ fn escape_closes_it_once_nothing_inside_wants_the_key(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn what_is_inside_is_asked_before_escape_closes_it(cx: &mut TestAppContext) {
+    let mut bench = bench(None, cx);
+    bench.ask(Popup::press);
+    bench.heard.takes_escape.set(true);
+    bench.key("escape");
+    bench.hold("escape");
+    assert!(bench.open());
+    assert_eq!(bench.heard.escapes.get(), 1);
+    bench.heard.takes_escape.set(false);
+    bench.key("escape");
+    assert!(!bench.open());
+    assert_eq!(bench.heard.escapes.get(), 2);
+}
+
+#[gpui::test]
 fn on_a_mac_the_keys_that_close_a_window_close_it_when_pressed_not_when_held(
     cx: &mut TestAppContext,
 ) {
     let mut bench = bench(None, cx);
     bench.ask(Popup::press);
-    let window = bench.window().expect("it is open");
-    let held = KeyDownEvent {
-        keystroke: Keystroke::parse("cmd-w").expect("keys"),
-        is_held: true,
-        prefer_character_input: false,
-    };
-    VisualTestContext::from_window(window, bench.cx).simulate_event(held);
+    bench.hold("cmd-w");
     assert!(bench.open());
     bench.key("cmd-w");
     assert_eq!(bench.open(), cfg!(not(target_os = "macos")));

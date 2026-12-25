@@ -2,6 +2,7 @@ mod banner;
 mod carry;
 mod covers;
 mod drag;
+mod escape;
 mod files;
 mod gestures;
 mod header;
@@ -30,7 +31,7 @@ use std::{
 use app_kit::{
     Spec, Theme, Tone,
     icon::IconSource,
-    input::{Input, InputSpec},
+    input::{Input, InputSpec, SendWhen},
     install,
     list::List,
 };
@@ -74,6 +75,8 @@ pub struct Told {
     pub files: RefCell<Vec<(SharedString, Vec<PathBuf>)>>,
     pub takers: RefCell<Vec<&'static str>>,
     pub pulled: carry::Pulled,
+    pub takes_escape: Cell<bool>,
+    pub escapes: RefCell<Vec<SharedString>>,
     pub kept: Cell<Option<Position>>,
     pub positions: RefCell<Vec<Option<Position>>>,
     search: RefCell<Option<Entity<Input>>>,
@@ -94,6 +97,7 @@ impl Host for Told {
                 let spec = InputSpec {
                     name: "search box".into(),
                     autofocus: true,
+                    send: SendWhen::Every,
                     ..InputSpec::default()
                 };
                 cx.new(|cx| Input::new(spec, window, cx))
@@ -184,6 +188,11 @@ impl Host for Told {
 
     fn bar_gesture(&self, gesture: &Gesture, _: &mut App) {
         self.gestures.borrow_mut().push(gesture.clone());
+    }
+
+    fn escape(&self, page: &SharedString, _: &mut App) -> bool {
+        self.escapes.borrow_mut().push(page.clone());
+        self.takes_escape.get()
     }
 
     fn position_kept(&self, _: &App) -> Option<Position> {
