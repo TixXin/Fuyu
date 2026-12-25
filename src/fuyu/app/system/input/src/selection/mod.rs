@@ -92,7 +92,7 @@ impl<D: Desk> Selections<D> {
             Accessible::Empty | Accessible::Missing => {}
         }
         if !self.desk.may_send_keys() {
-            return Selection::Nothing;
+            return Selection::Unpermitted;
         }
         let reach = self.desk.reach(front);
         if reach == Reach::Elevated {

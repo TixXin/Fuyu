@@ -63,6 +63,7 @@ struct Fake {
     seen: Accessible,
     reach: Reach,
     selected: Option<&'static str>,
+    may_send_keys: bool,
 }
 
 impl Fake {
@@ -78,6 +79,7 @@ impl Fake {
             seen: Accessible::Missing,
             reach: Reach::Open,
             selected,
+            may_send_keys: true,
         }
     }
 }
@@ -111,6 +113,10 @@ impl Desk for Fake {
         Port {
             board: Arc::clone(&self.board),
         }
+    }
+
+    fn may_send_keys(&self) -> bool {
+        self.may_send_keys
     }
 
     fn send_copy(&self, keys: CopyKeys) {
@@ -189,6 +195,17 @@ fn an_administrator_window_gets_no_keys_and_an_unsure_one_says_so_when_nothing_c
     let mut fake = Fake::new(None);
     fake.reach = Reach::Unsure;
     assert_eq!(run(fake).0, Selection::Elevated);
+}
+
+#[test]
+fn a_mac_that_has_not_allowed_accessibility_says_so_unless_the_text_must_stay_secret() {
+    let mut fake = Fake::new(Some("picked"));
+    fake.may_send_keys = false;
+    assert_eq!(run(fake), (Selection::Unpermitted, "kept".into(), vec![]));
+    let mut fake = Fake::new(Some("secret"));
+    fake.may_send_keys = false;
+    fake.path = r"C:\Apps\KeePass.exe";
+    assert_eq!(run(fake), (Selection::Nothing, "kept".into(), vec![]));
 }
 
 #[test]
