@@ -2,6 +2,7 @@ use std::{
     collections::{HashSet, VecDeque},
     ptr::NonNull,
     sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc},
+    thread,
     time::Duration,
 };
 
@@ -133,7 +134,7 @@ fn make_category(key: &str, buttons: &[ToastButton]) -> Retained<UNNotificationC
         .map(|button| {
             let id = NSString::from_str(&encode_action_arg(&button.action));
             let title = NSString::from_str(&button.label);
-            UNNotificationAction::actionWithIdentifier_title_options(&id, &title, UNNotificationActionOptions::Foreground)
+            UNNotificationAction::actionWithIdentifier_title_options(&id, &title, UNNotificationActionOptions::empty())
         })
         .collect();
     let actions = NSArray::from_retained_slice(&actions);
@@ -198,6 +199,39 @@ fn post(center: &UNUserNotificationCenter, known_categories: &Mutex<HashSet<Stri
     rx.recv_timeout(SEND_WAIT).unwrap_or(false)
 }
 
+fn next_waiting(pending: &Mutex<PendingAuth>) -> Option<PreparedToast> {
+    let mut pending = lock(pending);
+    let next = match &mut *pending {
+        PendingAuth::Asking(queue) => queue.pop_front(),
+        PendingAuth::Idle => None,
+    };
+    if next.is_none() {
+        *pending = PendingAuth::Idle;
+    }
+    next
+}
+
+fn send_waiting(shared: &Shared, send: impl Fn(&PreparedToast) -> bool) {
+    while let Some(toast) = next_waiting(&shared.pending) {
+        if !send(&toast) {
+            (shared.emit)(BackendEvent::Refused { tag: toast.tag });
+        }
+    }
+}
+
+fn answered(shared: &Arc<Shared>, granted: bool) {
+    let theirs = Arc::clone(shared);
+    let work = move || {
+        autoreleasepool(|_| {
+            let center = if granted { current_center() } else { None };
+            send_waiting(&theirs, |toast| center.as_ref().is_some_and(|center| post(center, &theirs.categories, toast)));
+        });
+    };
+    if thread::Builder::new().name("toasts-waiting".to_owned()).spawn(work).is_err() {
+        send_waiting(shared, |_| false);
+    }
+}
+
 impl MacBackend {
     pub(super) fn new(_identity: ToastIdentity, emit: EventSink) -> Self {
         Self {
@@ -222,24 +256,7 @@ impl MacBackend {
     fn ask_authorization(&self, center: &UNUserNotificationCenter, first: PreparedToast) {
         *lock(&self.shared.pending) = PendingAuth::Asking(VecDeque::from([first]));
         let shared = Arc::clone(&self.shared);
-        let handler = RcBlock::new(move |granted: Bool, _error: *mut NSError| {
-            autoreleasepool(|_| {
-                let queued = {
-                    let mut pending = lock(&shared.pending);
-                    match std::mem::replace(&mut *pending, PendingAuth::Idle) {
-                        PendingAuth::Asking(items) => items,
-                        PendingAuth::Idle => VecDeque::new(),
-                    }
-                };
-                let center = if granted.as_bool() { current_center() } else { None };
-                for item in queued {
-                    let posted = center.as_ref().is_some_and(|center| post(center, &shared.categories, &item));
-                    if !posted {
-                        (shared.emit)(BackendEvent::Refused { tag: item.tag });
-                    }
-                }
-            });
-        });
+        let handler = RcBlock::new(move |granted: Bool, _error: *mut NSError| answered(&shared, granted.as_bool()));
         center.requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound, &handler);
     }
 }
@@ -314,5 +331,61 @@ impl Drop for MacBackend {
                 }
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+
+    fn toast(tag: &str) -> PreparedToast {
+        PreparedToast { tag: tag.to_owned(), title: tag.to_owned(), body: String::new(), buttons: Vec::new(), silent: true }
+    }
+
+    fn waiting(tags: &[&str]) -> (Arc<Shared>, mpsc::Receiver<String>) {
+        let (tx, refused) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        let shared = Shared {
+            pending: Mutex::new(PendingAuth::Asking(tags.iter().map(|tag| toast(tag)).collect())),
+            categories: Mutex::new(HashSet::new()),
+            emit: Arc::new(move |event| {
+                if let BackendEvent::Refused { tag } = event {
+                    lock(&tx).send(tag).unwrap();
+                }
+            }),
+        };
+        (Arc::new(shared), refused)
+    }
+
+    #[test]
+    fn what_waited_for_the_answer_goes_out_in_order_with_what_came_meanwhile() {
+        let (shared, refused) = waiting(&["one", "two", "three"]);
+        let sent = RefCell::new(Vec::new());
+        send_waiting(&shared, |toast| {
+            sent.borrow_mut().push(toast.tag.clone());
+            if toast.tag == "one"
+                && let PendingAuth::Asking(queue) = &mut *lock(&shared.pending)
+            {
+                queue.retain(|item| item.tag != "two");
+                queue.push_back(self::toast("late"));
+            }
+            toast.tag != "three"
+        });
+        assert_eq!(sent.into_inner(), ["one", "three", "late"]);
+        assert_eq!(refused.try_iter().collect::<Vec<_>>(), ["three"]);
+        assert!(matches!(&*lock(&shared.pending), PendingAuth::Idle));
+    }
+
+    #[test]
+    fn the_answer_is_never_worked_on_in_the_callback_and_a_no_hands_everything_back() {
+        let (shared, refused) = waiting(&["one", "two"]);
+        let held = lock(&shared.pending);
+        answered(&shared, false);
+        assert!(refused.recv_timeout(Duration::from_millis(100)).is_err());
+        drop(held);
+        let back: Vec<String> = (0..2).map(|_| refused.recv_timeout(Duration::from_secs(5)).unwrap()).collect();
+        assert_eq!(back, ["one", "two"]);
     }
 }
