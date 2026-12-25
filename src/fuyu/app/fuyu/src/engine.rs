@@ -47,7 +47,6 @@ const APPROVAL: Duration = Duration::from_secs(120);
 const UNCLAIMED: Duration = Duration::from_secs(20);
 const HANDING_BACK: Duration = Duration::from_secs(1);
 const SERVER_PORT: u16 = if cfg!(debug_assertions) { 47_841 } else { 47_840 };
-const COMMAND: &str = if cfg!(windows) { "fuyu.exe" } else { "fuyu" };
 const PARTING: Duration = Duration::from_secs(3);
 const AGENT: &str = concat!("fuyu/", env!("CARGO_PKG_VERSION"));
 
@@ -90,24 +89,13 @@ fn utc_offset() -> i32 {
     jiff::ZonedDateTime::now().offset().seconds() / 60
 }
 
-#[cfg(windows)]
-fn frameworks() -> Option<PathBuf> {
-    None
-}
-
-#[cfg(target_os = "macos")]
-fn frameworks() -> Option<PathBuf> {
-    let program = std::env::current_exe().ok()?;
-    Some(program.parent()?.parent()?.join("Frameworks")).filter(|folder| folder.is_dir())
-}
-
 fn usable<T>(name: &str, made: Result<T, String>) -> Option<T> {
     made.inspect_err(|error| log::error!("plugins have to do without {name}: {error}")).ok()
 }
 
 fn relay_setup(places: &Places, safe: bool) -> Result<RelaySetup, String> {
     let program = std::env::current_exe().map_err(|error| error.to_string())?;
-    let bundled = program.parent().map(|folder| folder.join("bin").join(COMMAND)).filter(|command| command.is_file());
+    let bundled = bundled::shipped(&program).map(|shipped| shipped.command).filter(|command| command.is_file());
     let grace = if safe { Duration::ZERO } else { UNCLAIMED };
     Ok(RelaySetup { home: places.data.clone(), program, bundled, patience: APPROVAL, grace })
 }
@@ -238,7 +226,7 @@ impl Engine {
             usable("files", system::fs(&kernel, folder.clone(), blobs.clone()));
             usable("looking through folders", system::scan(&kernel, folder.clone(), blobs.clone()));
             usable("pictures", system::image(&kernel, folder.clone(), blobs.clone()));
-            usable("what is playing", system::media(&kernel, blobs.clone(), frameworks()));
+            usable("what is playing", system::media(&kernel, blobs.clone(), bundled::frameworks()));
             usable("the local server", system::http_server(&kernel, blobs.clone(), SERVER_PORT));
         }
         let secrets = usable("passwords", system::secrets(&kernel, &home, &places::passwords()));
@@ -302,7 +290,7 @@ impl Engine {
     }
 
     fn unpack(&self, places: &Places) {
-        let Some(folder) = bundled::beside_the_program() else { return };
+        let Some(folder) = bundled::plugins() else { return };
         let (kernel, record) = (Arc::clone(&self.kernel), places.data.join(bundled::RECORD));
         if let Some(runtime) = &*self.runtime.lock().unwrap_or_else(PoisonError::into_inner) {
             runtime.spawn(async move { bundled::install(&kernel, &folder, &record).await });

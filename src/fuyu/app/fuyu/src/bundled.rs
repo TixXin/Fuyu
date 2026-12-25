@@ -7,7 +7,15 @@ use std::{
 use app_kernel::{Kernel, Package, Patience};
 
 const FOLDER: &str = "bundled";
+const MAC: bool = cfg!(target_os = "macos");
 pub const RECORD: &str = "bundled.json";
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Shipped {
+    pub command: PathBuf,
+    pub plugins: PathBuf,
+    pub frameworks: Option<PathBuf>,
+}
 
 #[derive(Debug, PartialEq, Eq)]
 enum Step {
@@ -25,9 +33,33 @@ fn step(put: Option<&str>, now: Option<&str>, ours: &str) -> Step {
     }
 }
 
-pub fn beside_the_program() -> Option<PathBuf> {
-    let folder = std::env::current_exe().ok()?.parent()?.join(FOLDER);
-    folder.is_dir().then_some(folder)
+fn places(program: &Path, mac: bool) -> Option<Shipped> {
+    let folder = program.parent()?;
+    if let Some(contents) = folder.parent().filter(|_| mac && folder.ends_with("Contents/MacOS")) {
+        return Some(Shipped {
+            command: folder.join("fuyu-cli"),
+            plugins: contents.join("Resources").join(FOLDER),
+            frameworks: Some(contents.join("Frameworks")),
+        });
+    }
+    let command = if mac { "fuyu" } else { "fuyu.exe" };
+    Some(Shipped { command: folder.join("bin").join(command), plugins: folder.join(FOLDER), frameworks: None })
+}
+
+pub fn shipped(program: &Path) -> Option<Shipped> {
+    places(program, MAC)
+}
+
+fn shipped_with_this_program() -> Option<Shipped> {
+    shipped(&std::env::current_exe().ok()?)
+}
+
+pub fn plugins() -> Option<PathBuf> {
+    shipped_with_this_program().map(|shipped| shipped.plugins).filter(|folder| folder.is_dir())
+}
+
+pub fn frameworks() -> Option<PathBuf> {
+    shipped_with_this_program()?.frameworks.filter(|folder| folder.is_dir())
 }
 
 fn keep(record: &Path, put: &BTreeMap<String, String>) {
@@ -74,6 +106,38 @@ pub async fn install(kernel: &Kernel, folder: &Path, record: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn on_windows_everything_is_beside_the_program() {
+        for program in ["C:/Fuyu/fuyu.exe", "C:/Contents/MacOS/fuyu.exe"] {
+            let folder = Path::new(program).parent().unwrap();
+            let shipped = places(Path::new(program), false).unwrap();
+            assert_eq!(shipped.command, folder.join("bin").join("fuyu.exe"));
+            assert_eq!(shipped.plugins, folder.join("bundled"));
+            assert_eq!(shipped.frameworks, None);
+        }
+    }
+
+    #[test]
+    fn in_an_app_on_a_mac_everything_is_where_the_bundle_keeps_it() {
+        for (app, program) in [("/Applications/Fuyu.app", "fuyu"), ("/Users/me/我的 apps/Fuyu Next.app", "fuyu-next")] {
+            let contents = Path::new(app).join("Contents");
+            let shipped = places(&contents.join("MacOS").join(program), true).unwrap();
+            assert_eq!(shipped.command, contents.join("MacOS").join("fuyu-cli"));
+            assert_eq!(shipped.plugins, contents.join("Resources").join("bundled"));
+            assert_eq!(shipped.frameworks, Some(contents.join("Frameworks")));
+        }
+    }
+
+    #[test]
+    fn a_program_on_a_mac_that_is_in_no_app_has_everything_beside_it() {
+        for folder in ["/work/target/debug", "/work/MacOS", "/work/Contents"] {
+            let shipped = places(&Path::new(folder).join("fuyu"), true).unwrap();
+            assert_eq!(shipped.command, Path::new(folder).join("bin").join("fuyu"));
+            assert_eq!(shipped.plugins, Path::new(folder).join("bundled"));
+            assert_eq!(shipped.frameworks, None);
+        }
+    }
 
     #[test]
     fn a_plugin_new_to_this_computer_goes_in() {
