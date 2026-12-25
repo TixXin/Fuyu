@@ -37,10 +37,10 @@ extern "C" fn on_signal(signal: libc::c_int, info: *mut libc::siginfo_t, _: *mut
 pub fn arm() {
     unsafe {
         let mut action: libc::sigaction = std::mem::zeroed();
-        libc::sigemptyset(&mut action.sa_mask);
+        libc::sigfillset(&mut action.sa_mask);
         action.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
         action.sa_sigaction = on_signal as *const () as libc::sighandler_t;
-        for signal in [libc::SIGSEGV, libc::SIGBUS, libc::SIGILL, libc::SIGFPE, libc::SIGABRT] {
+        for signal in [libc::SIGSEGV, libc::SIGBUS, libc::SIGILL, libc::SIGFPE, libc::SIGABRT, libc::SIGTRAP] {
             libc::sigaction(signal, &action, std::ptr::null_mut());
         }
     }
@@ -59,10 +59,38 @@ mod tests {
 
     const HOW: &str = "FUYU_NEXT_TEST_CRASH";
     const LOG: &str = "FUYU_NEXT_TEST_LOG";
+    const MAC_HOW: &str = "FUYU_NEXT_TEST_MAC_CRASH";
+
+    #[test]
+    fn mac_crash_for_real() {
+        let Ok(how) = std::env::var(MAC_HOW) else { return };
+        arm();
+        match how.as_str() {
+            "trap" => unsafe {
+                libc::raise(libc::SIGTRAP);
+            },
+            "abort" => std::process::abort(),
+            "ill" => unsafe {
+                libc::raise(libc::SIGILL);
+            },
+            "fpe" => unsafe {
+                libc::raise(libc::SIGFPE);
+            },
+            _ => unsafe {
+                libc::raise(libc::SIGBUS);
+            },
+        }
+    }
 
     fn ends_with(how: &str, log: &std::path::Path) -> Option<i32> {
         let mut command = Command::new(std::env::current_exe().unwrap());
         command.args(["--exact", "crash::tests::crash_for_real", "--nocapture"]).env(HOW, how).env(LOG, log);
+        command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().unwrap().code()
+    }
+
+    fn mac_ends_with(how: &str) -> Option<i32> {
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command.args(["--exact", "crash::os::tests::mac_crash_for_real", "--nocapture"]).env(MAC_HOW, how);
         command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().unwrap().code()
     }
 
@@ -86,5 +114,8 @@ mod tests {
         let log = folder.path().join("fuyu.log");
         assert_eq!(ends_with("fault", &log), Some(i32::from(FAULT)));
         assert_eq!(ends_with("dig", &log), Some(i32::from(OUT_OF_STACK)));
+        for how in ["trap", "abort", "ill", "fpe", "bus"] {
+            assert_eq!(mac_ends_with(how), Some(i32::from(FAULT)), "{how}");
+        }
     }
 }
