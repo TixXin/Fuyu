@@ -51,7 +51,7 @@ locked-one = "1 new message"
 
 [bar]
 new = "New"
-unread = "{n} unread messages"
+unread = "Messages, {n} unread"
 
 [said]
 copied = "Copied"
@@ -82,6 +82,14 @@ apps-mac = "A Mac does not let apps read notifications, so only the unread count
 none-yet = "No other app has shown a notification lately. Come back once it has."
 not-lately = "No notification lately"
 full = "{n} apps at most. Turn one off to add another"
+
+[repair]
+start = "No QQ messages? Check it"
+fine = "Windows can receive notifications of QQ. If none come, turn on system notifications in QQ"
+off = "Notifications of QQ are off in Windows. Turn them on in the system settings first"
+missing = "Could not find QQ, or it is not the official version. Install QQ again, then retry"
+repaired = "Repaired. Wait for the next QQ message to be sure"
+failed = "Could not repair it. Quit and reopen QQ, then try again"
 
 [sees]
 words = "Shows sender and text"
@@ -116,4 +124,4 @@ line = "LINE uses its own pop-ups, so Fuyu only sees the taskbar flash. Switch t
 
 [widget]
 none = "Nothing unread"
-new = "New from {source}"
+new = "{source}: new"

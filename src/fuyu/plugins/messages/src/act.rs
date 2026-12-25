@@ -1,16 +1,14 @@
-use fuyu_contracts_island::{IslandV1, Open as Page, Settings};
+use fuyu_contracts_island::{Open as Page, Settings, Stay};
 use fuyu_contracts_messages::{Message, MessagesV1, Opened, Post, Source};
 use fuyu_contracts_plugins::commands::CommandsV1;
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Env, Surface};
-use fuyu_system_base::timer::{TimerV1, Wait};
-use fuyu_system_desktop::apps::AppsV1;
-use fuyu_system_desktop::windows::WindowsV1;
-use fuyu_system_input::clipboard::{ClipboardV1, Content, Write};
-use fuyu_system_integration::notify::{Access, NotifyV1};
-use fuyu_system_integration::shell::{Open, ShellIntegrationV1};
-use fuyu_system_machine::process::ProcessV1;
+use fuyu_system_base::timer::{Wait};
+use fuyu_system_input::clipboard::{Content, Write};
+use fuyu_system_integration::notify::{Access};
+use fuyu_system_integration::shell::{Open};
 
+use crate::uses::{AppCalls, ClipboardCalls, CommandCalls, IslandCalls, NotifyCalls, ProcessCalls, ShellCalls, TimerCalls, WindowCalls};
 use crate::book::{Item, Kind};
 use crate::feed::{DAY_MS, threads};
 use crate::notice::{self, Up};
@@ -50,9 +48,11 @@ impl MessagesPlugin {
             Act::Panel(open) => self.show_panel(open, cx),
             Act::Pick(id) => self.pick(&id, cx),
             Act::Ask => self.ask(cx),
+            Act::Repair => self.repair(cx),
+            Act::Repaired(found) => self.repaired(found, cx),
             Act::SystemSettings => self.system_settings(cx),
             Act::Settings => {
-                let island = cx.service::<IslandV1>();
+                let island = cx.service::<IslandCalls>();
                 cx.send(async move {
                     island
                         .settings(Caller::default(), Settings::default())
@@ -63,11 +63,12 @@ impl MessagesPlugin {
                 self.panel = false;
                 self.filter = source;
                 self.chosen = None;
-                let island = cx.service::<IslandV1>();
+                let island = cx.service::<IslandCalls>();
                 let page = PAGE.to_owned();
                 cx.send(async move { island.open(Caller::default(), Page { page }).await });
             }
             Act::NoteGone => self.note = None,
+            Act::OldRead(found) => self.old_read(found, cx),
             Act::Known(same) => self.told_of_run(same, cx),
             Act::Notices(told) => self.told_of_notices(told, cx),
             Act::Badges(told) => self.told_of_badges(told, cx),
@@ -103,7 +104,7 @@ impl MessagesPlugin {
             Act::Senders(found) => self.senders = found.unwrap_or_default(),
             Act::Posted(plugin, post) => self.posted(&plugin, post, cx),
             Act::PluginsChanged => {
-                let commands = cx.service::<CommandsV1>();
+                let commands = cx.service::<CommandCalls>();
                 cx.run(
                     async move { commands.plugins(Caller::default(), ()).await },
                     Act::Installed,
@@ -135,6 +136,7 @@ impl MessagesPlugin {
     pub(crate) fn settle(&mut self, cx: &mut Cx<Act>) {
         self.follow_front(cx);
         self.stay(cx);
+        self.hold_island(cx);
         if self.plugins.is_none() && !self.posters.is_empty() {
             self.plugins = Some(cx.watch(CommandsV1::changed(), (), |()| Act::PluginsChanged));
         }
@@ -166,7 +168,7 @@ impl MessagesPlugin {
             return;
         }
         self.staying_since = Some(cx.now_ms());
-        let timer = cx.service::<TimerV1>();
+        let timer = cx.service::<TimerCalls>();
         cx.run(
             async move {
                 timer
@@ -175,6 +177,14 @@ impl MessagesPlugin {
             },
             |_| Act::Stayed,
         );
+    }
+
+    fn hold_island(&mut self, cx: &mut Cx<Act>) {
+        let on = self.book.all_unread().any() && cx.setting("autoTuckHoldMessages");
+        if std::mem::replace(&mut self.holding, on) != on {
+            let island = cx.service::<IslandCalls>();
+            cx.send(async move { island.stay(Caller::default(), Stay { on }).await });
+        }
     }
 
     fn settle_bar(&mut self, cx: &mut Cx<Act>) {
@@ -355,10 +365,10 @@ impl MessagesPlugin {
             .or_else(|| picked.map(Target::of_picked));
         let Some(target) = target else { return };
         let ways = Ways {
-            windows: cx.service::<WindowsV1>(),
-            apps: cx.service::<AppsV1>(),
-            process: cx.service::<ProcessV1>(),
-            shell: cx.service::<ShellIntegrationV1>(),
+            windows: cx.service::<WindowCalls>(),
+            apps: cx.service::<AppCalls>(),
+            process: cx.service::<ProcessCalls>(),
+            shell: cx.service::<ShellCalls>(),
         };
         let at = now(cx);
         cx.run(target.open(ways), move |outcome| {
@@ -385,7 +395,7 @@ impl MessagesPlugin {
     }
 
     fn write(&self, write: Write, cx: &mut Cx<Act>) {
-        let clipboard = cx.service::<ClipboardV1>();
+        let clipboard = cx.service::<ClipboardCalls>();
         cx.run(
             async move { clipboard.write(Caller::default(), write).await },
             |done| {
@@ -440,7 +450,7 @@ impl MessagesPlugin {
     fn show_panel(&mut self, open: bool, cx: &mut Cx<Act>) {
         self.panel = open;
         if open && cx.system() == "windows" {
-            let notify = cx.service::<NotifyV1>();
+            let notify = cx.service::<NotifyCalls>();
             cx.run(
                 async move { notify.senders(Caller::default(), ()).await },
                 Act::Senders,
@@ -472,7 +482,7 @@ impl MessagesPlugin {
         if std::mem::replace(&mut self.asking, true) {
             return;
         }
-        let notify = cx.service::<NotifyV1>();
+        let notify = cx.service::<NotifyCalls>();
         cx.run(
             async move { notify.ask(Caller::default(), ()).await },
             Act::Asked,
@@ -486,7 +496,7 @@ impl MessagesPlugin {
             MAC_SETTINGS
         }
         .to_owned();
-        let shell = cx.service::<ShellIntegrationV1>();
+        let shell = cx.service::<ShellCalls>();
         cx.send(async move { shell.open(Caller::default(), Open { target }).await });
     }
 

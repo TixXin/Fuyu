@@ -177,3 +177,13 @@ fn others_can_mark_and_clear() {
     rig.call("@fuyu/x", "clear", &json!({}));
     assert!(rig.ids().is_empty());
 }
+
+#[test]
+fn a_message_that_was_read_stays_read_when_it_changes() {
+    let mut rig = with_mail();
+    rig.post(MAIL, &letter("1", "周报"));
+    rig.act(&Act::See(None));
+    rig.post(MAIL, &letter("1", "周报（改）"));
+    assert_eq!(rig.source("@fuyu/mail/work").unread, 0);
+    assert!(rig.fake.banner(NEW).is_none());
+}

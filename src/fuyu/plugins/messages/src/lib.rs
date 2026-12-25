@@ -10,14 +10,17 @@ mod inbox;
 mod later;
 mod mask;
 mod notice;
+mod old;
 mod open;
 mod page;
 mod panel;
 mod reader;
+mod repair;
 mod serve;
 mod source;
 #[cfg(test)]
 mod tests;
+mod uses;
 mod widget;
 mod words;
 
@@ -36,8 +39,10 @@ use fuyu_system_desktop::apps::App;
 use fuyu_system_desktop::windows::Window;
 use fuyu_system_integration::notify::{Access, Allowed, Badges, Notices, Rule, Sender};
 use fuyu_system_machine::power::PowerV1;
+use fuyu_system_machine::process::Output;
 use serde::{Deserialize, Serialize};
 
+use crate::uses::{PowerCalls, TimerCalls};
 use crate::book::{Book, Marks};
 use crate::dock::Dock;
 use crate::flash::Flashes;
@@ -52,6 +57,7 @@ pub const FEED: &str = "feed";
 pub const NEW: &str = "new";
 pub const SAID: &str = "said";
 pub const UNREAD: &str = "unread";
+pub const HEADER: &str = "bell";
 
 const HERE: &str = "here";
 const YEAR_MS: u64 = 365 * 86_400_000;
@@ -77,6 +83,8 @@ pub struct MessagesPlugin {
     marks: Marks,
     dock: BTreeMap<String, Dock>,
     picked: Vec<Picked>,
+    #[serde(skip_serializing_if = "old::is_false")]
+    imported: bool,
     #[serde(skip)]
     book: Book,
     #[serde(skip)]
@@ -95,6 +103,8 @@ pub struct MessagesPlugin {
     access: Option<Access>,
     #[serde(skip)]
     asking: bool,
+    #[serde(skip)]
+    repairing: bool,
     #[serde(skip)]
     rules: Vec<Rule>,
     #[serde(skip)]
@@ -125,6 +135,8 @@ pub struct MessagesPlugin {
     bar: Option<Trail>,
     #[serde(skip)]
     staying_since: Option<u64>,
+    #[serde(skip)]
+    holding: bool,
     #[serde(skip)]
     today: Today,
     #[serde(skip)]
@@ -157,10 +169,13 @@ pub enum Act {
     Panel(bool),
     Pick(String),
     Ask,
+    Repair,
     SystemSettings,
     Settings,
     Show(Option<String>),
     NoteGone,
+    #[serde(skip)]
+    OldRead(Result<Option<Vec<Picked>>, Failure>),
     #[serde(skip)]
     Known(bool),
     #[serde(skip)]
@@ -179,6 +194,8 @@ pub enum Act {
     Locked(bool),
     #[serde(skip)]
     Asked(Result<Allowed, Failure>),
+    #[serde(skip)]
+    Repaired(Result<Output, Failure>),
     #[serde(skip)]
     Senders(Result<Vec<Sender>, Failure>),
     #[serde(skip)]
@@ -214,11 +231,11 @@ impl MessagesPlugin {
             .picked
             .iter()
             .find(|picked| picked.source() == id)
-            .map(|picked| &picked.name);
+            .map(Picked::label);
         picked
-            .or_else(|| self.posters.get(id))
+            .or_else(|| self.posters.get(id).map(String::as_str))
             .filter(|name| !name.is_empty())
-            .map_or(id, String::as_str)
+            .unwrap_or(id)
             .to_owned()
     }
 
@@ -256,10 +273,11 @@ impl Plugin for MessagesPlugin {
     };
 
     fn view(&self, surface: &Surface, env: &Env) -> Node {
-        if surface.point == Point::Widget {
-            return widget::widget(self, env);
+        match surface.point {
+            Point::Widget => widget::widget(self, env),
+            Point::Header => widget::bell(self, env),
+            _ => page::page(self, env.frame().width, env),
         }
-        page::page(self, env.frame().width, env)
     }
 
     fn rows(&self, _: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
@@ -275,7 +293,7 @@ impl Plugin for MessagesPlugin {
             handle: cx.handle(),
             shared: self.shared.clone(),
         }));
-        let timer = cx.service::<TimerV1>();
+        let timer = cx.service::<TimerCalls>();
         let going = async move {
             let known = timer
                 .cancel(
@@ -297,12 +315,13 @@ impl Plugin for MessagesPlugin {
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(PowerV1::lock(), (), |()| Act::Locked(true));
         cx.watch(PowerV1::unlock(), (), |()| Act::Locked(false));
-        let power = cx.service::<PowerV1>();
+        let power = cx.service::<PowerCalls>();
         cx.run(
             async move { power.is_locked(Caller::default(), ()).await },
             |found| Act::Locked(found.is_ok_and(|found| found.locked)),
         );
         self.follow_sources(cx);
+        self.import(cx);
         self.settle(cx);
     }
 

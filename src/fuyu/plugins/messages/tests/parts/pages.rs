@@ -52,6 +52,10 @@ fn an_empty_page_tells_about_today() {
     );
     rig.fake.pass(24 * HOUR);
     assert!(rig.shown().contains(&"来了新消息会显示在这里".to_owned()));
+    rig.there(&[notice(3, QQ, START, &["小林", "三"])]);
+    rig.act(&Act::Clear(None));
+    let shown = rig.shown();
+    assert!(shown.iter().any(|text| text.starts_with("今天收到 1 条")), "{shown:?}");
 }
 
 #[test]
@@ -190,7 +194,7 @@ fn the_widget_counts_by_source_and_opens_what_is_there() {
     assert_eq!(rig.system.island.asked(), [Some("main".to_owned())]);
     rig.flash("Weixin.exe");
     let texts = rig.fake.texts(&widget);
-    assert_eq!(texts, ["2", "QQ 2", "微信有新消息"]);
+    assert_eq!(texts, ["2", "QQ 2", "微信 新消息"]);
     rig.act(&Act::Clear(None));
     assert_eq!(rig.fake.texts(&widget), ["没有未读"]);
 }

@@ -144,3 +144,26 @@ fn never_stored_is_not_the_same_as_stored_empty() {
         r#"{"line":[[7,70]],"qq":[[1,30]]}"#
     );
 }
+
+#[test]
+fn a_look_takes_what_was_there_and_leaves_what_came_after() {
+    let mut book = book([
+        item("qq", "1", "A", 100),
+        item("qq", "2", "A", 200),
+        item("qq", "3", "A", 201),
+        item("wechat", "4", "A", 100),
+    ]);
+    book.looked_at("qq", 200);
+    let left: Vec<&str> = book.newest_first(None).iter().map(|item| item.id.as_str()).collect();
+    assert_eq!(left, ["3", "4"]);
+}
+
+#[test]
+fn enormous_counts_do_not_overflow() {
+    let huge = |source: &str| Item {
+        kind: Kind::Count(u32::MAX),
+        ..item(source, "count", "", 1)
+    };
+    let book = book([huge("qq"), huge("wechat")]);
+    assert_eq!(book.all_unread().count, u32::MAX);
+}

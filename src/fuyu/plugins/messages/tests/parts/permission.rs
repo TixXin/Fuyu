@@ -1,4 +1,5 @@
-use fuyu_system_integration::notify::{Access, Allowed, Notices, NotifyV1, Sender};
+use fuyu_system_integration::notify::{Access, Allowed, Badges, Notices, NotifyV1, Sender};
+use fuyu_system_machine::process::Output;
 use messages::Act;
 use serde_json::json;
 
@@ -204,4 +205,51 @@ fn only_what_was_offered_can_be_picked() {
             .unwrap_or(0),
         0
     );
+}
+
+#[test]
+fn the_channel_of_qq_is_checked_and_repaired_only_when_asked() {
+    let start = "收不到 QQ 消息？查一下";
+    let mut rig = quiet_rig();
+    rig.fake.show(&page());
+    rig.act(&Act::Panel(true));
+    assert!(rig.system.process.runs().is_empty());
+    for (said, words) in [
+        ("fine\r\n", "Windows 能收到 QQ 的通知"),
+        ("off\r\n", "Windows 里关着 QQ 的通知"),
+        ("missing\r\n", "没找到 QQ"),
+        ("repaired\r\n", "修好了"),
+        ("", "没修好"),
+    ] {
+        let output = Output {
+            stdout: said.into(),
+            ..Output::default()
+        };
+        rig.system.process.set_output("powershell.exe", output);
+        rig.fake.click(&page(), start);
+        assert!(has(&mut rig, words), "{said}");
+    }
+    let runs = rig.system.process.runs();
+    assert_eq!(runs.len(), 5);
+    assert_eq!(runs[0].program, "powershell.exe");
+    let script = runs[0].args.last().unwrap();
+    assert!(script.contains("CreateToastNotifier('QQ')"));
+
+    told(&mut rig, Access::Denied);
+    assert!(!has(&mut rig, start));
+    rig.there(&[]);
+    rig.set("qq", false);
+    assert!(!has(&mut rig, start));
+}
+
+#[test]
+fn only_windows_has_a_channel_to_repair() {
+    let mut rig = build(System::default(), |fake| fake.system("macos"));
+    let told = Badges {
+        access: Access::Allowed,
+        badges: Vec::new(),
+    };
+    rig.fake.emit(NotifyV1::badges(), &told);
+    rig.act(&Act::Panel(true));
+    assert!(!has(&mut rig, "收不到 QQ 消息"));
 }

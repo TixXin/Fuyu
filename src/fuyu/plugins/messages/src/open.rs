@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
 use fuyu_plugin::api::Caller;
-use fuyu_system_desktop::apps::{Apps, Installed, Launch};
-use fuyu_system_desktop::windows::{Focus, Window, Windows};
-use fuyu_system_integration::shell::{Open, ShellIntegration};
-use fuyu_system_machine::process::Process;
+use fuyu_system_desktop::apps::{Installed, Launch};
+use fuyu_system_desktop::windows::{Focus, Window};
+use fuyu_system_integration::shell::Open;
 
 use crate::source::{Picked, Spec, owned};
+use crate::uses::{Apps, Process, Shell, Windows};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -27,7 +27,7 @@ pub struct Ways {
     pub windows: Arc<dyn Windows>,
     pub apps: Arc<dyn Apps>,
     pub process: Arc<dyn Process>,
-    pub shell: Arc<dyn ShellIntegration>,
+    pub shell: Arc<dyn Shell>,
 }
 
 impl Target {

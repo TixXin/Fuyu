@@ -8,12 +8,14 @@ use fuyu_plugin::Surface;
 use fuyu_plugin::api::{Inbound, UserAct};
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::view::Action;
+use fuyu_system_data::fs::{FakeFs, FsV1};
 use fuyu_system_base::timer::{Every, FakeTimer, Timer, TimerV1};
 use fuyu_system_desktop::apps::{App, AppsV1, FakeApps};
 use fuyu_system_desktop::windows::{Bounds, FakeWindows, Window, WindowsV1};
 use fuyu_system_input::clipboard::{ClipboardV1, FakeClipboard};
 use fuyu_system_integration::notify::{Access, FakeNotify, Notice, Notices, NotifyV1, Sender};
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_machine::power::{FakePower, PowerV1};
 use fuyu_system_machine::process::{FakeProcess, ProcessV1};
 use messages::{Act, FEED, MessagesPlugin, PAGE};
@@ -29,7 +31,9 @@ pub struct System {
     pub apps: Arc<FakeApps>,
     pub clipboard: Arc<FakeClipboard>,
     pub commands: Arc<FakeCommands>,
+    pub fs: Arc<FakeFs>,
     pub island: Arc<FakeIsland>,
+    pub legacy: Arc<FakeLegacy>,
     pub notify: Arc<FakeNotify>,
     pub power: Arc<FakePower>,
     pub process: Arc<FakeProcess>,
@@ -58,6 +62,8 @@ pub fn build(
         .serve::<AppsV1>(system.apps.clone())
         .serve::<ClipboardV1>(system.clipboard.clone())
         .serve::<CommandsV1>(system.commands.clone())
+        .serve::<FsV1>(system.fs.clone())
+        .serve::<LegacyV1>(system.legacy.clone())
         .serve::<IslandV1>(system.island.clone())
         .serve::<NotifyV1>(system.notify.clone())
         .serve::<PowerV1>(system.power.clone())

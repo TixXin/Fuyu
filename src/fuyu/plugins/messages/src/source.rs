@@ -269,6 +269,14 @@ impl Picked {
         format!("app:{}", self.id.to_lowercase())
     }
 
+    pub fn label(&self) -> &str {
+        if self.name.is_empty() {
+            &self.id
+        } else {
+            &self.name
+        }
+    }
+
     pub fn is(&self, id: &str) -> bool {
         self.id.to_lowercase() == id.to_lowercase()
     }

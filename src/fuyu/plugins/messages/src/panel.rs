@@ -46,12 +46,14 @@ fn about(plugin: &MessagesPlugin, spec: &Spec, mac: bool, env: &Env) -> Node {
             .tone(if waits { Tone::Warn } else { Tone::Plain })
             .into(),
     );
-    column([
+    let mut lines = vec![
         Node::from(row(head).wrap().gap(Size::S)),
         text(reader::why(spec.id, env)).dim().into(),
-    ])
-    .gap(Size::Xs)
-    .into()
+    ];
+    if spec.id == "qq" {
+        lines.extend(plugin.repair_button(env));
+    }
+    column(lines).gap(Size::Xs).into()
 }
 
 fn programs(plugin: &MessagesPlugin, mac: bool, env: &Env) -> Node {
@@ -75,7 +77,7 @@ fn programs(plugin: &MessagesPlugin, mac: bool, env: &Env) -> Node {
     }
     let picked = plugin.picked.iter().map(|picked| {
         let lately = plugin.senders.iter().any(|sender| picked.is(&sender.id));
-        let made = toggle(&*picked.name, true).on(Act::Pick(picked.id.clone()));
+        let made = toggle(picked.label(), true).on(Act::Pick(picked.id.clone()));
         Node::from(if lately {
             made
         } else {

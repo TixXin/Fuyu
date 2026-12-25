@@ -1,4 +1,4 @@
-use fuyu_plugin::view::{Align, Node, Size, Tone, column, icon, text};
+use fuyu_plugin::view::{Align, Button, Node, Size, Tone, column, icon, text};
 use fuyu_plugin::Env;
 
 use crate::feed::count_text;
@@ -55,4 +55,22 @@ pub fn widget(plugin: &MessagesPlugin, env: &Env) -> Node {
         .grow()
         .on(Act::Show(first), said)
         .into()
+}
+
+pub fn bell(plugin: &MessagesPlugin, env: &Env) -> Node {
+    let all = plugin.book.all_unread();
+    let name = match all.count {
+        0 if all.pending => env.t("item.hint").to_owned(),
+        0 => env.t("page.title").to_owned(),
+        count => env.tf("bar.unread", &[("n", &count)]),
+    };
+    let first = plugin
+        .sources_on(env)
+        .into_iter()
+        .find(|source| plugin.book.unread(source).any());
+    let mut bell = Button::icon_only("bell", name).on(Act::Show(first));
+    if all.any() {
+        bell.tone = Tone::Accent;
+    }
+    bell.into()
 }

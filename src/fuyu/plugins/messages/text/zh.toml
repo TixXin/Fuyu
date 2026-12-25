@@ -83,6 +83,14 @@ none-yet = "最近还没有别的应用发过通知。等它发过一次，再�
 not-lately = "最近没发过通知"
 full = "最多打开 {n} 个，关掉一个才能再加"
 
+[repair]
+start = "收不到 QQ 消息？查一下"
+fine = "Windows 能收到 QQ 的通知。还是没有时，到 QQ 里打开系统通知"
+off = "Windows 里关着 QQ 的通知，先到系统设置里打开"
+missing = "没找到 QQ，或者它不是官方安装的版本。重装 QQ 后再试"
+repaired = "修好了，等 QQ 来一条试试"
+failed = "没修好。退出再打开 QQ，然后再试一次"
+
 [sees]
 words = "能看到发送人和内容"
 mentions = "群里 @ 你的能看到内容"
@@ -116,4 +124,4 @@ line = "LINE 默认用自己的弹窗，浮屿只看得到任务栏在闪。在 
 
 [widget]
 none = "没有未读"
-new = "{source}有新消息"
+new = "{source} 新消息"

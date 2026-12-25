@@ -97,7 +97,7 @@ impl Book {
             .keys()
             .map(|source| self.unread(source))
             .fold(Unread::default(), |sum, one| Unread {
-                count: sum.count + one.count,
+                count: sum.count.saturating_add(one.count),
                 pending: sum.pending || one.pending,
             })
     }

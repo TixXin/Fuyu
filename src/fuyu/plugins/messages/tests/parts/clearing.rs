@@ -202,3 +202,20 @@ fn a_flash_and_the_words_that_follow_are_one_message() {
     rig.flash("Discord.exe");
     assert_eq!(rig.ids().len(), 2);
 }
+
+#[test]
+fn the_island_stays_out_while_something_is_unread() {
+    let mut rig = quiet_rig();
+    assert!(rig.system.island.stays().is_empty());
+    rig.there(&[notice(1, QQ, START, &["小林", "一"])]);
+    rig.there(&[
+        notice(1, QQ, START, &["小林", "一"]),
+        notice(2, QQ, START, &["小林", "二"]),
+    ]);
+    assert_eq!(rig.system.island.stays(), [true]);
+    rig.act(&Act::See(None));
+    assert_eq!(rig.system.island.stays(), [true, false]);
+    rig.flash("Weixin.exe");
+    rig.set("autoTuckHoldMessages", false);
+    assert_eq!(rig.system.island.stays(), [true, false, true, false]);
+}

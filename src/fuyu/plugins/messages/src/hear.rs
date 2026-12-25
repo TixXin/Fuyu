@@ -2,13 +2,14 @@ use std::collections::BTreeMap;
 
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Env};
-use fuyu_system_base::timer::{TimerV1, Wait};
+use fuyu_system_base::timer::{Wait};
 use fuyu_system_desktop::apps::{App, AppsV1};
 use fuyu_system_desktop::windows::{Window, WindowsV1};
 use fuyu_system_integration::notify::{
     Access, Badges, Icons, MAX_RULES, Notice, Notices, NotifyV1, Rule, Wanted,
 };
 
+use crate::uses::{AppCalls, TimerCalls};
 use crate::book::{Item, Kind, Mark};
 use crate::dock::unread_of;
 use crate::flash::TOGETHER_MS;
@@ -311,7 +312,7 @@ impl MessagesPlugin {
     }
 
     fn make_sure(&self, source: String, cx: &mut Cx<Act>) {
-        let timer = cx.service::<TimerV1>();
+        let timer = cx.service::<TimerCalls>();
         cx.run(
             async move {
                 timer
@@ -351,7 +352,7 @@ impl MessagesPlugin {
         if let Some(front) = self.front.clone() {
             return self.flash(source, front, cx);
         }
-        let apps = cx.service::<AppsV1>();
+        let apps = cx.service::<AppCalls>();
         cx.run(
             async move { apps.front(Caller::default(), ()).await },
             |front| Act::Flash(source, front.unwrap_or_default()),

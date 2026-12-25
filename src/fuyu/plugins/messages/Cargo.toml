@@ -18,9 +18,11 @@ fuyu-contracts-messages.workspace = true
 fuyu-contracts-plugins.workspace = true
 fuyu-plugin.workspace = true
 fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
 fuyu-system-desktop.workspace = true
 fuyu-system-input.workspace = true
 fuyu-system-integration.workspace = true
+fuyu-system-legacy.workspace = true
 fuyu-system-machine.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -36,12 +38,13 @@ icon = "assets/icon.svg"
 categories = ["communication"]
 keywords = ["messages", "chat", "notifications", "消息", "聊天", "通知", "验证码"]
 provides = ["messages/v1"]
-uses = ["notify/v1", "windows/v1", "apps/v1", "clipboard/v1", "power/v1", "process/v1", "shell-integration/v1", "timer/v1", "island/v1", "commands/v1"]
+uses = ["notify/v1", "windows/v1", "apps/v1", "clipboard/v1", "power/v1", "process/v1", "shell-integration/v1", "timer/v1", "island/v1", "commands/v1", "fs/v1", "legacy/v1"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "消息", en = "Messages" }, height = 420 },
   { kind = "island.collapsed/v2", id = "unread", title = { zh = "未读消息", en = "Unread messages" } },
   { kind = "island.banner/v2", id = "new", title = { zh = "新消息", en = "New message" } },
   { kind = "island.banner/v2", id = "said", title = { zh = "打不开、复制好了时说一声", en = "Tell when something was copied or could not be opened" } },
+  { kind = "island.header/v2", id = "bell", title = { zh = "消息", en = "Messages" } },
   { kind = "widget/v2", id = "unread", title = { zh = "未读消息", en = "Unread messages" }, sizes = ["s", "m"] },
 ]
 settings = [
@@ -52,6 +55,7 @@ settings = [
   { key = "otpCopy", kind = "toggle", title = { zh = "认出验证码，给一个复制按钮", en = "Find codes and offer to copy them" }, default = true, help = { zh = "复制的验证码不进系统、云端和浮屿的剪贴板历史。", en = "A copied code stays out of the clipboard histories of the system, the cloud and Fuyu." } },
   { key = "autoClear", kind = "toggle", title = { zh = "看过后从岛上去掉", en = "Remove messages once you have looked" }, default = true, help = { zh = "切到那个软件，或者从岛上打开它，之前到的消息就去掉，之后到的留着。Mac 上未读角标没了也算看过。", en = "Switching to the program or opening it from the island removes what came before that; later messages stay. On a Mac a cleared unread badge counts too." } },
   { key = "showInBar", kind = "toggle", title = { zh = "收起条显示未读数", en = "Show the unread count on the resting island" }, default = false },
+  { key = "autoTuckHoldMessages", kind = "toggle", title = { zh = "有未读消息时不自动贴边", en = "Stay out while messages are unread" }, default = true, help = { zh = "岛设了自动贴边时才有用。看过或清空后照常贴边。", en = "Only matters when the island tucks itself away. It does so again once the messages are read or cleared." } },
   { key = "qq", kind = "toggle", title = { zh = "QQ", en = "QQ" }, default = true, sync = "local", help = { zh = "从 Windows 通知里读发送人和内容。要 QQ 登录着，并打开了系统通知。", en = "Sender and text come from Windows notifications. QQ has to be signed in with system notifications on." } },
   { key = "wechat", kind = "toggle", title = { zh = "微信", en = "WeChat" }, default = true, sync = "local", help = { zh = "微信不发 Windows 通知，浮屿只看得到任务栏图标在闪，所以只提示有新消息，不知道是谁、有几条。", en = "WeChat shows no Windows notifications. Fuyu only sees its taskbar icon flash, so it tells that something came, not who wrote or how many." } },
   { key = "telegram", kind = "toggle", title = { zh = "Telegram", en = "Telegram" }, default = false, sync = "local", help = { zh = "Telegram 默认用自己的弹窗，浮屿只看得到任务栏在闪。在 Telegram 的「Settings → Notifications and Sounds」里打开「Use Windows notifications」，就能看到发送人和内容。", en = "Telegram uses its own pop-ups, so Fuyu only sees the taskbar flash. Turn on Use Windows notifications under Settings → Notifications and Sounds in Telegram to see sender and text." } },
