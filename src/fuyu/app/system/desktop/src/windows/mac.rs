@@ -11,11 +11,17 @@ use objc2_core_foundation::{
     CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType,
 };
 
+mod forward;
+#[cfg(test)]
+mod tests;
+
+use self::forward::{Reach, bring_forward};
 use super::{Desk, flash::Told};
 use crate::apps::{front_process, program};
 
 const ON_SCREEN_ONLY: u32 = 1;
 const WITHOUT_THE_DESKTOP: u32 = 1 << 4;
+const ALL_ITS_WINDOWS: usize = 1;
 const SMALLEST_SIDE: i32 = 8;
 const ANSWER_SECONDS: f32 = 0.3;
 
@@ -195,7 +201,7 @@ fn describe(windows: &mut [Window]) {
     }
 }
 
-fn activate(pid: u32) -> bool {
+fn activate(pid: u32, options: usize) -> bool {
     let Ok(pid) = c_int::try_from(pid) else {
         return false;
     };
@@ -208,8 +214,38 @@ fn activate(pid: u32) -> bool {
         let Some(app) = app else {
             return false;
         };
-        unsafe { msg_send![&*app, activateWithOptions: 0usize] }
+        unsafe { msg_send![&*app, activateWithOptions: options] }
     })
+}
+
+struct Target {
+    pid: u32,
+    id: u64,
+    raised: bool,
+}
+
+impl Reach for Target {
+    fn trusted(&mut self) -> bool {
+        trusted()
+    }
+
+    fn raise(&mut self) -> Option<bool> {
+        let one = elements(self.pid)
+            .into_iter()
+            .find(|one| one.number() == Some(self.id))?;
+        if one.flag("AXMinimized") == Some(true) {
+            one.set("AXMinimized", false);
+        }
+        let main = one.set("AXMain", true);
+        let raised = one.raise();
+        self.raised = main || raised;
+        Some(self.raised)
+    }
+
+    fn activate(&mut self) -> bool {
+        let options = if self.raised { 0 } else { ALL_ITS_WINDOWS };
+        activate(self.pid, options)
+    }
 }
 
 #[derive(Default)]
@@ -238,62 +274,14 @@ impl Desk for System {
             .into_iter()
             .find(|window| window.id == id)
             .ok_or_else(|| Error::gone("there is no such window on screen"))?;
-        if !trusted() {
-            return Err(Error::os_permission(
-                "accessibility",
-                "macOS needs it to switch windows",
-            ));
-        }
-        let Some(one) = elements(window.pid)
-            .into_iter()
-            .find(|one| one.number() == Some(id))
-        else {
-            return Err(Error::failed("macOS did not expose the window"));
-        };
-        if one.flag("AXMinimized") == Some(true) {
-            one.set("AXMinimized", false);
-        }
-        let main = one.set("AXMain", true);
-        let raised = one.raise();
-        let activated = activate(window.pid);
-        if main || raised || activated {
-            Ok(())
-        } else {
-            Err(Error::failed("macOS did not bring the window forward"))
-        }
+        bring_forward(&mut Target {
+            pid: window.pid,
+            id,
+            raised: false,
+        })
     }
 
     fn watch_flashes(&self, _: Told) -> Result<Subscription> {
         Err(Error::unsupported("the Dock does not tell about its icons"))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use app_system_base::Code;
-
-    use super::*;
-
-    #[test]
-    fn flashing_watch_is_unsupported_on_macos() {
-        let error = System
-            .watch_flashes(Box::new(|_| {}))
-            .err()
-            .expect("unsupported on macOS");
-        assert_eq!(error.code, Code::Unsupported);
-    }
-
-    #[test]
-    fn focusing_window_zero_is_gone() {
-        let error = System.focus(0).unwrap_err();
-        assert_eq!(error.code, Code::Gone);
-    }
-
-    #[test]
-    #[ignore = "reads live macOS window list"]
-    fn windows_on_screen_can_be_listed() {
-        let windows = System.list().unwrap();
-        assert!(windows.iter().all(|w| !w.minimized && !w.maximized));
-        let _ = System.front();
     }
 }
