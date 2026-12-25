@@ -43,6 +43,9 @@ pub(super) fn dress(window: &NSWindow, view: &NSView, kind: Kind) {
     window.setHasShadow(false);
     window.setHidesOnDeactivate(false);
     window.setAcceptsMouseMovedEvents(true);
+    if kind == Kind::Island {
+        window.setIgnoresMouseEvents(true);
+    }
     if matches!(kind, Kind::Island | Kind::Popup) {
         let _ = space::allow_background_cursor();
     }

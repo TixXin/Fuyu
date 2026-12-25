@@ -7,9 +7,9 @@ use std::{
 use block2::RcBlock;
 use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{
-    NSEventMask, NSView, NSWindow, NSWindowDidBecomeKeyNotification, NSWindowDidChangeBackingPropertiesNotification, NSWindowDidResignKeyNotification,
-    NSWindowDidResizeNotification, NSWindowWillCloseNotification, NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification,
-    NSWorkspaceDidActivateApplicationNotification,
+    NSApplicationDidChangeScreenParametersNotification, NSEventMask, NSView, NSWindow, NSWindowDidBecomeKeyNotification,
+    NSWindowDidChangeBackingPropertiesNotification, NSWindowDidResignKeyNotification, NSWindowDidResizeNotification, NSWindowWillCloseNotification,
+    NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidWakeNotification,
 };
 use objc2_foundation::{NSNotificationCenter, NSOperationQueue, NSPoint};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -403,6 +403,25 @@ fn watch(inner: &Rc<Inner>) -> Vec<Watch> {
                 inner.follow_pointer();
             }),
             on_window(NSWindowWillCloseNotification, Inner::let_go),
+            Watch::on(&center, NSApplicationDidChangeScreenParametersNotification, None, {
+                let weak: Weak<Inner> = Rc::downgrade(inner);
+                move || {
+                    if let Some(inner) = weak.upgrade()
+                        && inner.window.isVisible()
+                    {
+                        inner.pin_to_top_space();
+                        inner.ignoring.set(None);
+                        inner.follow_pointer();
+                    }
+                }
+            }),
+            on_workspace(NSWorkspaceDidWakeNotification, |inner| {
+                if inner.window.isVisible() {
+                    inner.pin_to_top_space();
+                    inner.ignoring.set(None);
+                    inner.follow_pointer();
+                }
+            }),
             on_workspace(NSWorkspaceDidActivateApplicationNotification, |inner| {
                 if !inner.window.isKeyWindow() && order::external_front().is_some() {
                     inner.had_key.set(false);
