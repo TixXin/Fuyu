@@ -144,6 +144,46 @@ fn a_second_edit_keeps_what_the_first_one_remembered() {
 }
 
 #[test]
+fn a_second_edit_does_not_claim_a_key_the_user_changed_in_between() {
+    let first_steps = vec![
+        Step::PutKey { at: keys("a") },
+        Step::PutKey { at: keys("s.fuyu") },
+    ];
+    let owed = Owed::after(
+        None,
+        Some(r#"{"a":1}"#),
+        false,
+        &edit(r#"{"a":2,"s":{"fuyu":1}}"#, first_steps.clone()),
+    )
+    .unwrap();
+    let user_changed = r#"{"a":5,"s":{"fuyu":1}}"#;
+    let second_text = r#"{"a":5,"s":{"fuyu":2}}"#;
+    let without_key = Owed::after(
+        Some(owed.clone()),
+        Some(user_changed),
+        false,
+        &edit(second_text, vec![Step::PutKey { at: keys("s.fuyu") }]),
+    )
+    .unwrap();
+    let with_key = Owed::after(
+        Some(owed),
+        Some(user_changed),
+        false,
+        &edit(second_text, first_steps),
+    )
+    .unwrap();
+    for after_second in [without_key, with_key] {
+        let After::Write(left) = after_second.undo(second_text).unwrap() else {
+            panic!("the file is written");
+        };
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&left).unwrap(),
+            json!({ "a": 5 })
+        );
+    }
+}
+
+#[test]
 fn an_edit_that_cannot_be_undone_is_refused() {
     let half = vec![Step::CutBlock {
         begin: "# a".into(),
@@ -196,4 +236,16 @@ fn replaced_lines_of_a_text_file_go_back_to_its_end() {
         panic!("the block is still cut");
     };
     assert_eq!(left.matches("old = ").count(), 1, "{left:?}");
+}
+
+#[test]
+fn tables_another_program_added_inside_a_block_stay_when_it_is_cut() {
+    let steps = vec![Step::CutBlock { begin: "# BEGIN".into(), end: "# END".into() }];
+    let wrote = "a = 1\n# BEGIN\n[ours]\nx = 1\n# END\n";
+    let owed = Owed::after(None, Some("a = 1\n"), false, &edit(wrote, steps)).unwrap();
+    let grown = "a = 1\n# BEGIN\n[ours]\nx = 1\n[theirs]\ny = 2\n# END\n";
+    let After::Write(left) = owed.undo(grown).unwrap() else {
+        panic!("the file is written");
+    };
+    assert_eq!(left, "a = 1\n[theirs]\ny = 2\n");
 }

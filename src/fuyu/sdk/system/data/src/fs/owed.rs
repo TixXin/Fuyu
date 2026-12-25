@@ -101,13 +101,27 @@ impl Owed {
         if edit.lasts == Lasts::UntilOff {
             owed.lasts = Lasts::UntilOff;
         }
+        for key in &mut owed.keys {
+            let at = path(&key.at);
+            let made = json::get(&edit.content, &at)?;
+            match now.map_or(Ok(None), |text| json::get(text, &at)) {
+                Ok(found) if found == made => {}
+                Ok(found) => {
+                    if found != key.wrote {
+                        key.was = found;
+                    }
+                    key.wrote = made;
+                }
+                Err(_) => key.wrote = made,
+            }
+        }
         for step in &edit.undo {
             if let Step::PutKey { at } = step
                 && !owed.keys.iter().any(|key| key.at == *at)
             {
                 let was = now.map_or(Ok(None), |text| json::get(text, &path(at)))?;
-                let (at, wrote) = (at.clone(), None);
-                owed.keys.push(Key { at, was, wrote });
+                let wrote = json::get(&edit.content, &path(at))?;
+                owed.keys.push(Key { at: at.clone(), was, wrote });
             }
             if !owed.steps.contains(step) {
                 owed.steps.push(step.clone());
@@ -115,9 +129,6 @@ impl Owed {
         }
         if owed.steps.len() > MAX_STEPS {
             return Err(Broken(format!("a file can have {MAX_STEPS} steps")));
-        }
-        for key in &mut owed.keys {
-            key.wrote = json::get(&edit.content, &path(&key.at))?;
         }
         owed.undone(&edit.content)?;
         Ok(owed)
@@ -145,8 +156,18 @@ impl Owed {
         (gives_back && clean && self.written.as_deref() == Some(now)).then_some(before)
     }
 
+    fn strangers(&self, now: &str) -> String {
+        let Some(written) = &self.written else { return String::new() };
+        let added = self.steps.iter().filter_map(|step| match step {
+            Step::CutBlock { begin, end } => Some(unwritten(now, written, begin, end)),
+            _ => None,
+        });
+        added.collect()
+    }
+
     fn undone(&self, now: &str) -> Result<String, Broken> {
         let mut text = self.cut(now.to_owned())?;
+        text = appended(text, &self.strangers(now));
         for Key { at, was, wrote } in &self.keys {
             let at = path(at);
             if was == wrote || json::get(&text, &at)? != *wrote {
@@ -184,6 +205,31 @@ impl Owed {
             _ => After::Write(text),
         })
     }
+}
+
+fn table(line: &str) -> Option<&str> {
+    let line = line.trim();
+    (line.starts_with('[') && !line.starts_with("[ ") && line.ends_with(']')).then_some(line)
+}
+
+fn inside<'a>(text: &'a str, begin: &'a str, end: &'a str) -> impl Iterator<Item = &'a str> {
+    let after = text.split_inclusive('\n').skip_while(move |line| line.trim() != begin).skip(1);
+    after.take_while(move |line| line.trim() != end)
+}
+
+fn unwritten(now: &str, written: &str, begin: &str, end: &str) -> String {
+    let ours: Vec<&str> = inside(written, begin, end).filter_map(table).collect();
+    if ours.is_empty() {
+        return String::new();
+    }
+    let mut theirs = false;
+    let kept = inside(now, begin, end).filter(|line| {
+        if let Some(head) = table(line) {
+            theirs = !ours.contains(&head) && !head.starts_with("[hooks.state");
+        }
+        theirs
+    });
+    kept.collect()
 }
 
 fn appended(mut text: String, lines: &str) -> String {
