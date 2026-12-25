@@ -30,6 +30,7 @@ mod start;
 mod tastes;
 mod toasts;
 mod tray;
+mod waiting;
 mod words;
 
 use std::{
@@ -48,6 +49,7 @@ use crate::{
     revival::{Mood, Next, Verdict},
     single::{Old, Turn},
     start::{Asks, PLUGINS, REVIVED, SAFE, Start, Why},
+    waiting::Waiting,
     words::{Lang, Word},
 };
 
@@ -131,15 +133,20 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
             wait = verdict.wait;
         }
     }
-    let kept_from_the_old = match single::old_name(places::NAME).map(|name| single::wait_out_the_old(&name, PATIENCE)) {
-        Some(Old::StillOpen) => {
-            log::warn!("the old version is still open, leaving");
-            log::logger().flush();
-            drop(turn);
-            dialog::tell(Word::Name.text(lang), Word::OldStillOpen.text(lang));
-            return ExitCode::FAILURE;
+    let kept_from_the_old = match single::old_name(places::NAME).map(|name| (single::wait_out_the_old(&name, PATIENCE), name)) {
+        Some((Old::StillOpen, name)) => {
+            log::warn!("the old version is still open");
+            if why == Why::Asked {
+                let ask = || dialog::ask(Word::Name.text(lang), Word::OldStillOpen.text(lang));
+                let Some(again) = revival::ask_first(&places, turn, PATIENCE, ask) else {
+                    log::logger().flush();
+                    return ExitCode::SUCCESS;
+                };
+                turn = again;
+            }
+            waiting::run(Waiting { name, places, lang, asks, safe: mood == Mood::Safe }, turn)
         }
-        Some(Old::Gone(kept)) => kept,
+        Some((Old::Gone(kept), _)) => kept,
         None => None,
     };
     if autostart::is_looked_after(why, places::BESIDE_THE_INSTALLED) {
@@ -151,9 +158,11 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
         drop(handed.unbounded_send(Event::Handed(asks)));
         let _ = knock.send(());
     });
-    let door = single::answer_the_door(&places, Arc::clone(&heard));
+    let door = single::answer_the_door(&places, heard);
+    let called = events.clone();
+    let called: single::Handed = Arc::new(move |asks| drop(called.unbounded_send(Event::OldCalled(asks))));
     if let Some(kept) = kept_from_the_old
-        && let Err(error) = single::hear_the_old(kept, heard)
+        && let Err(error) = single::hear_the_old(kept, called)
     {
         log::error!("an old version started later will not be answered: {error}");
     }

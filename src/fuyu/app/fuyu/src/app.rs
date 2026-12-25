@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use app_kit::{Assets, Spec, Theme, badge::Keys};
+use app_kit::{Assets, Spec, Theme, badge::Keys, toast::Toast};
 use app_sandbox::Sandbox;
 use app_shell_core::{
     arbiter::{
@@ -51,7 +51,7 @@ use crate::{
     revival::Mood,
     ring::{self, Bells, Desktop, FUYU, Ring},
     settings::Settings,
-    start::{Asks, RESTARTED},
+    start::{Asks, RESTARTED, SAFE},
     tastes::Tastes,
     toasts::{self, Slip, Slips},
     tray::Menu,
@@ -59,6 +59,7 @@ use crate::{
 };
 
 const GREETING_MS: f64 = 8_000.0;
+const SAYS_WHO: Duration = Duration::from_secs(8);
 const LOOK_AROUND: Duration = Duration::from_millis(800);
 const SETTLED: Duration = Duration::from_millis(400);
 
@@ -66,6 +67,7 @@ pub enum Event {
     Moment(Moment),
     Tray(TrayTold),
     Handed(Asks),
+    OldCalled(Asks),
     Ring(Ring),
     WindowGone,
     Tastes,
@@ -117,6 +119,7 @@ struct Front {
     events: UnboundedSender<Event>,
     tray: RefCell<Option<Menu>>,
     shown: Cell<IslandNow>,
+    said_who: Cell<bool>,
     slips: Arc<Slips>,
 }
 
@@ -126,9 +129,11 @@ fn guard(sandbox: &Sandbox) {
     }
 }
 
-fn open_again() {
+pub fn open_again(asks: &Asks, safe: bool) {
+    let words = asks.words().map(String::as_str);
+    let words = [RESTARTED].into_iter().chain(safe.then_some(SAFE)).chain(words);
     let opened = std::env::current_exe()
-        .and_then(|program| Command::new(program).arg(RESTARTED).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn());
+        .and_then(|program| Command::new(program).args(words).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn());
     if let Err(error) = opened {
         log::error!("Fuyu could not start again: {error}");
     }
@@ -136,7 +141,7 @@ fn open_again() {
 
 fn open_again_if(wanted: &AtomicBool) {
     if wanted.swap(false, Ordering::SeqCst) {
-        open_again();
+        open_again(&Asks::default(), false);
     }
 }
 
@@ -151,6 +156,14 @@ fn wanted(asks: Asks, lang: Lang, engine: &Running, events: &UnboundedSender<Eve
 }
 
 impl Front {
+    fn say_who_is_in_use(&self, cx: &mut AsyncApp) {
+        if self.said_who.replace(true) {
+            return;
+        }
+        let toast = Toast::new("in-use", Word::NewInUse.text(self.lang)).icon("info").stay(SAYS_WHO);
+        drop(self.island.update(cx, |island, window, cx| island.say(toast, window, cx)));
+    }
+
     fn unfold(&self, cx: &mut AsyncApp) {
         drop(self.island.update(cx, |island, window, cx| island.unfold(OpenedBy::Click, window, cx)));
     }
@@ -269,6 +282,11 @@ impl Front {
                     self.step(IslandStep::Show { focused: true }, cx);
                 }
                 wanted(asks, self.lang.get(), &self.engine, &self.events);
+            }
+            Event::OldCalled(asks) => {
+                self.step(IslandStep::Show { focused: true }, cx);
+                self.say_who_is_in_use(cx);
+                wanted(asks, self.lang, &self.engine, &self.events);
             }
             Event::Ring(ring) => self.ring(ring, cx),
             Event::Tastes => {
@@ -598,6 +616,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         events,
         tray: RefCell::new(tray),
         shown: Cell::default(),
+        said_who: Cell::new(false),
         slips,
     };
     cx.spawn(async move |cx| {

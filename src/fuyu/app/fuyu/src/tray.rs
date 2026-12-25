@@ -17,6 +17,15 @@ mod mac;
 #[cfg(not(target_os = "macos"))]
 const PICTURE: &[u8] = include_bytes!("../icons/tray.png");
 
+pub const STOP_WAITING: &str = "stop-waiting";
+
+pub fn wait(lang: Lang, told: Arc<dyn Fn(TrayTold) + Send + Sync>) -> std::io::Result<Tray> {
+    let tray = Tray::show(picture(kept_mark())?, Word::WaitingHint.text(lang), told)?;
+    let row = |id: &str, word: Word, enabled| Row::Command { id: id.to_owned(), label: word.text(lang).to_owned(), on: None, enabled };
+    tray.rows(&[row("waiting", Word::WaitingRow, false), Row::Line, row(STOP_WAITING, Word::WaitingQuit, true)])?;
+    Ok(tray)
+}
+
 pub struct Menu {
     tray: Tray,
     lang: Lang,

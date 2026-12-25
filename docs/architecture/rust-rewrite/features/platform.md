@@ -165,7 +165,7 @@ M1 到 M3 没有自动更新，主程序的新包靠手动换，插件从文件�
 | `.fuyu` 包 | 后缀、zip 规则、摘要和签名的前缀不变，里面换成 `plugin.wasm`。旧版双击会拒收，不会装坏；新版认出旧的 JS 包，写「要换新版」 | `packages/plugin-manifest/src/package.mjs`:98、`packages/plugin-manifest/src/executable.mjs`:3 |
 | 设置备份、主题、`.fuyu-profile`、`.fuyuaction`、剪贴板导出 | 旧文件都要能导入；导出换新版本号 | 数据清单 14 |
 | 密钥的服务名 `com.tixxin.fuyu.…` | 不变 | 核/plugin_kernel/secrets.rs:12 |
-| 只开一份用的名字 `com.tixxin.fuyu-sim`，Mac 是 `/tmp/com_tixxin_fuyu_si.sock` | 换代的正式版沿用，不然新旧两版会同时开着抢快捷键和钩子。M5 的预览版要能和旧版同时装，用自己的名字；钩子、47830 和 47821 两个端口、手机默认归旧版。钩子按家点「接管」换过来，手机放最后，见 [AI 代理](agents.md) | 壳/coexist/mod.rs:55、壳/dev_lane/beside.rs:72 |
+| 只开一份用的名字 `com.tixxin.fuyu-sim`，Mac 是 `/tmp/com_tixxin_fuyu_si.sock` | 换代的正式版沿用，不然新旧两版会同时开着抢快捷键和钩子。两版都装着时怎么办，见[新旧两版同时开](../two-versions.md)。M5 的预览版要能和旧版同时装，用自己的名字；钩子、47830 和 47821 两个端口、手机默认归旧版。钩子按家点「接管」换过来，手机放最后，见 [AI 代理](agents.md) | 壳/coexist/mod.rs:55、壳/dev_lane/beside.rs:72 |
 
 ## 第一次启动、升级、没联网
 

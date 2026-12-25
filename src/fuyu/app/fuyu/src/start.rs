@@ -37,6 +37,19 @@ pub struct Asks {
 }
 
 impl Asks {
+    pub fn add(&mut self, more: Asks) {
+        self.links.extend(more.links);
+        self.files.extend(more.files);
+        self.dev.extend(more.dev);
+        self.dev_failed.extend(more.dev_failed);
+        self.files.truncate(MOST_FILES);
+        self.links.truncate(MOST_FILES);
+    }
+
+    pub fn words(&self) -> impl Iterator<Item = &String> {
+        self.links.iter().chain(&self.files)
+    }
+
     pub fn only_developing(&self) -> bool {
         self.links.is_empty() && self.files.is_empty() && !(self.dev.is_empty() && self.dev_failed.is_empty())
     }
@@ -116,6 +129,16 @@ mod tests {
         assert_eq!(main(&[]), (Why::Asked, false, Asks::default()));
         assert_eq!(main(&[AUTOSTART]).0, Why::Autostart);
         assert_eq!(main(&[REVIVED, SAFE]), (Why::Revived, true, Asks::default()));
+    }
+
+    #[test]
+    fn what_was_asked_can_be_handed_to_the_next_start() {
+        let mut asks = main(&["fuyu://one", "/somewhere/notes.txt"]).2;
+        asks.add(main(&["fuyu://two"]).2);
+        let words: Vec<&str> = asks.words().map(String::as_str).collect();
+        assert_eq!(main(&words).2, asks);
+        asks.add(main(&vec!["a"; 300]).2);
+        assert_eq!(asks.files.len(), MOST_FILES);
     }
 
     #[test]

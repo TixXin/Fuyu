@@ -58,7 +58,12 @@ words! {
     DevHint: "Fuyu 开发版", "Fuyu Dev";
     KeepsCrashing: "浮屿连着崩了好几次，先不自动打开了。\n\n要用安全模式再打开一次吗？", "Fuyu crashed several times in a row, so it stopped reopening itself.\n\nOpen it once more in safe mode?";
     Stuck: "浮屿已经开着，但没有回应。它可能是用管理员身份打开的，也可能正在退出，等一会儿再试。", "Fuyu is already open but does not answer. It may be running as administrator, or it may be closing. Try again in a moment.";
-    OldStillOpen: "另一个浮屿还开着，多半是旧版。请从它的菜单栏图标或托盘图标里退出，再打开这一个。", "Another Fuyu is still open, most likely the old version. Quit it from its menu bar or tray icon, then open this one again.";
+    OldStillOpen: "另一个浮屿还开着，多半是旧版。快捷键和 AI 钩子现在由它管，两个一起开会互相抢。\n\n要等它退出后，自动打开这一个吗？退出它：点它的菜单栏图标或托盘图标，选「退出」。", "Another Fuyu is still open, most likely the old version. It looks after the shortcuts and the AI hooks, and two at once would get in each other's way.\n\nWait for it to quit and then open this one by itself? To quit it, use its menu bar or tray icon.";
+    WaitingHint: "Fuyu：等旧版退出", "Fuyu: waiting for the old version to quit";
+    WaitingRow: "旧版浮屿还开着，等它退出", "The old Fuyu is open, waiting for it to quit";
+    WaitingQuit: "不等了，退出", "Stop waiting and quit";
+    StillWaiting: "旧版浮屿还开着。它一退出，新版就会自己打开。\n\n退出旧版：点它的菜单栏图标或托盘图标，选「退出」。", "The old Fuyu is still open. The new one opens by itself as soon as the old one quits.\n\nTo quit the old one, use its menu bar or tray icon.";
+    NewInUse: "正在用新版。要用旧版，先退出新版", "You are using the new Fuyu. To use the old one, quit this one first";
     NoFolder: "找不到放数据的文件夹，浮屿打不开。", "Fuyu cannot open because there is no folder for its data.";
     Reopened: "浮屿刚才崩了，已经重新打开", "Fuyu crashed and has reopened";
     Later: "5 分钟后再提醒", "Remind me in 5 minutes";

@@ -16,7 +16,7 @@ use crate::{
 #[cfg_attr(target_os = "macos", path = "line/mac.rs")]
 mod line;
 
-pub use line::hear_the_old;
+pub use line::{OldName, hear_the_old};
 
 const LONGEST: u64 = 256 * 1024;
 const PAUSE: Duration = Duration::from_millis(50);
@@ -66,6 +66,10 @@ pub enum Old {
 
 pub fn old_name(identity: &str) -> Option<line::OldName> {
     (identity == OLD_IDENTITY).then(|| line::old_name(identity))
+}
+
+pub fn is_free(name: &OldName) -> bool {
+    !matches!(line::claim(name), Ok(None))
 }
 
 pub fn wait_out_the_old(name: &line::OldName, patience: Duration) -> Old {
@@ -163,6 +167,14 @@ mod tests {
         assert!(matches!(take_turn(&places, Some(&asks("fuyu://late")), Duration::ZERO).unwrap(), Turn::Taken));
         drop(mine);
         assert!(matches!(take_turn(&places, Some(&asks("fuyu://late")), Duration::ZERO).unwrap(), Turn::Mine(_)));
+    }
+
+    #[test]
+    fn only_the_released_identity_minds_the_old_version() {
+        assert!(old_name(OLD_IDENTITY).is_some());
+        for beside in ["com.tixxin.fuyu-next", "com.tixxin.fuyu-next.dev", "com.tixxin.fuyu.lane-1", ""] {
+            assert!(old_name(beside).is_none(), "{beside}");
+        }
     }
 
     #[test]
