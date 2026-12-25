@@ -27,6 +27,7 @@ unsafe extern "C" {
         key_callbacks: *const c_void,
         value_callbacks: *const c_void,
     ) -> Ref;
+    fn CFDataCreate(allocator: Ref, bytes: *const u8, length: isize) -> Ref;
     static kCFTypeDictionaryKeyCallBacks: c_void;
     static kCFTypeDictionaryValueCallBacks: c_void;
 }
@@ -34,6 +35,21 @@ unsafe extern "C" {
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGBitmapContextCreateImage(context: Ref) -> Ref;
+    static kCGColorSpaceDisplayP3: Ref;
+    fn CGDataProviderCreateWithCFData(data: Ref) -> Ref;
+    fn CGImageCreate(
+        width: usize,
+        height: usize,
+        bits: usize,
+        dot: usize,
+        row: usize,
+        space: Ref,
+        info: u32,
+        provider: Ref,
+        decode: Ref,
+        smooth: bool,
+        intent: i32,
+    ) -> Ref;
 }
 
 unsafe extern "C" {
@@ -268,8 +284,72 @@ fn source_rect_clamps_fractional_display_frames_without_negative_origin() {
     );
 }
 
+const PREMULTIPLIED_BGRA: u32 = 2 | (2 << 12);
+const SKIPPED_BGRA: u32 = 6 | (2 << 12);
+
+fn system_image(space: Ref, info: u32, dots: [[u8; 4]; 4]) -> Owned {
+    const ROW: usize = 24;
+    let mut bytes = [77u8; ROW * 2];
+    for (index, [red, green, blue, alpha]) in dots.into_iter().enumerate() {
+        let at = index / 2 * ROW + index % 2 * 4;
+        bytes[at..at + 4].copy_from_slice(&[blue, green, red, alpha]);
+    }
+    let space = Owned(unsafe { CGColorSpaceCreateWithName(space) });
+    let length = isize::try_from(bytes.len()).unwrap();
+    let data = Owned(unsafe { CFDataCreate(std::ptr::null(), bytes.as_ptr(), length) });
+    let provider = Owned(unsafe { CGDataProviderCreateWithCFData(data.0) });
+    let image = Owned(unsafe {
+        CGImageCreate(2, 2, 8, 32, ROW, space.0, info, provider.0, std::ptr::null(), false, 0)
+    });
+    assert!(!image.0.is_null());
+    image
+}
+
 #[test]
-fn draw_cg_image_converts_srgb_preserves_row_order_handles_alpha_and_guards_size() {
+fn a_wide_gamut_picture_is_converted_to_srgb() {
+    let red = [234, 51, 35, 255];
+    let green = [101, 196, 102, 255];
+    let dots = [red, green, [0, 0, 0, 255], red];
+    let image = system_image(unsafe { kCGColorSpaceDisplayP3 }, PREMULTIPLIED_BGRA, dots);
+    assert_eq!(straight::copy(image.0, 2, 2, true), None);
+    let picture = draw_cg_image(image.0, None, true).unwrap();
+    let wanted = [
+        [255, 0, 0, 255],
+        [52, 199, 89, 255],
+        [0, 0, 0, 255],
+        [255, 0, 0, 255],
+    ];
+    for (found, wanted) in picture.rgba.iter().zip(wanted.as_flattened()) {
+        assert!(found.abs_diff(*wanted) <= 1, "{:?}", picture.rgba);
+    }
+}
+
+#[test]
+fn a_picture_that_is_already_srgb_is_copied_without_drawing() {
+    let dots = [
+        [200, 50, 10, 255],
+        [64, 32, 16, 128],
+        [0, 0, 0, 0],
+        [10, 20, 240, 255],
+    ];
+    let srgb = unsafe { kCGColorSpaceSRGB };
+    let image = system_image(srgb, PREMULTIPLIED_BGRA, dots);
+    let clear = [200, 50, 10, 255, 128, 64, 32, 128, 0, 0, 0, 0, 10, 20, 240, 255];
+    let solid = [200, 50, 10, 255, 64, 32, 16, 255, 0, 0, 0, 255, 10, 20, 240, 255];
+    assert_eq!(straight::copy(image.0, 2, 2, false).as_deref(), Some(&clear[..]));
+    assert_eq!(straight::copy(image.0, 2, 2, true).as_deref(), Some(&solid[..]));
+    assert_eq!(draw_cg_image(image.0, None, false).unwrap().rgba, clear);
+    assert_eq!(draw_cg_image(image.0, None, true).unwrap().rgba, solid);
+
+    let skipped = system_image(srgb, SKIPPED_BGRA, dots);
+    assert_eq!(straight::copy(skipped.0, 2, 2, false).as_deref(), Some(&solid[..]));
+
+    let resized = draw_cg_image(image.0, Some((1, 1)), true).unwrap();
+    assert_eq!((resized.width, resized.height, resized.rgba.len()), (1, 1, 4));
+}
+
+#[test]
+fn draw_cg_image_preserves_row_order_handles_alpha_and_guards_size() {
     let mut src: Vec<u8> = vec![
         200, 50, 10, 255, 64, 32, 16, 128, 0, 0, 0, 0, 10, 20, 240, 255,
     ];

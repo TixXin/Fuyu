@@ -6,6 +6,8 @@ mod controls;
 mod permission;
 #[path = "mac/sck.rs"]
 mod sck;
+#[path = "mac/straight.rs"]
+mod straight;
 
 #[cfg(test)]
 #[path = "mac/tests.rs"]
@@ -129,6 +131,15 @@ pub(super) fn draw_cg_image(
     let height_u32 =
         u32::try_from(height).map_err(|_| Error::invalid("the rectangle is too large"))?;
     compose::check_size(width_u32, height_u32)?;
+    if (width, height) == (raw_w, raw_h)
+        && let Some(rgba) = straight::copy(image, width, height, opaque)
+    {
+        return Ok(Picture {
+            width: width_u32,
+            height: height_u32,
+            rgba,
+        });
+    }
     let pixels = width
         .checked_mul(height)
         .ok_or_else(|| Error::invalid("the rectangle is too large"))?;
