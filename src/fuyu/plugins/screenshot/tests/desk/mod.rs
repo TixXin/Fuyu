@@ -69,10 +69,13 @@ impl Desk {
     }
 
     pub fn fake(&self) -> Fake<Screenshot> {
+        self.without_pick().serve::<ScreenPickV1>(self.pick.clone())
+    }
+
+    pub fn without_pick(&self) -> Fake<Screenshot> {
         Fake::<Screenshot>::new()
             .manifest(CARGO)
             .at(NOW)
-            .serve::<ScreenPickV1>(self.pick.clone())
             .serve::<BlobV1>(self.blob.clone())
             .serve::<FsV1>(self.fs.clone())
             .serve::<ClipboardV1>(self.clipboard.clone())

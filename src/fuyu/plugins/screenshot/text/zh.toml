@@ -20,6 +20,8 @@ folder = "打开文件夹"
 [notice]
 noLast = "这块屏幕上还没有上次的区域"
 noCover = "截图没能开始"
+noPermission = "截图需要「屏幕录制」权限"
+howToAllow = "在「系统设置 → 隐私与安全性」里给浮屿打开，打开后可能要重开浮屿才生效。"
 saveFolder = "保存位置要写完整路径，不能带 .."
 notSaved = "保存失败"
 notCopied = "没复制上"

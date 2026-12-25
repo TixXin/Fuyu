@@ -49,12 +49,19 @@ impl Desk {
     }
 
     pub fn without_translator(&self) -> Fake<Translation> {
+        self.others().serve::<ScreenPickV1>(self.pick.clone())
+    }
+
+    pub fn without_pick(&self) -> Fake<Translation> {
+        self.others().serve::<TranslatorV1>(self.translator.clone())
+    }
+
+    fn others(&self) -> Fake<Translation> {
         Fake::<Translation>::new()
             .manifest(CARGO)
             .serve::<ClipboardV1>(self.clipboard.clone())
             .serve::<BlobV1>(self.blob.clone())
             .serve::<OcrV1>(self.ocr.clone())
-            .serve::<ScreenPickV1>(self.pick.clone())
             .serve::<AppsV1>(self.apps.clone())
             .serve::<TimerV1>(self.timer.clone())
             .serve::<IslandV1>(self.island.clone())

@@ -211,6 +211,27 @@ fn with_the_ai_services_off_a_picked_area_says_so() {
 }
 
 #[test]
+fn a_missing_screen_recording_permission_is_named() {
+    let said = [
+        ("zh", "先在「系统设置 → 隐私与安全性」里允许浮屿「屏幕录制」"),
+        ("en", "Allow Screen Recording for Fuyu in System Settings first"),
+    ];
+    for (locale, body) in said {
+        let desk = Desk::new();
+        let mut fake = desk.without_pick().locale(locale).system("macos").start();
+        fake.command("region");
+        let open = fake.calls()[0].id;
+        fake.fail(open, "os-permission", "screen recording is not allowed");
+        assert_eq!(failed(&fake), body);
+
+        fake.command("region");
+        let open = fake.calls()[0].id;
+        fake.fail(open, "failed", "the screen is locked");
+        assert!(!failed(&fake).is_empty() && failed(&fake) != body);
+    }
+}
+
+#[test]
 fn giving_up_and_pictures_nobody_waits_for_change_nothing() {
     let desk = Desk::new();
     desk.sees("words");

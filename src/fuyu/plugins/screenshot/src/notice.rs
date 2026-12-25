@@ -23,6 +23,11 @@ impl Screenshot {
         self.show(title, String::new(), Vec::new(), ERROR_MS, Level::default(), cx);
     }
 
+    pub(crate) fn no_permission(&self, cx: &mut Cx<Act>) {
+        let (title, body) = (cx.t("notice.noPermission").to_owned(), cx.t("notice.howToAllow").to_owned());
+        self.show(title, body, Vec::new(), ERROR_MS, Level::default(), cx);
+    }
+
     pub(crate) fn card(&self, key: &str, body: String, file: Option<String>, folder: Option<String>, cx: &mut Cx<Act>) {
         let seconds: Option<u64> = self.setting(cx, "cardSeconds");
         let seconds = seconds.unwrap_or(UNKNOWN_CARD_SECONDS);

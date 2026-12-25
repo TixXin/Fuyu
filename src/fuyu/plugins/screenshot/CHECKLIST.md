@@ -64,7 +64,8 @@
 ## 出错和其他
 
 - [x] 另一个插件占着选区时静默忽略
-- [ ] 权限和功能开关的提示（`screenshot.off`、Mac 屏幕录制授权）：归主程序
+- [x] Mac 没有屏幕录制权限时说缺的是它、在系统设置哪里打开、可能要重开浮屿（弹系统授权框和打开设置页归主程序）
+- [ ] 功能开关的提示（`screenshot.off`）：归主程序
 - [x] 旧版设置与同步过来的设置项（`fuyu-screenshot-settings`、`fuyu-screenshot-annotation`、`fuyu-settings.screenshotGuides` 及 `settings.json` 的 `newerValues.noScreenshotHistory`）经 `adopt_settings` 和插件状态带过来，新版已选过的不盖 —— 有测试（`tests/old.rs`：`old_and_synced_settings_are_adopted_and_applied`、`newer_values_no_screenshot_history_beats_old_fallback_seven`、`choices_already_made_in_new_version_are_not_overwritten`）
 - [ ] 旧版 `shortcuts.*`（新版命令快捷键归主程序 `keys.json`，`legacy/v1` 无迁键接口；其他入口归对应插件）、`restorePins` 与 `fuyu-screenshot-beautify`（归 `@fuyu/pins`）、`askAi` 与 `fuyu-screenshot-ask-consent`（归 `@fuyu/ask`）、`record`（归录屏插件）、`agentSource`、`shortcutCorner`、`fuyu-screenshot-last-region`：本插件无对应设置或虚拟桌面坐标，未搬
 - [ ] 第 3 批：长截图、图上原位翻译

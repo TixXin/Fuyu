@@ -23,6 +23,7 @@ const TOOLS: [Tool; 12] = [
     Tool::Number,
 ];
 const DEFAULT_COLOR: u32 = 0x00ff_3b30;
+const NO_PERMISSION: &str = "os-permission";
 const MAX_SOURCE_CHARS: usize = 300;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -182,7 +183,11 @@ impl Screenshot {
                 self.opening = None;
                 if failure.code != "busy" {
                     eprintln!("the screen was not covered: {failure}");
-                    self.notice("notice.noCover", cx);
+                    if failure.code == NO_PERMISSION {
+                        self.no_permission(cx);
+                    } else {
+                        self.notice("notice.noCover", cx);
+                    }
                 }
             }
         }

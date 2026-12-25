@@ -20,6 +20,8 @@ folder = "Open folder"
 [notice]
 noLast = "No last region on this screen yet"
 noCover = "Could not start the capture"
+noPermission = "Screen Recording permission needed"
+howToAllow = "Turn it on for Fuyu in System Settings > Privacy & Security. You may have to restart Fuyu for it to work."
 saveFolder = "The save folder has to be a full path without .."
 notSaved = "Could not save"
 notCopied = "Could not copy"

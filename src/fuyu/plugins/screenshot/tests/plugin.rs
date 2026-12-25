@@ -204,6 +204,29 @@ fn a_busy_screen_is_left_alone() {
 }
 
 #[test]
+fn a_missing_screen_recording_permission_is_named() {
+    let said = [
+        ("zh", "截图需要「屏幕录制」权限", "在「系统设置 → 隐私与安全性」里给浮屿打开，打开后可能要重开浮屿才生效。"),
+        ("en", "Screen Recording permission needed", "Turn it on for Fuyu in System Settings > Privacy & Security. You may have to restart Fuyu for it to work."),
+    ];
+    for (locale, title, body) in said {
+        let desk = Desk::new();
+        let mut fake = desk.without_pick().locale(locale).system("macos").start();
+        fake.command("region");
+        let open = fake.calls()[0].id;
+        fake.fail(open, "os-permission", "screen recording is not allowed");
+        let card = fake.banner("card").expect("a notice");
+        assert_eq!((card.title.as_str(), card.body.as_str()), (title, body));
+
+        fake.command("region");
+        let open = fake.calls()[0].id;
+        fake.fail(open, "failed", "the screen is locked");
+        let card = fake.banner("card").expect("a notice");
+        assert!(card.title != title && card.body.is_empty());
+    }
+}
+
+#[test]
 fn hiding_secrets_covers_the_words_or_says_there_are_none() {
     let desk = Desk::new();
     let mut fake = desk.start();

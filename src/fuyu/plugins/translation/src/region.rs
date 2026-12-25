@@ -5,6 +5,8 @@ use fuyu_system_capture::pick::{Finish, Open, Picked, ScreenPickV1, Shot, Then, 
 
 use crate::{Act, Translation, Trouble};
 
+const NO_PERMISSION: &str = "os-permission";
+
 #[derive(Default)]
 pub struct Region {
     opening: bool,
@@ -28,7 +30,7 @@ impl Translation {
             Err(failure) => {
                 eprintln!("the screen was not covered: {}", failure.code);
                 self.begin(true, cx);
-                self.tell(&Trouble::Text("noCover"), cx);
+                self.tell(&Trouble::Text(if failure.is(NO_PERMISSION) { "noPermission" } else { "noCover" }), cx);
             }
         }
     }
