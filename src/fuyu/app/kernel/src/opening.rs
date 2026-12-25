@@ -71,6 +71,14 @@ impl Kernel {
         Ok(())
     }
 
+    pub fn stay(&self, plugin: &str, on: bool) -> Result<(), Failure> {
+        let (plugin, _) = self
+            .manifest_of(plugin)
+            .ok_or_else(|| missing(format!("{plugin} is not there or is off")))?;
+        self.0.tell(News::Stay { plugin, on });
+        Ok(())
+    }
+
     pub fn fold(&self) {
         self.0.tell(News::Fold);
     }

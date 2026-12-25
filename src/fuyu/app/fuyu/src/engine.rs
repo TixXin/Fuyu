@@ -157,7 +157,7 @@ fn write_down(news: &News) {
         News::Status { plugin, status: Status::Broken { why } } => log::warn!("{plugin} is broken: {why}"),
         News::Status { plugin, status } => log::info!("{plugin}: {status:?}"),
         News::Trouble { plugin, detail } => log::warn!("plugins: {}: {detail}", plugin.as_deref().unwrap_or("kernel")),
-        News::Plugins | News::Commands | News::Open { .. } | News::Fold | News::Settings { .. } | News::CloseWindow { .. } | News::Hold { .. } | News::Changed { .. } | News::Placed { .. } | News::Edit { .. } | News::Log { .. } => {}
+        News::Plugins | News::Commands | News::Open { .. } | News::Fold | News::Settings { .. } | News::CloseWindow { .. } | News::Hold { .. } | News::Stay { .. } | News::Changed { .. } | News::Placed { .. } | News::Edit { .. } | News::Log { .. } => {}
     }
 }
 

@@ -26,6 +26,10 @@ pub enum News {
         page: String,
         held: bool,
     },
+    Stay {
+        plugin: Arc<str>,
+        on: bool,
+    },
     Status {
         plugin: Arc<str>,
         status: Status,

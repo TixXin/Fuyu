@@ -109,6 +109,8 @@ impl Bridge {
                 }
             }
             News::Hold { plugin, page, held } => self.hold(At::new(&plugin, Point::IslandPage, &page), held, island, cx),
+            News::Stay { plugin, on: true } => _ = island.stay_out(&plugin, None, window, cx),
+            News::Stay { plugin, on: false } => island.let_go(&plugin, window, cx),
             News::Plugins => self.book(island, cx),
             News::Status { plugin, status } => {
                 if matches!(status, Status::Off { .. } | Status::Broken { .. }) {
