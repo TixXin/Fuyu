@@ -91,7 +91,34 @@ impl SystemSource for Os {
     }
 }
 
-type Answers = HashMap<(PacSource, String), (Instant, Result<String, ()>)>;
+#[derive(Default)]
+struct Answers {
+    routes: HashMap<(PacSource, String), (Instant, String)>,
+    failures: HashMap<PacSource, Instant>,
+    network: u64,
+}
+
+impl Answers {
+    fn forget(&mut self) {
+        self.routes.clear();
+        self.failures.clear();
+        self.network += 1;
+    }
+
+    fn find(&self, key: &(PacSource, String)) -> Option<Result<String, ()>> {
+        if let Some((at, answer)) = self.routes.get(key)
+            && at.elapsed() < ANSWER_TTL
+        {
+            return Some(Ok(answer.clone()));
+        }
+        let ttl = match key.0 {
+            PacSource::Script(_) => SCRIPT_FAILURE_TTL,
+            PacSource::Discover => DISCOVER_FAILURE_TTL,
+        };
+        let failed = self.failures.get(&key.0)?;
+        (failed.elapsed() < ttl).then_some(Err(()))
+    }
+}
 
 pub struct Proxies {
     system: Arc<dyn SystemSource>,
@@ -110,7 +137,7 @@ impl Proxies {
 
     pub fn set(&self, settings: ProxySettings) {
         *lock(&self.settings) = settings;
-        lock(&self.answers).clear();
+        lock(&self.answers).forget();
     }
 
     pub fn through(
@@ -199,23 +226,29 @@ impl Proxies {
 
     fn answer(&self, source: PacSource, url: String) -> Result<String, ()> {
         let key = (source, url);
-        if let Some((at, answer)) = lock(&self.answers).get(&key) {
-            let ttl = match (answer, &key.0) {
-                (Ok(_), _) => ANSWER_TTL,
-                (Err(()), PacSource::Script(_)) => SCRIPT_FAILURE_TTL,
-                (Err(()), PacSource::Discover) => DISCOVER_FAILURE_TTL,
-            };
-            if at.elapsed() < ttl {
-                return answer.clone();
+        let network = {
+            let answers = lock(&self.answers);
+            if let Some(known) = answers.find(&key) {
+                return known;
+            }
+            answers.network
+        };
+        let answer = self.system.evaluate(&key.0, &key.1).ok_or(());
+        let mut answers = lock(&self.answers);
+        if answers.network == network {
+            let now = Instant::now();
+            if let Ok(answer) = &answer {
+                answers.failures.remove(&key.0);
+                answers.routes.insert(key, (now, answer.clone()));
+            } else {
+                answers.failures.insert(key.0, now);
             }
         }
-        let answer = self.system.evaluate(&key.0, &key.1).ok_or(());
-        lock(&self.answers).insert(key, (Instant::now(), answer.clone()));
         answer
     }
 
     pub fn network_changed(&self) {
-        lock(&self.answers).clear();
+        lock(&self.answers).forget();
     }
 }
 

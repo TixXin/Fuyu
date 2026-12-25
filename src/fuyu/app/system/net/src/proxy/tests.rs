@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, OnceLock, Weak,
         atomic::{AtomicUsize, Ordering},
     },
 };
@@ -131,4 +131,71 @@ fn the_app_setting_replaces_the_system_one() {
     );
     assert_eq!(proxies.choose("https", "mine.skip", 443), None);
     assert_eq!(proxies.choose("https", "localhost", 443), None);
+}
+
+type During = dyn Fn(&Proxies) + Send + Sync;
+
+struct Moving {
+    proxies: OnceLock<Weak<Proxies>>,
+    during: Box<During>,
+    answers: Mutex<Vec<Option<&'static str>>>,
+}
+
+impl SystemSource for Moving {
+    fn environment(&self, _name: &str) -> Option<String> {
+        None
+    }
+
+    fn detect(&self) -> OsProxy {
+        OsProxy {
+            script: Some("http://wpad/x.pac".into()),
+            ..OsProxy::default()
+        }
+    }
+
+    fn evaluate(&self, _source: &PacSource, _url: &str) -> Option<String> {
+        let mut answers = self.answers.lock().unwrap();
+        if answers.len() == 2 {
+            (self.during)(&self.proxies.get().unwrap().upgrade().unwrap());
+        }
+        answers.pop().unwrap().map(str::to_owned)
+    }
+}
+
+fn after_a_change(old: Option<&'static str>, during: Box<During>) -> Option<String> {
+    let source = Arc::new(Moving {
+        proxies: OnceLock::new(),
+        during,
+        answers: Mutex::new(vec![Some("PROXY new:2"), old]),
+    });
+    let proxies = Arc::new(Proxies::new(source.clone()));
+    source.proxies.set(Arc::downgrade(&proxies)).unwrap();
+    proxies.choose("https", "example.com", 443);
+    proxies.choose("https", "example.com", 443)
+}
+
+#[test]
+fn an_answer_from_before_a_change_is_not_kept_after_it() {
+    for old in [Some("PROXY old:1"), None] {
+        let moved = after_a_change(old, Box::new(Proxies::network_changed));
+        assert_eq!(moved.as_deref(), Some("http://new:2"));
+        let set = after_a_change(old, Box::new(|proxies| proxies.set(ProxySettings::System)));
+        assert_eq!(set.as_deref(), Some("http://new:2"));
+    }
+}
+
+#[test]
+fn a_script_that_cannot_be_reached_holds_up_one_site_and_not_each() {
+    let source = Arc::new(Scripted {
+        os: os(Some("typed:1"), None, Some("http://wpad/x.pac"), false),
+        ..Scripted::default()
+    });
+    let proxies = Proxies::new(source.clone());
+    for host in ["one.test", "two.test", "three.test"] {
+        assert_eq!(
+            proxies.choose("https", host, 443).as_deref(),
+            Some("http://typed:1")
+        );
+    }
+    assert_eq!(source.evaluated.load(Ordering::SeqCst), 1);
 }
