@@ -13,7 +13,10 @@ mod tests;
 #[cfg(windows)]
 #[path = "win.rs"]
 mod os;
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+#[path = "mac.rs"]
+mod os;
+#[cfg(not(any(windows, target_os = "macos")))]
 #[path = "other.rs"]
 mod os;
 

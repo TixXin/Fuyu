@@ -1,4 +1,4 @@
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "macos"))]
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -9,6 +9,7 @@ use std::time::Duration;
 use fuyu_relay::{Decision, Desk, Endpoint, Event, Refusal, new_id};
 
 const SOON: Duration = Duration::from_secs(10);
+const PROGRAM: &str = if cfg!(windows) { "fuyu.exe" } else { "fuyu" };
 
 struct Home(PathBuf);
 
@@ -16,7 +17,7 @@ impl Home {
     fn new() -> Self {
         let path = std::env::temp_dir().join(format!("fuyu-cli-relay-{}", new_id().unwrap()));
         std::fs::create_dir_all(path.join("bin")).unwrap();
-        std::fs::copy(env!("CARGO_BIN_EXE_fuyu"), path.join("bin").join("fuyu.exe")).unwrap();
+        std::fs::copy(env!("CARGO_BIN_EXE_fuyu"), path.join("bin").join(PROGRAM)).unwrap();
         Self(path)
     }
 
@@ -38,7 +39,7 @@ fn relay(home: &Path, args: &[&str], input: &str) -> std::process::Child {
 }
 
 fn relay_in(home: &Path, args: &[&str], input: &str, env: &[(&str, &str)]) -> std::process::Child {
-    let mut child = Command::new(home.join("bin").join("fuyu.exe"))
+    let mut child = Command::new(home.join("bin").join(PROGRAM))
         .arg("relay")
         .args(args)
         .env_remove("FUYU_AGENT_STATUS")
@@ -163,7 +164,7 @@ fn the_status_line_runs_the_users_own_command() {
 #[test]
 fn a_report_leaves_by_itself_when_its_input_is_never_closed() {
     let home = Home::new();
-    let mut child = Command::new(home.0.join("bin").join("fuyu.exe"))
+    let mut child = Command::new(home.0.join("bin").join(PROGRAM))
         .args(["relay", "running", "codex", "notification"])
         .env_remove("FUYU_AGENT_STATUS")
         .stdin(Stdio::piped())

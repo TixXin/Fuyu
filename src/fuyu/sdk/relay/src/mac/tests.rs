@@ -1,0 +1,383 @@
+use std::os::unix::process::parent_id;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
+use std::thread;
+
+use super::*;
+use crate::client::{Client, Outcome};
+use crate::frame;
+use crate::message::{ReplyHead, Request, VERSION, new_id};
+
+const SOON: Duration = Duration::from_secs(5);
+const ALLOW: &[u8] = br#"{"behavior":"allow"}"#;
+
+struct Home {
+    root: PathBuf,
+    home: PathBuf,
+}
+
+impl Home {
+    fn new() -> Self {
+        Self::inside(&["home"])
+    }
+
+    fn inside(folders: &[&str]) -> Self {
+        let root = std::env::temp_dir().join(format!("fuyu-relay-{}", &new_id().unwrap()[..8]));
+        let home = folders.iter().fold(root.clone(), |path, folder| path.join(folder));
+        fs::create_dir_all(&home).unwrap();
+        Self { root, home }
+    }
+
+    fn endpoint(&self) -> Endpoint {
+        Endpoint::new(&self.home)
+    }
+
+    fn recorded(&self) -> Endpoint {
+        let endpoint = self.endpoint();
+        endpoint.record_program(&std::env::current_exe().unwrap()).unwrap();
+        endpoint
+    }
+
+    fn place(&self) -> (PathBuf, PathBuf) {
+        socket_location(&fs::canonicalize(&self.home).unwrap(), current_uid())
+    }
+
+    fn ask(&self) -> Outcome {
+        let client = Client { endpoint: self.endpoint(), wait: Duration::from_millis(900), reconnect: Duration::from_millis(400) };
+        client.send(&approval())
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.root).ok();
+    }
+}
+
+fn approval() -> Request {
+    Request {
+        version: VERSION,
+        id: new_id().unwrap(),
+        channel: "approval".to_owned(),
+        args: vec!["claudeCode".to_owned()],
+        wait: true,
+        body: b"{}".to_vec(),
+        ..Request::default()
+    }
+}
+
+fn mode(path: &Path) -> u32 {
+    fs::symlink_metadata(path).unwrap().mode() & 0o777
+}
+
+fn reply(id: &str, answered: bool, body: &[u8]) -> Vec<u8> {
+    let head = serde_json::to_vec(&ReplyHead { id: id.to_owned(), answered }).unwrap();
+    let mut whole = Vec::new();
+    frame::write(&mut whole, &head, body).unwrap();
+    whole
+}
+
+fn say(stream: &mut Stream, bytes: &[u8]) {
+    stream.write_all(bytes).ok();
+}
+
+fn serve(mut listener: Listener, answer: impl Fn(&mut Stream, &Request) + Send + 'static) -> Arc<AtomicUsize> {
+    let heard = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&heard);
+    thread::spawn(move || {
+        while let Ok(mut stream) = listener.accept() {
+            if let Ok(request) = stream.within(SOON, frame::read_request) {
+                counted.fetch_add(1, Ordering::SeqCst);
+                answer(&mut stream, &request);
+            }
+        }
+    });
+    heard
+}
+
+fn allows(stream: &mut Stream, request: &Request) {
+    say(stream, &reply(&request.id, true, ALLOW));
+    stream.wait_for_ack(SOON);
+}
+
+#[test]
+fn a_whole_allow_for_this_request_is_the_only_thing_that_allows() {
+    let home = Home::new();
+    let heard = serve(Listener::bind(&home.recorded()).unwrap(), allows);
+    assert_eq!(home.ask(), Outcome::Answer(ALLOW.to_vec()));
+    assert_eq!(heard.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn whatever_goes_wrong_the_request_goes_back_to_the_agent() {
+    type Wrong = fn(&mut Stream, &Request);
+    let wrongs: [(&str, Wrong); 7] = [
+        ("it hangs up without a word", |_, _| {}),
+        ("nobody answered, whatever the rest says", |stream, request| say(stream, &reply(&request.id, false, ALLOW))),
+        ("the answer is for another request", |stream, _| say(stream, &reply("another", true, ALLOW))),
+        ("the answer is not a reply", |stream, _| {
+            let mut whole = Vec::new();
+            frame::write(&mut whole, b"allow", ALLOW).unwrap();
+            say(stream, &whole);
+        }),
+        ("the allow breaks off", |stream, request| {
+            let whole = reply(&request.id, true, ALLOW);
+            say(stream, &whole[..whole.len() - 1]);
+        }),
+        ("the answer is said to be endless", |stream, request| {
+            say(stream, &[0xff; 8]);
+            say(stream, &reply(&request.id, true, ALLOW));
+        }),
+        ("nothing comes in time", |stream, request| {
+            thread::sleep(Duration::from_millis(1_300));
+            say(stream, &reply(&request.id, true, ALLOW));
+        }),
+    ];
+    let runs: Vec<_> = wrongs
+        .into_iter()
+        .map(|(wrong, does)| {
+            thread::spawn(move || {
+                let home = Home::new();
+                let heard = serve(Listener::bind(&home.recorded()).unwrap(), does);
+                (wrong, home.ask(), heard.load(Ordering::SeqCst))
+            })
+        })
+        .collect();
+    for run in runs {
+        let (wrong, outcome, heard) = run.join().unwrap();
+        assert_eq!(outcome, Outcome::HandBack, "{wrong}");
+        assert!(heard > 0, "{wrong}");
+    }
+}
+
+#[test]
+fn half_an_allow_that_never_ends_is_no_allow() {
+    let home = Home::new();
+    let (keep, kept) = mpsc::channel::<()>();
+    let kept = std::sync::Mutex::new(kept);
+    serve(Listener::bind(&home.recorded()).unwrap(), move |stream, request| {
+        let whole = reply(&request.id, true, ALLOW);
+        say(stream, &whole[..whole.len() - 1]);
+        kept.lock().unwrap().recv().ok();
+    });
+    let begun = Instant::now();
+    assert_eq!(home.ask(), Outcome::HandBack);
+    assert!(begun.elapsed() < Duration::from_secs(20));
+    drop(keep);
+}
+
+#[test]
+fn an_app_that_dies_hands_back_and_one_that_returns_can_still_answer() {
+    let dies = |home: &Home| {
+        let mut listener = Listener::bind(&home.recorded()).unwrap();
+        thread::spawn(move || {
+            let mut stream = listener.accept().unwrap();
+            stream.within(SOON, frame::read_request).unwrap();
+        })
+    };
+    let home = Home::new();
+    let died = dies(&home);
+    assert_eq!(home.ask(), Outcome::HandBack);
+    died.join().unwrap();
+
+    let home = Home::new();
+    let (died, endpoint) = (dies(&home), home.endpoint());
+    let returned = thread::spawn(move || {
+        died.join().unwrap();
+        serve(Listener::bind(&endpoint).unwrap(), allows)
+    });
+    assert_eq!(home.ask(), Outcome::Answer(ALLOW.to_vec()));
+    assert_eq!(returned.join().unwrap().load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn without_an_app_it_ends_at_once() {
+    let home = Home::new();
+    let begun = Instant::now();
+    assert_eq!(home.ask(), Outcome::NotListening);
+    drop(Listener::bind(&home.recorded()).unwrap());
+    assert_eq!(home.ask(), Outcome::NotListening);
+    let gone = Client::new(Endpoint::new(home.root.join("missing")));
+    assert_eq!(gone.send(&approval()), Outcome::NotListening);
+    assert!(begun.elapsed() < Duration::from_millis(500), "{:?}", begun.elapsed());
+}
+
+#[test]
+fn a_socket_left_behind_by_a_crash_is_nobody_and_is_taken_over() {
+    let home = Home::new();
+    let (folder, socket) = home.place();
+    prepare_private_dir(&folder, current_uid()).unwrap();
+    drop(UnixListener::bind(&socket).unwrap());
+    home.recorded();
+    assert!(socket.exists());
+    assert_eq!(home.ask(), Outcome::NotListening);
+    serve(Listener::bind(&home.endpoint()).unwrap(), allows);
+    assert_eq!(home.ask(), Outcome::Answer(ALLOW.to_vec()));
+}
+
+#[test]
+fn a_program_the_app_did_not_name_gets_nothing_and_answers_nothing() {
+    let home = Home::new();
+    let heard = serve(Listener::bind(&home.recorded()).unwrap(), allows);
+    home.endpoint().record_program(Path::new("/bin/ls")).unwrap();
+    assert_eq!(home.ask(), Outcome::HandBack);
+    fs::remove_file(home.home.join("relay.json")).unwrap();
+    assert_eq!(home.ask(), Outcome::HandBack);
+    fs::write(home.home.join("relay.json"), "nonsense").unwrap();
+    assert_eq!(home.ask(), Outcome::HandBack);
+    assert_eq!(heard.load(Ordering::SeqCst), 0);
+    home.recorded();
+    assert_eq!(home.ask(), Outcome::Answer(ALLOW.to_vec()));
+}
+
+#[test]
+fn a_place_somebody_else_could_have_made_is_not_trusted() {
+    let home = Home::new();
+    let heard = serve(Listener::bind(&home.recorded()).unwrap(), allows);
+    let (folder, socket) = home.place();
+    for open in [0o755, 0o701, 0o770] {
+        fs::set_permissions(&folder, Permissions::from_mode(open)).unwrap();
+        assert_eq!(home.ask(), Outcome::HandBack, "{open:o}");
+    }
+    fs::set_permissions(&folder, Permissions::from_mode(0o700)).unwrap();
+    let aside = folder.join("aside");
+    fs::rename(&socket, &aside).unwrap();
+    std::os::unix::fs::symlink(&aside, &socket).unwrap();
+    assert_eq!(home.ask(), Outcome::HandBack);
+    fs::remove_file(&socket).unwrap();
+    fs::write(&socket, "a file").unwrap();
+    assert_eq!(home.ask(), Outcome::HandBack);
+    assert_eq!(heard.load(Ordering::SeqCst), 0);
+    assert!(Listener::bind(&home.endpoint()).is_err());
+    assert_eq!(fs::read(&socket).unwrap(), b"a file");
+}
+
+#[test]
+fn only_the_same_user_running_the_named_program_is_trusted() {
+    let me = current_uid();
+    let program = std::env::current_exe().unwrap();
+    let (program, other) = (Some(program.as_path()), Some(Path::new("/bin/ls")));
+    assert!(trusted_peer(program, Some(me), me, program));
+    assert!(!trusted_peer(program, Some(me + 1), me, program));
+    assert!(!trusted_peer(program, Some(0), me, program));
+    assert!(!trusted_peer(program, None, me, program));
+    assert!(!trusted_peer(program, Some(me), me, other));
+    assert!(!trusted_peer(program, Some(me), me, None));
+    assert!(!trusted_peer(None, Some(me), me, program));
+    assert!(!trusted_peer(None, Some(me), me, None));
+    let gone = Path::new("/nowhere/fuyu");
+    assert!(!trusted_peer(Some(gone), Some(me), me, Some(gone)));
+}
+
+#[test]
+fn both_ends_see_who_the_other_one_is() {
+    let home = Home::new();
+    let mut listener = Listener::bind(&home.recorded()).unwrap();
+    let Connect::Open(caller) = connect(&home.endpoint()) else { panic!("not open") };
+    let server = listener.accept().unwrap();
+    for fd in [caller.inner.as_raw_fd(), server.inner.as_raw_fd()] {
+        assert_eq!(peer_uid(fd), Some(current_uid()));
+        assert_eq!(peer_pid(fd), Some(std::process::id()));
+    }
+    assert_eq!((peer_uid(-1), peer_pid(-1)), (None, None));
+}
+
+#[test]
+fn only_the_user_can_reach_it_and_a_second_app_cannot_take_it() {
+    let home = Home::new();
+    let endpoint = home.recorded();
+    let (folder, socket) = home.place();
+    fs::create_dir_all(&folder).unwrap();
+    fs::set_permissions(&folder, Permissions::from_mode(0o755)).unwrap();
+    let first = Listener::bind(&endpoint).unwrap();
+    assert_eq!((mode(&folder), mode(&socket), mode(&lock_path(&socket))), (0o700, 0o600, 0o600));
+    let second = Listener::bind(&endpoint).err().unwrap();
+    assert_eq!(second.kind(), io::ErrorKind::AddrInUse);
+    assert!(socket.exists());
+    drop(first);
+    assert!(!socket.exists());
+    drop(Listener::bind(&endpoint).unwrap());
+}
+
+#[test]
+fn a_long_home_with_an_odd_name_still_meets() {
+    let odd = ["o'hare \u{ff06} \"co\" $HOME", "一个名字很长很长很长很长的文件夹", "\u{6d6e}\u{5c7f} \u{1f3dd}"];
+    for folders in [&odd[..1], &odd[..]] {
+        let home = Home::inside(folders);
+        let (_, socket) = home.place();
+        assert!(socket.as_os_str().as_bytes().len() <= SUN_PATH_LIMIT);
+        serve(Listener::bind(&home.recorded()).unwrap(), allows);
+        assert_eq!(home.ask(), Outcome::Answer(ALLOW.to_vec()), "{folders:?}");
+    }
+    let long = PathBuf::from(format!("/{}", "a".repeat(200)));
+    let deep = PathBuf::from(format!("/{}", "t".repeat(90)));
+    let (folder, socket) = socket_location_with(&long, 501, Some(&deep));
+    assert_eq!(folder, Path::new("/private/tmp/fuyu-r-501"));
+    assert!(socket.as_os_str().as_bytes().len() <= SUN_PATH_LIMIT);
+    let (_, other) = socket_location_with(&long.join("b"), 501, Some(&deep));
+    assert_ne!(socket, other);
+}
+
+#[test]
+fn what_arrived_before_the_other_side_left_is_still_read() {
+    let (near, mut far) = UnixStream::pair().unwrap();
+    far.write_all(b"ok").unwrap();
+    drop(far);
+    let mut stream = Stream::new(limited(near));
+    assert!(stream.ready().unwrap() && !stream.closed());
+    let mut word = [0; 2];
+    stream.within(SOON, |stream| stream.read_exact(&mut word)).unwrap();
+    assert_eq!(&word, b"ok");
+    assert!(stream.closed() && stream.ready().is_err());
+    assert!(!stream.wait_for_ack(SOON));
+}
+
+#[test]
+fn a_silent_or_a_deaf_other_side_does_not_hold_it_for_ever() {
+    let (near, mut far) = UnixStream::pair().unwrap();
+    let mut stream = Stream::new(limited(near));
+    assert!(!stream.ready().unwrap() && !stream.closed());
+    far.write_all(b"o").unwrap();
+    let begun = Instant::now();
+    let mut word = [0; 2];
+    let error = stream.within(Duration::from_millis(80), |stream| stream.read_exact(&mut word)).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    assert!(begun.elapsed() < Duration::from_secs(2));
+    assert!(stream.write_all(&vec![0; 8 * 1024 * 1024]).is_err());
+    assert!(begun.elapsed() < WRITE_LIMIT * 3);
+}
+
+#[test]
+fn many_hooks_at_once_all_get_their_own_answer() {
+    let home = Home::new();
+    serve(Listener::bind(&home.recorded()).unwrap(), |stream, request| {
+        say(stream, &reply(&request.id, true, request.id.as_bytes()));
+        stream.wait_for_ack(SOON);
+    });
+    let endpoint = home.endpoint();
+    let asked: Vec<_> = (0..40)
+        .map(|_| {
+            let client = Client::new(endpoint.clone());
+            thread::spawn(move || {
+                let request = approval();
+                (client.send(&request), request.id)
+            })
+        })
+        .collect();
+    for one in asked {
+        let (outcome, id) = one.join().unwrap();
+        assert_eq!(outcome, Outcome::Answer(id.into_bytes()));
+    }
+}
+
+#[test]
+fn the_programs_above_start_with_the_one_that_ran_it() {
+    let above = ancestors();
+    assert_eq!(above.first().map(|one| one.pid), Some(parent_id()));
+    assert!(above.len() <= MAX_ANCESTORS);
+    assert!(above.iter().all(|one| !one.name.is_empty() && one.started.is_some_and(|started| started > 0)));
+    let mut pids: Vec<u32> = above.iter().map(|one| one.pid).collect();
+    pids.sort_unstable();
+    pids.dedup();
+    assert_eq!(pids.len(), above.len());
+}
