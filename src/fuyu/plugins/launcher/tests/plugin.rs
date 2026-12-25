@@ -278,6 +278,44 @@ fn quick_launch_holds_sixteen_and_only_programs() {
     assert!(shows(&mut fake, &settings, "临时文件夹里的程序不能放进快捷启动。"));
 }
 
+#[test]
+fn on_a_mac_only_apps_can_be_added_and_the_words_say_so() {
+    let world = World::with(Vec::new());
+    let settings = Surface::new(Point::Settings, "manage");
+    let quick = json!([{ "path": "C:/a.lnk", "name": "Old" }]);
+    let mut fake = world.fake().system("macos").state(json!({ "imported": true, "quick": quick })).start();
+    fake.show(&page());
+    fake.show(&settings);
+    for words in ["选一个应用放进快捷启动", "也可以直接选一个应用。", "这些文件夹里的应用也会列出来"] {
+        assert!(shows(&mut fake, &settings, words), "{words}");
+    }
+    fake.fill(&settings, "program", "/Applications/A.app");
+    assert!(shows(&mut fake, &settings, "「A」已放进快捷启动。"));
+    for path in ["C:/b.lnk", "/Users/me/notes.txt"] {
+        fake.fill(&settings, "program", path);
+        assert!(shows(&mut fake, &settings, "只能添加应用。"), "{path}");
+    }
+    let ids: Vec<String> = fake.rows(&page(), QUICK, 0, 16).iter().map(|row| row.id.clone()).collect();
+    assert_eq!(ids, ["path:c:/a.lnk", "path:/applications/a.app"]);
+    for locale in LOCALES {
+        let mut fake = world.fake().system("macos").locale(locale).start();
+        fake.show(&settings);
+        fake.audit(&settings);
+        fake.fill(&settings, "program", "C:/b.lnk");
+        fake.audit(&settings);
+    }
+}
+
+#[test]
+fn a_mac_app_is_not_a_program_on_windows() {
+    let world = World::with(Vec::new());
+    let settings = Surface::new(Point::Settings, "manage");
+    let mut fake = world.open();
+    fake.show(&settings);
+    fake.fill(&settings, "program", "/Applications/A.app");
+    assert!(shows(&mut fake, &settings, "只能添加程序或快捷方式。"));
+}
+
 fn on_card() -> Surface {
     Surface::new(Point::Widget, "quick")
 }

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::model::{key, stem};
 
 pub const MOST: usize = 16;
-const PROGRAMS: [&str; 5] = [".lnk", ".url", ".exe", ".appref-ms", ".app"];
+const PROGRAMS: [&str; 4] = [".lnk", ".url", ".exe", ".appref-ms"];
 const STORE: &str = "shell:appsfolder/";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,8 +89,11 @@ impl Item {
     }
 }
 
-pub fn is_program(path: &str) -> bool {
+pub fn is_program(path: &str, system: &str) -> bool {
     let path = key(path);
+    if system == "macos" {
+        return path.starts_with('/') && path.ends_with(".app");
+    }
     if path.starts_with(STORE) {
         return path.len() > STORE.len();
     }

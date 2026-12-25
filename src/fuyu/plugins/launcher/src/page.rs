@@ -4,6 +4,7 @@ use fuyu_plugin::view::{
 };
 use fuyu_plugin::{Env, Node, Row};
 
+use crate::manage::worded;
 use crate::model::{MAX_EXCLUDED, Ranked, key, twins};
 use crate::quick::{Item, MOST, Target, title};
 use crate::{Act, Asking, INPUT, LIST, Launcher, Notice, QUICK};
@@ -107,7 +108,7 @@ pub fn said(notice: &Notice, env: &Env) -> String {
         Notice::NoFolder => env.t("notice.noFolder").to_owned(),
         Notice::Full => env.tf("notice.full", &[("most", &MOST)]),
         Notice::ManyHidden => env.tf("notice.manyHidden", &[("most", &MAX_EXCLUDED)]),
-        Notice::NotProgram => env.t("notice.notProgram").to_owned(),
+        Notice::NotProgram => worded(env, "notice.notProgram", "notice.notProgramMac").to_owned(),
         Notice::Temporary => env.t("notice.temporary").to_owned(),
         Notice::Added(name) => env.tf("notice.added", &[("name", name)]),
     }

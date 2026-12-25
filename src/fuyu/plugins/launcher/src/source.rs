@@ -104,7 +104,7 @@ impl Launcher {
         }
         let excluded = self.excluded_keys();
         let found = self.catalog.entries.iter().find(|entry| id(entry) == run.item).map(|entry| entry.path.clone());
-        let asleep = (self.offers() && !self.catalog.loaded && is_program(&run.item)).then(|| run.item.clone());
+        let asleep = (self.offers() && !self.catalog.loaded && is_program(&run.item, cx.system())).then(|| run.item.clone());
         let Some(path) = found.or(asleep).filter(|path| !excluded.contains(&key(path))) else {
             let problem = Some(cx.t("search.gone").to_owned());
             self.tell(Ran { run: run.run, problem, ..Ran::default() }, cx);

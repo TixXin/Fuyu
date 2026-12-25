@@ -7,6 +7,10 @@ use crate::{Act, FIND, Launcher};
 
 const MATCHES: usize = 6;
 
+pub(crate) fn worded<'a>(env: &'a Env, usual: &'a str, mac: &'a str) -> &'a str {
+    env.t(if env.system() == "macos" { mac } else { usual })
+}
+
 fn button(row: impl Into<String>, title: impl Into<String>, label: &str) -> Field {
     Field::new(row, title, Control::Button { label: label.to_owned() })
 }
@@ -36,12 +40,12 @@ fn folders(state: &Launcher, env: &Env) -> Section {
     if state.folders.len() < MAX_FOLDERS {
         rows.push(Field::new("folder", env.t("manage.folderAdd"), Control::Path { value: String::new(), folder: true }));
     }
-    Section { title: env.t("manage.folders").to_owned(), hint: env.t("manage.foldersHint").to_owned(), rows }
+    Section { title: env.t("manage.folders").to_owned(), hint: worded(env, "manage.foldersHint", "manage.foldersHintMac").to_owned(), rows }
 }
 
 fn quick(env: &Env) -> Section {
-    let program = Field::new("program", env.t("manage.program"), Control::Path { value: String::new(), folder: false });
-    Section { title: env.t("quick.title").to_owned(), hint: env.t("manage.quickHint").to_owned(), rows: vec![program] }
+    let program = Field::new("program", worded(env, "manage.program", "manage.programMac"), Control::Path { value: String::new(), folder: false });
+    Section { title: env.t("quick.title").to_owned(), hint: worded(env, "manage.quickHint", "manage.quickHintMac").to_owned(), rows: vec![program] }
 }
 
 fn name_of(state: &Launcher, path: &str) -> String {

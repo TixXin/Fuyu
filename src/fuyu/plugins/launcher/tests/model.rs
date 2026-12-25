@@ -97,11 +97,21 @@ fn quick_items_are_tidied_moved_and_read_from_the_old_record() {
 }
 
 #[test]
-fn only_programs_and_store_apps_can_be_added() {
-    for path in ["C:/a.lnk", r"C:\a.EXE", "//s/h/a.url", "/Applications/A.app", r"shell:AppsFolder\a!App"] {
-        assert!(is_program(path), "{path}");
+fn only_programs_and_store_apps_can_be_added_on_windows() {
+    for path in ["C:/a.lnk", r"C:\a.EXE", "//s/h/a.url", r"shell:AppsFolder\a!App"] {
+        assert!(is_program(path, "windows"), "{path}");
     }
-    for path in ["C:/a.txt", "a.exe", r"shell:AppsFolder\"] {
-        assert!(!is_program(path), "{path}");
+    for path in ["C:/a.txt", "a.exe", r"shell:AppsFolder\", "/Applications/A.app"] {
+        assert!(!is_program(path, "windows"), "{path}");
+    }
+}
+
+#[test]
+fn only_apps_can_be_added_on_a_mac() {
+    for path in ["/Applications/A.app", "/Users/me/Applications/B.APP"] {
+        assert!(is_program(path, "macos"), "{path}");
+    }
+    for path in ["C:/a.lnk", r"C:\a.EXE", "//s/h/a.url", r"shell:AppsFolder\a!App", "C:/a.txt", "a.exe", r"shell:AppsFolder\", "A.app", "/a.txt"] {
+        assert!(!is_program(path, "macos"), "{path}");
     }
 }
