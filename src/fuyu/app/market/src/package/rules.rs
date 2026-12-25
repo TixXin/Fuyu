@@ -2,11 +2,13 @@ use std::collections::BTreeMap;
 
 use super::Refused;
 
-const PROGRAMS: [&str; 26] = [
+const PROGRAMS: [&str; 32] = [
     "exe", "dll", "sys", "com", "scr", "cpl", "msi", "msix", "bat", "cmd", "ps1", "psm1", "vbs",
     "vbe", "wsf", "hta", "lnk", "reg", "jar", "so", "dylib", "node", "sh", "command", "app", "pkg",
+    "dmg", "appimage", "deb", "rpm", "elf", "class",
 ];
-const HEADS: [&[u8]; 9] = [
+const BUNDLE: &str = ".app";
+const HEADS: [&[u8]; 11] = [
     b"MZ",
     b"\x7fELF",
     b"\xfe\xed\xfa\xce",
@@ -15,6 +17,8 @@ const HEADS: [&[u8]; 9] = [
     b"\xcf\xfa\xed\xfe",
     b"\xca\xfe\xba\xbe",
     b"\xbe\xba\xfe\xca",
+    b"\xca\xfe\xba\xbf",
+    b"\xbf\xba\xfe\xca",
     b"#!",
 ];
 const DEVICES: [&str; 6] = ["con", "prn", "aux", "nul", "conin$", "conout$"];
@@ -51,7 +55,9 @@ pub fn name(whole: &str) -> Result<(), Refused> {
         match part {
             "" => return Err(refuse(whole, "it starts at the root or has an empty part")),
             "." | ".." => return Err(refuse(whole, "it leads somewhere else")),
-            "node_modules" => return Err(refuse(whole, "node_modules has no use here")),
+            _ if part.eq_ignore_ascii_case("node_modules") => {
+                return Err(refuse(whole, "node_modules has no use here"));
+            }
             _ if part.ends_with(['.', ' ']) => {
                 return Err(refuse(whole, "it ends in a dot or a space"));
             }
@@ -62,6 +68,10 @@ pub fn name(whole: &str) -> Result<(), Refused> {
         }
     }
     Ok(())
+}
+
+fn folded(path: &str) -> String {
+    path.to_uppercase().to_lowercase()
 }
 
 #[derive(Default)]
@@ -80,7 +90,7 @@ impl Taken {
     fn take(&mut self, name: &str, path: &str, folder: bool, listed: bool) -> Result<(), Refused> {
         let Some((known, known_folder)) = self
             .0
-            .insert(path.to_lowercase(), (path.to_owned(), folder))
+            .insert(folded(path), (path.to_owned(), folder))
         else {
             return Ok(());
         };
@@ -103,5 +113,8 @@ pub fn is_program(name: &str, content: &[u8]) -> bool {
         .and_then(|file| file.rsplit_once('.'))
         .map(|(_, ending)| ending.to_lowercase());
     ending.is_some_and(|ending| PROGRAMS.contains(&ending.as_str()))
+        || name
+            .split('/')
+            .any(|part| part.to_lowercase().ends_with(BUNDLE))
         || HEADS.iter().any(|head| content.starts_with(head))
 }

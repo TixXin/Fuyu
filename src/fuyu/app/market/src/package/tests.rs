@@ -159,6 +159,7 @@ fn names_that_lead_elsewhere_are_refused() {
         "x ",
         "a\nb",
         "node_modules/x",
+        "dist/Node_Modules/x",
         "aux /x",
         "a?",
     ];
@@ -177,6 +178,7 @@ fn two_files_never_land_in_one_place() {
         ["a/b", "a"],
         ["X/one", "x/two"],
         ["É", "é"],
+        ["ς.txt", "σ.txt"],
     ] {
         let found = refused(&names.map(|name| piece(name, b"x")));
         assert!(
@@ -194,6 +196,9 @@ fn programs_and_links_are_refused() {
         ("innocent.txt", b"MZ\x90"),
         ("tool", b"\x7fELF"),
         ("x.svg", b"#!/bin/sh"),
+        ("fat", b"\xca\xfe\xba\xbf"),
+        ("tool.dmg", b"x"),
+        ("Tool.app/Contents/Info.plist", b"x"),
     ] {
         assert_eq!(
             refused(&[piece(name, content)]),
