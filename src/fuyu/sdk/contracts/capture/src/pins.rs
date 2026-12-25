@@ -15,8 +15,8 @@ pub struct Pin {
     /// The full path of a picture file. It is copied before the call answers, so the file may be
     /// removed right after.
     pub path: String,
-    /// The top left corner in physical pixels of the virtual desktop, for example where it was
-    /// captured. Without it the picture appears by the pointer.
+    /// The top left corner on the virtual desktop (physical pixels on Windows, logical points on
+    /// macOS), for example where it was captured. Without it the picture appears by the pointer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,
 }

@@ -162,8 +162,9 @@ pub struct Picture {
     pub width: u32,
     /// Pixels down.
     pub height: u32,
-    /// Where its top left corner was captured, in physical pixels of the virtual desktop. Only
-    /// for [`Place::Toolbar`].
+    /// Where its top left corner was captured on the virtual desktop: physical pixels on Windows,
+    /// logical points on macOS. [`Picture::width`] and [`Picture::height`] count the pixels of
+    /// the file on both. Only for [`Place::Toolbar`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,
     /// The program that was in front when the capture started, or empty.
