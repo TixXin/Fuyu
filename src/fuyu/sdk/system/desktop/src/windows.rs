@@ -39,7 +39,7 @@ pub struct Window {
     pub pid: u32,
     /// The part of the screen it shows on; where it goes back to when it is minimized.
     pub bounds: Bounds,
-    /// Whether it is minimized.
+    /// Whether it is minimized. macOS tells it only with the Accessibility permission.
     pub minimized: bool,
     /// Whether it is maximized. Always false on macOS.
     pub maximized: bool,
@@ -56,13 +56,15 @@ pub struct Focus {
 service! {
     /// The windows of other programs.
     pub trait Windows as WindowsV1 = "windows/v1" {
-        /// The ordinary windows that are open, the frontmost first. Minimized ones are included
-        /// on Windows; macOS tells only the windows on screen.
+        /// The ordinary windows that are open, the frontmost first, minimized ones included. On
+        /// macOS the windows in sight come first, then those on other desktops and minimized ones,
+        /// in no order of use; a window a program keeps without showing it may be among them.
         async fn list(()) -> Vec<Window>;
         /// The window in front; none on the bare desktop or the taskbar.
         async fn front(()) -> Option<Window>;
         /// Bring a window to the front, restoring it when minimized. Fails with `gone` when
-        /// there is no such window and `failed` when the system refuses.
+        /// there is no such window and `failed` when the system refuses. On macOS without the
+        /// Accessibility permission only its program comes forward, which counts as done.
         async fn focus(Focus) -> ();
         /// The bounds of the screens that a program covers full screen. A maximized window does
         /// not count.
