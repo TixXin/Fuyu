@@ -298,7 +298,10 @@ impl Front {
     fn slip(&self, slip: Slip, cx: &mut AsyncApp) {
         let Some(slip) = self.slips.sorted(slip, |plugin, id| self.is_unseen(plugin, id, cx)) else { return };
         match slip {
-            Slip::Unread { plugin, id } => self.open_for(plugin, &id, cx),
+            Slip::Unread { plugin, id } => {
+                drop(self.island.update(cx, |island, window, cx| island.bring_up(&plugin, &id, window, cx)));
+                self.open_for(plugin, &id, cx);
+            }
             Slip::Pressed { plugin, id, action } => drop(self.island.update(cx, |island, window, cx| island.toast_pressed(&plugin, &id, action.as_deref(), window, cx))),
             Slip::Shown { plugin, id } => drop(self.island.update(cx, |island, _, _| island.toast_shown(&plugin, &id))),
             Slip::Refused { plugin, id } => {
@@ -306,7 +309,10 @@ impl Front {
                 drop(self.island.update(cx, |island, _, _| island.toast_refused(&plugin, &id)));
             }
             Slip::NeverShown { plugin, id } => drop(self.island.update(cx, |island, window, cx| island.toast_never_shown(&plugin, &id, window, cx))),
-            Slip::More => self.step(IslandStep::Show { focused: true }, cx),
+            Slip::More => {
+                drop(self.island.update(cx, |island, _, _| island.more_pressed()));
+                self.step(IslandStep::Show { focused: true }, cx);
+            }
             Slip::Opened { plugin, id } => self.open_for(plugin, &id, cx),
         }
     }

@@ -583,16 +583,33 @@ impl Island {
                 id: id.to_owned(),
             };
             self.tell(deed, cx);
-            if !answered_here {
-                let told = self.desk.act(plugin, id, now(cx));
-                self.hear(told, cx);
+            if answered_here {
+                return self.bring_up(plugin, id, window, cx);
             }
+            let told = self.desk.act(plugin, id, now(cx));
+            self.hear(told, cx);
             return self.changed(window, cx);
         };
         let mut buttons = banner.buttons.iter();
         if buttons.any(|button| button.action == action && button.travels()) {
             self.answer(plugin, id, action, window, cx);
         }
+    }
+
+    pub fn bring_up(
+        &mut self,
+        plugin: &str,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let told = self.desk.asked_for(plugin, id, now(cx));
+        self.hear(told, cx);
+        self.changed(window, cx);
+    }
+
+    pub fn more_pressed(&mut self) {
+        self.desk.more_used_up();
     }
 
     pub fn toast_shown(&mut self, plugin: &str, id: &str) {

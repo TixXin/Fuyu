@@ -121,6 +121,14 @@ impl Outlet {
         }
     }
 
+    pub(crate) fn more_used_up(&mut self) {
+        self.more_shown = None;
+    }
+
+    pub(crate) fn used_up(&mut self, plugin: &str, id: &str) {
+        self.sent.remove(&(plugin.to_owned(), id.to_owned()));
+    }
+
     pub(crate) fn never_shown(&mut self, plugin: &str, id: &str) {
         let key = (plugin.to_owned(), id.to_owned());
         let had_no_card = self.taken_back.get(&key) == Some(&false);

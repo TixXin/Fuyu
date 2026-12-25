@@ -198,6 +198,28 @@ fn what_quiet_held_back_is_sent_when_it_ends(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_summary_clicked_while_it_is_quiet_is_not_the_last_one(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    show(&mut bench, false);
+    let quiet = |bench: &mut Bench<'_>, on| {
+        bench.ask(|island, window, cx| island.set_quiet(on, window, cx));
+    };
+    quiet(&mut bench, true);
+    for id in ["1", "2", "3", "4", "5"] {
+        put(&mut bench, waiting(id));
+    }
+    let mut summaries = 0;
+    for _ in 0..2 {
+        quiet(&mut bench, false);
+        let is_more = |deed: &Deed| matches!(deed, Deed::Toast(Errand::More { count: 3, .. }));
+        summaries += bench.deeds().iter().filter(|deed| is_more(deed)).count();
+        quiet(&mut bench, true);
+        bench.ask(|island, _, _| island.more_pressed());
+    }
+    assert_eq!(summaries, 2);
+}
+
+#[gpui::test]
 fn full_screen_sends_it_out_or_holds_it_as_the_user_chose(cx: &mut TestAppContext) {
     let mut settings = IslandSettings::default();
     settings.scenes.choose(When::Scenes);
@@ -268,4 +290,27 @@ fn opening_it_over_a_full_screen_program_shows_what_waits(cx: &mut TestAppContex
     assert_eq!(deeds.iter().filter(|deed| is_back(deed)).count(), 1);
     put(&mut bench, waiting("3"));
     assert_eq!(sent(&bench.deeds()), ["3"]);
+}
+
+#[gpui::test]
+fn a_click_brings_up_the_card_of_that_reminder_and_not_of_the_oldest(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    for lane in [Lane::NeedsYou, Lane::Ongoing] {
+        show(&mut bench, false);
+        let mut clicked = careful("2");
+        clicked.banner.lane = lane;
+        put(&mut bench, waiting("1"));
+        put(&mut bench, clicked);
+        bench.ask(|island, window, cx| {
+            island.toast_shown("a", "2");
+            island.toast_pressed("a", "2", None, window, cx);
+        });
+        show(&mut bench, true);
+        assert!(bench.shows("go 2"), "{lane:?}");
+        bench.ask(|island, window, cx| island.withdraw("a", "2", window, cx));
+        bench.wait(1_000);
+        assert!(bench.shows("go 1"));
+        bench.ask(|island, window, cx| island.withdraw("a", "1", window, cx));
+        bench.wait(1_000);
+    }
 }

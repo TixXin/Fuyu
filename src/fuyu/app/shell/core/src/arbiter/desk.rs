@@ -375,6 +375,23 @@ impl Desk {
         self.outlet.errands(&self.banners, now)
     }
 
+    pub fn asked_for(&mut self, plugin: &str, id: &str, now: f64) -> Vec<Told> {
+        let told = self
+            .banners
+            .ask_for(plugin, id, &self.wishes.order, now);
+        self.outlet.heard(&told);
+        if self.is_quiet() {
+            self.outlet.used_up(plugin, id);
+        }
+        told
+    }
+
+    pub fn more_used_up(&mut self) {
+        if self.is_quiet() {
+            self.outlet.more_used_up();
+        }
+    }
+
     pub fn toast_shown(&mut self, plugin: &str, id: &str) {
         self.outlet.shown(plugin, id);
     }

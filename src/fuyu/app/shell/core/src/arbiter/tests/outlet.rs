@@ -718,3 +718,69 @@ fn what_the_system_never_got_to_show_goes_out_the_next_time_unless_its_card_was_
     desk.set_room(Room::Gone, 3.0);
     assert_eq!(desk.errands(3.0), [Errand::Show(question("todos", "b"))]);
 }
+
+#[test]
+fn the_reminder_that_was_clicked_is_the_first_one_on_the_island() {
+    let mut desk = desk();
+    desk.set_room(Room::Gone, 0.0);
+    desk.banner(question("todos", "a"), 0.0);
+    desk.banner(alarm("timer", "r1"), 0.0);
+    desk.banner(alarm("timer", "r2"), 0.0);
+    assert_eq!(desk.errands(1.0).len(), 3);
+    desk.toast_shown("timer", "r1");
+    desk.toast_shown("timer", "r2");
+    assert!(desk.asked_for("timer", "r2", 2.0).is_empty());
+    assert!(desk.asked_for("timer", "nobody", 2.0).is_empty());
+    let told = desk.set_room(Room::Open, 2.0);
+    assert_eq!(said(&told), ["expired r1", "shown r2"]);
+    assert_eq!(said(&desk.banner(question("todos", "b"), 3.0).1), ["shown a"]);
+    let told = desk.asked_for("todos", "b", 4.0);
+    assert_eq!(said(&told), ["shown b"]);
+    assert_eq!(said(&desk.act("todos", "b", 5.0)), ["acted b", "shown a"]);
+}
+
+#[test]
+fn a_new_question_does_not_wait_behind_the_reminder_that_was_clicked() {
+    let mut desk = desk();
+    desk.set_room(Room::Gone, 0.0);
+    desk.banner(question("todos", "a"), 0.0);
+    desk.banner(alarm("timer", "r"), 0.0);
+    assert_eq!(desk.errands(1.0).len(), 2);
+    assert!(desk.asked_for("timer", "r", 2.0).is_empty());
+    assert_eq!(said(&desk.set_room(Room::Open, 2.0)), ["shown r"]);
+    assert!(desk.banner(question("todos", "a"), 3.0).1.is_empty());
+    assert!(desk.banner(alarm("timer", "later"), 3.0).1.is_empty());
+    assert_eq!(said(&desk.banner(question("agents", "b"), 4.0).1), ["shown a"]);
+    assert_eq!(said(&desk.act("todos", "a", 5.0)), ["acted a", "shown b"]);
+}
+
+#[test]
+fn a_notification_used_up_while_it_is_quiet_goes_out_again_when_quiet_ends_without_an_island() {
+    let mut desk = desk();
+    desk.set_room(Room::Gone, 0.0);
+    desk.banner(question("todos", "a"), 0.0);
+    desk.banner(question("todos", "b"), 0.0);
+    assert_eq!(desk.errands(1.0).len(), 2);
+    desk.set_quiet(true, 2.0);
+    assert!(desk.asked_for("todos", "a", 3.0).is_empty());
+    assert!(desk.set_room(Room::Open, 3.0).is_empty());
+    assert!(desk.errands(3.0).is_empty());
+    desk.set_room(Room::Gone, 4.0);
+    desk.set_quiet(false, 5.0);
+    assert_eq!(desk.errands(5.0), [Errand::Show(question("todos", "a"))]);
+}
+
+#[test]
+fn a_summary_used_up_while_it_is_quiet_comes_again_when_quiet_ends_without_an_island() {
+    let mut desk = four_alarms_away();
+    desk.more_used_up();
+    assert!(desk.errands(1.0).is_empty());
+    desk.set_quiet(true, 2.0);
+    desk.more_used_up();
+    assert!(desk.set_room(Room::Open, 3.0).is_empty());
+    assert!(desk.errands(3.0).is_empty());
+    desk.set_room(Room::Gone, 4.0);
+    desk.set_quiet(false, 5.0);
+    let titles = vec!["r1".to_owned(), "r2".to_owned()];
+    assert_eq!(desk.errands(5.0), [Errand::More { count: 2, titles }]);
+}

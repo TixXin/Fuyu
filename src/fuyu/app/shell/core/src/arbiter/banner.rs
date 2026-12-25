@@ -67,6 +67,7 @@ pub enum Told {
 struct Waiting {
     banner: Banner,
     arrived: f64,
+    asked: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -238,7 +239,13 @@ impl Queue {
             .shown
             .as_ref()
             .is_some_and(|shown| banner.is(&shown.plugin, &shown.id));
-        match self.position(&banner.plugin, &banner.id) {
+        let at = self.position(&banner.plugin, &banner.id);
+        if at.is_none_or(|at| self.waiting[at].banner.lane < banner.lane) {
+            for waiting in &mut self.waiting {
+                waiting.asked &= waiting.banner.lane >= banner.lane;
+            }
+        }
+        match at {
             Some(index) => {
                 if is_shown {
                     if banner.on_island(self.room)
@@ -259,12 +266,23 @@ impl Queue {
                 self.waiting.push(Waiting {
                     banner,
                     arrived: self.arrivals,
+                    asked: false,
                 });
             }
         }
         let mut told = self.trim_away();
         told.extend(self.settle(order, now));
         told
+    }
+
+    pub fn ask_for(&mut self, plugin: &str, id: &str, order: &[String], now: f64) -> Vec<Told> {
+        if self.position(plugin, id).is_none() {
+            return Vec::new();
+        }
+        for waiting in &mut self.waiting {
+            waiting.asked = waiting.banner.is(plugin, id);
+        }
+        self.settle(order, now)
     }
 
     pub fn take(
@@ -460,8 +478,8 @@ impl Queue {
     fn expire_seen(&mut self, was_seen: impl Fn(&Banner) -> bool) -> Vec<Told> {
         let mut closed = Vec::new();
         for index in (0..self.waiting.len()).rev() {
-            let banner = &self.waiting[index].banner;
-            if !banner.stays() && was_seen(banner) {
+            let Waiting { banner, asked, .. } = &self.waiting[index];
+            if !asked && !banner.stays() && was_seen(banner) {
                 closed.push(Told::Closed(self.remove(index), Closed::Expired));
             }
         }
@@ -527,8 +545,11 @@ impl Queue {
         if self.quiet {
             return Vec::new();
         }
-        let first =
-            |a: &Waiting, b: &Waiting| a.claim().compare(&b.claim(), order, Tie::FirstStays);
+        let first = |a: &Waiting, b: &Waiting| {
+            let by_claim = a.claim().compare(&b.claim(), order, Tie::FirstStays);
+            b.asked.cmp(&a.asked).then(by_claim)
+        };
+        let weight = |waiting: &Waiting| (waiting.asked, waiting.banner.lane);
         if let Some(current) = &self.shown {
             if let Some(at) = self.position(&current.plugin, &current.id)
                 && self.waiting[at].banner.on_island(self.room)
@@ -538,9 +559,9 @@ impl Queue {
                     self.waiting.insert(0, kept);
                 }
                 self.waiting[1..].sort_by(first);
-                let shown_lane = self.waiting[0].banner.lane;
+                let shown = weight(&self.waiting[0]);
                 let preempted = self.waiting[1..].iter().any(|waiting| {
-                    waiting.banner.on_island(self.room) && waiting.banner.lane > shown_lane
+                    waiting.banner.on_island(self.room) && weight(waiting) > shown
                 });
                 if !preempted {
                     return Vec::new();
