@@ -1,4 +1,4 @@
-use gpui::TestAppContext;
+use gpui::{TestAppContext, px};
 
 use super::*;
 use crate::testing::{Log, Seen, show};
@@ -157,4 +157,23 @@ fn a_button_that_is_gone_no_longer_hears_its_shortcut(cx: &mut TestAppContext) {
     cx.wait(300);
     cx.keys("ctrl-s");
     assert!(log.take().is_empty());
+}
+
+#[gpui::test]
+fn the_name_of_a_button_does_not_cover_what_it_opened(cx: &mut TestAppContext) {
+    let cx = show(cx, |_, _| Button::icon_only("more", "ellipsis", "更多").on_press(|_, _| {}));
+    let there = gpui::point(px(10.0), px(10.0));
+    let named = |cx: &mut gpui::VisualTestContext| {
+        cx.wait(700);
+        cx.redraw();
+        cx.debug_bounds("tip").is_some()
+    };
+    cx.simulate_mouse_move(there, None, gpui::Modifiers::default());
+    assert!(named(cx), "resting on it says what it is");
+    cx.simulate_click(there, gpui::Modifiers::default());
+    cx.simulate_mouse_move(there + gpui::point(px(1.0), px(0.0)), None, gpui::Modifiers::default());
+    assert!(!named(cx), "not after a press");
+    cx.simulate_mouse_move(gpui::point(px(200.0), px(200.0)), None, gpui::Modifiers::default());
+    cx.simulate_mouse_move(gpui::point(px(24.0), px(10.0)), None, gpui::Modifiers::default());
+    assert!(named(cx), "again when the pointer comes back");
 }

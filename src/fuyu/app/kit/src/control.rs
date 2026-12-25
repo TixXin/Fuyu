@@ -1,6 +1,6 @@
 use std::{rc::Rc, time::Duration};
 
-use gpui::{AbsoluteLength, AnyElement, App, BoxShadow, Context, Div, FontFeatureTag, FontFeatures, Hsla, IntoElement, InteractiveElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
+use gpui::{AbsoluteLength, AnyElement, App, BoxShadow, Context, Div, FontFeatureTag, FontFeatures, Global, Hsla, IntoElement, InteractiveElement, ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
 
 use crate::{icon::{Icon, IconSource}, theme::{Radius, Size, Theme, unit}};
 
@@ -98,6 +98,22 @@ pub(crate) fn by_keyboard(handle: &gpui::FocusHandle, window: &Window) -> bool {
     handle.is_focused(window) && window.last_input_was_keyboard()
 }
 
+#[derive(Default)]
+struct PressedAt(Option<Point<Pixels>>);
+
+impl Global for PressedAt {}
+
+const STILL: f32 = 12.0;
+
+pub(crate) fn note_press(at: Point<Pixels>, cx: &mut App) {
+    cx.set_global(PressedAt(Some(at)));
+}
+
+fn rests_after_press(window: &Window, cx: &App) -> bool {
+    let at = window.mouse_position();
+    cx.try_global::<PressedAt>().and_then(|pressed| pressed.0).is_some_and(|pressed| (at.x - pressed.x).abs().max((at.y - pressed.y).abs()) < px(STILL))
+}
+
 pub(crate) trait Tip: StatefulInteractiveElement + Sized {
     fn tip(self, words: SharedString, theme: &Rc<Theme>) -> Self {
         if words.is_empty() {
@@ -105,8 +121,11 @@ pub(crate) trait Tip: StatefulInteractiveElement + Sized {
         }
         let theme = Rc::clone(theme);
         let delay = theme.motion.tooltip;
-        self.tooltip_show_delay(delay).tooltip(move |_, cx| {
+        self.tooltip_show_delay(delay).tooltip(move |window, cx| {
             use gpui::AppContext;
+            if rests_after_press(window, cx) {
+                return cx.new(|_| gpui::Empty).into();
+            }
             cx.new(|_| Bubble { words: words.clone(), theme: Rc::clone(&theme) }).into()
         })
     }
@@ -122,6 +141,7 @@ struct Bubble {
 impl Render for Bubble {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         frame(&self.theme)
+            .debug_selector(|| "tip".into())
             .max_w(unit(280.0))
             .px(self.theme.space(Size::M))
             .py(self.theme.space(Size::Xs))

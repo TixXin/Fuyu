@@ -1,8 +1,12 @@
+mod within;
+
 use std::rc::Rc;
 
-use gpui::{Anchor, Anchored, AnyElement, App, Bounds, BoxShadow, Context, Deferred, Div, Edges, FocusHandle, InteractiveElement, IntoElement, ParentElement, Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px};
+use gpui::{AnyElement, App, Bounds, BoxShadow, Context, Deferred, Div, FocusHandle, InteractiveElement, IntoElement, ParentElement, Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, canvas, deferred, div, point, prelude::FluentBuilder, px};
 
 use crate::{control::{Choose, Lettered, Opt, Outlined, frame}, icon::Icon, shortcut::on_floor, theme::{Radius, Size, Theme, Tone, area, layer, pressed_layer, scope, unit}};
+
+use within::within;
 
 const EDGE: f32 = 8.0;
 const TALLEST: f32 = 280.0;
@@ -38,11 +42,6 @@ pub(crate) fn height(window: &Window, cx: &App) -> Pixels {
     (area(window, cx).size.height - px(EDGE * 2.0)).max(px(48.0))
 }
 
-pub(crate) fn margins(window: &Window, cx: &App) -> Edges<Pixels> {
-    let (area, whole) = (area(window, cx), window.viewport_size());
-    Edges { top: area.top() + px(EDGE), left: area.left() + px(EDGE), right: whole.width - area.right() + px(EDGE), bottom: whole.height - area.bottom() + px(EDGE) }
-}
-
 pub(crate) fn give_back(handle: FocusHandle, window: &mut Window, cx: &mut App) {
     window.focus(&handle, cx);
     window.defer(cx, move |window, cx| {
@@ -63,17 +62,17 @@ pub(crate) fn sheet(theme: &Theme) -> Div {
         .overflow_hidden()
 }
 
-pub(crate) fn raise(theme: &Rc<Theme>, place: Anchored, shell: Div, cx: &App) -> Deferred {
+pub(crate) fn raise(theme: &Rc<Theme>, place: impl ParentElement + IntoElement, shell: Div, cx: &App) -> Deferred {
     let (pressed, mine) = (pressed_layer(cx), layer(cx) + 1);
     let marked = shell.capture_any_mouse_down(move |_, _, _| pressed.set(pressed.get().max(mine)));
     deferred(scope(Rc::clone(theme), place.child(marked)).raised()).with_priority(9 + mine as usize)
 }
 
 pub(crate) fn popup(theme: &Rc<Theme>, target: Bounds<Pixels>, widest: f32, child: impl IntoElement, window: &Window, cx: &App) -> Deferred {
-    let (below, _) = below(target, area(window, cx), window.rem_size() / px(16.0));
+    let area = area(window, cx);
+    let (below, _) = below(target, area, window.rem_size() / px(16.0));
     let shell = sheet(theme).min_w(target.size.width.min(unit(widest).to_pixels(window.rem_size()))).max_w(unit(widest)).child(child);
-    let place: Anchored = if below { anchored().anchor(Anchor::TopLeft).attach(target, Anchor::BottomLeft).offset(point(px(0.0), px(4.0))) } else { anchored().anchor(Anchor::BottomLeft).attach(target, Anchor::TopLeft).offset(point(px(0.0), px(-4.0))) };
-    raise(theme, place.snap_to_window_with_margin(margins(window, cx)), shell, cx)
+    raise(theme, within(target, area, below), shell, cx)
 }
 
 pub(crate) struct Options {

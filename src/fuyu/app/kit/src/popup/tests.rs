@@ -1,4 +1,4 @@
-use gpui::{AppContext, Entity, ParentElement, Role, Styled, TestAppContext, VisualTestContext, accesskit::Node, div, px, size};
+use gpui::{AppContext, Bounds, Entity, ParentElement, Role, Styled, TestAppContext, VisualTestContext, accesskit::Node, div, px, size};
 
 use crate::{
     grid::{Columns, Grid, GridSpec},
@@ -62,4 +62,16 @@ fn a_grid_changes_its_columns_as_soon_as_the_window_is_narrow(cx: &mut TestAppCo
     });
     cx.need(Role::GridCell, "第 3 张");
     squeeze(cx);
+}
+
+#[test]
+fn what_opens_stays_where_it_was_opened_unless_the_area_ends() {
+    let bounds = |x: f32, y: f32, w: f32, h: f32| Bounds::new(gpui::point(px(x), px(y)), gpui::size(px(w), px(h)));
+    let area = bounds(100.0, 0.0, 400.0, 300.0);
+    let size = gpui::size(px(120.0), px(150.0));
+    let at = |target, below| super::within::place(target, area, below, size);
+    assert_eq!(at(bounds(110.0, 20.0, 40.0, 20.0), true), gpui::point(px(110.0), px(44.0)));
+    assert_eq!(at(bounds(110.0, 200.0, 40.0, 20.0), false), gpui::point(px(110.0), px(46.0)));
+    assert_eq!(at(bounds(450.0, 200.0, 0.0, 0.0), true), gpui::point(px(372.0), px(142.0)), "past the right and the bottom");
+    assert_eq!(at(bounds(90.0, 100.0, 40.0, 20.0), false), gpui::point(px(108.0), px(8.0)), "past the left and the top");
 }

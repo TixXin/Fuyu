@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, App, FocusHandle, Global, InteractiveElement, IntoElement, KeyBinding, ParentElement, RenderOnce, Styled, Window, actions, div};
 use gpui_base::TextSelectionLayer;
 
-use crate::{control::frame, drag_out, popup::watch_bounds, shortcut, theme::{Area, Scope, Theme, scope}};
+use crate::{control::{frame, note_press}, drag_out, popup::watch_bounds, shortcut, theme::{Area, Scope, Theme, scope}};
 
 actions!(kit, [NextField, PreviousField]);
 
@@ -68,6 +68,7 @@ impl RenderOnce for Stage {
             .track_focus(&floor)
             .size_full()
             .relative()
+            .capture_any_mouse_down(|event, _, cx| note_press(event.position, cx))
             .capture_key_up(|_, window, cx| shortcut::lifted(window, cx))
             .on_action(|_: &NextField, window, cx| window.focus_next(cx))
             .on_action(|_: &PreviousField, window, cx| window.focus_prev(cx))
