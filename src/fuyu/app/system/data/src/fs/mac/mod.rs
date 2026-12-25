@@ -4,6 +4,7 @@ mod remote;
 mod trash;
 
 use std::{
+    ffi::OsStr,
     fs,
     path::{Path, PathBuf},
 };
@@ -39,6 +40,23 @@ pub(super) fn known_dirs() -> KnownDirs {
         local_data: under("Library/Application Support"),
         temp: Some(temp),
         data: None,
+    }
+}
+
+pub(super) fn mounted_volume(path: &Path) -> Option<PathBuf> {
+    let names: Vec<&OsStr> = path.iter().skip(1).take(5).collect();
+    let is = |name: &OsStr, wanted: &str| name.eq_ignore_ascii_case(wanted);
+    let names = match names.as_slice() {
+        [system, volumes, data, rest @ ..]
+            if is(system, "System") && is(volumes, "Volumes") && is(data, "Data") =>
+        {
+            rest
+        }
+        names => names,
+    };
+    match names {
+        [volumes, name, ..] if is(volumes, "Volumes") => Some(Path::new("/Volumes").join(name)),
+        _ => None,
     }
 }
 

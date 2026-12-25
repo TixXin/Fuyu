@@ -230,6 +230,10 @@ pub(super) fn volume_root(path: &Path) -> PathBuf {
             .take_while(|part| matches!(part, Component::Prefix(_) | Component::RootDir))
             .collect();
     }
+    #[cfg(target_os = "macos")]
+    if let Some(volume) = super::mac::mounted_volume(path) {
+        return volume;
+    }
     let first: PathBuf = parts.by_ref().take(3).collect();
     if first.starts_with("/Volumes") && first.components().count() == 3 {
         first

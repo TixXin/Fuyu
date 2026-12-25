@@ -62,6 +62,35 @@ fn a_disk_that_hangs_costs_the_wait_once_and_is_then_left_alone() {
     drop(release);
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn a_hung_share_written_another_way_holds_up_nothing_on_the_startup_disk() {
+    for written in [
+        "/volumes/share/there",
+        "/System/Volumes/Data/Volumes/share/there",
+    ] {
+        let there = PathBuf::from(written);
+        let (release, held) = mpsc::channel::<()>();
+        let held = Mutex::new(held);
+        let stuck = there.clone();
+        let look: Look = Arc::new(move |path| {
+            if path == stuck {
+                let _ = held.lock().unwrap().recv();
+            }
+            unknown(State::Present)
+        });
+        let found = Disks::default().ask(
+            &[there, "/here".into()],
+            Duration::from_secs(1),
+            look,
+            Arc::new(|_| true),
+            nowhere(),
+        );
+        assert_eq!(found[1].state, State::Present, "{written}");
+        drop(release);
+    }
+}
+
 #[test]
 fn a_disk_pulled_out_is_unreachable_not_missing() {
     let disks = Disks::default();
