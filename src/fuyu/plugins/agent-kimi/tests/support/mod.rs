@@ -19,7 +19,7 @@ pub const FOLDER: &str = "C:/home/.kimi-code";
 pub const CONFIG: &str = "C:/home/.kimi-code/config.toml";
 pub const BEGIN: &str = "# BEGIN fuyu next hooks";
 pub const END: &str = "# END fuyu next hooks";
-pub const COMMAND: &str = r#"if exist "C:\fuyu-home\bin\fuyu.exe" "C:\fuyu-home\bin\fuyu.exe" relay status kimiCode"#;
+pub const COMMAND: &str = "'C:/fuyu-home/bin/fuyu.exe' relay status kimiCode";
 pub const NOW: u64 = 1_800_000_000_000;
 
 pub struct World {

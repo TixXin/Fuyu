@@ -10,7 +10,7 @@
 
 只有点「安装钩子」才写 Kimi Code 的 `config.toml`（设置里的文件夹、或 `~/.kimi-code`）。`KIMI_CODE_HOME` 挪过位置的，要在设置里选那个文件夹。装好后一直收不到消息时，在 Kimi Code 里运行 `/reload` 或重开一次。
 
-写进去的是 `# BEGIN fuyu next hooks` 和 `# END fuyu next hooks` 之间的一块 `[[hooks]]`，放在文件末尾。事件：`SessionStart`、`UserPromptSubmit`、`PermissionRequest`、`PermissionResult`、`Stop`、`StopFailure`、`Interrupt`、`SessionEnd`，全走 `relay status kimiCode`。Windows 上写成 `if exist "程序" "程序" relay status kimiCode`。
+写进去的是 `# BEGIN fuyu next hooks` 和 `# END fuyu next hooks` 之间的一块 `[[hooks]]`，放在文件末尾。事件：`SessionStart`、`UserPromptSubmit`、`PermissionRequest`、`PermissionResult`、`Stop`、`StopFailure`、`Interrupt`、`SessionEnd`，全走 `relay status kimiCode`。命令行由 `relay/v1` 的 `hook_line` 给。
 
 - 旧版浮屿的钩子在时按钮是「接管」：换掉它的标记块，原文件另存为 `config.toml.before-fuyu-next`。点「移除钩子」、停用或卸载插件时放回。
 - `config.toml` 读不出来、不是合法 TOML，或把 `hooks` 写成内联数组、表时不改它。

@@ -23,7 +23,7 @@ mod view;
 pub use card::Verdict;
 pub use crew::{named, overall, there};
 pub use desk::{Act, Desk, Place};
-pub use files::{CHANGED, Found, RETRIES, SET_ASIDE, cmd_line, config_file, edit, read, set_aside, undo};
+pub use files::{CHANGED, Found, RETRIES, SET_ASIDE, config_file, edit, read, set_aside, undo};
 pub use harness::Harness;
 pub use hook::{Body, renamed};
 pub use scan::{Chat, Recorded, Stamp, TAIL, base_name, files, folders, head, lines, look, said, tail, timestamp, tool_line};

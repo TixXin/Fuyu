@@ -33,16 +33,6 @@ pub fn config_file(configured: &str, from_env: &str, home: &str, dir: &str, name
     format!("{}/{name}", folder.trim_end_matches('/'))
 }
 
-/// The command line of a hook for an agent that runs it with `cmd.exe`. It does nothing when the
-/// program is gone, so a removed Fuyu never stops the agent.
-pub fn cmd_line(program: &str, args: &[&str]) -> Result<String, String> {
-    let program = program.replace('/', "\\");
-    if program.is_empty() || program.contains(['%', '"', '\r', '\n']) {
-        return Err(format!("cmd cannot run {program}"));
-    }
-    Ok(format!("if exist \"{program}\" \"{program}\" relay {}", args.join(" ")))
-}
-
 /// The text of a file, `None` when there is none. Anything that cannot be read as text is an error.
 pub async fn read(fs: &dyn Fs, path: &str) -> Result<Option<String>, String> {
     let found = fs.stat(Caller::default(), Stat { paths: vec![path.to_owned()] }).await.map_err(|failure| failure.to_string())?;

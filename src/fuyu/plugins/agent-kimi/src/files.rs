@@ -1,16 +1,13 @@
 use std::sync::Arc;
 
-use fuyu_libs_agents::{CHANGED, Found, RETRIES, cmd_line, edit, read, set_aside, undo};
+use fuyu_libs_agents::{CHANGED, Found, RETRIES, edit, read, set_aside, undo};
 use fuyu_plugin::api::Caller;
 use fuyu_system_data::fs::{Fs, Step};
 use fuyu_system_relay::{HookLine, Relay};
 
 use crate::config::{self, BEGIN, END};
 
-async fn command(relay: &dyn Relay, program: &str) -> Result<String, String> {
-    if program.to_ascii_lowercase().ends_with(".exe") {
-        return cmd_line(program, &["status", "kimiCode"]);
-    }
+async fn command(relay: &dyn Relay) -> Result<String, String> {
     let line = HookLine { args: vec!["status".to_owned(), "kimiCode".to_owned()] };
     relay.hook_line(Caller::default(), line).await.map(|hook| hook.command).map_err(|failure| failure.to_string())
 }
@@ -23,20 +20,20 @@ fn back(taken: &[String]) -> Vec<Step> {
     steps
 }
 
-pub async fn check(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, program: String) -> Found {
+pub async fn check(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, _program: String) -> Found {
     let content = match read(&*fs, &path).await {
         Ok(Some(content)) => content,
         Ok(None) => return Found::Missing,
         Err(_) => return Found::Broken,
     };
-    match command(&*relay, &program).await {
+    match command(&*relay).await {
         Ok(command) => config::inspect(&content, &command),
         Err(_) => Found::Broken,
     }
 }
 
-pub async fn install(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, program: String) -> Result<Vec<String>, String> {
-    let command = command(&*relay, &program).await?;
+pub async fn install(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, _program: String) -> Result<Vec<String>, String> {
+    let command = command(&*relay).await?;
     let mut tries = 0;
     loop {
         match install_once(&*fs, &command, &path).await {

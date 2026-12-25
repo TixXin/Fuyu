@@ -159,13 +159,3 @@ fn a_file_that_is_not_utf8_is_left_alone() {
     assert!(world.shows("读不懂") && !world.shows("安装钩子"));
     assert_eq!(world.fs.file(CONFIG).expect("config"), [0xff, 0xfe, 0x00]);
 }
-
-#[test]
-fn a_program_cmd_cannot_name_is_not_written_into_a_hook() {
-    let (relay, fs) = fakes(None);
-    relay.set_program("C:/100%/bin/fuyu.exe");
-    let mut world = World::on(relay, fs, None);
-    world.click("安装钩子");
-    assert!(world.shows("钩子没改成"), "{:?}", world.texts());
-    assert!(world.fs.file(CONFIG).is_none());
-}

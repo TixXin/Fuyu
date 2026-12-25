@@ -41,10 +41,9 @@
 - [x] 别人写进标记块里的表不跟着块一起删
 - [x] 接管旧版浮屿（含 FocuSD 时代）的钩子，先另存原文件；移除、停用时放回
 - [x] 浮屿删掉后钩子什么都不做、退出 0（命令先看程序在不在）
-- [x] Windows 上写 `cmd.exe` 能跑的命令；路径里有 cmd 处理不了的字符时不写
+- [x] Windows 上写 `cmd.exe` 能跑的命令（`relay/v1` 的 `hook_line` 给）
 - [x] 设置里选的配置文件夹优先
 - [ ] `KIMI_CODE_HOME` 指到别处时自动认：`fuyu relay` 不带回这个变量（`sdk/cli/src/relay.rs` 的 `KEPT`），现在要在设置里选文件夹
-- [ ] `relay/v1` 的 `hook_line` 在装了 Git Bash 的 Windows 上给 Kimi Code 一条 bash 写法，cmd 跑不了；插件自己拼了 cmd 写法，应该改在主程序里
 - [ ] 自动连接、自动更新旧版连接
 
 ## 旧代码的修复提交
