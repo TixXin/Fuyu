@@ -175,9 +175,7 @@ fn a_run_can_leave_out_variables_it_would_inherit() {
         env_remove: vec!["PATH".into()],
         ..acting("look")
     };
-    if cfg!(windows) {
-        assert!(seen(without).contains("path[false]"));
-    }
+    assert!(seen(without).contains("path[false]"));
 }
 
 #[test]

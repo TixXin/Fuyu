@@ -52,6 +52,9 @@ pub(super) fn execute(
     let mut command = Command::new(&program);
     command
         .args(&run.args);
+    if cfg!(unix) {
+        command.env("PATH", &search.path);
+    }
     for name in &run.env_remove {
         command.env_remove(name);
     }
@@ -64,9 +67,6 @@ pub(super) fn execute(
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if cfg!(unix) && !run.env.contains_key("PATH") {
-        command.env("PATH", &search.path);
-    }
     if let Some(folder) = &folder {
         command.current_dir(folder);
     }
