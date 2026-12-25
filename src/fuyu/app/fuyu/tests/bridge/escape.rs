@@ -1,6 +1,6 @@
 use std::{
     sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use app_kernel::{News, Why};
@@ -138,13 +138,23 @@ fn a_pop_up_asks_its_plugin_before_it_closes(cx: &mut TestAppContext) {
     rig.ready(cx);
     let before = cx.windows();
     cx.update(|cx| rig.bridge.press_popup("@a/one", "stuck", cx));
-    rig.see(cx, "the pop-up being drawn", |_, world| world.heard("@a/one", r#""render""#) > 0);
-    for _ in 0..5 {
-        rig.frame(cx);
-    }
     let there = |cx: &TestAppContext| cx.windows().into_iter().find(|window| !before.contains(window));
+    rig.see(cx, "the pop-up being asked for", |_, world| world.heard("@a/one", r#""render""#) > 0);
     let own = there(cx).expect("the window of the pop-up");
     let mut inside = gpui::VisualTestContext::from_window(own, cx);
+    inside.simulate_accessibility_activation();
+    let began = Instant::now();
+    loop {
+        rig.frame(cx);
+        inside.update(|window, _| window.refresh());
+        inside.run_until_parked();
+        let drawn = inside.update(|window, _| window.last_a11y_tree_update().map(|tree| format!("{:?}", tree.nodes)));
+        if drawn.is_some_and(|drawn| drawn.contains("stuck with an answer")) {
+            break;
+        }
+        assert!(began.elapsed() < Duration::from_secs(20), "the pop-up was never drawn");
+        std::thread::sleep(Duration::from_millis(1));
+    }
     inside.simulate_keystrokes("escape");
     rig.see(cx, "the plugin hearing of it", |_, world| world.heard("@a/one", CLEARED) == 1);
     assert!(there(cx).is_some());
