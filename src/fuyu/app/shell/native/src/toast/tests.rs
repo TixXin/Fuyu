@@ -283,6 +283,29 @@ fn open_close_clear_and_finish_are_lazy_without_show() {
 }
 
 #[test]
+fn what_an_earlier_run_left_is_swept_away_once_and_nothing_is_sent_for_it() {
+    let record = Arc::new(FakeRecord::default());
+    let (tx, rx) = mpsc::channel();
+    let toasts = Toasts::open_with(sample_identity(), Arc::new(move |event| { let _ = tx.send(event); }), fake_factory(Arc::clone(&record)));
+    toasts.sweep();
+    record.wait_cleared(1);
+    toasts.sweep();
+    toasts.show(sample_toast("first", "一", ""));
+    record.wait_shown(1);
+    assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), ToastTold::Shown { id: "first".to_owned() });
+    toasts.sweep();
+    assert_eq!((record.factory_calls.load(Ordering::SeqCst), record.cleared.load(Ordering::SeqCst)), (1, 1));
+    assert_eq!(lock(&record.shown).len(), 1);
+    toasts.finish(Duration::from_secs(1));
+
+    let over = Arc::new(FakeRecord::default());
+    let toasts = Toasts::open_with(sample_identity(), Arc::new(|_| {}), fake_factory(Arc::clone(&over)));
+    toasts.finish(Duration::from_millis(100));
+    toasts.sweep();
+    assert!(!toasts.worker_started());
+}
+
+#[test]
 fn show_runs_on_toasts_thread_replaces_same_id_and_maps_clicks() {
     let record = Arc::new(FakeRecord::default());
     let (tx, rx) = mpsc::channel();

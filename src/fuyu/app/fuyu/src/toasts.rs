@@ -43,6 +43,7 @@ pub enum Slip {
 pub trait Post: Send + Sync {
     fn show(&self, toast: Toast);
     fn close(&self, id: &str);
+    fn sweep(&self);
     fn finish(&self, patience: Duration);
 }
 
@@ -53,6 +54,10 @@ impl Post for Toasts {
 
     fn close(&self, id: &str) {
         Self::close(self, id);
+    }
+
+    fn sweep(&self) {
+        Self::sweep(self);
     }
 
     fn finish(&self, patience: Duration) {
@@ -83,6 +88,7 @@ pub struct Slips {
     lang: Lang,
     picture: PathBuf,
     drawn: Once,
+    swept: Once,
     sounding: Mutex<HashSet<String>>,
     unnoticed: Mutex<HashSet<String>>,
     under_cover: Mutex<Vec<(String, Errand)>>,
@@ -133,7 +139,7 @@ impl Slips {
     }
 
     pub fn with(post: Box<dyn Post>, titles: Titles, covered: Covered, lang: Lang, picture: PathBuf) -> Self {
-        Self { post, titles, covered, lang, picture, drawn: Once::new(), sounding: Mutex::default(), unnoticed: Mutex::default(), under_cover: Mutex::default(), lifted: Mutex::default(), refused: AtomicBool::new(false), over: AtomicBool::new(false) }
+        Self { post, titles, covered, lang, picture, drawn: Once::new(), swept: Once::new(), sounding: Mutex::default(), unnoticed: Mutex::default(), under_cover: Mutex::default(), lifted: Mutex::default(), refused: AtomicBool::new(false), over: AtomicBool::new(false) }
     }
 
     fn sounding(&self) -> MutexGuard<'_, HashSet<String>> {
@@ -267,6 +273,7 @@ impl Slips {
     }
 
     pub fn look(&self, is_quiet: bool, now: Instant) {
+        self.swept.call_once(|| self.sweep());
         if !is_quiet {
             self.lift_covers(now);
         }
@@ -296,6 +303,12 @@ impl Slips {
     fn warn_once(&self) {
         if !self.refused.swap(true, Ordering::SeqCst) {
             log::warn!("the system does not show notifications, reminders wait for the island");
+        }
+    }
+
+    fn sweep(&self) {
+        if !self.over.load(Ordering::SeqCst) {
+            self.post.sweep();
         }
     }
 

@@ -224,6 +224,16 @@ fn run_worker(
     }
 }
 
+impl State {
+    fn start(&mut self) -> std::io::Result<()> {
+        if self.worker.is_none() {
+            let worker = spawn_worker(self.identity.clone(), Arc::clone(&self.told), Arc::clone(&self.factory), Arc::clone(&self.table))?;
+            self.worker = Some(worker);
+        }
+        Ok(())
+    }
+}
+
 impl Toasts {
     pub fn open(identity: ToastIdentity, told: Arc<dyn Fn(ToastTold) + Send + Sync>) -> Self {
         Self::open_with(identity, told, default_factory())
@@ -247,21 +257,11 @@ impl Toasts {
         if state.finished {
             return;
         }
-        if state.worker.is_none() {
-            match spawn_worker(
-                state.identity.clone(),
-                Arc::clone(&state.told),
-                Arc::clone(&state.factory),
-                Arc::clone(&state.table),
-            ) {
-                Ok(worker) => state.worker = Some(worker),
-                Err(_) => {
-                    let told = Arc::clone(&state.told);
-                    drop(state);
-                    told(ToastTold::Refused { id: toast.id });
-                    return;
-                }
-            }
+        if state.start().is_err() {
+            let told = Arc::clone(&state.told);
+            drop(state);
+            told(ToastTold::Refused { id: toast.id });
+            return;
         }
         if let Some(worker) = state.worker.as_ref()
             && let Err(mpsc::SendError(Command::Show(toast))) = worker.tx.send(Command::Show(toast))
@@ -269,6 +269,13 @@ impl Toasts {
             let told = Arc::clone(&state.told);
             drop(state);
             told(ToastTold::Refused { id: toast.id });
+        }
+    }
+
+    pub fn sweep(&self) {
+        let mut state = lock(&self.state);
+        if !state.finished {
+            let _ = state.start();
         }
     }
 

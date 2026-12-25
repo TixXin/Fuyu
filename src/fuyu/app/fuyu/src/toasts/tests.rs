@@ -14,6 +14,10 @@ impl Post for Arc<Sent> {
         self.1.lock().unwrap().push(id.to_owned());
     }
 
+    fn sweep(&self) {
+        self.close("left behind");
+    }
+
     fn finish(&self, _: Duration) {
         self.close("all");
     }
@@ -253,6 +257,19 @@ fn the_picture_is_written_when_it_is_first_needed_and_nothing_goes_out_after_the
     slips.send(Errand::Show(banner("@a/tea", "2", "t")));
     slips.finish();
     assert_eq!((sent.0.lock().unwrap().len(), sent.1.lock().unwrap().clone()), (1, vec!["all".to_owned()]));
+}
+
+#[test]
+fn what_a_crash_left_behind_is_swept_away_but_not_on_the_way_out() {
+    for (is_quiet, is_leaving, swept) in [(false, false, vec!["left behind"]), (true, false, vec!["left behind"]), (false, true, vec![])] {
+        let (slips, sent, _folder) = slips(Lang::En);
+        if is_leaving {
+            slips.stop();
+        }
+        slips.look(is_quiet, Instant::now());
+        slips.look(is_quiet, Instant::now());
+        assert_eq!((sent.0.lock().unwrap().len(), sent.1.lock().unwrap().clone()), (0, swept.into_iter().map(str::to_owned).collect()));
+    }
 }
 
 #[test]
