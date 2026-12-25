@@ -402,7 +402,6 @@ fn text_takes_more_than_one_line_and_can_be_changed_later(cx: &mut TestAppContex
     assert_eq!(told.take(), [Annotated::Changed]);
 }
 
-#[cfg(windows)]
 #[test]
 fn the_system_letters_make_masks_for_chinese_and_latin() {
     let letters = system_letters("Segoe UI");

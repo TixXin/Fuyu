@@ -204,10 +204,10 @@ fn a_shortcut_waits_until_the_word_is_composed(cx: &mut TestAppContext) {
     cx.update(|window, cx| input.update(cx, |input, cx| input.focus(window, cx)));
     let state = cx.update(|_, cx| input.read(cx).state.clone());
     cx.update(|window, cx| state.update(cx, |state, cx| state.replace_and_mark_text_in_range(None, "ni'hao", None, window, cx)));
-    cx.keys("ctrl-enter");
+    cx.keys("secondary-enter");
     assert!(pressed.take().is_empty());
     cx.update(|window, cx| state.update(cx, |state, cx| state.replace_text_in_range(None, "你好", window, cx)));
-    cx.keys("ctrl-enter");
+    cx.keys("secondary-enter");
     assert_eq!(pressed.take().len(), 1);
 }
 
@@ -232,8 +232,9 @@ fn arrows_stay_in_a_box_with_words(cx: &mut TestAppContext) {
         cx.keys(key);
     }
     assert!(log.take().is_empty());
-    cx.keys("alt-left");
-    assert_eq!(log.take(), ["left"]);
+    let passed_on = if cfg!(target_os = "macos") { "up" } else { "left" };
+    cx.keys(if cfg!(target_os = "macos") { "alt-up" } else { "alt-left" });
+    assert_eq!(log.take(), [passed_on]);
 }
 
 #[gpui::test]

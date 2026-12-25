@@ -87,7 +87,7 @@ fn a_tick_stays_open_and_a_shortcut_needs_no_menu(cx: &mut TestAppContext) {
     cx.press(Role::MenuItemCheckBox, "时间");
     assert_eq!(cx.need(Role::MenuItemCheckBox, "时间").toggled(), Some(Toggled::False));
     assert_eq!(log.take(), ["time"]);
-    cx.keys("escape ctrl-shift-c");
+    cx.keys("escape secondary-shift-c");
     assert_eq!(log.take(), ["copy"]);
 }
 

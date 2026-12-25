@@ -107,11 +107,11 @@ fn keyed(cx: &mut TestAppContext, buttons: fn() -> Vec<Button>) -> (Log<SharedSt
 #[gpui::test]
 fn a_shortcut_presses_the_button_from_anywhere(cx: &mut TestAppContext) {
     let (log, cx) = keyed(cx, || vec![Button::new("send", "发送").shortcut("Ctrl+Enter"), Button::new("off", "停").shortcut("Ctrl+K").disabled(true), Button::new("next", "下一个").shortcut("J")]);
-    cx.keys("ctrl-enter j ctrl-k");
+    cx.keys("secondary-enter j secondary-k");
     assert_eq!(log.take(), ["发送", "下一个"]);
     cx.press(Role::TextInput, "备注");
     cx.wait(300);
-    cx.keys("j ctrl-enter");
+    cx.keys("j secondary-enter");
     assert_eq!(log.take(), ["发送"]);
 }
 
@@ -119,24 +119,24 @@ fn a_shortcut_presses_the_button_from_anywhere(cx: &mut TestAppContext) {
 fn a_shortcut_asks_first_and_holding_it_down_is_no_answer(cx: &mut TestAppContext) {
     let (log, cx) = keyed(cx, || vec![Button::new("clear", "清空").shortcut("Ctrl+Delete").confirm("真的清空？")]);
     for _ in 0..5 {
-        cx.simulate_keystrokes("ctrl-delete");
+        cx.simulate_keystrokes("secondary-delete");
         cx.wait(300);
     }
     assert!(log.take().is_empty());
     cx.need(Role::Button, "真的清空？");
-    cx.keys("ctrl-delete");
+    cx.keys("secondary-delete");
     assert!(log.take().is_empty());
-    cx.keys("ctrl-delete");
+    cx.keys("secondary-delete");
     assert_eq!(log.take(), ["清空"]);
 }
 
 #[gpui::test]
 fn a_shortcut_waits_with_its_button_and_two_owners_cancel_out(cx: &mut TestAppContext) {
     let (log, cx) = keyed(cx, || vec![Button::new("late", "同意").shortcut("Ctrl+Y").delay(Duration::from_secs(1)), Button::new("a", "甲").shortcut("Ctrl+D"), Button::new("b", "乙").shortcut("Ctrl+D")]);
-    cx.keys("ctrl-y ctrl-d");
+    cx.keys("secondary-y secondary-d");
     assert!(log.take().is_empty());
     cx.wait(1100);
-    cx.keys("ctrl-y");
+    cx.keys("secondary-y");
     assert_eq!(log.take(), ["同意"]);
 }
 
@@ -150,12 +150,12 @@ fn a_button_that_is_gone_no_longer_hears_its_shortcut(cx: &mut TestAppContext) {
         let log = given.clone();
         div().children(shown.get().then(|| Button::new("save", "保存").shortcut("Ctrl+S").on_press(move |_, _| log.add(()))))
     });
-    cx.keys("ctrl-s");
+    cx.keys("secondary-s");
     assert_eq!(log.take().len(), 1);
     there.set(false);
     cx.redraw();
     cx.wait(300);
-    cx.keys("ctrl-s");
+    cx.keys("secondary-s");
     assert!(log.take().is_empty());
 }
 

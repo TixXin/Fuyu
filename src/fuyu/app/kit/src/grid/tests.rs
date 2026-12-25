@@ -210,7 +210,7 @@ fn nothing_says_so(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_tick_says_whether_it_is_on(cx: &mut TestAppContext) {
     let (_, _, cx) = drawn(cx, by(2, 2), Ways { many: true, ..Ways::default() }, 300.0);
-    cx.keys("ctrl-a");
+    cx.keys("secondary-a");
     cx.redraw();
     assert_eq!(cx.need(Role::CheckBox, "第 1 张").toggled(), Some(gpui::Toggled::True));
     assert_eq!(cx.need(Role::GridCell, "第 1 张").is_selected(), Some(true));

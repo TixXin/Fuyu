@@ -103,9 +103,10 @@ impl Seen for VisualTestContext {
     }
 
     fn keys(&mut self, keys: &'static str) {
+        let os = self.update(|_, cx| cx.platform_info().os);
         for key in keys.split(' ') {
             self.simulate_keystrokes(key);
-            let keystroke = Keystroke::parse(key).unwrap_or_else(|_| panic!("no key {key}"));
+            let keystroke = Keystroke::parse_with_os(key, os).unwrap_or_else(|_| panic!("no key {key}"));
             self.simulate_event(KeyUpEvent { keystroke });
             self.run_until_parked();
         }

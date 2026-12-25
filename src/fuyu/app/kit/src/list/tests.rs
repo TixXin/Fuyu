@@ -171,7 +171,7 @@ fn many_rows_are_picked_and_told_in_order(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [picks([1, 3])]);
     cx.press(Role::ListItem, "第 5 行");
     assert_eq!(log.take(), [press(5)]);
-    cx.keys("ctrl-a");
+    cx.keys("secondary-a");
     assert_eq!(log.take(), [picks([0, 1, 2, 3, 4, 5])]);
     cx.update(|_, cx| list.update(cx, |list, cx| {
         list.respec(ListSpec { name: "历史".into(), total: 2, ..ListSpec::default() }, cx);
@@ -185,7 +185,7 @@ fn many_rows_are_picked_and_told_in_order(cx: &mut TestAppContext) {
 #[gpui::test]
 fn picking_everything_waits_for_rows_that_are_not_here_yet(cx: &mut TestAppContext) {
     let (list, log, cx) = filled(cx, ListSpec { name: "历史".into(), total: 90, ..ListSpec::default() }, Ways { many: true, ..Ways::default() }, 40);
-    cx.keys("ctrl-a");
+    cx.keys("secondary-a");
     assert_eq!(log.take(), [Told::Event(ListEvent::Need(80..90))]);
     cx.update(|_, cx| list.update(cx, |list, cx| list.put_rows(80, numbered(80, 10), cx)));
     assert!(log.take().is_empty());
@@ -373,7 +373,7 @@ fn a_row_has_a_menu_and_its_shortcuts(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [told(&[1])]);
     cx.keys("delete");
     assert_eq!(log.take(), [told(&[1])]);
-    cx.keys("ctrl-a");
+    cx.keys("secondary-a");
     log.take();
     cx.keys("shift-f10");
     cx.need(Role::Menu, "4 行");

@@ -70,7 +70,7 @@ fn enter_sends_or_breaks_the_line(cx: &mut TestAppContext) {
     assert!(log.take().is_empty());
     cx.wait(400);
     assert_eq!(log.take(), [TextareaSent::Text("一\n二\n".into())]);
-    cx.keys("ctrl-enter");
+    cx.keys("secondary-enter");
     assert_eq!(log.take(), [entered("一\n二\n", &[])]);
 }
 
@@ -151,7 +151,7 @@ fn a_pasted_picture_is_kept_before_it_is_sent(cx: &mut TestAppContext) {
     let (_, log, cx) = area(cx, chat());
     cx.simulate_input("看图");
     copy(Some(7), cx);
-    cx.keys("ctrl-v");
+    cx.keys("secondary-v");
     assert_eq!(kept.take(), [Pasted::Bytes { mime: "image/png".into(), bytes: vec![7] }]);
     assert_eq!(cx.need(Role::Image, "图片 1").description(), Some("加载中"));
     cx.keys("enter");
@@ -207,7 +207,7 @@ fn trouble_and_too_many_are_said(cx: &mut TestAppContext) {
     keeper(cx);
     let (area, log, cx) = area(cx, chat());
     copy(None, cx);
-    cx.keys("ctrl-v enter");
+    cx.keys("secondary-v enter");
     cx.wait(200);
     assert!(log.take().is_empty());
     cx.need(Role::Alert, "没存上 · 图片打不开");
@@ -224,7 +224,7 @@ fn words_win_over_a_picture_of_them(cx: &mut TestAppContext) {
     let kept = keeper(cx);
     let (area, _, cx) = area(cx, chat());
     cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("表格".into())));
-    cx.keys("ctrl-v");
+    cx.keys("secondary-v");
     assert!(kept.take().is_empty());
     assert_eq!(cx.update(|_, cx| area.read(cx).text(cx)), "表格");
 }

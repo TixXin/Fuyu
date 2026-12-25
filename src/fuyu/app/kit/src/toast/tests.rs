@@ -52,7 +52,7 @@ fn undo_works_by_button_and_by_key(cx: &mut TestAppContext) {
     push(&toasts, "b", cx);
     push(&toasts, "c", cx);
     cx.redraw();
-    cx.keys("ctrl-z");
+    cx.keys("secondary-z");
     assert_eq!(log.take(), [ToastEvent::Undo("c".into())]);
     cx.wait(7_000);
     assert_eq!(log.take(), [ToastEvent::Gone("b".into())]);

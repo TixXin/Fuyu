@@ -154,9 +154,9 @@ fn keys_of_the_row_menu_work_from_the_box(cx: &mut TestAppContext) {
     });
     let (pair, cx) = pair(cx, SendWhen::Every, Ways { menu: Some(menu), ..Ways::default() }, Vec::new());
     let done = |item: &'static str| Told::Done(ListDone::Menu { rows: vec!["r0".into()], item: item.into() });
-    cx.keys("delete ctrl-c");
+    cx.keys("delete secondary-c");
     assert_eq!(pair.log.take(), [done("gone"), done("copy")]);
-    cx.keys("a delete ctrl-c");
+    cx.keys("a delete secondary-c");
     assert_eq!(pair.log.take(), [typed("a")]);
 }
 
