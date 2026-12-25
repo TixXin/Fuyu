@@ -5,11 +5,20 @@ use std::task::{Context, Poll, Waker};
 
 use fuyu_api::{Caller, Contract, Failure};
 use fuyu_contracts_ai::ai::{AiV1, Ask, Choice, Format, Message, Picture, Piece, Which};
+use fuyu_contracts_ai::ask::{Open, QuickAsk};
 use fuyu_contracts_ai::codes::{self, Kind, kind};
 use fuyu_contracts_ai::engines::{self, Answer, Id, Job, Taken, TranslatorEnginesV1, Work};
-use fuyu_contracts_ai::fake::{FakeAi, FakeTranslator, FakeTranslatorEngines};
+use fuyu_contracts_ai::fake::{FakeAi, FakeAsk, FakeTranslator, FakeTranslatorEngines};
 use fuyu_contracts_ai::translator::{Rewrite, Task, Translate, TranslatorV1};
 use fuyu_plugin::collect;
+
+#[test]
+fn quick_ask_remembers_the_text_it_was_given() {
+    let fake = FakeAsk::default();
+    assert_eq!(serde_json::from_str::<Open>("{}").unwrap(), Open::default());
+    now(fake.open(Caller::default(), Open { text: "hi".to_owned() })).unwrap();
+    assert_eq!(fake.opened(), [Open { text: "hi".to_owned() }]);
+}
 
 fn now<T>(work: impl Future<Output = T>) -> T {
     match pin!(work).poll(&mut Context::from_waker(Waker::noop())) {

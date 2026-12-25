@@ -6,6 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use fuyu_api::{BoxFuture, Caller, Failure, Out};
 
 use crate::ai::{Ai, Ask, Choice, Piece, Status, Which};
+use crate::ask::{Open, QuickAsk};
 use crate::codes;
 use crate::engines::{self, Job, MAX_ENGINES, Taken, TranslatorEngines};
 use crate::translator::{Engines, Rewrite, Translate, Translated, Translator};
@@ -228,5 +229,23 @@ impl TranslatorEngines for FakeTranslatorEngines {
             held.answers.push(request);
             Ok(waited)
         })
+    }
+}
+
+/// For tests of plugins that hand text to quick ask: it remembers what it was given.
+#[derive(Default)]
+pub struct FakeAsk(Mutex<Vec<Open>>);
+
+impl FakeAsk {
+    /// Every time quick ask was opened.
+    pub fn opened(&self) -> Vec<Open> {
+        lock(&self.0).clone()
+    }
+}
+
+impl QuickAsk for FakeAsk {
+    fn open(&self, _caller: Caller, request: Open) -> Answer<'_, ()> {
+        lock(&self.0).push(request);
+        Box::pin(async { Ok(()) })
     }
 }
