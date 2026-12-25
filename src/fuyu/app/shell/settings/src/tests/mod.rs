@@ -13,6 +13,7 @@ mod source;
 mod spec;
 mod startup;
 mod tray;
+mod trouble;
 mod window;
 
 use std::{

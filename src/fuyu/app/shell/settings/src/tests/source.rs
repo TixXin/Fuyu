@@ -1,4 +1,5 @@
 use std::{
+    collections::VecDeque,
     path::PathBuf,
     sync::{Arc, Mutex},
 };
@@ -13,7 +14,8 @@ use serde_json::{Value, json};
 
 use super::{entry, lock, setting, words};
 use crate::{
-    Act, Card, Command, Doing, Facts, MacSettings, Offer, Place, Proxy, Source, Tell, Watching,
+    Act, Answer, Card, Command, Doing, Facts, MacSettings, Offer, Place, Proxy, Reopen, Reporting,
+    Searching, Source, Step, Tell, Trouble, Watching,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -32,6 +34,9 @@ pub enum Said {
     Deputy(Option<String>),
     Hooks(String, String),
     Language(Language),
+    Search(Step),
+    Reopen(Reopen),
+    Copied(String),
 }
 
 #[derive(Default)]
@@ -49,6 +54,8 @@ pub struct Told {
     pub aside: Mutex<Option<PathBuf>>,
     pub place: Mutex<Option<Place>>,
     pub listener: Arc<Mutex<Option<Tell>>>,
+    pub answers: Mutex<VecDeque<Answer>>,
+    pub copies: Mutex<bool>,
 }
 
 struct Listening(Arc<Mutex<Option<Tell>>>);
@@ -123,6 +130,10 @@ pub fn facts() -> Facts {
         pages: vec![offer("first#a"), offer("first#b"), offer("second#c")],
         bar: vec![offer("first#bar")],
         proxy_password: Some(false),
+        trouble: Trouble {
+            is_running: true,
+            ..Trouble::default()
+        },
         ..Facts::default()
     }
 }
@@ -241,5 +252,29 @@ impl Source for Told {
     fn act(&self, plugin: &str, act: Act) -> Doing {
         let done = self.note(Said::Act(plugin.into(), act));
         Box::pin(async move { done })
+    }
+
+    fn search(&self, step: Step) -> Searching {
+        let done = self.note(Said::Search(step)).map(|()| {
+            let answer = lock(&self.answers).pop_front().unwrap_or(Answer::Looking);
+            let shown = &mut lock(&self.facts).trouble.step;
+            *shown = (answer == Answer::Looking).then(|| shown.unwrap_or_default() + 1);
+            answer
+        });
+        Box::pin(async move { done })
+    }
+
+    fn report(&self, touched: bool) -> Reporting {
+        let more = if touched { "\n@a/tea touched" } else { "" };
+        let report = format!("- Fuyu 0.5.0{more}");
+        Box::pin(async move { report })
+    }
+
+    fn copy_unrecorded(&self, text: &str) -> bool {
+        *lock(&self.copies) && self.note(Said::Copied(text.into())).is_ok()
+    }
+
+    fn reopen(&self, how: Reopen) -> Result<(), String> {
+        self.note(Said::Reopen(how))
     }
 }

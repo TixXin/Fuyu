@@ -8,8 +8,8 @@ use app_shell_core::{
     tray::TraySettings,
 };
 use app_shell_settings::{
-    Act, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Offer, Place, Proxy, ProxyMode,
-    Source, Tell, Watching,
+    Act, Answer, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Level, Offer, Place, Proxy,
+    ProxyMode, Reopen, Reporting, Safe, Searching, Source, Step, Tell, Trouble, Watching,
 };
 use fuyu_api::{Setting, SettingKind, Words};
 use fuyu_system_desktop::permission;
@@ -382,6 +382,14 @@ impl Source for Demo {
                 (permission::SCREEN_RECORDING, permission::State::Missing),
                 (permission::AUTOMATION, permission::State::Unknown),
             ],
+            trouble: Trouble {
+                safe: Some(Safe {
+                    level: Level::Official,
+                    crashed: true,
+                }),
+                is_running: true,
+                step: Some(2),
+            },
             entries: entries(),
             deputy: Deputy::default(),
             hooks: Vec::new(),
@@ -421,5 +429,21 @@ impl Source for Demo {
 
     fn act(&self, _: &str, _: Act) -> Doing {
         Box::pin(async { Ok(()) })
+    }
+
+    fn search(&self, _: Step) -> Searching {
+        Box::pin(async { Ok(Answer::Looking) })
+    }
+
+    fn report(&self, _: bool) -> Reporting {
+        Box::pin(async { "- Fuyu 0.5.0 on windows-x86_64\n- demo/timer 1.0.0 (Running)".into() })
+    }
+
+    fn copy_unrecorded(&self, _: &str) -> bool {
+        false
+    }
+
+    fn reopen(&self, _: Reopen) -> Result<(), String> {
+        Ok(())
     }
 }

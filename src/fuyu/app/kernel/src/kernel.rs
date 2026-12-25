@@ -168,6 +168,7 @@ impl Kernel {
             trail,
             ledger,
             records: AtomicBool::new(false),
+            started: Mutex::new(Which::All),
             hunting: tokio::sync::Mutex::default(),
             systems: Mutex::new(Systems::default()),
             ahead: Ahead::default(),
@@ -210,6 +211,7 @@ impl Kernel {
     }
 
     async fn start_all(&self, which: Which) {
+        *lock(&self.0.started) = which;
         self.0.finish_interrupted().await;
         self.0.put_back(None, Undo::UntilStopped).await;
         let trash = self.0.trash();

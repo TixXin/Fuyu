@@ -5,6 +5,7 @@ mod open;
 mod overview;
 mod plugins;
 mod proxy;
+mod trouble;
 mod turn;
 mod writes;
 
@@ -32,7 +33,7 @@ use gpui::{
 use crate::{
     AtLogin, Facts, MacSettings, Offer, Source, Watching, Word, commands, deputy, island, language,
     look, mac,
-    pages::{self, Now, OVERVIEW, PLUGIN_SETTINGS, Page},
+    pages::{self, Now, OVERVIEW, PLUGIN_SETTINGS, Page, TROUBLE},
     permissions,
     place::Place,
     proxy::{self as proxies, Draft, Proxy},
@@ -79,6 +80,7 @@ pub struct SettingsWindow {
     queue: Task<()>,
     asking: Task<()>,
     place: Option<Place>,
+    helping: trouble::Helping,
     handle: FocusHandle,
     scroll: ScrollHandle,
     pub(crate) form: Entity<Form>,
@@ -149,6 +151,7 @@ impl SettingsWindow {
             queue: Task::ready(()),
             asking: Task::ready(()),
             place: None,
+            helping: trouble::Helping::default(),
             handle: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             form,
@@ -202,9 +205,12 @@ impl SettingsWindow {
                     this.reload(window, cx);
                     return;
                 }
-                this.facts = facts;
+                let ran = mem::replace(&mut this.facts, facts).trouble.is_running;
                 this.tray_cards = tray_cards;
                 this.loaded = true;
+                if this.page == TROUBLE && ran != this.facts.trouble.is_running {
+                    this.read_report(window, cx);
+                }
                 this.read_kept();
                 this.rebuild(window, cx);
                 this.watch_permissions(window, cx);
@@ -267,6 +273,10 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) {
         self.send_typed(window, cx);
+        if page == TROUBLE && self.page != page {
+            self.helping = trouble::Helping::default();
+            self.read_report(window, cx);
+        }
         self.page = page;
         self.first = first;
         self.problem = None;

@@ -121,6 +121,9 @@ async fn what_is_copied_for_the_author_names_no_person_and_no_secret() {
     };
     let text = world.kernel.diagnostics(about).await;
     assert!(text.contains("open ~/x token=[REDACTED] failed"), "{text}");
+    let alone = about.without_plugins();
+    assert!(alone.contains("open ~/x token=[REDACTED] failed"), "{alone}");
+    assert!(alone.contains("not running") && !alone.contains("@a/echo"));
     assert!(text.contains("@a/echo") && text.contains("boom"));
     assert!(!text.contains("### @a/fine") && !text.contains("git"));
     let touched = app_kernel::About {

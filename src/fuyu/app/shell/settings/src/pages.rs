@@ -25,6 +25,7 @@ pub const TRAY: &str = "tray";
 pub const NETWORK: &str = "network";
 pub const GENERAL: &str = "general";
 pub const PERMISSIONS: &str = "permissions";
+pub const TROUBLE: &str = "trouble";
 
 pub struct Page {
     pub id: &'static str,
@@ -174,6 +175,12 @@ pub const GROUPS: &[Group] = &[
                 ),
             ),
             drawn(NETWORK, "globe", ("网络", "Network"), ("", "")),
+            drawn(
+                TROUBLE,
+                "life-buoy",
+                ("出问题时", "Troubleshooting"),
+                ("", ""),
+            ),
         ],
     },
 ];

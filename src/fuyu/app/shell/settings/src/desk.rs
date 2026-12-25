@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
-use app_kernel::{Kernel, Plugin, Preferences, Status, Why};
+use app_kernel::{About, Kernel, Plugin, Preferences, Status, Verdict, Why};
 use app_kit::{has_icon, icon::IconSource};
 use app_shell_core::{
     settings::{IslandSettings, Language, LookSettings},
@@ -14,7 +14,8 @@ use fuyu_system_desktop::permission::State;
 use serde_json::Value;
 
 use crate::{
-    Act, Card, Doing, Facts, Grants, LoginItem, MacSettings, Offer, Source, Store, Tell, Watching,
+    Act, Answer, Card, Doing, Facts, Grants, Helper, LoginItem, MacSettings, Offer, Reopen,
+    Reporting, Searching, Source, Step, Store, Tell, Trouble, Watching,
     commands::{Command, NotFree, not_free},
     island_keys, permissions,
     place::Place,
@@ -31,6 +32,7 @@ const WINDOW: &str = "settings-window";
 const BIGGEST_ICON: u64 = 1 << 20;
 const NOT_READY: &str = "the plugins are not running";
 const NO_LOGIN_ITEM: &str = "this copy cannot open at login";
+const NO_HELPER: &str = "this copy cannot reopen itself";
 const NO_PASSWORDS: &str = "there is nowhere to keep a password";
 const NO_GRANTS: &str = "this copy cannot open the system settings";
 
@@ -41,6 +43,7 @@ pub struct Desk {
     not_free: Mutex<Vec<NotFree>>,
     login: Mutex<Option<Arc<dyn LoginItem>>>,
     grants: Mutex<Option<Arc<dyn Grants>>>,
+    helper: Mutex<Option<Arc<dyn Helper>>>,
 }
 
 impl Desk {
@@ -52,6 +55,7 @@ impl Desk {
             not_free: Mutex::default(),
             login: Mutex::new(None),
             grants: Mutex::new(None),
+            helper: Mutex::new(None),
         }
     }
 
@@ -86,6 +90,15 @@ impl Desk {
         self.grants()
             .map(|grants| permissions::asked(grants.as_ref()))
             .unwrap_or_default()
+    }
+
+    pub fn helper_ready(&self, helper: Arc<dyn Helper>) {
+        *self.helper.lock().unwrap_or_else(PoisonError::into_inner) = Some(helper);
+    }
+
+    fn helper(&self) -> Option<Arc<dyn Helper>> {
+        let helper = self.helper.lock().unwrap_or_else(PoisonError::into_inner);
+        helper.clone()
     }
 
     pub fn keys_not_free(&self, all: Vec<NotFree>) {
@@ -304,11 +317,16 @@ impl Source for Desk {
         let proxy_password = self.password().map(|password| password.is_kept());
         let at_login = self.login().and_then(|item| item.now());
         let permissions = self.granted();
+        let safe = self.helper().and_then(|helper| helper.safe());
         let Ok(kernel) = self.kernel() else {
             return Facts {
                 proxy_password,
                 at_login,
                 permissions,
+                trouble: Trouble {
+                    safe,
+                    ..Trouble::default()
+                },
                 ..Facts::default()
             };
         };
@@ -333,6 +351,11 @@ impl Source for Desk {
             proxy_password,
             at_login,
             permissions,
+            trouble: Trouble {
+                safe,
+                is_running: true,
+                step: kernel.hunt().map(|hunt| hunt.step),
+            },
         }
     }
 
@@ -362,5 +385,51 @@ impl Source for Desk {
                 Act::Uninstall { keep_data } => kernel.uninstall(&plugin, keep_data).await,
             }
         })
+    }
+
+    fn search(&self, step: Step) -> Searching {
+        let kernel = self.kernel();
+        Box::pin(async move {
+            let kernel = kernel?;
+            let verdict = match step {
+                Step::Begin => return kernel.begin_hunt().await.map(|_| Answer::Looking),
+                Step::Stop => return kernel.end_hunt().await.map(|()| Answer::Stopped),
+                Step::StillThere => kernel.answer_hunt(true).await?,
+                Step::Gone => kernel.answer_hunt(false).await?,
+            };
+            Ok(match verdict {
+                Verdict::Again(_) => Answer::Looking,
+                Verdict::Found(plugin) => Answer::Found(plugin),
+                Verdict::NoPlugin => Answer::NoPlugin,
+            })
+        })
+    }
+
+    fn report(&self, touched: bool) -> Reporting {
+        let (kernel, helper) = (self.kernel().ok(), self.helper());
+        Box::pin(async move {
+            let version = helper.as_ref().map(|helper| helper.version());
+            let log = helper.map(|helper| helper.log());
+            let logs: Vec<&Path> = log.iter().map(PathBuf::as_path).collect();
+            let about = About {
+                version: version.as_deref().unwrap_or_default(),
+                logs: &logs,
+                touched,
+            };
+            match kernel {
+                Some(kernel) => kernel.diagnostics(about).await,
+                None => about.without_plugins(),
+            }
+        })
+    }
+
+    fn copy_unrecorded(&self, text: &str) -> bool {
+        self.helper()
+            .is_some_and(|helper| helper.copy_unrecorded(text))
+    }
+
+    fn reopen(&self, how: Reopen) -> Result<(), String> {
+        self.helper().ok_or(NO_HELPER)?.reopen(how);
+        Ok(())
     }
 }

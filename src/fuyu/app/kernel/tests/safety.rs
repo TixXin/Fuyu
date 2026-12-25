@@ -118,3 +118,34 @@ async fn official_plugins_go_back_to_the_version_before_only_once() {
     assert_eq!(version(&world), "1.9.0");
     assert_eq!(world.kernel.snapshots("@fuyu/list").len(), 2);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_search_answered_in_safe_mode_starts_nothing_until_the_next_usual_start() {
+    let world = World::new();
+    world.fakes.script("quiet", quiet);
+    for name in ["@a/one", "@a/two"] {
+        world.install(name, "quiet", "").await;
+        world.up(name).await;
+    }
+    let world = world.again_with(Which::Nothing).await;
+    world.kernel.begin_hunt().await.unwrap();
+    let Verdict::Again(hunt) = world.kernel.answer_hunt(false).await.unwrap() else {
+        panic!("two are left");
+    };
+    assert!(running(&world).is_empty());
+    let world = world.again().await;
+    let left = ["@a/one", "@a/two"].map(str::to_owned);
+    let left: Vec<String> = left
+        .into_iter()
+        .filter(|name| !hunt.paused.contains(name))
+        .collect();
+    assert_eq!(left.len(), 1);
+    world.up(&left[0]).await;
+    assert_eq!(running(&world), left);
+    let world = world.again_with(Which::Nothing).await;
+    world.kernel.end_hunt().await.unwrap();
+    assert!(world.kernel.hunt().is_none() && running(&world).is_empty());
+    let world = world.again().await;
+    world.up("@a/one").await;
+    world.up("@a/two").await;
+}

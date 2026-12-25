@@ -16,6 +16,7 @@ mod spec;
 mod startup;
 mod store;
 mod tray;
+mod trouble;
 mod window;
 mod words;
 
@@ -23,13 +24,16 @@ pub use commands::{Command, NoKeys, NotFree};
 pub use deputy::{Deputy, Hook};
 pub use desk::Desk;
 pub use mac::MacSettings;
-pub use pages::{PLUGIN_SETTINGS, TRAY, ids as pages};
+pub use pages::{PLUGIN_SETTINGS, TRAY, TROUBLE, ids as pages};
 pub use permissions::{Grants, Tell, Watching};
 pub use place::Place;
 pub use proxy::{Proxy, ProxyMode, ProxyPassword, ProxyRoute, ProxyScheme};
 pub use source::{Act, Card, Doing, Facts, Offer, Source};
 pub use startup::{AtLogin, LoginItem};
 pub use store::{Entry, Store};
+pub use trouble::{
+    Answer, Helper, Level, Reopen, Reporting, Safe, Searching, Step, Trouble,
+};
 pub use window::{
     CloseWindow, MinimizeWindow, OpenSettings, SettingsWindow, Target, ZoomWindow, open,
 };

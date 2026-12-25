@@ -2,8 +2,9 @@ use app_kit::Lang;
 use gpui::SharedString;
 
 use crate::{
-    pages::{self, CHANGED, Now, PLUGINS, Page},
+    pages::{self, CHANGED, Now, PLUGINS, Page, TROUBLE},
     spec::said,
+    trouble::BLOCKS,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -60,6 +61,23 @@ fn plugins(query: &Query, now: &Now) -> Vec<(bool, Hit)> {
     hits.collect()
 }
 
+fn blocks(query: &Query, lang: Lang) -> Vec<(bool, Hit)> {
+    let hits = BLOCKS.iter().filter_map(|(title, help)| {
+        let [zh, en] = [Lang::Zh, Lang::En].map(|lang| (title.text(lang), help.text(lang)));
+        query.is_in(&[zh.0, en.0, zh.1, en.1]).then(|| {
+            let hit = Hit {
+                page: TROUBLE,
+                field: None,
+                plugin: None,
+                title: title.shared(lang),
+                help: help.shared(lang),
+            };
+            (query.is_in(&[zh.0, en.0]), hit)
+        })
+    });
+    hits.collect()
+}
+
 fn fields(page: &'static Page, query: &Query, now: &Now) -> Vec<(bool, Hit)> {
     let there = Now {
         lang: other(now.lang),
@@ -111,6 +129,7 @@ pub fn look(query: &str, now: &Now) -> Vec<Hit> {
         match page.id {
             PLUGINS => hits.extend(plugins(&query, now)),
             CHANGED => {}
+            TROUBLE => hits.extend(blocks(&query, now.lang)),
             _ => hits.extend(fields(page, &query, now)),
         }
         hits.sort_by_key(|(by_title, _)| !by_title);

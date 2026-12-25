@@ -12,9 +12,8 @@ use gpui::SharedString;
 use serde_json::Value;
 
 use crate::{
-    AtLogin, Deputy, Entry, Hook, MacSettings, Tell, Watching, commands::Command, place::Place,
-    proxy::Proxy,
-    spec::said,
+    AtLogin, Deputy, Entry, Hook, MacSettings, Reopen, Reporting, Searching, Step, Tell, Trouble,
+    Watching, commands::Command, place::Place, proxy::Proxy, spec::said,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -67,6 +66,7 @@ pub struct Facts {
     pub proxy_password: Option<bool>,
     pub at_login: Option<AtLogin>,
     pub permissions: Vec<(&'static str, State)>,
+    pub trouble: Trouble,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,4 +132,12 @@ pub trait Source: Send + Sync + 'static {
     fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String>;
 
     fn act(&self, plugin: &str, act: Act) -> Doing;
+
+    fn search(&self, step: Step) -> Searching;
+
+    fn report(&self, touched: bool) -> Reporting;
+
+    fn copy_unrecorded(&self, text: &str) -> bool;
+
+    fn reopen(&self, how: Reopen) -> Result<(), String>;
 }

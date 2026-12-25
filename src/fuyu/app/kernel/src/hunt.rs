@@ -1,9 +1,9 @@
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    kernel::Kernel,
+    kernel::{Kernel, Which},
     lock,
     news::News,
     paper::{Loaded, Paper, Written},
@@ -99,7 +99,10 @@ impl Shared {
     async fn pause_only(self: &Arc<Self>, paused: &[String]) -> Result<(), String> {
         let (stop, resume) = {
             let mut book = lock(&self.book);
-            let next = paused.iter().cloned().collect();
+            let mut next: BTreeSet<String> = paused.iter().cloned().collect();
+            if *lock(&self.started) != Which::All {
+                next.extend(book.roster.paused.iter().cloned());
+            }
             let before = std::mem::replace(&mut book.roster.paused, next);
             let now = &book.roster.paused;
             let stop: Vec<Arc<str>> = now
