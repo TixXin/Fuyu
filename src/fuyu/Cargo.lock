@@ -1285,6 +1285,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "window-snap"
+version = "0.1.0"
+dependencies = [
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-capture",
+ "fuyu-system-desktop",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "windows-link"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
