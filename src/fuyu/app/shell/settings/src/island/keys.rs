@@ -19,8 +19,8 @@ pub const PARTS: &[Part] = &[
             row(
                 "arrow_keys",
                 (
-                    "方向键 / Tab 翻页和展开收起",
-                    "Arrow keys and Tab turn pages and open or close",
+                    "方向键翻页和展开收起",
+                    "Arrow keys turn pages and open or close",
                 ),
                 Kind::Toggle,
             )
