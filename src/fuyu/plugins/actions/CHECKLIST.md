@@ -81,7 +81,7 @@
 ## 还欠着
 
 - [x] 插件包按发布设置打出来不超过 1 MB（967,726 字节）
-- [ ] 它超过 600 KB，CI 的体积检查（`check-rust-crates.mjs --wasm`）要把它登记进大插件名单才过，还没登记
+- [x] 它超过 600 KB，已登记进大插件名单（`check-rust-crates.mjs` 的 `BIG_PLUGINS`，上限 1 MB）
 
 ## 旧代码的修复提交
 
