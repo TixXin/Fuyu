@@ -4,7 +4,7 @@ use fuyu_system_data::fs::{Stat, State};
 use fuyu_system_integration::shell::{Open, Reveal};
 use fuyu_system_machine::process::Run;
 
-use crate::model::{is_full, native};
+use crate::model::{is_full, native, on_network};
 use crate::tools::Services;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,14 +27,14 @@ pub async fn reveal(services: Services, path: String) -> Went {
     }
 }
 
-pub async fn open(services: Services, path: String, windows: bool, allowed: bool) -> Went {
+pub async fn open(services: Services, path: String, windows: bool, agreed: bool) -> Went {
     if !is_full(&path) {
         return Went::Gone;
     }
     match services.shell.open(Caller::default(), Open { target: path.clone() }).await {
         Ok(()) => Went::Opened,
         Err(failure) if failure.code == Failure::NOT_FOUND => Went::Gone,
-        Err(failure) if failure.code == Failure::BAD_PARAMS => start(services, path, windows, allowed).await,
+        Err(failure) if failure.code == Failure::BAD_PARAMS => start(services, path, windows, agreed).await,
         Err(failure) => Went::Failed(failure.message),
     }
 }
@@ -44,12 +44,13 @@ pub async fn launch(services: Services, path: String) -> Result<(), Failure> {
     services.process.run(Caller::default(), request).await.map(drop)
 }
 
-async fn start(services: Services, path: String, windows: bool, allowed: bool) -> Went {
+async fn start(services: Services, path: String, windows: bool, agreed: bool) -> Went {
     let there = services.fs.stat(Caller::default(), Stat { paths: vec![path.clone()] }).await.unwrap_or_default();
     if there.first().is_some_and(|status| status.state == State::Missing) {
         return Went::Gone;
     }
-    if !allowed {
+    let remote = on_network(&path) || there.first().is_some_and(|status| status.remote);
+    if remote && !agreed {
         return Went::Ask;
     }
     let program = if windows { "explorer.exe" } else { "open" };

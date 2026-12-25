@@ -286,6 +286,30 @@ fn a_program_on_a_share_is_started_only_when_chosen_again() {
 }
 
 #[test]
+fn on_a_mac_a_program_on_a_mounted_share_or_a_link_to_one_is_started_only_when_chosen_again() {
+    for chosen in ["/Volumes/Team/Tool.app", "/Users/t/Desktop/Tool.app"] {
+        let world = World::mac();
+        world.shell.refuse(&[".app"]);
+        world.file("/Volumes/Team/Tool.app/Contents/Info.plist");
+        world.fs.on_network("/Volumes/Team");
+        world.fs.link("/Users/t/Desktop/Tool.app", "/Volumes/Team/Tool.app");
+        world.process.set_output("mdfind", Output { code: Some(0), stdout: format!("{chosen}\n"), ..Output::default() });
+        world.process.set_output("open", printed(&[]));
+        let mut fake = world.fake().system("macos").start();
+        fake.show(&page());
+        fake.type_into(&page(), "q", "tool");
+        let started = || world.process.runs().iter().filter(|run| run.program == "open").count();
+        fake.tap(&page(), chosen);
+        assert_eq!(started(), 0, "{chosen}");
+        assert!(fake.texts(&page()).join("\n").contains("网络位置上"), "{chosen}");
+        fake.tap(&page(), chosen);
+        assert_eq!(started(), 1, "{chosen}");
+        fake.tap(&page(), chosen);
+        assert_eq!(started(), 2, "{chosen}");
+    }
+}
+
+#[test]
 fn opening_folds_the_island_and_showing_in_the_folder_does_too() {
     for collapse in [true, false] {
         let world = World::windows();

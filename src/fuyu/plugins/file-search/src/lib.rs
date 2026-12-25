@@ -17,7 +17,7 @@ use fuyu_system_integration::shell::{Open, ShellIntegrationV1};
 use serde::{Deserialize, Serialize};
 
 use crate::find::{Ask, Found, Scope, Status, search};
-use crate::model::{Hit, key, on_network, RECENT, item_id, normalize_query};
+use crate::model::{Hit, key, RECENT, item_id, normalize_query};
 use crate::open::Went;
 use crate::stop::Halt;
 use crate::tools::{Services, Tools, Wanted};
@@ -209,8 +209,8 @@ impl FileSearch {
         self.opened.truncate(RECENT);
     }
 
-    fn may_start(&self, path: &str) -> bool {
-        !on_network(path) || self.network.contains(&key(path)) || self.confirm.as_deref() == Some(path)
+    fn agreed(&self, path: &str) -> bool {
+        self.network.contains(&key(path)) || self.confirm.as_deref() == Some(path)
     }
 
     fn forget(&mut self, path: &str) {
@@ -230,8 +230,8 @@ impl FileSearch {
         match reveal {
             true => cx.run(open::reveal(services, path), then),
             false => {
-                let (windows, allowed) = (cx.system() != "macos", self.may_start(&path));
-                cx.run(open::open(services, path, windows, allowed), then)
+                let (windows, agreed) = (cx.system() != "macos", self.agreed(&path));
+                cx.run(open::open(services, path, windows, agreed), then)
             }
         }
     }
@@ -298,8 +298,8 @@ impl FileSearch {
             false => run.item,
         };
         let (id, of) = (run.run, path.clone());
-        let (windows, allowed) = (cx.system() != "macos", self.may_start(&path));
-        cx.run(open::open(Services::of(cx), path, windows, allowed), move |went| Act::Ran(id, of, went));
+        let (windows, agreed) = (cx.system() != "macos", self.agreed(&path));
+        cx.run(open::open(Services::of(cx), path, windows, agreed), move |went| Act::Ran(id, of, went));
     }
 
     fn ran(&mut self, run: u64, path: &str, went: Went, cx: &mut Cx<Act>) {
