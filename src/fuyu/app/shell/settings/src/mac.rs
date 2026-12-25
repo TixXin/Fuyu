@@ -11,6 +11,8 @@ use crate::row::{Choice, Say, say};
 pub const PREFIX: &str = "mac/";
 const HOVER_HAPTIC: &str = "hover_haptic";
 const HOVER_HAPTIC_STRENGTH: &str = "hover_haptic_strength";
+const SPACE_SWEEP: &str = "space_sweep";
+const SPACE_NUMBER: &str = "space_number";
 
 const STRENGTHS: [(Strength, Choice); 3] = [
     (Strength::Light, ("light", "轻", "Light")),
@@ -18,11 +20,35 @@ const STRENGTHS: [(Strength, Choice); 3] = [
     (Strength::Strong, ("strong", "重", "Strong")),
 ];
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+const fn default_on_mac() -> bool {
+    cfg!(target_os = "macos")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MacSettings {
     pub hover_haptic: bool,
     pub hover_haptic_strength: Strength,
+    pub space_sweep: bool,
+    pub space_number: bool,
+}
+
+impl MacSettings {
+    #[must_use]
+    pub const fn for_system(is_mac: bool) -> Self {
+        Self {
+            hover_haptic: false,
+            hover_haptic_strength: Strength::Light,
+            space_sweep: is_mac,
+            space_number: is_mac,
+        }
+    }
+}
+
+impl Default for MacSettings {
+    fn default() -> Self {
+        Self::for_system(default_on_mac())
+    }
 }
 
 fn key(name: &str) -> SharedString {
@@ -50,6 +76,38 @@ fn field(
     Field::new(key(name), say(title, lang), control)
         .help(say(help, lang))
         .default(usual)
+}
+
+fn bar(now: &MacSettings, lang: Lang) -> Section {
+    let fields = vec![
+        field(
+            SPACE_SWEEP,
+            ("切换桌面时刘海扫光", "Notch light sweep on desktop switch"),
+            (
+                "收起的岛贴在真刘海上时，往右切桌面一道光从左扫到右，往左切反过来；开启减弱动态效果时不扫光",
+                "Sends a light streak around the real camera notch when switching desktops while collapsed: left to right when moving right, and reversed when moving left; skipped when Reduce motion is on",
+            ),
+            Control::Toggle(now.space_sweep),
+            Value::Flag(true),
+            lang,
+        ),
+        field(
+            SPACE_NUMBER,
+            ("切换桌面时显示是第几个", "Show the desktop number on switch"),
+            (
+                "收起的岛在真刘海下面多出一行，短暂显示「桌面 2」；只有一个桌面或切到全屏程序时不显示",
+                "Drops a row below the real notch on the collapsed island briefly showing \"Desktop 2\"; skipped with a single desktop or for a full-screen app",
+            ),
+            Control::Toggle(now.space_number),
+            Value::Flag(true),
+            lang,
+        ),
+    ];
+    Section {
+        title: say(("切换桌面", "Switching desktops"), lang),
+        hint: SharedString::default(),
+        fields,
+    }
 }
 
 fn motion(now: &MacSettings, lang: Lang) -> Section {
@@ -89,6 +147,7 @@ pub fn sections(page: &str, now: &MacSettings, is_mac: bool, lang: Lang) -> Vec<
         return Vec::new();
     }
     match page {
+        "bar" => vec![bar(now, lang)],
         "motion" => vec![motion(now, lang)],
         _ => Vec::new(),
     }
@@ -106,6 +165,14 @@ pub fn store(settings: &mut MacSettings, key: &str, value: &Value) -> bool {
                 return false;
             };
             settings.hover_haptic_strength = *picked;
+            true
+        }
+        (Some(SPACE_SWEEP), Value::Flag(on)) => {
+            settings.space_sweep = *on;
+            true
+        }
+        (Some(SPACE_NUMBER), Value::Flag(on)) => {
+            settings.space_number = *on;
             true
         }
         _ => false,

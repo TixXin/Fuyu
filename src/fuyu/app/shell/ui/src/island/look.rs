@@ -117,7 +117,7 @@ impl Island {
     }
 
     fn keep_moving(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.moving(now(cx)) {
+        if self.moving(now(cx), cx) {
             cx.on_next_frame(window, |_, _, cx| cx.notify());
         } else if self.face != Face::Card {
             self.leaving = None;
@@ -138,8 +138,14 @@ impl Island {
 
     fn frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (Frame, Option<Notice>) {
         let theme = Self::theme(cx);
+        #[cfg(target_os = "macos")]
+        self.step_mac(cx);
         self.step_line(cx);
-        let measured = self.lines.measured(&theme, window, cx);
+        #[cfg(target_os = "macos")]
+        let space_measured = self.mac_space_measured(&theme, window, cx);
+        #[cfg(not(target_os = "macos"))]
+        let space_measured: Option<(gpui::SharedString, f64)> = None;
+        let measured = space_measured.or_else(|| self.lines.measured(&theme, window, cx));
         let line = measured.as_ref().map(|(measure, natural)| LineSize {
             measure,
             natural: *natural,
@@ -201,13 +207,17 @@ impl Render for Island {
                 .child(inside)
         };
         let collapsed = (frame.collapsed > 0.0).then(|| {
+            #[cfg(target_os = "macos")]
+            let space_line = self.draw_mac_space_row(&theme);
+            #[cfg(not(target_os = "macos"))]
+            let space_line: Option<AnyElement> = None;
             let bar = Bar {
                 trail: &self.trail,
                 plan: &self.plan,
                 settings: &self.settings,
                 height: self.bar_height(),
                 notch: self.lines.notch(),
-                line: self.draw_line(&theme, window, cx),
+                line: space_line.or_else(|| self.draw_line(&theme, window, cx)),
                 buttons: &self.aiming.buttons,
             };
             let inside = bar.draw(&theme, cx);
@@ -228,6 +238,10 @@ impl Render for Island {
                 _ => None,
             })
             .flatten();
+        #[cfg(target_os = "macos")]
+        let sweep = self.draw_mac_sweep(&theme, (shape.width, shape.height), cx);
+        #[cfg(not(target_os = "macos"))]
+        let sweep: Option<AnyElement> = None;
         let island = div()
             .id("island")
             .role(Role::Group)
@@ -258,6 +272,7 @@ impl Render for Island {
                     .on_aux_click(cx.listener(Self::island_aux_clicked))
             }))
             .children(collapsed)
+            .children(sweep)
             .when(self.files.is_ringed(), |made| {
                 made.child(ring(
                     &theme,

@@ -9,7 +9,7 @@ mod order;
 mod panel;
 mod screens;
 mod signals;
-mod space;
+pub mod space;
 mod taskbar;
 mod window;
 

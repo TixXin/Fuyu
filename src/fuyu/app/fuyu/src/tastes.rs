@@ -258,6 +258,8 @@ mod tests {
         let chosen = app_shell_settings::MacSettings {
             hover_haptic: true,
             hover_haptic_strength: Strength::Strong,
+            space_sweep: false,
+            space_number: false,
         };
         app_shell_settings::Source::set_mac(&app_shell_settings::Desk::new(tastes.kept()), &chosen).unwrap();
         assert!(matches!(inbox.try_recv(), Ok(Event::Mac)));

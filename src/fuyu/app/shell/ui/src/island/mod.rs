@@ -11,7 +11,7 @@ mod layer;
 mod lines;
 mod look;
 #[cfg(target_os = "macos")]
-mod mac;
+pub(crate) mod mac;
 mod more;
 mod reading;
 mod said;
@@ -415,8 +415,16 @@ impl Island {
         }
     }
 
-    fn moving(&self, now: f64) -> bool {
-        self.lines.is_fading()
+    fn moving(&self, now: f64, cx: &App) -> bool {
+        #[cfg(target_os = "macos")]
+        let mac_moves = self.mac_is_moving(cx);
+        #[cfg(not(target_os = "macos"))]
+        let mac_moves = {
+            let _ = cx;
+            false
+        };
+        mac_moves
+            || self.lines.is_fading()
             || self.dim.is_fading()
             || self.morph.as_ref().is_some_and(|morph| !morph.done(now))
     }

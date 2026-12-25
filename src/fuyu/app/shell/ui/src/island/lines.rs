@@ -283,7 +283,11 @@ impl Island {
     }
 
     pub(super) fn row_height(&self) -> f64 {
-        if self.lines.notch.is_some() && self.lines.drawn.is_some() {
+        #[cfg(target_os = "macos")]
+        let has_space = self.has_mac_space_row();
+        #[cfg(not(target_os = "macos"))]
+        let has_space = false;
+        if self.lines.notch.is_some() && (has_space || self.lines.drawn.is_some()) {
             NOTCH_DROP_HEIGHT
         } else {
             0.0

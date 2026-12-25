@@ -154,8 +154,8 @@ impl Signals {
                 watch(&usual, NSApplicationWillTerminateNotification, Moment::SessionOver),
                 watch(&shared, NSWorkspaceDidWakeNotification, Moment::Resumed),
                 Watch::on(&shared, NSWorkspaceActiveSpaceDidChangeNotification, None, move || {
-                    space_told(Moment::SpaceChanged);
                     space_told(Moment::FrontChanged);
+                    space_told(Moment::SpaceChanged);
                 }),
                 watch(&shared, NSWorkspaceDidActivateApplicationNotification, Moment::FrontChanged),
                 watch(&shared, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, Moment::ComfortChanged),

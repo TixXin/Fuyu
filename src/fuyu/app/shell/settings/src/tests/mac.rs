@@ -6,16 +6,20 @@ use app_shell_core::{
     open::haptic::Strength,
     settings::{IslandSettings, Language, LookSettings},
 };
-use gpui::{Role, TestAppContext};
+#[cfg(target_os = "macos")]
+use gpui::{Role, TestAppContext, px, size};
 
+#[cfg(target_os = "macos")]
 use super::{
     lock,
-    source::{Said, Told, facts},
     window::{has, press, show, wait},
 };
+use super::source::{Said, Told, facts};
+#[cfg(target_os = "macos")]
+use crate::{Target, pages::CHANGED};
 use crate::{
-    Desk, Facts, MacSettings, Source, Target, mac,
-    pages::{self, CHANGED, Now},
+    Desk, Facts, MacSettings, Source, mac,
+    pages::{self, Now},
     proxy::{Draft, Proxy},
 };
 
@@ -89,6 +93,7 @@ fn mac_settings_round_trip_through_the_desk_and_test_source() {
     let changed = MacSettings {
         hover_haptic: true,
         hover_haptic_strength: Strength::Strong,
+        ..MacSettings::default()
     };
     desk.set_mac(&changed).expect("saved");
     assert_eq!(desk.mac(), (changed, None));
@@ -121,6 +126,7 @@ fn hover_haptic_rows_show_and_search_only_on_mac() {
     let on = MacSettings {
         hover_haptic: true,
         hover_haptic_strength: Strength::Medium,
+        ..MacSettings::default()
     };
     let mac_on = fixture.now(&on, true, Lang::En);
     let fields_on: Vec<_> = motion
@@ -192,10 +198,137 @@ fn turning_on_hover_haptic_reveals_its_strength_and_lists_both_as_changed(
         MacSettings {
             hover_haptic: true,
             hover_haptic_strength: Strength::Strong,
+            ..MacSettings::default()
         }
     );
     press(cx, Role::Tab, "Changed by me");
-    let _ = CHANGED;
+    assert_eq!(shown.read_with(cx, |shown, _| shown.page()), CHANGED);
     assert!(has(cx, "Trackpad haptic on island hover"));
     assert!(has(cx, "Haptic strength"));
+}
+
+#[test]
+fn corrupted_or_unknown_mac_fields_fall_back_individually_without_losing_valid_ones() {
+    let read = |name: &str, part: &str| {
+        let folder = Folder::new(name);
+        let path = folder.0.join("settings.json");
+        std::fs::write(&path, format!(r#"{{"mac":{part}}}"#)).expect("seed");
+        let (kept, trouble) = Preferences::open(path);
+        assert_eq!(trouble, None);
+        Desk::new(kept).mac()
+    };
+    let usual = MacSettings::default();
+
+    let (bad_strength, trouble) = read(
+        "mac-bad-strength",
+        r#"{"hover_haptic":true,"hover_haptic_strength":"heavy"}"#,
+    );
+    assert_eq!(
+        bad_strength,
+        MacSettings {
+            hover_haptic: true,
+            ..usual
+        }
+    );
+    assert_eq!(trouble.as_deref(), Some("mac: hover_haptic_strength"));
+
+    let (bad_number, trouble) = read(
+        "mac-bad-number",
+        r#"{"space_sweep":false,"space_number":"yes"}"#,
+    );
+    assert_eq!(
+        bad_number,
+        MacSettings {
+            space_sweep: false,
+            ..usual
+        }
+    );
+    assert_eq!(trouble.as_deref(), Some("mac: space_number"));
+
+    let (bad_flags, trouble) = read(
+        "mac-bad-flags",
+        r#"{"hover_haptic":"yes","hover_haptic_strength":"strong","space_sweep":null,"extra":1}"#,
+    );
+    assert_eq!(
+        bad_flags,
+        MacSettings {
+            hover_haptic_strength: Strength::Strong,
+            ..usual
+        }
+    );
+    assert!(trouble.is_some());
+
+    let (odd, trouble) = read("mac-not-an-object", "123");
+    assert_eq!(odd, usual);
+    assert!(trouble.is_some());
+}
+
+#[test]
+fn space_switch_settings_default_on_for_mac_off_elsewhere_and_show_only_on_mac() {
+    let mac_default = MacSettings::for_system(true);
+    assert!(mac_default.space_sweep && mac_default.space_number);
+    let other_default = MacSettings::for_system(false);
+    assert!(!other_default.space_sweep && !other_default.space_number);
+
+    let parsed: MacSettings = serde_json::from_str(r#"{"hover_haptic":true}"#).expect("json");
+    assert_eq!(parsed.space_sweep, cfg!(target_os = "macos"));
+    assert_eq!(parsed.space_number, cfg!(target_os = "macos"));
+
+    let fixture = Fixture::new();
+    let bar = pages::find("bar").expect("bar page");
+    let mac_now = fixture.now(&mac_default, true, Lang::En);
+    let fields: Vec<_> = bar
+        .sections(&mac_now)
+        .into_iter()
+        .flat_map(|section| section.fields)
+        .collect();
+    assert!(fields.iter().any(|field| field.key == "mac/space_sweep"));
+    assert!(fields.iter().any(|field| field.key == "mac/space_number"));
+    for field in fields.iter().filter(|field| field.key.starts_with(mac::PREFIX)) {
+        assert!(field.title.is_ascii() && field.help.is_ascii(), "{}", field.key);
+    }
+    let mac_zh = fixture.now(&mac_default, true, Lang::Zh);
+    for field in bar
+        .sections(&mac_zh)
+        .into_iter()
+        .flat_map(|section| section.fields)
+        .filter(|field| field.key.starts_with(mac::PREFIX))
+    {
+        assert!(!field.title.is_ascii() && !field.help.is_ascii(), "{}", field.key);
+    }
+
+    let win_now = fixture.now(&mac_default, false, Lang::En);
+    let win_fields: Vec<_> = bar
+        .sections(&win_now)
+        .into_iter()
+        .flat_map(|section| section.fields)
+        .collect();
+    assert!(
+        !win_fields
+            .iter()
+            .any(|field| field.key.starts_with(mac::PREFIX))
+    );
+
+    let mut stored = mac_default;
+    assert!(mac::store(&mut stored, "mac/space_sweep", &Value::Flag(false)));
+    assert!(mac::store(&mut stored, "mac/space_number", &Value::Flag(false)));
+    assert!(!stored.space_sweep && !stored.space_number);
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn closed_island_page_exposes_and_searches_desktop_switch_toggles(cx: &mut TestAppContext) {
+    let (told, shown, cx) = show(cx, Target::Page("bar"), 980.0);
+    cx.simulate_resize(size(px(980.0), px(1400.0)));
+    assert!(has(cx, "Notch light sweep on desktop switch"));
+    assert!(has(cx, "Show the desktop number on switch"));
+    cx.simulate_keystrokes("secondary-f");
+    cx.simulate_input("切换桌面");
+    wait(cx);
+    assert!(!shown.read_with(cx, |shown, _| shown.hits.is_empty()));
+    cx.simulate_keystrokes("escape");
+    press(cx, Role::Switch, "Notch light sweep on desktop switch");
+    press(cx, Role::Switch, "Show the desktop number on switch");
+    assert!(!lock(&told.mac).space_sweep);
+    assert!(!lock(&told.mac).space_number);
 }

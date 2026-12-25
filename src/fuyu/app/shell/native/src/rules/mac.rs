@@ -333,5 +333,88 @@ impl HapticStrength {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpaceEntry {
+    pub id: i64,
+    pub user: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DisplaySpaces {
+    pub display: String,
+    pub current: i64,
+    pub spaces: Vec<SpaceEntry>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpaceDirection {
+    Left,
+    Right,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpaceSwitch {
+    pub direction: Option<SpaceDirection>,
+    pub desktop: Option<u32>,
+    pub desktops: u32,
+}
+
+fn space_index(list: &DisplaySpaces, id: i64) -> Option<usize> {
+    list.spaces.iter().position(|space| space.id == id)
+}
+
+#[must_use]
+pub fn switch_between(before: Option<&DisplaySpaces>, after: &DisplaySpaces) -> Option<SpaceSwitch> {
+    let before = before?;
+    if before.current == after.current {
+        return None;
+    }
+    let direction = space_index(after, before.current)
+        .zip(space_index(after, after.current))
+        .and_then(|(from, to)| match to.cmp(&from) {
+            std::cmp::Ordering::Greater => Some(SpaceDirection::Right),
+            std::cmp::Ordering::Less => Some(SpaceDirection::Left),
+            std::cmp::Ordering::Equal => None,
+        });
+    let users: Vec<i64> = after
+        .spaces
+        .iter()
+        .filter(|space| space.user)
+        .map(|space| space.id)
+        .collect();
+    let desktop = users
+        .iter()
+        .position(|&id| id == after.current)
+        .and_then(|index| u32::try_from(index + 1).ok());
+    Some(SpaceSwitch {
+        direction,
+        desktop,
+        desktops: u32::try_from(users.len()).unwrap_or(u32::MAX),
+    })
+}
+
+#[must_use]
+pub fn pick_display_spaces<'a>(
+    list: &'a [DisplaySpaces],
+    display: Option<&str>,
+) -> Option<&'a DisplaySpaces> {
+    display
+        .and_then(|name| {
+            list.iter()
+                .find(|entry| entry.display == name || entry.display.eq_ignore_ascii_case(name))
+        })
+        .or_else(|| (list.len() == 1).then(|| &list[0]))
+}
+
+#[must_use]
+pub fn space_switched(
+    before: &[DisplaySpaces],
+    after: &[DisplaySpaces],
+    display: Option<&str>,
+) -> Option<SpaceSwitch> {
+    let shown = pick_display_spaces(after, display)?;
+    switch_between(pick_display_spaces(before, Some(&shown.display)), shown)
+}
+
 #[cfg(test)]
 mod tests;

@@ -315,3 +315,134 @@ fn haptic_strengths_map_to_appkit_alignment_generic_and_level_change_patterns() 
     assert_eq!(HapticStrength::Medium.pattern_id(), 0);
     assert_eq!(HapticStrength::Strong.pattern_id(), 2);
 }
+
+fn display_spaces(name: &str, current: i64, spaces: &[(i64, bool)]) -> DisplaySpaces {
+    DisplaySpaces {
+        display: name.to_owned(),
+        current,
+        spaces: spaces
+            .iter()
+            .map(|&(id, user)| SpaceEntry { id, user })
+            .collect(),
+    }
+}
+
+const ROW: [(i64, bool); 4] = [(1, true), (2, true), (9, false), (3, true)];
+
+#[test]
+fn moving_along_spaces_computes_direction_and_ordinary_desktop_number() {
+    let right = switch_between(
+        Some(&display_spaces("A", 1, &ROW)),
+        &display_spaces("A", 2, &ROW),
+    );
+    assert_eq!(
+        right,
+        Some(SpaceSwitch {
+            direction: Some(SpaceDirection::Right),
+            desktop: Some(2),
+            desktops: 3,
+        })
+    );
+
+    let left = switch_between(
+        Some(&display_spaces("A", 3, &ROW)),
+        &display_spaces("A", 2, &ROW),
+    );
+    assert_eq!(
+        left,
+        Some(SpaceSwitch {
+            direction: Some(SpaceDirection::Left),
+            desktop: Some(2),
+            desktops: 3,
+        })
+    );
+
+    let jump = switch_between(
+        Some(&display_spaces("A", 2, &ROW)),
+        &display_spaces("A", 3, &ROW),
+    );
+    assert_eq!(
+        jump,
+        Some(SpaceSwitch {
+            direction: Some(SpaceDirection::Right),
+            desktop: Some(3),
+            desktops: 3,
+        })
+    );
+}
+
+#[test]
+fn fullscreen_closed_and_unchanged_spaces_report_expected_switch_facts() {
+    let into_full = switch_between(
+        Some(&display_spaces("A", 2, &ROW)),
+        &display_spaces("A", 9, &ROW),
+    );
+    assert_eq!(
+        into_full,
+        Some(SpaceSwitch {
+            direction: Some(SpaceDirection::Right),
+            desktop: None,
+            desktops: 3,
+        })
+    );
+
+    let after_close = [(1, true), (2, true)];
+    let closed = switch_between(
+        Some(&display_spaces("A", 9, &ROW)),
+        &display_spaces("A", 2, &after_close),
+    );
+    assert_eq!(
+        closed,
+        Some(SpaceSwitch {
+            direction: None,
+            desktop: Some(2),
+            desktops: 2,
+        })
+    );
+
+    assert_eq!(
+        switch_between(
+            Some(&display_spaces("A", 2, &ROW)),
+            &display_spaces("A", 2, &ROW)
+        ),
+        None
+    );
+    assert_eq!(switch_between(None, &display_spaces("A", 2, &ROW)), None);
+}
+
+#[test]
+fn multi_display_space_switch_tracks_only_the_island_display() {
+    let before = vec![
+        display_spaces("UUID-A", 1, &ROW),
+        display_spaces("UUID-B", 10, &[(10, true), (11, true)]),
+    ];
+    let other_moved = vec![
+        display_spaces("UUID-A", 1, &ROW),
+        display_spaces("UUID-B", 11, &[(10, true), (11, true)]),
+    ];
+    assert_eq!(space_switched(&before, &other_moved, Some("uuid-a")), None);
+    assert_eq!(
+        space_switched(&before, &other_moved, Some("UUID-B")),
+        Some(SpaceSwitch {
+            direction: Some(SpaceDirection::Right),
+            desktop: Some(2),
+            desktops: 2,
+        })
+    );
+    assert_eq!(pick_display_spaces(&before, Some("UUID-C")), None);
+
+    let single_before = vec![display_spaces("Main", 1, &ROW)];
+    let single_after = vec![display_spaces("Main", 2, &ROW)];
+    assert_eq!(
+        space_switched(&single_before, &single_after, Some("other-id")),
+        Some(SpaceSwitch {
+            direction: Some(SpaceDirection::Right),
+            desktop: Some(2),
+            desktops: 3,
+        })
+    );
+    assert_eq!(
+        pick_display_spaces(&single_after, None).map(|entry| entry.current),
+        Some(2)
+    );
+}

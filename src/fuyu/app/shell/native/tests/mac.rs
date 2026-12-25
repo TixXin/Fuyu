@@ -18,7 +18,8 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSApplicationActivationPolicy, NSBackingStoreType, NSColorSpace, NSEvent, NSPanel, NSPopUpMenuWindowLevel, NSResponder, NSScreen, NSView, NSWindow,
-    NSWindowDidChangeBackingPropertiesNotification, NSWindowStyleMask, NSWorkspace, NSWorkspaceWillPowerOffNotification,
+    NSWindowDidChangeBackingPropertiesNotification, NSWindowStyleMask, NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification,
+    NSWorkspaceWillPowerOffNotification,
 };
 use objc2_foundation::{NSNotificationCenter, NSPoint, NSRect, NSSize};
 use objc2_quartz_core::CALayer;
@@ -291,11 +292,21 @@ fn a_log_out_that_was_only_asked_for_ends_nothing() {
     assert_eq!(*heard.borrow(), [Moment::SessionEnding]);
 }
 
+fn a_space_change_tells_front_before_space() {
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let ears = Rc::clone(&heard);
+    let signals = Signals::listen(Rc::new(move |moment| ears.borrow_mut().push(moment))).expect("this is the main thread");
+    let center = NSWorkspace::sharedWorkspace().notificationCenter();
+    unsafe { center.postNotificationName_object(NSWorkspaceActiveSpaceDidChangeNotification, None) };
+    drop(signals);
+    assert_eq!(*heard.borrow(), [Moment::FrontChanged, Moment::SpaceChanged]);
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn main() -> i32 {
     keyboard::application().setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
     stand_in_for_the_user();
-    let tests: [(&str, fn()); 22] = [
+    let tests: [(&str, fn()); 23] = [
         ("pop_ups_and_pins_stay_on_their_own_level", pop_ups_and_pins_stay_on_their_own_level),
         ("a_panel_beside_the_menu_bar_is_not_pushed_below_it", a_panel_beside_the_menu_bar_is_not_pushed_below_it),
         ("a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen", a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen),
@@ -317,6 +328,7 @@ extern "C" fn main() -> i32 {
         ("the_system_panel_about_fuyu_gets_its_name_and_version", menu::the_system_panel_about_fuyu_gets_its_name_and_version),
         ("the_last_menu_lists_the_windows_in_any_language", menu::the_last_menu_lists_the_windows_in_any_language),
         ("a_log_out_that_was_only_asked_for_ends_nothing", a_log_out_that_was_only_asked_for_ends_nothing),
+        ("a_space_change_tells_front_before_space", a_space_change_tells_front_before_space),
         ("perform_on_sends_appkit_patterns_and_ignores_plain_objects", haptic::perform_on_sends_appkit_patterns_and_ignores_plain_objects),
     ];
     println!("\nrunning {} tests", tests.len());

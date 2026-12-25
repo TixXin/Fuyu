@@ -125,6 +125,8 @@ struct Front {
     tastes: Tastes,
     #[cfg(target_os = "macos")]
     mac: Cell<app_shell_settings::MacSettings>,
+    #[cfg(target_os = "macos")]
+    spaces: app_shell_native::space::Spaces,
     settings: Settings,
     plugins: Rc<Bridge>,
     offers: RefCell<Offers>,
@@ -521,7 +523,23 @@ impl Front {
             Moment::ComfortChanged => cx.update(|cx| self.redress(cx)),
             Moment::SessionEnding => log::info!("the session is about to end"),
             Moment::SessionStays => log::info!("the session goes on"),
-            Moment::AskedToClose | Moment::SessionOver | Moment::Activated | Moment::Deactivated | Moment::SpaceChanged => {}
+            #[cfg(target_os = "macos")]
+            Moment::SpaceChanged => self.space_changed(cx),
+            #[cfg(not(target_os = "macos"))]
+            Moment::SpaceChanged => {}
+            Moment::AskedToClose | Moment::SessionOver | Moment::Activated | Moment::Deactivated => {}
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn space_changed(&self, cx: &mut AsyncApp) {
+        let area = self
+            .island
+            .update(cx, |island, _, _| island.panel_area())
+            .ok()
+            .flatten();
+        if let Some(switched) = self.spaces.switched(area) {
+            drop(self.island.update(cx, |island, _, cx| island.space_switched(switched, cx)));
         }
     }
 }
@@ -735,6 +753,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         tastes,
         #[cfg(target_os = "macos")]
         mac: Cell::new(initial_mac),
+        #[cfg(target_os = "macos")]
+        spaces: app_shell_native::space::Spaces::now(),
         settings,
         plugins: bridge,
         offers: RefCell::default(),
@@ -783,7 +803,10 @@ fn tap_trackpad(strength: app_shell_core::open::haptic::Strength) {
 #[cfg(target_os = "macos")]
 fn apply_mac(island: WindowHandle<Island>, mac: app_shell_settings::MacSettings, cx: &mut AsyncApp) {
     let haptic = mac.hover_haptic.then_some(mac.hover_haptic_strength);
-    drop(island.update(cx, |island, _, _| island.set_hover_haptic(haptic)));
+    drop(island.update(cx, |island, _, cx| {
+        island.set_hover_haptic(haptic);
+        island.set_space_switch(mac.space_sweep, mac.space_number, cx);
+    }));
 }
 
 #[cfg(target_os = "macos")]
