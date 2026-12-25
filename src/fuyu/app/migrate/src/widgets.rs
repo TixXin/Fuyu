@@ -1,6 +1,7 @@
 pub fn owner(old: &str) -> Option<(&'static str, &'static str)> {
     match old {
         "actions" => Some(("@fuyu/actions", "picked")),
+        "clipboard-recent" => Some(("@fuyu/clipboard-history", "recent")),
         "launcher" => Some(("@fuyu/launcher", "quick")),
         "lyrics" => Some(("@fuyu/lyrics", "lines")),
         "music" => Some(("@fuyu/music", "now")),
