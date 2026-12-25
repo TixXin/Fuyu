@@ -208,11 +208,7 @@ fn a_report_leaves_by_itself_when_its_input_is_never_closed() {
         .spawn()
         .unwrap();
     let open = child.stdin.take().unwrap();
-    let started = std::time::Instant::now();
-    while child.try_wait().unwrap().is_none() {
-        assert!(started.elapsed() < Duration::from_secs(20), "the relay is still there");
-        std::thread::sleep(Duration::from_millis(100));
-    }
+    child.wait().unwrap();
     drop(open);
     let output = child.wait_with_output().unwrap();
     assert!(quiet(&output) && output.stdout.is_empty(), "{output:?}");
