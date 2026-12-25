@@ -827,6 +827,8 @@ fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
 
 别的插件有哪些命令，问 `commands/v1`（包 `fuyu-contracts-plugins`）：`list(())` 是所有开着的插件的命令，`plugins(())` 是装着的插件，`run(Run { plugin, id })` 等于按了它的快捷键，变了来 `changed`。测试用 `FakeCommands`。
 
+主程序给全部数据做的备份，问 `backup/v1`（同一个包）：`list(())` 新的在前，`make(())` 现在做一份，`restore(Restore { name })` 换回某一份。`restore` 只在用户刚点了什么的时候能用，主程序会自己弹框再问一遍，点了“是”就关掉重开、换回数据，返回值说用户点没点“是”。磁盘满了是 `no-room`，备份坏了是 `damaged`，没有这一份是 `not-found`，前一件还没做完是 `busy`。测试用 `FakeBackups`。
+
 ### 只在某些程序里生效
 
 要让一条命令出现在托盘菜单里，加 `in_tray = true`。托盘里插件命令最多 8 条，多出来的不显示。
