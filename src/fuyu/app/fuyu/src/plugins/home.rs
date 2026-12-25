@@ -24,7 +24,7 @@ use serde_json::Value;
 use super::{
     assets,
     bridge::{At, Bridge, Msg},
-    pages::{pictured, standing},
+    pages::{is_dark, pictured, standing},
     takes::Takes,
 };
 
@@ -285,7 +285,7 @@ impl Bridge {
         let Some(kernel) = self.kernel() else { return };
         let inbox = self.inbox.clone();
         let at = surface_of(&piece);
-        let frame = Frame { width: piece.room.width as u32, height: piece.room.height as u32, dark: true };
+        let frame = Frame { width: piece.room.width as u32, height: piece.room.height as u32, dark: is_dark(cx) };
         cx.spawn(async move |_| {
             let answer = kernel.render(&at.plugin, at.surface.clone(), frame).await;
             match answer.map(|bytes| serde_json::from_slice::<Node>(&bytes)) {
@@ -299,6 +299,13 @@ impl Bridge {
     pub(super) fn redraw_widgets(&self, at: &At, cx: &mut App) {
         let shown = self.home.borrow().as_ref().map(|home| home.showing.clone()).unwrap_or_default();
         for piece in shown.into_iter().filter(|piece| surface_of(piece) == *at) {
+            self.render_piece(piece, cx);
+        }
+    }
+
+    pub(super) fn redraw_all_widgets(&self, cx: &mut App) {
+        let shown = self.home.borrow().as_ref().map(|home| home.showing.clone()).unwrap_or_default();
+        for piece in shown {
             self.render_piece(piece, cx);
         }
     }

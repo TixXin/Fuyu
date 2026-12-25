@@ -10,6 +10,8 @@ mod files;
 mod furnished;
 #[path = "bridge/lined.rs"]
 mod lined;
+#[path = "bridge/looked.rs"]
+mod looked;
 
 use std::{
     collections::BTreeSet,

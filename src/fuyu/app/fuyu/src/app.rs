@@ -275,7 +275,7 @@ impl Front {
                 let settings = self.tastes.island();
                 drop(self.island.update(cx, |island, _, cx| island.set_settings(settings, cx)));
             }
-            Event::Look => cx.update(|cx| dress(self.tastes.look(), self.lang.get(), cx)),
+            Event::Look => cx.update(|cx| self.redress(cx)),
             Event::Language => self.speak(Lang::chosen(self.tastes.language()), cx),
             Event::Proxy => {
                 let (engine, proxy) = (Arc::clone(&self.engine), self.tastes.proxy());
@@ -311,6 +311,14 @@ impl Front {
             }
             Event::WindowGone => {}
             Event::Work(work) => work(),
+        }
+    }
+
+    fn redress(&self, cx: &mut App) {
+        let before = Theme::of(cx).look;
+        dress(self.tastes.look(), self.lang.get(), cx);
+        if Theme::of(cx).look != before {
+            self.plugins.look_changed(cx);
         }
     }
 
@@ -405,7 +413,7 @@ impl Front {
             Moment::Rescaled(_) | Moment::ScreensChanged | Moment::Resumed => drop(self.island.update(cx, |island, _, cx| island.screens_changed(cx))),
             Moment::Pressed(at) => drop(self.island.update(cx, |island, window, cx| island.pressed(at, window, cx))),
             Moment::FrontChanged => self.look_again(cx),
-            Moment::ComfortChanged => cx.update(|cx| dress(self.tastes.look(), self.lang.get(), cx)),
+            Moment::ComfortChanged => cx.update(|cx| self.redress(cx)),
             Moment::SessionEnding => log::info!("the session is about to end"),
             Moment::SessionStays => log::info!("the session goes on"),
             Moment::AskedToClose | Moment::SessionOver | Moment::Activated | Moment::Deactivated | Moment::SpaceChanged => {}

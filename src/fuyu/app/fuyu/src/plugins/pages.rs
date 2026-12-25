@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use app_kernel::{Kernel, News, Plugin, Status};
-use app_kit::icon::IconSource;
+use app_kit::{Look, Theme, icon::IconSource};
 use app_render::Event;
 use app_shell_ui::{Island, PageEntry, Standing};
 use fuyu_api::{Frame, Point};
@@ -33,6 +33,10 @@ pub(super) fn first_page(kernel: &Kernel, plugin: &str) -> Option<SharedString> 
 pub(super) fn pictured(assets: &dyn Fn(&str) -> Option<Arc<[u8]>>, name: &str) -> IconSource {
     let drawn = name.ends_with(".svg").then(|| assets(name)).flatten();
     drawn.map_or_else(|| IconSource::Name(SharedString::from(name.to_owned())), IconSource::Svg)
+}
+
+pub(super) fn is_dark(cx: &App) -> bool {
+    Theme::of(cx).look == Look::Dark
 }
 
 fn opens(url: &str) -> bool {
@@ -158,6 +162,14 @@ impl Bridge {
         }
     }
 
+    pub fn look_changed(&self, cx: &mut App) {
+        let shown: Vec<At> = self.shown.borrow().iter().cloned().collect();
+        for at in shown {
+            self.render(at, cx);
+        }
+        self.redraw_all_widgets(cx);
+    }
+
     fn render(&self, at: At, cx: &mut App) {
         let Some(kernel) = self.kernel() else { return };
         let inbox = self.inbox.clone();
@@ -168,7 +180,7 @@ impl Bridge {
         if let Some(popup) = self.popup_room(&at) {
             (width, height) = popup;
         }
-        let frame = Frame { width, height, dark: true };
+        let frame = Frame { width, height, dark: is_dark(cx) };
         cx.spawn(async move |_| {
             let answer = kernel.render(&at.plugin, at.surface.clone(), frame).await;
             match answer.map(|bytes| serde_json::from_slice::<Node>(&bytes)) {
