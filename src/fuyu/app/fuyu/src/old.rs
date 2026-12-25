@@ -1,22 +1,26 @@
 use std::{
     ffi::{OsStr, OsString},
+    io,
     path::Path,
 };
 
 use app_kernel::{Kernel, Preferences};
-use app_migrate::{legacy, old::Install, settings, shortcuts, shortcuts::PageKeys};
+use app_migrate::{island, island::Island, legacy, old::Install, settings, shortcuts, shortcuts::PageKeys};
 use app_shell_core::{
     pages::shortcut::{digit_modifiers, normalize},
-    settings::IslandSettings,
+    settings::{IslandSettings, LookSettings},
 };
 use app_system_machine::secrets::{RELEASE_SPACE, Secrets};
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::{Map, Value};
 
-use crate::tastes::ISLAND;
+use crate::tastes::{ISLAND, LOOK};
 
 const OLD: &str = "FUYU_NEXT_OLD";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const BOARD: &str = "fuyu-custom-panels";
 const PAGE_KEYS: &str = "island_keys_brought";
+const ISLAND_SETTINGS: &str = "island_settings_brought";
 const RELEASED: bool = option_env!("FUYU_RELEASE_NAME").is_some();
 
 fn beneath(profile: &OsStr, name: &str) -> Option<OsString> {
@@ -104,21 +108,68 @@ fn keep_page_keys(kept: &Preferences, old: &PageKeys) -> Result<bool, String> {
     Ok(changed)
 }
 
-pub fn bring_page_keys(kept: Preferences) {
-    std::thread::spawn(move || {
-        if matches!(kept.get::<bool>(PAGE_KEYS), Ok(Some(true))) {
-            return;
+fn merge(current: &mut Value, usual: &Value, old: &Map<String, Value>) {
+    for (key, value) in old {
+        match (key.as_str(), value) {
+            ("motion" | "tuck" | "scenes" | "layout", Value::Object(inner)) => merge(&mut current[key], &usual[key], inner),
+            ("collapse_by_page" | "page_sizes" | "names" | "docks", Value::Object(inner)) => {
+                if let Some(held) = current[key].as_object_mut() {
+                    for (page, value) in inner {
+                        held.entry(page.clone()).or_insert_with(|| value.clone());
+                    }
+                }
+            }
+            _ if current.get(key) == usual.get(key) => current[key] = value.clone(),
+            _ => {}
         }
+    }
+}
+
+fn fill<T: Default + PartialEq + Serialize + DeserializeOwned>(kept: &Preferences, part: &str, old: &Map<String, Value>) -> Result<(), String> {
+    if old.is_empty() {
+        return Ok(());
+    }
+    let current: T = kept.get(part)?.unwrap_or_default();
+    let unreadable = |error: serde_json::Error| error.to_string();
+    let mut next = serde_json::to_value(&current).map_err(unreadable)?;
+    merge(&mut next, &serde_json::to_value(T::default()).map_err(unreadable)?, old);
+    let next: T = serde_json::from_value(next).map_err(unreadable)?;
+    if next != current {
+        kept.set(part, &next)?;
+    }
+    Ok(())
+}
+
+fn keep_island(kept: &Preferences, old: &Island) -> Result<(), String> {
+    fill::<IslandSettings>(kept, ISLAND, &old.island)?;
+    fill::<LookSettings>(kept, LOOK, &old.look)?;
+    kept.set(ISLAND_SETTINGS, &true)
+}
+
+fn once<T>(kept: &Preferences, mark: &str, read: io::Result<Option<T>>, keep: impl FnOnce(&Preferences, &T) -> Result<(), String>) {
+    if matches!(kept.get::<bool>(mark), Ok(Some(true))) {
+        return;
+    }
+    let done = match read {
+        Ok(Some(old)) => keep(kept, &old),
+        Ok(None) => return,
+        Err(error) => Err(error.kind().to_string()),
+    };
+    if let Err(error) = done {
+        log::warn!("the old island settings were not brought over: {error}");
+    }
+}
+
+fn bring_from(kept: &Preferences, install: &Install) {
+    once(kept, PAGE_KEYS, shortcuts::page_keys(install), |kept, old| keep_page_keys(kept, old).map(drop));
+    once(kept, ISLAND_SETTINGS, island::read(install), keep_island);
+}
+
+pub fn bring_island(kept: Preferences) {
+    std::thread::spawn(move || {
         let program = std::env::current_exe().ok();
         let install = install(RELEASED, |name| std::env::var_os(name), program.as_deref().and_then(Path::parent));
-        let done = match shortcuts::page_keys(&install) {
-            Ok(Some(old)) => keep_page_keys(&kept, &old),
-            Ok(None) => return,
-            Err(error) => Err(error.kind().to_string()),
-        };
-        if let Err(error) = done {
-            log::warn!("the old page keys were not brought over: {error}");
-        }
+        bring_from(&kept, &install);
     });
 }
 
@@ -169,6 +220,59 @@ mod tests {
         assert_eq!(keep_page_keys(&kept, &old), Ok(true));
         assert_eq!(kept.get::<IslandSettings>(ISLAND).unwrap().unwrap().next, "F6");
         assert_eq!(kept.get::<bool>(PAGE_KEYS), Ok(Some(true)));
+    }
+
+    #[test]
+    fn a_whole_old_island_comes_over_once_and_leaves_what_was_chosen_here() {
+        let computer = profile();
+        let mut old: Value = serde_json::from_str(r##"{
+            "expandTrigger": "click", "hoverExpandDelayMs": 300, "hoverCollapseDelayMs": 400, "hoverTakesKeyboard": true,
+            "shelfExpandOnDrop": false, "collapseMode": "outside", "pageCollapseModes": { "todo": "manual", "music": "leave" },
+            "panelWidth": 960, "maxPanelHeight": 520, "pageSizes": { "shelf": { "width": 640, "height": 400 } }, "sharePageSize": true,
+            "islandCornerRadius": 32, "collapsedHeightPreset": "tall", "collapsedWidthMode": "fixed", "collapsedWidthExtra": 40,
+            "collapsedFixedWidth": 600, "collapsedStripPercent": 70, "collapsedOverflowMore": false, "expandStartPage": "fixed",
+            "expandStartPageId": "calendar", "hoverSwitchPage": true, "hoverSwitchDelayMs": 200, "wheelSwitchPage": true,
+            "panelWheelSwitchModifiers": "Ctrl", "pageArrows": false, "pageArrowKeys": false, "pageSwipe": false, "islandMonitor": "cursor",
+            "islandMotion": "none", "islandBounce": "bouncy", "islandMotionSpeed": 1.5, "autoTuck": true, "autoTuckSeconds": 45,
+            "autoTuckRetract": false, "autoTuckRetractDelayMs": 800, "revealOnMessage": false, "tuckedHoverAction": "expand",
+            "tuckedHoverDelayMs": 250, "tuckStyle": "line", "tuckLipHeight": 6, "tuckLipWidth": 160, "maximizedAutoTuck": true,
+            "tuckScenesKept": ["browser"], 
+            "gameModeApps": [{ "process": "game.exe", "name": "Game", "action": "both", "onlyWhenFilled": true }],
+            "notFullscreenApps": [{ "process": "video.exe", "name": "Video" }],
+            "themeMode": "light", "lightBackgroundColor": "#ffffff", "lightInkColor": "#111111", "accentMode": "pick",
+            "accentColor": "#ff8800", "fontFamily": "installed", "installedFontName": "Inter", "fontScale": 110
+        }"##).unwrap();
+        old["gameDoNotDisturb"] = cfg!(target_os = "macos").into();
+        let pages = serde_json::json!({ "order": ["music", "todo"], "hidden": ["timer"], "names": { "todo": "Today" }, "placement": { "music": "left" } });
+        let written = serde_json::json!({ "app": "fuyu", "version": 1, "keys": { "fuyu-settings": old.to_string(), "fuyu-island-pages": pages.to_string() } });
+        std::fs::write(computer.path().join(".fuyu").join(settings::FILE), written.to_string()).unwrap();
+        let read = |name: &str| (name == OLD).then(|| computer.path().as_os_str().to_owned());
+        let old_install = install(false, read, None);
+        let folder = tempfile::tempdir().unwrap();
+        let (kept, _) = Preferences::open(folder.path().join("settings.json"));
+        let mine = IslandSettings { close_delay_ms: 900.0, ..IslandSettings::default() };
+        kept.set(ISLAND, &mine).unwrap();
+
+        bring_from(&kept, &old_install);
+
+        let island: IslandSettings = kept.get(ISLAND).unwrap().unwrap();
+        assert_eq!(island.clone().cleaned(), island, "nothing lands outside what the island allows");
+        let got = serde_json::to_value(&island).unwrap();
+        let usual = serde_json::to_value(IslandSettings::default()).unwrap();
+        let untouched = ["bar_items", "gestures", "digits", "next", "previous"];
+        let left: Vec<_> = got.as_object().unwrap().iter().filter(|(key, value)| usual[*key] == **value).map(|(key, _)| key.as_str()).filter(|key| !untouched.contains(key)).collect();
+        assert_eq!(left, Vec::<&str>::new());
+        assert_eq!(island.close_delay_ms, 900.0);
+        assert_eq!(island.fixed_page.as_deref(), Some("@fuyu/calendar#main"));
+        assert_eq!(island.layout.order, ["@fuyu/music#main", "@fuyu/todos#main"]);
+        assert_eq!((island.scenes.tucks_in.len(), island.scenes.apps.len(), island.scenes.never_fullscreen.len()), (3, 1, 1));
+        let look: LookSettings = kept.get(LOOK).unwrap().unwrap();
+        assert_eq!((look.accent, look.base, look.ink), (Some(0xff_8800), Some(0xff_ffff), Some(0x11_1111)));
+        assert_eq!((look.font.as_deref(), look.font_scale), (Some("Inter"), 1.1));
+
+        kept.set(ISLAND, &IslandSettings::default()).unwrap();
+        bring_from(&kept, &old_install);
+        assert_eq!(kept.get::<IslandSettings>(ISLAND).unwrap().unwrap(), IslandSettings::default());
     }
 
     #[test]

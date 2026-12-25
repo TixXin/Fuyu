@@ -1,0 +1,219 @@
+mod scenes;
+
+use std::io;
+
+use serde_json::{Map, Value, json};
+
+use crate::{legacy, old::Install};
+
+const SETTINGS: &str = "fuyu-settings";
+const PAGES: &str = "fuyu-island-pages";
+const MOTIONS: [(&str, &str); 11] = [
+    ("unified", "unified"),
+    ("pop", "pop"),
+    ("lively", "lively"),
+    ("spring", "spring"),
+    ("snappy", "snappy"),
+    ("soft", "soft"),
+    ("unfold", "unfold"),
+    ("smooth", "smooth"),
+    ("fast", "fast"),
+    ("bouncy", "bouncy"),
+    ("none", "still"),
+];
+const PAGE_OF: [(&str, &str); 9] = [
+    ("todo", "todos"),
+    ("calendar", "calendar"),
+    ("music", "music"),
+    ("clipboard", "clipboard-history"),
+    ("screenshots", "screenshot"),
+    ("shelf", "file-shelf"),
+    ("translation", "translation"),
+    ("timer", "timer"),
+    ("qq", "messages"),
+];
+
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Island {
+    pub island: Map<String, Value>,
+    pub look: Map<String, Value>,
+}
+
+pub fn read(install: &Install) -> io::Result<Option<Island>> {
+    if install.home().is_none() {
+        return Ok(None);
+    }
+    let found = legacy::stored(install, &[SETTINGS.to_owned(), PAGES.to_owned()]);
+    if !found.complete {
+        return Err(io::Error::other("the old settings"));
+    }
+    let parsed = |key: &str| found.values.get(key).and_then(|text| serde_json::from_str(text).ok()).unwrap_or(Value::Null);
+    Ok(Some(changed(&parsed(SETTINGS), &parsed(PAGES))))
+}
+
+fn flag(old: &Value, key: &str, usual: bool) -> Option<Value> {
+    old[key].as_bool().filter(|now| *now != usual).map(Value::from)
+}
+
+fn within(value: &Value, least: f64, most: f64) -> Option<f64> {
+    value.as_f64().filter(|number| (least..=most).contains(number))
+}
+
+fn number(old: &Value, key: &str, usual: f64, least: f64, most: f64) -> Option<Value> {
+    within(&old[key], least, most).filter(|now| *now != usual).map(Value::from)
+}
+
+fn named(value: &Value, names: &[(&str, &str)]) -> Option<Value> {
+    let value = value.as_str()?;
+    names.iter().find(|(old, _)| *old == value).map(|(_, new)| Value::from(*new))
+}
+
+fn choice(old: &Value, key: &str, usual: &str, names: &[(&str, &str)]) -> Option<Value> {
+    named(&old[key], names).filter(|_| old[key] != usual)
+}
+
+fn same<const COUNT: usize>(names: [&'static str; COUNT]) -> [(&'static str, &'static str); COUNT] {
+    names.map(|name| (name, name))
+}
+
+fn kept<const COUNT: usize>(pairs: [(&str, Option<Value>); COUNT]) -> Map<String, Value> {
+    pairs.into_iter().filter_map(|(key, value)| Some((key.to_owned(), value?))).collect()
+}
+
+fn some(map: Map<String, Value>) -> Option<Value> {
+    (!map.is_empty()).then_some(Value::Object(map))
+}
+
+fn page(id: &str) -> Option<String> {
+    PAGE_OF.iter().find(|(old, _)| *old == id).map(|(_, plugin)| format!("@fuyu/{plugin}#main"))
+}
+
+fn by_page(old: &Value, entry: impl Fn(&Value) -> Option<Value>) -> Option<Value> {
+    let entries = old.as_object()?.iter();
+    some(entries.filter_map(|(id, value)| Some((page(id)?, entry(value)?))).collect())
+}
+
+fn size(width: &Value, height: &Value, least: f64) -> Option<Value> {
+    let width = within(width, 480.0, 7_680.0)?;
+    let height = within(height, least, 4_320.0)?;
+    Some(json!({ "width": width, "height": height }))
+}
+
+fn panel(old: &Value) -> Option<Value> {
+    let or = |key: &str, usual: f64| match &old[key] {
+        Value::Null => json!(usual),
+        value => value.clone(),
+    };
+    size(&or("panelWidth", 800.0), &or("maxPanelHeight", 320.0), 320.0).filter(|size| *size != json!({ "width": 800.0, "height": 320.0 }))
+}
+
+fn bar_height(old: &Value) -> Option<Value> {
+    match old["collapsedHeightPreset"].as_str()? {
+        "compact" => Some(json!(30.0)),
+        "tall" => Some(json!(44.0)),
+        _ => None,
+    }
+}
+
+fn layout(pages: &Value) -> Option<Value> {
+    let ids = |value: &Value| {
+        let found: Vec<_> = value.as_array()?.iter().filter_map(|id| page(id.as_str()?)).collect();
+        (!found.is_empty()).then(|| json!(found))
+    };
+    some(kept([
+        ("order", ids(&pages["order"])),
+        ("hidden", ids(&pages["hidden"])),
+        ("names", by_page(&pages["names"], |name| name.as_str().filter(|name| !name.trim().is_empty()).map(Value::from))),
+        ("docks", by_page(&pages["placement"], |dock| named(dock, &same(["top", "left", "right"])))),
+    ]))
+}
+
+fn island(old: &Value, pages: &Value) -> Map<String, Value> {
+    let collapses = same(["leave", "outside", "manual"]);
+    let motion = kept([
+        ("preset", choice(old, "islandMotion", "unified", &MOTIONS)),
+        ("bounce", choice(old, "islandBounce", "regular", &same(["subtle", "regular", "bouncy"]))),
+        ("speed", number(old, "islandMotionSpeed", 1.0, 0.5, 2.0)),
+    ]);
+    let tuck = kept([
+        ("idle_seconds", number(old, "autoTuckSeconds", 120.0, 1.0, 3_600.0)),
+        ("retracts", flag(old, "autoTuckRetract", true)),
+        ("retract_delay_ms", number(old, "autoTuckRetractDelayMs", 500.0, 0.0, 3_000.0)),
+        ("shows_messages", flag(old, "revealOnMessage", true)),
+        ("touched", choice(old, "tuckedHoverAction", "reveal", &[("reveal", "shows"), ("expand", "opens")])),
+        ("touch_delay_ms", number(old, "tuckedHoverDelayMs", 150.0, 0.0, 1_000.0)),
+        ("style", choice(old, "tuckStyle", "edge", &same(["edge", "line", "hidden"]))),
+        ("lip_height", number(old, "tuckLipHeight", 0.0, 2.0, 14.0)),
+        ("lip_width", number(old, "tuckLipWidth", 0.0, 80.0, 340.0)),
+    ]);
+    let fixed = old["expandStartPageId"].as_str().and_then(page).map(Value::from);
+    let mut island = kept([
+        ("trigger", choice(old, "expandTrigger", "hover", &same(["click", "hover", "preview"]))),
+        ("open_delay_ms", number(old, "hoverExpandDelayMs", 0.0, 0.0, 1_000.0)),
+        ("close_delay_ms", number(old, "hoverCollapseDelayMs", 0.0, 0.0, 2_000.0)),
+        ("hover_takes_keyboard", flag(old, "hoverTakesKeyboard", false)),
+        ("opens_for_files", flag(old, "shelfExpandOnDrop", true)),
+        ("collapse", choice(old, "collapseMode", "leave", &collapses)),
+        ("collapse_by_page", by_page(&old["pageCollapseModes"], |mode| named(mode, &collapses))),
+        ("panel", panel(old)),
+        ("page_sizes", by_page(&old["pageSizes"], |own| size(&own["width"], &own["height"], 240.0))),
+        ("same_size_everywhere", flag(old, "sharePageSize", false)),
+        ("corner_radius", number(old, "islandCornerRadius", 24.0, 0.0, 60.0)),
+        ("bar_height", bar_height(old)),
+        ("bar_mode", choice(old, "collapsedWidthMode", "auto", &same(["auto", "fixed", "strip"]))),
+        ("bar_width_extra", number(old, "collapsedWidthExtra", 0.0, -60.0, 7_340.0)),
+        ("bar_fixed_width", number(old, "collapsedFixedWidth", 480.0, 220.0, 7_680.0)),
+        ("bar_strip_percent", number(old, "collapsedStripPercent", 85.0, 50.0, 100.0)),
+        ("shows_more", flag(old, "collapsedOverflowMore", true)),
+        ("start", choice(old, "expandStartPage", "last", &same(["home", "last", "fixed", "active"]))),
+        ("fixed_page", fixed),
+        ("hover_switch", flag(old, "hoverSwitchPage", false)),
+        ("hover_switch_delay_ms", number(old, "hoverSwitchDelayMs", 0.0, 0.0, 1_000.0)),
+        ("wheel_switch", flag(old, "wheelSwitchPage", false)),
+        ("wheel_modifier", choice(old, "panelWheelSwitchModifiers", "off", &[("off", "off"), ("Alt", "alt"), ("Ctrl", "ctrl"), ("Shift", "shift")])),
+        ("arrows", flag(old, "pageArrows", true)),
+        ("arrow_keys", flag(old, "pageArrowKeys", true)),
+        ("swipe", flag(old, "pageSwipe", true)),
+        ("screen", choice(old, "islandMonitor", "primary", &same(["primary", "cursor", "foreground"]))),
+    ]);
+    let groups = [("motion", some(motion)), ("tuck", some(tuck)), ("scenes", some(scenes::changed(old))), ("layout", layout(pages))];
+    island.extend(kept(groups));
+    island
+}
+
+fn color(value: &Value) -> Option<u32> {
+    let digits = value.as_str()?.strip_prefix('#')?;
+    let whole = digits.len() == 6 && digits.bytes().all(|byte| byte.is_ascii_hexdigit());
+    u32::from_str_radix(digits, 16).ok().filter(|_| whole)
+}
+
+fn colored(old: &Value, key: &str, usual: &str) -> Option<Value> {
+    color(&old[key]).filter(|now| Some(*now) != color(&json!(usual))).map(Value::from)
+}
+
+fn look(old: &Value) -> Map<String, Value> {
+    let (background, ink) = match old["themeMode"].as_str().unwrap_or("dark") {
+        "light" => (Some(("lightBackgroundColor", "#f2f2f5")), Some("lightInkColor")),
+        "dark" => (Some(("darkBackgroundColor", "#030303")), Some("darkInkColor")),
+        _ => (None, None),
+    };
+    let installed = old["installedFontName"]
+        .as_str()
+        .map(str::trim)
+        .filter(|name| !name.is_empty() && name.chars().count() <= 120 && old["fontFamily"] == "installed");
+    kept([
+        ("shade", choice(old, "themeMode", "dark", &same(["dark", "light", "system"]))),
+        ("accent", color(&old["accentColor"]).filter(|_| old["accentMode"] == "pick").map(Value::from)),
+        ("base", background.and_then(|(key, usual)| colored(old, key, usual))),
+        ("ink", ink.and_then(|key| color(&old[key])).map(Value::from)),
+        ("font", installed.map(Value::from)),
+        ("font_scale", within(&old["fontScale"], 85.0, 125.0).filter(|now| *now != 100.0).map(|now| json!(now / 100.0))),
+    ])
+}
+
+pub fn changed(old: &Value, pages: &Value) -> Island {
+    Island { island: island(old, pages), look: look(old) }
+}
+
+#[cfg(test)]
+mod tests;

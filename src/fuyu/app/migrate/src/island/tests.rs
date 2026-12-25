@@ -1,0 +1,46 @@
+use serde_json::{Value, json};
+
+use super::{Island, changed};
+
+#[test]
+fn settings_left_as_they_were_bring_nothing() {
+    let old = json!({
+        "expandTrigger": "hover", "hoverExpandDelayMs": 0, "collapseMode": "leave", "pageCollapseModes": {},
+        "panelWidth": 800, "maxPanelHeight": 320, "pageSizes": {}, "collapsedHeightPreset": "standard",
+        "islandMotion": "unified", "islandMotionSpeed": 1, "themeMode": "dark", "darkBackgroundColor": "#030303",
+        "darkInkColor": "", "accentMode": "default", "accentColor": "#74d6ff", "fontFamily": "system",
+        "fontScale": 100, "autoTuck": false, "gameAutoTuck": true, "maximizedAutoTuck": false,
+        "browserAutoTuck": false, "appAutoTuck": true, "gameModeApps": [], "tuckLipHeight": 0,
+    });
+    assert_eq!(changed(&old, &json!({ "order": [], "hidden": [] })), Island::default());
+    assert_eq!(changed(&Value::Null, &Value::Null), Island::default());
+}
+
+#[test]
+fn a_value_that_makes_no_sense_is_left_behind() {
+    let old = json!({
+        "expandTrigger": "shake", "hoverExpandDelayMs": 9_000, "hoverCollapseDelayMs": "soon", "panelWidth": 100,
+        "pageCollapseModes": { "todo": "never", "nothing": "manual" }, "pageSizes": { "music": { "width": 900 } },
+        "islandMotion": "grow", "islandBounce": 3, "autoTuckSeconds": 0, "themeMode": "dark",
+        "darkBackgroundColor": "red", "accentMode": "pick", "accentColor": "#12345", "fontScale": 400,
+        "fontFamily": "installed", "installedFontName": "  ", "gameModeApps": [{ "process": "", "action": "tuck" }, { "process": "a.exe", "action": "eat" }],
+        "expandStartPageId": "agents", "gameAutoTuck": "yes",
+    });
+    assert_eq!(changed(&old, &json!({ "order": ["nothing"], "names": { "todo": "" } })), Island::default());
+}
+
+#[test]
+fn only_the_shade_in_use_lends_its_colours() {
+    let old = json!({
+        "themeMode": "system", "darkBackgroundColor": "#101010", "lightBackgroundColor": "#eeeeee", "darkInkColor": "#ffffff",
+    });
+    assert_eq!(Value::Object(changed(&old, &Value::Null).look), json!({ "shade": "system" }));
+    let old = json!({ "themeMode": "light", "darkBackgroundColor": "#101010", "lightBackgroundColor": "#eeeeee", "lightInkColor": "#202020" });
+    assert_eq!(Value::Object(changed(&old, &Value::Null).look), json!({ "shade": "light", "base": 0xee_eeee, "ink": 0x20_2020 }));
+}
+
+#[test]
+fn switching_off_one_scene_keeps_the_others_as_they_stood() {
+    let got = changed(&json!({ "gameAutoTuck": false, "browserAutoTuck": true }), &Value::Null);
+    assert_eq!(got.island["scenes"], json!({ "tucks_in": ["browser", "apps"] }));
+}

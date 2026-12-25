@@ -15,7 +15,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use crate::app::Event;
 
 pub const ISLAND: &str = "island";
-const LOOK: &str = "look";
+pub const LOOK: &str = "look";
 const PROXY: &str = "proxy";
 const LAST_PAGE: &str = "last_page";
 const POSITION: &str = "position";
