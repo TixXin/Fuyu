@@ -27,27 +27,30 @@ pub fn draw(plugin: &MessagesPlugin, thread: &Thread<'_>, room: usize, env: &Env
     if let Some(button) = code_button(newest, env) {
         made = made.button(button);
     }
-    made = made.button(Button::icon_only("copy", env.t("action.copy")).on(act(Act::Copy)));
-    let menu = menu(
-        env.t("action.more"),
-        [
-            menu_item("open", env.tf("action.open-in", &[("source", &name)]))
-                .icon("external-link")
-                .on(act(Act::Open)),
-            menu_item("copy", env.t("action.copy"))
-                .icon("copy")
-                .on(act(Act::Copy)),
-            menu_item("see", env.t("action.see"))
-                .icon("check")
-                .disabled(thread.is_seen())
-                .on(act(Act::SeeThread)),
-            menu_item("drop", env.t("action.drop"))
-                .icon("x")
-                .on(act(Act::Drop)),
-        ],
-    );
-    made = made.menu(menu);
-    if newest.kind != Kind::Words {
+    let said = newest.kind == Kind::Words;
+    if said {
+        made = made.button(Button::icon_only("copy", env.t("action.copy")).on(act(Act::Copy)));
+    }
+    let open = menu_item("open", env.tf("action.open-in", &[("source", &name)]))
+        .icon("external-link")
+        .on(act(Act::Open));
+    let copy = said.then(|| {
+        menu_item("copy", env.t("action.copy"))
+            .icon("copy")
+            .on(act(Act::Copy))
+    });
+    let rest = [
+        menu_item("see", env.t("action.see"))
+            .icon("check")
+            .disabled(thread.is_seen())
+            .on(act(Act::SeeThread)),
+        menu_item("drop", env.t("action.drop"))
+            .icon("x")
+            .on(act(Act::Drop)),
+    ];
+    let items = [open].into_iter().chain(copy).chain(rest);
+    made = made.menu(menu(env.t("action.more"), items));
+    if !said {
         made.children = vec![text(why(&newest.source, env)).dim().into()];
     } else if long {
         made.children = fitting(thread, room)

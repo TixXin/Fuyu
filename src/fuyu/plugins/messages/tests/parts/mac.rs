@@ -1,7 +1,7 @@
 use fuyu_system_integration::notify::{Access, Badge, Badges, NotifyV1};
-use messages::{Act, NEW};
+use messages::{Act, FEED, NEW};
 
-use super::rig::{CARGO, Rig, System, build};
+use super::rig::{CARGO, Rig, START, System, build, notice, page, quiet_rig};
 
 fn mac() -> Rig {
     build(System::default(), |fake| fake.system("macos"))
@@ -138,4 +138,42 @@ fn every_chat_program_tells_what_a_mac_sees_of_it() {
         }
     }
     assert_eq!(wrong, Vec::<&str>::new());
+}
+
+fn inbox_rows(rig: &mut Rig) -> String {
+    rig.set("layout", "inbox");
+    serde_json::to_string(&rig.fake.rows(&page(), FEED, 0, 9)).unwrap()
+}
+
+#[test]
+fn a_count_on_the_dock_has_nothing_to_copy() {
+    let mut rig = mac();
+    dock(&mut rig, &[(QQ, "")]);
+    dock(&mut rig, &[(QQ, "3")]);
+    let rows = inbox_rows(&mut rig);
+    assert!(rows.contains("3 条未读"), "{rows}");
+    assert!(!rows.contains("复制内容"), "{rows}");
+    rig.fake.audit(&page());
+}
+
+#[test]
+fn a_reminder_without_words_has_nothing_to_copy_and_a_message_has() {
+    let mut rig = quiet_rig();
+    rig.flash("Weixin.exe");
+    let rows = inbox_rows(&mut rig);
+    assert!(rows.contains("有新消息"), "{rows}");
+    assert!(!rows.contains("复制内容"), "{rows}");
+    rig.there(&[notice(1, "QQ", START, &["小林", "到了"])]);
+    let rows = rig.fake.rows(&page(), FEED, 0, 9);
+    let copies: Vec<bool> = rows
+        .iter()
+        .map(|row| serde_json::to_string(row).unwrap().contains("复制内容"))
+        .collect();
+    assert_eq!(copies.iter().filter(|copies| **copies).count(), 1, "{rows:?}");
+    let said = rows
+        .iter()
+        .find(|row| row.title[0].text == "小林")
+        .expect("the message");
+    assert_eq!(said.buttons.len(), 1);
+    assert!(serde_json::to_string(said).unwrap().contains("复制内容"));
 }
