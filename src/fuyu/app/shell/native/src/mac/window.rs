@@ -8,6 +8,7 @@ use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSRunningApplication, NSView, NSWorkspace, NSWorkspaceDidActivateApplicationNotification,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use tray_icon::menu::{ContextMenu, Menu};
 
 use super::{
     keyboard::{Keyboard, key_holder},
@@ -99,4 +100,10 @@ pub fn to_front(window: &impl HasWindowHandle) -> Option<Box<dyn FnOnce()>> {
         window.orderFrontRegardless();
         Keyboard::follow(marker).taken_by(&window);
     }))
+}
+
+pub fn pop_up_menu(menu: Menu, window: &impl HasWindowHandle) -> Option<Box<dyn FnOnce() -> bool>> {
+    let RawWindowHandle::AppKit(handle) = window.window_handle().ok()?.as_raw() else { return None };
+    let view = handle.ns_view;
+    Some(Box::new(move || unsafe { menu.show_context_menu_for_nsview(view.as_ptr(), None) }))
 }

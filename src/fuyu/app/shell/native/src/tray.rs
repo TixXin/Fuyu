@@ -1,7 +1,8 @@
-use std::sync::Arc;
+use std::{cell::RefCell, sync::Arc};
 
+use raw_window_handle::HasWindowHandle;
 use tray_icon::{
-    MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
+    MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
     menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem},
 };
 
@@ -26,7 +27,10 @@ pub enum TrayTold {
     Picked(String),
 }
 
-pub struct Tray(TrayIcon);
+pub struct Tray {
+    icon: TrayIcon,
+    menu: RefCell<Option<Menu>>,
+}
 
 fn other(error: impl std::fmt::Display) -> std::io::Error {
     std::io::Error::other(error.to_string())
@@ -48,6 +52,7 @@ fn menu(rows: &[Row]) -> std::io::Result<Menu> {
     }
     Ok(menu)
 }
+
 fn area(rect: tray_icon::Rect) -> Pixels {
     let whole = |value: f64| value.round() as i32;
     let across = i32::try_from(rect.size.width).unwrap_or(0);
@@ -60,38 +65,68 @@ impl Tray {
         let picked = Arc::clone(&told);
         MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| picked(TrayTold::Picked(event.id.0)))));
         TrayIconEvent::set_event_handler(Some(move |event| {
-            if let TrayIconEvent::Click { rect, button_state: MouseButtonState::Up, .. } = event {
+            if let TrayIconEvent::Click { rect, button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
                 told(TrayTold::Clicked(area(rect)));
             }
         }));
-        let builder = TrayIconBuilder::new().with_tooltip(hint).with_menu_on_left_click(true);
+        let builder = TrayIconBuilder::new().with_tooltip(hint).with_menu_on_left_click(false);
         #[cfg(target_os = "macos")]
         let builder = builder.with_icon_templated(image(icon)?);
         #[cfg(not(target_os = "macos"))]
         let builder = builder.with_icon(image(icon)?);
-        builder.build().map(Self).map_err(other)
+        let icon = builder.build().map_err(other)?;
+        Ok(Self { icon, menu: RefCell::new(None) })
     }
 
     pub fn rows(&self, rows: &[Row]) -> std::io::Result<()> {
-        let menu = if rows.is_empty() { None } else { Some(menu(rows)?) };
-        self.0.set_menu(menu.map(|menu| Box::new(menu) as Box<dyn tray_icon::menu::ContextMenu>));
+        let built = if rows.is_empty() { None } else { Some(menu(rows)?) };
+        self.icon.set_menu(built.clone().map(|menu| Box::new(menu) as Box<dyn tray_icon::menu::ContextMenu>));
+        *self.menu.borrow_mut() = built;
         Ok(())
+    }
+
+    pub fn pop_up(&self, window: &impl HasWindowHandle) -> Option<Box<dyn FnOnce() -> bool>> {
+        crate::system::pop_up_menu(self.menu.borrow().clone()?, window)
+    }
+
+    pub fn menu_on_left_click(&self) {
+        self.icon.set_show_menu_on_left_click(true);
     }
 
     pub fn repaint(&self, icon: Icon) -> std::io::Result<()> {
         let icon = Some(image(icon)?);
         #[cfg(target_os = "macos")]
-        let done = self.0.set_icon_templated(icon);
+        let done = self.icon.set_icon_templated(icon);
         #[cfg(not(target_os = "macos"))]
-        let done = self.0.set_icon(icon);
+        let done = self.icon.set_icon(icon);
         done.map_err(other)
     }
 
     pub fn hint(&self, hint: &str) -> std::io::Result<()> {
-        self.0.set_tooltip(Some(hint)).map_err(other)
+        self.icon.set_tooltip(Some(hint)).map_err(other)
     }
 
     pub fn visible(&self, on: bool) -> std::io::Result<()> {
-        self.0.set_visible(on).map_err(other)
+        self.icon.set_visible(on).map_err(other)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rows_build_into_a_menu_and_areas_round_to_pixels() {
+        let rows = [
+            Row::Command { id: "one".into(), label: "One".into(), on: None, enabled: true },
+            Row::Line,
+            Row::Command { id: "two".into(), label: "Two".into(), on: Some(true), enabled: false },
+        ];
+        assert_eq!(menu(&rows).unwrap().items().len(), 3);
+        let rect = tray_icon::Rect {
+            position: tray_icon::dpi::PhysicalPosition::new(10.6, 20.4),
+            size: tray_icon::dpi::PhysicalSize::new(24, 24),
+        };
+        assert_eq!(area(rect), Pixels::new(11, 20, 24, 24));
     }
 }

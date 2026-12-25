@@ -19,4 +19,4 @@ pub use panel::Panel;
 pub use screens::{cursor, front_spot, left_button_down, screens, shift_down};
 pub use signals::Signals;
 pub use taskbar::taskbars;
-pub use window::{in_dock, to_front};
+pub use window::{in_dock, pop_up_menu, to_front};

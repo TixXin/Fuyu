@@ -9,7 +9,7 @@ use gpui::{
 use super::{Card, TrayCard, words::Word};
 use crate::letters::lettered;
 
-const FRAME: f32 = 2.0;
+pub(super) const FRAME: f32 = 2.0;
 
 struct Name(SharedString);
 

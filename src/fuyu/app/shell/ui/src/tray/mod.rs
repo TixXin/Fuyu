@@ -20,8 +20,8 @@ use app_shell_core::{
 };
 use app_shell_native::{Pixels, cursor, screens};
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, IntoElement, SharedString, Size, WeakEntity,
-    Window, div, size,
+    AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, IntoElement, SharedString, Size,
+    WeakEntity, Window, div, size,
 };
 
 pub use menu::menu_rows;
@@ -33,6 +33,11 @@ use crate::popup::{Fitted, Looked, Popup, PopupDeed, PopupHost, PopupSpec};
 
 const WIDTH: f32 = 344.0;
 const FIRST_HEIGHT: f32 = 480.0;
+const ROOM_PADDING: f32 = 40.0;
+pub const CARD_ROOM: (u32, u32) = (
+    (WIDTH - draw::FRAME - ROOM_PADDING) as u32,
+    parts::TALLEST_CARD as u32,
+);
 const SYSTEM: System = if cfg!(target_os = "macos") {
     System::Mac
 } else {
@@ -84,6 +89,7 @@ pub struct TrayCard {
     state: TrayState,
     settings: TraySettings,
     popup: Entity<Popup>,
+    window: Rc<Cell<Option<AnyWindowHandle>>>,
     sights: Sights,
     target: Target,
     closed_at: Option<Instant>,
@@ -91,11 +97,15 @@ pub struct TrayCard {
     seen: Vec<SharedString>,
 }
 
-struct Inside(WeakEntity<TrayCard>);
+struct Inside {
+    card: WeakEntity<TrayCard>,
+    window: Rc<Cell<Option<AnyWindowHandle>>>,
+}
 
 impl PopupHost for Inside {
     fn content(&self, window: &mut Window, cx: &mut App) -> AnyElement {
-        let asked = self.0.read_with(cx, |card, _| {
+        self.window.set(Some(window.window_handle()));
+        let asked = self.card.read_with(cx, |card, _| {
             let cards = card.state.shown_cards(&card.settings);
             (Rc::clone(&card.host), cards)
         });
@@ -108,13 +118,18 @@ impl PopupHost for Inside {
                 .then(|| host.card(&card.plugin, window, cx));
             drawn.push((card, body));
         }
-        let made = self.0.update(cx, |card, cx| card.draw(drawn, cx));
+        let made = self.card.update(cx, |card, cx| card.draw(drawn, cx));
         made.unwrap_or_else(|_| div().into_any_element())
     }
 
     fn told(&self, deed: PopupDeed, window: &mut Window, cx: &mut App) {
         let PopupDeed::Seen(on) = deed else { return };
-        drop(self.0.update(cx, |card, cx| {
+        if on {
+            self.window.set(Some(window.window_handle()));
+        } else {
+            self.window.set(None);
+        }
+        drop(self.card.update(cx, |card, cx| {
             if on {
                 card.walk.begin(window, cx);
             } else {
@@ -130,6 +145,19 @@ impl TrayCard {
         Self::build(host, Rc::new(sight), None, cx)
     }
 
+    pub fn headless(
+        host: Rc<dyn TrayHost>,
+        displays: Vec<Display>,
+        pointer: (i32, i32),
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let sights = Rc::new(move || Sight {
+            pointer,
+            displays: displays.clone(),
+        });
+        Self::build(host, sights, Some(Rc::new(Looked::default)), cx)
+    }
+
     fn build(
         host: Rc<dyn TrayHost>,
         sights: Sights,
@@ -137,6 +165,7 @@ impl TrayCard {
         cx: &mut Context<Self>,
     ) -> Self {
         let target = Target::default();
+        let window = Rc::default();
         let (card, seen, aim) = (cx.weak_entity(), Rc::clone(&sights), Rc::clone(&target));
         let fitted = Fitted {
             place: Rc::new(move |size| {
@@ -153,7 +182,10 @@ impl TrayCard {
             pinned: None,
             keep: Some(Duration::from_secs_f64(KEPT_MS / 1000.0)),
         };
-        let inside = Rc::new(Inside(cx.weak_entity()));
+        let inside = Rc::new(Inside {
+            card: cx.weak_entity(),
+            window: Rc::clone(&window),
+        });
         let popup = cx.new(|cx| match eyes {
             Some(eyes) => Popup::seeing(eyes, spec, inside, cx).fitted(fitted, false),
             None => Popup::new(spec, inside, cx).fitted(fitted, true),
@@ -163,6 +195,7 @@ impl TrayCard {
             state: TrayState::default(),
             settings: TraySettings::default(),
             popup,
+            window,
             sights,
             target,
             closed_at: None,
@@ -171,11 +204,21 @@ impl TrayCard {
         }
     }
 
+    pub fn state(&self) -> &TrayState {
+        &self.state
+    }
+
+    pub fn update_state(&mut self, change: impl FnOnce(&mut TrayState), cx: &mut Context<Self>) {
+        let mut state = self.state.clone();
+        change(&mut state);
+        self.set_state(state, cx);
+    }
+
     pub fn set_state(&mut self, state: TrayState, cx: &mut Context<Self>) {
         if self.state != state {
             self.state = state;
             self.tell_seen(cx);
-            cx.notify();
+            self.refresh(cx);
         }
     }
 
@@ -184,7 +227,14 @@ impl TrayCard {
         if self.settings != settings {
             self.settings = settings;
             self.tell_seen(cx);
-            cx.notify();
+            self.refresh(cx);
+        }
+    }
+
+    fn refresh(&self, cx: &mut Context<Self>) {
+        cx.notify();
+        if let Some(window) = self.window.get().filter(|_| self.is_open(cx)) {
+            cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.refresh())));
         }
     }
 
@@ -255,7 +305,7 @@ impl TrayCard {
         let host = Rc::clone(&self.host);
         if deed.keeps_card() {
             self.state.expect(&deed);
-            cx.notify();
+            self.refresh(cx);
             cx.defer(move |cx| host.deed(deed, cx));
             return;
         }
