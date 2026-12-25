@@ -32,14 +32,28 @@ pub fn place(from: &Path, to: &Path) -> io::Result<()> {
     fs::copy(from, &fresh)?;
     #[cfg(target_os = "macos")]
     crate::mac::make_executable(&fresh)?;
-    let old = to.with_extension("old");
-    let _ = fs::remove_file(&old);
-    if cfg!(windows) && to.exists() {
-        fs::rename(to, &old)?;
+    if fs::rename(&fresh, to).is_ok() {
+        return Ok(());
     }
-    fs::rename(&fresh, to)?;
+    let old = aside(to);
+    fs::rename(to, &old)?;
+    if let Err(error) = fs::rename(&fresh, to) {
+        let _ = fs::rename(&old, to);
+        return Err(error);
+    }
     let _ = fs::remove_file(&old);
     Ok(())
+}
+
+fn aside(to: &Path) -> PathBuf {
+    std::iter::once("old".to_owned())
+        .chain((1..8).map(|n| format!("old{n}")))
+        .map(|extension| to.with_extension(extension))
+        .find(|old| {
+            let _ = fs::remove_file(old);
+            !old.exists()
+        })
+        .unwrap_or_else(|| to.with_extension("old"))
 }
 
 pub fn hook(home: &Path, args: &[String]) -> Result<HookCommand, Failure> {

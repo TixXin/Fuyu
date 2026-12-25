@@ -7,6 +7,7 @@ use crate::message::Request;
 
 const DENIED: &str = "Denied in Fuyu";
 const TAIL: u64 = 256 * 1024;
+const FARTHEST: u64 = 16 * 1024 * 1024;
 
 /// What a card can say about a request without reading it itself. A field that could not be
 /// read is empty; show [`Request::body`] then.
@@ -74,23 +75,44 @@ fn words(input: &Value) -> Option<String> {
         .or_else(|| ["file_path", "path", "url", "plan"].iter().find_map(|key| string(&input[*key])))
 }
 
-fn codex_reviews_itself(body: &Value) -> bool {
-    let Some(path) = body["transcript_path"].as_str() else { return false };
-    let Ok(mut file) = File::open(path) else { return false };
-    let length = file.metadata().map_or(0, |found| found.len());
-    let mut tail = Vec::new();
-    if file.seek(SeekFrom::Start(length.saturating_sub(TAIL))).is_err() || file.read_to_end(&mut tail).is_err() {
-        return false;
-    }
-    String::from_utf8_lossy(&tail)
+fn on_this_machine(path: &str) -> bool {
+    let doubled = matches!(path.as_bytes(), [b'\\' | b'/', b'\\' | b'/', ..]);
+    let drive = path.strip_prefix(r"\\?\").is_some_and(|rest| rest.as_bytes().get(1) == Some(&b':'));
+    !doubled || drive
+}
+
+fn last_turn(tail: &[u8]) -> Option<Value> {
+    String::from_utf8_lossy(tail)
         .lines()
         .rev()
+        .filter(|line| line.contains("turn_context"))
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .filter(|record| record["type"] == "turn_context")
         .find(|record| record["payload"]["approval_policy"].is_string())
-        .is_some_and(|record| {
-            record["payload"]["approval_policy"] == "never" || record["payload"]["approvals_reviewer"] == "auto_review"
-        })
+}
+
+fn codex_reviews_itself(body: &Value) -> bool {
+    let Some(path) = body["transcript_path"].as_str().filter(|path| on_this_machine(path)) else { return false };
+    if !std::fs::metadata(path).is_ok_and(|found| found.is_file()) {
+        return false;
+    }
+    let Ok(mut file) = File::open(path) else { return false };
+    let length = file.metadata().map_or(0, |found| found.len());
+    let mut reach = TAIL;
+    loop {
+        let mut tail = Vec::new();
+        if file.seek(SeekFrom::Start(length.saturating_sub(reach))).is_err() || file.read_to_end(&mut tail).is_err() {
+            return false;
+        }
+        if let Some(record) = last_turn(&tail) {
+            return record["payload"]["approval_policy"] == "never"
+                || record["payload"]["approvals_reviewer"] == "auto_review";
+        }
+        if reach >= length || reach >= FARTHEST {
+            return false;
+        }
+        reach *= 8;
+    }
 }
 
 pub(crate) fn read(request: &Request) -> Reading {

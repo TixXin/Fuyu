@@ -28,4 +28,6 @@ pub use endpoint::{Endpoint, home_of_program};
 pub use inbox::{drain, store};
 pub use message::{Ancestor, MAX_BODY, Request, VERSION, new_id};
 pub use os::{ancestors, git_bash, short_path, system_directory};
+#[cfg(windows)]
+pub use os::Tree;
 pub use pending::{Card, Refusal, digest};

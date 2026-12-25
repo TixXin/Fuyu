@@ -105,7 +105,7 @@ impl Pending {
         Self { entries: HashMap::new(), order: Vec::new(), earlier, file, patience }
     }
 
-    pub fn arrive(&mut self, request: &Request, now_ms: u64) -> Arrival {
+    pub fn arrive(&mut self, request: &Request, reading: Reading, now_ms: u64) -> Arrival {
         let digest = digest(request);
         if let Some(entry) = self.entries.get_mut(&request.id) {
             if entry.card.digest != digest {
@@ -129,7 +129,7 @@ impl Pending {
         if now_ms >= deadline_ms {
             return Arrival::Refused;
         }
-        let Reading { show, summary, buttons } = agents::read(request);
+        let Reading { show, summary, buttons } = reading;
         let card = Card { request: request.clone(), digest, arrived_ms, deadline_ms, show, summary, buttons };
         self.entries.insert(request.id.clone(), Entry { card: card.clone(), state: State::Waiting { away_since_ms: None } });
         self.order.push(request.id.clone());
@@ -184,6 +184,7 @@ impl Pending {
     pub fn delivered(&mut self, id: &str) {
         if let Some(entry) = self.entries.get_mut(id) {
             entry.state = State::Delivered;
+            entry.card.request.body = Vec::new();
             self.save();
         }
     }
@@ -217,9 +218,18 @@ impl Pending {
 
     fn forget(&mut self) {
         while self.order.len() > REMEMBERED {
-            let oldest = self.order.remove(0);
+            let over = |id: &String| {
+                self.entries.get(id).is_none_or(|entry| !matches!(entry.state, State::Waiting { .. }))
+            };
+            let Some(at) = self.order.iter().position(over) else { return };
+            let oldest = self.order.remove(at);
             self.entries.remove(&oldest);
         }
+    }
+
+    fn still_due(&self, arrived_ms: u64) -> bool {
+        let patience = self.patience.as_millis() as u64;
+        crate::desk::now_ms() < arrived_ms.saturating_add(patience)
     }
 
     fn save(&self) {
@@ -229,6 +239,9 @@ impl Pending {
             .values()
             .filter(|entry| matches!(entry.state, State::Waiting { .. }))
             .map(|entry| Saved { id: entry.card.request.id.clone(), digest: entry.card.digest.clone(), arrived_ms: entry.card.arrived_ms })
+            .chain(self.earlier.iter().filter(|(_, (_, arrived_ms))| self.still_due(*arrived_ms)).map(|(id, (digest, arrived_ms))| {
+                Saved { id: id.clone(), digest: digest.clone(), arrived_ms: *arrived_ms }
+            }))
             .collect();
         let Ok(bytes) = serde_json::to_vec(&waiting) else { return };
         let temporary = file.with_extension("tmp");

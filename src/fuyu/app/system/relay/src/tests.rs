@@ -409,6 +409,34 @@ fn a_request_that_is_not_text_is_handed_straight_back() {
 }
 
 #[test]
+fn a_request_whose_encoded_signal_exceeds_the_message_limit_is_handed_straight_back() {
+    let home = Home::new();
+    let heard = Arc::new(Recorder::default());
+    let setup = Setup {
+        home: home.0.clone(),
+        program: std::env::current_exe().unwrap(),
+        bundled: None,
+        patience: Duration::from_secs(2),
+        grace: Duration::from_secs(2),
+    };
+    let relay = Relay::open(setup, heard.clone(), Arc::new(Chosen::default())).unwrap();
+    listen(&relay, "claudeCode");
+    let quotes = "\"".repeat(1_500_000);
+    let body = serde_json::json!({
+        "session_id": "s",
+        "tool_name": "Write",
+        "tool_input": { "file_path": "a.txt", "content": quotes }
+    })
+    .to_string();
+    assert!(body.len() < fuyu_relay::MAX_BODY);
+    let started = Instant::now();
+    assert_eq!(send(&home.0, &request("approval", "claudeCode", true, &body)).join().unwrap(), Outcome::HandBack);
+    assert!(started.elapsed() < Duration::from_millis(1500));
+    assert!(relay.pending("@a/b").is_empty());
+    assert!(heard.take().iter().all(|one| one.event != "asked"));
+}
+
+#[test]
 fn a_call_passed_on_by_another_plugin_is_not_the_users_click() {
     let home = Home::new();
     let gate = Arc::new(Chosen::default());
@@ -575,6 +603,27 @@ fn qwen_code_gets_a_hook_without_quotes_when_the_path_allows_it() {
     assert!(!line.bash && line.command.contains("relay approval qwen"), "{}", line.command);
     let short = fuyu_relay::short_path(&there).is_some_and(|short| !short.contains(' '));
     assert_eq!(line.command.contains('"'), !short, "{}", line.command);
+}
+
+#[test]
+fn a_channel_the_taker_does_not_listen_to_is_handed_straight_back() {
+    let home = Home::new();
+    let (relay, heard) = home.open(Duration::from_secs(20));
+    listen(&relay, "claudeCode");
+    let body = serde_json::json!({ "session_id": "s", "tool_name": "AskUserQuestion" }).to_string();
+    let started = Instant::now();
+    assert_eq!(send(&home.0, &request("ask", "claudeCode", true, &body)).join().unwrap(), Outcome::HandBack);
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(heard.take().iter().all(|one| one.event != "asked"));
+}
+
+#[test]
+fn only_claude_code_is_handed_the_bash_form() {
+    let home = Home::new();
+    for agent in ["droid", "trae", "zcode"] {
+        let line = program::hook(&home.0, &["approval".to_owned(), agent.to_owned()]).unwrap();
+        assert_eq!(line.bash, !cfg!(windows), "{agent}");
+    }
 }
 
 #[test]

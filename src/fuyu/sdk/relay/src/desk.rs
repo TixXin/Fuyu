@@ -5,6 +5,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::agents;
 use crate::endpoint::Endpoint;
 use crate::frame;
 use crate::message::{ReplyHead, Request, VERSION};
@@ -155,7 +156,8 @@ impl Desk {
             return;
         };
         let id = request.id.clone();
-        let arrival = self.lock().arrive(&request, now_ms());
+        let reading = agents::read(&request);
+        let arrival = self.lock().arrive(&request, reading, now_ms());
         match arrival {
             Arrival::New(card) => {
                 self.arrived.notify_all();

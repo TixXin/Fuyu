@@ -186,6 +186,17 @@ fn the_status_line_runs_the_users_own_command() {
 }
 
 #[test]
+fn a_stuck_status_line_command_is_cut_off_in_time() {
+    let home = Home::new();
+    let hang = if cfg!(windows) { "ping -n 31 127.0.0.1 >nul" } else { "sleep 30" };
+    std::fs::write(home.0.join("claude-statusline-next.txt"), hang).unwrap();
+    let started = std::time::Instant::now();
+    let output = relay(&home.0, &["statusline", "claude"], "{}").wait_with_output().unwrap();
+    assert!(started.elapsed() < Duration::from_secs(15), "took {:?}", started.elapsed());
+    assert!(quiet(&output) && output.stdout.is_empty(), "{output:?}");
+}
+
+#[test]
 fn a_report_leaves_by_itself_when_its_input_is_never_closed() {
     let home = Home::new();
     let mut child = Command::new(home.0.join("bin").join(PROGRAM))

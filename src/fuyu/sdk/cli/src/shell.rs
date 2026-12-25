@@ -1,4 +1,37 @@
-use std::process::Command;
+use std::process::{Child, Command};
+
+#[cfg(windows)]
+pub struct Family(Option<fuyu_relay::Tree>);
+
+#[cfg(windows)]
+impl Family {
+    pub fn of(child: &Child) -> Self {
+        Self(fuyu_relay::Tree::of(child))
+    }
+
+    pub fn end(&self, child: &mut Child) {
+        if let Some(tree) = &self.0 {
+            tree.end();
+        }
+        child.kill().ok();
+    }
+}
+
+#[cfg(not(windows))]
+pub struct Family;
+
+#[cfg(not(windows))]
+impl Family {
+    pub fn of(_child: &Child) -> Self {
+        Self
+    }
+
+    pub fn end(&self, child: &mut Child) {
+        let group = format!("-{}", child.id());
+        Command::new("/bin/kill").args(["-9", "--", &group]).status().ok();
+        child.kill().ok();
+    }
+}
 
 #[cfg(windows)]
 pub fn running(command: &str) -> Option<Command> {
@@ -24,8 +57,10 @@ pub fn running(command: &str) -> Option<Command> {
 
 #[cfg(not(windows))]
 pub fn running(command: &str) -> Option<Command> {
+    use std::os::unix::process::CommandExt;
+
     let mut process = Command::new("/bin/sh");
-    process.arg("-c").arg(command);
+    process.arg("-c").arg(command).process_group(0);
     Some(process)
 }
 

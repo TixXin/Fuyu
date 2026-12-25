@@ -3,7 +3,9 @@
 use std::fs;
 use std::io::{self, Read, Write};
 use std::os::windows::ffi::OsStrExt;
+use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
+use std::process::Child;
 use std::ptr::{null, null_mut};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -27,6 +29,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
+use windows_sys::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW, TerminateJobObject};
 use windows_sys::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeServerProcessId, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
     PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, PeekNamedPipe, WaitNamedPipeW,
@@ -57,6 +60,27 @@ unsafe impl Send for Handle {}
 impl Drop for Handle {
     fn drop(&mut self) {
         unsafe { CloseHandle(self.0) };
+    }
+}
+
+/// A child process and everything it starts, so a command that hangs can be ended whole.
+pub struct Tree(Handle);
+
+impl Tree {
+    /// Take `child` in; `None` when Windows refuses.
+    pub fn of(child: &Child) -> Option<Tree> {
+        let job = unsafe { CreateJobObjectW(null(), null()) };
+        if job.is_null() {
+            return None;
+        }
+        let job = Handle(job);
+        let joined = unsafe { AssignProcessToJobObject(job.0, child.as_raw_handle().cast()) };
+        (joined != 0).then_some(Tree(job))
+    }
+
+    /// End every process in it.
+    pub fn end(&self) {
+        unsafe { TerminateJobObject(self.0.0, 1) };
     }
 }
 
@@ -151,10 +175,11 @@ impl Listener {
             None => instance(&self.name, &self.user, 0)?,
         };
         let ok = unsafe { ConnectNamedPipe(pipe.0, null_mut()) };
-        if ok == 0 && unsafe { GetLastError() } != ERROR_PIPE_CONNECTED {
-            return Err(io::Error::last_os_error());
-        }
+        let code = if ok == 0 { unsafe { GetLastError() } } else { ERROR_PIPE_CONNECTED };
         self.waiting = instance(&self.name, &self.user, 0).ok();
+        if code != ERROR_PIPE_CONNECTED {
+            return Err(io::Error::from_raw_os_error(code as i32));
+        }
         Ok(Stream::new(pipe))
     }
 }

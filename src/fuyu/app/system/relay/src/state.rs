@@ -73,6 +73,12 @@ impl State {
         self.wants.get(named)?.contains(&(channel.to_owned(), agent)).then(|| named.clone())
     }
 
+    pub fn passes_over(&self, channel: &str, args: &[String]) -> bool {
+        let agent = agent_of(args);
+        let Some(wants) = self.named.get(&agent).and_then(|named| self.wants.get(named)) else { return false };
+        wants.iter().any(|(_, heard)| *heard == agent) && !wants.contains(&(channel.to_owned(), agent))
+    }
+
     pub fn settle(&mut self, now: Instant) -> Moves {
         let mut moves = Moves::default();
         let mut nobody = Vec::new();

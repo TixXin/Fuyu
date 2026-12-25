@@ -16,6 +16,7 @@ use std::{
 };
 
 use app_system_base::events::Events;
+use fuyu_api::MESSAGE_LIMIT;
 use fuyu_relay::{Card, Decision, Desk, Endpoint, Event, Refusal, Request, drain};
 use fuyu_system_base::{Caller, Failure};
 use fuyu_system_relay::{Ancestor, Asked, Gone, Listen, Reply, Respond, SERVICE, Told, Vouch, code, event};
@@ -24,6 +25,8 @@ use serde_json::Value;
 pub use gate::{Gate, Noted};
 pub use service::RelayService;
 use state::{Dropped, State, agent_of};
+
+const LARGEST_ASKED: usize = MESSAGE_LIMIT - (64 << 10);
 
 pub struct Setup {
     pub home: PathBuf,
@@ -51,11 +54,6 @@ struct Inner {
 impl Relay {
     pub fn open(setup: Setup, events: Arc<dyn Events>, gate: Arc<dyn Gate>) -> Result<Relay, String> {
         let endpoint = Endpoint::new(&setup.home);
-        if let Err(error) = endpoint.record_program(&setup.program)
-            && endpoint.program().as_ref() != Some(&setup.program)
-        {
-            return Err(format!("the relay record was not written: {error}"));
-        }
         if let Some(bundled) = &setup.bundled {
             let placed = program::path(&setup.home);
             if let Err(error) = program::place(bundled, &placed)
@@ -65,6 +63,11 @@ impl Relay {
             }
         }
         let (desk, received) = Desk::open(&endpoint, setup.patience).map_err(|error| format!("the relay pipe was not opened: {error}"))?;
+        if let Err(error) = endpoint.record_program(&setup.program)
+            && endpoint.program().as_ref() != Some(&setup.program)
+        {
+            return Err(format!("the relay record was not written: {error}"));
+        }
         let mut state = State::default();
         for request in drain(&setup.home) {
             state.keep_report(told(request, 0));
@@ -246,8 +249,16 @@ impl Relay {
             return;
         }
         let asked = asked(card);
+        if serde_json::to_vec(&asked).map_or(true, |bytes| bytes.len() > LARGEST_ASKED) {
+            self.hand_back(&asked.id, &asked.digest);
+            return;
+        }
         let _choosing = self.choosing();
         let named = self.name(&agent_of(&asked.args));
+        if self.state().passes_over(&asked.channel, &asked.args) {
+            self.hand_back(&asked.id, &asked.digest);
+            return;
+        }
         let owner = self.state().hold(asked.clone(), Instant::now());
         match owner {
             Some(owner) => {

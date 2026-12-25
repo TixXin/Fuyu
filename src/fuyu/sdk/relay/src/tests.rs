@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::agents;
 use crate::message::{ReplyHead, Request, VERSION, new_id};
 use crate::pending::{Arrival, Card, Pending, Refusal, digest};
 use crate::{Buttons, Client, Decision, Endpoint, Outcome, Summary, HOOK_SHELLS, Shell, bash_hook, frame, home_of_program, os, plain_hook, statusline_bash_hook, unquoted_hook};
@@ -26,24 +27,38 @@ fn request(command: &str) -> Request {
 fn a_reconnect_keeps_the_card_and_its_clock() {
     let mut pending = Pending::new(None, LONG);
     let asked = request("ls");
-    let Arrival::New(card) = pending.arrive(&asked, 1_000) else { panic!("no card") };
+    let Arrival::New(card) = pending.arrive(&asked, agents::read(&asked), 1_000) else { panic!("no card") };
     pending.away(&asked.id, 5_000);
-    assert!(matches!(pending.arrive(&asked, 9_000), Arrival::Again));
+    assert!(matches!(pending.arrive(&asked, agents::read(&asked), 9_000), Arrival::Again));
     assert!(pending.lapsed(60_000).is_empty());
     assert_eq!(pending.decide(&asked.id, &card.digest, Decision::HandBack, 121_000), Err(Refusal::Late));
     assert_eq!(pending.lapsed(121_000), vec![asked.id.clone()]);
 }
 
 #[test]
+fn a_full_memory_never_drops_a_request_that_is_still_waiting() {
+    let mut pending = Pending::new(None, LONG);
+    let first = request("ls");
+    let Arrival::New(card) = pending.arrive(&first, agents::read(&first), 0) else { panic!("no card") };
+    for _ in 0..4100 {
+        let next = request("ls");
+        let Arrival::New(shown) = pending.arrive(&next, agents::read(&next), 0) else { panic!("no card") };
+        pending.decide(&next.id, &shown.digest, Decision::HandBack, 1).unwrap();
+        pending.delivered(&next.id);
+    }
+    assert_eq!(pending.decide(&first.id, &card.digest, Decision::HandBack, 2), Ok(()));
+}
+
+#[test]
 fn a_relay_that_stays_away_loses_its_card() {
     let mut pending = Pending::new(None, LONG);
     let asked = request("ls");
-    pending.arrive(&asked, 1_000);
+    pending.arrive(&asked, agents::read(&asked), 1_000);
     pending.away(&asked.id, 2_000);
     assert_eq!(pending.decide(&asked.id, &digest(&asked), Decision::HandBack, 3_000), Err(Refusal::Away));
     assert!(pending.lapsed(16_000).is_empty());
     assert_eq!(pending.lapsed(17_000), vec![asked.id.clone()]);
-    assert!(matches!(pending.arrive(&asked, 18_000), Arrival::Answered(None)));
+    assert!(matches!(pending.arrive(&asked, agents::read(&asked), 18_000), Arrival::Answered(None)));
 }
 
 #[test]
@@ -52,7 +67,7 @@ fn a_card_nobody_answered_is_handed_back_in_the_agents_own_words() {
         let mut pending = Pending::new(None, LONG);
         let mut asked = request("{\"session_id\":\"s\",\"tool_name\":\"Bash\",\"tool_input\":{}}");
         asked.args = vec![agent.to_owned()];
-        pending.arrive(&asked, 1_000);
+        pending.arrive(&asked, agents::read(&asked), 1_000);
         assert_eq!(pending.lapsed(121_000), vec![asked.id.clone()]);
         let answer = pending.answer(&asked.id).flatten().unwrap_or_default();
         assert!(String::from_utf8(answer).unwrap().contains(r#""permissionDecision":"ask""#), "{agent}");
@@ -64,7 +79,7 @@ fn a_request_that_is_not_text_cannot_be_answered_for() {
     let mut pending = Pending::new(None, LONG);
     let mut asked = request("");
     asked.body = b"{\"session_id\":\"s\",\"tool_name\":\"ExitPlanMode\",\"tool_input\":{\"plan\":\"a\xffb\"}}".to_vec();
-    let Arrival::New(card) = pending.arrive(&asked, 1_000) else { panic!("no card") };
+    let Arrival::New(card) = pending.arrive(&asked, agents::read(&asked), 1_000) else { panic!("no card") };
     let answer = Decision::Answer(b"yes".to_vec());
     assert_eq!(pending.decide(&asked.id, &card.digest, answer, 2_000), Err(Refusal::Unsupported));
     assert_eq!(pending.decide(&asked.id, &card.digest, Decision::HandBack, 2_000), Ok(()));
@@ -74,15 +89,15 @@ fn a_request_that_is_not_text_cannot_be_answered_for() {
 fn an_id_cannot_be_used_for_other_content_or_twice() {
     let mut pending = Pending::new(None, LONG);
     let asked = request("ls");
-    let Arrival::New(card) = pending.arrive(&asked, 0) else { panic!("no card") };
+    let Arrival::New(card) = pending.arrive(&asked, agents::read(&asked), 0) else { panic!("no card") };
     let mut changed = asked.clone();
     changed.body = b"rm -rf /".to_vec();
-    assert!(matches!(pending.arrive(&changed, 1), Arrival::Refused));
+    assert!(matches!(pending.arrive(&changed, agents::read(&changed), 1), Arrival::Refused));
     assert_ne!(digest(&changed), card.digest);
     pending.decide(&asked.id, &card.digest, Decision::Answer(b"allow".to_vec()), 2).unwrap();
-    assert!(matches!(pending.arrive(&asked, 3), Arrival::Answered(Some(answer)) if answer == b"allow"));
+    assert!(matches!(pending.arrive(&asked, agents::read(&asked), 3), Arrival::Answered(Some(answer)) if answer == b"allow"));
     pending.delivered(&asked.id);
-    assert!(matches!(pending.arrive(&asked, 4), Arrival::Refused));
+    assert!(matches!(pending.arrive(&asked, agents::read(&asked), 4), Arrival::Refused));
     assert_eq!(pending.decide(&asked.id, &card.digest, Decision::HandBack, 5), Err(Refusal::Settled));
 }
 
@@ -91,13 +106,13 @@ fn a_restarted_app_keeps_the_arrival_time() {
     let home = std::env::temp_dir().join(format!("fuyu-relay-test-{}", new_id().unwrap()));
     std::fs::create_dir_all(&home).unwrap();
     let asked = request("ls");
-    Pending::new(Some(&home), LONG).arrive(&asked, 1_000);
-    let Arrival::New(card) = Pending::new(Some(&home), LONG).arrive(&asked, 50_000) else { panic!("no card") };
+    Pending::new(Some(&home), LONG).arrive(&asked, agents::read(&asked), 1_000);
+    let Arrival::New(card) = Pending::new(Some(&home), LONG).arrive(&asked, agents::read(&asked), 50_000) else { panic!("no card") };
     assert_eq!(card.arrived_ms, 1_000);
     let mut other = asked.clone();
     other.body = b"other".to_vec();
-    Pending::new(Some(&home), LONG).arrive(&asked, 1_000);
-    assert!(matches!(Pending::new(Some(&home), LONG).arrive(&other, 50_000), Arrival::Refused));
+    Pending::new(Some(&home), LONG).arrive(&asked, agents::read(&asked), 1_000);
+    assert!(matches!(Pending::new(Some(&home), LONG).arrive(&other, agents::read(&other), 50_000), Arrival::Refused));
     std::fs::remove_dir_all(home).ok();
 }
 
@@ -164,7 +179,7 @@ fn command() -> Value {
 
 fn carded(request: &Request) -> (Pending, Card) {
     let mut pending = Pending::new(None, LONG);
-    let Arrival::New(card) = pending.arrive(request, 0) else { panic!("no card") };
+    let Arrival::New(card) = pending.arrive(request, agents::read(request), 0) else { panic!("no card") };
     (pending, *card)
 }
 
@@ -279,6 +294,30 @@ fn codex_reviewing_its_own_approvals_gets_no_card() {
         assert!(carded(&asked("claudeCode", &body)).1.show);
     }
     std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn codex_self_review_finds_turn_context_before_long_output_and_skips_device_or_network_paths() {
+    let path = std::env::temp_dir().join(format!("fuyu-relay-long-rollout-{}.jsonl", new_id().unwrap()));
+    let mut rollout = format!(
+        "{}\n",
+        json!({ "type": "turn_context", "payload": { "approval_policy": "never", "approvals_reviewer": "user" } })
+    );
+    let filler = format!("{}\n", json!({ "type": "item", "output": "x".repeat(1000) }));
+    for _ in 0..320 {
+        rollout.push_str(&filler);
+    }
+    std::fs::write(&path, &rollout).unwrap();
+    let mut body = command();
+    body["transcript_path"] = json!(path.to_string_lossy());
+    assert!(!carded(&asked("codex", &body)).1.show);
+    std::fs::remove_file(&path).unwrap();
+
+    for forbidden in [r"\\127.0.0.1\share\rollout.jsonl", "//127.0.0.1/share/rollout.jsonl", r"\\.\NUL"] {
+        let mut body = command();
+        body["transcript_path"] = json!(forbidden);
+        assert!(carded(&asked("codex", &body)).1.show, "{forbidden}");
+    }
 }
 
 #[cfg(any(windows, target_os = "macos"))]
