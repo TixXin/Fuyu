@@ -2,8 +2,17 @@ use std::ffi::{c_int, c_void};
 
 pub(crate) use app_system_base::front::process as front_process;
 use fuyu_system_desktop::apps::App;
+use objc2::{
+    msg_send,
+    rc::{Retained, autoreleasepool},
+    runtime::{AnyClass, AnyObject},
+};
+use objc2_foundation::NSString;
 
 use super::{Programs, app_at};
+
+#[link(name = "AppKit", kind = "framework")]
+unsafe extern "C" {}
 
 unsafe extern "C" {
     fn proc_pidpath(process: c_int, buffer: *mut c_void, size: u32) -> c_int;
@@ -29,17 +38,47 @@ impl Programs for System {
     }
 }
 
-pub(crate) fn program(process: c_int) -> Option<App> {
-    if process <= 0 {
-        return None;
-    }
+fn pid_path(process: c_int) -> Option<String> {
     let mut path = [0u8; PATH_BYTES];
     let written = unsafe { proc_pidpath(process, path.as_mut_ptr().cast(), PATH_BYTES as u32) };
     let written = usize::try_from(written)
         .ok()
         .filter(|written| *written > 0)?;
-    let path = String::from_utf8_lossy(&path[..written]);
+    Some(String::from_utf8_lossy(&path[..written]).into_owned())
+}
+
+fn running_app_path(process: c_int) -> Option<String> {
+    autoreleasepool(|_| {
+        let cls = AnyClass::get(c"NSRunningApplication")?;
+        let app: Option<Retained<AnyObject>> =
+            unsafe { msg_send![cls, runningApplicationWithProcessIdentifier: process] };
+        let app = app?;
+        let terminated: bool = unsafe { msg_send![&*app, isTerminated] };
+        if terminated {
+            return None;
+        }
+        let url: Option<Retained<AnyObject>> = unsafe { msg_send![&*app, bundleURL] };
+        let url = url.or_else(|| unsafe { msg_send![&*app, executableURL] })?;
+        let path: Option<Retained<AnyObject>> = unsafe { msg_send![&*url, path] };
+        let path = path?.downcast::<NSString>().ok()?.to_string();
+        (!path.is_empty()).then_some(path)
+    })
+}
+
+fn program_with(
+    process: c_int,
+    primary: impl FnOnce(c_int) -> Option<String>,
+    fallback: impl FnOnce(c_int) -> Option<String>,
+) -> Option<App> {
+    if process <= 0 {
+        return None;
+    }
+    let path = primary(process).or_else(|| fallback(process))?;
     app_at(bundle_path(&path), process as u32 == std::process::id())
+}
+
+pub(crate) fn program(process: c_int) -> Option<App> {
+    program_with(process, pid_path, running_app_path)
 }
 
 fn bundle_path(path: &str) -> &str {
@@ -76,6 +115,19 @@ mod tests {
     fn invalid_pids_produce_no_program() {
         assert_eq!(program(0), None);
         assert_eq!(program(-1), None);
+    }
+
+    #[test]
+    fn running_app_resolves_even_when_proc_pidpath_is_denied() {
+        let via_fallback = program_with(
+            7,
+            |_| None,
+            |_| Some("/Applications/Safari.app/Contents/MacOS/Safari".into()),
+        )
+        .unwrap();
+        assert_eq!(via_fallback.name, "Safari");
+        assert_eq!(via_fallback.path, "/Applications/Safari.app");
+        assert!(!via_fallback.own);
     }
 
     #[test]

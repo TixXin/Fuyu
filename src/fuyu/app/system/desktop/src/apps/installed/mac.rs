@@ -1,7 +1,7 @@
 use std::{
     any::Any,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
     time::Duration,
 };
 
@@ -67,6 +67,7 @@ impl Shelf for System {
         let done = Command::new("/usr/bin/open")
             .arg("-a")
             .arg(path)
+            .stdin(Stdio::null())
             .output()
             .map_err(|error| Error::failed(error.to_string()))?;
         if done.status.success() {
