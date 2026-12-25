@@ -197,16 +197,12 @@ pub(super) fn crop(picture: &Picture, x: u32, y: u32, width: u32, height: u32) -
     }
     let row_bytes = (width as usize) * 4;
     let start_x = (x as usize) * 4;
-    let mut rgba = Vec::with_capacity(row_bytes * (height as usize));
-    for row in (y as usize)..(y as usize + height as usize) {
+    let mut cut = Picture::blank(width, height);
+    for (row, out) in (y as usize..).zip(cut.rgba.chunks_exact_mut(row_bytes)) {
         let from = row * src_stride + start_x;
-        rgba.extend_from_slice(&picture.rgba[from..from + row_bytes]);
+        out.copy_from_slice(&picture.rgba[from..from + row_bytes]);
     }
-    Some(Picture {
-        width,
-        height,
-        rgba,
-    })
+    Some(cut)
 }
 
 pub(super) fn scale_picture(picture: Picture, dst_w: u32, dst_h: u32) -> Result<Picture> {
@@ -232,8 +228,8 @@ pub(super) fn scale_picture(picture: Picture, dst_w: u32, dst_h: u32) -> Result<
         x_map.push((x0 * 4, x1 * 4, fx));
     }
     let src_stride = src_w * 4;
-    let mut rgba = Vec::with_capacity(out_w * out_h * 4);
-    for y in 0..out_h {
+    let mut scaled = Picture::blank(dst_w, dst_h);
+    for (y, line) in scaled.rgba.chunks_exact_mut(out_w * 4).enumerate() {
         let pos = ((y as f64 + 0.5) * src_h as f64 / out_h as f64 - 0.5)
             .clamp(0.0, (src_h - 1) as f64);
         let y0 = pos.floor() as usize;
@@ -242,21 +238,17 @@ pub(super) fn scale_picture(picture: Picture, dst_w: u32, dst_h: u32) -> Result<
         let iy = 256 - fy;
         let row0 = &picture.rgba[y0 * src_stride..(y0 + 1) * src_stride];
         let row1 = &picture.rgba[y1 * src_stride..(y1 + 1) * src_stride];
-        for &(x0, x1, fx) in &x_map {
+        for (dot, &(x0, x1, fx)) in line.as_chunks_mut::<4>().0.iter_mut().zip(&x_map) {
             let ix = 256 - fx;
-            for ch in 0..4 {
+            for (ch, out) in dot.iter_mut().enumerate() {
                 let top = u32::from(row0[x0 + ch]) * ix + u32::from(row0[x1 + ch]) * fx;
                 let bot = u32::from(row1[x0 + ch]) * ix + u32::from(row1[x1 + ch]) * fx;
                 let mixed = (top * iy + bot * fy + 32_768) >> 16;
-                rgba.push(mixed.min(255) as u8);
+                *out = mixed.min(255) as u8;
             }
         }
     }
-    Ok(Picture {
-        width: dst_w,
-        height: dst_h,
-        rgba,
-    })
+    Ok(scaled)
 }
 
 pub(super) fn finish_slice(slice: &SlicePlan, sampled: Picture) -> Result<Picture> {
@@ -300,7 +292,8 @@ pub(super) fn assemble(
     }
     let canvas_w = width as usize;
     let canvas_h = height as usize;
-    let mut rgba = [0u8, 0, 0, 255].repeat(canvas_w * canvas_h);
+    let mut canvas = Picture::blank(width, height);
+    make_opaque(&mut canvas.rgba);
     for ((left, top), patch) in patches {
         let (left, top) = (*left as usize, *top as usize);
         let (pw, ph) = (patch.width as usize, patch.height as usize);
@@ -313,15 +306,11 @@ pub(super) fn assemble(
         for line in 0..copy_h {
             let src_from = line * pw * 4;
             let dst_from = ((top + line) * canvas_w + left) * 4;
-            rgba[dst_from..dst_from + copy_w * 4]
+            canvas.rgba[dst_from..dst_from + copy_w * 4]
                 .copy_from_slice(&patch.rgba[src_from..src_from + copy_w * 4]);
         }
     }
-    Ok(Picture {
-        width,
-        height,
-        rgba,
-    })
+    Ok(canvas)
 }
 
 pub(super) fn make_opaque(rgba: &mut [u8]) {

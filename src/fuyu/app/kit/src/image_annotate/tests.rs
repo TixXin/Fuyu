@@ -456,3 +456,63 @@ fn a_key_a_plugin_gives_its_button_is_written_the_way_it_is_pressed() {
     assert_eq!(written("t"), "T");
     assert_eq!(written("ctrl-s"), if cfg!(target_os = "macos") { "⌘S" } else { "CTRL-S" });
 }
+
+struct Lent(Vec<u8>);
+
+impl std::ops::Deref for Lent {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Lent {
+    fn deref_mut(&mut self) -> &mut [u8] {
+        &mut self.0
+    }
+}
+
+thread_local! {
+    static LENT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn lend(width: u32, height: u32) -> Lent {
+    LENT.set(LENT.get() + 1);
+    Lent(vec![0; (width * height * 4) as usize])
+}
+
+#[test]
+fn everything_made_from_a_picture_is_kept_in_the_memory_the_picture_came_in() {
+    let plain = stripes(40, 30);
+    let lent = Picture::kept_in(40, 30, Lent(plain.rgba()), lend).unwrap();
+    assert_eq!(lent, plain);
+    let part = Cut { x: 3, y: 4, width: 20, height: 10 };
+    let made = |marks: &[Mark]| {
+        LENT.set(0);
+        let from_lent = compose(&lent, marks, lent.whole(), part, &Blocks).unwrap();
+        let used = LENT.get();
+        assert_eq!(from_lent, compose(&plain, marks, plain.whole(), part, &Blocks).unwrap());
+        assert_eq!((from_lent.width(), from_lent.height()), (20, 10));
+        used
+    };
+    let line = mark(Tool::Line, Level::Thin, (5.0, 5.0), (20.0, 12.0));
+    let blur = mark(Tool::Blur, Level::Thin, (0.0, 0.0), (30.0, 20.0));
+    let redaction = Mark::redaction(Span { x: 2.0, y: 2.0, width: 9.0, height: 9.0 });
+    assert_eq!(made(&[]), 1);
+    assert_eq!(made(&[line]), 2);
+    assert_eq!(made(&[redaction, blur]), 3);
+}
+
+#[test]
+fn a_picture_handed_on_is_not_copied() {
+    let picture = stripes(16, 16);
+    assert_eq!(picture.clone().pixels.as_ptr(), picture.pixels.as_ptr());
+}
+
+#[test]
+fn a_picture_with_see_through_dots_comes_out_the_same_in_any_memory() {
+    let rgba = vec![200, 100, 40, 255, 90, 60, 30, 128, 7, 8, 9, 0, 255, 255, 255, 1];
+    let picture = Picture::new(2, 2, rgba).unwrap();
+    assert_eq!(*picture.rgba_in(lend), picture.rgba()[..]);
+}

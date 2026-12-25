@@ -89,7 +89,7 @@ fn solid(width: u32, height: u32, pixel: [u8; 4]) -> Picture {
     Picture {
         width,
         height,
-        rgba: pixel.repeat((width * height) as usize),
+        rgba: pixel.repeat((width * height) as usize).into(),
     }
 }
 
@@ -111,7 +111,8 @@ fn single_pixel_plan_expands_sample_inside_display_and_crops_exact_corner() {
         height: 2,
         rgba: vec![
             1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 11, 22, 33, 255,
-        ],
+        ]
+        .into(),
     };
     let cut = compose::finish_slice(slice, sampled).unwrap();
     assert_eq!((cut.width, cut.height), (1, 1));
@@ -186,7 +187,8 @@ fn mixed_scale_one_point_edge_crops_native_before_scaling_without_neighbor_bleed
         height: 2,
         rgba: vec![
             255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255,
-        ],
+        ]
+        .into(),
     };
     let scaled = compose::finish_slice(right, sampled).unwrap();
     assert_eq!((scaled.width, scaled.height), (2, 2));

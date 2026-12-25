@@ -21,7 +21,7 @@ fn filled(width: u32, height: u32, value: u8) -> Picture {
     Picture {
         width,
         height,
-        rgba: [value, value, value, 255].repeat((width * height) as usize),
+        rgba: [value, value, value, 255].repeat((width * height) as usize).into(),
     }
 }
 

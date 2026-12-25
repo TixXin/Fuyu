@@ -110,7 +110,7 @@ pub fn from_scrgb(bytes: &[u8], pitch: usize, area: Rect, white: f32) -> Option<
     Some(Picture {
         width: width as u32,
         height: height as u32,
-        rgba,
+        rgba: rgba.into(),
     })
 }
 
@@ -158,7 +158,7 @@ pub fn compose(
         Picture {
             width: area.width as u32,
             height: area.height as u32,
-            rgba: [0, 0, 0, 255].repeat(dots),
+            rgba: [0u8, 0, 0, 255].repeat(dots).into(),
         }
     });
     let mut patched = false;

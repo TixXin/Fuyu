@@ -128,6 +128,6 @@ pub fn grab(area: Rect) -> Result<Picture> {
     Ok(Picture {
         width: width as u32,
         height: height as u32,
-        rgba,
+        rgba: rgba.into(),
     })
 }

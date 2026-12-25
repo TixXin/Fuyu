@@ -1,7 +1,10 @@
-use tiny_skia::{Color, FillRule, FilterQuality, IntSize, LineCap, LineJoin, Paint, Path, PathBuilder, Pattern, Pixmap, PixmapRef, Rect, Shader, SpreadMode, Stroke, Transform};
+use std::ops::DerefMut;
+
+use tiny_skia::{Color, FillRule, FilterQuality, LineCap, LineJoin, Paint, Path, PathBuilder, Pattern, PixmapMut, PixmapRef, Rect, Shader, SpreadMode, Stroke, Transform};
 
 use super::{
     cells,
+    held::{Fresh, Held},
     letters::{Letters, Mask},
     mark::{Dot, Fill, Kind, LINE_HEIGHT, Mark, Span},
 };
@@ -16,12 +19,20 @@ const MAX_SIDE: u32 = 32_767;
 pub struct Picture {
     width: u32,
     height: u32,
-    pub(super) pixels: Vec<u8>,
+    pub(super) pixels: Held,
     opaque: bool,
 }
 
+fn blank(width: u32, height: u32) -> Vec<u8> {
+    vec![0; width as usize * height as usize * 4]
+}
+
 impl Picture {
-    pub fn new(width: u32, height: u32, mut rgba: Vec<u8>) -> Option<Self> {
+    pub fn new(width: u32, height: u32, rgba: Vec<u8>) -> Option<Self> {
+        Self::kept_in(width, height, rgba, blank)
+    }
+
+    pub fn kept_in<T: DerefMut<Target = [u8]> + Send + Sync + 'static>(width: u32, height: u32, mut rgba: T, blank: fn(u32, u32) -> T) -> Option<Self> {
         let fits = (1..=MAX_SIDE).contains(&width) && (1..=MAX_SIDE).contains(&height);
         if !fits || rgba.len() != width as usize * height as usize * 4 {
             return None;
@@ -35,7 +46,7 @@ impl Picture {
                 }
             }
         }
-        Some(Self { width, height, pixels: rgba, opaque })
+        Some(Self { width, height, pixels: Fresh::new(rgba, blank).held(), opaque })
     }
 
     pub fn width(&self) -> u32 {
@@ -51,7 +62,19 @@ impl Picture {
     }
 
     pub fn rgba(&self) -> Vec<u8> {
-        let mut rgba = self.pixels.clone();
+        let mut rgba = self.pixels.to_vec();
+        self.straighten(&mut rgba);
+        rgba
+    }
+
+    pub fn rgba_in<T: DerefMut<Target = [u8]>>(&self, blank: impl FnOnce(u32, u32) -> T) -> T {
+        let mut rgba = blank(self.width, self.height);
+        rgba.copy_from_slice(&self.pixels);
+        self.straighten(&mut rgba);
+        rgba
+    }
+
+    fn straighten(&self, rgba: &mut [u8]) {
         if !self.opaque {
             for pixel in rgba.as_chunks_mut::<4>().0 {
                 let alpha = u32::from(pixel[3]);
@@ -63,7 +86,6 @@ impl Picture {
                 }
             }
         }
-        rgba
     }
 
     pub fn color_at(&self, x: i32, y: i32) -> Option<u32> {
@@ -75,12 +97,12 @@ impl Picture {
         Some(u32::from_be_bytes([0, self.pixels[at], self.pixels[at + 1], self.pixels[at + 2]]))
     }
 
-    pub(super) fn crop(&self, cut: Cut) -> Vec<u8> {
+    fn crop(&self, cut: Cut) -> Fresh {
         let row = cut.width as usize * 4;
-        let mut pixels = Vec::with_capacity(row * cut.height as usize);
-        for y in 0..cut.height as usize {
+        let mut pixels = self.pixels.blank(cut.width, cut.height);
+        for (y, line) in pixels.chunks_exact_mut(row.max(1)).enumerate() {
             let from = ((cut.y as usize + y) * self.width as usize + cut.x as usize) * 4;
-            pixels.extend_from_slice(&self.pixels[from..from + row]);
+            line.copy_from_slice(&self.pixels[from..from + row]);
         }
         pixels
     }
@@ -146,13 +168,13 @@ fn reached(marks: &[Mark], limit: Cut, shown: Cut) -> Cut {
 pub fn compose(picture: &Picture, marks: &[Mark], limit: Cut, area: Cut, letters: &dyn Letters) -> Option<Picture> {
     let area = area.overlap(picture.whole())?;
     let mut pixels = picture.crop(area);
-    let limit = limit.overlap(picture.whole());
+    let limit = limit.overlap(picture.whole()).filter(|_| !marks.is_empty());
     let covered = covered(picture, marks);
     let source = covered.as_ref().unwrap_or(picture);
     if let Some((limit, shown)) = limit.and_then(|limit| Some((limit, limit.overlap(area)?))) {
         let region = reached(marks, limit, shown);
-        let size = IntSize::from_wh(region.width, region.height)?;
-        let mut layer = Pixmap::from_vec(picture.crop(region), size)?;
+        let mut drawn = picture.crop(region);
+        let mut layer = PixmapMut::from_bytes(&mut drawn, region.width, region.height)?;
         let spot = marks.iter().position(|mark| matches!(mark.kind, Kind::Spotlight { .. }));
         for (index, mark) in marks.iter().enumerate() {
             if Some(index) == spot {
@@ -166,10 +188,10 @@ pub fn compose(picture: &Picture, marks: &[Mark], limit: Cut, area: Cut, letters
         for y in 0..shown.height as usize {
             let from = (((shown.y - region.y) as usize + y) * region.width as usize + (shown.x - region.x) as usize) * 4;
             let to = (((shown.y - area.y) as usize + y) * area.width as usize + (shown.x - area.x) as usize) * 4;
-            pixels[to..to + row].copy_from_slice(&layer.data()[from..from + row]);
+            pixels[to..to + row].copy_from_slice(&drawn[from..from + row]);
         }
     }
-    Some(Picture { width: area.width, height: area.height, pixels, opaque: picture.opaque })
+    Some(Picture { width: area.width, height: area.height, pixels: pixels.held(), opaque: picture.opaque })
 }
 
 fn covered(picture: &Picture, marks: &[Mark]) -> Option<Picture> {
@@ -184,19 +206,20 @@ fn covered(picture: &Picture, marks: &[Mark]) -> Option<Picture> {
     if !samples || hidden.is_empty() {
         return None;
     }
-    let mut covered = picture.clone();
+    let mut covered = picture.pixels.blank(picture.width, picture.height);
+    covered.copy_from_slice(&picture.pixels);
     let row = picture.width as usize * 4;
     for (area, color) in hidden {
         let [_, red, green, blue] = color.to_be_bytes();
         for y in area.y as usize..area.y as usize + area.height as usize {
             let from = y * row + area.x as usize * 4;
-            covered.pixels[from..from + area.width as usize * 4].as_chunks_mut::<4>().0.fill([red, green, blue, 255]);
+            covered[from..from + area.width as usize * 4].as_chunks_mut::<4>().0.fill([red, green, blue, 255]);
         }
     }
-    Some(covered)
+    Some(Picture { pixels: covered.held(), ..*picture })
 }
 
-fn spotlights(layer: &mut Pixmap, region: Cut, marks: &[Mark]) {
+fn spotlights(layer: &mut PixmapMut<'_>, region: Cut, marks: &[Mark]) {
     let lit: Vec<Cut> = marks.iter().filter_map(|mark| if let Kind::Spotlight { from, to } = mark.kind { Cut::rounded(Span::between(from, to)).overlap(region) } else { None }).collect();
     let width = region.width as usize;
     for (at, pixel) in layer.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
@@ -250,14 +273,14 @@ fn through(points: &[Dot]) -> Option<Path> {
     path.finish()
 }
 
-struct Brush<'a> {
-    layer: &'a mut Pixmap,
+struct Brush<'a, 'b> {
+    layer: &'a mut PixmapMut<'b>,
     region: Cut,
     picture: &'a Picture,
     letters: &'a dyn Letters,
 }
 
-impl Brush<'_> {
+impl Brush<'_, '_> {
     fn place(&self) -> Transform {
         Transform::from_translate(-self.region.x as f32, -self.region.y as f32)
     }

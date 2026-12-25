@@ -18,7 +18,7 @@ use image::{
     codecs::png::{CompressionType, FilterType, PngEncoder},
 };
 
-use super::Screens;
+use super::{Rgba, Screens};
 
 pub const MAX_SIDE: i32 = 32_767;
 pub const MAX_PIXELS: i64 = 1 << 26;
@@ -30,7 +30,18 @@ const CONTROLS_BUDGET: Duration = Duration::from_millis(2500);
 pub struct Picture {
     pub width: u32,
     pub height: u32,
-    pub rgba: Vec<u8>,
+    pub rgba: Rgba,
+}
+
+impl Picture {
+    pub fn blank(width: u32, height: u32) -> Self {
+        let dots = (width as usize).saturating_mul(height as usize);
+        Self {
+            width,
+            height,
+            rgba: Rgba::blank(dots.saturating_mul(4)),
+        }
+    }
 }
 
 pub trait Camera: Send + Sync {

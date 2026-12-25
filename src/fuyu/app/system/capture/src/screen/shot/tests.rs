@@ -40,7 +40,7 @@ impl FakeCamera {
         Ok(Picture {
             width: area.width as u32,
             height: area.height as u32,
-            rgba: [10, 20, 30, 255].repeat(dots),
+            rgba: [10u8, 20, 30, 255].repeat(dots).into(),
         })
     }
 }

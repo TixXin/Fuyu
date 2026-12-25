@@ -89,7 +89,7 @@ fn cover(frozen: Frozen, native: &[Screen], pointed: Option<&str>, chooses_point
     };
     let under_pointer = matching.is_some_and(|screen| pointed == Some(screen.id.as_str()));
     let Grab { width, height, rgba } = frozen.picture;
-    let picture = Picture::new(width, height, rgba)?;
+    let picture = Picture::kept_in(width, height, rgba, |width, height| Grab::blank(width, height).rgba)?;
     let chosen = frozen.chosen.map(cut).or_else(|| (chooses_pointed && under_pointer).then(|| picture.whole()));
     let shot = PickScreen {
         id: frozen.screen,
@@ -184,12 +184,13 @@ fn redaction(area: Area) -> Mark {
 
 fn selection(button: Option<String>, picked: &Picked) -> Box<Selection> {
     let area = picked.area;
+    let rgba = picked.picture.rgba_in(|width, height| Grab::blank(width, height).rgba);
     Box::new(Selection {
         button,
         screen: picked.screen,
         area: Area { x: area.x, y: area.y, width: area.width as i32, height: area.height as i32 },
         window: picked.window,
-        picture: Grab { width: picked.picture.width(), height: picked.picture.height(), rgba: picked.picture.rgba() },
+        picture: Grab { width: picked.picture.width(), height: picked.picture.height(), rgba },
     })
 }
 
@@ -205,3 +206,6 @@ fn heard_of(event: &CoversEvent) -> Heard {
         CoversEvent::Closed => Heard::Closed,
     }
 }
+
+#[cfg(test)]
+mod tests;

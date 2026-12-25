@@ -1,4 +1,5 @@
 use super::{Owned, Ref, compose, kCGColorSpaceSRGB};
+use crate::screen::Rgba;
 
 const ALPHA_MASK: u32 = 0x1f;
 const PREMULTIPLIED_FIRST: u32 = 2;
@@ -33,7 +34,7 @@ fn is_srgb(image: Ref) -> bool {
     !name.0.is_null() && unsafe { CFEqual(name.0, kCGColorSpaceSRGB) } != 0
 }
 
-pub(super) fn copy(image: Ref, width: usize, height: usize, opaque: bool) -> Option<Vec<u8>> {
+pub(super) fn copy(image: Ref, width: usize, height: usize, opaque: bool) -> Option<Rgba> {
     let (depth, bits, row, info) = unsafe {
         (
             CGImageGetBitsPerComponent(image),
@@ -68,7 +69,7 @@ pub(super) fn copy(image: Ref, width: usize, height: usize, opaque: bool) -> Opt
     }
     let bytes = unsafe { std::slice::from_raw_parts(start, needed) };
     let solid = opaque || alpha == SKIP_FIRST;
-    let mut rgba = vec![0u8; line.checked_mul(height)?];
+    let mut rgba = Rgba::blank(line.checked_mul(height)?);
     for (out, from) in rgba.chunks_exact_mut(line).zip(bytes.chunks(row)) {
         for (dot, &[blue, green, red, alpha]) in
             out.as_chunks_mut::<4>().0.iter_mut().zip(from.as_chunks::<4>().0)

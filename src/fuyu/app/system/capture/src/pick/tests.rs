@@ -89,7 +89,7 @@ impl Camera for Glass {
 }
 
 fn picture(width: i32, height: i32) -> Picture {
-    Picture { width: width as u32, height: height as u32, rgba: [10, 20, 30, 255].repeat((width * height) as usize) }
+    Picture { width: width as u32, height: height as u32, rgba: [10u8, 20, 30, 255].repeat((width * height) as usize).into() }
 }
 
 fn named(order: &Order) -> &'static str {

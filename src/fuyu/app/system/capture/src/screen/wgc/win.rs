@@ -198,7 +198,7 @@ fn from_bgra(bytes: &[u8], pitch: usize, area: Rect) -> Option<Picture> {
     Some(Picture {
         width: width as u32,
         height: height as u32,
-        rgba,
+        rgba: rgba.into(),
     })
 }
 

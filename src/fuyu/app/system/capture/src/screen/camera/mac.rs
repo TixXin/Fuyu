@@ -147,21 +147,14 @@ pub(super) fn draw_cg_image(
             rgba,
         });
     }
-    let pixels = width
-        .checked_mul(height)
-        .ok_or_else(|| Error::invalid("the rectangle is too large"))?;
-    let bytes = pixels
-        .checked_mul(4)
-        .ok_or_else(|| Error::invalid("the rectangle is too large"))?;
-    let mut rgba = if opaque {
-        [0u8, 0, 0, 255].repeat(pixels)
-    } else {
-        vec![0u8; bytes]
-    };
+    let mut picture = Picture::blank(width_u32, height_u32);
+    if opaque {
+        compose::make_opaque(&mut picture.rgba);
+    }
     let space = srgb_space();
     let context = Owned(unsafe {
         CGBitmapContextCreate(
-            rgba.as_mut_ptr().cast(),
+            picture.rgba.as_mut_ptr().cast(),
             width,
             height,
             8,
@@ -182,15 +175,11 @@ pub(super) fn draw_cg_image(
     unsafe { CGContextDrawImage(context.0, whole, image) };
     drop(context);
     if opaque {
-        compose::make_opaque(&mut rgba);
+        compose::make_opaque(&mut picture.rgba);
     } else {
-        compose::unpremultiply_rgba(&mut rgba);
+        compose::unpremultiply_rgba(&mut picture.rgba);
     }
-    Ok(Picture {
-        width: width_u32,
-        height: height_u32,
-        rgba,
-    })
+    Ok(picture)
 }
 
 fn cg_capture_slice(area: Rect, size: (u32, u32)) -> Result<Picture> {
