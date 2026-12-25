@@ -130,7 +130,8 @@ fn choosing(music: &Music, env: &Env) -> Stack {
         blocks.push(text(env.t("players.hint")).dim().size(Size::S).into());
     }
     blocks.push(list.into());
-    blocks.push(input(ADD, env.t("players.add")).placeholder(env.t("players.add-hint")).submit(Act::Add).into());
+    let example = if env.system() == "macos" { "players.add-hint-mac" } else { "players.add-hint" };
+    blocks.push(input(ADD, env.t("players.add")).placeholder(env.t(example)).submit(Act::Add).into());
     if !music.sounds.unknown.is_empty() {
         blocks.push(text(env.t("players.sounding")).dim().size(Size::S).into());
         let add = |program: &String| {

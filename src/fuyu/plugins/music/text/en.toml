@@ -38,6 +38,7 @@ away = "Not running"
 remove = "Remove {name}"
 add = "Add a music app"
 add-hint = "Add by program name, like xtMusic.exe"
+add-hint-mac = "Add by app ID, like com.example.player"
 sounding = "Other programs with sound:"
 add-this = "Add {name}"
 

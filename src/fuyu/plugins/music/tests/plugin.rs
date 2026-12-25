@@ -516,6 +516,39 @@ fn a_mac_player_in_front_is_known_by_its_app() {
 }
 
 #[test]
+fn the_list_of_players_takes_the_names_a_mac_has() {
+    let listed = |entry: &str, player: &str| {
+        told_on_mac(&[("appMode", json!("some")), ("apps", json!([entry]))], player, "Notes.app")
+    };
+    let spotify = ["Spotify.app", "Spotify", "com.spotify.client", " spotify.APP "];
+    let missed: Vec<_> = spotify.iter().filter(|entry| !listed(entry, "com.spotify.client")).collect();
+    assert!(missed.is_empty(), "not taken for Spotify: {missed:?}");
+    assert!(!listed("QQMusic", "com.spotify.client"));
+    assert!(!listed("QQMusic.app", "com.spotify.client"));
+    assert!(listed("Music.app", "com.apple.Music"));
+    assert!(!listed("Music.app", "com.spotify.client"));
+    assert!(listed("NeteaseMusic.app", "com.netease.163music"));
+}
+
+#[test]
+fn the_example_of_a_player_to_add_fits_the_system() {
+    let world = World::default();
+    for locale in ["zh-CN", "en"] {
+        let hint = |system: &str| {
+            let mut fake = world.builder().system(system).locale(locale).start();
+            world.play(&mut fake, vec![]);
+            act(&mut fake, Act::Choosing(true));
+            let tree = json_of(&fake.render(&page()));
+            fake.audit(&page());
+            tree
+        };
+        let (mac, windows) = (hint("macos"), hint("windows"));
+        assert!(!mac.contains(".exe") && mac.contains("com.example.player"), "{mac}");
+        assert!(windows.contains("xtMusic.exe"), "{windows}");
+    }
+}
+
+#[test]
 fn turning_notices_on_does_not_announce_the_song_that_plays() {
     let world = World::default();
     let mut fake = world.builder().setting("autoNotify", false).start();

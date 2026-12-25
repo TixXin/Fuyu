@@ -4,7 +4,7 @@ use fuyu_plugin::view::{Banner, Button, IconSource};
 
 use crate::Act;
 use crate::control::Command;
-use crate::players::custom_id;
+use crate::players::{custom_id, same_player};
 
 pub const REST_MS: u64 = 1_200;
 const NOTHING_MS: u64 = 2_500;
@@ -55,13 +55,18 @@ pub fn wanted(player: &Player, env: &Env) -> bool {
     if env.setting::<String>("appMode") != "some" {
         return true;
     }
+    let mac = env.system() == "macos";
     let bare = |text: &str| {
         let id = custom_id(text).unwrap_or_default();
-        id.strip_suffix(".exe").map(str::to_owned).unwrap_or(id)
+        let cut = id.strip_suffix(".exe").or_else(|| id.strip_suffix(".app").filter(|_| mac));
+        cut.map(str::to_owned).unwrap_or(id)
     };
     let (app, name) = (bare(&player.app), player.name.to_ascii_lowercase());
     let listed = env.setting::<Vec<String>>("apps");
-    listed.iter().map(|one| one.trim()).filter(|one| !one.is_empty()).any(|one| one.to_ascii_lowercase() == name || bare(one) == app)
+    let names = |one: &str| {
+        one.to_ascii_lowercase() == name || bare(one) == app || (mac && same_player(&player.app, one))
+    };
+    listed.iter().map(|one| one.trim()).filter(|one| !one.is_empty()).any(names)
 }
 
 fn body(song: &Song, content: &str) -> String {

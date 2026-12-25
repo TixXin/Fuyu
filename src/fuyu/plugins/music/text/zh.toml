@@ -38,6 +38,7 @@ away = "没开着"
 remove = "移除 {name}"
 add = "添加音乐软件"
 add-hint = "输入程序名来添加，如 xtMusic.exe"
+add-hint-mac = "输入应用标识，如 com.example.player"
 sounding = "其他在出声的程序："
 add-this = "添加 {name}"
 
