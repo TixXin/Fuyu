@@ -1,6 +1,7 @@
 pub mod apps;
 pub mod blank;
 pub mod collapse;
+pub mod dim;
 pub mod focus;
 pub mod haptic;
 pub mod heading;

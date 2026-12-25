@@ -30,10 +30,17 @@ fn every_row_of_the_look_can_be_changed_and_put_back() {
         ("look/shade", text("system")),
         ("look/accent_from_system", Value::Flag(true)),
         ("look/accent", color(0x3B_82F6)),
+        ("look/pulse", color(0xFF_6B3D)),
+        ("look/pulse_brightness", Value::Number(110.0)),
         ("look/base", color(0x10_1214)),
         ("look/ink", color(0xFF_FFFF)),
         ("look/font", text("Consolas")),
         ("look/font_scale", Value::Number(115.0)),
+        ("look/opacity", Value::Number(80.0)),
+        ("look/island_opacity", Value::Number(60.0)),
+        ("look/idle_dim", Value::Flag(true)),
+        ("look/idle_dim_seconds", Value::Number(90.0)),
+        ("look/idle_dim_opacity", Value::Number(20.0)),
     ];
     for (key, value) in &given {
         assert!(store(&mut look, key, value), "{key}");
@@ -46,6 +53,13 @@ fn every_row_of_the_look_can_be_changed_and_put_back() {
         ink: Some(0xFF_FFFF),
         font: Some("Consolas".into()),
         font_scale: 1.15,
+        pulse: Some(0xFF_6B3D),
+        pulse_brightness: 1.1,
+        opacity: 0.8,
+        island_opacity: 0.6,
+        idle_dim: true,
+        idle_dim_seconds: 90.0,
+        idle_dim_opacity: 0.2,
         ..LookSettings::default()
     };
     assert_eq!(look, expected);

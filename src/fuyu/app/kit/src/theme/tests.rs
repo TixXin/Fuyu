@@ -60,6 +60,20 @@ fn an_accent_someone_picked_still_leaves_readable_buttons() {
 }
 
 #[test]
+fn the_pulse_takes_the_picked_colour_as_bright_as_asked() {
+    let pulse = |pulse, pulse_brightness| Theme::new(&Spec { pulse, pulse_brightness, ..Spec::default() }).colors.pulse;
+    let near = |one: Hsla, other: u32| {
+        let (one, other) = (one.to_rgb(), hex(other).to_rgb());
+        [(one.r, other.r), (one.g, other.g), (one.b, other.b)].iter().all(|(one, other)| (one - other).abs() < 0.01)
+    };
+    assert!(near(pulse(Some(0x40_8020), 1.0), 0x40_8020));
+    assert!(near(pulse(Some(0x40_8020), 1.5), 0x60_c030));
+    assert!(near(pulse(Some(0x40_8020), 0.0), 0x20_4010));
+    assert!(near(pulse(Some(0x40_8020), f32::NAN), 0x40_8020));
+    assert_eq!(pulse(None, 1.0), Theme::new(&Spec { pulse_brightness: 1.0, ..Spec::default() }).colors.pulse);
+}
+
+#[test]
 fn a_strange_font_scale_is_put_back_in_range() {
     let scale = |font_scale| Theme::new(&Spec { font_scale, ..Spec::default() }).font_scale;
     assert_eq!(scale(f32::NAN), 1.0);

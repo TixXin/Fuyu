@@ -198,10 +198,13 @@ fn colored(old: &Value, key: &str, usual: &str) -> Option<Value> {
 }
 
 fn look(old: &Value) -> Map<String, Value> {
-    let (background, ink) = match old["themeMode"].as_str().unwrap_or("dark") {
-        "light" => (Some(("lightBackgroundColor", "#f2f2f5")), Some("lightInkColor")),
-        "dark" => (Some(("darkBackgroundColor", "#030303")), Some("darkInkColor")),
-        _ => (None, None),
+    let (background, ink, pulse) = match old["themeMode"].as_str().unwrap_or("dark") {
+        "light" => (Some(("lightBackgroundColor", "#f2f2f5")), Some("lightInkColor"), Some(("lightPulseColor", "#1f9d55"))),
+        "dark" => (Some(("darkBackgroundColor", "#030303")), Some("darkInkColor"), Some(("darkPulseColor", "#3ae489"))),
+        _ => (None, None, None),
+    };
+    let share = |key: &str, usual: f64, least: f64, most: f64| {
+        within(&old[key], least, most).filter(|now| *now != usual).map(|now| json!(now / 100.0))
     };
     let installed = old["installedFontName"]
         .as_str()
@@ -216,7 +219,14 @@ fn look(old: &Value) -> Map<String, Value> {
         ("face", choice(old, "fontFamily", "system", &same(["pixel", "rounded", "serif", "mono"]))),
         ("font", installed.map(Value::from)),
         ("custom_font", old["customFontId"].as_str().filter(|id| !id.is_empty() && id.len() <= 80 && old["fontFamily"] == "custom").map(Value::from)),
-        ("font_scale", within(&old["fontScale"], 85.0, 125.0).filter(|now| *now != 100.0).map(|now| json!(now / 100.0))),
+        ("font_scale", share("fontScale", 100.0, 85.0, 125.0)),
+        ("pulse", pulse.and_then(|(key, usual)| colored(old, key, usual))),
+        ("pulse_brightness", share("pulseBrightness", 160.0, 50.0, 160.0)),
+        ("opacity", share("opacity", 100.0, 50.0, 100.0)),
+        ("island_opacity", share("islandOpacity", 100.0, 20.0, 100.0)),
+        ("idle_dim", flag(old, "idleDim", false)),
+        ("idle_dim_seconds", number(old, "idleDimSeconds", 30.0, 1.0, 3_600.0)),
+        ("idle_dim_opacity", share("idleDimOpacity", 35.0, 5.0, 90.0)),
     ])
 }
 

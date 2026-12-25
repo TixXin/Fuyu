@@ -1,4 +1,4 @@
-use gpui::{Hsla, hsla, transparent_black};
+use gpui::{Hsla, Rgba, hsla, transparent_black};
 
 use super::{Look, Skin, Spec, best_on, hex, legible, over, strong};
 
@@ -30,6 +30,7 @@ pub struct Palette {
     pub info: Hsla,
     pub focus: Hsla,
     pub selection: Hsla,
+    pub pulse: Hsla,
     pub mark: Hsla,
     pub shadow: Hsla,
 }
@@ -50,6 +51,13 @@ const DARK: Seeds = Seeds { base: 0x03_0303, ink: 0xf8_f6f0, accent: 0x74_d6ff, 
 const LIGHT: Seeds = Seeds { base: 0xf2_f2f5, ink: 0x18_181e, accent: 0x0a_6db3, good: 0x1b_7f46, warn: 0x8a_6400, danger: 0xc0_283f, info: 0x0f_766e, card: 0.05, line: 0.12 };
 const ONYX_DARK: Seeds = Seeds { base: 0x00_0000, ink: 0xf3_f3f5, accent: 0x86_cbe9, good: 0x62_d66a, warn: 0xff_b656, danger: 0xec_7770, info: 0xb1_8aec, card: 0.06, line: 0.16 };
 const ONYX_LIGHT: Seeds = Seeds { base: 0xf5_f8ff, ink: 0x18_191d, accent: 0x0b_6b96, good: 0x1b_7843, warn: 0x94_5200, danger: 0xb8_2d25, info: 0x6b_38b8, card: 0.05, line: 0.13 };
+
+fn brightened(color: u32, by: f32) -> Hsla {
+    let [_, red, green, blue] = color.to_be_bytes();
+    let by = if by.is_finite() { by.clamp(0.5, 1.6) } else { 1.0 };
+    let lit = |part: u8| (f32::from(part) / 255.0 * by).min(1.0);
+    Rgba { r: lit(red), g: lit(green), b: lit(blue), a: 1.0 }.into()
+}
 
 impl Palette {
     pub fn new(spec: &Spec) -> Self {
@@ -101,6 +109,7 @@ impl Palette {
             info: readable(seeds.info),
             focus: legible(accent, base, 3.0),
             selection: accent.opacity(0.32),
+            pulse: brightened(spec.pulse.unwrap_or(seeds.good), spec.pulse_brightness),
             mark: readable(seeds.warn).opacity(if light_ink { 0.28 } else { 0.22 }),
             shadow: black.opacity(if light_ink { 0.45 } else { 0.18 }),
         }

@@ -3,7 +3,10 @@ use app_kit::{
     form::{Control, Field, Section, Value},
     input::Limits,
 };
-use app_shell_core::settings::{FONT_SCALE_RANGE, Face, LookSettings, Shade};
+use app_shell_core::settings::{
+    DIM_OPACITY_RANGE, DIM_SECONDS_RANGE, FONT_SCALE_RANGE, Face, ISLAND_OPACITY_RANGE,
+    LookSettings, OPACITY_RANGE, PULSE_BRIGHTNESS_RANGE, Shade,
+};
 use gpui::SharedString;
 
 use crate::row::{Choice, PERCENT, Say, say};
@@ -24,6 +27,13 @@ const FACES: [(Face, Choice); 4] = [
     (Face::Mono, ("face:mono", "等宽", "Monospace")),
     (Face::Pixel, ("face:pixel", "像素", "Pixel")),
 ];
+const PULSE: &str = "pulse";
+const PULSE_BRIGHTNESS: &str = "pulse_brightness";
+const OPACITY: &str = "opacity";
+const ISLAND_OPACITY: &str = "island_opacity";
+const IDLE_DIM: &str = "idle_dim";
+const IDLE_DIM_SECONDS: &str = "idle_dim_seconds";
+const IDLE_DIM_OPACITY: &str = "idle_dim_opacity";
 
 const SHADES: [(Shade, Choice); 3] = [
     (Shade::Dark, ("dark", "深色", "Dark")),
@@ -75,8 +85,7 @@ fn font(face: Face, now: Option<&str>, fonts: &[String], lang: Lang) -> Control 
     }
 }
 
-fn scale(now: f64, lang: Lang) -> Control {
-    let (min, max) = FONT_SCALE_RANGE;
+fn share(now: f64, (min, max): (f64, f64), lang: Lang) -> Control {
     Control::Slider {
         value: (now * WHOLE).round(),
         limits: Limits {
@@ -137,6 +146,19 @@ pub fn sections(now: &LookSettings, fonts: &[String], lang: Lang) -> Vec<Section
                     now.accent,
                 ),
                 painted(
+                    PULSE,
+                    ("亮点的颜色", "Color of the pulse dot"),
+                    ("收起条上那个亮点", "The dot on the closed bar"),
+                    now.pulse,
+                ),
+                field(
+                    PULSE_BRIGHTNESS,
+                    ("亮点的亮度", "Brightness of the pulse dot"),
+                    ("", ""),
+                    share(now.pulse_brightness, PULSE_BRIGHTNESS_RANGE, lang),
+                    Value::Number(160.0),
+                ),
+                painted(
                     BASE,
                     ("岛的底色", "Background"),
                     (
@@ -173,8 +195,64 @@ pub fn sections(now: &LookSettings, fonts: &[String], lang: Lang) -> Vec<Section
                     FONT_SCALE,
                     ("字号", "Text size"),
                     ("", ""),
-                    scale(now.font_scale, lang),
+                    share(now.font_scale, FONT_SCALE_RANGE, lang),
                     Value::Number(WHOLE),
+                ),
+            ],
+        ),
+        section(
+            ("透明和变淡", "See-through and dimming"),
+            vec![
+                field(
+                    OPACITY,
+                    ("底色不透明度", "Opacity of the background"),
+                    (
+                        "只淡岛的底色，字和图标照常",
+                        "Fades only the background. Text and icons stay solid",
+                    ),
+                    share(now.opacity, OPACITY_RANGE, lang),
+                    Value::Number(WHOLE),
+                ),
+                field(
+                    ISLAND_OPACITY,
+                    ("整体不透明度", "Opacity of the whole island"),
+                    (
+                        "连字、图标和面板一起淡",
+                        "Fades text, icons and the panel too",
+                    ),
+                    share(now.island_opacity, ISLAND_OPACITY_RANGE, lang),
+                    Value::Number(WHOLE),
+                ),
+                field(
+                    IDLE_DIM,
+                    ("闲置时变淡", "Fade when idle"),
+                    (
+                        "收着又没事的时候变淡，鼠标移上去就恢复",
+                        "Fades while closed and quiet, and comes back when the pointer is over it",
+                    ),
+                    Control::Toggle(now.idle_dim),
+                    Value::Flag(false),
+                ),
+                field(
+                    IDLE_DIM_SECONDS,
+                    ("闲置多少秒后", "After this many idle seconds"),
+                    ("", ""),
+                    Control::Number {
+                        value: now.idle_dim_seconds.round(),
+                        limits: Limits {
+                            min: DIM_SECONDS_RANGE.0,
+                            max: DIM_SECONDS_RANGE.1,
+                            step: 1.0,
+                        },
+                    },
+                    Value::Number(30.0),
+                ),
+                field(
+                    IDLE_DIM_OPACITY,
+                    ("变淡到", "Fade down to"),
+                    ("", ""),
+                    share(now.idle_dim_opacity, DIM_OPACITY_RANGE, lang),
+                    Value::Number(35.0),
                 ),
             ],
         ),
@@ -217,6 +295,31 @@ pub fn store(settings: &mut LookSettings, key: &str, value: &Value) -> bool {
         }
         (Some(FONT_SCALE), Value::Number(percent)) => {
             settings.font_scale = percent / WHOLE;
+            Some(())
+        }
+        (Some(PULSE), Value::Text(text)) => read_color(text).map(|color| settings.pulse = color),
+        (Some(PULSE_BRIGHTNESS), Value::Number(percent)) => {
+            settings.pulse_brightness = percent / WHOLE;
+            Some(())
+        }
+        (Some(OPACITY), Value::Number(percent)) => {
+            settings.opacity = percent / WHOLE;
+            Some(())
+        }
+        (Some(ISLAND_OPACITY), Value::Number(percent)) => {
+            settings.island_opacity = percent / WHOLE;
+            Some(())
+        }
+        (Some(IDLE_DIM), Value::Flag(on)) => {
+            settings.idle_dim = *on;
+            Some(())
+        }
+        (Some(IDLE_DIM_SECONDS), Value::Number(seconds)) => {
+            settings.idle_dim_seconds = *seconds;
+            Some(())
+        }
+        (Some(IDLE_DIM_OPACITY), Value::Number(percent)) => {
+            settings.idle_dim_opacity = percent / WHOLE;
             Some(())
         }
         _ => None,

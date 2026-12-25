@@ -1,8 +1,14 @@
 use serde::{Deserialize, Serialize};
 
 use super::within;
+use crate::open::dim::{Fading, SeeThrough};
 
 pub const FONT_SCALE_RANGE: (f64, f64) = (0.85, 1.25);
+pub const PULSE_BRIGHTNESS_RANGE: (f64, f64) = (0.5, 1.6);
+pub const OPACITY_RANGE: (f64, f64) = (0.5, 1.0);
+pub const ISLAND_OPACITY_RANGE: (f64, f64) = (0.2, 1.0);
+pub const DIM_SECONDS_RANGE: (f64, f64) = (1.0, 3_600.0);
+pub const DIM_OPACITY_RANGE: (f64, f64) = (0.05, 0.9);
 const WHITE: u32 = u32::from_be_bytes([0, u8::MAX, u8::MAX, u8::MAX]);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,6 +62,13 @@ pub struct LookSettings {
     pub font: Option<String>,
     pub custom_font: Option<String>,
     pub font_scale: f64,
+    pub pulse: Option<u32>,
+    pub pulse_brightness: f64,
+    pub opacity: f64,
+    pub island_opacity: f64,
+    pub idle_dim: bool,
+    pub idle_dim_seconds: f64,
+    pub idle_dim_opacity: f64,
 }
 
 impl Default for LookSettings {
@@ -70,6 +83,13 @@ impl Default for LookSettings {
             font: None,
             custom_font: None,
             font_scale: 1.0,
+            pulse: None,
+            pulse_brightness: 1.6,
+            opacity: 1.0,
+            island_opacity: 1.0,
+            idle_dim: false,
+            idle_dim_seconds: 30.0,
+            idle_dim_opacity: 0.35,
         }
     }
 }
@@ -81,7 +101,9 @@ impl LookSettings {
             name.map(|name| name.trim().to_owned())
                 .filter(|name| !name.is_empty())
         };
-        let (least, most) = FONT_SCALE_RANGE;
+        let usual = Self::default();
+        let held =
+            |value: f64, usual: f64, (least, most): (f64, f64)| within(value, usual, least, most);
         Self {
             shade: self.shade,
             accent_from_system: self.accent_from_system,
@@ -91,7 +113,41 @@ impl LookSettings {
             face: self.face,
             font: named(self.font),
             custom_font: named(self.custom_font),
-            font_scale: within(self.font_scale, 1.0, least, most),
+            font_scale: held(self.font_scale, usual.font_scale, FONT_SCALE_RANGE),
+            pulse: color(self.pulse),
+            pulse_brightness: held(
+                self.pulse_brightness,
+                usual.pulse_brightness,
+                PULSE_BRIGHTNESS_RANGE,
+            ),
+            opacity: held(self.opacity, usual.opacity, OPACITY_RANGE),
+            island_opacity: held(
+                self.island_opacity,
+                usual.island_opacity,
+                ISLAND_OPACITY_RANGE,
+            ),
+            idle_dim: self.idle_dim,
+            idle_dim_seconds: held(
+                self.idle_dim_seconds,
+                usual.idle_dim_seconds,
+                DIM_SECONDS_RANGE,
+            ),
+            idle_dim_opacity: held(
+                self.idle_dim_opacity,
+                usual.idle_dim_opacity,
+                DIM_OPACITY_RANGE,
+            ),
+        }
+    }
+
+    pub fn see_through(&self) -> SeeThrough {
+        SeeThrough {
+            ground: self.opacity,
+            island: self.island_opacity,
+            idle: self.idle_dim.then_some(Fading {
+                after_ms: self.idle_dim_seconds * 1e3,
+                down_to: self.idle_dim_opacity,
+            }),
         }
     }
 
@@ -137,6 +193,29 @@ mod tests {
         assert_eq!(Face::Mono.family(&installed), Some("Consolas"));
         assert_eq!(Face::Rounded.family(&installed), None);
         assert_eq!(Face::Usual.family(&installed), None);
+    }
+
+    #[test]
+    fn see_through_is_kept_in_bounds_and_only_dims_when_it_is_on() {
+        assert_eq!(
+            LookSettings::default().see_through(),
+            SeeThrough::default()
+        );
+        let look = LookSettings {
+            opacity: 0.1,
+            island_opacity: 0.0,
+            idle_dim: true,
+            idle_dim_seconds: 0.0,
+            idle_dim_opacity: 2.0,
+            ..LookSettings::default()
+        };
+        let seen = look.cleaned().see_through();
+        assert_eq!((seen.ground, seen.island), (0.5, 0.2));
+        let idle = Fading {
+            after_ms: 1_000.0,
+            down_to: 0.9,
+        };
+        assert_eq!(seen.idle, Some(idle));
     }
 
     #[test]

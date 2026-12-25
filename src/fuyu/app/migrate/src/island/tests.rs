@@ -61,3 +61,18 @@ fn only_a_language_that_was_chosen_comes_over() {
         assert_eq!(language(never_chosen), None, "{never_chosen:?}");
     }
 }
+
+#[test]
+fn see_through_and_dimming_come_over_as_shares() {
+    let old = json!({
+        "opacity": 80, "islandOpacity": 60, "idleDim": true, "idleDimSeconds": 90, "idleDimOpacity": 20,
+        "pulseBrightness": 110, "darkPulseColor": "#ff6b3d", "lightPulseColor": "#c8431b",
+    });
+    assert_eq!(
+        Value::Object(changed(&old, &Value::Null).look),
+        json!({
+            "pulse": 0xff_6b3d, "pulse_brightness": 1.1, "opacity": 0.8, "island_opacity": 0.6,
+            "idle_dim": true, "idle_dim_seconds": 90.0, "idle_dim_opacity": 0.2,
+        })
+    );
+}

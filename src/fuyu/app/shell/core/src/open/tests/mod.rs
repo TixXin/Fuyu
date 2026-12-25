@@ -1,6 +1,7 @@
 mod apps;
 mod blank;
 mod collapse;
+mod dim;
 mod focus;
 mod haptic;
 mod heading;
