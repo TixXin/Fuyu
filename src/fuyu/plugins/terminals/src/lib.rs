@@ -7,6 +7,7 @@ pub mod orca;
 pub mod panes;
 pub mod serve;
 pub mod tabs;
+pub mod tmux;
 pub mod workspace;
 
 use std::sync::Arc;
@@ -22,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::missing::ReachV1;
 use crate::serve::Jumper;
+use crate::tmux::Recent;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Jumps {}
@@ -46,6 +48,7 @@ impl Plugin for Jumps {
             shell: cx.service::<ShellIntegrationV1>(),
             reach: cx.service::<ReachV1>(),
             system: cx.system().to_string(),
+            recent: Recent::default(),
         };
         cx.provide::<TerminalsV1>(Arc::new(jumper));
     }

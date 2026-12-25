@@ -1,3 +1,6 @@
+use fuyu_plugin::api::Caller;
+use fuyu_system_desktop::windows::Windows;
+
 const MAX_ANCESTORS: usize = 4;
 
 const EDITORS: &[&str] = &[
@@ -61,6 +64,23 @@ pub struct Candidate {
     pub title: String,
     pub app: String,
     pub path: String,
+}
+
+pub async fn candidates(windows: &dyn Windows) -> Vec<Candidate> {
+    let windows = windows.list(Caller::default(), ()).await.unwrap_or_default();
+    windows
+        .into_iter()
+        .filter_map(|window| {
+            let app = window.app.filter(|app| !app.own)?;
+            Some(Candidate {
+                id: window.id,
+                pid: window.pid,
+                title: window.title,
+                app: app.name.to_lowercase(),
+                path: app.path,
+            })
+        })
+        .collect()
 }
 
 #[derive(Debug, Default)]

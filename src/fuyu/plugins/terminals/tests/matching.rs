@@ -5,8 +5,9 @@ use terminals::matching::{
     window_of_processes,
 };
 use terminals::orca;
-use terminals::panes::{find_client, find_pane, is_tty_path, mac_script, socket_from_env, wezterm_cli, wezterm_pane};
+use terminals::panes::{is_tty_path, mac_script, wezterm_cli, wezterm_pane};
 use terminals::tabs::conversation_url_matches;
+use terminals::tmux::{clients_of, find_pane, socket_from_env};
 
 fn candidates(list: &[(&str, &str, u32)]) -> Vec<Candidate> {
     list.iter()
@@ -193,13 +194,16 @@ fn tmux_and_terminal_names_are_checked_before_they_are_used() {
     assert_eq!(socket_from_env("/private/tmp/tmux-501/default,2048,0"), Some("/private/tmp/tmux-501/default"));
     assert_eq!(socket_from_env("relative/socket,2048,0"), None);
     assert_eq!(socket_from_env(""), None);
-    let panes = "/dev/ttys010\tmain\t@0\t%0\t410\n/dev/ttys012\twork\t@3\t%7\t520\n/dev/ttys015\tbad\t3\t%9\t600\n";
+    let panes = "/dev/ttys010\tmain\t@0\t%0\t410\t1\n/dev/ttys012\twork\t@3\t%7\t520\t0\n/dev/ttys015\tbad\t3\t%9\t600\t1\n";
     assert_eq!(find_pane(panes, Some("/dev/ttys012"), &[]).map(|pane| pane.pane), Some("%7".to_string()));
     assert_eq!(find_pane(panes, None, &[999, 410, 1]).map(|pane| pane.window), Some("@0".to_string()));
     assert_eq!(find_pane(panes, Some("/dev/ttys015"), &[600]), None);
-    let clients = "main\t1200\t/dev/ttys001\nwork\t1450\t/dev/ttys004\n";
-    assert_eq!(find_client(clients, "work"), Some((1450, Some("/dev/ttys004".to_string()))));
-    assert_eq!(find_client(clients, "detached"), None);
+    let clients = "main\t1200\t/dev/ttys001\t9\t$0\nwork\t1450\t/dev/ttys004\t5\t$1\nwork\t1500\t/dev/ttys005\t7\t$1\n";
+    let of = |session: &str| -> Vec<_> {
+        clients_of(clients, &[session.to_string()]).into_iter().map(|one| (one.pid, one.tty)).collect()
+    };
+    assert_eq!(of("work"), [(1500, Some("/dev/ttys005".to_string())), (1450, Some("/dev/ttys004".to_string()))]);
+    assert_eq!(of("detached"), []);
 
     assert!(is_tty_path("/dev/ttys003"));
     for bad in ["/dev/ttys003\" & do shell script \"x", "/dev/tty", "ttys003", "/dev/ttys012; rm -rf /"] {

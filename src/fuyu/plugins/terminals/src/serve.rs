@@ -11,11 +11,12 @@ use fuyu_system_machine::process::Process;
 
 use crate::host::{self, Chain, WORKBUDDY};
 use crate::matching::{
-    Candidate, Hints, NOT_SESSION_HOSTS, WINDOWS_TERMINAL, best_window, is_ambiguous_terminal, preferred_window,
+    self, Candidate, Hints, NOT_SESSION_HOSTS, WINDOWS_TERMINAL, best_window, is_ambiguous_terminal, preferred_window,
     window_of_processes,
 };
 use crate::memory::{self, Attempt, Seen};
 use crate::missing::{Pids, Reach, Wake};
+use crate::tmux::{self, Recent};
 use crate::{editor, orca, panes, tabs, workspace};
 
 const SINGLE_SESSION_TERMINALS: [&str; 4] = ["cmd", "powershell", "pwsh", "mintty"];
@@ -29,6 +30,7 @@ pub struct Jumper {
     pub shell: Arc<dyn ShellIntegration>,
     pub reach: Arc<dyn Reach>,
     pub system: String,
+    pub recent: Recent,
 }
 
 #[derive(Debug, Default)]
@@ -91,20 +93,7 @@ fn owned(names: &[&str]) -> Vec<String> {
 
 impl Jumper {
     async fn candidates(&self) -> Vec<Candidate> {
-        let windows = self.windows.list(Caller::default(), ()).await.unwrap_or_default();
-        windows
-            .into_iter()
-            .filter_map(|window| {
-                let app = window.app.filter(|app| !app.own)?;
-                Some(Candidate {
-                    id: window.id,
-                    pid: window.pid,
-                    title: window.title,
-                    app: app.name.to_lowercase(),
-                    path: app.path,
-                })
-            })
-            .collect()
+        matching::candidates(self.windows.as_ref()).await
     }
 
     async fn open(&self, link: &str) -> bool {
@@ -190,10 +179,10 @@ impl Jumper {
         if chain.ended {
             log.note("process=ended");
         }
-        let tmux = if self.system == "macos" {
-            panes::tmux(process, &chain.env, &chain.names, chain.tty.as_deref(), &mut chain.pids).await
+        let panes_in_tmux = if self.system == "macos" {
+            tmux::follow(process, self.windows.as_ref(), &mut chain).await
         } else {
-            None
+            Vec::new()
         };
         let mut steps = Steps::default();
         let link = link_of(&goto);
@@ -266,14 +255,13 @@ impl Jumper {
             steps.wezterm =
                 panes::wezterm_activate(process, gui, &self.system, &chain.env, tty, &goto.title).await;
         }
-        if let Some(tmux) = &tmux {
-            steps.tmux = panes::tmux_select(process, tmux).await;
+        for (at, pane) in panes_in_tmux.iter().enumerate() {
+            steps.tmux = pane.select(process).await && (at == 0 || steps.tmux);
         }
-        if self.system == "macos" {
-            let client = tmux.as_ref().and_then(|tmux| tmux.client_tty.as_deref());
-            if let Some(tty) = client.or(chain.tty.as_deref()) {
-                steps.mac_tab = panes::mac_tab(process, &chosen.app, tty).await;
-            }
+        if self.system == "macos"
+            && let Some(tty) = chain.tty.as_deref()
+        {
+            steps.mac_tab = panes::mac_tab(process, &chosen.app, tty).await;
         }
         if self.system == "windows" && chosen.app == WINDOWS_TERMINAL {
             let siblings: Vec<u64> = windows
@@ -337,11 +325,20 @@ impl Jumper {
             let mut there = goto.agent == "doubao" && app == "doubao";
             if !there {
                 let chain = host::chain(self.process.as_ref(), &goto.host).await;
+                let watching = if self.system == "macos" {
+                    let front = (window.pid, app.as_str());
+                    let (process, windows) = (self.process.as_ref(), self.windows.as_ref());
+                    tmux::watching(process, windows, &self.recent, &chain, front, now).await
+                } else {
+                    None
+                };
                 let remembered = book.get(&format!("{}:{}", goto.agent, goto.session));
-                there = chain.pids.contains(&window.pid)
-                    || (app == orca::APP
-                        && (!workspace::Target::known(&chain.env, &goto).is_none()
-                            || remembered.is_some_and(|seen| seen.app == orca::APP)));
+                there = watching.unwrap_or_else(|| {
+                    chain.pids.contains(&window.pid)
+                        || (app == orca::APP
+                            && (!workspace::Target::known(&chain.env, &goto).is_none()
+                                || remembered.is_some_and(|seen| seen.app == orca::APP)))
+                });
             }
             if there {
                 front.push(goto.session);

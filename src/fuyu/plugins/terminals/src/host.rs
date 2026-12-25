@@ -115,20 +115,35 @@ pub fn apps_of_agent(agent: &str) -> Vec<String> {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Server {
+    pub pid: u32,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct Chain {
     pub pids: Vec<u32>,
     pub env: BTreeMap<String, String>,
     pub tty: Option<String>,
     pub ended: bool,
-    pub names: Vec<String>,
+    pub tmux: Option<Server>,
+}
+
+impl Chain {
+    pub fn add(&mut self, found: &Info) {
+        if self.tmux.is_none() && program(&found.name) == "tmux" {
+            self.tmux = Some(Server { pid: found.pid, path: found.path.clone().unwrap_or_default() });
+        }
+        self.pids.push(found.pid);
+    }
 }
 
 fn program(name: &str) -> String {
     app_of_path(name)
 }
 
-async fn info(process: &dyn Process, pid: u32) -> Option<Info> {
+pub async fn info(process: &dyn Process, pid: u32) -> Option<Info> {
     let env = ENV.iter().map(|name| name.to_string()).collect();
     process.info_env(Caller::default(), Named { pid, env }).await.ok()
 }
@@ -142,15 +157,14 @@ pub async fn alive(process: &dyn Process, pid: u32, started: Option<u64>) -> Opt
     same.then_some(found)
 }
 
-pub async fn extend(process: &dyn Process, from: &Info, pids: &mut Vec<u32>, names: &mut Vec<String>) {
+pub async fn extend(process: &dyn Process, from: &Info, chain: &mut Chain) {
     let (mut parent, mut child_started) = (from.parent, from.started);
-    while pids.len() < MAX_CHAIN && parent != 0 && !pids.contains(&parent) {
+    while chain.pids.len() < MAX_CHAIN && parent != 0 && !chain.pids.contains(&parent) {
         let Some(found) = info(process, parent).await else { break };
         if matches!((found.started, child_started), (Some(above), Some(below)) if above > below) {
             break;
         }
-        pids.push(found.pid);
-        names.push(program(&found.name));
+        chain.add(&found);
         (parent, child_started) = (found.parent, found.started);
     }
 }
@@ -164,8 +178,7 @@ pub async fn chain(process: &dyn Process, host: &Host) -> Chain {
             continue;
         }
         if let Some(found) = alive(process, recorded.pid, recorded.started).await {
-            chain.pids.push(found.pid);
-            chain.names.push(program(&found.name));
+            chain.add(&found);
             alive_ones.push(found);
         }
     }
@@ -179,7 +192,7 @@ pub async fn chain(process: &dyn Process, host: &Host) -> Chain {
     }
     chain.tty = alive_ones.iter().find_map(|one| one.tty.clone());
     if let Some(top) = alive_ones.last() {
-        extend(process, top, &mut chain.pids, &mut chain.names).await;
+        extend(process, top, &mut chain).await;
     }
     chain
 }

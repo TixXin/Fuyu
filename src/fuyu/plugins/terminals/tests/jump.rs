@@ -292,7 +292,7 @@ fn an_antigravity_conversation_is_picked_in_its_desktop_app() {
 fn a_mac_terminal_tab_and_tmux_pane_are_selected() {
     let world = World::new("macos");
     world.shows([window(1, 40, "terminal", "zsh")]);
-    world.runs(&[(100, "claude"), (90, "zsh"), (40, "Terminal")]);
+    world.runs(&[(100, "claude"), (90, "zsh"), (85, "login"), (40, "Terminal")]);
     world.set_tty(100, "/dev/ttys003");
     world.says("/usr/bin/osascript -e tell application \"Terminal\"", "ok\n");
     let landed = world.jump(with_host(goto("claudeCode", "s", "/Users/me/app", "Fix it"), &[100, 90], &[]));
@@ -302,14 +302,13 @@ fn a_mac_terminal_tab_and_tmux_pane_are_selected() {
     let tmux = World::new("macos");
     tmux.shows([window(1, 40, "ghostty", "work")]);
     tmux.runs(&[(100, "claude"), (90, "zsh"), (80, "tmux")]);
-    tmux.runs(&[(700, "tmux"), (40, "ghostty")]);
-    tmux.says("/opt/homebrew/bin/tmux -S /tmp/t list-panes", "/dev/ttys009\twork\t@1\t%2\t90\n");
-    tmux.says("/opt/homebrew/bin/tmux -S /tmp/t list-clients", "work\t700\t/dev/ttys001\n");
-    tmux.says("/opt/homebrew/bin/tmux -S /tmp/t select-window -t @1 ; select-pane -t %2", "");
+    tmux.runs(&[(700, "tmux"), (690, "zsh"), (680, "login"), (40, "ghostty")]);
+    tmux.has_tmux("/dev/ttys009\twork\t@1\t%2\t90\t1\n", "work\t700\t/dev/ttys001\t50\t$0\n");
     tmux.says("/usr/bin/osascript", "ok\n");
     let landed = tmux.jump(with_host(goto("claudeCode", "s", "/Users/me/app", "Fix it"), &[100, 90], &[("TMUX", "/tmp/t,1,0")]));
     assert_eq!((landed.reach, landed.app.as_str()), (Reach::Session, "Ghostty"));
     assert!(tmux.ran().iter().any(|line| line.contains("tty of s is \"/dev/ttys001\"")));
+    assert!(tmux.ran().contains(&"/opt/homebrew/bin/tmux -S /tmp/t select-window -t @1 ; select-pane -t %2".to_string()));
 }
 
 #[test]

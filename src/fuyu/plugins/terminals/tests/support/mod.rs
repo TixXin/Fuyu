@@ -16,6 +16,7 @@ use fuyu_system_integration::shell::{HideOsd, Open, Reveal, ShellIntegration};
 use fuyu_system_machine::process::{Entry, Info, Named, Output, Pid, Process, Run, Which};
 use terminals::missing::{ConsoleTab, Element, Pids, Press, Reach, Wake, Within};
 use terminals::serve::Jumper;
+use terminals::tmux::Recent;
 
 pub type Journal = Arc<Mutex<Vec<String>>>;
 type Answer<'a, T> = BoxFuture<'a, Result<T, Failure>>;
@@ -91,12 +92,49 @@ pub struct Machine {
     pub says: Mutex<Vec<(String, i32, String)>>,
     pub found: Mutex<BTreeMap<String, String>>,
     pub ran: Mutex<Vec<String>>,
+    pub runs: Mutex<Vec<Run>>,
+    pub tmux: Mutex<Option<Tmux>>,
+    pub looked_up: Mutex<Vec<String>>,
+}
+
+#[derive(Default)]
+pub struct Tmux {
+    only_at: Option<String>,
+    panes: String,
+    clients: String,
+    others: BTreeMap<String, (String, String)>,
+    late: bool,
+    code: i32,
+}
+
+impl Tmux {
+    fn run(&self, request: &Run) -> Option<Result<Output, Failure>> {
+        if !request.program.ends_with("/tmux") {
+            return None;
+        }
+        if !request.program.starts_with('/') || self.only_at.as_ref().is_some_and(|at| *at != request.program) {
+            return Some(Err(no(Failure::NOT_FOUND)));
+        }
+        if self.late {
+            return Some(Err(no(Failure::TIMEOUT)));
+        }
+        let asks = |what: &str| request.args.iter().any(|arg| arg == what);
+        let listed = |what: &str, lines: &str| if asks(what) { lines.to_string() } else { String::new() };
+        let other = request.args.get(1).and_then(|socket| self.others.get(socket));
+        let (panes, clients) = other.map_or((&self.panes, &self.clients), |(panes, clients)| (panes, clients));
+        let stdout = listed("list-panes", panes) + &listed("list-clients", clients);
+        Some(Ok(Output { code: Some(self.code), stdout, ..Output::default() }))
+    }
 }
 
 impl Process for Machine {
     fn run(&self, _: Caller, request: Run) -> Answer<'_, Output> {
         let line = format!("{} {}", request.program, request.args.join(" "));
         lock(&self.ran).push(line.clone());
+        lock(&self.runs).push(request.clone());
+        if let Some(said) = lock(&self.tmux).as_ref().and_then(|tmux| tmux.run(&request)) {
+            return now(said);
+        }
         let found = lock(&self.says).iter().find(|(start, _, _)| line.starts_with(start.as_str())).cloned();
         now(found
             .map(|(_, code, stdout)| Output { code: Some(code), stdout, ..Output::default() })
@@ -104,6 +142,7 @@ impl Process for Machine {
     }
 
     fn which(&self, _: Caller, request: Which) -> Answer<'_, Option<String>> {
+        lock(&self.looked_up).push(request.name.clone());
         now(Ok(lock(&self.found).get(&request.name).cloned()))
     }
 
@@ -224,6 +263,7 @@ impl World {
             shell: Arc::new(Shell { journal: journal.clone() }),
             reach: hands.clone(),
             system: system.to_string(),
+            recent: Recent::default(),
         };
         Self { desk, machine, hands, fs, journal, jumper }
     }
@@ -257,6 +297,61 @@ impl World {
         if let Some(info) = lock(&self.machine.alive).get_mut(&pid) {
             info.tty = Some(tty.to_string());
         }
+    }
+
+    pub fn set_env(&self, pid: u32, env: &[(&str, &str)]) {
+        if let Some(info) = lock(&self.machine.alive).get_mut(&pid) {
+            info.env = env.iter().map(|(name, value)| ((*name).to_string(), (*value).to_string())).collect();
+        }
+    }
+
+    pub fn set_path(&self, pid: u32, path: &str) {
+        if let Some(info) = lock(&self.machine.alive).get_mut(&pid) {
+            info.path = Some(path.to_string());
+        }
+    }
+
+    fn with_tmux(&self, change: impl FnOnce(&mut Tmux)) {
+        change(lock(&self.machine.tmux).get_or_insert_default());
+    }
+
+    pub fn has_tmux(&self, panes: &str, clients: &str) {
+        self.with_tmux(|tmux| (tmux.panes, tmux.clients) = (panes.to_string(), clients.to_string()));
+    }
+
+    pub fn has_tmux_at(&self, socket: &str, panes: &str, clients: &str) {
+        self.with_tmux(|tmux| {
+            tmux.others.insert(socket.to_string(), (panes.to_string(), clients.to_string()));
+        });
+    }
+
+    pub fn tmux_is_late(&self) {
+        self.with_tmux(|tmux| tmux.late = true);
+    }
+
+    pub fn tmux_is_not_running(&self) {
+        self.with_tmux(|tmux| tmux.code = 1);
+    }
+
+    pub fn tmux_is_only_at(&self, path: &str) {
+        self.with_tmux(|tmux| tmux.only_at = Some(path.to_string()));
+    }
+
+    pub fn no_tmux(&self) {
+        *lock(&self.machine.tmux) = None;
+    }
+
+    pub fn finds(&self, name: &str, path: &str) {
+        lock(&self.machine.found).insert(name.to_string(), path.to_string());
+    }
+
+    pub fn looked_up(&self) -> Vec<String> {
+        lock(&self.machine.looked_up).clone()
+    }
+
+    pub fn runs_of(&self, program: &str) -> Vec<Run> {
+        let runs = lock(&self.machine.runs);
+        runs.iter().filter(|run| run.program.rsplit('/').next() == Some(program)).cloned().collect()
     }
 
     pub fn says(&self, start: &str, stdout: &str) {
