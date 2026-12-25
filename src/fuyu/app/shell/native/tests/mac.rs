@@ -11,9 +11,10 @@ use std::{
 
 use app_shell_native::{Kind, Moment, Outline, Panel, Pixels, Point, Reason, Signals, cursor, left_button_down, screens};
 use objc2::{
-    DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
+    ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::Retained,
-    runtime::{AnyObject, NSObject, NSObjectProtocol},
+    runtime::{AnyObject, Imp, NSObject, NSObjectProtocol, Sel},
+    sel,
 };
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSEvent, NSPanel, NSPopUpMenuWindowLevel, NSResponder, NSScreen, NSView, NSWindow,
@@ -61,6 +62,12 @@ define_class!(
         #[unsafe(method(makeKeyAndOrderFront:))]
         fn take_key(&self, _: Option<&AnyObject>) {
             self.constrain();
+        }
+
+        #[unsafe(method(mouseLocationOutsideOfEventStream))]
+        fn pointer(&self) -> NSPoint {
+            let (at, frame) = (NSEvent::mouseLocation(), self.frame());
+            NSPoint::new(at.x - frame.origin.x, at.y - frame.origin.y)
         }
     }
 );
@@ -176,28 +183,54 @@ fn a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen() {
     }
 }
 
+thread_local! {
+    static POINTER: Cell<NSPoint> = const { Cell::new(NSPoint::new(0.0, 0.0)) };
+}
+
+unsafe extern "C-unwind" fn pointer(_: *mut AnyObject, _: Sel) -> NSPoint {
+    POINTER.get()
+}
+
+fn stand_in_for_the_user() {
+    let where_it_is = NSEvent::class().class_method(sel!(mouseLocation)).expect("AppKit tells where the pointer is");
+    unsafe {
+        where_it_is.set_implementation(std::mem::transmute::<unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> NSPoint, Imp>(pointer));
+    }
+}
+
 fn a_view_hears_when_the_shape_grows_under_the_pointer_and_shrinks_away_from_it() {
-    let Some(at) = cursor().filter(|_| !left_button_down()) else { return };
-    let bench = made_like_gpui(Pixels::new(at.x - 200, at.y - 150, 400, 300));
-    let panel = adopt(&bench, Kind::Popup);
-    let small = Outline { width: 4.0, height: 4.0, ..Outline::default() };
-    panel.outline(&[small]);
-    settle();
-    let last = || bench.view.ivars().take().last().copied();
-    assert!(bench.window.ignoresMouseEvents(), "the pointer is beside the shape");
-    assert_eq!(last(), None);
+    if left_button_down() {
+        println!("not looked at: a mouse button is down, and then the view is told nothing");
+        return;
+    }
+    let first = NSScreen::screens(main_thread()).firstObject().expect("there is a screen").frame();
+    let across = first.origin.x + first.size.width / 2.0;
+    for (place, height) in [("the middle of the screen", first.size.height / 2.0), ("the menu bar", first.size.height - 5.0)] {
+        POINTER.set(NSPoint::new(across, first.origin.y + height));
+        let at = cursor().expect("the pointer is somewhere");
+        let area = Pixels::new(at.x - 200, at.y - 150, 400, 300);
+        let bench = made_like_gpui(area);
+        let panel = adopt(&bench, Kind::Popup);
+        panel.place(area);
+        let small = Outline { width: 4.0, height: 4.0, ..Outline::default() };
+        panel.outline(&[small]);
+        settle();
+        let last = || bench.view.ivars().take().last().copied();
+        assert!(bench.window.ignoresMouseEvents(), "the pointer is beside the shape, in {place}");
+        assert_eq!(last(), None, "{place}");
 
-    panel.outline(&[Outline { width: 400.0, height: 300.0, ..Outline::default() }]);
-    assert!(!bench.window.ignoresMouseEvents(), "the pointer is on the shape");
-    settle();
-    let come = last().expect("the view was told that it came");
-    assert!((0.0..400.0).contains(&come.x) && (0.0..300.0).contains(&come.y), "{come:?}");
+        panel.outline(&[Outline { width: 400.0, height: 300.0, ..Outline::default() }]);
+        assert!(!bench.window.ignoresMouseEvents(), "the pointer is on the shape, in {place}");
+        settle();
+        let come = last().expect("the view was told that it came");
+        assert!((0.0..400.0).contains(&come.x) && (0.0..300.0).contains(&come.y), "{come:?}, in {place}");
 
-    panel.outline(&[small]);
-    assert!(bench.window.ignoresMouseEvents(), "the pointer is beside the shape again");
-    settle();
-    let gone = last().expect("the view was told that it left");
-    assert!(gone.x < 0.0 && gone.y < 0.0, "{gone:?}");
+        panel.outline(&[small]);
+        assert!(bench.window.ignoresMouseEvents(), "the pointer is beside the shape again, in {place}");
+        settle();
+        let gone = last().expect("the view was told that it left");
+        assert!(gone.x < 0.0 && gone.y < 0.0, "{gone:?}, in {place}");
+    }
 }
 
 fn a_log_out_that_was_only_asked_for_ends_nothing() {
@@ -213,6 +246,7 @@ fn a_log_out_that_was_only_asked_for_ends_nothing() {
 #[unsafe(no_mangle)]
 extern "C" fn main() -> i32 {
     NSApplication::sharedApplication(main_thread()).setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
+    stand_in_for_the_user();
     let tests: [(&str, fn()); 5] = [
         ("pop_ups_and_pins_stay_on_their_own_level", pop_ups_and_pins_stay_on_their_own_level),
         ("a_panel_beside_the_menu_bar_is_not_pushed_below_it", a_panel_beside_the_menu_bar_is_not_pushed_below_it),
