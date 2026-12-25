@@ -1,7 +1,7 @@
 use fuyu_plugin::Env;
 use serde_json::Value;
 
-use crate::item::file_name;
+use crate::item::{file_name, program_name};
 
 pub const MAX_TEXT_UNLIMITED: usize = 8 * 1024 * 1024;
 pub const MAX_HTML_UNLIMITED: usize = 4 * 1024 * 1024;
@@ -135,7 +135,7 @@ impl Rules {
     }
 
     pub fn excludes(&self, program_path: &str) -> bool {
-        let name = file_name(program_path).to_lowercase();
-        !name.is_empty() && self.excluded.contains(&name)
+        let names = [file_name(program_path), program_name(program_path)].map(str::to_lowercase);
+        names.iter().any(|name| !name.is_empty() && self.excluded.contains(name))
     }
 }

@@ -80,7 +80,7 @@ settings = [
     { value = 4096, zh = "4 MB", en = "4 MB" },
     { value = 0, zh = "不限（最多 8 MB）", en = "No limit (8 MB at most)" },
   ] },
-  { key = "excludedApps", kind = "list", title = { zh = "不记录这些程序复制的内容", en = "Never record from these programs" }, default = [], help = { zh = "写程序文件名，例如 keepass.exe", en = "Program file names, such as keepass.exe" } },
+  { key = "excludedApps", kind = "list", title = { zh = "不记录这些程序复制的内容", en = "Never record from these programs" }, default = [], help = { zh = "写程序的名字，例如 keepass.exe 或 1Password.app，不写后面的 .exe、.app 也行", en = "Names of programs, such as keepass.exe or 1Password.app; .exe and .app can be left out" } },
   { key = "recordRemote", kind = "toggle", title = { zh = "记录从别的设备复制来的内容", en = "Record what was copied on another device" }, default = true, systems = ["macos"] },
   { key = "forgetCleared", kind = "toggle", title = { zh = "别的程序清空剪贴板时，删掉刚记下的那条", en = "Drop the latest entry when a program clears the clipboard" }, default = true },
   { key = "copyCardSeconds", kind = "choice", title = { zh = "复制后在收起的岛上闪一下", en = "Flash what was copied on the closed island" }, default = 3, options = [

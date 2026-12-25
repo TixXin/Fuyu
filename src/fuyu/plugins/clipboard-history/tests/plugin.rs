@@ -759,3 +759,21 @@ fn a_copy_is_named_after_its_program_not_its_file_or_identifier() {
         assert_eq!(titles(&mut fake), [found]);
     }
 }
+
+#[test]
+fn a_program_is_left_out_with_or_without_the_ending_of_its_name() {
+    let cases = [
+        ("1password", "/Applications/1Password.app", true),
+        ("1Password.app", "/Applications/1Password.app", true),
+        ("1pass", "/Applications/1Password.app", false),
+        ("KeePass", "C:/Apps/KeePass/keepass.exe", true),
+        ("keepass.exe", "C:/Apps/KeePass/keepass.exe", true),
+    ];
+    for (written, path, left_out) in cases {
+        let mut world = World::new();
+        let mut fake = world.fake().setting("excludedApps", json!([written])).start();
+        let program = Program { name: "com.example.keys".to_owned(), path: path.to_owned(), guessed: false };
+        world.copy(&mut fake, Change { program: Some(program), ..text_change("a-secret") });
+        assert_eq!(titles(&mut fake).is_empty(), left_out, "{written} / {path}");
+    }
+}
