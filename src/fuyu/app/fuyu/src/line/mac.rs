@@ -50,22 +50,15 @@ fn short_name(places: &Places) -> String {
     format!("fuyu-{uid}-{tag}.sock")
 }
 
-fn path_for(places: &Places, fallback_dir: &Path) -> PathBuf {
-    let direct = places.data.join("open.sock");
-    if direct.as_os_str().as_bytes().len() <= MAX_SOCKET_PATH {
-        return direct;
-    }
-    let candidate = fallback_dir.join(short_name(places));
-    if candidate.as_os_str().as_bytes().len() <= MAX_SOCKET_PATH {
-        candidate
-    } else {
-        PathBuf::from("/tmp").join(short_name(places))
-    }
+fn paths_for(places: &Places, fallback_dir: &Path) -> Vec<PathBuf> {
+    let short = short_name(places);
+    let usual = [places.data.join("open.sock"), fallback_dir.join(&short)];
+    let paths: Vec<PathBuf> = usual.into_iter().filter(|path| path.as_os_str().as_bytes().len() <= MAX_SOCKET_PATH).collect();
+    if paths.is_empty() { vec![PathBuf::from("/tmp").join(short)] } else { paths }
 }
 
-fn path(places: &Places) -> PathBuf {
-    let fallback = darwin_temp_dir().unwrap_or_else(std::env::temp_dir);
-    path_for(places, &fallback)
+fn paths(places: &Places) -> Vec<PathBuf> {
+    paths_for(places, &darwin_temp_dir().unwrap_or_else(std::env::temp_dir))
 }
 
 fn same_user(stream: &UnixStream) -> bool {
@@ -80,7 +73,19 @@ fn file_id(path: &Path) -> Option<(u64, u64)> {
 
 impl Door {
     pub fn open(places: &Places) -> Result<Self> {
-        let path = path(places);
+        let mut refused = None;
+        for path in paths(places) {
+            match Self::open_at(path) {
+                Err(error) if error.kind() != ErrorKind::AddrInUse => {
+                    refused.get_or_insert(error);
+                }
+                settled => return settled,
+            }
+        }
+        Err(refused.unwrap_or_else(|| ErrorKind::NotFound.into()))
+    }
+
+    fn open_at(path: PathBuf) -> Result<Self> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -122,11 +127,15 @@ impl Drop for Door {
 }
 
 pub fn call(places: &Places) -> Result<UnixStream> {
-    let stream = UnixStream::connect(path(places))?;
-    if !same_user(&stream) {
-        return Err(Error::new(ErrorKind::PermissionDenied, "the door belongs to another user"));
+    let mut refused = None;
+    for path in paths(places) {
+        match UnixStream::connect(path) {
+            Ok(stream) if same_user(&stream) => return Ok(stream),
+            Ok(_) => refused = Some(Error::new(ErrorKind::PermissionDenied, "the door belongs to another user")),
+            Err(error) => refused = refused.or(Some(error)),
+        }
     }
-    Ok(stream)
+    Err(refused.unwrap_or_else(|| ErrorKind::NotFound.into()))
 }
 
 #[cfg(test)]
@@ -139,7 +148,7 @@ mod tests {
     fn a_bound_door_is_private_exclusive_and_cleaned_up_on_drop() {
         let folder = tempfile::tempdir().unwrap();
         let places = Places { data: folder.path().join("data"), plugins: None };
-        let sock = path(&places);
+        let sock = paths(&places).remove(0);
         let door = Door::open(&places).unwrap();
         let mode = fs::symlink_metadata(&sock).unwrap().mode() & 0o777;
         assert_eq!(mode, 0o600);
@@ -154,7 +163,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let places = Places { data: folder.path().join("data"), plugins: None };
         fs::create_dir_all(&places.data).unwrap();
-        let sock = path(&places);
+        let sock = paths(&places).remove(0);
         let stale = UnixListener::bind(&sock).unwrap();
         drop(stale);
         assert!(sock.exists());
@@ -183,12 +192,29 @@ mod tests {
     }
 
     #[test]
-    fn path_for_picks_short_fallback_when_needed() {
+    fn a_short_path_in_the_temporary_folder_is_there_when_the_data_folder_does_not_do() {
         let short = Places { data: PathBuf::from("/a/b"), plugins: None };
-        assert_eq!(path_for(&short, Path::new("/tmp")), PathBuf::from("/a/b/open.sock"));
+        let paths = paths_for(&short, Path::new("/var/folders/xx/yy/T"));
+        assert_eq!(paths[0], Path::new("/a/b/open.sock"));
+        assert!(paths.len() == 2 && paths[1].starts_with("/var/folders/xx/yy/T"));
         let long = Places { data: PathBuf::from(format!("/{}", "a".repeat(120))), plugins: None };
-        let picked = path_for(&long, Path::new("/var/folders/xx/yy/T"));
-        assert!(picked.starts_with("/var/folders/xx/yy/T"));
-        assert!(picked.as_os_str().as_bytes().len() <= MAX_SOCKET_PATH);
+        assert_eq!(paths_for(&long, Path::new("/var/folders/xx/yy/T")).len(), 1);
+        let last = paths_for(&long, Path::new(&format!("/{}", "t".repeat(90))));
+        assert!(last.len() == 1 && last[0].starts_with("/tmp"));
+        assert!(paths.iter().chain(&last).all(|path| path.as_os_str().as_bytes().len() <= MAX_SOCKET_PATH));
+    }
+
+    #[test]
+    fn a_data_folder_that_cannot_hold_a_socket_still_has_a_door() {
+        let folder = tempfile::tempdir().unwrap();
+        let places = Places { data: folder.path().join("data"), plugins: None };
+        fs::create_dir_all(places.data.join("open.sock").join("full")).unwrap();
+        let mut door = Door::open(&places).unwrap();
+        assert!(!door.path.starts_with(folder.path()));
+        call(&places).unwrap().write_all(b"hello").unwrap();
+        let mut received = String::new();
+        door.next().unwrap().read_to_string(&mut received).unwrap();
+        assert_eq!(received, "hello");
+        assert_eq!(Door::open(&places).err().map(|error| error.kind()), Some(ErrorKind::AddrInUse));
     }
 }
