@@ -11,7 +11,7 @@ use super::*;
 #[derive(Clone, Default)]
 struct Fake {
     window: Option<Window>,
-    after: Option<Option<Window>>,
+    after: Option<(&'static str, Option<Window>)>,
     refused: bool,
     done: Arc<Mutex<Vec<String>>>,
 }
@@ -41,8 +41,10 @@ impl Fake {
 
 impl Desk for Fake {
     fn front(&self) -> Option<Window> {
-        let pasted = self.done().iter().any(|done| done == "paste");
-        self.after.filter(|_| pasted).unwrap_or(self.window)
+        let done = self.done();
+        self.after
+            .filter(|(step, _)| done.iter().any(|one| one == step))
+            .map_or(self.window, |(_, window)| window)
     }
 
     fn paste(&self) {
@@ -51,6 +53,10 @@ impl Desk for Fake {
 
     fn enter(&self) {
         self.note("enter");
+    }
+
+    fn let_go(&self) {
+        self.note("let go");
     }
 
     fn may_send_keys(&self) -> bool {
@@ -65,9 +71,9 @@ impl Desk for Fake {
 #[test]
 fn keys_go_out_once_the_window_has_settled() {
     let cases = [
-        (false, false, vec!["wait 70", "paste"]),
-        (false, true, vec!["wait 70", "paste", "wait 70", "enter"]),
-        (true, false, vec!["wait 350", "paste"]),
+        (false, false, vec!["wait 70", "let go", "paste"]),
+        (false, true, vec!["wait 70", "let go", "paste", "wait 70", "enter"]),
+        (true, false, vec!["wait 350", "let go", "paste"]),
     ];
     for (remote, enter, expected) in cases {
         let desk = Fake::facing(Window {
@@ -80,21 +86,32 @@ fn keys_go_out_once_the_window_has_settled() {
 }
 
 #[test]
-fn enter_stays_away_from_a_window_that_was_not_pasted_into() {
+fn keys_stay_away_from_a_window_the_user_moved_to() {
     let another = Window {
         id: 2,
         ..Window::default()
     };
-    for after in [Some(another), None] {
+    let cases = [
+        ("wait 70", Some(another), vec!["wait 70", "let go"]),
+        ("let go", Some(another), vec!["wait 70", "let go"]),
+        ("let go", None, vec!["wait 70", "let go"]),
+        (
+            "paste",
+            Some(another),
+            vec!["wait 70", "let go", "paste", "wait 70"],
+        ),
+        ("paste", None, vec!["wait 70", "let go", "paste", "wait 70"]),
+    ];
+    for (step, front, expected) in cases {
         let desk = Fake {
-            after: Some(after),
+            after: Some((step, front)),
             ..Fake::facing(Window {
                 id: 1,
                 ..Window::default()
             })
         };
         assert_eq!(Paster::new(desk.clone()).send(true), Pasted::NoTarget);
-        assert_eq!(desk.done(), ["wait 70", "paste", "wait 70"]);
+        assert_eq!(desk.done(), expected);
     }
 }
 
@@ -162,7 +179,7 @@ fn asking_for_the_target_leaves_the_pop_up_alone() {
 fn the_pop_up_is_put_away_before_the_keys() {
     let desk = Fake::facing(Window::default());
     assert_eq!(ask(&desk, true).ok(), Some(Pasted::Sent));
-    assert_eq!(desk.done(), ["leave @a/history", "wait 70", "paste"]);
+    assert_eq!(desk.done(), ["leave @a/history", "wait 70", "let go", "paste"]);
     let stuck = Fake::facing(Window::default());
     assert_eq!(ask(&stuck, false).ok(), Some(Pasted::NoTarget));
     assert_eq!(stuck.done(), ["leave @a/history"]);

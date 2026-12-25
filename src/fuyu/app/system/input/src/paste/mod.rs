@@ -37,6 +37,8 @@ pub trait Desk: Send + Sync + 'static {
     fn paste(&self);
     fn enter(&self);
 
+    fn let_go(&self) {}
+
     fn may_send_keys(&self) -> bool {
         true
     }
@@ -65,11 +67,15 @@ impl<D: Desk> Paster<D> {
             return Pasted::Unpermitted;
         }
         desk.pause(if window.remote { REMOTE_SETTLE } else { SETTLE });
+        desk.let_go();
+        let is_still_there = || desk.front().is_some_and(|front| front.id == window.id);
+        if !is_still_there() {
+            return Pasted::NoTarget;
+        }
         desk.paste();
         if enter {
             desk.pause(SETTLE);
-            let is_still_there = desk.front().is_some_and(|front| front.id == window.id);
-            if !is_still_there {
+            if !is_still_there() {
                 return Pasted::NoTarget;
             }
             desk.enter();

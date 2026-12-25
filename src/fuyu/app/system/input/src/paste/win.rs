@@ -36,8 +36,11 @@ impl Desk for System {
         })
     }
 
-    fn paste(&self) {
+    fn let_go(&self) {
         win::release_modifiers(thread::sleep);
+    }
+
+    fn paste(&self) {
         win::tap(
             &[VK_CONTROL],
             VIRTUAL_KEY(u16::from(b'V')),
