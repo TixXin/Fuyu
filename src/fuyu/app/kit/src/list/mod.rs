@@ -220,7 +220,9 @@ impl List {
         let rest = self.items[same..].iter().rev().zip(new[same..].iter().rev()).take_while(|(old, new)| old == new).count();
         self.state.splice(same..self.items.len() - rest, new.len() - rest - same);
         self.items = new;
-        self.at = self.at.min(self.items.len().saturating_sub(1));
+        let old = self.at;
+        self.at = old.min(self.items.len().saturating_sub(1));
+        self.follow_place(old);
         cx.notify();
     }
 
@@ -263,6 +265,7 @@ impl List {
 
     fn act(&mut self, item: usize, how: How, cx: &mut Context<Self>) {
         self.at = item;
+        self.glide.moved = true;
         match self.items.get(item).copied() {
             Some(Item::Head(group)) => self.fold(group, cx),
             Some(Item::Row(at)) => {
@@ -346,6 +349,7 @@ impl List {
             _ => return false,
         };
         self.at = next;
+        self.glide.moved = true;
         if held.shift && self.ways.many && let Item::Row(row) = self.items[next] {
             self.choose_one(row, How::Reach, cx);
         }

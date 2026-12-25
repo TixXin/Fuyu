@@ -262,3 +262,43 @@ fn trying_again_reads_a_plugin_that_could_not_be_read(cx: &mut TestAppContext) {
     rig.see(cx, "its page", |frame, _| frame.contains("drawn:main"));
     rig.close(cx);
 }
+
+fn searching() -> fake::Act {
+    Box::new(|message, out| {
+        match message {
+            Inbound::Start(start) => out.done(start.id, json!({ "serves": [] })),
+            Inbound::Stop { id } => out.done(*id, json!(null)),
+            Inbound::Render { id, .. } => {
+                let boxes = [fuyu_view::input("note", "备注").on("noted"), fuyu_view::input("search", "搜索").autofocus().on("typed")];
+                out.done(*id, serde_json::to_value(fuyu_view::Node::from(fuyu_view::column(boxes))).expect("a tree"));
+            }
+            _ => {}
+        }
+        Ok(())
+    })
+}
+
+#[gpui::test]
+fn the_box_that_asked_for_it_has_the_keyboard_every_time_its_page_opens(cx: &mut TestAppContext) {
+    let page = [point("island.page/v2", "main", "")];
+    let mut rig = Rig::with(cx, searching, &[("@a/one", &page)], |_| {});
+    rig.ready(cx);
+    let held = |rig: &mut Rig, cx: &mut TestAppContext| {
+        rig.frame(cx);
+        rig.window.update(|window, _| {
+            let tree = window.last_a11y_tree_update().expect("a tree");
+            tree.nodes.iter().find(|(id, _)| *id == tree.focus).and_then(|(_, node)| node.label().map(str::to_owned))
+        })
+    };
+    rig.open(cx, "@a/one#main");
+    rig.see(cx, "the page", |frame, _| frame.contains("搜索"));
+    assert_eq!(held(&mut rig, cx).as_deref(), Some("搜索"));
+    rig.press(cx, "备注");
+    assert_eq!(held(&mut rig, cx).as_deref(), Some("备注"));
+    rig.fold(cx);
+    rig.frame(cx);
+    rig.open(cx, "@a/one#main");
+    rig.see(cx, "the page again", |frame, _| frame.contains("搜索"));
+    assert_eq!(held(&mut rig, cx).as_deref(), Some("搜索"));
+    rig.close(cx);
+}

@@ -69,7 +69,11 @@ impl Page {
         let key = made.key.clone();
         let heard = cx.subscribe(&entity, move |page, _, sent: &TextareaSent, _| page.hear_area(&key, sent));
         let key = made.key.clone();
-        let seen = cx.observe(&entity, move |page, area, cx| page.watch_input(&key, area.read(cx).text(cx)));
+        let seen = cx.observe(&entity, move |page, area, cx| {
+            if let Some(text) = area.read(cx).settled(cx) {
+                page.watch_input(&key, text);
+            }
+        });
         let typing = Typing::new(at.row, made.on.clone(), made.send, view::InputKind::Text, first);
         self.shared.typing.borrow_mut().insert(made.key.clone(), typing);
         let kept = AreaKept { entity, submit: made.submit.clone(), on_pictures: made.on_pictures.clone(), _heard: [heard, seen] };

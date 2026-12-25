@@ -55,7 +55,7 @@ impl Bridge {
             }
             Msg::News(news) => self.news(news, island, window, cx),
             Msg::Told { at, event } => self.heard(at, event, cx),
-            Msg::Seen { key, seen } => self.seen(&key, seen, cx),
+            Msg::Seen { key, seen } => self.seen(&key, seen, window, cx),
             Msg::Headers { keys } => self.headers_now(&keys, cx),
             Msg::Kept(kept) => self.kept(*kept, island, window, cx),
             Msg::Widget { piece, tree } => {
@@ -192,12 +192,15 @@ impl Bridge {
         cx.update_entity(&view, |page, cx| page.set(tree.into(), window, cx));
     }
 
-    fn seen(&self, key: &str, seen: bool, cx: &mut App) {
+    fn seen(&self, key: &str, seen: bool, window: &mut Window, cx: &mut App) {
         if key == HOME {
             return self.home_seen(seen, cx);
         }
         if let Some(at) = At::of(Point::IslandPage, key) {
             self.surface_seen(&at, seen, cx);
+            if let Some(view) = self.element(&at).filter(|_| seen) {
+                view.update(cx, |page, cx| page.focus_box(window, cx));
+            }
         }
     }
 

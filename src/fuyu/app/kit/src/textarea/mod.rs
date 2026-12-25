@@ -194,6 +194,14 @@ impl Textarea {
         cx.notify();
     }
 
+    pub fn settled(&self, cx: &App) -> Option<SharedString> {
+        (!self.state.read(cx).is_composing()).then(|| self.text(cx))
+    }
+
+    pub fn wants_focus(&self) -> bool {
+        self.spec.autofocus && !self.spec.disabled
+    }
+
     pub(crate) fn composing(&self, window: &Window, cx: &App) -> bool {
         let state = self.state.read(cx);
         state.is_composing() && state.focus_handle(cx).is_focused(window)

@@ -176,6 +176,14 @@ impl Input {
         cx.notify();
     }
 
+    pub fn settled(&self, cx: &gpui::App) -> Option<SharedString> {
+        (!self.state.read(cx).is_composing()).then(|| self.text(cx))
+    }
+
+    pub fn wants_focus(&self) -> bool {
+        self.spec.autofocus && !self.spec.disabled
+    }
+
     pub(crate) fn composing(&self, window: &Window, cx: &gpui::App) -> bool {
         let state = self.state.read(cx);
         state.is_composing() && state.focus_handle(cx).is_focused(window)
@@ -239,6 +247,9 @@ impl Input {
     }
 
     fn enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.state.read(cx).is_composing() {
+            return;
+        }
         self.waiting = None;
         match self.spec.kind.tidy(&self.text(cx), &self.spec.limits) {
             Ok(text) => {

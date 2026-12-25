@@ -21,6 +21,8 @@ pub(super) struct Glide {
     before: Option<HashMap<SharedString, Spot>>,
     began: Duration,
     from: HashMap<SharedString, Pixels>,
+    pub moved: bool,
+    stay: Option<(SharedString, usize)>,
 }
 
 #[derive(Default)]
@@ -59,7 +61,42 @@ fn new_tops(places: &[(Option<SharedString>, Pixels)], first: usize, start: Pixe
 }
 
 impl List {
+    fn mark_place(&mut self) {
+        if self.glide.stay.as_ref().is_some_and(|(_, at)| *at == self.at) {
+            return;
+        }
+        let chosen = self.at > 0 || self.glide.moved;
+        let row = if let Some(Item::Row(row)) = self.items.get(self.at).filter(|_| chosen) { self.held.find(*row) } else { None };
+        self.glide.stay = row.map(|row| (row.id.clone(), self.at));
+    }
+
+    pub(super) fn follow_place(&mut self, old: usize) {
+        if let Some((_, at)) = self.glide.stay.as_mut().filter(|(_, at)| *at == old) {
+            *at = self.at;
+        }
+    }
+
+    fn keep_place(&mut self) {
+        let Some((id, at)) = self.glide.stay.take().filter(|(_, at)| *at == self.at) else {
+            return;
+        };
+        let row = self.held.fresh_place(&id);
+        if let Some(item) = row.and_then(|row| self.items.iter().position(|item| *item == Item::Row(row))) {
+            self.at = item;
+        } else if !self.held.whole(self.spec.total) {
+            self.glide.stay = Some((id, at));
+        }
+    }
+
+    pub(super) fn start_over(&mut self, cx: &Context<Self>) {
+        self.at = 0;
+        self.glide.moved = false;
+        self.glide.stay = None;
+        self.rest.acted = Some(clock(cx));
+    }
+
     pub(super) fn remember(&mut self) {
+        self.mark_place();
         if self.glide.before.is_some() {
             return;
         }
@@ -79,6 +116,7 @@ impl List {
     }
 
     pub(super) fn settle(&mut self, cx: &mut Context<Self>) {
+        self.keep_place();
         let Some(before) = self.glide.before.clone().filter(|before| !before.is_empty()) else {
             return;
         };
@@ -86,11 +124,6 @@ impl List {
         let now: HashMap<&SharedString, usize> = ids.iter().enumerate().filter_map(|(item, id)| Some((id.as_ref()?, item))).collect();
         if before.iter().all(|(id, spot)| now.get(id) == Some(&spot.item)) {
             return;
-        }
-        if self.at > 0
-            && let Some(item) = before.iter().find(|(_, spot)| spot.item == self.at).and_then(|(id, _)| now.get(id))
-        {
-            self.at = *item;
         }
         let usual = before.values().map(|spot| spot.tall).fold(px(0.0), |sum, tall| sum + tall) / before.len() as f32;
         let places: Vec<_> = ids.iter().map(|id| (id.clone(), id.as_ref().and_then(|id| before.get(id)).map_or(usual, |spot| spot.tall))).collect();
@@ -139,7 +172,7 @@ impl List {
 
     fn holds(&mut self, cx: &Context<Self>) -> bool {
         let now = clock(cx);
-        if !self.rest.inside || self.items.len() > PAGE || !self.held.all_here(self.spec.total) || self.rest.acted.is_some_and(|at| now.saturating_sub(at) < ACTED) {
+        if !self.rest.inside || self.items.is_empty() || self.items.len() > PAGE || !self.held.all_here(self.spec.total) || self.rest.acted.is_some_and(|at| now.saturating_sub(at) < ACTED) {
             return false;
         }
         now.saturating_sub(*self.rest.since.get_or_insert(now)) < HOLD

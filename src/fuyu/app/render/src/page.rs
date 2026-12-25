@@ -128,6 +128,18 @@ impl Page {
         self.kept.toasts.as_ref().map(|toasted| toasted.entity.clone())
     }
 
+    pub fn focus_box(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if let Some(kept) = self.kept.inputs.values().find(|kept| kept.entity.read(cx).wants_focus()) {
+            kept.entity.update(cx, |input, cx| input.focus(window, cx));
+            return true;
+        }
+        if let Some(kept) = self.kept.areas.values().find(|kept| kept.entity.read(cx).wants_focus()) {
+            kept.entity.update(cx, |area, cx| area.focus(window, cx));
+            return true;
+        }
+        false
+    }
+
     pub fn input(&self, key: &str) -> Option<Entity<Input>> {
         self.kept.inputs.get(key).map(|kept| kept.entity.clone())
     }

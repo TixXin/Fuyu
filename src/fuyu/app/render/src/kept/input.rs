@@ -141,7 +141,11 @@ impl Page {
         let key = made.key.clone();
         let heard = cx.subscribe(&entity, move |page, _, sent: &InputSent, _| page.hear_input(&key, sent));
         let key = made.key.clone();
-        let seen = cx.observe(&entity, move |page, input, cx| page.watch_input(&key, input.read(cx).text(cx)));
+        let seen = cx.observe(&entity, move |page, input, cx| {
+            if let Some(text) = input.read(cx).settled(cx) {
+                page.watch_input(&key, text);
+            }
+        });
         let typing = Typing::new(at.row, made.on.clone(), made.send, made.kind, first);
         self.shared.typing.borrow_mut().insert(made.key.clone(), typing);
         let kept = InputKept { entity, submit: made.submit.clone(), _heard: [heard, seen] };

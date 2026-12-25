@@ -276,3 +276,23 @@ fn a_paste_from_the_menu_holds_the_clipboard_too_and_there_is_none_without_a_fie
     cx.simulate_keystrokes("secondary-v");
     assert!(log.take().is_empty());
 }
+
+#[gpui::test]
+fn nothing_goes_out_while_a_word_is_composed(cx: &mut TestAppContext) {
+    use gpui::EntityInputHandler;
+    for send in [SendWhen::Every, SendWhen::Pause] {
+        let (input, log, cx) = field(cx, InputSpec { name: "搜".into(), send, ..InputSpec::default() });
+        let state = cx.update(|_, cx| input.read(cx).state.clone());
+        for part in ["n", "ni", "ni'hao"] {
+            cx.update(|window, cx| state.update(cx, |state, cx| state.replace_and_mark_text_in_range(None, part, None, window, cx)));
+            cx.wait(400);
+        }
+        assert_eq!(cx.update(|_, cx| input.read(cx).settled(cx)), None);
+        cx.update(|window, cx| input.update(cx, |input, cx| input.enter(window, cx)));
+        assert!(log.take().is_empty());
+        cx.update(|window, cx| state.update(cx, |state, cx| state.replace_text_in_range(None, "你好", window, cx)));
+        cx.wait(400);
+        assert_eq!(cx.update(|_, cx| input.read(cx).settled(cx)), Some("你好".into()));
+        assert_eq!(log.take(), [InputSent::Text("你好".into())]);
+    }
+}

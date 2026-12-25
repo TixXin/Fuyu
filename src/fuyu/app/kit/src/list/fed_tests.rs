@@ -170,3 +170,69 @@ fn a_click_on_a_row_leaves_the_keyboard_in_the_box(cx: &mut TestAppContext) {
     cx.keys("down enter");
     assert_eq!(pair.log.take(), [Told::Box(InputSent::Entered("".into()))]);
 }
+
+fn give(pair: &Pair, rows: &[usize], cx: &mut VisualTestContext) {
+    let rows: Vec<_> = rows.iter().map(|at| Row { presses: true, ..Row::new(format!("r{at}"), format!("第 {at} 行")) }).collect();
+    cx.update(|_, cx| {
+        pair.list.update(cx, |list, cx| {
+            let spec = ListSpec { total: rows.len(), ..list.spec.clone() };
+            list.respec(spec, cx);
+            list.put_rows(0, rows, cx);
+        });
+    });
+}
+
+fn pressed(pair: &Pair, cx: &mut VisualTestContext) -> String {
+    cx.keys("enter");
+    match pair.log.take().as_slice() {
+        [Told::Event(ListEvent::Press { id, .. })] => id.to_string(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[gpui::test]
+fn the_chosen_row_stays_chosen_when_late_ones_come_above_it(cx: &mut TestAppContext) {
+    let (pair, cx) = pair(cx, SendWhen::Every, Ways::default(), Vec::new());
+    give(&pair, &[9, 0, 1, 2, 3], cx);
+    cx.run_until_parked();
+    assert_eq!(pressed(&pair, cx), "r9");
+
+    cx.keys("down down");
+    give(&pair, &[8, 9, 0, 1, 2, 3], cx);
+    give(&pair, &[7, 6, 8, 9, 0, 1, 2, 3], cx);
+    cx.run_until_parked();
+    assert_eq!(pressed(&pair, cx), "r1");
+
+    give(&pair, &[5, 1], cx);
+    cx.run_until_parked();
+    assert_eq!(pressed(&pair, cx), "r1");
+
+    cx.keys("up");
+    give(&pair, &[4, 5, 1], cx);
+    cx.run_until_parked();
+    assert_eq!(pressed(&pair, cx), "r5");
+
+    cx.keys("a");
+    pair.log.take();
+    give(&pair, &[3, 4, 5, 1], cx);
+    cx.run_until_parked();
+    assert_eq!(pressed(&pair, cx), "r3");
+}
+
+#[gpui::test]
+fn what_was_typed_for_shows_at_once_under_a_resting_mouse(cx: &mut TestAppContext) {
+    let (pair, cx) = pair(cx, SendWhen::Every, Ways::default(), Vec::new());
+    cx.update(|_, cx| pair.list.update(cx, |list, cx| list.pointer(true, cx)));
+    cx.wait(3_000);
+    cx.keys("a");
+    pair.log.take();
+    give(&pair, &[7, 8], cx);
+    cx.run_until_parked();
+    assert_eq!(pressed(&pair, cx), "r7");
+
+    give(&pair, &[], cx);
+    cx.wait(3_000);
+    give(&pair, &[5], cx);
+    cx.run_until_parked();
+    assert_eq!(pressed(&pair, cx), "r5");
+}

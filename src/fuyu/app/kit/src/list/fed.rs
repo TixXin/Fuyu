@@ -68,7 +68,7 @@ impl List {
 
     fn restart(&mut self, cx: &mut Context<Self>) {
         self.space_gone(cx);
-        self.at = 0;
+        self.start_over(cx);
         self.state.scroll_to_reveal_item(0);
         cx.notify();
     }
@@ -136,6 +136,7 @@ impl List {
             return;
         };
         self.at = next;
+        self.glide.moved = true;
         self.state.scroll_to_reveal_item(next);
         if matches!(self.acts.peek, Peek::Kept(_) | Peek::Showing(_))
             && let Some(id) = self.id_here()

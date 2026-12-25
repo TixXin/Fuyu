@@ -109,6 +109,10 @@ impl Held {
         self.rows.iter().find(|(_, row)| row.id == *id).map(|(at, _)| *at)
     }
 
+    pub fn fresh_place(&self, id: &SharedString) -> Option<usize> {
+        self.fresh.iter().copied().find(|at| self.rows.get(at).is_some_and(|row| row.id == *id))
+    }
+
     pub fn renew(&mut self, row: &Row) {
         if let Some(at) = self.place(&row.id) {
             self.rows.insert(at, row.clone());
