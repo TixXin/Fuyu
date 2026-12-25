@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 /// The service name.
 pub const SERVICE: &str = "screen/v1";
 
-/// A rectangle in physical pixels of the virtual desktop.
+/// A rectangle of the virtual desktop: physical pixels on Windows, logical points on macOS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Rect {
@@ -46,7 +46,9 @@ pub struct Displays {
     pub displays: Vec<Display>,
 }
 
-/// The brightness of the built-in panel, or of an external monitor if there is no panel.
+/// The brightness of the built-in panel, or of an external monitor on Windows if there is no
+/// panel. On macOS only a built-in display is supported; external displays fail with
+/// `unsupported`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Brightness {
@@ -103,7 +105,9 @@ pub struct Capture {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Captured {
-    /// Where on the virtual desktop it was taken. Its width and height are the picture's.
+    /// Where on the virtual desktop it was taken. On Windows its width and height are the
+    /// picture's; on macOS the PNG is at the display's backing pixel resolution
+    /// ([`Display::scale`] pixels per point).
     pub area: Rect,
     /// The PNG, for `blob/v1`. Release it when done.
     pub blob: Option<u64>,
@@ -111,7 +115,7 @@ pub struct Captured {
     pub path: Option<String>,
 }
 
-/// A point of the virtual desktop in physical pixels.
+/// A point of the virtual desktop: physical pixels on Windows, logical points on macOS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Point {
@@ -138,7 +142,8 @@ pub struct Color {
 #[serde(rename_all = "camelCase")]
 pub struct ReadTargets {
     /// Also read the controls inside the frontmost windows. This can take a few seconds, so
-    /// ask without it first.
+    /// ask without it first. On macOS `parts` stays empty without the Accessibility
+    /// permission.
     pub controls: bool,
 }
 
@@ -171,9 +176,10 @@ service! {
         async fn brightness(()) -> Brightness;
         /// Change the brightness.
         async fn set_brightness(SetBrightness) -> ();
-        /// Take a picture of a display, a rectangle or a window.
+        /// Take a picture of a display, a rectangle or a window. On macOS this requires the
+        /// Screen Recording permission (`os-permission`) and shows the system capture indicator.
         async fn capture(Capture) -> Captured;
-        /// The colour shown at one point.
+        /// The colour shown at one point. On macOS this requires the Screen Recording permission.
         async fn pixel(Point) -> Color;
         /// The windows on screen and, if asked, the controls in them.
         async fn targets(ReadTargets) -> Targets;

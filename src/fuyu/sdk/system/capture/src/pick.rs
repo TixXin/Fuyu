@@ -258,7 +258,8 @@ pub struct Finish {
 service! {
     /// Let the user pick a part of the frozen screen.
     pub trait ScreenPick as ScreenPickV1 = "screen-pick/v1" {
-        /// Cover the screen. Fails with `busy` while another cover is open.
+        /// Cover the screen. Fails with `busy` while another cover is open, and on macOS with
+        /// `os-permission` when Screen Recording is not allowed.
         async fn open(Open) -> Opened;
         /// Black out parts of the picked picture.
         async fn redact(Redact) -> ();

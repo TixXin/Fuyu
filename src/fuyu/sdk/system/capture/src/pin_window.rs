@@ -4,8 +4,8 @@
 //!
 //! - The wheel zooms about the pointer, [`ZOOM_STEP`] times per notch, between [`MIN_ZOOM`] and
 //!   [`MAX_ZOOM`]; within 0.02 of 1 it becomes 1.
-//! - Ctrl and the wheel change how solid the picture is, a tenth per notch, between
-//!   [`MIN_OPACITY`] and 1.
+//! - Ctrl (or Command on a Mac) and the wheel change how solid the picture is, a tenth per
+//!   notch, between [`MIN_OPACITY`] and 1.
 //! - Dragging anywhere on the picture moves it.
 //! - A double click (350 ms, 6 logical pixels) folds the picture to a square of
 //!   [`FOLDED_SIDE`] logical pixels at its top left corner, and unfolds it again.
@@ -80,8 +80,8 @@ pub struct Show {
     pub path: String,
     /// The name read out by screen readers.
     pub name: String,
-    /// The top left corner in physical pixels of the virtual desktop. Without it the window
-    /// appears by the pointer, inside that display.
+    /// The top left corner on the virtual desktop (physical pixels on Windows, logical points on
+    /// macOS). Without it the window appears by the pointer, inside that display.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,
     /// Screen pixels per picture pixel, lowered past [`MAX_SCREEN_SHARE`].
@@ -163,7 +163,8 @@ pub struct Annotate {
 pub struct Shown {
     /// The window.
     pub id: String,
-    /// The top left corner in physical pixels of the virtual desktop.
+    /// The top left corner on the virtual desktop (physical pixels on Windows, logical points on
+    /// macOS).
     pub at: Point,
     /// Screen pixels per picture pixel, also while folded.
     pub zoom: f32,
