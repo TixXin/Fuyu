@@ -7,6 +7,11 @@ afterWork = "Off work · next shift"
 holidayRest = "{name} left"
 weekendRest = "Weekend left"
 
+[span]
+days = "{days}d"
+daysHours = "{days}d {hours}h"
+daysClock = "{days}d {clock}"
+
 [bar]
 lunch = "Lunch"
 off = "Off"

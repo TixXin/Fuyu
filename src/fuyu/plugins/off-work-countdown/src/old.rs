@@ -19,7 +19,6 @@ const MAX_DAYS_PER_YEAR: usize = 400;
 
 #[derive(Debug, Default)]
 pub struct Old {
-    pub settings: BTreeMap<String, Value>,
     pub holidays: BTreeMap<String, HolidayDay>,
     pub holiday_years: Vec<i32>,
 }
@@ -144,11 +143,12 @@ pub async fn fetch(legacy: Arc<dyn Legacy>, fs: Arc<dyn Fs>, timer: Arc<dyn Time
     let home = home.trim_end_matches('/');
     let mut old = Old::default();
     let mut damaged = false;
+    let mut settings = BTreeMap::new();
     for path in [format!("{home}/{CONFIG_FILE}"), format!("{home}/{CONFIG_FILE}.bak")] {
         let Some(content) = read_text(&*fs, path).await? else { continue };
         match parse_object(&content) {
             Some(obj) => {
-                old.settings = extract_settings(&obj);
+                settings = extract_settings(&obj);
                 damaged = false;
                 break;
             }
@@ -157,6 +157,9 @@ pub async fn fetch(legacy: Arc<dyn Legacy>, fs: Arc<dyn Fs>, timer: Arc<dyn Time
     }
     if damaged {
         return Err(Failure::new(Failure::BAD_PARAMS, "the old off-work-countdown config cannot be read"));
+    }
+    if !settings.is_empty() {
+        legacy.adopt_settings(Caller::default(), settings).await?;
     }
     if let Ok(Some(cache_raw)) = read_text(&*fs, format!("{home}/{CACHE_FILE}")).await {
         let mut pace = Pace::new(timer);

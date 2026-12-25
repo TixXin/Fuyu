@@ -7,6 +7,11 @@ afterWork = "已下班 · 距下次上班"
 holidayRest = "{name}假期剩余"
 weekendRest = "周末休息剩余"
 
+[span]
+days = "{days}天"
+daysHours = "{days}天{hours}时"
+daysClock = "{days}天 {clock}"
+
 [bar]
 lunch = "午休"
 off = "下班"

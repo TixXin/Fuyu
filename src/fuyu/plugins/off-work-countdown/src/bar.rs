@@ -4,8 +4,8 @@ use fuyu_plugin::view::{Banner, Clock, IconSource, Level, Tone, Trail, button};
 use fuyu_system_base::timer::{At, Cancel, Every, TimerV1};
 
 use crate::model::{BarStyle, OffWorkSettings};
-use crate::page::{bar_prefix, phase_title};
-use crate::schedule::{OffWorkEvaluation, OffWorkPhase, bubble_window, evaluate_off_work, format_bar_clock, next_clock_out_utc_ms, next_transition_utc_ms};
+use crate::page::{bar_prefix, phase_title, format_bar_clock};
+use crate::schedule::{OffWorkEvaluation, OffWorkPhase, bubble_window, evaluate_off_work, next_clock_out_utc_ms, next_transition_utc_ms};
 use crate::{Act, BANNER, BAR, OffWork};
 
 pub const PHASE_TIMER: &str = "phase";
@@ -43,9 +43,8 @@ impl OffWork {
             self.clear_bar(cx);
             return;
         };
-        let zh = cx.locale().starts_with("zh");
         let title = phase_title(eval, cx);
-        let clock_text = format_bar_clock(eval.remaining_ms, settings.show_seconds, zh);
+        let clock_text = format_bar_clock(eval.remaining_ms, settings.show_seconds, cx);
         let name = format!("{title} · {clock_text}");
         let target = u64::try_from(target_utc_ms.max(0)).unwrap_or(0);
         let mut trail = Trail {

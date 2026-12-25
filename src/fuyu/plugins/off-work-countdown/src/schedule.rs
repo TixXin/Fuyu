@@ -673,30 +673,8 @@ pub fn duration_parts(ms: u64) -> (u64, u64, u64, u64) {
     (days, hours, minutes, seconds)
 }
 
-pub fn format_hero_clock(ms: u64, show_seconds: bool, zh: bool) -> String {
-    let (days, hours, minutes, seconds) = duration_parts(ms);
-    let clock = if show_seconds {
-        format!("{hours:02}:{minutes:02}:{seconds:02}")
-    } else {
-        format!("{hours:02}:{minutes:02}")
-    };
-    if days > 0 {
-        if zh { format!("{days}天 {clock}") } else { format!("{days}d {clock}") }
-    } else {
-        clock
-    }
-}
-
-pub fn format_bar_clock(ms: u64, show_seconds: bool, zh: bool) -> String {
-    let (days, hours, minutes, seconds) = duration_parts(ms);
-    if days > 0 {
-        return match (zh, hours > 0) {
-            (true, true) => format!("{days}天{hours}时"),
-            (true, false) => format!("{days}天"),
-            (false, true) => format!("{days}d {hours}h"),
-            (false, false) => format!("{days}d"),
-        };
-    }
+pub fn clock_text(ms: u64, show_seconds: bool) -> String {
+    let (_, hours, minutes, seconds) = duration_parts(ms);
     if show_seconds {
         format!("{hours:02}:{minutes:02}:{seconds:02}")
     } else {

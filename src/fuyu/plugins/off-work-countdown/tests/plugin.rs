@@ -1,15 +1,16 @@
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_contracts_planner::holidays::{Between, Changed, Day, Days, FakeHolidays, Holidays, HolidaysV1};
 use fuyu_plugin::api::{BoxFuture, Caller, Frame, Inbound, Outbound, PROTOCOL, Start, UserAct};
-use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::{Action, Clock, Figure, IconSource, Node, check};
 use fuyu_plugin::{Closed, Failure, Plugin, Point, Runtime, Surface};
 use fuyu_system_base::timer::{Due, FakeTimer, Now, TimerV1};
 use fuyu_system_data::fs::{FakeFs, FsV1};
-use fuyu_system_legacy::{FakeLegacy, LegacyV1};
+use fuyu_system_legacy::{FakeLegacy, Home, Legacy, LegacyV1, Settings, Wanted};
 use off_work_countdown::schedule::{DAY_MS, civil_from_days, days_from_civil, format_date_key};
 use off_work_countdown::{Act, BANNER, BAR, HOLIDAY_RETRY_TIMER, OffWork, PAGE};
 use serde_json::{Value, json};
@@ -506,4 +507,133 @@ fn midnight_phase_timer_refreshes_holidays_when_entering_november() {
     let due = Due { id: "phase".into(), seq: 1, due_ms: fake.now() as i64, fired_ms: fake.now() as i64, missed: false };
     fake.emit(TimerV1::due(), &due);
     assert!(fake.plugin().holiday_years.contains(&2027));
+}
+
+struct RefusingLegacy {
+    inner: FakeLegacy,
+    refuse: AtomicBool,
+}
+
+impl Legacy for RefusingLegacy {
+    fn home(&self, caller: Caller, params: ()) -> BoxFuture<'_, Result<Home, Failure>> {
+        self.inner.home(caller, params)
+    }
+
+    fn settings(&self, caller: Caller, wanted: Wanted) -> BoxFuture<'_, Result<Settings, Failure>> {
+        self.inner.settings(caller, wanted)
+    }
+
+    fn adopt_secrets(&self, caller: Caller, params: ()) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        self.inner.adopt_secrets(caller, params)
+    }
+
+    fn adopt_settings(&self, caller: Caller, values: BTreeMap<String, Value>) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        if self.refuse.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(Failure::new("busy", "settings are closing")) });
+        }
+        self.inner.adopt_settings(caller, values)
+    }
+}
+
+fn importing(at: u64, legacy: Arc<RefusingLegacy>, fs: Arc<FakeFs>) -> Fake<OffWork> {
+    Fake::<OffWork>::new()
+        .manifest(CARGO)
+        .at(at)
+        .utc_offset(OFFSET_CN)
+        .serve::<TimerV1>(Arc::new(FakeTimer::default()))
+        .serve::<HolidaysV1>(Arc::new(FailingHolidays::fail(Failure::NOT_READY, "no calendar")))
+        .serve::<IslandV1>(Arc::new(FakeIsland::default()))
+        .serve::<LegacyV1>(legacy)
+        .serve::<FsV1>(fs)
+}
+
+#[test]
+fn settings_that_were_not_written_are_imported_on_the_next_start() {
+    let at = utc_for_local(2026, 11, 19, 10, 30, OFFSET_CN);
+    let legacy = Arc::new(RefusingLegacy { inner: FakeLegacy::default(), refuse: AtomicBool::new(true) });
+    legacy.inner.set_home("C:/old/.fuyu");
+    let fs = Arc::new(FakeFs::default());
+    fs.put("C:/old/.fuyu/plugins-v3/data/@fuyu/off-work-countdown/config.json", br#"{"workEnd":"17:30"}"#);
+
+    let mut fake = importing(at, legacy.clone(), fs.clone()).start();
+    assert!(!fake.plugin().imported);
+    assert!(legacy.inner.carried().is_empty());
+
+    let saved = fake.stop();
+    legacy.refuse.store(false, Ordering::SeqCst);
+    let again = importing(at, legacy.clone(), fs).state(saved).start();
+    assert!(again.plugin().imported);
+    assert_eq!(legacy.inner.carried().get("workEnd"), Some(&json!("17:30")));
+}
+
+#[test]
+fn a_full_holiday_cache_is_imported_up_to_its_limit() {
+    let at = utc_for_local(2026, 11, 19, 10, 30, OFFSET_CN);
+    let legacy = Arc::new(RefusingLegacy { inner: FakeLegacy::default(), refuse: AtomicBool::new(false) });
+    legacy.inner.set_home("C:/old/.fuyu");
+    let mut cache = serde_json::Map::new();
+    for year in 2026..2038 {
+        let start = days_from_civil(year, 1, 1);
+        let days: Vec<Value> = (0..365)
+            .map(|offset| {
+                let (y, m, d) = civil_from_days(start + offset);
+                json!({ "date": format_date_key(y, m, d), "name": "Break", "isOffDay": true })
+            })
+            .collect();
+        cache.insert(year.to_string(), json!({ "year": year, "days": days }));
+    }
+    let raw = serde_json::to_vec(&Value::Object(cache)).unwrap();
+    assert!(raw.len() < 512 * 1024);
+    let fs = Arc::new(FakeFs::default());
+    fs.put("C:/old/.fuyu/plugins-v3/data/@fuyu/off-work-countdown/holidays-cache.json", raw);
+
+    let fake = importing(at, legacy, fs).start();
+    assert!(fake.plugin().imported);
+    assert_eq!(fake.plugin().holiday_years, (2026..2036).collect::<Vec<_>>());
+    assert_eq!(fake.plugin().holidays.len(), 3650);
+}
+
+#[test]
+fn days_are_worded_in_the_language_of_the_page_and_the_bar() {
+    let saturday = utc_for_local(2026, 11, 21, 10, 0, OFFSET_CN);
+    for (locale, page_clock, bar_clock) in [("zh-CN", "1天 23:00", "1天23时"), ("en", "1d 23:00", "1d 23h")] {
+        let (fake, _, _, _) = base_fake(saturday);
+        let mut fake = fake.locale(locale).start();
+        assert!(fake.texts(&Surface::page(PAGE)).contains(&page_clock.to_owned()), "{locale}");
+        assert!(fake.trail(BAR).expect("bar").name.ends_with(bar_clock), "{locale}");
+    }
+
+    let early = utc_for_local(2026, 11, 21, 9, 0, OFFSET_CN);
+    for (locale, bar_clock) in [("zh-CN", "2天"), ("en", "2d")] {
+        let (fake, _, _, _) = base_fake(early);
+        let fake = fake.locale(locale).start();
+        assert!(fake.trail(BAR).expect("bar").name.ends_with(bar_clock), "{locale}");
+    }
+}
+
+#[test]
+fn every_screen_passes_the_shared_checks() {
+    let working = utc_for_local(2026, 11, 19, 10, 30, OFFSET_CN);
+    let weekend = utc_for_local(2026, 11, 21, 10, 0, OFFSET_CN);
+    let clock_out = utc_for_local(2026, 11, 19, 18, 0, OFFSET_CN);
+    let page = Surface::page(PAGE);
+    let bar = Surface::new(Point::Collapsed, BAR);
+    for locale in LOCALES {
+        for style in ["compact", "icon", "label"] {
+            for at in [working, weekend] {
+                let (fake, _, _, _) = base_fake(at);
+                let mut fake = fake.locale(locale).setting("barStyle", style).setting("showEarnings", true).start();
+                fake.audit(&page);
+                fake.audit(&bar);
+            }
+        }
+
+        let (fake, _, _, _) = base_fake(clock_out);
+        let mut fake = fake.locale(locale).setting("offWorkBubble", true).start();
+        fake.audit(&Surface::new(Point::Banner, BANNER));
+
+        let (fake, _, _, _) = base_fake(working);
+        let mut fake = fake.locale(locale).setting("workStart", "09:00").setting("workEnd", "09:00").start();
+        fake.audit(&page);
+    }
 }

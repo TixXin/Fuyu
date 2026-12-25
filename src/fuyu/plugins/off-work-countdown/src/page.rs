@@ -2,7 +2,7 @@ use fuyu_plugin::view::{Align, Amount, Button, Clock, EmptyKind, Figure, Metric,
 use fuyu_plugin::Env;
 
 use crate::model::{OffWorkSettings, RestMode, ShiftProblem};
-use crate::schedule::{DAY_MS, OffWorkEvaluation, OffWorkPhase, evaluate_off_work, format_hero_clock, format_money};
+use crate::schedule::{DAY_MS, OffWorkEvaluation, OffWorkPhase, evaluate_off_work, clock_text, duration_parts, format_money};
 use crate::{Act, OffWork};
 
 const NARROW_WIDTH: u32 = 380;
@@ -82,8 +82,22 @@ fn render_invalid(problem: ShiftProblem, env: &Env) -> Node {
     column([Node::from(card)]).padded().into()
 }
 
+pub fn format_hero_clock(ms: u64, show_seconds: bool, env: &Env) -> String {
+    let days = duration_parts(ms).0;
+    let clock = clock_text(ms, show_seconds);
+    if days > 0 { env.tf("span.daysClock", &[("days", &days), ("clock", &clock)]) } else { clock }
+}
+
+pub fn format_bar_clock(ms: u64, show_seconds: bool, env: &Env) -> String {
+    let (days, hours, _, _) = duration_parts(ms);
+    match (days, hours) {
+        (0, _) => clock_text(ms, show_seconds),
+        (_, 0) => env.tf("span.days", &[("days", &days)]),
+        _ => env.tf("span.daysHours", &[("days", &days), ("hours", &hours)]),
+    }
+}
+
 fn render_hero(eval: &OffWorkEvaluation, settings: &OffWorkSettings, env: &Env) -> Node {
-    let zh = env.locale().starts_with("zh");
     let title = phase_title(eval, env);
     let mut head_left = row([Node::from(text(title).bold().size(Size::M))]).gap(Size::Xs).align(Align::Center).wrap();
 
@@ -106,7 +120,7 @@ fn render_hero(eval: &OffWorkEvaluation, settings: &OffWorkSettings, env: &Env) 
         let target = u64::try_from(eval.target_utc_ms.unwrap_or(0).max(0)).unwrap_or(0);
         Metric::of(Figure::Time(Clock::Countdown(target))).size(Size::Xl)
     } else {
-        metric(format_hero_clock(eval.remaining_ms, settings.show_seconds, zh)).size(Size::Xl)
+        metric(format_hero_clock(eval.remaining_ms, settings.show_seconds, env)).size(Size::Xl)
     };
 
     let mut hero = column([Node::from(head), main_figure.into()]).card().gap(Size::S);
@@ -114,7 +128,7 @@ fn render_hero(eval: &OffWorkEvaluation, settings: &OffWorkSettings, env: &Env) 
     if eval.phase == OffWorkPhase::ToLunch
         && let Some(off_rem) = eval.off_work_remaining_ms
     {
-        let sub = format_hero_clock(off_rem, false, zh);
+        let sub = format_hero_clock(off_rem, false, env);
         hero = hero.push(text(env.tf("page.offWorkSub", &[("clock", &sub)])).dim().size(Size::S));
     }
 

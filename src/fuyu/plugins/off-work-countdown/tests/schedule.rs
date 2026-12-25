@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use off_work_countdown::model::{HolidayDay, OffWorkSettings, PaydayAdjust, RestMode, ShiftProblem, clean_payday_day, clean_salary, parse_clock_minutes, parse_date_key};
 use off_work_countdown::schedule::{
-    BUBBLE_MS, DAY_MS, OffWorkPhase, bubble_window, civil_from_days, compute_next_payday, count_workdays_in_month, days_from_civil, evaluate_off_work, format_bar_clock, format_date_key, format_hero_clock, format_money, holiday_query_range, is_big_week_date, is_workday_date, next_clock_out_utc_ms,
+    BUBBLE_MS, DAY_MS, OffWorkPhase, bubble_window, civil_from_days, clock_text, compute_next_payday, count_workdays_in_month, days_from_civil, evaluate_off_work, format_date_key, format_money, holiday_query_range, is_big_week_date, is_workday_date, next_clock_out_utc_ms,
 };
 
 const OFFSET_CN: i32 = 480;
@@ -291,13 +291,9 @@ fn earnings_formatting_and_holiday_query_range_behave_as_specified() {
     let after = evaluate_off_work(utc_for_local(2026, 11, 19, 19, 0, 0, OFFSET_CN), OFFSET_CN, &settings, &empty).unwrap();
     assert!((after.earnings.unwrap().earned - 1000.0).abs() < 1e-6);
 
-    assert_eq!(format_hero_clock(2 * 3_600_000 + 5 * 60_000 + 9_000, true, true), "02:05:09");
-    assert_eq!(format_hero_clock(59_000, false, true), "00:00");
-    assert_eq!(format_hero_clock(2 * 86_400_000 + 14 * 3_600_000 + 30 * 60_000, false, true), "2天 14:30");
-    assert_eq!(format_hero_clock(2 * 86_400_000 + 14 * 3_600_000 + 30 * 60_000, false, false), "2d 14:30");
-    assert_eq!(format_bar_clock(2 * 86_400_000 + 3 * 3_600_000, false, false), "2d 3h");
-    assert_eq!(format_bar_clock(2 * 86_400_000 + 3 * 3_600_000, false, true), "2天3时");
-    assert_eq!(format_bar_clock(2 * 86_400_000, false, true), "2天");
+    assert_eq!(clock_text(2 * 3_600_000 + 5 * 60_000 + 9_000, true), "02:05:09");
+    assert_eq!(clock_text(59_000, false), "00:00");
+    assert_eq!(clock_text(2 * 86_400_000 + 14 * 3_600_000 + 30 * 60_000, false), "14:30");
     assert_eq!(format_money(1234.5, "¥"), "¥1234.50");
 
     assert_eq!(clean_payday_day(0.0, 15), 1);

@@ -186,16 +186,12 @@ impl OffWork {
         cx.send(async move { timer.cancel(Caller::default(), Cancel { id: HOLIDAY_RETRY_TIMER.to_owned() }).await.map(drop) });
     }
 
-    fn take_old(&mut self, old: Old, cx: &mut Cx<Act>) {
+    fn take_old(&mut self, old: Old) {
         if self.holidays.is_empty() && !old.holidays.is_empty() {
             self.holidays = old.holidays;
             self.holiday_years = old.holiday_years;
         }
         self.imported = true;
-        if !old.settings.is_empty() {
-            let legacy = cx.service::<LegacyV1>();
-            cx.send(async move { legacy.adopt_settings(Caller::default(), old.settings).await.map(drop) });
-        }
     }
 
     fn maybe_refresh_holidays_for_date(&mut self, cx: &mut Cx<Act>) {
@@ -328,11 +324,11 @@ impl Plugin for OffWork {
             Act::SettingsOpened(Ok(())) => self.settings_error = None,
             Act::SettingsOpened(Err(failure)) => self.settings_error = Some(failure.message),
             Act::Imported(Ok(Some(old))) if !self.imported => {
-                self.take_old(old, cx);
+                self.take_old(old);
                 self.refresh(cx);
             }
             Act::Imported(Ok(_)) => {}
-            Act::Imported(Err(failure)) => eprintln!("the old off-work-countdown could not be read: {}", failure.code),
+            Act::Imported(Err(failure)) => eprintln!("the old off-work-countdown was not imported: {}", failure.code),
         }
     }
 }
