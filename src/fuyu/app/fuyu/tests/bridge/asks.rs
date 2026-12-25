@@ -63,6 +63,7 @@ impl Rig {
         for (id, points) in plugins_of {
             runtime.block_on(world.install(id, "drawing", &format!("points = [{}]", points.join(", "))));
         }
+        runtime.block_on(world.until(|world| world.kernel.plugins().iter().all(|plugin| !matches!(plugin.status, Status::Off { .. }))));
         cx.update(|cx| install(Theme::new(&Spec::default()), cx));
         let (bridge, teller): (_, plugins::Teller) = plugins::Bridge::new(true);
         let host = bridge.clone();

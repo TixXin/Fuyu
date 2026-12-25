@@ -47,6 +47,7 @@ use gpui::{Context, IntoElement, Render, TestAppContext, VisualTestContext, Wind
 #[derive(Default)]
 struct Keyboard {
     caps: AtomicBool,
+    looked: AtomicBool,
 }
 
 impl Sensors for Keyboard {
@@ -55,6 +56,7 @@ impl Sensors for Keyboard {
     }
 
     fn caps_lock(&self) -> bool {
+        self.looked.store(true, Ordering::SeqCst);
         self.caps.load(Ordering::SeqCst)
     }
 
@@ -215,7 +217,7 @@ fn caps_lock_reaches_the_island_and_the_badge_turns_it_off(cx: &mut TestAppConte
     teller.ready(kernel.clone());
 
     until(cx, "the plugin running", |_| kernel.status(&id) == Some(Status::Running));
-    std::thread::sleep(Duration::from_millis(600));
+    until(cx, "the plugin watching the key", |_| fake.looked.load(Ordering::SeqCst));
     fake.caps.store(true, Ordering::SeqCst);
     until(cx, "a caps lock banner", |cx| shown(cx, island) == Some((id.to_string(), "caps-lock".to_owned())));
 
