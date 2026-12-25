@@ -4,7 +4,7 @@ mod rules;
 #[cfg(windows)]
 mod win;
 
-pub use rules::{bare as bare_host, explicit, without_account};
+pub use rules::{bare as bare_host, explicit, is_loopback_address, without_account};
 
 use std::{
     collections::HashMap,

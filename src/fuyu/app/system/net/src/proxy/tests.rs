@@ -65,6 +65,21 @@ fn the_environment_wins_over_the_system() {
 }
 
 #[test]
+fn names_are_still_looked_up_by_a_socks_proxy_written_in_capitals() {
+    let scripted = || Scripted {
+        env: HashMap::from([("ALL_PROXY", "SOCKS5://127.0.0.1:1080")]),
+        ..Scripted::default()
+    };
+    assert_eq!(
+        choose(scripted(), "example.com").as_deref(),
+        Some("socks5h://127.0.0.1:1080")
+    );
+    for host in ["localhost.", "[::ffff:127.0.0.1]"] {
+        assert_eq!(choose(scripted(), host), None, "{host}");
+    }
+}
+
+#[test]
 fn a_script_beats_the_typed_server_which_is_used_when_the_script_fails() {
     let with = |answer| Scripted {
         os: os(Some("typed:1"), None, Some("http://wpad/x.pac"), false),

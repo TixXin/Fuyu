@@ -1,10 +1,11 @@
-use std::net::IpAddr;
-
 use app_system_base::{Error, Result};
 use fuyu_system_net::net::SecretHeader;
 use reqwest::{Url, header};
 
-use crate::{body::Sources, proxy::bare_host};
+use crate::{
+    body::Sources,
+    proxy::{bare_host, is_loopback_address},
+};
 
 pub fn check(url: &Url, asked: &[SecretHeader], written: &[(String, String)]) -> Result<()> {
     if asked.is_empty() {
@@ -41,7 +42,7 @@ pub fn may_carry(url: &Url) -> bool {
     url.scheme() == "https"
         || url.host_str().is_some_and(|host| {
             let host = bare_host(host);
-            host == "localhost" || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+            host == "localhost" || is_loopback_address(&host)
         })
 }
 

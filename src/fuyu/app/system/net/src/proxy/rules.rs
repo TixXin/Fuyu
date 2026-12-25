@@ -4,16 +4,21 @@ use reqwest::Url;
 
 pub fn is_loopback(host: &str) -> bool {
     let host = bare(host);
-    host == "localhost"
-        || host.ends_with(".localhost")
-        || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+    host == "localhost" || host.ends_with(".localhost") || is_loopback_address(&host)
+}
+
+pub fn is_loopback_address(host: &str) -> bool {
+    host.parse::<IpAddr>()
+        .is_ok_and(|ip| ip.to_canonical().is_loopback())
 }
 
 pub fn bare(host: &str) -> String {
-    host.trim()
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .to_ascii_lowercase()
+    let host = host.trim().trim_start_matches('[').trim_end_matches(']');
+    without_last_dot(host).to_ascii_lowercase()
+}
+
+fn without_last_dot(host: &str) -> &str {
+    host.strip_suffix('.').unwrap_or(host)
 }
 
 pub fn parse_bypass(raw: &str) -> Vec<String> {
@@ -57,7 +62,7 @@ fn matches(host: &str, pattern: &str) -> bool {
         }
         _ => pattern,
     };
-    let pattern = pattern.trim_start_matches('[').trim_end_matches(']');
+    let pattern = without_last_dot(pattern.trim_start_matches('[').trim_end_matches(']'));
     if pattern.contains('*') {
         return wildcard(host, pattern)
             || pattern
@@ -144,12 +149,15 @@ pub fn normalize(raw: &str) -> Option<String> {
         (*entries.first()?, "http")
     };
     let server = server.trim().trim_end_matches('/');
-    let url = match server.split_once("://") {
-        Some(("socks" | "socks5", rest)) => format!("socks5h://{rest}"),
-        Some(_) => server.to_owned(),
-        None => format!("{scheme}://{server}"),
+    let Some((written, rest)) = server.split_once("://") else {
+        return Some(format!("{scheme}://{server}"));
     };
-    Some(url)
+    let written = written.to_ascii_lowercase();
+    let scheme = match written.as_str() {
+        "socks" | "socks5" => "socks5h",
+        other => other,
+    };
+    Some(format!("{scheme}://{rest}"))
 }
 
 pub fn explicit(raw: &str) -> Option<String> {
@@ -218,10 +226,21 @@ mod tests {
             "127.0.0.1",
             "127.5.5.5",
             "[::1]",
+            "localhost.",
+            "A.Localhost.",
+            "[::ffff:127.0.0.1]",
+            "[::ffff:7f00:1]",
         ] {
             assert!(is_loopback(host), "{host}");
         }
-        assert!(!is_loopback("localhost.example.com") && !is_loopback("10.0.0.1"));
+        for host in [
+            "localhost.example.com",
+            "10.0.0.1",
+            "[::ffff:10.0.0.1]",
+            ".",
+        ] {
+            assert!(!is_loopback(host), "{host}");
+        }
         let list =
             parse_bypass("<local>; *.corp.example, 10.0.0.0/8 https://plain.test:8080/x .dot.test");
         for host in [
@@ -231,9 +250,12 @@ mod tests {
             "10.2.3.4",
             "plain.test",
             "x.dot.test",
+            "a.corp.example.",
+            "plain.test.",
         ] {
             assert!(bypasses(&list, host), "{host}");
         }
+        assert!(bypasses(&parse_bypass("rooted.test."), "rooted.test"));
         for host in ["example.com", "11.0.0.1", "notplain.test"] {
             assert!(!bypasses(&list, host), "{host}");
         }
@@ -268,7 +290,22 @@ mod tests {
             Some("http://b:2")
         );
         assert_eq!(normalize("socks=c:3").as_deref(), Some("socks5h://c:3"));
-        assert_eq!(normalize("socks5://d:4").as_deref(), Some("socks5h://d:4"));
+        for written in [
+            "socks5://d:4",
+            "SOCKS5://d:4",
+            "Socks://d:4",
+            "SOCKS5H://d:4",
+        ] {
+            assert_eq!(
+                normalize(written).as_deref(),
+                Some("socks5h://d:4"),
+                "{written}"
+            );
+        }
+        assert_eq!(
+            normalize("HTTP://Me:Pass@d:4").as_deref(),
+            Some("http://Me:Pass@d:4")
+        );
         assert_eq!(normalize(""), None);
         assert_eq!(
             first_hop("PROXY p:8080; DIRECT").as_deref(),

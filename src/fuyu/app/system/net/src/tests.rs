@@ -781,6 +781,8 @@ fn plain_http_carries_a_secret_only_to_this_machine() {
     for url in [
         "https://example.com/",
         "http://localhost:8080/",
+        "http://localhost.:8080/",
+        "http://[::ffff:127.0.0.1]:8080/",
         "http://127.0.0.1/",
         "http://127.8.8.8/",
         "http://[::1]:11434/",
