@@ -68,6 +68,37 @@ fn what_the_user_changed_in_between_stays() {
     assert!(owed.undo("{ broken").is_err());
 }
 
+const OLD: &str = r#"{"hooks":{"Stop":[{"hooks":[{"command":"old"},{"command":"say"}]}]}}"#;
+const TAKEN: &str = r#"{"hooks":{"Stop":[{"hooks":[{"command":"say"}]},{"hooks":[{"command":"/h/fuyu stop"}]}]}}"#;
+
+fn taking_over() -> Vec<Step> {
+    let item = json!({ "hooks": [{ "command": "old" }] });
+    vec![hooks(), Step::PutItem { under: keys("hooks.Stop"), item }]
+}
+
+#[test]
+fn what_was_taken_comes_back_in_its_own_place_while_the_file_is_as_we_wrote_it() {
+    let owed = Owed::after(None, Some(OLD), false, &edit(TAKEN, taking_over())).unwrap();
+    assert_eq!(owed.undo(TAKEN).unwrap(), write(OLD));
+    let changed = TAKEN.replace("say", "said");
+    assert!(matches!(owed.undo(&changed).unwrap(), After::Write(text) if text.contains("said")));
+}
+
+#[test]
+fn an_old_copy_is_not_written_back_once_someone_else_has_written_the_file() {
+    let owed = Owed::after(None, Some(OLD), false, &edit(TAKEN, taking_over())).unwrap();
+    let theirs = TAKEN.replace("say", "said");
+    let owed = Owed::after(Some(owed), Some(&theirs), false, &edit(&theirs, taking_over())).unwrap();
+    assert!(matches!(owed.undo(&theirs).unwrap(), After::Write(text) if text.contains("said")));
+}
+
+#[test]
+fn a_copy_that_already_held_ours_is_not_written_back() {
+    let before = TAKEN.replace("say", "mine");
+    let owed = Owed::after(None, Some(&before), false, &edit(TAKEN, taking_over())).unwrap();
+    assert!(matches!(owed.undo(TAKEN).unwrap(), After::Write(text) if !text.contains("fuyu")));
+}
+
 #[test]
 fn a_file_made_for_the_edit_goes_away_again() {
     let bare = OURS.replace("\"a\":1,", "");

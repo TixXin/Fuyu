@@ -226,7 +226,12 @@ fn strip(text: &str, take_old: bool) -> Stripped<'_> {
     let owners = owners(&chunks);
     let mut out = Stripped::default();
     let mut holes: Vec<usize> = Vec::new();
-    for (chunk, owner) in chunks.iter().zip(owners) {
+    let mut group: Option<(usize, &str, bool)> = None;
+    let mut headed = None;
+    for (index, (chunk, owner)) in chunks.iter().zip(owners).enumerate() {
+        if let Kind::Hook { event, child: false } = &chunk.kind {
+            group = Some((index, event, owner == Some(Owner::Old)));
+        }
         let inside_old = take_old && matches!(chunk.region, Region::Old(_));
         let own = own_length(&chunk.lines);
         let empty = chunk.kind == Kind::Text && chunk.lines.iter().all(|line| line.trim().is_empty());
@@ -252,6 +257,14 @@ fn strip(text: &str, take_old: bool) -> Stripped<'_> {
             }
             (_, _, Some(Owner::Old)) if take_old => {
                 out.old = true;
+                if let Kind::Hook { event, child: true } = &chunk.kind
+                    && let Some((parent, of, false)) = group
+                    && of == event
+                    && headed != Some(parent)
+                {
+                    headed = Some(parent);
+                    out.taken.extend(chunks[parent].lines.iter().filter(|line| !says_nothing(line)));
+                }
                 out.taken.extend(&chunk.lines[..own]);
             }
             (region, _, _) => {
@@ -327,6 +340,33 @@ fn outline(text: &str) -> Option<(Table, Vec<(String, Value)>)> {
         }
     }
     Some((table, others))
+}
+
+fn told(text: &str) -> Option<(Table, Vec<String>, Vec<&str>)> {
+    let mut table: Table = toml::from_str(bom(text).1).ok()?;
+    let mut hooks = Vec::new();
+    if let Some(Value::Table(events)) = table.remove("hooks") {
+        for (event, groups) in events {
+            let Value::Array(groups) = groups else {
+                hooks.push(format!("{event} {groups}"));
+                continue;
+            };
+            for mut group in groups {
+                match group.as_table_mut().and_then(|group| group.remove("hooks")) {
+                    Some(Value::Array(inner)) => hooks.extend(inner.iter().map(|hook| format!("{event} {group} {hook}"))),
+                    inner => hooks.push(format!("{event} {group} {inner:?}")),
+                }
+            }
+        }
+    }
+    hooks.sort_unstable();
+    let mut notes: Vec<&str> = text.lines().map(str::trim).filter(|line| line.starts_with('#')).collect();
+    notes.sort_unstable();
+    Some((table, hooks, notes))
+}
+
+pub fn alike(one: &str, other: &str) -> bool {
+    told(one).is_some_and(|one| told(other) == Some(one))
 }
 
 fn newline(text: &str) -> &'static str {

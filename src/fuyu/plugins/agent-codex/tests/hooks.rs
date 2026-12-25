@@ -233,6 +233,52 @@ fn switching_off_gives_old_hooks_without_markers_back_into_their_group() {
     }
 }
 
+const SHARED: &str = "model = \"gpt-5\"\n\n[[hooks.Stop]]\nmatcher = \"x\"\n\n[[hooks.Stop.hooks]]\ntype = \"command\"\ncommand = \"sh /x/focusd-agent-status.sh codex\"\n\n[[hooks.Stop.hooks]]\ntype = \"command\"\ncommand = \"say done\"\n";
+
+fn old_hook_group(world: &World) -> Option<String> {
+    let config = world.config();
+    let groups = config["hooks"]["Stop"].as_array().expect("Stop stays a list");
+    let holds = |group: &&toml::Value| {
+        let hooks = group.get("hooks").and_then(toml::Value::as_array);
+        hooks.into_iter().flatten().any(|hook| hook["command"].as_str().is_some_and(|command| command.contains("focusd-")))
+    };
+    let group = groups.iter().find(holds).expect("the old hook is back");
+    group.get("matcher").and_then(toml::Value::as_str).map(str::to_owned)
+}
+
+#[test]
+fn an_old_hook_sharing_a_group_comes_back_byte_for_byte_when_nobody_touched_the_file() {
+    for off in [false, true] {
+        let mut world = World::new(Some(SHARED));
+        world.twice("接管");
+        if off {
+            world.fs.turned_off("test-plugin").expect("undone");
+        } else {
+            world.twice("移除钩子");
+        }
+        assert_eq!(world.file(), SHARED, "turned off: {off}");
+    }
+}
+
+#[test]
+fn an_old_hook_keeps_its_group_when_the_user_changed_the_rest_of_it() {
+    let others = "\n[[hooks.Stop]]\nmatcher = \"y\"\n\n[[hooks.Stop.hooks]]\ntype = \"command\"\ncommand = \"say other\"\n";
+    let mine = "[[hooks.Stop]]\nmatcher = \"x\"\n\n[[hooks.Stop.hooks]]\ntype = \"command\"\ncommand = \"say done\"\n";
+    for (after, off) in [("", false), ("", true), (others, false), (others, true)] {
+        let mut world = World::new(Some(SHARED));
+        world.twice("接管");
+        let written = world.file();
+        assert!(written.contains(mine), "{written}");
+        world.fs.put(CONFIG, written.replace(mine, after));
+        if off {
+            world.fs.turned_off("test-plugin").expect("undone");
+        } else {
+            world.twice("移除钩子");
+        }
+        assert_eq!(old_hook_group(&world).as_deref(), Some("x"), "{}", world.file());
+    }
+}
+
 #[test]
 fn removing_keeps_both_the_old_hooks_and_one_added_inside_the_block() {
     let added = "[[hooks.Stop]]\n\n[[hooks.Stop.hooks]]\ntype = \"command\"\ncommand = \"say mine\"\n\n";

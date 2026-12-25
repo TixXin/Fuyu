@@ -43,6 +43,8 @@ pub struct Owed {
     keys: Vec<Key>,
     #[serde(default)]
     lasts: Lasts,
+    #[serde(default)]
+    written: Option<String>,
 }
 
 /// What to do with the file.
@@ -83,6 +85,7 @@ impl Owed {
         if edit.undo.is_empty() {
             return Err(Broken("say how to undo it".into()));
         }
+        let ours = earlier.as_ref().is_none_or(|owed| owed.written.is_some() && owed.written.as_deref() == now);
         let mut owed = earlier.unwrap_or_else(|| Self {
             before: match now {
                 None => Before::Missing { folder_made },
@@ -92,7 +95,9 @@ impl Owed {
             steps: Vec::new(),
             keys: Vec::new(),
             lasts: edit.lasts,
+            written: None,
         });
+        owed.written = Some(edit.content.clone()).filter(|text| ours && text.len() <= MAX_REMEMBERED);
         if edit.lasts == Lasts::UntilOff {
             owed.lasts = Lasts::UntilOff;
         }
@@ -123,8 +128,7 @@ impl Owed {
         self.lasts
     }
 
-    fn undone(&self, now: &str) -> Result<String, Broken> {
-        let mut text = now.to_owned();
+    fn cut(&self, mut text: String) -> Result<String, Broken> {
         for step in &self.steps {
             text = match step {
                 Step::CutBlock { begin, end } => block::cut(&text, begin, end)?,
@@ -132,6 +136,17 @@ impl Owed {
                 Step::PutKey { .. } | Step::PutItem { .. } | Step::PutText { .. } => text,
             };
         }
+        Ok(text)
+    }
+
+    fn untouched<'a>(&self, now: &str, before: &'a str) -> Option<&'a str> {
+        let gives_back = self.steps.iter().any(|step| matches!(step, Step::PutItem { .. } | Step::PutText { .. }));
+        let clean = self.cut(before.to_owned()).is_ok_and(|cut| cut == before);
+        (gives_back && clean && self.written.as_deref() == Some(now)).then_some(before)
+    }
+
+    fn undone(&self, now: &str) -> Result<String, Broken> {
+        let mut text = self.cut(now.to_owned())?;
         for Key { at, was, wrote } in &self.keys {
             let at = path(at);
             if was == wrote || json::get(&text, &at)? != *wrote {
@@ -163,6 +178,7 @@ impl Owed {
                 }
             }
             Before::Text(before) if before == now => After::Leave,
+            Before::Text(before) if self.untouched(now, before).is_some() => After::Write(before.clone()),
             Before::Text(before) if same(&text, before) => After::Write(before.clone()),
             _ if text == now => After::Leave,
             _ => After::Write(text),

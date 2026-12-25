@@ -89,7 +89,7 @@ async fn uninstall_once(fs: &dyn Fs, path: &str, kept: &[String]) -> Result<(), 
         Ok(next) => next,
         Err(_) => config::remove(&now, &give_back)?,
     };
-    if lines(&next) == lines(&now) {
+    if lines(&next) == lines(&now) || restored && config::alike(&next, &now) {
         return undone;
     }
     edit(fs, path, now, next, back(&[])).await?;
