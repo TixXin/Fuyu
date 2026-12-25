@@ -33,7 +33,7 @@ impl Screenshot {
         if self.current.is_some() || self.opening.is_some() {
             return;
         }
-        let chosen: u64 = cx.setting("delaySeconds");
+        let chosen: u64 = self.setting(cx, "delaySeconds");
         let seconds = if DELAYS.contains(&chosen) { chosen } else { DELAYS[0] };
         let millis = seconds * 1000;
         let due = cx.now_ms() + millis;
@@ -77,7 +77,7 @@ impl Screenshot {
     }
 
     pub(crate) fn claim_print_screen(&mut self, cx: &mut Cx<Act>) {
-        let wanted = cx.setting::<bool>("printScreen") && cx.system() == "windows";
+        let wanted = self.setting::<bool>(cx, "printScreen") && cx.system() == "windows";
         if wanted == self.print_screen {
             return;
         }

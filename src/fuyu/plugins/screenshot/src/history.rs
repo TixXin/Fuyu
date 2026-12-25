@@ -13,6 +13,8 @@ pub struct Entry {
     pub width: u32,
     pub height: u32,
     pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kept: bool,
 }
 
 impl Entry {
@@ -43,6 +45,9 @@ pub fn expired(entries: &mut Vec<Entry>, days: u32, now_ms: u64) -> Vec<Entry> {
     let oldest = (days > 0).then(|| now_ms.saturating_sub(u64::from(days) * DAY_MS));
     let mut kept = 0;
     let (stay, gone): (Vec<Entry>, Vec<Entry>) = std::mem::take(entries).into_iter().partition(|entry| {
+        if entry.kept {
+            return true;
+        }
         let stays = kept < MOST && oldest.is_none_or(|oldest| entry.at_ms >= oldest);
         kept += usize::from(stays);
         stays

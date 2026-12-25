@@ -21,7 +21,7 @@ impl Screenshot {
     }
 
     pub(crate) fn prune(&mut self, cx: &mut Cx<Act>) {
-        let days: u32 = cx.setting("historyDays");
+        let days: u32 = self.setting(cx, "historyDays");
         for gone in expired(&mut self.history, days, cx.now_ms()) {
             Self::remove_file(gone.file(), cx);
         }
@@ -98,7 +98,7 @@ impl Screenshot {
     }
 
     pub(crate) fn read_next(&mut self, cx: &mut Cx<Act>) {
-        if self.reading || self.cannot_read || !cx.setting::<bool>("historyText") {
+        if self.reading || self.cannot_read || !self.old_queue.is_empty() || !self.setting::<bool>(cx, "historyText") {
             return;
         }
         let Some(entry) = self.history.iter().find(|entry| entry.text.is_none()) else { return };

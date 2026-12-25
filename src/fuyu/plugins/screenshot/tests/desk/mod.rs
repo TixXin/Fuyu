@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use std::sync::Arc;
 
 use fuyu_contracts_capture::pins::{FakePins, PinsV1};
@@ -16,6 +18,7 @@ use fuyu_system_image::ocr::{FakeOcr, OcrV1};
 use fuyu_system_input::clipboard::{ClipboardV1, FakeClipboard};
 use fuyu_system_input::hotkey::{FakeHotkey, HotkeyV1};
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use screenshot::{Act, Screenshot};
 use serde_json::{Value, json};
 
@@ -39,6 +42,7 @@ pub struct Desk {
     pub shell: Arc<FakeShellIntegration>,
     pub windows: Arc<FakeWindows>,
     pub commands: Arc<FakeCommands>,
+    pub legacy: Arc<FakeLegacy>,
 }
 
 pub fn area() -> Rect {
@@ -80,6 +84,7 @@ impl Desk {
             .serve::<ShellIntegrationV1>(self.shell.clone())
             .serve::<WindowsV1>(self.windows.clone())
             .serve::<CommandsV1>(self.commands.clone())
+            .serve::<LegacyV1>(self.legacy.clone())
     }
 
     pub fn start(&self) -> Fake<Screenshot> {

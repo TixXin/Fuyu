@@ -41,9 +41,8 @@ pub struct Want {
     pub origin: Origin,
 }
 
-pub fn want(mode: Mode, env: &Env) -> Want {
-    let after: String = env.setting("afterSelect");
-    let chosen = match (mode, after.as_str()) {
+pub fn want(after: &str, mode: Mode) -> Want {
+    let chosen = match (mode, after) {
         (Mode::Region | Mode::Last, "copy") => Some(Job::Copy),
         (Mode::Region | Mode::Last, "save") => Some(Job::Save { copy: false }),
         (Mode::Region | Mode::Last, "both") => Some(Job::Save { copy: true }),
@@ -68,26 +67,6 @@ fn origin(window: Window) -> Origin {
     Origin { app, title }
 }
 
-fn style(env: &Env) -> Style {
-    let color: String = env.setting("color");
-    let level: String = env.setting("level");
-    let fill: String = env.setting("fill");
-    Style {
-        color: u32::from_str_radix(&color, 16).ok().filter(|color| *color <= 0x00ff_ffff).unwrap_or(DEFAULT_COLOR),
-        level: match level.as_str() {
-            "thin" => Level::Thin,
-            "thick" => Level::Thick,
-            _ => Level::Medium,
-        },
-        fill: match fill.as_str() {
-            "soft" => Fill::Soft,
-            "solid" => Fill::Solid,
-            _ => Fill::None,
-        },
-        boxed: env.setting("boxed"),
-    }
-}
-
 fn buttons(env: &Env) -> Vec<Button> {
     [("save", "download", Some("ctrl-s")), ("pin", "pin", Some("t")), ("text", "scan-text", None), ("redact", "eye-off", None)]
         .into_iter()
@@ -101,8 +80,28 @@ fn buttons(env: &Env) -> Vec<Button> {
 }
 
 impl Screenshot {
+    pub(crate) fn configured_style(&self, env: &Env) -> Style {
+        let color: String = self.setting(env, "color");
+        let level: String = self.setting(env, "level");
+        let fill: String = self.setting(env, "fill");
+        Style {
+            color: u32::from_str_radix(&color, 16).ok().filter(|color| *color <= 0x00ff_ffff).unwrap_or(DEFAULT_COLOR),
+            level: match level.as_str() {
+                "thin" => Level::Thin,
+                "thick" => Level::Thick,
+                _ => Level::Medium,
+            },
+            fill: match fill.as_str() {
+                "soft" => Fill::Soft,
+                "solid" => Fill::Solid,
+                _ => Fill::None,
+            },
+            boxed: self.setting(env, "boxed"),
+        }
+    }
+
     pub(crate) fn follow_style(&mut self, env: &Env) {
-        let chosen = style(env);
+        let chosen = self.configured_style(env);
         if let (Some(before), Some(used)) = (self.style_setting, self.style.as_mut()) {
             if before.color != chosen.color {
                 used.color = chosen.color;
@@ -132,20 +131,21 @@ impl Screenshot {
             },
             _ => None,
         };
-        let want = want(mode, cx);
+        let after: String = self.setting(cx, "afterSelect");
+        let want = want(&after, mode);
         let toolbar = !want.quick;
         let open = Open {
             quick: want.quick,
             windows_only: false,
-            guides: cx.setting("guides"),
-            hints: self.hints.unwrap_or_else(|| cx.setting("shortcutPanel")),
+            guides: self.setting(cx, "guides"),
+            hints: self.hints.unwrap_or_else(|| self.setting(cx, "shortcutPanel")),
             tools: if toolbar { TOOLS.to_vec() } else { Vec::new() },
-            style: Some(self.style.unwrap_or_else(|| style(cx))),
+            style: Some(self.style.unwrap_or_else(|| self.configured_style(cx))),
             buttons: if toolbar { buttons(cx) } else { Vec::new() },
             chosen,
         };
         self.opening = Some(want);
-        let template: String = cx.setting("fileName");
+        let template: String = self.setting(cx, "fileName");
         if template.contains("{app}") || template.contains("{title}") {
             let windows = cx.service::<WindowsV1>();
             cx.run(async move { windows.front(Caller::default(), ()).await }, move |front| Act::Front(Box::new(open), front));

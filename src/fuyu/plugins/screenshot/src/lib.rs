@@ -2,11 +2,14 @@ mod deliver;
 pub mod history;
 mod library;
 mod notice;
+pub mod old;
 mod page;
 pub mod redact;
 pub mod save;
 mod shoot;
 mod trigger;
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use fuyu_contracts_plugins::commands::{Command, CommandsV1};
 use fuyu_plugin::api::Point as Place;
@@ -17,7 +20,9 @@ use fuyu_system_capture::screen::Rect;
 use fuyu_system_desktop::windows::Window;
 use fuyu_system_image::ocr::Recognized;
 use fuyu_system_input::hotkey::{Hit, HotkeyV1};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::deliver::Delivered;
 use crate::history::Entry;
@@ -35,6 +40,18 @@ pub struct Screenshot {
     hints_setting: bool,
     style: Option<Style>,
     style_setting: Option<Style>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    imported: bool,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    imported_files: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pending_adopted: BTreeMap<String, Value>,
+    #[serde(skip)]
+    adopted: BTreeMap<String, Value>,
+    #[serde(skip)]
+    old_queue: VecDeque<old::Candidate>,
+    #[serde(skip)]
+    brought: bool,
     #[serde(skip)]
     opening: Option<Want>,
     #[serde(skip)]
@@ -100,6 +117,19 @@ pub enum Act {
     KeysChanged,
     #[serde(skip)]
     Commands(Result<Vec<Command>, Failure>),
+    #[serde(skip)]
+    OldPlanned(Result<old::Planned, Failure>),
+    #[serde(skip)]
+    OldBatch(old::BatchOutcome),
+}
+
+impl Screenshot {
+    pub(crate) fn setting<T: DeserializeOwned + Default>(&self, env: &Env, key: &str) -> T {
+        self.adopted
+            .get(key)
+            .and_then(|value| serde_json::from_value(value.clone()).ok())
+            .unwrap_or_else(|| env.setting(key))
+    }
 }
 
 impl Plugin for Screenshot {
@@ -120,20 +150,28 @@ impl Plugin for Screenshot {
     }
 
     fn start(&mut self, cx: &mut Cx<Act>) {
+        if !self.imported && !self.pending_adopted.is_empty() {
+            self.adopted = self.pending_adopted.clone();
+        }
         cx.watch(ScreenPickV1::picked(), (), Act::Picked);
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(HotkeyV1::pressed(), (), Act::Pressed);
         cx.watch(CommandsV1::changed(), (), |()| Act::KeysChanged);
         Self::ask_key(cx);
-        self.hints_setting = cx.setting("shortcutPanel");
+        self.hints_setting = self.setting(cx, "shortcutPanel");
         self.follow_style(cx);
         self.claim_print_screen(cx);
-        self.prune(cx);
-        self.read_next(cx);
+        if self.imported || self.imported_files.is_empty() {
+            self.prune(cx);
+            self.read_next(cx);
+        }
+        self.import(cx);
     }
 
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {
-        let hints: bool = cx.setting("shortcutPanel");
+        self.adopted.clear();
+        self.pending_adopted.clear();
+        let hints: bool = self.setting(cx, "shortcutPanel");
         if hints != self.hints_setting {
             self.hints_setting = hints;
             self.hints = None;
@@ -198,6 +236,8 @@ impl Plugin for Screenshot {
             Act::Claimed(claimed) => self.claimed(claimed, cx),
             Act::KeysChanged => Self::ask_key(cx),
             Act::Commands(commands) => self.told_key(commands),
+            Act::OldPlanned(planned) => self.old_planned(planned, cx),
+            Act::OldBatch(batch) => self.old_batch(batch, cx),
         }
     }
 }

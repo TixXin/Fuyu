@@ -24,7 +24,7 @@ impl Screenshot {
     }
 
     pub(crate) fn card(&self, key: &str, body: String, file: Option<String>, folder: Option<String>, cx: &mut Cx<Act>) {
-        let seconds: Option<u64> = cx.setting("cardSeconds");
+        let seconds: Option<u64> = self.setting(cx, "cardSeconds");
         let seconds = seconds.unwrap_or(UNKNOWN_CARD_SECONDS);
         if seconds == 0 {
             return;

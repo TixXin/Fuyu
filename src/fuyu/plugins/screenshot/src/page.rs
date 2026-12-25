@@ -60,7 +60,7 @@ impl Screenshot {
         if !self.history.is_empty() {
             return empty(env.tf("page.noMatch", &[("query", &self.query)])).into();
         }
-        if env.setting::<u32>("historyDays") == 0 {
+        if self.setting::<u32>(env, "historyDays") == 0 {
             return empty(env.t("page.off")).hint(env.t("page.offHint")).into();
         }
         let hint = match &self.region_key {
@@ -74,7 +74,7 @@ impl Screenshot {
         let shoot = button(env.t("page.shoot")).icon("scan").on(Act::Shoot);
         let search = input(SEARCH, env.t("page.search")).placeholder(env.t("page.searchHint")).value(self.query.as_str()).on(Act::Search);
         let mut blocks: Vec<Node> = vec![row([Node::from(search), shoot.into()]).into()];
-        if env.setting::<u32>("historyDays") == 0 && !self.history.is_empty() {
+        if self.setting::<u32>(env, "historyDays") == 0 && !self.history.is_empty() {
             let words = text(env.tf("page.kept", &[("n", &self.history.len())])).tone(Tone::Dim).grow();
             let forget = button(env.t("page.forget")).danger().confirm(env.t("page.forgetConfirm")).on(Act::Forget);
             blocks.push(row([Node::from(words), forget.into()]).into());

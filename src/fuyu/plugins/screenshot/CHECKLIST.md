@@ -58,12 +58,13 @@
 - [x] `historyText` 开着时在后台一张张认字
 - [x] 缩略图、网格：历史页画成一格一格，格子上是那张图（`data:history/<名字>`）
 - [x] 拖出文件：格子能拖到别的程序里，带走历史里的那张图（没做过真机实测）
-- [ ] 旧版历史、缩略图、识别结果搬过来：归迁移
+- [x] 旧版历史、缩略图、识别结果搬过来：`screenshots/` 与 `screenshots/kept/` 的图片分批分块拷进 `history/`（新版按 `data:history/<名>` 直接画缩略图，不搬 `.thumb.txt`），`<名>.words.json` 转成历史文字，`kept` 保留状态不按天清理，过期与超 100 张的普通旧图不搬，与新版已有历史合并不重复 —— 有测试（`tests/old.rs`：`old_history_kept_pictures_and_recognized_words_come_over_in_order`、`large_batches_stream_in_pieces_and_yield_with_pace`、`interrupted_or_unreadable_migration_resumes_without_duplicates`、`existing_new_history_merges_without_duplicating_or_overwriting`、`damaged_pictures_and_words_are_skipped_without_crashing`）
 - [ ] 桌面组件 `screenshot-recent`、给待办笔记留图（`keep`）：没做
 
 ## 出错和其他
 
 - [x] 另一个插件占着选区时静默忽略
 - [ ] 权限和功能开关的提示（`screenshot.off`、Mac 屏幕录制授权）：归主程序
-- [ ] 旧版同步过来的设置项（`fuyu-screenshot-*`）：归迁移
+- [x] 旧版设置与同步过来的设置项（`fuyu-screenshot-settings`、`fuyu-screenshot-annotation`、`fuyu-settings.screenshotGuides` 及 `settings.json` 的 `newerValues.noScreenshotHistory`）经 `adopt_settings` 和插件状态带过来，新版已选过的不盖 —— 有测试（`tests/old.rs`：`old_and_synced_settings_are_adopted_and_applied`、`newer_values_no_screenshot_history_beats_old_fallback_seven`、`choices_already_made_in_new_version_are_not_overwritten`）
+- [ ] 旧版 `shortcuts.*`（新版命令快捷键归主程序 `keys.json`，`legacy/v1` 无迁键接口；其他入口归对应插件）、`restorePins` 与 `fuyu-screenshot-beautify`（归 `@fuyu/pins`）、`askAi` 与 `fuyu-screenshot-ask-consent`（归 `@fuyu/ask`）、`record`（归录屏插件）、`agentSource`、`shortcutCorner`、`fuyu-screenshot-last-region`：本插件无对应设置或虚拟桌面坐标，未搬
 - [ ] 第 3 批：长截图、图上原位翻译
