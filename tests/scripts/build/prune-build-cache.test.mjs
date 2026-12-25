@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { groupUnits, plan, prune, staleUnits, summary } from "../../../scripts/build/prune-build-cache.mjs";
+import { fileURLToPath } from "node:url";
+import { groupUnits, parseArgs, plan, prune, staleUnits, summary, USAGE } from "../../../scripts/build/prune-build-cache.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 12);
@@ -136,6 +138,60 @@ test("in the per-crate build folders old builds of each workspace unit go, and w
 });
 
 const HOUR = 60 * 60 * 1000;
+const pause = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+test("object files an earlier build left in a kept unit go, and the last build's own ones stay", async () => {
+  const target = mkdtempSync(path.join(tmpdir(), "prune-objects-"));
+  const unit = (crate) => path.join(target, "publish", "build", crate, "0a01");
+  const object = (crate, name) => path.join(unit(crate), "out", `${crate}-0a01.${name}.rcgu.o`);
+  const write = (file) => {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, "x");
+  };
+  try {
+    for (const crate of ["fuyu", "serde"]) {
+      write(object(crate, "cgu1.first"));
+      write(object(crate, "cgu2.first"));
+      write(path.join(unit(crate), "out", "libfuyu.rlib"));
+    }
+    write(object("fuyu-base", "cgu1.only"));
+    await pause();
+    for (const crate of ["fuyu", "serde"]) {
+      write(path.join(unit(crate), "fingerprint", "invoked.timestamp"));
+      write(path.join(unit(crate), "fingerprint", `lib-${crate}`));
+    }
+    await pause();
+    write(object("fuyu", "cgu1.second"));
+    linkSync(object("fuyu", "cgu2.first"), object("fuyu", "cgu2.second"));
+
+    const planned = (now) => plan(target, { now, pressure: false }).items.map((item) => path.basename(item.path)).sort();
+    assert.deepEqual(planned(Date.now()), [], "a unit built within the hour may still be building");
+    const later = { now: Date.now() + 2 * HOUR, pressure: false };
+    assert.deepEqual(planned(later.now), ["fuyu-0a01.cgu1.first.rcgu.o"], "an unchanged object the last build linked again keeps its old date and stays");
+    const result = prune(target, later);
+    assert.deepEqual(result.counts, { object: 1 });
+    assert.match(summary(result), /1 object files left by earlier builds/);
+    assert.deepEqual(readdirSync(path.join(unit("fuyu"), "out")).sort(), ["fuyu-0a01.cgu1.second.rcgu.o", "fuyu-0a01.cgu2.first.rcgu.o", "fuyu-0a01.cgu2.second.rcgu.o", "libfuyu.rlib"]);
+    assert.ok(existsSync(object("serde", "cgu1.first")), "dependencies are never touched");
+    assert.ok(existsSync(object("fuyu-base", "cgu1.only")), "without a record of the last build nothing is judged");
+  } finally {
+    rmSync(target, { recursive: true, force: true });
+  }
+});
+
+test("asking for help only prints the usage, and an unknown option prunes nothing", () => {
+  const script = fileURLToPath(new URL("../../../scripts/build/prune-build-cache.mjs", import.meta.url));
+  const help = spawnSync(process.execPath, [script, "--dry-run", "--help"], { encoding: "utf8" });
+  assert.deepEqual([help.status, help.stdout.trim(), help.stderr], [0, USAGE, ""]);
+  const typo = spawnSync(process.execPath, [script, "--dry-run", "--dryrun"], { encoding: "utf8" });
+  assert.deepEqual([typo.status, typo.stdout, typo.stderr.trim()], [1, "", USAGE]);
+
+  assert.deepEqual(parseArgs(["-h"]), { help: true });
+  assert.deepEqual(parseArgs([]), { dryRun: false, maxAgeDays: 3 });
+  assert.deepEqual(parseArgs(["--", "--days", "0", "--dry-run"]), { dryRun: true, maxAgeDays: 0 });
+  assert.deepEqual(parseArgs(["--days"]), { unknown: "--days" });
+  assert.deepEqual(parseArgs(["--days", "-1"]), { unknown: "--days" });
+});
 
 function busyTarget() {
   const target = mkdtempSync(path.join(tmpdir(), "prune-busy-"));
