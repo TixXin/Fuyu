@@ -6,14 +6,14 @@ use std::{
     time::Duration,
 };
 
-use app_system_base::{Error, Result, apps, subscription::Subscription};
+use app_system_base::{Error, Result, apps, front, subscription::Subscription};
 use fuyu_system_input::clipboard::Program;
 use objc2::{
     ClassType, msg_send,
     rc::{Retained, autoreleasepool},
     runtime::{AnyClass, AnyObject},
 };
-use objc2_app_kit::{NSPasteboard, NSPasteboardContentsOptions};
+use objc2_app_kit::{NSPasteboard, NSPasteboardContentsOptions, NSRunningApplication};
 use objc2_foundation::{NSArray, NSData, NSString};
 
 use crate::selection::mac::{GatePass, PasteboardGate, general_gate, with_general_gate};
@@ -148,31 +148,11 @@ fn resolved(url: Vec<u8>) -> Option<Vec<u8>> {
     Some(whole?.to_string().into_bytes())
 }
 
-fn url_path(url: Option<Retained<AnyObject>>) -> Option<String> {
-    let url = url?;
-    let path: Option<Retained<NSString>> = unsafe { msg_send![&*url, path] };
-    text_of(path)
-}
-
-fn app_path(app: &AnyObject) -> Option<String> {
-    let bundle: Option<Retained<AnyObject>> = unsafe { msg_send![app, bundleURL] };
-    if let Some(path) = url_path(bundle) {
-        return Some(path);
-    }
-    let executable: Option<Retained<AnyObject>> = unsafe { msg_send![app, executableURL] };
-    url_path(executable)
-}
-
 fn front_program() -> Option<Program> {
-    let class = AnyClass::get(c"NSWorkspace")?;
-    let workspace: Option<Retained<AnyObject>> = unsafe { msg_send![class, sharedWorkspace] };
-    let app: Option<Retained<AnyObject>> = unsafe { msg_send![&*workspace?, frontmostApplication] };
-    let app = app?;
-    let path = app_path(&app).unwrap_or_default();
-    let id: Option<Retained<NSString>> = unsafe { msg_send![&*app, bundleIdentifier] };
-    let localized: Option<Retained<NSString>> = unsafe { msg_send![&*app, localizedName] };
-    let name = text_of(id)
-        .or_else(|| text_of(localized))
+    let app = NSRunningApplication::runningApplicationWithProcessIdentifier(front::process()?)?;
+    let path = apps::path_of(&app).unwrap_or_default();
+    let name = text_of(app.bundleIdentifier())
+        .or_else(|| text_of(app.localizedName()))
         .or_else(|| {
             path.rsplit('/')
                 .next()

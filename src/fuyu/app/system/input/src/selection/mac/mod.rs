@@ -6,6 +6,7 @@ use std::{
     time::Duration,
 };
 
+use app_system_base::front;
 use objc2::{
     msg_send,
     rc::{Retained, autoreleasepool},
@@ -231,14 +232,7 @@ pub fn tap(key: u16, flags: u64) {
 }
 
 pub fn front_process() -> Option<u32> {
-    autoreleasepool(|_| {
-        let class = AnyClass::get(c"NSWorkspace")?;
-        let workspace: Option<Retained<AnyObject>> = unsafe { msg_send![class, sharedWorkspace] };
-        let front: Option<Retained<AnyObject>> =
-            unsafe { msg_send![&*workspace?, frontmostApplication] };
-        let process: c_int = unsafe { msg_send![&*front?, processIdentifier] };
-        u32::try_from(process).ok().filter(|&pid| pid > 0)
-    })
+    front::process().and_then(|process| u32::try_from(process).ok())
 }
 
 pub(crate) fn path_of(process: u32) -> Option<String> {

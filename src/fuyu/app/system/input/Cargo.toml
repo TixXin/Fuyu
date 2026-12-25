@@ -35,7 +35,7 @@ block2.workspace = true
 global-hotkey.workspace = true
 libc.workspace = true
 objc2.workspace = true
-objc2-app-kit = { workspace = true, features = ["NSEvent", "NSPasteboard", "block2"] }
+objc2-app-kit = { workspace = true, features = ["NSEvent", "NSPasteboard", "NSRunningApplication", "block2", "libc"] }
 objc2-foundation = { workspace = true, features = ["NSArray", "NSData"] }
 
 [dev-dependencies]

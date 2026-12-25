@@ -7,6 +7,8 @@ use super::{Desk, Window};
 const KEY_V: u16 = 9;
 const KEY_RETURN: u16 = 36;
 const MAC_SETTLE: Duration = Duration::from_millis(120);
+const LOOKS_AGAIN: usize = 5;
+const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(20);
 
 const REMOTE_APPS: [&str; 13] = [
     "microsoft remote desktop.app",
@@ -38,15 +40,32 @@ fn settle_duration(duration: Duration) -> Duration {
     duration.max(MAC_SETTLE)
 }
 
+fn other_in_front(
+    own: u32,
+    mut front: impl FnMut() -> Option<u32>,
+    mut rest: impl FnMut(),
+) -> Option<u32> {
+    for _ in 0..LOOKS_AGAIN {
+        let seen = front();
+        if seen.is_some_and(|process| process != own) {
+            return seen;
+        }
+        rest();
+    }
+    front()
+}
+
 pub struct System;
 
 impl Desk for System {
     fn front(&self) -> Option<Window> {
-        let process = mac::front_process()?;
+        let own = std::process::id();
+        let rest = || thread::sleep(LOOKS_AGAIN_AFTER);
+        let process = other_in_front(own, mac::front_process, rest)?;
         let path = mac::path_of(process).unwrap_or_default();
         Some(Window {
             id: process as isize,
-            own: process == std::process::id(),
+            own: process == own,
             elevated: false,
             remote: is_remote_app(&path),
         })
@@ -94,6 +113,24 @@ mod tests {
         ] {
             assert!(!is_remote_app(path), "{path}");
         }
+    }
+
+    #[test]
+    fn a_program_that_comes_back_a_moment_later_still_gets_the_paste() {
+        const OWN: u32 = 7;
+        let look = |answers: &[Option<u32>]| {
+            let (mut looks, mut rests) = (0, 0);
+            let front = || {
+                looks += 1;
+                answers[(looks - 1).min(answers.len() - 1)]
+            };
+            let seen = other_in_front(OWN, front, || rests += 1);
+            (seen, rests)
+        };
+        assert_eq!(look(&[Some(42)]), (Some(42), 0));
+        assert_eq!(look(&[Some(OWN), None, Some(42)]), (Some(42), 2));
+        assert_eq!(look(&[Some(OWN)]), (Some(OWN), LOOKS_AGAIN));
+        assert_eq!(look(&[None]), (None, LOOKS_AGAIN));
     }
 
     #[test]
