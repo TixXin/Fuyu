@@ -1,8 +1,8 @@
 use std::{
     ffi::{c_char, c_int, c_void},
     ptr,
-    sync::Arc,
-    thread,
+    sync::{Arc, Condvar, Mutex, OnceLock, PoisonError},
+    thread::{self, ThreadId},
     time::Duration,
 };
 
@@ -31,10 +31,15 @@ const PRIVATE_TYPES: [&str; 5] = [
     "com.agilebits.onepassword",
 ];
 const KEY_HOLD: Duration = Duration::from_millis(12);
+const GLANCE_WAIT: Duration = Duration::from_millis(250);
+const TAKE_ATTEMPTS: usize = 3;
 const AX_TIMEOUT: f32 = 1.0;
 const KEY_C: u16 = 8;
 pub const COMMAND: u64 = 0x0010_0008;
 const SESSION_TAP: u32 = 1;
+const COMBINED_SESSION_STATE: i32 = 0;
+const PERMIT_MOUSE_AND_SYSTEM: u32 = 0x0000_0001 | 0x0000_0004;
+const SUPPRESSION_INTERVAL: u32 = 0;
 const PATH_BYTES: usize = 4096;
 
 #[link(name = "AppKit", kind = "framework")]
@@ -52,6 +57,12 @@ unsafe extern "C" {
     ) -> i32;
     fn CGPreflightPostEventAccess() -> bool;
     fn CGRequestPostEventAccess() -> bool;
+    fn CGEventSourceCreate(state_id: i32) -> *const c_void;
+    fn CGEventSourceSetLocalEventsFilterDuringSuppressionState(
+        source: *const c_void,
+        filter: u32,
+        state: u32,
+    );
     fn CGEventCreateKeyboardEvent(source: *const c_void, key: u16, down: bool) -> *const c_void;
     fn CGEventSetFlags(event: *const c_void, flags: u64);
     fn CGEventPost(tap: u32, event: *const c_void);
@@ -66,6 +77,61 @@ unsafe extern "C" {
 
 unsafe extern "C" {
     fn proc_pidpath(process: c_int, buffer: *mut c_void, size: u32) -> c_int;
+}
+
+pub(crate) struct PasteboardGate {
+    holder: Mutex<Option<(ThreadId, usize)>>,
+    freed: Condvar,
+}
+
+struct GatePass<'a>(&'a PasteboardGate);
+
+impl PasteboardGate {
+    pub(crate) fn new() -> Self {
+        Self {
+            holder: Mutex::new(None),
+            freed: Condvar::new(),
+        }
+    }
+
+    fn enter(&self, limit: Duration) -> Option<GatePass<'_>> {
+        let me = thread::current().id();
+        let holder = self.holder.lock().unwrap_or_else(PoisonError::into_inner);
+        let is_taken =
+            |holder: &mut Option<(ThreadId, usize)>| holder.is_some_and(|(owner, _)| owner != me);
+        let (mut holder, waited) = self
+            .freed
+            .wait_timeout_while(holder, limit, is_taken)
+            .unwrap_or_else(PoisonError::into_inner);
+        if waited.timed_out() && is_taken(&mut holder) {
+            return None;
+        }
+        let depth = holder.map_or(0, |(_, depth)| depth);
+        *holder = Some((me, depth + 1));
+        Some(GatePass(self))
+    }
+
+    pub(crate) fn run<T>(&self, limit: Duration, work: impl FnOnce() -> T) -> Option<T> {
+        let _pass = self.enter(limit)?;
+        Some(work())
+    }
+}
+
+impl Drop for GatePass<'_> {
+    fn drop(&mut self) {
+        let mut holder = self.0.holder.lock().unwrap_or_else(PoisonError::into_inner);
+        *holder = holder
+            .filter(|(_, depth)| *depth > 1)
+            .map(|(owner, depth)| (owner, depth - 1));
+        if holder.is_none() {
+            self.0.freed.notify_one();
+        }
+    }
+}
+
+pub(crate) fn with_general_gate<T>(limit: Duration, work: impl FnOnce() -> T) -> Option<T> {
+    static GENERAL: OnceLock<PasteboardGate> = OnceLock::new();
+    GENERAL.get_or_init(PasteboardGate::new).run(limit, work)
 }
 
 pub struct System {
@@ -123,16 +189,32 @@ pub fn may_post_events() -> bool {
     if unsafe { CGPreflightPostEventAccess() } {
         return true;
     }
-    unsafe { CGRequestPostEventAccess() };
+    let _ = thread::Builder::new()
+        .name("fuyu-post-access".into())
+        .spawn(|| {
+            unsafe { CGRequestPostEventAccess() };
+        });
     false
 }
 
 pub fn tap(key: u16, flags: u64) {
+    let source = unsafe { CGEventSourceCreate(COMBINED_SESSION_STATE) };
+    let source = (!source.is_null()).then_some(Held(source));
+    if let Some(source) = &source {
+        unsafe {
+            CGEventSourceSetLocalEventsFilterDuringSuppressionState(
+                source.0,
+                PERMIT_MOUSE_AND_SYSTEM,
+                SUPPRESSION_INTERVAL,
+            );
+        }
+    }
+    let source_ptr = source.as_ref().map_or(ptr::null(), |held| held.0);
     for down in [true, false] {
         if !down {
             thread::sleep(KEY_HOLD);
         }
-        let event = unsafe { CGEventCreateKeyboardEvent(ptr::null(), key, down) };
+        let event = unsafe { CGEventCreateKeyboardEvent(source_ptr, key, down) };
         if event.is_null() {
             return;
         }
@@ -151,11 +233,11 @@ pub fn front_process() -> Option<u32> {
         let front: Option<Retained<AnyObject>> =
             unsafe { msg_send![&*workspace?, frontmostApplication] };
         let process: c_int = unsafe { msg_send![&*front?, processIdentifier] };
-        u32::try_from(process).ok()
+        u32::try_from(process).ok().filter(|&pid| pid > 0)
     })
 }
 
-fn path_of(process: u32) -> Option<String> {
+pub(crate) fn path_of(process: u32) -> Option<String> {
     let mut path = [0 as c_char; PATH_BYTES];
     let written = unsafe {
         proc_pidpath(
@@ -168,11 +250,15 @@ fn path_of(process: u32) -> Option<String> {
         .ok()
         .filter(|written| *written > 0)?;
     let bytes: Vec<u8> = path[..written].iter().map(|byte| *byte as u8).collect();
-    let path = String::from_utf8_lossy(&bytes).into_owned();
-    Some(match path.find(".app/") {
+    let path = String::from_utf8_lossy(&bytes);
+    Some(bundle_or_path(&path))
+}
+
+fn bundle_or_path(path: &str) -> String {
+    match path.find(".app/") {
         Some(end) => path[..end + 4].to_owned(),
-        None => path,
-    })
+        None => path.to_owned(),
+    }
 }
 
 struct Held(*const c_void);
@@ -213,24 +299,41 @@ fn read_focused() -> Accessible {
     let Some(focused) = attribute(&system, "AXFocusedUIElement") else {
         return Accessible::Missing;
     };
+    unsafe { AXUIElementSetMessagingTimeout(focused.0, AX_TIMEOUT) };
     let subrole = attribute(&focused, "AXSubrole").and_then(|value| text_of(&value));
-    if subrole.as_deref() == Some("AXSecureTextField") {
+    let role = attribute(&focused, "AXRole").and_then(|value| text_of(&value));
+    if subrole.as_deref() == Some("AXSecureTextField")
+        || role.as_deref() == Some("AXSecureTextField")
+    {
         return Accessible::Protected;
     }
-    attribute(&focused, "AXSelectedText")
-        .and_then(|value| text_of(&value))
-        .filter(|text| !text.trim().is_empty())
-        .map_or(Accessible::Missing, Accessible::Text)
+    match attribute(&focused, "AXSelectedText").and_then(|value| text_of(&value)) {
+        Some(text) if !text.trim().is_empty() => Accessible::Text(text),
+        Some(_) => Accessible::Empty,
+        None => Accessible::Missing,
+    }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Board {
     name: Option<String>,
+    gate: Option<Arc<PasteboardGate>>,
 }
 
 impl Board {
     pub fn general() -> Self {
-        Self { name: None }
+        Self {
+            name: None,
+            gate: None,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn named(name: String, gate: Arc<PasteboardGate>) -> Self {
+        Self {
+            name: Some(name),
+            gate: Some(gate),
+        }
     }
 
     fn open(&self) -> Option<Retained<NSPasteboard>> {
@@ -241,14 +344,24 @@ impl Board {
     }
 
     fn on<T>(&self, work: impl FnOnce(&NSPasteboard) -> T) -> Option<T> {
-        autoreleasepool(|_| self.open().map(|board| work(&board)))
+        let run = || autoreleasepool(|_| self.open().map(|board| work(&board)));
+        match &self.gate {
+            Some(gate) => gate.run(GLANCE_WAIT, run).flatten(),
+            None => with_general_gate(GLANCE_WAIT, run).flatten(),
+        }
     }
 
     fn kinds(&self) -> Option<Vec<String>> {
         self.on(|board| {
             board
                 .types()
-                .map(|kinds| kinds.iter().map(|kind| kind.to_string()).collect())
+                .map(|kinds| {
+                    kinds
+                        .to_vec()
+                        .into_iter()
+                        .map(|kind| kind.to_string())
+                        .collect()
+                })
                 .unwrap_or_default()
         })
     }
@@ -266,12 +379,12 @@ impl Board {
     }
 
     fn version(&self) -> Option<u64> {
-        let count = self.on(|board| board.changeCount())?;
-        let is_filled = u64::from(!self.is_empty());
-        u64::try_from(count)
-            .ok()?
-            .checked_mul(2)?
-            .checked_add(is_filled)
+        self.on(|board| {
+            let count = u64::try_from(board.changeCount()).ok()?;
+            let is_filled = u64::from(board.types().is_some_and(|kinds| !kinds.is_empty()));
+            count.checked_mul(2)?.checked_add(is_filled)
+        })
+        .flatten()
     }
 
     fn text(&self) -> Option<String> {
@@ -289,9 +402,7 @@ impl Board {
 
 fn items_of(board: &NSPasteboard) -> Vec<Retained<AnyObject>> {
     let items: Option<Retained<NSArray<AnyObject>>> = unsafe { msg_send![board, pasteboardItems] };
-    items
-        .map(|items| items.iter().collect())
-        .unwrap_or_default()
+    items.map(|items| items.to_vec()).unwrap_or_default()
 }
 
 pub struct SystemClipboard {
@@ -299,13 +410,51 @@ pub struct SystemClipboard {
     clipboard: Option<Clipboard>,
 }
 
+impl SystemClipboard {
+    #[cfg(test)]
+    pub(crate) fn for_board(board: Board, clipboard: Clipboard) -> Self {
+        Self {
+            board,
+            clipboard: Some(clipboard),
+        }
+    }
+}
+
 impl ClipboardPort for SystemClipboard {
     type Saved = Arc<Aside>;
+
+    fn before(&mut self) -> Before<Arc<Aside>> {
+        for _ in 0..TAKE_ATTEMPTS {
+            let Some(version) = self.board.version() else {
+                break;
+            };
+            let private = self.board.is_private();
+            let original = self.text();
+            let saved = self.snapshot();
+            if saved.is_none() {
+                break;
+            }
+            if self.board.version() == Some(version) {
+                return Before {
+                    original,
+                    private,
+                    saved,
+                    version: Some(version),
+                };
+            }
+        }
+        Before {
+            original: None,
+            private: true,
+            saved: None,
+            version: None,
+        }
+    }
 
     fn before_again(&mut self, held: &Arc<Aside>, version: u64) -> Option<Before<Arc<Aside>>> {
         let private = self.board.is_private();
         let original = self.text();
-        match held.retake(version / 2) {
+        match held.retake(version) {
             Ok(true) => Some(Before {
                 original,
                 private,
@@ -343,7 +492,7 @@ impl ClipboardPort for SystemClipboard {
             return Ok(false);
         }
         saved
-            .put_back(version.map(|version| version / 2))
+            .put_back(version)
             .map_err(|error| format!("{error:?}"))
     }
 
@@ -363,3 +512,6 @@ impl ClipboardPort for SystemClipboard {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

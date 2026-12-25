@@ -31,9 +31,11 @@ windows = { workspace = true, features = [
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
 global-hotkey.workspace = true
+libc.workspace = true
 objc2.workspace = true
-objc2-app-kit = { workspace = true, features = ["NSPasteboard"] }
+objc2-app-kit = { workspace = true, features = ["NSEvent", "NSPasteboard", "block2"] }
 objc2-foundation = { workspace = true, features = ["NSArray", "NSData"] }
 
 [dev-dependencies]
