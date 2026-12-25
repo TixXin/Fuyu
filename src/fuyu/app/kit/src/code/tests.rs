@@ -107,3 +107,16 @@ fn a_sideways_swipe_over_code_that_fits_goes_on(cx: &mut TestAppContext) {
     let (outside, _) = swiped(cx, "ls -la", 390.0, -30.0, 0.0);
     assert_eq!(outside.take().len(), 3);
 }
+
+#[gpui::test]
+fn words_are_chosen_from_the_empty_place_beside_a_short_line(cx: &mut TestAppContext) {
+    let (_, cx) = swiped(cx, "ls -la", 340.0, 0.0, 0.0);
+    let node = cx.need(Role::Code, "ls -la").bounds().expect("it has a place");
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let y = px(((node.y0 + node.y1) / 2.0 / scale) as f32);
+    let (from, to) = (point(px(200.0), y), point(px(1.0), y));
+    cx.simulate_mouse_down(from, gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.simulate_mouse_move(to, gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.simulate_mouse_up(to, gpui::MouseButton::Left, gpui::Modifiers::default());
+    assert_eq!(cx.update(gpui_base::TextSelection::selected_text), "ls -la");
+}

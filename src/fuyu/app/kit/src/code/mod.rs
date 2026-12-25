@@ -179,7 +179,7 @@ impl RenderOnce for Code {
                     .font_family(theme.mono.clone())
                     .sized(&theme, Size::S)
                     .when(!self.wrap, |made| made.flex().overflow_x_scroll().restrict_scroll_to_axis().whitespace_nowrap().track_scroll(&across).on_scroll(hold_sideways(across.clone())))
-                    .child(div().when(!self.wrap, |made| made.flex_none()).child(words)),
+                    .child(div().when(!self.wrap, |made| made.flex_none().min_w_full()).child(words)),
             )
             .child(div().absolute().top(theme.space(Size::Xs)).right(theme.space(Size::Xs)).rounded(theme.radius(Radius::Medium)).bg(over(colors.sunken, colors.surface)).child(copy_button("copy", source, window, cx)))
             .when_some(unseen, |made, words| made.child(div().px(theme.space(Size::L)).pb(theme.space(Size::S)).sized(&theme, Size::S).text_color(colors.dim).child(words)))
