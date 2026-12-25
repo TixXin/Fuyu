@@ -211,6 +211,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "daily-widgets"
+version = "0.1.0"
+dependencies = [
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-legacy",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
