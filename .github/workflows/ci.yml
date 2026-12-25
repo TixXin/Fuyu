@@ -424,6 +424,7 @@ jobs:
         shell: bash
         run: |
           cargo test --manifest-path src/fuyu/Cargo.toml -p fuyu-command
+          FUYU_RELEASE_NAME=com.tixxin.fuyu cargo test --manifest-path src/fuyu/Cargo.toml -p fuyu-command --test old_settings
           cargo clippy --manifest-path src/fuyu/Cargo.toml -p fuyu-command --all-targets -- -D warnings
 
   next-app-macos:
@@ -456,6 +457,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           cargo test --manifest-path src/fuyu/Cargo.toml -p fuyu-command
+          FUYU_RELEASE_NAME=com.tixxin.fuyu cargo test --manifest-path src/fuyu/Cargo.toml -p fuyu-command --test old_settings
           cargo clippy --manifest-path src/fuyu/Cargo.toml -p fuyu-command --all-targets -- -D warnings
 
   check:
