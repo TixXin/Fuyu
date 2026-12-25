@@ -26,7 +26,16 @@ pub(super) struct Watch {
 
 impl Watch {
     pub(super) fn on(center: &Retained<NSNotificationCenter>, name: &NSNotificationName, from: Option<&AnyObject>, heard: impl Fn() + 'static) -> Self {
-        let block = RcBlock::new(move |_: NonNull<NSNotification>| heard());
+        Self::told(center, name, from, move |_| heard())
+    }
+
+    pub(super) fn told(
+        center: &Retained<NSNotificationCenter>,
+        name: &NSNotificationName,
+        from: Option<&AnyObject>,
+        heard: impl Fn(&NSNotification) + 'static,
+    ) -> Self {
+        let block = RcBlock::new(move |told: NonNull<NSNotification>| heard(unsafe { told.as_ref() }));
         let token = unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), from, None, &block) };
         Self { center: center.clone(), token }
     }

@@ -2,6 +2,7 @@ mod comfort;
 mod front;
 mod fullscreen;
 mod glass;
+mod keyboard;
 mod order;
 mod panel;
 mod screens;

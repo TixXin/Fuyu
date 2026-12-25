@@ -5,11 +5,7 @@ use std::{
 };
 
 use block2::RcBlock;
-use objc2::{
-    MainThreadMarker,
-    rc::{Retained, Weak as WeakObject},
-    runtime::AnyObject,
-};
+use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{
     NSApplicationDidChangeScreenParametersNotification, NSEvent, NSView, NSWindow, NSWindowDidBecomeKeyNotification,
     NSWindowDidChangeBackingPropertiesNotification, NSWindowDidResignKeyNotification, NSWindowDidResizeNotification, NSWindowWillCloseNotification,
@@ -21,6 +17,7 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use super::{
     front as program_in_front, fullscreen,
     glass::{Glass, reduce_transparency},
+    keyboard::Keyboard,
     order,
     screens::{cursor, from_system, ground, left_button_down, point_from_system, screens},
     signals::{Ears, Watch, moved_to},
@@ -59,7 +56,7 @@ struct Inner {
     ears: RefCell<Option<Ears>>,
     glass: RefCell<Option<Glass>>,
     borrowed: RefCell<Borrowed>,
-    own_window: RefCell<Option<WeakObject<NSWindow>>>,
+    keyboard: Rc<Keyboard>,
     space: RefCell<Option<TopSpace>>,
 }
 
@@ -216,7 +213,7 @@ impl Panel {
             ears: RefCell::default(),
             glass: RefCell::default(),
             borrowed: RefCell::default(),
-            own_window: RefCell::default(),
+            keyboard: Keyboard::follow(marker),
             space: RefCell::new(space),
         });
         let watches = watch(&inner);
@@ -295,7 +292,7 @@ impl Panel {
             self.0.inner.pin_to_top_space();
             self.0.inner.follow_pointer();
         } else {
-            self.0.inner.window.orderOut(None);
+            self.0.inner.keyboard.passing_it_on(|| self.0.inner.window.orderOut(None));
             self.0.inner.catch_afresh();
         }
     }
@@ -429,17 +426,13 @@ impl Panel {
         if !self.alive() || !self.visible() || (why == Reason::Hover && left_button_down()) {
             return false;
         }
-        let borrows = !self.in_front();
-        let previous = borrows.then(order::external_front).flatten();
-        let own_window = order::own_key_window(&self.0.inner.window, self.0.inner.marker);
+        let previous = (!self.in_front()).then(order::external_front).flatten();
         order::ensure_first_responder(&self.0.inner.window, &self.0.inner.view);
         self.0.inner.window.makeKeyAndOrderFront(None);
         let taken = self.in_front();
         if taken {
+            self.0.inner.keyboard.taken_by(&self.0.inner.window);
             self.0.inner.borrowed.borrow_mut().note(why, previous);
-            if borrows {
-                self.0.inner.own_window.replace(own_window);
-            }
         }
         taken
     }
@@ -447,9 +440,7 @@ impl Panel {
     pub fn give_back_keyboard(&self, why: Reason) {
         let process = self.0.inner.borrowed.borrow_mut().take(why);
         let holds_asked = self.0.inner.borrowed.borrow().holds();
-        let window = if why == Reason::Hover && holds_asked { None } else { self.0.inner.own_window.take() };
-        let previous = order::Previous { process, window };
-        order::give_back(&self.0.inner.window, self.0.inner.marker, holds_asked, why, previous);
+        order::give_back(&self.0.inner.window, self.0.inner.marker, holds_asked, why, process);
     }
 }
 

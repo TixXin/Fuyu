@@ -17,11 +17,14 @@ use objc2::{
     sel,
 };
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSEvent, NSPanel, NSPopUpMenuWindowLevel, NSResponder, NSScreen, NSView, NSWindow,
+    NSApplicationActivationPolicy, NSBackingStoreType, NSEvent, NSPanel, NSPopUpMenuWindowLevel, NSResponder, NSScreen, NSView, NSWindow,
     NSWindowStyleMask, NSWorkspace, NSWorkspaceWillPowerOffNotification,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use raw_window_handle::{AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
+
+#[path = "mac/keyboard.rs"]
+mod keyboard;
 
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
@@ -191,10 +194,16 @@ unsafe extern "C-unwind" fn pointer(_: *mut AnyObject, _: Sel) -> NSPoint {
     POINTER.get()
 }
 
+unsafe extern "C-unwind" fn no_other_program(_: *mut AnyObject, _: Sel) -> *mut AnyObject {
+    std::ptr::null_mut()
+}
+
 fn stand_in_for_the_user() {
     let where_it_is = NSEvent::class().class_method(sel!(mouseLocation)).expect("AppKit tells where the pointer is");
+    let who_is_in_front = NSWorkspace::class().instance_method(sel!(frontmostApplication)).expect("AppKit tells who is in front");
     unsafe {
         where_it_is.set_implementation(std::mem::transmute::<unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> NSPoint, Imp>(pointer));
+        who_is_in_front.set_implementation(std::mem::transmute::<unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> *mut AnyObject, Imp>(no_other_program));
     }
 }
 
@@ -245,13 +254,24 @@ fn a_log_out_that_was_only_asked_for_ends_nothing() {
 
 #[unsafe(no_mangle)]
 extern "C" fn main() -> i32 {
-    NSApplication::sharedApplication(main_thread()).setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
+    keyboard::application().setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
     stand_in_for_the_user();
-    let tests: [(&str, fn()); 5] = [
+    let tests: [(&str, fn()); 16] = [
         ("pop_ups_and_pins_stay_on_their_own_level", pop_ups_and_pins_stay_on_their_own_level),
         ("a_panel_beside_the_menu_bar_is_not_pushed_below_it", a_panel_beside_the_menu_bar_is_not_pushed_below_it),
         ("a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen", a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen),
         ("a_view_hears_when_the_shape_grows_under_the_pointer_and_shrinks_away_from_it", a_view_hears_when_the_shape_grows_under_the_pointer_and_shrinks_away_from_it),
+        ("closing_settings_with_the_red_button_leaves_fuyu", keyboard::closing_settings_with_the_red_button_leaves_fuyu),
+        ("closing_settings_with_escape_leaves_fuyu", keyboard::closing_settings_with_escape_leaves_fuyu),
+        ("closing_settings_leaves_the_user_in_the_pin_they_type_in", keyboard::closing_settings_leaves_the_user_in_the_pin_they_type_in),
+        ("a_panel_that_asks_while_settings_close_keeps_the_keyboard", keyboard::a_panel_that_asks_while_settings_close_keeps_the_keyboard),
+        ("settings_opened_again_at_once_stay_and_can_be_closed_again", keyboard::settings_opened_again_at_once_stay_and_can_be_closed_again),
+        ("settings_that_never_opened_leave_fuyu_too", keyboard::settings_that_never_opened_leave_fuyu_too),
+        ("the_cover_clicked_last_keeps_the_keyboard_and_settings_get_it_afterwards", keyboard::the_cover_clicked_last_keeps_the_keyboard_and_settings_get_it_afterwards),
+        ("closing_a_pin_the_user_clicked_gives_settings_the_keyboard", keyboard::closing_a_pin_the_user_clicked_gives_settings_the_keyboard),
+        ("a_pin_gets_the_keyboard_back_from_a_pop_up", keyboard::a_pin_gets_the_keyboard_back_from_a_pop_up),
+        ("settings_nobody_can_see_are_not_given_the_keyboard", keyboard::settings_nobody_can_see_are_not_given_the_keyboard),
+        ("a_return_is_dropped_when_the_user_went_to_another_program", keyboard::a_return_is_dropped_when_the_user_went_to_another_program),
         ("a_log_out_that_was_only_asked_for_ends_nothing", a_log_out_that_was_only_asked_for_ends_nothing),
     ];
     println!("\nrunning {} tests", tests.len());

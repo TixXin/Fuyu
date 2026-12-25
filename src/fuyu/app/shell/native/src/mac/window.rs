@@ -3,15 +3,14 @@ use std::{
     rc::Rc,
 };
 
-use block2::RcBlock;
 use objc2::{MainThreadMarker, msg_send, rc::Weak};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSPanel, NSRunningApplication, NSView, NSWorkspace, NSWorkspaceDidActivateApplicationNotification,
+    NSApplication, NSApplicationActivationPolicy, NSRunningApplication, NSView, NSWorkspace, NSWorkspaceDidActivateApplicationNotification,
 };
-use objc2_foundation::NSOperationQueue;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use super::{
+    keyboard::{Keyboard, key_holder},
     order::{external_front, hand_over},
     signals::Watch,
 };
@@ -47,14 +46,6 @@ impl Outside {
     }
 }
 
-fn key_holder(app: &NSApplication) -> KeyHolder {
-    match app.keyWindow() {
-        None => KeyHolder::Nobody,
-        Some(key) if key.downcast_ref::<NSPanel>().is_some() => KeyHolder::Panel,
-        Some(_) => KeyHolder::Window,
-    }
-}
-
 fn leave(app: &NSApplication, before_closing: KeyHolder, outside: Option<isize>) {
     let shows_in_dock = app.activationPolicy() != NSApplicationActivationPolicy::Accessory;
     if shows_in_dock || !app.isActive() || !nobody_types_in_fuyu(before_closing, key_holder(app)) {
@@ -70,22 +61,18 @@ fn leave(app: &NSApplication, before_closing: KeyHolder, outside: Option<isize>)
 pub fn in_dock(on: bool) {
     let Some(marker) = MainThreadMarker::new() else { return };
     let app = NSApplication::sharedApplication(marker);
+    let keyboard = Keyboard::follow(marker);
     if on {
         OUTSIDE.with_borrow_mut(|outside| {
             outside.get_or_insert_with(Outside::follow);
         });
+        keyboard.stay();
         app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
         return;
     }
     let outside = OUTSIDE.take().and_then(|outside| outside.process.get());
-    let before_closing = key_holder(&app);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-    let block = RcBlock::new(move || {
-        if let Some(marker) = MainThreadMarker::new() {
-            leave(&NSApplication::sharedApplication(marker), before_closing, outside);
-        }
-    });
-    unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&block) };
+    keyboard.leave_when_closed(move |before_closing| leave(&app, before_closing, outside));
 }
 
 pub fn to_front(window: &impl HasWindowHandle) -> Option<Box<dyn FnOnce()>> {
@@ -109,5 +96,6 @@ pub fn to_front(window: &impl HasWindowHandle) -> Option<Box<dyn FnOnce()>> {
         activate_self(&app);
         window.makeKeyAndOrderFront(None);
         window.orderFrontRegardless();
+        Keyboard::follow(marker).taken_by(&window);
     }))
 }
