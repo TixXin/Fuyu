@@ -188,7 +188,8 @@ fn the_status_line_runs_the_users_own_command() {
 #[test]
 fn a_stuck_status_line_command_is_cut_off_in_time() {
     let home = Home::new();
-    let hang = if cfg!(windows) { "ping -n 31 127.0.0.1 >nul" } else { "sleep 30" };
+    let kept = home.0.join("ping.txt").to_string_lossy().replace('\\', "/");
+    let hang = if cfg!(windows) { format!("ping -n 31 127.0.0.1 >\"{kept}\"") } else { "sleep 30".to_owned() };
     std::fs::write(home.0.join("claude-statusline-next.txt"), hang).unwrap();
     let started = std::time::Instant::now();
     let output = relay(&home.0, &["statusline", "claude"], "{}").wait_with_output().unwrap();
