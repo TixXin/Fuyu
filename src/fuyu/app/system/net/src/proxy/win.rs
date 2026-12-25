@@ -1,6 +1,8 @@
 use std::ffi::c_void;
 
+use app_system_base::{OsResultExt, Result, subscription::Subscription};
 use windows::{
+    Networking::Connectivity::{NetworkInformation, NetworkStatusChangedEventHandler},
     Win32::{
         Foundation::{GlobalFree, HGLOBAL},
         Networking::WinHttp::{
@@ -16,9 +18,21 @@ use windows::{
 };
 
 use super::{OsProxy, PacSource};
+use crate::network::Changed;
 
 const SCRIPT_TIMEOUT_MS: i32 = 5_000;
 const DISCOVER_TIMEOUT_MS: i32 = 3_000;
+
+pub fn watch(changed: Changed) -> Result<Subscription> {
+    let told = NetworkStatusChangedEventHandler::new(move |_| {
+        changed();
+        Ok(())
+    });
+    let token = NetworkInformation::NetworkStatusChanged(&told).os()?;
+    Ok(Subscription::new(move || {
+        let _ = NetworkInformation::RemoveNetworkStatusChanged(token);
+    }))
+}
 
 struct Session(*mut c_void);
 

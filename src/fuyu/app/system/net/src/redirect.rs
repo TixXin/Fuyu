@@ -1,16 +1,22 @@
-use std::net::IpAddr;
+use std::{
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+};
 
 use app_system_base::{Error, Result};
-use reqwest::Url;
+use reqwest::{
+    Url,
+    dns::{Addrs, Name, Resolve, Resolving},
+};
 
-use crate::proxy::bare_host;
+use crate::proxy::{SystemSource, bare_host};
 
-pub fn check(from: &Url, to: &Url, carries_a_body: bool) -> Result<()> {
-    let (starts_here, ends_here) = (is_this_machine(from), is_this_machine(to));
+const TO_THIS_MACHINE: &str = "the server redirected to an address of this machine";
+
+pub fn check(from: &Url, to: &Url, starts_here: bool, carries_a_body: bool) -> Result<()> {
+    let ends_here = is_named_here(to) || (starts_here && from.host() == to.host());
     if ends_here && !starts_here {
-        return Err(Error::failed(
-            "the server redirected to an address of this machine",
-        ));
+        return Err(Error::failed(TO_THIS_MACHINE));
     }
     if !carries_a_body {
         return Ok(());
@@ -28,20 +34,48 @@ pub fn check(from: &Url, to: &Url, carries_a_body: bool) -> Result<()> {
     Ok(())
 }
 
-fn is_this_machine(url: &Url) -> bool {
+pub fn is_here(url: &Url, connected: Option<SocketAddr>) -> bool {
+    is_named_here(url) || connected.is_some_and(|address| is_this_machine(address.ip()))
+}
+
+pub struct Names {
+    pub system: Arc<dyn SystemSource>,
+    pub only_elsewhere: bool,
+}
+
+impl Resolve for Names {
+    fn resolve(&self, name: Name) -> Resolving {
+        let (system, only_elsewhere) = (Arc::clone(&self.system), self.only_elsewhere);
+        Box::pin(async move {
+            let find = move || system.resolve(name.as_str());
+            let mut found = tokio::task::spawn_blocking(find).await??;
+            if only_elsewhere && !found.is_empty() {
+                found.retain(|address| !is_this_machine(address.ip()));
+                if found.is_empty() {
+                    return Err(TO_THIS_MACHINE.into());
+                }
+            }
+            Ok(Box::new(found.into_iter()) as Addrs)
+        })
+    }
+}
+
+fn is_named_here(url: &Url) -> bool {
     let host = bare_host(url.host_str().unwrap_or_default());
     let host = host.trim_end_matches('.');
     if host == "localhost" || host.ends_with(".localhost") {
         return true;
     }
-    host.parse::<IpAddr>().is_ok_and(|address| {
-        let address = address.to_canonical();
-        let next_door = match address {
-            IpAddr::V4(address) => address.is_link_local(),
-            IpAddr::V6(address) => address.is_unicast_link_local(),
-        };
-        address.is_loopback() || address.is_unspecified() || next_door
-    })
+    host.parse::<IpAddr>().is_ok_and(is_this_machine)
+}
+
+fn is_this_machine(address: IpAddr) -> bool {
+    let address = address.to_canonical();
+    let next_door = match address {
+        IpAddr::V4(address) => address.is_link_local(),
+        IpAddr::V6(address) => address.is_unicast_link_local(),
+    };
+    address.is_loopback() || address.is_unspecified() || next_door
 }
 
 #[cfg(test)]
@@ -49,12 +83,8 @@ mod tests {
     use super::*;
 
     fn allowed(from: &str, to: &str, carries_a_body: bool) -> bool {
-        check(
-            &Url::parse(from).unwrap(),
-            &Url::parse(to).unwrap(),
-            carries_a_body,
-        )
-        .is_ok()
+        let (from, to) = (Url::parse(from).unwrap(), Url::parse(to).unwrap());
+        check(&from, &to, is_here(&from, None), carries_a_body).is_ok()
     }
 
     #[test]

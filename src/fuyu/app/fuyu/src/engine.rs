@@ -280,6 +280,13 @@ impl Engine {
             let hotkeys = shortcuts.as_ref().map(Shortcuts::hotkeys);
             usable("picking on the screen", system::screen_pick(&kernel, screens, blobs, setup.stage, hotkeys));
         }
+        if let Some(net) = net.clone() {
+            runtime.spawn_blocking(move || {
+                if let Err(error) = net.follow_network() {
+                    log::warn!("changes of the network are not followed: {error}");
+                }
+            });
+        }
         let teller = setup.teller.clone();
         let developing = setup.teller.clone();
         std::thread::Builder::new().name("news".into()).spawn({

@@ -8,11 +8,16 @@ pub use rules::{bare as bare_host, explicit, without_account};
 
 use std::{
     collections::HashMap,
+    io,
+    net::{SocketAddr, ToSocketAddrs},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
+use app_system_base::subscription::Subscription;
 use fuyu_system_net::net::ProxyChoice;
+
+use crate::network::Changed;
 
 const ANSWER_TTL: Duration = Duration::from_secs(300);
 const SCRIPT_FAILURE_TTL: Duration = Duration::from_secs(30);
@@ -47,6 +52,14 @@ pub trait SystemSource: Send + Sync {
     fn environment(&self, name: &str) -> Option<String>;
     fn detect(&self) -> OsProxy;
     fn evaluate(&self, source: &PacSource, url: &str) -> Option<String>;
+
+    fn resolve(&self, host: &str) -> io::Result<Vec<SocketAddr>> {
+        (host, 0).to_socket_addrs().map(Iterator::collect)
+    }
+
+    fn watch(&self, _changed: Changed) -> app_system_base::Result<Option<Subscription>> {
+        Ok(None)
+    }
 }
 
 pub struct Os {
@@ -88,6 +101,11 @@ impl SystemSource for Os {
             let _ = (&self.agent, source, url);
             None
         }
+    }
+
+    #[cfg(windows)]
+    fn watch(&self, changed: Changed) -> app_system_base::Result<Option<Subscription>> {
+        win::watch(changed).map(Some)
     }
 }
 
@@ -245,6 +263,10 @@ impl Proxies {
             }
         }
         answer
+    }
+
+    pub fn system(&self) -> Arc<dyn SystemSource> {
+        Arc::clone(&self.system)
     }
 
     pub fn network_changed(&self) {

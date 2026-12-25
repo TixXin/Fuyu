@@ -1056,6 +1056,104 @@ fn a_redirect_does_not_lead_from_outside_to_this_machine_or_take_a_body_out_of_i
     assert_eq!(at_proxy.lock().unwrap().len(), 1);
 }
 
+struct Named(Mutex<Option<crate::Changed>>);
+
+impl SystemSource for Named {
+    fn environment(&self, _name: &str) -> Option<String> {
+        None
+    }
+
+    fn detect(&self) -> OsProxy {
+        OsProxy::default()
+    }
+
+    fn evaluate(&self, _source: &PacSource, _url: &str) -> Option<String> {
+        None
+    }
+
+    fn resolve(&self, host: &str) -> std::io::Result<Vec<std::net::SocketAddr>> {
+        assert_eq!(host, "inner.example");
+        Ok(vec![([127, 0, 0, 1], 0).into()])
+    }
+
+    fn watch(
+        &self,
+        changed: crate::Changed,
+    ) -> Result<Option<app_system_base::subscription::Subscription>> {
+        *self.0.lock().unwrap() = Some(changed);
+        Ok(None)
+    }
+}
+
+#[test]
+fn a_name_is_judged_by_the_address_behind_it() {
+    let dir = TestDir::new("net-redirect-names");
+    let sources = Arc::new(DataFolder(Arc::new({
+        let root = dir.path().to_owned();
+        move |owner: &str| root.join(owner)
+    })));
+    let system = Arc::new(Named(Mutex::default()));
+    let net = Net::with_system("fuyu-test", sources, silent(), system);
+    let named = |address: &str| address.replace("127.0.0.1", "inner.example");
+    let (local, at_local) = counted("200 OK", String::new());
+    let (outside, at_outside) =
+        counted("302 Found", format!("Location: {}/tags\r\n", named(&local)));
+    net.set_proxy(ProxySettings::Manual {
+        url: outside,
+        bypass: "inner.example".into(),
+    });
+    let (result, _) = ask(&net, get(OUTSIDE.into()));
+    let error = result.unwrap_err();
+    assert!(error.message.contains("this machine"), "{}", error.message);
+    assert_eq!(at_outside.lock().unwrap().len(), 1);
+    assert!(at_local.lock().unwrap().is_empty());
+
+    ask(&net, get(named(&local))).0.unwrap();
+    assert_eq!(at_local.lock().unwrap().len(), 1);
+
+    let send = |to: String| Request {
+        method: "POST".into(),
+        body: vec![Part::Text {
+            text: "payload".into(),
+        }],
+        ..get(to)
+    };
+    let (there, _) = counted(
+        "307 Temporary Redirect",
+        format!("Location: {}/next\r\n", named(&local)),
+    );
+    ask(&net, send(named(&there))).0.unwrap();
+    assert_eq!(at_local.lock().unwrap().len(), 2);
+    let (away, _) = counted("307 Temporary Redirect", format!("Location: {OUTSIDE}\r\n"));
+    assert_eq!(failed(&net, send(named(&away))), Code::Failed);
+    assert_eq!(at_outside.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_change_of_the_network_drops_what_was_known_of_the_old_one() {
+    let dir = TestDir::new("net-network");
+    let sources = Arc::new(DataFolder(Arc::new({
+        let root = dir.path().to_owned();
+        move |owner: &str| root.join(owner)
+    })));
+    let system = Arc::new(Named(Mutex::default()));
+    let net = Net::with_system("fuyu-test", sources, silent(), system.clone());
+    net.follow_network_after(Duration::from_millis(100))
+        .unwrap();
+    let (local, _) = counted("200 OK", String::new());
+    ask(&net, get(local)).0.unwrap();
+    assert_eq!(net.connections(), 1);
+    let changed = system.0.lock().unwrap().clone().unwrap();
+    changed();
+    let began = std::time::Instant::now();
+    while net.connections() > 0 {
+        assert!(began.elapsed() < Duration::from_secs(60));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    drop(net);
+    changed();
+}
+
 #[test]
 fn a_connection_that_times_out_is_one_that_could_not_be_made() {
     let code = |connect, timeout| crate::client::kind(connect, timeout, false)(String::new()).code;

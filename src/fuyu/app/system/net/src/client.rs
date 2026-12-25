@@ -9,6 +9,7 @@ use std::{
 
 use app_system_base::{
     Error, Result, oneshot,
+    subscription::Subscription,
     trace::{Tracer, What, record},
 };
 use bytes::Bytes;
@@ -18,6 +19,7 @@ use tokio::{runtime::Runtime, task::AbortHandle, time::timeout};
 
 use crate::{
     body::{Sources, assemble},
+    network::{QUIET, once_quiet},
     proxy::{Os, Proxies, ProxySettings, SystemSource, explicit, without_account},
     receive::Cutter,
     redirect as redirects, secret,
@@ -38,7 +40,7 @@ impl Drop for Threads {
     }
 }
 
-type Clients = HashMap<(Duration, Option<String>), reqwest::Client>;
+type Clients = HashMap<(Duration, Option<String>, bool), reqwest::Client>;
 
 #[derive(Default)]
 struct Running {
@@ -53,6 +55,7 @@ struct Inner {
     clients: Mutex<Clients>,
     running: Mutex<Running>,
     threads: Mutex<Option<Threads>>,
+    network: Mutex<Option<Subscription>>,
     next: AtomicU64,
 }
 
@@ -93,6 +96,7 @@ impl Net {
             clients: Mutex::default(),
             running: Mutex::default(),
             threads: Mutex::default(),
+            network: Mutex::default(),
             next: AtomicU64::new(1),
         };
         Self {
@@ -106,8 +110,28 @@ impl Net {
     }
 
     pub fn network_changed(&self) {
-        self.inner.proxies.network_changed();
-        lock(&self.inner.clients).clear();
+        self.inner.network_changed();
+    }
+
+    pub fn follow_network(&self) -> Result<()> {
+        self.follow_network_after(QUIET)
+    }
+
+    pub(crate) fn follow_network_after(&self, quiet: Duration) -> Result<()> {
+        let inner = Arc::downgrade(&self.inner);
+        let act = Arc::new(move || {
+            if let Some(inner) = inner.upgrade() {
+                inner.network_changed();
+            }
+        });
+        let watch = self.inner.proxies.system().watch(once_quiet(quiet, act))?;
+        *lock(&self.inner.network) = watch;
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn connections(&self) -> usize {
+        lock(&self.inner.clients).len()
     }
 
     pub fn running(&self) -> usize {
@@ -214,13 +238,19 @@ impl Net {
 }
 
 impl Inner {
+    fn network_changed(&self) {
+        self.proxies.network_changed();
+        lock(&self.clients).clear();
+    }
+
     fn route(
         &self,
         owner: &str,
         url: &Url,
         connect: Duration,
         choice: &ProxyChoice,
-    ) -> Result<reqwest::Client> {
+        only_elsewhere: bool,
+    ) -> Result<(reqwest::Client, bool)> {
         let target = url.host_str().zip(url.port_or_known_default());
         if let Some((host, port)) = target {
             record(&self.trace, owner, What::Domain, format!("{host}:{port}"));
@@ -230,7 +260,9 @@ impl Inner {
         if let (ProxyChoice::Url { .. }, Some(via)) = (choice, &via) {
             self.note_proxy(owner, via);
         }
-        self.client(connect, via)
+        let is_direct = via.is_none();
+        let client = self.client(connect, via, only_elsewhere && is_direct)?;
+        Ok((client, is_direct))
     }
 
     fn note_proxy(&self, owner: &str, via: &str) {
@@ -241,8 +273,13 @@ impl Inner {
         }
     }
 
-    fn client(&self, connect: Duration, via: Option<String>) -> Result<reqwest::Client> {
-        let key = (connect, via);
+    fn client(
+        &self,
+        connect: Duration,
+        via: Option<String>,
+        only_elsewhere: bool,
+    ) -> Result<reqwest::Client> {
+        let key = (connect, via, only_elsewhere);
         let mut clients = lock(&self.clients);
         if let Some(client) = clients.get(&key) {
             return Ok(client.clone());
@@ -250,6 +287,10 @@ impl Inner {
         let builder = reqwest::Client::builder()
             .user_agent(&self.agent)
             .connect_timeout(connect)
+            .dns_resolver(Arc::new(redirects::Names {
+                system: self.proxies.system(),
+                only_elsewhere,
+            }))
             .redirect(redirect::Policy::none());
         let builder = match key.1.as_deref() {
             Some(via) => builder.proxy(
@@ -283,7 +324,7 @@ impl Outgoing {
         headers
     }
 
-    fn follow(&mut self, status: u16, to: Url) -> Result<()> {
+    fn follow(&mut self, status: u16, to: Url, starts_here: bool) -> Result<()> {
         let becomes_get = (status == 303 && self.method != Method::HEAD)
             || (matches!(status, 301 | 302) && self.method == Method::POST);
         if becomes_get {
@@ -293,7 +334,7 @@ impl Outgoing {
                 self.headers.remove(name);
             }
         }
-        redirects::check(&self.url, &to, !self.body.is_empty())?;
+        redirects::check(&self.url, &to, starts_here, !self.body.is_empty())?;
         if to.origin() != self.url.origin() {
             let carried = [
                 header::ACCEPT,
@@ -411,14 +452,16 @@ async fn run(
         };
         let silent = || Error::timeout("the server said nothing for too long");
         let mut hops = 0;
+        let mut only_elsewhere = false;
         let mut response = loop {
             let prepare = Arc::clone(&inner);
             let (who, target) = (owner.clone(), outgoing.url.clone());
             let choice = request.proxy.clone();
-            let client =
-                tokio::task::spawn_blocking(move || prepare.route(&who, &target, connect, &choice))
-                    .await
-                    .map_err(|error| Error::failed(error.to_string()))??;
+            let (client, is_direct) = tokio::task::spawn_blocking(move || {
+                prepare.route(&who, &target, connect, &choice, only_elsewhere)
+            })
+            .await
+            .map_err(|error| Error::failed(error.to_string()))??;
             let mut builder = client
                 .request(outgoing.method.clone(), outgoing.url.clone())
                 .headers(outgoing.sent_headers());
@@ -439,7 +482,10 @@ async fn run(
                 return Err(Error::failed("the server redirected too many times"));
             }
             hops += 1;
-            outgoing.follow(response.status().as_u16(), to)?;
+            let connected = response.remote_addr().filter(|_| is_direct);
+            let starts_here = redirects::is_here(&outgoing.url, connected);
+            outgoing.follow(response.status().as_u16(), to, starts_here)?;
+            only_elsewhere = !starts_here;
         };
         send(head(&response))?;
         let mut cutter = Cutter::new(request.receive);

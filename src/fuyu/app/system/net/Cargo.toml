@@ -22,4 +22,8 @@ serde_json.workspace = true
 tokio = { workspace = true, features = ["net"] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { workspace = true, features = ["Win32_Foundation", "Win32_Networking_WinHttp"] }
+windows = { workspace = true, features = [
+  "Networking_Connectivity",
+  "Win32_Foundation",
+  "Win32_Networking_WinHttp",
+] }
