@@ -217,3 +217,29 @@ fn settings_that_were_not_written_are_carried_next_start_without_bringing_data_b
     assert!(third.plugin().imported);
     assert_eq!(legacy.inner.carried().get("keypad"), None);
 }
+
+#[test]
+fn settings_still_on_their_defaults_are_not_carried() {
+    let legacy = Arc::new(FakeLegacy::default());
+    legacy.set_home(HOME);
+    let fs = Arc::new(FakeFs::default());
+    let prefs = json!({
+        "settings": {
+            "hidden": [],
+            "openOn": "last",
+            "digits": 10,
+            "ratesHours": 6,
+            "insuranceRate": 22.5,
+            "keypad": true
+        }
+    });
+    fs.put(&format!("{HOME}/{PREFS_FILE}"), prefs.to_string());
+    let fake = Fake::<Calculator>::new()
+        .manifest(CARGO)
+        .serve::<LegacyV1>(legacy.clone())
+        .serve::<FsV1>(fs)
+        .serve::<TimerV1>(Arc::new(FakeTimer::default()))
+        .start();
+    assert!(fake.plugin().imported);
+    assert!(legacy.carried().is_empty());
+}

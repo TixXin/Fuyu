@@ -121,6 +121,7 @@ pub fn parse_old_prefs(value: &Value) -> OldData {
     }
     if let Some(settings) = value.get("settings").and_then(Value::as_object) {
         extract_settings(settings, &mut out.settings);
+        keep_changed(&mut out.settings);
     }
     out
 }
@@ -166,6 +167,18 @@ fn extract_settings(
     if let Some(keypad) = settings.get("keypad").and_then(Value::as_bool) {
         out.insert("keypad".to_owned(), Value::from(keypad));
     }
+}
+
+fn keep_changed(settings: &mut BTreeMap<String, Value>) {
+    settings.retain(|key, value| match key.as_str() {
+        "hidden" => value.as_array().is_none_or(|list| !list.is_empty()),
+        "openOn" => value.as_str() != Some("last"),
+        "keypad" => value.as_bool() != Some(true),
+        "digits" => value.as_u64() != Some(10),
+        "ratesHours" => value.as_u64() != Some(6),
+        "insuranceRate" => value.as_f64() != Some(22.5),
+        _ => true,
+    });
 }
 
 pub fn parse_old_rates(value: &Value) -> Option<RatesState> {
