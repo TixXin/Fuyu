@@ -1,10 +1,14 @@
+use std::collections::BTreeMap;
+use std::future::Future;
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, Waker};
 
 use fuyu_contracts_planner::holidays::{FakeHolidays, HolidaysV1};
 use fuyu_contracts_planner::notes::{FakeNotes, NotesV1};
 use fuyu_plugin::api::{BoxFuture, Caller, Failure, Out};
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::{Point, Surface};
+use fuyu_system_base::timer::{Due, FakeTimer, LONGEST_RETRY_MS, TURN_BYTES, TimerV1, retry_after};
 use fuyu_system_data::db::{
     Changes, Close, Db, DbV1, Execute, FakeDb, Open, Opened, Page, Query, Statement, Transaction, Value,
 };
@@ -12,10 +16,10 @@ use fuyu_system_data::fs::{FakeFs, FsV1};
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use todos::book::{Book, New};
 use todos::item::{Color, Todo};
-use todos::old::{Keys, parse, take};
+use todos::old::{self, Keys, take};
 use todos::repeat::Marks;
 use todos::settings::Rules;
-use todos::{Todos, lock};
+use todos::Todos;
 
 const CARGO: &str = include_str!("../Cargo.toml");
 const OLD: &str = include_str!("samples/old-todos.json");
@@ -23,6 +27,14 @@ const NOW: u64 = 1_800_000_000_000;
 const TODAY: &str = "2027-01-15";
 const HOME: &str = "C:\\old-home\\";
 const FILE: &str = "C:/old-home/todos.json";
+
+fn parse(text: &str) -> Option<Book> {
+    let mut work = Box::pin(old::parse(text, Arc::new(FakeTimer::default())));
+    match work.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(book) => book,
+        Poll::Pending => panic!("the made-up timer answers at once"),
+    }
+}
 
 fn keys(pairs: &[(&str, &str)]) -> Keys {
     serde_json::Value::Object(pairs.iter().map(|(key, value)| ((*key).to_owned(), (*value).into())).collect())
@@ -155,6 +167,7 @@ impl World {
             .serve::<DbV1>(self.db.clone())
             .serve::<FsV1>(self.fs.clone())
             .serve::<LegacyV1>(self.legacy.clone())
+            .serve::<TimerV1>(Arc::new(FakeTimer::default()))
             .serve::<NotesV1>(Arc::new(FakeNotes::default()))
             .serve::<HolidaysV1>(Arc::new(FakeHolidays::default()))
             .start()
@@ -300,64 +313,6 @@ fn stored_choices_that_never_named_carrying_over_keep_it_on() {
     assert_eq!(world.legacy.carried()["carryOverIncompleteTodos"], true);
 }
 
-#[derive(Default)]
-struct Counting {
-    inner: FakeDb,
-    batches: Mutex<Vec<usize>>,
-}
-
-impl Db for Counting {
-    fn open(&self, caller: Caller, request: Open) -> BoxFuture<'_, Result<Opened, Failure>> {
-        self.inner.open(caller, request)
-    }
-
-    fn execute(&self, caller: Caller, request: Execute) -> BoxFuture<'_, Result<Changes, Failure>> {
-        self.inner.execute(caller, request)
-    }
-
-    fn transaction(&self, caller: Caller, request: Transaction) -> BoxFuture<'_, Result<Vec<Changes>, Failure>> {
-        let bytes = serde_json::to_string(&request).map_or(0, |body| body.len());
-        self.batches.lock().expect("sizes").push(bytes);
-        self.inner.transaction(caller, request)
-    }
-
-    fn close(&self, caller: Caller, request: Close) -> BoxFuture<'_, Result<(), Failure>> {
-        self.inner.close(caller, request)
-    }
-
-    fn query(&self, caller: Caller, request: Query, out: Out<Page>) -> BoxFuture<'_, Result<(), Failure>> {
-        self.inner.query(caller, request, out)
-    }
-}
-
-#[test]
-fn a_long_history_is_read_and_written_in_pieces() {
-    let filed: Vec<String> = (0..6_000)
-        .map(|at| format!(r#"{{"id":"h{at}","title":"示例{at}","completed":true,"createdAt":1,"note":"{}"}}"#, "字".repeat(100)))
-        .collect();
-    let file = format!(
-        r#"{{"version":2,"date":"2027-01-15","todos":[],"scheduled":[],"archives":[{{"date":"2027-01-13","todos":[{}]}}]}}"#,
-        filed.join(",")
-    );
-    assert!(file.len() > 2 << 20);
-    let db = Arc::new(Counting::default());
-    let fs = Arc::new(FakeFs::default());
-    fs.put(FILE, file.into_bytes());
-    Fake::<Todos>::new()
-        .manifest(CARGO)
-        .at(NOW)
-        .serve::<DbV1>(db.clone())
-        .serve::<FsV1>(fs)
-        .serve::<LegacyV1>(old_home())
-        .start();
-    let batches = db.batches.lock().expect("sizes").clone();
-    assert!(batches.len() >= 4 && batches.iter().all(|bytes| *bytes < 3 << 20), "{batches:?}");
-    let written = db.inner.ran().into_iter().filter(|one| one.sql.starts_with("INSERT INTO"));
-    let written: Vec<Statement> = written.collect();
-    assert_eq!(written.iter().filter(|one| one.sql.starts_with("INSERT INTO item")).count(), 6_000);
-    assert_eq!(written.last().and_then(|one| one.params.first()), Some(&Value::Text("upgraded".into())));
-}
-
 #[test]
 fn an_old_file_with_nothing_in_it_is_no_reason_to_start_afresh() {
     let world = World::new();
@@ -366,50 +321,205 @@ fn an_old_file_with_nothing_in_it_is_no_reason_to_start_afresh() {
     assert!(marked(&world.written()) && !fake.wants_afresh());
 }
 
-fn long_file() -> String {
-    let filed: Vec<String> = (0..6_000)
-        .map(|at| format!(r#"{{"id":"h{at}","title":"示例{at}","completed":true,"createdAt":1,"note":"{}"}}"#, "字".repeat(100)))
-        .collect();
-    let archive = format!(r#"[{{"date":"2027-01-13","todos":[{}]}}]"#, filed.join(","));
-    format!(r#"{{"version":2,"date":"2027-01-15","todos":[],"scheduled":[],"archives":{archive}}}"#)
+type Kept = BTreeMap<String, Vec<Value>>;
+
+#[derive(Default)]
+struct Keeping {
+    items: Mutex<Kept>,
+    meta: Mutex<Kept>,
+    batches: Mutex<Vec<usize>>,
+    works_for: Mutex<Option<usize>>,
 }
 
-fn start_with(db: &Arc<Counting>) -> Fake<Todos> {
-    let fs = Arc::new(FakeFs::default());
-    fs.put(FILE, long_file().into_bytes());
-    Fake::<Todos>::new()
-        .manifest(CARGO)
-        .at(NOW)
-        .serve::<DbV1>(db.clone())
-        .serve::<FsV1>(fs)
-        .serve::<LegacyV1>(old_home())
-        .start()
+impl Keeping {
+    fn stop_after(&self, batches: Option<usize>) {
+        *self.works_for.lock().expect("limit") = batches;
+    }
+
+    fn keep(&self, one: &Statement) {
+        let Some(Value::Text(first)) = one.params.first() else {
+            return;
+        };
+        let mut items = self.items.lock().expect("items");
+        if one.sql.starts_with("INSERT INTO item") {
+            items.insert(first.clone(), one.params.clone());
+        } else if one.sql.starts_with("INSERT INTO meta") {
+            self.meta.lock().expect("meta").insert(first.clone(), one.params.clone());
+        } else if one.sql.contains("day = ?1") {
+            items.retain(|_, item| item[2] != one.params[0]);
+        } else {
+            items.remove(first);
+        }
+    }
+
+    fn items(&self) -> Kept {
+        self.items.lock().expect("items").clone()
+    }
+
+    fn marked(&self) -> bool {
+        self.meta.lock().expect("meta").contains_key("upgraded")
+    }
+}
+
+impl Db for Keeping {
+    fn open(&self, _caller: Caller, _request: Open) -> BoxFuture<'_, Result<Opened, Failure>> {
+        Box::pin(std::future::ready(Ok(Opened { db: 1, set_aside: None })))
+    }
+
+    fn execute(&self, _caller: Caller, _request: Execute) -> BoxFuture<'_, Result<Changes, Failure>> {
+        Box::pin(std::future::ready(Ok(Changes { changes: 0, last_insert_rowid: 0 })))
+    }
+
+    fn transaction(&self, _caller: Caller, request: Transaction) -> BoxFuture<'_, Result<Vec<Changes>, Failure>> {
+        let mut works_for = self.works_for.lock().expect("limit");
+        let works = *works_for != Some(0);
+        *works_for = works_for.map(|left| left.saturating_sub(1));
+        if works {
+            self.batches.lock().expect("sizes").push(serde_json::to_string(&request).map_or(0, |body| body.len()));
+            request.statements.iter().for_each(|one| self.keep(one));
+        }
+        Box::pin(std::future::ready(if works { Ok(Vec::new()) } else { Err(Failure::new("io", "the disk is full")) }))
+    }
+
+    fn close(&self, _caller: Caller, _request: Close) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(std::future::ready(Ok(())))
+    }
+
+    fn query(&self, _caller: Caller, request: Query, out: Out<Page>) -> BoxFuture<'_, Result<(), Failure>> {
+        let rows: Vec<Vec<Value>> = if request.statement.sql.contains("FROM meta") {
+            self.meta.lock().expect("meta").values().cloned().collect()
+        } else {
+            let mut rows: Vec<Vec<Value>> = self.items().into_values().collect();
+            rows.sort_by_key(|row| format!("{:?}{:?}{:0>30}", row[1], row[2], format!("{:?}", row[3])));
+            rows.into_iter().map(|row| vec![row[1].clone(), row[2].clone(), row[4].clone()]).collect()
+        };
+        for rows in rows.chunks(200) {
+            out.send(&Page { columns: Vec::new(), rows: rows.to_vec() }).expect("sent");
+        }
+        Box::pin(std::future::ready(Ok(())))
+    }
+}
+
+fn filed(at: usize) -> String {
+    let note = "字".repeat(at % 7 * 40);
+    format!(r#"{{"id":"h{at}","title":"示例{at}","completed":true,"createdAt":{at},"project":"家里","note":"{note}"}}"#)
+}
+
+fn old_file(days: usize, each: usize) -> String {
+    let archives: Vec<String> = (0..days)
+        .map(|day| {
+            let todos: Vec<String> = (0..each).map(|at| filed(day * each + at)).collect();
+            format!(r#"{{"date":"{}","todos":[{}]}}"#, todos::day::add("2027-01-14", -i32::try_from(day).expect("days")), todos.join(","))
+        })
+        .collect();
+    let open = r#"{"id":"open","title":"还没做","createdAt":1}"#;
+    format!(r#"{{"version":2,"date":"2027-01-15","todos":[{open}],"scheduled":[],"archives":[{}]}}"#, archives.join(","))
+}
+
+struct Long {
+    db: Arc<Keeping>,
+    fs: Arc<FakeFs>,
+    timer: Arc<FakeTimer>,
+}
+
+impl Long {
+    fn new(file: String) -> Self {
+        let fs = Arc::new(FakeFs::default());
+        fs.put(FILE, file.into_bytes());
+        Self { db: Arc::default(), fs, timer: Arc::default() }
+    }
+
+    fn start(&self) -> Fake<Todos> {
+        Fake::<Todos>::new()
+            .manifest(CARGO)
+            .at(NOW)
+            .serve::<DbV1>(self.db.clone())
+            .serve::<FsV1>(self.fs.clone())
+            .serve::<LegacyV1>(old_home())
+            .serve::<TimerV1>(self.timer.clone())
+            .start()
+    }
+
+    fn ring(&self, fake: &mut Fake<Todos>) {
+        let due = Due { id: "save".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+        fake.emit(TimerV1::due(), &due);
+    }
 }
 
 #[test]
-fn an_import_cut_short_is_finished_next_time_with_nothing_lost_or_doubled() {
-    let db = Arc::new(Counting::default());
-    start_with(&db);
-    let mut first = db.inner.ran();
-    let cut = first.iter().position(|one| one.sql.starts_with("INSERT INTO item")).expect("items") + 2_500;
-    first.truncate(cut);
-    assert!(!marked(&first));
-    let held: Vec<Vec<Value>> = first
-        .iter()
-        .filter(|one| one.sql.starts_with("INSERT INTO item"))
-        .map(|one| vec![one.params[1].clone(), one.params[2].clone(), one.params[4].clone()])
-        .collect();
-    assert_eq!(held.len(), 2_500);
-    let db = Arc::new(Counting::default());
-    let had = held.len();
-    db.inner.answer(Page { columns: Vec::new(), rows: held });
-    let fake = start_with(&db);
-    let second = db.inner.ran();
-    assert!(marked(&second) && fake.wants_afresh());
-    assert_eq!(lock(&fake.plugin().core).book.past["2027-01-13"].len(), 6_000);
-    let slots = |ran: &[Statement]| -> std::collections::BTreeSet<String> {
-        ran.iter().filter(|one| one.sql.starts_with("INSERT INTO item")).map(|one| format!("{:?}", one.params[0])).collect()
-    };
-    let (first, second) = (slots(&first), slots(&second));
-    assert_eq!((first.len(), first.union(&second).count()), (had, 6_000));
+fn a_long_old_list_comes_over_whole_a_little_in_each_turn() {
+    for (days, each) in [(300, 8), (360, 8), (1_250, 8), (1, 10_000)] {
+        let file = old_file(days, each);
+        let turns = file.len() / TURN_BYTES;
+        let world = Long::new(file);
+        let fake = world.start();
+        assert_eq!(world.db.items().len(), days * each + 1);
+        assert!(world.db.marked() && fake.wants_afresh());
+        assert!(world.timer.waits().len() >= turns, "{} pauses for {turns} turns", world.timer.waits().len());
+        let batches = world.db.batches.lock().expect("sizes").clone();
+        assert!(batches.len() >= turns && batches.iter().all(|bytes| *bytes < 2 * TURN_BYTES), "{batches:?}");
+        let again = world.start();
+        assert_eq!(again.plugin().core.lock().expect("core").book, fake.plugin().core.lock().expect("core").book);
+        assert!(!again.wants_afresh());
+    }
+}
+
+#[test]
+fn a_power_cut_at_any_point_of_the_import_loses_and_doubles_nothing() {
+    for (days, each) in [(360, 8), (2, 1_440)] {
+        let whole = Long::new(old_file(days, each));
+        whole.start();
+        let batches = whole.db.batches.lock().expect("sizes").len();
+        assert!(batches > 5);
+        for cut in (2..batches).step_by(3) {
+            let world = Long::new(old_file(days, each));
+            world.db.stop_after(Some(cut));
+            world.start();
+            assert!(!world.db.marked(), "marked after {cut} of {batches}");
+            world.db.stop_after(None);
+            let fake = world.start();
+            assert!(world.db.marked() && fake.wants_afresh());
+            assert_eq!(world.db.items(), whole.db.items(), "cut after {cut} of {batches}");
+        }
+    }
+}
+
+#[test]
+fn a_save_that_fails_is_tried_again_later_and_later_and_then_completed() {
+    let world = Long::new(r#"{"version":2,"date":"2027-01-15","todos":[],"scheduled":[],"archives":[]}"#.into());
+    let mut fake = world.start();
+    world.db.stop_after(Some(0));
+    fake.submit(&page(), "new", "存不进的");
+    let mut waits = vec![world.timer.set_for("save")];
+    for _ in 0..8 {
+        world.ring(&mut fake);
+        waits.push(world.timer.set_for("save"));
+    }
+    assert_eq!(waits[..3], [Some(5_000), Some(10_000), Some(20_000)]);
+    assert_eq!(waits[8], Some(LONGEST_RETRY_MS));
+    fake.submit(&page(), "new", "等着的");
+    assert_eq!(world.timer.set_for("save"), Some(LONGEST_RETRY_MS));
+    assert!(shows(&mut fake, "改动还没存进去") && world.db.items().is_empty());
+    world.db.stop_after(None);
+    world.ring(&mut fake);
+    assert!(!shows(&mut fake, "改动还没存进去"));
+    assert_eq!(world.db.items().len(), 2);
+    world.db.stop_after(Some(0));
+    fake.submit(&page(), "new", "再来一条");
+    assert_eq!(world.timer.set_for("save"), Some(retry_after(1)));
+    world.db.stop_after(None);
+    fake.click(&page(), "再试一次");
+    assert!(!shows(&mut fake, "改动还没存进去") && world.db.items().len() == 3);
+}
+
+#[test]
+fn what_could_not_be_saved_yet_is_saved_when_the_plugin_stops() {
+    let world = Long::new(r#"{"version":2,"date":"2027-01-15","todos":[],"scheduled":[],"archives":[]}"#.into());
+    let mut fake = world.start();
+    world.db.stop_after(Some(0));
+    fake.submit(&page(), "new", "存不进的");
+    world.db.stop_after(None);
+    assert!(world.db.items().is_empty());
+    fake.stop();
+    assert_eq!(world.db.items().len(), 1);
 }

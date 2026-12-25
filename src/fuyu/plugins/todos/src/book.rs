@@ -1,4 +1,5 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use fuyu_contracts_planner::todos::Priority;
 
@@ -10,12 +11,14 @@ use crate::settings::Rules;
 const GONE_DAYS: i32 = 31;
 const AHEAD_DAYS: i32 = 31;
 
+pub type Record = Arc<Vec<Todo>>;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Book {
     pub today: String,
     pub live: Vec<Todo>,
     pub later: Vec<Todo>,
-    pub past: BTreeMap<String, Vec<Todo>>,
+    pub past: BTreeMap<String, Record>,
     pub projects: Vec<String>,
     pub gone: BTreeMap<String, String>,
     pub serial: u64,
@@ -393,11 +396,10 @@ impl Book {
     fn forward(&mut self, today: &str, rules: &Rules, marks: &Marks, now: i64) -> String {
         let ended = std::mem::replace(&mut self.today, today.to_owned());
         if !self.live.is_empty() {
-            let record = self.past.entry(ended.clone()).or_default();
-            for todo in &self.live {
-                record.retain(|old| old.id != todo.id);
-                record.push(todo.clone());
-            }
+            let ids: BTreeSet<&str> = self.live.iter().map(|todo| todo.id.as_str()).collect();
+            let record = Arc::make_mut(self.past.entry(ended.clone()).or_default());
+            record.retain(|old| !ids.contains(old.id.as_str()));
+            record.extend(self.live.iter().cloned());
         }
         if !rules.carry_over {
             let left: Vec<Todo> = self.live.iter().filter(|todo| !todo.completed && todo.repeat.is_some()).cloned().collect();
@@ -437,7 +439,7 @@ impl Book {
         let until = day::add(today, AHEAD_DAYS);
         let ahead: Vec<String> = self.past.range(today.to_owned()..=until).map(|(date, _)| date.clone()).collect();
         for date in ahead {
-            for mut todo in self.past.remove(&date).unwrap_or_default() {
+            for mut todo in Arc::unwrap_or_clone(self.past.remove(&date).unwrap_or_default()) {
                 if self.gone.contains_key(&todo.id) {
                     continue;
                 }
@@ -480,7 +482,8 @@ impl Book {
         }
         let (ready, waiting): (Vec<Todo>, Vec<Todo>) = std::mem::take(&mut self.later).into_iter().partition(due);
         self.later = waiting;
-        self.live.retain(|todo| ready.iter().all(|new| new.id != todo.id));
+        let ids: BTreeSet<&str> = ready.iter().map(|todo| todo.id.as_str()).collect();
+        self.live.retain(|todo| !ids.contains(todo.id.as_str()));
         self.live.splice(0..0, ready);
     }
 }

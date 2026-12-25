@@ -28,7 +28,7 @@ use fuyu_contracts_planner::todos::TodosV1;
 use fuyu_contracts_search::source::{Run, SearchSourceV1};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts};
 use fuyu_system_base::timer::{Acted, Due, Now, TimerV1};
-use fuyu_system_data::db::DbV1;
+use fuyu_system_data::db::{DbV1, Statement};
 use serde::{Deserialize, Serialize};
 
 use crate::book::{Book, Removed};
@@ -50,6 +50,7 @@ pub const BAR: &str = "todo";
 const FOCUS_TIMER: &str = "focus";
 const SPIN_TIMER: &str = "spin";
 const DIGEST_TIMER: &str = "digest";
+const SAVE_TIMER: &str = "save";
 const MINUTE: i64 = 60_000;
 const RETRY_MS: u64 = 600_000;
 const HOLIDAY_DAYS: i32 = 800;
@@ -121,6 +122,15 @@ pub struct Screen {
     pub saved_to: Option<String>,
 }
 
+#[derive(Default)]
+struct Saving {
+    busy: bool,
+    more: bool,
+    waiting: bool,
+    failures: u32,
+    unsaved: Vec<Statement>,
+}
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Todos {
@@ -136,6 +146,8 @@ pub struct Todos {
     pub screen: Screen,
     #[serde(skip)]
     saved: Saved,
+    #[serde(skip)]
+    saving: Saving,
     #[serde(skip)]
     db: Option<u64>,
     #[serde(skip)]
@@ -296,6 +308,7 @@ impl Todos {
             DAY => {
                 self.armed.remove(DAY);
             }
+            SAVE_TIMER => self.saving.waiting = false,
             id => {
                 if let Some(armed) = self.armed.get_mut(id) {
                     armed.rung = true;
@@ -308,7 +321,7 @@ impl Todos {
         let at = now(cx);
         let change = |core: &Shared, change: &dyn Fn(&mut Core)| change(&mut lock(core));
         match act {
-            Act::Retry => self.open(cx),
+            Act::Retry => self.saving.waiting = false,
             Act::Tab => {
                 self.screen.tab = match cx.value::<String>().as_deref() {
                     Some("upcoming") => Tab::Upcoming,
@@ -431,23 +444,7 @@ impl Todos {
             Act::Digest => self.digest(cx),
             Act::OldRead(found) => self.old_read(found),
             Act::Loaded(result) => self.loaded(result, cx),
-            Act::Wrote(result, write) => match result {
-                Ok(()) => {
-                    if self.screen.problem == Some("problem.write") {
-                        self.screen.problem = None;
-                    }
-                    self.old.landed |= write.is_some_and(|write| write.marks_old());
-                    self.start_afresh(cx);
-                }
-                Err(failure) => {
-                    eprintln!("the todos could not be written: {}", failure.code);
-                    if let Some(write) = write {
-                        self.saved.put_back(write);
-                    }
-                    self.screen.problem = Some("problem.write");
-                    self.start_afresh(cx);
-                }
-            },
+            Act::Wrote(result, write) => self.wrote(result, write, cx),
             Act::Due(due) => self.due(&due, cx),
             Act::Acted(acted) => {
                 if acted.action == DONE
@@ -573,6 +570,11 @@ impl Plugin for Todos {
             "digest" => cx.post(Act::Digest),
             _ => {}
         }
+    }
+
+    fn stop(&mut self, cx: &mut Cx<Act>) {
+        self.saving = Saving::default();
+        self.write(cx);
     }
 }
 

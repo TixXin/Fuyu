@@ -41,6 +41,8 @@ impl Kept {
         };
         if statement.sql.starts_with("INSERT INTO item") {
             self.items.insert(text(0), (number(1), text(2), number(3), text(4)));
+        } else if statement.sql.contains("AND day = ?1") {
+            self.items.retain(|_, item| item.1 != text(0));
         } else if statement.sql.starts_with("DELETE FROM item") {
             self.items.remove(&text(0));
         } else if statement.sql.starts_with("INSERT INTO meta") {

@@ -3,13 +3,13 @@ use std::sync::Arc;
 use fuyu_contracts_planner::holidays::{Between, HolidaysV1};
 use fuyu_contracts_planner::notes::{Ask, NotesV1};
 use fuyu_contracts_planner::todos::{Changed, TodosV1};
-use fuyu_plugin::Cx;
-use fuyu_system_base::timer::{After, At, Cancel, Every, TimerV1};
+use fuyu_plugin::{Cx, Failure};
+use fuyu_system_base::timer::{After, At, Cancel, Every, TimerV1, retry_after};
 use fuyu_system_data::db::DbV1;
 
 use crate::item::{self, RepeatKind};
 use crate::remind::{self, Wanted};
-use crate::{Act, DIGEST_TIMER, FOCUS_TIMER, Focus, HOLIDAY_DAYS, MINUTE, SPIN_TIMER, Todos, bar, day, export, lock, now, store};
+use crate::{Act, DIGEST_TIMER, FOCUS_TIMER, Focus, HOLIDAY_DAYS, MINUTE, SPIN_TIMER, SAVE_TIMER, Todos, bar, day, export, lock, now, store};
 
 impl Todos {
     pub(crate) fn roll(&mut self, cx: &mut Cx<Act>) {
@@ -177,20 +177,65 @@ impl Todos {
     }
 
     pub(crate) fn write(&mut self, cx: &mut Cx<Act>) {
-        let Some(db) = self.db else {
+        let Some(db) = self.db.filter(|_| !self.saving.busy) else {
             return;
         };
         let (mut change, today) = {
             let core = lock(&self.core);
             (self.saved.change(&core.book), core.book.today.clone())
         };
+        if self.saving.waiting {
+            let news = self.saving.unsaved != change.statements;
+            self.saving.unsaved = std::mem::take(&mut change.statements);
+            self.saved.put_back(change);
+            if news {
+                self.tell(cx, today);
+            }
+            return;
+        }
         if change.statements.is_empty() {
             return;
         }
+        let first = !std::mem::replace(&mut self.saving.more, change.more);
+        let last = !change.more;
         let statements = std::mem::take(&mut change.statements);
+        self.saving.busy = true;
         cx.run(store::write(cx.service::<DbV1>(), db, statements), move |result| Act::Wrote(result, Some(change)));
+        if first || last {
+            self.tell(cx, today);
+        }
+    }
+
+    fn tell(&mut self, cx: &mut Cx<Act>, today: String) {
         cx.publish(TodosV1::changed(), &Changed { date: today });
         self.index(cx);
+    }
+
+    pub(crate) fn wrote(&mut self, result: Result<(), Failure>, write: Option<store::Change>, cx: &mut Cx<Act>) {
+        self.saving.busy = false;
+        match result {
+            Ok(()) => {
+                self.saving.failures = 0;
+                self.saving.unsaved = Vec::new();
+                if self.screen.problem == Some("problem.write") {
+                    self.screen.problem = None;
+                }
+                self.old.landed |= write.is_some_and(|write| write.marks_old());
+            }
+            Err(failure) => {
+                eprintln!("the todos could not be written: {}", failure.code);
+                if let Some(write) = write {
+                    self.saved.put_back(write);
+                }
+                self.saving.failures = self.saving.failures.saturating_add(1);
+                self.saving.waiting = true;
+                self.screen.problem = Some("problem.write");
+                let after = After { id: SAVE_TIMER.into(), millis: retry_after(self.saving.failures), notice: None };
+                let timer = cx.service::<TimerV1>();
+                cx.send(async move { timer.after(Default::default(), after).await });
+            }
+        }
+        self.start_afresh(cx);
     }
 
     pub(crate) fn settle(&mut self, cx: &mut Cx<Act>, before: Option<&str>) {

@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use fuyu_plugin::view::{Button, Node, Stack, Tone, badge, column, empty, icon, markdown, row, row_item, text};
 use fuyu_plugin::{Env, Row};
 
+use crate::book::Record;
 use crate::item::Todo;
 use crate::page::{date_label, listed, priority_badge};
 use crate::{Act, DAYS_LIST, REVIEW_LIST, Todos, day, lock};
@@ -17,7 +18,7 @@ pub struct Week {
     pub projects: Vec<(Option<String>, u64)>,
 }
 
-pub fn week(past: &BTreeMap<String, Vec<Todo>>, live: &[Todo], today: &str, first: u8) -> Week {
+pub fn week(past: &BTreeMap<String, Record>, live: &[Todo], today: &str, first: u8) -> Week {
     let back = (i32::from(day::weekday(today)) - i32::from(first)).rem_euclid(7);
     let start = day::add(today, -back);
     let mut week = Week::default();
@@ -25,7 +26,7 @@ pub fn week(past: &BTreeMap<String, Vec<Todo>>, live: &[Todo], today: &str, firs
     for offset in 0..7 {
         let date = day::add(&start, offset);
         let todos: &[Todo] =
-            if date == today { live } else { past.get(&date).filter(|_| date.as_str() < today).map_or(&[], Vec::as_slice) };
+            if date == today { live } else { past.get(&date).filter(|_| date.as_str() < today).map_or(&[], |record| record.as_slice()) };
         let done = todos.iter().filter(|todo| todo.completed).count();
         week.done += done;
         week.days.push((date, done));

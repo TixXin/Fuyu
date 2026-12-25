@@ -1,7 +1,10 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Failure};
+use fuyu_system_base::pieces::{fields, items};
+use fuyu_system_base::timer::{Pace, Timer, TimerV1};
 use fuyu_system_base::{Bytes, Content};
 use fuyu_system_data::fs::{Contents, Read};
 use serde_json::{Map, Value};
@@ -92,7 +95,7 @@ fuyu_plugin::service! {
 pub type Keys = Value;
 
 pub struct Found {
-    pub file: String,
+    pub book: Option<Book>,
     pub keys: Keys,
 }
 
@@ -142,7 +145,7 @@ async fn kept(fs: &dyn Disk, home: &str, name: &[&str]) -> Value {
     serde_json::from_str(&text).unwrap_or_default()
 }
 
-async fn fetch(legacy: Arc<dyn Before>, fs: Arc<dyn Disk>) -> Result<Option<Found>, Failure> {
+async fn fetch(legacy: Arc<dyn Before>, fs: Arc<dyn Disk>, timer: Arc<dyn Timer>) -> Result<Option<Found>, Failure> {
     let asked = ask(&*legacy).await.inspect_err(|failure| eprintln!("the old home was not told: {}", failure.code));
     let Ok(Some((home, keys))) = asked else {
         return Ok(None);
@@ -157,7 +160,8 @@ async fn fetch(legacy: Arc<dyn Before>, fs: Arc<dyn Disk>) -> Result<Option<Foun
         eprintln!("the old settings were not carried over: {}", failure.code);
         return Ok(None);
     }
-    Ok(Some(Found { file, keys }))
+    let book = parse(&file, timer).await;
+    Ok(Some(Found { book, keys }))
 }
 
 fn fit(key: &str, value: &Value) -> Option<Value> {
@@ -241,10 +245,6 @@ fn todo(value: &Value) -> Option<Todo> {
     (!todo.id.is_empty() && !todo.title.is_empty()).then_some(todo)
 }
 
-fn todos(value: &Value) -> Option<Vec<Todo>> {
-    value.as_array()?.iter().map(todo).collect()
-}
-
 fn origin(value: &Value, date: &str, id: String) -> String {
     match value["entityId"].as_str().filter(|origin| !origin.is_empty()) {
         Some(origin) => origin.to_owned(),
@@ -252,32 +252,55 @@ fn origin(value: &Value, date: &str, id: String) -> String {
     }
 }
 
-pub fn parse(text: &str) -> Option<Book> {
-    let file: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
-    if !matches!(file["version"].as_u64(), Some(1 | 2)) {
+fn part<'a>(parts: &[(String, &'a str)], name: &str) -> Option<&'a str> {
+    parts.iter().rfind(|(known, _)| known == name).map(|(_, value)| *value)
+}
+
+async fn listed(from: &str, pace: &mut Pace) -> Option<Vec<Todo>> {
+    let mut list = Vec::new();
+    for raw in items(from, pace).await? {
+        list.push(todo(&serde_json::from_str(raw).ok()?)?);
+        pace.spend(raw.len()).await;
+    }
+    Some(list)
+}
+
+pub async fn parse(text: &str, timer: Arc<dyn Timer>) -> Option<Book> {
+    let mut pace = Pace::new(timer);
+    let file = fields(text.trim_start_matches('\u{feff}'), &mut pace).await?;
+    if !matches!(part(&file, "version")?, "1" | "2") {
         return None;
     }
-    let today = file["date"].as_str().filter(|date| date.is_empty() || day::valid(date))?;
-    let mut book = Book {
-        today: today.to_owned(),
-        live: todos(&file["todos"])?,
-        later: todos(&file["scheduled"])?,
-        ..Book::default()
-    };
+    let today: String = serde_json::from_str(part(&file, "date")?).ok()?;
+    if !(today.is_empty() || day::valid(&today)) {
+        return None;
+    }
+    let mut book = Book { today, ..Book::default() };
+    book.live = listed(part(&file, "todos")?, &mut pace).await?;
+    book.later = listed(part(&file, "scheduled")?, &mut pace).await?;
     if !book.later.iter().all(|todo| todo.planned.as_deref().is_some_and(day::valid)) {
         return None;
     }
-    for archive in file["archives"].as_array()? {
-        let date = archive["date"].as_str().filter(|date| day::valid(date))?;
-        for value in archive["todos"].as_array()? {
-            let mut todo = todo(value)?;
-            todo.id = origin(value, date, todo.id);
-            let record = book.past.entry(date.to_owned()).or_default();
-            if record.iter().all(|kept| kept.id != todo.id) {
+    let mut days: BTreeMap<String, (Vec<Todo>, BTreeSet<String>)> = BTreeMap::new();
+    for archive in items(part(&file, "archives")?, &mut pace).await? {
+        let archive = fields(archive, &mut pace).await?;
+        let date: String = serde_json::from_str(part(&archive, "date")?).ok()?;
+        if !day::valid(&date) {
+            return None;
+        }
+        for raw in items(part(&archive, "todos")?, &mut pace).await? {
+            let value: Value = serde_json::from_str(raw).ok()?;
+            let mut todo = todo(&value)?;
+            todo.id = origin(&value, &date, todo.id);
+            let (record, ids) = days.entry(date.clone()).or_default();
+            if ids.insert(todo.id.clone()) {
                 record.push(todo);
             }
+            pace.spend(raw.len()).await;
         }
     }
+    book.past = days.into_iter().map(|(date, (record, _))| (date, Arc::new(record))).collect();
+    pace.rest().await;
     Some(book)
 }
 
@@ -315,12 +338,14 @@ pub fn take(book: &mut Book, mut old: Book, keys: &Keys, marks: &Marks) {
             }
         }
     }
-    let mut known: Vec<String> = book.gone.keys().cloned().collect();
-    for todo in book.live.iter().chain(&book.later).chain(book.past.values().flatten()) {
-        known.push(todo.id.clone());
-    }
+    let mut known: BTreeSet<String> = book.gone.keys().cloned().collect();
+    let filed = book.past.values().flat_map(|record| record.iter());
+    known.extend(book.live.iter().chain(&book.later).chain(filed).map(|todo| todo.id.clone()));
     for (from, later) in [(old.live, false), (old.later, true)] {
-        for todo in from.into_iter().filter(|todo| !known.contains(&todo.id)) {
+        for todo in from {
+            if !known.insert(todo.id.clone()) {
+                continue;
+            }
             if let Some(project) = &todo.project {
                 book.keep_project(project);
             }
@@ -331,9 +356,15 @@ pub fn take(book: &mut Book, mut old: Book, keys: &Keys, marks: &Marks) {
         if todos.is_empty() {
             continue;
         }
-        let record = book.past.entry(date).or_default();
-        let fresh: Vec<Todo> = todos.into_iter().filter(|todo| record.iter().all(|kept| kept.id != todo.id)).collect();
-        record.extend(fresh);
+        let Some(held) = book.past.get_mut(&date) else {
+            book.past.insert(date, todos);
+            continue;
+        };
+        let ids: BTreeSet<&str> = held.iter().map(|todo| todo.id.as_str()).collect();
+        let fresh: Vec<Todo> = todos.iter().filter(|todo| !ids.contains(todo.id.as_str())).cloned().collect();
+        if !fresh.is_empty() {
+            Arc::make_mut(held).extend(fresh);
+        }
     }
     book.sort_later();
     book.imported = true;
@@ -359,13 +390,13 @@ impl Todos {
         if lock(&self.core).book.imported {
             return;
         }
-        cx.run(fetch(cx.service::<BeforeV1>(), cx.service::<DiskV1>()), Act::OldRead);
+        cx.run(fetch(cx.service::<BeforeV1>(), cx.service::<DiskV1>(), cx.service::<TimerV1>()), Act::OldRead);
     }
 
     pub(crate) fn old_read(&mut self, found: Result<Option<Found>, Failure>) {
         let old = match found {
             Ok(None) => return,
-            Ok(Some(found)) => parse(&found.file).map(|old| (old, found.keys)),
+            Ok(Some(found)) => found.book.map(|old| (old, found.keys)),
             Err(failure) => {
                 eprintln!("the old todos could not be read: {}", failure.code);
                 None

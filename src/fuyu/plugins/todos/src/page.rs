@@ -359,7 +359,11 @@ fn bar(todos: &Todos, env: &Env) -> Node {
 
 fn problem(todos: &Todos, env: &Env) -> Option<Node> {
     let key = todos.screen.problem?;
-    Some(text(env.t(key)).tone(Tone::Warn).into())
+    let line = text(env.t(key)).tone(Tone::Warn);
+    if key == "problem.write" {
+        return Some(row([Node::from(line.grow()), button(env.t("retry")).on(Act::Retry).into()]).into());
+    }
+    Some(line.into())
 }
 
 pub(crate) fn view(todos: &Todos, _surface: &Surface, env: &Env) -> Node {

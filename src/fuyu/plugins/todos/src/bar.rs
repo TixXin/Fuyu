@@ -11,7 +11,7 @@ fn overdue(todos: &Todos) -> usize {
     let core = lock(&todos.core);
     let from = day::add(&core.book.today, -OVERDUE_DAYS);
     let present: BTreeSet<&str> = core.book.live.iter().chain(&core.book.later).map(|todo| todo.id.as_str()).collect();
-    let records = || core.book.past.range(from.clone()..core.book.today.clone()).flat_map(|(_, record)| record);
+    let records = || core.book.past.range(from.clone()..core.book.today.clone()).flat_map(|(_, record)| record.iter());
     let finished: BTreeSet<&str> = records().filter(|todo| todo.completed).map(|todo| todo.id.as_str()).collect();
     records()
         .filter(|todo| !todo.completed)
