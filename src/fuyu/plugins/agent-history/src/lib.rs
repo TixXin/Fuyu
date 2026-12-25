@@ -99,6 +99,8 @@ pub struct AgentHistory {
     #[serde(skip)]
     pub(crate) brought_old: bool,
     #[serde(skip)]
+    pub(crate) hold_purge: bool,
+    #[serde(skip)]
     pub(crate) afresh_asked: bool,
 }
 
@@ -114,6 +116,8 @@ pub enum Act {
     Loaded(Result<Loaded, Failure>),
     #[serde(skip)]
     Imported(Result<Option<Old>, Failure>),
+    #[serde(skip)]
+    Carried(Result<(), Failure>),
     #[serde(skip)]
     SessionsPushed(Vec<Session>),
     #[serde(skip)]
@@ -242,6 +246,7 @@ impl Plugin for AgentHistory {
     fn start(&mut self, cx: &mut Cx<Act>) {
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(TimerV1::clock(), (), Act::Clock);
+        self.hold_purge = !self.imported;
         self.arm_midnight(cx);
         self.start_load(cx);
     }
@@ -320,6 +325,7 @@ impl Plugin for AgentHistory {
             Act::Focus(day, key) => self.handle_focus(day, key, cx),
             Act::Loaded(result) => self.handle_loaded(result, cx),
             Act::Imported(result) => self.handle_imported(result, cx),
+            Act::Carried(result) => self.handle_carried(result, cx),
             Act::SessionsPushed(sessions) => {
                 self.pending_sessions = Some(sessions);
                 if self.recording(cx) {

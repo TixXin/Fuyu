@@ -174,7 +174,7 @@ impl AgentHistory {
     }
 
     pub(crate) fn purge_if_needed(&mut self, cx: &mut Cx<Act>) {
-        if !self.loaded {
+        if !self.loaded || self.hold_purge {
             return;
         }
         let settings = Settings::read(cx);
@@ -298,7 +298,7 @@ impl AgentHistory {
     }
 
     pub(crate) fn update_afresh(&mut self, cx: &mut Cx<Act>) {
-        let wanted = self.brought_old && self.dirty.is_empty() && !self.flush_in_flight && !self.save_problem;
+        let wanted = self.brought_old && self.imported && self.dirty.is_empty() && !self.flush_in_flight && !self.save_problem;
         if wanted != self.afresh_asked {
             self.afresh_asked = wanted;
             cx.start_afresh(wanted);
@@ -378,10 +378,12 @@ impl AgentHistory {
             Ok(Some(old)) => old,
             Ok(None) => {
                 self.imported = true;
+                self.release_purge(cx);
                 return;
             }
             Err(failure) => {
                 eprintln!("the old agent-history could not be read: {}", failure.code);
+                self.release_purge(cx);
                 return;
             }
         };
@@ -396,8 +398,9 @@ impl AgentHistory {
             }
         }
         self.brought_old = added;
-        self.imported = true;
         if old.settings_damaged {
+            self.imported = true;
+            self.hold_purge = false;
             let current = Settings::read(cx);
             self.settings_lost = true;
             self.paused_retention = Some(current.retention_days);
@@ -405,10 +408,12 @@ impl AgentHistory {
             self.flush_now(cx);
             return;
         }
-        if !old.settings.is_empty() {
+        if old.settings.is_empty() {
+            self.imported = true;
+        } else {
             let legacy = cx.service::<LegacyV1>();
             let carried = old.settings.clone();
-            cx.send(async move { legacy.adopt_settings(Caller::default(), carried).await.map(drop) });
+            cx.run(async move { legacy.adopt_settings(Caller::default(), carried).await.map(drop) }, Act::Carried);
         }
         let settings = Settings::read(cx);
         let old_record_title = old
@@ -420,10 +425,26 @@ impl AgentHistory {
             self.mark_scrub_needed();
         }
         if old.settings.is_empty() {
-            self.purged_day.clear();
-            self.purge_if_needed(cx);
+            self.release_purge(cx);
         }
         self.flush_now(cx);
+    }
+
+    fn release_purge(&mut self, cx: &mut Cx<Act>) {
+        self.hold_purge = false;
+        self.purged_day.clear();
+        self.purge_if_needed(cx);
+    }
+
+    pub(crate) fn handle_carried(&mut self, result: Result<(), Failure>, cx: &mut Cx<Act>) {
+        match result {
+            Ok(()) => {
+                self.imported = true;
+                self.hold_purge = false;
+                self.update_afresh(cx);
+            }
+            Err(failure) => eprintln!("the old agent-history settings were not carried over: {}", failure.code),
+        }
     }
 
     pub(crate) fn handle_flushed(&mut self, result: FlushResult, cx: &mut Cx<Act>) {

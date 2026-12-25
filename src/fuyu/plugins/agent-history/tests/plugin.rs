@@ -7,6 +7,7 @@ use fuyu_contracts_agents::agents::AgentsV1;
 use fuyu_contracts_agents::jump::{Landed, Reach};
 use fuyu_contracts_agents::{Session, Status};
 use fuyu_plugin::api::{Frame, Inbound, UserAct};
+use fuyu_plugin::fake::LOCALES;
 use fuyu_plugin::view::{Action, Node, check};
 use fuyu_plugin::Failure;
 use fuyu_system_base::timer::{Now, TimerV1};
@@ -189,9 +190,11 @@ fn change_arriving_while_sync_is_in_flight_is_picked_up() {
         .at(NOON)
         .utc_offset(480)
         .serve::<fuyu_system_data::fs::FsV1>(world.fs.clone())
-        .serve::<TimerV1>(world.timer.clone())
         .serve::<fuyu_system_legacy::LegacyV1>(world.legacy.clone())
         .start();
+    let syncs_set = |fake: &fuyu_plugin::fake::Fake<AgentHistory>| {
+        fake.calls().iter().filter(|call| call.service == "timer/v1" && call.method == "after" && call.body["id"] == "sync").count()
+    };
 
     sync_now(&mut fake);
     let call_id = fake
@@ -202,8 +205,10 @@ fn change_arriving_while_sync_is_in_flight_is_picked_up() {
         .id;
 
     fake.emit(AgentsV1::sessions(), &vec![session("fresh", NOON)]);
+    let set_before = syncs_set(&fake);
     fake.reply(call_id, &Vec::<Session>::new());
     assert!(fake.rows(&page(), LIST, 0, 10).is_empty());
+    assert_eq!(syncs_set(&fake), set_before + 1);
 
     sync_now(&mut fake);
     let rows = fake.rows(&page(), LIST, 0, 10);
@@ -429,4 +434,27 @@ fn sync_error_from_agents_is_silent_and_recovers_on_next_sync() {
     fake.emit(AgentsV1::sessions(), &vec![session("ok", NOON)]);
     sync_now(&mut fake);
     assert_eq!(fake.rows(&page(), LIST, 0, 10).len(), 1);
+}
+
+#[test]
+fn every_state_of_the_page_passes_the_shared_checks() {
+    for locale in LOCALES {
+        let world = World::new();
+        let mut fake = world.fake().locale(locale).start();
+        fake.audit(&page());
+        fake.emit(AgentsV1::sessions(), &vec![session("a", NOON - 1_000), session("b", NOON - 2_000)]);
+        sync_now(&mut fake);
+        fake.audit(&page());
+        fake.type_into(&page(), SEARCH_INPUT, "no such session");
+        fake.audit(&page());
+
+        let world = World::new();
+        world.fs.fail_list(Some(Failure::new("io", "disk busy")));
+        let mut broken = world.fake().locale(locale).start();
+        broken.audit(&page());
+
+        let world = World::new();
+        let mut paused = world.fake().locale(locale).setting("retentionDays", "soon").start();
+        paused.audit(&page());
+    }
 }

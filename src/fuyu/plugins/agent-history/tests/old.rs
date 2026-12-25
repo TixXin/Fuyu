@@ -1,10 +1,16 @@
 mod world;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use agent_history::LIST;
+use fuyu_plugin::Failure;
+use fuyu_plugin::api::{BoxFuture, Caller};
+use fuyu_system_legacy::{FakeLegacy, Home, Legacy, LegacyV1, Settings, Wanted};
 use serde_json::json;
-use world::{NOON, TODAY, World, page, session, sync_now};
+use serde_json::Value;
+use world::{DAY, NOON, TODAY, World, midnight_now, page, session, sync_now};
 
 const SAMPLE: &str = include_str!("samples/old-history.jsonl");
 const OLD_BASE: &str = "C:/Users/demo/.fuyu/plugins-v3/data/@fuyu/agent-history";
@@ -132,4 +138,60 @@ fn existing_v4_records_are_not_overwritten_by_old_import() {
     assert!(texts.iter().any(|t| t == "Newer v4 title"));
     assert!(!texts.iter().any(|t| t == "修复登录页验证码输入框"));
     assert!(texts.iter().any(|t| t == "Refactor the export pipeline"));
+}
+
+struct RefusingLegacy {
+    inner: FakeLegacy,
+    refuse: AtomicBool,
+}
+
+impl Legacy for RefusingLegacy {
+    fn home(&self, caller: Caller, params: ()) -> BoxFuture<'_, Result<Home, Failure>> {
+        self.inner.home(caller, params)
+    }
+
+    fn settings(&self, caller: Caller, wanted: Wanted) -> BoxFuture<'_, Result<Settings, Failure>> {
+        self.inner.settings(caller, wanted)
+    }
+
+    fn adopt_secrets(&self, caller: Caller, params: ()) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        self.inner.adopt_secrets(caller, params)
+    }
+
+    fn adopt_settings(&self, caller: Caller, values: BTreeMap<String, Value>) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        if self.refuse.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(Failure::new("busy", "settings are closing")) });
+        }
+        self.inner.adopt_settings(caller, values)
+    }
+}
+
+#[test]
+fn settings_that_were_not_written_keep_the_imported_history_and_are_carried_next_start() {
+    let world = World::new();
+    let legacy = Arc::new(RefusingLegacy { inner: FakeLegacy::default(), refuse: AtomicBool::new(true) });
+    legacy.inner.set_home("C:/Users/demo/.fuyu");
+    world.fs.put_abs(&format!("{OLD_BASE}/config.json"), r#"{"retentionDays":30}"#);
+    world.fs.put_abs(&format!("{OLD_BASE}/history/2026-11-27.jsonl"), SAMPLE);
+
+    let mut fake = world.fake().serve::<LegacyV1>(legacy.clone()).start();
+    assert!(!fake.plugin().imported);
+    assert!(!fake.wants_afresh());
+    assert!(world.fs.own_text("history/2026-11-27.jsonl").is_some());
+    fake.pass(DAY);
+    midnight_now(&mut fake);
+    assert!(world.fs.own_text("history/2026-11-27.jsonl").is_some());
+
+    let saved = fake.stop();
+    drop(fake);
+    legacy.refuse.store(false, Ordering::SeqCst);
+    let mut fake = world.fake().serve::<LegacyV1>(legacy.clone()).state(saved).start();
+    assert!(fake.plugin().imported);
+    assert_eq!(legacy.inner.carried().get("retentionDays"), Some(&json!(30)));
+    assert!(world.fs.own_text("history/2026-11-27.jsonl").is_some());
+
+    fake.change_settings(BTreeMap::from([("retentionDays".to_owned(), json!(30))]));
+    assert!(world.fs.own_text("history/2026-11-27.jsonl").is_some());
+    fake.change_settings(BTreeMap::from([("retentionDays".to_owned(), json!(7))]));
+    assert!(world.fs.own_text("history/2026-11-27.jsonl").is_none());
 }
