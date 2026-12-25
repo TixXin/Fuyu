@@ -5,6 +5,30 @@ const PREFIXES: &[&str] = &[
 ];
 const MIN_TOKEN: usize = 32;
 const MAX_TOKEN: usize = 512;
+const AFTER_PREFIX: usize = 16;
+const SHORTEST: usize = shortest();
+const IN_A_KEY: [bool; 256] = in_a_key();
+
+const fn shortest() -> usize {
+    let (mut found, mut at) = (MIN_TOKEN, 0);
+    while at < PREFIXES.len() {
+        if PREFIXES[at].len() + AFTER_PREFIX < found {
+            found = PREFIXES[at].len() + AFTER_PREFIX;
+        }
+        at += 1;
+    }
+    found
+}
+
+const fn in_a_key() -> [bool; 256] {
+    let mut table = [false; 256];
+    let mut byte = 0u8;
+    while byte < 128 {
+        table[byte as usize] = byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'=' | b'/' | b'+');
+        byte += 1;
+    }
+    table
+}
 
 pub fn looks_like_secret(text: &str) -> bool {
     let text = text.trim();
@@ -20,7 +44,7 @@ pub fn hidden(text: &str) -> Option<String> {
     }
     let mut shown = String::new();
     let mut done = 0;
-    for piece in text.split(|c: char| !in_a_key(c)) {
+    for piece in long_words(text) {
         let value = match piece.split_once('=') {
             Some((_, value)) if !value.trim_end_matches('=').is_empty() => value,
             _ => piece,
@@ -39,15 +63,30 @@ pub fn hidden(text: &str) -> Option<String> {
     })
 }
 
-fn in_a_key(c: char) -> bool {
-    c.is_ascii_alphanumeric() || "-_.=/+".contains(c)
+fn long_words(text: &str) -> impl Iterator<Item = &str> {
+    let bytes = text.as_bytes();
+    let mut from = 0;
+    std::iter::from_fn(move || {
+        while let Some(start) = bytes.get(from..from + SHORTEST) {
+            if let Some(gap) = start.iter().rposition(|byte| !IN_A_KEY[*byte as usize]) {
+                from += gap + 1;
+                continue;
+            }
+            let rest = &bytes[from + SHORTEST..];
+            let more = rest.iter().position(|byte| !IN_A_KEY[*byte as usize]).unwrap_or(rest.len());
+            let word = from..from + SHORTEST + more;
+            from = word.end + 1;
+            return Some(&text[word]);
+        }
+        None
+    })
 }
 
 fn looks_like_key(text: &str) -> bool {
-    if text.is_empty() || text.len() > MAX_TOKEN || !text.chars().all(in_a_key) {
+    if text.is_empty() || text.len() > MAX_TOKEN || !text.bytes().all(|byte| IN_A_KEY[byte as usize]) {
         return false;
     }
-    let prefixed = PREFIXES.iter().any(|prefix| text.starts_with(prefix) && text.len() >= prefix.len() + 16);
+    let prefixed = PREFIXES.iter().any(|prefix| text.starts_with(prefix) && text.len() >= prefix.len() + AFTER_PREFIX);
     prefixed || is_jwt(text) || is_dotted_key(text) || is_random(text)
 }
 

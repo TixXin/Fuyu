@@ -7,7 +7,7 @@ use fuyu_plugin::{Cx, Failure};
 use fuyu_system_base::pieces::{Text, fields, items};
 use fuyu_system_base::timer::{Pace, Timer, TimerV1};
 use fuyu_system_base::{Bytes, Content};
-use fuyu_system_data::db::{Close, Db, DbV1, Open, Statement};
+use fuyu_system_data::db::{Close, Db, DbV1, Open, Statement, Value as Cell};
 use fuyu_system_data::fs::{At, Contents, Fs, FsV1, Put, Read, Stat, State};
 use fuyu_system_legacy::{Legacy, LegacyV1};
 use serde_json::Value;
@@ -63,20 +63,46 @@ async fn texts(db: &dyn Db, handle: u64, sql: &str) -> Result<Vec<String>, Failu
     Ok(rows.into_iter().filter_map(store::first_text).collect())
 }
 
+async fn long_entries(db: &dyn Db, handle: u64) -> Result<Vec<Item>, Failure> {
+    let sql = "SELECT id, CASE WHEN json_valid(body) THEN json_remove(body, '$.text', '$.html') END, \
+        CASE WHEN json_valid(body) THEN octet_length(json_extract(body, '$.text')) END, \
+        CASE WHEN json_valid(body) THEN octet_length(json_extract(body, '$.html')) END \
+        FROM items WHERE octet_length(body) > 1048576";
+    let mut items = Vec::new();
+    for row in store::rows(db, handle, Statement { sql: sql.to_owned(), params: Vec::new() }).await? {
+        let [Cell::Text(id), Cell::Text(rest), text, html] = row.as_slice() else {
+            return Err(unreadable());
+        };
+        let mut item: Item = serde_json::from_str(rest).map_err(|_| unreadable())?;
+        for (size, side, column) in
+            [(text, &mut item.text, "json_extract(body, '$.text')"), (html, &mut item.html, "json_extract(body, '$.html')")]
+        {
+            if let Cell::Integer(size) = size {
+                *side = Some(store::cell(db, handle, ("items", column), id, size.unsigned_abs()).await?);
+            }
+        }
+        items.push(item);
+    }
+    Ok(items)
+}
+
 async fn from_database(db: &dyn Db, path: String) -> Result<(Vec<Item>, Value), Failure> {
     let request = Open { path, read_only: true, ..Open::default() };
     let handle = db.open(Caller::default(), request).await?.db;
     let schema = texts(db, handle, "SELECT value FROM meta WHERE key = 'schema'").await;
-    let entries = store::entries(db, handle, "SELECT body FROM items ORDER BY copied_at DESC").await;
+    let entries = store::entries(db, handle, "SELECT body FROM items WHERE octet_length(body) <= 1048576 ORDER BY copied_at DESC").await;
     let settings = texts(db, handle, "SELECT value FROM meta WHERE key = 'settings'").await.unwrap_or_default();
+    let long = long_entries(db, handle).await;
     db.close(Caller::default(), Close { db: handle }).await?;
     if schema?.first().map(String::as_str) != Some("1") {
         return Err(unreadable());
     }
-    let (items, broken) = entries?;
+    let (mut items, broken) = entries?;
     if broken > 0 {
         return Err(unreadable());
     }
+    items.extend(long?);
+    items.sort_by_key(|item| std::cmp::Reverse(item.copied_at));
     let settings = settings.first().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default();
     Ok((items, settings))
 }

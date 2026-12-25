@@ -191,6 +191,7 @@ pub fn notice(notice: &Notice, env: &Env) -> Node {
         Notice::Copied => (env.t("notice.copied").to_owned(), Tone::Good),
         Notice::Missing => (env.t("notice.missing").to_owned(), Tone::Warn),
         Notice::NotCopied => (env.t("notice.notCopied").to_owned(), Tone::Warn),
+        Notice::TooLarge => (env.t("notice.tooLarge").to_owned(), Tone::Warn),
         Notice::NotRead => (env.t("notice.notRead").to_owned(), Tone::Warn),
         Notice::NotOpened => (env.t("notice.notOpened").to_owned(), Tone::Warn),
         Notice::TooLong => (env.t("notice.tooLong").to_owned(), Tone::Warn),

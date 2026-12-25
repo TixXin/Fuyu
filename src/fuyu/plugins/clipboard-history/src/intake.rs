@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use fuyu_plugin::Failure;
 use fuyu_plugin::api::Caller;
-use fuyu_system_base::blob::{Blob, Id, MAX_READ, Read, Save};
+use fuyu_system_base::blob::{Blob, Id, Save, each_piece};
+use fuyu_system_base::pieces;
 use fuyu_system_data::fs::{At, Fs};
 use fuyu_system_input::clipboard::{Change, Clipboard, Content, Data, Kind, Read as Reread};
 use sha2::{Digest, Sha256};
@@ -33,30 +34,8 @@ pub fn files_hash(paths: &[String]) -> String {
     hex(digest)
 }
 
-fn utf8_head(mut bytes: Vec<u8>) -> String {
-    if let Err(broken) = std::str::from_utf8(&bytes) {
-        bytes.truncate(broken.valid_up_to());
-    }
-    String::from_utf8(bytes).unwrap_or_default()
-}
-
 async fn size(blob: &dyn Blob, id: u64) -> Result<u64, Failure> {
     blob.size(Caller::default(), Id { id }).await
-}
-
-async fn chunks(blob: &dyn Blob, id: u64, mut each: impl FnMut(&[u8])) -> Result<u64, Failure> {
-    let total = size(blob, id).await?;
-    let mut offset = 0;
-    while offset < total {
-        let request = Read { id, offset, length: Some(MAX_READ) };
-        let bytes = blob.read(Caller::default(), request).await?.0;
-        if bytes.is_empty() {
-            break;
-        }
-        offset += bytes.len() as u64;
-        each(&bytes);
-    }
-    Ok(offset)
 }
 
 struct Text {
@@ -75,14 +54,17 @@ async fn text(data: &Data, limit: usize, blob: &dyn Blob) -> Result<Option<Text>
         Data::Blob(id) => {
             let mut digest = Sha256::new();
             digest.update(b"text:");
-            let mut kept = Vec::new();
-            let bytes = chunks(blob, *id, |chunk| {
+            let room = size(blob, *id).await?.min(limit as u64);
+            let mut kept = pieces::Text::default();
+            let bytes = each_piece(blob, *id, |chunk| {
                 digest.update(chunk);
-                let room = limit.saturating_sub(kept.len());
-                kept.extend_from_slice(&chunk[..chunk.len().min(room)]);
+                let left = usize::try_from(room.saturating_sub(kept.read())).unwrap_or(usize::MAX);
+                if left > 0 {
+                    kept.add(&chunk[..chunk.len().min(left)], room);
+                }
             })
             .await?;
-            Ok(Some(Text { hash: hex(digest), kept: utf8_head(kept), bytes }))
+            Ok(Some(Text { hash: hex(digest), kept: kept.done(), bytes }))
         }
         Data::Path(_) => Ok(None),
     }
@@ -92,9 +74,10 @@ async fn html(data: &Data, limit: usize, blob: &dyn Blob) -> Result<Option<Strin
     match data {
         Data::Inline(html) => Ok(Some(html.clone()).filter(|html| html.len() <= limit)),
         Data::Blob(id) if size(blob, *id).await? <= limit as u64 => {
-            let mut all = Vec::new();
-            chunks(blob, *id, |chunk| all.extend_from_slice(chunk)).await?;
-            Ok(String::from_utf8(all).ok())
+            let total = size(blob, *id).await?;
+            let (mut all, mut whole) = (pieces::Text::default(), false);
+            each_piece(blob, *id, |chunk| whole = all.add(chunk, total) == Some(true)).await?;
+            Ok(whole.then(|| all.done()))
         }
         Data::Blob(_) | Data::Path(_) => Ok(None),
     }
@@ -111,11 +94,12 @@ fn png_size(header: &[u8]) -> Option<(u32, u32)> {
 async fn image(id: u64, blob: &dyn Blob, fs: &dyn Fs) -> Result<Option<Incoming>, Failure> {
     let total = size(blob, id).await?;
     if total > MAX_IMAGE_BYTES {
-        return Ok(None);
+        let why = format!("the picture is {total} bytes, and at most {MAX_IMAGE_BYTES} are kept");
+        return Err(Failure::new(Failure::TOO_LARGE, why));
     }
     let mut digest = Sha256::new();
     let mut header = Vec::new();
-    chunks(blob, id, |chunk| {
+    each_piece(blob, id, |chunk| {
         digest.update(chunk);
         let room = 24usize.saturating_sub(header.len());
         header.extend_from_slice(&chunk[..chunk.len().min(room)]);

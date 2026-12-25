@@ -78,6 +78,7 @@ pub struct Editing {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Notice {
+    TooLarge,
     Copied,
     Missing,
     NotCopied,
@@ -341,8 +342,8 @@ impl History {
             }
             Ok(None) => self.done_with(taken.seq),
             Err(failure) => {
-                eprintln!("a copy could not be read: {}", failure.code);
-                self.screen.notice = Some(Notice::NotRead);
+                eprintln!("a copy could not be read: {failure}");
+                self.screen.notice = Some(if failure.is(Failure::TOO_LARGE) { Notice::TooLarge } else { Notice::NotRead });
                 self.done_with(taken.seq);
             }
         }

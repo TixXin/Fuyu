@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use fuyu_contracts_clipboard::{
@@ -7,8 +8,9 @@ use fuyu_contracts_clipboard::{
 };
 use fuyu_plugin::api::{BoxFuture, Caller};
 use fuyu_plugin::{Failure, Handle};
-use fuyu_system_data::db::{Db, Value};
-use fuyu_system_data::fs::{Fs, Stat, State};
+use fuyu_system_data::db::Db;
+use fuyu_system_base::Content as Piece;
+use fuyu_system_data::fs::{At, Fs, Put, Remove, Stat, State};
 use fuyu_system_input::clipboard::{Clipboard, Content, Data, Write};
 
 use crate::book::{Book, Shared, lock};
@@ -17,6 +19,9 @@ use crate::find::{Query, select};
 use crate::item::Item;
 use crate::missing::is_remote_path;
 use crate::{Act, intake, store};
+
+pub const HANDED: &str = "handed";
+const MOST_INLINE: usize = 512 << 10;
 
 #[derive(Clone)]
 pub struct Services {
@@ -46,18 +51,7 @@ pub async fn whole(book: &Shared, db: &dyn Db, id: &str) -> Result<(Item, Option
     if item.long {
         let side = match (waiting, handle) {
             (Some(side), _) => side,
-            (None, Some(handle)) => {
-                let statement = fuyu_system_data::db::Statement {
-                    sql: "SELECT text, html FROM texts WHERE id = ?1".to_owned(),
-                    params: vec![Value::Text(id.to_owned())],
-                };
-                let row = store::rows(db, handle, statement).await?.into_iter().next();
-                let mut cells = row.ok_or_else(missing)?.into_iter().map(|cell| match cell {
-                    Value::Text(text) => Some(text),
-                    _ => None,
-                });
-                (cells.next().flatten(), cells.next().flatten())
-            }
+            (None, Some(handle)) => store::side(db, handle, id).await?.ok_or_else(missing)?,
             (None, None) => return Err(Failure::new(Failure::NOT_READY, "the history file is not open")),
         };
         text = side.0.or(text);
@@ -92,6 +86,54 @@ async fn all_gone(fs: &dyn Fs, paths: &[String]) -> bool {
     let request = Stat { paths: paths.to_vec() };
     let states = fs.stat(Caller::default(), request).await.unwrap_or_default();
     !states.is_empty() && states.iter().all(|status| status.state == State::Missing)
+}
+
+async fn put_long(fs: &dyn Fs, path: &str, text: &str) -> Result<(), Failure> {
+    for (n, piece) in store::pieces(text).enumerate() {
+        let put = Put { path: path.to_owned(), content: Piece::Text(piece.to_owned()) };
+        match n {
+            0 => fs.write(Caller::default(), put).await?,
+            _ => fs.append(Caller::default(), put).await?,
+        }
+    }
+    Ok(())
+}
+
+async fn hand_over(book: &Shared, services: &Services, mut content: Content, unrecorded: bool, private: bool) -> Result<(), Failure> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let inline = |data: &Option<Data>| if let Some(Data::Inline(text)) = data { text.len() } else { 0 };
+    let is_long = inline(&content.text) + inline(&content.html) > MOST_INLINE;
+    if is_long && private {
+        return Err(Failure::new(Failure::TOO_LARGE, "a long private text is not written to a file"));
+    }
+    if !is_long {
+        return services.clipboard.write(Caller::default(), Write { content, unrecorded }).await;
+    }
+    let data_dir = lock(book).data_dir.clone();
+    let fs = &*services.fs;
+    fs.create_dir(Caller::default(), At { path: HANDED.to_owned() }).await?;
+    let mut files = Vec::new();
+    let mut done = Ok(());
+    for (data, ending) in [(&mut content.text, "txt"), (&mut content.html, "html")] {
+        if let Some(Data::Inline(text)) = data
+            && done.is_ok()
+        {
+            let path = format!("{HANDED}/{}.{ending}", NEXT.fetch_add(1, Ordering::Relaxed));
+            done = put_long(fs, &path, text).await;
+            *data = Some(Data::Path(full_path(&data_dir, &path)));
+            files.push(path);
+        }
+    }
+    if done.is_ok() {
+        done = services.clipboard.write(Caller::default(), Write { content, unrecorded }).await;
+    }
+    for path in files {
+        let request = Remove { path, recursive: false, permanent: true };
+        if let Err(failure) = fs.remove(Caller::default(), request).await {
+            eprintln!("a long text was not cleared away: {}", failure.code);
+        }
+    }
+    done
 }
 
 pub async fn copy_out(
@@ -139,8 +181,7 @@ pub async fn copy_out(
             }
         }
     };
-    let request = Write { content, unrecorded };
-    services.clipboard.write(Caller::default(), request).await?;
+    hand_over(&book, &services, content, unrecorded, item.private).await?;
     lock(&book).note_copied(&id, at);
     Ok(())
 }

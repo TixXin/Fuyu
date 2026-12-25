@@ -67,6 +67,7 @@ pub struct Book {
     pub undo: Option<(i64, Vec<Item>)>,
     pub writes: Writes,
     pub writing: usize,
+    pub piecing: bool,
 }
 
 fn item_files(item: &Item) -> impl Iterator<Item = &String> {
