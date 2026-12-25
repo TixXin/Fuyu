@@ -147,7 +147,9 @@ fn full_screen_on_its_screen_takes_it_away_whole_and_brings_it_back(cx: &mut Tes
 
 #[gpui::test]
 fn full_screen_elsewhere_only_keeps_it_from_opening_by_itself(cx: &mut TestAppContext) {
-    let mut bench = bench(cx);
+    let mut settings = IslandSettings::default();
+    settings.scenes.quiet_in_fullscreen = true;
+    let mut bench = bench_with(cx, settings);
     fill(&mut bench, false, true);
     assert_eq!(bench.face(), Face::Bar);
     bench.move_to(BAR);

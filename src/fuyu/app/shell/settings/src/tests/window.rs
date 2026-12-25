@@ -200,7 +200,7 @@ fn a_plugin_that_failed_is_named_on_the_overview(cx: &mut TestAppContext) {
 #[gpui::test]
 fn searching_finds_either_language_and_enter_goes_there(cx: &mut TestAppContext) {
     let (_, shown, cx) = show(cx, Target::Overview, 980.0);
-    cx.simulate_keystrokes("ctrl-f");
+    cx.simulate_keystrokes("secondary-f");
     cx.simulate_input("翻页箭头");
     wait(cx);
     assert!(has(cx, "Page arrows beside the panel"));
@@ -213,7 +213,7 @@ fn searching_finds_either_language_and_enter_goes_there(cx: &mut TestAppContext)
 #[gpui::test]
 fn the_arrow_walks_through_what_was_found_and_enter_goes_there(cx: &mut TestAppContext) {
     let (_, shown, cx) = show(cx, Target::Overview, 980.0);
-    cx.simulate_keystrokes("ctrl-k");
+    cx.simulate_keystrokes("secondary-k");
     cx.simulate_input("page arrows");
     cx.simulate_keystrokes("backspace down enter");
     cx.run_until_parked();
@@ -255,7 +255,7 @@ async fn the_place_is_kept_when_the_window_closes_and_when_the_program_ends(
 #[gpui::test]
 fn escape_leaves_the_search_first_and_then_closes(cx: &mut TestAppContext) {
     let (_, shown, cx) = show(cx, Target::Overview, 980.0);
-    cx.simulate_keystrokes("ctrl-f");
+    cx.simulate_keystrokes("secondary-f");
     cx.simulate_input("tuck");
     wait(cx);
     cx.simulate_keystrokes("escape");

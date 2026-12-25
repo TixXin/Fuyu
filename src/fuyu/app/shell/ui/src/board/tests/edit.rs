@@ -25,9 +25,9 @@ fn everything_the_mouse_does_can_be_done_from_the_keyboard(cx: &mut TestAppConte
         (bench.order(), bench.here()),
         ("ac".into(), Some("a".into()))
     );
-    bench.keys("ctrl-z");
+    bench.keys("secondary-z");
     assert_eq!(bench.order(), "bac");
-    bench.keys("ctrl-z ctrl-z ctrl-z");
+    bench.keys("secondary-z secondary-z secondary-z");
     assert_eq!((bench.order(), bench.sizes()), ("abc".into(), "mmm".into()));
     bench.keys("escape");
     assert!(!bench.ask(|board, _| board.is_editing()));
@@ -58,7 +58,7 @@ fn enter_opens_the_menu_of_the_widget_the_arrows_are_on(cx: &mut TestAppContext)
 fn every_change_is_handed_out_to_be_saved(cx: &mut TestAppContext) {
     let mut bench = bench(cx, THREE);
     bench.edit();
-    bench.keys("space delete ctrl-z");
+    bench.keys("space delete secondary-z");
     let saved = bench.saved();
     assert_eq!(saved.len(), 3);
     let last = bench.ask(|board, _| board.layout().clone());

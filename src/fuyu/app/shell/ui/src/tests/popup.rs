@@ -204,6 +204,16 @@ fn leaving_to_paste_hides_it_unless_it_is_pinned(cx: &mut TestAppContext) {
     bench.ask(Popup::press);
     bench.ask(|popup, cx| popup.leave(cx).detach());
     assert!(!bench.open());
+    let mut pinned = self::bench(Some((40, 60)), cx);
+    pinned.ask(Popup::press);
+    pinned.ask(|popup, cx| popup.leave(cx).detach());
+    assert!(pinned.open());
+}
+
+#[cfg(windows)]
+#[gpui::test]
+fn pressing_the_pin_keeps_it_open_when_leaving_to_paste(cx: &mut TestAppContext) {
+    let mut bench = bench(None, cx);
     bench.ask(Popup::press);
     bench.ask(|popup, cx| popup.pin(true, cx));
     bench.ask(|popup, cx| popup.leave(cx).detach());
