@@ -24,7 +24,7 @@ const fn known(needles: &'static [&'static str], names: [&'static str; 2], title
 
 pub const KNOWN: &[Known] = &[
     known(
-        &["xtmusic", "fnmusic", "feiniumusic", "feiniu-music", "fnnas-music", "feiniu", "飞牛音乐"],
+        &["xtmusic", "fnmusic", "feiniumusic", "feiniu-music", "fnnas-music", "飞牛音乐"],
         ["飞牛音乐", "飞牛音乐"],
         &["飞牛音乐", "xtMusic", "FnMusic", "FeiNiuMusic", "飞牛私有云音乐"],
         WEB,
@@ -40,7 +40,7 @@ pub const KNOWN: &[Known] = &[
     known(&["roon", "roonappliance"], ["Roon", "Roon"], &["Roon"], APP),
     known(&["audirvana"], ["Audirvana", "Audirvana"], &["Audirvana", "Audirvāna"], APP),
     known(
-        &["netease", "cloudmusic", "163music"],
+        &["163music", "cloudmusic", "neteasemusic", "netease-cloud-music"],
         ["网易云音乐", "NetEase Cloud Music"],
         &["网易云音乐", "NetEase Cloud Music", "CloudMusic"],
         WEB,

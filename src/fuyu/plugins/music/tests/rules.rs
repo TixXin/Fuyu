@@ -28,6 +28,9 @@ fn players_are_named_from_their_windows_and_mac_identifiers() {
         ("com.colliderli.iina", "IINA"),
         ("cloudmusic.exe", "网易云音乐"),
         ("com.netease.163music", "网易云音乐"),
+        ("NeteaseMusic", "网易云音乐"),
+        ("netease-cloud-music", "网易云音乐"),
+        ("com.feiniu.music", "飞牛音乐"),
         ("QQMusic.exe", "QQ音乐"),
         ("com.tencent.QQMusicMac", "QQ音乐"),
         ("KuGou.exe", "酷狗音乐"),
@@ -86,6 +89,24 @@ fn a_word_inside_another_name_is_not_a_player() {
     }
     assert!(!is_browser("Archiver.exe"));
     assert!(is_browser("org.chromium.Chromium") && is_browser("msedge.exe") && is_browser("com.google.Chrome"));
+}
+
+#[test]
+fn other_programs_of_a_company_that_makes_a_player_are_no_player() {
+    let others = [
+        "com.netease.uuremote",
+        r"C:\Program Files\Netease\UURemote\UURemote.exe",
+        "com.netease.macmail",
+        "com.netease.meeting",
+        "com.netease.cc",
+        "com.feiniu.photos",
+    ];
+    for id in others {
+        assert_eq!(recognize(id, "", &[]), None, "{id}");
+        assert!(!["网易云音乐", "飞牛音乐"].contains(&name(id, &[], "zh-CN").as_str()), "{id}");
+    }
+    let heard = [sounding("com.netease.uuremote", 7, true)];
+    assert!(sort_out(&heard, &[window("UU远程", 7, "UU远程")], &[]).players.is_empty());
 }
 
 #[test]
