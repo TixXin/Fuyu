@@ -4,6 +4,8 @@ import { APP_DIR, NEXT_DIR, RUST_WORKSPACES, workspaceMembers } from "./rust-roo
 import { parseToml } from "./toml.mjs";
 
 const DEPENDENCY_TABLES = ["dependencies", "dev-dependencies", "build-dependencies"];
+export const CLI_DIR = `${NEXT_DIR}/sdk/cli`;
+export const COMPARED = { [`${APP_DIR}/fuyu/src/places.rs`]: CLI_DIR, [`${APP_DIR}/kernel/src/home.rs`]: CLI_DIR };
 
 export function readManifest(root, file) {
   let text;
@@ -78,6 +80,7 @@ export function affectedPackages(files, packages) {
     else {
       const owner = ownerOf(packages, file);
       if (owner) hit.add(owner.dir);
+      if (COMPARED[file]) hit.add(COMPARED[file]);
     }
   }
   for (let grew = true; grew; ) {

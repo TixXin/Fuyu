@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { affectedPackages, namesOf, nextPackages, nextRuns } from "../../../scripts/check/cargo-manifest.mjs";
+import { fileURLToPath } from "node:url";
+import { affectedPackages, COMPARED, namesOf, nextPackages, nextRuns } from "../../../scripts/check/cargo-manifest.mjs";
 
 function tree(files) {
   const root = mkdtempSync(path.join(tmpdir(), "cargo-manifest-"));
@@ -40,5 +41,16 @@ test("a change to a shared package reaches everything that builds on it, in both
     assert.deepEqual(nextRuns(["src/fuyu/plugins/todos/README.md", "src/desktop/tauri/src/lib.rs"], root), []);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a file of the app that a test elsewhere reads brings that test along", () => {
+  const root = fileURLToPath(new URL("../../..", import.meta.url));
+  const reader = readFileSync(path.join(root, "src/fuyu/sdk/cli/src/local_api/find.rs"), "utf8");
+  const read = [...reader.matchAll(/app\.join\("([^"]+)"\)/g)].map(([, file]) => `src/fuyu/app/${file}`);
+  assert.deepEqual(Object.keys(COMPARED).sort(), read.sort());
+  for (const file of read) {
+    readFileSync(path.join(root, file));
+    assert.ok(namesOf(affectedPackages([file], nextPackages(root)), "next").includes("fuyu-command"), file);
   }
 });

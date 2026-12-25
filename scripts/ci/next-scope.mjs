@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { affectedPackages, nextPackages, packageField } from "../check/cargo-manifest.mjs";
+import { affectedPackages, CLI_DIR, COMPARED, nextPackages, packageField } from "../check/cargo-manifest.mjs";
 import { APP_DIR, NEXT_DIR } from "../check/rust-roots.mjs";
 
 const TOOLCHAIN = (file) => file === "rust-toolchain.toml" || file.startsWith(".cargo/");
 const MAC_ONLY = /\/mac\.rs$|\/mac\//;
-const MAC_PREFIXES = [`${NEXT_DIR}/sdk/cli/`, `${APP_DIR}/kit/`, `${APP_DIR}/render/`];
+const MAC_PREFIXES = [`${CLI_DIR}/`, `${APP_DIR}/kit/`, `${APP_DIR}/render/`];
 
 const NOTHING = { next: false, nextCompile: false, nextApp: false, nextAppMacos: false, nextCli: false, nextPlugins: "", nextPublish: "" };
 
@@ -31,7 +31,7 @@ export function classifyNextScope(files, { full = false, root = process.cwd(), e
     nextCompile,
     nextApp: toolchain || under(`${APP_DIR}/`) || under(`${NEXT_DIR}/sdk/`),
     nextAppMacos: toolchain || changed.some((file) => MAC_ONLY.test(file) || MAC_PREFIXES.some((prefix) => file.startsWith(prefix))),
-    nextCli: toolchain || under(`${NEXT_DIR}/sdk/cli/`),
+    nextCli: toolchain || under(`${CLI_DIR}/`) || changed.some((file) => COMPARED[file] === CLI_DIR),
     nextPlugins: picks(affectedPackages(changed, all).filter(isPlugin)),
     nextPublish: under(`${NEXT_DIR}/sdk/`) ? picks(all.filter(isPublished)) : "",
   };
