@@ -241,3 +241,105 @@ fn written_at(at: &ZonedDateTime) -> Option<DateTime> {
     )
     .ok()
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+
+    use app_system_base::test_dir::TestDir;
+    use zip::ZipArchive;
+
+    use super::*;
+
+    struct Breaks(Vec<u8>);
+
+    impl Read for Breaks {
+        fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+            if self.0.is_empty() {
+                return Err(io::Error::other("the drive went away"));
+            }
+            let length = into.len().min(self.0.len());
+            for (into, byte) in into.iter_mut().zip(self.0.drain(..length)) {
+                *into = byte;
+            }
+            Ok(length)
+        }
+    }
+
+    fn noise() -> Vec<u8> {
+        let mut state = 1u64;
+        let next = || {
+            state = state.wrapping_mul(6_364_136_223_846_793_005) + 1;
+            (state >> 40) as u8
+        };
+        std::iter::repeat_with(next).take(300_000).collect()
+    }
+
+    #[test]
+    fn a_file_that_breaks_off_halfway_is_left_out_whole() {
+        let dir = TestDir::new("archive-breaks");
+        let to = dir.join("all.zip");
+        let file = File::options()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&to)
+            .unwrap();
+        let some = dir.join("some");
+        fs::write(&some, noise()).unwrap();
+        let mut telling = Telling {
+            send: |_| Ok(()),
+            now: Progress {
+                of_files: 5,
+                of_bytes: 1_500_000,
+                ..Progress::default()
+            },
+            left_out: LeftOut::default(),
+            told: Instant::now(),
+        };
+        let mut zip = Zip {
+            writer: ZipWriter::new(&file),
+            file: &file,
+            to: &to,
+        };
+        for (name, whole) in [
+            ("broken 1", false),
+            ("one", true),
+            ("broken 2", false),
+            ("two", true),
+            ("broken 3", false),
+        ] {
+            let item = Item {
+                path: some.clone(),
+                name: name.into(),
+                found: some.metadata().unwrap(),
+            };
+            let go = AtomicBool::new(false);
+            let added = if whole {
+                zip.add(
+                    File::open(&some).unwrap(),
+                    &item,
+                    u64::MAX,
+                    &go,
+                    &mut telling,
+                )
+            } else {
+                zip.add(Breaks(noise()), &item, u64::MAX, &go, &mut telling)
+            };
+            assert_eq!(added.unwrap(), whole, "{name}");
+        }
+        zip.finish().unwrap();
+        assert_eq!(telling.left_out.names, ["broken 1", "broken 2", "broken 3"]);
+        assert_eq!((telling.now.of_files, telling.now.bytes), (2, 600_000));
+        let mut zip = ZipArchive::new(File::open(&to).unwrap()).unwrap();
+        assert_eq!(zip.len(), 2);
+        for name in ["one", "two"] {
+            let mut content = Vec::new();
+            zip.by_name(name)
+                .unwrap()
+                .read_to_end(&mut content)
+                .unwrap();
+            assert_eq!(content, noise());
+        }
+    }
+}
