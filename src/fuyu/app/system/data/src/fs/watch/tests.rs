@@ -240,3 +240,38 @@ fn watches_that_cannot_be_kept_are_refused_and_stopping_a_plugin_ends_them() {
     assert!(fs.watches().is_empty());
     drop(flows);
 }
+
+#[test]
+fn a_folder_that_grew_too_large_is_not_told_as_files_going_away() {
+    let dir = TestDir::new("watch-grown");
+    let make = |name: &str| fs::write(dir.join(name), name).unwrap();
+    make("x");
+    make("y");
+    let mut target = Target::of(dir.path(), false).unwrap();
+    target.most = 2;
+    let heard = Heard::default();
+    let mut listener = Listener {
+        asked: "folder".into(),
+        seen: target.scan().unwrap(),
+        target,
+        cost: Duration::ZERO,
+        out: heard.out(),
+    };
+    for name in ["a", "b", "c", "d"] {
+        make(name);
+    }
+    assert!(listener.look());
+    assert!(heard.take().is_empty());
+    for name in ["b", "c", "d", "x"] {
+        fs::remove_file(dir.join(name)).unwrap();
+    }
+    assert!(listener.look());
+    let mut told = Told::default();
+    told.take(&heard);
+    told.changes.sort_by(|one, two| one.0.cmp(&two.0));
+    let expected = [
+        ("folder/a".to_owned(), ChangeKind::Created, false),
+        ("folder/x".to_owned(), ChangeKind::Removed, false),
+    ];
+    assert_eq!(told.changes, expected);
+}

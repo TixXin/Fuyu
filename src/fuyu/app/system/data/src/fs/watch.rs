@@ -27,6 +27,7 @@ use super::{
 const MERGE: Duration = Duration::from_millis(100);
 pub(super) const SWEEP: Duration = Duration::from_secs(5);
 const MAX_WATCHED: usize = 50_000;
+const MAX_GROWN: usize = 4 * MAX_WATCHED;
 const MAX_TOLD: usize = 1_000;
 
 pub(super) enum Woke {
@@ -54,6 +55,7 @@ struct Target {
     root: PathBuf,
     only: Option<OsString>,
     recursive: bool,
+    most: usize,
 }
 
 impl Target {
@@ -63,6 +65,7 @@ impl Target {
                 root: path.to_owned(),
                 only: None,
                 recursive,
+                most: MAX_WATCHED,
             });
         }
         match (path.parent(), path.file_name()) {
@@ -70,6 +73,7 @@ impl Target {
                 root: parent.to_owned(),
                 only: Some(name.to_owned()),
                 recursive: false,
+                most: MAX_WATCHED,
             }),
             _ => Err(Error::not_found(format!(
                 "{} has no folder to watch",
@@ -107,7 +111,7 @@ impl Target {
                     folders.push(relative.clone());
                 }
                 seen.insert(relative, stamp(&found));
-                if seen.len() > MAX_WATCHED {
+                if seen.len() > self.most {
                     return Ok(seen);
                 }
             }
@@ -171,6 +175,7 @@ impl Listener {
         let scanned = self.target.scan();
         self.cost = began.elapsed();
         let (after, gone) = match scanned {
+            Ok(after) if after.len() > self.target.most => return true,
             Ok(after) => (after, false),
             Err(error) if error.kind() == io::ErrorKind::NotFound => (Seen::new(), true),
             Err(_) => return true,
@@ -283,7 +288,7 @@ impl Fs {
             .places
             .follow(owner, &request.path, Touch::Read)?
             .path;
-        let target = Target::of(&path, request.recursive)?;
+        let mut target = Target::of(&path, request.recursive)?;
         let ears = Ears::open(&target.root, target.recursive, stop);
         let failed = |error: io::Error| place::failed(&target.root, &error);
         let seen = target.scan().map_err(failed)?;
@@ -293,6 +298,7 @@ impl Fs {
                 target.root.display()
             )));
         }
+        target.most = MAX_GROWN;
         let listener = Listener {
             target,
             asked: to_slash(&from_slash(&request.path)),
