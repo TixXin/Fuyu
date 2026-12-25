@@ -18,6 +18,8 @@ pub fn shown(path: &Path) -> String {
 pub fn place(from: &Path, to: &Path) -> io::Result<()> {
     let bytes = fs::read(from)?;
     if fs::read(to).is_ok_and(|there| there == bytes) {
+        #[cfg(target_os = "macos")]
+        crate::mac::make_executable(to)?;
         return Ok(());
     }
     if let Some(folder) = to.parent() {
@@ -25,6 +27,8 @@ pub fn place(from: &Path, to: &Path) -> io::Result<()> {
     }
     let fresh = to.with_extension("new");
     fs::copy(from, &fresh)?;
+    #[cfg(target_os = "macos")]
+    crate::mac::make_executable(&fresh)?;
     let old = to.with_extension("old");
     let _ = fs::remove_file(&old);
     if to.exists() {

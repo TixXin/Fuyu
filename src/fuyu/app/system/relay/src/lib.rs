@@ -1,4 +1,6 @@
 mod gate;
+#[cfg(target_os = "macos")]
+mod mac;
 mod program;
 mod service;
 mod state;
