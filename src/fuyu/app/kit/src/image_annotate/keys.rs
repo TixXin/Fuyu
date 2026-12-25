@@ -36,5 +36,6 @@ pub(crate) fn both() -> String {
 }
 
 pub(crate) fn of_button(stroke: &str) -> String {
-    if cfg!(target_os = "macos") { Keys::in_window(&stroke.replace('-', "+")).shown().to_string() } else { stroke.to_uppercase() }
+    let keys = Keys::in_window(&stroke.replace('-', "+"));
+    if cfg!(target_os = "macos") { keys.shown().to_string() } else { keys.caps().join("+") }
 }

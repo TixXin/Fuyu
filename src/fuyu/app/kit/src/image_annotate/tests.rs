@@ -454,7 +454,8 @@ fn every_way_to_step_back_and_forth_still_works_and_plain_letters_do_not() {
 fn a_key_a_plugin_gives_its_button_is_written_the_way_it_is_pressed() {
     let written = super::keys::of_button;
     assert_eq!(written("t"), "T");
-    assert_eq!(written("ctrl-s"), if cfg!(target_os = "macos") { "⌘S" } else { "CTRL-S" });
+    assert_eq!(written("ctrl-s"), if cfg!(target_os = "macos") { "⌘S" } else { "Ctrl+S" });
+    assert_eq!(written("escape"), "Esc");
 }
 
 struct Lent(Vec<u8>);
