@@ -419,7 +419,10 @@ fn every_surface_passes_the_shared_checks_from_empty_to_full() {
         fake.act(&page(), UserAct { action: Action::of(&Act::ToggleAddBreak), ..UserAct::default() });
         audit(&mut fake);
         for n in 0..8 {
-            fake.type_into(&page(), BREAK_NAME_INPUT, &format!("{n} {}", "长".repeat(40)));
+            if !fake.plugin().draft.open {
+                fake.act(&page(), UserAct { action: Action::of(&Act::ToggleAddBreak), ..UserAct::default() });
+            }
+            fake.type_into(&page(), BREAK_NAME_INPUT, &format!("{n} {}", (if locale.starts_with("zh") { "长" } else { "w" }).repeat(40)));
             fake.type_into(&page(), BREAK_MINUTES_INPUT, "480");
             fake.act(&page(), UserAct { action: Action::of(&Act::SaveBreak), ..UserAct::default() });
         }

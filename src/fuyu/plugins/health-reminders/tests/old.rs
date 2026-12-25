@@ -1,14 +1,19 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use fuyu_plugin::Failure;
+use fuyu_plugin::api::{BoxFuture, Caller};
 
 use fuyu_plugin::fake::Fake;
 use fuyu_system_base::timer::{FakeTimer, TimerV1};
 use fuyu_system_data::fs::{FakeFs, FsV1};
-use fuyu_system_legacy::{FakeLegacy, LegacyV1};
+use fuyu_system_legacy::{FakeLegacy, Home, Legacy, LegacyV1, Settings, Wanted};
 use fuyu_system_machine::power::{FakePower, PowerV1};
 use health_reminders::HealthReminders;
 use health_reminders::model::{DAY_MS, MIN_MS, date_key_from_day, local_day};
 use health_reminders::old::BREAKS_KEY;
-use serde_json::json;
+use serde_json::{Value, json};
 
 const CARGO: &str = include_str!("../Cargo.toml");
 const OLD_HOME: &str = "C:/Users/me/AppData/Roaming/com.tixxin.fuyu";
@@ -205,4 +210,63 @@ fn clean_machine_and_yesterday_old_state_handle_gracefully() {
     assert!(fake_old.plugin().imported);
     assert_eq!(fake_old.plugin().cups_today, 0);
     assert_eq!(fake_old.plugin().stands_today, 0);
+}
+
+struct RefusingLegacy {
+    inner: FakeLegacy,
+    refuse: AtomicBool,
+}
+
+impl Legacy for RefusingLegacy {
+    fn home(&self, caller: Caller, params: ()) -> BoxFuture<'_, Result<Home, Failure>> {
+        self.inner.home(caller, params)
+    }
+
+    fn settings(&self, caller: Caller, wanted: Wanted) -> BoxFuture<'_, Result<Settings, Failure>> {
+        self.inner.settings(caller, wanted)
+    }
+
+    fn adopt_secrets(&self, caller: Caller, params: ()) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        self.inner.adopt_secrets(caller, params)
+    }
+
+    fn adopt_settings(&self, caller: Caller, values: BTreeMap<String, Value>) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        if self.refuse.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(Failure::new("busy", "settings are closing")) });
+        }
+        self.inner.adopt_settings(caller, values)
+    }
+}
+
+#[test]
+fn refused_settings_are_not_counted_as_imported() {
+    let legacy = Arc::new(RefusingLegacy { inner: FakeLegacy::default(), refuse: AtomicBool::new(true) });
+    legacy.inner.set_home(OLD_HOME);
+    let fs = Arc::new(FakeFs::default());
+    fs.put(&format!("{OLD_HOME}/{OLD_CONFIG}"), json!({ "sedentary": { "intervalMinutes": 50 } }).to_string());
+    let start = || {
+        Fake::<HealthReminders>::new()
+            .manifest(CARGO)
+            .at(NOW)
+            .serve::<TimerV1>(Arc::new(FakeTimer::default()))
+            .serve::<PowerV1>(Arc::new(FakePower::default()))
+            .serve::<FsV1>(fs.clone())
+            .serve::<LegacyV1>(legacy.clone())
+            .start()
+    };
+    assert!(!start().plugin().imported);
+
+    legacy.refuse.store(false, Ordering::SeqCst);
+    assert!(start().plugin().imported);
+    assert_eq!(legacy.inner.carried().get("sedentaryIntervalMinutes"), Some(&json!(50)));
+}
+
+#[test]
+fn old_breaks_beyond_eight_are_left_behind() {
+    let world = ImportWorld::new();
+    let items: Vec<Value> = (0..12).map(|n| json!({ "id": format!("b{n}"), "name": format!("Break {n}"), "minutes": 30 })).collect();
+    world.legacy.put(BREAKS_KEY, &json!({ "enabled": true, "items": items }).to_string());
+    let fake = world.start();
+    assert!(fake.plugin().imported);
+    assert_eq!(fake.plugin().custom_breaks.len(), 8);
 }
