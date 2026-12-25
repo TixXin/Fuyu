@@ -115,7 +115,7 @@ impl Rig {
         self.island.update(cx, |island, _, _| island.is_open()).expect("the island window is there")
     }
 
-    fn told(&self, cx: &mut TestAppContext, news: News) {
+    pub fn told(&self, cx: &mut TestAppContext, news: News) {
         self.teller.news(news);
         cx.run_until_parked();
     }
@@ -263,7 +263,7 @@ fn trying_again_reads_a_plugin_that_could_not_be_read(cx: &mut TestAppContext) {
     rig.close(cx);
 }
 
-fn searching() -> fake::Act {
+pub fn searching() -> fake::Act {
     Box::new(|message, out| {
         match message {
             Inbound::Start(start) => out.done(start.id, json!({ "serves": [] })),
