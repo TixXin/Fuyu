@@ -168,7 +168,7 @@ const MAC_TO_VIRTUAL: [(u16, u32); 69] = [
     (125, 0x28),
 ];
 
-const MAC_ARROWS: [(u16, u32); 3] = [(123, 0x25), (124, 0x27), (70, KEY_PRINT_SCREEN)];
+const MAC_ARROWS: [(u16, u32); 2] = [(123, 0x25), (124, 0x27)];
 
 type Handlers = Arc<Mutex<HashMap<u32, (u64, OnPress)>>>;
 
@@ -560,6 +560,14 @@ mod tests {
         assert_eq!(
             record_step(123, NSEventModifierFlags::Option),
             RecordStep::Recorded(Accelerator::parse("Alt+Left").unwrap())
+        );
+        assert_eq!(
+            record_step(70, NSEventModifierFlags::empty()),
+            RecordStep::Ignore
+        );
+        assert_eq!(
+            record_step(70, NSEventModifierFlags::Command),
+            RecordStep::Ignore
         );
     }
 }
