@@ -2,11 +2,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use fuyu_plugin::api::Caller;
-use fuyu_system_base::timer::{Timer, Wait};
-use fuyu_system_desktop::windows::{Window, Windows};
-use fuyu_system_sound::media_session::{MediaSession, Sounding};
+use fuyu_system_base::timer::Wait;
+use fuyu_system_desktop::windows::Window;
+use fuyu_system_sound::media_session::Sounding;
 
 use crate::players::{Custom, Match, file_name, is_browser, recognize};
+use crate::uses::{MediaSession, Timer, Windows};
 
 const SYSTEM: &[&str] = &[
     "explorer.exe",

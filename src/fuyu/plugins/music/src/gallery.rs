@@ -1,9 +1,8 @@
 use fuyu_plugin::Cx;
-use fuyu_system_base::timer::TimerV1;
-use fuyu_system_sound::media_session::MediaSessionV1;
 
 use crate::Act;
 use crate::cover::{DRAWN_MS, fetch, release};
+use crate::uses::{SessionCalls, TimerCalls};
 
 const MOST: usize = 12;
 
@@ -33,7 +32,7 @@ impl Gallery {
             }
             self.asked.push(key.clone());
             let key = key.clone();
-            cx.run(fetch(cx.service::<MediaSessionV1>(), cx.service::<TimerV1>(), id.clone()), move |blob| Act::Pictured(key, blob));
+            cx.run(fetch(cx.service::<SessionCalls>(), cx.service::<TimerCalls>(), id.clone()), move |blob| Act::Pictured(key, blob));
         }
     }
 

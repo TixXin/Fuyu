@@ -80,6 +80,15 @@ fn since(now: &Now) -> u64 {
     u64::try_from(now.place.at_ms).unwrap_or_default().saturating_sub(walked as u64)
 }
 
+pub fn amount(now: &Now, song: &Song, playing: bool, env: &Env) -> Amount {
+    if playing {
+        let from = since(now);
+        return Amount::Span { from, until: from + (song.duration_ms as f64 / now.place.rate) as u64 };
+    }
+    let position = now.place.at(i64::try_from(env.now_ms()).unwrap_or(i64::MAX), playing, song.duration_ms);
+    Amount::Value(position as f64 / song.duration_ms as f64)
+}
+
 fn place(music: &Music, song: &Song, playing: bool, env: &Env) -> Vec<Node> {
     let now = &music.now;
     let position = now.place.at(i64::try_from(env.now_ms()).unwrap_or(i64::MAX), playing, song.duration_ms);
@@ -96,14 +105,8 @@ fn place(music: &Music, song: &Song, playing: bool, env: &Env) -> Vec<Node> {
     }
     let total = time_text(Clock::Held(song.duration_ms)).size(Size::S).tone(Tone::Dim);
     if !now.can.seek {
-        let amount = if playing {
-            let from = since(now);
-            Amount::Span { from, until: from + (song.duration_ms as f64 / now.place.rate) as u64 }
-        } else {
-            Amount::Value(position as f64 / song.duration_ms as f64)
-        };
         let ends = row([walked.unwrap_or_else(|| text("").into()), total.into()]).align(Align::Between);
-        return vec![column([Node::from(progress(env.t("place.name"), amount)), ends.into()]).gap(Size::Xs).into()];
+        return vec![column([Node::from(progress(env.t("place.name"), amount(now, song, playing, env))), ends.into()]).gap(Size::Xs).into()];
     }
     let notch = if env.setting::<bool>("musicWheelReverse") { NOTCH_MS } else { -NOTCH_MS };
     let (from, at) = if playing { (now.place.position_ms, u64::try_from(now.place.at_ms).unwrap_or_default()) } else { (position, 0) };

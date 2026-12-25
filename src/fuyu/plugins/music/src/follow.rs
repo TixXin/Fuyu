@@ -1,9 +1,9 @@
+use fuyu_contracts_island::Stay;
 use fuyu_contracts_media::media::{MediaV1, Now, Place, Player, Song};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::{Level, Trail};
 use fuyu_plugin::{Cx, Env, Failure, Surface};
-use fuyu_system_base::timer::{TimerV1, Wait};
-use fuyu_system_desktop::windows::WindowsV1;
+use fuyu_system_base::timer::Wait;
 use fuyu_system_sound::media_session::{MediaSessionV1, Sessions};
 
 use crate::clock::{Clock, Heard};
@@ -13,6 +13,7 @@ use crate::players::{Custom, custom_id, name, names_process};
 use crate::serve;
 use crate::source::{Source, sources};
 use crate::{ADD, Act, Music, PAGE, PLAYING, notice, widget};
+use crate::uses::{IslandCalls, SessionCalls, TimerCalls, WindowCalls};
 
 const JUMP_MS: u64 = 1_000;
 const MARGIN_MS: u64 = 20;
@@ -201,6 +202,7 @@ impl Music {
         self.gallery.follow(&wanted, cx);
         self.share(artwork, now_ms);
         self.show_trail(cx);
+        self.hold_island(cx);
         self.tell(cx);
     }
 
@@ -233,6 +235,15 @@ impl Music {
         self.trail = trail;
     }
 
+    fn hold_island(&mut self, cx: &mut Cx<Act>) {
+        let playing = self.now.player.as_ref().is_some_and(|player| player.playing);
+        let on = playing && cx.setting::<bool>("autoTuckHoldMusic");
+        if std::mem::replace(&mut self.holding, on) != on {
+            let island = cx.service::<IslandCalls>();
+            cx.send(async move { island.stay(Caller::default(), Stay { on }).await });
+        }
+    }
+
     fn tell(&mut self, cx: &mut Cx<Act>) {
         let playing = self.now.player.as_ref().is_some_and(|player| player.playing);
         if !self.known || !(playing || self.listened) {
@@ -242,7 +253,7 @@ impl Music {
         let Some(player) = self.now.player.clone().filter(|player| notice::wanted(player, cx)) else { return };
         let rests = cx.setting::<bool>("lastOnly");
         let looks = cx.setting::<bool>("skipFrontmost");
-        let (timer, windows) = (cx.service::<TimerV1>(), cx.service::<WindowsV1>());
+        let (timer, windows) = (cx.service::<TimerCalls>(), cx.service::<WindowCalls>());
         let in_front = async move {
             if rests {
                 let _ = timer.wait(Caller::default(), Wait { millis: notice::REST_MS }).await;
@@ -270,7 +281,7 @@ impl Music {
         let Some(player) = self.now.player.as_ref().filter(|_| !self.pending && command.allowed(self.now.can)) else { return };
         let id = player.id.clone();
         let Some(source) = self.sources.iter().find(|source| source.id == id) else { return };
-        let given = give(cx.service::<MediaSessionV1>(), source.route.clone(), command);
+        let given = give(cx.service::<SessionCalls>(), source.route.clone(), command);
         self.pending = true;
         self.problem = None;
         self.expect(&id, command, cx);
@@ -292,7 +303,7 @@ impl Music {
                 }
             }
         }
-        let timer = cx.service::<TimerV1>();
+        let timer = cx.service::<TimerCalls>();
         let millis = command.hold_ms() + MARGIN_MS;
         cx.run(async move { timer.wait(Caller::default(), Wait { millis }).await }, |_| Act::Settle);
     }

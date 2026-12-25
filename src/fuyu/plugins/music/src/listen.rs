@@ -1,13 +1,13 @@
 use std::sync::atomic::Ordering;
 
 use fuyu_plugin::Cx;
-use fuyu_system_base::timer::TimerV1;
 use fuyu_system_desktop::windows::{Window, WindowsV1};
-use fuyu_system_sound::media_session::{MediaSessionV1, Playback};
+use fuyu_system_sound::media_session::Playback;
 
 use crate::sounds::{Listener, Sounds, could_play};
 use crate::source::SOUND;
 use crate::{Act, Music, widget};
+use crate::uses::{SessionCalls, TimerCalls, WindowCalls};
 
 const SEEN_MS: u64 = 3_000;
 const UNSEEN_MS: u64 = 5_000;
@@ -64,9 +64,9 @@ impl Music {
 
     fn listener(&self, cx: &Cx<Act>) -> Listener {
         Listener {
-            sessions: cx.service::<MediaSessionV1>(),
-            windows: cx.service::<WindowsV1>(),
-            timer: cx.service::<TimerV1>(),
+            sessions: cx.service::<SessionCalls>(),
+            windows: cx.service::<WindowCalls>(),
+            timer: cx.service::<TimerCalls>(),
             custom: self.custom.clone(),
             turn: self.turns.fetch_add(1, Ordering::Relaxed) + 1,
             turns: self.turns.clone(),

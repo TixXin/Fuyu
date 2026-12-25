@@ -2,11 +2,12 @@ use std::sync::Arc;
 
 use fuyu_plugin::Cx;
 use fuyu_plugin::api::Caller;
-use fuyu_system_base::blob::{Blob, BlobV1, Id};
-use fuyu_system_base::timer::{Timer, TimerV1, Wait};
-use fuyu_system_sound::media_session::{MediaSession, MediaSessionV1, Target};
+use fuyu_system_base::blob::Id;
+use fuyu_system_base::timer::Wait;
+use fuyu_system_sound::media_session::Target;
 
 use crate::Act;
+use crate::uses::{Blob, BlobCalls, MediaSession, SessionCalls, Timer, TimerCalls};
 
 const AGAIN_MS: u64 = 1_500;
 pub const DRAWN_MS: u64 = 2_000;
@@ -28,7 +29,7 @@ pub async fn fetch(sessions: Arc<dyn MediaSession>, timer: Arc<dyn Timer>, id: S
 }
 
 pub fn release(blob: u64, after_ms: u64, cx: &mut Cx<Act>) {
-    let (blobs, timer): (Arc<dyn Blob>, Arc<dyn Timer>) = (cx.service::<BlobV1>(), cx.service::<TimerV1>());
+    let (blobs, timer): (Arc<dyn Blob>, Arc<dyn Timer>) = (cx.service::<BlobCalls>(), cx.service::<TimerCalls>());
     cx.send(async move {
         if after_ms > 0 {
             let _ = timer.wait(Caller::default(), Wait { millis: after_ms }).await;
@@ -72,7 +73,7 @@ impl Covers {
             return;
         }
         self.asked = Some(key.clone());
-        let found = fetch(cx.service::<MediaSessionV1>(), cx.service::<TimerV1>(), id);
+        let found = fetch(cx.service::<SessionCalls>(), cx.service::<TimerCalls>(), id);
         cx.run(found, move |blob| Act::Cover(key, blob));
     }
 

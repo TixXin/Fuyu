@@ -5,6 +5,7 @@ mod follow;
 mod gallery;
 mod listen;
 mod notice;
+mod old;
 mod page;
 pub mod pick;
 pub mod players;
@@ -12,19 +13,19 @@ mod serve;
 pub mod sounds;
 pub mod source;
 pub mod titles;
+mod uses;
 pub mod widget;
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 
-use fuyu_contracts_island::{IslandV1, Open};
+use fuyu_contracts_island::Open;
 use fuyu_contracts_media::media::{MediaV1, Now};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::Trail;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Surface, Texts, Watch};
-use fuyu_system_base::blob::BlobV1;
 use fuyu_system_desktop::windows::Window;
-use fuyu_system_sound::media_session::{MediaSessionV1, Session, Sessions};
+use fuyu_system_sound::media_session::{Session, Sessions};
 use serde::{Deserialize, Serialize};
 
 use crate::clock::Clock;
@@ -38,6 +39,7 @@ use crate::players::Custom;
 use crate::serve::{Service, Shared};
 use crate::sounds::Sounds;
 use crate::source::Source;
+use crate::uses::{BlobCalls, IslandCalls, SessionCalls};
 
 pub const PAGE: &str = "main";
 pub const PLAYING: &str = "playing";
@@ -51,6 +53,8 @@ pub struct Music {
     book: Vec<Entry>,
     custom: Vec<Custom>,
     last: Option<Last>,
+    #[serde(skip_serializing_if = "old::is_false")]
+    imported: bool,
     #[serde(skip)]
     watch: Option<Watch>,
     #[serde(skip)]
@@ -100,6 +104,8 @@ pub struct Music {
     #[serde(skip)]
     trail: Option<Trail>,
     #[serde(skip)]
+    holding: bool,
+    #[serde(skip)]
     shared: Shared,
 }
 
@@ -114,6 +120,8 @@ pub enum Act {
     Add,
     AddThis(String),
     Page,
+    #[serde(skip)]
+    OldRead(Result<Option<old::Found>, Failure>),
     #[serde(skip)]
     Sessions(Sessions),
     #[serde(skip)]
@@ -146,18 +154,19 @@ impl Plugin for Music {
     const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
 
     fn view(&self, surface: &Surface, env: &Env) -> Node {
-        if surface.point == Point::Widget { widget::widget(self, env) } else { page::page(self, env) }
+        if surface.point == Point::Widget { widget::widget(self, env.frame().height, env) } else { page::page(self, env) }
     }
 
     fn start(&mut self, cx: &mut Cx<Act>) {
         cx.provide::<MediaV1>(Arc::new(Service {
             handle: cx.handle(),
             shared: self.shared.clone(),
-            sessions: cx.service::<MediaSessionV1>(),
-            blob: cx.service::<BlobV1>(),
+            sessions: cx.service::<SessionCalls>(),
+            blob: cx.service::<BlobCalls>(),
         }));
         cx.publish(MediaV1::now(), &self.now);
         cx.hide_trail(PLAYING);
+        self.import(cx);
         self.switch(cx);
         self.update(false, cx);
     }
@@ -210,9 +219,10 @@ impl Plugin for Music {
             }
             Act::AddThis(program) => self.add(&program, cx),
             Act::Page => {
-                let island = cx.service::<IslandV1>();
+                let island = cx.service::<IslandCalls>();
                 cx.send(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await });
             }
+            Act::OldRead(found) => self.old_read(found, cx),
             Act::Sessions(sessions) => self.told(sessions, cx),
             Act::Sounds(turn, sounds) => self.heard(turn, sounds, cx),
             Act::Front(window) => self.fronted(window.as_ref(), cx),

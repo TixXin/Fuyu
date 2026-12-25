@@ -6,8 +6,10 @@ use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_plugin::Surface;
 use fuyu_plugin::fake::Fake;
 use fuyu_system_base::blob::{BlobV1, FakeBlob};
+use fuyu_system_data::fs::{FakeFs, FsV1};
 use fuyu_system_desktop::apps::App;
 use fuyu_system_desktop::windows::{Bounds, FakeWindows, Window, WindowsV1};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_sound::media_session::{
     Artwork, Can, FakeMediaSession, MediaSessionV1, Playback, Session, Sessions, Sounding, Timeline, Track,
 };
@@ -23,6 +25,8 @@ pub struct World {
     pub windows: Arc<FakeWindows>,
     pub blob: Arc<FakeBlob>,
     pub island: Arc<FakeIsland>,
+    pub fs: Arc<FakeFs>,
+    pub legacy: Arc<FakeLegacy>,
 }
 
 pub fn page() -> Surface {
@@ -71,6 +75,8 @@ impl World {
             .serve::<WindowsV1>(self.windows.clone())
             .serve::<BlobV1>(self.blob.clone())
             .serve::<IslandV1>(self.island.clone())
+            .serve::<FsV1>(self.fs.clone())
+            .serve::<LegacyV1>(self.legacy.clone())
     }
 
     pub fn start(&self, sessions: Vec<Session>) -> Fake<Music> {

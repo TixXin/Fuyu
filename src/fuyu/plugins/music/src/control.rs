@@ -3,10 +3,11 @@ use std::sync::Arc;
 use fuyu_contracts_media::media::Can;
 use fuyu_plugin::Failure;
 use fuyu_plugin::api::Caller;
-use fuyu_system_sound::media_session::{Key, MediaSession, Press, Seek, Target};
+use fuyu_system_sound::media_session::{Key, Press, Seek, Target};
 use serde::{Deserialize, Serialize};
 
 use crate::source::Route;
+use crate::uses::MediaSession;
 
 pub const PLAY_HOLD_MS: u64 = 1_200;
 pub const SKIP_HOLD_MS: u64 = 1_800;

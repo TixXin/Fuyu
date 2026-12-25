@@ -3,12 +3,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use fuyu_contracts_media::media::{COVER_SECONDS, Can, Clock, Cover, Media, Now, Player, Seek, Target};
 use fuyu_plugin::api::{BoxFuture, Caller};
 use fuyu_plugin::{Failure, Handle};
-use fuyu_system_base::blob::{Blob, Lend};
-use fuyu_system_sound::media_session::{MediaSession, Target as Session};
+use fuyu_system_base::blob::Lend;
+use fuyu_system_sound::media_session::Target as Session;
 
 use crate::Act;
 use crate::control::{Command, give};
 use crate::source::Route;
+use crate::uses::{Blob, MediaSession};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Entry {

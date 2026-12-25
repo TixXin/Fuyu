@@ -6,8 +6,9 @@ use std::task::{Context, Poll, Waker};
 
 use common::{NOW, OWN, World, session, untimed};
 use fuyu_contracts_media::media::{Clock, Cover, MediaV1, Now, Player, Seek, Target};
-use fuyu_plugin::Runtime;
-use fuyu_plugin::api::{Caller, Contract, Failure, Inbound, Outbound, PROTOCOL, Parts, Start, Wire, raw, read_batch};
+use fuyu_plugin::view::{Node, check};
+use fuyu_plugin::{Point, Runtime, Surface};
+use fuyu_plugin::api::{Caller, Contract, Failure, Frame, Inbound, Outbound, PROTOCOL, Parts, Start, Wire, raw, read_batch};
 use fuyu_system_base::blob::{Blob, BlobV1, Id};
 use fuyu_system_desktop::windows::WindowsV1;
 use fuyu_system_sound::media_session::{Done, MediaSessionV1, Session, Sessions};
@@ -188,4 +189,22 @@ fn a_cover_is_lent_to_the_one_who_asks() {
     assert_eq!(size(&desk), Ok(3));
     desk.world.cover();
     assert_eq!(desk.call::<Option<Cover>>("cover", &()), Ok(Some(Cover { blob })), "the same picture is not fetched twice");
+}
+
+fn widget(playing: bool, height: u32) -> String {
+    let mut desk = Desk::new(vec![session(A, "雨伞", playing)]);
+    let surface = Surface::new(Point::Widget, music::widget::WIDGET);
+    desk.done = None;
+    desk.send(Inbound::Render { id: 9_001, surface, frame: Frame { width: 224, height, dark: true } });
+    let drawn = desk.done.take().expect("a widget").expect("no failure");
+    check(&serde_json::from_value::<Node>(drawn.clone()).unwrap()).expect("a valid tree");
+    drawn.to_string()
+}
+
+#[test]
+fn only_the_tall_widget_has_a_bar_and_it_walks_by_itself() {
+    assert!(!widget(true, 98).contains("progress"));
+    assert!(widget(true, 226).contains("until"));
+    let paused = widget(false, 226);
+    assert!(paused.contains("progress") && !paused.contains("until"), "{paused}");
 }
