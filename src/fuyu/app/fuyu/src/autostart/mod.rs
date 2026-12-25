@@ -117,9 +117,11 @@ impl LoginItem for Autostart {
 
     fn set(&self, on: bool) -> Result<(), String> {
         let standing = Self::set(self, on).map_err(|error| error.to_string())?;
-        let is_kept = if on { standing == Standing::On } else { !matches!(standing, Standing::On | Standing::Blocked) };
+        let is_for_the_user = standing == Standing::Blocked && matches!(self.backend, Backend::Service(_));
+        let is_kept = if on { standing == Standing::On || is_for_the_user } else { !matches!(standing, Standing::On | Standing::Blocked) };
         if !is_kept {
-            return Err(format!("the system did not keep it: {standing:?}"));
+            log::warn!("opening at login was set to {on} and is {standing:?}");
+            return Err("the system did not keep it".into());
         }
         Ok(())
     }

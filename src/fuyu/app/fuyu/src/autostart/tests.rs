@@ -424,6 +424,8 @@ struct FakeService {
     is_broken: bool,
 }
 
+const DENIED: &str = "denied";
+
 impl FakeService {
     fn note(&self, said: &'static str, status: Status) -> io::Result<()> {
         self.said.lock().unwrap().push(said);
@@ -431,7 +433,7 @@ impl FakeService {
             return Err(io::Error::other("no"));
         }
         *self.status.lock().unwrap() = Some(status);
-        if self.is_denied { Err(io::Error::other("denied")) } else { Ok(()) }
+        if status == Status::NeedsApproval { Err(io::Error::other(DENIED)) } else { Ok(()) }
     }
 }
 
@@ -476,18 +478,19 @@ fn a_mac_registers_once_and_only_takes_back_what_is_there() {
 fn a_mac_sends_the_user_to_the_switch_only_they_can_turn_on() {
     let (auto, service) = mac_autostart(FakeService { is_denied: true, ..FakeService::default() });
     let item: &dyn LoginItem = &auto;
-    assert!(item.set(true).is_err());
+    item.set(true).unwrap();
     assert_eq!(item.now(), Some(AtLogin::Blocked));
     assert_eq!(*service.said.lock().unwrap(), ["register", "show"]);
-    assert!(item.set(false).is_err());
+    item.set(false).unwrap();
     assert_eq!(item.now(), Some(AtLogin::Off));
 }
 
 #[test]
 fn a_mac_that_refuses_says_so_and_shows_nothing() {
     let (auto, service) = mac_autostart(FakeService { is_broken: true, ..FakeService::default() });
-    assert!(auto.set(true).is_err());
-    assert_eq!(auto.standing().unwrap(), Standing::Off);
+    let item: &dyn LoginItem = &auto;
+    assert_eq!(item.set(true), Err("no".to_owned()));
+    assert_eq!(item.now(), Some(AtLogin::Off));
     assert_eq!(*service.said.lock().unwrap(), ["register"]);
 }
 
@@ -552,7 +555,7 @@ fn the_switch_in_the_settings_tells_and_changes_what_the_system_has() {
     item.set(false).unwrap();
     assert_eq!((item.now(), store.run_value(RELEASE_VALUE)), (Some(AtLogin::Off), None));
     store.data.lock().unwrap().drop_writes = true;
-    assert!(item.set(true).is_err());
+    assert_eq!(item.set(true), Err("the system did not keep it".to_owned()));
     store.data.lock().unwrap().drop_writes = false;
     item.set(true).unwrap();
     store.data.lock().unwrap().drop_deletes = true;
