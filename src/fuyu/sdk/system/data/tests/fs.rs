@@ -125,3 +125,16 @@ fn the_fake_follows_the_links_and_network_folders_it_was_told_of() {
         ]
     );
 }
+
+#[test]
+fn the_fake_has_disks_that_do_not_answer() {
+    let fs = FakeFs::default();
+    fs.put("/Volumes/Team/Tool", "x");
+    fs.on_network("/Volumes/Team");
+    fs.silent("/Volumes/Team");
+    fs.silent("/Volumes/USB");
+    let paths = ["/Volumes/Team/Tool", "/Volumes/USB/Tool"].map(String::from).into();
+    let seen = now(fs.stat(me(), Stat { paths })).unwrap();
+    let told: Vec<_> = seen.iter().map(|one| (one.state, one.kind, one.remote)).collect();
+    assert_eq!(told, [(State::Unreachable, None, true), (State::Unreachable, None, false)]);
+}

@@ -138,12 +138,14 @@ pub struct Status {
     pub modified_ms: Option<i64>,
     /// Whether other users of this computer can change it; none when unknown.
     pub others_can_write: Option<bool>,
-    /// With links followed, it lies on a network volume. Told from how the computer is set up, so
-    /// also when the other end does not answer.
+    /// With links followed, it lies on a network volume; a Windows shortcut counts as what it
+    /// points to. Told from how the computer is set up, so also when the other end does not answer.
+    /// False together with [`State::Unreachable`] can also mean that nobody could tell in time.
     #[serde(default)]
     pub remote: bool,
     /// Where the path leads when there is a link on the way; none when there is none. Links past
-    /// the point where it reaches a network volume are not followed.
+    /// the point where it reaches a network volume are not followed, and neither are Windows
+    /// shortcuts.
     #[serde(default)]
     pub real: Option<String>,
 }

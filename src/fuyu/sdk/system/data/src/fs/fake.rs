@@ -22,6 +22,7 @@ struct Held {
     known: KnownDirs,
     links: BTreeMap<String, String>,
     remote: BTreeSet<String>,
+    silent: BTreeSet<String>,
 }
 
 /// Files in memory for plugin tests. A relative path lives under `data/<plugin>/`, folders are not
@@ -63,6 +64,11 @@ impl FakeFs {
     /// From here on `stat` says this folder, and what lies below it, is on a network volume.
     pub fn on_network(&self, folder: &str) {
         self.lock().remote.insert(folder.to_owned());
+    }
+
+    /// From here on `stat` says the disk of this folder, and of what lies below it, does not answer.
+    pub fn silent(&self, folder: &str) {
+        self.lock().silent.insert(folder.to_owned());
     }
 
     /// What `known_dirs` answers.
@@ -296,6 +302,19 @@ impl Fs for FakeFs {
                 let written = full(&caller, path);
                 let real = held.led_to(&written);
                 let path = real.clone().unwrap_or_else(|| written.clone());
+                let remote = held.remote.iter().any(|folder| below(&path, folder).is_some());
+                if held.silent.iter().any(|folder| below(&path, folder).is_some()) {
+                    return Status {
+                        state: State::Unreachable,
+                        kind: None,
+                        link: false,
+                        size: 0,
+                        modified_ms: None,
+                        others_can_write: None,
+                        remote,
+                        real,
+                    };
+                }
                 let size = held.files.get(&path).map(Vec::len);
                 let kind = match size {
                     Some(_) => Some(Kind::File),
@@ -308,7 +327,7 @@ impl Fs for FakeFs {
                     size: size.unwrap_or(0) as u64,
                     modified_ms: None,
                     others_can_write: None,
-                    remote: held.remote.iter().any(|folder| below(&path, folder).is_some()),
+                    remote,
                     real,
                 }
             };
