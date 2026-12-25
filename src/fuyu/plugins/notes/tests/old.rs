@@ -1,4 +1,6 @@
+use std::future::Future;
 use std::sync::Arc;
+use std::task::{Context, Poll, Waker};
 
 use fuyu_contracts_ai::ai::AiV1;
 use fuyu_contracts_ai::fake::FakeAi;
@@ -6,7 +8,7 @@ use fuyu_contracts_search::source::{FakeSources, SearchSourceV1};
 use fuyu_plugin::Surface;
 use fuyu_plugin::api::{BoxFuture, Caller, Failure, Out};
 use fuyu_plugin::fake::Fake;
-use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
+use fuyu_system_base::timer::{Due, FakeTimer, TURN_BYTES, TimerV1};
 use fuyu_system_data::db::{
     Changes, Close, Db, DbV1, Execute, FakeDb, Open, Opened, Page, Query, Statement, Transaction, Value,
 };
@@ -16,12 +18,20 @@ use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use notes::Notes;
 use notes::book::{Book, lock};
 use notes::note::Note;
-use notes::old::{Keys, parse, take};
+use notes::old::{self, Keys, Old, take};
 
 const MANIFEST: &str = include_str!("../Cargo.toml");
 const OLD: &str = include_str!("samples/old-todos.json");
 const FILE: &str = "C:/old-home/todos.json";
 const NOW: i64 = 1_800_000_000_000;
+
+fn parse(text: &str, keys: &Keys) -> Option<Old> {
+    let mut work = Box::pin(old::parse(text, keys, Arc::new(FakeTimer::default())));
+    match work.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(old) => old,
+        Poll::Pending => panic!("the made-up timer answers at once"),
+    }
+}
 
 #[derive(Default)]
 struct Counting {
@@ -73,17 +83,19 @@ impl World {
     }
 
     fn start(&self) -> Fake<Notes> {
+        self.builder().serve::<DbV1>(self.db.clone()).start()
+    }
+
+    fn builder(&self) -> Fake<Notes> {
         Fake::<Notes>::new()
             .manifest(MANIFEST)
             .at(NOW.unsigned_abs())
-            .serve::<DbV1>(self.db.clone())
             .serve::<TimerV1>(Arc::new(FakeTimer::default()))
             .serve::<FsV1>(self.fs.clone())
             .serve::<LegacyV1>(self.legacy.clone())
             .serve::<ImageV1>(Arc::new(FakeImage::default()))
             .serve::<SearchSourceV1>(Arc::new(FakeSources::default()))
             .serve::<AiV1>(Arc::new(FakeAi::default()))
-            .start()
     }
 
     fn written(&self) -> Vec<Statement> {
@@ -268,6 +280,63 @@ fn a_long_history_and_a_large_picture_go_in_pieces() {
     assert_eq!(world.fs.file(&format!("data/test-plugin/{folder}/old-large.png")), Some(picture));
     assert!(world.marked());
     assert!(world.db.largest.load(std::sync::atomic::Ordering::SeqCst) < 2 << 20);
+}
+
+#[test]
+fn thousands_of_old_notes_come_over_whole_a_little_at_a_time() {
+    let body = "写了很多字的一篇。".repeat(160);
+    for count in [1_000, 3_000] {
+        let world = World::new();
+        let notes: Vec<_> = (0..count).map(|at| serde_json::json!({ "id": format!("n{at}"), "content": format!("{at} {body}") })).collect();
+        let mut file: serde_json::Value = serde_json::from_str(OLD).unwrap();
+        file["notes"] = notes.into();
+        file["tombstones"] = serde_json::json!([]);
+        let text = file.to_string();
+        assert!(text.len() > count * 4_300);
+        world.fs.put(FILE, text.as_str());
+        let mut fake = world.start();
+        assert!(world.marked());
+        assert!(world.db.largest.load(std::sync::atomic::Ordering::SeqCst) < 2 * TURN_BYTES);
+        let mut kept: Vec<String> = world.written().into_iter().filter(|one| one.sql.contains("INTO notes")).filter_map(|one| match one.params.first() {
+            Some(Value::Text(id)) if id.starts_with('n') => Some(id.clone()),
+            _ => None,
+        }).collect();
+        let written = kept.len();
+        kept.sort();
+        kept.dedup();
+        assert_eq!((written, kept.len()), (count, count));
+        told(&mut fake);
+        assert!(fake.wants_afresh());
+    }
+}
+
+fn saves(fake: &mut Fake<Notes>) -> Vec<String> {
+    loop {
+        let asked = fake.calls().iter().find(|call| !call.body.to_string().contains("INSERT")).map(|call| (call.id, call.method.clone()));
+        let Some((id, method)) = asked else {
+            return fake.calls().iter().map(|call| call.body.to_string()).collect();
+        };
+        match method.as_str() {
+            "open" => fake.reply(id, &Opened { db: 1, set_aside: None }),
+            "transaction" => fake.reply(id, &Vec::<Changes>::new()),
+            _ => fake.reply(id, &()),
+        }
+    }
+}
+
+#[test]
+fn stopped_while_a_batch_is_being_written_the_import_is_not_called_finished() {
+    let world = World::new();
+    let body = "长".repeat(50_000);
+    let mut file: serde_json::Value = serde_json::from_str(OLD).unwrap();
+    file["notes"] = (0..3).map(|at| serde_json::json!({ "id": format!("n{at}"), "content": body })).collect::<Vec<_>>().into();
+    world.fs.put(FILE, file.to_string().as_str());
+    let mut fake = world.builder().start();
+    assert_eq!(saves(&mut fake).len(), 1);
+    fake.stop();
+    let asked = saves(&mut fake);
+    assert_eq!(asked.len(), 2);
+    assert!(!asked.iter().any(|one| one.contains("upgraded")));
 }
 
 fn told(fake: &mut Fake<Notes>) {

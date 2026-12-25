@@ -3,6 +3,7 @@ use serde_json::{Map, Value};
 
 pub const TITLE_CHARS: usize = 120;
 pub const TEMPLATE_CHARS: usize = 2_000;
+const HEAD_BYTES: usize = 8 << 10;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -164,6 +165,15 @@ pub fn without_marker(line: &str) -> &str {
     line.trim()
 }
 
+pub fn head(text: &str) -> &str {
+    if text.len() <= HEAD_BYTES {
+        return text;
+    }
+    let most = (0..=HEAD_BYTES).rev().find(|at| text.is_char_boundary(*at)).unwrap_or(0);
+    let start = &text[..most];
+    start.rfind('\n').map_or(start, |line| &start[..line])
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Summary {
     pub title: String,
@@ -172,7 +182,7 @@ pub struct Summary {
 }
 
 pub fn summary(content: &str, title: Option<&str>) -> Summary {
-    let body = without_images(content);
+    let body = without_images(head(content));
     let images = image_paths(content).len();
     let mut lines = body.lines().map(str::trim).filter(|line| !line.is_empty());
     let title = match title.and_then(normalize_title) {

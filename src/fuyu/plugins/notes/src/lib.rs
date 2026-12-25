@@ -15,7 +15,7 @@ use fuyu_contracts_planner::notes::{Changed, NotesV1};
 use fuyu_contracts_search::source::{Ran, Run, SearchSourceV1, Source};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Row, Surface, Texts};
-use fuyu_system_base::timer::{After, At, Due, Now, TimerV1};
+use fuyu_system_base::timer::{After, At, Due, Now, TimerV1, retry_after};
 use fuyu_system_data::db::DbV1;
 use fuyu_system_data::fs::{At as Place, FsV1};
 use fuyu_system_image::image::ImageV1;
@@ -32,6 +32,7 @@ const TOLD_TIMER: &str = "told";
 const RETRY_TIMER: &str = "retry";
 const QUIET_MS: u64 = 1_500;
 const RETRY_MS: u64 = 60_000;
+const STOP_TURNS: usize = 4;
 const MINUTE_MS: i64 = 60_000;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -65,6 +66,10 @@ pub struct Notes {
     opening: bool,
     #[serde(skip)]
     writing: bool,
+    #[serde(skip)]
+    waiting: bool,
+    #[serde(skip)]
+    failures: u32,
     #[serde(skip)]
     pub titling: Option<String>,
     #[serde(skip)]
@@ -101,6 +106,7 @@ pub enum Act {
     Body { id: String, daily: Option<String>, seen: usize },
     RemovePicture { id: String, path: String },
     Suggest(String),
+    Save,
     #[serde(skip)]
     Titled(String, Result<String, Failure>),
     #[serde(skip)]
@@ -212,9 +218,12 @@ impl Notes {
     }
 
     fn flush(&mut self, cx: &mut Cx<Act>) {
-        if self.writing {
-            return;
+        if !self.writing && !self.waiting {
+            self.save(1, cx);
         }
+    }
+
+    fn save(&mut self, turns: usize, cx: &mut Cx<Act>) {
         let (db, keys, statements) = {
             let mut book = lock(&self.book);
             let Some(db) = book.db else {
@@ -223,12 +232,10 @@ impl Notes {
             if book.dirty.is_empty() {
                 return;
             }
-            let keys = std::mem::take(&mut book.dirty);
-            let statements = store::statements(&book, &keys);
+            let (keys, statements) = store::next(&mut book, turns);
             (db, keys, statements)
         };
         self.writing = true;
-        let keys: Vec<Key> = keys.into_iter().collect();
         cx.run(store::write(cx.service::<DbV1>(), db, statements), move |result| Act::Wrote(result, keys));
     }
 
@@ -253,13 +260,10 @@ impl Notes {
             untitled: cx.t("page.untitled").to_owned(),
             pictures: cx.t("search.pictures").to_owned(),
         };
-        let items = {
-            let book = lock(&self.book);
-            if book.db.is_none() {
-                return;
-            }
-            search::items(&book, &names, now(cx))
-        };
+        if lock(&self.book).db.is_none() {
+            return;
+        }
+        let shown = search::Shown { book: Arc::clone(&self.book), names, now: now(cx) };
         let source = Source {
             id: search::SOURCE.into(),
             title: cx.t("search.title").to_owned(),
@@ -269,7 +273,7 @@ impl Notes {
         };
         self.listing = true;
         let service = cx.service::<SearchSourceV1>();
-        cx.run(search::sync(service, source, items, self.listed.take()), Act::Listed);
+        cx.run(search::sync(service, source, shown, self.listed.take(), cx.service::<TimerV1>()), Act::Listed);
     }
 
     fn picked(&mut self, run: Run, cx: &mut Cx<Act>) {
@@ -383,12 +387,15 @@ impl Notes {
                 self.list(cx);
                 self.start_afresh(cx);
             }
-            RETRY_TIMER => {
-                self.load(cx);
-                self.flush(cx);
-            }
+            RETRY_TIMER => self.again(cx),
             _ => {}
         }
+    }
+
+    fn again(&mut self, cx: &mut Cx<Act>) {
+        self.waiting = false;
+        self.load(cx);
+        self.flush(cx);
     }
 
     fn user(&mut self, act: Act, cx: &mut Cx<Act>) {
@@ -487,13 +494,16 @@ impl Plugin for Notes {
                 match result {
                     Ok(()) => {
                         self.trouble = None;
+                        self.failures = 0;
                         self.flush(cx);
                     }
                     Err(failure) => {
                         eprintln!("the notes file could not be written: {failure}");
                         lock(&self.book).dirty.extend(keys);
                         self.trouble = Some(Trouble::Write);
-                        timer_after(cx, RETRY_TIMER, RETRY_MS);
+                        self.waiting = true;
+                        self.failures = self.failures.saturating_add(1);
+                        timer_after(cx, RETRY_TIMER, retry_after(self.failures));
                     }
                 }
                 self.start_afresh(cx);
@@ -527,6 +537,7 @@ impl Plugin for Notes {
                 self.settle(cx);
             }
             Act::OldRead(found) => self.old_read(found, cx),
+            Act::Save => self.again(cx),
             act => self.user(act, cx),
         }
     }
@@ -572,8 +583,10 @@ impl Plugin for Notes {
     }
 
     fn stop(&mut self, cx: &mut Cx<Act>) {
-        self.writing = false;
-        self.flush(cx);
+        if self.writing {
+            lock(&self.book).dirty.remove(&Key::Upgraded);
+        }
+        self.save(STOP_TURNS, cx);
     }
 }
 

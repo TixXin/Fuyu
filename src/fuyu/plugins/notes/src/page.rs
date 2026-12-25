@@ -156,7 +156,8 @@ pub fn page(notes: &Notes, env: &Env) -> Node {
         parts.push(text(env.t("page.oldUnread")).dim().into());
     }
     if notes.trouble == Some(Trouble::Write) {
-        parts.push(text(env.t("page.unsaved")).dim().into());
+        let again = button(env.t("page.saveAgain")).on(Act::Save);
+        parts.push(row([Node::from(text(env.t("page.unsaved")).dim().grow()), again.into()]).into());
     }
     match &notes.open {
         Some(open) => parts.extend(editor(env, notes, &book, open, now)),

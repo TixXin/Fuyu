@@ -5,9 +5,10 @@ use std::sync::Arc;
 use fuyu_contracts_search::source::{Change, Item, Items, MAX_ITEMS, STALE, SearchSource, Source};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::Failure;
+use fuyu_system_base::timer::{Pace, TURN_BYTES, Timer};
 
-use crate::book::Book;
-use crate::note::{Note, sort, summary, without_images};
+use crate::book::{Shared, lock};
+use crate::note::{Note, head, sort, summary, without_images};
 
 pub const ME: &str = "@fuyu/notes";
 pub const SOURCE: &str = "notes";
@@ -58,7 +59,7 @@ fn item(note: &Note, names: &Names) -> Item {
         None => summary.preview.clone(),
     };
     item.subtitle = cut(&subtitle, SUBTITLE_CHARS);
-    let body: Vec<char> = without_images(&note.content).split_whitespace().collect::<Vec<_>>().join(" ").chars().collect();
+    let body: Vec<char> = without_images(head(&note.content)).split_whitespace().collect::<Vec<_>>().join(" ").chars().collect();
     item.words = date
         .map(str::to_owned)
         .into_iter()
@@ -68,22 +69,79 @@ fn item(note: &Note, names: &Names) -> Item {
     item
 }
 
-pub fn items(book: &Book, names: &Names, now: i64) -> Vec<Item> {
-    let mut notes: Vec<&Note> = book.notes.iter().collect();
-    sort(&mut notes, now);
-    notes.into_iter().take(MAX_ITEMS).map(|note| item(note, names)).collect()
+pub struct Shown {
+    pub book: Shared,
+    pub names: Names,
+    pub now: i64,
 }
 
-fn state(items: &[Item]) -> Sent {
-    let prints: BTreeMap<String, u64> = items.iter().map(|item| (item.id.clone(), print(item))).collect();
-    Sent { mark: format!("{:016x}", hash(&prints)), items: prints }
+fn length(item: &Item) -> usize {
+    item.title.len() + item.subtitle.len() + item.words.iter().map(String::len).sum::<usize>()
+}
+
+impl Shown {
+    fn order(&self) -> Vec<(usize, String)> {
+        let book = lock(&self.book);
+        let places: BTreeMap<&str, usize> = book.notes.iter().enumerate().map(|(at, note)| (note.id.as_str(), at)).collect();
+        let mut notes: Vec<&Note> = book.notes.iter().collect();
+        sort(&mut notes, self.now);
+        notes.into_iter().take(MAX_ITEMS).filter_map(|note| Some((*places.get(note.id.as_str())?, note.id.clone()))).collect()
+    }
+
+    fn item(&self, at: usize, id: &str) -> Option<(Item, usize)> {
+        let book = lock(&self.book);
+        let note = book.notes.get(at).filter(|note| note.id == id).or_else(|| book.find(id))?;
+        Some((item(note, &self.names), head(&note.content).len()))
+    }
+
+    async fn items(&self, pace: &mut Pace) -> (Vec<Item>, Sent) {
+        let (mut items, mut prints) = (Vec::new(), BTreeMap::new());
+        for (at, id) in self.order() {
+            if let Some((item, bytes)) = self.item(at, &id) {
+                prints.insert(id, print(&item));
+                items.push(item);
+                pace.spend(bytes).await;
+            }
+        }
+        let mark = format!("{:016x}", hash(&prints));
+        (items, Sent { mark, items: prints })
+    }
+}
+
+async fn send(
+    search: &dyn SearchSource,
+    was: Option<String>,
+    items: Vec<Item>,
+    mut gone: Vec<String>,
+    mark: &str,
+) -> Result<(), Failure> {
+    let mut rest = items.into_iter().peekable();
+    let mut was = was;
+    for number in 1.. {
+        let (mut put, mut bytes) = (Vec::new(), 0);
+        while let Some(item) = rest.next_if(|_| bytes < TURN_BYTES) {
+            bytes += length(&item);
+            put.push(item);
+        }
+        let last = rest.peek().is_none();
+        let mark = if last { mark.to_owned() } else { format!("{mark}/{number}") };
+        if let Some(was) = was.replace(mark.clone()) {
+            let change = Change { source: SOURCE.into(), was, mark, put, gone: std::mem::take(&mut gone) };
+            search.change(Caller::default(), change).await?;
+        } else {
+            search.put(Caller::default(), Items { source: SOURCE.into(), mark, items: put }).await?;
+        }
+        if last {
+            break;
+        }
+    }
+    Ok(())
 }
 
 async fn whole(search: &dyn SearchSource, source: Source, items: Vec<Item>, now: Sent) -> Result<Sent, Failure> {
     let held = search.register(Caller::default(), source).await?;
     if held.mark != now.mark {
-        let list = Items { source: SOURCE.into(), mark: now.mark.clone(), items };
-        search.put(Caller::default(), list).await?;
+        send(search, None, items, Vec::new(), &now.mark).await?;
     }
     Ok(now)
 }
@@ -91,25 +149,21 @@ async fn whole(search: &dyn SearchSource, source: Source, items: Vec<Item>, now:
 pub async fn sync(
     search: Arc<dyn SearchSource>,
     source: Source,
-    items: Vec<Item>,
+    shown: Shown,
     before: Option<Sent>,
+    timer: Arc<dyn Timer>,
 ) -> Result<Sent, Failure> {
-    let now = state(&items);
+    let (items, now) = shown.items(&mut Pace::new(timer)).await;
     let Some(before) = before.filter(|_| items.len() < MAX_ITEMS) else {
         return whole(&*search, source, items, now).await;
     };
     if before.mark == now.mark {
         return Ok(now);
     }
-    let change = Change {
-        source: SOURCE.into(),
-        was: before.mark,
-        mark: now.mark.clone(),
-        put: items.iter().filter(|item| before.items.get(&item.id) != now.items.get(&item.id)).cloned().collect(),
-        gone: before.items.keys().filter(|id| !now.items.contains_key(*id)).cloned().collect(),
-    };
-    match search.change(Caller::default(), change).await {
-        Ok(_) => Ok(now),
+    let put = items.iter().filter(|item| before.items.get(&item.id) != now.items.get(&item.id)).cloned().collect();
+    let gone = before.items.keys().filter(|id| !now.items.contains_key(*id)).cloned().collect();
+    match send(&*search, Some(before.mark), put, gone, &now.mark).await {
+        Ok(()) => Ok(now),
         Err(failure) if failure.code == STALE || failure.code == Failure::NOT_FOUND => {
             whole(&*search, source, items, now).await
         }

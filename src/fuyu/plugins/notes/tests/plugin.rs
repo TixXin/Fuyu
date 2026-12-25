@@ -8,7 +8,7 @@ use fuyu_contracts_search::source::{Asked, FakeSources, Look, Run, SearchSourceV
 use fuyu_plugin::api::{BoxFuture, Caller, Contract, Failure, Inbound, Out, raw};
 use fuyu_plugin::fake::{Fake, assert_texts};
 use fuyu_plugin::{Plugin, Surface};
-use fuyu_system_base::timer::{Due, FakeTimer, Now, TimerV1};
+use fuyu_system_base::timer::{Due, FakeTimer, Now, TimerV1, retry_after};
 use fuyu_system_data::db::{
     Changes, Close, Db, DbV1, Execute, FakeDb, Open, Opened, Page, Query, Transaction, Value,
 };
@@ -292,12 +292,42 @@ fn a_change_that_could_not_be_written_is_written_later() {
     fake.click(&page(), "今天的笔记");
     type_body(&mut fake, "kept");
     assert!(world.written().is_empty());
-    assert!(fake.texts(&page()).iter().any(|text| text.starts_with("刚才的改动还没存上")));
+    assert!(fake.texts(&page()).iter().any(|text| text.starts_with("改动还没存上")));
     assert!(world.timer.set_ids().contains(&"retry".to_owned()));
     world.db.full.store(false, Ordering::SeqCst);
     due(&mut fake, "retry");
     assert!(world.written().last().unwrap().contains("kept"));
-    assert!(!fake.texts(&page()).iter().any(|text| text.starts_with("刚才的改动还没存上")));
+    assert!(!fake.texts(&page()).iter().any(|text| text.starts_with("改动还没存上")));
+}
+
+#[test]
+fn a_disk_that_stays_full_is_tried_less_and_less_often() {
+    let world = World::default();
+    let mut fake = world.start();
+    world.db.full.store(true, Ordering::SeqCst);
+    fake.click(&page(), "今天的笔记");
+    type_body(&mut fake, "kept");
+    for tries in 1..=9 {
+        assert_eq!(world.timer.set_for("retry"), Some(retry_after(tries)), "{tries}");
+        due(&mut fake, "retry");
+    }
+    world.db.full.store(false, Ordering::SeqCst);
+    fake.click(&page(), "再试一次");
+    assert!(world.written().last().unwrap().contains("kept"));
+    assert!(!fake.texts(&page()).contains(&"再试一次".to_owned()));
+}
+
+#[test]
+fn what_could_not_be_written_yet_is_written_when_the_plugin_stops() {
+    let world = World::default();
+    let mut fake = world.start();
+    world.db.full.store(true, Ordering::SeqCst);
+    fake.click(&page(), "今天的笔记");
+    type_body(&mut fake, "kept");
+    assert!(world.written().is_empty());
+    world.db.full.store(false, Ordering::SeqCst);
+    fake.stop();
+    assert!(world.written().last().unwrap().contains("kept"));
 }
 
 #[test]

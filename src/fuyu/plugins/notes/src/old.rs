@@ -3,6 +3,8 @@ use std::sync::Arc;
 
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Failure};
+use fuyu_system_base::pieces::{Text, fields, items};
+use fuyu_system_base::timer::{Pace, Timer, TimerV1};
 use fuyu_system_base::{Bytes, Content};
 use fuyu_system_data::fs::{At, Contents, Fs, FsV1, Put, Read};
 use fuyu_system_legacy::{Legacy, LegacyV1, Wanted};
@@ -32,10 +34,20 @@ fn unreadable() -> Failure {
     Failure::new(Failure::BAD_PARAMS, "the old file cannot be understood")
 }
 
-fn list<'a>(file: &'a Value, key: &str) -> Option<&'a [Value]> {
-    match file.get(key) {
-        None => Some(&[]),
-        Some(value) => value.as_array().map(Vec::as_slice),
+type Parts<'a> = Vec<(String, &'a str)>;
+
+fn part<'a>(parts: &Parts<'a>, name: &str) -> Option<&'a str> {
+    parts.iter().rfind(|(known, _)| known == name).map(|(_, value)| *value)
+}
+
+fn read_part(parts: &Parts<'_>, name: &str) -> Value {
+    part(parts, name).and_then(|value| serde_json::from_str(value).ok()).unwrap_or_default()
+}
+
+async fn list<'a>(file: &Parts<'a>, name: &str, pace: &mut Pace) -> Option<Vec<&'a str>> {
+    match part(file, name) {
+        None => Some(Vec::new()),
+        Some(value) => items(value, pace).await,
     }
 }
 
@@ -91,23 +103,32 @@ fn choices(keys: &Keys) -> BTreeMap<String, Value> {
     choices
 }
 
-pub fn parse(text: &str, keys: &Keys) -> Option<Old> {
-    let file: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
-    if !matches!(file["version"].as_u64(), Some(1 | 2)) {
+pub async fn parse(text: &str, keys: &Keys, timer: Arc<dyn Timer>) -> Option<Old> {
+    let mut pace = Pace::new(timer);
+    let file = fields(text.trim_start_matches('\u{feff}'), &mut pace).await?;
+    if !matches!(part(&file, "version")?, "1" | "2") {
         return None;
     }
-    let date = file["date"].as_str().filter(|date| date.is_empty() || days_of(date).is_some())?;
+    let written: Value = serde_json::from_str(part(&file, "date")?).ok()?;
+    let date = written.as_str().filter(|date| date.is_empty() || days_of(date).is_some())?;
     let template = template(keys);
-    let daily = words(&file["dailyNote"])?;
+    let daily = read_part(&file, "dailyNote");
+    let daily = words(&daily)?;
     let mut old = Old::default();
     let mut seen = BTreeSet::new();
-    for (place, value) in list(&file, "notes")?.iter().enumerate() {
-        let note = written_note(value, place, noon(date))?;
+    for (place, raw) in list(&file, "notes", &mut pace).await?.into_iter().enumerate() {
+        let note = written_note(&serde_json::from_str(raw).ok()?, place, noon(date))?;
+        pace.spend(raw.len()).await;
         if seen.insert(note.id.clone()) {
             old.notes.push(note);
         }
     }
-    let dropped: BTreeSet<&str> = list(&file, "tombstones")?.iter().filter_map(|stone| stone["id"].as_str()).collect();
+    let mut dropped: BTreeSet<String> = BTreeSet::new();
+    for raw in list(&file, "tombstones", &mut pace).await? {
+        let stone: Value = serde_json::from_str(raw).ok()?;
+        dropped.extend(stone["id"].as_str().map(str::to_owned));
+        pace.spend(raw.len()).await;
+    }
     let seeding = old.notes.is_empty() && !keys.contains_key(SEEDED);
     let seed = |notes: &mut Vec<Note>, kind: &str, date: &str, content: &str, at: i64| {
         let id = format!("{kind}-{date}");
@@ -127,17 +148,22 @@ pub fn parse(text: &str, keys: &Keys) -> Option<Old> {
     if !date.is_empty() && has_text(daily, &template) {
         seed(&mut old.notes, if seeding { "legacy-daily" } else { "daily" }, date, daily, noon(date));
     }
-    for archive in file["archives"].as_array()? {
-        let Some(day) = archive["date"].as_str().filter(|day| days_of(day).is_some()) else {
+    for raw in items(part(&file, "archives")?, &mut pace).await? {
+        let Some(archive) = fields(raw, &mut pace).await else {
             continue;
         };
-        let content = words(&archive["dailyNote"])?;
+        let (day, content) = (read_part(&archive, "date"), read_part(&archive, "dailyNote"));
+        pace.spend(content.as_str().map_or(0, str::len)).await;
+        let Some(day) = day.as_str().filter(|day| days_of(day).is_some()) else {
+            continue;
+        };
+        let content = words(&content)?;
         if !has_text(content, &template) {
             continue;
         }
         old.days.insert(day.to_owned(), content.to_owned());
         if seeding {
-            let at = millis(&archive["savedAt"]).unwrap_or_else(|| noon(day));
+            let at = millis(&read_part(&archive, "savedAt")).unwrap_or_else(|| noon(day));
             seed(&mut old.notes, "legacy-archive", day, content, at);
         }
     }
@@ -145,18 +171,19 @@ pub fn parse(text: &str, keys: &Keys) -> Option<Old> {
 }
 
 pub fn take(book: &mut Book, old: Old, now: i64) {
+    let mut held: BTreeMap<String, usize> = book.notes.iter().enumerate().map(|(at, note)| (note.id.clone(), at)).collect();
     let taken: BTreeSet<String> = book.notes.iter().filter_map(|note| note.daily_date.clone()).collect();
     for mut note in old.notes {
         if book.gone.contains_key(&note.id) {
             continue;
         }
-        if let Some(held) = book.find(&note.id) {
-            if held.content == note.content && held.title == note.title {
+        if let Some(known) = held.get(&note.id).map(|at| &book.notes[*at]) {
+            if known.content == note.content && known.title == note.title {
                 continue;
             }
             note.id = format!("old-{}", note.id);
             note.daily_date = None;
-            if book.find(&note.id).is_some() || book.gone.contains_key(&note.id) {
+            if held.contains_key(&note.id) || book.gone.contains_key(&note.id) {
                 continue;
             }
         } else if let Some(date) = note.daily_date.as_deref().filter(|date| taken.contains(*date)) {
@@ -169,6 +196,7 @@ pub fn take(book: &mut Book, old: Old, now: i64) {
         if let Some(date) = &note.daily_date {
             book.told.insert(date.clone());
         }
+        held.insert(note.id.clone(), book.notes.len());
         book.notes.push(note);
     }
     let today = book.today(now);
@@ -201,17 +229,15 @@ async fn file(fs: &dyn Fs, home: &str) -> Result<Option<String>, Failure> {
     }
     for name in FILES {
         let path = format!("{home}/{name}");
-        let mut bytes = Vec::new();
+        let mut text = Text::default();
         loop {
-            match read(fs, &path, bytes.len() as u64).await {
+            match read(fs, &path, text.read()).await {
                 Ok((more, size)) => {
-                    let done = more.is_empty() || (bytes.len() + more.len()) as u64 >= size;
-                    bytes.extend(more);
-                    if done {
-                        return String::from_utf8(bytes).map(Some).map_err(|_| unreadable());
+                    if text.add(&more, size).ok_or_else(unreadable)? {
+                        return Ok(Some(text.done()));
                     }
                 }
-                Err(failure) if failure.code == Failure::NOT_FOUND && bytes.is_empty() => break,
+                Err(failure) if failure.code == Failure::NOT_FOUND && text.read() == 0 => break,
                 Err(failure) => return Err(failure),
             }
         }
@@ -244,11 +270,12 @@ fn whole(path: &str) -> bool {
     path.starts_with('/') || path.starts_with('\\') || path.get(1..2) == Some(":")
 }
 
-async fn keep_pictures(fs: &dyn Fs, old: &mut Old, folder: &str) -> Result<(), Failure> {
+async fn keep_pictures(fs: &dyn Fs, old: &mut Old, folder: &str, pace: &mut Pace) -> Result<(), Failure> {
     let inside = format!("{folder}/");
     let mut paths = BTreeSet::new();
     for content in old.notes.iter().map(|note| &note.content).chain(old.days.values()) {
         paths.extend(image_paths(content).into_iter().filter(|path| whole(path) && !path.starts_with(&inside)));
+        pace.spend(content.len() / 8).await;
     }
     if paths.is_empty() {
         return Ok(());
@@ -268,7 +295,10 @@ async fn keep_pictures(fs: &dyn Fs, old: &mut Old, folder: &str) -> Result<(), F
         }
         let (before, after) = (format!("(<{path}>)"), format!("(<{inside}{name}>)"));
         for content in old.notes.iter_mut().map(|note| &mut note.content).chain(old.days.values_mut()) {
-            *content = content.replace(&before, &after);
+            if content.contains(&before) {
+                *content = content.replace(&before, &after);
+            }
+            pace.spend(content.len() / 16).await;
         }
         names.insert(name);
     }
@@ -284,7 +314,12 @@ async fn ask(legacy: &dyn Legacy) -> Result<Option<(String, Keys)>, Failure> {
     Ok(settings.complete.then_some((home, settings.values)))
 }
 
-async fn fetch(legacy: Arc<dyn Legacy>, fs: Arc<dyn Fs>, folder: String) -> Result<Option<Old>, Failure> {
+async fn fetch(
+    legacy: Arc<dyn Legacy>,
+    fs: Arc<dyn Fs>,
+    timer: Arc<dyn Timer>,
+    folder: String,
+) -> Result<Option<Old>, Failure> {
     let asked = ask(&*legacy).await.inspect_err(|failure| eprintln!("the old home was not told: {}", failure.code));
     let Ok(Some((home, keys))) = asked else {
         return Ok(None);
@@ -292,8 +327,9 @@ async fn fetch(legacy: Arc<dyn Legacy>, fs: Arc<dyn Fs>, folder: String) -> Resu
     let Some(text) = file(&*fs, &home).await? else {
         return Ok(None);
     };
-    let mut old = parse(&text, &keys).ok_or_else(unreadable)?;
-    keep_pictures(&*fs, &mut old, &folder).await?;
+    let mut old = parse(&text, &keys, Arc::clone(&timer)).await.ok_or_else(unreadable)?;
+    drop(text);
+    keep_pictures(&*fs, &mut old, &folder, &mut Pace::new(timer)).await?;
     let mut choices = choices(&keys);
     let written = legacy.adopt_settings(Caller::default(), choices.clone()).await;
     let Ok(written) = written.inspect_err(|failure| eprintln!("the old settings were not carried over: {}", failure.code)) else {
@@ -313,7 +349,8 @@ impl Notes {
             }
             book.image_folder()
         };
-        cx.run(fetch(cx.service::<LegacyV1>(), cx.service::<FsV1>(), folder), Act::OldRead);
+        let work = fetch(cx.service::<LegacyV1>(), cx.service::<FsV1>(), cx.service::<TimerV1>(), folder);
+        cx.run(work, Act::OldRead);
     }
 
     pub(crate) fn old_read(&mut self, found: Result<Option<Old>, Failure>, cx: &mut Cx<Act>) {
