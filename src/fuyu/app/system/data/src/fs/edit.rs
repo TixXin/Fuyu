@@ -54,7 +54,7 @@ pub(super) fn write(path: &Path, text: &str, from: Option<&str>) -> Result<()> {
     let written = replace::whole(path, false, |file| {
         file.write_all(text.as_bytes())?;
         let Some(from) = from else { return Ok(()) };
-        file.sync_all()?;
+        replace::reach_disk(file)?;
         changed = !text_of(path).is_ok_and(|now| now.as_deref().unwrap_or_default() == from);
         if changed { Err(std::io::ErrorKind::ResourceBusy.into()) } else { Ok(()) }
     });

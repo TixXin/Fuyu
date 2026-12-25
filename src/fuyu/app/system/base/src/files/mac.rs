@@ -1,4 +1,4 @@
-use std::{ffi::c_void, path::Path};
+use std::{ffi::c_void, fs, io, os::fd::AsRawFd, path::Path};
 
 type CFTypeRef = *const c_void;
 
@@ -49,6 +49,19 @@ pub fn fold_name(text: &str) -> String {
         return lower;
     }
     normalize_nfc(&lower).unwrap_or(lower)
+}
+
+pub(crate) fn flush_without_full(file: &fs::File, refused: io::Error) -> io::Result<()> {
+    match refused.raw_os_error() {
+        Some(libc::EINVAL | libc::ENOTTY | libc::ENOTSUP | libc::ENOSYS | libc::EOPNOTSUPP) => {
+            if unsafe { libc::fsync(file.as_raw_fd()) } == 0 {
+                Ok(())
+            } else {
+                Err(io::Error::last_os_error())
+            }
+        }
+        _ => Err(refused),
+    }
 }
 
 fn normalize_nfc(text: &str) -> Option<String> {

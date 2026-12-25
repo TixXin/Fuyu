@@ -42,6 +42,17 @@ pub fn retrying<T>(mut step: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub fn reach_disk(file: &fs::File) -> io::Result<()> {
+    file.sync_all()
+        .or_else(|refused| crate::files::flush_without_full(file, refused))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn reach_disk(file: &fs::File) -> io::Result<()> {
+    file.sync_all()
+}
+
 pub fn whole(
     path: &Path,
     private: bool,
@@ -50,7 +61,7 @@ pub fn whole(
     let (temporary, mut file) = temporary_beside(path, private)?;
     let done = fill(&mut file)
         .and_then(|()| keep_mode(path, &file))
-        .and_then(|()| file.sync_all());
+        .and_then(|()| reach_disk(&file));
     drop(file);
     let done = done.and_then(|()| retrying(|| fs::rename(&temporary, path)));
     if done.is_err() {
@@ -123,5 +134,15 @@ mod tests {
             "no temporary stays"
         );
         assert!(refuse_link(&path).is_ok() && refuse_link(&dir.join("missing")).is_ok());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_disk_that_refuses_the_full_flush_is_still_written_through() {
+        let refusing = fs::File::open("/dev").unwrap();
+        assert!(refusing.sync_all().is_err(), "the full flush is refused here");
+        reach_disk(&refusing).unwrap();
+        let other = fs::File::open("/dev/null").unwrap();
+        assert_eq!(reach_disk(&other).unwrap_err().raw_os_error(), Some(19));
     }
 }

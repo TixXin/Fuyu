@@ -94,7 +94,7 @@ fn write_through(path: &Path, bytes: &[u8]) -> io::Result<()> {
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let mut file = options.open(path)?;
     file.write_all(bytes)?;
-    file.sync_all()
+    crate::replace::reach_disk(&file)
 }
 
 fn replace(from: &Path, to: &Path) -> io::Result<()> {

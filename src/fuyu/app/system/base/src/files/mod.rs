@@ -15,6 +15,8 @@ mod win;
 
 #[cfg(target_os = "macos")]
 pub use mac::fold_name;
+#[cfg(target_os = "macos")]
+pub(crate) use mac::flush_without_full;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Identity {

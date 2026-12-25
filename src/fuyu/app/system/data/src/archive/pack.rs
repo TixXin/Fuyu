@@ -113,7 +113,7 @@ pub(super) fn pack(
         return Err(Error::not_found("none of these can be read"));
     }
     zip.finish()?;
-    let synced = unfinished.as_file().sync_all();
+    let synced = replace::reach_disk(unfinished.as_file());
     synced.map_err(|error| place::failed(to, &error))?;
     go_on(cancel)?;
     settle(unfinished, to)?;
