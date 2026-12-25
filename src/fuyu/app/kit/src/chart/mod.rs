@@ -138,7 +138,7 @@ impl Hand {
 
     fn step(&self, key: &str, cx: &App) -> Option<Option<usize>> {
         let last = self.count.checked_sub(1)?;
-        let now = self.state.read(cx).at;
+        let now = self.state.read(cx).at.filter(|at| *at < self.count);
         let (first, along, up) = match self.kind {
             ChartKind::Heat => (self.weeks.first(), 7, 1),
             _ => (0, 1, 0),
@@ -274,7 +274,8 @@ impl Chart {
             (low, high) = (low.min(0.0), high.max(0.0));
         }
         let (span, ticks) = scale::axis(low, high, self.range, ((tall / 34.0) as usize).clamp(1, 5));
-        let span = if kind == ChartKind::Spark && high > low { scale::Span { low: self.range.0.unwrap_or(low), high: self.range.1.unwrap_or(high).max(low + f64::MIN_POSITIVE) } } else { span };
+        let tight = scale::Span { low: self.range.0.unwrap_or(low), high: self.range.1.unwrap_or(high) };
+        let span = if kind == ChartKind::Spark && high > low && tight.high > tight.low && (tight.high - tight.low).is_finite() { tight } else { span };
         let marks = self.facts.series.iter().zip(self.colors(theme)).enumerate().map(|(at, (one, color))| Mark { values: Rc::clone(&one.values), color, dash: colors::dash(at) }).collect();
         let quiet = kind == ChartKind::Spark || !self.axes;
         Drawing {
@@ -552,7 +553,7 @@ impl RenderOnce for Chart {
             .when(live, |made| {
                 made.track_focus(&focus.tab_stop(lively(cx))).rounded(theme.radius(Radius::Small)).ring_when(ringed, &theme).p(unit(2.0)).on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let Some(key) = plain_key(event).filter(|_| held.is_focused(window)) else { return };
-                    if let ("enter" | "space", Some(at), Some(pick)) = (key, hand.state.read(cx).at, &chosen) {
+                    if let ("enter" | "space", Some(at), Some(pick)) = (key, hand.state.read(cx).at.filter(|at| *at < count), &chosen) {
                         cx.stop_propagation();
                         pick(at, window, cx);
                     } else if let Some(at) = hand.step(key, cx) {

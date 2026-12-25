@@ -17,12 +17,18 @@ fn step(rough: f64) -> f64 {
     [1.0, 2.0, 2.5, 5.0, 10.0].into_iter().map(|part| part * ten).find(|step| *step >= rough * 0.999_999).unwrap_or(ten * 10.0)
 }
 
+pub(super) const FARTHEST: f64 = 1e300;
+
 pub(super) fn axis(low: f64, high: f64, fixed: (Option<f64>, Option<f64>), most: usize) -> (Span, Vec<f64>) {
-    let (mut low, mut high) = (fixed.0.unwrap_or(low), fixed.1.unwrap_or(high));
+    let within = |value: f64| value.clamp(-FARTHEST, FARTHEST);
+    let fixed = (fixed.0.map(within), fixed.1.map(within).filter(|high| fixed.0.is_none_or(|low| within(low) < *high)));
+    let (mut low, mut high) = (fixed.0.unwrap_or(within(low)), fixed.1.unwrap_or(within(high)));
     if high - low <= f64::EPSILON * high.abs().max(low.abs()).max(1.0) {
-        if low > 0.0 && fixed.0.is_none() {
+        if fixed.0.is_none() && fixed.1.is_some() {
+            low = if high > 0.0 { 0.0 } else { high - high.abs().max(1.0) };
+        } else if low > 0.0 && fixed.0.is_none() {
             low = 0.0;
-        } else if high < 0.0 && fixed.1.is_none() {
+        } else if high < 0.0 && fixed.0.is_none() {
             high = 0.0;
         } else {
             high = low + low.abs().max(1.0);

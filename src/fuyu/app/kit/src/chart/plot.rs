@@ -219,7 +219,7 @@ impl Drawing {
         let slot = whole / self.count.max(1) as f32;
         let sides = if self.stacked { 1 } else { self.marks.len().max(1) };
         let gap = if slot / sides as f32 >= 5.0 { GAP * self.unit } else { 0.0 };
-        let wide = ((slot * if slot >= 5.0 { 0.72 } else { 1.0 } - gap * (sides - 1) as f32) / sides as f32).clamp(1.0, WIDEST * self.unit);
+        let wide = ((slot * if slot >= 5.0 { 0.72 } else { 1.0 } - gap * (sides - 1) as f32) / sides as f32).clamp(1.0, (WIDEST * self.unit).max(1.0));
         let group = wide * sides as f32 + gap * (sides - 1) as f32;
         let zero = 0.0_f64.clamp(self.span.low, self.span.high);
         if let Some(at) = self.at {

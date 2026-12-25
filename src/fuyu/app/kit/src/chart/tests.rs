@@ -236,3 +236,58 @@ fn a_new_width_is_drawn_once_more_and_then_rests(cx: &mut TestAppContext) {
     cx.wait(5_000);
     assert_eq!(drawn.get() - before, 2);
 }
+
+#[test]
+fn an_axis_always_has_room_between_its_ends() {
+    for (low, high, fixed) in [(-1e308, 1e308, (None, None)), (f64::MIN, f64::MAX, (None, None)), (1.0, 50.0, (Some(100.0), None)), (1.0, 50.0, (Some(100.0), Some(20.0))), (1.0, 50.0, (None, Some(-3.0)))] {
+        let (span, ticks) = axis(low, high, fixed, 3);
+        assert!(span.high > span.low && (span.high - span.low).is_finite() && ticks.len() < 12, "{low} {high} {fixed:?} {span:?}");
+        assert!((0.0..=1.0).contains(&span.share(low)) && (0.0..=1.0).contains(&span.share(high)), "{low} {high} {fixed:?} {span:?}");
+    }
+}
+
+const DRAWN: [ChartKind; 4] = [ChartKind::Line, ChartKind::Area, ChartKind::Bars, ChartKind::Spark];
+
+#[gpui::test]
+fn values_outside_a_fixed_range_are_drawn(cx: &mut TestAppContext) {
+    let cx = show(cx, |_, _| {
+        div().children(DRAWN.into_iter().enumerate().flat_map(|(at, kind)| {
+            [(Some(100.0), None), (None, Some(-3.0)), (Some(9.0), Some(2.0))].into_iter().enumerate().map(move |(turn, (low, high))| Chart::new(("fixed", at * 10 + turn), "定死", kind).series([series("数", &[1.0, 50.0])]).range(low, high).height(20.0))
+        }))
+    });
+    assert_eq!(cx.nodes().iter().filter(|node| node.label().is_some_and(|label| label.starts_with("定死"))).count(), 12);
+}
+
+#[gpui::test]
+fn the_largest_numbers_are_drawn(cx: &mut TestAppContext) {
+    let cx = show(cx, |_, _| {
+        div().children(DRAWN.into_iter().enumerate().map(|(at, kind)| Chart::new(("huge", at), "很大", kind).series([series("数", &[f64::MIN, f64::MAX]), series("也是", &[f64::MAX, f64::MAX])]).stacked(at % 2 == 1).height(20.0)))
+    });
+    assert_eq!(cx.nodes().iter().filter(|node| node.label().is_some_and(|label| label.starts_with("很大"))).count(), 4);
+}
+
+#[gpui::test]
+fn bars_in_a_much_smaller_preview_are_drawn(cx: &mut TestAppContext) {
+    let cx = show(cx, |_, _| crate::preview::Preview::new("small", "缩小的", (20_000.0, 2_000.0), |_, _| Chart::new("bars", "柱", ChartKind::Bars).series([series("数", &[1.0, 2.0])]).into_any_element()));
+    cx.need(Role::Image, "缩小的");
+}
+
+#[gpui::test]
+fn a_point_that_is_gone_is_not_picked(cx: &mut TestAppContext) {
+    let log = Log::<usize>::default();
+    let many = Rc::new(std::cell::Cell::new(10));
+    let (given, count) = (log.clone(), Rc::clone(&many));
+    let cx = show(cx, move |_, _| {
+        let log = given.clone();
+        Chart::new("load", "占用", ChartKind::Line).series([Series::new("数", (0..count.get()).map(f64::from))]).on_pick(move |at, _, _| log.add(at))
+    });
+    cx.keys("tab end enter");
+    assert_eq!(log.take(), [9]);
+    many.set(5);
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    cx.keys("enter");
+    assert!(log.take().is_empty());
+    cx.keys("left enter");
+    assert_eq!(log.take(), [4]);
+}
