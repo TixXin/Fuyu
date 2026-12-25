@@ -2,7 +2,7 @@ mod paint;
 
 use std::{ops::Range, rc::Rc};
 
-use gpui::{App, ClipboardItem, ElementId, HighlightStyle, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, Window, div, prelude::FluentBuilder};
+use gpui::{App, ClipboardItem, ElementId, HighlightStyle, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Task, Window, div, prelude::FluentBuilder, px};
 use gpui_base::SelectableText;
 
 use crate::{button::{Button, ButtonStyle}, control::Lettered, theme::{Palette, Radius, Size, Theme, Tone, over}, words::Word};
@@ -31,6 +31,7 @@ type Painted = Vec<(Range<usize>, HighlightStyle)>;
 struct Shown {
     open: bool,
     made: Option<Made>,
+    across: ScrollHandle,
 }
 
 #[derive(Clone)]
@@ -60,6 +61,15 @@ impl Code {
     pub fn wrap(mut self, wrap: bool) -> Self {
         self.wrap = wrap;
         self
+    }
+}
+
+pub(crate) fn hold_sideways(across: ScrollHandle) -> impl Fn(&ScrollEvent, &mut Window, &mut App) + 'static {
+    move |event, window, cx| {
+        let by = event.delta.pixel_delta(window.line_height());
+        if across.max_offset().x > px(0.0) && by.x.abs() > by.y.abs() {
+            cx.stop_propagation();
+        }
     }
 }
 
@@ -124,6 +134,7 @@ impl RenderOnce for Code {
             trimmed => trimmed.to_owned().into(),
         };
         let open = state.read(cx).open || self.lines == 0;
+        let across = state.read(cx).across.clone();
         let lines = if open { MOST_LINES } else { self.lines };
         let of = (source.clone(), self.language.clone(), lines);
         let made = state.update(cx, |state, _| {
@@ -167,8 +178,8 @@ impl RenderOnce for Code {
                     .pr(theme.control_height(Size::Xs) + theme.space(Size::M))
                     .font_family(theme.mono.clone())
                     .sized(&theme, Size::S)
-                    .when(!self.wrap, |made| made.overflow_x_scroll().whitespace_nowrap())
-                    .child(words),
+                    .when(!self.wrap, |made| made.flex().overflow_x_scroll().restrict_scroll_to_axis().whitespace_nowrap().track_scroll(&across).on_scroll(hold_sideways(across.clone())))
+                    .child(div().when(!self.wrap, |made| made.flex_none()).child(words)),
             )
             .child(div().absolute().top(theme.space(Size::Xs)).right(theme.space(Size::Xs)).rounded(theme.radius(Radius::Medium)).bg(over(colors.sunken, colors.surface)).child(copy_button("copy", source, window, cx)))
             .when_some(unseen, |made, words| made.child(div().px(theme.space(Size::L)).pb(theme.space(Size::S)).sized(&theme, Size::S).text_color(colors.dim).child(words)))

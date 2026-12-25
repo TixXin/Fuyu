@@ -1,7 +1,7 @@
-use gpui::TestAppContext;
+use gpui::{InteractiveElement, ParentElement, ScrollDelta, ScrollEvent, Styled, TestAppContext, VisualTestContext, div, point, px};
 
 use super::{paint::{Part, parts}, *};
-use crate::testing::{Seen, show};
+use crate::testing::{Log, Seen, show};
 
 fn read<'a>(source: &'a str, language: &str) -> Vec<(&'a str, Part)> {
     parts(source, language).into_iter().map(|(range, part)| (&source[range], part)).collect()
@@ -67,4 +67,43 @@ fn a_very_long_one_is_not_drawn_whole(cx: &mut TestAppContext) {
     let cx = show(cx, move |_, _| Code::new("code", source.clone()));
     let shown = cx.nodes().into_iter().find(|node| node.role() == Role::Code).and_then(|node| node.label().map(|label| label.lines().count()));
     assert_eq!(shown, Some(MOST_LINES));
+}
+
+fn swiped<'a>(cx: &'a mut TestAppContext, source: &str, wide: f32, x: f32, y: f32) -> (Log<()>, &'a mut VisualTestContext) {
+    let log = Log::default();
+    let given = log.clone();
+    let code = source.to_owned();
+    let cx = show(cx, move |_, _| {
+        let log = given.clone();
+        div().w(px(wide)).on_scroll(move |_, _, _| log.add(())).child(Code::new("code", code.clone()).wrap(false))
+    });
+    cx.redraw();
+    let node = cx.need(Role::Code, source).bounds().expect("it has a place");
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let at = point(px(40.0), px(((node.y0 + node.y1) / 2.0 / scale) as f32));
+    for times in [1.0, 60.0, 1.0] {
+        cx.simulate_event(ScrollEvent { position: at, delta: ScrollDelta::Pixels(point(px(x * times), px(y * times))), ..ScrollEvent::default() });
+        cx.run_until_parked();
+    }
+    (log, cx)
+}
+
+const LONG: &str = "cargo build --manifest-path src/fuyu/app/Cargo.toml --all-targets --message-format short";
+
+#[gpui::test]
+fn a_sideways_swipe_over_wide_code_stays_in_it_even_at_the_end(cx: &mut TestAppContext) {
+    let (outside, _) = swiped(cx, LONG, 150.0, -30.0, 4.0);
+    assert_eq!(outside.take().len(), 0);
+}
+
+#[gpui::test]
+fn an_up_and_down_swipe_over_wide_code_goes_on(cx: &mut TestAppContext) {
+    let (outside, _) = swiped(cx, LONG, 150.0, 4.0, -30.0);
+    assert_eq!(outside.take().len(), 3);
+}
+
+#[gpui::test]
+fn a_sideways_swipe_over_code_that_fits_goes_on(cx: &mut TestAppContext) {
+    let (outside, _) = swiped(cx, "ls -la", 390.0, -30.0, 0.0);
+    assert_eq!(outside.take().len(), 3);
 }

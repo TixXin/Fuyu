@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 
-use gpui::{Entity, Modifiers, MouseButton, MouseUpEvent, PlatformInput, Point, TestAppContext, VisualTestContext};
+use gpui::{Entity, Modifiers, MouseButton, MouseUpEvent, PlatformInput, Point, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext};
 
 use super::*;
 use crate::testing::{Log, Seen, show};
@@ -148,10 +148,65 @@ fn many_lines_draw_only_what_is_seen(cx: &mut TestAppContext) {
     assert!(count > 3 && count < 60, "{count}");
 }
 
+fn under_a_counter(cx: &mut TestAppContext, wide: f32) -> (Entity<Table>, Log<()>, &mut VisualTestContext) {
+    let log = Log::default();
+    let given = log.clone();
+    let made = Rc::new(RefCell::new(None));
+    let kept = Rc::clone(&made);
+    let spec = TableSpec { name: "程序".into(), columns: columns(), lines: lines(), ..TableSpec::default() };
+    let cx = show(cx, move |_, cx| {
+        let table = kept.borrow_mut().get_or_insert_with(|| cx.new(|cx| Table::new(spec.clone(), cx))).clone();
+        let log = given.clone();
+        div().w(px(wide)).h(px(300.0)).on_scroll(move |_, _, _| log.add(())).child(table)
+    });
+    cx.redraw();
+    cx.redraw();
+    let table = made.borrow().clone().expect("the table was drawn");
+    (table, log, cx)
+}
+
 fn middle(cx: &mut VisualTestContext, role: Role, label: &str) -> Point<Pixels> {
     let node = cx.need(role, label).bounds().expect("it has a place");
     let scale = cx.update(|window, _| f64::from(window.scale_factor()));
     point(px(((node.x0 + node.x1) / 2.0 / scale) as f32), px(((node.y0 + node.y1) / 2.0 / scale) as f32))
+}
+
+fn on_a_row(cx: &mut VisualTestContext) -> Point<Pixels> {
+    point(middle(cx, Role::ColumnHeader, "程序").x, middle(cx, Role::Row, "Chrome").y)
+}
+
+fn swiped(cx: &mut VisualTestContext, at: Point<Pixels>, x: f32, y: f32) {
+    cx.simulate_event(ScrollEvent { position: at, delta: ScrollDelta::Pixels(point(px(x), px(y))), ..ScrollEvent::default() });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_sideways_swipe_over_a_wide_table_stays_in_it(cx: &mut TestAppContext) {
+    let (table, outside, cx) = under_a_counter(cx, 150.0);
+    let at = on_a_row(cx);
+    swiped(cx, at, -30.0, 4.0);
+    assert!(cx.update(|_, cx| table.read(cx).across.offset().x) < px(0.0));
+    assert_eq!(outside.take().len(), 0);
+    swiped(cx, at, -2000.0, 0.0);
+    assert_eq!(cx.update(|_, cx| table.read(cx).across.offset().x + table.read(cx).across.max_offset().x), px(0.0));
+    swiped(cx, at, -30.0, 0.0);
+    assert_eq!(outside.take().len(), 0);
+}
+
+#[gpui::test]
+fn an_up_and_down_swipe_over_a_wide_table_goes_on(cx: &mut TestAppContext) {
+    let (_, outside, cx) = under_a_counter(cx, 150.0);
+    let at = on_a_row(cx);
+    swiped(cx, at, 4.0, -30.0);
+    assert_eq!(outside.take().len(), 1);
+}
+
+#[gpui::test]
+fn a_sideways_swipe_over_a_table_that_fits_goes_on(cx: &mut TestAppContext) {
+    let (_, outside, cx) = under_a_counter(cx, 390.0);
+    let at = on_a_row(cx);
+    swiped(cx, at, -30.0, 0.0);
+    assert_eq!(outside.take().len(), 1);
 }
 
 fn released_after(cx: &mut VisualTestContext, table: &Entity<Table>, at: Point<Pixels>, new: TableSpec) {

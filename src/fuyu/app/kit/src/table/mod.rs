@@ -4,7 +4,7 @@ use std::{collections::HashMap, rc::Rc};
 
 use gpui::{AnyElement, App, AppContext, ClickEvent, Context, Div, DragMoveEvent, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, ListAlignment, ListState, ParentElement, Pixels, Render, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px};
 
-use crate::{control::{Draw, Edged, Lettered, Outlined, Ring, even_digits, ring_width}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, icon::Icon, popup::{notify_later, watch_width}, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{code::hold_sideways, control::{Draw, Edged, Lettered, Outlined, Ring, even_digits, ring_width}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, icon::Icon, popup::{notify_later, watch_width}, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use cells::{Cell, Column, Key, Line, Side, Sort, Width};
 use cells::{order, starts_down, widths};
@@ -363,7 +363,7 @@ impl Render for Table {
                 });
             }))
             .when(self.room > px(0.0), |made| {
-                made.child(div().id("across").w_full().when(tallest.is_none(), |made| made.h_full()).overflow_x_scroll().restrict_scroll_to_axis().track_scroll(&self.across).child(body))
+                made.child(div().id("across").w_full().when(tallest.is_none(), |made| made.h_full()).overflow_x_scroll().restrict_scroll_to_axis().track_scroll(&self.across).on_scroll(hold_sideways(self.across.clone())).child(body))
             })
             .children(empty)
             .child(bar(&theme, &self.state))
