@@ -72,6 +72,21 @@ fn a_refusal_is_said_and_the_switch_goes_back(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn coming_back_from_the_system_settings_shows_what_was_changed_there(cx: &mut TestAppContext) {
+    let facts = with(Some(AtLogin::Blocked));
+    let (told, _, cx) = show_with(cx, facts, Target::Page(STARTUP), 980.0);
+    for (there, on) in [(AtLogin::On, true), (AtLogin::Blocked, false)] {
+        lock(&told.facts).at_login = Some(there);
+        cx.deactivate_window();
+        cx.run_until_parked();
+        assert_ne!(is_on(cx), on);
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        assert_eq!(is_on(cx), on);
+    }
+}
+
+#[gpui::test]
 fn a_copy_that_cannot_open_at_login_has_no_such_page(cx: &mut TestAppContext) {
     let (told, shown, cx) = show_with(cx, with(None), Target::Overview, 980.0);
     assert!(!has(cx, "Startup") && has(cx, "Network"));

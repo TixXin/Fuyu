@@ -87,6 +87,11 @@ impl SettingsWindow {
             cx.subscribe_in(&form, window, Self::browse),
             cx.subscribe_in(&search, window, Self::typed),
             cx.subscribe_in(&found, window, Self::chosen),
+            cx.observe_window_activation(window, |this, window, cx| {
+                if this.loaded && window.is_window_active() {
+                    this.reload(window, cx);
+                }
+            }),
         ];
         let mut made = Self {
             source,
