@@ -84,10 +84,27 @@ fn a_press_finds_its_way_back_whatever_the_name_is() {
 
 #[test]
 fn a_click_on_words_nobody_has_seen_answers_nothing() {
+    let (slips, _sent, _folder) = slips(Lang::En);
     let pressed = |action: Option<&str>| Slip::Pressed { plugin: "@a/tea".into(), id: "1".into(), action: action.map(Into::into) };
-    assert_eq!(sorted(pressed(None), |plugin, id| (plugin, id) == ("@a/tea", "1")), Slip::Unread { plugin: "@a/tea".into(), id: "1".into() });
-    assert_eq!(sorted(pressed(None), |_, _| false), pressed(None));
-    assert_eq!(sorted(pressed(Some("go")), |_, _| true), pressed(Some("go")));
+    assert_eq!(slips.sorted(pressed(None), |plugin, id| (plugin, id) == ("@a/tea", "1")), Some(Slip::Unread { plugin: "@a/tea".into(), id: "1".into() }));
+    assert_eq!(slips.sorted(pressed(None), |_, _| false), Some(pressed(None)));
+    assert_eq!(slips.sorted(pressed(Some("go")), |_, _| true), Some(pressed(Some("go"))));
+}
+
+#[test]
+fn what_is_put_back_makes_no_sound_does_not_pop_up_and_proves_nothing() {
+    let (slips, sent, _folder) = slips(Lang::En);
+    let up = || Slip::Shown { plugin: "@a/tea".into(), id: "1".into() };
+    for (errand, silent, told) in [(Errand::Show(banner("@a/tea", "1", "t")), false, Some(up())), (Errand::PutBack(banner("@a/tea", "1", "t")), true, None)] {
+        for errand in [errand.clone(), errand] {
+            slips.send(errand);
+            let shown = sent.0.lock().unwrap().pop().unwrap();
+            assert_eq!((shown.title.as_str(), shown.silent, shown.passive), ("Tea · t", silent, silent));
+            assert_eq!(slips.sorted(up(), |_, _| false), told);
+        }
+    }
+    slips.send(Errand::Show(banner("@a/tea", "1", "t")));
+    assert_eq!(slips.sorted(up(), |_, _| false), Some(up()));
 }
 
 #[test]

@@ -84,6 +84,7 @@ pub struct Slips {
     picture: PathBuf,
     drawn: Once,
     sounding: Mutex<HashSet<String>>,
+    unnoticed: Mutex<HashSet<String>>,
     refused: AtomicBool,
     over: AtomicBool,
 }
@@ -106,15 +107,12 @@ pub fn heard(told: ToastTold) -> Option<Slip> {
     }
 }
 
-pub fn sorted(slip: Slip, is_unseen: impl FnOnce(&str, &str) -> bool) -> Slip {
-    match slip {
-        Slip::Pressed { plugin, id, action: None } if is_unseen(&plugin, &id) => Slip::Unread { plugin, id },
-        slip => slip,
-    }
-}
-
 pub fn owner(plugin: &str, id: &str) -> Option<String> {
     if plugin == FUYU { ring::read(id).map(|(owner, _)| owner.to_owned()) } else { Some(plugin.to_owned()) }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Slips {
@@ -131,11 +129,11 @@ impl Slips {
     }
 
     pub fn with(post: Box<dyn Post>, titles: Titles, covered: Covered, lang: Lang, picture: PathBuf) -> Self {
-        Self { post, titles, covered, lang, picture, drawn: Once::new(), sounding: Mutex::default(), refused: AtomicBool::new(false), over: AtomicBool::new(false) }
+        Self { post, titles, covered, lang, picture, drawn: Once::new(), sounding: Mutex::default(), unnoticed: Mutex::default(), refused: AtomicBool::new(false), over: AtomicBool::new(false) }
     }
 
     fn sounding(&self) -> MutexGuard<'_, HashSet<String>> {
-        self.sounding.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.sounding)
     }
 
     fn draw(&self) {
@@ -176,6 +174,7 @@ impl Slips {
             body,
             buttons: buttons.map(|button| ToastButton { action: button.action.clone(), label: button.label.clone() }).collect(),
             silent: self.sounding().contains(&id),
+            passive: false,
             id,
         }
     }
@@ -194,19 +193,45 @@ impl Slips {
             return;
         }
         match errand {
-            Errand::Show(banner) if banner.is_request() => log::error!("{} asked something that only the island can ask", banner.plugin),
+            Errand::Show(banner) | Errand::PutBack(banner) if banner.is_request() => log::error!("{} asked something that only the island can ask", banner.plugin),
             Errand::Show(banner) => {
                 self.draw();
-                self.post.show(self.toast(&banner));
+                self.hand_over(self.toast(&banner));
+            }
+            Errand::PutBack(banner) => {
+                self.draw();
+                self.hand_over(Toast { silent: true, passive: true, ..self.toast(&banner) });
             }
             Errand::More { count, titles } => {
                 self.draw();
                 let title = Word::MoreWait.text(self.lang).replace("{}", &count.to_string());
                 let body = if (self.covered)().hides { String::new() } else { titles.join(BETWEEN) };
-                self.post.show(Toast { id: MORE.to_owned(), title, body, buttons: Vec::new(), silent: true });
+                self.hand_over(Toast { id: MORE.to_owned(), title, body, buttons: Vec::new(), silent: true, passive: false });
             }
-            Errand::Close { plugin, id } => self.post.close(&packed(&plugin, &id)),
-            Errand::CloseMore => self.post.close(MORE),
+            Errand::Close { plugin, id } => self.close(&packed(&plugin, &id)),
+            Errand::CloseMore => self.close(MORE),
+        }
+    }
+
+    fn close(&self, id: &str) {
+        lock(&self.unnoticed).remove(id);
+        self.post.close(id);
+    }
+
+    fn hand_over(&self, toast: Toast) {
+        if toast.passive {
+            lock(&self.unnoticed).insert(toast.id.clone());
+        } else {
+            lock(&self.unnoticed).remove(&toast.id);
+        }
+        self.post.show(toast);
+    }
+
+    pub fn sorted(&self, slip: Slip, is_unseen: impl FnOnce(&str, &str) -> bool) -> Option<Slip> {
+        match slip {
+            Slip::Shown { plugin, id } if lock(&self.unnoticed).contains(&packed(&plugin, &id)) => None,
+            Slip::Pressed { plugin, id, action: None } if is_unseen(&plugin, &id) => Some(Slip::Unread { plugin, id }),
+            slip => Some(slip),
         }
     }
 

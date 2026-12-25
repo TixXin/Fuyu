@@ -8,14 +8,14 @@ use std::{
 
 use block2::{DynBlock, RcBlock};
 use objc2::{
-    AnyThread, DefinedClass, define_class, msg_send,
+    AnyThread, DefinedClass, available, define_class, msg_send,
     rc::{Retained, autoreleasepool},
     runtime::{Bool, ProtocolObject},
 };
 use objc2_foundation::{NSArray, NSBundle, NSError, NSObject, NSObjectProtocol, NSSet, NSString};
 use objc2_user_notifications::{
     UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent, UNNotification, UNNotificationAction, UNNotificationActionOptions,
-    UNNotificationCategory, UNNotificationCategoryOptions, UNNotificationDefaultActionIdentifier, UNNotificationDismissActionIdentifier,
+    UNNotificationCategory, UNNotificationCategoryOptions, UNNotificationDefaultActionIdentifier, UNNotificationDismissActionIdentifier, UNNotificationInterruptionLevel,
     UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse, UNNotificationSettings, UNNotificationSound,
     UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
@@ -52,14 +52,15 @@ define_class!(
         fn will_present(
             &self,
             _center: &UNUserNotificationCenter,
-            _notification: &UNNotification,
+            notification: &UNNotification,
             completion_handler: &DynBlock<dyn Fn(UNNotificationPresentationOptions)>,
         ) {
-            completion_handler.call((
-                UNNotificationPresentationOptions::Banner
-                    | UNNotificationPresentationOptions::List
-                    | UNNotificationPresentationOptions::Sound,
-            ));
+            let is_passive = available!(macos = 12.0) && notification.request().content().interruptionLevel() == UNNotificationInterruptionLevel::Passive;
+            let mut options = UNNotificationPresentationOptions::List;
+            if !is_passive {
+                options |= UNNotificationPresentationOptions::Banner | UNNotificationPresentationOptions::Sound;
+            }
+            completion_handler.call((options,));
         }
 
         #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
@@ -102,6 +103,17 @@ struct Waiting {
 }
 
 impl Waiting {
+    fn put(&mut self, mut toast: PreparedToast) -> Option<PreparedToast> {
+        let same = self.queue.iter().position(|item| item.tag == toast.tag);
+        if let Some(old) = same.and_then(|at| self.queue.remove(at)) {
+            toast.silent &= old.silent;
+            toast.passive &= old.passive;
+        }
+        let evicted = if self.queue.len() >= MAX_WAITING { self.queue.pop_front() } else { None };
+        self.queue.push_back(toast);
+        evicted
+    }
+
     fn close(&mut self, tag: &str) {
         self.queue.retain(|item| item.tag != tag);
         if let Some(going) = self.going.as_mut().filter(|going| going.tag == tag) {
@@ -227,6 +239,9 @@ fn post(center: &UNUserNotificationCenter, shared: &Shared, toast: &PreparedToas
     if !toast.silent {
         content.setSound(Some(&UNNotificationSound::defaultSound()));
     }
+    if toast.passive && available!(macos = 12.0) {
+        content.setInterruptionLevel(UNNotificationInterruptionLevel::Passive);
+    }
     let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(&toast.tag), &content, None);
     let (tx, rx) = mpsc::channel();
     let (tag, turn, emit) = (toast.tag.clone(), toast.turn, Arc::clone(&shared.emit));
@@ -303,10 +318,8 @@ fn deliver(
     send: impl FnOnce(&PreparedToast) -> Answer,
 ) -> Answer {
     let mut pending = lock(&shared.pending);
-    if let PendingAuth::Asking(Waiting { queue, .. }) = &mut *pending {
-        queue.retain(|item| item.tag != toast.tag);
-        let evicted = if queue.len() >= MAX_WAITING { queue.pop_front() } else { None };
-        queue.push_back(toast);
+    if let PendingAuth::Asking(waiting) = &mut *pending {
+        let evicted = waiting.put(toast);
         drop(pending);
         if let Some(dropped) = evicted {
             (shared.emit)(BackendEvent::Refused { tag: dropped.tag, turn: dropped.turn });
@@ -404,7 +417,7 @@ mod tests {
     use super::*;
 
     fn toast(tag: &str) -> PreparedToast {
-        PreparedToast { tag: tag.to_owned(), title: tag.to_owned(), body: String::new(), buttons: Vec::new(), silent: true, turn: 0 }
+        PreparedToast { tag: tag.to_owned(), title: tag.to_owned(), body: String::new(), buttons: Vec::new(), silent: true, passive: false, turn: 0 }
     }
 
     fn waiting(tags: &[&str]) -> (Arc<Shared>, mpsc::Receiver<BackendEvent>) {
@@ -505,6 +518,19 @@ mod tests {
         for answer in [Answer::Shown, Answer::Waiting, Answer::Refused] {
             assert_eq!(deliver(&shared, toast("two"), || Some(UNAuthorizationStatus::Authorized), || panic!("asked"), |_| answer), answer);
         }
+    }
+
+    #[test]
+    fn a_quiet_successor_of_one_that_was_never_up_still_makes_itself_heard() {
+        let mut waiting = Waiting::default();
+        let one = |silent, passive| PreparedToast { silent, passive, ..toast("one") };
+        assert_eq!(waiting.put(one(false, false)), None);
+        assert_eq!(waiting.put(one(true, true)), None);
+        assert_eq!(waiting.queue, [one(false, false)]);
+        for at in 1..MAX_WAITING {
+            assert_eq!(waiting.put(toast(&at.to_string())), None);
+        }
+        assert_eq!(waiting.put(toast("over")), Some(one(false, false)));
     }
 
     #[test]

@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+};
 
 use super::{alarm, banner, message, question, request};
 use crate::arbiter::{
@@ -84,13 +87,21 @@ fn random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones
     let mut shown_stamps: BTreeMap<(String, String), Fingerprint> = BTreeMap::new();
     let mut touched_away: BTreeSet<(String, String)> = BTreeSet::new();
     let mut confirmed: BTreeMap<(String, String), Fingerprint> = BTreeMap::new();
+    let mut refused: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut hid_on_purpose = false;
     let mut seen_enough = 0;
+    let mut put_back = 0;
+
+    let no_card_yet: RefCell<BTreeSet<(String, String)>> = RefCell::default();
 
     let note_closed = |told: &[Told],
                        staying: &mut BTreeSet<(String, String)>,
                        stamps: &mut BTreeMap<(String, String), Fingerprint>,
                        touched: &mut BTreeSet<(String, String)>| {
         for item in told {
+            let (Told::Shown(banner) | Told::Closed(banner, _)) = item;
+            let key = (banner.plugin.clone(), banner.id.clone());
+            no_card_yet.borrow_mut().remove(&key);
             if let Told::Closed(closed, _) = item {
                 let key = (closed.plugin.clone(), closed.id.clone());
                 assert!(
@@ -193,6 +204,17 @@ fn random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones
                 1 => Room::Covered,
                 _ => Room::Gone,
             };
+            if (desk.room(), next_room) == (Room::Open, Room::Covered) {
+                let nobody_saw = |key: &(String, String)| !confirmed.contains_key(key);
+                for key in no_card_yet.take().into_iter().filter(nobody_saw) {
+                    shown_stamps.remove(&key);
+                }
+            }
+            match (desk.room(), next_room) {
+                (_, Room::Open) => hid_on_purpose = false,
+                (Room::Open, Room::Gone) => hid_on_purpose = true,
+                _ => {}
+            }
             let told = desk.set_room(next_room, now);
             if next_room == Room::Open {
                 seen_enough += only_seen_ones_expired(&told, &confirmed);
@@ -220,6 +242,7 @@ fn random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones
                 os_hanging.remove(&(plugin.clone(), id.clone()));
                 touched_away.insert((plugin.clone(), id.clone()));
                 desk.toast_refused(&plugin, &id);
+                refused.insert((plugin.clone(), id.clone()));
                 confirmed.remove(&(plugin, id));
             }
         } else {
@@ -238,6 +261,7 @@ fn random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones
         }
 
         confirmed.retain(|(plugin, id), _| desk.banners().position(plugin, id).is_some());
+        refused.retain(|(plugin, id)| desk.banners().position(plugin, id).is_some());
 
         if rng.pick(5) != 0 {
             let errands = desk.errands(now);
@@ -255,12 +279,23 @@ fn random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones
                         );
                         shown_stamps.insert(key.clone(), fp.clone());
                         confirmed.remove(&key);
+                        no_card_yet.borrow_mut().remove(&key);
                         if step % 3 != 0 {
                             desk.toast_shown(&key.0, &key.1);
                             confirmed.insert(key.clone(), fp);
                         }
                         touched_away.insert(key.clone());
                         os_hanging.insert(key);
+                    }
+                    Errand::PutBack(again) => {
+                        assert!(!desk.is_quiet() && desk.room() != Room::Open);
+                        let key = (again.plugin.clone(), again.id.clone());
+                        assert_eq!(shown_stamps.get(&key), Some(&Fingerprint::of(&again)));
+                        assert!(!refused.contains(&key));
+                        no_card_yet.borrow_mut().remove(&key);
+                        touched_away.insert(key.clone());
+                        assert!(os_hanging.insert(key), "put back twice at step {step}");
+                        put_back += 1;
                     }
                     Errand::More { count, titles } => {
                         assert!(!desk.is_quiet() && desk.room() != Room::Open);
@@ -277,6 +312,14 @@ fn random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones
                             os_hanging.remove(&(plugin.clone(), id.clone())),
                             "closed toast that was not hanging at step {step}: ({plugin}, {id})"
                         );
+                        let card = desk.banners().shown();
+                        if desk.banners().position(&plugin, &id).is_some()
+                            && desk.room() == Room::Open
+                            && !desk.is_quiet()
+                            && !card.is_some_and(|card| card.is(&plugin, &id))
+                        {
+                            no_card_yet.borrow_mut().insert((plugin, id));
+                        }
                     }
                     Errand::CloseMore => {
                         assert!(
@@ -289,6 +332,7 @@ fn random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones
             if !desk.is_quiet() && desk.room() == Room::Open {
                 assert!(os_hanging.is_empty());
                 assert!(os_more.is_none());
+                touched_away.clone_from(&refused);
             }
             if desk.room() != Room::Open {
                 for plugin in plugins {
@@ -310,6 +354,7 @@ fn random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones
                         Room::Covered | Room::Gone => {
                             let sent_or_waiting = touched_away
                                 .contains(&(plugin.clone(), id.clone()))
+                                || hid_on_purpose
                                 || desk.due_at().is_some();
                             assert!(
                                 sent_or_waiting,
@@ -321,5 +366,5 @@ fn random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones
             }
         }
     }
-    assert!(seen_enough > 20, "{seen_enough}");
+    assert!(seen_enough > 20 && put_back > 20, "{seen_enough} {put_back}");
 }

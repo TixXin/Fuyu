@@ -617,3 +617,83 @@ fn only_the_words_the_system_showed_count_as_seen() {
     away.toast_shown("timer", "r1");
     assert!(away.toast_unseen("timer", "r1"));
 }
+
+#[test]
+fn a_notification_taken_back_before_its_card_came_up_goes_out_again_when_the_island_is_covered() {
+    let mut desk = desk();
+    desk.set_room(Room::Covered, 0.0);
+    for id in ["a", "b", "c"] {
+        desk.banner(question("todos", id), 0.0);
+    }
+    assert_eq!(desk.errands(0.0).len(), 3);
+    assert_eq!(said(&desk.set_room(Room::Open, 1.0)), ["shown a"]);
+    assert_eq!(desk.errands(1.0).len(), 3);
+
+    assert_eq!(said(&desk.act("todos", "a", 2.0)), ["acted a", "shown b"]);
+    assert!(desk.errands(2.0).is_empty());
+
+    desk.set_room(Room::Covered, 3.0);
+    assert_eq!(
+        desk.errands(3.0),
+        [
+            Errand::PutBack(question("todos", "b")),
+            Errand::Show(question("todos", "c")),
+        ]
+    );
+    assert!(desk.errands(4.0).is_empty());
+}
+
+fn two_confirmed_over_a_full_screen_program() -> Desk {
+    let mut desk = desk();
+    desk.set_room(Room::Covered, 0.0);
+    for id in ["a", "b"] {
+        desk.banner(question("todos", id), 0.0);
+    }
+    assert_eq!(desk.errands(0.0).len(), 2);
+    desk.toast_shown("todos", "a");
+    desk.toast_shown("todos", "b");
+    desk
+}
+
+#[test]
+fn an_unanswered_card_is_a_notification_again_when_the_island_is_folded() {
+    let mut desk = two_confirmed_over_a_full_screen_program();
+    desk.act("todos", "a", 1.0);
+    assert_eq!(said(&desk.set_room(Room::Open, 1.0)), ["shown b"]);
+    assert_eq!(desk.errands(1.0).len(), 2);
+    desk.set_room(Room::Covered, 2.0);
+    assert_eq!(desk.errands(2.0), [Errand::PutBack(question("todos", "b"))]);
+    assert_eq!(said(&desk.set_room(Room::Open, 3.0)), ["shown b"]);
+    let closes = [Errand::Close {
+        plugin: "todos".to_owned(),
+        id: "b".to_owned(),
+    }];
+    assert_eq!(desk.errands(3.0), closes);
+    desk.set_room(Room::Gone, 4.0);
+    assert!(desk.errands(4.0).is_empty());
+}
+
+#[test]
+fn going_back_and_forth_reminds_nobody_twice_of_words_that_were_up() {
+    let mut desk = two_confirmed_over_a_full_screen_program();
+    let [a, b] = ["a", "b"].map(|id| Errand::PutBack(question("todos", id)));
+    for turn in 1..5 {
+        desk.set_room(Room::Open, turn as f64);
+        assert_eq!(desk.errands(turn as f64).len(), 2);
+        desk.set_room(Room::Covered, turn as f64);
+        assert_eq!(desk.errands(turn as f64), [a.clone(), b.clone()]);
+        assert!(desk.errands(turn as f64).is_empty());
+    }
+    desk.set_room(Room::Open, 6.0);
+    desk.errands(6.0);
+    let changed = Banner {
+        body: "new".to_owned(),
+        ..question("todos", "b")
+    };
+    desk.banner(changed.clone(), 7.0);
+    desk.set_quiet(true, 7.0);
+    desk.set_room(Room::Covered, 8.0);
+    assert!(desk.errands(8.0).is_empty());
+    desk.set_quiet(false, 9.0);
+    assert_eq!(desk.errands(9.0), [a, Errand::Show(changed)]);
+}

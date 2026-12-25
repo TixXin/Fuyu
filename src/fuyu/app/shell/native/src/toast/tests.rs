@@ -21,7 +21,7 @@ fn sample_identity() -> ToastIdentity {
 }
 
 fn sample_toast(id: &str, title: &str, body: &str) -> Toast {
-    Toast { id: id.to_owned(), title: title.to_owned(), body: body.to_owned(), buttons: Vec::new(), silent: false }
+    Toast { id: id.to_owned(), title: title.to_owned(), body: body.to_owned(), buttons: Vec::new(), silent: false, passive: false }
 }
 
 #[test]
@@ -73,12 +73,14 @@ fn truncation_counts_unicode_characters_not_bytes() {
             ToastButton { action: "four".to_owned(), label: "四".to_owned() },
         ],
         silent: true,
+        passive: false,
     });
     assert_eq!(prepared.title.chars().count(), MAX_TITLE);
     assert_eq!(prepared.body.chars().count(), MAX_BODY);
     assert_eq!(prepared.buttons.len(), MAX_BUTTONS);
     assert_eq!(prepared.buttons[0].label.chars().count(), MAX_BUTTON_LABEL);
     assert_eq!(prepared.buttons[0].action, long_action);
+    assert!(!prepared.passive && prepare(Toast { passive: true, ..sample_toast("one", "", "") }).1.passive);
     assert_eq!(truncate_chars("你好🌟世界", 3), "你好🌟");
 }
 
@@ -120,6 +122,7 @@ fn toast_xml_handles_empty_body_chinese_emoji_buttons_and_silent() {
         body: String::new(),
         buttons: Vec::new(),
         silent: false,
+        passive: false,
     });
     let xml = toast_xml(&minimal);
     assert_eq!(
@@ -134,6 +137,7 @@ fn toast_xml_handles_empty_body_chinese_emoji_buttons_and_silent() {
         body: "正文\n第二行\0".to_owned(),
         buttons: vec![ToastButton { action: tricky_action.to_owned(), label: "立即 & 回复".to_owned() }],
         silent: true,
+        passive: false,
     });
     let xml = toast_xml(&full);
     let encoded = encode_action_arg(tricky_action);
@@ -290,6 +294,7 @@ fn show_runs_on_toasts_thread_replaces_same_id_and_maps_clicks() {
         body: "内容 1".to_owned(),
         buttons: vec![ToastButton { action: action.to_owned(), label: "点我".to_owned() }],
         silent: false,
+        passive: false,
     });
     toasts.show(Toast {
         id: long_id.clone(),
@@ -297,6 +302,7 @@ fn show_runs_on_toasts_thread_replaces_same_id_and_maps_clicks() {
         body: "内容 2".to_owned(),
         buttons: vec![ToastButton { action: action.to_owned(), label: "点我".to_owned() }],
         silent: true,
+        passive: false,
     });
     record.wait_shown(2);
 
@@ -463,6 +469,7 @@ fn real_system_toast_when_opted_in() {
         body: "Manual notification smoke test / 手动系统通知测试".to_owned(),
         buttons: vec![ToastButton { action: "ok".to_owned(), label: "OK / 知道了".to_owned() }],
         silent: true,
+        passive: false,
     });
     thread::sleep(Duration::from_secs(2));
     toasts.finish(Duration::from_secs(2));

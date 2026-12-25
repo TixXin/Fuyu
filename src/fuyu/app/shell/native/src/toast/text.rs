@@ -21,6 +21,7 @@ pub(crate) struct PreparedToast {
     pub body: String,
     pub buttons: Vec<ToastButton>,
     pub silent: bool,
+    pub passive: bool,
     pub turn: u64,
 }
 
@@ -63,7 +64,7 @@ pub(crate) fn prepare(toast: Toast) -> (String, PreparedToast) {
         .take(MAX_BUTTONS)
         .map(|button| ToastButton { action: button.action, label: truncate_chars(&button.label, MAX_BUTTON_LABEL) })
         .collect();
-    (toast.id, PreparedToast { tag, title, body, buttons, silent: toast.silent, turn: 0 })
+    (toast.id, PreparedToast { tag, title, body, buttons, silent: toast.silent, passive: toast.passive, turn: 0 })
 }
 
 #[cfg(any(windows, test))]

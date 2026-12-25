@@ -96,6 +96,11 @@ impl Desk {
     }
 
     pub fn set_room(&mut self, room: Room, now: f64) -> Vec<Told> {
+        match (self.room(), room) {
+            (Room::Open, Room::Covered) => self.outlet.covered(),
+            (_, Room::Open) => self.outlet.opened(),
+            _ => {}
+        }
         let outlet = &self.outlet;
         let told = self.banners.set_room(
             room,
@@ -103,7 +108,7 @@ impl Desk {
             &self.wishes.order,
             now,
         );
-        self.outlet.forget_closed(&told);
+        self.outlet.heard(&told);
         self.outlet.prune(&self.banners, now);
         told
     }
@@ -263,7 +268,7 @@ impl Desk {
         }
         let (plugin, id) = (banner.plugin.clone(), banner.id.clone());
         let told = self.banners.put(banner, &self.wishes.order, now);
-        self.outlet.forget_closed(&told);
+        self.outlet.heard(&told);
         self.outlet.prune(&self.banners, now);
         let is_shown = self
             .banners
@@ -308,7 +313,7 @@ impl Desk {
 
     fn take(&mut self, plugin: &str, id: &str, why: Closed, now: f64) -> Vec<Told> {
         let told = self.banners.take(plugin, id, why, &self.wishes.order, now);
-        self.outlet.forget_closed(&told);
+        self.outlet.heard(&told);
         told
     }
 
@@ -345,7 +350,7 @@ impl Desk {
         self.pulled.take_if(|pulled| pulled.plugin == plugin);
         self.stays.let_go(plugin, now);
         let told = self.banners.clear(plugin, &self.wishes.order, now);
-        self.outlet.forget_closed(&told);
+        self.outlet.heard(&told);
         told
     }
 
@@ -361,7 +366,7 @@ impl Desk {
             &self.wishes.order,
             now,
         );
-        self.outlet.forget_closed(&told);
+        self.outlet.heard(&told);
         self.outlet.prune(&self.banners, now);
         told
     }
@@ -397,7 +402,7 @@ impl Desk {
     pub fn tick(&mut self, now: f64) -> Vec<Told> {
         self.stays.tick(now);
         let told = self.banners.tick(&self.wishes.order, now);
-        self.outlet.forget_closed(&told);
+        self.outlet.heard(&told);
         self.outlet.prune(&self.banners, now);
         told
     }

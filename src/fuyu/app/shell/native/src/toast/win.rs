@@ -165,6 +165,9 @@ impl WinBackend {
         let notification = ToastNotification::CreateToastNotification(&xml)?;
         notification.SetTag(&HSTRING::from(&toast.tag))?;
         notification.SetGroup(&HSTRING::from(GROUP))?;
+        if toast.passive {
+            notification.SetSuppressPopup(true)?;
+        }
         let tag_for_click = toast.tag.clone();
         let emit_for_click = Arc::clone(&self.emit);
         notification.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(

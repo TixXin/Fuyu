@@ -12,6 +12,7 @@ pub const TOASTS_PER_MINUTE: usize = 20;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Errand {
     Show(Banner),
+    PutBack(Banner),
     More { count: usize, titles: Vec<String> },
     Close { plugin: String, id: String },
     CloseMore,
@@ -46,6 +47,8 @@ enum Sent {
 pub(crate) struct Outlet {
     sent: BTreeMap<(String, String), Sent>,
     hanging: Vec<(String, String)>,
+    taken_back: BTreeMap<(String, String), bool>,
+    goes_back: bool,
     more_shown: Option<(usize, Vec<String>)>,
     sent_times: BTreeMap<String, Vec<f64>>,
 }
@@ -62,12 +65,33 @@ impl Outlet {
         )
     }
 
-    pub(crate) fn forget_closed(&mut self, told: &[Told]) {
+    pub(crate) fn heard(&mut self, told: &[Told]) {
         for item in told {
-            if let Told::Closed(banner, _) = item {
-                self.sent.remove(&key(banner));
+            match item {
+                Told::Shown(banner) => {
+                    if let Some(had_card) = self.taken_back.get_mut(&key(banner)) {
+                        *had_card = true;
+                    }
+                }
+                Told::Closed(banner, _) => {
+                    self.sent.remove(&key(banner));
+                    self.taken_back.remove(&key(banner));
+                }
             }
         }
+    }
+
+    pub(crate) fn covered(&mut self) {
+        self.goes_back = true;
+        for (key, had_card) in &self.taken_back {
+            if !had_card && matches!(self.sent.get(key), Some(Sent::Handed(_))) {
+                self.sent.remove(key);
+            }
+        }
+    }
+
+    pub(crate) fn opened(&mut self) {
+        self.goes_back = false;
     }
 
     pub(crate) fn prune(&mut self, queue: &Queue, now: f64) {
@@ -121,7 +145,7 @@ impl Outlet {
     pub(crate) fn errands(&mut self, queue: &Queue, now: f64) -> Vec<Errand> {
         self.prune(queue, now);
         if !queue.is_quiet() && queue.room() == Room::Open {
-            return self.retract_all();
+            return self.retract_all(queue);
         }
         let mut out = self.close_departed(queue);
         if queue.is_quiet() {
@@ -136,6 +160,9 @@ impl Outlet {
         let mut pending = Vec::new();
         for banner in &travels {
             if !self.needs_send(banner) {
+                if self.hangs_again(&key(banner)) {
+                    out.push(Errand::PutBack((*banner).clone()));
+                }
                 continue;
             }
             if banner.cause != Cause::Timer {
@@ -145,6 +172,7 @@ impl Outlet {
                 }
                 times.push(now);
             }
+            self.taken_back.remove(&key(banner));
             self.sent
                 .insert(key(banner), Sent::Handed(Stamp::of(banner)));
             pending.push((*banner).clone());
@@ -203,6 +231,15 @@ impl Outlet {
         }
     }
 
+    fn hangs_again(&mut self, key: &(String, String)) -> bool {
+        let is_out = matches!(self.sent.get(key), Some(Sent::Handed(_) | Sent::Shown(_)));
+        let hangs = self.goes_back && is_out && self.taken_back.remove(key).is_some();
+        if hangs {
+            self.remember_hanging(&key.0, &key.1);
+        }
+        hangs
+    }
+
     fn remember_hanging(&mut self, plugin: &str, id: &str) {
         if !self
             .hanging
@@ -213,7 +250,11 @@ impl Outlet {
         }
     }
 
-    fn retract_all(&mut self) -> Vec<Errand> {
+    fn retract_all(&mut self, queue: &Queue) -> Vec<Errand> {
+        let card = queue.shown().map(key);
+        let taken = self.hanging.iter();
+        self.taken_back
+            .extend(taken.map(|held| (held.clone(), card.as_ref() == Some(held))));
         let mut out: Vec<Errand> = std::mem::take(&mut self.hanging)
             .into_iter()
             .map(|(plugin, id)| Errand::Close { plugin, id })

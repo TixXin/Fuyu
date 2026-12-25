@@ -42,6 +42,7 @@ pub struct Toast {
     pub body: String,
     pub buttons: Vec<ToastButton>,
     pub silent: bool,
+    pub passive: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

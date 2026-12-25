@@ -296,7 +296,8 @@ impl Front {
     }
 
     fn slip(&self, slip: Slip, cx: &mut AsyncApp) {
-        match toasts::sorted(slip, |plugin, id| self.is_unseen(plugin, id, cx)) {
+        let Some(slip) = self.slips.sorted(slip, |plugin, id| self.is_unseen(plugin, id, cx)) else { return };
+        match slip {
             Slip::Unread { plugin, id } => self.open_for(plugin, &id, cx),
             Slip::Pressed { plugin, id, action } => drop(self.island.update(cx, |island, window, cx| island.toast_pressed(&plugin, &id, action.as_deref(), window, cx))),
             Slip::Shown { plugin, id } => drop(self.island.update(cx, |island, _, _| island.toast_shown(&plugin, &id))),
