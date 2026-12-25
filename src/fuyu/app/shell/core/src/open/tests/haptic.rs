@@ -45,3 +45,14 @@ fn an_open_tucked_or_dragged_island_does_not_tap() {
     haptic.forget_inside();
     assert_eq!(haptic.looked(light, true, true, 6_000.0), light);
 }
+
+#[test]
+fn a_clock_set_back_does_not_swallow_the_taps() {
+    let light = Some(Strength::Light);
+    let mut haptic = Haptic::default();
+    assert_eq!(haptic.looked(light, true, true, 10_000.0), light);
+    assert_eq!(haptic.looked(light, true, false, 10_050.0), None);
+    assert_eq!(haptic.looked(light, true, true, 1_000.0), light);
+    assert_eq!(haptic.looked(light, true, false, 1_050.0), None);
+    assert_eq!(haptic.looked(light, true, true, 1_200.0), None);
+}

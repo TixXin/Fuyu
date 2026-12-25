@@ -28,7 +28,10 @@ impl Haptic {
         let was_inside = std::mem::replace(&mut self.inside, inside);
         let entered = inside && !was_inside;
         let strength = chosen.filter(|_| entered && is_quiet_bar)?;
-        if self.last.is_some_and(|last| now - last < GAP_MS) {
+        if self
+            .last
+            .is_some_and(|last| (0.0..GAP_MS).contains(&(now - last)))
+        {
             return None;
         }
         self.last = Some(now);
