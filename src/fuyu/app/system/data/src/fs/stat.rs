@@ -138,7 +138,7 @@ fn unknown(state: State) -> Status {
 fn gone(error: &io::Error) -> State {
     match error.kind() {
         io::ErrorKind::NotFound | io::ErrorKind::NotADirectory => State::Missing,
-        io::ErrorKind::PermissionDenied => State::Present,
+        io::ErrorKind::PermissionDenied if cfg!(windows) => State::Present,
         _ => State::Unreachable,
     }
 }

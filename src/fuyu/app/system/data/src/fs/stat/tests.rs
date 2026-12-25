@@ -83,3 +83,31 @@ fn paths_are_grouped_by_the_disk_they_are_on() {
         assert_eq!(volume_root(&there), PathBuf::from("/Volumes/share"));
     }
 }
+
+#[test]
+fn a_place_that_may_not_be_looked_at_is_not_called_missing() {
+    let state = gone(&io::ErrorKind::PermissionDenied.into());
+    let expected = if cfg!(windows) {
+        State::Present
+    } else {
+        State::Unreachable
+    };
+    assert_eq!(state, expected);
+    assert_eq!(gone(&io::ErrorKind::NotFound.into()), State::Missing);
+}
+
+#[cfg(unix)]
+#[test]
+fn nothing_is_said_to_be_there_below_a_closed_folder() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = app_system_base::test_dir::TestDir::new("stat-closed");
+    let closed = dir.join("closed");
+    fs::create_dir(&closed).unwrap();
+    let allow = |mode| fs::set_permissions(&closed, fs::Permissions::from_mode(mode)).unwrap();
+    allow(0o000);
+    let state = look(&closed.join("nothing")).state;
+    allow(0o700);
+    assert_eq!(state, State::Unreachable);
+    assert_eq!(look(&closed.join("nothing")).state, State::Missing);
+}
