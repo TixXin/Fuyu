@@ -226,7 +226,7 @@ enum Owner {
 }
 
 fn owner(chunk: &Chunk<'_>) -> Option<Owner> {
-    let text = chunk.lines.concat();
+    let text: String = chunk.lines.iter().filter(|line| !says_nothing(line)).copied().collect();
     if old(&text) {
         Some(Owner::Old)
     } else {

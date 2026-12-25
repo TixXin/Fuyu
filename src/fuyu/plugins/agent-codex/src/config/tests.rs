@@ -30,3 +30,10 @@ fn a_list_written_over_several_lines_is_not_cut_in_two() {
     let once = install(before, &commands()).unwrap().content;
     assert!(once.starts_with(before), "{once}");
 }
+
+#[test]
+fn a_comment_does_not_make_a_hook_of_the_user_ours_or_old() {
+    let theirs = "[[hooks.Stop]]\n\n[[hooks.Stop.hooks]]\ntype = \"command\"\ncommand = \"say done\"\n# was fuyu-agent-status, or fuyu relay status codex\n";
+    let installed = install(theirs, &commands()).unwrap();
+    assert!(installed.taken.is_empty() && installed.content.contains("say done"), "{}", installed.content);
+}
