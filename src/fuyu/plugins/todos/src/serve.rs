@@ -1,4 +1,6 @@
 use std::collections::BTreeMap;
+use std::future::poll_fn;
+use std::task::Poll;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use fuyu_contracts_planner::todos::{Add, Day, Id, List, Listing, Range, Todo as Shown, Todos, Update};
@@ -228,7 +230,8 @@ pub fn add(core: &mut Core, request: Add, at: i64) -> Result<Shown, Failure> {
 }
 
 impl Server {
-    fn read<T>(&self, look: impl FnOnce(&Core) -> Result<T, Failure>) -> Result<T, Failure> {
+    async fn read<T>(&self, look: impl FnOnce(&Core) -> Result<T, Failure>) -> Result<T, Failure> {
+        poll_fn(|_| if lock(&self.core).reading { Poll::Pending } else { Poll::Ready(()) }).await;
         let core = lock(&self.core);
         if !core.ready {
             return Err(Failure::new(Failure::NOT_READY, "the todos are still being read"));
@@ -236,40 +239,36 @@ impl Server {
         look(&core)
     }
 
-    fn change<T>(&self, make: impl FnOnce(&mut Core) -> Result<T, Failure>) -> Result<T, Failure> {
-        self.read(|_| Ok(()))?;
+    async fn change<T>(&self, make: impl FnOnce(&mut Core) -> Result<T, Failure>) -> Result<T, Failure> {
+        self.read(|_| Ok(())).await?;
         let made = make(&mut lock(&self.core))?;
         self.handle.post(Act::Touched);
         Ok(made)
     }
 }
 
-fn done<T: Send + 'static>(value: Result<T, Failure>) -> Answer<'static, T> {
-    Box::pin(std::future::ready(value))
-}
-
 impl Todos for Server {
     fn list(&self, _caller: Caller, request: List) -> Answer<'_, Listing> {
-        done(self.read(|core| listing(core, &request)))
+        Box::pin(self.read(move |core| listing(core, &request)))
     }
 
     fn get(&self, _caller: Caller, request: Id) -> Answer<'_, Shown> {
-        done(self.read(|core| found(core, &request.id)))
+        Box::pin(self.read(move |core| found(core, &request.id)))
     }
 
     fn days(&self, _caller: Caller, request: Range) -> Answer<'_, Vec<Day>> {
-        done(self.read(|core| days(core, &request)))
+        Box::pin(self.read(move |core| days(core, &request)))
     }
 
     fn add(&self, _caller: Caller, request: Add) -> Answer<'_, Shown> {
-        done(self.change(|core| add(core, request, now())))
+        Box::pin(self.change(move |core| add(core, request, now())))
     }
 
     fn update(&self, _caller: Caller, request: Update) -> Answer<'_, Shown> {
-        done(self.change(|core| update(core, request, now())))
+        Box::pin(self.change(move |core| update(core, request, now())))
     }
 
     fn remove(&self, _caller: Caller, request: Id) -> Answer<'_, ()> {
-        done(self.change(|core| core.book.remove(&request.id).map(drop).ok_or_else(missing)))
+        Box::pin(self.change(move |core| core.book.remove(&request.id).map(drop).ok_or_else(missing)))
     }
 }

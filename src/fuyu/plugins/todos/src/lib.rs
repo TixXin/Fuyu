@@ -65,6 +65,7 @@ pub struct Core {
     pub rules: Rules,
     pub marks: Marks,
     pub ready: bool,
+    pub reading: bool,
 }
 
 pub type Shared = Arc<Mutex<Core>>;
@@ -156,8 +157,6 @@ pub struct Todos {
     saving: Saving,
     #[serde(skip)]
     db: Option<u64>,
-    #[serde(skip)]
-    opening: bool,
     #[serde(skip)]
     offset: i32,
     #[serde(skip)]
@@ -273,14 +272,14 @@ impl Todos {
     }
 
     fn open(&mut self, cx: &mut Cx<Act>) {
-        if !self.opening && self.db.is_none() {
-            self.opening = true;
+        if !lock(&self.core).reading && self.db.is_none() {
+            lock(&self.core).reading = true;
             cx.run(store::open(cx.service::<DbV1>()), Act::Loaded);
         }
     }
 
     fn loaded(&mut self, result: Result<Loaded, Failure>, cx: &mut Cx<Act>) {
-        self.opening = false;
+        lock(&self.core).reading = false;
         let loaded = match result {
             Ok(loaded) => loaded,
             Err(failure) => {

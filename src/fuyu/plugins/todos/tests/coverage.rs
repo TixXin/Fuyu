@@ -452,6 +452,7 @@ fn subtasks_cap_at_fifty_and_external_id_caps_at_128() {
         rules: Rules::default(),
         marks: Marks::new(),
         ready: true,
+        reading: false,
     };
     let ok = Add {
         title: "合法外部项".into(),

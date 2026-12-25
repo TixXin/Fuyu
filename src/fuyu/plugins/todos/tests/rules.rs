@@ -223,7 +223,7 @@ fn a_repeat_with_weekdays_moves_to_its_first_day() {
 }
 
 fn core() -> Core {
-    Core { book: book(), rules: rules(), marks: Marks::new(), ready: true }
+    Core { book: book(), rules: rules(), marks: Marks::new(), ready: true, reading: false }
 }
 
 #[test]
