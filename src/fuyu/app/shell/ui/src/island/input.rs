@@ -20,7 +20,7 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let pressed = with_digit(&event.keystroke);
+        let pressed = with_digit(&event.keystroke, cx);
         let modifiers = pressed.modifiers;
         let held = Held {
             ctrl: modifiers.control,

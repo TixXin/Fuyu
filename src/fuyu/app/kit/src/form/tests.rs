@@ -198,10 +198,10 @@ fn keys(value: &'static str, trouble: &'static str) -> FormSpec {
     FormSpec { sections: vec![Section { fields, ..Section::default() }], ..FormSpec::default() }
 }
 
-#[test]
-fn only_real_shortcuts_are_caught() {
+#[gpui::test]
+fn only_real_shortcuts_are_caught(cx: &mut TestAppContext) {
     use catch::{Caught, caught};
-    let press = |keys: &'static str| caught(&gpui::Keystroke::parse(keys).expect("keys"));
+    let press = |keys: &'static str| cx.update(|cx| caught(&gpui::Keystroke::parse(keys).expect("keys"), cx));
     let wanted = |keys: &str| Caught::Keys(keys.into());
     assert_eq!(press("alt-shift-v"), wanted("Alt+Shift+V"));
     assert_eq!(press("alt-pageup"), wanted("Alt+PageUp"));
@@ -212,10 +212,10 @@ fn only_real_shortcuts_are_caught() {
     assert_eq!([press("escape"), press("tab"), press("backspace")], [Caught::Leave, Caught::Leave, Caught::Clear]);
 }
 
-#[test]
-fn a_recorded_shortcut_is_drawn_as_it_was_pressed() {
+#[gpui::test]
+fn a_recorded_shortcut_is_drawn_as_it_was_pressed(cx: &mut TestAppContext) {
     use catch::{Caught, caught, drawn, naming};
-    let recorded = |keys: &'static str| match caught(&gpui::Keystroke::parse(keys).expect("keys")) {
+    let recorded = |keys: &'static str| match cx.update(|cx| caught(&gpui::Keystroke::parse(keys).expect("keys"), cx)) {
         Caught::Keys(keys) => drawn(&keys),
         other => panic!("{keys} is {other:?}"),
     };
@@ -229,6 +229,7 @@ fn a_recorded_shortcut_is_drawn_as_it_was_pressed() {
     #[cfg(not(target_os = "macos"))]
     {
         assert_eq!([recorded("ctrl-alt-y"), recorded("shift-win-v"), recorded("ctrl-tab")], ["Ctrl+Alt+Y", "Shift+Win+V", "Ctrl+Tab"]);
+        assert_eq!([recorded("ctrl-%"), recorded("ctrl-!"), recorded("alt-)"), recorded("ctrl-5")], ["Ctrl+Shift+5", "Ctrl+Shift+1", "Alt+Shift+0", "Ctrl+5"]);
         assert_eq!([drawn("Ctrl+Shift+W"), drawn("Alt+J")], ["Ctrl+Shift+W", "Alt+J"]);
         assert_eq!(naming("Ctrl or Alt"), "Ctrl or Alt");
     }

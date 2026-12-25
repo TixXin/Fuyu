@@ -291,19 +291,47 @@ pub(crate) fn same(wanted: &Keystroke, pressed: &Keystroke) -> bool {
 
 const ABOVE_DIGITS: [&str; 10] = [")", "!", "@", "#", "$", "%", "^", "&", "*", "("];
 
+#[cfg(not(target_os = "macos"))]
+fn digit_of_row(pressed: &Keystroke, row: &[(String, String); 10]) -> Option<Keystroke> {
+    let alone = row.iter().position(|(alone, _)| *alone == pressed.key).map(|digit| (digit, pressed.modifiers.shift));
+    let (digit, shift) = alone.or_else(|| row.iter().position(|(_, above)| *above == pressed.key).map(|digit| (digit, true)))?;
+    let modifiers = Modifiers { shift, ..pressed.modifiers };
+    Some(Keystroke { modifiers, key: digit.to_string(), key_char: pressed.key_char.clone() })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn digit_row(mapper: &dyn gpui::PlatformKeyboardMapper) -> [(String, String); 10] {
+    std::array::from_fn(|digit| {
+        let asked = Keystroke { modifiers: Modifiers::shift(), key: digit.to_string(), ..Keystroke::default() };
+        let mapped = mapper.map_key_equivalent(asked, true);
+        let is_known = !mapped.inner().modifiers.shift;
+        let above = if is_known { mapped.inner().key.clone() } else { ABOVE_DIGITS[digit].to_owned() };
+        (mapped.key().to_owned(), above)
+    })
+}
+
+#[cfg(target_os = "macos")]
 fn digit_put_back<T: AsRef<str>>(pressed: &Keystroke, above: &[T; 10]) -> Option<Keystroke> {
     let found = above.iter().position(|sign| sign.as_ref() == pressed.key)?;
     let modifiers = Modifiers { shift: true, ..pressed.modifiers };
     Some(Keystroke { modifiers, key: found.to_string(), key_char: pressed.key_char.clone() })
 }
 
-pub fn with_digit(pressed: &Keystroke) -> Keystroke {
-    let mut letters = pressed.key.chars();
-    let is_sign = letters.next().is_some_and(|letter| !letter.is_ascii_alphanumeric()) && letters.next().is_none();
-    if !MAC || !is_sign || pressed.modifiers.shift {
+#[cfg(not(target_os = "macos"))]
+pub fn with_digit(pressed: &Keystroke, cx: &App) -> Keystroke {
+    if pressed.key.chars().count() != 1 || pressed.key.starts_with(|letter: char| letter.is_ascii_alphabetic()) {
         return pressed.clone();
     }
-    #[cfg(target_os = "macos")]
+    digit_of_row(pressed, &digit_row(cx.keyboard_mapper().as_ref())).unwrap_or_else(|| pressed.clone())
+}
+
+#[cfg(target_os = "macos")]
+pub fn with_digit(pressed: &Keystroke, _: &App) -> Keystroke {
+    let mut letters = pressed.key.chars();
+    let is_sign = letters.next().is_some_and(|letter| !letter.is_ascii_alphanumeric()) && letters.next().is_none();
+    if !is_sign || pressed.modifiers.shift {
+        return pressed.clone();
+    }
     if let Some(above) = crate::badge::mac::now_above_digits(pressed.modifiers.platform) {
         return digit_put_back(pressed, &above).unwrap_or_else(|| pressed.clone());
     }
@@ -331,7 +359,7 @@ fn hear(pressed: &Keystroke, contexts: &[KeyContext], window: &mut Window, cx: &
     }) else {
         return false;
     };
-    let digit = with_digit(pressed);
+    let digit = with_digit(pressed, cx);
     let mut meant = buttons.iter().filter_map(WeakEntity::upgrade).filter(|state| state.read(cx).shortcut.as_ref().is_some_and(|(_, keys)| same(keys, pressed) || same(keys, &digit)));
     let (Some(one), None) = (meant.next(), meant.next()) else {
         return false;
@@ -435,14 +463,14 @@ mod tests {
         assert_eq!(drawn(""), ["", ""]);
     }
 
-    #[test]
-    fn a_sign_above_a_digit_is_that_digit_with_shift() {
+    #[gpui::test]
+    fn a_sign_above_a_digit_is_that_digit_with_shift(cx: &mut gpui::TestAppContext) {
+        let with_digit = |pressed: &Keystroke| cx.update(|cx| with_digit(pressed, cx));
         let press = |key: &str, modifiers| Keystroke { modifiers, key: key.to_owned(), ..Keystroke::default() };
         for (digit, sign) in ABOVE_DIGITS.iter().enumerate() {
             for held in [Modifiers::control(), Modifiers::alt(), Modifiers::command()] {
                 let shifted = Modifiers { shift: true, ..held };
-                let meant = if MAC { press(&digit.to_string(), shifted) } else { press(sign, held) };
-                assert_eq!(with_digit(&press(sign, held)), meant, "{sign}");
+                assert_eq!(with_digit(&press(sign, held)), press(&digit.to_string(), shifted), "{sign}");
             }
         }
         for other in ["ctrl-3", "ctrl-shift-3", "ctrl-shift-k", "ctrl-[", "ctrl-;", "ctrl-tab", "alt-pageup", "f5"] {
@@ -451,6 +479,23 @@ mod tests {
         }
     }
 
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn the_digit_row_is_that_of_the_layout() {
+        let row = |alone: [&str; 10], above: [&str; 10]| std::array::from_fn(|at| (alone[at].to_owned(), above[at].to_owned()));
+        let digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+        let german = row(digits, ["=", "!", "\"", "§", "$", "%", "&", "/", "(", ")"]);
+        let french = row(["à", "&", "é", "\"", "'", "(", "-", "è", "_", "ç"], digits);
+        let read = |row: &[(String, String); 10], key: &str| {
+            let pressed = Keystroke { key: key.to_owned(), modifiers: Modifiers::control(), ..Keystroke::default() };
+            digit_of_row(&pressed, row).map(|keys| (keys.key, keys.modifiers.shift))
+        };
+        assert_eq!([read(&german, "&"), read(&german, "/"), read(&german, "3")], [("6", true), ("7", true), ("3", false)].map(|(key, shift)| Some((key.to_owned(), shift))));
+        assert_eq!([read(&french, "&"), read(&french, "1"), read(&french, "é")], [("1", false), ("1", true), ("2", false)].map(|(key, shift)| Some((key.to_owned(), shift))));
+        assert_eq!([read(&german, "#"), read(&french, "§")], [None, None]);
+    }
+
+    #[cfg(target_os = "macos")]
     #[test]
     fn the_signs_above_the_digits_are_those_of_the_layout() {
         let german = ["=", "!", "\"", "§", "$", "%", "&", "/", "(", ")"];

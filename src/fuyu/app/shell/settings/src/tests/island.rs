@@ -290,16 +290,16 @@ fn a_page_closes_its_own_way() {
     assert_eq!(offer("first#a").name(Lang::En), "first#a");
 }
 
-#[test]
-fn the_keys_for_turning_pages_are_drawn_as_the_ones_that_turn_them() {
+#[gpui::test]
+fn the_keys_for_turning_pages_are_drawn_as_the_ones_that_turn_them(cx: &mut TestAppContext) {
     let mac = cfg!(target_os = "macos");
     let pressed = |keys: &str| {
         let mut stroke = Keys::system_wide(keys).keystroke().expect("keys");
-        if mac && stroke.modifiers.shift && stroke.key == "3" {
+        if stroke.modifiers.shift && stroke.key == "3" {
             stroke.modifiers.shift = false;
             stroke.key = "#".to_owned();
         }
-        let stroke = with_digit(&stroke);
+        let stroke = cx.update(|cx| with_digit(&stroke, cx));
         let on = stroke.modifiers;
         let held = Held {
             ctrl: on.control,

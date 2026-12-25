@@ -50,8 +50,8 @@ fn named(key: &str) -> Option<String> {
     function.map(|number| format!("F{number}")).or_else(|| NAMED.iter().find(|(known, _)| *known == key).map(|(_, name)| (*name).to_owned()))
 }
 
-pub(super) fn caught(pressed: &Keystroke) -> Caught {
-    let pressed = shortcut::with_digit(pressed);
+pub(super) fn caught(pressed: &Keystroke, cx: &gpui::App) -> Caught {
+    let pressed = shortcut::with_digit(pressed, cx);
     let held = pressed.modifiers;
     let key = pressed.key.to_ascii_lowercase();
     if matches!(key.as_str(), "" | "control" | "ctrl" | "alt" | "shift" | "platform" | "cmd" | "win" | "function" | "fn" | "capslock") {
@@ -113,7 +113,7 @@ impl Form {
         let Some(key) = self.listening.as_ref().filter(|listening| listening.focus.is_focused(window)).map(|listening| listening.key.clone()) else {
             return false;
         };
-        let trouble = match caught(pressed) {
+        let trouble = match caught(pressed, cx) {
             Caught::Keys(keys) => {
                 self.unlisten(window, cx);
                 self.change(&key, Value::Text(keys.into()), cx);
