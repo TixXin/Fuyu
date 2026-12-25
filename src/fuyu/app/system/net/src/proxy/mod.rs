@@ -81,7 +81,7 @@ impl SystemSource for Os {
         #[cfg(target_os = "macos")]
         {
             let _ = &self.agent;
-            return mac::evaluate(source, url);
+            mac::evaluate(source, url)
         }
         #[cfg(not(any(windows, target_os = "macos")))]
         {
