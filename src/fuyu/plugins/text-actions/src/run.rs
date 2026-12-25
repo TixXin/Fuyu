@@ -158,7 +158,7 @@ impl TextActions {
                     self.run_action(action, cx);
                 }
             }
-            Selection::Nothing => {
+            Selection::Nothing | Selection::Unpermitted => {
                 self.selection.clear();
                 self.selection_cut = false;
                 self.issue = CaptureIssue::Nothing;

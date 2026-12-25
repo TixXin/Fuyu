@@ -60,7 +60,7 @@ impl Translation {
             Selection::Text { text, .. } => self.peek_at(&text, cx),
             Selection::Elevated => self.tell(&Trouble::Text("elevated"), cx),
             Selection::Unsaved => self.tell(&Trouble::Text("unsaved"), cx),
-            Selection::Nothing | Selection::Busy => {
+            Selection::Nothing | Selection::Unpermitted | Selection::Busy => {
                 let running = Running { id: self.next(), ..Running::default() };
                 let (reader, apps) = (Self::reader(cx), cx.service::<AppsV1>());
                 let id = running.id;

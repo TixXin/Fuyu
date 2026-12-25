@@ -37,6 +37,9 @@ pub enum Selection {
     Unsaved,
     /// An earlier request is still at work.
     Busy,
+    /// The system does not let Fuyu read it yet: Accessibility has to be allowed first, on Mac.
+    /// Never on Windows.
+    Unpermitted,
 }
 
 impl Selection {
@@ -120,5 +123,9 @@ mod tests {
         );
         let busy = serde_json::to_value(Selection::Busy).unwrap();
         assert_eq!(busy, serde_json::json!({"got": "busy"}));
+        let unpermitted = serde_json::to_value(Selection::Unpermitted).unwrap();
+        assert_eq!(unpermitted, serde_json::json!({"got": "unpermitted"}));
+        let back: Selection = serde_json::from_value(unpermitted).unwrap();
+        assert_eq!(back, Selection::Unpermitted);
     }
 }
