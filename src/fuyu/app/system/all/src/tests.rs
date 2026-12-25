@@ -12,10 +12,20 @@ impl Runner for NoPlugins {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 type Register = fn(&Kernel) -> Result<(), String>;
 
 #[cfg(windows)]
+fn keys(kernel: &Kernel) -> Result<(), String> {
+    input(kernel, Arc::new(|_, _, _| {}), None).map(drop)
+}
+
+#[cfg(target_os = "macos")]
+fn keys(kernel: &Kernel) -> Result<(), String> {
+    input(kernel, Arc::new(|_| {}), Arc::new(|_, _, _| {}), None).map(drop)
+}
+
+#[cfg(any(windows, target_os = "macos"))]
 #[test]
 fn every_group_registers_once() {
     let home = std::env::temp_dir().join(format!("fuyu-system-all-{}", std::process::id()));
@@ -33,7 +43,6 @@ fn every_group_registers_once() {
         limits: Limits::default(),
         runtime: runtime.handle().clone(),
     });
-    let keys: Register = |kernel| input(kernel, Arc::new(|_, _, _| {}), None).map(drop);
     let tones: Register = |kernel| sound(kernel).map(drop);
     let pasting: Register = |kernel| paste(kernel, Arc::new(|_| Box::pin(async { true })));
     let groups: [Register; 6] = [tones, screen, machine, keys, desktop, pasting];
