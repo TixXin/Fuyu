@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use app_kit::{
     Amount, Live, Tone,
+    button::ButtonStyle,
     icon::IconSource,
     text::Span,
     time_text::Clock,
@@ -12,10 +13,11 @@ use app_shell_core::{
         attention::Cause,
         banner::{Banner, Button, Closed},
         lane::Lane,
+        limits::{BODY_MAX, BUTTON_MAX, BUTTONS_MAX, TITLE_MAX, cut},
     },
     bar::lanes::Side,
 };
-use app_shell_ui::{LineEntry, Notice, TrailEntry};
+use app_shell_ui::{HoverButton, HoverCover, HoverEntry, LineEntry, Notice, TrailEntry};
 use fuyu_view as view;
 use gpui::SharedString;
 
@@ -222,6 +224,50 @@ pub fn line(plugin: &str, id: &str, line: &view::Line, page: Option<SharedString
     }
 }
 
+fn button_style(style: view::ButtonStyle) -> ButtonStyle {
+    match style {
+        view::ButtonStyle::Plain => ButtonStyle::Plain,
+        view::ButtonStyle::Primary => ButtonStyle::Primary,
+        view::ButtonStyle::Ghost => ButtonStyle::Ghost,
+    }
+}
+
+fn hover_button(button: &view::Button, assets: Assets) -> HoverButton {
+    HoverButton {
+        action: packed(button),
+        label: cut(&button.label, BUTTON_MAX).into(),
+        name: cut(&button.name, TITLE_MAX).into(),
+        icon: button.icon.as_ref().and_then(|source| icon(source, assets)),
+        style: button_style(button.style),
+        tone: tone(button.tone),
+        busy: button.busy,
+        disabled: button.disabled,
+        shortcut: button.shortcut.clone().into(),
+        confirm: (!button.confirm.is_empty()).then(|| cut(&button.confirm, BUTTON_MAX).into()),
+        delay_ms: button.waits_ms(),
+    }
+}
+
+pub fn hover(plugin: &str, id: &str, hover: &view::Hover, page: Option<SharedString>, assets: Assets) -> HoverEntry {
+    let cover = (!hover.cover.is_empty()).then(|| HoverCover::Key((assets.picture)(&hover.cover).unwrap_or_default()));
+    let has_action = !hover.on.is_empty();
+    HoverEntry {
+        key: key(plugin, id),
+        plugin: plugin.to_owned().into(),
+        title: cut(&hover.title, TITLE_MAX).into(),
+        body: cut(&hover.body, BODY_MAX).into(),
+        badge: cut(&hover.badge, BUTTON_MAX).into(),
+        cover,
+        icon: hover.icon.as_ref().and_then(|source| icon(source, assets)),
+        tone: tone(hover.tone),
+        lane: lane(hover.level),
+        buttons: hover.buttons.iter().take(BUTTONS_MAX).map(|button| hover_button(button, assets)).collect(),
+        urgent_ms: (hover.urgent_ms > 0).then_some(hover.urgent_ms as f64),
+        has_action,
+        page: page.filter(|_| !has_action),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -328,5 +374,19 @@ mod tests {
         let pressed = view::Line { on: view::Action("1".into()), ttl_ms: 1500, ..plain };
         let made = line("@a/b", "c", &pressed, page, NONE);
         assert_eq!((made.lasts_ms, made.page), (Some(1500.0), None));
+    }
+
+    #[test]
+    fn a_hover_card_takes_its_cover_sealed_buttons_and_page_or_action() {
+        let finds = Assets { svg: &|_| None, picture: &|path| (path == "blob:3").then(|| "cover-key".into()) };
+        let page = Some(SharedString::from("@a/b#p"));
+        let buttons = vec![view::button("one").primary().on(1), view::button("two").on(2).seals("s"), view::button("three").on(3)];
+        let card = view::Hover { title: "Song".into(), body: "Artist".into(), badge: "2".into(), cover: "blob:3".into(), level: view::Level::Urgent, buttons, urgent_ms: 9_000, ..view::Hover::default() };
+        let made = hover("@a/b", "c", &card, page.clone(), finds);
+        assert_eq!((made.cover, made.lane, made.urgent_ms, made.has_action, made.page), (Some(HoverCover::Key("cover-key".into())), Lane::NeedsYou, Some(9_000.0), false, page.clone()));
+        assert_eq!(made.buttons.len(), 2);
+        assert_eq!((made.buttons[1].delay_ms, unpacked(made.buttons[1].action.clone())), (500, (view::Action("2".into()), "s".to_owned())));
+        let acted = hover("@a/b", "c", &view::Hover { on: view::Action("go".into()), ..card }, page, finds);
+        assert_eq!((acted.has_action, acted.page), (true, None));
     }
 }

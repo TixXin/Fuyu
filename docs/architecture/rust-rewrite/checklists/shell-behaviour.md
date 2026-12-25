@@ -1,6 +1,6 @@
 ---
 status: active
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 ---
 
 # 岛的行为：新旧对照表
@@ -19,7 +19,7 @@ last_reviewed: 2026-12-24
 | 节 | 已一样 | 故意不一样 | 没接上 | 漏了 | 不归岛 | 拿不准 | 在做 | 合计 |
 |---|---|---|---|---|---|---|---|---|
 | 1. 窗口、层级、入口 | 8 | 2 | 2 | 6 | 3 | 3 | 0 | 24 |
-| 2. 悬停、展开、收起 | 18 | 2 | 2 | 2 | 0 | 3 | 0 | 27 |
+| 2. 悬停、展开、收起 | 19 | 2 | 1 | 2 | 0 | 3 | 0 | 27 |
 | 3. 键盘焦点 | 7 | 0 | 0 | 0 | 0 | 1 | 0 | 8 |
 | 4. 谁能占岛 | 6 | 2 | 3 | 2 | 0 | 0 | 0 | 13 |
 | 5. 页面 | 17 | 1 | 3 | 0 | 0 | 3 | 0 | 24 |
@@ -29,7 +29,7 @@ last_reviewed: 2026-12-24
 | 9. 多屏和位置 | 9 | 1 | 4 | 3 | 0 | 0 | 0 | 17 |
 | 10. 动效 | 7 | 1 | 1 | 1 | 1 | 1 | 0 | 12 |
 | 11. 无障碍和语言 | 6 | 1 | 0 | 1 | 2 | 2 | 0 | 12 |
-| **合计** | **108** | **12** | **26** | **20** | **8** | **18** | **0** | **192** |
+| **合计** | **109** | **12** | **25** | **20** | **8** | **18** | **0** | **192** |
 
 ## 1. 窗口、层级、入口
 
@@ -77,7 +77,7 @@ last_reviewed: 2026-12-24
 | B11 | 延时是 0 也先看鼠标是不是停在按钮上。§1 `1d5367a3e` | 已一样 | `ui/island/aiming.rs`、`core/open/heading.rs`。只有点了不开页的项目和「+N」会拦。测试 `a_button_on_the_bar_can_be_reached_and_the_rest_of_the_bar_still_opens` |
 | B12 | 有消息横幅时悬停不展开。§1 `802a4f154` | 已一样 | `ui/island/events.rs` 的 `pointer`。测试 `the_pointer_keeps_a_banner_and_does_not_open_the_island` |
 | B13 | 上一条里，插件消息自己带按钮的除外（照样能悬停展开）。§1 | 拿不准 | 新版一律不展开。横幅现在长在岛自己身上，除外可能没意义了，要定一下 |
-| B14 | 悬停预览层，每 4 秒轮换。§1 悬停；岛.md「悬停预览层与页头滚轮切页」 | 没接上 | `core/bar/peek.rs`、`core/place/card.rs`。`ui` 不认 `Trigger::Preview`；设置里也不给选，所以选不到坏选项 |
+| B14 | 悬停预览层，每 4 秒轮换。§1 悬停；岛.md「悬停预览层与页头滚轮切页」 | 已一样 | `core/bar/peek.rs`、`ui/peek.rs`、`ui/island/peek.rs`、`settings/src/island/peek.rs`、`main/plugins/hovers.rs`。单双卡、4 秒轮换（停在卡面上暂停）、指着收起条项目跟卡片、加急限时、空态概览/时钟/隐藏和继续停留自动展开都已接通；按插件隐藏和排先后等设置页传入 `Point::Hover` 清单后再补控件。测试 `ui::tests::peek`、`app-fuyu` 的 `hovered::` |
 | B15 | 页里正在编辑、翻译有内容时不收。§1 `a9031940d` | 已一样 | 插件说「正在用」时，`main/plugins/asked.rs` 调 `hold_page`；首页在编辑时 `main/plugins/pages.rs` 也调。测试 `a_page_can_ask_to_stay_open` |
 | B16 | 自动弹出的卡，鼠标停着最多再留 30 秒。§1 | 已一样 | `core/arbiter/banner.rs`。测试 `the_pointer_holds_a_banner_for_a_limited_time` |
 | B17 | 点自动弹出的卡片旁边，卡片收回。§1 `a3a2f0490` | 已一样 | `ui/island/events.rs` 的 `pressed_outside`。等你处理的横幅不收。测试 `a_press_beside_a_card_puts_it_away_without_counting_against_the_plugin` |
@@ -295,7 +295,7 @@ last_reviewed: 2026-12-24
 | 7 | C | 不能关掉岛只留后台 | 主程序和 `ui/window.rs` | 200–300 | 主程序、shell/ui |
 | 8 | C | 不能拖边改大小、每页一个大小；没有整体缩放 | `ui` 新文件接 `core/place/resize.rs`；缩放要动 `ui/island/mod.rs` 的 `panel_size` | 400–600 | shell/ui |
 | 9 | C | 只有贴顶：没有药丸、刘海、顶部距离，不能贴底和左右 | `ui/outline.rs`、`ui/window.rs` 接 `core/place/edges.rs`、`core/place/notch.rs`、`core/bar/lanes.rs`、`core/bar/column.rs` | 1000–1500 | shell/ui |
-| 10 | C | 悬停预览、悬停切页、滚轮切页都没有 | `ui/tabs.rs`、`ui/island/input.rs`；预览卡另开文件 | 400–600 | shell/ui |
+| 10 | C | 悬停切页、滚轮切页还没有；悬停预览缺按插件隐藏和排先后 | `ui/tabs.rs`、`ui/island/input.rs`；设置窗口给 `Point::Hover` 清单后接 `peek.hidden` / `peek.order` | 150–250 | shell/ui、shell/settings |
 | 11 | C | 不能排页序、改名、换图标 | 设置窗口一页；`ui/tabs.rs` 读名字和图标 | 300–500 | shell/settings、shell/ui |
 | 12 | C | 不能暂停提醒、排先后、恢复被降级的插件 | 设置窗口的「通知中心」，主程序转 `set_quiet`、`set_wishes`、`restore_plugin` | 250–400 | shell/settings、主程序 |
 | 13 | C | 手势只能选展开收起 | `shell/settings` 的手势选项和主程序的动作表 | 80–150 | shell/settings、主程序 |

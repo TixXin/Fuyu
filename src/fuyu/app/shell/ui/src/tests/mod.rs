@@ -16,6 +16,7 @@ mod mac;
 mod notch;
 mod open;
 mod pages;
+mod peek;
 mod popup;
 mod said;
 mod stage;
@@ -90,6 +91,10 @@ pub struct Told {
 }
 
 impl Host for Told {
+    fn utc_offset_minutes(&self) -> i32 {
+        480
+    }
+
     fn page(
         &self,
         page: &PageEntry,

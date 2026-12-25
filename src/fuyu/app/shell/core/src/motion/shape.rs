@@ -69,6 +69,14 @@ impl Frame {
         }
     }
 
+    pub fn peek(shape: Shape) -> Self {
+        Self {
+            shape,
+            collapsed: 1.0,
+            expanded: 1.0,
+        }
+    }
+
     pub fn expanded(shape: Shape) -> Self {
         Self {
             shape,

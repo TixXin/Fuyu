@@ -12,6 +12,8 @@ mod escape;
 mod files;
 #[path = "bridge/furnished.rs"]
 mod furnished;
+#[path = "bridge/hovered.rs"]
+mod hovered;
 #[path = "bridge/lined.rs"]
 mod lined;
 #[path = "bridge/looked.rs"]

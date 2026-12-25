@@ -32,6 +32,9 @@ impl Island {
             self.session.put_off(self.looks_again_at(at));
             return self.schedule(window, cx);
         }
+        if self.peek_tick(window, cx) {
+            return self.schedule(window, cx);
+        }
         if let Some(change) = self.session.tick(at) {
             match change {
                 Change::Open => {
@@ -68,11 +71,13 @@ impl Island {
         self.look_where(cx);
         self.send_toasts(cx);
         self.give_way(window, cx);
+        self.peek_sync(now(cx));
         self.note_tuck(cx);
         self.follow_presses();
         self.turn_lines(cx);
         self.watch_quiet(now(cx));
         self.report_page(cx);
+        self.report_hovers(cx);
         self.report_keys(cx);
         self.schedule(window, cx);
         cx.notify();
@@ -80,7 +85,7 @@ impl Island {
 
     fn follow_presses(&mut self) {
         let passes = self.desk.banners().shown().is_some_and(|one| !one.stays());
-        let wanted = self.is_open() || self.lists_more() || passes;
+        let wanted = self.is_open() || self.lists_more() || self.shows_peek() || passes;
         if wanted != self.follows_presses
             && let Some(seat) = &self.seat
         {
@@ -96,7 +101,10 @@ impl Island {
         let shown = bar.into_iter().flatten();
         let mut live: Vec<_> = shown.filter_map(|at| self.trail.get(*at)).collect();
         live.sort_by_key(|entry| std::cmp::Reverse(self.desk.lane(&entry.plugin, entry.lane)));
-        let live = live.into_iter().map(|entry| entry.page.as_deref());
+        let live = live
+            .into_iter()
+            .map(|entry| entry.page.as_deref())
+            .chain(self.peek_live_pages());
         let page = active_page(&self.book(), [line.as_deref()], live, []);
         page.map(|page| SharedString::from(page.to_owned()))
     }
@@ -186,6 +194,7 @@ impl Island {
         self.pulse = None;
         self.scroll = ScrollHandle::new();
         self.listing = false;
+        self.close_peek(true);
         self.remember(cx);
     }
 
@@ -347,7 +356,13 @@ impl Island {
         if let Some(spot) = spot.filter(|_| moved && self.face == Face::Bar) {
             self.aimed(spot, at);
         }
+        let peek_changed = self.peek_moved(spot, inside, at);
         self.pointer(inside, window, cx);
+        if peek_changed {
+            self.report_hovers(cx);
+            self.schedule(window, cx);
+            cx.notify();
+        }
         if moved {
             self.away.idle.touched(at);
             if inside && self.is_tucked() && self.away.tuck.due_at().is_none() {
@@ -390,6 +405,7 @@ impl Island {
         self.listing &= inside;
         self.away.tuck.hover(inside, self.reach(), at);
         self.session.hover(inside, rules, at);
+        self.peek_hover(inside, at);
         self.desk.hover_banner(inside, at);
         let dwells = inside && !quiet && self.settings.hover_takes_keyboard;
         self.dwells_since = dwells.then_some(at);
@@ -468,6 +484,7 @@ impl Island {
             return;
         }
         self.listing = false;
+        self.close_peek(false);
         let told = self.desk.looked_away(now(cx));
         self.hear(told, cx);
         self.changed(window, cx);
@@ -532,6 +549,7 @@ impl Island {
         self.trail.retain(|entry| entry.plugin != plugin);
         self.drop_headers(plugin);
         self.drop_lines(plugin, cx);
+        self.drop_hovers(plugin, cx);
         self.changed(window, cx);
     }
 

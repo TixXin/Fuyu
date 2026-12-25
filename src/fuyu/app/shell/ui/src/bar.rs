@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 
 use app_kit::{
     Amount, Lang, Radius, Size, Theme, Tone,
@@ -39,6 +39,8 @@ pub const CHIP: f64 = 30.0;
 const ITEM_HEIGHT: f32 = 26.0;
 const DOT: f32 = 7.0;
 const AFTER_THE_REST: u32 = 1 << 16;
+
+pub(crate) type ItemSpots = Rc<RefCell<Vec<(SharedString, Bounds)>>>;
 
 fn outlined(color: Hsla) -> Vec<BoxShadow> {
     vec![BoxShadow {
@@ -252,6 +254,7 @@ pub struct Bar<'a> {
     pub notch: Option<Notch>,
     pub line: Option<AnyElement>,
     pub buttons: &'a Buttons,
+    pub items: &'a ItemSpots,
 }
 
 impl Bar<'_> {
@@ -274,6 +277,7 @@ impl Bar<'_> {
                 .rounded(theme.radius(Radius::Small))
                 .focus_visible(move |style| style.shadow(outlined(ring)))
                 .cursor_pointer()
+                .child(self.spot(entry.key.clone()))
                 .when(entry.page.is_none(), |made| made.child(self.place()))
                 .on_click(cx.listener(move |island, _, window, cx| {
                     cx.stop_propagation();
@@ -332,6 +336,23 @@ impl Bar<'_> {
                 || shown.any(|index| is_among_the_words(&self.trail[*index], self.settings)))
     }
 
+    fn spot(&self, key: SharedString) -> impl IntoElement + use<> {
+        let items = Rc::clone(self.items);
+        let note = move |place: gpui::Bounds<Pixels>, _: &mut Window, _: &mut App| {
+            let side = |length: Pixels| f64::from(f32::from(length));
+            items.borrow_mut().push((
+                key.clone(),
+                Bounds {
+                    left: side(place.left()),
+                    top: side(place.top()),
+                    right: side(place.right()),
+                    bottom: side(place.bottom()),
+                },
+            ));
+        };
+        canvas(note, |_, _, _, _| {}).absolute().size_full()
+    }
+
     fn place(&self) -> impl IntoElement + use<> {
         let buttons = Rc::clone(self.buttons);
         let note = move |place: gpui::Bounds<Pixels>, _: &mut Window, _: &mut App| {
@@ -382,6 +403,7 @@ impl Bar<'_> {
 
     pub fn draw(self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
         self.buttons.borrow_mut().clear();
+        self.items.borrow_mut().clear();
         let (more, plan) = (self.more(theme, cx), self.plan);
         let row = div()
             .w(px(plan.width as f32))

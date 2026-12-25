@@ -55,6 +55,7 @@ impl Bridge {
                 self.book(island, cx);
                 self.trails(island, cx);
                 self.lines(island, cx);
+                self.hovers(island, cx);
                 self.banners(island, window, cx);
             }
             Msg::News(news) => self.news(news, island, window, cx),
@@ -127,6 +128,7 @@ impl Bridge {
                     self.faces_gone(&plugin);
                     self.popups_gone(&plugin, cx);
                     self.takes_gone(&plugin);
+                    self.hovers_gone(&plugin);
                     island.plugin_stopped(&plugin, window, cx);
                 }
                 if !matches!(status, Status::Running) {

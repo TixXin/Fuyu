@@ -1,4 +1,4 @@
-use std::{cell::RefCell, path::PathBuf, rc::Rc};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use app_kit::{
     Amount, Lang, Live, Size, Tone,
@@ -22,10 +22,13 @@ use app_shell_core::{
     },
     bar::lanes::Side,
 };
-use app_shell_ui::{Deed, HeaderEntry, Host, Notice, PageEntry, Standing, TrailEntry};
+use app_shell_ui::{
+    Deed, HeaderEntry, Host, HoverButton, HoverCover, HoverEntry, Notice, PageEntry, Standing,
+    TrailEntry,
+};
 use gpui::{
-    AnyElement, App, AppContext, Entity, IntoElement, ParentElement, Pixels, SharedString, Styled,
-    Window, div,
+    AnyElement, App, AppContext, Entity, ImageFrame, IntoElement, ParentElement, Pixels,
+    RenderImage, SharedString, Styled, Window, div,
 };
 
 pub const MINUTE: u64 = 60_000;
@@ -463,9 +466,129 @@ impl Fake {
             ..Notice::default()
         }
     }
+
+    fn album_cover() -> HoverCover {
+        let side = 64_u32;
+        let mut bgra = Vec::with_capacity((side * side * 4) as usize);
+        for y in 0..side {
+            for x in 0..side {
+                let b = (90 + (x * 2).min(140)) as u8;
+                let g = (50 + (y * 2).min(130)) as u8;
+                let r = (140 + ((x + y) / 2).min(100)) as u8;
+                bgra.extend_from_slice(&[b, g, r, 255]);
+            }
+        }
+        let frame = ImageFrame::from_bgra(side, side, bgra, Duration::ZERO).expect("cover frame");
+        HoverCover::Image(Arc::new(RenderImage::from_frames(vec![frame])))
+    }
+
+    pub fn hover_cover(&self) -> Vec<HoverEntry> {
+        vec![
+            HoverEntry {
+                key: "music/hover".into(),
+                plugin: "music".into(),
+                title: self.say("夜航船", "Night Ferry").into(),
+                body: self
+                    .say("旧码头乐队 · 02:14 / 04:08", "Old Pier Quartet - 02:14 / 04:08")
+                    .into(),
+                badge: self.say("播放中", "Playing").into(),
+                cover: Some(Self::album_cover()),
+                icon: Some(IconSource::Name("music".into())),
+                tone: Tone::Accent,
+                lane: Lane::Ongoing,
+                buttons: vec![
+                    HoverButton {
+                        action: "pause".to_owned(),
+                        label: self.say("暂停", "Pause").into(),
+                        name: self.say("暂停", "Pause").into(),
+                        icon: Some(IconSource::Name("pause".into())),
+                        style: ButtonStyle::Primary,
+                        ..HoverButton::default()
+                    },
+                    HoverButton {
+                        action: "next".to_owned(),
+                        name: self.say("下一首", "Next track").into(),
+                        icon: Some(IconSource::Name("skip-forward".into())),
+                        style: ButtonStyle::Plain,
+                        ..HoverButton::default()
+                    },
+                ],
+                page: Some("gone/main".into()),
+                ..HoverEntry::default()
+            },
+            HoverEntry {
+                key: "timer/hover".into(),
+                plugin: "timer".into(),
+                title: self.say("专注 12:00", "Focus 12:00").into(),
+                body: self.say("还剩 12 分钟", "12 min left").into(),
+                icon: Some(IconSource::Name("timer".into())),
+                tone: Tone::Plain,
+                lane: Lane::Ongoing,
+                page: Some("timer/main".into()),
+                ..HoverEntry::default()
+            },
+        ]
+    }
+
+    pub fn hover_dual(&self) -> Vec<HoverEntry> {
+        vec![
+            HoverEntry {
+                key: "timer/hover".into(),
+                plugin: "timer".into(),
+                title: self.say("专注 12:00", "Focus 12:00").into(),
+                body: self.say("还剩 12 分钟", "12 min left").into(),
+                badge: self.say("进行中", "Active").into(),
+                icon: Some(IconSource::Name("timer".into())),
+                tone: Tone::Accent,
+                lane: Lane::Ongoing,
+                buttons: vec![
+                    HoverButton {
+                        action: "pause".to_owned(),
+                        label: self.say("暂停", "Pause").into(),
+                        name: self.say("暂停", "Pause").into(),
+                        icon: Some(IconSource::Name("pause".into())),
+                        style: ButtonStyle::Primary,
+                        ..HoverButton::default()
+                    },
+                    HoverButton {
+                        action: "stop".to_owned(),
+                        label: self.say("结束", "Stop").into(),
+                        name: self.say("结束", "Stop").into(),
+                        ..HoverButton::default()
+                    },
+                ],
+                page: Some("timer/main".into()),
+                ..HoverEntry::default()
+            },
+            HoverEntry {
+                key: "issues/hover".into(),
+                plugin: "issues".into(),
+                title: self.say("3 条待处理议题", "3 open issues").into(),
+                body: self
+                    .say("悬停展开时偶尔闪一下", "Flicker when opening on hover")
+                    .into(),
+                badge: "3".into(),
+                icon: Some(IconSource::Name("circle-dot".into())),
+                tone: Tone::Warn,
+                lane: Lane::Ongoing,
+                buttons: vec![HoverButton {
+                    action: "view".to_owned(),
+                    label: self.say("查看", "View").into(),
+                    name: self.say("查看", "View").into(),
+                    ..HoverButton::default()
+                }],
+                page: Some("issues/main".into()),
+                ..HoverEntry::default()
+            },
+        ]
+    }
 }
 
 impl Host for Fake {
+    fn utc_offset_minutes(&self) -> i32 {
+        480
+    }
+
     fn page(
         &self,
         page: &PageEntry,

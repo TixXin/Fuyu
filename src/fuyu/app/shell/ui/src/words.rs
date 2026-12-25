@@ -42,6 +42,8 @@ words! {
     Retry: "重试", "Retry";
     NoPages: "还没有插件", "No plugins yet";
     NoPagesHint: "装上插件以后，它们的页会出现在这里", "Pages from your plugins will show up here";
+    HoverPreview: "悬停预览", "Hover preview";
+    TodaySummary: "今日一切就绪 · 点击展开", "All clear today - click to open";
 }
 
 pub fn turn_to(forward: bool, page: &str, lang: Lang) -> SharedString {
@@ -80,5 +82,21 @@ pub fn hidden_items(count: usize, lang: Lang) -> SharedString {
         Lang::Zh => format!("还有 {count} 项没放下").into(),
         Lang::En if count == 1 => "1 more item".into(),
         Lang::En => format!("{count} more items").into(),
+    }
+}
+
+pub fn date_text(month: u32, day: u32, weekday: usize, lang: Lang) -> SharedString {
+    const ZH_DAYS: [&str; 7] = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+    const EN_DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const EN_MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let day_index = weekday.min(6);
+    match lang {
+        Lang::Zh => format!("{month}月{day}日 {}", ZH_DAYS[day_index]).into(),
+        Lang::En => {
+            let month_index = month.saturating_sub(1).min(11) as usize;
+            format!("{}, {} {day}", EN_DAYS[day_index], EN_MONTHS[month_index]).into()
+        }
     }
 }

@@ -118,6 +118,10 @@ impl Host for Desktop {
         self.plugins.banner(plugin, id, window, cx)
     }
 
+    fn utc_offset_minutes(&self) -> i32 {
+        self.plugins.utc_offset_minutes()
+    }
+
     fn settings_wanted(&self, _: &mut App) {
         drop(self.events.unbounded_send(Event::Overview));
     }

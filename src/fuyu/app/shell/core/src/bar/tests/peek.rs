@@ -1,5 +1,6 @@
 use crate::bar::peek::{
-    Peek, PeekLayout, PeekSettings, ROTATE_MS, WhenEmpty, for_item, height, ordered, shown, width,
+    Peek, PeekLayout, PeekSettings, ROTATE_MS, WhenEmpty, day_clock, for_item, height, ordered,
+    shown, width,
 };
 
 fn peek(plugin: &str, urgent: bool) -> Peek {
@@ -112,4 +113,23 @@ fn the_choices_are_kept_and_missing_ones_are_the_usual() {
         (WhenEmpty::Hide, PeekLayout::Dual)
     );
     assert!(!chosen.rotates);
+    let messy = settings(&["a", "", "b", "a"], &["", "c", "c"]).cleaned();
+    assert_eq!(messy.order, ["a", "b"]);
+    assert_eq!(messy.hidden, ["c"]);
+}
+
+#[test]
+fn the_day_and_clock_follow_the_local_offset_and_know_when_the_next_minute_starts() {
+    let epoch = day_clock(0.0, 0);
+    assert_eq!(
+        (epoch.month, epoch.day, epoch.weekday, epoch.hour, epoch.minute),
+        (1, 1, 3, 0, 0)
+    );
+    assert_eq!(epoch.next_minute_ms, 60_000.0);
+    let friday = day_clock(1_798_209_015_000.0, 8 * 3_600);
+    assert_eq!(
+        (friday.month, friday.day, friday.weekday, friday.hour, friday.minute),
+        (12, 25, 4, 22, 30)
+    );
+    assert_eq!(friday.next_minute_ms, 1_798_209_060_000.0);
 }

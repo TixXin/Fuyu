@@ -14,6 +14,7 @@ mod look;
 #[cfg(target_os = "macos")]
 pub(crate) mod mac;
 mod more;
+mod peek;
 mod reading;
 mod said;
 
@@ -60,6 +61,7 @@ use crate::{
 pub enum Face {
     Strip,
     Bar,
+    Peek,
     Card,
     Panel,
 }
@@ -129,6 +131,7 @@ pub struct Island {
     layer: layer::Layer,
     #[cfg(target_os = "macos")]
     mac: mac::Mac,
+    peek: peek::PeekState,
     pub(crate) scroll: ScrollHandle,
     #[cfg(test)]
     pub(crate) draws: std::cell::Cell<usize>,
@@ -198,6 +201,7 @@ impl Island {
             layer: layer::Layer::default(),
             #[cfg(target_os = "macos")]
             mac: mac::Mac::default(),
+            peek: peek::PeekState::default(),
             scroll: ScrollHandle::new(),
             #[cfg(test)]
             draws: std::cell::Cell::new(0),
@@ -211,6 +215,8 @@ impl Island {
     pub fn set_settings(&mut self, settings: IslandSettings, cx: &mut Context<Self>) {
         self.settings = settings.cleaned();
         self.watch_idle(now(cx));
+        self.peek_sync(now(cx));
+        self.report_hovers(cx);
         self.sit(cx);
         if let Some(handle) = self.window.get() {
             let island = cx.weak_entity();
@@ -347,6 +353,8 @@ impl Island {
             Face::Card
         } else if self.is_tucked() {
             Face::Strip
+        } else if self.shows_peek() {
+            Face::Peek
         } else {
             Face::Bar
         }
@@ -374,6 +382,14 @@ impl Island {
         let target = match face {
             Face::Strip => Frame::bare(self.strip(radius)),
             Face::Bar => Frame::collapsed(bar),
+            Face::Peek => {
+                let (peek_width, peek_height) = self.peek_size();
+                Frame::peek(Shape {
+                    width: peek_width,
+                    height: peek_height,
+                    radius,
+                })
+            }
             Face::Card => Frame::expanded(Shape {
                 width: crate::banner::WIDTH.max(self.bare_width),
                 height: card_height.unwrap_or(bar_height),
@@ -398,7 +414,9 @@ impl Island {
         let direction = match (self.face, face) {
             (Face::Bar, Face::Bar) if grows => Direction::Open,
             (Face::Bar, Face::Strip) => Direction::Open,
-            (_, Face::Bar | Face::Strip) | (Face::Panel, Face::Card) => Direction::Close,
+            (_, Face::Bar | Face::Strip)
+            | (Face::Panel, Face::Card | Face::Peek)
+            | (Face::Card, Face::Peek) => Direction::Close,
             _ => Direction::Open,
         };
         let settles = motion.reduced && (self.face, face) == (Face::Bar, Face::Bar);
@@ -410,8 +428,9 @@ impl Island {
             timing::turn(&motion, lengths, direction)
         };
         let morph = self.morph.get_or_insert_with(|| Morph::still(target));
-        let big = matches!(face, Face::Card | Face::Panel);
-        let shows_other = big && face != self.big && morph.at(now).expanded > 0.0;
+        let big = matches!(face, Face::Peek | Face::Card | Face::Panel);
+        let full = matches!(face, Face::Card | Face::Panel);
+        let shows_other = full && face != self.big && morph.at(now).expanded > 0.0;
         morph.turn(target, timing, direction, now);
         if shows_other {
             morph.swap_expanded(timing::turn(&motion, lengths, Direction::Open), now);
@@ -500,6 +519,9 @@ impl Island {
             let panel = self.panel_size();
             let size = (panel.width, panel.height);
             (self.put.spot_of(size), size.0, size.1)
+        } else if self.shows_peek() {
+            let size = self.peek_size();
+            (self.put.spot_of(size), size.0, size.1)
         } else {
             (
                 (f64::from(drawn.left), f64::from(drawn.top)),
@@ -516,7 +538,7 @@ impl Island {
     }
 
     fn pointer_is_inside(&mut self) -> bool {
-        let open = self.is_open() || self.away.tuck.is_peeking();
+        let open = self.is_open() || self.shows_peek() || self.away.tuck.is_peeking();
         let spot = self.spot;
         self.bounds()
             .is_some_and(|bounds| self.linger.inside(open, bounds, spot))
@@ -559,6 +581,7 @@ impl Island {
         let dwell = self
             .dwells_since
             .map(|since| since + app_shell_core::open::focus::DWELL_MS);
+        let now_ms = now(cx);
         let due = [
             self.session.due_at(),
             self.desk.due_at(),
@@ -566,13 +589,14 @@ impl Island {
             self.away.tuck.due_at(),
             self.away.idle.due_at(),
             self.dim.due_at(now(cx)),
+            self.peek_due_at(now_ms),
             dwell,
         ]
         .into_iter()
         .flatten()
         .min_by(f64::total_cmp);
         self.wake = due.map(|due| {
-            let wait = std::time::Duration::from_secs_f64((due - now(cx)).max(0.0) / 1000.0);
+            let wait = std::time::Duration::from_secs_f64((due - now_ms).max(0.0) / 1000.0);
             cx.spawn_in(window, async move |island, cx| {
                 cx.background_executor().timer(wait).await;
                 drop(island.update_in(cx, Self::tick));

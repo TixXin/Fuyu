@@ -4,6 +4,7 @@ mod keys;
 mod motion;
 mod opening;
 mod panel;
+mod peek;
 mod tuck;
 
 use app_kit::form::Value;

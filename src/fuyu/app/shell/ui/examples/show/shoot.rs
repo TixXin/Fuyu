@@ -7,7 +7,8 @@ use std::{
 use app_kit::{Lang, Look, Spec, Theme};
 use app_shell_core::{
     arbiter::desk::{Desk, Wishes},
-    open::session::OpenedBy,
+    bar::peek::PeekLayout,
+    open::{collapse::Trigger, session::OpenedBy},
     place::{Notch, TuckStyle},
     settings::IslandSettings,
 };
@@ -53,6 +54,26 @@ const STATES: &[(&str, Set)] = &[
     ("bar-more", |island, fake, window, cx| {
         island.set_trail(fake.trail(true), cx);
         island.list_more(window, cx);
+    }),
+    ("peek-cover", |island, fake, window, cx| {
+        let mut settings = IslandSettings {
+            trigger: Trigger::Preview,
+            ..IslandSettings::default()
+        };
+        settings.peek.layout = PeekLayout::Single;
+        island.set_settings(settings, cx);
+        island.set_hovers(fake.hover_cover(), cx);
+        island.peek(window, cx);
+    }),
+    ("peek-dual", |island, fake, window, cx| {
+        let mut settings = IslandSettings {
+            trigger: Trigger::Preview,
+            ..IslandSettings::default()
+        };
+        settings.peek.layout = PeekLayout::Dual;
+        island.set_settings(settings, cx);
+        island.set_hovers(fake.hover_dual(), cx);
+        island.peek(window, cx);
     }),
     ("banner", |island, fake, window, cx| {
         island.notify_user(fake.reminder("1"), window, cx);

@@ -40,6 +40,24 @@ impl Island {
                 Some(_) => Focus::Pressable,
                 None => Focus::Nothing,
             };
+            if self.shows_peek() {
+                if escape_closes(&press, false)
+                    || (self.settings.arrow_keys && !modifiers.modified() && press.key == "up")
+                {
+                    cx.stop_propagation();
+                    self.dismiss_peek(window, cx);
+                    return;
+                }
+                if self.settings.arrow_keys
+                    && !modifiers.modified()
+                    && !press.repeat
+                    && matches!(press.key, "left" | "right")
+                {
+                    cx.stop_propagation();
+                    self.step_peek(press.key == "right", window, cx);
+                    return;
+                }
+            }
             if escape_closes(&press, false) && self.listing {
                 cx.stop_propagation();
                 self.listing = false;
@@ -114,6 +132,9 @@ impl Island {
         cx: &mut Context<Self>,
     ) {
         self.touched(cx);
+        if self.peek_scrolled(event, window, cx) {
+            return;
+        }
         self.bar_scrolled(event, window, cx);
         let ScrollDelta::Pixels(delta) = event.delta else {
             return;

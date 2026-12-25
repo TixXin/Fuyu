@@ -104,6 +104,7 @@ pub struct Bridge {
     pub(super) held: RefCell<HashSet<At>>,
     pub(super) widest: RefCell<HashMap<SharedString, String>>,
     lined: RefCell<Option<At>>,
+    pub(super) hovered: RefCell<Vec<At>>,
     pub(super) takes: RefCell<HashMap<At, Takes>>,
     pub(super) dropped: RefCell<HashMap<At, Vec<PathBuf>>>,
     pub(super) escapes: RefCell<HashMap<At, Action>>,
@@ -140,6 +141,7 @@ impl Bridge {
             held: RefCell::default(),
             widest: RefCell::default(),
             lined: RefCell::default(),
+            hovered: RefCell::default(),
             takes: RefCell::default(),
             dropped: RefCell::default(),
             escapes: RefCell::default(),
@@ -237,7 +239,7 @@ impl Bridge {
         self.views.borrow().get(at).cloned()
     }
 
-    fn act(&self, at: &At, action: Action, seal: String) {
+    pub(super) fn act(&self, at: &At, action: Action, seal: String) {
         if let Some(kernel) = self.kernel()
             && !action.is_empty()
         {
@@ -251,7 +253,7 @@ impl Bridge {
         presses.extend(found.into_iter().map(|(key, action)| ((point, key), action)));
     }
 
-    fn pressed(&self, point: Point, key: &SharedString) {
+    pub(super) fn pressed(&self, point: Point, key: &SharedString) {
         let action = self.presses.borrow().get(&(point, key.clone())).cloned();
         if let (Some(action), Some(at)) = (action, At::of(point, key)) {
             self.act(&at, action, String::new());
@@ -260,6 +262,10 @@ impl Bridge {
 }
 
 impl Host for Bridge {
+    fn utc_offset_minutes(&self) -> i32 {
+        jiff::ZonedDateTime::now().offset().seconds() / 60
+    }
+
     fn page(&self, page: &PageEntry, size: Size<Pixels>, _: &mut Window, cx: &mut App) -> AnyElement {
         if page.key == home::HOME {
             return self.home_page(size, cx);
@@ -341,6 +347,8 @@ impl Host for Bridge {
         match deed {
             Deed::PageSeen { key, seen } => drop(self.inbox.unbounded_send(Msg::Seen { key, seen })),
             Deed::TrailPressed { key } => self.pressed(Point::Collapsed, &key),
+            Deed::HoverSeen { keys } => self.hovers_seen(&keys),
+            Deed::HoverPressed { key, action } => self.hover_pressed(&key, action),
             Deed::BannerPressed { plugin, id, action } => {
                 let (action, seal) = convert::unpacked(action);
                 self.act(&At::new(&plugin, Point::Banner, &id), action, seal);

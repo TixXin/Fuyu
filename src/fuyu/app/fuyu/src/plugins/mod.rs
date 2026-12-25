@@ -5,6 +5,7 @@ mod convert;
 mod escape;
 mod headers;
 mod home;
+mod hovers;
 mod pages;
 mod pictures;
 mod placed;

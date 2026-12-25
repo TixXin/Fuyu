@@ -244,6 +244,10 @@ impl Island {
         cx.notify();
     }
 
+    pub(super) fn line_acts_without_page(&self) -> bool {
+        self.lines.front().is_some_and(|line| line.page.is_none())
+    }
+
     fn line_showing(&self) -> Option<&LineEntry> {
         let front = self.lines.front()?;
         (self.wanted_face() == Face::Bar).then_some(front)

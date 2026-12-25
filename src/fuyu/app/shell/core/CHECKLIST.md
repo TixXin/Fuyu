@@ -694,10 +694,17 @@
 
 ### 悬停卡、手势、竖条、拖边和触感
 
-规则都在 `shell/core`。收起条的双击、中键、滚轮已经接到界面（`shell/ui::tests::gestures`）；悬停卡等 `sdk/` 的接口，竖条和拖边的界面还没做。
+规则都在 `shell/core`。收起条的双击、中键、滚轮（`shell/ui::tests::gestures`）以及悬停卡（`shell/ui::tests::peek`、`app/fuyu` 的 `hovered::`、`shell/settings` 的 `island::peek::tests`）都已经接到界面；竖条和拖边的界面还没做。
 
 - `hover-card-placement.test.mjs` 6 条 → `place::tests::card` 6 条
-- `hover-preview.test.mjs` 7 条 → `bar::tests::peek`。旧版按名字猜一条属于「音乐」还是「待办」，新版每个插件自己交一张卡，先后按插件排，官方和第三方一样；没有卡时显示时钟还是小结只留了选项，内容由主程序填
+- `hover-preview.test.mjs` 7 条（旧版按名字猜一条属于「音乐」还是「待办」，新版每个插件自己交一张卡，先后按车道与插件次序排，官方和第三方一样）：
+  - 1. previewWidth grows collapsed width by 40, never shrinks below collapsed width, and widens for dual layout → `bar::tests::peek::it_is_a_little_wider_than_the_bar_and_never_narrower`
+  - 2. previewHeight scales from collapsed bar height without clipping tall bars → `bar::tests::peek::it_hangs_below_a_bar_of_any_height`
+  - 3. buildPreviewCards orders by priority, pins urgent items, and falls back to clock when empty → `bar::tests::peek::an_urgent_card_comes_first_and_does_not_make_way`、`bar::tests::peek::the_day_and_clock_follow_the_local_offset_and_know_when_the_next_minute_starts`、`shell/ui::tests::peek::an_urgent_card_leads_until_it_expires_and_auto_expand_opens_the_panel`、`shell/ui::tests::peek::dual_layout_empty_states_notch_clamping_and_sung_lyrics_work_during_peek`
+  - 4. buildPreviewCards consumes structured hoverCards, respects configured source filter/order, and handles empty actions → `bar::tests::peek::the_users_order_decides_and_what_was_hidden_stays_away`、`bar::tests::peek::cards_take_turns_unless_that_is_switched_off`、`shell/ui::tests::peek::clicking_a_button_keeps_the_card_while_clicking_the_card_or_bar_acts_or_expands`、`shell/ui::tests::peek::dual_layout_empty_states_notch_clamping_and_sung_lyrics_work_during_peek`、`app/fuyu` 的 `plugins::convert::tests::a_hover_card_takes_its_cover_sealed_buttons_and_page_or_action`
+  - 5. matchHoverCardForChip resolves rich cards for hovered collapsed bar chips → `bar::tests::peek::an_item_under_the_pointer_brings_the_card_about_it`、`shell/ui::tests::peek::pointing_at_a_bar_item_shows_its_plugin_card_while_bar_buttons_hold_back_peek`
+  - 6. aggregateContributions collects and sorts hoverCards by urgency then priority → `bar::tests::peek::one_plugin_has_one_card`、`bar::tests::peek::an_urgent_card_comes_first_and_does_not_make_way`、`shell/ui::tests::peek::an_urgent_card_leads_until_it_expires_and_auto_expand_opens_the_panel`
+  - 7. normalizeHoverPreviewSettings preserves valid config and sanitizes invalid values → `bar::tests::peek::the_choices_are_kept_and_missing_ones_are_the_usual`、`settings::tests::values_out_of_range_are_brought_back`、`shell/settings` 的 `island::peek::tests::preview_rows_appear_only_when_preview_is_chosen_and_keep_every_choice`
 - `collapsed-gestures.test.mjs` 第 1、3、4 条 → `bar::tests::gestures`；第 2 条是存取，归 kernel
 - `side-column.test.mjs` 8 条 → `bar::tests::column` 8 条
 - `island-resize.test.mjs` 第 1–7、9 条和 `resize.rs` 2 条 → `place::tests::resize`；`island-resize.test.mjs` 第 8 条是网页里点在哪个元素上出菜单，新版不适用

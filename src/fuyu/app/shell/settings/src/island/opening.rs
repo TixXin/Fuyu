@@ -34,7 +34,11 @@ pub const PARTS: &[Part] = &[
             row(
                 "trigger",
                 ("展开方式", "Open the island by"),
-                Kind::Pick(&[("hover", "悬停", "Hover"), ("click", "点击", "Click")]),
+                Kind::Pick(&[
+                    ("hover", "悬停", "Hover"),
+                    ("preview", "悬停预览", "Hover preview"),
+                    ("click", "点击", "Click"),
+                ]),
             )
             .item(),
             row(
@@ -83,6 +87,7 @@ pub const PARTS: &[Part] = &[
             }),
         ],
     },
+    super::peek::PART,
     Part {
         title: ("收起", "Closing"),
         items: &[

@@ -89,6 +89,10 @@ impl Fake {
 }
 
 impl Host for Fake {
+    fn utc_offset_minutes(&self) -> i32 {
+        480
+    }
+
     fn page(
         &self,
         _: &PageEntry,

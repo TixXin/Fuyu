@@ -2,8 +2,8 @@ use app_kit::badge::measuring;
 use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::layout::Step};
 use gpui::{
     AnyElement, AvailableSpace, Context, DragMoveEvent, ExternalPaths, InteractiveElement,
-    IntoElement, MouseButton, MouseMoveEvent, ParentElement, Render, Role,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, size,
+    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, Render,
+    Role, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, size,
     transparent_black,
 };
 
@@ -216,20 +216,29 @@ impl Render for Island {
             let space_line = self.draw_mac_space_row(&theme);
             #[cfg(not(target_os = "macos"))]
             let space_line: Option<AnyElement> = None;
+            let show_line = self.face != Face::Peek || self.lines.notch().is_none();
             let bar = Bar {
                 trail: &self.trail,
                 plan: &self.plan,
                 settings: &self.settings,
                 height: self.bar_height(),
                 notch: self.lines.notch(),
-                line: space_line.or_else(|| self.draw_line(&theme, window, cx)),
+                line: show_line
+                    .then(|| space_line.or_else(|| self.draw_line(&theme, window, cx)))
+                    .flatten(),
                 buttons: &self.aiming.buttons,
+                items: &self.peek.item_spots,
             };
             let inside = bar.draw(&theme, cx);
             layer(self.plan.width as f32, frame.collapsed, inside)
         });
         let expanded = (frame.expanded > 0.0)
             .then(|| match self.big {
+                Face::Peek => {
+                    let (width, _) = self.peek_size();
+                    let inside = self.draw_peek(&theme, cx);
+                    Some(layer(width as f32, frame.expanded, inside))
+                }
                 Face::Card => {
                     let width = WIDTH.max(self.bare_width) as f32;
                     let inside = self.card_or_list(notice.as_ref(), width, window, cx);
@@ -256,26 +265,37 @@ impl Render for Island {
             .overflow_hidden()
             .on_scroll(cx.listener(Self::scrolled))
             .children(expanded)
-            .children(matches!(self.face, Face::Bar | Face::Strip).then(|| {
-                let ring = theme.colors.focus;
-                div()
-                    .id("open")
-                    .role(Role::Button)
-                    .aria_label(Word::Open.shared(theme.lang))
-                    .aria_expanded(false)
-                    .tab_index(0)
-                    .absolute()
-                    .size_full()
-                    .rounded_t(px(shape.top_radius))
-                    .rounded_b(px(shape.bottom_radius))
-                    .border_1()
-                    .border_color(transparent_black())
-                    .focus_visible(move |style| style.border_color(ring))
-                    .cursor_pointer()
-                    .on_mouse_down(MouseButton::Left, cx.listener(Self::hand_down))
-                    .on_click(cx.listener(Self::island_clicked))
-                    .on_aux_click(cx.listener(Self::island_aux_clicked))
-            }))
+            .children(
+                matches!(self.face, Face::Bar | Face::Strip | Face::Peek).then(|| {
+                    let ring = theme.colors.focus;
+                    let bar_only = self.face == Face::Peek;
+                    let height = if bar_only {
+                        px(self.bar_height() as f32)
+                    } else {
+                        px(shape.height)
+                    };
+                    div()
+                        .id("open")
+                        .role(Role::Button)
+                        .aria_label(Word::Open.shared(theme.lang))
+                        .aria_expanded(false)
+                        .tab_index(0)
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .w_full()
+                        .h(height)
+                        .rounded_t(px(shape.top_radius))
+                        .when(!bar_only, |made| made.rounded_b(px(shape.bottom_radius)))
+                        .border_1()
+                        .border_color(transparent_black())
+                        .focus_visible(move |style| style.border_color(ring))
+                        .cursor_pointer()
+                        .on_mouse_down(MouseButton::Left, cx.listener(Self::hand_down))
+                        .on_click(cx.listener(Self::island_clicked))
+                        .on_aux_click(cx.listener(Self::island_aux_clicked))
+                }),
+            )
             .children(collapsed)
             .children(sweep)
             .when(self.files.is_ringed(), |made| {
@@ -300,14 +320,21 @@ impl Render for Island {
         div()
             .size_full()
             .when(opacity < 1.0, |made| made.opacity(opacity))
-            .capture_key_down(cx.listener(|island, _, _, cx| island.touched(cx)))
-            .capture_any_mouse_down(
-                cx.listener(|island, _, window, cx| island.pressing(true, window, cx)),
-            )
+            .capture_key_down(cx.listener(|island, event: &KeyDownEvent, window, cx| {
+                island.touched(cx);
+                if event.keystroke.modifiers.alt || event.keystroke.key == "alt" {
+                    island.set_alt_down(true, window, cx);
+                }
+            }))
+            .capture_any_mouse_down(cx.listener(|island, event: &MouseDownEvent, window, cx| {
+                island.peek_mouse_down(event.position, window, cx);
+                island.pressing(true, window, cx);
+            }))
             .capture_any_mouse_up(cx.listener(|island, _, window, cx| {
                 island.files_let_go(window, cx);
                 island.pressing(false, window, cx);
             }))
+            .on_modifiers_changed(cx.listener(Self::modifiers_changed))
             .on_key_down(cx.listener(Self::key_down))
             .on_drag_move(cx.listener(
                 |island, moved: &DragMoveEvent<ExternalPaths>, window, cx| {

@@ -331,7 +331,9 @@ impl Island {
         cx: &mut Context<Self>,
     ) {
         let takes = match self.face() {
-            Face::Bar => !self.on_button(event.position),
+            Face::Bar | Face::Peek => {
+                !self.on_button(event.position) && !self.in_peek_drawer(event.position)
+            }
             Face::Panel => true,
             Face::Strip | Face::Card => false,
         };

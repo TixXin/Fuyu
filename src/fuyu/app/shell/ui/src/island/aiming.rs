@@ -41,15 +41,17 @@ impl Island {
         open_delay(self.settings.open_delay_ms, has_buttons, 0.0)
     }
 
-    pub(super) fn is_aiming(&self, at: f64) -> bool {
+    pub(super) fn aiming_holds(&self, at: f64) -> bool {
         let Aiming {
             heading,
             entered,
             buttons,
         } = &self.aiming;
-        self.session.opens_at().is_some_and(|due| at >= due)
-            && self.face == Face::Bar
-            && heading.intent(&buttons.borrow(), *entered, at) != Intent::Body
+        self.face == Face::Bar && heading.intent(&buttons.borrow(), *entered, at) != Intent::Body
+    }
+
+    pub(super) fn is_aiming(&self, at: f64) -> bool {
+        self.session.opens_at().is_some_and(|due| at >= due) && self.aiming_holds(at)
     }
 
     pub(super) fn looks_again_at(&self, at: f64) -> f64 {

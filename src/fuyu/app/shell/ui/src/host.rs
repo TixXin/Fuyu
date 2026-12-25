@@ -1,6 +1,9 @@
-use std::path::PathBuf;
+use std::{fmt, path::PathBuf, sync::Arc};
 
-use app_kit::{Amount, Tone, icon::IconSource, text::Span, time_text::Clock, timed_text::Sung};
+use app_kit::{
+    Amount, Tone, button::ButtonStyle, icon::IconSource, text::Span, time_text::Clock,
+    timed_text::Sung,
+};
 use app_shell_core::{
     arbiter::{
         banner::{Banner, Closed},
@@ -77,6 +80,63 @@ pub struct LineEntry {
     pub page: Option<SharedString>,
 }
 
+#[derive(Clone)]
+pub enum HoverCover {
+    Key(SharedString),
+    Image(Arc<gpui::RenderImage>),
+}
+
+impl fmt::Debug for HoverCover {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Key(key) => f.debug_tuple("Key").field(key).finish(),
+            Self::Image(_) => f.write_str("Image(..)"),
+        }
+    }
+}
+
+impl PartialEq for HoverCover {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Key(one), Self::Key(two)) => one == two,
+            (Self::Image(one), Self::Image(two)) => Arc::ptr_eq(one, two),
+            _ => false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HoverButton {
+    pub action: String,
+    pub label: SharedString,
+    pub name: SharedString,
+    pub icon: Option<IconSource>,
+    pub style: ButtonStyle,
+    pub tone: Tone,
+    pub busy: bool,
+    pub disabled: bool,
+    pub shortcut: SharedString,
+    pub confirm: Option<SharedString>,
+    pub delay_ms: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HoverEntry {
+    pub key: SharedString,
+    pub plugin: SharedString,
+    pub title: SharedString,
+    pub body: SharedString,
+    pub badge: SharedString,
+    pub cover: Option<HoverCover>,
+    pub icon: Option<IconSource>,
+    pub tone: Tone,
+    pub lane: Lane,
+    pub buttons: Vec<HoverButton>,
+    pub urgent_ms: Option<f64>,
+    pub has_action: bool,
+    pub page: Option<SharedString>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Notice {
     pub banner: Banner,
@@ -97,6 +157,13 @@ pub enum Deed {
     },
     TrailPressed {
         key: SharedString,
+    },
+    HoverSeen {
+        keys: Vec<SharedString>,
+    },
+    HoverPressed {
+        key: SharedString,
+        action: Option<String>,
     },
     BannerPressed {
         plugin: String,
@@ -134,6 +201,8 @@ pub trait Host {
     fn banner(&self, plugin: &str, id: &str, window: &mut Window, cx: &mut App) -> AnyElement;
 
     fn told(&self, deed: Deed, cx: &mut App);
+
+    fn utc_offset_minutes(&self) -> i32;
 
     fn settings_wanted(&self, _cx: &mut App) {}
 

@@ -19,7 +19,7 @@ use super::{
     takes::Takes,
 };
 
-fn read<T: serde::de::DeserializeOwned>(placed: &Placed) -> Option<T> {
+pub(super) fn read<T: serde::de::DeserializeOwned>(placed: &Placed) -> Option<T> {
     serde_json::from_str(placed.content.get())
         .inspect_err(|error| log::warn!("plugins: {} put something unreadable at {}: {error}", placed.plugin, placed.surface.id))
         .ok()
@@ -39,7 +39,7 @@ type Svgs = Box<dyn Fn(&str) -> Option<Arc<[u8]>>>;
 type Pictures = Box<dyn Fn(&str) -> Option<SharedString>>;
 
 impl Bridge {
-    fn finders(&self, kernel: &Arc<Kernel>, plugin: &Arc<str>) -> (Svgs, Pictures) {
+    pub(super) fn finders(&self, kernel: &Arc<Kernel>, plugin: &Arc<str>) -> (Svgs, Pictures) {
         let find = assets::pictures(kernel, Arc::clone(plugin), self.data.borrow().clone());
         (Box::new(assets::of(kernel, plugin)), Box::new(pictures::given(find)))
     }
@@ -49,6 +49,7 @@ impl Bridge {
             Point::Banner => self.banner_placed(at, island, window, cx),
             Point::Collapsed => self.trails(island, cx),
             Point::Line => self.lines(island, cx),
+            Point::Hover => self.hovers(island, cx),
             _ => {}
         }
     }

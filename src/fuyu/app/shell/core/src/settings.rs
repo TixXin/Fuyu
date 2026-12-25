@@ -10,6 +10,7 @@ use crate::{
     bar::{
         gestures::BarGestures,
         items::Placement,
+        peek::PeekSettings,
         room::{BAR_HEIGHT, MAX_STRIP_PERCENT, MIN_FIXED_WIDTH, MIN_STRIP_PERCENT, WidthMode},
     },
     motion::preset::MotionSettings,
@@ -42,6 +43,7 @@ pub const MAX_CORNER_RADIUS: f64 = 60.0;
 pub const MAX_OPEN_DELAY_MS: f64 = 1_000.0;
 pub const MAX_CLOSE_DELAY_MS: f64 = 2_000.0;
 pub const MAX_SWITCH_DELAY_MS: f64 = 1_000.0;
+pub const MAX_PEEK_AUTO_EXPAND_MS: f64 = 2_500.0;
 pub const BAR_HEIGHT_RANGE: (f64, f64) = (30.0, 44.0);
 pub const BAR_EXTRA_RANGE: (f64, f64) = (-60.0, 7_340.0);
 pub const BAR_FIXED_RANGE: (f64, f64) = (MIN_FIXED_WIDTH, 7_680.0);
@@ -61,6 +63,8 @@ pub struct IslandSettings {
     pub trigger: Trigger,
     pub open_delay_ms: f64,
     pub close_delay_ms: f64,
+    pub peek: PeekSettings,
+    pub peek_auto_expand_ms: f64,
     pub hover_takes_keyboard: bool,
     pub opens_for_files: bool,
     pub collapse: CollapseMode,
@@ -105,6 +109,8 @@ impl Default for IslandSettings {
             trigger: Trigger::Hover,
             open_delay_ms: 0.0,
             close_delay_ms: 0.0,
+            peek: PeekSettings::default(),
+            peek_auto_expand_ms: 0.0,
             hover_takes_keyboard: false,
             opens_for_files: true,
             collapse: CollapseMode::Leave,
@@ -172,6 +178,13 @@ impl IslandSettings {
                 usual.close_delay_ms,
                 0.0,
                 MAX_CLOSE_DELAY_MS,
+            ),
+            peek: self.peek.cleaned(),
+            peek_auto_expand_ms: within(
+                self.peek_auto_expand_ms,
+                usual.peek_auto_expand_ms,
+                0.0,
+                MAX_PEEK_AUTO_EXPAND_MS,
             ),
             panel: PanelSize {
                 height: panel.height.max(MIN_PANEL_HEIGHT),
@@ -295,6 +308,7 @@ mod tests {
         let settings = IslandSettings {
             open_delay_ms: -5.0,
             close_delay_ms: f64::NAN,
+            peek_auto_expand_ms: 9_000.0,
             corner_radius: 900.0,
             bar_height: 4.0,
             bar_strip_percent: 10.0,
@@ -309,6 +323,7 @@ mod tests {
             (settings.open_delay_ms, settings.close_delay_ms),
             (0.0, 0.0)
         );
+        assert_eq!(settings.peek_auto_expand_ms, MAX_PEEK_AUTO_EXPAND_MS);
         assert_eq!(settings.corner_radius, MAX_CORNER_RADIUS);
         assert_eq!(
             (settings.bar_height, settings.bar_strip_percent),
