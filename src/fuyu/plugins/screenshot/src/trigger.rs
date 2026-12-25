@@ -1,3 +1,4 @@
+use fuyu_contracts_plugins::commands::{Command, CommandsV1};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::{Action, Clock, IconSource, Trail};
 use fuyu_plugin::{Cx, Failure};
@@ -10,8 +11,21 @@ use crate::{Act, Screenshot};
 pub const DELAY: &str = "delay";
 pub const PRINT_SCREEN: &str = "printscreen";
 const DELAYS: [u64; 3] = [3, 5, 10];
+const PLUGIN: &str = "@fuyu/screenshot";
+const REGION: &str = "region";
 
 impl Screenshot {
+    pub(crate) fn ask_key(cx: &mut Cx<Act>) {
+        let commands = cx.service::<CommandsV1>();
+        cx.run(async move { commands.list(Caller::default(), ()).await }, Act::Commands);
+    }
+
+    pub(crate) fn told_key(&mut self, commands: Result<Vec<Command>, Failure>) {
+        let Ok(commands) = commands else { return };
+        let region = commands.into_iter().find(|one| one.plugin == PLUGIN && one.id == REGION);
+        self.region_key = region.and_then(|one| one.key);
+    }
+
     pub(crate) fn delayed(&mut self, cx: &mut Cx<Act>) {
         if self.delay.is_some() {
             return self.cancel_delay(cx);

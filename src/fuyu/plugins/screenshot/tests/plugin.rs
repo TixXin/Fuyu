@@ -1,8 +1,9 @@
 mod desk;
 
 use desk::{DAY_MS, Desk, NOW, act, area, entry, page};
+use fuyu_contracts_plugins::commands::{Command, CommandsV1};
 use fuyu_plugin::Plugin;
-use fuyu_plugin::fake::assert_texts;
+use fuyu_plugin::fake::{Fake, assert_texts};
 use fuyu_system_base::timer::{Due, TimerV1};
 use fuyu_system_capture::pick::{Chosen, Fill, Level, Style, Then, Tool, What};
 use fuyu_system_desktop::apps::App;
@@ -368,4 +369,39 @@ fn the_style_chosen_on_the_cover_is_offered_next_time_until_the_setting_changes(
     let mut again = desk.fake().state(state.clone()).setting("level", "thin").start();
     again.command("region");
     assert_eq!(desk.pick.opens()[2].style, Some(Style { level: Level::Thin, ..chosen }));
+}
+
+fn bound(plugin: &str, id: &str, key: Option<&str>) -> Command {
+    Command { plugin: plugin.to_owned(), id: id.to_owned(), key: key.map(str::to_owned), ..Command::default() }
+}
+
+fn says(fake: &mut Fake<Screenshot>, words: &str) -> bool {
+    fake.texts(&page()).iter().any(|text| text == words)
+}
+
+#[test]
+fn an_empty_page_names_the_key_that_takes_a_picture_now() {
+    let desk = Desk::new();
+    let region = |key| [bound("@a/other", "region", Some("F1")), bound("@fuyu/screenshot", "copy", Some("F2")), bound("@fuyu/screenshot", "region", key)];
+    desk.commands.set_commands(region(Some("Ctrl+Alt+Shift+1")).to_vec());
+    let mut fake = desk.start();
+    fake.show(&page());
+    assert!(says(&mut fake, "按 Ctrl+Alt+Shift+1 框选一张"));
+
+    desk.commands.set_commands(region(Some("F8")).to_vec());
+    fake.emit(CommandsV1::changed(), &());
+    assert!(says(&mut fake, "按 F8 框选一张"));
+
+    desk.commands.set_commands(region(None).to_vec());
+    fake.emit(CommandsV1::changed(), &());
+    assert!(says(&mut fake, "点「截图」框选一张"));
+}
+
+#[test]
+fn an_empty_page_names_the_key_in_english_too() {
+    let desk = Desk::new();
+    desk.commands.set_commands(vec![bound("@fuyu/screenshot", "region", Some("Ctrl+Shift+1"))]);
+    let mut fake = desk.fake().locale("en").start();
+    fake.show(&page());
+    assert!(says(&mut fake, "Press Ctrl+Shift+1 to capture one"));
 }

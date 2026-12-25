@@ -8,6 +8,7 @@ pub mod save;
 mod shoot;
 mod trigger;
 
+use fuyu_contracts_plugins::commands::{Command, CommandsV1};
 use fuyu_plugin::api::Point as Place;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Row, Surface, Texts};
 use fuyu_system_base::timer::{Due, TimerV1};
@@ -50,6 +51,8 @@ pub struct Screenshot {
     told_latin: bool,
     #[serde(skip)]
     print_screen: bool,
+    #[serde(skip)]
+    region_key: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -93,6 +96,10 @@ pub enum Act {
     Pressed(Hit),
     #[serde(skip)]
     Claimed(Result<(), Failure>),
+    #[serde(skip)]
+    KeysChanged,
+    #[serde(skip)]
+    Commands(Result<Vec<Command>, Failure>),
 }
 
 impl Plugin for Screenshot {
@@ -116,6 +123,8 @@ impl Plugin for Screenshot {
         cx.watch(ScreenPickV1::picked(), (), Act::Picked);
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(HotkeyV1::pressed(), (), Act::Pressed);
+        cx.watch(CommandsV1::changed(), (), |()| Act::KeysChanged);
+        Self::ask_key(cx);
         self.hints_setting = cx.setting("shortcutPanel");
         self.follow_style(cx);
         self.claim_print_screen(cx);
@@ -187,6 +196,8 @@ impl Plugin for Screenshot {
                 }
             }
             Act::Claimed(claimed) => self.claimed(claimed, cx),
+            Act::KeysChanged => Self::ask_key(cx),
+            Act::Commands(commands) => self.told_key(commands),
         }
     }
 }

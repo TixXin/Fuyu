@@ -726,6 +726,7 @@ name = "screenshot"
 version = "0.1.0"
 dependencies = [
  "fuyu-contracts-capture",
+ "fuyu-contracts-plugins",
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-capture",

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use fuyu_contracts_capture::pins::{FakePins, PinsV1};
+use fuyu_contracts_plugins::commands::{CommandsV1, FakeCommands};
 use fuyu_plugin::api::{Surface, UserAct};
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::view::Action;
@@ -37,6 +38,7 @@ pub struct Desk {
     pub pins: Arc<FakePins>,
     pub shell: Arc<FakeShellIntegration>,
     pub windows: Arc<FakeWindows>,
+    pub commands: Arc<FakeCommands>,
 }
 
 pub fn area() -> Rect {
@@ -77,6 +79,7 @@ impl Desk {
             .serve::<PinsV1>(self.pins.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
             .serve::<WindowsV1>(self.windows.clone())
+            .serve::<CommandsV1>(self.commands.clone())
     }
 
     pub fn start(&self) -> Fake<Screenshot> {

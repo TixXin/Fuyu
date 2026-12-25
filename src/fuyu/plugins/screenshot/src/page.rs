@@ -63,7 +63,11 @@ impl Screenshot {
         if env.setting::<u32>("historyDays") == 0 {
             return empty(env.t("page.off")).hint(env.t("page.offHint")).into();
         }
-        empty(env.t("page.empty")).hint(env.t("page.emptyHint")).into()
+        let hint = match &self.region_key {
+            Some(key) => env.tf("page.emptyHint", &[("key", key)]),
+            None => env.t("page.emptyHintNoKey").to_owned(),
+        };
+        empty(env.t("page.empty")).hint(hint).into()
     }
 
     pub(crate) fn page(&self, env: &Env) -> Node {
