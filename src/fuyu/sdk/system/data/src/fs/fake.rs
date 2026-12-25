@@ -190,6 +190,11 @@ impl Fs for FakeFs {
             let owner = caller.plugin().unwrap_or("").to_owned();
             let mut held = self.lock();
             let now = held.text(&path)?;
+            if let Some(from) = &request.from
+                && now.as_deref().unwrap_or_default() != from
+            {
+                return Err(Error::busy(format!("{path} changed after it was read")).into());
+            }
             let above = path.rsplit_once('/').map_or("", |(above, _)| above);
             let made = !held.is_dir(above);
             let key = (owner, path.clone());

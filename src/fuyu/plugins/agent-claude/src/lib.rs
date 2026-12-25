@@ -32,11 +32,11 @@ impl Harness for ClaudeCode {
 
     fn check(
         fs: Arc<dyn Fs>,
-        _relay: Arc<dyn Relay>,
+        relay: Arc<dyn Relay>,
         path: String,
         program: String,
     ) -> impl Future<Output = Found> + Movable + 'static {
-        files::check(fs, path, program)
+        files::check(fs, relay, path, program)
     }
 
     fn install(

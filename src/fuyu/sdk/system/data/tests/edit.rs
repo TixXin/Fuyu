@@ -37,6 +37,7 @@ fn edit(content: &str, undo: Vec<Step>) -> Edit {
         content: content.into(),
         undo,
         lasts: Lasts::UntilOff,
+        from: None,
     }
 }
 

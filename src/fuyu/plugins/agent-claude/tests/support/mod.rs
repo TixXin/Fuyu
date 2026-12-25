@@ -47,6 +47,11 @@ impl World {
         if let Some(settings) = settings {
             fs.put(SETTINGS, settings);
         }
+        Self::on(relay, fs)
+    }
+
+    pub fn on(relay: Arc<FakeRelay>, fs: Arc<FakeFs>) -> Self {
+        fs.set_known(KnownDirs { home: Some("C:\\home".to_owned()), ..KnownDirs::default() });
         let (terminals, others) = (Arc::new(FakeTerminals::default()), Arc::new(Others::default()));
         let fake = Fake::new()
             .manifest(CARGO)

@@ -78,6 +78,17 @@ fn what_the_user_had_stays_and_turning_off_gives_it_back_byte_for_byte() {
 }
 
 #[test]
+fn old_hooks_come_back_even_when_the_plugin_forgot_them() {
+    let mut world = World::new(Some(&taken_config()));
+    world.click("接管");
+    world.click("接管");
+    assert!(!world.file().contains("fuyu-agent-"));
+    let mut world = World::on(world.relay.clone(), world.fs.clone(), None);
+    world.twice("移除钩子");
+    assert!(world.file().contains("fuyu-agent-running.cmd") && !world.file().contains(BEGIN), "{}", world.file());
+}
+
+#[test]
 fn removing_takes_only_ours_away() {
     let mut world = World::new(Some(MINE));
     world.click("安装钩子");

@@ -50,6 +50,31 @@ fn installing_keeps_what_the_user_had_and_removing_takes_only_ours_away() {
 }
 
 #[test]
+fn a_program_path_the_shell_quotes_is_still_recognised_and_removed() {
+    let relay = Arc::new(FakeRelay::default());
+    relay.set_program("C:/Users/O'Connor/.fuyu/bin/fuyu.exe");
+    let mut world = World::on(relay, Arc::new(FakeFs::default()));
+    world.click("安装钩子");
+    assert!(world.shows("已接上"));
+    world.fs.turned_off("test-plugin").expect("undone");
+    assert!(world.fs.file(SETTINGS).is_none());
+}
+
+#[test]
+fn a_byte_order_mark_outlives_installing_and_removing() {
+    let mine = "\u{feff}{\n  \"model\": \"opus\"\n}\n";
+    let mut world = World::new(Some(mine));
+    world.click("安装钩子");
+    let installed = world.fs.file(SETTINGS).expect("settings");
+    assert!(installed.starts_with("\u{feff}{".as_bytes()));
+    let changed = String::from_utf8(installed).expect("utf-8").replace("opus", "sonnet");
+    world.fs.put(SETTINGS, changed);
+    world.click("移除钩子");
+    world.click("移除钩子");
+    assert_eq!(world.fs.file(SETTINGS).expect("settings"), mine.replace("opus", "sonnet").as_bytes());
+}
+
+#[test]
 fn taking_over_the_old_fuyu_can_be_given_back() {
     let old = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"sh C:/x/fuyu-agent-status.sh claudeCode completed"}]}]}}"#;
     let mut world = World::new(Some(old));

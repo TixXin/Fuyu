@@ -21,9 +21,19 @@ pub struct FakeRelay {
     chosen: Mutex<bool>,
     takers: Mutex<BTreeMap<String, String>>,
     vouched: Mutex<Vec<Vouch>>,
+    program: Mutex<Option<String>>,
 }
 
 impl FakeRelay {
+    /// Where the relay program is, with forward slashes, in place of the usual fake path.
+    pub fn set_program(&self, path: &str) {
+        *lock(&self.program) = Some(path.to_owned());
+    }
+
+    fn placed(&self) -> String {
+        lock(&self.program).clone().unwrap_or_else(|| "C:/fuyu-home/bin/fuyu.exe".into())
+    }
+
     /// What was listened to.
     pub fn listens(&self) -> Vec<Listen> {
         lock(&self.listens).clone()
@@ -103,12 +113,14 @@ impl Relay for FakeRelay {
     }
 
     fn hook_line(&self, _caller: Caller, request: HookLine) -> BoxFuture<'_, Result<HookCommand, Failure>> {
-        let command = format!("'C:/fuyu-home/bin/fuyu.exe' relay {}", request.args.join(" "));
+        let program = self.placed().replace('\'', "'\\''");
+        let command = format!("'{program}' relay {}", request.args.join(" "));
         Box::pin(async { Ok(HookCommand { command, bash: true }) })
     }
 
     fn program(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Program, Failure>> {
-        Box::pin(async { Ok(Program { path: "C:/fuyu-home/bin/fuyu.exe".into(), installed: true }) })
+        let path = self.placed();
+        Box::pin(async { Ok(Program { path, installed: true }) })
     }
 
     fn vouch(&self, _caller: Caller, request: Vouch) -> BoxFuture<'_, Result<bool, Failure>> {

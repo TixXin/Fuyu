@@ -15,6 +15,16 @@ fn a_block_is_put_at_the_end_and_taken_out_again() {
 }
 
 #[test]
+fn a_byte_order_mark_stays_first_and_hides_no_marker() {
+    for text in ["\u{feff}", "\u{feff}[a]\nx = 1\n"] {
+        let written = put(text, "# BEGIN x", "# END x", "y = 2").unwrap();
+        assert!(written.starts_with('\u{feff}') && written.matches('\u{feff}').count() == 1, "{written:?}");
+        assert_eq!(cut(&written, "# BEGIN x", "# END x").unwrap(), text);
+    }
+    assert_eq!(cut("\u{feff}# BEGIN x\ny\n# END x\n", "# BEGIN x", "# END x").unwrap(), "\u{feff}");
+}
+
+#[test]
 fn a_block_is_replaced_where_it_is() {
     let text = "a\n# BEGIN fuyu\nold\n# END fuyu\nb\n";
     let new = put(text, BEGIN, END, "new").unwrap();

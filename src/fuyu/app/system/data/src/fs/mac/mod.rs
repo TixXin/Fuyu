@@ -115,6 +115,7 @@ mod tests {
                         words: "/h/fuyu".into(),
                     }],
                     lasts: Lasts::UntilOff,
+                    from: None,
                 },
             )
             .unwrap_err();

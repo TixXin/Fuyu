@@ -66,4 +66,8 @@ pub struct Edit {
     /// How long it stays.
     #[serde(default)]
     pub lasts: Lasts,
+    /// The text `content` was made from, empty if there was no file. When the file no longer
+    /// holds it, nothing is written and the call is refused as busy. `None` writes anyway.
+    #[serde(default)]
+    pub from: Option<String>,
 }

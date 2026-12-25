@@ -55,6 +55,11 @@ impl Fs {
         let path = self.writable(owner, &request.path)?.path;
         let _one_at_a_time = self.editing();
         let now = text_of(&path)?;
+        if let Some(from) = &request.from
+            && now.as_deref().unwrap_or_default() != from
+        {
+            return Err(Error::busy(format!("{} changed after it was read", path.display())));
+        }
         let above = path.parent().filter(|above| !above.is_dir());
         let what = to_slash(&path);
         let ledger = &self.inner.ledger;

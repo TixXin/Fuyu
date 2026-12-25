@@ -35,7 +35,7 @@ pub async fn check(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String) -> Foun
     if seen.crowded
         && let Ok(tidied) = config::install(&content, &commands)
     {
-        let _ = edit(&*fs, &path, tidied.content, back(&tidied.taken)).await;
+        let _ = edit(&*fs, &path, content, tidied.content, back(&tidied.taken)).await;
     }
     seen.found
 }
@@ -47,7 +47,7 @@ pub async fn install(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String) -> Re
     if !installed.taken.is_empty() {
         set_aside(&*fs, &path, &original).await?;
     }
-    edit(&*fs, &path, installed.content, back(&installed.taken)).await?;
+    edit(&*fs, &path, original, installed.content, back(&installed.taken)).await?;
     Ok(installed.taken)
 }
 
@@ -61,11 +61,14 @@ fn lines(text: &str) -> Vec<String> {
 pub async fn uninstall(fs: Arc<dyn Fs>, path: String, kept: Vec<String>) -> Result<(), String> {
     let before = read(&*fs, &path).await?;
     let undone = undo(&*fs, &path).await;
+    let restored = matches!(undone, Ok(true));
+    let undone = undone.map(drop);
     let Some(before) = before else { return undone };
     let now = read(&*fs, &path).await?.unwrap_or_default();
-    let next = match config::remove(&before, &kept) {
+    let give_back = if restored { config::old_parts(&now) } else { kept };
+    let next = match config::remove(&before, &give_back) {
         Ok(next) => next,
-        Err(_) => config::remove(&now, &kept)?,
+        Err(_) => config::remove(&now, &give_back)?,
     };
     if lines(&next) == lines(&now) {
         return undone;

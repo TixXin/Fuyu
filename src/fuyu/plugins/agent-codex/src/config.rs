@@ -424,6 +424,11 @@ pub fn inspect(content: &str, commands: &Commands) -> Seen {
     }
 }
 
+pub fn old_parts(content: &str) -> Vec<String> {
+    let taken = strip(bom(content).1, true).taken.concat();
+    Some(taken).filter(|taken| !taken.is_empty()).into_iter().collect()
+}
+
 pub fn remove(content: &str, give_back: &[String]) -> Result<String, String> {
     let (mark, text) = bom(content);
     let found = strip(text, false);

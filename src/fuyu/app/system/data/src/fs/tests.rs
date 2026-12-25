@@ -484,6 +484,7 @@ fn hooked(path: &str, content: &str) -> Edit {
             words: "/h/fuyu".into(),
         }],
         lasts: Lasts::UntilOff,
+        from: None,
     }
 }
 
@@ -505,6 +506,22 @@ fn an_edit_is_owed_until_it_is_undone() {
     assert!(fs.undo("a", &written).unwrap());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ \"a\": 1 }\r\n");
     assert!(setup.owed.rows().is_empty() && !fs.undo("a", &written).unwrap());
+}
+
+#[test]
+fn an_edit_made_from_text_the_file_no_longer_holds_is_refused() {
+    let setup = Setup::new("fs-edit-stale");
+    let fs = &setup.fs;
+    let (path, written) = setup.outside("settings.json");
+    let edit = |from: &str| Edit { from: Some(from.into()), ..hooked(&written, OURS) };
+    std::fs::write(&path, "{\"a\":2}").unwrap();
+    for stale in ["{\"a\":1}", ""] {
+        assert_eq!(fs.edit("a", &edit(stale)).unwrap_err().code, Code::Busy);
+    }
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"a\":2}");
+    assert!(setup.owed.rows().is_empty());
+    fs.edit("a", &edit("{\"a\":2}")).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), OURS);
 }
 
 #[test]

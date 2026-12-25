@@ -79,13 +79,13 @@ pub async fn set_aside(fs: &dyn Fs, path: &str, content: &str) -> Result<(), Str
 }
 
 /// Writes a file that is put back when the plugin is switched off.
-pub async fn edit(fs: &dyn Fs, path: &str, content: String, undo: Vec<Step>) -> Result<(), String> {
-    let edit = Edit { path: path.to_owned(), content, undo, lasts: Lasts::UntilOff };
+pub async fn edit(fs: &dyn Fs, path: &str, from: String, content: String, undo: Vec<Step>) -> Result<(), String> {
+    let edit = Edit { path: path.to_owned(), content, undo, lasts: Lasts::UntilOff, from: Some(from) };
     fs.edit(Caller::default(), edit).await.map_err(|failure| failure.to_string())
 }
 
-/// Puts back what [`edit`] changed.
-pub async fn undo(fs: &dyn Fs, path: &str) -> Result<(), String> {
+/// Puts back what [`edit`] changed; false when nothing was on record for this file.
+pub async fn undo(fs: &dyn Fs, path: &str) -> Result<bool, String> {
     let undone = fs.undo(Caller::default(), At { path: path.to_owned() }).await;
-    undone.map(drop).map_err(|failure| failure.to_string())
+    undone.map_err(|failure| failure.to_string())
 }

@@ -9,10 +9,14 @@ use serde_json::Value;
 
 use crate::setup::{self, Commands};
 
-pub async fn check(fs: Arc<dyn Fs>, path: String, program: String) -> Found {
-    match read(&*fs, &path).await {
-        Ok(Some(content)) => setup::inspect(&content, &program),
-        Ok(None) => Found::Missing,
+pub async fn check(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, program: String) -> Found {
+    let content = match read(&*fs, &path).await {
+        Ok(Some(content)) => content,
+        Ok(None) => return Found::Missing,
+        Err(_) => return Found::Broken,
+    };
+    match commands(&*relay).await {
+        Ok(commands) => setup::inspect(&content, &program, &commands),
         Err(_) => Found::Broken,
     }
 }
@@ -39,7 +43,7 @@ pub async fn install(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, progr
     let commands = commands(&*relay).await?;
     let original = read(&*fs, &path).await?.unwrap_or_default();
     let installed = setup::install(&original, &program, &commands)?;
-    let mut back = vec![cut(&program)];
+    let mut back = vec![cut(&commands.status), cut(&commands.approval), cut(&commands.ask)];
     let taken: Vec<String> = installed.replaced.iter().map(|one| one.entry.clone()).collect();
     for one in installed.replaced {
         let item: Value = serde_json::from_str(&one.entry).map_err(|error| error.to_string())?;
@@ -48,13 +52,14 @@ pub async fn install(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, progr
     if !taken.is_empty() {
         set_aside(&*fs, &path, &original).await?;
     }
-    edit(&*fs, &path, installed.content, back).await?;
+    edit(&*fs, &path, original, installed.content, back).await?;
     Ok(taken)
 }
 
 pub async fn uninstall(fs: Arc<dyn Fs>, path: String, program: String) -> Result<(), String> {
     undo(&*fs, &path).await?;
-    let Some(mut content) = read(&*fs, &path).await? else { return Ok(()) };
+    let Some(original) = read(&*fs, &path).await? else { return Ok(()) };
+    let mut content = original.clone();
     let left = setup::left(&content, &program)?;
     if left.is_empty() {
         return Ok(());
@@ -62,6 +67,6 @@ pub async fn uninstall(fs: Arc<dyn Fs>, path: String, program: String) -> Result
     for command in &left {
         content = json::cut(&content, &["hooks"], command).map_err(|error| error.to_string())?;
     }
-    edit(&*fs, &path, content, left.iter().map(|command| cut(command)).collect()).await?;
-    undo(&*fs, &path).await
+    edit(&*fs, &path, original, content, left.iter().map(|command| cut(command)).collect()).await?;
+    undo(&*fs, &path).await.map(drop)
 }

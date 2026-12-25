@@ -71,18 +71,20 @@ struct Settings {
     top: Object,
     events: Object,
     crlf: bool,
+    bom: bool,
 }
 
 impl Settings {
     fn parse(content: &str) -> Result<Self, String> {
         let crlf = content.contains("\r\n");
+        let bom = content.starts_with('\u{feff}');
         let content = content.trim_start_matches('\u{feff}');
         let top = if content.trim().is_empty() { Object::default() } else { Object::parse(content)? };
         let events = match top.get("hooks") {
             Some(hooks) => Object::parse(hooks.get())?,
             None => Object::default(),
         };
-        Ok(Self { top, events, crlf })
+        Ok(Self { top, events, crlf, bom })
     }
 
     fn entries(&self, event: &str) -> Result<Vec<Box<RawValue>>, String> {
@@ -104,7 +106,8 @@ impl Settings {
         } else {
             self.top.set("hooks", json::raw(self.events.write(1))?);
         }
-        let written = format!("{}\n", self.top.write(0));
+        let mark = if self.bom { "\u{feff}" } else { "" };
+        let written = format!("{mark}{}\n", self.top.write(0));
         Ok(if self.crlf { written.replace("\r\n", "\n").replace('\n', "\r\n") } else { written })
     }
 
@@ -113,16 +116,20 @@ impl Settings {
     }
 }
 
-fn mine(hook: &Value, program: &str) -> bool {
+fn named(hook: &Value, program: &str) -> bool {
     !program.is_empty() && hook["command"].as_str().is_some_and(|command| command.contains(program))
 }
 
-fn moved(hook: &Value, program: &str) -> bool {
-    !mine(hook, program)
-        && hook["command"].as_str().is_some_and(|command| {
-            command.contains("/bin/fuyu")
-                && ["status", "approval", "ask"].iter().any(|channel| command.contains(&format!(" relay {channel} claudeCode")))
-        })
+fn written(hook: &Value, commands: &Commands) -> bool {
+    let ours = [&commands.status, &commands.approval, &commands.ask];
+    hook["command"].as_str().is_some_and(|command| ours.iter().any(|one| *one == command))
+}
+
+fn relayed(hook: &Value) -> bool {
+    hook["command"].as_str().is_some_and(|command| {
+        command.contains("/bin/fuyu")
+            && ["status", "approval", "ask"].iter().any(|channel| command.contains(&format!(" relay {channel} claudeCode")))
+    })
 }
 
 fn old(hook: &Value) -> bool {
@@ -146,7 +153,7 @@ fn split(raw: &RawValue, take: impl Fn(&Value) -> bool) -> (Option<Box<RawValue>
     (left, Some(entry))
 }
 
-pub fn inspect(content: &str, program: &str) -> Found {
+pub fn inspect(content: &str, program: &str, commands: &Commands) -> Found {
     let Ok(settings) = Settings::parse(content) else { return Found::Broken };
     let mut ours = 0;
     let mut stale = false;
@@ -158,9 +165,9 @@ pub fn inspect(content: &str, program: &str) -> Found {
             for hook in entry["hooks"].as_array().into_iter().flatten() {
                 if old(hook) {
                     stale = true;
-                } else if mine(hook, program) {
+                } else if named(hook, program) || written(hook, commands) {
                     ours += 1;
-                } else if moved(hook, program) {
+                } else if relayed(hook) {
                     elsewhere = true;
                 }
             }
@@ -186,7 +193,7 @@ pub fn install(content: &str, program: &str, commands: &Commands) -> Result<Inst
     for event in settings.event_names() {
         let mut kept = Vec::new();
         for raw in settings.entries(&event)? {
-            let (left, taken) = split(&raw, |hook| old(hook) || mine(hook, program) || moved(hook, program));
+            let (left, taken) = split(&raw, |hook| old(hook) || named(hook, program) || written(hook, commands) || relayed(hook));
             kept.extend(left);
             if let Some(mut taken) = taken
                 && let Some(hooks) = taken["hooks"].as_array_mut()
@@ -214,7 +221,7 @@ pub fn left(content: &str, program: &str) -> Result<Vec<String>, String> {
         for raw in settings.entries(&event)? {
             let Ok(entry) = serde_json::from_str::<Value>(raw.get()) else { continue };
             let hooks = entry["hooks"].as_array().into_iter().flatten();
-            let ours = hooks.filter(|hook| mine(hook, program) || moved(hook, program));
+            let ours = hooks.filter(|hook| named(hook, program) || relayed(hook));
             for command in ours.filter_map(|hook| hook["command"].as_str()) {
                 if !found.iter().any(|have| have == command) {
                     found.push(command.to_owned());
