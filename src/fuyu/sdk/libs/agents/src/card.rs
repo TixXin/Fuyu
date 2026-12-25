@@ -29,6 +29,16 @@ impl Question {
         let labels: Vec<&str> = self.picked.iter().filter_map(|at| self.options.get(*at)).map(|one| one.label.as_str()).collect();
         (!labels.is_empty()).then(|| labels.join(", "))
     }
+
+    fn chosen(&self) -> Option<Vec<String>> {
+        let typed = self.typed.trim();
+        if !typed.is_empty() {
+            return Some(vec![typed.to_owned()]);
+        }
+        let picked = self.picked.iter().filter_map(|at| self.options.get(*at)).map(|one| one.label.clone());
+        let labels: Vec<String> = picked.collect();
+        (!labels.is_empty()).then_some(labels)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -63,6 +73,8 @@ pub struct Card {
     pub feedback: String,
     pub sending: bool,
     pub reason: bool,
+    pub name: &'static str,
+    pub own: bool,
 }
 
 impl Card {
@@ -78,7 +90,7 @@ impl Card {
             "approval" if !question => Kind::Tool,
             _ => return None,
         };
-        Some(Card { asked, body, kind, feedback: String::new(), sending: false, reason: false })
+        Some(Card { asked, body, kind, feedback: String::new(), sending: false, reason: false, name: "", own: false })
     }
 
     pub fn pick(&mut self, question: usize, option: usize) -> bool {
@@ -99,12 +111,27 @@ impl Card {
 
     pub fn respond(&self, verdict: Verdict) -> Option<Respond> {
         let reply = match verdict {
+            Verdict::HandBack => Reply::HandBack,
+            _ if self.own => Reply::Answer(self.plain(verdict)?),
             Verdict::Allow => Reply::Allow,
             Verdict::Deny => Reply::Deny(Some(self.feedback.trim().to_owned()).filter(|reason| !reason.is_empty())),
-            Verdict::HandBack => Reply::HandBack,
             Verdict::Always | Verdict::AcceptEdits | Verdict::Answers => Reply::Answer(self.answer(verdict)?),
         };
         Some(Respond { id: self.asked.id.clone(), digest: self.asked.digest.clone(), reply })
+    }
+
+    fn plain(&self, verdict: Verdict) -> Option<String> {
+        let answer = match verdict {
+            Verdict::Allow => json!({ "reply": "once" }),
+            Verdict::Deny => json!({ "reply": "reject", "message": self.feedback.trim() }),
+            Verdict::Answers => {
+                let Kind::Question(questions) = &self.kind else { return None };
+                let answers: Option<Vec<Vec<String>>> = questions.iter().map(Question::chosen).collect();
+                json!({ "answers": answers? })
+            }
+            Verdict::Always | Verdict::AcceptEdits | Verdict::HandBack => return None,
+        };
+        Some(answer.to_string())
     }
 
     pub fn seal(&self, verdict: Verdict) -> String {

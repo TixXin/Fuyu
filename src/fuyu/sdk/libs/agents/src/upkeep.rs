@@ -3,6 +3,7 @@ use fuyu_plugin::{Cx, api::Caller};
 use fuyu_system_base::timer::{At, TimerV1};
 
 use crate::{
+    crew::agents,
     desk::{Act, Desk},
     harness::Harness,
     host::in_orca,
@@ -22,7 +23,7 @@ impl<H: Harness> Desk<H> {
         }
         let mut next: Option<u64> = None;
         for session in &mut self.sessions {
-            if session.agent != H::AGENT {
+            if !agents::<H>().contains(&session.agent.as_str()) {
                 H::AGENT.clone_into(&mut session.agent);
             }
             let carded = self.cards.iter().any(|card| card.body.session_id == session.id);

@@ -8,6 +8,7 @@ use fuyu_plugin::{Cx, api::Caller};
 use fuyu_system_desktop::windows::{Window, WindowsV1};
 
 use crate::{
+    crew,
     desk::{Act, Desk},
     harness::Harness,
     jumps::target,
@@ -36,7 +37,9 @@ impl<H: Harness> Desk<H> {
         if !self.unseen.remove(id) {
             return;
         }
-        let key = Key { agent: H::AGENT.to_owned(), id: id.to_owned() };
+        let its = self.sessions.iter().find(|one| one.id == id).map(|one| one.agent.clone());
+        let agent = its.filter(|agent| !agent.is_empty()).unwrap_or_else(|| H::AGENT.to_owned());
+        let key = Key { agent, id: id.to_owned() };
         let harness = cx.service::<HarnessV1>();
         cx.send(async move {
             let _ = harness.seen(Caller::default(), vec![key]).await;
@@ -75,11 +78,11 @@ impl<H: Harness> Desk<H> {
         });
         let mut sessions: Vec<_> = asked.filter_map(|one| self.goto(&one.id)).collect();
         let (agents, terminals) = (cx.service::<AgentsV1>(), cx.service::<TerminalsV1>());
-        let agent = H::AGENT;
+        let mine = crew::agents::<H>();
         cx.run(
             async move {
                 let others = agents.sessions(Caller::default(), ()).await.unwrap_or_default();
-                let others = others.iter().filter(|one| one.agent != agent && !one.ended && !one.remote);
+                let others = others.iter().filter(|one| !mine.contains(&one.agent.as_str()) && !one.ended && !one.remote);
                 sessions.extend(others.map(target));
                 let front = terminals.in_front(Caller::default(), Sessions { sessions }).await.unwrap_or_default();
                 <[String; 1]>::try_from(front).ok().map(|[only]| only)

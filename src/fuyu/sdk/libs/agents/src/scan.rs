@@ -64,6 +64,8 @@ pub struct Recorded {
     pub turn_ms: u64,
     /// Not to be listed: archived, or a conversation of a sub agent.
     pub hidden: bool,
+    /// Which of [`Harness::AGENTS`] it is of; empty for a plugin of one agent.
+    pub agent: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -180,10 +182,13 @@ pub(crate) async fn scan<H: Harness>(
     since: u64,
     known: BTreeMap<String, Vec<Stamp>>,
 ) -> Scanned {
-    let records = format!("{folder}/{}", H::RECORDS);
-    let there = statuses(&*fs, &[records]).await.pop().flatten();
-    if there.is_none_or(|status| status.kind != Some(Kind::Dir)) {
-        return Scanned { folder, ..Scanned::default() };
+    let one = H::AGENTS.is_empty();
+    if one {
+        let records = format!("{folder}/{}", H::RECORDS);
+        let there = statuses(&*fs, &[records]).await.pop().flatten();
+        if there.is_none_or(|status| status.kind != Some(Kind::Dir)) {
+            return Scanned { folder, ..Scanned::default() };
+        }
     }
     let chats = H::chats(fs.clone(), folder.clone()).await;
     let paths: Vec<String> = chats.iter().flat_map(|chat| chat.files.iter().cloned()).collect();
@@ -199,7 +204,7 @@ pub(crate) async fn scan<H: Harness>(
     rows.sort_by_key(|(newest, ..)| Reverse(*newest));
     rows.truncate(LIMIT);
     let mut pace = Pace::new(timer);
-    let mut scanned = Scanned { folder, present: true, ..Scanned::default() };
+    let mut scanned = Scanned { folder, present: one, ..Scanned::default() };
     for (newest, chat, its) in rows {
         let Some(key) = chat.files.first().cloned() else { continue };
         if known.get(&key) != Some(&its) {
@@ -246,6 +251,9 @@ pub(crate) fn merge(
             }
         };
         let session = &mut list[at];
+        if !one.agent.is_empty() {
+            session.agent.clone_from(&one.agent);
+        }
         if !one.title.is_empty() {
             session.title = first_line(&one.title, TITLE);
         } else if session.title.is_empty() {

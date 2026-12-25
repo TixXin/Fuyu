@@ -1,5 +1,6 @@
 mod borrowed;
 mod card;
+mod crew;
 mod desk;
 mod detail;
 mod files;
@@ -19,6 +20,7 @@ mod upkeep;
 mod view;
 
 pub use card::Verdict;
+pub use crew::{named, overall, there};
 pub use desk::{Act, Desk, Place};
 pub use files::{CHANGED, Found, RETRIES, SET_ASIDE, cmd_line, config_file, edit, read, set_aside, undo};
 pub use harness::Harness;

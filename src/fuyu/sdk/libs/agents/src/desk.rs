@@ -6,7 +6,7 @@ use fuyu_plugin::{
 };
 use fuyu_system_base::timer::{Due, TimerV1, Wait};
 use fuyu_system_data::fs::{FsV1, Watch as Follow};
-use fuyu_system_relay::{Asked, Gone, Listen, RelayV1, Reply, Respond, Told, code};
+use fuyu_system_relay::{Asked, Gone, RelayV1, Reply, Respond, Told, code};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -16,6 +16,7 @@ use std::{
 use crate::{
     borrowed::borrowed,
     card::{Card, Kind, Verdict},
+    crew::{listen, moved, places},
     files::{CHANGED, Found},
     harness::Harness,
     hook::{Body, first_line, folder_name},
@@ -109,13 +110,6 @@ fn failed(cx: &Cx<Act>, trouble: String) -> String {
     cx.tf("hooks.failed", &[("reason", &reason)])
 }
 
-fn hooks_wanted<H: Harness>() -> Listen {
-    Listen {
-        channels: H::CHANNELS.iter().map(|one| (*one).to_owned()).collect(),
-        agent: H::AGENT.to_owned(),
-    }
-}
-
 /// What can happen to a [`Desk`].
 #[derive(Serialize, Deserialize)]
 pub enum Act {
@@ -170,7 +164,7 @@ impl<H: Harness> Plugin for Desk<H> {
         let relay = cx.service::<RelayV1>();
         cx.run(
             async move {
-                relay.listen(Caller::default(), hooks_wanted::<H>()).await?;
+                listen::<H>(&*relay).await?;
                 relay.pending(Caller::default(), ()).await
             },
             |found| match found {
@@ -202,7 +196,7 @@ impl<H: Harness> Plugin for Desk<H> {
             self.scan(cx);
             let relay = cx.service::<RelayV1>();
             cx.run(
-                async move { relay.listen(Caller::default(), hooks_wanted::<H>()).await },
+                async move { listen::<H>(&*relay).await },
                 |listened| Act::Listened(listened.is_err_and(|failure| failure.code == code::TAKEN)),
             );
         }
@@ -316,7 +310,7 @@ impl<H: Harness> Desk<H> {
 
     fn path(&self, env: &Env) -> String {
         let configured: String = env.setting("configDir");
-        H::path(&configured, &self.config_env, &self.home)
+        H::path(&configured, &places::<H>(env, &self.config_env), &self.home)
     }
 
     fn locate(&mut self, cx: &mut Cx<Act>) {
@@ -342,7 +336,7 @@ impl<H: Harness> Desk<H> {
         }
         self.scanning = true;
         let configured: String = cx.setting("configDir");
-        let folder = H::folder(&configured, &self.config_env, &self.home);
+        let folder = H::folder(&configured, &places::<H>(cx, &self.config_env), &self.home);
         if folder != self.scan_folder {
             self.stamps.clear();
             self.scan_folder.clone_from(&folder);
@@ -438,6 +432,8 @@ impl<H: Harness> Desk<H> {
             return;
         };
         card.reason = H::SHOWS_REASON;
+        card.own = H::OWN_ANSWERS;
+        card.name = H::name(card.asked.args.first().map_or("", String::as_str));
         let now = cx.now_ms();
         sessions::set(&mut self.sessions, &card.body.session_id, Status::Waiting, now);
         if let Some(session) = self.sessions.iter_mut().find(|one| one.id == card.body.session_id) {
@@ -448,10 +444,18 @@ impl<H: Harness> Desk<H> {
             }
         }
         host::place(&mut self.sessions, &card.body.session_id, &card.asked.ancestors, &card.asked.env);
+        self.tag(&card.body.session_id, &card.asked.args);
         self.find_link(&card.body.session_id, cx);
         self.unseen.insert(card.body.session_id.clone());
         self.cards.push(card);
         self.cards.sort_by(|a, b| (a.asked.arrived_ms, &a.asked.id).cmp(&(b.asked.arrived_ms, &b.asked.id)));
+    }
+
+    fn tag(&mut self, session: &str, args: &[String]) {
+        let Some(agent) = args.first().filter(|agent| H::AGENTS.contains(&agent.as_str())) else { return };
+        if let Some(one) = self.sessions.iter_mut().find(|one| one.id == session) {
+            one.agent.clone_from(agent);
+        }
     }
 
     fn respond(&mut self, id: String, digest: String, reply: Reply, cx: &mut Cx<Act>) {
@@ -472,10 +476,9 @@ impl<H: Harness> Desk<H> {
         if borrowed(H::AGENT, &told.body, &told.ancestors) {
             return;
         }
-        if let Some(folder) = told.env.get(H::CONFIG_ENV).filter(|folder| !folder.is_empty())
-            && *folder != self.config_env
-        {
-            self.config_env.clone_from(folder);
+        let from_env = moved::<H>(&told.env, &self.config_env);
+        if from_env != self.config_env {
+            self.config_env = from_env;
             self.check(cx);
             self.scan(cx);
         }
@@ -487,6 +490,7 @@ impl<H: Harness> Desk<H> {
         }
         let happened = sessions::apply(&mut self.sessions, &body, now, H::LATE_RESULTS);
         host::place(&mut self.sessions, &body.session_id, &told.ancestors, &told.env);
+        self.tag(&body.session_id, &told.args);
         if body.agent_id.is_none() && !body.last_assistant_message.trim().is_empty() {
             self.replies.insert(body.session_id.clone(), seen::ending(&body.last_assistant_message));
         }
@@ -602,7 +606,7 @@ impl<H: Harness> Desk<H> {
         let session = self.sessions.iter().find(|one| one.id == session)?;
         let body = if session.title.is_empty() { folder_name(&session.folder).to_owned() } else { session.title.clone() };
         Some(Banner {
-            title: env.t(key).to_owned(),
+            title: env.tf(key, &[("name", &H::name(&session.agent))]),
             body,
             icon: fuyu_plugin::view::icon("terminal").source.into(),
             tone,

@@ -36,6 +36,23 @@ pub trait Harness: Default + 'static {
     /// The folder under [`Harness::folder`] that holds what it records of its conversations; empty
     /// reads none.
     const RECORDS: &'static str = "";
+    /// The agents of a plugin that takes more than one; empty is [`Harness::AGENT`] alone. Such a
+    /// plugin gets several paths from [`Harness::path`] in one text and reads its records when the
+    /// page is shown.
+    const AGENTS: &'static [&'static str] = &[];
+    /// Environment variables besides [`Harness::CONFIG_ENV`] that move a configuration folder.
+    const MORE_ENVS: &'static [&'static str] = &[];
+    /// Folder settings besides `configDir`.
+    const MORE_SETTINGS: &'static [&'static str] = &[];
+    /// Its permission requests are answered with what a script of the plugin reads:
+    /// `{"reply":"once"|"reject","message"?}` or `{"answers":[[…]]}`.
+    const OWN_ANSWERS: bool = false;
+
+    /// What one of [`Harness::AGENTS`] is called; the words get it as `{name}`.
+    fn name(agent: &str) -> &'static str {
+        let _ = agent;
+        ""
+    }
 
     /// What one hook call said, in the names Claude Code uses.
     fn body(text: &str) -> Option<Body> {

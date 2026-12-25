@@ -56,7 +56,7 @@ pub fn trail<H: Harness>(desk: &Desk<H>, env: &Env) -> Option<Trail> {
     let working = working(desk, env.now_ms());
     let (text, tone, level) = if let Some(card) = desk.cards.first() {
         let words = if matches!(card.kind, Kind::Question(_)) { "trail.waiting" } else { "trail.confirm" };
-        (env.t(words).to_owned(), Tone::Warn, Level::Urgent)
+        (env.tf(words, &[("name", &card.name)]), Tone::Warn, Level::Urgent)
     } else if waiting(desk, env.now_ms()) {
         (env.t("trail.waiting").to_owned(), Tone::Warn, Level::Urgent)
     } else if working > 0 {
@@ -72,16 +72,16 @@ pub fn banner<H: Harness>(desk: &Desk<H>, env: &Env) -> Option<(String, Banner)>
     let folder = folder_name(&card.body.cwd);
     let (title, mut summary) = match &card.kind {
         Kind::Tool => {
-            let title = env.tf("banner.tool", &[("tool", &card.body.tool_name), ("folder", &folder)]);
+            let title = env.tf("banner.tool", &[("tool", &card.body.tool_name), ("folder", &folder), ("name", &card.name)]);
             (title, first_line(&card.text(), SUMMARY))
         }
         Kind::Plan => {
             let plan = card.text();
             let heading = plan.trim_start_matches(|one: char| one == '#' || one.is_whitespace());
-            (env.tf("banner.plan", &[("folder", &folder)]), first_line(heading, SUMMARY))
+            (env.tf("banner.plan", &[("folder", &folder), ("name", &card.name)]), first_line(heading, SUMMARY))
         }
         Kind::Question(questions) => {
-            (env.tf("banner.question", &[("folder", &folder)]), first_line(&questions[0].question, SUMMARY))
+            (env.tf("banner.question", &[("folder", &folder), ("name", &card.name)]), first_line(&questions[0].question, SUMMARY))
         }
     };
     let more = desk.cards.len() - 1;
@@ -156,7 +156,7 @@ fn body(env: &Env, card: &Card, keys: bool) -> (String, Vec<Node>, Vec<Button>) 
                 buttons.push(careful(key(allow, ALLOW_KEYS)));
             }
             buttons.push(back);
-            (env.tf("card.tool", &[("tool", &card.body.tool_name)]), lines, buttons)
+            (env.tf("card.tool", &[("tool", &card.body.tool_name), ("name", &card.name)]), lines, buttons)
         }
         Kind::Plan => {
             let (mut lines, cut) = detail(env, card);
@@ -180,7 +180,7 @@ fn body(env: &Env, card: &Card, keys: bool) -> (String, Vec<Node>, Vec<Button>) 
             let lines = questions.iter().enumerate().map(|(at, one)| question(env, card, at, one).into()).collect();
             let complete = questions.iter().all(|one| one.answer().is_some());
             let send = decide(env, "card.send", card, Verdict::Answers).primary().disabled(card.sending || !complete);
-            (env.t("card.question").to_owned(), lines, vec![careful(send), back])
+            (env.tf("card.question", &[("name", &card.name)]), lines, vec![careful(send), back])
         }
     }
 }
@@ -230,7 +230,7 @@ fn setup_view<H: Harness>(desk: &Desk<H>, env: &Env) -> Node {
     column(lines).gap(Size::Xs).into()
 }
 
-fn session_row(env: &Env, one: &Session, new: bool) -> fuyu_plugin::Row {
+fn session_row(env: &Env, one: &Session, new: bool, name: &str) -> fuyu_plugin::Row {
     let (mark, tone, key) = match one.status {
         Status::Idle => ("circle", Tone::Dim, "status.idle"),
         Status::Working => ("loader", Tone::Accent, "status.working"),
@@ -247,6 +247,9 @@ fn session_row(env: &Env, one: &Session, new: bool) -> fuyu_plugin::Row {
         .trail(time_text(Clock::Ago(one.updated_ms)).size(Size::S).tone(Tone::Dim))
         .button(go(env, &one.id))
         .on(Act::Jump { id: one.id.clone() });
+    if !name.is_empty() {
+        line = line.meta(badge(name).tone(Tone::Dim));
+    }
     if new {
         line = line.meta(badge(env.t("sessions.unseen")).tone(Tone::Accent));
     }
@@ -270,7 +273,7 @@ pub fn page<H: Harness>(desk: &Desk<H>, env: &Env) -> Node {
         children.push(text(env.tf("banner.more", &[("count", &more)])).dim().into());
     }
     children.push(setup_view(desk, env));
-    let rows = ordered(&desk.sessions).into_iter().map(|one| session_row(env, one, desk.unseen.contains(&one.id)));
+    let rows = ordered(&desk.sessions).into_iter().map(|one| session_row(env, one, desk.unseen.contains(&one.id), H::name(&one.agent)));
     let sessions = List::of("sessions", rows)
         .name(env.t("sessions.title"))
         .empty(empty(env.t("sessions.empty")).hint(env.t("sessions.emptyHint")));
