@@ -17,7 +17,10 @@ pub fn shown(path: &Path) -> String {
 
 pub fn place(from: &Path, to: &Path) -> io::Result<()> {
     let bytes = fs::read(from)?;
-    if fs::read(to).is_ok_and(|there| there == bytes) {
+    let there = fs::read(to).is_ok_and(|there| there == bytes);
+    #[cfg(target_os = "macos")]
+    let there = there && !to.is_symlink();
+    if there {
         #[cfg(target_os = "macos")]
         crate::mac::make_executable(to)?;
         return Ok(());

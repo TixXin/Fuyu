@@ -108,3 +108,33 @@ fn the_program_put_in_place_can_be_run_and_is_replaced_when_it_changes() {
     let left: Vec<_> = fs::read_dir(home.0.join("bin")).unwrap().map(|entry| entry.unwrap().file_name()).collect();
     assert_eq!(left, ["fuyu"]);
 }
+
+#[test]
+fn the_program_put_in_place_gets_exact_mode_on_a_regular_file() {
+    let home = Home::new();
+    let (bundled, there) = (home.0.join("bundled"), path(&home.0));
+    fs::write(&bundled, "one").unwrap();
+    fs::set_permissions(&bundled, Permissions::from_mode(0o666)).unwrap();
+    place(&bundled, &there).unwrap();
+    assert_eq!(mode(&there), 0o755);
+
+    for bad in [0o777, 0o775, 0o411] {
+        fs::set_permissions(&there, Permissions::from_mode(bad)).unwrap();
+        place(&bundled, &there).unwrap();
+        assert_eq!(mode(&there), 0o755, "{bad:o}");
+    }
+}
+
+#[test]
+fn a_link_to_a_program_that_cannot_be_run_gives_way_to_a_real_copy() {
+    let home = Home::new();
+    let (bundled, there, target) = (home.0.join("bundled"), path(&home.0), home.0.join("elsewhere"));
+    for file in [&bundled, &target] {
+        fs::write(file, "one").unwrap();
+        fs::set_permissions(file, Permissions::from_mode(0o644)).unwrap();
+    }
+    std::os::unix::fs::symlink(&target, &there).unwrap();
+    place(&bundled, &there).unwrap();
+    assert!(fs::symlink_metadata(&there).unwrap().is_file());
+    assert_eq!((fs::read(&there).unwrap(), mode(&there), mode(&target)), (b"one".to_vec(), 0o755, 0o644));
+}
