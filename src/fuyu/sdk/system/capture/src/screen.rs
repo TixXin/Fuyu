@@ -178,6 +178,8 @@ service! {
         async fn set_brightness(SetBrightness) -> ();
         /// Take a picture of a display, a rectangle or a window. On macOS this requires the
         /// Screen Recording permission (`os-permission`) and shows the system capture indicator.
+        /// Without it only a display brings up the system's question; a rectangle or a window
+        /// just fails.
         async fn capture(Capture) -> Captured;
         /// The colour shown at one point. On macOS this requires the Screen Recording permission.
         async fn pixel(Point) -> Color;

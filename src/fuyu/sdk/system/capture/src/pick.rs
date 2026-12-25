@@ -259,7 +259,8 @@ service! {
     /// Let the user pick a part of the frozen screen.
     pub trait ScreenPick as ScreenPickV1 = "screen-pick/v1" {
         /// Cover the screen. Fails with `busy` while another cover is open, and on macOS with
-        /// `os-permission` when Screen Recording is not allowed.
+        /// `os-permission` when Screen Recording is not allowed. The first such failure brings up
+        /// the system's question, a later one the page in System Settings.
         async fn open(Open) -> Opened;
         /// Black out parts of the picked picture.
         async fn redact(Redact) -> ();

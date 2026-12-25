@@ -2,6 +2,8 @@
 mod compose;
 #[path = "mac/controls.rs"]
 mod controls;
+#[path = "mac/permission.rs"]
+mod permission;
 #[path = "mac/sck.rs"]
 mod sck;
 
@@ -18,6 +20,7 @@ use super::{
     Camera, Picture, System,
     mac::{self, CGRect, rect_from_cg},
 };
+use permission::{allowed, allowed_or_ask};
 
 const ON_SCREEN: u32 = 1;
 const INCLUDING_WINDOW: u32 = 1 << 3;
@@ -42,7 +45,6 @@ unsafe extern "C" {
     static kCGWindowIsOnscreen: Ref;
     static kCGColorSpaceSRGB: Ref;
     static CGRectNull: CGRect;
-    fn CGPreflightScreenCaptureAccess() -> bool;
     fn CGWindowListCreateImage(area: CGRect, list: u32, window: u32, image: u32) -> Ref;
     fn CGWindowListCopyWindowInfo(list: u32, window: u32) -> Ref;
     fn CGRectMakeWithDictionaryRepresentation(dictionary: Ref, rect: *mut CGRect) -> bool;
@@ -91,16 +93,6 @@ impl Drop for Owned {
             unsafe { CFRelease(self.0) };
         }
     }
-}
-
-fn allowed() -> Result<()> {
-    if unsafe { CGPreflightScreenCaptureAccess() } {
-        return Ok(());
-    }
-    Err(Error::os_permission(
-        "screen-recording",
-        "screen recording is not allowed",
-    ))
 }
 
 fn srgb_space() -> Owned {
@@ -294,7 +286,7 @@ impl Camera for System {
 
     fn display(&self, display: &Display) -> Result<Picture> {
         let plan = compose::plan_region(display.bounds, std::slice::from_ref(display))?;
-        allowed()?;
+        allowed_or_ask()?;
         capture_planned(&plan)
     }
 

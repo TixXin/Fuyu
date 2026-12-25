@@ -525,3 +525,16 @@ fn controls_are_never_read_from_our_own_windows() {
     assert!(!controls::answers_elsewhere(-1));
     assert!(controls::answers_elsewhere(1));
 }
+
+#[test]
+fn a_missing_permission_is_asked_for_once_and_later_attempts_open_the_settings() {
+    let mut asking = permission::Asking::default();
+    let first = Instant::now();
+    let after = |millis: u64| first + Duration::from_millis(millis);
+    assert_eq!(asking.refused(first), permission::Step::Ask);
+    assert_eq!(asking.refused(after(5)), permission::Step::Nothing);
+    assert_eq!(asking.refused(after(1900)), permission::Step::Nothing);
+    assert_eq!(asking.refused(after(5000)), permission::Step::OpenSettings);
+    assert_eq!(asking.refused(after(5010)), permission::Step::Nothing);
+    assert_eq!(asking.refused(after(9000)), permission::Step::OpenSettings);
+}
