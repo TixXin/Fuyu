@@ -254,3 +254,15 @@ fn neither_the_text_nor_the_translation_is_kept() {
     fake.submit(&surface(), "source", "typed");
     assert_eq!(fake.stop(), serde_json::json!({ "direction": "auto" }));
 }
+
+#[test]
+fn without_the_permission_it_says_where_to_give_it_and_leaves_the_clipboard_alone() {
+    for (locale, said) in [("zh", "先在「系统设置 → 隐私与安全性 → 辅助功能」里允许浮屿"), ("en", "Allow Accessibility for Fuyu in System Settings first")] {
+        let desk = Desk::new();
+        desk.copy("old words");
+        let mut fake = desk.fake().system("macos").locale(locale).start();
+        fake.command_with("selection", &Selection::Unpermitted);
+        assert_eq!(failed(&fake), said);
+        assert!(desk.asked().is_empty());
+    }
+}
