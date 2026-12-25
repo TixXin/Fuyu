@@ -60,6 +60,7 @@ export function packaging(identities, more = {}) {
   const out = resolve(values.out ?? join(targets, "dist"));
   const stage = join(targets, "stage");
   const source = join(targets, "source");
+  const fresh = join(targets, "export");
 
   function run(command, args, { said = args, ...options } = {}) {
     console.log(`> ${command} ${said.join(" ")}`);
@@ -88,7 +89,6 @@ export function packaging(identities, more = {}) {
   }
 
   function checkOut(commit) {
-    const fresh = join(targets, "export");
     rmSync(fresh, { recursive: true, force: true });
     mkdirSync(fresh, { recursive: true });
     git("archive", "--format=tar", "-o", join(fresh, "export.tar"), commit, "src/fuyu", "vendor/wasmi_core", "rust-toolchain.toml");
@@ -140,5 +140,5 @@ export function packaging(identities, more = {}) {
     for (const { name } of made.slice(2)) rmSync(join(out, name), { recursive: true });
   }
 
-  return { values, identity, targets, out, stage, source, run, cargo, takeCommit, buildPlugins, workspaceVersion, stampOf, keepTwo };
+  return { values, identity, targets, out, stage, source, cleaned: [stage, source, fresh], run, cargo, takeCommit, buildPlugins, workspaceVersion, stampOf, keepTwo };
 }

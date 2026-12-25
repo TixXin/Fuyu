@@ -1,5 +1,5 @@
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { buildAdapter } from "../../../../../scripts/macos/mediaremote-adapter.mjs";
 import { copy, packaging } from "../package.mjs";
 import { contentProblems, found } from "./contents.mjs";
@@ -7,16 +7,28 @@ import { FINISHING, finishProblem, finishSteps } from "./finish.mjs";
 import { entitlements, IDENTITIES, infoPlist, LANGUAGES, MINIMUM_SYSTEM, places, texts, toPlist, toStrings } from "./identity.mjs";
 
 const given = { app: { type: "string" }, cli: { type: "string" }, bundled: { type: "string" }, adapter: { type: "string" } };
-const { values, identity, targets, out, stage, source, run, cargo, takeCommit, buildPlugins, workspaceVersion, stampOf, keepTwo } = packaging(IDENTITIES, { ...given, ...FINISHING });
+const { values, identity, targets, out, stage, source, cleaned, run, cargo, takeCommit, buildPlugins, workspaceVersion, stampOf, keepTwo } = packaging(IDENTITIES, { ...given, ...FINISHING });
 
 if (process.platform !== "darwin" || process.arch !== "arm64") throw new Error("the Mac app is packed on a Mac with Apple silicon");
 const refused = finishProblem(values);
 if (refused) throw new Error(refused);
+
+function settled(path) {
+  return existsSync(path) ? realpathSync.native(path) : join(settled(dirname(path)), basename(path));
+}
+
+function refuseCleaned(name, path) {
+  const folder = cleaned.find((folder) => relative(settled(folder), settled(path)).split("/")[0] !== "..");
+  if (folder) throw new Error(`--${name}: ${path} is in ${folder}, which is cleaned up on every run`);
+}
+
 for (const name of Object.keys(given)) {
   if (values[name] === undefined) continue;
   values[name] = resolve(values[name]);
   if (!existsSync(values[name])) throw new Error(`--${name}: there is no ${values[name]}`);
+  refuseCleaned(name, values[name]);
 }
+refuseCleaned("out", out);
 
 function copyTree(from, to) {
   cpSync(from, to, { recursive: true, verbatimSymlinks: true });

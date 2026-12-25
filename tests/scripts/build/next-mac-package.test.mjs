@@ -246,6 +246,23 @@ test("only this app and the one before it are kept", { skip: !onMac }, () => {
   });
 });
 
+test("what is given or asked for may not lie where the packing cleans up", { skip: !onMac }, () => {
+  inFolder((folder) => {
+    const inputs = standIns(folder);
+    for (const cleaned of ["stage", "source"]) {
+      const inside = path.join(folder, "target", cleaned, "Fuyu Next.app", "bundled");
+      mkdirSync(inside, { recursive: true });
+      writeFileSync(path.join(inside, "mine"), "mine");
+      symlinkSync(inside, path.join(folder, `to-${cleaned}`));
+      for (const way of [inside, path.join(folder, `to-${cleaned}`)]) {
+        assert.match(pack(folder, ...inputs, "--bundled", way).stderr, /--bundled: .* is cleaned up/);
+        assert.match(pack(folder, ...inputs, "--out", path.join(way, "new")).stderr, /--out: .* is cleaned up/);
+      }
+      assert.equal(readFileSync(path.join(inside, "mine"), "utf8"), "mine");
+    }
+  });
+});
+
 test("an app that cannot be made leaves the one before it alone", { skip: !onMac }, () => {
   inFolder((folder) => {
     const inputs = standIns(folder);

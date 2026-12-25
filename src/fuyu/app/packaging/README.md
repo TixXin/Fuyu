@@ -33,7 +33,7 @@ FUYU_HEAVY_REMOTE=off pnpm heavy -- node src/fuyu/app/packaging/mac/build.mjs
 只能在 Apple 芯片的 Mac 上跑。`--identity`、`--commit`、`--target-dir`、`--out` 和 Windows 那份一样。出来的是一个文件夹，名字带版本、日期和提交号，里面是 `Fuyu Next.app` 或 `Fuyu.app`；只留这次和上一份。只出包，不签名，不启动，不放进「应用程序」。
 
 - 默认产出在 `src/fuyu/app/target/package/dist/`。`release` 身份的包和装着的浮屿同一个标识，别双击，也别留在硬盘上：系统见到它，`fuyu://` 就可能打开错的那个。
-- `--app <主程序>`、`--cli <命令行>` 用编好的，不再编；`--bundled <文件夹>` 用打好的插件，`--adapter <MediaRemoteAdapter.framework>` 用现成的。四样都给就不碰 cargo，几秒钟出一个包。
+- `--app <主程序>`、`--cli <命令行>` 用编好的，不再编；`--bundled <文件夹>` 用打好的插件，`--adapter <MediaRemoteAdapter.framework>` 用现成的。四样都给就不碰 cargo，几秒钟出一个包。给的东西和 `--out` 都不能放在构建目录的 `stage/`、`source/`、`export/` 里，那三个每次都会清。
 - `MediaRemoteAdapter.framework` 由 `scripts/macos/mediaremote-adapter.mjs` 备好：第一次会从 GitHub 下源码、编译、做一次本机签名（不用证书），以后直接用。
 - 出完会自己查：清单和文字 `plutil -lint` 过，该有的文件都在，多出来的不收，`Contents/MacOS` 里只有两个能跑的程序。
 
