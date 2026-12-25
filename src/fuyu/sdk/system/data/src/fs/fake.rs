@@ -17,6 +17,7 @@ struct Held {
     files: BTreeMap<String, Vec<u8>>,
     dirs: BTreeSet<String>,
     trashed: Vec<String>,
+    outside: BTreeMap<String, Vec<Vec<u8>>>,
     owed: BTreeMap<(String, String), Owed>,
     known: KnownDirs,
 }
@@ -31,6 +32,12 @@ pub struct FakeFs {
 type Answer<'a, T> = BoxFuture<'a, Result<T, Failure>>;
 
 impl FakeFs {
+    /// Someone else writes the file just before an edit of it lands, once for each text, in order.
+    pub fn write_before_edits(&self, path: &str, texts: &[&str]) {
+        let texts = texts.iter().rev().map(|text| text.as_bytes().to_vec()).collect();
+        self.lock().outside.insert(path.to_owned(), texts);
+    }
+
     /// Put a file there, by its full path (`data/<plugin>/...` for a plugin's own).
     pub fn put(&self, path: &str, bytes: impl Into<Vec<u8>>) {
         self.lock().files.insert(path.to_owned(), bytes.into());
@@ -189,6 +196,9 @@ impl Fs for FakeFs {
             let path = full(&caller, &request.path);
             let owner = caller.plugin().unwrap_or("").to_owned();
             let mut held = self.lock();
+            if let Some(theirs) = held.outside.get_mut(&path).and_then(Vec::pop) {
+                held.files.insert(path.clone(), theirs);
+            }
             let now = held.text(&path)?;
             if let Some(from) = &request.from
                 && now.as_deref().unwrap_or_default() != from

@@ -78,10 +78,18 @@ pub async fn set_aside(fs: &dyn Fs, path: &str, content: &str) -> Result<(), Str
     Err(format!("{path} already has {MOST_COPIES} copies beside it"))
 }
 
+/// Why a change was not made: someone else wrote the file after it was read.
+pub const CHANGED: &str = "changed";
+
+/// How often a change is made again from a fresh read before giving up with [`CHANGED`].
+pub const RETRIES: usize = 2;
+
 /// Writes a file that is put back when the plugin is switched off.
 pub async fn edit(fs: &dyn Fs, path: &str, from: String, content: String, undo: Vec<Step>) -> Result<(), String> {
     let edit = Edit { path: path.to_owned(), content, undo, lasts: Lasts::UntilOff, from: Some(from) };
-    fs.edit(Caller::default(), edit).await.map_err(|failure| failure.to_string())
+    fs.edit(Caller::default(), edit)
+        .await
+        .map_err(|failure| if failure.code == "busy" { CHANGED.to_owned() } else { failure.to_string() })
 }
 
 /// Puts back what [`edit`] changed; false when nothing was on record for this file.

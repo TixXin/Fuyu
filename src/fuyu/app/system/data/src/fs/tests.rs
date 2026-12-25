@@ -525,6 +525,19 @@ fn an_edit_made_from_text_the_file_no_longer_holds_is_refused() {
 }
 
 #[test]
+fn the_text_is_looked_at_again_just_before_the_new_file_takes_its_place() {
+    let setup = Setup::new("fs-edit-late");
+    let (path, _) = setup.outside("settings.json");
+    std::fs::write(&path, "outside").unwrap();
+    let late = super::edit::write(&path, "ours", Some("read earlier")).unwrap_err();
+    assert_eq!(late.code, Code::Busy);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "outside");
+    assert_eq!(std::fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+    super::edit::write(&path, "ours", Some("outside")).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "ours");
+}
+
+#[test]
 fn a_file_and_folder_made_for_an_edit_go_away_with_it() {
     let setup = Setup::new("fs-edit-made");
     let fs = &setup.fs;

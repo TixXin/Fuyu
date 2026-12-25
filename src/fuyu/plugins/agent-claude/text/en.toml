@@ -56,6 +56,7 @@ uninstall = "Remove hooks"
 uninstallConfirm = "Click again to remove"
 again = "Look again"
 failed = "The hooks were not changed: {reason}"
+changed = "Another program kept changing the settings file, so nothing was written. Try again in a moment."
 taken = "Another plugin takes Claude Code approvals now, so none arrive here"
 
 [sessions]

@@ -45,9 +45,20 @@ fn text_of(path: &Path) -> Result<Option<String>> {
     Ok(Some(text))
 }
 
-fn write(path: &Path, text: &str) -> Result<()> {
-    replace::whole(path, false, |file| file.write_all(text.as_bytes()))
-        .map_err(|error| place::failed(path, &error))
+fn outdated(path: &Path) -> Error {
+    Error::busy(format!("{} changed after it was read", path.display()))
+}
+
+pub(super) fn write(path: &Path, text: &str, from: Option<&str>) -> Result<()> {
+    let mut changed = false;
+    let written = replace::whole(path, false, |file| {
+        file.write_all(text.as_bytes())?;
+        let Some(from) = from else { return Ok(()) };
+        file.sync_all()?;
+        changed = !text_of(path).is_ok_and(|now| now.as_deref().unwrap_or_default() == from);
+        if changed { Err(std::io::ErrorKind::ResourceBusy.into()) } else { Ok(()) }
+    });
+    written.map_err(|error| if changed { outdated(path) } else { place::failed(path, &error) })
 }
 
 impl Fs {
@@ -58,7 +69,7 @@ impl Fs {
         if let Some(from) = &request.from
             && now.as_deref().unwrap_or_default() != from
         {
-            return Err(Error::busy(format!("{} changed after it was read", path.display())));
+            return Err(outdated(&path));
         }
         let above = path.parent().filter(|above| !above.is_dir());
         let what = to_slash(&path);
@@ -78,7 +89,7 @@ impl Fs {
         let made = above.map_or(Ok(()), fs::create_dir_all);
         let written = made
             .map_err(|error| place::failed(&path, &error))
-            .and_then(|()| write(&path, &request.content));
+            .and_then(|()| write(&path, &request.content, request.from.as_deref()));
         if written.is_err() {
             match earlier {
                 Some(how) => ledger.owe(owner, &what, until_off, how)?,
@@ -110,7 +121,7 @@ impl Fs {
         };
         match owed.undo(&now).map_err(|error| broken(&path, error))? {
             After::Leave => Ok(()),
-            After::Write(text) => write(&path, &text),
+            After::Write(text) => write(&path, &text, None),
             After::Remove { folder } => {
                 replace::retrying(|| fs::remove_file(&path))
                     .map_err(|error| place::failed(&path, &error))?;

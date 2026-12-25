@@ -57,6 +57,7 @@ uninstall = "移除钩子"
 uninstallConfirm = "再点一次移除"
 again = "重新看"
 failed = "钩子没改成：{reason}"
+changed = "配置文件一直在被别的程序改，这次没有写，过一会儿再试"
 taken = "Codex 的审批现在由另一个插件接，这里收不到"
 trust = "还差一步：下次启动 Codex 看到「Hooks need review」时选「Trust all and continue」，或在 Codex 里打开 /hooks 信任浮屿的钩子。信任之前，审批还在 Codex 里问。"
 

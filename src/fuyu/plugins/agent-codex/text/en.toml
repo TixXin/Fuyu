@@ -57,6 +57,7 @@ uninstall = "Remove hooks"
 uninstallConfirm = "Click again to remove"
 again = "Look again"
 failed = "The hooks were not changed: {reason}"
+changed = "Another program kept changing the settings file, so nothing was written. Try again in a moment."
 taken = "Another plugin takes Codex approvals now, so none arrive here"
 trust = "One more step: when Codex next shows \"Hooks need review\", choose \"Trust all and continue\", or open /hooks in Codex and trust Fuyu's hooks. Until then Codex keeps asking for approval itself."
 

@@ -1,9 +1,8 @@
 use std::sync::Arc;
 
-use fuyu_libs_agents::{Found, edit, read, set_aside, undo};
+use fuyu_libs_agents::{CHANGED, Found, RETRIES, edit, read, set_aside, undo};
 use fuyu_plugin::api::Caller;
-use fuyu_system_base::Content;
-use fuyu_system_data::fs::{Fs, Put, Step};
+use fuyu_system_data::fs::{Fs, Step};
 use fuyu_system_relay::{HookLine, Relay};
 
 use crate::config::{self, BEGIN, Commands, END};
@@ -42,12 +41,22 @@ pub async fn check(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String) -> Foun
 
 pub async fn install(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String) -> Result<Vec<String>, String> {
     let commands = commands(&*relay).await?;
-    let original = read(&*fs, &path).await?.unwrap_or_default();
-    let installed = config::install(&original, &commands)?;
-    if !installed.taken.is_empty() {
-        set_aside(&*fs, &path, &original).await?;
+    let mut tries = 0;
+    loop {
+        match install_once(&*fs, &commands, &path).await {
+            Err(reason) if reason == CHANGED && tries < RETRIES => tries += 1,
+            done => return done,
+        }
     }
-    edit(&*fs, &path, original, installed.content, back(&installed.taken)).await?;
+}
+
+async fn install_once(fs: &dyn Fs, commands: &Commands, path: &str) -> Result<Vec<String>, String> {
+    let original = read(fs, path).await?.unwrap_or_default();
+    let installed = config::install(&original, commands)?;
+    if !installed.taken.is_empty() {
+        set_aside(fs, path, &original).await?;
+    }
+    edit(fs, path, original, installed.content, back(&installed.taken)).await?;
     Ok(installed.taken)
 }
 
@@ -59,13 +68,23 @@ fn lines(text: &str) -> Vec<String> {
 }
 
 pub async fn uninstall(fs: Arc<dyn Fs>, path: String, kept: Vec<String>) -> Result<(), String> {
-    let before = read(&*fs, &path).await?;
-    let undone = undo(&*fs, &path).await;
+    let mut tries = 0;
+    loop {
+        match uninstall_once(&*fs, &path, &kept).await {
+            Err(reason) if reason == CHANGED && tries < RETRIES => tries += 1,
+            done => return done,
+        }
+    }
+}
+
+async fn uninstall_once(fs: &dyn Fs, path: &str, kept: &[String]) -> Result<(), String> {
+    let before = read(fs, path).await?;
+    let undone = undo(fs, path).await;
     let restored = matches!(undone, Ok(true));
     let undone = undone.map(drop);
     let Some(before) = before else { return undone };
-    let now = read(&*fs, &path).await?.unwrap_or_default();
-    let give_back = if restored { config::old_parts(&now) } else { kept };
+    let now = read(fs, path).await?.unwrap_or_default();
+    let give_back = if restored { config::old_parts(&now) } else { kept.to_vec() };
     let next = match config::remove(&before, &give_back) {
         Ok(next) => next,
         Err(_) => config::remove(&now, &give_back)?,
@@ -73,6 +92,6 @@ pub async fn uninstall(fs: Arc<dyn Fs>, path: String, kept: Vec<String>) -> Resu
     if lines(&next) == lines(&now) {
         return undone;
     }
-    let put = Put { path, content: Content::Text(next) };
-    fs.write(Caller::default(), put).await.map_err(|failure| failure.to_string())
+    edit(fs, path, now, next, back(&[])).await?;
+    undo(fs, path).await.map(drop)
 }

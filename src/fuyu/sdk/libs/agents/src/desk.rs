@@ -15,7 +15,7 @@ use std::{
 
 use crate::{
     card::{Card, Kind, Verdict},
-    files::Found,
+    files::{CHANGED, Found},
     harness::Harness,
     hook::{Body, first_line, folder_name},
     host,
@@ -86,6 +86,11 @@ pub struct Desk<H> {
     pub(crate) said_count: u64,
     #[serde(skip)]
     harness: PhantomData<H>,
+}
+
+fn failed(cx: &Cx<Act>, trouble: String) -> String {
+    let reason = if trouble == CHANGED { cx.t("hooks.changed").to_owned() } else { trouble };
+    cx.tf("hooks.failed", &[("reason", &reason)])
 }
 
 fn hooks_wanted<H: Harness>() -> Listen {
@@ -218,7 +223,7 @@ impl<H: Harness> Plugin for Desk<H> {
                             self.kept = taken;
                         }
                     }
-                    Err(trouble) => self.trouble = cx.tf("hooks.failed", &[("reason", &trouble)]),
+                    Err(trouble) => self.trouble = failed(cx, trouble),
                 }
                 self.check(cx);
             }
@@ -230,7 +235,7 @@ impl<H: Harness> Plugin for Desk<H> {
                         self.trouble.clear();
                         self.kept.clear();
                     }
-                    Err(trouble) => self.trouble = cx.tf("hooks.failed", &[("reason", &trouble)]),
+                    Err(trouble) => self.trouble = failed(cx, trouble),
                 }
                 self.check(cx);
             }

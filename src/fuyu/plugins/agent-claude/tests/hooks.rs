@@ -61,6 +61,22 @@ fn a_program_path_the_shell_quotes_is_still_recognised_and_removed() {
 }
 
 #[test]
+fn a_write_from_outside_is_read_again_and_kept() {
+    let theirs = |model: &str| format!("{{\n  \"model\": \"{model}\"\n}}\n");
+    let mut world = World::new(Some(&theirs("opus")));
+    world.fs.write_before_edits(SETTINGS, &[&theirs("sonnet"), &theirs("haiku")]);
+    world.click("安装钩子");
+    assert!(world.shows("已接上"));
+    assert_eq!(world.settings()["model"], "haiku");
+
+    let mut world = World::new(Some(&theirs("opus")));
+    world.fs.write_before_edits(SETTINGS, &[&theirs("a"), &theirs("b"), &theirs("c")]);
+    world.click("安装钩子");
+    assert!(world.shows("一直在被别的程序改"));
+    assert_eq!(world.fs.file(SETTINGS).expect("settings"), theirs("c").as_bytes());
+}
+
+#[test]
 fn a_byte_order_mark_outlives_installing_and_removing() {
     let mine = "\u{feff}{\n  \"model\": \"opus\"\n}\n";
     let mut world = World::new(Some(mine));
