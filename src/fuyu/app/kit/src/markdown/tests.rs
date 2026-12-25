@@ -92,3 +92,12 @@ fn a_long_one_folds(cx: &mut TestAppContext) {
     cx.press(Role::Button, "收起");
     cx.need(Role::Button, "展开");
 }
+
+#[test]
+fn a_long_run_of_marks_is_read_once() {
+    let started = std::time::Instant::now();
+    for mark in ["_", "*", "~", "`", "[", "]("] {
+        let _ = mended(&format!("{}a", mark.repeat(100_000)));
+    }
+    assert!(started.elapsed().as_secs() < 3, "{:?}", started.elapsed());
+}

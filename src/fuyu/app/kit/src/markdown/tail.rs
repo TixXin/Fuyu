@@ -58,6 +58,7 @@ pub(super) fn mended(tail: &str) -> Cow<'_, str> {
     let mut bracket = None;
     let mut at = 0;
     let mut before = ' ';
+    let mut counted = 0;
     while let Some(letter) = last[at..].chars().next() {
         let rest = &last[at..];
         let coded = marks.last().is_some_and(|mark| mark.starts_with('`'));
@@ -73,7 +74,10 @@ pub(super) fn mended(tail: &str) -> Cow<'_, str> {
                 long
             }
             '*' | '_' | '~' if !coded => {
-                let run = rest.len() - rest.trim_start_matches(letter).len();
+                if counted <= at {
+                    counted = last.len() - rest.trim_start_matches(letter).len();
+                }
+                let run = counted - at;
                 let after = rest[run..].chars().next();
                 let long = run.min(2);
                 let mark = &rest[..long];
