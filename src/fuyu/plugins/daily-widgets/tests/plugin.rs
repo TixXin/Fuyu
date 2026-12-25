@@ -143,7 +143,9 @@ fn texts_and_all_seven_widgets_render_in_chinese_english_wide_and_narrow_frames(
 
     let (zh, _) = world("zh-CN", NOW);
     let wide_habits = render_at_frame(zh.plugin(), "zh-CN", WIDGET_HABITS, 224, 98);
+    let narrow_habits = render_at_frame(zh.plugin(), "zh-CN", WIDGET_HABITS, 96, 98);
     assert!(count_buttons(&wide_habits) >= 22);
+    assert_eq!(count_buttons(&narrow_habits), 4);
 
     let (mut en, _) = world("en", NOW);
     assert!(shows(&mut en, WIDGET_TODAY, "Stay focused this afternoon"));

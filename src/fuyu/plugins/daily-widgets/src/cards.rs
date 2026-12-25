@@ -21,8 +21,9 @@ pub const HABITS_WIDE_WIDTH: u32 = 190;
 const TALL_HEIGHT: u32 = 150;
 const STREAK_HEAT_DAYS: usize = 35;
 
-fn is_compact(_env: &Env) -> bool {
-    false
+fn is_compact(env: &Env) -> bool {
+    let width = env.frame().width;
+    width > 0 && width < COMPACT_WIDTH
 }
 
 fn named_button(label: impl Into<String>, name: impl Into<String>) -> Button {
@@ -267,8 +268,9 @@ fn water_card(state: &DailyWidgets, env: &Env) -> Node {
 }
 
 fn habits_card(state: &DailyWidgets, env: &Env) -> Node {
+    let width = env.frame().width;
     let compact = is_compact(env);
-    let narrow_week = false;
+    let narrow_week = width > 0 && width < HABITS_WIDE_WIDTH;
     let (today_days, _, _) = local_clock(state.local_ms(env));
     let today_key = day_key_from_days(today_days);
     let raw_names = state.raw_habit_names(env);
