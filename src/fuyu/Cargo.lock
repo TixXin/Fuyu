@@ -779,6 +779,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "image-host"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-island",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-input",
+ "fuyu-system-legacy",
+ "fuyu-system-machine",
+ "fuyu-system-net",
+ "getrandom",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "indexmap"
 version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1102,6 +1120,22 @@ dependencies = [
  "fuyu-system-integration",
  "fuyu-system-machine",
  "fuyu-system-sound",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "system-monitor"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-island",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-desktop",
+ "fuyu-system-image",
+ "fuyu-system-legacy",
+ "fuyu-system-machine",
  "serde",
  "serde_json",
 ]
