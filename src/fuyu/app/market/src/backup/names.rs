@@ -14,6 +14,7 @@ const FOLDERS: [&str; 7] = [
     "clipboard",
 ];
 const NOTES: [&str; 6] = ["roster", "keys", "hunt", "settings", "board", "timers"];
+const ABOUT_THE_COMPUTER: [&str; 2] = ["undo", "plugin-secrets"];
 const VOLUME_FLYOUT: &str = "native-osd-state";
 const DEVICES: [&str; 6] = ["con", "prn", "aux", "nul", "conin$", "conout$"];
 
@@ -33,6 +34,15 @@ pub fn is_ours(path: &str) -> bool {
         [ENGINE, "data", note] if is_note_of(note, VOLUME_FLYOUT) => false,
         [ENGINE, name] if NOTES.iter().any(|stem| is_note_of(name, stem)) => true,
         [ENGINE, name, ..] => FOLDERS.contains(name),
+        _ => false,
+    }
+}
+
+pub fn is_about_the_computer(path: &str) -> bool {
+    let path = path.to_lowercase();
+    match path.split('/').collect::<Vec<_>>().as_slice() {
+        [ENGINE, "data", note] => is_note_of(note, VOLUME_FLYOUT),
+        [ENGINE, note] => ABOUT_THE_COMPUTER.iter().any(|stem| is_note_of(note, stem)),
         _ => false,
     }
 }

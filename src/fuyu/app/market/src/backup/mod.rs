@@ -1,8 +1,8 @@
-mod files;
-mod names;
+pub(crate) mod files;
+pub(crate) mod names;
 mod restore;
-mod scan;
-mod store;
+pub(crate) mod scan;
+pub(crate) mod store;
 
 use std::{
     fmt, io,
@@ -198,3 +198,5 @@ impl<'a> Backups<'a> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::link;

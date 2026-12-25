@@ -62,6 +62,10 @@ impl Caches {
 }
 
 pub fn scan(data: &Path) -> io::Result<Scene> {
+    scan_for(data, &is_ours)
+}
+
+pub fn scan_for(data: &Path, takes: &dyn Fn(&str) -> bool) -> io::Result<Scene> {
     let caches = Caches::of(data);
     let mut scene = Scene::default();
     let mut left = vec![String::new()];
@@ -70,7 +74,7 @@ pub fn scan(data: &Path) -> io::Result<Scene> {
             let entry = entry?;
             let name = entry.file_name();
             let path = format!("{folder}{}", name.to_string_lossy());
-            if !is_ours(&path) || caches.has(&path) {
+            if !takes(&path) || caches.has(&path) {
                 continue;
             }
             let kind = entry.file_type()?;

@@ -572,7 +572,7 @@ fn half_changed_data_is_never_opened_and_is_put_right_later() {
 }
 
 #[cfg(windows)]
-fn link(from: &Path, to: &Path) {
+pub(crate) fn link(from: &Path, to: &Path) {
     let made = std::process::Command::new("cmd")
         .args(["/c", "mklink", "/J"])
         .args([from, to].map(|path| path.components().collect::<PathBuf>()))
@@ -581,7 +581,7 @@ fn link(from: &Path, to: &Path) {
 }
 
 #[cfg(unix)]
-fn link(from: &Path, to: &Path) {
+pub(crate) fn link(from: &Path, to: &Path) {
     std::os::unix::fs::symlink(to, from).unwrap();
 }
 
