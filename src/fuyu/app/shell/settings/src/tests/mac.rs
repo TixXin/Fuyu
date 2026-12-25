@@ -5,6 +5,7 @@ use app_kit::{Lang, form::Value};
 use app_shell_core::{
     open::haptic::Strength,
     settings::{IslandSettings, Language, LookSettings},
+    tray::TraySettings,
 };
 #[cfg(target_os = "macos")]
 use gpui::{Role, TestAppContext, px, size};
@@ -49,6 +50,7 @@ impl Drop for Folder {
 struct Fixture {
     island: IslandSettings,
     look: LookSettings,
+    tray: TraySettings,
     proxy: Proxy,
     draft: Draft,
     facts: Facts,
@@ -59,6 +61,7 @@ impl Fixture {
         Self {
             island: IslandSettings::default(),
             look: LookSettings::default(),
+            tray: TraySettings::default(),
             proxy: Proxy::default(),
             draft: Draft::default(),
             facts: facts(),
@@ -70,6 +73,8 @@ impl Fixture {
             island: &self.island,
             look: &self.look,
             language: Language::default(),
+            tray: &self.tray,
+            tray_cards: &[],
             mac: mac_settings,
             is_mac,
             proxy: &self.proxy,
