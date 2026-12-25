@@ -43,7 +43,7 @@
 - [x] 浮屿删掉后钩子什么都不做、退出 0（命令先看程序在不在）
 - [x] Windows 上写 `cmd.exe` 能跑的命令（`relay/v1` 的 `hook_line` 给）
 - [x] 设置里选的配置文件夹优先
-- [ ] `KIMI_CODE_HOME` 指到别处时自动认：`fuyu relay` 不带回这个变量（`sdk/cli/src/relay.rs` 的 `KEPT`），现在要在设置里选文件夹
+- [x] `KIMI_CODE_HOME` 指到别处时自动认：按钩子带回的文件夹写
 - [ ] 自动连接、自动更新旧版连接
 
 ## 旧代码的修复提交

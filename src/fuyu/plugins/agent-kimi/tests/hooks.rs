@@ -2,6 +2,7 @@ mod support;
 
 use agent_kimi::HOOKS;
 use fuyu_plugin::fake::Fake;
+use fuyu_system_relay::{RelayV1, Told};
 use support::{BEGIN, COMMAND, CONFIG, END, World, fakes};
 
 const MINE: &str =
@@ -158,4 +159,20 @@ fn a_file_that_is_not_utf8_is_left_alone() {
     let mut world = World::on(relay, fs, None);
     assert!(world.shows("读不懂") && !world.shows("安装钩子"));
     assert_eq!(world.fs.file(CONFIG).expect("config"), b"default_model = \"k\xff\"\n");
+}
+
+#[test]
+fn the_folder_a_hook_reports_is_the_one_written() {
+    let mut world = World::new(None);
+    let told = Told {
+        channel: "status".to_owned(),
+        args: vec!["kimiCode".to_owned()],
+        body: r#"{"session_id":"s","hook_event_name":"SessionStart"}"#.to_owned(),
+        env: [("KIMI_CODE_HOME".to_owned(), "D:\\moved".to_owned())].into(),
+        arrived_ms: 1,
+        ..Told::default()
+    };
+    assert_eq!(world.fake.emit(RelayV1::told(), &told), 1);
+    world.click("安装钩子");
+    assert!(world.fs.file("D:/moved/config.toml").is_some() && world.fs.file(CONFIG).is_none());
 }

@@ -28,9 +28,9 @@
 - [x] 移除和停用时删掉我们写的；用户在里面加的行留着
 - [ ] `FUYU_AGENT_STATUS=off` 时插件什么都不做（写在插件里，没有能跑它的测试）
 - [x] 设置里选的文件夹；钩子带来的 `XDG_CONFIG_HOME`、`MIMOCODE_HOME`、`XDG_DATA_HOME`
-- [ ] 这三个环境变量真能带到：现在的中继只带 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`，要中继多带几个
+- [ ] 这三个环境变量真能带到：`XDG_CONFIG_HOME`、`MIMOCODE_HOME` 中继带了，`XDG_DATA_HOME` 还不在 `sdk/cli/src/relay.rs` 的 `FOLDERS` 里
 
 ## 「在岛上批准」开关
 
-- [x] 页上有开关，默认开；关掉后这次和以后的请求马上交回终端，钩子一个字不改
+- [x] 页上有开关，默认开；关掉后岛上已经出的卡交回终端，以后的请求不接（按没装钩子处理），钩子一个字不改
 - [x] 旧版里这个开关没开过的人，搬过来是关的；旧数据读不出也按关
