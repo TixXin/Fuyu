@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "fromVersion": "0.4.1",
+  "toVersion": "0.4.2",
+  "createdAt": 1766390400000,
+  "localStorage": {
+    "path": "local-storage.json",
+    "size": 2,
+    "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+  },
+  "files": [
+    {
+      "path": "todos.json",
+      "size": 12,
+      "sha256": "5486538309480f7c617f55479c281020e756a8146936222c9858237303505764"
+    }
+  ],
+  "skipped": ["clipboard-history.db"]
+}
