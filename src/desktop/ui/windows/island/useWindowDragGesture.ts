@@ -33,12 +33,17 @@ export function useWindowDragGesture(isTucked: boolean, onWindowDragStart: () =>
       const from = start.current;
       if (from && event.pointerId === from.pointer && Math.hypot(event.screenX - from.x, event.screenY - from.y) > SLOP_PX) beginDrag();
     };
+    const forgetDrag = () => {
+      didDragRef.current = false;
+    };
+    window.addEventListener("keydown", forgetDrag, true);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", cancelWindowDrag);
     window.addEventListener("pointercancel", cancelWindowDrag);
     window.addEventListener("blur", cancelWindowDrag);
     return () => {
       cancelWindowDrag();
+      window.removeEventListener("keydown", forgetDrag, true);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", cancelWindowDrag);
       window.removeEventListener("pointercancel", cancelWindowDrag);

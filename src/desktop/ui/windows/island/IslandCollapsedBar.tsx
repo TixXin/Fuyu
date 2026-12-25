@@ -146,7 +146,7 @@ export function IslandCollapsedBar({
   const { placements: saved, save: savePlacements } = useCollapsedPlacements();
   const openItemsMenu = useCollapsedContextMenu(!isExpanded && !isTucked, savePlacements);
   const onScreen = useWindowOnScreen();
-  const keepShutAfterDrag = (event: MouseEvent<HTMLElement>) => { if (event.detail !== 0 && didDragRef.current) event.stopPropagation(); };
+  const keepShutAfterDrag = (event: MouseEvent<HTMLElement>) => { if (didDragRef.current) event.stopPropagation(); };
   const lightProps = { [OPENS_BAR]: "", ...(!iconOnly && { onPointerDown: prepareWindowDrag, onPointerUp: cancelWindowDrag, onPointerCancel: cancelWindowDrag, onClick: keepShutAfterDrag }) };
   const statusLight = slots.statusLight
     ? <span className="island__mark-light" {...lightProps}>{slots.statusLight}</span>
@@ -263,7 +263,7 @@ export function IslandCollapsedBar({
   const handleCenterClick = (event: MouseEvent<HTMLElement>) => {
     const inner = event.target instanceof Element ? event.target.closest(INTERACTIVE_CENTER) : null;
     if (inner !== null) return;
-    if (event.detail === 0 || !didDragRef.current) {
+    if (!didDragRef.current) {
       if (peekLine && !preview) openPeek();
       else onOpenPage(openTarget);
     }
@@ -296,7 +296,7 @@ export function IslandCollapsedBar({
           onPointerUp={cancelWindowDrag}
           onPointerCancel={cancelWindowDrag}
           onClick={(event) => {
-            if (event.detail === 0 || !didDragRef.current) {
+            if (!didDragRef.current) {
               if (preview) {
                 if (preview.action) runIslandAction(preview.action);
               } else if (peekLine) {
@@ -344,7 +344,7 @@ export function IslandCollapsedBar({
     </>
   );
   const openIcon = (event: MouseEvent<HTMLElement>) => {
-    if (event.detail !== 0 && didDragRef.current) return;
+    if (didDragRef.current) return;
     if (contributed.preview) {
       if (contributed.preview.action) runIslandAction(contributed.preview.action);
     } else if (peekLine && !notice && !activeAlert) openPeek();
