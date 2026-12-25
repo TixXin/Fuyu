@@ -526,3 +526,131 @@ async fn a_state_that_is_too_large_to_give_back_is_refused_and_the_last_one_is_k
     world.up("@a/count").await;
     assert_eq!(next().await.unwrap(), 3);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_dismissed_banner_that_wakes_an_idle_plugin_runs_after_start_and_keeps_state() {
+    let world = World::new();
+    world.fakes.script("remember", || {
+        plain(&["rem/v1"], |message, out| {
+            match message {
+                Inbound::Call { id, method, .. } if method == "bump" => {
+                    out.keep(json!(1));
+                    out.done(*id, json!(1));
+                }
+                Inbound::Call { id, .. } => out.done(*id, out.state.clone()),
+                Inbound::Closed {
+                    why: Closed::Dismissed,
+                    ..
+                } => {
+                    let next = out.state.as_u64().unwrap_or(0) + 10;
+                    out.keep(json!(next));
+                }
+                _ => {}
+            }
+            Ok(())
+        })
+    });
+    world
+        .install("@a/rem", "remember", "provides = [\"rem/v1\"]")
+        .await;
+    assert_eq!(world.call("rem/v1", "bump", json!(null)).await.unwrap(), 1);
+    tokio::time::sleep(Duration::from_secs(1800)).await;
+    assert_eq!(world.kernel.status("@a/rem"), Some(Status::Idle));
+    world
+        .kernel
+        .closed("@a/rem", Surface::new(Point::Banner, "b"), Closed::Dismissed);
+    world
+        .until(|world| world.heard("@a/rem", "dismissed") == 1)
+        .await;
+    assert_eq!(world.call("rem/v1", "read", json!(null)).await.unwrap(), 11);
+}
+
+#[tokio::test(start_paused = true)]
+async fn rows_edits_openings_timeouts_and_damaged_kernel_files_are_handled() {
+    let home = std::sync::Arc::new(tempfile::tempdir().unwrap());
+    let plugins = home.path().join("plugins");
+    std::fs::create_dir_all(&plugins).unwrap();
+    for file in ["roster.json", "keys.json", "hunt.json", "undo.json"] {
+        std::fs::write(plugins.join(file), b"{broken").unwrap();
+    }
+    let world = World::at(
+        home,
+        std::sync::Arc::default(),
+        Limits {
+            ask: Duration::from_secs(1),
+            ..fake::quick()
+        },
+    );
+    assert_eq!(lock(&world.news).len(), 4);
+    assert_eq!(world.kernel.locale(), "zh-CN");
+    assert!(world.kernel.downgrade().upgrade().is_some());
+
+    world.fakes.script("ui", || {
+        plain(&[], |message, out| {
+            match message {
+                Inbound::Rows {
+                    id,
+                    list,
+                    from,
+                    to,
+                    ..
+                } => {
+                    if list != "hang" {
+                        out.done(*id, json!([from, to]));
+                    }
+                }
+                Inbound::Act { .. } => {
+                    out.said.push(Outbound::Edit {
+                        surface: Surface::page("p"),
+                        key: "box".into(),
+                        edit: fuyu_api::Edit::Clear,
+                    });
+                    out.said.push(Outbound::Changed {
+                        surface: Surface::page("p"),
+                        list: Some("items".into()),
+                    });
+                }
+                _ => {}
+            }
+            Ok(())
+        })
+    });
+    let more = "points = [{ kind = \"island.page/v2\", id = \"p\", title = { zh = \"页\", en = \"P\" } }, { kind = \"plugin-window/v1\", id = \"w\", title = { zh = \"窗\", en = \"W\" } }]";
+    world.install("@a/ui", "ui", more).await;
+    let rows = world
+        .kernel
+        .rows("@a/ui", Surface::page("p"), "items".into(), 2, 5)
+        .await
+        .unwrap();
+    assert_eq!(rows, b"[2,5]");
+    let slow = world
+        .kernel
+        .rows("@a/ui", Surface::page("p"), "hang".into(), 0, 1)
+        .await
+        .unwrap_err();
+    assert!(slow.is(Failure::TIMEOUT));
+    world
+        .kernel
+        .act("@a/ui", Surface::page("p"), UserAct::default());
+    world
+        .until(|world| {
+            lock(&world.news).iter().any(|n| matches!(n, News::Edit { .. }))
+                && lock(&world.news).iter().any(|n| {
+                    matches!(
+                        n,
+                        News::Changed {
+                            list: Some(list),
+                            ..
+                        } if list == "items"
+                    )
+                })
+        })
+        .await;
+    assert!(world.kernel.open_settings("@a/ui", false).is_err());
+    world.kernel.open_settings("@a/ui", true).unwrap();
+    world.kernel.hold_page("@a/ui", "p", true).unwrap();
+    world.kernel.stay("@a/ui", true).unwrap();
+    world.kernel.fold();
+    assert!(world.kernel.close_window("@a/ui", "missing").is_err());
+    world.kernel.close_window("@a/ui", "w").unwrap();
+}

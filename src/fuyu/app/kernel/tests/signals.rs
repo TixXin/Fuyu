@@ -565,3 +565,115 @@ async fn what_a_plugin_holds_is_let_go_when_it_cannot_be_started_again() {
     world.up("@a/holder").await;
     world.until(|_| holds() == 1).await;
 }
+
+#[tokio::test(start_paused = true)]
+async fn reusing_a_watch_id_releases_the_old_subscription() {
+    let world = World::new();
+    let (own, open): (Outs<String>, _) = (Arc::default(), Arc::new(AtomicUsize::new(0)));
+    world
+        .kernel
+        .system(
+            "clock",
+            |_| {},
+            |ctx| {
+                ctx.provide::<ClockV1>(Arc::new(Steady))
+                    .own(ClockV1::mine(), source(&own, &open));
+                Ok(())
+            },
+        )
+        .unwrap();
+    world.fakes.script("reuser", || {
+        let mut step = 0u32;
+        plain(&[], move |message, out| {
+            if let Inbound::Act { .. } = message {
+                step += 1;
+                out.said.push(Outbound::Watch {
+                    id: 7,
+                    service: "clock/v1".into(),
+                    signal: "mine".into(),
+                    kind: SignalKind::Event,
+                    body: fuyu_api::raw(&format!("p{step}")).unwrap(),
+                });
+            }
+            Ok(())
+        })
+    });
+    world.install("@a/reuser", "reuser", "").await;
+    world.up("@a/reuser").await;
+    for expected in 1..=5 {
+        world
+            .kernel
+            .act("@a/reuser", Surface::page("p"), UserAct::default());
+        world.until(|_| lock(&own).len() == expected).await;
+    }
+    world.until(|_| open.load(Ordering::SeqCst) == 1).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn slowed_clears_on_its_own_and_shared_process_loss_does_not_blame_events() {
+    let world = World::with(Limits {
+        often_for: Duration::from_secs(10),
+        ..fake::quick()
+    });
+    world.fakes.script("todos", || todos("first"));
+    world.fakes.script("watcher", || watcher(|_| Ok(())));
+    let losses = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&losses);
+    world.fakes.script("bystander", move || {
+        let count = Arc::clone(&count);
+        watcher(move |body| {
+            if body == "innocent" && count.fetch_add(1, Ordering::SeqCst) < 2 {
+                return Err(app_kernel::Ending::ProcessLost {
+                    running: false,
+                    alone: false,
+                });
+            }
+            Ok(())
+        })
+    });
+    world.install("@a/todos", "todos", TODOS).await;
+    world.install("@a/watcher", "watcher", "").await;
+    world.up("@a/watcher").await;
+    let slowed = |world: &World, id: &str| {
+        world
+            .kernel
+            .plugins()
+            .iter()
+            .any(|plugin| &*plugin.id == id && plugin.slowed)
+    };
+    for number in 0..240 {
+        world.call("todos/v1", "tell", json!(number)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(slowed(&world, "@a/watcher"));
+    tokio::time::sleep(Duration::from_secs(11)).await;
+    world.until(|world| !slowed(world, "@a/watcher")).await;
+
+    for number in 0..240 {
+        world.call("todos/v1", "tell", json!(number)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(slowed(&world, "@a/watcher"));
+    world
+        .kernel
+        .turn_off("@a/watcher", Why::User)
+        .await
+        .unwrap();
+    assert!(!slowed(&world, "@a/watcher"));
+
+    world.install("@a/bystander", "bystander", "").await;
+    world.up("@a/bystander").await;
+    world
+        .call("todos/v1", "tell", json!("innocent"))
+        .await
+        .unwrap();
+    world
+        .until(|world| {
+            lock(&world.fakes.heard)
+                .iter()
+                .filter(|(id, text)| &**id == "@a/bystander" && text.contains("\"innocent\""))
+                .count()
+                == 3
+        })
+        .await;
+}

@@ -4,7 +4,9 @@ use fuyu_api::{Failure, Frame, Inbound, Outbound, PROTOCOL, Point, Ready, Start,
 use serde_json::value::RawValue;
 use tokio::time::{Duration, Instant};
 
-use super::{Afresh, After, Ears, Msg, Phase, Queued, Status, Told, Unit, Waiting, not_ready};
+use super::{
+    Afresh, After, Ears, Msg, Phase, Queued, Status, Told, Unit, Waiting, not_ready, pace::Pace,
+};
 use crate::{
     files,
     ledger::Undo,
@@ -191,7 +193,7 @@ impl Unit {
                         .to_string_lossy()
                         .replace('\\', "/"),
                 };
-                self.say(&Inbound::Start(Box::new(start)));
+                self.say_first(&Inbound::Start(Box::new(start)));
             }
             Err(Refusal::Later { why, room }) => {
                 let why = format!("an old copy has not gone away yet ({why:?})");
@@ -363,7 +365,7 @@ impl Unit {
                 running: true,
                 alone: true,
             } => self.fault("it brought its process down".into()),
-            Ending::ProcessLost { .. } => {
+            Ending::ProcessLost { running, .. } => {
                 if self.give_up_trial("its process went away") {
                     return;
                 }
@@ -373,7 +375,7 @@ impl Unit {
                     return self.launch_later("its process went away before it was up".into());
                 }
                 self.log("its process went away; starting it again");
-                self.again(None);
+                self.again(None, running);
             }
         }
     }
@@ -393,7 +395,7 @@ impl Unit {
         self.crashed = true;
         if self.faults.len() < most {
             let wait = (self.faults.len() > 1).then(|| Duration::from_secs(1));
-            return self.again(wait);
+            return self.again(wait, true);
         }
         let why = Why::Faults { detail };
         let saved = lock(&self.shared.book).roster.change(|roster| {
@@ -422,8 +424,8 @@ impl Unit {
         }
     }
 
-    fn again(&mut self, wait: Option<Duration>) {
-        self.end_run(true);
+    fn again(&mut self, wait: Option<Duration>, by_itself: bool) {
+        self.end_run(by_itself);
         if let Phase::Stopping { .. } = self.phase {
             return self.stopped();
         }
@@ -498,6 +500,8 @@ impl Unit {
         self.shared.hub.leave(&self.id);
         self.memory = None;
         self.memory_before = None;
+        self.pace = Pace::new(Instant::now());
+        self.slowed.store(false, Ordering::Relaxed);
         self.visible.clear();
         for queued in std::mem::take(&mut self.queue) {
             queued.refuse(&not_ready(&self.id, "is off"));
@@ -693,6 +697,9 @@ impl Unit {
             self.remember(memory);
         }
         self.phase = Phase::Idle;
+        if self.package.as_ref().is_some_and(|now| now.code.is_none()) {
+            self.show(Status::Idle);
+        }
         self.launch();
         let _ = done.send(());
     }
@@ -704,6 +711,7 @@ impl Unit {
     pub(super) fn tick(&mut self) {
         let now = Instant::now();
         self.refuse_late(now);
+        self.speed_up(now);
         self.try_to_rest();
         if self.look_by.is_some_and(|by| by <= now) {
             return self.fault("its pages were not drawn in time".into());

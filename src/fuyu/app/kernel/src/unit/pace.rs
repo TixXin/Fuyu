@@ -46,6 +46,10 @@ impl Pace {
         self.slow.take_if(|until| *until <= now).is_some()
     }
 
+    pub fn until(&self) -> Option<Instant> {
+        self.slow
+    }
+
     pub fn not_before(&self, gap: Duration) -> Option<Instant> {
         self.slow.map(|_| self.last + gap)
     }

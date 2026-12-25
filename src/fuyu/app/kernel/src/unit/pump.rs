@@ -10,11 +10,12 @@ use crate::{cause::Cause, lock, news::News, runner::BATCH_LIMIT};
 const MESSAGES: usize = 256;
 const BATCH: usize = 1 << 20;
 const LARGEST: usize = BATCH_LIMIT - 16;
+const BODY: usize = LARGEST - 4096;
 
 fn too_large(what: &str, size: usize) -> Failure {
     Failure::new(
         "too-large",
-        format!("{what} is {size} bytes, and one message can hold {LARGEST}"),
+        format!("{what} is {size} bytes, and one message can hold {BODY}"),
     )
 }
 
@@ -51,6 +52,12 @@ impl Unit {
     pub(super) fn say(&mut self, message: &Inbound) {
         if let Some(text) = self.text(message) {
             self.queue.push_back(Queued::Raw(text));
+        }
+    }
+
+    pub(super) fn say_first(&mut self, message: &Inbound) {
+        if let Some(text) = self.text(message) {
+            self.queue.push_front(Queued::Raw(text));
         }
     }
 
@@ -106,7 +113,7 @@ impl Unit {
             return;
         }
         let result = result.and_then(|body| {
-            if body.len() > LARGEST {
+            if body.len() > BODY {
                 Err(too_large("the answer", body.len()))
             } else {
                 json(body)
@@ -130,7 +137,7 @@ impl Unit {
             json(body)
         };
         match body {
-            Ok(body) if body.get().len() <= LARGEST => self.say(&Inbound::Part { id, body }),
+            Ok(body) if body.get().len() <= BODY => self.say(&Inbound::Part { id, body }),
             Ok(body) => self.cut(id, too_large("one part", body.get().len())),
             Err(failure) => self.cut(id, failure),
         }
@@ -175,9 +182,16 @@ impl Unit {
         })
     }
 
+    pub(super) fn speed_up(&mut self, now: Instant) {
+        if self.pace.over(now) {
+            self.slowed.store(false, Ordering::Relaxed);
+            self.shared.tell(News::Plugins);
+        }
+    }
+
     fn count_wake(&mut self) {
         let now = Instant::now();
-        let over = self.pace.over(now);
+        self.speed_up(now);
         let begins = self.pace.woken(now, &self.shared.limits);
         if begins {
             self.log(format!(
@@ -185,9 +199,7 @@ impl Unit {
                 self.shared.limits.often,
                 self.shared.limits.often_for.as_secs()
             ));
-        }
-        if begins != over {
-            self.slowed.store(begins, Ordering::Relaxed);
+            self.slowed.store(true, Ordering::Relaxed);
             self.shared.tell(News::Plugins);
         }
     }
@@ -287,18 +299,34 @@ impl Unit {
         }
     }
 
+    fn fitting(&mut self, id: u64, text: Option<String>) -> Option<String> {
+        let text = text?;
+        if text.len() <= LARGEST {
+            return Some(text);
+        }
+        let failure = too_large("the request", text.len());
+        match self.waiting.remove(&id) {
+            Some(Waiting::Call { reply, .. } | Waiting::Ask(reply)) => {
+                drop(reply.send(Err(failure)));
+            }
+            _ => self.log(failure.to_string()),
+        }
+        None
+    }
+
     fn unpack(&mut self, queued: Queued) -> Option<String> {
         match queued {
             Queued::Raw(text) => Some(text),
             Queued::User(surface, act, seal) => {
                 let seq = self.number();
                 self.causes.remember(seq, Cause::by_a_press(seal));
-                self.text(&Inbound::Act { seq, surface, act })
+                let text = self.text(&Inbound::Act { seq, surface, act });
+                self.fitting(seq, text)
             }
             Queued::Call(incoming) => {
                 let id = self.number();
                 let size = incoming.body.len();
-                let body = if size > LARGEST - 4096 {
+                let body = if size > BODY {
                     Err(too_large("the request", size))
                 } else {
                     json(incoming.body)
@@ -320,13 +348,14 @@ impl Unit {
                         parts: incoming.parts,
                     },
                 );
-                self.text(&Inbound::Call {
+                let text = self.text(&Inbound::Call {
                     id,
                     service: incoming.service,
                     method: incoming.method,
                     body,
                     caller,
-                })
+                });
+                self.fitting(id, text)
             }
             Queued::Ask(ask) => {
                 if ask.reply.is_closed() {
@@ -337,7 +366,7 @@ impl Unit {
                 if matches!(ask.question, Question::Command { .. }) {
                     self.causes.remember(id, Cause::by_the_user());
                 }
-                self.text(&match ask.question {
+                let text = self.text(&match ask.question {
                     Question::Render { surface, frame } => Inbound::Render { id, surface, frame },
                     Question::Rows {
                         surface,
@@ -352,7 +381,8 @@ impl Unit {
                         to,
                     },
                     Question::Command { command, input } => Inbound::Command { id, command, input },
-                })
+                });
+                self.fitting(id, text)
             }
         }
     }

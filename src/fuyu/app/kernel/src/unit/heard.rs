@@ -283,6 +283,9 @@ impl Unit {
             let failure = Failure::new("busy", "too many subscriptions");
             return self.say(&Inbound::Failed { id, failure });
         }
+        if let Some(old) = self.watches.remove(&id) {
+            self.shared.hub.unwatch(&self.id, id, &old);
+        }
         match self
             .shared
             .key(Some(&self.id), service, signal, param.get())

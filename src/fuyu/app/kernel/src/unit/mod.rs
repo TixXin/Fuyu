@@ -520,10 +520,18 @@ impl Unit {
                 .min()
                 .map(|since| since + limits.wait_for_start)
         };
-        [phase, rest, reword, queued, self.look_by, self.held_back()]
-            .into_iter()
-            .flatten()
-            .min()
+        [
+            phase,
+            rest,
+            reword,
+            queued,
+            self.look_by,
+            self.held_back(),
+            self.pace.until(),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 }
 

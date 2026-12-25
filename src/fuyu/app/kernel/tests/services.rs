@@ -648,3 +648,57 @@ async fn the_first_one_installed_takes_the_hooks_until_the_user_chooses() {
     world.kernel.uninstall("@a/second", true).await.unwrap();
     assert_eq!(taker(&world).as_deref(), Some("@z/first"));
 }
+
+#[tokio::test(start_paused = true)]
+async fn replies_parts_and_inputs_near_or_above_the_batch_limit_fail_cleanly() {
+    let world = World::new();
+    world.fakes.script("near", || {
+        plain(&["echo/v1"], |message, out| {
+            if let Inbound::Call { id, method, .. } = message {
+                let huge = "x".repeat(app_kernel::BATCH_LIMIT - 24);
+                match method.as_str() {
+                    "big_reply" => out.done(*id, json!(huge)),
+                    "big_part" => {
+                        out.said.push(Outbound::Part { id: *id, body: raw(&huge).unwrap() });
+                        out.done(*id, json!(null));
+                    }
+                    _ => out.done(*id, json!("ok")),
+                }
+            }
+            Ok(())
+        })
+    });
+    world.fakes.script("caller", || {
+        let mut asked = std::collections::HashMap::new();
+        plain(&["ask/v1"], move |message, out| {
+            match message {
+                Inbound::Call { id, method, .. } => {
+                    asked.insert(out.call("echo/v1", method, json!(null), None), *id);
+                }
+                Inbound::Done { id, .. } => {
+                    if let Some(waiter) = asked.remove(id) {
+                        out.done(waiter, json!("done"));
+                    }
+                }
+                Inbound::Failed { id, failure } => {
+                    if let Some(waiter) = asked.remove(id) {
+                        out.done(waiter, json!(failure.code));
+                    }
+                }
+                _ => {}
+            }
+            Ok(())
+        })
+    });
+    world.install("@a/near", "near", ECHO).await;
+    world.install("@a/caller", "caller", "provides = [\"ask/v1\"]").await;
+    assert_eq!(world.call("ask/v1", "big_reply", json!(null)).await.unwrap(), "too-large");
+    assert_eq!(world.call("ask/v1", "big_part", json!(null)).await.unwrap(), "too-large");
+    let body = vec![b'1'; app_kernel::BATCH_LIMIT - 20];
+    let big_call = world.kernel.call("echo/v1", "ok", body, Duration::from_secs(5)).await;
+    assert!(big_call.unwrap_err().is("too-large"));
+    let input = Some(json!("x".repeat(app_kernel::BATCH_LIMIT - 20)));
+    let big_cmd = world.kernel.command("@a/near", "go", input).await.unwrap_err();
+    assert!(big_cmd.is("too-large"), "{big_cmd:?}");
+    assert_eq!(world.call("echo/v1", "ok", json!(1)).await.unwrap(), "ok");
+}
