@@ -93,13 +93,13 @@ pub const BUSY: &str = r#"(module
       (br_if $again (i64.ne (local.get $left) (i64.const 0))))
     (i64.or (i64.shl (i64.extend_i32_u (i32.const 16)) (i64.const 32)) (i64.extend_i32_u (i32.const 2)))))"#;
 
-pub const SLEEP_AN_HOUR: &str = r#"(module
+pub const SLEEP_FOUR_SECONDS: &str = r#"(module
   (import "wasi_snapshot_preview1" "poll_oneoff" (func $poll (param i32 i32 i32 i32) (result i32)))
   (memory (export "memory") 2)
   (func (export "fuyu_buffer") (param i32) (result i32) (i32.const 1024))
   (data (i32.const 16) "[]")
   (func (export "fuyu_turn") (param $length i32) (result i64)
-    (i64.store (i32.const 88) (i64.const 3600000000000))
+    (i64.store (i32.const 88) (i64.const 4000000000))
     (i32.store (i32.const 80) (i32.const 1))
     (drop (call $poll (i32.const 64) (i32.const 128) (i32.const 1) (i32.const 192)))
     (i64.or (i64.shl (i64.extend_i32_u (i32.const 16)) (i64.const 32)) (i64.extend_i32_u (i32.const 2)))))"#;
@@ -277,6 +277,28 @@ pub fn sleeps_between(first: &str, second: &str) -> String {
     (i64.or (i64.shl (i64.const 16) (i64.const 32)) (i64.const 2))))"#,
         first.len(),
         second.len()
+    )
+}
+
+pub fn sleeps(begin_ms: u64, each_ms: u64, times: u32) -> String {
+    format!(
+        r#"(module
+  (import "wasi_snapshot_preview1" "poll_oneoff" (func $poll (param i32 i32 i32 i32) (result i32)))
+  (memory (export "memory") 2)
+  (data (i32.const 16) "[]")
+  (func (export "fuyu_buffer") (param i32) (result i32) (i32.const 1024))
+  (func $sleep (param $ms i64)
+    (i64.store (i32.const 88) (i64.mul (local.get $ms) (i64.const 1000000)))
+    (i32.store (i32.const 80) (i32.const 1))
+    (drop (call $poll (i32.const 64) (i32.const 128) (i32.const 1) (i32.const 192))))
+  (func (export "_initialize") (call $sleep (i64.const {begin_ms})))
+  (func (export "fuyu_turn") (param i32) (result i64) (local $left i32)
+    (local.set $left (i32.const {times}))
+    (loop $again
+      (call $sleep (i64.const {each_ms}))
+      (local.set $left (i32.sub (local.get $left) (i32.const 1)))
+      (br_if $again (local.get $left)))
+    (i64.or (i64.shl (i64.const 16) (i64.const 32)) (i64.const 2))))"#
     )
 }
 

@@ -251,11 +251,12 @@ impl Machine {
             .linker
             .instantiate_and_start(&mut *store, &self.module)
             .map_err(|error| Gone::while_loading(&error))?;
-        if let Ok(begin) = instance.get_typed_func::<(), ()>(&*store, "_initialize") {
-            begin
-                .call(&mut *store, ())
-                .map_err(|error| Gone::while_running(&error))?;
+        if let Ok(begin) = instance.get_typed_func::<(), ()>(&*store, "_initialize")
+            && let Err(error) = begin.call(&mut *store, ())
+        {
+            return Err(self.fell(&error));
         }
+        let store = &mut self.store;
         self.calls = Some(Calls {
             buffer: instance
                 .get_typed_func(&*store, "fuyu_buffer")
@@ -282,18 +283,20 @@ impl Machine {
         let calls = self.calls.clone();
         let calls = calls.ok_or_else(|| Gone::new(Why::Load, "the plugin was not begun"))?;
         self.tape().turn(messages, input);
-        let trap = |error: Error| Gone::while_running(&error);
+        self.store.data_mut().wasi.new_turn();
         let length = u32::try_from(input.len())
             .map_err(|_| Gone::new(Why::Oversize, "the batch is too large"))?;
         self.store
             .set_fuel(FUEL_EACH.saturating_mul(u64::from(messages.max(1))))
             .map_err(|error| Gone::while_loading(&error))?;
-        let at = calls.buffer.call(&mut self.store, length).map_err(trap)?;
+        let at = calls.buffer.call(&mut self.store, length);
+        let at = at.map_err(|error| self.fell(&error))?;
         calls
             .memory
             .write(&mut self.store, at as usize, input)
             .map_err(|_| Gone::new(Why::Code, "the plugin gave a buffer outside its memory"))?;
-        let packed = calls.turn.call(&mut self.store, length).map_err(trap)?;
+        let packed = calls.turn.call(&mut self.store, length);
+        let packed = packed.map_err(|error| self.fell(&error))?;
         let (at, length) = ((packed >> 32) as usize, (packed & 0xffff_ffff) as usize);
         if length > TURN_LIMIT {
             let detail = format!("it gave {length} bytes in one turn, the limit is {TURN_LIMIT}");
@@ -305,6 +308,16 @@ impl Machine {
             .get(at..at.saturating_add(length))
             .map(<[u8]>::to_vec)
             .ok_or_else(|| Gone::new(Why::Code, "the plugin answered from outside its memory"))
+    }
+
+    fn fell(&mut self, error: &Error) -> Gone {
+        match self.store.data_mut().wasi.overslept() {
+            Some(ms) => Gone::new(
+                Why::Endless,
+                format!("it asked to sleep for {ms} ms in one turn"),
+            ),
+            None => Gone::while_running(error),
+        }
     }
 
     pub fn take_lines(&mut self) -> Vec<String> {

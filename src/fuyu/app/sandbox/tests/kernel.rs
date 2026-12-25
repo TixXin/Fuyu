@@ -15,6 +15,7 @@ fn code(second_turn: &str) -> String {
     let length = ready.replace('\\', "").len();
     format!(
         r#"(module
+  (import "wasi_snapshot_preview1" "poll_oneoff" (func $poll (param i32 i32 i32 i32) (result i32)))
   (memory (export "memory") 2)
   (global $turns (mut i32) (i32.const 0))
   (data (i32.const 16) "{ready}")
@@ -118,11 +119,28 @@ impl World {
     }
 }
 
+const OVERSLEEPS: &str = "
+    (i64.store (i32.const 88) (i64.const 6000000000))
+    (i32.store (i32.const 80) (i32.const 1))
+    (drop (call $poll (i32.const 64) (i32.const 128) (i32.const 1) (i32.const 192)))";
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_endless_plugin_is_stopped_three_times_and_then_stays_off() {
+    stops_three_times("(loop $again (br $again))").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_that_oversleeps_is_stopped_three_times_and_then_stays_off() {
+    let world = stops_three_times(OVERSLEEPS).await;
+    let news = world.lock().unwrap();
+    let told = |line: &&String| line.contains("it asked to sleep for 6000 ms in one turn");
+    assert!(news.iter().filter(told).count() >= 3);
+}
+
+async fn stops_three_times(turn: &str) -> Arc<Mutex<Vec<String>>> {
     let world = World::new().await;
     world
-        .install("@a/endless", "1.0.0", "(loop $again (br $again))", false)
+        .install("@a/endless", "1.0.0", turn, false)
         .await
         .unwrap();
     world.install("@a/calm", "1.0.0", "", false).await.unwrap();
@@ -143,7 +161,9 @@ async fn an_endless_plugin_is_stopped_three_times_and_then_stays_off() {
     world.until("off", off).await;
     assert_eq!(world.kernel.status("@a/calm"), Some(Status::Running));
     assert_eq!(world.starts("@a/calm"), 1);
+    let news = Arc::clone(&world.news);
     world.close().await;
+    news
 }
 
 #[tokio::test(flavor = "multi_thread")]

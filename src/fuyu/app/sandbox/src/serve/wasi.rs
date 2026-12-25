@@ -36,6 +36,8 @@ const PIECES: u32 = 1024;
 const PATH_LIMIT: u32 = 32 << 10;
 const HANDLES: usize = 256;
 const REFUSED: usize = 20;
+const SLEEP_LIMIT: Duration = Duration::from_secs(5);
+const OVERSLEPT: u32 = u32::MAX;
 
 static BOOT: LazyLock<Instant> = LazyLock::new(Instant::now);
 
@@ -160,6 +162,8 @@ pub struct Wasi {
     pub waiting: Waiting,
     pub stop: Arc<Stop>,
     pub tape: Tape,
+    slept: Duration,
+    overslept: Option<u64>,
     told: RefCell<HashSet<String>>,
     tell: Tell,
 }
@@ -182,9 +186,19 @@ impl Wasi {
             waiting,
             stop,
             tape,
+            slept: Duration::ZERO,
+            overslept: None,
             told: RefCell::default(),
             tell,
         }
+    }
+
+    pub fn new_turn(&mut self) {
+        self.slept = Duration::ZERO;
+    }
+
+    pub fn overslept(&mut self) -> Option<u64> {
+        self.overslept.take()
     }
 
     pub fn full(&self) -> bool {
@@ -350,8 +364,7 @@ fn through(
     halt()?;
     let wasi = &mut state.wasi;
     if wasi.tape.plays() && !live {
-        return play(bytes, &mut wasi.tape)
-            .ok_or_else(|| Error::new("the replay went another way than the recording"));
+        return play(bytes, wasi);
     }
     let recording = wasi.tape.on() && !live;
     let mut view = View {
@@ -360,6 +373,16 @@ fn through(
         touched: recording.then(Vec::new),
     };
     let code = work(&mut view).unwrap_or(FAULT);
+    if let Some(ms) = view.wasi.overslept {
+        if recording {
+            let writes = vec![(0, ms.to_le_bytes().to_vec())];
+            view.wasi.tape.host(&Host {
+                code: OVERSLEPT,
+                writes,
+            });
+        }
+        return Err(Error::new("it overslept"));
+    }
     if let Some(touched) = view.touched.take() {
         let written = |(at, length, keep)| {
             let mut part = view.part(at, length)?.to_vec();
@@ -377,15 +400,22 @@ fn through(
     Ok(code)
 }
 
-fn play(bytes: &mut [u8], tape: &mut Tape) -> Option<u32> {
-    let host = tape.next_host()?;
-    for (at, written) in host.writes {
-        let at = at as usize;
-        bytes
-            .get_mut(at..at.checked_add(written.len())?)?
-            .copy_from_slice(&written);
+fn play(bytes: &mut [u8], wasi: &mut Wasi) -> Result<u32, Error> {
+    let lost = || Error::new("the replay went another way than the recording");
+    let host = wasi.tape.next_host().ok_or_else(lost)?;
+    if host.code == OVERSLEPT {
+        let ms = host.writes.first().and_then(|(_, ms)| ms.first_chunk());
+        wasi.overslept = ms.map(|ms| u64::from_le_bytes(*ms));
+        return Err(lost());
     }
-    Some(host.code)
+    for (at, written) in host.writes {
+        let from = at as usize;
+        let place = from
+            .checked_add(written.len())
+            .and_then(|to| bytes.get_mut(from..to));
+        place.ok_or_else(lost)?.copy_from_slice(&written);
+    }
+    Ok(host.code)
 }
 
 fn prints(caller: &Caller<'_, State>, fd: u32) -> bool {
@@ -502,9 +532,14 @@ fn poll(view: &mut View<'_>, input: u32, output: u32, count: u32, done: u32) -> 
     let Some((user, left)) = soonest else {
         return Some(INVAL);
     };
-    view.wasi.during("poll_oneoff", String::new(), || {
-        view.wasi.stop.rest(Duration::from_nanos(left))
-    });
+    let left = Duration::from_nanos(left);
+    view.wasi.slept = view.wasi.slept.saturating_add(left);
+    if view.wasi.slept > SLEEP_LIMIT {
+        view.wasi.overslept = Some(view.wasi.slept.as_millis() as u64);
+        return Some(OK);
+    }
+    view.wasi
+        .during("poll_oneoff", String::new(), || view.wasi.stop.rest(left));
     view.slice(output, 32, Keep::All)?.fill(0);
     view.put64(output, user)?;
     view.put32(done, 1)?;

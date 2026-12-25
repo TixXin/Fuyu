@@ -272,7 +272,7 @@ async fn the_limit_is_per_message_and_not_per_batch() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sleeping_plugin_is_woken_when_it_is_stopped() {
     let bench = Bench::new();
-    let mut sleepy = bench.run("@t/sleepy", plugins::SLEEP_AN_HOUR).await;
+    let mut sleepy = bench.run("@t/sleepy", plugins::SLEEP_FOUR_SECONDS).await;
     sleepy.copy.turn(1, b"[]".to_vec());
     let line = tokio::time::timeout(Duration::from_secs(5), sleepy.lines.recv())
         .await
@@ -289,6 +289,32 @@ async fn a_sleeping_plugin_is_woken_when_it_is_stopped() {
         began.elapsed()
     );
     assert_eq!(bench.sandbox.left_behind(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_sleeps_5_seconds_in_one_turn_at_most() {
+    let bench = Bench::new();
+    let mut fine = bench.run("@t/fine", &plugins::sleeps(3000, 1500, 2)).await;
+    assert_eq!(fine.ask("[]").await, answer("[]"));
+
+    let tape = bench.folder.path().join("tapes").join("sleeps.run");
+    for (code, slept) in [
+        (plugins::sleeps(0, 3000, 2), "6000 ms"),
+        (plugins::sleeps(3_600_000, 0, 1), "3600000 ms"),
+    ] {
+        let started = bench.taped("@t/sleeps", &code, true, Some(tape.clone()));
+        let Ok(mut sleeps) = started.await else {
+            panic!("it did not start")
+        };
+        let Heard::Ended(Ending::Fault { fault, detail }) = sleeps.ask("[]").await else {
+            panic!("it slept on")
+        };
+        assert_eq!(fault, Fault::Endless);
+        assert_eq!(detail, format!("it asked to sleep for {slept} in one turn"));
+        let replayed = app_sandbox::replay(&tape).unwrap();
+        assert_eq!(replayed.now, Some(format!("Endless: {detail}")));
+        assert_eq!(replayed.was, replayed.now);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -314,12 +340,12 @@ async fn what_it_prints_reaches_the_log_and_a_flood_is_cut() {
 async fn a_killed_process_is_told_at_once_and_only_the_busy_one_is_set_apart() {
     let bench = Bench::new();
     let mut idle = bench.run("@t/idle", plugins::ECHO).await;
-    let mut busy = bench.run("@t/busy", plugins::SLEEP_AN_HOUR).await;
+    let mut busy = bench.run("@t/busy", plugins::SPIN).await;
     let Ok(mut other) = bench.start("@x/other", plugins::ECHO, false).await else {
         panic!("the other process did not start")
     };
     assert_eq!(idle.ask("[1]").await, answer("[1]"));
-    busy.copy.turn(1, b"[]".to_vec());
+    busy.spin();
     assert_eq!(idle.ask("[2]").await, answer("[2]"));
     let began = Instant::now();
     bench.sandbox.kill_all();
@@ -350,8 +376,8 @@ async fn a_killed_process_is_told_at_once_and_only_the_busy_one_is_set_apart() {
         began.elapsed()
     );
     let mut idle = bench.run("@t/idle", plugins::ECHO).await;
-    let mut busy = bench.run("@t/busy", plugins::SLEEP_AN_HOUR).await;
-    busy.copy.turn(1, b"[]".to_vec());
+    let mut busy = bench.run("@t/busy", plugins::SPIN).await;
+    busy.spin();
     assert_eq!(idle.ask("[3]").await, answer("[3]"));
     bench.sandbox.kill_all();
     assert_eq!(
