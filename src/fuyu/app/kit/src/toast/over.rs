@@ -20,7 +20,7 @@ impl Global for Over {}
 impl Toast {
     pub fn laid_over(&self, theme: &Theme) -> AnyElement {
         let row = self
-            .written_on(paper(theme), theme)
+            .written_on(paper(theme).shadow(Vec::new()), theme)
             .pr(theme.space(Size::L))
             .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
             .with_animation("enter", theme.motion.enter(), |made, at| made.opacity(at));
