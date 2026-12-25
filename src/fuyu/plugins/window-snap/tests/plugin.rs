@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use fuyu_plugin::api::{BoxFuture, Caller, Failure};
+use fuyu_plugin::api::{BoxFuture, Caller, Failure, MESSAGE_LIMIT};
 use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::Tone;
 use fuyu_plugin::{Plugin, Point, Surface};
@@ -13,6 +13,7 @@ use window_snap::model::{SnapCommand, SnapLayout};
 use window_snap::{BANNER, NOTICE_TTL_MS, WindowSnap};
 
 const CARGO: &str = include_str!("../Cargo.toml");
+const FIXED_NOW_MS: u64 = 1_800_000_000_000;
 
 fn banner_surface() -> Surface {
     Surface::new(Point::Banner, BANNER)
@@ -47,10 +48,11 @@ fn sample_window(id: u64, frame: Bounds) -> Window {
     }
 }
 
-fn two_displays() -> Vec<Display> {
+fn three_displays() -> Vec<Display> {
     vec![
         display("D1", rect(0, 0, 2560, 1440), rect(0, 0, 2560, 1392), 1.0, true),
         display("D2", rect(2560, 0, 3840, 2160), rect(2560, 0, 3840, 2088), 1.5, false),
+        display("D3", rect(-1920, 0, 1920, 1080), rect(-1920, 0, 1920, 1040), 1.0, false),
     ]
 }
 
@@ -80,12 +82,39 @@ impl Windows for FailingWindows {
     }
 }
 
+struct SplitFrontWindows {
+    front: Option<Window>,
+    ordinary: Vec<Window>,
+}
+
+impl Windows for SplitFrontWindows {
+    fn list(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Vec<Window>, Failure>> {
+        let list = self.ordinary.clone();
+        Box::pin(async move { Ok(list) })
+    }
+
+    fn front(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Option<Window>, Failure>> {
+        let front = self.front.clone();
+        Box::pin(async move { Ok(front) })
+    }
+
+    fn focus(&self, _caller: Caller, _request: Focus) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn covered(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Vec<Bounds>, Failure>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+}
+
 fn setup(locale: &str, system: &str) -> (Fake<WindowSnap>, Arc<FakeWindows>, Arc<FakeScreen>, Arc<FakeTimer>) {
     let windows = Arc::new(FakeWindows::default());
     let screen = Arc::new(FakeScreen::default());
     let timer = Arc::new(FakeTimer::default());
     let fake = Fake::<WindowSnap>::new()
         .manifest(CARGO)
+        .at(FIXED_NOW_MS)
+        .utc_offset(480)
         .locale(locale)
         .system(system)
         .serve::<WindowsV1>(windows.clone())
@@ -96,7 +125,7 @@ fn setup(locale: &str, system: &str) -> (Fake<WindowSnap>, Arc<FakeWindows>, Arc
 }
 
 #[test]
-fn texts_and_manifest_commands_match_every_declared_shortcut() {
+fn texts_and_manifest_commands_match_every_declared_shortcut_and_shape_constraints() {
     assert_texts(WindowSnap::TEXT);
     let doc: toml::Table = toml::from_str(CARGO).expect("Cargo.toml");
     let fuyu = &doc["package"]["metadata"]["fuyu"];
@@ -104,6 +133,7 @@ fn texts_and_manifest_commands_match_every_declared_shortcut() {
     let declared: Vec<(&str, &str)> = commands
         .iter()
         .map(|entry| {
+            assert_ne!(entry.get("opens_island").and_then(toml::Value::as_bool), Some(true));
             (
                 entry["id"].as_str().expect("id"),
                 entry["key"].as_str().expect("key"),
@@ -115,35 +145,60 @@ fn texts_and_manifest_commands_match_every_declared_shortcut() {
         .map(|command| (command.id(), command.default_key()))
         .collect();
     assert_eq!(declared, expected);
+
+    let points = fuyu["points"].as_array().expect("points");
+    assert_eq!(points.len(), 1);
+    assert_eq!(points[0]["kind"].as_str(), Some("island.banner/v2"));
+    assert_eq!(points[0]["id"].as_str(), Some(BANNER));
     assert!(fuyu.get("settings").is_none());
+    assert!(fuyu.get("provides").is_none());
+
+    let uses: Vec<&str> = fuyu["uses"]
+        .as_array()
+        .expect("uses")
+        .iter()
+        .filter_map(toml::Value::as_str)
+        .collect();
+    for forbidden in ["net/v1", "db/v1", "fs/v1"] {
+        assert!(!uses.contains(&forbidden), "{forbidden} must not be used");
+    }
 }
 
 #[test]
-fn all_twelve_commands_compute_expected_plans_and_never_persist_state() {
+fn all_twelve_commands_compute_exact_plans_and_never_persist_state() {
     let (mut fake, windows, screen, _) = setup("zh-CN", "windows");
-    screen.set_displays(two_displays());
+    screen.set_displays(three_displays());
     windows.set_windows(vec![sample_window(7, bounds(100, 100, 800, 600))]);
 
-    for command in SnapCommand::ALL {
-        fake.command(command.id());
+    let expected_frames = [
+        ("left-half", SnapLayout::LeftHalf, "D1", bounds(0, 0, 1280, 1392)),
+        ("right-half", SnapLayout::RightHalf, "D1", bounds(1280, 0, 1280, 1392)),
+        ("top-half", SnapLayout::TopHalf, "D1", bounds(0, 0, 2560, 696)),
+        ("bottom-half", SnapLayout::BottomHalf, "D1", bounds(0, 696, 2560, 696)),
+        ("top-left", SnapLayout::TopLeft, "D1", bounds(0, 0, 1280, 696)),
+        ("top-right", SnapLayout::TopRight, "D1", bounds(1280, 0, 1280, 696)),
+        ("bottom-left", SnapLayout::BottomLeft, "D1", bounds(0, 696, 1280, 696)),
+        ("bottom-right", SnapLayout::BottomRight, "D1", bounds(1280, 696, 1280, 696)),
+        ("maximize", SnapLayout::Maximize, "D1", bounds(0, 0, 2560, 1392)),
+        ("center", SnapLayout::Center, "D1", bounds(880, 396, 800, 600)),
+        ("next-display", SnapLayout::Center, "D2", bounds(2560 + 1320, 594, 1200, 900)),
+        ("previous-display", SnapLayout::Center, "D3", bounds(-1920 + 560, 220, 800, 600)),
+    ];
+
+    for (id, layout, target_id, frame) in expected_frames {
+        fake.command(id);
         let plan = fake.plugin().last_plan().expect("plan");
-        assert_eq!(plan.window_id, 7);
-        match command {
-            SnapCommand::Layout(layout) => {
-                assert_eq!(plan.layout, layout);
-                assert_eq!(plan.target_display_id, "D1");
-            }
-            SnapCommand::NextDisplay | SnapCommand::PreviousDisplay => {
-                assert_eq!(plan.layout, SnapLayout::Center);
-                assert_eq!(plan.target_display_id, "D2");
-            }
-        }
+        assert_eq!(plan.window_id, 7, "cmd={id}");
+        assert_eq!(plan.layout, layout, "cmd={id}");
+        assert_eq!(plan.target_display_id, target_id, "cmd={id}");
+        assert_eq!(plan.native_frame, frame, "cmd={id}");
         let banner = fake.banner(BANNER).expect("banner");
         assert_eq!(banner.ttl_ms, NOTICE_TTL_MS);
         assert_eq!(banner.tone, Tone::Warn);
         assert!(banner.body.contains("移动窗口"));
     }
 
+    assert!(!fake.wants_afresh());
     assert_eq!(fake.saved().cloned().unwrap_or_else(|| json!({})), json!({}));
     assert_eq!(fake.stop(), json!({}));
 }
@@ -151,7 +206,7 @@ fn all_twelve_commands_compute_expected_plans_and_never_persist_state() {
 #[test]
 fn empty_protected_and_minimized_front_windows_show_no_window_banner() {
     let (mut fake, windows, screen, _) = setup("zh-CN", "windows");
-    screen.set_displays(two_displays());
+    screen.set_displays(three_displays());
 
     fake.command("left-half");
     assert!(fake.plugin().last_plan().is_none());
@@ -175,6 +230,66 @@ fn empty_protected_and_minimized_front_windows_show_no_window_banner() {
 }
 
 #[test]
+fn windows_rejects_non_ordinary_or_untitled_front_window_and_paces_large_window_lists() {
+    let screen = Arc::new(FakeScreen::default());
+    screen.set_displays(vec![display("D1", rect(0, 0, 1920, 1080), rect(0, 0, 1920, 1040), 1.0, true)]);
+
+    let popup = sample_window(99, bounds(200, 200, 400, 240));
+    let main_window = sample_window(1, bounds(0, 0, 1200, 800));
+    let mut modal_fake = Fake::<WindowSnap>::new()
+        .manifest(CARGO)
+        .at(FIXED_NOW_MS)
+        .system("windows")
+        .serve::<WindowsV1>(Arc::new(SplitFrontWindows {
+            front: Some(popup),
+            ordinary: vec![main_window],
+        }))
+        .serve::<ScreenV1>(screen.clone())
+        .serve::<TimerV1>(Arc::new(FakeTimer::default()))
+        .start();
+    modal_fake.command("left-half");
+    assert!(modal_fake.plugin().last_plan().is_none());
+    assert_eq!(
+        modal_fake.banner(BANNER).expect("banner").body,
+        "最前面没有能摆的窗口：浮屿自己和系统的窗口不会被移动。"
+    );
+
+    let mut untitled = sample_window(3, bounds(40, 40, 800, 600));
+    untitled.title = "   ".to_owned();
+
+    let (mut win_fake, win_windows, win_screen, _) = setup("zh-CN", "windows");
+    win_screen.set_displays(vec![display("D1", rect(0, 0, 1920, 1080), rect(0, 0, 1920, 1040), 1.0, true)]);
+    win_windows.set_windows(vec![untitled.clone()]);
+    win_fake.command("left-half");
+    assert!(win_fake.plugin().last_plan().is_none());
+
+    let (mut mac_fake, mac_windows, mac_screen, _) = setup("en", "macos");
+    mac_screen.set_displays(vec![display("D1", rect(0, 0, 1512, 982), rect(0, 25, 1512, 957), 2.0, true)]);
+    mac_windows.set_windows(vec![untitled]);
+    mac_fake.command("left-half");
+    assert_eq!(mac_fake.plugin().last_plan().expect("plan").native_frame, bounds(0, 25, 756, 957));
+
+    let timer = Arc::new(FakeTimer::default());
+    let ordinary: Vec<Window> = (0..5_000).map(|i| sample_window(i, bounds(10, 10, 800, 600))).collect();
+    let target = sample_window(4_999, bounds(10, 10, 800, 600));
+    let mut many_win_fake = Fake::<WindowSnap>::new()
+        .manifest(CARGO)
+        .at(FIXED_NOW_MS)
+        .system("windows")
+        .serve::<WindowsV1>(Arc::new(SplitFrontWindows {
+            front: Some(target),
+            ordinary,
+        }))
+        .serve::<ScreenV1>(screen)
+        .serve::<TimerV1>(timer.clone())
+        .start();
+    many_win_fake.command("left-half");
+    assert_eq!(many_win_fake.plugin().last_plan().expect("plan").window_id, 4_999);
+    assert!(!timer.waits().is_empty());
+    assert!(many_win_fake.wants_afresh());
+}
+
+#[test]
 fn single_display_and_zero_displays_show_localized_banners() {
     let (mut fake, windows, screen, _) = setup("zh-CN", "windows");
     windows.set_windows(vec![sample_window(9, bounds(50, 50, 700, 500))]);
@@ -192,10 +307,11 @@ fn single_display_and_zero_displays_show_localized_banners() {
 }
 
 #[test]
-fn failure_codes_map_to_quiet_or_localized_banners() {
-    for quiet in ["protected", "not-found", "gone", "rate-limited"] {
+fn failure_codes_map_to_quiet_or_localized_banners_in_both_locales() {
+    for quiet in ["protected", "not-found", "gone", "rate-limited", "cancelled"] {
         let mut fake = Fake::<WindowSnap>::new()
             .manifest(CARGO)
+            .at(FIXED_NOW_MS)
             .serve::<WindowsV1>(Arc::new(FailingWindows { failure: Failure::new(quiet, "quiet") }))
             .serve::<ScreenV1>(Arc::new(FakeScreen::default()))
             .serve::<TimerV1>(Arc::new(FakeTimer::default()))
@@ -205,48 +321,90 @@ fn failure_codes_map_to_quiet_or_localized_banners() {
     }
 
     let cases = [
-        ("os-permission", "Accessibility", Tone::Warn),
-        ("not-ready", "unavailable", Tone::Warn),
-        ("unsupported", "unavailable", Tone::Warn),
-        ("timeout", "timed out", Tone::Warn),
-        ("too-large", "too large", Tone::Warn),
-        ("failed", "driver refused", Tone::Danger),
+        ("os-permission", "辅助功能", "Accessibility", Tone::Warn),
+        ("not-ready", "暂时不可用", "unavailable", Tone::Warn),
+        ("unsupported", "暂时不可用", "unavailable", Tone::Warn),
+        ("no-method", "暂时不可用", "unavailable", Tone::Warn),
+        ("peer-gone", "暂时不可用", "unavailable", Tone::Warn),
+        ("busy", "稍后再试", "still in progress", Tone::Warn),
+        ("timeout", "超时", "timed out", Tone::Warn),
+        ("too-large", "过大", "too large", Tone::Warn),
+        ("failed", "driver refused", "driver refused", Tone::Danger),
     ];
-    for (code, expected_fragment, tone) in cases {
+    for locale in LOCALES {
+        for (code, zh_fragment, en_fragment, tone) in cases {
+            let expected_fragment = if locale.starts_with("zh") { zh_fragment } else { en_fragment };
+            let mut fake = Fake::<WindowSnap>::new()
+                .manifest(CARGO)
+                .at(FIXED_NOW_MS)
+                .locale(locale)
+                .serve::<WindowsV1>(Arc::new(FailingWindows {
+                    failure: Failure::new(code, "driver refused"),
+                }))
+                .serve::<ScreenV1>(Arc::new(FakeScreen::default()))
+                .serve::<TimerV1>(Arc::new(FakeTimer::default()))
+                .start();
+            fake.command("center");
+            let banner = fake.banner(BANNER).expect("banner");
+            assert_eq!(banner.tone, tone, "locale={locale} code={code}");
+            assert!(
+                banner.body.contains(expected_fragment),
+                "locale={locale} code={code} body={}",
+                banner.body
+            );
+            fake.audit(&banner_surface());
+        }
+    }
+}
+
+#[test]
+fn overlong_multiline_error_message_is_truncated_cleanly_within_message_limit() {
+    let huge_reason = format!("  first line\n\tsecond line   {}", "x".repeat(MESSAGE_LIMIT - 120));
+    for locale in LOCALES {
         let mut fake = Fake::<WindowSnap>::new()
             .manifest(CARGO)
-            .locale("en")
+            .at(FIXED_NOW_MS)
+            .locale(locale)
             .serve::<WindowsV1>(Arc::new(FailingWindows {
-                failure: Failure::new(code, "driver refused"),
+                failure: Failure::new("failed", huge_reason.clone()),
             }))
             .serve::<ScreenV1>(Arc::new(FakeScreen::default()))
             .serve::<TimerV1>(Arc::new(FakeTimer::default()))
             .start();
-        fake.command("center");
+        fake.command("left-half");
         let banner = fake.banner(BANNER).expect("banner");
-        assert_eq!(banner.tone, tone, "code={code}");
-        assert!(
-            banner.body.contains(expected_fragment),
-            "code={code} body={}",
-            banner.body
-        );
+        assert_eq!(banner.tone, Tone::Danger);
+        assert!(banner.body.contains("first line second line "));
+        assert!(banner.body.ends_with('…'));
+        assert!(banner.body.chars().count() <= 210);
         fake.audit(&banner_surface());
     }
 }
 
 #[test]
-fn stale_in_flight_command_is_ignored_when_a_newer_command_finishes() {
+fn stale_in_flight_command_aborts_early_when_a_newer_command_is_issued() {
     let mut fake = Fake::<WindowSnap>::new()
         .manifest(CARGO)
+        .at(FIXED_NOW_MS)
         .serve::<TimerV1>(Arc::new(FakeTimer::default()))
         .start();
 
     fake.command("left-half");
-    let first_call = fake.calls()[0].id;
+    let first_front = fake.calls()[0].id;
     fake.command("right-half");
-    let second_call = fake.calls()[1].id;
+    let second_front = fake.calls()[1].id;
+    fake.command("top-left");
+    let third_front = fake.calls()[2].id;
 
-    fake.reply(second_call, &Some(sample_window(20, bounds(10, 10, 600, 400))));
+    let win = sample_window(20, bounds(10, 10, 600, 400));
+    fake.reply(third_front, &Some(win.clone()));
+    let list_call = fake
+        .calls()
+        .iter()
+        .find(|c| c.service == "windows/v1" && c.method == "list")
+        .expect("list")
+        .id;
+    fake.reply(list_call, &vec![win]);
     let displays_call = fake.calls().iter().find(|c| c.service == "screen/v1").expect("displays").id;
     fake.reply(
         displays_call,
@@ -254,15 +412,22 @@ fn stale_in_flight_command_is_ignored_when_a_newer_command_finishes() {
             displays: vec![display("D1", rect(0, 0, 1920, 1080), rect(0, 0, 1920, 1040), 1.0, true)],
         },
     );
-    assert_eq!(fake.plugin().last_plan().expect("plan").layout, SnapLayout::RightHalf);
+    assert_eq!(fake.plugin().last_plan().expect("plan").layout, SnapLayout::TopLeft);
 
-    fake.fail(first_call, "failed", "stale failure");
-    assert_eq!(fake.plugin().last_plan().expect("plan").layout, SnapLayout::RightHalf);
+    fake.reply(first_front, &Some(sample_window(19, bounds(10, 10, 600, 400))));
+    assert!(
+        fake.calls().iter().all(|c| c.id == second_front),
+        "stale command must abort without issuing list or displays calls"
+    );
+    assert_eq!(fake.plugin().last_plan().expect("plan").layout, SnapLayout::TopLeft);
+
+    fake.fail(second_front, "failed", "stale failure");
+    assert_eq!(fake.plugin().last_plan().expect("plan").layout, SnapLayout::TopLeft);
     assert_eq!(fake.banner(BANNER).expect("banner").tone, Tone::Warn);
 }
 
 #[test]
-fn large_display_list_is_processed_in_paced_chunks_without_failing() {
+fn large_display_list_is_processed_in_paced_chunks_and_asks_for_afresh_recycle() {
     let (mut fake, windows, screen, timer) = setup("en", "windows");
     let displays: Vec<Display> = (0..5_000)
         .map(|i| {
@@ -288,6 +453,7 @@ fn large_display_list_is_processed_in_paced_chunks_without_failing() {
         !timer.waits().is_empty(),
         "5,000 displays must yield turns via timer/v1::wait"
     );
+    assert!(fake.wants_afresh());
     fake.audit(&banner_surface());
 }
 
@@ -334,6 +500,7 @@ fn every_banner_and_fallback_view_pass_shared_ui_audit_in_both_locales() {
 
         let mut err_fake = Fake::<WindowSnap>::new()
             .manifest(CARGO)
+            .at(FIXED_NOW_MS)
             .locale(locale)
             .serve::<WindowsV1>(Arc::new(FailingWindows {
                 failure: Failure::new("failed", ""),

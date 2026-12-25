@@ -5,6 +5,7 @@ use fuyu_system_desktop::windows;
 
 service! {
     pub trait Windows as WindowsV1 = "windows/v1" {
+        async fn list(()) -> Vec<windows::Window>;
         async fn front(()) -> Option<windows::Window>;
     }
 }

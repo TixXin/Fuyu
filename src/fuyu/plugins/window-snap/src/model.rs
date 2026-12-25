@@ -5,6 +5,9 @@ use fuyu_system_desktop::windows::{Bounds, Window};
 
 pub const EDGE_TOLERANCE: f64 = 2.0;
 pub const MIN_WINDOW_SIDE: i32 = 8;
+pub const MIN_DISPLAY_SCALE: f64 = 0.1;
+pub const MAX_DISPLAY_SCALE: f64 = 64.0;
+const TITLE_SCAN_CHARS: usize = 16_384;
 
 pub const PROTECTED_APPS: &[&str] = &[
     "fuyu",
@@ -53,12 +56,18 @@ impl RectF {
     }
 
     pub fn to_bounds(self) -> Bounds {
-        let clamp = |value: f64| value.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32;
+        let clamp = |value: f64| {
+            if value.is_finite() {
+                value.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+            } else {
+                0
+            }
+        };
         Bounds {
             x: clamp(self.x),
             y: clamp(self.y),
-            width: clamp(self.width),
-            height: clamp(self.height),
+            width: clamp(self.width).max(1),
+            height: clamp(self.height).max(1),
         }
     }
 
@@ -269,20 +278,34 @@ pub enum PlanProblem {
 }
 
 pub fn valid_unit(unit: f64) -> f64 {
-    if unit.is_finite() && unit > 0.0 { unit } else { 1.0 }
+    if unit.is_finite() && (MIN_DISPLAY_SCALE..=MAX_DISPLAY_SCALE).contains(&unit) {
+        unit
+    } else {
+        1.0
+    }
 }
 
 pub fn is_macos(system: &str) -> bool {
     system.eq_ignore_ascii_case("macos")
 }
 
+pub const fn is_usable_display(display: &Display) -> bool {
+    display.bounds.width > 0 && display.bounds.height > 0
+}
+
 pub fn native_display(display: &Display, macos: bool) -> NativeDisplay {
     let scale = valid_unit(f64::from(display.scale));
     let unit = if macos { 1.0 } else { scale };
+    let bounds = RectF::from_rect(display.bounds);
+    let work = if display.work_area.width > 0 && display.work_area.height > 0 {
+        RectF::from_rect(display.work_area)
+    } else {
+        bounds
+    };
     NativeDisplay {
         id: display.id.clone(),
-        bounds: RectF::from_rect(display.bounds),
-        work: RectF::from_rect(display.work_area),
+        bounds,
+        work,
         scale,
         unit,
         primary: display.primary,
@@ -333,30 +356,52 @@ pub fn to_native(display: &NativeDisplay, logical: &RectF) -> RectF {
 }
 
 pub fn logical_display(display: &NativeDisplay) -> LogicalDisplay {
+    let mut rect = to_logical(display, &display.bounds);
+    rect.width = rect.width.max(1.0);
+    rect.height = rect.height.max(1.0);
+    let mut work_area = to_logical(display, &display.work);
+    work_area.width = work_area.width.max(1.0);
+    work_area.height = work_area.height.max(1.0);
     LogicalDisplay {
         id: display.id.clone(),
-        rect: to_logical(display, &display.bounds),
-        work_area: to_logical(display, &display.work),
+        rect,
+        work_area,
         scale: display.scale,
         primary: display.primary,
     }
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DisplayMatch {
+    best_overlap: Option<(usize, f64)>,
+    best_distance: Option<(usize, f64)>,
+}
+
+impl DisplayMatch {
+    pub fn observe(&mut self, index: usize, display: &NativeDisplay, frame: &RectF) {
+        let area = display.bounds.overlap(frame);
+        if area > 0.0 && self.best_overlap.is_none_or(|(_, best)| !area.total_cmp(&best).is_lt()) {
+            self.best_overlap = Some((index, area));
+        }
+        if self.best_overlap.is_none() {
+            let dist = display.bounds.center_distance(frame);
+            if self.best_distance.is_none_or(|(_, best)| dist.total_cmp(&best).is_lt()) {
+                self.best_distance = Some((index, dist));
+            }
+        }
+    }
+
+    pub fn finish(self) -> Option<usize> {
+        self.best_overlap.or(self.best_distance).map(|(index, _)| index)
+    }
+}
+
 pub fn display_of(displays: &[NativeDisplay], frame: &RectF) -> Option<usize> {
-    let best = displays
-        .iter()
-        .enumerate()
-        .map(|(index, display)| (index, display.bounds.overlap(frame)))
-        .filter(|(_, area)| *area > 0.0)
-        .max_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(index, _)| index);
-    best.or_else(|| {
-        displays
-            .iter()
-            .enumerate()
-            .min_by(|a, b| a.1.bounds.center_distance(frame).total_cmp(&b.1.bounds.center_distance(frame)))
-            .map(|(index, _)| index)
-    })
+    let mut matcher = DisplayMatch::default();
+    for (index, display) in displays.iter().enumerate() {
+        matcher.observe(index, display, frame);
+    }
+    matcher.finish()
 }
 
 pub fn display_order_cmp(a: &NativeDisplay, index_a: usize, b: &NativeDisplay, index_b: usize) -> Ordering {
@@ -374,35 +419,60 @@ pub fn ordered_displays(displays: &[NativeDisplay]) -> Vec<usize> {
     order
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct DisplayStepper {
+    current: usize,
+    forward: bool,
+    wrap: usize,
+    neighbor: Option<usize>,
+}
+
+impl DisplayStepper {
+    pub const fn new(current: usize, forward: bool) -> Self {
+        Self { current, forward, wrap: current, neighbor: None }
+    }
+
+    pub fn observe(&mut self, displays: &[NativeDisplay], index: usize) {
+        let candidate = &displays[index];
+        let anchor = &displays[self.current];
+        if self.forward {
+            if display_order_cmp(candidate, index, &displays[self.wrap], self.wrap).is_lt() {
+                self.wrap = index;
+            }
+            if display_order_cmp(candidate, index, anchor, self.current).is_gt()
+                && self.neighbor.is_none_or(|best| display_order_cmp(candidate, index, &displays[best], best).is_lt())
+            {
+                self.neighbor = Some(index);
+            }
+        } else {
+            if display_order_cmp(candidate, index, &displays[self.wrap], self.wrap).is_gt() {
+                self.wrap = index;
+            }
+            if display_order_cmp(candidate, index, anchor, self.current).is_lt()
+                && self.neighbor.is_none_or(|best| display_order_cmp(candidate, index, &displays[best], best).is_gt())
+            {
+                self.neighbor = Some(index);
+            }
+        }
+    }
+
+    pub const fn finish(self) -> usize {
+        match self.neighbor {
+            Some(index) => index,
+            None => self.wrap,
+        }
+    }
+}
+
 pub fn step_display(displays: &[NativeDisplay], current: usize, forward: bool) -> Option<usize> {
     if current >= displays.len() {
         return None;
     }
-    let anchor = &displays[current];
-    let mut wrap = current;
-    let mut neighbor: Option<usize> = None;
-    for (index, candidate) in displays.iter().enumerate() {
-        if forward {
-            if display_order_cmp(candidate, index, &displays[wrap], wrap).is_lt() {
-                wrap = index;
-            }
-            if display_order_cmp(candidate, index, anchor, current).is_gt()
-                && neighbor.is_none_or(|best| display_order_cmp(candidate, index, &displays[best], best).is_lt())
-            {
-                neighbor = Some(index);
-            }
-        } else {
-            if display_order_cmp(candidate, index, &displays[wrap], wrap).is_gt() {
-                wrap = index;
-            }
-            if display_order_cmp(candidate, index, anchor, current).is_lt()
-                && neighbor.is_none_or(|best| display_order_cmp(candidate, index, &displays[best], best).is_gt())
-            {
-                neighbor = Some(index);
-            }
-        }
+    let mut stepper = DisplayStepper::new(current, forward);
+    for index in 0..displays.len() {
+        stepper.observe(displays, index);
     }
-    Some(neighbor.unwrap_or(wrap))
+    Some(stepper.finish())
 }
 
 pub fn pick_display(displays: &[NativeDisplay], current: usize, target: DisplayTarget<'_>) -> Option<usize> {
@@ -468,6 +538,22 @@ pub fn detect_layout(logical_rect: &RectF, maximized: bool, work_area: &RectF) -
         .find(|layout| snap_rect(work_area, *layout, logical_rect).same_as(logical_rect))
 }
 
+fn outer_app_bundle(raw: &str) -> Option<&str> {
+    let bytes = raw.as_bytes();
+    let lower = raw.to_ascii_lowercase();
+    let mut start = 0;
+    while let Some(offset) = lower[start..].find(".app") {
+        let at = start + offset;
+        let after = at + 4;
+        let boundary = after == bytes.len() || matches!(bytes[after], b'/' | b'\\');
+        if boundary && at > 0 && !matches!(bytes[at - 1], b'/' | b'\\') {
+            return Some(&raw[..after]);
+        }
+        start = after;
+    }
+    None
+}
+
 fn normalized_stem(raw: &str) -> String {
     let trimmed = raw.trim().trim_end_matches(['/', '\\']);
     let last = trimmed.rsplit(['/', '\\']).next().unwrap_or(trimmed);
@@ -480,6 +566,10 @@ fn normalized_stem(raw: &str) -> String {
     lowered
 }
 
+fn has_visible_title(title: &str) -> bool {
+    title.chars().take(TITLE_SCAN_CHARS).any(|ch| !ch.is_whitespace())
+}
+
 pub fn is_protected(window: &Window) -> bool {
     if window.pid == 0 {
         return true;
@@ -490,7 +580,13 @@ pub fn is_protected(window: &Window) -> bool {
     if app.own {
         return true;
     }
-    let candidates = [normalized_stem(&app.name), normalized_stem(&app.file), normalized_stem(&app.path)];
+    let bundle_stem = outer_app_bundle(&app.path).map(normalized_stem).unwrap_or_default();
+    let candidates = [
+        normalized_stem(&app.name),
+        normalized_stem(&app.file),
+        normalized_stem(&app.path),
+        bundle_stem,
+    ];
     PROTECTED_APPS.iter().any(|blocked| candidates.iter().any(|name| name == blocked))
 }
 
@@ -499,6 +595,10 @@ pub fn is_eligible(window: &Window) -> bool {
         && !is_protected(window)
         && window.bounds.width >= MIN_WINDOW_SIDE
         && window.bounds.height >= MIN_WINDOW_SIDE
+}
+
+pub fn is_eligible_on(window: &Window, system: &str) -> bool {
+    is_eligible(window) && (is_macos(system) || has_visible_title(&window.title))
 }
 
 pub fn build_plan(
@@ -538,17 +638,21 @@ pub fn plan_snap(
     system: &str,
     command: SnapCommand,
 ) -> Result<SnapPlan, PlanProblem> {
-    let Some(window) = front.filter(|window| is_eligible(window)) else {
+    let Some(window) = front.filter(|window| is_eligible_on(window, system)) else {
         return Err(PlanProblem::NoWindow);
     };
-    if displays.is_empty() {
+    let macos = is_macos(system);
+    let mut arranged: Vec<NativeDisplay> = displays
+        .iter()
+        .filter(|display| is_usable_display(display))
+        .map(|display| native_display(display, macos))
+        .collect();
+    if arranged.is_empty() {
         return Err(PlanProblem::NoDisplay);
     }
-    if command.moves_display() && displays.len() < 2 {
+    if command.moves_display() && arranged.len() < 2 {
         return Err(PlanProblem::OneDisplay);
     }
-    let macos = is_macos(system);
-    let mut arranged: Vec<NativeDisplay> = displays.iter().map(|display| native_display(display, macos)).collect();
     arrange(&mut arranged);
     let frame = RectF::from_bounds(window.bounds);
     let current = display_of(&arranged, &frame).ok_or(PlanProblem::NoDisplay)?;

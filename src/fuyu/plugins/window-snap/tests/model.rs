@@ -2,9 +2,10 @@ use fuyu_system_capture::screen::{Display, Rect};
 use fuyu_system_desktop::apps::App;
 use fuyu_system_desktop::windows::{Bounds, Window};
 use window_snap::model::{
-    DisplayTarget, NativeDisplay, PROTECTED_APPS, PlanProblem, RectF, SnapCommand, SnapLayout, arrange, detect_layout,
-    display_at_point, display_of, is_effectively_maximized, is_eligible, is_protected, logical_display, native_display,
-    ordered_displays, pick_display, plan_snap, snap_rect, step_display, to_logical, to_native, valid_unit,
+    DisplayMatch, DisplayTarget, NativeDisplay, PROTECTED_APPS, PlanProblem, RectF, SnapCommand, SnapLayout, arrange,
+    detect_layout, display_at_point, display_of, is_effectively_maximized, is_eligible, is_eligible_on, is_protected,
+    logical_display, native_display, ordered_displays, pick_display, plan_snap, snap_rect, step_display, to_logical,
+    to_native, valid_unit,
 };
 
 fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
@@ -106,10 +107,15 @@ fn window_rects_round_trip_between_native_and_logical_pixels() {
     assert_eq!(logical, RectF::new(2760.0, 100.0, 1000.0, 600.0));
     assert_eq!(to_native(&displays[idx], &logical), native);
 
-    let full = window_at(bounds(0, 0, 2560, 1392));
     let primary_work = logical_display(&displays[1]).work_area;
-    let full_logical = to_logical(&displays[1], &RectF::from_bounds(full.bounds));
-    assert!(is_effectively_maximized(&full, &full_logical, &primary_work));
+    let near_full = window_at(bounds(2, -1, 2558, 1393));
+    let near_full_logical = to_logical(&displays[1], &RectF::from_bounds(near_full.bounds));
+    assert!(is_effectively_maximized(&near_full, &near_full_logical, &primary_work));
+
+    let mut minimized_full = window_at(bounds(0, 0, 2560, 1392));
+    minimized_full.minimized = true;
+    let min_logical = to_logical(&displays[1], &RectF::from_bounds(minimized_full.bounds));
+    assert!(!is_effectively_maximized(&minimized_full, &min_logical, &primary_work));
 }
 
 #[test]
@@ -129,7 +135,7 @@ fn next_and_previous_displays_cycle_left_to_right_and_match_ordered_displays() {
 }
 
 #[test]
-fn vertical_stack_displays_order_top_to_bottom_on_same_x() {
+fn vertical_stack_and_mirrored_displays_order_deterministically() {
     let raw = [
         display("bottom", rect(0, 1080, 1920, 1080), rect(0, 1080, 1920, 1040), 1.0, false),
         display("top", rect(0, 0, 1920, 1080), rect(0, 0, 1920, 1040), 1.0, true),
@@ -140,6 +146,31 @@ fn vertical_stack_displays_order_top_to_bottom_on_same_x() {
     assert_eq!(step_display(&arranged, 1, true), Some(0));
     assert_eq!(step_display(&arranged, 0, true), Some(1));
     assert_eq!(step_display(&arranged, 1, false), Some(0));
+
+    let mirrored_raw = [
+        display("mirror-a", rect(0, 0, 1920, 1080), rect(0, 0, 1920, 1040), 1.0, true),
+        display("mirror-b", rect(0, 0, 1920, 1080), rect(0, 0, 1920, 1040), 1.0, false),
+    ];
+    let mut mirrored: Vec<NativeDisplay> = mirrored_raw.iter().map(|d| native_display(d, false)).collect();
+    arrange(&mut mirrored);
+    assert_eq!(ordered_displays(&mirrored), vec![0, 1]);
+    assert_eq!(step_display(&mirrored, 0, true), Some(1));
+    assert_eq!(step_display(&mirrored, 1, true), Some(0));
+    assert_eq!(step_display(&mirrored, 0, false), Some(1));
+}
+
+#[test]
+fn equal_overlap_ties_match_between_direct_and_chunked_matching() {
+    let displays = arranged_mixed_dpi();
+    let straddling = RectF::new(2360.0, 100.0, 400.0, 500.0);
+    let direct = display_of(&displays, &straddling);
+
+    let mut chunked = DisplayMatch::default();
+    for (index, item) in displays.iter().enumerate() {
+        chunked.observe(index, item, &straddling);
+    }
+    assert_eq!(direct, Some(1));
+    assert_eq!(chunked.finish(), direct);
 }
 
 #[test]
@@ -183,6 +214,11 @@ fn moving_displays_preserves_snapped_or_maximized_layout_and_centers_loose_windo
     let max_plan = plan_snap(Some(&max_win), &displays, "macos", SnapCommand::NextDisplay).expect("plan");
     assert_eq!(max_plan.layout, SnapLayout::Maximize);
     assert_eq!(max_plan.native_frame, bounds(1511, 0, 1920, 1040));
+
+    let visually_full = window_at(bounds(1, 24, 1509, 958));
+    let visual_plan = plan_snap(Some(&visually_full), &displays, "macos", SnapCommand::NextDisplay).expect("plan");
+    assert_eq!(visual_plan.layout, SnapLayout::Maximize);
+    assert_eq!(visual_plan.native_frame, bounds(1511, 0, 1920, 1040));
     assert_eq!(detect_layout(&RectF::new(40.0, 80.0, 500.0, 400.0), true, &work), Some(SnapLayout::Maximize));
 }
 
@@ -197,10 +233,11 @@ fn points_map_to_the_display_that_contains_them_preferring_the_current_one() {
 }
 
 #[test]
-fn own_system_minimized_and_tiny_windows_are_not_eligible() {
+fn own_system_minimized_tiny_and_windows_untitled_windows_are_not_eligible() {
     let mut window = window_at(bounds(10, 10, 800, 600));
     assert!(!is_protected(&window));
     assert!(is_eligible(&window));
+    assert!(is_eligible_on(&window, "windows"));
 
     window.pid = 0;
     assert!(is_protected(&window));
@@ -220,6 +257,11 @@ fn own_system_minimized_and_tiny_windows_are_not_eligible() {
     assert!(!is_eligible(&window));
 
     window.bounds = bounds(10, 10, 800, 600);
+    window.title = " ".repeat(200_000);
+    assert!(!is_eligible_on(&window, "windows"));
+    assert!(is_eligible_on(&window, "macos"));
+    window.title = "Draft".to_owned();
+
     for blocked in PROTECTED_APPS {
         let mut candidate = window.clone();
         candidate.app = Some(App {
@@ -231,20 +273,50 @@ fn own_system_minimized_and_tiny_windows_are_not_eligible() {
         assert!(is_protected(&candidate), "{blocked} must be protected");
     }
 
-    let dock_only_path = Window {
+    let nested_bundle_helper = Window {
         app: Some(App {
             name: String::new(),
             file: String::new(),
-            path: "/System/Library/CoreServices/Dock.app".to_owned(),
+            path: "/System/Library/CoreServices/Control Center.app/Contents/MacOS/helper".to_owned(),
             own: false,
         }),
         ..window.clone()
     };
-    assert!(is_protected(&dock_only_path));
+    assert!(is_protected(&nested_bundle_helper));
 
     let no_app = Window { app: None, ..window };
     assert!(!is_protected(&no_app));
-    assert!(is_eligible(&no_app));
+    assert!(is_eligible_on(&no_app, "windows"));
+}
+
+#[test]
+fn invalid_scales_degenerate_displays_and_empty_work_areas_are_sanitized() {
+    for bad in [0.0, -1.5, f64::NAN, f64::INFINITY, 1e-30, 1e30] {
+        assert_eq!(valid_unit(bad), 1.0, "bad={bad}");
+    }
+    assert_eq!(valid_unit(1.5), 1.5);
+    assert_eq!(RectF::new(f64::NAN, 5.0, 0.0, -3.0).to_bounds(), bounds(0, 5, 1, 1));
+
+    let broken = display("bad", rect(0, 0, 0, 0), rect(0, 0, 0, 0), 1.0, false);
+    let fallback_work = display("good", rect(0, 0, 1920, 1080), rect(0, 0, 0, 0), f32::INFINITY, true);
+    let win = window_at(bounds(100, 100, 800, 600));
+
+    assert_eq!(
+        plan_snap(Some(&win), std::slice::from_ref(&broken), "windows", SnapCommand::Layout(SnapLayout::LeftHalf)),
+        Err(PlanProblem::NoDisplay)
+    );
+    assert_eq!(
+        plan_snap(Some(&win), &[fallback_work.clone(), broken], "windows", SnapCommand::NextDisplay),
+        Err(PlanProblem::OneDisplay)
+    );
+    let plan = plan_snap(
+        Some(&win),
+        std::slice::from_ref(&fallback_work),
+        "windows",
+        SnapCommand::Layout(SnapLayout::LeftHalf),
+    )
+    .expect("plan");
+    assert_eq!(plan.native_frame, bounds(0, 0, 960, 1080));
 }
 
 #[test]
@@ -256,7 +328,4 @@ fn plan_snap_reports_missing_window_single_display_and_empty_displays() {
     assert_eq!(plan_snap(Some(&win), &[], "windows", SnapCommand::Layout(SnapLayout::LeftHalf)), Err(PlanProblem::NoDisplay));
     assert_eq!(plan_snap(Some(&win), &one, "windows", SnapCommand::NextDisplay), Err(PlanProblem::OneDisplay));
     assert_eq!(plan_snap(Some(&win), &one, "windows", SnapCommand::PreviousDisplay), Err(PlanProblem::OneDisplay));
-    assert_eq!(valid_unit(0.0), 1.0);
-    assert_eq!(valid_unit(-1.5), 1.0);
-    assert_eq!(valid_unit(f64::NAN), 1.0);
 }
