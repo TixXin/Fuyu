@@ -17,6 +17,7 @@ mod serve;
 mod source;
 #[cfg(test)]
 mod tests;
+mod widget;
 mod words;
 
 use std::collections::BTreeMap;
@@ -26,7 +27,9 @@ use fuyu_contracts_messages::{MessagesV1, Post, Source};
 use fuyu_contracts_plugins::commands::Plugin as Installed;
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::Trail;
-use fuyu_plugin::{Closed, Cx, Env, Failure, Node, Plugin, Row, Surface, Texts, Watch};
+use fuyu_plugin::{
+    Closed, Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts, Watch,
+};
 use fuyu_system_base::timer::{Cancel, Every, TimerV1};
 use fuyu_system_desktop::apps::App;
 use fuyu_system_desktop::windows::Window;
@@ -151,6 +154,7 @@ pub enum Act {
     Ask,
     SystemSettings,
     Settings,
+    Show(Option<String>),
     NoteGone,
     #[serde(skip)]
     Known(bool),
@@ -244,7 +248,10 @@ impl Plugin for MessagesPlugin {
         en: include_str!("../text/en.toml"),
     };
 
-    fn view(&self, _: &Surface, env: &Env) -> Node {
+    fn view(&self, surface: &Surface, env: &Env) -> Node {
+        if surface.point == Point::Widget {
+            return widget::widget(self, env);
+        }
         page::page(self, env.frame().width, env)
     }
 

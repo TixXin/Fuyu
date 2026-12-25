@@ -44,3 +44,6 @@ add-this = "添加 {name}"
 [trail]
 title = "正在放：{title}"
 name = "正在放：{title}，{artist}"
+
+[widget]
+open = "打开音乐页"

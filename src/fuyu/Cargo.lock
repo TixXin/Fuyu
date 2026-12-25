@@ -216,6 +216,7 @@ name = "file-shelf"
 version = "0.1.0"
 dependencies = [
  "fuyu-contracts-clipboard",
+ "fuyu-contracts-island",
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-data",
@@ -661,6 +662,7 @@ dependencies = [
 name = "music"
 version = "0.1.0"
 dependencies = [
+ "fuyu-contracts-island",
  "fuyu-contracts-media",
  "fuyu-plugin",
  "fuyu-system-base",

@@ -44,3 +44,6 @@ add-this = "Add {name}"
 [trail]
 title = "Playing: {title}"
 name = "Playing: {title}, {artist}"
+
+[widget]
+open = "Open the music page"

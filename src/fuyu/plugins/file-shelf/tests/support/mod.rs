@@ -1,6 +1,9 @@
+#![allow(dead_code)]
+
 use std::sync::Arc;
 
 use file_shelf::{FileShelf, LIST};
+use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_plugin::Surface;
 use fuyu_plugin::fake::Fake;
 use fuyu_system_base::timer::{FakeTimer, TimerV1};
@@ -22,6 +25,7 @@ pub struct World {
     pub clipboard: Arc<FakeClipboard>,
     pub shell: Arc<FakeShellIntegration>,
     pub timer: Arc<FakeTimer>,
+    pub island: Arc<FakeIsland>,
 }
 
 impl World {
@@ -46,6 +50,7 @@ impl World {
             .serve::<ClipboardV1>(self.clipboard.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
             .serve::<TimerV1>(self.timer.clone())
+            .serve::<IslandV1>(self.island.clone())
     }
 
     pub fn pinned(&self, files: &[&str]) -> Fake<FileShelf> {

@@ -233,3 +233,18 @@ fn pure_music_is_said_in_the_language_of_the_user() {
     desk.play(&playing(track, 0));
     assert_eq!(desk.line().as_deref(), Some("Instrumental"));
 }
+
+#[test]
+fn the_widget_walks_with_the_song_and_opens_the_page_when_there_is_nothing() {
+    let widget = fuyu_plugin::Surface::new(fuyu_plugin::Point::Widget, lyrics::widget::WIDGET);
+    let mut desk = Desk::lrclib(&[], LINES);
+    desk.fake.show(&widget);
+    let Node::Stack(empty) = desk.fake.render(&widget) else { panic!("no words") };
+    assert_eq!(empty.name, "没有在放的歌");
+    desk.fake.act(&widget, fuyu_plugin::api::UserAct { action: empty.on, ..Default::default() });
+    assert_eq!(desk.island.asked(), [Some("main".to_owned())]);
+    desk.play(&playing(song("渡口", "阿禾"), 11_000));
+    let Node::TimedText(shown) = desk.fake.render(&widget) else { panic!("no lyrics") };
+    assert_eq!((shown.lines.len(), shown.lines[0].text.as_str()), (3, "灯塔数着夜里的船"));
+    assert!(shown.on_pick.is_empty(), "nothing is jumped to from the widget");
+}

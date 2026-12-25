@@ -11,13 +11,16 @@ mod serve;
 pub mod sounds;
 pub mod source;
 pub mod titles;
+pub mod widget;
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 
+use fuyu_contracts_island::{IslandV1, Open};
 use fuyu_contracts_media::media::{MediaV1, Now};
+use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::Trail;
-use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts, Watch};
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Surface, Texts, Watch};
 use fuyu_system_base::blob::BlobV1;
 use fuyu_system_desktop::windows::Window;
 use fuyu_system_sound::media_session::{MediaSessionV1, Session, Sessions};
@@ -106,6 +109,7 @@ pub enum Act {
     Remove(String),
     Add,
     AddThis(String),
+    Page,
     #[serde(skip)]
     Sessions(Sessions),
     #[serde(skip)]
@@ -135,8 +139,8 @@ impl Plugin for Music {
 
     const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
 
-    fn view(&self, _: &Surface, env: &Env) -> Node {
-        page::page(self, env)
+    fn view(&self, surface: &Surface, env: &Env) -> Node {
+        if surface.point == Point::Widget { widget::widget(self, env) } else { page::page(self, env) }
     }
 
     fn start(&mut self, cx: &mut Cx<Act>) {
@@ -157,8 +161,8 @@ impl Plugin for Music {
         self.update(false, cx);
     }
 
-    fn visible(&mut self, _: &Surface, visible: bool, cx: &mut Cx<Act>) {
-        if !visible {
+    fn visible(&mut self, surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
+        if !visible && surface.point == Point::IslandPage {
             self.choosing = false;
         }
         self.update(false, cx);
@@ -199,6 +203,10 @@ impl Plugin for Music {
                 }
             }
             Act::AddThis(program) => self.add(&program, cx),
+            Act::Page => {
+                let island = cx.service::<IslandV1>();
+                cx.send(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await });
+            }
             Act::Sessions(sessions) => self.told(sessions, cx),
             Act::Sounds(turn, sounds) => self.heard(turn, sounds, cx),
             Act::Front(window) => self.fronted(window.as_ref(), cx),

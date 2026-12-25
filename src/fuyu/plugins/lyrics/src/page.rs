@@ -42,7 +42,7 @@ pub fn timed_row(line: &Line, words: bool) -> TimedLine {
     shown
 }
 
-fn timed(lines: &[Line], look: &Look) -> Vec<TimedLine> {
+pub fn timed(lines: &[Line], look: &Look) -> Vec<TimedLine> {
     let words = look.words && weight(lines, true) <= MAX_TREE_BYTES;
     let translated = weight(lines, words) <= MAX_TREE_BYTES;
     let line = |line: &Line| {

@@ -1,13 +1,13 @@
 use std::sync::atomic::Ordering;
 
-use fuyu_plugin::{Cx, Surface};
+use fuyu_plugin::Cx;
 use fuyu_system_base::timer::TimerV1;
 use fuyu_system_desktop::windows::{Window, WindowsV1};
 use fuyu_system_sound::media_session::{MediaSessionV1, Playback};
 
 use crate::sounds::{Listener, Sounds, could_play};
 use crate::source::SOUND;
-use crate::{Act, Music, PAGE};
+use crate::{Act, Music, widget};
 
 const SEEN_MS: u64 = 3_000;
 const UNSEEN_MS: u64 = 5_000;
@@ -28,7 +28,7 @@ impl Music {
         if !on || self.sessions.iter().any(|session| session.playback == Playback::Playing) {
             return Listening::Off;
         }
-        if cx.is_visible(&Surface::page(PAGE)) {
+        if widget::is_seen(cx) {
             return Listening::Every(SEEN_MS);
         }
         match &self.now.player {

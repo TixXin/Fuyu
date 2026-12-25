@@ -22,7 +22,7 @@ fn shown<'a>(state: &FileShelf, shelf: &'a Shelf) -> Vec<&'a Item> {
     shelf.items.iter().filter(wanted).collect()
 }
 
-fn picture(item: &Item, side: u32) -> Node {
+pub fn picture(item: &Item, side: u32) -> Node {
     if item.thumb == Thumb::Made {
         return image(format!("data:{}", thumb(&item.id)), item.title()).width(side).ratio(1.0).radius(Radius::Small).into();
     }
@@ -89,7 +89,7 @@ fn left_out(names: &[String], of: usize, env: &Env) -> String {
     env.tf("notice.leftOut", &[("names", &named)])
 }
 
-fn notice(notice: &Notice, env: &Env) -> Node {
+pub fn notice(notice: &Notice, env: &Env) -> Node {
     let (words, tone) = match notice {
         Notice::Copied => (env.t("notice.copied").to_owned(), Tone::Good),
         Notice::Already => (env.t("notice.already").to_owned(), Tone::Dim),

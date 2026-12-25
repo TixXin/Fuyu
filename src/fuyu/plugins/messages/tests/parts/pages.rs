@@ -174,3 +174,23 @@ fn many_long_messages_still_fit() {
         );
     }
 }
+
+#[test]
+fn the_widget_counts_by_source_and_opens_what_is_there() {
+    let widget = fuyu_plugin::Surface::new(fuyu_plugin::Point::Widget, "unread");
+    let mut rig = quiet_rig();
+    rig.fake.show(&widget);
+    assert_eq!(rig.fake.texts(&widget), ["没有未读"]);
+    rig.there(&[
+        notice(1, "QQ", START, &["小林", "到了"]),
+        notice(2, "QQ", START + 1, &["阿禾", "在吗"]),
+    ]);
+    assert_eq!(rig.fake.texts(&widget), ["2", "QQ 2"]);
+    rig.act(&Act::Show(Some("qq".into())));
+    assert_eq!(rig.system.island.asked(), [Some("main".to_owned())]);
+    rig.flash("Weixin.exe");
+    let texts = rig.fake.texts(&widget);
+    assert_eq!(texts, ["2", "QQ 2", "微信有新消息"]);
+    rig.act(&Act::Clear(None));
+    assert_eq!(rig.fake.texts(&widget), ["没有未读"]);
+}

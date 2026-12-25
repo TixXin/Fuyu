@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use fuyu_contracts_clipboard::shelf::{FileShelfV1, State};
+use fuyu_contracts_island::{IslandV1, Open};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::{IconSource, Level, Trail};
 use fuyu_plugin::{Cx, Env, Failure};
@@ -14,8 +15,9 @@ use fuyu_system_integration::shell::ShellIntegrationV1;
 
 use crate::item::{Item, Target, Thumb, native, tidy};
 use crate::shelf::{Found, MAX_ITEMS, Put};
+use crate::widget::ALL;
 use crate::work::{self, Made, Seen, Trouble, thumb, until_stopped};
-use crate::{Act, Busy, CLEAN_TIMER, COUNT, FileShelf, Landed, Notice, Undo};
+use crate::{Act, Busy, CLEAN_TIMER, COUNT, FileShelf, Landed, Notice, PAGE, Undo};
 
 fn now(env: &Env) -> i64 {
     i64::try_from(env.now_ms()).unwrap_or(i64::MAX)
@@ -308,9 +310,15 @@ impl FileShelf {
             Act::Dragged => {
                 let ids = cx.value::<Vec<String>>().unwrap_or_default();
                 if cx.setting::<bool>("removeAfterDragOut") {
-                    let taken = self.shelf.lock().take(|item| !item.pinned && ids.contains(&item.id));
+                    let all = ids.iter().any(|id| id == ALL);
+                    let went = |item: &Item| if all { item.state == State::Present } else { ids.contains(&item.id) };
+                    let taken = self.shelf.lock().take(|item| !item.pinned && went(item));
                     self.remove(taken, cx);
                 }
+            }
+            Act::Page => {
+                let island = cx.service::<IslandV1>();
+                cx.send(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await });
             }
             Act::ClearMissing => {
                 let taken = self.shelf.lock().take(|item| item.state == State::Missing);

@@ -42,6 +42,7 @@ points = [
   { kind = "island.collapsed/v2", id = "unread", title = { zh = "未读消息", en = "Unread messages" } },
   { kind = "island.banner/v2", id = "new", title = { zh = "新消息", en = "New message" } },
   { kind = "island.banner/v2", id = "said", title = { zh = "打不开、复制好了时说一声", en = "Tell when something was copied or could not be opened" } },
+  { kind = "widget/v2", id = "unread", title = { zh = "未读消息", en = "Unread messages" }, sizes = ["s", "m"] },
 ]
 settings = [
   { key = "layout", kind = "choice", title = { zh = "排法", en = "Layout" }, default = "reader", options = [

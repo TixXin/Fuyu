@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 workspace = true
 
 [dependencies]
+fuyu-contracts-island.workspace = true
 fuyu-contracts-media.workspace = true
 fuyu-plugin.workspace = true
 fuyu-system-base.workspace = true
@@ -32,11 +33,12 @@ icon = "assets/icon.svg"
 categories = ["media"]
 keywords = ["music", "player", "song", "音乐", "播放", "歌曲"]
 provides = ["media/v1"]
-uses = ["media-session/v1", "windows/v1", "blob/v1", "timer/v1"]
+uses = ["media-session/v1", "windows/v1", "blob/v1", "timer/v1", "island/v1"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "音乐", en = "Music" }, height = 360 },
   { kind = "island.collapsed/v2", id = "playing", title = { zh = "正在放的歌", en = "Playing song" } },
   { kind = "island.banner/v2", id = "song", title = { zh = "换歌提示", en = "Song change" } },
+  { kind = "widget/v2", id = "now", title = { zh = "正在播放", en = "Now playing" }, sizes = ["m", "l", "w"] },
 ]
 
 commands = [

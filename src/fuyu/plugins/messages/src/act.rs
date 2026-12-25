@@ -1,4 +1,4 @@
-use fuyu_contracts_island::{IslandV1, Settings};
+use fuyu_contracts_island::{IslandV1, Open as Page, Settings};
 use fuyu_contracts_messages::{Message, MessagesV1, Opened, Post, Source};
 use fuyu_contracts_plugins::commands::CommandsV1;
 use fuyu_plugin::api::Caller;
@@ -57,6 +57,14 @@ impl MessagesPlugin {
                         .settings(Caller::default(), Settings::default())
                         .await
                 });
+            }
+            Act::Show(source) => {
+                self.panel = false;
+                self.filter = source;
+                self.chosen = None;
+                let island = cx.service::<IslandV1>();
+                let page = PAGE.to_owned();
+                cx.send(async move { island.open(Caller::default(), Page { page }).await });
             }
             Act::NoteGone => self.note = None,
             Act::Known(same) => self.told_of_run(same, cx),

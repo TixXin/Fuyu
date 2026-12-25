@@ -14,6 +14,7 @@ workspace = true
 
 [dependencies]
 fuyu-contracts-clipboard.workspace = true
+fuyu-contracts-island.workspace = true
 fuyu-plugin.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-data.workspace = true
@@ -34,10 +35,11 @@ icon = "assets/icon.svg"
 categories = ["productivity"]
 keywords = ["files", "drag", "shelf", "文件", "中转", "暂存"]
 provides = ["file-shelf/v1"]
-uses = ["fs/v1", "archive/v1", "image/v1", "clipboard/v1", "shell-integration/v1", "timer/v1"]
+uses = ["fs/v1", "archive/v1", "image/v1", "clipboard/v1", "shell-integration/v1", "timer/v1", "island/v1"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "文件中转", en = "File shelf" }, height = 400 },
   { kind = "island.collapsed/v2", id = "count", title = { zh = "文件数量", en = "File count" } },
+  { kind = "widget/v2", id = "shelf", title = { zh = "文件中转", en = "File shelf" }, sizes = ["s", "m", "l"] },
 ]
 commands = [
   { id = "open", title = { zh = "打开文件中转", en = "Open the file shelf" }, opens_island = true, view = "main" },

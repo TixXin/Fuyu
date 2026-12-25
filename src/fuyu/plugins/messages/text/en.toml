@@ -112,3 +112,7 @@ feishu = "If messages are missing, allow Feishu under Settings → System → No
 dingtalk = "DingTalk shows Windows notifications only when you are mentioned in a group; those have their text. For the rest Fuyu only sees the taskbar flash."
 wecom = "WeCom only uses its own pop-ups, so Fuyu sees the taskbar flash and tells that something came. WeCom has no setting for this."
 line = "LINE uses its own pop-ups, so Fuyu only sees the taskbar flash. Switch to Windows notifications and show message text in the LINE notification settings, then allow LINE under Settings → System → Notifications in Windows."
+
+[widget]
+none = "Nothing unread"
+new = "New from {source}"

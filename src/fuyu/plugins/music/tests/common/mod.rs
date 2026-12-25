@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_plugin::Surface;
 use fuyu_plugin::fake::Fake;
 use fuyu_system_base::blob::{BlobV1, FakeBlob};
@@ -21,6 +22,7 @@ pub struct World {
     pub media: Arc<FakeMediaSession>,
     pub windows: Arc<FakeWindows>,
     pub blob: Arc<FakeBlob>,
+    pub island: Arc<FakeIsland>,
 }
 
 pub fn page() -> Surface {
@@ -68,6 +70,7 @@ impl World {
             .serve::<MediaSessionV1>(self.media.clone())
             .serve::<WindowsV1>(self.windows.clone())
             .serve::<BlobV1>(self.blob.clone())
+            .serve::<IslandV1>(self.island.clone())
     }
 
     pub fn start(&self, sessions: Vec<Session>) -> Fake<Music> {

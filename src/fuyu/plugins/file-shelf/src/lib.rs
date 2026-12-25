@@ -4,13 +4,14 @@ mod menu;
 mod page;
 pub mod serve;
 pub mod shelf;
+pub mod widget;
 pub mod work;
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use fuyu_contracts_clipboard::shelf::FileShelfV1;
-use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Row, Surface, Texts};
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts};
 use fuyu_system_base::timer::{Due, TimerV1};
 use fuyu_system_data::fs::FsV1;
 use serde::{Deserialize, Serialize};
@@ -20,6 +21,7 @@ use crate::serve::Server;
 use crate::shelf::{Found, Rules, Shared};
 use crate::work::{Made, Seen, Trouble};
 
+pub const PAGE: &str = "main";
 pub const LIST: &str = "files";
 pub const SEARCH: &str = "search";
 pub const COUNT: &str = "count";
@@ -101,6 +103,7 @@ pub enum Act {
     Gone,
     ClearMissing,
     Clear,
+    Page,
     #[serde(skip)]
     Landed(Landed),
     #[serde(skip)]
@@ -132,7 +135,10 @@ impl Plugin for FileShelf {
 
     const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
 
-    fn view(&self, _surface: &Surface, env: &Env) -> Node {
+    fn view(&self, surface: &Surface, env: &Env) -> Node {
+        if surface.point == Point::Widget {
+            return widget::widget(self, env.frame().width, env.frame().height, env);
+        }
         page::page(self, env)
     }
 

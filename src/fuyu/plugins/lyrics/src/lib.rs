@@ -19,18 +19,19 @@ pub mod sight;
 pub mod simple;
 pub mod sources;
 pub mod wait;
+pub mod widget;
 pub mod wishes;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use fuyu_contracts_island::{IslandV1, Settings};
+use fuyu_contracts_island::{IslandV1, Open, Settings};
 use fuyu_contracts_media::lyrics::{Lyrics as Words, LyricsV1};
 use fuyu_contracts_media::lyrics_source::{Asked, LyricsSourceV1};
 use fuyu_contracts_media::media::{MediaV1, Now, Seek};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::Trail;
-use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts};
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Surface, Texts};
 use fuyu_system_base::timer::{TimerV1, Wait};
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_data::text::TextV1;
@@ -114,6 +115,7 @@ pub enum Act {
     Scope,
     Again,
     Settings,
+    Page,
     Token,
     #[serde(skip)]
     Playing(Now),
@@ -355,8 +357,8 @@ impl Plugin for Lyrics {
         Self::list_tokens(cx);
     }
 
-    fn view(&self, _surface: &Surface, env: &Env) -> Node {
-        page::page(self, env)
+    fn view(&self, surface: &Surface, env: &Env) -> Node {
+        if surface.point == Point::Widget { widget::widget(self, env) } else { page::page(self, env) }
     }
 
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {
@@ -378,6 +380,10 @@ impl Plugin for Lyrics {
             Act::Reset => self.set_offset(0, cx),
             Act::Scope => self.scope = cx.value().unwrap_or(self.scope),
             Act::Again => self.start_over(true, cx),
+            Act::Page => {
+                let island = cx.service::<IslandV1>();
+                cx.send(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await });
+            }
             Act::Settings => {
                 let island = cx.service::<IslandV1>();
                 cx.send(async move { island.settings(Caller::default(), Settings::default()).await });

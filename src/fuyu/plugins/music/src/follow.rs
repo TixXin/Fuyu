@@ -12,7 +12,7 @@ use crate::pick::{Candidate, Last, choose, keep_book, key};
 use crate::players::{Custom, custom_id, name, names_process};
 use crate::serve;
 use crate::source::{Source, sources};
-use crate::{ADD, Act, Music, PAGE, PLAYING, notice};
+use crate::{ADD, Act, Music, PAGE, PLAYING, notice, widget};
 
 const JUMP_MS: u64 = 1_000;
 const MARGIN_MS: u64 = 20;
@@ -196,7 +196,7 @@ impl Music {
             Some((source.id.clone(), format!("{}\u{1f}{version}\u{1f}{}", source.id, source.song())))
         });
         let playing = self.now.player.as_ref().is_some_and(|player| player.playing) && self.now.song.is_some();
-        let shown = playing || cx.is_visible(&Surface::page(PAGE));
+        let shown = playing || widget::is_seen(cx);
         self.covers.follow(artwork.clone(), shown, cx);
         self.share(artwork, now_ms);
         self.show_trail(cx);

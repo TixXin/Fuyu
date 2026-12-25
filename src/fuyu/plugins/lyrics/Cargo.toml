@@ -39,6 +39,7 @@ uses = ["media/v1", "net/v1", "fs/v1", "secrets/v1", "timer/v1", "island/v1", "t
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "歌词", en = "Lyrics" }, height = 400 },
   { kind = "island.collapsed/v2", id = "line", title = { zh = "正在唱的歌词", en = "The line being sung" } },
+  { kind = "widget/v2", id = "lines", title = { zh = "歌词", en = "Lyrics" }, sizes = ["m", "l", "w"] },
 ]
 settings = [
   { key = "lyricsFolder", kind = "folder", title = { zh = "本地歌词文件夹", en = "Folder with lyrics" }, help = { zh = "放 .lrc 或 .ttml 文件，文件名写成「歌手 - 歌名」「歌名 - 歌手」或「歌名」。只找这一层，不找子文件夹", en = "For .lrc and .ttml files named “artist - title”, “title - artist” or “title”. Folders inside it are not searched" }, default = "", sync = "local" },

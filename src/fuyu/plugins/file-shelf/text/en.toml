@@ -59,3 +59,8 @@ limits = "Cannot pack this: at most 2000 files, 512 MB and 32 folder levels"
 program = "Programs are not opened from here. Open its folder and start it there"
 stopped = "Stopped"
 failed = "That did not work, please try again"
+
+[widget]
+count = "Files: {n}"
+more = "{n} more"
+empty = "Drop files here"

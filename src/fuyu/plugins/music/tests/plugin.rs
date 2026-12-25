@@ -532,3 +532,25 @@ fn a_session_that_tells_no_position_has_no_bar() {
     world.play(&mut fake, vec![stopped]);
     assert_eq!(title(&fake), None);
 }
+
+#[test]
+fn the_widget_shows_the_song_with_its_cover_and_controls_it() {
+    let world = World::default();
+    let blob = world.cover();
+    let mut fake = world.start(vec![]);
+    let widget = fuyu_plugin::Surface::new(fuyu_plugin::Point::Widget, music::widget::WIDGET);
+    fake.show(&widget);
+    let Node::Stack(empty) = fake.render(&widget) else { panic!("no words") };
+    assert_eq!(empty.name, "没有播放");
+    fake.act(&widget, fuyu_plugin::api::UserAct { action: empty.on, ..Default::default() });
+    assert_eq!(world.island.asked(), [Some("main".to_owned())]);
+    let mut paused = session("a.exe", "河灯", false);
+    (paused.artwork, paused.artwork_version) = (true, 1);
+    world.play(&mut fake, vec![paused]);
+    assert_eq!(fake.texts(&widget)[..2], ["河灯", "纸船乐队"]);
+    assert!(json_of(&fake.render(&widget)).contains(&format!("blob:{blob}")), "a widget that can be seen has the cover, also of a paused song");
+    fake.click(&widget, "播放");
+    assert!(!world.media.done().is_empty());
+    fake.click(&widget, "打开音乐页");
+    assert_eq!(world.island.asked().len(), 2);
+}
