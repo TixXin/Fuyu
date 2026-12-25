@@ -250,6 +250,7 @@ currencySub = "Currency · Enter to copy"
 open = "Open in Calculator"
 copied = "Copied {value}"
 unavailable = "Cannot calculate this right now"
+copyFailed = "Could not copy"
 
 [currencies]
 CNY = "Chinese yuan"

@@ -250,6 +250,7 @@ currencySub = "汇率换算 · 回车复制"
 open = "在计算器中打开"
 copied = "已复制 {value}"
 unavailable = "暂时算不出这一项"
+copyFailed = "复制失败"
 
 [currencies]
 CNY = "人民币"
