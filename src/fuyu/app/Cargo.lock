@@ -361,6 +361,7 @@ dependencies = [
  "app-kit",
  "app-shell-core",
  "fuyu-api",
+ "fuyu-system-desktop",
  "gpui",
  "gpui_platform",
  "image",

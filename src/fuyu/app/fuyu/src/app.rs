@@ -43,6 +43,7 @@ use crate::{
     goodbye::{Ending, Goodbye, Step, do_not_linger, ending, say_and_see_it_end},
     offer::{self, Offers, Told},
     old,
+    permissions::Grants,
     pick::{self, Picking},
     pins,
     places::{self, Places},
@@ -508,6 +509,7 @@ fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
             if let Some(secrets) = engine.secrets() {
                 settings.passwords_ready(Arc::new(Password { secrets, events }));
             }
+            settings.permissions_ready(Arc::new(Grants(engine.permissions())));
             drop(running.set(engine));
             changed();
         }

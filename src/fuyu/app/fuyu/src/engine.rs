@@ -77,6 +77,7 @@ pub struct Engine {
     clipboard: Option<Clipboard>,
     net: Option<Net>,
     secrets: Option<Secrets>,
+    permissions: Arc<system::Permissions>,
     passing: PathBuf,
     press: OnShortcut,
     runtime: Mutex<Option<Runtime>>,
@@ -219,7 +220,7 @@ impl Engine {
         usable("archives", system::archive(&kernel, folder.clone()));
         usable("notifications", system::notify(&kernel, Arc::clone(&setup.main)));
         let permissions = system::permissions(Arc::clone(&setup.main));
-        usable("system permissions", system::permission(&kernel, permissions));
+        usable("system permissions", system::permission(&kernel, Arc::clone(&permissions)));
         usable("databases", system::data(&kernel, folder.clone()));
         let passing = home.join("blobs");
         let blobs = usable("blobs", system::blob(&kernel, passing.clone(), folder.clone()));
@@ -282,7 +283,7 @@ impl Engine {
         runtime.block_on(kernel.start(which));
         log::info!("{} plugins are installed, starting {which:?}", kernel.plugins().len());
         teller.ready(Arc::clone(&kernel));
-        let engine = Self { kernel, shell, timer, relay, clipboard, net, secrets, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe };
+        let engine = Self { kernel, shell, timer, relay, clipboard, net, secrets, permissions, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe };
         if !setup.safe
             && let Some(folder) = setup.places.fresh_plugins()
         {
@@ -388,6 +389,10 @@ impl Engine {
 
     pub fn secrets(&self) -> Option<Secrets> {
         self.secrets.clone()
+    }
+
+    pub fn permissions(&self) -> Arc<system::Permissions> {
+        Arc::clone(&self.permissions)
     }
 
     pub fn go_through(&self, proxy: &Proxy) {

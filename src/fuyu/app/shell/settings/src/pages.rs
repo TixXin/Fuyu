@@ -6,7 +6,7 @@ use app_shell_core::settings::{IslandSettings, Language, LookSettings};
 use gpui::SharedString;
 
 use crate::{
-    Facts, commands, deputy, island, language, look,
+    Facts, commands, deputy, island, language, look, permissions,
     proxy::{self, Draft, Proxy},
     row::{Part, Say, say},
     spec, startup,
@@ -20,6 +20,7 @@ pub const SHORTCUTS: &str = "shortcuts";
 pub const LOOK: &str = "look";
 pub const NETWORK: &str = "network";
 pub const GENERAL: &str = "general";
+pub const PERMISSIONS: &str = "permissions";
 
 pub struct Page {
     pub id: &'static str,
@@ -158,6 +159,15 @@ pub const GROUPS: &[Group] = &[
         title: ("系统", "System"),
         pages: &[
             drawn(GENERAL, "settings", ("通用", "General"), ("", "")),
+            drawn(
+                PERMISSIONS,
+                "shield-check",
+                ("系统权限", "System permissions"),
+                (
+                    "macOS 要你点头的几样。缺了哪样，对应的功能就用不了",
+                    "What macOS wants you to allow. A feature whose permission is missing does not work",
+                ),
+            ),
             drawn(NETWORK, "globe", ("网络", "Network"), ("", "")),
         ],
     },
@@ -193,6 +203,10 @@ pub struct Now<'a> {
 }
 
 impl Page {
+    pub fn is_listed(&self, facts: &Facts) -> bool {
+        self.id != PERMISSIONS || !facts.permissions.is_empty()
+    }
+
     pub fn title(&self, lang: Lang) -> SharedString {
         say(self.title, lang)
     }
@@ -207,6 +221,7 @@ impl Page {
             LOOK => look::sections(now.look, &now.facts.fonts, now.lang),
             NETWORK => proxy::sections(now.proxy, now.draft, now.facts.proxy_password, now.lang),
             GENERAL => general(now),
+            PERMISSIONS => permissions::sections(&now.facts.permissions, now.lang),
             PLUGIN_SETTINGS => plugins(now),
             SHORTCUTS => commands::sections(&now.facts.commands, now.lang),
             _ => self

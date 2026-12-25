@@ -5,6 +5,7 @@ mod keys;
 mod language;
 mod look;
 mod menu;
+mod permissions;
 mod place;
 mod proxy;
 mod source;

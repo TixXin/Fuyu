@@ -15,6 +15,7 @@ pub enum Said {
     Proxy(Proxy),
     ProxyPassword(Option<String>),
     AtLogin(bool),
+    Permission(String),
     Set(String, String, Option<Value>),
     Key(String, String, Option<String>),
     Act(String, Act),
@@ -151,6 +152,10 @@ impl Source for Told {
 
     fn set_at_login(&self, on: bool) -> Result<(), String> {
         self.note(Said::AtLogin(on))
+    }
+
+    fn open_permission(&self, name: &str) -> Result<(), String> {
+        self.note(Said::Permission(name.to_owned()))
     }
 
     fn place(&self) -> Option<Place> {

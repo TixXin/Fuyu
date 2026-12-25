@@ -10,6 +10,7 @@ use app_shell_settings::{
     Act, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Offer, Place, Proxy, ProxyMode, Source,
 };
 use fuyu_api::{Setting, SettingKind, Words};
+use fuyu_system_desktop::permission;
 use serde_json::{Value, json};
 
 pub struct Demo {
@@ -328,6 +329,10 @@ impl Source for Demo {
         Ok(())
     }
 
+    fn open_permission(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+
     fn place(&self) -> Option<Place> {
         None
     }
@@ -343,6 +348,11 @@ impl Source for Demo {
             fonts: Vec::new(),
             proxy_password: Some(true),
             at_login: Some(AtLogin::Blocked),
+            permissions: vec![
+                (permission::ACCESSIBILITY, permission::State::Granted),
+                (permission::SCREEN_RECORDING, permission::State::Missing),
+                (permission::AUTOMATION, permission::State::Unknown),
+            ],
             entries: entries(),
             deputy: Deputy::default(),
             hooks: Vec::new(),

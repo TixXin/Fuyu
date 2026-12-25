@@ -4,6 +4,7 @@ use app_kernel::{Status, Trace};
 use app_kit::{Lang, Opt, icon::IconSource};
 use app_shell_core::settings::{IslandSettings, Language, LookSettings};
 use fuyu_api::Words;
+use fuyu_system_desktop::permission::State;
 use gpui::SharedString;
 use serde_json::Value;
 
@@ -58,6 +59,7 @@ pub struct Facts {
     pub fonts: Vec<String>,
     pub proxy_password: Option<bool>,
     pub at_login: Option<AtLogin>,
+    pub permissions: Vec<(&'static str, State)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,6 +91,8 @@ pub trait Source: Send + Sync + 'static {
     fn set_proxy_password(&self, password: Option<&str>) -> Result<(), String>;
 
     fn set_at_login(&self, on: bool) -> Result<(), String>;
+
+    fn open_permission(&self, name: &str) -> Result<(), String>;
 
     fn place(&self) -> Option<Place>;
 

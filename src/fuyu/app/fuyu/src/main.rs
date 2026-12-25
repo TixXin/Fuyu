@@ -17,6 +17,7 @@ mod journal;
 mod menu;
 mod offer;
 mod old;
+mod permissions;
 mod pick;
 mod pins;
 mod places;

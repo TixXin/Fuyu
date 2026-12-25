@@ -7,12 +7,14 @@ use app_kernel::{Kernel, Plugin, Preferences, Status, Why};
 use app_kit::{has_icon, icon::IconSource};
 use app_shell_core::settings::{IslandSettings, Language, LookSettings};
 use fuyu_api::{Manifest, Point, Words};
+use fuyu_system_desktop::permission::State;
 use serde_json::Value;
 
 use crate::{
-    Act, Card, Doing, Facts, LoginItem, Offer, Source, Store,
+    Act, Card, Doing, Facts, Grants, LoginItem, Offer, Source, Store,
     commands::{Command, NotFree, not_free},
     island_keys,
+    permissions,
     place::Place,
     proxy::{Proxy, ProxyPassword},
 };
@@ -26,6 +28,7 @@ const BIGGEST_ICON: u64 = 1 << 20;
 const NOT_READY: &str = "the plugins are not running";
 const NO_LOGIN_ITEM: &str = "this copy cannot open at login";
 const NO_PASSWORDS: &str = "there is nowhere to keep a password";
+const NO_GRANTS: &str = "this copy cannot open the system settings";
 
 pub struct Desk {
     kept: Preferences,
@@ -33,6 +36,7 @@ pub struct Desk {
     password: Mutex<Option<Arc<dyn ProxyPassword>>>,
     not_free: Mutex<Vec<NotFree>>,
     login: Mutex<Option<Arc<dyn LoginItem>>>,
+    grants: Mutex<Option<Arc<dyn Grants>>>,
 }
 
 impl Desk {
@@ -43,6 +47,7 @@ impl Desk {
             password: Mutex::new(None),
             not_free: Mutex::default(),
             login: Mutex::new(None),
+            grants: Mutex::new(None),
         }
     }
 
@@ -62,6 +67,21 @@ impl Desk {
     fn login(&self) -> Option<Arc<dyn LoginItem>> {
         let item = self.login.lock().unwrap_or_else(PoisonError::into_inner);
         item.clone()
+    }
+
+    pub fn permissions_ready(&self, grants: Arc<dyn Grants>) {
+        *self.grants.lock().unwrap_or_else(PoisonError::into_inner) = Some(grants);
+    }
+
+    fn grants(&self) -> Option<Arc<dyn Grants>> {
+        let grants = self.grants.lock().unwrap_or_else(PoisonError::into_inner);
+        grants.clone()
+    }
+
+    fn granted(&self) -> Vec<(&'static str, State)> {
+        self.grants()
+            .map(|grants| permissions::asked(grants.as_ref()))
+            .unwrap_or_default()
     }
 
     pub fn keys_not_free(&self, all: Vec<NotFree>) {
@@ -220,6 +240,10 @@ impl Source for Desk {
         self.login().ok_or(NO_LOGIN_ITEM)?.set(on)
     }
 
+    fn open_permission(&self, name: &str) -> Result<(), String> {
+        self.grants().ok_or(NO_GRANTS)?.open(name)
+    }
+
     fn place(&self) -> Option<Place> {
         self.kept.get(WINDOW).ok().flatten()
     }
@@ -231,10 +255,12 @@ impl Source for Desk {
     fn facts(&self) -> Facts {
         let proxy_password = self.password().map(|password| password.is_kept());
         let at_login = self.login().and_then(|item| item.now());
+        let permissions = self.granted();
         let Ok(kernel) = self.kernel() else {
             return Facts {
                 proxy_password,
                 at_login,
+                permissions,
                 ..Facts::default()
             };
         };
@@ -258,6 +284,7 @@ impl Source for Desk {
             fonts: Vec::new(),
             proxy_password,
             at_login,
+            permissions,
         }
     }
 

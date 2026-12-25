@@ -29,6 +29,7 @@ use gpui::{
 use crate::{
     AtLogin, Facts, Source, Word, commands, deputy, island, language, look,
     pages::{self, Now, OVERVIEW, PLUGIN_SETTINGS, Page},
+    permissions,
     place::Place,
     proxy::{self as proxies, Draft, Proxy},
     row, spec, startup,
@@ -280,7 +281,11 @@ impl SettingsWindow {
         match event {
             FormEvent::Press(key) if key.as_ref() == deputy::OFF => self.choose(None, window, cx),
             FormEvent::Press(key) if key.as_ref() == proxies::SAVE => self.save_proxy(window, cx),
-            FormEvent::Press(_) => {}
+            FormEvent::Press(key) => {
+                if let Some(name) = key.strip_prefix(permissions::PREFIX) {
+                    self.open_permission(name.to_owned(), window, cx);
+                }
+            }
             FormEvent::Change { key, value } => self.change(key, value, window, cx),
         }
     }
