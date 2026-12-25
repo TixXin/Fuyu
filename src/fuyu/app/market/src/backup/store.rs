@@ -1,0 +1,369 @@
+use std::{
+    collections::HashSet,
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+use serde::{Deserialize, Serialize};
+
+use super::{
+    Backups, CopyDatabase, Reason, Trouble, at, files,
+    names::{self, first_clash, is_backup, is_sound},
+    scan::{Scene, is_database, scan},
+};
+
+const FORMAT: u32 = 1;
+const MANIFEST: &str = "manifest.json";
+const CONTENTS: &str = "contents";
+const MAKING: &str = ".making-";
+const NOTE: &str = "Passwords are kept by the system and are not in this backup.";
+const SPARE: u64 = 64 << 20;
+const LATEST: usize = 5;
+const MOST: usize = 10;
+const YOUNG_MS: i64 = 14 * 86_400_000;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Kept {
+    pub path: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Manifest {
+    pub format: u32,
+    pub version: String,
+    pub made_ms: i64,
+    pub reason: Reason,
+    pub note: String,
+    pub files: Vec<Kept>,
+    #[serde(default)]
+    pub left_out: Vec<String>,
+    pub sum: String,
+}
+
+enum Plan {
+    File { path: String, sum: Option<String> },
+    Database { path: String },
+}
+
+fn sum_of(files: &[Kept]) -> String {
+    let mut all = String::new();
+    for file in files {
+        all.push_str(&format!("{}\n{}\n{}\n", file.path, file.size, file.sha256));
+    }
+    files::sum_of(all.as_bytes())
+}
+
+fn is_sum(sum: &str) -> bool {
+    sum.len() == 64
+        && sum
+            .bytes()
+            .all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+impl Manifest {
+    fn check(&self) -> Result<(), Trouble> {
+        if self.format != FORMAT {
+            return Err(Trouble::Refused(format!("format {}", self.format)));
+        }
+        let paths = self.files.iter().map(|file| file.path.as_str());
+        if let Some(odd) = paths.clone().find(|path| !is_sound(path)) {
+            return Err(Trouble::Refused(format!("the path {odd:?}")));
+        }
+        if let Some(twice) = first_clash(paths) {
+            return Err(Trouble::Refused(format!("{twice:?} is there twice")));
+        }
+        if self.files.iter().any(|file| !is_sum(&file.sha256)) || self.sum != sum_of(&self.files) {
+            return Err(Trouble::Damaged(MANIFEST.into()));
+        }
+        Ok(())
+    }
+}
+
+impl Backups<'_> {
+    pub(super) fn content(&self, sum: &str) -> PathBuf {
+        let near = sum.get(..2).unwrap_or_default();
+        self.root.join(CONTENTS).join(near).join(sum)
+    }
+
+    fn is_kept(&self, sum: &str) -> bool {
+        files::look(&self.content(sum)).is_ok_and(|seen| seen.sum == sum)
+    }
+
+    pub(super) fn names(&self) -> io::Result<Vec<String>> {
+        let inside = match fs::read_dir(&self.root) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            inside => inside?,
+        };
+        let mut names = Vec::new();
+        for entry in inside {
+            let entry = entry?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if is_backup(&name) && entry.file_type()?.is_dir() {
+                names.push(name);
+            }
+        }
+        names.sort();
+        Ok(names)
+    }
+
+    pub(super) fn manifest(&self, name: &str) -> Result<Manifest, Trouble> {
+        if !is_backup(name) {
+            return Err(Trouble::Missing);
+        }
+        let path = self.root.join(name).join(MANIFEST);
+        let bytes = match fs::read(&path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(Trouble::Missing),
+            bytes => bytes.map_err(at(&path))?,
+        };
+        let manifest: Manifest =
+            serde_json::from_slice(&bytes).map_err(|error| Trouble::Damaged(error.to_string()))?;
+        manifest.check()?;
+        Ok(manifest)
+    }
+
+    pub(super) fn verify(&self, manifest: &Manifest) -> Result<(), Trouble> {
+        for file in &manifest.files {
+            let content = self.content(&file.sha256);
+            match files::look(&content) {
+                Ok(seen) if seen.sum == file.sha256 && seen.size == file.size => {}
+                Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                    return Err(at(&content)(error));
+                }
+                _ => return Err(Trouble::Damaged(file.path.clone())),
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn needs(&self, wanted: u64) -> Result<(), Trouble> {
+        let free = (self.room)(&self.root).map_err(at(&self.root))?;
+        let short = (wanted + SPARE).saturating_sub(free);
+        if short > 0 {
+            return Err(Trouble::NoRoom { short });
+        }
+        Ok(())
+    }
+
+    fn plan(&self, scene: &Scene, alive: bool) -> Result<(Vec<Plan>, u64), Trouble> {
+        let mut databases = Vec::new();
+        for path in scene.files.keys().filter(|_| alive) {
+            let source = self.data.join(path);
+            if is_database(&source).map_err(at(&source))? {
+                databases.push(path.clone());
+            }
+        }
+        let (mut plans, mut wanted) = (Vec::new(), 0);
+        for (path, size) in &scene.files {
+            if scene.is_shared_memory(path) || scene.is_journal_of(path, &databases) {
+                continue;
+            }
+            if databases.contains(path) {
+                wanted += size;
+                plans.push(Plan::Database { path: path.clone() });
+                continue;
+            }
+            let source = self.data.join(path);
+            let sum = match files::look(&source) {
+                Err(error) if alive && error.kind() == io::ErrorKind::NotFound => continue,
+                seen => seen.map_err(at(&source))?.sum,
+            };
+            let kept = self.is_kept(&sum);
+            if !kept {
+                wanted += size;
+            }
+            let path = path.clone();
+            let sum = kept.then_some(sum);
+            plans.push(Plan::File { path, sum });
+        }
+        Ok((plans, wanted))
+    }
+
+    fn take_in(&self, making: &Path, staged: &Path, seen: &files::Seen) -> Result<(), Trouble> {
+        let again = files::look(staged).map_err(at(staged))?;
+        if again.sum != seen.sum || again.size != seen.size {
+            return Err(Trouble::Failed(format!(
+                "{} was not written as it was read",
+                making.display()
+            )));
+        }
+        let content = self.content(&seen.sum);
+        if let Some(near) = content.parent() {
+            files::folder(near).map_err(at(near))?;
+        }
+        (self.beat)("content");
+        files::rename(staged, &content).map_err(at(&content))
+    }
+
+    fn collect(
+        &self,
+        making: &Path,
+        plans: Vec<Plan>,
+        copy: Option<CopyDatabase<'_>>,
+    ) -> Result<Vec<Kept>, Trouble> {
+        let mut all = Vec::new();
+        for (number, plan) in plans.into_iter().enumerate() {
+            (self.beat)("file");
+            let staged = making.join(number.to_string());
+            let (path, sum, is_database) = match plan {
+                Plan::File { path, sum } => (path, sum, false),
+                Plan::Database { path } => (path, None, true),
+            };
+            let source = self.data.join(&path);
+            if let Some(sum) = sum {
+                let content = self.content(&sum);
+                let size = fs::metadata(&content).map_err(at(&content))?.len();
+                let sha256 = sum;
+                all.push(Kept { path, size, sha256 });
+                continue;
+            }
+            let seen = match copy.filter(|_| is_database) {
+                Some(copy) => {
+                    copy(&source, &staged).map_err(at(&source))?;
+                    let written = fs::OpenOptions::new().write(true).open(&staged);
+                    let settled = written.and_then(|file| file.sync_all());
+                    settled.and_then(|()| files::look(&staged))
+                }
+                None => files::copy(&source, &staged),
+            };
+            let seen = match seen {
+                Err(error) if copy.is_some() && error.kind() == io::ErrorKind::NotFound => continue,
+                seen => seen.map_err(at(&source))?,
+            };
+            self.take_in(making, &staged, &seen)?;
+            let (size, sha256) = (seen.size, seen.sum);
+            all.push(Kept { path, size, sha256 });
+        }
+        Ok(all)
+    }
+
+    pub(super) fn make_keeping(
+        &self,
+        version: &str,
+        reason: Reason,
+        copy: Option<CopyDatabase<'_>>,
+        keep: Option<&str>,
+    ) -> Result<String, Trouble> {
+        files::folder(&self.root).map_err(at(&self.root))?;
+        let scene = scan(self.data).map_err(at(self.data))?;
+        let (plans, wanted) = self.plan(&scene, copy.is_some())?;
+        self.needs(wanted)?;
+        let making = tempfile::Builder::new()
+            .prefix(MAKING)
+            .tempdir_in(&self.root)
+            .map_err(at(&self.root))?
+            .keep();
+        let made = self.finish(&making, plans, scene, version, reason, copy);
+        if made.is_err() {
+            let _ = files::remove_folder(&making);
+        }
+        let name = made?;
+        self.prune(&[Some(name.as_str()), keep]);
+        Ok(name)
+    }
+
+    fn finish(
+        &self,
+        making: &Path,
+        plans: Vec<Plan>,
+        scene: Scene,
+        version: &str,
+        reason: Reason,
+        copy: Option<CopyDatabase<'_>>,
+    ) -> Result<String, Trouble> {
+        let files = self.collect(making, plans, copy)?;
+        let mut made_ms = self.now_ms;
+        let mut name = names::of(made_ms, version);
+        while files::is_there(&self.root.join(&name))? {
+            made_ms += 1;
+            name = names::of(made_ms, version);
+        }
+        let manifest = Manifest {
+            format: FORMAT,
+            version: version.to_owned(),
+            made_ms,
+            reason,
+            note: NOTE.to_owned(),
+            sum: sum_of(&files),
+            files,
+            left_out: scene.odd,
+        };
+        let path = making.join(MANIFEST);
+        files::write(&path, &manifest).map_err(at(&path))?;
+        let again: Option<Manifest> = files::read(&path).map_err(at(&path))?;
+        let is_whole = again.is_some_and(|again| {
+            again.sum == manifest.sum && again.files == manifest.files && again.check().is_ok()
+        });
+        if !is_whole {
+            return Err(Trouble::Failed("the list was not written whole".into()));
+        }
+        (self.beat)("name");
+        let place = self.root.join(&name);
+        files::rename(making, &place).map_err(at(&place))?;
+        Ok(name)
+    }
+
+    fn prune(&self, keep: &[Option<&str>]) {
+        let Ok(names) = self.names() else { return };
+        let kept = |name: &str| keep.contains(&Some(name));
+        let mut left = 0;
+        for name in names.iter().rev() {
+            let is_young = || {
+                let manifest = self.manifest(name);
+                manifest.is_ok_and(|manifest| self.now_ms - manifest.made_ms < YOUNG_MS)
+            };
+            if kept(name) || left < LATEST || (left < MOST && is_young()) {
+                left += 1;
+                continue;
+            }
+            (self.beat)("prune");
+            let gone = self.root.join(format!("{MAKING}{name}"));
+            if files::rename(&self.root.join(name), &gone).is_ok() {
+                let _ = files::remove_folder(&gone);
+            }
+        }
+        self.forget_unused();
+    }
+
+    pub(super) fn forget_unused(&self) {
+        let Ok(names) = self.names() else { return };
+        let mut used = HashSet::new();
+        for name in names {
+            let Ok(manifest) = self.manifest(&name) else {
+                return;
+            };
+            used.extend(manifest.files.into_iter().map(|file| file.sha256));
+        }
+        let near = fs::read_dir(self.root.join(CONTENTS));
+        for near in near.into_iter().flatten().flatten() {
+            if !near.file_type().is_ok_and(|kind| kind.is_dir()) {
+                continue;
+            }
+            let inside = fs::read_dir(near.path());
+            for content in inside.into_iter().flatten().flatten() {
+                let name = content.file_name().to_string_lossy().into_owned();
+                if is_sum(&name) && !used.contains(&name) {
+                    (self.beat)("forget");
+                    let _ = files::remove(&content.path());
+                }
+            }
+            let _ = fs::remove_dir(near.path());
+        }
+    }
+
+    pub(super) fn forget_half_made(&self) {
+        let inside = fs::read_dir(&self.root).into_iter().flatten().flatten();
+        let half: Vec<PathBuf> = inside
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(MAKING))
+            .map(|entry| entry.path())
+            .collect();
+        if half.is_empty() {
+            return;
+        }
+        for folder in half {
+            let _ = files::remove_folder(&folder);
+        }
+        self.forget_unused();
+    }
+}

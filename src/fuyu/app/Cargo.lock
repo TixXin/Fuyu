@@ -273,7 +273,13 @@ name = "app-market"
 version = "0.1.0"
 dependencies = [
  "app-kernel",
+ "app-system-base",
  "flate2",
+ "jiff",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
 ]
