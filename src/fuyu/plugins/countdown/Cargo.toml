@@ -1,0 +1,71 @@
+[package]
+name = "countdown"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-plugin.workspace = true
+serde.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/countdown"
+title = { zh = "倒数日", en = "Day counter" }
+summary = { zh = "记着生日、纪念日和截止日，自动续上，收起条上一眼看到还剩几天", en = "Keeps track of birthdays, anniversaries and deadlines with automatic repeats and days left on the bar" }
+icon = "assets/icon.svg"
+categories = ["productivity", "utilities"]
+keywords = ["倒数日", "倒计时", "纪念日", "生日", "截止日", "还有几天", "countdown", "days until", "anniversary", "birthday", "deadline"]
+uses = ["db/v1", "fs/v1", "image/v1", "island/v1", "legacy/v1", "timer/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "倒数日", en = "Day counter" }, height = 420 },
+  { kind = "island.collapsed/v2", id = "bar", title = { zh = "倒数日", en = "Day counter" } },
+  { kind = "widget/v2", id = "card", title = { zh = "倒数日", en = "Day counter" }, sizes = ["s", "m"], settings = true },
+  { kind = "settings.page/v2", id = "manage", title = { zh = "管理日期", en = "Manage dates" } },
+]
+commands = [
+  { id = "open", title = { zh = "打开倒数日", en = "Open Day counter" }, opens_island = true, view = "main" },
+]
+settings = [
+  { key = "order", kind = "choice", title = { zh = "排序", en = "Order" }, default = "date", options = [
+    { value = "date", zh = "按日期", en = "By date" },
+    { value = "manual", zh = "手动", en = "Manual" },
+  ] },
+  { key = "pageRows", kind = "choice", title = { zh = "岛上显示几行", en = "Rows on the island page" }, default = 5, options = [
+    { value = 0, zh = "只有卡片", en = "Card only" },
+    { value = 3, zh = "3", en = "3" },
+    { value = 5, zh = "5", en = "5" },
+    { value = 10, zh = "10", en = "10" },
+  ] },
+  { key = "pastMode", kind = "choice", title = { zh = "已经过去的日期", en = "Dates that have passed" }, default = "elapsed", options = [
+    { value = "elapsed", zh = "已过 3 天", en = "3 days ago" },
+    { value = "hide", zh = "隐藏", en = "Hide" },
+    { value = "dim", zh = "变灰", en = "Dim" },
+  ] },
+  { key = "showDate", kind = "toggle", title = { zh = "在岛上显示日期", en = "Show the date on the island page" }, default = false },
+  { key = "remindOnDay", kind = "toggle", title = { zh = "当天提醒", en = "Remind me on the day" }, default = true },
+  { key = "remindAhead", kind = "toggle", title = { zh = "提前提醒", en = "Remind me in advance" }, default = false },
+  { key = "aheadDays", kind = "choice", title = { zh = "提前几天", en = "Days in advance" }, default = 1, options = [
+    { value = 1, zh = "1 天", en = "1 day" },
+    { value = 3, zh = "3 天", en = "3 days" },
+    { value = 7, zh = "7 天", en = "7 days" },
+  ] },
+  { key = "remindTime", kind = "time", title = { zh = "提醒时间", en = "Reminder time" }, help = { zh = "当天提醒和提前提醒弹出的时间，默认 09:00", en = "When on-the-day and advance reminders pop up (default 09:00)" }, default = "09:00" },
+  { key = "showInBar", kind = "toggle", title = { zh = "在收起条显示", en = "Show on the collapsed bar" }, default = true },
+  { key = "barTarget", kind = "choice", title = { zh = "显示哪一项", en = "Which date" }, default = "pinned", options = [
+    { value = "pinned", zh = "★ 置顶项", en = "The ★ date" },
+    { value = "nearest", zh = "最近的一项", en = "The nearest date" },
+  ] },
+  { key = "barStyle", kind = "choice", title = { zh = "收起条样式", en = "Bar style" }, default = "days", options = [
+    { value = "days", zh = "12天", en = "12d" },
+    { value = "icon", zh = "图标 + 12天", en = "Icon + 12d" },
+    { value = "title", zh = "名称 + 12天", en = "Name + 12d" },
+  ] },
+]
