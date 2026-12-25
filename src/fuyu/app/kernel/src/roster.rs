@@ -28,6 +28,8 @@ pub struct Entry {
     #[serde(default)]
     pub official: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub developer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub off: Option<Why>,
     #[serde(default)]
     pub since: u64,
@@ -109,8 +111,12 @@ impl Roster {
             .is_some_and(|entry| entry.off.is_none() && !self.paused.contains(id))
     }
 
+    pub fn dismiss(&mut self, id: &str) -> bool {
+        self.deputy.take_if(|deputy| deputy == id).is_some()
+    }
+
     pub fn turn_off(&mut self, id: &str, why: Why) -> bool {
-        self.deputy.take_if(|deputy| deputy == id);
+        self.dismiss(id);
         let entry = self.plugins.get_mut(id);
         entry.map(|entry| entry.off = Some(why)).is_some()
     }
@@ -140,7 +146,7 @@ impl Roster {
     }
 
     pub fn leave(&mut self, id: &str, falls_back: &dyn Fn(&str) -> bool) {
-        self.deputy.take_if(|deputy| deputy == id);
+        self.dismiss(id);
         for (thing, list) in &mut self.holders {
             if falls_back(thing) || list.first().is_none_or(|first| first != id) {
                 list.retain(|known| known != id);

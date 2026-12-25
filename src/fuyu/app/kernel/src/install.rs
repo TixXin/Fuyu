@@ -18,6 +18,7 @@ use crate::{
     package::Package,
     roster::{Entry, Why},
     shared::{Shared, UnitHandle},
+    source::Source,
     system::forget_all,
     unit::{Msg, Status, Unit},
 };
@@ -34,6 +35,8 @@ pub struct Snapshot {
     pub version: String,
     pub folder: String,
     pub at: u64,
+    #[serde(default)]
+    pub source: Option<Source>,
 }
 
 const GONE: &str = "Fuyu is closing";
@@ -196,19 +199,23 @@ impl Shared {
     pub async fn install(
         &self,
         from: PathBuf,
-        official: bool,
+        source: Source,
         patience: Patience,
     ) -> Result<Arc<str>, String> {
         let (package, name) = self.staged(from).await?;
         let id = Arc::clone(&package.id);
+        if let Err(refusal) = source.may_bring(&id) {
+            let _ = files::discard(&self.packages().join(&name), &self.trash());
+            return Err(refusal);
+        }
         let unit = self.unit(&id).ok_or(GONE)?;
         let _one_at_a_time = unit.gate.lock_owned().await;
         let name = name.to_string_lossy().replace('\\', "/");
         let result = if lock(&self.book).roster.plugins.contains_key(&*id) {
-            self.update(Arc::new(package), name.clone(), official, patience)
+            self.update(Arc::new(package), name.clone(), source, patience)
                 .await
         } else {
-            self.first(package, name.clone(), official)
+            self.first(package, name.clone(), source)
         };
         if result.is_err() {
             let _ = files::discard(&self.folder_of(&name), &self.trash());
@@ -217,20 +224,23 @@ impl Shared {
         result.map(|()| id)
     }
 
-    fn first(&self, package: Package, folder: String, official: bool) -> Result<(), String> {
+    fn first(&self, package: Package, folder: String, source: Source) -> Result<(), String> {
         let id = Arc::clone(&package.id);
-        let entry = Entry {
+        let mut entry = Entry {
             version: package.manifest.version.clone(),
             folder,
-            official,
+            official: false,
+            developer: None,
             off: None,
             since: files::now_ms(),
             updating: None,
             extra: Default::default(),
         };
+        entry.comes_from(Some(source));
         let mut book = lock(&self.book);
         let written = book.roster.change(|roster| {
             roster.plugins.insert(id.to_string(), entry);
+            roster.dismiss(&id);
             Self::joined(roster, &package);
         });
         written.map_err(described)?;
@@ -244,7 +254,7 @@ impl Shared {
         &self,
         new: Arc<Package>,
         folder: String,
-        official: bool,
+        source: Source,
         patience: Patience,
     ) -> Result<(), String> {
         let id = Arc::clone(&new.id);
@@ -256,7 +266,7 @@ impl Shared {
             Target {
                 package: new,
                 folder,
-                official: Some(official),
+                source: Some(source),
                 restore: None,
                 state,
             },
@@ -327,6 +337,7 @@ impl Shared {
         let entry = entry.ok_or_else(|| format!("{id} is not installed"))?;
         let snapshot = Snapshot {
             name: files::unused_name(),
+            source: Some(entry.source()),
             version: entry.version,
             folder: entry.folder,
             at: files::now_ms(),
@@ -429,8 +440,8 @@ impl Shared {
                         .await
                         .unwrap_or(false)
                 {
-                    if let Some((entry, package)) = old {
-                        self.uncommit(id, entry, package);
+                    if let Some(old) = old {
+                        self.uncommit(id, old);
                     }
                     return Err(self
                         .give_up(
@@ -518,34 +529,38 @@ impl Shared {
         &self,
         id: &Arc<str>,
         target: &Target,
-    ) -> Result<Option<(Entry, Arc<Package>)>, String> {
+    ) -> Result<Option<Before>, String> {
         let mut book = lock(&self.book);
-        let old = book
-            .roster
-            .plugins
-            .get(&**id)
-            .cloned()
-            .zip(book.packages.get(id).cloned());
+        let old = book.roster.plugins.get(&**id).cloned();
+        let old = old.zip(book.packages.get(id).cloned());
         let written = book.roster.change(|roster| {
+            let mut same = false;
             if let Some(entry) = roster.plugins.get_mut(&**id) {
                 entry.version.clone_from(&target.package.manifest.version);
                 entry.folder.clone_from(&target.folder);
-                entry.official = target.official.unwrap_or(entry.official);
+                same = entry.comes_from(target.source.clone());
             }
             Self::joined(roster, &target.package);
+            !same && roster.dismiss(id)
         });
-        written.map_err(described)?;
+        let dismissed = written.map_err(described)?;
         book.packages
             .insert(Arc::clone(id), Arc::clone(&target.package));
-        Ok(old)
+        Ok(old.map(|(entry, package)| Before {
+            entry,
+            package,
+            dismissed,
+        }))
     }
 
-    fn uncommit(&self, id: &Arc<str>, entry: Entry, package: Arc<Package>) {
+    fn uncommit(&self, id: &Arc<str>, old: Before) {
         let mut book = lock(&self.book);
-        let written = book
-            .roster
-            .change(|roster| roster.plugins.insert(id.to_string(), entry));
-        book.packages.insert(Arc::clone(id), package);
+        let again = old.dismissed && book.roster.deputy().is_none();
+        let written = book.roster.change(|roster| {
+            roster.plugins.insert(id.to_string(), old.entry);
+            again && roster.choose_deputy(Some(id))
+        });
+        book.packages.insert(Arc::clone(id), old.package);
         drop(book);
         if let Err(error) = written {
             self.trouble(Some(id), described(error));
@@ -582,7 +597,7 @@ impl Shared {
         let target = Target {
             package,
             folder: chosen.folder,
-            official: None,
+            source: chosen.source,
             restore: Some(chosen.name),
             state,
         };
@@ -736,6 +751,7 @@ impl Shared {
                                 entry.version = before.version;
                                 entry.folder = before.folder;
                                 entry.updating = None;
+                                entry.comes_from(before.source);
                             }
                         });
                     }
@@ -767,7 +783,13 @@ impl Shared {
 struct Target {
     package: Arc<Package>,
     folder: String,
-    official: Option<bool>,
+    source: Option<Source>,
     restore: Option<String>,
     state: Option<Box<RawValue>>,
+}
+
+struct Before {
+    entry: Entry,
+    package: Arc<Package>,
+    dismissed: bool,
 }

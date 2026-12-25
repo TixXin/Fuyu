@@ -348,7 +348,7 @@ impl Engine {
             let (kernel, teller, folder) = (Arc::clone(&self.kernel), self.teller.clone(), PathBuf::from(folder));
             runtime.spawn(async move {
                 let named = Package::read(&folder).map(|package| package.id);
-                match kernel.install(folder.clone(), false, Patience::User).await {
+                match kernel.develop(folder.clone()).await {
                     Ok(id) => teller.built(&id, None),
                     Err(error) => {
                         log::warn!("{} was not installed: {error}", folder.display());

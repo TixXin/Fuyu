@@ -6,6 +6,7 @@ fn entry(version: &str) -> Entry {
         version: version.into(),
         folder: format!("x/{version}"),
         official: false,
+        developer: None,
         off: None,
         since: 0,
         updating: None,

@@ -1,0 +1,55 @@
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use crate::roster::Entry;
+
+const OURS: &str = "@fuyu/";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Source {
+    Official,
+    Developer(String),
+    File,
+}
+
+impl Source {
+    pub fn developer(folder: &Path) -> Self {
+        Self::Developer(folder.display().to_string())
+    }
+
+    pub fn may_bring(&self, id: &str) -> Result<(), String> {
+        if *self == Self::File && id.starts_with(OURS) {
+            return Err(format!(
+                "names that begin with {OURS} are only for official plugins, and this package is not known to be one"
+            ));
+        }
+        Ok(())
+    }
+
+    fn vouches_for(&self, other: &Self) -> bool {
+        *self != Self::File && self == other
+    }
+}
+
+impl Entry {
+    pub fn source(&self) -> Source {
+        match (&self.developer, self.official) {
+            (Some(folder), _) => Source::Developer(folder.clone()),
+            (None, true) => Source::Official,
+            (None, false) => Source::File,
+        }
+    }
+
+    pub fn comes_from(&mut self, now: Option<Source>) -> bool {
+        let Some(now) = now else { return false };
+        let same = now.vouches_for(&self.source());
+        self.official = now == Source::Official;
+        self.developer = match now {
+            Source::Developer(folder) => Some(folder),
+            Source::Official | Source::File => None,
+        };
+        same
+    }
+}

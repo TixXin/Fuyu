@@ -23,6 +23,7 @@ mod redact;
 mod roster;
 mod runner;
 mod shared;
+mod source;
 mod store;
 mod system;
 mod tapes;
@@ -51,6 +52,7 @@ pub use roster::{Holder, Why};
 pub use runner::{
     BATCH_LIMIT, Crowded, Ending, Fault, Hears, Launch, Launching, Refusal, Runner, Running,
 };
+pub use source::Source;
 pub use system::{Ctx, Provided};
 pub use trail::{Did, Trace, Trail};
 pub use unit::Status;

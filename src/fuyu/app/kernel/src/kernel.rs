@@ -37,6 +37,7 @@ use crate::{
     roster::{Holder, Roster, Why},
     runner::Runner,
     shared::{Book, Shared},
+    source::Source,
     store::Store,
     system::{Ctx, Systems},
     trail::{Trace, Trail},
@@ -370,7 +371,14 @@ impl Kernel {
         official: bool,
         patience: Patience,
     ) -> Result<Arc<str>, String> {
-        self.steadily(move |shared| async move { shared.install(folder, official, patience).await })
+        let source = if official { Source::Official } else { Source::File };
+        self.steadily(move |shared| async move { shared.install(folder, source, patience).await })
+            .await
+    }
+
+    pub async fn develop(&self, folder: PathBuf) -> Result<Arc<str>, String> {
+        let source = Source::developer(&folder);
+        self.steadily(move |shared| async move { shared.install(folder, source, Patience::User).await })
             .await
     }
 

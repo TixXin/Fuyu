@@ -372,7 +372,7 @@ impl World {
     pub async fn install(&self, id: &str, script: &str, more: &str) {
         let folder = self.package(id, "1.0.0", script, more);
         self.kernel
-            .install(folder, false, Patience::User)
+            .install(folder, id.starts_with("@fuyu/"), Patience::User)
             .await
             .unwrap();
     }

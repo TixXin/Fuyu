@@ -64,6 +64,7 @@ words! {
     SeeLog: "原因写在日志里。", "The reason is in the log.";
     Damaged: "它不是插件，或者坏了。", "It is not a plugin, or it is damaged.";
     TooLarge: "它太大了。", "It is too large.";
+    OfficialName: "它用了官方插件的名字，但认不出是官方出的。", "It uses the name of an official plugin but is not known to be one.";
     HasProgram: "里面夹着可以直接运行的程序。", "There is a program inside it.";
     Unreadable: "文件打不开。", "The file cannot be opened.";
     Safe: "安全模式：插件都停着", "Safe mode: plugins are off";
