@@ -52,11 +52,13 @@
 - [x] WorkBuddy 已用积分与套餐快照：本地 `.jsonl` 去重与分段读（含 >4 MB 文件）、`account-snapshot.json` 套餐识别（`workbuddy_aggregates_local_credits_plan_and_handles_large_files`）
 - [x] 窗口重置订阅（铃铛）：页头菜单订阅、跨重启保留、重置后 15 秒提醒、区分已确认与预计、超过 24 小时作废（`window_reset_bell_subscribes_persists_and_alerts_confirmed_or_estimated`）
 - [x] 官网重置订阅：多来源去重、首次基线静默、7 天新鲜窗、60/30 分钟预告、72/24/1 小时到期、疑似前缀、只开安全 `https://` 链接、失败退避与手动 60 秒下限（`official_reset_feed_dedups_silences_baseline_and_fires_preview_and_expiry_once`、`official_reset_feed_only_opens_safe_https_urls_and_handles_backoff`）
+- [x] 旧版填过的 GLM、Kimi 和 OpenRouter、New API、Sub2API 的登录搬过来一次，合在一起存的先拆开，搬到的账户打开开关（`tests/plans.rs`、`tests/relays.rs` 的 `an_old_relay_login_is_taken_apart_before_anything_is_sent`、`old_keys_are_asked_for_only_once`）
+- [x] 中转密钥跟着填它时的地址走
 
 ## 还没做
 
 - [ ] 浮屿状态栏快照这一个本地来源（接管状态栏归代理插件）
-- [ ] Mac 钥匙串里的 Claude 登录（`askAnthropic`），等能不弹框地读别家条目
+- [ ] Mac 钥匙串里的 Claude 登录（`askAnthropic`），等能不弹框地读别家条目；现在装了 `claude` 命令行就改由它查，没装时页面说明
 - [ ] 桌面小组件（缺：新版主程序还没有放到桌面上的组件位置）
 - [ ] 桌面小组件
 - [ ] 浮屿的全局网络代理设置：主程序还没接到网络层，现在只看插件里填的、`HTTPS_PROXY` 和系统代理

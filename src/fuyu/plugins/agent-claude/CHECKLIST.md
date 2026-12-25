@@ -160,3 +160,4 @@
 
 - [x] 页上有开关，默认开；关掉后这次和以后的请求马上交回终端，钩子一个字不改
 - [x] 旧版里这个开关没开过的人，搬过来是关的；旧数据读不出也按关
+- [x] 旧版里选过的配置文件夹搬过来一次；`CLAUDE_CONFIG_DIR` 写了多个时用第一个完整路径（`tests/hooks.rs` 的 `the_folder_chosen_in_the_old_fuyu_is_taken_over`、`only_the_first_whole_folder_of_a_listed_claude_config_dir_is_used`）
