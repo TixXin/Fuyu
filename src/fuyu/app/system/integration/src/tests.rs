@@ -423,3 +423,45 @@ fn the_contract_reaches_the_shell() {
             .is("bad-params")
     );
 }
+
+struct Slow(Arc<Mutex<Vec<std::thread::ThreadId>>>);
+
+impl Slow {
+    fn note(&self) -> Result<()> {
+        self.0.lock().unwrap().push(std::thread::current().id());
+        Ok(())
+    }
+}
+
+impl Launcher for Slow {
+    fn launch(&self, _: &Target) -> Result<()> {
+        self.note()
+    }
+
+    fn reveal(&self, _: &[Folder]) -> Result<()> {
+        self.note()
+    }
+}
+
+#[test]
+fn a_slow_system_does_not_hold_the_thread_that_asks() {
+    use fuyu_system_base::Caller;
+    use fuyu_system_integration::shell::{Open, Reveal, ShellIntegration};
+
+    let dir = TestDir::new("shell-slow");
+    fs::create_dir_all(dir.path()).unwrap();
+    let worked = Arc::new(Mutex::default());
+    let service = ShellService(Shell::new(Setup {
+        data_dir: dir.path().to_owned(),
+        launcher: Arc::new(Slow(Arc::clone(&worked))),
+        trace: silent(),
+        osd: None,
+    }));
+    let target = "https://example.com".into();
+    wait(service.open(Caller::default(), Open { target })).unwrap();
+    let paths = vec![to_slash(dir.path())];
+    wait(service.reveal(Caller::default(), Reveal { paths })).unwrap();
+    let worked = worked.lock().unwrap();
+    assert_eq!(worked.len(), 2);
+    assert!(!worked.contains(&std::thread::current().id()));
+}
