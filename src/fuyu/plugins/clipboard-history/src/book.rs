@@ -247,8 +247,12 @@ impl Book {
                 let mut item = self.items.remove(at);
                 item.copied_at = now;
                 item.from_sync = false;
-                if let Incoming::Image { image, .. } = incoming {
-                    item.image = Some(image);
+                match incoming {
+                    Incoming::Image { image, .. } => item.image = Some(image),
+                    Incoming::Files { .. } => {
+                        self.writes.files.extend(item.image.take().map(|image| image.thumbnail_path));
+                    }
+                    Incoming::Text { .. } => {}
                 }
                 item
             }
@@ -301,6 +305,17 @@ impl Book {
         self.items.insert(0, item);
         self.expire(now);
         Some(recorded)
+    }
+
+    pub fn show_file(&mut self, id: &str, copied_at: i64, image: Image) {
+        let there = |item: &&mut Item| item.id == id && item.copied_at == copied_at && item.kind == Kind::Files;
+        match self.items.iter_mut().find(there) {
+            Some(item) => {
+                item.image = Some(image);
+                self.touch(id);
+            }
+            None => self.writes.files.push(image.thumbnail_path),
+        }
     }
 
     pub fn note_copied(&mut self, id: &str, now: i64) {

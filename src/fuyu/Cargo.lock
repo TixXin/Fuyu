@@ -147,6 +147,7 @@ dependencies = [
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-data",
+ "fuyu-system-image",
  "fuyu-system-input",
  "fuyu-system-legacy",
  "serde",

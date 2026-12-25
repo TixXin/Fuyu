@@ -79,6 +79,9 @@ fn contents(item: &Item, limit: usize, env: &Env) -> Vec<Node> {
             blocks.push(text(words).into());
         }
         Kind::Files => {
+            if let Some(shown) = picture(item, &title(item, env)) {
+                blocks.push(shown.contain().tallest(PICTURE_TALLEST).into());
+            }
             let paths = item.files.clone().unwrap_or_default();
             let rows = paths.iter().map(|path| row_item(path.as_str(), path.as_str()));
             blocks.push(List::of("files", rows).name(env.t("detail.files")).into());

@@ -128,7 +128,7 @@ impl Item {
             note: if self.masked { String::new() } else { self.note.clone() },
             tags: if self.masked { Vec::new() } else { self.tags.clone() },
             source: self.source.as_ref().map(|source| source.name.clone()).filter(|name| !name.is_empty()),
-            picture: self.image.as_ref().map(|image| Picture {
+            picture: self.image.as_ref().filter(|_| self.kind == Kind::Image).map(|image| Picture {
                 width: image.width,
                 height: image.height,
                 byte_size: image.byte_size,

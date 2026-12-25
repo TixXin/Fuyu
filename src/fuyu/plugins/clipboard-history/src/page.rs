@@ -101,7 +101,7 @@ pub fn title(item: &Item, env: &Env) -> String {
 
 pub fn picture(item: &Item, name: &str) -> Option<Image> {
     let hidden = item.masked || item.private || item.missing;
-    let held = item.image.as_ref().filter(|_| item.kind == Kind::Image && !hidden)?;
+    let held = item.image.as_ref().filter(|_| item.kind != Kind::Text && !hidden)?;
     let inside = |path: &&String| !path.is_empty() && !path.starts_with(['/', '\\']) && !path.contains(':');
     let path = [&held.thumbnail_path, &held.original_path].into_iter().find(inside)?;
     Some(image(format!("data:{path}"), name))

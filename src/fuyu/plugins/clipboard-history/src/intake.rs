@@ -13,6 +13,7 @@ use crate::rules::Rules;
 
 pub const IMAGE_FOLDER: &str = "images";
 pub const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
+const SCREENSHOTS: &str = "@fuyu/screenshot";
 
 pub fn hex(digest: Sha256) -> String {
     digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
@@ -131,10 +132,17 @@ async fn image(id: u64, blob: &dyn Blob, fs: &dyn Fs) -> Result<Option<Incoming>
     Ok(Some(Incoming::Image { hash, image }))
 }
 
-async fn read(content: &Content, rules: &Rules, blob: &dyn Blob, fs: &dyn Fs) -> Result<Option<Incoming>, Failure> {
-    if !content.files.is_empty() {
+async fn read(
+    content: &Content,
+    screenshot: bool,
+    rules: &Rules,
+    blob: &dyn Blob,
+    fs: &dyn Fs,
+) -> Result<Option<Incoming>, Failure> {
+    let as_picture = screenshot && rules.images && content.files.len() == 1 && content.image.is_some();
+    if rules.files && !content.files.is_empty() && !as_picture {
         let paths = content.files.clone();
-        return Ok(rules.files.then(|| Incoming::Files { hash: files_hash(&paths), paths }));
+        return Ok(Some(Incoming::Files { hash: files_hash(&paths), paths }));
     }
     let limit = rules.text_bytes();
     if let Some(data) = &content.text
@@ -196,6 +204,7 @@ pub struct Services {
 
 pub async fn take(change: Change, rules: Rules, services: Services) -> Result<Option<Incoming>, Failure> {
     let Services { clipboard, blob, fs } = services;
+    let screenshot = change.written_by.as_deref() == Some(SCREENSHOTS);
     let mut content = change.content;
     let mut lost = None;
     if change.missing.iter().any(|kind| wanted(*kind, &rules)) {
@@ -214,7 +223,7 @@ pub async fn take(change: Change, rules: Rules, services: Services) -> Result<Op
             }
         }
     }
-    let found = read(&content, &rules, &*blob, &*fs).await;
+    let found = read(&content, screenshot, &rules, &*blob, &*fs).await;
     release(&content, &*blob).await;
     match (found, lost) {
         (Ok(None), Some(failure)) => Err(failure),

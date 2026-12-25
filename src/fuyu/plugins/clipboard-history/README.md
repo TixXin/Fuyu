@@ -14,7 +14,7 @@
 
 ## 数据
 
-数据目录里的 `clipboard-history.db`：条目在 `items`（一条一行 JSON，字段名和旧版一样，认不出的字段原样保留），超过 16 KB 的全文和全部 HTML 在 `texts`。图片原图在 `images/<PNG 的 SHA-256>.png`。
+数据目录里的 `clipboard-history.db`：条目在 `items`（一条一行 JSON，字段名和旧版一样，认不出的字段原样保留），超过 16 KB 的全文和全部 HTML 在 `texts`。图片原图在 `images/<PNG 的 SHA-256>.png`；复制的图片文件只留一张小图，在 `images/<条目的 hash>-<复制时间>.png`。
 
 搜索只看得到长文字的前 16 KB。「不限」长度实际最多 8 MB。
 

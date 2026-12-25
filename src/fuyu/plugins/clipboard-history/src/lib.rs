@@ -14,6 +14,7 @@ pub mod search;
 pub mod secrets;
 pub mod serve;
 pub mod store;
+mod thumbs;
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -26,12 +27,13 @@ use fuyu_system_base::blob::BlobV1;
 use fuyu_system_base::timer::{After, At, Due, TimerV1, retry_after};
 use fuyu_system_data::db::DbV1;
 use fuyu_system_data::fs::{Fs, FsV1, Stat, State};
+use fuyu_system_image::image::ImageV1;
 use fuyu_system_input::clipboard::{Change, ClipboardV1, Content, Watch};
 use fuyu_system_input::paste::PasteV1;
 use serde::{Deserialize, Serialize};
 
 use crate::book::{Incoming, Shared, UNDO_MS, lock};
-use crate::item::Source;
+use crate::item::{Image, Source};
 use crate::paste::{Ask, Put, put};
 use crate::rules::Rules;
 use crate::serve::{Form, Server, Services, copy_out, whole};
@@ -104,6 +106,10 @@ pub struct History {
     #[serde(skip)]
     armed: Option<i64>,
     #[serde(skip)]
+    shrinking: bool,
+    #[serde(skip)]
+    tried: Vec<(String, i64)>,
+    #[serde(skip)]
     looking: Option<Look>,
     #[serde(skip)]
     picking: Option<Run>,
@@ -164,6 +170,8 @@ pub enum Act {
     Wrote(Result<(), Failure>),
     #[serde(skip)]
     Checked(Vec<(String, bool)>),
+    #[serde(skip)]
+    Shrunk(String, i64, Result<Option<Image>, Failure>),
     #[serde(skip)]
     Touched,
 }
@@ -336,6 +344,7 @@ impl History {
                     cx.publish(HistoryV1::recorded(), &recorded);
                     self.settle(cx);
                     self.open(cx);
+                    self.shrink(cx);
                 }
             }
             Ok(None) => self.done_with(taken.seq),
@@ -557,6 +566,33 @@ impl History {
         self.settle(cx);
     }
 
+    fn shrink(&mut self, cx: &mut Cx<Act>) {
+        if self.shrinking {
+            return;
+        }
+        let next = {
+            let book = lock(&self.book);
+            self.tried.retain(|(id, _)| book.find(id).is_some());
+            thumbs::next(&book, &self.tried).filter(|_| book.loaded)
+        };
+        if let Some(wanted) = next {
+            self.shrinking = true;
+            let (id, copied_at) = (wanted.id.clone(), wanted.copied_at);
+            let make = thumbs::make(cx.service::<ImageV1>(), cx.service::<FsV1>(), wanted);
+            cx.run(make, move |made| Act::Shrunk(id, copied_at, made));
+        }
+    }
+
+    fn shrunk(&mut self, id: &str, copied_at: i64, made: Result<Option<Image>, Failure>, cx: &mut Cx<Act>) {
+        self.shrinking = false;
+        self.tried.push((id.to_owned(), copied_at));
+        if let Ok(Some(image)) = made {
+            lock(&self.book).show_file(id, copied_at, image);
+            self.save(cx);
+        }
+        self.shrink(cx);
+    }
+
     fn remove(&mut self, id: String, cx: &mut Cx<Act>) {
         let at = now(cx);
         if lock(&self.book).remove(std::slice::from_ref(&id), at) == 0 {
@@ -688,6 +724,7 @@ impl Plugin for History {
                     }
                 }
             }
+            Act::Shrunk(id, copied_at, made) => self.shrunk(&id, copied_at, made, cx),
             Act::Touched => self.settle(cx),
         }
     }
@@ -723,6 +760,7 @@ impl Plugin for History {
         if !files.is_empty() {
             cx.run(missing_files(cx.service::<FsV1>(), files), Act::Checked);
         }
+        self.shrink(cx);
     }
 
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {
