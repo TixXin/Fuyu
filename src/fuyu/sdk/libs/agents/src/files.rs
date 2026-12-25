@@ -25,7 +25,9 @@ pub enum Found {
 
 /// `name` in the configuration folder: the chosen one, else the environment's, else `dir` in the home.
 pub fn config_file(configured: &str, from_env: &str, home: &str, dir: &str, name: &str) -> String {
-    let folder = [configured, from_env].into_iter().find(|folder| !folder.trim().is_empty());
+    let absolute = from_env.starts_with(['/', '\\']) || from_env.get(1..3).is_some_and(|colon| colon == ":/" || colon == ":\\");
+    let reported = if absolute { from_env } else { "" };
+    let folder = [configured, reported].into_iter().find(|folder| !folder.trim().is_empty());
     let folder = match folder {
         Some(folder) => folder.replace('\\', "/"),
         None => format!("{}/{dir}", home.replace('\\', "/").trim_end_matches('/')),
