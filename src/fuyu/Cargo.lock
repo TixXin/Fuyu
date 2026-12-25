@@ -115,6 +115,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "bookmarks"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-island",
+ "fuyu-contracts-search",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-input",
+ "fuyu-system-integration",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "calendar"
 version = "0.1.0"
 dependencies = [
