@@ -1,0 +1,35 @@
+{
+  "enabled": true,
+  "channel": "ccConnect",
+  "server": "  https://bark.example.com/  ",
+  "awayMinutes": 2,
+  "titleOnly": true,
+  "events": {
+    "waiting": true,
+    "completed": false,
+    "failed": true,
+    "quotaLow": true,
+    "quotaReset": false,
+    "officialReset": true
+  },
+  "mutedHosts": ["lab-box", "lab-box"],
+  "ccConnect": {
+    "": {
+      "chats": [
+        { "project": "pc", "key": "telegram:100:200", "agent": "claudecode" },
+        { "project": "cx", "key": "discord:300:400", "agent": "codex" }
+      ],
+      "viaLocal": false
+    },
+    "dev-srv": {
+      "chats": [
+        { "project": "srv", "key": "feishu:500:600", "agent": "claudecode" }
+      ],
+      "viaLocal": false
+    },
+    "nas": {
+      "chats": [],
+      "viaLocal": true
+    }
+  }
+}
