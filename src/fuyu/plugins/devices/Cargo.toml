@@ -1,0 +1,39 @@
+[package]
+name = "devices"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-machine.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/devices"
+title = { zh = "设备和电量", en = "Devices & Battery" }
+summary = { zh = "充电器插拔时在岛上提示，查看电源状态与导入的电池曲线，后续接入外设和系统电量", en = "Island alerts for charger events, power status and imported battery curve, ready for peripheral and laptop battery capabilities" }
+icon = "assets/icon.svg"
+categories = ["system"]
+keywords = ["devices", "battery", "bluetooth", "headphones", "mouse", "keyboard", "power", "charger", "logitech", "设备", "电量", "电池", "蓝牙", "耳机", "鼠标", "键盘", "充电"]
+uses = ["power/v1", "timer/v1", "legacy/v1"]
+
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "设备和电量", en = "Devices & Battery" }, height = 360 },
+  { kind = "island.banner/v2", id = "alert", title = { zh = "设备插拔提示", en = "Device alerts" } },
+]
+
+settings = [
+  { key = "deviceAlerts", kind = "toggle", title = { zh = "设备插拔提示", en = "Device alerts on the island" }, default = true, help = { zh = "充电器插拔时在岛上提示 3 秒；后续接入音频输出与外设能力后也将提示耳机与键鼠。", en = "Show a 3-second alert on the island when the charger is plugged in or unplugged; headphones and peripherals will follow once system device capabilities are wired." } },
+]
