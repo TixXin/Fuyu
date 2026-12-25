@@ -216,6 +216,11 @@ async fn a_plugin_that_will_not_stop_is_cut_after_two_seconds() {
     });
     world.install("@a/stubborn", "stubborn", "").await;
     world.up("@a/stubborn").await;
+    world.fakes.script("quiet", quiet);
+    for prompt in ["@a/first", "@z/last"] {
+        world.install(prompt, "quiet", "").await;
+        world.up(prompt).await;
+    }
     let closing = world.again().await;
     closing.up("@a/stubborn").await;
     let line =

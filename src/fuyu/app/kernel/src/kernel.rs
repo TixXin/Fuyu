@@ -306,10 +306,9 @@ impl Kernel {
             .await
             .is_err()
         {
-            for (id, rested) in &mut resting {
-                if matches!(rested.try_recv(), Err(TryRecvError::Empty)) {
-                    self.0.trouble(Some(id), slow("its stop"));
-                }
+            resting.retain_mut(|(_, rested)| matches!(rested.try_recv(), Err(TryRecvError::Empty)));
+            for (id, _) in &resting {
+                self.0.trouble(Some(id), slow("its stop"));
             }
             let _ = tokio::time::timeout(self.0.limits.stop, all_of(&mut resting)).await;
         }
