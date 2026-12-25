@@ -1,6 +1,7 @@
 use std::{
     fs,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, mpsc},
+    thread,
     time::{Duration, Instant},
 };
 
@@ -8,6 +9,7 @@ use app_system_base::{
     Code,
     flow::{Flow, Heard, begin},
     oneshot::wait,
+    path::to_slash,
     test_dir::TestDir,
     trace::{What, silent},
 };
@@ -549,4 +551,92 @@ fn a_database_that_is_a_link_is_an_invalid_request() {
         None,
     );
     assert_eq!(connection::sql_error(error).code, Code::Invalid);
+}
+
+struct Locked {
+    db: Db,
+    dir: TestDir,
+    holder: rusqlite::Connection,
+    path: String,
+    asked: mpsc::Receiver<()>,
+}
+
+fn locked(name: &str) -> Locked {
+    let dir = TestDir::new(name);
+    let root = dir.join("data");
+    let (tell, asked) = mpsc::channel();
+    let data = move |owner: &str| {
+        if owner != "a" {
+            let _ = tell.send(());
+        }
+        root.join(owner)
+    };
+    let path = dir.join("other.db");
+    let holder = rusqlite::Connection::open(&path).unwrap();
+    holder
+        .execute_batch("CREATE TABLE t(x); BEGIN EXCLUSIVE;")
+        .unwrap();
+    Locked {
+        db: Db::new(Arc::new(data), silent()),
+        path: to_slash(&path),
+        holder,
+        dir,
+        asked,
+    }
+}
+
+fn opening(locked: &Locked, owner: &'static str) -> thread::JoinHandle<Result<super::Opened>> {
+    let (db, path) = (locked.db.clone(), locked.path.clone());
+    let opening = thread::spawn(move || {
+        let open = Open {
+            path,
+            ..Open::default()
+        };
+        db.open(owner, &open)
+    });
+    locked.asked.recv().unwrap();
+    thread::sleep(Duration::from_millis(200));
+    opening
+}
+
+#[test]
+fn a_database_another_program_locks_does_not_hold_up_the_others() {
+    let locked = locked("db-locked");
+    let path = to_slash(&locked.dir.join("mine.db"));
+    let mine = Open {
+        path,
+        ..Open::default()
+    };
+    let mine = locked.db.open("a", &mine).unwrap().db;
+    let opening = opening(&locked, "slow");
+    let made = statement("CREATE TABLE t(x)", Vec::new());
+    wait(locked.db.execute("a", mine, made)).unwrap();
+    assert!(!opening.is_finished(), "it waited for the locked one");
+    locked.holder.execute_batch("COMMIT").unwrap();
+    let opened = opening.join().unwrap().unwrap();
+    let read = statement("SELECT x FROM t", Vec::new());
+    wait(locked.db.execute("slow", opened.db, read)).unwrap();
+}
+
+#[test]
+fn a_plugin_that_goes_away_while_it_opens_a_database_leaves_nothing_open() {
+    let locked = locked("db-gone");
+    let opening = opening(&locked, "slow");
+    locked.db.release("slow");
+    assert!(!opening.is_finished(), "it waited for the locked one");
+    locked.holder.execute_batch("COMMIT").unwrap();
+    assert_eq!(opening.join().unwrap().unwrap_err().code, Code::Gone);
+    assert!(locked.db.inner.lock().handles.is_empty());
+}
+
+#[test]
+fn a_plugin_that_goes_away_while_it_waits_for_another_one_leaves_nothing_open() {
+    let locked = locked("db-gone-waiting");
+    let first = opening(&locked, "slow");
+    let second = opening(&locked, "later");
+    locked.db.release("later");
+    locked.holder.execute_batch("COMMIT").unwrap();
+    first.join().unwrap().unwrap();
+    assert_eq!(second.join().unwrap().unwrap_err().code, Code::Gone);
+    assert_eq!(locked.db.inner.lock().handles.len(), 1);
 }

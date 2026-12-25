@@ -73,12 +73,37 @@ struct Table {
     handles: HashMap<u64, Handle>,
     files: HashMap<Place, (u64, Weak<File>)>,
     watchers: HashMap<u64, (u64, Arc<Out<Changed>>)>,
+    releases: HashMap<String, u64>,
 }
+
+impl Table {
+    fn room(&self, owner: &str) -> Result<()> {
+        let held = self.handles.values().filter(|held| held.owner == owner);
+        if held.count() >= MAX_OPEN {
+            return Err(Error::busy(format!(
+                "a plugin can hold {MAX_OPEN} databases open"
+            )));
+        }
+        Ok(())
+    }
+
+    fn released(&self, owner: &str) -> u64 {
+        self.releases.get(owner).copied().unwrap_or_default()
+    }
+
+    fn shared(&self, place: Option<&Place>) -> Option<(u64, Arc<File>)> {
+        let (key, file) = self.files.get(place?)?;
+        Some((*key, file.upgrade()?))
+    }
+}
+
+type Turns = HashMap<Place, Weak<Mutex<()>>>;
 
 struct Inner {
     data_dir: DataDir,
     trace: Tracer,
     table: Mutex<Table>,
+    opening: Mutex<Turns>,
     next: AtomicU64,
 }
 
@@ -93,6 +118,7 @@ impl Db {
             data_dir,
             trace,
             table: Mutex::default(),
+            opening: Mutex::default(),
             next: AtomicU64::new(1),
         };
         Self {
@@ -101,35 +127,33 @@ impl Db {
     }
 
     pub fn open(&self, owner: &str, open: &Open) -> Result<Opened> {
+        let released = self.inner.lock().released(owner);
         let place = self.resolve(owner, open)?;
-        let mut table = self.inner.lock();
-        if table
-            .handles
-            .values()
-            .filter(|handle| handle.owner == owner)
-            .count()
-            >= MAX_OPEN
-        {
-            return Err(Error::busy(format!(
-                "a plugin can hold {MAX_OPEN} databases open"
-            )));
-        }
-        let shared = place.as_ref().and_then(|place| {
-            let (key, file) = table.files.get(place)?;
-            Some((*key, file.upgrade()?))
-        });
+        let turn = place.as_ref().map(|place| self.inner.turn(place));
+        let _one_at_a_time = turn
+            .as_ref()
+            .map(|turn| turn.lock().unwrap_or_else(PoisonError::into_inner));
+        let shared = {
+            let table = self.inner.lock();
+            table.room(owner)?;
+            table.shared(place.as_ref())
+        };
         let (key, file, set_aside) = match shared {
             Some((key, file)) => (key, file, None),
             None => {
                 let key = self.inner.next.fetch_add(1, Ordering::SeqCst);
                 let (file, set_aside) = self.start(key, place.as_ref(), open.reset_if_damaged)?;
-                let file = Arc::new(file);
-                if let Some(place) = place {
-                    table.files.insert(place, (key, Arc::downgrade(&file)));
-                }
-                (key, file, set_aside)
+                (key, Arc::new(file), set_aside)
             }
         };
+        let mut table = self.inner.lock();
+        table.room(owner)?;
+        if table.released(owner) != released {
+            return Err(Error::gone("the plugin went away"));
+        }
+        if let Some(place) = place {
+            table.files.insert(place, (key, Arc::downgrade(&file)));
+        }
         let db = self.inner.next.fetch_add(1, Ordering::SeqCst);
         table.handles.insert(
             db,
@@ -159,6 +183,7 @@ impl Db {
     pub fn release(&self, owner: &str) {
         let gone: Vec<Handle> = {
             let mut table = self.inner.lock();
+            *table.releases.entry(owner.to_owned()).or_default() += 1;
             let ids: Vec<u64> = table
                 .handles
                 .iter()
@@ -384,6 +409,17 @@ fn create(folder: &Path) -> Result<()> {
 impl Inner {
     fn lock(&self) -> MutexGuard<'_, Table> {
         self.table.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn turn(&self, place: &Place) -> Arc<Mutex<()>> {
+        let mut opening = self.opening.lock().unwrap_or_else(PoisonError::into_inner);
+        opening.retain(|_, turn| turn.strong_count() > 0);
+        if let Some(turn) = opening.get(place).and_then(Weak::upgrade) {
+            return turn;
+        }
+        let turn = Arc::default();
+        opening.insert(place.clone(), Arc::downgrade(&turn));
+        turn
     }
 
     fn find<'a>(&self, table: &'a Table, owner: &str, db: u64) -> Result<&'a Handle> {
