@@ -538,3 +538,15 @@ fn a_file_swapped_between_the_check_and_the_open_is_not_used() {
     assert_eq!(fs::read(&victim).unwrap(), before);
     assert!(!outside.join("notes.db-wal").exists());
 }
+
+#[test]
+fn a_database_that_is_a_link_is_an_invalid_request() {
+    let error = rusqlite::Error::SqliteFailure(
+        rusqlite::ffi::Error {
+            code: rusqlite::ErrorCode::CannotOpen,
+            extended_code: rusqlite::ffi::SQLITE_CANTOPEN_SYMLINK,
+        },
+        None,
+    );
+    assert_eq!(connection::sql_error(error).code, Code::Invalid);
+}

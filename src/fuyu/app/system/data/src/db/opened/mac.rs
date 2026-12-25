@@ -1,4 +1,4 @@
-use app_system_base::{Code, files, test_dir::TestDir};
+use app_system_base::{files, test_dir::TestDir};
 
 use super::confirm;
 use crate::db::connection;
@@ -35,16 +35,4 @@ fn busy_timeout_recovers_after_another_connection_releases_exclusive_lock() {
         .unwrap();
     release.join().unwrap();
     assert_eq!(done.changes, 1);
-}
-
-#[test]
-fn sqlite_symlink_error_maps_to_invalid() {
-    let error = rusqlite::Error::SqliteFailure(
-        rusqlite::ffi::Error {
-            code: rusqlite::ErrorCode::CannotOpen,
-            extended_code: rusqlite::ffi::SQLITE_CANTOPEN_SYMLINK,
-        },
-        None,
-    );
-    assert_eq!(connection::sql_error(error).code, Code::Invalid);
 }

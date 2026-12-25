@@ -368,13 +368,11 @@ fn size(value: &Value) -> usize {
 
 pub fn sql_error(error: rusqlite::Error) -> Error {
     let message = error.to_string();
-    if cfg!(target_os = "macos")
-        && matches!(
-            error,
-            rusqlite::Error::SqliteFailure(failed, _)
-                if failed.extended_code == ffi::SQLITE_CANTOPEN_SYMLINK
-        )
-    {
+    if matches!(
+        error,
+        rusqlite::Error::SqliteFailure(failed, _)
+            if failed.extended_code == ffi::SQLITE_CANTOPEN_SYMLINK
+    ) {
         return Error::invalid(message);
     }
     match error.sqlite_error_code() {
