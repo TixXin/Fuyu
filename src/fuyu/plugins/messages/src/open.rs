@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use fuyu_plugin::api::Caller;
 use fuyu_system_desktop::apps::{Installed, Launch};
@@ -23,7 +23,48 @@ pub struct Target {
     hides_in_tray: bool,
 }
 
+#[derive(Clone, Default)]
+pub struct Programs(Arc<Mutex<Kept>>);
+
+#[derive(Default)]
+struct Kept {
+    changes: u64,
+    list: Option<Arc<Vec<Installed>>>,
+}
+
+impl Programs {
+    pub fn forget(&self) {
+        let mut kept = self.kept();
+        kept.changes += 1;
+        kept.list = None;
+    }
+
+    fn kept(&self) -> MutexGuard<'_, Kept> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    async fn list(&self, apps: &dyn Apps) -> Arc<Vec<Installed>> {
+        let changes = {
+            let kept = self.kept();
+            if let Some(list) = &kept.list {
+                return Arc::clone(list);
+            }
+            kept.changes
+        };
+        let Ok(found) = apps.installed(Caller::default(), ()).await else {
+            return Arc::default();
+        };
+        let found = Arc::new(found);
+        let mut kept = self.kept();
+        if kept.changes == changes {
+            kept.list = Some(Arc::clone(&found));
+        }
+        found
+    }
+}
+
 pub struct Ways {
+    pub programs: Programs,
     pub windows: Arc<dyn Windows>,
     pub apps: Arc<dyn Apps>,
     pub process: Arc<dyn Process>,
@@ -103,11 +144,7 @@ impl Target {
                 return Outcome::InTray;
             }
         }
-        let installed = ways
-            .apps
-            .installed(Caller::default(), ())
-            .await
-            .unwrap_or_default();
+        let installed = ways.programs.list(ways.apps.as_ref()).await;
         if let Some(found) = installed.iter().find(|one| self.is_installed(one))
             && ways
                 .apps

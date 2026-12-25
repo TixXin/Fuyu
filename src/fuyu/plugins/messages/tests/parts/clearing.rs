@@ -1,14 +1,19 @@
 use std::future::Future;
 use std::pin::pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll, Waker};
 
-use fuyu_plugin::api::Caller;
-use fuyu_system_desktop::apps::{Installed, Source};
+use fuyu_plugin::Failure;
+use fuyu_plugin::api::{BoxFuture, Caller, UserAct};
+use fuyu_plugin::fake::Fake;
+use fuyu_plugin::view::Action;
+use fuyu_system_desktop::apps::{App, Apps, AppsV1, FakeApps, Installed, Launch, Source};
 use fuyu_system_desktop::windows::Windows;
 use fuyu_system_machine::process::Info;
-use messages::{Act, NEW, SAID};
+use messages::{Act, MessagesPlugin, NEW, SAID};
 
-use super::rig::{DISCORD, QQ, START, app, notice, quiet_rig, window};
+use super::rig::{CARGO, DISCORD, QQ, START, System, app, build, notice, page, quiet_rig, window};
 
 fn ready<T>(future: impl Future<Output = T>) -> T {
     match pin!(future).poll(&mut Context::from_waker(Waker::noop())) {
@@ -254,4 +259,105 @@ fn the_island_stays_out_while_something_is_unread() {
     rig.flash("Weixin.exe");
     rig.set("autoTuckHoldMessages", false);
     assert_eq!(rig.system.island.stays(), [true, false, true, false]);
+}
+
+#[derive(Default)]
+struct Counting {
+    apps: Arc<FakeApps>,
+    asked: AtomicUsize,
+}
+
+impl Apps for Counting {
+    fn front(&self, caller: Caller, request: ()) -> BoxFuture<'_, Result<Option<App>, Failure>> {
+        self.apps.front(caller, request)
+    }
+
+    fn installed(
+        &self,
+        caller: Caller,
+        request: (),
+    ) -> BoxFuture<'_, Result<Vec<Installed>, Failure>> {
+        self.asked.fetch_add(1, Ordering::Relaxed);
+        self.apps.installed(caller, request)
+    }
+
+    fn launch(&self, caller: Caller, request: Launch) -> BoxFuture<'_, Result<(), Failure>> {
+        self.apps.launch(caller, request)
+    }
+}
+
+fn program(path: &str) -> Installed {
+    Installed {
+        name: "QQ".into(),
+        path: path.into(),
+        folder: String::new(),
+        source: Source::StartMenu,
+        aliases: Vec::new(),
+    }
+}
+
+#[test]
+fn the_installed_programs_are_asked_for_again_only_after_they_changed() {
+    for on in ["windows", "macos"] {
+        let counting = Arc::new(Counting::default());
+        let mut rig = build(System::default(), |fake| {
+            fake.system(on).serve::<AppsV1>(counting.clone())
+        });
+        counting.apps.set_installed(vec![program("C:/Start/QQ.lnk")]);
+        let open = Act::Open("qq".into(), "gone".into());
+        rig.act(&open);
+        rig.act(&open);
+        assert_eq!(counting.asked.load(Ordering::Relaxed), 1, "{on}");
+        assert_eq!(counting.apps.launched().len(), 2, "{on}");
+        counting.apps.set_installed(vec![program("D:/QQ/QQ.lnk")]);
+        assert_eq!(rig.fake.emit(AppsV1::changed(), &()), 1, "{on}");
+        rig.act(&open);
+        rig.act(&open);
+        assert_eq!(counting.asked.load(Ordering::Relaxed), 2, "{on}");
+        assert_eq!(
+            counting.apps.launched().last().map(String::as_str),
+            Some("D:/QQ/QQ.lnk"),
+            "{on}"
+        );
+        let kept = rig.fake.stop().to_string();
+        assert!(!kept.contains("QQ.lnk"), "{kept}");
+    }
+}
+
+fn pending(fake: &Fake<MessagesPlugin>, service: &str, method: &str) -> Option<u64> {
+    fake.calls()
+        .iter()
+        .find(|call| call.service == service && call.method == method)
+        .map(|call| call.id)
+}
+
+#[test]
+fn a_list_that_changed_while_it_was_asked_for_is_not_kept() {
+    let mut fake: Fake<MessagesPlugin> = Fake::new()
+        .manifest(CARGO)
+        .system("windows")
+        .at(START)
+        .start();
+    let press = |fake: &mut Fake<MessagesPlugin>| {
+        let action = Action::of(&Act::Open("qq".into(), "gone".into()));
+        fake.act(
+            &page(),
+            UserAct {
+                action,
+                ..UserAct::default()
+            },
+        );
+        for service in ["windows/v1", "process/v1"] {
+            let call = pending(fake, service, "list").expect(service);
+            fake.reply(call, &Vec::<u8>::new());
+        }
+    };
+    press(&mut fake);
+    let asked = pending(&fake, "apps/v1", "installed").expect("asked");
+    assert_eq!(fake.emit(AppsV1::changed(), &()), 1, "it listens before it asks");
+    fake.reply(asked, &vec![program("C:/Start/QQ.lnk")]);
+    let started = pending(&fake, "apps/v1", "launch").expect("started");
+    fake.reply(started, &());
+    press(&mut fake);
+    assert!(pending(&fake, "apps/v1", "installed").is_some());
 }

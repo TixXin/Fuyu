@@ -4,6 +4,7 @@ use fuyu_contracts_plugins::commands::CommandsV1;
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Env, Surface};
 use fuyu_system_base::timer::{Wait};
+use fuyu_system_desktop::apps::AppsV1;
 use fuyu_system_input::clipboard::{Content, Write};
 use fuyu_system_integration::notify::{Access};
 use fuyu_system_integration::shell::{Open};
@@ -103,6 +104,7 @@ impl MessagesPlugin {
             }
             Act::Senders(found) => self.senders = found.unwrap_or_default(),
             Act::Posted(plugin, post) => self.posted(&plugin, post, cx),
+            Act::ProgramsChanged => self.programs.forget(),
             Act::PluginsChanged => {
                 let commands = cx.service::<CommandCalls>();
                 cx.run(
@@ -364,7 +366,12 @@ impl MessagesPlugin {
             .map(|spec| Target::of_spec(spec, mac))
             .or_else(|| picked.map(Target::of_picked));
         let Some(target) = target else { return };
+        if self.installs.is_none() {
+            let changed = cx.watch(AppsV1::changed(), (), |()| Act::ProgramsChanged);
+            self.installs = Some(changed);
+        }
         let ways = Ways {
+            programs: self.programs.clone(),
             windows: cx.service::<WindowCalls>(),
             apps: cx.service::<AppCalls>(),
             process: cx.service::<ProcessCalls>(),

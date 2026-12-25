@@ -47,7 +47,7 @@ use crate::book::{Book, Marks};
 use crate::dock::Dock;
 use crate::flash::Flashes;
 use crate::notice::Up;
-use crate::open::Outcome;
+use crate::open::{Outcome, Programs};
 use crate::later::Put;
 use crate::serve::{Service, Shared, Told};
 use crate::source::{Picked, SOURCES};
@@ -121,6 +121,10 @@ pub struct MessagesPlugin {
     front: Option<Option<App>>,
     #[serde(skip)]
     plugins: Option<Watch>,
+    #[serde(skip)]
+    installs: Option<Watch>,
+    #[serde(skip)]
+    programs: Programs,
     #[serde(skip)]
     locked: bool,
     #[serde(skip)]
@@ -202,6 +206,8 @@ pub enum Act {
     Posted(String, Post),
     #[serde(skip)]
     PluginsChanged,
+    #[serde(skip)]
+    ProgramsChanged,
     #[serde(skip)]
     Installed(Result<Vec<Installed>, Failure>),
     #[serde(skip)]
