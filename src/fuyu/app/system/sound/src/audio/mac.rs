@@ -199,6 +199,7 @@ fn volume_of(device: AudioObjectID) -> Result<Volume> {
     Ok(Volume {
         level,
         muted: muted_of(device, channels),
+        unavailable: false,
     })
 }
 

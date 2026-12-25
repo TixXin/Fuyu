@@ -60,6 +60,7 @@ fn volume_of(volume: &IAudioEndpointVolume) -> Result<Volume> {
     Ok(Volume {
         level: unsafe { volume.GetMasterVolumeLevelScalar() }?.clamp(0.0, 1.0),
         muted: unsafe { volume.GetMute() }?.as_bool(),
+        unavailable: false,
     })
 }
 
@@ -98,6 +99,7 @@ impl IAudioEndpointVolumeCallback_Impl for LevelListener_Impl {
             let _ = self.0.send(Message::Level(Volume {
                 level: data.fMasterVolume.clamp(0.0, 1.0),
                 muted: data.bMuted.as_bool(),
+                unavailable: false,
             }));
         }
         Ok(())

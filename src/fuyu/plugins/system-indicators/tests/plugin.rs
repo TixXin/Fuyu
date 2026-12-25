@@ -28,7 +28,11 @@ fn widget() -> Surface {
 }
 
 fn volume(level: f32, muted: bool) -> Volume {
-    Volume { level, muted }
+    Volume {
+        level,
+        muted,
+        unavailable: false,
+    }
 }
 
 fn brightness(level: f32, settable: bool) -> BrightnessState {

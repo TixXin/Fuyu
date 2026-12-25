@@ -23,6 +23,18 @@ pub struct Volume {
     pub level: f32,
     /// Whether the output is muted.
     pub muted: bool,
+    /// Whether there is no output device or it has no volume control.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unavailable: bool,
+}
+
+impl Volume {
+    /// Reported on `state volume` when there is no output device or it has no volume control.
+    pub const UNAVAILABLE: Self = Self {
+        level: 0.0,
+        muted: false,
+        unavailable: true,
+    };
 }
 
 fn full() -> f32 {
@@ -135,7 +147,8 @@ service! {
         async fn set_volume(SetVolume) -> ();
         /// Mute or unmute.
         async fn mute(Mute) -> ();
-        /// The output volume and mute state, sent again whenever either changes.
+        /// The output volume and mute state, sent again whenever either changes, or
+        /// [`Volume::UNAVAILABLE`] when no output has volume control.
         state volume -> Volume;
     }
 }
@@ -252,5 +265,36 @@ mod tests {
             },
         ));
         assert_eq!(audio.playing(), ["done"]);
+    }
+
+    #[test]
+    fn volume_unavailable_flag_defaults_false_and_round_trips() {
+        let normal = Volume {
+            level: 0.5,
+            muted: false,
+            unavailable: false,
+        };
+        let encoded = fuyu_api::encode(&normal).expect("encode normal");
+        let text = String::from_utf8(encoded.clone()).expect("utf8");
+        assert!(!text.contains("unavailable"), "{text}");
+        let decoded: Volume = fuyu_api::decode(&encoded).expect("decode normal");
+        assert_eq!(decoded, normal);
+
+        let legacy: Volume =
+            fuyu_api::decode(br#"{"level":0.25,"muted":true}"#).expect("decode legacy");
+        assert_eq!(
+            legacy,
+            Volume {
+                level: 0.25,
+                muted: true,
+                unavailable: false,
+            }
+        );
+
+        let unavailable = fuyu_api::encode(&Volume::UNAVAILABLE).expect("encode unavailable");
+        let unavailable_text = String::from_utf8(unavailable.clone()).expect("utf8");
+        assert!(unavailable_text.contains(r#""unavailable":true"#), "{unavailable_text}");
+        let back: Volume = fuyu_api::decode(&unavailable).expect("decode unavailable");
+        assert_eq!(back, Volume::UNAVAILABLE);
     }
 }

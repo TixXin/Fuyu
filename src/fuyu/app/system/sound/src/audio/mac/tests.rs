@@ -130,6 +130,14 @@ fn fast_pace() -> WatchPace {
     }
 }
 
+fn vol(level: f32, muted: bool) -> Volume {
+    Volume {
+        level,
+        muted,
+        unavailable: false,
+    }
+}
+
 fn wait_for<T>(rx: &mpsc::Receiver<T>, what: &str) -> T {
     rx.recv_timeout(Duration::from_secs(3))
         .unwrap_or_else(|error| panic!("never received {what}: {error}"))
@@ -187,8 +195,8 @@ fn validate_file_rejects_missing_directory_empty_and_oversized() {
 #[test]
 fn default_device_switch_drops_old_listener_first_and_reports_new_volume() {
     let backend = FakeBackend::new();
-    backend.set_device(1, Some(Volume { level: 0.4, muted: false }), true);
-    backend.set_device(2, Some(Volume { level: 0.8, muted: true }), true);
+    backend.set_device(1, Some(vol(0.4, false)), true);
+    backend.set_device(2, Some(vol(0.8, true)), true);
     backend.lock().default_device = Some(1);
 
     let (tx, rx) = mpsc::channel();
@@ -203,17 +211,11 @@ fn default_device_switch_drops_old_listener_first_and_reports_new_volume() {
 
     backend.lock().default_device = Some(2);
     backend.send_default(Message::Device);
-    assert_eq!(
-        wait_for(&rx, "new device volume"),
-        Volume { level: 0.8, muted: true }
-    );
+    assert_eq!(wait_for(&rx, "new device volume"), vol(0.8, true));
 
-    backend.set_device(2, Some(Volume { level: 0.5, muted: false }), true);
+    backend.set_device(2, Some(vol(0.5, false)), true);
     backend.send_device(2, Message::Volume);
-    assert_eq!(
-        wait_for(&rx, "updated volume"),
-        Volume { level: 0.5, muted: false }
-    );
+    assert_eq!(wait_for(&rx, "updated volume"), vol(0.5, false));
 
     drop(watch);
     let events = backend.lock().events.clone();
@@ -233,7 +235,7 @@ fn default_device_switch_drops_old_listener_first_and_reports_new_volume() {
 #[test]
 fn unplugging_headphone_to_no_device_and_reconnecting_recovers_cleanly() {
     let backend = FakeBackend::new();
-    backend.set_device(10, Some(Volume { level: 0.3, muted: false }), true);
+    backend.set_device(10, Some(vol(0.3, false)), true);
     backend.lock().default_device = Some(10);
 
     let (tx, rx) = mpsc::channel();
@@ -250,13 +252,10 @@ fn unplugging_headphone_to_no_device_and_reconnecting_recovers_cleanly() {
     backend.send_device(10, Message::Device);
     assert!(rx.recv_timeout(Duration::from_millis(80)).is_err());
 
-    backend.set_device(20, Some(Volume { level: 0.6, muted: false }), true);
+    backend.set_device(20, Some(vol(0.6, false)), true);
     backend.lock().default_device = Some(20);
     backend.send_default(Message::Device);
-    assert_eq!(
-        wait_for(&rx, "reconnected speaker volume"),
-        Volume { level: 0.6, muted: false }
-    );
+    assert_eq!(wait_for(&rx, "reconnected speaker volume"), vol(0.6, false));
     drop(watch);
 }
 
@@ -277,18 +276,15 @@ fn device_without_volume_control_does_not_fail_and_recovers_when_volume_returns(
     .expect("watch");
     assert!(rx.recv_timeout(Duration::from_millis(60)).is_err());
 
-    backend.set_device(1, Some(Volume { level: 0.65, muted: false }), true);
-    assert_eq!(
-        wait_for(&rx, "regained bluetooth volume"),
-        Volume { level: 0.65, muted: false }
-    );
+    backend.set_device(1, Some(vol(0.65, false)), true);
+    assert_eq!(wait_for(&rx, "regained bluetooth volume"), vol(0.65, false));
     drop(watch);
 }
 
 #[test]
 fn volume_polls_when_system_notification_registration_fails() {
     let backend = FakeBackend::new();
-    backend.set_device(1, Some(Volume { level: 0.25, muted: false }), false);
+    backend.set_device(1, Some(vol(0.25, false)), false);
     backend.lock().default_device = Some(1);
 
     let (tx, rx) = mpsc::channel();
@@ -301,11 +297,11 @@ fn volume_polls_when_system_notification_registration_fails() {
     )
     .expect("watch");
 
-    backend.set_device(1, Some(Volume { level: 0.75, muted: true }), false);
+    backend.set_device(1, Some(vol(0.75, true)), false);
     let started = Instant::now();
     loop {
         let reading = wait_for(&rx, "polled volume");
-        if reading == (Volume { level: 0.75, muted: true }) {
+        if reading == vol(0.75, true) {
             break;
         }
         assert!(started.elapsed() < Duration::from_secs(3));
@@ -317,8 +313,8 @@ fn volume_polls_when_system_notification_registration_fails() {
 fn missing_default_listener_still_detects_device_switch_on_reopen() {
     let backend = FakeBackend::new();
     backend.lock().default_listener_ok = false;
-    backend.set_device(1, Some(Volume { level: 0.2, muted: false }), true);
-    backend.set_device(2, Some(Volume { level: 0.9, muted: false }), true);
+    backend.set_device(1, Some(vol(0.2, false)), true);
+    backend.set_device(2, Some(vol(0.9, false)), true);
     backend.lock().default_device = Some(1);
 
     let (tx, rx) = mpsc::channel();
@@ -335,7 +331,7 @@ fn missing_default_listener_still_detects_device_switch_on_reopen() {
     let started = Instant::now();
     loop {
         let reading = wait_for(&rx, "reopened device volume");
-        if reading == (Volume { level: 0.9, muted: false }) {
+        if reading == vol(0.9, false) {
             break;
         }
         assert!(started.elapsed() < Duration::from_secs(3));

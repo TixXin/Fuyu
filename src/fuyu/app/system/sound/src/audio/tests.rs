@@ -30,14 +30,22 @@ impl Fake {
 
     fn heard(level: f32, muted: bool) -> Self {
         let fake = Self::default();
-        fake.state().volume = Some(Volume { level, muted });
+        fake.state().volume = Some(Volume {
+            level,
+            muted,
+            unavailable: false,
+        });
         fake
     }
 
     fn report(&self, level: f32, muted: bool) {
         let report = self.state().report.take();
         if let Some(mut report) = report {
-            report(Volume { level, muted });
+            report(Volume {
+                level,
+                muted,
+                unavailable: false,
+            });
             self.state().report = Some(report);
         }
     }
@@ -123,7 +131,8 @@ fn raising_a_muted_output_unmutes_it_and_lowering_it_does_not() {
         audio.volume(),
         Ok(Volume {
             level: 0.3,
-            muted: true
+            muted: true,
+            unavailable: false,
         })
     );
     audio.set_volume(set(2.0)).unwrap();
@@ -131,7 +140,8 @@ fn raising_a_muted_output_unmutes_it_and_lowering_it_does_not() {
         audio.volume(),
         Ok(Volume {
             level: 1.0,
-            muted: false
+            muted: false,
+            unavailable: false,
         })
     );
     audio.mute(Mute { muted: true }).unwrap();

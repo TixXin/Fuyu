@@ -18,7 +18,11 @@ mod tests {
     use super::*;
 
     fn muted(level: f32) -> Option<Volume> {
-        Some(Volume { level, muted: true })
+        Some(Volume {
+            level,
+            muted: true,
+            unavailable: false,
+        })
     }
 
     #[test]
@@ -38,6 +42,7 @@ mod tests {
         let open = Some(Volume {
             level: 0.4,
             muted: false,
+            unavailable: false,
         });
         assert!(!should_unmute(open, 0.9, None));
     }
