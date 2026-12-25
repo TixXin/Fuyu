@@ -109,11 +109,8 @@ impl Item {
             return None;
         }
         let html = self.html.take();
-        let full = self.text.clone();
-        if let Some(text) = &mut self.text {
-            let kept = head(text, HEAD_BYTES).len();
-            text.truncate(kept);
-        }
+        let full = self.text.take();
+        self.text = full.as_deref().map(|text| head(text, HEAD_BYTES).to_owned());
         self.long = true;
         Some((full, html))
     }

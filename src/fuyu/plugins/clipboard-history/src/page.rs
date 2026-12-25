@@ -193,7 +193,6 @@ fn notice(notice: &Notice, env: &Env) -> Node {
         Notice::NotCopied => (env.t("notice.notCopied").to_owned(), Tone::Warn),
         Notice::NotRead => (env.t("notice.notRead").to_owned(), Tone::Warn),
         Notice::NotOpened => (env.t("notice.notOpened").to_owned(), Tone::Warn),
-        Notice::NotWritten => (env.t("notice.notWritten").to_owned(), Tone::Warn),
         Notice::TooLong => (env.t("notice.tooLong").to_owned(), Tone::Warn),
         Notice::Blank => (env.t("notice.blank").to_owned(), Tone::Warn),
         Notice::OldUnread => (env.t("notice.oldUnread").to_owned(), Tone::Warn),
@@ -223,6 +222,11 @@ pub fn page(history: &History, popup: bool, env: &Env) -> Node {
     let mut blocks: Vec<Node> = Vec::new();
     if let Some(shown) = &history.screen.notice {
         blocks.push(notice(shown, env));
+    }
+    if history.failures > 0 {
+        let words = text(env.t("notice.notWritten")).tone(Tone::Warn).grow();
+        let again = button(env.t("notice.saveAgain")).on(Act::Save);
+        blocks.push(row([Node::from(words), again.into()]).into());
     }
     if let Some(item) = history.screen.open.as_ref().and_then(|id| book.find(id)) {
         blocks.push(detail(item, &history.screen, popup, env));

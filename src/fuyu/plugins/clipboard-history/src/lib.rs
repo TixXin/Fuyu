@@ -23,7 +23,7 @@ use fuyu_contracts_island::{CloseWindow, IslandV1};
 use fuyu_contracts_search::source::{Answer, Asked, Look, Run, SearchSourceV1};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts};
 use fuyu_system_base::blob::BlobV1;
-use fuyu_system_base::timer::{After, At, Due, TimerV1};
+use fuyu_system_base::timer::{After, At, Due, TimerV1, retry_after};
 use fuyu_system_data::db::DbV1;
 use fuyu_system_data::fs::{Fs, FsV1, Stat, State};
 use fuyu_system_input::clipboard::{Change, ClipboardV1, Content, Watch};
@@ -49,6 +49,7 @@ pub const PLUGIN_ID: &str = "@fuyu/clipboard-history";
 const FORGET_TIMER: &str = "forget";
 const EXPIRE_TIMER: &str = "expire";
 const UNDO_TIMER: &str = "undo";
+const SAVE_TIMER: &str = "save";
 const CLEARED_FOR_MS: u64 = 500;
 const EDIT_BYTES: usize = 60_000;
 
@@ -76,7 +77,6 @@ pub enum Notice {
     NotCopied,
     NotRead,
     NotOpened,
-    NotWritten,
     TooLong,
     Blank,
     SetAside(String),
@@ -108,6 +108,8 @@ pub struct History {
     #[serde(skip)]
     picking: Option<Run>,
     #[serde(skip)]
+    pub failures: u32,
+    #[serde(skip)]
     brought: bool,
     #[serde(skip)]
     afresh: bool,
@@ -135,6 +137,7 @@ pub enum Act {
     CancelEdit,
     Peek,
     Gone,
+    Save,
     #[serde(skip)]
     Wanted,
     #[serde(skip)]
@@ -483,6 +486,7 @@ impl History {
                 lock(&self.book).expire(at);
                 self.settle(cx);
             }
+            SAVE_TIMER => self.save(cx),
             UNDO_TIMER => {
                 lock(&self.book).settle_undo(at);
                 self.save(cx);
@@ -647,6 +651,7 @@ impl Plugin for History {
                 lock(&self.book).settle_undo(i64::MAX);
                 self.save(cx);
             }
+            Act::Save => self.save(cx),
             Act::Note(id) => {
                 let written: String = cx.value().unwrap_or_default();
                 lock(&self.book).set_note(&id, &written);
@@ -664,14 +669,15 @@ impl Plugin for History {
             Act::Due(due) => self.due(&due.id, cx),
             Act::Put(done) => self.copied(done, cx),
             Act::Wrote(Ok(())) => {
-                if self.screen.notice == Some(Notice::NotWritten) {
-                    self.screen.notice = None;
-                }
+                self.failures = 0;
                 self.start_afresh(cx);
             }
             Act::Wrote(Err(failure)) => {
                 eprintln!("the history could not be written: {}", failure.code);
-                self.screen.notice = Some(Notice::NotWritten);
+                self.failures = self.failures.saturating_add(1);
+                let after = After { id: SAVE_TIMER.to_owned(), millis: retry_after(self.failures), notice: None };
+                let timer = cx.service::<TimerV1>();
+                cx.send(async move { timer.after(Default::default(), after).await });
                 self.start_afresh(cx);
             }
             Act::Checked(found) => {
@@ -741,6 +747,10 @@ impl Plugin for History {
             let paused = lock(&self.book).paused(now(cx));
             self.pause(!paused, cx);
         }
+    }
+
+    fn stop(&mut self, cx: &mut Cx<Act>) {
+        self.save(cx);
     }
 }
 

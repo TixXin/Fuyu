@@ -2,7 +2,7 @@ use clipboard_history::book::{Book, Incoming, Writes};
 use clipboard_history::find::{Query, Shape, shape};
 use clipboard_history::item::{Item, files_preview, head, preview};
 use clipboard_history::secrets::{looks_like_secret, mask};
-use clipboard_history::store::statements;
+use clipboard_history::store::Batch;
 
 #[test]
 fn keys_cards_and_id_numbers_are_taken_for_secrets() {
@@ -92,9 +92,21 @@ fn what_was_copied_while_the_file_was_closed_is_merged_with_what_it_held() {
 fn a_delete_waiting_to_be_written_is_dropped_once_the_entry_is_back() {
     let mut book = Book::default();
     let recorded = book.record(copied("text"), None, false, 5_000).unwrap();
-    let mut writes = Writes::default();
-    writes.gone.insert(recorded.id.clone());
-    writes.gone.insert("really gone".to_owned());
-    let written = statements(&writes, &book.items, None);
-    assert_eq!(written.len(), 1);
+    book.writes = Writes::default();
+    book.writes.gone.insert(recorded.id.clone());
+    book.writes.gone.insert("really gone".to_owned());
+    assert_eq!(Batch::next(&mut book).statements.len(), 1);
+}
+
+#[test]
+fn an_import_is_called_finished_only_when_nothing_else_is_being_written() {
+    let mut book = Book::default();
+    book.writes.upgraded = true;
+    book.writes.files.push("clipboard-images/a.png".to_owned());
+    book.writing = 1;
+    assert!(Batch::next(&mut book).writes.is_empty() && book.writes.upgraded);
+    book.writing = 0;
+    let last = Batch::next(&mut book);
+    assert!(last.writes.upgraded && last.statements.len() == 1 && last.writes.files.len() == 1);
+    assert!(book.writes.is_empty());
 }

@@ -1,16 +1,17 @@
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use fuyu_plugin::api::Caller;
-use fuyu_plugin::{Failure, collect};
+use fuyu_plugin::{Failure, collect, each};
+use fuyu_system_base::timer::TURN_BYTES;
 use fuyu_system_data::db::{Db, Execute, Open, Page, Query, Statement, Transaction, Value};
 use fuyu_system_data::fs::{At, Fs, Kind, Remove};
 
-use crate::book::{Shared, Writes, lock};
+use crate::book::{Book, Shared, Writes, lock};
 use crate::intake::IMAGE_FOLDER;
 use crate::item::{Item, file_name};
 
 pub const DB_PATH: &str = "clipboard-history.db";
-const MOST_BYTES: usize = 1 << 20;
 const UPGRADED: &str = "upgraded";
 
 const SCHEMA: [&str; 6] = [
@@ -63,6 +64,23 @@ pub fn first_text(row: Vec<Value>) -> Option<String> {
     }
 }
 
+pub async fn entries(db: &dyn Db, handle: u64, sql: &str) -> Result<(Vec<Item>, usize), Failure> {
+    let kept: Arc<Mutex<(Vec<Item>, usize)>> = Arc::default();
+    let into = Arc::clone(&kept);
+    let (out, handled) = each::<Page>(move |page| {
+        let mut into = into.lock().unwrap_or_else(PoisonError::into_inner);
+        for body in page.rows.into_iter().filter_map(first_text) {
+            match serde_json::from_str(&body) {
+                Ok(item) => into.0.push(item),
+                Err(_) => into.1 += 1,
+            }
+        }
+    });
+    db.query(Caller::default(), Query { db: handle, statement: plain(sql), page_rows: 0 }, out).await?;
+    handled.done()?;
+    Ok(std::mem::take(&mut *kept.lock().unwrap_or_else(PoisonError::into_inner)))
+}
+
 pub async fn open(db: Arc<dyn Db>) -> Result<Loaded, Failure> {
     let request = Open { path: DB_PATH.to_owned(), reset_if_damaged: true, ..Open::default() };
     let opened = db.open(Caller::default(), request).await?;
@@ -70,20 +88,12 @@ pub async fn open(db: Arc<dyn Db>) -> Result<Loaded, Failure> {
     db.execute(Caller::default(), Execute { db: handle, statement: plain("PRAGMA secure_delete=ON") }).await?;
     let schema = Transaction { db: handle, statements: SCHEMA.map(plain).into() };
     db.transaction(Caller::default(), schema).await?;
-    let bodies = rows(&*db, handle, plain("SELECT body FROM items ORDER BY copied_at DESC")).await?;
-    let stored = bodies.len();
-    let items: Vec<Item> = bodies
-        .into_iter()
-        .filter_map(first_text)
-        .filter_map(|body| match serde_json::from_str::<Item>(&body) {
-            Ok(item) if !item.id.is_empty() => Some(item),
-            Ok(_) => None,
-            Err(_) => {
-                eprintln!("an entry in the history file could not be read");
-                None
-            }
-        })
-        .collect();
+    let (mut items, broken) = entries(&*db, handle, "SELECT body FROM items ORDER BY copied_at DESC").await?;
+    if broken > 0 {
+        eprintln!("{broken} entries in the history file could not be read");
+    }
+    let stored = items.len() + broken;
+    items.retain(|item| !item.id.is_empty());
     let meta = plain("SELECT value FROM meta WHERE key IN ('pausedUntil', 'upgraded', 'room')");
     let meta: Vec<String> = rows(&*db, handle, meta).await?.into_iter().filter_map(first_text).collect();
     let paused_until = meta.iter().find_map(|value| value.parse().ok());
@@ -96,55 +106,7 @@ pub async fn open(db: Arc<dyn Db>) -> Result<Loaded, Failure> {
     Ok(Loaded { db: handle, items, paused_until, set_aside: opened.set_aside, complete, imported, room })
 }
 
-pub fn statements(writes: &Writes, items: &[Item], paused_until: Option<i64>) -> Vec<Statement> {
-    let mut all = Vec::new();
-    let there = |id: &str| items.iter().find(|item| item.id == id);
-    for id in writes.gone.iter().filter(|id| there(id).is_none()) {
-        all.push(with("DELETE FROM items WHERE id = ?1", vec![text(id)]));
-    }
-    for id in writes.side_gone.iter().filter(|id| !there(id).is_some_and(|item| item.long)) {
-        all.push(with("DELETE FROM texts WHERE id = ?1", vec![text(id)]));
-    }
-    for (id, (full, html)) in &writes.side {
-        all.push(with(
-            "INSERT OR REPLACE INTO texts (id, text, html) VALUES (?1, ?2, ?3)",
-            vec![text(id), maybe(full.clone()), maybe(html.clone())],
-        ));
-    }
-    for item in items.iter().filter(|item| writes.items.contains(&item.id)) {
-        let Ok(body) = serde_json::to_string(item) else {
-            continue;
-        };
-        all.push(with(
-            "INSERT OR REPLACE INTO items (id, hash, copied_at, body) VALUES (?1, ?2, ?3, ?4)",
-            vec![text(&item.id), text(&item.hash), Value::Integer(item.copied_at), Value::Text(body)],
-        ));
-    }
-    if writes.pause {
-        all.push(match paused_until {
-            Some(until) => with(
-                "INSERT OR REPLACE INTO meta (key, value) VALUES ('pausedUntil', ?1)",
-                vec![Value::Text(until.to_string())],
-            ),
-            None => plain("DELETE FROM meta WHERE key = 'pausedUntil'"),
-        });
-    }
-    if let Some((set, keep)) = writes.room {
-        let value = Value::Text(format!("room:{set}:{keep}"));
-        all.push(with("INSERT OR REPLACE INTO meta (key, value) VALUES ('room', ?1)", vec![value]));
-    }
-    if writes.upgraded {
-        all.push(with("INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?1)", vec![text(UPGRADED)]));
-    }
-    all
-}
-
-fn size(statement: &Statement) -> usize {
-    statement.params.iter().map(|value| if let Value::Text(text) = value { text.len() } else { 8 }).sum()
-}
-
-fn put_back(book: &Shared, writes: Writes) {
-    let mut book = lock(book);
+fn put_back(book: &mut Book, writes: Writes) {
     let waiting = &mut book.writes;
     waiting.pause |= writes.pause;
     waiting.upgraded |= writes.upgraded;
@@ -158,38 +120,135 @@ fn put_back(book: &Shared, writes: Writes) {
     }
 }
 
-pub async fn flush(book: Shared, db: Arc<dyn Db>, fs: Arc<dyn Fs>) -> Result<(), Failure> {
-    let (handle, writes, statements) = {
-        let mut book = lock(&book);
-        let Some(handle) = book.db else {
-            return Ok(());
-        };
-        if book.writes.is_empty() {
-            return Ok(());
+#[derive(Default)]
+pub struct Batch {
+    pub writes: Writes,
+    pub statements: Vec<Statement>,
+    bytes: usize,
+}
+
+impl Batch {
+    fn add(&mut self, sql: &str, params: Vec<Value>) {
+        self.bytes += sql.len();
+        self.bytes += params.iter().map(|value| if let Value::Text(text) = value { text.len() } else { 8 }).sum::<usize>();
+        self.statements.push(with(sql, params));
+    }
+
+    fn full(&self) -> bool {
+        self.bytes >= TURN_BYTES
+    }
+
+    pub fn next(book: &mut Book) -> Self {
+        let mut batch = Self::default();
+        let there: BTreeMap<&str, &Item> = book.items.iter().map(|item| (item.id.as_str(), item)).collect();
+        let waiting = &mut book.writes;
+        if std::mem::take(&mut waiting.pause) {
+            batch.writes.pause = true;
+            match book.paused_until {
+                Some(until) => batch.add(
+                    "INSERT OR REPLACE INTO meta (key, value) VALUES ('pausedUntil', ?1)",
+                    vec![Value::Text(until.to_string())],
+                ),
+                None => batch.add("DELETE FROM meta WHERE key = 'pausedUntil'", Vec::new()),
+            }
         }
-        let writes = std::mem::take(&mut book.writes);
-        let statements = statements(&writes, &book.items, book.paused_until);
-        (handle, writes, statements)
-    };
-    let removed = !writes.gone.is_empty() || !writes.side_gone.is_empty();
-    let mut rest = statements.into_iter().peekable();
-    while rest.peek().is_some() {
-        let mut room = MOST_BYTES;
-        let mut batch = Vec::new();
-        while let Some(one) = rest.next_if(|one| batch.is_empty() || size(one) <= room) {
-            room = room.saturating_sub(size(&one));
-            batch.push(one);
+        if let Some((set, keep)) = waiting.room.take() {
+            batch.writes.room = Some((set, keep));
+            let value = Value::Text(format!("room:{set}:{keep}"));
+            batch.add("INSERT OR REPLACE INTO meta (key, value) VALUES ('room', ?1)", vec![value]);
         }
-        if let Err(failure) = db.transaction(Caller::default(), Transaction { db: handle, statements: batch }).await {
-            put_back(&book, writes);
-            return Err(failure);
+        while !batch.full()
+            && let Some(id) = waiting.gone.pop_first()
+        {
+            if !there.contains_key(id.as_str()) {
+                batch.add("DELETE FROM items WHERE id = ?1", vec![text(&id)]);
+            }
+            batch.writes.gone.insert(id);
+        }
+        while !batch.full()
+            && let Some(id) = waiting.side_gone.pop_first()
+        {
+            if !there.get(id.as_str()).is_some_and(|item| item.long) {
+                batch.add("DELETE FROM texts WHERE id = ?1", vec![text(&id)]);
+            }
+            batch.writes.side_gone.insert(id);
+        }
+        while !batch.full()
+            && let Some((id, side)) = waiting.side.pop_first()
+        {
+            let params = vec![text(&id), maybe(side.0.clone()), maybe(side.1.clone())];
+            batch.add("INSERT OR REPLACE INTO texts (id, text, html) VALUES (?1, ?2, ?3)", params);
+            batch.writes.side.insert(id, side);
+        }
+        while !batch.full()
+            && let Some(id) = waiting.items.pop_first()
+        {
+            if let Some((item, body)) =
+                there.get(id.as_str()).and_then(|item| Some((item, serde_json::to_string(item).ok()?)))
+            {
+                let params =
+                    vec![text(&item.id), text(&item.hash), Value::Integer(item.copied_at), Value::Text(body)];
+                batch.add("INSERT OR REPLACE INTO items (id, hash, copied_at, body) VALUES (?1, ?2, ?3, ?4)", params);
+            }
+            batch.writes.items.insert(id);
+        }
+        if !batch.full() && book.writing == 0 {
+            batch.writes.files = std::mem::take(&mut waiting.files);
+            if std::mem::take(&mut waiting.upgraded) {
+                batch.writes.upgraded = true;
+                batch.add("INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?1)", vec![text(UPGRADED)]);
+            }
+        }
+        batch
+    }
+}
+
+struct Writing {
+    book: Shared,
+    writes: Option<Writes>,
+}
+
+impl Writing {
+    fn begin(book: &Shared) -> Option<(Self, u64, Vec<Statement>)> {
+        let mut held = lock(book);
+        let handle = held.db?;
+        let batch = Batch::next(&mut held);
+        if batch.writes.is_empty() {
+            return None;
+        }
+        held.writing += 1;
+        Some((Self { book: Arc::clone(book), writes: Some(batch.writes) }, handle, batch.statements))
+    }
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        let mut book = lock(&self.book);
+        book.writing -= 1;
+        if let Some(writes) = self.writes.take() {
+            put_back(&mut book, writes);
         }
     }
-    if removed {
+}
+
+pub async fn flush(book: Shared, db: Arc<dyn Db>, fs: Arc<dyn Fs>) -> Result<(), Failure> {
+    let mut removed = None;
+    let mut files = Vec::new();
+    while let Some((mut writing, handle, statements)) = Writing::begin(&book) {
+        if !statements.is_empty() {
+            db.transaction(Caller::default(), Transaction { db: handle, statements }).await?;
+        }
+        let written = writing.writes.take().unwrap_or_default();
+        if !written.gone.is_empty() || !written.side_gone.is_empty() {
+            removed = Some(handle);
+        }
+        files.extend(written.files);
+    }
+    if let Some(handle) = removed {
         let purge = Execute { db: handle, statement: plain("PRAGMA wal_checkpoint(TRUNCATE)") };
         db.execute(Caller::default(), purge).await?;
     }
-    for path in writes.files {
+    for path in files {
         let request = Remove { path, recursive: false, permanent: true };
         if let Err(failure) = fs.remove(Caller::default(), request).await {
             eprintln!("remove: {}", failure.code);

@@ -8,6 +8,7 @@ use fuyu_plugin::fake::Fake;
 use fuyu_system_data::db::{
     Changes, Close, Db, DbV1, Execute, FakeDb, Open, Opened, Page, Query, Statement, Transaction, Value,
 };
+use fuyu_system_base::timer::{TURN_BYTES, retry_after};
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use serde_json::{Value as Json, json};
 
@@ -203,6 +204,7 @@ struct Counting {
     inner: Arc<FakeDb>,
     largest: AtomicUsize,
     most: AtomicUsize,
+    batches: AtomicUsize,
 }
 
 impl Db for Counting {
@@ -222,6 +224,7 @@ impl Db for Counting {
         self.most.store(most.saturating_sub(1), Ordering::SeqCst);
         let size = serde_json::to_string(&request).map_or(0, |text| text.len());
         self.largest.fetch_max(size, Ordering::SeqCst);
+        self.batches.fetch_add(1, Ordering::SeqCst);
         self.inner.transaction(caller, request)
     }
 
@@ -278,6 +281,58 @@ fn a_long_history_is_saved_in_pieces() {
     let largest = db.largest.load(Ordering::SeqCst);
     assert!(largest > 0 && largest < 2 << 20, "{largest}");
     assert!(db.inner.ran().iter().any(|one| one.params == [Value::Text("upgraded".to_owned())]));
+}
+
+#[test]
+fn a_thousand_long_entries_come_over_whole_a_little_at_a_time() {
+    let body = "复制过的一段话。".repeat(180);
+    let items: Vec<Json> = (0..1_000)
+        .map(|at| json!({ "id": format!("n{at}"), "kind": "text", "hash": format!("h{at}"), "copiedAt": at, "favorite": at < 500, "text": format!("{at} {body}") }))
+        .collect();
+    let bodies: Vec<String> = items.iter().map(Json::to_string).collect();
+    let bytes: usize = bodies.iter().map(String::len).sum();
+    assert!(bytes > 4_300_000);
+    let world = World::new();
+    let db = Arc::new(Counting::default());
+    world.fs.put(DATABASE, b"sqlite".to_vec());
+    for answer in [Vec::new(), Vec::new(), vec!["1".to_owned()], bodies] {
+        db.inner.answer(page_of(answer));
+    }
+    let fake = world.fake().setting("maxItems", 500).serve::<DbV1>(db.clone()).serve::<LegacyV1>(legacy()).start();
+    assert_eq!(lock(&fake.plugin().book).items.len(), 1_000);
+    assert!(db.largest.load(Ordering::SeqCst) < 2 * TURN_BYTES);
+    assert!(db.batches.load(Ordering::SeqCst) > bytes / TURN_BYTES);
+    let ran = db.inner.ran();
+    let written = ran.iter().filter(|one| one.sql.contains("INTO items")).count();
+    let marks = ran.iter().rposition(|one| one.params == [Value::Text("upgraded".to_owned())]);
+    let last = ran.iter().rposition(|one| one.sql.contains("INTO items"));
+    assert!(written == 1_000 && marks > last && fake.wants_afresh());
+}
+
+#[test]
+fn a_disk_that_stays_full_is_tried_less_and_less_often_and_the_page_says_so() {
+    let mut world = World::new();
+    let db = Arc::new(Counting::default());
+    let mut fake = world.fake().serve::<DbV1>(db.clone()).start();
+    db.most.store(1, Ordering::SeqCst);
+    world.text(&mut fake, "kept in memory");
+    for tries in 1..=9 {
+        assert_eq!((fake.plugin().failures, world.timer.set_for("save")), (tries, Some(retry_after(tries))));
+        ring(&mut fake, "save");
+    }
+    fake.hide(&page());
+    fake.show(&page());
+    assert!(shows(&mut fake, "历史还没存上"));
+    let kept = |db: &Counting| db.inner.ran().iter().filter(|one| one.sql.contains("INTO items")).count();
+    assert_eq!(kept(&db), 0);
+    db.most.store(0, Ordering::SeqCst);
+    fake.click(&page(), "再试一次");
+    assert!(!shows(&mut fake, "历史还没存上") && kept(&db) == 1);
+    db.most.store(1, Ordering::SeqCst);
+    world.text(&mut fake, "copied before it stopped");
+    db.most.store(0, Ordering::SeqCst);
+    fake.stop();
+    assert_eq!(kept(&db), 2);
 }
 
 #[test]

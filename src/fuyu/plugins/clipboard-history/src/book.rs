@@ -48,6 +48,7 @@ impl Writes {
             && self.files.is_empty()
             && !self.pause
             && !self.upgraded
+            && self.room.is_none()
     }
 }
 
@@ -65,6 +66,7 @@ pub struct Book {
     pub last_hash: Option<String>,
     pub undo: Option<(i64, Vec<Item>)>,
     pub writes: Writes,
+    pub writing: usize,
 }
 
 fn item_files(item: &Item) -> impl Iterator<Item = &String> {
@@ -92,6 +94,10 @@ fn note_and_tags(written: &str) -> (String, Vec<String>) {
 }
 
 impl Book {
+    pub fn saved(&self) -> bool {
+        self.writes.is_empty() && self.writing == 0
+    }
+
     pub fn paused(&self, now: i64) -> bool {
         self.paused_until.is_some_and(|until| now < until)
     }
@@ -455,12 +461,19 @@ impl Book {
         if !self.writes.pause {
             self.paused_until = paused_until;
         }
+        let mut ids: BTreeMap<String, usize> = BTreeMap::new();
+        let mut hashes: BTreeMap<String, usize> = BTreeMap::new();
+        for (at, item) in self.items.iter().enumerate() {
+            ids.entry(item.id.clone()).or_insert(at);
+            hashes.entry(item.hash.clone()).or_insert(at);
+        }
         for mut item in stored {
             if item.private && !item.favorite {
                 self.drop_for_good(&item);
                 continue;
             }
-            if let Some(known) = self.items.iter_mut().find(|known| known.id == item.id || known.hash == item.hash) {
+            let known = ids.get(&item.id).into_iter().chain(hashes.get(&item.hash)).min();
+            if let Some(known) = known.and_then(|at| self.items.get_mut(*at)) {
                 known.favorite |= item.favorite;
                 known.pin_order = known.pin_order.or(item.pin_order);
                 known.created_at = known.created_at.min(item.created_at);
@@ -482,6 +495,8 @@ impl Book {
                 self.writes.side.insert(item.id.clone(), side);
                 self.writes.items.insert(item.id.clone());
             }
+            ids.entry(item.id.clone()).or_insert(self.items.len());
+            hashes.entry(item.hash.clone()).or_insert(self.items.len());
             self.items.push(item);
         }
         self.items.sort_by_key(|item| std::cmp::Reverse(item.copied_at));

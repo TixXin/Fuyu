@@ -1,14 +1,15 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use fuyu_contracts_clipboard::Kind;
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Failure};
+use fuyu_system_base::pieces::{Text, fields, items};
+use fuyu_system_base::timer::{Pace, Timer, TimerV1};
 use fuyu_system_base::{Bytes, Content};
 use fuyu_system_data::db::{Close, Db, DbV1, Open, Statement};
 use fuyu_system_data::fs::{At, Contents, Fs, FsV1, Put, Read, Stat, State};
 use fuyu_system_legacy::{Legacy, LegacyV1};
-use serde::Deserialize;
 use serde_json::Value;
 
 use crate::book::{Book, lock};
@@ -39,15 +40,6 @@ const STEPS: [(&str, &[u64]); 4] = [
     ("copyCardSeconds", &[3, 5, 8, 15, 30]),
 ];
 
-#[derive(Deserialize)]
-struct Written {
-    #[serde(default)]
-    version: u32,
-    #[serde(default)]
-    settings: Value,
-    items: Vec<Item>,
-}
-
 pub struct Found {
     items: Vec<Item>,
     carried: BTreeMap<String, Value>,
@@ -75,38 +67,56 @@ async fn from_database(db: &dyn Db, path: String) -> Result<(Vec<Item>, Value), 
     let request = Open { path, read_only: true, ..Open::default() };
     let handle = db.open(Caller::default(), request).await?.db;
     let schema = texts(db, handle, "SELECT value FROM meta WHERE key = 'schema'").await;
-    let bodies = texts(db, handle, "SELECT body FROM items ORDER BY copied_at DESC").await;
+    let entries = store::entries(db, handle, "SELECT body FROM items ORDER BY copied_at DESC").await;
     let settings = texts(db, handle, "SELECT value FROM meta WHERE key = 'settings'").await.unwrap_or_default();
     db.close(Caller::default(), Close { db: handle }).await?;
     if schema?.first().map(String::as_str) != Some("1") {
         return Err(unreadable());
     }
-    let items: Vec<Item> = bodies?.iter().map(|body| serde_json::from_str(body).map_err(|_| unreadable())).collect::<Result<_, Failure>>()?;
+    let (items, broken) = entries?;
+    if broken > 0 {
+        return Err(unreadable());
+    }
     let settings = settings.first().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default();
     Ok((items, settings))
 }
 
-async fn from_file(fs: &dyn Fs, path: &str) -> Result<Option<(Vec<Item>, Value)>, Failure> {
-    let mut bytes = Vec::new();
+async fn read(fs: &dyn Fs, path: &str) -> Result<Option<String>, Failure> {
+    let mut text = Text::default();
     loop {
-        match piece(fs, path, bytes.len() as u64).await {
+        match piece(fs, path, text.read()).await {
             Ok((more, size)) => {
-                let done = more.is_empty() || (bytes.len() + more.len()) as u64 >= size;
-                bytes.extend(more);
-                if done {
-                    break;
+                if text.add(&more, size).ok_or_else(unreadable)? {
+                    return Ok(Some(text.done()));
                 }
             }
-            Err(failure) if failure.code == Failure::NOT_FOUND && bytes.is_empty() => return Ok(None),
+            Err(failure) if failure.code == Failure::NOT_FOUND && text.read() == 0 => return Ok(None),
             Err(failure) => return Err(failure),
         }
     }
-    let text = std::str::from_utf8(&bytes).map_err(|_| unreadable())?;
-    let written: Written = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| unreadable())?;
-    if written.version > 3 {
-        return Err(unreadable());
+}
+
+async fn written(text: &str, pace: &mut Pace) -> Option<(Vec<Item>, Value)> {
+    let file = fields(text.trim_start_matches('\u{feff}'), pace).await?;
+    let part = |name: &str| file.iter().rfind(|(known, _)| known == name).map(|(_, value)| *value);
+    let version: u32 = part("version").map_or(Some(0), |value| serde_json::from_str(value).ok())?;
+    if version > 3 {
+        return None;
     }
-    Ok(Some((written.items, written.settings)))
+    let settings = part("settings").and_then(|value| serde_json::from_str(value).ok()).unwrap_or_default();
+    let mut all = Vec::new();
+    for raw in items(part("items")?, pace).await? {
+        all.push(serde_json::from_str(raw).ok()?);
+        pace.spend(raw.len()).await;
+    }
+    Some((all, settings))
+}
+
+async fn from_file(fs: &dyn Fs, timer: Arc<dyn Timer>, path: &str) -> Result<Option<(Vec<Item>, Value)>, Failure> {
+    let Some(text) = read(fs, path).await? else {
+        return Ok(None);
+    };
+    written(&text, &mut Pace::new(timer)).await.map(Some).ok_or_else(unreadable)
 }
 
 async fn copy(fs: &dyn Fs, from: &str) -> Result<Option<String>, Failure> {
@@ -180,7 +190,12 @@ fn choices(old: &Value) -> BTreeMap<String, Value> {
     choices
 }
 
-async fn fetch(legacy: Arc<dyn Legacy>, db: Arc<dyn Db>, fs: Arc<dyn Fs>) -> Result<Option<Found>, Failure> {
+async fn fetch(
+    legacy: Arc<dyn Legacy>,
+    db: Arc<dyn Db>,
+    fs: Arc<dyn Fs>,
+    timer: Arc<dyn Timer>,
+) -> Result<Option<Found>, Failure> {
     let Ok(Some(home)) = legacy.home(Caller::default(), ()).await.map(|home| home.path) else {
         return Ok(None);
     };
@@ -188,7 +203,7 @@ async fn fetch(legacy: Arc<dyn Legacy>, db: Arc<dyn Db>, fs: Arc<dyn Fs>) -> Res
     let stat = Stat { paths: vec![path.clone()] };
     let (mut items, settings) = match fs.stat(Caller::default(), stat).await?.first().map(|status| status.state) {
         Some(State::Present) => from_database(&*db, path).await?,
-        Some(State::Missing) => match from_file(&*fs, &format!("{home}/{FILE}")).await? {
+        Some(State::Missing) => match from_file(&*fs, timer, &format!("{home}/{FILE}")).await? {
             Some(found) => found,
             None => return Ok(None),
         },
@@ -237,11 +252,8 @@ impl Book {
         let ids: Vec<String> = items.iter().map(|item| item.id.clone()).collect();
         let paused = self.paused_until;
         self.load(items, paused);
-        for id in ids {
-            if self.find(&id).is_some() {
-                self.writes.items.insert(id);
-            }
-        }
+        let there: BTreeSet<&str> = self.items.iter().map(|item| item.id.as_str()).collect();
+        self.writes.items.extend(ids.into_iter().filter(|id| there.contains(id.as_str())));
         let counted = self.items.iter().filter(|item| !item.favorite).count();
         if counted >= self.rules.max_items {
             self.room = Some((self.rules.max_items, counted + 1));
@@ -255,7 +267,8 @@ impl Book {
 impl History {
     pub(crate) fn import(&mut self, cx: &mut Cx<Act>) {
         if !lock(&self.book).imported {
-            let found = fetch(cx.service::<LegacyV1>(), cx.service::<DbV1>(), cx.service::<FsV1>());
+            let (legacy, db) = (cx.service::<LegacyV1>(), cx.service::<DbV1>());
+            let found = fetch(legacy, db, cx.service::<FsV1>(), cx.service::<TimerV1>());
             cx.run(found, Act::OldRead);
         }
     }
@@ -280,7 +293,7 @@ impl History {
     }
 
     pub(crate) fn start_afresh(&mut self, cx: &mut Cx<Act>) {
-        let wanted = self.brought && !self.busy && self.queue.is_empty() && lock(&self.book).writes.is_empty();
+        let wanted = self.brought && !self.busy && self.queue.is_empty() && lock(&self.book).saved();
         if wanted != self.afresh {
             self.afresh = wanted;
             cx.start_afresh(wanted);
