@@ -99,6 +99,7 @@ export function IslandApp() {
   const barMode = taskbarBarMode(mode, barStays);
   const autoTucked = navigation.tuckSource === "auto";
   const game = useGameMode(settings, { mode, isTucked, previewActive: !isTucked && contributedPreview !== null, onTaskbar: onTaskbar.placed, autoTucked, collapseIsland, autoTuck: navigation.autoTuck, revealIsland });
+  const peekActsAsOut = game.listedWindow && autoTucked;
   const director = useMemo(
     () => ({ openIslandPage, collapseIsland, tuckIsland, revealIsland }),
     [openIslandPage, collapseIsland, tuckIsland, revealIsland],
@@ -223,8 +224,8 @@ export function IslandApp() {
 
   const openFromHoverPreview = useCallback(() => { openEnabledPage(homePage); markHoverOpen(); }, [homePage, markHoverOpen, openEnabledPage]);
   const hoverPreview = useIslandPreviewControl({
-    settings, mode, side, quiet: game.quiet, onTaskbarPlaced: onTaskbar.placed,
-    isTucked: isTucked || navigation.isPeeking, homePage, collapsedIslandWidth,
+    settings, mode, side, blocksInput: game.blocksInput, onTaskbarPlaced: onTaskbar.placed,
+    isTucked: isTucked || (navigation.isPeeking && !peekActsAsOut), homePage, collapsedIslandWidth,
     collapsedIslandHeight, expandedIslandWidth, onExpand: openFromHoverPreview,
   });
   const islandActivity = useIslandActivity({ powerMode: settings.powerMode, mode, previewOpen: hoverPreview.previewOpen, isTucked, isPeeking: navigation.isPeeking });
@@ -242,7 +243,7 @@ export function IslandApp() {
   useNotchDropSync(notch !== null && mode === "collapsed" && !isTucked && hasNotchDrop({
     preview: barPreview, notice: islandNotice !== null, peek: contributedLines.some((line) => line.drop === true), row: notchText && notchRow,
   }));
-  const hoverTucked = useIslandHover({ settings, navigation, quiet: game.quiet, homePage, openEnabledPage, hasOpenPopup, holdOpen: collapsePolicy.holdOpen });
+  const hoverTucked = useIslandHover({ settings, navigation, blocksInput: game.blocksInput, peekActsAsOut, homePage, openEnabledPage, hasOpenPopup, holdOpen: collapsePolicy.holdOpen });
 
   const openSettingsFromPanel = useCallback((section?: "updates") => {
     openSettingsWindow(section);

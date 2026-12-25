@@ -31,14 +31,19 @@ export function useWindowDragGesture(isTucked: boolean, onWindowDragStart: () =>
   useEffect(() => {
     const move = (event: PointerEvent) => {
       const from = start.current;
-      if (from && event.pointerId === from.pointer && Math.hypot(event.clientX - from.x, event.clientY - from.y) > SLOP_PX) beginDrag();
+      if (from && event.pointerId === from.pointer && Math.hypot(event.screenX - from.x, event.screenY - from.y) > SLOP_PX) beginDrag();
     };
+    const forgetDrag = () => {
+      didDragRef.current = false;
+    };
+    window.addEventListener("keydown", forgetDrag, true);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", cancelWindowDrag);
     window.addEventListener("pointercancel", cancelWindowDrag);
     window.addEventListener("blur", cancelWindowDrag);
     return () => {
       cancelWindowDrag();
+      window.removeEventListener("keydown", forgetDrag, true);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", cancelWindowDrag);
       window.removeEventListener("pointercancel", cancelWindowDrag);
@@ -52,7 +57,7 @@ export function useWindowDragGesture(isTucked: boolean, onWindowDragStart: () =>
       cancelWindowDrag();
       if (event.button !== 0 || isTucked) return;
       if (event.target instanceof Element && event.target.closest(NOT_A_HANDLE)) return;
-      start.current = { x: event.clientX, y: event.clientY, pointer: event.pointerId };
+      start.current = { x: event.screenX, y: event.screenY, pointer: event.pointerId };
       timer.current = window.setTimeout(beginDrag, HOLD_MS);
     },
     [isTucked, beginDrag, cancelWindowDrag],

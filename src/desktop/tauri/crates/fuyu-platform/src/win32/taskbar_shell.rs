@@ -1,17 +1,17 @@
 use windows::Win32::{
-    Foundation::{HWND, RECT},
+    Foundation::{HWND, LPARAM, RECT},
     Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST},
     UI::{
         HiDpi::GetDpiForWindow,
         Shell::{SHAppBarMessage, ABM_GETSTATE, ABS_AUTOHIDE, APPBARDATA},
         WindowsAndMessaging::{
-            FindWindowExW, FindWindowW, GetWindow, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT,
+            EnumChildWindows, FindWindowExW, FindWindowW, GetAncestor, GetWindow, GA_PARENT, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT,
             GWL_EXSTYLE, GW_OWNER, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER,
             WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
         },
     },
 };
-use windows::core::w;
+use windows::core::{w, BOOL};
 
 use super::{registry, window};
 
@@ -75,7 +75,33 @@ pub fn widgets_owned_by(taskbar: HWND) -> Vec<TaskbarWidget> {
             }
         }
     });
+    found.extend(widgets_inside(taskbar, &[own, window::process_id(taskbar)]));
     found
+}
+
+fn direct_children(parent: HWND) -> Vec<HWND> {
+    unsafe extern "system" fn collect(child: HWND, context: LPARAM) -> BOOL {
+        let found = unsafe { &mut *(context.0 as *mut Vec<HWND>) };
+        found.push(child);
+        true.into()
+    }
+    let mut found: Vec<HWND> = Vec::new();
+    unsafe {
+        let _ = EnumChildWindows(Some(parent), Some(collect), LPARAM(&mut found as *mut Vec<HWND> as isize));
+    }
+    found.retain(|child| unsafe { GetAncestor(*child, GA_PARENT) } == parent);
+    found
+}
+
+fn widgets_inside(taskbar: HWND, skipped_processes: &[u32]) -> Vec<TaskbarWidget> {
+    direct_children(taskbar)
+        .into_iter()
+        .filter(|child| window::is_visible(*child) && !window::is_cloaked(*child) && !skipped_processes.contains(&window::process_id(*child)))
+        .filter_map(|child| {
+            let rect = window::window_rect(child).filter(|rect| rect.right > rect.left && rect.bottom > rect.top)?;
+            Some(TaskbarWidget { rect, class: window::class_name(child) })
+        })
+        .collect()
 }
 
 pub fn tray_rect(taskbar: HWND) -> Option<RECT> {
@@ -155,5 +181,33 @@ pub fn move_to(handle: HWND, rect: RECT) {
             rect.bottom - rect.top,
             SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WS_CHILD, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE};
+
+    fn create(style: WINDOW_STYLE, left: i32, width: i32, parent: Option<HWND>) -> HWND {
+        let extended = if parent.is_none() { WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW } else { WINDOW_EX_STYLE(0) };
+        unsafe { CreateWindowExW(extended, w!("STATIC"), w!("fuyu-taskbar-widget-test"), style, left, 0, width, 40, parent, None, None, None) }.unwrap()
+    }
+
+    #[test]
+    fn a_tool_that_puts_its_window_inside_the_taskbar_counts_and_the_taskbars_own_parts_do_not() {
+        let bar = create(WS_POPUP | WS_VISIBLE, -32000, 800, None);
+        let tool = create(WS_CHILD | WS_VISIBLE, 500, 120, Some(bar));
+        create(WS_CHILD | WS_VISIBLE, 10, 30, Some(tool));
+        create(WS_CHILD, 200, 60, Some(bar));
+        create(WS_CHILD | WS_VISIBLE, 300, 0, Some(bar));
+
+        let left = window::window_rect(bar).unwrap().left;
+        let found: Vec<(i32, i32)> = widgets_inside(bar, &[]).iter().map(|widget| (widget.rect.left - left, widget.rect.right - left)).collect();
+        assert_eq!(found, [(500, 620)], "only the visible window directly inside the taskbar");
+        assert!(widgets_inside(bar, &[std::process::id()]).is_empty(), "windows of the skipped programs");
+        assert!(widgets_owned_by(bar).is_empty(), "the taskbar's own parts");
+
+        let _ = unsafe { DestroyWindow(bar) };
     }
 }

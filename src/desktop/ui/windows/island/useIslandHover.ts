@@ -9,20 +9,22 @@ import { useHoverFocus } from "./useHoverFocus";
 import { useIslandFocused } from "./useIslandFocused";
 import type { useIslandNavigation } from "./useIslandNavigation";
 import { usePanelPreview } from "./usePanelPreview";
+import { usePeekPress } from "./usePeekPress";
 import { useTuckedHoverOpen } from "./useTuckedHoverOpen";
 import type { IslandPage } from "./types";
 
 type IslandHoverOptions = {
   settings: IslandSettings;
   navigation: ReturnType<typeof useIslandNavigation>;
-  quiet: boolean;
+  blocksInput: boolean;
+  peekActsAsOut?: boolean;
   homePage: IslandPage;
   openEnabledPage: (page: IslandPage) => void;
   hasOpenPopup?: boolean;
   holdOpen?: boolean;
 };
 
-export function useIslandHover({ settings, navigation, quiet, homePage, openEnabledPage, hasOpenPopup = false, holdOpen = false }: IslandHoverOptions) {
+export function useIslandHover({ settings, navigation, blocksInput, peekActsAsOut = false, homePage, openEnabledPage, hasOpenPopup = false, holdOpen = false }: IslandHoverOptions) {
   const {
     mode, page, isTucked, isPeeking, openedByHover,
     collapseIsland, revealIsland, peekIsland, retractsAfterPeek, resumePeek, markHoverOpen,
@@ -48,13 +50,14 @@ export function useIslandHover({ settings, navigation, quiet, homePage, openEnab
     () => openEnabledPage(homePage),
     [homePage, openEnabledPage],
   );
+  usePeekPress(mode === "collapsed" && (isPeeking || (isTucked && peekActsAsOut)), openCurrentPage);
   const openFromTuckedHover = useCallback(() => {
     noteHoverOpen();
     openCurrentPage();
     markHoverOpen();
   }, [markHoverOpen, openCurrentPage]);
   useHoverExpand({
-    expandOnHover: settings.expandTrigger === "hover" && !quiet,
+    expandOnHover: settings.expandTrigger === "hover" && !blocksInput,
     collapseOnLeave: shouldCollapseOnLeave({
       expandTrigger: settings.expandTrigger,
       clickCollapseOnLeave: settings.clickCollapseOnLeave,
@@ -62,7 +65,7 @@ export function useIslandHover({ settings, navigation, quiet, homePage, openEnab
       pageCollapseModes: settings.pageCollapseModes,
       page,
       openedByHover,
-      quiet,
+      quiet: blocksInput,
       hasOpenPopup,
       holdOpen,
       islandFocused,
@@ -78,7 +81,7 @@ export function useIslandHover({ settings, navigation, quiet, homePage, openEnab
     onCollapse: collapseIsland,
   });
   const hoverTucked = useTuckedHoverOpen({
-    opensPanel: settings.tuckedHoverAction === "expand" && !quiet,
+    opensPanel: !blocksInput && (settings.tuckedHoverAction === "expand" || (peekActsAsOut && settings.expandTrigger === "hover")),
     delayMs: settings.hoverExpandDelayMs,
     peekDelayMs: settings.tuckedHoverDelayMs,
     isTucked,
@@ -88,7 +91,7 @@ export function useIslandHover({ settings, navigation, quiet, homePage, openEnab
     retractsAfterPeek,
     resumePeek,
   });
-  useHoverFocus(mode, quiet || !settings.hoverTakesKeyboard);
+  useHoverFocus(mode, blocksInput || !settings.hoverTakesKeyboard);
   usePanelPreview({ mode, onExpand: openCurrentPage, onCollapse: collapseIsland, onReveal: revealIsland });
   return hoverTucked;
 }

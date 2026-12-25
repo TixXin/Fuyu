@@ -38,12 +38,24 @@ function listedAppTuck(fullscreen: FullscreenState, settings: GameModeSettings, 
   return fillsItsScreen(app, fullscreen) ? "filled" : "windowed";
 }
 
+function filledRule(fullscreen: FullscreenState, settings: GameModeSettings, app: ForegroundAppState | null): GameModeApp | null {
+  return app && fillsItsScreen(app, fullscreen) ? ruleInForce(settings.gameModeApps ?? [], app, fullscreen) : null;
+}
+
+export function gameModeBlocksInput(
+  fullscreen: FullscreenState,
+  settings: GameModeSettings,
+  app: ForegroundAppState | null = null,
+): boolean {
+  return gameModeQuiet(fullscreen.active, settings, filledRule(fullscreen, settings, app));
+}
+
 export function needsFullscreenState(settings: GameModeSettings): boolean {
   return settings.gameDoNotDisturb
     || settings.gameAutoTuck
     || settings.maximizedAutoTuck === true
     || settings.browserAutoTuck === true
-    || (settings.gameModeApps ?? []).some((app) => app.action !== "quiet");
+    || (settings.gameModeApps?.length ?? 0) > 0;
 }
 
 export function gameModeTuck(
@@ -75,7 +87,7 @@ export function gameModeEffects(
 ): GameModeEffects {
   const rule = ruleInForce(settings.gameModeApps ?? [], app, fullscreen);
   const quiet = gameModeQuiet(fullscreen.active, settings, rule);
-  const quietHere = gameModeQuiet(fullscreen.active && fullscreen.onIslandMonitor, settings, app?.onIslandMonitor ? rule : null);
+  const quietHere = gameModeQuiet(fullscreen.active && fullscreen.onIslandMonitor, settings, app?.onIslandMonitor ? filledRule(fullscreen, settings, app) : null);
   const gameTuck = gameModeTuck(fullscreen, settings, app);
   const listedWindow = tucksForListedWindow(fullscreen, settings, app);
   const windowTuck = !context.previewActive
@@ -85,7 +97,7 @@ export function gameModeEffects(
     && (listedWindow
       || (settings.browserAutoTuck === true && app.isBrowser === true)
       || (settings.maximizedAutoTuck === true && app.maximized === true && !context.onTaskbar));
-  return { quiet, tuck: gameTuck || windowTuck, passthrough: gameTuck || (quietHere && !listedWindow) };
+  return { quiet, tuck: gameTuck || windowTuck, passthrough: gameTuck || quietHere };
 }
 
 export type GameTuckState = {

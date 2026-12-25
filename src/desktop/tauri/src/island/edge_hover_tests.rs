@@ -133,7 +133,9 @@ impl Desk {
         } else {
             on_island
         };
-        let sliding = self.slide.is_some() && !waiting && !(self.guarded && self.edge.parked());
+        let moving = self.slide.is_some() && !waiting;
+        let landing = moving.then_some((f64::from(placed.position.0), f64::from(placed.position.1), stage.2, stage.3));
+        let sliding = moving && !(self.guarded && self.edge.parked());
         if let Some(hovering) = self.report.inside(inside, sliding, near) {
             self.hovering = hovering;
             self.peek_at = (hovering && self.tucked).then_some(self.now + self.peek_delay);
@@ -145,7 +147,7 @@ impl Desk {
         } else if self.retract_at.is_some_and(|at| self.now >= at) {
             self.set_tucked(true);
         }
-        !should_ignore_cursor(state, on_island, false)
+        !should_ignore_cursor(state, on_island || (self.guarded && self.edge.catches_press(landing, state, Some((x, y)))), false)
     }
 
     fn rest(&mut self, cursor: (f64, f64), ms: u32) {
@@ -256,6 +258,44 @@ fn the_gap_counts_as_hovering_but_never_takes_clicks() {
     assert!(desk.step((960.0, 20.0)) && desk.hovering);
     assert!(!desk.step((960.0, 3.0)) && desk.hovering);
     assert!(!desk.step((400.0, 3.0)) && !desk.hovering);
+}
+
+#[test]
+fn a_press_while_the_island_slides_out_is_not_handed_to_the_window_behind_it() {
+    let bottom = Screen { bars: (0, 48), ..PLAIN };
+    let dock = |screen: Screen| (screen, IslandWindowState { custom_position: docked(Edge::Bottom, 572), ..island(TuckStyle::Edge, 0.0) });
+    for (screen, base) in [(PLAIN, island(TuckStyle::Edge, 0.0)), (PLAIN, island(TuckStyle::Edge, 10.0)), dock(bottom)] {
+        let strip = screen.rect(IslandWindowState { is_tucked: true, ..base });
+        let out = screen.rect(IslandWindowState { out_at_top: true, ..base });
+        let x = strip.left + strip.width / 2.0;
+        let mut desk = Desk::new(screen, base, 0, true);
+        desk.rest((x, 540.0), 60);
+        let on_strip = (x, strip.top + strip.height / 2.0);
+        while desk.tucked {
+            desk.step(on_strip);
+        }
+        let landing = (x, out.top + out.height / 2.0);
+        desk.step(landing);
+        let mut frames = 0;
+        while desk.slide.is_some() {
+            assert!(desk.step(landing), "frame {frames}");
+            frames += 1;
+        }
+        assert!(frames > 5);
+        assert!(!desk.step((x, 540.0)));
+    }
+}
+
+#[test]
+fn an_island_that_comes_out_by_itself_does_not_take_a_press_meant_for_the_window_behind_it() {
+    let base = island(TuckStyle::Edge, 0.0);
+    let out = PLAIN.rect(IslandWindowState { out_at_top: true, ..base });
+    let landing = (out.left + out.width / 2.0, out.top + out.height - 4.0);
+    let mut desk = Desk::new(PLAIN, base, 0, true);
+    desk.rest(landing, 1000);
+    desk.set_tucked(false);
+    desk.step(landing);
+    assert!(desk.slide.is_some() && !desk.step(landing));
 }
 
 #[test]

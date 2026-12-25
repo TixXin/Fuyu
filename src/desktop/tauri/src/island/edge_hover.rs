@@ -2,6 +2,7 @@ use super::geometry::{cursor_on_island, island_rect};
 use super::state::IslandWindowState;
 
 const GAP_REACH: f64 = 20.0;
+const JUST_LEFT_POLLS: u32 = 8;
 
 pub(super) type StageRect = (f64, f64, f64, f64);
 
@@ -35,6 +36,8 @@ pub(super) struct EdgeHover {
     was_tucked: bool,
     on_island: bool,
     hovering: bool,
+    polls_off_strip: u32,
+    from_strip: bool,
 }
 
 impl EdgeHover {
@@ -61,7 +64,12 @@ impl EdgeHover {
             }
             self.strip = (!state.pointer_passthrough()).then_some(Strip { stage, state });
             self.hovering = on_island && (self.hovering || self.parked_at.is_none());
+            self.polls_off_strip = if self.hovering { 0 } else { self.polls_off_strip.saturating_add(1) };
+            self.from_strip = false;
         } else {
+            if self.was_tucked {
+                self.from_strip = self.strip.is_some() && self.polls_off_strip <= JUST_LEFT_POLLS;
+            }
             self.parked_at = None;
             self.strip = self.strip.filter(|_| !state.is_dragging && !state.pointer_passthrough());
             self.hovering = on_island || (self.hovering && self.strip.is_some_and(|strip| strip.holds(stage, state, cursor)));
@@ -77,6 +85,14 @@ impl EdgeHover {
     pub(super) fn forget(&mut self) {
         self.strip = None;
         self.hovering = false;
+        self.from_strip = false;
+    }
+
+    pub(super) fn catches_press(&self, landing: Option<StageRect>, state: IslandWindowState, cursor: Option<(f64, f64)>) -> bool {
+        let (Some((left, top, width, height)), Some((x, y))) = (landing, cursor) else {
+            return false;
+        };
+        self.from_strip && ((self.hovering && self.strip.is_some()) || cursor_on_island(left, top, width, height, x, y, state))
     }
 
     pub(super) fn parked(&self) -> bool {

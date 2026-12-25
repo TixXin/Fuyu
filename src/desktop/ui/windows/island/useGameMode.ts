@@ -3,6 +3,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getForegroundApp, getForegroundFullscreen, listenForegroundApp, listenForegroundFullscreen } from "./api";
 import {
   effectiveGameTuckStyle,
+  gameModeBlocksInput,
   gameModeEffects,
   gameModeTuck,
   INITIAL_GAME_TUCK_STATE,
@@ -49,7 +50,7 @@ type GameModeActions = {
   revealIsland: () => void;
 };
 
-export type GameModeView = GameModeEffects & { hideTuckStrip: boolean };
+export type GameModeView = GameModeEffects & { hideTuckStrip: boolean; blocksInput: boolean; listedWindow: boolean };
 
 export function useGameMode(
   settings: GameModeSettings,
@@ -72,7 +73,8 @@ export function useGameMode(
   const hideTuckStrip = gameModeTuck(fullscreen, settings, app);
   const [heldScreen, setHeldScreen] = useState(false);
   const listedWindow = tucksForListedWindow(fullscreen, settings, app);
-  const screenTaken = effects.quiet && !listedWindow && (heldScreen || effects.passthrough);
+  const blocksInput = gameModeBlocksInput(fullscreen, settings, app);
+  const screenTaken = blocksInput && (heldScreen || effects.passthrough);
   if (screenTaken !== heldScreen) setHeldScreen(screenTaken);
   const passthrough = screenTaken || effects.passthrough;
   const modeRef = useRef(mode);
@@ -97,5 +99,5 @@ export function useGameMode(
     else if (action === "reveal") revealIsland();
   }, [autoTuck, autoTucked, effects.tuck, isTucked, mode, revealIsland]);
 
-  return { ...effects, passthrough, hideTuckStrip };
+  return { ...effects, passthrough, hideTuckStrip, blocksInput, listedWindow };
 }
