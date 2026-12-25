@@ -19,11 +19,12 @@ use app_kit::{
     form::{Form, FormBrowse, FormEvent, FormSpec, Value},
     input::{Input, InputSent, InputSpec, SendWhen},
     list::{List, ListEvent, ListSpec},
+    toast::{Toast, Toasts},
 };
 use app_shell_core::settings::{IslandSettings, LookSettings};
 use gpui::{
     AppContext, Context, Entity, FocusHandle, PathPromptOptions, ScrollHandle, SharedString,
-    Subscription, Task, Window, point, px,
+    Subscription, Task, Window, actions, point, px,
 };
 
 use crate::{
@@ -36,6 +37,8 @@ use crate::{
 use hits::Hit;
 pub use open::{OpenSettings, open};
 use writes::{Write, Writes};
+
+actions!(settings, [CloseWindow, MinimizeWindow, ZoomWindow]);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Target {
@@ -72,6 +75,7 @@ pub struct SettingsWindow {
     pub(crate) form: Entity<Form>,
     search: Entity<Input>,
     pub(crate) found: Entity<List>,
+    toasts: Entity<Toasts>,
     _heard: Vec<Subscription>,
 }
 
@@ -137,6 +141,7 @@ impl SettingsWindow {
             form,
             search,
             found,
+            toasts: cx.new(Toasts::new),
             _heard: heard,
         };
         made.read_kept();
@@ -156,6 +161,15 @@ impl SettingsWindow {
 
     pub fn page(&self) -> &'static str {
         self.page
+    }
+
+    pub fn say(&self, toast: Toast, cx: &mut Context<Self>) {
+        self.toasts.update(cx, |toasts, cx| toasts.push(toast, cx));
+    }
+
+    pub fn unsay(&self, id: &SharedString, cx: &mut Context<Self>) {
+        self.toasts
+            .update(cx, |toasts, cx| toasts.drop_toast(id, cx));
     }
 
     pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {

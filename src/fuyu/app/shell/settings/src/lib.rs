@@ -23,7 +23,9 @@ pub use proxy::{Proxy, ProxyMode, ProxyPassword, ProxyRoute, ProxyScheme};
 pub use source::{Act, Card, Doing, Facts, Offer, Source};
 pub use startup::{AtLogin, LoginItem};
 pub use store::{Entry, Store};
-pub use window::{OpenSettings, SettingsWindow, Target, open};
+pub use window::{
+    CloseWindow, MinimizeWindow, OpenSettings, SettingsWindow, Target, ZoomWindow, open,
+};
 pub use words::Word;
 
 #[cfg(test)]

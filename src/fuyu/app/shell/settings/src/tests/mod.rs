@@ -3,6 +3,7 @@ mod desk;
 mod island;
 mod keys;
 mod look;
+mod menu;
 mod place;
 mod proxy;
 mod source;

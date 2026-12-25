@@ -15,7 +15,7 @@ use gpui::{
     prelude::FluentBuilder, transparent_black,
 };
 
-use super::SettingsWindow;
+use super::{CloseWindow, MinimizeWindow, SettingsWindow, ZoomWindow};
 use crate::{
     Word,
     pages::{CHANGED, GROUPS, OVERVIEW, PLUGIN_SETTINGS, PLUGINS, Page, SHORTCUTS},
@@ -344,11 +344,15 @@ impl Render for SettingsWindow {
                     .flex()
                     .child(self.side(narrow, &theme, cx))
                     .child(self.body(narrow, &theme, cx)),
-            );
+            )
+            .child(self.toasts.clone());
         div()
             .id("window")
             .size_full()
             .on_key_down(cx.listener(Self::key))
+            .on_action(|_: &CloseWindow, window, _| window.remove_window())
+            .on_action(|_: &MinimizeWindow, window, _| window.minimize_window())
+            .on_action(|_: &ZoomWindow, window, _| window.zoom_window())
             .child(stage(theme, frame))
     }
 }
