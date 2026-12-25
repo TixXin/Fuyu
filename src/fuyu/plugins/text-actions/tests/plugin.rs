@@ -407,7 +407,7 @@ fn every_state_of_the_page_passes_the_shared_checks() {
         let world = World::default();
         let mut bare = world.fake().locale(locale).start();
         bare.audit(&page());
-        for capture in [Selection::Nothing, Selection::Elevated, Selection::Unsaved, Selection::text("needs a model")] {
+        for capture in [Selection::Nothing, Selection::Elevated, Selection::Unsaved, Selection::Unpermitted, Selection::text("needs a model")] {
             bare.command_with("open", &capture);
             bare.audit(&page());
         }
@@ -492,4 +492,28 @@ fn asking(fake: &Fake<TextActions>) -> u64 {
 
 fn held(held: bool) -> Hold {
     Hold { page: PAGE.into(), held }
+}
+
+#[test]
+fn a_mac_that_does_not_let_the_selection_be_read_leads_to_the_place_to_allow_it() {
+    for (locale, place, open, sorry) in [
+        ("zh", "系统设置 → 隐私与安全性 → 辅助功能", "打开系统设置", "打不开系统设置"),
+        ("en", "System Settings → Privacy & Security → Accessibility", "Open System Settings", "System Settings did not open"),
+    ] {
+        let world = World::ready_ai();
+        let mut fake = world.fake().system("macos").locale(locale).start();
+        fake.command_with("open", &Selection::text("old words"));
+        fake.command_with("open", &Selection::Unpermitted);
+        assert_eq!(fake.plugin().issue, CaptureIssue::Unpermitted);
+        assert!(shows(&mut fake, place) && !shows(&mut fake, "old words"));
+        fake.audit(&page());
+
+        fake.click(&page(), open);
+        let asked = fake.calls().iter().find(|call| call.service == "shell-integration/v1").cloned().expect("a call");
+        let place = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
+        assert_eq!((asked.method.as_str(), asked.body), ("open", serde_json::json!({ "target": place })));
+        fake.fail(asked.id, Failure::NOT_FOUND, "off");
+        assert!(shows(&mut fake, sorry));
+        fake.audit(&page());
+    }
 }

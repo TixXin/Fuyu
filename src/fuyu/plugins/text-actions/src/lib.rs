@@ -2,6 +2,7 @@ pub mod actions;
 pub mod page;
 mod run;
 mod stop;
+mod system;
 
 use fuyu_contracts_ai::ai::{AiV1, Piece, Status};
 use fuyu_contracts_ai::translator::{Engines, Translated, TranslatorV1};
@@ -28,6 +29,7 @@ pub enum CaptureIssue {
     Nothing,
     Elevated,
     Unsaved,
+    Unpermitted,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,6 +148,7 @@ pub enum Act {
     StopRun,
     Retry,
     OpenSettings,
+    OpenSystemSettings,
     NoteGone,
     #[serde(skip)]
     AiStatus(Result<Status, Failure>),
@@ -173,6 +176,8 @@ pub enum Act {
     Copied(u64, String, Result<(), Failure>),
     #[serde(skip)]
     SettingsOpened(Result<(), Failure>),
+    #[serde(skip)]
+    SystemSettingsOpened(Result<(), Failure>),
 }
 
 impl Plugin for TextActions {
@@ -232,6 +237,7 @@ impl Plugin for TextActions {
             Act::StopRun => self.stop_current(cx),
             Act::Retry => self.retry(cx),
             Act::OpenSettings => self.open_ai_settings(cx),
+            Act::OpenSystemSettings => Self::open_system_settings(cx),
             Act::NoteGone => {
                 let gone: String = cx.value().unwrap_or_default();
                 if self.note.as_ref().is_some_and(|note| format!("note-{}", note.id) == gone) {
@@ -250,6 +256,7 @@ impl Plugin for TextActions {
             Act::Searched(result) => self.on_searched(result, cx),
             Act::Copied(id, copied, result) => self.on_copied(id, copied, result, cx),
             Act::SettingsOpened(result) => self.on_settings_opened(result, cx),
+            Act::SystemSettingsOpened(result) => self.on_system_settings_opened(result, cx),
         }
     }
 }

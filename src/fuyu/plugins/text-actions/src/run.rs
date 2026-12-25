@@ -16,6 +16,7 @@ use crate::actions::{
     problem_of, search_query_of, take_safe, todo_of,
 };
 use crate::stop::Stop;
+use crate::system::{ACCESSIBILITY, Open, ShellV1};
 use crate::{Act, ActiveRun, BoundKeys, CaptureIssue, PAGE, PluginAvailability, ResultView, RunState, ServiceState, StatusNote, TextActions, TranslatorState, surface};
 
 const OWN: &str = "@fuyu/text-actions";
@@ -158,7 +159,7 @@ impl TextActions {
                     self.run_action(action, cx);
                 }
             }
-            Selection::Nothing | Selection::Unpermitted => {
+            Selection::Nothing => {
                 self.selection.clear();
                 self.selection_cut = false;
                 self.issue = CaptureIssue::Nothing;
@@ -172,6 +173,11 @@ impl TextActions {
                 self.selection.clear();
                 self.selection_cut = false;
                 self.issue = CaptureIssue::Unsaved;
+            }
+            Selection::Unpermitted => {
+                self.selection.clear();
+                self.selection_cut = false;
+                self.issue = CaptureIssue::Unpermitted;
             }
             Selection::Busy => {}
         }
@@ -493,4 +499,16 @@ impl TextActions {
         }
     }
 
+    pub(crate) fn open_system_settings(cx: &mut Cx<Act>) {
+        let shell = cx.service::<ShellV1>();
+        let request = Open { target: ACCESSIBILITY.to_owned() };
+        cx.run(async move { shell.open(Caller::default(), request).await }, Act::SystemSettingsOpened);
+    }
+
+    pub(crate) fn on_system_settings_opened(&mut self, result: Result<(), Failure>, cx: &mut Cx<Act>) {
+        if let Err(failure) = result {
+            eprintln!("system settings failed: {}", failure.code);
+            self.flash(cx.t("status.systemSettingsFailed").to_owned(), Tone::Warn);
+        }
+    }
 }

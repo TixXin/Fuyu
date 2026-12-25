@@ -89,6 +89,11 @@ impl TextActions {
                 .hint(env.t("page.unsavedHint"))
                 .kind(EmptyKind::Failed)
                 .icon("clipboard-x"),
+            CaptureIssue::Unpermitted => empty(env.t("page.elevatedTitle"))
+                .hint(env.t("page.unpermittedHint"))
+                .kind(EmptyKind::Denied)
+                .icon("shield-alert")
+                .action(button(env.t("page.openSystemSettings")).on(Act::OpenSystemSettings)),
         };
         let mut parts: Vec<Node> = vec![content.into()];
         if let Some(note) = &self.note {

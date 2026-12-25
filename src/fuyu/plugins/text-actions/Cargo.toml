@@ -32,7 +32,7 @@ summary = { zh = "选中文字后按快捷键，翻译、解释、总结、改�
 icon = "assets/icon.svg"
 categories = ["productivity", "ai"]
 keywords = ["text-actions", "selection-ask", "selection", "explain", "summarize", "rewrite", "translate", "划词", "划词动作", "选中文字", "选中文字问 AI", "解释", "总结", "改写"]
-uses = ["ai/v1", "translator/v1", "todos/v1", "search/v1", "commands/v1", "clipboard/v1", "island/v1"]
+uses = ["ai/v1", "translator/v1", "todos/v1", "search/v1", "commands/v1", "clipboard/v1", "island/v1", "shell-integration/v1"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "划词", en = "Text actions" }, icon = "text-cursor-input", height = 420 },
 ]
