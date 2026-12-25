@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 
+mod again;
 mod app;
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod autostart;
@@ -11,7 +12,9 @@ mod dialog;
 mod dress;
 mod engine;
 mod goodbye;
+mod greeting;
 mod handed;
+mod helper;
 mod journal;
 #[cfg(target_os = "macos")]
 #[path = "menu/mac/mod.rs"]
@@ -44,14 +47,15 @@ use std::{
 };
 
 use app_sandbox::{Options, Reopen, Sandbox};
+use app_shell_settings::{Level, Safe};
 use futures::channel::mpsc;
 
 use crate::{
     app::{Boot, Event},
     places::{Missing, Places},
-    revival::{Mood, Next, Verdict},
+    revival::{Mood, Next},
     single::{Old, Turn},
-    start::{Asks, PLUGINS, REVIVED, SAFE, Start, Why},
+    start::{Asks, PLUGINS, REVIVED, Start, Why},
     waiting::Waiting,
     words::{Lang, Word},
 };
@@ -68,25 +72,16 @@ fn main() -> ExitCode {
     }
 }
 
-fn mood(verdict: &Verdict, safe: bool) -> Mood {
-    match verdict.next {
-        Next::Open if !safe => Mood::Reopened,
-        _ => Mood::Safe,
-    }
-}
-
 fn sandbox(mood: Mood) -> std::io::Result<Arc<Sandbox>> {
     let program = std::env::current_exe()?;
     let mut args = vec![REVIVED.to_owned()];
-    if mood == Mood::Safe {
-        args.push(SAFE.to_owned());
-    }
+    args.extend(mood.level().map(|level| start::safely(level).to_owned()));
     let reopen = Reopen { program: program.to_string_lossy().into_owned(), args };
     let note = Arc::new(|line: String| log::info!("plugins: {line}"));
     Ok(Arc::new(Sandbox::new(Options { program, args: vec![PLUGINS.into()], reopen: Some(reopen), note })))
 }
 
-fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
+fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks) -> ExitCode {
     let lang = Lang::of_this_computer();
     let program = std::env::current_exe().ok();
     let places = match Places::find(|name| std::env::var_os(name), program.as_deref().and_then(Path::parent)) {
@@ -102,7 +97,8 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
     };
     let lang = Lang::chosen(tastes::language_in(&places.settings()));
     crash::arm(places.log());
-    let safe = safe || (why == Why::Asked && app_shell_native::shift_down());
+    let held = why == Why::Asked && app_shell_native::shift_down();
+    let safe = safe.max(held.then_some(Level::Official));
     let tells = matches!(why, Why::Asked | Why::Autostart);
     let mut turn = match single::take_turn(&places, tells.then_some(&asks), PATIENCE) {
         Ok(Turn::Mine(turn)) => turn,
@@ -120,12 +116,12 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
     if let Err(error) = journal::start(&places.log()) {
         journal::last_words(&places.log(), &format!("no journal: {error}"));
     }
-    log::info!("starting, {why:?}, safe {safe}");
-    let mut mood = if safe { Mood::Safe } else { Mood::Usual };
+    log::info!("starting, {why:?}, safe {safe:?}");
+    let mut mood = safe.map_or(Mood::Usual, |level| Mood::Safe(Safe { level, crashed: false }));
     let mut wait = Duration::ZERO;
     if why == Why::Revived {
         let verdict = revival::count(&places.crashes(), app_system_base::clock::wall_ms());
-        mood = self::mood(&verdict, safe);
+        mood = verdict.mood(safe);
         if verdict.next == Next::Ask {
             let ask = || dialog::ask(Word::Name.text(lang), Word::KeepsCrashing.text(lang), lang);
             let Some(again) = revival::ask_first(&places, turn, PATIENCE, ask) else {
@@ -148,7 +144,7 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
                 };
                 turn = again;
             }
-            waiting::run(Waiting { name, places, lang, asks, safe: mood == Mood::Safe }, turn)
+            waiting::run(Waiting { name, places, lang, asks, safe: mood.level() }, turn)
         }
         Some((Old::Gone(kept), _)) => kept,
         None => None,

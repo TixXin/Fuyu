@@ -66,6 +66,10 @@ words! {
     NewInUse: "正在用新版。要用旧版，先退出新版", "You are using the new Fuyu. To use the old one, quit this one first";
     NoFolder: "找不到放数据的文件夹，浮屿打不开。", "Fuyu cannot open because there is no folder for its data.";
     Reopened: "浮屿刚才崩了，已经重新打开", "Fuyu crashed and has reopened";
+    SafeOfficial: "安全模式：只开着官方插件", "Safe mode: only official plugins run";
+    SafeCrashed: "浮屿刚才连着崩了几次，所以这样打开。", "Fuyu opened this way because it crashed several times in a row.";
+    OpenNormally: "正常打开", "Open normally";
+    WhatHappened: "看看怎么回事", "See what is wrong";
     Later: "5 分钟后再提醒", "Remind me in 5 minutes";
     Reminder: "提醒", "Reminder";
     OneReminder: "有一条新提醒", "1 new reminder";
@@ -95,5 +99,5 @@ words! {
     FileNotUtf8: "文件不是 UTF-8 文本。", "The file is not UTF-8 text.";
     NotAFile: "只能打开单个文件，不能打开文件夹。", "Only a single file can be opened, not a folder.";
     FileUnreadable: "文件读不出来。", "The file could not be read.";
-    Safe: "安全模式：插件都停着", "Safe mode: plugins are off";
+    SafeNothing: "安全模式：插件都停着", "Safe mode: plugins are off";
 }

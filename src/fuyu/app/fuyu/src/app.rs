@@ -1,28 +1,20 @@
 use std::{
     cell::{Cell, RefCell},
-    process::{Command, Stdio},
     rc::Rc,
-    sync::{
-        Arc, OnceLock,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, OnceLock},
     time::{Duration, Instant},
 };
 
 use app_kit::{Assets, Spec, Theme, badge::Keys, toast::Toast};
 use app_sandbox::Sandbox;
 use app_shell_core::{
-    arbiter::{
-        attention::Cause,
-        banner::Banner,
-        desk::{Desk, Wishes},
-    },
+    arbiter::desk::{Desk, Wishes},
     open::session::OpenedBy,
     tray::{Deed, IslandNow, IslandStep, MenuPick, icon_shown, reopened},
 };
 use app_shell_native::{Moment, Signals, TrayTold, comfort};
-use app_shell_settings::{Desk as SettingsDesk, LoginItem, TRAY, Target, island_keys};
-use app_shell_ui::{Island, Notice, OpenIsland, tray::TrayCard};
+use app_shell_settings::{Desk as SettingsDesk, LoginItem, Reopen, TRAY, TROUBLE, Target, island_keys};
+use app_shell_ui::{Island, OpenIsland, tray::TrayCard};
 use futures::{
     StreamExt,
     channel::{
@@ -35,13 +27,16 @@ use gpui::{Application, WindowingRequest};
 use gpui::{App, AppContext, AsyncApp, Entity, QuitMode, WindowHandle};
 
 use crate::{
+    again::Again,
     autostart,
     card_keys::CardKeys,
     chime::Chime,
     dress::{dress, see_through},
     engine::{Engine, Setup},
     goodbye::{Ending, Goodbye, Step, do_not_linger, ending, say_and_see_it_end},
+    greeting::greeting,
     handed::{self, Hander},
+    helper::Help,
     offer::{self, Offers, Told},
     old,
     permissions::Grants,
@@ -53,7 +48,7 @@ use crate::{
     revival::Mood,
     ring::{self, Bells, Desktop, FUYU, Ring},
     settings::Settings,
-    start::{Asks, RESTARTED, SAFE},
+    start::Asks,
     tastes::Tastes,
     toasts::{self, Slip, Slips},
     tray::Menu,
@@ -62,7 +57,6 @@ use crate::{
 
 mod tray;
 
-const GREETING_MS: f64 = 8_000.0;
 const SAYS_WHO: Duration = Duration::from_secs(8);
 const LOOK_AROUND: Duration = Duration::from_millis(800);
 const SETTLED: Duration = Duration::from_millis(400);
@@ -93,6 +87,8 @@ pub enum Event {
     Plugins,
     Settings(String),
     Overview,
+    Trouble,
+    Reopen(Reopen),
     CardKey(String),
     IslandKey(String),
     Popup { plugin: String, id: String },
@@ -120,7 +116,7 @@ struct Front {
     goodbye: Arc<Goodbye>,
     lang: Cell<Lang>,
     leaving: Cell<bool>,
-    restart: Arc<AtomicBool>,
+    restart: Arc<Again>,
     engine: Running,
     tastes: Tastes,
     #[cfg(target_os = "macos")]
@@ -146,22 +142,6 @@ struct Front {
 fn guard(sandbox: &Sandbox) {
     if let Err(error) = sandbox.stand_guard() {
         log::error!("nobody will reopen Fuyu after a crash: {error}");
-    }
-}
-
-pub fn open_again(asks: &Asks, safe: bool) {
-    let words = asks.words().map(String::as_str);
-    let words = [RESTARTED].into_iter().chain(safe.then_some(SAFE)).chain(words);
-    let opened = std::env::current_exe()
-        .and_then(|program| Command::new(program).args(words).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn());
-    if let Err(error) = opened {
-        log::error!("Fuyu could not start again: {error}");
-    }
-}
-
-fn open_again_if(wanted: &AtomicBool) {
-    if wanted.swap(false, Ordering::SeqCst) {
-        open_again(&Asks::default(), false);
     }
 }
 
@@ -296,7 +276,7 @@ impl Front {
         drop(self.island.update(cx, |island, window, cx| island.close_up(window, cx)));
         let (said, heard) = oneshot::channel::<()>();
         let restart = Arc::clone(&self.restart);
-        say_and_see_it_end(Arc::clone(&self.goodbye), move || drop(said), move || open_again_if(&restart));
+        say_and_see_it_end(Arc::clone(&self.goodbye), move || drop(said), move || restart.open_if_wanted());
         cx.spawn(async move |cx| {
             _ = heard.await;
             cx.update(|cx| cx.quit());
@@ -307,7 +287,10 @@ impl Front {
     fn hear(&self, event: Event, cx: &mut AsyncApp) {
         if let Some(ending) = ending(&event) {
             log::info!("leaving: {ending:?}");
-            self.restart.store(ending == Ending::Restart, Ordering::SeqCst);
+            self.restart.want(match ending {
+                Ending::Quit => None,
+                Ending::Restart(how) => Some(how),
+            });
             return self.leave(cx);
         }
         match event {
@@ -413,7 +396,8 @@ impl Front {
                 let left = cx.update(|cx| self.plugins.leave(&plugin, cx));
                 cx.spawn(async move |_| _ = answer.send(left.await)).detach();
             }
-            Event::WindowGone => {}
+            Event::Trouble => cx.update(|cx| self.settings.show(Target::Page(TROUBLE), cx)),
+            Event::WindowGone | Event::Reopen(_) => {}
             Event::Work(work) => work(),
         }
     }
@@ -548,12 +532,12 @@ fn look_above(island: WindowHandle<Island>, begun: Instant, cx: &mut AsyncApp) -
     island.update(cx, |island, window, cx| island.look_above(begun.elapsed(), window, cx))
 }
 
-fn goodbye(shut: Option<Step>, engine: &Running, sandbox: &Arc<Sandbox>, restart: &Arc<AtomicBool>, slips: &Arc<Slips>) -> Arc<Goodbye> {
+fn goodbye(shut: Option<Step>, engine: &Running, sandbox: &Arc<Sandbox>, restart: &Arc<Again>, slips: &Arc<Slips>) -> Arc<Goodbye> {
     let guard = Arc::clone(sandbox);
     let on_purpose = move || guard.stand_down();
     let (asked, restart) = (Arc::clone(engine), Arc::clone(restart));
     let questions = move || {
-        if let Some(engine) = asked.get().filter(|_| !restart.load(Ordering::SeqCst)) {
+        if let Some(engine) = asked.get().filter(|_| !restart.is_wanted()) {
             engine.hand_back();
         }
     };
@@ -574,34 +558,17 @@ fn goodbye(shut: Option<Step>, engine: &Running, sandbox: &Arc<Sandbox>, restart
     Arc::new(Goodbye::new(shut.into_iter().chain(steps).collect()))
 }
 
-fn say_goodbye(cx: &App, goodbye: &Arc<Goodbye>, restart: &Arc<AtomicBool>) {
+fn say_goodbye(cx: &App, goodbye: &Arc<Goodbye>, restart: &Arc<Again>) {
     let (goodbye, restart) = (Arc::clone(goodbye), Arc::clone(restart));
     cx.on_app_quit(move |_| {
         goodbye.say();
-        open_again_if(&restart);
+        restart.open_if_wanted();
         log::info!("closed");
         log::logger().flush();
         do_not_linger();
         std::future::ready(())
     })
     .detach();
-}
-
-fn greeting(mood: Mood, lang: Lang, at: f64) -> Option<Notice> {
-    let word = match mood {
-        Mood::Usual => return None,
-        Mood::Reopened => Word::Reopened,
-        Mood::Safe => Word::Safe,
-    };
-    let banner = Banner {
-        plugin: FUYU.to_owned(),
-        id: "mood".to_owned(),
-        cause: Cause::UserEvent { at },
-        title: word.text(lang).to_owned(),
-        lasts_ms: Some(GREETING_MS),
-        ..Banner::default()
-    };
-    Some(Notice { banner, ..Notice::default() })
 }
 
 fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
@@ -624,7 +591,7 @@ fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
     }
 }
 
-async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<AtomicBool>, slips: Arc<Slips>, cx: &mut AsyncApp) -> Result<(), String> {
+async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<Again>, slips: Arc<Slips>, cx: &mut AsyncApp) -> Result<(), String> {
     let Boot { begun, mood, lang, asks, places, sandbox, events, mut inbox, .. } = boot;
     let (bridge, teller) = Bridge::new(lang == Lang::Zh);
     bridge.keeps_board(places.engine().join("board.json"), old::board);
@@ -641,6 +608,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     old::bring_island(tastes.kept());
     cx.update(|cx| dress(tastes.look(), lang, cx));
     let settings = cx.update(|cx| Settings::new(tastes.kept(), cx));
+    settings.desk().helper_ready(Arc::new(Help { mood, log: places.log(), engine: Arc::clone(&engine), events: events.clone() }));
     let changes = events.clone();
     let card_keys = Arc::new(CardKeys::new(events.clone()));
     let last_page = tastes.last_page();
@@ -650,7 +618,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let setup = Setup {
         places,
         lang,
-        safe: mood == Mood::Safe,
+        safe: mood.level(),
         asks: asks.clone(),
         sandbox,
         teller,
@@ -829,7 +797,7 @@ pub fn run(mut boot: Boot) {
         let sandbox = Arc::clone(&boot.sandbox);
         guard(&sandbox);
         let engine = Running::default();
-        let restart = Arc::new(AtomicBool::new(false));
+        let restart = Arc::new(Again::default());
         let slips = Arc::new(Slips::open(Arc::clone(&engine), boot.lang, boot.places.picture(), boot.events.clone()));
         let goodbye = goodbye(boot.shut.take(), &engine, &sandbox, &restart, &slips);
         say_goodbye(cx, &goodbye, &restart);

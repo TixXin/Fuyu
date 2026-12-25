@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use app_shell_settings::Level;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -14,6 +15,7 @@ pub const REVIVED: &str = "--revived";
 pub const RESTARTED: &str = "--restarted";
 pub const AUTOSTART: &str = "--autostart";
 pub const SAFE: &str = "--safe";
+pub const SAFE_NOTHING: &str = "--safe=nothing";
 pub const DEV_PLUGIN: &str = "--dev-plugin";
 pub const DEV_FAILED: &str = "--dev-failed";
 
@@ -63,7 +65,14 @@ impl Asks {
 pub enum Start {
     Plugins,
     Uninstall { delete_data: bool },
-    Main { why: Why, safe: bool, asks: Asks },
+    Main { why: Why, safe: Option<Level>, asks: Asks },
+}
+
+pub fn safely(level: Level) -> &'static str {
+    match level {
+        Level::Official => SAFE,
+        Level::Nothing => SAFE_NOTHING,
+    }
 }
 
 fn is_link(word: &str) -> bool {
@@ -75,7 +84,7 @@ fn sound(link: &str) -> bool {
 }
 
 pub fn read(words: impl IntoIterator<Item = String>, from: &Path) -> Start {
-    let (mut why, mut safe, mut asks) = (Why::Asked, false, Asks::default());
+    let (mut why, mut safe, mut asks) = (Why::Asked, None, Asks::default());
     let mut words = words.into_iter().enumerate();
     while let Some((at, word)) = words.next() {
         match word.as_str() {
@@ -94,7 +103,8 @@ pub fn read(words: impl IntoIterator<Item = String>, from: &Path) -> Start {
             REVIVED => why = Why::Revived,
             RESTARTED => why = Why::Restarted,
             AUTOSTART => why = Why::Autostart,
-            SAFE => safe = true,
+            SAFE => safe = safe.max(Some(Level::Official)),
+            SAFE_NOTHING => safe = Some(Level::Nothing),
             _ if is_link(&word) => asks.links.extend(sound(&word).then_some(word)),
             _ if word.starts_with('-') || word.is_empty() || asks.files.len() >= MOST_FILES => {}
             _ => asks.files.push(from.join(&word).to_string_lossy().into_owned()),
@@ -126,7 +136,7 @@ pub fn opened(urls: impl IntoIterator<Item = String>) -> Asks {
 mod tests {
     use super::*;
 
-    fn main(words: &[&str]) -> (Why, bool, Asks) {
+    fn main(words: &[&str]) -> (Why, Option<Level>, Asks) {
         match read(words.iter().map(|word| (*word).to_owned()), Path::new("here")) {
             Start::Main { why, safe, asks } => (why, safe, asks),
             Start::Plugins | Start::Uninstall { .. } => panic!("not the main program"),
@@ -135,9 +145,19 @@ mod tests {
 
     #[test]
     fn nothing_means_the_user_opened_it() {
-        assert_eq!(main(&[]), (Why::Asked, false, Asks::default()));
+        assert_eq!(main(&[]), (Why::Asked, None, Asks::default()));
         assert_eq!(main(&[AUTOSTART]).0, Why::Autostart);
-        assert_eq!(main(&[REVIVED, SAFE]), (Why::Revived, true, Asks::default()));
+        assert_eq!(main(&[REVIVED, SAFE]), (Why::Revived, Some(Level::Official), Asks::default()));
+    }
+
+    #[test]
+    fn the_stricter_safe_mode_wins_and_each_is_read_back() {
+        for level in [Level::Official, Level::Nothing] {
+            assert_eq!(main(&[RESTARTED, safely(level)]).1, Some(level));
+        }
+        assert_eq!(main(&[SAFE_NOTHING, SAFE]).1, Some(Level::Nothing));
+        assert_eq!(main(&[SAFE, SAFE_NOTHING]).1, Some(Level::Nothing));
+        assert_eq!(main(&["--safe=else"]), (Why::Asked, None, Asks::default()));
     }
 
     #[test]
@@ -211,7 +231,7 @@ mod tests {
     #[test]
     fn a_file_named_like_a_switch_stays_a_file() {
         let root = if cfg!(windows) { "file:///C:/" } else { "file:///" };
-        for name in [DEV_PLUGIN, PLUGINS, SAFE] {
+        for name in [DEV_PLUGIN, PLUGINS, SAFE, SAFE_NOTHING] {
             let asks = handed(&[&format!("{root}{name}")]);
             assert!(asks.files.len() == 1 && asks.links.is_empty() && asks.dev.is_empty() && asks.dev_failed.is_empty(), "{name}");
         }

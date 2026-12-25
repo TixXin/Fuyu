@@ -33,6 +33,7 @@ fuyu-contracts-island.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-capture.workspace = true
 fuyu-system-desktop.workspace = true
+fuyu-system-input.workspace = true
 fuyu-system-sound.workspace = true
 fuyu-view.workspace = true
 gpui.workspace = true

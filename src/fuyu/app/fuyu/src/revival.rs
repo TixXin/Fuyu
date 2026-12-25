@@ -1,5 +1,6 @@
 use std::{fs::File, path::Path, time::Duration};
 
+use app_shell_settings::{Level, Safe};
 use app_system_base::store::{self, Loaded};
 
 use crate::{
@@ -10,21 +11,31 @@ use crate::{
 
 const SOON: i64 = 600_000;
 const DAY: i64 = 86_400_000;
-const SAFE_AT: usize = 3;
-const STOP_AT: usize = 4;
+const OFFICIAL_AT: usize = 2;
+const NOTHING_AT: usize = 3;
+const STOP_AT: usize = 5;
 const STOP_AT_A_DAY: usize = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mood {
     Usual,
     Reopened,
-    Safe,
+    Safe(Safe),
+}
+
+impl Mood {
+    pub fn level(self) -> Option<Level> {
+        match self {
+            Self::Safe(safe) => Some(safe.level),
+            Self::Usual | Self::Reopened => None,
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Next {
     Open,
-    Safe,
+    Safe(Level),
     Ask,
 }
 
@@ -46,8 +57,20 @@ fn next(past: &[i64], now: i64) -> Next {
     let within = |span: i64| past.iter().filter(|at| (0..span).contains(&(now - **at))).count();
     match within(SOON) {
         soon if soon >= STOP_AT || within(DAY) >= STOP_AT_A_DAY => Next::Ask,
-        SAFE_AT.. => Next::Safe,
+        NOTHING_AT.. => Next::Safe(Level::Nothing),
+        OFFICIAL_AT => Next::Safe(Level::Official),
         _ => Next::Open,
+    }
+}
+
+impl Verdict {
+    pub fn mood(&self, asked: Option<Level>) -> Mood {
+        let counted = match self.next {
+            Next::Open => None,
+            Next::Safe(level) => Some(level),
+            Next::Ask => Some(Level::Nothing),
+        };
+        asked.max(counted).map_or(Mood::Reopened, |level| Mood::Safe(Safe { level, crashed: counted.is_some() }))
     }
 }
 
@@ -55,7 +78,7 @@ pub fn count(file: &Path, now: i64) -> Verdict {
     let (mut past, readable) = match store::load::<Vec<i64>>(file) {
         Loaded::Missing => (Vec::new(), true),
         Loaded::Ready(past) | Loaded::Restored(past) => (past, true),
-        Loaded::Damaged => (vec![now; SAFE_AT - 1], true),
+        Loaded::Damaged => (vec![now; STOP_AT - 2], true),
         Loaded::Unreadable(error) => {
             log::warn!("the crash count cannot be read: {error:?}");
             (Vec::new(), false)
@@ -91,14 +114,28 @@ mod tests {
     use super::*;
 
     const NOW: i64 = 100 * DAY;
+    const OFFICIAL: Next = Next::Safe(Level::Official);
+    const NOTHING: Next = Next::Safe(Level::Nothing);
 
     #[test]
-    fn crashes_open_then_safe_then_ask() {
-        assert_eq!(next(&[NOW], NOW), Next::Open);
-        assert_eq!(next(&[NOW - 1000, NOW], NOW), Next::Open);
-        assert_eq!(next(&[NOW - 2000, NOW - 1000, NOW], NOW), Next::Safe);
-        assert_eq!(next(&[NOW - 3000, NOW - 2000, NOW - 1000, NOW], NOW), Next::Ask);
-        assert_eq!(next(&[NOW - SOON, NOW - SOON - 1, NOW - 1000, NOW], NOW), Next::Open);
+    fn every_crash_soon_after_the_last_turns_more_off_and_then_asks() {
+        let past: Vec<i64> = (0..6).map(|at| NOW - 5000 + at * 1000).collect();
+        let nexts: Vec<Next> = (1..=6).map(|crashes| next(&past[6 - crashes..], NOW)).collect();
+        assert_eq!(nexts, [Next::Open, OFFICIAL, NOTHING, NOTHING, Next::Ask, Next::Ask]);
+        assert_eq!(next(&[NOW - SOON, NOW], NOW), Next::Open);
+        assert_eq!(next(&[NOW - SOON + 1, NOW], NOW), OFFICIAL);
+    }
+
+    #[test]
+    fn the_stricter_of_what_was_asked_and_what_was_counted_wins() {
+        let mood = |next, asked| Verdict { next, wait: Duration::ZERO }.mood(asked);
+        let safe = |level, crashed| Mood::Safe(Safe { level, crashed });
+        assert_eq!(mood(Next::Open, None), Mood::Reopened);
+        assert_eq!(mood(Next::Open, Some(Level::Official)), safe(Level::Official, false));
+        assert_eq!(mood(OFFICIAL, None), safe(Level::Official, true));
+        assert_eq!(mood(OFFICIAL, Some(Level::Nothing)), safe(Level::Nothing, true));
+        assert_eq!(mood(NOTHING, Some(Level::Official)), safe(Level::Nothing, true));
+        assert_eq!(mood(Next::Ask, None), safe(Level::Nothing, true));
     }
 
     #[test]
@@ -116,9 +153,9 @@ mod tests {
     fn the_count_lives_in_a_file_and_a_clock_set_back_starts_over() {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("crashes.json");
-        let verdicts = (0..4).map(|at| count(&file, NOW + at)).collect::<Vec<_>>();
-        assert_eq!(verdicts.iter().map(|verdict| &verdict.next).collect::<Vec<_>>(), [&Next::Open, &Next::Open, &Next::Safe, &Next::Ask]);
-        assert!(verdicts.is_sorted_by(|one, other| one.wait < other.wait), "each time it waits longer");
+        let verdicts = (0..5).map(|at| count(&file, NOW + at)).collect::<Vec<_>>();
+        assert_eq!(verdicts.iter().map(|verdict| &verdict.next).collect::<Vec<_>>(), [&Next::Open, &OFFICIAL, &NOTHING, &NOTHING, &Next::Ask]);
+        assert!(verdicts[..4].is_sorted_by(|one, other| one.wait < other.wait), "each time it waits longer");
         assert_eq!(counted(&file, NOW - DAY), Next::Open);
     }
 
@@ -127,7 +164,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("crashes.json");
         std::fs::write(&file, "{").unwrap();
-        assert_eq!(counted(&file, NOW), Next::Safe);
+        assert_eq!(counted(&file, NOW), NOTHING);
         assert_eq!(counted(&file, NOW + 1), Next::Ask);
     }
 

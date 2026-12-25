@@ -6,6 +6,7 @@ use std::{
 
 use app_shell_core::tray::{Deed, IslandNow, MenuPick};
 use app_shell_native::{Moment, TrayTold};
+use app_shell_settings::Reopen;
 
 use crate::app::Event;
 
@@ -86,13 +87,13 @@ pub fn say_and_see_it_end(goodbye: Arc<Goodbye>, said: impl FnOnce() + Send + 's
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ending {
     Quit,
-    Restart,
+    Restart(Reopen),
 }
 
 pub fn ending_deed(deed: &Deed) -> Option<Ending> {
     match deed {
         Deed::Quit => Some(Ending::Quit),
-        Deed::Restart => Some(Ending::Restart),
+        Deed::Restart => Some(Ending::Restart(Reopen::Usual)),
         _ => None,
     }
 }
@@ -101,6 +102,7 @@ pub fn ending(event: &Event) -> Option<Ending> {
     match event {
         Event::WindowGone | Event::Moment(Moment::AskedToClose) => Some(Ending::Quit),
         Event::Handed(asks) if asks.quit => Some(Ending::Quit),
+        Event::Reopen(how) => Some(Ending::Restart(*how)),
         Event::TrayDeed(deed) => ending_deed(deed),
         Event::Tray(TrayTold::Picked(id)) => MenuPick::read(id).map(|pick| pick.deed(IslandNow::Shown)).as_ref().and_then(ending_deed),
         _ => None,
@@ -138,10 +140,11 @@ mod tests {
     fn the_tray_quits_and_restarts() {
         let picked = |id: &str| ending(&Event::Tray(TrayTold::Picked(id.to_owned())));
         assert_eq!(picked("quit"), Some(Ending::Quit));
-        assert_eq!(picked("restart"), Some(Ending::Restart));
+        assert_eq!(picked("restart"), Some(Ending::Restart(Reopen::Usual)));
+        assert_eq!(ending(&Event::Reopen(Reopen::Safe)), Some(Ending::Restart(Reopen::Safe)));
         assert_eq!(picked("island"), None);
         assert_eq!(ending(&Event::TrayDeed(Deed::Quit)), Some(Ending::Quit));
-        assert_eq!(ending(&Event::TrayDeed(Deed::Restart)), Some(Ending::Restart));
+        assert_eq!(ending(&Event::TrayDeed(Deed::Restart)), Some(Ending::Restart(Reopen::Usual)));
         assert_eq!(ending(&Event::TrayDeed(Deed::Settings)), None);
     }
 

@@ -1,0 +1,95 @@
+use app_shell_core::arbiter::{
+    attention::Cause,
+    banner::{Banner, Button, LONGEST_MS},
+};
+use app_shell_settings::{Level, Reopen, Safe};
+use app_shell_ui::Notice;
+
+use crate::{
+    app::Event,
+    revival::Mood,
+    ring::FUYU,
+    words::{Lang, Word},
+};
+
+const ID: &str = "mood";
+const USUAL: &str = "usual";
+const LOOK: &str = "look";
+const REOPENED_MS: f64 = 8_000.0;
+
+fn safely(safe: Safe) -> (Word, Option<Word>) {
+    let title = match safe.level {
+        Level::Official => Word::SafeOfficial,
+        Level::Nothing => Word::SafeNothing,
+    };
+    (title, safe.crashed.then_some(Word::SafeCrashed))
+}
+
+pub fn greeting(mood: Mood, lang: Lang, at: f64) -> Option<Notice> {
+    let button = |action: &str, word: Word| Button { action: action.to_owned(), label: word.text(lang).to_owned(), ..Button::default() };
+    let (title, body, buttons, lasts) = match mood {
+        Mood::Usual => return None,
+        Mood::Reopened => (Word::Reopened, None, Vec::new(), REOPENED_MS),
+        Mood::Safe(safe) => {
+            let (title, body) = safely(safe);
+            (title, body, vec![button(USUAL, Word::OpenNormally), button(LOOK, Word::WhatHappened)], LONGEST_MS)
+        }
+    };
+    let banner = Banner {
+        plugin: FUYU.to_owned(),
+        id: ID.to_owned(),
+        cause: Cause::UserEvent { at },
+        title: title.text(lang).to_owned(),
+        body: body.map(|body| body.text(lang).to_owned()).unwrap_or_default(),
+        buttons,
+        lasts_ms: Some(lasts),
+        ..Banner::default()
+    };
+    Some(Notice { banner, ..Notice::default() })
+}
+
+pub fn pressed(id: &str, action: &str) -> Option<Event> {
+    match (id, action) {
+        (ID, USUAL) => Some(Event::Reopen(Reopen::Usual)),
+        (ID, LOOK) => Some(Event::Trouble),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use app_shell_core::arbiter::limits::{BODY_MAX, BUTTON_MAX, BUTTONS_MAX, TITLE_MAX};
+
+    use super::*;
+
+    fn safe(level: Level, crashed: bool) -> Mood {
+        Mood::Safe(Safe { level, crashed })
+    }
+
+    #[test]
+    fn safe_mode_says_what_is_off_and_offers_two_ways_on() {
+        for lang in [Lang::Zh, Lang::En] {
+            for (mood, title) in [(safe(Level::Official, true), Word::SafeOfficial), (safe(Level::Nothing, true), Word::SafeNothing)] {
+                let banner = greeting(mood, lang, 0.0).unwrap().banner;
+                assert_eq!((banner.title.as_str(), banner.body.as_str()), (title.text(lang), Word::SafeCrashed.text(lang)));
+                assert!(banner.title.chars().count() <= TITLE_MAX && banner.body.chars().count() <= BODY_MAX);
+                assert!(banner.buttons.len() <= BUTTONS_MAX);
+                assert!(banner.buttons.iter().all(|button| button.label.chars().count() <= BUTTON_MAX));
+                let told: Vec<_> = banner.buttons.iter().map(|button| pressed(&banner.id, &button.action)).collect();
+                assert!(matches!(told.as_slice(), [Some(Event::Reopen(Reopen::Usual)), Some(Event::Trouble)]));
+            }
+        }
+    }
+
+    #[test]
+    fn asked_for_safe_mode_gives_no_crash_as_the_reason() {
+        assert_eq!(greeting(safe(Level::Official, false), Lang::En, 0.0).unwrap().banner.body, "");
+    }
+
+    #[test]
+    fn a_usual_start_says_nothing_and_one_crash_asks_nothing() {
+        assert!(greeting(Mood::Usual, Lang::En, 0.0).is_none());
+        assert!(greeting(Mood::Reopened, Lang::En, 0.0).unwrap().banner.buttons.is_empty());
+        assert!(pressed("other", USUAL).is_none() && pressed(ID, "other").is_none());
+    }
+}

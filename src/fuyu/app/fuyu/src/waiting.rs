@@ -7,13 +7,14 @@ use std::{
 
 use app_kit::Assets;
 use app_shell_native::TrayTold;
+use app_shell_settings::Level;
 use futures::{StreamExt, channel::mpsc::{self, UnboundedReceiver}};
 use gpui::QuitMode;
 #[cfg(target_os = "macos")]
 use gpui::WindowingRequest;
 
 use crate::{
-    app, dialog, goodbye,
+    again, dialog, goodbye,
     places::Places,
     single::{self, OldName},
     start::Asks,
@@ -30,7 +31,7 @@ pub struct Waiting {
     pub places: Places,
     pub lang: Lang,
     pub asks: Asks,
-    pub safe: bool,
+    pub safe: Option<Level>,
 }
 
 enum Heard {
@@ -110,7 +111,7 @@ pub fn run(waiting: Waiting, turn: File) -> ! {
             match over {
                 Some(asks) => {
                     log::info!("the old version has quit, opening");
-                    app::open_again(&asks, safe);
+                    again::open(safe, &asks);
                 }
                 None => log::info!("not waiting any longer"),
             }

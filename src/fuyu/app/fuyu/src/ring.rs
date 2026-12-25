@@ -19,6 +19,7 @@ use crate::{
     app::{Event, Running},
     card_keys::CardKeys,
     chime::Chime,
+    greeting,
     offer::{self, Told},
     tastes::Noted,
     toasts::{Slip, Slips},
@@ -194,7 +195,10 @@ impl Host for Desktop {
             Deed::BannerPressed { plugin, id, action } if plugin == FUYU && offer::is_key(&id) => {
                 drop(self.events.unbounded_send(Event::Offer(Told::Pressed { key: id, action })));
             }
-            Deed::BannerPressed { plugin, id, action } if plugin == FUYU => self.answer(id, action, cx),
+            Deed::BannerPressed { plugin, id, action } if plugin == FUYU => match greeting::pressed(&id, &action) {
+                Some(event) => drop(self.events.unbounded_send(event)),
+                None => self.answer(id, action, cx),
+            },
             Deed::BannerClosed { plugin, id, why: Closed::Dismissed } if plugin == FUYU && read(&id).is_some() => self.answer(id, DISMISS.to_owned(), cx),
             Deed::Toast(errand) => self.slips.send(errand),
             Deed::ToastOpened { plugin, id } => {

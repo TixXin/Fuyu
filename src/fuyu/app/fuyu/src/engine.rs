@@ -13,7 +13,7 @@ use std::{
 use app_kernel::{Kernel, Limits, News, Options, Package, Patience, Preferences, Status, Which};
 use app_sandbox::Sandbox;
 use app_shell_native::{Pixels, covered};
-use app_shell_settings::{NoKeys, NotFree, Proxy, island_keys};
+use app_shell_settings::{Level, NoKeys, NotFree, Proxy, island_keys};
 use app_system_all::{self as system, Relay, RelaySetup};
 use app_system_base::Code;
 use app_system_base::main_thread::MainThread;
@@ -53,7 +53,7 @@ const AGENT: &str = concat!("fuyu/", env!("CARGO_PKG_VERSION"));
 pub struct Setup {
     pub places: Places,
     pub lang: Lang,
-    pub safe: bool,
+    pub safe: Option<Level>,
     pub asks: Asks,
     pub sandbox: Arc<Sandbox>,
     pub teller: Teller,
@@ -94,11 +94,19 @@ fn usable<T>(name: &str, made: Result<T, String>) -> Option<T> {
     made.inspect_err(|error| log::error!("plugins have to do without {name}: {error}")).ok()
 }
 
-fn relay_setup(places: &Places, safe: bool) -> Result<RelaySetup, String> {
+fn relay_setup(places: &Places, safe: Option<Level>) -> Result<RelaySetup, String> {
     let program = std::env::current_exe().map_err(|error| error.to_string())?;
     let bundled = bundled::shipped(&program).map(|shipped| shipped.command).filter(|command| command.is_file());
-    let grace = if safe { Duration::ZERO } else { UNCLAIMED };
+    let grace = if safe == Some(Level::Nothing) { Duration::ZERO } else { UNCLAIMED };
     Ok(RelaySetup { home: places.data.clone(), program, bundled, patience: APPROVAL, grace })
+}
+
+fn started_with(safe: Option<Level>) -> Which {
+    match safe {
+        None => Which::All,
+        Some(Level::Official) => Which::Official,
+        Some(Level::Nothing) => Which::Nothing,
+    }
 }
 
 fn covered_screens() -> Vec<Bounds> {
@@ -293,17 +301,17 @@ impl Engine {
             let (teller, changed, not_free, events) = (setup.teller, setup.changed, setup.not_free, setup.events);
             move || follow(&news, &teller, &me, shortcuts.as_ref(), &*changed, &*not_free, &events)
         })?;
-        let which = if setup.safe { Which::Nothing } else { Which::All };
+        let which = started_with(setup.safe);
         runtime.block_on(kernel.start(which));
         log::info!("{} plugins are installed, starting {which:?}", kernel.plugins().len());
         teller.ready(Arc::clone(&kernel));
-        let engine = Self { kernel, shell, timer, relay, clipboard, net, secrets, permissions, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe };
-        if !setup.safe
+        let engine = Self { kernel, shell, timer, relay, clipboard, net, secrets, permissions, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe.is_some() };
+        if !engine.safe
             && let Some(folder) = setup.places.fresh_plugins()
         {
             engine.take_in(&folder);
         }
-        if !setup.safe {
+        if !engine.safe {
             engine.unpack(&setup.places);
         }
         engine.develop(&setup.asks);
@@ -337,6 +345,10 @@ impl Engine {
 
     pub fn kernel(&self) -> Arc<Kernel> {
         Arc::clone(&self.kernel)
+    }
+
+    pub fn clipboard(&self) -> Option<&Clipboard> {
+        self.clipboard.as_ref()
     }
 
     pub fn timer(&self) -> Option<&Timer> {
@@ -461,7 +473,7 @@ mod tests {
     use super::*;
     use crate::ring::Bells;
 
-    fn setup(folder: &std::path::Path, safe: bool) -> Setup {
+    fn setup(folder: &std::path::Path, safe: Option<Level>) -> Setup {
         let sandbox = Sandbox::new(Room { program: PathBuf::from("no-such-program"), args: Vec::new(), reopen: None, note: Arc::new(|_| {}) });
         let chime = Arc::new(Chime::new(folder.join("sounds")));
         Setup {
@@ -554,9 +566,16 @@ mod tests {
     }
 
     #[test]
+    fn each_level_of_safe_mode_starts_what_it_says() {
+        assert_eq!(started_with(None), Which::All);
+        assert_eq!(started_with(Some(Level::Official)), Which::Official);
+        assert_eq!(started_with(Some(Level::Nothing)), Which::Nothing);
+    }
+
+    #[test]
     fn it_opens_in_an_empty_folder_and_closes_twice() {
         let folder = tempfile::tempdir().unwrap();
-        for safe in [false, true] {
+        for safe in [None, Some(Level::Official), Some(Level::Nothing)] {
             let engine = Engine::start(setup(folder.path(), safe)).unwrap();
             assert!(engine.kernel.plugins().is_empty());
             engine.close();

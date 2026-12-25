@@ -217,6 +217,7 @@ dependencies = [
  "fuyu-system-base",
  "fuyu-system-capture",
  "fuyu-system-desktop",
+ "fuyu-system-input",
  "fuyu-system-machine",
  "fuyu-system-sound",
  "fuyu-view",
