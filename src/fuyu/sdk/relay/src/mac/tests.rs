@@ -226,11 +226,11 @@ fn a_program_the_app_did_not_name_gets_nothing_and_answers_nothing() {
     let home = Home::new();
     let heard = serve(Listener::bind(&home.recorded()).unwrap(), allows);
     home.names(&json!({ "program": "/bin/ls" }));
-    assert_eq!(home.ask(), Outcome::HandBack);
+    assert_eq!(home.ask(), Outcome::Stranger);
     fs::remove_file(home.home.join("relay.json")).unwrap();
-    assert_eq!(home.ask(), Outcome::HandBack);
+    assert_eq!(home.ask(), Outcome::Stranger);
     fs::write(home.home.join("relay.json"), "nonsense").unwrap();
-    assert_eq!(home.ask(), Outcome::HandBack);
+    assert_eq!(home.ask(), Outcome::Stranger);
     assert_eq!(heard.load(Ordering::SeqCst), 0);
     home.recorded();
     assert_eq!(home.ask(), Outcome::Answer(ALLOW.to_vec()));
@@ -243,16 +243,16 @@ fn a_place_somebody_else_could_have_made_is_not_trusted() {
     let (folder, socket) = home.place();
     for open in [0o755, 0o701, 0o770] {
         fs::set_permissions(&folder, Permissions::from_mode(open)).unwrap();
-        assert_eq!(home.ask(), Outcome::HandBack, "{open:o}");
+        assert_eq!(home.ask(), Outcome::Stranger, "{open:o}");
     }
     fs::set_permissions(&folder, Permissions::from_mode(0o700)).unwrap();
     let aside = folder.join("aside");
     fs::rename(&socket, &aside).unwrap();
     std::os::unix::fs::symlink(&aside, &socket).unwrap();
-    assert_eq!(home.ask(), Outcome::HandBack);
+    assert_eq!(home.ask(), Outcome::Stranger);
     fs::remove_file(&socket).unwrap();
     fs::write(&socket, "a file").unwrap();
-    assert_eq!(home.ask(), Outcome::HandBack);
+    assert_eq!(home.ask(), Outcome::Stranger);
     assert_eq!(heard.load(Ordering::SeqCst), 0);
     assert!(Listener::bind(&home.endpoint()).is_err());
     assert_eq!(fs::read(&socket).unwrap(), b"a file");
@@ -302,7 +302,7 @@ fn the_app_is_known_again_after_it_was_moved_while_it_runs() {
         json!({ "program": moved }),
     ] {
         home.names(&record);
-        assert_eq!(home.ask(), Outcome::HandBack, "{record}");
+        assert_eq!(home.ask(), Outcome::Stranger, "{record}");
     }
     assert_eq!(heard.load(Ordering::SeqCst), 1);
 }
@@ -370,7 +370,7 @@ fn a_home_that_cannot_hold_a_socket_meets_in_the_temporary_folder() {
     serve(listener, allows);
     assert_eq!(home.ask(), Outcome::Answer(ALLOW.to_vec()));
     home.names(&json!({ "program": "/bin/ls" }));
-    assert_eq!(home.ask(), Outcome::HandBack);
+    assert_eq!(home.ask(), Outcome::Stranger);
     assert_eq!(fs::read(&in_the_way).unwrap(), b"a file");
 }
 
