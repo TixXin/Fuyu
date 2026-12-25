@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
+use crate::weblocal::sqlite::{self, Scratch};
 use crate::weblocal::storage::{self, WINDOWS_ORIGIN};
 use crate::weblocal::{log, manifest, Error};
 
@@ -165,4 +166,43 @@ fn a_missing_store_and_a_missing_log_are_told_apart() {
     fs::remove_file(directory.join("000003.log")).expect("remove");
     assert!(matches!(storage::read(&directory, WINDOWS_ORIGIN), Err(Error::Corrupt(_))));
     let _ = fs::remove_dir_all(&directory);
+}
+
+fn link_folder(link: &std::path::Path, to: &std::path::Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(to, link).unwrap();
+    #[cfg(windows)]
+    assert!(std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(to).output().unwrap().status.success());
+}
+
+#[test]
+fn the_scratch_place_has_to_be_a_folder_of_its_own() {
+    let base = tempfile::tempdir().unwrap();
+    let target = base.path().join("theirs");
+    fs::create_dir_all(target.join("123-1-0")).unwrap();
+    fs::write(target.join("123-1-0/keep.txt"), "mine").unwrap();
+    let database = base.path().join("database");
+    fs::write(&database, "pages").unwrap();
+    let root = base.path().join("scratch");
+    link_folder(&root, &target);
+    sqlite::clear_in(&root);
+    assert!(Scratch::copy_into(&root, &database).is_err());
+    assert_eq!(fs::read_to_string(target.join("123-1-0/keep.txt")).unwrap(), "mine");
+    assert_eq!(fs::read_dir(&target).unwrap().count(), 1);
+}
+
+#[test]
+fn only_scratch_folders_of_other_runs_are_cleared() {
+    let root = tempfile::tempdir().unwrap();
+    let ours = format!("{}-7-0", std::process::id());
+    for name in ["123-1-0", "holiday pictures", ours.as_str()] {
+        fs::create_dir_all(root.path().join(name)).unwrap();
+        fs::write(root.path().join(name).join("file"), "x").unwrap();
+    }
+    sqlite::clear_in(root.path());
+    let mut left: Vec<String> = fs::read_dir(root.path()).unwrap().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+    left.sort();
+    let mut kept = vec!["holiday pictures".to_owned(), ours];
+    kept.sort();
+    assert_eq!(left, kept);
 }

@@ -109,7 +109,7 @@ fn two_stores_are_not_guessed_between() {
     assert!(matches!(guessed, Err(Trouble::TwoStores)));
     snapshot_of(home.path(), &[("fuyu-locale", "en")], later());
     let (keys, from) = found(source::read_old(home.path(), &stores, WINDOWS_ORIGIN, "0.5.0"));
-    assert_eq!((keys, from), (map(&[("fuyu-locale", "en")]), From::InstallSnapshot));
+    assert_eq!((keys, from), (map(&[("fuyu-locale", "en")]), From::SettingsAlone));
 }
 
 #[test]
@@ -135,7 +135,7 @@ fn a_broken_store_falls_back_to_the_snapshot_or_says_so() {
     let broken = source::read_old(home.path(), &stores, WINDOWS_ORIGIN, "0.5.0");
     assert!(matches!(broken, Err(Trouble::Unreadable(_))));
     snapshot_of(home.path(), &[("fuyu-locale", "en")], later());
-    assert_eq!(found(source::read_old(home.path(), &stores, WINDOWS_ORIGIN, "0.5.0")).1, From::InstallSnapshot);
+    assert_eq!(found(source::read_old(home.path(), &stores, WINDOWS_ORIGIN, "0.5.0")).1, From::SettingsAlone);
 }
 
 #[test]
@@ -171,21 +171,14 @@ fn a_backup_holds_what_the_old_version_restores() {
 }
 
 #[test]
-fn only_the_newest_three_backups_and_the_awaited_one_stay() {
+fn only_the_newest_own_backup_and_the_awaited_one_stay() {
     let home = tempfile::tempdir().unwrap();
     let first = snapshot_of(home.path(), &[], 1);
     backup::ask_restore(home.path(), &first).unwrap();
     for now in 2..=6 {
         snapshot_of(home.path(), &[], now);
     }
-    let mut left: Vec<String> = fs::read_dir(home.path().join("backups"))
-        .unwrap()
-        .flatten()
-        .filter(|entry| entry.path().is_dir())
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .collect();
-    left.sort();
-    assert_eq!(left, ["pre-update-0.4.2-1", "pre-update-0.4.2-4", "pre-update-0.4.2-5", "pre-update-0.4.2-6"]);
+    assert_eq!(backups_in(home.path()), ["pre-update-0.4.2-1", "pre-update-0.4.2-6"]);
     assert!(backup::ask_restore(home.path(), "pre-update-0.4.2-2").is_err());
     assert!(backup::ask_restore(home.path(), "../outside").is_err());
 }
@@ -256,4 +249,45 @@ fn the_kind_of_package_is_read_from_the_program_folder() {
     assert_eq!(package::of(&at), Package::Installer);
     write(&at.join("fuyu-portable.txt"), "");
     assert_eq!(package::of(&at), Package::Portable);
+}
+
+#[test]
+fn a_newer_snapshot_keeps_what_only_the_web_store_holds() {
+    let home = tempfile::tempdir().unwrap();
+    let store = home.path().join("LocalStorage");
+    sqlite_store(&store, WINDOWS_ORIGIN, &[("fuyu-locale", "zh-CN"), ("fuyu-quick-launch", "[1]")]);
+    let stores = Stores { leveldb: None, sqlite: Some(store) };
+    snapshot_of(home.path(), &[("fuyu-locale", "en")], later());
+    let (keys, _) = found(source::read_old(home.path(), &stores, WINDOWS_ORIGIN, "0.5.0"));
+    assert_eq!(keys, map(&[("fuyu-locale", "en"), ("fuyu-quick-launch", "[1]")]));
+}
+
+#[test]
+fn the_backups_the_old_version_made_are_never_pruned() {
+    let home = tempfile::tempdir().unwrap();
+    for now in 1..=3 {
+        let id = snapshot_of(home.path(), &[], now);
+        let manifest = home.path().join("backups").join(id).join("manifest.json");
+        let mut value: serde_json::Value = serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
+        value.as_object_mut().unwrap().remove("by");
+        fs::write(&manifest, value.to_string()).unwrap();
+    }
+    for now in 10..=13 {
+        snapshot_of(home.path(), &[], now);
+    }
+    assert_eq!(
+        backups_in(home.path()),
+        ["pre-update-0.4.2-1", "pre-update-0.4.2-13", "pre-update-0.4.2-2", "pre-update-0.4.2-3"]
+    );
+}
+
+fn backups_in(home: &Path) -> Vec<String> {
+    let mut left: Vec<String> = fs::read_dir(home.join("backups"))
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    left.sort();
+    left
 }

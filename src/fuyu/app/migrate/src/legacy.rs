@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use app_kernel::{Did, Kernel, KernelRef, Trail};
 use app_system_base::{Code, Error};
-use app_system_machine::secrets::{Secrets, Vault};
+use app_system_machine::secrets::{Secrets, Vault, read_whole};
 use fuyu_system_base::{BoxFuture, Caller, Failure};
 use fuyu_system_legacy::{Home, Legacy, LegacyV1, Settings, Wanted};
 use fuyu_system_machine::secrets::name_fits;
@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use crate::keys::kept_in_backup;
 use crate::old::Install;
-use crate::source::{self, Old, Trouble};
+use crate::source::{self, From, Old, Trouble};
 use crate::weblocal::storage::OLD_ORIGIN;
 use crate::{scrub, settings, weblocal};
 
@@ -160,7 +160,10 @@ pub(crate) fn stored(install: &Install, wanted: &[String]) -> Settings {
     let Some(base) = home.or_else(|| install.app_data.clone()) else { return nothing };
     let mut complete = true;
     let mut values = match source::read_old(&base, &install.stores(), OLD_ORIGIN, &install.version) {
-        Ok(Old::Found { keys, .. }) => keys,
+        Ok(Old::Found { keys, from }) => {
+            complete = from != From::SettingsAlone;
+            keys
+        }
         Ok(Old::NeverRan) => BTreeMap::new(),
         Err(Trouble::EmptyButSynced) if !install.web_data.as_deref().is_some_and(Path::exists) => {
             BTreeMap::new()
@@ -172,6 +175,7 @@ pub(crate) fn stored(install: &Install, wanted: &[String]) -> Settings {
     };
     match settings::read(&base) {
         Ok(settings::State::Loaded(document)) => values.extend(document.keys()),
+        Ok(settings::State::Damaged(_)) if values.is_empty() => complete = false,
         Ok(_) => {}
         Err(_) => complete = false,
     }
@@ -266,7 +270,7 @@ fn exists_in_new(keys: &Keys, plugin: &str, name: &str) -> Result<bool, Error> {
 }
 
 fn read_old<'a>(keys: &Keys, old: &str, name: &'a str) -> Result<Option<(&'a str, String)>, Error> {
-    Ok(keys.old.read(old, name)?.filter(|value| !value.is_empty()).map(|value| (name, value)))
+    Ok(read_whole(&*keys.old, old, name)?.filter(|value| !value.is_empty()).map(|value| (name, value)))
 }
 
 fn move_one<'a>(keys: &Keys, plugin: &str, old: &str, entry: Named<'a>) -> Result<Vec<(&'a str, &'a str)>, Error> {

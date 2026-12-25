@@ -552,3 +552,67 @@ async fn existing_secrets_stay_and_a_half_failed_move_finishes_on_retry_without_
     assert_eq!(new.get(AI_SERVICES, None, "custom-key-origins").unwrap(), r#"["https://secret-origin.example"]"#);
     assert!(legacy.adopt_secrets(caller(AI_SERVICES), ()).await.unwrap().is_empty());
 }
+
+fn install_snapshot(computer: &Computer, pairs: &[(&str, &str)]) {
+    let keys: BTreeMap<String, String> = pairs.iter().map(|(key, value)| ((*key).into(), (*value).into())).collect();
+    let request = crate::backup::Request {
+        from_version: "0.4.2",
+        to_version: "0.5.0",
+        now_ms: 4_000_000_000_000,
+        local_storage: &keys,
+        replaced: &[],
+        limits: crate::backup::Limits::default(),
+    };
+    crate::backup::create(&computer.at("me/.fuyu"), &request).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_snapshot_of_settings_alone_does_not_pass_for_everything() {
+    let computer = Computer::new();
+    computer.settings("me/.fuyu", &[("fuyu-locale", "en")]);
+    computer.write("webview/Default/LocalStorage", "not a database");
+    let kernel = computer.kernel();
+    provide(&kernel, computer.install(), None).unwrap();
+    let legacy = kernel.service::<LegacyV1>();
+    install_snapshot(&computer, &[("fuyu-locale", "en")]);
+    let part = legacy.settings(caller("@a/one"), Wanted::default()).await.unwrap();
+    assert!(!part.complete && part.values.len() == 1, "{part:?}");
+    fs::remove_dir_all(computer.at("me/.fuyu/backups")).unwrap();
+    install_snapshot(&computer, &[("fuyu-locale", "en"), ("fuyu-daily-widgets", "{}")]);
+    let whole = legacy.settings(caller("@a/one"), Wanted::default()).await.unwrap();
+    assert!(whole.complete && whole.values.len() == 2, "{whole:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_damaged_settings_file_is_not_taken_for_a_clean_computer() {
+    let computer = Computer::new();
+    computer.write("me/.fuyu/settings.json", "{broken");
+    let kernel = computer.kernel();
+    provide(&kernel, computer.install(), None).unwrap();
+    let legacy = kernel.service::<LegacyV1>();
+    let ask = || legacy.settings(caller("@a/one"), Wanted::default());
+    assert!(!ask().await.unwrap().complete);
+    computer.web(&[("fuyu-locale", "en")]);
+    let read = ask().await.unwrap();
+    assert!(read.complete && read.values.len() == 1, "{read:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_secret_kept_in_pieces_is_moved_whole_or_not_at_all() {
+    let computer = Computer::new();
+    let old = Arc::new(MemoryVault::default());
+    let service = format!("{SPACE}calendar");
+    let mark = r#"{"__fuyu_chunked__":1,"chunks":2}"#;
+    for (name, value) in [("cal-1", mark), ("cal-1:chunk-0", "ab"), ("cal-1:chunk-1", "cd"), ("cal-2", mark), ("cal-2:chunk-0", "ef")] {
+        old.write(&service, name, value).unwrap();
+    }
+    computer.write("me/.fuyu/home-migration.json", "{}");
+    computer.write("me/.fuyu/calendar-sources.json", &sources(&["cal-1", "cal-2"]));
+    let (keys, new) = keys(&computer, old);
+    let kernel = computer.kernel();
+    provide(&kernel, computer.install(), Some(keys)).unwrap();
+    let failed = kernel.service::<LegacyV1>().adopt_secrets(caller(CALENDAR), ()).await.unwrap_err();
+    assert_eq!(failed.code, "damaged");
+    assert_eq!(new.get(CALENDAR, None, "cal-1").unwrap(), "abcd");
+    assert!(new.get(CALENDAR, None, "cal-2").is_err());
+}

@@ -12,6 +12,7 @@ pub const FOLDER: &str = "backups";
 const PREFIX: &str = "pre-update-";
 const STAGING: &str = ".tmp-";
 const KEEP: usize = 3;
+const OWN: &str = "fuyu-next";
 const MANIFEST: &str = "manifest.json";
 const LOCAL_STORAGE: &str = "local-storage.json";
 const FILES_DIR: &str = "files";
@@ -72,6 +73,8 @@ pub struct Manifest {
     pub settings_times: Option<Entry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keeps: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
 }
 
 pub struct Request<'a> {
@@ -186,6 +189,7 @@ fn fill(home: &Path, folder: &Path, request: &Request) -> io::Result<()> {
         skipped,
         settings_times,
         keeps: None,
+        by: Some(OWN.to_owned()),
     };
     files::write(&folder.join(MANIFEST), &serde_json::to_vec_pretty(&manifest)?)
 }
@@ -263,7 +267,8 @@ fn prune(root: &Path) {
     let found = newest_first(root);
     let mut wanted: Vec<String> = found.iter().take(KEEP).filter_map(|(_, manifest)| manifest.keeps.clone()).collect();
     wanted.extend(waiting(root));
-    for (id, _) in found.iter().skip(KEEP).filter(|(id, _)| !wanted.contains(id)) {
+    let own = found.iter().filter(|(_, manifest)| manifest.by.as_deref() == Some(OWN));
+    for (id, _) in own.skip(1).filter(|(id, _)| !wanted.contains(id)) {
         let _ = fs::remove_dir_all(root.join(id));
     }
 }

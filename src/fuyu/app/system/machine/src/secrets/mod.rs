@@ -240,20 +240,7 @@ impl Secrets {
     }
 
     fn whole(&self, service: &str, name: &str) -> Result<Option<String>> {
-        let Some(entry) = self.read(service, name)? else {
-            return Ok(None);
-        };
-        let Some(pieces) = Pieces::of(&entry) else {
-            return Ok(Some(entry));
-        };
-        let mut whole = String::new();
-        for account in pieces.accounts(name) {
-            let piece = self
-                .read(service, &account)?
-                .ok_or_else(|| Error::damaged("a piece of the secret is missing"))?;
-            whole.push_str(&piece);
-        }
-        Ok(Some(whole))
+        read_whole(&*self.inner.vault, service, name)
     }
 
     fn write(&self, service: &str, name: &str, value: &str, old: Option<Pieces>) -> Result<()> {
@@ -287,6 +274,24 @@ impl Secrets {
             let _ = self.inner.vault.delete(service, &account);
         }
     }
+}
+
+pub fn read_whole(vault: &dyn Vault, service: &str, name: &str) -> Result<Option<String>> {
+    let Some(entry) = vault.read(service, name).map_err(refused)? else {
+        return Ok(None);
+    };
+    let Some(pieces) = Pieces::of(&entry) else {
+        return Ok(Some(entry));
+    };
+    let mut whole = String::new();
+    for account in pieces.accounts(name) {
+        let piece = vault
+            .read(service, &account)
+            .map_err(refused)?
+            .ok_or_else(|| Error::damaged("a piece of the secret is missing"))?;
+        whole.push_str(&piece);
+    }
+    Ok(Some(whole))
 }
 
 fn refused(error: Error) -> Error {

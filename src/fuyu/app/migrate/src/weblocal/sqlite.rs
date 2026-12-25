@@ -19,12 +19,47 @@ fn scratch_root() -> PathBuf {
 }
 
 pub fn clear_leftovers() {
+    clear_in(&scratch_root());
+}
+
+pub(super) fn clear_in(root: &Path) {
+    if !is_folder(root) {
+        return;
+    }
     let own = format!("{}-", std::process::id());
-    for entry in fs::read_dir(scratch_root()).into_iter().flatten().flatten() {
-        if !entry.file_name().to_string_lossy().starts_with(&own) {
+    for entry in fs::read_dir(root).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) && is_scratch(&name) && !name.starts_with(&own) {
             let _ = fs::remove_dir_all(entry.path());
         }
     }
+}
+
+fn is_scratch(name: &str) -> bool {
+    let parts: Vec<&str> = name.split('-').collect();
+    parts.len() == 3 && parts.iter().all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+fn is_folder(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|found| found.is_dir())
+}
+
+fn ready(root: &Path) -> std::io::Result<()> {
+    match private_folder(root) {
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists && is_folder(root) => claim(root),
+        other => other,
+    }
+}
+
+#[cfg(unix)]
+fn claim(root: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(root, fs::Permissions::from_mode(0o700))
+}
+
+#[cfg(not(unix))]
+fn claim(_: &Path) -> std::io::Result<()> {
+    Ok(())
 }
 
 impl Scratch {
@@ -33,10 +68,14 @@ impl Scratch {
     }
 
     pub(crate) fn copy_of(database: &Path) -> Result<Self, Error> {
+        Self::copy_into(&scratch_root(), database)
+    }
+
+    pub(super) fn copy_into(root: &Path, database: &Path) -> Result<Self, Error> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let started = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_nanos());
-        private_folder(&scratch_root()).or_else(|error| if error.kind() == std::io::ErrorKind::AlreadyExists { Ok(()) } else { Err(error) })?;
-        let folder = scratch_root().join(format!("{}-{started}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        ready(root)?;
+        let folder = root.join(format!("{}-{started}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
         private_folder(&folder)?;
         let scratch = Self(folder);
         fs::copy(database, scratch.database())?;

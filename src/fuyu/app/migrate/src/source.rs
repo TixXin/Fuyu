@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use crate::backup;
-use crate::keys::{BACKUP_KEYS, kept_in_backup};
+use crate::keys::{BACKUP_KEYS, kept_in_backup, kept_in_settings};
 use crate::settings::{self, State};
 use crate::weblocal::{self, storage};
 
@@ -33,6 +33,7 @@ impl Stores {
 pub enum From {
     Store,
     InstallSnapshot,
+    SettingsAlone,
 }
 
 #[derive(Debug)]
@@ -57,14 +58,17 @@ impl std::convert::From<io::Error> for Trouble {
 
 pub fn read_old(home: &Path, stores: &Stores, origin: &str, new_version: &str) -> Result<Old, Trouble> {
     let snapshot = fresh_snapshot(home, stores, new_version)?;
-    let from_snapshot = |keys| Ok(Old::Found { keys, from: From::InstallSnapshot });
+    let instead = |keys: BTreeMap<String, String>| {
+        let from = if keys.keys().all(|key| kept_in_settings(key)) { From::SettingsAlone } else { From::InstallSnapshot };
+        Ok(Old::Found { keys, from })
+    };
     let store = match (&stores.leveldb, &stores.sqlite) {
-        (Some(_), Some(_)) => return snapshot.map_or(Err(Trouble::TwoStores), from_snapshot),
+        (Some(_), Some(_)) => return snapshot.map_or(Err(Trouble::TwoStores), instead),
         (Some(store), None) | (None, Some(store)) => Some(store),
         (None, None) => None,
     };
     let read = store.map(|store| storage::read(store, origin));
-    let keys = match read {
+    let mut keys = match read {
         Some(Ok(found)) => found
             .items
             .iter()
@@ -72,12 +76,13 @@ pub fn read_old(home: &Path, stores: &Stores, origin: &str, new_version: &str) -
             .filter(|(key, _)| kept_in_backup(key))
             .collect::<BTreeMap<_, _>>(),
         Some(Err(weblocal::Error::Missing(_))) | None => BTreeMap::new(),
-        Some(Err(error)) => return snapshot.map_or(Err(Trouble::Unreadable(error)), from_snapshot),
+        Some(Err(error)) => return snapshot.map_or(Err(Trouble::Unreadable(error)), instead),
     };
     if let Some(snapshot) = snapshot
         && BACKUP_KEYS.iter().any(|key| snapshot.get(*key) != keys.get(*key))
     {
-        return from_snapshot(snapshot);
+        keys.extend(snapshot);
+        return Ok(Old::Found { keys, from: From::InstallSnapshot });
     }
     if keys.is_empty() {
         if matches!(settings::read(home)?, State::Loaded(document) if !document.keys().is_empty()) {
