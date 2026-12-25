@@ -383,3 +383,19 @@ fn network_path_detection_distinguishes_local_paths_and_unc_shares() {
     assert!(is_local_fs_flags(libc::MNT_LOCAL as u32));
     assert!(!is_local_fs_flags(0));
 }
+
+#[test]
+fn the_real_clipboard_is_left_alone_while_the_interface_pastes() {
+    let looks_within = |limit| {
+        thread::scope(|scope| {
+            scope
+                .spawn(|| with_general_gate(limit, || ()).is_some())
+                .join()
+                .unwrap()
+        })
+    };
+    let turn = take_turn().expect("turn");
+    assert!(!looks_within(Duration::from_millis(20)));
+    drop(turn);
+    assert!(looks_within(Duration::from_secs(5)));
+}

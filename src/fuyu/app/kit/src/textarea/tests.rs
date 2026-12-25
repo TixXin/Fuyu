@@ -3,7 +3,7 @@ use std::{cell::RefCell, path::PathBuf, time::Duration};
 use gpui::{ClipboardItem, EntityInputHandler, Image as Raw, ImageFormat, TestAppContext, VisualTestContext};
 
 use super::*;
-use crate::testing::{Log, Seen, show};
+use crate::{hold_while_pasting, testing::{Log, Seen, show}};
 
 fn area(cx: &mut TestAppContext, spec: TextareaSpec) -> (Entity<Textarea>, Log<TextareaSent>, &mut VisualTestContext) {
     let made: Rc<RefCell<Option<Entity<Textarea>>>> = Rc::default();
@@ -160,6 +160,43 @@ fn a_pasted_picture_is_kept_before_it_is_sent(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [TextareaSent::Pictures(vec!["kept-7".into()]), entered("看图", &["kept-7"])]);
     cx.press(Role::Button, "删除 图片 1");
     assert_eq!(log.take(), [TextareaSent::Pictures(vec![])]);
+}
+
+struct Held(Log<&'static str>);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.0.add("let go");
+    }
+}
+
+#[gpui::test]
+fn the_clipboard_is_held_from_before_a_paste_until_it_was_read(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let (held, read) = (log.clone(), log.clone());
+    cx.update(|cx| {
+        keep_pictures(
+            Rc::new(move |_, _| {
+                read.add("read");
+                Task::ready(Err(Trouble::Broken))
+            }),
+            cx,
+        );
+    });
+    let (_, _, cx) = area(cx, chat());
+    copy(Some(7), cx);
+    cx.update(|_, cx| {
+        let take = move || {
+            held.add("held");
+            Some(Held(held.clone()))
+        };
+        hold_while_pasting(take, cx);
+    });
+    cx.keys("secondary-v");
+    assert_eq!(log.take(), ["held", "read", "let go"]);
+    cx.keys("v");
+    cx.keys("secondary-a");
+    assert!(log.take().is_empty());
 }
 
 #[gpui::test]

@@ -20,7 +20,7 @@ pub use win::System;
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
-pub use mac::System;
+pub use mac::{System, Turn, take_turn};
 
 use std::{
     collections::HashMap,

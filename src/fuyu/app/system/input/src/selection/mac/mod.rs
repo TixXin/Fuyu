@@ -84,7 +84,7 @@ pub(crate) struct PasteboardGate {
     freed: Condvar,
 }
 
-struct GatePass<'a>(&'a PasteboardGate);
+pub(crate) struct GatePass<'a>(&'a PasteboardGate);
 
 impl PasteboardGate {
     pub(crate) fn new() -> Self {
@@ -94,7 +94,7 @@ impl PasteboardGate {
         }
     }
 
-    fn enter(&self, limit: Duration) -> Option<GatePass<'_>> {
+    pub(crate) fn enter(&self, limit: Duration) -> Option<GatePass<'_>> {
         let me = thread::current().id();
         let holder = self.holder.lock().unwrap_or_else(PoisonError::into_inner);
         let is_taken =
@@ -129,9 +129,13 @@ impl Drop for GatePass<'_> {
     }
 }
 
-pub(crate) fn with_general_gate<T>(limit: Duration, work: impl FnOnce() -> T) -> Option<T> {
+pub(crate) fn general_gate() -> &'static PasteboardGate {
     static GENERAL: OnceLock<PasteboardGate> = OnceLock::new();
-    GENERAL.get_or_init(PasteboardGate::new).run(limit, work)
+    GENERAL.get_or_init(PasteboardGate::new)
+}
+
+pub(crate) fn with_general_gate<T>(limit: Duration, work: impl FnOnce() -> T) -> Option<T> {
+    general_gate().run(limit, work)
 }
 
 pub struct System {

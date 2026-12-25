@@ -542,6 +542,8 @@ pub fn run(mut boot: Boot) {
     hear_the_system(&application, &boot.events);
     application.run(move |cx: &mut App| {
         app_kit::install(Theme::new(&Spec { lang: boot.lang.kit(), ..Spec::default() }), cx);
+        #[cfg(target_os = "macos")]
+        app_kit::hold_while_pasting(app_system_input::clipboard::take_turn, cx);
         let sandbox = Arc::clone(&boot.sandbox);
         guard(&sandbox);
         let engine = Running::default();

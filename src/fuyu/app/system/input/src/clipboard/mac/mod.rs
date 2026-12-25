@@ -16,7 +16,7 @@ use objc2::{
 use objc2_app_kit::{NSPasteboard, NSPasteboardContentsOptions};
 use objc2_foundation::{NSArray, NSData, NSString};
 
-use crate::selection::mac::{PasteboardGate, with_general_gate};
+use crate::selection::mac::{GatePass, PasteboardGate, general_gate, with_general_gate};
 
 use super::{
     board::{Access, Changed, Dialect, Items, Pasteboard, Session},
@@ -28,6 +28,7 @@ use super::{
 const POLL: Duration = Duration::from_millis(400);
 const OPEN_WAIT: Duration = Duration::from_secs(1);
 const GLANCE_WAIT: Duration = Duration::from_millis(250);
+const PASTE_WAIT: Duration = Duration::from_millis(100);
 const SOURCE: &str = "org.nspasteboard.source";
 const PNG_FILE_TYPE: usize = 4;
 const MAX_PIXEL_BYTES: u64 = 256 << 20;
@@ -73,6 +74,12 @@ fn with_board_gate<T>(
         Some(gate) => gate.run(limit, work),
         None => with_general_gate(limit, work),
     }
+}
+
+pub struct Turn(#[expect(dead_code, reason = "it ends when it is dropped")] GatePass<'static>);
+
+pub fn take_turn() -> Option<Turn> {
+    general_gate().enter(PASTE_WAIT).map(Turn)
 }
 
 struct MacSession {
