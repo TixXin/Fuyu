@@ -1,0 +1,58 @@
+[phase]
+toLunch = "距午休"
+toOffWork = "距下班"
+inLunch = "午休中 · 距下班"
+beforeWork = "距今日上班"
+afterWork = "已下班 · 距下次上班"
+holidayRest = "{name}假期剩余"
+weekendRest = "周末休息剩余"
+
+[bar]
+lunch = "午休"
+off = "下班"
+start = "上班"
+next = "下次"
+rest = "休息"
+
+[page]
+offWorkSub = "距下班 {clock}"
+makeup = "调休补班"
+makeupNamed = "调休补班 · {name}"
+overnight = "夜班"
+bigWeek = "大周"
+smallWeek = "小周"
+progress = "今日工时"
+settings = "打开设置"
+noWorkdayTitle = "未来 60 天均为休息日"
+noWorkdayHint = "检查排班方式或法定节假日设置。"
+
+[payday]
+label = "发薪日"
+today = "今天发薪"
+inOneDay = "还有 1 天"
+inDays = "还有 {days} 天"
+adjusted = "已调至工作日"
+
+[earnings]
+label = "今日已赚"
+daily = "日薪 {daily}（本月 {days} 个工作日）"
+
+[holidays]
+refresh = "刷新节假日"
+loading = "更新中…"
+ready = "已缓存 {years} 年节假日"
+idle = "尚未拉取节假日数据"
+unavailable = "未启用日历插件，按排班计算"
+unknownYears = "（{years} 年尚未公布）"
+error = "拉取失败（仍保留已有缓存）：{why}"
+
+[banner]
+title = "下班啦"
+body = "今天辛苦了，记得按时走。"
+dismiss = "知道了"
+
+[error]
+invalidShiftTitle = "上下班时间设置无效"
+sameStartEnd = "上班时间和下班时间不能相同，请在设置里调整。"
+invalidClock = "时间格式应为 HH:MM（例如 09:00），请在设置里调整。"
+settingsFailed = "打开设置失败：{why}"
