@@ -1,0 +1,3 @@
+{"key":"claudeCode:demo-1","provider":"claudeCode","sessionId":"demo-1","title":"修复登录页验证码输入框","cwd":"/work/web-app","phase":"done","model":"Opus 5","remoteHost":null,"firstSeen":1797480000000,"updatedAt":1797483600000}
+{"key":"codex:demo-2","provider":"codex","sessionId":"demo-2","title":"Refactor the export pipeline","cwd":"C:\\work\\data-tools","phase":"completed","model":"GPT-6","remoteHost":"build-box","firstSeen":1797476400000,"updatedAt":1797480000000}
+{"key":"antigravity:old-no-model","provider":"antigravity","sessionId":"old-no-model","title":"Legacy entry without model","cwd":"/work/legacy","phase":"done","remoteHost":null,"firstSeen":1797470000000,"updatedAt":1797472000000}
