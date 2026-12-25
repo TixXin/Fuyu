@@ -1,23 +1,80 @@
 use std::{
     collections::HashMap,
-    fs, io,
+    fs,
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
     time::Duration,
 };
 
 use app_system_all::Audio;
-use fuyu_system_sound::audio::{Play, Stop};
+use app_system_base::{Error, Result, path::to_slash};
+use fuyu_system_sound::audio::{Play, Stop, chime};
 
 use crate::ring::FUYU;
 
-const SOUNDS: [(&str, &[u8]); 1] = [("complete", include_bytes!("../sounds/complete.wav"))];
-const HEADER: usize = 44;
+const SOUNDS: [(&str, &[u8]); 10] = [
+    (chime::ACK, include_bytes!("../sounds/ack.wav")),
+    (chime::APPROVAL, include_bytes!("../sounds/approval.wav")),
+    (chime::COMPACT, include_bytes!("../sounds/compact.wav")),
+    (chime::COMPLETE, include_bytes!("../sounds/complete.wav")),
+    (chime::ERROR, include_bytes!("../sounds/error.wav")),
+    (chime::IDLE, include_bytes!("../sounds/idle.wav")),
+    (chime::QUESTION, include_bytes!("../sounds/question.wav")),
+    (chime::QUOTA_LOW, include_bytes!("../sounds/quota-low.wav")),
+    (chime::QUOTA_RESET, include_bytes!("../sounds/quota-reset.wav")),
+    (chime::START, include_bytes!("../sounds/start.wav")),
+];
 const LONGEST: Duration = Duration::from_secs(5 * 60);
 
-pub struct Chime {
+trait Speaker: Send + Sync {
+    fn play(&self, request: Play) -> Result<()>;
+    fn stop(&self, request: &Stop);
+}
+
+impl Speaker for Audio {
+    fn play(&self, request: Play) -> Result<()> {
+        Audio::play(self, FUYU, request)
+    }
+
+    fn stop(&self, request: &Stop) {
+        Audio::stop(self, FUYU, request);
+    }
+}
+
+#[derive(Clone)]
+pub struct SoundLibrary {
     folder: PathBuf,
-    audio: OnceLock<Arc<Audio>>,
+    writing: Arc<Mutex<()>>,
+}
+
+impl SoundLibrary {
+    fn new(folder: PathBuf) -> Self {
+        Self { folder, writing: Arc::new(Mutex::new(())) }
+    }
+
+    fn ensure(&self, name: &str, wav: &[u8]) -> Result<PathBuf> {
+        let _guard = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        let path = self.folder.join(format!("{name}.wav"));
+        if fs::read(&path).ok().as_deref() != Some(wav) {
+            fs::create_dir_all(&self.folder)
+                .map_err(|error| Error::failed(format!("the sound {name} is not on the disk: {error}")))?;
+            fs::write(&path, wav)
+                .map_err(|error| Error::failed(format!("the sound {name} is not on the disk: {error}")))?;
+        }
+        Ok(path)
+    }
+
+    pub fn resolve(&self, name: &str) -> Result<PathBuf> {
+        let Some((known, wav)) = lookup(name) else {
+            return Err(Error::not_found(format!("no such sound: {name}")));
+        };
+        self.ensure(known, wav)
+    }
+}
+
+pub struct Chime {
+    library: SoundLibrary,
+    audio: OnceLock<Arc<dyn Speaker>>,
     playing: Mutex<Playing>,
 }
 
@@ -27,10 +84,12 @@ struct Playing {
     now: HashMap<String, String>,
 }
 
+fn lookup(name: &str) -> Option<(&'static str, &'static [u8])> {
+    SOUNDS.iter().copied().find(|(known, _)| *known == name)
+}
+
 fn length(wav: &[u8]) -> Duration {
-    let rate = wav.get(28..32).and_then(|bytes| bytes.try_into().ok()).map_or(0, u32::from_le_bytes);
-    let sound = wav.len().saturating_sub(HEADER);
-    if rate == 0 { Duration::ZERO } else { Duration::from_secs_f64(sound as f64 / f64::from(rate)) }
+    Audio::wav_duration(wav).unwrap_or(Duration::ZERO)
 }
 
 fn rings_for(once: Duration, repeat: u32) -> Option<Duration> {
@@ -43,7 +102,11 @@ fn rings_for(once: Duration, repeat: u32) -> Option<Duration> {
 
 impl Chime {
     pub fn new(folder: PathBuf) -> Self {
-        Self { folder, audio: OnceLock::new(), playing: Mutex::default() }
+        Self { library: SoundLibrary::new(folder), audio: OnceLock::new(), playing: Mutex::default() }
+    }
+
+    pub fn library(&self) -> SoundLibrary {
+        self.library.clone()
     }
 
     pub fn plays_on(&self, audio: Arc<Audio>) {
@@ -54,22 +117,20 @@ impl Chime {
         self.playing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn file(&self, name: &str, wav: &[u8]) -> io::Result<PathBuf> {
-        let path = self.folder.join(format!("{name}.wav"));
-        if fs::metadata(&path).map(|about| about.len()).ok() != Some(wav.len() as u64) {
-            fs::create_dir_all(&self.folder)?;
-            fs::write(&path, wav)?;
-        }
-        Ok(path)
-    }
-
     pub fn ring(&self, id: &str, sound: &str, repeat: u32) {
-        let (Some(audio), Some((name, wav))) = (self.audio.get(), SOUNDS.iter().find(|(name, _)| *name == sound)) else {
+        let Some(audio) = self.audio.get() else {
             return log::warn!("the sound {sound} cannot be played");
         };
-        let path = match self.file(name, wav) {
-            Ok(path) => path.to_string_lossy().replace('\\', "/"),
-            Err(error) => return log::warn!("the sound {sound} is not on the disk: {error}"),
+        let (name, wav) = match lookup(sound) {
+            Some(found) => found,
+            None => {
+                log::warn!("unknown timer sound {sound}, falling back to {}", chime::COMPLETE);
+                lookup(chime::COMPLETE).expect("complete chime is bundled")
+            }
+        };
+        let path = match self.library.ensure(name, wav) {
+            Ok(path) => to_slash(&path),
+            Err(error) => return log::warn!("{}", error.message),
         };
         self.hush(id);
         let mark = {
@@ -80,14 +141,14 @@ impl Chime {
             mark
         };
         let until = rings_for(length(wav), repeat);
-        if let Err(error) = audio.play(FUYU, Play { id: mark.clone(), path, volume: 1.0, looping: until.is_some() }) {
-            return log::warn!("the sound {sound} did not play: {}", error.message);
+        if let Err(error) = audio.play(Play { id: mark.clone(), path, volume: 1.0, looping: until.is_some() }) {
+            return log::warn!("the sound {name} did not play: {}", error.message);
         }
         if let Some(until) = until {
             let audio = Arc::clone(audio);
             drop(std::thread::Builder::new().name("chime".into()).spawn(move || {
                 std::thread::sleep(until);
-                audio.stop(FUYU, &Stop { id: mark });
+                audio.stop(&Stop { id: mark });
             }));
         }
     }
@@ -95,19 +156,51 @@ impl Chime {
     pub fn hush(&self, id: &str) {
         let mark = self.playing().now.remove(id);
         if let (Some(audio), Some(id)) = (self.audio.get(), mark) {
-            audio.stop(FUYU, &Stop { id });
+            audio.stop(&Stop { id });
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
+    use app_system_base::Code;
+
     use super::*;
 
+    #[derive(Default)]
+    struct FakeSpeaker {
+        played: Mutex<Vec<Play>>,
+        stopped: Mutex<Vec<String>>,
+    }
+
+    impl Speaker for FakeSpeaker {
+        fn play(&self, request: Play) -> Result<()> {
+            self.played.lock().unwrap().push(request);
+            Ok(())
+        }
+
+        fn stop(&self, request: &Stop) {
+            self.stopped.lock().unwrap().push(request.id.clone());
+        }
+    }
+
     #[test]
-    fn a_sound_is_as_long_as_its_file_says() {
-        let once = length(SOUNDS[0].1);
-        assert!(once > Duration::from_millis(500) && once < Duration::from_secs(5), "{once:?}");
+    fn bundled_sounds_match_contract_constants_one_to_one() {
+        let bundled: BTreeSet<&str> = SOUNDS.iter().map(|(name, _)| *name).collect();
+        let contract: BTreeSet<&str> = chime::ALL.iter().copied().collect();
+        assert_eq!(bundled.len(), SOUNDS.len());
+        assert_eq!(contract.len(), chime::ALL.len());
+        assert_eq!(bundled, contract);
+    }
+
+    #[test]
+    fn every_bundled_sound_decodes_with_a_sensible_duration() {
+        for (name, wav) in SOUNDS {
+            let once = Audio::wav_duration(wav).unwrap_or_else(|| panic!("{name} failed to decode"));
+            assert!(once > Duration::from_millis(200) && once < Duration::from_secs(5), "{name}: {once:?}");
+        }
         assert_eq!(length(b"RIFF"), Duration::ZERO);
     }
 
@@ -121,11 +214,46 @@ mod tests {
     }
 
     #[test]
-    fn the_file_is_written_once_and_mended() {
+    fn files_are_written_lazily_and_mended_when_wrong_length_or_corrupted() {
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path().join("sounds");
+        let chime = Chime::new(dir.clone());
+        assert!(!dir.exists());
+
+        let path = chime.library().resolve(chime::ACK).unwrap();
+        let original = lookup(chime::ACK).unwrap().1;
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert!(!dir.join("complete.wav").exists());
+
+        fs::write(&path, b"broken").unwrap();
+        assert_eq!(fs::read(chime.library().resolve(chime::ACK).unwrap()).unwrap(), original);
+
+        let mut corrupted = original.to_vec();
+        corrupted[0] ^= 0xFF;
+        fs::write(&path, &corrupted).unwrap();
+        assert_eq!(fs::read(chime.library().resolve(chime::ACK).unwrap()).unwrap(), original);
+
+        assert_eq!(chime.library().resolve("unknown").unwrap_err().code, Code::NotFound);
+        assert_eq!(chime.library().resolve("../ack").unwrap_err().code, Code::NotFound);
+    }
+
+    #[test]
+    fn unknown_timer_sound_falls_back_to_complete_and_hush_stops_ringing() {
         let folder = tempfile::tempdir().unwrap();
         let chime = Chime::new(folder.path().join("sounds"));
-        let path = chime.file("complete", b"abc").unwrap();
-        fs::write(&path, b"broken").unwrap();
-        assert_eq!(fs::read(chime.file("complete", b"abc").unwrap()).unwrap(), b"abc");
+        let speaker = Arc::new(FakeSpeaker::default());
+        drop(chime.audio.set(speaker.clone()));
+
+        chime.ring("t1", chime::QUESTION, 1);
+        chime.ring("t2", "not-a-real-chime", 1);
+        chime.ring("t3", chime::COMPLETE, 0);
+        chime.hush("t3");
+
+        let played = speaker.played.lock().unwrap();
+        assert_eq!(played.len(), 3);
+        assert!(played[0].path.ends_with("/question.wav") && !played[0].looping);
+        assert!(played[1].path.ends_with("/complete.wav") && !played[1].looping);
+        assert!(played[2].path.ends_with("/complete.wav") && played[2].looping);
+        assert_eq!(*speaker.stopped.lock().unwrap(), vec![played[2].id.clone()]);
     }
 }

@@ -248,6 +248,8 @@ impl Engine {
         }
         usable("the machine", system::machine(&kernel));
         if let Some(audio) = usable("sound", system::sound(&kernel)) {
+            let library = setup.chime.library();
+            audio.set_library(move |name: &str| library.resolve(name));
             setup.chime.plays_on(audio);
         }
         let screens = usable("screens", system::screen_keeping(&kernel, blobs.clone()));
