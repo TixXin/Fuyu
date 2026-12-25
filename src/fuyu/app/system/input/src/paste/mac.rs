@@ -10,12 +10,13 @@ const MAC_SETTLE: Duration = Duration::from_millis(120);
 const LOOKS_AGAIN: usize = 5;
 const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(20);
 
-const REMOTE_APPS: [&str; 13] = [
+const REMOTE_APPS: [&str; 14] = [
     "microsoft remote desktop.app",
     "windows app.app",
     "parallels desktop.app",
     "vmware fusion.app",
     "utm.app",
+    "virtualbox.app",
     "virtualboxvm.app",
     "teamviewer.app",
     "anydesk.app",
@@ -102,6 +103,9 @@ mod tests {
             "/Applications/UTM.app",
             "/Applications/RustDesk.app",
             "/System/Library/CoreServices/Applications/Screen Sharing.app",
+            &mac::bundle_or_path(
+                "/Applications/VirtualBox.app/Contents/Resources/VirtualBoxVM.app/Contents/MacOS/VirtualBoxVM",
+            ),
         ] {
             assert!(is_remote_app(path), "{path}");
         }

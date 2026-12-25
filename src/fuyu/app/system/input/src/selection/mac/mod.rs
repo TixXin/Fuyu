@@ -252,7 +252,7 @@ pub(crate) fn path_of(process: u32) -> Option<String> {
     Some(bundle_or_path(&path))
 }
 
-fn bundle_or_path(path: &str) -> String {
+pub(crate) fn bundle_or_path(path: &str) -> String {
     match path.find(".app/") {
         Some(end) => path[..end + 4].to_owned(),
         None => path.to_owned(),
