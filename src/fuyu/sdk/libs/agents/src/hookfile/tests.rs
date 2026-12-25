@@ -74,3 +74,10 @@ fn a_plan_that_wants_nothing_only_takes_the_old_hooks_out() {
     assert_eq!(value(&done.replaced[0].1), old);
     assert!(done.added.is_empty());
 }
+
+#[test]
+fn only_a_command_makes_a_hook_old() {
+    let noted = r#"{"hooks":{"Stop":[{"hooks":[{"command":"say done","why":"not fuyu-agent-status"}]}]}}"#;
+    let plan = Plan { nested: true, ..Plan::default() };
+    assert!(inspect(noted, &plan) == Found::Missing);
+}

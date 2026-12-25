@@ -13,6 +13,7 @@ mod report;
 mod scan;
 mod seen;
 mod sessions;
+mod toml_lines;
 mod upkeep;
 mod view;
 
@@ -22,3 +23,4 @@ pub use files::{CHANGED, Found, RETRIES, SET_ASIDE, cmd_line, config_file, edit,
 pub use harness::Harness;
 pub use hook::{Body, renamed};
 pub use scan::{Chat, Recorded, Stamp, TAIL, base_name, files, folders, head, lines, look, said, tail, timestamp, tool_line};
+pub use toml_lines::{Quote, heading};

@@ -86,7 +86,7 @@ fn spoken(hook: &Value) -> impl Iterator<Item = &str> {
 }
 
 fn old(hook: &Value) -> bool {
-    hook.to_string().contains(OLD_MARK)
+    spoken(hook).any(|command| command.contains(OLD_MARK))
 }
 
 struct Settings {

@@ -1,4 +1,4 @@
-use fuyu_libs_agents::Found;
+use fuyu_libs_agents::{Found, Quote, heading};
 use toml::{Table, Value};
 
 pub const BEGIN: &str = "# BEGIN fuyu next hooks";
@@ -51,37 +51,9 @@ struct Chunk<'a> {
     lines: Vec<&'a str>,
 }
 
-#[derive(Default)]
-struct Quote(Option<&'static str>);
-
-impl Quote {
-    fn pass(&mut self, line: &str) {
-        match self.0 {
-            Some(mark) if line.matches(mark).count() % 2 == 1 => self.0 = None,
-            None if !line.trim_start().starts_with('#') => {
-                self.0 = ["\"\"\"", "'''"].into_iter().find(|mark| line.matches(mark).count() % 2 == 1);
-            }
-            _ => {}
-        }
-    }
-
-    fn inside(&self) -> bool {
-        self.0.is_some()
-    }
-}
-
 fn header(line: &str) -> Option<Kind> {
-    let (rest, close, array) = match line.strip_prefix("[[") {
-        Some(rest) => (rest, "]]", true),
-        None => (line.strip_prefix('[')?, "]", false),
-    };
-    let (name, after) = rest.split_once(close)?;
-    let after = after.trim_start();
-    let named = name.trim_start().starts_with(|first: char| first.is_alphanumeric() || "_\"'".contains(first));
-    if !named || !(after.is_empty() || after.starts_with('#')) {
-        return None;
-    }
-    Some(if array && name.trim() == "hooks" { Kind::Hook } else { Kind::Table })
+    let (name, listed) = heading(line)?;
+    Some(if listed && name == "hooks" { Kind::Hook } else { Kind::Table })
 }
 
 fn chunks(text: &str) -> Vec<Chunk<'_>> {
@@ -152,6 +124,12 @@ fn old(command: &str) -> bool {
     OLD_MARKS.iter().any(|mark| command.contains(mark))
 }
 
+fn command_in(lines: &[&str]) -> String {
+    let parsed = parse(&lines.concat());
+    let hook = parsed.as_ref().and_then(|table| table.get("hooks")?.as_array()?.first());
+    hook.map(command_of).unwrap_or_default().to_owned()
+}
+
 #[derive(Default)]
 struct Stripped<'a> {
     kept: Vec<&'a str>,
@@ -163,7 +141,7 @@ fn strip(text: &str, take_old: bool) -> Stripped<'_> {
     let mut out = Stripped::default();
     let mut holes: Vec<usize> = Vec::new();
     for chunk in chunks(text) {
-        let said = if chunk.kind == Kind::Hook { chunk.lines.concat() } else { String::new() };
+        let said = if chunk.kind == Kind::Hook { command_in(&chunk.lines) } else { String::new() };
         let inside_old = take_old && matches!(chunk.region, Region::Old(_));
         let own = own_length(&chunk.lines);
         let blank = chunk.kind == Kind::Text && chunk.lines.iter().all(|line| line.trim().is_empty());
@@ -245,6 +223,11 @@ fn command_of(hook: &Value) -> &str {
     hook.get("command").and_then(Value::as_str).unwrap_or_default()
 }
 
+fn holds(text: &str, what: fn(&str) -> bool) -> bool {
+    let hooks = parse(text).and_then(|mut table| table.remove("hooks"));
+    hooks.as_ref().and_then(Value::as_array).is_some_and(|hooks| hooks.iter().any(|hook| what(command_of(hook))))
+}
+
 fn outline(text: &str) -> Option<(Table, Vec<Value>)> {
     let mut table = parse(text)?;
     let others = match table.remove("hooks") {
@@ -290,6 +273,10 @@ pub fn install(content: &str, command: &str) -> Result<Installed, String> {
     let plain = outline(&before).ok_or(BROKEN)?;
     let made = outline(&next).ok_or(REFUSED)?;
     if made != plain || outline(text).is_some_and(|was| was != plain) {
+        return Err(BROKEN.to_owned());
+    }
+    let again = strip(&next, true);
+    if !again.ours || holds(&again.kept.concat(), mine) {
         return Err(BROKEN.to_owned());
     }
     let taken = found.taken.concat();
@@ -339,6 +326,9 @@ pub fn old_parts(content: &str) -> Vec<String> {
 pub fn remove(content: &str, give_back: &[String]) -> Result<String, String> {
     let (mark, text) = bom(content);
     let found = strip(text, false);
+    if parse(text).is_none() && (found.ours || !give_back.is_empty()) {
+        return Err(BROKEN.to_owned());
+    }
     let newline = newline(text);
     let mut next = text.to_owned();
     if found.ours {
@@ -348,10 +338,14 @@ pub fn remove(content: &str, give_back: &[String]) -> Result<String, String> {
             return Err(BROKEN.to_owned());
         }
     }
-    let there = OLD_BLOCKS.iter().any(|(begin, _)| next.contains(begin)) || old(&next);
+    let marked = next.lines().any(|line| OLD_BLOCKS.iter().any(|(begin, _)| line.trim() == *begin));
+    let there = marked || holds(&next, old);
     if !there && !give_back.is_empty() {
         let gap = if next.is_empty() { "" } else { newline };
         next = format!("{next}{gap}{}", give_back.concat());
     }
     Ok(format!("{mark}{next}"))
 }
+
+#[cfg(test)]
+mod tests;
