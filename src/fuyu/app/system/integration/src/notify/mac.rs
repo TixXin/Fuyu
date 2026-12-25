@@ -85,7 +85,7 @@ impl Dock for System {
     fn icons(&self, wanted: &dyn Fn(&str) -> bool) -> Option<Vec<Icon>> {
         autoreleasepool(|_| {
             let mut icons = Vec::new();
-            for list in children(&dock()?)? {
+            for list in children(&*dock()?)? {
                 for item in children(&list)? {
                     if let Some(path) = path_of(&item).filter(|path| wanted(path)) {
                         icons.push(Icon {
