@@ -138,7 +138,9 @@ impl Permissions {
             return Err(Error::invalid("the target is too long"));
         }
         let Some(state) = self.grants.look(name, target) else {
-            return Ok(State::Unknown);
+            let key = (name, target.map(str::to_owned));
+            let last = self.lock().seen.get(&key).copied();
+            return Ok(last.unwrap_or(State::Unknown));
         };
         if WATCHED.contains(&name) || target.is_some() {
             let mut watch = self.lock();

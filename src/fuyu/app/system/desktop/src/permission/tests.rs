@@ -15,7 +15,7 @@ use app_system_base::{
     poll::Poller,
 };
 use fuyu_system_desktop::permission::{
-    ACCESSIBILITY, AUTOMATION, KEYCHAIN, NAMES, NOTIFICATIONS, SCREEN_RECORDING, State,
+    ACCESSIBILITY, AUTOMATION, KEYCHAIN, NAMES, NOTIFICATIONS, PASTEBOARD, SCREEN_RECORDING, State,
 };
 use serde_json::{Value, json};
 
@@ -254,8 +254,21 @@ fn a_look_that_could_not_be_made_changes_nothing() {
     let (heard, _flow) = listen(&permissions);
     assert!(wait_until(|| scripted.looks() > 3));
     scripted.tell(ACCESSIBILITY, None, None);
-    assert_eq!(permissions.state(ACCESSIBILITY, None), Ok(State::Unknown));
+    assert_eq!(permissions.state(ACCESSIBILITY, None), Ok(State::Missing));
     let before = scripted.looks();
     assert!(wait_until(|| scripted.looks() > before + 6));
     assert!(heard.take().is_empty());
+}
+
+#[test]
+fn what_cannot_be_looked_at_just_now_stands_as_it_was_last_seen() {
+    let (scripted, _, permissions) = made(pace(2, 2, 2, 2));
+    scripted.tell(PASTEBOARD, None, None);
+    assert_eq!(permissions.state(PASTEBOARD, None), Ok(State::Unknown));
+    for state in [State::NotNeeded, State::Missing] {
+        scripted.tell(PASTEBOARD, None, Some(state));
+        assert_eq!(permissions.state(PASTEBOARD, None), Ok(state));
+        scripted.tell(PASTEBOARD, None, None);
+        assert_eq!(permissions.state(PASTEBOARD, None), Ok(state));
+    }
 }
