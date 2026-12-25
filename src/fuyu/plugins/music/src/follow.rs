@@ -191,13 +191,14 @@ impl Music {
             self.now = now;
             cx.publish(MediaV1::now(), &self.now);
         }
-        let artwork = target.as_ref().and_then(|source| {
-            let version = source.artwork?;
-            Some((source.id.clone(), format!("{}\u{1f}{version}\u{1f}{}", source.id, source.song())))
-        });
+        let artwork = target.as_ref().and_then(|source| Some((source.id.clone(), source.cover_key()?)));
         let playing = self.now.player.as_ref().is_some_and(|player| player.playing) && self.now.song.is_some();
         let shown = playing || widget::is_seen(cx);
         self.covers.follow(artwork.clone(), shown, cx);
+        let looking = self.choosing && cx.is_visible(&Surface::page(PAGE));
+        let listed = |source: &Source| Some((source.id.clone(), source.cover_key()?));
+        let wanted: Vec<_> = self.sources.iter().filter(|_| looking).filter_map(listed).collect();
+        self.gallery.follow(&wanted, cx);
         self.share(artwork, now_ms);
         self.show_trail(cx);
         self.tell(cx);

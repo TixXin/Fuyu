@@ -115,6 +115,8 @@ fn place(music: &Music, song: &Song, playing: bool, env: &Env) -> Vec<Node> {
     vec![row([Node::from(bar), of.into(), total.into()]).gap(Size::Xs).into()]
 }
 
+const SMALL: u32 = 32;
+
 fn choosing(music: &Music, env: &Env) -> Stack {
     let back = Button::icon_only("arrow-left", env.t("players.back")).ghost().on(Act::Choosing(false));
     let title = text(env.t("players.title")).bold().grow();
@@ -146,8 +148,18 @@ fn player_row(music: &Music, app: &str, file: &str, env: &Env) -> Row {
         false => "players.paused",
     };
     let named = name(file, &music.custom, env.locale());
-    let lead = icon(if shown { "check" } else { "music" }).tone(if shown { Tone::Accent } else { Tone::Dim });
+    let first = there.iter().find(|source| source.playing).or(there.first());
+    let cover = first.and_then(|source| Some((source, music.gallery.shown(&source.cover_key()?)?)));
+    let lead: Node = match cover {
+        Some((source, blob)) => {
+            let words = env.tf("page.cover", &[("title", &source.title)]);
+            image(format!("blob:{blob}"), words).width(SMALL).ratio(1.0).radius(Radius::Small).into()
+        }
+        None => icon("music").tone(if shown { Tone::Accent } else { Tone::Dim }).into(),
+    };
     let remove = Button::icon_only("x", env.tf("players.remove", &[("name", &named)])).ghost().on(Act::Remove(app.to_owned()));
-    let made = row_item(app, named).lead(lead).meta(text(env.t(state)).dim().size(Size::S)).trail(remove);
+    let made = row_item(app, named).lead(lead);
+    let made = if shown { made.meta(icon("check").size(Size::S).tone(Tone::Accent)) } else { made };
+    let made = made.meta(text(env.t(state)).dim().size(Size::S)).trail(remove);
     if there.is_empty() { made } else { made.on(Act::Pick(app.to_owned())) }
 }

@@ -40,6 +40,10 @@ impl Source {
         format!("{}\u{1f}{}\u{1f}{}\u{1f}{}", self.title, self.artist, self.album, self.track.as_deref().unwrap_or_default())
     }
 
+    pub fn cover_key(&self) -> Option<String> {
+        self.artwork.map(|version| format!("{}\u{1f}{version}\u{1f}{}", self.id, self.song()))
+    }
+
     fn of_session(session: &Session, custom: &[Custom], locale: &str) -> Self {
         let app = session.app.as_str();
         let name = name(app, custom, locale);

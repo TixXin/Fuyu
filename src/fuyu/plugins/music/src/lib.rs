@@ -2,6 +2,7 @@ pub mod clock;
 pub mod control;
 mod cover;
 mod follow;
+mod gallery;
 mod listen;
 mod notice;
 mod page;
@@ -29,6 +30,7 @@ use serde::{Deserialize, Serialize};
 use crate::clock::Clock;
 use crate::control::{Command, Intent};
 use crate::cover::Covers;
+use crate::gallery::Gallery;
 use crate::listen::Listening;
 use crate::notice::Notice;
 use crate::pick::{Entry, Last};
@@ -92,6 +94,8 @@ pub struct Music {
     #[serde(skip)]
     covers: Covers,
     #[serde(skip)]
+    gallery: Gallery,
+    #[serde(skip)]
     notice: Notice,
     #[serde(skip)]
     trail: Option<Trail>,
@@ -130,6 +134,8 @@ pub enum Act {
     Cover(String, Option<u64>),
     #[serde(skip)]
     Lent(String, u64),
+    #[serde(skip)]
+    Pictured(String, Option<u64>),
     #[serde(skip)]
     Announce(u64, bool),
 }
@@ -235,6 +241,7 @@ impl Plugin for Music {
             Act::Settle => {}
             Act::Cover(key, blob) => self.covers.found(&key, blob, cx),
             Act::Lent(key, blob) => self.covers.lent(key, blob, cx),
+            Act::Pictured(key, blob) => self.gallery.found(key, blob, cx),
             Act::Announce(turn, in_front) => {
                 if !in_front && self.notice.is_due(turn, &self.now) {
                     cx.banner(SONG, &notice::banner(&self.now, self.covers.current(), cx));

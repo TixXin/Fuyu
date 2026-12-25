@@ -9,7 +9,7 @@ use fuyu_system_sound::media_session::{MediaSession, MediaSessionV1, Target};
 use crate::Act;
 
 const AGAIN_MS: u64 = 1_500;
-const DRAWN_MS: u64 = 2_000;
+pub const DRAWN_MS: u64 = 2_000;
 
 #[derive(Debug, Default)]
 pub struct Covers {
@@ -18,7 +18,7 @@ pub struct Covers {
     lent: Vec<(String, u64)>,
 }
 
-async fn fetch(sessions: Arc<dyn MediaSession>, timer: Arc<dyn Timer>, id: String) -> Option<u64> {
+pub async fn fetch(sessions: Arc<dyn MediaSession>, timer: Arc<dyn Timer>, id: String) -> Option<u64> {
     let ask = || sessions.artwork(Caller::default(), Target { id: id.clone() });
     if let Ok(Some(found)) = ask().await {
         return Some(found.blob);
@@ -27,7 +27,7 @@ async fn fetch(sessions: Arc<dyn MediaSession>, timer: Arc<dyn Timer>, id: Strin
     ask().await.ok().flatten().map(|found| found.blob)
 }
 
-fn release(blob: u64, after_ms: u64, cx: &mut Cx<Act>) {
+pub fn release(blob: u64, after_ms: u64, cx: &mut Cx<Act>) {
     let (blobs, timer): (Arc<dyn Blob>, Arc<dyn Timer>) = (cx.service::<BlobV1>(), cx.service::<TimerV1>());
     cx.send(async move {
         if after_ms > 0 {

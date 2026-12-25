@@ -554,3 +554,23 @@ fn the_widget_shows_the_song_with_its_cover_and_controls_it() {
     fake.click(&widget, "打开音乐页");
     assert_eq!(world.island.asked().len(), 2);
 }
+
+#[test]
+fn the_list_of_players_shows_a_cover_for_each() {
+    let world = World::default();
+    let with = |app: &str, title: &str, playing: bool| {
+        let mut made = session(app, title, playing);
+        (made.artwork, made.artwork_version) = (true, 1);
+        made
+    };
+    let blob = world.cover();
+    let mut fake = world.start(vec![with(A, "雨伞", true), with("other.exe", "灯塔", false), session("plain.exe", "河灯", false)]);
+    fake.show(&page());
+    let drawn = |fake: &mut Fake<Music>| json_of(&fake.render(&page())).matches(&format!("blob:{blob}")).count();
+    assert_eq!(drawn(&mut fake), 1, "only the big one until the list is open");
+    act(&mut fake, Act::Choosing(true));
+    assert_eq!(drawn(&mut fake), 2);
+    act(&mut fake, Act::Choosing(false));
+    ring(&mut fake, 2_000);
+    assert!(!held(&world, blob));
+}
