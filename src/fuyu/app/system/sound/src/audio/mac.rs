@@ -113,7 +113,7 @@ fn get<T: Copy + Default>(object: AudioObjectID, mut at: AudioObjectPropertyAddr
             NonNull::from(&mut value).cast::<c_void>(),
         )
     };
-    (status == 0).then_some(value)
+    (status == 0 && size as usize == size_of::<T>()).then_some(value)
 }
 
 fn put<T>(object: AudioObjectID, mut at: AudioObjectPropertyAddress, value: T) -> bool {
@@ -173,7 +173,12 @@ fn combine_muted(main: Option<bool>, left: Option<bool>, right: Option<bool>) ->
 }
 
 fn level_of(device: AudioObjectID, channels: [u32; 2]) -> Option<f32> {
-    let channel = |element| get::<f32>(device, output(kAudioDevicePropertyVolumeScalar, element));
+    let channel = |element| {
+        let at = output(kAudioDevicePropertyVolumeScalar, element);
+        is_settable(device, at)
+            .then(|| get::<f32>(device, at))
+            .flatten()
+    };
     combine_level(
         channel(kAudioObjectPropertyElementMain),
         channel(channels[0]),
@@ -344,7 +349,12 @@ impl WatchBackend for CoreAudioBackend {
     ) -> (Self::DeviceGuard, bool) {
         let addresses = watched_addresses(stereo_channels(device));
         let listener = Listener::new(device, &addresses, sender);
-        let volume_subscribed = listener.watches(kAudioDevicePropertyVolumeScalar);
+        let has_mute = addresses
+            .iter()
+            .any(|at| at.mSelector == kAudioDevicePropertyMute && has_property(device, *at));
+        let mute_subscribed = !has_mute || listener.watches(kAudioDevicePropertyMute);
+        let volume_subscribed =
+            listener.watches(kAudioDevicePropertyVolumeScalar) && mute_subscribed;
         (listener, volume_subscribed)
     }
 
@@ -392,6 +402,24 @@ fn follow_device<B: WatchBackend>(
     (Some(followed), reading)
 }
 
+fn report_reading(
+    reading: Option<Volume>,
+    unavailable_reported: &mut bool,
+    report: &mut Report,
+) {
+    match reading {
+        Some(now) => {
+            *unavailable_reported = false;
+            report(now);
+        }
+        None if !*unavailable_reported => {
+            *unavailable_reported = true;
+            report(Volume::UNAVAILABLE);
+        }
+        None => {}
+    }
+}
+
 fn watch_loop<B: WatchBackend>(
     backend: B,
     pace: WatchPace,
@@ -402,7 +430,11 @@ fn watch_loop<B: WatchBackend>(
 ) {
     let default_guard = backend.watch_default(sender.clone());
     let watching_default = default_guard.is_some();
-    let (mut followed, _) = follow_device(&backend, &sender);
+    let (mut followed, initial) = follow_device(&backend, &sender);
+    let mut unavailable_reported = initial.is_none();
+    if unavailable_reported {
+        report(Volume::UNAVAILABLE);
+    }
     let _ = started.send(());
     loop {
         let message = match next_wait(watching_default, followed.as_ref(), pace) {
@@ -415,17 +447,19 @@ fn watch_loop<B: WatchBackend>(
                 drop(followed.take());
                 let (next, reading) = follow_device(&backend, &sender);
                 followed = next;
-                if let Some(now) = reading {
-                    report(now);
-                }
+                report_reading(reading, &mut unavailable_reported, &mut report);
             }
             Ok(Message::Volume) => {
                 if let Some(device) = followed.as_mut() {
-                    if let Some(now) = backend.read_volume(device.object) {
-                        device.has_volume = true;
-                        report(now);
+                    let reading = backend.read_volume(device.object);
+                    if reading.is_some() && !device.has_volume {
+                        drop(followed.take());
+                        let (next, fresh) = follow_device(&backend, &sender);
+                        followed = next;
+                        report_reading(fresh, &mut unavailable_reported, &mut report);
                     } else {
-                        device.has_volume = false;
+                        device.has_volume = reading.is_some();
+                        report_reading(reading, &mut unavailable_reported, &mut report);
                     }
                 }
             }
@@ -439,16 +473,11 @@ fn watch_loop<B: WatchBackend>(
                     drop(followed.take());
                     let (next, reading) = follow_device(&backend, &sender);
                     followed = next;
-                    if let Some(now) = reading {
-                        report(now);
-                    }
+                    report_reading(reading, &mut unavailable_reported, &mut report);
                 } else if let Some(device) = followed.as_mut() {
-                    if let Some(now) = backend.read_volume(device.object) {
-                        device.has_volume = true;
-                        report(now);
-                    } else {
-                        device.has_volume = false;
-                    }
+                    let reading = backend.read_volume(device.object);
+                    device.has_volume = reading.is_some();
+                    report_reading(reading, &mut unavailable_reported, &mut report);
                 }
             }
         }

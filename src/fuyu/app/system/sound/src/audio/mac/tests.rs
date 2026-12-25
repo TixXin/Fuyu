@@ -250,12 +250,77 @@ fn unplugging_headphone_to_no_device_and_reconnecting_recovers_cleanly() {
 
     backend.lock().default_device = None;
     backend.send_device(10, Message::Device);
+    assert_eq!(
+        wait_for(&rx, "unavailable volume after unplug"),
+        Volume::UNAVAILABLE
+    );
     assert!(rx.recv_timeout(Duration::from_millis(80)).is_err());
 
     backend.set_device(20, Some(vol(0.6, false)), true);
     backend.lock().default_device = Some(20);
     backend.send_default(Message::Device);
     assert_eq!(wait_for(&rx, "reconnected speaker volume"), vol(0.6, false));
+    drop(watch);
+}
+
+#[test]
+fn switching_to_monitor_without_volume_control_reports_unavailable_once_and_recovers() {
+    let backend = FakeBackend::new();
+    backend.set_device(1, Some(vol(0.4, false)), true);
+    backend.set_device(2, None, false);
+    backend.lock().default_device = Some(1);
+
+    let (tx, rx) = mpsc::channel();
+    let watch = spawn_watch(
+        backend.clone(),
+        fast_pace(),
+        Box::new(move |volume| {
+            let _ = tx.send(volume);
+        }),
+    )
+    .expect("watch");
+
+    backend.lock().default_device = Some(2);
+    backend.send_default(Message::Device);
+    assert_eq!(
+        wait_for(&rx, "unavailable volume on monitor"),
+        Volume::UNAVAILABLE
+    );
+    assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
+
+    backend.set_device(1, Some(vol(0.55, false)), true);
+    backend.lock().default_device = Some(1);
+    backend.send_default(Message::Device);
+    assert_eq!(wait_for(&rx, "restored speaker volume"), vol(0.55, false));
+    drop(watch);
+}
+
+#[test]
+fn losing_volume_mid_session_reports_unavailable_once_and_recovers() {
+    let backend = FakeBackend::new();
+    backend.set_device(1, Some(vol(0.5, false)), true);
+    backend.lock().default_device = Some(1);
+
+    let (tx, rx) = mpsc::channel();
+    let watch = spawn_watch(
+        backend.clone(),
+        fast_pace(),
+        Box::new(move |volume| {
+            let _ = tx.send(volume);
+        }),
+    )
+    .expect("watch");
+
+    backend.set_device(1, None, false);
+    backend.send_device(1, Message::Volume);
+    assert_eq!(
+        wait_for(&rx, "unavailable volume mid-session"),
+        Volume::UNAVAILABLE
+    );
+    assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
+
+    backend.set_device(1, Some(vol(0.7, false)), true);
+    assert_eq!(wait_for(&rx, "regained volume"), vol(0.7, false));
     drop(watch);
 }
 
@@ -274,11 +339,34 @@ fn device_without_volume_control_does_not_fail_and_recovers_when_volume_returns(
         }),
     )
     .expect("watch");
+    assert_eq!(wait_for(&rx, "unavailable at the start"), Volume::UNAVAILABLE);
     assert!(rx.recv_timeout(Duration::from_millis(60)).is_err());
 
     backend.set_device(1, Some(vol(0.65, false)), true);
     assert_eq!(wait_for(&rx, "regained bluetooth volume"), vol(0.65, false));
     drop(watch);
+}
+
+#[test]
+fn an_output_without_a_control_is_told_as_soon_as_the_watch_starts() {
+    for default_device in [None, Some(1)] {
+        let backend = FakeBackend::new();
+        backend.set_device(1, None, false);
+        backend.lock().default_device = default_device;
+
+        let (tx, rx) = mpsc::channel();
+        let watch = spawn_watch(
+            backend.clone(),
+            fast_pace(),
+            Box::new(move |volume| {
+                let _ = tx.send(volume);
+            }),
+        )
+        .expect("watch");
+        assert_eq!(rx.try_recv(), Ok(Volume::UNAVAILABLE), "{default_device:?}");
+        assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
+        drop(watch);
+    }
 }
 
 #[test]
