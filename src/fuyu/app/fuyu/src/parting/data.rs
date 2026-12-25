@@ -5,6 +5,7 @@ use std::{
 };
 
 use app_kernel::home::{self, LOCK, PORTABLE, Source, Taken};
+use app_market::backup;
 use app_system_base::{confine::USER_HOME, replace};
 
 use crate::{bundled, chime, places::Places};
@@ -209,6 +210,7 @@ impl Cut {
         if let Some(folder) = picture.parent() {
             cut.look(folder, |_, path| path == picture);
         }
+        cut.look(&data.join(backup::FOLDER), |name, _| backup::is_ours_there(name));
         cut.look(data, |name, _| {
             name == LOCK
                 || name == DOOR

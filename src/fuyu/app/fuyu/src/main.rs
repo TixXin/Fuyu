@@ -4,6 +4,7 @@ mod again;
 mod app;
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod autostart;
+mod backup;
 mod bundled;
 mod card_keys;
 mod chime;
@@ -172,9 +173,18 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks) -> ExitCode {
         let _ = knocked.recv_timeout(wait);
     }
     log::info!("opening as {mood:?}");
+    let backed_up = match backup::before_opening(&places) {
+        Ok(said) => said,
+        Err(stuck) => {
+            log::error!("a restore stopped halfway and Fuyu stays closed: {}", stuck.0);
+            log::logger().flush();
+            dialog::tell(Word::Name.text(lang), Word::HalfRestored.text(lang), lang);
+            return ExitCode::FAILURE;
+        }
+    };
     goodbye::hold(turn);
     match sandbox(mood) {
-        Ok(sandbox) => app::run(Boot { begun, mood, lang, asks, places, shut, sandbox, events, inbox }),
+        Ok(sandbox) => app::run(Boot { begun, mood, backed_up, lang, asks, places, shut, sandbox, events, inbox }),
         Err(error) => log::error!("Fuyu does not know where it is: {error}"),
     }
     goodbye::end()

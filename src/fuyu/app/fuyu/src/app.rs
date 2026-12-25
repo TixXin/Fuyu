@@ -29,12 +29,13 @@ use gpui::{App, AppContext, AsyncApp, Entity, QuitMode, WindowHandle};
 use crate::{
     again::Again,
     autostart,
+    backup::Said,
     card_keys::CardKeys,
     chime::Chime,
     dress::{dress, see_through},
     engine::{Engine, Setup},
     goodbye::{Ending, Goodbye, Step, do_not_linger, ending, say_and_see_it_end},
-    greeting::greeting,
+    greeting::{about_backup, greeting},
     handed::{self, Hander},
     helper::Help,
     offer::{self, Offers, Told},
@@ -99,6 +100,7 @@ pub enum Event {
 pub struct Boot {
     pub begun: Instant,
     pub mood: Mood,
+    pub backed_up: Vec<Said>,
     pub lang: Lang,
     pub asks: Asks,
     pub places: Places,
@@ -592,7 +594,7 @@ fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
 }
 
 async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<Again>, slips: Arc<Slips>, cx: &mut AsyncApp) -> Result<(), String> {
-    let Boot { begun, mood, lang, asks, places, sandbox, events, mut inbox, .. } = boot;
+    let Boot { begun, mood, backed_up, lang, asks, places, sandbox, events, mut inbox, .. } = boot;
     let (bridge, teller) = Bridge::new(lang == Lang::Zh);
     bridge.keeps_board(places.engine().join("board.json"), old::board);
     let asked_for = events.clone();
@@ -675,7 +677,9 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     }
     tray::ask_login(login.as_ref(), &events, cx);
     start_engine(&engine, setup, settings.desk());
-    if let Some(notice) = greeting(mood, lang, app_system_base::clock::wall_ms() as f64) {
+    let now = app_system_base::clock::wall_ms() as f64;
+    let backed_up = backed_up.into_iter().map(|said| about_backup(said, lang, now));
+    for notice in greeting(mood, lang, now).into_iter().chain(backed_up) {
         drop(island.update(cx, |island, window, cx| island.notify_user(notice, window, cx)));
     }
     let initial_island = tastes.island();

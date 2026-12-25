@@ -1157,6 +1157,10 @@ const WHAT_A_LONG_RUN_LEAVES: &[&str] = &[
     "bin/fuyu.old",
     "bundled.json",
     "bundled.tmp",
+    "backups/seen.json",
+    "backups/wanted.json",
+    "backups/contents/ab/abcd",
+    "backups/20270115T080000123Z-0.5.0/manifest.json",
     "crashes.json",
     "crashes.json.bak",
     "relay.json",
@@ -1210,6 +1214,19 @@ fn everything_a_long_run_leaves_goes_and_is_written_down_first() {
 }
 
 #[test]
+fn everything_a_long_run_leaves_is_backed_up_or_left_out_on_purpose() {
+    let left_out = |name: &str| {
+        let tops = ["backups/", "bin/", "logs/", "pictures/", "crashes.", "relay.", "relay-pending.", ".fuyu-"];
+        let inside = ["undo.", "plugin-secrets.", "blobs/", "trash/", "logs/", "data/native-osd-state."];
+        let is_inside = name.strip_prefix("engine/").is_some_and(|name| inside.iter().any(|start| name.starts_with(start)));
+        is_inside || tops.iter().any(|start| name.starts_with(start))
+    };
+    for name in WHAT_A_LONG_RUN_LEAVES {
+        assert_ne!(app_market::backup::takes(name), left_out(name), "{name}");
+    }
+}
+
+#[test]
 fn files_of_the_user_in_a_folder_they_chose_stay() {
     let box_env = Sandbox::new();
     let chosen = box_env.root.join("chosen");
@@ -1227,6 +1244,8 @@ fn files_of_the_user_in_a_folder_they_chose_stay() {
         "sounds/mine.wav",
         "sounds/start.wav",
         "pictures/cat.png",
+        "backups/holiday.zip",
+        "backups/pre-update-0.4.2-1/manifest.json",
     ];
     write_all(&chosen, &theirs);
 

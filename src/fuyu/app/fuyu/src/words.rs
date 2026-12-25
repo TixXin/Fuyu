@@ -82,6 +82,12 @@ words! {
     Installed: "「{}」装好了", "“{}” is installed";
     NotInstalled: "「{}」没装上", "“{}” was not installed";
     NotAPlugin: "这个文件装不了", "This file cannot be installed";
+    Restored: "数据已经换回备份那时的样子", "Your data is back as it was in the backup";
+    NotRestored: "备份没有恢复，现在的数据没动", "The backup was not restored. Your data is as it was";
+    NotBackedUp: "换新版前的备份没做成", "Your data was not backed up for the new version";
+    BackupIsDamaged: "那份备份坏了，或者不完整。", "That backup is damaged or incomplete.";
+    DiskIsFull: "磁盘空间不够。", "There is not enough room on the disk.";
+    HalfRestored: "上次恢复备份停在了一半，有文件换不动，浮屿先不打开。\n\n关掉正在用这些文件的程序，再打开浮屿，它会接着做完。", "Restoring the backup stopped halfway because some files could not be moved, so Fuyu stays closed.\n\nClose the programs that use these files and open Fuyu again. It will finish the job.";
     SeeLog: "原因写在日志里。", "The reason is in the log.";
     Damaged: "它不是插件，或者坏了。", "It is not a plugin, or it is damaged.";
     TooLarge: "它太大了。", "It is too large.";
