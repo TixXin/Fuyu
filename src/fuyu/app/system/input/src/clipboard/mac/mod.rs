@@ -109,11 +109,15 @@ fn board_version(board: &NSPasteboard) -> u64 {
     count.saturating_mul(2).saturating_add(filled)
 }
 
-fn version_of(name: Option<&str>, gate: Option<&Arc<PasteboardGate>>) -> u64 {
+fn try_version_of(name: Option<&str>, gate: Option<&Arc<PasteboardGate>>) -> Option<u64> {
     with_board_gate(gate, GLANCE_WAIT, || {
         autoreleasepool(|_| open_board(name).map_or(0, |board| board_version(&board)))
     })
-    .unwrap_or_else(|| raw_change_count(name).saturating_mul(2).saturating_add(1))
+}
+
+fn version_of(name: Option<&str>, gate: Option<&Arc<PasteboardGate>>) -> u64 {
+    try_version_of(name, gate)
+        .unwrap_or_else(|| raw_change_count(name).saturating_mul(2).saturating_add(1))
 }
 
 fn text_of(string: Option<Retained<NSString>>) -> Option<String> {
@@ -342,20 +346,20 @@ impl Pasteboard for System {
         let gate = self.gate.clone();
         let poll = self.poll;
         let (stop, stopped) = mpsc::channel::<()>();
-        let mut seen_version = version_of(name.as_deref(), gate.as_ref());
-        let mut seen_count = seen_version / 2;
-        let mut seen_empty = seen_version & 1 == 0;
+        let mut seen_version = try_version_of(name.as_deref(), gate.as_ref());
         thread::Builder::new()
             .name("fuyu-pasteboard".into())
             .spawn(move || {
                 while stopped.recv_timeout(poll) == Err(mpsc::RecvTimeoutError::Timeout) {
                     let count = raw_change_count(name.as_deref());
-                    if count != seen_count || seen_empty {
-                        let version = version_of(name.as_deref(), gate.as_ref());
-                        if version != seen_version {
-                            seen_version = version;
-                            seen_count = version / 2;
-                            seen_empty = version & 1 == 0;
+                    let needs_check = seen_version
+                        .is_none_or(|seen| count != seen / 2 || seen & 1 == 0);
+                    if needs_check
+                        && let Some(version) = try_version_of(name.as_deref(), gate.as_ref())
+                    {
+                        let changed_now = seen_version != Some(version);
+                        seen_version = Some(version);
+                        if changed_now {
                             changed();
                         }
                     }

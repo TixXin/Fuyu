@@ -399,3 +399,60 @@ fn the_real_clipboard_is_left_alone_while_the_interface_pastes() {
     drop(turn);
     assert!(looks_within(Duration::from_secs(5)));
 }
+
+#[test]
+fn gate_timeout_while_empty_does_not_miss_a_following_write() {
+    let (_dir, unique, clipboard, _blobs) = setup();
+    autoreleasepool(|_| {
+        let board = unique.open();
+        board.clearContents();
+    });
+    let heard = Heard::default();
+    let mut flow = clipboard.watch("history", Watch::default(), heard.out());
+    assert!(begin(&mut flow).is_pending());
+    thread::sleep(Duration::from_millis(60));
+    let _ = heard.take();
+
+    let held = unique.gate.enter(Duration::from_secs(1)).expect("gate");
+    thread::sleep(GLANCE_WAIT + Duration::from_millis(120));
+    drop(held);
+    assert!(heard.take().is_empty());
+
+    autoreleasepool(|_| {
+        let board = unique.open();
+        let item = item_with(&[(MAC_TEXT.to_owned(), b"after busy empty".to_vec())]).unwrap();
+        let objects = NSArray::from_retained_slice(&[item]);
+        let ok: bool = unsafe { msg_send![&*board, writeObjects: &*objects] };
+        assert!(ok);
+    });
+    let change = until(|| heard.take().into_iter().next());
+    assert_eq!(change["text"]["inline"], json!("after busy empty"));
+    drop(flow);
+}
+
+#[test]
+fn a_write_before_the_first_free_look_is_still_told() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let unique = UniqueBoard::new();
+    let system = unique.system();
+    put_raw(&system, vec![vec![(MAC_TEXT.to_owned(), b"before".to_vec())]]);
+    let hits = Arc::new(AtomicUsize::new(0));
+    let theirs = Arc::clone(&hits);
+    let held = unique.gate.enter(Duration::from_secs(1)).expect("gate");
+    let watched = thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                system.watch(Arc::new(move || {
+                    theirs.fetch_add(1, Ordering::SeqCst);
+                }))
+            })
+            .join()
+            .unwrap()
+    })
+    .expect("watch");
+    put_raw(&system, vec![vec![(MAC_TEXT.to_owned(), b"meanwhile".to_vec())]]);
+    drop(held);
+    until(|| (hits.load(Ordering::SeqCst) > 0).then_some(()));
+    drop(watched);
+}
