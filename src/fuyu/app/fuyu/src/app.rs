@@ -30,6 +30,8 @@ use futures::{
         oneshot,
     },
 };
+#[cfg(target_os = "macos")]
+use gpui::Application;
 use gpui::{App, AsyncApp, QuitMode, WindowHandle};
 
 use crate::{
@@ -527,8 +529,18 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+fn hear_the_system(application: &Application, events: &UnboundedSender<Event>) {
+    let (opened, again) = (events.clone(), events.clone());
+    application.on_open_urls(move |urls| drop(opened.unbounded_send(Event::Handed(crate::start::opened(urls)))));
+    application.on_reopen(move |_| drop(again.unbounded_send(Event::Handed(Asks::default()))));
+}
+
 pub fn run(mut boot: Boot) {
-    gpui_platform::application().with_assets(Assets).with_quit_mode(QuitMode::Explicit).run(move |cx: &mut App| {
+    let application = gpui_platform::application().with_assets(Assets).with_quit_mode(QuitMode::Explicit);
+    #[cfg(target_os = "macos")]
+    hear_the_system(&application, &boot.events);
+    application.run(move |cx: &mut App| {
         app_kit::install(Theme::new(&Spec { lang: boot.lang.kit(), ..Spec::default() }), cx);
         let sandbox = Arc::clone(&boot.sandbox);
         guard(&sandbox);

@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use url::Url;
 
 const LINK: &str = "fuyu://";
 const LONGEST_LINK: usize = 8 * 1024;
@@ -80,6 +81,24 @@ pub fn read(words: impl IntoIterator<Item = String>, from: &Path) -> Start {
     Start::Main { why, safe, asks }
 }
 
+fn file_of(url: &str) -> Option<String> {
+    let path = Url::parse(url).ok()?.to_file_path().ok()?;
+    Some(path.to_string_lossy().into_owned())
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn opened(urls: impl IntoIterator<Item = String>) -> Asks {
+    let mut asks = Asks::default();
+    for url in urls {
+        if is_link(&url) {
+            asks.links.extend(sound(&url).then_some(url));
+        } else if asks.files.len() < MOST_FILES {
+            asks.files.extend(file_of(&url));
+        }
+    }
+    asks
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,5 +141,34 @@ mod tests {
         assert!(main(&[&long]).2.links.is_empty());
         let many = vec!["a"; 300];
         assert_eq!(main(&many).2.files.len(), MOST_FILES);
+    }
+
+    fn handed(urls: &[&str]) -> Asks {
+        opened(urls.iter().map(|url| (*url).to_owned()))
+    }
+
+    #[test]
+    fn what_the_system_hands_over_is_a_link_or_the_path_of_a_file() {
+        let (url, path) = if cfg!(windows) {
+            ("file:///C:/a%20b%20%E8%8C%B6.fuyu", r"C:\a b 茶.fuyu")
+        } else {
+            ("file:///Users/me/a%20b%20%E8%8C%B6.fuyu", "/Users/me/a b 茶.fuyu")
+        };
+        let asks = handed(&["Fuyu://action/install/a/b", url]);
+        assert_eq!((asks.links, asks.files), (vec!["Fuyu://action/install/a/b".to_owned()], vec![path.to_owned()]));
+        assert!(crate::offer::is_package(path));
+        let long = format!("{LINK}{}", "a".repeat(LONGEST_LINK));
+        let odd = ["fuyu://a b", "fuyu://a\nb", &long, "https://example.com/a.fuyu", "focusd://x", "a.fuyu", "file://elsewhere/a.fuyu", ""];
+        assert_eq!(handed(&odd), Asks::default());
+        assert_eq!(handed(&vec![url; 300]).files.len(), MOST_FILES);
+    }
+
+    #[test]
+    fn a_file_named_like_a_switch_stays_a_file() {
+        let root = if cfg!(windows) { "file:///C:/" } else { "file:///" };
+        for name in [DEV_PLUGIN, PLUGINS, SAFE] {
+            let asks = handed(&[&format!("{root}{name}")]);
+            assert!(asks.files.len() == 1 && asks.links.is_empty() && asks.dev.is_empty() && asks.dev_failed.is_empty(), "{name}");
+        }
     }
 }
