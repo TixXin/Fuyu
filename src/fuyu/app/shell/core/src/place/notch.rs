@@ -46,7 +46,11 @@ impl Notch {
         (self.height - SIMULATED_NOTCH_TUCKED_VISIBLE).max(0.0)
     }
 
-    pub(crate) fn bottom_radius(self, tucked: bool) -> f64 {
+    pub fn tucked_size(self) -> (f64, f64) {
+        ((self.width - 2.0 * TUCKED_NOTCH_INSET).max(1.0), self.height)
+    }
+
+    pub fn bottom_radius(self, tucked: bool) -> f64 {
         if tucked && !self.simulated {
             TUCKED_NOTCH_BOTTOM_RADIUS
         } else {

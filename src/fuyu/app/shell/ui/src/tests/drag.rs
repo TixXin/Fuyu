@@ -541,3 +541,26 @@ fn moving_the_pointer_without_dragging_does_not_ask_for_the_screens(cx: &mut Tes
     assert!(before > 0);
     assert_eq!(asked.get(), before);
 }
+
+#[gpui::test]
+fn on_a_screen_with_a_camera_it_stays_at_the_top_and_is_as_high_as_the_camera(
+    cx: &mut TestAppContext,
+) {
+    let mut desktop = desktop(cx);
+    *desktop.screens.borrow_mut() = vec![Screen {
+        work: Area::new(0, 34, 1920, 1006),
+        notch: Some(Area::new(860, 0, 200, 34)),
+        ..screen("one", 0, true)
+    }];
+    desktop
+        .bench
+        .ask(|island, _, cx| island.screens_changed(cx));
+    desktop.bench.wait(1_000);
+    let (left, top, right, bottom) = desktop.shown();
+    assert_eq!((top, bottom), (0.0, 34.0));
+    assert!(left < 860.0 && right > 1060.0);
+    desktop.drag((left as i32 + 4, 10), (500, 400));
+    desktop.bench.wait(1_000);
+    let (_, top, _, bottom) = desktop.shown();
+    assert_eq!(bottom - top, IslandSettings::default().bar_height);
+}

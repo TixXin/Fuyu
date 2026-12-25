@@ -5,6 +5,7 @@ use app_kit::{
     icon::Icon,
     unit,
 };
+use app_shell_core::place::Notch;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, Context, InteractiveElement, IntoElement,
     MouseButton, ParentElement, Role, ScrollHandle, SharedString, SpringAnimation,
@@ -28,6 +29,8 @@ const GAP: f32 = 14.0;
 const ARROW: gpui::Size<f32> = size(16.0, 56.0);
 const FAINT: f32 = 0.28;
 const NUDGE: f32 = 4.0;
+const BESIDE_NOTCH: f32 = 8.0;
+const LOWEST_HEADER: f32 = 28.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pulse {
@@ -49,9 +52,17 @@ pub struct Panel<'a> {
     pub pulse: Option<Pulse>,
     pub turned: bool,
     pub scroll: &'a ScrollHandle,
+    pub notch: Option<Notch>,
 }
 
 impl Panel<'_> {
+    fn above_page(&self) -> f32 {
+        let header = self.notch.map_or(TOP + HEADER, |notch| {
+            (notch.height as f32).max(LOWEST_HEADER)
+        });
+        header + GAP
+    }
+
     pub fn draw(
         mut self,
         host: &dyn Host,
@@ -69,7 +80,7 @@ impl Panel<'_> {
             .w(px(self.width))
             .h(px(self.height))
             .px(px(SIDE))
-            .pt(px(TOP))
+            .when(self.notch.is_none(), |made| made.pt(px(TOP)))
             .pb(px(SIDE))
             .flex()
             .flex_col()
@@ -183,39 +194,26 @@ impl Panel<'_> {
                     drop(island.update(cx, |island, cx| island.fold(window, cx)));
                 })
         });
-        let blank = div()
-            .id("blank")
-            .h_full()
-            .flex_1()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|island, event, window, cx| island.header_down(event, window, cx)),
-            )
-            .on_click(cx.listener(|island, _, window, cx| island.header_clicked(window, cx)));
         let asking = island.clone();
         let ask = move |_: &mut Window, cx: &mut App| {
             drop(asking.update(cx, |island, cx| island.ask_settings(cx)));
         };
-        div()
-            .w_full()
-            .h(unit(HEADER))
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(unit(2.0))
-            .child(
-                div()
-                    .relative()
-                    .h_full()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .child(measure.absolute().size_full())
-                    .child(tabs(&self.pages, self.active, room, theme, cx))
-                    .child(blank),
-            )
-            .children(self.headers.drain(..).map(|made| {
+        let half = || {
+            div()
+                .relative()
+                .h_full()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+        };
+        let pages = half()
+            .child(measure.absolute().size_full())
+            .child(tabs(&self.pages, self.active, room, theme, cx))
+            .child(blank("blank", cx));
+        let row = div().w_full().flex().flex_none().items_center().child(pages);
+        let buttons = |made: gpui::Div| {
+            made.children(self.headers.drain(..).map(|made| {
                 div()
                     .max_h(unit(HEADER))
                     .flex()
@@ -237,7 +235,19 @@ impl Panel<'_> {
                     }),
             )
             .children(fold)
-            .into_any_element()
+        };
+        match self.notch {
+            Some(notch) => {
+                let camera = notch.width as f32 + 2.0 * BESIDE_NOTCH;
+                let rest = half().gap(unit(2.0)).child(blank("blank-beside", cx));
+                row.h(px(notch.height as f32))
+                    .min_h(px(LOWEST_HEADER))
+                    .child(div().flex_none().w(px(camera)))
+                    .child(buttons(rest))
+            }
+            None => buttons(row.h(unit(HEADER)).gap(unit(2.0))),
+        }
+        .into_any_element()
     }
 
     fn body(
@@ -260,7 +270,7 @@ impl Panel<'_> {
             Standing::Ready => {
                 let room = size(
                     px(self.width - 2.0 * SIDE),
-                    px(self.height - TOP - HEADER - GAP - SIDE),
+                    px(self.height - self.above_page() - SIDE),
                 );
                 host.page(page, room, window, cx)
             }
@@ -317,6 +327,18 @@ impl Panel<'_> {
             .children(self.arrow(true, theme, cx))
             .into_any_element()
     }
+}
+
+fn blank(id: &'static str, cx: &mut Context<Island>) -> impl IntoElement + use<> {
+    div()
+        .id(id)
+        .h_full()
+        .flex_1()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|island, event, window, cx| island.header_down(event, window, cx)),
+        )
+        .on_click(cx.listener(|island, _, window, cx| island.header_clicked(window, cx)))
 }
 
 fn centered(inside: impl IntoElement) -> gpui::Div {

@@ -1,4 +1,4 @@
-use app_shell_core::motion::shape::Shape;
+use app_shell_core::{motion::shape::Shape, place::Notch};
 use app_shell_native::Outline;
 use gpui::{
     Bounds, Hsla, IntoElement, Path, PathBuilder, Pixels, Point, Styled, Window, canvas, point, px,
@@ -23,6 +23,14 @@ pub fn outline(shape: Shape, (left, top): (f64, f64), hugs_the_top: bool) -> Out
         top_radius,
         bottom_radius: radius,
         shoulder,
+    }
+}
+
+pub fn behind(notch: Notch, outline: Outline) -> Outline {
+    let beside = ((outline.width - notch.width as f32) / 2.0).max(0.0);
+    Outline {
+        shoulder: outline.shoulder.min(beside),
+        ..outline
     }
 }
 

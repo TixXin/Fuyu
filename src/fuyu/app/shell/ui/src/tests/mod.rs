@@ -8,6 +8,7 @@ mod header;
 mod hover;
 mod layer;
 mod line;
+mod notch;
 mod open;
 mod pages;
 mod popup;

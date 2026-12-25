@@ -1,11 +1,11 @@
 use app_kit::{Radius, Size, Theme, unit};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, px, transparent_black,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black,
 };
 
 use super::Island;
-use crate::{bar::contents, host::TrailEntry, letters::lettered, words::Word};
+use crate::{bar::contents, banner::below_notch, host::TrailEntry, letters::lettered, words::Word};
 
 const ROW: f32 = 34.0;
 
@@ -71,6 +71,7 @@ impl Island {
             .aria_label(Word::MoreItems.shared(theme.lang))
             .w(px(width))
             .p(theme.space(Size::M))
+            .when_some(below_notch(self.lines.notch()), |made, above| made.pt(above))
             .flex()
             .flex_col()
             .text_size(theme.text_size(Size::S))

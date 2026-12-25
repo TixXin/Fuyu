@@ -1,6 +1,7 @@
 use app_kit::DragOut;
 use app_shell_core::{
     arbiter::{attention::Refused, banner::Room},
+    motion::shape::Shape,
     open::{
         collapse::CollapseMode,
         scenes::{Busy, Filled, Front, Move, When, Yield, Yielding},
@@ -243,11 +244,20 @@ impl Island {
         }
     }
 
-    pub(super) fn strip_height(&self) -> f64 {
-        if self.away.yielding.leaves_no_strip {
-            0.0
-        } else {
-            self.settings.tuck.strip_height()
+    pub(super) fn strip(&self, radius: f64) -> Shape {
+        let tuck = &self.settings.tuck;
+        let (width, height, radius) = match self.lines.notch() {
+            Some(notch) => {
+                let (width, height) = notch.tucked_size();
+                (width, height, notch.bottom_radius(true))
+            }
+            None => (tuck.strip_width(self.bare_width), tuck.strip_height(), radius),
+        };
+        let gone = self.away.yielding.leaves_no_strip;
+        Shape {
+            width,
+            height: if gone { 0.0 } else { height },
+            radius,
         }
     }
 

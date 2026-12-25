@@ -49,7 +49,10 @@ impl Layout {
             .map(|screen| {
                 let id = screen_id(Some(&screen.id));
                 let scale = f64::from(screen.scale);
-                Known::new(id, rect(&screen.area), rect(&screen.work), scale)
+                Known {
+                    notch: notch_of(screen),
+                    ..Known::new(id, rect(&screen.area), rect(&screen.work), scale)
+                }
             })
             .collect();
         let primary = real.iter().position(|screen| screen.primary);
@@ -279,6 +282,7 @@ impl Island {
             expanded_width: panel.width,
             expanded_height: panel.height,
             under_menu_bar: cfg!(windows),
+            auto_form: true,
             snaps_home: true,
             only_top: true,
             monitor_follow: self.follows(),

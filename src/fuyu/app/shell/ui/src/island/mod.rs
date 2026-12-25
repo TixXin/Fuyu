@@ -343,14 +343,13 @@ impl Island {
         let bar = Shape {
             width,
             height,
-            radius: radius.min(bar_height / 2.0),
+            radius: match self.lines.notch() {
+                Some(notch) => notch.bottom_radius(false),
+                None => radius.min(bar_height / 2.0),
+            },
         };
         let target = match face {
-            Face::Strip => Frame::bare(Shape {
-                width: self.settings.tuck.strip_width(self.bare_width),
-                height: self.strip_height(),
-                radius,
-            }),
+            Face::Strip => Frame::bare(self.strip(radius)),
             Face::Bar => Frame::collapsed(bar),
             Face::Card => Frame::expanded(Shape {
                 width: crate::banner::WIDTH.max(self.bare_width),

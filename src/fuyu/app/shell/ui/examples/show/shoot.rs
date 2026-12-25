@@ -8,7 +8,7 @@ use app_kit::{Lang, Look, Spec, Theme};
 use app_shell_core::{
     arbiter::desk::{Desk, Wishes},
     open::session::OpenedBy,
-    place::TuckStyle,
+    place::{Notch, TuckStyle},
     settings::IslandSettings,
 };
 use app_shell_ui::{Island, Room};
@@ -24,6 +24,8 @@ pub const ROOM: Room = Room {
     width: 900.0,
     height: 560.0,
 };
+
+const CAMERA: Notch = Notch::real(200.0, 34.0);
 
 type Set = fn(&mut Island, &Rc<Fake>, &mut Window, &mut Context<Island>);
 
@@ -113,6 +115,26 @@ const STATES: &[(&str, Set)] = &[
         settings.panel.width = 480.0;
         island.set_settings(settings, cx);
         island.open_at(Some("levels/main"), OpenedBy::Click, window, cx);
+    }),
+    ("notch-bar", |island, fake, _, cx| {
+        island.set_notch(Some(CAMERA), cx);
+        island.set_trail(fake.trail(true), cx);
+    }),
+    ("notch-strip", |island, _, window, cx| {
+        island.set_notch(Some(CAMERA), cx);
+        island.tuck_away(window, cx);
+    }),
+    ("notch-banner", |island, fake, window, cx| {
+        island.set_notch(Some(CAMERA), cx);
+        island.notify_user(fake.reminder("1"), window, cx);
+    }),
+    ("notch-banner-line", |island, fake, window, cx| {
+        island.set_notch(Some(CAMERA), cx);
+        island.notify_user(fake.caps_banner(), window, cx);
+    }),
+    ("notch-panel", |island, _, window, cx| {
+        island.set_notch(Some(CAMERA), cx);
+        island.unfold(OpenedBy::Click, window, cx);
     }),
 ];
 

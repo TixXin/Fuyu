@@ -7,8 +7,9 @@ use app_kit::{
     icon::Icon,
     unit,
 };
+use app_shell_core::place::Notch;
 use gpui::{
-    AnyElement, BoxShadow, Context, Div, FontWeight, Hsla, InteractiveElement, IntoElement,
+    AnyElement, BoxShadow, Context, DefiniteLength, Div, FontWeight, Hsla, InteractiveElement, IntoElement,
     ParentElement, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window,
     accesskit::Live, div, prelude::FluentBuilder, px,
 };
@@ -21,6 +22,11 @@ use crate::{
 };
 
 pub const WIDTH: f64 = 420.0;
+const UNDER_NOTCH: f32 = 8.0;
+
+pub(crate) fn below_notch(notch: Option<Notch>) -> Option<DefiniteLength> {
+    notch.map(|notch| px(notch.height as f32 + UNDER_NOTCH).into())
+}
 
 fn edged(edge: Hsla) -> Vec<BoxShadow> {
     let line = BoxShadow::new(px(0.0), px(0.0), edge);
@@ -32,6 +38,7 @@ pub struct Card<'a> {
     pub more: usize,
     pub width: f32,
     pub inside_panel: bool,
+    pub notch: Option<Notch>,
     pub tallest: f32,
     pub scroll: &'a ScrollHandle,
     pub has_more: bool,
@@ -237,7 +244,8 @@ impl Card<'_> {
             })
             .when(!self.inside_panel, |made| {
                 let (above, below) = if one_line { (10.0, 10.0) } else { (12.0, 16.0) };
-                made.px(unit(18.0)).pt(unit(above)).pb(unit(below))
+                let above = below_notch(self.notch).unwrap_or_else(|| unit(above).into());
+                made.px(unit(18.0)).pt(above).pb(unit(below))
             })
             .children(icon)
             .child(

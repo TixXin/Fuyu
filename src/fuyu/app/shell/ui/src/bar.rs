@@ -304,8 +304,8 @@ impl Bar<'_> {
         } else {
             (None, self.line)
         };
-        let row = match beside {
-            Some(line) => row
+        let row = match (beside, self.notch) {
+            (Some(line), _) => row
                 .gap(px(GAP as f32))
                 .when(!plan.left.is_empty(), |made| made.child(left))
                 .child(div().flex().flex_none().w(px(plan.line as f32)).child(line))
@@ -313,10 +313,17 @@ impl Bar<'_> {
                 .when(!plan.right.is_empty() || !plan.more.is_empty(), |made| {
                     made.child(right.ml_auto())
                 }),
-            None if plan.is_empty() && is_beside => row
+            (None, None) if plan.is_empty() => row
                 .justify_center()
                 .child(Badge::new(BadgeKind::Dot).paint(Tone::Dim)),
-            None => row
+            (None, Some(notch)) => {
+                let wing = || div().flex_1().min_w_0().flex();
+                let camera = notch.width + 2.0 * GAP;
+                row.child(wing().justify_end().child(left))
+                    .child(div().flex_none().w(px(camera as f32)))
+                    .child(wing().child(right))
+            }
+            (None, None) => row
                 .justify_between()
                 .child(left)
                 .when(has_center, |made| made.child(center))

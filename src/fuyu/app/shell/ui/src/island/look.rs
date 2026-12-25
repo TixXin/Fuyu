@@ -13,7 +13,7 @@ use crate::{
     bar::{Bar, measured_plan},
     drag::hand,
     host::{Notice, PageEntry},
-    outline::{ground, outline},
+    outline::{behind, ground, outline},
     panel::{Panel, SIDE},
     words::Word,
 };
@@ -50,6 +50,7 @@ impl Island {
             more: self.desk.banners().more(),
             width,
             inside_panel: false,
+            notch: self.lines.notch(),
             tallest: (self.room.height * CARD_SHARE) as f32,
             scroll: &self.shown.scroll,
             has_more: self.shown.has_more,
@@ -88,6 +89,7 @@ impl Island {
                 more: self.desk.banners().more(),
                 width: size.width as f32 - 2.0 * SIDE,
                 inside_panel: true,
+                notch: None,
                 tallest: (size.height * CARD_SHARE_IN_PANEL) as f32,
                 scroll: &self.shown.scroll,
                 has_more: self.shown.has_more,
@@ -100,6 +102,7 @@ impl Island {
             pulse: self.pulse,
             turned: self.turned,
             scroll: &self.scroll,
+            notch: self.lines.notch(),
         };
         panel.draw(self.host.as_ref(), &theme, window, cx)
     }
@@ -181,6 +184,10 @@ impl Render for Island {
             .drawn_in(f32::from(stage.width), f32::from(stage.height));
         let corner = self.put.spot_of((frame.shape.width, frame.shape.height));
         let shape = outline(frame.shape, corner, self.put.hugs_the_top());
+        let shape = match self.lines.notch() {
+            Some(notch) => behind(notch, shape),
+            None => shape,
+        };
         self.cut_window(shape);
         self.put_down(window, cx);
         self.keep_moving(window, cx);
