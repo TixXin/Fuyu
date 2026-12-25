@@ -34,6 +34,12 @@ function copyTree(from, to) {
   cpSync(from, to, { recursive: true, verbatimSymlinks: true });
 }
 
+function ofThisIdentity(path) {
+  const mistaken = programProblem(identity, path);
+  if (mistaken) throw new Error(mistaken);
+  return path;
+}
+
 function sizeOf(path) {
   const about = lstatSync(path);
   return about.isDirectory() ? readdirSync(path).reduce((sum, name) => sum + sizeOf(join(path, name)), 0) : about.size;
@@ -41,10 +47,8 @@ function sizeOf(path) {
 
 const commit = takeCommit();
 const compiling = { env: { MACOSX_DEPLOYMENT_TARGET: MINIMUM_SYSTEM } };
-const program = values.app ?? join(cargo("src/fuyu/app/Cargo.toml", "app-fuyu", join(targets, "app"), compiling), "fuyu");
-const mistaken = programProblem(identity, program);
-if (mistaken) throw new Error(mistaken);
-const cli = values.cli ?? join(cargo("src/fuyu/Cargo.toml", "fuyu-command", join(targets, "sdk"), compiling), "fuyu");
+const program = ofThisIdentity(values.app ?? join(cargo("src/fuyu/app/Cargo.toml", "app-fuyu", join(targets, "app"), compiling), "fuyu"));
+const cli = ofThisIdentity(values.cli ?? join(cargo("src/fuyu/Cargo.toml", "fuyu-command", join(targets, "sdk"), compiling), "fuyu"));
 const adapter = values.adapter ?? join(await buildAdapter(), "MediaRemoteAdapter.framework");
 
 const emptyStage = () => rmSync(stage, { recursive: true, force: true });

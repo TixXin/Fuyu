@@ -193,7 +193,7 @@ function programFor(file, words) {
   chmodSync(file, 0o644);
 }
 
-function standIns(folder, identity = dev) {
+function standIns(folder, identity = dev, ofCommand = identity) {
   const [bundled, framework] = [path.join(folder, "bundled"), path.join(folder, "MediaRemoteAdapter.framework")];
   for (const name of BUNDLED) {
     mkdirSync(path.join(bundled, name), { recursive: true });
@@ -206,9 +206,10 @@ function standIns(folder, identity = dev) {
   symlinkSync("A", path.join(framework, "Versions", "Current"));
   symlinkSync("Versions/Current/MediaRemoteAdapter", path.join(framework, "MediaRemoteAdapter"));
   symlinkSync("Versions/Current/Resources", path.join(framework, "Resources"));
-  const program = path.join(folder, "program");
+  const [program, command] = [path.join(folder, "program"), path.join(folder, "command")];
   programFor(program, `com.tixxin.fuyu.pac ${identity.identifier}`);
-  return ["--app", program, "--cli", "/usr/bin/true", "--bundled", bundled, "--adapter", framework];
+  programFor(command, ofCommand.identifier);
+  return ["--app", program, "--cli", command, "--bundled", bundled, "--adapter", framework];
 }
 
 function pack(folder, ...args) {
@@ -271,17 +272,19 @@ test("an app out of given programs does not pass for the build of the commit, no
   });
 });
 
-test("a program made for the other identity is refused", { skip: !onMac }, () => {
+test("a program or a command made for the other identity is refused", { skip: !onMac }, () => {
   for (const [name, own, other] of [["dev", dev, release], ["release", release, dev]]) {
-    inFolder((folder) => {
-      const inputs = standIns(folder, other);
-      const refused = pack(folder, "--identity", name, ...inputs);
-      assert.notEqual(refused.status, 0);
-      assert.ok(refused.stderr.includes(`is made for ${other.identifier}, not for ${own.identifier}`), refused.stderr);
-      programFor(path.join(folder, "program"), "something else");
-      assert.match(pack(folder, "--identity", name, ...inputs).stderr, /is not Fuyu/);
-      assert.ok(!existsSync(path.join(folder, "target", "dist")));
-    });
+    for (const [wrong, ...made] of [["program", other, own], ["command", own, other]]) {
+      inFolder((folder) => {
+        const inputs = standIns(folder, ...made);
+        const refused = pack(folder, "--identity", name, ...inputs);
+        assert.notEqual(refused.status, 0);
+        assert.ok(refused.stderr.includes(`${wrong} is made for ${other.identifier}, not for ${own.identifier}`), refused.stderr);
+        programFor(path.join(folder, wrong), "something else");
+        assert.match(pack(folder, "--identity", name, ...inputs).stderr, new RegExp(`${wrong} is not Fuyu`));
+        assert.ok(!existsSync(path.join(folder, "target", "dist")));
+      });
+    }
   }
 });
 
