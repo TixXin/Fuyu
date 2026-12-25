@@ -4,9 +4,10 @@ import { createZip } from "../../../../../packages/plugin-manifest/src/zip.mjs";
 import { copy, filesUnder, packaging, root } from "../package.mjs";
 import { hooks, IDENTITIES, portableMarker, stubManifest, tauriConfig } from "./identity.mjs";
 
-const { identity, targets, out, stage, source, run, cargo, takeCommit, buildPlugins, workspaceVersion, stampOf, keepTwo } = packaging(IDENTITIES);
+const { identity, targets, out, stage, source, run, cargo, takeCommit, buildPlugins, workspaceVersion, stampOf, keepTwo, refuseLeaks } =
+  packaging(IDENTITIES);
 const payload = join(stage, "payload");
-const compiling = { config: ['target.x86_64-pc-windows-msvc.rustflags=["-C","target-feature=+crt-static"]'] };
+const compiling = { flags: ["-Ctarget-feature=+crt-static", "-Clink-arg=/PDBALTPATH:%_PDB%"] };
 
 const commit = takeCommit();
 
@@ -21,6 +22,7 @@ copy(cli, join(payload, "bin", "fuyu.exe"));
 
 const version = workspaceVersion();
 const shipped = filesUnder(payload);
+refuseLeaks([app, cli, ...shipped.map((file) => join(payload, file))]);
 const resources = Object.fromEntries(shipped.map((file) => [`payload/${file}`, file]));
 const built = join(stage, "target");
 copy(app, join(built, "release", `${identity.binary}.exe`));

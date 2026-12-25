@@ -61,6 +61,16 @@ pub(crate) fn excerpt(lines: impl IntoIterator<Item = String>) -> String {
     said.chars().take(SAID_CHARS).collect()
 }
 
+fn wasm_flags() -> String {
+    let mut flags: Vec<String> = match std::env::var("CARGO_ENCODED_RUSTFLAGS") {
+        Ok(encoded) => encoded.split('\u{1f}').filter(|flag| !flag.is_empty()).map(str::to_owned).collect(),
+        Err(_) => std::env::var("RUSTFLAGS").unwrap_or_default().split_whitespace().map(str::to_owned).collect(),
+    };
+    flags.push(format!("-Clink-arg=-zstack-size={STACK_BYTES}"));
+    flags.push("-Clink-arg=--compress-relocations".to_owned());
+    flags.join("\u{1f}")
+}
+
 fn compile(command: &mut Command, said: Option<&mut String>) -> Result<bool, Failed> {
     let Some(said) = said else { return Ok(command.status()?.success()) };
     let mut child = command.stderr(Stdio::piped()).spawn()?;
@@ -98,9 +108,7 @@ pub(crate) fn attempt(options: &Options, said: Option<&mut String>) -> Result<Bu
     for setting in PROFILE {
         command.args(["--config", setting]);
     }
-    let mut flags = std::env::var("RUSTFLAGS").unwrap_or_default();
-    flags.push_str(&format!(" -C link-arg=-zstack-size={STACK_BYTES} -C link-arg=--compress-relocations"));
-    command.env("RUSTFLAGS", flags.trim()).env_remove("CARGO_ENCODED_RUSTFLAGS");
+    command.env("CARGO_ENCODED_RUSTFLAGS", wasm_flags());
     if !compile(&mut command, said)? {
         return Err(Failed(format!("{name}: 编译没过 / build failed")));
     }

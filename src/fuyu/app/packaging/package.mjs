@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { cFlags, localPlaces, refuseLocalPaths, remapFlags } from "./paths.mjs";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 
@@ -61,6 +62,7 @@ export function packaging(identities, more = {}) {
   const stage = join(targets, "stage");
   const source = join(targets, "source");
   const fresh = join(targets, "export");
+  const places = localPlaces({ root, targets, source });
 
   function run(command, args, { said = args, ...options } = {}) {
     console.log(`> ${command} ${said.join(" ")}`);
@@ -69,7 +71,10 @@ export function packaging(identities, more = {}) {
     if (result.status !== 0) throw new Error(`${command} failed with ${result.status}`);
   }
 
-  function cargo(manifest, name, dir, { config = [], env = {} } = {}) {
+  const triple = process.platform === "win32" ? "x86_64_pc_windows_msvc" : "aarch64_apple_darwin";
+  const inC = { [`CFLAGS_${triple}`]: cFlags(places), [`CXXFLAGS_${triple}`]: cFlags(places) };
+
+  function cargo(manifest, name, dir, { flags = [], env = {} } = {}) {
     run("cargo", [
       "build",
       "--release",
@@ -83,8 +88,13 @@ export function packaging(identities, more = {}) {
       'profile.release.lto="thin"',
       "--config",
       "profile.release.strip=true",
-      ...config.flatMap((line) => ["--config", line]),
-    ], { env: { ...process.env, FUYU_RELEASE_NAME: identity.replacesOld ? identity.identifier : undefined, ...env } });
+    ], { env: {
+      ...process.env,
+      FUYU_RELEASE_NAME: identity.replacesOld ? identity.identifier : undefined,
+      CARGO_ENCODED_RUSTFLAGS: [...flags, ...remapFlags(places)].join("\x1f"),
+      ...inC,
+      ...env,
+    } });
     return join(dir, "release");
   }
 
@@ -118,7 +128,8 @@ export function packaging(identities, more = {}) {
   function buildPlugins(cli, into) {
     for (const name of bundledPlugins()) {
       const from = join("src/fuyu/plugins", name);
-      run(cli, ["plugin", "build", from, "--out", join(into, name), "--target-dir", join(targets, "wasm")]);
+      const env = { ...process.env, CARGO_ENCODED_RUSTFLAGS: remapFlags(places).join("\x1f") };
+      run(cli, ["plugin", "build", from, "--out", join(into, name), "--target-dir", join(targets, "wasm")], { env });
     }
   }
 
@@ -143,5 +154,7 @@ export function packaging(identities, more = {}) {
     for (const { name } of made.slice(2)) rmSync(join(out, name), { recursive: true });
   }
 
-  return { values, identity, targets, out, stage, source, cleaned: [stage, source, fresh], run, cargo, takeCommit, bundledPlugins, buildPlugins, workspaceVersion, stampOf, keepTwo };
+  const refuseLeaks = (files) => refuseLocalPaths(files, places);
+
+  return { refuseLeaks, values, identity, targets, out, stage, source, cleaned: [stage, source, fresh], run, cargo, takeCommit, bundledPlugins, buildPlugins, workspaceVersion, stampOf, keepTwo };
 }

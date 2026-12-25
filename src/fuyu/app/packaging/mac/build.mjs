@@ -1,13 +1,13 @@
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { buildAdapter } from "../../../../../scripts/macos/mediaremote-adapter.mjs";
-import { copy, packaging } from "../package.mjs";
+import { copy, filesUnder, packaging } from "../package.mjs";
 import { contentProblems, found, programProblem } from "./contents.mjs";
 import { FINISHING, finishProblem, finishSteps } from "./finish.mjs";
 import { entitlements, IDENTITIES, infoPlist, LANGUAGES, MINIMUM_SYSTEM, places, texts, toPlist, toStrings } from "./identity.mjs";
 
 const given = { app: { type: "string" }, cli: { type: "string" }, bundled: { type: "string" }, adapter: { type: "string" } };
-const { values, identity, targets, out, stage, source, cleaned, run, cargo, takeCommit, bundledPlugins, buildPlugins, workspaceVersion, stampOf, keepTwo } = packaging(IDENTITIES, { ...given, ...FINISHING });
+const { values, identity, targets, out, stage, source, cleaned, run, cargo, takeCommit, bundledPlugins, buildPlugins, workspaceVersion, stampOf, keepTwo, refuseLeaks } = packaging(IDENTITIES, { ...given, ...FINISHING });
 
 if (process.platform !== "darwin" || process.arch !== "arm64") throw new Error("the Mac app is packed on a Mac with Apple silicon");
 const refused = finishProblem(values);
@@ -82,6 +82,7 @@ writeFileSync(allowed, toPlist(entitlements()));
 run("plutil", ["-lint", inApp(at.description), allowed, ...LANGUAGES.map((language) => inApp(at.texts[language]))]);
 const problems = contentProblems(identity, bundledPlugins(), found(app));
 if (problems.length > 0) throw new Error(`the app is not as it should be:\n${problems.join("\n")}`);
+refuseLeaks(filesUnder(app).map((file) => join(app, file)));
 
 const kind = Object.keys(given).some((name) => values[name]) ? "_aarch64-handmade" : "_aarch64";
 const stamp = `${stampOf(version, commit)}${kind}`;
