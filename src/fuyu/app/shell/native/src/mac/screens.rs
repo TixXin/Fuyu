@@ -1,18 +1,19 @@
 use std::{ffi::c_void, ptr::NonNull};
 
 use objc2::{MainThreadMarker, available};
-use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSScreen};
-use objc2_core_foundation::{CFRetained, CFUUID, CGPoint};
+use objc2_app_kit::{NSEvent, NSScreen};
+use objc2_core_foundation::{CFRetained, CFUUID, CGPoint, CGRect};
 use objc2_foundation::{NSPoint, NSRect};
 
 use crate::{
-    rules::mac::{from_cocoa_point, from_cocoa_rect, from_quartz_point, notch_from_areas},
+    rules::mac::{from_cocoa_point, from_cocoa_rect, from_quartz_point, from_quartz_rect, notch_from_areas},
     screen::{Pixels, Point, Screen, Spot},
 };
 
 const COMBINED_SESSION: i32 = 0;
 const LEFT_MOUSE_BUTTON: u32 = 0;
 const SHIFT_MASK: u64 = 0x0002_0000;
+const MAX_DISPLAYS: usize = 16;
 
 #[link(name = "ColorSync", kind = "framework")]
 unsafe extern "C" {
@@ -21,10 +22,13 @@ unsafe extern "C" {
 
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
+    fn CGDisplayBounds(display: u32) -> CGRect;
     fn CGEventCreate(source: *const c_void) -> *mut c_void;
     fn CGEventGetLocation(event: *const c_void) -> CGPoint;
     fn CGEventSourceButtonState(state_id: i32, button: u32) -> bool;
     fn CGEventSourceFlagsState(state_id: i32) -> u64;
+    fn CGGetActiveDisplayList(max_displays: u32, active_displays: *mut u32, display_count: *mut u32) -> i32;
+    fn CGMainDisplayID() -> u32;
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -69,9 +73,26 @@ fn notch(screen: &NSScreen, area: Pixels) -> Option<Pixels> {
     notch_from_areas(area.top, screen.safeAreaInsets().top, left.origin.x, left.size.width, right.origin.x, right.size.width, aux_height)
 }
 
+fn cg_screens() -> Vec<Screen> {
+    let mut ids = [0u32; MAX_DISPLAYS];
+    let mut count = 0u32;
+    if unsafe { CGGetActiveDisplayList(ids.len() as u32, ids.as_mut_ptr(), &mut count) } != 0 {
+        return Vec::new();
+    }
+    let main = unsafe { CGMainDisplayID() };
+    ids.into_iter()
+        .take(count as usize)
+        .map(|id| {
+            let rect = unsafe { CGDisplayBounds(id) };
+            let area = from_quartz_rect(rect.origin.x, rect.origin.y, rect.size.width, rect.size.height);
+            Screen { id: name(id), area, work: area, scale: 1.0, primary: id == main, notch: None }
+        })
+        .collect()
+}
+
 #[must_use]
 pub fn screens() -> Vec<Screen> {
-    let Some(marker) = MainThreadMarker::new() else { return Vec::new() };
+    let Some(marker) = MainThreadMarker::new() else { return cg_screens() };
     let ground = ground(marker);
     let read = |(at, screen): (usize, objc2::rc::Retained<NSScreen>)| {
         let area = from_system(screen.frame(), ground);
@@ -90,27 +111,22 @@ pub fn screens() -> Vec<Screen> {
 #[must_use]
 pub fn cursor() -> Option<Point> {
     match MainThreadMarker::new() {
-        Some(marker) => Some(point_from_system(NSEvent::mouseLocation(), ground(marker))),
+        Some(marker) => {
+            let ground = ground(marker);
+            if ground > 0.0 { Some(point_from_system(NSEvent::mouseLocation(), ground)) } else { quartz_cursor() }
+        }
         None => quartz_cursor(),
     }
 }
 
 #[must_use]
 pub fn shift_down() -> bool {
-    if MainThreadMarker::new().is_some() {
-        NSEvent::modifierFlags_class().contains(NSEventModifierFlags::Shift)
-    } else {
-        (unsafe { CGEventSourceFlagsState(COMBINED_SESSION) }) & SHIFT_MASK != 0
-    }
+    (unsafe { CGEventSourceFlagsState(COMBINED_SESSION) }) & SHIFT_MASK != 0
 }
 
 #[must_use]
 pub fn left_button_down() -> bool {
-    if MainThreadMarker::new().is_some() {
-        NSEvent::pressedMouseButtons() & 1 != 0
-    } else {
-        unsafe { CGEventSourceButtonState(COMBINED_SESSION, LEFT_MOUSE_BUTTON) }
-    }
+    unsafe { CGEventSourceButtonState(COMBINED_SESSION, LEFT_MOUSE_BUTTON) }
 }
 
 #[must_use]
@@ -128,6 +144,7 @@ mod tests {
         let asked = std::thread::spawn(|| {
             let _ = shift_down();
             let _ = left_button_down();
+            let _ = screens();
             cursor()
         });
         assert!(asked.join().ok().flatten().is_some());

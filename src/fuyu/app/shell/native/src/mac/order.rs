@@ -35,7 +35,10 @@ pub(super) fn dress(window: &NSWindow, view: &NSView, kind: Kind) {
     );
     if let Some(panel) = window.downcast_ref::<NSPanel>() {
         panel.setFloatingPanel(true);
-        window.setStyleMask(window.styleMask() | NSWindowStyleMask::NonactivatingPanel);
+        let mask = window.styleMask();
+        if !mask.contains(NSWindowStyleMask::NonactivatingPanel) {
+            window.setStyleMask(mask | NSWindowStyleMask::NonactivatingPanel);
+        }
         panel.setBecomesKeyOnlyIfNeeded(kind.is_quiet());
         let _ = window.makeFirstResponder(Some(view));
     }

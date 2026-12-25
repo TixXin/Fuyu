@@ -37,11 +37,12 @@ fn sits_above(strip: Pixels, display: Pixels) -> bool {
 }
 
 fn bare_name(name: &str) -> String {
-    let trimmed = name.trim().to_lowercase();
-    trimmed
+    let last = name.trim().trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or_default().trim();
+    let lower = last.to_lowercase();
+    lower
         .strip_suffix(".app")
-        .or_else(|| trimmed.strip_suffix(".exe"))
-        .map_or(trimmed.clone(), str::to_owned)
+        .or_else(|| lower.strip_suffix(".exe"))
+        .map_or(lower.clone(), str::to_owned)
 }
 
 pub(crate) fn is_listed(never: &[String], candidates: &[&str]) -> bool {
@@ -49,7 +50,7 @@ pub(crate) fn is_listed(never: &[String], candidates: &[&str]) -> bool {
         return false;
     }
     candidates.iter().any(|candidate| {
-        let plain = bare_name(candidate.rsplit(['/', '\\']).next().unwrap_or(candidate));
+        let plain = bare_name(candidate);
         !plain.is_empty() && never.iter().any(|entry| bare_name(entry) == plain)
     })
 }
@@ -142,11 +143,9 @@ pub(crate) fn covered_all(windows: &[Shown], displays: &[Display]) -> Vec<usize>
             if front_taken == Some(at) {
                 return true;
             }
-            if !displays[at].full_space {
-                return false;
-            }
             let on_display = placed.iter().filter(|&&(_, owner)| owner == at).copied().collect::<Vec<_>>();
-            pick_front(&on_display, displays).is_some_and(|(window, _)| !window.listed)
+            pick_front(&on_display, displays)
+                .is_some_and(|(window, _)| !window.listed && (displays[at].full_space || same(window.area, displays[at].area)))
         })
         .collect()
 }

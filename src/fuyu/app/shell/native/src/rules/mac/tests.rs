@@ -14,6 +14,9 @@ fn cocoa_and_top_left_coordinates_round_trip_across_multi_monitor_layouts() {
     let below = from_cocoa_rect(0.0, -1080.0, 1920.0, 1080.0, ground);
     assert_eq!(below, Pixels::new(0, 982, 1920, 1080));
     assert_eq!(to_cocoa_rect(below, ground), (0.0, -1080.0, 1920.0, 1080.0));
+    assert_eq!(from_quartz_rect(0.0, 0.0, 1512.0, 982.0), primary);
+    assert_eq!(from_quartz_rect(-200.0, -1440.0, 2560.0, 1440.0), above);
+    assert_eq!(from_quartz_rect(0.0, 982.0, 1920.0, 1080.0), below);
 
     assert_eq!(from_cocoa_point(755.4, 981.6, ground), Point { x: 755, y: 0 });
     assert_eq!(from_cocoa_point(755.4, 0.2, ground), Point { x: 755, y: 981 });
@@ -34,6 +37,9 @@ fn notch_is_measured_from_auxiliary_top_areas_and_clears_half_points() {
     assert_eq!(notch_from_areas(0, 24.0, 0.0, 0.0, 0.0, 0.0, 0.0), None);
     assert_eq!(notch_from_areas(0, 0.0, 0.0, 600.0, 600.0, 600.0, 0.0), None);
     assert_eq!(notch_from_areas(0, 37.5, 0.0, 800.0, 700.0, 600.0, 37.5), None);
+    assert_eq!(notch_from_areas(0, f64::NAN, 0.0, 631.0, 839.0, 631.0, 37.5), None);
+    assert_eq!(notch_from_areas(0, 37.5, f64::NAN, 631.0, 839.0, 631.0, 37.5), None);
+    assert_eq!(notch_from_areas(0, f64::INFINITY, 0.0, 631.0, 839.0, 631.0, 37.5), None);
 }
 
 #[test]
@@ -110,15 +116,22 @@ fn giving_back_keyboard_handles_blurred_key_switched_apps_and_exited_targets() {
         plan_focus_return(FocusContext { had_key: false, is_key: false, app_active: true, other_fuyu_key: true, ..base }),
         FocusReturn::Keep
     );
+    assert_eq!(
+        plan_focus_return(FocusContext { had_key: true, is_key: false, app_active: true, other_fuyu_key: true, ..base }),
+        FocusReturn::Keep
+    );
 }
 
 #[test]
 fn mac_browsers_are_matched_by_bundle_or_executable_while_wrappers_are_rejected() {
     let mut registered = HashSet::new();
-    for path in ["/Applications/Orion.app", "/Applications/Custom Web.app/", "/Applications/Doubao.app"] {
+    for path in ["/Applications/Orion.app", "/Applications/Custom Web.App/", "/Applications/Doubao.app", "/Applications/.app"] {
         registered.extend(registered_entries(path));
     }
-    assert!(registered.contains("orion") && registered.contains("custom web") && !registered.contains("doubao"));
+    assert!(registered.contains("orion") && registered.contains("custom web") && !registered.contains("custom web.app") && !registered.contains("doubao") && !registered.contains(".app"));
+    assert_eq!(bundle_stem("/Users/me/apps.app/TextEdit.app/Contents/MacOS/TextEdit"), Some("TextEdit"));
+    assert_eq!(bundle_stem("/Applications/微信/Contents/MacOS/微信"), None);
+    assert_eq!(bundle_stem("/Applications/浮屿.app/Contents/MacOS/fuyu"), Some("浮屿"));
 
     for browser in [
         "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari",
@@ -128,6 +141,7 @@ fn mac_browsers_are_matched_by_bundle_or_executable_while_wrappers_are_rejected(
         "/Applications/Chromium.app/Contents/MacOS/Chromium",
         "/Applications/Orion.app/Contents/MacOS/Orion",
         "/Applications/Custom Web.app/Contents/MacOS/CustomEngine",
+        "/Applications/Custom Web.app/",
     ] {
         assert!(is_mac_browser(browser, &registered), "{browser}");
     }
@@ -137,6 +151,7 @@ fn mac_browsers_are_matched_by_bundle_or_executable_while_wrappers_are_rejected(
         "/Applications/SomeChat.app/Contents/Frameworks/SomeChat Helper.app/Contents/MacOS/SomeChat Helper",
         "/System/Applications/TextEdit.app/Contents/MacOS/TextEdit",
         "/Applications/Visual Studio Code.app/Contents/MacOS/Electron",
+        "/Users/me/Orion.app/TextEdit.app/Contents/MacOS/TextEdit",
     ] {
         assert!(!is_mac_browser(non_browser, &registered), "{non_browser}");
     }
@@ -160,4 +175,10 @@ fn glass_frame_flips_with_superview_and_keeps_full_docked_bottom_radius() {
         Some(GlassBox { x: 400.0, y: 714.0, width: 320.0, height: 36.0, radius: 18.0, all_corners: true })
     );
     assert_eq!(glass_frame(&Outline::default(), 760.0, false), None);
+    assert_eq!(glass_frame(&Outline { width: f32::NAN, ..docked }, 760.0, false), None);
+    assert_eq!(glass_frame(&Outline { left: f32::INFINITY, ..docked }, 760.0, false), None);
+    assert_eq!(
+        glass_frame(&Outline { bottom_radius: f32::NAN, top_radius: f32::NAN, ..docked }, f64::NAN, false),
+        Some(GlassBox { x: 400.0, y: 0.0, width: 320.0, height: 36.0, radius: 0.0, all_corners: false })
+    );
 }

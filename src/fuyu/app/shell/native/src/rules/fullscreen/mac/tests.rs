@@ -75,10 +75,12 @@ fn a_zoomed_window_fills_what_the_menu_bar_and_the_dock_leave() {
 
 #[test]
 fn listed_apps_are_ignored_and_secondary_fullscreen_spaces_stay_covered() {
-    let never = ["Safari".to_owned(), "iTerm2.app".to_owned()];
+    let never = ["/Applications/Safari.app/".to_owned(), "iTerm2.app".to_owned(), r"C:\Apps\Game.exe".to_owned(), ".app".to_owned()];
     assert!(is_listed(&never, &["/Applications/Safari.app/Contents/MacOS/Safari"]));
+    assert!(is_listed(&never, &["/Applications/Safari.app/"]));
     assert!(is_listed(&never, &["iterm2"]));
-    assert!(!is_listed(&never, &["Finder"]));
+    assert!(is_listed(&never, &["Game"]));
+    assert!(!is_listed(&never, &["Finder", "", "/", ".app"]));
 
     let listed_main = Shown { listed: true, ..shown(1, Pixels::new(0, 38, 1512, 944)) };
     assert_eq!(covered(&[listed_main], &displays(true, false)), None);
@@ -88,6 +90,13 @@ fn listed_apps_are_ignored_and_secondary_fullscreen_spaces_stay_covered() {
     let full_main = shown(1, Pixels::new(0, 38, 1512, 944));
     assert_eq!(covered_all(&[small_side, full_main], &displays(true, false)), vec![0]);
     assert_eq!(covered_all(&[small_side, listed_main], &displays(true, false)), Vec::<usize>::new());
+
+    let borderless_main = shown(1, MAIN);
+    let listed_borderless_main = Shown { listed: true, ..borderless_main };
+    let small_main = shown(3, Pixels::new(100, 100, 500, 400));
+    assert_eq!(covered_all(&[small_side, borderless_main], &displays(false, false)), vec![0]);
+    assert_eq!(covered_all(&[small_side, listed_borderless_main], &displays(false, false)), Vec::<usize>::new());
+    assert_eq!(covered_all(&[small_side, small_main, borderless_main], &displays(false, false)), Vec::<usize>::new());
 }
 
 #[test]

@@ -17,14 +17,17 @@ pub(super) fn process() -> Option<i32> {
 
 fn url_path(url: Option<Retained<AnyObject>>) -> Option<String> {
     let path: Option<Retained<NSString>> = unsafe { msg_send![&*url?, path] };
-    path.map(|path| path.to_string()).filter(|path| !path.is_empty())
+    path.map(|path| path.to_string().trim_end_matches('/').to_owned()).filter(|path| !path.is_empty())
 }
 
 pub(super) fn program(process: i32) -> Option<String> {
+    if process <= 0 {
+        return None;
+    }
     let mut path = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
     let length = unsafe { libc::proc_pidpath(process, path.as_mut_ptr().cast(), path.len() as u32) };
     if let Some(length) = usize::try_from(length).ok().filter(|&length| length > 0) {
-        path.truncate(length);
+        path.truncate(length.min(path.len()));
         return Some(String::from_utf8_lossy(&path).into_owned());
     }
     let app = NSRunningApplication::runningApplicationWithProcessIdentifier(process)?;
@@ -41,8 +44,12 @@ pub(super) fn app(island: Pixels, before: Option<FrontApp>) -> Option<FrontApp> 
         return before;
     }
     let path = program(process)?;
+    let name = file_name(path.trim_end_matches(['/', '\\']));
+    if name.is_empty() {
+        return None;
+    }
     let (here, maximized) = fullscreen::front(island, i64::from(process));
-    Some(FrontApp { process: file_name(&path).to_owned(), here, maximized, browser: is_browser(&path) })
+    Some(FrontApp { process: name.to_owned(), here, maximized, browser: is_browser(&path) })
 }
 
 #[must_use]

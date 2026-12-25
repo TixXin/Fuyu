@@ -47,6 +47,10 @@ pub(crate) fn from_cocoa_point(x: f64, y: f64, ground: f64) -> Point {
     Point { x: x.floor() as i32, y: (ground - y).floor() as i32 }
 }
 
+pub(crate) fn from_quartz_rect(x: f64, y: f64, width: f64, height: f64) -> Pixels {
+    Pixels::new(whole(x), whole(y), whole(width), whole(height))
+}
+
 pub(crate) fn from_quartz_point(x: f64, y: f64) -> Point {
     Point { x: x.floor() as i32, y: y.floor() as i32 }
 }
@@ -60,6 +64,9 @@ pub(crate) fn notch_from_areas(
     right_width: f64,
     aux_height: f64,
 ) -> Option<Pixels> {
+    if ![safe_top, left_x, left_width, right_x, right_width, aux_height].into_iter().all(f64::is_finite) {
+        return None;
+    }
     let deep = safe_top.max(aux_height);
     if deep <= 0.0 || left_width <= 0.0 || right_width <= 0.0 {
         return None;
@@ -87,7 +94,7 @@ pub(crate) fn should_ignore_pointer(
         return None;
     }
     let on_shape = |at: Point| match outlines {
-        Some(shapes) => frame.contains(at) && covers(shapes, Point { x: at.x - frame.left, y: at.y - frame.top }),
+        Some(shapes) => frame.contains(at) && covers(shapes, Point { x: at.x.saturating_sub(frame.left), y: at.y.saturating_sub(frame.top) }),
         None => true,
     };
     let ignore = through || (outlines.is_some() && !cursor.is_some_and(on_shape));
@@ -139,7 +146,10 @@ pub(crate) fn plan_focus_return(context: FocusContext) -> FocusReturn {
     if context.why == Reason::Hover && context.still_holds_asked {
         return FocusReturn::Keep;
     }
-    let owns_focus = context.is_key || context.had_key || (context.app_active && !context.other_fuyu_key);
+    if context.other_fuyu_key && !context.is_key {
+        return FocusReturn::Keep;
+    }
+    let owns_focus = context.is_key || context.had_key || context.app_active;
     if !owns_focus {
         return FocusReturn::Keep;
     }
@@ -149,7 +159,7 @@ pub(crate) fn plan_focus_return(context: FocusContext) -> FocusReturn {
     {
         return FocusReturn::Activate { pid, resign: context.is_key };
     }
-    if context.app_active && !context.other_fuyu_key {
+    if context.app_active {
         FocusReturn::DeactivateSelf { resign: context.is_key }
     } else if context.is_key {
         FocusReturn::ResignOnly
@@ -158,12 +168,14 @@ pub(crate) fn plan_focus_return(context: FocusContext) -> FocusReturn {
     }
 }
 
+fn strip_app_suffix(part: &str) -> Option<&str> {
+    let cut = part.len().checked_sub(4)?;
+    (cut > 0 && part.get(cut..)?.eq_ignore_ascii_case(".app")).then_some(&part[..cut])
+}
+
 pub(crate) fn bundle_stem(path: &str) -> Option<&str> {
     let trimmed = path.trim().trim_end_matches(['/', '\\']);
-    trimmed.split(['/', '\\']).find_map(|part| {
-        let cut = part.len().checked_sub(4)?;
-        (cut > 0 && part.get(cut..)?.eq_ignore_ascii_case(".app")).then_some(&part[..cut])
-    })
+    trimmed.rsplit(['/', '\\']).find_map(strip_app_suffix)
 }
 
 fn is_wrapper(path: &str) -> bool {
@@ -184,9 +196,9 @@ pub(crate) fn registered_entries(path: &str) -> Vec<String> {
     if let Some(stem) = bundle_stem(path).map(str::trim).filter(|stem| !stem.is_empty()) {
         entries.push(stem.to_ascii_lowercase());
     }
-    let file = file_name(path.trim_end_matches(['/', '\\']));
-    let file = file.strip_suffix(".app").or_else(|| file.strip_suffix(".APP")).unwrap_or(file).trim();
-    if !file.is_empty() {
+    let raw_file = file_name(path.trim_end_matches(['/', '\\']));
+    let file = strip_app_suffix(raw_file).unwrap_or(raw_file).trim();
+    if !file.is_empty() && !file.eq_ignore_ascii_case(".app") {
         let lower = file.to_ascii_lowercase();
         if !entries.contains(&lower) {
             entries.push(lower);
@@ -202,7 +214,7 @@ pub(crate) fn is_mac_browser(path: &str, registered: &HashSet<String>) -> bool {
     if is_browser(path, registered) {
         return true;
     }
-    let file = file_name(path).to_ascii_lowercase();
+    let file = file_name(path.trim_end_matches(['/', '\\'])).to_ascii_lowercase();
     let stem = bundle_stem(path).map(str::to_ascii_lowercase);
     let matches = |candidate: &str| {
         !candidate.is_empty() && (registered.contains(candidate) || MAC_BROWSERS.contains(&candidate))
@@ -221,17 +233,17 @@ pub(crate) struct GlassBox {
 }
 
 pub(crate) fn glass_frame(outline: &Outline, room_height: f64, flipped: bool) -> Option<GlassBox> {
-    let (width, height) = (f64::from(outline.width), f64::from(outline.height));
-    if width <= 0.0 || height <= 0.0 {
+    let (left, top, width, height) = (f64::from(outline.left), f64::from(outline.top), f64::from(outline.width), f64::from(outline.height));
+    if ![left, top, width, height].into_iter().all(f64::is_finite) || width <= 0.0 || height <= 0.0 {
         return None;
     }
-    let top = f64::from(outline.top);
-    let tall = if room_height > 0.0 { room_height } else { height };
+    let tall = if room_height.is_finite() && room_height > 0.0 { room_height } else { height };
     let y = if flipped { top } else { tall - top - height };
-    let all_corners = outline.top_radius > 0.0;
+    let all_corners = outline.top_radius.is_finite() && outline.top_radius > 0.0;
     let vertical_limit = if all_corners { height / 2.0 } else { height };
-    let radius = f64::from(outline.bottom_radius).clamp(0.0, (width / 2.0).min(vertical_limit));
-    Some(GlassBox { x: f64::from(outline.left), y, width, height, radius, all_corners })
+    let raw_radius = if outline.bottom_radius.is_finite() { f64::from(outline.bottom_radius) } else { 0.0 };
+    let radius = raw_radius.clamp(0.0, (width / 2.0).min(vertical_limit));
+    Some(GlassBox { x: left, y, width, height, radius, all_corners })
 }
 
 #[cfg(test)]

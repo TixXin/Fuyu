@@ -7,7 +7,7 @@ use std::{
 use block2::RcBlock;
 use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{
-    NSApplicationDidChangeScreenParametersNotification, NSEventMask, NSView, NSWindow, NSWindowDidBecomeKeyNotification,
+    NSApplicationDidChangeScreenParametersNotification, NSEvent, NSEventMask, NSView, NSWindow, NSWindowDidBecomeKeyNotification,
     NSWindowDidChangeBackingPropertiesNotification, NSWindowDidResignKeyNotification, NSWindowDidResizeNotification, NSWindowWillCloseNotification,
     NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidWakeNotification,
 };
@@ -18,7 +18,7 @@ use super::{
     front as program_in_front, fullscreen,
     glass::{Glass, reduce_transparency},
     order,
-    screens::{cursor, from_system, ground, left_button_down},
+    screens::{cursor, from_system, ground, left_button_down, point_from_system},
     signals::{Ears, Watch},
     space::TopSpace,
     taskbar,
@@ -50,6 +50,7 @@ struct Inner {
     through: Cell<bool>,
     ignoring: Cell<Option<bool>>,
     outlines: RefCell<Option<Vec<Outline>>>,
+    ears: RefCell<Option<Ears>>,
     glass: RefCell<Option<Glass>>,
     borrowed: RefCell<Borrowed>,
     space: RefCell<Option<TopSpace>>,
@@ -61,7 +62,6 @@ pub struct Panel(Rc<Held>);
 struct Held {
     inner: Rc<Inner>,
     _watches: Vec<Watch>,
-    _ears: Ears,
 }
 
 impl Inner {
@@ -77,7 +77,7 @@ impl Inner {
     }
 
     fn pin_to_top_space(&self) {
-        if self.kind == Kind::Island && self.on_top.get() {
+        if self.alive.get() && self.kind == Kind::Island && self.on_top.get() {
             let mut slot = self.space.borrow_mut();
             if slot.is_none() {
                 *slot = TopSpace::make();
@@ -86,6 +86,24 @@ impl Inner {
                 space.hold(self.window.windowNumber());
             }
         }
+    }
+
+    fn ensure_pointer_ears(self: &Rc<Self>) {
+        if !self.alive.get() || self.ears.borrow().is_some() {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        let moved = Rc::new(move |left_down: bool| {
+            if let Some(inner) = weak.upgrade() {
+                inner.follow_pointer_with(left_down);
+            }
+        });
+        let mask = NSEventMask::MouseMoved
+            | NSEventMask::LeftMouseDragged
+            | NSEventMask::LeftMouseUp
+            | NSEventMask::RightMouseDragged
+            | NSEventMask::RightMouseUp;
+        self.ears.replace(Some(Ears::open_pointer(mask, moved)));
     }
 
     fn follow_pointer(&self) {
@@ -97,12 +115,20 @@ impl Inner {
             return;
         }
         let outlines = self.outlines.borrow();
+        let (frame, at) = if outlines.is_some() {
+            let ground = ground(self.marker);
+            let frame = from_system(self.window.frame(), ground);
+            let at = if ground > 0.0 { Some(point_from_system(NSEvent::mouseLocation(), ground)) } else { cursor() };
+            (frame, at)
+        } else {
+            (Pixels::default(), None)
+        };
         let next = should_ignore_pointer(
             self.window.isVisible(),
             self.through.get(),
             outlines.as_deref(),
-            self.frame(),
-            cursor(),
+            frame,
+            at,
             self.ignoring.get(),
             left_down,
         );
@@ -114,6 +140,7 @@ impl Inner {
 
     fn let_go(&self) {
         if self.alive.replace(false) {
+            self.ears.replace(None);
             self.space.replace(None);
             self.glass.replace(None);
         }
@@ -157,25 +184,17 @@ impl Panel {
             through: Cell::new(false),
             ignoring: Cell::new(None),
             outlines: RefCell::new(outlines),
+            ears: RefCell::default(),
             glass: RefCell::default(),
             borrowed: RefCell::default(),
             space: RefCell::new(space),
         });
         let watches = watch(&inner);
-        let weak = Rc::downgrade(&inner);
-        let moved = Rc::new(move |left_down: bool| {
-            if let Some(inner) = weak.upgrade() {
-                inner.follow_pointer_with(left_down);
-            }
-        });
-        let mask = NSEventMask::MouseMoved
-            | NSEventMask::LeftMouseDragged
-            | NSEventMask::LeftMouseUp
-            | NSEventMask::RightMouseDragged
-            | NSEventMask::RightMouseUp;
-        let ears = Ears::open_pointer(mask, moved);
+        if inner.outlines.borrow().is_some() {
+            inner.ensure_pointer_ears();
+        }
         inner.follow_pointer();
-        Ok(Self(Rc::new(Held { inner, _watches: watches, _ears: ears })))
+        Ok(Self(Rc::new(Held { inner, _watches: watches })))
     }
 
     pub fn soon(&self, work: impl FnOnce(&Self) + 'static) {
@@ -224,6 +243,9 @@ impl Panel {
     }
 
     pub fn show(&self, on: bool) {
+        if !self.alive() {
+            return;
+        }
         if on {
             self.0.inner.ignoring.set(None);
             self.0.inner.window.orderFrontRegardless();
@@ -236,10 +258,16 @@ impl Panel {
     }
 
     pub fn cloak(&self, on: bool) {
+        if !self.alive() {
+            return;
+        }
         self.0.inner.window.setAlphaValue(if on { 0.0 } else { 1.0 });
     }
 
     pub fn place(&self, area: Pixels) {
+        if !self.alive() {
+            return;
+        }
         self.0.inner.placed.set(Some(area));
         order::place_frame(&self.0.inner.window, area, ground(self.0.inner.marker));
         self.0.inner.sync_glass();
@@ -256,24 +284,37 @@ impl Panel {
     }
 
     pub fn move_to(&self, at: Point) {
-        let current = self.0.inner.placed.get().unwrap_or_else(|| self.frame());
+        if !self.alive() {
+            return;
+        }
+        let current = self.frame();
         self.0.inner.placed.set(Some(Pixels::new(at.x, at.y, current.width(), current.height())));
         self.0.inner.window.setFrameTopLeftPoint(NSPoint::new(f64::from(at.x), ground(self.0.inner.marker) - f64::from(at.y)));
         self.0.inner.follow_pointer();
     }
 
     pub fn outline(&self, outlines: &[Outline]) {
+        if !self.alive() {
+            return;
+        }
         self.0.inner.outlines.replace(Some(outlines.to_vec()));
+        self.0.inner.ensure_pointer_ears();
         self.0.inner.sync_glass();
         self.0.inner.follow_pointer();
     }
 
     pub fn pass_through(&self, on: bool) {
+        if !self.alive() {
+            return;
+        }
         self.0.inner.through.set(on);
         self.0.inner.follow_pointer();
     }
 
     pub fn topmost(&self, on: bool) -> bool {
+        if !self.alive() {
+            return false;
+        }
         self.0.inner.on_top.set(on);
         let plan = plan_topmost(on, self.visible(), self.0.inner.level, self.0.inner.placed.get());
         if !plan.pin_space {
@@ -323,7 +364,7 @@ impl Panel {
             self.0.inner.glass.replace(None);
             return true;
         };
-        if reduce_transparency() {
+        if !self.alive() || reduce_transparency() {
             self.0.inner.glass.replace(None);
             return false;
         }
@@ -339,15 +380,15 @@ impl Panel {
     }
 
     pub fn take_keyboard(&self, why: Reason) -> bool {
-        if why == Reason::Hover && left_button_down() {
+        if !self.alive() || !self.visible() || (why == Reason::Hover && left_button_down()) {
             return false;
         }
         let previous = (!self.in_front()).then(order::external_front).flatten();
-        self.0.inner.borrowed.borrow_mut().note(why, previous);
         order::ensure_first_responder(&self.0.inner.window, &self.0.inner.view);
         self.0.inner.window.makeKeyAndOrderFront(None);
         let taken = self.in_front();
         if taken {
+            self.0.inner.borrowed.borrow_mut().note(why, previous);
             self.0.inner.had_key.set(true);
         }
         taken
@@ -407,6 +448,7 @@ fn watch(inner: &Rc<Inner>) -> Vec<Watch> {
                 let weak: Weak<Inner> = Rc::downgrade(inner);
                 move || {
                     if let Some(inner) = weak.upgrade()
+                        && inner.alive.get()
                         && inner.window.isVisible()
                     {
                         inner.pin_to_top_space();
@@ -416,7 +458,7 @@ fn watch(inner: &Rc<Inner>) -> Vec<Watch> {
                 }
             }),
             on_workspace(NSWorkspaceDidWakeNotification, |inner| {
-                if inner.window.isVisible() {
+                if inner.alive.get() && inner.window.isVisible() {
                     inner.pin_to_top_space();
                     inner.ignoring.set(None);
                     inner.follow_pointer();
@@ -428,7 +470,7 @@ fn watch(inner: &Rc<Inner>) -> Vec<Watch> {
                 }
             }),
             on_workspace(NSWorkspaceActiveSpaceDidChangeNotification, |inner| {
-                if inner.window.isVisible() {
+                if inner.alive.get() && inner.window.isVisible() {
                     inner.pin_to_top_space();
                     inner.ignoring.set(None);
                     inner.follow_pointer();

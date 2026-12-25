@@ -47,7 +47,7 @@ fn windows(never: &[String]) -> Vec<Shown> {
     let Some(list) = (unsafe { CGWindowListCopyWindowInfo(ON_SCREEN_ONLY | WITHOUT_THE_DESKTOP, 0) }) else { return Vec::new() };
     let list = unsafe { CFRetained::from_raw(list) };
     let own = f64::from(std::process::id());
-    let mut programs: HashMap<i64, Option<String>> = HashMap::new();
+    let mut listed_by_pid: HashMap<i64, bool> = HashMap::new();
     let mut read = |facts: CFRetained<Facts>| {
         let process = number(&facts, "kCGWindowOwnerPID")?;
         if number(&facts, "kCGWindowLayer")? != 0.0 || process == own {
@@ -57,10 +57,12 @@ fn windows(never: &[String]) -> Vec<Shown> {
         let listed = if never.is_empty() {
             false
         } else {
-            let owner = text(&facts, "kCGWindowOwnerName").unwrap_or_default();
-            let path = programs.entry(pid).or_insert_with(|| i32::try_from(pid).ok().and_then(program)).clone().unwrap_or_default();
-            let stem = bundle_stem(&path).unwrap_or_default();
-            is_listed(never, &[path.as_str(), stem, owner.as_str()])
+            *listed_by_pid.entry(pid).or_insert_with(|| {
+                let owner = text(&facts, "kCGWindowOwnerName").unwrap_or_default();
+                let path = i32::try_from(pid).ok().and_then(program).unwrap_or_default();
+                let stem = bundle_stem(&path).unwrap_or_default();
+                is_listed(never, &[path.as_str(), stem, owner.as_str()])
+            })
         };
         Some(Shown { process: pid, area: area(&facts)?, clear: number(&facts, "kCGWindowAlpha").is_some_and(|alpha| alpha <= 0.0), listed })
     };

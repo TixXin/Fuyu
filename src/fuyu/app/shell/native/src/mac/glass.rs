@@ -38,6 +38,23 @@ pub(super) fn reduce_transparency() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()
 }
 
+fn round_layer(view: &NSView, radius: f64, all_corners: bool) {
+    if let Some(layer) = view.layer() {
+        let bottom = if view.isFlipped() {
+            CACornerMask::LayerMinXMaxYCorner | CACornerMask::LayerMaxXMaxYCorner
+        } else {
+            CACornerMask::LayerMinXMinYCorner | CACornerMask::LayerMaxXMinYCorner
+        };
+        let every = CACornerMask::LayerMinXMinYCorner
+            | CACornerMask::LayerMaxXMinYCorner
+            | CACornerMask::LayerMinXMaxYCorner
+            | CACornerMask::LayerMaxXMaxYCorner;
+        layer.setCornerRadius(radius);
+        layer.setMaskedCorners(if all_corners { every } else { bottom });
+        layer.setMasksToBounds(true);
+    }
+}
+
 impl Glass {
     pub(super) fn under(window: &NSWindow, tint: Tint, marker: MainThreadMarker) -> Option<Self> {
         if reduce_transparency() || window.downcast_ref::<NSPanel>().is_none() {
@@ -85,20 +102,8 @@ impl Glass {
         self.host.setFrame(NSRect::new(NSPoint::new(frame.x, frame.y), size));
         self.blur.setFrame(inside);
         self.paint.setFrame(inside);
-        if let Some(layer) = self.blur.layer() {
-            let bottom = if self.blur.isFlipped() {
-                CACornerMask::LayerMinXMaxYCorner | CACornerMask::LayerMaxXMaxYCorner
-            } else {
-                CACornerMask::LayerMinXMinYCorner | CACornerMask::LayerMaxXMinYCorner
-            };
-            let every = CACornerMask::LayerMinXMinYCorner
-                | CACornerMask::LayerMaxXMinYCorner
-                | CACornerMask::LayerMinXMaxYCorner
-                | CACornerMask::LayerMaxXMaxYCorner;
-            layer.setCornerRadius(frame.radius);
-            layer.setMaskedCorners(if frame.all_corners { every } else { bottom });
-            layer.setMasksToBounds(true);
-        }
+        round_layer(&self.host, frame.radius, frame.all_corners);
+        round_layer(&self.blur, frame.radius, frame.all_corners);
         self.host.setHidden(false);
     }
 }
