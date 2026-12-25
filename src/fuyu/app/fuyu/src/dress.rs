@@ -25,6 +25,8 @@ pub fn dress(look: LookSettings, lang: Lang, cx: &mut App) {
     let comfort = comfort();
     cx.set_reduce_motion(comfort.less_motion);
     app_kit::install(Theme::new(&spec(look, dark, comfort.more_contrast, lang)), cx);
+    #[cfg(target_os = "macos")]
+    crate::menu::follow(lang, cx);
     cx.refresh_windows();
 }
 

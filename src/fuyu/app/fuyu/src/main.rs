@@ -12,6 +12,9 @@ mod dress;
 mod engine;
 mod goodbye;
 mod journal;
+#[cfg(target_os = "macos")]
+#[path = "menu/mac/mod.rs"]
+mod menu;
 mod offer;
 mod old;
 mod pick;

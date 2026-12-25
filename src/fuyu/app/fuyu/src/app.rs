@@ -495,6 +495,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
             }
         })
         .detach();
+        #[cfg(target_os = "macos")]
+        crate::menu::install(crate::menu::Reach { settings: settings.clone(), island, events: events.clone() }, lang, cx);
         bridge.feed(island, cx);
         drop(island.update(cx, |island, window, _| {
             window.observe_window_appearance(move |_, _| drop(shaded.unbounded_send(Event::Look))).detach();

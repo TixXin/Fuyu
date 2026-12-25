@@ -3,7 +3,7 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 use app_kernel::Preferences;
 use app_shell_native::{in_dock, to_front};
 use app_shell_settings::{Desk, OpenSettings, SettingsWindow, Target, open};
-use gpui::{App, WindowHandle, WindowId};
+use gpui::{App, Context, Window, WindowHandle, WindowId};
 
 #[derive(Default)]
 enum Shown {
@@ -74,10 +74,45 @@ impl Settings {
     }
 }
 
+#[cfg(target_os = "macos")]
+impl Settings {
+    pub fn bring(&self, cx: &mut App) {
+        let comes_by_itself = matches!(&*self.shown.borrow(), Shown::Opening(_));
+        if !comes_by_itself && !self.window().is_some_and(|window| to_the_front(window, |_, _, _| {}, cx)) {
+            self.show(Target::Overview, cx);
+        }
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.window().is_some()
+    }
+
+    pub fn say_if_typed_in(&self, toast: app_kit::toast::Toast, cx: &mut App) -> bool {
+        let say = |settings: &mut SettingsWindow, window: &mut Window, cx: &mut Context<SettingsWindow>| {
+            let typed_in = window.is_window_active();
+            if typed_in {
+                settings.say(toast, cx);
+            }
+            typed_in
+        };
+        self.window().and_then(|window| window.update(cx, say).ok()).unwrap_or(false)
+    }
+
+    pub fn unsay(&self, id: &gpui::SharedString, cx: &mut App) {
+        if let Some(window) = self.window() {
+            drop(window.update(cx, |settings, _, cx| settings.unsay(id, cx)));
+        }
+    }
+}
+
 fn turn_to(window: WindowHandle<SettingsWindow>, target: Target, cx: &mut App) -> bool {
+    to_the_front(window, |settings, window, cx| settings.go(target, window, cx), cx)
+}
+
+fn to_the_front(window: WindowHandle<SettingsWindow>, first: impl FnOnce(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>), cx: &mut App) -> bool {
     cx.activate(true);
     let turned = window.update(cx, |settings, window, cx| {
-        settings.go(target, window, cx);
+        first(settings, window, cx);
         let raise = to_front(window);
         if raise.is_none() {
             window.activate_window();
