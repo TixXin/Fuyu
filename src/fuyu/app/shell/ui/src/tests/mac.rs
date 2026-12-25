@@ -1,6 +1,6 @@
 use std::{cell::RefCell, rc::Rc};
 
-use app_kit::{Lang, Spec, Theme};
+use app_kit::{Lang, Look, Spec, Theme};
 use app_shell_core::{
     motion::preset::MotionSettings,
     open::{
@@ -19,7 +19,10 @@ use app_shell_native::{
 use gpui::{Role, TestAppContext, point, px};
 
 use super::{AWAY, BAR, Bench, bench, bench_with};
-use crate::{Face, island::mac::sweep_runs};
+use crate::{
+    Face,
+    island::mac::{sweep_colors, sweep_runs},
+};
 
 const NOTCH: Notch = Notch::real(200.0, 32.0);
 
@@ -618,4 +621,22 @@ fn switching_again_changes_the_number_without_blinking(cx: &mut TestAppContext) 
     assert!(bench.shows("桌面 3"));
     bench.wait(700);
     assert!(!bench.shows("桌面 3"));
+}
+
+#[test]
+fn the_sweep_is_white_on_a_dark_island_and_can_be_seen_on_a_light_one() {
+    let themed = |look| {
+        Theme::new(&Spec {
+            look,
+            accent: Some(0xff_8800),
+            ..Spec::default()
+        })
+    };
+    let dark = themed(Look::Dark);
+    assert_eq!(sweep_colors(&dark), (dark.colors.knob, dark.colors.knob));
+    let light = themed(Look::Light);
+    assert_eq!(
+        sweep_colors(&light),
+        (light.colors.accent, light.colors.accent)
+    );
 }

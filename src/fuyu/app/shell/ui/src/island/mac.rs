@@ -5,7 +5,7 @@ use std::{
 };
 
 use app_kit::{
-    Lang, Size, Theme, Tone,
+    Lang, Look, Size, Theme, Tone,
     icon::{Icon, IconSource},
     unit,
 };
@@ -268,6 +268,14 @@ pub(crate) fn sweep_runs(
             }
         }
     }
+}
+
+pub(crate) fn sweep_colors(theme: &Theme) -> (Hsla, Hsla) {
+    let ink = match theme.look {
+        Look::Dark => theme.colors.knob,
+        Look::Light => theme.colors.accent,
+    };
+    (ink, ink)
 }
 
 fn streak_alpha(share: f64) -> f32 {
@@ -586,16 +594,15 @@ impl Island {
         let runs = sweep_runs(sweep.direction, notch, stage, share);
         let flash = flash_alpha(share);
         let alpha = streak_alpha(share);
-        let accent = theme.colors.accent;
-        let core = theme.colors.knob;
+        let (glow, core) = sweep_colors(theme);
         Some(
             canvas(
                 |_, _, _| (),
                 move |bounds: Bounds<Pixels>, (), window: &mut Window, _| {
-                    paint_polyline(&full, 1.0, accent.opacity(flash), bounds, window);
+                    paint_polyline(&full, 1.0, glow.opacity(flash), bounds, window);
                     for run in &runs {
-                        paint_polyline(run, 5.0, accent.opacity(alpha * 0.28), bounds, window);
-                        paint_polyline(run, 2.6, accent.opacity(alpha * 0.62), bounds, window);
+                        paint_polyline(run, 5.0, glow.opacity(alpha * 0.28), bounds, window);
+                        paint_polyline(run, 2.6, glow.opacity(alpha * 0.62), bounds, window);
                         paint_polyline(run, 1.5, core.opacity(alpha), bounds, window);
                     }
                 },
