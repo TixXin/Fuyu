@@ -43,7 +43,7 @@ struct Inner {
     alive: Cell<bool>,
     typing: Cell<bool>,
     active: Cell<bool>,
-    outlines: RefCell<Vec<Outline>>,
+    outlines: RefCell<Option<Vec<Outline>>>,
     cut: RefCell<Option<Vec<Pixels>>>,
     glass: RefCell<Option<Glass>>,
     borrowed: RefCell<Borrowed>,
@@ -142,8 +142,11 @@ impl Inner {
     }
 
     fn cut(&self) {
-        let scale = self.scale();
-        let scaled = self.outlines.borrow().iter().map(|outline| outline.scaled(scale)).collect::<Vec<_>>();
+        self.cut_for(self.scale());
+    }
+
+    fn cut_for(&self, scale: f32) {
+        let Some(scaled) = self.outlines.borrow().as_ref().map(|outlines| outlines.iter().map(|outline| outline.scaled(scale)).collect::<Vec<_>>()) else { return };
         if let (Some(first), Ok(glass)) = (scaled.first(), self.glass.try_borrow())
             && let Some(glass) = glass.as_ref()
         {
@@ -320,7 +323,7 @@ impl Panel {
     }
 
     pub fn outline(&self, outlines: &[Outline]) {
-        self.0.0.outlines.replace(outlines.to_vec());
+        self.0.0.outlines.replace(Some(outlines.to_vec()));
         self.0.0.cut();
     }
 

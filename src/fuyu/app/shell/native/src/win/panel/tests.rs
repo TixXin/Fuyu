@@ -1,7 +1,7 @@
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
-        Graphics::Gdi::{CreateRectRgn, DeleteObject, GetWindowRgn, PtInRegion},
+        Graphics::Gdi::{CreateRectRgn, DeleteObject, GetWindowRgn, PtInRegion, RGN_ERROR},
     },
     core::w,
 };
@@ -23,6 +23,15 @@ impl Window {
             let inside = PtInRegion(region, x, y).as_bool();
             _ = DeleteObject(region.into());
             inside
+        }
+    }
+
+    fn is_whole(&self) -> bool {
+        unsafe {
+            let region = CreateRectRgn(0, 0, 0, 0);
+            let kind = GetWindowRgn(self.0, region);
+            _ = DeleteObject(region.into());
+            kind == RGN_ERROR
         }
     }
 
@@ -88,6 +97,30 @@ fn the_window_is_cut_to_the_outline_and_the_gaps_let_clicks_through() {
     assert!(!window.cut_at(18, 0) && !window.cut_at(21, 28) && !window.cut_at(70, 40));
     panel.outline(&[]);
     assert!(!window.cut_at(70, 10));
+}
+
+#[test]
+fn a_window_without_an_outline_stays_whole_on_a_screen_with_another_scale() {
+    let (window, (heard, told)) = (Window::open(), heard());
+    let panel = Panel::adopt_raw(window.0, Kind::Popup, told).unwrap();
+    window.send(WM_DPICHANGED, 0);
+    assert!(window.is_whole());
+    assert_eq!(*heard.borrow(), [Moment::Rescaled(panel.scale())]);
+    panel.glass(Some(Tint { red: 10, green: 10, blue: 12, alpha: 120 }));
+    assert!(window.is_whole());
+}
+
+#[test]
+fn an_outline_is_cut_again_on_a_screen_with_another_scale() {
+    let window = Window::open();
+    let panel = Panel::adopt_raw(window.0, Kind::Island, heard().1).unwrap();
+    let scale = panel.scale();
+    panel.outline(&[Outline { width: 40.0 / scale, height: 20.0 / scale, ..Outline::default() }]);
+    assert!(window.cut_at(39, 10) && !window.cut_at(41, 10));
+    panel.0.0.cut_for(scale * 2.0);
+    assert!(window.cut_at(79, 30) && !window.cut_at(81, 30));
+    window.send(WM_DPICHANGED, 0);
+    assert!(window.cut_at(39, 10) && !window.cut_at(41, 10));
 }
 
 #[test]
