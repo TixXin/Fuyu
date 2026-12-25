@@ -442,4 +442,8 @@ fn an_empty_page_names_the_key_in_english_too() {
     let mut fake = desk.fake().locale("en").start();
     fake.show(&page());
     assert!(says(&mut fake, "Press Ctrl+Shift+1 to capture one"));
+
+    let mut mac = desk.fake().system("macos").start();
+    mac.show(&page());
+    assert!(says(&mut mac, "按 ⌃⇧1 框选一张"));
 }

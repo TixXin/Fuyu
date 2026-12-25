@@ -64,7 +64,7 @@ impl Screenshot {
             return empty(env.t("page.off")).hint(env.t("page.offHint")).into();
         }
         let hint = match &self.region_key {
-            Some(key) => env.tf("page.emptyHint", &[("key", key)]),
+            Some(key) => env.tf("page.emptyHint", &[("key", &env.shortcut(key))]),
             None => env.t("page.emptyHintNoKey").to_owned(),
         };
         empty(env.t("page.empty")).hint(hint).into()

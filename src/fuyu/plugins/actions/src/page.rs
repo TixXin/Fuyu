@@ -294,7 +294,7 @@ fn detail(actions: &Actions, env: &Env, id: &str) -> Vec<Node> {
     if let Some(keys) = doc.get("keybinding").and_then(Value::as_str).filter(|_| surfaces_of(&doc).iter().any(|surface| surface == "hotkey")) {
         let taken = actions.live.refused_keys.contains(&format!("run:{id}"));
         let key = if taken { "detail.hotkey_taken" } else { "detail.hotkey" };
-        nodes.push(text(env.tf(key, &[("keys", &keys)])).dim().into());
+        nodes.push(text(env.tf(key, &[("keys", &env.shortcut(keys))])).dim().into());
     }
     let id_owned = || id.to_owned();
     let mut buttons: Vec<Node> = vec![

@@ -84,6 +84,7 @@ pub struct Services {
     pub legacy: Arc<FakeLegacy>,
     pub island: Arc<FakeIsland>,
     pub hold_commands: bool,
+    pub on_mac: bool,
 }
 
 pub struct Desk {
@@ -134,6 +135,9 @@ impl Desk {
         }
         if let Some(now_ms) = now_ms {
             fake = fake.at(now_ms);
+        }
+        if s.on_mac {
+            fake = fake.system("macos");
         }
         if let Some(state) = state {
             fake = fake.state(state);

@@ -47,5 +47,5 @@ settings = [
     { value = "explain", zh = "直接解释", en = "Explain directly" },
     { value = "summarize", zh = "直接总结", en = "Summarize directly" },
     { value = "rewrite", zh = "直接改写", en = "Rewrite directly" },
-  ], help = { zh = "Ctrl+Alt+D 始终直接解释选中的文字", en = "Ctrl+Alt+D always explains the selected text right away" } },
+  ], help = { zh = "「选中文字解释」的快捷键始终直接解释选中的文字", en = "The shortcut for Explain selected text always explains it right away" } },
 ]

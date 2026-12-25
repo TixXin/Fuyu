@@ -68,7 +68,7 @@ impl TextActions {
 
     fn empty_page(&self, env: &Env) -> Node {
         let content = match self.issue {
-            CaptureIssue::None => empty(env.t("page.emptyTitle")).hint(env.t("page.emptyHint")).icon("text-cursor-input"),
+            CaptureIssue::None => empty(env.t("page.emptyTitle")).hint(env.tf("page.emptyHint", &[("open", &env.shortcut("Alt+Shift+S")), ("explain", &env.shortcut("Ctrl+Alt+D"))])).icon("text-cursor-input"),
             CaptureIssue::Nothing => empty(env.t("page.nothingTitle")).hint(env.t("page.nothingHint")).icon("text-cursor-input"),
             CaptureIssue::Elevated => empty(env.t("page.elevatedTitle"))
                 .hint(env.t("page.elevatedHint"))

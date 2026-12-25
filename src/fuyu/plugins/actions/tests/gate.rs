@@ -1,7 +1,7 @@
 mod support;
 
 use fuyu_plugin::api::{Point, Surface};
-use support::{COPY, Desk, ID, action, page};
+use support::{COPY, Desk, ID, Services, action, page};
 
 const FIRST: &str = "第一次运行前请看一眼它会做什么";
 const CHANGED: &str = "步骤和上次确认时不一样了";
@@ -142,4 +142,14 @@ fn a_cancelled_question_runs_nothing() {
     assert!(!desk.ran());
     desk.picked(ID, "");
     assert!(!desk.ran());
+}
+
+#[test]
+fn the_shortcut_of_an_action_is_written_the_way_the_system_writes_it() {
+    for (on_mac, written) in [(false, "快捷键 Ctrl+Alt+K"), (true, "快捷键 ⌃⌥K")] {
+        let mut desk = Desk::with(Services { on_mac, ..Services::default() }, None);
+        desk.import(COPY);
+        desk.open(ID);
+        assert!(desk.texts().contains(written), "{}", desk.texts());
+    }
 }

@@ -27,7 +27,10 @@ fn texts_match_and_initial_empty_state_renders_in_zh_and_en() {
 
     let mut en = world.fake().locale("en").start();
     assert!(shows(&mut en, "No selected text yet"));
-    assert!(shows(&mut en, "Alt+Shift+S"));
+    assert!(shows(&mut en, "then press Alt+Shift+S or Ctrl+Alt+D"));
+
+    let mut mac = world.fake().system("macos").start();
+    assert!(shows(&mut mac, "再按 ⌥⇧S 或 ⌃⌥D"));
 }
 
 #[test]
