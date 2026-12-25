@@ -59,10 +59,12 @@ struct Shared {
 pub struct Sandbox(Arc<Shared>);
 
 impl Shared {
-    fn hello(&self) -> Hello {
-        let stays = !self.leaving.load(Ordering::SeqCst);
+    fn hello(&self, key: &Key) -> Hello {
+        let guards = *key == Key::Official
+            && self.guarded.load(Ordering::SeqCst)
+            && !self.leaving.load(Ordering::SeqCst);
         Hello {
-            reopen: self.options.reopen.clone().filter(|_| stays),
+            reopen: self.options.reopen.clone().filter(|_| guards),
         }
     }
 
@@ -98,7 +100,7 @@ impl Shared {
                 shared.lost(&own, suspects);
             }
         });
-        let hello = self.hello();
+        let hello = self.hello(key);
         let alone = matches!(key, Key::Alone(_));
         let note = Arc::clone(&self.options.note);
         let lane = Lane::open(
@@ -223,15 +225,16 @@ impl Sandbox {
 
     pub fn stand_guard(&self) -> Result<()> {
         self.0.guarded.store(true, Ordering::SeqCst);
-        self.0.lane(&Key::Official).map(drop)
+        let lane = self.0.lane(&Key::Official)?;
+        lane.greet(&self.0.hello(&Key::Official));
+        Ok(())
     }
 
     pub fn stand_down(&self) {
         self.0.guarded.store(false, Ordering::SeqCst);
         self.0.leaving.store(true, Ordering::SeqCst);
-        let hello = self.0.hello();
-        for lane in lock(&self.0.lanes).values() {
-            lane.greet(&hello);
+        for (key, lane) in lock(&self.0.lanes).iter() {
+            lane.greet(&self.0.hello(key));
         }
     }
 
@@ -313,8 +316,39 @@ mod tests {
             reopen: Some(reopen.clone()),
             note: Arc::new(|_| {}),
         });
-        assert_eq!(sandbox.0.hello().reopen, Some(reopen));
+        sandbox.0.guarded.store(true, Ordering::SeqCst);
+        assert_eq!(sandbox.0.hello(&Key::Official).reopen, Some(reopen));
         sandbox.stand_down();
-        assert_eq!(sandbox.0.hello().reopen, None);
+        assert_eq!(sandbox.0.hello(&Key::Official).reopen, None);
+    }
+
+    #[test]
+    fn only_the_official_process_on_guard_may_reopen_the_main_program() {
+        let (program, args) = if cfg!(windows) {
+            ("ping", vec!["-n", "60", "127.0.0.1"])
+        } else {
+            ("sleep", vec!["60"])
+        };
+        let reopen = Reopen {
+            program: "fuyu".into(),
+            args: Vec::new(),
+        };
+        let sandbox = Sandbox::new(Options {
+            program: program.into(),
+            args: args.into_iter().map(OsString::from).collect(),
+            reopen: Some(reopen.clone()),
+            note: Arc::new(|_| {}),
+        });
+        let keys = [Key::Official, Key::Others, Key::Alone("@a/one".into())];
+        let told = || {
+            keys.each_ref()
+                .map(|key| sandbox.0.lane(key).unwrap().greeted())
+        };
+        assert_eq!(told(), [None, None, None]);
+        sandbox.stand_guard().unwrap();
+        assert_eq!(told(), [Some(reopen), None, None]);
+        sandbox.stand_down();
+        assert_eq!(told(), [None, None, None]);
+        sandbox.kill_all();
     }
 }

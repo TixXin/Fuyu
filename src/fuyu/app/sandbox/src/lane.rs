@@ -21,7 +21,7 @@ use crate::{
     },
     leftover::Alive,
     lock,
-    serve::{Gone, Hello, Load, Why},
+    serve::{Gone, Hello, Load, Reopen, Why},
 };
 
 pub type Note = Arc<dyn Fn(String) + Send + Sync>;
@@ -36,6 +36,7 @@ struct Seat {
 pub struct Lane {
     alone: bool,
     down: mpsc::Sender<Frame>,
+    greeted: Mutex<Option<Reopen>>,
     seats: Mutex<HashMap<u32, Seat>>,
     parted: Mutex<HashMap<u32, Arc<dyn Hears>>>,
     alive: Mutex<HashMap<u32, Alive>>,
@@ -119,6 +120,7 @@ impl Lane {
         let lane = Arc::new(Self {
             alone,
             down,
+            greeted: Mutex::default(),
             seats: Mutex::default(),
             parted: Mutex::default(),
             alive: Mutex::default(),
@@ -143,7 +145,13 @@ impl Lane {
     }
 
     pub fn greet(&self, hello: &Hello) {
+        lock(&self.greeted).clone_from(&hello.reopen);
         self.send(HELLO, 0, serde_json::to_vec(hello).unwrap_or_default());
+    }
+
+    #[cfg(test)]
+    pub fn greeted(&self) -> Option<Reopen> {
+        lock(&self.greeted).clone()
     }
 
     pub fn dead(&self) -> bool {
