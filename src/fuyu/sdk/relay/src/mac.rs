@@ -238,6 +238,9 @@ pub(crate) fn connect(endpoint: &Endpoint) -> Connect {
     let uid = current_uid();
     let mut met = Connect::Nobody;
     for (dir, sock) in socket_places(&real_home, uid) {
+        if never_holds_the_app(&dir, uid) {
+            continue;
+        }
         match connect_at(&dir, &sock, endpoint, uid) {
             Connect::Nobody => {}
             Connect::Stranger => met = Connect::Stranger,
@@ -386,13 +389,17 @@ fn bind_socket(sock: &Path, uid: u32) -> io::Result<UnixListener> {
     }
 }
 
+fn never_holds_the_app(dir: &Path, uid: u32) -> bool {
+    fs::symlink_metadata(dir).is_ok_and(|meta| !meta.file_type().is_dir() || meta.uid() != uid)
+}
+
 fn verify_client_target(dir: &Path, sock: &Path, uid: u32) -> Result<(), Connect> {
     let dir_meta = match fs::symlink_metadata(dir) {
         Ok(meta) => meta,
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Err(Connect::Nobody),
         Err(_) => return Err(Connect::Stranger),
     };
-    if !dir_meta.file_type().is_dir() || dir_meta.uid() != uid || (dir_meta.mode() & 0o077) != 0 {
+    if !dir_meta.file_type().is_dir() || dir_meta.uid() != uid {
         return Err(Connect::Stranger);
     }
     let sock_meta = match fs::symlink_metadata(sock) {
@@ -400,7 +407,7 @@ fn verify_client_target(dir: &Path, sock: &Path, uid: u32) -> Result<(), Connect
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Err(Connect::Nobody),
         Err(_) => return Err(Connect::Stranger),
     };
-    if !sock_meta.file_type().is_socket() || sock_meta.uid() != uid {
+    if (dir_meta.mode() & 0o077) != 0 || !sock_meta.file_type().is_socket() || sock_meta.uid() != uid {
         return Err(Connect::Stranger);
     }
     Ok(())

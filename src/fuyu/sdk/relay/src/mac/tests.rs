@@ -56,7 +56,12 @@ impl Home {
 
 impl Drop for Home {
     fn drop(&mut self) {
+        let places = fs::canonicalize(&self.home).map_or_else(|_| Vec::new(), |home| socket_places(&home, current_uid()));
         fs::remove_dir_all(&self.root).ok();
+        for (_, socket) in places {
+            fs::remove_file(&socket).ok();
+            fs::remove_file(lock_path(&socket)).ok();
+        }
     }
 }
 
@@ -372,6 +377,47 @@ fn a_home_that_cannot_hold_a_socket_meets_in_the_temporary_folder() {
     home.names(&json!({ "program": "/bin/ls" }));
     assert_eq!(home.ask(), Outcome::Stranger);
     assert_eq!(fs::read(&in_the_way).unwrap(), b"a file");
+}
+
+#[test]
+fn a_home_that_cannot_hold_a_socket_says_not_listening_when_closed() {
+    let home = Home::new();
+    fs::write(home.home.join("relay"), "a file").unwrap();
+    assert_eq!(home.ask(), Outcome::NotListening);
+    let listener = Listener::bind(&home.recorded()).unwrap();
+    drop(listener);
+    assert_eq!(home.ask(), Outcome::NotListening);
+
+    let fat = Home::new();
+    let folder = fat.home.join("relay");
+    fs::create_dir_all(&folder).unwrap();
+    fs::set_permissions(&folder, Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(fat.ask(), Outcome::NotListening);
+}
+
+#[test]
+fn a_question_outlives_a_restart_when_the_app_has_to_listen_elsewhere() {
+    for what in ["a file", "a link"] {
+        let home = Home::new();
+        let in_the_way = home.home.join("relay");
+        if what == "a file" {
+            fs::write(in_the_way, what).unwrap();
+        } else {
+            std::os::unix::fs::symlink(&home.root, in_the_way).unwrap();
+        }
+        let mut first = Listener::bind(&home.recorded()).unwrap();
+        assert!(!first.sock.starts_with(fs::canonicalize(&home.root).unwrap()), "{what}");
+        let endpoint = home.endpoint();
+        let returned = thread::spawn(move || {
+            first.accept().unwrap().within(SOON, frame::read_request).unwrap();
+            drop(first);
+            thread::sleep(Duration::from_millis(500));
+            serve(Listener::bind(&endpoint).unwrap(), allows)
+        });
+        let client = Client { endpoint: home.endpoint(), wait: SOON, reconnect: Duration::from_secs(3) };
+        assert_eq!(client.send(&approval()), Outcome::Answer(ALLOW.to_vec()), "{what}");
+        returned.join().unwrap();
+    }
 }
 
 #[test]
