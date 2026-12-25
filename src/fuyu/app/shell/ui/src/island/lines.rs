@@ -122,7 +122,8 @@ impl Lines {
     }
 
     pub(super) fn grew(&mut self, has_row: bool) -> bool {
-        has_row && !std::mem::replace(&mut self.has_row, has_row)
+        let had_row = std::mem::replace(&mut self.has_row, has_row);
+        has_row && !had_row
     }
 
     fn front(&self) -> Option<&LineEntry> {

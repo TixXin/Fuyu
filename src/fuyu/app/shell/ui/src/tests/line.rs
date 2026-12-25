@@ -112,6 +112,29 @@ fn without_a_notch_the_line_stays_inside_the_bar_beside_the_items(cx: &mut TestA
 }
 
 #[gpui::test]
+fn the_row_under_a_notch_grows_the_same_way_every_time(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.ask(|island, _, cx| island.set_notch(Some(NOTCH), cx));
+    bench.wait(1_000);
+    let grown = |bench: &mut Bench<'_>, key: &'static str| {
+        bench.ask(|island, _, cx| island.set_lines(vec![line(key, "words", None)], cx));
+        let mut heights = Vec::new();
+        for _ in 0..40 {
+            bench.wait(16);
+            heights.push(drawn(bench).1);
+        }
+        put(bench, &[]);
+        bench.wait(1_000);
+        assert_eq!(drawn(bench).1, NOTCH.height);
+        heights
+    };
+    let first = grown(&mut bench, "a");
+    assert!(first.last() > first.first());
+    assert_eq!(grown(&mut bench, "b"), first);
+    assert_eq!(grown(&mut bench, "c"), first);
+}
+
+#[gpui::test]
 fn under_a_notch_the_island_grows_a_row_for_the_line_and_loses_it_again(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
     bench.ask(|island, _, cx| island.set_notch(Some(NOTCH), cx));
