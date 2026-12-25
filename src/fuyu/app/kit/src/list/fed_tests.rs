@@ -168,6 +168,23 @@ fn on_a_mac_command_backspace_deletes_the_row_only_while_the_box_is_empty(cx: &m
     cx.keys("a cmd-backspace");
     assert_eq!(pair.log.take(), [typed("a"), typed("")]);
     assert_eq!(words(&pair, cx), "");
+    cx.wait(1300);
+    cx.keys("cmd-backspace");
+    assert_eq!(pair.log.take(), [Told::Done(ListDone::Menu { rows: vec!["r0".into()], item: "gone".into() })]);
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn on_a_mac_holding_command_backspace_empties_the_box_and_leaves_the_rows(cx: &mut TestAppContext) {
+    let menu = Rc::new(|_: &[gpui::SharedString], _: &mut gpui::Window, _: &mut gpui::App| MenuSpec { groups: vec![MenuGroup { items: vec![MenuItem::new("gone", "删掉").shortcut("Delete")], ..MenuGroup::default() }], ..MenuSpec::default() });
+    let (pair, cx) = pair(cx, SendWhen::Every, Ways { menu: Some(menu), ..Ways::default() }, Vec::new());
+    cx.keys("a");
+    for pause in [500, 90, 90, 90] {
+        cx.simulate_keystrokes("cmd-backspace");
+        cx.wait(pause);
+    }
+    assert_eq!(pair.log.take(), [typed("a"), typed("")]);
+    cx.wait(1300);
     cx.keys("cmd-backspace");
     assert_eq!(pair.log.take(), [Told::Done(ListDone::Menu { rows: vec!["r0".into()], item: "gone".into() })]);
 }

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use gpui::{Context, Entity, FocusHandle, Focusable, Keystroke, Subscription, WeakEntity, Window};
 
 use crate::{control::clock, input::{Input, InputSent, Told}, theme::Theme};
@@ -5,10 +7,12 @@ use crate::{control::clock, input::{Input, InputSent, Told}, theme::Theme};
 use super::{List, ListDone, row_acts::Peek, rows::Item};
 
 const WORDS: [&str; 10] = ["a", "c", "v", "x", "y", "z", "left", "right", "backspace", "delete"];
+const STUCK: Duration = Duration::from_millis(1200);
 
 pub(super) struct Fed {
     input: WeakEntity<Input>,
     handle: FocusHandle,
+    wiping: Option<Duration>,
     _heard: [Subscription; 4],
 }
 
@@ -23,6 +27,7 @@ impl List {
         self.fed = input.map(|input| Fed {
             input: input.downgrade(),
             handle: input.focus_handle(cx),
+            wiping: None,
             _heard: [
                 cx.observe(input, |_, _, cx| cx.notify()),
                 cx.subscribe(input, |this, _, sent: &InputSent, cx| {
@@ -87,6 +92,15 @@ impl List {
         if down { (from + 1..self.items.len()).filter(is_row).take(steps).last() } else { (0..from).rev().filter(is_row).take(steps).last() }
     }
 
+    fn is_wiping(&mut self, empty: bool, now: Duration) -> bool {
+        let Some(fed) = &mut self.fed else {
+            return false;
+        };
+        let runs_on = empty && fed.wiping.is_some_and(|at| now.saturating_sub(at) < STUCK);
+        fed.wiping = (runs_on || !empty).then_some(now);
+        runs_on
+    }
+
     fn feed(&mut self, stroke: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(input) = self.fed.as_ref().filter(|fed| fed.handle.is_focused(window)).and_then(|fed| fed.input.upgrade()) else {
             return false;
@@ -96,6 +110,9 @@ impl List {
             (input.text(cx).is_empty(), input.composing(window, cx), input.unsent(cx).is_some())
         };
         let (key, held) = (stroke.key.as_str(), stroke.modifiers);
+        if key == "backspace" && held.modified() && !busy && self.is_wiping(empty, clock(cx)) {
+            return true;
+        }
         if busy || self.items.is_empty() {
             return false;
         }
