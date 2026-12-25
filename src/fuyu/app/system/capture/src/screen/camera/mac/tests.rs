@@ -618,3 +618,30 @@ fn a_missing_permission_is_asked_for_once_and_later_attempts_open_the_settings()
     assert_eq!(asking.refused(after(5010)), permission::Step::Nothing);
     assert_eq!(asking.refused(after(9000)), permission::Step::OpenSettings);
 }
+
+#[test]
+fn a_silent_capture_service_is_waited_for_once_and_then_left_alone_for_a_while() {
+    let patience = patience::Patience::new();
+    let started = Instant::now();
+    assert_eq!(patience.begin(started), Some(started + Duration::from_secs(4)));
+
+    let (refusing, refused) = mpsc::channel::<Option<u32>>();
+    refusing.send(None).unwrap();
+    assert_eq!(patience.wait(&refused, started + Duration::from_secs(4)), None);
+    let (answering, answered) = mpsc::channel();
+    answering.send(Some(7)).unwrap();
+    assert_eq!(patience.wait(&answered, started), Some(7));
+    assert!(patience.begin(Instant::now()).is_some());
+
+    let (_silent, silence) = mpsc::channel::<Option<u32>>();
+    let asked = Instant::now();
+    let deadline = asked + Duration::from_millis(60);
+    assert_eq!(patience.wait(&silence, deadline), None);
+    assert_eq!(patience.wait(&silence, deadline), None);
+    assert!(asked.elapsed() >= Duration::from_millis(60));
+    assert!(asked.elapsed() < Duration::from_secs(3));
+    let now = Instant::now();
+    assert_eq!(patience.begin(now), None);
+    assert_eq!(patience.begin(now + Duration::from_secs(9)), None);
+    assert!(patience.begin(now + Duration::from_secs(11)).is_some());
+}

@@ -2,6 +2,8 @@
 mod compose;
 #[path = "mac/controls.rs"]
 mod controls;
+#[path = "mac/patience.rs"]
+mod patience;
 #[path = "mac/permission.rs"]
 mod permission;
 #[path = "mac/sck.rs"]
