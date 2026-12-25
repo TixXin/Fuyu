@@ -37,9 +37,15 @@ fn words(outcome: &Outcome, note: &Path) -> std::io::Result<[OsString; 2]> {
     })
 }
 
+fn program(app: &Path) -> PathBuf {
+    let programs = app.join("Contents").join("MacOS");
+    let inside = ["fuyu", "fuyu-next"].map(|name| programs.join(name));
+    inside.into_iter().find(|program| program.is_file()).unwrap_or_else(|| app.to_owned())
+}
+
 fn hand_over(app: &Path, outcome: &Outcome) {
     let note = std::env::temp_dir().join(format!("fuyu-dev-{}.txt", std::process::id()));
-    let sent = words(outcome, &note).and_then(|words| Command::new(app).args(words).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn());
+    let sent = words(outcome, &note).and_then(|words| Command::new(program(app)).args(words).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn());
     if let Err(error) = sent {
         eprintln!("没能告诉主程序 / could not tell the app at {}: {error}", app.display());
     }
@@ -80,6 +86,23 @@ pub fn dev(options: &Options, app: Option<&Path>) -> Result<(), Failed> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mac_app_is_opened_by_the_program_inside_it() {
+        let folder = std::env::temp_dir().join(format!("fuyu-dev-app-{}", std::process::id()));
+        let app = folder.join("Fuyu.app");
+        let programs = app.join("Contents/MacOS");
+        std::fs::create_dir_all(&programs).unwrap();
+        std::fs::write(programs.join("fuyu-cli"), "").unwrap();
+        assert_eq!(program(&app), app);
+        for name in ["fuyu-next", "fuyu"] {
+            std::fs::write(programs.join(name), "").unwrap();
+            assert_eq!(program(&app), programs.join(name));
+        }
+        let plain = programs.join("fuyu");
+        assert_eq!(program(&plain), plain);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
     use crate::package::excerpt;
 
     #[test]
