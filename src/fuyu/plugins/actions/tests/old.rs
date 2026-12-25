@@ -56,3 +56,24 @@ fn old_data_is_read_once() {
     let mut again = Desk::with(old_data(), state);
     assert!(!again.fake.texts(&page()).iter().any(|text| text == "旧一"));
 }
+
+#[test]
+fn a_secret_that_cannot_be_moved_does_not_hold_the_actions_back() {
+    let services = old_data();
+    services.legacy.set_refusing(true);
+    let mut desk = Desk::with(services, None);
+    assert!(desk.texts().contains("旧一"));
+    let state = desk.fake.saved().cloned();
+
+    let refused = old_data();
+    refused.legacy.set_refusing(true);
+    let still = Desk::with(refused, state);
+    assert_eq!(still.services.legacy.asked(), 1);
+    let state = still.fake.saved().cloned();
+
+    let moved = Desk::with(old_data(), state);
+    assert_eq!(moved.services.legacy.asked(), 1);
+    let state = moved.fake.saved().cloned();
+    let after = Desk::with(old_data(), state);
+    assert_eq!(after.services.legacy.asked(), 0);
+}

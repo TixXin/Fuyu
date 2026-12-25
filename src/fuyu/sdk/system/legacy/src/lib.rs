@@ -84,6 +84,8 @@ struct Held {
     values: BTreeMap<String, String>,
     incomplete: bool,
     secrets: BTreeSet<(String, String)>,
+    refusing: bool,
+    asked: usize,
     chosen: BTreeSet<String>,
     carried: BTreeMap<String, Value>,
 }
@@ -116,6 +118,17 @@ impl FakeLegacy {
         self.lock()
             .secrets
             .insert((plugin.to_owned(), name.to_owned()));
+    }
+
+    /// Refuses `adopt_secrets` from here on, as a locked keychain does, or
+    /// answers it again.
+    pub fn set_refusing(&self, refusing: bool) {
+        self.lock().refusing = refusing;
+    }
+
+    /// How many times `adopt_secrets` was called.
+    pub fn asked(&self) -> usize {
+        self.lock().asked
     }
 
     /// Says the user has already chosen this setting here, so nothing old
@@ -183,7 +196,17 @@ impl Legacy for FakeLegacy {
     }
 
     fn adopt_secrets(&self, caller: Caller, (): ()) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
-        Box::pin(async move { Ok(self.adopt(&caller)) })
+        Box::pin(async move {
+            let refusing = {
+                let mut held = self.lock();
+                held.asked += 1;
+                held.refusing
+            };
+            if refusing {
+                return Err(Failure::new("os-permission", "the old secrets could not be read"));
+            }
+            Ok(self.adopt(&caller))
+        })
     }
 
     fn adopt_settings(

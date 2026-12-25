@@ -110,6 +110,8 @@ pub enum Act {
     #[serde(skip)]
     Old(Result<Option<old::Found>, Failure>),
     #[serde(skip)]
+    KeysOwed(bool),
+    #[serde(skip)]
     Timer(Due),
     #[serde(skip)]
     Clock,
@@ -136,6 +138,7 @@ pub struct Actions {
     #[serde(skip_serializing_if = "Screen::too_big_to_keep")]
     screen: Screen,
     old_done: bool,
+    keys_owed: bool,
     ticket: u64,
     #[serde(skip)]
     live: Live,
@@ -189,6 +192,9 @@ impl Plugin for Actions {
         cx.watch(SearchSourceV1::asked(), (), Act::Search);
         cx.watch(SearchSourceV1::run(), (), Act::Picked);
         if self.old_done {
+            if self.keys_owed {
+                self.carry_keys(cx);
+            }
             self.changed(cx);
             self.plan(cx);
         } else {

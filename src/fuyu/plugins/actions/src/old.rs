@@ -23,6 +23,7 @@ pub struct Found {
     pub schedules: Value,
     pub marks_lost: bool,
     pub schedules_lost: bool,
+    pub keys_owed: bool,
 }
 
 async fn text(files: &dyn Fs, path: String, most: u64) -> Result<Option<Option<String>>, Failure> {
@@ -62,8 +63,12 @@ async fn fetch(legacy: Arc<dyn Legacy>, files: Arc<dyn Fs>) -> Result<Option<Fou
     };
     (found.state, found.marks_lost) = parsed(text(&*files, format!("{base}/state.json"), MOST_STATE).await?);
     (found.schedules, found.schedules_lost) = parsed(text(&*files, format!("{base}/schedules.json"), MOST_STATE).await?);
-    legacy.adopt_secrets(Caller::default(), ()).await?;
+    found.keys_owed = owed(&*legacy).await;
     Ok(Some(found))
+}
+
+async fn owed(legacy: &dyn Legacy) -> bool {
+    legacy.adopt_secrets(Caller::default(), ()).await.is_err()
 }
 
 fn marked(state: &Value, part: &str, id: &str) -> bool {
@@ -77,6 +82,11 @@ impl Actions {
         cx.run(fetch(legacy, files), Act::Old);
     }
 
+    pub(crate) fn carry_keys(&mut self, cx: &mut Cx<Act>) {
+        let legacy = cx.service::<LegacyV1>();
+        cx.run(async move { owed(&*legacy).await }, Act::KeysOwed);
+    }
+
     pub(crate) fn carried(&mut self, result: Result<Option<Found>, Failure>, cx: &mut Cx<Act>) {
         let Ok(found) = result else {
             self.live.note = Some(cx.t("old.failed").to_owned());
@@ -85,6 +95,7 @@ impl Actions {
         };
         self.old_done = true;
         if let Some(found) = found {
+            self.keys_owed = found.keys_owed;
             let mut unread = Vec::new();
             for (name, text) in found.actions {
                 let doc: Value = text.as_deref().and_then(|text| serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()).unwrap_or_default();
