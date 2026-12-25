@@ -240,7 +240,7 @@ pub fn normalize_window_subs(subs: Vec<WindowSub>) -> Vec<WindowSub> {
             created_at_ms: created,
         });
     }
-    out.sort_by_key(|item| item.resets_at_ms);
+    fuyu_plugin::sort_few(&mut out, |a, b| a.resets_at_ms.cmp(&b.resets_at_ms));
     out
 }
 

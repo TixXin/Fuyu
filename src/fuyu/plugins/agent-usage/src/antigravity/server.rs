@@ -148,7 +148,7 @@ pub async fn discover(host: &Host, facts: &Facts, gemini: &str) -> Vec<Server> {
                 .map(|entry| (entry.modified_ms, join(&folder, &entry.name))),
         );
     }
-    files.sort_by(|a, b| b.cmp(a));
+    fuyu_plugin::sort_few(&mut files, |a, b| b.cmp(a));
     let mut found: Vec<Server> = Vec::new();
     for (_, path) in files {
         let Some(server) = host

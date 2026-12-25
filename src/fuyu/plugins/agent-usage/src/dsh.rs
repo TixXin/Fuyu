@@ -308,7 +308,7 @@ async fn latest_checkpoint_route(host: &Host, root: &str) -> Option<(i64, String
         .filter(|entry| entry.kind == Kind::File && entry.name.ends_with(".json"))
         .map(|entry| (entry.modified_ms.unwrap_or(0), join(&dir, &entry.name)))
         .collect();
-    entries.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    fuyu_plugin::sort_few(&mut entries, |a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
     for (modified, path) in entries.into_iter().take(MAX_CHECKPOINTS_SCANNED) {
         let Some(text) = host.text(&path, MAX_CHECKPOINT_BYTES).await else {
             continue;

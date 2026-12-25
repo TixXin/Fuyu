@@ -1,9 +1,10 @@
+use crate::services::Secrets;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use fuyu_contracts_ai::usage::{Problem, Source, Usage};
 use fuyu_plugin::api::Caller;
-use fuyu_system_machine::secrets::{List, Secrets};
+use fuyu_system_machine::secrets::List;
 use fuyu_system_net::net::{ProxyChoice, Request, SecretHeader};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

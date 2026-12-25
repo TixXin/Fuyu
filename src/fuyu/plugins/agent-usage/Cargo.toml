@@ -19,11 +19,13 @@ fuyu-system-base.workspace = true
 fuyu-system-data.workspace = true
 fuyu-system-input.workspace = true
 fuyu-system-integration.workspace = true
-fuyu-system-legacy.workspace = true
 fuyu-system-machine.workspace = true
 fuyu-system-net.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+fuyu-system-legacy.workspace = true
 toml.workspace = true
 
 [package.metadata.fuyu]
@@ -34,7 +36,7 @@ summary = { zh = "Claude、Codex、Antigravity 的额度用了多少、什么时
 icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["claude", "codex", "antigravity", "usage", "quota", "额度", "用量"]
-uses = ["clipboard/v1", "db/v1", "fs/v1", "net/v1", "process/v1", "secrets/v1", "shell-integration/v1", "timer/v1", "legacy/v1"]
+uses = ["clipboard/v1", "db/v1", "fs/v1", "net/v1", "process/v1", "secrets/v1", "shell-integration/v1", "timer/v1", "legacy/v1", "text/v1"]
 provides = ["agent-usage/v1"]
 
 points = [

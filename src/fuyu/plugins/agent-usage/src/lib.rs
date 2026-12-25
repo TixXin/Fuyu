@@ -16,9 +16,11 @@ pub mod plan;
 mod readers;
 pub mod relay;
 pub mod reset_feed;
+mod services;
 pub mod show;
 pub mod workbuddy;
 
+use crate::services::{ClipboardV1, FsV1, NetV1, ProcessV1, ShellIntegrationV1, TextV1, TimerV1};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use fuyu_contracts_ai::usage::{Account, AgentUsage, AgentUsageV1, Ask, Report, Usage};
@@ -27,12 +29,9 @@ use fuyu_plugin::{
     api::{BoxFuture, Caller},
     view::{Banner, Level, Tone, Trail, button},
 };
-use fuyu_system_base::timer::{After, At, Cancel, Due, TimerV1};
-use fuyu_system_data::fs::FsV1;
-use fuyu_system_input::clipboard::{ClipboardV1, Content, Write};
-use fuyu_system_integration::shell::{Open, ShellIntegrationV1};
-use fuyu_system_machine::process::ProcessV1;
-use fuyu_system_net::net::NetV1;
+use fuyu_system_base::timer::{After, At, Cancel, Due};
+use fuyu_system_input::clipboard::{Content, Write};
+use fuyu_system_integration::shell::Open;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -189,6 +188,7 @@ pub(crate) fn host(cx: &Cx<Act>) -> Host {
         fs: cx.service::<FsV1>(),
         net: cx.service::<NetV1>(),
         process: cx.service::<ProcessV1>(),
+        parser: cx.service::<TextV1>(),
     }
 }
 
@@ -576,7 +576,7 @@ impl Plugin for Limits {
             report: Arc::clone(&self.report),
             handle: cx.handle(),
         }));
-        cx.watch(TimerV1::due(), (), Act::Due);
+        cx.watch(fuyu_system_base::timer::TimerV1::due(), (), Act::Due);
         self.window_subs = alerts::normalize_window_subs(std::mem::take(&mut self.window_subs));
         self.schedule_window_subs(cx);
         self.publish(cx);

@@ -472,6 +472,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "toml 0.9.12+spec-1.1.0",
  "windows",
  "windows-core",
  "zip",
@@ -2375,6 +2376,7 @@ dependencies = [
  "fuyu-system-base",
  "serde",
  "serde_json",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]

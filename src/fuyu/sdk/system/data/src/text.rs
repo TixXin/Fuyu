@@ -1,4 +1,5 @@
-//! `text/v1`: what is worth doing once in the main program because it needs a large dictionary.
+//! `text/v1`: what is worth doing once in the main program because it needs a large dictionary
+//! or parser.
 
 use std::{
     collections::VecDeque,
@@ -7,6 +8,7 @@ use std::{
 
 use fuyu_api::{BoxFuture, Caller, Failure, service};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// The service name.
 pub const SERVICE: &str = "text/v1";
@@ -40,7 +42,7 @@ pub struct Spelling {
 }
 
 service! {
-    /// Text work that needs a large dictionary.
+    /// Text work that needs a large dictionary or parser.
     pub trait Text as TextV1 = "text/v1" {
         /// Spell the Chinese characters of each text, in the order given.
         async fn pinyin(Texts) -> Vec<Spelling>;
@@ -51,12 +53,15 @@ service! {
         /// `显著`, and `妳` becomes `你`. What has no simplified form stays as it is, and so does
         /// a whole line that has Japanese kana in it.
         async fn simplify(Texts) -> Vec<String>;
+        /// Read one TOML document. A table comes back as an object, a date or time as an object
+        /// that holds its text, a number JSON cannot hold as null. `None` for what is not TOML.
+        async fn toml(String) -> Option<Value>;
     }
 }
 
 /// Text work for plugin tests: it records what was asked and answers with what was queued by
 /// [`FakeText::answer`] and [`FakeText::answer_simplify`]; with nothing queued every spelling is
-/// empty and every text comes back unchanged.
+/// empty and every text comes back unchanged. `toml` really reads the document.
 #[derive(Default)]
 pub struct FakeText {
     asked: Mutex<Vec<Texts>>,
@@ -138,5 +143,9 @@ impl Text for FakeText {
                 .pop_front();
             Ok(answer.unwrap_or(unchanged))
         })
+    }
+
+    fn toml(&self, _caller: Caller, document: String) -> BoxFuture<'_, Result<Option<Value>, Failure>> {
+        Box::pin(async move { Ok(::toml::from_str(document.trim_start_matches('\u{feff}')).ok()) })
     }
 }

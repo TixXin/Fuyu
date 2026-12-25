@@ -22,6 +22,10 @@ pub fn simplify_all(texts: &[String]) -> Result<Vec<String>> {
     Ok(texts.iter().map(|text| simplifier.simplify(text)).collect())
 }
 
+pub fn read_toml(document: &str) -> Option<serde_json::Value> {
+    toml::from_str(document.trim_start_matches('\u{feff}')).ok()
+}
+
 fn within_a_batch(texts: &[String]) -> Result<()> {
     if texts.len() > MAX_TEXTS {
         return Err(Error::invalid(format!(

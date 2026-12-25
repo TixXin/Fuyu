@@ -1,3 +1,4 @@
+use crate::services::Db;
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
     sync::Arc,
@@ -5,7 +6,7 @@ use std::{
 
 use fuyu_contracts_ai::usage::{Source, Usage, Window};
 use fuyu_plugin::{api::Caller, collect};
-use fuyu_system_data::db::{Close, Db, Open, Page, Query, Statement, Value as DbValue};
+use fuyu_system_data::db::{Close, Open, Page, Query, Statement, Value as DbValue};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

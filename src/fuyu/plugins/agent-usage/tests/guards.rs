@@ -85,6 +85,20 @@ fn a_codex_address_that_is_not_https_gets_no_request_at_all() {
 }
 
 #[test]
+fn a_codex_address_nothing_could_read_gets_no_request_at_all() {
+    let world = only_codex()
+        .set("codexOfficial", true)
+        .file(
+            "C:/home/.codex/auth.json",
+            json!({ "tokens": { "access_token": "FAKE" } }).to_string(),
+        )
+        .file("C:/home/.codex/config.toml", "chatgpt_base_url = \"https://own.example\"")
+        .without_parser()
+        .start();
+    assert!(world.asked().is_empty(), "{:?}", world.urls());
+}
+
+#[test]
 fn a_codex_config_that_cannot_be_read_is_said_and_only_the_official_address_is_asked() {
     let mut world = only_codex()
         .set("codexOfficial", true)

@@ -164,7 +164,7 @@ fn credits(block: &Value) -> Option<Vec<ResetCredit>> {
             redeem_url: Some(REDEEM_URL.to_owned()),
         });
     }
-    parsed.sort_by(|a, b| {
+    fuyu_plugin::sort_few(&mut parsed, |a, b| {
         a.expires_at_ms
             .cmp(&b.expires_at_ms)
             .then_with(|| a.id.cmp(&b.id))

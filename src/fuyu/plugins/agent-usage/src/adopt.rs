@@ -1,9 +1,9 @@
+use crate::services::{Legacy, LegacyV1, Secrets, SecretsV1};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use fuyu_plugin::{Cx, api::Caller};
-use fuyu_system_legacy::{Legacy, LegacyV1};
-use fuyu_system_machine::secrets::{Get, Remove, Secrets, SecretsV1, Set};
+use fuyu_system_machine::secrets::{Get, Remove, Set};
 use serde::Deserialize;
 use serde_json::Value;
 

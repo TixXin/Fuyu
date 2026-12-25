@@ -20,7 +20,7 @@ async fn folders(host: &Host, path: &str) -> Vec<String> {
         .filter(|entry| entry.kind == Kind::Dir)
         .map(|entry| entry.name)
         .collect();
-    names.sort_by(|a, b| b.cmp(a));
+    fuyu_plugin::sort_few(&mut names, |a, b| b.cmp(a));
     names.into_iter().map(|name| join(path, &name)).collect()
 }
 
@@ -48,7 +48,7 @@ pub async fn read(host: &Host, dir: &str) -> Option<Usage> {
                 .map(|entry| (join(&day, &entry.name), entry)),
         );
     }
-    files.sort_by(|a, b| (b.1.modified_ms, &b.1.name).cmp(&(a.1.modified_ms, &a.1.name)));
+    fuyu_plugin::sort_few(&mut files, |a, b| (b.1.modified_ms, &b.1.name).cmp(&(a.1.modified_ms, &a.1.name)));
     for (path, entry) in files.into_iter().take(FILES) {
         let start = entry.size.saturating_sub(TAIL);
         let Some(bytes) = host.bytes(&path, start, Some(TAIL)).await else {

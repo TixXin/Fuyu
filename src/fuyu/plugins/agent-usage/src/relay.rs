@@ -1,8 +1,9 @@
+use crate::services::Secrets;
 use std::sync::Arc;
 
 use fuyu_contracts_ai::usage::Problem;
 use fuyu_plugin::api::Caller;
-use fuyu_system_machine::secrets::{Get, List, Secrets, Set};
+use fuyu_system_machine::secrets::{Get, List, Set};
 use fuyu_system_net::net::{ProxyChoice, Request, SecretHeader};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -98,7 +99,7 @@ pub fn format_balance(balance: f64) -> String {
     if !balance.is_finite() {
         return "0.00".to_owned();
     }
-    let text = format!("{balance:.9}");
+    let text = crate::parse::fixed(balance, 9);
     let cut = truncate_amount(&text);
     if cut == "-0.00" {
         "0.00".to_owned()

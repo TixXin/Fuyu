@@ -10,6 +10,7 @@ use fuyu_plugin::view::{Banner, Trail};
 use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
 use fuyu_system_data::db::{DbV1, FakeDb};
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
+use fuyu_system_data::text::{FakeText, TextV1};
 use fuyu_system_input::clipboard::{ClipboardV1, FakeClipboard};
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
@@ -94,6 +95,7 @@ pub struct Stage {
     pub timer: Arc<FakeTimer>,
     pub clipboard: Arc<FakeClipboard>,
     pub legacy: Arc<FakeLegacy>,
+    parser: bool,
     settings: Vec<(&'static str, Value)>,
     system: Option<&'static str>,
     state: Option<Value>,
@@ -121,6 +123,7 @@ impl Stage {
             timer: Arc::default(),
             clipboard: Arc::default(),
             legacy: Arc::default(),
+            parser: true,
             settings: Vec::new(),
             system: None,
             state: None,
@@ -165,6 +168,11 @@ impl Stage {
             .file(SNAPSHOT, snapshot.to_string())
     }
 
+    pub fn without_parser(mut self) -> Self {
+        self.parser = false;
+        self
+    }
+
     pub fn leave_net_unanswered(mut self) -> Self {
         self.unanswered = true;
         self
@@ -182,6 +190,9 @@ impl Stage {
             .serve::<TimerV1>(self.timer.clone())
             .serve::<ClipboardV1>(self.clipboard.clone())
             .serve::<LegacyV1>(self.legacy.clone());
+        if self.parser {
+            fake = fake.serve::<TextV1>(Arc::new(FakeText::default()));
+        }
         if let Some(system) = self.system {
             fake = fake.system(system);
         }

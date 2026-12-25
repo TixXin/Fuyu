@@ -1,10 +1,10 @@
+use crate::services::{Fs, Net, Process, Text};
 use std::{collections::BTreeMap, fmt, sync::Arc};
 
 use fuyu_plugin::api::Caller;
 use fuyu_system_base::Content;
-use fuyu_system_data::fs::{At, Entry, Fs, Kind, Read, Stat, State, Status};
-use fuyu_system_machine::process::{Output, Process, Run};
-use fuyu_system_net::net::Net;
+use fuyu_system_data::fs::{At, Entry, Kind, Read, Stat, State, Status};
+use fuyu_system_machine::process::{Output, Run};
 
 const CHUNK: u64 = 4 * 1024 * 1024;
 const KEPT_ENV: [&str; 14] = [
@@ -29,6 +29,7 @@ pub struct Host {
     pub fs: Arc<dyn Fs>,
     pub net: Arc<dyn Net>,
     pub process: Arc<dyn Process>,
+    pub parser: Arc<dyn Text>,
 }
 
 impl Host {

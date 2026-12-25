@@ -245,7 +245,7 @@ pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) 
             }
         }
     }
-    files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    fuyu_plugin::sort_few(&mut files, |a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
     files.truncate(MAX_SESSION_FILES);
     state.plan = read_plan(&host, &dirs, options.now).await;
     if files.is_empty() {

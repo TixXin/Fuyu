@@ -195,8 +195,8 @@ pub fn workbuddy_card(env: &Env, state: &workbuddy::State, now: i64) -> Stack {
     heading.extend(state.plan.clone().map(|plan| badge(plan).into()));
     let mut body: Vec<Node> = vec![row(heading).into()];
     if let Some(credits) = &state.credits {
-        let seven = format!("{:.2}", credits.seven_day);
-        let today = format!("{:.2}", credits.today);
+        let seven = crate::parse::fixed(credits.seven_day, 2);
+        let today = crate::parse::fixed(credits.today, 2);
         body.push(text(env.tf("workbuddy.sevenDay", &[("credits", &seven)])).into());
         body.push(
             text(env.tf(

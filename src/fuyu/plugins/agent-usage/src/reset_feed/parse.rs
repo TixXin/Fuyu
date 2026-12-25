@@ -468,7 +468,7 @@ pub fn merge_and_dedup(events: Vec<OfficialResetEvent>) -> Vec<OfficialResetEven
         }
     }
     let mut merged: Vec<OfficialResetEvent> = map.into_values().collect();
-    merged.sort_by(|a, b| {
+    fuyu_plugin::sort_few(&mut merged, |a, b| {
         b.announced_at
             .cmp(&a.announced_at)
             .then_with(|| a.id.cmp(&b.id))

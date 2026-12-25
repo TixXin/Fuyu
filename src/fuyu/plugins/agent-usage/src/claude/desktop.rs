@@ -22,7 +22,7 @@ pub struct Sample {
 
 async fn claude_folders(host: &Host, root: &str, rest: &str, found: &mut Vec<String>) {
     let mut entries = host.list(root).await;
-    entries.sort_by(|a, b| a.name.cmp(&b.name));
+    fuyu_plugin::sort_few(&mut entries, |a, b| a.name.cmp(&b.name));
     for entry in entries {
         if entry.kind == Kind::Dir && entry.name.to_ascii_lowercase().starts_with("claude_") {
             found.push(

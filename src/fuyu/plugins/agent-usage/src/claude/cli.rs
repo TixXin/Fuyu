@@ -47,7 +47,7 @@ async fn binary_in(host: &Host, root: String, name: &str) -> Option<String> {
         let mut below = Vec::new();
         for folder in level {
             let mut entries = host.list(&folder).await;
-            entries.sort_by(|a, b| a.name.cmp(&b.name));
+            fuyu_plugin::sort_few(&mut entries, |a, b| a.name.cmp(&b.name));
             if let Some(found) = entries
                 .iter()
                 .find(|entry| entry.kind == Kind::File && entry.name.eq_ignore_ascii_case(name))
@@ -76,7 +76,7 @@ async fn bundled(host: &Host, facts: &Facts) -> Option<String> {
             }
         }
     }
-    versions.sort_by(|a, b| b.0.cmp(&a.0));
+    fuyu_plugin::sort_few(&mut versions, |a, b| b.0.cmp(&a.0));
     let name = if facts.mac { "claude" } else { "claude.exe" };
     for (_, folder) in versions {
         if let Some(found) = binary_in(host, folder, name).await {

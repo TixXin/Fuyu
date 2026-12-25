@@ -123,3 +123,28 @@ pub fn newest(first: Option<Usage>, second: Option<Usage>) -> Option<Usage> {
         (first, second) => first.or(second),
     }
 }
+
+pub fn fixed(value: f64, places: usize) -> String {
+    let scale = 10u64.pow(places as u32);
+    let size = value.abs();
+    let mut whole = size.trunc() as u64;
+    let mut part = ((size - size.trunc()) * scale as f64).round_ties_even() as u64;
+    if part >= scale {
+        whole += 1;
+        part -= scale;
+    }
+    let sign = if value.is_sign_negative() { "-" } else { "" };
+    format!("{sign}{whole}.{part:0places$}")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_fixed_number_reads_like_the_standard_one() {
+        for value in [0.0, -0.0, 0.125, 0.135, 1.005, 2.5, 12.3456, -7.891, 0.999999999999, 99.995, 1234567.891, -0.0000001, 100.0] {
+            for places in [2, 9] {
+                assert_eq!(super::fixed(value, places), format!("{value:.places$}"), "{value} {places}");
+            }
+        }
+    }
+}

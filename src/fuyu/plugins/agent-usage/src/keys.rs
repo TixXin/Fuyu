@@ -1,7 +1,8 @@
+use crate::services::{Secrets, SecretsV1};
 use std::sync::Arc;
 
 use fuyu_plugin::{Cx, api::Caller};
-use fuyu_system_machine::secrets::{List, Remove, Secrets, SecretsV1, Set};
+use fuyu_system_machine::secrets::{List, Remove, Set};
 
 use crate::{
     Act, Limits, plan,

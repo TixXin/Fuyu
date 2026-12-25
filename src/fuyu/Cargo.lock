@@ -699,6 +699,7 @@ dependencies = [
  "fuyu-system-base",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

@@ -1,4 +1,5 @@
 use fuyu_contracts_ai::usage::{ResetCredit, Source, Usage};
+use fuyu_plugin::api::Caller;
 use serde_json::Value;
 
 use super::local::place;
@@ -46,21 +47,13 @@ fn secure(url: &str) -> bool {
     }
 }
 
-fn table(config: &str) -> Option<toml::Table> {
-    toml::from_str(config.trim_start_matches('\u{feff}')).ok()
-}
-
-pub fn unreadable(config: &str) -> bool {
-    table(config).is_none()
-}
-
-pub fn base_url(config: &str) -> Option<String> {
-    let Some(parsed) = table(config) else {
+pub fn base_url(parsed: Option<&Value>) -> Option<String> {
+    let Some(parsed) = parsed else {
         return Some(DEFAULT_BASE.to_owned());
     };
     let profiled = parsed
         .get("profile")
-        .and_then(toml::Value::as_str)
+        .and_then(Value::as_str)
         .and_then(|name| parsed.get("profiles")?.get(name)?.get("chatgpt_base_url"));
     let Some(set) = profiled.or_else(|| parsed.get("chatgpt_base_url")) else {
         return Some(DEFAULT_BASE.to_owned());
@@ -98,7 +91,13 @@ pub async fn address(host: &Host, dir: &str) -> (Option<String>, bool) {
         .text(&join(dir, "config.toml"), 1024 * 1024)
         .await
         .unwrap_or_default();
-    (base_url(&config), unreadable(&config))
+    if config.is_empty() {
+        return (base_url(None), false);
+    }
+    match host.parser.toml(Caller::default(), config).await {
+        Ok(parsed) => (base_url(parsed.as_ref()), parsed.is_none()),
+        Err(_) => (None, false),
+    }
 }
 
 pub fn path(dir: &str) -> String {
@@ -202,7 +201,7 @@ pub fn credits(body: &Value, now: i64) -> Vec<ResetCredit> {
                 Some(credit(id, 1, expires))
             })
             .collect();
-        found.sort_by(|a, b| {
+        fuyu_plugin::sort_few(&mut found, |a, b| {
             a.expires_at_ms
                 .cmp(&b.expires_at_ms)
                 .then_with(|| a.id.cmp(&b.id))

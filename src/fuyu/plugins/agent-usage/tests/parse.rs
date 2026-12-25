@@ -2,12 +2,24 @@ mod support;
 
 use agent_usage::antigravity::server::{lsof_owns, netstat_owns};
 use agent_usage::claude::magpie::loopback;
-use agent_usage::codex::account::{base_url, unreadable};
+use agent_usage::codex::account;
 use agent_usage::codex::local::tail;
 use agent_usage::host::{mac_proxy, proxy_url, windows_proxy};
 use agent_usage::parse::iso_ms;
 use serde_json::json;
 use support::{Stage, program};
+
+fn parsed(config: &str) -> Option<serde_json::Value> {
+    toml::from_str(config.trim_start_matches('\u{feff}')).ok()
+}
+
+fn base_url(config: &str) -> Option<String> {
+    account::base_url(parsed(config).as_ref())
+}
+
+fn unreadable(config: &str) -> bool {
+    parsed(config).is_none()
+}
 
 #[test]
 fn only_this_computer_counts_as_a_local_gateway() {

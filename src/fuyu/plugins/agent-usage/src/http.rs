@@ -1,5 +1,6 @@
+use crate::services::Net;
 use fuyu_plugin::{api::Caller, collect};
-use fuyu_system_net::net::{Chunk, Net, Part, ProxyChoice, Receive, Request};
+use fuyu_system_net::net::{Chunk, Part, ProxyChoice, Receive, Request};
 
 const MAX_ANSWER: usize = 2 * 1024 * 1024;
 
