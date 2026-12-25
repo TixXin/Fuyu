@@ -1,4 +1,9 @@
-use std::{collections::HashMap, ffi::c_int, ptr::NonNull};
+use std::{
+    collections::HashMap,
+    ffi::c_int,
+    process::{Command, Stdio},
+    ptr::NonNull,
+};
 
 use app_system_base::{Error, Result, subscription::Subscription};
 use fuyu_system_desktop::windows::{Bounds, Window};
@@ -10,18 +15,24 @@ use objc2::{
 use objc2_core_foundation::{
     CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType,
 };
+use objc2_foundation::NSString;
 
 mod forward;
+mod sight;
 #[cfg(test)]
 mod tests;
 
-use self::forward::{Reach, bring_forward};
+use self::{
+    forward::{Reach, bring_forward, may_reopen},
+    sight::{Found, Known, in_order, out_of_sight},
+};
 use super::{Desk, flash::Told};
 use crate::apps::{front_process, program};
 
 const ON_SCREEN_ONLY: u32 = 1;
 const WITHOUT_THE_DESKTOP: u32 = 1 << 4;
 const ALL_ITS_WINDOWS: usize = 1;
+const WITH_A_DOCK_ICON: isize = 0;
 const SMALLEST_SIDE: i32 = 8;
 const ANSWER_SECONDS: f32 = 0.3;
 
@@ -142,35 +153,63 @@ fn bounds(facts: &Facts) -> Option<Bounds> {
     })
 }
 
-fn on_screen() -> Vec<Window> {
-    let options = ON_SCREEN_ONLY | WITHOUT_THE_DESKTOP;
+fn read(options: u32) -> Vec<Found> {
     let Some(list) = (unsafe { CGWindowListCopyWindowInfo(options, 0) }) else {
         return Vec::new();
     };
     let list = unsafe { CFRetained::from_raw(list) };
-    let read = |facts: CFRetained<Facts>| {
-        if number(&facts, "kCGWindowLayer")? != 0.0 {
-            return None;
-        }
-        let pid = number(&facts, "kCGWindowOwnerPID")? as u32;
-        let bounds = bounds(&facts)?;
-        if bounds.width < SMALLEST_SIDE || bounds.height < SMALLEST_SIDE {
-            return None;
-        }
+    let one = |facts: CFRetained<Facts>| {
         let title = facts
             .get(&CFString::from_str("kCGWindowName"))
             .and_then(|name| name.downcast_ref::<CFString>().map(ToString::to_string));
-        Some(Window {
-            id: number(&facts, "kCGWindowNumber")? as u64,
-            title: title.unwrap_or_default(),
-            app: None,
-            pid,
-            bounds,
-            minimized: false,
-            maximized: false,
+        Some(Found {
+            layer: number(&facts, "kCGWindowLayer")? as i64,
+            alpha: number(&facts, "kCGWindowAlpha").unwrap_or(1.0),
+            window: Window {
+                id: number(&facts, "kCGWindowNumber")? as u64,
+                title: title.unwrap_or_default(),
+                app: None,
+                pid: number(&facts, "kCGWindowOwnerPID")? as u32,
+                bounds: bounds(&facts)?,
+                minimized: false,
+                maximized: false,
+            },
         })
     };
-    list.iter().filter_map(read).collect()
+    list.iter().filter_map(one).collect()
+}
+
+fn on_screen() -> Vec<Window> {
+    read(ON_SCREEN_ONLY | WITHOUT_THE_DESKTOP)
+        .into_iter()
+        .filter(|found| {
+            let bounds = found.window.bounds;
+            found.layer == 0 && bounds.width >= SMALLEST_SIDE && bounds.height >= SMALLEST_SIDE
+        })
+        .map(|found| found.window)
+        .collect()
+}
+
+fn running(pid: u32) -> Option<Retained<AnyObject>> {
+    let pid = c_int::try_from(pid).ok()?;
+    let cls = AnyClass::get(c"NSRunningApplication")?;
+    unsafe { msg_send![cls, runningApplicationWithProcessIdentifier: pid] }
+}
+
+fn has_a_dock_icon(pid: u32) -> bool {
+    autoreleasepool(|_| {
+        running(pid).is_some_and(|app| {
+            let policy: isize = unsafe { msg_send![&*app, activationPolicy] };
+            policy == WITH_A_DOCK_ICON
+        })
+    })
+}
+
+fn away(seen: &[Window]) -> Vec<Window> {
+    let mut known: HashMap<u32, bool> = HashMap::new();
+    out_of_sight(seen, read(WITHOUT_THE_DESKTOP), |pid| {
+        *known.entry(pid).or_insert_with(|| has_a_dock_icon(pid))
+    })
 }
 
 pub(crate) fn first_other_pid() -> Option<c_int> {
@@ -181,41 +220,61 @@ pub(crate) fn first_other_pid() -> Option<c_int> {
         .and_then(|window| c_int::try_from(window.pid).ok())
 }
 
-fn describe(windows: &mut [Window]) {
+fn exposed(pid: u32) -> HashMap<u64, Known> {
+    elements(pid)
+        .into_iter()
+        .filter_map(|one| {
+            let known = Known {
+                title: one.text("AXTitle"),
+                minimized: one.flag("AXMinimized") == Some(true),
+            };
+            Some((one.number()?, known))
+        })
+        .collect()
+}
+
+fn describe(seen: Vec<Window>, unseen: Vec<Window>) -> Vec<Window> {
     let trusted = trusted();
-    let mut titles: HashMap<u32, HashMap<u64, String>> = HashMap::new();
-    for window in windows {
+    let mut windows = in_order(seen, unseen, |pid| {
+        if trusted {
+            exposed(pid)
+        } else {
+            HashMap::new()
+        }
+    });
+    for window in &mut windows {
         window.app = c_int::try_from(window.pid).ok().and_then(program);
-        if !trusted || !window.title.is_empty() {
-            continue;
-        }
-        let known = titles.entry(window.pid).or_insert_with(|| {
-            elements(window.pid)
-                .into_iter()
-                .filter_map(|one| Some((one.number()?, one.text("AXTitle")?)))
-                .collect()
-        });
-        if let Some(title) = known.get(&window.id) {
-            window.title = title.clone();
-        }
     }
+    windows
 }
 
 fn activate(pid: u32, options: usize) -> bool {
-    let Ok(pid) = c_int::try_from(pid) else {
-        return false;
-    };
     autoreleasepool(|_| {
-        let Some(cls) = AnyClass::get(c"NSRunningApplication") else {
-            return false;
-        };
-        let app: Option<Retained<AnyObject>> =
-            unsafe { msg_send![cls, runningApplicationWithProcessIdentifier: pid] };
-        let Some(app) = app else {
-            return false;
-        };
-        unsafe { msg_send![&*app, activateWithOptions: options] }
+        running(pid).is_some_and(|app| unsafe { msg_send![&*app, activateWithOptions: options] })
     })
+}
+
+fn bundle_to_reopen(pid: u32) -> Option<String> {
+    autoreleasepool(|_| {
+        let app = running(pid)?;
+        let url: Option<Retained<AnyObject>> = unsafe { msg_send![&*app, bundleURL] };
+        let path: Option<Retained<AnyObject>> = unsafe { msg_send![&*url?, path] };
+        let id: Option<Retained<AnyObject>> = unsafe { msg_send![&*app, bundleIdentifier] };
+        let path = path?.downcast::<NSString>().ok()?.to_string();
+        let cls = AnyClass::get(c"NSRunningApplication")?;
+        let copies: Retained<AnyObject> =
+            unsafe { msg_send![cls, runningApplicationsWithBundleIdentifier: &*id?] };
+        let count: usize = unsafe { msg_send![&*copies, count] };
+        may_reopen(&path, count).then_some(path)
+    })
+}
+
+fn show_again(bundle: &str) -> bool {
+    Command::new("/usr/bin/open")
+        .arg(bundle)
+        .stdin(Stdio::null())
+        .output()
+        .is_ok_and(|done| done.status.success())
 }
 
 struct Target {
@@ -246,6 +305,10 @@ impl Reach for Target {
         let options = if self.raised { 0 } else { ALL_ITS_WINDOWS };
         activate(self.pid, options)
     }
+
+    fn reopen(&mut self) -> bool {
+        bundle_to_reopen(self.pid).is_some_and(|bundle| show_again(&bundle))
+    }
 }
 
 #[derive(Default)]
@@ -253,32 +316,35 @@ pub struct System;
 
 impl Desk for System {
     fn list(&self) -> Result<Vec<Window>> {
-        let mut windows = on_screen();
-        describe(&mut windows);
-        Ok(windows)
+        let seen = on_screen();
+        let unseen = away(&seen);
+        Ok(describe(seen, unseen))
     }
 
     fn front(&self) -> Option<Window> {
         let front = u32::try_from(front_process()?).ok()?;
         let window = on_screen().into_iter().find(|window| window.pid == front)?;
-        let mut one = [window];
-        describe(&mut one);
-        one.into_iter().next()
+        describe(vec![window], Vec::new()).pop()
     }
 
     fn focus(&self, id: u64) -> Result<()> {
         if id == 0 {
-            return Err(Error::gone("there is no such window on screen"));
+            return Err(Error::gone("there is no such window"));
         }
-        let window = on_screen()
-            .into_iter()
-            .find(|window| window.id == id)
-            .ok_or_else(|| Error::gone("there is no such window on screen"))?;
-        bring_forward(&mut Target {
-            pid: window.pid,
+        let seen = on_screen();
+        let here = seen.iter().find(|window| window.id == id).map(|w| w.pid);
+        let pid = here
+            .or_else(|| {
+                let unseen = away(&seen);
+                unseen.iter().find(|window| window.id == id).map(|w| w.pid)
+            })
+            .ok_or_else(|| Error::gone("there is no such window"))?;
+        let mut target = Target {
+            pid,
             id,
             raised: false,
-        })
+        };
+        bring_forward(here.is_some(), &mut target)
     }
 
     fn watch_flashes(&self, _: Told) -> Result<Subscription> {

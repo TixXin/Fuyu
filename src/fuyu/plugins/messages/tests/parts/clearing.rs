@@ -1,8 +1,21 @@
+use std::future::Future;
+use std::pin::pin;
+use std::task::{Context, Poll, Waker};
+
+use fuyu_plugin::api::Caller;
 use fuyu_system_desktop::apps::{Installed, Source};
+use fuyu_system_desktop::windows::Windows;
 use fuyu_system_machine::process::Info;
 use messages::{Act, NEW, SAID};
 
 use super::rig::{DISCORD, QQ, START, app, notice, quiet_rig, window};
+
+fn ready<T>(future: impl Future<Output = T>) -> T {
+    match pin!(future).poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(done) => done,
+        Poll::Pending => panic!("a fake did not answer at once"),
+    }
+}
 
 fn first_id(rig: &super::rig::Rig) -> String {
     rig.ids().first().cloned().expect("a message")
@@ -56,6 +69,29 @@ fn opening_goes_to_the_window_that_is_there() {
     assert!(rig.system.apps.launched().is_empty());
     assert!(rig.bodies().is_empty(), "opened is looked at");
     assert!(rig.fake.banner(NEW).is_none());
+}
+
+#[test]
+fn opening_reaches_a_window_out_of_sight_and_takes_one_in_sight_first() {
+    let out_of_sight = |id| {
+        let mut away = window(id, "QQ.exe");
+        away.minimized = true;
+        away
+    };
+    for (windows, reached) in [
+        (vec![window(1, "Notepad.exe"), out_of_sight(2)], 2),
+        (vec![window(3, "QQ.exe"), out_of_sight(2)], 3),
+    ] {
+        let mut rig = quiet_rig();
+        rig.system.windows.set_windows(windows);
+        rig.there(&[notice(1, QQ, START, &["小林", "一"])]);
+        let id = first_id(&rig);
+        rig.act(&Act::Open("qq".into(), id));
+        assert!(rig.system.apps.launched().is_empty());
+        let front = ready(rig.system.windows.front(Caller::default(), ()));
+        let front = front.ok().flatten().expect("a window");
+        assert_eq!((front.id, front.minimized), (reached, false));
+    }
 }
 
 #[test]

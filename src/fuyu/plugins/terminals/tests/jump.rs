@@ -312,6 +312,27 @@ fn a_mac_terminal_tab_and_tmux_pane_are_selected() {
 }
 
 #[test]
+fn a_mac_terminal_out_of_sight_is_reached_and_one_in_sight_goes_first() {
+    let asked = with_host(goto("claudeCode", "s", "/Users/me/app", "Fix it"), &[100, 90], &[]);
+    let seen = |windows: Vec<fuyu_system_desktop::windows::Window>| {
+        let world = World::new("macos");
+        world.shows(windows);
+        world.runs(&[(100, "claude"), (90, "zsh"), (40, "Terminal")]);
+        let landed = world.jump(asked.clone());
+        assert_eq!((landed.reach, landed.app.as_str()), (Reach::Window, "Terminal"));
+        world.done()
+    };
+    let news = window(1, 9, "chrome", "news");
+    let mut away = window(2, 40, "terminal", "");
+    away.minimized = true;
+    assert_eq!(seen(vec![news.clone(), away.clone()]), ["focus 2"]);
+    let near = window(3, 40, "terminal", "");
+    assert_eq!(seen(vec![news.clone(), near.clone(), away.clone()]), ["focus 3"]);
+    away.title = "Fix it".to_string();
+    assert_eq!(seen(vec![news, near, away]), ["focus 2"]);
+}
+
+#[test]
 fn a_session_counts_as_seen_when_its_window_is_in_front() {
     let world = World::windows();
     world.shows([window(1, 50, "cmd", "cmd"), window(2, 40, "code", "x")]);

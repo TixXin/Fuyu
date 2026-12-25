@@ -315,3 +315,16 @@ fn programs_with_sound_are_sorted_into_players_and_others() {
     assert!(!found.unclear);
     assert!(sort_out(&[sounding("game.exe", 8, true)], &windows, &[]).unclear);
 }
+
+#[test]
+fn windows_out_of_sight_do_not_take_the_songs_place_and_still_name_it() {
+    let heard = [sounding("xtMusic.exe", 7, true)];
+    let mut away = window("xtMusic.exe", 7, "");
+    away.minimized = true;
+    let near = window("xtMusic.exe", 7, "雨伞 - 纸船乐队 - 飞牛音乐");
+    let found = sort_out(&heard, &[near, away.clone(), window("xtMusic.exe", 7, "")], &[]);
+    assert_eq!(found.players[0].window, "雨伞 - 纸船乐队 - 飞牛音乐");
+    away.title = "灯塔 - 纸船乐队 - 飞牛音乐".to_owned();
+    let found = sort_out(&heard, &[away], &[]);
+    assert_eq!(found.players[0].window, "灯塔 - 纸船乐队 - 飞牛音乐");
+}

@@ -1,15 +1,119 @@
+use std::{collections::HashMap, process::Command};
+
 use app_system_base::Code;
+use fuyu_system_desktop::windows::{Bounds, Window};
 
 use super::{
-    Desk, System,
-    forward::{Reach, bring_forward},
+    Desk, System, bundle_to_reopen,
+    forward::{Reach, bring_forward, may_reopen},
+    has_a_dock_icon, on_screen,
+    sight::{Found, Known, in_order, out_of_sight},
 };
+
+const ORDINARY: u32 = 7;
+const HELPER: u32 = 8;
+
+fn window(id: u64, pid: u32, width: i32, height: i32) -> Window {
+    Window {
+        id,
+        title: String::new(),
+        app: None,
+        pid,
+        bounds: Bounds {
+            x: 40,
+            y: 60,
+            width,
+            height,
+        },
+        minimized: false,
+        maximized: false,
+    }
+}
+
+fn found(window: Window) -> Found {
+    Found {
+        window,
+        layer: 0,
+        alpha: 1.0,
+    }
+}
+
+fn ids(windows: &[Window]) -> Vec<u64> {
+    windows.iter().map(|window| window.id).collect()
+}
+
+fn everything() -> Vec<Found> {
+    let ordinary = |id, width, height| found(window(id, ORDINARY, width, height));
+    let mut transparent = ordinary(5, 800, 600);
+    transparent.alpha = 0.0;
+    let mut floating = ordinary(6, 800, 600);
+    floating.layer = 25;
+    let mut unplaced = ordinary(8, 500, 500);
+    unplaced.window.bounds.x = 0;
+    vec![
+        ordinary(2, 800, 600),
+        ordinary(1, 800, 600),
+        ordinary(3, 800, 600),
+        ordinary(4, 2560, 30),
+        transparent,
+        floating,
+        found(window(7, HELPER, 800, 600)),
+        unplaced,
+        ordinary(9, 64, 64),
+        ordinary(10, 30, 900),
+        ordinary(11, 500, 500),
+    ]
+}
+
+#[test]
+fn windows_out_of_sight_follow_those_in_sight_and_helpers_stay_out() {
+    let seen = vec![window(1, ORDINARY, 800, 600)];
+    let unseen = out_of_sight(&seen, everything(), |pid| pid == ORDINARY);
+    assert_eq!(ids(&unseen), [2, 3, 11]);
+    let all = in_order(seen, unseen, |_| HashMap::new());
+    assert_eq!(ids(&all), [1, 2, 3, 11]);
+    assert!(all.iter().all(|window| !window.minimized));
+}
+
+#[test]
+fn what_accessibility_knows_goes_ahead_and_says_which_is_minimized() {
+    let seen = vec![window(1, ORDINARY, 800, 600)];
+    let unseen = vec![
+        window(2, ORDINARY, 800, 600),
+        window(3, ORDINARY, 800, 600),
+        window(4, ORDINARY, 800, 600),
+    ];
+    let mut asked = Vec::new();
+    let all = in_order(seen, unseen, |pid| {
+        asked.push(pid);
+        let known = |title: &str, minimized| Known {
+            title: Some(title.to_owned()),
+            minimized,
+        };
+        HashMap::from([
+            (1, known("front", false)),
+            (3, known("hidden", false)),
+            (4, known("put away", true)),
+        ])
+    });
+    assert_eq!(asked, [ORDINARY]);
+    assert_eq!(ids(&all), [1, 3, 4, 2]);
+    let told: Vec<(&str, bool)> = all
+        .iter()
+        .map(|window| (window.title.as_str(), window.minimized))
+        .collect();
+    assert_eq!(
+        told,
+        [("front", false), ("hidden", false), ("put away", true), ("", false)]
+    );
+}
 
 #[derive(Default)]
 struct Fake {
     trusted: bool,
     exposed: Option<bool>,
     activates: bool,
+    reopens: bool,
     did: Vec<&'static str>,
 }
 
@@ -27,6 +131,11 @@ impl Reach for Fake {
         self.did.push("activate");
         self.activates
     }
+
+    fn reopen(&mut self) -> bool {
+        self.did.push("reopen");
+        self.reopens
+    }
 }
 
 #[test]
@@ -35,10 +144,17 @@ fn without_accessibility_the_program_still_comes_forward() {
         activates: true,
         ..Fake::default()
     };
-    bring_forward(&mut fake).unwrap();
+    bring_forward(true, &mut fake).unwrap();
     assert_eq!(fake.did, ["activate"]);
 
-    let error = bring_forward(&mut Fake::default()).unwrap_err();
+    let mut away = Fake {
+        activates: true,
+        ..Fake::default()
+    };
+    bring_forward(false, &mut away).unwrap();
+    assert_eq!(away.did, ["activate", "reopen"]);
+
+    let error = bring_forward(true, &mut Fake::default()).unwrap_err();
     assert_eq!(error.code, Code::OsPermission);
 }
 
@@ -49,15 +165,19 @@ fn a_window_that_is_not_exposed_is_reached_through_its_program() {
         activates: true,
         ..Fake::default()
     };
-    let mut unexposed = trusted();
-    bring_forward(&mut unexposed).unwrap();
-    assert_eq!(unexposed.did, ["raise", "activate"]);
+    let mut near = trusted();
+    bring_forward(true, &mut near).unwrap();
+    assert_eq!(near.did, ["raise", "activate"]);
+
+    let mut away = trusted();
+    bring_forward(false, &mut away).unwrap();
+    assert_eq!(away.did, ["raise", "activate", "reopen"]);
 
     let mut exposed = Fake {
         exposed: Some(true),
         ..trusted()
     };
-    bring_forward(&mut exposed).unwrap();
+    bring_forward(false, &mut exposed).unwrap();
     assert_eq!(exposed.did, ["raise", "activate"]);
 
     let mut refused = Fake {
@@ -65,9 +185,37 @@ fn a_window_that_is_not_exposed_is_reached_through_its_program() {
         ..Fake::default()
     };
     assert_eq!(
-        bring_forward(&mut refused).unwrap_err().code,
+        bring_forward(false, &mut refused).unwrap_err().code,
         Code::Failed
     );
+}
+
+#[test]
+fn only_the_single_running_copy_of_an_app_is_asked_to_show_itself() {
+    assert!(may_reopen("/Applications/Ghostty.app", 1));
+    assert!(may_reopen("/Applications/Utilities/Terminal.APP/", 1));
+    assert!(!may_reopen("/Applications/Ghostty.app", 2));
+    assert!(!may_reopen("/Applications/Ghostty.app", 0));
+    assert!(!may_reopen("/opt/homebrew/bin/alacritty", 1));
+}
+
+#[test]
+fn a_running_app_tells_where_it_is_and_that_it_has_a_dock_icon() {
+    let found = Command::new("/usr/bin/pgrep")
+        .args(["-x", "Finder"])
+        .output()
+        .unwrap();
+    let Some(finder) = String::from_utf8_lossy(&found.stdout)
+        .lines()
+        .next()
+        .and_then(|pid| pid.parse().ok())
+    else {
+        return;
+    };
+    assert!(has_a_dock_icon(finder));
+    assert!(bundle_to_reopen(finder).is_some_and(|path| path.ends_with("/Finder.app")));
+    assert!(!has_a_dock_icon(std::process::id()));
+    assert_eq!(bundle_to_reopen(std::process::id()), None);
 }
 
 #[test]
@@ -88,7 +236,8 @@ fn focusing_window_zero_is_gone() {
 #[test]
 #[ignore = "reads live macOS window list"]
 fn windows_on_screen_can_be_listed() {
+    assert!(on_screen().iter().all(|w| !w.minimized && !w.maximized));
     let windows = System.list().unwrap();
-    assert!(windows.iter().all(|w| !w.minimized && !w.maximized));
-    let _ = System.front();
+    assert!(windows.iter().all(|w| !w.maximized));
+    assert!(System.front().is_none_or(|w| !w.minimized));
 }
