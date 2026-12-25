@@ -16,7 +16,7 @@ use super::{
     resize,
     geometry::{
         cursor_near_island, cursor_near_stage, cursor_on_island, gaze_cursor_point, island_rect,
-        hover_inside, passthrough_sleep_duration, should_ignore_cursor, sliding, stage_point, DimWakeTracker, IslandOnScreen,
+        hover_inside, passthrough_sleep_duration, should_ignore_cursor, slide_target, stage_point, DimWakeTracker, IslandOnScreen,
     },
     state::{mutate_window_state, read_window_state, IslandMode, IslandWindowState},
     ISLAND_DIM_WAKE_EVENT,
@@ -105,7 +105,11 @@ pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u
                 let stage = pointer.map(|p| (p.left, p.top, p.width, p.height));
                 edge_hover.poll(state, hovered, stage, raw_cursor) || resize::is_resizing()
             };
-            let should_ignore = drag_passthrough || should_ignore_cursor(state, raw_inside, is_on_banner);
+            let slide = slide_target();
+            let sliding = slide.is_some();
+            let landing = slide.zip(pointer).map(|((x, y), p)| (f64::from(x), f64::from(y), p.width, p.height));
+            let takes_press = raw_inside || edge_hover.catches_press(landing, state, raw_cursor);
+            let should_ignore = drag_passthrough || should_ignore_cursor(state, takes_press, is_on_banner);
 
             if should_ignore != ignoring_cursor
                 && window.set_ignore_cursor_events(should_ignore).is_ok()
@@ -113,7 +117,6 @@ pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u
                 ignoring_cursor = should_ignore;
             }
 
-            let sliding = sliding();
             emit_hover(&window, (hover.inside(is_inside, sliding && !edge_hover.parked(), is_near_island), hover.on_banner(is_on_banner, sliding)));
 
             let held = resize::is_resizing();

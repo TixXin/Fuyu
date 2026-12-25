@@ -113,7 +113,7 @@ const choose = (messageBarContent: string) => store({ messageBarContent });
 const text = () => $(".island__collapsed .island-message-preview");
 const icons = () => [...(bar()?.querySelectorAll(".message-bar-icons .message-brand-icon") ?? [])].map((image) => /message-brand-icon--(\w+)/.exec(image.className)?.[1]).join();
 
-const pointer = (type: string, x: number) => icon()!.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: x, clientY: 10 }));
+const pointer = (type: string, x: number) => icon()!.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: x, clientY: 10, screenX: x, screenY: 10 }));
 const wheel = (target: HTMLElement) => target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -120 }));
 
 async function checkIconHandles() {

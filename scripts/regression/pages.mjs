@@ -119,6 +119,7 @@ export const PAGES = [
   "agent/ssh-tunnel.html",
   "island/tucked-hover.html",
   "island/auto-tuck.html",
+  "island/listed-app.html",
   "island/native-layout-catch-up.html",
   "island/notch-recenter.html",
   "island/island-hover-preview.html",
