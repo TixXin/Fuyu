@@ -7,8 +7,8 @@ use objc2::{
     runtime::{AnyObject, NSObjectProtocol, ProtocolObject},
 };
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSApplicationDidChangeScreenParametersNotification, NSApplicationWillTerminateNotification, NSEvent,
-    NSEventMask, NSEventType, NSWorkspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, NSWorkspaceActiveSpaceDidChangeNotification,
+    NSApplication, NSApplicationActivationPolicy, NSApplicationDidBecomeActiveNotification, NSApplicationDidChangeScreenParametersNotification,
+    NSApplicationDidResignActiveNotification, NSApplicationWillTerminateNotification, NSEvent, NSEventMask, NSEventType, NSNormalWindowLevel, NSWorkspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, NSWorkspaceActiveSpaceDidChangeNotification,
     NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidWakeNotification, NSWorkspaceWillPowerOffNotification,
 };
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName, NSPoint};
@@ -125,6 +125,16 @@ pub struct Signals {
     _watches: Vec<Watch>,
 }
 
+fn came_to_the_front(marker: MainThreadMarker) {
+    let key = NSApplication::sharedApplication(marker).keyWindow();
+    let by = match key.map(|window| window.level()) {
+        None => "no window",
+        Some(level) if level == NSNormalWindowLevel => "a plain window",
+        Some(_) => "the island or a panel",
+    };
+    log::info!("in front now, the keyboard is with {by}");
+}
+
 impl Signals {
     pub fn listen(told: Told) -> std::io::Result<Self> {
         let marker = MainThreadMarker::new().ok_or_else(|| std::io::Error::other("not on the main thread"))?;
@@ -138,6 +148,8 @@ impl Signals {
         let space_told = Rc::clone(&told);
         let watches = unsafe {
             vec![
+                Watch::on(&usual, NSApplicationDidBecomeActiveNotification, None, move || came_to_the_front(marker)),
+                Watch::on(&usual, NSApplicationDidResignActiveNotification, None, || log::info!("no longer in front")),
                 watch(&usual, NSApplicationDidChangeScreenParametersNotification, Moment::ScreensChanged),
                 watch(&usual, NSApplicationWillTerminateNotification, Moment::SessionOver),
                 watch(&shared, NSWorkspaceDidWakeNotification, Moment::Resumed),
