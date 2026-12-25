@@ -64,12 +64,12 @@ impl Fence {
         if self.is_own(place) || (!self.given.as_os_str().is_empty() && place.starts_with(&self.given)) {
             return true;
         }
-        let Ok(own) = os::identity(&self.data) else {
-            return false;
-        };
-        place
-            .ancestors()
-            .any(|part| os::identity(part).is_ok_and(|seen| seen == own))
+        cfg!(target_os = "macos")
+            && os::identity(&self.data).is_ok_and(|own| {
+                place
+                    .ancestors()
+                    .any(|part| os::identity(part).is_ok_and(|seen| seen == own))
+            })
     }
 
     pub fn pass(&self, place: &Path, wish: Wish) -> Result<PathBuf, u32> {
