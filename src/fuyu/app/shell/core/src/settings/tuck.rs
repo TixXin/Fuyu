@@ -25,6 +25,7 @@ pub enum Touched {
 #[serde(default)]
 pub struct TuckSettings {
     pub idle_seconds: f64,
+    pub waits: bool,
     pub retracts: bool,
     pub retract_delay_ms: f64,
     pub shows_messages: bool,
@@ -39,6 +40,7 @@ impl Default for TuckSettings {
     fn default() -> Self {
         Self {
             idle_seconds: 120.0,
+            waits: true,
             retracts: true,
             retract_delay_ms: 500.0,
             shows_messages: true,
@@ -109,6 +111,10 @@ impl TuckSettings {
 
     pub fn back_after_idle(&self) -> Option<f64> {
         self.retracts.then_some(self.retract_delay_ms)
+    }
+
+    pub fn waits_for(&self, busy: bool) -> bool {
+        self.waits && busy
     }
 }
 
@@ -183,5 +189,23 @@ mod tests {
             ..usual
         };
         assert_eq!(far.cleaned().touch_delay_ms, 1_000.0);
+    }
+
+    #[test]
+    fn it_waits_for_busy_plugins_by_default_and_reads_an_older_file_the_same_way() {
+        let usual = TuckSettings::default();
+        assert!(usual.waits);
+        assert!(usual.waits_for(true) && !usual.waits_for(false));
+        let ignores = TuckSettings {
+            waits: false,
+            ..usual
+        };
+        assert!(!ignores.waits_for(true));
+        let older: TuckSettings =
+            serde_json::from_str(r#"{ "idle_seconds": 30.0 }"#).expect("an older file");
+        assert!(older.waits && older.idle_seconds == 30.0);
+        let switched_off: TuckSettings =
+            serde_json::from_str(r#"{ "waits": false }"#).expect("saved off");
+        assert!(!switched_off.waits);
     }
 }

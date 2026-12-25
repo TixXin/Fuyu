@@ -62,6 +62,7 @@ pub struct Desk {
     outlet: Outlet,
     pulled: Option<Pulled>,
     stays: Stays,
+    busy: BTreeSet<String>,
 }
 
 impl Desk {
@@ -76,6 +77,7 @@ impl Desk {
             outlet: Outlet::default(),
             pulled: None,
             stays: Stays::default(),
+            busy: BTreeSet::new(),
         }
     }
 
@@ -223,6 +225,18 @@ impl Desk {
         self.stays.holds(now)
     }
 
+    pub fn set_busy(&mut self, plugin: &str, on: bool) {
+        if on {
+            self.busy.insert(plugin.to_owned());
+        } else {
+            self.busy.remove(plugin);
+        }
+    }
+
+    pub fn is_busy(&self) -> bool {
+        !self.busy.is_empty()
+    }
+
     pub fn idle_tucked(&mut self, now: f64) {
         self.stays.idle_tucked(now);
     }
@@ -349,6 +363,7 @@ impl Desk {
     pub fn plugin_stopped(&mut self, plugin: &str, now: f64) -> Vec<Told> {
         self.pulled.take_if(|pulled| pulled.plugin == plugin);
         self.stays.let_go(plugin, now);
+        self.busy.remove(plugin);
         let told = self.banners.clear(plugin, &self.wishes.order, now);
         self.outlet.heard(&told);
         told
@@ -376,9 +391,7 @@ impl Desk {
     }
 
     pub fn asked_for(&mut self, plugin: &str, id: &str, now: f64) -> Vec<Told> {
-        let told = self
-            .banners
-            .ask_for(plugin, id, &self.wishes.order, now);
+        let told = self.banners.ask_for(plugin, id, &self.wishes.order, now);
         self.outlet.heard(&told);
         if self.is_quiet() {
             self.outlet.used_up(plugin, id);

@@ -40,6 +40,17 @@ pub const PARTS: &[Part] = &[
             .when(|now| now.scenes.when() == When::Idle)
             .item(),
             row(
+                "tuck.waits",
+                ("插件有事时先不收", "Stay out while plugins are busy"),
+                Kind::Toggle,
+            )
+            .help(
+                "比如正在放歌、有进行中的待办。每个插件自己的设置里能单独关",
+                "Such as a song playing or a to-do in progress. Each plugin has its own switch",
+            )
+            .when(|now| now.scenes.when() == When::Idle)
+            .item(),
+            row(
                 "scenes.tucks_in",
                 ("在这些时候收起", "Tuck at these times"),
                 Kind::Many(&[

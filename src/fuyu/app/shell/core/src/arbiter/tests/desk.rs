@@ -365,3 +365,22 @@ fn the_nine_combinations_of_banner_kind_and_room_follow_the_table() {
     assert_eq!(shifting.banners().count("a"), 0);
     assert_eq!(shifting.banners().count("c"), 0);
 }
+
+#[test]
+fn busy_plugins_are_remembered_without_a_time_limit_through_quiet_and_until_they_stop() {
+    let mut desk = desk();
+    assert!(!desk.is_busy());
+    desk.set_quiet(true, 0.0);
+    desk.set_busy("music", true);
+    assert!(desk.is_busy());
+    desk.set_quiet(false, 600_000.0);
+    desk.tick(600_000.0);
+    assert!(desk.is_busy());
+    desk.set_busy("todo", true);
+    desk.set_busy("music", false);
+    assert!(desk.is_busy());
+    desk.plugin_stopped("other", 600_100.0);
+    assert!(desk.is_busy());
+    desk.plugin_stopped("todo", 600_200.0);
+    assert!(!desk.is_busy());
+}

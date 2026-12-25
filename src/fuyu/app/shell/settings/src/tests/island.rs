@@ -198,6 +198,17 @@ fn a_row_that_has_no_effect_now_is_not_there() {
 }
 
 #[test]
+fn the_busy_wait_switch_appears_only_for_idle_tucking() {
+    let mut settings = IslandSettings::default();
+    assert!(field(&settings, "tuck.waits").is_none());
+    put(&mut settings, "scenes.when", text("idle"));
+    let waits = field(&settings, "tuck.waits").expect("shown when idle");
+    assert_eq!(waits.control.value(), Some(Value::Flag(true)));
+    put(&mut settings, "tuck.waits", Value::Flag(false));
+    assert!(!settings.tuck.waits);
+}
+
+#[test]
 fn a_key_nobody_knows_and_a_value_of_another_kind_change_nothing() {
     let mut settings = IslandSettings::default();
     let known = facts();
