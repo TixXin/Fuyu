@@ -236,7 +236,7 @@ impl Lane {
             }
             GONE | OVERSIZE => {
                 let gone = if frame.op == OVERSIZE {
-                    Gone::new(Why::Oversize, "the answer is too large for the pipe")
+                    Gone::new(Why::Oversize, frame.oversize("one part of its answer"))
                 } else {
                     serde_json::from_slice(&frame.bytes)
                         .unwrap_or_else(|error| Gone::new(Why::Code, error.to_string()))

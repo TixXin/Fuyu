@@ -138,12 +138,8 @@ async fn run() -> Result<()> {
             }
             STOP => stop(&up, guests.remove(&copy), copy),
             OVERSIZE => {
-                refuse(
-                    &up,
-                    copy,
-                    Why::Oversize,
-                    "the batch for the plugin is too large",
-                );
+                let detail = frame.oversize("what it was given in one turn");
+                refuse(&up, copy, Why::Oversize, &detail);
                 stop(&up, guests.remove(&copy), copy);
             }
             _ => {}

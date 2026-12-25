@@ -53,11 +53,19 @@ impl Frame {
             if skipped < u64::from(size) {
                 return Err(std::io::ErrorKind::UnexpectedEof.into());
             }
-            return Ok(Self::new(OVERSIZE, copy, Vec::new()));
+            return Ok(Self::new(OVERSIZE, copy, size.to_le_bytes().to_vec()));
         }
         let mut bytes = vec![0_u8; size as usize];
         input.read_exact(&mut bytes)?;
         Ok(Self::new(head[0], copy, bytes))
+    }
+
+    pub fn oversize(&self, what: &str) -> String {
+        let size = self
+            .bytes
+            .first_chunk()
+            .map_or(0, |size| u32::from_le_bytes(*size));
+        format!("{what} has {size} bytes, the limit is {LIMIT}")
     }
 }
 
@@ -80,9 +88,11 @@ mod tests {
             Frame::read(&mut input).unwrap(),
             Frame::new(TURN, 7, b"[1]".to_vec())
         );
+        let large = Frame::read(&mut input).unwrap();
+        assert_eq!((large.op, large.copy), (OVERSIZE, 8));
         assert_eq!(
-            Frame::read(&mut input).unwrap(),
-            Frame::new(OVERSIZE, 8, Vec::new())
+            large.oversize("it"),
+            "it has 4194309 bytes, the limit is 4194304"
         );
         assert_eq!(
             Frame::read(&mut input).unwrap(),

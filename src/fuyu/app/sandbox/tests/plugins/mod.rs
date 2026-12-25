@@ -279,3 +279,53 @@ pub fn sleeps_between(first: &str, second: &str) -> String {
         second.len()
     )
 }
+
+pub fn gives_large(count: u32, each: u32) -> String {
+    let mut marks = String::from("(i32.store8 (i32.const 2048) (i32.const 91))");
+    for number in 0..count {
+        let first = 2049 + number * (each + 1);
+        let after = if number + 1 == count { 93 } else { 44 };
+        for (at, letter) in [(first, 34), (first + each - 1, 34), (first + each, after)] {
+            marks += &format!("(i32.store8 (i32.const {at}) (i32.const {letter}))");
+        }
+    }
+    let length = 1 + count * (each + 1);
+    format!(
+        r#"(module
+  (memory (export "memory") {pages})
+  (func (export "fuyu_buffer") (param i32) (result i32) (i32.const 1024))
+  (func (export "fuyu_turn") (param i32) (result i64)
+    (memory.fill (i32.const 2048) (i32.const 120) (i32.const {length}))
+    {marks}
+    (i64.or (i64.shl (i64.const 2048) (i64.const 32)) (i64.const {length}))))"#,
+        pages = length / 65_536 + 2
+    )
+}
+
+pub const GIVES_BLANKS: &str = r#"(module
+  (memory (export "memory") 8)
+  (func (export "fuyu_buffer") (param i32) (result i32) (i32.const 1024))
+  (func (export "fuyu_turn") (param i32) (result i64)
+    (memory.fill (i32.const 2048) (i32.const 32) (i32.const 300000))
+    (i32.store8 (i32.const 2048) (i32.const 91))
+    (i32.store8 (i32.const 302047) (i32.const 93))
+    (i64.or (i64.shl (i64.const 2048) (i64.const 32)) (i64.const 300000))))"#;
+
+pub fn gives_many(count: u32) -> String {
+    format!(
+        r#"(module
+  (memory (export "memory") 8)
+  (func (export "fuyu_buffer") (param i32) (result i32) (i32.const 1024))
+  (func (export "fuyu_turn") (param i32) (result i64) (local $left i32)
+    (i32.store8 (i32.const 2048) (i32.const 91))
+    (local.set $left (i32.const {count}))
+    (loop $again
+      (local.set $left (i32.sub (local.get $left) (i32.const 1)))
+      (i32.store16 (i32.add (i32.const 2049) (i32.mul (local.get $left) (i32.const 2))) (i32.const 0x2c30))
+      (br_if $again (local.get $left)))
+    (i32.store8 (i32.const {last}) (i32.const 93))
+    (i64.or (i64.shl (i64.const 2048) (i64.const 32)) (i64.const {length}))))"#,
+        last = 2048 + 2 * count,
+        length = 2 * count + 1
+    )
+}

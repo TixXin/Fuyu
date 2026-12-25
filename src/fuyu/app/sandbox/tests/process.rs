@@ -67,6 +67,7 @@ struct Bench {
     sandbox: Sandbox,
     folder: tempfile::TempDir,
     files: AtomicU32,
+    memory_mb: u32,
 }
 
 impl Bench {
@@ -82,6 +83,14 @@ impl Bench {
             sandbox: Sandbox::new(options),
             folder,
             files: AtomicU32::new(0),
+            memory_mb: 8,
+        }
+    }
+
+    fn roomy() -> Self {
+        Self {
+            memory_mb: 64,
+            ..Self::new()
         }
     }
 
@@ -106,7 +115,7 @@ impl Bench {
             plugin: plugin.into(),
             code: path,
             data,
-            memory_mb: 8,
+            memory_mb: self.memory_mb,
             official,
             tape,
         };
@@ -212,6 +221,40 @@ async fn many_small_answers_come_in_pieces() {
         }
     }
     assert_eq!(messages, 6);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_turn_gives_back_16_megabytes_and_65536_messages_at_most() {
+    const EACH: u32 = 3_500_000;
+    let bench = Bench::roomy();
+    let mut four = bench.run("@t/four", &plugins::gives_large(4, EACH)).await;
+    four.copy.turn(1, b"[]".to_vec());
+    for left in (0..4).rev() {
+        let Heard::Answer(bytes, last) = four.next().await else {
+            panic!("it fell")
+        };
+        assert_eq!((bytes.len(), last), (EACH as usize + 2, left == 0));
+    }
+    let mut five = bench.run("@t/five", &plugins::gives_large(5, EACH)).await;
+    let Heard::Ended(Ending::Fault { fault, detail }) = five.ask("[]").await else {
+        panic!("17.5 MB were taken")
+    };
+    assert_eq!(fault, Fault::Oversize);
+    assert!(detail.contains("17500006") && detail.contains("16777216"), "{detail}");
+
+    let mut most = bench.run("@t/most", &plugins::gives_many(65_536)).await;
+    let Heard::Answer(bytes, true) = most.ask("[]").await else {
+        panic!("it fell")
+    };
+    assert_eq!(bytes.iter().filter(|byte| **byte == b'0').count(), 65_536);
+    let mut blank = bench.run("@t/blank", plugins::GIVES_BLANKS).await;
+    assert_eq!(blank.ask("[]").await, answer("[]"));
+    let mut more = bench.run("@t/more", &plugins::gives_many(65_537)).await;
+    let Heard::Ended(Ending::Fault { fault, detail }) = more.ask("[]").await else {
+        panic!("65537 messages were taken")
+    };
+    assert_eq!(fault, Fault::Oversize);
+    assert!(detail.contains("65536"), "{detail}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

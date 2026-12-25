@@ -1,6 +1,9 @@
 use std::{path::PathBuf, sync::Arc};
 
-use serde::{Deserialize, Serialize};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{Error as _, SeqAccess, Visitor},
+};
 use serde_json::value::RawValue;
 use wasmi::{
     Config, Engine, Error, ExternType, Linker, Memory, Module, Store, StoreLimits,
@@ -19,6 +22,8 @@ pub const FUEL_EACH: u64 = 1_000_000_000;
 const CODE_LIMIT: u64 = 64 << 20;
 const TABLES: usize = 8;
 const TABLE_ELEMENTS: usize = 100_000;
+const TURN_LIMIT: usize = 16 << 20;
+const TURN_MESSAGES: usize = 65_536;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Load {
@@ -117,27 +122,83 @@ fn link(engine: &Engine, module: &Module) -> Result<Linker<State>, Gone> {
     Ok(linker)
 }
 
-fn split(answer: &[u8]) -> Result<Vec<Vec<u8>>, Gone> {
-    let messages: Vec<&RawValue> = serde_json::from_slice(answer)
-        .map_err(|error| Gone::new(Why::Code, format!("bad messages: {error}")))?;
-    let mut pieces: Vec<Vec<u8>> = Vec::new();
-    for text in messages.iter().map(|message| message.get().as_bytes()) {
+#[derive(Default)]
+struct Pieces {
+    done: Vec<Vec<u8>>,
+    messages: usize,
+    oversize: Option<String>,
+}
+
+impl Pieces {
+    fn add(&mut self, text: &[u8]) -> Result<(), String> {
+        self.messages += 1;
+        if self.messages > TURN_MESSAGES {
+            return Err(format!(
+                "it gave more than {TURN_MESSAGES} messages in one turn"
+            ));
+        }
         if text.len() + 2 > LIMIT {
-            let detail = format!("one message has {} bytes, the limit is {LIMIT}", text.len());
-            return Err(Gone::new(Why::Oversize, detail));
+            return Err(format!(
+                "one message has {} bytes, the limit is {LIMIT}",
+                text.len()
+            ));
         }
-        match pieces.last_mut() {
+        match self.done.last_mut() {
             Some(piece) if piece.len() + text.len() + 2 <= LIMIT => piece.push(b','),
-            _ => pieces.push(vec![b'[']),
+            _ => self.done.push(vec![b'[']),
         }
-        if let Some(piece) = pieces.last_mut() {
+        if let Some(piece) = self.done.last_mut() {
             piece.extend_from_slice(text);
         }
+        Ok(())
     }
-    for piece in &mut pieces {
+}
+
+impl<'de> Visitor<'de> for &mut Pieces {
+    type Value = ();
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a list of messages")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut messages: A) -> Result<(), A::Error> {
+        while let Some(message) = messages.next_element::<&RawValue>()? {
+            if let Err(why) = self.add(message.get().as_bytes()) {
+                self.oversize = Some(why);
+                return Err(A::Error::custom("too large"));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn split(answer: &[u8]) -> Result<Vec<Vec<u8>>, Gone> {
+    let mut pieces = Pieces::default();
+    let mut input = serde_json::Deserializer::from_slice(answer);
+    let read = input
+        .deserialize_seq(&mut pieces)
+        .and_then(|()| input.end());
+    if let Some(why) = pieces.oversize {
+        return Err(Gone::new(Why::Oversize, why));
+    }
+    read.map_err(|error| Gone::new(Why::Code, format!("bad messages: {error}")))?;
+    if pieces.done.is_empty() {
+        pieces.done.push(vec![b'[']);
+    }
+    for piece in &mut pieces.done {
         piece.push(b']');
     }
-    Ok(pieces)
+    Ok(pieces.done)
+}
+
+fn cut(answer: Vec<u8>) -> Result<Vec<Vec<u8>>, Gone> {
+    if answer.len() <= 2 * TURN_MESSAGES {
+        return Ok(vec![answer]);
+    }
+    match split(&answer) {
+        Err(gone) if gone.why == Why::Code && answer.len() <= LIMIT => Ok(vec![answer]),
+        cut => cut,
+    }
 }
 
 impl Machine {
@@ -210,13 +271,7 @@ impl Machine {
     }
 
     pub fn turn(&mut self, messages: u32, input: &[u8]) -> Result<Vec<Vec<u8>>, Gone> {
-        self.run(messages, input).and_then(|answer| {
-            if answer.len() <= LIMIT {
-                Ok(vec![answer])
-            } else {
-                split(&answer)
-            }
-        })
+        self.run(messages, input).and_then(cut)
     }
 
     pub fn tape(&mut self) -> &mut Tape {
@@ -240,6 +295,10 @@ impl Machine {
             .map_err(|_| Gone::new(Why::Code, "the plugin gave a buffer outside its memory"))?;
         let packed = calls.turn.call(&mut self.store, length).map_err(trap)?;
         let (at, length) = ((packed >> 32) as usize, (packed & 0xffff_ffff) as usize);
+        if length > TURN_LIMIT {
+            let detail = format!("it gave {length} bytes in one turn, the limit is {TURN_LIMIT}");
+            return Err(Gone::new(Why::Oversize, detail));
+        }
         calls
             .memory
             .data(&self.store)
