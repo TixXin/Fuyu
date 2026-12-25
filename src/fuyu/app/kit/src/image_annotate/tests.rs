@@ -3,7 +3,7 @@ use std::{collections::BTreeSet, rc::Rc, time::Duration};
 use gpui::{AppContext, Entity, Modifiers, MouseButton, Role, TestAppContext, VisualTestContext, point, px};
 
 use super::{cells::cell_size, *};
-use crate::testing::{Log, Seen, show};
+use crate::{testing::{Log, Seen, show}, words::Lang};
 
 struct Blocks;
 
@@ -411,4 +411,48 @@ fn the_system_letters_make_masks_for_chinese_and_latin() {
         let (left, top, right, bottom) = mask.inked().expect("some ink");
         assert!(right - left > 40 && bottom - top > 14, "{text}: {left},{top},{right},{bottom}");
     }
+}
+
+#[gpui::test]
+fn the_keys_written_on_undo_and_redo_are_the_ones_that_work(cx: &mut TestAppContext) {
+    let (view, _, cx) = annotate(cx);
+    let marks = |cx: &mut VisualTestContext| cx.update(|_, cx| view.read(cx).marks().len());
+    cx.press(Role::Button, "矩形 (R)");
+    let shown = cx.need(Role::Image, "正在标注的图片").bounds().unwrap();
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let at = |by: f32| point(px(((shown.x0 + shown.x1) / 2.0 / scale) as f32 + by), px(((shown.y0 + shown.y1) / 2.0 / scale) as f32 + by));
+    cx.simulate_mouse_down(at(0.0), MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(at(20.0), MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(at(20.0), MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(marks(cx), 1);
+    let (undo, redo) = if cfg!(target_os = "macos") { ("⌘Z", "⇧⌘Z") } else { ("Ctrl+Z", "Ctrl+Y") };
+    for (name, keys, left) in [(super::words::undo(Lang::Zh), undo, 0), (super::words::redo(Lang::Zh), redo, 1)] {
+        assert!(name.ends_with(&format!(" ({keys})")), "{name}");
+        let keystroke = crate::shortcut::read(keys).expect("keys");
+        cx.simulate_event(gpui::KeyDownEvent { keystroke, is_held: false, prefer_character_input: false });
+        cx.run_until_parked();
+        assert_eq!(marks(cx), left, "{keys}");
+    }
+    assert_eq!(super::keys::both(), if cfg!(target_os = "macos") { "⌘Z / ⇧⌘Z" } else { "Ctrl+Z / Y" });
+}
+
+#[test]
+fn every_way_to_step_back_and_forth_still_works_and_plain_letters_do_not() {
+    let step = |keys: &'static str| super::keys::step(&gpui::Keystroke::parse(keys).expect("keys"));
+    for keys in ["ctrl-z", "cmd-z"] {
+        assert_eq!(step(keys), Some(Act::Undo), "{keys}");
+    }
+    for keys in ["ctrl-shift-z", "ctrl-y", "ctrl-shift-y", "cmd-shift-z", "cmd-y", "cmd-shift-y"] {
+        assert_eq!(step(keys), Some(Act::Redo), "{keys}");
+    }
+    assert_eq!([step("ctrl-x"), step("cmd-x")], [None, None]);
+    assert_eq!([step("z"), step("shift-z"), step("y")], [None, None, None]);
+}
+
+#[test]
+fn a_key_a_plugin_gives_its_button_is_written_the_way_it_is_pressed() {
+    let written = super::keys::of_button;
+    assert_eq!(written("t"), "T");
+    assert_eq!(written("ctrl-s"), if cfg!(target_os = "macos") { "⌘S" } else { "CTRL-S" });
 }

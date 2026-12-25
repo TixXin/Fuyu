@@ -373,3 +373,12 @@ fn selecting_on_another_screen_drops_the_box_and_its_marks_here(cx: &mut TestApp
     assert_eq!((stage.selection(), stage.marks()), (None, 0));
     assert!(!stage.cx.update(|_, cx| session.read(cx).unsaved()));
 }
+
+#[test]
+fn the_card_of_keys_names_the_ones_that_work() {
+    for lang in [crate::words::Lang::Zh, crate::words::Lang::En] {
+        let rows = super::words::rows(true, lang);
+        let undo = if cfg!(target_os = "macos") { "⌘Z / ⇧⌘Z" } else { "Ctrl+Z / Y" };
+        assert!(rows.iter().any(|(keys, _)| keys == undo), "{rows:?}");
+    }
+}

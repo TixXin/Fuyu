@@ -78,7 +78,7 @@ pub(super) fn card(theme: &Theme, lang: Lang, editing: bool, keyed: &[(String, S
     let rows = words::rows(editing, lang)
         .into_iter()
         .filter(|(keys, _)| !keys.starts_with("R ") || !tools.is_empty())
-        .map(|(keys, what)| (keys.to_owned(), SharedString::from(what)))
+        .map(|(keys, what)| (keys, SharedString::from(what)))
         .chain(keyed.iter().cloned());
     let title = Word::PickShortcuts.text(lang);
     label(theme)

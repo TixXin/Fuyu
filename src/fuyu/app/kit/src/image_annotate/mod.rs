@@ -1,5 +1,6 @@
 mod cells;
 mod editor;
+mod keys;
 mod letters;
 mod mark;
 mod paint;
@@ -28,6 +29,7 @@ pub use letters::{Letters, Mask, system as system_letters};
 pub use mark::{Change, Dot, Fill, Handle, INKS, Kind, Level, Mark, Span, Style, Tool, mark_at};
 pub use paint::{Cut, Picture, compose};
 pub use toolbar::{Act, Extra, toolbar};
+pub(crate) use keys::{both as step_keys, of_button as button_key, step};
 pub(crate) use words::{again as again_prompt, typing as typing_name};
 
 const HANDLE: f32 = 8.0;
@@ -334,10 +336,7 @@ impl ImageAnnotate {
             (false, "enter") => Some(Act::Done),
             (false, "delete" | "backspace") => Some(Act::Delete),
             (false, letter) => Tool::from_letter(letter).filter(|tool| self.editor.tools().contains(tool)).map(Act::Choose),
-            (true, "z") if held.shift => Some(Act::Redo),
-            (true, "z") => Some(Act::Undo),
-            (true, "y") => Some(Act::Redo),
-            _ => None,
+            _ => step(&event.keystroke),
         };
         if let Some(act) = act {
             cx.stop_propagation();

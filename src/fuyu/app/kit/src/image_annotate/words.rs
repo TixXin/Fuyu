@@ -1,4 +1,4 @@
-use super::mark::{Fill, Level, Tool};
+use super::{keys, mark::{Fill, Level, Tool}};
 use crate::words::{Lang, Word};
 
 pub fn tool(tool: Tool, lang: Lang) -> &'static str {
@@ -58,11 +58,11 @@ pub fn delete(lang: Lang) -> &'static str {
 }
 
 pub fn undo(lang: Lang) -> String {
-    with_key(Word::Undo, "Ctrl+Z", lang)
+    with_key(Word::Undo, &keys::undo(), lang)
 }
 
 pub fn redo(lang: Lang) -> String {
-    with_key(Word::MarkRedo, "Ctrl+Y", lang)
+    with_key(Word::MarkRedo, &keys::redo(), lang)
 }
 
 pub fn done(lang: Lang) -> String {

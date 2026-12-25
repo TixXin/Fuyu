@@ -19,7 +19,7 @@ use crate::{
     context_menu::{MenuButton, MenuGroup, MenuItem, MenuSpec},
     control::{Choose, Lettered},
     icon::IconSource,
-    image_annotate::{Act, Cut, Dot, Down, Editor, Extra, Letters, Mark, Picture, Style, Tool, Typing, compose, system_letters, toolbar},
+    image_annotate::{Act, Cut, Dot, Down, Editor, Extra, Letters, Mark, Picture, Style, Tool, Typing, button_key, compose, step, system_letters, toolbar},
     input::{Input, InputSent, InputSpec, SendWhen},
     popup::watch_bounds,
     textarea::{Textarea, TextareaSent, TextareaSpec},
@@ -560,13 +560,7 @@ impl ScreenPick {
         let asks_hints = key == "f1" || key == "?" || event.keystroke.key_char.as_deref() == Some("?") || (key == "/" && held.shift);
         let stroke = if control { format!("ctrl-{key}") } else { key.to_owned() };
         let button = self.spec.buttons.iter().find(|button| button.key.as_ref().is_some_and(|wanted| *wanted == stroke)).map(|button| button.extra.id.clone());
-        let act = match (control, key) {
-            (true, "z") if held.shift => Some(Act::Redo),
-            (true, "z") => Some(Act::Undo),
-            (true, "y") => Some(Act::Redo),
-            _ => None,
-        };
-        if let Some(act) = act {
+        if let Some(act) = step(&event.keystroke) {
             return self.act(act, window, cx);
         }
         if event.is_held {
@@ -649,7 +643,7 @@ impl Render for ScreenPick {
                 }))
                 .child(writing.input.clone())
         });
-        let keyed: Vec<(String, SharedString)> = self.spec.buttons.iter().filter_map(|button| button.key.as_ref().map(|key| (key.to_uppercase(), button.extra.name.clone()))).collect();
+        let keyed: Vec<(String, SharedString)> = self.spec.buttons.iter().filter_map(|button| button.key.as_ref().map(|key| (button_key(key), button.extra.name.clone()))).collect();
         let card = (self.hints && self.pointer.is_some()).then(|| div().absolute().left(theme.space(Size::L)).bottom(theme.space(Size::L)).child(chrome::card(&theme, lang, editing, &keyed, self.editor.tools())));
         let bar = chosen.filter(|_| resting && !self.spec.quick).map(|area| self.bar(&theme, area, cx));
         let lone_notice = self.notice.clone().filter(|_| bar.is_none());
