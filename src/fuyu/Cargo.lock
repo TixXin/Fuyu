@@ -200,6 +200,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ask"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-ai",
+ "fuyu-contracts-capture",
+ "fuyu-contracts-island",
+ "fuyu-contracts-planner",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-capture",
+ "fuyu-system-image",
+ "fuyu-system-input",
+ "fuyu-system-legacy",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

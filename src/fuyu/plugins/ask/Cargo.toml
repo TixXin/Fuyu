@@ -1,0 +1,48 @@
+[package]
+name = "ask"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-ai.workspace = true
+fuyu-contracts-capture.workspace = true
+fuyu-contracts-island.workspace = true
+fuyu-contracts-planner.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-capture.workspace = true
+fuyu-system-image.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-legacy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/ask"
+title = { zh = "快问", en = "Quick ask" }
+summary = { zh = "在岛上随口问 AI、连着追问，也能框选屏幕或从截图带着画面问", en = "Ask AI on the island with follow-ups, or ask about a screenshot or screen selection" }
+icon = "assets/icon.svg"
+categories = ["ai", "productivity"]
+keywords = ["ask", "ai", "chat", "question", "screenshot", "vision", "快问", "问答", "提问", "追问", "截图问"]
+uses = ["ai/v1", "blob/v1", "clipboard/v1", "image/v1", "island/v1", "legacy/v1", "notes/v1", "ocr/v1", "screen-pick/v1", "screenshot.actions/v1", "timer/v1", "todos/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "快问", en = "Quick ask" }, height = 420 },
+]
+commands = [
+  { id = "open", title = { zh = "快问", en = "Quick ask" }, icon = "message-circle-question", key = "Alt+Shift+A", opens_island = true, view = "main" },
+  { id = "selection", title = { zh = "带选中文字快问", en = "Ask about selected text" }, icon = "text-select", takes_selection = true },
+  { id = "screenshot", title = { zh = "框选屏幕问 AI", en = "Ask AI about part of the screen" }, icon = "scan-search" },
+]
+settings = [
+  { key = "keepOpenWhileAsking", kind = "toggle", title = { zh = "回答期间保持岛展开", en = "Keep the island open while answering" }, default = true, help = { zh = "生成回答时鼠标移开也不收起岛，答完后恢复", en = "Do not fold the island when the pointer leaves while an answer is streaming" } },
+  { key = "pasteClipboardOnOpen", kind = "toggle", title = { zh = "打开时带入剪贴板文字", en = "Fill from the clipboard on open" }, default = false, help = { zh = "输入框为空时带入刚复制的文字；标了私密或像密钥的内容不自动带入", en = "When the input is empty, bring in copied text; private items and likely secrets are skipped" } },
+]
