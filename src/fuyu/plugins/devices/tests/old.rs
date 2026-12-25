@@ -234,3 +234,18 @@ fn has_chart(node: &Node) -> bool {
         _ => false,
     }
 }
+
+#[test]
+fn a_switch_the_user_never_changed_is_not_carried() {
+    let legacy = Arc::new(FakeLegacy::default());
+    legacy.put("fuyu-settings", r#"{"deviceAlerts":true}"#);
+    let fake = Fake::<Devices>::new()
+        .manifest(CARGO)
+        .at(NOW)
+        .serve::<PowerV1>(Arc::new(FakePower::default()))
+        .serve::<TimerV1>(Arc::new(FakeTimer::default()))
+        .serve::<LegacyV1>(legacy.clone())
+        .start();
+    assert!(fake.plugin().legacy_done);
+    assert!(legacy.carried().is_empty());
+}

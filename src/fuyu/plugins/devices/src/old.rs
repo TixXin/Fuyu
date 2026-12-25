@@ -46,8 +46,8 @@ pub fn extract_settings(values: &BTreeMap<String, String>) -> (BTreeMap<String, 
     if let Some(raw) = values.get(SETTINGS_KEY).and_then(|text| parse_json(text))
         && let Some(map) = raw.as_object()
     {
-        if let Some(value) = map.get("deviceAlerts").and_then(Value::as_bool) {
-            settings.insert("deviceAlerts".to_owned(), Value::from(value));
+        if map.get("deviceAlerts").and_then(Value::as_bool) == Some(false) {
+            settings.insert("deviceAlerts".to_owned(), Value::from(false));
         }
         if let Some(value) = map.get("peripheralLowBatteryAlert").and_then(Value::as_bool) {
             prefs.low_battery_alert = Some(value);

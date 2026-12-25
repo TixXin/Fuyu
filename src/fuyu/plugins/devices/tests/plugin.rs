@@ -6,9 +6,9 @@ use devices::model::low_battery::PeripheralLowBatteryAlert;
 use devices::view::{alert_banner, low_battery_banner};
 use devices::{ALERT_BANNER, DEVICE_ALERT_MS, Devices, PAGE};
 use fuyu_plugin::api::{Frame, Inbound};
-use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::{Node, Tone, check};
-use fuyu_plugin::{Env, Plugin, Surface};
+use fuyu_plugin::{Env, Plugin, Point, Surface};
 use fuyu_system_base::timer::{FakeTimer, TimerV1};
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_machine::power::{FakePower, PowerV1, Source};
@@ -46,49 +46,6 @@ fn render_in(plugin: &Devices, locale: &str, width: u32, height: u32, dark: bool
     let node = probe.render(&page());
     assert_eq!(check(&node), Ok(()));
     node
-}
-
-fn audit_node(node: &Node) {
-    assert_eq!(check(node), Ok(()));
-    match node {
-        Node::Stack(stack) => {
-            if !stack.on.is_empty() {
-                assert!(!stack.name.is_empty());
-            }
-            for child in &stack.children {
-                audit_node(child);
-            }
-        }
-        Node::Button(button) => {
-            assert!(!button.label.is_empty() || !button.name.is_empty());
-        }
-        Node::Empty(empty) => {
-            assert!(!empty.title.is_empty());
-            if let Some(action) = &empty.action {
-                assert!(!action.label.is_empty() || !action.name.is_empty());
-            }
-        }
-        Node::Chart(chart) => {
-            assert!(!chart.name.is_empty());
-        }
-        Node::Progress(progress) => {
-            assert!(!progress.name.is_empty());
-        }
-        Node::List(list) => {
-            for row in &list.rows {
-                if let Some(lead) = &row.lead {
-                    audit_node(lead);
-                }
-                for item in &row.meta {
-                    audit_node(item);
-                }
-                for item in &row.trail {
-                    audit_node(item);
-                }
-            }
-        }
-        _ => {}
-    }
 }
 
 #[test]
@@ -143,7 +100,7 @@ fn english_locale_renders_alerts_and_page_text() {
     assert!(texts.iter().any(|line| line == "Running on battery"), "{texts:?}");
     assert!(texts.iter().any(|line| line == "Laptop battery details unavailable"), "{texts:?}");
     assert!(texts.iter().any(|line| line == "Peripheral batteries unavailable"), "{texts:?}");
-    audit_node(&fake.render(&page()));
+    fake.audit(&page());
 }
 
 #[test]
@@ -182,7 +139,7 @@ fn page_shows_loading_then_error_and_recovers_on_retry() {
     let failed = fake.texts(&page());
     assert!(failed.iter().any(|line| line.contains("power query timed out")), "{failed:?}");
     assert!(failed.iter().any(|line| line == "重试"), "{failed:?}");
-    audit_node(&fake.render(&page()));
+    fake.audit(&page());
 
     fake.click(&page(), "重试");
     let retry = fake.calls().iter().find(|call| call.service == "power/v1" && call.method == "source").expect("retry call").clone();
@@ -213,8 +170,6 @@ fn narrow_and_wide_frames_pass_checks_in_both_locales() {
     for locale in ["zh-CN", "en"] {
         let narrow = render_in(fake.plugin(), locale, 260, 320, true);
         let wide = render_in(fake.plugin(), locale, 640, 360, false);
-        audit_node(&narrow);
-        audit_node(&wide);
     }
 }
 
@@ -260,4 +215,33 @@ fn alert_and_low_battery_banners_format_every_kind_in_zh_and_en() {
     assert_eq!(low.tone, Tone::Warn);
     assert_eq!(low.ttl_ms, DEVICE_ALERT_MS);
     assert_eq!(low.icon, Some(fuyu_plugin::view::IconSource::Name("battery-low".to_owned())));
+}
+
+#[test]
+fn page_and_alerts_pass_the_shared_checks_with_history_and_without() {
+    for locale in LOCALES {
+        for points in [0_u64, 72] {
+            let power = Arc::new(FakePower::default());
+            let legacy = Arc::new(FakeLegacy::default());
+            let history: Vec<Value> = (0..points)
+                .map(|n| serde_json::json!({ "at": 1_800_000_000_000_u64 - (72 - n) * 1_200_000, "level": 50, "pluggedIn": n % 2 == 0 }))
+                .collect();
+            legacy.put("fuyu-battery-history", &Value::from(history).to_string());
+            let mut fake = Fake::<Devices>::new()
+                .manifest(CARGO)
+                .locale(locale)
+                .at(1_800_000_000_000)
+                .serve::<PowerV1>(power)
+                .serve::<TimerV1>(Arc::new(FakeTimer::default()))
+                .serve::<LegacyV1>(legacy)
+                .start();
+            fake.audit(&page());
+            fake.show(&page());
+            fake.audit(&page());
+            fake.emit(PowerV1::source(), &Source { battery: false });
+            fake.emit(PowerV1::source(), &Source { battery: true });
+            fake.audit(&Surface::new(Point::Banner, ALERT_BANNER));
+            fake.audit(&page());
+        }
+    }
 }
