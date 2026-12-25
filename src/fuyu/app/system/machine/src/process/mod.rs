@@ -17,7 +17,7 @@ use std::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use app_system_base::{
@@ -37,10 +37,17 @@ pub use service::ProcessService;
 
 const WATCH_POLL: Duration = Duration::from_millis(250);
 const RUNS_AT_ONCE: usize = 16;
+const ASK_SHELL_AGAIN: Duration = Duration::from_secs(60);
 
 type Answer<'a, T> = BoxFuture<'a, std::result::Result<T, Failure>>;
-type Login = Arc<Mutex<Option<BTreeMap<String, String>>>>;
+type Env = BTreeMap<String, String>;
+type Login = Arc<Mutex<Option<Told>>>;
 type Stops = Arc<Owned<Arc<AtomicBool>>>;
+
+enum Told {
+    Known(Env),
+    Refused(Error, Instant),
+}
 
 struct Going {
     all: Stops,
@@ -182,14 +189,29 @@ fn path_of(env: &BTreeMap<String, String>) -> Option<&str> {
         .map(|(_, value)| value.as_str())
 }
 
-fn login_env(login: &Login) -> Result<BTreeMap<String, String>> {
-    let mut known = login.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(env) = known.as_ref() {
-        return Ok(env.clone());
+fn login_env(login: &Login) -> Result<Env> {
+    told_by(login, Instant::now, system::login_env)
+}
+
+fn told_by(
+    login: &Login,
+    now: impl Fn() -> Instant,
+    ask: impl FnOnce() -> Result<Env>,
+) -> Result<Env> {
+    let mut told = login.lock().unwrap_or_else(PoisonError::into_inner);
+    match told.as_ref() {
+        Some(Told::Known(env)) => return Ok(env.clone()),
+        Some(Told::Refused(error, at)) if now().duration_since(*at) < ASK_SHELL_AGAIN => {
+            return Err(error.clone());
+        }
+        _ => {}
     }
-    let env = system::login_env()?;
-    *known = Some(env.clone());
-    Ok(env)
+    let answer = ask();
+    *told = Some(match &answer {
+        Ok(env) => Told::Known(env.clone()),
+        Err(error) => Told::Refused(error.clone(), now()),
+    });
+    answer
 }
 
 #[cfg(windows)]

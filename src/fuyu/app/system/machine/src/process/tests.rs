@@ -408,3 +408,18 @@ fn text_that_is_not_utf8_is_still_read() {
     assert_eq!(run::text(&"浮屿".as_bytes()[..4], true), "浮");
     assert!(run::text(b"ok \xFF", false).starts_with("ok "));
 }
+
+#[test]
+fn a_shell_that_does_not_answer_is_left_alone_for_a_minute() {
+    let login = Login::default();
+    let begun = Instant::now();
+    let after = |seconds| move || begun + Duration::from_secs(seconds);
+    let refuses = || Err(Error::failed("no answer"));
+    assert!(told_by(&login, after(0), refuses).is_err());
+    let soon = told_by(&login, after(59), || panic!("asked again at once"));
+    assert_eq!(soon.unwrap_err().message, "no answer");
+    let env = Env::from([("PATH".to_owned(), "/opt/bin".to_owned())]);
+    assert_eq!(told_by(&login, after(60), || Ok(env.clone())).unwrap(), env);
+    let later = told_by(&login, after(9000), || panic!("it is known"));
+    assert_eq!(later.unwrap(), env);
+}
