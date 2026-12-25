@@ -1,3 +1,4 @@
+use app_kit::badge::Keys;
 use app_shell_core::{
     arbiter::{
         attention::{Cause, Refused},
@@ -305,4 +306,44 @@ fn another_request_on_the_same_card_waits_again(cx: &mut TestAppContext) {
     bench.wait(300);
     assert!(key(&mut bench, YES));
     assert_eq!(answers(&bench), ["allow second"]);
+}
+
+#[gpui::test]
+fn the_keys_on_a_card_are_the_ones_it_registers_and_the_ones_that_press_it(cx: &mut TestAppContext) {
+    let mac = cfg!(target_os = "macos");
+    for (keys, signs, stroke, others) in [
+        (YES, "⌃⌥Y", "ctrl-alt-y", ["cmd-alt-y", "ctrl-alt-n"]),
+        (NO, "⌃⌥N", "ctrl-alt-n", ["cmd-alt-n", "ctrl-alt-y"]),
+        ("Ctrl+Shift+K", "⌃⇧K", "ctrl-shift-k", ["cmd-shift-k", "ctrl-alt-k"]),
+        ("Shift+Win+J", "⇧⌘J", "shift-cmd-j", ["ctrl-shift-j", "ctrl-alt-j"]),
+    ] {
+        for face in [Face::Card, Face::Panel] {
+            let mut bench = bench(cx);
+            let mut asked = approval("one");
+            asked.banner.buttons.truncate(1);
+            asked.banner.buttons[0].shortcut = keys.to_owned();
+            bench.ask(|island, window, cx| {
+                if face == Face::Panel {
+                    island.unfold(OpenedBy::Click, window, cx);
+                }
+                island.notify_user(asked, window, cx);
+            });
+            bench.wait(1_000);
+            bench.wait(1_000);
+            assert_eq!(bench.face(), face);
+            let registered = bench.host.keys.take().concat();
+            assert_eq!(registered, [keys]);
+            let nodes = bench.nodes();
+            let allow = nodes.iter().find(|node| node.label() == Some("allow"));
+            let drawn = allow.and_then(|node| node.keyboard_shortcut());
+            assert_eq!(drawn, Some(if mac { signs } else { keys }));
+            assert_eq!(drawn, Some(Keys::system_wide(&registered[0]).shown().as_ref()));
+            for other in others {
+                bench.keys(other);
+                assert_eq!(answers(&bench), [""; 0], "{other} for {keys}");
+            }
+            bench.keys(stroke);
+            assert_eq!(answers(&bench), ["allow"], "{stroke} for {keys}");
+        }
+    }
 }

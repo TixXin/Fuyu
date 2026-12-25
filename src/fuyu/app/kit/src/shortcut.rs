@@ -20,6 +20,7 @@ struct Room {
     inputs: Vec<Composing>,
     held: Option<(Keystroke, Duration)>,
     catch: Option<Catch>,
+    measuring: bool,
 }
 
 struct Shortcuts {
@@ -63,9 +64,19 @@ pub(crate) fn on_floor(window: &Window, cx: &App) -> bool {
 
 pub(crate) fn button(state: WeakEntity<Pressing>, window: &Window, cx: &App) {
     within(window, cx, |room| {
+        if room.measuring {
+            return;
+        }
         room.buttons.retain(|kept| kept.entity_id() != state.entity_id() && kept.upgrade().is_some());
         room.buttons.push(state);
     });
+}
+
+pub fn measuring<R>(window: &mut Window, cx: &mut App, work: impl FnOnce(&mut Window, &mut App) -> R) -> R {
+    within(window, cx, |room| room.measuring = true);
+    let made = work(window, cx);
+    within(window, cx, |room| room.measuring = false);
+    made
 }
 
 pub(crate) fn input(composing: Composing, window: &Window, cx: &App) {

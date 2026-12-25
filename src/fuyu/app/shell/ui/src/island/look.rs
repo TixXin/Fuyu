@@ -1,3 +1,4 @@
+use app_kit::badge::measuring;
 use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::layout::Step};
 use gpui::{
     AnyElement, AvailableSpace, Context, DragMoveEvent, ExternalPaths, InteractiveElement,
@@ -150,7 +151,7 @@ impl Island {
                 AvailableSpace::MaxContent,
             );
             let mut card = self.card_or_list(notice.as_ref(), width, window, cx);
-            let drawn = card.layout_as_root(room, window, cx);
+            let drawn = measuring(window, cx, |window, cx| card.layout_as_root(room, window, cx));
             f64::from(f32::from(drawn.height))
         });
         let lengths = Self::theme(cx).motion;

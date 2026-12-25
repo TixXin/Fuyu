@@ -1,6 +1,6 @@
 use gpui::{AnimationExt, App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div};
 
-pub use crate::shortcut::Keys;
+pub use crate::shortcut::{Keys, measuring};
 use crate::{control::{Lettered, even_digits}, theme::{Paint, Radius, Size, Theme, Tone, best_on, unit}};
 
 #[derive(Clone, Debug, PartialEq)]
