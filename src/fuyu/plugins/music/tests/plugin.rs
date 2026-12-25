@@ -8,7 +8,8 @@ use fuyu_plugin::api::Closed;
 use fuyu_plugin::fake::{Fake, assert_texts};
 use fuyu_plugin::view::{Amount, IconSource, Level, Node, Runs};
 use fuyu_system_base::blob::{Blob, Id};
-use fuyu_system_desktop::windows::WindowsV1;
+use fuyu_system_desktop::apps::App;
+use fuyu_system_desktop::windows::{Window, WindowsV1};
 use fuyu_system_sound::media_session::{Can, Done, Key, MediaSessionV1, Playback, Sessions, Timeline};
 use music::{ADD, Act, Music, PLAYERS, PLAYING, SONG};
 use serde_json::json;
@@ -476,6 +477,42 @@ fn the_notice_is_quiet_while_its_player_is_in_front() {
     assert!(announced(&world, &[], A).is_some());
     world.windows.set_windows(vec![window("notes.exe", 6, "笔记"), window(A, 5, "雨伞")]);
     assert!(announced(&world, &quiet, A).is_some());
+}
+
+fn mac_window(file: &str) -> Window {
+    let name = file.trim_end_matches(".app").to_owned();
+    let program = App { name, file: file.to_owned(), path: format!("/Applications/{file}"), own: false };
+    Window { app: Some(program), ..window(file, 5, "雨伞") }
+}
+
+fn told_on_mac(settings: &[(&str, serde_json::Value)], player: &str, front: &str) -> bool {
+    let world = World::default();
+    world.windows.set_windows(vec![mac_window(front)]);
+    let mut builder = world.builder().system("macos").setting("lastOnly", false).setting("browsers", true);
+    for (key, value) in settings {
+        builder = builder.setting(key, value.clone());
+    }
+    let mut fake = builder.start();
+    world.play(&mut fake, vec![session(player, "雨伞", true)]);
+    world.play(&mut fake, vec![session(player, "灯塔", true)]);
+    fake.banner(SONG).is_some()
+}
+
+#[test]
+fn a_mac_player_in_front_is_known_by_its_app() {
+    let quiet = [("skipFrontmost", json!(true))];
+    let same = [
+        ("com.spotify.client", "Spotify.app"),
+        ("com.apple.Music", "Music.app"),
+        ("com.netease.163music", "NeteaseMusic.app"),
+        ("com.google.Chrome", "Google Chrome.app"),
+        ("com.tencent.QQMusicMac", "QQMusic.app"),
+    ];
+    let told: Vec<_> = same.iter().filter(|(player, front)| told_on_mac(&quiet, player, front)).collect();
+    assert!(told.is_empty(), "announced over its own window: {told:?}");
+    for (player, front) in [("com.spotify.client", "Music.app"), ("com.apple.Music", "Spotify.app"), ("com.spotify.client", "Safari.app")] {
+        assert!(told_on_mac(&quiet, player, front), "{player} with {front} in front");
+    }
 }
 
 #[test]

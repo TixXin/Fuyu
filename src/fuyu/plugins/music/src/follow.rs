@@ -9,7 +9,7 @@ use fuyu_system_sound::media_session::{MediaSessionV1, Sessions};
 use crate::clock::{Clock, Heard};
 use crate::control::{Command, Intent, give};
 use crate::pick::{Candidate, Last, choose, keep_book, key};
-use crate::players::{Custom, custom_id, name, names_process};
+use crate::players::{Custom, custom_id, name, names_process, same_player};
 use crate::serve;
 use crate::source::{Source, sources};
 use crate::{ADD, Act, Music, PAGE, PLAYING, notice, widget};
@@ -254,6 +254,7 @@ impl Music {
         let rests = cx.setting::<bool>("lastOnly");
         let looks = cx.setting::<bool>("skipFrontmost");
         let (timer, windows) = (cx.service::<TimerCalls>(), cx.service::<WindowCalls>());
+        let mac = cx.system() == "macos";
         let in_front = async move {
             if rests {
                 let _ = timer.wait(Caller::default(), Wait { millis: notice::REST_MS }).await;
@@ -262,7 +263,10 @@ impl Music {
                 return false;
             }
             let front = windows.front(Caller::default(), ()).await.ok().flatten().and_then(|window| window.app);
-            front.is_some_and(|front| [&front.file, &front.path, &front.name].iter().any(|program| names_process(&player.app, program)))
+            front.is_some_and(|front| {
+                let named = [&front.file, &front.path, &front.name].iter().any(|program| names_process(&player.app, program));
+                named || (mac && same_player(&player.app, &front.file))
+            })
         };
         cx.run(in_front, move |in_front| Act::Announce(turn, in_front));
     }

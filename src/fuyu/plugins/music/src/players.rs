@@ -237,6 +237,13 @@ pub fn is_apple_music(id: &str) -> bool {
     find(id).is_some_and(|known| known.names[1] == "Apple Music")
 }
 
+pub fn same_player(id: &str, program: &str) -> bool {
+    if is_apple_music(id) && file_name(program).eq_ignore_ascii_case("Music.app") {
+        return true;
+    }
+    find(id).zip(find(program)).is_some_and(|(one, other)| one == other)
+}
+
 fn last_word(text: &str) -> Option<String> {
     let file = file_name(text).to_ascii_lowercase();
     let stem = file.strip_suffix(".exe").unwrap_or(&file);
