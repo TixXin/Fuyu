@@ -140,6 +140,75 @@ fn search_includes_home_tool_folders_without_login_env() {
 }
 
 #[test]
+fn watch_exit_rejects_mismatched_start_time_for_system_process() {
+    let opened = Alive::open(Watch {
+        pid: 1,
+        started: Some(1),
+    })
+    .unwrap();
+    assert!(opened.is_none());
+    let started = details(1).unwrap().started;
+    let alive = Alive::open(Watch { pid: 1, started })
+        .unwrap()
+        .expect("launchd alive");
+    assert_eq!(alive.ended(), None);
+}
+
+#[test]
+fn a_terminal_is_named_from_its_device() {
+    use std::os::unix::fs::MetadataExt;
+    let null_dev = std::fs::metadata("/dev/null").unwrap().rdev() as u32;
+    assert_eq!(terminal(null_dev).as_deref(), Some("/dev/null"));
+    assert_eq!(terminal(0), None);
+    assert_eq!(terminal(u32::MAX), None);
+    assert_eq!(terminal(0x123456), None);
+}
+
+#[test]
+fn zombie_process_is_not_reported_as_running() {
+    let mut child = Command::new("/bin/sh")
+        .args(["-c", "exit 0"])
+        .spawn()
+        .unwrap();
+    let pid = child.id();
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(5) {
+        if about(pid).is_some_and(|info| info.pbi_status == libc::SZOMB) {
+            break;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(about(pid).map(|info| info.pbi_status), Some(libc::SZOMB));
+    assert_eq!(
+        details(pid).unwrap_err().code,
+        app_system_base::Code::NotFound
+    );
+    assert!(!entries().unwrap().iter().any(|entry| entry.pid == pid));
+    let _ = child.wait();
+}
+
+#[test]
+fn split_arguments_skips_overflow_args_empty_env_names_and_empty_tail() {
+    let total = MAX_ARGUMENTS + 2;
+    let mut block = (total as c_int).to_ne_bytes().to_vec();
+    block.extend_from_slice(b"/bin/tool\0\0\0");
+    for _ in 0..MAX_ARGUMENTS {
+        block.extend_from_slice(b"a\0");
+    }
+    block.extend_from_slice(b"--extra=not_env\0plain\0=ignored\0REAL=ok\0\0");
+    let (args, env) = split_arguments(&block).unwrap();
+    assert_eq!(args.len(), MAX_ARGUMENTS);
+    assert_eq!(env.len(), 1);
+    assert_eq!(env.get("REAL").map(String::as_str), Some("ok"));
+    let mut empty_tail = 1i32.to_ne_bytes().to_vec();
+    empty_tail.extend_from_slice(b"/bin/tool\0\0");
+    assert_eq!(
+        split_arguments(&empty_tail),
+        Some((Vec::new(), BTreeMap::new()))
+    );
+}
+
+#[test]
 fn alive_detects_a_zombie_exit_with_its_code() {
     let mut child = Command::new("/bin/sh")
         .args(["-c", "sleep 0.1; exit 9"])

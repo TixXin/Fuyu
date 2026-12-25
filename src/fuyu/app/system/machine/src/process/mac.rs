@@ -1,6 +1,6 @@
 use std::{
     collections::BTreeMap,
-    ffi::{CStr, OsStr, OsString, c_int, c_void},
+    ffi::{CStr, OsStr, OsString, c_char, c_int, c_void},
     os::unix::process::CommandExt,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -164,7 +164,7 @@ pub(super) fn entries() -> Result<Vec<Entry>> {
     pids.truncate(count);
     let all = pids.into_iter().filter_map(|pid| {
         let pid = u32::try_from(pid).ok().filter(|pid| *pid > 0)?;
-        let info = about(pid)?;
+        let info = about(pid).filter(|info| info.pbi_status != libc::SZOMB)?;
         Some(Entry {
             pid,
             parent: info.pbi_ppid,
@@ -181,7 +181,9 @@ fn started(info: &libc::proc_bsdinfo) -> u64 {
 }
 
 pub(super) fn details(pid: u32) -> Result<Info> {
-    let info = about(pid).ok_or_else(|| Error::not_found("the process is not running"))?;
+    let info = about(pid)
+        .filter(|info| info.pbi_status != libc::SZOMB)
+        .ok_or_else(|| Error::not_found("the process is not running"))?;
     let path = path_of(pid);
     let (args, env) = arguments(pid).unwrap_or_default();
     Ok(Info {
@@ -196,11 +198,28 @@ pub(super) fn details(pid: u32) -> Result<Info> {
     })
 }
 
+unsafe extern "C" {
+    fn devname_r(
+        dev: libc::dev_t,
+        kind: libc::mode_t,
+        buf: *mut c_char,
+        len: c_int,
+    ) -> *mut c_char;
+}
+
 fn terminal(device: u32) -> Option<String> {
     if device == 0 || device == u32::MAX {
         return None;
     }
-    let name = unsafe { libc::devname(device as libc::dev_t, libc::S_IFCHR) };
+    let mut buffer = [0 as c_char; 128];
+    let name = unsafe {
+        devname_r(
+            device as libc::dev_t,
+            libc::S_IFCHR,
+            buffer.as_mut_ptr(),
+            buffer.len() as c_int,
+        )
+    };
     if name.is_null() {
         return None;
     }
@@ -255,23 +274,27 @@ fn arguments(pid: u32) -> Option<(Vec<String>, BTreeMap<String, String>)> {
 
 fn split_arguments(bytes: &[u8]) -> Option<(Vec<String>, BTreeMap<String, String>)> {
     let count: [u8; 4] = bytes.get(..4)?.try_into().ok()?;
-    let count = usize::try_from(c_int::from_ne_bytes(count))
-        .ok()?
-        .min(MAX_ARGUMENTS);
+    let total = usize::try_from(c_int::from_ne_bytes(count)).ok()?;
     let mut at = 4 + bytes.get(4..)?.iter().position(|byte| *byte == 0)?;
     while bytes.get(at) == Some(&0) {
         at += 1;
+    }
+    if at >= bytes.len() {
+        return Some((Vec::new(), BTreeMap::new()));
     }
     let mut strings = bytes
         .get(at..)?
         .split(|byte| *byte == 0)
         .map(|text| String::from_utf8_lossy(text).into_owned());
-    let args = strings.by_ref().take(count).collect();
+    let kept = total.min(MAX_ARGUMENTS);
+    let args: Vec<String> = strings.by_ref().take(kept).collect();
+    let skipped = total.saturating_sub(args.len());
     let env = strings
+        .skip(skipped)
         .take_while(|entry| !entry.is_empty())
         .filter_map(|entry| {
             let (name, value) = entry.split_once('=')?;
-            Some((name.to_owned(), value.to_owned()))
+            (!name.is_empty()).then(|| (name.to_owned(), value.to_owned()))
         })
         .collect();
     Some((args, env))
@@ -321,29 +344,11 @@ fn open_kqueue(pid: c_int) -> std::result::Result<c_int, c_int> {
 }
 
 fn poll_alive(pid: u32, wanted_started: Option<u64>) -> bool {
-    let Some(raw_pid) = c_int::try_from(pid).ok().filter(|pid| *pid > 0) else {
+    let Some(info) = about(pid) else {
         return false;
     };
-    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
-    let size = c_int::try_from(size_of::<libc::proc_bsdinfo>()).unwrap_or(0);
-    let written = unsafe {
-        libc::proc_pidinfo(
-            raw_pid,
-            libc::PROC_PIDTBSDINFO,
-            0,
-            (&raw mut info).cast::<c_void>(),
-            size,
-        )
-    };
-    if written == size {
-        return info.pbi_status != libc::SZOMB
-            && wanted_started.is_none_or(|wanted| wanted == started(&info));
-    }
-    let err = unsafe { *libc::__error() };
-    if err == libc::ESRCH {
-        return false;
-    }
-    unsafe { libc::kill(raw_pid, 0) == 0 || *libc::__error() == libc::EPERM }
+    info.pbi_status != libc::SZOMB
+        && wanted_started.is_none_or(|wanted| wanted == started(&info))
 }
 
 impl Alive {
