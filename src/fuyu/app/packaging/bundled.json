@@ -1,5 +1,6 @@
 {
   "plugins": [
+    "about",
     "actions",
     "agent-claude",
     "agent-codex",
