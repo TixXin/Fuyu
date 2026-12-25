@@ -464,6 +464,60 @@ async fn a_file_outside_the_data_folder_is_read_and_reported_once() {
     assert!(one.lines.try_recv().is_err() && own.lines.try_recv().is_err());
 }
 
+fn outside(bench: &Bench, name: &str) -> (String, String) {
+    let place = bench.folder.path().join(name);
+    std::fs::write(&place, "x").unwrap();
+    let path = place.to_string_lossy().replace('\\', "/");
+    if cfg!(windows) {
+        return (path.clone(), path);
+    }
+    let shown = place.canonicalize().unwrap();
+    (format!("disk:{path}"), shown.to_string_lossy().into_owned())
+}
+
+async fn line(one: &mut One) -> String {
+    tokio::time::timeout(Duration::from_secs(10), one.lines.recv())
+        .await
+        .expect("nothing was said in 10 s")
+        .expect("the ear was dropped")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_plugin_does_while_it_fails_to_start_is_told() {
+    let bench = Bench::new();
+    let (path, shown) = outside(&bench, "x.txt");
+    let tape = bench.folder.path().join("tapes").join("falls.run");
+    let code = plugins::falls_as_it_starts(&path);
+    let started = bench.taped("@t/falls", &code, true, Some(tape.clone())).await;
+    let Ok(mut one) = started else {
+        panic!("it did not start")
+    };
+    one.copy.turn(1, b"[]".to_vec());
+    assert_eq!(fault(&one.next().await), Some(Fault::Code));
+    assert_eq!(line(&mut one).await, format!("opened: read {shown}"));
+    assert_eq!(line(&mut one).await, "stderr: it went wrong");
+    let replayed = app_sandbox::replay(&tape).unwrap();
+    assert_eq!(replayed.lines, ["stderr: it went wrong"]);
+    assert!(replayed.was.is_some());
+    assert_eq!(replayed.was, replayed.now);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_is_told_at_once_and_also_after_the_plugin_was_stopped() {
+    let bench = Bench::new();
+    let (first, one_shown) = outside(&bench, "one.txt");
+    let (second, two_shown) = outside(&bench, "two.txt");
+    let mut one = bench.run("@t/sleeps", &plugins::sleeps_between(&first, &second)).await;
+    one.copy.turn(1, b"[]".to_vec());
+    assert_eq!(line(&mut one).await, format!("opened: read {one_shown}"));
+    one.copy.stop();
+    let mut told = line(&mut one).await;
+    while !told.starts_with("opened: ") {
+        told = line(&mut one).await;
+    }
+    assert_eq!(told, format!("opened: read {two_shown}"));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_recorded_run_is_played_back_with_the_same_times() {
     let bench = Bench::new();

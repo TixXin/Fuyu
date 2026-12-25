@@ -234,3 +234,48 @@ pub fn pages(most: u32) -> String {
     (i64.or (i64.shl (i64.const 16) (i64.const 32)) (i64.const 3))))"#
     )
 }
+
+const WITH_FILES: &str = r#"
+  (import "wasi_snapshot_preview1" "path_open"
+    (func $path_open (param i32 i32 i32 i32 i32 i64 i64 i32 i32) (result i32)))
+  (import "wasi_snapshot_preview1" "fd_write" (func $write (param i32 i32 i32 i32) (result i32)))
+  (import "wasi_snapshot_preview1" "poll_oneoff" (func $poll (param i32 i32 i32 i32) (result i32)))
+  (memory (export "memory") 2)
+  (data (i32.const 16) "[]")
+  (func (export "fuyu_buffer") (param i32) (result i32) (i32.const 1024))
+  (func $open (param $at i32) (param $length i32)
+    (drop (call $path_open (i32.const 3) (i32.const 1) (local.get $at) (local.get $length)
+      (i32.const 0) (i64.const 2) (i64.const 0) (i32.const 0) (i32.const 32))))"#;
+
+pub fn falls_as_it_starts(path: &str) -> String {
+    format!(
+        r#"(module {WITH_FILES}
+  (data (i32.const 400) "{path}")
+  (data (i32.const 48) "it went wrong\n")
+  (func (export "_initialize")
+    (call $open (i32.const 400) (i32.const {length}))
+    (i32.store (i32.const 64) (i32.const 48))
+    (i32.store (i32.const 68) (i32.const 14))
+    (drop (call $write (i32.const 2) (i32.const 64) (i32.const 1) (i32.const 72)))
+    unreachable)
+  (func (export "fuyu_turn") (param i32) (result i64) (i64.const 0)))"#,
+        length = path.len()
+    )
+}
+
+pub fn sleeps_between(first: &str, second: &str) -> String {
+    format!(
+        r#"(module {WITH_FILES}
+  (data (i32.const 400) "{first}")
+  (data (i32.const 700) "{second}")
+  (func (export "fuyu_turn") (param i32) (result i64)
+    (call $open (i32.const 400) (i32.const {}))
+    (i64.store (i32.const 88) (i64.const 400000000))
+    (i32.store (i32.const 80) (i32.const 1))
+    (drop (call $poll (i32.const 64) (i32.const 128) (i32.const 1) (i32.const 192)))
+    (call $open (i32.const 700) (i32.const {}))
+    (i64.or (i64.shl (i64.const 16) (i64.const 32)) (i64.const 2))))"#,
+        first.len(),
+        second.len()
+    )
+}

@@ -9,7 +9,7 @@ use super::{
     machine::{Gone, Load, Machine, Why},
     stop::{Running, Stop},
     tape::Tape,
-    wasi::{self, LINE_LIMIT, Waiting},
+    wasi::{self, LINE_LIMIT, Tell, Waiting},
 };
 use crate::{
     GRACE,
@@ -42,6 +42,11 @@ impl Seat {
 
     fn send(&self, op: u8, bytes: Vec<u8>) {
         drop(self.up.send(Frame::new(op, self.copy, bytes)));
+    }
+
+    pub fn teller(&self) -> Tell {
+        let (up, copy) = (self.up.clone(), self.copy);
+        Box::new(move |path| drop(up.send(Frame::new(OPENED, copy, path.into_bytes()))))
     }
 
     fn say(&self, text: String) {
@@ -122,7 +127,8 @@ fn step(
             seat.say(format!("this run is not recorded: {error}"));
             None
         });
-        *machine = Some(Machine::new(load, seat, tape.unwrap_or_default())?);
+        let made = Machine::new(load, seat, tape.unwrap_or_default())?;
+        machine.insert(made).begin()?;
     }
     match machine {
         Some(machine) if !seat.stop.leaving() => machine.turn(turn.messages, &turn.batch),
@@ -154,13 +160,6 @@ pub async fn drive(seat: Arc<Seat>, load: Arc<Load>, mut inbox: mpsc::UnboundedR
             .map(Machine::take_lines)
             .unwrap_or_default();
         let panic = panic_in(&lines);
-        for path in machine
-            .as_mut()
-            .map(Machine::take_opened)
-            .unwrap_or_default()
-        {
-            seat.send(OPENED, path.into_bytes());
-        }
         for line in lines {
             seat.say(line);
         }

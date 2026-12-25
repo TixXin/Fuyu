@@ -166,6 +166,11 @@ pub fn replay(path: &Path) -> std::result::Result<Replayed, String> {
             return Ok(replayed);
         }
     };
+    if let Err(gone) = machine.begin() {
+        replayed.lines = machine.take_lines();
+        replayed.now = Some(said(&gone));
+        return Ok(replayed);
+    }
     while let Some(turn) = machine.tape().next(TURN) {
         let answer = machine.turn(turn.copy, &turn.bytes);
         replayed.lines.extend(machine.take_lines());

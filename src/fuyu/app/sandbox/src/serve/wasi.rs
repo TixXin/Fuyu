@@ -160,17 +160,14 @@ pub struct Wasi {
     pub waiting: Waiting,
     pub stop: Arc<Stop>,
     pub tape: Tape,
-    opened: Opened,
+    told: RefCell<HashSet<String>>,
+    tell: Tell,
 }
 
-#[derive(Default)]
-struct Opened {
-    told: RefCell<HashSet<String>>,
-    new: RefCell<Vec<String>>,
-}
+pub type Tell = Box<dyn Fn(String) + Send>;
 
 impl Wasi {
-    pub fn new(fence: Fence, waiting: Waiting, stop: Arc<Stop>, tape: Tape) -> Self {
+    pub fn new(fence: Fence, waiting: Waiting, stop: Arc<Stop>, tape: Tape, tell: Tell) -> Self {
         let handles = HashMap::from([
             (0, Handle::Input),
             (1, Handle::Output(Output::new("stdout"))),
@@ -185,7 +182,8 @@ impl Wasi {
             waiting,
             stop,
             tape,
-            opened: Opened::default(),
+            told: RefCell::default(),
+            tell,
         }
     }
 
@@ -223,17 +221,13 @@ impl Wasi {
             return;
         }
         let touched = format!("{did} {}", shown(place));
-        let mut told = self.opened.told.borrow_mut();
+        let mut told = self.told.borrow_mut();
         if told.len() >= OPENED_LIMIT {
             told.clear();
         }
         if told.insert(touched.clone()) {
-            self.opened.new.borrow_mut().push(touched);
+            (self.tell)(touched);
         }
-    }
-
-    pub fn take_opened(&mut self) -> Vec<String> {
-        self.opened.new.take()
     }
 
     pub fn during<T>(&self, call: &'static str, what: String, work: impl FnOnce() -> T) -> T {

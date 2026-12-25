@@ -73,6 +73,13 @@ pub struct State {
 
 pub struct Machine {
     store: Store<State>,
+    linker: Linker<State>,
+    module: Module,
+    calls: Option<Calls>,
+}
+
+#[derive(Clone)]
+struct Calls {
     buffer: TypedFunc<u32, u32>,
     turn: TypedFunc<u32, u64>,
     memory: Memory,
@@ -162,32 +169,44 @@ impl Machine {
             Arc::clone(&seat.waiting),
             Arc::clone(&seat.stop),
             tape,
+            seat.teller(),
         );
         let mut store = Store::new(&engine, State { limits, wasi });
         store.limiter(|state| &mut state.limits);
         store
             .set_fuel(FUEL_EACH)
             .map_err(|error| Gone::while_loading(&error))?;
-        let instance = linker
-            .instantiate_and_start(&mut store, &module)
+        Ok(Self {
+            store,
+            linker,
+            module,
+            calls: None,
+        })
+    }
+
+    pub fn begin(&mut self) -> Result<(), Gone> {
+        let store = &mut self.store;
+        let instance = self
+            .linker
+            .instantiate_and_start(&mut *store, &self.module)
             .map_err(|error| Gone::while_loading(&error))?;
-        if let Ok(begin) = instance.get_typed_func::<(), ()>(&store, "_initialize") {
+        if let Ok(begin) = instance.get_typed_func::<(), ()>(&*store, "_initialize") {
             begin
-                .call(&mut store, ())
+                .call(&mut *store, ())
                 .map_err(|error| Gone::while_running(&error))?;
         }
-        Ok(Self {
+        self.calls = Some(Calls {
             buffer: instance
-                .get_typed_func(&store, "fuyu_buffer")
+                .get_typed_func(&*store, "fuyu_buffer")
                 .map_err(|error| Gone::while_loading(&error))?,
             turn: instance
-                .get_typed_func(&store, "fuyu_turn")
+                .get_typed_func(&*store, "fuyu_turn")
                 .map_err(|error| Gone::while_loading(&error))?,
             memory: instance
-                .get_memory(&store, "memory")
+                .get_memory(&*store, "memory")
                 .ok_or_else(|| Gone::new(Why::Load, "the plugin exports no memory"))?,
-            store,
-        })
+        });
+        Ok(())
     }
 
     pub fn turn(&mut self, messages: u32, input: &[u8]) -> Result<Vec<Vec<u8>>, Gone> {
@@ -205,6 +224,8 @@ impl Machine {
     }
 
     fn run(&mut self, messages: u32, input: &[u8]) -> Result<Vec<u8>, Gone> {
+        let calls = self.calls.clone();
+        let calls = calls.ok_or_else(|| Gone::new(Why::Load, "the plugin was not begun"))?;
         self.tape().turn(messages, input);
         let trap = |error: Error| Gone::while_running(&error);
         let length = u32::try_from(input.len())
@@ -212,21 +233,19 @@ impl Machine {
         self.store
             .set_fuel(FUEL_EACH.saturating_mul(u64::from(messages.max(1))))
             .map_err(|error| Gone::while_loading(&error))?;
-        let at = self.buffer.call(&mut self.store, length).map_err(trap)?;
-        self.memory
+        let at = calls.buffer.call(&mut self.store, length).map_err(trap)?;
+        calls
+            .memory
             .write(&mut self.store, at as usize, input)
             .map_err(|_| Gone::new(Why::Code, "the plugin gave a buffer outside its memory"))?;
-        let packed = self.turn.call(&mut self.store, length).map_err(trap)?;
+        let packed = calls.turn.call(&mut self.store, length).map_err(trap)?;
         let (at, length) = ((packed >> 32) as usize, (packed & 0xffff_ffff) as usize);
-        self.memory
+        calls
+            .memory
             .data(&self.store)
             .get(at..at.saturating_add(length))
             .map(<[u8]>::to_vec)
             .ok_or_else(|| Gone::new(Why::Code, "the plugin answered from outside its memory"))
-    }
-
-    pub fn take_opened(&mut self) -> Vec<String> {
-        self.store.data_mut().wasi.take_opened()
     }
 
     pub fn take_lines(&mut self) -> Vec<String> {

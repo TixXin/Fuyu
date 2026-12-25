@@ -37,6 +37,7 @@ pub struct Lane {
     alone: bool,
     down: mpsc::Sender<Frame>,
     seats: Mutex<HashMap<u32, Seat>>,
+    parted: Mutex<HashMap<u32, Arc<dyn Hears>>>,
     alive: Mutex<HashMap<u32, Alive>>,
     child: Mutex<Option<Child>>,
     touched: Mutex<Instant>,
@@ -119,6 +120,7 @@ impl Lane {
             alone,
             down,
             seats: Mutex::default(),
+            parted: Mutex::default(),
             alive: Mutex::default(),
             child: Mutex::new(Some(child)),
             touched: Mutex::new(Instant::now()),
@@ -187,7 +189,9 @@ impl Lane {
     }
 
     pub fn stop(&self, copy: u32) {
-        lock(&self.seats).remove(&copy);
+        if let Some(seat) = lock(&self.seats).remove(&copy) {
+            lock(&self.parted).insert(copy, seat.hears);
+        }
         self.send(STOP, copy, Vec::new());
     }
 
@@ -203,6 +207,14 @@ impl Lane {
         let copy = frame.copy;
         if frame.op == ENDED {
             lock(&self.alive).remove(&copy);
+            lock(&self.parted).remove(&copy);
+            return;
+        }
+        if frame.op == OPENED {
+            let seated = lock(&self.seats).get(&copy).map(|seat| Arc::clone(&seat.hears));
+            if let Some(hears) = seated.or_else(|| lock(&self.parted).get(&copy).cloned()) {
+                hears.opened(String::from_utf8_lossy(&frame.bytes).into_owned());
+            }
             return;
         }
         let hears = {
@@ -218,7 +230,6 @@ impl Lane {
         match frame.op {
             PIECE => hears.answer(frame.bytes, false),
             ANSWER => hears.answer(frame.bytes, true),
-            OPENED => hears.opened(String::from_utf8_lossy(&frame.bytes).into_owned()),
             LOG => {
                 let line = String::from_utf8_lossy(&frame.bytes).into_owned();
                 drop(self.logs.send((hears, line)));
@@ -254,6 +265,7 @@ impl Lane {
     fn bury(&self) {
         let seats: Vec<Seat> = lock(&self.seats).drain().map(|(_, seat)| seat).collect();
         lock(&self.alive).clear();
+        lock(&self.parted).clear();
         let recycled = self.recycled.load(Ordering::SeqCst);
         if !recycled {
             let suspects = seats.iter().filter(|seat| seat.turning);
