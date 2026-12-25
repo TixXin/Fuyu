@@ -1,0 +1,49 @@
+[package]
+name = "agent-droid"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-agents.workspace = true
+fuyu-libs-agents.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-relay.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+fuyu-system-base.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/agent-droid"
+title = { zh = "Droid", en = "Droid" }
+summary = { zh = "在岛上看 Droid 的会话、答它的审批", en = "See Droid sessions on the island and answer its approvals" }
+icon = "assets/icon.svg"
+categories = ["ai"]
+keywords = ["droid", "factory", "agent", "approval", "审批", "会话"]
+uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1", "agents/v1", "terminals/v1", "windows/v1"]
+hooks = ["droid"]
+
+points = [
+  { kind = "island.page/v2", id = "sessions", title = { zh = "Droid", en = "Droid" } },
+  { kind = "island.collapsed/v2", id = "status", title = { zh = "Droid 状态", en = "Droid status" } },
+  { kind = "island.banner/v2", id = "approval", title = { zh = "审批", en = "Approvals" } },
+  { kind = "island.banner/v2", id = "approval-next", title = { zh = "下一张审批", en = "Next approval" } },
+  { kind = "island.banner/v2", id = "notice", title = { zh = "完成提醒", en = "Done notices" } },
+  { kind = "island.banner/v2", id = "jump", title = { zh = "跳转结果", en = "Jump results" } },
+]
+
+settings = [
+  { key = "doneNotice", kind = "toggle", title = { zh = "做完时提醒", en = "Notify when a turn ends" }, default = true },
+  { key = "waitingNotice", kind = "toggle", title = { zh = "等你时提醒", en = "Notify when it waits for you" }, default = true },
+  { key = "configDir", kind = "folder", title = { zh = "Droid 配置文件夹", en = "Droid configuration folder" }, help = { zh = "空着用 FACTORY_HOME 或 ~/.factory", en = "Empty uses FACTORY_HOME or ~/.factory" }, default = "", sync = "local" },
+]
