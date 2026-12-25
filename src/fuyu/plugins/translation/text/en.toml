@@ -49,6 +49,7 @@ offForScreen = "AI services is unavailable, so screenshots can't be translated r
 slow = "No translation after a long wait. Try again later"
 failed = "The translation failed. Try again"
 noSettings = "The settings did not open. Open Settings → AI services from the tray"
+noSettingsMac = "The settings did not open. Open Settings → AI services from the menu bar icon"
 copyFailed = "Could not copy the translation."
 
 [language]

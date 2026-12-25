@@ -495,7 +495,8 @@ impl TextActions {
     pub(crate) fn on_settings_opened(&mut self, result: Result<(), Failure>, cx: &mut Cx<Act>) {
         if let Err(failure) = result {
             eprintln!("settings failed: {}", failure.code);
-            self.flash(cx.t("status.settingsFailed").to_owned(), Tone::Warn);
+            let key = if cx.system() == "macos" { "status.settingsFailedMac" } else { "status.settingsFailed" };
+            self.flash(cx.t(key).to_owned(), Tone::Warn);
         }
     }
 

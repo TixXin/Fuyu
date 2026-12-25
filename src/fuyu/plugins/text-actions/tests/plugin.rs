@@ -517,3 +517,16 @@ fn a_mac_that_does_not_let_the_selection_be_read_leads_to_the_place_to_allow_it(
         fake.audit(&page());
     }
 }
+
+#[test]
+fn settings_that_stay_shut_are_found_where_this_system_keeps_fuyu() {
+    for (system, there, elsewhere) in [("windows", "从托盘打开", "菜单栏"), ("macos", "从菜单栏图标打开", "托盘")] {
+        let world = World::default();
+        let mut fake = world.fake_without_island().system(system).start();
+        fake.command_with("explain", &Selection::text("hello"));
+        fake.click(&page(), "去 AI 服务设置");
+        let opening = fake.calls().iter().find(|call| call.method == "settings").map(|call| call.id).expect("a call");
+        fake.fail(opening, Failure::NOT_FOUND, "off");
+        assert!(shows(&mut fake, there) && !shows(&mut fake, elsewhere));
+    }
+}

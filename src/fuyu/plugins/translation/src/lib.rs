@@ -122,6 +122,7 @@ impl Trouble {
 
     fn say(&self, env: &Env) -> String {
         match self {
+            Self::Text("noSettings") if env.system() == "macos" => env.t("say.noSettingsMac").to_owned(),
             Self::Text(key) => env.t(&format!("say.{key}")).to_owned(),
             Self::Said(message) | Self::Refused(message) => message.clone(),
             Self::NotSetUp => env.t("say.notSetUp").to_owned(),

@@ -49,6 +49,7 @@ offForScreen = "AI 服务当前不可用，暂时无法翻译截图"
 slow = "等了太久还没有译文，请稍后再试"
 failed = "没翻成，请再试一次"
 noSettings = "打不开设置，请从托盘打开「设置 → AI 服务」"
+noSettingsMac = "打不开设置，请从菜单栏图标打开「设置 → AI 服务」"
 copyFailed = "无法复制译文。"
 
 [language]

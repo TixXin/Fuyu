@@ -478,3 +478,22 @@ fn open_command_is_listed_in_the_tray() {
     let manifest = include_str!("../../Cargo.toml");
     assert!(manifest.contains(r#"id = "open""#) && manifest.contains("in_tray = true"));
 }
+
+#[test]
+fn settings_that_stay_shut_are_found_where_this_system_keeps_fuyu() {
+    for (system, there, elsewhere) in [("windows", "从托盘打开", "菜单栏"), ("macos", "从菜单栏图标打开", "托盘")] {
+        let desk = Desk::new();
+        desk.translator.set_engines(engines(false));
+        let mut fake = Fake::<Translation>::new()
+            .system(system)
+            .serve::<TranslatorV1>(desk.translator.clone())
+            .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
+            .start();
+        fake.submit(&surface(), "source", "hi");
+        fake.click(&surface(), "去设置");
+        let opening = fake.calls().iter().find(|call| call.method == "settings").map(|call| call.id).unwrap_or_default();
+        fake.fail(opening, "not-found", "off");
+        let texts = fake.texts(&surface()).join(" ");
+        assert!(texts.contains(there) && !texts.contains(elsewhere), "{texts}");
+    }
+}

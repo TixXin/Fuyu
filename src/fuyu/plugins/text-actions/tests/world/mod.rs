@@ -106,6 +106,10 @@ impl World {
     }
 
     pub fn fake(&self) -> Fake<TextActions> {
+        self.fake_without_island().serve::<IslandV1>(self.island.clone())
+    }
+
+    pub fn fake_without_island(&self) -> Fake<TextActions> {
         Fake::<TextActions>::new()
             .manifest(CARGO)
             .serve::<AiV1>(self.ai.clone())
@@ -114,7 +118,6 @@ impl World {
             .serve::<SearchV1>(self.search.clone())
             .serve::<CommandsV1>(self.commands.clone())
             .serve::<ClipboardV1>(self.clipboard.clone())
-            .serve::<IslandV1>(self.island.clone())
     }
 
     pub fn fake_without_ai(&self) -> Fake<TextActions> {
