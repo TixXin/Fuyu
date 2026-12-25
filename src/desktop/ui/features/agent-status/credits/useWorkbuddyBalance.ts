@@ -37,9 +37,12 @@ export function useWorkbuddyBalance(usages: AgentUsages, settings: BalanceSettin
       cancelled = true;
       window.clearTimeout(first);
       stop();
-      setAsked(null);
     };
   }, [asks]);
+
+  useEffect(() => {
+    if (!allowed) setAsked(null);
+  }, [allowed]);
 
   return useMemo(() => {
     const { workbuddy } = usages.credits;
