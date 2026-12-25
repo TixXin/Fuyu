@@ -105,6 +105,44 @@ async fn a_plugin_that_keeps_crashing_loses_only_what_was_for_a_moment() {
 }
 
 #[tokio::test]
+async fn what_plugins_keep_is_on_the_disk_before_anything_is_put_back() {
+    let world = World::new();
+    let (began, begins) = std::sync::mpsc::channel::<()>();
+    let (free, frees) = std::sync::mpsc::channel::<()>();
+    let frees = Mutex::new(frees);
+    let undo = move |ctx: &mut app_kernel::Ctx| {
+        ctx.undoes(move |_, _, _| {
+            began.send(()).unwrap();
+            lock(&frees).recv().unwrap();
+            Ok(())
+        });
+        Ok(())
+    };
+    world.kernel.system("notes", |_| {}, undo).unwrap();
+    world.fakes.script("keeps", || {
+        plain(&[], |message, out| {
+            if let Inbound::Start(_) = message {
+                out.state = json!("handed over at the end");
+            }
+            Ok(())
+        })
+    });
+    world.kernel.start(Which::All).await;
+    world.install("@a/one", "keeps", "").await;
+    world.up("@a/one").await;
+    owe(&world, "@a/one", "sound", false, "");
+    let kernel = Arc::clone(&world.kernel);
+    let closing = tokio::spawn(async move { kernel.close().await });
+    tokio::task::spawn_blocking(move || begins.recv().unwrap())
+        .await
+        .unwrap();
+    let state = std::fs::read_to_string(world.inside("kept/@a/one/state.json"));
+    free.send(()).unwrap();
+    closing.await.unwrap();
+    assert_eq!(state.unwrap(), "\"handed over at the end\"");
+}
+
+#[tokio::test]
 async fn what_could_not_be_put_back_is_tried_again_at_the_next_start() {
     let (world, undone) = started().await;
     owe(&world, "@a/one", "more", true, "stuck");

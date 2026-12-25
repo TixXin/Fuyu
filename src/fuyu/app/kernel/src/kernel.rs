@@ -315,11 +315,12 @@ impl Kernel {
         for unit in units.values() {
             let _ = unit.tx.send(Msg::Quit);
         }
+        let kept = "writing down what plugins keep";
+        self.watched(kept, self.0.store.flush()).await;
         let put_back = self.0.put_back(None, Undo::UntilStopped);
         self.watched("putting back what plugins changed", put_back)
             .await;
-        self.watched("writing down what plugins keep", self.0.store.flush())
-            .await;
+        self.watched(kept, self.0.store.flush()).await;
     }
 
     async fn watched(&self, what: &str, work: impl Future<Output = ()>) {
