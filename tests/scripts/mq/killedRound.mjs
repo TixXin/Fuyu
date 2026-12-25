@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -62,6 +62,7 @@ export async function killBeforeMainMoves(dir, script, { gitDies = false } = {})
     while (running && !existsSync(reached)) await sleep(50);
   } finally {
     if (gitDies && !windows) process.kill(-child.pid, "SIGKILL");
+    else if (gitDies) spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
     else child.kill("SIGKILL");
     await gone;
     if (gitDies) await hookStopped(`${reached}.beat`);

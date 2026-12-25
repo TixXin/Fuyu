@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-24",
+  "generatedAt": "2026-12-25",
   "stats": {
-    "stars": 614,
+    "stars": 617,
     "forks": 13,
     "officialPlugins": 28,
-    "totalCommits": 10614,
-    "totalIssues": 121
+    "totalCommits": 10662,
+    "totalIssues": 122
   },
   "codeContributors": [
     {
@@ -34,7 +34,7 @@
       "id": "TixXin",
       "login": "TixXin",
       "tier": "maintainer",
-      "commits": 10204,
+      "commits": 10252,
       "issues": 0,
       "firstDate": "2026-11-03",
       "avatar": "gh-TixXin.png",
@@ -304,6 +304,16 @@
       ]
     },
     {
+      "id": "KyanZhu",
+      "login": "KyanZhu",
+      "issues": 1,
+      "firstDate": "2026-12-24",
+      "avatar": "gh-KyanZhu.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
       "id": "leliu",
       "login": "leliu",
       "issues": 1,
@@ -402,14 +412,14 @@
     {
       "id": "g-b909d3818c04",
       "name": "一路向北",
-      "feedback": 15,
+      "feedback": 27,
       "firstDate": "2026-12-23",
       "avatar": "wx-g-b909d3818c04.jpg"
     },
     {
       "id": "g-2f87ab985f7e",
       "name": "俊",
-      "feedback": 13,
+      "feedback": 15,
       "firstDate": "2026-11-26",
       "avatar": "wx-g-2f87ab985f7e.jpg"
     },
@@ -442,6 +452,13 @@
       "avatar": "wx-g-a9066f896208.jpg"
     },
     {
+      "id": "g-a8b6f572141f",
+      "name": "海波",
+      "feedback": 5,
+      "firstDate": "2026-12-23",
+      "avatar": "wx-g-a8b6f572141f.jpg"
+    },
+    {
       "id": "g-a4ff1d2a005d",
       "name": "漫天星河",
       "feedback": 5,
@@ -461,13 +478,6 @@
       "feedback": 5,
       "firstDate": "2026-12-07",
       "avatar": "wx-g-938e481f501f.jpg"
-    },
-    {
-      "id": "g-a8b6f572141f",
-      "name": "海波",
-      "feedback": 4,
-      "firstDate": "2026-12-23",
-      "avatar": "wx-g-a8b6f572141f.jpg"
     },
     {
       "id": "g-5eff374855b4",

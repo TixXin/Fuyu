@@ -187,11 +187,17 @@ pub fn move_to(handle: HWND, rect: RECT) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
     use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WS_CHILD, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE};
 
     fn create(style: WINDOW_STYLE, left: i32, width: i32, parent: Option<HWND>) -> HWND {
         let extended = if parent.is_none() { WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW } else { WINDOW_EX_STYLE(0) };
         unsafe { CreateWindowExW(extended, w!("STATIC"), w!("fuyu-taskbar-widget-test"), style, left, 0, width, 40, parent, None, None, None) }.unwrap()
+    }
+
+    fn runs_without_a_desktop() -> bool {
+        let mut session = u32::MAX;
+        unsafe { ProcessIdToSessionId(std::process::id(), &mut session) }.is_ok() && session == 0
     }
 
     #[test]
@@ -201,6 +207,11 @@ mod tests {
         create(WS_CHILD | WS_VISIBLE, 10, 30, Some(tool));
         create(WS_CHILD, 200, 60, Some(bar));
         create(WS_CHILD | WS_VISIBLE, 300, 0, Some(bar));
+
+        if runs_without_a_desktop() && (!window::is_visible(tool) || window::is_cloaked(tool)) {
+            let _ = unsafe { DestroyWindow(bar) };
+            return;
+        }
 
         let left = window::window_rect(bar).unwrap().left;
         let found: Vec<(i32, i32)> = widgets_inside(bar, &[]).iter().map(|widget| (widget.rect.left - left, widget.rect.right - left)).collect();

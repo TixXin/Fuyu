@@ -262,6 +262,7 @@ fn reuses_unchanged_directory_and_re_parses_when_length_changes_at_same_mtime() 
     let path = write_at(&root, ID, "alpha", true, modified);
     let mut cache = DshCache::default();
     let t0 = Instant::now();
+    cache.roots.insert(root.clone(), RootCache { watch_tried_at: Some(t0), ..RootCache::default() });
     let base_now = now();
 
     let first = sessions_in_cache(&mut cache, vec![root.clone()], base_now, 60_000, true, t0);

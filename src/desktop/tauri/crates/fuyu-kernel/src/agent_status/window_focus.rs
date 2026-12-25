@@ -176,10 +176,19 @@ pub fn app_name(image_path: &str) -> String {
 
 #[cfg(not(target_os = "macos"))]
 pub fn app_name(image_path: &str) -> String {
-    Path::new(image_path)
+    let name = Path::new(image_path)
         .file_stem()
         .map(|stem| stem.to_string_lossy().to_lowercase())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if name == "chatgpt" && in_codex_package(image_path) {
+        return "codex".to_string();
+    }
+    name
+}
+
+#[cfg(any(not(target_os = "macos"), test))]
+fn in_codex_package(image_path: &str) -> bool {
+    image_path.split(['\\', '/']).any(|part| part.to_lowercase().starts_with("openai.codex_"))
 }
 
 pub const NOT_SESSION_HOSTS: &[&str] = &["explorer", "sihost", "svchost", "services", "winlogon", "launchd", "finder", "dock", "loginwindow"];
@@ -513,4 +522,34 @@ pub fn focus_session_window(
         })?;
     let (window, process_id, app) = chosen;
     Some(focus_window(window, process_id, app, false))
+}
+
+#[cfg(test)]
+mod codex_package_tests {
+    use super::in_codex_package;
+
+    const DESKTOP: &str = r"C:\Program Files\WindowsApps\OpenAI.Codex_26.1218.6710.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe";
+
+    #[test]
+    fn only_the_codex_package_counts_as_codex() {
+        assert!(in_codex_package(DESKTOP));
+        assert!(in_codex_package(&DESKTOP.to_uppercase()));
+        assert!(!in_codex_package(r"C:\Program Files\WindowsApps\OpenAI.ChatGPT-Desktop_1.2025.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe"));
+        assert!(!in_codex_package(r"C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26_26.1.0_x64__3k8sg7r9htsxt\node.exe"));
+        assert!(!in_codex_package(r"C:\Users\a\projects\openai.codex\ChatGPT.exe"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_codex_session_finds_the_desktop_window_that_runs_as_chatgpt() {
+        use super::{app_name, best_window, SessionHints, WindowCandidate};
+        let window = |path: &str| WindowCandidate { title: "ChatGPT".to_string(), app: app_name(path) };
+        let codex = SessionHints { is_codex: true, ..SessionHints::default() };
+        let chat = r"C:\Program Files\WindowsApps\OpenAI.ChatGPT-Desktop_1.2025.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe";
+        assert_eq!(app_name(DESKTOP), "codex");
+        assert_eq!(app_name(chat), "chatgpt");
+        assert_eq!(best_window(&[window(chat), window(DESKTOP)], &codex), Some(1));
+        assert_eq!(best_window(&[window(chat)], &codex), None);
+        assert_eq!(best_window(&[window(DESKTOP)], &SessionHints::default()), None);
+    }
 }
