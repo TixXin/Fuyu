@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 const LONG_SPACES: &str = "        ";
 const INJECTED: [&str; 4] = ["task-notification", "system-reminder", "side-sessions-event", "ci-monitor-event"];
@@ -29,6 +29,11 @@ impl Body {
         serde_json::from_str(text).ok()
     }
 
+    /// The same from an object that was already read, such as [`renamed`] gives.
+    pub fn of(object: Map<String, Value>) -> Option<Body> {
+        serde_json::from_value(Value::Object(object)).ok()
+    }
+
     pub fn waits_for_itself(&self) -> bool {
         let mark = self.last_assistant_message.lines().map(str::trim).rfind(|line| !line.is_empty());
         if matches!(mark, Some("✓" | "↩")) {
@@ -40,6 +45,20 @@ impl Body {
             None => marked,
         }
     }
+}
+
+/// The object of a hook call with another agent's field names given the names of [`Body`]; a
+/// name that is already there stays.
+pub fn renamed(text: &str, names: &[(&str, &str)]) -> Option<Map<String, Value>> {
+    let Value::Object(mut object) = serde_json::from_str(text).ok()? else { return None };
+    for (theirs, ours) in names {
+        if !object.contains_key(*ours)
+            && let Some(value) = object.get(*theirs).cloned()
+        {
+            object.insert((*ours).to_owned(), value);
+        }
+    }
+    Some(object)
 }
 
 pub fn typed(prompt: &str) -> String {
@@ -110,9 +129,7 @@ pub fn readable(text: &str) -> bool {
 }
 
 pub fn shown(text: &str) -> String {
-    text.chars()
-        .map(|ch| if unseen(ch) { format!("\\u{{{:x}}}", u32::from(ch)) } else { ch.to_string() })
-        .collect()
+    text.chars().map(|ch| if unseen(ch) { format!("\\u{{{:x}}}", u32::from(ch)) } else { ch.to_string() }).collect()
 }
 
 pub fn cut(text: &str, limit: usize) -> (String, bool) {

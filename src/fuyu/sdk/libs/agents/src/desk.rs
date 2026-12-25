@@ -357,6 +357,9 @@ impl<H: Harness> Desk<H> {
         self.stamps = scanned.stamps;
         let now = cx.now_ms();
         scan::merge(&mut self.sessions, &mut self.replies, &self.cleared, scanned.found, now);
+        for card in &self.cards {
+            sessions::set(&mut self.sessions, &card.body.session_id, Status::Waiting, now);
+        }
         if std::mem::take(&mut self.scan_again) {
             self.scan(cx);
         }

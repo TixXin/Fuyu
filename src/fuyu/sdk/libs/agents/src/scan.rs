@@ -25,6 +25,7 @@ pub const WINDOW_MS: u64 = 24 * 3_600_000;
 /// The most bytes read from the end of a file.
 pub const TAIL: u64 = 256 << 10;
 const LIMIT: usize = 50;
+const TELLING: [&str; 8] = ["command", "file_path", "target_file", "path", "pattern", "url", "query", "description"];
 
 /// The size and the time of a file, `None` when there is no such file. The time is 0 when unknown.
 pub type Stamp = Option<(u64, u64)>;
@@ -73,11 +74,65 @@ pub struct Scanned {
     pub found: Vec<Recorded>,
 }
 
+async fn inside(fs: &dyn Fs, path: &str, kind: Kind) -> Vec<String> {
+    let Ok(listing) = fs.list(Caller::default(), At { path: path.to_owned() }).await else { return Vec::new() };
+    let entries = listing.entries.into_iter().filter(|one| one.kind == kind);
+    entries.map(|one| format!("{path}/{}", one.name)).collect()
+}
+
 /// The folders in a folder, with their full paths; none when it cannot be listed.
 pub async fn folders(fs: &dyn Fs, path: &str) -> Vec<String> {
-    let Ok(listing) = fs.list(Caller::default(), At { path: path.to_owned() }).await else { return Vec::new() };
-    let folders = listing.entries.into_iter().filter(|one| one.kind == Kind::Dir);
-    folders.map(|one| format!("{path}/{}", one.name)).collect()
+    inside(fs, path, Kind::Dir).await
+}
+
+/// The files in a folder, with their full paths; none when it cannot be listed.
+pub async fn files(fs: &dyn Fs, path: &str) -> Vec<String> {
+    inside(fs, path, Kind::File).await
+}
+
+/// The last part of a path.
+pub fn base_name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).find(|part| !part.is_empty()).unwrap_or(path)
+}
+
+/// What a message says: a text, or the text parts of a list of parts.
+pub fn said(content: &Value) -> String {
+    match content {
+        Value::String(text) => text.clone(),
+        Value::Array(parts) => {
+            let texts = parts.iter().filter(|part| part["type"].as_str().is_none_or(|kind| kind == "text"));
+            texts.filter_map(|part| part["text"].as_str()).collect::<Vec<_>>().join("\n")
+        }
+        _ => String::new(),
+    }
+}
+
+/// A tool call in one line: its name and the argument that says most. `arguments` is an object,
+/// or the text of one.
+pub fn tool_line(name: &str, arguments: &Value) -> String {
+    let arguments = match arguments {
+        Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Null),
+        other => other.clone(),
+    };
+    let what = TELLING.iter().find_map(|key| arguments[*key].as_str().filter(|text| !text.is_empty()));
+    format!("{name} {}", what.unwrap_or_default()).trim_end().to_owned()
+}
+
+async fn bytes(fs: &dyn Fs, read: Read) -> Option<Vec<u8>> {
+    match fs.read(Caller::default(), read).await.ok()?.content {
+        Content::Bytes(bytes) => Some(bytes.0),
+        Content::Text(text) => Some(text.into_bytes()),
+        Content::Blob(_) => None,
+    }
+}
+
+/// The beginning of a text file: the whole lines within its first `limit` bytes.
+pub async fn head(fs: &dyn Fs, path: &str, limit: u64) -> Option<String> {
+    let read = Read { path: path.to_owned(), length: Some(limit), ..Read::default() };
+    let bytes = bytes(fs, read).await?;
+    let end =
+        if u64::try_from(bytes.len()).ok()? < limit { bytes.len() } else { bytes.iter().rposition(|byte| *byte == b'\n')? + 1 };
+    Some(String::from_utf8_lossy(&bytes[..end]).into_owned())
 }
 
 async fn statuses(fs: &dyn Fs, paths: &[String]) -> Vec<Option<FileStatus>> {
@@ -103,11 +158,7 @@ pub async fn tail(fs: &dyn Fs, path: &str, limit: u64) -> Option<String> {
     let (size, _) = look(fs, &[path.to_owned()]).await.pop().flatten()?;
     let offset = size.saturating_sub(limit);
     let read = Read { path: path.to_owned(), offset, length: Some(limit), ..Read::default() };
-    let bytes = match fs.read(Caller::default(), read).await.ok()?.content {
-        Content::Bytes(bytes) => bytes.0,
-        Content::Text(text) => text.into_bytes(),
-        Content::Blob(_) => return None,
-    };
+    let bytes = bytes(fs, read).await?;
     let from = if offset == 0 { 0 } else { bytes.iter().position(|byte| *byte == b'\n')? + 1 };
     Some(String::from_utf8_lossy(&bytes[from..]).into_owned())
 }
@@ -149,12 +200,18 @@ pub(crate) async fn scan<H: Harness>(
     rows.truncate(LIMIT);
     let mut pace = Pace::new(timer);
     let mut scanned = Scanned { folder, present: true, ..Scanned::default() };
-    for (_, chat, its) in rows {
+    for (newest, chat, its) in rows {
         let Some(key) = chat.files.first().cloned() else { continue };
         if known.get(&key) != Some(&its) {
             let bytes: u64 = its.iter().flatten().map(|(size, _)| (*size).min(TAIL)).sum();
             pace.spend(usize::try_from(bytes).unwrap_or(usize::MAX)).await;
-            scanned.found.extend(H::record(fs.clone(), chat).await);
+            let found = H::record(fs.clone(), chat).await;
+            scanned.found.extend(found.map(|mut one| {
+                if one.at_ms == 0 {
+                    one.at_ms = newest;
+                }
+                one
+            }));
         }
         scanned.stamps.insert(key, its);
     }

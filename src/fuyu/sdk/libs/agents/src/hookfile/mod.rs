@@ -3,10 +3,12 @@
 
 mod files;
 mod json;
+mod shape;
 #[cfg(test)]
 mod tests;
 
 pub use files::{check, install, uninstall};
+pub use shape::{Hook, Shape};
 
 use serde_json::{Value, value::RawValue};
 
