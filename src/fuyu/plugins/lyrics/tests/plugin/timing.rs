@@ -46,6 +46,10 @@ fn tape(position_ms: u64) -> Playing {
     Playing::of(playing(song("渡口", "阿禾"), position_ms)).unwrap()
 }
 
+fn told(bar: &Bar) -> (Option<&str>, Option<u64>) {
+    (bar.text.as_deref(), bar.wake_ms)
+}
+
 fn seen(playing: &Playing, lines: &[Line], look: Look, offset_ms: i64, now_ms: u64) -> Bar {
     at(Some(playing), Known::Lines(lines), &look, offset_ms, now_ms)
 }
@@ -53,10 +57,10 @@ fn seen(playing: &Playing, lines: &[Line], look: Look, offset_ms: i64, now_ms: u
 #[test]
 fn the_bar_wakes_when_the_next_line_begins() {
     let lines = lines(LINES);
-    assert_eq!(seen(&tape(0), &lines, look(), 0, START), Bar { text: None, wake_ms: Some(10_015) });
-    assert_eq!(seen(&tape(0), &lines, look(), 0, START + 11_000), Bar { text: Some("灯塔数着夜里的船".into()), wake_ms: Some(3_015) });
+    assert_eq!(told(&seen(&tape(0), &lines, look(), 0, START)), (None, Some(10_015)));
+    assert_eq!(told(&seen(&tape(0), &lines, look(), 0, START + 11_000)), (Some("灯塔数着夜里的船"), Some(3_015)));
     assert_eq!(seen(&tape(0), &lines, look(), 500, START + 10_400).text, None, "later by half a second");
-    assert_eq!(seen(&tape(0), &lines, look(), -500, START + 9_600), Bar { text: Some("灯塔数着夜里的船".into()), wake_ms: Some(3_915) });
+    assert_eq!(told(&seen(&tape(0), &lines, look(), -500, START + 9_600)), (Some("灯塔数着夜里的船"), Some(3_915)));
     let mut fast = tape(0);
     fast.place.rate = 2.0;
     assert_eq!(seen(&fast, &lines, look(), 0, START).wake_ms, Some(5_015));
@@ -87,7 +91,7 @@ fn quiet_parts_show_what_was_chosen() {
 #[test]
 fn a_song_without_lyrics_shows_its_name_only_when_lyrics_come_first() {
     let bar = |known: Known<'_>, lyrics_first: bool| at(Some(&tape(0)), known, &Look { lyrics_first, ..look() }, 0, START);
-    assert_eq!(bar(Known::None, true), Bar { text: Some("渡口 - 阿禾".into()), wake_ms: None });
+    assert_eq!(bar(Known::None, true), Bar { text: Some("渡口 - 阿禾".into()), ..Bar::default() });
     assert_eq!(bar(Known::None, false), Bar::default());
     assert_eq!(bar(Known::NotYet, true), Bar::default());
 }

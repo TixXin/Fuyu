@@ -31,17 +31,22 @@ fn weight(lines: &[Line], words: bool) -> usize {
     lines.iter().map(line).sum()
 }
 
+pub fn timed_row(line: &Line, words: bool) -> TimedLine {
+    let mut shown = if words && !line.words.is_empty() {
+        let parts = line.words.iter().map(|word| timed_word(word.text.as_str(), word.from_ms, word.until_ms));
+        TimedLine { from: line.from_ms, ..TimedLine::of_words(parts) }
+    } else {
+        timed_line(line.from_ms, line.text.as_str())
+    };
+    shown.until = line.until_ms;
+    shown
+}
+
 fn timed(lines: &[Line], look: &Look) -> Vec<TimedLine> {
     let words = look.words && weight(lines, true) <= MAX_TREE_BYTES;
     let translated = weight(lines, words) <= MAX_TREE_BYTES;
     let line = |line: &Line| {
-        let mut shown = if words && !line.words.is_empty() {
-            let parts = line.words.iter().map(|word| timed_word(word.text.as_str(), word.from_ms, word.until_ms));
-            TimedLine { from: line.from_ms, ..TimedLine::of_words(parts) }
-        } else {
-            timed_line(line.from_ms, line.text.as_str())
-        };
-        shown.until = line.until_ms;
+        let shown = timed_row(line, words);
         if translated && !line.translation.is_empty() { shown.translation(line.translation.as_str()) } else { shown }
     };
     lines.iter().map(line).collect()

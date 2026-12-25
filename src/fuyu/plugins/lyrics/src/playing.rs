@@ -40,6 +40,16 @@ impl Playing {
         }
     }
 
+    pub fn playhead_after(&self, offset_ms: i64) -> Playhead {
+        let place = i64::try_from(self.place.position_ms).unwrap_or(i64::MAX).saturating_sub(offset_ms);
+        let at = u64::try_from(self.place.at_ms).unwrap_or(0);
+        let rate = self.rate();
+        match u64::try_from(place) {
+            Ok(millis) => Playhead::Walking { millis, at, rate },
+            Err(_) => Playhead::Walking { millis: 0, at: at + (place.unsigned_abs() as f64 / rate).round() as u64, rate },
+        }
+    }
+
     pub fn telling(&self) -> Self {
         Self { place: Place { clock: Clock::Player, ..self.place }, ..self.clone() }
     }

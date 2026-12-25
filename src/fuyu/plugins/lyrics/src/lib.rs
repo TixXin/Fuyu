@@ -29,6 +29,7 @@ use fuyu_contracts_media::lyrics::{Lyrics as Words, LyricsV1};
 use fuyu_contracts_media::lyrics_source::{Asked, LyricsSourceV1};
 use fuyu_contracts_media::media::{MediaV1, Now, Seek};
 use fuyu_plugin::api::Caller;
+use fuyu_plugin::view::Trail;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts};
 use fuyu_system_base::timer::{TimerV1, Wait};
 use fuyu_system_data::fs::FsV1;
@@ -86,7 +87,7 @@ pub struct Screen {
     looks: Arc<AtomicU64>,
     failures: usize,
     wakes: Arc<AtomicU64>,
-    line: Option<(String, String, bool)>,
+    line: Option<Trail>,
     published: bool,
 }
 
@@ -242,10 +243,14 @@ impl Lyrics {
         };
         let line = bar::at(self.screen.playing.as_ref(), known, &look, self.offset_ms(cx), cx.now_ms());
         let name = self.screen.playing.as_ref().map(|playing| cx.tf("bar.name", &[("song", &playing.name())])).unwrap_or_default();
-        let wanted = line.text.map(|text| (text, name, look.lyrics_first));
-        if wanted != self.screen.line {
+        let wanted = line.text.map(|text| bar::trail(text, line.sung, name, &look));
+        let same = match (&self.screen.line, &wanted) {
+            (Some(old), Some(new)) => bar::is_same(old, new, cx.now_ms()),
+            (old, new) => old.is_none() && new.is_none(),
+        };
+        if !same {
             match &wanted {
-                Some((text, name, _)) => cx.trail(bar::ID, &bar::trail(text, name.clone(), &look)),
+                Some(trail) => cx.trail(bar::ID, trail),
                 None => cx.hide_trail(bar::ID),
             }
             self.screen.line = wanted;
