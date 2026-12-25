@@ -1,12 +1,15 @@
 use fuyu_contracts_capture::actions::Place;
-use fuyu_plugin::view::{Banner, Button, Level, Tone, button};
-use fuyu_plugin::{Cx, Failure};
+use fuyu_plugin::view::{Banner, Button, Level, List, Tone, button, icon, image, row_item};
+use fuyu_plugin::{Cx, Failure, Node};
 
 use crate::deliver::{Delivered, Job, Success};
-use crate::history::full_path;
+use crate::history::{Entry, full_path};
 use crate::{Act, Screenshot, save};
 
 pub(crate) const ID: &str = "card";
+const PICTURE: &str = "picture";
+const THUMB_WIDTH: u32 = 72;
+const THUMB_RATIO: f32 = 1.6;
 const READ_MS: u64 = 8_000;
 const ERROR_MS: u64 = 8_000;
 const UNKNOWN_CARD_SECONDS: u64 = 3;
@@ -23,6 +26,11 @@ pub struct CardInfo {
     pub origin: save::Origin,
     pub tone: Tone,
     pub ttl_ms: u64,
+}
+
+fn inside<'a>(data_dir: &str, path: &'a str) -> Option<&'a str> {
+    let data_dir = data_dir.replace('\\', "/");
+    path.strip_prefix(data_dir.trim_end_matches('/'))?.strip_prefix('/')
 }
 
 fn parent(path: &str) -> String {
@@ -74,9 +82,24 @@ impl Screenshot {
         buttons
     }
 
+    fn card_picture(&self, card: &CardInfo, cx: &Cx<Act>) -> Option<Box<Node>> {
+        let kept = self.history.iter().find(|entry| Some(&entry.name) == card.history_name.as_ref());
+        let path = full_path(cx.data_dir(), &kept.map(Entry::file).or_else(|| card.file.clone())?);
+        let size = format!("{}×{}", card.width, card.height);
+        let mut picture = row_item(PICTURE, size);
+        picture = match inside(cx.data_dir(), &path) {
+            Some(own) => picture.lead(image(format!("data:{own}"), cx.t("card.picture")).width(THUMB_WIDTH).ratio(THUMB_RATIO)),
+            None => picture.lead(icon("image")),
+        };
+        let list = List::of(PICTURE, [picture.files([path])]).name(cx.t("card.picture")).on_dragged(Act::CardDragged);
+        Some(Box::new(list.into()))
+    }
+
     fn draw_card(&mut self, card: CardInfo, cx: &mut Cx<Act>) {
         let buttons = self.card_buttons(&card, cx);
-        self.show(card.title.clone(), card.body.clone(), buttons, card.ttl_ms, card.tone, cx);
+        let content = self.card_picture(&card, cx);
+        let (title, body, ttl_ms, tone) = (card.title.clone(), card.body.clone(), card.ttl_ms, card.tone);
+        cx.banner(ID, &Banner { title, body, buttons, content, ttl_ms, tone, ..Banner::default() });
         self.card = Some(card);
     }
 

@@ -105,6 +105,7 @@ pub enum Act {
     Forget,
     CardAction(String, String),
     OpenFolder(String),
+    CardDragged,
     CancelDelay,
     #[serde(skip)]
     Front(Box<Open>, Result<Option<Window>, Failure>),
@@ -248,6 +249,7 @@ impl Plugin for Screenshot {
             Act::Forget => self.forget(cx),
             Act::CardAction(plugin, action) => self.run_card_action(plugin, action, cx),
             Act::OpenFolder(path) => Self::open_folder(path, cx),
+            Act::CardDragged => self.hide_card(cx),
             Act::CancelDelay => self.cancel_delay(cx),
             Act::Front(open, front) => self.front(*open, front, cx),
             Act::Displays(told) => self.told_displays(told, cx),

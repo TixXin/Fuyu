@@ -14,6 +14,7 @@ copied = "Screenshot copied"
 saved = "Screenshot saved"
 savedOnly = "Screenshot saved, but not copied"
 folder = "Open folder"
+picture = "Screenshot, can be dragged to other apps"
 
 [notice]
 noLast = "No last region on this screen yet"

@@ -2,7 +2,7 @@ mod desk;
 
 use desk::{DAY_MS, Desk, NOW, act, area, entry, page};
 use fuyu_contracts_plugins::commands::{Command, CommandsV1};
-use fuyu_plugin::Plugin;
+use fuyu_plugin::{Node, Plugin, Row};
 use fuyu_plugin::fake::{Fake, assert_texts};
 use fuyu_system_base::timer::{Due, TimerV1};
 use fuyu_system_capture::pick::{Chosen, Fill, Level, Style, Then, Tool, What};
@@ -433,4 +433,51 @@ fn an_empty_page_names_the_key_in_english_too() {
     let mut mac = desk.fake().system("macos").start();
     mac.show(&page());
     assert!(says(&mut mac, "按 ⌃⇧1 框选一张"));
+}
+
+fn card_row(fake: &Fake<Screenshot>) -> Row {
+    let card = fake.banner("card").expect("card");
+    let Some(Node::List(mut list)) = card.content.map(|content| *content) else { panic!("the card has no picture") };
+    list.rows.remove(0)
+}
+
+#[test]
+fn the_card_shows_the_picture_and_goes_when_it_is_dragged_out() {
+    let desk = Desk::new();
+    let mut fake = desk.fake().data_dir("C:\\data\\screenshot").start();
+    fake.command("region");
+    desk.done(&mut fake);
+
+    let file = desk.saved_paths().remove(0);
+    let row = card_row(&fake);
+    let Some(Node::Image(shown)) = row.lead.map(|lead| *lead) else { panic!("no thumbnail") };
+    assert!(shown.asset.starts_with("data:history/Fuyu_") && file.ends_with(&shown.asset["data:".len()..]), "{} {file}", shown.asset);
+    assert_eq!(row.files, [format!("C:/data/screenshot/{}", &shown.asset["data:".len()..])]);
+    act(&mut fake, &Act::CardDragged);
+    assert!(fake.banner("card").is_none());
+}
+
+#[test]
+fn a_saved_picture_outside_the_history_can_still_be_dragged_out() {
+    let desk = Desk::new();
+    let mut fake = desk.fake().data_dir("C:/data/screenshot").setting("historyDays", 0).start();
+    fake.command("region");
+    desk.press(&mut fake, "save");
+
+    let row = card_row(&fake);
+    assert!(matches!(row.lead.as_deref(), Some(Node::Icon(_))));
+    assert!(row.files[0].starts_with("C:/Users/test/Pictures/浮屿截图/Fuyu_"), "{:?}", row.files);
+}
+
+#[test]
+fn a_saved_picture_that_is_in_the_history_too_shows_the_one_of_the_history() {
+    let desk = Desk::new();
+    let mut fake = desk.fake().data_dir("C:/data/screenshot").start();
+    fake.command("region");
+    desk.press(&mut fake, "save");
+
+    assert_eq!(fake.banner("card").expect("card").title, "截图已保存");
+    let row = card_row(&fake);
+    assert!(matches!(row.lead.as_deref(), Some(Node::Image(_))));
+    assert!(row.files[0].starts_with("C:/data/screenshot/history/Fuyu_"), "{:?}", row.files);
 }

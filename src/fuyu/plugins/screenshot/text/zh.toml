@@ -14,6 +14,7 @@ copied = "截图已复制"
 saved = "截图已保存"
 savedOnly = "截图已保存，但没复制上"
 folder = "打开文件夹"
+picture = "截图，可以拖到别的程序"
 
 [notice]
 noLast = "这块屏幕上还没有上次的区域"
