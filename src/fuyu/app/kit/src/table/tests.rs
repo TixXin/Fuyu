@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 
-use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext};
+use gpui::{Entity, Modifiers, MouseButton, MouseUpEvent, PlatformInput, Point, TestAppContext, VisualTestContext};
 
 use super::*;
 use crate::testing::{Log, Seen, show};
@@ -76,6 +76,15 @@ fn lines_without_a_key_stay_last_both_ways() {
     assert_eq!(order(&columns(), &all, Some(&sort("gone", true))), [0, 1, 2, 3]);
 }
 
+#[test]
+fn a_row_is_found_by_its_id_where_it_stands_now() {
+    let all = lines();
+    let by_cpu = order(&columns(), &all, Some(&sort("cpu", true)));
+    assert_eq!(row_of(&[0, 1, 2], &all, &"Chrome".into()), Some(0));
+    assert_eq!(row_of(&by_cpu, &all, &"Chrome".into()), Some(1));
+    assert_eq!(row_of(&by_cpu, &all, &"Word".into()), None);
+}
+
 #[gpui::test]
 fn a_press_on_a_title_sorts_and_another_turns_it_round(cx: &mut TestAppContext) {
     let (_, log, cx) = drawn(cx, TableSpec { name: "程序".into(), columns: columns(), lines: lines(), ..TableSpec::default() }, 380.0);
@@ -137,4 +146,39 @@ fn many_lines_draw_only_what_is_seen(cx: &mut TestAppContext) {
     let (_, _, cx) = drawn(cx, TableSpec { name: "程序".into(), columns: columns(), lines, ..TableSpec::default() }, 380.0);
     let count = names(cx).len();
     assert!(count > 3 && count < 60, "{count}");
+}
+
+fn middle(cx: &mut VisualTestContext, role: Role, label: &str) -> Point<Pixels> {
+    let node = cx.need(role, label).bounds().expect("it has a place");
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    point(px(((node.x0 + node.x1) / 2.0 / scale) as f32), px(((node.y0 + node.y1) / 2.0 / scale) as f32))
+}
+
+fn released_after(cx: &mut VisualTestContext, table: &Entity<Table>, at: Point<Pixels>, new: TableSpec) {
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    cx.update(|window, cx| {
+        table.update(cx, |table, cx| table.respec(new, cx));
+        window.dispatch_event(PlatformInput::MouseUp(MouseUpEvent { position: at, button: MouseButton::Left, modifiers: Modifiers::default(), click_count: 1 }), cx);
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_release_after_the_order_changed_presses_the_row_that_was_pushed(cx: &mut TestAppContext) {
+    let spec = TableSpec { name: "程序".into(), columns: columns(), lines: lines(), sort: Some(sort("cpu", true)), ..TableSpec::default() };
+    let (table, log, cx) = drawn(cx, spec.clone(), 380.0);
+    let at = middle(cx, Role::Row, "Chrome");
+    let new = TableSpec { lines: vec![line("Chrome", 90.0), line("agent", 40.0), line("Fuyu", 0.3)], sort: None, ..spec };
+    released_after(cx, &table, at, new);
+    assert_eq!(log.take(), [TableEvent::Press("Chrome".into())]);
+}
+
+#[gpui::test]
+fn a_release_on_a_row_that_is_gone_does_nothing(cx: &mut TestAppContext) {
+    let spec = TableSpec { name: "程序".into(), columns: columns(), lines: lines(), picks: true, ..TableSpec::default() };
+    let (table, log, cx) = drawn(cx, spec.clone(), 380.0);
+    let at = middle(cx, Role::Row, "Chrome");
+    let new = TableSpec { lines: vec![line("agent", 40.0), line("Fuyu", 0.3)], ..spec };
+    released_after(cx, &table, at, new);
+    assert!(log.take().is_empty());
 }

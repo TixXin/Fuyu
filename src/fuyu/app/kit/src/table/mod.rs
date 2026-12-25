@@ -70,6 +70,10 @@ impl Render for Unseen {
     }
 }
 
+fn row_of(order: &[usize], lines: &[Line], id: &SharedString) -> Option<usize> {
+    order.iter().position(|line| lines[*line].id == *id)
+}
+
 impl Table {
     pub fn new(spec: TableSpec, cx: &mut Context<Self>) -> Self {
         let order = order(&spec.columns, &spec.lines, spec.sort.as_ref());
@@ -106,7 +110,7 @@ impl Table {
             self.state.splice(new.min(old)..old, new.saturating_sub(old));
         }
         self.state.remeasure();
-        self.at = here.and_then(|id| self.order.iter().position(|line| self.spec.lines[*line].id == id)).unwrap_or(self.at).min(new.saturating_sub(1));
+        self.at = here.and_then(|id| row_of(&self.order, &self.spec.lines, &id)).unwrap_or(self.at).min(new.saturating_sub(1));
         cx.notify();
     }
 
@@ -135,6 +139,12 @@ impl Table {
             cx.emit(TableEvent::Press(id));
         }
         cx.notify();
+    }
+
+    fn press(&mut self, id: &SharedString, cx: &mut Context<Self>) {
+        if let Some(at) = row_of(&self.order, &self.spec.lines, id) {
+            self.act(at, cx);
+        }
     }
 
     pub fn steer(&mut self, stroke: &Keystroke, cx: &mut Context<Self>) -> bool {
@@ -274,6 +284,7 @@ impl Table {
         let picked = self.picked.as_ref() == Some(&line.id);
         let here = at == self.at;
         let cells = self.cells(&line.cells, wide, theme, window, cx);
+        let id = line.id.clone();
         div()
             .id(SharedString::from(format!("line-{}", line.id)))
             .role(Role::Row)
@@ -290,7 +301,7 @@ impl Table {
             .when(picked, |made| made.bg(theme.wash(Tone::Accent)))
             .chosen(picked, theme)
             .when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over)))
-            .when(line.presses || self.spec.picks, |made| made.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.act(at, cx))))
+            .when(line.presses || self.spec.picks, |made| made.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.press(&id, cx))))
             .children(cells)
             .into_any_element()
     }
