@@ -197,6 +197,7 @@ impl Shared {
         from: PathBuf,
         source: Source,
         patience: Patience,
+        off: Option<Why>,
     ) -> Result<Arc<str>, String> {
         let (package, name) = self.staged(from).await?;
         let id = Arc::clone(&package.id);
@@ -211,7 +212,7 @@ impl Shared {
             self.update(Arc::new(package), name.clone(), source, patience)
                 .await
         } else {
-            self.first(package, name.clone(), source)
+            self.first(package, name.clone(), source, off)
         };
         if result.is_err() {
             let _ = files::discard(&self.folder_of(&name), &self.trash());
@@ -220,14 +221,14 @@ impl Shared {
         result.map(|()| id)
     }
 
-    fn first(&self, package: Package, folder: String, source: Source) -> Result<(), String> {
+    fn first(&self, package: Package, folder: String, source: Source, off: Option<Why>) -> Result<(), String> {
         let id = Arc::clone(&package.id);
         let mut entry = Entry {
             version: package.manifest.version.clone(),
             folder,
             official: false,
             developer: None,
-            off: None,
+            off: off.clone(),
             since: files::now_ms(),
             updating: None,
             extra: Default::default(),
@@ -243,7 +244,13 @@ impl Shared {
         written.map_err(described)?;
         book.packages.insert(Arc::clone(&id), Arc::new(package));
         drop(book);
-        self.wake(&id);
+        if off.is_none() {
+            self.wake(&id);
+        } else if let Some(unit) = self.unit(&id) {
+            let status = Status::Off { why: off };
+            lock(&unit.status).clone_from(&status);
+            self.tell(News::Status { plugin: id, status });
+        }
         Ok(())
     }
 

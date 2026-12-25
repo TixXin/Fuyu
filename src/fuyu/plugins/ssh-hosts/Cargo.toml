@@ -27,6 +27,7 @@ fuyu-system-net.workspace = true
 
 [package.metadata.fuyu]
 id = "@fuyu/ssh-hosts"
+off_at_first = true
 title = { zh = "SSH 主机和隧道", en = "SSH hosts and tunnels" }
 summary = { zh = "管理远程 SSH 主机名单，并把本机代理经反向隧道借给服务器", en = "Manage remote SSH hosts and lend this computer's proxy to servers over reverse tunnels" }
 icon = "assets/icon.svg"

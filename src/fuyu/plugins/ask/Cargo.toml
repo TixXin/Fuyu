@@ -28,6 +28,7 @@ serde_json.workspace = true
 
 [package.metadata.fuyu]
 id = "@fuyu/ask"
+off_at_first = true
 title = { zh = "快问", en = "Quick ask" }
 summary = { zh = "在岛上随口问 AI、连着追问，也能框选屏幕或从截图带着画面问", en = "Ask AI on the island with follow-ups, or ask about a screenshot or screen selection" }
 icon = "assets/icon.svg"

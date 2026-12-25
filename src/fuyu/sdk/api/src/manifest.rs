@@ -153,6 +153,11 @@ impl Manifest {
     pub fn defaults(&self) -> BTreeMap<String, Value> {
         self.settings.iter().map(|setting| (setting.key.clone(), setting.default.clone())).collect()
     }
+
+    /// 随浮屿发的插件在 `[package.metadata.fuyu]` 里写 `off_at_first = true`：装上时是关着的，用户在设置里打开。
+    pub fn off_at_first(&self) -> bool {
+        self.extra.get("off_at_first").and_then(Value::as_bool).unwrap_or(false)
+    }
 }
 
 #[cfg(test)]

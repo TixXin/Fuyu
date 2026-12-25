@@ -28,6 +28,7 @@ toml.workspace = true
 
 [package.metadata.fuyu]
 id = "@fuyu/agent-usage"
+off_at_first = true
 title = { zh = "AI 额度", en = "AI limits" }
 summary = { zh = "Claude、Codex、Antigravity 的额度用了多少、什么时候重置，快用完时提醒", en = "How much of your Claude, Codex and Antigravity limits is used and when they reset" }
 icon = "assets/icon.svg"

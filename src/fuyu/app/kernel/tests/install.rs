@@ -275,6 +275,25 @@ async fn a_plugin_that_is_off_is_updated_without_starting_it() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_plugin_put_in_turned_off_runs_and_holds_no_key_until_it_is_turned_on() {
+    let world = World::with(fake::quick());
+    world.fakes.script("old", || counter("old"));
+    let keyed = format!("{COUNT}\ncommands = [{{ id = \"go\", title = {{ zh = \"走\", en = \"Go\" }} }}]");
+    let folder = world.package("@a/count", "1.0.0", "old", &keyed);
+    world.kernel.install_off(folder, false, Patience::Background).await.unwrap();
+    let off = Some(Status::Off { why: Some(Why::User) });
+    let listed = |world: &World| world.kernel.commands().iter().filter(|one| &*one.plugin == "@a/count").count();
+    assert_eq!(world.kernel.status("@a/count"), off);
+    assert_eq!((world.heard("@a/count", "\"start\""), listed(&world)), (0, 0));
+    let world = world.again().await;
+    assert_eq!(world.kernel.status("@a/count"), off);
+    assert_eq!(world.heard("@a/count", "\"start\""), 0);
+    world.kernel.turn_on("@a/count").await.unwrap();
+    assert_eq!(add(&world).await, json!(["old", 1]));
+    assert_eq!(listed(&world), 1);
+}
+
+#[tokio::test(start_paused = true)]
 async fn another_version_of_a_plugin_that_was_turned_off_for_its_faults_is_tried_again() {
     let world = world(fake::quick()).await;
     let faulty = || Why::Faults {

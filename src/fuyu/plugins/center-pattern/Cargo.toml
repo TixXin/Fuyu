@@ -29,6 +29,7 @@ serde_json.workspace = true
 
 [package.metadata.fuyu]
 id = "@fuyu/center-pattern"
+off_at_first = true
 title = { zh = "中心图案", en = "Center pattern" }
 summary = { zh = "在收起的岛中间显示图案或像素宠物，跟着 AI 代理和音乐变样子", en = "Shows a pattern or pixel pet in the middle of the closed island that reacts to AI agents and music" }
 icon = "assets/icon.svg"
