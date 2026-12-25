@@ -1,3 +1,4 @@
+use app_kit::badge::with_digit;
 use app_shell_core::{
     open::session::OpenedBy,
     pages::{
@@ -19,7 +20,8 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let modifiers = event.keystroke.modifiers;
+        let pressed = with_digit(&event.keystroke);
+        let modifiers = pressed.modifiers;
         let held = Held {
             ctrl: modifiers.control,
             alt: modifiers.alt,
@@ -27,7 +29,7 @@ impl Island {
             win: modifiers.platform,
         };
         let press = KeyPress {
-            key: &event.keystroke.key,
+            key: &pressed.key,
             held,
             repeat: event.is_held,
             composing: false,

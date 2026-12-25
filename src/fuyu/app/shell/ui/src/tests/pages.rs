@@ -1,6 +1,7 @@
 use app_shell_core::{
     arbiter::attention::{Cause, DISMISSALS, Refused},
     open::session::OpenedBy,
+    settings::IslandSettings,
 };
 use gpui::{SharedString, TestAppContext, point, px};
 
@@ -45,6 +46,32 @@ fn tabs_arrows_and_shortcuts_turn_the_page(cx: &mut TestAppContext) {
     assert_eq!(bench.face(), Face::Panel);
     bench.keys("up");
     assert_eq!(bench.face(), Face::Bar);
+}
+
+#[gpui::test]
+fn every_choice_of_modifiers_turns_to_a_page_with_a_digit(cx: &mut TestAppContext) {
+    let mut bench = opened(cx);
+    let mac = cfg!(target_os = "macos");
+    for (choice, second, third) in [
+        ("Alt", "alt-2", "alt-3"),
+        ("Ctrl", "ctrl-2", "ctrl-3"),
+        ("Ctrl+Alt", "ctrl-alt-2", "ctrl-alt-3"),
+        ("Alt+Shift", if mac { "alt-@" } else { "alt-shift-2" }, if mac { "alt-#" } else { "alt-shift-3" }),
+        ("Ctrl+Shift", if mac { "ctrl-@" } else { "ctrl-shift-2" }, if mac { "ctrl-#" } else { "ctrl-shift-3" }),
+    ] {
+        let settings = IslandSettings {
+            digits: choice.into(),
+            ..IslandSettings::default()
+        };
+        bench.ask(|island, window, cx| {
+            island.set_settings(settings, cx);
+            island.go("a", window, cx);
+        });
+        for (key, page) in [(second, "b"), (third, "c")] {
+            bench.keys(key);
+            assert_eq!(bench.active().as_deref(), Some(page), "{key} for {choice}");
+        }
+    }
 }
 
 #[gpui::test]

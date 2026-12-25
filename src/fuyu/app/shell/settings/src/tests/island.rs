@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use app_kit::{
     Lang,
-    badge::Keys,
+    badge::{Keys, with_digit},
     form::{Control, Field, Value},
 };
 use app_shell_core::{
@@ -289,7 +289,12 @@ fn a_page_closes_its_own_way() {
 fn the_keys_for_turning_pages_are_drawn_as_the_ones_that_turn_them() {
     let mac = cfg!(target_os = "macos");
     let pressed = |keys: &str| {
-        let stroke = Keys::system_wide(keys).keystroke().expect("keys");
+        let mut stroke = Keys::system_wide(keys).keystroke().expect("keys");
+        if mac && stroke.modifiers.shift && stroke.key == "3" {
+            stroke.modifiers.shift = false;
+            stroke.key = "#".to_owned();
+        }
+        let stroke = with_digit(&stroke);
         let on = stroke.modifiers;
         let held = Held {
             ctrl: on.control,
