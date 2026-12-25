@@ -194,12 +194,12 @@ pub(crate) fn plan_topmost(on: bool, visible: bool, base_level: isize, remembere
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct FocusContext {
-    pub(crate) had_key: bool,
     pub(crate) is_key: bool,
     pub(crate) app_active: bool,
     pub(crate) other_fuyu_key: bool,
     pub(crate) still_holds_asked: bool,
     pub(crate) why: Reason,
+    pub(crate) front_pid: Option<isize>,
     pub(crate) target_pid: Option<isize>,
     pub(crate) target_alive: bool,
     pub(crate) target_visible: bool,
@@ -220,9 +220,11 @@ pub(crate) fn plan_focus_return(context: FocusContext) -> FocusReturn {
     if context.other_fuyu_key && !context.is_key {
         return FocusReturn::Keep;
     }
-    let owns_focus = context.is_key || context.had_key || context.app_active;
-    if !owns_focus {
+    if !context.is_key && !context.app_active {
         return FocusReturn::Keep;
+    }
+    if context.front_pid.is_some() && context.front_pid != context.target_pid {
+        return if context.is_key { FocusReturn::ResignOnly } else { FocusReturn::Keep };
     }
     let pid = context.target_pid.and_then(|pid| i32::try_from(pid).ok()).filter(|&pid| pid > 0);
     if let Some(pid) = pid

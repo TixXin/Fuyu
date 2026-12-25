@@ -188,39 +188,44 @@ fn raising_topmost_restores_the_saved_frame_without_revealing_a_hidden_island() 
     );
 }
 
-#[test]
-fn giving_back_keyboard_handles_blurred_key_switched_apps_and_exited_targets() {
-    let base = FocusContext {
-        had_key: true,
-        is_key: false,
+fn holding_the_keyboard_of(pid: isize) -> FocusContext {
+    FocusContext {
+        is_key: true,
         app_active: false,
         other_fuyu_key: false,
         still_holds_asked: false,
         why: Reason::Asked,
-        target_pid: Some(420),
+        front_pid: Some(pid),
+        target_pid: Some(pid),
         target_alive: true,
         target_visible: true,
-    };
-    assert_eq!(plan_focus_return(base), FocusReturn::Activate { pid: 420, resign: false });
-    assert_eq!(plan_focus_return(FocusContext { is_key: true, ..base }), FocusReturn::Activate { pid: 420, resign: true });
+    }
+}
+
+#[test]
+fn giving_back_keyboard_goes_to_the_program_it_came_from() {
+    let base = holding_the_keyboard_of(420);
+    assert_eq!(plan_focus_return(base), FocusReturn::Activate { pid: 420, resign: true });
+    assert_eq!(plan_focus_return(FocusContext { app_active: true, front_pid: None, ..base }), FocusReturn::Activate { pid: 420, resign: true });
+    assert_eq!(plan_focus_return(FocusContext { is_key: false, app_active: true, front_pid: None, ..base }), FocusReturn::Activate { pid: 420, resign: false });
     assert_eq!(plan_focus_return(FocusContext { why: Reason::Hover, still_holds_asked: true, ..base }), FocusReturn::Keep);
-    assert_eq!(plan_focus_return(FocusContext { had_key: false, is_key: false, app_active: false, ..base }), FocusReturn::Keep);
     assert_eq!(
-        plan_focus_return(FocusContext { target_alive: false, app_active: true, is_key: true, ..base }),
+        plan_focus_return(FocusContext { target_alive: false, app_active: true, front_pid: None, ..base }),
         FocusReturn::DeactivateSelf { resign: true }
     );
-    assert_eq!(
-        plan_focus_return(FocusContext { target_visible: false, app_active: false, is_key: true, ..base }),
-        FocusReturn::ResignOnly
-    );
-    assert_eq!(
-        plan_focus_return(FocusContext { had_key: false, is_key: false, app_active: true, other_fuyu_key: true, ..base }),
-        FocusReturn::Keep
-    );
-    assert_eq!(
-        plan_focus_return(FocusContext { had_key: true, is_key: false, app_active: true, other_fuyu_key: true, ..base }),
-        FocusReturn::Keep
-    );
+    assert_eq!(plan_focus_return(FocusContext { target_visible: false, ..base }), FocusReturn::ResignOnly);
+    let settings = FocusContext { is_key: false, app_active: true, other_fuyu_key: true, front_pid: None, ..base };
+    assert_eq!(plan_focus_return(settings), FocusReturn::Keep);
+}
+
+#[test]
+fn giving_back_keyboard_never_pulls_a_program_over_the_one_the_user_went_to() {
+    let base = holding_the_keyboard_of(420);
+    let lost = FocusContext { is_key: false, ..base };
+    assert_eq!(plan_focus_return(lost), FocusReturn::Keep, "the click took the keyboard before the other program came forward");
+    assert_eq!(plan_focus_return(FocusContext { front_pid: Some(77), ..lost }), FocusReturn::Keep);
+    assert_eq!(plan_focus_return(FocusContext { front_pid: Some(77), ..base }), FocusReturn::ResignOnly);
+    assert_eq!(plan_focus_return(FocusContext { front_pid: Some(77), app_active: true, ..lost }), FocusReturn::Keep);
 }
 
 #[test]

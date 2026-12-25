@@ -89,7 +89,6 @@ pub(super) fn external_front() -> Option<isize> {
 pub(super) fn give_back(
     window: &NSWindow,
     marker: MainThreadMarker,
-    had_key: bool,
     still_holds_asked: bool,
     why: Reason,
     previous: Option<isize>,
@@ -97,18 +96,19 @@ pub(super) fn give_back(
     let app = NSApplication::sharedApplication(marker);
     let is_key = window.isKeyWindow();
     let other_fuyu_key = app.keyWindow().is_some_and(|key| !std::ptr::eq(&*key, window));
-    let target_pid = previous.or_else(external_front);
+    let front_pid = external_front();
+    let target_pid = previous.or(front_pid);
     let target = target_pid
         .and_then(|pid| i32::try_from(pid).ok())
         .and_then(NSRunningApplication::runningApplicationWithProcessIdentifier);
     let (target_alive, target_visible) = target.as_ref().map_or((false, false), |running| (!running.isTerminated(), !running.isHidden()));
     let plan = plan_focus_return(FocusContext {
-        had_key,
         is_key,
         app_active: app.isActive(),
         other_fuyu_key,
         still_holds_asked,
         why,
+        front_pid,
         target_pid,
         target_alive,
         target_visible,

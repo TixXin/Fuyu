@@ -9,7 +9,7 @@ use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{
     NSApplicationDidChangeScreenParametersNotification, NSEvent, NSView, NSWindow, NSWindowDidBecomeKeyNotification,
     NSWindowDidChangeBackingPropertiesNotification, NSWindowDidResignKeyNotification, NSWindowDidResizeNotification, NSWindowWillCloseNotification,
-    NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidWakeNotification,
+    NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidWakeNotification,
 };
 use objc2_foundation::{NSNotificationCenter, NSOperationQueue, NSPoint};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -48,7 +48,6 @@ struct Inner {
     told: Told,
     alive: Cell<bool>,
     on_top: Cell<bool>,
-    had_key: Cell<bool>,
     placed: Cell<Option<Pixels>>,
     through: Cell<bool>,
     catch: Cell<Catch>,
@@ -205,7 +204,6 @@ impl Panel {
             told,
             alive: Cell::new(true),
             on_top: Cell::new(true),
-            had_key: Cell::new(false),
             placed: Cell::new(None),
             through: Cell::new(false),
             catch: Cell::default(),
@@ -431,7 +429,6 @@ impl Panel {
         let taken = self.in_front();
         if taken {
             self.0.inner.borrowed.borrow_mut().note(why, previous);
-            self.0.inner.had_key.set(true);
         }
         taken
     }
@@ -439,12 +436,7 @@ impl Panel {
     pub fn give_back_keyboard(&self, why: Reason) {
         let previous = self.0.inner.borrowed.borrow_mut().take(why);
         let holds_asked = self.0.inner.borrowed.borrow().holds();
-        let had_key = if why == Reason::Hover && holds_asked {
-            self.0.inner.had_key.get()
-        } else {
-            self.0.inner.had_key.replace(false)
-        };
-        order::give_back(&self.0.inner.window, self.0.inner.marker, had_key, holds_asked, why, previous);
+        order::give_back(&self.0.inner.window, self.0.inner.marker, holds_asked, why, previous);
     }
 }
 
@@ -470,10 +462,7 @@ fn watch(inner: &Rc<Inner>) -> Vec<Watch> {
     };
     unsafe {
         vec![
-            on_window(NSWindowDidBecomeKeyNotification, |inner| {
-                inner.had_key.set(true);
-                (inner.told)(Moment::Activated);
-            }),
+            on_window(NSWindowDidBecomeKeyNotification, |inner| (inner.told)(Moment::Activated)),
             on_window(NSWindowDidResignKeyNotification, |inner| (inner.told)(Moment::Deactivated)),
             on_window(NSWindowDidChangeBackingPropertiesNotification, |inner| {
                 inner.sync_glass();
@@ -504,11 +493,6 @@ fn watch(inner: &Rc<Inner>) -> Vec<Watch> {
                     inner.pin_to_top_space();
                     inner.catch_afresh();
                     inner.follow_pointer();
-                }
-            }),
-            on_workspace(NSWorkspaceDidActivateApplicationNotification, |inner| {
-                if !inner.window.isKeyWindow() && order::external_front().is_some() {
-                    inner.had_key.set(false);
                 }
             }),
             on_workspace(NSWorkspaceActiveSpaceDidChangeNotification, |inner| {
