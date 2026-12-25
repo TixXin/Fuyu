@@ -1,0 +1,47 @@
+[search]
+title = "Browser bookmarks"
+
+[page]
+title = "Bookmarks"
+input = "Search bookmarks"
+placeholder = "Search titles, links or folders"
+clear = "Clear search"
+refresh = "Reload bookmarks"
+list = "Bookmarks list"
+count = "{shown} / {total}"
+countAll = "{total}"
+capped = "Showing first {max}"
+keys = "Enter to open · Menu for details & copy"
+keysMac = "Enter to open · Menu for details & copy"
+
+[action]
+menu = "Bookmark actions"
+open = "Open in browser"
+details = "Show details"
+copyUrl = "Copy link"
+copyMarkdown = "Copy as Markdown link"
+back = "Back to list"
+retry = "Retry"
+
+[detail]
+browser = "Browser"
+folder = "Folder"
+added = "Added"
+link = "Link"
+
+[state]
+loading = "Reading browser bookmarks…"
+noBrowser = "No browser bookmarks found"
+noBrowserHint = "Chrome, Edge and Brave are supported; open this again once one of them is set up"
+empty = "No bookmarks yet"
+noMatch = "No bookmarks match"
+readError = "Could not read bookmark files"
+readErrorHint = "The files may be locked or lack read permission"
+
+[notice]
+copiedUrl = "Link copied"
+copiedMarkdown = "Markdown link copied"
+gone = "That bookmark is no longer there"
+openFailed = "Could not open link: {why}"
+copyFailed = "Could not copy: {why}"
+partialRead = "{n} bookmark file(s) could not be read; the rest are shown"
