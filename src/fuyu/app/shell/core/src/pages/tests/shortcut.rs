@@ -1,7 +1,7 @@
 use crate::pages::{
     keys::Held,
     layout::Step,
-    shortcut::{NEXT, PREVIOUS, digit_modifiers, normalize, pressed_cycle, pressed_digit},
+    shortcut::{NEXT, PREVIOUS, digit_modifiers, in_effect, normalize, pressed_cycle, pressed_digit},
 };
 
 const NONE: Held = Held {
@@ -79,6 +79,14 @@ fn a_key_with_a_name_turns_the_page_however_it_is_written() {
         assert_eq!(step, Some(Step::Forward), "{saved}");
         let other = pressed_cycle("tab", CTRL, false, saved, PREVIOUS);
         assert_eq!(other, None, "{saved}");
+    }
+}
+
+#[test]
+fn the_shortcut_in_effect_is_the_saved_one_or_the_usual_one() {
+    assert_eq!(in_effect("control+pagedown", NEXT), "Ctrl+PageDown");
+    for refused in ["", "K", "Alt+Tab", "Win+Tab"] {
+        assert_eq!(in_effect(refused, NEXT), NEXT, "{refused}");
     }
 }
 

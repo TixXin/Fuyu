@@ -1,3 +1,5 @@
+use app_shell_core::pages::shortcut::{NEXT, PREVIOUS};
+
 use crate::row::{Kind, Part, row};
 
 pub const PARTS: &[Part] = &[
@@ -60,8 +62,8 @@ pub const PARTS: &[Part] = &[
                 Kind::Held(&["Alt", "Ctrl", "Ctrl+Alt", "Alt+Shift", "Ctrl+Shift"]),
             )
             .item(),
-            row("next", ("下一页", "Next page"), Kind::Key).item(),
-            row("previous", ("上一页", "Previous page"), Kind::Key).item(),
+            row("next", ("下一页", "Next page"), Kind::Key(NEXT)).item(),
+            row("previous", ("上一页", "Previous page"), Kind::Key(PREVIOUS)).item(),
         ],
     },
 ];

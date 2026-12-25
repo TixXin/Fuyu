@@ -104,6 +104,10 @@ pub fn normalize(value: &str) -> Option<String> {
     (!RESERVED.contains(&shortcut.as_str())).then_some(shortcut)
 }
 
+pub fn in_effect(saved: &str, usual: &str) -> String {
+    normalize(saved).unwrap_or_else(|| usual.to_owned())
+}
+
 pub fn pressed_digit(key: &str, held: Held, repeat: bool, modifiers: &str) -> Option<usize> {
     let digit = key.parse::<usize>().ok().filter(|_| key.len() == 1)?;
     let matches = !repeat && !held.win && joined(held, None) == digit_modifiers(modifiers);
@@ -121,12 +125,9 @@ pub fn pressed_cycle(
         return None;
     }
     let pressed = joined(held, Some(&key_label(key)));
-    let is = |saved: &str, fallback: &str| {
-        normalize(saved).map_or(pressed == fallback, |saved| saved == pressed)
-    };
-    if is(previous, PREVIOUS) {
+    if pressed == in_effect(previous, PREVIOUS) {
         Some(Step::Back)
-    } else if is(next, NEXT) {
+    } else if pressed == in_effect(next, NEXT) {
         Some(Step::Forward)
     } else {
         None

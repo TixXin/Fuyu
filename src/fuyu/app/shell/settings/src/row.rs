@@ -4,7 +4,7 @@ use app_kit::{
     form::{Control, Field, Value},
     input::Limits,
 };
-use app_shell_core::settings::IslandSettings;
+use app_shell_core::{pages::shortcut::in_effect, settings::IslandSettings};
 use gpui::SharedString;
 use serde_json::{Value as Json, json, to_value};
 
@@ -39,7 +39,7 @@ pub enum Kind {
     Drop(&'static [Choice]),
     Many(&'static [Choice]),
     Held(&'static [&'static str]),
-    Key,
+    Key(&'static str),
 }
 
 #[derive(Clone, Copy)]
@@ -116,6 +116,14 @@ fn held(ids: &[&'static str], now: &SharedString) -> Vec<Opt> {
     options
 }
 
+fn page_key(saved: &SharedString, usual: &str) -> SharedString {
+    if cfg!(target_os = "macos") {
+        in_effect(saved, usual).into()
+    } else {
+        saved.clone()
+    }
+}
+
 impl Row {
     pub const fn help(self, zh: &'static str, en: &'static str) -> Self {
         Self {
@@ -168,8 +176,8 @@ impl Row {
                 value: text(now),
                 search: false,
             },
-            Kind::Key => Control::Shortcut {
-                value: text(now),
+            Kind::Key(usual) => Control::Shortcut {
+                value: page_key(&text(now), usual),
                 trouble: SharedString::default(),
             },
         }
@@ -188,7 +196,7 @@ impl Row {
             (Kind::Toggle, Value::Flag(on)) => json!(on),
             (Kind::Slide { .. }, Value::Number(number)) => json!(number),
             (
-                Kind::Pick(_) | Kind::Drop(_) | Kind::Held(_) | Kind::Key,
+                Kind::Pick(_) | Kind::Drop(_) | Kind::Held(_) | Kind::Key(_),
                 Value::Text(text),
             ) => json!(text.as_ref()),
             (Kind::Many(_), Value::Many(all)) => {
