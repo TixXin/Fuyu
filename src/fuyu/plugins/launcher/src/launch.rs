@@ -133,7 +133,7 @@ impl Launcher {
     }
 
     pub(crate) fn keep(&mut self, path: &str, cx: &mut Cx<Act>) {
-        if !is_program(path) {
+        if !is_program(path, cx.system()) {
             self.screen.notice = Some(Notice::NotProgram);
             return;
         }

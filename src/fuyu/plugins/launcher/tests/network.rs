@@ -118,14 +118,14 @@ fn a_link_into_the_temporary_folder_is_neither_kept_nor_opened_from_a_tile() {
     let world = holding(LINK);
     world.fs.put(&format!("{TEMP}/Contents/Info.plist"), "x");
     world.fs.link(LINK, TEMP);
-    let mut fake = world.fake().setting("emptyView", "all").start();
+    let mut fake = world.fake().system("macos").setting("emptyView", "all").start();
     fake.show(&page());
     fake.pick_row(&page(), LIST, &[LINK], "放进快捷启动");
     assert!(shows(&mut fake, &page(), TEMPORARY));
     assert_eq!(fake.rows(&page(), QUICK, 0, 16).len(), 4);
 
     let quick = json!([{ "path": LINK, "name": "Tool" }]);
-    let mut fake = world.fake().state(json!({ "imported": true, "quick": quick })).start();
+    let mut fake = world.fake().system("macos").state(json!({ "imported": true, "quick": quick })).start();
     fake.show(&on_card());
     fake.click(&on_card(), "Tool");
     assert!(world.desk.launched().is_empty());
@@ -137,7 +137,7 @@ fn a_link_to_a_program_elsewhere_can_be_kept() {
     let world = holding(LINK);
     world.fs.put("/Users/me/Apps/Tool.app/Contents/Info.plist", "x");
     world.fs.link(LINK, "/Users/me/Apps/Tool.app");
-    let mut fake = world.fake().setting("emptyView", "all").start();
+    let mut fake = world.fake().system("macos").setting("emptyView", "all").start();
     fake.show(&page());
     fake.pick_row(&page(), LIST, &[LINK], "放进快捷启动");
     assert_eq!(fake.rows(&page(), QUICK, 0, 16).len(), 5);
