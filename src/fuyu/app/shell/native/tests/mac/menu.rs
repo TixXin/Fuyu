@@ -29,18 +29,21 @@ pub(super) fn heard_about(told: &NSDictionary<NSString, AnyObject>) {
 
 fn next_from_the_queue(app: &NSApplication, held: NSEventModifierFlags, repeat: bool) -> Trigger {
     let key = NSString::from_str("q");
-    let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
-        NSEventType::KeyDown,
-        NSPoint::new(0.0, 0.0),
-        held,
-        0.0,
-        0,
-        None,
-        &key,
-        &key,
-        repeat,
-        12,
-    );
+    let event: Option<Retained<NSEvent>> = unsafe {
+        msg_send![
+            class!(NSEvent),
+            keyEventWithType: NSEventType::KeyDown,
+            location: NSPoint::new(0.0, 0.0),
+            modifierFlags: held,
+            timestamp: 0.0f64,
+            windowNumber: 0isize,
+            context: None::<&AnyObject>,
+            characters: &*key,
+            charactersIgnoringModifiers: &*key,
+            isARepeat: repeat,
+            keyCode: 12u16
+        ]
+    };
     app.postEvent_atStart(&event.expect("it is a key"), false);
     let soon = NSDate::dateWithTimeIntervalSinceNow(1.0);
     let come = app.nextEventMatchingMask_untilDate_inMode_dequeue(NSEventMask::KeyDown, Some(&soon), &NSString::from_str("kCFRunLoopDefaultMode"), true);
