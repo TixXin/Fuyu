@@ -7,6 +7,7 @@ mod hook;
 mod jumps;
 mod host;
 mod links;
+pub mod record;
 mod report;
 mod seen;
 mod sessions;
