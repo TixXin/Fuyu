@@ -249,13 +249,13 @@ impl Relay {
         }
         let asked = asked(card);
         if serde_json::to_vec(&asked).map_or(true, |bytes| bytes.len() > LARGEST_ASKED) {
-            self.hand_back(&asked.id, &asked.digest);
+            self.answer(&asked.id, &asked.digest, Decision::Silent);
             return;
         }
         let _choosing = self.choosing();
         let named = self.name(&agent_of(&asked.args));
         if self.state().passes_over(&asked.channel, &asked.args) {
-            self.hand_back(&asked.id, &asked.digest);
+            self.answer(&asked.id, &asked.digest, Decision::Silent);
             return;
         }
         let owner = self.state().hold(asked.clone(), Instant::now());
