@@ -63,6 +63,15 @@ service! {
 }
 
 service! {
+    pub trait Backups as BackupsV1 = "backup/v1" {
+        async fn list(()) -> Value;
+        async fn make(()) -> Value, within 900;
+        async fn restore(Value) -> bool, within 3600;
+        event changed -> ();
+    }
+}
+
+service! {
     pub trait Secrets as SecretsV1 = "secrets/v1" {
         async fn list(Value) -> Value;
     }

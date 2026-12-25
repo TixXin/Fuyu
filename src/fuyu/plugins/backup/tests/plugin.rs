@@ -1,12 +1,13 @@
 use std::sync::Arc;
 
 use backup::snapshots::sha256_hex;
-use backup::{Act, BANNER, Backup, HISTORY_LIST, PAGE, SNAPSHOT_LIST};
+use backup::{Act, BANNER, Backup, HISTORY_LIST, KEPT_LIST, PAGE, SNAPSHOT_LIST};
+use fuyu_contracts_plugins::backup::{Backup as KeptBackup, BackupsV1, FakeBackups, Reason};
 use fuyu_contracts_plugins::commands::{Command, CommandsV1, FakeCommands, Plugin as InstalledPlugin};
 use fuyu_plugin::api::UserAct;
 use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::Action;
-use fuyu_plugin::{Plugin, Point, Surface};
+use fuyu_plugin::{Failure, Plugin, Point, Surface};
 use fuyu_system_base::timer::{Due, FakeTimer, Now, TimerV1};
 use fuyu_system_data::archive::{ArchiveV1, FakeArchive};
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
@@ -25,6 +26,7 @@ struct World {
     shell: Arc<FakeShellIntegration>,
     legacy: Arc<FakeLegacy>,
     commands: Arc<FakeCommands>,
+    backups: Arc<FakeBackups>,
 }
 
 impl World {
@@ -64,6 +66,7 @@ impl World {
             shell: Arc::new(FakeShellIntegration::default()),
             legacy,
             commands,
+            backups: Arc::new(FakeBackups::default()),
         }
     }
 
@@ -76,7 +79,13 @@ impl World {
             .serve::<ShellIntegrationV1>(self.shell.clone())
             .serve::<LegacyV1>(self.legacy.clone())
             .serve::<CommandsV1>(self.commands.clone())
+            .serve::<BackupsV1>(self.backups.clone())
     }
+}
+
+fn kept(name: &str, reason: Reason) -> KeptBackup {
+    let left_out = vec!["engine/data/link".to_owned()];
+    KeptBackup { name: name.into(), version: "1.0.0".into(), made_at: 1_800_000_000_000, reason, files: 12, bytes: 3_400_000, left_out }
 }
 
 fn page() -> Surface {
@@ -137,6 +146,9 @@ fn audit_passes_across_all_tabs_and_states_in_both_locales() {
         fake.fill(&page(), "pick", "C:/Users/demo/profile.fuyu-profile");
         fake.audit(&page());
 
+        switch_tab(&mut fake, "snapshots");
+        fake.audit(&page());
+        world.backups.set_backups(vec![kept("20270115T080000123Z-1.0.0", Reason::Update), kept("x", Reason::BeforeRestore)]);
         switch_tab(&mut fake, "snapshots");
         fake.audit(&page());
     }
@@ -335,11 +347,34 @@ fn snapshots_tab_lists_verifies_large_files_with_pace_and_detects_tampering() {
     fake.click(&page(), "校验完整性");
     assert!(fake.texts(&page()).iter().any(|t| t.contains("校验失败")));
 
-    fake.click(&page(), "请求恢复…");
-    let ask = fake.asking(&page());
-    assert_eq!(ask.len(), 1);
-    fake.click(&page(), &ask[0]);
-    assert!(fake.texts(&page()).iter().any(|t| t.contains("backup/v1")));
+    assert!(fake.texts(&page()).iter().any(|t| t.contains("新版恢复不了旧版的备份")));
+}
+
+#[test]
+fn the_backups_of_the_app_are_listed_made_and_put_back() {
+    let world = World::new();
+    let mut fake = world.fake().start();
+    fake.show(&page());
+    switch_tab(&mut fake, "snapshots");
+    let says = |fake: &mut Fake<Backup>, what: &str| fake.texts(&page()).iter().any(|text| text.contains(what));
+    assert!(says(&mut fake, "还没有备份") && !says(&mut fake, "旧版浮屿"));
+
+    fake.click(&page(), "现在备份");
+    assert!(says(&mut fake, "备份好了"));
+    assert_eq!(fake.rows(&page(), KEPT_LIST, 0, 10).len(), 1);
+    assert!(fake.row_texts(&page(), KEPT_LIST, 0, 1).iter().any(|text| text.contains("手动备份")));
+
+    world.backups.set_says_no(true);
+    fake.click(&page(), "恢复…");
+    assert!(world.backups.restored().is_empty() && !says(&mut fake, "正在关掉重开"));
+    world.backups.set_says_no(false);
+    fake.click(&page(), "恢复…");
+    assert_eq!(world.backups.restored(), ["asked-1"]);
+    assert!(says(&mut fake, "正在关掉重开"));
+
+    world.backups.set_refusal(Some(Failure::new("no-room", "the disk is 5 bytes short")));
+    fake.click(&page(), "现在备份");
+    assert!(says(&mut fake, "磁盘空间不够") && !says(&mut fake, "bytes short"));
 }
 
 #[test]

@@ -1,7 +1,7 @@
 [tab]
-export = "Back up & export"
+export = "Export"
 import = "Import & preview"
-snapshots = "Snapshots"
+snapshots = "Backup and restore"
 
 [export]
 title = "Manual export"
@@ -118,12 +118,30 @@ notJson = "The profile is not valid JSON."
 notProfile = "This file is not a Fuyu profile (.fuyu-profile)."
 newerVersion = "This profile was made by a newer Fuyu. Update Fuyu first."
 
+[kept]
+title = "Backups of all your data"
+hint = "Settings, to-dos, clipboard history and the data of every plugin. One is made before each new version."
+make = "Back up now"
+reading = "Reading the backups…"
+empty = "No backups yet"
+emptyHint = "One is made before each new version, or make one now."
+meta = "{reason} · version {version} · {size}"
+asked = "Made by hand"
+update = "Before a new version"
+beforeRestore = "Before a restore"
+restore = "Restore…"
+made = "The backup is done"
+goingBack = "Fuyu is closing and opening again with that backup"
+noRoom = "There is not enough room on the disk"
+damaged = "This backup is damaged or incomplete"
+gone = "This backup is no longer there"
+busy = "The last backup or restore is not done yet"
+
 [snapshots]
-title = "Pre-update & pre-sync snapshots"
-hint = "Read-only inspection and SHA-256 verification of full snapshots. Restoring happens in the main app before restart."
+title = "Backups of the old version"
+hint = "You can look at them and check them here. This version cannot restore them; use the old version of Fuyu for that."
 refresh = "Refresh list"
 empty = "No snapshots found"
-emptyHint = "Automatic snapshots created by the main app before updates or first sync appear here."
 item = "{from} → {to}"
 beforeSync = "{from} · before first sync"
 meta = "{size} · {files} files"
@@ -138,9 +156,6 @@ badId = "Invalid snapshot folder name"
 badManifest = "Snapshot manifest.json is damaged or unsupported"
 badPath = "Snapshot manifest contains a disallowed path: {path}"
 mismatch = "Size or SHA-256 mismatch for {path}"
-restore = "Request restore…"
-restoreAsk = "Put data back as it was at {time} ({label})? Later changes will be lost."
-hostNeeded = "Restoring a snapshot must run in the main app before plugins start (requires main-app backup/v1). Snapshot verified: {id}."
 
 [banner]
 doneTitle = "Scheduled backup done"

@@ -8,6 +8,7 @@ use crate::model::{BackupKind, BackupRecord, TabId, display_time, format_bytes};
 use crate::profile::{ProfilePlan, ProfileProblem};
 use crate::settings_backup::{BackupProblem, ParsedSettingsBackup};
 use crate::snapshots::MADE_BEFORE_SYNC;
+use crate::kept;
 use crate::{Act, Backup, HISTORY_LIST, IMPORT_FORM, Notice, Preview, SNAPSHOT_LIST};
 
 fn reveal_label(env: &Env) -> &str {
@@ -430,7 +431,11 @@ fn import_tab(state: &Backup, env: &Env) -> Vec<Node> {
 }
 
 fn snapshots_tab(state: &Backup, env: &Env) -> Vec<Node> {
-    let mut parts: Vec<Node> = Vec::new();
+    let mut parts: Vec<Node> = kept::view(state, env);
+    let old = &state.screen.snapshots;
+    if old.snapshots.is_empty() && old.pending_restore.is_none() && old.broken_files.is_empty() {
+        return parts;
+    }
     let header = column([
         Node::from(text(env.t("snapshots.hint")).dim().size(Size::S)),
         row([Node::from(
@@ -463,9 +468,7 @@ fn snapshots_tab(state: &Backup, env: &Env) -> Vec<Node> {
         );
     }
 
-    if state.screen.snapshots.snapshots.is_empty() {
-        parts.push(empty(env.t("snapshots.empty")).hint(env.t("snapshots.emptyHint")).icon("history").into());
-    } else {
+    if !state.screen.snapshots.snapshots.is_empty() {
         let list_node = List::of(
             SNAPSHOT_LIST,
             state.screen.snapshots.snapshots.iter().map(|snap| {
@@ -484,19 +487,12 @@ fn snapshots_tab(state: &Backup, env: &Env) -> Vec<Node> {
                     meta_str.push_str(" · ");
                     meta_str.push_str(&env.tf("snapshots.skipped", &[("count", &snap.skipped.len())]));
                 }
-                let ask = env.tf("snapshots.restoreAsk", &[("time", &time), ("label", &title)]);
                 row_item(snap.id.as_str(), title)
                     .meta(text(meta_str).dim().size(Size::S))
                     .trail(
                         button(env.t("snapshots.verify"))
                             .busy(state.screen.verifying.as_deref() == Some(snap.id.as_str()))
                             .on(Act::VerifySnapshot(snap.id.clone())),
-                    )
-                    .trail(
-                        button(env.t("snapshots.restore"))
-                            .primary()
-                            .confirm(ask)
-                            .on(Act::RequestRestoreSnapshot(snap.id.clone())),
                     )
             }),
         )

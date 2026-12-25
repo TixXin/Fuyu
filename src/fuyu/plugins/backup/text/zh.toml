@@ -1,7 +1,7 @@
 [tab]
-export = "备份与导出"
+export = "导出"
 import = "导入与预览"
-snapshots = "升级前快照"
+snapshots = "备份和恢复"
 
 [export]
 title = "手动导出"
@@ -118,12 +118,30 @@ notJson = "这个配置包不是有效的 JSON。"
 notProfile = "这不是浮屿配置包（.fuyu-profile）。"
 newerVersion = "这个配置包来自更新的版本，请先更新浮屿。"
 
+[kept]
+title = "全部数据的备份"
+hint = "包括设置、待办、剪贴板历史和各插件的数据。换新版之前会自动做一份。"
+make = "现在备份"
+reading = "正在读取备份…"
+empty = "还没有备份"
+emptyHint = "换新版之前会自动做一份，也可以现在就做。"
+meta = "{reason} · {version} 版 · {size}"
+asked = "手动备份"
+update = "换新版之前"
+beforeRestore = "恢复之前"
+restore = "恢复…"
+made = "备份好了"
+goingBack = "浮屿正在关掉重开，换回那份备份"
+noRoom = "磁盘空间不够"
+damaged = "这份备份坏了，或者不完整"
+gone = "这份备份已经不在了"
+busy = "上一次备份或恢复还没做完"
+
 [snapshots]
-title = "升级前与同步前快照"
-hint = "只读列出已保存的整份快照并校验 SHA-256。恢复替换由主程序在下次启动前完成。"
+title = "旧版浮屿留下的备份"
+hint = "只能查看和核对，新版恢复不了旧版的备份。要用它，请在旧版浮屿里恢复。"
 refresh = "刷新列表"
 empty = "还没有发现快照"
-emptyHint = "升级或首次同步前由主程序自动创建的备份会显示在这里。"
 item = "{from} → {to}"
 beforeSync = "{from} · 第一次同步前"
 meta = "{size} · {files} 个文件"
@@ -138,9 +156,6 @@ badId = "快照目录名称无效"
 badManifest = "快照清单 manifest.json 损坏或版本不受支持"
 badPath = "快照清单包含不允许的路径：{path}"
 mismatch = "文件 {path} 的大小或 SHA-256 校验值不一致"
-restore = "请求恢复…"
-restoreAsk = "把数据恢复到 {time}（{label}）的样子？之后的改动会丢失。"
-hostNeeded = "恢复快照必须由主程序在下次启动、插件加载前执行（需主程序提供 backup/v1 接口）。已核对快照目录：{id}。"
 
 [banner]
 doneTitle = "定时备份完成"

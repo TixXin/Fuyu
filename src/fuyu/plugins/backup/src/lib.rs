@@ -1,6 +1,7 @@
 mod address;
 mod guard;
 pub mod io;
+pub mod kept;
 pub mod model;
 pub mod page;
 pub mod profile;
@@ -16,16 +17,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use fuyu_plugin::api::{Caller, Closed};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::io::{EnvironmentSnapshot, ExportOutcome, ExportRequest, LoadedFile};
 use crate::model::{
     BackupKind, BackupRecord, Period, RETRY_TIMER, SCHEDULE_TIMER, TabId, next_run_utc_ms, prune_scheduled,
     trim_history,
 };
+use crate::kept::Kept;
 use crate::profile::{LocalEnv, ProfilePlan, ProfileProblem, parse_profile, plan_profile};
 use crate::services::{
-    ArchiveV1, CommandsV1, FsV1, LegacyV1, ShellIntegrationV1, TimerV1, retry_after, timer_after_req, timer_at_req,
+    ArchiveV1, BackupsV1, CommandsV1, FsV1, LegacyV1, ShellIntegrationV1, TimerV1, retry_after, timer_after_req, timer_at_req,
     timer_cancel_req,
 };
 use crate::settings_backup::{BackupProblem, ParsedSettingsBackup, parse_backup};
@@ -36,6 +38,7 @@ pub const PAGE: &str = "main";
 pub const BANNER: &str = "notice";
 pub const HISTORY_LIST: &str = "history";
 pub const SNAPSHOT_LIST: &str = "snapshots";
+pub const KEPT_LIST: &str = "kept";
 pub const IMPORT_FORM: &str = "import";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,6 +66,8 @@ pub struct Screen {
     pub preview: Option<Preview>,
     pub moved_addresses: BTreeSet<String>,
     pub snapshots: SnapshotScan,
+    pub kept: Option<Result<Vec<Kept>, Failure>>,
+    pub keeping: bool,
     pub verifying: Option<String>,
     pub pending_delete: Option<BackupRecord>,
     pub env_cache: Option<EnvironmentSnapshot>,
@@ -103,7 +108,16 @@ pub enum Act {
     ConfirmApplyProfile,
     RefreshSnapshots,
     VerifySnapshot(String),
-    RequestRestoreSnapshot(String),
+    MakeKept,
+    RestoreKept(String),
+    #[serde(skip)]
+    KeptChanged,
+    #[serde(skip)]
+    KeptLoaded(Result<Value, Failure>),
+    #[serde(skip)]
+    KeptMade(Result<Value, Failure>),
+    #[serde(skip)]
+    KeptAnswered(Result<bool, Failure>),
     #[serde(skip)]
     Exported(bool, Result<ExportOutcome, Failure>),
     #[serde(skip)]
@@ -171,6 +185,11 @@ impl Backup {
         self.screen.busy = true;
         let work = io::scan_snapshots(cx.service::<FsV1>(), cx.service::<TimerV1>(), cx.service::<LegacyV1>());
         cx.run(work, Act::SnapshotsLoaded);
+    }
+
+    fn refresh_kept(&mut self, cx: &mut Cx<Act>) {
+        let backups = cx.service::<BackupsV1>();
+        cx.run(async move { backups.list(Caller::default(), ()).await }, Act::KeptLoaded);
     }
 
     fn make_export_request(&self, cx: &Cx<Act>) -> ExportRequest {
@@ -422,6 +441,7 @@ impl Plugin for Backup {
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(TimerV1::clock(), (), Act::Clock);
         cx.watch(CommandsV1::changed(), (), |()| Act::CommandsChanged);
+        cx.watch(BackupsV1::changed(), (), |()| Act::KeptChanged);
         self.reschedule(cx);
         self.refresh_env(cx);
     }
@@ -430,6 +450,7 @@ impl Plugin for Backup {
         if visible {
             self.refresh_env(cx);
             if self.tab == TabId::Snapshots {
+                self.refresh_kept(cx);
                 self.refresh_snapshots(cx);
             }
         }
@@ -459,6 +480,9 @@ impl Plugin for Backup {
             Act::Tab => {
                 let chosen: String = cx.value().unwrap_or_default();
                 self.tab = TabId::parse(&chosen);
+                if self.tab == TabId::Snapshots {
+                    self.refresh_kept(cx);
+                }
                 if self.tab == TabId::Snapshots && self.screen.snapshots.snapshots.is_empty() && !self.screen.busy {
                     self.refresh_snapshots(cx);
                 }
@@ -543,8 +567,46 @@ impl Plugin for Backup {
                     cx.run(work, Act::Verified);
                 }
             }
-            Act::RequestRestoreSnapshot(id) => {
-                self.screen.notice = Some(Notice::Info(cx.tf("snapshots.hostNeeded", &[("id", &id)])));
+            Act::MakeKept => {
+                if self.screen.keeping {
+                    return;
+                }
+                self.screen.keeping = true;
+                self.screen.notice = None;
+                let backups = cx.service::<BackupsV1>();
+                cx.run(async move { backups.make(Caller::default(), ()).await }, Act::KeptMade);
+            }
+            Act::RestoreKept(name) => {
+                if self.screen.keeping {
+                    return;
+                }
+                self.screen.keeping = true;
+                self.screen.notice = None;
+                let backups = cx.service::<BackupsV1>();
+                let which = json!({ "name": name });
+                cx.run(async move { backups.restore(Caller::default(), which).await }, Act::KeptAnswered);
+            }
+            Act::KeptChanged => {
+                if self.tab == TabId::Snapshots {
+                    self.refresh_kept(cx);
+                }
+            }
+            Act::KeptLoaded(res) => self.screen.kept = Some(res.map(kept::read)),
+            Act::KeptMade(res) => {
+                self.screen.keeping = false;
+                self.screen.notice = Some(match res {
+                    Ok(_) => Notice::Info(cx.t("kept.made").to_owned()),
+                    Err(failure) => Notice::Error(kept::why(&failure, cx).to_owned()),
+                });
+                self.refresh_kept(cx);
+            }
+            Act::KeptAnswered(res) => {
+                self.screen.keeping = false;
+                self.screen.notice = match res {
+                    Ok(true) => Some(Notice::Info(cx.t("kept.goingBack").to_owned())),
+                    Ok(false) => None,
+                    Err(failure) => Some(Notice::Error(kept::why(&failure, cx).to_owned())),
+                };
             }
             Act::Exported(scheduled, res) => self.handle_exported(scheduled, res, cx),
             Act::Packed(res) => {
