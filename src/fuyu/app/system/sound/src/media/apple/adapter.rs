@@ -26,7 +26,9 @@ const QUICK_END: Duration = Duration::from_secs(5);
 const STOP_WAIT: Duration = Duration::from_secs(1);
 
 pub(super) struct Adapter {
+    id: u64,
     apple: Apple,
+    front: Arc<Mutex<Front>>,
     child: Child,
     reader: Option<JoinHandle<()>>,
     ending: Arc<AtomicBool>,
@@ -54,9 +56,14 @@ impl Adapter {
             .map_err(|error| failed(&apple, error.to_string()))?;
         let output = child.stdout.take();
         let ending = Arc::new(AtomicBool::new(false));
-        *lock(&apple.front) = Some(Front::default());
+        let id = apple.adapters.fetch_add(1, Ordering::SeqCst) + 1;
+        let front = Arc::new(Mutex::new(Front::default()));
+        *apple
+            .current
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some((id, Arc::clone(&front)));
         let (tell, told) = mpsc::channel();
-        let (theirs, ends) = (apple.clone(), Arc::clone(&ending));
+        let (theirs, state, ends) = (apple.clone(), Arc::clone(&front), Arc::clone(&ending));
         let reader = thread::Builder::new()
             .name("fuyu-media-adapter".into())
             .spawn(move || {
@@ -66,10 +73,11 @@ impl Adapter {
                     .flat_map(|out| BufReader::new(out).lines())
                 {
                     let Ok(line) = line else { break };
-                    let signal = lock(&theirs.front).as_mut().and_then(|front| {
+                    let signal = {
+                        let mut guard = lock(&state);
                         let next = || theirs.keys.fetch_add(1, Ordering::SeqCst) + 1;
-                        front.hear(&line, wall_ms(), next)
-                    });
+                        guard.hear(&line, wall_ms(), next)
+                    };
                     let Some(signal) = signal else { continue };
                     if spoke {
                         hear(signal);
@@ -89,7 +97,9 @@ impl Adapter {
                 hear(Signal::Lost);
             });
         let mut adapter = Self {
+            id,
             apple,
+            front,
             child,
             reader: None,
             ending,
@@ -107,11 +117,12 @@ impl Adapter {
     }
 
     fn with<T>(&self, key: u64, read: impl FnOnce(&Front) -> T) -> Answer<T, Trouble> {
-        lock(&self.apple.front)
-            .as_ref()
-            .filter(|front| front.key == key && front.is_there())
-            .map(read)
-            .ok_or_else(|| Trouble::Refused(Error::not_found("the player is gone")))
+        let front = lock(&self.front);
+        if front.key == key && front.is_there() {
+            Ok(read(&front))
+        } else {
+            Err(Trouble::Refused(Error::not_found("the player is gone")))
+        }
     }
 }
 
@@ -123,16 +134,23 @@ impl Drop for Adapter {
         if let Some(reader) = self.reader.take() {
             let _ = reader.join();
         }
-        *lock(&self.apple.front) = None;
+        let mut current = self
+            .apple
+            .current
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if current.as_ref().is_some_and(|(id, _)| *id == self.id) {
+            *current = None;
+        }
     }
 }
 
 impl Players for Adapter {
     fn list(&mut self) -> Answer<Vec<Found>, Trouble> {
-        let front = lock(&self.apple.front);
-        let front = front.as_ref().filter(|front| front.is_there());
+        let front = lock(&self.front);
         Ok(front
-            .map(|front| Found {
+            .is_there()
+            .then(|| Found {
                 key: front.key,
                 app: front.app(),
                 current: true,
@@ -173,9 +191,8 @@ impl Players for Adapter {
     }
 
     fn silent(&self) -> bool {
-        lock(&self.apple.front)
-            .as_ref()
-            .is_some_and(|front| front.is_there() && !front.reports_playing())
+        let front = lock(&self.front);
+        front.is_there() && !front.reports_playing()
     }
 }
 
@@ -197,6 +214,6 @@ pub(super) fn send(tools: &dyn Tools, act: Act) -> Answer<(), String> {
     .map(drop)
 }
 
-fn lock(front: &Mutex<Option<Front>>) -> MutexGuard<'_, Option<Front>> {
+fn lock(front: &Mutex<Front>) -> MutexGuard<'_, Front> {
     front.lock().unwrap_or_else(PoisonError::into_inner)
 }

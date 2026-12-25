@@ -96,12 +96,15 @@ impl Tools for Bundled {
     }
 }
 
+type ActiveFront = Option<(u64, Arc<Mutex<Front>>)>;
+
 #[derive(Clone)]
 pub(super) struct Apple {
     tools: Arc<dyn Tools>,
     keys: Arc<AtomicU64>,
+    adapters: Arc<AtomicU64>,
     failures: Arc<AtomicU32>,
-    front: Arc<Mutex<Option<Front>>>,
+    current: Arc<Mutex<ActiveFront>>,
 }
 
 impl Apple {
@@ -109,8 +112,9 @@ impl Apple {
         Self {
             tools,
             keys: Arc::default(),
+            adapters: Arc::default(),
             failures: Arc::default(),
-            front: Arc::default(),
+            current: Arc::default(),
         }
     }
 
@@ -147,12 +151,12 @@ impl Apple {
                 Err(nobody())
             };
         }
-        let shown = {
-            let front = self.front.lock().unwrap_or_else(PoisonError::into_inner);
-            front.as_ref().map(Front::is_known)
+        let active = {
+            let current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+            current.as_ref().map(|(_, front)| Arc::clone(front))
         };
-        let known = match shown {
-            Some(known) => known,
+        let known = match active {
+            Some(front) => front.lock().unwrap_or_else(PoisonError::into_inner).is_known(),
             None => {
                 let asked = child::run(self.tools.adapter(&["get".into()]), adapter::COMMAND);
                 Front::once(&asked.map_err(Error::unreachable)?).is_known()

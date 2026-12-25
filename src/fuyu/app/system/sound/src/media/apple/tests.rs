@@ -501,3 +501,25 @@ fn the_stream_wrapper_stops_its_child_even_when_it_ignores_term() {
         assert!(!alive(&pid), "child {pid} survived cleanup for `{script}`");
     }
 }
+
+#[test]
+fn dropping_a_replaced_adapter_does_not_wipe_the_new_adapters_state() {
+    let dir = app_system_base::test_dir::TestDir::new("media-replaced-adapter");
+    let tools = Pretend::new(&dir);
+    tools.write("stream", &format!("{SONG}\n"));
+    tools.write("answer", "");
+    let apple = Apple::new(Arc::<Pretend>::clone(&tools));
+
+    let mut first = apple.open(Arc::new(|_| {})).expect("first adapter");
+    assert_eq!(first.list().expect("first list").len(), 1);
+    let mut second = apple.open(Arc::new(|_| {})).expect("second adapter");
+    assert_eq!(second.list().expect("second list").len(), 1);
+
+    drop(first);
+    let remaining = second.list().expect("second list after first dropped");
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].app, "com.example.tunes");
+    apple.press(Key::PlayPause).expect("press uses surviving adapter");
+    assert_eq!(tools.asked(), ["send 2"]);
+    drop(second);
+}
