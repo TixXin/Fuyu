@@ -452,9 +452,14 @@ async fn a_file_outside_the_data_folder_is_read_and_reported_once() {
     let mut own = bench.run("@a/own", &plugins::reads("missing.txt")).await;
     own.ask("[]").await;
     tokio::time::sleep(Duration::from_millis(200)).await;
+    let shown = if cfg!(windows) {
+        path
+    } else {
+        place.canonicalize().unwrap().to_string_lossy().into_owned()
+    };
     assert_eq!(
         one.lines.try_recv().unwrap(),
-        format!("opened: read {path}")
+        format!("opened: read {shown}")
     );
     assert!(one.lines.try_recv().is_err() && own.lines.try_recv().is_err());
 }

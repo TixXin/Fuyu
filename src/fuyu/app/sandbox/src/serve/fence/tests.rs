@@ -141,3 +141,25 @@ fn other_spellings_of_a_folder_are_the_same_folder() {
         }
     }
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn symlinks_and_case_variants_cannot_escape_or_change_own_folder() {
+    let ground = Ground::new();
+    let fence = &ground.fence;
+    link(&ground.data.join("out"), &ground.at("other"));
+    for path in ["out", "out/x", "out/new"] {
+        assert_eq!(fence.pass(&ground.data.join(path), Wish::Follow), Err(ACCES), "{path}");
+    }
+    let upper = ground.data.to_string_lossy().to_uppercase();
+    let upper_path = PathBuf::from(&upper);
+    if upper_path.exists() {
+        for path in ["out", "out/x"] {
+            assert_eq!(fence.pass(&upper_path.join(path), Wish::Follow), Err(ACCES), "{path}");
+        }
+        assert_eq!(fence.pass(&upper_path, Wish::Change), Err(ACCES));
+        if let Some(parent) = upper_path.parent() {
+            assert_eq!(fence.pass(parent, Wish::Change), Err(ACCES));
+        }
+    }
+}

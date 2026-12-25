@@ -12,6 +12,7 @@ pub enum Wish {
 #[derive(Debug, Clone, Default)]
 pub struct Fence {
     data: PathBuf,
+    given: PathBuf,
 }
 
 fn real_of(place: &Path, wish: Wish) -> Option<PathBuf> {
@@ -47,6 +48,7 @@ impl Fence {
     pub fn new(data: &Path) -> Self {
         Self {
             data: data.canonicalize().unwrap_or_else(|_| data.to_owned()),
+            given: std::path::absolute(data).unwrap_or_else(|_| data.to_owned()),
         }
     }
 
@@ -58,14 +60,28 @@ impl Fence {
         real.starts_with(&self.data)
     }
 
+    fn in_own(&self, place: &Path) -> bool {
+        if self.is_own(place) || (!self.given.as_os_str().is_empty() && place.starts_with(&self.given)) {
+            return true;
+        }
+        let Ok(own) = os::identity(&self.data) else {
+            return false;
+        };
+        place
+            .ancestors()
+            .any(|part| os::identity(part).is_ok_and(|seen| seen == own))
+    }
+
     pub fn pass(&self, place: &Path, wish: Wish) -> Result<PathBuf, u32> {
         let real = real_of(place, wish);
-        if self.is_own(place) && !real.as_deref().is_some_and(|real| self.is_own(real)) {
+        if self.in_own(place) && !real.as_deref().is_some_and(|real| self.is_own(real)) {
             return Err(ACCES);
         }
         let real = real.unwrap_or_else(|| place.to_owned());
         let whole = place.file_name().is_none() || real.file_name().is_none();
-        if wish == Wish::Change && (whole || is_above(&real, &self.data)) {
+        let above = is_above(&real, &self.data)
+            || (!self.given.as_os_str().is_empty() && is_above(&real, &self.given));
+        if wish == Wish::Change && (whole || above) {
             return Err(ACCES);
         }
         Ok(real)
