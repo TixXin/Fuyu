@@ -11,6 +11,7 @@ pub(crate) struct Shown {
     pub(crate) process: i64,
     pub(crate) area: Pixels,
     pub(crate) clear: bool,
+    pub(crate) listed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,8 +36,43 @@ fn sits_above(strip: Pixels, display: Pixels) -> bool {
     strip.height() <= STRIP && near(strip.bottom, display.top) && strip.left < display.right && strip.right > display.left
 }
 
+fn bare_name(name: &str) -> String {
+    let trimmed = name.trim().to_lowercase();
+    trimmed
+        .strip_suffix(".app")
+        .or_else(|| trimmed.strip_suffix(".exe"))
+        .map_or(trimmed.clone(), str::to_owned)
+}
+
+pub(crate) fn is_listed(never: &[String], candidates: &[&str]) -> bool {
+    if never.is_empty() {
+        return false;
+    }
+    candidates.iter().any(|candidate| {
+        let plain = bare_name(candidate.rsplit(['/', '\\']).next().unwrap_or(candidate));
+        !plain.is_empty() && never.iter().any(|entry| bare_name(entry) == plain)
+    })
+}
+
+pub(crate) fn is_full_space(spaces: &[(String, bool)], id: &str, managed: Option<&str>, primary: bool) -> bool {
+    let find = |wanted: &str| spaces.iter().find(|(name, _)| name.eq_ignore_ascii_case(wanted)).map(|(_, full)| *full);
+    if let Some(found) = managed.and_then(find).or_else(|| find(id)) {
+        return found;
+    }
+    match spaces {
+        [(_, only)] => *only,
+        _ if primary => find("Main").unwrap_or(false),
+        _ => false,
+    }
+}
+
 pub(crate) fn owner(area: Pixels, displays: &[Display]) -> Option<usize> {
-    displays.iter().enumerate().filter(|(_, display)| display.area.shared_area(&area) > 0).max_by_key(|(at, display)| (display.area.shared_area(&area), usize::MAX - at)).map(|(at, _)| at)
+    displays
+        .iter()
+        .enumerate()
+        .filter(|(_, display)| display.area.shared_area(&area) > 0)
+        .max_by_key(|(at, display)| (display.area.shared_area(&area), usize::MAX - at))
+        .map(|(at, _)| at)
 }
 
 pub(crate) fn nearest(area: Pixels, displays: &[Display]) -> Option<usize> {
@@ -61,6 +97,25 @@ fn belongs(strip: Pixels, body: Pixels, display: Pixels, work: Pixels) -> bool {
     strip.left < body.right && strip.right > body.left && edges.iter().any(|(one, other)| near(*one, *other))
 }
 
+fn pick_front<'a>(placed: &[(&'a Shown, usize)], displays: &[Display]) -> Option<(&'a Shown, usize)> {
+    let &(first, on) = placed.first()?;
+    let is_body = |&&(window, at): &&(&Shown, usize)| {
+        window.process == first.process && !is_strip(window.area, displays[at].area) && (at == on || sits_above(first.area, displays[at].area))
+    };
+    let body = is_strip(first.area, displays[on].area).then(|| placed.iter().skip(1).find(is_body)).flatten();
+    Some(body.copied().unwrap_or((first, on)))
+}
+
+pub(crate) fn front_window(windows: &[Shown], displays: &[Display]) -> Option<Pixels> {
+    if displays.is_empty() {
+        return windows
+            .iter()
+            .find(|window| !window.clear && window.area.width() >= SMALLEST && window.area.height() >= SMALLEST)
+            .map(|window| window.area);
+    }
+    pick_front(&placed(windows, displays), displays).map(|(window, _)| window.area)
+}
+
 pub(crate) fn front_of(process: i64, windows: &[Shown], displays: &[Display], works: &[Pixels]) -> Option<(usize, bool)> {
     let own = windows.iter().filter(|window| window.process == process).copied().collect::<Vec<_>>();
     let placed = placed(&own, displays);
@@ -75,14 +130,25 @@ pub(crate) fn front_of(process: i64, windows: &[Shown], displays: &[Display], wo
 }
 
 pub(crate) fn covered(windows: &[Shown], displays: &[Display]) -> Option<usize> {
+    let (window, at) = pick_front(&placed(windows, displays), displays)?;
+    (!window.listed && (displays[at].full_space || same(window.area, displays[at].area))).then_some(at)
+}
+
+pub(crate) fn covered_all(windows: &[Shown], displays: &[Display]) -> Vec<usize> {
+    let front_taken = covered(windows, displays);
     let placed = placed(windows, displays);
-    let &(first, on) = placed.first()?;
-    let is_body = |&&(window, at): &&(&Shown, usize)| {
-        window.process == first.process && !is_strip(window.area, displays[at].area) && (at == on || sits_above(first.area, displays[at].area))
-    };
-    let body = is_strip(first.area, displays[on].area).then(|| placed.iter().skip(1).find(is_body)).flatten();
-    let (window, at) = body.copied().unwrap_or((first, on));
-    (displays[at].full_space || same(window.area, displays[at].area)).then_some(at)
+    (0..displays.len())
+        .filter(|&at| {
+            if front_taken == Some(at) {
+                return true;
+            }
+            if !displays[at].full_space {
+                return false;
+            }
+            let on_display = placed.iter().filter(|&&(_, owner)| owner == at).copied().collect::<Vec<_>>();
+            pick_front(&on_display, displays).is_some_and(|(window, _)| !window.listed)
+        })
+        .collect()
 }
 
 #[cfg(test)]

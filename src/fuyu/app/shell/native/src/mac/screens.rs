@@ -1,19 +1,35 @@
-use std::ptr::NonNull;
+use std::{ffi::c_void, ptr::NonNull};
 
 use objc2::{MainThreadMarker, available};
 use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSScreen};
-use objc2_core_foundation::{CFRetained, CFUUID};
+use objc2_core_foundation::{CFRetained, CFUUID, CGPoint};
 use objc2_foundation::{NSPoint, NSRect};
 
-use crate::screen::{Pixels, Point, Screen, Spot};
+use crate::{
+    rules::mac::{from_cocoa_point, from_cocoa_rect, from_quartz_point, notch_from_areas},
+    screen::{Pixels, Point, Screen, Spot},
+};
+
+const COMBINED_SESSION: i32 = 0;
+const LEFT_MOUSE_BUTTON: u32 = 0;
+const SHIFT_MASK: u64 = 0x0002_0000;
 
 #[link(name = "ColorSync", kind = "framework")]
 unsafe extern "C" {
     fn CGDisplayCreateUUIDFromDisplayID(display: u32) -> Option<NonNull<CFUUID>>;
 }
 
-fn whole(value: f64) -> i32 {
-    value.round() as i32
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGEventCreate(source: *const c_void) -> *mut c_void;
+    fn CGEventGetLocation(event: *const c_void) -> CGPoint;
+    fn CGEventSourceButtonState(state_id: i32, button: u32) -> bool;
+    fn CGEventSourceFlagsState(state_id: i32) -> u64;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    fn CFRelease(cf: *const c_void);
 }
 
 pub(super) fn ground(marker: MainThreadMarker) -> f64 {
@@ -21,11 +37,21 @@ pub(super) fn ground(marker: MainThreadMarker) -> f64 {
 }
 
 pub(super) fn from_system(rect: NSRect, ground: f64) -> Pixels {
-    Pixels::new(whole(rect.origin.x), whole(ground - rect.origin.y - rect.size.height), whole(rect.size.width), whole(rect.size.height))
+    from_cocoa_rect(rect.origin.x, rect.origin.y, rect.size.width, rect.size.height, ground)
 }
 
 pub(super) fn point_from_system(at: NSPoint, ground: f64) -> Point {
-    Point { x: at.x.floor() as i32, y: (ground - at.y).floor() as i32 }
+    from_cocoa_point(at.x, at.y, ground)
+}
+
+fn quartz_cursor() -> Option<Point> {
+    let event = unsafe { CGEventCreate(std::ptr::null()) };
+    if event.is_null() {
+        return None;
+    }
+    let at = unsafe { CGEventGetLocation(event) };
+    unsafe { CFRelease(event) };
+    (at.x.is_finite() && at.y.is_finite()).then(|| from_quartz_point(at.x, at.y))
 }
 
 fn name(display: u32) -> String {
@@ -39,15 +65,11 @@ fn notch(screen: &NSScreen, area: Pixels) -> Option<Pixels> {
         return None;
     }
     let (left, right) = (screen.auxiliaryTopLeftArea(), screen.auxiliaryTopRightArea());
-    let deep = screen.safeAreaInsets().top;
-    if deep <= 0.0 || left.size.width <= 0.0 || right.size.width <= 0.0 {
-        return None;
-    }
-    let from = left.origin.x + left.size.width;
-    let wide = right.origin.x - from;
-    (wide > 0.0).then(|| Pixels::new(whole(from), area.top, whole(wide), whole(deep)))
+    let aux_height = left.size.height.min(right.size.height);
+    notch_from_areas(area.top, screen.safeAreaInsets().top, left.origin.x, left.size.width, right.origin.x, right.size.width, aux_height)
 }
 
+#[must_use]
 pub fn screens() -> Vec<Screen> {
     let Some(marker) = MainThreadMarker::new() else { return Vec::new() };
     let ground = ground(marker);
@@ -67,21 +89,47 @@ pub fn screens() -> Vec<Screen> {
 
 #[must_use]
 pub fn cursor() -> Option<Point> {
-    MainThreadMarker::new().map(|marker| point_from_system(NSEvent::mouseLocation(), ground(marker)))
+    match MainThreadMarker::new() {
+        Some(marker) => Some(point_from_system(NSEvent::mouseLocation(), ground(marker))),
+        None => quartz_cursor(),
+    }
 }
 
 #[must_use]
 pub fn shift_down() -> bool {
-    NSEvent::modifierFlags_class().contains(NSEventModifierFlags::Shift)
+    if MainThreadMarker::new().is_some() {
+        NSEvent::modifierFlags_class().contains(NSEventModifierFlags::Shift)
+    } else {
+        (unsafe { CGEventSourceFlagsState(COMBINED_SESSION) }) & SHIFT_MASK != 0
+    }
 }
 
 #[must_use]
 pub fn left_button_down() -> bool {
-    NSEvent::pressedMouseButtons() & 1 != 0
+    if MainThreadMarker::new().is_some() {
+        NSEvent::pressedMouseButtons() & 1 != 0
+    } else {
+        unsafe { CGEventSourceButtonState(COMBINED_SESSION, LEFT_MOUSE_BUTTON) }
+    }
 }
 
 #[must_use]
 pub fn front_spot() -> Option<Spot> {
-    let marker = MainThreadMarker::new()?;
-    NSScreen::mainScreen(marker).map(|screen| Spot::Over(from_system(screen.frame(), ground(marker))))
+    super::fullscreen::front_window().map(Spot::Over)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "needs a live macOS session with the user present"]
+    fn pointer_and_modifiers_can_be_read_off_the_main_thread() {
+        let asked = std::thread::spawn(|| {
+            let _ = shift_down();
+            let _ = left_button_down();
+            cursor()
+        });
+        assert!(asked.join().ok().flatten().is_some());
+    }
 }

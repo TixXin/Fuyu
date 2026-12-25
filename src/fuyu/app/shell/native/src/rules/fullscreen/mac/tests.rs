@@ -4,7 +4,7 @@ const MAIN: Pixels = Pixels { left: 0, top: 0, right: 1512, bottom: 982 };
 const SIDE: Pixels = Pixels { left: 1512, top: 0, right: 4072, bottom: 1440 };
 
 fn shown(process: i64, area: Pixels) -> Shown {
-    Shown { process, area, clear: false }
+    Shown { process, area, clear: false, listed: false }
 }
 
 fn displays(main: bool, side: bool) -> [Display; 2] {
@@ -30,6 +30,7 @@ fn hidden_windows_and_the_title_strip_of_the_full_screen_one_are_looked_past() {
     let dot = shown(2, Pixels::new(5, 5, 1, 1));
     assert_eq!(covered(&[ghost, dot, strip, shown(1, SIDE)], &displays(false, false)), Some(1));
     assert_eq!(covered(&[strip, shown(3, SIDE)], &displays(false, false)), None);
+    assert_eq!(front_window(&[ghost, dot, strip, shown(1, SIDE)], &displays(false, false)), Some(SIDE));
 }
 
 #[test]
@@ -70,4 +71,30 @@ fn a_zoomed_window_fills_what_the_menu_bar_and_the_dock_leave() {
     }
     assert_eq!(front(&[shown(5, works[1])]), Some((1, true)));
     assert_eq!(front(&[shown(6, works[1])]), None);
+}
+
+#[test]
+fn listed_apps_are_ignored_and_secondary_fullscreen_spaces_stay_covered() {
+    let never = ["Safari".to_owned(), "iTerm2.app".to_owned()];
+    assert!(is_listed(&never, &["/Applications/Safari.app/Contents/MacOS/Safari"]));
+    assert!(is_listed(&never, &["iterm2"]));
+    assert!(!is_listed(&never, &["Finder"]));
+
+    let listed_main = Shown { listed: true, ..shown(1, Pixels::new(0, 38, 1512, 944)) };
+    assert_eq!(covered(&[listed_main], &displays(true, false)), None);
+    assert!(covered_all(&[listed_main], &displays(true, false)).is_empty());
+
+    let small_side = shown(2, Pixels::new(1700, 100, 800, 600));
+    let full_main = shown(1, Pixels::new(0, 38, 1512, 944));
+    assert_eq!(covered_all(&[small_side, full_main], &displays(true, false)), vec![0]);
+    assert_eq!(covered_all(&[small_side, listed_main], &displays(true, false)), Vec::<usize>::new());
+}
+
+#[test]
+fn built_in_main_display_identifier_matches_dual_monitor_space_tables() {
+    let spaces = [("Main".to_owned(), true), ("EXT-UUID".to_owned(), false)];
+    assert!(is_full_space(&spaces, "BUILTIN-UUID", Some("Main"), true));
+    assert!(is_full_space(&spaces, "BUILTIN-UUID", None, true));
+    assert!(!is_full_space(&spaces, "EXT-UUID", Some("EXT-UUID"), false));
+    assert!(!is_full_space(&spaces, "OTHER-UUID", None, false));
 }

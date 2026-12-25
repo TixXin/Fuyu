@@ -7,13 +7,13 @@ use objc2::{
     runtime::{AnyObject, NSObjectProtocol, ProtocolObject},
 };
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSApplicationDidChangeScreenParametersNotification, NSEvent, NSEventMask, NSWorkspace,
-    NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidWakeNotification, NSWorkspaceWillPowerOffNotification,
-    NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification,
+    NSApplication, NSApplicationActivationPolicy, NSApplicationDidChangeScreenParametersNotification, NSApplicationWillTerminateNotification, NSEvent,
+    NSEventMask, NSEventType, NSWorkspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, NSWorkspaceActiveSpaceDidChangeNotification,
+    NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidWakeNotification, NSWorkspaceWillPowerOffNotification,
 };
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName};
 
-use super::screens::cursor;
+use super::screens::{cursor, left_button_down};
 use crate::panel::{Moment, Told};
 
 pub(super) struct Watch {
@@ -40,10 +40,24 @@ pub(super) struct Ears(Vec<Retained<AnyObject>>);
 
 impl Ears {
     pub(super) fn open(mask: NSEventMask, heard: Rc<dyn Fn()>) -> Self {
+        Self::open_events(mask, Rc::new(move |_| heard()))
+    }
+
+    pub(super) fn open_pointer(mask: NSEventMask, heard: Rc<dyn Fn(bool)>) -> Self {
+        Self::open_events(
+            mask,
+            Rc::new(move |event: &NSEvent| {
+                let left_down = event.r#type() != NSEventType::LeftMouseUp && left_button_down();
+                heard(left_down);
+            }),
+        )
+    }
+
+    fn open_events(mask: NSEventMask, heard: Rc<dyn Fn(&NSEvent)>) -> Self {
         let elsewhere = Rc::clone(&heard);
-        let outside = RcBlock::new(move |_: NonNull<NSEvent>| elsewhere());
+        let outside = RcBlock::new(move |event: NonNull<NSEvent>| elsewhere(unsafe { event.as_ref() }));
         let inside = RcBlock::new(move |event: NonNull<NSEvent>| {
-            heard();
+            heard(unsafe { event.as_ref() });
             event.as_ptr()
         });
         let outside = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &outside);
@@ -80,14 +94,23 @@ impl Signals {
             let told = Rc::clone(&told);
             Watch::on(center, name, None, move || told(moment))
         };
+        let space_told = Rc::clone(&told);
+        let power_told = Rc::clone(&told);
         let watches = unsafe {
             vec![
                 watch(&usual, NSApplicationDidChangeScreenParametersNotification, Moment::ScreensChanged),
+                watch(&usual, NSApplicationWillTerminateNotification, Moment::SessionOver),
                 watch(&shared, NSWorkspaceDidWakeNotification, Moment::Resumed),
-                watch(&shared, NSWorkspaceActiveSpaceDidChangeNotification, Moment::SpaceChanged),
+                Watch::on(&shared, NSWorkspaceActiveSpaceDidChangeNotification, None, move || {
+                    space_told(Moment::SpaceChanged);
+                    space_told(Moment::FrontChanged);
+                }),
                 watch(&shared, NSWorkspaceDidActivateApplicationNotification, Moment::FrontChanged),
                 watch(&shared, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, Moment::ComfortChanged),
-                watch(&shared, NSWorkspaceWillPowerOffNotification, Moment::SessionEnding),
+                Watch::on(&shared, NSWorkspaceWillPowerOffNotification, None, move || {
+                    power_told(Moment::SessionEnding);
+                    power_told(Moment::SessionOver);
+                }),
             ]
         };
         Ok(Self { told, presses: RefCell::default(), _watches: watches })

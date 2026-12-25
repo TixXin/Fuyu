@@ -7,19 +7,21 @@ use std::{
 use block2::RcBlock;
 use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{
-    NSApplicationActivationOptions, NSEventMask, NSFloatingWindowLevel, NSMainMenuWindowLevel, NSPanel, NSRunningApplication, NSView, NSWindow, NSWindowAnimationBehavior,
-    NSWindowCollectionBehavior, NSWindowDidBecomeKeyNotification, NSWindowDidChangeBackingPropertiesNotification, NSWindowDidResignKeyNotification,
-    NSWindowStyleMask, NSWindowWillCloseNotification, NSWorkspace,
+    NSEventMask, NSView, NSWindow, NSWindowDidBecomeKeyNotification, NSWindowDidChangeBackingPropertiesNotification, NSWindowDidResignKeyNotification,
+    NSWindowDidResizeNotification, NSWindowWillCloseNotification, NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification,
+    NSWorkspaceDidActivateApplicationNotification,
 };
-use objc2_foundation::{NSNotificationCenter, NSOperationQueue, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSNotificationCenter, NSOperationQueue, NSPoint};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use super::{
     front as program_in_front, fullscreen,
-    glass::Glass,
+    glass::{Glass, reduce_transparency},
+    order,
     screens::{cursor, from_system, ground, left_button_down},
     signals::{Ears, Watch},
     space::TopSpace,
+    taskbar,
 };
 use crate::{
     panel::{Kind, Moment, Tint, Told},
@@ -27,24 +29,30 @@ use crate::{
         focus::{Borrowed, Reason},
         front::FrontApp,
         fullscreen::Fullscreen,
+        mac::{plan_topmost, should_ignore_pointer},
         topmost::Note,
     },
     screen::{Pixels, Point},
-    shape::{Outline, covers},
+    shape::Outline,
 };
-
-const ABOVE_THE_MENU_BAR: isize = 3;
 
 struct Inner {
     window: Retained<NSWindow>,
+    view: Retained<NSView>,
     marker: MainThreadMarker,
+    kind: Kind,
+    level: isize,
     told: Told,
     alive: Cell<bool>,
+    on_top: Cell<bool>,
+    had_key: Cell<bool>,
+    placed: Cell<Option<Pixels>>,
     through: Cell<bool>,
     ignoring: Cell<Option<bool>>,
-    outlines: RefCell<Vec<Outline>>,
+    outlines: RefCell<Option<Vec<Outline>>>,
     glass: RefCell<Option<Glass>>,
     borrowed: RefCell<Borrowed>,
+    space: RefCell<Option<TopSpace>>,
 }
 
 #[derive(Clone)]
@@ -52,10 +60,8 @@ pub struct Panel(Rc<Held>);
 
 struct Held {
     inner: Rc<Inner>,
-    level: isize,
     _watches: Vec<Watch>,
     _ears: Ears,
-    space: Option<TopSpace>,
 }
 
 impl Inner {
@@ -63,26 +69,61 @@ impl Inner {
         from_system(self.window.frame(), ground(self.marker))
     }
 
+    fn sync_glass(&self) {
+        if let Some(glass) = self.glass.borrow().as_ref() {
+            let outlines = self.outlines.borrow();
+            glass.follow(outlines.as_deref().and_then(|shapes| shapes.first()));
+        }
+    }
+
+    fn pin_to_top_space(&self) {
+        if self.kind == Kind::Island && self.on_top.get() {
+            let mut slot = self.space.borrow_mut();
+            if slot.is_none() {
+                *slot = TopSpace::make();
+            }
+            if let Some(space) = slot.as_ref() {
+                space.hold(self.window.windowNumber());
+            }
+        }
+    }
+
     fn follow_pointer(&self) {
+        self.follow_pointer_with(left_button_down());
+    }
+
+    fn follow_pointer_with(&self, left_down: bool) {
         if !self.alive.get() {
             return;
         }
         let outlines = self.outlines.borrow();
-        let frame = self.frame();
-        let on_shape = |at: Point| {
-            if outlines.is_empty() { frame.contains(at) } else { covers(&outlines, Point { x: at.x - frame.left, y: at.y - frame.top }) }
-        };
-        let ignore = self.through.get() || !cursor().is_some_and(on_shape);
-        let dragging_out = ignore && self.ignoring.get() == Some(false) && !self.through.get() && left_button_down();
-        if self.ignoring.get() != Some(ignore) && !dragging_out {
+        let next = should_ignore_pointer(
+            self.window.isVisible(),
+            self.through.get(),
+            outlines.as_deref(),
+            self.frame(),
+            cursor(),
+            self.ignoring.get(),
+            left_down,
+        );
+        if let Some(ignore) = next {
             self.ignoring.set(Some(ignore));
             self.window.setIgnoresMouseEvents(ignore);
         }
     }
+
+    fn let_go(&self) {
+        if self.alive.replace(false) {
+            self.space.replace(None);
+            self.glass.replace(None);
+        }
+    }
 }
 
-fn front() -> Option<isize> {
-    NSWorkspace::sharedWorkspace().frontmostApplication().map(|front| front.processIdentifier() as isize)
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.inner.let_go();
+    }
 }
 
 impl Panel {
@@ -92,53 +133,55 @@ impl Panel {
         let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
             return Err(std::io::Error::other("not a Mac window"));
         };
-        let view = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+        let view = unsafe { Retained::retain(handle.ns_view.cast::<NSView>().as_ptr()) }
+            .ok_or_else(|| std::io::Error::other("the view is gone"))?;
         let window = view.window().ok_or_else(|| std::io::Error::other("the view is in no window"))?;
-        let level = match kind {
-            Kind::Island => NSMainMenuWindowLevel + ABOVE_THE_MENU_BAR,
-            Kind::Popup => NSMainMenuWindowLevel + ABOVE_THE_MENU_BAR + 1,
-            Kind::Pin | Kind::Taskbar => NSFloatingWindowLevel,
-        };
-        window.setLevel(level);
-        window.setCollectionBehavior(
-            NSWindowCollectionBehavior::CanJoinAllSpaces
-                | NSWindowCollectionBehavior::Stationary
-                | NSWindowCollectionBehavior::FullScreenAuxiliary
-                | NSWindowCollectionBehavior::IgnoresCycle,
-        );
-        window.setStyleMask(window.styleMask() | NSWindowStyleMask::NonactivatingPanel);
-        window.setAnimationBehavior(NSWindowAnimationBehavior::None);
-        window.setHasShadow(false);
-        window.setHidesOnDeactivate(false);
-        window.setAcceptsMouseMovedEvents(true);
-        if let Some(panel) = window.downcast_ref::<NSPanel>() {
-            panel.setBecomesKeyOnlyIfNeeded(kind.is_quiet());
+        let level = order::level_of(kind);
+        order::dress(&window, &view, kind);
+        let outlines = (kind == Kind::Island).then(Vec::new);
+        let space = (kind == Kind::Island).then(TopSpace::make).flatten();
+        if let Some(space) = &space {
+            space.hold(window.windowNumber());
         }
         let inner = Rc::new(Inner {
             window,
+            view,
             marker,
+            kind,
+            level,
             told,
             alive: Cell::new(true),
+            on_top: Cell::new(true),
+            had_key: Cell::new(false),
+            placed: Cell::new(None),
             through: Cell::new(false),
             ignoring: Cell::new(None),
-            outlines: RefCell::default(),
+            outlines: RefCell::new(outlines),
             glass: RefCell::default(),
             borrowed: RefCell::default(),
+            space: RefCell::new(space),
         });
-        let space = (kind == Kind::Island).then(TopSpace::make).flatten().filter(|space| space.hold(inner.window.windowNumber()));
         let watches = watch(&inner);
         let weak = Rc::downgrade(&inner);
-        let moved = Rc::new(move || {
+        let moved = Rc::new(move |left_down: bool| {
             if let Some(inner) = weak.upgrade() {
-                inner.follow_pointer();
+                inner.follow_pointer_with(left_down);
             }
         });
-        let ears = Ears::open(NSEventMask::MouseMoved | NSEventMask::LeftMouseDragged | NSEventMask::LeftMouseUp, moved);
+        let mask = NSEventMask::MouseMoved
+            | NSEventMask::LeftMouseDragged
+            | NSEventMask::LeftMouseUp
+            | NSEventMask::RightMouseDragged
+            | NSEventMask::RightMouseUp;
+        let ears = Ears::open_pointer(mask, moved);
         inner.follow_pointer();
-        Ok(Self(Rc::new(Held { inner, level, _watches: watches, _ears: ears, space })))
+        Ok(Self(Rc::new(Held { inner, _watches: watches, _ears: ears })))
     }
 
     pub fn soon(&self, work: impl FnOnce(&Self) + 'static) {
+        if !self.alive() {
+            return;
+        }
         let waiting = Cell::new(Some((Rc::downgrade(&self.0), work)));
         let block = RcBlock::new(move || {
             if let Some((held, work)) = waiting.take()
@@ -176,16 +219,19 @@ impl Panel {
         self.0.inner.window.isKeyWindow()
     }
 
-    pub fn sit_on(&self, _: Option<isize>) {}
+    pub fn sit_on(&self, bar: Option<isize>) {
+        taskbar::sit_on(bar);
+    }
 
     pub fn show(&self, on: bool) {
         if on {
+            self.0.inner.ignoring.set(None);
             self.0.inner.window.orderFrontRegardless();
-            if let Some(space) = &self.0.space {
-                space.hold(self.0.inner.window.windowNumber());
-            }
+            self.0.inner.pin_to_top_space();
+            self.0.inner.follow_pointer();
         } else {
             self.0.inner.window.orderOut(None);
+            self.0.inner.ignoring.set(None);
         }
     }
 
@@ -194,9 +240,9 @@ impl Panel {
     }
 
     pub fn place(&self, area: Pixels) {
-        let from = NSPoint::new(f64::from(area.left), ground(self.0.inner.marker) - f64::from(area.bottom));
-        let size = NSSize::new(f64::from(area.width()), f64::from(area.height()));
-        self.0.inner.window.setFrame_display(NSRect::new(from, size), true);
+        self.0.inner.placed.set(Some(area));
+        order::place_frame(&self.0.inner.window, area, ground(self.0.inner.marker));
+        self.0.inner.sync_glass();
         self.0.inner.follow_pointer();
     }
 
@@ -210,15 +256,15 @@ impl Panel {
     }
 
     pub fn move_to(&self, at: Point) {
+        let current = self.0.inner.placed.get().unwrap_or_else(|| self.frame());
+        self.0.inner.placed.set(Some(Pixels::new(at.x, at.y, current.width(), current.height())));
         self.0.inner.window.setFrameTopLeftPoint(NSPoint::new(f64::from(at.x), ground(self.0.inner.marker) - f64::from(at.y)));
         self.0.inner.follow_pointer();
     }
 
     pub fn outline(&self, outlines: &[Outline]) {
-        self.0.inner.outlines.replace(outlines.to_vec());
-        if let Some(glass) = self.0.inner.glass.borrow().as_ref() {
-            glass.follow(outlines.first());
-        }
+        self.0.inner.outlines.replace(Some(outlines.to_vec()));
+        self.0.inner.sync_glass();
         self.0.inner.follow_pointer();
     }
 
@@ -228,13 +274,33 @@ impl Panel {
     }
 
     pub fn topmost(&self, on: bool) -> bool {
-        self.0.inner.window.setLevel(if on { self.0.level } else { 0 });
+        self.0.inner.on_top.set(on);
+        let plan = plan_topmost(on, self.visible(), self.0.inner.level, self.0.inner.placed.get());
+        if !plan.pin_space {
+            self.0.inner.space.replace(None);
+        }
+        self.0.inner.window.setLevel(plan.level);
+        if let Some(area) = plan.restore_frame {
+            order::place_frame(&self.0.inner.window, area, ground(self.0.inner.marker));
+            self.0.inner.sync_glass();
+        }
+        if plan.pin_space {
+            self.0.inner.pin_to_top_space();
+        }
+        if plan.order_front {
+            self.0.inner.window.orderFrontRegardless();
+            self.0.inner.pin_to_top_space();
+        } else if plan.order_back {
+            self.0.inner.window.orderBack(None);
+        }
+        self.0.inner.ignoring.set(None);
+        self.0.inner.follow_pointer();
         true
     }
 
     #[must_use]
-    pub fn fullscreen(&self, _never: &[String], before: Fullscreen) -> Fullscreen {
-        if self.alive() { fullscreen::look(self.frame(), before) } else { before }
+    pub fn fullscreen(&self, never: &[String], before: Fullscreen) -> Fullscreen {
+        if self.alive() { fullscreen::look(self.frame(), never, before) } else { before }
     }
 
     #[must_use]
@@ -242,7 +308,13 @@ impl Panel {
         if self.alive() { program_in_front::app(self.frame(), before) } else { before }
     }
 
-    pub fn hold_top(&self, _rest: bool, _over_top_bar: bool, _at: Duration) -> Option<Note> {
+    pub fn hold_top(&self, rest: bool, _over_top_bar: bool, _at: Duration) -> Option<Note> {
+        if !rest && self.0.inner.kind == Kind::Island && self.alive() && self.visible() && self.0.inner.on_top.get() {
+            if self.0.inner.window.level() != self.0.inner.level {
+                self.0.inner.window.setLevel(self.0.inner.level);
+            }
+            self.0.inner.pin_to_top_space();
+        }
         None
     }
 
@@ -251,12 +323,17 @@ impl Panel {
             self.0.inner.glass.replace(None);
             return true;
         };
+        if reduce_transparency() {
+            self.0.inner.glass.replace(None);
+            return false;
+        }
         if let Some(glass) = self.0.inner.glass.borrow().as_ref() {
             glass.paint(tint);
             return true;
         }
         let Some(glass) = Glass::under(&self.0.inner.window, tint, self.0.inner.marker) else { return false };
-        glass.follow(self.0.inner.outlines.borrow().first());
+        let outlines = self.0.inner.outlines.borrow();
+        glass.follow(outlines.as_deref().and_then(|shapes| shapes.first()));
         self.0.inner.glass.replace(Some(glass));
         true
     }
@@ -265,28 +342,34 @@ impl Panel {
         if why == Reason::Hover && left_button_down() {
             return false;
         }
-        self.0.inner.borrowed.borrow_mut().note(why, front().filter(|_| !self.in_front()));
+        let previous = (!self.in_front()).then(order::external_front).flatten();
+        self.0.inner.borrowed.borrow_mut().note(why, previous);
+        order::ensure_first_responder(&self.0.inner.window, &self.0.inner.view);
         self.0.inner.window.makeKeyAndOrderFront(None);
-        self.in_front()
+        let taken = self.in_front();
+        if taken {
+            self.0.inner.had_key.set(true);
+        }
+        taken
     }
 
     pub fn give_back_keyboard(&self, why: Reason) {
         let previous = self.0.inner.borrowed.borrow_mut().take(why);
-        if why == Reason::Hover && self.0.inner.borrowed.borrow().holds() || !self.in_front() {
-            return;
-        }
-        self.0.inner.window.resignKeyWindow();
-        let previous = previous.or_else(front).and_then(|previous| i32::try_from(previous).ok());
-        if let Some(previous) = previous.and_then(NSRunningApplication::runningApplicationWithProcessIdentifier) {
-            previous.activateWithOptions(NSApplicationActivationOptions::empty());
-        }
+        let holds_asked = self.0.inner.borrowed.borrow().holds();
+        let had_key = if why == Reason::Hover && holds_asked {
+            self.0.inner.had_key.get()
+        } else {
+            self.0.inner.had_key.replace(false)
+        };
+        order::give_back(&self.0.inner.window, self.0.inner.marker, had_key, holds_asked, why, previous);
     }
 }
 
 fn watch(inner: &Rc<Inner>) -> Vec<Watch> {
     let center = NSNotificationCenter::defaultCenter();
+    let workspace = NSWorkspace::sharedWorkspace().notificationCenter();
     let window: &AnyObject = inner.window.as_ref();
-    let on = |name, heard: fn(&Inner)| {
+    let on_window = |name, heard: fn(&Inner)| {
         let weak: Weak<Inner> = Rc::downgrade(inner);
         Watch::on(&center, name, Some(window), move || {
             if let Some(inner) = weak.upgrade() {
@@ -294,14 +377,43 @@ fn watch(inner: &Rc<Inner>) -> Vec<Watch> {
             }
         })
     };
+    let on_workspace = |name, heard: fn(&Inner)| {
+        let weak: Weak<Inner> = Rc::downgrade(inner);
+        Watch::on(&workspace, name, None, move || {
+            if let Some(inner) = weak.upgrade() {
+                heard(&inner);
+            }
+        })
+    };
     unsafe {
         vec![
-            on(NSWindowDidBecomeKeyNotification, |inner| (inner.told)(Moment::Activated)),
-            on(NSWindowDidResignKeyNotification, |inner| (inner.told)(Moment::Deactivated)),
-            on(NSWindowDidChangeBackingPropertiesNotification, |inner| (inner.told)(Moment::Rescaled(1.0))),
-            on(NSWindowWillCloseNotification, |inner| {
-                inner.alive.set(false);
-                inner.glass.replace(None);
+            on_window(NSWindowDidBecomeKeyNotification, |inner| {
+                inner.had_key.set(true);
+                (inner.told)(Moment::Activated);
+            }),
+            on_window(NSWindowDidResignKeyNotification, |inner| (inner.told)(Moment::Deactivated)),
+            on_window(NSWindowDidChangeBackingPropertiesNotification, |inner| {
+                inner.sync_glass();
+                inner.ignoring.set(None);
+                inner.follow_pointer();
+                (inner.told)(Moment::Rescaled(1.0));
+            }),
+            on_window(NSWindowDidResizeNotification, |inner| {
+                inner.sync_glass();
+                inner.follow_pointer();
+            }),
+            on_window(NSWindowWillCloseNotification, Inner::let_go),
+            on_workspace(NSWorkspaceDidActivateApplicationNotification, |inner| {
+                if !inner.window.isKeyWindow() && order::external_front().is_some() {
+                    inner.had_key.set(false);
+                }
+            }),
+            on_workspace(NSWorkspaceActiveSpaceDidChangeNotification, |inner| {
+                if inner.window.isVisible() {
+                    inner.pin_to_top_space();
+                    inner.ignoring.set(None);
+                    inner.follow_pointer();
+                }
             }),
         ]
     }

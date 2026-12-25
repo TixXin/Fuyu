@@ -1,0 +1,163 @@
+use super::*;
+
+#[test]
+fn cocoa_and_top_left_coordinates_round_trip_across_multi_monitor_layouts() {
+    let ground = 982.0;
+    let primary = from_cocoa_rect(0.0, 0.0, 1512.0, 982.0, ground);
+    assert_eq!(primary, Pixels::new(0, 0, 1512, 982));
+    assert_eq!(to_cocoa_rect(primary, ground), (0.0, 0.0, 1512.0, 982.0));
+
+    let above = from_cocoa_rect(-200.0, 982.0, 2560.0, 1440.0, ground);
+    assert_eq!(above, Pixels::new(-200, -1440, 2560, 1440));
+    assert_eq!(to_cocoa_rect(above, ground), (-200.0, 982.0, 2560.0, 1440.0));
+
+    let below = from_cocoa_rect(0.0, -1080.0, 1920.0, 1080.0, ground);
+    assert_eq!(below, Pixels::new(0, 982, 1920, 1080));
+    assert_eq!(to_cocoa_rect(below, ground), (0.0, -1080.0, 1920.0, 1080.0));
+
+    assert_eq!(from_cocoa_point(755.4, 981.6, ground), Point { x: 755, y: 0 });
+    assert_eq!(from_cocoa_point(755.4, 0.2, ground), Point { x: 755, y: 981 });
+    assert_eq!(from_quartz_point(-0.4, 981.9), Point { x: -1, y: 981 });
+}
+
+#[test]
+fn notch_is_measured_from_auxiliary_top_areas_and_clears_half_points() {
+    let m4 = notch_from_areas(0, 37.5, 0.0, 631.0, 839.0, 631.0, 37.5);
+    assert_eq!(m4, Some(Pixels::new(631, 0, 208, 38)));
+
+    let hidden_bar = notch_from_areas(0, 0.0, 0.0, 631.0, 839.0, 631.0, 37.5);
+    assert_eq!(hidden_bar, Some(Pixels::new(631, 0, 208, 38)));
+
+    let offset = notch_from_areas(-982, 32.0, -1512.0, 656.0, -656.0, 656.0, 32.0);
+    assert_eq!(offset, Some(Pixels::new(-856, -982, 200, 32)));
+
+    assert_eq!(notch_from_areas(0, 24.0, 0.0, 0.0, 0.0, 0.0, 0.0), None);
+    assert_eq!(notch_from_areas(0, 0.0, 0.0, 600.0, 600.0, 600.0, 0.0), None);
+    assert_eq!(notch_from_areas(0, 37.5, 0.0, 800.0, 700.0, 600.0, 37.5), None);
+}
+
+#[test]
+fn pointer_passthrough_follows_the_rounded_shape_and_shoulders_not_the_bounding_box() {
+    let frame = Pixels::new(100, 0, 1200, 760);
+    let shape = Outline { left: 400.0, top: 0.0, width: 400.0, height: 40.0, bottom_radius: 20.0, shoulder: 10.0, top_radius: 0.0 };
+    let ask = |at: Option<Point>, was: Option<bool>, down: bool| {
+        should_ignore_pointer(true, false, Some(std::slice::from_ref(&shape)), frame, at, was, down)
+    };
+
+    assert_eq!(ask(Some(Point { x: 700, y: 20 }), None, false), Some(false));
+    assert_eq!(ask(Some(Point { x: 700, y: 20 }), Some(false), false), None);
+
+    assert_eq!(ask(Some(Point { x: 501, y: 39 }), Some(false), false), Some(true));
+    assert_eq!(ask(Some(Point { x: 899, y: 39 }), Some(false), false), Some(true));
+
+    assert_eq!(ask(Some(Point { x: 493, y: 0 }), Some(true), false), Some(false));
+    assert_eq!(ask(Some(Point { x: 493, y: 8 }), Some(false), false), Some(true));
+
+    assert_eq!(ask(Some(Point { x: 200, y: 200 }), Some(false), true), None);
+    assert_eq!(ask(Some(Point { x: 200, y: 200 }), Some(false), false), Some(true));
+    assert_eq!(ask(Some(Point { x: 200, y: 200 }), Some(true), true), None);
+
+    assert_eq!(should_ignore_pointer(true, false, Some(&[]), frame, Some(Point { x: 700, y: 20 }), None, false), Some(true));
+    assert_eq!(should_ignore_pointer(true, true, Some(std::slice::from_ref(&shape)), frame, Some(Point { x: 700, y: 20 }), Some(false), false), Some(true));
+    assert_eq!(should_ignore_pointer(true, false, None, frame, None, None, false), Some(false));
+    assert_eq!(should_ignore_pointer(true, true, None, frame, Some(Point { x: 700, y: 20 }), Some(false), false), Some(true));
+    assert_eq!(should_ignore_pointer(false, false, Some(std::slice::from_ref(&shape)), frame, Some(Point { x: 700, y: 20 }), None, false), None);
+}
+
+#[test]
+fn raising_topmost_restores_the_saved_frame_without_revealing_a_hidden_island() {
+    let saved = Some(Pixels::new(156, 0, 1200, 760));
+    assert_eq!(
+        plan_topmost(false, true, 27, saved),
+        TopmostPlan { level: 0, pin_space: false, restore_frame: None, order_front: false, order_back: true }
+    );
+    assert_eq!(
+        plan_topmost(true, true, 27, saved),
+        TopmostPlan { level: 27, pin_space: true, restore_frame: saved, order_front: true, order_back: false }
+    );
+    assert_eq!(
+        plan_topmost(true, false, 27, saved),
+        TopmostPlan { level: 27, pin_space: true, restore_frame: saved, order_front: false, order_back: false }
+    );
+}
+
+#[test]
+fn giving_back_keyboard_handles_blurred_key_switched_apps_and_exited_targets() {
+    let base = FocusContext {
+        had_key: true,
+        is_key: false,
+        app_active: false,
+        other_fuyu_key: false,
+        still_holds_asked: false,
+        why: Reason::Asked,
+        target_pid: Some(420),
+        target_alive: true,
+        target_visible: true,
+    };
+    assert_eq!(plan_focus_return(base), FocusReturn::Activate { pid: 420, resign: false });
+    assert_eq!(plan_focus_return(FocusContext { is_key: true, ..base }), FocusReturn::Activate { pid: 420, resign: true });
+    assert_eq!(plan_focus_return(FocusContext { why: Reason::Hover, still_holds_asked: true, ..base }), FocusReturn::Keep);
+    assert_eq!(plan_focus_return(FocusContext { had_key: false, is_key: false, app_active: false, ..base }), FocusReturn::Keep);
+    assert_eq!(
+        plan_focus_return(FocusContext { target_alive: false, app_active: true, is_key: true, ..base }),
+        FocusReturn::DeactivateSelf { resign: true }
+    );
+    assert_eq!(
+        plan_focus_return(FocusContext { target_visible: false, app_active: false, is_key: true, ..base }),
+        FocusReturn::ResignOnly
+    );
+    assert_eq!(
+        plan_focus_return(FocusContext { had_key: false, is_key: false, app_active: true, other_fuyu_key: true, ..base }),
+        FocusReturn::Keep
+    );
+}
+
+#[test]
+fn mac_browsers_are_matched_by_bundle_or_executable_while_wrappers_are_rejected() {
+    let mut registered = HashSet::new();
+    for path in ["/Applications/Orion.app", "/Applications/Custom Web.app/", "/Applications/Doubao.app"] {
+        registered.extend(registered_entries(path));
+    }
+    assert!(registered.contains("orion") && registered.contains("custom web") && !registered.contains("doubao"));
+
+    for browser in [
+        "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari",
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Firefox.app/Contents/MacOS/firefox",
+        "/Applications/Floorp.app/Contents/MacOS/floorp",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        "/Applications/Orion.app/Contents/MacOS/Orion",
+        "/Applications/Custom Web.app/Contents/MacOS/CustomEngine",
+    ] {
+        assert!(is_mac_browser(browser, &registered), "{browser}");
+    }
+    for non_browser in [
+        "",
+        "/Applications/Doubao.app/Contents/MacOS/Doubao",
+        "/Applications/SomeChat.app/Contents/Frameworks/SomeChat Helper.app/Contents/MacOS/SomeChat Helper",
+        "/System/Applications/TextEdit.app/Contents/MacOS/TextEdit",
+        "/Applications/Visual Studio Code.app/Contents/MacOS/Electron",
+    ] {
+        assert!(!is_mac_browser(non_browser, &registered), "{non_browser}");
+    }
+}
+
+#[test]
+fn glass_frame_flips_with_superview_and_keeps_full_docked_bottom_radius() {
+    let docked = Outline { left: 400.0, top: 0.0, width: 320.0, height: 36.0, top_radius: 0.0, bottom_radius: 32.0, shoulder: 12.0 };
+    assert_eq!(
+        glass_frame(&docked, 760.0, false),
+        Some(GlassBox { x: 400.0, y: 724.0, width: 320.0, height: 36.0, radius: 32.0, all_corners: false })
+    );
+    assert_eq!(
+        glass_frame(&docked, 760.0, true),
+        Some(GlassBox { x: 400.0, y: 0.0, width: 320.0, height: 36.0, radius: 32.0, all_corners: false })
+    );
+
+    let floating = Outline { top: 10.0, top_radius: 32.0, ..docked };
+    assert_eq!(
+        glass_frame(&floating, 760.0, false),
+        Some(GlassBox { x: 400.0, y: 714.0, width: 320.0, height: 36.0, radius: 18.0, all_corners: true })
+    );
+    assert_eq!(glass_frame(&Outline::default(), 760.0, false), None);
+}
