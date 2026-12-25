@@ -158,7 +158,7 @@ service! {
         /// Programs whose notifications were there lately, newest first, without their texts.
         async fn senders(()) -> Vec<Sender>;
         /// The notifications of these programs, sent again whenever they change. Windows is asked
-        /// once a second while a plugin watches.
+        /// every two seconds while a plugin watches.
         state others(Wanted) -> Notices;
         /// The marks of these programs in the Dock, sent again whenever they change.
         state badges(Icons) -> Badges;
