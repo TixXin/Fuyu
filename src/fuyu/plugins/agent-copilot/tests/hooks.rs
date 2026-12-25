@@ -2,6 +2,7 @@ mod support;
 
 use agent_copilot::HOOKS;
 use fuyu_plugin::fake::Fake;
+use fuyu_system_relay::{RelayV1, Told};
 use support::{APPROVAL, COMMAND, CONFIG, World, fakes};
 
 const MINE: &str = "{\n  \"version\": 1,\n  \"hooks\": {\n    \"Stop\": [\n      { \"type\": \"command\", \"powershell\": \"say done\" }\n    ]\n  }\n}\n";
@@ -68,4 +69,20 @@ fn the_chosen_folder_is_the_one_written() {
     let mut world = World::on(relay, fs, Fake::new().setting("configDir", "D:\\copilot"));
     world.click("安装钩子");
     assert!(world.fs.file("D:/copilot/hooks/fuyu-island.json").is_some() && world.fs.file(CONFIG).is_none());
+}
+
+#[test]
+fn the_folder_a_hook_reports_is_the_one_written() {
+    let mut world = World::new(None);
+    let told = Told {
+        channel: "status".to_owned(),
+        args: vec!["copilot".to_owned()],
+        body: r#"{"session_id":"s","hook_event_name":"SessionStart"}"#.to_owned(),
+        env: [("COPILOT_HOME".to_owned(), "D:\\moved".to_owned())].into(),
+        arrived_ms: 1,
+        ..Told::default()
+    };
+    assert_eq!(world.fake.emit(RelayV1::told(), &told), 1);
+    world.click("安装钩子");
+    assert!(world.fs.file("D:/moved/hooks/fuyu-island.json").is_some() && world.fs.file(CONFIG).is_none());
 }

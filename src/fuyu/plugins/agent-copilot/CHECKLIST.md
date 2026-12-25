@@ -28,9 +28,9 @@
 - [x] 停用插件时撤掉钩子
 - [x] 读不懂的文件不改
 - [x] 接管旧版浮屿的钩子，先另存原文件；移除时放回
-- [x] 设置里选的配置文件夹优先
-- [ ] `COPILOT_HOME` 指到别处时自动认：`fuyu relay` 不带回这个变量（`sdk/cli/src/relay.rs` 的 `KEPT`）
-- [ ] Windows 上命令能在 PowerShell 里跑：`hook_line` 现在装了 Git Bash 时给 bash 写法（主程序在改）
+- [x] 设置里选的配置文件夹优先，其次是钩子带回的 `COPILOT_HOME`
+- [ ] `fuyu relay` 带回 `COPILOT_HOME`：主程序已改（`e-next` 的 `e8e500d8f`），还没进主线
+- [ ] Windows 上命令能在 PowerShell 里跑：插件直接用 `hook_line`，它按代理给写法的改动（`e-next` 的 `2d8812d59`）还没进主线
 - [ ] 自动连接、自动更新旧版连接
 
 ## 旧代码的修复提交
