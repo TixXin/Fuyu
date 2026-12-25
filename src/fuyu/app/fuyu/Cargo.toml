@@ -30,6 +30,7 @@ app-system-net.workspace = true
 futures.workspace = true
 fuyu-api.workspace = true
 fuyu-contracts-island.workspace = true
+fuyu-contracts-plugins.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-capture.workspace = true
 fuyu-system-desktop.workspace = true

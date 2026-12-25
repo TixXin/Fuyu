@@ -13,7 +13,7 @@ use std::{
 use app_kernel::{Kernel, Limits, News, Options, Package, Patience, Preferences, Status, Which};
 use app_sandbox::Sandbox;
 use app_shell_native::{Pixels, covered};
-use app_shell_settings::{Level, NoKeys, NotFree, Proxy, island_keys};
+use app_shell_settings::{Level, NoKeys, NotFree, Proxy, Reopen, island_keys};
 use app_system_all::{self as system, Relay, RelaySetup};
 use app_system_base::Code;
 use app_system_base::main_thread::MainThread;
@@ -29,9 +29,11 @@ use tokio::runtime::{Handle, Runtime};
 
 use crate::{
     app::Event,
+    backup,
     bundled,
     card_keys::{CardKeys, registered},
     chime::Chime,
+    dialog,
     offer::{Offer, Told},
     old,
     pins,
@@ -39,7 +41,7 @@ use crate::{
     plugins::{Teller, popup_of},
     proxy,
     start::Asks,
-    words::Lang,
+    words::{Lang, Word},
 };
 
 const WORKERS: usize = 2;
@@ -245,6 +247,12 @@ impl Engine {
             usable("the local server", system::http_server(&kernel, blobs.clone(), SERVER_PORT));
         }
         let secrets = usable("passwords", system::secrets(&kernel, &home, &places::passwords()));
+        let (lang, reopens) = (setup.lang, setup.events.clone());
+        let doors = backup::Doors {
+            ask: Box::new(move |found| dialog::ask(Word::Name.text(lang), &backup::question(found, lang), lang)),
+            reopen: Box::new(move || drop(reopens.unbounded_send(Event::Reopen(Reopen::Usual)))),
+        };
+        usable("backups", backup::serve(&kernel, setup.places.data.clone(), doors));
         usable("the data of the old version", old::serve(&kernel, secrets.as_ref()));
         let relay = usable("agent hooks", relay_setup(&setup.places, setup.safe).and_then(|setup| system::relay(&kernel, setup)));
         let clipboard = blobs.clone().and_then(|blobs| usable("the clipboard", system::clipboard(&kernel, home.join("clipboard"), blobs)));

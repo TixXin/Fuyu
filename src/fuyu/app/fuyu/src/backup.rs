@@ -1,12 +1,14 @@
 #[cfg_attr(windows, path = "backup/win.rs")]
 #[cfg_attr(target_os = "macos", path = "backup/mac.rs")]
 mod os;
+mod desk;
 
+pub use desk::{Doors, serve};
 pub use os::room;
 
-use app_market::backup::{Backups, Opening, Stuck, Trouble};
+use app_market::backup::{Backup, Backups, Opening, Stuck, Trouble};
 
-use crate::{places::Places, words::Word};
+use crate::{places::Places, words::{Lang, Word}};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -32,6 +34,12 @@ fn said(opening: &Opening) -> Vec<Said> {
     let failed = opening.made.as_ref().and_then(|made| made.as_ref().err());
     let failed = failed.map(|trouble| Said { title: Word::NotBackedUp, body: Some(why(trouble)) });
     restored.into_iter().chain(failed).collect()
+}
+
+pub fn question(backup: &Backup, lang: Lang) -> String {
+    let at = jiff::Timestamp::from_millisecond(backup.made_ms).unwrap_or_default();
+    let at = at.to_zoned_datetime(jiff::tz::TimeZone::system()).strftime("%Y-%m-%d %H:%M").to_string();
+    Word::GoBack.text(lang).replacen("{}", &at, 1).replacen("{}", &backup.version, 1)
 }
 
 pub fn before_opening(places: &Places) -> Result<Vec<Said>, Stuck> {

@@ -629,15 +629,9 @@ fn a_database_comes_back_with_what_is_still_in_its_log() {
             > 0
     );
     let cold = world.make();
-    let copy = |from: &Path, to: &Path| {
-        let to = to.to_string_lossy();
-        let source = Connection::open(from).map_err(io::Error::other)?;
-        let made = source.execute("VACUUM INTO ?", [to.as_ref()]);
-        made.map(drop).map_err(io::Error::other)
-    };
     let live = world
         .backups_on(NOW + 1)
-        .make("1", Reason::Asked, Some(&copy))
+        .make("1", Reason::Asked, Some(&copy_live))
         .unwrap();
     assert!(
         world

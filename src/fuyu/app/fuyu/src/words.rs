@@ -87,6 +87,7 @@ words! {
     NotBackedUp: "换新版前的备份没做成", "Your data was not backed up for the new version";
     BackupIsDamaged: "那份备份坏了，或者不完整。", "That backup is damaged or incomplete.";
     DiskIsFull: "磁盘空间不够。", "There is not enough room on the disk.";
+    GoBack: "要把数据换回 {}（{} 版）那时的样子吗？\n\n浮屿会关掉再打开，那以后改过的都会换掉。换之前先把现在的数据备份一份，想回来随时可以换回来。", "Go back to your data as it was on {} (version {})?\n\nFuyu will close and open again, and changes made since then are replaced. What you have now is backed up first, so you can return to it.";
     HalfRestored: "上次恢复备份停在了一半，有文件换不动，浮屿先不打开。\n\n关掉正在用这些文件的程序，再打开浮屿，它会接着做完。", "Restoring the backup stopped halfway because some files could not be moved, so Fuyu stays closed.\n\nClose the programs that use these files and open Fuyu again. It will finish the job.";
     Moved: "数据文件夹已经换到新位置", "Your data is in its new folder";
     NotMoved: "数据文件夹没换成，还在原来的位置", "Your data was not moved. It is where it was";

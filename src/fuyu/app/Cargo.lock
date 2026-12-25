@@ -214,6 +214,7 @@ dependencies = [
  "futures",
  "fuyu-api",
  "fuyu-contracts-island",
+ "fuyu-contracts-plugins",
  "fuyu-system-base",
  "fuyu-system-capture",
  "fuyu-system-desktop",

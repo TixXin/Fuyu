@@ -1,4 +1,5 @@
 pub(crate) mod files;
+mod live;
 pub(crate) mod names;
 mod restore;
 pub(crate) mod scan;
@@ -14,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use store::Manifest;
 
+pub use live::copy_live;
 pub use names::{FOLDER, is_backup, is_ours as takes, is_ours_there};
 
 const SEEN: &str = "seen.json";
