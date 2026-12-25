@@ -81,6 +81,44 @@ fn pointer_passthrough_follows_the_rounded_shape_and_shoulders_not_the_bounding_
     assert_eq!(should_ignore_pointer(false, false, Some(std::slice::from_ref(&shape)), frame, Some(Point { x: 700, y: 20 }), None, false), None);
 }
 
+fn under_a_panel(shape: &Outline, at: (i32, i32), left_down: bool) -> Sight<'_> {
+    Sight {
+        visible: true,
+        through: false,
+        outlines: Some(std::slice::from_ref(shape)),
+        frame: Pixels::new(100, 0, 1200, 760),
+        cursor: Some(Point { x: at.0, y: at.1 }),
+        left_down,
+    }
+}
+
+#[test]
+fn only_a_press_that_began_on_the_island_keeps_it_catching_outside_its_shape() {
+    let panel = Outline { left: 300.0, top: 0.0, width: 600.0, height: 460.0, bottom_radius: 24.0, shoulder: 12.0, top_radius: 0.0 };
+    let (on_it, beside_it) = ((700, 200), (1100, 200));
+    let drag = |ours: bool| {
+        let mut catch = Catch::default();
+        assert_eq!(catch.look(under_a_panel(&panel, if ours { on_it } else { beside_it }, false)), Some(!ours));
+        catch.hear(LeftButton::Pressed, ours);
+        assert_eq!(catch.look(under_a_panel(&panel, on_it, true)), (!ours).then_some(false));
+        catch.hear(LeftButton::Dragged, ours);
+        (catch.look(under_a_panel(&panel, beside_it, true)), catch)
+    };
+
+    let (foreign, _) = drag(false);
+    assert_eq!(foreign, Some(true), "what another program drags lands beside the island");
+
+    let (own, mut catch) = drag(true);
+    assert_eq!(own, None, "a slider of ours goes on");
+    catch.hear(LeftButton::Untold, false);
+    assert_eq!(catch.look(under_a_panel(&panel, beside_it, true)), None);
+    let mut lost = catch;
+    lost.hear(LeftButton::Dragged, false);
+    assert_eq!(lost.look(under_a_panel(&panel, beside_it, true)), Some(true), "the drag now goes to another program");
+    catch.hear(LeftButton::Up, true);
+    assert_eq!(catch.look(under_a_panel(&panel, beside_it, false)), Some(true));
+}
+
 #[test]
 fn raising_topmost_restores_the_saved_frame_without_revealing_a_hidden_island() {
     let saved = Some(Pixels::new(156, 0, 1200, 760));

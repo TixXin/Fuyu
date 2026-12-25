@@ -7,7 +7,7 @@ use std::{
 use block2::RcBlock;
 use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{
-    NSApplicationDidChangeScreenParametersNotification, NSEvent, NSEventMask, NSView, NSWindow, NSWindowDidBecomeKeyNotification,
+    NSApplicationDidChangeScreenParametersNotification, NSEvent, NSView, NSWindow, NSWindowDidBecomeKeyNotification,
     NSWindowDidChangeBackingPropertiesNotification, NSWindowDidResignKeyNotification, NSWindowDidResizeNotification, NSWindowWillCloseNotification,
     NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidWakeNotification,
 };
@@ -29,7 +29,7 @@ use crate::{
         focus::{Borrowed, Reason},
         front::FrontApp,
         fullscreen::Fullscreen,
-        mac::{back_over_its_screen, plan_topmost, should_ignore_pointer},
+        mac::{Catch, LeftButton, Sight, back_over_its_screen, plan_topmost},
         topmost::Note,
     },
     screen::{Pixels, Point},
@@ -48,7 +48,7 @@ struct Inner {
     had_key: Cell<bool>,
     placed: Cell<Option<Pixels>>,
     through: Cell<bool>,
-    ignoring: Cell<Option<bool>>,
+    catch: Cell<Catch>,
     outlines: RefCell<Option<Vec<Outline>>>,
     ears: RefCell<Option<Ears>>,
     glass: RefCell<Option<Glass>>,
@@ -93,17 +93,15 @@ impl Inner {
             return;
         }
         let weak = Rc::downgrade(self);
-        let moved = Rc::new(move |left_down: bool| {
+        let moved = Rc::new(move |button: LeftButton, window: Option<isize>| {
             if let Some(inner) = weak.upgrade() {
-                inner.follow_pointer_with(left_down);
+                let mut catch = inner.catch.get();
+                catch.hear(button, window == Some(inner.window.windowNumber()));
+                inner.catch.set(catch);
+                inner.follow_pointer_with(button != LeftButton::Up && left_button_down());
             }
         });
-        let mask = NSEventMask::MouseMoved
-            | NSEventMask::LeftMouseDragged
-            | NSEventMask::LeftMouseUp
-            | NSEventMask::RightMouseDragged
-            | NSEventMask::RightMouseUp;
-        self.ears.replace(Some(Ears::open_pointer(mask, moved)));
+        self.ears.replace(Some(Ears::open_pointer(moved)));
     }
 
     fn follow_pointer(&self) {
@@ -123,19 +121,25 @@ impl Inner {
         } else {
             (Pixels::default(), None)
         };
-        let next = should_ignore_pointer(
-            self.window.isVisible(),
-            self.through.get(),
-            outlines.as_deref(),
+        let mut catch = self.catch.get();
+        let next = catch.look(Sight {
+            visible: self.window.isVisible(),
+            through: self.through.get(),
+            outlines: outlines.as_deref(),
             frame,
-            at,
-            self.ignoring.get(),
+            cursor: at,
             left_down,
-        );
+        });
+        self.catch.set(catch);
         if let Some(ignore) = next {
-            self.ignoring.set(Some(ignore));
             self.window.setIgnoresMouseEvents(ignore);
         }
+    }
+
+    fn catch_afresh(&self) {
+        let mut catch = self.catch.get();
+        catch.forget();
+        self.catch.set(catch);
     }
 
     fn let_go(&self) {
@@ -182,7 +186,7 @@ impl Panel {
             had_key: Cell::new(false),
             placed: Cell::new(None),
             through: Cell::new(false),
-            ignoring: Cell::new(None),
+            catch: Cell::default(),
             outlines: RefCell::new(outlines),
             ears: RefCell::default(),
             glass: RefCell::default(),
@@ -260,13 +264,13 @@ impl Panel {
             return;
         }
         if on {
-            self.0.inner.ignoring.set(None);
+            self.0.inner.catch_afresh();
             self.0.inner.window.orderFrontRegardless();
             self.0.inner.pin_to_top_space();
             self.0.inner.follow_pointer();
         } else {
             self.0.inner.window.orderOut(None);
-            self.0.inner.ignoring.set(None);
+            self.0.inner.catch_afresh();
         }
     }
 
@@ -347,7 +351,7 @@ impl Panel {
         } else if plan.order_back {
             self.0.inner.window.orderBack(None);
         }
-        self.0.inner.ignoring.set(None);
+        self.0.inner.catch_afresh();
         self.0.inner.follow_pointer();
         true
     }
@@ -448,7 +452,7 @@ fn watch(inner: &Rc<Inner>) -> Vec<Watch> {
             on_window(NSWindowDidResignKeyNotification, |inner| (inner.told)(Moment::Deactivated)),
             on_window(NSWindowDidChangeBackingPropertiesNotification, |inner| {
                 inner.sync_glass();
-                inner.ignoring.set(None);
+                inner.catch_afresh();
                 inner.follow_pointer();
                 (inner.told)(Moment::Rescaled(1.0));
             }),
@@ -465,7 +469,7 @@ fn watch(inner: &Rc<Inner>) -> Vec<Watch> {
                         && inner.window.isVisible()
                     {
                         inner.pin_to_top_space();
-                        inner.ignoring.set(None);
+                        inner.catch_afresh();
                         inner.follow_pointer();
                     }
                 }
@@ -473,7 +477,7 @@ fn watch(inner: &Rc<Inner>) -> Vec<Watch> {
             on_workspace(NSWorkspaceDidWakeNotification, |inner| {
                 if inner.alive.get() && inner.window.isVisible() {
                     inner.pin_to_top_space();
-                    inner.ignoring.set(None);
+                    inner.catch_afresh();
                     inner.follow_pointer();
                 }
             }),
@@ -485,7 +489,7 @@ fn watch(inner: &Rc<Inner>) -> Vec<Watch> {
             on_workspace(NSWorkspaceActiveSpaceDidChangeNotification, |inner| {
                 if inner.alive.get() && inner.window.isVisible() {
                     inner.pin_to_top_space();
-                    inner.ignoring.set(None);
+                    inner.catch_afresh();
                     inner.follow_pointer();
                 }
             }),

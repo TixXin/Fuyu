@@ -13,8 +13,11 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName};
 
-use super::screens::{cursor, left_button_down};
-use crate::panel::{Moment, Told};
+use super::screens::cursor;
+use crate::{
+    panel::{Moment, Told},
+    rules::mac::LeftButton,
+};
 
 pub(super) struct Watch {
     center: Retained<NSNotificationCenter>,
@@ -36,28 +39,40 @@ impl Drop for Watch {
     }
 }
 
+type Heard = Rc<dyn Fn(&NSEvent, Option<isize>)>;
+
+fn left_button(kind: NSEventType) -> LeftButton {
+    match kind {
+        NSEventType::LeftMouseDown => LeftButton::Pressed,
+        NSEventType::LeftMouseDragged => LeftButton::Dragged,
+        NSEventType::LeftMouseUp | NSEventType::MouseMoved => LeftButton::Up,
+        _ => LeftButton::Untold,
+    }
+}
+
 pub(super) struct Ears(Vec<Retained<AnyObject>>);
 
 impl Ears {
     pub(super) fn open(mask: NSEventMask, heard: Rc<dyn Fn()>) -> Self {
-        Self::open_events(mask, Rc::new(move |_| heard()))
+        Self::open_events(mask, Rc::new(move |_, _| heard()))
     }
 
-    pub(super) fn open_pointer(mask: NSEventMask, heard: Rc<dyn Fn(bool)>) -> Self {
-        Self::open_events(
-            mask,
-            Rc::new(move |event: &NSEvent| {
-                let left_down = event.r#type() != NSEventType::LeftMouseUp && left_button_down();
-                heard(left_down);
-            }),
-        )
+    pub(super) fn open_pointer(heard: Rc<dyn Fn(LeftButton, Option<isize>)>) -> Self {
+        let mask = NSEventMask::MouseMoved
+            | NSEventMask::LeftMouseDown
+            | NSEventMask::LeftMouseDragged
+            | NSEventMask::LeftMouseUp
+            | NSEventMask::RightMouseDragged
+            | NSEventMask::RightMouseUp;
+        Self::open_events(mask, Rc::new(move |event: &NSEvent, window| heard(left_button(event.r#type()), window)))
     }
 
-    fn open_events(mask: NSEventMask, heard: Rc<dyn Fn(&NSEvent)>) -> Self {
+    fn open_events(mask: NSEventMask, heard: Heard) -> Self {
         let elsewhere = Rc::clone(&heard);
-        let outside = RcBlock::new(move |event: NonNull<NSEvent>| elsewhere(unsafe { event.as_ref() }));
+        let outside = RcBlock::new(move |event: NonNull<NSEvent>| elsewhere(unsafe { event.as_ref() }, None));
         let inside = RcBlock::new(move |event: NonNull<NSEvent>| {
-            heard(unsafe { event.as_ref() });
+            let told = unsafe { event.as_ref() };
+            heard(told, Some(told.windowNumber()));
             event.as_ptr()
         });
         let outside = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &outside);

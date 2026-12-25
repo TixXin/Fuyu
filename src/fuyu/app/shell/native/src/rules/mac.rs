@@ -98,7 +98,7 @@ pub(crate) fn should_ignore_pointer(
     frame: Pixels,
     cursor: Option<Point>,
     was_ignoring: Option<bool>,
-    left_down: bool,
+    pressed_here: bool,
 ) -> Option<bool> {
     if !visible {
         return None;
@@ -108,8 +108,54 @@ pub(crate) fn should_ignore_pointer(
         None => true,
     };
     let ignore = through || (outlines.is_some() && !cursor.is_some_and(on_shape));
-    let dragging_out = ignore && was_ignoring == Some(false) && !through && left_down;
+    let dragging_out = ignore && was_ignoring == Some(false) && !through && pressed_here;
     (was_ignoring != Some(ignore) && !dragging_out).then_some(ignore)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LeftButton {
+    Pressed,
+    Dragged,
+    Up,
+    Untold,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Sight<'a> {
+    pub(crate) visible: bool,
+    pub(crate) through: bool,
+    pub(crate) outlines: Option<&'a [Outline]>,
+    pub(crate) frame: Pixels,
+    pub(crate) cursor: Option<Point>,
+    pub(crate) left_down: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Catch {
+    ignoring: Option<bool>,
+    pressed_here: bool,
+}
+
+impl Catch {
+    pub(crate) fn forget(&mut self) {
+        self.ignoring = None;
+    }
+
+    pub(crate) fn hear(&mut self, button: LeftButton, ours: bool) {
+        self.pressed_here = match button {
+            LeftButton::Pressed => ours,
+            LeftButton::Dragged => self.pressed_here && ours,
+            LeftButton::Up => false,
+            LeftButton::Untold => self.pressed_here,
+        };
+    }
+
+    pub(crate) fn look(&mut self, sight: Sight) -> Option<bool> {
+        let held = self.pressed_here && sight.left_down;
+        let ignore = should_ignore_pointer(sight.visible, sight.through, sight.outlines, sight.frame, sight.cursor, self.ignoring, held);
+        self.ignoring = ignore.or(self.ignoring);
+        ignore
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
