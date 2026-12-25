@@ -1,4 +1,5 @@
 mod banner;
+mod bar;
 mod carry;
 mod covers;
 mod drag;

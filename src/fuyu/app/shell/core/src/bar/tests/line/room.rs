@@ -13,6 +13,7 @@ const RULES: PlanRules = PlanRules {
     fixed: None,
     width_extra: 0.0,
     shows_more: true,
+    lead: 0.0,
 };
 const LONG: LineSize = LineSize {
     measure: "这一句歌词很长很长一行根本放不下",

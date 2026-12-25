@@ -50,7 +50,7 @@ pub fn plan_beside(
         rules.chip
     };
     let (left, center) = (
-        spaced(total(&made.left), rules.gap),
+        rules.lead_room() + spaced(total(&made.left), rules.gap),
         spaced(total(&made.center), rules.gap),
     );
     let right = spaced(total(&made.right), rules.gap) + spaced(chip, rules.gap);

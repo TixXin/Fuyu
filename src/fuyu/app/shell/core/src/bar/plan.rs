@@ -20,6 +20,7 @@ pub struct PlanRules {
     pub fixed: Option<f64>,
     pub width_extra: f64,
     pub shows_more: bool,
+    pub lead: f64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -39,6 +40,14 @@ impl PlanRules {
             self.chip
         } else {
             -self.gap
+        }
+    }
+
+    pub(super) fn lead_room(&self) -> f64 {
+        if self.lead > 0.0 {
+            self.lead.ceil() + self.gap
+        } else {
+            0.0
         }
     }
 }
@@ -95,7 +104,7 @@ pub fn plan(items: &[Measured], saved: &[Placement], rules: PlanRules) -> Plan {
         left: &left_widths,
         center: &center_widths,
         right: &right_widths,
-        fixed_left: 0.0,
+        fixed_left: rules.lead_room(),
         fixed_right: 0.0,
         capacity,
         rules: ChipRules {
@@ -130,7 +139,10 @@ pub fn plan(items: &[Measured], saved: &[Placement], rules: PlanRules) -> Plan {
             a + b
         }
     };
-    let (left_side, right_side) = (total(&left), join(total(&right), chip));
+    let (left_side, right_side) = (
+        join(rules.lead.ceil(), total(&left)),
+        join(total(&right), chip),
+    );
     let middle = total(&center);
     let content = if middle > 0.0 {
         let side = left_side.max(right_side);

@@ -203,6 +203,7 @@ impl Render for Island {
             let bar = Bar {
                 trail: &self.trail,
                 plan: &self.plan,
+                settings: &self.settings,
                 height: self.bar_height(),
                 notch: self.lines.notch(),
                 line: self.draw_line(&theme, window, cx),

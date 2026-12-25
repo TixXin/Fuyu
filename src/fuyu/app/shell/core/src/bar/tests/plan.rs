@@ -12,6 +12,7 @@ const RULES: PlanRules = PlanRules {
     fixed: None,
     width_extra: 0.0,
     shows_more: true,
+    lead: 0.0,
 };
 
 fn item(id: &str, zone: Zone, rank: u32, width: f64) -> Measured {
@@ -115,4 +116,31 @@ fn a_fixed_width_does_not_follow_the_content() {
     let plan = plan(&many(4), &[], rules);
     assert_eq!(plan.width, 240.0);
     assert_eq!((plan.right.len(), plan.more.len()), (1, 3));
+}
+
+#[test]
+fn a_lead_takes_room_at_the_left_and_never_goes_behind_the_chip() {
+    let led = PlanRules {
+        lead: 25.4,
+        ..RULES
+    };
+    let alone = plan(&[], &[], led);
+    assert!(alone.is_empty());
+    assert_eq!(alone.width, MIN_BARE_WIDTH);
+    let items = [
+        item("a", Zone::Left, 0, 60.0),
+        item("b", Zone::Right, 1, 80.0),
+    ];
+    let both = plan(&items, &[], led);
+    assert_eq!(
+        both.width,
+        14.0 + 26.0 + 10.0 + 60.0 + 10.0 + 80.0 + 14.0
+    );
+    let wide = PlanRules {
+        lead: 120.0,
+        ..RULES
+    };
+    let full = plan(&many(8), &[], wide);
+    assert_eq!((full.right.len(), full.more.len()), (3, 5));
+    assert!(full.width <= RULES.cap);
 }

@@ -6,8 +6,9 @@ use app_shell_core::{
         desk::{Desk, Wishes},
         lane::Lane,
     },
+    bar::{lanes::Side, room::WidthMode},
     place::Notch,
-    settings::IslandSettings,
+    settings::{BarTextAlign, IslandSettings},
 };
 use app_shell_ui::{Island, Room};
 use gpui::{
@@ -59,11 +60,46 @@ const STATES: &[(&str, Set)] = &[
         });
         island.set_lines(vec![made], cx);
     }),
+    ("name", |island, _, _, cx| {
+        set(island, cx, |settings| settings.shows_name = true)
+    }),
+    ("name-alone", |island, _, _, cx| {
+        island.set_trail(Vec::new(), cx);
+        set(island, cx, |settings| settings.shows_name = true);
+    }),
+    ("no-words", |island, _, _, cx| {
+        set(island, cx, |settings| settings.shows_text = false)
+    }),
+    ("words-left", |island, fake, _, cx| wide(island, fake, BarTextAlign::Left, cx)),
+    ("words-center", |island, fake, _, cx| {
+        wide(island, fake, BarTextAlign::Center, cx)
+    }),
     ("banner", |island, fake, window, cx| {
         song(island, fake, cx);
         island.notify_user(fake.message(), window, cx);
     }),
 ];
+
+fn set(island: &mut Island, cx: &mut Context<Island>, change: impl FnOnce(&mut IslandSettings)) {
+    let mut settings = IslandSettings::default();
+    change(&mut settings);
+    island.set_settings(settings, cx);
+}
+
+fn wide(island: &mut Island, fake: &Rc<Fake>, align: BarTextAlign, cx: &mut Context<Island>) {
+    let mut trail = fake.trail();
+    if let Some(first) = trail.first_mut() {
+        first.side = Side::Left;
+        first.text = "".into();
+    }
+    island.set_trail(trail, cx);
+    set(island, cx, |settings| {
+        settings.bar_mode = WidthMode::Fixed;
+        settings.bar_fixed_width = 560.0;
+        settings.shows_name = true;
+        settings.text_align = align;
+    });
+}
 
 fn filled<T: Default>(
     _: fn(&mut Island, Vec<T>, &mut Context<Island>),
