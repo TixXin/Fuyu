@@ -146,6 +146,12 @@ fn gone(error: &io::Error) -> State {
 fn look(path: &Path) -> Status {
     let found = match fs::symlink_metadata(path) {
         Ok(found) => found,
+        #[cfg(target_os = "macos")]
+        Err(error)
+            if error.kind() == io::ErrorKind::NotFound && super::mac::is_icloud_placeholder(path) =>
+        {
+            return unknown(State::Unreachable);
+        }
         Err(error) => return unknown(gone(&error)),
     };
     let link = found.file_type().is_symlink();

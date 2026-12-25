@@ -8,9 +8,16 @@ pub(super) struct Pattern {
 }
 
 fn folded(text: &str) -> Vec<char> {
-    if cfg!(any(windows, target_os = "macos")) {
+    #[cfg(target_os = "macos")]
+    {
+        app_system_base::files::fold_name(text).chars().collect()
+    }
+    #[cfg(windows)]
+    {
         text.chars().flat_map(char::to_lowercase).collect()
-    } else {
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
         text.chars().collect()
     }
 }
@@ -121,9 +128,16 @@ mod tests {
         assert!(fits("/a/b", "a/b"));
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn case_does_not_matter_where_it_does_not_for_files() {
         assert!(fits("*.MD", "readme.md"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn unicode_normalization_does_not_matter_on_macos() {
+        assert!(fits("Caf\u{00e9}.md", "CAFE\u{0301}.MD"));
+        assert!(fits("*e\u{0301}.md", "caf\u{00e9}.md"));
     }
 }

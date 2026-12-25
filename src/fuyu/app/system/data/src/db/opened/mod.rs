@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 use app_system_base::{Error, Result, files};
 use rusqlite::Connection;
 
+#[cfg(all(test, target_os = "macos"))]
+mod mac;
 #[cfg(windows)]
 mod win;
 

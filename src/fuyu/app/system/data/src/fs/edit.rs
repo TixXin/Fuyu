@@ -24,7 +24,16 @@ fn text_of(path: &Path) -> Result<Option<String>> {
     replace::refuse_link(path)?;
     let size = match fs::metadata(path) {
         Ok(found) => found.len(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            #[cfg(target_os = "macos")]
+            if super::mac::is_icloud_placeholder(path) {
+                return Err(Error::unreachable(format!(
+                    "{} has not been downloaded from iCloud yet",
+                    path.display()
+                )));
+            }
+            return Ok(None);
+        }
         Err(error) => return Err(place::failed(path, &error)),
     };
     if size > MAX_TEXT {

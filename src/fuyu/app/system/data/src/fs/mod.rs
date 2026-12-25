@@ -102,7 +102,19 @@ impl Fs {
         let places = &self.inner.places;
         let path = places.follow(owner, &request.path, Touch::Read)?.path;
         let failed = |error: io::Error| place::failed(&path, &error);
-        let found = fs::metadata(&path).map_err(failed)?;
+        let found = match fs::metadata(&path) {
+            Ok(found) => found,
+            #[cfg(target_os = "macos")]
+            Err(error)
+                if error.kind() == io::ErrorKind::NotFound && mac::is_icloud_placeholder(&path) =>
+            {
+                return Err(Error::unreachable(format!(
+                    "{} has not been downloaded from iCloud yet",
+                    path.display()
+                )));
+            }
+            Err(error) => return Err(failed(error)),
+        };
         if !found.is_file() {
             return Err(Error::invalid(format!("{} is not a file", path.display())));
         }
@@ -199,8 +211,16 @@ impl Fs {
         not_a_drive(&to)?;
         let found = fs::symlink_metadata(&from).map_err(|error| place::failed(&from, &error))?;
         let same = app_system_base::files::same_path(&from, &to);
-        if !request.replace && !same && fs::symlink_metadata(&to).is_ok() {
-            return Err(Error::invalid(format!("{} already exists", to.display())));
+        if !request.replace
+            && let Ok(existing) = fs::symlink_metadata(&to)
+        {
+            #[cfg(target_os = "macos")]
+            let same = same && same_inode(&found, &existing);
+            #[cfg(not(target_os = "macos"))]
+            let _ = existing;
+            if !same {
+                return Err(Error::invalid(format!("{} already exists", to.display())));
+            }
         }
         match replace::retrying(|| fs::rename(&from, &to)) {
             Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
@@ -331,6 +351,12 @@ fn under(home: &Path) -> KnownDirs {
         temp,
         data: None,
     }
+}
+
+#[cfg(target_os = "macos")]
+fn same_inode(first: &fs::Metadata, second: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    first.dev() == second.dev() && first.ino() == second.ino()
 }
 
 fn not_a_drive(path: &Path) -> Result<()> {
