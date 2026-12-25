@@ -669,6 +669,19 @@ cx.trail("cups", &trail);
 - `level`：`Ambient`（天气一类）、`Active`（正在进行，默认）、`Urgent`（等用户处理）。
 - `on` 空着时点它打开插件的第一页；填 `Action::of(&Act::X)` 就交回这个动作。
 - 要撤掉用 `cx.hide_trail(id)`。
+- 歌词一类跟着进度走的一句，另填 `sung: Some(Sung { line, playhead, fill })`：主程序自己逐字点亮、长句自己滚。只在换句、暂停、拖动、换速度时再放一次。`text` 照旧填同一句。
+
+### 悬停卡
+
+鼠标停在收起的岛上时长出的一张小卡，每个插件最多 1 张。`points` 里写一条 `island.hover/v2`，再放内容：
+
+```rust
+let hover = Hover { title: song.title.clone(), body: song.artist.clone(), cover: song.cover.clone(), ..Hover::default() };
+cx.hover("now", &hover);
+```
+
+- `buttons` 最多 2 个；`on` 空着时点卡片打开插件的页。几家都有时轮着显示，`Level::Urgent` 的在前。
+- 撤掉用 `cx.hide_hover(id)`，测试里用 `fake.hover(id)` 读。
 
 ### 横幅
 
@@ -749,6 +762,8 @@ fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
 同一个服务还能：`settings(Settings { plugin })` 打开设置窗口、停在某个插件那一页，空串是你自己，别的插件填编号（比如要用户先去配好 `@fuyu/ai-services`）；只有用户动过手引出来的才开，否则失败；`close_window(CloseWindow { window })` 关掉自己的弹窗（`plugin-window/v1` 的 id，比如用户在里面点了“复制”之后）。测试用 `settings_asked()`（按顺序的插件编号）、`closed()` 看。
 
 页里有事没做完（比如字写到一半）就 `hold(Hold { page, held: true })`：停在这一页时鼠标移开、切去别的程序，岛都不收，页头出一个「收起」给用户自己收；做完 `held: false`，插件停了也自动解除。`page` 填自己的页 id，空串是第一页。测试用 `held()` 看。
+
+有事在进行（在放歌、有进行中的待办）就 `stay(Stay { on: true })`：岛闲着时不自动贴边收起；不会把已经收起的岛叫出来，用户自己收照样收。完了 `on: false`，插件停了也自动解除。测试用 `stays()` 看。
 
 别的插件有哪些命令，问 `commands/v1`（包 `fuyu-contracts-plugins`）：`list(())` 是所有开着的插件的命令，`plugins(())` 是装着的插件，`run(Run { plugin, id })` 等于按了它的快捷键，变了来 `changed`。测试用 `FakeCommands`。
 

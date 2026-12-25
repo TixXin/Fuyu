@@ -5,7 +5,7 @@ use std::{
 };
 
 use fuyu_api::{BoxFuture, Contract, Edit, Failure, Outbound, Point, Signal, SmallMap, Surface, UserAct, Wire, raw};
-use fuyu_view::{Banner, Line, Trail};
+use fuyu_view::{Banner, Hover, Line, Trail};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::value::RawValue;
 
@@ -191,6 +191,15 @@ impl<A: Movable + 'static> Cx<'_, A> {
 
     pub fn remove_line(&mut self, id: &str) {
         self.remove(Point::Line, id);
+    }
+
+    /// 放上或改掉悬停卡。`id` 是清单里这个接入点的 `id`。
+    pub fn hover(&mut self, id: &str, hover: &Hover) {
+        self.put(Surface::new(Point::Hover, id), hover);
+    }
+
+    pub fn hide_hover(&mut self, id: &str) {
+        self.remove(Point::Hover, id);
     }
 
     /// 弹一条横幅；同一个 `id` 再弹一次就是改它。

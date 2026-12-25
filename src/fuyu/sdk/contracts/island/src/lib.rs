@@ -43,6 +43,14 @@ pub struct Hold {
     pub held: bool,
 }
 
+/// Whether something of yours is going on.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Stay {
+    /// `true` while it goes on, `false` when it no longer does.
+    pub on: bool,
+}
+
 service! {
     /// Open and fold the island, and the other windows of the main program a plugin may ask for.
     pub trait Island as IslandV1 = "island/v1" {
@@ -63,6 +71,11 @@ service! {
         /// user gets a button to fold it. Say `held: false` when the work is done; it also ends
         /// when your plugin stops. `not-found` when you are off or have no such page.
         async fn hold(Hold) -> ();
+        /// Say that something of yours is going on, such as a song or a to-do in progress: the
+        /// island does not tuck itself away when it is left alone. It does not bring a tucked
+        /// island back, and the user can still tuck it. Say `on: false` when it is over; it also
+        /// ends when your plugin stops. `not-found` when you are off.
+        async fn stay(Stay) -> ();
     }
 }
 
@@ -76,6 +89,7 @@ struct Asked {
     settings: Vec<String>,
     closed: Vec<String>,
     held: Vec<Hold>,
+    stays: Vec<bool>,
 }
 
 impl FakeIsland {
@@ -97,6 +111,11 @@ impl FakeIsland {
     /// What was said about busy pages, in order.
     pub fn held(&self) -> Vec<Hold> {
         self.lock().held.clone()
+    }
+
+    /// What was said about something going on, in order.
+    pub fn stays(&self) -> Vec<bool> {
+        self.lock().stays.clone()
     }
 
     fn lock(&self) -> MutexGuard<'_, Asked> {
@@ -127,6 +146,11 @@ impl Island for FakeIsland {
 
     fn hold(&self, _caller: Caller, request: Hold) -> BoxFuture<'_, Result<(), Failure>> {
         self.lock().held.push(request);
+        Box::pin(std::future::ready(Ok(())))
+    }
+
+    fn stay(&self, _caller: Caller, request: Stay) -> BoxFuture<'_, Result<(), Failure>> {
+        self.lock().stays.push(request.on);
         Box::pin(std::future::ready(Ok(())))
     }
 }

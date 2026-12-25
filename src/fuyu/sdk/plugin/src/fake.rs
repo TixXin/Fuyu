@@ -14,7 +14,7 @@ use fuyu_api::{
     Caller, Click, Closed, Contract, Edit, Failure, Frame, Inbound, Outbound, PROTOCOL, Parts, Point, Signal, Start, Surface, UserAct, Wire,
     raw, read_batch,
 };
-use fuyu_view::{Action, Banner, Button, Line, List, Node, Row, Rows, SendWhen, Trail, check, check_rows, column, ROWS_PER_ASK};
+use fuyu_view::{Action, Banner, Button, Hover, Line, List, Node, Row, Rows, SendWhen, Trail, check, check_rows, column, ROWS_PER_ASK};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, value::RawValue};
 
@@ -650,6 +650,10 @@ impl<P: Plugin> Fake<P> {
 
     pub fn line(&self, id: &str) -> Option<Line> {
         self.placed_at(Point::Line, id)
+    }
+
+    pub fn hover(&self, id: &str) -> Option<Hover> {
+        self.placed_at(Point::Hover, id)
     }
 
     pub fn banner(&self, id: &str) -> Option<Banner> {
