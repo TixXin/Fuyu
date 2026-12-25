@@ -154,6 +154,8 @@ impl Fs for TestFs {
                             size: 0,
                             modified_ms: None,
                             others_can_write: None,
+                            remote: false,
+                            real: None,
                         };
                     }
                     if let Some(file) = state.files.get(path) {
@@ -164,6 +166,8 @@ impl Fs for TestFs {
                             size: file.bytes.len() as u64,
                             modified_ms: file.mtime_ms,
                             others_can_write: None,
+                            remote: false,
+                            real: None,
                         }
                     } else {
                         Status {
@@ -173,6 +177,8 @@ impl Fs for TestFs {
                             size: 0,
                             modified_ms: None,
                             others_can_write: None,
+                            remote: false,
+                            real: None,
                         }
                     }
                 })

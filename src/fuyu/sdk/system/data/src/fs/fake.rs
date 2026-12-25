@@ -20,6 +20,8 @@ struct Held {
     outside: BTreeMap<String, Vec<Vec<u8>>>,
     owed: BTreeMap<(String, String), Owed>,
     known: KnownDirs,
+    links: BTreeMap<String, String>,
+    remote: BTreeSet<String>,
 }
 
 /// Files in memory for plugin tests. A relative path lives under `data/<plugin>/`, folders are not
@@ -51,6 +53,16 @@ impl FakeFs {
     /// Everything sent to the recycle bin.
     pub fn trashed(&self) -> Vec<String> {
         self.lock().trashed.clone()
+    }
+
+    /// From here on `stat` follows `path`, and what lies below it, to `target`.
+    pub fn link(&self, path: &str, target: &str) {
+        self.lock().links.insert(path.to_owned(), target.to_owned());
+    }
+
+    /// From here on `stat` says this folder, and what lies below it, is on a network volume.
+    pub fn on_network(&self, folder: &str) {
+        self.lock().remote.insert(folder.to_owned());
     }
 
     /// What `known_dirs` answers.
@@ -106,7 +118,17 @@ fn bytes(content: Content) -> Result<Vec<u8>, Failure> {
     }
 }
 
+fn below<'a>(path: &'a str, folder: &str) -> Option<&'a str> {
+    let rest = path.strip_prefix(folder)?;
+    (rest.is_empty() || rest.starts_with('/')).then_some(rest)
+}
+
 impl Held {
+    fn led_to(&self, path: &str) -> Option<String> {
+        let mut links = self.links.iter();
+        links.find_map(|(from, to)| below(path, from).map(|rest| format!("{to}{rest}")))
+    }
+
     fn is_dir(&self, path: &str) -> bool {
         let below = format!("{path}/");
         self.dirs.contains(path)
@@ -271,7 +293,9 @@ impl Fs for FakeFs {
         Box::pin(async move {
             let held = self.lock();
             let look = |path: &String| {
-                let path = full(&caller, path);
+                let written = full(&caller, path);
+                let real = held.led_to(&written);
+                let path = real.clone().unwrap_or_else(|| written.clone());
                 let size = held.files.get(&path).map(Vec::len);
                 let kind = match size {
                     Some(_) => Some(Kind::File),
@@ -280,10 +304,12 @@ impl Fs for FakeFs {
                 Status {
                     state: kind.map_or(State::Missing, |_| State::Present),
                     kind,
-                    link: false,
+                    link: held.links.contains_key(&written),
                     size: size.unwrap_or(0) as u64,
                     modified_ms: None,
                     others_can_write: None,
+                    remote: held.remote.iter().any(|folder| below(&path, folder).is_some()),
+                    real,
                 }
             };
             Ok(request.paths.iter().map(look).collect())

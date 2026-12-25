@@ -132,6 +132,8 @@ fn unknown(state: State) -> Status {
         size: 0,
         modified_ms: None,
         others_can_write: None,
+        remote: false,
+        real: None,
     }
 }
 
@@ -175,6 +177,8 @@ fn look(path: &Path) -> Status {
         size: size(&found),
         modified_ms: modified_ms(&found),
         others_can_write: system::others_can_write(path),
+        remote: false,
+        real: None,
     }
 }
 

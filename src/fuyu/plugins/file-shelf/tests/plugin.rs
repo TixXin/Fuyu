@@ -121,7 +121,7 @@ fn a_missing_file_goes_by_itself_or_is_greyed_and_cleared_with_one_click() {
 fn answer(fake: &mut Fake<FileShelf>, state: fs::State) {
     let known = fake.calls().iter().rev().find(|call| call.service == FsV1::NAME && call.method == "stat").unwrap();
     let (id, paths) = (known.id, serde_json::from_value::<Stat>(known.body.clone()).unwrap().paths.len());
-    let status = Status { state, kind: Some(Kind::File), link: false, size: 9, modified_ms: None, others_can_write: None };
+    let status = Status { state, kind: Some(Kind::File), link: false, size: 9, modified_ms: None, others_can_write: None, remote: false, real: None };
     fake.reply(id, &vec![status; paths]);
 }
 
