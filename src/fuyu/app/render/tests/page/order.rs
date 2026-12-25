@@ -67,7 +67,7 @@ fn words_reach_the_plugin_before_a_press_with_no_frame_in_between(cx: &mut TestA
 fn words_reach_the_plugin_before_a_button_shortcut(cx: &mut TestAppContext) {
     let (_, told, cx) = show(cx, tree(button("保存").shortcut("Ctrl+Enter").on("saved")));
     typed(cx);
-    cx.keys("ctrl-enter");
+    cx.keys("secondary-enter");
     cx.wait(400);
     assert_eq!(told.take(), [act("typed", "abc"), pressed()]);
 }
@@ -91,7 +91,7 @@ fn taking_words_back_after_a_shortcut_still_reaches_the_plugin(cx: &mut TestAppC
     cx.wait(400);
     told.take();
     cx.simulate_input("d");
-    cx.keys("ctrl-enter");
+    cx.keys("secondary-enter");
     assert_eq!(told.take(), [act("typed", "abcd"), pressed()]);
     cx.keys("backspace");
     cx.wait(400);
@@ -102,7 +102,7 @@ fn taking_words_back_after_a_shortcut_still_reaches_the_plugin(cx: &mut TestAppC
 fn enter_after_a_shortcut_does_not_send_the_words_twice(cx: &mut TestAppContext) {
     let (_, told, cx) = show(cx, column([Node::from(input("title", "标题").on("typed")), button("保存").shortcut("Ctrl+Enter").on("saved").into()]));
     typed(cx);
-    cx.keys("ctrl-enter enter");
+    cx.keys("secondary-enter enter");
     cx.wait(400);
     assert_eq!(told.take(), [act("typed", "abc"), pressed()]);
 }

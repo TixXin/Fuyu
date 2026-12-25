@@ -50,6 +50,14 @@ fn keep(pasted: Pasted, _: &mut App) -> Task<Result<u64, Trouble>> {
     })
 }
 
+pub fn secondary_alt(cx: &mut VisualTestContext, key: &str) -> String {
+    if cx.update(|_, cx| cx.platform_info().os == gpui::OperatingSystem::Mac) {
+        format!("Alt+Cmd+{key}")
+    } else {
+        format!("Ctrl+Alt+{key}")
+    }
+}
+
 pub fn show(cx: &mut TestAppContext, tree: impl Into<Node>) -> (Entity<Page>, Told, &mut VisualTestContext) {
     let told = Told::default();
     let given = told.clone();
@@ -117,9 +125,10 @@ impl Seen for VisualTestContext {
     }
 
     fn keys(&mut self, keys: &'static str) {
+        let os = self.update(|_, cx| cx.platform_info().os);
         for key in keys.split(' ') {
             self.simulate_keystrokes(key);
-            let keystroke = Keystroke::parse(key).unwrap_or_else(|_| panic!("no key {key}"));
+            let keystroke = Keystroke::parse_with_os(key, os).unwrap_or_else(|_| panic!("no key {key}"));
             self.simulate_event(KeyUpEvent { keystroke });
             self.run_until_parked();
         }

@@ -117,7 +117,7 @@ fn a_row_menu_tells_which_rows_and_which_item(cx: &mut TestAppContext) {
     right_click(cx, Role::ListItem, "第二条");
     cx.press(Role::MenuItem, "置顶");
     assert_eq!(told.take(), [pin(&["b"])]);
-    cx.keys("ctrl-a");
+    cx.keys("secondary-a");
     told.take();
     cx.keys("shift-f10");
     cx.press(Role::MenuItem, "置顶");

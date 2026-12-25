@@ -99,9 +99,9 @@ fn a_shortcut_on_a_row_button_is_not_bound(cx: &mut TestAppContext) {
     row_button.shortcut = "Ctrl+D".into();
     let row = row_item("a", "第一条").button(row_button);
     let (_, told, cx) = show(cx, column([Node::from(page_button), fuyu_view::List::of("history", [row]).into()]));
-    cx.keys("ctrl-d");
+    cx.keys("secondary-d");
     assert!(told.take().is_empty());
-    cx.keys("ctrl-r");
+    cx.keys("secondary-r");
     assert_eq!(told.take(), [json!({ "action": "\"refresh\"" })]);
 }
 
@@ -110,7 +110,7 @@ fn picking_many_and_dragging_by_key_reach_the_plugin(cx: &mut TestAppContext) {
     let rows = [row_item("a", "第一条"), row_item("b", "第二条")];
     let made = fuyu_view::List::of("history", rows).selection(fuyu_view::Selection::Multi, "pick").sorts("sort");
     let (_, told, cx) = show(cx, column([made]));
-    cx.keys("tab ctrl-a");
+    cx.keys("tab secondary-a");
     assert_eq!(told.take(), [json!({ "action": "\"pick\"", "list": "history", "value": ["a", "b"] })]);
     cx.keys("escape down alt-up");
     assert!(told.take().contains(&json!({ "action": "\"sort\"", "list": "history", "row": "b", "value": "a" })));

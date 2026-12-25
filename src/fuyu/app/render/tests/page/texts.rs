@@ -4,7 +4,7 @@ use fuyu_view::{Control, DiffRow, Field, List, Node, Section, SendWhen, button, 
 use gpui::{ClipboardItem, Entity, Image, ImageFormat, Modifiers, Role, TestAppContext, VisualTestContext, point, px};
 use serde_json::json;
 
-use crate::support::{Seen, act, set, show};
+use crate::support::{Seen, act, secondary_alt, set, show};
 
 fn type_in(cx: &mut VisualTestContext, name: &str, words: &str) {
     cx.press(Role::MultilineTextInput, name);
@@ -69,7 +69,7 @@ fn a_text_area_submits_and_the_plugin_edits_it(cx: &mut TestAppContext) {
 fn paste_picture(cx: &mut VisualTestContext, id: u8) {
     let picture = Image::from_bytes(ImageFormat::PNG, vec![id]);
     cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_image(&picture)));
-    cx.keys("ctrl-v");
+    cx.keys("secondary-v");
     cx.run_until_parked();
 }
 
@@ -164,13 +164,14 @@ fn settings(shortcut: &str) -> Node {
 #[gpui::test]
 fn a_form_records_a_shortcut_and_takes_long_text(cx: &mut TestAppContext) {
     let (page, told, cx) = show(cx, settings("Ctrl+K"));
+    let recorded = secondary_alt(cx, "T");
     let listening = |on: bool| json!({ "action": "\"listening\"", "row": "open", "value": on });
     cx.press(Role::Button, "打开, Ctrl+K");
     assert_eq!(told.take(), [listening(true)]);
-    cx.keys("ctrl-alt-t");
-    assert_eq!(told.take(), [listening(false), json!({ "action": "\"changed\"", "row": "open", "value": "Ctrl+Alt+T" })]);
-    set(&page, cx, settings("Ctrl+Alt+T"));
-    cx.press(Role::Button, "打开, Ctrl+Alt+T");
+    cx.keys("secondary-alt-t");
+    assert_eq!(told.take(), [listening(false), json!({ "action": "\"changed\"", "row": "open", "value": recorded })]);
+    set(&page, cx, settings(&recorded));
+    cx.press(Role::Button, &format!("打开, {recorded}"));
     told.take();
     set(&page, cx, column([button("别的")]));
     assert_eq!(told.take(), [listening(false)]);
