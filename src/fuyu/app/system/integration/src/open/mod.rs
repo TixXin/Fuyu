@@ -66,7 +66,9 @@ const RUNS_CODE: [&str; 38] = [
     "workflow",
     "wsf",
 ];
-const RUNS_CODE_TOO: [&str; 2] = ["vbe", "wsh"];
+const RUNS_CODE_TOO: [&str; 8] = [
+    "fileloc", "inetloc", "mpkg", "prefpane", "scptd", "vbe", "webloc", "wsh",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {

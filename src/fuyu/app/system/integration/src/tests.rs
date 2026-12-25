@@ -264,6 +264,12 @@ fn addresses_and_documents_open_and_programs_do_not() {
         "run.BAT",
         "tool.ps1",
         "link.lnk",
+        "site.webloc",
+        "share.inetloc",
+        "elsewhere.fileloc",
+        "all.mpkg",
+        "script.scptd",
+        "Pane.prefPane",
         "trailing.cmd. ",
     ] {
         let path = file(name.trim_end_matches([' ', '.']));
