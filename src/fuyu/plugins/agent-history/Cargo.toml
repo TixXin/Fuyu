@@ -1,0 +1,64 @@
+[package]
+name = "agent-history"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-plugin.workspace = true
+serde.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/agent-history"
+title = { zh = "会话历史", en = "Session history" }
+summary = { zh = "记下岛上看到过的 AI 代理会话，按天回看几天前的会话，可搜索、可跳转", en = "Browse the AI agent sessions of past days, recorded from the session list the island already has" }
+icon = "assets/icon.svg"
+categories = ["productivity", "developer"]
+keywords = ["会话历史", "AI 代理", "历史记录", "Claude Code", "Codex", "session history", "agent", "history"]
+uses = ["agents/v1", "terminals/v1", "fs/v1", "timer/v1", "island/v1", "legacy/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "会话历史", en = "Session history" }, height = 460 },
+]
+settings = [
+  { key = "retentionDays", kind = "choice", title = { zh = "历史保留", en = "Keep history for" }, help = { zh = "到期的记录会自动删除。选「关」会停止记录并清掉已有记录。", en = "Older records are deleted automatically. Off stops recording and clears what was recorded." }, default = 7, options = [
+    { value = 0, zh = "关", en = "Off" },
+    { value = 3, zh = "3 天", en = "3 days" },
+    { value = 7, zh = "7 天", en = "7 days" },
+    { value = 30, zh = "30 天", en = "30 days" },
+    { value = 90, zh = "90 天", en = "90 days" },
+  ] },
+  { key = "excludedProviders", kind = "multi", title = { zh = "不记录这些代理", en = "Don't record these agents" }, help = { zh = "勾选的代理，它的会话不再记录；已记下的照样显示。", en = "Tick an agent to stop recording its sessions; records already saved stay visible." }, default = [], options = [
+    { value = "codex", zh = "Codex", en = "Codex" },
+    { value = "claudeCode", zh = "Claude Code", en = "Claude Code" },
+    { value = "workbuddy", zh = "WorkBuddy", en = "WorkBuddy" },
+    { value = "antigravity", zh = "Antigravity", en = "Antigravity" },
+    { value = "dsh", zh = "DeepSeek Harness", en = "DeepSeek Harness" },
+    { value = "opencode", zh = "opencode", en = "opencode" },
+    { value = "qoder", zh = "Qoder", en = "Qoder" },
+    { value = "codebuddy", zh = "CodeBuddy", en = "CodeBuddy" },
+    { value = "qwen", zh = "Qwen Code", en = "Qwen Code" },
+    { value = "trae", zh = "TRAE", en = "TRAE" },
+    { value = "traeCn", zh = "TRAE CN", en = "TRAE CN" },
+    { value = "zcode", zh = "ZCode", en = "ZCode" },
+    { value = "kimiCode", zh = "Kimi Code", en = "Kimi Code" },
+    { value = "mimo", zh = "MiMo Code", en = "MiMo Code" },
+    { value = "grok", zh = "Grok CLI", en = "Grok CLI" },
+    { value = "copilot", zh = "GitHub Copilot CLI", en = "GitHub Copilot CLI" },
+    { value = "droid", zh = "Droid", en = "Droid" },
+    { value = "pi", zh = "pi", en = "pi" },
+    { value = "cursor", zh = "Cursor", en = "Cursor" },
+    { value = "doubao", zh = "豆包", en = "Doubao" },
+    { value = "hermes", zh = "Hermes", en = "Hermes" },
+  ] },
+  { key = "includeRemote", kind = "toggle", title = { zh = "记录远程（SSH）会话", en = "Record remote (SSH) sessions" }, default = true },
+  { key = "recordTitle", kind = "toggle", title = { zh = "记录会话标题", en = "Record session titles" }, help = { zh = "标题可能含敏感内容。关掉后，已记录的标题也会一并清除。", en = "Titles can contain sensitive text. Turning this off also removes titles already recorded." }, default = true },
+  { key = "followHidden", kind = "toggle", title = { zh = "跟随岛上隐藏的代理", en = "Follow the agents hidden on the island" }, help = { zh = "默认开启：只记录岛上列出的会话。关掉则记录全部代理。", en = "On by default: only sessions listed on the island are recorded. Turn it off to record every agent." }, default = true },
+]
