@@ -14,7 +14,7 @@
 - [ ] 要 TLS 的代理照 TLS 连，不明文发密码（`689ffc48c`）：`reqwest` 支持，没拿真代理测过
 - [ ] 代理脚本给了好几个时只用第一个，连不上不换下一个（旧版会换）
 - [ ] 真机上各试一次：系统手填代理、PAC、SOCKS
-- [ ] Mac 的代理和 PAC 代码还没编过
+- [x] Mac 的代理和 PAC 代码已在 Mac 上编过并跑通测试（`scutil` 解析与本地回环 CFNetwork PAC 求值）
 - [ ] `net.download` 和断网订阅不在 M1
 
 ## http-server
@@ -30,4 +30,4 @@
 - [x] 大过 256 KiB 的请求体落成 blob，答完就丢；大过 8 MiB 回 413
 - [ ] 旧钩子和旧命令行的请求接不上，接管旧端口的插件要重装它们
 - [ ] `stream`、`accept_websocket`、`wait_once`、对局域网开：以后
-- [ ] Mac 上没编过
+- [x] Mac 上已编过并跑通测试

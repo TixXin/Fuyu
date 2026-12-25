@@ -99,13 +99,22 @@ fn parse(text: &str) -> OsProxy {
         };
         Some(format!("{scheme}://{host}:{port}"))
     };
-    let exceptions: Vec<&str> = text
+    let mut exceptions: Vec<&str> = text
         .lines()
-        .skip_while(|line| !line.trim().starts_with("ExceptionsList"))
+        .skip_while(|line| {
+            let trimmed = line.trim();
+            !(trimmed.starts_with("ExceptionsList") && trimmed.contains('{'))
+        })
         .skip(1)
         .take_while(|line| line.trim() != "}")
-        .filter_map(|line| Some(line.split_once(':')?.1.trim()))
+        .filter_map(|line| {
+            let entry = line.split_once(':')?.1.trim();
+            (!entry.is_empty()).then_some(entry)
+        })
         .collect();
+    if on("ExcludeSimpleHostnames") && !exceptions.contains(&"<local>") {
+        exceptions.push("<local>");
+    }
     OsProxy {
         server: server("HTTPS", "http")
             .or_else(|| server("HTTP", "http"))
@@ -258,4 +267,84 @@ pub fn evaluate(source: &PacSource, url: &str) -> Option<String> {
         CFRunLoopSourceInvalidate(running.0);
     }
     outcome.answer
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        io::{Read, Write},
+        net::{Shutdown, TcpListener, TcpStream},
+        thread,
+    };
+
+    use super::*;
+
+    const SCRIPT: &str = r#"function FindProxyForURL(url, host) {
+        if (shExpMatch(host, "*.example.com")) return "PROXY 10.1.2.3:8080; SOCKS 10.1.2.4:1080; DIRECT";
+        return "DIRECT";
+    }"#;
+
+    fn serve_pac(mut socket: TcpStream) {
+        let _ = socket.set_read_timeout(Some(Duration::from_secs(5)));
+        let mut request = Vec::new();
+        let mut buffer = [0u8; 1024];
+        while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+            match socket.read(&mut buffer) {
+                Ok(0) | Err(_) => return,
+                Ok(read) => request.extend_from_slice(&buffer[..read]),
+            }
+        }
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/x-ns-proxy-autoconfig\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{SCRIPT}",
+            SCRIPT.len()
+        );
+        let _ = socket.write_all(response.as_bytes());
+        let _ = socket.shutdown(Shutdown::Write);
+        let _ = socket.read(&mut buffer);
+    }
+
+    #[test]
+    fn parses_scutil_proxy_sections_and_simple_hostnames() {
+        let text = "<dictionary> {\n  ExcludeSimpleHostnames : 1\n  ExceptionsList : <array> {\n    0 : *.local\n    1 : 169.254/16\n  }\n  HTTPEnable : 1\n  HTTPPort : 7890\n  HTTPProxy : 127.0.0.1\n  HTTPSEnable : 1\n  HTTPSPort : 7891\n  HTTPSProxy : fd00::1\n  ProxyAutoConfigEnable : 1\n  ProxyAutoConfigURLString : http://pac.corp.example/proxy.pac\n  ProxyAutoDiscoveryEnable : 1\n}\n";
+        let os = parse(text);
+        assert_eq!(os.server.as_deref(), Some("http://[fd00::1]:7891"));
+        assert_eq!(os.bypass.as_deref(), Some("*.local,169.254/16,<local>"));
+        assert_eq!(
+            os.script.as_deref(),
+            Some("http://pac.corp.example/proxy.pac")
+        );
+        assert!(os.auto_detect);
+
+        let socks = "<dictionary> {\n  SOCKSEnable : 1\n  SOCKSPort : 1080\n  SOCKSProxy : 127.0.0.1\n  ProxyAutoConfigEnable : 0\n  ProxyAutoConfigURLString : http://ignored/x.pac\n}\n";
+        let os = parse(socks);
+        assert_eq!(os.server.as_deref(), Some("socks5h://127.0.0.1:1080"));
+        assert_eq!(os.bypass, None);
+        assert_eq!(os.script, None);
+        assert!(!os.auto_detect);
+    }
+
+    #[test]
+    fn evaluates_a_local_pac_script_with_cfnetwork() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind pac server");
+        let port = listener.local_addr().expect("addr").port();
+        thread::spawn(move || {
+            for socket in listener.incoming().flatten() {
+                thread::spawn(move || serve_pac(socket));
+            }
+        });
+        let source = PacSource::Script(format!("http://127.0.0.1:{port}/proxy.pac"));
+        assert_eq!(
+            evaluate(&source, "https://imap.example.com:993/").as_deref(),
+            Some("PROXY 10.1.2.3:8080; SOCKS 10.1.2.4:1080; DIRECT")
+        );
+        assert_eq!(
+            evaluate(&source, "https://other.test/").as_deref(),
+            Some("DIRECT")
+        );
+        let closed = TcpListener::bind("127.0.0.1:0").expect("ephemeral");
+        let dead_port = closed.local_addr().expect("addr").port();
+        drop(closed);
+        let missing = PacSource::Script(format!("http://127.0.0.1:{dead_port}/none.pac"));
+        assert_eq!(evaluate(&missing, "https://imap.example.com:993/"), None);
+    }
 }
