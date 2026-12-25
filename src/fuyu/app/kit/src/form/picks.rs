@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{path::Path, rc::Rc};
 
 use gpui::{AnyElement, Context, ExternalPaths, Hsla, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, div, prelude::FluentBuilder};
 
@@ -31,6 +31,11 @@ pub(super) fn end_of(path: &str) -> SharedString {
         [one] => (*one).to_owned().into(),
         [.., folder, last] => format!("{folder}{}{last}", std::path::MAIN_SEPARATOR).into(),
     }
+}
+
+pub(super) fn takes(path: &Path, folder: bool) -> bool {
+    let bundle = cfg!(target_os = "macos") && path.extension().is_some_and(|end| end.eq_ignore_ascii_case("app"));
+    (path.is_dir() && !bundle) == folder
 }
 
 fn day_words(day: Day, lang: Lang) -> SharedString {
@@ -146,7 +151,7 @@ impl Form {
             .border_1()
             .border_color(gpui::transparent_black())
             .when(!off, |made| {
-                made.can_drop(move |dragged, _, _| dragged.downcast_ref::<ExternalPaths>().is_some_and(|paths| paths.paths().first().is_some_and(|path| path.is_dir() == folder)))
+                made.can_drop(move |dragged, _, _| dragged.downcast_ref::<ExternalPaths>().is_some_and(|paths| paths.paths().first().is_some_and(|path| takes(path, folder))))
                     .drag_over::<ExternalPaths>(move |style, _, _, _| style.border_color(over))
                     .on_drop(move |paths: &ExternalPaths, _, cx| {
                         if let Some(path) = paths.paths().first() {

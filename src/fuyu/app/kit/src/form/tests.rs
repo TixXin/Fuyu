@@ -382,6 +382,46 @@ fn choosing_a_folder_is_asked_of_whoever_shows_the_form(cx: &mut TestAppContext)
     assert_eq!(log.take(), [change("days", list(&["1", "2"]))]);
 }
 
+#[cfg(target_os = "macos")]
+fn program_and_folder() -> FormSpec {
+    let fields = vec![Field::new("program", "应用", Control::Path { value: "".into(), folder: false }), Field::new("folder", "保存到", Control::Path { value: "".into(), folder: true })];
+    FormSpec { name: "快捷启动".into(), search: false, sections: vec![Section { title: "".into(), hint: "".into(), fields }] }
+}
+
+#[cfg(target_os = "macos")]
+fn drop_on(cx: &mut VisualTestContext, button: &str, path: &std::path::Path) {
+    let node = cx.need(Role::Button, button).bounds().expect("it has a place");
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let at = gpui::point(gpui::px(((node.x0 + node.x1) / 2.0 / scale) as f32), gpui::px(((node.y0 + node.y1) / 2.0 / scale) as f32));
+    let mut paths = gpui::ExternalPaths::default();
+    paths.0.push(path.to_path_buf());
+    cx.simulate_event(gpui::FileDropEvent::Entered { position: at, paths });
+    cx.run_until_parked();
+    cx.simulate_event(gpui::FileDropEvent::Submit { position: at });
+    cx.run_until_parked();
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn a_mac_app_is_dropped_where_a_file_is_asked_for_and_not_where_a_folder_is(cx: &mut TestAppContext) {
+    let base = std::env::temp_dir().join(format!("fuyu-kit-drop-{}", std::process::id()));
+    let app = base.join("A.app");
+    std::fs::create_dir_all(&app).expect("a folder");
+    let (_, log, cx) = form_of(cx, program_and_folder);
+    drop_on(cx, "选择… 保存到", &app);
+    let on_folder = log.take();
+    drop_on(cx, "选择… 应用", &app);
+    let on_file = log.take();
+    drop_on(cx, "选择… 保存到", &base);
+    let plain = log.take();
+    let taken = [picks::takes(&app, false), picks::takes(&app, true), picks::takes(&base, false), picks::takes(&base, true)];
+    std::fs::remove_dir_all(&base).expect("removed");
+    assert_eq!(taken, [true, false, false, true]);
+    assert_eq!(on_file, [change("program", Value::Text(app.to_string_lossy().into_owned().into()))]);
+    assert!(on_folder.is_empty(), "{on_folder:?}");
+    assert_eq!(plain, [change("folder", Value::Text(base.to_string_lossy().into_owned().into()))]);
+}
+
 #[test]
 fn colours_and_paths_are_read_and_written() {
     assert_eq!(picks::parse("#3B82F6").map(picks::write), Some("#3B82F6".into()));
