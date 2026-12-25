@@ -9,6 +9,9 @@ mod decode;
 #[path = "endpoint/win.rs"]
 mod endpoint;
 #[cfg(windows)]
+#[path = "endpoint/follow.rs"]
+mod follow;
+#[cfg(windows)]
 #[path = "player/win.rs"]
 mod player;
 #[cfg(windows)]

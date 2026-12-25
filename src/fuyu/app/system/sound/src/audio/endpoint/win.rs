@@ -1,7 +1,6 @@
 use std::{
-    sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
+    sync::mpsc::{self, Receiver, Sender},
     thread::{self, JoinHandle},
-    time::Duration,
 };
 
 use fuyu_system_sound::audio::Volume;
@@ -26,8 +25,7 @@ use windows::{
 };
 use windows_core::implement;
 
-const POLL_WITHOUT_EVENTS: Duration = Duration::from_millis(100);
-const REOPEN_WITHOUT_DEVICE: Duration = Duration::from_secs(5);
+use super::follow::{Message, Outputs, follow_outputs};
 
 struct Apartment(bool);
 
@@ -84,12 +82,6 @@ pub fn set_muted(muted: bool) -> Result<()> {
     with_volume(|volume| unsafe { volume.SetMute(muted, std::ptr::null()) })
 }
 
-enum Message {
-    Level(Volume),
-    Device,
-    Stop,
-}
-
 #[implement(IAudioEndpointVolumeCallback)]
 struct LevelListener(Sender<Message>);
 
@@ -142,7 +134,7 @@ impl IMMNotificationClient_Impl for DeviceListener_Impl {
     }
 }
 
-struct Followed {
+pub struct Followed {
     volume: IAudioEndpointVolume,
     listener: Option<IAudioEndpointVolumeCallback>,
 }
@@ -166,6 +158,22 @@ impl Drop for Followed {
     }
 }
 
+impl Outputs for IMMDeviceEnumerator {
+    type Followed = Followed;
+
+    fn open(&self, messages: &Sender<Message>) -> Option<Followed> {
+        Followed::open(self, messages)
+    }
+
+    fn read(&self, followed: &Followed) -> Option<Volume> {
+        volume_of(&followed.volume).ok()
+    }
+
+    fn tells(&self, followed: &Followed) -> bool {
+        followed.listener.is_some()
+    }
+}
+
 fn follow(
     messages: Sender<Message>,
     inbox: Receiver<Message>,
@@ -182,39 +190,9 @@ fn follow(
     };
     let watcher: IMMNotificationClient = DeviceListener(messages.clone()).into();
     let watching = unsafe { devices.RegisterEndpointNotificationCallback(&watcher) }.is_ok();
-    let mut followed = Followed::open(&devices, &messages);
-    if let Some(now) = followed.as_ref().and_then(|it| volume_of(&it.volume).ok()) {
-        report(now);
-    }
-    let _ = started.send(Ok(()));
-    loop {
-        let wait = match &followed {
-            Some(it) if it.listener.is_none() => Some(POLL_WITHOUT_EVENTS),
-            _ if !watching => Some(REOPEN_WITHOUT_DEVICE),
-            _ => None,
-        };
-        let message = match wait {
-            Some(wait) => inbox.recv_timeout(wait),
-            None => inbox.recv().map_err(|_| RecvTimeoutError::Disconnected),
-        };
-        match message {
-            Ok(Message::Level(reading)) => {
-                report(reading);
-                continue;
-            }
-            Ok(Message::Device) => followed = Followed::open(&devices, &messages),
-            Err(RecvTimeoutError::Timeout) => {
-                if followed.is_none() || !watching {
-                    followed = Followed::open(&devices, &messages);
-                }
-            }
-            Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => break,
-        }
-        if let Some(now) = followed.as_ref().and_then(|it| volume_of(&it.volume).ok()) {
-            report(now);
-        }
-    }
-    drop(followed);
+    follow_outputs(&devices, watching, &messages, &inbox, &mut report, || {
+        let _ = started.send(Ok(()));
+    });
     if watching {
         let _ = unsafe { devices.UnregisterEndpointNotificationCallback(&watcher) };
     }
