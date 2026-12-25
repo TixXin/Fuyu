@@ -84,6 +84,7 @@ dependencies = [
  "fuyu-system-net",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

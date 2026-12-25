@@ -136,13 +136,15 @@ fn a_key_from_before_the_rule_goes_nowhere_until_the_user_says_where() {
     assert_eq!((kept(&world, "custom").as_deref(), kept(&world, "custom-key-origins")), (Some(FAKE_KEY), None));
 
     fill(&mut world, "address", json!("https://two.example.com/v1"));
-    fill(&mut world, "confirm", Value::Null);
+    fill(&mut world, "confirm@https://one.example.com", Value::Null);
+    assert_eq!(kept(&world, "custom-key-origins"), None);
+    fill(&mut world, "confirm@https://two.example.com", Value::Null);
     assert_eq!(kept(&world, "custom-key-origins").as_deref(), Some("[\"https://two.example.com\"]"));
     world.said("你好");
     world.call("translator/v1", "translate", &translate).unwrap();
     assert_eq!(key_of(&world.asked()), Some(("custom", "two.example.com:443")));
     fill(&mut world, "address", json!("https://one.example.com/v1"));
-    fill(&mut world, "confirm", Value::Null);
+    fill(&mut world, "confirm@https://one.example.com", Value::Null);
     assert_eq!(kept(&world, "custom"), None);
     assert_eq!(world.code("translator/v1", "translate", &translate), "translation.keyAddressChanged");
     fill(&mut world, "forget", Value::Null);

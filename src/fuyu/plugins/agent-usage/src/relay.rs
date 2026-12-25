@@ -444,6 +444,14 @@ async fn ask_sub2api(
                 return Err(problem);
             }
             let (new_key, new_refresh) = sub2api_refresh_tokens(&refreshed.body)?;
+            let kept = Get {
+                name: SUB2API_REFRESH_SECRET.to_owned(),
+                plugin: None,
+            };
+            let still = secrets.get(Caller::default(), kept).await.ok();
+            if still.is_none_or(|item| item.value != refresh_token.value) {
+                return Err(Problem::NoCredentials);
+            }
             let new_key_value = String::from_utf8_lossy(new_key.as_bytes()).into_owned();
             let _ = secrets
                 .set(

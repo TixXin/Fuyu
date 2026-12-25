@@ -212,6 +212,7 @@ fn a_new_sub2api_key_does_not_keep_the_old_refresh_token() {
 struct Sub2ApiNet {
     secrets: Arc<FakeSecrets>,
     hits: AtomicUsize,
+    moved_away: bool,
 }
 
 impl Net for Sub2ApiNet {
@@ -232,6 +233,10 @@ impl Net for Sub2ApiNet {
         } else if request.url.ends_with("/api/v1/auth/refresh") {
             let text = format!("{:?}", request.body);
             assert!(text.contains("old-refresh-FAKE"));
+            if self.moved_away {
+                drop_secret(&self.secrets, "sub2api.refresh");
+                drop_secret(&self.secrets, "sub2api");
+            }
             (
                 200,
                 r#"{"code":0,"data":{"access_token":"fresh-jwt-FAKE","refresh_token":"fresh-refresh-FAKE"}}"#,
@@ -260,6 +265,15 @@ impl Net for Sub2ApiNet {
     ) -> BoxFuture<'_, Result<Option<String>, Failure>> {
         Box::pin(async { Ok(None) })
     }
+}
+
+fn drop_secret(secrets: &FakeSecrets, name: &str) {
+    use std::future::Future;
+    use std::pin::pin;
+    use std::task::{Context, Poll, Waker};
+    let caller = Caller::of(&Arc::from("test-plugin"));
+    let gone = secrets.remove(caller, Remove { name: name.to_owned() });
+    assert!(matches!(pin!(gone).poll(&mut Context::from_waker(Waker::noop())), Poll::Ready(Ok(()))));
 }
 
 fn futures_secret(secrets: &FakeSecrets, name: &str) -> Option<String> {
@@ -295,6 +309,7 @@ fn sub2api_refreshes_on_401_writes_new_tokens_and_retries_auth_me() {
     let net = Arc::new(Sub2ApiNet {
         secrets: secrets.clone(),
         hits: AtomicUsize::new(0),
+        moved_away: false,
     });
     let mut fake = Fake::<agent_usage::Limits>::new()
         .manifest(CARGO)
@@ -336,6 +351,53 @@ fn sub2api_refreshes_on_401_writes_new_tokens_and_retries_auth_me() {
     );
     let saved = serde_json::to_string(&fake.saved()).expect("saved");
     assert!(!saved.contains("fresh-jwt-FAKE") && !saved.contains("fresh-refresh-FAKE"));
+}
+
+#[test]
+fn sub2api_refresh_follows_the_login_still_in_use() {
+    let fs = Arc::new(FakeFs::default());
+    fs.set_known(KnownDirs {
+        home: Some("C:\\home".to_owned()),
+        temp: Some("C:\\temp".to_owned()),
+        ..KnownDirs::default()
+    });
+    let process = Arc::new(FakeProcess::default());
+    process.set_output("cmd", printed(""));
+    process.set_output("reg", printed(PROXY));
+    let secrets = Arc::new(FakeSecrets::default());
+    let net = Arc::new(Sub2ApiNet {
+        secrets: secrets.clone(),
+        hits: AtomicUsize::new(0),
+        moved_away: true,
+    });
+    let mut fake = Fake::<agent_usage::Limits>::new()
+        .manifest(CARGO)
+        .setting("claude", false)
+        .setting("codex", false)
+        .setting("antigravity", false)
+        .setting("sub2api", true)
+        .serve::<FsV1>(fs)
+        .serve::<DbV1>(Arc::new(FakeDb::default()))
+        .serve::<ProcessV1>(process)
+        .serve::<ShellIntegrationV1>(Arc::new(FakeShellIntegration::default()))
+        .serve::<SecretsV1>(secrets.clone())
+        .serve::<TimerV1>(Arc::new(FakeTimer::default()))
+        .serve::<ClipboardV1>(Arc::new(FakeClipboard::default()))
+        .serve::<NetV1>(net.clone())
+        .start();
+
+    let page = World::page();
+    fake.fill(&page, "sub2api.url", "https://sub.example.com/api/v1/");
+    fake.fill(
+        &page,
+        "sub2api",
+        r#"{"access_token":"expired-jwt-FAKE","refresh_token":"old-refresh-FAKE"}"#,
+    );
+
+    fake.texts(&page);
+    assert_eq!(net.hits.load(Ordering::SeqCst), 2);
+    assert_eq!(futures_secret(&secrets, "sub2api"), None);
+    assert_eq!(futures_secret(&secrets, "sub2api.refresh"), None);
 }
 
 #[test]

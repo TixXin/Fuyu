@@ -12,11 +12,11 @@ async fn forget(secrets: Arc<dyn Secrets>, relay: Relay) -> bool {
     let caller = Caller::default();
     let name = relay.id().to_owned();
     let ok = secrets.remove(caller.clone(), Remove { name }).await.is_ok();
-    if relay == Relay::Sub2Api {
-        let name = relay::SUB2API_REFRESH_SECRET.to_owned();
-        let _ = secrets.remove(caller, Remove { name }).await;
+    if relay != Relay::Sub2Api {
+        return ok;
     }
-    ok
+    let name = relay::SUB2API_REFRESH_SECRET.to_owned();
+    secrets.remove(caller, Remove { name }).await.is_ok() && ok
 }
 
 impl Limits {
@@ -46,6 +46,32 @@ impl Limits {
         if let Some(id) = ["glm", "kimi"].into_iter().find(|known| *known == id) {
             self.form_plan_key(cx, id, forget);
         }
+    }
+
+    pub(crate) fn relay_moved(&mut self, cx: &mut Cx<Act>, relay: Relay, url: Option<String>, ok: bool) {
+        self.note = Some(if ok { "keys.moved" } else { "keys.failed" });
+        if ok {
+            self.relay_reset(cx, relay, url);
+        }
+    }
+
+    pub(crate) fn relay_kept(&mut self, cx: &mut Cx<Act>, relay: Relay, ok: bool) {
+        self.note = (!ok).then_some("keys.failed");
+        if ok {
+            let url = self.relay_slots(relay).0.url.clone();
+            self.relay_reset(cx, relay, url);
+        }
+    }
+
+    fn relay_reset(&mut self, cx: &mut Cx<Act>, relay: Relay, url: Option<String>) {
+        let (held, busy, changed) = self.relay_slots(relay);
+        *held = relay::State {
+            url,
+            ..relay::State::default()
+        };
+        *changed = *busy;
+        self.publish(cx);
+        self.refresh(cx, false);
     }
 
     fn form_url(&mut self, cx: &mut Cx<Act>, id: &str) {

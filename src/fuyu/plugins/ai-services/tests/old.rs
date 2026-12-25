@@ -466,7 +466,7 @@ fn an_old_custom_key_without_recorded_origins_waits_for_confirmation_while_a_pin
     assert_eq!(kept(&secrets, PLUGIN, "custom-key-origins"), None);
 
     fill_world(&mut world, "address", json!("https://relay.example.com/v1"));
-    fill_world(&mut world, "confirm", Value::Null);
+    fill_world(&mut world, "confirm@https://relay.example.com", Value::Null);
     assert_eq!(kept(&secrets, PLUGIN, "custom-key-origins").as_deref(), Some("[\"https://relay.example.com\"]"));
     world.reply(200, &completion("你好"));
     world.call("translator/v1", "translate", &translate).unwrap();
@@ -480,7 +480,7 @@ fn an_old_custom_key_without_recorded_origins_waits_for_confirmation_while_a_pin
     fake.show(&page());
     let rows = fields(&mut fake);
     assert!(rows.iter().any(|field| field.key == "unknown"));
-    assert!(rows.iter().any(|field| field.key == "confirm"));
+    assert!(rows.iter().any(|field| field.key.starts_with("confirm@")));
     assert!(!rows.iter().any(|field| field.key == "test"));
 
     let secrets_pinned = Arc::<FakeSecrets>::default();

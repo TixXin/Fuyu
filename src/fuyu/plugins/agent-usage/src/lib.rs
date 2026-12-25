@@ -689,33 +689,8 @@ impl Plugin for Limits {
                 }
             }
             Act::Relay(relay, state) => self.relayed(cx, relay, *state),
-            Act::RelayMoved(relay, url, ok) => {
-                self.note = Some(if ok { "keys.moved" } else { "keys.failed" });
-                if ok {
-                    let (held, busy, changed) = self.relay_slots(relay);
-                    *held = relay::State {
-                        url,
-                        ..relay::State::default()
-                    };
-                    *changed = *busy;
-                    self.publish(cx);
-                    self.refresh(cx, false);
-                }
-            }
-            Act::RelayKept(relay, ok) => {
-                self.note = (!ok).then_some("keys.failed");
-                if ok {
-                    let (held, busy, changed) = self.relay_slots(relay);
-                    let url = held.url.clone();
-                    *held = relay::State {
-                        url,
-                        ..relay::State::default()
-                    };
-                    *changed = *busy;
-                    self.publish(cx);
-                    self.refresh(cx, false);
-                }
-            }
+            Act::RelayMoved(relay, url, ok) => self.relay_moved(cx, relay, url, ok),
+            Act::RelayKept(relay, ok) => self.relay_kept(cx, relay, ok),
             Act::Dsh(state) => {
                 self.busy.dsh = false;
                 self.dsh = *state;

@@ -23,6 +23,7 @@ fuyu-system-machine.workspace = true
 fuyu-system-net.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+toml.workspace = true
 
 [package.metadata.fuyu]
 id = "@fuyu/agent-usage"

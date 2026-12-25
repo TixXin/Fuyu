@@ -137,14 +137,14 @@ fn the_page_says_when_a_custom_key_has_to_be_typed_or_confirmed() {
     let mut page = open(custom("https://one.example.com/v1"), &["custom"]);
     assert!(page.status("unknown").unwrap().contains("确认"));
     assert!(page.field("test").is_none(), "nothing can be tried before");
-    let label = |page: &mut Page| match page.field("confirm").unwrap().control {
+    let label = |page: &mut Page| match page.field("confirm@https://one.example.com").unwrap().control {
         Control::Button { label } => label,
         other => panic!("{other:?}"),
     };
     assert_eq!(label(&mut page), "用在 https://one.example.com");
-    page.fill("confirm", Value::Null);
+    page.fill("confirm@https://one.example.com", Value::Null);
     assert_eq!(page.status("note").as_deref(), Some("已确认，密钥只会发给这个地址"));
-    assert!(page.field("unknown").is_none() && page.field("confirm").is_none() && page.field("test").is_some());
+    assert!(page.field("unknown").is_none() && page.field("confirm@https://one.example.com").is_none() && page.field("test").is_some());
 
     page.fill("address", "https://one.example.com/v2");
     assert!(page.field("moved").is_none());

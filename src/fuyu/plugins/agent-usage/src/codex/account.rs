@@ -32,64 +32,34 @@ fn auth(text: &str) -> Option<Auth> {
     })
 }
 
-fn plain(path: &str) -> String {
-    let parts = path.split('.').map(|part| part.trim().trim_matches(['"', '\'']));
-    parts.collect::<Vec<_>>().join(".")
-}
-
-fn entries(config: &str) -> Vec<(String, &str)> {
-    let mut table = String::new();
-    let mut found = Vec::new();
-    for line in config.lines().map(str::trim) {
-        if line.starts_with('#') {
-            continue;
-        }
-        let header = line.strip_prefix('[').and_then(|rest| rest.split_once(']'));
-        match header {
-            Some((name, after))
-                if after.trim().is_empty() || after.trim_start().starts_with(['#', ']']) =>
-            {
-                table = format!("{}.", plain(name.trim_start_matches('[')));
-            }
-            _ => {
-                if let Some((key, value)) = line.split_once('=') {
-                    found.push((format!("{table}{}", plain(key)), value.trim()));
-                }
-            }
-        }
+fn secure(url: &str) -> bool {
+    if url.contains(['?', '#', '\\']) || url.chars().any(char::is_whitespace) {
+        return false;
     }
-    found
-}
-
-fn string(value: &str) -> Option<&str> {
-    let quote = value
-        .chars()
-        .next()
-        .filter(|quote| matches!(quote, '"' | '\''))?;
-    value[1..].split_once(quote).map(|(text, _)| text)
+    let host = url
+        .get(..8)
+        .filter(|scheme| scheme.eq_ignore_ascii_case("https://"))
+        .map(|_| url[8..].split('/').next().unwrap_or_default());
+    match host {
+        Some(host) => !host.is_empty() && !host.contains('@'),
+        None => loopback(url),
+    }
 }
 
 pub fn base_url(config: &str) -> Option<String> {
-    let entries = entries(config);
-    let value = |path: &str| {
-        let found = entries.iter().find(|(known, _)| known == path);
-        found.map(|(_, value)| *value)
-    };
-    let profile = value("profile").and_then(string);
-    let set = profile
-        .and_then(|name| value(&format!("profiles.{name}.chatgpt_base_url")))
-        .or_else(|| value("chatgpt_base_url"));
-    let Some(set) = set else {
+    let parsed: toml::Table = toml::from_str(config.trim_start_matches('\u{feff}')).ok()?;
+    let profiled = parsed
+        .get("profile")
+        .and_then(toml::Value::as_str)
+        .and_then(|name| parsed.get("profiles")?.get(name)?.get("chatgpt_base_url"));
+    let Some(set) = profiled.or_else(|| parsed.get("chatgpt_base_url")) else {
         return Some(DEFAULT_BASE.to_owned());
     };
-    let url = string(set)?.trim().trim_end_matches('/');
+    let url = set.as_str()?.trim().trim_end_matches('/');
     if url.is_empty() {
         return Some(DEFAULT_BASE.to_owned());
     }
-    let https = url
-        .get(..8)
-        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"));
-    (https || loopback(url)).then(|| url.to_owned())
+    secure(url).then(|| url.to_owned())
 }
 
 async fn get(host: &Host, url: String, auth: &Auth) -> Option<Value> {

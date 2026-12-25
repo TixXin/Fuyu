@@ -104,7 +104,8 @@ fn key_rows(ai: &AiServices, provider: &str, env: &Env) -> Vec<Field> {
         rows.push(Field::new("unknown", env.t("key.forgetTitle"), Control::Status { text: env.t("key.unknown").to_owned(), tone: Tone::Warn }));
         if let Ok(address) = Address::custom(&ai.choices.custom_base_url) {
             let label = env.tf("key.confirm", &[("origin", &address.origin)]);
-            rows.push(Field::new("confirm", env.t("key.confirmTitle"), Control::Button { label }));
+            let row = format!("confirm@{}", address.origin);
+            rows.push(Field::new(row, env.t("key.confirmTitle"), Control::Button { label }));
         }
     }
     if kept {

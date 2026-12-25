@@ -323,7 +323,9 @@ impl AiServices {
                 let name = provider.clone();
                 cx.run(async move { keys::remove(&*secrets, &name).await }, move |result| Act::Forgot(provider, result));
             }
-            "confirm" => {
+            row if row.strip_prefix("confirm@").is_some_and(|origin| {
+                address::Address::custom(&self.choices.custom_base_url).is_ok_and(|address| address.origin == origin)
+            }) => {
                 let secrets = cx.service::<SecretsV1>();
                 let address = self.choices.custom_base_url.clone();
                 cx.run(async move { keys::confirm(&*secrets, &address).await }, Act::Confirmed);

@@ -38,6 +38,8 @@ fn the_codex_address_never_sends_the_login_over_plain_http_to_another_computer()
         "chatgpt_base_url = \"\"",
         "# chatgpt_base_url = \"http://example.com\"",
         "[profiles.x]\nchatgpt_base_url = \"http://other.example\"",
+        "developer_instructions = \"\"\"\nchatgpt_base_url = \"https://evil.example\"\n\"\"\"",
+        "\u{feff}model = \"x\"",
     ] {
         assert_eq!(base_url(config).as_deref(), Some(default), "{config}");
     }
@@ -67,6 +69,11 @@ fn the_codex_address_never_sends_the_login_over_plain_http_to_another_computer()
         "profile = \"x\"\n[profiles.x]\nchatgpt_base_url = \"http://other.example\"",
         "profile = \"x\"\nprofiles.x.chatgpt_base_url = \"http://other.example\"",
         "list = [\n  [\"a\"],\n]\nchatgpt_base_url = \"http://example.com\"",
+        "allow = [\n  [\"git\"]\n]\nchatgpt_base_url = \"http://example.com\"",
+        "chatgpt_base_url = \"https://chatgpt.com@evil.example\"",
+        "chatgpt_base_url = \"https://own.example/api?x=1\"",
+        "chatgpt_base_url = \"https:///api\"",
+        "chatgpt_base_url = 3",
     ] {
         assert_eq!(base_url(config), None, "{config}");
     }
