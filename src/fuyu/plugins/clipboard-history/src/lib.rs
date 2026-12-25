@@ -6,6 +6,7 @@ pub mod find;
 pub mod intake;
 pub mod item;
 mod menu;
+mod missing;
 mod old;
 mod page;
 pub mod paste;
@@ -15,6 +16,7 @@ pub mod secrets;
 pub mod serve;
 pub mod store;
 mod thumbs;
+pub mod widget;
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -26,7 +28,7 @@ use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts};
 use fuyu_system_base::blob::BlobV1;
 use fuyu_system_base::timer::{After, At, Due, TimerV1, retry_after};
 use fuyu_system_data::db::DbV1;
-use fuyu_system_data::fs::{Fs, FsV1, Stat, State};
+use fuyu_system_data::fs::FsV1;
 use fuyu_system_image::image::ImageV1;
 use fuyu_system_input::clipboard::{Change, ClipboardV1, Content, Watch};
 use fuyu_system_input::paste::PasteV1;
@@ -144,6 +146,7 @@ pub enum Act {
     Peek,
     Gone,
     Save,
+    Page,
     #[serde(skip)]
     Wanted,
     #[serde(skip)]
@@ -193,23 +196,6 @@ fn now(env: &Env) -> i64 {
 
 fn services(cx: &Cx<Act>) -> Services {
     Services { clipboard: cx.service::<ClipboardV1>(), db: cx.service::<DbV1>(), fs: cx.service::<FsV1>() }
-}
-
-async fn missing_files(fs: Arc<dyn Fs>, files: Vec<(String, Vec<String>)>) -> Vec<(String, bool)> {
-    let mut found = Vec::new();
-    for (id, paths) in files {
-        let request = Stat { paths };
-        let Ok(states) = fs.stat(Default::default(), request).await else {
-            continue;
-        };
-        let gone = !states.is_empty() && states.iter().all(|status| status.state == State::Missing);
-        found.push((id, gone));
-    }
-    found
-}
-
-fn is_remote_path(path: &str) -> bool {
-    path.starts_with("//") || path.starts_with(r"\\") || path.starts_with("/Volumes/")
 }
 
 impl History {
@@ -614,7 +600,10 @@ impl Plugin for History {
     const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
 
     fn view(&self, surface: &Surface, env: &Env) -> Node {
-        page::page(self, surface.point == Point::Window, env)
+        match surface.point {
+            Point::Widget => widget::widget(self, env.frame().height, env),
+            point => page::page(self, point == Point::Window, env),
+        }
     }
 
     fn rows(&self, surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
@@ -688,6 +677,7 @@ impl Plugin for History {
                 self.save(cx);
             }
             Act::Save => self.save(cx),
+            Act::Page => widget::open_page(cx),
             Act::Note(id) => {
                 let written: String = cx.value().unwrap_or_default();
                 lock(&self.book).set_note(&id, &written);
@@ -729,9 +719,12 @@ impl Plugin for History {
         }
     }
 
-    fn visible(&mut self, _surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
+    fn visible(&mut self, surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
         if !visible {
-            self.screen = Screen::default();
+            match surface.point {
+                Point::Widget => self.screen.notice = None,
+                _ => self.screen = Screen::default(),
+            }
             return;
         }
         let at = now(cx);
@@ -739,15 +732,7 @@ impl Plugin for History {
             let mut book = lock(&self.book);
             let expired = book.expire(at);
             book.settle_undo(at);
-            let files: Vec<(String, Vec<String>)> = book
-                .items
-                .iter()
-                .filter_map(|item| {
-                    let paths = item.files.as_ref()?;
-                    let local = !paths.iter().any(|path| is_remote_path(path));
-                    local.then(|| (item.id.clone(), paths.clone()))
-                })
-                .collect();
+            let files = missing::to_check(&book);
             (book.loaded, expired, files)
         };
         if !loaded {
@@ -758,7 +743,7 @@ impl Plugin for History {
             self.settle(cx);
         }
         if !files.is_empty() {
-            cx.run(missing_files(cx.service::<FsV1>(), files), Act::Checked);
+            cx.run(missing::look(cx.service::<FsV1>(), files), Act::Checked);
         }
         self.shrink(cx);
     }

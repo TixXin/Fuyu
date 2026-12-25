@@ -64,7 +64,7 @@ fn sections<'a>(history: &History, book: &'a Book, env: &Env) -> Vec<Section<'a>
         .collect()
 }
 
-fn symbol(item: &Item) -> IconSource {
+pub fn symbol(item: &Item) -> IconSource {
     match item.kind {
         Kind::Image => IconSource::Name("image".to_owned()),
         Kind::Files => {
@@ -186,7 +186,7 @@ fn filters(history: &History, book: &Book, env: &Env) -> Node {
     tabs(active, items).name(env.t("page.filters")).on(Act::Filter).into()
 }
 
-fn notice(notice: &Notice, env: &Env) -> Node {
+pub fn notice(notice: &Notice, env: &Env) -> Node {
     let (words, tone) = match notice {
         Notice::Copied => (env.t("notice.copied").to_owned(), Tone::Good),
         Notice::Missing => (env.t("notice.missing").to_owned(), Tone::Warn),

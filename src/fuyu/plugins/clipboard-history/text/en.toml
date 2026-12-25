@@ -102,3 +102,6 @@ pastedMasked = "Pasted (masked)"
 elevated = "Copied, not pasted: that window runs as administrator, so press Ctrl+V yourself"
 unpermitted = "Copied, not pasted: allow Fuyu under Accessibility"
 failed = "Copied, not pasted"
+
+[widget]
+more = "{n} more"

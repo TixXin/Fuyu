@@ -102,3 +102,6 @@ pastedMasked = "已粘贴（已打码）"
 elevated = "已复制，没能粘贴：那个窗口以管理员身份运行，请自己按 Ctrl+V"
 unpermitted = "已复制，没能粘贴：要在辅助功能里允许浮屿"
 failed = "已复制，没能粘贴"
+
+[widget]
+more = "还有 {n} 条"

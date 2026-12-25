@@ -8,8 +8,8 @@ use fuyu_system_image::image::{Image as Pictures, Output, Probe, Thumbnail};
 
 use crate::book::Book;
 use crate::intake::IMAGE_FOLDER;
-use crate::is_remote_path;
 use crate::item::{Image, Item};
+use crate::missing::is_remote_path;
 
 const ENDINGS: [&str; 6] = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
 const LATEST: usize = 60;

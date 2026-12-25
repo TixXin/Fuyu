@@ -15,7 +15,8 @@ use crate::book::{Book, Shared, lock};
 use crate::command::{flatten_command, looks_like_split_command};
 use crate::find::{Query, select};
 use crate::item::Item;
-use crate::{Act, intake, is_remote_path, store};
+use crate::missing::is_remote_path;
+use crate::{Act, intake, store};
 
 #[derive(Clone)]
 pub struct Services {

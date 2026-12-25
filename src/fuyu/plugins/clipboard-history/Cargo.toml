@@ -40,6 +40,7 @@ points = [
   { kind = "island.page/v2", id = "main", title = { zh = "剪贴板", en = "Clipboard" }, height = 420 },
   { kind = "plugin-window/v1", id = "popup", title = { zh = "剪贴板历史", en = "Clipboard history" }, window = "popup" },
   { kind = "island.collapsed/v2", id = "copied", title = { zh = "刚复制的", en = "Just copied" } },
+  { kind = "widget/v2", id = "recent", title = { zh = "最近复制的", en = "Recently copied" }, sizes = ["m", "l"] },
 ]
 commands = [
   { id = "open", title = { zh = "打开剪贴板历史", en = "Open clipboard history" }, key = "Ctrl+Shift+W", view = "popup" },
