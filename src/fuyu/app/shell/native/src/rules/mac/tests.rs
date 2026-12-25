@@ -98,11 +98,11 @@ fn only_a_press_that_began_on_the_island_keeps_it_catching_outside_its_shape() {
     let (on_it, beside_it) = ((700, 200), (1100, 200));
     let drag = |ours: bool| {
         let mut catch = Catch::default();
-        assert_eq!(catch.look(under_a_panel(&panel, if ours { on_it } else { beside_it }, false)), Some(!ours));
+        assert_eq!(catch.look(under_a_panel(&panel, if ours { on_it } else { beside_it }, false)).ignore, Some(!ours));
         catch.hear(LeftButton::Pressed, ours);
-        assert_eq!(catch.look(under_a_panel(&panel, on_it, true)), (!ours).then_some(false));
+        assert_eq!(catch.look(under_a_panel(&panel, on_it, true)).ignore, (!ours).then_some(false));
         catch.hear(LeftButton::Dragged, ours);
-        (catch.look(under_a_panel(&panel, beside_it, true)), catch)
+        (catch.look(under_a_panel(&panel, beside_it, true)).ignore, catch)
     };
 
     let (foreign, _) = drag(false);
@@ -111,12 +111,64 @@ fn only_a_press_that_began_on_the_island_keeps_it_catching_outside_its_shape() {
     let (own, mut catch) = drag(true);
     assert_eq!(own, None, "a slider of ours goes on");
     catch.hear(LeftButton::Untold, false);
-    assert_eq!(catch.look(under_a_panel(&panel, beside_it, true)), None);
+    assert_eq!(catch.look(under_a_panel(&panel, beside_it, true)).ignore, None);
     let mut lost = catch;
     lost.hear(LeftButton::Dragged, false);
-    assert_eq!(lost.look(under_a_panel(&panel, beside_it, true)), Some(true), "the drag now goes to another program");
+    assert_eq!(lost.look(under_a_panel(&panel, beside_it, true)).ignore, Some(true), "the drag now goes to another program");
     catch.hear(LeftButton::Up, true);
-    assert_eq!(catch.look(under_a_panel(&panel, beside_it, false)), Some(true));
+    assert_eq!(catch.look(under_a_panel(&panel, beside_it, false)).ignore, Some(true));
+}
+
+fn walk_out(shape: &Outline, (across, down): (f64, f64), step: (f64, f64)) -> bool {
+    let mut catch = Catch::default();
+    let mut hovered = true;
+    for count in 0..2000 {
+        let at = (across + step.0 * f64::from(count), down + step.1 * f64::from(count));
+        let hears = !catch.lets_go();
+        let caught = catch.look(under_a_panel(shape, (100 + at.0.floor() as i32, at.1.floor() as i32), false));
+        if hears {
+            let (left, top) = (f64::from(shape.left), f64::from(shape.top));
+            hovered = (left..=left + f64::from(shape.width)).contains(&at.0) && (top..=top + f64::from(shape.height)).contains(&at.1);
+        }
+        hovered &= !(caught.turned && catch.lets_go());
+    }
+    hovered
+}
+
+#[test]
+fn every_way_off_the_island_is_told_even_through_a_rounded_corner() {
+    let panel = Outline { left: 300.0, top: 0.0, width: 600.0, height: 460.0, bottom_radius: 24.0, shoulder: 12.0, top_radius: 0.0 };
+    let bar = Outline { left: 450.0, top: 0.0, width: 300.0, height: 38.0, bottom_radius: 19.0, shoulder: 12.0, top_radius: 0.0 };
+    for (shape, from) in [(&panel, (600.0, 300.0)), (&bar, (600.0, 10.0)), (&panel, (860.0, 420.0)), (&bar, (720.0, 10.0))] {
+        for degrees in 1..180 {
+            for speed in 1..=12 {
+                let angle = f64::from(degrees).to_radians();
+                let step = (angle.cos() * f64::from(speed), angle.sin() * f64::from(speed));
+                assert!(!walk_out(shape, from, step), "{from:?} {degrees} degrees, {speed} points a step");
+            }
+        }
+    }
+}
+
+#[test]
+fn coming_and_leaving_are_told_once_and_not_while_a_button_is_down_or_clicks_pass_through() {
+    let panel = Outline { left: 300.0, top: 0.0, width: 600.0, height: 460.0, ..Outline::default() };
+    let away = Outline { left: 20.0, width: 10.0, height: 10.0, ..Outline::default() };
+    let on_it = (700, 200);
+    let told = |ignore, turned| Caught { ignore, turned };
+    let mut catch = Catch::default();
+    assert_eq!(catch.look(under_a_panel(&away, on_it, false)), told(Some(true), false), "it was never on it");
+    assert_eq!(catch.look(under_a_panel(&panel, on_it, false)), told(Some(false), true), "the shape grew under it");
+    catch.forget();
+    assert_eq!(catch.look(under_a_panel(&panel, on_it, false)), told(Some(false), false));
+    assert_eq!(catch.look(under_a_panel(&away, on_it, true)), told(Some(true), false));
+    assert_eq!(catch.look(Sight { through: true, ..under_a_panel(&away, on_it, false) }), told(None, false));
+    assert_eq!(catch.look(under_a_panel(&away, on_it, false)), told(None, true));
+    assert_eq!(catch.look(under_a_panel(&away, on_it, false)), told(None, false));
+    assert_eq!(catch.look(under_a_panel(&panel, on_it, true)), told(Some(false), false), "something is being dragged over it");
+
+    let whole = Sight { outlines: None, ..under_a_panel(&panel, on_it, false) };
+    assert_eq!(Catch::default().look(whole), told(Some(false), false), "a window without a shape hears the pointer itself");
 }
 
 #[test]

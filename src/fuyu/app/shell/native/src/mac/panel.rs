@@ -19,7 +19,7 @@ use super::{
     glass::{Glass, reduce_transparency},
     order,
     screens::{cursor, from_system, ground, left_button_down, point_from_system, screens},
-    signals::{Ears, Watch},
+    signals::{Ears, Watch, moved_to},
     space::TopSpace,
     taskbar,
 };
@@ -36,7 +36,10 @@ use crate::{
     shape::Outline,
 };
 
+const FAR_AWAY: NSPoint = NSPoint::new(-100_000.0, -100_000.0);
+
 struct Inner {
+    me: Weak<Inner>,
     window: Retained<NSWindow>,
     view: Retained<NSView>,
     marker: MainThreadMarker,
@@ -88,11 +91,11 @@ impl Inner {
         }
     }
 
-    fn ensure_pointer_ears(self: &Rc<Self>) {
+    fn ensure_pointer_ears(&self) {
         if !self.alive.get() || self.ears.borrow().is_some() {
             return;
         }
-        let weak = Rc::downgrade(self);
+        let weak = self.me.clone();
         let moved = Rc::new(move |button: LeftButton, window: Option<isize>| {
             if let Some(inner) = weak.upgrade() {
                 let mut catch = inner.catch.get();
@@ -122,7 +125,7 @@ impl Inner {
             (Pixels::default(), None)
         };
         let mut catch = self.catch.get();
-        let next = catch.look(Sight {
+        let caught = catch.look(Sight {
             visible: self.window.isVisible(),
             through: self.through.get(),
             outlines: outlines.as_deref(),
@@ -131,9 +134,27 @@ impl Inner {
             left_down,
         });
         self.catch.set(catch);
-        if let Some(ignore) = next {
+        if let Some(ignore) = caught.ignore {
             self.window.setIgnoresMouseEvents(ignore);
         }
+        if caught.turned {
+            self.tell_the_view();
+        }
+    }
+
+    fn tell_the_view(&self) {
+        let me = self.me.clone();
+        let block = RcBlock::new(move || {
+            if let Some(inner) = me.upgrade()
+                && inner.alive.get()
+            {
+                let at = if inner.catch.get().lets_go() { FAR_AWAY } else { inner.window.mouseLocationOutsideOfEventStream() };
+                if let Some(event) = moved_to(at, inner.window.windowNumber()) {
+                    inner.view.mouseMoved(&event);
+                }
+            }
+        });
+        unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&block) };
     }
 
     fn catch_afresh(&self) {
@@ -174,7 +195,8 @@ impl Panel {
         if let Some(space) = &space {
             space.hold(window.windowNumber());
         }
-        let inner = Rc::new(Inner {
+        let inner = Rc::new_cyclic(|me| Inner {
+            me: me.clone(),
             window,
             view,
             marker,
@@ -367,6 +389,9 @@ impl Panel {
     }
 
     pub fn hold_top(&self, rest: bool, _over_top_bar: bool, _at: Duration) -> Option<Note> {
+        if self.0.inner.kind == Kind::Island {
+            self.0.inner.follow_pointer();
+        }
         if !rest && self.0.inner.kind == Kind::Island && self.alive() && self.visible() && self.0.inner.on_top.get() {
             if self.0.inner.window.level() != self.0.inner.level {
                 self.0.inner.window.setLevel(self.0.inner.level);

@@ -2,7 +2,7 @@ use std::{cell::RefCell, ptr::NonNull, rc::Rc};
 
 use block2::RcBlock;
 use objc2::{
-    MainThreadMarker,
+    ClassType, MainThreadMarker, msg_send,
     rc::Retained,
     runtime::{AnyObject, NSObjectProtocol, ProtocolObject},
 };
@@ -11,7 +11,7 @@ use objc2_app_kit::{
     NSEventMask, NSEventType, NSWorkspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, NSWorkspaceActiveSpaceDidChangeNotification,
     NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidWakeNotification, NSWorkspaceWillPowerOffNotification,
 };
-use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName};
+use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName, NSPoint};
 
 use super::screens::cursor;
 use crate::{
@@ -36,6 +36,23 @@ impl Drop for Watch {
     fn drop(&mut self) {
         let token: &AnyObject = self.token.as_ref();
         unsafe { self.center.removeObserver(token) };
+    }
+}
+
+pub(super) fn moved_to(at: NSPoint, window: isize) -> Option<Retained<NSEvent>> {
+    unsafe {
+        msg_send![
+            NSEvent::class(),
+            mouseEventWithType: NSEventType::MouseMoved,
+            location: at,
+            modifierFlags: NSEvent::modifierFlags_class(),
+            timestamp: 0.0f64,
+            windowNumber: window,
+            context: None::<&AnyObject>,
+            eventNumber: 0isize,
+            clickCount: 0isize,
+            pressure: 0.0f32
+        ]
     }
 }
 

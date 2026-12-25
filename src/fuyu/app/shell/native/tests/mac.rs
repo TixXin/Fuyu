@@ -9,14 +9,14 @@ use std::{
     rc::Rc,
 };
 
-use app_shell_native::{Kind, Moment, Panel, Pixels, Point, Reason, Signals, screens};
+use app_shell_native::{Kind, Moment, Outline, Panel, Pixels, Point, Reason, Signals, cursor, left_button_down, screens};
 use objc2::{
-    MainThreadMarker, MainThreadOnly, define_class, msg_send,
+    DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::Retained,
     runtime::{AnyObject, NSObject, NSObjectProtocol},
 };
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSPanel, NSPopUpMenuWindowLevel, NSResponder, NSScreen, NSView, NSWindow,
+    NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSEvent, NSPanel, NSPopUpMenuWindowLevel, NSResponder, NSScreen, NSView, NSWindow,
     NSWindowStyleMask, NSWorkspace, NSWorkspaceWillPowerOffNotification,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
@@ -72,9 +72,26 @@ impl NeverShown {
     }
 }
 
+define_class!(
+    #[unsafe(super(NSView, NSResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "FuyuListeningView"]
+    #[ivars = RefCell<Vec<NSPoint>>]
+    struct Listening;
+
+    unsafe impl NSObjectProtocol for Listening {}
+
+    impl Listening {
+        #[unsafe(method(mouseMoved:))]
+        fn moved(&self, event: &NSEvent) {
+            self.ivars().borrow_mut().push(event.locationInWindow());
+        }
+    }
+);
+
 struct Bench {
     window: Retained<NeverShown>,
-    view: Retained<NSView>,
+    view: Retained<Listening>,
 }
 
 impl HasWindowHandle for Bench {
@@ -105,7 +122,9 @@ fn made_like_gpui(area: Pixels) -> Bench {
     };
     unsafe { window.setReleasedWhenClosed(false) };
     window.setLevel(NSPopUpMenuWindowLevel);
-    let view = NSView::initWithFrame(NSView::alloc(marker), NSRect::new(NSPoint::new(0.0, 0.0), cocoa(area).size));
+    let whole = NSRect::new(NSPoint::new(0.0, 0.0), cocoa(area).size);
+    let view = Listening::alloc(marker).set_ivars(RefCell::default());
+    let view: Retained<Listening> = unsafe { msg_send![super(view), initWithFrame: whole] };
     window.contentView().expect("a window has a view").addSubview(&view);
     window.setFrame_display(cocoa(area), false);
     Bench { window, view }
@@ -157,6 +176,30 @@ fn a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen() {
     }
 }
 
+fn a_view_hears_when_the_shape_grows_under_the_pointer_and_shrinks_away_from_it() {
+    let Some(at) = cursor().filter(|_| !left_button_down()) else { return };
+    let bench = made_like_gpui(Pixels::new(at.x - 200, at.y - 150, 400, 300));
+    let panel = adopt(&bench, Kind::Popup);
+    let small = Outline { width: 4.0, height: 4.0, ..Outline::default() };
+    panel.outline(&[small]);
+    settle();
+    let last = || bench.view.ivars().take().last().copied();
+    assert!(bench.window.ignoresMouseEvents(), "the pointer is beside the shape");
+    assert_eq!(last(), None);
+
+    panel.outline(&[Outline { width: 400.0, height: 300.0, ..Outline::default() }]);
+    assert!(!bench.window.ignoresMouseEvents(), "the pointer is on the shape");
+    settle();
+    let come = last().expect("the view was told that it came");
+    assert!((0.0..400.0).contains(&come.x) && (0.0..300.0).contains(&come.y), "{come:?}");
+
+    panel.outline(&[small]);
+    assert!(bench.window.ignoresMouseEvents(), "the pointer is beside the shape again");
+    settle();
+    let gone = last().expect("the view was told that it left");
+    assert!(gone.x < 0.0 && gone.y < 0.0, "{gone:?}");
+}
+
 fn a_log_out_that_was_only_asked_for_ends_nothing() {
     let heard = Rc::new(RefCell::new(Vec::new()));
     let ears = Rc::clone(&heard);
@@ -170,10 +213,11 @@ fn a_log_out_that_was_only_asked_for_ends_nothing() {
 #[unsafe(no_mangle)]
 extern "C" fn main() -> i32 {
     NSApplication::sharedApplication(main_thread()).setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
-    let tests: [(&str, fn()); 4] = [
+    let tests: [(&str, fn()); 5] = [
         ("pop_ups_and_pins_stay_on_their_own_level", pop_ups_and_pins_stay_on_their_own_level),
         ("a_panel_beside_the_menu_bar_is_not_pushed_below_it", a_panel_beside_the_menu_bar_is_not_pushed_below_it),
         ("a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen", a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen),
+        ("a_view_hears_when_the_shape_grows_under_the_pointer_and_shrinks_away_from_it", a_view_hears_when_the_shape_grows_under_the_pointer_and_shrinks_away_from_it),
         ("a_log_out_that_was_only_asked_for_ends_nothing", a_log_out_that_was_only_asked_for_ends_nothing),
     ];
     println!("\nrunning {} tests", tests.len());

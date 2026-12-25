@@ -134,9 +134,20 @@ pub(crate) struct Sight<'a> {
 pub(crate) struct Catch {
     ignoring: Option<bool>,
     pressed_here: bool,
+    was_on_it: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Caught {
+    pub(crate) ignore: Option<bool>,
+    pub(crate) turned: bool,
 }
 
 impl Catch {
+    pub(crate) fn lets_go(&self) -> bool {
+        self.ignoring == Some(true)
+    }
+
     pub(crate) fn forget(&mut self) {
         self.ignoring = None;
     }
@@ -150,11 +161,15 @@ impl Catch {
         };
     }
 
-    pub(crate) fn look(&mut self, sight: Sight) -> Option<bool> {
+    pub(crate) fn look(&mut self, sight: Sight) -> Caught {
         let held = self.pressed_here && sight.left_down;
         let ignore = should_ignore_pointer(sight.visible, sight.through, sight.outlines, sight.frame, sight.cursor, self.ignoring, held);
         self.ignoring = ignore.or(self.ignoring);
-        ignore
+        let shaped = sight.visible && sight.outlines.is_some();
+        let came = shaped && self.ignoring == Some(false) && !self.was_on_it;
+        let left = shaped && self.lets_go() && self.was_on_it && !sight.through && !sight.left_down;
+        self.was_on_it = came || (self.was_on_it && !left);
+        Caught { ignore, turned: left || (came && !sight.left_down) }
     }
 }
 
