@@ -228,7 +228,7 @@ test("programs that are built already become an app of either identity", { skip:
       const dist = path.join(folder, "target", "dist");
       const [made, ...more] = readdirSync(dist);
       assert.deepEqual(more, []);
-      assert.match(made, new RegExp(`^${identity.productName.replace(" ", "-")}_\\d+\\.\\d+\\.\\d+_\\d{8}-[0-9a-f]{9,}_aarch64$`));
+      assert.match(made, new RegExp(`^${identity.productName.replace(" ", "-")}_\\d+\\.\\d+\\.\\d+_\\d{8}-[0-9a-f]{9,}_aarch64-handmade$`));
       const app = path.join(dist, made, `${identity.productName}.app`);
       assert.deepEqual(contentProblems(identity, BUNDLED, found(app)), []);
       const version = /_([\d.]+)_/.exec(made)[1];
@@ -244,12 +244,26 @@ test("only this app and the one before it are kept", { skip: !onMac }, () => {
   inFolder((folder) => {
     const dist = path.join(folder, "target", "dist");
     const inputs = standIns(folder);
-    for (const day of ["20260101", "20260102"]) mkdirSync(path.join(dist, `Fuyu-Next_0.1.0_${day}-aaaaaaaaa_aarch64`), { recursive: true });
-    mkdirSync(path.join(dist, "Fuyu_0.1.0_20260101-aaaaaaaaa_aarch64"));
+    for (const day of ["20260101", "20260102"]) mkdirSync(path.join(dist, `Fuyu-Next_0.1.0_${day}-aaaaaaaaa_aarch64-handmade`), { recursive: true });
+    mkdirSync(path.join(dist, "Fuyu_0.1.0_20260101-aaaaaaaaa_aarch64-handmade"));
     assert.equal(pack(folder, ...inputs).status, 0);
     const left = readdirSync(dist);
     assert.equal(left.filter((name) => name.startsWith("Fuyu-Next_")).length, 2);
-    assert.ok(left.includes("Fuyu_0.1.0_20260101-aaaaaaaaa_aarch64"));
+    assert.ok(left.includes("Fuyu_0.1.0_20260101-aaaaaaaaa_aarch64-handmade"));
+  });
+});
+
+test("an app out of given programs does not pass for the build of the commit, nor push it out", { skip: !onMac }, () => {
+  inFolder((folder) => {
+    const dist = path.join(folder, "target", "dist");
+    const inputs = standIns(folder);
+    assert.equal(pack(folder, ...inputs).status, 0);
+    const [made] = readdirSync(dist);
+    const built = [made.replace(/-handmade$/, ""), "Fuyu-Next_0.1.0_20260101-aaaaaaaaa_aarch64"];
+    assert.ok(!built.includes(made), made);
+    for (const name of built) mkdirSync(path.join(dist, name));
+    assert.equal(pack(folder, ...inputs).status, 0);
+    assert.deepEqual(readdirSync(dist).sort(), [made, ...built].sort());
   });
 });
 
