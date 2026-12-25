@@ -1,6 +1,6 @@
 //! `timer/v1`: ring at a time, ring after a while, ring every so often.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use fuyu_api::{BoxFuture, Caller, Failure, service};
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,13 @@ pub const MIN_EVERY_MS: u64 = 1_000;
 pub const MAX_ID: usize = 128;
 /// The most buttons on one notice.
 pub const MAX_ACTIONS: usize = 4;
+/// About how much text [`Pace`] lets one turn handle, in bytes. Reading a record out of JSON and
+/// writing it back costs up to 1,200 units of work a byte, so this stays well inside what one
+/// message may use.
+pub const TURN_BYTES: usize = 128 << 10;
+/// The longest [`retry_after`], in milliseconds. A plugin that rings this often is not put away for
+/// being idle, so what it could not save yet is not lost.
+pub const LONGEST_RETRY_MS: u64 = 300_000;
 
 /// Names of the events this service sends.
 pub mod event {
@@ -174,6 +181,44 @@ service! {
         event acted -> Acted;
         /// The clock jumped or the time zone changed while you had a timer set.
         event clock -> Now;
+    }
+}
+
+/// How long to wait before the next try of something that failed `failures` times in a row: five
+/// seconds after the first, twice as long after each one, [`LONGEST_RETRY_MS`] at most.
+pub fn retry_after(failures: u32) -> u64 {
+    let doubled = failures.saturating_sub(1).min(16);
+    (5_000_u64 << doubled).min(LONGEST_RETRY_MS)
+}
+
+/// Splits long work into turns. A plugin may do a fixed amount of work for each message it gets;
+/// work that grows with the user's data has to stop now and then and go on with the next message.
+/// Tell [`Pace::spend`] what was handled, inside the future given to `cx.run`.
+pub struct Pace {
+    timer: Arc<dyn Timer>,
+    spent: usize,
+}
+
+impl Pace {
+    /// `timer` is `cx.service::<TimerV1>()`.
+    pub fn new(timer: Arc<dyn Timer>) -> Self {
+        Self { timer, spent: 0 }
+    }
+
+    /// Count `bytes` as handled, and end the turn once it had [`TURN_BYTES`].
+    pub async fn spend(&mut self, bytes: usize) {
+        self.spent += bytes;
+        if self.spent >= TURN_BYTES {
+            self.rest().await;
+        }
+    }
+
+    /// End the turn now.
+    pub async fn rest(&mut self) {
+        self.spent = 0;
+        if let Err(failure) = self.timer.wait(Caller::default(), Wait { millis: 0 }).await {
+            eprintln!("could not wait for the next turn: {}", failure.code);
+        }
     }
 }
 

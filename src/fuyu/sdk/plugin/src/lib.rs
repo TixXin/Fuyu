@@ -17,7 +17,7 @@ use serde::{Serialize, de::DeserializeOwned};
 pub use cx::{Cx, Handle, Watch};
 pub use env::Env;
 pub use guest::Guest;
-pub use parts::{Collected, collect};
+pub use parts::{Collected, Handled, collect, each};
 pub use paths::file_path;
 pub use runtime::Runtime;
 pub use texts::{Texts, parse_texts};

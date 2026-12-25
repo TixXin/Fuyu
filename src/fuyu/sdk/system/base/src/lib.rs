@@ -1,6 +1,7 @@
 pub mod blob;
 mod content;
 mod error;
+pub mod pieces;
 pub mod timer;
 
 pub use content::{Bytes, Content};
