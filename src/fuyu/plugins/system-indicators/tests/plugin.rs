@@ -513,3 +513,29 @@ fn the_caps_lock_setting_says_what_it_does_on_both_systems() {
         assert!(manifest.contains(words), "{manifest}");
     }
 }
+
+#[test]
+fn unavailable_volume_clears_slider_without_banner_and_recovers() {
+    for (locale, slider, words) in [("zh", "音量", "读不到"), ("en", "Volume", "Not available")] {
+        let mut fake = Fake::<Indicators>::new().manifest(CARGO).locale(locale).start();
+        fake.show(&widget());
+        fake.emit(AudioV1::volume(), &volume(0.6, false));
+        assert_eq!(find_slider(&fake.render(&widget()), slider), Some(60.0));
+
+        fake.slide(&widget(), slider, 75.0);
+        fake.emit(AudioV1::volume(), &Volume::UNAVAILABLE);
+        assert!(fake.banner(LEVELS).is_none());
+        let tree = fake.render(&widget());
+        assert_eq!(find_slider(&tree, slider), None);
+        let said = fake.texts(&widget());
+        assert!(said.iter().any(|one| one == words), "{said:?}");
+        fake.audit(&widget());
+
+        fake.emit(AudioV1::volume(), &volume(0.45, false));
+        assert!(fake.banner(LEVELS).is_none());
+        assert_eq!(find_slider(&fake.render(&widget()), slider), Some(45.0));
+
+        fake.emit(AudioV1::volume(), &volume(0.55, false));
+        assert!(fake.banner(LEVELS).is_some());
+    }
+}

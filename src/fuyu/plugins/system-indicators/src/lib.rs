@@ -246,6 +246,13 @@ impl Indicators {
     }
 
     fn volume(&mut self, volume: Volume, cx: &mut Cx<Act>) {
+        if volume.unavailable {
+            self.levels.volume = None;
+            self.levels.muted = false;
+            self.volume_seen = None;
+            self.volume_hold = Hold::new(VOLUME_SETTLE_MS);
+            return;
+        }
         let reading = (percent(f64::from(volume.level) * 100.0), volume.muted);
         let news = self.volume_seen.is_some_and(|seen| seen != reading);
         self.volume_seen = Some(reading);
