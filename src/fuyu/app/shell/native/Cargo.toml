@@ -12,13 +12,17 @@ tray-icon.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
+  "Data_Xml_Dom",
+  "Foundation",
   "Foundation_Numerics",
   "System",
   "UI",
   "UI_Composition",
   "UI_Composition_Desktop",
+  "UI_Notifications",
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
+  "Win32_Security",
   "Win32_System_Com",
   "Win32_System_LibraryLoader",
   "Win32_System_Ole",
@@ -66,13 +70,31 @@ objc2-app-kit = { workspace = true, features = [
 objc2-core-foundation = { workspace = true, features = ["CFArray", "CFCGTypes", "CFDictionary", "CFNumber", "CFString", "CFUUID"] }
 objc2-foundation = { workspace = true, features = [
   "NSArray",
+  "NSBundle",
   "NSDictionary",
+  "NSEnumerator",
+  "NSError",
   "NSGeometry",
   "NSNotification",
   "NSObject",
   "NSOperation",
+  "NSSet",
   "NSValue",
   "block2",
   "objc2-core-foundation",
 ] }
 objc2-quartz-core = { workspace = true, features = ["CALayer", "objc2-core-foundation", "objc2-core-graphics"] }
+objc2-user-notifications = { workspace = true, features = [
+  "UNNotification",
+  "UNNotificationAction",
+  "UNNotificationCategory",
+  "UNNotificationContent",
+  "UNNotificationRequest",
+  "UNNotificationResponse",
+  "UNNotificationSettings",
+  "UNNotificationSound",
+  "UNNotificationTrigger",
+  "UNUserNotificationCenter",
+  "bitflags",
+  "block2",
+] }
