@@ -84,6 +84,7 @@ FUYU_HEAVY_REMOTE=off pnpm heavy -- node src/fuyu/app/packaging/mac/build.mjs
 
 ## 正式发版前还缺
 
+- 命令行还没有 `fuyu mcp`，两个系统都缺。旧版在 Claude Code、Codex、Cursor 的配置里写的就是 `<命令行> mcp`（`bin\fuyu.exe`，Mac 上是 `Contents/MacOS/fuyu-cli`），位置留住了，但现在只打印用法、退出码 1，装过的 Fuyu MCP 会全部连不上。`sdk/cli` 补上之前不发 `release`。旧命令行的 `health`、`activity`、`--version` 也还没有。
 - 新版主程序支持 `--uninstall-cleanup`（卸载时清钩子、凭据和家目录），然后打开 `FUYU_UNINSTALL_CLEANUP`。清钩子指还回去：接管过旧版的，要把旧版的钩子写回，不只是删掉自己的。
 - 接管前的备份 `*.before-fuyu-next` 只有一份，第二次接管会盖掉第一次的。文件里新旧钩子混着时接管，最早那份干净的就没了；已有备份时不能覆盖。
 - Windows 上 `.fuyuaction` 的打开方式和 `fuyu://` 链接。便携版默认不写注册表。
