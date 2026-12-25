@@ -691,6 +691,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "off-work-countdown"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-island",
+ "fuyu-contracts-planner",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-legacy",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pins"
 version = "0.1.0"
 dependencies = [
