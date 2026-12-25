@@ -108,14 +108,19 @@ impl Element {
     }
 }
 
+fn application(pid: u32) -> Option<Element> {
+    if pid == std::process::id() {
+        return None;
+    }
+    let pid = c_int::try_from(pid).ok()?;
+    let raw = NonNull::new(unsafe { AXUIElementCreateApplication(pid) })?;
+    Some(Element(unsafe { CFRetained::from_raw(raw) }))
+}
+
 fn elements(pid: u32) -> Vec<Element> {
-    let Some(raw) = c_int::try_from(pid)
-        .ok()
-        .and_then(|pid| NonNull::new(unsafe { AXUIElementCreateApplication(pid) }))
-    else {
+    let Some(app) = application(pid) else {
         return Vec::new();
     };
-    let app = Element(unsafe { CFRetained::from_raw(raw) });
     unsafe { AXUIElementSetMessagingTimeout(&*app.0, ANSWER_SECONDS) };
     let Some(list) = app.copy("AXWindows") else {
         return Vec::new();

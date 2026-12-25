@@ -4,7 +4,7 @@ use app_system_base::Code;
 use fuyu_system_desktop::windows::{Bounds, Window};
 
 use super::{
-    Desk, System, bundle_to_reopen,
+    Desk, System, application, bundle_to_reopen,
     forward::{Reach, bring_forward, may_reopen},
     has_a_dock_icon, on_screen,
     sight::{Found, Known, in_order, out_of_sight},
@@ -216,6 +216,12 @@ fn a_running_app_tells_where_it_is_and_that_it_has_a_dock_icon() {
     assert!(bundle_to_reopen(finder).is_some_and(|path| path.ends_with("/Finder.app")));
     assert!(!has_a_dock_icon(std::process::id()));
     assert_eq!(bundle_to_reopen(std::process::id()), None);
+}
+
+#[test]
+fn accessibility_is_never_asked_about_this_program() {
+    assert!(application(std::process::id()).is_none());
+    assert!(application(std::os::unix::process::parent_id()).is_some());
 }
 
 #[test]
