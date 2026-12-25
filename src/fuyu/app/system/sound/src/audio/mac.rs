@@ -1,23 +1,26 @@
 use std::{
     ffi::c_void,
+    fs,
     path::Path,
     ptr::NonNull,
-    sync::mpsc::{self, RecvTimeoutError, Sender},
+    sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
     thread::{self, JoinHandle},
     time::Duration,
 };
 
 use app_system_base::{Error, Result, subscription::Subscription};
-use fuyu_system_sound::audio::Volume;
+use fuyu_system_sound::audio::{MAX_SOUND_BYTES, Volume};
 use objc2::{
     msg_send,
     rc::{Allocated, Retained, autoreleasepool},
     runtime::{AnyClass, AnyObject},
 };
 use objc2_core_audio::{
-    AudioObjectAddPropertyListener, AudioObjectGetPropertyData, AudioObjectID,
-    AudioObjectPropertyAddress, AudioObjectRemovePropertyListener, AudioObjectSetPropertyData,
-    kAudioDevicePropertyMute, kAudioDevicePropertyVolumeScalar,
+    AudioObjectAddPropertyListener, AudioObjectGetPropertyData, AudioObjectHasProperty,
+    AudioObjectID, AudioObjectIsPropertySettable, AudioObjectPropertyAddress,
+    AudioObjectRemovePropertyListener, AudioObjectSetPropertyData, kAudioDevicePropertyDataSource,
+    kAudioDevicePropertyDeviceIsAlive, kAudioDevicePropertyMute,
+    kAudioDevicePropertyPreferredChannelsForStereo, kAudioDevicePropertyVolumeScalar,
     kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyElementMain,
     kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject,
 };
@@ -31,6 +34,8 @@ unsafe extern "C" {}
 const LEFT: u32 = 1;
 const RIGHT: u32 = 2;
 const PLAYING_CHECK: Duration = Duration::from_millis(200);
+const POLL_WITHOUT_EVENTS: Duration = Duration::from_millis(100);
+const REOPEN_WITHOUT_DEVICE: Duration = Duration::from_secs(5);
 
 const fn address(selector: u32, scope: u32, element: u32) -> AudioObjectPropertyAddress {
     AudioObjectPropertyAddress {
@@ -50,18 +55,49 @@ const DEFAULT_OUTPUT: AudioObjectPropertyAddress = address(
     kAudioObjectPropertyElementMain,
 );
 
-const WATCHED: [AudioObjectPropertyAddress; 4] = [
-    output(
-        kAudioDevicePropertyVolumeScalar,
-        kAudioObjectPropertyElementMain,
-    ),
-    output(kAudioDevicePropertyVolumeScalar, LEFT),
-    output(kAudioDevicePropertyVolumeScalar, RIGHT),
-    output(kAudioDevicePropertyMute, kAudioObjectPropertyElementMain),
-];
+const DEVICE_ALIVE: AudioObjectPropertyAddress = address(
+    kAudioDevicePropertyDeviceIsAlive,
+    kAudioObjectPropertyScopeGlobal,
+    kAudioObjectPropertyElementMain,
+);
+
+fn watched_addresses(channels: [u32; 2]) -> [AudioObjectPropertyAddress; 8] {
+    [
+        output(
+            kAudioDevicePropertyVolumeScalar,
+            kAudioObjectPropertyElementMain,
+        ),
+        output(kAudioDevicePropertyVolumeScalar, channels[0]),
+        output(kAudioDevicePropertyVolumeScalar, channels[1]),
+        output(kAudioDevicePropertyMute, kAudioObjectPropertyElementMain),
+        output(kAudioDevicePropertyMute, channels[0]),
+        output(kAudioDevicePropertyMute, channels[1]),
+        output(
+            kAudioDevicePropertyDataSource,
+            kAudioObjectPropertyElementMain,
+        ),
+        DEVICE_ALIVE,
+    ]
+}
 
 fn system_object() -> AudioObjectID {
     kAudioObjectSystemObject as AudioObjectID
+}
+
+fn has_property(object: AudioObjectID, mut at: AudioObjectPropertyAddress) -> bool {
+    unsafe { AudioObjectHasProperty(object, NonNull::from(&mut at)) }
+}
+
+fn is_settable(object: AudioObjectID, mut at: AudioObjectPropertyAddress) -> bool {
+    let mut settable: u8 = 0;
+    let status = unsafe {
+        AudioObjectIsPropertySettable(
+            object,
+            NonNull::from(&mut at),
+            NonNull::from(&mut settable),
+        )
+    };
+    status == 0 && settable != 0
 }
 
 fn get<T: Copy + Default>(object: AudioObjectID, mut at: AudioObjectPropertyAddress) -> Option<T> {
@@ -81,6 +117,9 @@ fn get<T: Copy + Default>(object: AudioObjectID, mut at: AudioObjectPropertyAddr
 }
 
 fn put<T>(object: AudioObjectID, mut at: AudioObjectPropertyAddress, value: T) -> bool {
+    if !is_settable(object, at) {
+        return false;
+    }
     let status = unsafe {
         AudioObjectSetPropertyData(
             object,
@@ -100,46 +139,97 @@ fn default_output() -> Result<AudioObjectID> {
         .ok_or_else(|| Error::not_found("there is no output device"))
 }
 
-fn level_of(device: AudioObjectID) -> Option<f32> {
-    let channel = |element| get::<f32>(device, output(kAudioDevicePropertyVolumeScalar, element));
-    channel(kAudioObjectPropertyElementMain).or_else(|| match (channel(LEFT), channel(RIGHT)) {
+fn stereo_channels(device: AudioObjectID) -> [u32; 2] {
+    let preferred = get::<[u32; 2]>(
+        device,
+        output(
+            kAudioDevicePropertyPreferredChannelsForStereo,
+            kAudioObjectPropertyElementMain,
+        ),
+    );
+    match preferred {
+        Some([left, right]) if left != 0 && right != 0 && left != right => [left, right],
+        _ => [LEFT, RIGHT],
+    }
+}
+
+fn combine_level(main: Option<f32>, left: Option<f32>, right: Option<f32>) -> Option<f32> {
+    let valid = |value: Option<f32>| {
+        value
+            .filter(|value| value.is_finite())
+            .map(|value| value.clamp(0.0, 1.0))
+    };
+    valid(main).or_else(|| match (valid(left), valid(right)) {
         (Some(left), Some(right)) => Some((left + right) / 2.0),
         (one, other) => one.or(other),
     })
 }
 
-fn volume_of(device: AudioObjectID) -> Result<Volume> {
-    let level =
-        level_of(device).ok_or_else(|| Error::unsupported("this output has no volume control"))?;
-    let mute = output(kAudioDevicePropertyMute, kAudioObjectPropertyElementMain);
-    Ok(Volume {
-        level: level.clamp(0.0, 1.0),
-        muted: get::<u32>(device, mute).is_some_and(|muted| muted != 0),
+fn combine_muted(main: Option<bool>, left: Option<bool>, right: Option<bool>) -> bool {
+    main.unwrap_or_else(|| match (left, right) {
+        (Some(left), Some(right)) => left && right,
+        (one, other) => one.or(other).unwrap_or(false),
     })
 }
 
+fn level_of(device: AudioObjectID, channels: [u32; 2]) -> Option<f32> {
+    let channel = |element| get::<f32>(device, output(kAudioDevicePropertyVolumeScalar, element));
+    combine_level(
+        channel(kAudioObjectPropertyElementMain),
+        channel(channels[0]),
+        channel(channels[1]),
+    )
+}
+
+fn muted_of(device: AudioObjectID, channels: [u32; 2]) -> bool {
+    let channel = |element| {
+        get::<u32>(device, output(kAudioDevicePropertyMute, element)).map(|muted| muted != 0)
+    };
+    combine_muted(
+        channel(kAudioObjectPropertyElementMain),
+        channel(channels[0]),
+        channel(channels[1]),
+    )
+}
+
+fn volume_of(device: AudioObjectID) -> Result<Volume> {
+    let channels = stereo_channels(device);
+    let level = level_of(device, channels)
+        .ok_or_else(|| Error::unsupported("this output has no volume control"))?;
+    Ok(Volume {
+        level,
+        muted: muted_of(device, channels),
+    })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Message {
     Volume,
     Device,
     Stop,
 }
 
+fn is_device_change(selector: u32) -> bool {
+    selector == kAudioHardwarePropertyDefaultOutputDevice
+        || selector == kAudioDevicePropertyDeviceIsAlive
+        || selector == kAudioDevicePropertyDataSource
+}
+
 struct Listener {
     object: AudioObjectID,
     addresses: Vec<AudioObjectPropertyAddress>,
-    context: *mut (Sender<Message>, bool),
+    context: *mut Sender<Message>,
 }
 
 unsafe extern "C-unwind" fn changed(
     _: AudioObjectID,
-    _: u32,
-    _: NonNull<AudioObjectPropertyAddress>,
+    count: u32,
+    addresses: NonNull<AudioObjectPropertyAddress>,
     context: *mut c_void,
 ) -> i32 {
-    if let Some((messages, device)) =
-        unsafe { (context as *const (Sender<Message>, bool)).as_ref() }
-    {
-        let message = if *device {
+    if let Some(messages) = unsafe { (context as *const Sender<Message>).as_ref() } {
+        let list = unsafe { std::slice::from_raw_parts(addresses.as_ptr(), count as usize) };
+        let message = if list.iter().any(|at| is_device_change(at.mSelector)) {
             Message::Device
         } else {
             Message::Volume
@@ -154,12 +244,12 @@ impl Listener {
         object: AudioObjectID,
         wanted: &[AudioObjectPropertyAddress],
         messages: Sender<Message>,
-        device: bool,
     ) -> Self {
-        let context = Box::into_raw(Box::new((messages, device)));
+        let context = Box::into_raw(Box::new(messages));
         let addresses = wanted
             .iter()
             .copied()
+            .filter(|at| has_property(object, *at))
             .filter(|at| {
                 let mut at = *at;
                 let status = unsafe {
@@ -178,6 +268,10 @@ impl Listener {
             addresses,
             context,
         }
+    }
+
+    fn watches(&self, selector: u32) -> bool {
+        self.addresses.iter().any(|at| at.mSelector == selector)
     }
 }
 
@@ -198,15 +292,201 @@ impl Drop for Listener {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+struct WatchPace {
+    poll_without_events: Duration,
+    reopen_without_device: Duration,
+}
+
+impl Default for WatchPace {
+    fn default() -> Self {
+        Self {
+            poll_without_events: POLL_WITHOUT_EVENTS,
+            reopen_without_device: REOPEN_WITHOUT_DEVICE,
+        }
+    }
+}
+
+trait WatchBackend: Send + 'static {
+    type DefaultGuard;
+    type DeviceGuard;
+
+    fn watch_default(&self, sender: Sender<Message>) -> Option<Self::DefaultGuard>;
+    fn default_output(&self) -> Option<AudioObjectID>;
+    fn watch_device(
+        &self,
+        device: AudioObjectID,
+        sender: Sender<Message>,
+    ) -> (Self::DeviceGuard, bool);
+    fn read_volume(&self, device: AudioObjectID) -> Option<Volume>;
+}
+
+struct CoreAudioBackend;
+
+impl WatchBackend for CoreAudioBackend {
+    type DefaultGuard = Listener;
+    type DeviceGuard = Listener;
+
+    fn watch_default(&self, sender: Sender<Message>) -> Option<Self::DefaultGuard> {
+        let listener = Listener::new(system_object(), &[DEFAULT_OUTPUT], sender);
+        (!listener.addresses.is_empty()).then_some(listener)
+    }
+
+    fn default_output(&self) -> Option<AudioObjectID> {
+        default_output().ok()
+    }
+
+    fn watch_device(
+        &self,
+        device: AudioObjectID,
+        sender: Sender<Message>,
+    ) -> (Self::DeviceGuard, bool) {
+        let addresses = watched_addresses(stereo_channels(device));
+        let listener = Listener::new(device, &addresses, sender);
+        let volume_subscribed = listener.watches(kAudioDevicePropertyVolumeScalar);
+        (listener, volume_subscribed)
+    }
+
+    fn read_volume(&self, device: AudioObjectID) -> Option<Volume> {
+        volume_of(device).ok()
+    }
+}
+
+struct Followed<G> {
+    object: AudioObjectID,
+    _guard: G,
+    volume_subscribed: bool,
+    has_volume: bool,
+}
+
+fn next_wait<G>(
+    watching_default: bool,
+    followed: Option<&Followed<G>>,
+    pace: WatchPace,
+) -> Option<Duration> {
+    match followed {
+        Some(device) if device.has_volume && !device.volume_subscribed => {
+            Some(pace.poll_without_events)
+        }
+        Some(device) if device.has_volume && watching_default => None,
+        _ => Some(pace.reopen_without_device),
+    }
+}
+
+fn follow_device<B: WatchBackend>(
+    backend: &B,
+    sender: &Sender<Message>,
+) -> (Option<Followed<B::DeviceGuard>>, Option<Volume>) {
+    let Some(object) = backend.default_output() else {
+        return (None, None);
+    };
+    let (guard, volume_subscribed) = backend.watch_device(object, sender.clone());
+    let reading = backend.read_volume(object);
+    let followed = Followed {
+        object,
+        _guard: guard,
+        volume_subscribed,
+        has_volume: reading.is_some(),
+    };
+    (Some(followed), reading)
+}
+
+fn watch_loop<B: WatchBackend>(
+    backend: B,
+    pace: WatchPace,
+    sender: Sender<Message>,
+    inbox: Receiver<Message>,
+    started: Sender<()>,
+    mut report: Report,
+) {
+    let default_guard = backend.watch_default(sender.clone());
+    let watching_default = default_guard.is_some();
+    let (mut followed, _) = follow_device(&backend, &sender);
+    let _ = started.send(());
+    loop {
+        let message = match next_wait(watching_default, followed.as_ref(), pace) {
+            Some(wait) => inbox.recv_timeout(wait),
+            None => inbox.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        };
+        match message {
+            Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => break,
+            Ok(Message::Device) => {
+                drop(followed.take());
+                let (next, reading) = follow_device(&backend, &sender);
+                followed = next;
+                if let Some(now) = reading {
+                    report(now);
+                }
+            }
+            Ok(Message::Volume) => {
+                if let Some(device) = followed.as_mut() {
+                    if let Some(now) = backend.read_volume(device.object) {
+                        device.has_volume = true;
+                        report(now);
+                    } else {
+                        device.has_volume = false;
+                    }
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                let current = backend.default_output();
+                let switched = current != followed.as_ref().map(|device| device.object);
+                let regained = followed
+                    .as_ref()
+                    .is_some_and(|device| !device.has_volume && backend.read_volume(device.object).is_some());
+                if switched || regained {
+                    drop(followed.take());
+                    let (next, reading) = follow_device(&backend, &sender);
+                    followed = next;
+                    if let Some(now) = reading {
+                        report(now);
+                    }
+                } else if let Some(device) = followed.as_mut() {
+                    if let Some(now) = backend.read_volume(device.object) {
+                        device.has_volume = true;
+                        report(now);
+                    } else {
+                        device.has_volume = false;
+                    }
+                }
+            }
+        }
+    }
+    drop(followed);
+    drop(default_guard);
+}
+
+fn check_size(size: u64) -> Result<()> {
+    if size == 0 {
+        return Err(Error::invalid("the sound is empty"));
+    }
+    if size > MAX_SOUND_BYTES as u64 {
+        return Err(Error::invalid("the sound is too large"));
+    }
+    Ok(())
+}
+
+fn validate_file(path: &Path) -> Result<()> {
+    let metadata = fs::metadata(path)
+        .map_err(|_| Error::not_found("cannot read the sound file"))?;
+    if !metadata.is_file() {
+        return Err(Error::not_found("cannot read the sound file"));
+    }
+    check_size(metadata.len())
+}
+
 struct Sound(Retained<AnyObject>);
 
 unsafe impl Send for Sound {}
 
 impl Sound {
     fn start(path: &Path, volume: f32, looping: bool) -> Result<Self> {
-        if !path.is_file() {
-            return Err(Error::not_found("cannot read the sound file"));
-        }
+        validate_file(path)?;
+        let gain = if volume.is_finite() {
+            volume.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
         autoreleasepool(|_| {
             let class = AnyClass::get(c"NSSound")
                 .ok_or_else(|| Error::unsupported("sounds are unavailable"))?;
@@ -216,7 +496,7 @@ impl Sound {
                 msg_send![empty, initWithContentsOfFile: &*path, byReference: false]
             };
             let sound = sound.ok_or_else(|| Error::invalid("cannot decode the sound"))?;
-            let _: () = unsafe { msg_send![&*sound, setVolume: volume] };
+            let _: () = unsafe { msg_send![&*sound, setVolume: gain] };
             let _: () = unsafe { msg_send![&*sound, setLoops: looping] };
             let started: bool = unsafe { msg_send![&*sound, play] };
             if started {
@@ -228,11 +508,19 @@ impl Sound {
     }
 
     fn playing(&self) -> bool {
-        unsafe { msg_send![&*self.0, isPlaying] }
+        autoreleasepool(|_| unsafe { msg_send![&*self.0, isPlaying] })
     }
 
     fn stop(&self) {
-        let _: bool = unsafe { msg_send![&*self.0, stop] };
+        autoreleasepool(|_| {
+            let _: bool = unsafe { msg_send![&*self.0, stop] };
+        });
+    }
+}
+
+impl Drop for Sound {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
 
@@ -247,6 +535,30 @@ fn stopper(stop: impl FnOnce() + Send + 'static, thread: JoinHandle<()>) -> Subs
     })
 }
 
+fn spawn_watch<B: WatchBackend>(
+    backend: B,
+    pace: WatchPace,
+    report: Report,
+) -> Result<Subscription> {
+    let (messages, inbox) = mpsc::channel();
+    let (started, ready) = mpsc::channel();
+    let sender = messages.clone();
+    let thread = thread::Builder::new()
+        .name("volume-watch".into())
+        .spawn(move || watch_loop(backend, pace, sender, inbox, started, report))
+        .map_err(|error| Error::failed(error.to_string()))?;
+    let subscription = stopper(
+        move || {
+            let _ = messages.send(Message::Stop);
+        },
+        thread,
+    );
+    ready
+        .recv()
+        .map_err(|error| Error::failed(error.to_string()))?;
+    Ok(subscription)
+}
+
 impl Device for System {
     fn read(&self) -> Result<Volume> {
         volume_of(default_output()?)
@@ -255,9 +567,10 @@ impl Device for System {
     fn set_level(&self, level: f32) -> Result<()> {
         let device = default_output()?;
         let level = level.clamp(0.0, 1.0);
+        let channels = stereo_channels(device);
         let element = |element| output(kAudioDevicePropertyVolumeScalar, element);
         let set = put(device, element(kAudioObjectPropertyElementMain), level)
-            || [LEFT, RIGHT]
+            || channels
                 .into_iter()
                 .fold(false, |any, side| put(device, element(side), level) | any);
         set.then_some(())
@@ -266,44 +579,19 @@ impl Device for System {
 
     fn set_muted(&self, muted: bool) -> Result<()> {
         let device = default_output()?;
-        let mute = output(kAudioDevicePropertyMute, kAudioObjectPropertyElementMain);
-        put(device, mute, u32::from(muted))
-            .then_some(())
+        let value = u32::from(muted);
+        let channels = stereo_channels(device);
+        let element = |element| output(kAudioDevicePropertyMute, element);
+        let set = put(device, element(kAudioObjectPropertyElementMain), value)
+            || channels
+                .into_iter()
+                .fold(false, |any, side| put(device, element(side), value) | any);
+        set.then_some(())
             .ok_or_else(|| Error::unsupported("this output cannot be muted"))
     }
 
-    fn watch(&self, mut report: Report) -> Result<Subscription> {
-        let (messages, inbox) = mpsc::channel();
-        let sender = messages.clone();
-        let thread = thread::Builder::new()
-            .name("volume-watch".into())
-            .spawn(move || {
-                let _outputs =
-                    Listener::new(system_object(), &[DEFAULT_OUTPUT], sender.clone(), true);
-                let follow = || {
-                    default_output()
-                        .ok()
-                        .map(|device| Listener::new(device, &WATCHED, sender.clone(), false))
-                };
-                let mut followed = follow();
-                while let Ok(message) = inbox.recv() {
-                    match message {
-                        Message::Stop => break,
-                        Message::Device => followed = follow(),
-                        Message::Volume => {}
-                    }
-                    if let Some(now) = followed.as_ref().and_then(|it| volume_of(it.object).ok()) {
-                        report(now);
-                    }
-                }
-            })
-            .map_err(|error| Error::failed(error.to_string()))?;
-        Ok(stopper(
-            move || {
-                let _ = messages.send(Message::Stop);
-            },
-            thread,
-        ))
+    fn watch(&self, report: Report) -> Result<Subscription> {
+        spawn_watch(CoreAudioBackend, WatchPace::default(), report)
     }
 
     fn play(
@@ -330,3 +618,6 @@ impl Device for System {
         Ok(stopper(move || drop(stop), thread))
     }
 }
+
+#[cfg(test)]
+mod tests;
