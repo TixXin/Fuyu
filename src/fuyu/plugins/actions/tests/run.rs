@@ -1,6 +1,7 @@
 mod support;
 
 use fuyu_system_data::fs::KnownDirs;
+use fuyu_system_input::paste::Pasted;
 use fuyu_system_machine::process::Output;
 use support::{Desk, ID, Services, action, answer, page};
 
@@ -178,4 +179,27 @@ fn a_step_that_takes_too_long_times_out() {
     desk.fake.reply(step, &());
     assert!(desk.texts().contains("超时了"), "{}", desk.texts());
     assert!(desk.clipboard().is_none());
+}
+
+#[test]
+fn a_paste_that_did_not_happen_says_why_and_where_the_text_is() {
+    for (answer, why) in [
+        (Pasted::Elevated, "以管理员身份运行"),
+        (Pasted::Unpermitted, "隐私与安全性 → 辅助功能"),
+        (Pasted::NoTarget, "没有可以粘贴的窗口"),
+    ] {
+        for step in [r#"{"type":"paste","text":"words"}"#, r#"{"type":"show","text":"words","actions":["paste"]}"#] {
+            let mut desk = with(&format!(r#""accepts":{{"input":"none"}},"steps":[{step}]"#));
+            desk.services.paste.answer(answer);
+            desk.confirmed(ID, None);
+            if step.contains("show") {
+                desk.click("粘贴");
+            }
+            let shown = desk.texts();
+            assert!(shown.contains(why) && shown.contains("文字在剪贴板里"), "{shown}");
+            assert!(["unpermitted", "elevated", "no-target"].iter().all(|code| !shown.contains(code)), "{shown}");
+            assert_eq!(desk.clipboard().as_deref(), Some("words"));
+            desk.fake.audit(&page());
+        }
+    }
 }

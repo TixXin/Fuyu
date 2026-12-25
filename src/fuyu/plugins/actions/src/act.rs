@@ -18,7 +18,7 @@ use crate::launch::{BANNER, Request, Via, secret_prefix, unfit};
 use crate::library::{Refused, read_action};
 use crate::schedule::{MOST, OffBy, Schedule, Trigger, problem, state_after_save};
 use crate::state::{Arriving, Draft, Screen};
-use crate::steps::{self, copy, type_into};
+use crate::steps::{self, NOT_PASTED, copy, type_into};
 use crate::share;
 use crate::transform::js_trim;
 use crate::{Act, Actions, Field, MOST_PINNED};
@@ -435,7 +435,14 @@ impl Actions {
                 let (clipboard, pasting) = (cx.service::<ClipboardV1>(), cx.service::<PasteV1>());
                 let (done, failed) = (cx.t("result.pasted").to_owned(), cx.t("result.paste_failed").to_owned());
                 let work = async move { type_into(&*clipboard, &*pasting, text, false).await };
-                cx.run(work, move |result| Act::Told(Some(result.map_or(failed, |()| done))));
+                let reasons = NOT_PASTED.map(|code| (code, cx.t(&format!("error.{code}")).to_owned()));
+                cx.run(work, move |result| {
+                    let said = result.map_or_else(
+                        |error| reasons.into_iter().find(|(code, _)| *code == error.code).map_or(failed, |(_, why)| why),
+                        |()| done,
+                    );
+                    Act::Told(Some(said))
+                });
             }
             Act::TodoShown(at) => {
                 let Some(text) = self.shown(at) else { return };

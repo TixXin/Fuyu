@@ -177,14 +177,16 @@ pub async fn copy(clipboard: &dyn Clipboard, text: String) -> Result<(), StepErr
     clipboard.write(Caller::default(), ClipboardWrite { content: Content::text(text), unrecorded: false }).await.map_err(failed)
 }
 
+pub const NOT_PASTED: [&str; 3] = ["paste-elevated", "paste-unpermitted", "paste-no-target"];
+
 pub async fn type_into(clipboard: &dyn Clipboard, pasting: &dyn Pasting, text: String, enter: bool) -> Result<(), StepError> {
     copy(clipboard, text).await?;
-    let unavailable = |why: &str| Err(StepError::new("unavailable", why.to_owned()));
+    let copied_only = |code: &str| Err(StepError::new(code, "the text is only on the clipboard"));
     match pasting.paste(Caller::default(), Paste { enter }).await.map_err(failed)? {
         Pasted::Sent => Ok(()),
-        Pasted::Elevated => unavailable("elevated"),
-        Pasted::Unpermitted => unavailable("unpermitted"),
-        Pasted::NoTarget => unavailable("no-target"),
+        Pasted::Elevated => copied_only(NOT_PASTED[0]),
+        Pasted::Unpermitted => copied_only(NOT_PASTED[1]),
+        Pasted::NoTarget => copied_only(NOT_PASTED[2]),
     }
 }
 
