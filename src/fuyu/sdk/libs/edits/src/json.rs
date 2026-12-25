@@ -73,6 +73,29 @@ impl Text {
         Ok(object)
     }
 
+    fn notes(&self) -> Vec<String> {
+        fn walk(node: CstNode, into: &mut Vec<String>) {
+            if node.is_comment() {
+                into.push(node.to_string());
+            }
+            for child in node.children() {
+                walk(child, into);
+            }
+        }
+        let mut found = Vec::new();
+        for node in self.root.children() {
+            walk(node, &mut found);
+        }
+        found
+    }
+
+    fn write_keeping(self, notes: &[String]) -> Edited {
+        if self.notes() != notes {
+            return Err(Broken("a comment would be lost".into()));
+        }
+        Ok(self.write())
+    }
+
     fn write(self) -> String {
         let mark = if self.marked {
             MARK.to_string()
@@ -156,9 +179,11 @@ pub fn add(text: &str, path: &[&str], item: &Value) -> Edited {
     Ok(read.write())
 }
 
-/// Take out a key, and the objects above it that this leaves empty.
+/// Take out a key, and the objects above it that this leaves empty. Refused when a comment would
+/// go with it.
 pub fn remove(text: &str, path: &[&str]) -> Edited {
     let read = Text::read(text)?;
+    let notes = read.notes();
     let Some(prop) = read.prop(path)? else {
         return Ok(text.to_owned());
     };
@@ -169,7 +194,7 @@ pub fn remove(text: &str, path: &[&str]) -> Edited {
             _ => break,
         }
     }
-    Ok(read.write())
+    read.write_keeping(&notes)
 }
 
 fn is_empty(object: CstObject) -> bool {
@@ -268,12 +293,13 @@ fn cut_object(object: &CstObject, words: &str) -> Left {
 
 /// Take out the list items that name something: an object in a list, at any depth below the path,
 /// with a text (or a list of texts) that contains `words`. A list this leaves empty goes too, and
-/// so does the list item that only wrapped it.
+/// so does the list item that only wrapped it. Refused when a comment would go with them.
 pub fn cut(text: &str, path: &[&str], words: &str) -> Edited {
     if words.trim().is_empty() {
         return Err(Broken("there are no words to look for".into()));
     }
     let read = Text::read(text)?;
+    let notes = read.notes();
     let Some(prop) = read.prop(path)? else {
         return Ok(text.to_owned());
     };
@@ -285,5 +311,5 @@ pub fn cut(text: &str, path: &[&str], words: &str) -> Edited {
         Left::Nothing => prop.remove(),
         Left::Some => {}
     }
-    Ok(read.write())
+    read.write_keeping(&notes)
 }

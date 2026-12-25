@@ -100,6 +100,9 @@ fn a_change_never_takes_a_comment_with_it() {
     let text = "{\n  \"env\": { // mine\n    \"A\": \"1\" }\n}\n";
     assert!(set(text, &["env"], &json!({ "B": "2" })).is_err());
     let hooks = "{ \"hooks\": { /* mine */ \"Stop\": [{ \"command\": \"fuyu\" }] } }";
-    let left = cut(hooks, &["hooks"], "fuyu").unwrap();
-    assert!(left.contains("/* mine */") && !left.contains("command"), "{left}");
+    assert!(cut(hooks, &["hooks"], "fuyu").is_err());
+    assert!(remove(hooks, &["hooks", "Stop"]).is_err());
+    let apart = "{\n  \"hooks\": {\n    // mine\n    \"Stop\": [{ \"command\": \"fuyu\" }]\n  }\n}\n";
+    let left = cut(apart, &["hooks"], "fuyu").unwrap();
+    assert!(left.contains("// mine") && !left.contains("command"), "{left}");
 }
