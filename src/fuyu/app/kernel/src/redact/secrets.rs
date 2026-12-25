@@ -381,8 +381,13 @@ fn redact_known_prefixes(input: &str) -> String {
     out
 }
 
+fn is_scale(domain: &str) -> bool {
+    matches!(domain.as_bytes(), [b'1'..=b'9', b'x', b'.', ..])
+}
+
 fn is_valid_email_domain(domain: &str) -> bool {
     if domain.is_empty()
+        || is_scale(domain)
         || domain.starts_with('.')
         || domain.ends_with('.')
         || domain.starts_with('-')
@@ -416,7 +421,8 @@ fn redact_emails(input: &str) -> String {
             while domain_end > i + 1 && bytes[domain_end - 1] == b'.' {
                 domain_end -= 1;
             }
-            let local_ok = local_start < i && (local_start == 0 || bytes[local_start - 1] != b'/');
+            let local_ok = local_start < i
+                && (local_start == 0 || !matches!(bytes[local_start - 1], b'/' | b'\\'));
             let domain = &input[i + 1..domain_end];
             if local_ok && is_valid_email_domain(domain) {
                 spans.push((local_start, domain_end));

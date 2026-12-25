@@ -225,6 +225,25 @@ fn preserves_user_paths_scoped_plugin_ids_and_ordinary_error_text() {
 }
 
 #[test]
+fn an_ordinary_line_of_the_log_stays_as_it_is() {
+    for line in [
+        r"C:\Users\alice\AppData\Local\Fuyu\fuyu.exe 0.5.0-beta.3+1fbb18e47 is starting",
+        "built from 1fbb18e47c0d2a9b8e7f6a5b4c3d2e1f0a9b8c7d on 2026-12-25 08:24:09.123",
+        r"the picture D:\my icons\tray icon@2x.png is damaged (os error 2)",
+        r"unpacked C:\x\.pnpm\left-pad@1.3.0.tgz into plugins\@fuyu\notes\1.2.0",
+        "Ctrl+Alt+D was pressed for the card: None",
+        "the module sha256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08 is not the expected one",
+        "proxy.example:8080 answered 407 after 1.25 s, request 550e8400-e29b-41d4-a716-446655440000",
+        "the cover over screen 2 did not get the keyboard",
+    ] {
+        assert_eq!(redact_sensitive(line), line);
+    }
+    let raw = "written to C:\\logs for alice@example.com and bob@4xcorp.com";
+    let clean = "written to C:\\logs for [REDACTED_EMAIL] and [REDACTED_EMAIL]";
+    assert_eq!(redact_sensitive(raw), clean);
+}
+
+#[test]
 fn redacting_already_redacted_text_leaves_it_unchanged() {
     for raw in [
         "token=abc123 [token=xyz] Authorization: Bearer eyJ.secret [Basic dXNlcjpwdw==]",
