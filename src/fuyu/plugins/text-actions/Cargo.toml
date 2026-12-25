@@ -21,8 +21,6 @@ fuyu-contracts-search.workspace = true
 fuyu-plugin.workspace = true
 fuyu-system-input.workspace = true
 serde.workspace = true
-
-[dev-dependencies]
 serde_json.workspace = true
 
 [package.metadata.fuyu]

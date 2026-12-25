@@ -137,6 +137,15 @@ pub struct TextActions {
     pub(crate) copy_seq: u64,
 }
 
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Kept {
+    selection: String,
+    selection_cut: bool,
+    question: String,
+    result: Option<ResultView>,
+}
+
 #[derive(Serialize, Deserialize)]
 pub enum Act {
     Run(BuiltInAction),
@@ -214,6 +223,28 @@ impl Plugin for TextActions {
             "explain" => self.handle_selection(selection, true, cx),
             _ => {}
         }
+    }
+
+    fn in_memory(&self) -> Option<serde_json::Value> {
+        let result = self.result.as_ref().filter(|result| result.state != RunState::Running);
+        if self.selection.is_empty() && self.question_draft.is_empty() && result.is_none() {
+            return None;
+        }
+        serde_json::to_value(Kept {
+            selection: self.selection.clone(),
+            selection_cut: self.selection_cut,
+            question: self.question_draft.clone(),
+            result: result.cloned(),
+        })
+        .ok()
+    }
+
+    fn bring_back(&mut self, kept: serde_json::Value) {
+        let kept: Kept = serde_json::from_value(kept).unwrap_or_default();
+        self.selection = kept.selection;
+        self.selection_cut = kept.selection_cut;
+        self.question_draft = kept.question;
+        self.result = kept.result;
     }
 
     fn stop(&mut self, cx: &mut Cx<Act>) {

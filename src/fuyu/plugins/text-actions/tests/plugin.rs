@@ -343,6 +343,43 @@ fn neither_the_selected_text_nor_the_answer_is_written_to_the_saved_state() {
 }
 
 #[test]
+fn a_rest_keeps_the_words_the_answer_and_the_question_being_typed() {
+    let world = World::ready_ai();
+    world.ai.answer(&["private-answer"]);
+    let mut fake = world.fake().start();
+    assert_eq!(fake.in_memory(), None);
+    fake.command_with("open", &Selection::text("private-selection"));
+    fake.submit(&page(), QUESTION_INPUT, "private-question");
+    fake.type_into(&page(), QUESTION_INPUT, "half a question");
+    let saved = fake.stop();
+    let kept = fake.in_memory().cloned().unwrap();
+
+    let mut rested = world.fake().state(saved.clone()).memory(kept).start();
+    assert_eq!(rested.plugin().selection, "private-selection");
+    assert_eq!(rested.plugin().question_draft, "half a question");
+    assert!(shows(&mut rested, "private-answer"));
+    rested.audit(&page());
+    rested.command_with("open", &Selection::Nothing);
+    assert_eq!(rested.in_memory(), None);
+
+    let older = world.fake().state(saved).memory(serde_json::json!(["not", "this"])).start();
+    assert!(older.plugin().selection.is_empty());
+}
+
+#[test]
+fn an_answer_still_coming_in_is_not_handed_over_piece_by_piece() {
+    let world = World::default();
+    let mut fake = world.fake_without_ai().start();
+    ready(&mut fake);
+    fake.command_with("open", &Selection::text("borrow checker"));
+    ready(&mut fake);
+    let before = fake.in_memory().cloned();
+    fake.tap(&page(), "explain");
+    assert_eq!(fake.plugin().result.as_ref().unwrap().state, RunState::Running);
+    assert_eq!(fake.in_memory().cloned(), before);
+}
+
+#[test]
 fn a_busy_capture_leaves_the_running_request_and_the_finished_answer() {
     let world = World::default();
     let mut fake = world.fake_without_ai().start();
