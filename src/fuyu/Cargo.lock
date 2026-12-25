@@ -3,6 +3,23 @@
 version = 4
 
 [[package]]
+name = "about"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-image",
+ "fuyu-system-input",
+ "fuyu-system-integration",
+ "fuyu-system-legacy",
+ "fuyu-system-net",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "actions"
 version = "0.1.0"
 dependencies = [
@@ -1162,6 +1179,20 @@ dependencies = [
  "fuyu-system-input",
  "fuyu-system-integration",
  "fuyu-system-legacy",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "stock"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-island",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-legacy",
+ "fuyu-system-net",
  "serde",
  "serde_json",
 ]
