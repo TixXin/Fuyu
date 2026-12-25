@@ -33,7 +33,7 @@ icon = "assets/icon.svg"
 categories = ["productivity"]
 keywords = ["pin", "screenshot", "sticky", "reference", "贴图", "钉图", "置顶", "截图"]
 provides = ["pins/v1"]
-uses = ["pin-window/v1", "image/v1", "ocr/v1", "clipboard/v1", "fs/v1", "blob/v1"]
+uses = ["pin-window/v1", "image/v1", "ocr/v1", "clipboard/v1", "fs/v1", "blob/v1", "screen/v1", "screenshot.actions/v1", "screenshots/v1"]
 points = [
   { kind = "island.banner/v2", id = "notice", title = { zh = "贴图提示", en = "Pin notices" } },
 ]
@@ -44,13 +44,6 @@ commands = [
 ]
 settings = [
   { key = "restorePins", kind = "toggle", title = { zh = "重启后把贴图放回来", en = "Bring pins back after a restart" }, default = true },
-  { key = "saveFolder", kind = "text", title = { zh = "保存到", en = "Save to" }, default = "", help = { zh = "写完整路径。空着是图片文件夹里的「浮屿截图」", en = "A full path. Empty: Fuyu Screenshots in your pictures" } },
-  { key = "saveFormat", kind = "choice", title = { zh = "保存格式", en = "Save as" }, default = "png", options = [
-    { value = "png", zh = "PNG", en = "PNG" },
-    { value = "jpeg", zh = "JPEG", en = "JPEG" },
-    { value = "webp", zh = "WebP", en = "WebP" },
-  ] },
-  { key = "fileName", kind = "text", title = { zh = "文件名", en = "File name" }, default = "", help = { zh = "可用 {date}、{time}。空着是 Fuyu_{date}_{time}", en = "You may use {date} and {time}. Empty: Fuyu_{date}_{time}" } },
   { key = "beautifyBackground", kind = "choice", title = { zh = "美化背景", en = "Beautify background" }, default = "ocean", options = [
     { value = "transparent", zh = "透明", en = "Clear" },
     { value = "white", zh = "白色", en = "White" },

@@ -22,19 +22,27 @@ closeAll = "Close all pins"
 [say]
 copied = "Copied"
 saved = "Saved to {path}"
+savedShort = "Saved"
 reading = "Reading the text…"
 textCopied = "Text copied"
 noText = "No text found"
 noReader = "No text recognition language is installed"
 copyFailed = "Not copied"
 saveFailed = "Not saved"
-badFolder = "Write the folder as a full path"
+badFolder = "Not saved: the folder in the settings of Screenshot must be a full path"
 readFailed = "This picture cannot be read"
 changeFailed = "This picture cannot be changed"
 
 [banner]
 noPicture = "No picture on the clipboard"
 failed = "This picture cannot be pinned"
+
+[shot]
+pin = "Pin"
+beautify = "Beautify"
+gone = "The screenshot could not be found"
+notPinned = "The screenshot could not be pinned, please try again"
+notBeautified = "The screenshot could not be beautified, please try again"
 
 [save]
 folder = "Fuyu Screenshots"

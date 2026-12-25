@@ -1,10 +1,11 @@
 use crate::desk::Desk;
+use fuyu_contracts_capture::screenshots::{BAD_FOLDER, Take, Then};
+use fuyu_plugin::Failure;
 use fuyu_system_data::fs::KnownDirs;
 use fuyu_system_image::image::{Format, Output};
 use fuyu_system_image::ocr::Recognized;
 use fuyu_system_image::{Error, Source};
 use fuyu_system_input::clipboard::Data;
-use pins::save::stem;
 
 fn said(desk: &Desk) -> Vec<String> {
     desk.windows.said().into_iter().map(|say| say.text).collect()
@@ -21,46 +22,45 @@ fn copy_puts_the_file_on_the_clipboard() {
 }
 
 #[test]
-fn save_writes_where_the_settings_say() {
+fn save_goes_where_screenshots_go() {
     let desk = Desk::new();
+    let mut fake = desk.start();
+    desk.pin(&mut fake, "C:/a.png", None);
+    let runs = desk.image.runs().len();
+    desk.choose(&mut fake, "pin-1", "save");
+    assert_eq!(desk.shots.taken(), [Take { path: "pins/pin-1-0.png".to_owned(), then: Then::Save }]);
+    assert_eq!(desk.image.runs().len(), runs);
+    assert_eq!(said(&desk), ["已保存到 C:/Users/test/Pictures/shot.png"]);
+
+    desk.shots.set_failure(Some(Failure::new(BAD_FOLDER, "not a full path")));
+    desk.choose(&mut fake, "pin-1", "save");
+    assert_eq!(said(&desk).last().map(String::as_str), Some("没保存上：截图插件设置里的保存文件夹要写完整路径"));
+    desk.shots.set_failure(Some(Failure::new("io", "the disk is full")));
+    desk.choose(&mut fake, "pin-1", "save");
+    assert_eq!(said(&desk).last().map(String::as_str), Some("没保存上"));
+    assert_eq!(desk.image.runs().len(), runs);
+}
+
+#[test]
+fn save_writes_the_file_itself_while_the_screenshot_plugin_is_off() {
+    let desk = Desk::new();
+    desk.shots.set_failure(Some(Failure::new(Failure::NOT_READY, "off")));
     desk.fs.set_known(KnownDirs { pictures: Some("C:/Users/me/Pictures".to_owned()), ..KnownDirs::default() });
-    let mut fake = desk.fake().setting("saveFormat", "jpeg").start();
+    let mut fake = desk.start();
     desk.pin(&mut fake, "C:/a.png", None);
     desk.choose(&mut fake, "pin-1", "save");
 
     let run = desk.image.runs().pop().expect("run");
     assert_eq!(run.source, Source::Path("pins/pin-1-0.png".to_owned()));
-    assert_eq!((run.format, run.quality), (Some(Format::Jpeg), Some(90)));
+    assert_eq!(run.format, Some(Format::Png));
     let Output::File(path) = run.output else { panic!("a file") };
-    assert_eq!(path, "C:/Users/me/Pictures/浮屿截图/Fuyu_2027-01-15_16-00-00.jpg");
+    assert_eq!(path, "C:/Users/me/Pictures/浮屿截图/Fuyu_2027-01-15_16-00-00.png");
     assert_eq!(said(&desk), [format!("已保存到 {path}")]);
 
     desk.fs.put(&path, "taken");
     desk.choose(&mut fake, "pin-1", "save");
     let Output::File(second) = desk.image.runs().pop().expect("run").output else { panic!("a file") };
-    assert_eq!(second, "C:/Users/me/Pictures/浮屿截图/Fuyu_2027-01-15_16-00-00_2.jpg");
-}
-
-#[test]
-fn save_refuses_a_folder_that_is_not_a_full_path() {
-    let desk = Desk::new();
-    let mut fake = desk.fake().setting("saveFolder", "shots").start();
-    desk.pin(&mut fake, "C:/a.png", None);
-    let runs = desk.image.runs().len();
-    desk.choose(&mut fake, "pin-1", "save");
-    assert_eq!(desk.image.runs().len(), runs);
-    assert_eq!(said(&desk), ["保存位置要写完整路径"]);
-}
-
-#[test]
-fn file_names_are_cleaned() {
-    let at = 1_800_000_000_000;
-    assert_eq!(stem("", at), "Fuyu_2027-01-15_08-00-00");
-    assert_eq!(stem("  a/b:c*? {app} __ {title} ", at), "abc");
-    assert_eq!(stem("...", at), "Fuyu_2027-01-15_08-00-00");
-    assert_eq!(stem("CON", at), "CON_");
-    assert_eq!(stem("com1.final", at), "com1.final_");
-    assert_eq!(stem(&"x".repeat(300), at).len(), 120);
+    assert_eq!(second, "C:/Users/me/Pictures/浮屿截图/Fuyu_2027-01-15_16-00-00_2.png");
 }
 
 #[test]

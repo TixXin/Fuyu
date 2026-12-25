@@ -17,7 +17,7 @@ fn actual(zoom: f32) -> bool {
     (zoom - 1.0).abs() < 1e-3
 }
 
-fn removal(file: String) -> Remove {
+pub(crate) fn removal(file: String) -> Remove {
     Remove { path: file, recursive: false, permanent: true }
 }
 

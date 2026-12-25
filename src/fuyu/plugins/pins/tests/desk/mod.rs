@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use std::sync::Arc;
 
 use fuyu_plugin::api::{Contract, Inbound, raw};
@@ -12,7 +14,10 @@ use fuyu_system_input::clipboard::{ClipboardV1, FakeClipboard};
 use pins::Pins;
 use serde_json::{Value, json};
 
+use fuyu_contracts_capture::actions::{FakeScreenshotActions, ScreenshotActionsV1};
 use fuyu_contracts_capture::pins::PinsV1;
+use fuyu_contracts_capture::screenshots::{FakeScreenshots, ScreenshotsV1};
+use fuyu_system_capture::screen::{FakeScreen, ScreenV1};
 
 pub const PICTURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
@@ -26,6 +31,9 @@ pub struct Desk {
     pub clipboard: Arc<FakeClipboard>,
     pub fs: Arc<FakeFs>,
     pub blob: Arc<FakeBlob>,
+    pub screen: Arc<FakeScreen>,
+    pub buttons: Arc<FakeScreenshotActions>,
+    pub shots: Arc<FakeScreenshots>,
 }
 
 impl Desk {
@@ -42,6 +50,9 @@ impl Desk {
             .serve::<ClipboardV1>(self.clipboard.clone())
             .serve::<FsV1>(self.fs.clone())
             .serve::<BlobV1>(self.blob.clone())
+            .serve::<ScreenV1>(self.screen.clone())
+            .serve::<ScreenshotActionsV1>(self.buttons.clone())
+            .serve::<ScreenshotsV1>(self.shots.clone())
     }
 
     pub fn start(&self) -> Fake<Pins> {

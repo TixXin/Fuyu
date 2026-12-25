@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use fuyu_contracts_capture::screenshots::{BAD_FOLDER, ScreenshotsV1, Take, Then};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Failure};
 use fuyu_system_capture::pin_window::{Annotate, PinWindowV1, PinWindows, Say, Update};
@@ -11,18 +12,10 @@ use fuyu_system_input::clipboard::{ClipboardV1, Content, Data, Write};
 
 use crate::menu::Command;
 use crate::picture::{Change, Style};
-use crate::{Act, Made, Pins, intake, save, window_id};
+use crate::{Act, Made, Pins, full, intake, save, window_id};
 
 async fn tell(windows: Arc<dyn PinWindows>, id: String, text: String) -> Result<(), Failure> {
     windows.say(Caller::default(), Say { id, text }).await
-}
-
-fn full(data_dir: &str, file: &str) -> String {
-    if data_dir.is_empty() {
-        file.to_owned()
-    } else {
-        format!("{}/{file}", data_dir.trim_end_matches(['/', '\\']))
-    }
 }
 
 impl Pins {
@@ -83,22 +76,23 @@ impl Pins {
     }
 
     fn save(&mut self, n: u64, at: usize, cx: &mut Cx<Act>) {
-        let wanted = save::Wanted {
-            folder: cx.setting("saveFolder"),
-            folder_name: cx.tf("save.folder", &[]),
-            format: cx.setting("saveFormat"),
-            template: cx.setting("fileName"),
-            local_ms: cx.local_ms(),
-        };
         let source = self.picture(at);
+        let take = Take { path: full(cx.data_dir(), &source), then: Then::Save };
+        let own = save::Own { source, folder_name: cx.tf("save.folder", &[]), local_ms: cx.local_ms() };
+        let screenshots = cx.service::<ScreenshotsV1>();
         let (fs, image, windows) = (cx.service::<FsV1>(), cx.service::<ImageV1>(), cx.service::<PinWindowV1>());
-        let saved = cx.tf("say.saved", &[]);
+        let (saved, saved_to) = (cx.tf("say.savedShort", &[]), cx.tf("say.saved", &[]));
         let (failed, bad_folder) = (cx.tf("say.saveFailed", &[]), cx.tf("say.badFolder", &[]));
         cx.send(async move {
-            let result = save::save(fs, image, source, wanted).await;
+            let result = match screenshots.take(Caller::default(), take).await {
+                Ok(taken) => Ok(taken.path),
+                Err(failure) if failure.is(Failure::NOT_READY) => save::save(&*fs, &*image, own).await.map(Some),
+                Err(failure) => Err(failure),
+            };
             let text = match &result {
-                Ok(path) => saved.replace("{path}", path),
-                Err(failure) if failure.code == save::BAD_FOLDER => bad_folder,
+                Ok(Some(path)) => saved_to.replace("{path}", path),
+                Ok(None) => saved,
+                Err(failure) if failure.is(BAD_FOLDER) => bad_folder,
                 Err(_) => failed,
             };
             tell(windows, window_id(n), text).await?;
