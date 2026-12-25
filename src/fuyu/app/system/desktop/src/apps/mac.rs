@@ -1,16 +1,9 @@
 use std::ffi::{c_int, c_void};
 
+pub(crate) use app_system_base::front::process as front_process;
 use fuyu_system_desktop::apps::App;
-use objc2::{
-    msg_send,
-    rc::{Retained, autoreleasepool},
-    runtime::{AnyClass, AnyObject},
-};
 
 use super::{Programs, app_at};
-
-#[link(name = "AppKit", kind = "framework")]
-unsafe extern "C" {}
 
 unsafe extern "C" {
     fn proc_pidpath(process: c_int, buffer: *mut c_void, size: u32) -> c_int;
@@ -61,30 +54,6 @@ fn bundle_path(path: &str) -> &str {
         start = at + 5;
     }
     path
-}
-
-pub(crate) fn front_process() -> Option<c_int> {
-    autoreleasepool(|_| {
-        let workspace_cls = AnyClass::get(c"NSWorkspace")?;
-        let workspace: Option<Retained<AnyObject>> =
-            unsafe { msg_send![workspace_cls, sharedWorkspace] };
-        let workspace = workspace?;
-        let running: Option<Retained<AnyObject>> =
-            unsafe { msg_send![&*workspace, runningApplications] };
-        let running = running?;
-        let count: usize = unsafe { msg_send![&*running, count] };
-        for index in 0..count {
-            let app: Option<Retained<AnyObject>> =
-                unsafe { msg_send![&*running, objectAtIndex: index] };
-            let Some(app) = app else { continue };
-            let active: bool = unsafe { msg_send![&*app, isActive] };
-            if active {
-                let pid: c_int = unsafe { msg_send![&*app, processIdentifier] };
-                return Some(pid);
-            }
-        }
-        None
-    })
 }
 
 #[cfg(test)]
