@@ -14,6 +14,7 @@ use tempfile::TempDir;
 use super::{Keys, provide};
 use crate::old::Install;
 use crate::tests::sqlite_store;
+use crate::weblocal::storage::OLD_ORIGIN;
 
 const SPACE: &str = "test.old.";
 const CALENDAR: &str = "@fuyu/calendar";
@@ -58,7 +59,7 @@ impl Computer {
 
     fn web(&self, pairs: &[(&str, &str)]) {
         fs::create_dir_all(self.at("webview/Default")).unwrap();
-        sqlite_store(&self.at("webview/Default/LocalStorage"), pairs);
+        sqlite_store(&self.at("webview/Default/LocalStorage"), OLD_ORIGIN, pairs);
     }
 
     fn settings(&self, folder: &str, pairs: &[(&str, &str)]) {

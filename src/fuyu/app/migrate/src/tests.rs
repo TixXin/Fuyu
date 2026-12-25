@@ -20,7 +20,7 @@ fn write(path: &Path, text: &str) {
     fs::write(path, text).unwrap();
 }
 
-pub(crate) fn sqlite_store(file: &Path, pairs: &[(&str, &str)]) {
+pub(crate) fn sqlite_store(file: &Path, origin: &str, pairs: &[(&str, &str)]) {
     let connection = rusqlite::Connection::open(file).unwrap();
     connection
         .execute_batch(
@@ -30,7 +30,7 @@ pub(crate) fn sqlite_store(file: &Path, pairs: &[(&str, &str)]) {
              create table map_entries(map_id integer, key blob, value blob, value_compression_type integer);",
         )
         .unwrap();
-    let origin = format!("{WINDOWS_ORIGIN}/").into_bytes();
+    let origin = format!("{origin}/").into_bytes();
     connection.execute("insert into maps(row_id, storage_key) values(1, ?1)", [origin]).unwrap();
     let text = |text: &str| [&[1u8][..], text.as_bytes()].concat();
     for (key, value) in pairs {
@@ -116,7 +116,7 @@ fn two_stores_are_not_guessed_between() {
 fn the_install_snapshot_wins_only_while_it_is_the_newest_state() {
     let home = tempfile::tempdir().unwrap();
     let store = home.path().join("LocalStorage");
-    sqlite_store(&store, &[("fuyu-locale", "zh-CN"), ("fuyu-position-reset", "1")]);
+    sqlite_store(&store, WINDOWS_ORIGIN, &[("fuyu-locale", "zh-CN"), ("fuyu-position-reset", "1")]);
     let stores = Stores { leveldb: None, sqlite: Some(store) };
     let read = |home: &Path| found(source::read_old(home, &stores, WINDOWS_ORIGIN, "0.5.0"));
     assert_eq!(read(home.path()), (map(&[("fuyu-locale", "zh-CN")]), From::Store));
