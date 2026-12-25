@@ -17,7 +17,7 @@ use crate::conversation::{instructed, turns};
 use crate::keys;
 use crate::prompts;
 use crate::providers::{PROVIDERS, Provider, find};
-use crate::redact::clip;
+use crate::redact::reason;
 use crate::registry::{Refusal, Registry, Stage};
 use crate::talk::{Host, Wait, once, stream, target};
 use crate::trouble::{Trouble, Words};
@@ -237,7 +237,7 @@ impl Desk {
             Some(text) if !text.is_empty() => Ok(text),
             Some(_) => Err(self.words.failure(&Trouble::new(codes::NO_RESULT), name)),
             None => {
-                let said = clip(answer.problem.unwrap_or_default().trim());
+                let said = reason(answer.problem.unwrap_or_default().trim(), None);
                 Err(self.words.failure(&Trouble { said, ..Trouble::new(codes::ENGINE_FAILED) }, name))
             }
         }

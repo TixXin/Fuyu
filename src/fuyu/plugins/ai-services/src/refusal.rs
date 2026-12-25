@@ -38,6 +38,7 @@ const BUSY: [&str; 4] = ["rate_limit", "rate limit", "insufficient_quota", "too 
 const DOWN: [&str; 4] = ["overloaded", "server_error", "internal server error", "service unavailable"];
 
 pub fn refused(status: u16, body: &str) -> Trouble {
+    let body = body.trim_start_matches('\u{feff}');
     let answer = serde_json::from_str(body).unwrap_or_else(|_| {
         let plain = body.trim();
         if plain.starts_with(['<', '{', '[']) { Value::Null } else { Value::from(plain) }

@@ -211,6 +211,41 @@ fn a_reason_is_short_and_carries_no_key() {
 }
 
 #[test]
+fn a_key_is_found_in_every_spelling_it_is_sent_back_in() {
+    let shown = |text: &str| reason(text, Some("c4b2F0a1-9d3e-4a5b6c"));
+    assert_eq!(shown("no C4B2f0A1-9D3E-4A5B6C here"), "no *** here");
+    assert_eq!(shown("no C4B2F0...5b6c here"), "no *** here");
+    assert_eq!(
+        shown("sent Authorization: Token zzz and more"),
+        "sent Authorization: Token *** and more"
+    );
+    assert_eq!(shown("alt=sse&key=zzz&n=1"), "alt=sse&key=***&n=1");
+    assert_eq!(
+        shown("header:x-goog-api-key=zzz"),
+        "header:x-goog-api-key=***"
+    );
+    assert_eq!(
+        shown(r#"{"api_key":"zz,yy \" xx","accessToken": "zzz","n":1}"#),
+        r#"{"api_key":"***","accessToken": "***","n":1}"#
+    );
+    assert_eq!(
+        shown(r#"{"key":"","model":"m"}"#),
+        r#"{"key":"","model":"m"}"#
+    );
+    assert_eq!(shown("password: 'zz yy"), "password: '***");
+    assert_eq!(shown("key eyJhbGciOiJI.zzz"), "key ***");
+    let long = "&".repeat(200_000);
+    assert_eq!(shown(&long).chars().count(), 201);
+}
+
+#[test]
+fn a_page_behind_a_mark_of_its_encoding_is_not_read_out() {
+    let shown = refused(502, "\u{feff}<html>no</html>");
+    assert_eq!(shown.raw, "");
+    assert_eq!(refused(400, "\u{feff}{\"error\":\"no\"}").raw, "no");
+}
+
+#[test]
 fn listed_models_are_sorted_and_bounded() {
     let openai = json!({ "data": [
         { "id": "gpt-4o-mini" }, { "id": "  deepseek-chat  " }, { "id": "deepseek-chat" }, { "id": "" },

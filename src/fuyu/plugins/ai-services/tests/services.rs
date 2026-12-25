@@ -292,6 +292,23 @@ fn an_added_engine_translates_and_only_its_plugin_reads_the_text() {
     assert_eq!(work(&mut world, None, Some("没有这个词"))["work"]["direction"], json!("ja-zh"));
     let failure = world.result(id).unwrap().unwrap_err();
     assert_eq!((failure.code.as_str(), failure.message.as_str()), ("translation.engineFailed", "离线词典 没能翻译。对方说：没有这个词"));
+
+    let id = world.begin(
+        "@fuyu/translation",
+        TRANSLATOR,
+        "translate",
+        &translate("词", "ja-zh"),
+    );
+    work(
+        &mut world,
+        None,
+        Some("401 for sk-marked123456 at https://me:marked@a.example/x?key=marked"),
+    );
+    let failure = world.result(id).unwrap().unwrap_err();
+    assert_eq!(
+        failure.message,
+        "离线词典 没能翻译。对方说：401 for *** at https://***@a.example/x"
+    );
 }
 
 #[test]
