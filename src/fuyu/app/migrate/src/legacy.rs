@@ -22,14 +22,55 @@ use crate::{scrub, settings, weblocal};
 #[cfg(test)]
 mod tests;
 
+#[derive(Clone, Copy)]
+struct Named<'a> {
+    from: &'a str,
+    to: &'a str,
+    with: Option<(&'a str, &'a str)>,
+}
+
+impl<'a> Named<'a> {
+    const fn same(name: &'a str) -> Self {
+        Self { from: name, to: name, with: None }
+    }
+
+    const fn rename(from: &'a str, to: &'a str) -> Self {
+        Self { from, to, with: None }
+    }
+
+    const fn with(name: &'a str, companion: &'a str) -> Self {
+        Self { from: name, to: name, with: Some((companion, companion)) }
+    }
+}
+
+enum Source {
+    Listed(&'static str),
+    Fixed(&'static [Named<'static>]),
+}
+
 struct Adoptable {
     plugin: &'static str,
     service: &'static str,
-    list: &'static str,
+    source: Source,
 }
 
-const ADOPTABLE: [Adoptable; 1] =
-    [Adoptable { plugin: "@fuyu/calendar", service: "calendar", list: "calendar-sources.json" }];
+const AI_SECRETS: [Named<'static>; 7] = [
+    Named::same("deepseek"),
+    Named::same("volcengine"),
+    Named::same("dashscope"),
+    Named::same("moonshot"),
+    Named::same("siliconflow"),
+    Named::same("openai"),
+    Named::with("custom", "custom-key-origins"),
+];
+
+const LYRICS_SECRETS: [Named<'static>; 1] = [Named::rename("media-user-token", "apple-music-token")];
+
+const ADOPTABLE: [Adoptable; 3] = [
+    Adoptable { plugin: "@fuyu/calendar", service: "calendar", source: Source::Listed("calendar-sources.json") },
+    Adoptable { plugin: "@fuyu/ai-services", service: "translation", source: Source::Fixed(&AI_SECRETS) },
+    Adoptable { plugin: "@fuyu/lyrics", service: "apple-music", source: Source::Fixed(&LYRICS_SECRETS) },
+];
 
 pub struct Keys {
     pub old: Arc<dyn Vault>,
@@ -164,9 +205,26 @@ impl Desk {
 
     fn adopt(&self, plugin: &str) -> Result<Vec<String>, Failure> {
         let Some(wanted) = ADOPTABLE.iter().find(|wanted| wanted.plugin == plugin) else { return Ok(Vec::new()) };
-        let Some(home) = self.install.home() else { return Ok(Vec::new()) };
-        let names = listed(&home.join(wanted.list))?;
-        if names.is_empty() {
+        let home = self.install.home();
+        if home.is_none() && self.install.self_contained() {
+            return Ok(Vec::new());
+        }
+        let owned: Vec<String>;
+        let entries: Vec<Named<'_>> = match wanted.source {
+            Source::Listed(list) => {
+                let Some(home) = home else { return Ok(Vec::new()) };
+                owned = listed(&home.join(list))?;
+                owned.iter().map(|name| Named::same(name)).collect()
+            }
+            Source::Fixed(fixed) => {
+                let stores = self.install.stores();
+                if self.keys.is_none() && home.is_none() && stores.leveldb.is_none() && stores.sqlite.is_none() {
+                    return Ok(Vec::new());
+                }
+                fixed.to_vec()
+            }
+        };
+        if entries.is_empty() {
             return Ok(Vec::new());
         }
         let keys = self.keys.as_ref().ok_or_else(|| Error::failed("the credential store is not available"))?;
@@ -174,13 +232,14 @@ impl Desk {
         let _turn = self.moving.lock().unwrap_or_else(PoisonError::into_inner);
         let mut moved = Vec::new();
         let mut failed = Vec::new();
-        for name in names {
-            match move_one(keys, plugin, &old, &name) {
-                Ok(true) => {
-                    self.trail.note(plugin, Did::OtherSecret, &format!("{old}/{name}"));
-                    moved.push(name);
+        for entry in entries {
+            match move_one(keys, plugin, &old, entry) {
+                Ok(done) => {
+                    for (from, to) in done {
+                        self.trail.note(plugin, Did::OtherSecret, &format!("{old}/{from}"));
+                        moved.push(to.to_owned());
+                    }
                 }
-                Ok(false) => {}
                 Err(error) => failed.push(error.code),
             }
         }
@@ -194,15 +253,42 @@ impl Desk {
     }
 }
 
-fn move_one(keys: &Keys, plugin: &str, old: &str, name: &str) -> Result<bool, Error> {
+fn exists_in_new(keys: &Keys, plugin: &str, name: &str) -> Result<bool, Error> {
     match keys.new.get(plugin, None, name) {
-        Ok(_) => return Ok(false),
-        Err(error) if error.code != Code::NotFound => return Err(error),
-        Err(_) => {}
+        Ok(_) => Ok(true),
+        Err(error) if error.code == Code::NotFound => Ok(false),
+        Err(error) => Err(error),
     }
-    let Some(value) = keys.old.read(old, name)? else { return Ok(false) };
-    keys.new.set(plugin, name, &value)?;
-    Ok(true)
+}
+
+fn read_old<'a>(keys: &Keys, old: &str, name: &'a str) -> Result<Option<(&'a str, String)>, Error> {
+    Ok(keys.old.read(old, name)?.filter(|value| !value.is_empty()).map(|value| (name, value)))
+}
+
+fn move_one<'a>(keys: &Keys, plugin: &str, old: &str, entry: Named<'a>) -> Result<Vec<(&'a str, &'a str)>, Error> {
+    if exists_in_new(keys, plugin, entry.to)? {
+        return Ok(Vec::new());
+    }
+    if let Some((_, comp_to)) = entry.with
+        && exists_in_new(keys, plugin, comp_to)?
+    {
+        return Ok(Vec::new());
+    }
+    let Some((_, value)) = read_old(keys, old, entry.from)? else { return Ok(Vec::new()) };
+    let companion = match entry.with {
+        None => None,
+        Some((comp_from, comp_to)) => read_old(keys, old, comp_from)?.map(|(_, value)| (comp_from, comp_to, value)),
+    };
+    keys.new.set(plugin, entry.to, &value)?;
+    let mut done = vec![(entry.from, entry.to)];
+    if let Some((comp_from, comp_to, comp_value)) = companion {
+        if let Err(error) = keys.new.set(plugin, comp_to, &comp_value) {
+            let _ = keys.new.remove(plugin, entry.to);
+            return Err(error);
+        }
+        done.push((comp_from, comp_to));
+    }
+    Ok(done)
 }
 
 fn listed(file: &Path) -> Result<Vec<String>, Failure> {

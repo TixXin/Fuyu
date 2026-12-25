@@ -18,6 +18,8 @@ use crate::weblocal::storage::OLD_ORIGIN;
 
 const SPACE: &str = "test.old.";
 const CALENDAR: &str = "@fuyu/calendar";
+const AI_SERVICES: &str = "@fuyu/ai-services";
+const LYRICS: &str = "@fuyu/lyrics";
 
 struct NeverUp;
 
@@ -226,6 +228,8 @@ async fn a_clean_computer_answers_with_nothing() {
     let settings = legacy.settings(caller(CALENDAR), Wanted::default()).await.unwrap();
     assert!(settings.complete && settings.values.is_empty());
     assert!(legacy.adopt_secrets(caller(CALENDAR), ()).await.unwrap().is_empty());
+    assert!(legacy.adopt_secrets(caller(AI_SERVICES), ()).await.unwrap().is_empty());
+    assert!(legacy.adopt_secrets(caller(LYRICS), ()).await.unwrap().is_empty());
 }
 
 struct Locked(Arc<MemoryVault>);
@@ -315,4 +319,236 @@ async fn a_secret_that_cannot_be_read_fails_the_call_but_keeps_the_rest() {
     assert_eq!(new.get(CALENDAR, None, "cal-1").unwrap(), "a");
     computer.write("me/.fuyu/calendar-sources.json", "{");
     assert_eq!(legacy.adopt_secrets(caller(CALENDAR), ()).await.unwrap_err().code, "damaged");
+}
+
+struct SelectiveVault {
+    inner: Arc<MemoryVault>,
+    locked: std::sync::Mutex<BTreeSet<String>>,
+}
+
+impl SelectiveVault {
+    fn new(inner: Arc<MemoryVault>, locked: &[&str]) -> Arc<Self> {
+        Arc::new(Self {
+            inner,
+            locked: std::sync::Mutex::new(locked.iter().map(|name| (*name).to_owned()).collect()),
+        })
+    }
+
+    fn unlock_all(&self) {
+        self.locked.lock().unwrap().clear();
+    }
+}
+
+impl Vault for SelectiveVault {
+    fn room(&self) -> usize {
+        self.inner.room()
+    }
+
+    fn read(&self, service: &str, account: &str) -> Result<Option<String>> {
+        if self.locked.lock().unwrap().contains(account) {
+            let value = self.inner.read(service, account)?.unwrap_or_default();
+            return Err(Error::os_permission("keychain", format!("refused {value}")));
+        }
+        self.inner.read(service, account)
+    }
+
+    fn write(&self, _: &str, _: &str, _: &str) -> Result<()> {
+        panic!("the old store is only read")
+    }
+
+    fn delete(&self, _: &str, _: &str) -> Result<()> {
+        panic!("the old store is only read")
+    }
+
+    fn accounts(&self, service: &str) -> Result<Option<Vec<String>>> {
+        self.inner.accounts(service)
+    }
+}
+
+fn selective_keys(computer: &Computer, vault: Arc<SelectiveVault>) -> (Keys, Secrets) {
+    let new = Secrets::new(Arc::new(MemoryVault::default()), &computer.at("new/secrets"), "test.new.", Arc::new(|_| {}));
+    (Keys { old: vault, new: new.clone(), space: SPACE.into() }, new)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn fixed_secrets_belong_only_to_their_own_plugin_and_rename_where_needed() {
+    let computer = Computer::new();
+    let old = Arc::new(MemoryVault::default());
+    let translation = format!("{SPACE}translation");
+    let apple = format!("{SPACE}apple-music");
+    let bark = format!("{SPACE}bark");
+    let ai_pairs = [
+        ("deepseek", "FAKE-SECRET-DEEPSEEK"),
+        ("volcengine", "FAKE-SECRET-VOLC"),
+        ("dashscope", "FAKE-SECRET-DASH"),
+        ("moonshot", "FAKE-SECRET-KIMI"),
+        ("siliconflow", "FAKE-SECRET-SF"),
+        ("openai", "FAKE-SECRET-OA"),
+        ("custom", "FAKE-SECRET-CUSTOM"),
+        ("custom-key-origins", r#"["https://secret-relay.example"]"#),
+    ];
+    for (name, value) in ai_pairs {
+        old.write(&translation, name, value).unwrap();
+    }
+    old.write(&translation, "custom-address", "https://secret-relay.example/v1").unwrap();
+    old.write(&translation, "unlisted-provider", "FAKE-SECRET-UNLISTED").unwrap();
+    old.write(&apple, "media-user-token", "FAKE-SECRET-APPLE-TOKEN").unwrap();
+    old.write(&apple, "other-token", "FAKE-SECRET-OTHER").unwrap();
+    old.write(&bark, "device-key", "FAKE-SECRET-BARK").unwrap();
+    let before_count = old.entries().len();
+
+    let vault = SelectiveVault::new(Arc::clone(&old), &[]);
+    let (keys, new) = selective_keys(&computer, vault);
+    let kernel = computer.kernel();
+    provide(&kernel, computer.install(), Some(keys)).unwrap();
+    let legacy = kernel.service::<LegacyV1>();
+
+    for stranger in ["@fuyu/translation", "@fuyu/mail", "@someone/else"] {
+        assert!(legacy.adopt_secrets(caller(stranger), ()).await.unwrap().is_empty(), "{stranger}");
+        assert!(new.list(stranger, None).unwrap().is_empty(), "{stranger}");
+    }
+    assert!(legacy.adopt_secrets(Caller::default(), ()).await.unwrap().is_empty());
+
+    let moved_ai = legacy.adopt_secrets(caller(AI_SERVICES), ()).await.unwrap();
+    assert_eq!(
+        moved_ai,
+        ["deepseek", "volcengine", "dashscope", "moonshot", "siliconflow", "openai", "custom", "custom-key-origins"]
+    );
+    for (name, value) in ai_pairs {
+        assert_eq!(new.get(AI_SERVICES, None, name).unwrap(), value, "{name}");
+    }
+    assert!(new.get(AI_SERVICES, None, "custom-address").is_err());
+    assert!(new.get(AI_SERVICES, None, "unlisted-provider").is_err());
+    assert!(new.get(AI_SERVICES, None, "apple-music-token").is_err());
+    assert!(new.list(LYRICS, None).unwrap().is_empty());
+
+    let moved_lyrics = legacy.adopt_secrets(caller(LYRICS), ()).await.unwrap();
+    assert_eq!(moved_lyrics, ["apple-music-token"]);
+    assert_eq!(new.get(LYRICS, None, "apple-music-token").unwrap(), "FAKE-SECRET-APPLE-TOKEN");
+    assert!(new.get(LYRICS, None, "media-user-token").is_err());
+    assert_eq!(new.list(LYRICS, None).unwrap(), ["apple-music-token"]);
+
+    assert!(legacy.adopt_secrets(caller(AI_SERVICES), ()).await.unwrap().is_empty());
+    assert!(legacy.adopt_secrets(caller(LYRICS), ()).await.unwrap().is_empty());
+    assert_eq!(old.entries().len(), before_count);
+
+    let secrets_markers = [
+        "FAKE-SECRET-DEEPSEEK",
+        "FAKE-SECRET-VOLC",
+        "FAKE-SECRET-DASH",
+        "FAKE-SECRET-KIMI",
+        "FAKE-SECRET-SF",
+        "FAKE-SECRET-OA",
+        "FAKE-SECRET-CUSTOM",
+        "FAKE-SECRET-APPLE-TOKEN",
+        "secret-relay.example",
+    ];
+    let ai_trail: Vec<String> = kernel.trail().of(AI_SERVICES).into_iter().map(|trace| trace.what).collect();
+    let lyrics_trail: Vec<String> = kernel.trail().of(LYRICS).into_iter().map(|trace| trace.what).collect();
+    assert_eq!(ai_trail.len(), 8);
+    assert_eq!(lyrics_trail, [format!("{apple}/media-user-token")]);
+    for marker in secrets_markers {
+        assert!(!moved_ai.join(" ").contains(marker), "{marker}");
+        assert!(!moved_lyrics.join(" ").contains(marker), "{marker}");
+        assert!(ai_trail.iter().chain(&lyrics_trail).all(|what| !what.contains(marker)), "{marker}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn custom_key_origins_never_moves_without_custom() {
+    let translation = format!("{SPACE}translation");
+
+    let computer = Computer::new();
+    let old = Arc::new(MemoryVault::default());
+    old.write(&translation, "custom-key-origins", r#"["https://one.example"]"#).unwrap();
+    let (keys, new) = selective_keys(&computer, SelectiveVault::new(old, &[]));
+    let kernel = computer.kernel();
+    provide(&kernel, computer.install(), Some(keys)).unwrap();
+    let legacy = kernel.service::<LegacyV1>();
+    assert!(legacy.adopt_secrets(caller(AI_SERVICES), ()).await.unwrap().is_empty());
+    assert!(new.list(AI_SERVICES, None).unwrap().is_empty());
+
+    let computer = Computer::new();
+    let old = Arc::new(MemoryVault::default());
+    old.write(&translation, "custom", "FAKE-OLD-CUSTOM").unwrap();
+    old.write(&translation, "custom-key-origins", r#"["https://old.example"]"#).unwrap();
+    let (keys, new) = selective_keys(&computer, SelectiveVault::new(old, &[]));
+    new.set(AI_SERVICES, "custom", "FAKE-NEW-CUSTOM").unwrap();
+    let kernel = computer.kernel();
+    provide(&kernel, computer.install(), Some(keys)).unwrap();
+    let legacy = kernel.service::<LegacyV1>();
+    assert!(legacy.adopt_secrets(caller(AI_SERVICES), ()).await.unwrap().is_empty());
+    assert_eq!(new.get(AI_SERVICES, None, "custom").unwrap(), "FAKE-NEW-CUSTOM");
+    assert!(new.get(AI_SERVICES, None, "custom-key-origins").is_err());
+
+    for locked_name in ["custom", "custom-key-origins"] {
+        let computer = Computer::new();
+        let old = Arc::new(MemoryVault::default());
+        old.write(&translation, "custom", "FAKE-LOCKED-CUSTOM").unwrap();
+        old.write(&translation, "custom-key-origins", r#"["https://locked.example"]"#).unwrap();
+        let vault = SelectiveVault::new(old, &[locked_name]);
+        let (keys, new) = selective_keys(&computer, Arc::clone(&vault));
+        let kernel = computer.kernel();
+        provide(&kernel, computer.install(), Some(keys)).unwrap();
+        let legacy = kernel.service::<LegacyV1>();
+        let err = legacy.adopt_secrets(caller(AI_SERVICES), ()).await.unwrap_err();
+        assert_eq!(err.code, "os-permission", "{locked_name}");
+        assert!(!err.message.contains("FAKE-LOCKED-CUSTOM") && !err.message.contains("locked.example"));
+        assert!(new.list(AI_SERVICES, None).unwrap().is_empty(), "{locked_name}");
+
+        vault.unlock_all();
+        assert_eq!(legacy.adopt_secrets(caller(AI_SERVICES), ()).await.unwrap(), ["custom", "custom-key-origins"]);
+        assert_eq!(new.get(AI_SERVICES, None, "custom").unwrap(), "FAKE-LOCKED-CUSTOM");
+        assert_eq!(new.get(AI_SERVICES, None, "custom-key-origins").unwrap(), r#"["https://locked.example"]"#);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn existing_secrets_stay_and_a_half_failed_move_finishes_on_retry_without_leaking_values() {
+    let computer = Computer::new();
+    let old = Arc::new(MemoryVault::default());
+    let translation = format!("{SPACE}translation");
+    let apple = format!("{SPACE}apple-music");
+    old.write(&translation, "deepseek", "FAKE-VAL-DS").unwrap();
+    old.write(&translation, "siliconflow", "FAKE-VAL-SF").unwrap();
+    old.write(&translation, "openai", "FAKE-VAL-OA").unwrap();
+    old.write(&translation, "moonshot", "FAKE-VAL-KIMI").unwrap();
+    old.write(&translation, "custom", "FAKE-VAL-CUSTOM").unwrap();
+    old.write(&translation, "custom-key-origins", r#"["https://secret-origin.example"]"#).unwrap();
+    old.write(&apple, "media-user-token", "FAKE-VAL-APPLE").unwrap();
+
+    let vault = SelectiveVault::new(old, &["moonshot", "custom"]);
+    let (keys, new) = selective_keys(&computer, Arc::clone(&vault));
+    new.set(AI_SERVICES, "openai", "MINE-OA").unwrap();
+    new.set(LYRICS, "apple-music-token", "MINE-APPLE").unwrap();
+
+    let kernel = computer.kernel();
+    provide(&kernel, computer.install(), Some(keys)).unwrap();
+    let legacy = kernel.service::<LegacyV1>();
+
+    assert!(legacy.adopt_secrets(caller(LYRICS), ()).await.unwrap().is_empty());
+    assert_eq!(new.get(LYRICS, None, "apple-music-token").unwrap(), "MINE-APPLE");
+
+    let failure = legacy.adopt_secrets(caller(AI_SERVICES), ()).await.unwrap_err();
+    assert_eq!(failure.code, "os-permission");
+    for secret in ["FAKE-VAL-DS", "FAKE-VAL-SF", "FAKE-VAL-OA", "FAKE-VAL-KIMI", "FAKE-VAL-CUSTOM", "MINE-OA", "secret-origin.example"] {
+        assert!(!failure.message.contains(secret) && !failure.code.contains(secret), "{secret}: {failure:?}");
+    }
+    assert_eq!(new.get(AI_SERVICES, None, "deepseek").unwrap(), "FAKE-VAL-DS");
+    assert_eq!(new.get(AI_SERVICES, None, "siliconflow").unwrap(), "FAKE-VAL-SF");
+    assert_eq!(new.get(AI_SERVICES, None, "openai").unwrap(), "MINE-OA");
+    assert!(new.get(AI_SERVICES, None, "moonshot").is_err());
+    assert!(new.get(AI_SERVICES, None, "custom").is_err());
+    assert!(new.get(AI_SERVICES, None, "custom-key-origins").is_err());
+
+    vault.unlock_all();
+    let rest = legacy.adopt_secrets(caller(AI_SERVICES), ()).await.unwrap();
+    assert_eq!(rest, ["moonshot", "custom", "custom-key-origins"]);
+    assert_eq!(new.get(AI_SERVICES, None, "deepseek").unwrap(), "FAKE-VAL-DS");
+    assert_eq!(new.get(AI_SERVICES, None, "siliconflow").unwrap(), "FAKE-VAL-SF");
+    assert_eq!(new.get(AI_SERVICES, None, "openai").unwrap(), "MINE-OA");
+    assert_eq!(new.get(AI_SERVICES, None, "moonshot").unwrap(), "FAKE-VAL-KIMI");
+    assert_eq!(new.get(AI_SERVICES, None, "custom").unwrap(), "FAKE-VAL-CUSTOM");
+    assert_eq!(new.get(AI_SERVICES, None, "custom-key-origins").unwrap(), r#"["https://secret-origin.example"]"#);
+    assert!(legacy.adopt_secrets(caller(AI_SERVICES), ()).await.unwrap().is_empty());
 }
