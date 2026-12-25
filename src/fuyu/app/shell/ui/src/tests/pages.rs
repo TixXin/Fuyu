@@ -67,6 +67,22 @@ fn arrows_stay_in_a_filled_text_box_and_leave_an_empty_one(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn keys_still_arrive_after_leaving_a_page_that_held_the_focus(cx: &mut TestAppContext) {
+    let mut bench = opened(cx);
+    let pages = vec![page("a"), page("box"), page("c")];
+    bench.ask(|island, window, cx| {
+        island.set_pages(pages, cx);
+        island.go("box", window, cx);
+    });
+    bench.wait(1_000);
+    for (key, page) in [("ctrl-tab", "c"), ("ctrl-tab", "a"), ("ctrl-tab", "box"), ("ctrl-shift-tab", "a"), ("alt-3", "c")] {
+        bench.keys(key);
+        bench.wait(1_000);
+        assert_eq!(bench.active().as_deref(), Some(page), "{key} to {page}");
+    }
+}
+
+#[gpui::test]
 fn the_host_hears_which_page_is_on_screen(cx: &mut TestAppContext) {
     let mut bench = opened(cx);
     let last = |key: &'static str| Deed::LastPage { key: key.into() };
