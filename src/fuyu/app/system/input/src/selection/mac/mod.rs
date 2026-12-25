@@ -6,13 +6,13 @@ use std::{
     time::Duration,
 };
 
-use app_system_base::front;
+use app_system_base::{apps, front};
 use objc2::{
     msg_send,
     rc::{Retained, autoreleasepool},
     runtime::{AnyClass, AnyObject},
 };
-use objc2_app_kit::NSPasteboard;
+use objc2_app_kit::{NSPasteboard, NSRunningApplication};
 use objc2_foundation::{NSArray, NSString};
 
 use crate::clipboard::{Aside, Clipboard};
@@ -235,7 +235,7 @@ pub fn front_process() -> Option<u32> {
     front::process().and_then(|process| u32::try_from(process).ok())
 }
 
-pub(crate) fn path_of(process: u32) -> Option<String> {
+fn pid_path(process: u32) -> Option<String> {
     let mut path = [0 as c_char; PATH_BYTES];
     let written = unsafe {
         proc_pidpath(
@@ -248,8 +248,23 @@ pub(crate) fn path_of(process: u32) -> Option<String> {
         .ok()
         .filter(|written| *written > 0)?;
     let bytes: Vec<u8> = path[..written].iter().map(|byte| *byte as u8).collect();
-    let path = String::from_utf8_lossy(&bytes);
-    Some(bundle_or_path(&path))
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn listed_path(process: u32) -> Option<String> {
+    let pid = c_int::try_from(process).ok().filter(|&pid| pid > 0)?;
+    autoreleasepool(|_| {
+        let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)?;
+        apps::path_of(&app)
+    })
+}
+
+fn path_from(read: Option<String>, listed: impl FnOnce() -> Option<String>) -> Option<String> {
+    read.or_else(listed).map(|path| bundle_or_path(&path))
+}
+
+pub(crate) fn path_of(process: u32) -> Option<String> {
+    path_from(pid_path(process), || listed_path(process))
 }
 
 pub(crate) fn bundle_or_path(path: &str) -> String {

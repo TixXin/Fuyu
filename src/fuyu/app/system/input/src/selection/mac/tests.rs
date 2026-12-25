@@ -357,3 +357,19 @@ fn pasteboard_gate_serializes_reenters_times_out_and_recovers_from_panic() {
     assert!(failed.is_err());
     assert!(gate.enter(SHORT).is_some());
 }
+
+#[test]
+fn an_app_whose_files_were_replaced_is_still_known_by_the_list_of_running_apps() {
+    let listed = path_from(None, || Some("/Applications/KeePassXC.app/".into()));
+    assert!(
+        Program {
+            path: listed.unwrap_or_default(),
+            class: String::new(),
+        }
+        .keeps_secrets()
+    );
+    let read = path_from(Some("/Applications/A.app/Contents/MacOS/A".into()), || {
+        panic!("the list is only asked when the path cannot be read")
+    });
+    assert_eq!(read.as_deref(), Some("/Applications/A.app"));
+}
