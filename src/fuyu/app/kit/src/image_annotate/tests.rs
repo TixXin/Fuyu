@@ -413,6 +413,41 @@ fn the_system_letters_make_masks_for_chinese_and_latin() {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn written_in(family: &str, text: &str) -> Mask {
+    system_letters(family).mask(text, 32.0).expect("a mask")
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn on_a_mac_the_chosen_family_writes_the_letters() {
+    let english = "Hello wide World";
+    assert_ne!(written_in("Menlo", english).width, written_in("", english).width);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn on_a_mac_a_family_that_is_not_there_writes_like_the_usual_one() {
+    for text in ["Hello wide World", "中文标注", "Abc 中文"] {
+        assert_eq!(written_in("No Such Family 4711", text), written_in("", text), "{text}");
+        assert_eq!(written_in(".SystemUIFont", text), written_in("", text), "{text}");
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn on_a_mac_chinese_still_has_ink_under_a_latin_family() {
+    let (left, top, right, bottom) = written_in("Menlo", "中文标注").inked().expect("some ink");
+    assert!(right - left > 100 && bottom - top > 20, "{left},{top},{right},{bottom}");
+    let ink = |family: &str| written_in(family, "中文标注").cover.iter().map(|cover| u64::from(*cover)).sum::<u64>();
+    assert!(ink("Menlo").abs_diff(ink("")) * 20 < ink(""), "{} {}", ink("Menlo"), ink(""));
+    let mixed = written_in("Menlo", "Ab中文");
+    let half = mixed.width / 2;
+    for side in [0..half, half..mixed.width] {
+        assert!(mixed.cover.iter().enumerate().any(|(at, cover)| *cover > 16 && side.contains(&(at as u32 % mixed.width))), "{side:?}");
+    }
+}
+
 #[gpui::test]
 fn the_keys_written_on_undo_and_redo_are_the_ones_that_work(cx: &mut TestAppContext) {
     let (view, _, cx) = annotate(cx);
