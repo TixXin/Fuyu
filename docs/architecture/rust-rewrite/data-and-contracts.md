@@ -490,6 +490,7 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 - 顶层必须有 `package.json`，`fuyu` 键里是清单；名字 `@作用域/名字`，第三方的作用域是 GitHub 账号，`@fuyu/*` 只给官方。
 - 拒收：绝对路径、`..`、反斜杠、软链、`node_modules`、`.node`、可执行文件（看后缀也看文件头）、大小写折叠后重名的文件。
 - 还拒收：zip64、分卷、加密的条目、0 和 8 以外的压缩方式、名字里有控制字符。一次打开 ≤32 个包，合计 ≤100 MB。
+- 从文件夹安装按同样的规矩检查：解开后的大小、文件数、名字、可执行文件，里面有链接也拒收；选中的那个文件夹自己可以是链接。
 - 打包时文本文件的 CRLF 先转成 LF 再算摘要。
 - 摘要：对每个文件的 `<sha256> <路径>\n` 按路径排序拼起来，前面加 `fuyu-package-digest/1\n`，再 sha256。签名文件自己不算。
 - 签名文件 `fuyu-signature.json`：`{ format: 1, name, version, digest, signatures: [{ role: "author", keyId, signature }] }`，Ed25519，签的文本是 `fuyu-package-signature/1\n<角色>\n<名字>\n<版本>\n<摘要>`。`role` 还可以是 `market`。`keyId` 是公钥 sha256 的前 16 位。
