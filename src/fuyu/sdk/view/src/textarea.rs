@@ -42,7 +42,7 @@ pub struct Textarea {
     /// 按停手或每次改动交字时用。
     #[serde(default, skip_serializing_if = "is_default")]
     pub on: Action,
-    /// `send` 是 [`SendWhen::Enter`] 或开了 `enter_submits` 时按回车、其余时候按 Ctrl+回车交回的动作。
+    /// `send` 是 [`SendWhen::Enter`] 或开了 `enter_submits` 时按回车、其余时候按 Ctrl+回车（Mac 上是 ⌘+回车）交回的动作。
     #[serde(default, skip_serializing_if = "is_default")]
     pub submit: Action,
     /// 贴进来或拖进来的图片存成 blob 以后交回的动作，`value` 是这次新存好的 blob 编号数组，例如 `[7, 8]`。
