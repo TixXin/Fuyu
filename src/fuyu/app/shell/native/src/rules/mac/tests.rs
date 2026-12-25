@@ -24,6 +24,17 @@ fn cocoa_and_top_left_coordinates_round_trip_across_multi_monitor_layouts() {
 }
 
 #[test]
+fn a_cover_pushed_below_the_menu_bar_belongs_back_over_its_screen() {
+    let screens = [Pixels::new(0, 0, 1512, 982), Pixels::new(0, 982, 1512, 982), Pixels::new(-2560, -200, 2560, 1440)];
+    assert_eq!(back_over_its_screen(Pixels::new(0, 38, 1512, 982), &screens), Some(screens[0]));
+    assert_eq!(back_over_its_screen(Pixels::new(0, 1006, 1512, 982), &screens), Some(screens[1]));
+    assert_eq!(back_over_its_screen(Pixels::new(-2560, -170, 2560, 1440), &screens), Some(screens[2]));
+    for frame in [screens[0], screens[1], Pixels::new(0, 38, 420, 560), Pixels::new(30, 38, 1512, 982), Pixels::new(0, -40, 1512, 982)] {
+        assert_eq!(back_over_its_screen(frame, &screens), None, "{frame:?}");
+    }
+}
+
+#[test]
 fn notch_is_measured_from_auxiliary_top_areas_and_clears_half_points() {
     let m4 = notch_from_areas(0, 37.5, 0.0, 631.0, 839.0, 631.0, 37.5);
     assert_eq!(m4, Some(Pixels::new(631, 0, 208, 38)));

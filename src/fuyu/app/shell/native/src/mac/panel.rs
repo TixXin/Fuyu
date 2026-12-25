@@ -18,7 +18,7 @@ use super::{
     front as program_in_front, fullscreen,
     glass::{Glass, reduce_transparency},
     order,
-    screens::{cursor, from_system, ground, left_button_down, point_from_system},
+    screens::{cursor, from_system, ground, left_button_down, point_from_system, screens},
     signals::{Ears, Watch},
     space::TopSpace,
     taskbar,
@@ -29,7 +29,7 @@ use crate::{
         focus::{Borrowed, Reason},
         front::FrontApp,
         fullscreen::Fullscreen,
-        mac::{plan_topmost, should_ignore_pointer},
+        mac::{back_over_its_screen, plan_topmost, should_ignore_pointer},
         topmost::Note,
     },
     screen::{Pixels, Point},
@@ -194,7 +194,20 @@ impl Panel {
             inner.ensure_pointer_ears();
         }
         inner.follow_pointer();
-        Ok(Self(Rc::new(Held { inner, _watches: watches })))
+        let panel = Self(Rc::new(Held { inner, _watches: watches }));
+        panel.soon(Self::reach_the_top_edge);
+        Ok(panel)
+    }
+
+    fn reach_the_top_edge(&self) {
+        order::take_off_the_title_bar(&self.0.inner.window, &self.0.inner.view);
+        if self.0.inner.kind != Kind::Popup || !self.visible() {
+            return;
+        }
+        let areas = screens().into_iter().map(|screen| screen.area).collect::<Vec<_>>();
+        if let Some(area) = back_over_its_screen(self.frame(), &areas) {
+            self.place(area);
+        }
     }
 
     pub fn soon(&self, work: impl FnOnce(&Self) + 'static) {

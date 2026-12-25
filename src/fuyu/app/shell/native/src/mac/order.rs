@@ -16,6 +16,10 @@ use crate::{
 };
 
 const ABOVE_THE_MENU_BAR: isize = 3;
+const WITH_A_TITLE_BAR: NSWindowStyleMask = NSWindowStyleMask::Titled
+    .union(NSWindowStyleMask::Closable)
+    .union(NSWindowStyleMask::Miniaturizable)
+    .union(NSWindowStyleMask::Resizable);
 
 pub(super) fn level_of(kind: Kind) -> isize {
     match kind {
@@ -34,11 +38,6 @@ pub(super) fn dress(window: &NSWindow, view: &NSView, kind: Kind) {
             | NSWindowCollectionBehavior::IgnoresCycle,
     );
     if let Some(panel) = window.downcast_ref::<NSPanel>() {
-        panel.setFloatingPanel(true);
-        let mask = window.styleMask();
-        if !mask.contains(NSWindowStyleMask::NonactivatingPanel) {
-            window.setStyleMask(mask | NSWindowStyleMask::NonactivatingPanel);
-        }
         panel.setBecomesKeyOnlyIfNeeded(kind.is_quiet());
         let _ = window.makeFirstResponder(Some(view));
     }
@@ -51,6 +50,15 @@ pub(super) fn dress(window: &NSWindow, view: &NSView, kind: Kind) {
     }
     if matches!(kind, Kind::Island | Kind::Popup) {
         let _ = space::allow_background_cursor();
+    }
+}
+
+pub(super) fn take_off_the_title_bar(window: &NSWindow, view: &NSView) {
+    let mask = window.styleMask();
+    let bare = mask.difference(WITH_A_TITLE_BAR) | NSWindowStyleMask::NonactivatingPanel;
+    if window.downcast_ref::<NSPanel>().is_some() && mask != bare {
+        window.setStyleMask(bare);
+        let _ = window.makeFirstResponder(Some(view));
     }
 }
 

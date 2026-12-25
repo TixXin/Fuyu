@@ -43,6 +43,16 @@ pub(crate) fn to_cocoa_rect(area: Pixels, ground: f64) -> (f64, f64, f64, f64) {
     (f64::from(area.left), ground - f64::from(area.bottom), f64::from(area.width()), f64::from(area.height()))
 }
 
+pub(crate) fn back_over_its_screen(frame: Pixels, screens: &[Pixels]) -> Option<Pixels> {
+    if screens.contains(&frame) {
+        return None;
+    }
+    let pushed_down = |screen: &&Pixels| {
+        (screen.left, screen.width(), screen.height()) == (frame.left, frame.width(), frame.height()) && (screen.top..screen.bottom).contains(&frame.top)
+    };
+    screens.iter().find(pushed_down).copied()
+}
+
 pub(crate) fn from_cocoa_point(x: f64, y: f64, ground: f64) -> Point {
     Point { x: x.floor() as i32, y: (ground - y).floor() as i32 }
 }

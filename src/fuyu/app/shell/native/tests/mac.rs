@@ -1,0 +1,178 @@
+#![cfg_attr(target_os = "macos", no_main)]
+#![cfg(target_os = "macos")]
+
+use std::{
+    cell::Cell,
+    ffi::c_void,
+    panic::{AssertUnwindSafe, catch_unwind},
+    ptr::NonNull,
+    rc::Rc,
+};
+
+use app_shell_native::{Kind, Panel, Pixels, Point, Reason, screens};
+use objc2::{
+    MainThreadMarker, MainThreadOnly, define_class, msg_send,
+    rc::Retained,
+    runtime::{AnyObject, NSObject, NSObjectProtocol},
+};
+use objc2_app_kit::{
+    NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSPanel, NSPopUpMenuWindowLevel, NSResponder, NSScreen, NSView, NSWindow,
+    NSWindowStyleMask,
+};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
+use raw_window_handle::{AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    static kCFRunLoopDefaultMode: *const c_void;
+    fn CFRunLoopRunInMode(mode: *const c_void, seconds: f64, after_one: u8) -> i32;
+}
+
+define_class!(
+    #[unsafe(super(NSPanel, NSWindow, NSResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "FuyuNeverShownPanel"]
+    struct NeverShown;
+
+    unsafe impl NSObjectProtocol for NeverShown {}
+
+    impl NeverShown {
+        #[unsafe(method(isVisible))]
+        fn is_visible(&self) -> bool {
+            true
+        }
+
+        #[unsafe(method(canBecomeKeyWindow))]
+        fn can_become_key(&self) -> bool {
+            true
+        }
+
+        #[unsafe(method(display))]
+        fn draw(&self) {}
+
+        #[unsafe(method(displayIfNeeded))]
+        fn draw_if_needed(&self) {}
+
+        #[unsafe(method(orderFrontRegardless))]
+        fn order_front(&self) {
+            self.constrain();
+        }
+
+        #[unsafe(method(makeKeyAndOrderFront:))]
+        fn take_key(&self, _: Option<&AnyObject>) {
+            self.constrain();
+        }
+    }
+);
+
+impl NeverShown {
+    fn constrain(&self) {
+        let frame = self.constrainFrameRect_toScreen(self.frame(), NSScreen::screens(self.mtm()).firstObject().as_deref());
+        self.setFrame_display(frame, false);
+    }
+}
+
+struct Bench {
+    window: Retained<NeverShown>,
+    view: Retained<NSView>,
+}
+
+impl HasWindowHandle for Bench {
+    fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+        let view = NonNull::from(&*self.view).cast::<c_void>();
+        Ok(unsafe { WindowHandle::borrow_raw(RawWindowHandle::AppKit(AppKitWindowHandle::new(view))) })
+    }
+}
+
+fn main_thread() -> MainThreadMarker {
+    MainThreadMarker::new().expect("these run on the main thread")
+}
+
+fn ground() -> f64 {
+    NSScreen::screens(main_thread()).firstObject().expect("there is a screen").frame().size.height
+}
+
+fn cocoa(area: Pixels) -> NSRect {
+    let size = NSSize::new(f64::from(area.width()), f64::from(area.height()));
+    NSRect::new(NSPoint::new(f64::from(area.left), ground() - f64::from(area.bottom)), size)
+}
+
+fn made_like_gpui(area: Pixels) -> Bench {
+    let marker = main_thread();
+    let style = NSWindowStyleMask::Titled | NSWindowStyleMask::FullSizeContentView | NSWindowStyleMask::NonactivatingPanel;
+    let window: Retained<NeverShown> = unsafe {
+        msg_send![NeverShown::alloc(marker), initWithContentRect: cocoa(area), styleMask: style, backing: NSBackingStoreType::Buffered, defer: true]
+    };
+    unsafe { window.setReleasedWhenClosed(false) };
+    window.setLevel(NSPopUpMenuWindowLevel);
+    let view = NSView::initWithFrame(NSView::alloc(marker), NSRect::new(NSPoint::new(0.0, 0.0), cocoa(area).size));
+    window.contentView().expect("a window has a view").addSubview(&view);
+    window.setFrame_display(cocoa(area), false);
+    Bench { window, view }
+}
+
+fn settle() {
+    unsafe { CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, 0) };
+}
+
+fn adopt(bench: &Bench, kind: Kind) -> Panel {
+    let panel = Panel::adopt(bench, kind, Rc::new(|_| {})).expect("it is a Mac window");
+    settle();
+    panel
+}
+
+fn at_the_top() -> Pixels {
+    let screen = screens().into_iter().find(|screen| screen.primary).expect("there is a first screen").area;
+    Pixels::new(screen.left + 40, screen.top, 400, 300)
+}
+
+fn pop_ups_and_pins_stay_on_their_own_level() {
+    for (kind, level) in [(Kind::Popup, 28), (Kind::Pin, 3), (Kind::Taskbar, 3)] {
+        let bench = made_like_gpui(at_the_top());
+        let _panel = adopt(&bench, kind);
+        assert_eq!(bench.window.level(), level, "{kind:?}");
+    }
+}
+
+fn a_panel_beside_the_menu_bar_is_not_pushed_below_it() {
+    let area = at_the_top();
+    let bench = made_like_gpui(area);
+    let panel = adopt(&bench, Kind::Popup);
+    panel.place(area);
+    assert_eq!(panel.frame(), area, "after it was placed");
+    panel.show(true);
+    assert_eq!(panel.frame(), area, "after it was shown");
+    panel.take_keyboard(Reason::Asked);
+    assert_eq!(panel.frame(), area, "after it asked for the keyboard");
+    panel.move_to(Point { x: area.left + 30, y: area.top });
+    assert_eq!(panel.frame(), Pixels::new(area.left + 30, area.top, area.width(), area.height()), "after it was dragged along the edge");
+}
+
+fn a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen() {
+    for screen in screens() {
+        let bench = made_like_gpui(screen.area);
+        assert!(bench.window.frame().origin.y < cocoa(screen.area).origin.y, "AppKit pushes a window with a title bar down");
+        let panel = adopt(&bench, Kind::Popup);
+        assert_eq!(panel.frame(), screen.area);
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn main() -> i32 {
+    NSApplication::sharedApplication(main_thread()).setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
+    let tests: [(&str, fn()); 3] = [
+        ("pop_ups_and_pins_stay_on_their_own_level", pop_ups_and_pins_stay_on_their_own_level),
+        ("a_panel_beside_the_menu_bar_is_not_pushed_below_it", a_panel_beside_the_menu_bar_is_not_pushed_below_it),
+        ("a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen", a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen),
+    ];
+    println!("\nrunning {} tests", tests.len());
+    let failed = Cell::new(0);
+    for (name, test) in tests {
+        let good = catch_unwind(AssertUnwindSafe(test)).is_ok();
+        println!("test {name} ... {}", if good { "ok" } else { "FAILED" });
+        failed.set(failed.get() + usize::from(!good));
+    }
+    let (failed, verdict) = (failed.get(), if failed.get() == 0 { "ok" } else { "FAILED" });
+    println!("\ntest result: {verdict}. {} passed; {failed} failed", tests.len() - failed);
+    if failed == 0 { 0 } else { 101 }
+}
