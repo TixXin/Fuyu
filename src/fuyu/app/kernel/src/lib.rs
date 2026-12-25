@@ -38,6 +38,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 pub use board::{Placed, most};
 pub use chosen::{Deputies, Hooked};
 pub use diagnostics::About;
+pub use files::reach_disk;
 pub use hunt::{Hunt, Verdict};
 pub use install::{Patience, Snapshot};
 pub use kernel::{Kernel, Listening, Options, Plugin, Which};

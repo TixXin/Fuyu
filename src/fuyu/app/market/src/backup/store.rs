@@ -4,6 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use app_system_base::replace::reach_disk;
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -222,7 +223,7 @@ impl Backups<'_> {
                 Some(copy) => {
                     copy(&source, &staged).map_err(at(&source))?;
                     let written = fs::OpenOptions::new().write(true).open(&staged);
-                    let settled = written.and_then(|file| file.sync_all());
+                    let settled = written.and_then(|file| reach_disk(&file));
                     settled.and_then(|()| files::look(&staged))
                 }
                 None => files::copy(&source, &staged),

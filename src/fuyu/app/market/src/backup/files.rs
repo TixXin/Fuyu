@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use app_system_base::replace::retrying;
+use app_system_base::replace::{reach_disk, retrying};
 use serde::{Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 
@@ -51,7 +51,7 @@ pub fn copy(from: &Path, to: &Path) -> io::Result<Seen> {
     let mut source = retrying(|| File::open(from))?;
     let mut target = create(to)?;
     let seen = pour(&mut source, Some(&mut target))?;
-    target.sync_all()?;
+    reach_disk(&target)?;
     Ok(seen)
 }
 
@@ -73,7 +73,7 @@ pub fn folder(path: &Path) -> io::Result<()> {
 
 pub fn settle(folder: &Path) -> io::Result<()> {
     #[cfg(unix)]
-    File::open(folder)?.sync_all()?;
+    reach_disk(&File::open(folder)?)?;
     #[cfg(not(unix))]
     let _ = folder;
     Ok(())
@@ -100,7 +100,7 @@ pub fn write<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     remove(&fresh)?;
     let mut file = create(&fresh)?;
     file.write_all(&bytes)?;
-    file.sync_all()?;
+    reach_disk(&file)?;
     drop(file);
     rename(&fresh, path)
 }

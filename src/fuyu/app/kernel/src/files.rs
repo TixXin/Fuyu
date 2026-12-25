@@ -1,5 +1,5 @@
 use std::{
-    fs,
+    fs::{self, File},
     io::{Error, ErrorKind, Result, Write},
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
@@ -48,6 +48,17 @@ pub fn private() -> fs::OpenOptions {
     options
 }
 
+fn takes_no_full_flush(refused: &Error) -> bool {
+    matches!(refused.raw_os_error(), Some(22 | 25 | 45 | 78 | 102))
+}
+
+pub fn reach_disk(file: &File) -> Result<()> {
+    match file.sync_all() {
+        Err(refused) if cfg!(target_os = "macos") && takes_no_full_flush(&refused) => Ok(()),
+        done => done,
+    }
+}
+
 pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
     let folder = path
         .parent()
@@ -61,7 +72,7 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
         .write(true)
         .truncate(true)
         .open(&staged)
-        .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all()))
+        .and_then(|mut file| file.write_all(bytes).and_then(|()| reach_disk(&file)))
         .and_then(|()| patiently(|| fs::rename(&staged, path)));
     if written.is_err() {
         let _ = fs::remove_file(&staged);
@@ -119,6 +130,13 @@ pub fn discard(path: &Path, trash: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_disk_without_a_full_flush_may_skip_it() {
+        let forgiven = |code| takes_no_full_flush(&Error::from_raw_os_error(code));
+        assert!([22, 25, 45, 78, 102].into_iter().all(forgiven));
+        assert!(![5, 28, 30].into_iter().any(forgiven));
+    }
 
     #[test]
     fn a_file_is_replaced_whole_and_nothing_is_left_beside_it() {
