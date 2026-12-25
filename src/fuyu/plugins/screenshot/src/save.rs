@@ -1,11 +1,12 @@
+pub use fuyu_contracts_capture::screenshots::BAD_FOLDER;
 use fuyu_plugin::Failure;
 use fuyu_plugin::api::Caller;
+use fuyu_system_base::blob::{Blob, Save};
 use fuyu_system_data::fs::{At, Fs, Stat, State};
 use fuyu_system_image::Source;
-use fuyu_system_image::image::{Format, Image, Output, Run};
-use fuyu_system_base::blob::{Blob, Save};
+use fuyu_system_image::image::{Format, Image, Made, Output, Run};
 
-pub const BAD_FOLDER: &str = "save-folder";
+use crate::history::{Pool, Reservation};
 
 const DEFAULT_TEMPLATE: &str = "Fuyu_{date}_{time}";
 const MAX_CHARS: usize = 120;
@@ -89,7 +90,7 @@ fn is_full_folder(path: &str) -> bool {
     (drive || rooted) && !climbs && path.chars().count() <= MAX_FOLDER_CHARS
 }
 
-async fn folder(fs: &dyn Fs, wanted: &Wanted) -> Result<String, Failure> {
+pub(crate) async fn folder(fs: &dyn Fs, wanted: &Wanted) -> Result<String, Failure> {
     let chosen = wanted.folder.trim();
     let folder = if chosen.is_empty() {
         let pictures = fs.known_dirs(Caller::default(), ()).await?.pictures;
@@ -104,12 +105,19 @@ async fn folder(fs: &dyn Fs, wanted: &Wanted) -> Result<String, Failure> {
     Ok(folder.replace('\\', "/").trim_end_matches('/').to_owned())
 }
 
-async fn free_path(fs: &dyn Fs, folder: &str, stem: &str, extension: &str) -> Result<String, Failure> {
+async fn free_path(fs: &dyn Fs, folder: &str, stem: &str, extension: &str, reserved: Option<&Pool>) -> Result<(String, Option<Reservation>), Failure> {
     for copy in 1..=MOST_COPIES {
         let path = format!("{folder}/{}", numbered(stem, copy, extension));
+        let guard = match reserved {
+            Some(pool) => match pool.try_reserve(&path) {
+                Some(guard) => Some(guard),
+                None => continue,
+            },
+            None => None,
+        };
         let states = fs.stat(Caller::default(), Stat { paths: vec![path.clone()] }).await?;
         match states.first().map(|status| status.state) {
-            Some(State::Missing) => return Ok(path),
+            Some(State::Missing) => return Ok((path, guard)),
             Some(State::Present) => {}
             _ => return Err(Failure::new(Failure::NOT_FOUND, "the folder does not answer")),
         }
@@ -117,22 +125,40 @@ async fn free_path(fs: &dyn Fs, folder: &str, stem: &str, extension: &str) -> Re
     Err(Failure::new(Failure::BAD_PARAMS, "too many files with this name"))
 }
 
+fn chosen_format(wanted: &str) -> (Format, &'static str, Option<u8>) {
+    match wanted {
+        "jpeg" => (Format::Jpeg, "jpg", Some(JPEG_QUALITY)),
+        "webp" => (Format::Webp, "webp", None),
+        _ => (Format::Png, "png", None),
+    }
+}
+
 pub async fn to_folder(fs: &dyn Fs, image: &dyn Image, blobs: &dyn Blob, blob: u64, wanted: &Wanted) -> Result<String, Failure> {
     let folder = folder(fs, wanted).await?;
     fs.create_dir(Caller::default(), At { path: folder.clone() }).await?;
-    let (format, extension) = match wanted.format.as_str() {
-        "jpeg" => (Some(Format::Jpeg), "jpg"),
-        "webp" => (Some(Format::Webp), "webp"),
-        _ => (None, "png"),
-    };
-    let path = free_path(fs, &folder, &stem(&wanted.template, wanted.local_ms, &wanted.origin), extension).await?;
-    match format {
-        None => drop(blobs.save(Caller::default(), Save { id: blob, path: path.clone() }).await?),
-        Some(format) => {
-            let quality = (format == Format::Jpeg).then_some(JPEG_QUALITY);
-            let run = Run { source: Source::Blob(blob), steps: Vec::new(), format: Some(format), quality, output: Output::File(path.clone()) };
-            image.run(Caller::default(), run).await?;
-        }
+    let (format, extension, quality) = chosen_format(&wanted.format);
+    let (path, _guard) = free_path(fs, &folder, &stem(&wanted.template, wanted.local_ms, &wanted.origin), extension, None).await?;
+    if format == Format::Png {
+        drop(blobs.save(Caller::default(), Save { id: blob, path: path.clone() }).await?);
+    } else {
+        let run = Run { source: Source::Blob(blob), steps: Vec::new(), format: Some(format), quality, output: Output::File(path.clone()) };
+        image.run(Caller::default(), run).await?;
     }
     Ok(path)
+}
+
+pub(crate) async fn source_to_folder(
+    fs: &dyn Fs,
+    image: &dyn Image,
+    source: Source,
+    reserved: &Pool,
+    wanted: &Wanted,
+) -> Result<(String, Made), Failure> {
+    let folder = folder(fs, wanted).await?;
+    fs.create_dir(Caller::default(), At { path: folder.clone() }).await?;
+    let (format, extension, quality) = chosen_format(&wanted.format);
+    let (path, _guard) = free_path(fs, &folder, &stem(&wanted.template, wanted.local_ms, &wanted.origin), extension, Some(reserved)).await?;
+    let run = Run { source, steps: Vec::new(), format: Some(format), quality, output: Output::File(path.clone()) };
+    let made = image.run(Caller::default(), run).await?;
+    Ok((path, made))
 }

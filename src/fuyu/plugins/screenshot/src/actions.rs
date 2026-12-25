@@ -11,7 +11,7 @@ use fuyu_plugin::{Cx, Failure, Handle};
 use fuyu_system_capture::pick::{Button as PickButton, MAX_BUTTONS};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::history::Entry;
+use crate::history::{Entry, Reservation};
 use crate::notice::CardInfo;
 use crate::{Act, Screenshot, trigger};
 
@@ -118,6 +118,7 @@ pub struct PreparedRun {
     pub tmp_file: Option<String>,
     pub card: Option<CardInfo>,
     pub picture: Result<Picture, Failure>,
+    pub _guard: Option<Reservation>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]

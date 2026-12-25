@@ -175,7 +175,15 @@ impl World {
     }
 
     pub fn send(&mut self, message: Inbound) {
-        self.inbox.push_back(message);
+        self.send_batch(vec![message]);
+    }
+
+    pub fn send_batch(&mut self, batch: Vec<Inbound>) {
+        let first = serde_json::to_vec(&batch).expect("in");
+        let out = serde_json::to_vec(&self.runtime.turn(read_batch(&first))).expect("out");
+        for message in read_batch::<Outbound>(&out) {
+            self.take(message.expect("outbound"));
+        }
         for _ in 0..2_000 {
             let Some(message) = self.inbox.pop_front() else { return };
             let wire = serde_json::to_vec(&[message]).expect("in");
@@ -245,6 +253,26 @@ impl World {
     pub fn call<T: DeserializeOwned>(&mut self, from: &str, service: &str, method: &str, body: &impl Serialize) -> Result<T, Failure> {
         self.call_raw(vec![from.to_owned()], service, method, body)
             .map(|val| serde_json::from_value(val).expect("decode"))
+    }
+
+    pub fn call_many<T: DeserializeOwned>(&mut self, from: &str, service: &str, method: &str, bodies: &[impl Serialize]) -> Vec<Result<T, Failure>> {
+        let mut ids = Vec::with_capacity(bodies.len());
+        let mut batch = Vec::with_capacity(bodies.len());
+        for body in bodies {
+            let id = self.alloc();
+            ids.push(id);
+            batch.push(Inbound::Call {
+                id,
+                service: service.to_owned(),
+                method: method.to_owned(),
+                body: raw(body).expect("body"),
+                caller: vec![from.to_owned()],
+            });
+        }
+        self.send_batch(batch);
+        ids.into_iter()
+            .map(|id| self.done.remove(&id).expect("answered").map(|v| serde_json::from_value(v).expect("decode")))
+            .collect()
     }
 
     pub fn emit<Q, T: Serialize>(&mut self, signal: Signal<Q, T>, value: &T) {

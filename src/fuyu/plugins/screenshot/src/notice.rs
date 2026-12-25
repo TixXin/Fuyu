@@ -145,7 +145,7 @@ impl Screenshot {
     }
 
     pub(crate) fn delivered(&mut self, delivered: Delivered, cx: &mut Cx<Act>) {
-        let Delivered { session, job, entry, width, height, origin, result } = delivered;
+        let Delivered { session, job, entry, width, height, origin, result, _guard } = delivered;
         let history_name = entry.as_ref().map(|item| item.name.clone());
         if let Some(entry) = entry {
             self.history.retain(|known| known.name != entry.name);

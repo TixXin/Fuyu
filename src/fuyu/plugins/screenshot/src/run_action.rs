@@ -81,7 +81,7 @@ impl Screenshot {
             local_ms: cx.local_ms(),
             origin: origin.clone(),
         };
-        let entry = self.new_entry(shot.area, &wanted, cx);
+        let (entry, guard) = self.new_entry(shot.area, &wanted, cx);
         let (rel, tmp_file) = match &entry {
             Some(entry) => (entry.file(), None),
             None => {
@@ -125,7 +125,7 @@ impl Screenshot {
                 if picture.is_err() {
                     entry = None;
                 }
-                PreparedRun { run, plugin, action, place: Place::Toolbar, key, entry, tmp_file, card: None, picture }
+                PreparedRun { run, plugin, action, place: Place::Toolbar, key, entry, tmp_file, card: None, picture, _guard: guard }
             },
             |prepared| Act::PreparedRun(Box::new(prepared)),
         );
@@ -184,7 +184,7 @@ impl Screenshot {
                 let look = Look { source: Source::Path(path.clone()), region: None };
                 let text = ocr.recognize(Caller::default(), look).await.map(|r| r.text.chars().take(MAX_TEXT).collect()).unwrap_or_default();
                 let picture = Ok(Picture { path, width, height, at: None, app: origin.app, title: origin.title, text });
-                PreparedRun { run, plugin, action, place, key, entry: None, tmp_file: None, card, picture }
+                PreparedRun { run, plugin, action, place, key, entry: None, tmp_file: None, card, picture, _guard: None }
             },
             |prepared| Act::PreparedRun(Box::new(prepared)),
         );

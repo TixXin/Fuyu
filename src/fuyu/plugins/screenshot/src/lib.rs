@@ -1,5 +1,6 @@
 pub mod actions;
 mod deliver;
+mod give;
 pub mod history;
 mod library;
 pub mod notice;
@@ -13,6 +14,7 @@ mod trigger;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use fuyu_contracts_capture::screenshots::Take;
 use fuyu_contracts_plugins::commands::{Command, CommandsV1, Plugin as Installed};
 use fuyu_plugin::api::Point as Place;
 use fuyu_plugin::{Closed, Cx, Env, Failure, Node, Plugin, Row, Surface, Texts};
@@ -28,7 +30,8 @@ use serde_json::Value;
 
 use crate::actions::{PreparedRun, RunSlot, SharedBook};
 use crate::deliver::Delivered;
-use crate::history::Entry;
+use crate::give::{SharedTickets, TakeFinished};
+use crate::history::{Entry, Pool};
 use crate::notice::CardInfo;
 use crate::shoot::{Mode, Want};
 
@@ -82,6 +85,12 @@ pub struct Screenshot {
     preparing: BTreeSet<(String, String, String)>,
     #[serde(skip)]
     card: Option<CardInfo>,
+    #[serde(skip)]
+    reserved_history: Pool,
+    #[serde(skip)]
+    reserved_saves: Pool,
+    #[serde(skip)]
+    tickets: SharedTickets,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -136,6 +145,10 @@ pub enum Act {
     #[serde(skip)]
     ActionRan(Box<RunSlot>, Option<String>, String),
     #[serde(skip)]
+    BeginTake(u64, Take),
+    #[serde(skip)]
+    EndTake(u64, Box<Result<TakeFinished, Failure>>),
+    #[serde(skip)]
     OldPlanned(Result<old::Planned, Failure>),
     #[serde(skip)]
     OldBatch(old::BatchOutcome),
@@ -176,6 +189,7 @@ impl Plugin for Screenshot {
         cx.watch(HotkeyV1::pressed(), (), Act::Pressed);
         cx.watch(CommandsV1::changed(), (), |()| Act::KeysChanged);
         self.start_actions(cx);
+        self.start_give(cx);
         self.ask_commands(cx);
         self.hints_setting = self.setting(cx, "shortcutPanel");
         self.follow_style(cx);
@@ -265,6 +279,8 @@ impl Plugin for Screenshot {
             Act::ActionsChanged => self.refresh_card_buttons(cx),
             Act::PreparedRun(prepared) => self.prepared_run(*prepared, cx),
             Act::ActionRan(slot, problem, message) => self.action_ran(*slot, problem, message, cx),
+            Act::BeginTake(ticket, request) => self.begin_take(ticket, request, cx),
+            Act::EndTake(ticket, done) => self.end_take(ticket, *done, cx),
         }
     }
 }

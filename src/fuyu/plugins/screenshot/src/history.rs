@@ -1,9 +1,44 @@
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, PoisonError};
+
 use serde::{Deserialize, Serialize};
 
 pub const FOLDER: &str = "history";
 pub const MOST: usize = 100;
 pub const MAX_TEXT: usize = 1_000;
 const DAY_MS: u64 = 86_400_000;
+
+#[derive(Clone, Default)]
+pub struct Pool(Arc<Mutex<HashSet<String>>>);
+
+#[derive(Debug)]
+pub struct Reservation {
+    pool: Arc<Mutex<HashSet<String>>>,
+    key: String,
+}
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        self.pool.lock().unwrap_or_else(PoisonError::into_inner).remove(&self.key);
+    }
+}
+
+impl Pool {
+    pub fn reserve_with(&self, pick: impl FnOnce(&HashSet<String>) -> String) -> (String, Reservation) {
+        let mut locked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let chosen = pick(&locked);
+        let key = chosen.to_ascii_lowercase();
+        locked.insert(key.clone());
+        drop(locked);
+        (chosen, Reservation { pool: Arc::clone(&self.0), key })
+    }
+
+    pub fn try_reserve(&self, candidate: &str) -> Option<Reservation> {
+        let key = candidate.to_ascii_lowercase();
+        let mut locked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        locked.insert(key.clone()).then(|| Reservation { pool: Arc::clone(&self.0), key })
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -35,15 +70,20 @@ pub fn full_path(data_dir: &str, path: &str) -> String {
     format!("{}/{path}", data_dir.replace('\\', "/").trim_end_matches('/'))
 }
 
-pub fn numbered_name(entries: &[Entry], stem: &str) -> String {
+pub fn numbered_name_except(entries: &[Entry], reserved: &HashSet<String>, stem: &str) -> String {
     let mut copy = 1;
     loop {
         let name = crate::save::numbered(stem, copy, "png");
-        if entries.iter().all(|entry| !entry.name.eq_ignore_ascii_case(&name)) {
+        let key = name.to_ascii_lowercase();
+        if !reserved.contains(&key) && entries.iter().all(|entry| !entry.name.eq_ignore_ascii_case(&name)) {
             return name;
         }
         copy += 1;
     }
+}
+
+pub fn numbered_name(entries: &[Entry], stem: &str) -> String {
+    numbered_name_except(entries, &HashSet::new(), stem)
 }
 
 pub fn expired(entries: &mut Vec<Entry>, days: u32, now_ms: u64) -> Vec<Entry> {

@@ -11,7 +11,7 @@ use fuyu_system_image::image::{Image, ImageV1, Probe};
 use fuyu_system_image::ocr::{Codes, Look, Ocr, OcrV1, Recognized};
 use fuyu_system_input::clipboard::{Clipboard, ClipboardV1, Content, Data, Write};
 
-use crate::history::{Entry, FOLDER, full_path, numbered_name};
+use crate::history::{Entry, FOLDER, Reservation, full_path, numbered_name_except};
 use crate::{Act, Screenshot, redact, save};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,6 +37,7 @@ pub struct Delivered {
     pub height: u32,
     pub origin: save::Origin,
     pub result: Result<Success, Failure>,
+    pub _guard: Option<Reservation>,
 }
 
 struct Services {
@@ -55,6 +56,7 @@ struct Plan {
     entry: Option<Entry>,
     wanted: save::Wanted,
     data_dir: String,
+    guard: Option<Reservation>,
 }
 
 fn picture(path: Data, file: Option<String>) -> Write {
@@ -134,27 +136,29 @@ async fn run(services: Services, mut plan: Plan) -> Delivered {
         None => None,
     };
     let (width, height) = entry.as_ref().map_or((width, height), |entry| (entry.width, entry.height));
-    Delivered { session: plan.session, job: plan.job, entry, width, height, origin: plan.wanted.origin, result }
+    Delivered { session: plan.session, job: plan.job, entry, width, height, origin: plan.wanted.origin, result, _guard: plan.guard }
 }
 
 impl Screenshot {
-    pub(crate) fn new_entry(&self, area: Rect, wanted: &save::Wanted, cx: &Cx<Act>) -> Option<Entry> {
+    pub(crate) fn new_entry(&self, area: Rect, wanted: &save::Wanted, cx: &Cx<Act>) -> (Option<Entry>, Option<Reservation>) {
         let days: u32 = self.setting(cx, "historyDays");
-        (days > 0).then(|| {
-            let stem = save::stem(&wanted.template, wanted.local_ms, &wanted.origin);
-            let name = numbered_name(&self.history, &stem);
-            let side = |length: i32| u32::try_from(length).unwrap_or(0);
-            Entry {
-                name,
-                at_ms: cx.now_ms(),
-                width: side(area.width),
-                height: side(area.height),
-                text: None,
-                kept: false,
-                app: wanted.origin.app.clone(),
-                title: wanted.origin.title.clone(),
-            }
-        })
+        if days == 0 {
+            return (None, None);
+        }
+        let stem = save::stem(&wanted.template, wanted.local_ms, &wanted.origin);
+        let (name, guard) = self.reserved_history.reserve_with(|taken| numbered_name_except(&self.history, taken, &stem));
+        let side = |length: i32| u32::try_from(length).unwrap_or(0);
+        let entry = Entry {
+            name,
+            at_ms: cx.now_ms(),
+            width: side(area.width),
+            height: side(area.height),
+            text: None,
+            kept: false,
+            app: wanted.origin.app.clone(),
+            title: wanted.origin.title.clone(),
+        };
+        (Some(entry), Some(guard))
     }
 
     pub(crate) fn deliver(&mut self, session: u64, job: Job, shot: Shot, origin: save::Origin, cx: &mut Cx<Act>) {
@@ -173,9 +177,9 @@ impl Screenshot {
             image: cx.service::<ImageV1>(),
             ocr: cx.service::<OcrV1>(),
         };
-        let entry = if job == Job::Text { None } else { self.new_entry(shot.area, &wanted, cx) };
+        let (entry, guard) = if job == Job::Text { (None, None) } else { self.new_entry(shot.area, &wanted, cx) };
         let data_dir = cx.data_dir().to_owned();
-        let plan = Plan { session, job, blob: shot.blob, area: shot.area, entry, wanted, data_dir };
+        let plan = Plan { session, job, blob: shot.blob, area: shot.area, entry, wanted, data_dir, guard };
         cx.run(run(services, plan), |delivered| Act::Delivered(Box::new(delivered)));
     }
 
