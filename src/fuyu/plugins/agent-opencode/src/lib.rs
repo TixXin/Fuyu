@@ -1,9 +1,9 @@
 mod script;
 
-use std::{future::Future, sync::Arc};
+use std::sync::Arc;
 
 use fuyu_libs_agents::{Body, Desk, Found, Harness, named};
-use fuyu_plugin::{Movable, Texts};
+use fuyu_plugin::Texts;
 use fuyu_system_data::fs::Fs;
 use fuyu_system_relay::Relay;
 use serde_json::{Value, json};
@@ -35,8 +35,10 @@ fn opencode(configured: &str, from_env: &str, home: &str) -> Target {
 fn mimo(from_env: &str, home: &str) -> Target {
     let own = folder(named(from_env, "MIMOCODE_HOME"));
     let inside = |part: &str| own.as_ref().map(|own| format!("{own}/{part}"));
-    let config = inside("config").unwrap_or_else(|| base(named(from_env, "XDG_CONFIG_HOME"), home, ".config", "mimocode"));
-    let data = inside("data").unwrap_or_else(|| base(named(from_env, "XDG_DATA_HOME"), home, ".local/share", "mimocode"));
+    let config =
+        inside("config").unwrap_or_else(|| base(named(from_env, "XDG_CONFIG_HOME"), home, ".config", "mimocode"));
+    let data =
+        inside("data").unwrap_or_else(|| base(named(from_env, "XDG_DATA_HOME"), home, ".local/share", "mimocode"));
     Target { agent: "mimo".to_owned(), config: folder(named(from_env, "mimoDir")).unwrap_or(config), data }
 }
 
@@ -74,31 +76,21 @@ impl Harness for OpenCode {
         [opencode(configured, from_env, home), mimo(from_env, home)].map(|target| target.line()).join("\n")
     }
 
-    fn check(
+    async fn check(fs: Arc<dyn Fs>, _relay: Arc<dyn Relay>, path: String, program: String) -> Found {
+        script::check(&*fs, &path, &program).await
+    }
+
+    async fn install(
         fs: Arc<dyn Fs>,
         _relay: Arc<dyn Relay>,
         path: String,
         program: String,
-    ) -> impl Future<Output = Found> + Movable + 'static {
-        async move { script::check(&*fs, &path, &program).await }
+    ) -> Result<Vec<String>, String> {
+        script::install(&*fs, &path, &program).await
     }
 
-    fn install(
-        fs: Arc<dyn Fs>,
-        _relay: Arc<dyn Relay>,
-        path: String,
-        program: String,
-    ) -> impl Future<Output = Result<Vec<String>, String>> + Movable + 'static {
-        async move { script::install(&*fs, &path, &program).await }
-    }
-
-    fn uninstall(
-        fs: Arc<dyn Fs>,
-        path: String,
-        _program: String,
-        _kept: Vec<String>,
-    ) -> impl Future<Output = Result<(), String>> + Movable + 'static {
-        async move { script::uninstall(&*fs, &path).await }
+    async fn uninstall(fs: Arc<dyn Fs>, path: String, _program: String, _kept: Vec<String>) -> Result<(), String> {
+        script::uninstall(&*fs, &path).await
     }
 }
 
