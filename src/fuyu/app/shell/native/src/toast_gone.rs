@@ -15,11 +15,13 @@ pub fn valid_aumid(id: &str) -> bool {
         && !id.chars().any(char::is_control)
 }
 
+#[cfg(any(windows, test))]
 pub trait Store {
     fn clear_history(&self, id: &str);
     fn delete_subkey(&self, root: &str, id: &str) -> io::Result<()>;
 }
 
+#[cfg(any(windows, test))]
 pub fn forget_with(store: &dyn Store, root: &str, id: &str) -> io::Result<()> {
     if !valid_aumid(id) {
         return Err(io::Error::new(
