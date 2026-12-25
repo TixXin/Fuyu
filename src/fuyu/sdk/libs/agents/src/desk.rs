@@ -1,3 +1,4 @@
+use fuyu_plugin::sort_few;
 use fuyu_contracts_agents::{Session, Status, harness::HarnessV1, jump::Landed};
 use fuyu_plugin::{
     Closed, Cx, Env, Failure, Node, Plugin, Surface, Texts, Watch,
@@ -529,7 +530,7 @@ impl<H: Harness> Desk<H> {
         self.find_link(&card.body.session_id, cx);
         self.unseen.insert(card.body.session_id.clone());
         self.cards.push(card);
-        self.cards.sort_by(|a, b| (a.asked.arrived_ms, &a.asked.id).cmp(&(b.asked.arrived_ms, &b.asked.id)));
+        sort_few(&mut self.cards, |a, b| (a.asked.arrived_ms, &a.asked.id).cmp(&(b.asked.arrived_ms, &b.asked.id)));
     }
 
     fn switch(&mut self, on: bool, cx: &mut Cx<Act>) {

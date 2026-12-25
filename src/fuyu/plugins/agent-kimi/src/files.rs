@@ -1,3 +1,4 @@
+use fuyu_plugin::sort_few;
 use std::sync::Arc;
 
 use fuyu_libs_agents::{CHANGED, Found, RETRIES, edit, read, set_aside, undo};
@@ -56,7 +57,7 @@ async fn install_once(fs: &dyn Fs, command: &str, path: &str) -> Result<Vec<Stri
 fn lines(text: &str) -> Vec<String> {
     let squeezed = text.lines().map(|line| line.split_whitespace().collect::<String>());
     let mut lines: Vec<String> = squeezed.filter(|line| !line.is_empty()).collect();
-    lines.sort_unstable();
+    sort_few(&mut lines, Ord::cmp);
     lines
 }
 

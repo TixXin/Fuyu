@@ -1,3 +1,4 @@
+use fuyu_plugin::sort_few;
 use fuyu_system_relay::{Asked, Reply, Respond};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -104,7 +105,7 @@ impl Card {
             one.picked.remove(at);
         } else {
             one.picked.push(option);
-            one.picked.sort_unstable();
+            sort_few(&mut one.picked, Ord::cmp);
         }
         alone && !one.multi
     }

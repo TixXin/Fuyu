@@ -8,6 +8,7 @@ mod link;
 mod parts;
 mod paths;
 mod runtime;
+mod sort;
 mod texts;
 
 #[cfg(not(target_family = "wasm"))]
@@ -21,6 +22,7 @@ pub use guest::Guest;
 pub use parts::{Collected, Handled, collect, each};
 pub use paths::file_path;
 pub use runtime::Runtime;
+pub use sort::sort_few;
 pub use texts::{Texts, parse_texts};
 
 pub use fuyu_api as api;

@@ -1,3 +1,4 @@
+use fuyu_plugin::sort_few;
 use fuyu_contracts_agents::{Session, Status};
 use serde::{Deserialize, Serialize};
 
@@ -163,6 +164,6 @@ pub fn ordered(sessions: &[Session]) -> Vec<&Session> {
         _ => 2,
     };
     let mut ordered: Vec<&Session> = sessions.iter().collect();
-    ordered.sort_by_key(|one| (rank(one), std::cmp::Reverse(one.updated_ms)));
+    sort_few(&mut ordered, |a, b| (rank(a), b.updated_ms).cmp(&(rank(b), a.updated_ms)));
     ordered
 }

@@ -1,3 +1,4 @@
+use fuyu_plugin::sort_few;
 use fuyu_libs_agents::{Found, Quote, heading};
 use toml::{Table, Value};
 
@@ -238,21 +239,24 @@ fn outline(text: &str) -> Option<(Table, Vec<Value>)> {
     Some((table, others))
 }
 
-fn told(text: &str) -> Option<(Table, Vec<String>, Vec<&str>)> {
+fn told(text: &str) -> Option<(Table, Vec<Value>, Vec<&str>)> {
     let mut table = parse(text)?;
-    let mut hooks: Vec<String> = match table.remove("hooks") {
+    let hooks = match table.remove("hooks") {
         None => Vec::new(),
-        Some(Value::Array(hooks)) => hooks.iter().map(ToString::to_string).collect(),
-        Some(other) => vec![other.to_string()],
+        Some(Value::Array(hooks)) => hooks,
+        Some(other) => vec![other],
     };
-    hooks.sort_unstable();
     let mut notes: Vec<&str> = text.lines().map(str::trim).filter(|line| line.starts_with('#')).collect();
-    notes.sort_unstable();
+    sort_few(&mut notes, Ord::cmp);
     Some((table, hooks, notes))
 }
 
 pub fn alike(one: &str, other: &str) -> bool {
-    told(one).is_some_and(|one| told(other) == Some(one))
+    let (Some(one), Some(mut other)) = (told(one), told(other)) else { return false };
+    one.0 == other.0
+        && one.2 == other.2
+        && one.1.len() == other.1.len()
+        && one.1.iter().all(|hook| other.1.iter().position(|left| left == hook).map(|at| other.1.swap_remove(at)).is_some())
 }
 
 pub fn install(content: &str, command: &str) -> Result<Installed, String> {
@@ -313,8 +317,8 @@ pub fn inspect(content: &str, command: &str) -> Found {
     }
     let mut wanted: Vec<(&str, &str, i64)> =
         WANTED.iter().map(|(event, timeout)| (*event, command, i64::from(*timeout))).collect();
-    ours.sort_unstable();
-    wanted.sort_unstable();
+    sort_few(&mut ours, Ord::cmp);
+    sort_few(&mut wanted, Ord::cmp);
     if ours == wanted { Found::Ours } else { Found::Partial }
 }
 
