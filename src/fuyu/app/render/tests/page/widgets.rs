@@ -250,3 +250,20 @@ fn a_menu_names_the_keys_that_press_its_items(cx: &mut TestAppContext) {
     cx.keys("secondary-e");
     assert_eq!(told.take(), [json!({ "action": "\"edit\"", "list": "files", "row": "a", "value": ["a"] })]);
 }
+
+#[gpui::test]
+fn a_popover_beside_an_input_opens_and_works(cx: &mut TestAppContext) {
+    let inner = popover("筛选", button("怎么筛"), column([Node::from(button("只看图片").on("images")), popover("更多筛选", button("再细一点"), button("按大小").on("size")).into()]));
+    let tree = Node::from(input("find", "搜索").on("find").before(inner).after(popover("帮助", button("怎么搜"), text("用空格分开"))));
+    assert_eq!(fuyu_view::check(&tree), Ok(()));
+    let (_, told, cx) = show(cx, tree);
+    cx.press(Role::Button, "怎么筛");
+    cx.press(Role::Button, "只看图片");
+    assert_eq!(told.take(), [json!({ "action": "\"images\"" })]);
+    cx.press(Role::Button, "再细一点");
+    cx.press(Role::Button, "按大小");
+    assert_eq!(told.take(), [json!({ "action": "\"size\"" })]);
+    cx.keys("escape escape");
+    cx.press(Role::Button, "怎么搜");
+    cx.need(Role::Label, "用空格分开");
+}

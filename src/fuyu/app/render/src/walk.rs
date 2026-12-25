@@ -18,10 +18,7 @@ pub(crate) enum Found<'a> {
 pub(crate) fn walk<'a>(node: &'a Node, found: &mut impl FnMut(Found<'a>)) {
     match node {
         Node::Stack(stack) => stack.children.iter().for_each(|child| walk(child, found)),
-        Node::Input(input) => {
-            found(Found::Input(input));
-            [&input.before, &input.after].into_iter().flatten().for_each(|child| walk(child, found));
-        }
+        Node::Input(input) => found(Found::Input(input)),
         Node::Form(form) => {
             for field in form.sections.iter().flat_map(|section| &section.rows) {
                 if let Control::Slider { bind, .. } = &field.control
@@ -82,14 +79,22 @@ pub(crate) struct Popped {
     pub content: Rc<Node>,
 }
 
-pub(crate) fn pop(popover: &Popover, out: &mut Vec<Popped>) {
-    let content = Rc::new(popover.content.as_ref().clone());
-    walk(&content, &mut |found| {
-        if let Found::Popover(inner) = found {
-            pop(inner, out);
+fn copy(of: usize, node: &Node, out: &mut Vec<Popped>) {
+    let content = Rc::new(node.clone());
+    walk(&content, &mut |found| pop(&found, out));
+    out.push(Popped { of, content });
+}
+
+pub(crate) fn pop(found: &Found, out: &mut Vec<Popped>) {
+    match found {
+        Found::Popover(popover) => copy(std::ptr::from_ref(*popover).addr(), &popover.content, out),
+        Found::Input(input) => {
+            for node in [&input.before, &input.after].into_iter().flatten() {
+                copy(std::ptr::from_ref(node.as_ref()).addr(), node, out);
+            }
         }
-    });
-    out.push(Popped { of: std::ptr::from_ref(popover).addr(), content });
+        _ => {}
+    }
 }
 
 pub(crate) fn walk_row<'a>(row: &'a Row, found: &mut impl FnMut(Found<'a>)) {

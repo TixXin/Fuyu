@@ -82,11 +82,9 @@ impl Page {
 
         let mut popped = Vec::new();
         for (found, row, new) in &sources {
-            if let Found::Popover(popover) = found {
-                let mut contents = Vec::new();
-                pop(popover, &mut contents);
-                popped.extend(contents.into_iter().map(|one| (one, row.clone(), *new)));
-            }
+            let mut contents = Vec::new();
+            pop(found, &mut contents);
+            popped.extend(contents.into_iter().map(|one| (one, row.clone(), *new)));
         }
         for (one, row, new) in &popped {
             walk(&one.content, &mut |found| sources.push((found, row.clone(), *new)));

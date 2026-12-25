@@ -241,8 +241,7 @@ impl Page {
         if let Some(tree) = &tree {
             walk(tree, &mut |found| match found {
                 Found::List(list) => lists.push(list),
-                Found::Popover(popover) => pop(popover, &mut popped),
-                _ => {}
+                found => pop(&found, &mut popped),
             });
         }
         for one in &popped {

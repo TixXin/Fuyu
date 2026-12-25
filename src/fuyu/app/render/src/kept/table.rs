@@ -92,8 +92,7 @@ impl Page {
             walk(tree, &mut |found| match found {
                 Found::Table(table) => tables.push(table),
                 Found::Timeline(timeline) => timelines.push(timeline),
-                Found::Popover(popover) => pop(popover, &mut popped),
-                _ => {}
+                found => pop(&found, &mut popped),
             });
         }
         for one in &popped {

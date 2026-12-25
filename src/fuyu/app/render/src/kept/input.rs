@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use app_kit::{Draw, input::{Input, InputKind, InputSent, InputSpec, Limits, SendWhen, number_text}};
 use fuyu_view as view;
-use gpui::{AppContext, Context, Entity, SharedString, Subscription, Window};
+use gpui::{AppContext, Context, Entity, IntoElement, SharedString, Subscription, Window, div};
 use serde_json::Value;
 
 use crate::{at::{At, Shared}, draw, page::Page};
@@ -88,8 +88,11 @@ impl Shared {
 }
 
 fn slot(node: Option<&view::Node>, id: &'static str, at: &At) -> Option<Draw> {
-    let (node, at) = (node?.clone(), at.clone());
-    Some(Rc::new(move |window, cx| draw::node(&node, id.into(), &at, window, cx)))
+    let (of, at) = (std::ptr::from_ref(node?).addr(), at.clone());
+    Some(Rc::new(move |window, cx| {
+        let node = at.shared.drawn.borrow().popovers.get(&of).cloned();
+        node.map_or_else(|| div().into_any_element(), |node| draw::node(&node, id.into(), &at, window, cx))
+    }))
 }
 
 fn spec(made: &view::Input, at: &At) -> InputSpec {
