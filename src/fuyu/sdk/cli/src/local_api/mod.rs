@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use find::Settings;
+use find::LocalApi as Settings;
 use http::{Failure, Reply, Request};
 
 const USUAL_LIMIT: Duration = Duration::from_secs(20);
@@ -89,7 +89,7 @@ mod tests {
     use super::*;
 
     fn settings(enabled: bool) -> Settings {
-        Settings { enabled, port: 39271, token: "t".into() }
+        Settings { enabled, allow_write: false, allow_notify: false, port: 39271, token: "t".into() }
     }
 
     fn said(status: u16, body: &str) -> Result<Reply, Failure> {

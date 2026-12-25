@@ -17,9 +17,13 @@ const PROFILE: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Settings {
+pub struct LocalApi {
     #[serde(default)]
     pub enabled: bool,
+    #[serde(default)]
+    pub allow_write: bool,
+    #[serde(default)]
+    pub allow_notify: bool,
     pub port: u16,
     pub token: String,
 }
@@ -91,15 +95,15 @@ pub fn find() -> PathBuf {
     Search { released: RELEASED, read: &|name| std::env::var_os(name), program: program.as_deref() }.find()
 }
 
-fn parse(text: &str) -> Result<Settings, String> {
-    let settings: Settings = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|error| format!("it is not valid: {error}"))?;
+fn parse(text: &str) -> Result<LocalApi, String> {
+    let settings: LocalApi = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|error| format!("it is not valid: {error}"))?;
     if settings.port == 0 || settings.token.trim().is_empty() {
         return Err("it has no port or access token yet".to_owned());
     }
     Ok(settings)
 }
 
-pub fn load(file: &Path) -> Result<Settings, String> {
+pub fn load(file: &Path) -> Result<LocalApi, String> {
     let text = std::fs::read_to_string(file).map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
             format!("Fuyu's local API settings were not found at {}. Open Fuyu, go to Settings > Local API and switch it on.", file.display())
@@ -248,7 +252,7 @@ mod tests {
     #[test]
     fn the_file_is_read_with_its_mark_and_refused_without_a_port_or_a_token() {
         let read = parse("\u{feff}{ \"enabled\": true, \"allowWrite\": true, \"port\": 39271, \"token\": \"abc\" }").unwrap();
-        assert_eq!(read, Settings { enabled: true, port: 39271, token: "abc".into() });
+        assert_eq!(read, LocalApi { enabled: true, allow_write: true, allow_notify: false, port: 39271, token: "abc".into() });
         assert!(!parse(r#"{ "port": 39271, "token": "abc" }"#).unwrap().enabled);
         for broken in [r#"{ "port": 39271, "token": " " }"#, r#"{ "port": 0, "token": "abc" }"#, r#"{ "token": "abc" }"#, "not json"] {
             assert!(parse(broken).is_err(), "{broken}");
