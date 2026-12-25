@@ -23,7 +23,7 @@ use futures::{
     },
 };
 #[cfg(target_os = "macos")]
-use gpui::{Application, WindowingRequest};
+use gpui::WindowingRequest;
 use gpui::{App, AppContext, AsyncApp, Entity, QuitMode, WindowHandle};
 
 use crate::{
@@ -57,6 +57,8 @@ use crate::{
 };
 
 mod leaving;
+#[cfg(target_os = "macos")]
+mod mac;
 mod tray;
 
 use leaving::{goodbye, say_goodbye};
@@ -348,14 +350,7 @@ impl Front {
             Event::Look => cx.update(|cx| self.redress(cx)),
             Event::Language => self.speak(Lang::chosen(self.tastes.language()), cx),
             #[cfg(target_os = "macos")]
-            Event::Mac => {
-                let next = self.tastes.mac();
-                let before = self.mac.replace(next);
-                apply_mac(self.island, next, cx);
-                if self.settings.is_open() && next.hover_haptic && (!before.hover_haptic || before.hover_haptic_strength != next.hover_haptic_strength) {
-                    cx.update(|_| tap_trackpad(next.hover_haptic_strength));
-                }
-            }
+            Event::Mac => self.mac_changed(cx),
             Event::Proxy => {
                 let (engine, proxy) = (Arc::clone(&self.engine), self.tastes.proxy());
                 let work = async move {
@@ -519,18 +514,6 @@ impl Front {
             Moment::AskedToClose | Moment::SessionOver | Moment::Activated | Moment::Deactivated => {}
         }
     }
-
-    #[cfg(target_os = "macos")]
-    fn space_changed(&self, cx: &mut AsyncApp) {
-        let area = self
-            .island
-            .update(cx, |island, _, _| island.panel_area())
-            .ok()
-            .flatten();
-        if let Some(switched) = self.spaces.switched(area) {
-            drop(self.island.update(cx, |island, _, cx| island.space_switched(switched, cx)));
-        }
-    }
 }
 
 fn look_above(island: WindowHandle<Island>, begun: Instant, cx: &mut AsyncApp) -> gpui::Result<()> {
@@ -618,7 +601,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     #[cfg(target_os = "macos")]
     let initial_mac = tastes.mac();
     #[cfg(target_os = "macos")]
-    apply_mac(island, initial_mac, cx);
+    mac::apply(island, initial_mac, cx);
     let (gone, shaded) = (events.clone(), events.clone());
     cx.update(|cx| {
         cx.on_window_closed(move |_, id| {
@@ -724,40 +707,13 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
-fn tap_trackpad(strength: app_shell_core::open::haptic::Strength) {
-    use app_shell_core::open::haptic::Strength;
-    use app_shell_native::haptic::{HapticStrength, perform};
-    let mapped = match strength {
-        Strength::Light => HapticStrength::Light,
-        Strength::Medium => HapticStrength::Medium,
-        Strength::Strong => HapticStrength::Strong,
-    };
-    perform(mapped);
-}
-
-#[cfg(target_os = "macos")]
-fn apply_mac(island: WindowHandle<Island>, mac: app_shell_settings::MacSettings, cx: &mut AsyncApp) {
-    let haptic = mac.hover_haptic.then_some(mac.hover_haptic_strength);
-    drop(island.update(cx, |island, _, cx| {
-        island.set_hover_haptic(haptic);
-        island.set_space_switch(mac.space_sweep, mac.space_number, cx);
-    }));
-}
-
-#[cfg(target_os = "macos")]
-fn hear_the_system(application: &Application, events: &UnboundedSender<Event>) {
-    let (opened, again) = (events.clone(), events.clone());
-    application.on_open_urls(move |urls| drop(opened.unbounded_send(Event::Handed(crate::start::opened(urls)))));
-    application.on_reopen(move |_| drop(again.unbounded_send(Event::Handed(Asks::default()))));
-}
 
 pub fn run(mut boot: Boot) {
     let application = gpui_platform::application().with_assets(Assets).with_quit_mode(QuitMode::Explicit);
     #[cfg(target_os = "macos")]
     let application = application.with_windowing(WindowingRequest::Headless);
     #[cfg(target_os = "macos")]
-    hear_the_system(&application, &boot.events);
+    mac::hear_the_system(&application, &boot.events);
     application.run(move |cx: &mut App| {
         app_kit::install(Theme::new(&Spec { lang: boot.lang.kit(), ..Spec::default() }), cx);
         #[cfg(target_os = "macos")]
