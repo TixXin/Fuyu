@@ -7,7 +7,9 @@ use fuyu_api::SignalKind;
 use serde_json::value::RawValue;
 use tokio::{task::AbortHandle, time::Instant};
 
-use crate::{limits::Limits, lock};
+use crate::{limits::Limits, lock, shared::SYSTEM};
+
+const NAME_LIMIT: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Key {
@@ -99,9 +101,71 @@ impl Topic {
 }
 
 #[derive(Default)]
+struct Left {
+    states: usize,
+    bytes: usize,
+    refused: bool,
+}
+
+#[derive(Default)]
 struct Tables {
     topics: HashMap<Key, Topic>,
+    left: HashMap<Arc<str>, Left>,
     next: u64,
+}
+
+fn dropped(left: &mut HashMap<Arc<str>, Left>, topic: &Topic) {
+    for (provider, item) in &topic.last {
+        if let Some(of) = left.get_mut(provider) {
+            of.states = of.states.saturating_sub(1);
+            of.bytes = of.bytes.saturating_sub(item.body.get().len());
+        }
+    }
+}
+
+impl Tables {
+    fn remove(&mut self, key: &Key) -> Option<Topic> {
+        let topic = self.topics.remove(key)?;
+        dropped(&mut self.left, &topic);
+        Some(topic)
+    }
+
+    fn refusal(&self, key: &Key, publish: &Publish, limits: &Limits) -> Option<String> {
+        let (service, signal, size) = (&key.service, &key.signal, publish.body.get().len());
+        if signal.len() > NAME_LIMIT {
+            return Some(format!(
+                "a signal of {service} was not taken: its name is {} bytes, and it can have {NAME_LIMIT} bytes",
+                signal.len()
+            ));
+        }
+        if publish.kind != SignalKind::State {
+            return None;
+        }
+        let now = self.left.get(publish.provider);
+        let (states, bytes) = now.map_or((0, 0), |now| (now.states, now.bytes));
+        let topic = self.topics.get(key);
+        let old = topic.and_then(|topic| topic.last.get(publish.provider));
+        let after = bytes - old.map_or(0, |old| old.body.get().len()) + size;
+        if after > limits.state_bytes {
+            Some(format!(
+                "{service} {signal} was not taken: it is {size} bytes, all its states together would be {after}, and the limit is {}; the one before is kept",
+                limits.state_bytes
+            ))
+        } else if old.is_none() && states >= limits.states {
+            Some(format!(
+                "{service} {signal} was not taken: a plugin can have at most {} states",
+                limits.states
+            ))
+        } else {
+            None
+        }
+    }
+
+    fn count(&mut self, provider: &Arc<str>, old: Option<usize>, new: usize) {
+        let left = self.left.entry(Arc::clone(provider)).or_default();
+        left.states += usize::from(old.is_none());
+        left.bytes = left.bytes - old.unwrap_or(0) + new;
+    }
 }
 
 pub(crate) struct Hub {
@@ -174,7 +238,7 @@ impl Hub {
         if let Some(topic) = tables.topics.get_mut(key) {
             topic.listeners.remove(&number);
             if topic.done() {
-                tables.topics.remove(key);
+                tables.remove(key);
             }
         }
     }
@@ -192,7 +256,7 @@ impl Hub {
 
     pub fn source_ended(&self, key: &Key) -> Vec<(Arc<str>, u64)> {
         let mut told = Vec::new();
-        if let Some(topic) = lock(&self.tables).topics.remove(key) {
+        if let Some(topic) = lock(&self.tables).remove(key) {
             for (plugin, sub) in &topic.subs {
                 told.extend(sub.watches.iter().map(|watch| (Arc::clone(plugin), *watch)));
             }
@@ -213,15 +277,24 @@ impl Hub {
             }
         }
         if topic.done() {
-            tables.topics.remove(key);
+            tables.remove(key);
         }
     }
 
-    pub fn publish(&self, key: &Key, publish: Publish) -> Vec<Arc<str>> {
+    pub fn publish(&self, key: &Key, publish: Publish) -> Result<Vec<Arc<str>>, Option<String>> {
         let mut tables = lock(&self.tables);
+        let by_plugin = &**publish.provider != SYSTEM;
+        if by_plugin {
+            let refusal = tables.refusal(key, &publish, &self.limits);
+            let left = tables.left.entry(Arc::clone(publish.provider)).or_default();
+            let told = std::mem::replace(&mut left.refused, refusal.is_some());
+            if refusal.is_some() {
+                return Err(refusal.filter(|_| !told));
+            }
+        }
         let known = publish.kind == SignalKind::State || tables.topics.contains_key(key);
         if !known {
-            return Vec::new();
+            return Ok(Vec::new());
         }
         let topic = tables
             .topics
@@ -237,30 +310,35 @@ impl Hub {
             body: publish.body,
             by_user: (publish.by_user && !starts).then(Instant::now),
         };
+        let mut counted = None;
         match publish.kind {
-            SignalKind::State => drop(
-                topic
+            SignalKind::State => {
+                let before = topic
                     .last
-                    .insert(Arc::clone(publish.provider), item.clone()),
-            ),
+                    .insert(Arc::clone(publish.provider), item.clone());
+                counted = by_plugin.then(|| before.map(|before| before.body.get().len()));
+            }
             SignalKind::Event if publish.active => {
                 topic.bytes += item.body.get().len();
                 topic.events.push_back((Instant::now(), item.clone()));
                 topic.trim(&self.limits);
             }
-            SignalKind::Event => return Vec::new(),
+            SignalKind::Event => return Ok(Vec::new()),
         }
-        if !publish.active {
-            return Vec::new();
+        let (mut listeners, mut plugins) = (Vec::<Hears>::new(), Vec::new());
+        if publish.active {
+            topic.provider = Some(Arc::clone(publish.provider));
+            listeners.extend(topic.listeners.values().cloned());
+            plugins.extend(topic.subs.keys().cloned());
         }
-        topic.provider = Some(Arc::clone(publish.provider));
-        let listeners: Vec<Hears> = topic.listeners.values().cloned().collect();
-        let plugins = topic.subs.keys().cloned().collect();
+        if let Some(before) = counted {
+            tables.count(publish.provider, before, item.body.get().len());
+        }
         drop(tables);
         for hears in listeners {
             hears(&item.body);
         }
-        plugins
+        Ok(plugins)
     }
 
     pub fn provider_changed(
@@ -416,7 +494,7 @@ impl Hub {
     }
 
     pub fn drop_parked(&self, plugin: &str) {
-        self.sweep(|topic| {
+        self.sweep(|_, topic| {
             if topic
                 .subs
                 .get(plugin)
@@ -428,25 +506,31 @@ impl Hub {
     }
 
     pub fn let_go(&self, plugin: &str) {
-        lock(&self.tables).topics.retain(|key, topic| {
+        self.sweep(|key, topic| {
             if key.owner.is_some() && topic.kind == SignalKind::State {
                 topic.subs.remove(plugin);
             }
-            !topic.done()
         });
     }
 
     pub fn leave(&self, plugin: &str) {
-        self.sweep(|topic| {
+        self.sweep(|_, topic| {
             topic.subs.remove(plugin);
             topic.last.remove(plugin);
         });
+        lock(&self.tables).left.remove(plugin);
     }
 
-    fn sweep(&self, change: impl Fn(&mut Topic)) {
-        lock(&self.tables).topics.retain(|_, topic| {
-            change(topic);
-            !topic.done()
+    fn sweep(&self, change: impl Fn(&Key, &mut Topic)) {
+        let mut tables = lock(&self.tables);
+        let Tables { topics, left, .. } = &mut *tables;
+        topics.retain(|key, topic| {
+            change(key, topic);
+            let done = topic.done();
+            if done {
+                dropped(left, topic);
+            }
+            !done
         });
     }
 }

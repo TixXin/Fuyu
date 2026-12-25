@@ -482,7 +482,15 @@ async fn a_state_that_is_too_large_to_give_back_is_refused_and_the_last_one_is_k
     assert_eq!(next().await.unwrap(), 1);
     world.call("count/v1", "hoard", json!(null)).await.unwrap();
     world.until(|world| world.trouble("was not saved")).await;
+    let told = lock(&world.news).iter().any(|news| {
+        let news = format!("{news:?}");
+        ["@a/count", "1048578", "1048576"].iter().all(|part| news.contains(part))
+    });
+    assert!(told && world.kernel.status("@a/count") == Some(Status::Running));
     assert!(world.call("count/v1", "crash", json!(null)).await.is_err());
     world.up("@a/count").await;
     assert_eq!(next().await.unwrap(), 2);
+    assert!(world.call("count/v1", "crash", json!(null)).await.is_err());
+    world.up("@a/count").await;
+    assert_eq!(next().await.unwrap(), 3);
 }

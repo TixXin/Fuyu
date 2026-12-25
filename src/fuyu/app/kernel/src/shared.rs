@@ -295,8 +295,12 @@ impl Shared {
     }
 
     pub fn publish(&self, key: &Key, publish: Publish) {
-        let nudged = self.hub.publish(key, publish);
-        self.nudge(nudged);
+        let provider = Arc::clone(publish.provider);
+        match self.hub.publish(key, publish) {
+            Ok(nudged) => self.nudge(nudged),
+            Err(Some(refusal)) => self.trouble(Some(&provider), refusal),
+            Err(None) => {}
+        }
     }
 
     pub fn key(
