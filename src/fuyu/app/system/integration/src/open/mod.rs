@@ -118,7 +118,8 @@ pub fn parse(target: &str) -> Result<Target> {
     if target.is_empty() || target.len() > MAX_TARGET || target.chars().any(char::is_control) {
         return Err(Error::invalid("not something that can be opened"));
     }
-    if let Some(scheme) = scheme_of(target) {
+    let address = scheme_of(target).filter(|_| !target.starts_with("disk:/"));
+    if let Some(scheme) = address {
         if BLOCKED_SCHEMES.contains(&scheme.as_str()) {
             return Err(Error::invalid(format!(
                 "{scheme}: addresses are not opened"
@@ -203,4 +204,24 @@ fn marked_executable(_path: &Path) -> bool {
 #[cfg(not(target_os = "macos"))]
 fn opens_as_data(_path: &Path) -> bool {
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_a_plugin_writes_with_disk_is_a_file_and_not_an_address() {
+        let here = std::env::temp_dir();
+        let written = format!("disk:{}", to_slash(&here));
+        let opened = parse(&written);
+        if cfg!(windows) {
+            assert!(parse("disk:/tmp").is_err());
+        } else {
+            assert_eq!(opened.unwrap(), Target::File(here));
+        }
+        for address in ["https://fuyu.tix.xin", "disk:a"] {
+            assert_eq!(parse(address), Ok(Target::Address(address.into())));
+        }
+    }
 }

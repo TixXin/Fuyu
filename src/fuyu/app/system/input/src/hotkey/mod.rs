@@ -326,6 +326,7 @@ impl Hotkeys {
                 Ok(None)
             }
             Err(error) if error.code == Code::Busy => Ok(Some(Reason::Taken)),
+            Err(error) if error.code == Code::Unsupported => Ok(Some(Reason::Invalid)),
             Err(error) => Err(error),
         }
     }

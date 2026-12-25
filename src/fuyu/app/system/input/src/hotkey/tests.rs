@@ -11,6 +11,7 @@ use super::*;
 struct State {
     claimed: Vec<(Accelerator, bool, OnPress)>,
     foreign: Vec<Accelerator>,
+    not_here: Vec<Accelerator>,
     recording: Option<OnRecorded>,
     cannot_record: bool,
 }
@@ -25,6 +26,9 @@ impl Keyboard for Fake {
             || state.claimed.iter().any(|claim| claim.0 == accelerator);
         if taken {
             return Err(Error::busy("taken"));
+        }
+        if state.not_here.contains(&accelerator) {
+            return Err(Error::unsupported("no such key here"));
         }
         state.claimed.push((accelerator, force, on));
         let fake = self.clone();
@@ -245,6 +249,9 @@ fn conflicts_name_only_what_cannot_be_claimed() {
     lock(&fake.0)
         .foreign
         .push(Accelerator::parse("Alt+F4").unwrap());
+    lock(&fake.0)
+        .not_here
+        .push(Accelerator::parse("Ctrl+F20").unwrap());
     assert_eq!(register(&hotkeys, "a", "1", "Ctrl+A"), None);
     assert_eq!(register(&hotkeys, "b", "1", "Ctrl+B"), None);
     let check = |accelerators: Vec<String>| {
@@ -259,11 +266,12 @@ fn conflicts_name_only_what_cannot_be_claimed() {
             })
             .map_err(|error| error.code)
     };
-    let asked = ["Ctrl+A", "Ctrl+B", "Alt+F4", "Q", "Ctrl+C"];
+    let asked = ["Ctrl+A", "Ctrl+B", "Ctrl+F20", "Alt+F4", "Q", "Ctrl+C"];
     assert_eq!(
         check(asked.map(String::from).to_vec()),
         Ok(vec![
             ("Ctrl+B".into(), Reason::Taken),
+            ("Ctrl+F20".into(), Reason::Invalid),
             ("Alt+F4".into(), Reason::Taken),
             ("Q".into(), Reason::Invalid),
         ])

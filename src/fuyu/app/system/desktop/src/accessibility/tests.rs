@@ -84,3 +84,16 @@ fn a_change_of_focus_is_passed_on_until_the_flow_is_dropped() {
     }
     panic!("the thread did not stop");
 }
+
+#[test]
+fn taking_the_permission_away_ends_what_was_known_about_the_focus() {
+    let fake = Fake::new(Ok(PASSWORD));
+    let heard = Heard::default();
+    let mut flow = watch_focused(Arc::new(fake.clone()), heard.out());
+    assert!(begin(&mut flow).is_pending());
+    assert_eq!(wait_for(&heard).len(), 1);
+    fake.set(Err(Error::os_permission("accessibility", "taken away")));
+    assert_eq!(wait_for(&heard), [Value::Null]);
+    fake.set(Ok(PASSWORD));
+    assert_eq!(wait_for(&heard)[0]["password"], json!(true));
+}

@@ -55,7 +55,12 @@ fn follow(focus: &dyn Focus, stopped: &Receiver<()>, latest: &Latest<Option<Focu
         match read() {
             Ok(focused) => latest.publish(Some(focused)),
             Err(error) if error.code == Code::NotFound => latest.publish(None),
-            Err(_) => read = focus.open_reader(),
+            Err(error) => {
+                if error.code == Code::OsPermission {
+                    latest.publish(None);
+                }
+                read = focus.open_reader();
+            }
         }
         if stopped.recv_timeout(FOCUS_POLL) != Err(RecvTimeoutError::Timeout) {
             break;
