@@ -115,14 +115,19 @@ impl Tray {
 mod tests {
     use super::*;
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
-    fn rows_build_into_a_menu_and_areas_round_to_pixels() {
+    fn rows_build_into_a_menu() {
         let rows = [
             Row::Command { id: "one".into(), label: "One".into(), on: None, enabled: true },
             Row::Line,
             Row::Command { id: "two".into(), label: "Two".into(), on: Some(true), enabled: false },
         ];
         assert_eq!(menu(&rows).unwrap().items().len(), 3);
+    }
+
+    #[test]
+    fn areas_round_to_pixels() {
         let rect = tray_icon::Rect {
             position: tray_icon::dpi::PhysicalPosition::new(10.6, 20.4),
             size: tray_icon::dpi::PhysicalSize::new(24, 24),

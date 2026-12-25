@@ -3,7 +3,7 @@ use std::{
     rc::Rc,
 };
 
-use objc2::{MainThreadMarker, msg_send, rc::Weak};
+use objc2::{MainThreadMarker, msg_send, rc::{Retained, Weak}};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSRunningApplication, NSView, NSWorkspace, NSWorkspaceDidActivateApplicationNotification,
 };
@@ -104,6 +104,6 @@ pub fn to_front(window: &impl HasWindowHandle) -> Option<Box<dyn FnOnce()>> {
 
 pub fn pop_up_menu(menu: Menu, window: &impl HasWindowHandle) -> Option<Box<dyn FnOnce() -> bool>> {
     let RawWindowHandle::AppKit(handle) = window.window_handle().ok()?.as_raw() else { return None };
-    let view = handle.ns_view;
-    Some(Box::new(move || unsafe { menu.show_context_menu_for_nsview(view.as_ptr(), None) }))
+    let view = unsafe { Retained::retain(handle.ns_view.cast::<NSView>().as_ptr()) }?;
+    Some(Box::new(move || unsafe { menu.show_context_menu_for_nsview(Retained::as_ptr(&view).cast(), None) }))
 }
