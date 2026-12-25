@@ -428,7 +428,7 @@ impl History {
             async move {
                 copy.await?;
                 told.await;
-                Ok(Put { id, pasted: None, close: false })
+                Ok(Put { id, pasted: None, enter: false, close: false })
             },
             Act::Put,
         );
@@ -437,7 +437,7 @@ impl History {
     fn copy(&mut self, id: String, form: Form, cx: &mut Cx<Act>) {
         let copy = copy_out(Arc::clone(&self.book), services(cx), id.clone(), form, false, now(cx));
         let close = in_popup(cx);
-        cx.run(async move { copy.await.map(|()| Put { id, pasted: None, close }) }, Act::Put);
+        cx.run(async move { copy.await.map(|()| Put { id, pasted: None, enter: false, close }) }, Act::Put);
     }
 
     fn paste(&mut self, id: String, ask: Ask, cx: &mut Cx<Act>) {

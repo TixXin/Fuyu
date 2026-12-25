@@ -62,6 +62,8 @@ pub fn copied(book: &Book, put: &Put, cx: &mut Cx<Act>) {
     let blocked = match &put.pasted {
         Some(Ok(Pasted::Elevated)) => Some("card.elevated"),
         Some(Ok(Pasted::Unpermitted)) => Some("card.unpermitted"),
+        Some(Ok(Pasted::NoTarget)) if put.enter => Some("card.unfinished"),
+        Some(Ok(Pasted::NoTarget)) => Some("card.noTarget"),
         Some(Err(failure)) => {
             eprintln!("the paste could not be asked for: {}", failure.code);
             Some("card.failed")

@@ -102,6 +102,8 @@ pastedMoreFiles = "Pasted {name}, {n} files"
 pastedMasked = "Pasted (masked)"
 elevated = "Copied, not pasted: that window runs as administrator, so press Ctrl+V yourself"
 unpermitted = "Copied, not pasted: allow Fuyu under Accessibility"
+noTarget = "Copied, not pasted: the window changed or closed"
+unfinished = "Pasting did not finish: the window changed or closed. The clipboard still has it"
 failed = "Copied, not pasted"
 
 [widget]

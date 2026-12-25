@@ -465,20 +465,18 @@ fn a_paste_that_does_not_happen_leaves_the_clipboard_and_says_why() {
     let mut fake = world.fake().setting("copyCardSeconds", 0).start();
     world.text(&mut fake, "words");
     let id = ids(&mut fake).remove(0);
-    for (answer, said) in [(Pasted::Elevated, "管理员身份"), (Pasted::Unpermitted, "辅助功能")] {
+    for (answer, said) in [(Pasted::Elevated, "管理员身份"), (Pasted::Unpermitted, "辅助功能"), (Pasted::NoTarget, "已复制，没能粘贴：窗口换了")] {
         world.paste.answer(answer);
         fake.tap(&popup(), &id);
         assert!(card(&fake).contains(said), "{answer:?}: {}", card(&fake));
         assert_eq!(world.clipboard.content(), Content::text("words"));
     }
 
-    let mut world = World::new();
-    let mut fake = world.fake().start();
-    world.text(&mut fake, "words");
-    let id = ids(&mut fake).remove(0);
+    act(&mut fake, &Act::Show(id), None);
     world.paste.answer(Pasted::NoTarget);
-    fake.tap(&popup(), &id);
-    assert_eq!(card(&fake), "已复制 · words");
+    fake.click(&popup(), "粘贴并回车");
+    assert_eq!(world.paste.asked().last(), Some(&Paste { enter: true }));
+    assert_eq!(card(&fake), "没有贴完：窗口换了或关了，内容还在剪贴板里");
 }
 
 #[test]

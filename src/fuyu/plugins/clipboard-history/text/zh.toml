@@ -102,6 +102,8 @@ pastedMoreFiles = "已粘贴 {name} 等 {n} 个文件"
 pastedMasked = "已粘贴（已打码）"
 elevated = "已复制，没能粘贴：那个窗口以管理员身份运行，请自己按 Ctrl+V"
 unpermitted = "已复制，没能粘贴：要在辅助功能里允许浮屿"
+noTarget = "已复制，没能粘贴：窗口换了或关了"
+unfinished = "没有贴完：窗口换了或关了，内容还在剪贴板里"
 failed = "已复制，没能粘贴"
 
 [widget]
