@@ -62,7 +62,8 @@ fn unfilled_placeholders(text: &str) -> Vec<&str> {
         };
         if text.as_bytes()[open + 1 + end] == b'}' {
             let inner = &text[open + 1..open + 1 + end];
-            if !inner.is_empty() && inner.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
+            let written = open > 0 && text.as_bytes()[open - 1] == b'{' && text.as_bytes().get(open + end + 2) == Some(&b'}');
+            if !written && !inner.is_empty() && inner.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
                 let whole = &text[open..=open + 1 + end];
                 if !found.contains(&whole) {
                     found.push(whole);
@@ -94,5 +95,17 @@ pub(super) fn check_copy(
     }
     if english && text.chars().any(is_han) {
         issues.push(format!("[文案] {place}: 英文界面出现汉字（文字：\"{text}\"）"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unfilled_placeholders;
+
+    #[test]
+    fn braces_doubled_on_purpose_are_not_a_hole_left_unfilled() {
+        assert!(unfilled_placeholders("use {{input}} and {{prev}}").is_empty());
+        assert_eq!(unfilled_placeholders("{n} of {{m}}"), ["{n}"]);
+        assert_eq!(unfilled_placeholders("{{n}"), ["{n}"]);
     }
 }
