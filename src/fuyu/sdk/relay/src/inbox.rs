@@ -11,6 +11,10 @@ const MOST: usize = 200;
 
 /// Keeps a report while the app is closed; only the newest ones stay.
 pub fn store(home: &Path, request: &Request) -> io::Result<()> {
+    #[cfg(target_os = "macos")]
+    if crate::Endpoint::new(home).is_of_another_account() {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
     let folder = home.join(FOLDER);
     fs::create_dir_all(&folder)?;
     let name = format!("{:020}-{}", now_ms(), request.id);

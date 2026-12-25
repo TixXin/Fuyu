@@ -46,6 +46,12 @@ impl Endpoint {
         Some((record["pid"].as_u64()?.try_into().ok()?, record["started"].as_u64()?))
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn is_of_another_account(&self) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        fs::metadata(self.home.join(RECORD)).is_ok_and(|record| record.uid() != crate::os::current_uid())
+    }
+
     fn record(&self) -> Option<Value> {
         let text = fs::read_to_string(self.home.join(RECORD)).ok()?;
         serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()

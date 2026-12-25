@@ -357,7 +357,7 @@ fn connect_at(dir: &Path, sock: &Path, endpoint: &Endpoint, uid: u32) -> Connect
     }
 }
 
-fn current_uid() -> u32 {
+pub(crate) fn current_uid() -> u32 {
     unsafe { geteuid() }
 }
 

@@ -626,6 +626,19 @@ fn what_stood_in_the_way_for_a_moment_does_not_silence_the_app_for_good() {
 }
 
 #[test]
+fn a_report_for_the_app_of_another_account_is_not_left_in_its_home() {
+    let home = Home::new();
+    let (record, inbox) = (home.home.join("relay.json"), home.home.join("relay-inbox"));
+    std::os::unix::fs::symlink("/etc/hosts", &record).unwrap();
+    assert!(crate::store(&home.home, &approval()).is_err());
+    assert!(!inbox.exists());
+    fs::remove_file(&record).unwrap();
+    home.recorded();
+    crate::store(&home.home, &approval()).unwrap();
+    assert_eq!(crate::drain(&home.home).len(), 1);
+}
+
+#[test]
 fn a_program_of_the_system_is_seen_too_so_the_way_up_does_not_end_at_login() {
     let launchd = about(LAUNCHD).unwrap();
     assert_eq!((launchd.parent, launchd.name.as_str()), (0, "launchd"));
