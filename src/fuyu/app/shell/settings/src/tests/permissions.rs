@@ -94,6 +94,23 @@ fn every_permission_has_a_row_of_its_own_in_both_languages() {
     assert!(permissions::sections(&[], Lang::Zh).is_empty());
 }
 
+#[test]
+fn a_missing_permission_says_what_to_do_when_fuyu_is_not_on_the_list() {
+    let missing = [ACCESSIBILITY, SCREEN_RECORDING, PASTEBOARD].map(|name| (name, State::Missing));
+    let granted = missing.map(|(name, _)| (name, State::Granted));
+    for (lang, not_listed) in [
+        (Lang::Zh, "列表里没有浮屿"),
+        (Lang::En, "If Fuyu is not on the list"),
+    ] {
+        for row in rows(&missing, lang) {
+            assert!(row.help.contains(not_listed), "{}", row.help);
+        }
+        for row in rows(&granted, lang) {
+            assert!(!row.help.contains(not_listed), "{}", row.help);
+        }
+    }
+}
+
 struct System(Mutex<Vec<String>>, State);
 
 impl Grants for System {

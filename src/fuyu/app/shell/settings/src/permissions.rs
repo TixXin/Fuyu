@@ -35,14 +35,18 @@ const fn row(name: &'static str, title: Say, needed_for: Say) -> Row {
 }
 
 const ROWS: [Row; 7] = [
-    row(
-        ACCESSIBILITY,
-        ("辅助功能", "Accessibility"),
-        (
+    Row {
+        name: ACCESSIBILITY,
+        title: ("辅助功能", "Accessibility"),
+        needed_for: (
             "没有它用不了：自动粘贴、取选中的文字、挑中具体的终端窗口、聊天软件的未读数",
             "Needed to paste for you, read the selected text, pick one terminal window and count unread chat messages",
         ),
-    ),
+        after: (
+            "。列表里没有浮屿，就点「+」加上",
+            ". If Fuyu is not on the list, add it with +",
+        ),
+    },
     Row {
         name: SCREEN_RECORDING,
         title: ("屏幕录制", "Screen Recording"),
@@ -51,8 +55,8 @@ const ROWS: [Row; 7] = [
             "Needed for screenshots, translating part of the screen and picking colours",
         ),
         after: (
-            "。允许以后要重开浮屿才生效",
-            ". After allowing it, reopen Fuyu",
+            "。列表里没有浮屿，就点「+」加上。允许以后要重开浮屿才生效",
+            ". If Fuyu is not on the list, add it with +. After allowing it, reopen Fuyu",
         ),
     },
     row(
@@ -63,14 +67,18 @@ const ROWS: [Row; 7] = [
             "Needed to control Music and Spotify and to switch terminal tabs",
         ),
     ),
-    row(
-        PASTEBOARD,
-        ("从其他 App 粘贴", "Paste from Other Apps"),
-        (
+    Row {
+        name: PASTEBOARD,
+        title: ("从其他 App 粘贴", "Paste from Other Apps"),
+        needed_for: (
             "没有它用不了：剪贴板历史",
             "Needed for the clipboard history",
         ),
-    ),
+        after: (
+            "。列表里没有浮屿，就先用一次剪贴板历史，等 macOS 问过再来",
+            ". If Fuyu is not on the list, use the clipboard history once so that macOS asks, then come back",
+        ),
+    },
     row(
         NOTIFICATIONS,
         ("通知", "Notifications"),
