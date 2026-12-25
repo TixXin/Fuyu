@@ -157,6 +157,7 @@ impl Unit {
                 }
             }
             Some(Waiting::FirstLook) => match result {
+                Ok(_) if self.still_looking() => {}
                 Ok(_) => self.trial_passed(),
                 Err(failure) => self.fault(format!("its page could not be drawn: {failure}")),
             },

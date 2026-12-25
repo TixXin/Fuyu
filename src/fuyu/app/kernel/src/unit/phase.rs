@@ -252,26 +252,31 @@ impl Unit {
         if self.trial.is_none() {
             return self.settled();
         }
-        let page = self.package.as_ref().and_then(|package| {
-            package
-                .manifest
-                .points
-                .iter()
-                .find(|entry| entry.kind == Point::IslandPage)
-                .map(|entry| Surface::page(&entry.id))
-        });
-        match page {
-            Some(surface) => {
-                let id = self.number();
-                self.waiting.insert(id, Waiting::FirstLook);
-                self.say(&Inbound::Render {
-                    id,
-                    surface,
-                    frame: FIRST_LOOK,
-                });
-            }
-            None => self.trial_passed(),
+        for surface in self.pages() {
+            let id = self.number();
+            self.waiting.insert(id, Waiting::FirstLook);
+            self.say(&Inbound::Render {
+                id,
+                surface,
+                frame: FIRST_LOOK,
+            });
         }
+        if self.still_looking() {
+            self.look_by = Some(Instant::now() + self.shared.limits.ask);
+        } else {
+            self.trial_passed();
+        }
+    }
+
+    fn pages(&self) -> Vec<Surface> {
+        let points = self.package.iter().flat_map(|now| &now.manifest.points);
+        let pages = points.filter(|entry| entry.kind == Point::IslandPage);
+        pages.map(|entry| Surface::page(&entry.id)).collect()
+    }
+
+    pub(super) fn still_looking(&self) -> bool {
+        let mut waiting = self.waiting.values();
+        waiting.any(|waiting| matches!(waiting, Waiting::FirstLook))
     }
 
     fn settled(&mut self) {
@@ -303,6 +308,7 @@ impl Unit {
     }
 
     pub(super) fn trial_passed(&mut self) {
+        self.look_by = None;
         if let Some(done) = self.trial.take() {
             let _ = done.send(Ok(()));
         }
@@ -416,6 +422,7 @@ impl Unit {
         self.watches.clear();
         self.causes.clear();
         self.held = None;
+        self.look_by = None;
         if self.afresh == Afresh::Wanted {
             self.afresh = Afresh::Unasked;
         }
@@ -637,6 +644,9 @@ impl Unit {
         let now = Instant::now();
         self.refuse_late(now);
         self.try_to_rest();
+        if self.look_by.is_some_and(|by| by <= now) {
+            return self.fault("its pages were not drawn in time".into());
+        }
         match &self.phase {
             Phase::Pausing { until: Some(until) } if *until <= now => self.launch(),
             Phase::Starting { by } if *by <= now => {

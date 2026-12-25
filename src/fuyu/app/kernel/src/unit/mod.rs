@@ -227,6 +227,7 @@ pub(crate) struct Unit {
     rest: Option<(Option<Instant>, Told<State>)>,
     closing: bool,
     trial: Option<Told<Result<(), String>>>,
+    look_by: Option<Instant>,
     held: Option<Vec<Outbound>>,
     crashed: bool,
     user_at: Option<Instant>,
@@ -335,6 +336,7 @@ impl Unit {
             rest: None,
             closing: false,
             trial: None,
+            look_by: None,
             held: None,
             crashed: false,
             user_at: None,
@@ -491,7 +493,7 @@ impl Unit {
                 .min()
                 .map(|since| since + limits.wait_for_start)
         };
-        [phase, rest, queued, self.held_back()]
+        [phase, rest, queued, self.look_by, self.held_back()]
             .into_iter()
             .flatten()
             .min()
