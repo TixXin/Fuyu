@@ -13,7 +13,7 @@ pub const MISSING_MS: u64 = 24 * 60 * 60 * 1000;
 pub const MAX_KEPT: usize = 2_000;
 
 const VERSION: u32 = 1;
-const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
+pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hit {
@@ -60,13 +60,21 @@ pub fn oldest(mut entries: Vec<Entry>, keep: usize) -> Vec<String> {
     names
 }
 
-pub async fn put(fs: &dyn Fs, key: &str, found: Option<Hit>, now_ms: u64) -> Result<(), Failure> {
-    let kept = Kept { version: VERSION, key: key.to_owned(), fetched_at_ms: now_ms, found };
-    let text = serde_json::to_string(&kept).map_err(|error| Failure::new("failed", error.to_string()))?;
-    fs.create_dir(Caller::default(), At { path: FOLDER.to_owned() }).await?;
-    fs.write(Caller::default(), Put { path: path(key), content: Content::Text(text) }).await?;
+pub fn encode(key: &str, found: Option<Hit>, fetched_at_ms: u64) -> Result<String, Failure> {
+    let kept = Kept { version: VERSION, key: key.to_owned(), fetched_at_ms, found };
+    serde_json::to_string(&kept).map_err(|error| Failure::new("failed", error.to_string()))
+}
+
+pub async fn trim(fs: &dyn Fs) -> Result<(), Failure> {
     for name in oldest(files(fs, FOLDER).await, MAX_KEPT) {
         fs.remove(Caller::default(), Remove { path: inside(FOLDER, &name), recursive: false, permanent: true }).await?;
     }
     Ok(())
+}
+
+pub async fn put(fs: &dyn Fs, key: &str, found: Option<Hit>, now_ms: u64) -> Result<(), Failure> {
+    let text = encode(key, found, now_ms)?;
+    fs.create_dir(Caller::default(), At { path: FOLDER.to_owned() }).await?;
+    fs.write(Caller::default(), Put { path: path(key), content: Content::Text(text) }).await?;
+    trim(fs).await
 }

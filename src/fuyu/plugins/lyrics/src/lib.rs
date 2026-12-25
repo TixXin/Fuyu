@@ -11,6 +11,7 @@ pub mod local;
 mod markup;
 pub mod matching;
 pub mod offsets;
+pub mod old;
 pub mod online;
 mod page;
 pub mod playing;
@@ -99,6 +100,7 @@ pub struct Lyrics {
     pub players: Kept,
     pub scope: Scope,
     pub sources: Vec<Added>,
+    pub old: old::State,
     #[serde(skip)]
     pub book: Shared,
     #[serde(skip)]
@@ -135,6 +137,10 @@ pub enum Act {
     Ask(Asked),
     #[serde(skip)]
     SourcesChanged,
+    #[serde(skip)]
+    OldMeta(old::Meta),
+    #[serde(skip)]
+    OldCache(old::Cache),
     #[serde(skip)]
     Nothing,
 }
@@ -355,6 +361,7 @@ impl Plugin for Lyrics {
         cx.provide::<LyricsV1>(server);
         cx.watch(MediaV1::now(), (), Act::Playing);
         Self::list_tokens(cx);
+        self.import(cx);
     }
 
     fn view(&self, surface: &Surface, env: &Env) -> Node {
@@ -404,6 +411,8 @@ impl Plugin for Lyrics {
                 let added = lock(&self.book).added.clone();
                 self.sources = added;
             }
+            Act::OldMeta(meta) => self.old_meta(meta, cx),
+            Act::OldCache(done) => self.old_cache(done, cx),
             Act::Found(..) | Act::Retry(_) | Act::Woken(_) | Act::Nothing => {}
         }
     }

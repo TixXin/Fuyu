@@ -72,6 +72,19 @@ impl Kept {
     pub fn all(&self) -> BTreeMap<&str, i64> {
         self.0.iter().map(|(key, ms)| (key.as_str(), *ms)).collect()
     }
+
+    pub fn merge_old(&mut self, old: Vec<(String, i64)>, most: usize) {
+        if old.is_empty() {
+            return;
+        }
+        let mine = std::mem::take(&mut self.0);
+        for (key, ms) in old {
+            self.set(&key, ms, most);
+        }
+        for (key, ms) in mine {
+            self.set(&key, ms, most);
+        }
+    }
 }
 
 pub fn player_key(player: &Player) -> String {

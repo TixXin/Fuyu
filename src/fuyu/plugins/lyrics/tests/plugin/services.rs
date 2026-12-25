@@ -8,6 +8,7 @@ use fuyu_plugin::Runtime;
 use fuyu_plugin::api::{Caller, Contract, Failure, Inbound, Outbound, PROTOCOL, Parts, Start, Wire, raw, read_batch};
 use fuyu_system_data::fs::{FakeFs, FsV1};
 use fuyu_system_data::text::TextV1;
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_machine::secrets::{FakeSecrets, SecretsV1};
 use fuyu_system_net::net::NetV1;
 use lyrics::Lyrics;
@@ -48,6 +49,7 @@ impl World {
             wire::<FsV1>(fs.clone()),
             wire::<SecretsV1>(Arc::new(FakeSecrets::default())),
             wire::<TextV1>(Arc::new(Table::default())),
+            wire::<LegacyV1>(Arc::new(FakeLegacy::default())),
         ];
         let mut world = Self {
             runtime: Runtime::default(),

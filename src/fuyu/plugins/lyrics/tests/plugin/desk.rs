@@ -10,6 +10,7 @@ use fuyu_plugin::view::Trail;
 use fuyu_plugin::{Surface, api::UserAct};
 use fuyu_system_data::fs::{FakeFs, FsV1};
 use fuyu_system_data::text::{FakeText, TextV1};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_machine::secrets::{FakeSecrets, SecretsV1};
 use fuyu_system_net::net::{Chunk, Net, NetV1, Request, Validators};
 use lyrics::{Lyrics, PAGE, bar};
@@ -176,6 +177,7 @@ impl Desk {
             .serve::<SecretsV1>(secrets.clone())
             .serve::<MediaV1>(deck.clone())
             .serve::<IslandV1>(island.clone())
+            .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
             .start();
         Self { fake, web, fs, secrets, deck, island }
     }

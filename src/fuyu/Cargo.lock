@@ -629,6 +629,7 @@ dependencies = [
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-data",
+ "fuyu-system-legacy",
  "fuyu-system-machine",
  "fuyu-system-net",
  "serde",
