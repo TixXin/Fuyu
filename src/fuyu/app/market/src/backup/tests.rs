@@ -531,6 +531,35 @@ fn something_in_the_way_puts_everything_back() {
 }
 
 #[test]
+fn a_new_file_that_someone_takes_away_costs_nothing_that_was_there() {
+    for wanted in ["journal", "phase"] {
+        let (world, name, now, _) = changed();
+        world.backups().ask_restore(&name).unwrap();
+        let first = Cell::new(true);
+        let beat = |at: &'static str| {
+            if at == wanted && first.replace(false) {
+                let fresh = world.at("backups/.restoring/new");
+                fs::remove_file(fresh.join("engine/settings.json")).unwrap();
+                if wanted == "journal" {
+                    fs::remove_file(world.at("engine/data/@a/x/same.txt")).unwrap();
+                }
+            }
+        };
+        let backups = Backups {
+            beat: &beat,
+            ..world.backups()
+        };
+        let opening = backups.before_opening("1").unwrap();
+        assert!(matches!(opening.restored, Some(Err(Trouble::Failed(_)))));
+        let mut left = now.clone();
+        if wanted == "journal" {
+            left.remove("engine/data/@a/x/same.txt");
+        }
+        assert_eq!(world.tree(), left, "{wanted}");
+    }
+}
+
+#[test]
 fn half_changed_data_is_never_opened_and_is_put_right_later() {
     let (world, name, now, _) = changed();
     let path = "engine/settings.json";

@@ -72,8 +72,7 @@ impl Backups<'_> {
         let swap = files::read::<Swap>(&path)
             .map_err(|error| Stuck(format!("{}: {error}", path.display())))?;
         let Some(swap) = swap else {
-            self.clear_the_way()
-                .map_err(|trouble| Stuck(trouble.to_string()))?;
+            let _ = self.clear_the_way();
             self.forget_half_made();
             return Ok(None);
         };
@@ -173,7 +172,7 @@ impl Backups<'_> {
         let missed = scene
             .files
             .iter()
-            .find(|(path, size)| saved.get(path) != Some(size) && !scene.is_shared_memory(path));
+            .find(|(path, size)| saved.get(path) != Some(*size) && !scene.is_shared_memory(path));
         missed.map_or(Ok(()), |(path, _)| {
             Err(Trouble::Failed(format!("{path} was not saved first")))
         })
@@ -255,7 +254,9 @@ impl Backups<'_> {
         if swap.phase != Phase::Undone {
             self.turn(swap, Phase::Back)?;
             for path in &swap.r#in {
-                if !files::is_there(&fresh.join(path))? {
+                let never_left = swap.out.contains(path) && !files::is_there(&old.join(path))?;
+                let is_staged = files::is_there(&fresh.join(path))?;
+                if !never_left && !is_staged && files::is_there(&self.data.join(path))? {
                     self.pass(&self.data.join(path), &fresh.join(path))?;
                 }
             }
