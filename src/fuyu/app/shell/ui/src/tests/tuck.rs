@@ -29,7 +29,7 @@ fn fill(bench: &mut Bench<'_>, here: bool, somewhere: bool) {
     bench.wait(1_000);
 }
 
-fn tucking(tuck: TuckSettings) -> IslandSettings {
+pub fn tucking(tuck: TuckSettings) -> IslandSettings {
     IslandSettings {
         tuck,
         ..IslandSettings::default()

@@ -7,13 +7,15 @@ use app_shell_core::{
         desk::Reply,
     },
     open::session::OpenedBy,
+    settings::TuckSettings,
 };
 use gpui::{TestAppContext, point, px};
 
 use super::{
     Bench,
     banner::{YES, answers, approval, key},
-    bench, notice,
+    bench, bench_with, notice,
+    tuck::tucking,
 };
 use crate::{Deed, Face, Island};
 
@@ -214,4 +216,24 @@ fn a_hidden_island_that_is_shown_again_has_forgotten_the_word(cx: &mut TestAppCo
     });
     assert!(!hears(&mut bench));
     assert_eq!(bench.face(), Face::Bar);
+}
+
+#[gpui::test]
+fn a_message_that_is_held_back_is_not_seen_while_the_word_leaves(cx: &mut TestAppContext) {
+    let quiet = TuckSettings {
+        shows_messages: false,
+        ..TuckSettings::default()
+    };
+    let mut bench = bench_with(cx, tucking(quiet));
+    bench.ask(|island, window, cx| island.tuck_away(window, cx));
+    bench.wait(1_000);
+    bench.ask(|island, window, cx| island.notify_user(notice("a", "1"), window, cx));
+    say(&mut bench);
+    bench.wait(500);
+    assert!(hears(&mut bench) && !bench.shows("go 1"));
+    bench.wait(STAY - 500);
+    assert_eq!(bench.face(), Face::Strip);
+    assert!(hears(&mut bench) && !bench.shows("go 1"));
+    bench.wait(1_000);
+    assert!(!hears(&mut bench) && !bench.shows("go 1"));
 }

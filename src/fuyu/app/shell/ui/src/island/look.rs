@@ -26,7 +26,8 @@ impl Island {
         if let Some(said) = self.said_as_a_card() {
             return Some(said);
         }
-        let shown = self.desk.banners().shown();
+        let visible = self.is_open() || self.shows_card();
+        let shown = self.desk.banners().shown().filter(|_| visible);
         shown
             .and_then(|banner| {
                 self.notices
