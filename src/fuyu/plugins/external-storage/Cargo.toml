@@ -1,0 +1,63 @@
+[package]
+name = "external-storage"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-clipboard.workspace = true
+fuyu-contracts-island.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-integration.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-machine.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/external-storage"
+title = { zh = "外部存储", en = "External storage" }
+summary = { zh = "插上 U 盘或移动硬盘时提醒，在岛内浏览、管理、拖出文件并安全弹出", en = "Spot USB drives and external disks on the island to browse, manage, drag out files, and safely eject" }
+icon = "assets/icon.svg"
+categories = ["productivity", "utilities"]
+keywords = ["外部存储", "U盘", "优盘", "移动硬盘", "可移动磁盘", "安全弹出", "挂载", "USB", "external storage", "removable drive", "flash drive", "eject", "disk", "volumes"]
+uses = ["fs/v1", "process/v1", "shell-integration/v1", "timer/v1", "island/v1", "file-shelf/v1", "legacy/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "外部存储", en = "External storage" }, height = 420 },
+  { kind = "island.collapsed/v2", id = "drives", title = { zh = "外部存储", en = "External storage" } },
+  { kind = "island.banner/v2", id = "insert", title = { zh = "外部存储接入", en = "External drive connected" } },
+]
+commands = [
+  { id = "open", title = { zh = "打开外部存储", en = "Open External storage" }, opens_island = true, view = "main" },
+  { id = "refresh", title = { zh = "刷新外部存储", en = "Refresh external drives" } },
+]
+settings = [
+  { key = "promptOnInsert", kind = "toggle", title = { zh = "插入外部存储时在岛上询问", en = "Prompt on the island when a drive is inserted" }, help = { zh = "插入新的 U 盘或移动硬盘时在岛上询问是否浏览。选「否」在该盘拔出前不再打扰", en = "Ask on the island when a USB drive or external disk is plugged in. Choosing No stays quiet until unplugged" }, default = true },
+  { key = "snoozeMinutes", kind = "choice", title = { zh = "稍候提醒间隔", en = "Remind later delay" }, show_if = { key = "promptOnInsert" }, options = [
+    { value = 3, zh = "3 分钟", en = "3 min" },
+    { value = 5, zh = "5 分钟", en = "5 min" },
+    { value = 10, zh = "10 分钟", en = "10 min" },
+    { value = 15, zh = "15 分钟", en = "15 min" },
+  ], default = 5 },
+  { key = "sortBy", kind = "choice", title = { zh = "排序方式", en = "Sort by" }, options = [
+    { value = "name", zh = "名称", en = "Name" },
+    { value = "mtime", zh = "修改时间", en = "Modified" },
+    { value = "size", zh = "大小", en = "Size" },
+  ], default = "name" },
+  { key = "showHidden", kind = "toggle", title = { zh = "显示隐藏文件与系统目录", en = "Show hidden files and system folders" }, default = false },
+  { key = "confirmDelete", kind = "toggle", title = { zh = "删除前先二次确认", en = "Ask for confirmation before deleting" }, default = true },
+  { key = "showOnBar", kind = "toggle", title = { zh = "有外部存储连接时在收起条显示", en = "Show on the collapsed bar when drives are connected" }, default = false },
+]
