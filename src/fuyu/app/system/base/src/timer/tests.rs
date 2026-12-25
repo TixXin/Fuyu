@@ -459,6 +459,58 @@ fn the_thread_runs_only_while_there_is_something_to_wait_for() {
     drop(dir);
 }
 
+#[cfg(windows)]
+#[test]
+fn waking_up_and_a_set_clock_are_heard_at_once() {
+    use windows::Win32::{
+        Foundation::WPARAM,
+        UI::WindowsAndMessaging::{
+            PBT_APMRESUMEAUTOMATIC, SendMessageW, WM_POWERBROADCAST, WM_TIMECHANGE,
+        },
+    };
+
+    let clock = Arc::new(ManualClock::starting_at(START));
+    let events = Arc::new(Recorder::default());
+    let messages = Arc::new(crate::window::Messages::default());
+    let timer = Timer::new(Setup {
+        file: None,
+        clock: clock.clone(),
+        events: events.clone(),
+        due: Arc::new(Shown::default()),
+        threaded: true,
+        messages: Some(messages.clone()),
+    });
+    let hears = |id: &str, message: u32, kind: u32, change: &dyn Fn()| {
+        std::thread::sleep(Duration::from_millis(300));
+        change();
+        let window = messages.open().unwrap();
+        unsafe { SendMessageW(window.handle(), message, Some(WPARAM(kind as usize)), None) };
+        let sent = Instant::now();
+        while sent.elapsed() < PATIENT_CAP / 2 {
+            let rung = events.take();
+            if rung
+                .iter()
+                .any(|one| one.event == event::DUE && one.body["id"] == id)
+            {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        false
+    };
+    timer.at("a", at("far", START + 600 * MINUTE)).unwrap();
+    timer.after("a", after("slept", 60 * MINUTE)).unwrap();
+    assert!(hears(
+        "slept",
+        WM_POWERBROADCAST,
+        PBT_APMRESUMEAUTOMATIC,
+        &|| clock.pass(61 * MINUTE)
+    ));
+    timer.at("a", at("set", START + 300 * MINUTE)).unwrap();
+    assert!(hears("set", WM_TIMECHANGE, 0, &|| clock
+        .set_wall(START + 301 * MINUTE)));
+}
+
 #[test]
 fn the_contract_reaches_the_timer_under_the_callers_name() {
     use fuyu_system_base::timer::TimerV1;
