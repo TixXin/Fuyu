@@ -1,7 +1,7 @@
 use std::{path::PathBuf, sync::Mutex};
 
 use app_kernel::Status;
-use app_shell_core::settings::{IslandSettings, LookSettings};
+use app_shell_core::settings::{IslandSettings, Language, LookSettings};
 use fuyu_api::{SettingKind, Words};
 use serde_json::{Value, json};
 
@@ -20,6 +20,7 @@ pub enum Said {
     Act(String, Act),
     Deputy(Option<String>),
     Hooks(String, String),
+    Language(Language),
 }
 
 #[derive(Default)]
@@ -27,6 +28,7 @@ pub struct Told {
     pub facts: Mutex<Facts>,
     pub island: Mutex<IslandSettings>,
     pub look: Mutex<LookSettings>,
+    pub language: Mutex<Language>,
     pub proxy: Mutex<Proxy>,
     pub said: Mutex<Vec<Said>>,
     pub refuses: Mutex<bool>,
@@ -120,6 +122,16 @@ impl Source for Told {
     fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String> {
         self.note(Said::Look(settings.clone()))?;
         *lock(&self.look) = settings.clone();
+        Ok(None)
+    }
+
+    fn language(&self) -> (Language, Option<String>) {
+        (*lock(&self.language), None)
+    }
+
+    fn set_language(&self, language: Language) -> Result<Option<PathBuf>, String> {
+        self.note(Said::Language(language))?;
+        *lock(&self.language) = language;
         Ok(None)
     }
 

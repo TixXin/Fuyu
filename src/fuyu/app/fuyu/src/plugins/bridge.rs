@@ -95,7 +95,7 @@ pub struct Bridge {
     pub(super) room: Cell<(u32, u32)>,
     pub(super) popups: RefCell<HashMap<At, Held>>,
     pub(super) data: RefCell<Option<PathBuf>>,
-    pub(super) chinese: bool,
+    pub(super) chinese: Cell<bool>,
     pub(super) held: RefCell<HashSet<At>>,
     pub(super) widest: RefCell<HashMap<SharedString, String>>,
     lined: RefCell<Option<At>>,
@@ -124,7 +124,7 @@ impl Bridge {
             room: Cell::new((640, 360)),
             popups: RefCell::default(),
             data: RefCell::default(),
-            chinese,
+            chinese: Cell::new(chinese),
             held: RefCell::default(),
             widest: RefCell::default(),
             lined: RefCell::default(),
@@ -172,8 +172,13 @@ impl Bridge {
         self.kernel.borrow().clone()
     }
 
+    pub fn speak(&self, chinese: bool) {
+        self.chinese.set(chinese);
+        drop(self.inbox.unbounded_send(Msg::News(News::Plugins)));
+    }
+
     pub(super) fn locale(&self) -> &'static str {
-        if self.chinese { "zh-CN" } else { "en-US" }
+        if self.chinese.get() { "zh-CN" } else { "en-US" }
     }
 
     pub(super) fn view(&self, kernel: &Arc<Kernel>, at: &At, cx: &mut App) -> Entity<Page> {

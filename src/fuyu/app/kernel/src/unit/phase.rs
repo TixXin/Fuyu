@@ -171,13 +171,15 @@ impl Unit {
                 };
                 let id = self.number();
                 self.waiting.insert(id, Waiting::Start);
+                self.language.clone_from(&lock(&self.shared.locale));
+                self.reword = None;
                 let start = Start {
                     id,
                     protocol: PROTOCOL,
                     system: std::env::consts::OS.into(),
                     settings: self.settings.clone(),
                     state: self.state.clone(),
-                    locale: lock(&self.shared.locale).clone(),
+                    locale: self.language.clone(),
                     utc_offset_min: (self.shared.utc_offset_min)(),
                     data_dir: self
                         .shared
@@ -530,7 +532,8 @@ impl Unit {
         match then {
             After::Idle => {
                 self.show(Status::Idle);
-                if self.has_news() || self.wants_to_run() {
+                let rewords = self.reword.is_some() && self.shared.board.holds(&self.id);
+                if self.has_news() || self.wants_to_run() || rewords {
                     self.launch();
                 }
             }
@@ -543,6 +546,20 @@ impl Unit {
                 self.phase = Phase::Resting;
                 let _ = done.send(self.state.clone());
             }
+        }
+    }
+
+    pub(super) fn reword(&mut self) {
+        if self.language == *lock(&self.shared.locale) {
+            self.reword = None;
+            return;
+        }
+        match self.phase {
+            Phase::Idle if self.shared.board.holds(&self.id) => self.launch(),
+            Phase::Running | Phase::Starting { .. } | Phase::Stopping { .. } => {
+                self.reword = Some(Instant::now() + self.shared.limits.update_wait);
+            }
+            _ => {}
         }
     }
 
@@ -683,6 +700,13 @@ impl Unit {
                 self.log("it did not stop in time");
                 self.end_run(false);
                 self.stopped();
+            }
+            Phase::Running
+                if self.open() && self.reword.is_some_and(|by| by <= now || self.calm()) =>
+            {
+                self.reword = None;
+                self.log("it is started afresh in another language");
+                self.stop(After::Afresh);
             }
             Phase::Running
                 if self.afresh == Afresh::Wanted

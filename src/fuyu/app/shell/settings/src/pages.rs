@@ -2,11 +2,11 @@ use app_kit::{
     Lang,
     form::{Field, FormSpec, Section},
 };
-use app_shell_core::settings::{IslandSettings, LookSettings};
+use app_shell_core::settings::{IslandSettings, Language, LookSettings};
 use gpui::SharedString;
 
 use crate::{
-    Facts, commands, deputy, island, look,
+    Facts, commands, deputy, island, language, look,
     proxy::{self, Draft, Proxy},
     row::{Part, Say, say},
     spec, startup,
@@ -19,7 +19,7 @@ pub const PLUGIN_SETTINGS: &str = "plugin-settings";
 pub const SHORTCUTS: &str = "shortcuts";
 pub const LOOK: &str = "look";
 pub const NETWORK: &str = "network";
-pub const STARTUP: &str = "startup";
+pub const GENERAL: &str = "general";
 
 pub struct Page {
     pub id: &'static str,
@@ -157,7 +157,7 @@ pub const GROUPS: &[Group] = &[
     Group {
         title: ("系统", "System"),
         pages: &[
-            drawn(STARTUP, "power", ("启动", "Startup"), ("", "")),
+            drawn(GENERAL, "settings", ("通用", "General"), ("", "")),
             drawn(NETWORK, "globe", ("网络", "Network"), ("", "")),
         ],
     },
@@ -184,6 +184,7 @@ impl Group {
 pub struct Now<'a> {
     pub island: &'a IslandSettings,
     pub look: &'a LookSettings,
+    pub language: Language,
     pub proxy: &'a Proxy,
     pub draft: &'a Draft,
     pub facts: &'a Facts,
@@ -192,10 +193,6 @@ pub struct Now<'a> {
 }
 
 impl Page {
-    pub fn is_listed(&self, facts: &Facts) -> bool {
-        self.id != STARTUP || facts.at_login.is_some()
-    }
-
     pub fn title(&self, lang: Lang) -> SharedString {
         say(self.title, lang)
     }
@@ -209,7 +206,7 @@ impl Page {
             CHANGED => changed(now),
             LOOK => look::sections(now.look, &now.facts.fonts, now.lang),
             NETWORK => proxy::sections(now.proxy, now.draft, now.facts.proxy_password, now.lang),
-            STARTUP => startup::sections(now.facts.at_login, now.lang),
+            GENERAL => general(now),
             PLUGIN_SETTINGS => plugins(now),
             SHORTCUTS => commands::sections(&now.facts.commands, now.lang),
             _ => self
@@ -238,6 +235,12 @@ fn made(part: &Part, now: &Now) -> Option<Section> {
     })
 }
 
+fn general(now: &Now) -> Vec<Section> {
+    let mut sections = vec![language::section(now.language, now.lang)];
+    sections.extend(startup::sections(now.facts.at_login, now.lang));
+    sections
+}
+
 fn plugins(now: &Now) -> Vec<Section> {
     let mut sections = spec::form(&now.facts.entries, now.first, now.lang).sections;
     if let Some(section) = deputy::section(&now.facts.deputy, &now.facts.hooks, now.lang) {
@@ -252,7 +255,11 @@ fn changed(now: &Now) -> Vec<Section> {
     let sections = pages.flat_map(|page| {
         let title = page.title(now.lang);
         page.sections(now).into_iter().map(move |section| Section {
-            title: format!("{title} · {}", section.title).into(),
+            title: if section.title.is_empty() {
+                title.clone()
+            } else {
+                format!("{title} · {}", section.title).into()
+            },
             ..section
         })
     });

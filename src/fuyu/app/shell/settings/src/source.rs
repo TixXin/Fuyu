@@ -2,7 +2,7 @@ use std::{path::PathBuf, pin::Pin};
 
 use app_kernel::{Status, Trace};
 use app_kit::{Lang, Opt, icon::IconSource};
-use app_shell_core::settings::{IslandSettings, LookSettings};
+use app_shell_core::settings::{IslandSettings, Language, LookSettings};
 use fuyu_api::Words;
 use gpui::SharedString;
 use serde_json::Value;
@@ -77,6 +77,10 @@ pub trait Source: Send + Sync + 'static {
     fn look(&self) -> (LookSettings, Option<String>);
 
     fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String>;
+
+    fn language(&self) -> (Language, Option<String>);
+
+    fn set_language(&self, language: Language) -> Result<Option<PathBuf>, String>;
 
     fn proxy(&self) -> (Proxy, Option<String>);
 

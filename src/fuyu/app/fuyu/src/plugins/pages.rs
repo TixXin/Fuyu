@@ -185,7 +185,7 @@ impl Bridge {
             return;
         };
         log::warn!("plugins: the last build of {plugin} failed");
-        let title = if self.chinese { "这次没编过，下面还是上一份" } else { "The last build failed; what is below is the previous one" };
+        let title = if self.chinese.get() { "这次没编过，下面还是上一份" } else { "The last build failed; what is below is the previous one" };
         let said = fuyu_view::Text { selectable: true, ..fuyu_view::text(said) };
         let tree = fuyu_view::column([Node::from(fuyu_view::text(title).tone(Tone::Danger).bold()), said.into()]);
         let view = self.failures.borrow_mut().entry(plugin).or_insert_with(|| cx.new(|_| app_render::Page::new(|_| {}))).clone();

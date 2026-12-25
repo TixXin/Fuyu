@@ -1,3 +1,4 @@
+mod language;
 mod look;
 mod tuck;
 
@@ -27,6 +28,7 @@ use crate::{
     place::MonitorFollow,
 };
 
+pub use language::Language;
 pub use look::{FONT_SCALE_RANGE, LookSettings, Shade};
 pub use tuck::{
     IDLE_SECONDS_RANGE, MAX_RETRACT_DELAY_MS, MAX_TOUCH_DELAY_MS, Touched, TuckSettings,

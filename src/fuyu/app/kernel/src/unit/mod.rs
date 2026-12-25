@@ -97,6 +97,7 @@ pub(crate) enum Msg {
         why: fuyu_api::Closed,
     },
     Settings(BTreeMap<String, Value>),
+    Language,
     Nudge,
     Reply {
         run: u64,
@@ -233,6 +234,8 @@ pub(crate) struct Unit {
     user_at: Option<Instant>,
     asked_at: HashMap<String, Instant>,
     afresh: Afresh,
+    language: String,
+    reword: Option<Instant>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -342,6 +345,8 @@ impl Unit {
             user_at: None,
             asked_at: HashMap::new(),
             afresh: Afresh::Unasked,
+            language: String::new(),
+            reword: None,
         }
     }
 
@@ -414,6 +419,7 @@ impl Unit {
                     self.say(&fuyu_api::Inbound::Settings { values: settings });
                 }
             }
+            Msg::Language => self.reword(),
             Msg::Nudge => {
                 self.news = true;
                 if matches!(self.phase, Phase::Idle) && self.has_news() {
@@ -484,6 +490,7 @@ impl Unit {
             Phase::Running | Phase::Starting { .. } | Phase::Launching
         );
         let rest = self.rest.as_ref().and_then(|(by, _)| *by).filter(|_| cuts);
+        let reword = self.reword.filter(|_| self.open());
         let queued = if self.open() {
             None
         } else {
@@ -493,7 +500,7 @@ impl Unit {
                 .min()
                 .map(|since| since + limits.wait_for_start)
         };
-        [phase, rest, queued, self.look_by, self.held_back()]
+        [phase, rest, reword, queued, self.look_by, self.held_back()]
             .into_iter()
             .flatten()
             .min()

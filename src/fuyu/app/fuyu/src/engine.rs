@@ -359,6 +359,10 @@ impl Engine {
         }
     }
 
+    pub fn speak(&self, lang: Lang) {
+        self.kernel.set_locale(lang.locale());
+    }
+
     pub fn version_of(&self, id: &str) -> Option<String> {
         self.kernel.plugins().into_iter().find(|plugin| &*plugin.id == id).map(|plugin| plugin.version)
     }

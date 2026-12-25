@@ -3,7 +3,7 @@ use std::sync::{Arc, Weak};
 use fuyu_api::{Command, Failure, Manifest, Point};
 use serde_json::Value;
 
-use crate::{Kernel, lock, news::News, shared::Shared};
+use crate::{Kernel, lock, news::News, shared::Shared, unit::Msg};
 
 #[derive(Clone)]
 pub struct KernelRef(Weak<Shared>);
@@ -30,6 +30,18 @@ impl Kernel {
 
     pub fn locale(&self) -> String {
         lock(&self.0.locale).clone()
+    }
+
+    pub fn set_locale(&self, locale: &str) {
+        let before = std::mem::replace(&mut *lock(&self.0.locale), locale.to_owned());
+        if before == locale {
+            return;
+        }
+        let units: Vec<_> = lock(&self.0.book).units.values().cloned().collect();
+        for unit in units {
+            let _ = unit.tx.send(Msg::Language);
+        }
+        self.0.tell(News::Plugins);
     }
 
     fn manifest_of(&self, plugin: &str) -> Option<(Arc<str>, Arc<Manifest>)> {

@@ -20,14 +20,14 @@ use app_kit::{
     input::{Input, InputSent, InputSpec, SendWhen},
     list::{List, ListEvent, ListSpec},
 };
-use app_shell_core::settings::{IslandSettings, LookSettings};
+use app_shell_core::settings::{IslandSettings, Language, LookSettings};
 use gpui::{
     AppContext, Context, Entity, FocusHandle, PathPromptOptions, ScrollHandle, SharedString,
     Subscription, Task, Window, actions, point, px,
 };
 
 use crate::{
-    AtLogin, Facts, Source, Word, commands, deputy, island, look,
+    AtLogin, Facts, Source, Word, commands, deputy, island, language, look,
     pages::{self, Now, OVERVIEW, PLUGIN_SETTINGS, Page},
     place::Place,
     proxy::{self as proxies, Draft, Proxy},
@@ -51,6 +51,7 @@ pub struct SettingsWindow {
     source: Arc<dyn Source>,
     island: IslandSettings,
     look: LookSettings,
+    language: Language,
     proxy: Proxy,
     draft: Draft,
     facts: Facts,
@@ -116,6 +117,7 @@ impl SettingsWindow {
             source,
             island: IslandSettings::default(),
             look: LookSettings::default(),
+            language: Language::default(),
             proxy: Proxy::default(),
             draft: Draft::default(),
             facts: Facts::default(),
@@ -195,11 +197,13 @@ impl SettingsWindow {
     fn read_kept(&mut self) {
         let (island, of_island) = self.source.island();
         let (look, of_look) = self.source.look();
+        let (language, of_language) = self.source.language();
         let (proxy, of_proxy) = self.source.proxy();
         self.island = island;
         self.look = look;
+        self.language = language;
         self.keep_proxy(proxy);
-        let odd: Vec<String> = [of_island, of_look, of_proxy]
+        let odd: Vec<String> = [of_island, of_look, of_language, of_proxy]
             .into_iter()
             .flatten()
             .collect();
@@ -216,6 +220,7 @@ impl SettingsWindow {
         Now {
             island: &self.island,
             look: &self.look,
+            language: self.language,
             proxy: &self.proxy,
             draft: &self.draft,
             facts: &self.facts,
@@ -261,6 +266,7 @@ impl SettingsWindow {
         let lang = self.lang;
         self.search
             .update(cx, |search, cx| search.respec(looks(lang), window, cx));
+        window.set_window_title(Word::Settings.text(lang));
         self.rebuild(window, cx);
     }
 
@@ -333,6 +339,11 @@ impl SettingsWindow {
                 let settings = self.look.clone();
                 Box::new(move |source: &dyn Source| source.set_look(&settings)) as Write
             });
+        }
+        if key == language::KEY {
+            let picked = language::read(value)?;
+            self.language = picked;
+            return Some(Box::new(move |source| source.set_language(picked)));
         }
         let (plugin, name) = spec::parts(key)?;
         let (plugin, name) = (plugin.to_owned(), name.to_owned());

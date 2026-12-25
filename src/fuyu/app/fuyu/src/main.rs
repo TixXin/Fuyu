@@ -94,6 +94,7 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let lang = Lang::chosen(tastes::language_in(&places.settings()));
     crash::arm(places.log());
     let safe = safe || (why == Why::Asked && app_shell_native::shift_down());
     let tells = matches!(why, Why::Asked | Why::Autostart);

@@ -116,7 +116,7 @@ impl Bridge {
         let (width, height) = wanted(point);
         let window = Rc::default();
         let host = Inside { bridge: Rc::downgrade(self), at: at.clone(), window: Rc::clone(&window) };
-        let locale = if self.chinese { "zh-CN" } else { "en-US" };
+        let locale = if self.chinese.get() { "zh-CN" } else { "en-US" };
         let spec = PopupSpec { name: point.title.get(locale).to_owned().into(), size: size(width, height), anchor: Anchor::Pointer, pinned: None, keep: Some(KEPT) };
         let popup = cx.new(|cx| Popup::new(spec, Rc::new(host), cx));
         let held = Held { popup: popup.clone(), room: (width as u32, height as u32), window };

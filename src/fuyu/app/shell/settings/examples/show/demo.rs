@@ -4,7 +4,7 @@ use app_kernel::{Did, Status, Trace, Why};
 use app_kit::{Spec, Theme};
 use app_shell_core::{
     open::apps::{AppAction, AppRule},
-    settings::{IslandSettings, LookSettings},
+    settings::{IslandSettings, Language, LookSettings},
 };
 use app_shell_settings::{
     Act, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Offer, Place, Proxy, ProxyMode, Source,
@@ -292,6 +292,14 @@ impl Source for Demo {
     }
 
     fn set_look(&self, _: &LookSettings) -> Result<Option<PathBuf>, String> {
+        Ok(None)
+    }
+
+    fn language(&self) -> (Language, Option<String>) {
+        (Language::System, None)
+    }
+
+    fn set_language(&self, _: Language) -> Result<Option<PathBuf>, String> {
         Ok(None)
     }
 

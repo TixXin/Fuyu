@@ -15,7 +15,7 @@ use app_shell_core::{
         start::StartPage,
     },
     place::TuckStyle,
-    settings::{IslandSettings, LookSettings},
+    settings::{IslandSettings, Language, LookSettings},
 };
 use gpui::TestAppContext;
 
@@ -35,6 +35,7 @@ fn all(settings: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
     let now = Now {
         island: settings,
         look: &LookSettings::default(),
+        language: Language::default(),
         proxy: &Proxy::default(),
         draft: &Draft::default(),
         facts,

@@ -1,21 +1,23 @@
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
 };
 
 use app_kernel::Preferences;
 use app_shell_core::{
     place::Position,
-    settings::{IslandSettings, LookSettings},
+    settings::{IslandSettings, Language, LookSettings},
 };
 use app_shell_settings::Proxy;
 use futures::channel::mpsc::UnboundedSender;
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::Value;
 
 use crate::app::Event;
 
 pub const ISLAND: &str = "island";
 pub const LOOK: &str = "look";
+const LANGUAGE: &str = "language";
 const PROXY: &str = "proxy";
 const LAST_PAGE: &str = "last_page";
 const POSITION: &str = "position";
@@ -46,6 +48,11 @@ impl<T: Clone + Serialize + DeserializeOwned> Noted<T> {
     }
 }
 
+pub fn language_in(file: &Path) -> Language {
+    let kept = std::fs::read(file).ok().and_then(|text| serde_json::from_slice::<Value>(&text).ok());
+    kept.and_then(|kept| Language::deserialize(kept.get(LANGUAGE)?).ok()).unwrap_or_default()
+}
+
 impl Tastes {
     pub fn open(path: PathBuf, events: UnboundedSender<Event>) -> Self {
         let (kept, trouble) = Preferences::open(path);
@@ -56,6 +63,7 @@ impl Tastes {
             let event = match part {
                 ISLAND => Event::Tastes,
                 LOOK => Event::Look,
+                LANGUAGE => Event::Language,
                 PROXY => Event::Proxy,
                 _ => return,
             };
@@ -90,6 +98,10 @@ impl Tastes {
 
     pub fn proxy(&self) -> Proxy {
         self.known(PROXY)
+    }
+
+    pub fn language(&self) -> Language {
+        self.known(LANGUAGE)
     }
 
     pub fn look(&self) -> LookSettings {
@@ -163,6 +175,22 @@ mod tests {
         app_shell_settings::Source::set_island(&app_shell_settings::Desk::new(tastes.kept()), &chosen).unwrap();
         assert!(matches!(inbox.try_recv(), Ok(Event::Tastes)));
         assert_eq!(tastes.island(), chosen);
+    }
+
+    #[test]
+    fn the_language_is_known_before_anything_else_is_open() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("settings.json");
+        assert_eq!(language_in(&path), Language::System);
+        let (events, mut inbox) = unbounded();
+        let tastes = Tastes::open(path.clone(), events);
+        app_shell_settings::Source::set_language(&app_shell_settings::Desk::new(tastes.kept()), Language::English).unwrap();
+        assert!(matches!(inbox.try_recv(), Ok(Event::Language)));
+        assert_eq!((tastes.language(), language_in(&path)), (Language::English, Language::English));
+        for odd in [r#"{"language":"klingon"}"#, r#"{"language":5}"#, "{", "[]"] {
+            fs::write(&path, odd).unwrap();
+            assert_eq!(language_in(&path), Language::System, "{odd}");
+        }
     }
 
     #[test]

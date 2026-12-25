@@ -70,6 +70,7 @@ pub enum Event {
     WindowGone,
     Tastes,
     Look,
+    Language,
     Proxy,
     Offer(Told),
     Slip(Slip),
@@ -103,7 +104,7 @@ struct Front {
     begun: Instant,
     island: WindowHandle<Island>,
     goodbye: Arc<Goodbye>,
-    lang: Lang,
+    lang: Cell<Lang>,
     leaving: Cell<bool>,
     restart: Arc<AtomicBool>,
     engine: Running,
@@ -199,6 +200,21 @@ impl Front {
         }
     }
 
+    fn speak(&self, lang: Lang, cx: &mut AsyncApp) {
+        if self.lang.replace(lang) == lang {
+            return;
+        }
+        cx.update(|cx| dress(self.tastes.look(), lang, cx));
+        self.plugins.speak(lang == Lang::Zh);
+        if let Some(engine) = self.engine.get() {
+            engine.speak(lang);
+        }
+        if let Some(Err(error)) = self.tray.borrow_mut().as_mut().map(|tray| tray.speak(lang)) {
+            log::warn!("the tray keeps its old name: {error}");
+        }
+        self.list_in_tray();
+    }
+
     fn list_in_tray(&self) {
         let commands = self.engine.get().map(|engine| engine.kernel().commands()).unwrap_or_default();
         if let Some(Err(error)) = self.tray.borrow_mut().as_mut().map(|tray| tray.set(commands, self.shown.get())) {
@@ -252,14 +268,15 @@ impl Front {
                 if asks.files.is_empty() {
                     self.step(IslandStep::Show { focused: true }, cx);
                 }
-                wanted(asks, self.lang, &self.engine, &self.events);
+                wanted(asks, self.lang.get(), &self.engine, &self.events);
             }
             Event::Ring(ring) => self.ring(ring, cx),
             Event::Tastes => {
                 let settings = self.tastes.island();
                 drop(self.island.update(cx, |island, _, cx| island.set_settings(settings, cx)));
             }
-            Event::Look => cx.update(|cx| dress(self.tastes.look(), self.lang, cx)),
+            Event::Look => cx.update(|cx| dress(self.tastes.look(), self.lang.get(), cx)),
+            Event::Language => self.speak(Lang::chosen(self.tastes.language()), cx),
             Event::Proxy => {
                 let (engine, proxy) = (Arc::clone(&self.engine), self.tastes.proxy());
                 let work = async move {
@@ -274,6 +291,9 @@ impl Front {
             Event::Wanted => self.step(IslandStep::Show { focused: false }, cx),
             Event::Pick(order) => self.picking.hear(order, cx),
             Event::Plugins => {
+                if let Some(engine) = self.engine.get() {
+                    engine.speak(self.lang.get());
+                }
                 cx.update(|cx| self.settings.reload(cx));
                 self.list_in_tray();
             }
@@ -298,11 +318,11 @@ impl Front {
         let notice = match told {
             Told::Read(offer) => {
                 let now = self.engine.get().and_then(|engine| engine.version_of(&offer.id));
-                self.offers.borrow_mut().ask(offer, now.as_deref(), self.lang)
+                self.offers.borrow_mut().ask(offer, now.as_deref(), self.lang.get())
             }
             Told::Unread { file, why } => {
                 log::warn!("{file} cannot be installed: {}", why.detail);
-                offer::unread(&file, &why, self.lang)
+                offer::unread(&file, &why, self.lang.get())
             }
             Told::Pressed { key, action } => {
                 let wanted = self.offers.borrow_mut().answered(&key, &action);
@@ -311,7 +331,7 @@ impl Front {
                 }
                 return;
             }
-            Told::Installed { title, well } => offer::installed(&title, well, self.lang),
+            Told::Installed { title, well } => offer::installed(&title, well, self.lang.get()),
         };
         drop(self.island.update(cx, |island, window, cx| log::info!("asked about a package: {:?}", island.notify_user(notice, window, cx))));
     }
@@ -319,7 +339,7 @@ impl Front {
     fn ring(&self, ring: Ring, cx: &mut AsyncApp) {
         drop(self.island.update(cx, |island, window, cx| match ring {
             Ring::Rang { owner, id, notice } => {
-                let shown = ring::banner(&owner, &id, &notice, self.lang);
+                let shown = ring::banner(&owner, &id, &notice, self.lang.get());
                 self.slips.sounds_by_itself(FUYU, &shown.banner.id, notice.sound.is_some());
                 log::info!("a timer of {owner} rang: {:?}", island.notify_user(shown, window, cx));
             }
@@ -385,7 +405,7 @@ impl Front {
             Moment::Rescaled(_) | Moment::ScreensChanged | Moment::Resumed => drop(self.island.update(cx, |island, _, cx| island.screens_changed(cx))),
             Moment::Pressed(at) => drop(self.island.update(cx, |island, window, cx| island.pressed(at, window, cx))),
             Moment::FrontChanged => self.look_again(cx),
-            Moment::ComfortChanged => cx.update(|cx| dress(self.tastes.look(), self.lang, cx)),
+            Moment::ComfortChanged => cx.update(|cx| dress(self.tastes.look(), self.lang.get(), cx)),
             Moment::SessionEnding => log::info!("the session is about to end"),
             Moment::SessionStays => log::info!("the session goes on"),
             Moment::AskedToClose | Moment::SessionOver | Moment::Activated | Moment::Deactivated | Moment::SpaceChanged => {}
@@ -556,7 +576,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         begun,
         island,
         goodbye,
-        lang,
+        lang: Cell::new(lang),
         leaving: Cell::new(false),
         restart,
         engine,

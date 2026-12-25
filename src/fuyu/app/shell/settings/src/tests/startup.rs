@@ -9,7 +9,7 @@ use super::{
     source::{Said, facts},
     window::{has, nodes, press, show_with},
 };
-use crate::{AtLogin, Desk, Facts, LoginItem, Source, Target, pages::STARTUP, startup};
+use crate::{AtLogin, Desk, Facts, LoginItem, Source, Target, pages::GENERAL, startup};
 
 const ROW: &str = "Open Fuyu when you sign in";
 
@@ -51,7 +51,7 @@ fn the_switch_is_on_only_when_this_copy_really_opens_at_login() {
 #[gpui::test]
 fn turning_it_on_reaches_the_system_and_what_is_true_is_read_back(cx: &mut TestAppContext) {
     let facts = with(Some(AtLogin::Off));
-    let (told, _, cx) = show_with(cx, facts, Target::Page(STARTUP), 980.0);
+    let (told, _, cx) = show_with(cx, facts, Target::Page(GENERAL), 980.0);
     assert!(!is_on(cx));
     press(cx, Role::Switch, ROW);
     assert_eq!(told.take(), [Said::AtLogin(true)]);
@@ -64,7 +64,7 @@ fn turning_it_on_reaches_the_system_and_what_is_true_is_read_back(cx: &mut TestA
 #[gpui::test]
 fn a_refusal_is_said_and_the_switch_goes_back(cx: &mut TestAppContext) {
     let facts = with(Some(AtLogin::Elsewhere));
-    let (told, _, cx) = show_with(cx, facts, Target::Page(STARTUP), 980.0);
+    let (told, _, cx) = show_with(cx, facts, Target::Page(GENERAL), 980.0);
     *lock(&told.refuses) = true;
     press(cx, Role::Switch, ROW);
     assert!(has(cx, "Not saved: disk full"));
@@ -74,7 +74,7 @@ fn a_refusal_is_said_and_the_switch_goes_back(cx: &mut TestAppContext) {
 #[gpui::test]
 fn coming_back_from_the_system_settings_shows_what_was_changed_there(cx: &mut TestAppContext) {
     let facts = with(Some(AtLogin::Blocked));
-    let (told, _, cx) = show_with(cx, facts, Target::Page(STARTUP), 980.0);
+    let (told, _, cx) = show_with(cx, facts, Target::Page(GENERAL), 980.0);
     for (there, on) in [(AtLogin::On, true), (AtLogin::Blocked, false)] {
         lock(&told.facts).at_login = Some(there);
         cx.deactivate_window();
@@ -87,13 +87,13 @@ fn coming_back_from_the_system_settings_shows_what_was_changed_there(cx: &mut Te
 }
 
 #[gpui::test]
-fn a_copy_that_cannot_open_at_login_has_no_such_page(cx: &mut TestAppContext) {
-    let (told, shown, cx) = show_with(cx, with(None), Target::Overview, 980.0);
-    assert!(!has(cx, "Startup") && has(cx, "Network"));
+fn a_copy_that_cannot_open_at_login_has_no_such_row(cx: &mut TestAppContext) {
+    let (told, shown, cx) = show_with(cx, with(None), Target::Page(GENERAL), 980.0);
+    assert!(!has(cx, ROW) && has(cx, "Language"));
     lock(&told.facts).at_login = Some(AtLogin::Off);
     cx.update(|window, cx| shown.update(cx, |shown, cx| shown.reload(window, cx)));
     cx.run_until_parked();
-    assert!(has(cx, "Startup"));
+    assert!(has(cx, ROW));
 }
 
 struct Item(Mutex<AtLogin>);

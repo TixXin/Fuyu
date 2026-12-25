@@ -209,7 +209,7 @@ impl Bridge {
         pages.push(PageEntry {
             key: HOME.into(),
             plugin: SharedString::default(),
-            title: if self.chinese { "首页" } else { "Home" }.into(),
+            title: if self.chinese.get() { "首页" } else { "Home" }.into(),
             icon: IconSource::Name("house".into()),
             rank: Some(i32::MIN),
             height: None,
@@ -235,7 +235,7 @@ impl Bridge {
 
     pub(super) fn adjust_button(&self) -> AnyElement {
         let board = self.board();
-        let name = if self.chinese { "调整布局" } else { "Edit layout" };
+        let name = if self.chinese.get() { "调整布局" } else { "Edit layout" };
         let button = Button::icon_only("fuyu-adjust", IconSource::Name("layout-grid".into()), name).on_press(move |_, cx| {
             if let Some(board) = &board {
                 board.update(cx, |board, cx| board.edit(true, cx));

@@ -89,6 +89,11 @@ impl Board {
             .is_some()
     }
 
+    pub fn holds(&self, plugin: &str) -> bool {
+        let table = lock(&self.0);
+        table.all.keys().any(|(owner, _)| **owner == *plugin)
+    }
+
     pub fn still(
         &self,
         plugin: &Arc<str>,

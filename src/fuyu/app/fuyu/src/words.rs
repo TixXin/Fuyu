@@ -2,6 +2,8 @@
 #[cfg_attr(target_os = "macos", path = "words/mac.rs")]
 mod os;
 
+use app_shell_core::settings::Language;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lang {
     Zh,
@@ -9,6 +11,14 @@ pub enum Lang {
 }
 
 impl Lang {
+    pub fn chosen(language: Language) -> Self {
+        match language {
+            Language::System => Self::of_this_computer(),
+            Language::Chinese => Self::Zh,
+            Language::English => Self::En,
+        }
+    }
+
     pub fn of_this_computer() -> Self {
         if os::speaks_chinese() { Self::Zh } else { Self::En }
     }

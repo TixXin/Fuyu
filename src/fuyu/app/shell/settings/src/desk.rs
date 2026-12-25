@@ -5,7 +5,7 @@ use std::{
 
 use app_kernel::{Kernel, Plugin, Preferences, Status, Why};
 use app_kit::{has_icon, icon::IconSource};
-use app_shell_core::settings::{IslandSettings, LookSettings};
+use app_shell_core::settings::{IslandSettings, Language, LookSettings};
 use fuyu_api::{Manifest, Point, Words};
 use serde_json::Value;
 
@@ -19,6 +19,7 @@ use crate::{
 
 const ISLAND: &str = "island";
 const LOOK: &str = "look";
+const LANGUAGE: &str = "language";
 const PROXY: &str = "proxy";
 const WINDOW: &str = "settings-window";
 const BIGGEST_ICON: u64 = 1 << 20;
@@ -195,6 +196,14 @@ impl Source for Desk {
         self.kept.replace(LOOK, settings)
     }
 
+    fn language(&self) -> (Language, Option<String>) {
+        self.kept.read(LANGUAGE)
+    }
+
+    fn set_language(&self, language: Language) -> Result<Option<PathBuf>, String> {
+        self.kept.replace(LANGUAGE, &language)
+    }
+
     fn proxy(&self) -> (Proxy, Option<String>) {
         self.kept.read(PROXY)
     }
@@ -230,7 +239,11 @@ impl Source for Desk {
             };
         };
         let plugins = kernel.plugins();
-        let refused = self.not_free.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let refused = self
+            .not_free
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
         Facts {
             entries: kernel.read(),
             deputy: Store::deputy(&*kernel),

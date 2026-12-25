@@ -302,3 +302,17 @@ fn the_box_that_asked_for_it_has_the_keyboard_every_time_its_page_opens(cx: &mut
     assert_eq!(held(&mut rig, cx).as_deref(), Some("搜索"));
     rig.close(cx);
 }
+
+#[gpui::test]
+fn the_home_page_is_named_in_the_language_just_chosen(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().expect("a folder");
+    let file = folder.path().join("board.json");
+    let mut rig = Rig::with(cx, drawing, &[("@a/one", &[point("island.page/v2", "main", "")])], move |bridge| bridge.keeps_board(file, || None));
+    rig.ready(cx);
+    rig.open(cx, "@a/one#main");
+    let (zh, en) = (r#"label: "首页""#, r#"label: "Home""#);
+    rig.see(cx, "the page in Chinese", |frame, _| frame.contains(zh) && !frame.contains(en));
+    rig.bridge.speak(false);
+    rig.see(cx, "the page in English", |frame, _| frame.contains(en) && !frame.contains(zh));
+    rig.close(cx);
+}

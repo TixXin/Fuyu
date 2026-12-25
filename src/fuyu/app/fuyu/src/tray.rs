@@ -34,6 +34,11 @@ impl Menu {
         Ok(menu)
     }
 
+    pub fn speak(&mut self, lang: Lang) -> std::io::Result<()> {
+        self.lang = lang;
+        self.tray.hint(Word::Name.text(lang))
+    }
+
     pub fn set(&mut self, commands: Vec<Listed>, island: IslandNow) -> std::io::Result<()> {
         let rows = rows(commands, island, self.lang);
         if rows != self.shown {
