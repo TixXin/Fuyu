@@ -33,7 +33,7 @@ fn apply(latest: &mut HashMap<Vec<u8>, (u64, Option<Vec<u8>>)>, entry: Entry) {
     }
 }
 
-fn batch(record: &[u8]) -> Result<Vec<Entry>, Error> {
+pub(super) fn batch(record: &[u8]) -> Result<Vec<Entry>, Error> {
     if record.len() < 12 {
         return Err(Error::corrupt("write batch is too short"));
     }
@@ -49,7 +49,8 @@ fn batch(record: &[u8]) -> Result<Vec<Entry>, Error> {
             1 => Some(reader.len_prefixed()?.to_vec()),
             other => return Err(Error::unsupported(format!("write batch type {other}"))),
         };
-        out.push(Entry { key, sequence: first + index, value });
+        let sequence = first.checked_add(index).ok_or_else(|| Error::corrupt("write batch numbers run past the end"))?;
+        out.push(Entry { key, sequence, value });
     }
     if !reader.is_empty() {
         return Err(Error::corrupt("write batch holds more than it counts"));

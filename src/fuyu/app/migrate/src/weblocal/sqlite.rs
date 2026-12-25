@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::Connection;
 use ruzstd::decoding::StreamingDecoder;
 
+use crate::weblocal::bytes::{MOST_UNPACKED, unpack_snappy};
 use crate::weblocal::database::Stats;
 use crate::weblocal::storage::{decode, LocalStorage};
 use crate::weblocal::Error;
@@ -112,12 +113,14 @@ fn unpack(kind: i64, value: Vec<u8>) -> Result<Vec<u8>, Error> {
             let mut out = Vec::new();
             StreamingDecoder::new(value.as_slice())
                 .map_err(|_| Error::corrupt("zstd frame"))?
+                .take(MOST_UNPACKED as u64 + 1)
                 .read_to_end(&mut out)?;
+            if out.len() > MOST_UNPACKED {
+                return Err(Error::corrupt("zstd frame is too big"));
+            }
             Ok(out)
         }
-        2 => snap::raw::Decoder::new()
-            .decompress_vec(&value)
-            .map_err(|_| Error::corrupt("snappy block")),
+        2 => unpack_snappy(&value),
         other => Err(Error::unsupported(format!("value compression {other}"))),
     }
 }

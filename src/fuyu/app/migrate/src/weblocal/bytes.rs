@@ -1,5 +1,15 @@
 use crate::weblocal::Error;
 
+pub const MOST_UNPACKED: usize = 64 * 1024 * 1024;
+
+pub fn unpack_snappy(packed: &[u8]) -> Result<Vec<u8>, Error> {
+    let broken = || Error::corrupt("snappy block does not decompress");
+    if snap::raw::decompress_len(packed).map_err(|_| broken())? > MOST_UNPACKED {
+        return Err(Error::corrupt("snappy block is too big"));
+    }
+    snap::raw::Decoder::new().decompress_vec(packed).map_err(|_| broken())
+}
+
 pub struct Reader<'a> {
     data: &'a [u8],
     at: usize,
@@ -29,6 +39,9 @@ impl<'a> Reader<'a> {
         let mut value = 0u64;
         for shift in (0..64).step_by(7) {
             let byte = self.u8()?;
+            if shift == 63 && byte > 1 {
+                break;
+            }
             value |= u64::from(byte & 0x7f) << shift;
             if byte & 0x80 == 0 {
                 return Ok(value);

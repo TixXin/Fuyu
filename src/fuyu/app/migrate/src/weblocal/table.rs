@@ -1,4 +1,4 @@
-use crate::weblocal::bytes::{le32, le64, unmask_crc, Reader};
+use crate::weblocal::bytes::{le32, le64, unmask_crc, unpack_snappy, Reader};
 use crate::weblocal::Error;
 
 const FOOTER: usize = 48;
@@ -26,7 +26,7 @@ fn block(file: &[u8], at: &Handle) -> Result<Vec<u8>, Error> {
     }
     match kind {
         0 => Ok(body.to_vec()),
-        1 => snap::raw::Decoder::new().decompress_vec(body).map_err(|_| Error::corrupt("snappy block does not decompress")),
+        1 => unpack_snappy(body),
         other => Err(Error::unsupported(format!("block compression {other}"))),
     }
 }

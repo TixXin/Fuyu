@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use crate::weblocal::sqlite::{self, Scratch};
 use crate::weblocal::storage::{self, MAC_ORIGIN, WINDOWS_ORIGIN};
-use crate::weblocal::{log, manifest, Error};
+use crate::weblocal::{bytes, database, log, manifest, Error};
 
 fn record(kind: u8, payload: &[u8]) -> Vec<u8> {
     let mut checked = vec![kind];
@@ -256,4 +256,20 @@ fn a_webkit_store_with_entries_is_read() {
     let _database = webkit(root.path(), ("tauri", "localhost"), &[("fuyu-locale", "zh-CN")]);
     let found = storage::read(root.path(), MAC_ORIGIN).map(|found| found.items.len());
     assert_eq!(found.ok(), Some(1));
+}
+
+#[test]
+fn damaged_numbers_and_oversized_blocks_are_refused() {
+    let mut endless = vec![0x80u8; 9];
+    endless.push(0x02);
+    assert!(bytes::Reader::new(&endless).varint().is_err());
+    let mut highest = vec![0xff; 9];
+    highest.push(0x01);
+    assert_eq!(bytes::Reader::new(&highest).varint().unwrap(), u64::MAX);
+    assert!(bytes::unpack_snappy(&[0x80, 0x80, 0x80, 0x80, 0x04]).is_err());
+
+    let mut batch = u64::MAX.to_le_bytes().to_vec();
+    batch.extend(2u32.to_le_bytes());
+    batch.extend([0, 1, b'a', 0, 1, b'b']);
+    assert!(database::batch(&batch).is_err());
 }
