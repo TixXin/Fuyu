@@ -1,6 +1,6 @@
 use app_kit::DragOut;
 use app_shell_core::{
-    arbiter::attention::Refused,
+    arbiter::{attention::Refused, banner::Room},
     open::{
         collapse::CollapseMode,
         scenes::{Busy, Filled, Front, Move, When, Yield, Yielding},
@@ -12,6 +12,7 @@ use app_shell_core::{
 use gpui::{Context, Window};
 
 use super::{Face, Island, now};
+use crate::host::Deed;
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Away {
@@ -20,6 +21,7 @@ pub(super) struct Away {
     pub yielding: Yielding,
     giving: Yield,
     pub paused: bool,
+    pub hidden: bool,
     pub pressing: bool,
     pub carrying: bool,
     pub passed: bool,
@@ -44,6 +46,14 @@ impl Island {
 
     pub fn is_tucked(&self) -> bool {
         self.away.tuck.is_tucked()
+    }
+
+    pub fn is_hidden(&self) -> bool {
+        self.away.hidden
+    }
+
+    pub(crate) fn set_hidden(&mut self, hidden: bool) {
+        self.away.hidden = hidden;
     }
 
     pub fn watches_front(&self) -> bool {
@@ -72,7 +82,7 @@ impl Island {
         let before = std::mem::take(&mut self.away.yielding);
         seen.lets_through |= seen.quiet && before.lets_through;
         self.away.yielding = seen;
-        self.hush(cx);
+        self.look_where(cx);
         if seen.lets_through && !before.lets_through && self.session.close() {
             self.closed(window, cx);
         }
@@ -96,11 +106,35 @@ impl Island {
         self.changed(window, cx);
     }
 
-    pub(super) fn hush(&mut self, cx: &mut Context<Self>) {
+    fn where_it_is(&self) -> Room {
+        if self.away.hidden {
+            Room::Gone
+        } else if self.fullscreen.here && self.away.yielding.tuck {
+            Room::Covered
+        } else {
+            Room::Open
+        }
+    }
+
+    pub(super) fn look_where(&mut self, cx: &mut Context<Self>) {
+        let (at, room) = (now(cx), self.where_it_is());
         let quiet = self.away.paused || self.away.yielding.quiet;
-        if quiet != self.desk.is_quiet() {
-            let told = self.desk.set_quiet(quiet, now(cx));
-            self.hear(told, cx);
+        let mut told = Vec::new();
+        if quiet && !self.desk.is_quiet() {
+            told.extend(self.desk.set_quiet(true, at));
+        }
+        if room != self.desk.room() {
+            told.extend(self.desk.set_room(room, at));
+        }
+        if !quiet && self.desk.is_quiet() {
+            told.extend(self.desk.set_quiet(false, at));
+        }
+        self.hear(told, cx);
+    }
+
+    pub(super) fn send_toasts(&mut self, cx: &mut Context<Self>) {
+        for errand in self.desk.errands(now(cx)) {
+            self.tell(Deed::Toast(errand), cx);
         }
     }
 

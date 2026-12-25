@@ -13,6 +13,7 @@ mod popup;
 mod stage;
 mod sung;
 mod timing;
+mod toasts;
 mod tuck;
 mod walk;
 

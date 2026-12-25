@@ -1,0 +1,236 @@
+use app_shell_core::{
+    arbiter::{
+        attention::Cause,
+        banner::{Banner, Button, Closed},
+        desk::Reply,
+        lane::Lane,
+        outlet::Errand,
+    },
+    open::scenes::When,
+    settings::IslandSettings,
+};
+use app_shell_native::Fullscreen;
+use gpui::TestAppContext;
+
+use super::{Bench, bench, bench_with, notice};
+use crate::{Deed, Face, Notice};
+
+fn waiting(id: &str) -> Notice {
+    let made = notice("a", id);
+    Notice {
+        banner: Banner {
+            lane: Lane::NeedsYou,
+            cause: Cause::Timer,
+            ..made.banner
+        },
+        ..made
+    }
+}
+
+fn show(bench: &mut Bench<'_>, on: bool) {
+    bench.ask(|island, window, cx| island.show(on, window, cx));
+    bench.wait(1_000);
+}
+
+fn put(bench: &mut Bench<'_>, notice: Notice) -> Reply {
+    bench.ask(|island, window, cx| island.notify_user(notice, window, cx))
+}
+
+fn closed(id: &str, why: Closed) -> Deed {
+    let (plugin, id) = ("a".to_owned(), id.to_owned());
+    Deed::BannerClosed { plugin, id, why }
+}
+
+fn taken_back(id: &str) -> Deed {
+    let (plugin, id) = ("a".to_owned(), id.to_owned());
+    Deed::Toast(Errand::Close { plugin, id })
+}
+
+fn sent(deeds: &[Deed]) -> Vec<String> {
+    let shown = deeds.iter().filter_map(|deed| match deed {
+        Deed::Toast(Errand::Show(banner)) => Some(banner.id.clone()),
+        _ => None,
+    });
+    shown.collect()
+}
+
+#[gpui::test]
+fn a_reminder_while_the_island_is_off_goes_out_and_comes_back_with_it(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    show(&mut bench, false);
+    assert_eq!(put(&mut bench, waiting("1")), Reply::Queued { ahead: 0 });
+    let deeds = bench.deeds();
+    assert_eq!((sent(&deeds), deeds.len()), (vec!["1".to_owned()], 1));
+    assert_eq!(bench.face(), Face::Bar);
+    show(&mut bench, true);
+    let deeds = bench.deeds();
+    assert!(deeds.contains(&taken_back("1")) && sent(&deeds).is_empty());
+    assert_eq!(bench.face(), Face::Card);
+    show(&mut bench, false);
+    assert!(sent(&bench.deeds()).is_empty());
+}
+
+#[gpui::test]
+fn a_button_outside_the_island_is_the_same_as_the_one_on_it(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    show(&mut bench, false);
+    put(&mut bench, waiting("1"));
+    bench.deeds();
+    bench.ask(|island, window, cx| {
+        island.toast_pressed("a", "1", Some("other"), window, cx);
+        island.toast_pressed("a", "9", Some("go"), window, cx);
+    });
+    assert_eq!(bench.deeds(), []);
+    bench.ask(|island, window, cx| {
+        island.toast_pressed("a", "1", Some("go"), window, cx);
+        island.toast_pressed("a", "1", Some("go"), window, cx);
+    });
+    let pressed = Deed::BannerPressed {
+        plugin: "a".to_owned(),
+        id: "1".to_owned(),
+        action: "go".to_owned(),
+    };
+    assert_eq!(
+        bench.deeds(),
+        [pressed, closed("1", Closed::Acted), taken_back("1")]
+    );
+}
+
+#[gpui::test]
+fn pressing_its_words_opens_it_and_keeps_what_only_the_island_can_answer(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    show(&mut bench, false);
+    let mut careful = waiting("2");
+    careful.banner.buttons.push(Button {
+        action: "drop".to_owned(),
+        label: "drop".to_owned(),
+        danger: true,
+        ..Button::default()
+    });
+    put(&mut bench, waiting("1"));
+    put(&mut bench, careful);
+    bench.deeds();
+    bench.ask(|island, window, cx| {
+        island.toast_pressed("a", "2", Some("drop"), window, cx);
+    });
+    assert_eq!(bench.deeds(), []);
+    let opened = |id: &str| Deed::ToastOpened {
+        plugin: "a".to_owned(),
+        id: id.to_owned(),
+    };
+    bench.ask(|island, window, cx| island.toast_pressed("a", "1", None, window, cx));
+    assert_eq!(
+        bench.deeds(),
+        [opened("1"), closed("1", Closed::Acted), taken_back("1")]
+    );
+    bench.ask(|island, window, cx| island.toast_pressed("a", "2", None, window, cx));
+    assert_eq!(bench.deeds(), [opened("2")]);
+    show(&mut bench, true);
+    assert!(bench.shows("go 2"));
+}
+
+#[gpui::test]
+fn it_opens_on_the_page_of_the_one_that_reminded(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.ask(|island, window, cx| island.open_page_of("b", window, cx));
+    assert_eq!(bench.active().as_deref(), Some("b"));
+    bench.ask(|island, window, cx| island.open_page_of("nobody", window, cx));
+    assert_eq!((bench.face(), bench.active()), (Face::Panel, Some("b".into())));
+}
+
+#[gpui::test]
+fn closing_up_for_the_goodbye_answers_nothing(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    let mut asked = waiting("1");
+    asked.banner.cause = Cause::NeedsAnswer;
+    asked.banner.sealed = true;
+    put(&mut bench, asked);
+    put(&mut bench, waiting("2"));
+    bench.deeds();
+    bench.ask(|island, window, cx| island.close_up(window, cx));
+    bench.wait(1_000);
+    assert_eq!(bench.deeds(), []);
+}
+
+#[gpui::test]
+fn a_question_goes_back_when_there_is_no_island_to_answer_on(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    let mut asked = waiting("1");
+    asked.banner.cause = Cause::NeedsAnswer;
+    asked.banner.sealed = true;
+    assert_eq!(put(&mut bench, asked.clone()), Reply::Shown);
+    bench.deeds();
+    show(&mut bench, false);
+    assert_eq!(bench.deeds(), [closed("1", Closed::HandedBack)]);
+    assert_eq!(put(&mut bench, asked), Reply::Nowhere);
+    assert!(sent(&bench.deeds()).is_empty());
+}
+
+#[gpui::test]
+fn what_quiet_held_back_is_sent_when_it_ends(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    show(&mut bench, false);
+    bench.ask(|island, window, cx| island.set_quiet(true, window, cx));
+    for id in ["1", "2", "3", "4", "5"] {
+        assert!(matches!(put(&mut bench, waiting(id)), Reply::Queued { .. }));
+    }
+    assert!(sent(&bench.deeds()).is_empty());
+    bench.ask(|island, window, cx| island.set_quiet(false, window, cx));
+    let deeds = bench.deeds();
+    assert_eq!(sent(&deeds), ["4", "5"]);
+    let titles = ["1", "2", "3"].map(|id| format!("title {id}")).to_vec();
+    assert!(deeds.contains(&Deed::Toast(Errand::More { count: 3, titles })));
+}
+
+#[gpui::test]
+fn full_screen_sends_it_out_or_holds_it_as_the_user_chose(cx: &mut TestAppContext) {
+    let fill = |bench: &mut Bench<'_>, on: bool| {
+        bench.ask(|island, window, cx| {
+            island.fullscreen = Fullscreen {
+                somewhere: on,
+                here: on,
+            };
+            island.look_around(None, window, cx);
+        });
+        bench.wait(1_000);
+    };
+    let mut settings = IslandSettings::default();
+    settings.scenes.choose(When::Scenes);
+    settings.scenes.quiet_in_fullscreen = false;
+    let mut bench = bench_with(cx, settings.clone());
+    fill(&mut bench, true);
+    put(&mut bench, waiting("1"));
+    assert_eq!(sent(&bench.deeds()), ["1"]);
+    fill(&mut bench, false);
+    assert!(bench.deeds().contains(&taken_back("1")));
+    assert_eq!(bench.face(), Face::Card);
+
+    settings.scenes.quiet_in_fullscreen = true;
+    bench.ask(|island, window, cx| {
+        island.withdraw("a", "1", window, cx);
+        island.set_settings(settings, cx);
+    });
+    fill(&mut bench, true);
+    put(&mut bench, waiting("2"));
+    assert!(sent(&bench.deeds()).is_empty());
+    fill(&mut bench, false);
+    assert!(sent(&bench.deeds()).is_empty());
+    assert_eq!(bench.face(), Face::Card);
+}
+
+#[gpui::test]
+fn the_ones_over_the_limit_go_out_later_without_an_island(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    show(&mut bench, false);
+    let mut again = waiting("1");
+    again.banner.cause = Cause::Plugin;
+    let mut out = 0;
+    for turn in 0..21 {
+        again.banner.body = format!("words {turn}");
+        put(&mut bench, again.clone());
+        out += sent(&bench.deeds()).len();
+    }
+    assert_eq!(out, 20);
+    bench.wait(61_000);
+    assert_eq!(sent(&bench.deeds()), ["1"]);
+}

@@ -68,7 +68,9 @@ impl Island {
         self.changed(window, cx);
     }
 
-    pub(super) fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.look_where(cx);
+        self.send_toasts(cx);
         self.give_way(window, cx);
         self.note_tuck(cx);
         self.follow_presses();
@@ -125,6 +127,14 @@ impl Island {
             self.move_keyboard(Reason::Asked, window, cx);
         }
         self.changed(window, cx);
+    }
+
+    pub fn open_page_of(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let order = self.book();
+        let mut pages = order.order().into_iter().filter_map(|key| self.entry(key));
+        let page = pages.find(|page| page.plugin == plugin);
+        let page = page.map(|page| page.key.clone());
+        self.open_at(page.as_deref(), OpenedBy::Click, window, cx);
     }
 
     pub fn fold(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -554,6 +564,41 @@ impl Island {
         self.changed(window, cx);
     }
 
+    pub fn toast_pressed(
+        &mut self,
+        plugin: &str,
+        id: &str,
+        action: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let banners = self.desk.banners();
+        let Some(banner) = banners.banner(plugin, id).filter(|one| one.travels()) else {
+            return;
+        };
+        let Some(action) = action else {
+            let answered_here = banner.buttons.iter().any(|button| !button.travels());
+            let deed = Deed::ToastOpened {
+                plugin: plugin.to_owned(),
+                id: id.to_owned(),
+            };
+            self.tell(deed, cx);
+            if !answered_here {
+                let told = self.desk.act(plugin, id, now(cx));
+                self.hear(told, cx);
+            }
+            return self.changed(window, cx);
+        };
+        let mut buttons = banner.buttons.iter();
+        if buttons.any(|button| button.action == action && button.travels()) {
+            self.answer(plugin, id, action, window, cx);
+        }
+    }
+
+    pub fn toast_refused(&mut self, plugin: &str, id: &str) {
+        self.desk.toast_refused(plugin, id);
+    }
+
     pub fn plugin_stopped(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
         let told = self.desk.plugin_stopped(plugin, now(cx));
         self.hear(told, cx);
@@ -565,7 +610,7 @@ impl Island {
 
     pub fn set_quiet(&mut self, quiet: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.away.paused = quiet;
-        self.hush(cx);
+        self.look_where(cx);
         self.changed(window, cx);
     }
 

@@ -5,6 +5,7 @@ use app_shell_core::{
     arbiter::{
         banner::{Banner, Closed},
         lane::Lane,
+        outlet::Errand,
     },
     bar::{gestures::Gesture, lanes::Side},
     place::Position,
@@ -103,6 +104,11 @@ pub enum Deed {
     },
     LastPage {
         key: SharedString,
+    },
+    Toast(Errand),
+    ToastOpened {
+        plugin: String,
+        id: String,
     },
 }
 

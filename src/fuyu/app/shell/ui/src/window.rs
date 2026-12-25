@@ -141,6 +141,18 @@ impl Island {
     }
 
     pub fn show(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.appear(on, window, cx);
+        if self.is_hidden() == on {
+            self.set_hidden(!on);
+            self.changed(window, cx);
+        }
+    }
+
+    pub fn close_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.appear(false, window, cx);
+    }
+
+    fn appear(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         if on {
             self.follow_screens(cx);
         } else {
