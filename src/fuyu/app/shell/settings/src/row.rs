@@ -1,5 +1,6 @@
 use app_kit::{
     Lang, Opt,
+    badge::Keys,
     form::{Control, Field, Value},
     input::Limits,
 };
@@ -37,6 +38,7 @@ pub enum Kind {
     Pick(&'static [Choice]),
     Drop(&'static [Choice]),
     Many(&'static [Choice]),
+    Held(&'static [&'static str]),
     Key,
 }
 
@@ -102,6 +104,18 @@ fn with_now(mut options: Vec<Opt>, now: &SharedString) -> Vec<Opt> {
     options
 }
 
+fn held(ids: &[&'static str], now: &SharedString) -> Vec<Opt> {
+    let drawn = |id: &str| Keys::system_wide(id).shown();
+    let is_mac = cfg!(target_os = "macos");
+    let label = |id: &str| if is_mac { drawn(id) } else { id.replace('+', " + ").into() };
+    let options = ids.iter().map(|id| Opt::new(*id, label(id))).collect();
+    let mut options = with_now(options, now);
+    if let Some(last) = options.get_mut(ids.len()).filter(|_| is_mac) {
+        last.label = drawn(now);
+    }
+    options
+}
+
 impl Row {
     pub const fn help(self, zh: &'static str, en: &'static str) -> Self {
         Self {
@@ -149,6 +163,11 @@ impl Row {
                     .map(|all| all.iter().map(text).collect())
                     .unwrap_or_default(),
             },
+            Kind::Held(ids) => Control::Select {
+                options: held(ids, &text(now)),
+                value: text(now),
+                search: false,
+            },
             Kind::Key => Control::Shortcut {
                 value: text(now),
                 trouble: SharedString::default(),
@@ -168,7 +187,10 @@ impl Row {
         Some(match (self.kind, value) {
             (Kind::Toggle, Value::Flag(on)) => json!(on),
             (Kind::Slide { .. }, Value::Number(number)) => json!(number),
-            (Kind::Pick(_) | Kind::Drop(_) | Kind::Key, Value::Text(text)) => json!(text.as_ref()),
+            (
+                Kind::Pick(_) | Kind::Drop(_) | Kind::Held(_) | Kind::Key,
+                Value::Text(text),
+            ) => json!(text.as_ref()),
             (Kind::Many(_), Value::Many(all)) => {
                 json!(all.iter().map(SharedString::as_ref).collect::<Vec<_>>())
             }

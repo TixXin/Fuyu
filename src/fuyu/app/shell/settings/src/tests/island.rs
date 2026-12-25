@@ -2,12 +2,18 @@ use std::collections::HashSet;
 
 use app_kit::{
     Lang,
+    badge::Keys,
     form::{Control, Field, Value},
 };
 use app_shell_core::{
     bar::items::Zone,
     open::{collapse::CollapseMode, scenes::When},
-    pages::start::StartPage,
+    pages::{
+        keys::Held,
+        layout::Step,
+        shortcut::{NEXT, PREVIOUS, pressed_cycle, pressed_digit},
+        start::StartPage,
+    },
     place::TuckStyle,
     settings::{IslandSettings, LookSettings},
 };
@@ -277,4 +283,77 @@ fn a_page_closes_its_own_way() {
     put(&mut settings, "collapse_by_page.first#a", text(""));
     assert!(settings.collapse_by_page.is_empty());
     assert_eq!(offer("first#a").name(Lang::En), "first#a");
+}
+
+#[test]
+fn the_keys_for_turning_pages_are_drawn_as_the_ones_that_turn_them() {
+    let mac = cfg!(target_os = "macos");
+    let pressed = |keys: &str| {
+        let stroke = Keys::system_wide(keys).keystroke().expect("keys");
+        let on = stroke.modifiers;
+        let held = Held {
+            ctrl: on.control,
+            alt: on.alt,
+            shift: on.shift,
+            win: on.platform,
+        };
+        (stroke.key, held)
+    };
+    let usual = field(&IslandSettings::default(), "digits").expect("a field");
+    let Control::Select { options, .. } = usual.control else {
+        panic!("not a choice")
+    };
+    let labels: Vec<_> = options.iter().map(|one| one.label.to_string()).collect();
+    assert_eq!(
+        labels,
+        if mac {
+            ["⌥", "⌃", "⌃⌥", "⌥⇧", "⌃⇧"]
+        } else {
+            [
+                "Alt",
+                "Ctrl",
+                "Ctrl + Alt",
+                "Alt + Shift",
+                "Ctrl + Shift",
+            ]
+        }
+    );
+    for one in &options {
+        let (key, held) = pressed(&format!("{}+3", one.id));
+        assert_eq!(pressed_digit(&key, held, false, &one.id), Some(3));
+    }
+    for saved in [NEXT, PREVIOUS, "Control+Tab", "Cmd+K", "Alt+Shift+Right", "F6"] {
+        let settings = IslandSettings {
+            next: saved.into(),
+            previous: "Ctrl+Alt+F9".into(),
+            ..IslandSettings::default()
+        };
+        let next = field(&settings, "next").expect("a field");
+        let Some(Value::Text(shown)) = next.control.value() else {
+            panic!("no keys")
+        };
+        let (key, held) = pressed(&shown);
+        let step = pressed_cycle(&key, held, false, &settings.next, &settings.previous);
+        assert_eq!(step, Some(Step::Forward), "{saved}");
+    }
+}
+
+#[test]
+fn a_saved_choice_that_is_not_offered_is_still_shown() {
+    let settings = IslandSettings {
+        digits: "Ctrl+Alt+Shift".into(),
+        ..IslandSettings::default()
+    };
+    let Control::Select { options, value, .. } = field(&settings, "digits").expect("a field").control
+    else {
+        panic!("not a choice")
+    };
+    let last = options.last().expect("options");
+    assert_eq!((options.len(), &last.id), (6, &value));
+    let drawn = if cfg!(target_os = "macos") {
+        "⌃⌥⇧"
+    } else {
+        "Ctrl+Alt+Shift"
+    };
+    assert_eq!(last.label, drawn);
 }

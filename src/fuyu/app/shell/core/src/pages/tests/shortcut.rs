@@ -38,6 +38,7 @@ fn a_digit_only_counts_with_exactly_the_chosen_modifiers() {
 fn page_shortcuts_are_normalized_and_the_systems_own_are_refused() {
     assert_eq!(normalize("shift+ctrl+tab").as_deref(), Some(PREVIOUS));
     assert_eq!(normalize("cmd+k").as_deref(), Some("Win+K"));
+    assert_eq!(normalize("command+k").as_deref(), Some("Win+K"));
     assert_eq!(normalize("f13").as_deref(), Some("F13"));
     assert_eq!(normalize("ctrl+arrowleft").as_deref(), Some("Ctrl+Left"));
     for bad in [

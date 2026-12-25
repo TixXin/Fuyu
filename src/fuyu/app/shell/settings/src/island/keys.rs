@@ -57,13 +57,7 @@ pub const PARTS: &[Part] = &[
                     "按住它再按数字键，去第几页",
                     "Hold it and press a number to go to that page",
                 ),
-                Kind::Drop(&[
-                    ("Alt", "Alt", "Alt"),
-                    ("Ctrl", "Ctrl", "Ctrl"),
-                    ("Ctrl+Alt", "Ctrl + Alt", "Ctrl + Alt"),
-                    ("Alt+Shift", "Alt + Shift", "Alt + Shift"),
-                    ("Ctrl+Shift", "Ctrl + Shift", "Ctrl + Shift"),
-                ]),
+                Kind::Held(&["Alt", "Ctrl", "Ctrl+Alt", "Alt+Shift", "Ctrl+Shift"]),
             )
             .item(),
             row("next", ("下一页", "Next page"), Kind::Key).item(),

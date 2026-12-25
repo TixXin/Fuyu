@@ -10,7 +10,7 @@ fn modifier(part: &str) -> Option<fn(&mut Held)> {
         "ctrl" | "control" => |held| held.ctrl = true,
         "alt" | "option" => |held| held.alt = true,
         "shift" => |held| held.shift = true,
-        "win" | "windows" | "meta" | "cmd" | "super" => |held| held.win = true,
+        "win" | "windows" | "meta" | "cmd" | "command" | "super" => |held| held.win = true,
         _ => return None,
     })
 }
