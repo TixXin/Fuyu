@@ -1,4 +1,4 @@
-use app_kit::toast::Toast;
+use app_kit::{Lang, Spec, Theme, install, toast::Toast};
 use gpui::{Role, TestAppContext};
 
 use super::window::{nodes, show};
@@ -36,4 +36,28 @@ fn a_word_to_the_user_is_shown_over_the_page_for_its_time(cx: &mut TestAppContex
     cx.executor().advance_clock(stay);
     cx.run_until_parked();
     assert!(!said(cx));
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn the_title_keeps_clear_of_the_window_buttons_at_every_text_size(cx: &mut TestAppContext) {
+    const BUTTONS_END: f64 = 75.0;
+    let (_, _, cx) = show(cx, Target::Overview, 980.0);
+    for font_scale in [0.8, 1.0, 1.4] {
+        let spec = Spec {
+            lang: Lang::En,
+            font_scale,
+            ..Spec::default()
+        };
+        cx.update(|_, cx| install(Theme::new(&spec), cx));
+        let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+        let title = nodes(cx)
+            .iter()
+            .filter(|node| node.label() == Some("Settings"))
+            .filter_map(|node| node.bounds())
+            .map(|bounds| bounds.x0 / scale)
+            .find(|left| *left > 0.0);
+        let left = title.expect("the title is drawn");
+        assert!(left >= BUTTONS_END + 8.0, "{left} at {font_scale}");
+    }
 }

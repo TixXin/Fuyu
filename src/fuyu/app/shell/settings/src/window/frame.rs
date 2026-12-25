@@ -10,9 +10,9 @@ use app_kit::{
     unit,
 };
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    Render, Role, StatefulInteractiveElement, Styled, Window, WindowControlArea, div,
-    prelude::FluentBuilder, transparent_black,
+    AnyElement, Context, DefiniteLength, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, Render, Role, StatefulInteractiveElement, Styled, Window, WindowControlArea, div,
+    prelude::FluentBuilder, px, transparent_black,
 };
 
 use super::{CloseWindow, MinimizeWindow, SettingsWindow, ZoomWindow};
@@ -27,7 +27,7 @@ const RAIL: f32 = 48.0;
 const TOP: f32 = 40.0;
 const WIDEST: f32 = 720.0;
 const ITEM: f32 = 30.0;
-const LIGHTS: f32 = 76.0;
+const LIGHTS: f32 = 88.0;
 
 pub fn glass() -> Draw {
     draw(|_, _| {
@@ -67,7 +67,11 @@ impl SettingsWindow {
                     .h_full()
                     .flex()
                     .items_center()
-                    .pl(unit(if mac { LIGHTS } else { 16.0 }))
+                    .pl(if mac {
+                        DefiniteLength::from(px(LIGHTS))
+                    } else {
+                        unit(16.0).into()
+                    })
                     .child(
                         Text::plain("name", Word::Settings.shared(lang))
                             .size(Size::S)
