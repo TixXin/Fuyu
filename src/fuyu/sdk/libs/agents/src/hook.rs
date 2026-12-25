@@ -150,7 +150,7 @@ pub fn folder_name(path: &str) -> &str {
 
 /// The input of an edit names the texts in Claude Code's words; with other names all of it is shown.
 pub fn replaces(input: &Value) -> bool {
-    input["old_string"].is_string() || input["new_string"].is_string()
+    input["old_string"].is_string() && input["new_string"].is_string()
 }
 
 pub fn tool_text(tool: &str, input: &Value) -> String {

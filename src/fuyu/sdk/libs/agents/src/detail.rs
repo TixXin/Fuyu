@@ -142,7 +142,7 @@ pub fn detail(env: &Env, card: &Card) -> (Vec<Node>, bool) {
                 head.push(text(env.t("card.replaceAll")).tone(Tone::Warn).into());
             }
         }
-        ("MultiEdit", _, Some(path)) if edits.is_some() => {
+        ("MultiEdit", _, Some(path)) if edits.is_some_and(|edits| edits.iter().all(replaces)) => {
             let edits = edits.into_iter().flatten();
             room.cut |= input["edits"].as_array().is_some_and(|edits| edits.len() > EDITS);
             nodes.extend(edits.take(EDITS).map(|edit| change(&mut room, path, edit)));
