@@ -24,9 +24,13 @@ fn slips(lang: Lang) -> (Slips, Arc<Sent>, tempfile::TempDir) {
 }
 
 fn under(lang: Lang, cover: Cover) -> (Slips, Arc<Sent>, tempfile::TempDir) {
+    beneath(lang, Arc::new(Mutex::new(Some(cover))))
+}
+
+fn beneath(lang: Lang, cover: Arc<Mutex<Option<Cover>>>) -> (Slips, Arc<Sent>, tempfile::TempDir) {
     let (sent, folder) = (Arc::new(Sent::default()), tempfile::tempdir().unwrap());
     let titles = |plugin: &str| (plugin == "@a/tea").then(|| "Tea".to_owned());
-    let slips = Slips::with(Box::new(Arc::clone(&sent)), Box::new(titles), Box::new(move || cover), lang, folder.path().join("made").join("fuyu.png"));
+    let slips = Slips::with(Box::new(Arc::clone(&sent)), Box::new(titles), Box::new(move || *cover.lock().unwrap()), lang, folder.path().join("made").join("fuyu.png"));
     (slips, sent, folder)
 }
 
@@ -60,7 +64,7 @@ fn the_rest_is_one_notification_that_brings_the_island_out() {
         assert_eq!((shown.title.as_str(), shown.body.as_str(), shown.buttons.len()), (title, "a · b", 0));
         assert_eq!(heard(ToastTold::Pressed { id: shown.id, action: None }), Some(Slip::More));
         assert_eq!(heard(ToastTold::Shown { id: MORE.to_owned() }), None);
-        assert_eq!(heard(ToastTold::Refused { id: MORE.to_owned() }), None);
+        assert_eq!(heard(ToastTold::Refused { id: MORE.to_owned() }), Some(Slip::MoreRefused));
         slips.send(Errand::CloseMore);
         assert_eq!(*sent.1.lock().unwrap(), [MORE]);
     }
@@ -87,9 +91,9 @@ fn a_press_finds_its_way_back_whatever_the_name_is() {
 fn a_click_on_words_nobody_has_seen_answers_nothing() {
     let (slips, _sent, _folder) = slips(Lang::En);
     let pressed = |action: Option<&str>| Slip::Pressed { plugin: "@a/tea".into(), id: "1".into(), action: action.map(Into::into) };
-    assert_eq!(slips.sorted(pressed(None), |plugin, id| (plugin, id) == ("@a/tea", "1")), Some(Slip::Unread { plugin: "@a/tea".into(), id: "1".into() }));
-    assert_eq!(slips.sorted(pressed(None), |_, _| false), Some(pressed(None)));
-    assert_eq!(slips.sorted(pressed(Some("go")), |_, _| true), Some(pressed(Some("go"))));
+    assert_eq!(slips.sorted(pressed(None), Instant::now(), |plugin, id| (plugin, id) == ("@a/tea", "1")), Some(Slip::Unread { plugin: "@a/tea".into(), id: "1".into() }));
+    assert_eq!(slips.sorted(pressed(None), Instant::now(), |_, _| false), Some(pressed(None)));
+    assert_eq!(slips.sorted(pressed(Some("go")), Instant::now(), |_, _| true), Some(pressed(Some("go"))));
 }
 
 #[test]
@@ -101,11 +105,11 @@ fn what_is_put_back_makes_no_sound_does_not_pop_up_and_proves_nothing() {
             slips.send(errand);
             let shown = sent.0.lock().unwrap().pop().unwrap();
             assert_eq!((shown.title.as_str(), shown.silent, shown.passive), ("Tea · t", silent, silent));
-            assert_eq!(slips.sorted(up(), |_, _| false), told);
+            assert_eq!(slips.sorted(up(), Instant::now(), |_, _| false), told);
         }
     }
     slips.send(Errand::Show(banner("@a/tea", "1", "t")));
-    assert_eq!(slips.sorted(up(), |_, _| false), Some(up()));
+    assert_eq!(slips.sorted(up(), Instant::now(), |_, _| false), Some(up()));
 }
 
 #[test]
@@ -134,6 +138,97 @@ fn a_locked_screen_has_no_buttons_and_says_nothing_when_the_system_hides_it() {
     assert_eq!(shown(hidden, Errand::Show(secret())), ("Tea".into(), "1 new reminder".into(), 0));
     assert_eq!(shown(hidden, Errand::Show(Banner { plugin: "@a/other".into(), ..secret() })).0, "Reminder");
     assert_eq!(shown(hidden, Errand::More { count: 4, titles: vec!["From Ann".into()] }), ("4 more reminders are waiting".into(), String::new(), 0));
+}
+
+fn secret(id: &str) -> Banner {
+    Banner { body: "code 1234".into(), buttons: vec![Button { action: "go".into(), label: "Copy".into(), ..Button::default() }], ..banner("@a/tea", id, "From Ann") }
+}
+
+#[test]
+fn what_went_out_covered_gets_its_words_and_buttons_back_without_a_sound() {
+    let hidden = Cover { locked: true, hides: true };
+    let cover = Arc::new(Mutex::new(Some(hidden)));
+    let (slips, sent, _folder) = beneath(Lang::En, Arc::clone(&cover));
+    let now = Instant::now();
+    slips.send(Errand::Show(secret("1")));
+    slips.send(Errand::More { count: 4, titles: vec!["From Ann".into()] });
+    assert!(slips.is_covered("@a/tea", "1") && !slips.was_covered_lately("@a/tea", "1", now));
+    for still in [Some(hidden), None] {
+        *cover.lock().unwrap() = still;
+        slips.look(false, now);
+        assert_eq!(sent.0.lock().unwrap().len(), 2, "{still:?}");
+    }
+    *cover.lock().unwrap() = Some(Cover::default());
+    slips.look(false, now);
+    slips.look(false, now);
+    let shown = sent.0.lock().unwrap();
+    assert_eq!(shown.len(), 4);
+    assert_eq!(shown[2], Toast {
+        id: shown[0].id.clone(),
+        title: "Tea · From Ann".into(),
+        body: "code 1234".into(),
+        buttons: vec![ToastButton { action: "go".into(), label: "Copy".into() }],
+        silent: true,
+        passive: true,
+    });
+    assert_eq!((shown[3].id.as_str(), shown[3].body.as_str(), shown[3].silent, shown[3].passive), (MORE, "From Ann", true, true));
+    assert!(shown[..2].iter().all(|toast| !toast.passive) && !shown[0].silent);
+    assert!(!slips.is_covered("@a/tea", "1"));
+    assert!(slips.was_covered_lately("@a/tea", "1", now + LATELY / 2) && !slips.was_covered_lately("@a/tea", "1", now + LATELY));
+    assert!(!slips.was_covered_lately("@a/tea", "2", now));
+}
+
+#[test]
+fn a_covered_reminder_is_unread_until_its_words_popped_up() {
+    let cover = Arc::new(Mutex::new(Some(Cover { locked: true, hides: true })));
+    let (slips, sent, _folder) = beneath(Lang::En, Arc::clone(&cover));
+    let begun = Instant::now();
+    let up = || Slip::Shown { plugin: "@a/tea".into(), id: "1".into() };
+    let pressed = || Slip::Pressed { plugin: "@a/tea".into(), id: "1".into(), action: None };
+    let unread = Some(Slip::Unread { plugin: "@a/tea".into(), id: "1".into() });
+    let clicked = |now| slips.sorted(pressed(), now, |_, _| false);
+    slips.send(Errand::Show(secret("1")));
+    assert_eq!((slips.sorted(up(), begun, |_, _| false), clicked(begun)), (None, unread.clone()));
+    *cover.lock().unwrap() = Some(Cover::default());
+    slips.look(true, begun);
+    assert_eq!(sent.0.lock().unwrap().len(), 1);
+    slips.look(false, begun);
+    assert_eq!(sent.0.lock().unwrap().len(), 2);
+    assert_eq!((slips.sorted(up(), begun + LATELY, |_, _| false), clicked(begun)), (None, unread));
+    assert_eq!(clicked(begun + LATELY), Some(pressed()));
+    slips.send(Errand::Show(secret("1")));
+    assert_eq!(slips.sorted(up(), begun, |_, _| false), Some(up()));
+}
+
+#[test]
+fn only_what_is_still_out_and_lost_something_is_sent_again() {
+    let locked = Cover { locked: true, hides: false };
+    let cover = Arc::new(Mutex::new(Some(locked)));
+    let (slips, sent, _folder) = beneath(Lang::En, Arc::clone(&cover));
+    slips.send(Errand::Show(banner("@a/tea", "plain", "It is ready")));
+    assert!(!slips.is_covered("@a/tea", "plain"));
+    *cover.lock().unwrap() = Some(Cover { hides: true, ..locked });
+    for id in ["closed", "refused", "anew", "left"] {
+        slips.send(Errand::Show(secret(id)));
+        assert!(slips.is_covered("@a/tea", id));
+    }
+    slips.send(Errand::More { count: 4, titles: vec!["From Ann".into()] });
+    slips.send(Errand::Close { plugin: "@a/tea".into(), id: "closed".into() });
+    slips.refused("@a/tea", "refused");
+    slips.more_refused();
+    *cover.lock().unwrap() = Some(Cover::default());
+    slips.send(Errand::Show(secret("anew")));
+    let before = sent.0.lock().unwrap().len();
+    slips.look(false, Instant::now());
+    let again: Vec<String> = sent.0.lock().unwrap()[before..].iter().map(|toast| toast.id.clone()).collect();
+    assert_eq!(again, [packed("@a/tea", "left")]);
+
+    *cover.lock().unwrap() = Some(locked);
+    slips.send(Errand::Show(secret("late")));
+    slips.stop();
+    *cover.lock().unwrap() = Some(Cover::default());
+    slips.look(false, Instant::now());
+    assert_eq!(sent.0.lock().unwrap().len(), before + 2);
 }
 
 #[test]

@@ -6,7 +6,7 @@ use std::{
         Arc, Mutex, MutexGuard, Once, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use app_shell_core::arbiter::{banner::Banner, outlet::Errand};
@@ -26,6 +26,7 @@ const MORE: &str = "more";
 const OF: &str = "of ";
 const BETWEEN: &str = " · ";
 const PATIENCE: Duration = Duration::from_millis(250);
+const LATELY: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Slip {
@@ -33,6 +34,7 @@ pub enum Slip {
     Shown { plugin: String, id: String },
     Refused { plugin: String, id: String },
     NeverShown { plugin: String, id: String },
+    MoreRefused,
     More,
     Opened { plugin: String, id: String },
     Unread { plugin: String, id: String },
@@ -65,16 +67,13 @@ pub struct Cover {
 }
 
 impl Cover {
-    fn now() -> Self {
-        let locked = power::is_locked().unwrap_or_else(|error| {
-            log::debug!("whether the screen is locked is not known: {error}");
-            false
-        });
-        Self { locked, hides: locked && !shows_words_when_locked(places::NAME) }
+    fn now() -> Option<Self> {
+        let locked = power::is_locked().inspect_err(|error| log::debug!("whether the screen is locked is not known: {error}")).ok()?;
+        Some(Self { locked, hides: locked && !shows_words_when_locked(places::NAME) })
     }
 }
 
-type Covered = Box<dyn Fn() -> Cover + Send + Sync>;
+type Covered = Box<dyn Fn() -> Option<Cover> + Send + Sync>;
 type Titles = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
 pub struct Slips {
@@ -86,6 +85,8 @@ pub struct Slips {
     drawn: Once,
     sounding: Mutex<HashSet<String>>,
     unnoticed: Mutex<HashSet<String>>,
+    under_cover: Mutex<Vec<(String, Errand)>>,
+    lifted: Mutex<Vec<(String, Instant)>>,
     refused: AtomicBool,
     over: AtomicBool,
 }
@@ -104,6 +105,7 @@ pub fn heard(told: ToastTold) -> Option<Slip> {
         ToastTold::Pressed { id, .. } if id == MORE => Some(Slip::More),
         ToastTold::Pressed { id, action } => unpacked(&id).map(|(plugin, id)| Slip::Pressed { plugin, id, action }),
         ToastTold::Shown { id } => unpacked(&id).map(|(plugin, id)| Slip::Shown { plugin, id }),
+        ToastTold::Refused { id } if id == MORE => Some(Slip::MoreRefused),
         ToastTold::Refused { id } => unpacked(&id).map(|(plugin, id)| Slip::Refused { plugin, id }),
         ToastTold::NeverShown { id } => unpacked(&id).map(|(plugin, id)| Slip::NeverShown { plugin, id }),
     }
@@ -131,7 +133,7 @@ impl Slips {
     }
 
     pub fn with(post: Box<dyn Post>, titles: Titles, covered: Covered, lang: Lang, picture: PathBuf) -> Self {
-        Self { post, titles, covered, lang, picture, drawn: Once::new(), sounding: Mutex::default(), unnoticed: Mutex::default(), refused: AtomicBool::new(false), over: AtomicBool::new(false) }
+        Self { post, titles, covered, lang, picture, drawn: Once::new(), sounding: Mutex::default(), unnoticed: Mutex::default(), under_cover: Mutex::default(), lifted: Mutex::default(), refused: AtomicBool::new(false), over: AtomicBool::new(false) }
     }
 
     fn sounding(&self) -> MutexGuard<'_, HashSet<String>> {
@@ -162,9 +164,21 @@ impl Slips {
         }
     }
 
-    fn toast(&self, banner: &Banner) -> Toast {
+    fn written(&self, errand: &Errand, cover: Cover) -> Option<Toast> {
+        match errand {
+            Errand::Show(banner) => Some(self.toast(banner, cover)),
+            Errand::PutBack(banner) => Some(Toast { silent: true, passive: true, ..self.toast(banner, cover) }),
+            Errand::More { count, titles } => {
+                let title = Word::MoreWait.text(self.lang).replace("{}", &count.to_string());
+                let body = if cover.hides { String::new() } else { titles.join(BETWEEN) };
+                Some(Toast { id: MORE.to_owned(), title, body, buttons: Vec::new(), silent: true, passive: false })
+            }
+            Errand::Close { .. } | Errand::CloseMore => None,
+        }
+    }
+
+    fn toast(&self, banner: &Banner, cover: Cover) -> Toast {
         let id = packed(&banner.plugin, &banner.id);
-        let cover = (self.covered)();
         let buttons = banner.buttons.iter().filter(|button| button.travels() && !cover.locked);
         let (title, body) = if cover.hides {
             (self.named(banner).unwrap_or_else(|| Word::Reminder.text(self.lang).to_owned()), Word::OneReminder.text(self.lang).to_owned())
@@ -194,28 +208,25 @@ impl Slips {
         if self.over.load(Ordering::SeqCst) {
             return;
         }
-        match errand {
+        match &errand {
             Errand::Show(banner) | Errand::PutBack(banner) if banner.is_request() => log::error!("{} asked something that only the island can ask", banner.plugin),
-            Errand::Show(banner) => {
+            Errand::Show(_) | Errand::PutBack(_) | Errand::More { .. } => {
                 self.draw();
-                self.hand_over(self.toast(&banner));
+                let cover = (self.covered)().unwrap_or_default();
+                let Some(toast) = self.written(&errand, cover) else { return };
+                self.uncover(&toast.id);
+                if self.written(&errand, Cover::default()).as_ref() != Some(&toast) {
+                    lock(&self.under_cover).push((toast.id.clone(), errand));
+                }
+                self.hand_over(toast);
             }
-            Errand::PutBack(banner) => {
-                self.draw();
-                self.hand_over(Toast { silent: true, passive: true, ..self.toast(&banner) });
-            }
-            Errand::More { count, titles } => {
-                self.draw();
-                let title = Word::MoreWait.text(self.lang).replace("{}", &count.to_string());
-                let body = if (self.covered)().hides { String::new() } else { titles.join(BETWEEN) };
-                self.hand_over(Toast { id: MORE.to_owned(), title, body, buttons: Vec::new(), silent: true, passive: false });
-            }
-            Errand::Close { plugin, id } => self.close(&packed(&plugin, &id)),
+            Errand::Close { plugin, id } => self.close(&packed(plugin, id)),
             Errand::CloseMore => self.close(MORE),
         }
     }
 
     fn close(&self, id: &str) {
+        self.uncover(id);
         lock(&self.unnoticed).remove(id);
         self.post.close(id);
     }
@@ -229,15 +240,60 @@ impl Slips {
         self.post.show(toast);
     }
 
-    pub fn sorted(&self, slip: Slip, is_unseen: impl FnOnce(&str, &str) -> bool) -> Option<Slip> {
+    pub fn sorted(&self, slip: Slip, now: Instant, is_unseen: impl FnOnce(&str, &str) -> bool) -> Option<Slip> {
         match slip {
-            Slip::Shown { plugin, id } if lock(&self.unnoticed).contains(&packed(&plugin, &id)) => None,
-            Slip::Pressed { plugin, id, action: None } if is_unseen(&plugin, &id) => Some(Slip::Unread { plugin, id }),
+            Slip::Shown { plugin, id } if self.is_covered(&plugin, &id) || self.came_unnoticed(&plugin, &id) => None,
+            Slip::Pressed { plugin, id, action: None } if self.is_covered(&plugin, &id) || self.was_covered_lately(&plugin, &id, now) || is_unseen(&plugin, &id) => Some(Slip::Unread { plugin, id }),
             slip => Some(slip),
         }
     }
 
-    pub fn refused(&self) {
+    fn came_unnoticed(&self, plugin: &str, id: &str) -> bool {
+        lock(&self.unnoticed).contains(&packed(plugin, id))
+    }
+
+    fn uncover(&self, id: &str) {
+        lock(&self.under_cover).retain(|(covered, _)| covered != id);
+    }
+
+    fn is_covered(&self, plugin: &str, id: &str) -> bool {
+        let id = packed(plugin, id);
+        lock(&self.under_cover).iter().any(|(covered, _)| *covered == id)
+    }
+
+    fn was_covered_lately(&self, plugin: &str, id: &str, now: Instant) -> bool {
+        let id = packed(plugin, id);
+        lock(&self.lifted).iter().any(|(lifted, at)| *lifted == id && now.saturating_duration_since(*at) < LATELY)
+    }
+
+    pub fn look(&self, is_quiet: bool, now: Instant) {
+        if !is_quiet {
+            self.lift_covers(now);
+        }
+    }
+
+    fn lift_covers(&self, now: Instant) {
+        if self.over.load(Ordering::SeqCst) || lock(&self.under_cover).is_empty() || (self.covered)().is_none_or(|cover| cover.locked) {
+            return;
+        }
+        let covered = std::mem::take(&mut *lock(&self.under_cover));
+        *lock(&self.lifted) = covered.iter().map(|(id, _)| (id.clone(), now)).collect();
+        for toast in covered.iter().filter_map(|(_, errand)| self.written(errand, Cover::default())) {
+            self.hand_over(Toast { silent: true, passive: true, ..toast });
+        }
+    }
+
+    pub fn more_refused(&self) {
+        self.uncover(MORE);
+        self.warn_once();
+    }
+
+    pub fn refused(&self, plugin: &str, id: &str) {
+        self.uncover(&packed(plugin, id));
+        self.warn_once();
+    }
+
+    fn warn_once(&self) {
         if !self.refused.swap(true, Ordering::SeqCst) {
             log::warn!("the system does not show notifications, reminders wait for the island");
         }
