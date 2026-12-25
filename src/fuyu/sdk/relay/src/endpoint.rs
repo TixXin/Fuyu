@@ -23,17 +23,32 @@ impl Endpoint {
     /// Written by the app when it starts, so the relay knows which program may answer.
     pub fn record_program(&self, program: &Path) -> io::Result<()> {
         fs::create_dir_all(&self.home)?;
-        let text = json!({ "program": program.to_string_lossy() }).to_string();
+        #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+        let mut record = json!({ "program": program.to_string_lossy() });
+        #[cfg(target_os = "macos")]
+        if let Some((pid, started)) = crate::os::running(std::process::id()) {
+            record["pid"] = pid.into();
+            record["started"] = started.into();
+        }
         let temporary = self.home.join(format!("{RECORD}.tmp"));
-        fs::write(&temporary, text)?;
+        fs::write(&temporary, record.to_string())?;
         fs::rename(temporary, self.home.join(RECORD))
     }
 
     /// The program the app last recorded.
     pub fn program(&self) -> Option<PathBuf> {
+        self.record()?["program"].as_str().map(PathBuf::from).filter(|path| path.is_absolute())
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn process(&self) -> Option<(u32, u64)> {
+        let record = self.record()?;
+        Some((record["pid"].as_u64()?.try_into().ok()?, record["started"].as_u64()?))
+    }
+
+    fn record(&self) -> Option<Value> {
         let text = fs::read_to_string(self.home.join(RECORD)).ok()?;
-        let value: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
-        value["program"].as_str().map(PathBuf::from).filter(|path| path.is_absolute())
+        serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()
     }
 
     pub(crate) fn key(&self, user: &str) -> String {

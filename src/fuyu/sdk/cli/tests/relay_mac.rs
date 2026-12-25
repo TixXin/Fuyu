@@ -9,7 +9,7 @@ use std::process::{Command, Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use fuyu_relay::{Endpoint, new_id};
+use fuyu_relay::new_id;
 
 const ALLOW: &str = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#;
 
@@ -40,7 +40,8 @@ impl Home {
     }
 
     fn pretend_once(&self, program: &Path, answer: impl FnOnce(&mut UnixStream, &str) + Send + 'static) {
-        Endpoint::new(&self.0).record_program(program).unwrap();
+        let record = serde_json::json!({ "program": program }).to_string();
+        fs::write(self.0.join("relay.json"), record).unwrap();
         let folder = fs::canonicalize(&self.0).unwrap().join("relay");
         DirBuilder::new().mode(0o700).create(&folder).unwrap();
         let listener = UnixListener::bind(folder.join("s")).unwrap();

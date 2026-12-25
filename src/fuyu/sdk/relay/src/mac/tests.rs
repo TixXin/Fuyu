@@ -3,6 +3,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread;
 
+use serde_json::json;
+
 use super::*;
 use crate::client::{Client, Outcome};
 use crate::frame;
@@ -36,6 +38,10 @@ impl Home {
         let endpoint = self.endpoint();
         endpoint.record_program(&std::env::current_exe().unwrap()).unwrap();
         endpoint
+    }
+
+    fn names(&self, record: &serde_json::Value) {
+        fs::write(self.home.join("relay.json"), record.to_string()).unwrap();
     }
 
     fn place(&self) -> (PathBuf, PathBuf) {
@@ -219,7 +225,7 @@ fn a_socket_left_behind_by_a_crash_is_nobody_and_is_taken_over() {
 fn a_program_the_app_did_not_name_gets_nothing_and_answers_nothing() {
     let home = Home::new();
     let heard = serve(Listener::bind(&home.recorded()).unwrap(), allows);
-    home.endpoint().record_program(Path::new("/bin/ls")).unwrap();
+    home.names(&json!({ "program": "/bin/ls" }));
     assert_eq!(home.ask(), Outcome::HandBack);
     fs::remove_file(home.home.join("relay.json")).unwrap();
     assert_eq!(home.ask(), Outcome::HandBack);
@@ -255,18 +261,50 @@ fn a_place_somebody_else_could_have_made_is_not_trusted() {
 #[test]
 fn only_the_same_user_running_the_named_program_is_trusted() {
     let me = current_uid();
-    let program = std::env::current_exe().unwrap();
-    let (program, other) = (Some(program.as_path()), Some(Path::new("/bin/ls")));
-    assert!(trusted_peer(program, Some(me), me, program));
-    assert!(!trusted_peer(program, Some(me + 1), me, program));
-    assert!(!trusted_peer(program, Some(0), me, program));
-    assert!(!trusted_peer(program, None, me, program));
-    assert!(!trusted_peer(program, Some(me), me, other));
-    assert!(!trusted_peer(program, Some(me), me, None));
-    assert!(!trusted_peer(None, Some(me), me, program));
-    assert!(!trusted_peer(None, Some(me), me, None));
-    let gone = Path::new("/nowhere/fuyu");
-    assert!(!trusted_peer(Some(gone), Some(me), me, Some(gone)));
+    let named = |path: &Path| App { process: None, program: Some(path.to_owned()) };
+    let program = || named(&std::env::current_exe().unwrap());
+    let (other, gone) = (|| named(Path::new("/bin/ls")), || named(Path::new("/nowhere/fuyu")));
+    assert!(trusted_peer(&program(), Some(me), me, &program()));
+    assert!(!trusted_peer(&program(), Some(me + 1), me, &program()));
+    assert!(!trusted_peer(&program(), Some(0), me, &program()));
+    assert!(!trusted_peer(&program(), None, me, &program()));
+    assert!(!trusted_peer(&program(), Some(me), me, &other()));
+    assert!(!trusted_peer(&program(), Some(me), me, &App::default()));
+    assert!(!trusted_peer(&App::default(), Some(me), me, &program()));
+    assert!(!trusted_peer(&App::default(), Some(me), me, &App::default()));
+    assert!(!trusted_peer(&gone(), Some(me), me, &gone()));
+    let with = |process, app: App| App { process: Some(process), ..app };
+    assert!(trusted_peer(&with((7, 9), gone()), Some(me), me, &with((7, 9), other())));
+    assert!(!trusted_peer(&with((7, 9), gone()), Some(me + 1), me, &with((7, 9), other())));
+    assert!(!trusted_peer(&with((7, 9), gone()), None, me, &with((7, 9), other())));
+    for process in [(7, 8), (6, 9)] {
+        assert!(!trusted_peer(&with((7, 9), gone()), Some(me), me, &with(process, other())), "{process:?}");
+    }
+    assert!(!trusted_peer(&with((7, 9), gone()), Some(me), me, &other()));
+    assert!(!trusted_peer(&gone(), Some(me), me, &with((7, 9), other())));
+}
+
+#[test]
+fn the_app_is_known_again_after_it_was_moved_while_it_runs() {
+    let home = Home::new();
+    let heard = serve(Listener::bind(&home.endpoint()).unwrap(), allows);
+    let moved = home.root.join("Downloads").join("Fuyu.app").join("fuyu");
+    home.endpoint().record_program(&moved).unwrap();
+    assert_eq!(home.ask(), Outcome::Answer(ALLOW.to_vec()));
+    let (pid, started) = running(std::process::id()).unwrap();
+    assert_eq!(home.endpoint().process(), Some((pid, started)));
+    for record in [
+        json!({ "program": moved, "pid": pid, "started": started + 1 }),
+        json!({ "program": moved, "pid": parent_id(), "started": started }),
+        json!({ "program": moved, "pid": pid }),
+        json!({ "program": moved, "started": started }),
+        json!({ "program": moved, "pid": pid.to_string(), "started": started.to_string() }),
+        json!({ "program": moved }),
+    ] {
+        home.names(&record);
+        assert_eq!(home.ask(), Outcome::HandBack, "{record}");
+    }
+    assert_eq!(heard.load(Ordering::SeqCst), 1);
 }
 
 #[test]
@@ -331,7 +369,7 @@ fn a_home_that_cannot_hold_a_socket_meets_in_the_temporary_folder() {
     assert_eq!(second.kind(), io::ErrorKind::AddrInUse);
     serve(listener, allows);
     assert_eq!(home.ask(), Outcome::Answer(ALLOW.to_vec()));
-    home.endpoint().record_program(Path::new("/bin/ls")).unwrap();
+    home.names(&json!({ "program": "/bin/ls" }));
     assert_eq!(home.ask(), Outcome::HandBack);
     assert_eq!(fs::read(&in_the_way).unwrap(), b"a file");
 }

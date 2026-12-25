@@ -437,22 +437,35 @@ fn same_file(one: &Path, other: &Path) -> bool {
     first.dev() == second.dev() && first.ino() == second.ino()
 }
 
-fn trusted_peer(expected_program: Option<&Path>, peer: Option<u32>, uid: u32, peer_program: Option<&Path>) -> bool {
+#[derive(Default)]
+struct App {
+    process: Option<(u32, u64)>,
+    program: Option<PathBuf>,
+}
+
+fn trusted_peer(recorded: &App, peer: Option<u32>, uid: u32, met: &App) -> bool {
     if !uid_matches(peer, uid) {
         return false;
     }
-    let (Some(expected), Some(actual)) = (expected_program, peer_program) else {
+    if recorded.process.is_some() && recorded.process == met.process {
+        return true;
+    }
+    let (Some(expected), Some(actual)) = (&recorded.program, &met.program) else {
         return false;
     };
     same_file(actual, expected)
 }
 
 fn trusted(stream: &UnixStream, endpoint: &Endpoint, uid: u32) -> bool {
-    let expected = endpoint.program();
     let fd = stream.as_raw_fd();
-    let peer = peer_uid(fd);
-    let program = peer_pid(fd).and_then(program_of).map(PathBuf::from);
-    trusted_peer(expected.as_deref(), peer, uid, program.as_deref())
+    let pid = peer_pid(fd);
+    let recorded = App { process: endpoint.process(), program: endpoint.program() };
+    let met = App { process: pid.and_then(running), program: pid.and_then(program_of).map(PathBuf::from) };
+    trusted_peer(&recorded, peer_uid(fd), uid, &met)
+}
+
+pub(crate) fn running(pid: u32) -> Option<(u32, u64)> {
+    Some((pid, about(pid)?.started))
 }
 
 fn about(pid: u32) -> Option<About> {
