@@ -1,40 +1,49 @@
 pub mod alerts;
 pub mod antigravity;
+pub mod cards;
 pub mod claude;
 pub mod codex;
+pub mod cursor;
+pub mod dsh;
 pub mod host;
 pub mod http;
+mod keys;
 pub mod pace;
 pub mod page;
 pub mod parse;
 pub mod plan;
+mod readers;
+pub mod relay;
+pub mod reset_feed;
 pub mod show;
+pub mod workbuddy;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use fuyu_contracts_ai::usage::{Account, AgentUsage, AgentUsageV1, Ask, Report, Usage};
+use fuyu_contracts_ai::usage::{Account, AgentUsage, AgentUsageV1, Ask, Report, Source, Usage};
 use fuyu_plugin::{
     Closed, Cx, Env, Failure, Handle, Node, Plugin, Surface, Texts,
     api::{BoxFuture, Caller},
     view::{Banner, Level, Tone, Trail, button},
 };
-use fuyu_system_base::timer::{After, Due, TimerV1};
+use fuyu_system_base::timer::{After, At, Cancel, Due, TimerV1};
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_input::clipboard::{ClipboardV1, Content, Write};
 use fuyu_system_integration::shell::{Open, ShellIntegrationV1};
 use fuyu_system_machine::process::ProcessV1;
-use fuyu_system_machine::secrets::{Remove, SecretsV1, Set};
 use fuyu_system_net::net::NetV1;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    alerts::{Alert, Kind},
+    alerts::{Alert, Kind, WindowSub},
     host::{Facts, Host},
     pace::MINUTE,
-    plan::Plan,
+    relay::Relay,
+    reset_feed::{Filter, OfficialResetEvent},
 };
 
 const TICK: &str = "tick";
+const WINDOW_SUB_TIMER: &str = "window-sub";
 const SEEN_MS: u64 = 30_000;
 const UNSEEN_MS: u64 = 5 * 60_000 + 1_000;
 const EARLY: &str = "early";
@@ -51,10 +60,13 @@ const PAGES: [&str; 2] = [
 #[derive(Serialize, Deserialize)]
 pub enum Act {
     Refresh,
-    Redeem(String),
     CopyLogin,
+    Redeem(String),
     #[serde(skip)]
     Copied(bool),
+    ToggleSub(String, String, i64),
+    OpenReset(String),
+    OpenBannerUrl,
     Dismiss,
     Form,
     #[serde(skip)]
@@ -63,6 +75,20 @@ pub enum Act {
     Kimi(Box<plan::State>),
     #[serde(skip)]
     Kept(bool, bool),
+    #[serde(skip)]
+    Relay(Relay, Box<relay::State>),
+    #[serde(skip)]
+    RelayKept(Relay, bool),
+    #[serde(skip)]
+    RelayMoved(Relay, Option<String>, bool),
+    #[serde(skip)]
+    Dsh(Box<dsh::State>),
+    #[serde(skip)]
+    Cursor(Box<cursor::State>),
+    #[serde(skip)]
+    Workbuddy(Box<workbuddy::State>),
+    #[serde(skip)]
+    ResetFeed(Box<reset_feed::State>, Vec<OfficialResetEvent>),
     #[serde(skip)]
     Due(Due),
     #[serde(skip)]
@@ -76,51 +102,79 @@ pub enum Act {
 }
 
 #[derive(Default, Clone, Copy)]
-struct Marks {
-    claude: bool,
-    codex: bool,
-    antigravity: bool,
-    glm: bool,
-    kimi: bool,
+pub(crate) struct Marks {
+    pub(crate) claude: bool,
+    pub(crate) codex: bool,
+    pub(crate) antigravity: bool,
+    pub(crate) glm: bool,
+    pub(crate) kimi: bool,
+    pub(crate) openrouter: bool,
+    pub(crate) newapi: bool,
+    pub(crate) sub2api: bool,
+    pub(crate) dsh: bool,
+    pub(crate) cursor: bool,
+    pub(crate) workbuddy: bool,
+    pub(crate) reset_feed: bool,
 }
 
 impl Marks {
     fn any(self) -> bool {
-        self.claude || self.codex || self.antigravity || self.glm || self.kimi
+        self.claude
+            || self.codex
+            || self.antigravity
+            || self.glm
+            || self.kimi
+            || self.openrouter
+            || self.newapi
+            || self.sub2api
+            || self.dsh
+            || self.cursor
+            || self.workbuddy
+            || self.reset_feed
     }
 }
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Limits {
-    claude: claude::State,
-    codex: codex::State,
-    antigravity: antigravity::State,
-    glm: plan::State,
-    kimi: plan::State,
+    pub(crate) claude: claude::State,
+    pub(crate) codex: codex::State,
+    pub(crate) antigravity: antigravity::State,
+    pub(crate) glm: plan::State,
+    pub(crate) kimi: plan::State,
+    pub(crate) openrouter: relay::State,
+    pub(crate) newapi: relay::State,
+    pub(crate) sub2api: relay::State,
+    pub(crate) dsh: dsh::State,
+    pub(crate) cursor: cursor::State,
+    pub(crate) workbuddy: workbuddy::State,
+    window_subs: Vec<WindowSub>,
+    pub(crate) reset_feed: reset_feed::State,
     watch: alerts::Watch,
     #[serde(skip)]
-    facts: Option<(i64, Facts)>,
+    pub(crate) facts: Option<(i64, Facts)>,
     #[serde(skip)]
     gathering: bool,
     #[serde(skip)]
-    busy: Marks,
+    pub(crate) busy: Marks,
     #[serde(skip)]
     changed: Marks,
     #[serde(skip)]
-    note: Option<&'static str>,
+    pub(crate) note: Option<&'static str>,
     #[serde(skip)]
     early: Option<i64>,
     #[serde(skip)]
     copied: bool,
     #[serde(skip)]
-    asked: bool,
+    pub(crate) asked: bool,
     #[serde(skip)]
     seen: Vec<Surface>,
     #[serde(skip)]
     trail: Option<Trail>,
     #[serde(skip)]
     told: Vec<String>,
+    #[serde(skip)]
+    banner_url: Option<String>,
     #[serde(skip)]
     report: Arc<Mutex<Report>>,
 }
@@ -144,15 +198,30 @@ impl AgentUsage for Server {
     }
 }
 
-fn now(env: &Env) -> i64 {
+pub(crate) fn now(env: &Env) -> i64 {
     i64::try_from(env.now_ms()).unwrap_or(i64::MAX)
 }
 
-fn host(cx: &Cx<Act>) -> Host {
+pub(crate) fn local_now(env: &Env) -> i64 {
+    i64::try_from(env.local_ms()).unwrap_or(i64::MAX)
+}
+
+pub(crate) fn host(cx: &Cx<Act>) -> Host {
     Host {
         fs: cx.service::<FsV1>(),
         net: cx.service::<NetV1>(),
         process: cx.service::<ProcessV1>(),
+    }
+}
+
+fn reset_filter(env: &Env) -> Filter {
+    Filter {
+        claude: env.setting("claude"),
+        codex: env.setting("codex"),
+        antigravity: env.setting("antigravity"),
+        completed: env.setting("officialResetCompleted"),
+        scheduled: env.setting("officialResetScheduled"),
+        banked: env.setting("officialResetBanked"),
     }
 }
 
@@ -162,6 +231,10 @@ impl Limits {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    pub fn window_subs(&self) -> &[WindowSub] {
+        &self.window_subs
     }
 
     fn accounts(&self, env: &Env) -> Vec<(&'static str, &Usage)> {
@@ -185,70 +258,34 @@ impl Limits {
             .collect()
     }
 
-    fn plan(&mut self, cx: &mut Cx<Act>, plan: Plan, facts: Facts, manual: bool) {
-        let kimi = plan == Plan::Kimi;
-        let (state, busy) = if kimi {
-            (&mut self.kimi, &mut self.busy.kimi)
-        } else {
-            (&mut self.glm, &mut self.busy.glm)
-        };
-        if !cx.setting::<bool>(plan.id()) {
-            state.usage = None;
-        } else if !*busy {
-            *busy = true;
-            let options = plan::Options {
-                plan,
-                dir_setting: cx.setting("claudeDir"),
-                manual,
-                now: now(cx),
-            };
-            let secrets = cx.service::<SecretsV1>();
-            let read = plan::read(host(cx), secrets, facts, options, state.clone());
-            cx.run(read, move |state| {
-                if kimi {
-                    Act::Kimi(Box::new(state))
-                } else {
-                    Act::Glm(Box::new(state))
-                }
-            });
-        }
+    fn relays(&self, env: &Env) -> Vec<(Relay, &relay::State)> {
+        [
+            (Relay::OpenRouter, &self.openrouter),
+            (Relay::NewApi, &self.newapi),
+            (Relay::Sub2Api, &self.sub2api),
+        ]
+        .into_iter()
+        .filter(|(relay, _)| env.setting::<bool>(relay.id()))
+        .collect()
     }
 
-    fn form(&mut self, cx: &mut Cx<Act>) {
-        let Some(row) = cx.row().map(str::to_owned) else {
-            return;
-        };
-        let (id, forget) = match row.strip_suffix(".forget") {
-            Some(id) => (id, true),
-            None => (row.as_str(), false),
-        };
-        let Some(id) = ["glm", "kimi"].into_iter().find(|known| *known == id) else {
-            return;
-        };
-        let text: String = if forget {
-            String::new()
-        } else {
-            cx.value().unwrap_or_default()
-        };
-        let value = text.trim().to_owned();
-        let usable =
-            value.len() <= plan::MAX_KEY && value.bytes().all(|byte| byte.is_ascii_graphic());
-        self.note = (!usable).then_some("keys.invalid");
-        if !usable {
-            return;
+    pub(crate) fn relay_slots(
+        &mut self,
+        relay: Relay,
+    ) -> (&mut relay::State, &mut bool, &mut bool) {
+        match relay {
+            Relay::OpenRouter => (
+                &mut self.openrouter,
+                &mut self.busy.openrouter,
+                &mut self.changed.openrouter,
+            ),
+            Relay::NewApi => (&mut self.newapi, &mut self.busy.newapi, &mut self.changed.newapi),
+            Relay::Sub2Api => (
+                &mut self.sub2api,
+                &mut self.busy.sub2api,
+                &mut self.changed.sub2api,
+            ),
         }
-        let secrets = cx.service::<SecretsV1>();
-        let name = id.to_owned();
-        let kept = async move {
-            let caller = Caller::default();
-            if value.is_empty() {
-                secrets.remove(caller, Remove { name }).await.is_ok()
-            } else {
-                secrets.set(caller, Set { name, value }).await.is_ok()
-            }
-        };
-        let kimi = id == "kimi";
-        cx.run(kept, move |ok| Act::Kept(kimi, ok));
     }
 
     fn planned(&mut self, cx: &mut Cx<Act>, kimi: bool, state: plan::State) {
@@ -266,7 +303,19 @@ impl Limits {
         self.settled(cx);
     }
 
-    fn look_again(&self, cx: &mut Cx<Act>) {
+    fn relayed(&mut self, cx: &mut Cx<Act>, relay: Relay, state: relay::State) {
+        let (held, busy, changed) = self.relay_slots(relay);
+        *busy = false;
+        if std::mem::take(changed) {
+            self.read(cx);
+            return;
+        }
+        let url = held.url.clone();
+        *held = relay::State { url, ..state };
+        self.settled(cx);
+    }
+
+    pub(crate) fn look_again(&self, cx: &mut Cx<Act>) {
         let watched = self.trail.is_some() || !self.seen.is_empty();
         let millis = if watched { SEEN_MS } else { UNSEEN_MS };
         let timer = cx.service::<TimerV1>();
@@ -284,6 +333,8 @@ impl Limits {
             ("codex", self.codex.pace.tried_ms),
             ("glm", self.glm.pace.tried_ms),
             ("kimi", self.kimi.pace.tried_ms),
+            ("cursor", self.cursor.pace.tried_ms),
+            ("officialReset", self.reset_feed.last_attempt_ms),
         ];
         let tried = paces.iter().filter(|(key, at)| *at > 0 && cx.setting::<bool>(key)).map(|(_, at)| *at);
         let next = tried.map(|at| at + MINUTE).min()?;
@@ -299,7 +350,24 @@ impl Limits {
         cx.send(async move { timer.after(Caller::default(), after).await });
     }
 
-    fn refresh(&mut self, cx: &mut Cx<Act>, asked: bool) {
+    fn schedule_window_subs(&self, cx: &mut Cx<Act>) {
+        let timer = cx.service::<TimerV1>();
+        if let Some(earliest) = self.window_subs.iter().map(|sub| sub.resets_at_ms).min() {
+            let at = At {
+                id: WINDOW_SUB_TIMER.to_owned(),
+                at_ms: earliest.saturating_add(alerts::DUE_GRACE_MS),
+                notice: None,
+            };
+            cx.send(async move { timer.at(Caller::default(), at).await });
+        } else {
+            let cancel = Cancel {
+                id: WINDOW_SUB_TIMER.to_owned(),
+            };
+            cx.send(async move { timer.cancel(Caller::default(), cancel).await.map(|_| ()) });
+        }
+    }
+
+    pub(crate) fn refresh(&mut self, cx: &mut Cx<Act>, asked: bool) {
         self.asked |= asked;
         let keep = if asked { FACTS_FLOOR } else { FACTS_TTL };
         if self
@@ -316,82 +384,6 @@ impl Limits {
             let gathered = host::gather(host(cx), cx.system() == "macos", cx.data_dir().to_owned());
             cx.run(gathered, |facts| Act::Facts(Box::new(facts)));
         }
-    }
-
-    fn read(&mut self, cx: &mut Cx<Act>) {
-        let Some((_, facts)) = self.facts.clone() else {
-            return;
-        };
-        self.look_again(cx);
-        let manual = std::mem::take(&mut self.asked);
-        let now = now(cx);
-        let zai = cx.setting::<String>("glmPlatform") == "zai";
-        let glm = if zai { Plan::Zai } else { Plan::Glm };
-        self.plan(cx, glm, facts.clone(), manual);
-        self.plan(cx, Plan::Kimi, facts.clone(), manual);
-        if !cx.setting::<bool>("claude") {
-            self.claude.usage = None;
-        } else if !self.busy.claude {
-            self.busy.claude = true;
-            let minutes = cx.setting::<f64>("intervalMinutes");
-            let minutes = if minutes >= 5.0 {
-                minutes.min(120.0)
-            } else {
-                5.0
-            };
-            let options = claude::Options {
-                dir_setting: cx.setting("claudeDir"),
-                proxy_setting: cx.setting("proxy"),
-                ask_when_stale: cx.setting("askWhenStale"),
-                ask_anthropic: cx.setting("askAnthropic"),
-                interval_ms: (minutes * 60_000.0) as i64,
-                manual,
-                now,
-            };
-            let read = claude::read(host(cx), facts.clone(), options, self.claude.clone());
-            cx.run(read, |state| Act::Claude(Box::new(state)));
-        }
-        if !cx.setting::<bool>("codex") {
-            self.codex.usage = None;
-        } else if !self.busy.codex {
-            self.busy.codex = true;
-            let options = codex::Options {
-                dir_setting: cx.setting("codexDir"),
-                official: cx.setting("codexOfficial"),
-                manual,
-                now,
-            };
-            let read = codex::read(host(cx), facts.clone(), options, self.codex.clone());
-            cx.run(read, |state| Act::Codex(Box::new(state)));
-        }
-        if !cx.setting::<bool>("antigravity") {
-            self.antigravity.usage = None;
-        } else if !self.busy.antigravity {
-            self.busy.antigravity = true;
-            let options = antigravity::Options {
-                dir_setting: cx.setting("geminiDir"),
-                proxy_setting: cx.setting("proxy"),
-                manual,
-                now,
-            };
-            let read = antigravity::read(host(cx), facts, options, self.antigravity.clone());
-            cx.run(read, |state| Act::Antigravity(Box::new(state)));
-        }
-    }
-
-    fn week(&mut self, cx: &mut Cx<Act>) {
-        let Some((_, facts)) = self.facts.clone() else {
-            self.busy.antigravity = false;
-            return;
-        };
-        let options = antigravity::Options {
-            dir_setting: cx.setting("geminiDir"),
-            proxy_setting: cx.setting("proxy"),
-            manual: false,
-            now: now(cx),
-        };
-        let asked = antigravity::week(host(cx), facts, options, self.antigravity.clone());
-        cx.run(asked, |state| Act::Antigravity(Box::new(state)));
     }
 
     fn text(env: &Env, alert: &Alert) -> String {
@@ -418,13 +410,78 @@ impl Limits {
         }
     }
 
+    fn push_banner(
+        &mut self,
+        cx: &mut Cx<Act>,
+        messages: Vec<String>,
+        low: bool,
+        url: Option<String>,
+    ) {
+        if messages.is_empty() {
+            return;
+        }
+        if let Some(url) = url.filter(|url| reset_feed::is_safe_https_url(url)) {
+            self.banner_url = Some(url);
+        }
+        self.told.extend(messages);
+        let excess = self.told.len().saturating_sub(5);
+        self.told.drain(..excess);
+        let mut lines = self.told.iter().rev();
+        let title = lines.next().cloned().unwrap_or_default();
+        let mut buttons = Vec::new();
+        if self.banner_url.is_some() {
+            buttons.push(button(cx.t("alert.view")).on(Act::OpenBannerUrl));
+        }
+        buttons.push(button(cx.t("alert.open")).on(Act::Dismiss));
+        let banner = Banner {
+            title,
+            body: lines.cloned().collect::<Vec<_>>().join("\n"),
+            tone: if low { Tone::Warn } else { Tone::Good },
+            level: Level::Active,
+            buttons,
+            ..Banner::default()
+        };
+        cx.banner(BANNER, &banner);
+    }
+
+    fn check_window_subs(&mut self, cx: &mut Cx<Act>) {
+        let at = now(cx);
+        let (due, remaining) = alerts::take_due_window_subs(&self.window_subs, at);
+        if due.is_empty() && remaining.len() == self.window_subs.len() {
+            return;
+        }
+        self.window_subs = remaining;
+        self.schedule_window_subs(cx);
+        if due.is_empty() {
+            return;
+        }
+        let accounts = self.accounts(cx);
+        let mut messages = Vec::new();
+        for sub in due {
+            let usage = accounts
+                .iter()
+                .find(|(id, _)| *id == sub.agent)
+                .map(|(_, usage)| *usage);
+            let confirmed = alerts::confirm_window_reset(&sub, usage, at);
+            let key = if confirmed {
+                "alert.reset"
+            } else {
+                "alert.estimatedReset"
+            };
+            let agent = show::short_name(&sub.agent);
+            let span = show::span(cx, &sub.window);
+            messages.push(cx.tf(key, &[("agent", &agent), ("span", &span)]));
+        }
+        self.push_banner(cx, messages, false, None);
+    }
+
     fn alert(&mut self, cx: &mut Cx<Act>) {
-        let now = now(cx);
+        let at = now(cx);
         let percent = cx.setting::<u32>("alertPercent");
         let shown: Vec<(&str, Usage)> = self
             .accounts(cx)
             .into_iter()
-            .map(|(id, usage)| (id, show::live(usage, now)))
+            .map(|(id, usage)| (id, show::live(usage, at)))
             .collect();
         let watched = |id: &str| matches!(id, "claudeCode" | "codex" | "antigravity");
         let usages: Vec<(&str, &Usage)> = shown
@@ -432,41 +489,35 @@ impl Limits {
             .filter(|(id, _)| watched(id))
             .map(|(id, usage)| (*id, usage))
             .collect();
-        let mut alerts = self.watch.check(&usages, percent, now);
+        let mut alerts = self.watch.check(&usages, percent, at);
         for (id, usage) in &usages {
-            alerts.extend(self.watch.expiring(id, &usage.reset_credits, now));
+            alerts.extend(self.watch.expiring(id, &usage.reset_credits, at));
         }
-        if alerts.is_empty() {
-            return;
+        if !alerts.is_empty() {
+            let low = alerts
+                .iter()
+                .any(|alert| matches!(alert.kind, Kind::Low(_)));
+            let messages = alerts.iter().map(|alert| Self::text(cx, alert)).collect();
+            self.push_banner(cx, messages, low, None);
         }
-        let low = alerts
-            .iter()
-            .any(|alert| matches!(alert.kind, Kind::Low(_)));
-        self.told
-            .extend(alerts.iter().map(|alert| Self::text(cx, alert)));
-        let excess = self.told.len().saturating_sub(5);
-        self.told.drain(..excess);
-        let mut lines = self.told.iter().rev();
-        let title = lines.next().cloned().unwrap_or_default();
-        let banner = Banner {
-            title,
-            body: lines.cloned().collect::<Vec<_>>().join("\n"),
-            tone: if low { Tone::Warn } else { Tone::Good },
-            level: Level::Active,
-            buttons: vec![button(cx.t("alert.open")).on(Act::Dismiss)],
-            ..Banner::default()
-        };
-        cx.banner(BANNER, &banner);
+        self.check_window_subs(cx);
+    }
+
+    fn open_https(&self, cx: &mut Cx<Act>, target: String) {
+        if reset_feed::is_safe_https_url(&target) {
+            let shell = cx.service::<ShellIntegrationV1>();
+            cx.send(async move { shell.open(Caller::default(), Open { target }).await });
+        }
     }
 
     fn publish(&mut self, cx: &mut Cx<Act>) {
-        let now = now(cx);
+        let at = now(cx);
         let accounts = self
             .accounts(cx)
             .into_iter()
             .map(|(id, usage)| Account {
                 id: id.to_owned(),
-                usage: show::live(usage, now),
+                usage: show::live(usage, at),
             })
             .collect();
         let report = Report { accounts };
@@ -479,7 +530,20 @@ impl Limits {
         if changed {
             cx.publish(AgentUsageV1::report(), &report);
         }
-        let trail = show::bar(cx, &self.accounts(cx), now);
+        let cursor_usage = (cx.setting::<bool>("cursor") && !self.cursor.windows.is_empty()).then(
+            || Usage {
+                updated_ms: self.cursor.updated_ms,
+                models: self.cursor.windows.clone(),
+                plan: self.cursor.plan.clone(),
+                source: Source::Api,
+                ..Usage::default()
+            },
+        );
+        let mut bar_accounts = self.accounts(cx);
+        if let Some(usage) = cursor_usage.as_ref() {
+            bar_accounts.push(("cursor", usage));
+        }
+        let trail = show::bar(cx, &bar_accounts, at);
         if trail != self.trail {
             match &trail {
                 Some(trail) => cx.trail(BAR, trail),
@@ -508,15 +572,31 @@ impl Plugin for Limits {
     };
 
     fn view(&self, _surface: &Surface, env: &Env) -> Node {
+        let at = now(env);
+        let filter = reset_filter(env);
+        let reset_on = env.setting::<bool>("officialReset");
         let shown = page::Shown {
             accounts: self.accounts(env),
             plans: self.keys(env),
+            relays: self.relays(env),
+            dsh: env.setting::<bool>("dsh").then_some(&self.dsh),
+            cursor: env.setting::<bool>("cursor").then_some(&self.cursor),
+            workbuddy: env.setting::<bool>("workbuddy").then_some(&self.workbuddy),
+            window_subs: &self.window_subs,
+            reset_events: if reset_on {
+                reset_feed::active_events(&self.reset_feed.snapshot, &filter, at)
+            } else {
+                Vec::new()
+            },
+            reset_error: reset_on
+                .then_some(self.reset_feed.snapshot.error.as_deref())
+                .flatten(),
             note: self.note,
             reading: self.gathering || self.busy.any(),
             early: self.early,
             copied: self.copied,
         };
-        page::page(env, &shown, now(env))
+        page::page(env, &shown, at)
     }
 
     fn start(&mut self, cx: &mut Cx<Act>) {
@@ -525,6 +605,8 @@ impl Plugin for Limits {
             handle: cx.handle(),
         }));
         cx.watch(TimerV1::due(), (), Act::Due);
+        self.window_subs = alerts::normalize_window_subs(std::mem::take(&mut self.window_subs));
+        self.schedule_window_subs(cx);
         self.publish(cx);
         self.refresh(cx, false);
     }
@@ -537,7 +619,11 @@ impl Plugin for Limits {
                     self.early = self.early.filter(|at| *at > now);
                     self.count_down(cx);
                 }
-                if due.id == TICK {
+                if due.id == WINDOW_SUB_TIMER {
+                    self.check_window_subs(cx);
+                    self.refresh(cx, false);
+                } else if due.id == TICK {
+                    self.check_window_subs(cx);
                     self.publish(cx);
                     self.refresh(cx, false);
                 }
@@ -567,6 +653,24 @@ impl Plugin for Limits {
                     cx.send(async move { shell.open(Caller::default(), Open { target }).await });
                 }
             }
+            Act::ToggleSub(agent, window, resets_at_ms) => {
+                alerts::toggle_window_sub(
+                    &mut self.window_subs,
+                    &agent,
+                    &window,
+                    resets_at_ms,
+                    now(cx),
+                );
+                self.schedule_window_subs(cx);
+            }
+            Act::OpenReset(url) => self.open_https(cx, url),
+            Act::OpenBannerUrl => {
+                if let Some(url) = self.banner_url.take() {
+                    self.open_https(cx, url);
+                }
+                self.told.clear();
+                cx.hide_banner(BANNER);
+            }
             Act::Form => self.form(cx),
             Act::Glm(state) => self.planned(cx, false, *state),
             Act::Kimi(state) => self.planned(cx, true, *state),
@@ -584,8 +688,71 @@ impl Plugin for Limits {
                     self.refresh(cx, false);
                 }
             }
+            Act::Relay(relay, state) => self.relayed(cx, relay, *state),
+            Act::RelayMoved(relay, url, ok) => {
+                self.note = Some(if ok { "keys.moved" } else { "keys.failed" });
+                if ok {
+                    let (held, busy, changed) = self.relay_slots(relay);
+                    *held = relay::State {
+                        url,
+                        ..relay::State::default()
+                    };
+                    *changed = *busy;
+                    self.publish(cx);
+                    self.refresh(cx, false);
+                }
+            }
+            Act::RelayKept(relay, ok) => {
+                self.note = (!ok).then_some("keys.failed");
+                if ok {
+                    let (held, busy, changed) = self.relay_slots(relay);
+                    let url = held.url.clone();
+                    *held = relay::State {
+                        url,
+                        ..relay::State::default()
+                    };
+                    *changed = *busy;
+                    self.publish(cx);
+                    self.refresh(cx, false);
+                }
+            }
+            Act::Dsh(state) => {
+                self.busy.dsh = false;
+                self.dsh = *state;
+                self.settled(cx);
+            }
+            Act::Cursor(state) => {
+                self.busy.cursor = false;
+                self.cursor = *state;
+                self.settled(cx);
+            }
+            Act::Workbuddy(state) => {
+                self.busy.workbuddy = false;
+                self.workbuddy = *state;
+                self.settled(cx);
+            }
+            Act::ResetFeed(state, fresh) => {
+                self.busy.reset_feed = false;
+                self.reset_feed = *state;
+                let filter = reset_filter(cx);
+                let at = now(cx);
+                let matched: Vec<&OfficialResetEvent> =
+                    fresh.iter().filter(|event| filter.matches(event)).collect();
+                if !matched.is_empty() {
+                    let url = matched
+                        .iter()
+                        .find_map(|event| reset_feed::action_url(event))
+                        .map(str::to_owned);
+                    let messages = matched
+                        .iter()
+                        .map(|event| show::official_reset_text(cx, event, at).0)
+                        .collect();
+                    self.push_banner(cx, messages, false, url);
+                }
+            }
             Act::Dismiss => {
                 self.told.clear();
+                self.banner_url = None;
                 cx.hide_banner(BANNER);
             }
             Act::Facts(facts) => {
@@ -627,11 +794,13 @@ impl Plugin for Limits {
     fn banner_closed(&mut self, id: &str, why: Closed, _cx: &mut Cx<Act>) {
         if id == BANNER && why != Closed::Withdrawn {
             self.told.clear();
+            self.banner_url = None;
         }
     }
 
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {
         self.facts = None;
+        self.copied = false;
         self.publish(cx);
         self.refresh(cx, false);
     }

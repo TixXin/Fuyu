@@ -200,3 +200,44 @@ fn both_shapes_of_answer_are_read() {
     );
     assert_eq!(kimi("{}").err(), Some(Problem::InvalidResponse));
 }
+
+#[test]
+fn glm_and_kimi_read_keys_from_process_env_when_settings_has_none() {
+    let stage = only("glm")
+        .file(
+            "C:/home/.claude/settings.json",
+            settings("https://api.anthropic.com", "FAKE-ant"),
+        )
+        .answer("quota/limit", 200, &glm_answer(33.0));
+    stage.process.set_output(
+        "cmd",
+        support::printed(
+            "ANTHROPIC_BASE_URL=https://open.bigmodel.cn/api/anthropic\r\nANTHROPIC_AUTH_TOKEN=FAKE-env-glm\r\n",
+        ),
+    );
+    let mut world = stage.start();
+    assert!(world.shows("33%"), "{:?}", world.texts());
+    assert_eq!(world.asked()[0].url, BIGMODEL);
+    let state = serde_json::to_string(&world.fake.saved()).expect("state");
+    assert!(!state.contains("FAKE-env-glm"));
+
+    let kimi_stage = only("kimi")
+        .system("macos")
+        .answer(
+            "coding/v1/usages",
+            200,
+            &json!({ "usages": { "limit_5h": { "used_ratio": 0.4 } } }).to_string(),
+        );
+    kimi_stage.process.set_login_env(
+        [
+            ("ANTHROPIC_BASE_URL".to_owned(), "https://api.kimi.com/coding/".to_owned()),
+            ("ANTHROPIC_API_KEY".to_owned(), "FAKE-env-kimi".to_owned()),
+        ]
+        .into_iter()
+        .collect(),
+    );
+    let mut kimi_world = kimi_stage.start();
+    assert!(kimi_world.shows("40%"), "{:?}", kimi_world.texts());
+    let kimi_state = serde_json::to_string(&kimi_world.fake.saved()).expect("state");
+    assert!(!kimi_state.contains("FAKE-env-kimi"));
+}

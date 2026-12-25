@@ -745,3 +745,33 @@ fn a_signed_out_claude_offers_the_sign_in_command_to_copy() {
     world.click("复制登录命令");
     assert!(world.shows("已复制 claude auth login"), "{:?}", world.texts());
 }
+
+#[test]
+fn magpie_reads_anthropic_variables_from_process_env() {
+    let quotas = json!({ "data": [{ "provider": "x/claude", "plan": "pro", "last": true, "windows": [
+        { "name": "5 hours", "used": 18 }, { "name": "7 days", "used": 29 },
+    ] }] });
+    let stage = only_claude().answer("magpie/quotas", 200, &quotas.to_string());
+    stage.process.set_output(
+        "cmd",
+        printed("ANTHROPIC_BASE_URL=http://127.0.0.1:8317\r\nANTHROPIC_AUTH_TOKEN=FAKE-env-magpie\r\n"),
+    );
+    let mut world = stage.start();
+    assert!(world.shows("18%") && world.shows("来自 magpie"), "{:?}", world.texts());
+    assert_eq!(world.urls(), ["http://127.0.0.1:8317/v1/magpie/quotas"]);
+
+    let mac_stage = only_claude()
+        .system("macos")
+        .answer("magpie/quotas", 200, &quotas.to_string());
+    mac_stage.process.set_login_env(
+        [
+            ("ANTHROPIC_BASE_URL".to_owned(), "http://localhost:8318".to_owned()),
+            ("ANTHROPIC_API_KEY".to_owned(), "FAKE-mac-magpie".to_owned()),
+        ]
+        .into_iter()
+        .collect(),
+    );
+    let mut mac_world = mac_stage.start();
+    assert!(mac_world.shows("29%") && mac_world.shows("来自 magpie"), "{:?}", mac_world.texts());
+    assert_eq!(mac_world.urls(), ["http://localhost:8318/v1/magpie/quotas"]);
+}

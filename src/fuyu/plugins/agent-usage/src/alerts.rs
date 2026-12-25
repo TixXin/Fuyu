@@ -4,6 +4,8 @@ use fuyu_contracts_ai::usage::{ResetCredit, Usage, Window};
 use serde::{Deserialize, Serialize};
 
 pub const STALE: i64 = 15 * 60_000;
+pub const DUE_GRACE_MS: i64 = 15_000;
+const MAX_OVERDUE_MS: i64 = 24 * 3_600_000;
 const CONFIRM: i64 = 60_000;
 const DROP: f64 = 30.0;
 const EARLY_MIN_USED: f64 = 20.0;
@@ -180,4 +182,119 @@ impl Watch {
         self.fired.drain(..excess);
         alerts
     }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WindowSub {
+    pub agent: String,
+    pub window: String,
+    pub resets_at_ms: i64,
+    pub created_at_ms: i64,
+}
+
+pub fn subscribable_windows(
+    accounts: &[(&str, &Usage)],
+    now: i64,
+) -> Vec<(String, String, i64)> {
+    let mut found = Vec::new();
+    for &(agent, usage) in accounts {
+        if !matches!(agent, "claudeCode" | "codex" | "antigravity") {
+            continue;
+        }
+        for (window, limit) in entries(usage) {
+            if let Some(resets_at) = limit.resets_at_ms.filter(|at| *at > now) {
+                found.push((agent.to_owned(), window.to_owned(), resets_at));
+            }
+        }
+    }
+    found
+}
+
+pub fn has_window_sub(subs: &[WindowSub], agent: &str, window: &str) -> bool {
+    subs.iter()
+        .any(|sub| sub.agent == agent && sub.window == window)
+}
+
+pub fn normalize_window_subs(subs: Vec<WindowSub>) -> Vec<WindowSub> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for item in subs {
+        let window = item.window.trim().to_owned();
+        if item.agent.is_empty() || window.is_empty() || item.resets_at_ms <= 0 {
+            continue;
+        }
+        let key = format!("{}:{window}", item.agent);
+        if !seen.insert(key) {
+            continue;
+        }
+        let created = if item.created_at_ms > 0 {
+            item.created_at_ms
+        } else {
+            item.resets_at_ms
+        };
+        out.push(WindowSub {
+            agent: item.agent,
+            window,
+            resets_at_ms: item.resets_at_ms,
+            created_at_ms: created,
+        });
+    }
+    out.sort_by_key(|item| item.resets_at_ms);
+    out
+}
+
+pub fn toggle_window_sub(
+    subs: &mut Vec<WindowSub>,
+    agent: &str,
+    window: &str,
+    resets_at_ms: i64,
+    now: i64,
+) {
+    if has_window_sub(subs, agent, window) {
+        subs.retain(|sub| !(sub.agent == agent && sub.window == window));
+    } else if resets_at_ms > 0 {
+        subs.push(WindowSub {
+            agent: agent.to_owned(),
+            window: window.to_owned(),
+            resets_at_ms,
+            created_at_ms: now,
+        });
+        *subs = normalize_window_subs(std::mem::take(subs));
+    }
+}
+
+pub fn take_due_window_subs(subs: &[WindowSub], now: i64) -> (Vec<WindowSub>, Vec<WindowSub>) {
+    let mut due = Vec::new();
+    let mut remaining = Vec::new();
+    for sub in subs {
+        if now - sub.resets_at_ms > MAX_OVERDUE_MS {
+            continue;
+        }
+        if now >= sub.resets_at_ms + DUE_GRACE_MS {
+            due.push(sub.clone());
+        } else {
+            remaining.push(sub.clone());
+        }
+    }
+    (due, remaining)
+}
+
+pub fn confirm_window_reset(sub: &WindowSub, usage: Option<&Usage>, now: i64) -> bool {
+    let Some(usage) = usage else { return false };
+    if usage.updated_ms.is_none_or(|at| at < sub.resets_at_ms) || stale(usage, now) {
+        return false;
+    }
+    let matched = entries(usage)
+        .find(|(window, _)| *window == sub.window)
+        .map(|(_, limit)| limit);
+    let Some(limit) = matched else {
+        return true;
+    };
+    if limit.used <= EARLY_MAX_LEFT {
+        return true;
+    }
+    limit
+        .resets_at_ms
+        .is_some_and(|at| at > sub.resets_at_ms + ADVANCE)
 }

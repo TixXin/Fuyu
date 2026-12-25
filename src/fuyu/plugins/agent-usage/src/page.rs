@@ -7,7 +7,14 @@ use fuyu_plugin::{
     },
 };
 
-use crate::{Act, alerts::stale, show};
+use crate::{
+    Act,
+    alerts::{WindowSub, stale},
+    cards, cursor, dsh,
+    relay::{self, Relay},
+    reset_feed::OfficialResetEvent,
+    show, workbuddy,
+};
 
 fn source(env: &Env, source: Source) -> &str {
     env.t(match source {
@@ -131,6 +138,11 @@ fn lines(env: &Env, account: &str, usage: &Usage, now: i64) -> Vec<Node> {
     found
 }
 
+fn copy_login(env: &Env, copied: bool) -> Node {
+    let label = if copied { "page.copied" } else { "page.copyLogin" };
+    row([Node::from(button(env.t(label)).on(Act::CopyLogin).ghost())]).into()
+}
+
 fn card(env: &Env, account: &str, given: &Usage, now: i64, copied: bool) -> Stack {
     let usage = show::live(given, now);
     let mut heading: Vec<Node> = vec![text(show::name(account)).bold().grow().into()];
@@ -145,6 +157,7 @@ fn card(env: &Env, account: &str, given: &Usage, now: i64, copied: bool) -> Stac
     body.extend(rows);
     let desktop_only =
         usage.source == Source::ClaudeDesktop && usage.problem == Some(Problem::NoCredentials);
+    let mut offered = false;
     if let Some(found) = usage.problem.filter(|_| !desktop_only) {
         body.push(
             text(problem(env, account, found))
@@ -157,8 +170,8 @@ fn card(env: &Env, account: &str, given: &Usage, now: i64, copied: bool) -> Stac
             Problem::NoCredentials | Problem::TokenExpired | Problem::LoginRequired
         );
         if account == "claudeCode" && signed_out {
-            let label = if copied { "page.copied" } else { "page.copyLogin" };
-            body.push(row([Node::from(button(env.t(label)).on(Act::CopyLogin).ghost())]).into());
+            body.push(copy_login(env, copied));
+            offered = true;
         }
     }
     if let Some(updated) = usage.updated_ms.filter(|_| had) {
@@ -178,6 +191,9 @@ fn card(env: &Env, account: &str, given: &Usage, now: i64, copied: bool) -> Stac
             .filter(|_| (old || !numbered) && (usage.problem.is_none() || desktop_only))
         {
             body.push(text(why).dim().lines(3).into());
+            if account == "claudeCode" && usage.source == Source::ClaudeDesktop && !offered {
+                body.push(copy_login(env, copied));
+            }
         }
     }
     let held: u32 = usage
@@ -208,7 +224,12 @@ fn card(env: &Env, account: &str, given: &Usage, now: i64, copied: bool) -> Stac
     column(body).key(account).card()
 }
 
-fn keys(env: &Env, plans: &[(&str, bool)], note: Option<&str>) -> Node {
+fn keys(
+    env: &Env,
+    plans: &[(&str, bool)],
+    relays: &[(Relay, &relay::State)],
+    note: Option<&str>,
+) -> Node {
     let mut rows = Vec::new();
     for (id, kept) in plans {
         let placeholder = env.t(if *kept { "keys.replace" } else { "keys.enter" });
@@ -225,6 +246,7 @@ fn keys(env: &Env, plans: &[(&str, bool)], note: Option<&str>) -> Node {
             rows.push(Field::new(row, env.t(&format!("keys.{id}Forget")), forget));
         }
     }
+    rows.extend(cards::relay_key_rows(env, relays));
     let section = Section {
         title: env.t("keys.title").to_owned(),
         hint: env.t(note.unwrap_or("keys.hint")).to_owned(),
@@ -236,6 +258,13 @@ fn keys(env: &Env, plans: &[(&str, bool)], note: Option<&str>) -> Node {
 pub struct Shown<'a> {
     pub accounts: Vec<(&'a str, &'a Usage)>,
     pub plans: Vec<(&'a str, bool)>,
+    pub relays: Vec<(Relay, &'a relay::State)>,
+    pub dsh: Option<&'a dsh::State>,
+    pub cursor: Option<&'a cursor::State>,
+    pub workbuddy: Option<&'a workbuddy::State>,
+    pub window_subs: &'a [WindowSub],
+    pub reset_events: Vec<&'a OfficialResetEvent>,
+    pub reset_error: Option<&'a str>,
     pub note: Option<&'a str>,
     pub reading: bool,
     pub early: Option<i64>,
@@ -246,30 +275,66 @@ pub fn page(env: &Env, shown: &Shown<'_>, now: i64) -> Node {
     let Shown {
         accounts,
         plans,
+        relays,
+        dsh,
+        cursor,
+        workbuddy,
+        window_subs,
+        reset_events,
+        reset_error,
         note,
         reading,
         early,
         copied,
     } = shown;
     let reading = *reading;
-    let watched = ["claude", "codex", "antigravity", "glm", "kimi"]
-        .iter()
-        .any(|key| env.setting::<bool>(key));
+    let watched = [
+        "claude",
+        "codex",
+        "antigravity",
+        "glm",
+        "kimi",
+        "openrouter",
+        "newapi",
+        "sub2api",
+        "dsh",
+        "cursor",
+        "workbuddy",
+    ]
+    .iter()
+    .any(|key| env.setting::<bool>(key));
     let refresh = Button::icon_only("refresh-cw", env.t("page.refresh"))
         .on(Act::Refresh)
         .busy(reading)
         .ghost();
-    let mut body: Vec<Node> = vec![
-        row([
-            Node::from(text(env.t("page.title")).bold().grow()),
-            refresh.into(),
-        ])
-        .into(),
-    ];
+    let mut header: Vec<Node> = vec![text(env.t("page.title")).bold().grow().into()];
+    if let Some(bell) = cards::bell_menu(env, accounts, window_subs, now) {
+        header.push(bell.into());
+    }
+    header.push(refresh.into());
+    let mut body: Vec<Node> = vec![row(header).into()];
     if let Some(left) = early.map(|at| (at - now + 999) / 1_000).filter(|left| *left > 0) {
         body.push(text(env.tf("page.early", &[("seconds", &left)])).dim().into());
     }
-    if accounts.is_empty() {
+    if let Some(strip) = cards::reset_strip(env, reset_events, *reset_error, now) {
+        body.push(strip.into());
+    }
+    let mut extra_cards: Vec<Node> = Vec::new();
+    if let Some(cursor_state) = cursor
+        && let Some(card) = cards::cursor_card(env, cursor_state, now)
+    {
+        extra_cards.push(card.into());
+    }
+    for &(relay, state) in relays {
+        extra_cards.push(cards::relay_card(env, relay, state, now).into());
+    }
+    if let Some(dsh_state) = dsh {
+        extra_cards.push(cards::dsh_card(env, dsh_state, now).into());
+    }
+    if let Some(workbuddy_state) = workbuddy {
+        extra_cards.push(cards::workbuddy_card(env, workbuddy_state, now).into());
+    }
+    if accounts.is_empty() && extra_cards.is_empty() {
         let title = if reading {
             "page.loading"
         } else {
@@ -287,9 +352,10 @@ pub fn page(env: &Env, shown: &Shown<'_>, now: i64) -> Node {
                 .iter()
                 .map(|(id, usage)| card(env, id, usage, now, *copied).into()),
         );
+        body.extend(extra_cards);
     }
-    if !plans.is_empty() {
-        body.push(keys(env, plans, *note));
+    if !plans.is_empty() || !relays.is_empty() {
+        body.push(keys(env, plans, relays, *note));
     }
     column(body).padded().into()
 }

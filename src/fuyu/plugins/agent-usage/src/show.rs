@@ -4,7 +4,11 @@ use fuyu_plugin::{
     view::{Amount, Level, Tone, Trail},
 };
 
-use crate::alerts::stale;
+use crate::{
+    alerts::stale,
+    relay::truncate_amount,
+    reset_feed::{OfficialResetEvent, ResetConfidence, ResetEventKind},
+};
 
 pub fn name(id: &str) -> &'static str {
     match id {
@@ -12,6 +16,12 @@ pub fn name(id: &str) -> &'static str {
         "codex" => "Codex",
         "glm" => "GLM Coding",
         "kimi" => "Kimi",
+        "cursor" => "Cursor",
+        "dsh" => "DeepSeek Harness",
+        "workbuddy" => "WorkBuddy",
+        "openrouter" => "OpenRouter",
+        "newapi" => "New API",
+        "sub2api" => "Sub2API",
         _ => "Antigravity",
     }
 }
@@ -19,8 +29,82 @@ pub fn name(id: &str) -> &'static str {
 pub fn short_name(id: &str) -> &'static str {
     match id {
         "claudeCode" => "Claude",
+        "dsh" => "DSH",
         other => name(other),
     }
+}
+
+pub fn currency_amount(currency: &str, raw: &str) -> String {
+    let cut = truncate_amount(raw);
+    match currency {
+        "USD" => format!("${cut}"),
+        "CNY" => format!("¥{cut}"),
+        other => format!("{other} {cut}"),
+    }
+}
+
+pub fn remaining_span(env: &Env, ms: i64) -> String {
+    let total_minutes = ((ms + 59_999) / 60_000).max(1);
+    if total_minutes < 60 {
+        return env.tf("reset.spanMinutes", &[("count", &total_minutes)]);
+    }
+    let hours = (total_minutes + 59) / 60;
+    if hours < 48 {
+        return env.tf("reset.spanHours", &[("count", &hours)]);
+    }
+    let days = (hours + 23) / 24;
+    env.tf("reset.spanDays", &[("count", &days)])
+}
+
+pub fn official_reset_text(env: &Env, event: &OfficialResetEvent, now: i64) -> (String, String) {
+    let agent = event.provider.label();
+    let title = match event.kind {
+        ResetEventKind::GlobalResetScheduled => {
+            let span = event
+                .lead_minutes
+                .filter(|&m| m > 0)
+                .map(|m| env.tf("reset.spanMinutes", &[("count", &m)]))
+                .or_else(|| {
+                    event
+                        .effective_at
+                        .filter(|&at| at > now)
+                        .map(|at| remaining_span(env, at - now))
+                });
+            match span {
+                Some(span) => env.tf("reset.scheduledIn", &[("agent", &agent), ("span", &span)]),
+                None => env.tf("reset.scheduled", &[("agent", &agent)]),
+            }
+        }
+        ResetEventKind::BankedResetExpiring => {
+            let span = event
+                .expires_at
+                .filter(|&at| at > now)
+                .map(|at| remaining_span(env, at - now))
+                .or_else(|| {
+                    event
+                        .lead_minutes
+                        .filter(|&m| m > 0)
+                        .map(|m| remaining_span(env, i64::from(m) * 60_000))
+                })
+                .unwrap_or_else(|| env.t("reset.soon").to_owned());
+            env.tf("reset.expiring", &[("agent", &agent), ("span", &span)])
+        }
+        ResetEventKind::BankedResetGranted => env.tf("reset.banked", &[("agent", &agent)]),
+        ResetEventKind::GlobalResetCompleted => env.tf("reset.completed", &[("agent", &agent)]),
+    };
+    let title = if event.confidence == ResetConfidence::Provisional {
+        env.tf("reset.provisional", &[("title", &title)])
+    } else {
+        title
+    };
+    let body = if !event.summary.is_empty() {
+        event.summary.clone()
+    } else if !event.title.is_empty() {
+        event.title.clone()
+    } else {
+        String::new()
+    };
+    (title, body)
 }
 
 pub fn live(usage: &Usage, now: i64) -> Usage {

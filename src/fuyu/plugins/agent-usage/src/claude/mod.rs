@@ -188,8 +188,8 @@ impl State {
         }
     }
 
-    async fn magpie(&mut self, host: &Host, dir: &str, options: &Options) {
-        let Some(gateway) = magpie::gateway(host, dir).await else {
+    async fn magpie(&mut self, host: &Host, facts: &Facts, dir: &str, options: &Options) {
+        let Some(gateway) = magpie::gateway(host, facts, dir).await else {
             self.magpie = None;
             return;
         };
@@ -212,7 +212,7 @@ pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) 
         !options.dir_setting.trim().is_empty() || facts.var("CLAUDE_CONFIG_DIR").is_some();
     let config = join(if from_env { &dir } else { &facts.home }, ".claude.json");
     state.profile = local::read_profile(&host, &config, std::mem::take(&mut state.profile)).await;
-    state.magpie(&host, &dir, &options).await;
+    state.magpie(&host, &facts, &dir, &options).await;
     let local = match &state.magpie {
         Some(magpie) => Some(magpie.clone()),
         None => parse::newest(
@@ -251,7 +251,6 @@ pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) 
         };
         state.settle(result, &options);
     }
-
     let asked = options.ask_anthropic || options.ask_when_stale;
     let api = state.api.as_ref().filter(|_| asked);
     let problem = state

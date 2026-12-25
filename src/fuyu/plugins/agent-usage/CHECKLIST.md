@@ -4,7 +4,7 @@
 
 ## 必须保住的规则
 
-- [x] 不刷新、不改写别家的登录（规则 1；旧版唯一的例外 Sub2API 这批没做）
+- [x] 不刷新、不改写别家的登录（规则 1；唯一例外 Sub2API refresh token 遇 401 换新并写回浮屿凭据：`sub2api_refreshes_on_401_writes_new_tokens_and_retries_auth_me`）
 - [x] 只装 Claude 桌面应用时用它自带的 Claude Code 查（规则 2）
 - [x] 问 Claude Code 时关掉它的钩子（规则 3）
 - [x] 不读钥匙串（规则 4；所以 Mac 上直接查询只认凭据文件）
@@ -43,19 +43,25 @@
 - [x] 开着额度页或收起条上有额度时每 30 秒看一次；没人看时每 5 分钟看一次，所以提醒最多晚 5 分钟（旧版一直是 30 秒）
 - [x] 用到 70% 变黄、90% 变红，显示剩余时颜色仍按已用
 - [x] 收起条关、快用完时、一直显示三档
-- [x] GLM 和 Kimi 套餐：页上填的 Key 由主程序填进请求、只发给它自己的域名；没填时用 Claude Code 配置里的，按地址分平台；Key 不对时清掉数字，限流和断网保留
+- [x] GLM 和 Kimi 套餐：页上填的 Key 由主程序填进请求、只发给它自己的域名；没填时用 Claude Code 配置或进程环境变量里的，按地址分平台；Key 不对时清掉数字，限流和断网保留（`glm_and_kimi_read_keys_from_process_env_when_settings_has_none`、`process_env_secrets_never_leak_to_page_state_or_wrong_hosts`）
+- [x] 只写在进程环境变量里的 `ANTHROPIC_*`（Magpie 经 Windows `cmd /d /c set` 或 Mac `login_env` 读取：`magpie_reads_anthropic_variables_from_process_env`）
+- [x] Claude 没登录或登录过期时能复制登录命令 `claude auth login`（`tests/usage.rs` 的 `a_signed_out_claude_offers_the_sign_in_command_to_copy`）
+- [x] OpenRouter、New API、Sub2API 余额：钱包余额截断到 2 位小数不四舍五入（规则 13）、无 Key 记 5 分钟不翻凭据（规则 12）、换删 Key 立刻生效（规则 11）、Sub2API 401 自动换新（`wallet_amounts_are_truncated_to_two_decimals_without_rounding_up`、`openrouter_reads_credits_and_falls_back_to_key_limit_truncated`、`newapi_subtracts_cents_usage_and_updates_when_key_changes`、`sub2api_refreshes_on_401_writes_new_tokens_and_retries_auth_me`、`sub2api_falls_back_to_v1_usage_without_refresh_token`、`missing_relay_key_is_remembered_for_five_minutes_without_rechecking_secrets`）
+- [x] DSH 余额：换到第三方模型后仍显示官方余额，自定义网关绝不去查（规则 18），余额截断到 2 位小数（规则 13：`dsh_parsers_and_custom_endpoint_guard_work`、`dsh_shows_official_balance_even_on_third_party_model_and_blocks_custom_gateway`、`dsh_and_cursor_credentials_never_leak_to_page_state_or_other_hosts`）
+- [x] Cursor（明文与 `scoped:v1:` 令牌）：只读 `state.vscdb`、查 `api2.cursor.sh`、未安装隐藏（`cursor_parsers_and_token_classification_work`、`cursor_reads_sqlite_plain_token_shows_usage_and_enforces_manual_wait`、`cursor_encrypted_safe_storage_explains_sandbox_limit_and_missing_db_stays_hidden`）
+- [x] WorkBuddy 已用积分与套餐快照：本地 `.jsonl` 去重与分段读（含 >4 MB 文件）、`account-snapshot.json` 套餐识别（`workbuddy_aggregates_local_credits_plan_and_handles_large_files`）
+- [x] 窗口重置订阅（铃铛）：页头菜单订阅、跨重启保留、重置后 15 秒提醒、区分已确认与预计、超过 24 小时作废（`window_reset_bell_subscribes_persists_and_alerts_confirmed_or_estimated`）
+- [x] 官网重置订阅：多来源去重、首次基线静默、7 天新鲜窗、60/30 分钟预告、72/24/1 小时到期、疑似前缀、只开安全 `https://` 链接、失败退避与手动 60 秒下限（`official_reset_feed_dedups_silences_baseline_and_fires_preview_and_expiry_once`、`official_reset_feed_only_opens_safe_https_urls_and_handles_backoff`）
 
 ## 还没做
 
 - [ ] 浮屿状态栏快照这一个本地来源（接管状态栏归代理插件）
-- [ ] 只写在进程环境变量里的 `ANTHROPIC_*`（Magpie 只认 `settings.json`；没做：要从登录环境里取密钥，主程序给插件的环境变量里含不含密钥没核实）
 - [ ] Mac 钥匙串里的 Claude 登录（`askAnthropic`），等能不弹框地读别家条目
-- [x] Claude 没登录或登录过期时能复制登录命令 `claude auth login`（`tests/usage.rs` 的 `a_signed_out_claude_offers_the_sign_in_command_to_copy`）
 - [ ] 桌面小组件（缺：新版主程序还没有放到桌面上的组件位置）
-- [ ] 窗口重置订阅（铃铛）、官网重置订阅（不缺主程序能力，还没做）
-- [ ] 只写在进程环境变量里的 GLM、Kimi Key（没做：要从登录环境里取密钥，主程序给插件的环境变量里含不含密钥没核实）
+- [ ] 桌面小组件
 - [ ] 浮屿的全局网络代理设置：主程序还没接到网络层，现在只看插件里填的、`HTTPS_PROXY` 和系统代理
-- [ ] OpenRouter、New API、Sub2API、DSH、Cursor、WorkBuddy（规则 13、18、24 到 26）
+- [ ] Cursor 经系统 Safe Storage 加密的登录（Windows DPAPI / macOS 钥匙串 `Cursor Safe Storage`），插件沙箱无对应能力，已识别并提示
+- [ ] WorkBuddy 国内版可用积分（`wbipc` 命名管道 / Unix socket，规则 24 到 26）：插件沙箱无带对端用户校验的管道 / 套接字能力
 - [ ] 花费、预算、Token 历史（`agent-cost`，规则 20、21）
 
 ## 旧版的修复提交
@@ -67,7 +73,7 @@
 | `4fccaa949` | 别的来源都不新时用 Claude 桌面应用的记录 | 有测试 |
 | `353b4f753` | 只有桌面应用时让 Claude Code 自己查；读 `~/.claude.json` 缓存 | 有测试 |
 | `dd21e69fb` | 没登录和连不上分开，登录后马上恢复，找到搬走的桌面数据目录 | 有测试 |
-| `0404590e6` | 正在查时不重发，手动刷新跳过退避 | 有测试；还剩几秒没做，已加条目 |
+| `0404590e6` | 正在查时不重发，手动刷新跳过退避 | 有测试（含剩余秒数 `refreshing_again_within_a_minute_says_how_long_to_wait`） |
 | `5f59e472f` | Mac 系统代理，写明补查为什么失败 | 有测试 |
 | `26fac14b5` | 旧数字一行写清，丢掉已重置的窗口 | 有测试 |
 | `f982c4b00` | 登录换了或删了就丢缓存 | 有测试 |
@@ -78,7 +84,7 @@
 | `78bca6698` | 受限插件不能强制刷新 | 新版没这回事（插件不分级；刷新有 1 分钟下限） |
 | `c60ea618e` | 找外部程序的方式收紧 | 新版没这回事（找程序归 `process/v1`） |
 | `7b7761eff` | 状态栏还给原来的文件夹 | 新版没这回事（这里不接管状态栏） |
-| `6726d1df3` | 钱包余额截到两位 | 已加条目 |
-| `7e3713420` | WorkBuddy 积分只算积分包 | 已加条目 |
+| `6726d1df3` | 钱包余额截到两位 | 有测试（`wallet_amounts_are_truncated_to_two_decimals_without_rounding_up`、`dsh_shows_official_balance_even_on_third_party_model_and_blocks_custom_gateway`） |
+| `7e3713420` | WorkBuddy 积分只算积分包 | 未做（依赖 `wbipc` 可用积分，插件无管道/对端校验能力） |
 | `1b6c50048` `ecd8976d8` | 花费：超长行、归档会话 | 已加条目 |
 | `36ecfa774` `bf9264955` `03de9eb1c` | Token 历史的热力图和扫描 | 已加条目 |

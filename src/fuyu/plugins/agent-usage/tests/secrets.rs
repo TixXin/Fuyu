@@ -181,3 +181,71 @@ fn the_saved_antigravity_login_only_goes_to_google() {
     );
     assert_eq!(leaked(&mut world), Vec::<&str>::new());
 }
+
+#[test]
+fn process_env_secrets_never_leak_to_page_state_or_wrong_hosts() {
+    let secret = "sk-env-FAKE-do-not-leak";
+    let stage = Stage::new()
+        .set("claude", false)
+        .set("codex", false)
+        .set("antigravity", false)
+        .set("kimi", true)
+        .set("glm", true)
+        .answer("coding/v1/usages", 200, &json!({ "usages": { "limit_5h": { "used_ratio": 0.1 } } }).to_string());
+    stage.process.set_output(
+        "cmd",
+        printed(&format!(
+            "ANTHROPIC_BASE_URL=https://api.kimi.com/coding/\r\nANTHROPIC_AUTH_TOKEN={secret}\r\n"
+        )),
+    );
+    let mut world = stage.start();
+    assert!(world.shows("10%"), "{:?}", world.texts());
+    let asked = world.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].url, "https://api.kimi.com/coding/v1/usages");
+    assert!(!searched(&mut world).contains(secret));
+}
+
+#[test]
+fn dsh_and_cursor_credentials_never_leak_to_page_state_or_other_hosts() {
+    use fuyu_system_data::db::{Page, Value as DbValue};
+
+    let dsh_secret = "sk-dsh-FAKE-secret";
+    let cursor_secret = "eyJ.cursor-FAKE-secret";
+    let stage = Stage::new()
+        .set("claude", false)
+        .set("codex", false)
+        .set("antigravity", false)
+        .set("dsh", true)
+        .set("cursor", true)
+        .file(
+            "C:/home/.dsh/.credentials.yaml",
+            format!("version: 1\nrefs:\n  DEEPSEEK_API_KEY: {dsh_secret}\n"),
+        )
+        .file(
+            "C:/home/AppData/Roaming/Cursor/User/globalStorage/state.vscdb",
+            "sqlite",
+        )
+        .answer("api.deepseek.com/user/balance", 401, &format!("{dsh_secret} {cursor_secret}"))
+        .answer("GetCurrentPeriodUsage", 401, &format!("{dsh_secret} {cursor_secret}"));
+    stage.db.answer(Page {
+        columns: vec!["value".to_owned()],
+        rows: vec![vec![DbValue::Text(cursor_secret.to_owned())]],
+    });
+    stage.db.answer(Page {
+        columns: vec!["value".to_owned()],
+        rows: vec![],
+    });
+    let mut world = stage.start();
+    let dump = searched(&mut world);
+    assert!(!dump.contains(dsh_secret) && !dump.contains(cursor_secret));
+    for request in world.asked() {
+        let headers = format!("{:?}", request.headers);
+        if request.url.contains("deepseek.com") {
+            assert!(!headers.contains(cursor_secret));
+        }
+        if request.url.contains("cursor.sh") {
+            assert!(!headers.contains(dsh_secret));
+        }
+    }
+}

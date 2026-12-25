@@ -2,7 +2,7 @@ use fuyu_contracts_ai::usage::{Source, Usage};
 use serde_json::Value;
 
 use crate::{
-    host::{Host, Secret, join},
+    host::{Facts, Host, Secret, join},
     http, parse,
 };
 
@@ -34,23 +34,28 @@ pub fn loopback(url: &str) -> bool {
         && matches!(host, "127.0.0.1" | "localhost" | "::1")
 }
 
-pub async fn gateway(host: &Host, dir: &str) -> Option<Gateway> {
-    let text = host
-        .text(&join(dir, "settings.json"), SETTINGS_LIMIT)
-        .await?;
-    let settings: Value = serde_json::from_str(&text).ok()?;
-    let env = &settings["env"];
-    let base = env["ANTHROPIC_BASE_URL"]
-        .as_str()?
+pub async fn gateway(host: &Host, facts: &Facts, dir: &str) -> Option<Gateway> {
+    let settings = match host.text(&join(dir, "settings.json"), SETTINGS_LIMIT).await {
+        Some(text) => serde_json::from_str::<Value>(&text).ok(),
+        None => None,
+    };
+    let env = settings.as_ref().map(|settings| &settings["env"]);
+    let base = env
+        .and_then(|env| env["ANTHROPIC_BASE_URL"].as_str())
+        .or_else(|| facts.var("ANTHROPIC_BASE_URL"))?
         .trim()
         .trim_end_matches('/')
         .to_owned();
     if !loopback(&base) {
         return None;
     }
-    let token = ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"]
-        .iter()
-        .find_map(|key| env[*key].as_str().and_then(Secret::new))?;
+    let token = env
+        .and_then(|env| {
+            ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"]
+                .iter()
+                .find_map(|key| env[*key].as_str().and_then(Secret::new))
+        })
+        .or_else(|| facts.anthropic_token().cloned())?;
     Some(Gateway { base, token })
 }
 

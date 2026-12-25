@@ -8,6 +8,7 @@ use fuyu_plugin::api::{BoxFuture, Caller, Failure, Out, Point};
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::view::{Banner, Trail};
 use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
+use fuyu_system_data::db::{DbV1, FakeDb};
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
 use fuyu_system_input::clipboard::{ClipboardV1, FakeClipboard};
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
@@ -84,6 +85,7 @@ impl Net for Web {
 
 pub struct Stage {
     pub fs: Arc<FakeFs>,
+    pub db: Arc<FakeDb>,
     pub net: Arc<Web>,
     pub process: Arc<FakeProcess>,
     pub shell: Arc<FakeShellIntegration>,
@@ -91,6 +93,8 @@ pub struct Stage {
     pub timer: Arc<FakeTimer>,
     pub clipboard: Arc<FakeClipboard>,
     settings: Vec<(&'static str, Value)>,
+    system: Option<&'static str>,
+    state: Option<Value>,
     unanswered: bool,
 }
 
@@ -107,6 +111,7 @@ impl Stage {
         process.set_output("reg", printed(PROXY));
         Self {
             fs,
+            db: Arc::default(),
             net: Arc::default(),
             process,
             shell: Arc::default(),
@@ -114,8 +119,20 @@ impl Stage {
             timer: Arc::default(),
             clipboard: Arc::default(),
             settings: Vec::new(),
+            system: None,
+            state: None,
             unanswered: false,
         }
+    }
+
+    pub fn system(mut self, name: &'static str) -> Self {
+        self.system = Some(name);
+        self
+    }
+
+    pub fn state(mut self, value: Value) -> Self {
+        self.state = Some(value);
+        self
     }
 
     pub fn set(mut self, key: &'static str, value: impl Into<Value>) -> Self {
@@ -154,11 +171,18 @@ impl Stage {
         let mut fake = Fake::<Limits>::new()
             .manifest(CARGO)
             .serve::<FsV1>(self.fs.clone())
+            .serve::<DbV1>(self.db.clone())
             .serve::<ProcessV1>(self.process.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
             .serve::<SecretsV1>(self.secrets.clone())
             .serve::<TimerV1>(self.timer.clone())
             .serve::<ClipboardV1>(self.clipboard.clone());
+        if let Some(system) = self.system {
+            fake = fake.system(system);
+        }
+        if let Some(state) = self.state.clone() {
+            fake = fake.state(state);
+        }
         if !self.unanswered {
             fake = fake.serve::<NetV1>(self.net.clone());
         }

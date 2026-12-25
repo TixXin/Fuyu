@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, fmt, sync::Arc};
 
 use fuyu_plugin::api::Caller;
 use fuyu_system_base::Content;
@@ -7,7 +7,7 @@ use fuyu_system_machine::process::{Output, Process, Run};
 use fuyu_system_net::net::Net;
 
 const CHUNK: u64 = 4 * 1024 * 1024;
-const KEPT_ENV: [&str; 10] = [
+const KEPT_ENV: [&str; 14] = [
     "HOME",
     "USERPROFILE",
     "APPDATA",
@@ -18,6 +18,10 @@ const KEPT_ENV: [&str; 10] = [
     "HTTPS_PROXY",
     "XDG_CONFIG_HOME",
     "SystemRoot",
+    "ANTHROPIC_BASE_URL",
+    "DSH_HOME",
+    "DSH_DESKTOP_NEXT_HOME",
+    "WORKBUDDY_CONFIG_DIR",
 ];
 
 #[derive(Clone)]
@@ -104,7 +108,14 @@ impl Host {
     }
 }
 
+#[derive(Clone)]
 pub struct Secret(String);
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Secret(..)")
+    }
+}
 
 impl Secret {
     pub fn new(text: &str) -> Option<Self> {
@@ -113,12 +124,36 @@ impl Secret {
         printable.then(|| Self(text.to_owned()))
     }
 
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     pub fn header(&self, name: &str, prefix: &str) -> (String, String) {
         (name.to_owned(), format!("{prefix}{}", self.0))
     }
 
     pub fn bearer(&self) -> (String, String) {
         self.header("Authorization", "Bearer ")
+    }
+
+    pub fn as_bytes(&self) -> &[u8] {
+        self.0.as_bytes()
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct EnvSecrets {
+    pub anthropic_auth_token: Option<Secret>,
+    pub anthropic_api_key: Option<Secret>,
+}
+
+impl fmt::Debug for EnvSecrets {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EnvSecrets").finish_non_exhaustive()
     }
 }
 
@@ -147,6 +182,7 @@ pub struct Facts {
     pub data: String,
     pub mac: bool,
     pub env: BTreeMap<String, String>,
+    pub secrets: EnvSecrets,
     pub system_proxy: Option<String>,
 }
 
@@ -156,6 +192,19 @@ impl Facts {
             .get(name)
             .map(String::as_str)
             .filter(|value| !value.trim().is_empty())
+    }
+
+    pub fn anthropic_token(&self) -> Option<&Secret> {
+        self.secrets
+            .anthropic_auth_token
+            .as_ref()
+            .or(self.secrets.anthropic_api_key.as_ref())
+    }
+
+    pub fn proxy(&self, setting: &str) -> Option<String> {
+        proxy_url(setting)
+            .or_else(|| self.var("HTTPS_PROXY").and_then(proxy_url))
+            .or_else(|| self.system_proxy.clone())
     }
 
     pub fn folder(&self, setting: &str, variable: &str, under_home: &str) -> String {
@@ -190,9 +239,31 @@ impl Facts {
     }
 }
 
-fn kept(name: &str) -> Option<String> {
+fn kept(name: &str, value: &str) -> Option<String> {
     let upper = name.to_ascii_uppercase();
+    if upper == "ANTHROPIC_BASE_URL" && value.contains('@') {
+        return None;
+    }
     KEPT_ENV.contains(&upper.as_str()).then_some(upper)
+}
+
+fn collect_env<I>(pairs: I) -> (BTreeMap<String, String>, EnvSecrets)
+where
+    I: IntoIterator<Item = (String, String)>,
+{
+    let mut env = BTreeMap::new();
+    let mut secrets = EnvSecrets::default();
+    for (name, value) in pairs {
+        let upper = name.to_ascii_uppercase();
+        if upper == "ANTHROPIC_AUTH_TOKEN" {
+            secrets.anthropic_auth_token = Secret::new(&value);
+        } else if upper == "ANTHROPIC_API_KEY" {
+            secrets.anthropic_api_key = Secret::new(&value);
+        } else if let Some(key) = kept(&name, &value) {
+            env.insert(key, value);
+        }
+    }
+    (env, secrets)
 }
 
 pub fn proxy_url(text: &str) -> Option<String> {
@@ -265,26 +336,25 @@ pub async fn gather(host: Host, mac: bool, data: String) -> Facts {
         .known_dirs(Caller::default(), ())
         .await
         .unwrap_or_default();
-    let env: BTreeMap<String, String> = if mac {
+    let (env, secrets) = if mac {
         let env = host
             .process
             .login_env(Caller::default(), ())
             .await
             .unwrap_or_default();
-        env.into_iter()
-            .filter_map(|(name, value)| Some((kept(&name)?, value)))
-            .collect()
+        collect_env(env)
     } else {
         let printed = host
             .run(asked("cmd", &["/d", "/c", "set"]))
             .await
             .map(|output| output.stdout);
         let lines = printed.unwrap_or_default();
-        lines
-            .lines()
-            .filter_map(|line| line.split_once('='))
-            .filter_map(|(name, value)| Some((kept(name)?, value.to_owned())))
-            .collect()
+        collect_env(
+            lines
+                .lines()
+                .filter_map(|line| line.split_once('='))
+                .map(|(name, value)| (name.to_owned(), value.to_owned())),
+        )
     };
     let listing = if mac {
         asked("/usr/sbin/scutil", &["--proxy"])
@@ -308,6 +378,7 @@ pub async fn gather(host: Host, mac: bool, data: String) -> Facts {
         data: slashes(&data),
         mac,
         env,
+        secrets,
         system_proxy: if mac {
             mac_proxy(&listing)
         } else {

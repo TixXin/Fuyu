@@ -117,17 +117,31 @@ pub fn route(base_url: &str, chosen: Plan) -> Option<Plan> {
     }
 }
 
-async fn configured(host: &Host, dir: &str, chosen: Plan) -> Option<(Secret, Plan)> {
-    let text = host
-        .text(&join(dir, "settings.json"), SETTINGS_LIMIT)
-        .await?;
-    let settings: Value = serde_json::from_str(&text).ok()?;
+fn configured_from_settings(text: &str, chosen: Plan) -> Option<(Secret, Plan)> {
+    let settings: Value = serde_json::from_str(text).ok()?;
     let env = &settings["env"];
     let plan = route(env["ANTHROPIC_BASE_URL"].as_str()?, chosen)?;
     let key = parse::text(&env["ANTHROPIC_AUTH_TOKEN"])
         .or_else(|| parse::text(&env["ANTHROPIC_API_KEY"]))?;
-    let key = Secret::new(&key).filter(|_| key.len() <= MAX_KEY)?;
+    let key = Secret::new(&key).filter(|secret| secret.len() <= MAX_KEY)?;
     Some((key, plan))
+}
+
+fn configured_from_env(facts: &Facts, chosen: Plan) -> Option<(Secret, Plan)> {
+    let plan = route(facts.var("ANTHROPIC_BASE_URL")?, chosen)?;
+    let key = facts
+        .anthropic_token()
+        .filter(|secret| secret.len() <= MAX_KEY)?
+        .clone();
+    Some((key, plan))
+}
+
+async fn configured(host: &Host, facts: &Facts, dir: &str, chosen: Plan) -> Option<(Secret, Plan)> {
+    let from_settings = match host.text(&join(dir, "settings.json"), SETTINGS_LIMIT).await {
+        Some(text) => configured_from_settings(&text, chosen),
+        None => None,
+    };
+    from_settings.or_else(|| configured_from_env(facts, chosen))
 }
 
 fn print(plan: Plan, header: &str) -> u64 {
@@ -309,7 +323,7 @@ pub async fn read(
     let key = if state.saved {
         Some((Key::Saved, print(plan, "")))
     } else {
-        let found = configured(&host, &dir, plan).await;
+        let found = configured(&host, &facts, &dir, plan).await;
         found.map(|(key, routed)| {
             let print = print(routed, &key.header("Authorization", "").1);
             (Key::Configured(key, routed), print)
