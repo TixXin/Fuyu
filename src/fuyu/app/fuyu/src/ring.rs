@@ -3,7 +3,7 @@ use std::{path::PathBuf, rc::Rc, sync::Arc};
 use app_shell_core::{
     arbiter::{
         attention::Cause,
-        banner::{Banner, Button},
+        banner::{Banner, Button, Closed},
         lane::Lane,
     },
     bar::gestures::Gesture,
@@ -21,6 +21,7 @@ use crate::{
     chime::Chime,
     offer::{self, Told},
     tastes::Noted,
+    toasts::{Slip, Slips},
     words::{Lang, Word},
 };
 
@@ -28,10 +29,11 @@ pub const FUYU: &str = "fuyu";
 const HEAD: &str = "ring ";
 const LATER: &str = "later";
 const PRESSED: &str = "press ";
+const DISMISS: &str = "dismiss";
 const LATER_MS: u64 = 5 * 60_000;
 
 pub enum Ring {
-    Rang { owner: String, id: String, at: i64, notice: Notice },
+    Rang { owner: String, id: String, notice: Notice },
     Over { owner: String, id: String },
 }
 
@@ -45,7 +47,7 @@ impl DueSink for Bells {
         if let Some(sound) = &notice.sound {
             self.chime.ring(&key(owner, &due.id), sound, notice.repeat);
         }
-        let ring = Ring::Rang { owner: owner.to_owned(), id: due.id.clone(), at: due.fired_ms, notice: notice.clone() };
+        let ring = Ring::Rang { owner: owner.to_owned(), id: due.id.clone(), notice: notice.clone() };
         drop(self.events.unbounded_send(Event::Ring(ring)));
     }
 
@@ -59,16 +61,16 @@ pub fn key(owner: &str, id: &str) -> String {
     format!("{HEAD}{owner} {id}")
 }
 
-fn read(key: &str) -> Option<(&str, &str)> {
+pub fn read(key: &str) -> Option<(&str, &str)> {
     key.strip_prefix(HEAD)?.split_once(' ')
 }
 
-pub fn banner(owner: &str, id: &str, at: i64, notice: &Notice, lang: Lang) -> Shown {
+pub fn banner(owner: &str, id: &str, notice: &Notice, lang: Lang) -> Shown {
     let asked = notice.actions.iter().map(|action| Button { action: format!("{PRESSED}{}", action.id), label: action.label.clone(), ..Button::default() });
     let later = notice.snooze.then(|| Button { action: LATER.to_owned(), label: Word::Later.text(lang).to_owned(), ..Button::default() });
     let buttons: Vec<Button> = asked.chain(later).collect();
-    let (lane, cause) = if buttons.is_empty() { (Lane::Ongoing, Cause::UserEvent { at: at as f64 }) } else { (Lane::NeedsYou, Cause::NeedsAnswer) };
-    let banner = Banner { plugin: FUYU.to_owned(), id: key(owner, id), lane, cause, title: notice.title.clone(), body: notice.body.clone(), buttons, ..Banner::default() };
+    let lane = if buttons.is_empty() { Lane::Ongoing } else { Lane::NeedsYou };
+    let banner = Banner { plugin: FUYU.to_owned(), id: key(owner, id), lane, cause: Cause::Timer, title: notice.title.clone(), body: notice.body.clone(), buttons, ..Banner::default() };
     Shown { banner, ..Shown::default() }
 }
 
@@ -76,6 +78,7 @@ fn press(timer: &Timer, key: &str, action: &str) {
     let Some((owner, id)) = read(key) else { return };
     let done = match action.strip_prefix(PRESSED) {
         Some(action) => timer.acted(owner, id, action),
+        None if action == DISMISS => timer.acted(owner, id, DISMISS),
         None => timer.snooze(owner, id, LATER_MS),
     };
     if let Err(error) = done {
@@ -90,6 +93,19 @@ pub struct Desktop {
     pub card_keys: Arc<CardKeys>,
     pub last_page: Noted<String>,
     pub position: Noted<Option<Position>>,
+    pub slips: Arc<Slips>,
+}
+
+impl Desktop {
+    fn answer(&self, id: String, action: String, cx: &App) {
+        let engine = Arc::clone(&self.engine);
+        let work = async move {
+            if let Some(timer) = engine.get().and_then(|engine| engine.timer()) {
+                press(timer, &id, &action);
+            }
+        };
+        cx.background_executor().spawn(work).detach();
+    }
 }
 
 impl Host for Desktop {
@@ -170,14 +186,14 @@ impl Host for Desktop {
             Deed::BannerPressed { plugin, id, action } if plugin == FUYU && offer::is_key(&id) => {
                 drop(self.events.unbounded_send(Event::Offer(Told::Pressed { key: id, action })));
             }
-            Deed::BannerPressed { plugin, id, action } if plugin == FUYU => {
-                let engine = Arc::clone(&self.engine);
-                let work = async move {
-                    if let Some(timer) = engine.get().and_then(|engine| engine.timer()) {
-                        press(timer, &id, &action);
-                    }
-                };
-                cx.background_executor().spawn(work).detach();
+            Deed::BannerPressed { plugin, id, action } if plugin == FUYU => self.answer(id, action, cx),
+            Deed::BannerClosed { plugin, id, why: Closed::Dismissed } if plugin == FUYU && read(&id).is_some() => self.answer(id, DISMISS.to_owned(), cx),
+            Deed::Toast(errand) => self.slips.send(errand),
+            Deed::ToastOpened { plugin, id } => {
+                drop(self.events.unbounded_send(Event::Slip(Slip::Opened { plugin: plugin.clone(), id: id.clone() })));
+                if plugin == FUYU && read(&id).is_some() {
+                    self.answer(id, DISMISS.to_owned(), cx);
+                }
             }
             deed => self.plugins.told(deed, cx),
         }
@@ -217,12 +233,12 @@ mod tests {
 
     #[test]
     fn a_ring_with_buttons_stays_until_it_is_answered() {
-        let shown = banner("@a/b", "tea 1", 5, &notice(&["later", "done"], true), Lang::En).banner;
-        assert_eq!((shown.lane, shown.cause), (Lane::NeedsYou, Cause::NeedsAnswer));
+        let shown = banner("@a/b", "tea 1", &notice(&["later", "done"], true), Lang::En).banner;
+        assert_eq!((shown.lane, shown.cause), (Lane::NeedsYou, Cause::Timer));
         assert_eq!(shown.buttons.iter().map(|button| button.action.as_str()).collect::<Vec<_>>(), ["press later", "press done", "later"]);
         assert_eq!(read(&shown.id), Some(("@a/b", "tea 1")));
-        let plain = banner("@a/b", "tea", 5, &notice(&[], false), Lang::En).banner;
-        assert_eq!((plain.lane, plain.cause), (Lane::Ongoing, Cause::UserEvent { at: 5.0 }));
+        let plain = banner("@a/b", "tea", &notice(&[], false), Lang::En).banner;
+        assert_eq!((plain.lane, plain.cause), (Lane::Ongoing, Cause::Timer));
         assert_eq!(read("mood"), None);
     }
 

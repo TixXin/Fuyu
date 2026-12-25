@@ -25,6 +25,7 @@ mod settings;
 mod single;
 mod start;
 mod tastes;
+mod toasts;
 mod tray;
 mod words;
 

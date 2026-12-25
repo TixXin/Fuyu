@@ -101,6 +101,7 @@ pub struct Bridge {
     pub(super) home: RefCell<Option<home::Home>>,
     keeping: RefCell<Option<Keeping>>,
     pub(super) settings: RefCell<Option<OpenSettings>>,
+    pub(super) wanted: RefCell<Option<Box<dyn Fn()>>>,
     pub(super) me: Weak<Bridge>,
 }
 
@@ -127,6 +128,7 @@ impl Bridge {
             home: RefCell::default(),
             keeping: RefCell::default(),
             settings: RefCell::default(),
+            wanted: RefCell::default(),
             me: me.clone(),
         });
         (bridge, Teller(inbox))
@@ -138,6 +140,10 @@ impl Bridge {
 
     pub fn on_settings(&self, open: impl Fn(&str) + 'static) {
         *self.settings.borrow_mut() = Some(Box::new(open));
+    }
+
+    pub fn on_wanted(&self, show: impl Fn() + 'static) {
+        *self.wanted.borrow_mut() = Some(Box::new(show));
     }
 
     pub fn feed(self: &Rc<Self>, island: WindowHandle<Island>, cx: &mut App) {
@@ -305,7 +311,7 @@ impl Host for Bridge {
                     kernel.closed(&plugin, Surface::new(Point::Banner, &id), convert::closed(why));
                 }
             }
-            Deed::BannerShown { .. } | Deed::LastPage { .. } => {}
+            Deed::BannerShown { .. } | Deed::LastPage { .. } | Deed::Toast(_) | Deed::ToastOpened { .. } => {}
         }
     }
 }

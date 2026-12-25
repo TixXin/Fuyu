@@ -1,4 +1,5 @@
 use std::{
+    cell::Cell,
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -193,6 +194,23 @@ fn a_plugin_that_opens_the_island_by_itself_is_counted_and_the_user_is_not(cx: &
     assert!((1..8).contains(&opened), "it opened {opened} times of 8");
     rig.told(cx, asks(true));
     assert!(rig.is_open(cx));
+    rig.close(cx);
+}
+
+#[gpui::test]
+fn only_the_user_brings_an_island_that_is_off_back(cx: &mut TestAppContext) {
+    let wanted = Rc::new(Cell::new(0));
+    let page = [point("island.page/v2", "main", "")];
+    let counted = Rc::clone(&wanted);
+    let rig = Rig::with(cx, drawing, &[("@a/one", &page)], move |bridge| bridge.on_wanted(move || counted.set(counted.get() + 1)));
+    rig.ready(cx);
+    rig.island.update(cx, |island, window, cx| island.show(false, window, cx)).expect("the island");
+    cx.run_until_parked();
+    let asks = |by_user: bool| News::Open { plugin: "@a/one".into(), page: "main".into(), by_user };
+    rig.told(cx, asks(false));
+    assert_eq!((rig.is_open(cx), wanted.get()), (false, 0));
+    rig.told(cx, asks(true));
+    assert_eq!((rig.is_open(cx), wanted.get()), (true, 1));
     rig.close(cx);
 }
 

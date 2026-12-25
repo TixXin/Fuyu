@@ -10,6 +10,14 @@ use super::{
 impl Bridge {
     pub(super) fn open(&self, plugin: &str, page: &str, by_user: bool, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         let key = convert::key(plugin, page);
+        if island.is_hidden() {
+            if !by_user {
+                return log::debug!("plugins: {plugin} may not open an island that is switched off");
+            }
+            if let Some(show) = &*self.wanted.borrow() {
+                show();
+            }
+        }
         if by_user {
             island.open_at(Some(&key), OpenedBy::Shortcut, window, cx);
         } else if let Err(why) = island.jump(plugin, &key, Cause::Plugin, window, cx) {

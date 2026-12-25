@@ -67,6 +67,10 @@ impl Places {
         self.data.join("sounds")
     }
 
+    pub fn picture(&self) -> PathBuf {
+        self.data.join("pictures").join("fuyu.png")
+    }
+
     pub fn engine(&self) -> PathBuf {
         self.data.join("engine")
     }

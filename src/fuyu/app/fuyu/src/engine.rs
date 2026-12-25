@@ -365,6 +365,11 @@ impl Engine {
         self.kernel.plugins().into_iter().find(|plugin| &*plugin.id == id).map(|plugin| plugin.version)
     }
 
+    pub fn title_of(&self, id: &str, lang: Lang) -> Option<String> {
+        let plugin = self.kernel.plugins().into_iter().find(|plugin| &*plugin.id == id)?;
+        Some(plugin.manifest?.title.get(lang.locale()).to_owned())
+    }
+
     pub fn put_in(&self, offer: Offer, events: UnboundedSender<Event>) {
         let kernel = Arc::clone(&self.kernel);
         let work = async move {

@@ -134,6 +134,7 @@ pub fn notice(plugin: &str, id: &str, banner: &view::Banner, arrival: Arrival, a
             icon: None,
             buttons,
             has_view: banner.content.is_some(),
+            sealed: banner.buttons.iter().any(|button| !button.seal.is_empty()),
             lasts_ms: (banner.ttl_ms > 0).then_some(banner.ttl_ms as f64),
         },
         icon: banner.icon.as_ref().and_then(|source| icon(source, assets)),

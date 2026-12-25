@@ -50,6 +50,7 @@ use crate::{
     settings::Settings,
     start::{Asks, RESTARTED},
     tastes::Tastes,
+    toasts::{self, Slip, Slips},
     tray::Menu,
     words::{Lang, Word},
 };
@@ -68,6 +69,8 @@ pub enum Event {
     Look,
     Proxy,
     Offer(Told),
+    Slip(Slip),
+    Wanted,
     Pick(app_system_all::Order),
     Plugins,
     Settings(String),
@@ -109,6 +112,7 @@ struct Front {
     events: UnboundedSender<Event>,
     tray: RefCell<Option<Menu>>,
     shown: Cell<IslandNow>,
+    slips: Arc<Slips>,
 }
 
 fn guard(sandbox: &Sandbox) {
@@ -169,7 +173,8 @@ impl Front {
             return;
         }
         drop(self.tray.take());
-        drop(self.island.update(cx, |island, window, cx| island.show(false, window, cx)));
+        self.slips.stop();
+        drop(self.island.update(cx, |island, window, cx| island.close_up(window, cx)));
         let (said, heard) = oneshot::channel::<()>();
         let restart = Arc::clone(&self.restart);
         say_and_see_it_end(Arc::clone(&self.goodbye), move || drop(said), move || open_again_if(&restart));
@@ -227,6 +232,8 @@ impl Front {
                 cx.background_executor().spawn(work).detach();
             }
             Event::Offer(told) => self.offer(told, cx),
+            Event::Slip(slip) => self.slip(slip, cx),
+            Event::Wanted => self.step(IslandStep::Show { focused: false }, cx),
             Event::Pick(order) => self.picking.hear(order, cx),
             Event::Plugins => {
                 cx.update(|cx| self.settings.reload(cx));
@@ -272,12 +279,33 @@ impl Front {
 
     fn ring(&self, ring: Ring, cx: &mut AsyncApp) {
         drop(self.island.update(cx, |island, window, cx| match ring {
-            Ring::Rang { owner, id, at, notice } => {
-                let shown = ring::banner(&owner, &id, at, &notice, self.lang);
+            Ring::Rang { owner, id, notice } => {
+                let shown = ring::banner(&owner, &id, &notice, self.lang);
+                self.slips.sounds_by_itself(FUYU, &shown.banner.id, notice.sound.is_some());
                 log::info!("a timer of {owner} rang: {:?}", island.notify_user(shown, window, cx));
             }
-            Ring::Over { owner, id } => island.withdraw(FUYU, &ring::key(&owner, &id), window, cx),
+            Ring::Over { owner, id } => {
+                let key = ring::key(&owner, &id);
+                self.slips.sounds_by_itself(FUYU, &key, false);
+                island.withdraw(FUYU, &key, window, cx);
+            }
         }));
+    }
+
+    fn slip(&self, slip: Slip, cx: &mut AsyncApp) {
+        match slip {
+            Slip::Pressed { plugin, id, action } => drop(self.island.update(cx, |island, window, cx| island.toast_pressed(&plugin, &id, action.as_deref(), window, cx))),
+            Slip::Refused { plugin, id } => {
+                self.slips.refused();
+                drop(self.island.update(cx, |island, _, _| island.toast_refused(&plugin, &id)));
+            }
+            Slip::More => self.step(IslandStep::Show { focused: true }, cx),
+            Slip::Opened { plugin, id } => {
+                self.step(IslandStep::Show { focused: false }, cx);
+                let owner = toasts::owner(&plugin, &id).unwrap_or(plugin);
+                drop(self.island.update(cx, |island, window, cx| island.open_page_of(&owner, window, cx)));
+            }
+        }
     }
 
     fn look_again(&self, cx: &mut AsyncApp) {
@@ -313,7 +341,7 @@ fn look_above(island: WindowHandle<Island>, begun: Instant, cx: &mut AsyncApp) -
     island.update(cx, |island, window, cx| island.look_above(begun.elapsed(), window, cx))
 }
 
-fn goodbye(shut: Option<Step>, engine: &Running, sandbox: &Arc<Sandbox>, restart: &Arc<AtomicBool>) -> Arc<Goodbye> {
+fn goodbye(shut: Option<Step>, engine: &Running, sandbox: &Arc<Sandbox>, restart: &Arc<AtomicBool>, slips: &Arc<Slips>) -> Arc<Goodbye> {
     let guard = Arc::clone(sandbox);
     let on_purpose = move || guard.stand_down();
     let (asked, restart) = (Arc::clone(engine), Arc::clone(restart));
@@ -328,12 +356,14 @@ fn goodbye(shut: Option<Step>, engine: &Running, sandbox: &Arc<Sandbox>, restart
             engine.close();
         }
     };
+    let slips = Arc::clone(slips);
+    let notifications = move || slips.finish();
     let guard = move || {
         sandbox.close();
         log::info!("said goodbye");
         log::logger().flush();
     };
-    let steps: [Step; 4] = [Box::new(on_purpose), Box::new(questions), Box::new(plugins), Box::new(guard)];
+    let steps: [Step; 5] = [Box::new(on_purpose), Box::new(questions), Box::new(plugins), Box::new(notifications), Box::new(guard)];
     Arc::new(Goodbye::new(shut.into_iter().chain(steps).collect()))
 }
 
@@ -386,12 +416,14 @@ fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
     }
 }
 
-async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<AtomicBool>, cx: &mut AsyncApp) -> Result<(), String> {
+async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<AtomicBool>, slips: Arc<Slips>, cx: &mut AsyncApp) -> Result<(), String> {
     let Boot { begun, mood, lang, asks, places, sandbox, events, mut inbox, .. } = boot;
     let (bridge, teller) = Bridge::new(lang == Lang::Zh);
     bridge.keeps_board(places.engine().join("board.json"), old::board);
     let asked_for = events.clone();
     bridge.on_settings(move |plugin| drop(asked_for.unbounded_send(Event::Settings(plugin.to_owned()))));
+    let wanted_by = events.clone();
+    bridge.on_wanted(move || drop(wanted_by.unbounded_send(Event::Wanted)));
     let chime = Arc::new(Chime::new(places.sounds()));
     let tastes = Tastes::open(places.settings(), events.clone());
     cx.update(|cx| dress(tastes.look(), lang, cx));
@@ -432,7 +464,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         drop(moments.unbounded_send(Event::Moment(moment)));
     });
     let signals = Signals::listen(told.clone()).map_err(|error| format!("system messages: {error}"))?;
-    let asked = OpenIsland { host: Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine), events: events.clone(), card_keys, last_page, position: tastes.position() }), settings: tastes.island(), desk: Desk::new(Wishes::default(), []), signals, told };
+    let asked = OpenIsland { host: Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine), events: events.clone(), card_keys, last_page, position: tastes.position(), slips: Arc::clone(&slips) }), settings: tastes.island(), desk: Desk::new(Wishes::default(), []), signals, told };
     let island = app_shell_ui::open(asked, cx).await.map_err(|error| format!("the island window: {error:#}"))?;
     let (gone, shaded) = (events.clone(), events.clone());
     cx.update(|cx| {
@@ -474,6 +506,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         events,
         tray: RefCell::new(tray),
         shown: Cell::default(),
+        slips,
     };
     cx.spawn(async move |cx| {
         loop {
@@ -497,10 +530,11 @@ pub fn run(mut boot: Boot) {
         guard(&sandbox);
         let engine = Running::default();
         let restart = Arc::new(AtomicBool::new(false));
-        let goodbye = goodbye(boot.shut.take(), &engine, &sandbox, &restart);
+        let slips = Arc::new(Slips::open(Arc::clone(&engine), boot.lang, boot.places.picture(), boot.events.clone()));
+        let goodbye = goodbye(boot.shut.take(), &engine, &sandbox, &restart, &slips);
         say_goodbye(cx, &goodbye, &restart);
         cx.spawn(async move |cx| {
-            if let Err(error) = run_desk(boot, engine, goodbye, restart, cx).await {
+            if let Err(error) = run_desk(boot, engine, goodbye, restart, slips, cx).await {
                 panic!("Fuyu cannot start without {error}");
             }
         })
