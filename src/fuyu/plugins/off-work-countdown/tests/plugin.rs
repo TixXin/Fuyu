@@ -637,3 +637,20 @@ fn every_screen_passes_the_shared_checks() {
         fake.audit(&page);
     }
 }
+
+#[test]
+fn the_percentage_stays_on_one_line_beside_the_bar_that_takes_the_rest() {
+    let at = utc_for_local(2026, 11, 19, 8, 0, OFFSET_CN);
+    let (fake, _, _, _) = base_fake(at);
+    let mut fake = fake.start();
+    let Node::Stack(root) = fake.render(&Surface::page(PAGE)) else { panic!("expected column") };
+    let Node::Stack(hero) = &root.children[0] else { panic!("expected hero card") };
+    let Some(Node::Stack(line)) = hero.children.last() else { panic!("expected the progress line") };
+    assert!(line.across);
+    let [Node::Stack(holder), Node::Text(percent)] = line.children.as_slice() else { panic!("expected bar then percentage") };
+    assert!(holder.grow);
+    assert!(matches!(holder.children.as_slice(), [Node::Progress(_)]));
+    assert_eq!(percent.plain(), "0%");
+    assert_eq!(percent.lines, 1);
+    assert!(!percent.grow);
+}

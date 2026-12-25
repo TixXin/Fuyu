@@ -136,8 +136,8 @@ fn render_hero(eval: &OffWorkEvaluation, settings: &OffWorkSettings, env: &Env) 
         let pct = (eval.work_progress * 100.0).round() as u32;
         let tone = if eval.in_lunch { Tone::Info } else { Tone::Accent };
         let bar = progress(env.t("page.progress"), Amount::Value(eval.work_progress)).tone(tone).size(Size::S);
-        let pct_text = text(format!("{pct}%")).dim().size(Size::S);
-        hero = hero.push(row([Node::from(bar), pct_text.into()]).gap(Size::S).align(Align::Center));
+        let pct_text = text(format!("{pct}%")).dim().size(Size::S).lines(1);
+        hero = hero.push(row([Node::from(column([bar]).grow()), pct_text.into()]).gap(Size::S).align(Align::Center));
     }
 
     hero.into()
