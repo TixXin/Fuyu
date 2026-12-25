@@ -437,7 +437,7 @@ impl Plugin for ExternalStorage {
             }
             Act::Opened(result) => {
                 if let Err(failure) = result {
-                    self.notice = Some(if failure.code == "invalid" {
+                    self.notice = Some(if failure.code == Failure::BAD_PARAMS {
                         Notice::ProgramRefused
                     } else {
                         Notice::Error(OpError::Other(failure.message))

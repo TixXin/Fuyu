@@ -212,6 +212,8 @@ impl MockFs {
                         size: 0,
                         modified_ms: None,
                         others_can_write: None,
+                        remote: false,
+                        real: None,
                     };
                 }
                 let is_link = state.links.contains(&path);
@@ -223,6 +225,8 @@ impl MockFs {
                         size: node.bytes.len() as u64,
                         modified_ms: node.modified_ms,
                         others_can_write: None,
+                        remote: false,
+                        real: None,
                     }
                 } else if state.is_dir(&path) {
                     Status {
@@ -232,6 +236,8 @@ impl MockFs {
                         size: 0,
                         modified_ms: None,
                         others_can_write: None,
+                        remote: false,
+                        real: None,
                     }
                 } else if is_link {
                     Status {
@@ -241,6 +247,8 @@ impl MockFs {
                         size: 0,
                         modified_ms: None,
                         others_can_write: None,
+                        remote: false,
+                        real: None,
                     }
                 } else {
                     Status {
@@ -250,6 +258,8 @@ impl MockFs {
                         size: 0,
                         modified_ms: None,
                         others_can_write: None,
+                        remote: false,
+                        real: None,
                     }
                 }
             })
