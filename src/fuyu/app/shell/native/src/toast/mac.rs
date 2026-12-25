@@ -229,10 +229,10 @@ fn post(center: &UNUserNotificationCenter, shared: &Shared, toast: &PreparedToas
     }
     let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(&toast.tag), &content, None);
     let (tx, rx) = mpsc::channel();
-    let (tag, emit) = (toast.tag.clone(), Arc::clone(&shared.emit));
+    let (tag, turn, emit) = (toast.tag.clone(), toast.turn, Arc::clone(&shared.emit));
     let handler = RcBlock::new(move |error: *mut NSError| {
         let said = if error.is_null() { Answer::Shown } else { Answer::Refused };
-        tell(&tx, said, |said| said.event(tag.clone()).into_iter().for_each(|event| emit(event)));
+        tell(&tx, said, |said| said.event(tag.clone(), turn).into_iter().for_each(|event| emit(event)));
     });
     center.addNotificationRequest_withCompletionHandler(&request, Some(&handler));
     answer_within(&rx, SEND_WAIT)
@@ -272,7 +272,7 @@ fn send_waiting(shared: &Shared, send: impl Fn(&PreparedToast) -> Answer, take_b
         let answer = send(&toast);
         if was_closed(&shared.pending) {
             take_back(&toast.tag);
-        } else if let Some(event) = answer.event(toast.tag) {
+        } else if let Some(event) = answer.event(toast.tag, toast.turn) {
             (shared.emit)(event);
         }
     }
@@ -309,7 +309,7 @@ fn deliver(
         queue.push_back(toast);
         drop(pending);
         if let Some(dropped) = evicted {
-            (shared.emit)(BackendEvent::Refused { tag: dropped.tag });
+            (shared.emit)(BackendEvent::Refused { tag: dropped.tag, turn: dropped.turn });
         }
         return Answer::Waiting;
     }
@@ -404,7 +404,7 @@ mod tests {
     use super::*;
 
     fn toast(tag: &str) -> PreparedToast {
-        PreparedToast { tag: tag.to_owned(), title: tag.to_owned(), body: String::new(), buttons: Vec::new(), silent: true }
+        PreparedToast { tag: tag.to_owned(), title: tag.to_owned(), body: String::new(), buttons: Vec::new(), silent: true, turn: 0 }
     }
 
     fn waiting(tags: &[&str]) -> (Arc<Shared>, mpsc::Receiver<BackendEvent>) {
@@ -419,11 +419,11 @@ mod tests {
     }
 
     fn shown(tag: &str) -> BackendEvent {
-        BackendEvent::Shown { tag: tag.to_owned() }
+        BackendEvent::Shown { tag: tag.to_owned(), turn: 0 }
     }
 
     fn refused(tag: &str) -> BackendEvent {
-        BackendEvent::Refused { tag: tag.to_owned() }
+        BackendEvent::Refused { tag: tag.to_owned(), turn: 0 }
     }
 
     fn asking(shared: &Shared, work: impl FnOnce(&mut Waiting)) {

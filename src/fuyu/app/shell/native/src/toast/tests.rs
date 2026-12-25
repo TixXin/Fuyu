@@ -150,16 +150,28 @@ fn tag_table_evicts_oldest_after_256_and_replaces_existing() {
     let mut table = TagTable::new();
     for index in 0..MAX_TAGS {
         let id = format!("id-{index}");
-        table.remember(&tag_of(&id), &id);
+        table.remember(&tag_of(&id), &id, 1);
     }
     assert_eq!(table.len(), MAX_TAGS);
-    table.remember(&tag_of("id-0"), "id-0");
+    table.remember(&tag_of("id-0"), "id-0", 1);
     assert_eq!(table.len(), MAX_TAGS);
-    table.remember(&tag_of("id-extra"), "id-extra");
+    table.remember(&tag_of("id-extra"), "id-extra", 1);
     assert_eq!(table.len(), MAX_TAGS);
     assert_eq!(table.lookup(&tag_of("id-0")).as_deref(), Some("id-0"));
     assert_eq!(table.lookup(&tag_of("id-1")), None);
     assert_eq!(table.lookup(&tag_of("id-extra")).as_deref(), Some("id-extra"));
+}
+
+#[test]
+fn a_late_refusal_never_takes_the_entry_of_the_newer_words() {
+    let mut table = TagTable::new();
+    for turn in [1, 2] {
+        table.remember("tag", "one", turn);
+    }
+    assert_eq!((table.lookup_turn("tag", 1), table.forget_turn("tag", 1)), (None, None));
+    assert_eq!(table.lookup_turn("tag", 2).as_deref(), Some("one"));
+    assert_eq!(table.forget_turn("tag", 2).as_deref(), Some("one"));
+    assert_eq!(table.len(), 0);
 }
 
 type Gate = Arc<(Mutex<bool>, Condvar)>;
@@ -331,7 +343,7 @@ fn refused_sync_and_async_do_not_leave_entries_in_table() {
     record.wait_shown(2);
     assert_eq!(toasts.lookup_tag(&tag_of("async-refused")).as_deref(), Some("async-refused"));
     assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), ToastTold::Shown { id: "async-refused".to_owned() });
-    record.emit(BackendEvent::Refused { tag: tag_of("async-refused") });
+    record.emit(BackendEvent::Refused { tag: tag_of("async-refused"), turn: 2 });
     assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), ToastTold::Refused { id: "async-refused".to_owned() });
     assert_eq!(toasts.table_len(), 0);
     assert_eq!(toasts.lookup_tag(&tag_of("async-refused")), None);
@@ -347,7 +359,7 @@ fn what_waits_is_told_when_it_is_up_and_never_after_it_was_taken_back() {
     let record = Arc::new(FakeRecord::default());
     let (tx, rx) = mpsc::channel();
     let toasts = Toasts::open_with(sample_identity(), Arc::new(move |event| { let _ = tx.send(event); }), fake_factory(Arc::clone(&record)));
-    let up = |id: &str| BackendEvent::Shown { tag: tag_of(id) };
+    let up = |id: &str, turn| BackendEvent::Shown { tag: tag_of(id), turn };
 
     for (count, id) in [(1, "late"), (2, "taken back")] {
         *lock(&record.answer_next) = Some(Answer::Waiting);
@@ -356,12 +368,34 @@ fn what_waits_is_told_when_it_is_up_and_never_after_it_was_taken_back() {
     }
     assert!(rx.recv_timeout(Duration::from_millis(50)).is_err());
     assert_eq!(toasts.table_len(), 2);
-    record.emit(up("late"));
+    record.emit(up("late", 1));
     assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), ToastTold::Shown { id: "late".to_owned() });
     toasts.close("taken back");
     record.wait_closed(1);
-    record.emit(up("taken back"));
+    record.emit(up("taken back", 2));
     assert!(rx.recv_timeout(Duration::from_millis(50)).is_err());
+    toasts.finish(Duration::from_secs(1));
+}
+
+#[test]
+fn an_answer_about_older_words_says_nothing_about_the_new_ones() {
+    let record = Arc::new(FakeRecord::default());
+    let (tx, rx) = mpsc::channel();
+    let toasts = Toasts::open_with(sample_identity(), Arc::new(move |event| { let _ = tx.send(event); }), fake_factory(Arc::clone(&record)));
+    for (count, title) in [(1, "old"), (2, "new")] {
+        *lock(&record.answer_next) = Some(Answer::Waiting);
+        toasts.show(sample_toast("one", title, ""));
+        record.wait_shown(count);
+    }
+    let turns: Vec<u64> = lock(&record.shown).iter().map(|toast| toast.turn).collect();
+    record.emit(BackendEvent::Shown { tag: tag_of("one"), turn: turns[0] });
+    record.emit(BackendEvent::Refused { tag: tag_of("one"), turn: turns[0] });
+    assert!(rx.recv_timeout(Duration::from_millis(50)).is_err());
+    assert_eq!(toasts.lookup_tag(&tag_of("one")).as_deref(), Some("one"));
+    record.emit(BackendEvent::Shown { tag: tag_of("one"), turn: turns[1] });
+    assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), ToastTold::Shown { id: "one".to_owned() });
+    record.emit(BackendEvent::Refused { tag: tag_of("one"), turn: turns[1] });
+    assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), ToastTold::Refused { id: "one".to_owned() });
     toasts.finish(Duration::from_secs(1));
 }
 

@@ -21,6 +21,7 @@ pub(crate) struct PreparedToast {
     pub body: String,
     pub buttons: Vec<ToastButton>,
     pub silent: bool,
+    pub turn: u64,
 }
 
 fn fnv1a_128(mut hash: u128, bytes: &[u8]) -> u128 {
@@ -62,7 +63,7 @@ pub(crate) fn prepare(toast: Toast) -> (String, PreparedToast) {
         .take(MAX_BUTTONS)
         .map(|button| ToastButton { action: button.action, label: truncate_chars(&button.label, MAX_BUTTON_LABEL) })
         .collect();
-    (toast.id, PreparedToast { tag, title, body, buttons, silent: toast.silent })
+    (toast.id, PreparedToast { tag, title, body, buttons, silent: toast.silent, turn: 0 })
 }
 
 #[cfg(any(windows, test))]
@@ -165,7 +166,7 @@ pub(crate) fn toast_xml(toast: &PreparedToast) -> String {
 
 #[derive(Debug, Default)]
 pub(crate) struct TagTable {
-    entries: VecDeque<(String, String)>,
+    entries: VecDeque<(String, String, u64)>,
 }
 
 impl TagTable {
@@ -173,21 +174,29 @@ impl TagTable {
         Self { entries: VecDeque::new() }
     }
 
-    pub(crate) fn remember(&mut self, tag: &str, id: &str) {
+    pub(crate) fn remember(&mut self, tag: &str, id: &str, turn: u64) {
         self.forget(tag);
         if self.entries.len() >= MAX_TAGS {
             self.entries.pop_front();
         }
-        self.entries.push_back((tag.to_owned(), id.to_owned()));
+        self.entries.push_back((tag.to_owned(), id.to_owned(), turn));
     }
 
     pub(crate) fn lookup(&self, tag: &str) -> Option<String> {
-        self.entries.iter().find(|(kept, _)| kept == tag).map(|(_, id)| id.clone())
+        self.entries.iter().find(|(kept, ..)| kept == tag).map(|(_, id, _)| id.clone())
+    }
+
+    pub(crate) fn lookup_turn(&self, tag: &str, turn: u64) -> Option<String> {
+        self.entries.iter().find(|(kept, _, latest)| kept == tag && *latest == turn).map(|(_, id, _)| id.clone())
+    }
+
+    pub(crate) fn forget_turn(&mut self, tag: &str, turn: u64) -> Option<String> {
+        self.lookup_turn(tag, turn).and_then(|_| self.forget(tag))
     }
 
     pub(crate) fn forget(&mut self, tag: &str) -> Option<String> {
-        let position = self.entries.iter().position(|(kept, _)| kept == tag)?;
-        self.entries.remove(position).map(|(_, id)| id)
+        let position = self.entries.iter().position(|(kept, ..)| kept == tag)?;
+        self.entries.remove(position).map(|(_, id, _)| id)
     }
 
     pub(crate) fn clear(&mut self) {

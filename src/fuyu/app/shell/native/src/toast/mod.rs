@@ -60,8 +60,8 @@ pub enum ToastTold {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum BackendEvent {
     Pressed { tag: String, action: Option<String> },
-    Shown { tag: String },
-    Refused { tag: String },
+    Shown { tag: String, turn: u64 },
+    Refused { tag: String, turn: u64 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,11 +73,11 @@ pub(crate) enum Answer {
 }
 
 impl Answer {
-    pub(crate) fn event(self, tag: String) -> Option<BackendEvent> {
+    pub(crate) fn event(self, tag: String, turn: u64) -> Option<BackendEvent> {
         match self {
-            Self::Shown => Some(BackendEvent::Shown { tag }),
+            Self::Shown => Some(BackendEvent::Shown { tag, turn }),
             Self::Waiting => None,
-            Self::Refused => Some(BackendEvent::Refused { tag }),
+            Self::Refused => Some(BackendEvent::Refused { tag, turn }),
         }
     }
 }
@@ -172,14 +172,14 @@ fn run_worker(
                 told(ToastTold::Pressed { id, action });
             }
         }
-        BackendEvent::Shown { tag } => {
-            let id = lock(&table_for_events).lookup(&tag);
+        BackendEvent::Shown { tag, turn } => {
+            let id = lock(&table_for_events).lookup_turn(&tag, turn);
             if let Some(id) = id {
                 told(ToastTold::Shown { id });
             }
         }
-        BackendEvent::Refused { tag } => {
-            let id = lock(&table_for_events).forget(&tag);
+        BackendEvent::Refused { tag, turn } => {
+            let id = lock(&table_for_events).forget_turn(&tag, turn);
             if let Some(id) = id {
                 told(ToastTold::Refused { id });
             }
@@ -188,13 +188,16 @@ fn run_worker(
     let hear = Arc::clone(&emit);
     let mut backend = factory(identity, emit);
     backend.clear();
+    let mut turn = 0;
     while let Ok(command) = rx.recv() {
         match command {
             Command::Show(toast) => {
-                let (id, prepared) = prepare(toast);
+                let (id, mut prepared) = prepare(toast);
+                turn += 1;
+                prepared.turn = turn;
                 let tag = prepared.tag.clone();
-                lock(&table).remember(&tag, &id);
-                if let Some(event) = backend.show(prepared).event(tag) {
+                lock(&table).remember(&tag, &id, turn);
+                if let Some(event) = backend.show(prepared).event(tag, turn) {
                     hear(event);
                 }
             }

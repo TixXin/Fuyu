@@ -180,11 +180,11 @@ impl WinBackend {
                 Ok(())
             },
         ))?;
-        let tag_for_fail = toast.tag.clone();
+        let (tag_for_fail, turn) = (toast.tag.clone(), toast.turn);
         let emit_for_fail = Arc::clone(&self.emit);
         notification.Failed(&TypedEventHandler::<ToastNotification, ToastFailedEventArgs>::new(
             move |_sender: Ref<ToastNotification>, _args: Ref<ToastFailedEventArgs>| {
-                emit_for_fail(BackendEvent::Refused { tag: tag_for_fail.clone() });
+                emit_for_fail(BackendEvent::Refused { tag: tag_for_fail.clone(), turn });
                 Ok(())
             },
         ))?;
