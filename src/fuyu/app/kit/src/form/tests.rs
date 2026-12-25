@@ -432,3 +432,26 @@ fn the_colour_in_use_and_a_short_list_are_told_to_a_screen_reader(cx: &mut TestA
     assert_eq!(cx.need(Role::Button, "#3B82F6").toggled(), Some(gpui::Toggled::True));
     assert_eq!(cx.need(Role::Button, "#22C55E").toggled(), Some(gpui::Toggled::False));
 }
+
+#[gpui::test]
+fn a_number_changed_elsewhere_reaches_the_box_once_it_is_left(cx: &mut TestAppContext) {
+    let (form, log, cx) = form(cx);
+    let shown = |cx: &mut VisualTestContext, value: &str| cx.nodes().iter().any(|node| node.role() == Role::TextInput && node.value() == Some(value));
+    cx.press(Role::TextInput, "默认分钟");
+    let mut other = spec();
+    other.sections[1].fields[0].control.set(&Value::Number(30.0));
+    let given = other.clone();
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(given, window, cx)));
+    cx.run_until_parked();
+    cx.press(Role::Button, "加 默认分钟");
+    cx.wait(400);
+    assert_eq!(log.take(), [change("length", Value::Number(31.0))]);
+    cx.press(Role::TextInput, "默认分钟");
+    cx.keys("end backspace");
+    cx.simulate_input("5");
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(other, window, cx)));
+    cx.update(|window, cx| window.blur(cx));
+    cx.wait(400);
+    assert_eq!(log.take(), [change("length", Value::Number(35.0))]);
+    assert!(shown(cx, "35"));
+}

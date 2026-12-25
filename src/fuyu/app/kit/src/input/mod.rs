@@ -58,6 +58,7 @@ pub struct Input {
     state: Entity<InputState>,
     past: Past,
     sent: SharedString,
+    offered: Option<SharedString>,
     waiting: Option<Task<()>>,
     problem: Option<Word>,
     shown: bool,
@@ -104,6 +105,8 @@ impl Input {
     pub fn new(spec: InputSpec, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let most = Rc::new(Cell::new(spec.max_chars));
         let limit = Rc::clone(&most);
+        let long = Rc::new(Cell::new(spec.value.chars().count()));
+        let before = Rc::clone(&long);
         let me = cx.weak_entity();
         shortcut::input(Rc::new(move |window, cx| Some(me.upgrade()?.read(cx).composing(window, cx))), window, cx);
         let state = cx.new(|cx| {
@@ -111,18 +114,21 @@ impl Input {
                 .placeholder(spec.placeholder.clone())
                 .default_value(spec.value.clone())
                 .masked(spec.kind == InputKind::Password)
-                .validate(move |text, _| limit.get() == 0 || text.chars().count() <= limit.get())
+                .validate(move |text, _| limit.get() == 0 || text.chars().count() <= limit.get().max(before.get()))
         });
         let heard = vec![
             cx.subscribe_in(&state, window, |this, _, event: &InputEvent, window, cx| this.hear(event, window, cx)),
-            cx.observe(&state, |_, _, cx| cx.notify()),
+            cx.observe(&state, move |_, state, cx| {
+                long.set(state.read(cx).value().chars().count());
+                cx.notify();
+            }),
         ];
         if spec.autofocus {
             let state = state.clone();
             window.defer(cx, move |window, cx| state.update(cx, |state, cx| state.focus(window, cx)));
         }
         let (sent, applied) = (spec.value.clone(), (false, spec.kind == InputKind::Password));
-        Self { spec, state, past: Past::default(), sent, waiting: None, problem: None, shown: false, applied, most, _heard: heard }
+        Self { spec, state, past: Past::default(), sent, offered: None, waiting: None, problem: None, shown: false, applied, most, _heard: heard }
     }
 
     pub fn text(&self, cx: &gpui::App) -> SharedString {
@@ -141,6 +147,7 @@ impl Input {
         self.waiting = None;
         self.problem = None;
         self.sent = text.clone();
+        self.offered = None;
         self.state.update(cx, |state, cx| state.set_value(text, window, cx));
         cx.emit(Told::Reset);
         cx.notify();
@@ -184,6 +191,17 @@ impl Input {
         self.spec.autofocus && !self.spec.disabled
     }
 
+    pub(crate) fn offer(&mut self, text: SharedString, cx: &gpui::App) {
+        let now = self.text(cx);
+        self.offered = (now == self.sent && now != text).then_some(text);
+    }
+
+    fn accept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(text) = self.offered.take() {
+            self.set_text(text, window, cx);
+        }
+    }
+
     pub(crate) fn composing(&self, window: &Window, cx: &gpui::App) -> bool {
         let state = self.state.read(cx);
         state.is_composing() && state.focus_handle(cx).is_focused(window)
@@ -195,13 +213,17 @@ impl Input {
 
     fn hear(&mut self, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
-            InputEvent::Change => self.changed(window, cx),
+            InputEvent::Change => {
+                self.past.stay();
+                self.changed(window, cx);
+            }
             InputEvent::PressEnter { .. } => self.enter(window, cx),
             InputEvent::Blur => {
                 if self.spec.send != SendWhen::Enter {
                     self.hand_over(cx);
                 }
                 self.tidy(window, cx);
+                self.accept(window, cx);
             }
             InputEvent::Focus => cx.notify(),
         }
@@ -209,21 +231,29 @@ impl Input {
 
     fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.problem = None;
-        self.waiting = None;
+        self.offered = None;
         if self.state.read(cx).is_composing() {
             return;
         }
+        self.waiting = None;
         match self.spec.send {
             SendWhen::Every => self.hand_over(cx),
             SendWhen::Pause => {
                 let pause = Theme::of(cx).motion.typing;
                 self.waiting = Some(cx.spawn_in(window, async move |this, cx| {
-                    cx.background_executor().timer(pause).await;
-                    let _ = this.update(cx, |this, cx| {
-                        if !this.state.read(cx).is_composing() {
-                            this.hand_over(cx);
+                    loop {
+                        cx.background_executor().timer(pause).await;
+                        let waits = this.update(cx, |this, cx| {
+                            let composing = this.state.read(cx).is_composing();
+                            if !composing {
+                                this.hand_over(cx);
+                            }
+                            composing
+                        });
+                        if !waits.unwrap_or(false) {
+                            break;
                         }
-                    });
+                    }
                 }));
             }
             SendWhen::Enter | SendWhen::Leave => {}
@@ -282,6 +312,7 @@ impl Input {
         if self.spec.disabled || self.state.read(cx).is_composing() {
             return false;
         }
+        self.accept(window, cx);
         let now = self.text(cx);
         if let Some(text) = self.spec.kind.stepped(&now, &self.spec.limits, if up { 1.0 } else { -1.0 }) {
             self.put(text, window, cx);

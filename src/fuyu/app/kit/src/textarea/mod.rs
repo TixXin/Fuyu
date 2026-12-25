@@ -82,6 +82,7 @@ pub struct Textarea {
     full: bool,
     applied: (bool, bool, usize, usize),
     good: (SharedString, usize),
+    offered: Option<SharedString>,
     _heard: Vec<Subscription>,
 }
 
@@ -129,7 +130,7 @@ impl Textarea {
         }
         let sent = spec.value.clone();
         let good = (spec.value.clone(), spec.value.len());
-        Self { spec, state, past: Past::default(), sent, waiting: None, pictures: Vec::new(), count: 0, eager: false, full: false, applied, good, _heard: heard }
+        Self { spec, state, past: Past::default(), sent, waiting: None, pictures: Vec::new(), count: 0, eager: false, full: false, applied, good, offered: None, _heard: heard }
     }
 
     pub fn text(&self, cx: &App) -> SharedString {
@@ -150,6 +151,7 @@ impl Textarea {
         self.waiting = None;
         self.sent = text.clone();
         self.good = (text.clone(), text.len());
+        self.offered = None;
         self.state.update(cx, |state, cx| state.set_value(text, window, cx));
         cx.notify();
     }
@@ -202,6 +204,17 @@ impl Textarea {
         self.spec.autofocus && !self.spec.disabled
     }
 
+    pub(crate) fn offer(&mut self, text: SharedString, cx: &App) {
+        let now = self.text(cx);
+        self.offered = (now == self.sent && now != text).then_some(text);
+    }
+
+    fn accept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(text) = self.offered.take() {
+            self.set_text(text, window, cx);
+        }
+    }
+
     pub(crate) fn composing(&self, window: &Window, cx: &App) -> bool {
         let state = self.state.read(cx);
         state.is_composing() && state.focus_handle(cx).is_focused(window)
@@ -228,6 +241,7 @@ impl Textarea {
                 if self.spec.send != SendWhen::Enter {
                     self.hand_over(cx);
                 }
+                self.accept(window, cx);
             }
             InputEvent::Focus => cx.notify(),
         }
@@ -239,7 +253,7 @@ impl Textarea {
             return;
         }
         let (text, cursor) = (state.value(), state.cursor());
-        if self.spec.max_chars == 0 || text.chars().count() <= self.spec.max_chars {
+        if self.spec.max_chars == 0 || text.chars().count() <= self.spec.max_chars.max(self.good.0.chars().count()) {
             self.good = (text, cursor);
             return;
         }
@@ -251,22 +265,30 @@ impl Textarea {
     }
 
     fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.waiting = None;
         self.eager = false;
+        self.offered = None;
         if self.state.read(cx).is_composing() {
             return;
         }
+        self.waiting = None;
         match self.spec.send {
             SendWhen::Every => self.hand_over(cx),
             SendWhen::Pause => {
                 let pause = Theme::of(cx).motion.typing;
                 self.waiting = Some(cx.spawn_in(window, async move |this, cx| {
-                    cx.background_executor().timer(pause).await;
-                    let _ = this.update(cx, |this, cx| {
-                        if !this.state.read(cx).is_composing() {
-                            this.hand_over(cx);
+                    loop {
+                        cx.background_executor().timer(pause).await;
+                        let waits = this.update(cx, |this, cx| {
+                            let composing = this.state.read(cx).is_composing();
+                            if !composing {
+                                this.hand_over(cx);
+                            }
+                            composing
+                        });
+                        if !waits.unwrap_or(false) {
+                            break;
                         }
-                    });
+                    }
                 }));
             }
             SendWhen::Enter | SendWhen::Leave => {}

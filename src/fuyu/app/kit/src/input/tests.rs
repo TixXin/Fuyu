@@ -296,3 +296,43 @@ fn nothing_goes_out_while_a_word_is_composed(cx: &mut TestAppContext) {
         assert_eq!(log.take(), [InputSent::Text("你好".into())]);
     }
 }
+
+#[gpui::test]
+fn a_sentence_from_the_past_can_be_changed_without_losing_it(cx: &mut TestAppContext) {
+    let (input, _, cx) = field(cx, InputSpec { name: "问".into(), history: true, ..InputSpec::default() });
+    cx.simulate_input("一");
+    cx.keys("enter up");
+    cx.simulate_input("二");
+    cx.keys("down");
+    assert_eq!(cx.update(|_, cx| input.read(cx).text(cx)), "一二");
+    cx.keys("up up down down");
+    assert_eq!(cx.update(|_, cx| input.read(cx).text(cx)), "一二");
+}
+
+#[gpui::test]
+fn letters_before_a_word_that_was_given_up_are_still_told(cx: &mut TestAppContext) {
+    use gpui::EntityInputHandler;
+    let (input, log, cx) = field(cx, InputSpec { name: "问".into(), ..InputSpec::default() });
+    cx.simulate_input("abc");
+    let state = cx.update(|_, cx| input.read(cx).state.clone());
+    cx.update(|window, cx| state.update(cx, |state, cx| state.replace_and_mark_text_in_range(None, "ni", None, window, cx)));
+    cx.wait(2_000);
+    assert!(log.take().is_empty());
+    cx.update(|window, cx| {
+        state.update(cx, |state, cx| {
+            state.replace_and_mark_text_in_range(None, "", None, window, cx);
+            state.unmark_text(window, cx);
+        });
+    });
+    cx.wait(1_000);
+    assert_eq!(log.take(), [text("abc")]);
+}
+
+#[gpui::test]
+fn a_text_longer_than_allowed_can_be_made_shorter(cx: &mut TestAppContext) {
+    let (input, _, cx) = field(cx, InputSpec { name: "短".into(), value: "12345".into(), max_chars: 3, ..InputSpec::default() });
+    cx.keys("end backspace");
+    assert_eq!(cx.update(|_, cx| input.read(cx).text(cx)), "1234");
+    cx.simulate_input("6");
+    assert_eq!(cx.update(|_, cx| input.read(cx).text(cx)), "1234");
+}

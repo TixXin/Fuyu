@@ -336,3 +336,30 @@ fn a_blocked_one_says_so(cx: &mut TestAppContext) {
     assert!(node.is_disabled());
     assert_eq!(node.value(), Some("茶"));
 }
+
+#[gpui::test]
+fn letters_before_a_word_that_was_given_up_are_still_told(cx: &mut TestAppContext) {
+    let (area, log, cx) = area(cx, TextareaSpec { send: SendWhen::Pause, ..chat() });
+    cx.simulate_input("abc");
+    let state = cx.update(|_, cx| area.read(cx).state.clone());
+    cx.update(|window, cx| state.update(cx, |state, cx| state.replace_and_mark_text_in_range(None, "ni", None, window, cx)));
+    cx.wait(2_000);
+    assert!(log.take().is_empty());
+    cx.update(|window, cx| {
+        state.update(cx, |state, cx| {
+            state.replace_and_mark_text_in_range(None, "", None, window, cx);
+            state.unmark_text(window, cx);
+        });
+    });
+    cx.wait(1_000);
+    assert_eq!(log.take(), [TextareaSent::Text("abc".into())]);
+}
+
+#[gpui::test]
+fn a_text_longer_than_allowed_can_be_made_shorter(cx: &mut TestAppContext) {
+    let (area, _, cx) = area(cx, TextareaSpec { value: "12345".into(), max_chars: 3, ..chat() });
+    cx.keys("end backspace");
+    assert_eq!(cx.update(|_, cx| area.read(cx).text(cx)), "1234");
+    cx.simulate_input("6");
+    assert_eq!(cx.update(|_, cx| area.read(cx).text(cx)), "1234");
+}
