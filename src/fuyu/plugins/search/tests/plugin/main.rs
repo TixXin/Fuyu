@@ -43,6 +43,10 @@ impl Text for Spells {
     fn simplify(&self, _: Caller, request: Texts) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
         Box::pin(std::future::ready(Ok(request.texts)))
     }
+
+    fn toml(&self, _: Caller, _: String) -> BoxFuture<'_, Result<Option<serde_json::Value>, Failure>> {
+        Box::pin(std::future::ready(Err(Failure::new("failed", "not in these tests"))))
+    }
 }
 
 #[derive(Default)]

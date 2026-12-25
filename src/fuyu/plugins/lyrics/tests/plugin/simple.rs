@@ -68,6 +68,10 @@ impl Text for Table {
         let broken = self.broken.load(Ordering::Relaxed);
         Box::pin(async move { if broken { Err(Failure::new("not-ready", "nobody provides it")) } else { Ok(answer) } })
     }
+
+    fn toml(&self, _: Caller, _: String) -> BoxFuture<'_, Result<Option<Value>, Failure>> {
+        Box::pin(async { Err(Failure::new("failed", "not in these tests")) })
+    }
 }
 
 fn desk(settings: Settings<'_>, table: &Arc<Table>, ready: impl FnOnce(&FakeFs)) -> Desk {
