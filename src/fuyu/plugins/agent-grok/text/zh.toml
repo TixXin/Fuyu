@@ -1,0 +1,57 @@
+[trail]
+waiting = "Grok CLI 在等你"
+working = "Grok CLI 工作中 {count}"
+
+[hooks]
+checking = "正在看 Grok CLI 的钩子……"
+missing = "还没接上 Grok CLI"
+ours = "已接上 Grok CLI"
+partial = "钩子不全"
+old = "现在接的是旧版浮屿"
+broken = "读不懂 Grok CLI 的钩子文件，没有改它"
+refused = "钩子文件的写法加不进浮屿的钩子，改好后再看"
+install = "安装钩子"
+repair = "修复钩子"
+takeOver = "接管"
+takeOverConfirm = "再点一次接管"
+oldNote = "接管后，Grok CLI 的状态改发到这里，旧浮屿和手机都收不到。接管前先把原文件另存为同一个文件夹里的 fuyu-island.json.before-fuyu-next。先在旧浮屿关掉「自动连接新 Agent」和「自动更新旧版连接」。要还回去：点「移除钩子」或停用本插件，原样写回；整个删掉本程序的话，钩子自动失效，再到旧浮屿的「设置 → AI Agent」里重新连接。"
+keptNote = "旧浮屿的钩子收在这里：点「移除钩子」或停用本插件就原样写回。接管前的整份原文件是同一个文件夹里的 fuyu-island.json.before-fuyu-next（再次接管时不盖掉它，另存成末尾带 -2、-3 的）。"
+uninstall = "移除钩子"
+uninstallConfirm = "再点一次移除"
+again = "重新看"
+failed = "钩子没改成：{reason}"
+changed = "配置文件一直在被别的程序改，这次没有写，过一会儿再试"
+taken = "Grok CLI 的钩子消息现在由另一个插件接，这里收不到"
+
+[sessions]
+title = "会话"
+empty = "还没有会话"
+emptyHint = "最近一天用过的 Grok CLI 会话会出现在这里"
+untitled = "新会话"
+clear = "清掉已结束的"
+unseen = "没看"
+
+[jump]
+go = "跳过去"
+window = "已切到窗口，请选会话"
+nowhere = "没找到窗口"
+because = "没找到窗口：{why}"
+ended = "会话可能已经关掉了"
+notRunning = "应用没开着"
+hidden = "应用收在托盘里"
+refused = "系统没让它到前面"
+extension = "在 {editor} 里装浮屿扩展，才能直接切到那个终端"
+missing = "「终端和编辑器」没开着"
+
+[status]
+idle = "空闲"
+working = "工作中"
+waiting = "等你"
+done = "做完了"
+failed = "出错了"
+ended = "已结束"
+
+[notice]
+done = "Grok CLI 做完了"
+failed = "Grok CLI 出错了"
+waiting = "Grok CLI 在终端里等你"
