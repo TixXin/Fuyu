@@ -18,6 +18,22 @@ use serde_json::Value;
 /// The service name.
 pub const SERVICE: &str = "legacy/v1";
 
+/// The name an old secret has in `secrets/v1`. A name that fits there stays as
+/// it is. Any other, such as a mail address, becomes `old-` and 16 hexadecimal
+/// digits that are always the same for the same old name.
+pub fn secret_name(old: &str) -> String {
+    let fits = old.len() <= 64
+        && old.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && old.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+    if fits {
+        return old.to_owned();
+    }
+    let hash = old.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("old-{hash:016x}")
+}
+
 /// Where the old files are.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,7 +75,7 @@ service! {
         async fn settings(Wanted) -> Settings;
         /// Copies the passwords the old built-in feature kept, now this
         /// plugin's job, into the plugin's own `secrets/v1`, under the names
-        /// the old app used. Answers the names copied by this call; the values
+        /// the old app used, or [`secret_name`] where those do not fit. Answers the names copied by this call; the values
         /// are never handed over. A name the plugin already has is left as it
         /// is, and the old entry stays. Only some official plugins have any:
         /// for the others the answer is empty. Fails when an entry could not be
@@ -238,6 +254,18 @@ mod tests {
 
     fn of(plugin: &str) -> Caller {
         Caller::of(&Arc::from(plugin))
+    }
+
+    #[test]
+    fn an_old_secret_keeps_its_name_only_where_it_fits() {
+        assert_eq!(secret_name("cal-1"), "cal-1");
+        let long = "a".repeat(65);
+        for unfit in ["me@example.com", "", "-a", "a b", "名字", &long] {
+            let name = secret_name(unfit);
+            assert_eq!((name.len(), &name[..4]), (20, "old-"), "{unfit}");
+        }
+        assert_eq!(secret_name("me@example.com"), secret_name("me@example.com"));
+        assert_ne!(secret_name("me@example.com"), secret_name("you@example.com"));
     }
 
     #[test]
