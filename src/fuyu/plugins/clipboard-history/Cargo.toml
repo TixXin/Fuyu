@@ -48,7 +48,7 @@ commands = [
 ]
 settings = [
   { key = "enabled", kind = "toggle", title = { zh = "记录复制的内容", en = "Record what you copy" }, default = true },
-  { key = "autoPaste", kind = "toggle", title = { zh = "选中后自动粘贴", en = "Paste what you pick" }, default = true, help = { zh = "关掉时只复制，回到原来的窗口自己按 Ctrl+V。Mac 上自动粘贴要在辅助功能里允许浮屿", en = "Off: it is only copied, and you press Ctrl+V back in your window. On a Mac, pasting needs Fuyu allowed under Accessibility" } },
+  { key = "autoPaste", kind = "toggle", title = { zh = "选中后自动粘贴", en = "Paste what you pick" }, default = true, help = { zh = "关掉时只复制，回到原来的窗口自己按 Ctrl+V（Mac 上是 ⌘V）。Mac 上自动粘贴要在辅助功能里允许浮屿", en = "Off: it is only copied, and you press Ctrl+V (⌘V on a Mac) back in your window. On a Mac, pasting needs Fuyu allowed under Accessibility" } },
   { key = "terminalImagePath", kind = "toggle", title = { zh = "粘贴图片到终端时贴文件路径", en = "Paste images into terminals as their path" }, default = true },
   { key = "flattenTerminalCommands", kind = "toggle", title = { zh = "多行命令贴到终端时合成一行", en = "Paste multi-line commands into terminals as one line" }, default = false },
   { key = "captureImages", kind = "toggle", title = { zh = "记录图片", en = "Record pictures" }, default = true },
