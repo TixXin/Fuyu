@@ -16,6 +16,7 @@ import type { CollapsedSlots, IslandMode, IslandPage, NativeGlassState } from ".
 import { useGlassPointer } from "./useGlassPointer";
 import { PREWARM_HOLD_MS, PREWARM_LEAVE_MS } from "./panelAwake";
 import { useIslandPreparing } from "./useIslandPreparing";
+import { wasIslandDragged } from "./useWindowDragGesture";
 import { usePageSwitchMotion } from "./usePageSwitchMotion";
 import { FADE_PAGE_SWITCH, type PageSwitchMotion } from "../../lib/theme/pageSwitch";
 import "./IslandShell.css";
@@ -270,7 +271,7 @@ export function IslandShell({
         } as CSSProperties}
         aria-label={collapsedLabel}
         onClick={(event) => {
-          if (!isExpanded && event.target === event.currentTarget) {
+          if (!isExpanded && !wasIslandDragged() && event.target === event.currentTarget) {
             onOpenPage(homePage);
           }
         }}
