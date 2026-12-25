@@ -23,10 +23,13 @@ where = "Add the key in Settings → AI services to translate"
 windows = "The key is kept in Windows Credential Manager and only used for translation requests."
 mac = "The key is kept in the keychain and only used for translation requests."
 
-[peek]
-title = "Translation"
-failed = "Not translated"
-take = "Open in Translate"
+[header]
+open = "Translate"
+
+[widget]
+input = "Text to translate"
+placeholder = "Type text, Enter to translate"
+open = "Open in Translate"
 
 [say]
 notSetUp = "Add a key in Settings → AI services first"

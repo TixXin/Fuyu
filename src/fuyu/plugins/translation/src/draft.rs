@@ -1,5 +1,6 @@
 use fuyu_contracts_ai::direction::normalize;
 use fuyu_contracts_ai::translator::MAX_CHARS;
+use fuyu_contracts_island::{Hold, IslandV1};
 use fuyu_plugin::api::{Caller, Edit};
 use fuyu_plugin::{Cx, Failure};
 use fuyu_system_base::timer::{TimerV1, Wait};
@@ -7,7 +8,7 @@ use fuyu_system_input::clipboard::{ClipboardV1, Content, Write};
 
 use crate::intake::Found;
 use crate::secrets::looks_like_secret;
-use crate::{Act, Answer, Running, Service, Translation, Trouble, surface};
+use crate::{Act, Answer, PAGE, Running, Service, Translation, Trouble, surface};
 
 pub const SOURCE: &str = "source";
 const PAUSE_MS: u64 = 200;
@@ -26,11 +27,12 @@ pub struct Draft {
     copying: u64,
     pause: Option<Running>,
     kept: Option<Running>,
+    held: bool,
 }
 
 impl Draft {
     pub fn is_empty(&self) -> bool {
-        self.input.trim().is_empty() && self.output.is_empty()
+        self.input.trim().is_empty() && self.output.trim().is_empty()
     }
 
     fn halt(&mut self) {
@@ -98,6 +100,7 @@ impl Translation {
         cx.edit(&surface(), SOURCE, Edit::Set(input.clone()));
         self.draft.input = input;
         self.draft.output = output;
+        self.sync_hold(cx);
         self.wait_for_a_pause(cx);
     }
 
@@ -112,15 +115,31 @@ impl Translation {
         self.draft.input = text;
         self.draft.trouble = None;
         self.draft.copied = false;
+        self.sync_hold(cx);
         self.wait_for_a_pause(cx);
     }
 
+    pub(crate) fn sync_hold(&mut self, cx: &mut Cx<Act>) {
+        let wanted = cx.setting::<bool>("keepOpenWithContent") && !self.draft.is_empty();
+        if wanted != self.draft.held {
+            self.draft.held = wanted;
+            let island = cx.service::<IslandV1>();
+            let hold = Hold { page: PAGE.to_owned(), held: wanted };
+            cx.send(async move { island.hold(Caller::default(), hold).await });
+        }
+    }
+
     pub(crate) fn turn(&mut self, next: Option<String>, cx: &mut Cx<Act>) {
-        let Some(next) = next.map(|next| normalize(&next).to_owned()).filter(|next| *next != self.direction) else {
+        let Some(next) = next.map(|next| normalize(&next).to_owned()) else {
             return;
         };
+        self.direction_touched = true;
+        if next == self.direction {
+            return;
+        }
         self.direction = next;
         self.draft.halt();
+        self.widget.halt();
         self.draft.translated = None;
         self.wait_for_a_pause(cx);
     }
@@ -131,6 +150,7 @@ impl Translation {
                 self.draft.trouble = None;
             }
             self.draft.halt();
+            self.widget.halt();
             self.draft.translated = None;
         }
         self.wait_for_a_pause(cx);
@@ -202,10 +222,11 @@ impl Translation {
             self.draft.translated = Some(text.clone());
             self.draft.running = Some(self.ask(text, cx, Act::Answered));
         }
+        self.sync_hold(cx);
         self.wait_for_a_pause(cx);
     }
 
-    pub(crate) fn answered(&mut self, id: u64, answer: Answer) {
+    pub(crate) fn answered(&mut self, id: u64, answer: Answer, cx: &mut Cx<Act>) {
         let current = self.draft.running.as_ref().is_some_and(|running| running.id == id);
         let Some(answer) = answer.filter(|_| current) else {
             return;
@@ -218,6 +239,7 @@ impl Translation {
                 self.draft.trouble = Some(Trouble::of(failure));
             }
         }
+        self.sync_hold(cx);
     }
 
     pub(crate) fn copy(&mut self, cx: &mut Cx<Act>) {

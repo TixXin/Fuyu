@@ -1,7 +1,7 @@
 use fuyu_contracts_ai::translation::Show;
 use fuyu_contracts_ai::translator::MAX_CHARS;
 use fuyu_plugin::Cx;
-use fuyu_plugin::view::{Banner, IconSource, Tone, button};
+use fuyu_plugin::view::{Action, IconSource, Level, Line, Span, Tone};
 use fuyu_system_desktop::apps::AppsV1;
 use fuyu_system_input::selection::Selection;
 
@@ -10,7 +10,7 @@ use crate::intake::Found;
 use crate::{Act, Answer, PEEK, Running, Translation, Trouble};
 
 pub const SHOWN_MS: u64 = 8_000;
-const MAX_LINE: usize = 140;
+const MAX_LINE: usize = 64;
 
 #[derive(Default)]
 pub struct Peek {
@@ -46,7 +46,7 @@ impl Translation {
     pub(crate) fn begin(&mut self, from_screen: bool, cx: &mut Cx<Act>) {
         halt(&mut self.peek.running);
         if self.peek.shown {
-            cx.hide_banner(PEEK);
+            cx.remove_line(PEEK);
         }
         self.peek = Peek { from_screen, ..Peek::default() };
     }
@@ -128,9 +128,13 @@ impl Translation {
     }
 
     fn finish(&mut self, translated: String, cx: &mut Cx<Act>) {
-        let banner = Banner { title: cx.t("peek.title").to_owned(), body: one_line(&translated, MAX_LINE), ..Banner::default() };
+        let line = Line {
+            spans: vec![Span::new(one_line(&translated, MAX_LINE))],
+            level: Level::Active,
+            ..Line::default()
+        };
         self.peek.output = translated;
-        self.show(banner, cx);
+        self.show(line, cx);
     }
 
     pub(crate) fn show_for_others(&mut self, show: Show, cx: &mut Cx<Act>) {
@@ -149,18 +153,22 @@ impl Translation {
             Trouble::Text("off") if self.peek.from_screen => cx.t("say.offForScreen").to_owned(),
             trouble => trouble.say(cx),
         };
-        let banner = Banner { title: cx.t("peek.failed").to_owned(), body: one_line(&said, MAX_LINE), tone: Tone::Warn, ..Banner::default() };
-        self.show(banner, cx);
+        let line = Line {
+            spans: vec![Span::new(one_line(&said, MAX_LINE)).tone(Tone::Warn)],
+            level: Level::Urgent,
+            ..Line::default()
+        };
+        self.show(line, cx);
     }
 
-    fn show(&mut self, mut banner: Banner, cx: &mut Cx<Act>) {
-        banner.icon = Some(IconSource::Name("languages".to_owned()));
-        banner.ttl_ms = SHOWN_MS;
+    fn show(&mut self, mut line: Line, cx: &mut Cx<Act>) {
+        line.icon = Some(IconSource::Name("languages".to_owned()));
+        line.ttl_ms = SHOWN_MS;
         if self.peek.has_text() {
-            banner.buttons = vec![button(cx.t("peek.take")).on(Act::Take)];
+            line.on = Action::of(&Act::Take);
         }
         self.peek.shown = true;
-        cx.banner(PEEK, &banner);
+        cx.put_line(PEEK, &line);
     }
 
     pub(crate) fn take(&mut self, cx: &mut Cx<Act>) {
@@ -169,7 +177,7 @@ impl Translation {
             self.load(source, output, cx);
         }
         if std::mem::take(&mut self.peek.shown) {
-            cx.hide_banner(PEEK);
+            cx.remove_line(PEEK);
         }
     }
 }

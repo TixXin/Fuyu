@@ -16,17 +16,21 @@ fn show(fake: &mut Fake<Translation>, text: &str, translated: Option<&str>) {
     });
 }
 
+fn shown(fake: &Fake<Translation>) -> Option<String> {
+    fake.line(PEEK).map(|line| line.spans.into_iter().map(|span| span.text).collect())
+}
+
 #[test]
 fn other_plugins_show_a_translation() {
     let desk = Desk::new();
     let mut fake = desk.start();
     assert_eq!(fake.serves(), ["translation/v1"]);
     show(&mut fake, " ", None);
-    assert!(fake.banner(PEEK).is_none());
+    assert!(fake.line(PEEK).is_none());
     show(&mut fake, "words", None);
-    assert_eq!(fake.banner(PEEK).map(|banner| banner.body), Some("[auto]words".to_owned()));
+    assert_eq!(shown(&fake), Some("[auto]words".to_owned()));
     show(&mut fake, "other", Some("anderes"));
-    assert_eq!(fake.banner(PEEK).map(|banner| banner.body), Some("anderes".to_owned()));
+    assert_eq!(shown(&fake), Some("anderes".to_owned()));
     assert_eq!(desk.asked().len(), 1);
     fake.show(&surface());
     assert!(fake.texts(&surface()).contains(&"other".to_owned()));

@@ -3,7 +3,7 @@ use fuyu_plugin::view::{Align, Button, Opt, Select, Size, Tone, button, column, 
 use fuyu_plugin::{Env, Node};
 
 use crate::draft::SOURCE;
-use crate::{Act, Service, Translation, Trouble};
+use crate::{Act, Service, Translation, Trouble, surface};
 
 fn languages(env: &Env, auto: &str, chosen: &str, name: &str, act: &Act) -> Select {
     let all = LANGUAGES.into_iter().map(|code| Opt::new(code, env.t(&format!("language.{code}"))));
@@ -91,6 +91,14 @@ impl Translation {
             None => {}
         }
         column(parts).title(env.t("page.result")).gap(Size::S).card().into()
+    }
+
+    pub(crate) fn header(&self, env: &Env) -> Node {
+        let mut trigger = Button::icon_only("languages", env.t("header.open")).on(Act::HeaderOpen);
+        if env.is_visible(&surface()) {
+            trigger.tone = Tone::Accent;
+        }
+        trigger.into()
     }
 
     pub(crate) fn page(&self, env: &Env) -> Node {

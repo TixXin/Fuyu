@@ -1,14 +1,19 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use crate::desk::{Desk, OWN, engines, translated};
 use fuyu_contracts_ai::codes;
 use fuyu_contracts_ai::translator::TranslatorV1;
-use fuyu_plugin::view::{Action, Node};
+use fuyu_contracts_island::Hold;
+use fuyu_plugin::view::{Action, Node, Tone};
 use fuyu_plugin::api::{Edit, UserAct};
 use fuyu_plugin::fake::{Fake, assert_texts};
 use fuyu_plugin::{Failure, Plugin};
 use fuyu_system_base::blob::BlobV1;
 use fuyu_system_input::clipboard::{Content, Data};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use serde_json::json;
-use translation::{Act, Translation, surface};
+use translation::{Act, Translation, header_surface, surface};
 
 fn has(fake: &mut Fake<Translation>, text: &str) -> bool {
     fake.texts(&surface()).iter().any(|shown| shown == text)
@@ -193,6 +198,7 @@ fn the_text_is_kept_while_the_settings_are_open_and_let_go_on_return() {
     let mut fake = Fake::<Translation>::new()
         .serve::<TranslatorV1>(desk.translator.clone())
         .serve::<fuyu_contracts_island::IslandV1>(desk.island.clone())
+        .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
         .start();
     fake.submit(&surface(), "source", "hi");
     fake.click(&surface(), "去设置");
@@ -205,7 +211,10 @@ fn the_text_is_kept_while_the_settings_are_open_and_let_go_on_return() {
 fn settings_that_stay_shut_are_mentioned() {
     let desk = Desk::new();
     desk.translator.set_engines(engines(false));
-    let mut fake = Fake::<Translation>::new().serve::<TranslatorV1>(desk.translator.clone()).start();
+    let mut fake = Fake::<Translation>::new()
+        .serve::<TranslatorV1>(desk.translator.clone())
+        .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
+        .start();
     fake.submit(&surface(), "source", "hi");
     fake.click(&surface(), "去设置");
     let opening = fake.calls().iter().find(|call| call.method == "settings").map(|call| call.id).unwrap_or_default();
@@ -238,7 +247,11 @@ fn it_translates_after_a_pause_only_when_asked_to() {
 #[test]
 fn typing_on_starts_the_pause_again() {
     let desk = Desk::new();
-    let mut fake = Fake::<Translation>::new().setting("autoTranslate", true).serve::<TranslatorV1>(desk.translator.clone()).start();
+    let mut fake = Fake::<Translation>::new()
+        .setting("autoTranslate", true)
+        .serve::<TranslatorV1>(desk.translator.clone())
+        .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
+        .start();
     fake.type_into(&surface(), "source", "h");
     let first = fake.calls()[0].id;
     fake.type_into(&surface(), "source", "hi");
@@ -327,6 +340,7 @@ fn a_slow_picture_does_not_replace_what_was_typed_meanwhile() {
         .serve::<fuyu_system_input::clipboard::ClipboardV1>(desk.clipboard.clone())
         .serve::<BlobV1>(desk.blob.clone())
         .serve::<TranslatorV1>(desk.translator.clone())
+        .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
         .start();
     desk.copy_picture();
     fake.show(&surface());
@@ -360,7 +374,10 @@ fn the_translation_is_copied_and_the_mark_goes_with_the_next_one() {
 #[test]
 fn a_copy_that_did_not_work_is_mentioned() {
     let desk = Desk::new();
-    let mut fake = Fake::<Translation>::new().serve::<TranslatorV1>(desk.translator.clone()).start();
+    let mut fake = Fake::<Translation>::new()
+        .serve::<TranslatorV1>(desk.translator.clone())
+        .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
+        .start();
     fake.submit(&surface(), "source", "hi");
     fake.click(&surface(), "复制译文");
     let writing = fake.calls().last().map(|call| (call.id, call.method.clone())).unwrap_or_default();
@@ -396,4 +413,68 @@ fn the_page_is_a_tree_the_main_program_takes_in_every_state() {
     let source = page.children.iter().find_map(|node| if let Node::Textarea(area) = node { Some(area) } else { None });
     assert!(source.is_some_and(|area| area.enter_submits && area.autofocus));
     assert!(has(&mut fake, "Your translation will appear here"));
+}
+
+#[test]
+fn the_shortcut_folds_translation_when_it_is_already_there() {
+    let desk = Desk::new();
+    let mut fake = desk.start();
+    fake.show(&surface());
+    fake.command("open");
+    assert!(desk.island.asked().is_empty());
+    fake.pass(1_000);
+    fake.command("open");
+    assert_eq!(desk.island.asked(), [None]);
+    fake.hide(&surface());
+    fake.pass(1_000);
+    fake.command("open");
+    assert_eq!(desk.island.asked(), [None]);
+}
+
+#[test]
+fn keep_open_with_content_holds_the_island_only_while_there_is_text() {
+    let hold = |held| Hold { page: "main".to_owned(), held };
+    let desk = Desk::new();
+    let mut fake = desk.start();
+    fake.submit(&surface(), "source", "hi");
+    assert!(desk.island.held().is_empty());
+
+    let desk = Desk::new();
+    let mut fake = desk.fake().setting("keepOpenWithContent", true).start();
+    fake.type_into(&surface(), "source", "   ");
+    assert!(desk.island.held().is_empty());
+    fake.type_into(&surface(), "source", "hello");
+    fake.type_into(&surface(), "source", "hello world");
+    assert_eq!(desk.island.held(), [hold(true)]);
+    fake.click(&surface(), "清空原文和译文");
+    assert_eq!(desk.island.held(), [hold(true), hold(false)]);
+    fake.submit(&surface(), "source", "again");
+    assert_eq!(desk.island.held(), [hold(true), hold(false), hold(true)]);
+    fake.change_settings(BTreeMap::from([("keepOpenWithContent".to_owned(), json!(false))]));
+    assert_eq!(desk.island.held(), [hold(true), hold(false), hold(true), hold(false)]);
+    fake.change_settings(BTreeMap::from([("keepOpenWithContent".to_owned(), json!(true))]));
+    assert_eq!(desk.island.held(), [hold(true), hold(false), hold(true), hold(false), hold(true)]);
+}
+
+#[test]
+fn header_button_opens_the_page_and_marks_when_open() {
+    let desk = Desk::new();
+    let mut fake = desk.start();
+    let Node::Button(idle) = fake.render(&header_surface()) else {
+        panic!("header button expected");
+    };
+    assert_eq!(idle.tone, Tone::Plain);
+    fake.click(&header_surface(), "翻译");
+    assert_eq!(desk.island.asked(), [Some("main".to_owned())]);
+    fake.show(&surface());
+    let Node::Button(active) = fake.render(&header_surface()) else {
+        panic!("header button expected");
+    };
+    assert_eq!(active.tone, Tone::Accent);
+}
+
+#[test]
+fn open_command_is_listed_in_the_tray() {
+    let manifest = include_str!("../../Cargo.toml");
+    assert!(manifest.contains(r#"id = "open""#) && manifest.contains("in_tray = true"));
 }

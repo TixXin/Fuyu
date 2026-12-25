@@ -11,6 +11,7 @@ use fuyu_system_capture::screen::Rect;
 use fuyu_system_desktop::apps::{App, AppsV1, FakeApps};
 use fuyu_system_image::ocr::{FakeOcr, OcrV1, Recognized};
 use fuyu_system_input::clipboard::{ClipboardV1, Content, Data, FakeClipboard};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use translation::Translation;
 
 const CARGO: &str = include_str!("../../Cargo.toml");
@@ -26,6 +27,7 @@ pub struct Desk {
     pub apps: Arc<FakeApps>,
     pub timer: Arc<FakeTimer>,
     pub island: Arc<FakeIsland>,
+    pub legacy: Arc<FakeLegacy>,
 }
 
 pub fn engines(ready: bool) -> Engines {
@@ -56,6 +58,7 @@ impl Desk {
             .serve::<AppsV1>(self.apps.clone())
             .serve::<TimerV1>(self.timer.clone())
             .serve::<IslandV1>(self.island.clone())
+            .serve::<LegacyV1>(self.legacy.clone())
     }
 
     pub fn fake(&self) -> Fake<Translation> {

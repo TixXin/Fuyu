@@ -1,5 +1,7 @@
 use crate::desk::{Desk, engines, translated};
+use fuyu_plugin::api::{Inbound, UserAct};
 use fuyu_plugin::fake::Fake;
+use fuyu_plugin::view::{Level, Tone};
 use fuyu_plugin::{Closed, Failure, Point, Surface};
 use fuyu_system_capture::pick::{Picked, ScreenPickV1, Then, What};
 use fuyu_system_image::Error;
@@ -7,14 +9,27 @@ use fuyu_system_input::clipboard::Content;
 use fuyu_system_input::selection::Selection;
 use translation::{PEEK, Translation, surface};
 
-fn line(fake: &Fake<Translation>) -> (String, String) {
-    fake.banner(PEEK).map(|banner| (banner.title, banner.body)).unwrap_or_default()
+fn line_text(fake: &Fake<Translation>) -> String {
+    fake.line(PEEK)
+        .map(|line| line.spans.into_iter().map(|span| span.text).collect::<String>())
+        .unwrap_or_default()
 }
 
 fn failed(fake: &Fake<Translation>) -> String {
-    let (title, body) = line(fake);
-    assert_eq!(title, "没有翻译");
-    body
+    let line = fake.line(PEEK).expect("line");
+    assert_eq!(line.level, Level::Urgent);
+    assert_eq!(line.spans.first().map(|span| span.tone), Some(Tone::Warn));
+    line.spans.into_iter().map(|span| span.text).collect()
+}
+
+fn click_line(fake: &mut Fake<Translation>) {
+    let line = fake.line(PEEK).expect("line");
+    assert!(!line.on.is_empty());
+    fake.act(&Surface::new(Point::Line, PEEK), UserAct { action: line.on, ..UserAct::default() });
+}
+
+fn expire_line(fake: &mut Fake<Translation>) {
+    fake.send(Inbound::Closed { surface: Surface::new(Point::Line, PEEK), why: Closed::Expired });
 }
 
 fn select(fake: &mut Fake<Translation>, text: &str) {
@@ -28,8 +43,9 @@ fn a_selection_is_shown_on_one_line_for_eight_seconds() {
     let mut fake = desk.start();
     select(&mut fake, "  第一行\n第二行 ");
     assert_eq!(desk.asked(), [("auto".to_owned(), "第一行\n第二行".to_owned())]);
-    assert_eq!(line(&fake), ("译文".to_owned(), "first line second".to_owned()));
-    assert_eq!(fake.banner(PEEK).map(|banner| banner.ttl_ms), Some(8_000));
+    assert_eq!(line_text(&fake), "first line second");
+    let shown = fake.line(PEEK).expect("line");
+    assert_eq!((shown.ttl_ms, shown.level), (8_000, Level::Active));
 }
 
 #[test]
@@ -39,10 +55,11 @@ fn a_long_line_is_cut_but_the_page_gets_all_of_it() {
     desk.translator.answer(&[&long]);
     let mut fake = desk.start();
     select(&mut fake, "原文");
-    assert!(line(&fake).1.chars().count() <= 140 && line(&fake).1.ends_with('…'));
-    fake.click(&Surface::new(Point::Banner, PEEK), "在翻译页打开");
+    let cut = line_text(&fake);
+    assert!(cut.chars().count() <= 64 && cut.ends_with('…'));
+    click_line(&mut fake);
     assert_eq!(desk.island.asked(), [Some("main".to_owned())]);
-    assert!(fake.banner(PEEK).is_none());
+    assert!(fake.line(PEEK).is_none());
     let texts = fake.texts(&surface());
     assert!(texts.contains(&"原文".to_owned()) && texts.contains(&long));
 }
@@ -55,11 +72,11 @@ fn opening_the_page_while_the_line_is_there_brings_it_along() {
     select(&mut fake, "picked");
     fake.show(&surface());
     assert!(fake.texts(&surface()).contains(&"[auto]picked".to_owned()));
-    assert!(fake.banner(PEEK).is_none());
+    assert!(fake.line(PEEK).is_none());
 
     let mut later = desk.start();
     select(&mut later, "picked");
-    later.close_banner(PEEK, Closed::Expired);
+    expire_line(&mut later);
     later.show(&surface());
     assert!(later.texts(&surface()).contains(&"on the clipboard".to_owned()));
 }
@@ -72,7 +89,7 @@ fn a_draft_is_not_replaced_by_opening_the_page() {
     select(&mut fake, "picked");
     fake.show(&surface());
     assert!(fake.texts(&surface()).contains(&"my draft".to_owned()));
-    assert!(fake.banner(PEEK).is_some());
+    assert!(fake.line(PEEK).is_some());
 }
 
 #[test]
@@ -87,9 +104,9 @@ fn the_later_selection_wins() {
     let calls = fake.calls().to_vec();
     assert_eq!(calls.len(), 1);
     fake.reply(first, &translated("late"));
-    assert!(fake.banner(PEEK).is_none());
+    assert!(fake.line(PEEK).is_none());
     fake.reply(calls[0].id, &translated("zwei"));
-    assert_eq!(line(&fake).1, "zwei");
+    assert_eq!(line_text(&fake), "zwei");
 }
 
 #[test]
@@ -114,7 +131,7 @@ fn without_a_selection_the_copied_text_is_translated_in_ordinary_windows() {
     desk.copy("copied words");
     let mut fake = desk.start();
     fake.command_with("selection", &Selection::Nothing);
-    assert_eq!(line(&fake).1, "[auto]copied words");
+    assert_eq!(line_text(&fake), "[auto]copied words");
     for file in ["WindowsTerminal.exe", "KeePassXC.exe"] {
         desk.front(file);
         fake.command_with("selection", &Selection::Nothing);
@@ -159,7 +176,7 @@ fn a_picked_area_is_read_translated_and_let_go() {
     fake.command("region");
     assert!(desk.pick.opens()[0].quick);
     let blob = desk.shoot(&mut fake, 1);
-    assert_eq!(line(&fake).1, "[auto]on the screen");
+    assert_eq!(line_text(&fake), "[auto]on the screen");
     assert!(!desk.holds(blob));
     let finishes = desk.pick.finishes();
     assert!(finishes.len() == 1 && finishes[0].session == 1 && finishes[0].then == Then::Close);
@@ -202,10 +219,10 @@ fn giving_up_and_pictures_nobody_waits_for_change_nothing() {
     fake.emit(ScreenPickV1::picked(), &Picked { session: 1, what: What::Cancelled });
     let stray = desk.shoot(&mut fake, 9);
     assert!(!desk.holds(stray));
-    assert!(fake.banner(PEEK).is_none() && desk.asked().is_empty());
+    assert!(fake.line(PEEK).is_none() && desk.asked().is_empty());
     desk.pick.set_busy(true);
     fake.command("region");
-    assert!(fake.banner(PEEK).is_none());
+    assert!(fake.line(PEEK).is_none());
 }
 
 #[test]

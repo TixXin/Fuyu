@@ -19,13 +19,14 @@
 - [x] 原文、译文不写进状态、不写日志
 - [x] Enter 翻译、Shift+Enter 换行，输入法组合中不触发（按键归主程序）
 - [x] 快捷键打开翻译页（清单的 `opens_island`，主程序先弹岛）
-- [ ] 正在翻译页时再按快捷键就收起（插件分不出按之前岛开没开，归主程序）
-- [x] 去填密钥时原文留着，最多一小时，回来点「重试」就行
-- [ ] 「去设置」打开 AI 服务的设置页：插件和主程序都接好了，还没在真机上点过
-- [ ] 有内容时保持展开 `keepOpenWithContent`（插件还不能让岛别收起）
-- [ ] 独立翻译窗口、`translationTarget`、窗口里的剪贴板预览和 Tab 粘贴（插件窗口还没有）
-- [ ] 岛内小组件、岛顶栏按钮、托盘「翻译」（接入点还没画）
-- [ ] 旧设置搬过来（`fuyu-translation-settings` 的方向和两个开关）
+- [x] 正在翻译页时再按快捷键就收起（`page::the_shortcut_folds_translation_when_it_is_already_there`）
+- [x] 去填密钥时原文留着，最多一小时，回来点「重试」就行（`page::the_way_to_the_key_and_back_keeps_the_text`、`page::the_text_is_kept_while_the_settings_are_open_and_let_go_on_return`）
+- [ ] 「去设置」打开 AI 服务的设置页：插件和主程序都接好了（假实现有测试 `page::the_way_to_the_key_and_back_keeps_the_text`、`page::settings_that_stay_shut_are_mentioned`），还没在真机上点过
+- [x] 有内容时保持展开 `keepOpenWithContent`（走 `island/v1::hold`，`page::keep_open_with_content_holds_the_island_only_while_there_is_text`）
+- [ ] 独立翻译窗口、`translationTarget`、窗口里的剪贴板预览和 Tab 粘贴（主程序与 SDK 还没有独立窗口、动态切换打开目标和空框 Tab 粘贴）
+- [x] 岛内小组件、岛顶栏按钮、托盘「翻译」（`widget::*`、`page::header_button_opens_the_page_and_marks_when_open`、`page::open_command_is_listed_in_the_tray`；注：旧版首页布局里的 `"translate"` 小组件映射归 `app/migrate/src/widgets.rs`）
+- [x] 旧设置搬过来：`fuyu-translation-settings` 的方向和三个开关（`pasteClipboardOnOpen`、`autoTranslate`、`keepOpenWithContent`）经 `legacy/v1` 搬入且不盖新版选择（假实现有测试 `old::*`；`shortcut`、`selectionShortcut`、`fuyu-settings.translationEnabled`、`fuyu-settings.translationTarget` 归主程序/未做独立窗口，未搬）
+- [ ] 旧设置搬迁在真主程序和真旧数据上跑过（没核实：只用假的 `legacy/v1` 跑过）
 
 ## 选中文字
 
@@ -36,7 +37,7 @@
 - [x] 没配密钥时提示，原文留给翻译页
 - [x] 新按的一次顶掉旧的，晚到的不覆盖
 - [x] 译文带进翻译页：点「在翻译页打开」（岛跟着打开），或者弹着时打开空的翻译页
-- [ ] 岛下浮条 `island.line`（SDK 有了 `cx.put_line`，主程序还不画，先用横幅）
+- [x] 岛下浮条 `island.line`（`cx.put_line` / `cx.remove_line`，`peek::*`、`serve::other_plugins_show_a_translation`）
 
 ## 框选翻译
 

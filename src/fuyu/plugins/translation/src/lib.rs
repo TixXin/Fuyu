@@ -1,5 +1,6 @@
 mod draft;
 mod intake;
+mod old;
 mod page;
 mod peek;
 pub mod places;
@@ -7,6 +8,7 @@ mod region;
 pub mod secrets;
 mod serve;
 mod stop;
+mod widget;
 
 use std::sync::Arc;
 
@@ -17,7 +19,7 @@ use fuyu_contracts_ai::translator::{Engine, Engines, Translate, Translated, Tran
 use fuyu_contracts_island::{IslandV1, Open, Settings};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::column;
-use fuyu_plugin::{Closed, Cx, Env, Failure, Node, Plugin, Surface, Texts};
+use fuyu_plugin::{Closed, Cx, Env, Failure, Node, Plugin, Point, Surface, Texts};
 use fuyu_system_base::blob::BlobV1;
 use fuyu_system_capture::pick::{Picked, ScreenPickV1};
 use fuyu_system_image::ocr::OcrV1;
@@ -30,21 +32,32 @@ use crate::intake::{Found, Reader};
 use crate::peek::Peek;
 use crate::region::Region;
 use crate::stop::Stop;
+pub use crate::widget::{WIDGET, WIDGET_INPUT};
 
 pub const PAGE: &str = "main";
+pub const HEADER: &str = "button";
 pub const PEEK: &str = "peek";
 const SERVICES: &str = "@fuyu/ai-services";
+const JUST_OPENED_MS: u64 = 500;
 
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Translation {
     direction: String,
+    #[serde(default, skip_serializing_if = "old::is_false")]
+    imported: bool,
+    #[serde(skip)]
+    direction_touched: bool,
+    #[serde(skip)]
+    opened_at: u64,
     #[serde(skip)]
     draft: Draft,
     #[serde(skip)]
     peek: Peek,
     #[serde(skip)]
     region: Region,
+    #[serde(skip)]
+    widget: widget::Widget,
     #[serde(skip)]
     service: Service,
     #[serde(skip)]
@@ -55,9 +68,13 @@ impl Default for Translation {
     fn default() -> Self {
         Self {
             direction: AUTO.to_owned(),
+            imported: false,
+            direction_touched: false,
+            opened_at: 0,
             draft: Draft::default(),
             peek: Peek::default(),
             region: Region::default(),
+            widget: widget::Widget::default(),
             service: Service::default(),
             count: 0,
         }
@@ -134,12 +151,22 @@ pub enum Act {
     Take,
     Settings,
     Retry,
+    HeaderOpen,
+    WidgetTyped,
+    WidgetSubmit,
+    WidgetTranslate,
+    WidgetCopy,
+    WidgetOpen,
     #[serde(skip)]
     Filled(u64, bool, Found),
     #[serde(skip)]
     Answered(u64, Answer),
     #[serde(skip)]
     Copied(u64, Result<(), Failure>),
+    #[serde(skip)]
+    WidgetAnswered(u64, Answer),
+    #[serde(skip)]
+    WidgetCopied(u64, Result<(), Failure>),
     #[serde(skip)]
     Paused(u64, bool),
     #[serde(skip)]
@@ -159,11 +186,21 @@ pub enum Act {
     #[serde(skip)]
     SettingsOpened(Result<(), Failure>),
     #[serde(skip)]
+    OldRead(Result<Option<old::Found>, Failure>),
+    #[serde(skip)]
     Kept,
 }
 
 pub fn surface() -> Surface {
     Surface::page(PAGE)
+}
+
+pub fn header_surface() -> Surface {
+    Surface::new(Point::Header, HEADER)
+}
+
+pub fn widget_surface() -> Surface {
+    Surface::new(Point::Widget, WIDGET)
 }
 
 impl Translation {
@@ -228,7 +265,12 @@ impl Plugin for Translation {
     const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
 
     fn view(&self, surface: &Surface, env: &Env) -> Node {
-        if surface.id == PAGE { self.page(env) } else { column(Vec::<Node>::new()).into() }
+        match (surface.point, surface.id.as_str()) {
+            (Point::IslandPage, PAGE) => self.page(env),
+            (Point::Header, HEADER) => self.header(env),
+            (Point::Widget, WIDGET) => self.widget(env),
+            _ => column(Vec::<Node>::new()).into(),
+        }
     }
 
     fn start(&mut self, cx: &mut Cx<Act>) {
@@ -237,10 +279,12 @@ impl Plugin for Translation {
         cx.watch(ScreenPickV1::picked(), (), Act::Picked);
         cx.provide::<TranslationV1>(Arc::new(serve::Server(cx.handle())));
         Self::look_at_services(cx);
+        self.import(cx);
     }
 
     fn visible(&mut self, surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
-        if visible && surface.id == PAGE {
+        if visible && surface.point == Point::IslandPage && surface.id == PAGE {
+            self.opened_at = cx.now_ms();
             self.opened(cx);
         }
     }
@@ -253,10 +297,17 @@ impl Plugin for Translation {
 
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {
         self.wait_for_a_pause(cx);
+        self.sync_hold(cx);
     }
 
     fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
         match command {
+            "open" => {
+                if cx.is_visible(&surface()) && cx.now_ms().saturating_sub(self.opened_at) > JUST_OPENED_MS {
+                    let island = cx.service::<IslandV1>();
+                    cx.send(async move { island.close(Caller::default(), ()).await });
+                }
+            }
             "selection" => {
                 let selection = cx.value::<Selection>().unwrap_or(Selection::Nothing);
                 self.selected(selection, cx);
@@ -287,9 +338,23 @@ impl Plugin for Translation {
             }
             Act::Settings => self.open_settings(cx),
             Act::Retry => self.retry(cx),
+            Act::HeaderOpen => {
+                let island = cx.service::<IslandV1>();
+                cx.send(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await });
+            }
+            Act::WidgetTyped => self.widget_typed(cx.value().unwrap_or_default()),
+            Act::WidgetSubmit => {
+                self.widget_typed(cx.value().unwrap_or_default());
+                self.widget_translate(cx);
+            }
+            Act::WidgetTranslate => self.widget_translate(cx),
+            Act::WidgetCopy => self.widget_copy(cx),
+            Act::WidgetOpen => self.widget_open(cx),
             Act::Filled(id, by_hand, found) => self.filled(id, by_hand, found, cx),
-            Act::Answered(id, answer) => self.answered(id, answer),
+            Act::Answered(id, answer) => self.answered(id, answer, cx),
             Act::Copied(id, result) => self.copied(id, &result),
+            Act::WidgetAnswered(id, answer) => self.widget_answered(id, answer),
+            Act::WidgetCopied(id, result) => self.widget_copied(id, &result),
             Act::Paused(id, over) => self.paused(id, over, cx),
             Act::Changed => Self::look_at_services(cx),
             Act::Engines(answer) => self.services(answer, cx),
@@ -298,6 +363,7 @@ impl Plugin for Translation {
             Act::Opened(opened) => self.covered(opened, cx),
             Act::Picked(picked) => self.picked(picked, cx),
             Act::Shown(show) => self.show_for_others(show, cx),
+            Act::OldRead(found) => self.old_read(found),
             Act::SettingsOpened(Ok(())) | Act::Kept => {}
             Act::SettingsOpened(Err(failure)) => self.settings_stayed_shut(&failure),
         }
