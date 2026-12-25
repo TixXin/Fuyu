@@ -681,3 +681,15 @@ fn the_quick_bar_says_its_keys_for_the_system() {
         assert!(tree.contains(&format!("\"shortcut\":\"{key}\"")), "{system}");
     }
 }
+
+#[test]
+fn a_command_says_its_shortcut_the_way_the_system_writes_it() {
+    for (system, said) in [("windows", "笔记 · Ctrl+Shift+1"), ("macos", "笔记 · ⌃⇧1")] {
+        let world = World::default();
+        world.commands.set_commands(vec![Command { key: Some("Ctrl+Shift+1".into()), ..command(NOTES, "open", "打开笔记") }]);
+        let mut fake = world.services().serve::<DbV1>(world.db.clone()).system(system).start();
+        fake.show(&page());
+        fake.type_into(&page(), INPUT, "打开");
+        assert!(says(&mut fake, said), "{system}: {:?}", fake.texts(&page()));
+    }
+}

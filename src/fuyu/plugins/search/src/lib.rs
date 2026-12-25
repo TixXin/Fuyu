@@ -542,7 +542,7 @@ impl Plugin for Search {
                 lock(&self.book).set_plugins(plugins, asked_at);
                 cx.post(Act::Listed);
             }
-            Act::Commands(list) => self.put_own(own::COMMANDS, own::commands(list), cx),
+            Act::Commands(list) => self.put_own(own::COMMANDS, own::commands(list, cx), cx),
             Act::Apps(list) => self.put_own(own::APPS, own::apps(list), cx),
             Act::AppsChanged => {
                 Self::let_go(self.icons.clear(), cx);

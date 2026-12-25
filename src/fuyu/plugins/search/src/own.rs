@@ -3,7 +3,7 @@ use std::sync::Arc;
 use fuyu_contracts_plugins::commands::{Command, Run};
 use fuyu_contracts_search::source::{Item, Items, Source, Who};
 use fuyu_plugin::api::Caller;
-use fuyu_plugin::Failure;
+use fuyu_plugin::{Env, Failure};
 use fuyu_system_desktop::apps::{Installed, Launch};
 
 use crate::PLUGIN_ID;
@@ -19,9 +19,9 @@ pub fn source(id: &str, title: &str) -> Source {
     Source { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), order, ..Source::default() }
 }
 
-fn command(command: Command) -> Item {
+fn command(command: Command, env: &Env) -> Item {
     let subtitle = match &command.key {
-        Some(key) => format!("{} · {key}", command.plugin_title),
+        Some(key) => format!("{} · {}", command.plugin_title, env.shortcut(key)),
         None => command.plugin_title.clone(),
     };
     let mut words = vec![command.plugin_title];
@@ -37,9 +37,9 @@ fn command(command: Command) -> Item {
     }
 }
 
-pub fn commands(list: Vec<Command>) -> Items {
+pub fn commands(list: Vec<Command>, env: &Env) -> Items {
     let shown = list.into_iter().filter(|command| command.plugin != PLUGIN_ID && !command.takes_selection);
-    Items { source: COMMANDS.to_owned(), items: shown.map(self::command).collect(), ..Items::default() }
+    Items { source: COMMANDS.to_owned(), items: shown.map(|one| command(one, env)).collect(), ..Items::default() }
 }
 
 fn app(app: Installed) -> Item {
