@@ -1,4 +1,5 @@
 mod layout;
+mod notice;
 
 use std::{
     cell::RefCell,
@@ -20,13 +21,10 @@ use block2::RcBlock;
 use global_hotkey::{
     Error as HotkeyError, GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState, hotkey::HotKey,
 };
-use objc2::{
-    MainThreadMarker, msg_send,
-    rc::Retained,
-    runtime::{AnyClass, AnyObject},
-};
+use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{NSEvent, NSEventMask, NSEventModifierFlags};
-use objc2_foundation::NSString;
+
+pub use self::notice::Notice;
 
 use self::layout::Layout;
 use super::{
@@ -103,21 +101,6 @@ impl Drop for SendMonitor {
     }
 }
 
-struct LayoutObserver {
-    center: Retained<AnyObject>,
-    token: Retained<AnyObject>,
-}
-
-unsafe impl Send for LayoutObserver {}
-
-impl Drop for LayoutObserver {
-    fn drop(&mut self) {
-        unsafe {
-            let _: () = msg_send![&*self.center, removeObserver: &*self.token];
-        }
-    }
-}
-
 struct MacBackend;
 
 impl Backend for MacBackend {
@@ -134,24 +117,7 @@ impl Backend for MacBackend {
     }
 
     fn watch_layout(&self, on_change: Arc<dyn Fn() + Send + Sync>) -> Option<Box<dyn Send>> {
-        let center_class = AnyClass::get(c"NSDistributedNotificationCenter")?;
-        let queue_class = AnyClass::get(c"NSOperationQueue")?;
-        let center: Retained<AnyObject> = unsafe { msg_send![center_class, defaultCenter] };
-        let queue: Retained<AnyObject> = unsafe { msg_send![queue_class, mainQueue] };
-        let name = NSString::from_str(LAYOUT_CHANGED);
-        let block = RcBlock::new(move |_notification: NonNull<AnyObject>| {
-            on_change();
-        });
-        let token: Retained<AnyObject> = unsafe {
-            msg_send![
-                &*center,
-                addObserverForName: &*name,
-                object: ptr::null::<AnyObject>(),
-                queue: &*queue,
-                usingBlock: &*block
-            ]
-        };
-        Some(Box::new(LayoutObserver { center, token }))
+        Some(Box::new(Notice::watch(LAYOUT_CHANGED, on_change)))
     }
 
     fn watch_keys(&self, on_key: OnKey) -> Result<Box<dyn Send>> {

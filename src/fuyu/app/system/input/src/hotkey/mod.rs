@@ -16,6 +16,9 @@ pub use win::System;
 mod mac;
 #[cfg(target_os = "macos")]
 pub use mac::System;
+#[cfg(target_os = "macos")]
+#[doc(hidden)]
+pub use mac::Notice;
 
 use std::{
     collections::HashMap,

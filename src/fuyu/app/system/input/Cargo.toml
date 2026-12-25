@@ -48,3 +48,7 @@ windows = { workspace = true, features = [
   "Win32_System_Console",
   "Win32_System_StationsAndDesktops",
 ] }
+
+[[test]]
+name = "mac"
+harness = false
