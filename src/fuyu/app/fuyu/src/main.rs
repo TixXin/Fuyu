@@ -46,7 +46,7 @@ use crate::{
     app::{Boot, Event},
     places::{Missing, Places},
     revival::{Mood, Next, Verdict},
-    single::Turn,
+    single::{Old, Turn},
     start::{Asks, PLUGINS, REVIVED, SAFE, Start, Why},
     words::{Lang, Word},
 };
@@ -115,6 +115,17 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
         journal::last_words(&places.log(), &format!("no journal: {error}"));
     }
     log::info!("starting, {why:?}, safe {safe}");
+    let kept_from_the_old = match single::old_name(places::NAME).map(|name| single::wait_out_the_old(&name, PATIENCE)) {
+        Some(Old::StillOpen) => {
+            log::warn!("the old version is still open, leaving");
+            log::logger().flush();
+            drop(turn);
+            dialog::tell(Word::Name.text(lang), Word::OldStillOpen.text(lang));
+            return ExitCode::FAILURE;
+        }
+        Some(Old::Gone(kept)) => kept,
+        None => None,
+    };
     if autostart::is_looked_after(why, places::BESIDE_THE_INSTALLED) {
         autostart::mend_later();
     }
@@ -136,10 +147,19 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
     }
     let (events, inbox) = mpsc::unbounded();
     let (handed, (knock, knocked)) = (events.clone(), knocks::channel());
-    let door = single::answer_the_door(&places, Arc::new(move |asks| {
+    let heard: single::Handed = Arc::new(move |asks| {
         drop(handed.unbounded_send(Event::Handed(asks)));
         let _ = knock.send(());
-    }));
+    });
+    let door = single::answer_the_door(&places, Arc::clone(&heard));
+    #[cfg(target_os = "macos")]
+    if let Some(kept) = kept_from_the_old
+        && let Err(error) = single::hear_the_old(kept, heard)
+    {
+        log::error!("an old version started later will not be answered: {error}");
+    }
+    #[cfg(windows)]
+    let _until_the_end = kept_from_the_old;
     let shut = door.inspect_err(|error| log::error!("a second start will not be heard: {error}")).ok();
     if !wait.is_zero() {
         log::info!("waiting {wait:?} before it opens again");

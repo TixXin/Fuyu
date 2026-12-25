@@ -1,20 +1,105 @@
 use std::{
     fs::{self, Permissions},
-    io::{Error, ErrorKind, Result},
+    io::{Error, ErrorKind, Read, Result},
     os::{
         fd::AsRawFd,
         unix::{
             ffi::{OsStrExt, OsStringExt},
-            fs::{MetadataExt, PermissionsExt},
-            net::{UnixListener, UnixStream},
+            fs::{FileTypeExt, MetadataExt, PermissionsExt},
+            net::{UnixDatagram, UnixListener, UnixStream},
         },
     },
     path::{Path, PathBuf},
+    time::Duration,
 };
 
-use crate::places::Places;
+use super::Handed;
+use crate::{
+    places::Places,
+    start::{self, Asks, Start, Why},
+};
 
 const MAX_SOCKET_PATH: usize = 100;
+const OLD_SPEAKS_WITHIN: Duration = Duration::from_secs(5);
+
+pub type OldName = PathBuf;
+pub type Kept = Door;
+
+pub fn old_name(identity: &str) -> OldName {
+    PathBuf::from(format!("/tmp/{}_si.sock", identity.replace(['.', '-'], "_")))
+}
+
+fn listened_to(path: &Path) -> Result<bool> {
+    match UnixDatagram::unbound()?.connect(path) {
+        Ok(()) => Ok(true),
+        Err(error) if error.raw_os_error() == Some(libc::EPROTOTYPE) => Ok(true),
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+pub fn claim(name: &OldName) -> Result<Option<Kept>> {
+    claim_for(name, unsafe { libc::geteuid() })
+}
+
+fn claim_for(path: &Path, owner: u32) -> Result<Option<Door>> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.uid() != owner || !meta.file_type().is_socket() => return Err(ErrorKind::PermissionDenied.into()),
+        Ok(_) if listened_to(path)? => return Ok(None),
+        Ok(_) => remove_left_behind(path)?,
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    match Door::bind(path.to_path_buf()) {
+        Err(error) if error.kind() == ErrorKind::AddrInUse => Ok(None),
+        made => made.map(Some),
+    }
+}
+
+fn remove_left_behind(path: &Path) -> Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+fn asks_of_the_old(said: &str) -> Option<Asks> {
+    let (from, words) = said.split_once("\0\0")?;
+    match start::read(words.split('\0').skip(1).map(str::to_owned), Path::new(from)) {
+        Start::Main { why: Why::Asked, asks, .. } => Some(asks),
+        _ => None,
+    }
+}
+
+fn hear_one(caller: UnixStream) -> Option<Asks> {
+    drop(caller.set_read_timeout(Some(OLD_SPEAKS_WITHIN)));
+    let mut said = String::new();
+    caller.take(super::LONGEST).read_to_string(&mut said).ok()?;
+    asks_of_the_old(&said)
+}
+
+pub fn hear_the_old(mut door: Kept, handed: Handed) -> Result<()> {
+    std::thread::Builder::new().name("old-door".into()).spawn(move || {
+        loop {
+            match door.next() {
+                Ok(caller) => {
+                    if let Some(asks) = hear_one(caller) {
+                        handed(asks);
+                    }
+                }
+                Err(error) => {
+                    log::warn!("the old version cannot be answered: {error}");
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+            }
+        }
+    })?;
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "mac/old_tests.rs"]
+mod old_tests;
 
 pub struct Door {
     listener: UnixListener,
@@ -96,12 +181,12 @@ impl Door {
             if UnixStream::connect(&path).is_ok() {
                 return Err(Error::new(ErrorKind::AddrInUse, "the door is already open"));
             }
-            if let Err(error) = fs::remove_file(&path)
-                && error.kind() != ErrorKind::NotFound
-            {
-                return Err(error);
-            }
+            remove_left_behind(&path)?;
         }
+        Self::bind(path)
+    }
+
+    fn bind(path: PathBuf) -> Result<Self> {
         let listener = UnixListener::bind(&path)?;
         fs::set_permissions(&path, Permissions::from_mode(0o600))?;
         let id = file_id(&path);
@@ -140,7 +225,7 @@ pub fn call(places: &Places) -> Result<UnixStream> {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Read, Write};
+    use std::io::Write;
 
     use super::*;
 

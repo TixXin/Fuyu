@@ -1,14 +1,15 @@
 use std::{
     fs::{File, OpenOptions},
     io::{Error, Result},
-    os::windows::{fs::OpenOptionsExt, io::{AsRawHandle, FromRawHandle}},
+    os::windows::{fs::OpenOptionsExt, io::{AsRawHandle, FromRawHandle, OwnedHandle}},
 };
 
 use windows::{
     Win32::{
-        Foundation::{ERROR_NO_DATA, ERROR_PIPE_CONNECTED, HANDLE},
+        Foundation::{ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_NO_DATA, ERROR_PIPE_CONNECTED, GetLastError, HANDLE},
         Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND, SECURITY_IDENTIFICATION},
         System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT},
+        System::Threading::CreateMutexW,
         UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow},
     },
     core::{HRESULT, HSTRING},
@@ -17,6 +18,24 @@ use windows::{
 use crate::places::Places;
 
 const ROOM: u32 = 64 * 1024;
+
+pub type OldName = String;
+pub type Kept = OwnedHandle;
+
+pub fn old_name(identity: &str) -> OldName {
+    format!("{identity}-sim")
+}
+
+pub fn claim(name: &OldName) -> Result<Option<Kept>> {
+    let made = match unsafe { CreateMutexW(None, false, &HSTRING::from(name.as_str())) } {
+        Ok(made) => made,
+        Err(error) if error.code() == HRESULT::from_win32(ERROR_ACCESS_DENIED.0) => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    let was_there = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
+    let kept = unsafe { OwnedHandle::from_raw_handle(made.0) };
+    Ok((!was_there).then_some(kept))
+}
 
 pub struct Door {
     name: HSTRING,

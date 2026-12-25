@@ -12,8 +12,12 @@ use crate::{goodbye::Step, places::Places, start::Asks};
 #[cfg_attr(target_os = "macos", path = "line/mac.rs")]
 mod line;
 
+#[cfg(target_os = "macos")]
+pub use line::hear_the_old;
+
 const LONGEST: u64 = 256 * 1024;
 const PAUSE: Duration = Duration::from_millis(50);
+const OLD_IDENTITY: &str = "com.tixxin.fuyu";
 
 pub type Handed = Arc<dyn Fn(Asks) + Send + Sync>;
 
@@ -49,6 +53,30 @@ pub fn take_turn(places: &Places, asks: Option<&Asks>, patience: Duration) -> io
             return Ok(Turn::Taken);
         }
         std::thread::sleep(PAUSE);
+    }
+}
+
+pub enum Old {
+    Gone(Option<line::Kept>),
+    StillOpen,
+}
+
+pub fn old_name(identity: &str) -> Option<line::OldName> {
+    (identity == OLD_IDENTITY).then(|| line::old_name(identity))
+}
+
+pub fn wait_out_the_old(name: &line::OldName, patience: Duration) -> Old {
+    let begun = Instant::now();
+    loop {
+        match line::claim(name) {
+            Ok(Some(kept)) => return Old::Gone(Some(kept)),
+            Ok(None) if begun.elapsed() >= patience => return Old::StillOpen,
+            Ok(None) => std::thread::sleep(PAUSE),
+            Err(error) => {
+                log::warn!("an old version started later will not be kept out: {error}");
+                return Old::Gone(None);
+            }
+        }
     }
 }
 

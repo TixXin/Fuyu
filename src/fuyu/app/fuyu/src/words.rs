@@ -58,6 +58,7 @@ words! {
     DevHint: "Fuyu 开发版", "Fuyu Dev";
     KeepsCrashing: "浮屿连着崩了好几次，先不自动打开了。\n\n要用安全模式再打开一次吗？", "Fuyu crashed several times in a row, so it stopped reopening itself.\n\nOpen it once more in safe mode?";
     Stuck: "浮屿已经开着，但没有回应。它可能是用管理员身份打开的，也可能正在退出，等一会儿再试。", "Fuyu is already open but does not answer. It may be running as administrator, or it may be closing. Try again in a moment.";
+    OldStillOpen: "旧版浮屿还开着。请从菜单栏或托盘图标里退出它，再打开浮屿。", "The old Fuyu is still open. Quit it from its menu bar or tray icon, then open Fuyu again.";
     NoFolder: "找不到放数据的文件夹，浮屿打不开。", "Fuyu cannot open because there is no folder for its data.";
     Reopened: "浮屿刚才崩了，已经重新打开", "Fuyu crashed and has reopened";
     Later: "5 分钟后再提醒", "Remind me in 5 minutes";
