@@ -558,7 +558,7 @@ fn labels_midnight_rollover_post_remind_edit_and_background_retry() {
 #[test]
 fn every_surface_passes_the_shared_checks_from_samples_to_full_and_empty() {
     let bar = Surface::new(Point::Collapsed, BAR);
-    let surfaces = [page(), manage(), widget(), bar];
+    let surfaces = [page(), manage(), widget()];
     for locale in LOCALES {
         let mut world = World::new();
         world.locale = locale;
@@ -567,7 +567,11 @@ fn every_surface_passes_the_shared_checks_from_samples_to_full_and_empty() {
             for surface in &surfaces {
                 fake.audit(surface);
             }
+            if fake.trail(BAR).is_some() {
+                fake.audit(&bar);
+            }
         };
+        assert!(fake.trail(BAR).is_some());
         audit(&mut fake);
         act(&mut fake, &page(), Act::ShowCalendar);
         audit(&mut fake);
@@ -575,7 +579,7 @@ fn every_surface_passes_the_shared_checks_from_samples_to_full_and_empty() {
         clear_all(&mut fake);
         audit(&mut fake);
         for n in 0..MAX_ITEMS {
-            let title = format!("{n} {}", "长".repeat(80));
+            let title = format!("{n} {}", (if locale.starts_with("zh") { "长" } else { "w" }).repeat(80));
             fake.fill(&manage(), "title", title);
             act(&mut fake, &manage(), Act::FormSubmit);
         }

@@ -279,7 +279,7 @@ fn book_crud_limits_invariants_and_sample_protection() {
     assert_eq!(book.items[1].repeat_rule, None);
     assert!(book.items[1].repeat);
 
-    assert!(!book.restore_sample(true, "2026-12-23"));
+    assert!(!book.restore_sample(true, "2026-12-23", ["a".into(), "b".into(), "c".into()]));
     assert_eq!(book.items.len(), 2);
 
     assert!(book.toggle_pin(&lunar_item));
