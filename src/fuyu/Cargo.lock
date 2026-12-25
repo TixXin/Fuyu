@@ -1184,6 +1184,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ssh-hosts"
+version = "0.1.0"
+dependencies = [
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-input",
+ "fuyu-system-legacy",
+ "fuyu-system-machine",
+ "fuyu-system-net",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "stock"
 version = "0.1.0"
 dependencies = [
