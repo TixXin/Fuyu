@@ -11,6 +11,7 @@ export const FINISHING = {
 const UNNAMED = "-";
 
 export function finishProblem({ sign, notarize }, env = process.env) {
+  if (sign !== undefined && !sign.trim()) return `--sign is empty: name a certificate, or give ${UNNAMED} to sign without one`;
   if (!notarize) return null;
   return sign && sign !== UNNAMED ? notaryProblem(env) : "--notarize needs --sign: Apple only notarizes what is signed with a Developer ID";
 }

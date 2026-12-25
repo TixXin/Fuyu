@@ -158,6 +158,7 @@ test("nothing is signed, sent to Apple or put on a disk image unless asked", () 
   assert.match(finishProblem({ ...NOTHING, notarize: true }, KEY), /needs --sign/);
   assert.match(finishProblem({ ...NOTHING, sign: "X", notarize: true }, {}), /APPLE_API_KEY/);
   assert.equal(finishProblem({ ...NOTHING, sign: "X", notarize: true }, KEY), null);
+  for (const sign of ["", " "]) assert.match(finishProblem({ ...NOTHING, sign }, {}), /--sign is empty/);
 });
 
 test("signing without a certificate asks Apple for nothing", () => {

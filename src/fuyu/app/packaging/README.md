@@ -61,7 +61,7 @@ FUYU_HEAVY_REMOTE=off pnpm heavy -- node src/fuyu/app/packaging/mac/build.mjs
 
 | 参数 | 做什么 | 要什么 |
 |---|---|---|
-| `--sign "<证书名>"` | 从里到外签：部件、命令行、整个应用（带加固运行时和 `mac/identity.mjs` 里的权限），再验一遍 | 钥匙串里有 Developer ID Application 证书；第一次用会弹钥匙串框 |
+| `--sign "<证书名>"` | 从里到外签：部件、命令行、整个应用（带加固运行时和 `mac/identity.mjs` 里的权限），再验一遍；给空的会报错，不会当成没要签名 | 钥匙串里有 Developer ID Application 证书；第一次用会弹钥匙串框 |
 | `--notarize` | 压成 zip 送苹果，过了把凭证钉在应用上；有映像就再送一次映像 | 先有 `--sign`；环境变量 `APPLE_API_KEY_PATH`、`APPLE_API_KEY`、`APPLE_API_ISSUER`，要联网，一次几分钟到几十分钟 |
 | `--dmg` | `hdiutil` 做一个 `.dmg`，里面是应用和「应用程序」的替身 | 做的时候会挂一下磁盘，最好没人在用这台 Mac |
 
