@@ -736,3 +736,26 @@ fn copying_from_the_popup_closes_it_and_from_the_page_does_not() {
     fake.act(&popup(), fuyu_plugin::api::UserAct { action, ..Default::default() });
     assert_eq!(island.closed(), ["popup"]);
 }
+
+#[test]
+fn a_copy_is_named_after_its_program_not_its_file_or_identifier() {
+    let mut world = World::new();
+    let mut fake = world.fake().start();
+    for (text, name, path) in [
+        ("from-mac", "com.apple.Safari", "/Applications/Safari.app"),
+        ("from-windows", "Chrome.EXE", "C:/Program Files/Google/Chrome.EXE"),
+        ("from-nowhere", "com.example.unknown", ""),
+    ] {
+        let program = Program { name: name.to_owned(), path: path.to_owned(), guessed: false };
+        world.copy(&mut fake, Change { program: Some(program), ..text_change(text) });
+    }
+    let texts = fake.row_texts(&page(), LIST, 0, 60);
+    for shown in ["Safari", "Chrome", "com.example.unknown"] {
+        assert!(texts.iter().any(|text| text == shown), "{shown}: {texts:?}");
+    }
+    assert!(texts.iter().all(|text| text != "com.apple.Safari" && text != "Chrome.EXE"));
+    for (typed, found) in [("/app:safari", "from-mac"), ("/app:chrome", "from-windows"), ("/app:unknown", "from-nowhere")] {
+        fake.type_into(&page(), "search", typed);
+        assert_eq!(titles(&mut fake), [found]);
+    }
+}

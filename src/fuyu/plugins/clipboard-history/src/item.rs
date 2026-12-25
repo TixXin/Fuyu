@@ -97,6 +97,15 @@ pub fn file_name(path: &str) -> &str {
     trimmed.rsplit(['/', '\\']).next().unwrap_or(trimmed)
 }
 
+pub fn program_name(path: &str) -> &str {
+    let name = file_name(path);
+    let at = name.len().saturating_sub(4);
+    match name.get(at..) {
+        Some(end) if at > 0 && [".app", ".exe"].iter().any(|one| end.eq_ignore_ascii_case(one)) => &name[..at],
+        _ => name,
+    }
+}
+
 pub fn files_preview(paths: &[String]) -> String {
     let first = paths.first().map(|path| file_name(path)).unwrap_or_default();
     match paths.len() {

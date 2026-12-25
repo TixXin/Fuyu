@@ -307,7 +307,10 @@ impl History {
             let source = if change.remote {
                 Some(Source { path: OTHER_DEVICE.to_owned(), name: cx.t("source.otherDevice").to_owned() })
             } else {
-                change.program.clone().map(|program| Source { path: program.path, name: program.name })
+                change.program.clone().map(|program| {
+                    let name = Some(item::program_name(&program.path)).filter(|name| !name.is_empty());
+                    Source { name: name.map_or(program.name, str::to_owned), path: program.path }
+                })
             };
             let (seq, remote) = (change.seq, change.remote);
             let from = intake::Services {
