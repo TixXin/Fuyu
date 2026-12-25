@@ -24,7 +24,7 @@ fn an_approval_shows_the_command_and_allow_goes_back() {
 #[test]
 fn a_new_file_is_shown_whole_and_deny_goes_back() {
     let mut world = World::new(None);
-    world.ask("1", request("Create", json!({ "file_path": "a.rs", "content": "fn main() {}" })));
+    world.ask("1", request("Write", json!({ "file_path": "a.rs", "content": "fn main() {}" })));
     assert!(world.shows("fn main() {}"), "{:?}", world.texts());
     world.click("拒绝");
     assert_eq!(world.relay.answered()[0].reply, Reply::Deny(None));

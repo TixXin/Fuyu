@@ -12,7 +12,7 @@ use fuyu_system_data::fs::Fs;
 use fuyu_system_relay::Relay;
 use serde_json::{Value, json};
 
-const GATED: &str = "^(Bash|Execute|RunCommand|Edit|Write|MultiEdit|Create|ApplyPatch)$";
+const GATED: &str = "^(Bash|Execute|RunCommand|Edit|Write|MultiEdit)$";
 const TOLD: &str = "permission_prompt|idle_prompt|elicitation_dialog";
 
 const fn status(event: &'static str, matcher: &'static str, seconds: u32) -> Hook {

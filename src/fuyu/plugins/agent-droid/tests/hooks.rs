@@ -22,7 +22,8 @@ fn installing_adds_every_hook_and_removing_gives_the_file_back_byte_for_byte() {
         assert_eq!(world.commands(CONFIG, event).last().map(String::as_str), Some(COMMAND), "{event}");
     }
     assert_eq!(world.commands(CONFIG, "PreToolUse"), [COMMAND, APPROVAL]);
-    assert!(world.file().contains("Execute") && world.file().contains("idle_prompt"), "{}", world.file());
+    assert!(world.file().contains("^(Bash|Execute|RunCommand|Edit|Write|MultiEdit)$"), "{}", world.file());
+    assert!(world.file().contains("idle_prompt"), "{}", world.file());
     world.twice("移除钩子");
     assert_eq!(world.file(), MINE);
 }
