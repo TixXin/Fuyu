@@ -34,6 +34,13 @@ fn a_late_system_report_does_not_pull_a_dragged_slider_back() {
     assert!(volume.held(60_299));
     assert!(!volume.held(60_300));
 
+    let mut brightness = Hold::new(levels::BRIGHTNESS_SETTLE_MS);
+    brightness.drag(true, 1_000);
+    assert!(brightness.held(60_000));
+    brightness.drag(false, 60_000);
+    assert!(brightness.held(60_799));
+    assert!(!brightness.held(60_800));
+
     let current = Levels {
         volume: Some(70),
         muted: false,

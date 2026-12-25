@@ -221,7 +221,7 @@ impl Indicators {
             cx.hide_banner(LEVELS);
         }
 
-        let hide: bool = cx.setting("hideNativeOsd");
+        let hide = levels::hides_native_osd(popup && cx.setting::<bool>("hideNativeOsd"), cx.system() == "macos", false);
         if hide != self.osd_hidden {
             self.osd_hidden = hide;
             let service = cx.service::<ShellIntegrationV1>();
@@ -233,7 +233,7 @@ impl Indicators {
             self.caps_on = false;
             cx.hide_banner(CAPS_BANNER);
         }
-        let num = caps && cx.setting("numLock");
+        let num = caps && cx.setting("numLock") && cx.system() != "macos";
         follow(&mut self.num_watch, num, cx, |cx| cx.watch(DeviceV1::num_lock(), (), Act::Num));
         self.show_badge(cx);
         self.follow_focus(cx);
@@ -260,6 +260,9 @@ impl Indicators {
     fn brightness(&mut self, state: BrightnessState, cx: &mut Cx<Act>) {
         self.problem = state.problem.unwrap_or_default();
         let Some(now) = state.now else {
+            self.levels.brightness = None;
+            self.brightness_seen = None;
+            self.brightness_settable = false;
             return;
         };
         self.brightness_settable = now.settable;
@@ -342,7 +345,7 @@ impl Indicators {
     }
 
     fn num(&mut self, state: LockState, cx: &mut Cx<Act>) {
-        if state.cause == Some(Cause::Key) && caps::flashes_num_lock(state.on, Source::Key, config(cx), false) {
+        if state.cause == Some(Cause::Key) && caps::flashes_num_lock(state.on, Source::Key, config(cx), cx.system() == "macos") {
             let key = if state.on { "num.on" } else { "num.off" };
             let banner = view::lock_banner("hash", cx.t(key), caps::alert_ms(state.on));
             cx.banner(CAPS_BANNER, &banner);
