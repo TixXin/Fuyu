@@ -71,6 +71,75 @@ fn search_appends_login_and_usual_folders_without_duplicates() {
 }
 
 #[test]
+fn search_includes_home_tool_folders_without_login_env() {
+    let composed = compose_path(
+        OsStr::new("/usr/bin:/bin"),
+        None,
+        Some(Path::new("/Users/me")),
+    );
+    let dirs: Vec<_> = std::env::split_paths(&composed).collect();
+    assert_eq!(
+        dirs,
+        [
+            PathBuf::from("/usr/bin"),
+            PathBuf::from("/bin"),
+            PathBuf::from("/Users/me/.local/bin"),
+            PathBuf::from("/opt/homebrew/bin"),
+            PathBuf::from("/usr/local/bin"),
+            PathBuf::from("/Users/me/.npm-global/bin"),
+            PathBuf::from("/Users/me/.bun/bin"),
+        ]
+    );
+    let with_login = compose_path(
+        OsStr::new("/usr/bin"),
+        Some("/custom/bin:/Users/me/.local/bin"),
+        Some(Path::new("/Users/me")),
+    );
+    let dirs: Vec<_> = std::env::split_paths(&with_login).collect();
+    assert_eq!(
+        dirs,
+        [
+            PathBuf::from("/usr/bin"),
+            PathBuf::from("/custom/bin"),
+            PathBuf::from("/Users/me/.local/bin"),
+            PathBuf::from("/opt/homebrew/bin"),
+            PathBuf::from("/usr/local/bin"),
+            PathBuf::from("/Users/me/.npm-global/bin"),
+            PathBuf::from("/Users/me/.bun/bin"),
+        ]
+    );
+    let relative = compose_path(OsStr::new("/usr/bin"), None, Some(Path::new("relative")));
+    let dirs: Vec<_> = std::env::split_paths(&relative).collect();
+    assert_eq!(
+        dirs,
+        [
+            PathBuf::from("/usr/bin"),
+            PathBuf::from("/opt/homebrew/bin"),
+            PathBuf::from("/usr/local/bin"),
+        ]
+    );
+    if let Some(home) = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+    {
+        let combined = search(None, None);
+        let dirs: Vec<_> = std::env::split_paths(&combined.path).collect();
+        for expected in [
+            home.join(".local/bin"),
+            home.join(".npm-global/bin"),
+            home.join(".bun/bin"),
+        ] {
+            assert!(
+                dirs.contains(&expected),
+                "missing {} in {:?}",
+                expected.display(),
+                dirs
+            );
+        }
+    }
+}
+
+#[test]
 fn alive_detects_a_zombie_exit_with_its_code() {
     let mut child = Command::new("/bin/sh")
         .args(["-c", "sleep 0.1; exit 9"])

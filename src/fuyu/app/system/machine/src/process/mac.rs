@@ -1,8 +1,8 @@
 use std::{
     collections::BTreeMap,
-    ffi::{CStr, OsStr, c_int, c_void},
+    ffi::{CStr, OsStr, OsString, c_int, c_void},
     os::unix::process::CommandExt,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{Mutex, PoisonError, atomic::AtomicBool},
 };
@@ -406,19 +406,37 @@ pub(super) fn decode(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
+fn fallback_folders(home: Option<&Path>) -> Vec<PathBuf> {
+    let home = home.filter(|path| path.is_absolute());
+    let mut folders = Vec::new();
+    if let Some(home) = home {
+        folders.push(home.join(".local/bin"));
+    }
+    folders.extend(USUAL_FOLDERS.iter().map(PathBuf::from));
+    if let Some(home) = home {
+        folders.push(home.join(".npm-global/bin"));
+        folders.push(home.join(".bun/bin"));
+    }
+    folders
+}
+
+fn compose_path(own: &OsStr, login: Option<&str>, home: Option<&Path>) -> OsString {
+    let mut folders: Vec<PathBuf> = std::env::split_paths(own).collect();
+    let login = login.map(|path| std::env::split_paths(path).collect::<Vec<_>>());
+    for folder in login.into_iter().flatten().chain(fallback_folders(home)) {
+        if !folders.contains(&folder) {
+            folders.push(folder);
+        }
+    }
+    std::env::join_paths(folders).unwrap_or_else(|_| own.to_owned())
+}
+
 pub(super) fn search(path: Option<&str>, login: Option<&String>) -> Search {
     let own = std::env::var_os("PATH").unwrap_or_default();
     let path = path.map_or_else(
         || {
-            let mut folders: Vec<_> = std::env::split_paths(&own).collect();
-            let login = login.map(|path| std::env::split_paths(path).collect::<Vec<_>>());
-            let usual = USUAL_FOLDERS.map(Into::into).to_vec();
-            for folder in login.into_iter().flatten().chain(usual) {
-                if !folders.contains(&folder) {
-                    folders.push(folder);
-                }
-            }
-            std::env::join_paths(folders).unwrap_or_else(|_| own.clone())
+            let home = std::env::var_os("HOME").map(PathBuf::from);
+            compose_path(&own, login.map(String::as_str), home.as_deref())
         },
         |path| OsStr::new(path).to_owned(),
     );
