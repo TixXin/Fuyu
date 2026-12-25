@@ -74,7 +74,9 @@ const PLAN_SECRETS: [Named<'static>; 2] = [Named::same("glm"), Named::same("kimi
 
 const RELAY_SECRETS: [Named<'static>; 3] = [Named::same("openrouter"), Named::same("newapi"), Named::same("sub2api")];
 
-const ADOPTABLE: [Adoptable; 7] = [
+const BARK_SECRETS: [Named<'static>; 1] = [Named::same("device-key")];
+
+const ADOPTABLE: [Adoptable; 8] = [
     Adoptable { plugin: "@fuyu/actions", service: "plugin.actions", source: Source::Indexed("actions") },
     Adoptable { plugin: "@fuyu/calendar", service: "calendar", source: Source::Listed("calendar-sources.json") },
     Adoptable { plugin: "@fuyu/ai-services", service: "translation", source: Source::Fixed(&AI_SECRETS) },
@@ -82,6 +84,7 @@ const ADOPTABLE: [Adoptable; 7] = [
     Adoptable { plugin: "@fuyu/agent-usage", service: "plan-usage", source: Source::Fixed(&PLAN_SECRETS) },
     Adoptable { plugin: "@fuyu/agent-usage", service: "relay-balance", source: Source::Fixed(&RELAY_SECRETS) },
     Adoptable { plugin: "@fuyu/mail", service: "qq-mail", source: Source::Mailboxes("fuyu-qq-mail-settings") },
+    Adoptable { plugin: "@fuyu/push", service: "bark", source: Source::Fixed(&BARK_SECRETS) },
 ];
 
 pub struct Keys {

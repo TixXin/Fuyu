@@ -23,6 +23,7 @@ const CALENDAR: &str = "@fuyu/calendar";
 const AI_SERVICES: &str = "@fuyu/ai-services";
 const LYRICS: &str = "@fuyu/lyrics";
 const USAGE: &str = "@fuyu/agent-usage";
+const PUSH: &str = "@fuyu/push";
 
 struct NeverUp;
 
@@ -447,8 +448,15 @@ async fn fixed_secrets_belong_only_to_their_own_plugin_and_rename_where_needed()
     assert!(new.get(LYRICS, None, "media-user-token").is_err());
     assert_eq!(new.list(LYRICS, None).unwrap(), ["apple-music-token"]);
 
+    assert!(new.list(PUSH, None).unwrap().is_empty());
+    assert_eq!(legacy.adopt_secrets(caller(PUSH), ()).await.unwrap(), ["device-key"]);
+    assert_eq!(new.get(PUSH, None, "device-key").unwrap(), "FAKE-SECRET-BARK");
+    let push_trail: Vec<String> = kernel.trail().of(PUSH).into_iter().map(|trace| trace.what).collect();
+    assert_eq!(push_trail, [format!("{bark}/device-key")]);
+
     assert!(legacy.adopt_secrets(caller(AI_SERVICES), ()).await.unwrap().is_empty());
     assert!(legacy.adopt_secrets(caller(LYRICS), ()).await.unwrap().is_empty());
+    assert!(legacy.adopt_secrets(caller(PUSH), ()).await.unwrap().is_empty());
     assert_eq!(old.entries().len(), before_count);
 
     let secrets_markers = [

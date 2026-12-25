@@ -15,7 +15,7 @@ const OLD_SERVICES: [&str; 10] = [
     "translation",
 ];
 const OLD_PLUGINS_WITH_SECRETS: [&str; 1] = ["actions"];
-const NOT_YET: [&str; 4] = ["bark", "mcp", "network-proxy", "sync"];
+const NOT_YET: [&str; 3] = ["mcp", "network-proxy", "sync"];
 
 #[test]
 fn every_old_secret_store_is_carried_or_listed_as_waiting() {
