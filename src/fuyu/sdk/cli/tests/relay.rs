@@ -92,13 +92,17 @@ fn a_report_tells_where_the_agent_runs() {
         "WEZTERM_EXECUTABLE",
         "WEZTERM_PANE",
         "CODEX_HOME",
+        "KIMI_CODE_HOME",
+        "FACTORY_HOME",
+        "QODERCN_CONFIG_DIR",
     ];
     let mut env: Vec<(&str, &str)> = kept.iter().map(|name| (*name, "set")).collect();
     env.push(("FUYU_TEST_NOT_KEPT", "secret"));
+    env.push(("KIMI_API_KEY", "secret"));
     let child = relay_in(&home.0, &["approval", "codex"], "{}", &env);
     let Event::Card(card) = events.recv_timeout(SOON).unwrap() else { panic!("no card") };
     assert!(kept.iter().all(|name| card.request.env.get(*name).map(String::as_str) == Some("set")), "{:?}", card.request.env);
-    assert!(!card.request.env.contains_key("FUYU_TEST_NOT_KEPT"));
+    assert!(!card.request.env.values().any(|value| value == "secret"), "{:?}", card.request.env.keys());
     let nearest = card.request.ancestors.first().unwrap();
     assert!(nearest.pid == std::process::id() && !nearest.name.is_empty(), "{nearest:?}");
     desk.decide(&card.request.id, &card.digest, Decision::HandBack).unwrap();

@@ -11,7 +11,7 @@ use fuyu_relay::{
 
 use crate::statusline;
 
-const KEPT: [&str; 13] = [
+const KEPT: [&str; 11] = [
     "CURSOR_VERSION",
     "ORCA_AGENT_SESSION_ID",
     "ORCA_PANE_KEY",
@@ -23,8 +23,25 @@ const KEPT: [&str; 13] = [
     "WEZTERM_EXECUTABLE",
     "WEZTERM_PANE",
     "CLAUDE_PROJECT_DIR",
+];
+const FOLDERS: [&str; 17] = [
     "CLAUDE_CONFIG_DIR",
     "CODEX_HOME",
+    "XDG_CONFIG_HOME",
+    "WORKBUDDY_CONFIG_DIR",
+    "DSH_HOME",
+    "DSH_DESKTOP_NEXT_HOME",
+    "KIMI_CODE_HOME",
+    "COPILOT_HOME",
+    "FACTORY_HOME",
+    "PI_CODING_AGENT_DIR",
+    "HERMES_HOME",
+    "QODER_CONFIG_DIR",
+    "QODERCN_CONFIG_DIR",
+    "CODEBUDDY_CONFIG_DIR",
+    "QWEN_HOME",
+    "MIMOCODE_HOME",
+    "GROK_HOME",
 ];
 const LIMIT: Duration = Duration::from_secs(8);
 const ANSWER_LIMIT: Duration = Duration::from_secs(145);
@@ -85,7 +102,7 @@ fn hook(channel: &str, rest: &[String], wait: bool, fallback: Option<&'static [u
 
 pub fn request(channel: &str, args: &[String], wait: bool, body: Vec<u8>) -> Option<Request> {
     let env: BTreeMap<String, String> =
-        KEPT.iter().filter_map(|name| Some(((*name).to_owned(), std::env::var(name).ok()?))).collect();
+        KEPT.iter().chain(&FOLDERS).filter_map(|name| Some(((*name).to_owned(), std::env::var(name).ok()?))).collect();
     let cwd = std::env::current_dir().ok().map(|dir| dir.to_string_lossy().into_owned()).unwrap_or_default();
     Some(Request {
         version: VERSION,
@@ -127,4 +144,20 @@ fn set(name: &str) -> bool {
 
 fn switched_off() -> bool {
     std::env::var("FUYU_AGENT_STATUS").is_ok_and(|value| value.eq_ignore_ascii_case("off"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_kept_names_places_and_nothing_that_sounds_secret() {
+        for name in FOLDERS {
+            assert!(name.ends_with("_HOME") || name.ends_with("_DIR"), "{name}");
+        }
+        let secret = ["KEY", "TOKEN", "SECRET", "PASS", "PASSWORD", "AUTH", "CREDENTIALS", "COOKIE"];
+        for name in KEPT.iter().chain(&FOLDERS).filter(|name| **name != "ORCA_PANE_KEY") {
+            assert!(!name.split('_').any(|word| secret.contains(&word)), "{name}");
+        }
+    }
 }
