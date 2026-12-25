@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use app_kernel::Preferences;
-use app_kit::{Lang, Tone, form::Control, form::Field};
+use app_kit::{Lang, Spec, Theme, Tone, form::Control, form::Field, install};
 use fuyu_system_desktop::permission::{
     ACCESSIBILITY, AUTOMATION, KEYCHAIN, NAMES, PASTEBOARD, SCREEN_RECORDING, State,
 };
@@ -204,6 +204,28 @@ fn coming_back_from_the_system_settings_shows_the_new_state(cx: &mut TestAppCont
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     assert!(!has(cx, OPEN) && has(cx, "Allowed"));
+}
+
+#[gpui::test]
+fn the_open_page_speaks_the_language_that_was_just_chosen(cx: &mut TestAppContext) {
+    let granted = [
+        (ACCESSIBILITY, State::Granted),
+        (SCREEN_RECORDING, State::Missing),
+    ];
+    let (told, _, cx) = show_with(cx, with(&granted), Target::Page(PERMISSIONS), 980.0);
+    assert!(has(cx, OPEN) && has(cx, "Allowed"));
+    let spec = Spec {
+        lang: Lang::Zh,
+        ..Spec::default()
+    };
+    cx.update(|window, cx| {
+        install(Theme::new(&spec), cx);
+        window.refresh();
+    });
+    cx.run_until_parked();
+    assert!(has(cx, "系统权限") && has(cx, "已允许") && !has(cx, OPEN) && !has(cx, "Allowed"));
+    press(cx, Role::Button, "去系统设置");
+    assert_eq!(told.take(), [Said::Permission(SCREEN_RECORDING.into())]);
 }
 
 #[gpui::test]
