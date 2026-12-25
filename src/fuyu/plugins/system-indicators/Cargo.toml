@@ -45,7 +45,7 @@ points = [
 settings = [
   { key = "levelPopup", kind = "toggle", title = { zh = "音量和亮度提示", en = "Volume and brightness cue" }, default = true },
   { key = "hideNativeOsd", kind = "toggle", title = { zh = "隐藏 Windows 自带的音量和亮度弹窗", en = "Hide the Windows volume and brightness overlay" }, default = false, systems = ["windows"], sync = "local" },
-  { key = "capsLock", kind = "toggle", title = { zh = "大写锁定提示", en = "Caps Lock cue" }, help = { zh = "按 Caps Lock 时，收起的岛显示现在是大写还是小写。Mac 上用它切换输入法时不提示", en = "Pressing Caps Lock shows on the closed island whether it is on. On a Mac, switching input sources with it shows nothing" }, default = false, sync = "local" },
+  { key = "capsLock", kind = "toggle", title = { zh = "大写锁定提示", en = "Caps Lock cue" }, help = { zh = "按 Caps Lock 时，收起的岛显示现在是大写还是小写。Mac 上用它切换输入法时不提示", en = "Pressing Caps Lock shows on the closed island whether it is on. On a Mac, switching input sources with it shows nothing" }, default = true, sync = "local" },
   { key = "mode", kind = "choice", title = { zh = "提示方式", en = "Show" }, options = [
     { value = "flash", zh = "只一闪", en = "Flash only" },
     { value = "badge", zh = "只角标", en = "Badge only" },

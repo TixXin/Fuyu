@@ -24,6 +24,7 @@ serde_json.workspace = true
 
 [package.metadata.fuyu]
 id = "@fuyu/off-work-countdown"
+off_at_first = true
 title = { zh = "下班倒计时", en = "Off-Work Countdown" }
 summary = { zh = "倒数午休、下班、周末节假日与发薪日，支持夜班、大小周、调休和今日已赚", en = "Counts down to lunch, clock-out, holidays and payday with overnight shifts, alternate weekends and daily earnings" }
 icon = "assets/icon.svg"

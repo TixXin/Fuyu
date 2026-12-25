@@ -35,7 +35,7 @@ fn a_plugin_made_of_several_stays_on_while_one_of_them_was_on() {
     let old = old("- id: system-levels\n  disabled: true\n- id: caps-lock\n  disabled: true\n- id: device-events\n  disabled: true\n");
     assert_eq!(old.wanted("@fuyu/system-indicators"), Some(true));
     assert_eq!(old.wanted("@fuyu/devices"), Some(true));
-    assert_eq!(old.settings("@fuyu/system-indicators").collect::<Vec<_>>(), [("levelPopup", false)]);
+    assert_eq!(old.settings("@fuyu/system-indicators").collect::<Vec<_>>(), [("levelPopup", false), ("capsLock", false)]);
     assert_eq!(old.settings("@fuyu/devices").collect::<Vec<_>>(), [("deviceAlerts", false)]);
     assert_eq!(old.settings("@fuyu/system-monitor").collect::<Vec<_>>(), [("showOnBar", false)]);
 }
@@ -64,12 +64,6 @@ fn reminders_to_rest_that_were_running_keep_the_plugin_on() {
 }
 
 #[test]
-fn a_part_that_is_off_at_first_is_turned_on_for_who_had_it() {
-    let old = old("[]\n");
-    assert_eq!(old.settings("@fuyu/system-indicators").collect::<Vec<_>>(), [("capsLock", true)]);
-}
-
-#[test]
 fn a_list_that_is_not_the_old_shape_is_not_guessed_at() {
     assert_eq!(parsed("[{ id: timer, disabled: true }]\n"), None);
     assert_eq!(parsed("plugins:\n  - id: timer\n"), None);
@@ -92,10 +86,11 @@ fn without_a_list_nothing_is_known() {
 fn the_plugins_that_are_off_at_first_say_so() {
     for manifest in [
         include_str!("../../../../plugins/agent-usage/Cargo.toml"),
-        include_str!("../../../../plugins/ask/Cargo.toml"),
         include_str!("../../../../plugins/center-pattern/Cargo.toml"),
+        include_str!("../../../../plugins/health-reminders/Cargo.toml"),
+        include_str!("../../../../plugins/off-work-countdown/Cargo.toml"),
         include_str!("../../../../plugins/ssh-hosts/Cargo.toml"),
-        include_str!("../../../../plugins/text-actions/Cargo.toml"),
+        include_str!("../../../../plugins/stock/Cargo.toml"),
     ] {
         assert!(manifest.lines().any(|line| line.trim() == "off_at_first = true"), "{manifest}");
     }

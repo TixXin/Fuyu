@@ -25,6 +25,7 @@ serde_json.workspace = true
 
 [package.metadata.fuyu]
 id = "@fuyu/health-reminders"
+off_at_first = true
 title = { zh = "健康提醒", en = "Health Reminders" }
 summary = { zh = "久坐起身、定时喝水、护眼休息与自定义休息提醒", en = "Stand-up, hydration, eye-care, and custom break reminders" }
 icon = "assets/icon.svg"

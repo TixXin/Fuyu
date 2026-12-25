@@ -26,6 +26,7 @@ fuyu-system-net.workspace = true
 
 [package.metadata.fuyu]
 id = "@fuyu/stock"
+off_at_first = true
 title = { zh = "自选股", en = "Stocks" }
 summary = { zh = "在岛上看自选股：A 股、港股、美股在收起条上轮流显示，点开看完整列表与分时走势", en = "Your watchlist on the island: A-share, Hong Kong and US quotes take turns on the bar, with intraday charts on the page" }
 icon = "assets/icon.svg"

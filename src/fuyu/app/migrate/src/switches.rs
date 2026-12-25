@@ -71,7 +71,7 @@ const SOURCES: [(&str, &[&str]); 50] = [
 
 const SETTINGS: [(&str, &str, &str, bool); 5] = [
     ("@fuyu/system-indicators", "levelPopup", "system-levels", true),
-    ("@fuyu/system-indicators", "capsLock", "caps-lock", false),
+    ("@fuyu/system-indicators", "capsLock", "caps-lock", true),
     ("@fuyu/system-indicators", "deviceUseIndicator", "device-use", true),
     ("@fuyu/devices", "deviceAlerts", "device-events", true),
     ("@fuyu/system-monitor", "showOnBar", "@fuyu/system-monitor", true),

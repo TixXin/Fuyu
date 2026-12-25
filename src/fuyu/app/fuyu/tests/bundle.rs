@@ -42,7 +42,7 @@ async fn whether_a_new_plugin_runs_is_decided_once_and_the_old_version_has_the_s
     let world = World::new();
     world.fakes.script("quiet", quiet);
     let (bundle, record) = (world.home.path().join("bundle"), world.home.path().join(bundled::RECORD));
-    let caps = "off_at_first = true\nsettings = [{ key = \"capsLock\", kind = \"toggle\", title = { zh = \"大写\", en = \"Caps\" }, default = false }]";
+    let bar = "off_at_first = true\nsettings = [{ key = \"showOnBar\", kind = \"toggle\", title = { zh = \"收起条\", en = \"Bar\" }, default = true }]";
     let ships = |plugins: &[(&str, &str, &str)]| {
         drop(std::fs::remove_dir_all(&bundle));
         std::fs::create_dir_all(&bundle).unwrap();
@@ -52,23 +52,23 @@ async fn whether_a_new_plugin_runs_is_decided_once_and_the_old_version_has_the_s
         }
     };
     let off = |id: &str| world.kernel.status(id) == Some(Status::Off { why: Some(Why::User) });
-    let caps_lock = |id: &str| world.kernel.settings(id).unwrap()["capsLock"].clone();
+    let on_bar = |id: &str| world.kernel.settings(id).unwrap()["showOnBar"].clone();
 
-    ships(&[("@fuyu/quiet-at-first", "1.0.0", caps), ("@fuyu/plain", "1.0.0", "")]);
+    ships(&[("@fuyu/quiet-at-first", "1.0.0", bar), ("@fuyu/plain", "1.0.0", "")]);
     bundled::install(&world.kernel, &bundle, &record, None).await;
     assert!(off("@fuyu/quiet-at-first") && !off("@fuyu/plain"));
 
     let old = Switches::default();
-    ships(&[("@fuyu/system-indicators", "1.0.0", caps), ("@fuyu/stock", "1.0.0", "")]);
+    ships(&[("@fuyu/system-monitor", "1.0.0", bar), ("@fuyu/stock", "1.0.0", "")]);
     bundled::install(&world.kernel, &bundle, &record, Some(&old)).await;
-    assert!(!off("@fuyu/system-indicators") && off("@fuyu/stock"));
-    assert_eq!(caps_lock("@fuyu/system-indicators"), true);
+    assert!(!off("@fuyu/system-monitor") && off("@fuyu/stock"));
+    assert_eq!(on_bar("@fuyu/system-monitor"), false);
 
     world.kernel.turn_on("@fuyu/stock").await.unwrap();
-    world.kernel.turn_off("@fuyu/system-indicators", Why::User).await.unwrap();
-    world.kernel.set("@fuyu/system-indicators", "capsLock", Some(false.into())).unwrap();
-    ships(&[("@fuyu/system-indicators", "1.1.0", caps), ("@fuyu/stock", "1.1.0", "")]);
+    world.kernel.turn_off("@fuyu/system-monitor", Why::User).await.unwrap();
+    world.kernel.set("@fuyu/system-monitor", "showOnBar", Some(true.into())).unwrap();
+    ships(&[("@fuyu/system-monitor", "1.1.0", bar), ("@fuyu/stock", "1.1.0", "")]);
     bundled::install(&world.kernel, &bundle, &record, Some(&old)).await;
-    assert!(off("@fuyu/system-indicators") && !off("@fuyu/stock"));
-    assert_eq!(caps_lock("@fuyu/system-indicators"), false);
+    assert!(off("@fuyu/system-monitor") && !off("@fuyu/stock"));
+    assert_eq!(on_bar("@fuyu/system-monitor"), true);
 }

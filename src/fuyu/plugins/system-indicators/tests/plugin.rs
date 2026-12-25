@@ -305,8 +305,9 @@ fn num_lock_defaults_off_and_only_flashes_on_windows() {
 }
 
 #[test]
-fn caps_lock_is_not_watched_until_it_is_turned_on_and_stops_when_turned_off() {
-    let mut fake = start();
+fn caps_lock_is_watched_from_the_start_and_only_while_it_is_on() {
+    assert_eq!(start().emit(DeviceV1::caps_lock(), &lock(true, Some(Cause::Key))), 1);
+    let mut fake = Fake::<Indicators>::new().manifest(CARGO).setting("capsLock", false).start();
     assert_eq!(fake.emit(DeviceV1::caps_lock(), &lock(true, Some(Cause::Key))), 0);
     fake.change_settings([("capsLock".to_owned(), true.into())].into());
     assert_eq!(fake.emit(DeviceV1::caps_lock(), &lock(true, Some(Cause::Key))), 1);
