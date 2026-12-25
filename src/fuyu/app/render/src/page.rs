@@ -114,13 +114,13 @@ impl Page {
         let Some(kept) = self.kept.lives.get(channel) else {
             return false;
         };
-        kept.update(cx, |kept, cx| {
-            if *kept != live {
+        if *kept.read(cx) != live {
+            kept.update(cx, |kept, cx| {
                 *kept = live;
                 cx.notify();
-            }
-        });
-        cx.notify();
+            });
+            cx.notify();
+        }
         true
     }
 
