@@ -12,7 +12,7 @@ const MOST: u64 = 1 << 20;
 
 fn inside(folder: &Path, path: &str) -> Option<PathBuf> {
     let relative = Path::new(path);
-    let plain = relative.components().all(|part| matches!(part, Component::Normal(_)));
+    let plain = !path.contains(":") && relative.components().all(|part| matches!(part, Component::Normal(_)));
     plain.then(|| folder.join(relative))
 }
 
