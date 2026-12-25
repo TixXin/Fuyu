@@ -174,22 +174,45 @@ fn device_change_selectors_include_default_alive_and_data_source() {
 fn validate_file_rejects_missing_directory_empty_and_oversized() {
     let dir = TestDir::new("mac-sound-validate");
     assert_eq!(
-        validate_file(&dir.path().join("missing.wav")).unwrap_err().code,
+        read_sound_bytes(&dir.path().join("missing.wav")).unwrap_err().code,
         Code::NotFound
     );
-    assert_eq!(validate_file(dir.path()).unwrap_err().code, Code::NotFound);
+    assert_eq!(read_sound_bytes(dir.path()).unwrap_err().code, Code::NotFound);
     let empty = dir.path().join("empty.wav");
     fs::write(&empty, []).expect("write");
-    assert_eq!(validate_file(&empty).unwrap_err().code, Code::Invalid);
+    assert_eq!(read_sound_bytes(&empty).unwrap_err().code, Code::Invalid);
     let small = dir.path().join("small.wav");
     fs::write(&small, [1, 2, 3, 4]).expect("write");
-    assert_eq!(validate_file(&small), Ok(()));
+    assert_eq!(read_sound_bytes(&small).expect("read"), [1, 2, 3, 4]);
     assert_eq!(check_size(0).unwrap_err().code, Code::Invalid);
     assert_eq!(check_size(MAX_SOUND_BYTES as u64), Ok(()));
     assert_eq!(
         check_size(MAX_SOUND_BYTES as u64 + 1).unwrap_err().code,
         Code::Invalid
     );
+    assert_eq!(check_decoded(0.0, 44_100.0, 2).unwrap_err().code, Code::Invalid);
+    assert_eq!(
+        check_decoded(f64::NAN, 44_100.0, 2).unwrap_err().code,
+        Code::Invalid
+    );
+    assert_eq!(check_decoded(1.0, 44_100.0, 2), Ok(()));
+    assert_eq!(
+        check_decoded(300.0, 44_100.0, 2).unwrap_err().code,
+        Code::Invalid
+    );
+}
+
+#[test]
+fn an_mp3_with_bytes_before_its_first_frame_is_still_read() {
+    let dir = TestDir::new("mac-sound-mp3");
+    let mut frame = vec![0xFF, 0xFB, 0x90, 0x64];
+    frame.resize(417, 0);
+    let mut bytes = b"junkjunkjunk".to_vec();
+    bytes.resize(2012, 0);
+    bytes.extend(frame.repeat(20));
+    let path = dir.path().join("junk.MP3");
+    fs::write(&path, bytes).expect("write");
+    assert_eq!(autoreleasepool(|_| load(&path).map(drop)), Ok(()));
 }
 
 #[test]

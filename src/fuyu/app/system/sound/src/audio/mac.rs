@@ -1,6 +1,7 @@
 use std::{
     ffi::c_void,
     fs,
+    io::Read,
     path::Path,
     ptr::NonNull,
     sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
@@ -28,7 +29,7 @@ use objc2_foundation::NSString;
 
 use super::{Device, Finished, Report};
 
-#[link(name = "AppKit", kind = "framework")]
+#[link(name = "AVFoundation", kind = "framework")]
 unsafe extern "C" {}
 
 const LEFT: u32 = 1;
@@ -496,41 +497,97 @@ fn check_size(size: u64) -> Result<()> {
     Ok(())
 }
 
-fn validate_file(path: &Path) -> Result<()> {
-    let metadata = fs::metadata(path)
+fn check_decoded(duration: f64, sample_rate: f64, channels: usize) -> Result<()> {
+    if !duration.is_finite() || duration <= 0.0 {
+        return Err(Error::invalid("the sound is empty"));
+    }
+    if sample_rate.is_finite() && sample_rate > 0.0 && channels > 0 {
+        let pcm_bytes = duration * sample_rate * (channels as f64) * 2.0;
+        if !pcm_bytes.is_finite() || pcm_bytes > MAX_SOUND_BYTES as f64 {
+            return Err(Error::invalid("the sound is too large"));
+        }
+    }
+    Ok(())
+}
+
+fn read_sound_bytes(path: &Path) -> Result<Vec<u8>> {
+    let file = fs::File::open(path)
+        .map_err(|_| Error::not_found("cannot read the sound file"))?;
+    let metadata = file
+        .metadata()
         .map_err(|_| Error::not_found("cannot read the sound file"))?;
     if !metadata.is_file() {
         return Err(Error::not_found("cannot read the sound file"));
     }
-    check_size(metadata.len())
+    check_size(metadata.len())?;
+    let mut bytes = Vec::with_capacity(metadata.len() as usize);
+    file.take(MAX_SOUND_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| Error::not_found("cannot read the sound file"))?;
+    check_size(bytes.len() as u64)?;
+    Ok(bytes)
 }
 
-struct Sound(Retained<AnyObject>);
+struct Sound(Option<Retained<AnyObject>>);
 
 unsafe impl Send for Sound {}
 
+fn type_hint(path: &Path) -> Option<Retained<NSString>> {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("mp3"))
+        .then(|| NSString::from_str("public.mp3"))
+}
+
+fn load(path: &Path) -> Result<Retained<AnyObject>> {
+    let bytes = read_sound_bytes(path)?;
+    let data_class =
+        AnyClass::get(c"NSData").ok_or_else(|| Error::unsupported("sounds are unavailable"))?;
+    let player_class = AnyClass::get(c"AVAudioPlayer")
+        .ok_or_else(|| Error::unsupported("sounds are unavailable"))?;
+    let data: Option<Retained<AnyObject>> = unsafe {
+        msg_send![
+            data_class,
+            dataWithBytes: bytes.as_ptr().cast::<c_void>(),
+            length: bytes.len()
+        ]
+    };
+    let data = data.ok_or_else(|| Error::failed("cannot allocate sound data"))?;
+    let hint = type_hint(path);
+    let player: Option<Retained<AnyObject>> = unsafe {
+        let empty: Allocated<AnyObject> = msg_send![player_class, alloc];
+        msg_send![
+            empty,
+            initWithData: &*data,
+            fileTypeHint: hint.as_deref(),
+            error: std::ptr::null_mut::<*mut AnyObject>()
+        ]
+    };
+    let player = player.ok_or_else(|| Error::invalid("cannot decode the sound"))?;
+    let duration: f64 = unsafe { msg_send![&*player, duration] };
+    let channels: usize = unsafe { msg_send![&*player, numberOfChannels] };
+    let format: Option<Retained<AnyObject>> = unsafe { msg_send![&*player, format] };
+    let sample_rate: f64 = format
+        .map(|format| unsafe { msg_send![&*format, sampleRate] })
+        .unwrap_or(0.0);
+    check_decoded(duration, sample_rate, channels)?;
+    Ok(player)
+}
+
 impl Sound {
     fn start(path: &Path, volume: f32, looping: bool) -> Result<Self> {
-        validate_file(path)?;
         let gain = if volume.is_finite() {
             volume.clamp(0.0, 1.0)
         } else {
             1.0
         };
         autoreleasepool(|_| {
-            let class = AnyClass::get(c"NSSound")
-                .ok_or_else(|| Error::unsupported("sounds are unavailable"))?;
-            let path = NSString::from_str(&path.to_string_lossy());
-            let sound: Option<Retained<AnyObject>> = unsafe {
-                let empty: Allocated<AnyObject> = msg_send![class, alloc];
-                msg_send![empty, initWithContentsOfFile: &*path, byReference: false]
-            };
-            let sound = sound.ok_or_else(|| Error::invalid("cannot decode the sound"))?;
-            let _: () = unsafe { msg_send![&*sound, setVolume: gain] };
-            let _: () = unsafe { msg_send![&*sound, setLoops: looping] };
-            let started: bool = unsafe { msg_send![&*sound, play] };
+            let player = load(path)?;
+            let loops: isize = if looping { -1 } else { 0 };
+            let _: () = unsafe { msg_send![&*player, setVolume: gain] };
+            let _: () = unsafe { msg_send![&*player, setNumberOfLoops: loops] };
+            let started: bool = unsafe { msg_send![&*player, play] };
             if started {
-                Ok(Self(sound))
+                Ok(Self(Some(player)))
             } else {
                 Err(Error::failed("the sound did not start"))
             }
@@ -538,12 +595,17 @@ impl Sound {
     }
 
     fn playing(&self) -> bool {
-        autoreleasepool(|_| unsafe { msg_send![&*self.0, isPlaying] })
+        self.0
+            .as_ref()
+            .is_some_and(|player| autoreleasepool(|_| unsafe { msg_send![&**player, isPlaying] }))
     }
 
-    fn stop(&self) {
+    fn stop(&mut self) {
         autoreleasepool(|_| {
-            let _: bool = unsafe { msg_send![&*self.0, stop] };
+            if let Some(player) = self.0.take() {
+                let _: () = unsafe { msg_send![&*player, stop] };
+                drop(player);
+            }
         });
     }
 }
@@ -631,7 +693,7 @@ impl Device for System {
         looping: bool,
         finished: Finished,
     ) -> Result<Subscription> {
-        let sound = Sound::start(path, volume, looping)?;
+        let mut sound = Sound::start(path, volume, looping)?;
         let (stop, stopped) = mpsc::channel::<()>();
         let thread = thread::Builder::new()
             .name("fuyu-sound".into())
@@ -639,7 +701,10 @@ impl Device for System {
                 loop {
                     match stopped.recv_timeout(PLAYING_CHECK) {
                         Err(RecvTimeoutError::Timeout) if sound.playing() => {}
-                        Err(RecvTimeoutError::Timeout) => break finished(),
+                        Err(RecvTimeoutError::Timeout) => {
+                            sound.stop();
+                            break finished();
+                        }
                         Ok(()) | Err(RecvTimeoutError::Disconnected) => break sound.stop(),
                     }
                 }
