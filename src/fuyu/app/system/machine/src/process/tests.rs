@@ -381,7 +381,11 @@ fn the_end_of_a_process_is_told_once_with_its_code() {
     assert!(heard.take().is_empty());
     child.stdin.take().unwrap().write_all(b"\n").unwrap();
     let told = until(|| Some(heard.take()).filter(|told| !told.is_empty())).expect("told");
-    let code = if cfg!(windows) { json!(7) } else { json!(null) };
+    let code = if cfg!(any(windows, target_os = "macos")) {
+        json!(7)
+    } else {
+        json!(null)
+    };
     assert_eq!(told, [json!({"pid": pid, "code": code})]);
     assert!(until(|| (!poller.is_running()).then_some(())).is_some());
     child.wait().unwrap();
