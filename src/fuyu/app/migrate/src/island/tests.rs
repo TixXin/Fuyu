@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::{Island, changed};
+use super::{Island, changed, language};
 
 #[test]
 fn settings_left_as_they_were_bring_nothing() {
@@ -51,4 +51,13 @@ fn the_system_accent_and_a_built_in_face_come_over() {
     assert_eq!(Value::Object(changed(&old, &Value::Null).look), json!({ "accent_from_system": true, "face": "serif" }));
     let old = json!({ "fontFamily": "custom", "customFontId": "abc123" });
     assert_eq!(Value::Object(changed(&old, &Value::Null).look), json!({ "custom_font": "abc123" }));
+}
+
+#[test]
+fn only_a_language_that_was_chosen_comes_over() {
+    assert_eq!(language(Some("zh-CN")), Some("chinese"));
+    assert_eq!(language(Some("en")), Some("english"));
+    for never_chosen in [None, Some(""), Some("zh"), Some("fr")] {
+        assert_eq!(language(never_chosen), None, "{never_chosen:?}");
+    }
 }

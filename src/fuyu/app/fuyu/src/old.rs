@@ -14,7 +14,7 @@ use app_system_machine::secrets::{RELEASE_SPACE, Secrets};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
-use crate::tastes::{ISLAND, LOOK};
+use crate::tastes::{ISLAND, LANGUAGE, LOOK};
 
 const OLD: &str = "FUYU_NEXT_OLD";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -143,7 +143,15 @@ fn fill<T: Default + PartialEq + Serialize + DeserializeOwned>(kept: &Preference
     Ok(())
 }
 
+fn keep_language(kept: &Preferences, old: Option<&str>) -> Result<(), String> {
+    match old {
+        Some(chosen) if kept.get::<Value>(LANGUAGE)?.is_none() => kept.set(LANGUAGE, &chosen),
+        _ => Ok(()),
+    }
+}
+
 fn keep_island(kept: &Preferences, old: &Island) -> Result<(), String> {
+    keep_language(kept, old.language)?;
     fill::<IslandSettings>(kept, ISLAND, &old.island)?;
     fill::<LookSettings>(kept, LOOK, &old.look)?;
     kept.set(ISLAND_SETTINGS, &true)
@@ -179,6 +187,7 @@ pub fn bring_island(kept: Preferences) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use app_shell_core::settings::Language;
 
     fn profile() -> tempfile::TempDir {
         let folder = tempfile::tempdir().unwrap();
@@ -248,7 +257,7 @@ mod tests {
         }"##).unwrap();
         old["gameDoNotDisturb"] = cfg!(target_os = "macos").into();
         let pages = serde_json::json!({ "order": ["music", "todo"], "hidden": ["timer"], "names": { "todo": "Today" }, "placement": { "music": "left" } });
-        let written = serde_json::json!({ "app": "fuyu", "version": 1, "keys": { "fuyu-settings": old.to_string(), "fuyu-island-pages": pages.to_string() } });
+        let written = serde_json::json!({ "app": "fuyu", "version": 1, "keys": { "fuyu-settings": old.to_string(), "fuyu-island-pages": pages.to_string(), "fuyu-locale": "en" } });
         std::fs::write(computer.path().join(".fuyu").join(settings::FILE), written.to_string()).unwrap();
         let read = |name: &str| (name == OLD).then(|| computer.path().as_os_str().to_owned());
         let old_install = install(false, read, None);
@@ -273,10 +282,23 @@ mod tests {
         let look: LookSettings = kept.get(LOOK).unwrap().unwrap();
         assert_eq!((look.accent, look.base, look.ink), (Some(0xff_8800), Some(0xff_ffff), Some(0x11_1111)));
         assert_eq!((look.font.as_deref(), look.font_scale), (Some("Inter"), 1.1));
+        assert_eq!(kept.get::<Language>(LANGUAGE), Ok(Some(Language::English)));
 
         kept.set(ISLAND, &IslandSettings::default()).unwrap();
         bring_from(&kept, &old_install);
         assert_eq!(kept.get::<IslandSettings>(ISLAND).unwrap().unwrap(), IslandSettings::default());
+    }
+
+    #[test]
+    fn the_language_chosen_here_stays_and_none_is_written_for_one_never_chosen() {
+        let folder = tempfile::tempdir().unwrap();
+        let (kept, _) = Preferences::open(folder.path().join("settings.json"));
+        keep_language(&kept, None).unwrap();
+        assert_eq!(kept.get::<Language>(LANGUAGE), Ok(None));
+        keep_language(&kept, Some("chinese")).unwrap();
+        assert_eq!(kept.get::<Language>(LANGUAGE), Ok(Some(Language::Chinese)));
+        keep_language(&kept, Some("english")).unwrap();
+        assert_eq!(kept.get::<Language>(LANGUAGE), Ok(Some(Language::Chinese)));
     }
 
     #[test]

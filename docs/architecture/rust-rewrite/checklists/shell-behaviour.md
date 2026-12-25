@@ -28,8 +28,8 @@ last_reviewed: 2026-12-24
 | 8. 贴边和全屏 | 18 | 0 | 4 | 2 | 1 | 1 | 0 | 26 |
 | 9. 多屏和位置 | 9 | 1 | 4 | 3 | 0 | 0 | 0 | 17 |
 | 10. 动效 | 7 | 1 | 1 | 1 | 1 | 1 | 0 | 12 |
-| 11. 无障碍和语言 | 5 | 1 | 0 | 2 | 2 | 2 | 0 | 12 |
-| **合计** | **104** | **11** | **29** | **21** | **8** | **18** | **0** | **191** |
+| 11. 无障碍和语言 | 6 | 1 | 0 | 1 | 2 | 2 | 0 | 12 |
+| **合计** | **105** | **11** | **29** | **20** | **8** | **18** | **0** | **191** |
 
 ## 1. 窗口、层级、入口
 
@@ -273,7 +273,7 @@ last_reviewed: 2026-12-24
 | K7 | 确认框焦点在「取消」；关掉大图焦点回去；岛上字色按底色取黑白。§11 | 不归岛 | 归 `src/fuyu/app/kit/` 和外观主题 |
 | K8 | 界面文字都有中英两份。§12 | 已一样 | `ui/words.rs`、`main/words.rs` 的 `words!` 缺一种编不过 |
 | K9 | 系统语言不是中文也不是英文时用中文。§12 | 漏了 | `main/words.rs` 的 `of_this_computer` 不是中文就用英文 |
-| K10 | 能选语言，换了不用重启。§12 `fuyu-locale` | 漏了 | 没有设置；启动时按系统定一次 |
+| K10 | 能选语言，换了不用重启。§12 `fuyu-locale` | 已一样 | 设置「通用」页的语言：跟随系统、中文、英文（`shell/settings/src/language.rs`）。系统通知要重开浮屿才换。旧版选过的语言搬家时带过来，没选过的跟随系统（`app/migrate/src/island.rs`） |
 | K11 | 岛只加载两份文案，没加载会崩。§12 | 故意不一样 | `shell-framework.md`「九」写明划掉 |
 | K12 | 错误按 `code` 显示中英文案，`code` 不改意思。§12 | 不归岛 | 归 `src/fuyu/sdk/` 和各插件 |
 
@@ -292,7 +292,6 @@ last_reviewed: 2026-12-24
 | 3 | B | 系统是日文、法文等时，界面从中文变成英文 | `main/words/win.rs`、`main/words/mac.rs` | 5–15 | 主程序 |
 | 4 | B | 右键收起的岛没反应 | `ui/island/look.rs` 接 `core/bar/menu.rs`，用托盘那套系统菜单 | 80–150 | shell/ui、shell/native |
 | 5 | B | 没有快捷键展开岛，也不能把岛退到窗口后面 | 主程序登记快捷键，调 `toggle` 和 `topmost`；`core/settings.rs` 加两项 | 120–200 | 主程序、shell/core |
-| 6 | B | 不能选语言 | `main/tastes.rs`、`main/app.rs`，设置窗口加一项 | 80–150 | 主程序、shell/settings |
 | 7 | C | 不能关掉岛只留后台 | 主程序和 `ui/window.rs` | 200–300 | 主程序、shell/ui |
 | 8 | C | 不能拖边改大小、每页一个大小；没有整体缩放 | `ui` 新文件接 `core/place/resize.rs`；缩放要动 `ui/island/mod.rs` 的 `panel_size` | 400–600 | shell/ui |
 | 9 | C | 只有贴顶：没有药丸、刘海、顶部距离，不能贴底和左右 | `ui/outline.rs`、`ui/window.rs` 接 `core/place/edges.rs`、`core/place/notch.rs`、`core/bar/lanes.rs`、`core/bar/column.rs` | 1000–1500 | shell/ui |

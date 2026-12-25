@@ -8,6 +8,7 @@ use crate::{legacy, old::Install};
 
 const SETTINGS: &str = "fuyu-settings";
 const PAGES: &str = "fuyu-island-pages";
+const LOCALE: &str = "fuyu-locale";
 const MOTIONS: [(&str, &str); 11] = [
     ("unified", "unified"),
     ("pop", "pop"),
@@ -37,18 +38,20 @@ const PAGE_OF: [(&str, &str); 9] = [
 pub struct Island {
     pub island: Map<String, Value>,
     pub look: Map<String, Value>,
+    pub language: Option<&'static str>,
 }
 
 pub fn read(install: &Install) -> io::Result<Option<Island>> {
     if install.home().is_none() {
         return Ok(None);
     }
-    let found = legacy::stored(install, &[SETTINGS.to_owned(), PAGES.to_owned()]);
+    let found = legacy::stored(install, &[SETTINGS, PAGES, LOCALE].map(str::to_owned));
     if !found.complete {
         return Err(io::Error::other("the old settings"));
     }
     let parsed = |key: &str| found.values.get(key).and_then(|text| serde_json::from_str(text).ok()).unwrap_or(Value::Null);
-    Ok(Some(changed(&parsed(SETTINGS), &parsed(PAGES))))
+    let language = language(found.values.get(LOCALE).map(String::as_str));
+    Ok(Some(Island { language, ..changed(&parsed(SETTINGS), &parsed(PAGES)) }))
 }
 
 fn flag(old: &Value, key: &str, usual: bool) -> Option<Value> {
@@ -217,8 +220,16 @@ fn look(old: &Value) -> Map<String, Value> {
     ])
 }
 
+fn language(chosen: Option<&str>) -> Option<&'static str> {
+    match chosen? {
+        "zh-CN" => Some("chinese"),
+        "en" => Some("english"),
+        _ => None,
+    }
+}
+
 pub fn changed(old: &Value, pages: &Value) -> Island {
-    Island { island: island(old, pages), look: look(old) }
+    Island { island: island(old, pages), look: look(old), language: None }
 }
 
 #[cfg(test)]

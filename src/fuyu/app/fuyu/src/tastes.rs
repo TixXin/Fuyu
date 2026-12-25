@@ -17,7 +17,7 @@ use crate::app::Event;
 
 pub const ISLAND: &str = "island";
 pub const LOOK: &str = "look";
-const LANGUAGE: &str = "language";
+pub const LANGUAGE: &str = "language";
 const PROXY: &str = "proxy";
 const LAST_PAGE: &str = "last_page";
 const POSITION: &str = "position";
