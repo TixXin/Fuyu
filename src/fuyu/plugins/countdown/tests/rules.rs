@@ -323,8 +323,9 @@ fn book_crud_limits_invariants_and_sample_protection() {
     assert_eq!(raw.len(), 2);
     assert!(raw[0].pinned && !raw[1].pinned);
 
-    assert_eq!(sample_items(true, "2027-01-15").len(), 3);
-    assert_eq!(sample_items(false, "2027-01-15").len(), 3);
+    let titles = || ["甲".to_owned(), "乙".to_owned(), "丙".to_owned()];
+    assert_eq!(sample_items(true, "2027-01-15", titles()).len(), 3);
+    assert_eq!(sample_items(false, "2027-01-15", titles())[1].title, "乙");
 }
 
 #[test]

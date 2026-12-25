@@ -1,15 +1,20 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use countdown::Countdown;
 use countdown::model::{Calendar, Kind, RepeatRule};
 use countdown::old::{DAILY_KEY, parse_daily_countdowns};
 use fuyu_contracts_island::{FakeIsland, IslandV1};
+use fuyu_plugin::Failure;
+use fuyu_plugin::api::{BoxFuture, Caller};
 use fuyu_plugin::fake::Fake;
 use fuyu_system_base::timer::{FakeTimer, TimerV1};
 use fuyu_system_data::db::{DbV1, FakeDb};
 use fuyu_system_data::fs::{FakeFs, FsV1};
 use fuyu_system_image::image::{FakeImage, ImageV1};
-use fuyu_system_legacy::{FakeLegacy, LegacyV1};
+use fuyu_system_legacy::{FakeLegacy, Home, Legacy, LegacyV1, Settings, Wanted};
+use serde_json::Value;
 
 const CARGO: &str = include_str!("../Cargo.toml");
 const SAMPLE_JSON: &str = include_str!("samples/legacy-countdown.json");
@@ -68,6 +73,8 @@ fn migrates_legacy_countdown_file_images_settings_and_reminded() {
     assert_eq!(carried.get("pastMode").and_then(|v| v.as_str()), Some("dim"));
     assert_eq!(carried.get("aheadDays").and_then(|v| v.as_i64()), Some(3));
     assert_eq!(carried.get("barStyle").and_then(|v| v.as_str()), Some("title"));
+    assert_eq!(carried.get("remindOnDay"), None);
+    assert_eq!(carried.get("showInBar"), None);
     assert!(fake.wants_afresh());
 }
 
@@ -154,4 +161,58 @@ fn large_legacy_file_paces_across_turns_and_requests_afresh() {
     assert_eq!(image.runs().len(), 80);
     assert!(timer.waits().len() >= 2);
     assert!(fake.wants_afresh());
+}
+
+struct RefusingLegacy {
+    inner: FakeLegacy,
+    refuse: AtomicBool,
+}
+
+impl Legacy for RefusingLegacy {
+    fn home(&self, caller: Caller, params: ()) -> BoxFuture<'_, Result<Home, Failure>> {
+        self.inner.home(caller, params)
+    }
+
+    fn settings(&self, caller: Caller, wanted: Wanted) -> BoxFuture<'_, Result<Settings, Failure>> {
+        self.inner.settings(caller, wanted)
+    }
+
+    fn adopt_secrets(&self, caller: Caller, params: ()) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        self.inner.adopt_secrets(caller, params)
+    }
+
+    fn adopt_settings(&self, caller: Caller, values: BTreeMap<String, Value>) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        if self.refuse.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(Failure::new("busy", "settings are closing")) });
+        }
+        self.inner.adopt_settings(caller, values)
+    }
+}
+
+#[test]
+fn settings_that_were_not_written_are_carried_again_next_start() {
+    let legacy = Arc::new(RefusingLegacy { inner: FakeLegacy::default(), refuse: AtomicBool::new(true) });
+    legacy.inner.set_home(HOME);
+    let fs = Arc::new(FakeFs::default());
+    fs.put(OLD_PATH, SAMPLE_JSON);
+    let start = || {
+        Fake::<Countdown>::new()
+            .manifest(CARGO)
+            .serve::<DbV1>(Arc::new(FakeDb::default()))
+            .serve::<FsV1>(fs.clone())
+            .serve::<ImageV1>(Arc::new(FakeImage::default()))
+            .serve::<TimerV1>(Arc::new(FakeTimer::default()))
+            .serve::<LegacyV1>(legacy.clone())
+            .serve::<IslandV1>(Arc::new(FakeIsland::default()))
+            .start()
+    };
+
+    let first = start();
+    assert!(!first.plugin().book.imported);
+    assert!(first.plugin().screen.old_failed);
+
+    legacy.refuse.store(false, Ordering::SeqCst);
+    let second = start();
+    assert!(second.plugin().book.imported);
+    assert_eq!(legacy.inner.carried().get("order").and_then(|v| v.as_str()), Some("manual"));
 }

@@ -205,6 +205,22 @@ fn extract_setting(key: &str, raw: &str) -> Option<Value> {
     ok.then_some(value)
 }
 
+fn keep_changed(settings: &mut BTreeMap<String, Value>) {
+    let defaults = json!({
+        "order": "date",
+        "pageRows": 5,
+        "pastMode": "elapsed",
+        "showDate": false,
+        "remindOnDay": true,
+        "remindAhead": false,
+        "aheadDays": 1,
+        "showInBar": true,
+        "barTarget": "pinned",
+        "barStyle": "days",
+    });
+    settings.retain(|key, value| defaults.get(key) != Some(value));
+}
+
 pub fn parse_daily_countdowns(raw: &str, today: &str) -> Vec<CountdownItem> {
     let Ok(root) = serde_json::from_str::<Value>(raw) else {
         return Vec::new();
@@ -380,10 +396,9 @@ pub async fn fetch(
     }
     let mut old = parsed.unwrap_or_default();
     old.daily_items = daily_items;
-    if !old.settings.is_empty()
-        && let Err(failure) = legacy.adopt_settings(Caller::default(), old.settings.clone()).await
-    {
-        eprintln!("could not carry old countdown settings: {}", failure.code);
+    keep_changed(&mut old.settings);
+    if !old.settings.is_empty() {
+        legacy.adopt_settings(Caller::default(), old.settings.clone()).await?;
     }
     Ok(Some(old))
 }

@@ -455,12 +455,13 @@ pub fn bar_item<'a>(items: &'a [CountdownItem], settings: &Settings, today: &str
     }
 }
 
-pub fn sample_items(zh: bool, today: &str) -> Vec<CountdownItem> {
+pub fn sample_items(zh: bool, today: &str, titles: [String; 3]) -> Vec<CountdownItem> {
+    let [first, second, third] = titles;
     let year = day::parts(today).map_or(2027, |(y, _, _)| y);
     if zh {
         let mut list = vec![CountdownItem {
             id: "sample-new-year".into(),
-            title: "元旦".into(),
+            title: first,
             date: format!("{year:04}-01-01"),
             calendar: Calendar::Solar,
             lunar: None,
@@ -474,7 +475,7 @@ pub fn sample_items(zh: bool, today: &str) -> Vec<CountdownItem> {
         if let Some(solar) = lunar::lunar_to_solar(year, 1, 1, false, true) {
             list.push(CountdownItem {
                 id: "sample-spring-festival".into(),
-                title: "春节".into(),
+                title: second,
                 date: solar,
                 calendar: Calendar::Lunar,
                 lunar: Some(LunarDate { year, month: 1, day: 1, leap: false }),
@@ -488,7 +489,7 @@ pub fn sample_items(zh: bool, today: &str) -> Vec<CountdownItem> {
         }
         list.push(CountdownItem {
             id: "sample-this-year".into(),
-            title: format!("{year} 年已过"),
+            title: third,
             date: format!("{year:04}-01-01"),
             calendar: Calendar::Solar,
             lunar: None,
@@ -504,7 +505,7 @@ pub fn sample_items(zh: bool, today: &str) -> Vec<CountdownItem> {
     vec![
         CountdownItem {
             id: "sample-new-year".into(),
-            title: "New Year's Day".into(),
+            title: first,
             date: format!("{year:04}-01-01"),
             calendar: Calendar::Solar,
             lunar: None,
@@ -517,7 +518,7 @@ pub fn sample_items(zh: bool, today: &str) -> Vec<CountdownItem> {
         },
         CountdownItem {
             id: "sample-mid-year".into(),
-            title: "Mid-Year Check-in".into(),
+            title: second,
             date: format!("{year:04}-07-01"),
             calendar: Calendar::Solar,
             lunar: None,
@@ -530,7 +531,7 @@ pub fn sample_items(zh: bool, today: &str) -> Vec<CountdownItem> {
         },
         CountdownItem {
             id: "sample-this-year".into(),
-            title: format!("Days in {year}"),
+            title: third,
             date: format!("{year:04}-01-01"),
             calendar: Calendar::Solar,
             lunar: None,
@@ -718,11 +719,11 @@ impl Book {
         true
     }
 
-    pub fn restore_sample(&mut self, zh: bool, today: &str) -> bool {
+    pub fn restore_sample(&mut self, zh: bool, today: &str, titles: [String; 3]) -> bool {
         if !self.items.is_empty() && !self.sample {
             return false;
         }
-        self.items = sample_items(zh, today);
+        self.items = sample_items(zh, today, titles);
         self.sample = true;
         self.seeded = true;
         true

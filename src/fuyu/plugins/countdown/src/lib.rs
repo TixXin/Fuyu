@@ -166,6 +166,11 @@ fn startup_offset(env: &Env) -> i32 {
     i32::try_from(diff / MINUTE_MS).unwrap_or(0)
 }
 
+fn sample_titles(env: &Env, today: &str) -> [String; 3] {
+    let year = day::parts(today).map_or(2027, |(year, _, _)| year);
+    [env.t("sample.newYear").to_owned(), env.t("sample.springFestival").to_owned(), env.tf("sample.thisYear", &[("year", &year)])]
+}
+
 fn safe_id_part(id: &str) -> String {
     let clean: String = id.chars().filter(|ch| ch.is_ascii_alphanumeric() || *ch == '-' || *ch == '_').take(40).collect();
     if clean.is_empty() { "item".to_owned() } else { clean }
@@ -202,7 +207,7 @@ impl Countdown {
         self.ready = true;
         if !self.book.seeded && !self.screen.damaged {
             let today = self.today(cx);
-            self.book.items = model::sample_items(is_zh(cx), &today);
+            self.book.items = model::sample_items(is_zh(cx), &today, sample_titles(cx, &today));
             self.book.sample = true;
             self.book.seeded = true;
         }
@@ -453,7 +458,7 @@ impl Countdown {
                 self.book.shift(&id, delta);
             }
             Act::RestoreSample => {
-                self.book.restore_sample(is_zh(cx), &today);
+                self.book.restore_sample(is_zh(cx), &today, sample_titles(cx, &today));
             }
             Act::WidgetNext => {
                 self.widget_index = self.widget_index.wrapping_add(1);

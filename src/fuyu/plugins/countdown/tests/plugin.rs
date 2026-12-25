@@ -6,7 +6,7 @@ use countdown::remind;
 use countdown::{Act, BAR, Countdown, ISLAND_LIST, MANAGE, MANAGE_LIST, PAGE, WIDGET};
 use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_plugin::api::{Caller, Failure, Frame, Inbound, Out, Point, Surface, UserAct};
-use fuyu_plugin::fake::Fake;
+use fuyu_plugin::fake::{Fake, LOCALES};
 use fuyu_plugin::view::Action;
 use fuyu_system_base::timer::{Due, FakeTimer, Now, TimerV1};
 use fuyu_system_data::db::{Changes, Close, Db, DbV1, Execute, Open, Opened, Page, Query, Statement, Transaction, Value};
@@ -553,4 +553,43 @@ fn labels_midnight_rollover_post_remind_edit_and_background_retry() {
     world.db.fail_write(false);
     fake.click(&manage(), "重试");
     assert!(!fake.plugin().screen.write_failed);
+}
+
+#[test]
+fn every_surface_passes_the_shared_checks_from_samples_to_full_and_empty() {
+    let bar = Surface::new(Point::Collapsed, BAR);
+    let surfaces = [page(), manage(), widget(), bar];
+    for locale in LOCALES {
+        let mut world = World::new();
+        world.locale = locale;
+        let mut fake = world.start();
+        let audit = |fake: &mut Fake<Countdown>| {
+            for surface in &surfaces {
+                fake.audit(surface);
+            }
+        };
+        audit(&mut fake);
+        act(&mut fake, &page(), Act::ShowCalendar);
+        audit(&mut fake);
+        act(&mut fake, &page(), Act::ShowList);
+        clear_all(&mut fake);
+        audit(&mut fake);
+        for n in 0..MAX_ITEMS {
+            let title = format!("{n} {}", "长".repeat(80));
+            fake.fill(&manage(), "title", title);
+            act(&mut fake, &manage(), Act::FormSubmit);
+        }
+        audit(&mut fake);
+        world.db.fail_write(true);
+        let first = fake.plugin().book.items[0].id.clone();
+        act(&mut fake, &manage(), Act::StartEdit(first));
+        act(&mut fake, &manage(), Act::FormSubmit);
+        audit(&mut fake);
+
+        let mut broken = World::new();
+        broken.locale = locale;
+        broken.db.fail_open(true);
+        let mut closed = broken.start();
+        audit(&mut closed);
+    }
 }
