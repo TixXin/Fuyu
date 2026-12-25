@@ -8,9 +8,7 @@ pub const MAX_DEPTH: usize = 40;
 
 const CHROME_EPOCH_MS: i128 = -11_644_473_600_000;
 const MAX_UNIX_MS: i128 = 253_402_300_799_999;
-const DAY_MS: i64 = 86_400_000;
 const MAX_ID_BYTES: usize = 180;
-const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -224,17 +222,6 @@ pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (year, month, day)
 }
 
-pub fn format_date(ms: i64, offset_ms: i64, locale: &str) -> String {
-    let local_ms = ms.saturating_add(offset_ms);
-    let (year, month, day) = civil_from_days(local_ms.div_euclid(DAY_MS));
-    if locale.starts_with("zh") {
-        format!("{year}年{month}月{day}日")
-    } else {
-        let name = MONTHS.get(month.saturating_sub(1) as usize).copied().unwrap_or("Jan");
-        format!("{name} {day}, {year}")
-    }
-}
-
 pub fn tokens_of(query: &str) -> Vec<String> {
     query.split_whitespace().map(str::to_lowercase).collect()
 }
@@ -280,10 +267,6 @@ pub fn sort_ranked(bookmarks: &[Bookmark], scored: &mut [(usize, u32)]) {
             .cmp(a_score)
             .then_with(|| bookmarks[*b_idx].added_at.unwrap_or(0).cmp(&bookmarks[*a_idx].added_at.unwrap_or(0)))
     });
-}
-
-pub fn search_bookmarks(bookmarks: &[Bookmark], query: &str) -> Vec<Bookmark> {
-    search_indices(bookmarks, query).into_iter().map(|(idx, _)| bookmarks[idx].clone()).collect()
 }
 
 pub fn estimate_row_bytes(bookmark: &Bookmark) -> usize {

@@ -70,6 +70,8 @@ pub struct Bookmarks {
     #[serde(skip)]
     search_halt: Option<Halt>,
     #[serde(skip)]
+    search_seq: u64,
+    #[serde(skip)]
     asked_halt: Option<(u64, Halt)>,
 }
 
@@ -93,7 +95,7 @@ pub enum Act {
     #[serde(skip)]
     Loaded(Option<Box<Loaded>>),
     #[serde(skip)]
-    Searched(String, Option<Fitted>),
+    Searched(u64, Option<Fitted>),
     #[serde(skip)]
     Opened(Result<(), Failure>),
     #[serde(skip)]
@@ -143,12 +145,15 @@ impl Bookmarks {
         }
     }
 
-    fn apply_loaded(&mut self, loaded: Loaded) {
+    fn apply_loaded(&mut self, loaded: Loaded, cx: &mut Cx<Act>) {
         if loaded.bytes_read >= AFRESH_BYTES {
             self.large_load = true;
         }
         self.files_found = loaded.files_found;
         self.files_failed = loaded.files_failed;
+        if self.bookmarks != loaded.bookmarks {
+            self.fitted = Fitted::default();
+        }
         self.bookmarks = loaded.bookmarks;
         self.cache = loaded.cache;
         self.loaded_once = true;
@@ -157,6 +162,7 @@ impl Bookmarks {
         {
             self.detail = None;
         }
+        self.recompute(cx);
     }
 
     fn notify_rows(&self, cx: &mut Cx<Act>) {
@@ -167,6 +173,7 @@ impl Bookmarks {
 
     fn recompute(&mut self, cx: &mut Cx<Act>) {
         self.halt_search();
+        self.search_seq += 1;
         if self.bookmarks.len() <= PACED_SEARCH_THRESHOLD {
             let ranked = search_indices(&self.bookmarks, &self.query);
             self.fitted = fit_and_group(&self.bookmarks, &ranked);
@@ -182,8 +189,8 @@ impl Bookmarks {
             let ranked = search_paced(&bookmarks, &query, &mut pace).await;
             fit_and_group(&bookmarks, &ranked)
         });
-        let expected = self.query.clone();
-        cx.run(work, move |fitted| Act::Searched(expected, fitted));
+        let seq = self.search_seq;
+        cx.run(work, move |fitted| Act::Searched(seq, fitted));
         self.search_halt = Some(halt);
     }
 
@@ -251,7 +258,7 @@ impl Bookmarks {
     }
 
     fn answer_loaded(&mut self, query_id: u64, text: &str, loaded: Loaded, ranked: &[(usize, u32)], cx: &mut Cx<Act>) {
-        self.apply_loaded(loaded);
+        self.apply_loaded(loaded, cx);
         let problem = if self.files_found > 0 && self.files_failed >= self.files_found && self.bookmarks.is_empty() {
             Some(cx.t("state.readError").to_owned())
         } else {
@@ -259,9 +266,6 @@ impl Bookmarks {
         };
         let items = source::found(&self.bookmarks, ranked, text);
         source::answer(query_id, items, problem, cx);
-        if self.seen.is_some() {
-            self.recompute(cx);
-        }
     }
 
     fn run_picked(&mut self, run: Run, cx: &mut Cx<Act>) {
@@ -403,11 +407,10 @@ impl Plugin for Bookmarks {
                 };
                 self.loading = false;
                 self.loading_halt = None;
-                self.apply_loaded(*loaded);
-                self.recompute(cx);
+                self.apply_loaded(*loaded, cx);
             }
-            Act::Searched(expected, fitted) => {
-                if expected == self.query
+            Act::Searched(seq, fitted) => {
+                if seq == self.search_seq
                     && let Some(fitted) = fitted
                 {
                     self.fitted = fitted;
@@ -445,7 +448,7 @@ impl Plugin for Bookmarks {
             Act::Picked(run) if run.is_for(source::ME, source::SOURCE) => self.picked(run, cx),
             Act::Picked(_) => {}
             Act::PickedLoaded(run, loaded) => {
-                self.apply_loaded(*loaded);
+                self.apply_loaded(*loaded, cx);
                 self.run_picked(run, cx);
             }
             Act::RanOpen(run, result) => {

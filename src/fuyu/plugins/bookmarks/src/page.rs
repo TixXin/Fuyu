@@ -4,13 +4,14 @@ use fuyu_plugin::view::{
 };
 use fuyu_plugin::{Env, view::ROWS_PER_ASK};
 
-use crate::model::{Bookmark, MAX_ROWS, cut, format_date, full_folder, highlight_spans, host_of, inner_folder};
+use crate::model::{Bookmark, MAX_ROWS, civil_from_days, cut, full_folder, highlight_spans, host_of, inner_folder};
 use crate::{Act, Bookmarks, Notice};
 
 pub const PAGE: &str = "main";
 pub const INPUT: &str = "query";
 pub const LIST: &str = "bookmarks";
 
+const DAY_MS: i64 = 86_400_000;
 const ROW_TITLE_CHARS: usize = 200;
 const ROW_HOST_CHARS: usize = 120;
 const ROW_FOLDER_CHARS: usize = 48;
@@ -24,6 +25,12 @@ fn mod_prefix(env: &Env) -> &'static str {
 
 fn offset_ms(env: &Env) -> i64 {
     i64::try_from(env.local_ms()).unwrap_or(0) - i64::try_from(env.now_ms()).unwrap_or(0)
+}
+
+fn format_date(ms: i64, env: &Env) -> String {
+    let (year, month, day) = civil_from_days(ms.saturating_add(offset_ms(env)).div_euclid(DAY_MS));
+    let month = env.t(&format!("month.m{month}")).to_owned();
+    env.tf("detail.date", &[("year", &year), ("month", &month), ("day", &day)])
 }
 
 fn notice_text(notice: &Notice, env: &Env) -> (String, Tone) {
@@ -106,7 +113,7 @@ fn detail_view(plugin: &Bookmarks, bookmark: &Bookmark, env: &Env) -> Node {
         meta_rows.push(meta_line(env.t("detail.folder"), text(cut(&folder, DETAIL_FOLDER_CHARS)).lines(2).into()));
     }
     if let Some(added) = bookmark.added_at {
-        let formatted = format_date(added, offset_ms(env), env.locale());
+        let formatted = format_date(added, env);
         meta_rows.push(meta_line(env.t("detail.added"), text(formatted).into()));
     }
     let host = cut(&host_of(&bookmark.url), ROW_HOST_CHARS);
@@ -162,6 +169,9 @@ fn list_body(plugin: &Bookmarks, env: &Env) -> Vec<Node> {
                 .action(button(env.t("page.refresh")).icon("refresh-cw").on(Act::Refresh))
                 .into(),
         ];
+    }
+    if plugin.fitted.order.is_empty() && plugin.search_halt.is_some() {
+        return vec![empty(env.t("state.loading")).kind(EmptyKind::Loading).into()];
     }
     if plugin.fitted.order.is_empty() {
         return vec![empty(env.t("state.noMatch")).kind(EmptyKind::NoMatch).into()];

@@ -7,8 +7,8 @@ use bookmarks::Bookmarks;
 use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_contracts_search::source::{Asked, FakeSources, Look, Run, SearchSourceV1, Stop, Who};
 use fuyu_plugin::api::{BoxFuture, Caller, Failure};
-use fuyu_plugin::fake::{Fake, assert_texts};
-use fuyu_plugin::view::{IconSource, Node};
+use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
+use fuyu_plugin::view::{EmptyKind, IconSource, Node};
 use fuyu_plugin::{Plugin, Surface};
 use fuyu_system_base::timer::{FakeTimer, TimerV1};
 use fuyu_system_base::{Bytes, Content, Error};
@@ -687,4 +687,115 @@ fn english_detail_view_back_command_and_narrow_wrap_layout() {
     assert!(fake.plugin().detail.is_some());
     fake.command("search");
     assert!(fake.plugin().detail.is_none());
+}
+
+const CHROME: &str = "C:/Users/demo/AppData/Local/Google/Chrome/User Data/Default/Bookmarks";
+
+fn many(count: usize) -> String {
+    let nodes: Vec<String> = (0..count)
+        .map(|i| {
+            format!(
+                r#"{{"type":"url","guid":"id-{i}","name":"Entry {i}","url":"https://docs.example.org/{i}","date_added":"{}"}}"#,
+                13_370_000_000_000_000_u64 + i as u64 * 1_000_000
+            )
+        })
+        .collect();
+    format!(r#"{{"roots":{{"bookmark_bar":{{"type":"folder","name":"Bar","children":[{}]}}}},"version":1}}"#, nodes.join(","))
+}
+
+#[test]
+fn a_shrunk_file_read_for_unified_search_leaves_the_hidden_list_in_step() {
+    let world = World::windows();
+    world.fs.put(CHROME, SAMPLE, Some(100));
+    let mut fake = world.build("windows", "en");
+    fake.show(&page());
+    fake.hide(&page());
+
+    world.fs.put(CHROME, json_with(&[("only", "Only one", "https://only.example")]), Some(200));
+    let look = Look { query: 3, text: "only".into(), who: vec![Who::new(ME, SOURCE)] };
+    fake.emit(SearchSourceV1::asked(), &Asked::Look(look));
+
+    let rows = fake.rows(&page(), LIST, 0, 10);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, "chrome:Default:only");
+}
+
+fn rest(fake: &mut Fake<Bookmarks>) -> bool {
+    let Some(id) = fake.calls().iter().find(|call| call.service == "timer/v1" && call.method == "wait").map(|call| call.id) else {
+        return false;
+    };
+    fake.reply(id, &());
+    true
+}
+
+fn waits_for_rows(fake: &mut Fake<Bookmarks>) -> bool {
+    let Node::Stack(root) = fake.render(&page()) else { panic!("expected column") };
+    root.children.iter().any(|node| matches!(node, Node::Empty(found) if found.kind == EmptyKind::Loading))
+}
+
+#[test]
+fn a_shrunk_long_list_shows_loading_until_the_new_search_is_done() {
+    let world = World::windows();
+    world.fs.put(CHROME, many(5_000), Some(100));
+    let mut fake = Fake::<Bookmarks>::new()
+        .manifest(CARGO)
+        .system("windows")
+        .locale("en")
+        .serve::<FsV1>(world.fs.clone())
+        .serve::<SearchSourceV1>(world.sources.clone())
+        .start();
+    fake.show(&page());
+    while rest(&mut fake) {}
+    assert_eq!(fake.rows(&page(), LIST, 0, 1)[0].id, "chrome:Default:id-4999");
+
+    world.fs.put(CHROME, many(2_500), Some(200));
+    fake.click(&page(), "Reload bookmarks");
+    while fake.plugin().bookmarks.len() != 2_500 {
+        assert!(rest(&mut fake), "the reload never finished");
+    }
+    assert!(waits_for_rows(&mut fake));
+
+    while rest(&mut fake) {}
+    assert!(!waits_for_rows(&mut fake));
+    assert_eq!(fake.rows(&page(), LIST, 0, 1)[0].id, "chrome:Default:id-2499");
+}
+
+#[test]
+fn every_state_of_the_page_passes_the_shared_checks() {
+    for locale in LOCALES {
+        let world = World::windows();
+        let mut none = world.build("windows", locale);
+        none.show(&page());
+        none.audit(&page());
+
+        world.fs.put(CHROME, SAMPLE, Some(100));
+        world.fs.mark_unreadable(CHROME);
+        let mut broken = world.build("windows", locale);
+        broken.show(&page());
+        broken.audit(&page());
+
+        let world = World::windows();
+        world.fs.put(CHROME, SAMPLE, Some(100));
+        let mut fake = world.build("windows", locale);
+        fake.show(&page());
+        fake.audit(&page());
+        fake.type_into(&page(), INPUT, "nothing like this");
+        fake.audit(&page());
+        fake.type_into(&page(), INPUT, "");
+        let id = fake.rows(&page(), LIST, 0, 1)[0].id.clone();
+        fake.tap(&page(), &id);
+        fake.audit(&page());
+    }
+}
+
+#[test]
+fn the_date_added_is_worded_in_the_language_of_the_page() {
+    for (locale, menu, date) in [("zh-CN", "查看详情", "2024年12月30日"), ("en", "Show details", "Dec 30, 2024")] {
+        let world = World::windows();
+        world.fs.put(CHROME, SAMPLE, Some(100));
+        let mut fake = world.build("windows", locale);
+        fake.show(&page());
+        fake.pick_row(&page(), LIST, &["chrome:Default:b"], menu);
+        assert!(fake.texts(&page()).iter().any(|text| text == date), "{locale}");
+    }
 }

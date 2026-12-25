@@ -1,10 +1,30 @@
 use bookmarks::model::{
-    Bookmark, Browser, MAX_DEPTH, MAX_ROWS, chrome_time, fit_and_group, format_date, highlight_spans, host_of, is_profile_dir,
-    is_web_link, markdown_link, profile_roots, search_bookmarks, search_indices,
+    Bookmark, Browser, MAX_DEPTH, MAX_ROWS, civil_from_days, chrome_time, fit_and_group, highlight_spans, host_of, is_profile_dir,
+    is_web_link, markdown_link, profile_roots, search_indices,
 };
-use bookmarks::parse::parse_bookmarks;
+use bookmarks::parse::parse_bookmarks_paced;
+use fuyu_system_base::timer::{FakeTimer, Pace};
+use std::future::Future;
+use std::pin::pin;
+use std::sync::Arc;
+use std::task::{Context, Poll, Waker};
 
 const SAMPLE: &str = include_str!("samples/chrome-bookmarks.json");
+
+fn parse_bookmarks(text: &str, browser: Browser, profile: &str) -> Vec<Bookmark> {
+    let mut pace = Pace::new(Arc::new(FakeTimer::default()));
+    let mut work = pin!(parse_bookmarks_paced(text.as_bytes(), browser, profile, &mut pace));
+    let mut context = Context::from_waker(Waker::noop());
+    loop {
+        if let Poll::Ready(found) = work.as_mut().poll(&mut context) {
+            return found;
+        }
+    }
+}
+
+fn search_bookmarks(items: &[Bookmark], query: &str) -> Vec<Bookmark> {
+    search_indices(items, query).into_iter().map(|(idx, _)| items[idx].clone()).collect()
+}
 
 #[test]
 fn parses_sample_chromium_file_and_skips_non_web_links() {
@@ -20,8 +40,7 @@ fn parses_sample_chromium_file_and_skips_non_web_links() {
     );
     assert_eq!(items[0].id, "chrome:Default:a");
     let added = items[0].added_at.expect("chrome timestamp");
-    assert_eq!(format_date(added, 0, "en"), "Sep 5, 2024");
-    assert_eq!(format_date(added, 0, "zh-CN"), "2024年9月5日");
+    assert_eq!(civil_from_days(added.div_euclid(86_400_000)), (2024, 9, 5));
 }
 
 #[test]
@@ -234,13 +253,12 @@ fn markdown_link_strips_brackets_and_escapes_parens() {
 }
 
 #[test]
-fn chrome_time_and_date_formatting() {
+fn chrome_time_and_calendar_days() {
     assert_eq!(chrome_time("0"), None);
     assert_eq!(chrome_time(""), None);
     assert_eq!(chrome_time("abc"), None);
     let nov20 = 1_795_132_800_000_i64;
-    assert_eq!(format_date(nov20, 0, "zh-CN"), "2026年11月20日");
-    assert_eq!(format_date(nov20, 0, "en"), "Nov 20, 2026");
+    assert_eq!(civil_from_days(nov20 / 86_400_000), (2026, 11, 20));
 }
 
 #[test]
