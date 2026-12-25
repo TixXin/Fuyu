@@ -44,6 +44,14 @@ pub const BAR_EXTRA_RANGE: (f64, f64) = (-60.0, 7_340.0);
 pub const BAR_FIXED_RANGE: (f64, f64) = (MIN_FIXED_WIDTH, 7_680.0);
 pub const BAR_STRIP_RANGE: (f64, f64) = (MIN_STRIP_PERCENT, MAX_STRIP_PERCENT);
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BarTextAlign {
+    #[default]
+    Left,
+    Center,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct IslandSettings {
@@ -66,6 +74,9 @@ pub struct IslandSettings {
     pub bar_items: Vec<Placement>,
     pub gestures: BarGestures,
     pub shows_more: bool,
+    pub shows_name: bool,
+    pub shows_text: bool,
+    pub text_align: BarTextAlign,
     pub motion: MotionSettings,
     pub start: StartPage,
     pub fixed_page: Option<String>,
@@ -110,6 +121,9 @@ impl Default for IslandSettings {
             bar_items: Vec::new(),
             gestures: BarGestures::default(),
             shows_more: true,
+            shows_name: false,
+            shows_text: true,
+            text_align: BarTextAlign::Left,
             motion: MotionSettings::default(),
             start: StartPage::Last,
             fixed_page: None,

@@ -165,6 +165,9 @@ fn a_row_that_has_no_effect_now_is_not_there() {
     assert!(field(&settings, "tuck.lip_width").is_none());
     put(&mut settings, "tuck.narrow", Value::Flag(true));
     assert!(field(&settings, "tuck.lip_width").is_some());
+    assert!(field(&settings, "text_align").is_some());
+    put(&mut settings, "shows_text", Value::Flag(false));
+    assert!(field(&settings, "text_align").is_none() && field(&settings, "shows_name").is_none());
 }
 
 #[test]

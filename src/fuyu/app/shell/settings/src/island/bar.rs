@@ -44,6 +44,33 @@ pub const PARTS: &[Part] = &[
                 "When off, items that do not fit are not shown",
             )
             .item(),
+            row(
+                "shows_text",
+                (
+                    "在收起的岛上显示文字",
+                    "Show text on the closed island",
+                ),
+                Kind::Toggle,
+            )
+            .help(
+                "关掉后只留图标、进度和时间，提醒照常出现",
+                "When off, only icons, progress and times stay. Alerts still show",
+            )
+            .item(),
+            row(
+                "shows_name",
+                ("显示「浮屿」这个名字", "Show the name Fuyu"),
+                Kind::Toggle,
+            )
+            .when(|now| now.shows_text)
+            .item(),
+            row(
+                "text_align",
+                ("文字对齐", "Text alignment"),
+                Kind::Pick(&[("left", "靠左", "Left"), ("center", "居中", "Center")]),
+            )
+            .when(|now| now.shows_text)
+            .item(),
         ],
     },
     Part {
