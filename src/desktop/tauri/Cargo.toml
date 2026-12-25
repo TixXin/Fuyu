@@ -1,6 +1,6 @@
 [package]
 name = "fuyu"
-version = "0.4.4-beta.1"
+version = "0.4.4"
 description = "A compact floating island shell for Windows."
 authors = ["you"]
 edition = "2021"
