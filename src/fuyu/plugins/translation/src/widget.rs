@@ -66,7 +66,7 @@ impl Translation {
         if self.widget.running.is_some() {
             parts.push(text(env.t("page.loading")).dim().size(Size::S).lines(1).into());
         } else if let Some(trouble) = &self.widget.trouble {
-            parts.push(text(trouble.say(env)).tone(Tone::Danger).size(Size::S).lines(1).into());
+            parts.push(text(trouble.say(env)).tone(Tone::Danger).size(Size::S).lines(2).into());
         } else if !self.widget.output.trim().is_empty() {
             let shown = if self.widget.copied { env.t("page.copied").to_owned() } else { one_line(&self.widget.output, MAX_RESULT) };
             parts.push(button(shown).ghost().on(Act::WidgetCopy).into());

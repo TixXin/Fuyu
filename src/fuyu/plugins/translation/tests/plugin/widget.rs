@@ -83,6 +83,8 @@ fn widget_reports_missing_key_and_copy_failure_without_keeping_text() {
     fake.submit(&widget_surface(), WIDGET_INPUT, "secret");
     assert!(has(&mut fake, "先在「设置 → AI 服务」里配置密钥"));
     assert!(desk.asked().is_empty());
+    let drawn = serde_json::to_string(&fake.render(&widget_surface())).expect("a tree");
+    assert!(drawn.contains(r#""lines":2"#), "{drawn}");
 
     let desk = Desk::new();
     let mut fake = Fake::<Translation>::new()
