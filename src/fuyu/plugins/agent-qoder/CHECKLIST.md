@@ -23,5 +23,6 @@
 - [x] 读不懂的 `settings.json` 不写
 - [x] 接管旧版浮屿的钩子，先另存原文件；移除时放回
 - [x] Qoder 的国际版和国内版两个文件夹都认
-- [x] 设置里选的文件夹和各家的环境变量
+- [x] 设置里选的文件夹；钩子带来的各家环境变量
+- [ ] 这些环境变量真能带到：现在的中继只带 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`，要中继多带几个
 - [ ] `SessionStart`、`SessionEnd`、`PostToolUse` 三家都认：旧版没装这几个，没在真程序上核对

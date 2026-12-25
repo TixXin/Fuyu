@@ -27,4 +27,5 @@
 - [x] 别人写的同名文件不动
 - [x] 移除和停用时删掉我们写的；用户在里面加的行留着
 - [ ] `FUYU_AGENT_STATUS=off` 时插件什么都不做（写在插件里，没有能跑它的测试）
-- [x] `XDG_CONFIG_HOME`、`MIMOCODE_HOME` 和设置里选的文件夹
+- [x] 设置里选的文件夹；钩子带来的 `XDG_CONFIG_HOME`、`MIMOCODE_HOME`、`XDG_DATA_HOME`
+- [ ] 这三个环境变量真能带到：现在的中继只带 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`，要中继多带几个

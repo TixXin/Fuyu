@@ -8,6 +8,6 @@
 
 ## 文件夹
 
-opencode：设置里的文件夹，否则 `$XDG_CONFIG_HOME/opencode`，否则 `~/.config/opencode`。MiMo Code：设置里的文件夹，否则 `$MIMOCODE_HOME/config`，否则 `$XDG_CONFIG_HOME/mimocode`，否则 `~/.config/mimocode`。配置或数据文件夹有一个在，才算这台电脑上装了它。
+opencode：设置里的文件夹，否则 `$XDG_CONFIG_HOME/opencode`，否则 `~/.config/opencode`。MiMo Code：设置里的文件夹，否则 `$MIMOCODE_HOME/config`，否则 `$XDG_CONFIG_HOME/mimocode`，否则 `~/.config/mimocode`。配置或数据文件夹有一个在，才算这台电脑上装了它。环境变量靠钩子带来，现在的中继还不带这几个，挪过位置的要在设置里选。
 
 旧版浮屿的 `fuyu-island.js` 在时按钮是「接管」：另存为 `fuyu-island.js.before-fuyu-next`，原处换成空插件。点「移除插件」、停用或卸载本插件时放回。

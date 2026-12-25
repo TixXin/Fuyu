@@ -1,7 +1,9 @@
 mod support;
 
 use agent_qoder::HOOKS;
-use support::{APPROVAL, BUDDY_CONFIG, CN_CONFIG, COMMAND, CONFIG, QWEN_CONFIG, World};
+use fuyu_plugin::fake::Fake;
+use fuyu_system_relay::{RelayV1, Told};
+use support::{APPROVAL, BUDDY_CONFIG, CN_CONFIG, COMMAND, CONFIG, QWEN_CONFIG, World, fakes};
 
 const MINE: &str = "{\n  \"model\": \"auto\",\n  \"hooks\": {\n    \"Stop\": [\n      { \"hooks\": [{ \"type\": \"command\", \"command\": \"say done\" }] }\n    ]\n  }\n}\n";
 const OLD: &str = "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"powershell.exe -File fuyu-agent-status.ps1 qoder completed\",\n            \"timeout\": 10,\n            \"type\": \"command\"\n          }\n        ]\n      }\n    ]\n  }\n}\n";
@@ -47,4 +49,22 @@ fn a_file_that_cannot_be_read_is_left_alone() {
     let mut world = World::new(&[(CONFIG, "{ broken")]);
     assert!(world.shows("读不懂"), "{:?}", world.texts());
     assert_eq!(world.text(CONFIG).as_deref(), Some("{ broken"));
+}
+
+#[test]
+fn the_folders_come_from_the_settings_and_from_what_a_hook_reports() {
+    let (relay, fs) = fakes(&[("D:/buddy/x", ""), ("D:/qwen/x", "")]);
+    let mut world = World::on(relay, fs, Fake::new().setting("codebuddyDir", "D:\\buddy"));
+    let told = Told {
+        channel: "status".to_owned(),
+        args: vec!["qwen".to_owned()],
+        body: r#"{"session_id":"s","hook_event_name":"SessionStart"}"#.to_owned(),
+        env: [("QWEN_HOME".to_owned(), "D:\\qwen".to_owned())].into(),
+        arrived_ms: 1,
+        ..Told::default()
+    };
+    assert_eq!(world.fake.emit(RelayV1::told(), &told), 1);
+    world.click("安装钩子");
+    assert!(world.text("D:/buddy/settings.json").is_some(), "{:?}", world.texts());
+    assert!(world.text("D:/qwen/settings.json").is_some() && world.text(QWEN_CONFIG).is_none());
 }
