@@ -4,7 +4,7 @@ use fuyu_contracts_search::source::{Run, SearchSourceV1};
 use fuyu_plugin::Surface;
 use fuyu_plugin::api::Point;
 use fuyu_plugin::fake::Fake;
-use fuyu_system_data::fs::{Change, Changed, ChangeKind, FsV1};
+use fuyu_system_data::fs::{Change, Changed, ChangeKind, Entry, FsV1, Kind, KnownDirs, Listing};
 use launcher::{LIST, Launcher, PLUGIN_ID};
 use serde_json::json;
 use world::{HOME, World, app, page, shows, titles};
@@ -152,4 +152,69 @@ fn a_folder_that_is_taken_away_is_not_watched_any_more_and_twenty_are_the_most()
     }
     fake.fill(&settings(), "folders", json!(many));
     assert_eq!(titles(&mut fake, LIST).len(), 20);
+}
+
+#[test]
+fn search_gets_the_other_apps_as_soon_as_one_is_left_out_and_none_when_it_is_back() {
+    let world = World::with(vec![app("Paint", ""), app("Notes", ""), app("Mail", "")]);
+    put(&world, "Tools/Ripgrep.exe");
+    let mut fake = with_folder(&world, "~/Tools");
+    let names = |id: &str| world.search.items(id).into_iter().map(|item| item.title).collect::<Vec<_>>();
+    assert!(names("apps").is_empty());
+    fake.pick_row(&page(), LIST, &[&world::path("Paint")], "在启动台里隐藏");
+    assert_eq!((names("apps"), names("folders")), (vec!["Mail".to_owned(), "Notes".to_owned()], vec!["Ripgrep".to_owned()]));
+
+    world.search.forget();
+    assert_eq!(fake.emit(SearchSourceV1::wanted(), &()), 1);
+    assert_eq!(names("apps"), ["Mail", "Notes"]);
+
+    let run = Run { run: 3, plugin: PLUGIN_ID.into(), source: "apps".into(), item: world::path("Notes"), ..Run::default() };
+    fake.emit(SearchSourceV1::run(), &run);
+    assert_eq!(world.desk.launched(), [world::path("Notes")]);
+
+    fake.fill(&settings(), &format!("include:{}", world::path("Paint")), serde_json::Value::Null);
+    assert_eq!(world.search.sources().into_iter().map(|source| source.id).collect::<Vec<_>>(), ["folders"]);
+}
+
+#[test]
+fn a_launcher_that_starts_with_apps_left_out_tells_search() {
+    let world = World::with(vec![app("Paint", ""), app("Notes", "")]);
+    let state = json!({ "imported": true, "excluded": [world::path("Paint")] });
+    let _fake = world.fake().state(state).start();
+    assert_eq!(world.search.items("apps").iter().map(|item| item.title.as_str()).collect::<Vec<_>>(), ["Notes"]);
+}
+
+fn waiting(fake: &Fake<Launcher>, method: &str) -> Vec<u64> {
+    fake.calls().iter().filter(|call| call.method == method).map(|call| call.id).collect()
+}
+
+#[test]
+fn a_scan_that_was_overtaken_changes_nothing() {
+    let world = World::with(Vec::new());
+    let state = json!({ "imported": true, "folders": ["C:/Tools"] });
+    let mut fake = world.without(fuyu_system_data::fs::SERVICE).setting("emptyView", "all").state(state).start();
+    fake.show(&page());
+    let scans = waiting(&fake, "known_dirs");
+    assert_eq!(scans.len(), 2);
+    for (scan, name) in scans.into_iter().rev().zip(["New.exe", "Old.exe"]) {
+        fake.reply(scan, &KnownDirs::default());
+        let list = waiting(&fake, "list")[0];
+        let entries = vec![Entry { name: name.into(), kind: Kind::File, size: 1, modified_ms: None }];
+        fake.reply(list, &Listing { entries, truncated: false });
+        assert_eq!(titles(&mut fake, LIST), ["New"]);
+    }
+}
+
+#[test]
+fn apps_that_search_did_not_take_are_offered_again() {
+    let world = World::with(Vec::new());
+    put(&world, "Tools/One.exe");
+    let state = json!({ "imported": true, "folders": ["~/Tools"] });
+    let mut fake = world.without(fuyu_contracts_search::source::SERVICE).state(state).start();
+    fake.show(&settings());
+    let first = waiting(&fake, "register");
+    assert_eq!(first.len(), 1);
+    fake.fail(first[0], "not-ready", "search is off");
+    fake.fill(&settings(), "rescan", serde_json::Value::Null);
+    assert_eq!(waiting(&fake, "register").len(), 1);
 }

@@ -81,7 +81,7 @@ pub struct Launcher {
     #[serde(skip)]
     watches: BTreeMap<String, Watch>,
     #[serde(skip)]
-    offered: Option<String>,
+    offered: BTreeMap<&'static str, String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -127,7 +127,7 @@ pub enum Act {
     #[serde(skip)]
     Wanted,
     #[serde(skip)]
-    Offered(Result<(), Failure>),
+    Offered(String, Result<(), Failure>),
     #[serde(skip)]
     Icon(u64, String, Option<u64>),
     #[serde(skip)]
@@ -363,7 +363,7 @@ impl Launcher {
             cx.send(async move { legacy.adopt_settings(Caller::default(), old.settings).await.map(drop) });
         }
         trim(&mut self.usage, MAX_HISTORY);
-        if !self.folders.is_empty() {
+        if self.offers() {
             self.load(cx);
         } else if self.catalog.loaded {
             self.move_old();
@@ -393,7 +393,7 @@ impl Plugin for Launcher {
         cx.watch(AppsV1::changed(), (), |()| Act::AppsChanged);
         cx.watch(SearchSourceV1::run(), (), Act::Picked);
         cx.watch(SearchSourceV1::wanted(), (), |()| Act::Wanted);
-        if !self.folders.is_empty() {
+        if self.offers() {
             self.load(cx);
         }
         if !self.imported {
@@ -492,10 +492,10 @@ impl Plugin for Launcher {
             Act::Imported(Err(failure)) => eprintln!("the old launcher could not be read: {}", failure.code),
             Act::Picked(run) => self.picked(run, cx),
             Act::Wanted => self.wanted(cx),
-            Act::Offered(done) => {
+            Act::Offered(id, done) => {
                 if let Err(failure) = done {
                     eprintln!("search did not take the apps: {}", failure.code);
-                    self.offered = None;
+                    self.offered.remove(id.as_str());
                 }
             }
             Act::Icon(turn, path, blob) => {

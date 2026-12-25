@@ -119,16 +119,26 @@ impl World {
     }
 
     pub fn fake(&self) -> Fake<Launcher> {
-        self.without_apps().serve::<AppsV1>(self.desk.clone())
+        self.without("")
     }
 
     pub fn without_apps(&self) -> Fake<Launcher> {
-        Fake::new()
-            .manifest(MANIFEST)
-            .serve::<FsV1>(self.fs.clone())
-            .serve::<TextV1>(self.text.clone())
+        self.without(fuyu_system_desktop::apps::SERVICE)
+    }
+
+    pub fn without(&self, service: &str) -> Fake<Launcher> {
+        let mut fake = Fake::new().manifest(MANIFEST);
+        if service != fuyu_system_desktop::apps::SERVICE {
+            fake = fake.serve::<AppsV1>(self.desk.clone());
+        }
+        if service != fuyu_system_data::fs::SERVICE {
+            fake = fake.serve::<FsV1>(self.fs.clone());
+        }
+        if service != fuyu_contracts_search::source::SERVICE {
+            fake = fake.serve::<SearchSourceV1>(self.search.clone());
+        }
+        fake.serve::<TextV1>(self.text.clone())
             .serve::<IslandV1>(self.island.clone())
-            .serve::<SearchSourceV1>(self.search.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
             .serve::<LegacyV1>(self.legacy.clone())
             .serve::<PicturesV1>(self.painter.clone())

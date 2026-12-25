@@ -11,6 +11,7 @@ use crate::mine::Place;
 
 pub const COMMANDS: &str = "commands";
 pub const APPS: &str = "apps";
+pub const CHOSEN_APPS: (&str, &str) = ("@fuyu/launcher", "apps");
 
 pub fn source(id: &str, title: &str) -> Source {
     let (icon, order) = if id == APPS { ("app-window", 10) } else { ("zap", 40) };
@@ -65,8 +66,12 @@ pub fn is_own(who: &Who) -> bool {
     who.plugin == PLUGIN_ID
 }
 
+pub fn is_apps(who: &Who) -> bool {
+    is_own(who) && who.source == APPS
+}
+
 pub fn path_of(place: &Place) -> Option<&str> {
-    (is_own(&place.who) && place.who.source == APPS).then_some(place.id.as_str())
+    is_apps(&place.who).then_some(place.id.as_str())
 }
 
 pub async fn run(runners: &Runners, place: &Place) -> Result<bool, Failure> {

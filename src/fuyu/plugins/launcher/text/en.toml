@@ -55,6 +55,7 @@ hidden = "{name} is hidden from the launcher."
 
 [search]
 title = "Apps in your folders"
+installed = "Apps"
 gone = "That app is no longer there."
 
 [manage]
@@ -69,7 +70,7 @@ folderList = "Folders"
 folderPlaceholder = "Full path of the folder"
 folderAdd = "Pick a folder to add"
 excluded = "Excluded apps"
-excludedHint = "Excluded apps don't appear in the launcher."
+excludedHint = "Excluded apps don't appear in the launcher or in search."
 exclude = "Exclude an app"
 find = "Search the app to exclude"
 hide = "Exclude"

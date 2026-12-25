@@ -1,11 +1,12 @@
 use std::cmp::{Ordering, Reverse};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use fuyu_contracts_search::source::{Found, Item, MAX_FOUND, Who};
 
 use crate::book::{Book, Entry, Kept};
 use crate::matching::{Wanted, score};
 use crate::mine::{Place, Use};
+use crate::own;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Input {
@@ -69,7 +70,8 @@ fn drop_same(all: &mut Vec<Candidate<'_>>) {
     let mut best: HashMap<&str, usize> = HashMap::new();
     for (at, one) in all.iter().enumerate().filter(|(_, one)| !one.item.same_as.is_empty()) {
         let known = best.entry(&one.item.same_as).or_insert(at);
-        if all[*known].rank < one.rank {
+        let (old, order) = (&all[*known], one.kept.source.order);
+        if old.rank < one.rank || old.rank == one.rank && order < old.kept.source.order {
             *known = at;
         }
     }
@@ -83,11 +85,17 @@ fn drop_same(all: &mut Vec<Candidate<'_>>) {
     }
 }
 
+fn shows(chosen: Option<&HashSet<&str>>, kept: &Kept, entry: &Entry) -> bool {
+    !own::is_apps(&kept.who) || chosen.is_none_or(|chosen| chosen.contains(entry.item.same_as.as_str()))
+}
+
 fn recent(book: &Book, limit: usize) -> Vec<Shown> {
+    let chosen = book.chosen_apps();
     let mut used: Vec<(i64, &Kept, &Entry)> = Vec::new();
     for kept in book.live() {
         let Some(uses) = book.uses.of(&kept.who) else { continue };
-        used.extend(kept.entries.iter().filter_map(|entry| Some((uses.get(&entry.item.id)?.at, kept, entry))));
+        let entries = kept.entries.iter().filter(|entry| shows(chosen.as_ref(), kept, entry));
+        used.extend(entries.filter_map(|entry| Some((uses.get(&entry.item.id)?.at, kept, entry))));
     }
     used.sort_by_key(|(at, _, _)| Reverse(*at));
     let shown = used.into_iter().take(limit);
@@ -99,10 +107,11 @@ pub fn rank(book: &Book, input: &Input, found: &[(Who, Vec<Found>)], now: i64, l
         return recent(book, limit);
     }
     let wanted = Wanted::new(&input.text);
+    let chosen = book.chosen_apps();
     let mut all: Vec<Candidate<'_>> = Vec::new();
     for kept in book.live().filter(|kept| input.only.as_ref().is_none_or(|only| *only == kept.who)) {
         let used = book.uses.of(&kept.who);
-        for entry in &kept.entries {
+        for entry in kept.entries.iter().filter(|entry| shows(chosen.as_ref(), kept, entry)) {
             let rank = match &input.keyword {
                 Some(keyword) if entry.item.keyword == *keyword => 1_000.0,
                 Some(_) => continue,

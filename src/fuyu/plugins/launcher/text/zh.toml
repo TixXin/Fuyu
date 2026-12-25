@@ -55,6 +55,7 @@ hidden = "已在启动台里隐藏「{name}」。"
 
 [search]
 title = "应用（你加的文件夹）"
+installed = "应用"
 gone = "这个应用已经不在了。"
 
 [manage]
@@ -69,7 +70,7 @@ folderList = "文件夹"
 folderPlaceholder = "文件夹的完整路径"
 folderAdd = "选一个文件夹加进来"
 excluded = "排除的应用"
-excludedHint = "排除的应用不会出现在启动台里。"
+excludedHint = "排除的应用不会出现在启动台和统一搜索里。"
 exclude = "排除一个应用"
 find = "搜索要排除的应用"
 hide = "排除"

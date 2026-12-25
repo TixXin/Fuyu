@@ -12,7 +12,7 @@ use fuyu_system_data::text::Spelling;
 
 use crate::matching::{Word, is_han};
 use crate::mine::{Fallbacks, Pins, Place, Uses};
-use crate::{PLUGIN_ID, store};
+use crate::{PLUGIN_ID, own, store};
 
 const MIN_WAIT_MS: u32 = 50;
 const LONGEST_ID: usize = 200;
@@ -194,6 +194,13 @@ impl Book {
 
     pub fn live(&self) -> impl Iterator<Item = &Kept> {
         self.sources.iter().filter(|kept| self.is_on(&kept.who.plugin))
+    }
+
+    pub fn chosen_apps(&self) -> Option<HashSet<&str>> {
+        let (plugin, source) = own::CHOSEN_APPS;
+        let chosen = self.live().find(|kept| kept.who.plugin == plugin && kept.who.source == source)?;
+        let paths: HashSet<&str> = chosen.entries.iter().map(|entry| entry.item.same_as.as_str()).collect();
+        (!paths.is_empty()).then_some(paths)
     }
 
     pub fn has_keyword(&self, kept: &Kept) -> bool {

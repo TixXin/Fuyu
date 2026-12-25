@@ -309,3 +309,27 @@ fn a_source_that_sends_too_much_is_cut_short() {
     assert!(book.register("@a/commands", source("more", 0)).is_ok());
     assert_eq!(short(&"字 ".repeat(MAX_TEXT)).chars().count(), MAX_TEXT);
 }
+
+#[test]
+fn apps_the_launcher_leaves_out_are_not_found_here_either() {
+    let mut book = book();
+    let same = |title: &str| Item { same_as: title.to_lowercase(), ..Item::new(title, title) };
+    book.register("@fuyu/launcher", source("apps", 1)).expect("allowed");
+    book.register("@fuyu/search", source("apps", 10)).expect("allowed");
+    put(&mut book, "@fuyu/search", "apps", "", vec![same("Paint"), same("Painter")]);
+    for title in ["Paint", "Painter"] {
+        book.uses.note(&place("@fuyu/search", "apps", title), 1);
+    }
+    let all = ["Paint", "Painter"];
+    assert_eq!((found(&book, "pain"), found(&book, "").len()), (all.map(str::to_owned).to_vec(), 2));
+
+    put(&mut book, "@fuyu/launcher", "apps", "", vec![same("Painter")]);
+    let shown = rank(&book, &read(&book, "pain"), &[], 0, 8);
+    let shown: Vec<_> = shown.into_iter().map(|one| (one.place.who.plugin, one.place.id)).collect();
+    assert_eq!(shown, [("@fuyu/search".to_owned(), "Painter".to_owned())]);
+    assert_eq!(found(&book, ""), ["Painter"]);
+
+    let plugin = |id: &str, on| Plugin { id: id.into(), title: String::new(), on };
+    book.set_plugins(vec![plugin("@fuyu/launcher", false)], 0);
+    assert_eq!(found(&book, "pain"), all);
+}
