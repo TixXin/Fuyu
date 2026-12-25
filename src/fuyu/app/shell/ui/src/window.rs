@@ -94,6 +94,8 @@ pub async fn open(asked: OpenIsland, cx: &mut AsyncApp) -> gpui::Result<WindowHa
             });
             cx.new(|cx| {
                 let mut island = Island::new(host, settings, desk, FALLBACK);
+                #[cfg(target_os = "macos")]
+                island.arm_mac_haptic();
                 let seated = panel.map(|panel| island.sit_in(Seat { panel, signals }));
                 island.set_ground(Ground::system(), cx);
                 island.watch_carrying(window, cx);
@@ -166,6 +168,8 @@ impl Island {
             self.follow.stop();
             self.pointer_moved(None, window, cx);
             self.end_at_rest();
+            #[cfg(target_os = "macos")]
+            self.forget_mac_hover();
         }
         if let Some(seat) = self.seat() {
             seat.panel.soon(move |panel| panel.show(on));

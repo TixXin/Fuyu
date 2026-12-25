@@ -11,6 +11,8 @@ mod header;
 mod hover;
 mod layer;
 mod line;
+#[cfg(target_os = "macos")]
+mod mac;
 mod notch;
 mod open;
 mod pages;

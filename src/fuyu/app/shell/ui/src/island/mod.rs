@@ -10,6 +10,8 @@ mod input;
 mod layer;
 mod lines;
 mod look;
+#[cfg(target_os = "macos")]
+mod mac;
 mod more;
 mod reading;
 mod said;
@@ -122,6 +124,8 @@ pub struct Island {
     lines: lines::Lines,
     dim: dim::Dim,
     layer: layer::Layer,
+    #[cfg(target_os = "macos")]
+    mac: mac::Mac,
     pub(crate) scroll: ScrollHandle,
     #[cfg(test)]
     pub(crate) draws: std::cell::Cell<usize>,
@@ -187,6 +191,8 @@ impl Island {
             lines: lines::Lines::default(),
             dim: dim::Dim::default(),
             layer: layer::Layer::default(),
+            #[cfg(target_os = "macos")]
+            mac: mac::Mac::default(),
             scroll: ScrollHandle::new(),
             #[cfg(test)]
             draws: std::cell::Cell::new(0),

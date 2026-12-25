@@ -314,5 +314,24 @@ pub(crate) fn glass_frame(outline: &Outline, room_height: f64, flipped: bool) ->
     Some(GlassBox { x: left, y, width, height, radius, all_corners })
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HapticStrength {
+    #[default]
+    Light,
+    Medium,
+    Strong,
+}
+
+impl HapticStrength {
+    #[must_use]
+    pub const fn pattern_id(self) -> isize {
+        match self {
+            Self::Light => 1,
+            Self::Medium => 0,
+            Self::Strong => 2,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

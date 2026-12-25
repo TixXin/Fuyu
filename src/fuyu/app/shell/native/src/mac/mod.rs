@@ -2,6 +2,7 @@ mod comfort;
 mod front;
 mod fullscreen;
 mod glass;
+pub mod haptic;
 mod keyboard;
 pub mod menu;
 mod order;

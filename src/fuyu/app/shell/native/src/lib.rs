@@ -20,7 +20,7 @@ use win as system;
 
 pub use comfort::Comfort;
 #[cfg(target_os = "macos")]
-pub use mac::menu;
+pub use mac::{haptic, menu};
 pub use panel::{Kind, Moment, Tint, Told};
 pub use rules::{focus::Reason, front::{Front, FrontApp, FrontKind}, fullscreen::Fullscreen, topmost::Note};
 pub use screen::{Pixels, Point, Screen, Spot, nearest};

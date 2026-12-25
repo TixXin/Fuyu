@@ -364,6 +364,8 @@ impl Island {
             return;
         }
         let at = now(cx);
+        #[cfg(target_os = "macos")]
+        self.look_haptic(inside, at);
         let leaving = Leaving {
             opened_by_hover: self.session.opened_by() == Some(OpenedBy::Hover),
             focused: self.keyboard.holds(),

@@ -81,6 +81,8 @@ pub enum Event {
     Tastes,
     Look,
     Language,
+    #[cfg(target_os = "macos")]
+    Mac,
     Proxy,
     Offer(Told),
     HandedFailed(Vec<handed::Failed>),
@@ -121,6 +123,8 @@ struct Front {
     restart: Arc<AtomicBool>,
     engine: Running,
     tastes: Tastes,
+    #[cfg(target_os = "macos")]
+    mac: Cell<app_shell_settings::MacSettings>,
     settings: Settings,
     plugins: Rc<Bridge>,
     offers: RefCell<Offers>,
@@ -353,6 +357,15 @@ impl Front {
             }
             Event::Look => cx.update(|cx| self.redress(cx)),
             Event::Language => self.speak(Lang::chosen(self.tastes.language()), cx),
+            #[cfg(target_os = "macos")]
+            Event::Mac => {
+                let next = self.tastes.mac();
+                let before = self.mac.replace(next);
+                apply_mac(self.island, next, cx);
+                if next.hover_haptic && (!before.hover_haptic || before.hover_haptic_strength != next.hover_haptic_strength) {
+                    cx.update(|_| tap_trackpad(next.hover_haptic_strength));
+                }
+            }
             Event::Proxy => {
                 let (engine, proxy) = (Arc::clone(&self.engine), self.tastes.proxy());
                 let work = async move {
@@ -650,6 +663,10 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let island = app_shell_ui::open(asked, cx).await.map_err(|error| format!("the island window: {error:#}"))?;
     let seen = see_through(&tastes.look(), comfort().less_see_through);
     drop(island.update(cx, |island, window, cx| island.set_see_through(seen, window, cx)));
+    #[cfg(target_os = "macos")]
+    let initial_mac = tastes.mac();
+    #[cfg(target_os = "macos")]
+    apply_mac(island, initial_mac, cx);
     let (gone, shaded) = (events.clone(), events.clone());
     cx.update(|cx| {
         cx.on_window_closed(move |_, id| {
@@ -716,6 +733,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         restart,
         engine,
         tastes,
+        #[cfg(target_os = "macos")]
+        mac: Cell::new(initial_mac),
         settings,
         plugins: bridge,
         offers: RefCell::default(),
@@ -747,6 +766,24 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         front.hear(event, cx);
     }
     Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn tap_trackpad(strength: app_shell_core::open::haptic::Strength) {
+    use app_shell_core::open::haptic::Strength;
+    use app_shell_native::haptic::{HapticStrength, perform};
+    let mapped = match strength {
+        Strength::Light => HapticStrength::Light,
+        Strength::Medium => HapticStrength::Medium,
+        Strength::Strong => HapticStrength::Strong,
+    };
+    perform(mapped);
+}
+
+#[cfg(target_os = "macos")]
+fn apply_mac(island: WindowHandle<Island>, mac: app_shell_settings::MacSettings, cx: &mut AsyncApp) {
+    let haptic = mac.hover_haptic.then_some(mac.hover_haptic_strength);
+    drop(island.update(cx, |island, _, _| island.set_hover_haptic(haptic)));
 }
 
 #[cfg(target_os = "macos")]

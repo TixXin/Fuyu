@@ -307,3 +307,11 @@ fn glass_frame_flips_with_superview_and_keeps_full_docked_bottom_radius() {
         Some(GlassBox { x: 400.0, y: 0.0, width: 320.0, height: 36.0, radius: 0.0, all_corners: false })
     );
 }
+
+#[test]
+fn haptic_strengths_map_to_appkit_alignment_generic_and_level_change_patterns() {
+    assert_eq!(HapticStrength::default(), HapticStrength::Light);
+    assert_eq!(HapticStrength::Light.pattern_id(), 1);
+    assert_eq!(HapticStrength::Medium.pattern_id(), 0);
+    assert_eq!(HapticStrength::Strong.pattern_id(), 2);
+}

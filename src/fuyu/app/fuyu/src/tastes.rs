@@ -19,6 +19,8 @@ use crate::app::Event;
 pub const ISLAND: &str = "island";
 pub const LOOK: &str = "look";
 pub const LANGUAGE: &str = "language";
+#[cfg(target_os = "macos")]
+const MAC: &str = "mac";
 const TRAY: &str = "tray";
 pub const PROXY: &str = "proxy";
 const LAST_PAGE: &str = "last_page";
@@ -67,6 +69,8 @@ impl Tastes {
                 LOOK => Event::Look,
                 LANGUAGE => Event::Language,
                 TRAY => Event::TraySettings,
+                #[cfg(target_os = "macos")]
+                MAC => Event::Mac,
                 PROXY => Event::Proxy,
                 _ => return,
             };
@@ -113,6 +117,11 @@ impl Tastes {
 
     pub fn tray(&self) -> TraySettings {
         self.known::<TraySettings>(TRAY).cleaned()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn mac(&self) -> app_shell_settings::MacSettings {
+        self.known(MAC)
     }
 
     pub fn island(&self) -> IslandSettings {
@@ -236,5 +245,22 @@ mod tests {
         fs::write(&odd_path, odd).unwrap();
         assert_eq!(Tastes::open(odd_path.clone(), unbounded().0).tray(), TraySettings::default());
         assert_eq!(fs::read_to_string(&odd_path).unwrap(), odd);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_settings_saved_by_the_settings_window_reach_the_island() {
+        use app_shell_core::open::haptic::Strength;
+        let folder = tempfile::tempdir().unwrap();
+        let (events, mut inbox) = unbounded();
+        let tastes = Tastes::open(folder.path().join("settings.json"), events);
+        assert_eq!(tastes.mac(), app_shell_settings::MacSettings::default());
+        let chosen = app_shell_settings::MacSettings {
+            hover_haptic: true,
+            hover_haptic_strength: Strength::Strong,
+        };
+        app_shell_settings::Source::set_mac(&app_shell_settings::Desk::new(tastes.kept()), &chosen).unwrap();
+        assert!(matches!(inbox.try_recv(), Ok(Event::Mac)));
+        assert_eq!(tastes.mac(), chosen);
     }
 }
