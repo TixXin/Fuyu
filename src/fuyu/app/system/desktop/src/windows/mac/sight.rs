@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use fuyu_system_desktop::windows::{Bounds, Window};
 
+const SMALLEST_SIDE_IN_SIGHT: i32 = 8;
 const SMALLEST_SIDE_AWAY: i32 = 100;
 const NEVER_PLACED_SIDE: i32 = 500;
 
@@ -14,6 +15,20 @@ pub(super) struct Found {
 pub(super) struct Known {
     pub title: Option<String>,
     pub minimized: bool,
+}
+
+pub(super) fn in_sight(every: Vec<Found>) -> Vec<Window> {
+    every
+        .into_iter()
+        .filter(|found| {
+            let bounds = found.window.bounds;
+            found.layer == 0
+                && found.alpha > 0.0
+                && bounds.width >= SMALLEST_SIDE_IN_SIGHT
+                && bounds.height >= SMALLEST_SIDE_IN_SIGHT
+        })
+        .map(|found| found.window)
+        .collect()
 }
 
 fn never_placed(bounds: Bounds) -> bool {

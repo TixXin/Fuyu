@@ -1,13 +1,14 @@
-use std::{collections::HashMap, process::Command};
+use std::{cell::RefCell, collections::HashMap, process::Command};
 
 use app_system_base::Code;
 use fuyu_system_desktop::windows::{Bounds, Window};
+use objc2_core_foundation::{CFRetained, CFString, CFType};
 
 use super::{
-    Desk, System, application, bundle_to_reopen,
-    forward::{Reach, bring_forward, may_reopen},
+    Desk, Element, System, application, bundle_to_reopen,
+    forward::{Reach, WindowStep, activate_window, bring_forward, lift_window, may_reopen},
     has_a_dock_icon, on_screen,
-    sight::{Found, Known, in_order, out_of_sight},
+    sight::{Found, Known, in_order, in_sight, out_of_sight},
 };
 
 const ORDINARY: u32 = 7;
@@ -73,6 +74,15 @@ fn windows_out_of_sight_follow_those_in_sight_and_helpers_stay_out() {
     let all = in_order(seen, unseen, |_| HashMap::new());
     assert_eq!(ids(&all), [1, 2, 3, 11]);
     assert!(all.iter().all(|window| !window.minimized));
+}
+
+#[test]
+fn transparent_windows_are_not_in_sight() {
+    let mut invisible_bar = found(window(1, ORDINARY, 2560, 32));
+    invisible_bar.alpha = 0.0;
+    let real = found(window(2, ORDINARY, 2560, 1440));
+    let seen = in_sight(vec![invisible_bar, real]);
+    assert_eq!(ids(&seen), [2]);
 }
 
 #[test]
@@ -237,6 +247,62 @@ fn flashing_watch_is_unsupported_on_macos() {
 fn focusing_window_zero_is_gone() {
     let error = System.focus(0).unwrap_err();
     assert_eq!(error.code, Code::Gone);
+}
+
+#[test]
+fn what_is_not_an_accessibility_element_is_never_asked() {
+    let text: CFRetained<CFType> = CFString::from_static_str("not-ax").into();
+    assert!(Element::from_retained(text).is_none());
+}
+
+#[test]
+fn the_chosen_window_is_raised_again_after_its_program_comes_forward() {
+    struct FakeWindow {
+        minimized: bool,
+        unminimize: bool,
+        main: bool,
+        raise: bool,
+        steps: RefCell<Vec<&'static str>>,
+    }
+
+    impl WindowStep for FakeWindow {
+        fn is_minimized(&self) -> bool {
+            self.minimized
+        }
+
+        fn unminimize(&self) -> bool {
+            self.steps.borrow_mut().push("unminimize");
+            self.unminimize
+        }
+
+        fn make_main(&self) -> bool {
+            self.steps.borrow_mut().push("main");
+            self.main
+        }
+
+        fn raise(&self) -> bool {
+            self.steps.borrow_mut().push("raise");
+            self.raise
+        }
+    }
+
+    let window = FakeWindow {
+        minimized: true,
+        unminimize: true,
+        main: false,
+        raise: true,
+        steps: RefCell::new(Vec::new()),
+    };
+    assert!(lift_window(&window));
+    assert!(activate_window(Some(&window), true, |raised| {
+        assert!(raised);
+        window.steps.borrow_mut().push("activate");
+        true
+    }));
+    assert_eq!(
+        *window.steps.borrow(),
+        ["unminimize", "main", "raise", "activate", "raise"]
+    );
 }
 
 #[test]

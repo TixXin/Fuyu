@@ -23,8 +23,8 @@ mod sight;
 mod tests;
 
 use self::{
-    forward::{Reach, bring_forward, may_reopen},
-    sight::{Found, Known, in_order, out_of_sight},
+    forward::{Reach, WindowStep, activate_window, bring_forward, lift_window, may_reopen},
+    sight::{Found, Known, in_order, in_sight, out_of_sight},
 };
 use super::{Desk, flash::Told};
 use crate::apps::{front_process, program};
@@ -33,7 +33,6 @@ const ON_SCREEN_ONLY: u32 = 1;
 const WITHOUT_THE_DESKTOP: u32 = 1 << 4;
 const ALL_ITS_WINDOWS: usize = 1;
 const WITH_A_DOCK_ICON: isize = 0;
-const SMALLEST_SIDE: i32 = 8;
 const ANSWER_SECONDS: f32 = 0.3;
 
 type Facts = CFDictionary<CFString, CFType>;
@@ -46,9 +45,15 @@ unsafe extern "C" {
     fn CGWindowListCopyWindowInfo(options: u32, beside: u32) -> Option<NonNull<CFArray<Facts>>>;
 }
 
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    fn CFGetTypeID(cf: *const CFType) -> usize;
+}
+
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
     fn AXIsProcessTrusted() -> u8;
+    fn AXUIElementGetTypeID() -> usize;
     fn AXUIElementCreateApplication(pid: c_int) -> *mut CFType;
     fn AXUIElementSetMessagingTimeout(element: *const CFType, timeout: f32) -> c_int;
     fn AXUIElementCopyAttributeValue(
@@ -69,9 +74,20 @@ fn trusted() -> bool {
     unsafe { AXIsProcessTrusted() != 0 }
 }
 
+fn is_ax_element(value: &CFType) -> bool {
+    unsafe { CFGetTypeID(value) == AXUIElementGetTypeID() }
+}
+
 struct Element(CFRetained<CFType>);
 
 impl Element {
+    fn from_retained(raw: CFRetained<CFType>) -> Option<Self> {
+        if !is_ax_element(&raw) {
+            return None;
+        }
+        unsafe { AXUIElementSetMessagingTimeout(&*raw, ANSWER_SECONDS) };
+        Some(Self(raw))
+    }
     fn copy(&self, name: &str) -> Option<CFRetained<CFType>> {
         let name = CFString::from_str(name);
         let mut value: *mut CFType = std::ptr::null_mut();
@@ -108,20 +124,37 @@ impl Element {
     }
 }
 
+impl WindowStep for Element {
+    fn is_minimized(&self) -> bool {
+        self.flag("AXMinimized") == Some(true)
+    }
+
+    fn unminimize(&self) -> bool {
+        self.set("AXMinimized", false)
+    }
+
+    fn make_main(&self) -> bool {
+        self.set("AXMain", true)
+    }
+
+    fn raise(&self) -> bool {
+        Element::raise(self)
+    }
+}
+
 fn application(pid: u32) -> Option<Element> {
     if pid == std::process::id() {
         return None;
     }
     let pid = c_int::try_from(pid).ok()?;
     let raw = NonNull::new(unsafe { AXUIElementCreateApplication(pid) })?;
-    Some(Element(unsafe { CFRetained::from_raw(raw) }))
+    Element::from_retained(unsafe { CFRetained::from_raw(raw) })
 }
 
 fn elements(pid: u32) -> Vec<Element> {
     let Some(app) = application(pid) else {
         return Vec::new();
     };
-    unsafe { AXUIElementSetMessagingTimeout(&*app.0, ANSWER_SECONDS) };
     let Some(list) = app.copy("AXWindows") else {
         return Vec::new();
     };
@@ -131,7 +164,7 @@ fn elements(pid: u32) -> Vec<Element> {
     let array: &CFArray<CFType> = unsafe { array.cast_unchecked() };
     array
         .iter()
-        .map(Element)
+        .filter_map(Element::from_retained)
         .filter(|window| window.text("AXRole").as_deref() == Some("AXWindow"))
         .collect()
 }
@@ -185,14 +218,7 @@ fn read(options: u32) -> Vec<Found> {
 }
 
 fn on_screen() -> Vec<Window> {
-    read(ON_SCREEN_ONLY | WITHOUT_THE_DESKTOP)
-        .into_iter()
-        .filter(|found| {
-            let bounds = found.window.bounds;
-            found.layer == 0 && bounds.width >= SMALLEST_SIDE && bounds.height >= SMALLEST_SIDE
-        })
-        .map(|found| found.window)
-        .collect()
+    in_sight(read(ON_SCREEN_ONLY | WITHOUT_THE_DESKTOP))
 }
 
 fn running(pid: u32) -> Option<Retained<AnyObject>> {
@@ -229,11 +255,12 @@ fn exposed(pid: u32) -> HashMap<u64, Known> {
     elements(pid)
         .into_iter()
         .filter_map(|one| {
+            let id = one.number()?;
             let known = Known {
                 title: one.text("AXTitle"),
                 minimized: one.flag("AXMinimized") == Some(true),
             };
-            Some((one.number()?, known))
+            Some((id, known))
         })
         .collect()
 }
@@ -286,6 +313,7 @@ struct Target {
     pid: u32,
     id: u64,
     raised: bool,
+    window: Option<Element>,
 }
 
 impl Reach for Target {
@@ -297,18 +325,17 @@ impl Reach for Target {
         let one = elements(self.pid)
             .into_iter()
             .find(|one| one.number() == Some(self.id))?;
-        if one.flag("AXMinimized") == Some(true) {
-            one.set("AXMinimized", false);
-        }
-        let main = one.set("AXMain", true);
-        let raised = one.raise();
-        self.raised = main || raised;
+        self.raised = lift_window(&one);
+        self.window = Some(one);
         Some(self.raised)
     }
 
     fn activate(&mut self) -> bool {
-        let options = if self.raised { 0 } else { ALL_ITS_WINDOWS };
-        activate(self.pid, options)
+        let pid = self.pid;
+        activate_window(self.window.as_ref(), self.raised, |raised| {
+            let options = if raised { 0 } else { ALL_ITS_WINDOWS };
+            activate(pid, options)
+        })
     }
 
     fn reopen(&mut self) -> bool {
@@ -348,6 +375,7 @@ impl Desk for System {
             pid,
             id,
             raised: false,
+            window: None,
         };
         bring_forward(here.is_some(), &mut target)
     }
