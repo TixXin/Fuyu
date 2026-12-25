@@ -28,7 +28,14 @@ pub struct PageEntry {
     pub icon: IconSource,
     pub rank: Option<i32>,
     pub height: Option<f64>,
+    pub takes_files: bool,
     pub standing: Standing,
+}
+
+impl PageEntry {
+    pub(crate) fn is_for_files(&self) -> bool {
+        self.takes_files && self.standing != Standing::Stuck
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -161,5 +168,9 @@ pub trait Host {
 
     fn position_changed(&self, _position: Option<&Position>, _cx: &mut App) {}
 
-    fn files_dropped(&self, _page: Option<SharedString>, _paths: Vec<PathBuf>, _cx: &mut App) {}
+    fn takes_files(&self, _page: &SharedString, _cx: &App) -> bool {
+        false
+    }
+
+    fn files_dropped(&self, _page: &SharedString, _paths: Vec<PathBuf>, _cx: &mut App) {}
 }

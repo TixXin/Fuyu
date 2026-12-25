@@ -8,6 +8,7 @@ mod pages;
 mod pictures;
 mod placed;
 mod popups;
+mod takes;
 
 pub use bridge::{Bridge, Teller};
 pub use popups::popup_of;

@@ -245,7 +245,7 @@ impl Render for Island {
                     .on_aux_click(cx.listener(Self::island_aux_clicked))
             }))
             .children(collapsed)
-            .when(self.files.is_over(), |made| {
+            .when(self.files.is_ringed(), |made| {
                 made.child(ring(
                     &theme,
                     (shape.width, shape.height),
@@ -269,9 +269,10 @@ impl Render for Island {
             .capture_any_mouse_down(
                 cx.listener(|island, _, window, cx| island.pressing(true, window, cx)),
             )
-            .capture_any_mouse_up(
-                cx.listener(|island, _, window, cx| island.pressing(false, window, cx)),
-            )
+            .capture_any_mouse_up(cx.listener(|island, _, window, cx| {
+                island.files_let_go(window, cx);
+                island.pressing(false, window, cx);
+            }))
             .on_key_down(cx.listener(Self::key_down))
             .on_drag_move(cx.listener(
                 |island, moved: &DragMoveEvent<ExternalPaths>, window, cx| {

@@ -118,6 +118,7 @@ impl Bridge {
                     self.drawn.borrow_mut().retain(|at, _| at.plugin != plugin);
                     self.faces_gone(&plugin);
                     self.popups_gone(&plugin, cx);
+                    self.takes_gone(&plugin);
                     island.plugin_stopped(&plugin, window, cx);
                 }
                 if !matches!(status, Status::Running) {
@@ -228,6 +229,7 @@ impl Bridge {
                 icon: pictured(&assets, point.icon.as_deref().unwrap_or(&manifest.icon)),
                 rank: None,
                 height: point.extra.get("height").and_then(serde_json::Value::as_f64),
+                takes_files: point.extra.get("takes_files").and_then(serde_json::Value::as_bool).unwrap_or(false),
                 standing: if replaced && drawn(&point.id) { Standing::Ready } else { standing },
             })
             .collect()

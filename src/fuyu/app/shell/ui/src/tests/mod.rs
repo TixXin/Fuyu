@@ -68,7 +68,8 @@ pub struct Told {
     pub line_seen: RefCell<Vec<Option<SharedString>>>,
     pub line_pressed: RefCell<Vec<SharedString>>,
     pub line_over: RefCell<Vec<(SharedString, u64)>>,
-    pub files: RefCell<Vec<(Option<SharedString>, Vec<PathBuf>)>>,
+    pub files: RefCell<Vec<(SharedString, Vec<PathBuf>)>>,
+    pub takers: RefCell<Vec<&'static str>>,
     pub kept: Cell<Option<Position>>,
     pub positions: RefCell<Vec<Option<Position>>>,
     search: RefCell<Option<Entity<Input>>>,
@@ -131,13 +132,7 @@ impl Host for Told {
         self.headers.borrow_mut().push(keys.to_vec());
     }
 
-    fn line(
-        &self,
-        key: &SharedString,
-        _: bool,
-        _: &mut Window,
-        _: &mut App,
-    ) -> Option<AnyElement> {
+    fn line(&self, key: &SharedString, _: bool, _: &mut Window, _: &mut App) -> Option<AnyElement> {
         let drawn_here = key.starts_with("song");
         drawn_here.then(|| words(format!("sung {key}")))
     }
@@ -178,8 +173,12 @@ impl Host for Told {
         self.positions.borrow_mut().push(position.copied());
     }
 
-    fn files_dropped(&self, page: Option<SharedString>, paths: Vec<PathBuf>, _: &mut App) {
-        self.files.borrow_mut().push((page, paths));
+    fn takes_files(&self, page: &SharedString, _: &App) -> bool {
+        self.takers.borrow().contains(&page.as_ref())
+    }
+
+    fn files_dropped(&self, page: &SharedString, paths: Vec<PathBuf>, _: &mut App) {
+        self.files.borrow_mut().push((page.clone(), paths));
     }
 }
 
@@ -201,6 +200,7 @@ pub fn page(key: &'static str) -> PageEntry {
         icon: IconSource::Name("timer".into()),
         rank: None,
         height: None,
+        takes_files: false,
         standing: Standing::Ready,
     }
 }

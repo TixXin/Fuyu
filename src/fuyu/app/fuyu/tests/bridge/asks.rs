@@ -120,17 +120,22 @@ impl Rig {
         cx.run_until_parked();
     }
 
-    pub fn press(&mut self, cx: &mut TestAppContext, label: &str) {
-        for _ in 0..60 {
-            self.frame(cx);
-        }
+    pub fn middle_of(&mut self, label: &str) -> gpui::Point<gpui::Pixels> {
         let (x, y) = self.window.update(|window, _| {
             let scale = f64::from(window.scale_factor());
             let tree = window.last_a11y_tree_update().expect("a tree of what is drawn");
             let bounds = tree.nodes.iter().find(|(_, node)| node.label() == Some(label)).and_then(|(_, node)| node.bounds()).expect("drawn");
             (((bounds.x0 + bounds.x1) / 2.0 / scale) as f32, ((bounds.y0 + bounds.y1) / 2.0 / scale) as f32)
         });
-        self.window.simulate_click(gpui::point(px(x), px(y)), gpui::Modifiers::default());
+        gpui::point(px(x), px(y))
+    }
+
+    pub fn press(&mut self, cx: &mut TestAppContext, label: &str) {
+        for _ in 0..60 {
+            self.frame(cx);
+        }
+        let middle = self.middle_of(label);
+        self.window.simulate_click(middle, gpui::Modifiers::default());
         self.window.run_until_parked();
     }
 

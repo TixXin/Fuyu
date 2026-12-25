@@ -19,7 +19,7 @@ last_reviewed: 2026-12-24
 | 节 | 已一样 | 故意不一样 | 没接上 | 漏了 | 不归岛 | 拿不准 | 在做 | 合计 |
 |---|---|---|---|---|---|---|---|---|
 | 1. 窗口、层级、入口 | 8 | 2 | 2 | 6 | 3 | 3 | 0 | 24 |
-| 2. 悬停、展开、收起 | 17 | 1 | 4 | 2 | 0 | 3 | 0 | 27 |
+| 2. 悬停、展开、收起 | 18 | 1 | 3 | 2 | 0 | 3 | 0 | 27 |
 | 3. 键盘焦点 | 7 | 0 | 0 | 0 | 0 | 1 | 0 | 8 |
 | 4. 谁能占岛 | 4 | 2 | 4 | 2 | 0 | 0 | 0 | 12 |
 | 5. 页面 | 17 | 1 | 3 | 0 | 0 | 3 | 0 | 24 |
@@ -29,7 +29,7 @@ last_reviewed: 2026-12-24
 | 9. 多屏和位置 | 9 | 1 | 4 | 3 | 0 | 0 | 0 | 17 |
 | 10. 动效 | 7 | 1 | 1 | 1 | 1 | 1 | 0 | 12 |
 | 11. 无障碍和语言 | 5 | 1 | 0 | 2 | 2 | 2 | 0 | 12 |
-| **合计** | **103** | **11** | **29** | **22** | **8** | **18** | **0** | **191** |
+| **合计** | **104** | **11** | **28** | **22** | **8** | **18** | **0** | **191** |
 
 ## 1. 窗口、层级、入口
 
@@ -90,7 +90,7 @@ last_reviewed: 2026-12-24
 | B24 | 插件宿主出错时显示宿主错误。§1 没内容 | 故意不一样 | `shell-framework.md`「九」改写成哪个插件坏了写在哪一块。测试 `a_page_whose_plugin_is_not_there_says_so_and_can_be_retried` |
 | B25 | 坏掉的页点「再试一次」要有用（「九」改写后的那条） | 已一样 | `ui/panel.rs` 发 `Deed::Retry`，`main/plugins/bridge.rs` 的 `told` 会把插件重新开起来 |
 | B26 | 文件拖到岛上，放下或移开后提示都消失。§1 `6a52ee730` | 已一样 | `ui/island/files.rs`。测试 `files_do_nothing_while_nobody_takes_them` |
-| B27 | 文件放到岛上能交给插件。岛.md 没写，规则在 `core/CHECKLIST.md`「拖文件进岛」 | 没接上 | `main/ring.rs` 已经把 `files_dropped` 转给插件，但没人调 `set_file_taker`，岛不知道哪一页收文件，拖上来不会翻到那一页 |
+| B27 | 文件放到岛上能交给插件。岛.md 没写，规则在 `core/CHECKLIST.md`「拖文件进岛」 | 已一样 | 清单里 `island.page/v2` 那条写 `takes_files = true` 的页接文件。收起时拖上来翻到那一页，松在哪都交给那一页收文件的列表；开着的页里有收文件的列表或收图的多行框就留在那一页。「拖入文件时自动展开」能关。接线在 `main/plugins/takes.rs`。测试 `ui::tests::files`、`app-fuyu` 的 `files::` 四条 |
 
 ## 3. 键盘焦点
 
@@ -287,22 +287,21 @@ last_reviewed: 2026-12-24
 
 | 序 | 档 | 用户会看到什么 | 改哪里 | 约几行 | 归谁 |
 |---|---|---|---|---|---|
-| 1 | B | 文件拖到岛上，不会翻到收文件的那一页 | 桥调 `set_file_taker`，清单要能写哪一页收文件 | 30–60 | 主程序、sdk |
-| 2 | C | 拖动时不画两条中线；没有「重置位置」 | 中线要另开两个点得穿的小窗；重置在设置窗口加一项，调 `send_home` | 80–150 | shell/ui、shell/settings |
-| 3 | C | 插件说「有事别收」没用 | 主程序把插件的话转给 `stay_out`、`let_go`，SDK 要有对应的话 | 30–60 | 主程序、sdk |
-| 4 | B | 系统是日文、法文等时，界面从中文变成英文 | `main/words/win.rs`、`main/words/mac.rs` | 5–15 | 主程序 |
-| 5 | B | 右键收起的岛没反应 | `ui/island/look.rs` 接 `core/bar/menu.rs`，用托盘那套系统菜单 | 80–150 | shell/ui、shell/native |
-| 6 | B | 没有快捷键展开岛，也不能把岛退到窗口后面 | 主程序登记快捷键，调 `toggle` 和 `topmost`；`core/settings.rs` 加两项 | 120–200 | 主程序、shell/core |
-| 7 | B | 不能选语言 | `main/tastes.rs`、`main/app.rs`，设置窗口加一项 | 80–150 | 主程序、shell/settings |
-| 8 | C | 不能关掉岛只留后台 | 主程序和 `ui/window.rs` | 200–300 | 主程序、shell/ui |
-| 9 | C | 不能拖边改大小、每页一个大小；没有整体缩放 | `ui` 新文件接 `core/place/resize.rs`；缩放要动 `ui/island/mod.rs` 的 `panel_size` | 400–600 | shell/ui |
-| 10 | C | 只有贴顶：没有药丸、刘海、顶部距离，不能贴底和左右 | `ui/outline.rs`、`ui/window.rs` 接 `core/place/edges.rs`、`core/place/notch.rs`、`core/bar/lanes.rs`、`core/bar/column.rs` | 1000–1500 | shell/ui |
-| 11 | C | 悬停预览、悬停切页、滚轮切页都没有 | `ui/tabs.rs`、`ui/island/input.rs`；预览卡另开文件 | 400–600 | shell/ui |
-| 12 | C | 不能排页序、改名、换图标 | 设置窗口一页；`ui/tabs.rs` 读名字和图标 | 300–500 | shell/settings、shell/ui |
-| 13 | C | 不能暂停提醒、排先后、恢复被降级的插件 | 设置窗口的「通知中心」，主程序转 `set_quiet`、`set_wishes`、`restore_plugin` | 250–400 | shell/settings、主程序 |
-| 14 | C | 手势只能选展开收起 | `shell/settings` 的手势选项和主程序的动作表 | 80–150 | shell/settings、主程序 |
-| 15 | C | `fuyu://` 链接打不开东西 | `main/app.rs` 的 `wanted` | 50–100 | 主程序 |
-| 16 | C | 隐身贴边没有小点提示；岛碰一下不会弹；新消息不闪边；没有闲置变淡 | `ui/island/look.rs`，规则接 `core/motion/hover.rs`、`core/place/pointer.rs` | 250–400 | shell/ui、shell/core |
-| 17 | C | 没有小贴士、空岛打招呼、触感、省电档、看不见的日志 | 各自单独做 | 400–600 | shell/ui、主程序 |
-| 18 | C | Mac：没有应用菜单、⌘Q 不拦 | `shell/native` 的 `mac/` | 150–250 | shell/native |
-| 19 | C | M4 才轮到：岛停在任务栏上、刘海描边、切桌面的扫光 | 照 `shell-framework.md`「七、先后」 | — | shell/ui、shell/native |
+| 1 | C | 拖动时不画两条中线；没有「重置位置」 | 中线要另开两个点得穿的小窗；重置在设置窗口加一项，调 `send_home` | 80–150 | shell/ui、shell/settings |
+| 2 | C | 插件说「有事别收」没用 | 主程序把插件的话转给 `stay_out`、`let_go`，SDK 要有对应的话 | 30–60 | 主程序、sdk |
+| 3 | B | 系统是日文、法文等时，界面从中文变成英文 | `main/words/win.rs`、`main/words/mac.rs` | 5–15 | 主程序 |
+| 4 | B | 右键收起的岛没反应 | `ui/island/look.rs` 接 `core/bar/menu.rs`，用托盘那套系统菜单 | 80–150 | shell/ui、shell/native |
+| 5 | B | 没有快捷键展开岛，也不能把岛退到窗口后面 | 主程序登记快捷键，调 `toggle` 和 `topmost`；`core/settings.rs` 加两项 | 120–200 | 主程序、shell/core |
+| 6 | B | 不能选语言 | `main/tastes.rs`、`main/app.rs`，设置窗口加一项 | 80–150 | 主程序、shell/settings |
+| 7 | C | 不能关掉岛只留后台 | 主程序和 `ui/window.rs` | 200–300 | 主程序、shell/ui |
+| 8 | C | 不能拖边改大小、每页一个大小；没有整体缩放 | `ui` 新文件接 `core/place/resize.rs`；缩放要动 `ui/island/mod.rs` 的 `panel_size` | 400–600 | shell/ui |
+| 9 | C | 只有贴顶：没有药丸、刘海、顶部距离，不能贴底和左右 | `ui/outline.rs`、`ui/window.rs` 接 `core/place/edges.rs`、`core/place/notch.rs`、`core/bar/lanes.rs`、`core/bar/column.rs` | 1000–1500 | shell/ui |
+| 10 | C | 悬停预览、悬停切页、滚轮切页都没有 | `ui/tabs.rs`、`ui/island/input.rs`；预览卡另开文件 | 400–600 | shell/ui |
+| 11 | C | 不能排页序、改名、换图标 | 设置窗口一页；`ui/tabs.rs` 读名字和图标 | 300–500 | shell/settings、shell/ui |
+| 12 | C | 不能暂停提醒、排先后、恢复被降级的插件 | 设置窗口的「通知中心」，主程序转 `set_quiet`、`set_wishes`、`restore_plugin` | 250–400 | shell/settings、主程序 |
+| 13 | C | 手势只能选展开收起 | `shell/settings` 的手势选项和主程序的动作表 | 80–150 | shell/settings、主程序 |
+| 14 | C | `fuyu://` 链接打不开东西 | `main/app.rs` 的 `wanted` | 50–100 | 主程序 |
+| 15 | C | 隐身贴边没有小点提示；岛碰一下不会弹；新消息不闪边；没有闲置变淡 | `ui/island/look.rs`，规则接 `core/motion/hover.rs`、`core/place/pointer.rs` | 250–400 | shell/ui、shell/core |
+| 16 | C | 没有小贴士、空岛打招呼、触感、省电档、看不见的日志 | 各自单独做 | 400–600 | shell/ui、主程序 |
+| 17 | C | Mac：没有应用菜单、⌘Q 不拦 | `shell/native` 的 `mac/` | 150–250 | shell/native |
+| 18 | C | M4 才轮到：岛停在任务栏上、刘海描边、切桌面的扫光 | 照 `shell-framework.md`「七、先后」 | — | shell/ui、shell/native |

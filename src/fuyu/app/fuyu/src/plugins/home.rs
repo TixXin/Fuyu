@@ -25,6 +25,7 @@ use super::{
     assets,
     bridge::{At, Bridge, Msg},
     pages::{pictured, standing},
+    takes::Takes,
 };
 
 pub(super) const HOME: &str = "fuyu#home";
@@ -212,6 +213,7 @@ impl Bridge {
             icon: IconSource::Name("house".into()),
             rank: Some(i32::MIN),
             height: None,
+            takes_files: false,
             standing: Standing::Ready,
         });
         headers.push(HeaderEntry { key: ADJUST.into(), plugin: SharedString::default(), pages: vec![HOME.into()] });
@@ -320,7 +322,14 @@ impl Bridge {
             }
             page
         });
+        let takes = Takes::of(&tree);
         page.update(cx, |page, cx| page.set(tree, window, cx));
+        self.takes_now(&at, takes);
+    }
+
+    pub(super) fn widgets_shown(&self) -> Vec<At> {
+        let home = self.home.borrow();
+        home.iter().flat_map(|home| &home.showing).map(surface_of).collect()
     }
 
     pub(super) fn faces(&self, at: &At) -> Vec<Entity<Page>> {

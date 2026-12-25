@@ -4,6 +4,8 @@ mod plugins;
 mod fake;
 #[path = "bridge/asks.rs"]
 mod asks;
+#[path = "bridge/files.rs"]
+mod files;
 #[path = "bridge/furnished.rs"]
 mod furnished;
 #[path = "bridge/lined.rs"]
@@ -103,7 +105,7 @@ struct Shows(Rc<plugins::Bridge>);
 
 impl Render for Shows {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let page = PageEntry { key: "@me/first#main".into(), plugin: "@me/first".into(), title: "first".into(), icon: IconSource::Name("timer".into()), rank: None, height: None, standing: Standing::Ready };
+        let page = PageEntry { key: "@me/first#main".into(), plugin: "@me/first".into(), title: "first".into(), icon: IconSource::Name("timer".into()), rank: None, height: None, takes_files: false, standing: Standing::Ready };
         self.0.page(&page, size(px(400.0), px(300.0)), window, cx)
     }
 }

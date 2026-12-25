@@ -11,7 +11,7 @@ use app_shell_core::{
     place::TuckStyle,
     settings::IslandSettings,
 };
-use app_shell_ui::{Island, Room, Taker};
+use app_shell_ui::{Island, Room};
 use gpui::{
     AnyWindowHandle, App, AppContext, AsyncApp, Bounds, Context, ExternalPaths, FileDropEvent,
     MouseMoveEvent, PlatformInput, QuitMode, Window, WindowBounds, WindowHandle, WindowOptions,
@@ -86,15 +86,7 @@ const STATES: &[(&str, Set)] = &[
     ("panel-pointed", |island, _, window, cx| {
         island.unfold(OpenedBy::Click, window, cx)
     }),
-    ("panel-files", |island, _, window, cx| {
-        island.set_file_taker(
-            Some(Taker {
-                page: Some("issues/main".into()),
-            }),
-            window,
-            cx,
-        )
-    }),
+    ("panel-files", |_, _, _, _| {}),
     ("panel-turned", |island, _, window, cx| {
         island.unfold(OpenedBy::Click, window, cx);
         island.step(true, window, cx);

@@ -62,6 +62,7 @@ impl Fake {
             icon: IconSource::Name(icon.into()),
             rank: None,
             height: Some(320.0),
+            takes_files: false,
             standing: Standing::Ready,
         };
         vec![

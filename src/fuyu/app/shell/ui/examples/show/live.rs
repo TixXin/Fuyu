@@ -10,7 +10,7 @@ use app_shell_core::{
     settings::IslandSettings,
 };
 use app_shell_native::{Moment, Signals};
-use app_shell_ui::{Island, OpenIsland, Taker, open as open_island};
+use app_shell_ui::{Island, OpenIsland, open as open_island};
 use gpui::{AsyncApp, Context, Window, WindowHandle};
 
 use crate::{Done, fake::Fake};
@@ -39,10 +39,15 @@ const STEPS: &[(&str, u64, Act)] = &[
     ("out", 3, |island, _, window, cx| {
         island.bring_out(window, cx)
     }),
-    ("nobody-takes-files", 7, |_, _, _, _| {}),
-    ("takes-files", 9, |island, _, window, cx| {
-        let page = Some("issues/main".into());
-        island.set_file_taker(Some(Taker { page }), window, cx);
+    ("nobody-takes-files", 7, |island, _, _, cx| {
+        let settings = IslandSettings {
+            opens_for_files: false,
+            ..IslandSettings::default()
+        };
+        island.set_settings(settings, cx);
+    }),
+    ("takes-files", 9, |island, _, _, cx| {
+        island.set_settings(IslandSettings::default(), cx);
     }),
 ];
 

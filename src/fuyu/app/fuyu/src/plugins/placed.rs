@@ -13,6 +13,7 @@ use super::{
     pages::first_page,
     pictures,
     bridge::{At, Bridge},
+    takes::Takes,
 };
 
 fn read<T: serde::de::DeserializeOwned>(placed: &Placed) -> Option<T> {
@@ -89,7 +90,9 @@ impl Bridge {
         }
         let Some(kernel) = self.kernel() else { return };
         let view = self.view(&kernel, at, cx);
+        let takes = Takes::of(&tree);
         view.update(cx, |page, cx| page.set(tree, window, cx));
+        self.takes_now(at, takes);
     }
 
     pub(super) fn trails(&self, island: &mut Island, cx: &mut Context<Island>) {

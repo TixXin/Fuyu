@@ -679,7 +679,7 @@
 ### 拖文件进岛
 
 - `drag_passthrough.rs` 第 1 条 → `shell/ui::tests::files::files_do_nothing_while_nobody_takes_them`；第 2 条（从岛里往外拖不穿透）不用搬：新版只在系统报「有文件拖进来」时才让开，不靠鼠标按下的位置猜
-- `tests/unit/plugin/island-drop-gateway.test.mjs` 不在这份对照的 966 条里；「拖进来开页、离开还原、放下交出去、几家都要时先不开页」→ `shell/ui::tests::files`
+- `tests/unit/plugin/island-drop-gateway.test.mjs` 不在这份对照的 966 条里；「拖进来开页、离开还原、放下交出去」→ `shell/ui::tests::files`。旧版几家都要时先不开页；新版开用户页面顺序里第一个能用的，开着的页自己收文件时不换页
 
 ### 岛看不见时改发系统通知
 

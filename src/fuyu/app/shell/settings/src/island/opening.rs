@@ -50,6 +50,19 @@ pub const PARTS: &[Part] = &[
             .when(|now| now.trigger != Trigger::Click)
             .item(),
             row(
+                "opens_for_files",
+                (
+                    "拖入文件时自动展开",
+                    "Open when files are dragged in",
+                ),
+                Kind::Toggle,
+            )
+            .help(
+                "关掉后，只能把文件拖到已经打开的页里",
+                "When off, files can only be dropped on a page that is already open",
+            )
+            .item(),
+            row(
                 "start",
                 ("展开时先显示", "Open the panel on"),
                 Kind::Drop(&[

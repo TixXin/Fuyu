@@ -22,6 +22,7 @@ use super::{
     assets, convert, home,
     pictures,
     popups::Held,
+    takes::Takes,
 };
 
 type Keeping = (PathBuf, home::OldLayout);
@@ -98,6 +99,8 @@ pub struct Bridge {
     pub(super) held: RefCell<HashSet<At>>,
     pub(super) widest: RefCell<HashMap<SharedString, String>>,
     lined: RefCell<Option<At>>,
+    pub(super) takes: RefCell<HashMap<At, Takes>>,
+    pub(super) dropped: RefCell<HashMap<At, Vec<PathBuf>>>,
     pub(super) home: RefCell<Option<home::Home>>,
     keeping: RefCell<Option<Keeping>>,
     pub(super) settings: RefCell<Option<OpenSettings>>,
@@ -125,6 +128,8 @@ impl Bridge {
             held: RefCell::default(),
             widest: RefCell::default(),
             lined: RefCell::default(),
+            takes: RefCell::default(),
+            dropped: RefCell::default(),
             home: RefCell::default(),
             keeping: RefCell::default(),
             settings: RefCell::default(),
@@ -294,6 +299,14 @@ impl Host for Bridge {
         if there.iter().any(|placed| placed.plugin == at.plugin && placed.surface == at.surface && placed.revision == revision) {
             kernel.closed(&at.plugin, at.surface, Closed::Expired);
         }
+    }
+
+    fn takes_files(&self, page: &SharedString, _: &App) -> bool {
+        self.page_takes(page)
+    }
+
+    fn files_dropped(&self, page: &SharedString, paths: Vec<PathBuf>, _: &mut App) {
+        self.files_for(page, paths);
     }
 
     fn told(&self, deed: Deed, cx: &mut App) {

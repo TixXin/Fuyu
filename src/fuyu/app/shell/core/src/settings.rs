@@ -49,6 +49,7 @@ pub struct IslandSettings {
     pub open_delay_ms: f64,
     pub close_delay_ms: f64,
     pub hover_takes_keyboard: bool,
+    pub opens_for_files: bool,
     pub collapse: CollapseMode,
     pub collapse_by_page: BTreeMap<String, CollapseMode>,
     pub panel: PanelSize,
@@ -89,6 +90,7 @@ impl Default for IslandSettings {
             open_delay_ms: 0.0,
             close_delay_ms: 0.0,
             hover_takes_keyboard: false,
+            opens_for_files: true,
             collapse: CollapseMode::Leave,
             collapse_by_page: BTreeMap::new(),
             panel: PanelSize {

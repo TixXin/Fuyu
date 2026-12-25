@@ -146,6 +146,7 @@ impl Fake {
             icon: IconSource::Name(icon.into()),
             rank: None,
             height,
+            takes_files: key == "issues/main",
             standing,
         };
         let pages = [
@@ -488,7 +489,7 @@ impl Host for Fake {
         println!("settings wanted");
     }
 
-    fn files_dropped(&self, page: Option<SharedString>, paths: Vec<PathBuf>, _: &mut App) {
+    fn files_dropped(&self, page: &SharedString, paths: Vec<PathBuf>, _: &mut App) {
         println!("files {page:?} {paths:?}");
     }
 

@@ -172,7 +172,11 @@ impl Host for Desktop {
         cx.background_executor().spawn(async move { position.save() }).detach();
     }
 
-    fn files_dropped(&self, page: Option<SharedString>, paths: Vec<PathBuf>, cx: &mut App) {
+    fn takes_files(&self, page: &SharedString, cx: &App) -> bool {
+        self.plugins.takes_files(page, cx)
+    }
+
+    fn files_dropped(&self, page: &SharedString, paths: Vec<PathBuf>, cx: &mut App) {
         self.plugins.files_dropped(page, paths, cx);
     }
 

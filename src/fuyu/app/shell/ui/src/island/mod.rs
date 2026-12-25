@@ -11,7 +11,6 @@ mod more;
 mod reading;
 
 pub(crate) use aiming::Buttons;
-pub use files::Taker;
 
 use std::rc::Rc;
 
