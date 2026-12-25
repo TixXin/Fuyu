@@ -38,6 +38,7 @@ impl Unit {
         self.package = Some(package);
         self.state = self.stored_state();
         self.faults.clear();
+        self.failed_launches = 0;
         self.phase = Phase::Idle;
         self.show(Status::Idle);
         if start {
@@ -164,7 +165,6 @@ impl Unit {
         }
         match result {
             Ok(copy) => {
-                self.failed_launches = 0;
                 self.copy = Some(copy);
                 self.phase = Phase::Starting {
                     by: Instant::now() + self.shared.limits.start,
@@ -204,20 +204,23 @@ impl Unit {
                 if self.give_up_trial(&why) {
                     return;
                 }
-                let wait =
-                    LAUNCH_AGAIN[(self.failed_launches as usize).min(LAUNCH_AGAIN.len() - 1)];
-                self.failed_launches += 1;
-                if self.failed_launches as usize == LAUNCH_AGAIN.len() {
-                    self.shared.hub.let_go(&self.id);
-                }
-                self.phase = Phase::Pausing {
-                    until: Some(Instant::now() + wait),
-                };
-                self.shared
-                    .trouble(Some(&self.id), format!("it could not be started: {why}"));
-                self.show(Status::Waiting { why });
+                self.launch_later(why);
             }
         }
+    }
+
+    fn launch_later(&mut self, why: String) {
+        let wait = LAUNCH_AGAIN[self.failed_launches.min(LAUNCH_AGAIN.len() - 1)];
+        self.failed_launches = self.failed_launches.saturating_add(1);
+        if self.failed_launches == LAUNCH_AGAIN.len() {
+            self.shared.hub.let_go(&self.id);
+        }
+        self.phase = Phase::Pausing {
+            until: Some(Instant::now() + wait),
+        };
+        self.shared
+            .trouble(Some(&self.id), format!("it could not be started: {why}"));
+        self.show(Status::Waiting { why });
     }
 
     pub(super) fn room(&mut self, run: u64) {
@@ -252,6 +255,7 @@ impl Unit {
         if let Some(trouble) = trouble {
             return self.fault(trouble);
         }
+        self.failed_launches = 0;
         self.phase = Phase::Running;
         self.busy_at = Instant::now();
         self.news = true;
@@ -356,8 +360,12 @@ impl Unit {
                 if self.give_up_trial("its process went away") {
                     return;
                 }
-                self.log("its process went away; starting it again");
                 self.crashed = true;
+                if matches!(self.phase, Phase::Launching | Phase::Starting { .. }) {
+                    self.end_run(true);
+                    return self.launch_later("its process went away before it was up".into());
+                }
+                self.log("its process went away; starting it again");
                 self.again(None);
             }
         }

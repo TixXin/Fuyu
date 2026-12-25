@@ -1,6 +1,6 @@
 mod fake;
 
-use std::time::Duration;
+use std::{sync::atomic::Ordering, time::Duration};
 
 use app_kernel::{Ending, Kernel, Limits, News, Status, Why};
 use fake::{World, lock, plain};
@@ -226,4 +226,44 @@ async fn questions_wait_in_a_queue_that_has_an_end() {
     codes.sort();
     assert_eq!(codes[..3], ["busy", "busy", "busy"], "{codes:?}");
     assert_eq!(codes.iter().filter(|code| *code == "busy").count(), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_process_that_ends_before_the_plugin_is_up_is_not_started_again_at_once() {
+    let world = World::new();
+    let left = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(4));
+    world.fakes.script("short", move || {
+        let left = std::sync::Arc::clone(&left);
+        plain(&[], move |message, _| {
+            let ends = matches!(message, Inbound::Start(_))
+                && left
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1))
+                    .is_ok();
+            if ends {
+                return Err(Ending::ProcessLost {
+                    running: false,
+                    alone: false,
+                });
+            }
+            Ok(())
+        })
+    });
+    let began = Instant::now();
+    world.install("@a/short", "short", "").await;
+    world.up("@a/short").await;
+    let took = began.elapsed();
+    assert!(took >= Duration::from_millis(200 + 1_000 + 5_000 + 30_000), "{took:?}");
+    assert_eq!(world.fakes.launches.load(Ordering::SeqCst), 5);
+
+    let lost = Ending::ProcessLost {
+        running: false,
+        alone: false,
+    };
+    let began = Instant::now();
+    world.fakes.end("@a/short", &lost);
+    world
+        .until(|world| world.fakes.launches.load(Ordering::SeqCst) == 6)
+        .await;
+    world.up("@a/short").await;
+    assert!(began.elapsed() < Duration::from_millis(100));
 }

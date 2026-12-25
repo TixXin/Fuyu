@@ -220,7 +220,7 @@ pub(crate) struct Unit {
     state: State,
     faults: VecDeque<Instant>,
     tape: Option<PathBuf>,
-    failed_launches: u32,
+    failed_launches: usize,
     busy_at: Instant,
     pace: Pace,
     slowed: Arc<AtomicBool>,
