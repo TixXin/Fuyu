@@ -39,7 +39,7 @@
 
 ## 缺能力项（等待 SDK / 主程序 / 其他插件）
 
-- [ ] 主程序 `app/migrate/src/legacy.rs` 的 `ADOPTABLE` 表登记 `@fuyu/push`（旧服务名 `bark`，条目 `device-key`）：插件侧 `adopt_secrets` 已接好，待主程序 `app/migrate` 补一行映射后真机即可搬迁旧 Bark Key
+- [x] 旧 Bark 设备 Key 随升级搬过来：`app/migrate` 的 `ADOPTABLE` 登记了 `bark` 的 `device-key`（测试在 `app/migrate/src/legacy/tests.rs`；真机没核）
 - [ ] 键鼠空闲时长检测：`power/v1` 尚未提供用户空闲秒数 / 离开与回来事件（现仅靠 `is_locked` 判锁屏；`awayMinutes > 0` 且未锁屏时暂视为在电脑前，不误推；`config::is_away` 纯函数已实现并测过）
 - [ ] 对外提供 `push/v1` 通用推送契约（供 `agent-notices`、计时、额度、官网重置等调用）：`sdk/contracts/messages/` 尚未定义 `push/v1`
 - [ ] 对外提供 `push.channel/v1` 聊天渠道契约并对接 `cc-connect` 插件实际发送与检测插件开关：`sdk/contracts/messages/` 尚未定义 `push.channel/v1`，`cc-connect` 插件尚未迁入新版
