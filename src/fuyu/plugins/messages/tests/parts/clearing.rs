@@ -1,7 +1,7 @@
 use std::future::Future;
 use std::pin::pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::task::{Context, Poll, Waker};
 
 use fuyu_plugin::Failure;
@@ -265,6 +265,8 @@ fn the_island_stays_out_while_something_is_unread() {
 struct Counting {
     apps: Arc<FakeApps>,
     asked: AtomicUsize,
+    refuses: AtomicBool,
+    tried: AtomicUsize,
 }
 
 impl Apps for Counting {
@@ -282,6 +284,10 @@ impl Apps for Counting {
     }
 
     fn launch(&self, caller: Caller, request: Launch) -> BoxFuture<'_, Result<(), Failure>> {
+        self.tried.fetch_add(1, Ordering::Relaxed);
+        if self.refuses.load(Ordering::Relaxed) {
+            return Box::pin(async { Err(Failure::new("failed", "refused")) });
+        }
         self.apps.launch(caller, request)
     }
 }
@@ -360,4 +366,43 @@ fn a_list_that_changed_while_it_was_asked_for_is_not_kept() {
     fake.reply(started, &());
     press(&mut fake);
     assert!(pending(&fake, "apps/v1", "installed").is_some());
+}
+
+#[test]
+fn a_program_installed_or_moved_a_moment_ago_is_found_before_the_system_tells() {
+    for on in ["windows", "macos"] {
+        let counting = Arc::new(Counting::default());
+        let mut rig = build(System::default(), |fake| {
+            fake.system(on).serve::<AppsV1>(counting.clone())
+        });
+        let open = Act::Open("qq".into(), "gone".into());
+        rig.act(&open);
+        assert!(rig.fake.banner(SAID).is_some(), "{on}: not installed yet");
+        for path in ["C:/Start/QQ.lnk", "D:/QQ/QQ.lnk"] {
+            counting.apps.set_installed(vec![program(path)]);
+            rig.act(&open);
+            assert_eq!(
+                counting.apps.launched().last().map(String::as_str),
+                Some(path),
+                "{on}"
+            );
+        }
+        assert_eq!(counting.asked.load(Ordering::Relaxed), 3, "{on}");
+    }
+}
+
+#[test]
+fn a_program_that_refuses_to_start_is_not_started_twice() {
+    let counting = Arc::new(Counting::default());
+    let mut rig = build(System::default(), |fake| {
+        fake.serve::<AppsV1>(counting.clone())
+    });
+    counting.apps.set_installed(vec![program("C:/Start/QQ.lnk")]);
+    let open = Act::Open("qq".into(), "gone".into());
+    rig.act(&open);
+    counting.refuses.store(true, Ordering::Relaxed);
+    rig.act(&open);
+    assert_eq!(counting.tried.load(Ordering::Relaxed), 2);
+    assert_eq!(counting.asked.load(Ordering::Relaxed), 1);
+    assert!(rig.fake.banner(SAID).is_some());
 }

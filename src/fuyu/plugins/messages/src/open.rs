@@ -1,5 +1,6 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use fuyu_plugin::Failure;
 use fuyu_plugin::api::Caller;
 use fuyu_system_desktop::apps::{Installed, Launch};
 use fuyu_system_desktop::windows::{Focus, Window};
@@ -32,6 +33,13 @@ struct Kept {
     list: Option<Arc<Vec<Installed>>>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Start {
+    Done,
+    Refused,
+    Missing,
+}
+
 impl Programs {
     pub fn forget(&self) {
         let mut kept = self.kept();
@@ -43,14 +51,12 @@ impl Programs {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    async fn list(&self, apps: &dyn Apps) -> Arc<Vec<Installed>> {
-        let changes = {
-            let kept = self.kept();
-            if let Some(list) = &kept.list {
-                return Arc::clone(list);
-            }
-            kept.changes
-        };
+    fn known(&self) -> Option<Arc<Vec<Installed>>> {
+        self.kept().list.clone()
+    }
+
+    async fn ask(&self, apps: &dyn Apps) -> Arc<Vec<Installed>> {
+        let changes = self.kept().changes;
         let Ok(found) = apps.installed(Caller::default(), ()).await else {
             return Arc::default();
         };
@@ -144,19 +150,14 @@ impl Target {
                 return Outcome::InTray;
             }
         }
-        let installed = ways.programs.list(ways.apps.as_ref()).await;
-        if let Some(found) = installed.iter().find(|one| self.is_installed(one))
-            && ways
-                .apps
-                .launch(
-                    Caller::default(),
-                    Launch {
-                        path: found.path.clone(),
-                    },
-                )
-                .await
-                .is_ok()
-        {
+        let known = ways.programs.known();
+        let is_old = known.is_some();
+        let installed = match known {
+            Some(known) => known,
+            None => ways.programs.ask(ways.apps.as_ref()).await,
+        };
+        let started = self.start(&installed, ways.apps.as_ref()).await;
+        if started == Start::Done {
             return Outcome::Opened;
         }
         if let Some(protocol) = self.protocol
@@ -173,6 +174,24 @@ impl Target {
         {
             return Outcome::Opened;
         }
+        if is_old && started == Start::Missing {
+            let installed = ways.programs.ask(ways.apps.as_ref()).await;
+            if self.start(&installed, ways.apps.as_ref()).await == Start::Done {
+                return Outcome::Opened;
+            }
+        }
         Outcome::NotFound
+    }
+
+    async fn start(&self, installed: &[Installed], apps: &dyn Apps) -> Start {
+        let Some(found) = installed.iter().find(|one| self.is_installed(one)) else {
+            return Start::Missing;
+        };
+        let path = found.path.clone();
+        match apps.launch(Caller::default(), Launch { path }).await {
+            Ok(()) => Start::Done,
+            Err(failure) if failure.is(Failure::NOT_FOUND) => Start::Missing,
+            Err(_) => Start::Refused,
+        }
     }
 }
