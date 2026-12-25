@@ -278,6 +278,24 @@ fn an_app_is_added_once_changed_and_removed() {
 }
 
 #[test]
+fn an_app_is_asked_for_in_the_words_of_the_system() {
+    let settings = IslandSettings::default();
+    let field = field(&settings, "scenes.apps").expect("the list of apps");
+    let Control::Items { placeholder, .. } = &field.control else {
+        panic!("a list to add to")
+    };
+    let said = format!("{} {placeholder}", field.help);
+    let (mac, windows) = (["Activity Monitor", "steam_osx"], ["Task Manager", "cs2.exe"]);
+    let (own, other) = if cfg!(target_os = "macos") {
+        (mac, windows)
+    } else {
+        (windows, mac)
+    };
+    assert!(own.iter().all(|word| said.contains(word)), "{said}");
+    assert!(!other.iter().any(|word| said.contains(word)), "{said}");
+}
+
+#[test]
 fn a_page_closes_its_own_way() {
     let mut settings = IslandSettings::default();
     put(&mut settings, "collapse_by_page.first#a", text("manual"));

@@ -17,6 +17,7 @@ const APPS: &str = "scenes.apps";
 const ACTION: &str = "scenes.apps.action.";
 const FILLED: &str = "scenes.apps.filled.";
 const NEVER: &str = "scenes.never_fullscreen";
+const MAC: bool = cfg!(target_os = "macos");
 
 pub const PARTS: &[Part] = &[
     Part {
@@ -54,7 +55,11 @@ fn names<T: Listed>(apps: &[T]) -> Vec<SharedString> {
 }
 
 fn list<T: Listed>(apps: &[T], lang: Lang) -> Control {
-    let placeholder = ("进程名，比如 cs2.exe", "Process name, such as cs2.exe");
+    let placeholder = if MAC {
+        ("进程名，比如 steam_osx", "Process name, such as steam_osx")
+    } else {
+        ("进程名，比如 cs2.exe", "Process name, such as cs2.exe")
+    };
     Control::Items {
         items: names(apps),
         most: APPS_MAX,
@@ -93,10 +98,17 @@ fn store_never(now: &mut IslandSettings, _: &Facts, path: &str, value: &Value) -
 }
 
 fn rules(now: &IslandSettings, _: &Facts, lang: Lang) -> Vec<Field> {
-    let help = (
-        "写任务管理器「详细信息」里的进程名，也可以粘贴程序的完整路径。加进来后在下面选它在前台时岛怎么让开",
-        "Use the process name shown in Task Manager, or paste the full path. Once added, choose below how the island makes way",
-    );
+    let help = if MAC {
+        (
+            "写活动监视器里的进程名。加进来后在下面选它在前台时岛怎么让开",
+            "Use the process name shown in Activity Monitor. Once added, choose below how the island makes way",
+        )
+    } else {
+        (
+            "写任务管理器「详细信息」里的进程名，也可以粘贴程序的完整路径。加进来后在下面选它在前台时岛怎么让开",
+            "Use the process name shown in Task Manager, or paste the full path. Once added, choose below how the island makes way",
+        )
+    };
     let title = say(("软件名单", "Apps"), lang);
     let names = Field::new(key(APPS), title, list::<AppRule>(&now.scenes.apps, lang))
         .help(say(help, lang))
