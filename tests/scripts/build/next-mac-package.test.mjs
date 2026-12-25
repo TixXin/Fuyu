@@ -188,7 +188,12 @@ test("the inside is signed before the app, and the app before Apple and the disk
   assert.ok(steps.every(({ said }) => !said.some((word) => Object.values(KEY).includes(word))), "the key is not printed");
 });
 
-function standIns(folder) {
+function programFor(file, words) {
+  writeFileSync(file, Buffer.concat([readFileSync("/usr/bin/true"), Buffer.from(words)]));
+  chmodSync(file, 0o644);
+}
+
+function standIns(folder, identity = dev) {
   const [bundled, framework] = [path.join(folder, "bundled"), path.join(folder, "MediaRemoteAdapter.framework")];
   for (const name of BUNDLED) {
     mkdirSync(path.join(bundled, name), { recursive: true });
@@ -202,8 +207,7 @@ function standIns(folder) {
   symlinkSync("Versions/Current/MediaRemoteAdapter", path.join(framework, "MediaRemoteAdapter"));
   symlinkSync("Versions/Current/Resources", path.join(framework, "Resources"));
   const program = path.join(folder, "program");
-  copyFileSync("/usr/bin/true", program);
-  chmodSync(program, 0o644);
+  programFor(program, `com.tixxin.fuyu.pac ${identity.identifier}`);
   return ["--app", program, "--cli", "/usr/bin/true", "--bundled", bundled, "--adapter", framework];
 }
 
@@ -218,7 +222,7 @@ const read = (file) => JSON.parse(spawnSync("plutil", ["-convert", "json", "-o",
 test("programs that are built already become an app of either identity", { skip: !onMac }, () => {
   for (const [name, identity] of Object.entries(IDENTITIES)) {
     inFolder((folder) => {
-      const done = pack(folder, "--identity", name, ...standIns(folder));
+      const done = pack(folder, "--identity", name, ...standIns(folder, identity));
       assert.equal(done.status, 0, done.stderr);
       assert.doesNotMatch(done.stdout, /cargo|codesign|hdiutil|notarytool/);
       const dist = path.join(folder, "target", "dist");
@@ -247,6 +251,20 @@ test("only this app and the one before it are kept", { skip: !onMac }, () => {
     assert.equal(left.filter((name) => name.startsWith("Fuyu-Next_")).length, 2);
     assert.ok(left.includes("Fuyu_0.1.0_20260101-aaaaaaaaa_aarch64"));
   });
+});
+
+test("a program made for the other identity is refused", { skip: !onMac }, () => {
+  for (const [name, own, other] of [["dev", dev, release], ["release", release, dev]]) {
+    inFolder((folder) => {
+      const inputs = standIns(folder, other);
+      const refused = pack(folder, "--identity", name, ...inputs);
+      assert.notEqual(refused.status, 0);
+      assert.ok(refused.stderr.includes(`is made for ${other.identifier}, not for ${own.identifier}`), refused.stderr);
+      programFor(path.join(folder, "program"), "something else");
+      assert.match(pack(folder, "--identity", name, ...inputs).stderr, /is not Fuyu/);
+      assert.ok(!existsSync(path.join(folder, "target", "dist")));
+    });
+  }
 });
 
 test("plugins that should come with the app and are not given stop the packing", { skip: !onMac }, () => {
@@ -280,7 +298,7 @@ test("what is given or asked for may not lie where the packing cleans up", { ski
 test("an app that cannot be made leaves the one before it alone", { skip: !onMac }, () => {
   inFolder((folder) => {
     const inputs = standIns(folder);
-    writeFileSync(path.join(folder, "program"), "not a program");
+    writeFileSync(path.join(folder, "program"), `not a program ${dev.identifier}`);
     const done = pack(folder, ...inputs);
     assert.notEqual(done.status, 0);
     assert.match(done.stderr, /Contents\/MacOS\/fuyu-next is not a program/);

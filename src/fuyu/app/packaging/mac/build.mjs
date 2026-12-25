@@ -2,7 +2,7 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, realp
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { buildAdapter } from "../../../../../scripts/macos/mediaremote-adapter.mjs";
 import { copy, packaging } from "../package.mjs";
-import { contentProblems, found } from "./contents.mjs";
+import { contentProblems, found, programProblem } from "./contents.mjs";
 import { FINISHING, finishProblem, finishSteps } from "./finish.mjs";
 import { entitlements, IDENTITIES, infoPlist, LANGUAGES, MINIMUM_SYSTEM, places, texts, toPlist, toStrings } from "./identity.mjs";
 
@@ -42,6 +42,8 @@ function sizeOf(path) {
 const commit = takeCommit();
 const compiling = { env: { MACOSX_DEPLOYMENT_TARGET: MINIMUM_SYSTEM } };
 const program = values.app ?? join(cargo("src/fuyu/app/Cargo.toml", "app-fuyu", join(targets, "app"), compiling), "fuyu");
+const mistaken = programProblem(identity, program);
+if (mistaken) throw new Error(mistaken);
 const cli = values.cli ?? join(cargo("src/fuyu/Cargo.toml", "fuyu-command", join(targets, "sdk"), compiling), "fuyu");
 const adapter = values.adapter ?? join(await buildAdapter(), "MediaRemoteAdapter.framework");
 

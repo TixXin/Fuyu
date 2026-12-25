@@ -1,9 +1,17 @@
-import { closeSync, lstatSync, openSync, readdirSync, readSync } from "node:fs";
+import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync } from "node:fs";
 import { join, relative } from "node:path";
-import { LANGUAGES, places } from "./identity.mjs";
+import { IDENTITIES, LANGUAGES, places } from "./identity.mjs";
 
 const MACHINE_CODE = new Set(["cffaedfe", "cafebabe", "cafebabf"]);
 const ADAPTER = "MediaRemoteAdapter";
+const LONGEST_FIRST = Object.values(IDENTITIES).sort((a, b) => b.identifier.length - a.identifier.length);
+
+export function programProblem(identity, program) {
+  const held = readFileSync(program);
+  const made = LONGEST_FIRST.find(({ identifier }) => held.includes(identifier));
+  if (!made) return `${program} is not Fuyu: there is no identifier in it`;
+  return made.identifier === identity.identifier ? null : `${program} is made for ${made.identifier}, not for ${identity.identifier}`;
+}
 
 export function expected(identity, plugins) {
   const at = places(identity);
