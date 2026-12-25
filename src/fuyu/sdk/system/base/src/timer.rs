@@ -183,6 +183,7 @@ service! {
 pub struct FakeTimer {
     set: Mutex<Vec<String>>,
     waits: Mutex<Vec<u64>>,
+    lasting: Mutex<Vec<(String, u64)>>,
     now: Mutex<Option<Now>>,
 }
 
@@ -201,6 +202,20 @@ impl FakeTimer {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// How long the last `after` or `every` of this id was set for, in milliseconds.
+    pub fn set_for(&self, id: &str) -> Option<u64> {
+        let lasting = self.lasting.lock().unwrap_or_else(PoisonError::into_inner);
+        let last = lasting.iter().rev().find(|(known, _)| known == id);
+        last.map(|(_, millis)| *millis)
+    }
+
+    fn lasts(&self, id: &str, millis: u64) {
+        self.lasting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((id.to_owned(), millis));
     }
 
     /// What `now` answers from here on.
@@ -228,6 +243,7 @@ impl Timer for FakeTimer {
     }
 
     fn after(&self, _caller: Caller, request: After) -> BoxFuture<'_, Result<(), Failure>> {
+        self.lasts(&request.id, request.millis);
         Box::pin(async move { self.keep(request.id) })
     }
 
@@ -242,6 +258,7 @@ impl Timer for FakeTimer {
     }
 
     fn every(&self, _caller: Caller, request: Every) -> BoxFuture<'_, Result<(), Failure>> {
+        self.lasts(&request.id, request.millis);
         Box::pin(async move { self.keep(request.id) })
     }
 
