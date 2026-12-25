@@ -1,6 +1,7 @@
 use std::{
-    ffi::{CStr, c_char, c_void},
-    path::Path,
+    ffi::{CStr, OsStr, c_char, c_void},
+    os::unix::ffi::OsStrExt,
+    path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
@@ -97,6 +98,12 @@ impl Signal {
     }
 }
 
+struct StreamInfo {
+    signal: Arc<Signal>,
+    root: PathBuf,
+    recursive: bool,
+}
+
 #[derive(Clone)]
 pub struct Stop(Arc<Signal>);
 
@@ -119,7 +126,7 @@ struct Stream {
 unsafe impl Send for Stream {}
 
 impl Stream {
-    fn open(root: &Path, signal: &Arc<Signal>) -> Option<Self> {
+    fn open(root: &Path, recursive: bool, signal: &Arc<Signal>) -> Option<Self> {
         let real = root.canonicalize().ok().filter(|path| path.is_dir())?;
         let text = real.to_str()?;
         let len = isize::try_from(text.len()).ok()?;
@@ -139,11 +146,16 @@ impl Stream {
             if cf_arr.is_null() {
                 return None;
             }
+            let info = Arc::new(StreamInfo {
+                signal: Arc::clone(signal),
+                root: real,
+                recursive,
+            });
             let context = StreamContext {
                 version: 0,
-                info: Arc::as_ptr(signal).cast_mut().cast(),
-                retain: Some(retain_signal),
-                release: Some(release_signal),
+                info: Arc::as_ptr(&info).cast_mut().cast(),
+                retain: Some(retain_info),
+                release: Some(release_info),
                 copy_description: None,
             };
             let flags = CREATE_NO_DEFER | CREATE_WATCH_ROOT | CREATE_FILE_EVENTS;
@@ -194,9 +206,9 @@ pub struct Ears {
 }
 
 impl Ears {
-    pub fn open(root: &Path, _recursive: bool, stop: &Stop) -> Self {
+    pub fn open(root: &Path, recursive: bool, stop: &Stop) -> Self {
         Self {
-            _stream: Stream::open(root, &stop.0),
+            _stream: Stream::open(root, recursive, &stop.0),
             stop: stop.clone(),
         }
     }
@@ -250,35 +262,45 @@ impl Ears {
     }
 }
 
-unsafe extern "C" fn retain_signal(info: *const c_void) -> *const c_void {
-    unsafe { Arc::increment_strong_count(info.cast::<Signal>()) };
+unsafe extern "C" fn retain_info(info: *const c_void) -> *const c_void {
+    unsafe { Arc::increment_strong_count(info.cast::<StreamInfo>()) };
     info
 }
 
-unsafe extern "C" fn release_signal(info: *const c_void) {
-    unsafe { Arc::decrement_strong_count(info.cast::<Signal>()) };
+unsafe extern "C" fn release_info(info: *const c_void) {
+    unsafe { Arc::decrement_strong_count(info.cast::<StreamInfo>()) };
 }
 
 unsafe extern "C" fn on_events(
     _: *mut c_void,
     info: *mut c_void,
     count: usize,
-    _: *mut c_void,
+    paths: *mut c_void,
     flags: *const u32,
     _: *const u64,
 ) {
-    if info.is_null() || flags.is_null() || count == 0 {
+    if info.is_null() || paths.is_null() || flags.is_null() || count == 0 {
         return;
     }
-    let signal = unsafe { &*info.cast::<Signal>() };
+    let info = unsafe { &*info.cast::<StreamInfo>() };
+    let paths = unsafe { std::slice::from_raw_parts(paths.cast::<*const c_char>(), count) };
     let flags = unsafe { std::slice::from_raw_parts(flags, count) };
-    if flags.iter().copied().any(event_wakes) {
-        signal.wake_changed();
+    let wakes = paths.iter().zip(flags).any(|(path, flags)| {
+        let path = OsStr::from_bytes(unsafe { CStr::from_ptr(*path) }.to_bytes());
+        path_wakes(&info.root, info.recursive, Path::new(path), *flags)
+    });
+    if wakes {
+        info.signal.wake_changed();
     }
 }
 
 fn event_wakes(flags: u32) -> bool {
     flags == 0 || flags & !(HISTORY_DONE | EVENT_IDS_WRAPPED) != 0
+}
+
+fn path_wakes(root: &Path, recursive: bool, path: &Path, flags: u32) -> bool {
+    let is_near = |below: &Path| below.components().count() <= 1;
+    event_wakes(flags) && (recursive || path.strip_prefix(root).map_or(true, is_near))
 }
 
 #[cfg(test)]
@@ -302,6 +324,25 @@ mod tests {
     }
 
     #[test]
+    fn without_subfolders_only_what_lies_right_in_the_folder_wakes() {
+        const WRITTEN: u32 = 0x0000_1000;
+        let root = Path::new("/private/tmp/watched");
+        let wakes = |recursive, path: &str| path_wakes(root, recursive, Path::new(path), WRITTEN);
+        for path in [
+            "/private/tmp/watched",
+            "/private/tmp/watched/a.txt",
+            "/private/tmp/watched/sub/",
+            "/private/tmp",
+            "/elsewhere/a.txt",
+        ] {
+            assert!(wakes(false, path) && wakes(true, path), "{path}");
+        }
+        let deep = "/private/tmp/watched/sub/deep.txt";
+        assert!(!wakes(false, deep) && wakes(true, deep));
+        assert!(!path_wakes(root, false, root, HISTORY_DONE));
+    }
+
+    #[test]
     fn fsevents_wakes_before_sweep_timeout_on_content_change() {
         let dir = TestDir::new("fs-mac-ears");
         let file = dir.join("note.txt");
@@ -321,5 +362,52 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(3));
         stop.set();
         assert!(matches!(ears.wait(Duration::from_secs(5)), Woke::Stopped));
+    }
+
+    #[test]
+    fn non_recursive_ears_ignore_deep_subfolder_changes_and_wake_on_direct_or_root_changes() {
+        let dir = TestDir::new("fs-mac-ears-shallow");
+        let watched = dir.join("watched");
+        let nested = watched.join("sub").join("nested");
+        fs::create_dir_all(&nested).unwrap();
+        let deep = watched.join("sub").join("deep.txt");
+        fs::write(&deep, b"v1").unwrap();
+        std::thread::sleep(Duration::from_millis(150));
+
+        let stop = Stop::new().unwrap();
+        let mut ears = Ears::open(&watched, false, &stop);
+        assert!(ears._stream.is_some());
+
+        fs::write(&deep, b"v2").unwrap();
+        fs::write(nested.join("leaf.txt"), b"leaf").unwrap();
+        assert!(matches!(ears.wait(Duration::from_millis(350)), Woke::Quiet));
+
+        fs::write(watched.join("direct.txt"), b"top").unwrap();
+        assert!(matches!(ears.wait(Duration::from_secs(5)), Woke::Changed));
+
+        let recursive_stop = Stop::new().unwrap();
+        let mut recursive_ears = Ears::open(&watched, true, &recursive_stop);
+        fs::write(nested.join("leaf.txt"), b"leaf2").unwrap();
+        assert!(matches!(recursive_ears.wait(Duration::from_secs(5)), Woke::Changed));
+        recursive_stop.set();
+
+        fs::rename(&watched, dir.join("moved")).unwrap();
+        assert!(matches!(ears.wait(Duration::from_secs(5)), Woke::Changed));
+
+        stop.set();
+        assert!(matches!(ears.wait(Duration::from_secs(5)), Woke::Stopped));
+    }
+
+    #[test]
+    fn a_folder_opened_by_the_name_of_its_volume_wakes_too() {
+        let dir = TestDir::new("fs-mac-ears-volume");
+        let real = dir.path().canonicalize().unwrap();
+        let through = Path::new("/System/Volumes/Data").join(real.strip_prefix("/").unwrap());
+        std::thread::sleep(Duration::from_millis(150));
+        let stop = Stop::new().unwrap();
+        let mut ears = Ears::open(&through, false, &stop);
+        assert!(ears._stream.is_some());
+        fs::write(through.join("direct.txt"), b"top").unwrap();
+        assert!(matches!(ears.wait(Duration::from_secs(5)), Woke::Changed));
     }
 }
