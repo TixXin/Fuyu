@@ -1,3 +1,4 @@
+use app_kit::{Amount, time_text::Clock};
 use app_shell_core::{
     arbiter::{banner::USUAL_MS, lane::Lane},
     open::session::OpenedBy,
@@ -6,8 +7,12 @@ use app_shell_core::{
 use app_shell_native::Fullscreen;
 use gpui::{Pixels, Point, TestAppContext, point, px};
 
-use super::{AWAY, BAR, Bench, bench, bench_with, notice};
-use crate::{Face, Notice};
+use super::{
+    AWAY, BAR, Bench, bench, bench_with, notice,
+    sung::{now_ms, step_draws},
+    trail,
+};
+use crate::{Face, Notice, TrailEntry};
 
 const STRIP: Point<Pixels> = point(px(500.0), px(4.0));
 
@@ -216,4 +221,49 @@ fn a_message_held_back_is_not_drawn_while_an_answered_card_folds(cx: &mut TestAp
     }
     bench.wait(1_000);
     assert_eq!(bench.face(), Face::Strip);
+}
+
+fn strip_width(bench: &mut Bench<'_>) -> f64 {
+    let sides = bench.sides("展开浮屿").expect("the strip is there");
+    sides.2 - sides.0
+}
+
+#[gpui::test]
+fn a_running_time_nobody_can_see_draws_nothing(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    let now = now_ms(&mut bench);
+    let running = TrailEntry {
+        time: Some(Clock::Countdown(now + 1_800_000)),
+        progress: Some(Amount::Span {
+            from: now,
+            until: now + 60_000,
+        }),
+        ..trail("x", None)
+    };
+    let busy = TrailEntry {
+        progress: Some(Amount::Unknown),
+        ..trail("y", None)
+    };
+    bench.ask(|island, _, cx| island.set_trail(vec![running, busy], cx));
+    bench.wait(1_000);
+    assert!(step_draws(&mut bench, 5_000) >= 5);
+    hide(&mut bench);
+    bench.wait(1_000);
+    assert_eq!(step_draws(&mut bench, 10_000), 0);
+}
+
+#[gpui::test]
+fn the_strip_gets_narrower_when_the_time_loses_its_hour(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    let until = now_ms(&mut bench) + 3_605_000;
+    let running = TrailEntry {
+        time: Some(Clock::Countdown(until)),
+        ..trail("x", None)
+    };
+    bench.ask(|island, _, cx| island.set_trail(vec![running], cx));
+    hide(&mut bench);
+    let before = strip_width(&mut bench);
+    assert!(step_draws(&mut bench, 6_000) > 0);
+    let after = strip_width(&mut bench);
+    assert!(after < before, "{after} is not less than {before}");
 }

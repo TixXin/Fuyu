@@ -11,7 +11,7 @@ use gpui::TestAppContext;
 use super::{AWAY, Bench, bench, trail};
 use crate::{Face, TrailEntry};
 
-fn now_ms(bench: &mut Bench<'_>) -> u64 {
+pub fn now_ms(bench: &mut Bench<'_>) -> u64 {
     let since = bench
         .cx
         .executor()
@@ -21,7 +21,7 @@ fn now_ms(bench: &mut Bench<'_>) -> u64 {
     u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
 }
 
-fn step_draws(bench: &mut Bench<'_>, millis: u64) -> usize {
+pub fn step_draws(bench: &mut Bench<'_>, millis: u64) -> usize {
     let before = bench.ask(|island, _, _| island.draws());
     let tick = Duration::from_secs_f64(0.01);
     for _ in 0..millis / 10 {

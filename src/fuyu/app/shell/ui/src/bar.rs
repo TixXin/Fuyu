@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use app_kit::{
-    Lang, Radius, Size, Theme, Tone,
+    Amount, Lang, Radius, Size, Theme, Tone,
     badge::{Badge, BadgeKind},
     icon::Icon,
     progress::{Progress, ProgressStyle},
@@ -85,17 +85,18 @@ fn item_contents(entry: &TrailEntry, theme: &Theme, live: bool) -> gpui::Div {
             } else {
                 tone
             };
+            let amount = if live { amount } else { Amount::Value(0.0) };
             Progress::new(id("progress"), entry.name.clone(), amount)
                 .style(ProgressStyle::Ring)
                 .size(Size::Xs)
                 .paint(paint)
         }))
-        .children(
-            entry
-                .time
-                .clone()
-                .map(|clock| TimeText::new(id("time"), clock).size(Size::S).paint(tone)),
-        )
+        .children(entry.time.clone().map(|clock| {
+            TimeText::new(id("time"), clock)
+                .size(Size::S)
+                .paint(tone)
+                .measured(!live)
+        }))
         .when(!text.is_empty(), |made| match (&entry.sung, live) {
             (Some(sung), true) => {
                 let mut sung = sung.clone();

@@ -25,6 +25,7 @@ const MINUTE: u64 = 60 * SECOND;
 const HOUR: u64 = 60 * MINUTE;
 const DAY: u64 = 24 * HOUR;
 const LONGEST: u64 = 365 * DAY;
+const WIDER: [u64; 3] = [HOUR, 10 * HOUR, DAY];
 
 impl Clock {
     pub(crate) fn read(&self, now: u64, lang: Lang, zone: &TimeZone) -> Reading {
@@ -48,6 +49,24 @@ impl Clock {
             Self::Now { zone: own } => Reading { text: hour_minute(now, &named(own.as_deref(), zone)), next: Some(Duration::from_millis(MINUTE - now % MINUTE)) },
             Self::Held(millis) => Reading { text: length(millis / SECOND, lang), next: None },
         }
+    }
+
+    pub(crate) fn resized_in(&self, now: u64, lang: Lang, zone: &TimeZone) -> Option<Duration> {
+        let wait = match self {
+            Self::Countdown(until) if until.saturating_sub(now) <= DAY - SECOND => {
+                let left = until.saturating_sub(now);
+                let edge = WIDER.into_iter().rev().find(|edge| left > edge - SECOND)?;
+                left + SECOND - edge
+            }
+            Self::Elapsed(from) if now.saturating_sub(*from) < DAY => {
+                let gone = now.saturating_sub(*from);
+                let edge = WIDER.into_iter().find(|edge| gone < *edge)?;
+                from + edge - now
+            }
+            Self::Now { .. } => return None,
+            _ => return self.read(now, lang, zone).next,
+        };
+        Some(Duration::from_millis(wait))
     }
 }
 
