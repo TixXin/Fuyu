@@ -113,6 +113,10 @@ impl Lines {
         self.fade.is_some()
     }
 
+    pub(super) fn needs_you(&self) -> bool {
+        self.front().is_some_and(|line| line.lane == Lane::NeedsYou)
+    }
+
     pub(super) fn looked(&mut self, now: f64) {
         self.book.looked(now);
     }

@@ -2,7 +2,6 @@ use std::rc::Rc;
 
 use app_kit::{
     Amount, Lang, Radius, Size, Theme, Tone,
-    badge::{Badge, BadgeKind},
     icon::Icon,
     progress::{Progress, ProgressStyle},
     time_text::TimeText,
@@ -38,6 +37,7 @@ pub const PADDING: f64 = 14.0;
 pub const GAP: f64 = 10.0;
 pub const CHIP: f64 = 30.0;
 const ITEM_HEIGHT: f32 = 26.0;
+const DOT: f32 = 7.0;
 
 fn outlined(color: Hsla) -> Vec<BoxShadow> {
     vec![BoxShadow {
@@ -412,8 +412,11 @@ impl Bar<'_> {
             (None, None) if plan.is_empty() => row.justify_center().child(if has_left {
                 left.into_any_element()
             } else {
-                Badge::new(BadgeKind::Dot)
-                    .paint(Tone::Dim)
+                div()
+                    .flex_none()
+                    .size(unit(DOT))
+                    .rounded_full()
+                    .bg(theme.colors.pulse)
                     .into_any_element()
             }),
             (None, Some(notch)) => {

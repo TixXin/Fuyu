@@ -1,0 +1,126 @@
+use app_kit::Motion;
+use app_shell_core::{
+    arbiter::lane::Lane,
+    open::dim::{Quiet, SeeThrough},
+};
+use gpui::{Context, Window};
+
+use super::{Face, Island, now};
+
+#[derive(Clone, Copy, Debug)]
+struct Fade {
+    from: f64,
+    to: f64,
+    since: f64,
+    lasts: f64,
+}
+
+impl Fade {
+    fn at(&self, now: f64) -> f64 {
+        let done = ((now - self.since) / self.lasts.max(1.0)).clamp(0.0, 1.0);
+        self.from + (self.to - self.from) * done
+    }
+
+    fn is_done(&self, now: f64) -> bool {
+        now - self.since >= self.lasts
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Dim {
+    look: SeeThrough,
+    quiet: Quiet,
+    fade: Option<Fade>,
+    shown: Option<f64>,
+    asked: Option<f64>,
+}
+
+impl Dim {
+    pub fn is_fading(&self) -> bool {
+        self.fade.is_some()
+    }
+
+    pub fn due_at(&self, now: f64) -> Option<f64> {
+        self.quiet.due_at(now)
+    }
+
+    pub fn step(&mut self, still: bool, motion: &Motion, now: f64) -> f64 {
+        let wanted = self.look.opacity(self.quiet.is_long(now));
+        let shown = self.fade.map_or(self.shown, |fade| Some(fade.at(now)));
+        let heading = self.fade.map(|fade| fade.to).or(self.shown);
+        if let Some(from) = shown.filter(|_| !still && heading != Some(wanted)) {
+            let lasts = if wanted < from { motion.medium } else { motion.fast };
+            self.fade = Some(Fade {
+                from,
+                to: wanted,
+                since: now,
+                lasts: lasts.as_secs_f64() * 1e3,
+            });
+        }
+        self.fade = self.fade.filter(|fade| !still && !fade.is_done(now));
+        let opacity = self.fade.map_or(wanted, |fade| fade.at(now));
+        self.shown = Some(opacity);
+        opacity
+    }
+}
+
+impl Island {
+    pub fn set_see_through(
+        &mut self,
+        look: SeeThrough,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.dim.look = look;
+        self.changed(window, cx);
+    }
+
+    #[cfg(test)]
+    pub fn opacity(&self) -> f64 {
+        self.dim.shown.unwrap_or(1.0)
+    }
+
+    fn may_dim(&self, at: f64) -> bool {
+        let somebody_waits = self.lines.needs_you()
+            || self
+                .trail
+                .iter()
+                .any(|entry| self.desk.lane(&entry.plugin, entry.lane) == Lane::NeedsYou);
+        let busy = self.away.pressing
+            || self.away.carrying
+            || self.away.is_away()
+            || self.keyboard.holds()
+            || self.said.is_some()
+            || self.lists_more();
+        self.face == Face::Bar
+            && !self.is_open()
+            && !busy
+            && !somebody_waits
+            && self.desk.banners().shown().is_none()
+            && !self.desk.stays_out(at)
+    }
+
+    pub(super) fn watch_quiet(&mut self, at: f64) {
+        let after = self.dim.look.idle.map(|idle| idle.after_ms);
+        self.dim.quiet.watch(after.filter(|_| self.may_dim(at)), at);
+    }
+
+    pub(super) fn see_through(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (f32, f32) {
+        let at = now(cx);
+        self.watch_quiet(at);
+        let due = self.dim.due_at(at);
+        if due.is_some() && due != std::mem::replace(&mut self.dim.asked, due) {
+            cx.defer_in(window, |island, window, cx| island.schedule(window, cx));
+        }
+        let still = self.settings.motion.reduced || cx.reduce_motion();
+        let motion = Self::theme(cx).motion;
+        let opacity = self.dim.step(still, &motion, at);
+        (self.dim.look.ground as f32, opacity as f32)
+    }
+
+    pub(super) fn wake_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dim.quiet.touched(now(cx)) {
+            self.changed(window, cx);
+        }
+    }
+}

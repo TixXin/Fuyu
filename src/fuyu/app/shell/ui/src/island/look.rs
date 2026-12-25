@@ -179,6 +179,7 @@ impl Render for Island {
         self.turn_to_card(window, cx);
         let theme = Self::theme(cx);
         let (frame, notice) = self.frame(window, cx);
+        let (ground_opacity, opacity) = self.see_through(window, cx);
         let stage = window.viewport_size();
         self.put
             .drawn_in(f32::from(stage.width), f32::from(stage.height));
@@ -268,7 +269,7 @@ impl Render for Island {
                 island.files_dropped(paths, window, cx)
             }))
             .children(self.said_over(&theme));
-        let color = theme.colors.base;
+        let color = theme.colors.base.opacity(ground_opacity);
         let island = div()
             .absolute()
             .left(px(shape.left))
@@ -278,6 +279,7 @@ impl Render for Island {
             .child(app_kit::stage(theme, island));
         div()
             .size_full()
+            .when(opacity < 1.0, |made| made.opacity(opacity))
             .capture_key_down(cx.listener(|island, _, _, cx| island.touched(cx)))
             .capture_any_mouse_down(
                 cx.listener(|island, _, window, cx| island.pressing(true, window, cx)),

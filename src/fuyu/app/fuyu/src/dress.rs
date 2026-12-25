@@ -1,5 +1,5 @@
 use app_kit::{Look, Spec, Theme};
-use app_shell_core::settings::{Face, LookSettings};
+use app_shell_core::{open::dim::SeeThrough, settings::{Face, LookSettings}};
 use app_shell_native::{Comfort, comfort};
 use gpui::{App, WindowAppearance};
 
@@ -15,11 +15,18 @@ fn spec(look: LookSettings, system_is_dark: bool, comfort: Comfort, installed: &
         base: look.base,
         ink: look.ink,
         accent: system_accent.or(look.accent),
+        pulse: look.pulse,
+        pulse_brightness: look.pulse_brightness as f32,
         font_scale: look.font_scale as f32,
         font: look.font.or(face).map(Into::into),
         contrast: comfort.more_contrast,
         ..Spec::default()
     }
+}
+
+pub fn see_through(look: &LookSettings, less: bool) -> SeeThrough {
+    let seen = look.clone().cleaned().see_through();
+    if less { seen.solid() } else { seen }
 }
 
 pub fn dress(look: LookSettings, lang: Lang, cx: &mut App) {

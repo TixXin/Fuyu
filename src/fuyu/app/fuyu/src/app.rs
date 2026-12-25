@@ -20,7 +20,7 @@ use app_shell_core::{
     open::session::OpenedBy,
     tray::{Deed, IslandNow, IslandStep, MenuPick},
 };
-use app_shell_native::{Moment, Signals, TrayTold};
+use app_shell_native::{Moment, Signals, TrayTold, comfort};
 use app_shell_settings::{Desk as SettingsDesk, Target, island_keys};
 use app_shell_ui::{Island, Notice, OpenIsland};
 use futures::{
@@ -38,7 +38,7 @@ use crate::{
     autostart,
     card_keys::CardKeys,
     chime::Chime,
-    dress::dress,
+    dress::{dress, see_through},
     engine::{Engine, Setup},
     goodbye::{Ending, Goodbye, Step, do_not_linger, ending, say_and_see_it_end},
     offer::{self, Offers, Told},
@@ -336,7 +336,10 @@ impl Front {
 
     fn redress(&self, cx: &mut App) {
         let before = Theme::of(cx).look;
-        dress(self.tastes.look(), self.lang.get(), cx);
+        let look = self.tastes.look();
+        let seen = see_through(&look, comfort().less_see_through);
+        dress(look, self.lang.get(), cx);
+        drop(self.island.update(cx, |island, window, cx| island.set_see_through(seen, window, cx)));
         if Theme::of(cx).look != before {
             self.plugins.look_changed(cx);
         }
@@ -572,6 +575,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let signals = Signals::listen(told.clone()).map_err(|error| format!("system messages: {error}"))?;
     let asked = OpenIsland { host: Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine), events: events.clone(), card_keys, last_page, position: tastes.position(), slips: Arc::clone(&slips) }), settings: tastes.island(), desk: Desk::new(Wishes::default(), []), signals, told };
     let island = app_shell_ui::open(asked, cx).await.map_err(|error| format!("the island window: {error:#}"))?;
+    let seen = see_through(&tastes.look(), comfort().less_see_through);
+    drop(island.update(cx, |island, window, cx| island.set_see_through(seen, window, cx)));
     let (gone, shaded) = (events.clone(), events.clone());
     cx.update(|cx| {
         cx.on_window_closed(move |_, id| {

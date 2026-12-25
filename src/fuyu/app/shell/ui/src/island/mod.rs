@@ -1,6 +1,7 @@
 mod aiming;
 mod away;
 mod beside;
+mod dim;
 mod events;
 mod files;
 mod gestures;
@@ -119,6 +120,7 @@ pub struct Island {
     said: Option<said::Said>,
     headers: headers::Headers,
     lines: lines::Lines,
+    dim: dim::Dim,
     layer: layer::Layer,
     pub(crate) scroll: ScrollHandle,
     #[cfg(test)]
@@ -183,6 +185,7 @@ impl Island {
             said: None,
             headers: headers::Headers::default(),
             lines: lines::Lines::default(),
+            dim: dim::Dim::default(),
             layer: layer::Layer::default(),
             scroll: ScrollHandle::new(),
             #[cfg(test)]
@@ -407,7 +410,9 @@ impl Island {
     }
 
     fn moving(&self, now: f64) -> bool {
-        self.lines.is_fading() || self.morph.as_ref().is_some_and(|morph| !morph.done(now))
+        self.lines.is_fading()
+            || self.dim.is_fading()
+            || self.morph.as_ref().is_some_and(|morph| !morph.done(now))
     }
 
     fn theme(cx: &App) -> Rc<Theme> {
@@ -532,6 +537,7 @@ impl Island {
             self.retry.due_at(),
             self.away.tuck.due_at(),
             self.away.idle.due_at(),
+            self.dim.due_at(now(cx)),
             dwell,
         ]
         .into_iter()

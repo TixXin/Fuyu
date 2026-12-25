@@ -76,6 +76,7 @@ impl Island {
         self.note_tuck(cx);
         self.follow_presses();
         self.turn_lines(cx);
+        self.watch_quiet(now(cx));
         self.report_page(cx);
         self.report_keys(cx);
         self.schedule(window, cx);
@@ -289,6 +290,9 @@ impl Island {
         }
         self.away.carrying = false;
         self.files.outside = false;
+        if spot.is_some_and(|(x, y)| self.covers((x as f32, y as f32))) {
+            self.wake_up(window, cx);
+        }
         self.pointer_moved(spot, window, cx);
     }
 
