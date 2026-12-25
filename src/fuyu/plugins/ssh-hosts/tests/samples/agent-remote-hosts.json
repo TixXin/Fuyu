@@ -1,0 +1,20 @@
+{
+  "hosts": ["zcm6", "ln2", "gpu-box", "v6-node"],
+  "custom": [
+    {
+      "name": "gpu-box",
+      "user": "researcher",
+      "host": "192.0.2.42",
+      "port": 2222
+    },
+    {
+      "name": "v6-node",
+      "host": "2001:db8::8",
+      "port": 2200
+    },
+    {
+      "name": "198.51.100.7",
+      "host": "198.51.100.7"
+    }
+  ]
+}
