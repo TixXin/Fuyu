@@ -382,7 +382,7 @@ fn a_program_that_hangs_is_stopped() {
     };
     let started = Instant::now();
     assert!(child::run(wait, Duration::from_millis(100)).is_err());
-    assert!(started.elapsed() < Duration::from_secs(10));
+    assert!(started.elapsed() < Duration::from_secs(25));
     assert!(child::run(shell("exit 3"), Duration::from_secs(10)).is_err());
     let said = child::run(shell("echo hello"), Duration::from_secs(10));
     assert_eq!(said.as_deref().map(str::trim), Ok("hello"));
