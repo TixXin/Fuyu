@@ -20,7 +20,7 @@ use crate::{
     body::{Sources, assemble},
     proxy::{Os, Proxies, ProxySettings, SystemSource, explicit, without_account},
     receive::Cutter,
-    secret,
+    redirect as redirects, secret,
 };
 
 const CONNECT: Duration = Duration::from_secs(15);
@@ -283,7 +283,7 @@ impl Outgoing {
         headers
     }
 
-    fn follow(&mut self, status: u16, to: Url) {
+    fn follow(&mut self, status: u16, to: Url) -> Result<()> {
         let becomes_get = (status == 303 && self.method != Method::HEAD)
             || (matches!(status, 301 | 302) && self.method == Method::POST);
         if becomes_get {
@@ -293,6 +293,7 @@ impl Outgoing {
                 self.headers.remove(name);
             }
         }
+        redirects::check(&self.url, &to, !self.body.is_empty())?;
         if to.origin() != self.url.origin() {
             let carried = [
                 header::ACCEPT,
@@ -316,6 +317,7 @@ impl Outgoing {
             self.secrets.clear();
         }
         self.url = to;
+        Ok(())
     }
 }
 
@@ -437,7 +439,7 @@ async fn run(
                 return Err(Error::failed("the server redirected too many times"));
             }
             hops += 1;
-            outgoing.follow(response.status().as_u16(), to);
+            outgoing.follow(response.status().as_u16(), to)?;
         };
         send(head(&response))?;
         let mut cutter = Cutter::new(request.receive);

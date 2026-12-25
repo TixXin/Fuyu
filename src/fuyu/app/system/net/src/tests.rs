@@ -1031,6 +1031,32 @@ fn a_redirect_is_handed_back_when_asked_not_to_follow() {
 }
 
 #[test]
+fn a_redirect_does_not_lead_from_outside_to_this_machine_or_take_a_body_out_of_it() {
+    let dir = TestDir::new("net-redirect-apart");
+    let net = net(&dir);
+    let (local, at_local) = counted("200 OK", String::new());
+    let (proxy, at_proxy) = counted("302 Found", format!("Location: {local}/tags\r\n"));
+    assert_eq!(failed(&net, through(OUTSIDE, &proxy)), Code::Failed);
+    assert_eq!(at_proxy.lock().unwrap().len(), 1);
+    assert!(at_local.lock().unwrap().is_empty());
+
+    let (proxy, at_proxy) = counted("200 OK", String::new());
+    let (asked, at_asked) = counted("307 Temporary Redirect", format!("Location: {OUTSIDE}\r\n"));
+    let request = Request {
+        method: "POST".into(),
+        body: vec![Part::Text {
+            text: "payload".into(),
+        }],
+        ..through(&asked, &proxy)
+    };
+    assert_eq!(failed(&net, request), Code::Failed);
+    assert_eq!(at_asked.lock().unwrap().len(), 1);
+    assert!(at_proxy.lock().unwrap().is_empty());
+    ask(&net, through(&asked, &proxy)).0.unwrap();
+    assert_eq!(at_proxy.lock().unwrap().len(), 1);
+}
+
+#[test]
 fn a_connection_that_times_out_is_one_that_could_not_be_made() {
     let code = |connect, timeout| crate::client::kind(connect, timeout, false)(String::new()).code;
     assert_eq!(

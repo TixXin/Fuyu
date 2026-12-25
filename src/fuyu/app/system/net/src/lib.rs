@@ -3,6 +3,7 @@ mod client;
 pub mod http_server;
 mod proxy;
 mod receive;
+mod redirect;
 mod secret;
 mod service;
 
