@@ -115,8 +115,14 @@ fn audio_value(object: u32, selector: u32) -> Option<u32> {
 
 fn audio_list(selector: u32) -> Option<Vec<u32>> {
     let at = address(selector, SCOPE_GLOBAL);
-    let mut size = audio_size(SYSTEM_OBJECT, &at)?;
-    let mut ids = vec![0u32; size as usize / size_of::<u32>()];
+    let reported = audio_size(SYSTEM_OBJECT, &at)?;
+    let item = size_of::<u32>();
+    let mut ids = vec![0u32; reported as usize / item];
+    if ids.is_empty() {
+        return Some(ids);
+    }
+    let capacity = (ids.len() * item) as u32;
+    let mut size = capacity;
     let status = unsafe {
         AudioObjectGetPropertyData(
             SYSTEM_OBJECT,
@@ -127,7 +133,7 @@ fn audio_list(selector: u32) -> Option<Vec<u32>> {
             ids.as_mut_ptr().cast(),
         )
     };
-    ids.truncate(size as usize / size_of::<u32>());
+    ids.truncate((size as usize).min(capacity as usize) / item);
     (status == 0).then_some(ids)
 }
 
@@ -140,7 +146,12 @@ fn camera_running() -> bool {
     if status != 0 {
         return false;
     }
-    let mut ids = vec![0u32; size as usize / size_of::<u32>()];
+    let item = size_of::<u32>();
+    let mut ids = vec![0u32; size as usize / item];
+    if ids.is_empty() {
+        return false;
+    }
+    let capacity = (ids.len() * item) as u32;
     let mut used = 0u32;
     let status = unsafe {
         CMIOObjectGetPropertyData(
@@ -148,7 +159,7 @@ fn camera_running() -> bool {
             &at,
             0,
             std::ptr::null(),
-            size,
+            capacity,
             &mut used,
             ids.as_mut_ptr().cast(),
         )
@@ -156,7 +167,7 @@ fn camera_running() -> bool {
     if status != 0 {
         return false;
     }
-    ids.truncate(used as usize / size_of::<u32>());
+    ids.truncate((used as usize).min(capacity as usize) / item);
     let running = address(RUNNING_SOMEWHERE, SCOPE_GLOBAL);
     ids.into_iter().any(|device| {
         let mut value = 0u32;
@@ -176,16 +187,25 @@ fn camera_running() -> bool {
     })
 }
 
-fn app_name(pid: i32) -> String {
+fn responsible_pid(pid: i32) -> i32 {
     let responsible = unsafe { responsibility_get_pid_responsible_for_pid(pid) };
-    let pid = if responsible > 0 { responsible } else { pid };
-    let mut buffer = [0u8; PATH_BYTES as usize];
-    let length = unsafe { proc_pidpath(pid, buffer.as_mut_ptr().cast(), PATH_BYTES) };
-    let path = String::from_utf8_lossy(&buffer[..usize::try_from(length).unwrap_or(0)]);
-    let bundle = path.split('/').find_map(|part| part.strip_suffix(".app"));
+    if responsible > 0 { responsible } else { pid }
+}
+
+fn app_name_from_path(path: &str) -> String {
+    let bundle = path
+        .split('/')
+        .find_map(|part| part.strip_suffix(".app").filter(|name| !name.is_empty()));
     bundle
         .unwrap_or_else(|| path.rsplit('/').next().unwrap_or(""))
         .to_string()
+}
+
+fn app_name(pid: i32) -> String {
+    let mut buffer = [0u8; PATH_BYTES as usize];
+    let length = unsafe { proc_pidpath(pid, buffer.as_mut_ptr().cast(), PATH_BYTES) };
+    let path = String::from_utf8_lossy(&buffer[..usize::try_from(length).unwrap_or(0)]);
+    app_name_from_path(&path)
 }
 
 fn microphone_apps() -> Vec<String> {
@@ -206,6 +226,8 @@ fn microphone_apps() -> Vec<String> {
         .filter(|&process| audio_value(process, PROCESS_INPUT).is_some_and(|running| running != 0))
         .filter_map(|process| audio_value(process, PROCESS_PID))
         .filter_map(|pid| i32::try_from(pid).ok())
+        .filter(|&pid| pid > 0)
+        .map(responsible_pid)
         .filter(|&pid| pid > 0 && pid != own)
         .map(app_name)
         .collect();
@@ -233,6 +255,9 @@ unsafe extern "C" {
     fn IOServiceClose(connection: u32) -> i32;
     fn IOObjectRelease(object: u32) -> i32;
     fn IOHIDSetModifierLockState(connection: u32, selector: i32, on: bool) -> i32;
+}
+
+unsafe extern "C" {
     static mach_task_self_: u32;
 }
 
@@ -276,6 +301,9 @@ impl Sensors for System {
     }
 
     fn set_caps_lock(&self, on: bool) -> Result<()> {
+        if self.caps_lock() == on {
+            return Ok(());
+        }
         set_modifier_lock(on)
     }
 
@@ -298,5 +326,50 @@ impl Sensors for System {
                 let _ = thread.join();
             }
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn app_name_takes_the_outermost_bundle_or_binary_name() {
+        let helper = "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Helpers/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper";
+        assert_eq!(app_name_from_path(helper), "Google Chrome");
+        assert_eq!(
+            app_name_from_path("/System/Applications/FaceTime.app/Contents/MacOS/FaceTime"),
+            "FaceTime"
+        );
+        assert_eq!(app_name_from_path("/usr/libexec/coreaudiod"), "coreaudiod");
+        assert_eq!(app_name_from_path("/.app/tool"), "tool");
+        assert_eq!(app_name_from_path(""), "");
+    }
+
+    #[test]
+    fn selectors_match_apple_four_char_codes() {
+        assert_eq!(DEVICES, 0x6465_7623);
+        assert_eq!(RUNNING_SOMEWHERE, 0x676f_6e65);
+        assert_eq!(PROCESSES, 0x7072_7323);
+        assert_eq!(PROCESS_PID, 0x7070_6964);
+        assert_eq!(PROCESS_INPUT, 0x7069_7269);
+    }
+
+    #[test]
+    #[ignore = "reads real macOS camera, microphone and modifier state; run on a Mac in person"]
+    fn real_sensors_answer_and_stop_watching() {
+        let now = System.in_use().unwrap();
+        assert_eq!(now.camera, sorted(now.camera.clone()));
+        assert_eq!(now.microphone, sorted(now.microphone.clone()));
+        assert!(!System.num_lock());
+        let _ = System.caps_lock();
+        let (give, take) = mpsc::channel();
+        let watch = System
+            .watch_in_use(Box::new(move |found| {
+                let _ = give.send(found);
+            }))
+            .unwrap();
+        assert!(take.recv_timeout(Duration::from_secs(5)).is_ok());
+        drop(watch);
     }
 }
