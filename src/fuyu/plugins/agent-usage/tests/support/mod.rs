@@ -9,6 +9,7 @@ use fuyu_plugin::fake::Fake;
 use fuyu_plugin::view::{Banner, Trail};
 use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
+use fuyu_system_input::clipboard::{ClipboardV1, FakeClipboard};
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
 use fuyu_system_machine::process::{FakeProcess, Info, Output, ProcessV1};
 use fuyu_system_machine::secrets::{FakeSecrets, SecretsV1};
@@ -88,6 +89,7 @@ pub struct Stage {
     pub shell: Arc<FakeShellIntegration>,
     pub secrets: Arc<FakeSecrets>,
     pub timer: Arc<FakeTimer>,
+    pub clipboard: Arc<FakeClipboard>,
     settings: Vec<(&'static str, Value)>,
     unanswered: bool,
 }
@@ -110,6 +112,7 @@ impl Stage {
             shell: Arc::default(),
             secrets: Arc::default(),
             timer: Arc::default(),
+            clipboard: Arc::default(),
             settings: Vec::new(),
             unanswered: false,
         }
@@ -154,7 +157,8 @@ impl Stage {
             .serve::<ProcessV1>(self.process.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
             .serve::<SecretsV1>(self.secrets.clone())
-            .serve::<TimerV1>(self.timer.clone());
+            .serve::<TimerV1>(self.timer.clone())
+            .serve::<ClipboardV1>(self.clipboard.clone());
         if !self.unanswered {
             fake = fake.serve::<NetV1>(self.net.clone());
         }

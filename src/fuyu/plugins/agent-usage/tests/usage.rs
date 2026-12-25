@@ -389,6 +389,9 @@ fn an_alert_comes_once_when_a_limit_fills_and_again_when_it_resets() {
     assert!(world.banner().is_none());
     world.later(30_000);
     assert!(world.banner().is_none());
+    world.stage.fs.put(support::SNAPSHOT, snapshot(55));
+    world.later(30_000);
+    assert!(world.banner().is_none(), "only 30 below the threshold counts");
     world.stage.fs.put(support::SNAPSHOT, snapshot(50));
     world.later(30_000);
     assert_eq!(
@@ -715,4 +718,30 @@ fn looking_every_five_minutes_still_asks_as_often_as_was_chosen() {
         world.later(millis);
         assert_eq!(world.asked().len(), asked);
     }
+}
+
+#[test]
+fn refreshing_again_within_a_minute_says_how_long_to_wait() {
+    let stage = only_claude().file(CREDENTIALS, credentials("sk-ant-FAKE", NOW + 3_600_000));
+    stage.process.set_output("claude", printed(&control(json!({ "limits": [{ "kind": "session", "percent": 12.0 }] }))));
+    let mut world = stage.start();
+    world.fake.pass(20_000);
+    world.click("刷新");
+    assert!(world.shows("40 秒后能再查"), "{:?}", world.texts());
+    world.fake.audit(&World::page());
+    world.fake.pass(40_000);
+    world.click("刷新");
+    assert!(!world.shows("能再查"), "{:?}", world.texts());
+}
+
+#[test]
+fn a_signed_out_claude_offers_the_sign_in_command_to_copy() {
+    let mut world = only_claude()
+        .file(CREDENTIALS, credentials("sk-ant-FAKE", NOW + 3_600_000))
+        .answer("api/oauth/usage", 401, "")
+        .start();
+    assert!(world.shows("复制登录命令"), "{:?}", world.texts());
+    world.fake.audit(&World::page());
+    world.click("复制登录命令");
+    assert!(world.shows("已复制 claude auth login"), "{:?}", world.texts());
 }

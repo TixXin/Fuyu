@@ -131,7 +131,7 @@ fn lines(env: &Env, account: &str, usage: &Usage, now: i64) -> Vec<Node> {
     found
 }
 
-fn card(env: &Env, account: &str, given: &Usage, now: i64) -> Stack {
+fn card(env: &Env, account: &str, given: &Usage, now: i64, copied: bool) -> Stack {
     let usage = show::live(given, now);
     let mut heading: Vec<Node> = vec![text(show::name(account)).bold().grow().into()];
     heading.extend(usage.plan.clone().map(|plan| badge(plan).into()));
@@ -152,6 +152,14 @@ fn card(env: &Env, account: &str, given: &Usage, now: i64) -> Stack {
                 .lines(3)
                 .into(),
         );
+        let signed_out = matches!(
+            found,
+            Problem::NoCredentials | Problem::TokenExpired | Problem::LoginRequired
+        );
+        if account == "claudeCode" && signed_out {
+            let label = if copied { "page.copied" } else { "page.copyLogin" };
+            body.push(row([Node::from(button(env.t(label)).on(Act::CopyLogin).ghost())]).into());
+        }
     }
     if let Some(updated) = usage.updated_ms.filter(|_| had) {
         let old = stale(&usage, now);
@@ -230,6 +238,8 @@ pub struct Shown<'a> {
     pub plans: Vec<(&'a str, bool)>,
     pub note: Option<&'a str>,
     pub reading: bool,
+    pub early: Option<i64>,
+    pub copied: bool,
 }
 
 pub fn page(env: &Env, shown: &Shown<'_>, now: i64) -> Node {
@@ -238,6 +248,8 @@ pub fn page(env: &Env, shown: &Shown<'_>, now: i64) -> Node {
         plans,
         note,
         reading,
+        early,
+        copied,
     } = shown;
     let reading = *reading;
     let watched = ["claude", "codex", "antigravity", "glm", "kimi"]
@@ -254,6 +266,9 @@ pub fn page(env: &Env, shown: &Shown<'_>, now: i64) -> Node {
         ])
         .into(),
     ];
+    if let Some(left) = early.map(|at| (at - now + 999) / 1_000).filter(|left| *left > 0) {
+        body.push(text(env.tf("page.early", &[("seconds", &left)])).dim().into());
+    }
     if accounts.is_empty() {
         let title = if reading {
             "page.loading"
@@ -270,7 +285,7 @@ pub fn page(env: &Env, shown: &Shown<'_>, now: i64) -> Node {
         body.extend(
             accounts
                 .iter()
-                .map(|(id, usage)| card(env, id, usage, now).into()),
+                .map(|(id, usage)| card(env, id, usage, now, *copied).into()),
         );
     }
     if !plans.is_empty() {

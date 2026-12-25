@@ -43,7 +43,7 @@ pub struct State {
     api: Option<Usage>,
     api_problem: Option<Problem>,
     direct: bool,
-    pace: Pace,
+    pub(crate) pace: Pace,
     magpie: Option<Usage>,
     magpie_next_ms: i64,
     login: Login,

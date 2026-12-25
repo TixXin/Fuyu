@@ -17,6 +17,7 @@ fuyu-contracts-ai.workspace = true
 fuyu-plugin.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-data.workspace = true
+fuyu-system-input.workspace = true
 fuyu-system-integration.workspace = true
 fuyu-system-machine.workspace = true
 fuyu-system-net.workspace = true
@@ -30,7 +31,7 @@ summary = { zh = "Claude、Codex、Antigravity 的额度用了多少、什么时
 icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["claude", "codex", "antigravity", "usage", "quota", "额度", "用量"]
-uses = ["fs/v1", "net/v1", "process/v1", "secrets/v1", "shell-integration/v1", "timer/v1"]
+uses = ["fs/v1", "net/v1", "process/v1", "secrets/v1", "shell-integration/v1", "timer/v1", "clipboard/v1"]
 provides = ["agent-usage/v1"]
 
 points = [

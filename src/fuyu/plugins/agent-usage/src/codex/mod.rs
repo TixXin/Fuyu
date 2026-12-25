@@ -25,7 +25,7 @@ pub struct Options {
 pub struct State {
     pub usage: Option<Usage>,
     account: Option<Usage>,
-    pace: Pace,
+    pub(crate) pace: Pace,
     login: Option<(u64, Option<i64>)>,
 }
 

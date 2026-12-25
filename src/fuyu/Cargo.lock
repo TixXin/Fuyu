@@ -78,6 +78,7 @@ dependencies = [
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-data",
+ "fuyu-system-input",
  "fuyu-system-integration",
  "fuyu-system-machine",
  "fuyu-system-net",

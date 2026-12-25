@@ -1,6 +1,9 @@
 [page]
 title = "AI limits"
 refresh = "Refresh"
+early = "Just checked. Again in {seconds}s"
+copyLogin = "Copy sign-in command"
+copied = "Copied claude auth login"
 empty = "No usage yet"
 emptyHint = "Limits show up here once Claude Code, Codex or Antigravity has been used on this computer"
 allOff = "Every provider is switched off. Turn one on in the plugin settings."

@@ -1,6 +1,9 @@
 [page]
 title = "AI 额度"
 refresh = "刷新"
+early = "刚查过，{seconds} 秒后能再查"
+copyLogin = "复制登录命令"
+copied = "已复制 claude auth login"
 empty = "还没有用量"
 emptyHint = "本机用过 Claude Code、Codex 或 Antigravity 后，这里会显示它们的额度"
 allOff = "各家都关着，到插件设置里打开"

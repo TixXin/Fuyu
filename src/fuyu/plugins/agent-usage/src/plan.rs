@@ -83,7 +83,7 @@ pub struct Options {
 pub struct State {
     pub usage: Option<Usage>,
     pub saved: bool,
-    pace: Pace,
+    pub(crate) pace: Pace,
     #[serde(skip)]
     key: Option<u64>,
 }

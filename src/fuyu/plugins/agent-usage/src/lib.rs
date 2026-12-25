@@ -20,6 +20,7 @@ use fuyu_plugin::{
 };
 use fuyu_system_base::timer::{After, Due, TimerV1};
 use fuyu_system_data::fs::FsV1;
+use fuyu_system_input::clipboard::{ClipboardV1, Content, Write};
 use fuyu_system_integration::shell::{Open, ShellIntegrationV1};
 use fuyu_system_machine::process::ProcessV1;
 use fuyu_system_machine::secrets::{Remove, SecretsV1, Set};
@@ -36,6 +37,8 @@ use crate::{
 const TICK: &str = "tick";
 const SEEN_MS: u64 = 30_000;
 const UNSEEN_MS: u64 = 5 * 60_000 + 1_000;
+const EARLY: &str = "early";
+const LOGIN: &str = "claude auth login";
 const FACTS_TTL: i64 = 10 * MINUTE;
 const FACTS_FLOOR: i64 = MINUTE / 6;
 const BAR: &str = "bar";
@@ -49,6 +52,9 @@ const PAGES: [&str; 2] = [
 pub enum Act {
     Refresh,
     Redeem(String),
+    CopyLogin,
+    #[serde(skip)]
+    Copied(bool),
     Dismiss,
     Form,
     #[serde(skip)]
@@ -103,6 +109,10 @@ pub struct Limits {
     changed: Marks,
     #[serde(skip)]
     note: Option<&'static str>,
+    #[serde(skip)]
+    early: Option<i64>,
+    #[serde(skip)]
+    copied: bool,
     #[serde(skip)]
     asked: bool,
     #[serde(skip)]
@@ -265,6 +275,27 @@ impl Limits {
             millis,
             notice: None,
         };
+        cx.send(async move { timer.after(Caller::default(), after).await });
+    }
+
+    fn too_soon(&self, cx: &mut Cx<Act>) -> Option<i64> {
+        let paces = [
+            ("claude", self.claude.pace.tried_ms),
+            ("codex", self.codex.pace.tried_ms),
+            ("glm", self.glm.pace.tried_ms),
+            ("kimi", self.kimi.pace.tried_ms),
+        ];
+        let tried = paces.iter().filter(|(key, at)| *at > 0 && cx.setting::<bool>(key)).map(|(_, at)| *at);
+        let next = tried.map(|at| at + MINUTE).min()?;
+        (next > now(cx)).then_some(next)
+    }
+
+    fn count_down(&self, cx: &mut Cx<Act>) {
+        if self.early.is_none() {
+            return;
+        }
+        let timer = cx.service::<TimerV1>();
+        let after = After { id: EARLY.to_owned(), millis: 1_000, notice: None };
         cx.send(async move { timer.after(Caller::default(), after).await });
     }
 
@@ -482,6 +513,8 @@ impl Plugin for Limits {
             plans: self.keys(env),
             note: self.note,
             reading: self.gathering || self.busy.any(),
+            early: self.early,
+            copied: self.copied,
         };
         page::page(env, &shown, now(env))
     }
@@ -499,12 +532,28 @@ impl Plugin for Limits {
     fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
         match act {
             Act::Due(due) => {
+                if due.id == EARLY {
+                    let now = now(cx);
+                    self.early = self.early.filter(|at| *at > now);
+                    self.count_down(cx);
+                }
                 if due.id == TICK {
                     self.publish(cx);
                     self.refresh(cx, false);
                 }
             }
-            Act::Refresh => self.refresh(cx, true),
+            Act::Refresh => {
+                self.copied = false;
+                self.early = self.too_soon(cx);
+                self.count_down(cx);
+                self.refresh(cx, true);
+            }
+            Act::CopyLogin => {
+                let clipboard = cx.service::<ClipboardV1>();
+                let write = Write { content: Content::text(LOGIN.to_owned()), unrecorded: false };
+                cx.run(async move { clipboard.write(Caller::default(), write).await }, |done| Act::Copied(done.is_ok()));
+            }
+            Act::Copied(done) => self.copied = done,
             Act::Redeem(account) => {
                 let credits = self.accounts(cx).into_iter().find(|(id, _)| *id == account);
                 let url = credits.and_then(|(_, usage)| {
