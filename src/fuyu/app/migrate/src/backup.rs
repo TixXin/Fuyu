@@ -88,7 +88,8 @@ pub struct Request<'a> {
 
 pub fn create(home: &Path, request: &Request) -> io::Result<String> {
     let root = home.join(FOLDER);
-    fs::create_dir_all(&root)?;
+    files::folders(&root)?;
+    files::keep_private(&root)?;
     let version: String = request
         .from_version
         .chars()
@@ -144,7 +145,7 @@ pub fn taken_for(home: &Path, to_version: &str) -> io::Result<Option<(u64, BTree
 }
 
 fn fill(home: &Path, folder: &Path, request: &Request) -> io::Result<()> {
-    fs::create_dir(folder)?;
+    files::new_folder(folder)?;
     let keys: BTreeMap<&String, &String> =
         request.local_storage.iter().filter(|(key, _)| kept_in_backup(key)).collect();
     let snapshot = serde_json::to_vec_pretty(&keys)?;

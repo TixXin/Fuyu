@@ -45,14 +45,14 @@ pub fn save<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     let bytes =
         serde_json::to_vec_pretty(value).map_err(|error| Error::failed(error.to_string()))?;
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| io_error(parent, &error))?;
+        folders(parent).map_err(|error| io_error(parent, &error))?;
     }
     let fresh = with_suffix(path, "tmp");
     write_through(&fresh, &bytes).map_err(|error| io_error(&fresh, &error))?;
     if let Ok(previous) = fs::read(path)
         && serde_json::from_slice::<serde_json::Value>(&previous).is_ok()
     {
-        let _ = fs::write(backup(path), previous);
+        let _ = write_through(&backup(path), &previous);
     }
     replace(&fresh, path).map_err(|error| {
         let _ = fs::remove_file(&fresh);
@@ -75,8 +75,24 @@ fn read<T: DeserializeOwned>(path: &Path) -> std::result::Result<Option<T>, Faul
     }
 }
 
+fn folders(path: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(path)
+}
+
 fn write_through(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut file = fs::File::create(path)?;
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path)?;
     file.write_all(bytes)?;
     file.sync_all()
 }
@@ -146,6 +162,26 @@ mod tests {
         fs::write(&file, b"not json").unwrap();
         save(&file, &vec![3u8]).unwrap();
         assert!(!backup(&file).exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_is_saved_is_for_this_account_alone() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let dir = TestDir::new("store-private");
+        let file = dir.join("made/state.json");
+        save(&file, &vec![1u8]).unwrap();
+        save(&file, &vec![2u8]).unwrap();
+        assert_eq!(mode(&file), 0o600);
+        assert_eq!(mode(&backup(&file)), 0o600);
+        assert_eq!(mode(&dir.join("made")), 0o700);
+        let theirs = dir.join("theirs");
+        fs::write(&theirs, "mine").unwrap();
+        symlink(&theirs, with_suffix(&file, "tmp")).unwrap();
+        save(&file, &vec![3u8]).unwrap();
+        assert_eq!(fs::read_to_string(&theirs).unwrap(), "mine");
+        assert!(matches!(load::<Vec<u8>>(&file), Loaded::Ready(value) if value == [3]));
     }
 
     #[test]

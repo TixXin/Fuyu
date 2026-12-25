@@ -1,10 +1,10 @@
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::sleep;
 use std::time::Duration;
 
+use app_system_base::replace;
 use sha2::{Digest, Sha256};
 
 const TRIES: u32 = 4;
@@ -18,21 +18,39 @@ pub(crate) fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
 }
 
 pub(crate) fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    fs::create_dir_all(folder)?;
-    let mut staged = path.as_os_str().to_owned();
-    staged.push(format!(".{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-    let written = patiently(|| {
-        let mut file = fs::File::create(&staged)?;
-        file.write_all(bytes)?;
-        file.sync_all()
-    })
-    .and_then(|()| patiently(|| fs::rename(&staged, path)));
-    if written.is_err() {
-        let _ = fs::remove_file(&staged);
+    folders(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
+    replace::refuse_link(path).map_err(|error| io::Error::other(error.message))?;
+    replace::whole(path, true, |file| file.write_all(bytes))
+}
+
+pub(crate) fn folders(path: &Path) -> io::Result<()> {
+    builder(true).create(path)
+}
+
+pub(crate) fn new_folder(path: &Path) -> io::Result<()> {
+    builder(false).create(path)
+}
+
+fn builder(recursive: bool) -> fs::DirBuilder {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(recursive);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder
+}
+
+#[cfg(unix)]
+pub(crate) fn keep_private(folder: &Path) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    if fs::symlink_metadata(folder)?.is_dir() {
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o700))?;
     }
-    written
+    Ok(())
+}
+
+#[cfg(not(unix))]
+pub(crate) fn keep_private(_: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 pub(crate) fn remove(path: &Path) -> io::Result<()> {
@@ -58,3 +76,6 @@ fn patiently<T>(mut work: impl FnMut() -> io::Result<T>) -> io::Result<T> {
         }
     }
 }
+
+#[cfg(all(test, unix))]
+mod tests;
