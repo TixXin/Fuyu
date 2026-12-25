@@ -1,7 +1,6 @@
 use fuyu_plugin::view::{
-    Amount, Banner, Control, EmptyKind, Field, IconSource, List, Node, Section, Size, Tab, Tone,
-    badge, button, column, empty, form, menu, menu_item, progress, row, row_item, tabs, text,
-    time_text, toast, toggle, Clock,
+    Amount, Banner, Clock, Control, EmptyKind, Field, IconSource, List, Node, Section, Size, Tab, Tone, badge, button,
+    column, empty, form, menu, menu_item, progress, row, row_item, tabs, text, time_text, toast, toggle,
 };
 use fuyu_plugin::{Env, Surface};
 
@@ -9,14 +8,10 @@ use crate::model::{BackupKind, BackupRecord, TabId, display_time, format_bytes};
 use crate::profile::{ProfilePlan, ProfileProblem};
 use crate::settings_backup::{BackupProblem, ParsedSettingsBackup};
 use crate::snapshots::MADE_BEFORE_SYNC;
-use crate::{Act, Backup, IMPORT_FORM, Notice, Preview, SNAPSHOT_LIST, HISTORY_LIST};
+use crate::{Act, Backup, HISTORY_LIST, IMPORT_FORM, Notice, Preview, SNAPSHOT_LIST};
 
 fn reveal_label(env: &Env) -> &str {
-    if env.system() == "macos" {
-        env.t("export.revealMac")
-    } else {
-        env.t("export.reveal")
-    }
+    if env.system() == "macos" { env.t("export.revealMac") } else { env.t("export.reveal") }
 }
 
 fn kind_label(env: &Env, kind: BackupKind) -> &str {
@@ -94,14 +89,12 @@ fn export_tab(state: &Backup, env: &Env) -> Vec<Node> {
     if !state.history.is_empty() {
         actions.push(button(env.t("export.zip")).icon("archive").busy(busy).on(Act::PackLatest).into());
     }
-    let mut export_card = column([
-        Node::from(text(env.t("export.hint")).dim().size(Size::S)),
-        row(actions).gap(Size::S).wrap().into(),
-    ])
-    .gap(Size::S)
-    .title(env.t("export.title"))
-    .padded()
-    .card();
+    let mut export_card =
+        column([Node::from(text(env.t("export.hint")).dim().size(Size::S)), row(actions).gap(Size::S).wrap().into()])
+            .gap(Size::S)
+            .title(env.t("export.title"))
+            .padded()
+            .card();
     if busy {
         export_card = export_card.push(progress(env.t("export.busy"), Amount::Value(0.5)));
     }
@@ -112,7 +105,11 @@ fn export_tab(state: &Backup, env: &Env) -> Vec<Node> {
     let keep = if keep == 0 { 5 } else { keep };
     let mut sched_rows: Vec<Node> = vec![Node::from(
         row([
-            Node::from(badge(if enabled { env.t("schedule.on") } else { env.t("schedule.off") }).tone(if enabled { Tone::Good } else { Tone::Dim })),
+            Node::from(badge(if enabled { env.t("schedule.on") } else { env.t("schedule.off") }).tone(if enabled {
+                Tone::Good
+            } else {
+                Tone::Dim
+            })),
             text(env.tf("schedule.keep", &[("count", &keep)])).dim().size(Size::S).into(),
         ])
         .gap(Size::S)
@@ -151,19 +148,12 @@ fn export_tab(state: &Backup, env: &Env) -> Vec<Node> {
     }
     parts.push(column(sched_rows).gap(Size::Xs).title(env.t("schedule.title")).padded().card().into());
 
-    let visible_history: Vec<&BackupRecord> = state
-        .history
-        .iter()
-        .filter(|r| state.screen.pending_delete.as_ref().is_none_or(|d| d.id != r.id))
-        .collect();
+    let visible_history: Vec<&BackupRecord> =
+        state.history.iter().filter(|r| state.screen.pending_delete.as_ref().is_none_or(|d| d.id != r.id)).collect();
     if visible_history.is_empty() {
         parts.push(empty(env.t("history.empty")).hint(env.t("history.emptyHint")).icon("archive").into());
     } else {
-        let reveal_text = if env.system() == "macos" {
-            env.t("history.revealMac")
-        } else {
-            env.t("history.reveal")
-        };
+        let reveal_text = if env.system() == "macos" { env.t("history.revealMac") } else { env.t("history.reveal") };
         let list_node = List::of(
             HISTORY_LIST,
             visible_history.into_iter().map(|rec| {
@@ -183,7 +173,10 @@ fn export_tab(state: &Backup, env: &Env) -> Vec<Node> {
                         menu_item("open", env.t("history.open")).icon("eye").on(Act::LoadRecord(rec.id.clone())),
                         menu_item("pin", pin_label).icon("pin").on(Act::TogglePin(rec.id.clone())),
                         menu_item("reveal", reveal_text).icon("folder-open").on(Act::Reveal(rec.path.clone())),
-                        menu_item("delete", env.t("history.delete")).icon("trash-2").danger().on(Act::StageDelete(rec.id.clone())),
+                        menu_item("delete", env.t("history.delete"))
+                            .icon("trash-2")
+                            .danger()
+                            .on(Act::StageDelete(rec.id.clone())),
                     ],
                 );
                 item.menu(row_menu)
@@ -197,6 +190,7 @@ fn export_tab(state: &Backup, env: &Env) -> Vec<Node> {
 
 fn problem_text(env: &Env, problem: BackupProblem) -> &str {
     match problem {
+        BackupProblem::TooLarge => env.t("settingsPreview.tooLarge"),
         BackupProblem::NotJson => env.t("settingsPreview.notJson"),
         BackupProblem::NotBackup => env.t("settingsPreview.notBackup"),
         BackupProblem::NewerVersion => env.t("settingsPreview.newerVersion"),
@@ -251,13 +245,9 @@ fn platform_label<'a>(env: &'a Env, platform: &str) -> &'a str {
     }
 }
 
-fn profile_preview_card(
-    state: &Backup,
-    name: &str,
-    plan: &ProfilePlan,
-    env: &Env,
-) -> Node {
-    let mut rows: Vec<Node> = vec![Node::from(text(env.tf("profilePreview.from", &[("source", &name)])).dim().size(Size::S))];
+fn profile_preview_card(state: &Backup, name: &str, plan: &ProfilePlan, env: &Env) -> Node {
+    let mut rows: Vec<Node> =
+        vec![Node::from(text(env.tf("profilePreview.from", &[("source", &name)])).dim().size(Size::S))];
     if !plan.from_app.is_empty() {
         let plat = platform_label(env, &plan.from_platform);
         rows.push(
@@ -292,7 +282,9 @@ fn profile_preview_card(
             rows.push(text(env.tf("profilePreview.switches", &[("count", &plan.switches.len())])).size(Size::S).into());
         }
         if !plan.configs.is_empty() {
-            rows.push(text(env.tf("profilePreview.pluginConfigs", &[("count", &plan.configs.len())])).size(Size::S).into());
+            rows.push(
+                text(env.tf("profilePreview.pluginConfigs", &[("count", &plan.configs.len())])).size(Size::S).into(),
+            );
         }
         if !plan.builtins.is_empty() {
             rows.push(text(env.tf("profilePreview.builtins", &[("count", &plan.builtins.len())])).size(Size::S).into());
@@ -306,14 +298,15 @@ fn profile_preview_card(
             );
         }
         if !plan.shortcuts.is_empty() {
-            rows.push(text(env.tf("profilePreview.shortcuts", &[("count", &plan.shortcuts.len())])).size(Size::S).into());
+            rows.push(
+                text(env.tf("profilePreview.shortcuts", &[("count", &plan.shortcuts.len())])).size(Size::S).into(),
+            );
         }
     }
 
     if !plan.addresses.is_empty() {
-        let mut addr_nodes: Vec<Node> = vec![
-            Node::from(text(env.t("profilePreview.addressesHint")).dim().size(Size::S)),
-        ];
+        let mut addr_nodes: Vec<Node> =
+            vec![Node::from(text(env.t("profilePreview.addressesHint")).dim().size(Size::S))];
         for addr in &plan.addresses {
             let val = if addr.value.is_empty() { env.t("profilePreview.emptyAddress") } else { addr.value.as_str() };
             let detail = match &addr.current {
@@ -339,7 +332,8 @@ fn profile_preview_card(
     }
 
     if !plan.set_again.is_empty() {
-        let mut again_nodes: Vec<Node> = vec![Node::from(text(env.t("profilePreview.setAgainHint")).dim().size(Size::S))];
+        let mut again_nodes: Vec<Node> =
+            vec![Node::from(text(env.t("profilePreview.setAgainHint")).dim().size(Size::S))];
         for item in &plan.set_again {
             again_nodes.push(text(format!("{}: {}", item.id, item.keys.join(", "))).size(Size::S).into());
         }
@@ -347,10 +341,20 @@ fn profile_preview_card(
     }
 
     if plan.skipped.shortcuts > 0 {
-        rows.push(text(env.tf("profilePreview.skippedShortcuts", &[("count", &plan.skipped.shortcuts)])).dim().size(Size::S).into());
+        rows.push(
+            text(env.tf("profilePreview.skippedShortcuts", &[("count", &plan.skipped.shortcuts)]))
+                .dim()
+                .size(Size::S)
+                .into(),
+        );
     }
     if !plan.skipped.storage.is_empty() {
-        rows.push(text(env.tf("profilePreview.skippedStorage", &[("count", &plan.skipped.storage.len())])).dim().size(Size::S).into());
+        rows.push(
+            text(env.tf("profilePreview.skippedStorage", &[("count", &plan.skipped.storage.len())]))
+                .dim()
+                .size(Size::S)
+                .into(),
+        );
     }
     rows.push(text(env.t("profilePreview.keeps")).dim().size(Size::S).into());
     let sig_warn = if plan.skipped.signature {
@@ -474,7 +478,8 @@ fn snapshots_tab(state: &Backup, env: &Env) -> Vec<Node> {
                 let offset_ms = (env.local_ms() as i64).saturating_sub(env.now_ms() as i64);
                 let local_created = snap.created_at.saturating_add(offset_ms).max(0) as u64;
                 let time = display_time(local_created);
-                let mut meta_str = format!("{time} · {}", env.tf("snapshots.meta", &[("size", &size), ("files", &snap.files)]));
+                let mut meta_str =
+                    format!("{time} · {}", env.tf("snapshots.meta", &[("size", &size), ("files", &snap.files)]));
                 if !snap.skipped.is_empty() {
                     meta_str.push_str(" · ");
                     meta_str.push_str(&env.tf("snapshots.skipped", &[("count", &snap.skipped.len())]));
@@ -510,7 +515,8 @@ pub fn page(state: &Backup, env: &Env, _surface: &Surface) -> Node {
             Tab {
                 id: TabId::Snapshots.as_str().into(),
                 label: env.t("tab.snapshots").into(),
-                count: (!state.screen.snapshots.snapshots.is_empty()).then_some(state.screen.snapshots.snapshots.len() as u32),
+                count: (!state.screen.snapshots.snapshots.is_empty())
+                    .then_some(state.screen.snapshots.snapshots.len() as u32),
                 dot: !state.screen.snapshots.broken_files.is_empty(),
             },
         ],
@@ -529,15 +535,12 @@ pub fn page(state: &Backup, env: &Env, _surface: &Surface) -> Node {
     }
     if let Some(pending) = &state.screen.pending_delete {
         nodes.push(
-            toast(
-                format!("delete-{}", pending.id),
-                env.tf("history.deletedToast", &[("name", &pending.name)]),
-            )
-            .label(env.t("history.undo"))
-            .undo(Act::UndoDelete)
-            .gone(Act::CommitDelete)
-            .seconds(6)
-            .into(),
+            toast(format!("delete-{}", pending.id), env.tf("history.deletedToast", &[("name", &pending.name)]))
+                .label(env.t("history.undo"))
+                .undo(Act::UndoDelete)
+                .gone(Act::CommitDelete)
+                .seconds(6)
+                .into(),
         );
     }
     column(nodes).gap(Size::M).into()

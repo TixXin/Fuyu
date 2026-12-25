@@ -4,8 +4,7 @@ pub const MAX_LISTED_LOCAL: usize = 32;
 const MAX_KEY_NAME_CHARS: usize = 128;
 
 pub use crate::security::{
-    AddressMove, ConfigMergePlan, has_percent_encoding, plan_plugin_config, reads_like_host,
-    weakened_in,
+    AddressMove, ConfigMergePlan, address_moves, has_percent_encoding, plan_plugin_config, reads_like_host, weakened_in,
 };
 
 pub const SECRET_WORDS: [&str; 13] = [
@@ -121,8 +120,13 @@ pub fn key_words(key: &str) -> Vec<String> {
 }
 
 pub fn looks_secret(field: &str) -> bool {
-    let plain: String = field.to_lowercase().chars().filter(|c| *c != '-' && *c != '_').collect();
-    SECRET_WORDS.iter().any(|word| plain.contains(word))
+    let mut plain = Vec::with_capacity(field.len());
+    for byte in field.bytes() {
+        if byte != b'-' && byte != b'_' {
+            plain.push(byte.to_ascii_lowercase());
+        }
+    }
+    SECRET_WORDS.iter().any(|word| plain.windows(word.len()).any(|win| win == word.as_bytes()))
 }
 
 pub fn scrub_secrets(value: &mut Value) {
@@ -134,6 +138,24 @@ pub fn scrub_secrets(value: &mut Value) {
         Value::Array(items) => items.iter_mut().for_each(scrub_secrets),
         _ => {}
     }
+}
+
+pub fn without_secrets(value: &Value) -> Value {
+    let mut copy = value.clone();
+    scrub_secrets(&mut copy);
+    copy
+}
+
+pub fn shared_only(value: &Value) -> Value {
+    let mut cleaned = without_secrets(value);
+    if cleaned.is_object() {
+        let _ = take_local(&mut cleaned);
+    } else {
+        let mut wrapped = serde_json::json!({ "v": cleaned });
+        let _ = take_local(&mut wrapped);
+        cleaned = wrapped.get("v").cloned().unwrap_or(Value::Null);
+    }
+    cleaned
 }
 
 pub fn is_blank(value: &Value) -> bool {
@@ -148,16 +170,19 @@ pub fn is_blank(value: &Value) -> bool {
 
 pub fn is_local_path(text: &str) -> bool {
     let bytes = text.as_bytes();
-    let drive = bytes.len() > 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && matches!(bytes[2], b'\\' | b'/');
+    let drive =
+        bytes.len() > 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && matches!(bytes[2], b'\\' | b'/');
     drive
         || text.starts_with("\\\\")
-        || text.to_ascii_lowercase().starts_with("file://")
+        || text.get(..7).is_some_and(|head| head.eq_ignore_ascii_case("file://"))
         || LOCAL_ROOTS.iter().any(|root| text.starts_with(root))
 }
 
 fn names_local(key: &str) -> bool {
     let words = key_words(key);
-    words.iter().any(|word| LOCAL_WORDS.contains(&word.as_str()) || LOCAL_ENDINGS.iter().any(|ending| word.ends_with(ending)))
+    words
+        .iter()
+        .any(|word| LOCAL_WORDS.contains(&word.as_str()) || LOCAL_ENDINGS.iter().any(|ending| word.ends_with(ending)))
         || words.last().is_some_and(|word| word == "file" || word == "files")
 }
 
@@ -168,9 +193,15 @@ fn object_has_local(fields: &Map<String, Value>) -> bool {
 pub fn holds_local(value: &Value) -> bool {
     match value {
         Value::String(text) => is_local_path(text),
-        Value::Array(items) => items.iter().any(|item| holds_local(item) || item.as_object().is_some_and(object_has_local)),
+        Value::Array(items) => {
+            items.iter().any(|item| holds_local(item) || item.as_object().is_some_and(object_has_local))
+        }
         _ => false,
     }
+}
+
+pub fn has_keepable(value: &Value) -> bool {
+    holds_secret(value) || holds_local(value) || value.as_object().is_some_and(object_has_local)
 }
 
 pub fn is_local(key: &str, value: &Value) -> bool {
@@ -214,16 +245,9 @@ pub fn take_local_with(config: &mut Value, declared: &[String]) -> Vec<String> {
 }
 
 pub fn listed_keys(raw: Option<&Value>, taken: Vec<String>) -> Vec<String> {
-    let stated = raw
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(str::to_owned);
-    let mut names: Vec<String> = stated
-        .chain(taken)
-        .filter(|name| !name.is_empty() && name.chars().count() <= MAX_KEY_NAME_CHARS)
-        .collect();
+    let stated = raw.and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned);
+    let mut names: Vec<String> =
+        stated.chain(taken).filter(|name| !name.is_empty() && name.chars().count() <= MAX_KEY_NAME_CHARS).collect();
     names.sort();
     names.dedup();
     names.truncate(MAX_LISTED_LOCAL);

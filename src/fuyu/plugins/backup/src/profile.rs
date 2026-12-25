@@ -6,9 +6,8 @@ use crate::model::iso_utc;
 use crate::scrub::{is_local_only_builtin_key, listed_keys, scrub_secrets, take_local};
 
 pub use crate::profile_plan::{
-    AddressChange, BuiltinChange, LocalBuiltinState, LocalEnv, LocalPluginState, PluginSwitch,
-    ProfileBuiltin, ProfilePlan, ProfilePlugin, SetAgain, SettingChange, ShortcutChange,
-    SkippedItems, plan_profile,
+    AddressChange, BuiltinChange, LocalBuiltinState, LocalEnv, LocalPluginState, PluginSwitch, ProfileBuiltin,
+    ProfilePlan, ProfilePlugin, SetAgain, SettingChange, ShortcutChange, SkippedItems, plan_profile,
 };
 
 pub const FORMAT: &str = "fuyu-profile";
@@ -266,16 +265,8 @@ pub struct ProfileParts {
 }
 
 pub fn assemble(parts: ProfileParts) -> Value {
-    let ProfileParts {
-        exported_at,
-        app,
-        platform,
-        mut plugins,
-        builtins,
-        settings,
-        shortcuts,
-        mut machine_specific,
-    } = parts;
+    let ProfileParts { exported_at, app, platform, mut plugins, builtins, settings, shortcuts, mut machine_specific } =
+        parts;
     plugins.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
     plugins.dedup_by(|a, b| a["id"] == b["id"]);
     machine_specific.sort();
@@ -295,11 +286,11 @@ pub fn assemble(parts: ProfileParts) -> Value {
     sorted(Value::Object(profile))
 }
 
-pub fn render_profile(profile: &Value) -> Result<String, String> {
-    let mut text = serde_json::to_string_pretty(profile).map_err(|e| e.to_string())?;
+pub fn render_profile(profile: &Value) -> Result<String, &'static str> {
+    let mut text = serde_json::to_string_pretty(profile).map_err(|_| "serialize-failed")?;
     text.push('\n');
     if text.len() > MAX_BYTES {
-        return Err(format!("profile exceeds {} bytes", MAX_BYTES));
+        return Err("profile-too-large");
     }
     Ok(text)
 }
@@ -350,12 +341,7 @@ pub fn parse_profile(text: &str) -> Result<Value, ProfileProblem> {
     let shortcuts = raw.get("shortcuts").and_then(|s| s.get("plugins")).filter(|m| is_shortcut_map(m)).cloned();
     let from = raw.get("from").and_then(Value::as_object);
     let take_str = |obj: Option<&Map<String, Value>>, key: &str| -> String {
-        obj.and_then(|o| o.get(key))
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .chars()
-            .take(64)
-            .collect()
+        obj.and_then(|o| o.get(key)).and_then(Value::as_str).unwrap_or("").chars().take(64).collect()
     };
     let mut profile = assemble(ProfileParts {
         exported_at: take_str(Some(&raw), "exportedAt"),

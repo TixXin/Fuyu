@@ -6,19 +6,19 @@ use fuyu_plugin::{Failure, collect};
 use serde_json::{Value, json};
 
 use crate::model::{
-    BackupKind, BackupRecord, archive_file_name, file_name_of, join_path, normalize_path,
-    profile_file_name, scheduled_file_name, settings_file_name, unique_name,
+    BackupKind, BackupRecord, archive_file_name, file_name_of, join_path, normalize_path, profile_file_name,
+    scheduled_file_name, settings_file_name, unique_name,
 };
 use crate::profile::{self, LocalPluginState, build_profile_from_sources, render_profile};
 use crate::services::{
-    Archive, Commands, Fs, Legacy, Pacer, ShellIntegration, Timer, decode_base64, fs_at_req,
-    fs_read_req, fs_remove_req, fs_write_req,
+    Archive, Commands, Fs, Legacy, Pacer, ShellIntegration, Timer, decode_base64, fs_at_req, fs_read_req,
+    fs_remove_req, fs_write_req,
 };
 use crate::settings_backup::{BuiltinSwitchSnapshot, build_backup, render_backup};
 use crate::snapshots::{
-    BACKUP_DIR, FILES_DIR, LOCAL_STORAGE_FILE, MANIFEST_FILE, ManifestEntry, PENDING_FILE,
-    SETTINGS_TIMES_FILE, Sha256, SnapshotManifest, SnapshotScan, VerifyReport, is_backup_id,
-    is_broken_plugins_file, parse_manifest, parse_pending_restore, safe_relative, summarize,
+    BACKUP_DIR, FILES_DIR, LOCAL_STORAGE_FILE, MANIFEST_FILE, ManifestEntry, PENDING_FILE, SETTINGS_TIMES_FILE, Sha256,
+    SnapshotManifest, SnapshotScan, VerifyReport, is_backup_id, is_broken_plugins_file, parse_manifest,
+    parse_pending_restore, safe_relative, summarize,
 };
 
 pub const CHUNK_BYTES: u64 = 64 * 1024;
@@ -106,11 +106,7 @@ pub async fn read_text_chunked(
     String::from_utf8(bytes).map_err(|_| Failure::new("invalid", "file is not valid UTF-8"))
 }
 
-pub async fn hash_file_chunked(
-    fs: &Arc<dyn Fs>,
-    timer: &Arc<dyn Timer>,
-    path: &str,
-) -> Result<(u64, String), Failure> {
+pub async fn hash_file_chunked(fs: &Arc<dyn Fs>, timer: &Arc<dyn Timer>, path: &str) -> Result<(u64, String), Failure> {
     let mut pacer = Pacer::new(Arc::clone(timer));
     let mut hasher = Sha256::new();
     let mut offset = 0u64;
@@ -156,7 +152,12 @@ fn list_names(listing: &Value) -> BTreeSet<String> {
         .unwrap_or_default()
 }
 
-pub async fn write_unique(fs: &Arc<dyn Fs>, dir: &str, desired_name: &str, content: &str) -> Result<(String, String), Failure> {
+pub async fn write_unique(
+    fs: &Arc<dyn Fs>,
+    dir: &str,
+    desired_name: &str,
+    content: &str,
+) -> Result<(String, String), Failure> {
     let _ = fs.create_dir(Caller::default(), fs_at_req(dir)).await;
     let existing = fs.list(Caller::default(), fs_at_req(dir)).await.map(|v| list_names(&v)).unwrap_or_default();
     let chosen = unique_name(desired_name, &existing);
@@ -250,6 +251,7 @@ pub async fn export_settings_file(
         size: text.len() as u64,
         items: backup.keys.len() as u32,
         pinned: false,
+        zip_path: None,
     };
     Ok(ExportOutcome { record, zip_path: None, zip_files: 0, zip_left_out: Vec::new(), zip_left_out_total: 0 })
 }
@@ -269,11 +271,13 @@ pub async fn export_profile_file(
     if merged.is_empty() && installed_pairs.is_empty() {
         return Err(Failure::new("empty", "no settings or plugins available"));
     }
-    let profile = build_profile_from_sources(&merged, &installed_pairs, &env.shortcuts, "0.1.0", &req.platform, req.utc_ms);
+    let profile =
+        build_profile_from_sources(&merged, &installed_pairs, &env.shortcuts, "0.1.0", &req.platform, req.utc_ms);
     let text = render_profile(&profile).map_err(|msg| Failure::new("too-large", msg))?;
     let dir = resolve_export_dir(&fs, &req.folder, false).await?;
     let (name, path) = write_unique(&fs, &dir, &profile_file_name(req.local_ms), &text).await?;
-    let items = profile["plugins"].as_array().map_or(0, Vec::len) + profile["settings"].as_object().map_or(0, serde_json::Map::len);
+    let items = profile["plugins"].as_array().map_or(0, Vec::len)
+        + profile["settings"].as_object().map_or(0, serde_json::Map::len);
     let record = BackupRecord {
         id: format!("{}-{name}", req.utc_ms),
         kind: BackupKind::Profile,
@@ -283,6 +287,7 @@ pub async fn export_profile_file(
         size: text.len() as u64,
         items: items as u32,
         pinned: false,
+        zip_path: None,
     };
     Ok(ExportOutcome { record, zip_path: None, zip_files: 0, zip_left_out: Vec::new(), zip_left_out_total: 0 })
 }
@@ -320,8 +325,15 @@ pub async fn pack_archive(
         size: bytes,
         items: files,
         pinned: false,
+        zip_path: None,
     };
-    Ok(ExportOutcome { record, zip_path: Some(to), zip_files: files, zip_left_out: left_out, zip_left_out_total: of_left_out })
+    Ok(ExportOutcome {
+        record,
+        zip_path: Some(to),
+        zip_files: files,
+        zip_left_out: left_out,
+        zip_left_out_total: of_left_out,
+    })
 }
 
 pub async fn run_scheduled_backup(
@@ -338,6 +350,7 @@ pub async fn run_scheduled_backup(
     let mut outcome = export_settings_file(Arc::clone(&fs), legacy, commands, req, BackupKind::Scheduled).await?;
     if include_zip {
         let zip = pack_archive(fs, archive, vec![outcome.record.path.clone()], folder, utc_ms, local_ms).await?;
+        outcome.record.zip_path = zip.zip_path.clone();
         outcome.zip_path = zip.zip_path;
         outcome.zip_files = zip.zip_files;
         outcome.zip_left_out = zip.zip_left_out;
@@ -416,7 +429,12 @@ pub async fn scan_snapshots(
     Ok(SnapshotScan { snapshots: found, pending_restore, broken_files })
 }
 
-async fn verify_entry(fs: &Arc<dyn Fs>, timer: &Arc<dyn Timer>, path: &str, entry: &ManifestEntry) -> Result<u64, Failure> {
+async fn verify_entry(
+    fs: &Arc<dyn Fs>,
+    timer: &Arc<dyn Timer>,
+    path: &str,
+    entry: &ManifestEntry,
+) -> Result<u64, Failure> {
     let (size, digest) = hash_file_chunked(fs, timer, path).await?;
     if size != entry.size || digest != entry.sha256 {
         return Err(Failure::new("corrupt", format!("{} hash or size mismatch", entry.path)));
@@ -435,7 +453,8 @@ pub async fn verify_snapshot(
     }
     let manifest_path = join_path(&dir, MANIFEST_FILE);
     let text = read_text_chunked(&fs, &timer, &manifest_path, 2 * 1024 * 1024).await?;
-    let manifest: SnapshotManifest = parse_manifest(&text).ok_or_else(|| Failure::new("corrupt", "invalid manifest.json"))?;
+    let manifest: SnapshotManifest =
+        parse_manifest(&text).ok_or_else(|| Failure::new("corrupt", "invalid manifest.json"))?;
     let mut total_bytes = 0u64;
     let ls_path = join_path(&dir, LOCAL_STORAGE_FILE);
     total_bytes += verify_entry(&fs, &timer, &ls_path, &manifest.local_storage).await?;

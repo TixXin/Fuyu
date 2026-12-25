@@ -1,3 +1,5 @@
+mod address;
+mod guard;
 pub mod io;
 pub mod model;
 pub mod page;
@@ -18,13 +20,13 @@ use serde_json::Value;
 
 use crate::io::{EnvironmentSnapshot, ExportOutcome, ExportRequest, LoadedFile};
 use crate::model::{
-    BackupKind, BackupRecord, Period, RETRY_TIMER, SCHEDULE_TIMER, TabId, next_run_utc_ms,
-    prune_scheduled, trim_history,
+    BackupKind, BackupRecord, Period, RETRY_TIMER, SCHEDULE_TIMER, TabId, next_run_utc_ms, prune_scheduled,
+    trim_history,
 };
 use crate::profile::{LocalEnv, ProfilePlan, ProfileProblem, parse_profile, plan_profile};
 use crate::services::{
-    ArchiveV1, CommandsV1, FsV1, LegacyV1, ShellIntegrationV1, TimerV1, retry_after,
-    timer_after_req, timer_at_req, timer_cancel_req,
+    ArchiveV1, CommandsV1, FsV1, LegacyV1, ShellIntegrationV1, TimerV1, retry_after, timer_after_req, timer_at_req,
+    timer_cancel_req,
 };
 use crate::settings_backup::{BackupProblem, ParsedSettingsBackup, parse_backup};
 use crate::snapshots::{SnapshotScan, VerifyReport};
@@ -157,9 +159,7 @@ impl Backup {
         let offset = self.current_offset(cx);
         let at_ms = next_run_utc_ms(cx.now_ms(), offset, period, &hhmm, self.last_scheduled_ms);
         self.next_run_ms = Some(at_ms);
-        cx.send(async move {
-            timer.at(Caller::default(), timer_at_req(SCHEDULE_TIMER, at_ms as i64)).await
-        });
+        cx.send(async move { timer.at(Caller::default(), timer_at_req(SCHEDULE_TIMER, at_ms as i64)).await });
     }
 
     fn refresh_env(&mut self, cx: &mut Cx<Act>) {
@@ -208,12 +208,8 @@ impl Backup {
         self.screen.busy = true;
         self.screen.notice = None;
         let req = self.make_export_request(cx);
-        let work = io::export_profile_file(
-            cx.service::<FsV1>(),
-            cx.service::<LegacyV1>(),
-            cx.service::<CommandsV1>(),
-            req,
-        );
+        let work =
+            io::export_profile_file(cx.service::<FsV1>(), cx.service::<LegacyV1>(), cx.service::<CommandsV1>(), req);
         cx.run(work, |res| Act::Exported(false, res));
     }
 
@@ -238,13 +234,8 @@ impl Backup {
         if self.screen.busy {
             return;
         }
-        let paths: Vec<String> = self
-            .history
-            .iter()
-            .filter(|r| r.kind != BackupKind::Archive)
-            .take(10)
-            .map(|r| r.path.clone())
-            .collect();
+        let paths: Vec<String> =
+            self.history.iter().filter(|r| r.kind != BackupKind::Archive).take(10).map(|r| r.path.clone()).collect();
         if paths.is_empty() {
             self.screen.notice = Some(Notice::Error(cx.t("export.noData").to_owned()));
             return;
@@ -252,7 +243,14 @@ impl Backup {
         self.screen.busy = true;
         self.screen.notice = None;
         let folder: String = cx.setting("scheduleFolder");
-        let work = io::pack_archive(cx.service::<FsV1>(), cx.service::<ArchiveV1>(), paths, folder, cx.now_ms(), cx.local_ms());
+        let work = io::pack_archive(
+            cx.service::<FsV1>(),
+            cx.service::<ArchiveV1>(),
+            paths,
+            folder,
+            cx.now_ms(),
+            cx.local_ms(),
+        );
         cx.run(work, Act::Packed);
     }
 
@@ -286,6 +284,9 @@ impl Backup {
             settings,
             installed,
             builtins: Vec::new(),
+            market_versions: Default::default(),
+            plugin_secrets: Default::default(),
+            plugin_configs: Default::default(),
         }
     }
 
@@ -347,9 +348,7 @@ impl Backup {
                     self.last_scheduled_error = Some(msg.clone());
                     let wait_ms = retry_after(self.schedule_failures);
                     let timer = cx.service::<TimerV1>();
-                    cx.send(async move {
-                        timer.after(Caller::default(), timer_after_req(RETRY_TIMER, wait_ms)).await
-                    });
+                    cx.send(async move { timer.after(Caller::default(), timer_after_req(RETRY_TIMER, wait_ms)).await });
                     if notify {
                         cx.banner(BANNER, &page::fail_banner(&msg, cx));
                     }
@@ -417,10 +416,7 @@ impl Backup {
 impl Plugin for Backup {
     type Act = Act;
 
-    const TEXT: Texts = Texts {
-        zh: include_str!("../text/zh.toml"),
-        en: include_str!("../text/en.toml"),
-    };
+    const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
 
     fn start(&mut self, cx: &mut Cx<Act>) {
         cx.watch(TimerV1::due(), (), Act::Due);
@@ -594,7 +590,8 @@ impl Plugin for Backup {
                         self.screen.notice = Some(Notice::VerifyOk { files: report.files, bytes: report.bytes });
                     }
                     Err(failure) => {
-                        self.screen.notice = Some(Notice::Error(cx.tf("snapshots.verifyBad", &[("why", &failure.message)])));
+                        self.screen.notice =
+                            Some(Notice::Error(cx.tf("snapshots.verifyBad", &[("why", &failure.message)])));
                     }
                 }
             }

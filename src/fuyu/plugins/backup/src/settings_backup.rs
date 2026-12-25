@@ -6,7 +6,7 @@ use crate::model::iso_utc;
 
 pub const MAX_EXPORT_BYTES: usize = 2 * 1024 * 1024;
 pub const APP_NAME: &str = "fuyu";
-const APP_NAMES: [&str; 2] = ["fuyu", "fly-island"];
+pub const APP_NAMES: [&str; 2] = ["fuyu", "fly-island"];
 const OLD_KEY_PREFIX: &str = "focusd-island-";
 const NEW_KEY_PREFIX: &str = "fuyu-";
 
@@ -92,6 +92,7 @@ pub struct SettingsBackup {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BackupProblem {
+    TooLarge,
     NotJson,
     NotBackup,
     NewerVersion,
@@ -108,6 +109,13 @@ pub struct ParsedSettingsBackup {
 
 pub fn is_backup_key(key: &str) -> bool {
     BACKUP_KEYS.contains(&key)
+}
+
+pub fn is_switch_bearing_key(key: &str) -> bool {
+    matches!(
+        key,
+        "fuyu-settings" | "fuyu-voice-input" | "fuyu-qq-notifications-enabled" | "fuyu-wechat-reminders-enabled"
+    )
 }
 
 pub fn renamed_key(key: &str) -> Option<String> {
@@ -235,16 +243,16 @@ pub fn build_backup(
     }
 }
 
-pub fn render_backup(backup: &SettingsBackup) -> Result<String, String> {
+pub fn render_backup(backup: &SettingsBackup) -> Result<String, &'static str> {
     let val = json!({
         "app": backup.app,
         "version": backup.version,
         "exportedAt": backup.exported_at,
         "keys": backup.keys,
     });
-    let text = serde_json::to_string_pretty(&val).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(&val).map_err(|_| "serialize-failed")?;
     if text.len() > MAX_EXPORT_BYTES {
-        return Err(format!("settings backup exceeds {} bytes", MAX_EXPORT_BYTES));
+        return Err("settings-too-large");
     }
     Ok(text)
 }

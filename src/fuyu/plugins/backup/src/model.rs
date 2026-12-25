@@ -51,10 +51,25 @@ pub struct BackupRecord {
     pub kind: BackupKind,
     pub name: String,
     pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zip_path: Option<String>,
     pub created_ms: u64,
     pub size: u64,
     pub items: u32,
     pub pinned: bool,
+}
+
+impl BackupRecord {
+    pub fn all_paths(&self) -> Vec<String> {
+        let mut out = vec![self.path.clone()];
+        if let Some(zip) = &self.zip_path
+            && !zip.is_empty()
+            && zip != &self.path
+        {
+            out.push(zip.clone());
+        }
+        out
+    }
 }
 
 impl Default for BackupRecord {
@@ -64,6 +79,7 @@ impl Default for BackupRecord {
             kind: BackupKind::Settings,
             name: String::new(),
             path: String::new(),
+            zip_path: None,
             created_ms: 0,
             size: 0,
             items: 0,
@@ -136,6 +152,14 @@ fn civil_from_days(z: i64) -> (i32, u32, u32) {
     (year as i32, m as u32, d as u32)
 }
 
+pub fn local_ms_with_offset(utc_ms: u64, now_ms: u64, boot_local_ms: u64, offset_min: Option<i32>) -> u64 {
+    let offset_ms = match offset_min {
+        Some(min) => i64::from(min) * MINUTE_MS as i64,
+        None => (boot_local_ms as i64).saturating_sub(now_ms as i64),
+    };
+    (utc_ms as i64).saturating_add(offset_ms).max(0) as u64
+}
+
 pub fn iso_utc(utc_ms: u64) -> String {
     let p = civil_from_ms(utc_ms);
     format!(
@@ -188,7 +212,13 @@ pub fn parse_hhmm(text: &str) -> (u32, u32) {
     (3, 0)
 }
 
-pub fn next_run_utc_ms(now_utc_ms: u64, utc_offset_min: i32, period: Period, hhmm: &str, last_run_utc_ms: Option<u64>) -> u64 {
+pub fn next_run_utc_ms(
+    now_utc_ms: u64,
+    utc_offset_min: i32,
+    period: Period,
+    hhmm: &str,
+    last_run_utc_ms: Option<u64>,
+) -> u64 {
     let offset_ms = i64::from(utc_offset_min) * MINUTE_MS as i64;
     let now_local = (now_utc_ms as i64).saturating_add(offset_ms).max(0) as u64;
     let (hour, minute) = parse_hhmm(hhmm);
@@ -232,11 +262,7 @@ pub fn normalize_path(path: &str) -> String {
 pub fn join_path(folder: &str, name: &str) -> String {
     let base = normalize_path(folder);
     let child = name.trim_start_matches('/');
-    if base.is_empty() {
-        child.to_owned()
-    } else {
-        format!("{base}/{child}")
-    }
+    if base.is_empty() { child.to_owned() } else { format!("{base}/{child}") }
 }
 
 pub fn file_name_of(path: &str) -> String {

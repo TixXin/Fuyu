@@ -23,6 +23,7 @@ fuyu-system-base.workspace = true
 fuyu-system-data.workspace = true
 fuyu-system-integration.workspace = true
 fuyu-system-legacy.workspace = true
+fuyu-system-machine.workspace = true
 
 [package.metadata.fuyu]
 id = "@fuyu/backup"
@@ -31,7 +32,7 @@ summary = { zh = "手动导出导入设置、预览配置包，按时自动留�
 icon = "assets/icon.svg"
 categories = ["productivity"]
 keywords = ["backup", "restore", "profile", "export", "import", "settings", "snapshot", "备份", "恢复", "配置包", "导出", "导入", "定时备份"]
-uses = ["fs/v1", "archive/v1", "timer/v1", "shell-integration/v1", "legacy/v1", "commands/v1"]
+uses = ["fs/v1", "archive/v1", "timer/v1", "shell-integration/v1", "legacy/v1", "commands/v1", "secrets/v1"]
 points = [
   { kind = "settings.page/v2", id = "main", title = { zh = "备份和配置包", en = "Backup and profiles" } },
   { kind = "island.banner/v2", id = "notice", title = { zh = "备份提醒", en = "Backup notice" } },

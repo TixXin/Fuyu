@@ -299,6 +299,9 @@ fn profile_export_parse_and_cross_platform_planning() {
             enabled: true,
             config: BTreeMap::new(),
         }],
+        market_versions: Default::default(),
+        plugin_secrets: Default::default(),
+        plugin_configs: Default::default(),
     };
     let plan = plan_profile(&parsed, &local, &BTreeSet::new());
     assert!(!plan.is_empty());

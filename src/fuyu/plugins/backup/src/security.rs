@@ -2,55 +2,98 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
-use crate::scrub::{holds_local, holds_secret, is_blank, is_local, key_words, looks_secret, scrub_secrets, take_local};
+use crate::address::*;
+pub use crate::address::{has_percent_encoding, reads_like_host};
+use crate::guard::*;
+use crate::scrub::{
+    has_keepable, holds_local, holds_secret, is_blank, is_local, looks_secret, scrub_secrets, shared_only, take_local,
+    without_secrets,
+};
 
-const MAX_SHOWN: usize = 160;
-const MAX_WORD_LEN: usize = 300;
-const MAX_HOST_TEXT: usize = 4000;
+pub(crate) const MAX_SHOWN: usize = 160;
+pub(crate) const MAX_WORD_LEN: usize = 300;
+pub(crate) const MAX_HOST_TEXT: usize = 4000;
 
-const ADDRESS_WORDS: [&str; 14] = [
-    "url", "urls", "uri", "uris", "endpoint", "endpoints", "host", "hosts", "hostname", "server", "servers",
-    "homeserver", "proxy", "port",
+pub(crate) const ADDRESS_WORDS: [&str; 14] = [
+    "url",
+    "urls",
+    "uri",
+    "uris",
+    "endpoint",
+    "endpoints",
+    "host",
+    "hosts",
+    "hostname",
+    "server",
+    "servers",
+    "homeserver",
+    "proxy",
+    "port",
 ];
-const HOST_WORDS: [&str; 13] = [
+pub(crate) const HOST_WORDS: [&str; 13] = [
     "address", "addr", "domain", "origin", "gateway", "relay", "api", "base", "site", "ip", "smtp", "imap", "instance",
 ];
-const NOT_HOST_WORDS: [&str; 18] = [
+pub(crate) const NOT_HOST_WORDS: [&str; 18] = [
     "timeout", "version", "size", "count", "limit", "interval", "delay", "retry", "retries", "currency", "language",
     "locale", "color", "font", "format", "width", "height", "rate",
 ];
-const IDENTITY_KEYS: [&str; 9] = ["id", "name", "key", "label", "title", "account", "user", "username", "alias"];
-const FILE_ENDINGS: [&str; 76] = [
+pub(crate) const IDENTITY_KEYS: [&str; 9] =
+    ["id", "name", "key", "label", "title", "account", "user", "username", "alias"];
+pub(crate) const FILE_ENDINGS: [&str; 78] = [
     "txt", "json", "yaml", "yml", "toml", "ini", "cfg", "conf", "log", "csv", "tsv", "xml", "html", "htm", "css",
     "scss", "js", "mjs", "cjs", "ts", "tsx", "jsx", "vue", "rb", "go", "java", "kt", "swift", "lua", "sql", "cpp",
     "cs", "php", "bat", "cmd", "exe", "dll", "dmg", "pkg", "msi", "gz", "tar", "rar", "png", "jpg", "jpeg", "gif",
     "webp", "svg", "ico", "bmp", "heic", "tiff", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "epub", "wav",
-    "ogg", "opus", "flac", "aac", "caf", "aiff", "mkv", "avi", "webm", "ttf", "otf", "woff", "db", "sqlite",
+    "ogg", "opus", "flac", "aac", "caf", "aiff", "mkv", "avi", "webm", "ttf", "otf", "woff", "db", "sqlite", "bak",
+    "tmp",
 ];
 
-const STRONG_WORDS: [&str; 14] = [
-    "starttls", "tls", "ssl", "https", "insecure", "unsecure", "unencrypted", "selfsigned", "plaintext", "cleartext",
-    "encryption", "encrypted", "encrypt", "unauthorized",
+pub(crate) const STRONG_WORDS: [&str; 14] = [
+    "starttls",
+    "tls",
+    "ssl",
+    "https",
+    "insecure",
+    "unsecure",
+    "unencrypted",
+    "selfsigned",
+    "plaintext",
+    "cleartext",
+    "encryption",
+    "encrypted",
+    "encrypt",
+    "unauthorized",
 ];
-const CHECK_WORDS: [&str; 4] = ["secure", "security", "verification", "verify"];
-const CERT_WORDS: [&str; 4] = ["certificates", "certificate", "certs", "cert"];
-const PEER_WORDS: [&str; 14] = [
-    "hostname", "host", "peer", "server", "connection", "smtp", "imap", "pop3", "mqtt", "ftp", "ldap", "proxy",
-    "websocket", "identity",
+pub(crate) const CHECK_WORDS: [&str; 4] = ["secure", "security", "verification", "verify"];
+pub(crate) const CERT_WORDS: [&str; 4] = ["certificates", "certificate", "certs", "cert"];
+pub(crate) const PEER_WORDS: [&str; 14] = [
+    "hostname",
+    "host",
+    "peer",
+    "server",
+    "connection",
+    "smtp",
+    "imap",
+    "pop3",
+    "mqtt",
+    "ftp",
+    "ldap",
+    "proxy",
+    "websocket",
+    "identity",
 ];
-const LINK_WORDS: [&str; 2] = ["mail", "api"];
-const REFUSING_WORDS: [&str; 8] = ["reject", "block", "deny", "disallow", "no", "disable", "verify", "check"];
-const SKIPPING_WORDS: [&str; 5] = ["skip", "ignore", "bypass", "disabled", "without"];
-const PLAIN_WORDS: [&str; 2] = ["http", "plain"];
-const LENIENT_WORDS: [&str; 3] = ["allow", "accept", "trust"];
-const FILLER_WORDS: [&str; 8] = ["use", "enabled", "enable", "force", "is", "mode", "errors", "error"];
-const SCHEME_KEYS: [&str; 3] = ["protocol", "scheme", "transport"];
-const SECURE_SCHEMES: [&str; 12] = [
-    "https", "wss", "smtps", "imaps", "pop3s", "ftps", "sftp", "mqtts", "ldaps", "tls", "ssl", "https:",
-];
-const PLAIN_SCHEMES: [&str; 11] = [
-    "http", "ws", "smtp", "imap", "pop3", "ftp", "mqtt", "ldap", "tcp", "plain", "plaintext",
-];
+pub(crate) const LINK_WORDS: [&str; 2] = ["mail", "api"];
+pub(crate) const REFUSING_WORDS: [&str; 8] =
+    ["reject", "block", "deny", "disallow", "no", "disable", "verify", "check"];
+pub(crate) const SKIPPING_WORDS: [&str; 5] = ["skip", "ignore", "bypass", "disabled", "without"];
+pub(crate) const PLAIN_WORDS: [&str; 2] = ["http", "plain"];
+pub(crate) const LENIENT_WORDS: [&str; 3] = ["allow", "accept", "trust"];
+pub(crate) const FILLER_WORDS: [&str; 8] = ["use", "enabled", "enable", "force", "is", "mode", "errors", "error"];
+pub(crate) const SCHEME_KEYS: [&str; 3] = ["protocol", "scheme", "transport"];
+pub(crate) const SECURE_SCHEMES: [&str; 11] =
+    ["https", "wss", "smtps", "imaps", "pop3s", "ftps", "sftp", "mqtts", "ldaps", "tls", "ssl"];
+pub(crate) const PLAIN_SCHEMES: [&str; 11] =
+    ["http", "ws", "smtp", "imap", "pop3", "ftp", "mqtt", "ldap", "tcp", "plain", "plaintext"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AddressMove {
@@ -68,316 +111,151 @@ pub struct ConfigMergePlan {
     pub addresses: Vec<AddressMove>,
 }
 
-fn bad_sec_words() -> [&'static str; 9] {
-    [
-        "insecure",
-        "unsecure",
-        "unencrypted",
-        "selfsigned",
-        "plaintext",
-        "cleartext",
-        concat!("un", "safe"),
-        "unverified",
-        "invalid",
-    ]
+pub(crate) type Best = (usize, Vec<(String, AddressMove)>, bool);
+
+#[derive(Clone)]
+pub(crate) struct OpenEntry {
+    key: String,
+    at: String,
+    value: String,
+    address: bool,
 }
 
-fn doing_words() -> Vec<&'static str> {
-    let mut out = Vec::with_capacity(23);
-    out.extend(SKIPPING_WORDS);
-    out.extend(REFUSING_WORDS);
-    out.extend(["allow", "accept", "trust", "strict", "require", "validate", "validation", "unverified", "invalid"]);
-    out.push(concat!("un", "safe"));
-    out
-}
-
-pub fn has_percent_encoding(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    let mut at = 0;
-    while at + 2 < bytes.len() {
-        if bytes[at] == b'%' && bytes[at + 1].is_ascii_hexdigit() && bytes[at + 2].is_ascii_hexdigit() {
-            return true;
-        }
-        at += 1;
-    }
-    false
-}
-
-fn has_scheme_prefix(text: &str) -> bool {
-    let Some((scheme, rest)) = text.split_once("://") else {
-        return false;
-    };
-    !rest.is_empty()
-        && !scheme.is_empty()
-        && scheme.as_bytes()[0].is_ascii_alphabetic()
-        && scheme.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
-}
-
-fn is_ipv4(host: &str) -> bool {
-    let parts: Vec<&str> = host.split('.').collect();
-    parts.len() == 4 && parts.iter().all(|part| !part.is_empty() && part.parse::<u8>().is_ok())
-}
-
-fn is_ipv6(text: &str) -> bool {
-    let inner = text.strip_prefix('[').and_then(|s| s.strip_suffix(']')).unwrap_or(text);
-    let inner = inner.split('%').next().unwrap_or(inner);
-    inner.contains(':')
-        && inner.bytes().any(|b| b.is_ascii_hexdigit())
-        && inner.bytes().all(|b| b.is_ascii_hexdigit() || b == b':' || b == b'.')
-        && (inner.contains("::") || inner.split(':').count() == 8)
-}
-
-fn is_domain(host: &str) -> bool {
-    let labels: Vec<&str> = host.split('.').collect();
-    if labels.len() < 2 {
-        return false;
-    }
-    let Some(last) = labels.last() else {
-        return false;
-    };
-    if last.len() < 2 || last.len() > 24 {
-        return false;
-    }
-    let lower = last.to_ascii_lowercase();
-    if FILE_ENDINGS.contains(&lower.as_str()) {
-        return false;
-    }
-    let last_ok = lower.starts_with("xn--") || lower == "i2p" || last.chars().all(|c| c.is_alphabetic());
-    last_ok
-        && labels
-            .iter()
-            .all(|label| !label.is_empty() && label.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_'))
-}
-
-fn is_plain_host(text: &str) -> bool {
-    let clean = text.trim_start_matches(['/', '\\']).trim_start_matches("*.");
-    if clean.is_empty() || clean.len() > MAX_WORD_LEN {
-        return false;
-    }
-    if is_ipv6(clean) {
-        return true;
-    }
-    let before_path = clean.split(['/', '?', '#']).next().unwrap_or(clean);
-    let (host, port) = if before_path.starts_with('[') {
-        match before_path.split_once("]:") {
-            Some((h, p)) => (&h[1..], Some(p)),
-            None => (before_path.trim_matches(['[', ']']), None),
-        }
-    } else {
-        match before_path.rsplit_once(':') {
-            Some((h, p)) if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) => (h, Some(p)),
-            _ => (before_path, None),
-        }
-    };
-    if let Some(p) = port
-        && p.parse::<u16>().is_err()
-    {
-        return false;
-    }
-    let host = host.trim_end_matches('.');
-    host.eq_ignore_ascii_case("localhost") || is_ipv4(host) || is_ipv6(host) || is_domain(host)
-}
-
-pub fn reads_like_host(text: &str) -> bool {
-    if text.is_empty() {
-        return false;
-    }
-    if text.len() > MAX_HOST_TEXT || has_percent_encoding(text) || text.contains('\t') || has_scheme_prefix(text) {
-        return true;
-    }
-    let cleaned = text.replace(['\u{3002}', '\u{ff0e}', '\u{ff61}'], ".").replace(['"', '\'', '<', '>', '`'], "");
-    cleaned.split([',', ';', '|', '(', ')', '\n', '\u{ff0c}', '\u{ff1b}', '\u{3001}', '\u{ff08}', '\u{ff09}']).any(|part| {
-        part.split_whitespace().any(|w| {
-            w.len() > MAX_WORD_LEN
-                || has_scheme_prefix(w)
-                || is_plain_host(w)
-                || w.rsplit_once('@').is_some_and(|(_, after)| is_plain_host(after))
-        })
-    })
-}
-
-fn names_address(key: &str) -> bool {
-    key_words(key)
-        .iter()
-        .any(|word| ADDRESS_WORDS.contains(&word.as_str()) || word.ends_with("url") || word.ends_with("uri"))
-}
-
-fn names_host_key(key: &str) -> bool {
-    let words = key_words(key);
-    let last_bad = words.last().is_some_and(|w| NOT_HOST_WORDS.contains(&w.as_str()));
-    !last_bad && words.iter().any(|w| HOST_WORDS.contains(&w.as_str()))
-}
-
-fn is_address_value(name: &str, text: &str, beside_key: bool) -> bool {
-    if names_address(name) || has_scheme_prefix(text) {
-        return true;
-    }
-    if names_host_key(name) {
-        return beside_key || is_plain_host(text);
-    }
-    beside_key && reads_like_host(text)
-}
-
-fn shown(text: &str) -> String {
-    let count = text.chars().count();
-    if count <= MAX_SHOWN {
-        return text.to_owned();
-    }
-    let head: String = text.chars().take(MAX_SHOWN - 40).collect();
-    let tail: String = text.chars().skip(count - 40).collect();
-    format!("{head}\u{2026}{tail}")
-}
-
-fn security_words(name: &str) -> Vec<String> {
-    let base = key_words(name);
-    let mut out = Vec::new();
-    for (idx, word) in base.iter().enumerate() {
-        out.push(word.clone());
-        if let Some(next) = base.get(idx + 1) {
-            match (word.as_str(), next.as_str()) {
-                ("self", "signed") => out.push("selfsigned".into()),
-                ("web", "socket") => out.push("websocket".into()),
-                ("plain", "text") => out.push("plaintext".into()),
-                ("clear", "text") => out.push("cleartext".into()),
-                ("check" | "match", "hostname") => out.push("verify".into()),
-                _ => {}
-            }
-        }
-    }
-    out
-}
-
-fn names_guard(words: &[String]) -> bool {
-    let has = |list: &[&str]| words.iter().any(|w| list.contains(&w.as_str()));
-    let doing = doing_words();
-    if has(&STRONG_WORDS) {
-        return true;
-    }
-    if has(&CERT_WORDS) {
-        return has(&CHECK_WORDS) || has(&doing);
-    }
-    if has(&["identity"]) && has(&["check", "validate"]) {
-        return true;
-    }
-    if has(&LINK_WORDS) && has(&["secure", "security"]) {
-        return true;
-    }
-    has(&CHECK_WORDS)
-        && (has(&PEER_WORDS)
-            || words.iter().all(|w| CHECK_WORDS.contains(&w.as_str()) || doing.contains(&w.as_str()) || FILLER_WORDS.contains(&w.as_str())))
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SecSide {
-    Guard,
-    Reversed,
-    Scheme,
-}
-
-fn sec_side(name: &str, inside: bool) -> Option<SecSide> {
-    let words = security_words(name);
-    let has = |list: &[&str]| words.iter().any(|w| list.contains(&w.as_str()));
-    let bad = bad_sec_words();
-    let opens_trust_all = words.iter().any(|w| w == "trust")
-        && words.iter().any(|w| w == "all")
-        && words.iter().all(|w| {
-            PEER_WORDS.contains(&w.as_str())
-                || CERT_WORDS.contains(&w.as_str())
-                || matches!(w.as_str(), "hosts" | "servers" | "trust" | "all")
-        });
-    let opens_plain = words.len() > 1
-        && has(&PLAIN_WORDS)
-        && words.iter().any(|w| !PLAIN_WORDS.contains(&w.as_str()))
-        && words.iter().all(|w| PLAIN_WORDS.contains(&w.as_str()) || matches!(w.as_str(), "use" | "force" | "allow" | "accept"));
-    let lenient = opens_trust_all || opens_plain || (has(&LENIENT_WORDS) && (has(&CERT_WORDS) || has(&["unauthorized", "http"])));
-    if !inside && !lenient && !names_guard(&words) {
-        return has(&SCHEME_KEYS).then_some(SecSide::Scheme);
-    }
-    let bad_idx = words.iter().position(|w| bad.contains(&w.as_str())).unwrap_or(0);
-    let refusing_count = words[..bad_idx].iter().filter(|w| REFUSING_WORDS.contains(&w.as_str())).count();
-    if refusing_count % 2 == 1 && !has(&SKIPPING_WORDS) {
-        return Some(SecSide::Guard);
-    }
-    let is_reversed = lenient || has(&bad) || has(&SKIPPING_WORDS) || has(&["disable", "no"]);
-    Some(if is_reversed { SecSide::Reversed } else { SecSide::Guard })
-}
-
-fn bare_scheme(text: &str) -> String {
-    text.trim().to_ascii_lowercase().trim_end_matches('/').trim_end_matches(':').to_owned()
-}
-
-fn plain_sec_state(value: Option<&Value>) -> Option<String> {
-    let value = value?;
-    if is_blank(value) {
-        return None;
-    }
+pub(crate) fn canonical(value: &Value) -> String {
     match value {
-        Value::Bool(b) => Some(if *b { "true" } else { "false" }.to_owned()),
-        Value::Number(n) => Some(if n.as_i64() == Some(0) { "false" } else { "true" }.to_owned()),
-        Value::String(s) => {
-            let low = s.trim().to_ascii_lowercase();
-            let scheme = bare_scheme(&low);
-            if matches!(low.as_str(), "true" | "on" | "yes" | "1") || SECURE_SCHEMES.contains(&scheme.as_str()) {
-                Some("true".to_owned())
-            } else if matches!(low.as_str(), "false" | "off" | "no" | "none" | "0" | "disable" | "disabled" | "never" | "insecure")
-                || PLAIN_SCHEMES.contains(&scheme.as_str())
-            {
-                Some("false".to_owned())
-            } else {
-                Some(low)
-            }
+        Value::Array(items) => {
+            let parts: Vec<String> = items.iter().map(canonical).collect();
+            format!("[{}]", parts.join(","))
         }
         Value::Object(map) => {
-            for (k, v) in map {
-                if matches!(k.to_ascii_lowercase().as_str(), "enable" | "enabled" | "on" | "active") {
-                    return plain_sec_state(Some(v));
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            let parts: Vec<String> = keys
+                .into_iter()
+                .map(|k| format!("{}:{}", serde_json::to_string(k).unwrap_or_default(), canonical(&map[k])))
+                .collect();
+            format!("{{{}}}", parts.join(","))
+        }
+        other => serde_json::to_string(other).unwrap_or_else(|_| "null".into()),
+    }
+}
+
+pub(crate) fn identity_of(item: &Value) -> BTreeMap<String, Value> {
+    let Some(map) = item.as_object() else {
+        return BTreeMap::new();
+    };
+    IDENTITY_KEYS
+        .iter()
+        .filter_map(|key| map.get(*key).filter(|v| !is_blank(v)).map(|v| ((*key).to_owned(), v.clone())))
+        .collect()
+}
+
+pub(crate) fn identity_canonical(id: &BTreeMap<String, Value>) -> String {
+    let map: Map<String, Value> = id.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    canonical(&Value::Object(map))
+}
+
+pub(crate) fn identities_agree(a: &BTreeMap<String, Value>, b: &BTreeMap<String, Value>) -> bool {
+    a.iter().all(|(k, av)| b.get(k).is_none_or(|bv| canonical(av) == canonical(bv)))
+}
+
+pub(crate) fn same_named(a: &BTreeMap<String, Value>, b: &BTreeMap<String, Value>) -> bool {
+    a.keys().any(|k| b.contains_key(k)) && identities_agree(a, b)
+}
+
+pub(crate) fn open_entries<F>(config: &Map<String, Value>, beside_key: bool, label_of: &F) -> Vec<OpenEntry>
+where
+    F: Fn(&Value, usize, &[Value], &str, &str) -> String,
+{
+    fn walk<F>(value: &Value, name: &str, key: &str, at: &str, beside_key: bool, label_of: &F, out: &mut Vec<OpenEntry>)
+    where
+        F: Fn(&Value, usize, &[Value], &str, &str) -> String,
+    {
+        match value {
+            Value::Array(items) => {
+                for (idx, item) in items.iter().enumerate() {
+                    let lbl = label_of(item, idx, items, name, key);
+                    walk(item, name, key, &format!("{at}[{lbl}]"), beside_key, label_of, out);
                 }
             }
-            Some("true".to_owned())
-        }
-        Value::Array(items) => Some(if items.iter().any(Value::is_object) {
-            "true".to_owned()
-        } else {
-            Value::Array(items.clone()).to_string()
-        }),
-        Value::Null => None,
-    }
-}
-
-fn is_weaker_value(name: &str, next: Option<&Value>, current: Option<&Value>, inside: bool) -> bool {
-    let Some(side) = sec_side(name, inside) else {
-        let before_sec = current.and_then(Value::as_str).is_some_and(|s| SECURE_SCHEMES.contains(&bare_scheme(s).as_str()));
-        let after_plain = next.and_then(Value::as_str).is_some_and(|s| PLAIN_SCHEMES.contains(&bare_scheme(s).as_str()));
-        return before_sec && after_plain;
-    };
-    let read = |val: Option<&Value>| -> Option<String> {
-        let state = plain_sec_state(val)?;
-        if side == SecSide::Reversed {
-            match state.as_str() {
-                "true" => Some("false".to_owned()),
-                "false" => Some("true".to_owned()),
-                _ => Some(state),
+            Value::Object(map) => {
+                for (inner, next) in map {
+                    if looks_secret(inner) {
+                        continue;
+                    }
+                    let next_key = if key.is_empty() { inner.clone() } else { format!("{key}.{inner}") };
+                    let next_at = format!("{at}.{inner}");
+                    if beside_key && !key.is_empty() && reads_like_host(inner) {
+                        out.push(OpenEntry {
+                            key: key.to_owned(),
+                            at: format!("{next_at}:"),
+                            value: inner.clone(),
+                            address: true,
+                        });
+                    }
+                    walk(next, inner, &next_key, &next_at, beside_key, label_of, out);
+                }
             }
-        } else {
-            Some(state)
+            Value::String(s) if !s.is_empty() => {
+                out.push(OpenEntry {
+                    key: key.to_owned(),
+                    at: at.to_owned(),
+                    value: s.clone(),
+                    address: is_address_value(name, s, beside_key),
+                });
+            }
+            Value::Number(n) => {
+                let s = n.to_string();
+                out.push(OpenEntry {
+                    key: key.to_owned(),
+                    at: at.to_owned(),
+                    value: s.clone(),
+                    address: is_address_value(name, &s, beside_key && names_host_key(name)),
+                });
+            }
+            _ => {}
         }
-    };
-    let after = read(next);
-    let before = read(current);
-    after != before
-        && after.as_deref() != Some("true")
-        && before.as_deref() != Some("false")
-        && (side != SecSide::Scheme || before.as_deref() == Some("true") || after.as_deref() == Some("false"))
+    }
+    let mut out = Vec::new();
+    let root = Value::Object(config.clone());
+    walk(&root, "", "", "", beside_key, label_of, &mut out);
+    out
 }
 
-fn shown_sec_val(value: Option<&Value>) -> String {
-    match value {
-        None | Some(Value::Null) => String::new(),
-        Some(Value::String(s)) => shown(s),
-        Some(Value::Bool(b)) => b.to_string(),
-        Some(Value::Number(n)) => n.to_string(),
-        Some(other) => plain_sec_state(Some(other)).unwrap_or_default(),
+pub(crate) fn places_in(value: &Value, name: &str, loose: bool) -> String {
+    let mut wrapper = Map::new();
+    wrapper.insert(name.to_owned(), value.clone());
+    let entries: Vec<String> = open_entries(&wrapper, loose, &|_, idx, _, _, _| idx.to_string())
+        .into_iter()
+        .filter(|e| e.address)
+        .map(|e| format!("{}={}", e.at, e.value))
+        .collect();
+    if entries.is_empty() {
+        String::new()
+    } else {
+        let mut sorted = entries;
+        sorted.sort();
+        canonical(&Value::Array(sorted.into_iter().map(Value::String).collect()))
     }
+}
+
+#[derive(Clone)]
+pub(crate) struct ItemDesc {
+    identity: BTreeMap<String, Value>,
+    addresses: String,
+    has_address: bool,
+}
+
+pub(crate) fn describe_item(item: &Value) -> ItemDesc {
+    let clean = shared_only(item);
+    let addresses = places_in(&clean, "", false);
+    let has_address = !addresses.is_empty();
+    ItemDesc { identity: identity_of(&clean), addresses, has_address }
+}
+
+pub(crate) fn is_same_item(a: &Value, b: &Value) -> bool {
+    let (da, db) = (describe_item(a), describe_item(b));
+    same_named(&da.identity, &db.identity) || (da.has_address && da.addresses == db.addresses)
 }
 
 pub fn weakened_in(next: &Map<String, Value>, current: &Map<String, Value>) -> Vec<(String, AddressMove)> {
@@ -393,10 +271,7 @@ pub fn weakened_in(next: &Map<String, Value>, current: &Map<String, Value>) -> V
         keys.extend(after.keys().map(String::as_str));
         keys.extend(before.keys().map(String::as_str));
         for key in keys {
-            if looks_secret(key) {
-                continue;
-            }
-            if inside && matches!(key.to_ascii_lowercase().as_str(), "enable" | "enabled" | "on" | "active") {
+            if looks_secret(key) || (inside && is_switch_key(key)) {
                 continue;
             }
             let path = if prefix.is_empty() { key.to_owned() } else { format!("{prefix}.{key}") };
@@ -411,150 +286,402 @@ pub fn weakened_in(next: &Map<String, Value>, current: &Map<String, Value>) -> V
                 ));
             }
             let next_inside = inside || matches!(sec_side(key, false), Some(SecSide::Guard | SecSide::Reversed));
-            if let Some(Value::Object(ao)) = a {
-                let empty = Map::new();
-                let bo = b.and_then(Value::as_object).unwrap_or(&empty);
-                walk_obj(ao, bo, &path, root, next_inside, out);
+            if !next_inside && !mentions_security(a) && !mentions_security(b) {
+                continue;
+            }
+            match a {
+                Some(Value::Object(ao)) => {
+                    let empty = Map::new();
+                    let bo = b.and_then(Value::as_object).unwrap_or(&empty);
+                    walk_obj(ao, bo, &path, root, next_inside, out);
+                }
+                Some(Value::Array(arr)) => {
+                    let empty_arr = Vec::new();
+                    let barr = b.and_then(Value::as_array).unwrap_or(&empty_arr);
+                    walk_list(arr, barr, &path, root, next_inside, out);
+                }
+                _ => {}
             }
         }
     }
+
+    fn walk_list(
+        after: &[Value],
+        before: &[Value],
+        path: &str,
+        root: &str,
+        inside: bool,
+        out: &mut Vec<(String, AddressMove)>,
+    ) {
+        let items: Vec<&Map<String, Value>> = after.iter().filter_map(Value::as_object).collect();
+        let mut left: Vec<&Map<String, Value>> = before.iter().filter_map(Value::as_object).collect();
+        let eval = |a: &Map<String, Value>, b: &Map<String, Value>| -> Vec<(String, AddressMove)> {
+            let mut found = Vec::new();
+            walk_obj(a, b, path, root, inside, &mut found);
+            found
+        };
+        let pick_from = |item: &Map<String, Value>,
+                         left: &mut Vec<&Map<String, Value>>,
+                         only_same: bool|
+         -> Option<Vec<(String, AddressMove)>> {
+            let item_val = Value::Object(item.clone());
+            let mut best: Option<Best> = None;
+            for (idx, &cand) in left.iter().enumerate() {
+                if only_same && !is_same_item(&item_val, &Value::Object(cand.clone())) {
+                    continue;
+                }
+                let found = eval(item, cand);
+                let eq = item == cand;
+                let better = match &best {
+                    None => true,
+                    Some((_, prev_found, prev_eq)) => {
+                        found.len() < prev_found.len() || (found.len() == prev_found.len() && eq && !*prev_eq)
+                    }
+                };
+                if better {
+                    best = Some((idx, found, eq));
+                }
+            }
+            let (idx, found, _) = best?;
+            left.remove(idx);
+            Some(found)
+        };
+        let first_pass: Vec<Option<Vec<(String, AddressMove)>>> =
+            items.iter().map(|item| pick_from(item, &mut left, true)).collect();
+        for (item, matched) in items.into_iter().zip(first_pass) {
+            let found =
+                matched.or_else(|| pick_from(item, &mut left, false)).unwrap_or_else(|| eval(item, &Map::new()));
+            out.extend(found);
+        }
+    }
+
     let mut out = Vec::new();
-    walk_obj(next, current, "", "", false, &mut out);
+    for key in next.keys() {
+        let mut a = Map::new();
+        let mut b = Map::new();
+        if let Some(v) = next.get(key) {
+            a.insert(key.clone(), v.clone());
+        }
+        if let Some(v) = current.get(key) {
+            b.insert(key.clone(), v.clone());
+        }
+        walk_obj(&a, &b, "", key, false, &mut out);
+    }
     out
 }
 
-fn collect_addresses(value: &Value, name: &str, path: &str, beside_key: bool, out: &mut BTreeMap<String, String>) {
+pub(crate) fn entries_in(value: &Value, name: &str, path: &str, out: &mut Vec<String>) {
     match value {
-        Value::Object(map) => {
-            for (k, v) in map {
-                if looks_secret(k) {
-                    continue;
-                }
-                let next_path = if path.is_empty() { k.clone() } else { format!("{path}.{k}") };
-                if beside_key && !path.is_empty() && reads_like_host(k) {
-                    out.insert(format!("{path}:{k}"), k.clone());
-                }
-                collect_addresses(v, k, &next_path, beside_key, out);
-            }
-        }
         Value::Array(items) => {
-            for (idx, item) in items.iter().enumerate() {
-                collect_addresses(item, name, &format!("{path}[{idx}]"), beside_key, out);
+            for item in items {
+                out.push(format!("{path} {}", places_in(item, name, false)));
+                out.push(format!("{path} {}", identity_canonical(&identity_of(item))));
+                entries_in(item, name, path, out);
             }
         }
-        Value::String(text) if !text.is_empty() => {
-            if is_address_value(name, text, beside_key) {
-                out.insert(path.to_owned(), text.clone());
-            }
-        }
-        Value::Number(num) => {
-            let text = num.to_string();
-            if is_address_value(name, &text, beside_key && names_host_key(name)) {
-                out.insert(path.to_owned(), text);
+        Value::Object(map) => {
+            for (k, inner) in map {
+                let next = if path.is_empty() { k.clone() } else { format!("{path}.{k}") };
+                entries_in(inner, k, &next, out);
             }
         }
         _ => {}
     }
 }
 
-fn identity_of(item: &Value) -> BTreeMap<String, Value> {
-    let Some(map) = item.as_object() else {
-        return BTreeMap::new();
-    };
-    IDENTITY_KEYS
-        .iter()
-        .filter_map(|key| map.get(*key).filter(|v| !is_blank(v)).map(|v| ((*key).to_owned(), v.clone())))
-        .collect()
+pub(crate) fn labelled_entries(
+    config: &Map<String, Value>,
+    other: &Map<String, Value>,
+    beside_key: bool,
+) -> Vec<OpenEntry> {
+    let mut known = Vec::new();
+    entries_in(&Value::Object(other.clone()), "", "", &mut known);
+    open_entries(config, beside_key, &|item, index, list, name, path| {
+        let id = identity_canonical(&identity_of(item));
+        if id != "{}"
+            && known.contains(&format!("{path} {id}"))
+            && list.iter().filter(|e| identity_canonical(&identity_of(e)) == id).count() == 1
+        {
+            return id;
+        }
+        let addrs = places_in(item, name, false);
+        let target = format!("{path} {addrs}");
+        if !addrs.is_empty()
+            && known.iter().filter(|l| **l == target).count() == 1
+            && list.iter().filter(|e| places_in(e, name, false) == addrs).count() == 1
+        {
+            addrs
+        } else {
+            format!("#{index}")
+        }
+    })
 }
 
-fn identities_match(a: &BTreeMap<String, Value>, b: &BTreeMap<String, Value>) -> bool {
-    let mut shared = 0usize;
-    for (k, av) in a {
-        if let Some(bv) = b.get(k) {
-            if av != bv {
-                return false;
-            }
-            shared += 1;
+pub fn address_moves(before: &Map<String, Value>, after: &Map<String, Value>, beside_key: bool) -> Vec<AddressMove> {
+    let mine = labelled_entries(before, after, beside_key);
+    let next = labelled_entries(after, before, beside_key);
+    let mut taken_and_left = Vec::new();
+    for entry in &next {
+        let old = mine.iter().find(|m| m.at == entry.at);
+        if (entry.address || old.is_some_and(|o| o.address))
+            && old.map(|o| o.value.as_str()) != Some(entry.value.as_str())
+        {
+            taken_and_left.push(AddressMove {
+                key: entry.key.clone(),
+                value: shown(&entry.value),
+                current: old.map(|o| shown(&o.value)),
+                weaker: false,
+            });
         }
     }
-    shared > 0
+    for entry in &mine {
+        if entry.address && !next.iter().any(|n| n.at == entry.at) {
+            taken_and_left.push(AddressMove {
+                key: entry.key.clone(),
+                value: String::new(),
+                current: Some(shown(&entry.value)),
+                weaker: false,
+            });
+        }
+    }
+    let weaker: Vec<AddressMove> =
+        if beside_key { weakened_in(after, before).into_iter().map(|(_, mv)| mv).collect() } else { Vec::new() };
+    let covered: BTreeSet<&str> = weaker.iter().map(|r| r.key.as_str()).collect();
+    let mut out: Vec<AddressMove> = taken_and_left.into_iter().filter(|r| !covered.contains(r.key.as_str())).collect();
+    out.extend(weaker);
+    out
 }
 
-fn merge_value(wanted: &Value, current: Option<&Value>, path: &str, kept: &mut BTreeSet<String>) -> Value {
+#[derive(Clone)]
+pub(crate) struct AddrUnit {
+    path: String,
+    field: String,
+    identity: BTreeMap<String, Value>,
+    value: String,
+}
+
+pub(crate) fn units_of(path: &str, name: &str, value: &Value, field: &str, loose: bool, out: &mut Vec<AddrUnit>) {
+    match value {
+        Value::Array(items) => {
+            for item in items {
+                out.push(AddrUnit {
+                    path: path.to_owned(),
+                    field: field.to_owned(),
+                    identity: identity_of(&without_secrets(item)),
+                    value: places_in(item, name, loose),
+                });
+            }
+        }
+        Value::Object(map) => {
+            for (k, inner) in map {
+                if looks_secret(k) {
+                    continue;
+                }
+                if loose && reads_like_host(k) {
+                    out.push(AddrUnit {
+                        path: format!("{path}:"),
+                        field: field.to_owned(),
+                        identity: BTreeMap::new(),
+                        value: k.clone(),
+                    });
+                }
+                let next_path = if path.is_empty() { k.clone() } else { format!("{path}.{k}") };
+                units_of(&next_path, k, inner, field, loose, out);
+            }
+        }
+        _ => {
+            let found = places_in(value, name, loose);
+            if !found.is_empty() {
+                out.push(AddrUnit {
+                    path: path.to_owned(),
+                    field: field.to_owned(),
+                    identity: BTreeMap::new(),
+                    value: found,
+                });
+            }
+        }
+    }
+}
+
+pub(crate) fn all_units(config: &Map<String, Value>, loose: bool) -> Vec<AddrUnit> {
+    let mut out = Vec::new();
+    for (k, v) in config {
+        if looks_secret(k) {
+            continue;
+        }
+        if loose && reads_like_host(k) {
+            out.push(AddrUnit { path: ":".into(), field: k.clone(), identity: BTreeMap::new(), value: k.clone() });
+        }
+        units_of(k, k, v, k, loose, &mut out);
+    }
+    out
+}
+
+pub(crate) fn is_new_address(unit: &AddrUnit, before: &[AddrUnit]) -> bool {
+    let nearby: Vec<&AddrUnit> = before.iter().filter(|o| o.path == unit.path).collect();
+    let named: Vec<&&AddrUnit> = nearby.iter().filter(|o| same_named(&o.identity, &unit.identity)).collect();
+    if !named.is_empty() {
+        return !named.iter().any(|o| o.value == unit.value);
+    }
+    !unit.value.is_empty() && !nearby.iter().any(|o| o.value == unit.value)
+}
+
+pub(crate) fn new_address_fields(next: &[AddrUnit], here: &[AddrUnit]) -> BTreeSet<String> {
+    let left: BTreeSet<&str> = next.iter().filter(|u| !u.value.is_empty()).map(|u| u.path.as_str()).collect();
+    let mut fields = BTreeSet::new();
+    for u in next {
+        if is_new_address(u, here) {
+            fields.insert(u.field.clone());
+        }
+    }
+    for u in here {
+        if !u.value.is_empty() && !left.contains(u.path.as_str()) {
+            fields.insert(u.field.clone());
+        }
+    }
+    fields
+}
+
+pub(crate) fn same_as_shared(wanted: &Value, current: &Value) -> bool {
+    let mine = shared_only(current);
+    (is_blank(wanted) && is_blank(&mine)) || canonical(wanted) == canonical(&mine)
+}
+
+pub(crate) fn same_entry_desc(a: &ItemDesc, b: &ItemDesc) -> bool {
+    a.addresses == b.addresses
+        && identities_agree(&a.identity, &b.identity)
+        && (a.has_address || same_named(&a.identity, &b.identity))
+}
+
+pub(crate) fn only_match<F>(theirs: &[ItemDesc], mine: &[ItemDesc], at: usize, pred: F) -> Option<usize>
+where
+    F: Fn(&ItemDesc, &ItemDesc) -> bool,
+{
+    let found: Vec<usize> =
+        theirs.iter().enumerate().filter(|(_, item)| pred(item, &mine[at])).map(|(i, _)| i).collect();
+    if found.len() != 1 {
+        return None;
+    }
+    let idx = found[0];
+    let back_count = mine.iter().filter(|item| pred(&theirs[idx], item)).count();
+    (back_count == 1).then_some(idx)
+}
+
+pub(crate) fn pair_entries<'a>(wanted: &[Value], current: &'a [Value]) -> Option<BTreeMap<usize, &'a Value>> {
+    let theirs: Vec<ItemDesc> = wanted.iter().map(describe_item).collect();
+    let mine: Vec<ItemDesc> = current.iter().map(describe_item).collect();
+    let mut pairs = BTreeMap::new();
+    for (at, item) in current.iter().enumerate() {
+        if !holds_secret(item) {
+            continue;
+        }
+        let found = only_match(&theirs, &mine, at, same_entry_desc)
+            .or_else(|| only_match(&theirs, &mine, at, |a, b| same_named(&a.identity, &b.identity)))?;
+        if pairs.contains_key(&found) {
+            return None;
+        }
+        pairs.insert(found, item);
+    }
+    Some(pairs)
+}
+
+pub(crate) fn left_over(value: &Value, path: &str, kept: &mut BTreeSet<String>) -> Option<Value> {
+    if value.is_array() && holds_local(value) {
+        return Some(value.clone());
+    }
+    if holds_secret(value) {
+        if !is_blank(&shared_only(value)) {
+            kept.insert(path.to_owned());
+        }
+        return Some(value.clone());
+    }
+    let map = value.as_object()?;
+    let mut next = Map::new();
+    for (k, inner) in map {
+        let sub = if !is_blank(inner) && (looks_secret(k) || is_local(k, inner)) {
+            Some(inner.clone())
+        } else {
+            left_over(inner, &format!("{path}.{k}"), kept)
+        };
+        if let Some(v) = sub {
+            next.insert(k.clone(), v);
+        }
+    }
+    (!next.is_empty()).then_some(Value::Object(next))
+}
+
+pub(crate) fn stays_here(key: &str, mine: &Value) -> bool {
+    !is_blank(mine) && is_local(key, mine) && !(mine.is_array() && holds_local(mine))
+}
+
+pub(crate) fn merge_value(wanted: &Value, current: Option<&Value>, path: &str, kept: &mut BTreeSet<String>) -> Value {
     let Some(current) = current else {
         return wanted.clone();
     };
-    if matches!(current, Value::Array(_) if holds_secret(current) || holds_local(current)) {
-        if let (Value::Array(want_items), Value::Array(cur_items)) = (wanted, current)
+    if !current.is_object() && !current.is_array() {
+        return wanted.clone();
+    }
+    if same_as_shared(wanted, current) {
+        return current.clone();
+    }
+    if let Value::Array(cur_items) = current {
+        if !holds_local(current) && !holds_secret(current) {
+            return wanted.clone();
+        }
+        if let Value::Array(want_items) = wanted
             && !holds_local(current)
+            && let Some(pairs) = pair_entries(want_items, cur_items)
         {
-            let mut pairs: BTreeMap<usize, &Value> = BTreeMap::new();
-            let mut all_paired = true;
-            for cur in cur_items {
-                if !holds_secret(cur) {
-                    continue;
-                }
-                let cur_id = identity_of(cur);
-                let mut cur_addr = BTreeMap::new();
-                collect_addresses(cur, "", "", false, &mut cur_addr);
-                let matches: Vec<usize> = want_items
+            return Value::Array(
+                want_items
                     .iter()
                     .enumerate()
-                    .filter(|(_, w)| {
-                        let wid = identity_of(w);
-                        let mut waddr = BTreeMap::new();
-                        collect_addresses(w, "", "", false, &mut waddr);
-                        identities_match(&wid, &cur_id) || (!cur_addr.is_empty() && cur_addr == waddr)
+                    .map(|(i, item)| match pairs.get(&i) {
+                        Some(cur) => merge_value(item, Some(cur), path, kept),
+                        None => item.clone(),
                     })
-                    .map(|(i, _)| i)
-                    .collect();
-                if matches.len() == 1 && !pairs.contains_key(&matches[0]) {
-                    pairs.insert(matches[0], cur);
-                } else {
-                    all_paired = false;
-                    break;
-                }
-            }
-            if all_paired {
-                return Value::Array(
-                    want_items
-                        .iter()
-                        .enumerate()
-                        .map(|(i, item)| match pairs.get(&i) {
-                            Some(cur) => merge_value(item, Some(cur), path, kept),
-                            None => item.clone(),
-                        })
-                        .collect(),
-                );
-            }
+                    .collect(),
+            );
         }
         kept.insert(path.to_owned());
         return current.clone();
     }
-    match (wanted, current) {
-        (Value::Object(wmap), Value::Object(cmap)) => {
-            let mut next = Map::new();
-            for (k, wv) in wmap {
-                let cv = cmap.get(k);
-                if looks_secret(k) {
-                    if let Some(c) = cv.filter(|v| !is_blank(v)) {
-                        next.insert(k.clone(), c.clone());
-                    }
-                } else if let Some(c) = cv.filter(|v| !is_blank(v) && is_local(k, v)) {
-                    next.insert(k.clone(), c.clone());
-                } else {
-                    next.insert(k.clone(), merge_value(wv, cv, &format!("{path}.{k}"), kept));
-                }
-            }
-            for (k, cv) in cmap {
-                if !next.contains_key(k) && !is_blank(cv) && (looks_secret(k) || is_local(k, cv) || holds_secret(cv)) {
-                    next.insert(k.clone(), cv.clone());
-                }
-            }
-            Value::Object(next)
+    let Some(wmap) = wanted.as_object() else {
+        if has_keepable(current) {
+            kept.insert(path.to_owned());
+            return current.clone();
         }
-        _ => wanted.clone(),
+        return wanted.clone();
+    };
+    let Some(cmap) = current.as_object() else {
+        return wanted.clone();
+    };
+    let mut next = Map::new();
+    for (k, wv) in wmap {
+        if looks_secret(k) {
+            if let Some(c) = cmap.get(k).filter(|v| !is_blank(v)) {
+                next.insert(k.clone(), c.clone());
+            }
+        } else if let Some(c) = cmap.get(k).filter(|v| stays_here(k, v)) {
+            next.insert(k.clone(), c.clone());
+        } else {
+            next.insert(k.clone(), merge_value(wv, cmap.get(k), &format!("{path}.{k}"), kept));
+        }
     }
+    for (k, cv) in cmap {
+        if next.contains_key(k) {
+            continue;
+        }
+        let keep = if !is_blank(cv) && (looks_secret(k) || is_local(k, cv)) {
+            Some(cv.clone())
+        } else {
+            left_over(cv, &format!("{path}.{k}"), kept)
+        };
+        if let Some(v) = keep {
+            next.insert(k.clone(), v);
+        }
+    }
+    Value::Object(next)
 }
 
 pub fn plan_plugin_config(
@@ -573,73 +700,43 @@ pub fn plan_plugin_config(
     let mut kept = BTreeSet::new();
     for (k, v) in &incoming {
         if let Some(cur) = current.get(k)
-            && !is_blank(cur)
-            && is_local(k, cur)
+            && stays_here(k, cur)
         {
             continue;
         }
         values.insert(k.clone(), merge_value(v, current.get(k), k, &mut kept));
     }
     let protect = has_secrets || holds_secret(&Value::Object(current.clone()));
-    let mut addresses = Vec::new();
     let mut held_set = BTreeSet::new();
-    let mut covered_keys = BTreeSet::new();
-    if protect {
-        for (root, mv) in weakened_in(&values, current) {
-            covered_keys.insert(mv.key.clone());
-            if !move_addresses {
+    if protect && !move_addresses {
+        let mut combined = current.clone();
+        for (k, v) in &values {
+            combined.insert(k.clone(), v.clone());
+        }
+        for (root, _) in weakened_in(&combined, current) {
+            if values.get(&root) != current.get(&root) {
                 held_set.insert(root);
             }
-            addresses.push(mv);
+        }
+        for loose in [false, true] {
+            for field in new_address_fields(&all_units(&combined, loose), &all_units(current, loose)) {
+                if values.get(&field) != current.get(&field) {
+                    held_set.insert(field);
+                }
+            }
         }
     }
-    let mut before_addrs = BTreeMap::new();
-    let mut after_addrs = BTreeMap::new();
+    let mut before_slice = Map::new();
+    let mut after_slice = Map::new();
     for (k, v) in &values {
         if let Some(cur) = current.get(k) {
-            collect_addresses(cur, k, k, protect, &mut before_addrs);
+            before_slice.insert(k.clone(), cur.clone());
         }
-        collect_addresses(v, k, k, protect, &mut after_addrs);
+        after_slice.insert(k.clone(), v.clone());
     }
-    for (path, after_val) in &after_addrs {
-        if covered_keys.contains(path) {
-            continue;
-        }
-        let before_val = before_addrs.get(path);
-        if before_val != Some(after_val) {
-            let root = path.split(['.', '[', ':']).next().unwrap_or(path).to_owned();
-            if protect && !move_addresses {
-                held_set.insert(root);
-            }
-            addresses.push(AddressMove {
-                key: path.clone(),
-                value: shown(after_val),
-                current: before_val.map(|s| shown(s)),
-                weaker: false,
-            });
-        }
-    }
-    for (path, before_val) in &before_addrs {
-        if !after_addrs.contains_key(path) && !covered_keys.contains(path) {
-            let root = path.split(['.', '[', ':']).next().unwrap_or(path).to_owned();
-            if protect && !move_addresses {
-                held_set.insert(root);
-            }
-            addresses.push(AddressMove {
-                key: path.clone(),
-                value: String::new(),
-                current: Some(shown(before_val)),
-                weaker: false,
-            });
-        }
-    }
+    let addresses = address_moves(&before_slice, &after_slice, protect);
     for field in &held_set {
         values.remove(field);
     }
-    ConfigMergePlan {
-        values,
-        held: held_set.into_iter().collect(),
-        kept: kept.into_iter().collect(),
-        addresses,
-    }
+    ConfigMergePlan { values, held: held_set.into_iter().collect(), kept: kept.into_iter().collect(), addresses }
 }
