@@ -5,7 +5,7 @@ use daily_widgets::{
     WIDGET_SUN, WIDGET_TODAY, WIDGET_WATER, WIDGET_YEAR,
 };
 use fuyu_plugin::api::{Edit, Frame, Inbound, Outbound, UserAct, read_batch};
-use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::{Action, ChartKind, Clock, EmptyKind, Node, ProgressStyle, check};
 use fuyu_plugin::{Plugin, Point, Surface};
 use fuyu_system_base::timer::{Due, FakeTimer, Now, TimerV1};
@@ -216,6 +216,7 @@ fn water_widget_logs_cups_undoes_caps_at_twenty_and_cycles_goals() {
     for _ in 6..20 {
         fake.click(&water, "喝了一杯");
     }
+    fake.act(&water, UserAct { action: Action::of(&Act::AddCup), ..UserAct::default() });
     assert_eq!(fake.plugin().water.get("2027-01-15"), Some(&20));
 }
 
@@ -434,4 +435,42 @@ fn midnight_rollover_timezone_change_unknown_surface_and_restart_work() {
         .start();
     assert!(shows(&mut restarted, WIDGET_NOTE, "重启后还在"));
     assert!(restarted.plugin().checkins.contains("2027-01-15"));
+}
+
+#[test]
+fn every_state_of_every_card_passes_the_shared_checks() {
+    for locale in LOCALES {
+        let (mut fake, _) = world(locale, NOW);
+        for id in ALL_WIDGETS {
+            fake.audit(&surface(id));
+        }
+        for act in [
+            Act::AddCup,
+            Act::ToggleCheckin,
+            Act::ToggleHabit { day: "2027-01-15".into(), habit: 0 },
+            Act::EditHabits(true),
+            Act::AddHabit,
+            Act::AddHabit,
+            Act::PickSunCity(Some("tokyo".into())),
+        ] {
+            fake.act(&surface(WIDGET_HABITS), UserAct { action: Action::of(&act), ..UserAct::default() });
+        }
+        fake.type_into(&surface(WIDGET_NOTE), "note", &"a".repeat(2001));
+        for id in ALL_WIDGETS {
+            fake.audit(&surface(id));
+        }
+
+        let legacy = Arc::new(FakeLegacy::default());
+        legacy.set_incomplete(true);
+        let mut broken = Fake::<DailyWidgets>::new()
+            .manifest(CARGO)
+            .locale(locale)
+            .at(NOW)
+            .serve::<TimerV1>(Arc::new(FakeTimer::default()))
+            .serve::<LegacyV1>(legacy)
+            .start();
+        for id in ALL_WIDGETS {
+            broken.audit(&surface(id));
+        }
+    }
 }
