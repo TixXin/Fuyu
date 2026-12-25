@@ -3,7 +3,7 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 use app_kit::image::{Decoded, Frame, Wanted, serve_pictures};
 use app_render::Page;
 use fuyu_view::{
-    Control, Field, List, Node, Row, Section, Selection, button, column, form, image, input, list, menu, menu_item, popover, row_item, text, toast,
+    Control, Field, Icon, IconSource, List, Node, Row, Section, Selection, button, column, form, image, input, list, menu, menu_item, popover, row_item, text, toast,
 };
 use gpui::{Entity, Modifiers, MouseButton, Role, Task, TestAppContext, VisualTestContext, point, px};
 use serde_json::json;
@@ -56,6 +56,23 @@ fn a_picture_is_loaded_from_the_plugin_and_can_be_pressed(cx: &mut TestAppContex
     assert_eq!(told.take(), [json!({ "action": "\"cover\"" })]);
     cx.press(Role::Button, "缩略图");
     assert_eq!(told.take(), [json!({ "action": "\"thumb\"", "list": "l", "row": "r" })]);
+}
+
+#[gpui::test]
+fn a_picture_can_stand_in_every_icon_slot(cx: &mut TestAppContext) {
+    let of = |path: &str| IconSource::Asset(path.into());
+    let tree = column([
+        Node::from(Icon::of(of("blob:1"))),
+        button("放").icon_of(of("data:thumbs/b.png")).into(),
+        menu("更多", [menu_item("a", "甲")]).icon_of(of("art/c.webp")).into(),
+        List::of("l", [row_item("r", "行").lead(Icon::of(of("blob:4")))]).into(),
+        Icon::of(of("art/line.svg")).into(),
+    ]);
+    let (_, _, cx) = show(cx, tree);
+    let asked = pictures(cx);
+    let mut asked = asked.borrow().clone();
+    asked.sort();
+    assert_eq!(asked, ["plug/art/c.webp", "plug/blob:1", "plug/blob:4", "plug/data:thumbs/b.png"]);
 }
 
 #[gpui::test]

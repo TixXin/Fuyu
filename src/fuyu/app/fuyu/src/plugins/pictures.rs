@@ -1,10 +1,10 @@
-use std::{cell::RefCell, collections::HashSet, path::Path, rc::Rc};
+use std::{cell::RefCell, collections::HashSet, fs::File, io::Read, path::Path, rc::Rc, sync::Arc};
 
-use app_kit::image::{Decoded, Frame, Trouble, Wanted, serve_pictures};
+use app_kit::{image::{Decoded, Frame, Trouble, Wanted, serve_pictures}, textarea::Pasted};
 use app_system_base::blob::Blobs;
 use gpui::{App, Image, ImageFormat, SharedString, SvgRenderer, Task};
 
-const MOST_FILE: u64 = 16 << 20;
+const MOST_FILE: u64 = 25 << 20;
 const MOST_KEPT: usize = 64 << 20;
 
 const BLOB: &str = "blob\n";
@@ -122,14 +122,67 @@ fn load(wanted: Wanted, cx: &mut App) -> Task<Result<Decoded, Trouble>> {
     })
 }
 
+struct Stored {
+    blobs: Blobs,
+    plugin: Arc<str>,
+    id: Option<u64>,
+}
+
+impl Stored {
+    fn hand_over(mut self) -> Option<u64> {
+        self.id.take()
+    }
+}
+
+impl Drop for Stored {
+    fn drop(&mut self) {
+        if let Some(id) = self.id {
+            self.blobs.remove(&self.plugin, id);
+        }
+    }
+}
+
+fn read(path: &Path) -> Result<Vec<u8>, Trouble> {
+    let size = std::fs::metadata(path).ok().filter(std::fs::Metadata::is_file).ok_or(Trouble::Missing)?.len();
+    if size > MOST_FILE {
+        return Err(Trouble::TooBig);
+    }
+    let mut bytes = Vec::new();
+    File::open(path).and_then(|file| file.take(MOST_FILE + 1).read_to_end(&mut bytes)).map_err(|_| Trouble::Missing)?;
+    Ok(bytes)
+}
+
+fn store(blobs: Blobs, plugin: Arc<str>, pasted: Pasted) -> Result<Stored, Trouble> {
+    let bytes = match pasted {
+        Pasted::Bytes { bytes, .. } => bytes,
+        Pasted::File(path) => read(&path)?,
+    };
+    if bytes.len() as u64 > MOST_FILE {
+        return Err(Trouble::TooBig);
+    }
+    sniffed(&bytes).filter(|format| *format != ImageFormat::SVG).ok_or(Trouble::Broken)?;
+    let id = blobs.put(&plugin, bytes).map_err(|error| {
+        log::warn!("plugins: a picture given to {plugin} was not kept: {error}");
+        Trouble::NoRoom
+    })?;
+    Ok(Stored { blobs, plugin, id: Some(id) })
+}
+
+pub fn keeper(plugin: Arc<str>) -> impl Fn(Pasted, &mut App) -> Task<Result<u64, Trouble>> + 'static {
+    move |pasted, cx| {
+        let Some(blobs) = BLOBS.with_borrow(Clone::clone) else { return Task::ready(Err(Trouble::Blocked)) };
+        let plugin = plugin.clone();
+        let stored = cx.background_executor().spawn(async move { store(blobs, plugin, pasted) });
+        cx.spawn(async move |_| stored.await?.hand_over().ok_or(Trouble::Missing))
+    }
+}
+
 pub fn serve(cx: &mut App) {
     serve_pictures(Rc::new(load), MOST_KEPT, cx);
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use app_system_base::place::Places;
     use gpui::TestAppContext;
 
@@ -157,12 +210,49 @@ mod tests {
         assert_eq!(sniffed(b"text"), None);
     }
 
+    fn store_in(folder: &Path) -> Blobs {
+        let data = folder.to_path_buf();
+        Blobs::new(folder.join("spill"), Places::new(Arc::new(move |plugin: &str| data.join(plugin)), Arc::new(|_| {})))
+    }
+
+    #[test]
+    fn only_a_real_picture_of_a_fair_size_is_kept_and_only_for_its_plugin() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let blobs = store_in(folder.path());
+        let file = |name: &str| Pasted::File(folder.path().join(name));
+        let kept = |pasted| store(blobs.clone(), "@a/one".into(), pasted).map(|stored| stored.hand_over().expect("a number"));
+        image::RgbaImage::new(3, 2).save(folder.path().join("a.png")).expect("a png");
+        std::fs::copy(folder.path().join("a.png"), folder.path().join("named.txt")).expect("copied");
+        std::fs::write(folder.path().join("words.png"), "not a picture").expect("written");
+        std::fs::write(folder.path().join("drawing.png"), "<svg/>").expect("written");
+        File::create(folder.path().join("huge.png")).and_then(|made| made.set_len(MOST_FILE + 1)).expect("a big file");
+        let id = kept(file("a.png")).expect("kept");
+        assert!(blobs.bytes("@a/one", id).is_ok() && blobs.bytes("@b/two", id).is_err());
+        assert!(kept(file("named.txt")).is_ok(), "the content says what it is, not the name");
+        assert_eq!(kept(file("words.png")), Err(Trouble::Broken));
+        assert_eq!(kept(file("drawing.png")), Err(Trouble::Broken));
+        assert_eq!(kept(file("huge.png")), Err(Trouble::TooBig));
+        assert_eq!(kept(file("gone.png")), Err(Trouble::Missing));
+        assert_eq!(kept(Pasted::File(folder.path().to_path_buf())), Err(Trouble::Missing));
+        assert_eq!(kept(Pasted::Bytes { mime: "image/png".into(), bytes: Vec::new() }), Err(Trouble::Broken));
+    }
+
+    #[test]
+    fn a_picture_nobody_waits_for_any_more_is_let_go() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let blobs = store_in(folder.path());
+        image::RgbaImage::new(1, 1).save(folder.path().join("a.png")).expect("a png");
+        let stored = store(blobs.clone(), "@a/one".into(), Pasted::File(folder.path().join("a.png"))).expect("kept");
+        let id = stored.id.expect("a number");
+        assert!(blobs.bytes("@a/one", id).is_ok());
+        drop(stored);
+        assert!(blobs.bytes("@a/one", id).is_err());
+    }
+
     #[gpui::test]
     fn a_blob_is_drawn_only_for_the_plugin_that_holds_it(cx: &mut TestAppContext) {
         let folder = tempfile::tempdir().expect("a folder");
-        let data = folder.path().to_path_buf();
-        let places = Places::new(Arc::new(move |plugin: &str| data.join(plugin)), Arc::new(|_| {}));
-        let blobs = Blobs::new(folder.path().join("spill"), places);
+        let blobs = store_in(folder.path());
         let mut png = std::io::Cursor::new(Vec::new());
         image::RgbaImage::new(3, 2).write_to(&mut png, image::ImageFormat::Png).expect("a png");
         let id = blobs.put("@a/one", png.into_inner()).expect("kept");

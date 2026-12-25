@@ -1,9 +1,9 @@
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
-use app_kit::{Live, grid::Grid, input::Input, list::List, table::Table, timeline::Timeline, toast::Toasts};
+use app_kit::{Live, grid::Grid, image::Trouble, input::Input, list::List, table::Table, textarea::Pasted, timeline::Timeline, toast::Toasts};
 use fuyu_api::Edit;
 use fuyu_view::{Node, Row};
-use gpui::{Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Window, div};
+use gpui::{App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Task, Window, div};
 
 use crate::{at::{At, Drawn, Shared}, draw, event::Event, kept::{Kept, Renew}};
 
@@ -18,7 +18,7 @@ pub struct Page {
 
 impl Page {
     pub fn new(send: impl Fn(Event) + 'static) -> Self {
-        let shared = Shared { send: Box::new(send), svgs: RefCell::new(None), pictures: RefCell::new(None), drawn: RefCell::new(Drawn::default()), typing: RefCell::default(), typed: RefCell::default(), unread: Default::default() };
+        let shared = Shared { send: Box::new(send), svgs: RefCell::new(None), pictures: RefCell::new(None), keeps: RefCell::new(None), drawn: RefCell::new(Drawn::default()), typing: RefCell::default(), typed: RefCell::default(), unread: Default::default() };
         Self { shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST }
     }
 
@@ -29,6 +29,11 @@ impl Page {
 
     pub fn pictures(self, find: impl Fn(&str) -> Option<SharedString> + 'static) -> Self {
         *self.shared.pictures.borrow_mut() = Some(Box::new(find));
+        self
+    }
+
+    pub fn keeps(self, keep: impl Fn(Pasted, &mut App) -> Task<Result<u64, Trouble>> + 'static) -> Self {
+        *self.shared.keeps.borrow_mut() = Some(Rc::new(keep));
         self
     }
 

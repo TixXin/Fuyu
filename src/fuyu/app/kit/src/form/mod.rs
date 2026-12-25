@@ -167,7 +167,7 @@ impl Form {
         let key = field.key.clone();
         let heard = cx.subscribe(&long, move |this, _, sent: &TextareaSent, cx| match sent {
             TextareaSent::Text(text) | TextareaSent::Entered { text, .. } => this.change(&key, Value::Text(text.clone()), cx),
-            TextareaSent::Pictures(_) => {}
+            TextareaSent::Pictures(_) | TextareaSent::Given(_) => {}
         });
         let key = field.key.clone();
         let seen = cx.observe(&long, move |this, long, cx| this.note(&key, long.read(cx).unsent(cx), cx));

@@ -236,7 +236,7 @@ impl RenderOnce for Image {
     }
 }
 
-fn paint(bounds: Bounds<Pixels>, shown: &Shown, frame: usize, fit: Fit, corner: Pixels, window: &mut Window) {
+pub(crate) fn paint(bounds: Bounds<Pixels>, shown: &Shown, frame: usize, fit: Fit, corner: Pixels, window: &mut Window) {
     let natural = size(DevicePixels(i32::try_from(shown.width).unwrap_or(i32::MAX)), DevicePixels(i32::try_from(shown.height).unwrap_or(i32::MAX)));
     let inside = match fit {
         Fit::Cover => ObjectFit::Cover,

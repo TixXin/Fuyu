@@ -14,6 +14,7 @@ pub enum Trouble {
     Broken,
     TooBig,
     Blocked,
+    NoRoom,
 }
 
 impl Trouble {
@@ -23,6 +24,7 @@ impl Trouble {
             Self::Broken => Word::PictureBroken,
             Self::TooBig => Word::PictureTooBig,
             Self::Blocked => Word::PictureBlocked,
+            Self::NoRoom => Word::PictureNoRoom,
         }
     }
 }

@@ -1,6 +1,6 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
-use app_kernel::{Placed, Plugin};
+use app_kernel::{Kernel, Placed, Plugin};
 use app_shell_core::bar::{line::pieces, text::text_units};
 use app_shell_ui::{Island, LineEntry};
 use fuyu_api::{Point, Surface};
@@ -8,8 +8,10 @@ use fuyu_view::{Banner, Line, Node, Trail, check};
 use gpui::{App, Context, SharedString, Window};
 
 use super::{
-    assets, convert,
+    assets,
+    convert::{self, Assets},
     pages::first_page,
+    pictures,
     bridge::{At, Bridge},
 };
 
@@ -29,7 +31,15 @@ fn said(line: &Line) -> String {
     pieces(line.spans.iter().map(|span| span.text.as_str())).concat()
 }
 
+type Svgs = Box<dyn Fn(&str) -> Option<Arc<[u8]>>>;
+type Pictures = Box<dyn Fn(&str) -> Option<SharedString>>;
+
 impl Bridge {
+    fn finders(&self, kernel: &Arc<Kernel>, plugin: &Arc<str>) -> (Svgs, Pictures) {
+        let find = assets::pictures(kernel, Arc::clone(plugin), self.data.borrow().clone());
+        (Box::new(assets::of(kernel, plugin)), Box::new(pictures::given(find)))
+    }
+
     pub(super) fn placed(&self, at: &At, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         match at.surface.point {
             Point::Banner => self.banner_placed(at, island, window, cx),
@@ -66,8 +76,8 @@ impl Bridge {
         }
         let now = cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
         let arrival = convert::Arrival { by_user: there.by_user, at: now.as_secs_f64() * 1000.0 };
-        let assets = assets::of(&kernel, &at.plugin);
-        let notice = convert::notice(&at.plugin, &at.surface.id, &banner, arrival, &assets);
+        let (svg, picture) = self.finders(&kernel, &at.plugin);
+        let notice = convert::notice(&at.plugin, &at.surface.id, &banner, arrival, Assets { svg: &svg, picture: &picture });
         let reply = island.notify_user(notice, window, cx);
         log::debug!("plugins: banner {} of {}: {reply:?}", at.surface.id, at.plugin);
     }
@@ -88,9 +98,9 @@ impl Bridge {
         let mut presses = Vec::new();
         for (rank, placed) in kernel.placed(Point::Collapsed).into_iter().enumerate() {
             let Some(trail) = read::<Trail>(&placed) else { continue };
-            let assets = assets::of(&kernel, &placed.plugin);
+            let (svg, picture) = self.finders(&kernel, &placed.plugin);
             let page = first_page(&kernel, &placed.plugin);
-            let entry = convert::entry(&placed.plugin, &placed.surface.id, &trail, rank as u32, page, &assets);
+            let entry = convert::entry(&placed.plugin, &placed.surface.id, &trail, rank as u32, page, Assets { svg: &svg, picture: &picture });
             presses.push((entry.key.clone(), trail.on));
             entries.push(entry);
         }
@@ -107,9 +117,9 @@ impl Bridge {
         let mut presses = Vec::new();
         for placed in kernel.placed(Point::Line) {
             let Some(line) = read::<Line>(&placed) else { continue };
-            let assets = assets::of(&kernel, &placed.plugin);
+            let (svg, picture) = self.finders(&kernel, &placed.plugin);
             let page = first_page(&kernel, &placed.plugin);
-            let entry = convert::line(&placed.plugin, &placed.surface.id, &line, page, &assets);
+            let entry = convert::line(&placed.plugin, &placed.surface.id, &line, page, Assets { svg: &svg, picture: &picture });
             let now = said(&line);
             let longest = before.get(&entry.key).filter(|kept| text_units(kept) >= text_units(&now)).cloned();
             widest.insert(entry.key.clone(), longest.unwrap_or(now));

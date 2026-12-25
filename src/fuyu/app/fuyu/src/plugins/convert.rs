@@ -21,7 +21,11 @@ use gpui::SharedString;
 
 const SEALED: &str = "sealed ";
 
-pub type Assets<'a> = &'a dyn Fn(&str) -> Option<Arc<[u8]>>;
+#[derive(Clone, Copy)]
+pub struct Assets<'a> {
+    pub svg: &'a dyn Fn(&str) -> Option<Arc<[u8]>>,
+    pub picture: &'a dyn Fn(&str) -> Option<SharedString>,
+}
 
 pub fn key(plugin: &str, id: &str) -> SharedString {
     format!("{plugin}#{id}").into()
@@ -51,7 +55,8 @@ pub fn icon(source: &view::IconSource, assets: Assets) -> Option<IconSource> {
     match source {
         view::IconSource::Name(name) => Some(IconSource::Name(name.clone().into())),
         view::IconSource::Emoji(emoji) => Some(IconSource::Emoji(emoji.clone().into())),
-        view::IconSource::Asset(path) => assets(path).map(IconSource::Svg),
+        view::IconSource::Asset(path) if view::IconSource::is_svg(path) => (assets.svg)(path).map(IconSource::Svg),
+        view::IconSource::Asset(path) => (assets.picture)(path).map(IconSource::Key),
         view::IconSource::FileType(ending) => Some(IconSource::FileType(ending.clone().into())),
         view::IconSource::Swatch(color) => u32::from_str_radix(color.trim_start_matches('#'), 16).ok().map(IconSource::Swatch),
     }
@@ -214,13 +219,27 @@ pub fn line(plugin: &str, id: &str, line: &view::Line, page: Option<SharedString
 mod tests {
     use super::*;
 
-    const NONE: Assets<'static> = &|_| None;
+    const NONE: Assets<'static> = Assets { svg: &|_| None, picture: &|_| None };
 
     fn caused(level: view::Level, by_user: bool, buttons: usize) -> (Lane, Cause) {
         let buttons = vec![view::button("ok"); buttons];
         let banner = view::Banner { title: "t".into(), level, buttons, ..view::Banner::default() };
         let notice = notice("@a/b", "c", &banner, Arrival { by_user, at: 5.0 }, NONE);
         (notice.banner.lane, notice.banner.cause)
+    }
+
+    #[test]
+    fn a_picture_stands_where_an_icon_does_and_an_svg_stays_a_line_drawing() {
+        let finds = Assets { svg: &|path| (path == "a.svg").then(|| Arc::from(&b"<svg/>"[..])), picture: &|path| (path == "blob:7").then(|| "key".into()) };
+        let of = |path: &str| Some(view::IconSource::Asset(path.into()));
+        let trail = |path| entry("@a/b", "c", &view::Trail { icon: of(path), ..view::Trail::default() }, 0, None, finds).icon;
+        assert_eq!(trail("blob:7"), Some(IconSource::Key("key".into())));
+        assert_eq!(trail("a.svg"), Some(IconSource::Svg(Arc::from(&b"<svg/>"[..]))));
+        assert_eq!((trail("blob:8"), trail("b.svg")), (None, None));
+        let below = line("@a/b", "c", &view::Line { icon: of("blob:7"), ..view::Line::default() }, None, finds);
+        assert_eq!(below.icon, Some(IconSource::Key("key".into())));
+        let banner = view::Banner { icon: of("blob:7"), ..view::Banner::default() };
+        assert_eq!(notice("@a/b", "c", &banner, Arrival { by_user: false, at: 0.0 }, finds).icon, Some(IconSource::Key("key".into())));
     }
 
     #[test]

@@ -1,10 +1,10 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
-use app_kit::{Spec, Theme, install, stage};
+use app_kit::{Spec, Theme, image::Trouble, install, stage, textarea::Pasted};
 use app_render::{Event, Page};
 use fuyu_view::Node;
 use gpui::{
-    AppContext, Context, Entity, IntoElement, KeyUpEvent, Keystroke, Modifiers, ParentElement, Render, Role, Styled, TestAppContext, VisualTestContext,
+    App, AppContext, Context, Entity, IntoElement, KeyUpEvent, Keystroke, Modifiers, ParentElement, Render, Role, Styled, Task, TestAppContext, VisualTestContext,
     Pixels, Point, Window, accesskit, div, point, px, size,
 };
 use serde_json::{Value, json};
@@ -43,11 +43,18 @@ pub fn act(action: &str, value: impl Into<Value>) -> Value {
     json!({ "action": format!("\"{action}\""), "value": value.into() })
 }
 
+fn keep(pasted: Pasted, _: &mut App) -> Task<Result<u64, Trouble>> {
+    Task::ready(match pasted {
+        Pasted::Bytes { bytes, .. } => bytes.first().map(|id| u64::from(*id)).ok_or(Trouble::Broken),
+        Pasted::File(_) => Err(Trouble::Missing),
+    })
+}
+
 pub fn show(cx: &mut TestAppContext, tree: impl Into<Node>) -> (Entity<Page>, Told, &mut VisualTestContext) {
     let told = Told::default();
     let given = told.clone();
     cx.update(|cx| install(Theme::new(&Spec::default()), cx));
-    let (root, cx) = cx.add_window_view(|_, cx| Root { page: cx.new(|_| Page::new(move |event| given.0.borrow_mut().push(plain(event))).pictures(|path| Some(format!("plug/{path}").into()))) });
+    let (root, cx) = cx.add_window_view(|_, cx| Root { page: cx.new(|_| Page::new(move |event| given.0.borrow_mut().push(plain(event))).pictures(|path| Some(format!("plug/{path}").into())).keeps(keep)) });
     cx.simulate_resize(size(px(420.0), px(800.0)));
     cx.simulate_accessibility_activation();
     let page = cx.update(|_, cx| root.read(cx).page.clone());

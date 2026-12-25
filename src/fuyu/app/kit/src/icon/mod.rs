@@ -1,11 +1,13 @@
-use std::sync::Arc;
+use std::{rc::Rc, sync::Arc};
 
-use gpui::{App, Div, IntoElement, InteractiveElement, ObjectFit, ParentElement, RenderImage, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, StyledImage, TimedTransformation, Transformation, Window, div, img, prelude::FluentBuilder, svg};
+use gpui::{App, Div, ElementId, IntoElement, InteractiveElement, ObjectFit, ParentElement, Rems, RenderImage, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, StyledImage, TimedTransformation, Transformation, Window, canvas, div, img, prelude::FluentBuilder, svg};
 
-use crate::{assets::{has_icon, icon_path}, badge::{Badge, BadgeKind}, theme::{Paint, Radius, Size, Theme, legible, hex}};
+use crate::{assets::{has_icon, icon_path}, badge::{Badge, BadgeKind}, image::{Fit, Got, Seen, Wanted, paint, picture}, theme::{Paint, Radius, Size, Theme, legible, hex}};
 
 const UNKNOWN: &str = "square-dashed";
+const LOST: &str = "image-off";
 const SPIN_FPS: f32 = 30.0;
+const CORNER: f32 = 0.6;
 
 #[derive(Clone)]
 pub enum IconSource {
@@ -13,6 +15,7 @@ pub enum IconSource {
     Emoji(SharedString),
     Svg(Arc<[u8]>),
     Picture(Arc<RenderImage>),
+    Key(SharedString),
     FileType(SharedString),
     Swatch(u32),
 }
@@ -20,7 +23,7 @@ pub enum IconSource {
 impl PartialEq for IconSource {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Name(one), Self::Name(two)) | (Self::Emoji(one), Self::Emoji(two)) | (Self::FileType(one), Self::FileType(two)) => one == two,
+            (Self::Name(one), Self::Name(two)) | (Self::Emoji(one), Self::Emoji(two)) | (Self::FileType(one), Self::FileType(two)) | (Self::Key(one), Self::Key(two)) => one == two,
             (Self::Svg(one), Self::Svg(two)) => one == two,
             (Self::Picture(one), Self::Picture(two)) => Arc::ptr_eq(one, two),
             (Self::Swatch(one), Self::Swatch(two)) => one == two,
@@ -36,6 +39,7 @@ impl std::fmt::Debug for IconSource {
             Self::Emoji(emoji) => write!(out, "Emoji({emoji})"),
             Self::Svg(bytes) => write!(out, "Svg({} bytes)", bytes.len()),
             Self::Picture(_) => write!(out, "Picture"),
+            Self::Key(_) => write!(out, "Key"),
             Self::FileType(ending) => write!(out, "FileType({ending})"),
             Self::Swatch(color) => write!(out, "Swatch({color:06x})"),
         }
@@ -63,6 +67,13 @@ pub fn file_icon(ending: &str) -> &'static str {
         "" => "folder",
         _ => "file",
     }
+}
+
+fn fetched(key: &SharedString, size: Rems, window: &mut Window, cx: &mut App) -> Got {
+    let seen = window.use_keyed_state((ElementId::from("icon"), key.clone()), cx, |_, cx| Seen::new(cx));
+    let side = f32::from(size.to_pixels(window.rem_size())) * window.scale_factor();
+    let token = Rc::clone(&seen.read(cx).token);
+    picture(&Wanted::within(key.clone(), side), &token, seen.entity_id(), cx)
 }
 
 #[derive(IntoElement)]
@@ -105,7 +116,7 @@ impl Icon {
         self
     }
 
-    fn drawing(&self, theme: &Theme, window: &Window) -> gpui::AnyElement {
+    fn drawing(&self, theme: &Theme, window: &mut Window, cx: &mut App) -> gpui::AnyElement {
         let size = theme.icon_size(self.size);
         let color = self.paint.map_or_else(|| window.text_style().color, |paint| theme.paint(paint));
         let line = |shape: gpui::Svg| {
@@ -122,9 +133,18 @@ impl Icon {
             IconSource::Svg(bytes) => line(svg().data(bytes)),
             IconSource::Emoji(emoji) => div().size(size).flex_none().flex().items_center().justify_center().text_size(size * 0.86).line_height(size).child(emoji.clone()).into_any_element(),
             IconSource::Picture(picture) => img(Arc::clone(picture)).size(size).flex_none().object_fit(ObjectFit::Contain).into_any_element(),
+            IconSource::Key(key) => match fetched(key, size, window, cx) {
+                Got::Failed(_) => line(svg().path(icon_path(LOST))),
+                Got::Coming => div().size(size).flex_none().into_any_element(),
+                Got::Here(shown) => {
+                    let corner = (theme.radius(Radius::Small) * CORNER).to_pixels(window.rem_size());
+                    let drawing = canvas(|_, _, _| (), move |bounds, (), window, _| paint(bounds, &shown, 0, Fit::Contain, corner, window));
+                    div().size(size).flex_none().child(drawing.size_full()).into_any_element()
+                }
+            },
             IconSource::Swatch(color) => {
                 let color = hex(*color);
-                div().size(size).flex_none().rounded(theme.radius(Radius::Small) * 0.6).bg(color).border_1().border_color(legible(color, theme.colors.surface, 1.6)).into_any_element()
+                div().size(size).flex_none().rounded(theme.radius(Radius::Small) * CORNER).bg(color).border_1().border_color(legible(color, theme.colors.surface, 1.6)).into_any_element()
             }
         }
     }
@@ -133,7 +153,7 @@ impl Icon {
 impl RenderOnce for Icon {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Theme::of(cx);
-        let drawing = self.drawing(&theme, window);
+        let drawing = self.drawing(&theme, window, cx);
         let holder: Div = div().relative().flex_none().child(drawing).when_some(self.badge, |holder, kind| {
             let place = div().absolute();
             let place = match kind {

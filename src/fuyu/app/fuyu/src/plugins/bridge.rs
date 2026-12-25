@@ -180,8 +180,9 @@ impl Bridge {
     pub(super) fn page_for(&self, kernel: &Arc<Kernel>, at: &At, tallest: Option<f32>, cx: &mut App) -> Entity<Page> {
         let (inbox, told) = (self.inbox.clone(), at.clone());
         let (assets, pictures) = (assets::following(kernel, at.plugin.clone()), pictures::given(assets::pictures(kernel, at.plugin.clone(), self.data.borrow().clone())));
+        let keeper = pictures::keeper(at.plugin.clone());
         cx.new(|_| {
-            let page = Page::new(move |event| drop(inbox.unbounded_send(Msg::Told { at: told.clone(), event }))).svgs(assets).pictures(pictures);
+            let page = Page::new(move |event| drop(inbox.unbounded_send(Msg::Told { at: told.clone(), event }))).svgs(assets).pictures(pictures).keeps(keeper);
             if let Some(tallest) = tallest { page.list_height(tallest) } else { page }
         })
     }

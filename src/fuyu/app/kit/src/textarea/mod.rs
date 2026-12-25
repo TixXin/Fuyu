@@ -21,6 +21,7 @@ pub struct TextareaSpec {
     pub fewest: usize,
     pub most: usize,
     pub pictures: usize,
+    pub giving: Option<KeepPicture>,
     pub history: bool,
     pub autofocus: bool,
     pub max_chars: usize,
@@ -39,6 +40,7 @@ impl Default for TextareaSpec {
             fewest: 2,
             most: 8,
             pictures: 0,
+            giving: None,
             history: false,
             autofocus: false,
             max_chars: 0,
@@ -53,6 +55,7 @@ impl Default for TextareaSpec {
 pub enum TextareaSent {
     Text(SharedString),
     Pictures(Vec<SharedString>),
+    Given(Vec<SharedString>),
     Entered { text: SharedString, pictures: Vec<SharedString> },
 }
 
@@ -329,7 +332,7 @@ impl Textarea {
         self.full = found.len() > room;
         for one in found.into_iter().take(room) {
             let number = self.next();
-            let coming = pasted::keep(one, cx);
+            let coming = pasted::keep(self.spec.giving.as_ref(), one, cx);
             let work = cx.spawn(async move |this, cx| {
                 let done = coming.await;
                 let _ = this.update(cx, |this, cx| this.kept(number, done, cx));
@@ -350,20 +353,41 @@ impl Textarea {
             Err(trouble) => Kept::Failed(trouble),
         };
         cx.notify();
-        if good {
+        self.eager &= good;
+        if self.spec.giving.is_some() {
+            self.give(cx);
+        } else if good {
             cx.emit(TextareaSent::Pictures(self.pictures()));
-        } else {
-            self.eager = false;
         }
         if self.eager {
             self.enter(cx);
         }
     }
 
+    fn give(&mut self, cx: &mut Context<Self>) {
+        let mut given = Vec::new();
+        let mut waits = false;
+        self.pictures.retain(|held| match &held.kept {
+            Kept::Here(key) if !waits => {
+                given.push(key.clone());
+                false
+            }
+            kept => {
+                waits |= matches!(kept, Kept::Coming { .. });
+                true
+            }
+        });
+        if !given.is_empty() {
+            cx.emit(TextareaSent::Given(given));
+        }
+    }
+
     fn drop_picture(&mut self, number: usize, cx: &mut Context<Self>) {
         self.full = false;
         let gone = self.pictures.iter().position(|held| held.number == number).map(|at| self.pictures.remove(at));
-        if gone.is_some_and(|held| matches!(held.kept, Kept::Here(_))) {
+        if self.spec.giving.is_some() {
+            self.give(cx);
+        } else if gone.is_some_and(|held| matches!(held.kept, Kept::Here(_))) {
             cx.emit(TextareaSent::Pictures(self.pictures()));
         }
         cx.notify();
@@ -379,8 +403,8 @@ impl Textarea {
             });
             let empty = |icon: Icon, said: Word| div().id("state").role(Role::Image).aria_label(name.clone()).aria_description(said.shared(theme.lang)).size(unit(SIDE)).rounded(theme.radius(Radius::Small)).bg(theme.colors.hover).flex().items_center().justify_center().child(icon.size(Size::M)).into_any_element();
             let inner = match &held.kept {
-                Kept::Here(key) => Image::new("picture", Source::Key(key.clone()), name.clone()).width(SIDE).height(SIDE).radius(Radius::Small).into_any_element(),
-                Kept::Coming { .. } => empty(Icon::new("loader-circle").spin(true).paint(Tone::Dim), Word::Loading),
+                Kept::Here(key) if self.spec.giving.is_none() => Image::new("picture", Source::Key(key.clone()), name.clone()).width(SIDE).height(SIDE).radius(Radius::Small).into_any_element(),
+                Kept::Here(_) | Kept::Coming { .. } => empty(Icon::new("loader-circle").spin(true).paint(Tone::Dim), Word::Loading),
                 Kept::Failed(_) => empty(Icon::new("image-off").paint(Tone::Danger), Word::NotKept),
             };
             div().id(("held", number)).relative().flex_none().child(inner).child(div().absolute().top_0().right_0().rounded(theme.radius(Radius::Small)).bg(theme.thin(theme.colors.popup, 0.85)).child(remove))

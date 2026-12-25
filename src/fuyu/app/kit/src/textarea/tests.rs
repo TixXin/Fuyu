@@ -163,6 +163,46 @@ fn a_pasted_picture_is_kept_before_it_is_sent(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn pictures_can_be_given_away_in_the_order_they_were_pasted(cx: &mut TestAppContext) {
+    let giving: KeepPicture = Rc::new(|pasted: Pasted, cx: &mut App| {
+        let Pasted::File(path) = pasted else { return Task::ready(Err(Trouble::Broken)) };
+        let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        let timer = cx.background_executor().timer(Duration::from_millis(if name == "slow" { 300 } else { 100 }));
+        cx.background_executor().spawn(async move {
+            timer.await;
+            if name == "bad" { Err(Trouble::TooBig) } else { Ok(name.into()) }
+        })
+    });
+    let (area, log, cx) = area(cx, TextareaSpec { pictures: 9, giving: Some(giving), ..chat() });
+    let paste = |cx: &mut VisualTestContext, names: &[&str]| {
+        let files = names.iter().map(|name| Pasted::File(format!("{name}.png").into())).collect();
+        cx.update(|_, cx| area.update(cx, |area, cx| area.add(files, cx)));
+    };
+    cx.simulate_input("看图");
+    paste(cx, &["first", "slow", "last"]);
+    cx.keys("enter");
+    cx.wait(200);
+    assert_eq!(log.take(), [TextareaSent::Given(vec!["first".into()])]);
+    assert_eq!(cx.need(Role::Image, "图片 2").description(), Some("加载中"));
+    cx.wait(200);
+    assert_eq!(log.take(), [TextareaSent::Given(vec!["slow".into(), "last".into()]), entered("看图", &[])]);
+    assert!(cx.node(Role::Image, "图片 1").is_none());
+
+    paste(cx, &["bad", "good"]);
+    cx.wait(200);
+    assert_eq!(log.take(), [TextareaSent::Given(vec!["good".into()])]);
+    cx.need(Role::Alert, "没存上 · 图片太大");
+    cx.press(Role::Button, "删除 图片 1");
+    assert!(log.take().is_empty() && cx.node(Role::Image, "图片 1").is_none());
+
+    paste(cx, &["slow", "last"]);
+    cx.wait(200);
+    assert!(log.take().is_empty());
+    cx.press(Role::Button, "删除 图片 1");
+    assert_eq!(log.take(), [TextareaSent::Given(vec!["last".into()])]);
+}
+
+#[gpui::test]
 fn trouble_and_too_many_are_said(cx: &mut TestAppContext) {
     keeper(cx);
     let (area, log, cx) = area(cx, chat());

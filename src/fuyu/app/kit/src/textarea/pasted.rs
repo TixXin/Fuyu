@@ -22,11 +22,10 @@ pub fn keep_pictures(keep: KeepPicture, cx: &mut App) {
     cx.set_global(Keeper(keep));
 }
 
-pub(super) fn keep(pasted: Pasted, cx: &mut App) -> Task<Result<SharedString, Trouble>> {
-    let Some(Keeper(keep)) = cx.try_global::<Keeper>() else {
+pub(super) fn keep(own: Option<&KeepPicture>, pasted: Pasted, cx: &mut App) -> Task<Result<SharedString, Trouble>> {
+    let Some(keep) = own.or_else(|| cx.try_global::<Keeper>().map(|Keeper(keep)| keep)).cloned() else {
         return Task::ready(Err(Trouble::Blocked));
     };
-    let keep = Rc::clone(keep);
     keep(pasted, cx)
 }
 

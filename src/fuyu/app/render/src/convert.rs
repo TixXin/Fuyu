@@ -64,7 +64,8 @@ pub(crate) fn icon(source: &view::IconSource, at: &At) -> IconSource {
     match source {
         view::IconSource::Name(name) => IconSource::Name(name.clone().into()),
         view::IconSource::Emoji(emoji) => IconSource::Emoji(emoji.clone().into()),
-        view::IconSource::Asset(path) => at.svg(path).map_or_else(unknown, IconSource::Svg),
+        view::IconSource::Asset(path) if view::IconSource::is_svg(path) => at.svg(path).map_or_else(unknown, IconSource::Svg),
+        view::IconSource::Asset(path) => at.picture(path).map_or_else(unknown, IconSource::Key),
         view::IconSource::FileType(ending) => IconSource::FileType(ending.clone().into()),
         view::IconSource::Swatch(color) => swatch(color).map_or_else(unknown, IconSource::Swatch),
     }

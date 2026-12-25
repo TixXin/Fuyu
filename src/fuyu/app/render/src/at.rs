@@ -1,20 +1,22 @@
 use std::{cell::{Cell, RefCell}, collections::{BTreeMap, HashMap}, rc::Rc, sync::Arc};
 
-use app_kit::{Live, form::Form, image_viewer::ImageViewer, input::Input, table::Table, textarea::Textarea, timeline::Timeline};
+use app_kit::{Live, form::Form, image::Trouble, image_viewer::ImageViewer, input::Input, table::Table, textarea::{Pasted, Textarea}, timeline::Timeline};
 use fuyu_api::UserAct;
 use fuyu_view::{Action, Node};
-use gpui::{Entity, SharedString};
+use gpui::{App, Entity, SharedString, Task};
 use serde_json::Value;
 
 use crate::{event::Event, kept::{Shown, Typed, Typing}};
 
 type Svgs = Box<dyn Fn(&str) -> Option<Arc<[u8]>>>;
 type Pictures = Box<dyn Fn(&str) -> Option<SharedString>>;
+pub(crate) type Keeps = Rc<dyn Fn(Pasted, &mut App) -> Task<Result<u64, Trouble>>>;
 
 pub(crate) struct Shared {
     pub send: Box<dyn Fn(Event)>,
     pub svgs: RefCell<Option<Svgs>>,
     pub pictures: RefCell<Option<Pictures>>,
+    pub keeps: RefCell<Option<Keeps>>,
     pub drawn: RefCell<Drawn>,
     pub typing: RefCell<BTreeMap<String, Typing>>,
     pub typed: RefCell<Vec<Typed>>,

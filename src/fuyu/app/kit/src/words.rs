@@ -160,6 +160,7 @@ words! {
     PictureBroken: "图片打不开", "This picture cannot be opened";
     PictureTooBig: "图片太大", "This picture is too large";
     PictureBlocked: "没有加载远程图片", "Remote picture not loaded";
+    PictureNoRoom: "放不下更多图片了", "No room for more pictures";
     ZoomIn: "放大", "Zoom in";
     ZoomOut: "缩小", "Zoom out";
     Turn: "向右转", "Rotate right";

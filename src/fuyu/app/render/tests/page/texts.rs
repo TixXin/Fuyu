@@ -1,7 +1,7 @@
 use app_render::{Event, Page};
 use fuyu_api::Edit;
 use fuyu_view::{Control, DiffRow, Field, List, Node, Section, SendWhen, button, code, column, diff, diff_rows, form, markdown, row_item, textarea, viewer};
-use gpui::{Entity, Modifiers, Role, TestAppContext, VisualTestContext, point, px};
+use gpui::{ClipboardItem, Entity, Image, ImageFormat, Modifiers, Role, TestAppContext, VisualTestContext, point, px};
 use serde_json::json;
 
 use crate::support::{Seen, act, set, show};
@@ -64,6 +64,32 @@ fn a_text_area_submits_and_the_plugin_edits_it(cx: &mut TestAppContext) {
     assert_eq!(cx.need(Role::MultilineTextInput, "回复").value().unwrap_or_default(), "");
     set(&page, cx, column([button("空的")]));
     assert!(!edit(&page, cx, "say", Edit::Clear));
+}
+
+fn paste_picture(cx: &mut VisualTestContext, id: u8) {
+    let picture = Image::from_bytes(ImageFormat::PNG, vec![id]);
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_image(&picture)));
+    cx.keys("ctrl-v");
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_pasted_picture_goes_to_the_plugin_after_the_words_typed_before_it(cx: &mut TestAppContext) {
+    let area = textarea("note", "笔记").on("words").pictures(1).on_pictures("kept");
+    let (page, told, cx) = show(cx, column([area]));
+    type_in(cx, "笔记", "第一句");
+    paste_picture(cx, 7);
+    assert_eq!(told.take(), [words("第一句"), json!({ "action": "\"kept\"", "value": [7] })]);
+    assert!(cx.node(Role::Image, "图片 1").is_none(), "it is the plugin's now");
+    set(&page, cx, column([textarea("note", "笔记").on("words").pictures(0).on_pictures("kept")]));
+    paste_picture(cx, 8);
+    assert!(told.take().is_empty());
+
+    let row = row_item("r", "行").extra(textarea("in-row", "批注").pictures(2).on_pictures("kept"));
+    set(&page, cx, column([List::of("l", [row])]));
+    cx.press(Role::MultilineTextInput, "批注");
+    paste_picture(cx, 9);
+    assert_eq!(told.take(), [json!({ "action": "\"kept\"", "list": "l", "row": "r", "value": [9] })]);
 }
 
 #[gpui::test]
