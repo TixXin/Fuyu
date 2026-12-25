@@ -19,7 +19,7 @@ last_reviewed: 2026-12-25
 |---|---|
 | `state(name, target?)` | 只看，**永远不弹框**。回 `granted`（给了）、`missing`（没给，或者还没问过）、`unknown`（系统不让看）、`not-needed`（这个系统用不着） |
 | `open_settings(name)` | 打开系统设置里对应的那一页。同一样 10 秒内只开一次。没有这一页的回 `unsupported` |
-| 事件 `changed` | 某一样的状态变了。只在有人听、又有缺的时候才查：打开设置页后 3 分钟内每 2 秒查一次，平时每 30 秒一次 |
+| 事件 `changed` | 某一样的状态变了。只在有人听（插件，或者开着的设置页）、又有缺的时候才查：打开设置页后 3 分钟内每 2 秒查一次，平时每 30 秒一次 |
 
 没有「替我去问」这个方法。系统自己的框，只在用户真的用到时由主程序弹一次：第一次按截图键弹系统的框，再按就打开设置页。
 
@@ -32,7 +32,7 @@ last_reviewed: 2026-12-25
 | `accessibility` | `AXIsProcessTrusted` | 自动粘贴、取选中的文字、挑中具体的终端窗口、聊天软件的未读数 |
 | `screen-recording` | `CGPreflightScreenCaptureAccess`。允许以后要重开浮屿 | 截图、框选翻译、取色 |
 | `automation` | `AEDeterminePermissionToAutomateTarget`，不许它弹框；要说是对哪个程序（`target` 是包标识或路径），没说、或者对方没开着就是 `unknown` | 控制「音乐」、Spotify，切终端标签 |
-| `pasteboard` | `NSPasteboard.accessBehavior`（15.4 起，只在主线程）；只有「总是允许」算给了；更早的系统是 `not-needed` | 剪贴板历史 |
+| `pasteboard` | `NSPasteboard.accessBehavior`（15.4 起，只在主线程）；只有「总是允许」算给了；更早的系统是 `not-needed`；一时看不了就照上一次看到的回 | 剪贴板历史 |
 | `notifications` | 现在回 `unknown`：通知中心的授权状态在外壳里，还没有给出读法 | 岛关着、全屏时的提醒 |
 | `keychain`、`files-and-folders` | 系统不给问，一问就会弹，所以一律 `unknown` | 读旧密码；读桌面、下载、文稿 |
 
@@ -44,7 +44,9 @@ Windows：`state` 全部 `not-needed`，`open_settings` 回 `unsupported`。
 
 ## 设置里的「系统权限」一页（只在 Mac 上有）
 
-一样一行：名字、缺了什么不能用、现在的状态。没给的带「去系统设置」按钮。`unknown` 的写「用到时系统会问」。从系统设置回到浮屿的设置窗口，状态自己变，不用重开浮屿（屏幕录制例外，系统要求重开，就照实写）。
+一样一行：名字、缺了什么不能用、现在的状态。没给的带「去系统设置」按钮。`unknown` 的写「用到时系统会问」。这一页开着时自己听 `changed`，在系统设置里改了，不用点回来状态也会变；换到别的页或关掉窗口就不听了。不用重开浮屿（屏幕录制例外，系统要求重开，就照实写）。
+
+从没问过系统的程序，不在系统设置的列表里。没给的那一行写明怎么办：辅助功能和屏幕录制点「+」加上；剪贴板要先用一次剪贴板历史，等系统问过才会列出来。
 
 自动化是按程序给的，这一页不指定程序，所以写「用到时系统会问」。
 
