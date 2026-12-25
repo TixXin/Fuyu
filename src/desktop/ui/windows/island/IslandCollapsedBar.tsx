@@ -295,7 +295,7 @@ export function IslandCollapsedBar({
           onPointerDown={prepareWindowDrag}
           onPointerUp={cancelWindowDrag}
           onPointerCancel={cancelWindowDrag}
-          onClick={(event) => {
+          onClick={() => {
             if (!didDragRef.current) {
               if (preview) {
                 if (preview.action) runIslandAction(preview.action);
@@ -343,7 +343,7 @@ export function IslandCollapsedBar({
         )}
     </>
   );
-  const openIcon = (event: MouseEvent<HTMLElement>) => {
+  const openIcon = () => {
     if (didDragRef.current) return;
     if (contributed.preview) {
       if (contributed.preview.action) runIslandAction(contributed.preview.action);
