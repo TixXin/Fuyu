@@ -62,6 +62,12 @@ impl Env {
         &self.system
     }
 
+    /// 把一个全局快捷键（清单里的 `key`、`hotkey/v1` 登记的）写成这个系统的样子，放进句子里用：
+    /// `Ctrl+Shift+1` 在 Mac 上是 `⌃⇧1`，在别的系统上原样。按钮和菜单的快捷键不用换，主程序会画。
+    pub fn shortcut(&self, keys: &str) -> String {
+        if self.system == "macos" { crate::keys::on_mac(keys) } else { keys.to_owned() }
+    }
+
     /// 要画的这一块有多大、深色还是浅色。
     pub fn frame(&self) -> Frame {
         self.frame

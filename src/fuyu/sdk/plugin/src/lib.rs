@@ -3,6 +3,7 @@
 mod cx;
 mod env;
 mod guest;
+mod keys;
 mod link;
 mod parts;
 mod paths;
