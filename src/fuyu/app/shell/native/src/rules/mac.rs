@@ -246,6 +246,21 @@ pub(crate) fn plan_focus_return(context: FocusContext) -> FocusReturn {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum KeyHolder {
+    Nobody,
+    Panel,
+    Window,
+}
+
+pub(crate) fn nobody_types_in_fuyu(before_closing: KeyHolder, after_closing: KeyHolder) -> bool {
+    match after_closing {
+        KeyHolder::Nobody => true,
+        KeyHolder::Panel => before_closing != KeyHolder::Panel,
+        KeyHolder::Window => false,
+    }
+}
+
 fn strip_app_suffix(part: &str) -> Option<&str> {
     let cut = part.len().checked_sub(4)?;
     (cut > 0 && part.get(cut..)?.eq_ignore_ascii_case(".app")).then_some(&part[..cut])

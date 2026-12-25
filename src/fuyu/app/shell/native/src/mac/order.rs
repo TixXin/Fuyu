@@ -116,6 +116,14 @@ fn type_again_in(window: Retained<NSWindow>) {
     unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&block) };
 }
 
+pub(super) fn hand_over(app: &NSApplication, target: &NSRunningApplication) {
+    let yields: bool = unsafe { msg_send![app, respondsToSelector: sel!(yieldActivationToApplication:)] };
+    if yields {
+        let _: () = unsafe { msg_send![app, yieldActivationToApplication: target] };
+    }
+    let _ = target.activateWithOptions(NSApplicationActivationOptions::empty());
+}
+
 pub(super) fn give_back(window: &NSWindow, marker: MainThreadMarker, still_holds_asked: bool, why: Reason, previous: Previous) {
     let app = NSApplication::sharedApplication(marker);
     let is_key = window.isKeyWindow();
@@ -158,11 +166,7 @@ pub(super) fn give_back(window: &NSWindow, marker: MainThreadMarker, still_holds
                 window.resignKeyWindow();
             }
             if let Some(target) = target.or_else(|| NSRunningApplication::runningApplicationWithProcessIdentifier(pid)) {
-                let yields: bool = unsafe { msg_send![&*app, respondsToSelector: sel!(yieldActivationToApplication:)] };
-                if yields {
-                    let _: () = unsafe { msg_send![&*app, yieldActivationToApplication: &*target] };
-                }
-                let _ = target.activateWithOptions(NSApplicationActivationOptions::empty());
+                hand_over(&app, &target);
             }
         }
     }

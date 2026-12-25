@@ -240,6 +240,16 @@ fn giving_back_keyboard_never_pulls_a_program_over_the_one_the_user_went_to() {
 }
 
 #[test]
+fn closing_settings_leaves_fuyu_unless_the_user_typed_in_a_panel_already() {
+    use KeyHolder::{Nobody, Panel, Window};
+    assert!(nobody_types_in_fuyu(Window, Nobody));
+    assert!(nobody_types_in_fuyu(Window, Panel), "AppKit passed the keyboard to a pinned picture by itself");
+    assert!(nobody_types_in_fuyu(Nobody, Nobody));
+    assert!(!nobody_types_in_fuyu(Panel, Panel));
+    assert!(!nobody_types_in_fuyu(Window, Window));
+}
+
+#[test]
 fn mac_browsers_are_matched_by_bundle_or_executable_while_wrappers_are_rejected() {
     let mut registered = HashSet::new();
     for path in ["/Applications/Orion.app", "/Applications/Custom Web.App/", "/Applications/Doubao.app", "/Applications/.app"] {
