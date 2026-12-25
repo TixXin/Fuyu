@@ -225,7 +225,15 @@ fn orca_takes_only_well_formed_ids_and_one_clear_match() {
     assert_eq!(orca::bot_of_folder(r"C:\Users\me\.orca\bots\helper\").as_deref(), Some("helper"));
     assert_eq!(orca::bot_of_folder("/home/me/bots/helper"), None);
     assert_eq!(orca::cli_path(r"C:\O\Orca.exe", "windows"), "C:/O/resources/bin/orca.exe");
-    assert_eq!(orca::cli_path("/Applications/Orca.app/Contents/MacOS/Orca", "macos"), "/Applications/Orca.app/Contents/Resources/bin/orca");
+    for (path, bundle) in [
+        ("/Applications/Orca.app", "/Applications/Orca.app"),
+        ("/Users/a b/Apps/Orca.app", "/Users/a b/Apps/Orca.app"),
+        ("/Applications/Orca.app/Contents/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper", "/Applications/Orca.app"),
+        ("/Applications/Orca.app/Contents/MacOS/Orca", "/Applications/Orca.app"),
+    ] {
+        assert_eq!(orca::cli_path(path, "macos"), format!("{bundle}/Contents/Resources/bin/orca"), "{path}");
+    }
+    assert_eq!(orca::cli_path("/usr/local/bin/orca", "macos"), "");
     let list = r#"{"result":{"terminals":[
         {"handle":"term_1","agentIdentity":"claude","title":"✳ Fix login","worktreePath":"E:\\a"},
         {"handle":"term_2","agentIdentity":"codex","title":"Fix login","worktreePath":"E:/a/"},

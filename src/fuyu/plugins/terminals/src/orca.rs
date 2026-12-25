@@ -36,7 +36,12 @@ pub fn bot_of_folder(folder: &str) -> Option<String> {
 pub fn cli_path(orca: &str, system: &str) -> String {
     let path = orca.replace('\\', "/");
     if system == "macos" {
-        let bundle = path.find(".app/").map(|at| &path[..at + 4]);
+        let end = path.split('/').scan(0, |from, part| {
+            let end = *from + part.len();
+            *from = end + 1;
+            Some((part, end))
+        });
+        let bundle = end.into_iter().find(|(part, _)| part.ends_with(".app")).map(|(_, end)| &path[..end]);
         return bundle.map(|bundle| format!("{bundle}/Contents/Resources/bin/orca")).unwrap_or_default();
     }
     path.rsplit_once('/').map(|(folder, _)| format!("{folder}/resources/bin/orca.exe")).unwrap_or_default()
