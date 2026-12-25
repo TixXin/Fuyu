@@ -3,6 +3,7 @@ use fuyu_contracts_clipboard::{Kind, Only};
 use crate::item::Item;
 
 const MAX_SHAPED: usize = 20_000;
+const MAX_COLOR: usize = 100;
 const DAY_MS: i64 = 86_400_000;
 const FILE_ENDINGS: &[&str] = &[
     "txt", "md", "png", "jpg", "jpeg", "gif", "webp", "pdf", "zip", "rs", "ts", "tsx", "js", "json", "toml", "yml",
@@ -28,7 +29,7 @@ pub fn shape(text: &str) -> Option<Shape> {
         return Some(Shape::Color);
     }
     let wrapped = (text.starts_with('{') && text.ends_with('}')) || (text.starts_with('[') && text.ends_with(']'));
-    (wrapped && serde_json::from_str::<serde_json::Value>(text).is_ok()).then_some(Shape::Json)
+    (wrapped && serde_json::from_str::<serde::de::IgnoredAny>(text).is_ok()).then_some(Shape::Json)
 }
 
 fn is_link(text: &str) -> bool {
@@ -49,6 +50,9 @@ fn is_link(text: &str) -> bool {
 }
 
 fn is_color(text: &str) -> bool {
+    if text.len() > MAX_COLOR {
+        return false;
+    }
     if let Some(digits) = text.strip_prefix('#') {
         return [3, 4, 6, 8].contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_hexdigit());
     }
@@ -146,14 +150,30 @@ impl Query {
         let text = item.text.as_deref().filter(|_| !item.masked).unwrap_or_default();
         let files = item.files.iter().flatten().map(String::as_str);
         let ocr = item.other.get("ocrText").and_then(serde_json::Value::as_str).filter(|_| !item.masked);
-        let all: Vec<String> = [item.preview.as_str(), text, item.note.as_str(), source.as_str()]
+        let all: Vec<&str> = [item.preview.as_str(), text, item.note.as_str(), source.as_str()]
             .into_iter()
             .chain(files)
             .chain(ocr)
-            .map(str::to_lowercase)
             .collect();
-        self.words.iter().all(|word| all.iter().any(|field| field.contains(word.as_str())))
+        self.words.iter().all(|word| all.iter().any(|field| has(field, word)))
     }
+}
+
+fn begins(text: &str, word: &str) -> bool {
+    let mut letters = text.chars().flat_map(char::to_lowercase);
+    word.chars().all(|wanted| letters.next().is_some_and(|letter| letter == wanted || (wanted, letter) == ('ς', 'σ')))
+}
+
+pub fn has(text: &str, word: &str) -> bool {
+    let Some(first) = word.chars().next() else {
+        return true;
+    };
+    let mut capital = first.to_uppercase();
+    let capital = capital.next().filter(|letter| capital.len() == 0 && *letter != first);
+    [Some(first), capital]
+        .into_iter()
+        .flatten()
+        .any(|letter| text.match_indices(letter).any(|(at, _)| begins(&text[at..], word)))
 }
 
 pub fn day(at_ms: i64, offset_ms: i64) -> i64 {
@@ -161,14 +181,14 @@ pub fn day(at_ms: i64, offset_ms: i64) -> i64 {
 }
 
 pub fn is(item: &Item, only: Only) -> bool {
-    let text = || item.text.as_deref().filter(|_| !item.masked).and_then(shape);
+    let text = || item.text.as_deref().filter(|text| !item.masked && text.len() <= MAX_SHAPED).unwrap_or_default().trim();
     match only {
         Only::All => true,
         Only::Favorites => item.favorite,
         Only::Images => item.kind == Kind::Image,
         Only::Files => item.kind == Kind::Files,
-        Only::Links => text() == Some(Shape::Link),
-        Only::Colors => text() == Some(Shape::Color),
+        Only::Links => is_link(text()),
+        Only::Colors => !is_link(text()) && is_color(text()),
     }
 }
 
