@@ -695,7 +695,10 @@ impl Island {
                         .notices
                         .iter()
                         .position(|notice| notice.banner.is(&banner.plugin, &banner.id));
-                    self.leaving = at.map(|at| self.notices.remove(at));
+                    let gone = at.map(|at| self.notices.remove(at));
+                    if self.shown.is_card(&banner.plugin, &banner.id) {
+                        self.leaving = gone;
+                    }
                     why_closed(banner.plugin, banner.id, why)
                 }
             };

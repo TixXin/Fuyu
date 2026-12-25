@@ -1,5 +1,5 @@
 use app_shell_core::{
-    arbiter::{banner::Closed, desk::Reply},
+    arbiter::{attention::Cause, banner::Closed, desk::Reply, lane::Lane},
     bar::room::WidthMode,
     open::{collapse::Trigger, session::OpenedBy},
     pages::start::StartPage,
@@ -59,8 +59,7 @@ fn an_item_that_only_leads_to_a_page_does_not_hold_the_island_back(cx: &mut Test
     assert_eq!(bench.face(), Face::Panel);
 }
 
-#[gpui::test]
-fn what_did_not_fit_is_listed_and_a_line_of_it_opens_its_page(cx: &mut TestAppContext) {
+fn crowded(cx: &mut TestAppContext) -> (Bench<'_>, String) {
     let settings = IslandSettings {
         trigger: Trigger::Click,
         ..IslandSettings::default()
@@ -84,6 +83,27 @@ fn what_did_not_fit_is_listed_and_a_line_of_it_opens_its_page(cx: &mut TestAppCo
     bench.press(&chip);
     bench.wait(1_000);
     assert_eq!(bench.face(), Face::Card);
+    (bench, chip)
+}
+
+#[gpui::test]
+fn a_banner_that_ends_unseen_does_not_take_the_place_of_the_list(cx: &mut TestAppContext) {
+    let (mut bench, _) = crowded(cx);
+    bench.ask(|island, window, cx| island.set_quiet(true, window, cx));
+    let mut held = notice("a", "held");
+    held.banner.lane = Lane::NeedsYou;
+    held.banner.cause = Cause::Timer;
+    let reply = bench.ask(|island, window, cx| island.notify_user(held, window, cx));
+    assert!(matches!(reply, Reply::Queued { .. }), "{reply:?}");
+    assert!(bench.shows("没放下的项目"));
+    bench.ask(|island, window, cx| island.withdraw("a", "held", window, cx));
+    bench.wait(1_000);
+    assert!(bench.shows("没放下的项目") && !bench.shows("go held"));
+}
+
+#[gpui::test]
+fn what_did_not_fit_is_listed_and_a_line_of_it_opens_its_page(cx: &mut TestAppContext) {
+    let (mut bench, chip) = crowded(cx);
     let last = "name 16：a fairly long text 16";
     assert!(bench.shows("没放下的项目") && bench.shows(last));
     bench.move_to(AWAY);

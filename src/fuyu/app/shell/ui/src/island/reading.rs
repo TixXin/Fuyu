@@ -22,6 +22,11 @@ impl Shown {
         self.reading.is_done()
     }
 
+    pub fn is_card(&self, plugin: &str, id: &str) -> bool {
+        let of = self.of.as_ref();
+        of.is_some_and(|(of, card)| of == plugin && card == id)
+    }
+
     fn is_ready(&self, button: &Button, at: f64) -> bool {
         let known = self
             .since
