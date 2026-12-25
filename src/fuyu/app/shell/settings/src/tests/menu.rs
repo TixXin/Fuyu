@@ -1,4 +1,6 @@
-use app_kit::{Lang, Spec, Theme, install, toast::Toast};
+use app_kit::toast::Toast;
+#[cfg(target_os = "macos")]
+use app_kit::{Lang, Spec, Theme, install};
 use gpui::{Role, TestAppContext};
 
 use super::window::{nodes, show};
