@@ -24,6 +24,7 @@ use super::{
     Camera, Picture, System,
     mac::{self, CGRect, rect_from_cg},
 };
+use patience::{Missed, Patience};
 use permission::{allowed, allowed_or_ask};
 
 const ON_SCREEN: u32 = 1;
@@ -37,6 +38,8 @@ const FLOAT64: isize = 6;
 const MIN_WINDOW_SIDE: i32 = 8;
 const PIN_LEVEL: i64 = 3;
 const POPUP_LEVEL: i64 = 28;
+
+static PATIENCE: Patience = Patience::new();
 
 pub(super) type Ref = *const c_void;
 
@@ -294,17 +297,42 @@ fn scale_for_window(bounds: Rect, displays: &[Display]) -> f64 {
     compose::best_scale(bounds, displays)
 }
 
+fn or_older<T>(
+    answer: std::result::Result<T, Missed>,
+    older: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    answer.or_else(|missed| match missed {
+        Missed::NotHere => older(),
+        Missed::Silent => Err(Error::timeout("the system's screen capture does not answer")),
+        Missed::Failed(error) => Err(error),
+    })
+}
+
 fn capture_planned(plan: &compose::RegionPlan) -> Result<Picture> {
-    if let Some(patches) = sck::capture_slices(&plan.slices) {
-        return compose::finish_region(plan, patches);
-    }
-    let mut patches = Vec::with_capacity(plan.slices.len());
-    for slice in &plan.slices {
-        let sampled = cg_capture_slice(slice.sample_rect, slice.native_pixels)?;
-        let cut = compose::finish_slice(slice, sampled)?;
-        patches.push((slice.canvas_pos, cut));
-    }
+    let patches = or_older(sck::capture_slices(&PATIENCE, &plan.slices), || {
+        plan.slices
+            .iter()
+            .map(|slice| {
+                let sampled = cg_capture_slice(slice.sample_rect, slice.native_pixels)?;
+                Ok((slice.canvas_pos, compose::finish_slice(slice, sampled)?))
+            })
+            .collect()
+    })?;
     compose::finish_region(plan, patches)
+}
+
+fn cg_capture_window(id: u32, bounds: Rect) -> Result<(Rect, Picture)> {
+    let image = Owned(unsafe {
+        CGWindowListCreateImage(
+            CGRectNull,
+            INCLUDING_WINDOW,
+            id,
+            IGNORE_FRAMING | BEST_RESOLUTION,
+        )
+    });
+    let picture = draw_cg_image(image.0, None, false)
+        .map_err(|_| Error::failed("this window cannot be captured"))?;
+    Ok((bounds, picture))
 }
 
 impl Camera for System {
@@ -345,20 +373,8 @@ impl Camera for System {
         allowed()?;
         let displays = mac::display_geometries();
         let scale = scale_for_window(bounds, &displays);
-        if let Some(result) = sck::capture_window(id, scale, bounds) {
-            return result;
-        }
-        let image = Owned(unsafe {
-            CGWindowListCreateImage(
-                CGRectNull,
-                INCLUDING_WINDOW,
-                id,
-                IGNORE_FRAMING | BEST_RESOLUTION,
-            )
-        });
-        let picture = draw_cg_image(image.0, None, false)
-            .map_err(|_| Error::failed("this window cannot be captured"))?;
-        Ok((bounds, picture))
+        let answer = sck::capture_window(&PATIENCE, id, scale, bounds);
+        or_older(answer, || cg_capture_window(id, bounds))
     }
 
     fn windows(&self) -> Result<Vec<(String, Rect)>> {

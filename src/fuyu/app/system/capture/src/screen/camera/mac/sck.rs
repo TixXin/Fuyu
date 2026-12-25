@@ -4,7 +4,7 @@ use std::{
     time::Instant,
 };
 
-use app_system_base::Result;
+use app_system_base::Error;
 use block2::RcBlock;
 use fuyu_system_capture::screen::Rect;
 
@@ -12,7 +12,7 @@ use super::{
     Owned, Ref,
     compose::{self, SlicePlan},
     draw_cg_image,
-    patience::Patience,
+    patience::{Missed, Patience},
 };
 use crate::screen::{
     Picture,
@@ -23,7 +23,7 @@ const RESOLUTION_BEST: isize = 1;
 const FRAMEWORK: &CStr =
     c"/System/Library/Frameworks/ScreenCaptureKit.framework/ScreenCaptureKit";
 
-static PATIENCE: Patience = Patience::new();
+type Answer<T> = Result<T, Missed>;
 
 pub(super) type Id = *mut c_void;
 
@@ -307,12 +307,12 @@ fn send_rect(target: Id, name: &CStr) -> CGRect {
     out
 }
 
-fn shareable_content(deadline: Instant) -> Option<Obj> {
-    let cls = class(c"SCShareableContent")?;
+fn shareable_content(patience: &Patience, deadline: Instant) -> Answer<Obj> {
+    let cls = class(c"SCShareableContent").ok_or(Missed::NotHere)?;
     let selector =
         c"getShareableContentExcludingDesktopWindows:onScreenWindowsOnly:completionHandler:";
     if !responds(cls, selector) {
-        return None;
+        return Err(Missed::NotHere);
     }
     let (block, receiver) = once_block(|content: Id, _: Id| Obj::retain(content));
     let call: unsafe extern "C" fn(Id, Id, ObjcBool, ObjcBool, *const c_void) =
@@ -326,20 +326,21 @@ fn shareable_content(deadline: Instant) -> Option<Obj> {
             RcBlock::as_ptr(&block).cast(),
         );
     }
-    PATIENCE.wait(&receiver, deadline)
+    patience.wait(&receiver, deadline)
 }
 
 fn shoot_filter(
+    patience: &Patience,
     filter: Id,
     config: Id,
     target: Option<(u32, u32)>,
     opaque: bool,
     deadline: Instant,
-) -> Option<Picture> {
-    let manager = class(c"SCScreenshotManager")?;
+) -> Answer<Picture> {
+    let manager = class(c"SCScreenshotManager").ok_or(Missed::NotHere)?;
     let selector = c"captureImageWithFilter:configuration:completionHandler:";
     if !responds(manager, selector) {
-        return None;
+        return Err(Missed::NotHere);
     }
     let (block, receiver) =
         once_block(|image: Id, _: Id| Owned::retain(image.cast_const()).map(SendImage));
@@ -353,8 +354,8 @@ fn shoot_filter(
             RcBlock::as_ptr(&block).cast(),
         );
     }
-    let image = PATIENCE.wait(&receiver, deadline)?;
-    draw_cg_image(image.0.0, target, opaque).ok()
+    let image = patience.wait(&receiver, deadline)?;
+    Ok(draw_cg_image(image.0.0, target, opaque)?)
 }
 
 fn make_config(width: u32, height: u32) -> Option<Obj> {
@@ -455,26 +456,38 @@ pub(super) fn window_capture_area(
     }
 }
 
-pub(super) fn capture_slices(slices: &[SlicePlan]) -> Option<Vec<((u32, u32), Picture)>> {
+fn unread() -> Missed {
+    Error::failed("the screen could not be read").into()
+}
+
+fn hidden() -> Missed {
+    Error::failed("this window cannot be captured").into()
+}
+
+pub(super) fn capture_slices(
+    patience: &Patience,
+    slices: &[SlicePlan],
+) -> Answer<Vec<((u32, u32), Picture)>> {
     if !load_framework() {
-        return None;
+        return Err(Missed::NotHere);
     }
-    let deadline = PATIENCE.begin(Instant::now())?;
+    let deadline = patience.begin(Instant::now())?;
     let _pool = Pool::enter();
-    let content = shareable_content(deadline)?;
+    let content = shareable_content(patience, deadline)?;
     let displays = send_id(content.0, c"displays");
-    let array_cls = class(c"NSArray")?;
-    let filter_cls = class(c"SCContentFilter")?;
+    let array_cls = class(c"NSArray").ok_or_else(unread)?;
+    let filter_cls = class(c"SCContentFilter").ok_or(Missed::NotHere)?;
     let empty = send_id(array_cls, c"array");
     if empty.is_null() {
-        return None;
+        return Err(unread());
     }
     let init_display: unsafe extern "C" fn(Id, Id, Id, Id, Id) -> Id = unsafe { msg_send_fn() };
     let mut patches = Vec::with_capacity(slices.len());
     for slice in slices {
-        let sc_display = find_in_array(displays, c"displayID", slice.display_id)?;
+        let sc_display =
+            find_in_array(displays, c"displayID", slice.display_id).ok_or_else(unread)?;
         let frame = send_rect(sc_display, c"frame");
-        let source = source_rect_in_display(slice.sample_rect, frame)?;
+        let source = source_rect_in_display(slice.sample_rect, frame).ok_or_else(unread)?;
         let allocated = send_id(filter_cls, c"alloc");
         let filter = Obj::owned(unsafe {
             init_display(
@@ -484,32 +497,35 @@ pub(super) fn capture_slices(slices: &[SlicePlan]) -> Option<Vec<((u32, u32), Pi
                 empty,
                 empty,
             )
-        })?;
-        let config = make_config(slice.native_pixels.0, slice.native_pixels.1)?;
+        })
+        .ok_or_else(unread)?;
+        let config = make_config(slice.native_pixels.0, slice.native_pixels.1)
+            .ok_or(Missed::NotHere)?;
         set_rect(config.0, c"setSourceRect:", source);
-        let sampled =
-            shoot_filter(filter.0, config.0, Some(slice.native_pixels), true, deadline)?;
-        let cut = compose::finish_slice(slice, sampled).ok()?;
+        let size = Some(slice.native_pixels);
+        let sampled = shoot_filter(patience, filter.0, config.0, size, true, deadline)?;
+        let cut = compose::finish_slice(slice, sampled)?;
         patches.push((slice.canvas_pos, cut));
     }
-    Some(patches)
+    Ok(patches)
 }
 
 pub(super) fn capture_window(
+    patience: &Patience,
     window_id: u32,
     fallback_scale: f64,
     fallback_bounds: Rect,
-) -> Option<Result<(Rect, Picture)>> {
+) -> Answer<(Rect, Picture)> {
     if !load_framework() {
-        return None;
+        return Err(Missed::NotHere);
     }
-    let deadline = PATIENCE.begin(Instant::now())?;
+    let deadline = patience.begin(Instant::now())?;
     let _pool = Pool::enter();
-    let content = shareable_content(deadline)?;
+    let content = shareable_content(patience, deadline)?;
     let windows = send_id(content.0, c"windows");
-    let sc_window = find_in_array(windows, c"windowID", window_id)?;
+    let sc_window = find_in_array(windows, c"windowID", window_id).ok_or_else(hidden)?;
     let window_frame = send_rect(sc_window, c"frame");
-    let filter_cls = class(c"SCContentFilter")?;
+    let filter_cls = class(c"SCContentFilter").ok_or(Missed::NotHere)?;
     let init_window: unsafe extern "C" fn(Id, Id, Id) -> Id = unsafe { msg_send_fn() };
     let allocated = send_id(filter_cls, c"alloc");
     let filter = Obj::owned(unsafe {
@@ -518,7 +534,8 @@ pub(super) fn capture_window(
             sel(c"initWithDesktopIndependentWindow:"),
             sc_window,
         )
-    })?;
+    })
+    .ok_or_else(hidden)?;
     let rect = if responds(filter.0, c"contentRect") {
         send_rect(filter.0, c"contentRect")
     } else {
@@ -526,7 +543,7 @@ pub(super) fn capture_window(
     };
     if !rect.width.is_finite() || !rect.height.is_finite() || rect.width <= 0.0 || rect.height <= 0.0
     {
-        return None;
+        return Err(hidden());
     }
     let filter_scale = if responds(filter.0, c"pointPixelScale") {
         f64::from(send_f32(filter.0, c"pointPixelScale"))
@@ -540,12 +557,10 @@ pub(super) fn capture_window(
     };
     let width = (rect.width * scale).round().max(1.0) as u32;
     let height = (rect.height * scale).round().max(1.0) as u32;
-    if let Err(error) = compose::check_size(width, height) {
-        return Some(Err(error));
-    }
-    let config = make_config(width, height)?;
+    compose::check_size(width, height)?;
+    let config = make_config(width, height).ok_or(Missed::NotHere)?;
     set_bool(config.0, c"setIgnoreShadowsSingleWindow:", true);
-    let picture = shoot_filter(filter.0, config.0, None, false, deadline)?;
+    let picture = shoot_filter(patience, filter.0, config.0, None, false, deadline)?;
     let area = window_capture_area(window_frame, rect, fallback_bounds);
-    Some(Ok((area, picture)))
+    Ok((area, picture))
 }

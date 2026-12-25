@@ -620,30 +620,60 @@ fn a_missing_permission_is_asked_for_once_and_later_attempts_open_the_settings()
 }
 
 #[test]
-fn a_silent_capture_service_is_waited_for_once_and_then_left_alone_for_a_while() {
-    let patience = patience::Patience::new();
+fn a_silent_capture_service_is_waited_for_once_and_then_left_alone_for_a_moment() {
+    let patience = Patience::new();
     let started = Instant::now();
-    assert_eq!(patience.begin(started), Some(started + Duration::from_secs(4)));
+    let deadline = started + Duration::from_secs(4);
+    assert_eq!(patience.begin(started), Ok(deadline));
 
     let (refusing, refused) = mpsc::channel::<Option<u32>>();
     refusing.send(None).unwrap();
-    assert_eq!(patience.wait(&refused, started + Duration::from_secs(4)), None);
+    assert!(matches!(patience.wait(&refused, deadline), Err(Missed::Failed(_))));
     let (answering, answered) = mpsc::channel();
     answering.send(Some(7)).unwrap();
-    assert_eq!(patience.wait(&answered, started), Some(7));
-    assert!(patience.begin(Instant::now()).is_some());
+    assert_eq!(patience.wait(&answered, started), Ok(7));
+    assert!(patience.begin(Instant::now()).is_ok());
 
     let (_silent, silence) = mpsc::channel::<Option<u32>>();
     let asked = Instant::now();
     let deadline = asked + Duration::from_millis(60);
-    assert_eq!(patience.wait(&silence, deadline), None);
-    assert_eq!(patience.wait(&silence, deadline), None);
+    assert_eq!(patience.wait(&silence, deadline), Err(Missed::Silent));
+    assert_eq!(patience.wait(&silence, deadline), Err(Missed::Silent));
     assert!(asked.elapsed() >= Duration::from_millis(60));
     assert!(asked.elapsed() < Duration::from_secs(3));
     let now = Instant::now();
-    assert_eq!(patience.begin(now), None);
-    assert_eq!(patience.begin(now + Duration::from_secs(9)), None);
-    assert!(patience.begin(now + Duration::from_secs(11)).is_some());
+    assert_eq!(patience.begin(now), Err(Missed::Silent));
+    let soon = now + Duration::from_millis(1500);
+    assert_eq!(patience.begin(soon), Err(Missed::Silent));
+    assert!(patience.begin(now + Duration::from_secs(3)).is_ok());
+}
+
+#[test]
+fn a_silent_capture_service_is_not_asked_again_through_the_older_interface() {
+    let patience = Patience::new();
+    let (_silent, silence) = mpsc::channel::<Option<u32>>();
+    assert_eq!(patience.wait(&silence, Instant::now()), Err(Missed::Silent));
+
+    let screen = display(1, rect(0, 0, 100, 100), 2.0);
+    let plan = compose::plan_region(screen.bounds, &[screen]).unwrap();
+    let asked_again = AtomicUsize::new(0);
+    let older = || {
+        asked_again.fetch_add(1, Ordering::SeqCst);
+        Err(Error::failed("asked again"))
+    };
+    if sck::selectors_available() {
+        let slices = or_older(sck::capture_slices(&patience, &plan.slices), older);
+        assert_eq!(slices.unwrap_err().code, Code::Timeout);
+        let window = sck::capture_window(&patience, 1, 2.0, rect(0, 0, 10, 10));
+        let older = || Err(Error::failed("asked again"));
+        assert_eq!(or_older(window, older).unwrap_err().code, Code::Timeout);
+    }
+    let refused = Err(Missed::Failed(Error::failed("no such display")));
+    let refused = or_older::<u32>(refused, || Err(Error::failed("asked again")));
+    assert_eq!(refused.unwrap_err().message, "no such display");
+    assert_eq!(asked_again.load(Ordering::SeqCst), 0);
+    assert_eq!(or_older(Err(Missed::NotHere), || Ok(7)), Ok(7));
+    assert_eq!(or_older(Ok(8), || Ok(7)), Ok(8));
 }
 
 #[test]
