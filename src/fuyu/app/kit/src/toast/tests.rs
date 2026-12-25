@@ -84,3 +84,47 @@ fn three_show_and_the_rest_wait_in_line(cx: &mut TestAppContext) {
     cx.wait(6_100);
     cx.need(Role::Status, "删了 d");
 }
+
+fn over_a_button(cx: &mut TestAppContext) -> (Rc<RefCell<usize>>, &mut VisualTestContext) {
+    let pressed = Rc::<RefCell<usize>>::default();
+    let kept = Rc::clone(&pressed);
+    let cx = show(cx, move |_, _| {
+        let pressed = Rc::clone(&kept);
+        let under = div().id("under").role(Role::Button).aria_label("under").focusable().size_full();
+        under.on_click(move |_, _, _| *pressed.borrow_mut() += 1)
+    });
+    (pressed, cx)
+}
+
+#[gpui::test]
+fn a_word_over_a_window_goes_by_itself_and_takes_neither_clicks_nor_the_focus(cx: &mut TestAppContext) {
+    let (pressed, cx) = over_a_button(cx);
+    cx.press(Role::Button, "under");
+    let focus = cx.update(|window, cx| window.focused(cx));
+    assert!(focus.is_some());
+    let window = cx.update(|window, _| window.window_handle());
+    let once_more = || Toast::new("again", "once more").stay(Duration::from_millis(1_500));
+    assert!(TestAppContext::update(cx, |cx| once_more().show_over(window, cx)));
+    let at = cx.need(Role::Status, "once more").bounds().expect("it is drawn");
+    assert_eq!(cx.drawn().iter().filter(|node| node.role() == Role::Button).count(), 1, "it cannot be closed");
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let middle = gpui::point(gpui::px(((at.x0 + at.x1) / 2.0 / scale) as f32), gpui::px(((at.y0 + at.y1) / 2.0 / scale) as f32));
+    cx.simulate_click(middle, gpui::Modifiers::default());
+    assert_eq!(*pressed.borrow(), 2, "the click went through it");
+    assert_eq!(cx.update(|window, cx| window.focused(cx)), focus);
+    cx.wait(1_400);
+    cx.need(Role::Status, "once more");
+    cx.wait(101);
+    assert!(cx.node(Role::Status, "once more").is_none());
+}
+
+#[gpui::test]
+fn a_window_too_small_for_a_word_says_so(cx: &mut TestAppContext) {
+    let (_, cx) = over_a_button(cx);
+    let window = cx.update(|window, _| window.window_handle());
+    for (width, height) in [(120.0, 300.0), (300.0, 40.0)] {
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(height)));
+        assert!(!TestAppContext::update(cx, |cx| Toast::new("again", "once more").show_over(window, cx)));
+        assert!(cx.node(Role::Status, "once more").is_none());
+    }
+}

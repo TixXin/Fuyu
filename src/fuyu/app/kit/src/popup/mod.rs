@@ -52,8 +52,11 @@ pub(crate) fn give_back(handle: FocusHandle, window: &mut Window, cx: &mut App) 
 }
 
 pub(crate) fn sheet(theme: &Theme) -> Div {
+    paper(theme).occlude()
+}
+
+pub(crate) fn paper(theme: &Theme) -> Div {
     frame(theme)
-        .occlude()
         .rounded(theme.radius(Radius::Medium))
         .bg(theme.colors.popup)
         .border_1()

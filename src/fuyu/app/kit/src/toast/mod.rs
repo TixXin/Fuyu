@@ -1,8 +1,12 @@
+mod over;
+
 use std::{collections::VecDeque, time::Duration};
 
-use gpui::{AnimationExt, Context, EventEmitter, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Task, Window, div, prelude::FluentBuilder};
+use gpui::{AnimationExt, Context, Div, EventEmitter, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Task, Window, div, prelude::FluentBuilder};
 
 use crate::{button::Button, control::clock, icon::{Icon, IconSource}, popup::sheet, text::Text, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+
+pub(crate) use over::over;
 
 const TOGETHER: usize = 3;
 const USUAL: Duration = Duration::from_secs(4);
@@ -65,8 +69,24 @@ impl Toast {
         self
     }
 
-    fn time(&self) -> Duration {
+    pub fn time(&self) -> Duration {
         self.stay.unwrap_or(USUAL)
+    }
+
+    fn written_on(&self, paper: Div, theme: &Theme) -> Stateful<Div> {
+        paper
+            .id(SharedString::from(format!("toast-{}", self.id)))
+            .role(if self.tone == Tone::Danger { Role::Alert } else { Role::Status })
+            .aria_label(self.words.clone())
+            .max_w_full()
+            .flex()
+            .items_center()
+            .gap(theme.space(Size::S))
+            .pl(theme.space(Size::L))
+            .py(theme.space(Size::S))
+            .rounded(theme.radius(Radius::Large))
+            .children(self.icon.clone().map(|icon| Icon::new(icon).size(Size::S).paint(self.tone)))
+            .child(div().min_w_0().child(Text::plain("words", self.words.clone()).lines(2)))
     }
 }
 
@@ -171,24 +191,13 @@ impl Render for Toasts {
             .iter()
             .enumerate()
             .map(|(at, up)| {
-                let toast = up.toast.clone();
+                let toast = &up.toast;
                 let (undo, close) = (cx.entity().downgrade(), cx.entity().downgrade());
                 let (one, two) = (toast.id.clone(), toast.id.clone());
                 let label = if toast.action.is_empty() { Word::Undo.shared(theme.lang) } else { toast.action.clone() };
-                sheet(&theme)
-                    .id(SharedString::from(format!("toast-{}", toast.id)))
-                    .role(if toast.tone == Tone::Danger { Role::Alert } else { Role::Status })
-                    .aria_label(toast.words.clone())
-                    .max_w_full()
-                    .flex()
-                    .items_center()
-                    .gap(theme.space(Size::S))
-                    .pl(theme.space(Size::L))
+                toast
+                    .written_on(sheet(&theme), &theme)
                     .pr(theme.space(Size::S))
-                    .py(theme.space(Size::S))
-                    .rounded(theme.radius(Radius::Large))
-                    .children(toast.icon.map(|icon| Icon::new(icon).size(Size::S).paint(toast.tone)))
-                    .child(div().min_w_0().child(Text::plain("words", toast.words).lines(2)))
                     .when(toast.undo, |made| {
                         made.child(Button::new("undo", label).size(Size::S).tone(Tone::Accent).map(|button| if Some(at) == last { button.unseen_shortcut("Ctrl+Z") } else { button }).on_press(move |_, cx| {
                             let _ = undo.update(cx, |this, cx| this.finish(&one, true, cx));

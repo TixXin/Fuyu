@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, App, FocusHandle, Global, InteractiveElement, IntoElement, KeyBinding, ParentElement, RenderOnce, Styled, Window, actions, div};
 use gpui_base::TextSelectionLayer;
 
-use crate::{control::{frame, note_press}, drag_out, popup::watch_bounds, shortcut, theme::{Area, Scope, Theme, scope}};
+use crate::{control::{frame, note_press}, drag_out, popup::watch_bounds, shortcut, theme::{Area, Scope, Theme, scope}, toast};
 
 actions!(kit, [NextField, PreviousField]);
 
@@ -76,5 +76,6 @@ impl RenderOnce for Stage {
             .child(watch_bounds(move |bounds, _| watched.set(bounds)))
             .child(drag_out::watch())
             .child(scope(Rc::clone(&theme), self.child).inside(area))
+            .children(toast::over(window, cx))
     }
 }
