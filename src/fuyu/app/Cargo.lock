@@ -360,6 +360,7 @@ dependencies = [
  "app-kernel",
  "app-kit",
  "app-shell-core",
+ "futures",
  "fuyu-api",
  "fuyu-system-desktop",
  "gpui",

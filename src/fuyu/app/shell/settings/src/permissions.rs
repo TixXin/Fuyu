@@ -1,3 +1,5 @@
+use std::any::Any;
+
 use app_kit::{
     Lang, Tone,
     form::{Control, Field, Section},
@@ -12,10 +14,15 @@ use crate::row::{Say, say};
 
 pub const PREFIX: &str = "permission/";
 
+pub type Tell = Box<dyn Fn() + Send + Sync>;
+pub type Watching = Box<dyn Any + Send>;
+
 pub trait Grants: Send + Sync + 'static {
     fn state(&self, name: &str) -> State;
 
     fn open(&self, name: &str) -> Result<(), String>;
+
+    fn watch(&self, tell: Tell) -> Watching;
 }
 
 struct Row {

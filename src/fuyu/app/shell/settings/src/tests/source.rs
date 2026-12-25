@@ -1,4 +1,7 @@
-use std::{path::PathBuf, sync::Mutex};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
 
 use app_kernel::Status;
 use app_shell_core::settings::{IslandSettings, Language, LookSettings};
@@ -6,7 +9,7 @@ use fuyu_api::{SettingKind, Words};
 use serde_json::{Value, json};
 
 use super::{entry, lock, setting, words};
-use crate::{Act, Card, Command, Doing, Facts, Offer, Place, Proxy, Source};
+use crate::{Act, Card, Command, Doing, Facts, Offer, Place, Proxy, Source, Tell, Watching};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Said {
@@ -35,6 +38,15 @@ pub struct Told {
     pub refuses: Mutex<bool>,
     pub aside: Mutex<Option<PathBuf>>,
     pub place: Mutex<Option<Place>>,
+    pub listener: Arc<Mutex<Option<Tell>>>,
+}
+
+struct Listening(Arc<Mutex<Option<Tell>>>);
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        *lock(&self.0) = None;
+    }
 }
 
 impl Told {
@@ -156,6 +168,11 @@ impl Source for Told {
 
     fn open_permission(&self, name: &str) -> Result<(), String> {
         self.note(Said::Permission(name.to_owned()))
+    }
+
+    fn watch_permissions(&self, tell: Tell) -> Option<Watching> {
+        assert!(lock(&self.listener).replace(tell).is_none());
+        Some(Box::new(Listening(Arc::clone(&self.listener))))
     }
 
     fn place(&self) -> Option<Place> {

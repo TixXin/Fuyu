@@ -1,11 +1,36 @@
 use std::sync::Arc;
 
+use futures::{StreamExt, channel::mpsc::unbounded};
 use gpui::{AppContext, Context, Window};
 
 use super::SettingsWindow;
-use crate::{Act, Word};
+use crate::{Act, Word, pages::PERMISSIONS};
 
 impl SettingsWindow {
+    pub(super) fn watch_permissions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page != PERMISSIONS {
+            self.watching = None;
+            return;
+        }
+        if self.watching.is_some() {
+            return;
+        }
+        let (tell, mut told) = unbounded();
+        let tell = Box::new(move || drop(tell.unbounded_send(())));
+        let Some(watching) = self.source.watch_permissions(tell) else {
+            return;
+        };
+        let follow = cx.spawn_in(window, async move |this, cx| {
+            while told.next().await.is_some() {
+                let shown = this.update_in(cx, |this, window, cx| this.reload(window, cx));
+                if shown.is_err() {
+                    return;
+                }
+            }
+        });
+        self.watching = Some((watching, follow));
+    }
+
     pub(super) fn open_permission(
         &mut self,
         name: String,

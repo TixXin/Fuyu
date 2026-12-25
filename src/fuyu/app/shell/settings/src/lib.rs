@@ -21,7 +21,7 @@ pub use commands::{Command, NoKeys, NotFree};
 pub use deputy::{Deputy, Hook};
 pub use desk::Desk;
 pub use pages::ids as pages;
-pub use permissions::Grants;
+pub use permissions::{Grants, Tell, Watching};
 pub use place::Place;
 pub use proxy::{Proxy, ProxyMode, ProxyPassword, ProxyRoute, ProxyScheme};
 pub use source::{Act, Card, Doing, Facts, Offer, Source};

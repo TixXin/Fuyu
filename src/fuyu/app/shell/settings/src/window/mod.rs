@@ -27,7 +27,7 @@ use gpui::{
 };
 
 use crate::{
-    AtLogin, Facts, Source, Word, commands, deputy, island, language, look,
+    AtLogin, Facts, Source, Watching, Word, commands, deputy, island, language, look,
     pages::{self, Now, OVERVIEW, PLUGIN_SETTINGS, Page},
     permissions,
     place::Place,
@@ -59,6 +59,7 @@ pub struct SettingsWindow {
     loaded: bool,
     lang: Lang,
     page: &'static str,
+    watching: Option<(Watching, Task<()>)>,
     first: Option<String>,
     pub(crate) query: SharedString,
     pub(crate) hits: Vec<Hit>,
@@ -125,6 +126,7 @@ impl SettingsWindow {
             loaded: false,
             lang,
             page: OVERVIEW,
+            watching: None,
             first: None,
             query: SharedString::default(),
             hits: Vec::new(),
@@ -191,6 +193,7 @@ impl SettingsWindow {
                 this.loaded = true;
                 this.read_kept();
                 this.rebuild(window, cx);
+                this.watch_permissions(window, cx);
             });
         });
     }
@@ -253,6 +256,7 @@ impl SettingsWindow {
                 .update(cx, |search, cx| search.set_text("", window, cx));
         }
         self.rebuild(window, cx);
+        self.watch_permissions(window, cx);
     }
 
     fn rebuild(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -178,19 +178,22 @@ impl Permissions {
 
     pub fn watch(self: &Arc<Self>, out: Out<Changed>) -> Flow {
         let permissions = Arc::clone(self);
-        hold(move || {
-            let id = {
-                let mut watch = permissions.lock();
-                watch.next += 1;
-                let id = watch.next;
-                watch.listeners.insert(id, out);
-                if watch.task.is_none() {
-                    permissions.arm(&mut watch, Duration::ZERO);
-                }
-                id
-            };
-            Ok(Subscription::new(move || permissions.leave(id)))
-        })
+        hold(move || Ok(permissions.listen(out)))
+    }
+
+    pub fn listen(self: &Arc<Self>, out: Out<Changed>) -> Subscription {
+        let id = {
+            let mut watch = self.lock();
+            watch.next += 1;
+            let id = watch.next;
+            watch.listeners.insert(id, out);
+            if watch.task.is_none() {
+                self.arm(&mut watch, Duration::ZERO);
+            }
+            id
+        };
+        let permissions = Arc::clone(self);
+        Subscription::new(move || permissions.leave(id))
     }
 
     fn leave(&self, id: u64) {

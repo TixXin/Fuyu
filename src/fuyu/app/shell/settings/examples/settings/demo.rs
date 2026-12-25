@@ -8,6 +8,7 @@ use app_shell_core::{
 };
 use app_shell_settings::{
     Act, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Offer, Place, Proxy, ProxyMode, Source,
+    Tell, Watching,
 };
 use fuyu_api::{Setting, SettingKind, Words};
 use fuyu_system_desktop::permission;
@@ -331,6 +332,10 @@ impl Source for Demo {
 
     fn open_permission(&self, _: &str) -> Result<(), String> {
         Ok(())
+    }
+
+    fn watch_permissions(&self, _: Tell) -> Option<Watching> {
+        None
     }
 
     fn place(&self) -> Option<Place> {

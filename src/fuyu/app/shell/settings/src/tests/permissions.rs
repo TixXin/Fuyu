@@ -12,7 +12,9 @@ use super::{
     source::{Said, facts},
     window::{has, press, show_with, wait},
 };
-use crate::{Desk, Facts, Grants, Source, Target, pages::PERMISSIONS, permissions};
+use crate::{
+    Desk, Facts, Grants, Source, Target, Tell, Watching, pages::PERMISSIONS, permissions,
+};
 
 const PAGE: &str = "System permissions";
 const OPEN: &str = "Open System Settings";
@@ -126,6 +128,11 @@ impl Grants for System {
         lock(&self.0).push(name.to_owned());
         Ok(())
     }
+
+    fn watch(&self, tell: Tell) -> Watching {
+        tell();
+        Box::new(())
+    }
 }
 
 #[test]
@@ -135,6 +142,12 @@ fn the_desk_lists_what_this_system_has_and_nothing_where_none_is_needed() {
     let desk = Desk::new(kept());
     assert!(desk.facts().permissions.is_empty());
     assert!(desk.open_permission(ACCESSIBILITY).is_err());
+    let heard = Arc::new(Mutex::new(0));
+    let tell = || -> Tell {
+        let heard = Arc::clone(&heard);
+        Box::new(move || *lock(&heard) += 1)
+    };
+    assert!(desk.watch_permissions(tell()).is_none());
     let system = Arc::new(System(Mutex::default(), State::Missing));
     desk.permissions_ready(system.clone());
     let listed = desk.facts().permissions;
@@ -142,6 +155,8 @@ fn the_desk_lists_what_this_system_has_and_nothing_where_none_is_needed() {
     assert!(listed.iter().all(|(name, _)| *name != PASTEBOARD));
     desk.open_permission(ACCESSIBILITY).unwrap();
     assert_eq!(*lock(&system.0), [ACCESSIBILITY]);
+    assert!(desk.watch_permissions(tell()).is_some());
+    assert_eq!(*lock(&heard), 1);
 
     struct Windows;
     impl Grants for Windows {
@@ -151,6 +166,10 @@ fn the_desk_lists_what_this_system_has_and_nothing_where_none_is_needed() {
 
         fn open(&self, _: &str) -> Result<(), String> {
             Err("no such page".into())
+        }
+
+        fn watch(&self, _: Tell) -> Watching {
+            Box::new(())
         }
     }
     let desk = Desk::new(kept());
@@ -185,6 +204,37 @@ fn coming_back_from_the_system_settings_shows_the_new_state(cx: &mut TestAppCont
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     assert!(!has(cx, OPEN) && has(cx, "Allowed"));
+}
+
+#[gpui::test]
+fn a_change_is_shown_while_the_window_stays_behind_the_system_settings(cx: &mut TestAppContext) {
+    let granted = [(ACCESSIBILITY, State::Missing)];
+    let (told, _, cx) = show_with(cx, with(&granted), Target::Page(PERMISSIONS), 980.0);
+    cx.deactivate_window();
+    cx.run_until_parked();
+    lock(&told.facts).permissions = vec![(ACCESSIBILITY, State::Granted)];
+    lock(&told.listener).as_ref().expect("somebody listens")();
+    cx.run_until_parked();
+    assert!(!has(cx, OPEN) && has(cx, "Allowed"));
+}
+
+#[gpui::test]
+fn only_the_page_of_the_permissions_listens_for_changes(cx: &mut TestAppContext) {
+    let granted = [(ACCESSIBILITY, State::Missing)];
+    let (told, _, cx) = show_with(cx, with(&granted), Target::Overview, 980.0);
+    let listens = || lock(&told.listener).is_some();
+    assert!(!listens());
+    for _ in 0..2 {
+        press(cx, Role::Tab, PAGE);
+        assert!(listens());
+        press(cx, Role::Tab, "Network");
+        assert!(!listens());
+    }
+    press(cx, Role::Tab, PAGE);
+    assert!(listens());
+    cx.update(|window, _| window.remove_window());
+    cx.run_until_parked();
+    assert!(!listens());
 }
 
 #[gpui::test]

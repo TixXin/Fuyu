@@ -9,7 +9,8 @@ use gpui::SharedString;
 use serde_json::Value;
 
 use crate::{
-    AtLogin, Deputy, Entry, Hook, commands::Command, place::Place, proxy::Proxy, spec::said,
+    AtLogin, Deputy, Entry, Hook, Tell, Watching, commands::Command, place::Place, proxy::Proxy,
+    spec::said,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -93,6 +94,8 @@ pub trait Source: Send + Sync + 'static {
     fn set_at_login(&self, on: bool) -> Result<(), String>;
 
     fn open_permission(&self, name: &str) -> Result<(), String>;
+
+    fn watch_permissions(&self, tell: Tell) -> Option<Watching>;
 
     fn place(&self) -> Option<Place>;
 

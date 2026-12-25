@@ -11,7 +11,7 @@ use fuyu_system_desktop::permission::State;
 use serde_json::Value;
 
 use crate::{
-    Act, Card, Doing, Facts, Grants, LoginItem, Offer, Source, Store,
+    Act, Card, Doing, Facts, Grants, LoginItem, Offer, Source, Store, Tell, Watching,
     commands::{Command, NotFree, not_free},
     island_keys,
     permissions,
@@ -242,6 +242,10 @@ impl Source for Desk {
 
     fn open_permission(&self, name: &str) -> Result<(), String> {
         self.grants().ok_or(NO_GRANTS)?.open(name)
+    }
+
+    fn watch_permissions(&self, tell: Tell) -> Option<Watching> {
+        Some(self.grants()?.watch(tell))
     }
 
     fn place(&self) -> Option<Place> {
