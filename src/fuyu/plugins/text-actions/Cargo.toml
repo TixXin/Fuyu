@@ -1,0 +1,51 @@
+[package]
+name = "text-actions"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-ai.workspace = true
+fuyu-contracts-island.workspace = true
+fuyu-contracts-planner.workspace = true
+fuyu-contracts-plugins.workspace = true
+fuyu-contracts-search.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-input.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/text-actions"
+title = { zh = "划词动作", en = "Text actions" }
+summary = { zh = "选中文字后按快捷键，翻译、解释、总结、改写、追问或存为待办", en = "Select text anywhere and press a shortcut to translate, explain, summarize, rewrite, ask AI, or save as a to-do" }
+icon = "assets/icon.svg"
+categories = ["productivity", "ai"]
+keywords = ["text-actions", "selection-ask", "selection", "explain", "summarize", "rewrite", "translate", "划词", "划词动作", "选中文字", "选中文字问 AI", "解释", "总结", "改写"]
+uses = ["ai/v1", "translator/v1", "todos/v1", "search/v1", "commands/v1", "clipboard/v1", "island/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "划词", en = "Text actions" }, icon = "text-cursor-input", height = 420 },
+]
+commands = [
+  { id = "open", title = { zh = "划词动作条", en = "Actions for selected text" }, icon = "text-cursor-input", key = "Alt+Shift+S", opens_island = true, view = "main", takes_selection = true },
+  { id = "explain", title = { zh = "选中文字解释", en = "Explain selected text" }, icon = "lightbulb", key = "Ctrl+Alt+D", opens_island = true, view = "main", takes_selection = true },
+]
+settings = [
+  { key = "defaultAction", kind = "choice", title = { zh = "按下划词快捷键后", en = "After pressing the selection shortcut" }, default = "none", options = [
+    { value = "none", zh = "先选动作", en = "Choose an action" },
+    { value = "translate", zh = "直接翻译", en = "Translate directly" },
+    { value = "explain", zh = "直接解释", en = "Explain directly" },
+    { value = "summarize", zh = "直接总结", en = "Summarize directly" },
+    { value = "rewrite", zh = "直接改写", en = "Rewrite directly" },
+  ], help = { zh = "Ctrl+Alt+D 始终直接解释选中的文字", en = "Ctrl+Alt+D always explains the selected text right away" } },
+]
