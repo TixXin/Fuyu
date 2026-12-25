@@ -1,0 +1,82 @@
+{
+  "order": "manual",
+  "pageRows": 10,
+  "showDate": true,
+  "pastMode": "dim",
+  "remindOnDay": true,
+  "remindAhead": true,
+  "aheadDays": 3,
+  "showInBar": true,
+  "barTarget": "nearest",
+  "barStyle": "title",
+  "reminded": {
+    "day": "2027-01-15",
+    "ids": ["old-trip"]
+  },
+  "items": [
+    {
+      "id": "old-trip",
+      "title": "  Spring Trip  ",
+      "date": "2027-02-01",
+      "pinned": true,
+      "kind": "countdown",
+      "repeat": false,
+      "bgRev": 1,
+      "backgroundDataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
+    },
+    {
+      "id": "old-lunar",
+      "title": "中秋节",
+      "date": "1995-09-09",
+      "calendar": "lunar",
+      "lunar": { "year": 1995, "month": 8, "day": 15 },
+      "pinned": true,
+      "kind": "anniversary",
+      "repeat": true,
+      "bgRev": null,
+      "backgroundDataUrl": null
+    },
+    {
+      "id": "old-monthly",
+      "title": "还款日",
+      "date": "2026-01-31",
+      "pinned": false,
+      "kind": "countdown",
+      "repeat": false,
+      "repeatRule": { "every": "month" },
+      "bgRev": null,
+      "backgroundDataUrl": null
+    },
+    {
+      "id": "old-weekly",
+      "title": "周报",
+      "date": "2026-12-23",
+      "pinned": false,
+      "kind": "countdown",
+      "repeat": false,
+      "repeatRule": { "every": "week", "weekdays": [5, 1, 1] },
+      "bgRev": null,
+      "backgroundDataUrl": null
+    },
+    {
+      "id": "old-trip",
+      "title": "Duplicate ID should drop",
+      "date": "2027-05-01",
+      "pinned": false,
+      "kind": "countdown",
+      "repeat": false,
+      "bgRev": null,
+      "backgroundDataUrl": null
+    },
+    {
+      "id": "bad-date",
+      "title": "Invalid",
+      "date": "2027-02-30",
+      "pinned": false,
+      "kind": "countdown",
+      "repeat": false,
+      "bgRev": null,
+      "backgroundDataUrl": null
+    }
+  ]
+}
