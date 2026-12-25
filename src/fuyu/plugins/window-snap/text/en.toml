@@ -1,0 +1,15 @@
+[app]
+title = "Window snap"
+summary = "Snap the front window to halves, quarters, full screen or another display with a shortcut."
+
+[notice]
+noWindow = "There is no window in front to snap: Fuyu's own and system windows are never moved."
+oneDisplay = "Only one display is connected, so there is nowhere to move it."
+noDisplay = "No connected display was detected."
+needAccessibility = "Allow Fuyu in System Settings → Privacy & Security → Accessibility first."
+needMoveApi = "Fuyu does not yet expose the system capability to move windows, so this window could not be placed."
+serviceUnavailable = "The window or display service is temporarily unavailable."
+timedOut = "Reading window or display information timed out. Please try again."
+tooLarge = "The returned desktop data was too large to process."
+failed = "That window could not be snapped: {why}"
+failedGeneric = "That window could not be snapped."

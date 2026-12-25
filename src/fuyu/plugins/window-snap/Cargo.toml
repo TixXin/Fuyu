@@ -1,0 +1,52 @@
+[package]
+name = "window-snap"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-capture.workspace = true
+fuyu-system-desktop.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+toml.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/window-snap"
+title = { zh = "窗口分屏", en = "Window snap" }
+summary = { zh = "按快捷键把最前面的窗口摆到左右半屏、四个角、铺满或搬到另一块屏幕", en = "Snap the front window to halves, quarters, full screen or another display with a shortcut" }
+icon = "assets/icon.svg"
+categories = ["productivity", "utilities"]
+keywords = ["分屏", "窗口", "半屏", "四角", "多屏", "显示器", "window", "snap", "tile", "split", "display"]
+uses = ["windows/v1", "screen/v1", "timer/v1"]
+
+points = [
+  { kind = "island.banner/v2", id = "notice", title = { zh = "窗口分屏提示", en = "Window snap notices" } },
+]
+
+commands = [
+  { id = "left-half", title = { zh = "移到左半屏", en = "Snap to the left half" }, key = "Ctrl+Alt+Left" },
+  { id = "right-half", title = { zh = "移到右半屏", en = "Snap to the right half" }, key = "Ctrl+Alt+Right" },
+  { id = "top-half", title = { zh = "移到上半屏", en = "Snap to the top half" }, key = "Ctrl+Alt+Up" },
+  { id = "bottom-half", title = { zh = "移到下半屏", en = "Snap to the bottom half" }, key = "Ctrl+Alt+Down" },
+  { id = "top-left", title = { zh = "移到左上角", en = "Snap to the top-left quarter" }, key = "Ctrl+Alt+U" },
+  { id = "top-right", title = { zh = "移到右上角", en = "Snap to the top-right quarter" }, key = "Ctrl+Alt+I" },
+  { id = "bottom-left", title = { zh = "移到左下角", en = "Snap to the bottom-left quarter" }, key = "Ctrl+Alt+J" },
+  { id = "bottom-right", title = { zh = "移到右下角", en = "Snap to the bottom-right quarter" }, key = "Ctrl+Alt+M" },
+  { id = "maximize", title = { zh = "铺满屏幕", en = "Fill the screen" }, key = "Ctrl+Alt+Enter" },
+  { id = "center", title = { zh = "移到屏幕中间", en = "Center on the screen" }, key = "Ctrl+Alt+C" },
+  { id = "next-display", title = { zh = "搬到下一块屏", en = "Move to the next display" }, key = "Ctrl+Alt+Shift+Right" },
+  { id = "previous-display", title = { zh = "搬到上一块屏", en = "Move to the previous display" }, key = "Ctrl+Alt+Shift+Left" },
+]
