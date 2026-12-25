@@ -26,6 +26,7 @@
     "text-actions",
     "timer",
     "todos",
-    "translation"
+    "translation",
+    "world-clock"
   ]
 }
