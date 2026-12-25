@@ -16,6 +16,7 @@ use app_shell_core::{
     },
     place::TuckStyle,
     settings::{IslandSettings, Language, LookSettings},
+    tray::TraySettings,
 };
 use gpui::TestAppContext;
 
@@ -36,6 +37,8 @@ fn all(settings: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
         island: settings,
         look: &LookSettings::default(),
         language: Language::default(),
+        tray: &TraySettings::default(),
+        tray_cards: &[],
         proxy: &Proxy::default(),
         draft: &Draft::default(),
         facts,
@@ -45,7 +48,7 @@ fn all(settings: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
     pages::GROUPS[1]
         .pages
         .iter()
-        .filter(|page| page.id != pages::LOOK)
+        .filter(|page| page.id != pages::LOOK && page.id != pages::TRAY)
         .flat_map(|page| page.sections(&now))
         .flat_map(|section| section.fields)
         .collect()
@@ -289,7 +292,10 @@ fn an_app_is_asked_for_in_the_words_of_the_system() {
         panic!("a list to add to")
     };
     let said = format!("{} {placeholder}", field.help);
-    let (mac, windows) = (["Activity Monitor", "steam_osx"], ["Task Manager", "cs2.exe"]);
+    let (mac, windows) = (
+        ["Activity Monitor", "steam_osx"],
+        ["Task Manager", "cs2.exe"],
+    );
     let (own, other) = if cfg!(target_os = "macos") {
         (mac, windows)
     } else {
@@ -341,13 +347,7 @@ fn the_keys_for_turning_pages_are_drawn_as_the_ones_that_turn_them(cx: &mut Test
         if mac {
             ["⌥", "⌃", "⌃⌥", "⌥⇧", "⌃⇧"]
         } else {
-            [
-                "Alt",
-                "Ctrl",
-                "Ctrl + Alt",
-                "Alt + Shift",
-                "Ctrl + Shift",
-            ]
+            ["Alt", "Ctrl", "Ctrl + Alt", "Alt + Shift", "Ctrl + Shift"]
         }
     );
     for one in &options {
@@ -355,11 +355,34 @@ fn the_keys_for_turning_pages_are_drawn_as_the_ones_that_turn_them(cx: &mut Test
         assert_eq!(pressed_digit(&key, held, false, &one.id), Some(3));
     }
     let named = [
-        "Esc", "Tab", "Enter", "Space", "Backspace", "Delete", "Insert", "Home", "End", "PageUp",
-        "PageDown", "Up", "Down", "Left", "Right", "F6", "K", "3",
+        "Esc",
+        "Tab",
+        "Enter",
+        "Space",
+        "Backspace",
+        "Delete",
+        "Insert",
+        "Home",
+        "End",
+        "PageUp",
+        "PageDown",
+        "Up",
+        "Down",
+        "Left",
+        "Right",
+        "F6",
+        "K",
+        "3",
     ];
     let named = named.map(|key| [format!("Ctrl+{key}"), format!("Control+Shift+{key}")]);
-    let others = [NEXT, PREVIOUS, "Control+Tab", "Cmd+K", "Alt+Shift+Right", "F6"];
+    let others = [
+        NEXT,
+        PREVIOUS,
+        "Control+Tab",
+        "Cmd+K",
+        "Alt+Shift+Right",
+        "F6",
+    ];
     let cleared = ["", "Alt+Tab", "K"];
     let all = named.as_flattened().iter().map(String::as_str);
     for saved in all.chain(others).chain(cleared) {
@@ -382,7 +405,11 @@ fn the_keys_for_turning_pages_are_drawn_as_the_ones_that_turn_them(cx: &mut Test
 fn a_cleared_page_key_shows_what_turns_the_page_now(cx: &mut TestAppContext) {
     let (told, shown, cx) = show_with(cx, facts(), Target::Page("keys"), 980.0);
     let form = shown.read_with(cx, |shown, _| shown.form.clone());
-    for (keys, meant) in [("Ctrl+PageDown", "Ctrl+PageDown"), ("", NEXT), ("Alt+Tab", NEXT)] {
+    for (keys, meant) in [
+        ("Ctrl+PageDown", "Ctrl+PageDown"),
+        ("", NEXT),
+        ("Alt+Tab", NEXT),
+    ] {
         let event = FormEvent::Change {
             key: key("next"),
             value: text(keys),
@@ -401,7 +428,8 @@ fn a_saved_choice_that_is_not_offered_is_still_shown() {
         digits: "Ctrl+Alt+Shift".into(),
         ..IslandSettings::default()
     };
-    let Control::Select { options, value, .. } = field(&settings, "digits").expect("a field").control
+    let Control::Select { options, value, .. } =
+        field(&settings, "digits").expect("a field").control
     else {
         panic!("not a choice")
     };

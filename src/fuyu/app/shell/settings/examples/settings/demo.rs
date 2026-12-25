@@ -5,10 +5,11 @@ use app_kit::{Spec, Theme};
 use app_shell_core::{
     open::apps::{AppAction, AppRule},
     settings::{IslandSettings, Language, LookSettings},
+    tray::TraySettings,
 };
 use app_shell_settings::{
-    Act, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Offer, Place, Proxy, ProxyMode, Source,
-    Tell, Watching,
+    Act, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Offer, Place, Proxy, ProxyMode,
+    Source, Tell, Watching,
 };
 use fuyu_api::{Setting, SettingKind, Words};
 use fuyu_system_desktop::permission;
@@ -295,6 +296,29 @@ impl Source for Demo {
 
     fn set_look(&self, _: &LookSettings) -> Result<Option<PathBuf>, String> {
         Ok(None)
+    }
+
+    fn tray(&self) -> (TraySettings, Option<String>) {
+        let cards = ["music", "agents", "tides", "tea"].map(str::to_owned);
+        let picked = TraySettings {
+            cards: cards.to_vec(),
+            ..TraySettings::default()
+        };
+        (picked, None)
+    }
+
+    fn set_tray(&self, _: &TraySettings) -> Result<Option<PathBuf>, String> {
+        Ok(None)
+    }
+
+    fn tray_cards(&self) -> Vec<Offer> {
+        vec![
+            offer("music", words("正在播放", "Now playing"), words("音乐", "Music")),
+            offer("agents", words("", ""), words("AI 会话", "AI sessions")),
+            offer("tides", words("潮汐", "Tides"), words("赶海", "Shoreline")),
+            offer("tea", words("", ""), words("泡茶", "Tea")),
+            offer("trains", words("下一班车", "Next train"), words("通勤", "Commute")),
+        ]
     }
 
     fn language(&self) -> (Language, Option<String>) {

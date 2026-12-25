@@ -20,19 +20,22 @@ use app_kit::{
     input::{Input, InputSent, InputSpec, SendWhen},
     list::{List, ListEvent, ListSpec},
 };
-use app_shell_core::settings::{IslandSettings, Language, LookSettings};
+use app_shell_core::{
+    settings::{IslandSettings, Language, LookSettings},
+    tray::TraySettings,
+};
 use gpui::{
     AppContext, Context, Entity, FocusHandle, PathPromptOptions, ScrollHandle, SharedString,
     Subscription, Task, Window, actions, point, px,
 };
 
 use crate::{
-    AtLogin, Facts, Source, Watching, Word, commands, deputy, island, language, look,
+    AtLogin, Facts, Offer, Source, Watching, Word, commands, deputy, island, language, look,
     pages::{self, Now, OVERVIEW, PLUGIN_SETTINGS, Page},
     permissions,
     place::Place,
     proxy::{self as proxies, Draft, Proxy},
-    row, spec, startup,
+    row, spec, startup, tray,
 };
 use hits::Hit;
 pub use open::{OpenSettings, open};
@@ -53,6 +56,8 @@ pub struct SettingsWindow {
     island: IslandSettings,
     look: LookSettings,
     language: Language,
+    tray: TraySettings,
+    tray_cards: Vec<Offer>,
     proxy: Proxy,
     draft: Draft,
     facts: Facts,
@@ -120,6 +125,8 @@ impl SettingsWindow {
             island: IslandSettings::default(),
             look: LookSettings::default(),
             language: Language::default(),
+            tray: TraySettings::default(),
+            tray_cards: Vec::new(),
             proxy: Proxy::default(),
             draft: Draft::default(),
             facts: Facts::default(),
@@ -172,16 +179,19 @@ impl SettingsWindow {
         let (known, text) = (self.facts.fonts.clone(), Arc::clone(cx.text_system()));
         self.queue = cx.spawn_in(window, async move |this, cx| {
             before.await;
-            let facts = cx
+            let (facts, tray_cards) = cx
                 .background_spawn(async move {
                     let fonts = match known.is_empty() {
                         true => look::listed(text.all_font_names()),
                         false => known,
                     };
-                    Facts {
-                        fonts,
-                        ..source.facts()
-                    }
+                    (
+                        Facts {
+                            fonts,
+                            ..source.facts()
+                        },
+                        source.tray_cards(),
+                    )
                 })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -190,6 +200,7 @@ impl SettingsWindow {
                     return;
                 }
                 this.facts = facts;
+                this.tray_cards = tray_cards;
                 this.loaded = true;
                 this.read_kept();
                 this.rebuild(window, cx);
@@ -202,12 +213,14 @@ impl SettingsWindow {
         let (island, of_island) = self.source.island();
         let (look, of_look) = self.source.look();
         let (language, of_language) = self.source.language();
+        let (tray, of_tray) = self.source.tray();
         let (proxy, of_proxy) = self.source.proxy();
         self.island = island;
         self.look = look;
         self.language = language;
+        self.tray = tray;
         self.keep_proxy(proxy);
-        let odd: Vec<String> = [of_island, of_look, of_language, of_proxy]
+        let odd: Vec<String> = [of_island, of_look, of_language, of_tray, of_proxy]
             .into_iter()
             .flatten()
             .collect();
@@ -225,6 +238,8 @@ impl SettingsWindow {
             island: &self.island,
             look: &self.look,
             language: self.language,
+            tray: &self.tray,
+            tray_cards: &self.tray_cards,
             proxy: &self.proxy,
             draft: &self.draft,
             facts: &self.facts,
@@ -347,6 +362,12 @@ impl SettingsWindow {
             return look::store(&mut self.look, key, value).then(|| {
                 let settings = self.look.clone();
                 Box::new(move |source: &dyn Source| source.set_look(&settings)) as Write
+            });
+        }
+        if key.starts_with(tray::PREFIX) {
+            return tray::store(&mut self.tray, &self.tray_cards, key, value).then(|| {
+                let settings = self.tray.clone();
+                Box::new(move |source: &dyn Source| source.set_tray(&settings)) as Write
             });
         }
         if key == language::KEY {

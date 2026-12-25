@@ -2,7 +2,10 @@ use std::{path::PathBuf, pin::Pin};
 
 use app_kernel::{Status, Trace};
 use app_kit::{Lang, Opt, icon::IconSource};
-use app_shell_core::settings::{IslandSettings, Language, LookSettings};
+use app_shell_core::{
+    settings::{IslandSettings, Language, LookSettings},
+    tray::TraySettings,
+};
 use fuyu_api::Words;
 use fuyu_system_desktop::permission::State;
 use gpui::SharedString;
@@ -25,6 +28,8 @@ impl Offer {
         let (title, from) = (said(&self.title, lang), said(&self.from, lang));
         if title == from || from.is_empty() {
             title
+        } else if title.is_empty() {
+            from
         } else {
             format!("{from} · {title}").into()
         }
@@ -80,6 +85,12 @@ pub trait Source: Send + Sync + 'static {
     fn look(&self) -> (LookSettings, Option<String>);
 
     fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String>;
+
+    fn tray(&self) -> (TraySettings, Option<String>);
+
+    fn set_tray(&self, settings: &TraySettings) -> Result<Option<PathBuf>, String>;
+
+    fn tray_cards(&self) -> Vec<Offer>;
 
     fn language(&self) -> (Language, Option<String>);
 

@@ -5,7 +5,10 @@ use std::{
 
 use app_kernel::{Kernel, Plugin, Preferences, Status, Why};
 use app_kit::{has_icon, icon::IconSource};
-use app_shell_core::settings::{IslandSettings, Language, LookSettings};
+use app_shell_core::{
+    settings::{IslandSettings, Language, LookSettings},
+    tray::TraySettings,
+};
 use fuyu_api::{Manifest, Point, Words};
 use fuyu_system_desktop::permission::State;
 use serde_json::Value;
@@ -13,8 +16,7 @@ use serde_json::Value;
 use crate::{
     Act, Card, Doing, Facts, Grants, LoginItem, Offer, Source, Store, Tell, Watching,
     commands::{Command, NotFree, not_free},
-    island_keys,
-    permissions,
+    island_keys, permissions,
     place::Place,
     proxy::{Proxy, ProxyPassword},
 };
@@ -22,6 +24,7 @@ use crate::{
 const ISLAND: &str = "island";
 const LOOK: &str = "look";
 const LANGUAGE: &str = "language";
+const TRAY: &str = "tray";
 const PROXY: &str = "proxy";
 const WINDOW: &str = "settings-window";
 const BIGGEST_ICON: u64 = 1 << 20;
@@ -197,6 +200,22 @@ fn commands(kernel: &Kernel, plugins: &[Plugin], refused: &[NotFree]) -> Vec<Com
         .collect()
 }
 
+fn tray_offers(plugins: &[Plugin]) -> Vec<Offer> {
+    let on = plugins
+        .iter()
+        .filter(|plugin| !matches!(plugin.status, Status::Off { .. }));
+    on.filter_map(|plugin| {
+        let manifest = plugin.manifest.as_ref()?;
+        let point = manifest.points.iter().find(|one| one.kind == Point::Tray)?;
+        Some(Offer {
+            key: plugin.id.to_string(),
+            title: point.title.clone(),
+            from: manifest.title.clone(),
+        })
+    })
+    .collect()
+}
+
 impl Source for Desk {
     fn island(&self) -> (IslandSettings, Option<String>) {
         let (kept, trouble) = self.kept.read::<IslandSettings>(ISLAND);
@@ -214,6 +233,22 @@ impl Source for Desk {
 
     fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String> {
         self.kept.replace(LOOK, settings)
+    }
+
+    fn tray(&self) -> (TraySettings, Option<String>) {
+        let (kept, trouble) = self.kept.read::<TraySettings>(TRAY);
+        (kept.cleaned(), trouble)
+    }
+
+    fn set_tray(&self, settings: &TraySettings) -> Result<Option<PathBuf>, String> {
+        self.kept.replace(TRAY, settings)
+    }
+
+    fn tray_cards(&self) -> Vec<Offer> {
+        let Ok(kernel) = self.kernel() else {
+            return Vec::new();
+        };
+        tray_offers(&kernel.plugins())
     }
 
     fn language(&self) -> (Language, Option<String>) {

@@ -2,14 +2,17 @@ use app_kit::{
     Lang,
     form::{Field, FormSpec, Section},
 };
-use app_shell_core::settings::{IslandSettings, Language, LookSettings};
+use app_shell_core::{
+    settings::{IslandSettings, Language, LookSettings},
+    tray::TraySettings,
+};
 use gpui::SharedString;
 
 use crate::{
-    Facts, commands, deputy, island, language, look, permissions,
+    Facts, Offer, commands, deputy, island, language, look, permissions,
     proxy::{self, Draft, Proxy},
     row::{Part, Say, say},
-    spec, startup,
+    spec, startup, tray,
 };
 
 pub const OVERVIEW: &str = "overview";
@@ -18,6 +21,7 @@ pub const PLUGINS: &str = "plugins";
 pub const PLUGIN_SETTINGS: &str = "plugin-settings";
 pub const SHORTCUTS: &str = "shortcuts";
 pub const LOOK: &str = "look";
+pub const TRAY: &str = "tray";
 pub const NETWORK: &str = "network";
 pub const GENERAL: &str = "general";
 pub const PERMISSIONS: &str = "permissions";
@@ -124,6 +128,7 @@ pub const GROUPS: &[Group] = &[
                 ("", ""),
                 island::KEYS,
             ),
+            drawn(TRAY, "panel-bottom", ("托盘", "Tray"), ("", "")),
         ],
     },
     Group {
@@ -195,6 +200,8 @@ pub struct Now<'a> {
     pub island: &'a IslandSettings,
     pub look: &'a LookSettings,
     pub language: Language,
+    pub tray: &'a TraySettings,
+    pub tray_cards: &'a [Offer],
     pub proxy: &'a Proxy,
     pub draft: &'a Draft,
     pub facts: &'a Facts,
@@ -219,6 +226,7 @@ impl Page {
         match self.id {
             CHANGED => changed(now),
             LOOK => look::sections(now.look, &now.facts.fonts, now.lang),
+            TRAY => tray::sections(now.tray, now.tray_cards, now.lang),
             NETWORK => proxy::sections(now.proxy, now.draft, now.facts.proxy_password, now.lang),
             GENERAL => general(now),
             PERMISSIONS => permissions::sections(&now.facts.permissions, now.lang),

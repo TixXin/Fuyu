@@ -4,7 +4,10 @@ use std::{
 };
 
 use app_kernel::Status;
-use app_shell_core::settings::{IslandSettings, Language, LookSettings};
+use app_shell_core::{
+    settings::{IslandSettings, Language, LookSettings},
+    tray::TraySettings,
+};
 use fuyu_api::{SettingKind, Words};
 use serde_json::{Value, json};
 
@@ -15,6 +18,7 @@ use crate::{Act, Card, Command, Doing, Facts, Offer, Place, Proxy, Source, Tell,
 pub enum Said {
     Island(Box<IslandSettings>),
     Look(LookSettings),
+    Tray(TraySettings),
     Proxy(Proxy),
     ProxyPassword(Option<String>),
     AtLogin(bool),
@@ -33,6 +37,8 @@ pub struct Told {
     pub island: Mutex<IslandSettings>,
     pub look: Mutex<LookSettings>,
     pub language: Mutex<Language>,
+    pub tray: Mutex<TraySettings>,
+    pub tray_cards: Mutex<Vec<Offer>>,
     pub proxy: Mutex<Proxy>,
     pub said: Mutex<Vec<Said>>,
     pub refuses: Mutex<bool>,
@@ -136,6 +142,20 @@ impl Source for Told {
         self.note(Said::Look(settings.clone()))?;
         *lock(&self.look) = settings.clone();
         Ok(None)
+    }
+
+    fn tray(&self) -> (TraySettings, Option<String>) {
+        (lock(&self.tray).clone(), None)
+    }
+
+    fn set_tray(&self, settings: &TraySettings) -> Result<Option<PathBuf>, String> {
+        self.note(Said::Tray(settings.clone()))?;
+        *lock(&self.tray) = settings.clone();
+        Ok(None)
+    }
+
+    fn tray_cards(&self) -> Vec<Offer> {
+        lock(&self.tray_cards).clone()
     }
 
     fn language(&self) -> (Language, Option<String>) {

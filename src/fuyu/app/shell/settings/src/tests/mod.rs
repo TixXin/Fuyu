@@ -11,6 +11,7 @@ mod proxy;
 mod source;
 mod spec;
 mod startup;
+mod tray;
 mod window;
 
 use std::{
