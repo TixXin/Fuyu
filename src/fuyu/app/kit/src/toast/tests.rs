@@ -139,3 +139,14 @@ fn a_window_too_small_for_a_word_says_so(cx: &mut TestAppContext) {
         assert!(cx.node(Role::Status, "once more").is_none());
     }
 }
+
+#[gpui::test]
+fn one_taken_away_under_the_mouse_leaves_the_clock_running(cx: &mut TestAppContext) {
+    let (toasts, log, cx) = shown(cx);
+    push(&toasts, "a", cx);
+    cx.update(|_, cx| toasts.update(cx, |toasts, cx| toasts.rest(true, cx)));
+    cx.update(|_, cx| toasts.update(cx, |toasts, cx| toasts.drop_toast(&"a".into(), cx)));
+    push(&toasts, "b", cx);
+    cx.wait(6_100);
+    assert_eq!(log.take(), [ToastEvent::Gone("b".into())]);
+}

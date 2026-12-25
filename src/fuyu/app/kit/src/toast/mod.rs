@@ -121,6 +121,7 @@ impl Toasts {
         self.pass(cx);
         self.up.retain(|up| up.toast.id != *id);
         self.queue.retain(|waiting| waiting.id != *id);
+        self.still &= !self.up.is_empty();
         self.fill(cx);
     }
 
@@ -173,9 +174,6 @@ impl Toasts {
     fn finish(&mut self, id: &SharedString, undo: bool, cx: &mut Context<Self>) {
         self.drop_toast(id, cx);
         cx.emit(if undo { ToastEvent::Undo(id.clone()) } else { ToastEvent::Gone(id.clone()) });
-        if self.up.is_empty() {
-            self.still = false;
-        }
     }
 }
 
