@@ -65,6 +65,15 @@ pub fn identity(place: &Path) -> IoResult<Identity> {
 }
 
 #[cfg(target_os = "macos")]
+pub fn target_identity(place: &Path) -> IoResult<Identity> {
+    let found = std::fs::metadata(place)?;
+    Ok(Identity {
+        volume: found.dev(),
+        file: found.ino(),
+    })
+}
+
+#[cfg(target_os = "macos")]
 pub fn place_of(file: &File) -> IoResult<PathBuf> {
     use std::os::{fd::AsRawFd, unix::ffi::OsStringExt};
     let mut name = vec![0u8; libc::PATH_MAX as usize];
@@ -88,7 +97,10 @@ pub fn place_of(file: &File) -> IoResult<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use std::{sync::mpsc, time::Duration};
+    use std::{
+        sync::{Arc, Mutex, mpsc},
+        time::{Duration, Instant},
+    };
 
     use super::*;
 
@@ -129,18 +141,33 @@ mod tests {
         let mut fds = [0 as libc::c_int; 2];
         assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
         let (read_fd, write_fd) = (fds[0], fds[1]);
-        let (send, recv) = mpsc::channel();
+        let slot = Arc::new(Mutex::new(None::<Thread>));
+        let worker_slot = Arc::clone(&slot);
+        let (ready_tx, ready_rx) = mpsc::channel();
         let worker = std::thread::spawn(move || {
-            let thread = Thread::current().unwrap();
-            send.send(thread).unwrap();
+            *worker_slot.lock().unwrap() = Thread::current();
+            ready_tx.send(()).unwrap();
             let mut byte = 0u8;
             let n = unsafe { libc::read(read_fd, (&mut byte as *mut u8).cast(), 1) };
             let err = std::io::Error::last_os_error();
+            worker_slot.lock().unwrap().take();
             (n, err.raw_os_error())
         });
-        let thread = recv.recv_timeout(Duration::from_secs(2)).unwrap();
-        std::thread::sleep(Duration::from_millis(50));
-        thread.interrupt();
+        ready_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        let began = Instant::now();
+        while began.elapsed() < Duration::from_secs(2) {
+            let guard = slot.lock().unwrap();
+            let Some(thread) = guard.as_ref() else {
+                break;
+            };
+            thread.interrupt();
+            drop(guard);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if slot.lock().unwrap().is_some() {
+            let byte = 0u8;
+            unsafe { libc::write(write_fd, (&byte as *const u8).cast(), 1) };
+        }
         let (n, errno) = worker.join().unwrap();
         unsafe {
             libc::close(read_fd);

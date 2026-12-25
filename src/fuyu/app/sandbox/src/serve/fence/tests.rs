@@ -180,4 +180,26 @@ fn symlinks_and_case_variants_cannot_escape_or_change_own_folder() {
             assert_eq!(fence.pass(parent, Wish::Change), Err(ACCES));
         }
     }
+    let direct = ground.at("direct_alias");
+    link(&direct, &ground.data);
+    for path in ["out", "out/x", "out/new"] {
+        assert_eq!(fence.pass(&direct.join(path), Wish::Follow), Err(ACCES), "{path}");
+    }
+    assert!(fence.pass(&direct, Wish::Change).is_ok());
+    link(&ground.data.join("inner/out"), &ground.at("other"));
+    let into = ground.at("alias of inner");
+    link(&into, &ground.data.join("inner"));
+    for wish in ALL {
+        assert_eq!(fence.pass(&into.join("out/x"), wish), Err(ACCES), "{wish:?}");
+        assert!(fence.pass(&into.join("new"), wish).is_ok(), "{wish:?}");
+    }
+    assert!(fence.pass(&into, Wish::Change).is_ok());
+    let aliased_fence = Fence::new(&direct);
+    let direct_upper = PathBuf::from(direct.to_string_lossy().to_uppercase());
+    if direct_upper.exists() {
+        for path in ["out", "out/x", "out/new"] {
+            assert_eq!(aliased_fence.pass(&direct_upper.join(path), Wish::Follow), Err(ACCES), "{path}");
+        }
+        assert_eq!(aliased_fence.pass(&direct_upper, Wish::Change), Err(ACCES));
+    }
 }
