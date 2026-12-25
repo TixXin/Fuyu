@@ -66,8 +66,8 @@ pub struct Card {
 }
 
 impl Card {
-    pub fn read(asked: Asked) -> Option<Card> {
-        let body = Body::read(&asked.body)?;
+    pub fn read(asked: Asked, parse: fn(&str) -> Option<Body>) -> Option<Card> {
+        let body = parse(&asked.body)?;
         if body.session_id.is_empty() || body.tool_name.is_empty() {
             return None;
         }

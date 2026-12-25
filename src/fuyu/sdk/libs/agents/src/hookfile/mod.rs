@@ -3,6 +3,8 @@
 
 mod files;
 mod json;
+#[cfg(test)]
+mod tests;
 
 pub use files::{check, install, uninstall};
 
@@ -46,6 +48,7 @@ impl Plan {
 
     fn relayed(&self, hook: &Value) -> bool {
         spoken(hook).any(|command| {
+            let command = command.replace('\\', "/");
             command.contains("/bin/fuyu")
                 && self.channels.iter().any(|channel| command.contains(&format!(" relay {channel} {}", self.agent)))
         })

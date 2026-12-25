@@ -20,7 +20,7 @@ use crate::{
 const DELAY_MS: u32 = 500;
 const CARDS: usize = 3;
 const SUMMARY: usize = 80;
-const STALE_MS: u64 = 30 * 60_000;
+pub const STALE_MS: u64 = 30 * 60_000;
 const ALLOW_KEYS: &str = "Ctrl+Alt+Y";
 const DENY_KEYS: &str = "Ctrl+Alt+N";
 const BACK_KEYS: &str = "Ctrl+Alt+E";
@@ -47,11 +47,18 @@ pub fn working<H: Harness>(desk: &Desk<H>, now: u64) -> usize {
         .count()
 }
 
+fn waiting<H: Harness>(desk: &Desk<H>, now: u64) -> bool {
+    let recent = |one: &Session| now.saturating_sub(one.updated_ms) < STALE_MS;
+    !H::APPROVES && desk.sessions.iter().any(|one| !one.ended && !one.stale && one.status == Status::Waiting && recent(one))
+}
+
 pub fn trail<H: Harness>(desk: &Desk<H>, env: &Env) -> Option<Trail> {
     let working = working(desk, env.now_ms());
     let (text, tone, level) = if let Some(card) = desk.cards.first() {
         let words = if matches!(card.kind, Kind::Question(_)) { "trail.waiting" } else { "trail.confirm" };
         (env.t(words).to_owned(), Tone::Warn, Level::Urgent)
+    } else if waiting(desk, env.now_ms()) {
+        (env.t("trail.waiting").to_owned(), Tone::Warn, Level::Urgent)
     } else if working > 0 {
         (env.tf("trail.working", &[("count", &working)]), Tone::Accent, Level::Active)
     } else {

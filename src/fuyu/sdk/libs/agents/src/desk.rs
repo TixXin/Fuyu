@@ -4,8 +4,8 @@ use fuyu_plugin::{
     api::Caller,
     view::{Banner, Level, Tone, Trail},
 };
-use fuyu_system_base::timer::{Due, TimerV1};
-use fuyu_system_data::fs::FsV1;
+use fuyu_system_base::timer::{Due, TimerV1, Wait};
+use fuyu_system_data::fs::{FsV1, Watch as Follow};
 use fuyu_system_relay::{Asked, Gone, Listen, RelayV1, Reply, Respond, Told, code};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -20,12 +20,14 @@ use crate::{
     hook::{Body, first_line, folder_name},
     host,
     jumps::Said,
+    scan::{self, Scanned, Stamp, WINDOW_MS},
     seen,
     sessions::{self, Happened},
     upkeep, view,
 };
 
 const NOTICE_MS: u64 = 6_000;
+const SETTLE_MS: u64 = 2_000;
 const SLOTS: [&str; 2] = ["approval", "approval-next"];
 
 /// Where the configuration file and the relay program are.
@@ -46,6 +48,19 @@ pub struct Desk<H> {
     pub(crate) heard: bool,
     pub(crate) replies: BTreeMap<String, String>,
     pub(crate) unseen: BTreeSet<String>,
+    cleared: BTreeMap<String, u64>,
+    #[serde(skip)]
+    stamps: BTreeMap<String, Vec<Stamp>>,
+    #[serde(skip)]
+    followed: Option<(Watch, String)>,
+    #[serde(skip)]
+    scanning: bool,
+    #[serde(skip)]
+    scan_again: bool,
+    #[serde(skip)]
+    scan_soon: bool,
+    #[serde(skip)]
+    scan_folder: String,
     #[serde(skip)]
     pub(crate) cards: Vec<Card>,
     #[serde(skip)]
@@ -131,6 +146,9 @@ pub enum Act {
     SaidGone,
     Front(Option<u64>),
     Looked { front: Option<String>, notice: Option<(String, Happened)> },
+    Changed,
+    Scan,
+    Scanned(Scanned),
 }
 
 impl<H: Harness> Plugin for Desk<H> {
@@ -167,6 +185,7 @@ impl<H: Harness> Plugin for Desk<H> {
 
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {
         self.check(cx);
+        self.scan(cx);
         self.show(cx);
     }
 
@@ -179,6 +198,7 @@ impl<H: Harness> Plugin for Desk<H> {
     fn visible(&mut self, _surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
         if visible {
             self.check(cx);
+            self.scan(cx);
             let relay = cx.service::<RelayV1>();
             cx.run(
                 async move { relay.listen(Caller::default(), hooks_wanted::<H>()).await },
@@ -201,6 +221,7 @@ impl<H: Harness> Plugin for Desk<H> {
                 self.home = home;
                 self.place = place;
                 self.check(cx);
+                self.scan(cx);
             }
             Act::Placed(Err(trouble)) | Act::Trouble(trouble) => self.trouble = trouble,
             Act::Taken => self.taken = true,
@@ -256,7 +277,7 @@ impl<H: Harness> Plugin for Desk<H> {
                     card.feedback = feedback;
                 }
             }
-            Act::Clear => self.sessions.retain(|one| !one.ended),
+            Act::Clear => self.clear(cx),
             Act::Linked { id, link } => {
                 self.looking.remove(&id);
                 if !link.is_empty()
@@ -276,6 +297,12 @@ impl<H: Harness> Plugin for Desk<H> {
             Act::SaidGone => self.said = None,
             Act::Front(window) => self.front_changed(window, cx),
             Act::Looked { front, notice } => self.looked(front, notice, cx),
+            Act::Changed => self.changed(cx),
+            Act::Scan => {
+                self.scan_soon = false;
+                self.scan(cx);
+            }
+            Act::Scanned(scanned) => self.scanned(scanned, cx),
         }
         self.show(cx);
     }
@@ -302,6 +329,68 @@ impl<H: Harness> Desk<H> {
             },
             |found| Act::Placed(found.map_err(|failure| failure.to_string())),
         );
+    }
+
+    fn scan(&mut self, cx: &mut Cx<Act>) {
+        if H::RECORDS.is_empty() || self.home.is_empty() {
+            return;
+        }
+        if self.scanning {
+            self.scan_again = true;
+            return;
+        }
+        self.scanning = true;
+        let configured: String = cx.setting("configDir");
+        let folder = H::folder(&configured, &self.config_env, &self.home);
+        if folder != self.scan_folder {
+            self.stamps.clear();
+            self.scan_folder.clone_from(&folder);
+        }
+        let since = cx.now_ms().saturating_sub(WINDOW_MS);
+        let (fs, timer) = (cx.service::<FsV1>(), cx.service::<TimerV1>());
+        cx.run(scan::scan::<H>(fs, timer, folder, since, self.stamps.clone()), Act::Scanned);
+    }
+
+    fn scanned(&mut self, scanned: Scanned, cx: &mut Cx<Act>) {
+        self.scanning = false;
+        self.follow(scanned.present.then(|| format!("{}/{}", scanned.folder, H::RECORDS)), cx);
+        self.stamps = scanned.stamps;
+        let now = cx.now_ms();
+        scan::merge(&mut self.sessions, &mut self.replies, &self.cleared, scanned.found, now);
+        if std::mem::take(&mut self.scan_again) {
+            self.scan(cx);
+        }
+    }
+
+    fn follow(&mut self, path: Option<String>, cx: &mut Cx<Act>) {
+        if self.followed.as_ref().map(|(_, followed)| followed) == path.as_ref() {
+            return;
+        }
+        if let Some((watch, _)) = self.followed.take() {
+            cx.unwatch(watch);
+        }
+        if let Some(path) = path {
+            let follow = Follow { path: path.clone(), recursive: true };
+            self.followed = Some((cx.watch(FsV1::changed(), follow, |_| Act::Changed), path));
+        }
+    }
+
+    fn changed(&mut self, cx: &mut Cx<Act>) {
+        if std::mem::replace(&mut self.scan_soon, true) {
+            return;
+        }
+        let timer = cx.service::<TimerV1>();
+        cx.run(async move { timer.wait(Caller::default(), Wait { millis: SETTLE_MS }).await.is_ok() }, |_| Act::Scan);
+    }
+
+    fn clear(&mut self, cx: &mut Cx<Act>) {
+        if !H::RECORDS.is_empty() {
+            let now = cx.now_ms();
+            self.cleared.retain(|_, at| now.saturating_sub(*at) < WINDOW_MS);
+            let ended = self.sessions.iter().filter(|one| one.ended);
+            self.cleared.extend(ended.map(|one| (one.id.clone(), now)));
+        }
+        self.sessions.retain(|one| !one.ended);
     }
 
     fn check(&mut self, cx: &mut Cx<Act>) {
@@ -339,7 +428,7 @@ impl<H: Harness> Desk<H> {
         if self.card(&asked.id).is_some() {
             return;
         }
-        let Some(mut card) = Card::read(asked.clone()) else {
+        let Some(mut card) = Card::read(asked.clone(), H::body) else {
             self.respond(asked.id, asked.digest, Reply::HandBack, cx);
             return;
         };
@@ -380,8 +469,9 @@ impl<H: Harness> Desk<H> {
         {
             self.config_env.clone_from(folder);
             self.check(cx);
+            self.scan(cx);
         }
-        let Some(body) = Body::read(&told.body) else { return };
+        let Some(body) = H::body(&told.body) else { return };
         let now = cx.now_ms();
         self.heard = true;
         if H::REWRITES_CONFIG && body.hook_event_name == "SessionStart" {

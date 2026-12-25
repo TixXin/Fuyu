@@ -20,6 +20,8 @@ pub struct Body {
     pub background_tasks: Option<Vec<Value>>,
     pub session_crons: Vec<Value>,
     pub last_assistant_message: String,
+    /// The name the agent gives the conversation; a [`Harness::body`](crate::Harness::body) fills it.
+    pub given_title: String,
 }
 
 impl Body {

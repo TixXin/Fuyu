@@ -4,7 +4,11 @@ use fuyu_plugin::{Movable, Texts};
 use fuyu_system_data::fs::Fs;
 use fuyu_system_relay::Relay;
 
-use crate::files::Found;
+use crate::{
+    files::Found,
+    hook::Body,
+    scan::{Chat, Recorded},
+};
 
 /// What differs from one agent to the next. [`Desk`](crate::Desk) does the rest.
 pub trait Harness: Default + 'static {
@@ -26,6 +30,35 @@ pub trait Harness: Default + 'static {
     const REWRITES_CONFIG: bool = false;
     /// Its desktop app has a link to a conversation: [`Harness::link`] is asked for it.
     const LINKS: bool = false;
+    /// Its permission requests are answered on a card. Without it the page and the strip only say
+    /// that a session waits.
+    const APPROVES: bool = true;
+    /// The folder under [`Harness::folder`] that holds what it records of its conversations; empty
+    /// reads none.
+    const RECORDS: &'static str = "";
+
+    /// What one hook call said, in the names Claude Code uses.
+    fn body(text: &str) -> Option<Body> {
+        Body::read(text)
+    }
+
+    /// The configuration folder, from the chosen one, the environment's and the home.
+    fn folder(configured: &str, from_env: &str, home: &str) -> String {
+        let _ = (configured, from_env, home);
+        String::new()
+    }
+
+    /// The conversations kept under the configuration folder.
+    fn chats(fs: Arc<dyn Fs>, folder: String) -> impl Future<Output = Vec<Chat>> + Movable + 'static {
+        drop((fs, folder));
+        std::future::ready(Vec::new())
+    }
+
+    /// What one of them says now.
+    fn record(fs: Arc<dyn Fs>, chat: Chat) -> impl Future<Output = Option<Recorded>> + Movable + 'static {
+        drop((fs, chat));
+        std::future::ready(None)
+    }
 
     /// The address that opens this conversation in the agent's desktop app, looked for in what
     /// the app wrote since `since_ms`; empty when it is not one of the app's.

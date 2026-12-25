@@ -4,9 +4,9 @@ use serde::{Deserialize, Serialize};
 use crate::hook::{Body, first_line, one_line, tool_text, typed};
 
 const KEPT: usize = 50;
-const TITLE: usize = 60;
-const DETAIL: usize = 100;
-const PROMPT: usize = 200;
+pub const TITLE: usize = 60;
+pub const DETAIL: usize = 100;
+pub const PROMPT: usize = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Happened {
@@ -33,7 +33,16 @@ pub fn apply(sessions: &mut Vec<Session>, body: &Body, now: u64, late_results: b
     }
     let subagent = body.agent_id.is_some();
     let event = body.hook_event_name.as_str();
-    let late = matches!(event, "SessionEnd" | "Interrupt" | "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" | "SubagentStop");
+    let late = matches!(
+        event,
+        "SessionEnd"
+            | "Interrupt"
+            | "PermissionResult"
+            | "PostToolUse"
+            | "PostToolUseFailure"
+            | "PermissionDenied"
+            | "SubagentStop"
+    );
     if late && !sessions.iter().any(|one| one.id == body.session_id) {
         return Happened::Nothing;
     }
@@ -44,6 +53,9 @@ pub fn apply(sessions: &mut Vec<Session>, body: &Body, now: u64, late_results: b
     }
     if !body.cwd.is_empty() && (session.folder.is_empty() || !subagent) {
         session.folder.clone_from(&body.cwd);
+    }
+    if !body.given_title.trim().is_empty() {
+        session.title = first_line(&body.given_title, TITLE);
     }
     let detail = || {
         let text = tool_text(&body.tool_name, &body.tool_input);
@@ -80,6 +92,18 @@ pub fn apply(sessions: &mut Vec<Session>, body: &Body, now: u64, late_results: b
         "PreToolUse" => {
             session.status = Status::Working;
             session.detail = detail();
+            Happened::Nothing
+        }
+        "PermissionRequest" => {
+            let before = session.status;
+            session.status = Status::Waiting;
+            session.detail = detail();
+            if before == Status::Waiting { Happened::Nothing } else { Happened::Waiting }
+        }
+        "PermissionResult" => {
+            if session.status == Status::Waiting {
+                session.status = Status::Working;
+            }
             Happened::Nothing
         }
         "PostToolUse" if late_results && matches!(session.status, Status::Idle | Status::Done | Status::Failed) => Happened::Nothing,
@@ -123,7 +147,7 @@ pub fn set(sessions: &mut Vec<Session>, id: &str, status: Status, now: u64) {
     session.updated_ms = now;
 }
 
-fn trim(sessions: &mut Vec<Session>) {
+pub fn trim(sessions: &mut Vec<Session>) {
     while sessions.len() > KEPT {
         let oldest = sessions.iter().enumerate().min_by_key(|(_, one)| (!one.ended, one.updated_ms)).map(|(at, _)| at);
         let Some(at) = oldest else { return };

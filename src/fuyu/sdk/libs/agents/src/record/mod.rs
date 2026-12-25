@@ -1,7 +1,7 @@
 mod claude;
 mod codex;
 mod text;
-mod time;
+pub(crate) mod time;
 
 #[cfg(test)]
 mod tests;
