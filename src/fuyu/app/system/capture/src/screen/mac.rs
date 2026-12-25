@@ -1,6 +1,6 @@
 use std::{
     ffi::{CStr, c_char, c_void},
-    sync::{OnceLock, mpsc},
+    sync::{Mutex, OnceLock, PoisonError, mpsc},
     time::Duration,
 };
 
@@ -25,6 +25,8 @@ pub(crate) struct CGRect {
 }
 
 type Id = *mut c_void;
+
+static LAST_TOLD: Mutex<Vec<Display>> = Mutex::new(Vec::new());
 
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
@@ -365,9 +367,24 @@ fn collect_displays(facts: Option<&NsScreens>) -> Vec<Display> {
         .collect()
 }
 
+fn settle(mut found: Vec<Display>, told: bool, last: &Mutex<Vec<Display>>) -> Vec<Display> {
+    let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+    if told {
+        last.clone_from(&found);
+        return found;
+    }
+    for display in &mut found {
+        let same = |old: &&Display| old.id == display.id && old.bounds == display.bounds;
+        if let Some(old) = last.iter().find(same) {
+            display.work_area = old.work_area;
+        }
+    }
+    found
+}
+
 pub fn displays() -> Vec<Display> {
     let facts = ns_screens();
-    collect_displays(facts.as_ref())
+    settle(collect_displays(facts.as_ref()), facts.is_some(), &LAST_TOLD)
 }
 
 pub(crate) fn display_geometries() -> Vec<Display> {
@@ -493,7 +510,7 @@ impl Monitors for System {
             let Some(facts) = ns_screens() else {
                 return Some(DISPLAYS_POLL);
             };
-            let now = collect_displays(Some(&facts));
+            let now = settle(collect_displays(Some(&facts)), true, &LAST_TOLD);
             if now != last {
                 last = now;
                 changed();

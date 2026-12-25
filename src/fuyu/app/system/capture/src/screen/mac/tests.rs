@@ -270,3 +270,35 @@ fn the_built_in_display_brightness_can_be_set_and_restored() {
     system.set_brightness(target).unwrap();
     system.set_brightness(before.level).unwrap();
 }
+
+#[test]
+fn a_busy_main_thread_does_not_give_the_menu_bar_and_dock_back_to_the_work_area() {
+    let display = |id: &str, bounds: Rect, work_area: Rect| Display {
+        id: id.into(),
+        bounds,
+        work_area,
+        scale: 2.0,
+        primary: id == "1",
+    };
+    let whole = rect(0, 0, 1440, 900);
+    let free = rect(0, 25, 1440, 805);
+    let beside = rect(1440, 0, 1920, 1080);
+    let last = Mutex::new(Vec::new());
+
+    let never_told = vec![display("1", whole, whole)];
+    assert_eq!(settle(never_told.clone(), false, &last), never_told);
+
+    let told = vec![display("1", whole, free)];
+    assert_eq!(settle(told.clone(), true, &last), told);
+    let late = vec![display("1", whole, whole), display("2", beside, beside)];
+    assert_eq!(
+        settle(late, false, &last),
+        [display("1", whole, free), display("2", beside, beside)]
+    );
+
+    let resized = vec![display("1", beside, beside)];
+    assert_eq!(settle(resized.clone(), false, &last), resized);
+    let hidden_dock = vec![display("1", whole, rect(0, 25, 1440, 875))];
+    assert_eq!(settle(hidden_dock.clone(), true, &last), hidden_dock);
+    assert_eq!(settle(never_told, false, &last), hidden_dock);
+}
