@@ -96,7 +96,8 @@ fn own(caller: &Caller) -> String {
 }
 
 fn full(caller: &Caller, path: &str) -> String {
-    let path = path.trim_end_matches('/');
+    let whole = path.strip_prefix("disk:").filter(|rest| rest.starts_with('/'));
+    let path = whole.unwrap_or(path).trim_end_matches('/');
     if path == "." {
         return own(caller);
     }

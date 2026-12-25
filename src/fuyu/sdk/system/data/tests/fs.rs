@@ -138,3 +138,20 @@ fn the_fake_has_disks_that_do_not_answer() {
     let told: Vec<_> = seen.iter().map(|one| (one.state, one.kind, one.remote)).collect();
     assert_eq!(told, [(State::Unreachable, None, true), (State::Unreachable, None, false)]);
 }
+
+#[test]
+fn a_full_path_is_the_same_file_with_disk_before_it() {
+    let fs = FakeFs::default();
+    fs.put("/Users/me/a.txt", "hi");
+    let read = |path: &str| {
+        let (path, offset) = (path.into(), 0);
+        let ask = Read { path, offset, length: None, blob: false };
+        now(fs.read(me(), ask)).is_ok()
+    };
+    assert!(read("/Users/me/a.txt") && read("disk:/Users/me/a.txt"));
+    assert!(!read("disk:a.txt"));
+    let content = Content::Text("new".into());
+    let path = "disk:/Users/me/b.txt".into();
+    now(fs.write(me(), Put { path, content })).unwrap();
+    assert_eq!(fs.file("/Users/me/b.txt"), Some(b"new".to_vec()));
+}
