@@ -1,5 +1,6 @@
 use gpui::{AnimationExt, App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div};
 
+pub use crate::shortcut::Keys;
 use crate::{control::{Lettered, even_digits}, theme::{Paint, Radius, Size, Theme, Tone, best_on, unit}};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -23,42 +24,7 @@ pub fn count_text(count: u32) -> SharedString {
 }
 
 pub fn key_text(keys: &str) -> Vec<SharedString> {
-    keys.split('+').map(str::trim).filter(|key| !key.is_empty()).map(one_key).collect()
-}
-
-fn one_key(key: &str) -> SharedString {
-    let lower = key.to_ascii_lowercase();
-    #[cfg(target_os = "macos")]
-    let shown = match lower.as_str() {
-        "mod" | "ctrl" | "cmd" | "meta" | "win" => Some("⌘"),
-        "control" => Some("⌃"),
-        "alt" | "option" => Some("⌥"),
-        "shift" => Some("⇧"),
-        "enter" | "return" => Some("↩"),
-        "backspace" => Some("⌫"),
-        _ => None,
-    };
-    #[cfg(not(target_os = "macos"))]
-    let shown = match lower.as_str() {
-        "mod" | "ctrl" | "control" | "cmd" => Some("Ctrl"),
-        "meta" | "win" => Some("Win"),
-        "alt" | "option" => Some("Alt"),
-        "shift" => Some("Shift"),
-        "enter" | "return" => Some("Enter"),
-        "backspace" => Some("Backspace"),
-        _ => None,
-    };
-    let shown = shown.or(match lower.as_str() {
-        "escape" | "esc" => Some("Esc"),
-        "space" => Some("Space"),
-        "tab" => Some("Tab"),
-        "up" => Some("↑"),
-        "down" => Some("↓"),
-        "left" => Some("←"),
-        "right" => Some("→"),
-        _ => None,
-    });
-    shown.map_or_else(|| if key.chars().count() == 1 { key.to_uppercase().into() } else { key.to_owned().into() }, SharedString::from)
+    Keys::in_window(keys).caps()
 }
 
 impl Badge {

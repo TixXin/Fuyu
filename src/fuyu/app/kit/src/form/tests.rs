@@ -212,6 +212,27 @@ fn only_real_shortcuts_are_caught() {
     assert_eq!([press("escape"), press("tab"), press("backspace")], [Caught::Leave, Caught::Leave, Caught::Clear]);
 }
 
+#[test]
+fn a_recorded_shortcut_is_drawn_as_it_was_pressed() {
+    use catch::{Caught, caught, drawn, naming};
+    let recorded = |keys: &'static str| match caught(&gpui::Keystroke::parse(keys).expect("keys")) {
+        Caught::Keys(keys) => drawn(&keys),
+        other => panic!("{keys} is {other:?}"),
+    };
+    #[cfg(target_os = "macos")]
+    {
+        assert_eq!([recorded("ctrl-alt-y"), recorded("shift-cmd-v"), recorded("ctrl-tab")], ["⌃⌥Y", "⇧⌘V", "⌃Tab"]);
+        assert_eq!([drawn("Ctrl+Shift+W"), drawn("Ctrl+Tab"), drawn("Alt+J")], ["⌃⇧W", "⌃Tab", "⌥J"]);
+        assert_eq!(naming("Ctrl or Alt"), "⌃ or ⌥");
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        assert_eq!([recorded("ctrl-alt-y"), recorded("shift-win-v"), recorded("ctrl-tab")], ["Ctrl+Alt+Y", "Shift+Win+V", "Ctrl+Tab"]);
+        assert_eq!([drawn("Ctrl+Shift+W"), drawn("Alt+J")], ["Ctrl+Shift+W", "Alt+J"]);
+        assert_eq!(naming("Ctrl or Alt"), "Ctrl or Alt");
+    }
+}
+
 #[gpui::test]
 fn a_shortcut_is_set_by_pressing_it(cx: &mut TestAppContext) {
     let (_, log, heard, cx) = keyed(cx);

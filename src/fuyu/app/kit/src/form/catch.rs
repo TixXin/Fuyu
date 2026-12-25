@@ -1,6 +1,6 @@
 use gpui::{AnyElement, Context, FocusHandle, InteractiveElement, IntoElement, Keystroke, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder};
 
-use crate::{badge::{Badge, BadgeKind}, button::{Button, ButtonStyle}, control::{Edged, FADED, Ring}, shortcut, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind, Keys}, button::{Button, ButtonStyle}, control::{Edged, FADED, Ring}, shortcut, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 use super::{Control, Field, Form, FormListening, Value};
 
@@ -79,6 +79,14 @@ pub(super) fn caught(pressed: &Keystroke) -> Caught {
     Caught::Keys(keys.join("+"))
 }
 
+pub(super) fn drawn(value: &str) -> SharedString {
+    Keys::system_wide(value).shown()
+}
+
+pub(super) fn naming(words: &str) -> SharedString {
+    ["Ctrl", "Alt"].into_iter().fold(words.to_owned(), |words, key| words.replace(key, &drawn(key))).into()
+}
+
 impl Form {
     fn listen(&mut self, key: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         self.unlisten(window, cx);
@@ -133,7 +141,7 @@ impl Form {
     pub(super) fn trouble(&self, field: &Field, theme: &Theme) -> SharedString {
         let mine = self.listening.as_ref().filter(|listening| listening.key == field.key);
         match (mine, &field.control) {
-            (Some(listening), _) => listening.trouble.map(|word| word.shared(theme.lang)).unwrap_or_default(),
+            (Some(listening), _) => listening.trouble.map(|word| naming(word.text(theme.lang))).unwrap_or_default(),
             (None, Control::Shortcut { trouble, .. }) => trouble.clone(),
             _ => SharedString::default(),
         }
@@ -171,7 +179,7 @@ impl Form {
             .bg(colors.sunken)
             .ring(theme)
             .edged(if on { colors.edge_on } else { colors.edge })
-            .map(|made| if on || value.is_empty() { made.text_color(if on { colors.accent } else { colors.dim }).child(words) } else { made.child(Badge::new(BadgeKind::Key(value.clone())).paint(Tone::Dim)) })
+            .map(|made| if on || value.is_empty() { made.text_color(if on { colors.accent } else { colors.dim }).child(words) } else { made.child(Badge::new(BadgeKind::Key(drawn(value))).paint(Tone::Dim)) })
             .when(off, |made| made.opacity(FADED))
             .when_some(focus, |made, focus| made.track_focus(&focus))
             .when(!off && !on, |made| {

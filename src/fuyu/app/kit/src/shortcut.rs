@@ -80,28 +80,198 @@ pub(crate) fn lifted(window: &Window, cx: &App) {
     within(window, cx, |room| room.held = None);
 }
 
-pub(crate) fn read(keys: &str) -> Option<Keystroke> {
-    let mut modifiers = Modifiers::default();
-    let mut key = None;
-    for part in keys.split('+').map(|part| part.trim().to_ascii_lowercase()).filter(|part| !part.is_empty()) {
-        match part.as_str() {
-            "mod" | "ctrl" | "cmd" if cfg!(target_os = "macos") => modifiers.platform = true,
-            "mod" | "ctrl" | "cmd" | "control" => modifiers.control = true,
-            "meta" | "win" => modifiers.platform = true,
-            "alt" | "option" => modifiers.alt = true,
-            "shift" => modifiers.shift = true,
-            _ if key.is_some() => return None,
-            _ => {
-                key = Some(match part.as_str() {
-                    "return" => "enter".to_owned(),
-                    "esc" => "escape".to_owned(),
-                    "del" => "delete".to_owned(),
-                    _ => part,
-                });
-            }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Held {
+    Control,
+    Alt,
+    Shift,
+    Command,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    Window,
+    System,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Part {
+    Held(Held),
+    Key(String),
+}
+
+#[derive(Clone, Debug)]
+pub struct Keys(Vec<Part>);
+
+type Named = (&'static str, &'static str, &'static str, &'static [&'static str]);
+
+const NAMED: [Named; 17] = [
+    ("escape", "Esc", "Esc", &["esc"]),
+    ("tab", "Tab", "Tab", &[]),
+    ("enter", "Enter", "↩", &["return"]),
+    ("space", "Space", "Space", &[]),
+    ("backspace", "Backspace", "⌫", &[]),
+    ("delete", "Delete", "⌦", &["del"]),
+    ("insert", "Insert", "Insert", &["ins"]),
+    ("home", "Home", "Home", &[]),
+    ("end", "End", "End", &[]),
+    ("pageup", "PageUp", "PageUp", &["page up"]),
+    ("pagedown", "PageDown", "PageDown", &["page down"]),
+    ("up", "↑", "↑", &["arrowup"]),
+    ("down", "↓", "↓", &["arrowdown"]),
+    ("left", "←", "←", &["arrowleft"]),
+    ("right", "→", "→", &["arrowright"]),
+    ("printscreen", "PrintScreen", "PrintScreen", &["print screen", "prtsc", "prtscr", "snapshot"]),
+    ("pause", "Pause", "Pause", &["pausebreak"]),
+];
+
+const MAC: bool = cfg!(target_os = "macos");
+
+impl Held {
+    const ALL: [Self; 4] = [Self::Control, Self::Alt, Self::Shift, Self::Command];
+
+    fn read(word: &str, reach: Reach) -> Option<Self> {
+        Some(match (reach, word) {
+            (_, "control") => Self::Control,
+            (_, "alt" | "option") => Self::Alt,
+            (_, "shift") => Self::Shift,
+            (_, "win" | "meta") => Self::Command,
+            (Reach::Window, "mod" | "ctrl" | "cmd") if MAC => Self::Command,
+            (Reach::Window, "mod" | "ctrl" | "cmd") | (Reach::System, "ctrl") => Self::Control,
+            (Reach::System, "windows" | "cmd" | "command" | "super") => Self::Command,
+            _ => return None,
+        })
+    }
+
+    fn sign(self) -> char {
+        match self {
+            Self::Control => '⌃',
+            Self::Alt => '⌥',
+            Self::Shift => '⇧',
+            Self::Command => '⌘',
         }
     }
-    Some(Keystroke { modifiers, key: key?, ..Keystroke::default() })
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Control => "Ctrl",
+            Self::Alt => "Alt",
+            Self::Shift => "Shift",
+            Self::Command => "Win",
+        }
+    }
+}
+
+fn named(key: &str) -> Option<&'static Named> {
+    let lower = key.to_lowercase();
+    NAMED.iter().find(|(name, usual, mac, others)| *name == lower || *usual == key || MAC && *mac == key || others.contains(&lower.as_str()))
+}
+
+fn cap(key: &str) -> String {
+    let is_function = key.strip_prefix(['f', 'F']).is_some_and(|number| !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit()));
+    match named(key) {
+        Some((_, usual, mac, _)) => if MAC { *mac } else { *usual }.to_owned(),
+        None if is_function || key.chars().count() == 1 => key.to_uppercase(),
+        None => key.to_owned(),
+    }
+}
+
+fn signs(mut word: &str) -> (Vec<Part>, &str) {
+    let mut held = Vec::new();
+    while let Some(one) = Held::ALL.into_iter().find(|one| MAC && word.starts_with(one.sign())) {
+        held.push(Part::Held(one));
+        word = &word[one.sign().len_utf8()..];
+    }
+    (held, word)
+}
+
+impl Keys {
+    fn parse(keys: &str, reach: Reach) -> Self {
+        let mut parts = Vec::new();
+        for word in keys.split('+').map(str::trim) {
+            let (held, word) = if reach == Reach::Window { signs(word) } else { (Vec::new(), word) };
+            parts.extend(held);
+            if !word.is_empty() {
+                parts.push(Held::read(&word.to_ascii_lowercase(), reach).map_or_else(|| Part::Key(word.to_owned()), Part::Held));
+            }
+        }
+        Self(parts)
+    }
+
+    pub fn in_window(keys: &str) -> Self {
+        Self::parse(keys, Reach::Window)
+    }
+
+    pub fn system_wide(keys: &str) -> Self {
+        Self::parse(keys, Reach::System)
+    }
+
+    fn held(&self) -> Vec<Held> {
+        Held::ALL.into_iter().filter(|one| self.0.contains(&Part::Held(*one))).collect()
+    }
+
+    fn pressed(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().filter_map(|part| if let Part::Key(key) = part { Some(key.as_str()) } else { None })
+    }
+
+    pub fn caps(&self) -> Vec<SharedString> {
+        if MAC {
+            let held = self.held().into_iter().map(|one| one.sign().to_string());
+            return held.chain(self.pressed().map(cap)).map(SharedString::from).collect();
+        }
+        let shown = |part: &Part| match part {
+            Part::Held(one) => one.name().to_owned(),
+            Part::Key(key) => cap(key),
+        };
+        self.0.iter().map(shown).map(SharedString::from).collect()
+    }
+
+    pub fn shown(&self) -> SharedString {
+        if MAC {
+            let held: String = self.held().into_iter().map(Held::sign).collect();
+            return format!("{held}{}", self.pressed().map(cap).collect::<Vec<_>>().join("+")).into();
+        }
+        let word = |part: &Part| match part {
+            Part::Held(one) => one.name().to_owned(),
+            Part::Key(key) => key.clone(),
+        };
+        self.0.iter().map(word).collect::<Vec<_>>().join("+").into()
+    }
+
+    pub fn accelerator(&self) -> Option<String> {
+        let mut pressed = self.pressed();
+        let (key, None) = (pressed.next()?, pressed.next()) else {
+            return None;
+        };
+        let mut words: Vec<&str> = self.held().into_iter().map(Held::name).collect();
+        words.push(key);
+        Some(words.join("+"))
+    }
+
+    pub fn keystroke(&self) -> Option<Keystroke> {
+        let mut pressed = self.pressed();
+        let (key, None) = (pressed.next()?, pressed.next()) else {
+            return None;
+        };
+        let key = named(key).map_or_else(|| key.to_lowercase(), |(name, ..)| (*name).to_owned());
+        let held = self.held();
+        let on = |one| held.contains(&one);
+        let modifiers = Modifiers { control: on(Held::Control), alt: on(Held::Alt), shift: on(Held::Shift), platform: on(Held::Command), ..Modifiers::default() };
+        Some(Keystroke { modifiers, key, ..Keystroke::default() })
+    }
+}
+
+impl PartialEq for Keys {
+    fn eq(&self, other: &Self) -> bool {
+        match (self.keystroke(), other.keystroke()) {
+            (Some(one), Some(two)) => same(&one, &two),
+            _ => self.0 == other.0,
+        }
+    }
+}
+
+pub(crate) fn read(keys: &str) -> Option<Keystroke> {
+    Keys::in_window(keys).keystroke()
 }
 
 pub(crate) fn same(wanted: &Keystroke, pressed: &Keystroke) -> bool {
@@ -170,5 +340,74 @@ mod tests {
         assert!(read("Ctrl").is_none());
         assert!(read("A+B").is_none());
         assert!(read("").is_none());
+    }
+
+    const WRITTEN: [&str; 14] = [
+        "Ctrl+Alt+Y",
+        "Control+Alt+Y",
+        "Ctrl+Shift+W",
+        "Ctrl+Alt+Cmd+Space",
+        "Shift+Win+V",
+        "Alt+Shift+J",
+        "Ctrl+Shift+Tab",
+        "Ctrl+Alt+Left",
+        "Ctrl+Enter",
+        "Ctrl+Backspace",
+        "Ctrl+Delete",
+        "Ctrl+PageUp",
+        "F5",
+        "PrintScreen",
+    ];
+
+    #[test]
+    fn what_is_drawn_can_be_read_back_as_the_very_same_keys() {
+        for text in WRITTEN {
+            for keys in [Keys::system_wide(text), Keys::in_window(text)] {
+                let again = Keys::in_window(&keys.shown());
+                assert_eq!(again, keys, "{text}");
+                assert_eq!(again.caps(), keys.caps(), "{text}");
+                assert_eq!(keys.keystroke(), read(&keys.shown()), "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_registered_is_written_the_way_it_always_was() {
+        let written = |text: &str| Keys::system_wide(text).accelerator();
+        for text in ["Ctrl+Alt+Y", "Ctrl+Shift+1", "Ctrl+Alt+Win+Space", "Shift+Win+V", "F5", "K"] {
+            assert_eq!(written(text).as_deref(), Some(text));
+        }
+        assert_eq!(written("cmd + shift + v").as_deref(), Some("Shift+Win+v"));
+        for text in ["", "Ctrl", "Ctrl+A+B", "Ctrl+Hyper+A"] {
+            assert_eq!(written(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_same_words_mean_other_keys_in_a_window_and_everywhere() {
+        let drawn = |text: &str| [Keys::system_wide(text).shown(), Keys::in_window(text).shown()];
+        #[cfg(target_os = "macos")]
+        {
+            assert_eq!(drawn("Ctrl+Alt+Y"), ["⌃⌥Y", "⌥⌘Y"]);
+            assert_eq!(drawn("Control+Shift+W"), ["⌃⇧W", "⌃⇧W"]);
+            assert_eq!(drawn("Cmd+Shift+Enter"), ["⇧⌘↩", "⇧⌘↩"]);
+            assert_eq!(drawn("Win+V"), ["⌘V", "⌘V"]);
+            assert_eq!(drawn("Ctrl+Alt+Cmd+Space"), ["⌃⌥⌘Space", "⌥⌘Space"]);
+            assert_eq!(drawn("Delete"), ["⌦", "⌦"]);
+        }
+        #[cfg(not(target_os = "macos"))]
+        for text in ["Ctrl+Alt+Y", "Shift+Ctrl+W", "Ctrl+Shift+Enter", "Win+V", "Escape", "Delete", "Ctrl+0", "Alt+Left"] {
+            assert_eq!(drawn(text), [text, text]);
+        }
+        assert_eq!(drawn(""), ["", ""]);
+    }
+
+    #[test]
+    fn a_sign_alone_and_nonsense_are_drawn_as_they_are() {
+        assert_eq!(Keys::in_window("A+B").shown(), "A+B");
+        assert_eq!(Keys::in_window("Ctrl").shown(), if MAC { "⌘" } else { "Ctrl" });
+        assert_eq!(Keys::system_wide("Ctrl").shown(), if MAC { "⌃" } else { "Ctrl" });
+        assert_ne!(Keys::system_wide("Ctrl+A"), Keys::system_wide("Ctrl+B"));
+        assert_eq!(Keys::system_wide("Shift+Ctrl+A"), Keys::system_wide("Control+Shift+a"));
     }
 }
