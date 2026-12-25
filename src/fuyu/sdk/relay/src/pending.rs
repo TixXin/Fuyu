@@ -248,5 +248,6 @@ fn answer(card: &Card, decision: Decision) -> Result<Option<Vec<u8>>, Refusal> {
         Decision::Deny(reason) => offered(card.buttons.deny, agents::deny(&card.request, reason.as_deref())),
         Decision::Answer(bytes) => offered(std::str::from_utf8(&card.request.body).is_ok(), Some(bytes)),
         Decision::HandBack => Ok(agents::hand_back(&card.request).filter(|_| card.show)),
+        Decision::Silent => Ok(None),
     }
 }

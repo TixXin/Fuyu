@@ -8,6 +8,7 @@ impl Respond {
     pub fn seal(&self) -> String {
         let (kind, words) = match &self.reply {
             Reply::HandBack => ("hand-back", ""),
+            Reply::Silent => ("silent", ""),
             Reply::Allow => ("allow", ""),
             Reply::Deny(reason) => ("deny", reason.as_deref().unwrap_or_default()),
             Reply::Answer(answer) => ("answer", answer.as_str()),

@@ -23,7 +23,7 @@ use serde_json::Value;
 
 pub use gate::{Gate, Noted};
 pub use service::RelayService;
-use state::{State, agent_of};
+use state::{Dropped, State, agent_of};
 
 pub struct Setup {
     pub home: PathBuf,
@@ -98,7 +98,7 @@ impl Relay {
     pub fn release(&self, owner: &str) {
         let dropped = self.state().release(owner);
         for held in dropped {
-            self.hand_back(&held.id, &held.digest);
+            self.let_go(&held);
         }
     }
 
@@ -155,7 +155,7 @@ impl Relay {
             self.emit(&owner, event::ASKED, &asked);
         }
         for dropped in moves.dropped {
-            self.hand_back(&dropped.id, &dropped.digest);
+            self.let_go(&dropped);
         }
         self.wake_sweeper();
     }
@@ -183,13 +183,14 @@ impl Relay {
             } else {
                 self.0.gate.by_user(caller)
             };
-        let proxied = respond.reply != Reply::HandBack && !clicked;
+        let proxied = !matches!(respond.reply, Reply::HandBack | Reply::Silent) && !clicked;
         if allowed && proxied && !chosen {
             self.0.gate.note(from, &Noted::ProxyRefused { channel, agent });
             return Err(Failure::new(code::NOT_USER, "only the user, or the plugin they chose, can allow"));
         }
         let decision = match respond.reply {
             Reply::HandBack => Decision::HandBack,
+            Reply::Silent => Decision::Silent,
             Reply::Allow => Decision::Allow,
             Reply::Deny(reason) => Decision::Deny(reason),
             Reply::Answer(answer) => Decision::Answer(answer.into_bytes()),
@@ -241,7 +242,7 @@ impl Relay {
     fn arrived(&self, card: Card) {
         let unreadable = std::str::from_utf8(&card.request.body).is_err();
         if unreadable || card.request.channel == "approval" && !card.show {
-            self.hand_back(&card.request.id, &card.digest);
+            self.answer(&card.request.id, &card.digest, Decision::Silent);
             return;
         }
         let asked = asked(card);
@@ -254,7 +255,7 @@ impl Relay {
             }
             None if named.is_none() && self.0.opened.elapsed() >= self.0.grace => {
                 self.state().remove(&asked.id);
-                self.hand_back(&asked.id, &asked.digest);
+                self.answer(&asked.id, &asked.digest, Decision::Silent);
             }
             None => self.wake_sweeper(),
         }
@@ -285,13 +286,18 @@ impl Relay {
 
     fn drop_unclaimed(&self) {
         let unclaimed = self.state().unclaimed(Instant::now(), self.0.grace);
-        for asked in unclaimed {
-            self.hand_back(&asked.id, &asked.digest);
+        for dropped in unclaimed {
+            self.let_go(&dropped);
         }
     }
 
-    fn hand_back(&self, id: &str, digest: &str) {
-        let _ = self.0.desk.decide(id, digest, Decision::HandBack);
+    fn let_go(&self, dropped: &Dropped) {
+        let decision = if dropped.was_given { Decision::HandBack } else { Decision::Silent };
+        self.answer(&dropped.id, &dropped.digest, decision);
+    }
+
+    fn answer(&self, id: &str, digest: &str, decision: Decision) {
+        let _ = self.0.desk.decide(id, digest, decision);
     }
 
     fn emit<T: serde::Serialize>(&self, owner: &str, event: &str, body: &T) -> bool {

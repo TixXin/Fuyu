@@ -35,8 +35,11 @@ pub enum Decision {
     Deny(Option<String>),
     /// Bytes printed to the agent's hook, for a caller that writes the agent's reply itself.
     Answer(Vec<u8>),
-    /// The agent asks the user itself.
+    /// The agent asks the user itself: what someone saw on a card is asked again, even by an
+    /// agent that would have run it without asking.
     HandBack,
+    /// The hook prints nothing, as if it were not installed: the agent follows its own rules.
+    Silent,
 }
 
 /// The app's side of `fuyu relay`: it takes requests and binds each answer to one card.

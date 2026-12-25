@@ -10,12 +10,20 @@ const REPORTS: usize = 200;
 pub struct Held {
     pub asked: Asked,
     pub owner: Option<String>,
+    was_given: bool,
     since: Instant,
 }
 
 pub struct Dropped {
     pub id: String,
     pub digest: String,
+    pub was_given: bool,
+}
+
+impl From<Held> for Dropped {
+    fn from(held: Held) -> Self {
+        Self { id: held.asked.id, digest: held.asked.digest, was_given: held.was_given }
+    }
 }
 
 #[derive(Default)]
@@ -88,17 +96,18 @@ impl State {
             if let Some(next) = next {
                 moves.asked.push((next.clone(), held.asked.clone()));
                 held.owner = Some(next);
+                held.was_given = true;
             }
         }
         moves.asked.sort_by(|(_, a), (_, b)| (a.arrived_ms, &a.id).cmp(&(b.arrived_ms, &b.id)));
-        let dropped = nobody.iter().filter_map(|id| self.held.remove(id));
-        moves.dropped = dropped.map(|held| Dropped { id: held.asked.id, digest: held.asked.digest }).collect();
+        moves.dropped = nobody.iter().filter_map(|id| self.held.remove(id)).map(Dropped::from).collect();
         moves
     }
 
     pub fn hold(&mut self, asked: Asked, now: Instant) -> Option<String> {
         let owner = self.taker(&asked.channel, &asked.args);
-        self.held.insert(asked.id.clone(), Held { asked, owner: owner.clone(), since: now });
+        let was_given = owner.is_some();
+        self.held.insert(asked.id.clone(), Held { asked, owner: owner.clone(), was_given, since: now });
         owner
     }
 
@@ -123,24 +132,20 @@ impl State {
         waiting.map(|held| held.since + grace).min()
     }
 
-    pub fn unclaimed(&mut self, now: Instant, grace: Duration) -> Vec<Asked> {
+    pub fn unclaimed(&mut self, now: Instant, grace: Duration) -> Vec<Dropped> {
         let gone: Vec<String> = self
             .held
             .iter()
             .filter(|(_, held)| held.owner.is_none() && now.saturating_duration_since(held.since) >= grace)
             .map(|(id, _)| id.clone())
             .collect();
-        gone.iter().filter_map(|id| self.held.remove(id)).map(|held| held.asked).collect()
+        gone.iter().filter_map(|id| self.held.remove(id)).map(Dropped::from).collect()
     }
 
     pub fn release(&mut self, owner: &str) -> Vec<Dropped> {
         self.wants.remove(owner);
         let owned: Vec<String> = self.held.iter().filter(|(_, held)| held.owner.as_deref() == Some(owner)).map(|(id, _)| id.clone()).collect();
-        owned
-            .iter()
-            .filter_map(|id| self.held.remove(id))
-            .map(|held| Dropped { id: held.asked.id, digest: held.asked.digest })
-            .collect()
+        owned.iter().filter_map(|id| self.held.remove(id)).map(Dropped::from).collect()
     }
 
     pub fn keep_report(&mut self, told: Told) {

@@ -204,6 +204,7 @@ fn every_agent_gets_its_own_words() {
         assert_eq!(said(agent, &command(), Decision::Deny(None)), Some(deny("Denied in Fuyu")), "{agent}");
         assert_eq!(said(agent, &command(), Decision::Deny(Some(" not now ".into()))), Some(deny("not now")));
         assert_eq!(said(agent, &command(), Decision::HandBack), None, "{agent}");
+        assert_eq!(said(agent, &command(), Decision::Silent), None, "{agent}");
     }
     for agent in ["trae", "traeCn", "droid"] {
         let permission =
@@ -211,6 +212,7 @@ fn every_agent_gets_its_own_words() {
         assert_eq!(permission(Decision::Allow), "allow");
         assert_eq!(permission(Decision::Deny(None)), "deny");
         assert_eq!(permission(Decision::HandBack), "ask");
+        assert_eq!(said(agent, &command(), Decision::Silent), None, "{agent}");
     }
     assert_eq!(said("dsh", &command(), Decision::Allow).unwrap()["outcome"], "allowed-once");
     assert_eq!(said("dsh", &command(), Decision::Deny(None)).unwrap()["outcome"], "rejected");

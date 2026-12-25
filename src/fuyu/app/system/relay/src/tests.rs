@@ -197,6 +197,45 @@ fn a_request_nobody_takes_goes_back() {
     }
 }
 
+const WAITS_FOR_A_COMMAND: &str = r#"{"session_id":"s","tool_name":"Bash","tool_input":{"command":"ls"}}"#;
+
+#[test]
+fn an_agent_hears_nothing_of_a_request_that_never_became_a_card() {
+    for agent in ["droid", "trae", "traeCn", "claudeCode", "codex"] {
+        let home = Home::new();
+        let (relay, heard) = home.open_with(Duration::ZERO, Arc::new(Chosen::default()));
+        let waiting = request("approval", agent, true, WAITS_FOR_A_COMMAND);
+        assert_eq!(send(&home.0, &waiting).join().unwrap(), Outcome::HandBack, "{agent}: nobody listens");
+        listen(&relay, agent);
+        let sent = send(&home.0, &request("approval", agent, true, WAITS_FOR_A_COMMAND));
+        let asked = asked(wait_for(&heard, "asked"));
+        let silent = Respond { id: asked.id, digest: asked.digest, reply: Reply::Silent };
+        relay.respond(&caller("@a/b"), silent).unwrap();
+        assert_eq!(sent.join().unwrap(), Outcome::HandBack, "{agent}: the plugin stands aside");
+    }
+}
+
+#[test]
+fn what_was_on_a_card_is_asked_again_in_the_terminal() {
+    let home = Home::new();
+    let gate = Arc::new(Chosen::default());
+    let (relay, heard) = home.open_with(Duration::from_secs(20), gate);
+    for stops in [false, true] {
+        listen(&relay, "droid");
+        let sent = send(&home.0, &request("approval", "droid", true, WAITS_FOR_A_COMMAND));
+        let asked = asked(wait_for(&heard, "asked"));
+        if stops {
+            relay.release("@a/b");
+        } else {
+            let back = Respond { id: asked.id, digest: asked.digest, reply: Reply::HandBack };
+            relay.respond(&caller("@a/b"), back).unwrap();
+        }
+        let Outcome::Answer(answer) = sent.join().unwrap() else { panic!("no answer") };
+        let answer: Value = serde_json::from_slice(&answer).unwrap();
+        assert_eq!(answer["hookSpecificOutput"]["permissionDecision"], "ask", "{stops}");
+    }
+}
+
 #[test]
 fn a_plugin_installed_later_gets_nothing_by_starting_first() {
     let home = Home::new();

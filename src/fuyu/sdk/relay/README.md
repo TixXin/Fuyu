@@ -17,6 +17,11 @@
 
 5. 用户点了以后 `desk.decide(编号, 卡上带着的摘要, Decision::Allow / Deny(理由) / HandBack)`，回复按发问那一家的格式拼。自己拼回复的给 `Decision::Answer(字节)`。
 
+   不答的两种：
+
+   - `HandBack`：卡给用户看过，回到终端再问。TRAE、TRAE CN、Droid 收到 `ask`，别家收到空输出。
+   - `Silent`：没出过卡（在岛上批准关着、没有插件接）。每一家都是空输出、正常退出，等于没装这个钩子。
+
 | 结果 | 意思 |
 |---|---|
 | `Ok` | 记下了，relay 会收到 |
@@ -64,6 +69,24 @@
 | `droid`、`zcode`、`antigravity` | cmd | `Any` | 旧版一直按 cmd 写；ZCode 没核实过，三家的新写法都没实跑 |
 
 不在表里的代理一律用 `Any`。opencode、MiMo Code、pi、DeepSeek Harness 用自己的插件报信，Hermes 和豆包没有钩子，都不需要命令。
+
+## 空输出是什么意思
+
+钩子什么都不打印、退出码 0 时，各家怎么办。2026-12-25 查的。
+
+| 代理 | 空输出 | 依据 |
+|---|---|---|
+| `claudeCode` | 照自己的规矩 | 官方钩子文档写明不出声不等于批准；浮屿一直这样用 |
+| `codex` | 照自己的规矩，约 29 毫秒后终端自己问 | 旧版实测，见 `docs/investigations/agent/agent-island-interaction-notes.md` |
+| `droid` | 照自己的规矩 | 官方钩子文档：`{}` 什么都不改，只有 `allow` 跳过确认。同一页说 `ask` 也不改变自动放行，没有真机核过 |
+| `copilot` | 照自己的规矩 | 官方钩子文档写明空输出或 `{}` 走平常的流程 |
+| `qwen` | 照自己的规矩，照常弹框 | 源码 `toolHookTriggers.ts`：没有输出就是没有决定。标准输出空着时它会读标准错误，所以两样都不能打印 |
+| `kimiCode` | 照自己的规矩 | 源码 `runHook.ts`：只认拦截；`PermissionRequest` 只通知，不看回答 |
+| `antigravity` | 照自己的规矩 | 官方钩子文档：没有决定就走平常的检查；旧版 afa829e32 改成空输出，因为 `{}` 曾被当成拒绝 |
+| `qoder` | 照常确认，文档没有单独写空输出 | 官方钩子文档推出来的 |
+| `codebuddy`、`workbuddy`、`zcode` | 没查到 | 钩子格式和 Claude Code 一样，旧版交回时就是空输出；没有实测记录 |
+| `trae`、`traeCn` | 没查到 | 旧版审批关着时就是空输出；没有实测记录 |
+| `cursor` | 不用这一条 | relay 对它始终回 `{"permission":"ask"}`；新版不给它装审批钩子 |
 
 ## 请求里有什么
 

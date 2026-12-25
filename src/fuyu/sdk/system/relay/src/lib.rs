@@ -139,15 +139,19 @@ pub struct Gone {
     pub id: String,
 }
 
-/// What to tell the agent. Everything but `HandBack` and `Deny` counts as allowing, and is taken
+/// What to tell the agent. Everything but `HandBack`, `Silent` and `Deny` counts as allowing, and is taken
 /// only when the user pressed the button that carries [`Respond::seal`] of this very answer, or
 /// when the plugin is the one the user chose to answer for them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Reply {
-    /// Let the agent ask the user itself.
+    /// Let the agent ask the user itself: for a card the user saw. Some agents then ask even when
+    /// they would have gone on without asking.
     #[default]
     HandBack,
+    /// Say nothing, as if the hook were not installed: the agent follows its own rules. For a
+    /// request that never became a card, such as while approving on the island is switched off.
+    Silent,
     /// Allow this one; Fuyu writes it the way the agent reads it.
     Allow,
     /// Refuse, with the reason the agent is told.
@@ -159,7 +163,7 @@ pub enum Reply {
 impl Reply {
     /// Whether the agent gets a go-ahead.
     pub fn allows(&self) -> bool {
-        !matches!(self, Self::HandBack | Self::Deny(_))
+        !matches!(self, Self::HandBack | Self::Silent | Self::Deny(_))
     }
 }
 
