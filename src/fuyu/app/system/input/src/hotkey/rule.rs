@@ -1,7 +1,9 @@
+#[cfg(any(windows, test))]
 use super::{
     Press,
-    parse::{Accelerator, KEY_ESCAPE, KEY_PRINT_SCREEN, KEY_V, SHIFT, WIN, stands_alone},
+    parse::{KEY_ESCAPE, SHIFT, stands_alone},
 };
+use super::parse::{Accelerator, KEY_PRINT_SCREEN, KEY_V, WIN};
 
 pub fn can_force(accelerator: Accelerator) -> bool {
     let win_v = accelerator.modifiers == WIN && accelerator.key == KEY_V;
