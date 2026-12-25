@@ -1,6 +1,8 @@
 #![windows_subsystem = "windows"]
 
 mod app;
+#[cfg_attr(not(test), allow(dead_code))]
+mod autostart;
 mod bundled;
 mod card_keys;
 mod chime;
