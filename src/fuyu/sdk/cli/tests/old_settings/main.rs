@@ -17,6 +17,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 const SOON: Duration = Duration::from_secs(30);
+const DEVELOPING: &str = "com.tixxin.fuyu-next.dev";
+const RELEASED: Option<&str> = option_env!("FUYU_RELEASE_NAME");
 const MAC: bool = cfg!(target_os = "macos");
 const PROGRAM: &[&str] =
     if cfg!(windows) { &["浮屿 app", "bin", "fuyu.exe"] } else if MAC { &["我的 Fuyu.app", "Contents", "MacOS", "fuyu-cli"] } else { &["bin", "fuyu"] };
@@ -205,8 +207,7 @@ impl Computer {
         let (home, program) = (folder.join("小明"), below(&folder, PROGRAM));
         std::fs::create_dir_all(program.parent().unwrap()).unwrap();
         std::fs::copy(env!("CARGO_BIN_EXE_fuyu"), &program).unwrap();
-        let name = option_env!("FUYU_RELEASE_NAME").unwrap_or("com.tixxin.fuyu-next.dev");
-        let settings = keep(&below(&home, APP_DATA).join(name), &island, &island.token);
+        let settings = keep(&below(&home, APP_DATA).join(RELEASED.unwrap_or(DEVELOPING)), &island, &island.token);
         Self { folder, home, program, settings, island }
     }
 
@@ -393,6 +394,14 @@ fn a_call_the_user_stops_is_stopped_in_the_plugin_and_never_answered() {
     assert_eq!(computer.island.wait_for("POST /v1/mcp/tools/cancel"), json!({ "callId": own }));
     assert_eq!(agent.ask("ping", &json!({})), json!({}));
     assert_eq!(agent.leave(), (Some(0), Vec::new()));
+}
+
+#[test]
+fn the_program_holds_the_name_it_goes_by_and_not_the_other() {
+    let program = std::fs::read(env!("CARGO_BIN_EXE_fuyu")).unwrap();
+    let holds = |name: &str| program.windows(name.len()).any(|part| part == name.as_bytes());
+    assert!(holds(RELEASED.unwrap_or(DEVELOPING)));
+    assert_eq!(holds(DEVELOPING), RELEASED.is_none());
 }
 
 #[test]

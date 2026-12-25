@@ -12,6 +12,10 @@ const BESIDE: &str = "data";
 const BEFORE: &str = ".fuyu";
 const DEVELOPING: &str = "com.tixxin.fuyu-next.dev";
 const RELEASED: Option<&str> = option_env!("FUYU_RELEASE_NAME");
+const NAME: &str = match RELEASED {
+    Some(name) => name,
+    None => DEVELOPING,
+};
 const HOME: &str = "FUYU_NEXT_HOME";
 const HOME_BEFORE: &str = "FUYU_HOME";
 const PROFILE: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
@@ -30,7 +34,8 @@ pub struct LocalApi {
 }
 
 struct Search<'a> {
-    released: Option<&'a str>,
+    name: &'a str,
+    released: bool,
     read: &'a dyn Fn(&str) -> Option<OsString>,
     program: Option<&'a Path>,
 }
@@ -72,7 +77,7 @@ impl Search<'_> {
         } else {
             self.folder("XDG_CONFIG_HOME").or_else(|| self.folder("HOME").map(|home| home.join(".config")))
         };
-        folder.map(|folder| folder.join(self.released.unwrap_or(DEVELOPING)))
+        folder.map(|folder| folder.join(self.name))
     }
 
     fn find(&self) -> PathBuf {
@@ -83,8 +88,8 @@ impl Search<'_> {
         let usual = [self.program.and_then(portable), app_data.clone()];
         let copied = self.program.and_then(home_of_program);
         let moved = once_with(|| app_data.as_deref().and_then(pointed));
-        let before = self.released.into_iter().flat_map(|_| [self.named(HOME_BEFORE), self.folder(PROFILE).map(|profile| profile.join(BEFORE))]);
-        let homes = once(copied).chain(usual.clone()).chain(moved).chain(before).flatten();
+        let before = [self.named(HOME_BEFORE), self.folder(PROFILE).map(|profile| profile.join(BEFORE))];
+        let homes = once(copied).chain(usual.clone()).chain(moved).chain(before.into_iter().filter(|_| self.released)).flatten();
         let there = homes.map(|home| home.join(FILE)).find(|file| file.is_file());
         there.unwrap_or_else(|| usual.into_iter().flatten().next().unwrap_or_default().join(FILE))
     }
@@ -92,7 +97,7 @@ impl Search<'_> {
 
 pub fn find() -> PathBuf {
     let program = std::env::current_exe().ok();
-    Search { released: RELEASED, read: &|name| std::env::var_os(name), program: program.as_deref() }.find()
+    Search { name: NAME, released: RELEASED.is_some(), read: &|name| std::env::var_os(name), program: program.as_deref() }.find()
 }
 
 fn parse(text: &str) -> Result<LocalApi, String> {
@@ -153,7 +158,7 @@ mod tests {
                 };
                 more.iter().find(|(given, _)| *given == name).map(|(_, value)| value.to_path_buf()).or(own).map(PathBuf::into_os_string)
             };
-            Search { released, read: &read, program }.find()
+            Search { name: released.unwrap_or(DEVELOPING), released: released.is_some(), read: &read, program }.find()
         }
     }
 
