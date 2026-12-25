@@ -307,7 +307,7 @@ impl Queue {
     pub fn set_room(
         &mut self,
         room: Room,
-        was_delivered: impl Fn(&str, &str) -> bool,
+        was_seen: impl Fn(&Banner) -> bool,
         order: &[String],
         now: f64,
     ) -> Vec<Told> {
@@ -349,7 +349,7 @@ impl Queue {
             }
             Room::Open => {
                 if !self.quiet {
-                    told.extend(self.expire_delivered(&was_delivered));
+                    told.extend(self.expire_seen(&was_seen));
                     told.extend(self.settle(order, now));
                 }
             }
@@ -360,7 +360,7 @@ impl Queue {
     pub fn set_quiet(
         &mut self,
         quiet: bool,
-        was_delivered: impl Fn(&str, &str) -> bool,
+        was_seen: impl Fn(&Banner) -> bool,
         order: &[String],
         now: f64,
     ) -> Vec<Told> {
@@ -371,7 +371,7 @@ impl Queue {
         if !quiet {
             let mut told = Vec::new();
             if self.room == Room::Open {
-                told.extend(self.expire_delivered(&was_delivered));
+                told.extend(self.expire_seen(&was_seen));
             }
             let lasts = self.shown().and_then(Banner::lasts);
             if let Some(shown) = &mut self.shown {
@@ -457,11 +457,11 @@ impl Queue {
         banner
     }
 
-    fn expire_delivered(&mut self, was_delivered: impl Fn(&str, &str) -> bool) -> Vec<Told> {
+    fn expire_seen(&mut self, was_seen: impl Fn(&Banner) -> bool) -> Vec<Told> {
         let mut closed = Vec::new();
         for index in (0..self.waiting.len()).rev() {
             let banner = &self.waiting[index].banner;
-            if !banner.stays() && was_delivered(&banner.plugin, &banner.id) {
+            if !banner.stays() && was_seen(banner) {
                 closed.push(Told::Closed(self.remove(index), Closed::Expired));
             }
         }

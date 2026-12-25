@@ -99,7 +99,7 @@ impl Desk {
         let outlet = &self.outlet;
         let told = self.banners.set_room(
             room,
-            |plugin, id| outlet.was_delivered(plugin, id),
+            |banner| outlet.was_seen(banner),
             &self.wishes.order,
             now,
         );
@@ -357,7 +357,7 @@ impl Desk {
         let outlet = &self.outlet;
         let told = self.banners.set_quiet(
             quiet,
-            |plugin, id| outlet.was_delivered(plugin, id),
+            |banner| outlet.was_seen(banner),
             &self.wishes.order,
             now,
         );

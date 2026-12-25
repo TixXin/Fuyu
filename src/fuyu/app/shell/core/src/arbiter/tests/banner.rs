@@ -128,7 +128,7 @@ fn quiet_keeps_reminders_for_later_and_hands_questions_back() {
     put(&mut queue, request("a", "second"), 1.0);
     put(&mut queue, question("b", "reminder"), 1.5);
     put(&mut queue, banner("b", "note"), 2.0);
-    let told = queue.set_quiet(true, |_, _| false, &[], 100.0);
+    let told = queue.set_quiet(true, |_| false, &[], 100.0);
     assert_eq!(said(&told), ["handedback second"]);
     assert_eq!(shown(&queue), Some("ask"));
     assert_eq!(queue.due_at(), Some(100.0 + QUIET_LEAVES_MS));
@@ -136,7 +136,7 @@ fn quiet_keeps_reminders_for_later_and_hands_questions_back() {
     assert_eq!(said(&told), ["handedback ask"]);
     assert!(put(&mut queue, banner("b", "later"), 5_000.0).is_empty());
     assert_eq!(shown(&queue), None);
-    let told = queue.set_quiet(false, |_, _| false, &[], 9_000.0);
+    let told = queue.set_quiet(false, |_| false, &[], 9_000.0);
     assert_eq!(said(&told), ["shown reminder"]);
     assert_eq!(queue.more(), 2);
 }
@@ -145,8 +145,8 @@ fn quiet_keeps_reminders_for_later_and_hands_questions_back() {
 fn a_question_that_outlives_a_short_quiet_stays_again() {
     let mut queue = Queue::default();
     put(&mut queue, request("a", "ask"), 0.0);
-    queue.set_quiet(true, |_, _| false, &[], 100.0);
-    assert!(queue.set_quiet(false, |_, _| false, &[], 200.0).is_empty());
+    queue.set_quiet(true, |_| false, &[], 100.0);
+    assert!(queue.set_quiet(false, |_| false, &[], 200.0).is_empty());
     assert_eq!((shown(&queue), queue.due_at()), (Some("ask"), None));
 }
 
@@ -244,7 +244,7 @@ fn requests_travellers_and_fleeting_banners_are_told_apart() {
 #[test]
 fn banners_off_the_island_do_not_count_as_shown_stacked_more_timed_or_hovered() {
     let mut queue = Queue::default();
-    queue.set_room(Room::Covered, |_, _| false, &[], 0.0);
+    queue.set_room(Room::Covered, |_| false, &[], 0.0);
     assert!(put(&mut queue, question("a", "rem1"), 0.0).is_empty());
     assert!(put(&mut queue, message("a", "msg1"), 10.0).is_empty());
     assert_eq!(shown(&queue), None);

@@ -536,3 +536,23 @@ fn a_system_that_shows_nothing_at_all_loses_none_of_them() {
     assert_eq!(said(&desk.set_room(Room::Open, 2.0)), ["shown r1"]);
     assert_eq!(desk.banners().count("timer"), 4);
 }
+
+#[test]
+fn new_words_that_never_went_out_were_not_read() {
+    for (body, expected) in [("new", "shown m"), ("", "expired m")] {
+        let mut desk = desk();
+        desk.set_room(Room::Gone, 0.0);
+        desk.banner(message("chat", "m"), 0.0);
+        assert_eq!(desk.errands(1.0), [Errand::Show(message("chat", "m"))]);
+
+        desk.set_quiet(true, 2.0);
+        let again = Banner {
+            body: body.to_owned(),
+            ..message("chat", "m")
+        };
+        desk.banner(again, 2.0);
+        assert!(desk.errands(3.0).is_empty());
+        assert!(desk.set_room(Room::Open, 4.0).is_empty());
+        assert_eq!(said(&desk.set_quiet(false, 5.0)), [expected]);
+    }
+}

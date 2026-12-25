@@ -54,10 +54,10 @@ fn key(banner: &Banner) -> (String, String) {
 }
 
 impl Outlet {
-    pub(crate) fn was_delivered(&self, plugin: &str, id: &str) -> bool {
+    pub(crate) fn was_seen(&self, banner: &Banner) -> bool {
         matches!(
-            self.sent.get(&(plugin.to_owned(), id.to_owned())),
-            Some(Sent::Delivered(_))
+            self.sent.get(&key(banner)),
+            Some(Sent::Delivered(stamp)) if *stamp == Stamp::of(banner)
         )
     }
 
