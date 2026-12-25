@@ -259,6 +259,18 @@ fn session_tty(_chain: &[u32], _tmux_target: Option<&tmux::TmuxTarget>) -> Optio
     None
 }
 
+fn ask_orca(orca_exe: Option<&str>, ask: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), String> {
+    orca_exe.map_or_else(|| Err("no-cli".to_string()), |orca_exe| ask(Path::new(orca_exe)))
+}
+
+fn note_answer(log: &mut Attempt, step: &str, answer: Result<(), String>) -> bool {
+    match &answer {
+        Ok(()) => log.note(format!("{step}=opened")),
+        Err(code) => log.note(format!("{step}=failed({code})")),
+    }
+    answer.is_ok()
+}
+
 pub struct Focused {
     pub found: bool,
     pub exact: bool,
@@ -478,16 +490,12 @@ pub fn focus_session(
     }
     let focused_exe = platform::process::image_path(focused.process_id);
     if let Some(handle) = handle.filter(|_| focused.app == orca::ORCA_APP) {
-        steps.orca_switched = focused_exe
-            .as_deref()
-            .is_some_and(|orca_exe| orca::switch_terminal(Path::new(orca_exe), &handle));
-        log.note(if steps.orca_switched { "switch=sent" } else { "switch=failed" });
+        let answer = ask_orca(focused_exe.as_deref(), |orca_exe| orca::switch_terminal(orca_exe, &handle));
+        steps.orca_switched = note_answer(&mut log, "switch", answer);
     } else if focused.app == orca::ORCA_APP && (chat.is_some() || orca_bot.is_some()) {
         if let Some((bot, chat_id)) = orca_bot.as_deref().zip(chat.as_ref().map(|chat| chat.id.as_str())) {
-            steps.orca_switched = focused_exe
-                .as_deref()
-                .is_some_and(|orca_exe| orca::open_bot_chat(Path::new(orca_exe), bot, chat_id));
-            log.note(if steps.orca_switched { "bot-chat=sent" } else { "bot-chat=failed" });
+            let answer = ask_orca(focused_exe.as_deref(), |orca_exe| orca::open_bot_chat(orca_exe, bot, chat_id));
+            steps.orca_switched = note_answer(&mut log, "bot-chat", answer);
         } else if let Some(resolved) = chat {
             let orca_path = focused_exe.as_deref().map(Path::new);
             steps.orca_switched = select_orca_workspace_chat(&focused, orca_path, resolved, &mut log);
@@ -625,7 +633,7 @@ pub fn sessions_in_front(app_dir: Option<&Path>, sessions: &[SessionRef]) -> Vec
 
 #[cfg(test)]
 mod tests {
-    use super::{is_exact_focus, provider_apps, session_belongs_to_orca_record, FocusSteps};
+    use super::{ask_orca, is_exact_focus, note_answer, provider_apps, session_belongs_to_orca_record, FocusSteps};
     use super::super::{focus_log::Attempt, session_memory::SeenSession, session_records::SessionRecord, zcode};
 
     #[test]
@@ -645,6 +653,18 @@ mod tests {
         assert!(is_exact_focus("workbuddy ai", &FocusSteps { app_link_sent: true, ..FocusSteps::default() }));
         assert!(is_exact_focus("pwsh", &FocusSteps { has_chain: true, ..FocusSteps::default() }));
         assert!(!is_exact_focus("pwsh", &FocusSteps::default()));
+    }
+
+    #[test]
+    fn a_jump_orca_refused_is_logged_with_its_code_and_never_exact() {
+        let mut log = Attempt::new("claudeCode", Some("s1"));
+        let refused = ask_orca(Some("orca.exe"), |_| Err("runtime_unavailable".to_string()));
+        let steps = FocusSteps { has_chain: true, orca_switched: note_answer(&mut log, "bot-chat", refused), ..FocusSteps::default() };
+        assert!(!is_exact_focus("orca", &steps));
+        assert!(!note_answer(&mut log, "switch", ask_orca(None, |_| Ok(()))));
+        assert!(note_answer(&mut log, "bot-chat", ask_orca(Some("orca.exe"), |_| Ok(()))));
+        let line = log.line("focused");
+        assert!(line.contains("bot-chat=failed(runtime_unavailable), switch=failed(no-cli), bot-chat=opened"), "{line}");
     }
 
     #[test]
