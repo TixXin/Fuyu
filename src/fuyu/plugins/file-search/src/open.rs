@@ -7,8 +7,6 @@ use fuyu_system_machine::process::Run;
 use crate::model::{is_full, native};
 use crate::tools::Services;
 
-const INVALID: &str = "invalid";
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Went {
     Opened,
@@ -36,7 +34,7 @@ pub async fn open(services: Services, path: String, windows: bool, allowed: bool
     match services.shell.open(Caller::default(), Open { target: path.clone() }).await {
         Ok(()) => Went::Opened,
         Err(failure) if failure.code == Failure::NOT_FOUND => Went::Gone,
-        Err(failure) if failure.code == INVALID => start(services, path, windows, allowed).await,
+        Err(failure) if failure.code == Failure::BAD_PARAMS => start(services, path, windows, allowed).await,
         Err(failure) => Went::Failed(failure.message),
     }
 }

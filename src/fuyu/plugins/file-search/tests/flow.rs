@@ -5,6 +5,7 @@ use std::sync::Arc;
 use common::{World, page, printed, rows};
 use file_search::FileSearch;
 use fuyu_contracts_search::source::{Asked, FakeSources, Look, Run, SearchSourceV1, Stop, Who};
+use fuyu_plugin::Failure;
 use fuyu_plugin::fake::Fake;
 use fuyu_system_machine::process::Output;
 use serde_json::Value;
@@ -87,7 +88,7 @@ fn a_program_the_shell_will_not_open_is_started_by_the_explorer() {
     fake.type_into(&page(), "q", "setup");
     fake.tap(&page(), "C:/w/setup.exe");
     let open = call_of(&fake, "shell-integration/v1", "open").expect("an open");
-    fake.fail(open, "invalid", "it would run a program");
+    fake.fail(open, Failure::BAD_PARAMS, "it would run a program");
     assert!(!fake.calls().iter().any(|call| call.method == "reveal"));
     let run = world.process.runs().pop().unwrap();
     assert_eq!((run.program.as_str(), run.args), ("explorer.exe", vec!["C:\\w\\setup.exe".to_owned()]));

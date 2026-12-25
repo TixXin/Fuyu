@@ -236,6 +236,21 @@ fn the_mac_searches_the_home_folder_the_three_folders_or_everything() {
 }
 
 #[test]
+fn a_program_is_opened_by_the_mac_itself() {
+    let world = World::mac();
+    world.shell.refuse(&[".app"]);
+    world.file("/Applications/Safari.app/Contents/Info.plist");
+    world.process.set_output("mdfind", Output { code: Some(0), stdout: "/Applications/Safari.app\n".into(), ..Output::default() });
+    world.process.set_output("open", printed(&[]));
+    let mut fake = world.fake().system("macos").start();
+    fake.show(&page());
+    fake.type_into(&page(), "q", "safari");
+    fake.tap(&page(), "/Applications/Safari.app");
+    let run = world.process.runs().pop().expect("a run");
+    assert_eq!((run.program.as_str(), run.args), ("open", vec!["/Applications/Safari.app".to_owned()]));
+}
+
+#[test]
 fn enter_starts_a_program_at_once() {
     let world = World::windows();
     world.shell.refuse(&[".exe"]);
