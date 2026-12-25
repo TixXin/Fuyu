@@ -13,8 +13,14 @@ crate-type = ["cdylib", "rlib"]
 workspace = true
 
 [dependencies]
+fuyu-contracts-agents.workspace = true
+fuyu-contracts-island.workspace = true
 fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-legacy.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 
 [package.metadata.fuyu]
 id = "@fuyu/agent-history"
