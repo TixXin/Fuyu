@@ -294,3 +294,17 @@ fn changed_page_keys_are_read_and_usual_ones_are_not() {
     let found = page_keys(&computer.install()).unwrap().unwrap();
     assert_eq!(found, PageKeys { next: Some("Ctrl+PageDown".into()), previous: None, digits: Some("Ctrl".into()) });
 }
+
+#[tokio::test]
+async fn the_island_keys_come_over_and_the_layer_key_only_when_it_was_picked() {
+    for (picked, layer) in [(false, Value::Null), (true, json!("Ctrl+Alt+L"))] {
+        let computer = Computer::new();
+        computer.write("me/.fuyu/todos.json", "{}");
+        fs::create_dir_all(computer.at("webview/Default")).unwrap();
+        let settings = json!({ "islandExpandShortcut": "Ctrl+Alt+E", "islandLayerShortcut": "Ctrl+Alt+L", "islandLayerShortcutChosen": picked });
+        sqlite_store(&computer.at("webview/Default/LocalStorage"), OLD_ORIGIN, &[("fuyu-settings", &settings.to_string())]);
+        bring(&computer.kernel(), &computer.install()).unwrap();
+        assert_eq!(computer.keys()["fuyu"]["open-island"], "Ctrl+Alt+E");
+        assert_eq!(computer.keys()["fuyu"]["island-layer"], layer);
+    }
+}

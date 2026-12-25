@@ -26,6 +26,7 @@ const LONGEST: usize = 64;
 #[derive(Clone, Copy)]
 enum At {
     Stored(&'static str, &'static str),
+    Picked(&'static str, &'static str),
     Config(&'static str, &'static str),
     Override(&'static [&'static str], &'static str),
     Clipboard,
@@ -46,7 +47,7 @@ const fn shot(pointer: &'static str, command: &'static str, usual: &'static [&'s
     row(At::Stored(SCREENSHOT, pointer), "@fuyu/screenshot", command, usual)
 }
 
-const TABLE: [Row; 19] = [
+const TABLE: [Row; 21] = [
     row(At::Stored(TRANSLATION, "/shortcut"), "@fuyu/translation", "open", &["Ctrl+Shift+F", "Alt+Space", "Alt+C"]),
     row(At::Stored(TRANSLATION, "/selectionShortcut"), "@fuyu/translation", "selection", &["Ctrl+Alt+T"]),
     row(At::Stored(SCREENSHOT, "/shortcuts/translate"), "@fuyu/translation", "region", &["Ctrl+Shift+4"]),
@@ -66,6 +67,8 @@ const TABLE: [Row; 19] = [
     row(At::Override(&["github-issues", "@fuyu/github-issues"], "refresh"), "@fuyu/github-issues", "refresh", &[""]),
     row(At::Override(&["text-actions", "@fuyu/text-actions"], "open"), "@fuyu/text-actions", "open", &["Alt+Shift+S"]),
     row(At::Override(&["@fuyu/selection-ask", "selection-ask"], "ask"), "@fuyu/text-actions", "explain", &["Ctrl+Alt+D"]),
+    row(At::Stored(SETTINGS, "/islandExpandShortcut"), "fuyu", "open-island", &[""]),
+    row(At::Picked("/islandLayerShortcut", "/islandLayerShortcutChosen"), "fuyu", "island-layer", &[""]),
 ];
 
 #[derive(Debug, Default)]
@@ -87,6 +90,11 @@ fn chosen(sources: &Sources) -> Vec<Brought> {
 fn changed(row: &Row, sources: &Sources) -> Option<String> {
     let found = match row.at {
         At::Stored(key, pointer) => sources.stored.get(key)?.pointer(pointer)?.as_str()?.to_owned(),
+        At::Picked(pointer, flag) => {
+            let settings = sources.stored.get(SETTINGS)?;
+            settings.pointer(flag)?.as_bool().filter(|picked| *picked)?;
+            settings.pointer(pointer)?.as_str()?.to_owned()
+        }
         At::Config(plugin, key) => configured(&sources.config, plugin, key)?,
         At::Override(plugins, command) => {
             plugins.iter().find_map(|plugin| sources.overrides.get(plugin)?.get(command)?.as_str())?.to_owned()
@@ -174,7 +182,7 @@ fn clipboard(home: &Path) -> io::Result<Value> {
 
 fn read(install: &Install) -> io::Result<Option<Sources>> {
     let Some(home) = install.home() else { return Ok(None) };
-    let found = legacy::stored(install, &[TRANSLATION.to_owned(), SCREENSHOT.to_owned()]);
+    let found = legacy::stored(install, &[TRANSLATION.to_owned(), SCREENSHOT.to_owned(), SETTINGS.to_owned()]);
     if !found.complete {
         return Err(io::Error::other("the old page storage"));
     }
