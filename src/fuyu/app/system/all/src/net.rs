@@ -4,8 +4,8 @@ use app_kernel::Kernel;
 use app_system_base::blob::Blobs;
 use app_system_data::db::DataDir;
 use app_system_machine::secrets::Secrets;
-use app_system_net::{DataFolder, Kept, Net, NetService, SecretSource};
-use fuyu_system_net::net::NetV1;
+use app_system_net::{CharsetService, DataFolder, Kept, Net, NetService, SecretSource, Tls, TlsService};
+use fuyu_system_net::{charset::CharsetV1, net::NetV1, tls::TlsV1};
 
 use crate::trace::tracer;
 
@@ -21,17 +21,24 @@ pub fn net(
     });
     let kept = Kept {
         files: DataFolder(data_dir),
-        blobs,
+        blobs: blobs.clone(),
         secrets,
     };
     let net = Net::new(agent, Arc::new(kept), tracer(kernel));
     let service = Arc::new(NetService(net.clone()));
     let released = net.clone();
+    let tls = Tls::new(net.clone(), blobs);
+    let lines = Arc::new(TlsService(tls.clone()));
     kernel.system(
         "net",
-        move |plugin| released.release(plugin),
+        move |plugin| {
+            released.release(plugin);
+            tls.release(plugin);
+        },
         move |ctx| {
             ctx.provide::<NetV1>(service);
+            ctx.provide::<TlsV1>(lines);
+            ctx.provide::<CharsetV1>(Arc::new(CharsetService));
             Ok(())
         },
     )?;

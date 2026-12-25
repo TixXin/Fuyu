@@ -22,7 +22,11 @@ use fuyu_system_data::{
     db::{DbV1, Open},
     fs::{Edit, FsV1, Step},
 };
-use fuyu_system_net::net::{NetV1, Request};
+use fuyu_system_net::{
+    charset::CharsetV1,
+    net::{NetV1, Request},
+    tls::TlsV1,
+};
 
 use super::*;
 
@@ -108,6 +112,8 @@ fn the_base_groups_register_once_and_answer_through_the_kernel() {
         .expect("opened");
     assert!(opened.db > 0);
     let _ = kernel.service::<NetV1>();
+    let _ = kernel.service::<TlsV1>();
+    let _ = kernel.service::<CharsetV1>();
 }
 
 #[test]

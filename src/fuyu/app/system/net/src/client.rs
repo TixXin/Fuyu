@@ -218,7 +218,17 @@ impl Net {
         })
     }
 
-    fn runtime(&self) -> Result<tokio::runtime::Handle> {
+    pub(crate) fn way_to(
+        &self,
+        owner: &str,
+        host: &str,
+        port: u16,
+        choice: &ProxyChoice,
+    ) -> Option<String> {
+        self.inner.way_to(owner, "https", host, port, choice)
+    }
+
+    pub(crate) fn runtime(&self) -> Result<tokio::runtime::Handle> {
         let mut threads = lock(&self.inner.threads);
         if threads.is_none() {
             let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -252,17 +262,27 @@ impl Inner {
         only_elsewhere: bool,
     ) -> Result<(reqwest::Client, bool)> {
         let target = url.host_str().zip(url.port_or_known_default());
-        if let Some((host, port)) = target {
-            record(&self.trace, owner, What::Domain, format!("{host}:{port}"));
-        }
         let via =
-            target.and_then(|(host, port)| self.proxies.through(choice, url.scheme(), host, port));
-        if let (ProxyChoice::Url { .. }, Some(via)) = (choice, &via) {
-            self.note_proxy(owner, via);
-        }
+            target.and_then(|(host, port)| self.way_to(owner, url.scheme(), host, port, choice));
         let is_direct = via.is_none();
         let client = self.client(connect, via, only_elsewhere && is_direct)?;
         Ok((client, is_direct))
+    }
+
+    fn way_to(
+        &self,
+        owner: &str,
+        scheme: &str,
+        host: &str,
+        port: u16,
+        choice: &ProxyChoice,
+    ) -> Option<String> {
+        record(&self.trace, owner, What::Domain, format!("{host}:{port}"));
+        let via = self.proxies.through(choice, scheme, host, port);
+        if let (ProxyChoice::Url { .. }, Some(via)) = (choice, &via) {
+            self.note_proxy(owner, via);
+        }
+        via
     }
 
     fn note_proxy(&self, owner: &str, via: &str) {
