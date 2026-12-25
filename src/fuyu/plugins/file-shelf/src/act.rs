@@ -309,7 +309,7 @@ impl FileShelf {
         self.taking_shot = false;
         match outcome {
             Ok(copied) => {
-                let found = Found { path: copied.path, state: State::Present, folder: false, size: copied.size };
+                let found = Found { path: copied.path, state: State::Present, folder: false, size: copied.size, remote: false };
                 let put = self.put(vec![found], cx);
                 if let Some(id) = put.ids.first() {
                     self.shelf.lock().set_origin(id, copied.origin);

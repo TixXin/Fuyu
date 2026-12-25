@@ -43,6 +43,7 @@ impl OldItem {
             pinned: self.pinned,
             origin: String::new(),
             state: self.state,
+            remote: false,
             thumb: crate::item::Thumb::Unasked,
         }
     }
