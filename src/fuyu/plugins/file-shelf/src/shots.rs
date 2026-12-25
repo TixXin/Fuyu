@@ -24,6 +24,7 @@ pub struct CopiedShot {
     pub path: String,
     pub origin: String,
     pub size: u64,
+    pub remote: bool,
 }
 
 pub fn offer(cx: &mut Cx<Act>) {
@@ -139,5 +140,7 @@ pub async fn copy(
     };
     let made = image.run(Caller::default(), request).await?;
     let path = shot_path(&data_dir, made.path.as_deref(), &rel);
-    Ok(CopiedShot { path, origin, size: made.size })
+    let kept = fs.stat(Caller::default(), Stat { paths: vec![rel] }).await?;
+    let remote = kept.first().is_none_or(|status| status.remote);
+    Ok(CopiedShot { path, origin, size: made.size, remote })
 }

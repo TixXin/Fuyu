@@ -330,3 +330,21 @@ fn a_five_thousand_item_old_list_is_read_in_chunks_paced_and_trimmed_by_imported
     assert_eq!(shelf.items[0].state, State::Present);
     assert_eq!(shelf.items[15].state, State::Missing);
 }
+
+#[test]
+fn an_old_picture_on_a_mounted_share_gets_no_small_picture() {
+    let world = World::with(&["/Volumes/photos/far.png", "/Users/me/near.png"]);
+    world.fs.on_network("/Volumes/photos");
+    world.fs.put(
+        OLD_FILE,
+        r#"{"items": [
+            {"id": "a", "path": "/Volumes/photos/far.png", "name": "far.png", "isDir": false, "size": 3, "addedAt": 3000, "pinned": false},
+            {"id": "b", "path": "/Users/me/near.png", "name": "near.png", "isDir": false, "size": 3, "addedAt": 2000, "pinned": false}
+        ]}"#,
+    );
+    world.legacy.set_home(OLD_HOME);
+    let mut fake = world.fake().at(5_000).start();
+    assert_eq!(titles(&mut fake), ["far.png", "near.png"]);
+    fake.show(&page());
+    assert_eq!(world.image.thumbnails().len(), 1, "only the one on this computer is read");
+}

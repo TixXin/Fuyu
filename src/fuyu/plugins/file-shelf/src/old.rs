@@ -29,6 +29,7 @@ pub struct OldItem {
     pub added_ms: i64,
     pub pinned: bool,
     pub state: State,
+    pub remote: bool,
 }
 
 impl OldItem {
@@ -43,7 +44,7 @@ impl OldItem {
             pinned: self.pinned,
             origin: String::new(),
             state: self.state,
-            remote: false,
+            remote: self.remote,
             thumb: crate::item::Thumb::Unasked,
         }
     }
@@ -158,7 +159,7 @@ fn parse_one(raw: &str) -> Option<OldItem> {
         .and_then(whole_i64)
         .unwrap_or(0);
     let pinned = obj.get("pinned").and_then(Value::as_bool).unwrap_or(false);
-    Some(OldItem { path, label, folder, size, added_ms, pinned, state: State::Present })
+    Some(OldItem { path, label, folder, size, added_ms, pinned, state: State::Present, remote: true })
 }
 
 pub async fn parse_list(text: &str, timer: Arc<dyn Timer>) -> Option<Vec<OldItem>> {
@@ -191,7 +192,7 @@ async fn stat_items(fs: &dyn Fs, items: &mut [OldItem], pace: &mut Pace) -> Resu
         let states = fs.stat(Caller::default(), Stat { paths }).await?;
         for (item, status) in chunk.iter_mut().zip(&states) {
             let found = Found::of(item.path.clone(), status);
-            item.state = found.state;
+            (item.state, item.remote) = (found.state, found.remote);
             if found.state == State::Present {
                 item.folder = found.folder;
                 item.size = found.size;
