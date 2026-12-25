@@ -17,9 +17,9 @@ use fuyu_system_machine::secrets::{Get, List, MAX_NAMES, Remove, Secrets as Cont
 
 use super::*;
 
-const MAIL: &str = "@fuyu/mail";
+const MAIL: &str = "@test/mail";
 const SPY: &str = "someone.else";
-const SERVICE: &str = "com.tixxin.fuyu.plugin.@fuyu/mail";
+const SERVICE: &str = "com.tixxin.fuyu.plugin.@test/mail";
 const NEVER: usize = usize::MAX;
 const SMALL: usize = 100;
 
@@ -172,7 +172,7 @@ fn another_plugin_is_reached_by_its_full_id_and_noted_without_the_value() {
     };
     assert_eq!(
         *bench.seen.lock().unwrap(),
-        [note("@fuyu/mail/token"), note("@fuyu/mail")]
+        [note("@test/mail/token"), note("@test/mail")]
     );
 }
 
