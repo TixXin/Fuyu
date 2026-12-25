@@ -59,6 +59,9 @@ pub struct Stack {
     pub on: Action,
     #[serde(default, skip_serializing_if = "is_default")]
     pub name: String,
+    /// 按 Esc 先做什么，见 [`Stack::on_escape`]。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on_escape: Action,
     pub children: Vec<Node>,
 }
 
@@ -126,8 +129,32 @@ impl Stack {
         self
     }
 
+    /// 这一页按 Esc 先做这个，岛（小窗）留着。只在真有东西要先收的时候写，没有就别写，再按才关得掉。
+    ///
+    /// 写了几个时用套得最里面的，一样深用后面的。列表行、弹层和预览里面的不算。
+    pub fn on_escape<T: Serialize>(mut self, act: T) -> Self {
+        self.on_escape = Action::of(&act);
+        self
+    }
+
     pub fn push(mut self, node: impl Into<Node>) -> Self {
         self.children.push(node.into());
         self
+    }
+}
+
+impl Node {
+    /// 这棵树按 Esc 要先做的动作，没写就是 `None`。
+    pub fn escape(&self) -> Option<&Action> {
+        fn look<'a>(node: &'a Node, depth: usize, best: &mut Option<(usize, &'a Action)>) {
+            let Node::Stack(stack) = node else { return };
+            if !stack.on_escape.is_empty() && best.is_none_or(|(there, _)| depth >= there) {
+                *best = Some((depth, &stack.on_escape));
+            }
+            stack.children.iter().for_each(|child| look(child, depth + 1, best));
+        }
+        let mut best = None;
+        look(self, 0, &mut best);
+        best.map(|(_, action)| action)
     }
 }

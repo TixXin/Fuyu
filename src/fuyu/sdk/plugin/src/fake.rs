@@ -2,6 +2,7 @@
 
 mod audit;
 mod data;
+mod escape;
 mod find;
 mod widgets;
 
