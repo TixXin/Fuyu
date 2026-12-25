@@ -89,9 +89,15 @@ impl Bridge {
             return;
         }
         let Some(kernel) = self.kernel() else { return };
+        let is_new_page = at.surface.point == Point::IslandPage && self.element(at).is_none();
         let view = self.view(&kernel, at, cx);
         let takes = Takes::of(&tree);
-        view.update(cx, |page, cx| page.set(tree, window, cx));
+        view.update(cx, |page, cx| {
+            page.set(tree, window, cx);
+            if is_new_page {
+                page.focus_box_once_drawn(cx);
+            }
+        });
         self.takes_now(at, takes);
     }
 

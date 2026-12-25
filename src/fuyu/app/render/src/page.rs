@@ -14,12 +14,13 @@ pub struct Page {
     pub(crate) tree: Option<Rc<Node>>,
     pub(crate) kept: Kept,
     pub(crate) tallest: f32,
+    box_waits: bool,
 }
 
 impl Page {
     pub fn new(send: impl Fn(Event) + 'static) -> Self {
         let shared = Shared { send: Box::new(send), svgs: RefCell::new(None), pictures: RefCell::new(None), keeps: RefCell::new(None), drawn: RefCell::new(Drawn::default()), typing: RefCell::default(), typed: RefCell::default(), unread: Default::default() };
-        Self { shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST }
+        Self { shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST, box_waits: false }
     }
 
     pub fn svgs(self, find: impl Fn(&str) -> Option<Arc<[u8]>> + 'static) -> Self {
@@ -128,7 +129,12 @@ impl Page {
         self.kept.toasts.as_ref().map(|toasted| toasted.entity.clone())
     }
 
-    pub fn focus_box(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub fn focus_box_once_drawn(&mut self, cx: &mut Context<Self>) {
+        self.box_waits = true;
+        cx.notify();
+    }
+
+    fn focus_box(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if let Some(kept) = self.kept.inputs.values().find(|kept| kept.entity.read(cx).wants_focus()) {
             kept.entity.update(cx, |input, cx| input.focus(window, cx));
             return true;
@@ -163,6 +169,9 @@ impl Page {
 
 impl Render for Page {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.tree.is_some() && std::mem::take(&mut self.box_waits) {
+            cx.defer_in(window, |page, window, cx| _ = page.focus_box(window, cx));
+        }
         let at = At::top(&self.shared);
         let tree = self.tree.clone().map(|tree| draw::node(&tree, "root".into(), &at, window, cx));
         div().id(("page", cx.entity_id())).w_full().min_w_0().flex().flex_col().children(tree)

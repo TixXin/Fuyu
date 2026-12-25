@@ -94,3 +94,49 @@ fn the_same_words_are_sent_again_after_the_plugin_cleared_the_box(cx: &mut TestA
     cx.keys("enter");
     assert_eq!(told.take(), [act("typed", "ab")]);
 }
+
+struct Later {
+    page: gpui::Entity<app_render::Page>,
+    shows: bool,
+}
+
+impl gpui::Render for Later {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        use gpui::{ParentElement, Styled};
+        gpui::div().size_full().children(self.shows.then(|| self.page.clone()))
+    }
+}
+
+#[gpui::test]
+fn a_box_that_came_before_its_page_was_shown_still_gets_the_keyboard(cx: &mut TestAppContext) {
+    use gpui::AppContext;
+    let (root, cx) = cx.add_window_view(|_, cx| {
+        app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx);
+        Later { page: cx.new(|_| app_render::Page::new(|_| {})), shows: false }
+    });
+    cx.simulate_accessibility_activation();
+    let page = cx.update(|_, cx| root.read(cx).page.clone());
+    let boxes = column([input("note", "备注"), input("search", "搜索").autofocus()]);
+    cx.update(|window, cx| {
+        page.update(cx, |page, cx| {
+            page.set(boxes.into(), window, cx);
+            page.focus_box_once_drawn(cx);
+        });
+    });
+    for _ in 0..3 {
+        cx.run_until_parked();
+        cx.redraw();
+    }
+    cx.update(|window, cx| window.blur(cx));
+    cx.update(|_, cx| root.update(cx, |root, cx| {
+        root.shows = true;
+        cx.notify();
+    }));
+    cx.redraw();
+    cx.redraw();
+    let held = cx.update(|window, _| {
+        let tree = window.last_a11y_tree_update().expect("a tree");
+        tree.nodes.iter().find(|(id, _)| *id == tree.focus).and_then(|(_, node)| node.label().map(str::to_owned))
+    });
+    assert_eq!(held.as_deref(), Some("搜索"));
+}
