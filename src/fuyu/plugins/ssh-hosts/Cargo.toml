@@ -47,6 +47,6 @@ settings = [
     { value = "clash-verge", zh = "Clash Verge（默认 7897）", en = "Clash Verge (7897 by default)" },
     { value = "v2rayn", zh = "v2rayN（默认 10808）", en = "v2rayN (10808 by default)" },
     { value = "custom", zh = "自定义端口", en = "Custom port" },
-  ], help = { zh = "自动检测依次读取 Clash Verge 的设置、正在运行的 v2rayN 的设置和本机回环系统代理，再回退默认端口（7897、10808），每 15 秒复查一次。", en = "Auto checks Clash Verge's settings, a running v2rayN's settings and a local loopback system proxy in turn, then falls back to default ports (7897, 10808), rechecking every 15 seconds." } },
+  ], help = { zh = "自动检测会依次看 Clash Verge、正在运行的 v2rayN 和这台电脑的系统代理，都没有就试常用端口 7897 和 10808，每 15 秒再看一次。", en = "Auto looks at Clash Verge, a running v2rayN and this computer's system proxy in turn, then tries the usual ports 7897 and 10808. It looks again every 15 seconds." } },
   { key = "customPort", kind = "number", title = { zh = "本地端口", en = "Local port" }, default = 7897, min = 1, max = 65535, sync = "local", help = { zh = "本地代理选「自定义端口」时转发到本机的哪个端口（1–65535）。", en = "The port on this computer (1–65535) used when Local proxy is set to Custom port." } },
 ]

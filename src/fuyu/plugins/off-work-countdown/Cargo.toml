@@ -53,7 +53,7 @@ settings = [
     { value = "alternate", zh = "大小周", en = "Alternate Sat" },
   ] },
   { key = "bigWeekAnchor", show_if = { key = "restMode", is = "alternate" }, kind = "date", title = { zh = "大周锚点日期", en = "2-day weekend anchor" }, default = "2026-01-05", help = { zh = "任选一个大周（周六休息）里的日期，按双周规律自动推算大小周", en = "Pick any date in a week where Saturday is off; alternate weeks follow automatically" } },
-  { key = "useHolidays", kind = "toggle", title = { zh = "结合中国大陆法定节假日与调休补班", en = "Apply mainland China public holidays & makeup workdays" }, default = true, help = { zh = "由日历插件通过 holidays/v1 提供，未启用日历插件时按排班规则计算", en = "Provided by the Calendar plugin via holidays/v1; falls back to your schedule when unavailable" } },
+  { key = "useHolidays", kind = "toggle", title = { zh = "结合中国大陆法定节假日与调休补班", en = "Apply mainland China public holidays & makeup workdays" }, default = true, help = { zh = "节假日来自日历插件；日历插件没开时，只按你的排班算", en = "Holidays come from the Calendar plugin. While it is off, only your schedule counts" } },
   { key = "paydayEnabled", kind = "toggle", title = { zh = "显示发薪日倒计时", en = "Show payday countdown" }, default = true },
   { key = "paydayDay", show_if = { key = "paydayEnabled" }, kind = "number", title = { zh = "每月发薪日", en = "Payday of month" }, min = 1, max = 31, default = 15 },
   { key = "paydayAdjust", show_if = { key = "paydayEnabled" }, kind = "choice", title = { zh = "发薪日遇休息日", en = "If payday is a rest day" }, default = "before", options = [

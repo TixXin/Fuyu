@@ -50,7 +50,7 @@ settings = [
     { value = 2, zh = "离开 2 分钟后", en = "After 2 min away" },
     { value = 5, zh = "离开 5 分钟后", en = "After 5 min away" },
     { value = 10, zh = "离开 10 分钟后", en = "After 10 min away" },
-  ], help = { zh = "锁屏立即推；没锁屏时等待离开电脑（键鼠空闲计时待主程序 power/v1 补齐）。选「总是推送」随时发。", en = "At once when the screen is locked; otherwise waits until you are away (idle timer awaits power/v1 support). Choose Always to push anytime." } },
+  ], help = { zh = "锁屏后立即推。没锁屏时现在还认不出你离开了，会先攒着；想随时收到就选「总是推送」。", en = "Pushes at once when the screen is locked. While it is unlocked Fuyu cannot tell yet that you left, so pushes wait. Choose Always to get them anytime." } },
   { key = "eventWaiting", kind = "toggle", title = { zh = "等你确认或回答时", en = "When it waits for you" }, default = true, show_if = { key = "enabled", is = true } },
   { key = "eventCompleted", kind = "toggle", title = { zh = "完成一轮时", en = "When a turn finishes" }, default = true, show_if = { key = "enabled", is = true } },
   { key = "eventFailed", kind = "toggle", title = { zh = "出错时", en = "When it fails" }, default = true, show_if = { key = "enabled", is = true } },

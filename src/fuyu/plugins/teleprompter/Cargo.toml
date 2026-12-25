@@ -51,7 +51,7 @@ settings = [
     { value = 3, zh = "3 秒", en = "3s" },
     { value = 5, zh = "5 秒", en = "5s" },
   ] },
-  { key = "pauseOnHover", kind = "toggle", title = { zh = "鼠标移入讲稿区时自动暂停", en = "Pause automatically while hovering the script" }, help = { zh = "待主程序自动滚动组件支持悬停事件后生效", en = "Takes effect once the host auto-scroll component supports hover pause" }, default = true },
+  { key = "pauseOnHover", kind = "toggle", title = { zh = "鼠标移入讲稿区时自动暂停", en = "Pause automatically while hovering the script" }, help = { zh = "还没做好，现在打开也不会暂停", en = "Not ready yet: turning it on does not pause anything for now" }, default = true },
   { key = "loop", kind = "toggle", title = { zh = "滚到底部后自动回到开头循环", en = "Loop back to the start after reaching the end" }, default = false },
   { key = "fontSize", kind = "choice", title = { zh = "字号", en = "Font size" }, default = 16, options = [
     { value = 14, zh = "14px", en = "14px" },

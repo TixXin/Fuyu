@@ -23,7 +23,7 @@ serde_json.workspace = true
 [package.metadata.fuyu]
 id = "@fuyu/devices"
 title = { zh = "设备和电量", en = "Devices & Battery" }
-summary = { zh = "充电器插拔时在岛上提示，查看电源状态与导入的电池曲线，后续接入外设和系统电量", en = "Island alerts for charger events, power status and imported battery curve, ready for peripheral and laptop battery capabilities" }
+summary = { zh = "充电器插拔时在岛上提示，查看电源状态与导入的电池曲线", en = "Island alerts for charger events, power status and an imported battery curve" }
 icon = "assets/icon.svg"
 categories = ["system"]
 keywords = ["devices", "battery", "bluetooth", "headphones", "mouse", "keyboard", "power", "charger", "logitech", "设备", "电量", "电池", "蓝牙", "耳机", "鼠标", "键盘", "充电"]
@@ -35,5 +35,5 @@ points = [
 ]
 
 settings = [
-  { key = "deviceAlerts", kind = "toggle", title = { zh = "设备插拔提示", en = "Device alerts on the island" }, default = true, help = { zh = "充电器插拔时在岛上提示 3 秒；后续接入音频输出与外设能力后也将提示耳机与键鼠。", en = "Show a 3-second alert on the island when the charger is plugged in or unplugged; headphones and peripherals will follow once system device capabilities are wired." } },
+  { key = "deviceAlerts", kind = "toggle", title = { zh = "设备插拔提示", en = "Device alerts on the island" }, default = true, help = { zh = "插上或拔下充电器时在岛上提示 3 秒。耳机、键盘和鼠标还不会提示。", en = "Shows a 3-second alert on the island when the charger is plugged in or unplugged. Headphones, keyboards and mice are not covered yet." } },
 ]
