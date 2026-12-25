@@ -25,6 +25,7 @@ use crate::tools::{Services, Tools, Wanted};
 const PAGE: &str = "main";
 const PAGE_TIMEOUT_MS: u64 = 4_000;
 const DEBOUNCE_MS: u64 = 140;
+const START_WAIT_MS: u64 = 1_500;
 const LONG_KEPT: usize = 200;
 const DOWNLOAD: &str = "https://www.voidtools.com/downloads/";
 
@@ -73,6 +74,9 @@ pub enum Act {
     Clear,
     Chip(usize),
     Retry,
+    Start,
+    #[serde(skip)]
+    Started(Result<(), Failure>),
     Look,
     Settings,
     Download,
@@ -403,6 +407,18 @@ impl Plugin for FileSearch {
                 self.look_up(0, cx);
             }
             Act::Look => self.look_for_tools(cx),
+            Act::Start => {
+                let tools = self.shown.tools.as_ref();
+                if let Some(path) = tools.and_then(|tools| tools.everything.path.clone()) {
+                    self.notice = None;
+                    cx.run(open::launch(Services::of(cx), path), Act::Started);
+                }
+            }
+            Act::Started(Ok(())) => {
+                self.tools = None;
+                self.look_up(START_WAIT_MS, cx);
+            }
+            Act::Started(Err(failure)) => self.notice = Some(Notice::Failed(failure.message)),
             Act::Settings => {
                 let island = cx.service::<IslandV1>();
                 cx.send(async move { island.settings(Caller::default(), IslandSettings::default()).await });

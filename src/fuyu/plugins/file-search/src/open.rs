@@ -41,6 +41,11 @@ pub async fn open(services: Services, path: String, windows: bool, allowed: bool
     }
 }
 
+pub async fn launch(services: Services, path: String) -> Result<(), Failure> {
+    let request = Run { program: "explorer.exe".to_owned(), args: vec![native(&path, true)], timeout_ms: Some(10_000), ..Run::default() };
+    services.process.run(Caller::default(), request).await.map(drop)
+}
+
 async fn start(services: Services, path: String, windows: bool, allowed: bool) -> Went {
     let there = services.fs.stat(Caller::default(), Stat { paths: vec![path.clone()] }).await.unwrap_or_default();
     if there.first().is_some_and(|status| status.state == State::Missing) {

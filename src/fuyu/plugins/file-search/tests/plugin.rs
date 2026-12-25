@@ -1,10 +1,12 @@
 mod common;
 
 use common::{DOWNLOADS, ES, HOME, World, page, printed, rows};
-use file_search::FileSearch;
+use file_search::{Act, FileSearch};
 use fuyu_contracts_island::IslandV1;
 use fuyu_plugin::Plugin;
+use fuyu_plugin::api::UserAct;
 use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::view::Action;
 use fuyu_system_data::scan::{Branch, TreePage};
 use fuyu_system_machine::process::Output;
 
@@ -165,9 +167,26 @@ fn a_stopped_everything_is_said_and_searching_again_works() {
     let mut fake = world.open();
     fake.type_into(&page(), "q", "a");
     let texts = fake.texts(&page()).join("\n");
-    assert!(texts.contains("没有在运行") && texts.contains("从开始菜单打开 Everything"), "{texts}");
+    assert!(texts.contains("没有在运行"), "{texts}");
     world.es(&["C:\\w\\a.txt"]);
     fake.click(&page(), "重新搜索");
+    assert_eq!(rows(&mut fake), ["C:/w/a.txt"]);
+}
+
+#[test]
+fn the_start_button_opens_everything_and_searches_again() {
+    let world = World::windows();
+    world.file("C:/w/a.txt");
+    world.process.set_output(ES, Output { code: Some(8), ..Output::default() });
+    let mut fake = world.open();
+    fake.type_into(&page(), "q", "a");
+    fake.audit(&page());
+    world.es(&["C:\\w\\a.txt"]);
+    world.process.set_output("explorer.exe", Output { code: Some(1), ..Output::default() });
+    fake.click(&page(), "启动 Everything");
+    let started = world.process.runs().into_iter().find(|run| run.program == "explorer.exe").expect("started");
+    assert_eq!(started.args, ["C:\\Program Files\\Everything\\Everything.exe"]);
+    assert!(world.timer.waits().contains(&1_500), "{:?}", world.timer.waits());
     assert_eq!(rows(&mut fake), ["C:/w/a.txt"]);
 }
 
@@ -379,4 +398,18 @@ fn the_settings_page_says_which_tools_are_used() {
     fake.show(&settings);
     let texts = fake.texts(&settings).join("\n");
     assert!(texts.contains("没找到 Everything。") && texts.contains("没找到 es.exe"), "{texts}");
+}
+
+#[test]
+fn a_path_the_plugin_never_gave_out_is_not_opened() {
+    let world = World::windows();
+    world.file("C:/w/a.txt");
+    world.file("C:/w/secret.txt");
+    world.es(&["C:\\w\\a.txt"]);
+    let mut fake = world.open();
+    fake.type_into(&page(), "q", "a");
+    for act in [Act::Open("C:/w/secret.txt".into(), "a".into()), Act::Reveal("C:/w/secret.txt".into(), "a".into())] {
+        fake.act(&page(), UserAct { action: Action::of(&act), ..UserAct::default() });
+    }
+    assert!(world.shell.opened().is_empty() && world.shell.revealed().is_empty());
 }

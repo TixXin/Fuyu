@@ -68,8 +68,8 @@ fn missing(plugin: &FileSearch, status: &Status, env: &Env) -> Node {
         Status::NoEs => (vec![line("missing.es"), aside("missing.lite")], vec![download.into(), retry.into()]),
         Status::NotRunning => {
             let installed = plugin.shown.tools.as_ref().is_some_and(|tools| tools.everything.path.is_some());
-            let how = installed.then(|| aside("missing.start"));
-            ([line("missing.stopped")].into_iter().chain(how).collect(), vec![retry.into()])
+            let launch = installed.then(|| Node::from(button(env.t("missing.start")).icon("play").primary().on(Act::Start)));
+            (vec![line("missing.stopped")], launch.into_iter().chain([retry.into()]).collect())
         }
         Status::Unsupported => (vec![line("missing.unsupported")], Vec::new()),
         Status::Timeout => (vec![line("missing.failed"), aside("missing.timeout")], vec![retry.into()]),

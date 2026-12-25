@@ -56,7 +56,7 @@
 - [x] 没有 Everything：说明、Lite 版提示、打开下载页、重新搜索；没打字时不提示
 - [x] 有 Everything 没有 es.exe
 - [x] Everything 没在运行（退出码 8）：说明和重新搜索
-- [ ] 「启动 Everything」按钮（没有能启动一个程序又让它留着的能力，现在只写「从开始菜单打开」）
+- [x] 「启动 Everything」按钮：经 `explorer.exe` 打开，过 1.5 秒自动重新搜索（有测试；旧版带 `-startup` 收进托盘，新版会弹出 Everything 窗口）
 - [x] 超时、其他退出码（标准错误前 400 字）
 - [x] 别的系统说明只支持 Windows 和 macOS
 - [ ] Mac 上找不到 `mdfind`、超时、范围（真机看，记在 `mac-queue.md`）
