@@ -67,6 +67,26 @@ fn taking_over_the_old_fuyu_can_be_given_back() {
 }
 
 #[test]
+fn taking_over_again_keeps_the_first_copy() {
+    let old = |model: &str| format!(r#"{{"model":"{model}","hooks":{{"Stop":[{{"hooks":[{{"type":"command","command":"sh C:/x/fuyu-agent-status.sh claudeCode completed"}}]}}]}}}}"#);
+    let (first, second) = (old("opus"), old("sonnet"));
+    let mut world = World::new(Some(&first));
+    let aside = |world: &World, end: &str| world.fs.file(&format!("{SETTINGS}.before-fuyu-next{end}")).map(|bytes| String::from_utf8(bytes).expect("utf-8"));
+    let mut again = |content: &str| {
+        world.fs.put(SETTINGS, content);
+        world.click("接管");
+        world.click("接管");
+        let kept = [aside(&world, ""), aside(&world, "-2"), aside(&world, "-3")];
+        world.click("移除钩子");
+        world.click("移除钩子");
+        kept
+    };
+    assert_eq!(again(&first), [Some(first.clone()), None, None]);
+    assert_eq!(again(&second), [Some(first.clone()), Some(second.clone()), None]);
+    assert_eq!(again(&first), [Some(first.clone()), Some(second.clone()), None]);
+}
+
+#[test]
 fn a_broken_settings_file_is_left_alone() {
     let mut world = World::new(Some("{ // mine\n}"));
     assert!(world.shows("读不懂"));

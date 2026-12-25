@@ -56,10 +56,26 @@ pub async fn read(fs: &dyn Fs, path: &str) -> Result<Option<String>, String> {
 /// Added to a file's name for the copy [`set_aside`] leaves beside it.
 pub const SET_ASIDE: &str = ".before-fuyu-next";
 
-/// Leaves a copy of a file beside it, for the user to put back by hand. It stays for good.
+const MOST_COPIES: usize = 99;
+
+/// Leaves a copy of a file beside it, for the user to put back by hand. It stays for good: a later copy
+/// that differs goes into a file of its own, whose name ends in `-2`, `-3` and so on.
 pub async fn set_aside(fs: &dyn Fs, path: &str, content: &str) -> Result<(), String> {
-    let put = Put { path: format!("{path}{SET_ASIDE}"), content: Content::Text(content.to_owned()) };
-    fs.write(Caller::default(), put).await.map_err(|failure| failure.to_string())
+    for number in 1..=MOST_COPIES {
+        let path = match number {
+            1 => format!("{path}{SET_ASIDE}"),
+            _ => format!("{path}{SET_ASIDE}-{number}"),
+        };
+        match read(fs, &path).await {
+            Ok(None) => {
+                let put = Put { path, content: Content::Text(content.to_owned()) };
+                return fs.write(Caller::default(), put).await.map_err(|failure| failure.to_string());
+            }
+            Ok(Some(kept)) if kept == content => return Ok(()),
+            Ok(Some(_)) | Err(_) => {}
+        }
+    }
+    Err(format!("{path} already has {MOST_COPIES} copies beside it"))
 }
 
 /// Writes a file that is put back when the plugin is switched off.
