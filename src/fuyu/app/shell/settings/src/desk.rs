@@ -14,7 +14,7 @@ use fuyu_system_desktop::permission::State;
 use serde_json::Value;
 
 use crate::{
-    Act, Card, Doing, Facts, Grants, LoginItem, Offer, Source, Store, Tell, Watching,
+    Act, Card, Doing, Facts, Grants, LoginItem, MacSettings, Offer, Source, Store, Tell, Watching,
     commands::{Command, NotFree, not_free},
     island_keys, permissions,
     place::Place,
@@ -25,6 +25,7 @@ const ISLAND: &str = "island";
 const LOOK: &str = "look";
 const LANGUAGE: &str = "language";
 const TRAY: &str = "tray";
+const MAC: &str = "mac";
 const PROXY: &str = "proxy";
 const WINDOW: &str = "settings-window";
 const BIGGEST_ICON: u64 = 1 << 20;
@@ -253,6 +254,14 @@ impl Source for Desk {
 
     fn language(&self) -> (Language, Option<String>) {
         self.kept.read(LANGUAGE)
+    }
+
+    fn mac(&self) -> (MacSettings, Option<String>) {
+        self.kept.read(MAC)
+    }
+
+    fn set_mac(&self, settings: &MacSettings) -> Result<Option<PathBuf>, String> {
+        self.kept.replace(MAC, settings)
     }
 
     fn set_language(&self, language: Language) -> Result<Option<PathBuf>, String> {

@@ -9,7 +9,7 @@ use app_shell_core::{
 use gpui::SharedString;
 
 use crate::{
-    Facts, Offer, commands, deputy, island, language, look, permissions,
+    Facts, MacSettings, Offer, commands, deputy, island, language, look, mac, permissions,
     proxy::{self, Draft, Proxy},
     row::{Part, Say, say},
     spec, startup, tray,
@@ -202,6 +202,8 @@ pub struct Now<'a> {
     pub language: Language,
     pub tray: &'a TraySettings,
     pub tray_cards: &'a [Offer],
+    pub mac: &'a MacSettings,
+    pub is_mac: bool,
     pub proxy: &'a Proxy,
     pub draft: &'a Draft,
     pub facts: &'a Facts,
@@ -223,8 +225,8 @@ impl Page {
     }
 
     pub fn sections(&self, now: &Now) -> Vec<Section> {
-        match self.id {
-            CHANGED => changed(now),
+        let mut sections = match self.id {
+            CHANGED => return changed(now),
             LOOK => look::sections(now.look, &now.facts.fonts, now.lang),
             TRAY => tray::sections(now.tray, now.tray_cards, now.lang),
             NETWORK => proxy::sections(now.proxy, now.draft, now.facts.proxy_password, now.lang),
@@ -237,7 +239,9 @@ impl Page {
                 .iter()
                 .filter_map(|part| made(part, now))
                 .collect(),
-        }
+        };
+        sections.extend(mac::sections(self.id, now.mac, now.is_mac, now.lang));
+        sections
     }
 
     pub fn form(&self, now: &Now) -> FormSpec {

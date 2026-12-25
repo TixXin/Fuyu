@@ -30,7 +30,8 @@ use gpui::{
 };
 
 use crate::{
-    AtLogin, Facts, Offer, Source, Watching, Word, commands, deputy, island, language, look,
+    AtLogin, Facts, MacSettings, Offer, Source, Watching, Word, commands, deputy, island, language,
+    look, mac,
     pages::{self, Now, OVERVIEW, PLUGIN_SETTINGS, Page},
     permissions,
     place::Place,
@@ -58,6 +59,7 @@ pub struct SettingsWindow {
     language: Language,
     tray: TraySettings,
     tray_cards: Vec<Offer>,
+    mac: MacSettings,
     proxy: Proxy,
     draft: Draft,
     facts: Facts,
@@ -127,6 +129,7 @@ impl SettingsWindow {
             language: Language::default(),
             tray: TraySettings::default(),
             tray_cards: Vec::new(),
+            mac: MacSettings::default(),
             proxy: Proxy::default(),
             draft: Draft::default(),
             facts: Facts::default(),
@@ -214,13 +217,15 @@ impl SettingsWindow {
         let (look, of_look) = self.source.look();
         let (language, of_language) = self.source.language();
         let (tray, of_tray) = self.source.tray();
+        let (mac, of_mac) = self.source.mac();
         let (proxy, of_proxy) = self.source.proxy();
         self.island = island;
         self.look = look;
         self.language = language;
         self.tray = tray;
+        self.mac = mac;
         self.keep_proxy(proxy);
-        let odd: Vec<String> = [of_island, of_look, of_language, of_tray, of_proxy]
+        let odd: Vec<String> = [of_island, of_look, of_language, of_tray, of_mac, of_proxy]
             .into_iter()
             .flatten()
             .collect();
@@ -240,6 +245,8 @@ impl SettingsWindow {
             language: self.language,
             tray: &self.tray,
             tray_cards: &self.tray_cards,
+            mac: &self.mac,
+            is_mac: cfg!(target_os = "macos"),
             proxy: &self.proxy,
             draft: &self.draft,
             facts: &self.facts,
@@ -374,6 +381,12 @@ impl SettingsWindow {
             let picked = language::read(value)?;
             self.language = picked;
             return Some(Box::new(move |source| source.set_language(picked)));
+        }
+        if key.starts_with(mac::PREFIX) {
+            return mac::store(&mut self.mac, key, value).then(|| {
+                let settings = self.mac;
+                Box::new(move |source: &dyn Source| source.set_mac(&settings)) as Write
+            });
         }
         let (plugin, name) = spec::parts(key)?;
         let (plugin, name) = (plugin.to_owned(), name.to_owned());

@@ -12,7 +12,8 @@ use gpui::SharedString;
 use serde_json::Value;
 
 use crate::{
-    AtLogin, Deputy, Entry, Hook, Tell, Watching, commands::Command, place::Place, proxy::Proxy,
+    AtLogin, Deputy, Entry, Hook, MacSettings, Tell, Watching, commands::Command, place::Place,
+    proxy::Proxy,
     spec::said,
 };
 
@@ -91,6 +92,14 @@ pub trait Source: Send + Sync + 'static {
     fn set_tray(&self, settings: &TraySettings) -> Result<Option<PathBuf>, String>;
 
     fn tray_cards(&self) -> Vec<Offer>;
+
+    fn mac(&self) -> (MacSettings, Option<String>) {
+        (MacSettings::default(), None)
+    }
+
+    fn set_mac(&self, _settings: &MacSettings) -> Result<Option<PathBuf>, String> {
+        Ok(None)
+    }
 
     fn language(&self) -> (Language, Option<String>);
 

@@ -4,6 +4,7 @@ mod island;
 mod keys;
 mod language;
 mod look;
+mod mac;
 mod menu;
 mod permissions;
 mod place;

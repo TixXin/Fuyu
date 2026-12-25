@@ -12,13 +12,16 @@ use fuyu_api::{SettingKind, Words};
 use serde_json::{Value, json};
 
 use super::{entry, lock, setting, words};
-use crate::{Act, Card, Command, Doing, Facts, Offer, Place, Proxy, Source, Tell, Watching};
+use crate::{
+    Act, Card, Command, Doing, Facts, MacSettings, Offer, Place, Proxy, Source, Tell, Watching,
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Said {
     Island(Box<IslandSettings>),
     Look(LookSettings),
     Tray(TraySettings),
+    Mac(MacSettings),
     Proxy(Proxy),
     ProxyPassword(Option<String>),
     AtLogin(bool),
@@ -39,6 +42,7 @@ pub struct Told {
     pub language: Mutex<Language>,
     pub tray: Mutex<TraySettings>,
     pub tray_cards: Mutex<Vec<Offer>>,
+    pub mac: Mutex<MacSettings>,
     pub proxy: Mutex<Proxy>,
     pub said: Mutex<Vec<Said>>,
     pub refuses: Mutex<bool>,
@@ -160,6 +164,16 @@ impl Source for Told {
 
     fn language(&self) -> (Language, Option<String>) {
         (*lock(&self.language), None)
+    }
+
+    fn mac(&self) -> (MacSettings, Option<String>) {
+        (*lock(&self.mac), None)
+    }
+
+    fn set_mac(&self, settings: &MacSettings) -> Result<Option<PathBuf>, String> {
+        self.note(Said::Mac(*settings))?;
+        *lock(&self.mac) = *settings;
+        Ok(None)
     }
 
     fn set_language(&self, language: Language) -> Result<Option<PathBuf>, String> {

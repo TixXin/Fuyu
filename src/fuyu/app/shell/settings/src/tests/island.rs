@@ -26,19 +26,26 @@ use super::{
     window::show_with,
 };
 use crate::{
-    Facts, Target, island,
+    Facts, MacSettings, Target, island, mac,
     pages::{self, Now},
     proxy::{Draft, Proxy},
     row::key,
 };
 
-fn all(settings: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
+fn all_with(
+    settings: &IslandSettings,
+    mac_settings: &MacSettings,
+    facts: &Facts,
+    lang: Lang,
+) -> Vec<Field> {
     let now = Now {
         island: settings,
         look: &LookSettings::default(),
         language: Language::default(),
         tray: &TraySettings::default(),
         tray_cards: &[],
+        mac: mac_settings,
+        is_mac: cfg!(target_os = "macos"),
         proxy: &Proxy::default(),
         draft: &Draft::default(),
         facts,
@@ -52,6 +59,10 @@ fn all(settings: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
         .flat_map(|page| page.sections(&now))
         .flat_map(|section| section.fields)
         .collect()
+}
+
+fn all(settings: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
+    all_with(settings, &MacSettings::default(), facts, lang)
 }
 
 fn field(settings: &IslandSettings, path: &str) -> Option<Field> {
@@ -143,6 +154,19 @@ fn every_choice_can_be_stored_and_reads_back() {
                 _ => continue,
             };
             for choice in choices {
+                if field.key.starts_with(mac::PREFIX) {
+                    let mut mac_settings = MacSettings::default();
+                    assert!(
+                        mac::store(&mut mac_settings, &field.key, &choice),
+                        "{} would not take {choice:?}",
+                        field.key
+                    );
+                    let after = all_with(&before, &mac_settings, &facts(), Lang::En);
+                    if let Some(after) = after.iter().find(|one| one.key == field.key) {
+                        assert_eq!(after.control.value(), Some(choice), "{}", field.key);
+                    }
+                    continue;
+                }
                 let mut settings = before.clone();
                 assert!(
                     island::store(&mut settings, &facts(), &field.key, &choice),
