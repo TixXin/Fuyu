@@ -3,6 +3,7 @@
     "actions",
     "agent-claude",
     "agent-codex",
+    "agent-grok",
     "agent-history",
     "agent-kimi",
     "agent-usage",
