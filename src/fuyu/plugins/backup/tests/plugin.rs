@@ -55,6 +55,7 @@ impl World {
             key: Some("Ctrl+Alt+T".into()),
             opens_island: true,
             takes_selection: false,
+            takes_handed: false,
         }]);
         Self {
             fs,
