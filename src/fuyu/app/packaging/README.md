@@ -4,6 +4,8 @@
 
 市场还没通之前（M1），`bundled.json` 里列的插件随包带上，放在安装目录的 `bundled/`，Mac 上放在应用包的 `Contents/Resources/bundled/`。
 
+装上时开不开只在这台电脑第一次装它时定：旧版的数据在，照旧版的开关（对应关系在 `app/migrate/src/switches.rs`）；不在，按插件自己说的——`[package.metadata.fuyu]` 里写了 `off_at_first = true` 的装上是关着的，其余开着。装过以后不再动，用户改过的不会被盖掉。
+
 两个系统共用的步骤（取已提交的代码、编译、打插件、起文件名、只留两份）和两种身份的名字在 `package.mjs`，各自的在 `windows/`、`mac/`。
 
 ## 包里不带本机路径

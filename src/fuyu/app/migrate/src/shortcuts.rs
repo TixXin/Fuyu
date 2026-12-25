@@ -119,7 +119,7 @@ fn changed(row: &Row, sources: &Sources) -> Option<String> {
     (!usual).then(|| key.to_owned())
 }
 
-fn unquoted(raw: &str) -> Option<String> {
+pub(crate) fn unquoted(raw: &str) -> Option<String> {
     let raw = raw.trim();
     if let Some(rest) = raw.strip_prefix('"') {
         return serde_json::from_str(&format!("\"{}\"", &rest[..rest.find('"')?])).ok();

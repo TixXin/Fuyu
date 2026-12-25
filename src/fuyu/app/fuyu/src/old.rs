@@ -5,7 +5,7 @@ use std::{
 };
 
 use app_kernel::{Kernel, Preferences};
-use app_migrate::{island, island::Island, legacy, old::Install, settings, shortcuts, shortcuts::PageKeys};
+use app_migrate::{island, island::Island, legacy, old::Install, settings, shortcuts, shortcuts::PageKeys, switches, switches::Switches};
 use app_shell_core::{
     pages::shortcut::{digit_modifiers, normalize},
     settings::{IslandSettings, LookSettings},
@@ -65,6 +65,15 @@ fn kept(home: &Path, key: &str) -> Option<String> {
 pub fn home() -> Option<PathBuf> {
     let program = std::env::current_exe().ok();
     install(RELEASED, |name| std::env::var_os(name), program.as_deref().and_then(Path::parent)).home()
+}
+
+pub fn switches() -> Option<Switches> {
+    let program = std::env::current_exe().ok();
+    let install = install(RELEASED, |name| std::env::var_os(name), program.as_deref().and_then(Path::parent));
+    switches::read(&install).unwrap_or_else(|error| {
+        log::warn!("which parts of the old version were on was not read: {}", error.kind());
+        None
+    })
 }
 
 pub fn board() -> Option<String> {

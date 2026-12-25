@@ -322,7 +322,7 @@ impl Engine {
         let Some(folder) = bundled::plugins() else { return };
         let (kernel, record) = (Arc::clone(&self.kernel), places.data.join(bundled::RECORD));
         if let Some(runtime) = &*self.runtime.lock().unwrap_or_else(PoisonError::into_inner) {
-            runtime.spawn(async move { bundled::install(&kernel, &folder, &record).await });
+            runtime.spawn(async move { bundled::install(&kernel, &folder, &record, old::switches().as_ref()).await });
         }
     }
 

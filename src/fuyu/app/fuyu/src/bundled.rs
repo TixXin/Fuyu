@@ -5,6 +5,7 @@ use std::{
 };
 
 use app_kernel::{Kernel, Package, Patience};
+use app_migrate::switches::Switches;
 
 const FOLDER: &str = "bundled";
 const MAC: bool = cfg!(target_os = "macos");
@@ -31,6 +32,10 @@ fn step(put: Option<&str>, now: Option<&str>, ours: &str) -> Step {
         (Some(put), Some(now)) if put == now && now != ours => Step::Install,
         _ => Step::Leave,
     }
+}
+
+fn starts_on(old: Option<&Switches>, plugin: &str, off_at_first: bool) -> bool {
+    old.and_then(|old| old.wanted(plugin)).unwrap_or(!off_at_first)
 }
 
 fn places(program: &Path, mac: bool) -> Option<Shipped> {
@@ -71,7 +76,7 @@ fn keep(record: &Path, put: &BTreeMap<String, String>) {
     }
 }
 
-pub async fn install(kernel: &Kernel, folder: &Path, record: &Path) {
+pub async fn install(kernel: &Kernel, folder: &Path, record: &Path, old: Option<&Switches>) {
     let Ok(found) = fs::read_dir(folder) else { return log::error!("the bundled plugins could not be listed") };
     let mut put: BTreeMap<String, String> =
         fs::read(record).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
@@ -83,16 +88,27 @@ pub async fn install(kernel: &Kernel, folder: &Path, record: &Path) {
                 continue;
             }
         };
-        let (id, ours) = (read.id, read.manifest.version.clone());
+        let (id, ours, off_at_first) = (read.id, read.manifest.version.clone(), read.manifest.off_at_first());
         let now = kernel.plugins().into_iter().find(|plugin| plugin.id == id).map(|plugin| plugin.version);
         match step(put.get(&*id).map(String::as_str), now.as_deref(), &ours) {
             Step::Leave => continue,
             Step::Install => {
-                if let Err(error) = kernel.install(package, true, Patience::Background).await {
+                let first = now.is_none();
+                let done = if first && !starts_on(old, &id, off_at_first) {
+                    kernel.install_off(package, true, Patience::Background).await
+                } else {
+                    kernel.install(package, true, Patience::Background).await
+                };
+                if let Err(error) = done {
                     log::warn!("{id} was not installed: {error}");
                     continue;
                 }
                 log::info!("{id} {ours} is installed from the bundle");
+                for (key, value) in old.filter(|_| first).into_iter().flat_map(|old| old.settings(&id)) {
+                    if let Err(error) = kernel.adopt(&id, key, value.into()) {
+                        log::warn!("{id}: {key} of the old version was not brought over: {error}");
+                    }
+                }
             }
             Step::Remember => {}
         }
@@ -147,6 +163,16 @@ mod tests {
     fn what_the_user_removed_stays_out() {
         assert_eq!(step(Some("1.0.0"), None, "1.0.0"), Step::Leave);
         assert_eq!(step(Some("1.0.0"), None, "1.1.0"), Step::Leave);
+    }
+
+    #[test]
+    fn the_old_switch_beats_what_the_plugin_says_about_itself() {
+        assert!(starts_on(None, "@fuyu/todos", false));
+        assert!(!starts_on(None, "@fuyu/ask", true));
+        let old = Switches::default();
+        assert!(starts_on(Some(&old), "@fuyu/ask", true));
+        assert!(!starts_on(Some(&old), "@fuyu/stock", false));
+        assert!(!starts_on(Some(&old), "@fuyu/about", true));
     }
 
     #[test]

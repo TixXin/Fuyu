@@ -10,6 +10,7 @@ mod scrub;
 pub mod settings;
 pub mod shortcuts;
 pub mod source;
+pub mod switches;
 #[cfg(test)]
 pub(crate) mod tests;
 pub mod weblocal;
