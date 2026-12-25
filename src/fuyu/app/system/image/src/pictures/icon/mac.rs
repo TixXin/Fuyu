@@ -59,6 +59,27 @@ mod tests {
     }
 
     #[test]
+    fn real_file_and_app_icons_read_off_main_thread_at_requested_size() {
+        let dir = app_system_base::test_dir::TestDir::new("mac-icon");
+        let file = dir.join("note.txt");
+        std::fs::write(&file, "x").unwrap();
+        let file_path = file.to_string_lossy().into_owned();
+        let (app_icon, file_icon) = std::thread::spawn(move || {
+            (
+                of("/System/Applications/Calculator.app", 32).unwrap(),
+                of(&file_path, 48).unwrap(),
+            )
+        })
+        .join()
+        .unwrap();
+        assert_eq!(app_icon.dimensions(), (32, 32));
+        assert!(app_icon.pixels().any(|pixel| pixel[3] == 255));
+        assert!(app_icon.pixels().any(|pixel| pixel[3] == 0));
+        assert_eq!(file_icon.dimensions(), (48, 48));
+        assert!(file_icon.pixels().any(|pixel| pixel[3] == 255));
+    }
+
+    #[test]
     #[ignore = "reads a real macOS system application icon via AppKit"]
     fn a_mac_app_has_a_square_icon_of_the_asked_size() {
         let icon = of("/System/Applications/Calculator.app", 48).unwrap();

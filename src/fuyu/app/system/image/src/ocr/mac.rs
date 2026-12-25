@@ -1,18 +1,19 @@
 use app_system_base::{Error, Result};
 use image::RgbaImage;
-use objc2::{AllocAnyThread, msg_send, rc::Retained, rc::autoreleasepool};
+use objc2::{AllocAnyThread, rc::Retained, rc::autoreleasepool};
 use objc2_core_foundation::{CFData, CFRetained, CGRect};
 use objc2_core_graphics::{
     CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGImage, CGImageAlphaInfo,
 };
-use objc2_foundation::{NSArray, NSDictionary, NSError, NSRange, NSString};
+use objc2_foundation::{NSArray, NSDictionary, NSRange, NSString};
 use objc2_vision::{
     VNImageRequestHandler, VNRecognizeTextRequest, VNRecognizedText, VNRecognizedTextObservation,
-    VNRectangleObservation, VNRequest, VNRequestTextRecognitionLevel,
+    VNRequest, VNRequestTextRecognitionLevel,
 };
 
 use super::{Reading, Word};
 
+const MIN_SIDE: u32 = 3;
 const MAX_SIDE: u32 = 16_384;
 const LANGUAGES: [&str; 4] = ["zh-Hans", "zh-Hant", "en-US", "ja-JP"];
 
@@ -61,11 +62,8 @@ fn to_pixels(text: String, rect: CGRect, (width, height): (f64, f64)) -> Word {
 
 fn word_box(text: &VNRecognizedText, start: usize, length: usize) -> Option<CGRect> {
     let range = NSRange::new(start, length);
-    let result: std::result::Result<Retained<VNRectangleObservation>, Retained<NSError>> =
-        unsafe { msg_send![text, boundingBoxForRange: range, error: _] };
-    result
-        .ok()
-        .map(|observation| unsafe { observation.boundingBox() })
+    let observation = unsafe { text.boundingBoxForRange_error(range) }.ok()?;
+    Some(unsafe { observation.boundingBox() })
 }
 
 fn on_white(rgba: &[u8]) -> Vec<u8> {
@@ -152,13 +150,13 @@ fn lines(picture: &RgbaImage) -> Result<Vec<Line>> {
 
 pub(crate) fn read(picture: &RgbaImage) -> Result<Reading> {
     let (width, height) = picture.dimensions();
-    if width == 0 || height == 0 {
-        return Ok(Reading::default());
-    }
     if width > MAX_SIDE || height > MAX_SIDE {
         return Err(Error::invalid(format!(
             "text is read from pictures of at most {MAX_SIDE} pixels a side"
         )));
+    }
+    if width < MIN_SIDE || height < MIN_SIDE {
+        return Ok(Reading::default());
     }
     let size = (f64::from(width), f64::from(height));
     autoreleasepool(|_| {
@@ -224,5 +222,70 @@ mod tests {
     #[test]
     fn empty_or_oversized_images_are_handled_without_calling_vision() {
         assert_eq!(read(&RgbaImage::new(0, 0)).unwrap(), Reading::default());
+        for (width, height) in [(1, 1), (2, 1), (2, 2), (1, 100), (100, 2)] {
+            assert_eq!(
+                read(&RgbaImage::new(width, height)).unwrap(),
+                Reading::default(),
+                "{width}x{height}"
+            );
+        }
+        for (width, height) in [(MAX_SIDE + 1, 1), (MAX_SIDE + 1, 3)] {
+            assert_eq!(
+                read(&RgbaImage::new(width, height)).unwrap_err().code,
+                app_system_base::Code::Invalid,
+                "{width}x{height}"
+            );
+        }
+    }
+
+    fn glyph(c: char) -> [u8; 7] {
+        match c {
+            'H' => [17, 17, 17, 31, 17, 17, 17],
+            'E' => [31, 16, 16, 30, 16, 16, 31],
+            'L' => [16, 16, 16, 16, 16, 16, 31],
+            'O' => [14, 17, 17, 17, 17, 17, 14],
+            _ => [0; 7],
+        }
+    }
+
+    fn draw_letters(background: [u8; 4]) -> RgbaImage {
+        let cell = 10;
+        let mut picture = RgbaImage::from_pixel(800, 200, image::Rgba(background));
+        for (index, c) in "HELLO HOLE".chars().enumerate() {
+            for (y, bits) in glyph(c).into_iter().enumerate() {
+                for x in 0..5 {
+                    if bits & (16 >> x) == 0 {
+                        continue;
+                    }
+                    let left = 60 + (index as u32 * 6 + x) * cell;
+                    let top = 60 + y as u32 * cell;
+                    for dot in 0..cell * cell {
+                        picture.put_pixel(
+                            left + dot % cell,
+                            top + dot / cell,
+                            image::Rgba([0, 0, 0, 255]),
+                        );
+                    }
+                }
+            }
+        }
+        picture
+    }
+
+    #[test]
+    fn vision_reads_letters_on_white_and_transparent_backgrounds() {
+        for background in [[255, 255, 255, 255], [0, 0, 0, 0]] {
+            let reading = read(&draw_letters(background)).unwrap();
+            let found = crate::ocr::layout::lay_out(&reading.lines);
+            let upper = found.text.to_uppercase();
+            assert!(upper.contains("HELLO") && upper.contains("HOLE"), "{found:?}");
+            let first = found.paragraphs[0].lines[0].words[0].bounds;
+            assert!(
+                (45..75).contains(&first.x)
+                    && (45..75).contains(&first.y)
+                    && first.width > 200,
+                "{first:?}"
+            );
+        }
     }
 }
