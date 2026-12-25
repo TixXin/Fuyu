@@ -1,6 +1,7 @@
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Env, Failure};
 use fuyu_system_capture::pick::{Button, Chosen, Fill, Level, Open, Picked, ScreenPickV1, Shot, Style, Then, Tool, What};
+use fuyu_system_capture::screen::{Displays, ScreenV1};
 use fuyu_system_desktop::windows::{Window, WindowsV1};
 use fuyu_system_input::clipboard::{ClipboardV1, Content, Write};
 
@@ -133,12 +134,38 @@ impl Screenshot {
         }
         let chosen = match mode {
             Mode::Fullscreen => Some(Chosen::PointerDisplay),
-            Mode::Last => match self.last {
-                Some(area) => Some(Chosen::Area(area)),
-                None => return self.notice("notice.noLast", cx),
-            },
+            Mode::Last => return self.look_for_last(cx),
             _ => None,
         };
+        self.open_cover(mode, chosen, cx);
+    }
+
+    fn look_for_last(&mut self, cx: &mut Cx<Act>) {
+        if self.last.is_empty() {
+            return self.notice("notice.noLast", cx);
+        }
+        let screen = cx.service::<ScreenV1>();
+        cx.run(async move { screen.displays(Caller::default(), ()).await }, Act::Displays);
+    }
+
+    pub(crate) fn told_displays(&mut self, told: Result<Displays, Failure>, cx: &mut Cx<Act>) {
+        if self.opening.is_some() {
+            return;
+        }
+        let area = match told {
+            Ok(told) => self.last.on(&told.displays),
+            Err(failure) => {
+                eprintln!("the displays could not be told: {failure}");
+                self.last.newest()
+            }
+        };
+        match area {
+            Some(area) => self.open_cover(Mode::Last, Some(Chosen::Area(area)), cx),
+            None => self.notice("notice.noLast", cx),
+        }
+    }
+
+    fn open_cover(&mut self, mode: Mode, chosen: Option<Chosen>, cx: &mut Cx<Act>) {
         let after: String = self.setting(cx, "afterSelect");
         let want = want(&after, mode);
         let toolbar = !want.quick;
@@ -262,7 +289,7 @@ impl Screenshot {
     }
 
     fn take(&mut self, session: u64, job: Job, shot: Shot, origin: Origin, cx: &mut Cx<Act>) {
-        self.last = Some(shot.area);
+        self.last.remember(&shot.display, shot.area);
         if !matches!(job, Job::Save { .. }) {
             self.close(session, cx);
         }

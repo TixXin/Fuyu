@@ -9,13 +9,14 @@ use fuyu_system_capture::pick::Shot;
 use fuyu_system_capture::screen::Point;
 use fuyu_system_data::fs::{At, FsV1, Kind, Remove};
 use fuyu_system_image::Source;
+use fuyu_system_image::image::ImageV1;
 use fuyu_system_image::ocr::{Look, OcrV1};
 
 use crate::actions::{PreparedRun, RunSlot, TMP_FOLDER, timer_id};
-use crate::history::{self, FOLDER, full_path};
+use crate::history::{self, Entry, FOLDER, full_path};
 use crate::notice::CardInfo;
 use crate::save::{self, Origin};
-use crate::{Act, Screenshot};
+use crate::{Act, Screenshot, deliver};
 
 impl Screenshot {
     pub(crate) fn sweep_tmp(&self, cx: &mut Cx<Act>) {
@@ -70,8 +71,9 @@ impl Screenshot {
             self.go_on(session, String::new(), cx);
             return;
         };
-        self.last = Some(shot.area);
+        self.last.remember(&shot.display, shot.area);
         self.close(session, cx);
+        self.hide_card(cx);
         let run = self.actions.lock().alloc_run();
         let wanted = save::Wanted {
             folder: self.setting(cx, "saveFolder"),
@@ -92,11 +94,11 @@ impl Screenshot {
         let path = full_path(cx.data_dir(), &rel);
         let key = (path.clone(), plugin.to_owned(), action.to_owned());
         self.preparing.insert(key.clone());
-        let (fs, blobs, ocr) = (cx.service::<FsV1>(), cx.service::<BlobV1>(), cx.service::<OcrV1>());
+        let (fs, blobs, ocr, image) = (cx.service::<FsV1>(), cx.service::<BlobV1>(), cx.service::<OcrV1>(), cx.service::<ImageV1>());
         let (plugin, action) = (plugin.to_owned(), action.to_owned());
         let reads_text = found.reads_text;
         let side = |length: i32| u32::try_from(length).unwrap_or(0);
-        let (width, height) = (side(shot.area.width), side(shot.area.height));
+        let (mut width, mut height) = (side(shot.area.width), side(shot.area.height));
         let at = Some(Point { x: shot.area.x, y: shot.area.y });
         let blob = shot.blob;
         cx.run(
@@ -121,6 +123,12 @@ impl Screenshot {
                     String::new()
                 };
                 let _ = blobs.release(Caller::default(), Id { id: blob }).await;
+                if saved.is_ok() {
+                    let known = entry.clone().unwrap_or(Entry { width, height, ..Entry::default() });
+                    let sized = deliver::measured(&*image, known, path.clone()).await;
+                    (width, height) = (sized.width, sized.height);
+                    entry = entry.map(|_| sized);
+                }
                 let picture = saved.map(|()| Picture { path, width, height, at, app: origin.app, title: origin.title, text });
                 if picture.is_err() {
                     entry = None;
@@ -170,7 +178,7 @@ impl Screenshot {
         let cached = history_name
             .and_then(|name| self.history.iter().find(|entry| entry.name == name))
             .and_then(|entry| entry.text.as_deref())
-            .filter(|text| text.chars().count() < history::MAX_TEXT);
+            .filter(|text| text.chars().count() < history::MAX_TEXT && !text.ends_with(history::CUT));
         let run = self.actions.lock().alloc_run();
         if !reads_text || cached.is_some() {
             let text = if reads_text { cached.unwrap_or_default().chars().take(MAX_TEXT).collect() } else { String::new() };
@@ -240,6 +248,10 @@ impl Screenshot {
         Self::remove_tmp(slot.tmp_file, cx);
         if let Some(problem) = problem {
             return self.show_action_problem(problem, slot.card, cx);
+        }
+        let another = self.card.as_ref().is_some_and(|card| card.file.as_deref() != Some(slot.path.as_str()));
+        if another {
+            return;
         }
         if message.is_empty() {
             self.hide_card(cx);

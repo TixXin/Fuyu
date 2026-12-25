@@ -77,8 +77,8 @@ async fn keep(services: &Services, blob: u64, entry: &Entry, data_dir: &str) -> 
         .map(|saved| full_path(data_dir, &saved.path))
 }
 
-async fn measured(services: &Services, mut entry: Entry, path: String) -> Entry {
-    match services.image.info(Caller::default(), Probe { source: Source::Path(path) }).await {
+pub(crate) async fn measured(image: &dyn Image, mut entry: Entry, path: String) -> Entry {
+    match image.info(Caller::default(), Probe { source: Source::Path(path) }).await {
         Ok(info) => (entry.width, entry.height) = (info.width, info.height),
         Err(failure) => eprintln!("the size of a screenshot could not be told: {failure}"),
     }
@@ -132,7 +132,7 @@ async fn run(services: Services, mut plan: Plan) -> Delivered {
         eprintln!("a screenshot was not released: {failure}");
     }
     let entry = match entry.zip(kept) {
-        Some((entry, path)) => Some(measured(&services, entry, path).await),
+        Some((entry, path)) => Some(measured(&*services.image, entry, path).await),
         None => None,
     };
     let (width, height) = entry.as_ref().map_or((width, height), |entry| (entry.width, entry.height));

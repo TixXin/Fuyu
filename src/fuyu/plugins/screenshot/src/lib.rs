@@ -2,6 +2,7 @@ pub mod actions;
 mod deliver;
 mod give;
 pub mod history;
+pub mod last;
 mod library;
 pub mod notice;
 pub mod old;
@@ -20,7 +21,7 @@ use fuyu_plugin::api::Point as Place;
 use fuyu_plugin::{Closed, Cx, Env, Failure, Node, Plugin, Row, Surface, Texts};
 use fuyu_system_base::timer::{Due, TimerV1};
 use fuyu_system_capture::pick::{Open, Picked, ScreenPickV1, Style};
-use fuyu_system_capture::screen::Rect;
+use fuyu_system_capture::screen::{Displays, Rect};
 use fuyu_system_desktop::windows::Window;
 use fuyu_system_image::ocr::Recognized;
 use fuyu_system_input::hotkey::{Hit, HotkeyV1};
@@ -32,6 +33,7 @@ use crate::actions::{PreparedRun, RunSlot, SharedBook};
 use crate::deliver::Delivered;
 use crate::give::{SharedTickets, TakeFinished};
 use crate::history::{Entry, Pool};
+use crate::last::Last;
 use crate::notice::CardInfo;
 use crate::shoot::{Mode, Want};
 
@@ -42,7 +44,7 @@ const SEARCH: &str = "search";
 #[serde(default, rename_all = "camelCase")]
 pub struct Screenshot {
     history: Vec<Entry>,
-    last: Option<Rect>,
+    last: Last,
     hints: Option<bool>,
     hints_setting: bool,
     style: Option<Style>,
@@ -106,6 +108,8 @@ pub enum Act {
     CancelDelay,
     #[serde(skip)]
     Front(Box<Open>, Result<Option<Window>, Failure>),
+    #[serde(skip)]
+    Displays(Result<Displays, Failure>),
     #[serde(skip)]
     Opened(Result<u64, Failure>),
     #[serde(skip)]
@@ -246,6 +250,7 @@ impl Plugin for Screenshot {
             Act::OpenFolder(path) => Self::open_folder(path, cx),
             Act::CancelDelay => self.cancel_delay(cx),
             Act::Front(open, front) => self.front(*open, front, cx),
+            Act::Displays(told) => self.told_displays(told, cx),
             Act::Opened(opened) => self.opened(opened, cx),
             Act::Picked(picked) => self.picked(picked, cx),
             Act::Delivered(delivered) => self.delivered(*delivered, cx),

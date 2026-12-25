@@ -504,6 +504,7 @@ async fn copy_batch(
             height,
             text,
             kept: candidate.kept,
+            ..Entry::default()
         };
         known.push(entry.clone());
         outcome.done.push(ImportedOne { keys: candidate.keys, entry });

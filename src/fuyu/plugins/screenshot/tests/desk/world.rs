@@ -15,6 +15,7 @@ use fuyu_plugin::view::{Action, Banner, Rows};
 use fuyu_system_base::blob::BlobV1;
 use fuyu_system_base::timer::TimerV1;
 use fuyu_system_capture::pick::{Picked, ScreenPickV1, Shot, What};
+use fuyu_system_capture::screen::ScreenV1;
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_desktop::windows::WindowsV1;
 use fuyu_system_image::image::ImageV1;
@@ -22,6 +23,7 @@ use fuyu_system_image::ocr::OcrV1;
 use fuyu_system_input::clipboard::ClipboardV1;
 use fuyu_system_input::hotkey::HotkeyV1;
 use fuyu_system_integration::shell::ShellIntegrationV1;
+use fuyu_system_legacy::LegacyV1;
 use screenshot::{Act, Screenshot};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -127,6 +129,8 @@ impl World {
         let d = &builder.desk;
         let services = BTreeMap::from([
             wire::<ScreenPickV1>(d.pick.clone()),
+            wire::<ScreenV1>(d.screen.clone()),
+            wire::<LegacyV1>(d.legacy.clone()),
             wire::<BlobV1>(d.blob.clone()),
             wire::<FsV1>(d.fs.clone()),
             wire::<ClipboardV1>(d.clipboard.clone()),
@@ -159,6 +163,7 @@ impl World {
             protocol: PROTOCOL,
             settings: builder.settings,
             state,
+            memory: None,
             locale: builder.locale,
             utc_offset_min: 480,
             data_dir: builder.data_dir,

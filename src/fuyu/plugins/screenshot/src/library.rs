@@ -6,7 +6,7 @@ use fuyu_system_image::ocr::{Look, OcrV1, Recognized};
 use fuyu_system_input::clipboard::{ClipboardV1, Content, Data, Write};
 use fuyu_system_integration::shell::{Open, ShellIntegrationV1};
 
-use crate::history::{Entry, FOLDER, MAX_TEXT, expired, full_path};
+use crate::history::{Entry, FOLDER, MAX_TEXT, expired, full_path, make_room};
 use crate::save::Origin;
 use crate::{Act, Screenshot};
 
@@ -25,6 +25,7 @@ impl Screenshot {
         for gone in expired(&mut self.history, days, cx.now_ms()) {
             Self::remove_file(gone.file(), cx);
         }
+        make_room(&mut self.history);
     }
 
     pub(crate) fn copy_entry(&mut self, name: String, cx: &mut Cx<Act>) {
@@ -122,6 +123,7 @@ impl Screenshot {
         if let Some(entry) = self.history.iter_mut().find(|entry| entry.name == name) {
             entry.text = Some(text.chars().take(MAX_TEXT).collect());
         }
+        make_room(&mut self.history);
         self.read_next(cx);
     }
 }

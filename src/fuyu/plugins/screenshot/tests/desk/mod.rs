@@ -11,7 +11,7 @@ use fuyu_plugin::view::Action;
 use fuyu_system_base::blob::{BlobV1, FakeBlob};
 use fuyu_system_base::timer::{FakeTimer, TimerV1};
 use fuyu_system_capture::pick::{FakeScreenPick, Picked, ScreenPickV1, Shot, What};
-use fuyu_system_capture::screen::Rect;
+use fuyu_system_capture::screen::{Display, FakeScreen, Rect, ScreenV1};
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
 use fuyu_system_desktop::windows::{FakeWindows, WindowsV1};
 use fuyu_system_image::image::{FakeImage, ImageV1, Info};
@@ -31,6 +31,7 @@ pub const CARGO: &str = include_str!("../../Cargo.toml");
 #[derive(Default)]
 pub struct Desk {
     pub pick: Arc<FakeScreenPick>,
+    pub screen: Arc<FakeScreen>,
     pub blob: Arc<FakeBlob>,
     pub fs: Arc<FakeFs>,
     pub clipboard: Arc<FakeClipboard>,
@@ -46,6 +47,11 @@ pub struct Desk {
 
 pub fn area() -> Rect {
     Rect { x: 100, y: 50, width: 640, height: 480 }
+}
+
+pub fn display(id: &str, x: i32) -> Display {
+    let bounds = Rect { x, y: 0, width: 1920, height: 1080 };
+    Display { id: id.to_owned(), bounds, work_area: bounds, scale: 1.0, primary: x == 0 }
 }
 
 pub fn page() -> Surface {
@@ -64,6 +70,7 @@ impl Desk {
     pub fn new() -> Self {
         let desk = Self::default();
         desk.pixels(640, 480);
+        desk.screen.set_displays(vec![display("1", 0)]);
         desk.fs.set_known(KnownDirs { pictures: Some("C:/Users/test/Pictures".to_owned()), ..KnownDirs::default() });
         desk
     }
@@ -80,6 +87,7 @@ impl Desk {
         Fake::<Screenshot>::new()
             .manifest(CARGO)
             .at(NOW)
+            .serve::<ScreenV1>(self.screen.clone())
             .serve::<BlobV1>(self.blob.clone())
             .serve::<FsV1>(self.fs.clone())
             .serve::<ClipboardV1>(self.clipboard.clone())

@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 pub const FOLDER: &str = "history";
 pub const MOST: usize = 100;
 pub const MAX_TEXT: usize = 1_000;
+pub const CUT: char = '…';
+pub const TEXT_ROOM: usize = 400_000;
 const DAY_MS: u64 = 86_400_000;
 
 #[derive(Clone, Default)]
@@ -84,6 +86,19 @@ pub fn numbered_name_except(entries: &[Entry], reserved: &HashSet<String>, stem:
 
 pub fn numbered_name(entries: &[Entry], stem: &str) -> String {
     numbered_name_except(entries, &HashSet::new(), stem)
+}
+
+pub fn make_room(entries: &mut [Entry]) {
+    let used = |entries: &[Entry]| entries.iter().filter_map(|entry| entry.text.as_deref()).map(str::len).sum::<usize>();
+    if used(entries) <= TEXT_ROOM {
+        return;
+    }
+    let share = TEXT_ROOM * 3 / 4 / entries.len();
+    for text in entries.iter_mut().filter_map(|entry| entry.text.as_mut()).filter(|text| text.len() > share) {
+        let end = text.floor_char_boundary(share.saturating_sub(CUT.len_utf8()));
+        text.truncate(end);
+        text.push(CUT);
+    }
 }
 
 pub fn expired(entries: &mut Vec<Entry>, days: u32, now_ms: u64) -> Vec<Entry> {
