@@ -4,9 +4,10 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     attention::{Attention, Cause, Demotion, EXPAND_MAX_MS, FLASH_MAX_MS, Interrupt, Refused},
-    banner::{Banner, Closed, PER_PLUGIN, Queue, Told},
+    banner::{AWAY_NON_STAYING_MAX, Banner, Closed, PER_PLUGIN, Queue, Room, Told},
     hold::Stays,
     lane::Lane,
+    outlet::{Errand, Outlet},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,7 +59,7 @@ pub struct Desk {
     wishes: Wishes,
     attention: BTreeMap<String, Attention>,
     banners: Queue,
-    has_island: bool,
+    outlet: Outlet,
     pulled: Option<Pulled>,
     stays: Stays,
 }
@@ -72,7 +73,7 @@ impl Desk {
                 .map(|(plugin, demotion)| (plugin, Attention::demoted(demotion)))
                 .collect(),
             banners: Queue::default(),
-            has_island: true,
+            outlet: Outlet::default(),
             pulled: None,
             stays: Stays::default(),
         }
@@ -80,6 +81,10 @@ impl Desk {
 
     pub fn banners(&self) -> &Queue {
         &self.banners
+    }
+
+    pub fn room(&self) -> Room {
+        self.banners.room()
     }
 
     pub fn order(&self) -> &[String] {
@@ -90,8 +95,17 @@ impl Desk {
         self.wishes = wishes;
     }
 
-    pub fn set_island(&mut self, has_island: bool) {
-        self.has_island = has_island;
+    pub fn set_room(&mut self, room: Room, now: f64) -> Vec<Told> {
+        let outlet = &self.outlet;
+        let told = self.banners.set_room(
+            room,
+            |plugin, id| outlet.was_delivered(plugin, id),
+            &self.wishes.order,
+            now,
+        );
+        self.outlet.forget_closed(&told);
+        self.outlet.prune(&self.banners, now);
+        told
     }
 
     pub fn is_quiet(&self) -> bool {
@@ -219,12 +233,23 @@ impl Desk {
             Ok(cause) => cause,
             Err(reason) => return refused(reason),
         };
-        if !self.has_island || (self.is_quiet() && banner.cause == Cause::NeedsAnswer) {
-            return (Reply::Nowhere, Vec::new());
+        if (self.banners.room() == Room::Gone && !banner.travels())
+            || (self.is_quiet() && banner.is_request())
+        {
+            let why = if banner.is_request() {
+                Closed::HandedBack
+            } else {
+                Closed::Expired
+            };
+            let told = self.take(&banner.plugin, &banner.id, why, now);
+            return (Reply::Nowhere, told);
         }
         let known = self.banners.position(&banner.plugin, &banner.id).is_some();
         if !known {
-            if self.banners.count(&banner.plugin) >= PER_PLUGIN {
+            let trims_one = self.banners.room() != Room::Open
+                && !banner.stays()
+                && self.banners.non_staying_count(&banner.plugin) >= AWAY_NON_STAYING_MAX;
+            if !trims_one && self.banners.count(&banner.plugin) >= PER_PLUGIN {
                 return refused(Refused::TooMany);
             }
             if !self.banners.joins_open_stack(&banner) {
@@ -238,6 +263,8 @@ impl Desk {
         }
         let (plugin, id) = (banner.plugin.clone(), banner.id.clone());
         let told = self.banners.put(banner, &self.wishes.order, now);
+        self.outlet.forget_closed(&told);
+        self.outlet.prune(&self.banners, now);
         let is_shown = self
             .banners
             .shown()
@@ -280,7 +307,9 @@ impl Desk {
     }
 
     fn take(&mut self, plugin: &str, id: &str, why: Closed, now: f64) -> Vec<Told> {
-        self.banners.take(plugin, id, why, &self.wishes.order, now)
+        let told = self.banners.take(plugin, id, why, &self.wishes.order, now);
+        self.outlet.forget_closed(&told);
+        told
     }
 
     pub fn pulled_out(&mut self, plugin: &str, cause: Cause, now: f64) {
@@ -315,7 +344,9 @@ impl Desk {
     pub fn plugin_stopped(&mut self, plugin: &str, now: f64) -> Vec<Told> {
         self.pulled.take_if(|pulled| pulled.plugin == plugin);
         self.stays.let_go(plugin, now);
-        self.banners.clear(plugin, &self.wishes.order, now)
+        let told = self.banners.clear(plugin, &self.wishes.order, now);
+        self.outlet.forget_closed(&told);
+        told
     }
 
     pub fn hover_banner(&mut self, inside: bool, now: f64) {
@@ -323,18 +354,42 @@ impl Desk {
     }
 
     pub fn set_quiet(&mut self, quiet: bool, now: f64) -> Vec<Told> {
-        self.banners.set_quiet(quiet, &self.wishes.order, now)
+        let outlet = &self.outlet;
+        let told = self.banners.set_quiet(
+            quiet,
+            |plugin, id| outlet.was_delivered(plugin, id),
+            &self.wishes.order,
+            now,
+        );
+        self.outlet.forget_closed(&told);
+        self.outlet.prune(&self.banners, now);
+        told
+    }
+
+    pub fn errands(&mut self, now: f64) -> Vec<Errand> {
+        self.outlet.errands(&self.banners, now)
+    }
+
+    pub fn toast_refused(&mut self, plugin: &str, id: &str) {
+        self.outlet.refused(plugin, id);
     }
 
     pub fn due_at(&self) -> Option<f64> {
-        [self.banners.due_at(), self.stays.due_at()]
-            .into_iter()
-            .flatten()
-            .min_by(f64::total_cmp)
+        [
+            self.banners.due_at(),
+            self.stays.due_at(),
+            self.outlet.due_at(&self.banners),
+        ]
+        .into_iter()
+        .flatten()
+        .min_by(f64::total_cmp)
     }
 
     pub fn tick(&mut self, now: f64) -> Vec<Told> {
         self.stays.tick(now);
-        self.banners.tick(&self.wishes.order, now)
+        let told = self.banners.tick(&self.wishes.order, now);
+        self.outlet.forget_closed(&told);
+        self.outlet.prune(&self.banners, now);
+        told
     }
 }

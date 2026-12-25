@@ -1,9 +1,10 @@
-use super::{banner, question, said};
+use super::{alarm, banner, message, question, request, said};
 use crate::arbiter::{
     attention::{Cause, DISMISSALS, PER_WINDOW, Refused},
-    banner::{Banner, PER_PLUGIN},
+    banner::{Banner, PER_PLUGIN, Room},
     desk::{Desk, PULLED_MS, Reply, Switches, Wishes},
     lane::Lane,
+    outlet::Errand,
 };
 
 fn desk() -> Desk {
@@ -32,7 +33,10 @@ fn the_plugin_hears_at_once_what_became_of_its_banner() {
         send(&mut desk, banner("a", "2")),
         Reply::Queued { ahead: 1 }
     );
-    desk.set_island(false);
+    assert_eq!(
+        said(&desk.set_room(Room::Gone, 0.0)),
+        ["expired 1", "expired 2"]
+    );
     assert_eq!(send(&mut desk, banner("a", "3")), Reply::Nowhere);
 }
 
@@ -155,17 +159,26 @@ fn the_users_switches_win() {
 fn quiet_refuses_interrupts_keeps_reminders_and_sends_questions_elsewhere() {
     let mut desk = desk();
     desk.set_quiet(true, 0.0);
-    assert_eq!(send(&mut desk, question("a", "ask")), Reply::Nowhere);
+    assert_eq!(send(&mut desk, request("a", "ask")), Reply::Nowhere);
+    let sealed_ask = Banner {
+        sealed: true,
+        ..question("a", "sealed")
+    };
+    assert_eq!(send(&mut desk, sealed_ask), Reply::Nowhere);
+    assert_eq!(
+        send(&mut desk, question("a", "rem")),
+        Reply::Queued { ahead: 0 }
+    );
     assert_eq!(
         send(&mut desk, banner("a", "note")),
-        Reply::Queued { ahead: 0 }
+        Reply::Queued { ahead: 1 }
     );
     assert_eq!(
         desk.flash("a", Cause::Plugin, 500.0, 0.0),
         Err(Refused::Quiet)
     );
     assert!(!desk.may_light("a"));
-    assert_eq!(said(&desk.set_quiet(false, 10.0)), ["shown note"]);
+    assert_eq!(said(&desk.set_quiet(false, 10.0)), ["shown rem"]);
 }
 
 #[test]
@@ -270,4 +283,85 @@ fn the_users_wishes_read_back_the_same_and_an_older_file_gets_the_usual_rest() {
         ..Switches::default()
     };
     assert_eq!(older.switches["mail"], holds);
+}
+
+#[test]
+fn the_nine_combinations_of_banner_kind_and_room_follow_the_table() {
+    let mut open = desk();
+    assert_eq!(send(&mut open, request("a", "req")), Reply::Shown);
+    assert_eq!(
+        send(&mut open, question("b", "trav")),
+        Reply::Queued { ahead: 1 }
+    );
+    assert_eq!(
+        send(&mut open, banner("c", "fleet")),
+        Reply::Queued { ahead: 2 }
+    );
+    assert!(open.errands(0.0).is_empty());
+
+    let mut covered = desk();
+    covered.set_room(Room::Covered, 0.0);
+    assert_eq!(
+        send(&mut covered, question("b", "trav")),
+        Reply::Queued { ahead: 0 }
+    );
+    assert_eq!(covered.banners().shown(), None);
+    assert_eq!(
+        covered.errands(0.0),
+        [Errand::Show(question("b", "trav"))]
+    );
+    assert_eq!(send(&mut covered, banner("c", "fleet")), Reply::Shown);
+    assert_eq!(
+        covered.banners().shown().map(|b| b.id.as_str()),
+        Some("fleet")
+    );
+    assert_eq!(send(&mut covered, request("a", "req")), Reply::Shown);
+    assert_eq!(
+        covered.banners().shown().map(|b| b.id.as_str()),
+        Some("req")
+    );
+    assert!(covered.errands(1.0).is_empty());
+
+    let mut gone = desk();
+    gone.set_room(Room::Gone, 0.0);
+    assert_eq!(send(&mut gone, request("a", "req")), Reply::Nowhere);
+    assert_eq!(send(&mut gone, banner("c", "fleet")), Reply::Nowhere);
+    assert_eq!(
+        send(&mut gone, alarm("t", "ring")),
+        Reply::Queued { ahead: 0 }
+    );
+    assert_eq!(
+        send(&mut gone, message("m", "msg")),
+        Reply::Queued { ahead: 1 }
+    );
+    assert_eq!(gone.banners().shown(), None);
+    assert_eq!(
+        gone.errands(0.0),
+        [
+            Errand::Show(alarm("t", "ring")),
+            Errand::Show(message("m", "msg")),
+        ]
+    );
+
+    let mut shifting = desk();
+    send(&mut shifting, question("b", "trav"));
+    send(&mut shifting, request("a", "req"));
+    send(&mut shifting, banner("c", "fleet"));
+    assert_eq!(
+        shifting.banners().shown().map(|b| b.id.as_str()),
+        Some("trav")
+    );
+    assert_eq!(said(&shifting.set_room(Room::Covered, 10.0)), ["shown req"]);
+    assert_eq!(
+        shifting.errands(10.0),
+        [Errand::Show(question("b", "trav"))]
+    );
+    assert_eq!(
+        said(&shifting.set_room(Room::Gone, 20.0)),
+        ["handedback req", "expired fleet"]
+    );
+    assert!(shifting.errands(20.0).is_empty());
+    assert_eq!(shifting.banners().count("b"), 1);
+    assert_eq!(shifting.banners().count("a"), 0);
+    assert_eq!(shifting.banners().count("c"), 0);
 }

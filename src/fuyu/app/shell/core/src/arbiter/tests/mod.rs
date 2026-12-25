@@ -1,8 +1,10 @@
 mod attention;
 mod banner;
 mod desk;
+mod fuzz;
 mod gate;
 mod hold;
+mod outlet;
 mod slot;
 
 use super::{
@@ -29,6 +31,31 @@ pub fn question(plugin: &str, id: &str) -> Banner {
             label: "Allow".to_owned(),
             ..Button::default()
         }],
+        ..banner(plugin, id)
+    }
+}
+
+pub fn request(plugin: &str, id: &str) -> Banner {
+    Banner {
+        has_view: true,
+        ..question(plugin, id)
+    }
+}
+
+pub fn message(plugin: &str, id: &str) -> Banner {
+    Banner {
+        buttons: vec![Button {
+            action: "open".to_owned(),
+            label: "Open".to_owned(),
+            ..Button::default()
+        }],
+        ..banner(plugin, id)
+    }
+}
+
+pub fn alarm(plugin: &str, id: &str) -> Banner {
+    Banner {
+        cause: Cause::Timer,
         ..banner(plugin, id)
     }
 }

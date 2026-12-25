@@ -681,6 +681,17 @@
 - `drag_passthrough.rs` 第 1 条 → `shell/ui::tests::files::files_do_nothing_while_nobody_takes_them`；第 2 条（从岛里往外拖不穿透）不用搬：新版只在系统报「有文件拖进来」时才让开，不靠鼠标按下的位置猜
 - `tests/unit/plugin/island-drop-gateway.test.mjs` 不在这份对照的 966 条里；「拖进来开页、离开还原、放下交出去、几家都要时先不开页」→ `shell/ui::tests::files`
 
+### 岛看不见时改发系统通知
+
+旧版在 `src/desktop/tauri/crates/fuyu-kernel/src/{outlet,reminders}_tests.rs`（不在岛的 966 条里），并入 `arbiter`：
+
+- `outlet_tests.rs` 第 1、3、8 条（岛开着不发通知、关岛改发、再开收回、反复开关不重发）→ `arbiter::tests::outlet::each_banner_toasts_at_most_once_unless_its_words_or_buttons_change_or_it_returns_anew`、`arbiter::tests::desk::the_nine_combinations_of_banner_kind_and_room_follow_the_table`
+- `outlet_tests.rs` 第 2、4 条（全屏让位与勿扰暂停）→ `arbiter::tests::outlet::held_by_quiet_first_toasts_only_after_quiet_ends`、`arbiter::tests::outlet::starting_quiet_leaves_hanging_toasts_up_and_holds_new_ones_until_quiet_ends`、`arbiter::tests::outlet::quiet_and_room_changes_in_any_order_deliver_to_where_the_island_ends_up`
+- `outlet_tests.rs` 第 7 条（短消息过路不留）→ `arbiter::tests::outlet::returning_to_open_retracts_toasts_keeps_staying_ones_and_expires_only_delivered_ephemeral_ones`
+- `outlet_tests.rs` 第 9 条（超过 3 条合并成汇总、处理后更新或收起）→ `arbiter::tests::outlet::more_than_three_pending_toasts_fold_the_older_ones_and_update_or_close_as_they_leave`
+- `reminders_tests.rs` 第 1、7 条（同 id 原地更新、内容变了或撤回重发才再弹）→ `arbiter::tests::outlet::each_banner_toasts_at_most_once_unless_its_words_or_buttons_change_or_it_returns_anew`、`arbiter::tests::outlet::leaving_the_queue_closes_only_toasts_that_are_actually_hanging`
+- 新版补充（一分钟 20 条限速、关岛时不停留的每插件上限 20 条、发送失败不重试且回岛补弹、乱序几千步不丢不重发）→ `arbiter::tests::outlet::a_plugin_sends_at_most_twenty_non_timer_toasts_a_minute_and_waits_for_the_rest`、`arbiter::tests::outlet::non_staying_banners_away_from_the_island_keep_only_the_newest_twenty_per_plugin`、`arbiter::tests::outlet::a_refused_toast_is_not_closed_or_retried_and_still_shows_on_the_island_when_it_opens`、`arbiter::tests::fuzz::random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones`
+
 ### 悬停卡、手势、竖条、拖边和触感
 
 规则都在 `shell/core`。收起条的双击、中键、滚轮已经接到界面（`shell/ui::tests::gestures`）；悬停卡等 `sdk/` 的接口，竖条和拖边的界面还没做。

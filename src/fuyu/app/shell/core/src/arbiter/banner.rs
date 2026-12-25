@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use super::{
     attention::Cause,
     lane::{Claim, Lane, Tie},
@@ -9,6 +11,15 @@ pub const USUAL_MS: f64 = 5_000.0;
 pub const LONGEST_MS: f64 = 15_000.0;
 pub const QUIET_LEAVES_MS: f64 = 3_000.0;
 pub const PER_PLUGIN: usize = 50;
+pub const AWAY_NON_STAYING_MAX: usize = 20;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Room {
+    #[default]
+    Open,
+    Covered,
+    Gone,
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Banner {
@@ -22,6 +33,7 @@ pub struct Banner {
     pub icon: Option<String>,
     pub buttons: Vec<Button>,
     pub has_view: bool,
+    pub sealed: bool,
     pub lasts_ms: Option<f64>,
 }
 
@@ -63,31 +75,45 @@ struct Clock {
     hovered_since: Option<f64>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+struct Shown {
+    plugin: String,
+    id: String,
+    clock: Clock,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Queue {
     waiting: Vec<Waiting>,
-    clock: Option<Clock>,
+    shown: Option<Shown>,
+    room: Room,
     quiet: bool,
     arrivals: f64,
+}
+
+impl Button {
+    pub fn travels(&self) -> bool {
+        !self.danger && !self.after_reading && self.delay_ms == 0
+    }
 }
 
 impl Banner {
     pub fn cleaned(mut self) -> Self {
         self.title = cut(&self.title, TITLE_MAX);
         self.body = cut(&self.body, BODY_MAX);
-        let is_request = self.lane == Lane::NeedsYou && self.has_view;
-        self.buttons.truncate(if is_request {
+        if self.cause == Cause::NeedsAnswer
+            && (self.lane != Lane::NeedsYou || (self.buttons.is_empty() && !self.has_view))
+        {
+            self.cause = Cause::Plugin;
+        }
+        let wide_buttons = self.is_request() || (self.lane == Lane::NeedsYou && self.has_view);
+        self.buttons.truncate(if wide_buttons {
             REQUEST_BUTTONS_MAX
         } else {
             BUTTONS_MAX
         });
         for button in &mut self.buttons {
             button.label = cut(&button.label, BUTTON_MAX);
-        }
-        if self.cause == Cause::NeedsAnswer
-            && (self.lane != Lane::NeedsYou || (self.buttons.is_empty() && !self.has_view))
-        {
-            self.cause = Cause::Plugin;
         }
         self
     }
@@ -98,6 +124,23 @@ impl Banner {
 
     pub fn stays(&self) -> bool {
         self.lane == Lane::NeedsYou
+    }
+
+    pub fn is_request(&self) -> bool {
+        self.sealed || (self.cause == Cause::NeedsAnswer && self.has_view)
+    }
+
+    pub fn travels(&self) -> bool {
+        !self.is_request()
+            && (self.stays() || !self.buttons.is_empty() || self.cause == Cause::Timer)
+    }
+
+    pub fn on_island(&self, room: Room) -> bool {
+        match room {
+            Room::Open => true,
+            Room::Covered => !self.travels(),
+            Room::Gone => false,
+        }
     }
 
     fn lasts(&self) -> Option<f64> {
@@ -114,25 +157,54 @@ impl Banner {
 }
 
 impl Queue {
+    pub fn room(&self) -> Room {
+        self.room
+    }
+
     pub fn shown(&self) -> Option<&Banner> {
-        self.clock?;
-        self.waiting.first().map(|waiting| &waiting.banner)
+        let shown = self.shown.as_ref()?;
+        self.banner(&shown.plugin, &shown.id)
+    }
+
+    pub fn banner(&self, plugin: &str, id: &str) -> Option<&Banner> {
+        self.waiting
+            .iter()
+            .find(|waiting| waiting.banner.is(plugin, id))
+            .map(|waiting| &waiting.banner)
+    }
+
+    pub(crate) fn travels_in_order(&self) -> Vec<&Banner> {
+        let mut list: Vec<&Waiting> = self
+            .waiting
+            .iter()
+            .filter(|waiting| waiting.banner.travels())
+            .collect();
+        list.sort_by(|a, b| a.arrived.total_cmp(&b.arrived));
+        list.into_iter().map(|waiting| &waiting.banner).collect()
     }
 
     pub fn stack(&self) -> Vec<&Banner> {
         let Some(shown) = self.shown() else {
             return Vec::new();
         };
-        let banners = self.waiting.iter().map(|waiting| &waiting.banner);
-        banners
-            .enumerate()
-            .filter(|(index, banner)| *index == 0 || banner.stacks_with(shown))
-            .map(|(_, banner)| banner)
+        self.waiting
+            .iter()
+            .map(|waiting| &waiting.banner)
+            .filter(|banner| banner.on_island(self.room))
+            .filter(|banner| banner.is(&shown.plugin, &shown.id) || banner.stacks_with(shown))
             .collect()
     }
 
     pub fn more(&self) -> usize {
-        self.waiting.len() - self.stack().len()
+        if self.quiet || self.shown().is_none() {
+            return 0;
+        }
+        let on_island = self
+            .waiting
+            .iter()
+            .filter(|waiting| waiting.banner.on_island(self.room))
+            .count();
+        on_island.saturating_sub(self.stack().len())
     }
 
     pub fn position(&self, plugin: &str, id: &str) -> Option<usize> {
@@ -146,8 +218,15 @@ impl Queue {
         self.waiting.iter().filter(of_plugin).count()
     }
 
+    pub fn non_staying_count(&self, plugin: &str) -> usize {
+        self.waiting
+            .iter()
+            .filter(|waiting| waiting.banner.plugin == plugin && !waiting.banner.stays())
+            .count()
+    }
+
     pub fn joins_open_stack(&self, banner: &Banner) -> bool {
-        self.shown().is_some_and(|shown| banner.stacks_with(shown))
+        banner.on_island(self.room) && self.shown().is_some_and(|shown| banner.stacks_with(shown))
     }
 
     pub fn is_quiet(&self) -> bool {
@@ -155,10 +234,23 @@ impl Queue {
     }
 
     pub fn put(&mut self, banner: Banner, order: &[String], now: f64) -> Vec<Told> {
+        let is_shown = self
+            .shown
+            .as_ref()
+            .is_some_and(|shown| banner.is(&shown.plugin, &shown.id));
         match self.position(&banner.plugin, &banner.id) {
             Some(index) => {
-                if let Some(clock) = self.clock.as_mut().filter(|_| index == 0) {
-                    clock.until = banner.lasts().map(|lasts| now + lasts);
+                if is_shown {
+                    if banner.on_island(self.room)
+                        && (!self.quiet || banner.is_request())
+                        && let Some(shown) = &mut self.shown
+                    {
+                        if !self.quiet {
+                            shown.clock.until = banner.lasts().map(|lasts| now + lasts);
+                        }
+                    } else {
+                        self.shown = None;
+                    }
                 }
                 self.waiting[index].banner = banner;
             }
@@ -170,7 +262,9 @@ impl Queue {
                 });
             }
         }
-        self.settle(order, now)
+        let mut told = self.trim_away();
+        told.extend(self.settle(order, now));
+        told
     }
 
     pub fn take(
@@ -196,9 +290,10 @@ impl Queue {
     }
 
     pub fn hover(&mut self, inside: bool, now: f64) {
-        let Some(clock) = &mut self.clock else {
+        let Some(shown) = &mut self.shown else {
             return;
         };
+        let clock = &mut shown.clock;
         if inside {
             clock.hovered_since.get_or_insert(now);
         } else if let Some(since) = clock.hovered_since.take()
@@ -209,37 +304,109 @@ impl Queue {
         }
     }
 
-    pub fn set_quiet(&mut self, quiet: bool, order: &[String], now: f64) -> Vec<Told> {
+    pub fn set_room(
+        &mut self,
+        room: Room,
+        was_delivered: impl Fn(&str, &str) -> bool,
+        order: &[String],
+        now: f64,
+    ) -> Vec<Told> {
+        if room == self.room {
+            return Vec::new();
+        }
+        self.room = room;
+        let mut told = Vec::new();
+        match room {
+            Room::Gone => {
+                let mut closed = Vec::new();
+                for index in (0..self.waiting.len()).rev() {
+                    let banner = &self.waiting[index].banner;
+                    let why = if banner.is_request() {
+                        Some(Closed::HandedBack)
+                    } else if !banner.travels() {
+                        Some(Closed::Expired)
+                    } else {
+                        None
+                    };
+                    if let Some(why) = why {
+                        closed.push(Told::Closed(self.remove(index), why));
+                    }
+                }
+                closed.reverse();
+                told.extend(closed);
+                self.shown = None;
+                told.extend(self.trim_away());
+            }
+            Room::Covered => {
+                if self
+                    .shown()
+                    .is_some_and(|banner| !banner.on_island(Room::Covered))
+                {
+                    self.shown = None;
+                }
+                told.extend(self.trim_away());
+                told.extend(self.settle(order, now));
+            }
+            Room::Open => {
+                if !self.quiet {
+                    told.extend(self.expire_delivered(&was_delivered));
+                    told.extend(self.settle(order, now));
+                }
+            }
+        }
+        told
+    }
+
+    pub fn set_quiet(
+        &mut self,
+        quiet: bool,
+        was_delivered: impl Fn(&str, &str) -> bool,
+        order: &[String],
+        now: f64,
+    ) -> Vec<Told> {
         if quiet == self.quiet {
             return Vec::new();
         }
         self.quiet = quiet;
         if !quiet {
-            let lasts = self.shown().and_then(Banner::lasts);
-            if let Some(clock) = &mut self.clock {
-                clock.until = lasts.map(|lasts| now + lasts);
+            let mut told = Vec::new();
+            if self.room == Room::Open {
+                told.extend(self.expire_delivered(&was_delivered));
             }
-            return self.settle(order, now);
+            let lasts = self.shown().and_then(Banner::lasts);
+            if let Some(shown) = &mut self.shown {
+                shown.clock.until = lasts.map(|lasts| now + lasts);
+            }
+            told.extend(self.settle(order, now));
+            return told;
         }
         let keeps = self
             .shown()
-            .is_some_and(|shown| shown.cause == Cause::NeedsAnswer);
+            .is_some_and(|shown| shown.is_request() && self.room != Room::Gone);
         if keeps {
-            self.clock = Some(Clock {
-                until: Some(now + QUIET_LEAVES_MS),
-                hovered_since: None,
-            });
+            if let Some(shown) = &mut self.shown {
+                shown.clock = Clock {
+                    until: Some(now + QUIET_LEAVES_MS),
+                    hovered_since: None,
+                };
+            }
         } else {
-            self.clock = None;
+            self.shown = None;
         }
-        let shown = self.shown().map(|shown| shown.id.clone());
+        let kept = self
+            .shown
+            .as_ref()
+            .map(|shown| (shown.plugin.clone(), shown.id.clone()));
         self.take_all(Closed::HandedBack, order, now, |banner| {
-            banner.cause == Cause::NeedsAnswer && Some(&banner.id) != shown.as_ref()
+            banner.is_request()
+                && kept
+                    .as_ref()
+                    .is_none_or(|(plugin, id)| !banner.is(plugin, id))
         })
     }
 
     pub fn due_at(&self) -> Option<f64> {
-        let clock = self.clock?;
+        let clock = self.shown.as_ref()?.clock;
         let until = clock.until?;
         Some(match clock.hovered_since {
             Some(since) if !self.quiet => until.max(since + CARD_HOVER_MAX_MS),
@@ -248,9 +415,14 @@ impl Queue {
     }
 
     pub fn tick(&mut self, order: &[String], now: f64) -> Vec<Told> {
-        let Some(clock) = self.clock.filter(|clock| clock.until.is_some()) else {
+        let Some(shown) = self
+            .shown
+            .as_ref()
+            .filter(|shown| shown.clock.until.is_some())
+        else {
             return Vec::new();
         };
+        let clock = shown.clock;
         let held = !self.quiet
             && clock
                 .hovered_since
@@ -258,21 +430,79 @@ impl Queue {
         if held || clock.until.is_some_and(|until| now < until) {
             return Vec::new();
         }
+        let (plugin, id) = (shown.plugin.clone(), shown.id.clone());
         let why = if self.quiet {
             Closed::HandedBack
         } else {
             Closed::Expired
         };
-        let mut told = vec![Told::Closed(self.remove(0), why)];
+        let Some(index) = self.position(&plugin, &id) else {
+            self.shown = None;
+            return Vec::new();
+        };
+        let mut told = vec![Told::Closed(self.remove(index), why)];
         told.extend(self.settle(order, now));
         told
     }
 
     fn remove(&mut self, index: usize) -> Banner {
-        if index == 0 {
-            self.clock = None;
+        let banner = self.waiting.remove(index).banner;
+        if self
+            .shown
+            .as_ref()
+            .is_some_and(|shown| banner.is(&shown.plugin, &shown.id))
+        {
+            self.shown = None;
         }
-        self.waiting.remove(index).banner
+        banner
+    }
+
+    fn expire_delivered(&mut self, was_delivered: impl Fn(&str, &str) -> bool) -> Vec<Told> {
+        let mut closed = Vec::new();
+        for index in (0..self.waiting.len()).rev() {
+            let banner = &self.waiting[index].banner;
+            if !banner.stays() && was_delivered(&banner.plugin, &banner.id) {
+                closed.push(Told::Closed(self.remove(index), Closed::Expired));
+            }
+        }
+        closed.reverse();
+        closed
+    }
+
+    fn trim_away(&mut self) -> Vec<Told> {
+        if self.room == Room::Open {
+            return Vec::new();
+        }
+        let mut counts = BTreeMap::<String, Vec<(f64, usize)>>::new();
+        for (index, waiting) in self.waiting.iter().enumerate() {
+            if !waiting.banner.stays() {
+                counts
+                    .entry(waiting.banner.plugin.clone())
+                    .or_default()
+                    .push((waiting.arrived, index));
+            }
+        }
+        let mut drop_indices: Vec<(f64, usize)> = Vec::new();
+        for mut list in counts.into_values() {
+            if list.len() > AWAY_NON_STAYING_MAX {
+                list.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let extra = list.len() - AWAY_NON_STAYING_MAX;
+                drop_indices.extend(list.into_iter().take(extra));
+            }
+        }
+        if drop_indices.is_empty() {
+            return Vec::new();
+        }
+        drop_indices.sort_by_key(|&(_, index)| std::cmp::Reverse(index));
+        let mut removed: Vec<(f64, Banner)> = drop_indices
+            .into_iter()
+            .map(|(arrived, index)| (arrived, self.remove(index)))
+            .collect();
+        removed.sort_by(|a, b| a.0.total_cmp(&b.0));
+        removed
+            .into_iter()
+            .map(|(_, banner)| Told::Closed(banner, Closed::Expired))
+            .collect()
     }
 
     fn take_all(
@@ -299,23 +529,47 @@ impl Queue {
         }
         let first =
             |a: &Waiting, b: &Waiting| a.claim().compare(&b.claim(), order, Tie::FirstStays);
-        if self.clock.is_some() {
-            self.waiting[1..].sort_by(first);
-            let shown = self.waiting[0].banner.lane;
-            if !self.waiting[1..]
-                .iter()
-                .any(|waiting| waiting.banner.lane > shown)
+        if let Some(current) = &self.shown {
+            if let Some(at) = self.position(&current.plugin, &current.id)
+                && self.waiting[at].banner.on_island(self.room)
             {
-                return Vec::new();
+                if at != 0 {
+                    let kept = self.waiting.remove(at);
+                    self.waiting.insert(0, kept);
+                }
+                self.waiting[1..].sort_by(first);
+                let shown_lane = self.waiting[0].banner.lane;
+                let preempted = self.waiting[1..].iter().any(|waiting| {
+                    waiting.banner.on_island(self.room) && waiting.banner.lane > shown_lane
+                });
+                if !preempted {
+                    return Vec::new();
+                }
+            } else {
+                self.shown = None;
             }
         }
         self.waiting.sort_by(first);
-        let Some(next) = self.waiting.first().map(|waiting| waiting.banner.clone()) else {
+        let Some(at) = self
+            .waiting
+            .iter()
+            .position(|waiting| waiting.banner.on_island(self.room))
+        else {
+            self.shown = None;
             return Vec::new();
         };
-        self.clock = Some(Clock {
-            until: next.lasts().map(|lasts| now + lasts),
-            hovered_since: None,
+        if at != 0 {
+            let chosen = self.waiting.remove(at);
+            self.waiting.insert(0, chosen);
+        }
+        let next = self.waiting[0].banner.clone();
+        self.shown = Some(Shown {
+            plugin: next.plugin.clone(),
+            id: next.id.clone(),
+            clock: Clock {
+                until: next.lasts().map(|lasts| now + lasts),
+                hovered_since: None,
+            },
         });
         vec![Told::Shown(next)]
     }
