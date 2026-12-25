@@ -1,6 +1,6 @@
 use std::{
     fs::File,
-    io::{Read, Result as IoResult},
+    io::Result as IoResult,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::Once,
@@ -18,7 +18,8 @@ impl Thread {
     pub fn current() -> Option<Self> {
         HANDLER.call_once(|| unsafe {
             let mut action: libc::sigaction = std::mem::zeroed();
-            action.sa_sigaction = woken as extern "C" fn(libc::c_int) as libc::sighandler_t;
+            libc::sigemptyset(&mut action.sa_mask);
+            action.sa_sigaction = woken as *const () as libc::sighandler_t;
             libc::sigaction(libc::SIGUSR2, &action, std::ptr::null_mut());
         });
         Some(Self(unsafe { libc::pthread_self() }))
@@ -29,7 +30,17 @@ impl Thread {
     }
 }
 
+#[cfg(target_os = "macos")]
 pub fn random(bytes: &mut [u8]) -> bool {
+    if !bytes.is_empty() {
+        unsafe { libc::arc4random_buf(bytes.as_mut_ptr().cast(), bytes.len()) };
+    }
+    true
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn random(bytes: &mut [u8]) -> bool {
+    use std::io::Read;
     File::open("/dev/urandom")
         .and_then(|mut source| source.read_exact(bytes))
         .is_ok()
@@ -73,4 +84,69 @@ pub fn place_of(file: &File) -> IoResult<PathBuf> {
 pub fn place_of(file: &File) -> IoResult<PathBuf> {
     use std::os::fd::AsRawFd;
     std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{sync::mpsc, time::Duration};
+
+    use super::*;
+
+    #[test]
+    fn random_fills_bytes_and_accepts_empty() {
+        assert!(random(&mut []));
+        let mut bytes = [0u8; 32];
+        assert!(random(&mut bytes));
+        assert!(bytes.iter().any(|byte| *byte != 0));
+    }
+
+    #[test]
+    fn unlink_removes_a_directory_symlink_without_removing_its_target() {
+        let folder = tempfile::tempdir().unwrap();
+        let target = folder.path().join("target");
+        let link = folder.path().join("link");
+        std::fs::create_dir(&target).unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        assert_ne!(identity(&link).unwrap(), identity(&target).unwrap());
+        unlink(&link).unwrap();
+        assert!(link.symlink_metadata().is_err());
+        assert!(target.is_dir());
+    }
+
+    #[test]
+    fn place_of_resolves_canonical_path_with_spaces_and_chinese() {
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path().join("中文 目录");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("note file.txt");
+        std::fs::write(&path, "ok").unwrap();
+        let file = File::open(&path).unwrap();
+        assert_eq!(place_of(&file).unwrap(), path.canonicalize().unwrap());
+    }
+
+    #[test]
+    fn interrupt_wakes_a_thread_blocked_in_a_read() {
+        let mut fds = [0 as libc::c_int; 2];
+        assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
+        let (read_fd, write_fd) = (fds[0], fds[1]);
+        let (send, recv) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let thread = Thread::current().unwrap();
+            send.send(thread).unwrap();
+            let mut byte = 0u8;
+            let n = unsafe { libc::read(read_fd, (&mut byte as *mut u8).cast(), 1) };
+            let err = std::io::Error::last_os_error();
+            (n, err.raw_os_error())
+        });
+        let thread = recv.recv_timeout(Duration::from_secs(2)).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        thread.interrupt();
+        let (n, errno) = worker.join().unwrap();
+        unsafe {
+            libc::close(read_fd);
+            libc::close(write_fd);
+        }
+        assert_eq!(n, -1);
+        assert_eq!(errno, Some(libc::EINTR));
+    }
 }
