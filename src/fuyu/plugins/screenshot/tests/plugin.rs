@@ -98,6 +98,21 @@ fn done_closes_the_cover_copies_and_keeps_it_in_the_history() {
 }
 
 #[test]
+fn the_history_tells_the_size_of_the_picture_and_not_of_the_area() {
+    let desk = Desk::new();
+    desk.pixels(1280, 960);
+    let mut fake = desk.start();
+    for take in ["done", "save", "pin"] {
+        fake.command("region");
+        if take == "done" { desk.done(&mut fake) } else { desk.press(&mut fake, take) }
+        let newest = &fake.saved().expect("state")["history"][0];
+        assert_eq!((newest["width"].as_u64(), newest["height"].as_u64()), (Some(1280), Some(960)), "{take}");
+    }
+    let row = fake.rows(&page(), "history", 0, 1).remove(0);
+    assert!(serde_json::to_string(&row).expect("a row").contains("1280×960"));
+}
+
+#[test]
 fn without_history_nothing_is_kept_and_there_is_no_card() {
     let desk = Desk::new();
     let mut fake = desk.fake().setting("historyDays", 0).start();

@@ -13,7 +13,7 @@ use fuyu_system_capture::pick::{FakeScreenPick, Picked, ScreenPickV1, Shot, What
 use fuyu_system_capture::screen::Rect;
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
 use fuyu_system_desktop::windows::{FakeWindows, WindowsV1};
-use fuyu_system_image::image::{FakeImage, ImageV1};
+use fuyu_system_image::image::{FakeImage, ImageV1, Info};
 use fuyu_system_image::ocr::{FakeOcr, OcrV1};
 use fuyu_system_input::clipboard::{ClipboardV1, FakeClipboard};
 use fuyu_system_input::hotkey::{FakeHotkey, HotkeyV1};
@@ -64,8 +64,13 @@ pub fn act(fake: &mut Fake<Screenshot>, act: &Act) {
 impl Desk {
     pub fn new() -> Self {
         let desk = Self::default();
+        desk.pixels(640, 480);
         desk.fs.set_known(KnownDirs { pictures: Some("C:/Users/test/Pictures".to_owned()), ..KnownDirs::default() });
         desk
+    }
+
+    pub fn pixels(&self, width: u32, height: u32) {
+        self.image.set_info(Info { width, height, ..Info::default() });
     }
 
     pub fn fake(&self) -> Fake<Screenshot> {

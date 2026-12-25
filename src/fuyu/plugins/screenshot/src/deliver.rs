@@ -8,7 +8,7 @@ use fuyu_system_capture::pick::{Redact, ScreenPickV1, Shot};
 use fuyu_system_capture::screen::{Point, Rect};
 use fuyu_system_data::fs::{At, Fs, FsV1, Remove};
 use fuyu_system_image::Source;
-use fuyu_system_image::image::{Image, ImageV1};
+use fuyu_system_image::image::{Image, ImageV1, Probe};
 use fuyu_system_image::ocr::{Codes, Look, Ocr, OcrV1, Recognized};
 use fuyu_system_input::clipboard::{Clipboard, ClipboardV1, Content, Data, Write};
 
@@ -73,6 +73,14 @@ async fn keep(services: &Services, blob: u64, entry: &Entry) -> Option<String> {
     saved.inspect_err(|failure| eprintln!("the screenshot was not kept in the history: {failure}")).ok().map(|saved| saved.path)
 }
 
+async fn measured(services: &Services, mut entry: Entry, path: String) -> Entry {
+    match services.image.info(Caller::default(), Probe { source: Source::Path(path) }).await {
+        Ok(info) => (entry.width, entry.height) = (info.width, info.height),
+        Err(failure) => eprintln!("the size of a screenshot could not be told: {failure}"),
+    }
+    entry
+}
+
 async fn pin(services: &Services, plan: &Plan, file: Option<&str>) -> Result<(), Failure> {
     let at = Some(Point { x: plan.area.x, y: plan.area.y });
     if let Some(path) = file {
@@ -101,7 +109,7 @@ async fn read_text(services: &Services, blob: u64) -> Result<Success, Failure> {
 }
 
 async fn run(services: Services, mut plan: Plan) -> Delivered {
-    let mut entry = plan.entry.take();
+    let entry = plan.entry.take();
     let blob = plan.blob;
     let mut kept = None;
     let result = match plan.job {
@@ -139,9 +147,10 @@ async fn run(services: Services, mut plan: Plan) -> Delivered {
     if let Err(failure) = services.blobs.release(Caller::default(), Id { id: blob }).await {
         eprintln!("a screenshot was not released: {failure}");
     }
-    if kept.is_none() {
-        entry = None;
-    }
+    let entry = match entry.zip(kept) {
+        Some((entry, path)) => Some(measured(&services, entry, path).await),
+        None => None,
+    };
     Delivered { session: plan.session, job: plan.job, entry, result }
 }
 
