@@ -12,7 +12,7 @@ use crate::samples::LINES;
 
 const TIMED: &str = "[00:10.00]<00:10.00>灯塔<00:11.00>数着<00:12.00>\n[00:14.00]潮水\n[00:10.00]the lighthouse\n";
 
-fn timed(desk: &mut Desk) -> TimedText {
+pub fn timed(desk: &mut Desk) -> TimedText {
     fn within(node: &Node) -> Option<TimedText> {
         match node {
             Node::TimedText(timed) => Some(TimedText::clone(timed)),

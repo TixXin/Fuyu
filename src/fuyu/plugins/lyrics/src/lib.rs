@@ -1,5 +1,6 @@
 pub mod bar;
 pub mod cache;
+pub mod cover;
 pub mod disk;
 pub mod encoding;
 pub mod find;
@@ -84,6 +85,7 @@ pub struct Screen {
     pub outcome: Outcome,
     pub notice: Option<Notice>,
     pub token_kept: bool,
+    pub cover: cover::Cover,
     wishes: Wishes,
     looks: Arc<AtomicU64>,
     failures: usize,
@@ -127,6 +129,8 @@ pub enum Act {
     Retry(u64),
     #[serde(skip)]
     Woken(u64),
+    #[serde(skip)]
+    Cover(u64, Option<u64>),
     #[serde(skip)]
     Moved(Result<(), Failure>),
     #[serde(skip)]
@@ -199,9 +203,18 @@ impl Lyrics {
         self.show_line(cx);
     }
 
+    fn follow_cover(&mut self, cx: &mut Cx<Act>) {
+        let wanted = self.screen.playing.as_ref().filter(|_| wishes::look(cx).of_cover);
+        let Some(ask) = self.screen.cover.follow(wanted, cx.now_ms()) else { return };
+        let media = cx.service::<MediaCalls>();
+        let cover = async move { media.cover(Caller::default(), ()).await.ok().flatten() };
+        cx.run(cover, move |cover| Act::Cover(ask, cover.map(|cover| cover.blob)));
+    }
+
     fn played(&mut self, now: Now, cx: &mut Cx<Act>) {
         let playing = Playing::of(now);
         let before = std::mem::replace(&mut self.screen.playing, playing);
+        self.follow_cover(cx);
         let song = |playing: &Option<Playing>| playing.as_ref().map(|playing| (playing.song.clone(), playing.player.app.clone()));
         let named = |playing: &Option<Playing>| playing.as_ref().map(|playing| (playing.name(), playing.player.app.clone()));
         if song(&before) == song(&self.screen.playing) {
@@ -251,7 +264,7 @@ impl Lyrics {
         };
         let line = bar::at(self.screen.playing.as_ref(), known, &look, self.offset_ms(cx), cx.now_ms());
         let name = self.screen.playing.as_ref().map(|playing| cx.tf("bar.name", &[("song", &playing.name())])).unwrap_or_default();
-        let wanted = line.text.map(|text| bar::trail(text, line.sung, name, &look));
+        let wanted = line.text.map(|text| bar::trail(text, line.sung, name, &look, self.screen.cover.blob()));
         let same = match (&self.screen.line, &wanted) {
             (Some(old), Some(new)) => bar::is_same(old, new, cx.now_ms()),
             (old, new) => old.is_none() && new.is_none(),
@@ -369,6 +382,7 @@ impl Plugin for Lyrics {
     }
 
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {
+        self.follow_cover(cx);
         if self.read_settings(cx) {
             self.start_over(false, cx);
         } else {
@@ -407,6 +421,10 @@ impl Plugin for Lyrics {
             Act::Found(mine, Some(search)) if mine == self.screen.looks.load(Ordering::Relaxed) => self.found(search, cx),
             Act::Retry(mine) if mine == self.screen.looks.load(Ordering::Relaxed) => self.look(false, cx),
             Act::Woken(mine) if mine == self.screen.wakes.load(Ordering::Relaxed) => self.show_line(cx),
+            Act::Cover(ask, blob) => {
+                self.screen.cover.found(ask, blob);
+                self.show_line(cx);
+            }
             Act::Moved(done) => self.screen.notice = done.is_err().then_some(Notice::NotMoved),
             Act::Tokens(kept) => self.screen.token_kept = kept,
             Act::TokenDone(kept, done) => self.token_done(kept, done, cx),

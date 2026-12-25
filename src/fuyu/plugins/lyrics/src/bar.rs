@@ -83,10 +83,11 @@ fn clipped(text: &str) -> String {
     }
 }
 
-pub fn trail(text: String, sung: Option<Sung>, name: String, look: &Look) -> Trail {
+pub fn trail(text: String, sung: Option<Sung>, name: String, look: &Look, cover: Option<u64>) -> Trail {
     let level = if look.lyrics_first { Level::Active } else { Level::Ambient };
     let tone = if sung.is_some() { look.tone() } else { Tone::Plain };
-    Trail { icon: Some(IconSource::Name("music".into())), text, sung, name, level, tone, ..Trail::default() }
+    let sung = sung.map(|sung| Sung { look: look.sung(cover).dim(look.dim), ..sung });
+    Trail { icon: Some(IconSource::Name("music".into())), text, sung, name, level, tone, center: look.center, ..Trail::default() }
 }
 
 fn close(old: &Playhead, new: &Playhead, now_ms: u64) -> bool {

@@ -73,7 +73,8 @@ fn lines(lyrics: &Lyrics, playing: &Playing, words: &Words, env: &Env) -> Node {
         .offset(offset)
         .rows(if translated { ROWS_TRANSLATED } else { ROWS })
         .fill(look.fill())
-        .tone(look.tone());
+        .tone(look.tone())
+        .look(look.sung(lyrics.screen.cover.blob()));
     if look.even {
         shown = shown.even();
     }

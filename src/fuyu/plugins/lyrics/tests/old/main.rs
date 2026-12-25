@@ -234,12 +234,18 @@ fn settings_offsets_cache_and_apple_token_come_over_once_without_touching_old_fi
             "lyricsAdaptiveLead": false,
             "lyricsOffsetMs": 500,
             "lyricsOnIsland": false,
+            "lyricsIslandCenter": true,
             "lyricsIslandPriority": "agent",
             "lyricsIntro": "song",
             "lyricsKaraoke": false,
             "lyricsKaraokeFallback": "none",
             "lyricsKaraokeFill": "word",
             "lyricsKaraokeColor": "accent",
+            "lyricsKaraokeCustomColor": "#ff0000",
+            "lyricsKaraokeDim": 60,
+            "lyricsKaraokeGlow": true,
+            "lyricsKaraokeFollow": false,
+            "lyricsCoverColor": true,
         })
     );
     assert_eq!(fake.plugin().songs.get(&key_one), 200);
@@ -281,7 +287,7 @@ fn settings_offsets_cache_and_apple_token_come_over_once_without_touching_old_fi
 }
 
 #[test]
-fn settings_map_chinese_false_to_off_and_drop_unsupported_custom_color() {
+fn settings_map_chinese_false_to_off_and_repair_or_drop_odd_values() {
     let world = World::new();
     world.legacy.put(
         "fuyu-settings",
@@ -289,6 +295,9 @@ fn settings_map_chinese_false_to_off_and_drop_unsupported_custom_color() {
             "lyricsFolder": "   ",
             "lyricsChinese": false,
             "lyricsKaraokeColor": "custom",
+            "lyricsKaraokeCustomColor": "red",
+            "lyricsKaraokeDim": 3.2,
+            "lyricsKaraokeGlow": "yes",
             "lyricsOffsetMs": -9_999
         })
         .to_string(),
@@ -296,7 +305,7 @@ fn settings_map_chinese_false_to_off_and_drop_unsupported_custom_color() {
     let _fake = world.start();
     assert_eq!(
         serde_json::to_value(world.legacy.carried()).unwrap(),
-        json!({ "lyricsChinese": "off", "lyricsOffsetMs": -3_000 })
+        json!({ "lyricsChinese": "off", "lyricsOffsetMs": -3_000, "lyricsKaraokeColor": "custom", "lyricsKaraokeDim": 15 })
     );
 }
 

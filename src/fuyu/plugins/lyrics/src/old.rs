@@ -20,6 +20,7 @@ use crate::format::lrc;
 use crate::matching::stable_hash;
 use crate::offsets::{LIMIT_MS, MAX_PLAYERS, MAX_SONGS};
 use crate::uses::{FileCalls, Fs, Legacy, LegacyCalls};
+use crate::wishes::{DIM, color_of};
 use crate::{Act, Lyrics};
 
 const KEYS: [&str; 3] = ["fuyu-settings", "fuyu-lyrics-offsets", "fuyu-lyrics-source-offsets"];
@@ -33,20 +34,25 @@ const APPLE_KEY: &str = "\u{1f}am";
 const CHINESE_KEY: &str = "\u{1f}cn";
 const GLOBAL_LIMIT_MS: f64 = 3_000.0;
 const GRAIN_MS: f64 = 100.0;
+const DIM_STEP: f64 = 5.0;
 
-const BOOLS: [&str; 5] = [
+const BOOLS: [&str; 9] = [
     "lyricsOnline",
     "lyricsAppleMusic",
     "lyricsAdaptiveLead",
     "lyricsOnIsland",
     "lyricsKaraoke",
+    "lyricsKaraokeFollow",
+    "lyricsKaraokeGlow",
+    "lyricsCoverColor",
+    "lyricsIslandCenter",
 ];
 const CHOICES: [(&str, &[&str]); 5] = [
     ("lyricsIslandPriority", &["lyrics", "agent"]),
     ("lyricsIntro", &["todo", "song", "note"]),
     ("lyricsKaraokeFallback", &["line", "none"]),
     ("lyricsKaraokeFill", &["smooth", "word"]),
-    ("lyricsKaraokeColor", &["ink", "accent"]),
+    ("lyricsKaraokeColor", &["ink", "accent", "custom"]),
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,6 +139,12 @@ pub fn carried(settings: &Value) -> BTreeMap<String, Value> {
     }
     if let Some(ms) = round_ms(&settings["lyricsOffsetMs"], GLOBAL_LIMIT_MS) {
         out.insert("lyricsOffsetMs".to_owned(), Value::from(ms));
+    }
+    if let Some(color) = settings["lyricsKaraokeCustomColor"].as_str().map(str::trim).filter(|color| color_of(color).is_some()) {
+        out.insert("lyricsKaraokeCustomColor".to_owned(), Value::from(color.to_lowercase()));
+    }
+    if let Some(dim) = settings["lyricsKaraokeDim"].as_f64().filter(|dim| dim.is_finite()) {
+        out.insert("lyricsKaraokeDim".to_owned(), Value::from(((dim / DIM_STEP).round() * DIM_STEP).clamp(DIM.0, DIM.1) as u8));
     }
     for (key, allowed) in CHOICES {
         if let Some(choice) = settings[key].as_str().filter(|choice| allowed.contains(choice)) {

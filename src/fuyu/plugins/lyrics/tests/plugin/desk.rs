@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use fuyu_contracts_island::{FakeIsland, IslandV1};
@@ -74,6 +74,8 @@ pub struct Deck {
     pub aligns: Mutex<Vec<Seek>>,
     pub stuck: AtomicBool,
     pub tells: AtomicBool,
+    pub cover: AtomicU64,
+    pub covers: AtomicUsize,
 }
 
 impl Deck {
@@ -117,7 +119,9 @@ impl Media for Deck {
     }
 
     fn cover(&self, _: Caller, (): ()) -> BoxFuture<'_, Result<Option<Cover>, Failure>> {
-        never()
+        self.covers.fetch_add(1, Ordering::Relaxed);
+        let blob = self.cover.load(Ordering::Relaxed);
+        Box::pin(async move { Ok((blob != 0).then_some(Cover { blob })) })
     }
 }
 

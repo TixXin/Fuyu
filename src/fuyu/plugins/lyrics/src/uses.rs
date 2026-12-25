@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use fuyu_contracts_island::{Open, Settings};
-use fuyu_contracts_media::media::Seek;
+use fuyu_contracts_media::media::{Cover, Seek};
 use fuyu_plugin::service;
 use fuyu_system_data::fs::{At, Contents, KnownDirs, Listing, Put, Read, Remove};
 use fuyu_system_data::text::Texts;
@@ -14,6 +14,7 @@ service! {
     pub trait Media as MediaCalls = "media/v1" {
         async fn seek(Seek) -> ();
         async fn align(Seek) -> ();
+        async fn cover(()) -> Option<Cover>;
     }
 }
 

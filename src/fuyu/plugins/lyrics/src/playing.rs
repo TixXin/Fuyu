@@ -14,12 +14,13 @@ pub struct Playing {
     pub song: Song,
     pub place: Place,
     pub can_seek: bool,
+    pub cover: bool,
 }
 
 impl Playing {
     pub fn of(now: Now) -> Option<Self> {
         let song = now.song.filter(|song| !song.title.trim().is_empty())?;
-        Some(Self { player: now.player?, song, place: now.place, can_seek: now.can.seek })
+        Some(Self { player: now.player?, song, place: now.place, can_seek: now.can.seek, cover: now.cover })
     }
 
     pub fn rate(&self) -> f64 {
