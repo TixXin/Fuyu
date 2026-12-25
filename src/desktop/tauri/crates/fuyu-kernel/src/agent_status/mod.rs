@@ -66,6 +66,7 @@ pub mod notices;
 pub mod notifications;
 pub mod opencode;
 pub mod orca;
+pub mod orca_bots;
 pub mod orca_focus;
 pub mod orca_sessions;
 pub mod pending_status;

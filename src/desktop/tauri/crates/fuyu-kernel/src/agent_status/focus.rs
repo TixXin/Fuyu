@@ -3,6 +3,7 @@ use std::path::Path;
 use super::editor_terminal::{self, EditorTerminal};
 use super::focus_log::Attempt;
 use super::orca;
+use super::orca_bots;
 use super::orca_focus;
 use super::orca_sessions::{self, Kind, OrcaSession};
 use super::session_host;
@@ -92,6 +93,7 @@ struct Lookup<'a> {
 struct ResolvedChat {
     id: String,
     place: Option<orca::ChatPlace>,
+    guessed: bool,
 }
 
 fn orca_chat(
@@ -103,7 +105,7 @@ fn orca_chat(
     if let Some(listed) = lookup.listed {
         return (listed.kind == Kind::Chat).then(|| {
             log.note("chat=listed");
-            ResolvedChat { id: listed.id.clone(), place: None }
+            ResolvedChat { id: listed.id.clone(), place: None, guessed: false }
         });
     }
     let direct = chain
@@ -122,7 +124,7 @@ fn orca_chat(
         });
     if let Some((id, source)) = direct {
         log.note(format!("chat={source}"));
-        return Some(ResolvedChat { id, place: None });
+        return Some(ResolvedChat { id, place: None, guessed: false });
     }
     if !chain.is_empty() {
         return None;
@@ -136,18 +138,36 @@ fn orca_chat(
         return None;
     }
     let agents = orca::agent_names_for_provider(lookup.provider);
-    if agents.is_empty() {
+    let bot = lookup.cwd.and_then(orca::bot_of_folder);
+    if agents.is_empty() && bot.is_none() {
         return None;
     }
     let orca_exe = window_focus::open_app_exe(orca::ORCA_APP)?;
-    let Some(list) = orca::list_agents(Path::new(&orca_exe)) else {
+    let last_message = lookup.session_id.and_then(orca::session_reply);
+    if let Some(bot) = bot {
+        let wanted = orca_bots::Wanted { session_id: lookup.session_id, title: lookup.title, last_message: last_message.as_deref() };
+        let (id, guessed) = match orca_bots::find(Path::new(&orca_exe), &bot, &wanted, |text| log.note(text)) {
+            orca_bots::Search::Matched(id) => (Some(id), false),
+            orca_bots::Search::Guessed(id) => (Some(id), true),
+            orca_bots::Search::Missed => (None, false),
+            orca_bots::Search::NoList => return orca_chat_in_list(lookup, agents, &orca_exe, last_message.as_deref(), log),
+        };
+        return id.map(|id| ResolvedChat { id, place: None, guessed });
+    }
+    orca_chat_in_list(lookup, agents, &orca_exe, last_message.as_deref(), log)
+}
+
+fn orca_chat_in_list(lookup: &Lookup, agents: &[&str], orca_exe: &str, last_message: Option<&str>, log: &mut Attempt) -> Option<ResolvedChat> {
+    let Some(list) = orca::list_agents(Path::new(orca_exe)) else {
         log.note("chat=orca-list-failed");
         return None;
     };
-    let last_message = lookup.session_id.and_then(orca::session_reply);
-    let place = orca::find_chat_in_list(&list, agents, lookup.cwd, lookup.title, last_message.as_deref())?;
+    let Some(place) = orca::find_chat_in_list(&list, agents, lookup.cwd, lookup.title, last_message) else {
+        log.note(format!("chat=orca-list-{}", orca::why_no_chat_in_list(&list, agents)));
+        return None;
+    };
     log.note("chat=orca-list");
-    Some(ResolvedChat { id: place.session_id.clone(), place: Some(place) })
+    Some(ResolvedChat { id: place.session_id.clone(), place: Some(place), guessed: false })
 }
 
 fn orca_handle(lookup: &Lookup, chain: &[u32], seen: Option<&SeenSession>, in_chat: bool, log: &mut Attempt) -> Option<String> {
@@ -269,6 +289,10 @@ fn note_answer(log: &mut Attempt, step: &str, answer: Result<(), String>) -> boo
         Err(code) => log.note(format!("{step}=failed({code})")),
     }
     answer.is_ok()
+}
+
+fn reached_bot_chat(log: &mut Attempt, answer: Result<(), String>, chat: &ResolvedChat) -> bool {
+    note_answer(log, "bot-chat", answer) && !chat.guessed
 }
 
 pub struct Focused {
@@ -493,9 +517,9 @@ pub fn focus_session(
         let answer = ask_orca(focused_exe.as_deref(), |orca_exe| orca::switch_terminal(orca_exe, &handle));
         steps.orca_switched = note_answer(&mut log, "switch", answer);
     } else if focused.app == orca::ORCA_APP && (chat.is_some() || orca_bot.is_some()) {
-        if let Some((bot, chat_id)) = orca_bot.as_deref().zip(chat.as_ref().map(|chat| chat.id.as_str())) {
-            let answer = ask_orca(focused_exe.as_deref(), |orca_exe| orca::open_bot_chat(orca_exe, bot, chat_id));
-            steps.orca_switched = note_answer(&mut log, "bot-chat", answer);
+        if let Some((bot, found)) = orca_bot.as_deref().zip(chat.as_ref()) {
+            let answer = ask_orca(focused_exe.as_deref(), |orca_exe| orca::open_bot_chat(orca_exe, bot, &found.id));
+            steps.orca_switched = reached_bot_chat(&mut log, answer, found);
         } else if let Some(resolved) = chat {
             let orca_path = focused_exe.as_deref().map(Path::new);
             steps.orca_switched = select_orca_workspace_chat(&focused, orca_path, resolved, &mut log);
@@ -633,7 +657,7 @@ pub fn sessions_in_front(app_dir: Option<&Path>, sessions: &[SessionRef]) -> Vec
 
 #[cfg(test)]
 mod tests {
-    use super::{ask_orca, is_exact_focus, note_answer, provider_apps, session_belongs_to_orca_record, FocusSteps};
+    use super::{ask_orca, is_exact_focus, note_answer, provider_apps, reached_bot_chat, session_belongs_to_orca_record, FocusSteps, ResolvedChat};
     use super::super::{focus_log::Attempt, session_memory::SeenSession, session_records::SessionRecord, zcode};
 
     #[test]
@@ -665,6 +689,18 @@ mod tests {
         assert!(note_answer(&mut log, "bot-chat", ask_orca(Some("orca.exe"), |_| Ok(()))));
         let line = log.line("focused");
         assert!(line.contains("bot-chat=failed(runtime_unavailable), switch=failed(no-cli), bot-chat=opened"), "{line}");
+    }
+
+    #[test]
+    fn a_guessed_bot_chat_that_opened_is_not_an_exact_jump() {
+        let mut log = Attempt::new("claudeCode", Some("s1"));
+        let mut exact = |guessed| {
+            let chat = ResolvedChat { id: "chat-1".to_string(), place: None, guessed };
+            is_exact_focus("orca", &FocusSteps { orca_switched: reached_bot_chat(&mut log, Ok(()), &chat), ..FocusSteps::default() })
+        };
+        assert!(exact(false));
+        assert!(!exact(true));
+        assert!(log.line("focused").contains("bot-chat=opened, bot-chat=opened"));
     }
 
     #[test]
