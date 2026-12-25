@@ -40,6 +40,12 @@ fn word(event: &CoversEvent) -> &'static str {
 }
 
 fn open(area: Rect, cx: &mut TestAppContext) -> Bench<'_> {
+    let bench = opening(area, cx);
+    bench.cx.run_until_parked();
+    bench
+}
+
+fn opening(area: Rect, cx: &mut TestAppContext) -> Bench<'_> {
     let told = Rc::<RefCell<Vec<&'static str>>>::default();
     let heard = Rc::clone(&told);
     let (covers, subscription) = cx.update(|cx| {
@@ -59,7 +65,6 @@ fn open(area: Rect, cx: &mut TestAppContext) -> Bench<'_> {
         });
         (covers, subscription)
     });
-    cx.run_until_parked();
     Bench {
         covers,
         told,
@@ -162,4 +167,23 @@ fn a_screen_is_recognised_whatever_its_scale() {
     assert!(same_place(beside, at(-1706.67, 120.0, 1706.67, 960.0)));
     assert!(!same_place(beside, at(0.0, 0.0, 1706.67, 960.0)));
     assert!(!same_place(WHOLE, at(0.0, 0.0, 0.0, 0.0)));
+}
+
+#[gpui::test]
+fn a_cover_that_opens_while_the_pick_ends_does_not_stay_on_the_screen(cx: &mut TestAppContext) {
+    for forgotten in [false, true] {
+        let bench = opening(WHOLE, cx);
+        while bench.cx.windows().is_empty() {
+            assert!(bench.cx.executor().tick(), "no cover was opened");
+        }
+        let Bench { covers, cx, .. } = bench;
+        cx.update(|cx| {
+            if !forgotten {
+                covers.update(cx, |covers, cx| covers.close(cx).detach());
+            }
+            drop(covers);
+        });
+        cx.run_until_parked();
+        assert!(cx.windows().is_empty(), "forgotten: {forgotten}");
+    }
 }

@@ -103,7 +103,7 @@ impl Covers {
         }
         self.over = true;
         log::info!("closing the selection windows");
-        self.making.clear();
+        self.let_them_open();
         let made = std::mem::take(&mut self.covers);
         let front = self.typing.take();
         let (sender, answer) = oneshot::channel();
@@ -273,7 +273,13 @@ impl Covers {
         }
     }
 
+    fn let_them_open(&mut self) {
+        let making = std::mem::take(&mut self.making);
+        making.into_values().for_each(Task::detach);
+    }
+
     fn drop_windows(&mut self, cx: &mut App) {
+        self.let_them_open();
         for cover in std::mem::take(&mut self.covers).into_values() {
             cx.defer(move |cx| remove(&cover, cx));
         }

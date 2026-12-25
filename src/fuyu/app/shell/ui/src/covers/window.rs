@@ -13,7 +13,7 @@ use gpui::{
     WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, div,
 };
 
-use super::{CoverScreen, Covers};
+use super::{CoverScreen, Covers, remove};
 
 pub struct Sheet {
     covers: WeakEntity<Covers>,
@@ -134,15 +134,20 @@ pub fn make(
     });
     Some(cx.spawn(async move |covers, cx| {
         let made = opening.await;
-        drop(covers.update(cx, |covers, cx| match made {
+        match made {
             Ok(window) => {
                 let panel = kept.borrow_mut().take();
-                covers.ready(id, Made { window, panel }, cx);
+                let made = Made { window, panel };
+                if let Some(covers) = covers.upgrade() {
+                    covers.update(cx, |covers, cx| covers.ready(id, made, cx));
+                } else {
+                    cx.update(|cx| remove(&made, cx));
+                }
             }
             Err(error) => {
                 log::error!("a cover did not open: {error:#}");
-                covers.failed(id, cx);
+                drop(covers.update(cx, |covers, cx| covers.failed(id, cx)));
             }
-        }));
+        }
     }))
 }
