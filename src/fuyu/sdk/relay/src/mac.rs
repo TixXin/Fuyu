@@ -186,12 +186,26 @@ impl Listener {
         fs::create_dir_all(&endpoint.home)?;
         let real_home = fs::canonicalize(&endpoint.home)?;
         let uid = current_uid();
-        let (dir, sock) = socket_location(&real_home, uid);
-        prepare_private_dir(&dir, uid)?;
-        let lock = acquire_lock(&lock_path(&sock), uid)?;
-        let inner = bind_socket(&sock, uid)?;
-        let meta = fs::symlink_metadata(&sock)?;
-        Ok(Listener { inner, sock, dev: meta.dev(), ino: meta.ino(), uid, _lock: lock })
+        let mut refused = None;
+        for (dir, sock) in socket_places(&real_home, uid) {
+            match Self::bind_at(&dir, &sock, uid) {
+                Err(err) if err.kind() != io::ErrorKind::AddrInUse => {
+                    fs::remove_file(lock_path(&sock)).ok();
+                    fs::remove_dir(&dir).ok();
+                    refused.get_or_insert(err);
+                }
+                settled => return settled,
+            }
+        }
+        Err(refused.unwrap_or_else(|| io::ErrorKind::NotFound.into()))
+    }
+
+    fn bind_at(dir: &Path, sock: &Path, uid: u32) -> io::Result<Listener> {
+        prepare_private_dir(dir, uid)?;
+        let lock = acquire_lock(&lock_path(sock), uid)?;
+        let inner = bind_socket(sock, uid)?;
+        let meta = fs::symlink_metadata(sock)?;
+        Ok(Listener { inner, sock: sock.to_owned(), dev: meta.dev(), ino: meta.ino(), uid, _lock: lock })
     }
 
     pub fn accept(&mut self) -> io::Result<Stream> {
@@ -222,8 +236,19 @@ pub(crate) fn connect(endpoint: &Endpoint) -> Connect {
         Err(_) => return Connect::Stranger,
     };
     let uid = current_uid();
-    let (dir, sock) = socket_location(&real_home, uid);
-    if let Err(early) = verify_client_target(&dir, &sock, uid) {
+    let mut met = Connect::Nobody;
+    for (dir, sock) in socket_places(&real_home, uid) {
+        match connect_at(&dir, &sock, endpoint, uid) {
+            Connect::Nobody => {}
+            Connect::Stranger => met = Connect::Stranger,
+            open @ Connect::Open(_) => return open,
+        }
+    }
+    met
+}
+
+fn connect_at(dir: &Path, sock: &Path, endpoint: &Endpoint, uid: u32) -> Connect {
+    if let Err(early) = verify_client_target(dir, sock, uid) {
         return early;
     }
     let until = Instant::now() + BUSY_FOR;
@@ -266,27 +291,21 @@ fn darwin_user_temp_dir() -> Option<PathBuf> {
     (end > 0).then(|| PathBuf::from(OsStr::from_bytes(&buffer[..end])))
 }
 
-fn socket_location_with(real_home: &Path, uid: u32, user_temp: Option<&Path>) -> (PathBuf, PathBuf) {
-    let direct_dir = real_home.join("relay");
-    let direct_sock = direct_dir.join("s");
-    if direct_sock.as_os_str().as_bytes().len() <= SUN_PATH_LIMIT {
-        return (direct_dir, direct_sock);
-    }
+fn socket_places_with(real_home: &Path, uid: u32, user_temp: Option<&Path>) -> Vec<(PathBuf, PathBuf)> {
     let key = Endpoint::new(real_home).key(&uid.to_string());
-    if let Some(base) = user_temp {
-        let dir = base.join("fuyu-r");
-        let sock = dir.join(&key);
-        if sock.as_os_str().as_bytes().len() <= SUN_PATH_LIMIT {
-            return (dir, sock);
-        }
-    }
-    let dir = PathBuf::from(format!("/private/tmp/fuyu-r-{uid}"));
-    let sock = dir.join(key);
-    (dir, sock)
+    let beside = |dir: PathBuf, name: &str| {
+        let sock = dir.join(name);
+        (dir, sock)
+    };
+    let fits = |place: &(PathBuf, PathBuf)| place.1.as_os_str().as_bytes().len() <= SUN_PATH_LIMIT;
+    let at_home = beside(real_home.join("relay"), "s");
+    let in_temp = user_temp.map(|temp| beside(temp.join("fuyu-r"), &key));
+    let places: Vec<_> = [Some(at_home), in_temp].into_iter().flatten().filter(fits).collect();
+    if places.is_empty() { vec![beside(PathBuf::from(format!("/private/tmp/fuyu-r-{uid}")), &key)] } else { places }
 }
 
-fn socket_location(real_home: &Path, uid: u32) -> (PathBuf, PathBuf) {
-    socket_location_with(real_home, uid, darwin_user_temp_dir().as_deref())
+fn socket_places(real_home: &Path, uid: u32) -> Vec<(PathBuf, PathBuf)> {
+    socket_places_with(real_home, uid, darwin_user_temp_dir().as_deref())
 }
 
 fn lock_path(sock: &Path) -> PathBuf {

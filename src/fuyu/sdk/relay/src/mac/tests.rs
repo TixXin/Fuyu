@@ -39,7 +39,7 @@ impl Home {
     }
 
     fn place(&self) -> (PathBuf, PathBuf) {
-        socket_location(&fs::canonicalize(&self.home).unwrap(), current_uid())
+        socket_places(&fs::canonicalize(&self.home).unwrap(), current_uid()).remove(0)
     }
 
     fn ask(&self) -> Outcome {
@@ -311,11 +311,40 @@ fn a_long_home_with_an_odd_name_still_meets() {
     }
     let long = PathBuf::from(format!("/{}", "a".repeat(200)));
     let deep = PathBuf::from(format!("/{}", "t".repeat(90)));
-    let (folder, socket) = socket_location_with(&long, 501, Some(&deep));
-    assert_eq!(folder, Path::new("/private/tmp/fuyu-r-501"));
-    assert!(socket.as_os_str().as_bytes().len() <= SUN_PATH_LIMIT);
-    let (_, other) = socket_location_with(&long.join("b"), 501, Some(&deep));
-    assert_ne!(socket, other);
+    let last = |home: &Path| socket_places_with(home, 501, Some(&deep));
+    let places = last(&long);
+    assert_eq!((places.len(), places[0].0.as_path()), (1, Path::new("/private/tmp/fuyu-r-501")));
+    assert!(places[0].1.as_os_str().as_bytes().len() <= SUN_PATH_LIMIT);
+    assert_ne!(places, last(&long.join("b")));
+}
+
+#[test]
+fn a_home_that_cannot_hold_a_socket_meets_in_the_temporary_folder() {
+    let home = Home::new();
+    let in_the_way = home.home.join("relay");
+    fs::write(&in_the_way, "a file").unwrap();
+    let listener = Listener::bind(&home.recorded()).unwrap();
+    let elsewhere = listener.sock.clone();
+    assert!(!elsewhere.starts_with(fs::canonicalize(&home.home).unwrap()));
+    assert_eq!((mode(elsewhere.parent().unwrap()), mode(&elsewhere)), (0o700, 0o600));
+    let second = Listener::bind(&home.endpoint()).err().unwrap();
+    assert_eq!(second.kind(), io::ErrorKind::AddrInUse);
+    serve(listener, allows);
+    assert_eq!(home.ask(), Outcome::Answer(ALLOW.to_vec()));
+    home.endpoint().record_program(Path::new("/bin/ls")).unwrap();
+    assert_eq!(home.ask(), Outcome::HandBack);
+    assert_eq!(fs::read(&in_the_way).unwrap(), b"a file");
+}
+
+#[test]
+fn a_place_that_did_not_work_is_left_as_it_was() {
+    let home = Home::new();
+    let (folder, _) = home.place();
+    let (dir, sock) = (folder.join("x"), folder.join("x").join("s".repeat(200)));
+    prepare_private_dir(&folder, current_uid()).unwrap();
+    assert!(Listener::bind_at(&dir, &sock, current_uid()).is_err());
+    fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(home.ask(), Outcome::NotListening);
 }
 
 #[test]
@@ -371,6 +400,16 @@ fn many_hooks_at_once_all_get_their_own_answer() {
 }
 
 #[test]
+fn a_program_of_the_system_is_seen_too_so_the_way_up_does_not_end_at_login() {
+    let launchd = about(LAUNCHD).unwrap();
+    assert_eq!((launchd.parent, launchd.name.as_str()), (0, "launchd"));
+    let me = about(std::process::id()).unwrap();
+    assert_eq!(me.parent, parent_id());
+    assert!(me.started > launchd.started && launchd.started > 1_000_000_000_000_000);
+    assert!(about(0).is_none() && about(u32::MAX).is_none() && about(999_999).is_none());
+}
+
+#[test]
 fn the_programs_above_start_with_the_one_that_ran_it() {
     let above = ancestors();
     assert_eq!(above.first().map(|one| one.pid), Some(parent_id()));
@@ -381,13 +420,3 @@ fn the_programs_above_start_with_the_one_that_ran_it() {
     pids.dedup();
     assert_eq!(pids.len(), above.len());
 }
-#[test]
-fn a_program_of_the_system_is_seen_too_so_the_way_up_does_not_end_at_login() {
-    let launchd = about(LAUNCHD).unwrap();
-    assert_eq!((launchd.parent, launchd.name.as_str()), (0, "launchd"));
-    let me = about(std::process::id()).unwrap();
-    assert_eq!(me.parent, parent_id());
-    assert!(me.started > launchd.started && launchd.started > 1_000_000_000_000_000);
-    assert!(about(0).is_none() && about(u32::MAX).is_none() && about(999_999).is_none());
-}
-
