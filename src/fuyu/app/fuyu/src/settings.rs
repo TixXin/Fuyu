@@ -86,23 +86,6 @@ impl Settings {
     pub fn is_open(&self) -> bool {
         self.window().is_some()
     }
-
-    pub fn say_if_typed_in(&self, toast: app_kit::toast::Toast, cx: &mut App) -> bool {
-        let say = |settings: &mut SettingsWindow, window: &mut Window, cx: &mut Context<SettingsWindow>| {
-            let typed_in = window.is_window_active();
-            if typed_in {
-                settings.say(toast, cx);
-            }
-            typed_in
-        };
-        self.window().and_then(|window| window.update(cx, say).ok()).unwrap_or(false)
-    }
-
-    pub fn unsay(&self, id: &gpui::SharedString, cx: &mut App) {
-        if let Some(window) = self.window() {
-            drop(window.update(cx, |settings, _, cx| settings.unsay(id, cx)));
-        }
-    }
 }
 
 fn turn_to(window: WindowHandle<SettingsWindow>, target: Target, cx: &mut App) -> bool {

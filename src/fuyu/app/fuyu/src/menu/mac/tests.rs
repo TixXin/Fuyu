@@ -1,19 +1,20 @@
 use std::{cell::Cell, time::Duration};
 
 use app_kernel::Preferences;
-use app_kit::{Spec, Theme, has_icon};
+use app_kit::{Spec, Theme, has_icon, stage};
 use app_shell_core::{
     arbiter::{
-        banner::Button,
-        desk::{Desk, Wishes},
+        attention::Cause,
+        banner::{Banner, Button},
+        desk::{Desk, Reply, Wishes},
         lane::Lane,
     },
     settings::IslandSettings,
 };
 use app_shell_settings::Target;
-use app_shell_ui::Room;
+use app_shell_ui::{Notice, Room};
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
-use gpui::{AnyWindowHandle, OperatingSystem, TestAppContext, VisualTestContext};
+use gpui::{AnyWindowHandle, Bounds, Context, IntoElement, Modifiers, OperatingSystem, Render, TestAppContext, VisualTestContext, Window, WindowBounds, WindowOptions, div, point, px, size};
 
 use super::*;
 use crate::{
@@ -23,6 +24,8 @@ use crate::{
 
 const PRESS: Trigger = Trigger::Key { repeat: false };
 const HELD: Trigger = Trigger::Key { repeat: true };
+const ZH: &str = "再按一次 ⌘Q 退出浮屿";
+const EN: &str = "Press ⌘Q again to quit Fuyu";
 
 struct Bench {
     settings: Settings,
@@ -66,7 +69,11 @@ impl Bench {
         window.expect("the settings are open")
     }
 
-    fn on_the_island(&self, cx: &mut TestAppContext) -> Option<String> {
+    fn asks(&self, words: &str, cx: &mut TestAppContext) -> bool {
+        said_in(self.island.into(), words, cx)
+    }
+
+    fn card(&self, cx: &mut TestAppContext) -> Option<String> {
         self.island.update(cx, |island, _, _| island.desk().banners().shown().map(|banner| banner.title.clone())).unwrap()
     }
 
@@ -80,12 +87,22 @@ impl Bench {
     }
 }
 
-fn said_in(window: AnyWindowHandle, words: &str, cx: &mut TestAppContext) -> bool {
+fn found(window: AnyWindowHandle, words: &str, cx: &mut TestAppContext) -> Option<gpui::Point<gpui::Pixels>> {
     let mut cx = VisualTestContext::from_window(window, cx);
     cx.simulate_accessibility_activation();
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
-    cx.update(|window, _| window.last_a11y_tree_update().is_some_and(|tree| tree.nodes.iter().any(|(_, node)| node.label() == Some(words))))
+    cx.update(|window, _| {
+        let scale = f64::from(window.scale_factor());
+        let tree = window.last_a11y_tree_update()?;
+        let (_, node) = tree.nodes.iter().find(|(_, node)| node.label().map(str::trim) == Some(words))?;
+        let at = node.bounds()?;
+        Some(point(px(((at.x0 + at.x1) / 2.0 / scale) as f32), px(((at.y0 + at.y1) / 2.0 / scale) as f32)))
+    })
+}
+
+fn said_in(window: AnyWindowHandle, words: &str, cx: &mut TestAppContext) -> bool {
+    found(window, words, cx).is_some()
 }
 
 fn later(millis: u64, cx: &mut TestAppContext) {
@@ -138,13 +155,14 @@ fn there_are_three_menus_with_their_keys_and_they_follow_the_language(cx: &mut T
 fn the_keys_ask_on_the_island_first_and_quit_the_second_time(cx: &mut TestAppContext) {
     let mut bench = bench(Lang::Zh, cx);
     bench.press(bench.island, "cmd-q", cx);
-    assert_eq!(bench.on_the_island(cx).as_deref(), Some("再按一次 ⌘Q 退出浮屿"));
+    later(300, cx);
+    assert!(bench.asks(ZH, cx));
     assert!(!bench.leaves());
     bench.by.set(HELD);
     bench.press(bench.island, "cmd-q", cx);
     assert!(!bench.leaves());
-    later(1_400, cx);
-    assert!(bench.on_the_island(cx).is_some());
+    later(1_100, cx);
+    assert!(bench.asks(ZH, cx));
     bench.by.set(PRESS);
     bench.press(bench.island, "cmd-q", cx);
     assert!(bench.leaves());
@@ -155,33 +173,133 @@ fn what_was_asked_goes_away_and_is_asked_again(cx: &mut TestAppContext) {
     let mut bench = bench(Lang::En, cx);
     for _ in 0..4 {
         bench.press(bench.island, "cmd-q", cx);
-        assert_eq!(bench.on_the_island(cx).as_deref(), Some("Press ⌘Q again to quit Fuyu"));
-        later(1_501, cx);
-        assert_eq!(bench.on_the_island(cx), None);
+        later(300, cx);
+        assert!(bench.asks(EN, cx));
+        later(1_201, cx);
+        later(500, cx);
+        assert!(!bench.asks(EN, cx));
     }
     assert!(!bench.leaves());
 }
 
-#[gpui::test]
-fn what_is_asked_comes_before_a_card_that_waits_and_the_card_comes_back(cx: &mut TestAppContext) {
-    let mut bench = bench(Lang::En, cx);
-    let card = Banner {
+fn card(id: &str) -> Notice {
+    let banner = Banner {
         plugin: "@me/one".into(),
-        id: "card".into(),
+        id: id.into(),
         lane: Lane::NeedsYou,
         cause: Cause::NeedsAnswer,
-        title: "May it?".into(),
-        buttons: vec![Button { action: "yes".into(), label: "Yes".into(), ..Button::default() }],
+        title: format!("May {id}?"),
+        buttons: vec![Button { action: "yes".into(), label: format!("Yes to {id}"), ..Button::default() }],
         ..Banner::default()
     };
-    let notice = Notice { banner: card, ..Notice::default() };
-    bench.island.update(cx, |island, window, cx| island.notify_user(notice, window, cx)).unwrap();
-    assert_eq!(bench.on_the_island(cx).as_deref(), Some("May it?"));
-    bench.press(bench.island, "cmd-q", cx);
-    assert_eq!(bench.on_the_island(cx).as_deref(), Some("Press ⌘Q again to quit Fuyu"));
+    Notice { banner, ..Notice::default() }
+}
+
+#[gpui::test]
+fn what_is_asked_leaves_the_card_that_waits_where_it_is(cx: &mut TestAppContext) {
+    for opened in [false, true] {
+        let mut bench = bench(Lang::En, cx);
+        bench
+            .island
+            .update(cx, |island, window, cx| {
+                if opened {
+                    island.unfold(app_shell_core::open::session::OpenedBy::Click, window, cx);
+                }
+                island.notify_user(card("older"), window, cx);
+                island.notify_user(card("newer"), window, cx);
+                island.bring_up("@me/one", "newer", window, cx);
+            })
+            .unwrap();
+        later(1_000, cx);
+        bench.press(bench.island, "cmd-q", cx);
+        assert!(bench.asks(EN, cx));
+        assert!(said_in(bench.island.into(), "Yes to newer", cx));
+        assert_eq!(bench.card(cx).as_deref(), Some("May newer?"));
+        later(1_501, cx);
+        later(500, cx);
+        assert!(!bench.asks(EN, cx));
+        assert!(said_in(bench.island.into(), "Yes to newer", cx));
+        assert_eq!(bench.card(cx).as_deref(), Some("May newer?"));
+        assert!(!bench.leaves());
+    }
+}
+
+#[gpui::test]
+fn closing_what_is_asked_never_silences_it_or_what_else_fuyu_says(cx: &mut TestAppContext) {
+    let bench = bench(Lang::Zh, cx);
+    for time in 0..5 {
+        bench.press(bench.island, "cmd-q", cx);
+        later(500, cx);
+        assert!(bench.asks(ZH, cx), "time {time}");
+        let close = found(bench.island.into(), "知道了", cx).expect("it can be closed");
+        VisualTestContext::from_window(bench.island.into(), cx).simulate_click(close, Modifiers::default());
+        later(1_501, cx);
+        assert!(!bench.asks(ZH, cx));
+    }
+    let said = bench.island.update(cx, |island, window, cx| {
+        let at = cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() * 1000.0;
+        let banner = Banner { plugin: crate::ring::FUYU.into(), id: "other".into(), cause: Cause::UserEvent { at }, title: "other".into(), ..Banner::default() };
+        island.notify_user(Notice { banner, ..Notice::default() }, window, cx)
+    });
+    assert_eq!(said.unwrap(), Reply::Shown);
+}
+
+#[gpui::test]
+fn it_is_asked_on_an_island_that_is_quiet_or_hidden_too(cx: &mut TestAppContext) {
+    let quiet = |island: &mut Island, window: &mut Window, cx: &mut Context<Island>| island.set_quiet(true, window, cx);
+    let hidden = |island: &mut Island, window: &mut Window, cx: &mut Context<Island>| island.show(false, window, cx);
+    for before in [quiet, hidden] {
+        let bench = bench(Lang::Zh, cx);
+        bench.island.update(cx, before).unwrap();
+        cx.run_until_parked();
+        bench.press(bench.island, "cmd-q", cx);
+        later(300, cx);
+        assert!(bench.asks(ZH, cx));
+        later(1_201, cx);
+        later(500, cx);
+        assert!(!bench.asks(ZH, cx));
+    }
+}
+
+struct Plain;
+
+impl Render for Plain {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        stage(Theme::of(cx), div())
+    }
+}
+
+fn other_window(width: f32, height: f32, cx: &mut TestAppContext) -> AnyWindowHandle {
+    let bounds = WindowBounds::Windowed(Bounds::new(point(px(0.0), px(0.0)), size(px(width), px(height))));
+    let options = WindowOptions { window_bounds: Some(bounds), ..WindowOptions::default() };
+    let made = Rc::new(Cell::new(None));
+    let slot = Rc::clone(&made);
+    cx.update(|cx| {
+        let opening = cx.open_window(options, |window, cx| {
+            window.activate_window();
+            gpui::AppContext::new(cx, |_| Plain)
+        });
+        cx.spawn(async move |_| slot.set(opening.await.ok())).detach();
+    });
+    cx.run_until_parked();
+    made.get().expect("it opens").into()
+}
+
+#[gpui::test]
+fn it_is_asked_in_any_window_that_has_the_keyboard_and_the_room(cx: &mut TestAppContext) {
+    let mut bench = bench(Lang::Zh, cx);
+    let window = other_window(400.0, 300.0, cx);
+    bench.press(window, "cmd-q", cx);
+    assert!(said_in(window, ZH, cx) && !bench.asks(ZH, cx));
     later(1_501, cx);
-    assert_eq!(bench.on_the_island(cx).as_deref(), Some("May it?"));
+    assert!(!said_in(window, ZH, cx));
+    let small = other_window(100.0, 40.0, cx);
+    bench.press(small, "cmd-q", cx);
+    later(300, cx);
+    assert!(!said_in(small, ZH, cx) && bench.asks(ZH, cx));
     assert!(!bench.leaves());
+    bench.press(small, "cmd-q", cx);
+    assert!(bench.leaves());
 }
 
 #[gpui::test]
@@ -190,7 +308,7 @@ fn a_click_in_the_menu_quits_at_once_and_says_nothing(cx: &mut TestAppContext) {
     bench.by.set(Trigger::Click);
     cx.dispatch_action(bench.island.into(), Quit);
     assert!(bench.leaves());
-    assert_eq!(bench.on_the_island(cx), None);
+    assert!(!bench.asks(ZH, cx));
 }
 
 #[gpui::test]
@@ -198,10 +316,10 @@ fn it_is_asked_in_the_settings_when_they_have_the_keyboard(cx: &mut TestAppConte
     let mut bench = bench(Lang::Zh, cx);
     let window = bench.open_settings(cx);
     bench.press(window, "cmd-q", cx);
-    assert!(said_in(window, "再按一次 ⌘Q 退出浮屿", cx));
-    assert_eq!(bench.on_the_island(cx), None);
+    assert!(said_in(window, ZH, cx));
+    assert!(!bench.asks(ZH, cx));
     later(1_501, cx);
-    assert!(!said_in(window, "再按一次 ⌘Q 退出浮屿", cx));
+    assert!(!said_in(window, ZH, cx));
     bench.press(window, "cmd-q", cx);
     assert!(!bench.leaves());
     bench.press(window, "cmd-q", cx);

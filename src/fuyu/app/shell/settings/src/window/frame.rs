@@ -344,8 +344,7 @@ impl Render for SettingsWindow {
                     .flex()
                     .child(self.side(narrow, &theme, cx))
                     .child(self.body(narrow, &theme, cx)),
-            )
-            .child(self.toasts.clone());
+            );
         div()
             .id("window")
             .size_full()

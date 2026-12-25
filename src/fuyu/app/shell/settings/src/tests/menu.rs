@@ -1,5 +1,5 @@
 use app_kit::toast::Toast;
-use gpui::{Role, SharedString, TestAppContext};
+use gpui::{Role, TestAppContext};
 
 use super::window::{nodes, show};
 use crate::{CloseWindow, MinimizeWindow, Target, ZoomWindow};
@@ -20,8 +20,8 @@ fn what_a_menu_offers_for_a_window_works_wherever_the_focus_is(cx: &mut TestAppC
 }
 
 #[gpui::test]
-fn a_word_to_the_user_is_shown_over_the_page_until_it_is_taken_back(cx: &mut TestAppContext) {
-    let (_, shown, cx) = show(cx, Target::Overview, 980.0);
+fn a_word_to_the_user_is_shown_over_the_page_for_its_time(cx: &mut TestAppContext) {
+    let (_, _, cx) = show(cx, Target::Overview, 980.0);
     let said = |cx: &mut gpui::VisualTestContext| {
         nodes(cx)
             .iter()
@@ -29,9 +29,11 @@ fn a_word_to_the_user_is_shown_over_the_page_until_it_is_taken_back(cx: &mut Tes
     };
     assert!(!said(cx));
     let words = Toast::new("again", "Once more");
-    cx.update(|_, cx| shown.update(cx, |shown, cx| shown.say(words, cx)));
+    let stay = words.time();
+    let window = cx.update(|window, _| window.window_handle());
+    assert!(TestAppContext::update(cx, |cx| words.show_over(window, cx)));
     assert!(said(cx));
-    let id = SharedString::from("again");
-    cx.update(|_, cx| shown.update(cx, |shown, cx| shown.unsay(&id, cx)));
+    cx.executor().advance_clock(stay);
+    cx.run_until_parked();
     assert!(!said(cx));
 }
