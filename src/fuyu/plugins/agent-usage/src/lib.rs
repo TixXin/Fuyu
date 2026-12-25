@@ -18,7 +18,7 @@ use fuyu_plugin::{
     api::{BoxFuture, Caller},
     view::{Banner, Level, Tone, Trail, button},
 };
-use fuyu_system_base::timer::{Due, Every, TimerV1};
+use fuyu_system_base::timer::{After, Due, TimerV1};
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_integration::shell::{Open, ShellIntegrationV1};
 use fuyu_system_machine::process::ProcessV1;
@@ -34,7 +34,8 @@ use crate::{
 };
 
 const TICK: &str = "tick";
-const TICK_MS: u64 = 30_000;
+const SEEN_MS: u64 = 30_000;
+const UNSEEN_MS: u64 = 5 * 60_000 + 1_000;
 const FACTS_TTL: i64 = 10 * MINUTE;
 const FACTS_FLOOR: i64 = MINUTE / 6;
 const BAR: &str = "bar";
@@ -104,6 +105,8 @@ pub struct Limits {
     note: Option<&'static str>,
     #[serde(skip)]
     asked: bool,
+    #[serde(skip)]
+    seen: Vec<Surface>,
     #[serde(skip)]
     trail: Option<Trail>,
     #[serde(skip)]
@@ -253,6 +256,18 @@ impl Limits {
         self.settled(cx);
     }
 
+    fn look_again(&self, cx: &mut Cx<Act>) {
+        let watched = self.trail.is_some() || !self.seen.is_empty();
+        let millis = if watched { SEEN_MS } else { UNSEEN_MS };
+        let timer = cx.service::<TimerV1>();
+        let after = After {
+            id: TICK.to_owned(),
+            millis,
+            notice: None,
+        };
+        cx.send(async move { timer.after(Caller::default(), after).await });
+    }
+
     fn refresh(&mut self, cx: &mut Cx<Act>, asked: bool) {
         self.asked |= asked;
         let keep = if asked { FACTS_FLOOR } else { FACTS_TTL };
@@ -262,7 +277,10 @@ impl Limits {
             .is_some_and(|(at, _)| now(cx) - at < keep)
         {
             self.read(cx);
-        } else if !self.gathering {
+            return;
+        }
+        self.look_again(cx);
+        if !self.gathering {
             self.gathering = true;
             let gathered = host::gather(host(cx), cx.system() == "macos", cx.data_dir().to_owned());
             cx.run(gathered, |facts| Act::Facts(Box::new(facts)));
@@ -273,6 +291,7 @@ impl Limits {
         let Some((_, facts)) = self.facts.clone() else {
             return;
         };
+        self.look_again(cx);
         let manual = std::mem::take(&mut self.asked);
         let now = now(cx);
         let zai = cx.setting::<String>("glmPlatform") == "zai";
@@ -435,7 +454,11 @@ impl Limits {
                 Some(trail) => cx.trail(BAR, trail),
                 None => cx.hide_trail(BAR),
             }
+            let turned = trail.is_some() != self.trail.is_some();
             self.trail = trail;
+            if turned {
+                self.look_again(cx);
+            }
         }
     }
 
@@ -469,18 +492,6 @@ impl Plugin for Limits {
             handle: cx.handle(),
         }));
         cx.watch(TimerV1::due(), (), Act::Due);
-        let timer = cx.service::<TimerV1>();
-        cx.send(async move {
-            timer
-                .every(
-                    Caller::default(),
-                    Every {
-                        id: TICK.to_owned(),
-                        millis: TICK_MS,
-                    },
-                )
-                .await
-        });
         self.publish(cx);
         self.refresh(cx, false);
     }
@@ -556,8 +567,10 @@ impl Plugin for Limits {
         }
     }
 
-    fn visible(&mut self, _surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
+    fn visible(&mut self, surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
+        self.seen.retain(|seen| seen != surface);
         if visible {
+            self.seen.push(surface.clone());
             self.refresh(cx, false);
         }
     }

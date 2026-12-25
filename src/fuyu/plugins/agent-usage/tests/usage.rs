@@ -678,3 +678,41 @@ fn a_codex_address_that_is_not_https_gets_no_request_at_all() {
         assert!(world.asked().is_empty(), "{:?}", world.urls());
     }
 }
+
+#[test]
+fn it_looks_every_half_minute_while_seen_and_every_five_minutes_otherwise() {
+    let next = |world: &World| world.stage.timer.set_for("tick");
+    let mut world = only_claude()
+        .hud(42.0, 10.0, "2027-01-15T07:59:00Z")
+        .start();
+    assert_eq!(next(&world), Some(301_000));
+    world.fake.show(&World::page());
+    assert_eq!(next(&world), Some(30_000));
+    world.later(30_000);
+    assert_eq!(next(&world), Some(30_000));
+    world.fake.hide(&World::page());
+    world.later(30_000);
+    assert_eq!(next(&world), Some(301_000));
+    world.later(301_000);
+    assert_eq!(next(&world), Some(301_000));
+    let world = only_claude()
+        .set("bar", "always")
+        .hud(42.0, 10.0, "2027-01-15T07:59:00Z")
+        .start();
+    assert!(world.trail().is_some());
+    assert_eq!(next(&world), Some(30_000));
+}
+
+#[test]
+fn looking_every_five_minutes_still_asks_as_often_as_was_chosen() {
+    let mut world = only_claude()
+        .set("askAnthropic", true)
+        .file(CREDENTIALS, credentials("sk-ant-FAKE", NOW + 30 * 24 * 3_600_000))
+        .answer("api/oauth/usage", 200, &usage_body(5.0, 6.0))
+        .start();
+    for asked in 2..8 {
+        let millis = world.stage.timer.set_for("tick").expect("set");
+        world.later(millis);
+        assert_eq!(world.asked().len(), asked);
+    }
+}

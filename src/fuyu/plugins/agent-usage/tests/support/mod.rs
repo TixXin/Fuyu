@@ -87,6 +87,7 @@ pub struct Stage {
     pub process: Arc<FakeProcess>,
     pub shell: Arc<FakeShellIntegration>,
     pub secrets: Arc<FakeSecrets>,
+    pub timer: Arc<FakeTimer>,
     settings: Vec<(&'static str, Value)>,
     unanswered: bool,
 }
@@ -108,6 +109,7 @@ impl Stage {
             process,
             shell: Arc::default(),
             secrets: Arc::default(),
+            timer: Arc::default(),
             settings: Vec::new(),
             unanswered: false,
         }
@@ -152,7 +154,7 @@ impl Stage {
             .serve::<ProcessV1>(self.process.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
             .serve::<SecretsV1>(self.secrets.clone())
-            .serve::<TimerV1>(Arc::new(FakeTimer::default()));
+            .serve::<TimerV1>(self.timer.clone());
         if !self.unanswered {
             fake = fake.serve::<NetV1>(self.net.clone());
         }
