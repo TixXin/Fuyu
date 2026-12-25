@@ -44,6 +44,9 @@ impl Todos {
             Ok(done) => done,
             Err(failure) => return self.digest_failed(&failure, cx),
         };
+        if matches!(self.screen.problem, Some("digest.failed" | "digest.skipped")) {
+            self.screen.problem = None;
+        }
         self.digest.block = block;
         self.digest.written = lock(&self.core).book.today.clone();
         if !cx.setting::<bool>("digestNotify") {

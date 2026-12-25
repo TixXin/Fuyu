@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use fuyu_plugin::view::{Button, Node, Stack, Tone, badge, column, empty, icon, markdown, row, row_item, text};
+use fuyu_plugin::view::{Button, Node, Stack, Tone, badge, button, column, empty, icon, markdown, row, row_item, text};
 use fuyu_plugin::{Env, Row};
 
 use crate::book::Record;
@@ -95,7 +95,18 @@ pub(crate) fn view(todos: &Todos, env: &Env, mut page: Stack) -> Stack {
         };
         page = page.push(summary(env, &week));
     }
-    page.push(listed(DAYS_LIST, || day_rows(todos, env)).empty(empty(env.t("history.empty"))))
+    let days = day_rows(todos, env);
+    let has_days = !days.is_empty();
+    page = page.push(listed(DAYS_LIST, || days).empty(empty(env.t("history.empty"))));
+    if has_days {
+        page = page.push(
+            button(env.t("history.clear"))
+                .danger()
+                .confirm(env.t("history.clear_confirm"))
+                .on(Act::ClearHistory),
+        );
+    }
+    page
 }
 
 pub(crate) fn review_rows(todos: &Todos, env: &Env) -> Vec<Row> {

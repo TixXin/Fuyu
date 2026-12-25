@@ -11,15 +11,15 @@
 - [x] 重复：每天、工作日（看调休）、每周可选几天、每月夹到月底、每年；间隔 1–365、剩余 1–999
 - [ ] 农历每年（`sdk/libs/lunar` 是空的，搬来的这类待办完成后不排下一次，界面上不给选）
 - [x] 到点弹出只有 strong；定时和截止的提醒带「完成」，其余只能稍后
-- [ ] weak 只在岛里变色（做了，没测试）
-- [ ] 启动宽限 2 分钟（新版按到点窗口 5 分钟算：过窗口的不登记，窗口内的照响一次）
+- [x] weak 只在岛里变色（`coverage::weak_alerts_only_change_island_colors_without_ringing`）
+- [x] 启动宽限 2 分钟（新版按到点窗口 5 分钟算：过窗口的不登记，窗口内的照响一次；`coverage::timed_reminder_arms_once_within_five_minute_window_and_skips_when_past`）
 - [x] 收起条：有进行中的显示标题和已用时长；没有时显示未完成数
-- [ ] 开了轮换就轮着显示没完成的（做了，没测试）
+- [x] 开了轮换就轮着显示没完成的（`coverage::collapsed_bar_rotates_open_todos_and_pauses_while_working`）
 - [ ] 有进行中的待办时不自动贴边（主程序的事）
 - [x] 空页面「今天还很轻」
-- [ ] 归档日没记录写「这一天没有记录」（做了，没测试）
-- [ ] 出错说明：读不出、损坏挪开、有记录读不懂、写不进去、导出失败（读不懂有测试，其余没有）
-- [ ] 岛关掉照样跨天和提醒（主程序的到点单和系统通知）
+- [x] 归档日没记录写「这一天没有记录」（`coverage::empty_archive_day_shows_no_record_message`）
+- [x] 出错说明：读不出、损坏挪开、有记录读不懂、写不进去、导出失败（`plugin::a_record_that_cannot_be_read_is_left_alone`、`old::a_save_that_fails_is_tried_again_later_and_later_and_then_completed`、`coverage::error_notices_cover_unreadable_damaged_and_export_failures`）
+- [x] 岛关掉照样跨天和提醒（主程序的到点单和系统通知；`app/shell/core::arbiter/tests/outlet.rs`、`app/shell/ui::tests/toasts.rs`、`app/fuyu::toasts/tests.rs`）
 - [ ] 插件关掉后页、收起条、快捷键一起撤（主程序的事）
 - [x] 时钟往后拨几天再拨回：回到今天，两边写的都在，不记在未来的日期下
 - [x] 换时区后到点的东西立刻重排
@@ -30,7 +30,7 @@
 - [ ] 写盘用事务，两处保存不互相丢（库由 `db/v1` 保证，只有插件一处写）
 - [ ] 坏了留底接着走（`db/v1` 挪开坏库并开新库；`.bak` 和快照新版没有）
 - [x] 读不了时不写
-- [ ] 提醒出口：岛开着出卡片、关掉发系统通知、全屏先留着、补发合并（主程序的事）
+- [x] 提醒出口：岛开着出卡片、关掉发系统通知、全屏先留着、补发合并（主程序的事；`app/shell/core::arbiter/tests/outlet.rs`、`app/shell/ui::tests/toasts.rs`、`app/fuyu::toasts/tests.rs`）
 
 ## 必须保住的规则
 
@@ -40,7 +40,7 @@
 - [x] 专注时长只计一次
 - [x] 凌晨的时刻按「一天从几点开始」算
 - [ ] 归档跟着别处同步来的不被覆盖（同步契约还没有）
-- [ ] 项目能置顶、拖动，待办能跨项目拖（项目只能上移；跨项目在详情里改）
+- [x] 项目能置顶、拖动，待办能跨项目拖（`coverage::projects_can_pin_reorder_and_todos_drag_across_projects`）
 - [x] 每日摘要写进当天笔记，再写一次替换上一份
 - [x] 待办环：晚一天完成或已带到今天的不算逾期（记录和今天按 id 认）
 - [x] 读完文件前收到的动作排队，服务回「还没读完」
@@ -53,8 +53,8 @@
 - [x] 选中搜索结果打开待办页的对应分段；那条没了就说明
 - [ ] 本机接口和 `fuyu mcp`（主程序的事）
 - [x] 标题 500 字、备注 1000 字、一次专注 ≤600 分钟
-- [ ] 子任务 50、`externalId` 128（做了，没测试）
-- [x] 保存目录下 `<日期>.md`，带当天笔记；内容没变不重写（不重写没测试）
+- [x] 子任务 50、`externalId` 128（`coverage::subtasks_cap_at_fifty_and_external_id_caps_at_128`）
+- [x] 保存目录下 `<日期>.md`，带当天笔记；内容没变不重写（`plugin::a_new_day_saves_the_old_one_as_markdown_with_the_note`、`coverage::export_skips_rewriting_when_markdown_content_is_unchanged`）
 - [x] 第一次启动经 `legacy/v1` 读旧家目录的 `todos.json`（主文件没有才读 `.bak`），旧文件只读；重复启动不重复导入，不覆盖新版里已经写的
 - [x] 旧文件坏了、版本不认识或设置没读全时什么都不记，下次启动再试
 - [x] 按旧设置结转到今天、归档按旧保留天数清理、项目置顶顺序和页上的排序 / 已完成显示 / 子任务展开带过来（测试只用假的 `legacy/v1`）
@@ -76,14 +76,14 @@
 - [ ] 桌面组件（中、大）、侧边翼、悬停卡、岛面一行（主程序画不出这些接入点）
 - [ ] 同步数据、截图动作（`sync.data/v1`、`screenshot.actions/v1` 没有可用契约）
 - [ ] 备注配图和截图保留的图（多行框不能贴图，页上放不了数据目录里的图）
-- [ ] 日期月历用在添加框旁（详情表单里有月历）
-- [ ] 清空全部归档、重置项目
+- [x] 日期月历用在添加框旁（`coverage::composer_calendar_schedules_new_todo_for_picked_date`）
+- [x] 清空全部归档、重置项目（`coverage::clear_all_history_and_reset_projects_require_confirm_and_persist`）
 
 ## 通用
 
 - [x] 中英两份文案键一致
 - [ ] 窄窗口下不溢出、只靠键盘能用完（要在主程序里看）
-- [ ] 能点的图标都有读屏名字（图标按钮构造时给了名字，没测试也没用读屏软件核实）
+- [ ] 能点的图标都有读屏名字（自动化节点树已测 `coverage::all_clickable_icons_and_buttons_have_accessible_names`，尚未用真读屏软件核实）
 
 ## 旧版的问题（没有照抄）
 
@@ -114,7 +114,7 @@
 - 26b4ba261 收回排出去的重复和提醒：有测试
 - 16d79edd7 晚一天完成的不算逾期：有测试
 - b84a48093 正在打的摘要时间不被改：新版没这回事（设置页归主程序）
-- dac88e292 读不到待办时重试摘要：已加条目（笔记写不进去时 10 分钟后重试，没测试）
+- dac88e292 读不到待办时重试摘要：有测试（笔记写不进去时 10 分钟后重试，`coverage::failed_auto_digest_schedules_ten_minute_retry_and_recovers`）
 - c85283af8 收起条重播动画：新版没这回事
 - 084b69a36 宿主新接口的兜底：新版没这回事
 - f9e82e089、449b71136 工作线程的锁：新版没这回事
@@ -124,7 +124,7 @@
 - ea0a1a452 通知所有窗口：新版没这回事
 - 1e1820d35、184e23243、b11bc29e4、18466c1e0、e4cd829cd、63617cb68 性能：新版没这回事
 - 8fcd7e158 设置页脚注：新版没这回事
-- 85456962d 项目置顶和拖动：已加条目
+- 85456962d 项目置顶和拖动：有测试（`coverage::projects_can_pin_reorder_and_todos_drag_across_projects`）
 - 88bb6b00e 窄宽度溢出和浅色对比：已加条目（没核实）
 - e380867ec 非 Markdown 字段变了也更新归档：新版没这回事（归档就是整条记录）
 - 17fedcfbf、db81aeea3 快捷键冲突说明：新版没这回事（主程序）

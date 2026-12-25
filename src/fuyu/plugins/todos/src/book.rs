@@ -20,6 +20,7 @@ pub struct Book {
     pub later: Vec<Todo>,
     pub past: BTreeMap<String, Record>,
     pub projects: Vec<String>,
+    pub pinned: BTreeSet<String>,
     pub gone: BTreeMap<String, String>,
     pub serial: u64,
     pub imported: bool,
@@ -91,11 +92,30 @@ impl Book {
 
     pub fn drop_project(&mut self, name: &str) {
         self.projects.retain(|known| known != name);
+        self.pinned.remove(name);
         for todo in self.live.iter_mut().chain(self.later.iter_mut()) {
             if todo.project.as_deref() == Some(name) {
                 todo.project = None;
             }
         }
+    }
+
+    fn order_projects(&mut self) {
+        let pinned = &self.pinned;
+        let (mut top, mut rest): (Vec<String>, Vec<String>) =
+            std::mem::take(&mut self.projects).into_iter().partition(|name| pinned.contains(name));
+        top.append(&mut rest);
+        self.projects = top;
+    }
+
+    pub fn pin_project(&mut self, name: &str) {
+        if !self.projects.iter().any(|known| known == name) {
+            return;
+        }
+        if !self.pinned.remove(name) {
+            self.pinned.insert(name.to_owned());
+        }
+        self.order_projects();
     }
 
     pub fn move_project(&mut self, name: &str, by: i32) {
@@ -106,6 +126,32 @@ impl Book {
         let name = self.projects.remove(at);
         let to = usize::try_from(to).unwrap_or(0).min(self.projects.len());
         self.projects.insert(to, name);
+        self.order_projects();
+    }
+
+    pub fn move_project_before(&mut self, name: &str, before: Option<&str>) {
+        if before == Some(name) {
+            return;
+        }
+        let Some(at) = self.projects.iter().position(|known| known == name) else {
+            return;
+        };
+        let moved = self.projects.remove(at);
+        let to = before.and_then(|target| self.projects.iter().position(|known| known == target)).unwrap_or(self.projects.len());
+        self.projects.insert(to, moved);
+        self.order_projects();
+    }
+
+    pub fn reset_projects(&mut self) {
+        self.projects.clear();
+        self.pinned.clear();
+        for todo in self.live.iter_mut().chain(self.later.iter_mut()) {
+            todo.project = None;
+        }
+    }
+
+    pub fn clear_past(&mut self) {
+        self.past.clear();
     }
 
     pub fn add(&mut self, new: New, rules: &Rules, marks: &Marks, now: i64) -> Option<String> {
@@ -356,14 +402,29 @@ impl Book {
     }
 
     pub fn move_before(&mut self, id: &str, before: Option<&str>) {
+        if before == Some(id) {
+            return;
+        }
         let Some(at) = self.live.iter().position(|todo| todo.id == id) else {
             return;
         };
         let todo = self.live.remove(at);
-        let to = match before {
-            Some(before) => self.live.iter().position(|todo| todo.id == before).map_or(self.live.len(), |found| found + 1),
-            None => 0,
+        let to = before.and_then(|before| self.live.iter().position(|todo| todo.id == before)).unwrap_or(self.live.len());
+        self.live.insert(to, todo);
+    }
+
+    pub fn move_to_project(&mut self, id: &str, project: Option<&str>, before: Option<&str>) {
+        let project = project.and_then(|name| self.keep_project(name));
+        let Some(at) = self.live.iter().position(|todo| todo.id == id) else {
+            return;
         };
+        if before == Some(id) {
+            self.live[at].project = project;
+            return;
+        }
+        let mut todo = self.live.remove(at);
+        todo.project = project;
+        let to = before.and_then(|before| self.live.iter().position(|todo| todo.id == before)).unwrap_or(self.live.len());
         self.live.insert(to, todo);
     }
 

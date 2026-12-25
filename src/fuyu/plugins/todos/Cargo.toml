@@ -18,9 +18,11 @@ fuyu-contracts-search.workspace = true
 fuyu-plugin.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-data.workspace = true
-fuyu-system-legacy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+fuyu-system-legacy.workspace = true
 
 [package.metadata.fuyu]
 id = "@fuyu/todos"

@@ -331,8 +331,10 @@ pub fn take(book: &mut Book, mut old: Book, keys: &Keys, marks: &Marks) {
         for project in listed {
             if project["pinned"].as_bool().unwrap_or_default() == pinned
                 && let Some(name) = project["name"].as_str()
+                && let Some(kept) = book.keep_project(name)
+                && pinned
             {
-                book.keep_project(name);
+                book.pinned.insert(kept);
             }
         }
     }

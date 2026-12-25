@@ -90,6 +90,7 @@ fn meta_of(book: &Book) -> BTreeMap<&'static str, String> {
     let mut meta = BTreeMap::from([
         ("today", book.today.clone()),
         ("projects", json(serde_json::to_string(&book.projects))),
+        ("pinned", json(serde_json::to_string(&book.pinned))),
         ("gone", json(serde_json::to_string(&book.gone))),
         ("serial", book.serial.to_string()),
     ]);
@@ -300,6 +301,10 @@ impl Reading {
             "projects" => {
                 book.projects = serde_json::from_str(value).unwrap_or_default();
                 saved.meta.insert("projects", value.clone());
+            }
+            "pinned" => {
+                book.pinned = serde_json::from_str(value).unwrap_or_default();
+                saved.meta.insert("pinned", value.clone());
             }
             "gone" => {
                 book.gone = serde_json::from_str(value).unwrap_or_default();

@@ -44,6 +44,7 @@ pub const UPCOMING_LIST: &str = "upcoming";
 pub const DAYS_LIST: &str = "days";
 pub const REVIEW_LIST: &str = "review";
 pub const SUBTASK_LIST: &str = "subtasks";
+pub const PROJECTS_LIST: &str = "projects";
 pub const PAGE: &str = "main";
 pub const BAR: &str = "todo";
 
@@ -113,6 +114,7 @@ pub struct Digest {
 pub struct Screen {
     pub tab: Tab,
     pub filter: Option<String>,
+    pub draft_date: Option<String>,
     pub open: Option<String>,
     pub review: Option<String>,
     pub review_note: Option<(String, String)>,
@@ -174,6 +176,8 @@ pub enum Act {
     Retry,
     Tab,
     Filter,
+    PickDate,
+    ClearDate,
     Add,
     Check(String),
     Start(String),
@@ -198,9 +202,13 @@ pub enum Act {
     Expand,
     Export,
     Review(String),
+    ClearHistory,
     AddProject,
     DropProject(String),
+    PinProject(String),
     ShiftProject(String, i32),
+    MoveProject,
+    ResetProjects,
     Digest,
     #[serde(skip)]
     OldRead(Result<Option<old::Found>, Failure>),
@@ -339,6 +347,11 @@ impl Todos {
                     other => other.strip_prefix('#').map(str::to_owned),
                 });
             }
+            Act::PickDate => {
+                let today = lock(&self.core).book.today.clone();
+                self.screen.draft_date = cx.value::<String>().filter(|date| day::valid(date) && date.as_str() > today.as_str());
+            }
+            Act::ClearDate => self.screen.draft_date = None,
             Act::Add => self.add(cx),
             Act::Check(id) => change(&self.core, &|core| {
                 let done = core.book.find(&id).is_some_and(|todo| todo.completed);
@@ -362,8 +375,13 @@ impl Todos {
             }
             Act::Move => {
                 if let Some(id) = cx.row().map(str::to_owned) {
-                    let before: Option<String> = cx.value();
-                    lock(&self.core).book.move_before(&id, before.as_deref());
+                    if let Some(moved) = cx.value::<fuyu_plugin::view::Moved>() {
+                        let project = moved.group.strip_prefix('#').map(str::to_owned);
+                        lock(&self.core).book.move_to_project(&id, project.as_deref(), moved.before.as_deref());
+                    } else {
+                        let before: Option<String> = cx.value();
+                        lock(&self.core).book.move_before(&id, before.as_deref());
+                    }
                 }
             }
             Act::Field(id) => self.field(&id, cx),
@@ -429,6 +447,11 @@ impl Todos {
                 let notes = cx.service::<NotesV1>();
                 cx.run(async move { notes.get(Default::default(), Ask { date: Some(date) }).await }, Act::ReviewNote);
             }
+            Act::ClearHistory => {
+                self.screen.review = None;
+                self.screen.review_note = None;
+                lock(&self.core).book.clear_past();
+            }
             Act::ReviewNote(result) => self.screen.review_note = result.ok().map(|daily| (daily.date, daily.note)),
             Act::AddProject => {
                 let name: String = cx.value().unwrap_or_default();
@@ -441,7 +464,18 @@ impl Todos {
                 self.screen.filter = None;
                 lock(&self.core).book.drop_project(&name);
             }
+            Act::PinProject(name) => lock(&self.core).book.pin_project(&name),
             Act::ShiftProject(name, by) => lock(&self.core).book.move_project(&name, by),
+            Act::MoveProject => {
+                if let Some(name) = cx.row().map(str::to_owned) {
+                    let before: Option<String> = cx.value();
+                    lock(&self.core).book.move_project_before(&name, before.as_deref());
+                }
+            }
+            Act::ResetProjects => {
+                self.screen.filter = None;
+                lock(&self.core).book.reset_projects();
+            }
             Act::Digest => self.digest(cx),
             Act::OldRead(found) => self.old_read(found),
             Act::Loaded(result) => self.loaded(result, cx),
@@ -469,9 +503,15 @@ impl Todos {
             }
             Act::Calendar => self.asked_holidays = None,
             Act::Exported(result) => match result {
-                Ok(path) => self.screen.saved_to = path,
+                Ok(path) => {
+                    if matches!(self.screen.problem, Some("problem.export" | "problem.no_folder")) {
+                        self.screen.problem = None;
+                    }
+                    self.screen.saved_to = path;
+                }
                 Err(failure) => {
                     eprintln!("the todos could not be exported: {}", failure.code);
+                    self.screen.saved_to = None;
                     self.screen.problem = Some("problem.export");
                 }
             },

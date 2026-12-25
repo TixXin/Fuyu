@@ -1,7 +1,7 @@
 use fuyu_contracts_planner::todos::Priority;
 use fuyu_plugin::view::{
-    Button, Clock, EmptyKind, List, Menu, Node, Opt, Stack, Tab as PageTab, Tone, badge, button, choice, column, empty, icon,
-    input, menu, menu_item, popover, row, row_item, tabs, text, time_text, toast, toggle,
+    Button, Clock, EmptyKind, List, Menu, Node, Opt, Stack, Tab as PageTab, Tone, badge, button, calendar, choice, column, empty,
+    icon, input, menu, menu_item, popover, row, row_item, tabs, text, time_text, toast, toggle,
 };
 use fuyu_plugin::{Env, Row, Surface};
 
@@ -9,8 +9,8 @@ use crate::item::{Color, PRIORITIES, Todo, priority_id};
 use crate::remind::deadline_stage;
 use crate::settings::{Level, Rules};
 use crate::{
-    Act, DAYS_LIST, DONE_LIST, DoneShown, LIST, REVIEW_LIST, SUBTASK_LIST, Sort, Tab, Todos, UPCOMING_LIST, day, detail, history,
-    lock,
+    Act, DAYS_LIST, DONE_LIST, DoneShown, LIST, PROJECTS_LIST, REVIEW_LIST, SUBTASK_LIST, Sort, Tab, Todos, UPCOMING_LIST, day,
+    detail, history, lock,
 };
 
 const INLINE: usize = 20;
@@ -86,33 +86,43 @@ fn time_tone(todos: &Todos, rules: &Rules, today: &str, todo: &Todo, now: i64) -
     let Some(at) = at.filter(|_| rules.timed && !todo.completed) else {
         return Tone::Dim;
     };
-    if now >= at + rules.overdue_minutes * MINUTE && rules.overdue_level > Level::Off {
-        Tone::Danger
-    } else if now >= at && rules.due_level > Level::Off {
-        Tone::Warn
-    } else if now >= at - rules.approaching_minutes * MINUTE && rules.approaching_level > Level::Off {
-        Tone::Accent
+    let (tone, level) = if now >= at + rules.overdue_minutes * MINUTE {
+        (Tone::Danger, rules.overdue_level)
+    } else if now >= at {
+        (Tone::Warn, rules.due_level)
+    } else if now >= at - rules.approaching_minutes * MINUTE {
+        (Tone::Accent, rules.approaching_level)
     } else {
-        Tone::Dim
-    }
+        return Tone::Dim;
+    };
+    if level > Level::Off { tone } else { Tone::Dim }
 }
 
 fn deadline_badge(env: &Env, rules: &Rules, today: &str, todo: &Todo) -> Option<Node> {
     let deadline = todo.deadline.as_deref().filter(|date| day::valid(date))?;
     let left = day::between(today, deadline);
-    let (label, tone) = if left < 0 {
-        (env.tf("deadline.past", &[("n", &-left)]), Tone::Danger)
+    let label = if left < 0 {
+        env.tf("deadline.past", &[("n", &-left)])
     } else if left == 0 {
-        (env.t("deadline.today").to_owned(), Tone::Warn)
+        env.t("deadline.today").to_owned()
     } else if left == 1 {
-        (env.t("deadline.tomorrow").to_owned(), Tone::Warn)
+        env.t("deadline.tomorrow").to_owned()
     } else if left <= 6 {
-        (env.tf("deadline.on", &[("date", &weekday_name(env, deadline))]), Tone::Dim)
+        env.tf("deadline.on", &[("date", &weekday_name(env, deadline))])
     } else {
-        (env.tf("deadline.on", &[("date", &&deadline[5..])]), Tone::Dim)
+        env.tf("deadline.on", &[("date", &&deadline[5..])])
     };
-    let quiet = deadline_stage(left, rules).is_some_and(|stage| stage.1 == Level::Off);
-    Some(badge(label).tone(if quiet || todo.completed { Tone::Dim } else { tone }).into())
+    let tone = if todo.completed || !rules.deadline {
+        Tone::Dim
+    } else {
+        match deadline_stage(left, rules) {
+            Some(("overdue", level)) if level > Level::Off => Tone::Danger,
+            Some(("due", level)) if level > Level::Off => Tone::Warn,
+            Some(("approaching", level)) if level > Level::Off => Tone::Accent,
+            _ => Tone::Dim,
+        }
+    };
+    Some(badge(label).tone(tone).into())
 }
 
 fn row_menu(env: &Env, todo: &Todo, scheduled: bool) -> Menu {
@@ -198,18 +208,61 @@ fn todo_row(todos: &Todos, env: &Env, rules: &Rules, today: &str, todo: &Todo, s
     line.menu(row_menu(env, todo, scheduled))
 }
 
-fn today_rows(todos: &Todos, env: &Env, done_only: bool) -> Vec<Row> {
-    let (rules, today) = {
+fn today_grouped(todos: &Todos, env: &Env, done_only: bool) -> (Vec<Row>, Vec<(String, String, u32)>) {
+    let (rules, today, names) = {
         let core = lock(&todos.core);
-        (core.rules.clone(), core.book.today.clone())
+        (core.rules.clone(), core.book.today.clone(), core.book.projects.clone())
     };
-    arranged(todos)
-        .iter()
+    let shown: Vec<Todo> = arranged(todos)
+        .into_iter()
         .filter(|todo| match todos.done {
             DoneShown::Inline => !done_only,
             DoneShown::Fold | DoneShown::Hide => todo.completed == done_only,
         })
-        .map(|todo| todo_row(todos, env, &rules, &today, todo, false))
+        .collect();
+    if done_only || todos.screen.filter.is_some() || names.is_empty() {
+        let rows = shown.iter().map(|todo| todo_row(todos, env, &rules, &today, todo, false)).collect();
+        return (rows, Vec::new());
+    }
+    let mut rows = Vec::with_capacity(shown.len());
+    let mut groups = Vec::new();
+    for name in &names {
+        let before = rows.len();
+        for todo in shown.iter().filter(|todo| todo.project.as_deref() == Some(name.as_str())) {
+            rows.push(todo_row(todos, env, &rules, &today, todo, false));
+        }
+        let count = u32::try_from(rows.len() - before).unwrap_or(u32::MAX);
+        groups.push((format!("#{name}"), name.clone(), count));
+    }
+    let before = rows.len();
+    for todo in shown.iter().filter(|todo| todo.project.as_deref().is_none_or(|name| !names.iter().any(|known| known == name))) {
+        rows.push(todo_row(todos, env, &rules, &today, todo, false));
+    }
+    let count = u32::try_from(rows.len() - before).unwrap_or(u32::MAX);
+    groups.push(("inbox".to_owned(), env.t("filter.inbox").to_owned(), count));
+    (rows, groups)
+}
+
+fn today_rows(todos: &Todos, env: &Env, done_only: bool) -> Vec<Row> {
+    today_grouped(todos, env, done_only).0
+}
+
+fn project_rows(todos: &Todos, env: &Env) -> Vec<Row> {
+    let (names, pinned) = {
+        let core = lock(&todos.core);
+        (core.book.projects.clone(), core.book.pinned.clone())
+    };
+    names
+        .into_iter()
+        .map(|name| {
+            let is_pinned = pinned.contains(&name);
+            let label = [("name", &name as &dyn std::fmt::Display)];
+            let (pin_icon, pin_key) = if is_pinned { ("pin-off", "project.unpin") } else { ("pin", "project.pin") };
+            row_item(name.as_str(), name.as_str())
+                .trail(Button::icon_only(pin_icon, env.tf(pin_key, &label)).on(Act::PinProject(name.clone())))
+                .trail(Button::icon_only("arrow-up", env.tf("project.up", &label)).on(Act::ShiftProject(name.clone(), -1)))
+                .trail(Button::icon_only("x", env.tf("project.remove", &label)).on(Act::DropProject(name)))
+        })
         .collect()
 }
 
@@ -232,6 +285,7 @@ pub(crate) fn rows(todos: &Todos, list: &str, env: &Env) -> Vec<Row> {
             let open = todos.screen.open.as_deref().and_then(|id| lock(&todos.core).book.find(id).cloned());
             open.map_or_else(Vec::new, |todo| detail::subtask_rows(env, &todo))
         }
+        PROJECTS_LIST => project_rows(todos, env),
         _ => Vec::new(),
     }
 }
@@ -255,28 +309,55 @@ fn view_menu(todos: &Todos, env: &Env) -> Menu {
     .group(env.t("menu.done"), shown)
 }
 
-fn projects(env: &Env, names: &[String]) -> Node {
+fn projects(todos: &Todos, env: &Env, names: &[String]) -> Node {
     let mut panel = column([Node::from(
         input("project", env.t("project.new")).placeholder(env.t("project.placeholder")).submit(Act::AddProject),
     )]);
-    for name in names {
-        let label = [("name", name as &dyn std::fmt::Display)];
-        panel = panel.push(row([
-            Node::from(text(name.as_str()).grow()),
-            Button::icon_only("arrow-up", env.tf("project.up", &label)).on(Act::ShiftProject(name.clone(), -1)).into(),
-            Button::icon_only("x", env.tf("project.remove", &label)).on(Act::DropProject(name.clone())).into(),
-        ]));
+    if !names.is_empty() {
+        panel = panel.push(listed(PROJECTS_LIST, || project_rows(todos, env)).sorts(Act::MoveProject));
+        panel = panel.push(
+            button(env.t("project.reset"))
+                .danger()
+                .confirm(env.t("project.reset_confirm"))
+                .on(Act::ResetProjects),
+        );
     }
     popover(env.t("project.manage"), button(env.t("project.manage")).icon("tag"), panel).into()
 }
 
+fn date_picker(todos: &Todos, env: &Env, today: &str) -> Node {
+    let trigger = match todos.screen.draft_date.as_deref() {
+        Some(date) => button(date_label(env, date)).icon("calendar"),
+        None => Button::icon_only("calendar", env.t("today.pick_date")),
+    };
+    let selected = todos.screen.draft_date.as_deref().unwrap_or(today);
+    let mut panel = column([Node::from(
+        calendar(env.t("today.pick_date"))
+            .today(today)
+            .selected(selected)
+            .compact()
+            .between(today, "")
+            .on_pick(Act::PickDate),
+    )]);
+    if todos.screen.draft_date.is_some() {
+        panel = panel.push(button(env.t("today.clear_date")).on(Act::ClearDate));
+    }
+    popover(env.t("today.pick_date"), trigger, panel).into()
+}
+
 fn today(todos: &Todos, env: &Env, mut page: Stack) -> Stack {
-    let (names, total, done) = {
+    let (names, today, total, done) = {
         let core = lock(&todos.core);
         let done = core.book.live.iter().filter(|todo| todo.completed).count();
-        (core.book.projects.clone(), core.book.live.len(), done)
+        (core.book.projects.clone(), core.book.today.clone(), core.book.live.len(), done)
     };
-    page = page.push(input("new", env.t("today.add")).placeholder(env.t("today.placeholder")).submit(Act::Add));
+    page = page.push(row([
+        Node::from(
+            column([Node::from(input("new", env.t("today.add")).placeholder(env.t("today.placeholder")).submit(Act::Add))])
+                .grow(),
+        ),
+        date_picker(todos, env, &today),
+    ]));
     if !names.is_empty() {
         let options = [Opt::new("all", env.t("filter.all")), Opt::new("inbox", env.t("filter.inbox"))]
             .into_iter()
@@ -290,18 +371,25 @@ fn today(todos: &Todos, env: &Env, mut page: Stack) -> Stack {
     }
     page = page.push(row([
         Node::from(text(env.tf("today.progress", &[("done", &done), ("total", &total)])).dim().grow()),
-        projects(env, &names),
+        projects(todos, env, &names),
         view_menu(todos, env).into(),
     ]));
     let draggable = env.setting("enableTodoReorder") && todos.sort != Sort::Newest && todos.screen.filter.is_none();
-    let open = today_rows(todos, env, false);
+    let (open, groups) = today_grouped(todos, env, false);
     let finished = if todos.done == DoneShown::Fold { today_rows(todos, env, true) } else { Vec::new() };
     if open.is_empty() && finished.is_empty() {
         return page.push(empty(env.t(if total == 0 { "today.empty" } else { "today.all_done" })));
     }
+    let has_open = !open.is_empty();
     let mut list = listed(LIST, || open).empty(empty(env.t("today.all_done")));
+    let grouped = has_open && !groups.is_empty();
+    if grouped {
+        for (id, title, count) in groups {
+            list = list.group(id, title, count);
+        }
+    }
     if draggable {
-        list = list.sorts(Act::Move);
+        list = if grouped { list.crosses(Act::Move) } else { list.sorts(Act::Move) };
     }
     page = page.push(list.renames(Act::Rename));
     if !finished.is_empty() {

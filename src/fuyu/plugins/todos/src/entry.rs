@@ -33,14 +33,17 @@ impl Todos {
             title: typed.title,
             project,
             priority: typed.priority.or(core.rules.default_priority),
-            date: typed.date,
+            date: typed.date.or_else(|| self.screen.draft_date.clone()),
             repeat: typed.repeat,
             ..New::default()
         };
         let added = core.book.add(new, &core.rules, &core.marks, at).is_some();
         drop(guard);
-        if added && let Some(surface) = cx.surface().cloned() {
-            cx.edit(&surface, "new", fuyu_plugin::api::Edit::Clear);
+        if added {
+            self.screen.draft_date = None;
+            if let Some(surface) = cx.surface().cloned() {
+                cx.edit(&surface, "new", fuyu_plugin::api::Edit::Clear);
+            }
         }
     }
 
