@@ -50,6 +50,7 @@ pub struct Screen {
     pub offset_min: Option<i32>,
     pub minute_running: bool,
     pub importing: bool,
+    pub unsaved: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -326,6 +327,10 @@ impl Plugin for DailyWidgets {
             self.clear_edit_problem();
         }
         self.sync_minute_timer(cx);
+    }
+
+    fn state_saved(&mut self, saved: bool, _cx: &mut Cx<Act>) {
+        self.screen.unsaved = !saved;
     }
 
     fn view(&self, surface: &Surface, env: &Env) -> Node {

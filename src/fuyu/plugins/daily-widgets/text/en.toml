@@ -99,6 +99,7 @@ clearConfirm = "Clear note?"
 count = "{count}/{max}"
 empty = "Nothing jotted down yet"
 tooLong = "Notes are limited to 2,000 characters"
+unsaved = "Not saved. Fuyu will try again soon, so keep it open"
 
 [sun]
 title = "Sunrise & sunset"

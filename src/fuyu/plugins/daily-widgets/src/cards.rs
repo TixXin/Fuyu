@@ -515,15 +515,15 @@ fn note_card(state: &DailyWidgets, env: &Env) -> Node {
         .max_chars(NOTE_MAX as u32)
         .on(Act::SetNote);
 
-    wrap_card(
-        vec![
-            head("sticky-note", env.t("note.title"), aside),
-            area.into(),
-        ],
-        state,
-        compact,
-        env,
-    )
+    let mut parts = vec![
+        head("sticky-note", env.t("note.title"), aside),
+        area.into(),
+    ];
+    if state.screen.unsaved {
+        let words = text(env.t("note.unsaved"));
+        parts.push(words.tone(Tone::Danger).size(Size::S).lines(2).into());
+    }
+    wrap_card(parts, state, compact, env)
 }
 
 fn sun_card(state: &DailyWidgets, env: &Env) -> Node {

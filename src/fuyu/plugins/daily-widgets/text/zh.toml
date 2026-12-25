@@ -99,6 +99,7 @@ clearConfirm = "确定清空？"
 count = "{count}/{max}"
 empty = "还没有便签内容"
 tooLong = "便签最多 2000 个字，超出部分已截断"
+unsaved = "没存上，稍后会自动再试。先别退出浮屿"
 
 [sun]
 title = "日出日落"

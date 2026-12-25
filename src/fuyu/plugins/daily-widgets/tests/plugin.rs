@@ -357,6 +357,22 @@ fn note_widget_saves_truncates_at_two_thousand_chars_and_confirms_clear() {
 }
 
 #[test]
+fn a_note_that_was_not_saved_says_so_until_it_is() {
+    for (locale, words) in LOCALES.into_iter().zip(["没存上", "Not saved"]) {
+        let (mut fake, _) = world(locale, NOW);
+        fake.type_into(&surface(WIDGET_NOTE), "note", "milk");
+        assert!(!shows(&mut fake, WIDGET_NOTE, words));
+        fake.state_saved(false);
+        assert!(shows(&mut fake, WIDGET_NOTE, words));
+        fake.audit(&surface(WIDGET_NOTE));
+        fake.state_saved(true);
+        assert!(!shows(&mut fake, WIDGET_NOTE, words));
+        fake.state_saved(false);
+        assert!(!fake.stop().to_string().contains("unsaved"));
+    }
+}
+
+#[test]
 fn sun_and_year_widgets_update_cities_cells_and_visibility_gated_timers() {
     let (mut fake, timer) = world("zh-CN", NOW);
     let sun = surface(WIDGET_SUN);
