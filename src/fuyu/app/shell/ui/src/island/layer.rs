@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use app_kit::toast::Toast;
 use app_shell_core::open::session::OpenedBy;
 use gpui::{Context, Task, Window};
@@ -7,9 +5,6 @@ use gpui::{Context, Task, Window};
 use super::{Island, now};
 use crate::words::goes_behind;
 
-const DROPS_AFTER: Duration = Duration::from_millis(1200);
-const SAID_FOR: Duration = Duration::from_millis(1400);
-const ONE_PRESS_MS: f64 = 200.0;
 const SAYS: &str = "behind";
 
 #[derive(Default)]
@@ -34,10 +29,11 @@ impl Island {
         if std::mem::replace(&mut self.layer.behind, true) {
             return;
         }
-        let words = goes_behind(keys, Self::theme(cx).lang);
-        self.say(Toast::new(SAYS, words).stay(SAID_FOR), window, cx);
+        let theme = Self::theme(cx);
+        let (motion, words) = (theme.motion, goes_behind(keys, theme.lang));
+        self.say(Toast::new(SAYS, words).stay(motion.farewell), window, cx);
         self.layer.drops = Some(cx.spawn(async move |island, cx| {
-            cx.background_executor().timer(DROPS_AFTER).await;
+            cx.background_executor().timer(motion.sink).await;
             drop(island.update(cx, |island, _| island.drop_behind()));
         }));
     }
@@ -76,8 +72,9 @@ impl Island {
         cx: &mut Context<Self>,
     ) {
         let at = now(cx);
+        let same = Self::theme(cx).motion.same_press.as_secs_f64() * 1000.0;
         let again = self.layer.pressed_at;
-        if again.is_some_and(|before| (0.0..ONE_PRESS_MS).contains(&(at - before))) {
+        if again.is_some_and(|before| (0.0..same).contains(&(at - before))) {
             return;
         }
         self.layer.pressed_at = Some(at);

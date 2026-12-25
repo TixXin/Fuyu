@@ -23,6 +23,9 @@ pub struct Motion {
     pub quiet: Duration,
     pub frame: Duration,
     pub echo: Duration,
+    pub same_press: Duration,
+    pub farewell: Duration,
+    pub sink: Duration,
     pub openings: Openings,
 }
 
@@ -45,6 +48,9 @@ impl Motion {
         quiet: Duration::from_millis(1000),
         frame: Duration::from_millis(33),
         echo: Duration::from_millis(100),
+        same_press: Duration::from_millis(200),
+        farewell: Duration::from_millis(1400),
+        sink: Duration::from_millis(1200),
         openings: Openings::STANDARD,
     };
 
