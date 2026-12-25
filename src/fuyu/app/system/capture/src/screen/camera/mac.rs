@@ -35,6 +35,8 @@ const RGBA_PREMULTIPLIED_BIG: u32 = 1 | (4 << 12);
 const INT64: isize = 4;
 const FLOAT64: isize = 6;
 const MIN_WINDOW_SIDE: i32 = 8;
+const PIN_LEVEL: i64 = 3;
+const POPUP_LEVEL: i64 = 28;
 
 pub(super) type Ref = *const c_void;
 
@@ -272,6 +274,22 @@ pub(super) fn window_entries(list: u32, window: u32) -> Vec<WindowEntry> {
         .collect()
 }
 
+fn pickable(entry: &WindowEntry, own: bool, displays: &[Display]) -> bool {
+    let bounds = rect_from_cg(entry.area);
+    let is_cover = || displays.iter().any(|display| display.bounds == bounds);
+    let level = match entry.layer {
+        0 => true,
+        PIN_LEVEL => own,
+        POPUP_LEVEL => own && !is_cover(),
+        _ => false,
+    };
+    level
+        && entry.sharing != 0
+        && entry.alpha > 0.0
+        && bounds.width >= MIN_WINDOW_SIDE
+        && bounds.height >= MIN_WINDOW_SIDE
+}
+
 fn scale_for_window(bounds: Rect, displays: &[Display]) -> f64 {
     compose::best_scale(bounds, displays)
 }
@@ -344,14 +362,14 @@ impl Camera for System {
     }
 
     fn windows(&self) -> Result<Vec<(String, Rect)>> {
+        let displays = mac::display_geometries();
         Ok(window_entries(ON_SCREEN | WITHOUT_DESKTOP, 0)
             .into_iter()
-            .filter(|entry| entry.layer == 0 && entry.sharing != 0 && entry.alpha > 0.0)
-            .filter_map(|entry| {
-                let bounds = rect_from_cg(entry.area);
-                (bounds.width >= MIN_WINDOW_SIDE && bounds.height >= MIN_WINDOW_SIDE)
-                    .then(|| (entry.id.to_string(), bounds))
+            .filter(|entry| {
+                let own = u32::try_from(entry.pid) == Ok(std::process::id());
+                pickable(entry, own, &displays)
             })
+            .map(|entry| (entry.id.to_string(), rect_from_cg(entry.area)))
             .collect())
     }
 

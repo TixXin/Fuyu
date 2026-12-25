@@ -645,3 +645,42 @@ fn a_silent_capture_service_is_waited_for_once_and_then_left_alone_for_a_while()
     assert_eq!(patience.begin(now + Duration::from_secs(9)), None);
     assert!(patience.begin(now + Duration::from_secs(11)).is_some());
 }
+
+#[test]
+fn our_own_pins_and_popups_can_be_picked_but_not_the_island_or_a_cover() {
+    let displays = [
+        display(1, rect(0, 0, 1440, 900), 2.0),
+        display(2, rect(1440, 0, 1920, 1080), 1.0),
+    ];
+    let small = cg(200.0, 100.0, 400.0, 300.0);
+    let shown = |layer: i64, area: CGRect| WindowEntry {
+        id: 9,
+        pid: 1,
+        layer,
+        sharing: 1,
+        alpha: 1.0,
+        on_screen: true,
+        area,
+    };
+    let offered = |entry: &WindowEntry, own: bool| pickable(entry, own, &displays);
+    assert!(offered(&shown(0, small), true) && offered(&shown(0, small), false));
+    assert!(offered(&shown(3, small), true) && !offered(&shown(3, small), false));
+    assert!(offered(&shown(28, small), true) && !offered(&shown(28, small), false));
+    assert!(!offered(&shown(27, small), true));
+    assert!(!offered(&shown(24, small), true));
+
+    let second = cg(1440.0, 0.0, 1920.0, 1080.0);
+    assert!(!offered(&shown(28, second), true));
+    assert!(offered(&shown(0, second), false));
+
+    let hidden = WindowEntry {
+        alpha: 0.0,
+        ..shown(3, small)
+    };
+    let kept_out = WindowEntry {
+        sharing: 0,
+        ..shown(3, small)
+    };
+    assert!(!offered(&hidden, true) && !offered(&kept_out, true));
+    assert!(!offered(&shown(3, cg(0.0, 0.0, 7.0, 300.0)), true));
+}
