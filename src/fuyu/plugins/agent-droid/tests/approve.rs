@@ -84,3 +84,11 @@ fn what_the_old_fuyu_had_is_kept_and_never_turned_on_for_the_user() {
     assert!(!had(&[], false).0);
     assert_eq!(had(&[], true), (false, false));
 }
+
+#[test]
+fn a_switch_that_cannot_be_read_is_off() {
+    let (relay, fs) = fakes(None);
+    fs.put("data/test-plugin/approve.json", vec![0xff, 0xfe]);
+    let mut world = World::on(relay, fs, Fake::new());
+    assert!(!on_island(&mut world));
+}

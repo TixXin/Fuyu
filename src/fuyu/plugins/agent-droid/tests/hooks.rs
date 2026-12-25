@@ -114,3 +114,13 @@ fn the_folder_a_hook_reports_is_the_one_written() {
     world.click("安装钩子");
     assert!(world.fs.file("D:/moved/settings.json").is_some() && world.fs.file(CONFIG).is_none());
 }
+
+#[test]
+fn a_file_that_is_not_utf8_is_neither_read_nor_written() {
+    let bytes = b"{\n  \"model\": \"k\xff\"\n}\n";
+    let (relay, fs) = fakes(None);
+    fs.put(CONFIG, bytes.to_vec());
+    let mut world = World::on(relay, fs, Fake::new());
+    assert!(world.shows("读不懂") && !world.shows("安装钩子"), "{:?}", world.texts());
+    assert_eq!(world.fs.file(CONFIG).expect("config"), bytes);
+}
