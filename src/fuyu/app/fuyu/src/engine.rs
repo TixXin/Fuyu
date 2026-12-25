@@ -218,6 +218,8 @@ impl Engine {
         let timer = usable("timers", system::timer(&kernel, home.join("timers.json"), setup.bells));
         usable("archives", system::archive(&kernel, folder.clone()));
         usable("notifications", system::notify(&kernel, Arc::clone(&setup.main)));
+        let permissions = system::permissions(Arc::clone(&setup.main));
+        usable("system permissions", system::permission(&kernel, permissions));
         usable("databases", system::data(&kernel, folder.clone()));
         let passing = home.join("blobs");
         let blobs = usable("blobs", system::blob(&kernel, passing.clone(), folder.clone()));

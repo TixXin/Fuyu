@@ -45,7 +45,8 @@ fn every_group_registers_once() {
     });
     let tones: Register = |kernel| sound(kernel).map(drop);
     let pasting: Register = |kernel| paste(kernel, Arc::new(|_| Box::pin(async { true })));
-    let groups: [Register; 6] = [tones, screen, machine, keys, desktop, pasting];
+    let granting: Register = |kernel| permission(kernel, permissions(Arc::new(|work| work())));
+    let groups: [Register; 7] = [tones, screen, machine, keys, desktop, pasting, granting];
     for register in groups {
         assert_eq!(register(&kernel), Ok(()));
     }
