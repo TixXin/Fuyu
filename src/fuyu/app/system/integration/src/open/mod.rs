@@ -13,6 +13,9 @@ use app_system_base::{
 
 pub use reveal::{Folder, gather};
 
+#[cfg(target_os = "macos")]
+use mac::opens_as_data;
+
 const MAX_TARGET: usize = 8192;
 const BLOCKED_SCHEMES: [&str; 7] = [
     "data",
@@ -180,7 +183,7 @@ fn runs_code(path: &Path) -> bool {
         let extension = extension.to_ascii_lowercase();
         RUNS_CODE.contains(&extension.as_str()) || RUNS_CODE_TOO.contains(&extension.as_str())
     });
-    listed || marked_executable(path)
+    listed || (marked_executable(path) && !opens_as_data(path))
 }
 
 #[cfg(unix)]
@@ -192,5 +195,10 @@ fn marked_executable(path: &Path) -> bool {
 
 #[cfg(not(unix))]
 fn marked_executable(_path: &Path) -> bool {
+    false
+}
+
+#[cfg(not(target_os = "macos"))]
+fn opens_as_data(_path: &Path) -> bool {
     false
 }
