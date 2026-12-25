@@ -6,8 +6,13 @@ mod overview;
 mod plugins;
 mod proxy;
 mod turn;
+mod writes;
 
-use std::{collections::HashSet, mem, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    mem,
+    sync::Arc,
+};
 
 use app_kit::{
     Lang, Theme,
@@ -30,6 +35,7 @@ use crate::{
 };
 use hits::Hit;
 pub use open::{OpenSettings, open};
+use writes::{Write, Writes};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Target {
@@ -56,6 +62,8 @@ pub struct SettingsWindow {
     opened: Option<String>,
     busy: HashSet<String>,
     changes: u64,
+    writes: Arc<Writes>,
+    half_typed: HashMap<SharedString, Value>,
     queue: Task<()>,
     asking: Task<()>,
     place: Option<Place>,
@@ -85,6 +93,15 @@ impl SettingsWindow {
         let heard = vec![
             cx.subscribe_in(&form, window, Self::hear),
             cx.subscribe_in(&form, window, Self::browse),
+            cx.subscribe_in(&form, window, Self::note_typed),
+            cx.on_release(|this, cx| {
+                let rest = this.rest();
+                cx.background_spawn(async move { rest() }).detach();
+            }),
+            cx.on_app_quit(|this, _| {
+                this.rest()();
+                async {}
+            }),
             cx.subscribe_in(&search, window, Self::typed),
             cx.subscribe_in(&found, window, Self::chosen),
             cx.observe_window_activation(window, |this, window, cx| {
@@ -110,6 +127,8 @@ impl SettingsWindow {
             opened: None,
             busy: HashSet::new(),
             changes: 0,
+            writes: Arc::default(),
+            half_typed: HashMap::new(),
             queue: Task::ready(()),
             asking: Task::ready(()),
             place: None,
@@ -171,12 +190,6 @@ impl SettingsWindow {
         });
     }
 
-    fn keep_place(&mut self, source: &dyn Source) {
-        if let Some(place) = self.place.take() {
-            source.set_place(place);
-        }
-    }
-
     fn read_kept(&mut self) {
         match self.source.island() {
             Ok(settings) => self.island = settings,
@@ -219,6 +232,7 @@ impl SettingsWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.send_typed(window, cx);
         self.page = page;
         self.first = first;
         self.problem = None;
@@ -262,21 +276,13 @@ impl SettingsWindow {
         }
     }
 
-    fn change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) {
-        if key.starts_with(row::PREFIX) {
-            if island::store(&mut self.island, &self.facts, key, value) {
-                let settings = self.island.clone();
-                self.send(window, cx, move |source| source.set_island(&settings));
-            }
-            return;
-        }
-        if key.starts_with(look::PREFIX) {
-            if look::store(&mut self.look, key, value) {
-                let settings = self.look.clone();
-                self.send(window, cx, move |source| source.set_look(&settings));
-            }
-            return;
-        }
+    pub(crate) fn change(
+        &mut self,
+        key: &str,
+        value: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if key.starts_with(proxies::PREFIX) {
             self.change_proxy(key, value, window, cx);
             return;
@@ -307,23 +313,34 @@ impl SettingsWindow {
             }
             return;
         }
-        let Some((plugin, name)) = spec::parts(key) else {
-            return;
-        };
+        if let Some(write) = self.written(key, value) {
+            self.send(window, cx, write);
+        }
+    }
+
+    fn written(&mut self, key: &str, value: &Value) -> Option<Write> {
+        if key.starts_with(row::PREFIX) {
+            return island::store(&mut self.island, &self.facts, key, value).then(|| {
+                let settings = self.island.clone();
+                Box::new(move |source: &dyn Source| source.set_island(&settings)) as Write
+            });
+        }
+        if key.starts_with(look::PREFIX) {
+            return look::store(&mut self.look, key, value).then(|| {
+                let settings = self.look.clone();
+                Box::new(move |source: &dyn Source| source.set_look(&settings)) as Write
+            });
+        }
+        let (plugin, name) = spec::parts(key)?;
         let (plugin, name) = (plugin.to_owned(), name.to_owned());
         let entries = &mut self.facts.entries;
-        let Some(entry) = entries.iter_mut().find(|entry| entry.plugin == plugin) else {
-            return;
-        };
-        let Some(setting) = entry.settings.iter().find(|setting| setting.key == name) else {
-            return;
-        };
-        let Some(value) = spec::stored(setting, value) else {
-            return;
-        };
+        let entry = entries.iter_mut().find(|entry| entry.plugin == plugin)?;
+        let mut settings = entry.settings.iter();
+        let setting = settings.find(|setting| setting.key == name)?;
+        let value = spec::stored(setting, value)?;
         let kept = (!spec::same(&value, &setting.default)).then(|| value.clone());
         entry.values.insert(name.clone(), value);
-        self.send(window, cx, move |source| source.set(&plugin, &name, kept));
+        Some(Box::new(move |source| source.set(&plugin, &name, kept)))
     }
 
     fn open_at_login(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -413,13 +430,14 @@ impl SettingsWindow {
         self.changes += 1;
         self.problem = None;
         self.rebuild(window, cx);
+        self.writes.push(Box::new(write));
 
         let before = mem::replace(&mut self.queue, Task::ready(()));
-        let source = Arc::clone(&self.source);
+        let (source, writes) = (Arc::clone(&self.source), Arc::clone(&self.writes));
         self.queue = cx.spawn_in(window, async move |this, cx| {
             before.await;
             let written = cx
-                .background_spawn(async move { write(source.as_ref()) })
+                .background_spawn(async move { writes.next(source.as_ref()) })
                 .await;
             if let Err(why) = written {
                 let _ = this.update_in(cx, |this, window, cx| {

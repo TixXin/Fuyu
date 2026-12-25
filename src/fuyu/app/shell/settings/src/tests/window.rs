@@ -1,15 +1,16 @@
 use std::sync::Arc;
 
 use app_kernel::Status;
-use app_kit::{Lang, Spec, Theme, install};
+use app_kit::{Lang, Spec, Theme, form::Value, install};
 use app_shell_core::settings::Shade;
+use fuyu_api::SettingKind;
 use gpui::{
     Entity, Modifiers, Role, TestAppContext, VisualTestContext, accesskit, point, px, size,
 };
 use serde_json::json;
 
 use super::{
-    lock,
+    entry, lock, setting,
     source::{Said, Told, card, facts},
 };
 use crate::{
@@ -287,4 +288,48 @@ fn a_look_is_kept_apart_from_the_island(cx: &mut TestAppContext) {
     assert!(matches!(said.as_slice(), [Said::Look(now)] if now.shade == Shade::Light));
     press(cx, Role::Tab, "Changed by me");
     assert!(has(cx, "Dark or light"));
+}
+
+#[gpui::test]
+fn a_change_right_before_the_window_closes_is_still_saved(cx: &mut TestAppContext) {
+    let (told, shown, cx) = show(cx, Target::Page("keys"), 980.0);
+    cx.update(move |window, cx| {
+        shown.update(cx, |shown, cx| {
+            shown.change("first sound", &Value::Flag(false), window, cx);
+            shown.change("island/arrows", &Value::Flag(false), window, cx);
+        });
+        window.remove_window();
+    });
+    cx.run_until_parked();
+    let said = told.take();
+    let [Said::Set(plugin, key, value), Said::Island(island)] = said.as_slice() else {
+        panic!("{said:?}");
+    };
+    assert_eq!((plugin.as_str(), key.as_str()), ("first", "sound"));
+    assert_eq!((value, island.arrows), (&Some(json!(false)), false));
+}
+
+#[gpui::test]
+fn words_still_being_typed_are_saved_when_the_window_closes_or_turns(cx: &mut TestAppContext) {
+    for closes in [true, false] {
+        let mut facts = facts();
+        facts.entries = vec![entry(
+            "first",
+            vec![setting("city", SettingKind::Text, json!(""))],
+        )];
+        let (told, shown, cx) = show_with(cx, facts, Target::Page(PLUGIN_SETTINGS), 980.0);
+        press(cx, Role::TextInput, "city");
+        cx.simulate_input("Oslo");
+        assert_eq!(told.take(), []);
+        cx.update(move |window, cx| {
+            if closes {
+                window.remove_window();
+            } else {
+                shown.update(cx, |shown, cx| shown.go(Target::Overview, window, cx));
+            }
+        });
+        cx.run_until_parked();
+        let city = Said::Set("first".into(), "city".into(), Some(json!("Oslo")));
+        assert_eq!(told.take(), [city]);
+    }
 }

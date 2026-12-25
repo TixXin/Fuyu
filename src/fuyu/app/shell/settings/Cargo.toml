@@ -12,6 +12,7 @@ app-kit.workspace = true
 app-shell-core.workspace = true
 fuyu-api.workspace = true
 gpui.workspace = true
+log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

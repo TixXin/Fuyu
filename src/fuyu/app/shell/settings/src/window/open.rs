@@ -75,17 +75,8 @@ pub fn open(
     };
     cx.open_window(options, move |window, cx| {
         cx.new(|cx| {
-            let kept = Arc::clone(&source);
             cx.observe_window_bounds(window, move |this: &mut SettingsWindow, window, _| {
                 this.place = Some(now(window));
-            })
-            .detach();
-            let left = Arc::clone(&source);
-            cx.on_release(move |this, _| this.keep_place(kept.as_ref()))
-                .detach();
-            cx.on_app_quit(move |this, _| {
-                this.keep_place(left.as_ref());
-                async {}
             })
             .detach();
             SettingsWindow::new(source, target, window, cx)
