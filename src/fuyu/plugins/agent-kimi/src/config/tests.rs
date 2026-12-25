@@ -43,3 +43,10 @@ fn a_file_that_cannot_be_read_gets_nothing_added_back() {
     assert!(remove("model = [", &old).is_err());
     assert_eq!(remove("model = [", &[]).unwrap(), "model = [");
 }
+
+#[test]
+fn a_change_that_would_move_a_table_onto_a_hook_of_the_user_is_refused() {
+    let theirs = "[[hooks]]\nevent = \"Stop\"\ncommand = \"say done\"\n\n[[hooks]]\nevent = \"Stop\"\ncommand = \"fuyu relay status kimiCode\"\n\n[hooks.env]\nA = \"1\"\n";
+    assert!(install(theirs, COMMAND).is_err());
+    assert!(remove(theirs, &[]).is_err());
+}
