@@ -13,6 +13,7 @@ mod kernel;
 mod keys;
 mod ledger;
 mod limits;
+mod mend;
 mod names;
 mod news;
 mod opening;

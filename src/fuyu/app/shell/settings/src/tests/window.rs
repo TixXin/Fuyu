@@ -14,7 +14,7 @@ use super::{
     source::{Said, Told, card, facts},
 };
 use crate::{
-    Act, Facts, OpenSettings, SettingsWindow, Target, open,
+    Act, Facts, OpenSettings, SettingsWindow, Target, Word, open,
     pages::{CHANGED, OVERVIEW, PLUGIN_SETTINGS, PLUGINS, SHORTCUTS},
 };
 
@@ -120,6 +120,15 @@ fn a_switch_takes_effect_at_once_and_is_listed_as_changed(cx: &mut TestAppContex
     press(cx, Role::Switch, "Page arrows beside the panel");
     assert!(lock(&told.island).arrows);
     assert!(has(cx, "Everything is at its default"));
+}
+
+#[gpui::test]
+fn it_says_where_the_file_from_before_is_kept(cx: &mut TestAppContext) {
+    let (told, _, cx) = show(cx, Target::Page("keys"), 980.0);
+    *lock(&told.aside) = Some("before-7.json".into());
+    press(cx, Role::Switch, "Page arrows beside the panel");
+    let said = Word::SetAside.text(Lang::En);
+    assert!(has(cx, &format!("{said}: before-7.json")));
 }
 
 #[gpui::test]

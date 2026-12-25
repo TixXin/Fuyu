@@ -80,31 +80,24 @@ impl Tastes {
         self.noted(POSITION)
     }
 
+    fn known<T: Default + Serialize + DeserializeOwned>(&self, part: &str) -> T {
+        let (settings, trouble) = self.0.read(part);
+        if let Some(trouble) = trouble {
+            log::warn!("some settings are not understood, so their defaults are used: {trouble}");
+        }
+        settings
+    }
+
     pub fn proxy(&self) -> Proxy {
-        self.0
-            .get(PROXY)
-            .unwrap_or_else(|error| {
-                log::warn!("{error}, so the proxy of the system is used");
-                None
-            })
-            .unwrap_or_default()
+        self.known(PROXY)
     }
 
     pub fn look(&self) -> LookSettings {
-        self.0.get(LOOK).unwrap_or_else(|error| {
-            log::warn!("{error}, so Fuyu looks as usual");
-            None
-        }).unwrap_or_default()
+        self.known(LOOK)
     }
 
     pub fn island(&self) -> IslandSettings {
-        match self.0.get(ISLAND) {
-            Ok(settings) => settings.unwrap_or_default(),
-            Err(error) => {
-                log::warn!("{error}, so the island uses its own");
-                IslandSettings::default()
-            }
-        }
+        self.known(ISLAND)
     }
 }
 

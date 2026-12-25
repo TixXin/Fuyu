@@ -1,5 +1,5 @@
 use std::{
-    path::{Component, Path},
+    path::{Component, Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
 };
 
@@ -172,30 +172,30 @@ fn commands(kernel: &Kernel, plugins: &[Plugin], refused: &[NotFree]) -> Vec<Com
 }
 
 impl Source for Desk {
-    fn island(&self) -> Result<IslandSettings, String> {
-        let kept: Option<IslandSettings> = self.kept.get(ISLAND)?;
-        Ok(kept.unwrap_or_default().cleaned())
+    fn island(&self) -> (IslandSettings, Option<String>) {
+        let (kept, trouble) = self.kept.read::<IslandSettings>(ISLAND);
+        (kept.cleaned(), trouble)
     }
 
-    fn set_island(&self, settings: &IslandSettings) -> Result<(), String> {
-        self.kept.set(ISLAND, settings)
+    fn set_island(&self, settings: &IslandSettings) -> Result<Option<PathBuf>, String> {
+        self.kept.replace(ISLAND, settings)
     }
 
-    fn look(&self) -> Result<LookSettings, String> {
-        let kept: Option<LookSettings> = self.kept.get(LOOK)?;
-        Ok(kept.unwrap_or_default().cleaned())
+    fn look(&self) -> (LookSettings, Option<String>) {
+        let (kept, trouble) = self.kept.read::<LookSettings>(LOOK);
+        (kept.cleaned(), trouble)
     }
 
-    fn set_look(&self, settings: &LookSettings) -> Result<(), String> {
-        self.kept.set(LOOK, settings)
+    fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String> {
+        self.kept.replace(LOOK, settings)
     }
 
-    fn proxy(&self) -> Result<Proxy, String> {
-        Ok(self.kept.get(PROXY)?.unwrap_or_default())
+    fn proxy(&self) -> (Proxy, Option<String>) {
+        self.kept.read(PROXY)
     }
 
-    fn set_proxy(&self, settings: &Proxy) -> Result<(), String> {
-        self.kept.set(PROXY, settings)
+    fn set_proxy(&self, settings: &Proxy) -> Result<Option<PathBuf>, String> {
+        self.kept.replace(PROXY, settings)
     }
 
     fn set_proxy_password(&self, password: Option<&str>) -> Result<(), String> {

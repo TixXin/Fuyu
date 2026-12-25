@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use app_kernel::{Did, Status, Trace, Why};
 use app_kit::{Spec, Theme};
@@ -266,10 +266,10 @@ fn commands() -> Vec<Command> {
 }
 
 impl Source for Demo {
-    fn island(&self) -> Result<IslandSettings, String> {
+    fn island(&self) -> (IslandSettings, Option<String>) {
         let mut settings = IslandSettings::default();
         if self.empty {
-            return Ok(settings);
+            return (settings, None);
         }
         settings.open_delay_ms = 150.0;
         settings.scenes.apps = vec![AppRule {
@@ -279,35 +279,36 @@ impl Source for Demo {
             only_when_filled: true,
         }];
         settings.tuck.lip_width = 160.0;
-        Ok(settings)
+        (settings, None)
     }
 
-    fn set_island(&self, _: &IslandSettings) -> Result<(), String> {
-        Ok(())
+    fn set_island(&self, _: &IslandSettings) -> Result<Option<PathBuf>, String> {
+        Ok(None)
     }
 
-    fn look(&self) -> Result<LookSettings, String> {
-        Ok(LookSettings::default())
+    fn look(&self) -> (LookSettings, Option<String>) {
+        (LookSettings::default(), None)
     }
 
-    fn set_look(&self, _: &LookSettings) -> Result<(), String> {
-        Ok(())
+    fn set_look(&self, _: &LookSettings) -> Result<Option<PathBuf>, String> {
+        Ok(None)
     }
 
-    fn proxy(&self) -> Result<Proxy, String> {
+    fn proxy(&self) -> (Proxy, Option<String>) {
         if self.empty {
-            return Ok(Proxy::default());
+            return (Proxy::default(), None);
         }
-        Ok(Proxy {
+        let proxy = Proxy {
             mode: ProxyMode::Manual,
             host: "127.0.0.1".into(),
             port: Some(7890),
             ..Proxy::default()
-        })
+        };
+        (proxy, None)
     }
 
-    fn set_proxy(&self, _: &Proxy) -> Result<(), String> {
-        Ok(())
+    fn set_proxy(&self, _: &Proxy) -> Result<Option<PathBuf>, String> {
+        Ok(None)
     }
 
     fn set_proxy_password(&self, _: Option<&str>) -> Result<(), String> {

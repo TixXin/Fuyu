@@ -191,17 +191,18 @@ impl SettingsWindow {
     }
 
     fn read_kept(&mut self) {
-        match self.source.island() {
-            Ok(settings) => self.island = settings,
-            Err(why) => self.say_problem(Word::NotRead, &why),
-        }
-        match self.source.look() {
-            Ok(settings) => self.look = settings,
-            Err(why) => self.say_problem(Word::NotRead, &why),
-        }
-        match self.source.proxy() {
-            Ok(settings) => self.keep_proxy(settings),
-            Err(why) => self.say_problem(Word::NotRead, &why),
+        let (island, of_island) = self.source.island();
+        let (look, of_look) = self.source.look();
+        let (proxy, of_proxy) = self.source.proxy();
+        self.island = island;
+        self.look = look;
+        self.keep_proxy(proxy);
+        let odd: Vec<String> = [of_island, of_look, of_proxy]
+            .into_iter()
+            .flatten()
+            .collect();
+        if !odd.is_empty() {
+            self.say_problem(Word::NotRead, &odd.join("; "));
         }
     }
 
@@ -314,7 +315,7 @@ impl SettingsWindow {
             return;
         }
         if let Some(write) = self.written(key, value) {
-            self.send(window, cx, write);
+            self.send_all(window, cx, write);
         }
     }
 
@@ -340,7 +341,9 @@ impl SettingsWindow {
         let value = spec::stored(setting, value)?;
         let kept = (!spec::same(&value, &setting.default)).then(|| value.clone());
         entry.values.insert(name.clone(), value);
-        Some(Box::new(move |source| source.set(&plugin, &name, kept)))
+        Some(Box::new(move |source| {
+            source.set(&plugin, &name, kept).map(|()| None)
+        }))
     }
 
     fn open_at_login(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -427,10 +430,18 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
         write: impl FnOnce(&dyn Source) -> Result<(), String> + Send + 'static,
     ) {
+        self.send_all(
+            window,
+            cx,
+            Box::new(move |source| write(source).map(|()| None)),
+        );
+    }
+
+    fn send_all(&mut self, window: &mut Window, cx: &mut Context<Self>, write: Write) {
         self.changes += 1;
         self.problem = None;
         self.rebuild(window, cx);
-        self.writes.push(Box::new(write));
+        self.writes.push(write);
 
         let before = mem::replace(&mut self.queue, Task::ready(()));
         let (source, writes) = (Arc::clone(&self.source), Arc::clone(&self.writes));
@@ -439,13 +450,22 @@ impl SettingsWindow {
             let written = cx
                 .background_spawn(async move { writes.next(source.as_ref()) })
                 .await;
-            if let Err(why) = written {
-                let _ = this.update_in(cx, |this, window, cx| {
-                    this.say_problem(Word::NotSaved, &why);
-                    this.reload(window, cx);
-                    cx.notify();
-                });
+            if matches!(written, Ok(None)) {
+                return;
             }
+            let _ = this.update_in(cx, |this, window, cx| {
+                match written {
+                    Ok(aside) => {
+                        let aside = aside.unwrap_or_default();
+                        this.say_problem(Word::SetAside, &aside.display().to_string());
+                    }
+                    Err(why) => {
+                        this.say_problem(Word::NotSaved, &why);
+                        this.reload(window, cx);
+                    }
+                }
+                cx.notify();
+            });
         });
     }
 

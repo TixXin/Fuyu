@@ -1,4 +1,4 @@
-use std::sync::Mutex;
+use std::{path::PathBuf, sync::Mutex};
 
 use app_kernel::Status;
 use app_shell_core::settings::{IslandSettings, LookSettings};
@@ -30,6 +30,7 @@ pub struct Told {
     pub proxy: Mutex<Proxy>,
     pub said: Mutex<Vec<Said>>,
     pub refuses: Mutex<bool>,
+    pub aside: Mutex<Option<PathBuf>>,
     pub place: Mutex<Option<Place>>,
 }
 
@@ -101,34 +102,34 @@ pub fn facts() -> Facts {
 }
 
 impl Source for Told {
-    fn island(&self) -> Result<IslandSettings, String> {
-        Ok(lock(&self.island).clone())
+    fn island(&self) -> (IslandSettings, Option<String>) {
+        (lock(&self.island).clone(), None)
     }
 
-    fn set_island(&self, settings: &IslandSettings) -> Result<(), String> {
+    fn set_island(&self, settings: &IslandSettings) -> Result<Option<PathBuf>, String> {
         self.note(Said::Island(Box::new(settings.clone())))?;
         *lock(&self.island) = settings.clone();
-        Ok(())
+        Ok(lock(&self.aside).clone())
     }
 
-    fn look(&self) -> Result<LookSettings, String> {
-        Ok(lock(&self.look).clone())
+    fn look(&self) -> (LookSettings, Option<String>) {
+        (lock(&self.look).clone(), None)
     }
 
-    fn set_look(&self, settings: &LookSettings) -> Result<(), String> {
+    fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String> {
         self.note(Said::Look(settings.clone()))?;
         *lock(&self.look) = settings.clone();
-        Ok(())
+        Ok(None)
     }
 
-    fn proxy(&self) -> Result<Proxy, String> {
-        Ok(lock(&self.proxy).clone())
+    fn proxy(&self) -> (Proxy, Option<String>) {
+        (lock(&self.proxy).clone(), None)
     }
 
-    fn set_proxy(&self, settings: &Proxy) -> Result<(), String> {
+    fn set_proxy(&self, settings: &Proxy) -> Result<Option<PathBuf>, String> {
         self.note(Said::Proxy(settings.clone()))?;
         *lock(&self.proxy) = settings.clone();
-        Ok(())
+        Ok(None)
     }
 
     fn set_proxy_password(&self, password: Option<&str>) -> Result<(), String> {

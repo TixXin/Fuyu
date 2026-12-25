@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     lock,
+    mend::{Mended, mend, write_over},
     paper::{Paper, Written},
 };
 
@@ -50,12 +51,52 @@ impl Preferences {
             .map_err(|error| format!("the settings of {part} cannot be understood: {error}"))
     }
 
+    pub fn read<T>(&self, part: &str) -> (T, Option<String>)
+    where
+        T: Default + Serialize + DeserializeOwned,
+    {
+        let kept = lock(&self.0.parts).0.get(part).cloned();
+        let Some(kept) = kept else {
+            return (T::default(), None);
+        };
+        let Mended { value, odd } = mend(&kept);
+        let trouble = (!odd.is_empty()).then(|| format!("{part}: {}", odd.join(", ")));
+        (value, trouble)
+    }
+
     pub fn set<T: Serialize>(&self, part: &str, value: &T) -> Result<(), String> {
         let value = serde_json::to_value(value).map_err(|error| error.to_string())?;
+        self.put(part, |_| (value, false)).map(drop)
+    }
+
+    pub fn replace<T>(&self, part: &str, value: &T) -> Result<Option<PathBuf>, String>
+    where
+        T: Default + Serialize + DeserializeOwned,
+    {
+        let value = serde_json::to_value(value).map_err(|error| error.to_string())?;
+        self.put(part, |was| match was {
+            Some(was) => write_over::<T>(was, &value),
+            None => (value, false),
+        })
+    }
+
+    fn put(
+        &self,
+        part: &str,
+        made: impl FnOnce(Option<&Value>) -> (Value, bool),
+    ) -> Result<Option<PathBuf>, String> {
+        let mut aside = None;
         {
             let mut parts = lock(&self.0.parts);
+            let (value, is_lost) = made(parts.0.get(part));
             if parts.0.get(part) == Some(&value) {
-                return Ok(());
+                return Ok(None);
+            }
+            if is_lost {
+                let before =
+                    serde_json::to_vec_pretty(&parts.0).map_err(|error| error.to_string())?;
+                let kept = self.0.paper.set_aside(&before);
+                aside = Some(kept.map_err(|error| error.to_string())?);
             }
             let mut next = parts.0.clone();
             next.insert(part.to_owned(), value);
@@ -68,7 +109,7 @@ impl Preferences {
         }
         let hears = lock(&self.0.hears).clone();
         hears.iter().for_each(|hears| hears(part));
-        Ok(())
+        Ok(aside)
     }
 
     pub fn on_change(&self, hears: impl Fn(&str) + Send + Sync + 'static) {
@@ -98,6 +139,57 @@ mod tests {
         let (again, _) = Preferences::open(path);
         assert_eq!(again.get::<u32>("look").unwrap(), Some(5));
         assert_eq!(again.get::<Value>("later").unwrap().unwrap()["x"], 1);
+    }
+
+    #[derive(Clone, Debug, Default, PartialEq, Serialize, serde::Deserialize)]
+    #[serde(default)]
+    struct Look {
+        size: u32,
+        name: String,
+        sizes: std::collections::BTreeMap<String, u32>,
+    }
+
+    fn opened(home: &std::path::Path, text: &str) -> Preferences {
+        let path = home.join("settings.json");
+        std::fs::write(&path, text).unwrap();
+        Preferences::open(path).0
+    }
+
+    #[test]
+    fn a_list_loses_only_what_was_taken_out_and_keeps_what_is_not_understood() {
+        let home = tempfile::tempdir().unwrap();
+        let kept = opened(
+            home.path(),
+            r#"{"look":{"name":"a","sizes":{"x":1,"y":2,"z":"wide"}}}"#,
+        );
+        let (mut look, trouble) = kept.read::<Look>("look");
+        assert_eq!(trouble.as_deref(), Some("look: sizes.z"));
+        look.sizes.remove("x");
+        assert_eq!(kept.replace("look", &look), Ok(None));
+        let now = kept.get::<Value>("look").unwrap().unwrap();
+        assert_eq!(now["sizes"], serde_json::json!({ "y": 2, "z": "wide" }));
+        assert_eq!(kept.read::<Look>("look").0, look);
+    }
+
+    #[test]
+    fn a_part_that_is_something_else_is_set_aside_and_only_three_files_stay() {
+        let home = tempfile::tempdir().unwrap();
+        let kept = opened(home.path(), r#"{"other":1}"#);
+        let look = Look {
+            size: 3,
+            ..Look::default()
+        };
+        let mut all = Vec::new();
+        for at in 0..5 {
+            kept.set("look", &format!("later {at}")).unwrap();
+            all.push(kept.replace("look", &look).unwrap().unwrap());
+            assert_eq!(kept.read::<Look>("look"), (look.clone(), None));
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let left: Vec<bool> = all.iter().map(|path| path.exists()).collect();
+        assert_eq!(left, [false, false, true, true, true]);
+        let last: Value = serde_json::from_slice(&std::fs::read(&all[4]).unwrap()).unwrap();
+        assert_eq!(last["look"], "later 4");
     }
 
     #[test]

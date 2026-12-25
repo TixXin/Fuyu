@@ -8,6 +8,9 @@ use serde_json::Value;
 
 use crate::files;
 
+const BEFORE: &str = "before-";
+const MOST_BEFORE: usize = 3;
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Loaded {
     Fresh,
@@ -98,13 +101,54 @@ impl Paper {
         (paper, written, loaded)
     }
 
-    pub fn save(&self, bytes: &[u8]) -> io::Result<()> {
+    pub fn set_aside(&self, bytes: &[u8]) -> io::Result<PathBuf> {
+        self.may_write()?;
+        let aside = self
+            .path
+            .with_extension(format!("{BEFORE}{}.json", files::now_ms()));
+        files::write(&aside, bytes)?;
+        self.forget_older();
+        Ok(aside)
+    }
+
+    fn forget_older(&self) {
+        let stem = self.path.file_stem().unwrap_or_default().to_string_lossy();
+        let start = format!("{stem}.{BEFORE}");
+        let is_ours = |name: &str| {
+            let time = name
+                .strip_prefix(&start)
+                .and_then(|rest| rest.strip_suffix(".json"));
+            time.is_some_and(|time| time.parse::<u64>().is_ok())
+        };
+        let entries = self.path.parent().and_then(|folder| folder.read_dir().ok());
+        let mut kept: Vec<PathBuf> = entries
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| Some(entry.ok()?.path()))
+            .filter(|path| {
+                path.file_name()
+                    .is_some_and(|name| is_ours(&name.to_string_lossy()))
+            })
+            .collect();
+        kept.sort();
+        let older = kept.len().saturating_sub(MOST_BEFORE);
+        for path in &kept[..older] {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+
+    fn may_write(&self) -> io::Result<()> {
         if self.frozen {
             let name = self.path.file_name().unwrap_or_default().to_string_lossy();
             return Err(io::Error::other(format!(
                 "{name} could not be read, so it is not overwritten"
             )));
         }
+        Ok(())
+    }
+
+    pub fn save(&self, bytes: &[u8]) -> io::Result<()> {
+        self.may_write()?;
         files::write(&self.path, bytes)?;
         if !self.partly {
             remember(&self.path, bytes);

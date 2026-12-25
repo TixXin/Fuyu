@@ -152,7 +152,7 @@ fn the_password_never_reaches_the_file_and_the_old_shape_is_read() {
         username: "u".into(),
         ..server("a", 1, ProxyScheme::Socks5)
     };
-    assert_eq!(desk.proxy(), Ok(old.clone()));
+    assert_eq!(desk.proxy(), (old.clone(), None));
     desk.set_proxy_password(Some("hunter2")).unwrap();
     desk.set_proxy(&Proxy {
         port: Some(2),

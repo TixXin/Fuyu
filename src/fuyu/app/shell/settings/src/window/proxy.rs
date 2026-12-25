@@ -63,6 +63,6 @@ impl SettingsWindow {
     fn use_proxy(&mut self, next: Proxy, window: &mut Window, cx: &mut Context<Self>) {
         self.draft = Draft::of(&next);
         self.proxy = next.clone();
-        self.send(window, cx, move |source| source.set_proxy(&next));
+        self.send_all(window, cx, Box::new(move |source| source.set_proxy(&next)));
     }
 }

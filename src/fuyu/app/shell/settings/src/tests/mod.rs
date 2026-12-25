@@ -1,4 +1,5 @@
 mod deputy;
+mod desk;
 mod island;
 mod keys;
 mod look;

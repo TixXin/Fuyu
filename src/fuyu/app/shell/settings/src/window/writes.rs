@@ -1,6 +1,7 @@
 use std::{
     collections::VecDeque,
     mem,
+    path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
@@ -10,7 +11,7 @@ use gpui::{Context, Entity, Window};
 use super::SettingsWindow;
 use crate::Source;
 
-pub(super) type Write = Box<dyn FnOnce(&dyn Source) -> Result<(), String> + Send>;
+pub(super) type Write = Box<dyn FnOnce(&dyn Source) -> Result<Option<PathBuf>, String> + Send>;
 
 #[derive(Default)]
 pub(super) struct Writes {
@@ -27,16 +28,23 @@ impl Writes {
         lock(&self.waiting).push_back(write);
     }
 
-    pub fn next(&self, source: &dyn Source) -> Result<(), String> {
+    pub fn next(&self, source: &dyn Source) -> Result<Option<PathBuf>, String> {
         let _alone = lock(&self.writing);
         let write = lock(&self.waiting).pop_front();
-        write.map_or(Ok(()), |write| write(source))
+        write.map_or(Ok(None), |write| write(source))
     }
 
     fn rest(&self, source: &dyn Source) {
         while !lock(&self.waiting).is_empty() {
-            if let Err(why) = self.next(source) {
-                log::warn!("settings: a change was not saved while the window closed: {why}");
+            match self.next(source) {
+                Ok(None) => {}
+                Ok(Some(aside)) => log::info!(
+                    "settings: the file before the change is kept as {}",
+                    aside.display()
+                ),
+                Err(why) => {
+                    log::warn!("settings: a change was not saved while the window closed: {why}");
+                }
             }
         }
         drop(lock(&self.writing));

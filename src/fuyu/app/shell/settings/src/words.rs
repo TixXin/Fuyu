@@ -46,7 +46,8 @@ words! {
     Maximize: "最大化", "Maximize";
     Restore: "还原", "Restore";
     Close: "关闭", "Close";
-    NotRead: "这部分设置读不出来，下面显示的是默认值", "These settings could not be read, so the defaults are shown";
+    NotRead: "有几项设置这一版读不懂，先按默认值来", "This version does not understand some settings and uses their defaults";
+    SetAside: "盖掉了这一版读不懂的设置，改之前的文件另存在", "Settings this version does not understand were replaced. The file from before is kept at";
     ChangedNothing: "都还是默认的", "Everything is at its default";
     ChangedHint: "改过的设置会自动列在这里", "Settings you change are listed here";
     ShortcutsNothing: "还没有可以设快捷键的命令", "No commands to give keys to yet";

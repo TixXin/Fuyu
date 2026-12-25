@@ -1,4 +1,4 @@
-use std::pin::Pin;
+use std::{path::PathBuf, pin::Pin};
 
 use app_kernel::{Status, Trace};
 use app_kit::{Lang, Opt, icon::IconSource};
@@ -70,17 +70,17 @@ pub enum Act {
 pub type Doing = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
 
 pub trait Source: Send + Sync + 'static {
-    fn island(&self) -> Result<IslandSettings, String>;
+    fn island(&self) -> (IslandSettings, Option<String>);
 
-    fn set_island(&self, settings: &IslandSettings) -> Result<(), String>;
+    fn set_island(&self, settings: &IslandSettings) -> Result<Option<PathBuf>, String>;
 
-    fn look(&self) -> Result<LookSettings, String>;
+    fn look(&self) -> (LookSettings, Option<String>);
 
-    fn set_look(&self, settings: &LookSettings) -> Result<(), String>;
+    fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String>;
 
-    fn proxy(&self) -> Result<Proxy, String>;
+    fn proxy(&self) -> (Proxy, Option<String>);
 
-    fn set_proxy(&self, settings: &Proxy) -> Result<(), String>;
+    fn set_proxy(&self, settings: &Proxy) -> Result<Option<PathBuf>, String>;
 
     fn set_proxy_password(&self, password: Option<&str>) -> Result<(), String>;
 
