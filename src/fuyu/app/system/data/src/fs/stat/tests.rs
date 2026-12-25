@@ -25,7 +25,7 @@ fn present() -> Look {
 }
 
 fn nowhere() -> Follow {
-    Arc::new(|_| Leads::default())
+    Arc::new(|_, _| Leads::default())
 }
 
 #[test]
@@ -90,7 +90,7 @@ fn a_network_place_is_told_also_when_it_does_not_answer() {
         }
         true
     });
-    let follow: Follow = Arc::new(|path| Leads {
+    let follow: Follow = Arc::new(|path, _| Leads {
         remote: true,
         real: Some(path.to_path_buf()),
     });
@@ -132,6 +132,7 @@ fn links_are_followed_one_step_at_a_time_and_a_network_place_is_never_read() {
     };
     let share = at("share");
     let remote = |path: &Path| path.starts_with(&share);
+    let mut plain = Plain::new();
     for (path, far, real) in [
         ("share/tool", true, None),
         ("tools/tool", true, Some("share/tool")),
@@ -142,7 +143,7 @@ fn links_are_followed_one_step_at_a_time_and_a_network_place_is_never_read() {
         ("apps/own", false, None),
         ("loop/tool", false, None),
     ] {
-        let led = leads(&at(path), &remote, &link);
+        let led = leads(&at(path), &remote, &link, &mut plain);
         assert_eq!((led.remote, led.real), (far, real.map(at)), "{path}");
     }
     assert!(
@@ -189,4 +190,59 @@ fn nothing_is_said_to_be_there_below_a_closed_folder() {
     allow(0o700);
     assert_eq!(state, State::Unreachable);
     assert_eq!(look(&closed.join("nothing")).state, State::Missing);
+}
+
+#[test]
+fn links_that_cannot_be_read_cost_the_wait_once() {
+    let disks = Disks::default();
+    let (release, held) = mpsc::channel::<()>();
+    let held = Arc::new(Mutex::new(held));
+    let hang = Arc::clone(&held);
+    let [_, there] = paths();
+    let alive: Alive = Arc::new(move |_| hang.lock().unwrap().recv().is_ok());
+    let tries = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&tries);
+    let follow: Follow = Arc::new(move |_, _| {
+        count.fetch_add(1, Ordering::SeqCst);
+        let _ = held.lock().unwrap().recv();
+        Leads::default()
+    });
+    for _ in 0..3 {
+        let found = disks.ask(
+            std::slice::from_ref(&there),
+            Duration::from_millis(100),
+            present(),
+            Arc::clone(&alive),
+            Arc::clone(&follow),
+        );
+        assert_eq!(found[0].state, State::Unreachable);
+    }
+    assert_eq!(tries.load(Ordering::SeqCst), 1);
+    drop(release);
+}
+
+#[test]
+fn a_link_to_a_disk_that_does_not_answer_leaves_the_rest_of_its_disk_alone() {
+    let disks = Disks::default();
+    let (release, held) = mpsc::channel::<()>();
+    let held = Mutex::new(held);
+    let [near, _] = paths();
+    let away = near.join("away");
+    let hung = away.clone();
+    let follow: Follow = Arc::new(move |path, _| {
+        if path == hung {
+            let _ = held.lock().unwrap().recv();
+        }
+        Leads::default()
+    });
+    let ask = |paths: &[PathBuf]| -> Vec<State> {
+        let wait = Duration::from_millis(300);
+        let alive: Alive = Arc::new(|_| true);
+        let found = disks.ask(paths, wait, present(), alive, Arc::clone(&follow));
+        found.iter().map(|status| status.state).collect()
+    };
+    let first = ask(&[near.clone(), away]);
+    assert_eq!(first, [State::Present, State::Unreachable]);
+    assert_eq!(ask(&[near]), [State::Present]);
+    drop(release);
 }

@@ -237,6 +237,21 @@ fn a_folder_is_made_and_listed_by_name() {
 }
 
 #[test]
+fn a_thousand_deep_paths_are_answered_well_within_the_wait() {
+    let setup = Setup::new("stat-many");
+    let below = setup.dir.join("out/a/b/c/d/e/f");
+    let paths: Vec<PathBuf> = (0..1_000)
+        .map(|at| below.join(format!("folder{}/file{at}.txt", at / 10)))
+        .collect();
+    let paths: Vec<String> = paths.iter().map(|path| to_slash(path)).collect();
+    let start = std::time::Instant::now();
+    let found = setup.fs.stat("a", &paths).unwrap();
+    let took = start.elapsed();
+    assert!(found.iter().all(|status| status.state == State::Missing));
+    assert!(took < Duration::from_secs(1), "{took:?}");
+}
+
+#[test]
 fn stat_answers_a_batch_and_notes_what_is_outside() {
     let setup = Setup::new("fs-stat");
     let fs = &setup.fs;

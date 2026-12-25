@@ -14,6 +14,13 @@ struct Mount {
     local: bool,
 }
 
+impl Mount {
+    fn new(at: &Path, local: bool) -> Self {
+        let at = folded(at);
+        Self { at, local }
+    }
+}
+
 pub(in crate::fs) fn network_places() -> impl Fn(&Path) -> bool + Send + Sync + 'static {
     let mounts = mounts();
     move |path| on_network_mount(path, &mounts)
@@ -35,10 +42,9 @@ fn on_network_mount(path: &Path, mounts: &[Mount]) -> bool {
     }
     let nearest = mounts
         .iter()
-        .map(|mount| (folded(&mount.at), mount.local))
-        .filter(|(at, _)| path.starts_with(at))
-        .max_by_key(|(at, _)| at.components().count());
-    nearest.map_or(path.is_absolute(), |(_, local)| !local)
+        .filter(|mount| path.starts_with(&mount.at))
+        .max_by_key(|mount| mount.at.components().count());
+    nearest.map_or(path.is_absolute(), |mount| !mount.local)
 }
 
 fn mounts() -> Vec<Mount> {
@@ -52,10 +58,8 @@ fn mounts() -> Vec<Mount> {
         .iter()
         .map(|info| {
             let name = unsafe { CStr::from_ptr(info.f_mntonname.as_ptr()) };
-            Mount {
-                at: PathBuf::from(OsStr::from_bytes(name.to_bytes())),
-                local: info.f_flags & (libc::MNT_LOCAL as u32) != 0,
-            }
+            let local = info.f_flags & (libc::MNT_LOCAL as u32) != 0;
+            Mount::new(Path::new(OsStr::from_bytes(name.to_bytes())), local)
         })
         .collect()
 }
@@ -75,10 +79,7 @@ mod tests {
             ("/Users/me/Caf\u{e9}", false),
             ("/System/Volumes/Data/home", false),
         ]
-        .map(|(at, local)| Mount {
-            at: PathBuf::from(at),
-            local,
-        });
+        .map(|(at, local)| Mount::new(Path::new(at), local));
         for (path, expected) in [
             ("/Volumes/Team/Tool.app", true),
             ("/volumes/team/Tool.app", true),
