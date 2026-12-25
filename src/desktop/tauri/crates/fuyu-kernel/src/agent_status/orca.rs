@@ -539,6 +539,19 @@ pub fn find_chat_in_list(
     None
 }
 
+pub fn why_no_chat_in_list(list_json: &str, agents: &[&str]) -> String {
+    let list: Value = serde_json::from_str(list_json).unwrap_or_default();
+    if list["ok"] != true {
+        return format!("failed({})", error_code(&list));
+    }
+    let chats = list["result"]["agents"].as_array().map_or(0, |rows| {
+        rows.iter()
+            .filter(|row| row["agent"].as_str().is_some_and(|agent| agents.contains(&agent)) && chat_place_from_value(row, None).is_some())
+            .count()
+    });
+    if chats == 0 { "empty".to_string() } else { format!("unmatched({chats})") }
+}
+
 pub fn list_terminals(orca_exe: &Path) -> Option<String> {
     run_cli_output(orca_exe, &["terminal", "list", "--json"])
 }
@@ -653,7 +666,7 @@ fn switch_terminal_with(cli: &Path, handle: &str, limit: Duration) -> Result<(),
     if !is_terminal_handle(handle) {
         return Err("bad-id".to_string());
     }
-    let answer = ask_cli(cli, &["terminal", "switch", "--terminal", handle, "--json"], limit)?;
+    let answer = accepted(ask_cli(cli, &["terminal", "switch", "--terminal", handle, "--json"], limit)?)?;
     shown(&answer["result"]["focus"]["navigated"])
 }
 
@@ -661,7 +674,7 @@ fn open_bot_chat_with(cli: &Path, bot: &str, chat: &str, limit: Duration) -> Res
     if !is_chat_id(bot) || !is_chat_id(chat) {
         return Err("bad-id".to_string());
     }
-    let answer = ask_cli(cli, &["bot", "chats", "open", chat, "--bot", bot, "--focus", "--json"], limit)?;
+    let answer = accepted(ask_cli(cli, &["bot", "chats", "open", chat, "--bot", bot, "--focus", "--json"], limit)?)?;
     shown(&answer["result"]["focused"])
 }
 
@@ -672,7 +685,7 @@ fn shown(brought_forward: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn ask_cli(cli: &Path, args: &[&str], limit: Duration) -> Result<Value, String> {
+pub(super) fn ask_cli(cli: &Path, args: &[&str], limit: Duration) -> Result<Value, String> {
     if !cli.is_file() {
         return Err("no-cli".to_string());
     }
@@ -695,14 +708,17 @@ fn ask_cli(cli: &Path, args: &[&str], limit: Duration) -> Result<Value, String> 
         let _ = child.wait();
     });
     let text = receiver.recv_timeout(limit).map_err(|_| "timeout".to_string())?;
-    let answer: Value = serde_json::from_str(text.trim()).map_err(|_| "no-answer".to_string())?;
+    serde_json::from_str(text.trim()).map_err(|_| "no-answer".to_string())
+}
+
+fn accepted(answer: Value) -> Result<Value, String> {
     if answer["ok"] == true {
         return Ok(answer);
     }
     Err(error_code(&answer))
 }
 
-fn error_code(answer: &Value) -> String {
+pub(super) fn error_code(answer: &Value) -> String {
     let code: String = answer["error"]["code"]
         .as_str()
         .unwrap_or_default()
