@@ -35,7 +35,7 @@ keywords = ["launcher", "launchpad", "apps", "open app", "quick launch", "启动
 uses = ["apps/v1", "blob/v1", "fs/v1", "image/v1", "island/v1", "legacy/v1", "search.source/v1", "shell-integration/v1", "text/v1"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "启动台", en = "Launcher" }, height = 420 },
-  { kind = "widget/v2", id = "quick", title = { zh = "快捷启动", en = "Quick launch" } },
+  { kind = "widget/v2", id = "quick", title = { zh = "快捷启动", en = "Quick launch" }, sizes = ["s", "m"] },
   { kind = "settings.page/v2", id = "manage", title = { zh = "启动台的文件夹和排除名单", en = "Launcher folders and excluded apps" } },
 ]
 commands = [

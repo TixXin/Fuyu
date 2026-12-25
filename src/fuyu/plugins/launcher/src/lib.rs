@@ -9,6 +9,7 @@ mod page;
 pub mod quick;
 pub mod scan;
 mod source;
+pub mod widget;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -103,6 +104,7 @@ pub enum Act {
     Form,
     Rescan,
     Manage,
+    Read,
     #[serde(skip)]
     Listed(u64, Result<Vec<Installed>, Failure>),
     #[serde(skip)]
@@ -372,7 +374,7 @@ impl Plugin for Launcher {
 
     fn view(&self, surface: &Surface, env: &Env) -> Node {
         match surface.point {
-            Point::Widget => page::widget(self, env),
+            Point::Widget => widget::widget(self, env),
             Point::Settings => manage::manage(self, env),
             _ => page::page(self, env),
         }
@@ -408,6 +410,8 @@ impl Plugin for Launcher {
             self.screen.hidden = None;
             self.screen.asking = None;
             self.screen.find.clear();
+        } else {
+            self.screen.notice = None;
         }
     }
 
@@ -464,6 +468,7 @@ impl Plugin for Launcher {
             Act::Form => self.form(cx),
             Act::Rescan => self.rescan(cx),
             Act::Manage => self.open_settings(cx),
+            Act::Read => self.screen.notice = None,
             Act::Listed(turn, found) => self.listed(turn, found, cx),
             Act::Spelled(spelled) => self.spelled(spelled),
             Act::Scanned(turn, home, found) => self.scanned(turn, home, found, cx),

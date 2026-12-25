@@ -1,8 +1,11 @@
 mod world;
 
-use fuyu_plugin::api::Point;
-use fuyu_plugin::fake::{Fake, assert_texts};
-use fuyu_plugin::{Plugin, Surface};
+use std::collections::BTreeMap;
+
+use fuyu_plugin::api::{Frame, Inbound, Outbound, PROTOCOL, Point, Start, raw};
+use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
+use fuyu_plugin::view::{Button, IconSource, Size};
+use fuyu_plugin::{Node, Plugin, Runtime, Surface};
 use fuyu_system_data::text::Spelling;
 use fuyu_system_desktop::apps::AppsV1;
 use launcher::{LIST, Launcher, QUICK};
@@ -275,16 +278,140 @@ fn quick_launch_holds_sixteen_and_only_programs() {
     assert!(shows(&mut fake, &settings, "临时文件夹里的程序不能放进快捷启动。"));
 }
 
+fn on_card() -> Surface {
+    Surface::new(Point::Widget, "quick")
+}
+
 #[test]
-fn the_widget_shows_the_tiles_and_opens_without_folding() {
+fn the_widget_opens_what_is_pressed_without_folding_and_says_what_went_wrong() {
     let world = World::with(vec![app("Paint", "")]);
-    let widget = Surface::new(Point::Widget, "quick");
     let mut fake = world.fake().start();
-    fake.show(&widget);
-    fake.tap(&widget, "builtin:files");
+    fake.show(&on_card());
+    fake.click(&on_card(), "文件");
     assert_eq!(world.desk.launched(), ["C:/Windows/explorer.exe"]);
     assert!(world.island.asked().is_empty());
     world.desk.refuse("C:/Windows/explorer.exe");
-    fake.tap(&widget, "builtin:files");
-    assert!(shows(&mut fake, &widget, "打开失败"));
+    fake.click(&on_card(), "文件");
+    assert!(shows(&mut fake, &on_card(), "打开失败"));
+    fake.click(&on_card(), "知道了");
+    assert!(shows(&mut fake, &on_card(), "计算器"));
+    fake.click(&on_card(), "文件");
+    fake.hide(&on_card());
+    assert!(!shows(&mut fake, &on_card(), "打开失败"), "it is not there the next time");
+}
+
+#[test]
+fn a_network_program_on_the_widget_is_asked_about_on_the_page() {
+    let tool = "//server/share/Tool.exe";
+    let world = World::with(Vec::new());
+    let quick = json!([{ "path": tool, "name": "Tool" }]);
+    let mut fake = world.fake().state(json!({ "imported": true, "quick": quick })).start();
+    fake.show(&on_card());
+    fake.click(&on_card(), "Tool");
+    assert!(world.desk.launched().is_empty());
+    assert_eq!(world.island.asked(), [Some("main".to_owned())]);
+    fake.hide(&on_card());
+    fake.show(&page());
+    assert!(shows(&mut fake, &page(), tool));
+    fake.click(&page(), "打开");
+    assert_eq!(world.desk.launched(), [tool]);
+    assert_eq!(world.island.asked(), [Some("main".to_owned()), None]);
+}
+
+#[test]
+fn an_app_without_an_icon_shows_its_first_letter_on_the_widget() {
+    let world = World::with(vec![app("paint", "")]);
+    let quick = json!([{ "path": path("paint"), "name": "paint" }]);
+    let state = json!({ "imported": true, "quick": quick });
+    let mut fake = world.fake().state(state.clone()).start();
+    let face = |fake: &mut Fake<Launcher>| match buttons(&fake.render(&on_card())).remove(0).icon {
+        Some(IconSource::Emoji(letter)) => letter,
+        Some(IconSource::Asset(own)) => own,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(face(&mut fake), "P");
+    fake.show(&on_card());
+    assert_eq!(face(&mut fake), "blob:1");
+}
+
+fn buttons(node: &Node) -> Vec<Button> {
+    match node {
+        Node::Button(made) => vec![made.clone()],
+        Node::Stack(stack) => stack.children.iter().flat_map(buttons).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn drawn(count: usize, width: u32, height: u32) -> Vec<Button> {
+    let quick: Vec<_> = (0..count).map(|at| json!({ "path": path(&format!("App {at}")), "name": format!("App {at}") })).collect();
+    let mut runtime = Runtime::<Launcher>::default();
+    let start = Start {
+        id: 1,
+        protocol: PROTOCOL,
+        settings: BTreeMap::new(),
+        state: Some(raw(&json!({ "imported": true, "quick": quick })).expect("json")),
+        locale: "zh-CN".into(),
+        utc_offset_min: 0,
+        data_dir: String::new(),
+        system: "windows".into(),
+    };
+    let _ = runtime.turn(vec![Ok(Inbound::Start(Box::new(start)))]);
+    let frame = Frame { width, height, dark: true };
+    let out = runtime.turn(vec![Ok(Inbound::Render { id: 2, surface: on_card(), frame })]);
+    let body = out.into_iter().find_map(|message| match message {
+        Outbound::Done { id: 2, body } => Some(body),
+        _ => None,
+    });
+    buttons(&serde_json::from_str(body.expect("a tree").get()).expect("a node"))
+}
+
+fn stays_inside(count: usize, width: u32, height: u32) -> usize {
+    let tiles = drawn(count, width, height);
+    let side = match tiles.first().expect("a tile").size {
+        Size::Xl => 36,
+        Size::L => 32,
+        Size::M => 28,
+        other => panic!("{other:?}"),
+    };
+    let columns = (width + 4) / (side + 4);
+    let rows = u32::try_from(tiles.len()).expect("a few").div_ceil(columns);
+    assert!(rows * (side + 4) - 4 <= height, "{count} tiles of {side} do not fit into {width} by {height}");
+    tiles.len()
+}
+
+#[test]
+fn the_small_widget_cuts_no_icon() {
+    let shown = [1, 4, 5, 9, 16].map(|count| stays_inside(count, 96, 98));
+    assert_eq!(shown, [1, 4, 5, 9, 9]);
+}
+
+#[test]
+fn the_medium_widget_shows_all_sixteen_and_cuts_no_icon() {
+    let shown = [1, 4, 10, 16].map(|count| stays_inside(count, 224, 98));
+    assert_eq!(shown, [1, 4, 10, 16]);
+}
+
+#[test]
+fn every_state_reads_well_in_both_languages_and_in_a_narrow_window() {
+    let settings = Surface::new(Point::Settings, "manage");
+    for locale in LOCALES {
+        let long = "A very long program name ".repeat(8);
+        let names: Vec<String> = (0..20).map(|at| format!("{long}{at:02}")).collect();
+        let world = World::with(names.iter().map(|name| app(name, "A folder")).collect());
+        let fresh = World::default().fake().locale(locale).start();
+        let empty = world.fake().state(json!({ "imported": true, "quick": [] })).locale(locale).start();
+        let full = world.fake().setting("emptyView", "all").setting("showCount", true).locale(locale).start();
+        for mut fake in [fresh, empty, full] {
+            for surface in [page(), settings.clone(), on_card()] {
+                fake.show(&surface);
+                fake.audit(&surface);
+            }
+            fake.type_into(&page(), "search", "nothing like this");
+            fake.audit(&page());
+            fake.fill(&settings, "program", "C:/Users/me/notes.txt");
+            for surface in [page(), settings.clone(), on_card()] {
+                fake.audit(&surface);
+            }
+        }
+    }
 }

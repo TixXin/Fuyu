@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use fuyu_contracts_island::{IslandV1, Settings};
+use fuyu_contracts_island::{IslandV1, Open, Settings};
 use fuyu_contracts_search::source::{Ran, SearchSourceV1};
 use fuyu_plugin::api::{Caller, Edit};
 use fuyu_plugin::{Cx, Failure};
@@ -10,7 +10,7 @@ use fuyu_system_integration::shell::{ShellIntegration, ShellIntegrationV1};
 
 use crate::model::{in_temp, key, note, on_network};
 use crate::quick::{Item, Target, Way, ways};
-use crate::{Act, INPUT, Launcher, Notice, WIDGET};
+use crate::{Act, INPUT, Launcher, Notice, PAGE, WIDGET};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Start {
@@ -82,7 +82,12 @@ impl Launcher {
             && on_network(path)
             && !self.network.contains(&key(path))
         {
-            self.screen.asking = Some(Asking { what: path.clone(), origin });
+            let on_card = origin == Origin::Widget;
+            self.screen.asking = Some(Asking { what: path.clone(), origin: if on_card { Origin::Page } else { origin } });
+            if on_card {
+                let island = cx.service::<IslandV1>();
+                cx.run(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await }, Act::Done);
+            }
             return;
         }
         self.go(what, origin, cx);

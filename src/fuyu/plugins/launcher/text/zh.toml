@@ -31,6 +31,7 @@ right = "往后移"
 remove = "从快捷启动移除"
 restore = "放回「{name}」"
 add = "添加应用"
+none = "还没有应用"
 empty = "快捷启动里还没有东西。在应用的菜单里选「放进快捷启动」。"
 
 [ask]
@@ -40,6 +41,7 @@ open = "打开"
 cancel = "取消"
 
 [notice]
+read = "知道了"
 failed = "打开失败：{why}"
 cleared = "已清空最近启动记录。"
 rescanned = "已重新扫描，找到 {count} 个应用。"

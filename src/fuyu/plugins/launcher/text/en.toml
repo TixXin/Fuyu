@@ -31,6 +31,7 @@ right = "Move later"
 remove = "Remove from quick launch"
 restore = "Put {name} back"
 add = "Add an app"
+none = "No apps yet"
 empty = "Quick launch is empty. Choose \"Add to quick launch\" in an app's menu."
 
 [ask]
@@ -40,6 +41,7 @@ open = "Open"
 cancel = "Cancel"
 
 [notice]
+read = "Got it"
 failed = "Couldn't open it: {why}"
 cleared = "Recent launches cleared."
 rescanned = "Rescanned: {count} apps found."

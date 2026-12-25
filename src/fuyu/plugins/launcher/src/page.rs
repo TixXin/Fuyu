@@ -29,7 +29,7 @@ fn target_name(target: Target, env: &Env) -> String {
     env.t(&format!("quick.{}", target.id())).to_owned()
 }
 
-fn item_name(state: &Launcher, item: &Item, env: &Env) -> String {
+pub fn item_name(state: &Launcher, item: &Item, env: &Env) -> String {
     match item {
         Item::Builtin { builtin } => target_name(*builtin, env),
         Item::App { path, name } => title(path, state.catalog.name(path).unwrap_or(name)),
@@ -99,7 +99,7 @@ fn shortcuts(state: &Launcher, env: &Env) -> Vec<Node> {
     parts
 }
 
-fn said(notice: &Notice, env: &Env) -> String {
+pub fn said(notice: &Notice, env: &Env) -> String {
     match notice {
         Notice::Failed(why) => env.tf("notice.failed", &[("why", why)]),
         Notice::Cleared => env.t("notice.cleared").to_owned(),
@@ -123,7 +123,7 @@ fn printable(path: &str) -> String {
     path.chars().filter(|letter| !hidden(*letter)).collect()
 }
 
-pub fn question(asking: &Asking, env: &Env) -> Node {
+fn question(asking: &Asking, env: &Env) -> Node {
     let buttons = row([
         Node::from(button(env.t("ask.cancel")).ghost().on(Act::Deny)),
         button(env.t("ask.open")).primary().on(Act::Allow).into(),
@@ -239,17 +239,4 @@ pub fn rows(state: &Launcher, env: &Env, from: u32, to: u32) -> Vec<Row> {
         .take(to.saturating_sub(from) as usize)
         .map(|one| line(state, one, folders || twins.contains(&one.entry.name.to_lowercase()), env))
         .collect()
-}
-
-pub fn widget(state: &Launcher, env: &Env) -> Node {
-    let mut parts = Vec::new();
-    if let Some(asking) = &state.screen.asking {
-        parts.push(question(asking, env));
-    } else if state.items().is_empty() {
-        parts.push(empty(env.t("quick.empty")).action(button(env.t("quick.add")).on(Act::Manage)).into());
-    } else {
-        parts.push(tiles(state, env));
-    }
-    parts.extend(status(state, env));
-    column(parts).gap(Size::S).grow().into()
 }
