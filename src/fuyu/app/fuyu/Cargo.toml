@@ -62,6 +62,9 @@ windows = { workspace = true, features = [
 [target.'cfg(target_os = "macos")'.dependencies]
 gpui_platform = { workspace = true, features = ["runtime_shaders"] }
 libc.workspace = true
+objc2.workspace = true
+objc2-foundation = { workspace = true, features = ["NSError", "NSString"] }
+objc2-service-management = { workspace = true, features = ["SMAppService", "objc2", "objc2-foundation"] }
 
 [build-dependencies]
 embed-resource.workspace = true

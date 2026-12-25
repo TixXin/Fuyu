@@ -1,12 +1,12 @@
 use std::{
     collections::{HashMap, HashSet},
-    fs, io,
+    io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
 use super::{
-    plist::{PlistEntry, format_plist, normalize_posix_path, parse_plist},
+    service::Status,
     *,
 };
 use crate::places;
@@ -131,12 +131,7 @@ fn public_interface_signature_and_constructors_are_wired() {
     let win = Autostart::windows(PathBuf::from(r"C:\Fuyu\fuyu.exe"), places::NAME, Box::new(store));
     assert_eq!(win.standing().unwrap(), Standing::Off);
 
-    let temp = tempfile::tempdir().unwrap();
-    let mac = Autostart::launch_agent(
-        PathBuf::from("/Applications/Fuyu.app/Contents/MacOS/fuyu"),
-        places::NAME,
-        temp.path().join("LaunchAgents"),
-    );
+    let (mac, _) = mac_autostart(FakeService::default());
     assert_eq!(mac.standing().unwrap(), Standing::Off);
 }
 
@@ -421,101 +416,79 @@ fn windows_rejects_commands_over_260_utf16_units() {
     );
 }
 
-#[test]
-fn plist_formats_and_parses_roundtrip_and_edge_cases() {
-    let exe = Path::new("/Users/A&B/My Apps/Fuyu <Next>.app/Contents/MacOS/fuyu");
-    let xml = format_plist("com.tixxin.fuyu", exe, false).unwrap();
-    assert!(xml.contains("&amp;") && xml.contains("&lt;Next&gt;"));
-    let parsed = parse_plist(&xml).unwrap();
-    assert_eq!(
-        parsed,
-        PlistEntry {
-            label: Some("com.tixxin.fuyu".to_owned()),
-            exe: Some(exe.to_path_buf()),
-            autostart: true,
-            run_at_load: true,
-            disabled: false,
-        }
-    );
+#[derive(Default)]
+struct FakeService {
+    status: Mutex<Option<Status>>,
+    said: Mutex<Vec<&'static str>>,
+    is_denied: bool,
+    is_broken: bool,
+}
 
-    let custom = r#"<?xml version="1.0" encoding="UTF-8"?>
-    <!-- a user edited plist -->
-    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-    <plist version="1.0">
-    <dict>
-        <key>EnvironmentVariables</key>
-        <dict>
-            <key>FOO</key>
-            <string>bar</string>
-        </dict>
-        <key>RunAtLoad</key><true />
-        <key>Disabled</key><true/>
-        <key>Program</key><string>/Applications/Fuyu&#x20;App.app/Contents/MacOS/fuyu</string>
-        <key>Label</key><string>com.tixxin.fuyu</string>
-    </dict>
-    </plist>"#;
-    let parsed = parse_plist(custom).unwrap();
-    assert_eq!(
-        parsed.exe,
-        Some(PathBuf::from("/Applications/Fuyu App.app/Contents/MacOS/fuyu"))
-    );
-    assert!(!parsed.autostart);
-    assert!(parsed.run_at_load);
-    assert!(parsed.disabled);
+impl FakeService {
+    fn note(&self, said: &'static str, status: Status) -> io::Result<()> {
+        self.said.lock().unwrap().push(said);
+        if self.is_broken {
+            return Err(io::Error::other("no"));
+        }
+        *self.status.lock().unwrap() = Some(status);
+        if self.is_denied { Err(io::Error::other("denied")) } else { Ok(()) }
+    }
+}
+
+struct Shared(Arc<FakeService>);
+
+impl Service for Shared {
+    fn status(&self) -> Status {
+        self.0.status.lock().unwrap().unwrap_or(Status::Off)
+    }
+
+    fn register(&self) -> io::Result<()> {
+        let now = if self.0.is_denied { Status::NeedsApproval } else { Status::On };
+        self.0.note("register", now)
+    }
+
+    fn unregister(&self) -> io::Result<()> {
+        self.0.note("unregister", Status::Off)
+    }
+
+    fn show_the_switch(&self) {
+        self.0.said.lock().unwrap().push("show");
+    }
+}
+
+fn mac_autostart(service: FakeService) -> (Autostart, Arc<FakeService>) {
+    let service = Arc::new(service);
+    (Autostart::service(Box::new(Shared(Arc::clone(&service)))), service)
 }
 
 #[test]
-fn mac_launch_agent_lifecycle_respects_elsewhere_blocked_and_dev_identity() {
-    let temp = tempfile::tempdir().unwrap();
-    let dir = temp.path().join("LaunchAgents");
-    let exe = PathBuf::from("/Applications/Fuyu.app/Contents/MacOS/fuyu");
-    let other = PathBuf::from("/Users/me/Apps/Fuyu.app/Contents/MacOS/fuyu");
-    let gone = PathBuf::from("/Users/me/Old/Fuyu.app/Contents/MacOS/fuyu");
+fn a_mac_registers_once_and_only_takes_back_what_is_there() {
+    let (auto, service) = mac_autostart(FakeService::default());
+    assert_eq!(auto.set(false).unwrap(), Standing::Off);
+    assert_eq!(auto.set(true).unwrap(), Standing::On);
+    assert_eq!(auto.set(true).unwrap(), Standing::On);
+    assert!(!auto.repair().unwrap());
+    assert_eq!(auto.set(false).unwrap(), Standing::Off);
+    assert_eq!(*service.said.lock().unwrap(), ["register", "unregister"]);
+}
 
-    let present: HashSet<String> = [exe.as_path(), other.as_path()]
-        .into_iter()
-        .map(normalize_posix_path)
-        .collect();
-    let make = |identity: &str, program: &Path| {
-        let present = present.clone();
-        Autostart::launch_agent_with(
-            program.to_path_buf(),
-            identity,
-            dir.clone(),
-            Box::new(move |path| present.contains(&normalize_posix_path(path))),
-        )
-    };
+#[test]
+fn a_mac_sends_the_user_to_the_switch_only_they_can_turn_on() {
+    let (auto, service) = mac_autostart(FakeService { is_denied: true, ..FakeService::default() });
+    let item: &dyn LoginItem = &auto;
+    assert!(item.set(true).is_err());
+    assert_eq!(item.now(), Some(AtLogin::Blocked));
+    assert_eq!(*service.said.lock().unwrap(), ["register", "show"]);
+    assert!(item.set(false).is_err());
+    assert_eq!(item.now(), Some(AtLogin::Off));
+}
 
-    let release = make(RELEASE_NAME, &exe);
-    assert_eq!(release.standing().unwrap(), Standing::Off);
-    assert_eq!(release.set(true).unwrap(), Standing::On);
-    let release_plist = dir.join("com.tixxin.fuyu.plist");
-    assert!(release_plist.is_file());
-
-    let dev = make(places::NAME, &other);
-    assert_eq!(dev.standing().unwrap(), Standing::Off);
-    assert_eq!(dev.set(true).unwrap(), Standing::On);
-    let dev_plist = dir.join(format!("{}.plist", places::NAME));
-    assert!(dev_plist.is_file());
-    assert_ne!(dev_plist, release_plist);
-    assert_eq!(dev.set(false).unwrap(), Standing::Off);
-    assert!(!dev_plist.exists());
-    assert!(release_plist.is_file());
-
-    let second = make(RELEASE_NAME, &other);
-    assert_eq!(second.standing().unwrap(), Standing::Elsewhere(exe.clone()));
-    assert!(!second.repair().unwrap());
-    assert_eq!(second.set(false).unwrap(), Standing::Elsewhere(exe.clone()));
-    assert!(release_plist.is_file());
-
-    let stale_xml = format_plist(RELEASE_NAME, &gone, true).unwrap();
-    fs::write(&release_plist, stale_xml).unwrap();
-    assert_eq!(release.standing().unwrap(), Standing::Elsewhere(gone));
-    assert!(release.repair().unwrap());
-    assert_eq!(release.standing().unwrap(), Standing::Blocked);
-    assert_eq!(release.set(true).unwrap(), Standing::On);
-    assert_eq!(release.set(false).unwrap(), Standing::Off);
-    assert!(!release_plist.exists());
+#[test]
+fn a_mac_that_refuses_says_so_and_shows_nothing() {
+    let (auto, service) = mac_autostart(FakeService { is_broken: true, ..FakeService::default() });
+    assert!(auto.set(true).is_err());
+    assert_eq!(auto.standing().unwrap(), Standing::Off);
+    assert_eq!(*service.said.lock().unwrap(), ["register"]);
 }
 
 #[cfg(windows)]

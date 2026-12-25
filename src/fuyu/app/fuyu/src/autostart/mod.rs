@@ -6,12 +6,9 @@ use std::{
 
 use app_shell_settings::{AtLogin, LoginItem};
 
-use crate::{
-    places,
-    start::{AUTOSTART, Why},
-};
+use crate::start::{AUTOSTART, Why};
 
-mod plist;
+mod service;
 
 #[cfg(windows)]
 mod win;
@@ -22,7 +19,7 @@ mod mac;
 #[cfg(test)]
 mod tests;
 
-use self::plist::MacAutostart;
+use self::service::{Service, ServiceAutostart};
 
 const RELEASE_NAME: &str = "com.tixxin.fuyu";
 const RELEASE_VALUE: &str = "Fuyu";
@@ -59,7 +56,7 @@ pub struct Autostart {
 enum Backend {
     Windows(WinAutostart),
     #[cfg_attr(windows, allow(dead_code))]
-    LaunchAgent(MacAutostart),
+    Service(ServiceAutostart),
 }
 
 struct WinAutostart {
@@ -130,23 +127,20 @@ impl LoginItem for Autostart {
 
 impl Autostart {
     pub fn system() -> io::Result<Self> {
-        let exe = std::env::current_exe()?;
         #[cfg(windows)]
         {
             Ok(Self::windows(
-                exe,
-                places::NAME,
+                std::env::current_exe()?,
+                crate::places::NAME,
                 Box::new(win::WindowsRegistry::current_user()),
             ))
         }
         #[cfg(target_os = "macos")]
         {
-            let dir = mac::agents_dir()?;
-            Ok(Self::launch_agent(exe, places::NAME, dir))
+            Ok(Self::service(Box::new(mac::MainApp)))
         }
         #[cfg(not(any(windows, target_os = "macos")))]
         {
-            let _ = exe;
             Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "autostart is only supported on Windows and macOS",
@@ -183,40 +177,30 @@ impl Autostart {
     }
 
     #[cfg_attr(windows, allow(dead_code))]
-    pub(crate) fn launch_agent(exe: PathBuf, identity: &str, dir: PathBuf) -> Self {
-        Self::launch_agent_with(exe, identity, dir, Box::new(Path::exists))
-    }
-
-    #[cfg_attr(windows, allow(dead_code))]
-    pub(crate) fn launch_agent_with(
-        exe: PathBuf,
-        identity: &str,
-        dir: PathBuf,
-        exists: PathCheck,
-    ) -> Self {
+    pub(crate) fn service(service: Box<dyn Service>) -> Self {
         Self {
-            backend: Backend::LaunchAgent(MacAutostart::new(exe, identity, dir, exists)),
+            backend: Backend::Service(ServiceAutostart::new(service)),
         }
     }
 
     pub fn standing(&self) -> io::Result<Standing> {
         match &self.backend {
             Backend::Windows(win) => win.standing(),
-            Backend::LaunchAgent(mac) => mac.standing(),
+            Backend::Service(service) => Ok(service.standing()),
         }
     }
 
     pub fn set(&self, on: bool) -> io::Result<Standing> {
         match &self.backend {
             Backend::Windows(win) => win.set(on),
-            Backend::LaunchAgent(mac) => mac.set(on),
+            Backend::Service(service) => service.set(on),
         }
     }
 
     pub fn repair(&self) -> io::Result<bool> {
         match &self.backend {
             Backend::Windows(win) => win.repair(),
-            Backend::LaunchAgent(mac) => mac.repair(),
+            Backend::Service(_) => Ok(false),
         }
     }
 }
