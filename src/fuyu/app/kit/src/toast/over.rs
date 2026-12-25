@@ -1,4 +1,4 @@
-use gpui::{AnimationExt, AnyElement, AnyWindowHandle, App, Global, IntoElement, ParentElement, Styled, Task, Window, deferred, div};
+use gpui::{AnimationExt, AnyElement, AnyWindowHandle, App, Global, InteractiveElement, IntoElement, ParentElement, Styled, Task, Window, deferred, div};
 
 use super::Toast;
 use crate::{popup::paper, theme::{Size, Theme, unit}};
@@ -19,7 +19,11 @@ impl Global for Over {}
 
 impl Toast {
     pub fn laid_over(&self, theme: &Theme) -> AnyElement {
-        let row = self.written_on(paper(theme), theme).pr(theme.space(Size::L)).with_animation("enter", theme.motion.enter(), |made, at| made.opacity(at));
+        let row = self
+            .written_on(paper(theme), theme)
+            .pr(theme.space(Size::L))
+            .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+            .with_animation("enter", theme.motion.enter(), |made, at| made.opacity(at));
         let place = div().absolute().left_0().right_0().bottom(theme.space(Size::L)).px(theme.space(Size::L)).flex().justify_center().child(row);
         deferred(place).with_priority(IN_FRONT).into_any_element()
     }

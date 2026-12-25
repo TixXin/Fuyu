@@ -2,10 +2,13 @@ use std::time::Duration;
 
 use app_kit::toast::Toast;
 use app_shell_core::{
-    arbiter::{banner::Closed, desk::Reply},
+    arbiter::{
+        banner::{Button, Closed},
+        desk::Reply,
+    },
     open::session::OpenedBy,
 };
-use gpui::TestAppContext;
+use gpui::{TestAppContext, point, px};
 
 use super::{
     Bench,
@@ -165,4 +168,35 @@ fn a_message_that_comes_meanwhile_is_shown_below_the_word(cx: &mut TestAppContex
     bench.press("go 1");
     let closed = |deed: &Deed| matches!(deed, Deed::BannerClosed { why: Closed::Acted, .. });
     assert!(bench.deeds().iter().any(closed));
+}
+
+#[gpui::test]
+fn a_click_on_the_word_does_not_answer_the_card_below(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    let mut asked = notice("a", "1");
+    let below = "a button under the word";
+    asked.banner.buttons.push(Button {
+        action: "under".to_owned(),
+        label: below.to_owned(),
+        ..Button::default()
+    });
+    bench.ask(|island, window, cx| island.notify_user(asked, window, cx));
+    bench.wait(1_000);
+    bench.deeds();
+    say(&mut bench);
+    bench.wait(100);
+    let word = bench.sides(WORDS).expect("the word is there");
+    let button = bench.sides(below).expect("the button is there");
+    let (x, y) = ((word.0 + word.2) / 2.0, (word.1 + word.3) / 2.0);
+    assert!(
+        button.0 < x && x < button.2 && button.1 < y && y < button.3,
+        "{word:?} lies over {button:?}"
+    );
+    let middle = point(px(x as f32), px(y as f32));
+    bench.click(middle);
+    assert_eq!(bench.deeds(), []);
+    bench.wait(STAY);
+    bench.click(middle);
+    let pressed = |deed: &Deed| matches!(deed, Deed::BannerPressed { .. });
+    assert!(bench.deeds().iter().any(pressed));
 }

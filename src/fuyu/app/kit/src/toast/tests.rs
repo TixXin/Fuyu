@@ -1,4 +1,4 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::{Cell, RefCell}, rc::Rc};
 
 use gpui::{AppContext, Entity, TestAppContext, VisualTestContext};
 
@@ -85,20 +85,26 @@ fn three_show_and_the_rest_wait_in_line(cx: &mut TestAppContext) {
     cx.need(Role::Status, "删了 d");
 }
 
-fn over_a_button(cx: &mut TestAppContext) -> (Rc<RefCell<usize>>, &mut VisualTestContext) {
-    let pressed = Rc::<RefCell<usize>>::default();
-    let kept = Rc::clone(&pressed);
+#[derive(Default)]
+struct Under {
+    pressed: Cell<usize>,
+    passed: Cell<usize>,
+}
+
+fn over_a_button(cx: &mut TestAppContext) -> (Rc<Under>, &mut VisualTestContext) {
+    let heard = Rc::<Under>::default();
+    let kept = Rc::clone(&heard);
     let cx = show(cx, move |_, _| {
-        let pressed = Rc::clone(&kept);
+        let (presses, moves) = (Rc::clone(&kept), Rc::clone(&kept));
         let under = div().id("under").role(Role::Button).aria_label("under").focusable().size_full();
-        under.on_click(move |_, _, _| *pressed.borrow_mut() += 1)
+        under.on_click(move |_, _, _| presses.pressed.set(presses.pressed.get() + 1)).on_mouse_move(move |_, _, _| moves.passed.set(moves.passed.get() + 1))
     });
-    (pressed, cx)
+    (heard, cx)
 }
 
 #[gpui::test]
-fn a_word_over_a_window_goes_by_itself_and_takes_neither_clicks_nor_the_focus(cx: &mut TestAppContext) {
-    let (pressed, cx) = over_a_button(cx);
+fn a_word_over_a_window_goes_by_itself_and_a_click_on_it_presses_nothing_below(cx: &mut TestAppContext) {
+    let (under, cx) = over_a_button(cx);
     cx.press(Role::Button, "under");
     let focus = cx.update(|window, cx| window.focused(cx));
     assert!(focus.is_some());
@@ -110,8 +116,13 @@ fn a_word_over_a_window_goes_by_itself_and_takes_neither_clicks_nor_the_focus(cx
     let scale = cx.update(|window, _| f64::from(window.scale_factor()));
     let middle = gpui::point(gpui::px(((at.x0 + at.x1) / 2.0 / scale) as f32), gpui::px(((at.y0 + at.y1) / 2.0 / scale) as f32));
     cx.simulate_click(middle, gpui::Modifiers::default());
-    assert_eq!(*pressed.borrow(), 2, "the click went through it");
+    assert_eq!(under.pressed.get(), 1, "the click stays with the word");
     assert_eq!(cx.update(|window, cx| window.focused(cx)), focus);
+    let passed = under.passed.get();
+    cx.simulate_mouse_move(middle + gpui::point(gpui::px(2.0), gpui::px(0.0)), None, gpui::Modifiers::default());
+    assert!(under.passed.get() > passed, "what is being dragged below goes on");
+    cx.simulate_click(gpui::point(gpui::px(3.0), gpui::px(3.0)), gpui::Modifiers::default());
+    assert_eq!(under.pressed.get(), 2, "only the word itself is in the way");
     cx.wait(1_400);
     cx.need(Role::Status, "once more");
     cx.wait(101);
