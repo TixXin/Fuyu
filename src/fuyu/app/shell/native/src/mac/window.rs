@@ -11,7 +11,7 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use super::{
     keyboard::{Keyboard, key_holder},
-    order::{external_front, hand_over},
+    order::{draw_in_srgb, external_front, hand_over},
     signals::Watch,
 };
 use crate::rules::{
@@ -79,6 +79,7 @@ pub fn to_front(window: &impl HasWindowHandle) -> Option<Box<dyn FnOnce()>> {
     let _ = MainThreadMarker::new()?;
     let RawWindowHandle::AppKit(handle) = window.window_handle().ok()?.as_raw() else { return None };
     let view = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+    draw_in_srgb(view);
     let window = Weak::from_retained(&view.window()?);
     Some(Box::new(move || {
         let Some(marker) = MainThreadMarker::new() else { return };

@@ -13,14 +13,15 @@ use app_shell_native::{Kind, Moment, Outline, Panel, Pixels, Point, Reason, Sign
 use objc2::{
     ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::Retained,
-    runtime::{AnyObject, Imp, NSObject, NSObjectProtocol, Sel},
+    runtime::{AnyClass, AnyObject, Imp, NSObject, NSObjectProtocol, Sel},
     sel,
 };
 use objc2_app_kit::{
-    NSApplicationActivationPolicy, NSBackingStoreType, NSEvent, NSPanel, NSPopUpMenuWindowLevel, NSResponder, NSScreen, NSView, NSWindow,
-    NSWindowStyleMask, NSWorkspace, NSWorkspaceWillPowerOffNotification,
+    NSApplicationActivationPolicy, NSBackingStoreType, NSColorSpace, NSEvent, NSPanel, NSPopUpMenuWindowLevel, NSResponder, NSScreen, NSView, NSWindow,
+    NSWindowDidChangeBackingPropertiesNotification, NSWindowStyleMask, NSWorkspace, NSWorkspaceWillPowerOffNotification,
 };
-use objc2_foundation::{NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSNotificationCenter, NSPoint, NSRect, NSSize};
+use objc2_quartz_core::CALayer;
 use raw_window_handle::{AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
 
 #[path = "mac/keyboard.rs"]
@@ -242,6 +243,40 @@ fn a_view_hears_when_the_shape_grows_under_the_pointer_and_shrinks_away_from_it(
     }
 }
 
+fn a_panel_is_drawn_in_srgb_and_stays_so() {
+    let srgb = NSColorSpace::sRGBColorSpace().CGColorSpace();
+    let metal = AnyClass::get(c"CAMetalLayer").expect("QuartzCore is loaded");
+    let layer: Retained<CALayer> = unsafe { msg_send![metal, layer] };
+    let space_of = |layer: &CALayer| {
+        let mut space = srgb.clone();
+        space.clone_from(&unsafe { msg_send![layer, colorspace] });
+        space
+    };
+    let area = at_the_top();
+    let bench = made_like_gpui(area);
+    bench.view.setLayer(Some(&layer));
+    bench.view.setWantsLayer(true);
+    assert!(space_of(&layer).is_none(), "GPUI gives it none");
+    let panel = adopt(&bench, Kind::Popup);
+    assert!(srgb.is_some() && space_of(&layer) == srgb);
+
+    panel.place(Pixels::new(area.left, area.top, area.width() * 2, area.height() * 2));
+    layer.setContentsScale(3.0);
+    settle();
+    assert!(space_of(&layer) == srgb, "after another size and scale");
+
+    let nothing = space_of(&layer).filter(|_| false);
+    let _: () = unsafe { msg_send![&*layer, setColorspace: nothing.as_deref()] };
+    assert!(space_of(&layer).is_none());
+    unsafe { NSNotificationCenter::defaultCenter().postNotificationName_object(NSWindowDidChangeBackingPropertiesNotification, Some(&bench.window)) };
+    assert!(space_of(&layer) == srgb, "after it came to another screen");
+
+    let plain = made_like_gpui(area);
+    plain.view.setLayer(Some(&CALayer::new()));
+    plain.view.setWantsLayer(true);
+    let _panel = adopt(&plain, Kind::Popup);
+}
+
 fn a_log_out_that_was_only_asked_for_ends_nothing() {
     let heard = Rc::new(RefCell::new(Vec::new()));
     let ears = Rc::clone(&heard);
@@ -256,11 +291,12 @@ fn a_log_out_that_was_only_asked_for_ends_nothing() {
 extern "C" fn main() -> i32 {
     keyboard::application().setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
     stand_in_for_the_user();
-    let tests: [(&str, fn()); 16] = [
+    let tests: [(&str, fn()); 17] = [
         ("pop_ups_and_pins_stay_on_their_own_level", pop_ups_and_pins_stay_on_their_own_level),
         ("a_panel_beside_the_menu_bar_is_not_pushed_below_it", a_panel_beside_the_menu_bar_is_not_pushed_below_it),
         ("a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen", a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen),
         ("a_view_hears_when_the_shape_grows_under_the_pointer_and_shrinks_away_from_it", a_view_hears_when_the_shape_grows_under_the_pointer_and_shrinks_away_from_it),
+        ("a_panel_is_drawn_in_srgb_and_stays_so", a_panel_is_drawn_in_srgb_and_stays_so),
         ("closing_settings_with_the_red_button_leaves_fuyu", keyboard::closing_settings_with_the_red_button_leaves_fuyu),
         ("closing_settings_with_escape_leaves_fuyu", keyboard::closing_settings_with_escape_leaves_fuyu),
         ("closing_settings_leaves_the_user_in_the_pin_they_type_in", keyboard::closing_settings_leaves_the_user_in_the_pin_they_type_in),

@@ -191,6 +191,7 @@ impl Panel {
         let window = view.window().ok_or_else(|| std::io::Error::other("the view is in no window"))?;
         let level = order::level_of(kind);
         order::dress(&window, &view, kind);
+        order::draw_in_srgb(&view);
         let outlines = (kind == Kind::Island).then(Vec::new);
         let space = (kind == Kind::Island).then(TopSpace::make).flatten();
         if let Some(space) = &space {
@@ -469,6 +470,7 @@ fn watch(inner: &Rc<Inner>) -> Vec<Watch> {
             on_window(NSWindowDidBecomeKeyNotification, |inner| (inner.told)(Moment::Activated)),
             on_window(NSWindowDidResignKeyNotification, |inner| (inner.told)(Moment::Deactivated)),
             on_window(NSWindowDidChangeBackingPropertiesNotification, |inner| {
+                order::draw_in_srgb(&inner.view);
                 inner.sync_glass();
                 inner.catch_afresh();
                 inner.follow_pointer();

@@ -1,6 +1,6 @@
 use objc2::{MainThreadMarker, msg_send, runtime::AnyObject, sel};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationOptions, NSFloatingWindowLevel, NSMainMenuWindowLevel, NSPanel, NSRunningApplication, NSView, NSWindow,
+    NSApplication, NSApplicationActivationOptions, NSColorSpace, NSFloatingWindowLevel, NSMainMenuWindowLevel, NSPanel, NSRunningApplication, NSView, NSWindow,
     NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowStyleMask,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
@@ -50,6 +50,14 @@ pub(super) fn dress(window: &NSWindow, view: &NSView, kind: Kind) {
     }
     if matches!(kind, Kind::Island | Kind::Popup) {
         let _ = space::allow_background_cursor();
+    }
+}
+
+pub(super) fn draw_in_srgb(view: &NSView) {
+    let Some((layer, srgb)) = view.layer().zip(NSColorSpace::sRGBColorSpace().CGColorSpace()) else { return };
+    let takes_one: bool = unsafe { msg_send![&*layer, respondsToSelector: sel!(setColorspace:)] };
+    if takes_one {
+        let _: () = unsafe { msg_send![&*layer, setColorspace: Some(&*srgb)] };
     }
 }
 
