@@ -177,7 +177,7 @@ fn page_keys_are_brought_once() {
 fn a_whole_old_island_comes_over_once_and_leaves_what_was_chosen_here() {
     let computer = profile();
     let mut old: Value = serde_json::from_str(r##"{
-        "expandTrigger": "click", "hoverExpandDelayMs": 300, "hoverCollapseDelayMs": 400, "hoverTakesKeyboard": true,
+        "expandTrigger": "click", "previewLayout": "dual", "previewAutoExpandMs": 1000, "hoverExpandDelayMs": 300, "hoverCollapseDelayMs": 400, "hoverTakesKeyboard": true,
         "shelfExpandOnDrop": false, "collapseMode": "outside", "pageCollapseModes": { "todo": "manual", "music": "leave" },
         "panelWidth": 960, "maxPanelHeight": 520, "pageSizes": { "shelf": { "width": 640, "height": 400 } }, "sharePageSize": true,
         "islandCornerRadius": 32, "collapsedHeightPreset": "tall", "collapsedWidthMode": "fixed", "collapsedWidthExtra": 40,

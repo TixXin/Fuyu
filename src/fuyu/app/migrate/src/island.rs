@@ -33,6 +33,15 @@ const PAGE_OF: [(&str, &str); 9] = [
     ("timer", "timer"),
     ("qq", "messages"),
 ];
+const PREVIEWS: [(&str, &str); 7] = [
+    ("agent", "agents"),
+    ("music", "music"),
+    ("meeting", "calendar"),
+    ("todo", "todos"),
+    ("unread", "messages"),
+    ("timer", "timer"),
+    ("clock", "world-clock"),
+];
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Island {
@@ -132,6 +141,29 @@ fn layout(pages: &Value) -> Option<Value> {
     ]))
 }
 
+fn peek(old: &Value) -> Option<Value> {
+    let named_here = |plugin: &str| json!(format!("@fuyu/{plugin}"));
+    let mut chosen: Vec<&str> = Vec::new();
+    for source in old["previewSources"].as_array().into_iter().flatten() {
+        let known = PREVIEWS.iter().find(|(name, _)| source == name);
+        if let Some((_, plugin)) = known.filter(|(_, plugin)| !chosen.contains(plugin)) {
+            chosen.push(plugin);
+        }
+    }
+    let usual = PREVIEWS[..6].iter().map(|(_, plugin)| plugin);
+    let changed = old["previewSources"].is_array() && !chosen.iter().eq(usual);
+    let left_out = PREVIEWS.iter().map(|(_, plugin)| *plugin).filter(|plugin| !chosen.contains(plugin));
+    let all = |plugins: Vec<Value>| (changed && !plugins.is_empty()).then(|| json!(plugins));
+    some(kept([
+        ("hidden", all(left_out.map(named_here).collect())),
+        ("order", all(chosen.iter().map(|plugin| named_here(plugin)).collect())),
+        ("empty", choice(old, "previewEmptyAction", "summary", &same(["summary", "clock", "hide"]))),
+        ("layout", choice(old, "previewLayout", "single", &same(["single", "dual"]))),
+        ("rotates", flag(old, "previewRotate", true)),
+        ("follows_item", flag(old, "previewChipContext", true)),
+    ]))
+}
+
 fn island(old: &Value, pages: &Value) -> Map<String, Value> {
     let collapses = same(["leave", "outside", "manual"]);
     let motion = kept([
@@ -153,6 +185,7 @@ fn island(old: &Value, pages: &Value) -> Map<String, Value> {
     let fixed = old["expandStartPageId"].as_str().and_then(page).map(Value::from);
     let mut island = kept([
         ("trigger", choice(old, "expandTrigger", "hover", &same(["click", "hover", "preview"]))),
+        ("peek_auto_expand_ms", number(old, "previewAutoExpandMs", 0.0, 1_000.0, 2_500.0)),
         ("open_delay_ms", number(old, "hoverExpandDelayMs", 0.0, 0.0, 1_000.0)),
         ("close_delay_ms", number(old, "hoverCollapseDelayMs", 0.0, 0.0, 2_000.0)),
         ("hover_takes_keyboard", flag(old, "hoverTakesKeyboard", false)),
@@ -183,7 +216,7 @@ fn island(old: &Value, pages: &Value) -> Map<String, Value> {
         ("swipe", flag(old, "pageSwipe", true)),
         ("screen", choice(old, "islandMonitor", "primary", &same(["primary", "cursor", "foreground"]))),
     ]);
-    let groups = [("motion", some(motion)), ("tuck", some(tuck)), ("scenes", some(scenes::changed(old))), ("layout", layout(pages))];
+    let groups = [("motion", some(motion)), ("tuck", some(tuck)), ("scenes", some(scenes::changed(old))), ("layout", layout(pages)), ("peek", peek(old))];
     island.extend(kept(groups));
     island
 }

@@ -11,6 +11,8 @@ fn settings_left_as_they_were_bring_nothing() {
         "darkInkColor": "", "accentMode": "default", "accentColor": "#74d6ff", "fontFamily": "system",
         "fontScale": 100, "autoTuck": false, "gameAutoTuck": true, "maximizedAutoTuck": false,
         "browserAutoTuck": false, "appAutoTuck": true, "gameModeApps": [], "tuckLipHeight": 0,
+        "previewSources": ["agent", "music", "meeting", "todo", "unread", "timer"], "previewEmptyAction": "summary",
+        "previewLayout": "single", "previewRotate": true, "previewChipContext": true, "previewAutoExpandMs": 0,
     });
     assert_eq!(changed(&old, &json!({ "order": [], "hidden": [] })), Island::default());
     assert_eq!(changed(&Value::Null, &Value::Null), Island::default());
@@ -88,4 +90,19 @@ fn the_trackpad_tap_and_the_desktop_switch_come_over_only_where_they_were_change
     assert_eq!(changed(&usual, &Value::Null), Island::default());
     let odd = json!({ "hoverHaptic": "yes", "hoverHapticStrength": "heavy", "notchRingSpaceSwitch": 0, "notchRingSpaceNumber": null });
     assert_eq!(changed(&odd, &Value::Null), Island::default());
+}
+
+#[test]
+fn the_hover_preview_keeps_its_order_and_what_was_left_out() {
+    let old = json!({
+        "expandTrigger": "preview", "previewSources": ["music", "clock", "music", "nothing", "agent"], "previewEmptyAction": "hide",
+        "previewLayout": "dual", "previewRotate": false, "previewChipContext": false, "previewAutoExpandMs": 1_500,
+    });
+    let peek = json!({
+        "order": ["@fuyu/music", "@fuyu/world-clock", "@fuyu/agents"],
+        "hidden": ["@fuyu/calendar", "@fuyu/todos", "@fuyu/messages", "@fuyu/timer"],
+        "empty": "hide", "layout": "dual", "rotates": false, "follows_item": false,
+    });
+    let brought = changed(&old, &Value::Null).island;
+    assert_eq!(Value::Object(brought), json!({ "trigger": "preview", "peek_auto_expand_ms": 1_500.0, "peek": peek }));
 }
