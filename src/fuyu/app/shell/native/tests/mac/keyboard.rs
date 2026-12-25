@@ -15,7 +15,7 @@ use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSPanel, NSResponder, NSWindow, NSWindowDidBecomeKeyNotification,
     NSWindowDidResignKeyNotification, NSWindowStyleMask,
 };
-use objc2_foundation::{NSNotificationCenter, NSNotificationName, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSDictionary, NSNotificationCenter, NSNotificationName, NSPoint, NSRect, NSSize, NSString};
 use raw_window_handle::{AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
 
 use super::{main_thread, settle};
@@ -164,6 +164,11 @@ define_class!(
             DESK.with(|desk| desk.active.set(true));
         }
 
+        #[unsafe(method(orderFrontStandardAboutPanelWithOptions:))]
+        fn say_who_it_is(&self, told: &NSDictionary<NSString, AnyObject>) {
+            super::menu::heard_about(told);
+        }
+
         #[unsafe(method(activationPolicy))]
         fn policy(&self) -> NSApplicationActivationPolicy {
             if DESK.with(|desk| desk.in_dock.get()) { NSApplicationActivationPolicy::Regular } else { NSApplicationActivationPolicy::Accessory }
@@ -287,7 +292,11 @@ fn settings() -> Retained<NSWindow> {
     made.into_super()
 }
 
-fn settings_in_front() -> Retained<NSWindow> {
+pub(super) fn types_in_nothing() {
+    DESK.with(|desk| desk.key.take());
+}
+
+pub(super) fn settings_in_front() -> Retained<NSWindow> {
     DESK.with(|desk| {
         desk.key.take();
         desk.shown.take();
@@ -296,12 +305,12 @@ fn settings_in_front() -> Retained<NSWindow> {
     settings()
 }
 
-struct Shown {
-    window: Retained<NSWindow>,
+pub(super) struct Shown {
+    pub(super) window: Retained<NSWindow>,
     panel: Panel,
 }
 
-fn shown(kind: Kind) -> Shown {
+pub(super) fn shown(kind: Kind) -> Shown {
     let style = NSWindowStyleMask::NonactivatingPanel;
     let made: Retained<BenchPanel> = unsafe {
         msg_send![BenchPanel::alloc(main_thread()), initWithContentRect: anywhere(), styleMask: style, backing: NSBackingStoreType::Buffered, defer: true]

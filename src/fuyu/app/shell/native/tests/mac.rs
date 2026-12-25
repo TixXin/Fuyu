@@ -26,6 +26,8 @@ use raw_window_handle::{AppKitWindowHandle, HandleError, HasWindowHandle, RawWin
 
 #[path = "mac/keyboard.rs"]
 mod keyboard;
+#[path = "mac/menu.rs"]
+mod menu;
 
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
@@ -291,7 +293,7 @@ fn a_log_out_that_was_only_asked_for_ends_nothing() {
 extern "C" fn main() -> i32 {
     keyboard::application().setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
     stand_in_for_the_user();
-    let tests: [(&str, fn()); 17] = [
+    let tests: [(&str, fn()); 21] = [
         ("pop_ups_and_pins_stay_on_their_own_level", pop_ups_and_pins_stay_on_their_own_level),
         ("a_panel_beside_the_menu_bar_is_not_pushed_below_it", a_panel_beside_the_menu_bar_is_not_pushed_below_it),
         ("a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen", a_cover_opened_below_the_menu_bar_goes_back_over_its_whole_screen),
@@ -308,6 +310,10 @@ extern "C" fn main() -> i32 {
         ("a_pin_gets_the_keyboard_back_from_a_pop_up", keyboard::a_pin_gets_the_keyboard_back_from_a_pop_up),
         ("settings_nobody_can_see_are_not_given_the_keyboard", keyboard::settings_nobody_can_see_are_not_given_the_keyboard),
         ("a_return_is_dropped_when_the_user_went_to_another_program", keyboard::a_return_is_dropped_when_the_user_went_to_another_program),
+        ("a_key_on_its_way_is_told_from_everything_else", menu::a_key_on_its_way_is_told_from_everything_else),
+        ("only_a_window_with_a_close_button_can_be_closed_from_the_menu", menu::only_a_window_with_a_close_button_can_be_closed_from_the_menu),
+        ("the_system_panel_about_fuyu_gets_its_name_and_version", menu::the_system_panel_about_fuyu_gets_its_name_and_version),
+        ("the_last_menu_lists_the_windows_in_any_language", menu::the_last_menu_lists_the_windows_in_any_language),
         ("a_log_out_that_was_only_asked_for_ends_nothing", a_log_out_that_was_only_asked_for_ends_nothing),
     ];
     println!("\nrunning {} tests", tests.len());

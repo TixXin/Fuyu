@@ -3,6 +3,7 @@ mod front;
 mod fullscreen;
 mod glass;
 mod keyboard;
+pub mod menu;
 mod order;
 mod panel;
 mod screens;
