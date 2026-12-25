@@ -303,6 +303,20 @@ fn it_is_asked_in_any_window_that_has_the_keyboard_and_the_room(cx: &mut TestApp
 }
 
 #[gpui::test]
+fn a_key_that_is_held_does_not_go_on_to_close_hide_or_minimize(cx: &mut TestAppContext) {
+    let bench = bench(Lang::Zh, cx);
+    let window = bench.open_settings(cx);
+    bench.by.set(HELD);
+    for keys in ["cmd-w", "cmd-m", "cmd-h", "alt-cmd-h"] {
+        bench.press(window, keys, cx);
+        assert_eq!(cx.windows().len(), 2, "{keys}");
+    }
+    bench.by.set(PRESS);
+    bench.press(window, "cmd-w", cx);
+    assert_eq!(cx.windows(), [bench.island.into()]);
+}
+
+#[gpui::test]
 fn a_click_in_the_menu_quits_at_once_and_says_nothing(cx: &mut TestAppContext) {
     let mut bench = bench(Lang::Zh, cx);
     bench.by.set(Trigger::Click);

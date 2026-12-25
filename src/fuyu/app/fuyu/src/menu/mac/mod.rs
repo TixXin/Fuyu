@@ -15,7 +15,7 @@ use app_shell_native::{
 use app_shell_settings::{CloseWindow, MinimizeWindow, ZoomWindow};
 use app_shell_ui::Island;
 use futures::channel::mpsc::UnboundedSender;
-use gpui::{App, Global, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, WindowHandle, actions};
+use gpui::{App, Global, KeyBinding, Keystroke, Menu, MenuItem, OsAction, SystemMenuType, WindowHandle, actions};
 
 use crate::{app::Event, settings::Settings, words::Lang};
 use guard::{Answer, Guard, TWICE_WITHIN};
@@ -24,6 +24,7 @@ use words::Words;
 const ONCE_MORE: &str = "quit";
 const POWER: &str = "power";
 const QUIT_KEYS: &str = "Cmd+Q";
+const PRESSED_ONCE: [&str; 4] = ["cmd-w", "cmd-m", "cmd-h", "alt-cmd-h"];
 
 actions!(fuyu, [About, OpenSettings, Hide, HideOthers, ShowAll, Quit]);
 
@@ -90,7 +91,20 @@ pub fn install(reach: Reach, lang: Lang, cx: &mut App) {
     install_hearing(reach, lang, trigger, cx);
 }
 
+fn drop_what_a_held_key_repeats(trigger: Rc<impl Fn() -> Trigger + 'static>, cx: &mut App) {
+    let once: Vec<_> = PRESSED_ONCE.iter().filter_map(|keys| Keystroke::parse(keys).ok()).collect();
+    cx.intercept_keystrokes(move |event, _, cx| {
+        let pressed = &event.keystroke;
+        if once.iter().any(|keys| keys.key == pressed.key && keys.modifiers == pressed.modifiers) && trigger() == (Trigger::Key { repeat: true }) {
+            cx.stop_propagation();
+        }
+    })
+    .detach();
+}
+
 fn install_hearing(reach: Reach, lang: Lang, trigger: impl Fn() -> Trigger + 'static, cx: &mut App) {
+    let trigger = Rc::new(trigger);
+    drop_what_a_held_key_repeats(Rc::clone(&trigger), cx);
     cx.bind_keys([
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-h", Hide, None),
