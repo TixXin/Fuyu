@@ -1,5 +1,5 @@
 use std::{
-    ffi::c_void,
+    ffi::{c_char, c_void},
     fs,
     io::Read,
     path::Path,
@@ -10,6 +10,7 @@ use std::{
 };
 
 use app_system_base::{Error, Result, subscription::Subscription};
+use block2::RcBlock;
 use fuyu_system_sound::audio::{MAX_SOUND_BYTES, Volume};
 use objc2::{
     msg_send,
@@ -17,10 +18,9 @@ use objc2::{
     runtime::{AnyClass, AnyObject},
 };
 use objc2_core_audio::{
-    AudioObjectAddPropertyListener, AudioObjectGetPropertyData, AudioObjectHasProperty,
-    AudioObjectID, AudioObjectIsPropertySettable, AudioObjectPropertyAddress,
-    AudioObjectRemovePropertyListener, AudioObjectSetPropertyData, kAudioDevicePropertyDataSource,
-    kAudioDevicePropertyDeviceIsAlive, kAudioDevicePropertyMute,
+    AudioObjectGetPropertyData, AudioObjectHasProperty, AudioObjectID,
+    AudioObjectIsPropertySettable, AudioObjectPropertyAddress, AudioObjectSetPropertyData,
+    kAudioDevicePropertyDataSource, kAudioDevicePropertyDeviceIsAlive, kAudioDevicePropertyMute,
     kAudioDevicePropertyPreferredChannelsForStereo, kAudioDevicePropertyVolumeScalar,
     kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyElementMain,
     kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject,
@@ -31,6 +31,29 @@ use super::{Device, Finished, Report};
 
 #[link(name = "AVFoundation", kind = "framework")]
 unsafe extern "C" {}
+
+#[link(name = "CoreAudio", kind = "framework")]
+unsafe extern "C" {
+    fn AudioObjectAddPropertyListenerBlock(
+        object: AudioObjectID,
+        address: NonNull<AudioObjectPropertyAddress>,
+        dispatch_queue: *mut c_void,
+        listener: *const c_void,
+    ) -> i32;
+    fn AudioObjectRemovePropertyListenerBlock(
+        object: AudioObjectID,
+        address: NonNull<AudioObjectPropertyAddress>,
+        dispatch_queue: *mut c_void,
+        listener: *const c_void,
+    ) -> i32;
+}
+
+unsafe extern "C" {
+    fn dispatch_queue_create(label: *const c_char, attr: *const c_void) -> *mut c_void;
+    fn dispatch_release(object: *mut c_void);
+}
+
+const QUEUE_LABEL: &std::ffi::CStr = c"com.tixxin.fuyu.audio-watch";
 
 const LEFT: u32 = 1;
 const RIGHT: u32 = 2;
@@ -222,28 +245,21 @@ fn is_device_change(selector: u32) -> bool {
         || selector == kAudioDevicePropertyDataSource
 }
 
+fn classify_addresses(addresses: &[AudioObjectPropertyAddress]) -> Message {
+    if addresses.iter().any(|at| is_device_change(at.mSelector)) {
+        Message::Device
+    } else {
+        Message::Volume
+    }
+}
+
+type ListenerBlock = RcBlock<dyn Fn(u32, *const c_void)>;
+
 struct Listener {
     object: AudioObjectID,
     addresses: Vec<AudioObjectPropertyAddress>,
-    context: *mut Sender<Message>,
-}
-
-unsafe extern "C-unwind" fn changed(
-    _: AudioObjectID,
-    count: u32,
-    addresses: NonNull<AudioObjectPropertyAddress>,
-    context: *mut c_void,
-) -> i32 {
-    if let Some(messages) = unsafe { (context as *const Sender<Message>).as_ref() } {
-        let list = unsafe { std::slice::from_raw_parts(addresses.as_ptr(), count as usize) };
-        let message = if list.iter().any(|at| is_device_change(at.mSelector)) {
-            Message::Device
-        } else {
-            Message::Volume
-        };
-        let _ = messages.send(message);
-    }
-    0
+    queue: *mut c_void,
+    block: ListenerBlock,
 }
 
 impl Listener {
@@ -252,28 +268,47 @@ impl Listener {
         wanted: &[AudioObjectPropertyAddress],
         messages: Sender<Message>,
     ) -> Self {
-        let context = Box::into_raw(Box::new(messages));
-        let addresses = wanted
-            .iter()
-            .copied()
-            .filter(|at| has_property(object, *at))
-            .filter(|at| {
-                let mut at = *at;
-                let status = unsafe {
-                    AudioObjectAddPropertyListener(
-                        object,
-                        NonNull::from(&mut at),
-                        Some(changed),
-                        context.cast::<c_void>(),
+        let block: ListenerBlock = RcBlock::new(move |count: u32, raw: *const c_void| {
+            let message = if count > 0 && !raw.is_null() {
+                let list = unsafe {
+                    std::slice::from_raw_parts(
+                        raw.cast::<AudioObjectPropertyAddress>(),
+                        count as usize,
                     )
                 };
-                status == 0
-            })
-            .collect();
+                classify_addresses(list)
+            } else {
+                Message::Volume
+            };
+            let _ = messages.send(message);
+        });
+        let queue = unsafe { dispatch_queue_create(QUEUE_LABEL.as_ptr(), std::ptr::null()) };
+        let addresses = if queue.is_null() {
+            Vec::new()
+        } else {
+            wanted
+                .iter()
+                .copied()
+                .filter(|at| has_property(object, *at))
+                .filter(|at| {
+                    let mut at = *at;
+                    let status = unsafe {
+                        AudioObjectAddPropertyListenerBlock(
+                            object,
+                            NonNull::from(&mut at),
+                            queue,
+                            RcBlock::as_ptr(&block).cast(),
+                        )
+                    };
+                    status == 0
+                })
+                .collect()
+        };
         Self {
             object,
             addresses,
-            context,
+            queue,
+            block,
         }
     }
 
@@ -284,18 +319,22 @@ impl Listener {
 
 impl Drop for Listener {
     fn drop(&mut self) {
-        for at in &self.addresses {
-            let mut at = *at;
+        if !self.queue.is_null() {
+            for at in &self.addresses {
+                let mut at = *at;
+                unsafe {
+                    AudioObjectRemovePropertyListenerBlock(
+                        self.object,
+                        NonNull::from(&mut at),
+                        self.queue,
+                        RcBlock::as_ptr(&self.block).cast(),
+                    );
+                }
+            }
             unsafe {
-                AudioObjectRemovePropertyListener(
-                    self.object,
-                    NonNull::from(&mut at),
-                    Some(changed),
-                    self.context.cast::<c_void>(),
-                );
+                dispatch_release(self.queue);
             }
         }
-        drop(unsafe { Box::from_raw(self.context) });
     }
 }
 

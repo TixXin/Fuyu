@@ -588,6 +588,7 @@ version = "0.1.0"
 dependencies = [
  "app-system-base",
  "base64 0.22.1",
+ "block2 0.6.2",
  "fuyu-system-sound",
  "objc2 0.6.5",
  "objc2-core-audio",

@@ -168,6 +168,35 @@ fn device_change_selectors_include_default_alive_and_data_source() {
     assert!(is_device_change(kAudioDevicePropertyDataSource));
     assert!(!is_device_change(kAudioDevicePropertyVolumeScalar));
     assert!(!is_device_change(kAudioDevicePropertyMute));
+    assert_eq!(classify_addresses(&[]), Message::Volume);
+    assert_eq!(
+        classify_addresses(&[
+            output(kAudioDevicePropertyVolumeScalar, 0),
+            output(kAudioDevicePropertyMute, 0),
+        ]),
+        Message::Volume
+    );
+    assert_eq!(
+        classify_addresses(&[
+            output(kAudioDevicePropertyVolumeScalar, 0),
+            output(kAudioDevicePropertyDataSource, 0),
+        ]),
+        Message::Device
+    );
+    assert_eq!(classify_addresses(&[DEVICE_ALIVE]), Message::Device);
+    assert_eq!(classify_addresses(&[DEFAULT_OUTPUT]), Message::Device);
+}
+
+#[test]
+fn a_dropped_listener_lets_go_of_what_it_was_given() {
+    let (tx, rx) = mpsc::channel();
+    let listener = Listener::new(system_object(), &[DEFAULT_OUTPUT], tx);
+    assert!(listener.watches(kAudioHardwarePropertyDefaultOutputDevice));
+    drop(listener);
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(3)),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    );
 }
 
 #[test]
