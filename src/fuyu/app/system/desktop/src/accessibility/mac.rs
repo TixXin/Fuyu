@@ -1,79 +1,57 @@
-use std::ffi::{CStr, c_char, c_void};
+use std::{ffi::c_int, ptr::NonNull};
 
 use app_system_base::{Error, Result};
 use fuyu_system_desktop::accessibility::{Focused, Kind};
+use objc2_core_foundation::{CFRetained, CFString, CFType};
 
 use super::{Focus, Reader};
 
-const UTF8: u32 = 0x0800_0100;
 const TIMEOUT_SECONDS: f32 = 0.5;
-
-type CFTypeRef = *const c_void;
-
-#[link(name = "CoreFoundation", kind = "framework")]
-unsafe extern "C" {
-    fn CFStringCreateWithCString(
-        allocator: CFTypeRef,
-        text: *const c_char,
-        encoding: u32,
-    ) -> CFTypeRef;
-    fn CFStringGetCString(text: CFTypeRef, into: *mut c_char, size: isize, encoding: u32) -> u8;
-    fn CFRelease(value: CFTypeRef);
-}
 
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
     fn AXIsProcessTrusted() -> u8;
-    fn AXUIElementCreateSystemWide() -> CFTypeRef;
-    fn AXUIElementSetMessagingTimeout(element: CFTypeRef, seconds: f32) -> i32;
+    fn AXUIElementCreateSystemWide() -> *mut CFType;
+    fn AXUIElementSetMessagingTimeout(element: *const CFType, timeout: f32) -> c_int;
     fn AXUIElementCopyAttributeValue(
-        element: CFTypeRef,
-        attribute: CFTypeRef,
-        value: *mut CFTypeRef,
-    ) -> i32;
-    fn AXUIElementGetPid(element: CFTypeRef, process: *mut i32) -> i32;
+        element: *const CFType,
+        attribute: *const CFString,
+        value: *mut *mut CFType,
+    ) -> c_int;
+    fn AXUIElementGetPid(element: *const CFType, process: *mut c_int) -> c_int;
 }
 
-struct Held(CFTypeRef);
-
-impl Drop for Held {
-    fn drop(&mut self) {
-        unsafe { CFRelease(self.0) };
+fn attribute(element: &CFType, name: &str) -> Option<CFRetained<CFType>> {
+    let name = CFString::from_str(name);
+    let mut value: *mut CFType = std::ptr::null_mut();
+    let status = unsafe { AXUIElementCopyAttributeValue(element, &*name, &mut value) };
+    if status != 0 {
+        return None;
     }
+    NonNull::new(value).map(|value| unsafe { CFRetained::from_raw(value) })
 }
 
-fn attribute(element: &Held, name: &CStr) -> Option<Held> {
-    let name = Held(unsafe { CFStringCreateWithCString(std::ptr::null(), name.as_ptr(), UTF8) });
-    let mut value = std::ptr::null();
-    let status = unsafe { AXUIElementCopyAttributeValue(element.0, name.0, &mut value) };
-    (status == 0 && !value.is_null()).then(|| Held(value))
-}
-
-fn text(element: &Held, name: &CStr) -> String {
-    let Some(value) = attribute(element, name) else {
-        return String::new();
-    };
-    let mut buffer = [0 as c_char; 128];
-    let size = buffer.len() as isize;
-    let copied = unsafe { CFStringGetCString(value.0, buffer.as_mut_ptr(), size, UTF8) };
-    if copied == 0 {
-        return String::new();
-    }
-    unsafe { CStr::from_ptr(buffer.as_ptr()) }
-        .to_string_lossy()
-        .into_owned()
+fn text(element: &CFType, name: &str) -> String {
+    attribute(element, name)
+        .and_then(|value| Some(value.downcast_ref::<CFString>()?.to_string()))
+        .unwrap_or_default()
 }
 
 fn kind(role: &str) -> Kind {
     match role {
-        "AXTextField" | "AXSearchField" | "AXComboBox" => Kind::Edit,
+        "AXTextField" | "AXSecureTextField" | "AXSearchField" | "AXComboBox" => Kind::Edit,
         "AXTextArea" | "AXWebArea" => Kind::Document,
-        "AXButton" | "AXCheckBox" | "AXRadioButton" | "AXPopUpButton" => Kind::Button,
-        "AXList" | "AXMenu" | "AXMenuItem" | "AXOutline" | "AXRow" | "AXTable" | "AXTabGroup" => {
-            Kind::List
+        "AXButton" | "AXCheckBox" | "AXRadioButton" | "AXPopUpButton" | "AXMenuButton" => {
+            Kind::Button
         }
+        "AXList" | "AXMenu" | "AXMenuItem" | "AXMenuBarItem" | "AXOutline" | "AXRow" | "AXCell"
+        | "AXTable" | "AXTabGroup" => Kind::List,
         _ => Kind::Other,
     }
+}
+
+fn is_password(role: &str, subrole: &str) -> bool {
+    role == "AXSecureTextField" || subrole == "AXSecureTextField"
 }
 
 #[derive(Default)]
@@ -92,15 +70,60 @@ fn read_focused() -> Result<Focused> {
             "allow Fuyu under Privacy & Security, Accessibility",
         ));
     }
-    let system = Held(unsafe { AXUIElementCreateSystemWide() });
-    unsafe { AXUIElementSetMessagingTimeout(system.0, TIMEOUT_SECONDS) };
-    let element = attribute(&system, c"AXFocusedUIElement")
+    let system = NonNull::new(unsafe { AXUIElementCreateSystemWide() })
+        .map(|raw| unsafe { CFRetained::from_raw(raw) })
+        .ok_or_else(|| Error::failed("macOS did not expose the system accessibility element"))?;
+    unsafe { AXUIElementSetMessagingTimeout(&*system, TIMEOUT_SECONDS) };
+    let element = attribute(&system, "AXFocusedUIElement")
         .ok_or_else(|| Error::not_found("nothing has the focus"))?;
-    let mut process = 0i32;
-    unsafe { AXUIElementGetPid(element.0, &mut process) };
+    unsafe { AXUIElementSetMessagingTimeout(&*element, TIMEOUT_SECONDS) };
+    let mut process: c_int = 0;
+    let status = unsafe { AXUIElementGetPid(&*element, &mut process) };
+    let own = status == 0 && u32::try_from(process).ok() == Some(std::process::id());
+    let role = text(&element, "AXRole");
+    let subrole = text(&element, "AXSubrole");
     Ok(Focused {
-        kind: kind(&text(&element, c"AXRole")),
-        password: text(&element, c"AXSubrole") == "AXSecureTextField",
-        own: process as u32 == std::process::id(),
+        kind: kind(&role),
+        password: is_password(&role, &subrole),
+        own,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ax_roles_become_the_five_kinds_and_secure_fields_are_passwords() {
+        assert_eq!(kind("AXTextField"), Kind::Edit);
+        assert_eq!(kind("AXSecureTextField"), Kind::Edit);
+        assert_eq!(kind("AXSearchField"), Kind::Edit);
+        assert_eq!(kind("AXTextArea"), Kind::Document);
+        assert_eq!(kind("AXWebArea"), Kind::Document);
+        assert_eq!(kind("AXCheckBox"), Kind::Button);
+        assert_eq!(kind("AXMenuButton"), Kind::Button);
+        assert_eq!(kind("AXOutline"), Kind::List);
+        assert_eq!(kind("AXTabGroup"), Kind::List);
+        assert_eq!(kind("AXStaticText"), Kind::Other);
+        assert!(is_password("AXTextField", "AXSecureTextField"));
+        assert!(is_password("AXSecureTextField", ""));
+        assert!(!is_password("AXTextField", "AXSearchField"));
+    }
+
+    #[test]
+    #[ignore = "needs a live macOS desktop session and Accessibility permission"]
+    fn the_real_focus_can_be_asked_for() {
+        if let Err(error) = (System.open_reader())() {
+            assert!(
+                matches!(
+                    error.code,
+                    app_system_base::Code::NotFound
+                        | app_system_base::Code::OsPermission
+                        | app_system_base::Code::Failed
+                        | app_system_base::Code::Timeout
+                ),
+                "{error}"
+            );
+        }
+    }
 }

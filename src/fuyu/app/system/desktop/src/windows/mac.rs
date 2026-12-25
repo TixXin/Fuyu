@@ -1,11 +1,12 @@
-use std::{
-    collections::HashMap,
-    ffi::{c_char, c_int, c_void},
-    ptr::NonNull,
-};
+use std::{collections::HashMap, ffi::c_int, ptr::NonNull};
 
 use app_system_base::{Error, Result, subscription::Subscription};
 use fuyu_system_desktop::windows::{Bounds, Window};
+use objc2::{
+    msg_send,
+    rc::{Retained, autoreleasepool},
+    runtime::{AnyClass, AnyObject},
+};
 use objc2_core_foundation::{
     CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType,
 };
@@ -17,10 +18,11 @@ const ON_SCREEN_ONLY: u32 = 1;
 const WITHOUT_THE_DESKTOP: u32 = 1 << 4;
 const SMALLEST_SIDE: i32 = 8;
 const ANSWER_SECONDS: f32 = 0.3;
-const ACTIVATE_ALL: usize = 1 << 1;
 
 type Facts = CFDictionary<CFString, CFType>;
-type Id = *mut c_void;
+
+#[link(name = "AppKit", kind = "framework")]
+unsafe extern "C" {}
 
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
@@ -46,15 +48,6 @@ unsafe extern "C" {
     fn _AXUIElementGetWindow(element: *const CFType, window: *mut u32) -> c_int;
 }
 
-#[link(name = "objc")]
-unsafe extern "C" {
-    fn objc_getClass(name: *const c_char) -> Id;
-    fn sel_registerName(name: *const c_char) -> Id;
-    fn objc_msgSend();
-    fn objc_autoreleasePoolPush() -> *mut c_void;
-    fn objc_autoreleasePoolPop(pool: *mut c_void);
-}
-
 fn trusted() -> bool {
     unsafe { AXIsProcessTrusted() != 0 }
 }
@@ -70,6 +63,10 @@ impl Element {
             return None;
         }
         NonNull::new(value).map(|value| unsafe { CFRetained::from_raw(value) })
+    }
+
+    fn flag(&self, name: &str) -> Option<bool> {
+        Some(self.copy(name)?.downcast_ref::<CFBoolean>()?.as_bool())
     }
 
     fn text(&self, name: &str) -> Option<String> {
@@ -110,7 +107,11 @@ fn elements(pid: u32) -> Vec<Element> {
         return Vec::new();
     };
     let array: &CFArray<CFType> = unsafe { array.cast_unchecked() };
-    array.iter().map(Element).collect()
+    array
+        .iter()
+        .map(Element)
+        .filter(|window| window.text("AXRole").as_deref() == Some("AXWindow"))
+        .collect()
 }
 
 fn number(facts: &Facts, key: &str) -> Option<f64> {
@@ -166,6 +167,14 @@ fn on_screen() -> Vec<Window> {
     list.iter().filter_map(read).collect()
 }
 
+pub(crate) fn first_other_pid() -> Option<c_int> {
+    let own = std::process::id();
+    on_screen()
+        .into_iter()
+        .find(|window| window.pid != own)
+        .and_then(|window| c_int::try_from(window.pid).ok())
+}
+
 fn describe(windows: &mut [Window]) {
     let trusted = trusted();
     let mut titles: HashMap<u32, HashMap<u64, String>> = HashMap::new();
@@ -186,30 +195,21 @@ fn describe(windows: &mut [Window]) {
     }
 }
 
-fn activate(pid: u32) {
+fn activate(pid: u32) -> bool {
     let Ok(pid) = c_int::try_from(pid) else {
-        return;
+        return false;
     };
-    unsafe {
-        let pool = objc_autoreleasePoolPush();
-        let find: unsafe extern "C" fn(Id, Id, c_int) -> Id =
-            std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-        let act: unsafe extern "C" fn(Id, Id, usize) -> bool =
-            std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-        let app = find(
-            objc_getClass(c"NSRunningApplication".as_ptr()),
-            sel_registerName(c"runningApplicationWithProcessIdentifier:".as_ptr()),
-            pid,
-        );
-        if !app.is_null() {
-            act(
-                app,
-                sel_registerName(c"activateWithOptions:".as_ptr()),
-                ACTIVATE_ALL,
-            );
-        }
-        objc_autoreleasePoolPop(pool);
-    }
+    autoreleasepool(|_| {
+        let Some(cls) = AnyClass::get(c"NSRunningApplication") else {
+            return false;
+        };
+        let app: Option<Retained<AnyObject>> =
+            unsafe { msg_send![cls, runningApplicationWithProcessIdentifier: pid] };
+        let Some(app) = app else {
+            return false;
+        };
+        unsafe { msg_send![&*app, activateWithOptions: 0usize] }
+    })
 }
 
 #[derive(Default)]
@@ -231,6 +231,9 @@ impl Desk for System {
     }
 
     fn focus(&self, id: u64) -> Result<()> {
+        if id == 0 {
+            return Err(Error::gone("there is no such window on screen"));
+        }
         let window = on_screen()
             .into_iter()
             .find(|window| window.id == id)
@@ -241,15 +244,19 @@ impl Desk for System {
                 "macOS needs it to switch windows",
             ));
         }
-        let element = elements(window.pid)
+        let Some(one) = elements(window.pid)
             .into_iter()
-            .find(|one| one.number() == Some(id));
-        let raised = element.is_some_and(|one| {
-            one.set("AXMain", true);
-            one.raise()
-        });
-        activate(window.pid);
-        if raised {
+            .find(|one| one.number() == Some(id))
+        else {
+            return Err(Error::failed("macOS did not expose the window"));
+        };
+        if one.flag("AXMinimized") == Some(true) {
+            one.set("AXMinimized", false);
+        }
+        let main = one.set("AXMain", true);
+        let raised = one.raise();
+        let activated = activate(window.pid);
+        if main || raised || activated {
             Ok(())
         } else {
             Err(Error::failed("macOS did not bring the window forward"))
@@ -258,5 +265,35 @@ impl Desk for System {
 
     fn watch_flashes(&self, _: Told) -> Result<Subscription> {
         Err(Error::unsupported("the Dock does not tell about its icons"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use app_system_base::Code;
+
+    use super::*;
+
+    #[test]
+    fn flashing_watch_is_unsupported_on_macos() {
+        let error = System
+            .watch_flashes(Box::new(|_| {}))
+            .err()
+            .expect("unsupported on macOS");
+        assert_eq!(error.code, Code::Unsupported);
+    }
+
+    #[test]
+    fn focusing_window_zero_is_gone() {
+        let error = System.focus(0).unwrap_err();
+        assert_eq!(error.code, Code::Gone);
+    }
+
+    #[test]
+    #[ignore = "reads live macOS window list"]
+    fn windows_on_screen_can_be_listed() {
+        let windows = System.list().unwrap();
+        assert!(windows.iter().all(|w| !w.minimized && !w.maximized));
+        let _ = System.front();
     }
 }

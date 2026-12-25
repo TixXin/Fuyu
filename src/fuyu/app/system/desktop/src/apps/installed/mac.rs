@@ -8,7 +8,9 @@ use std::{
 use app_system_base::{Error, Result, path::to_slash, poll::Poller};
 use fuyu_system_desktop::apps::Source;
 use objc2::rc::autoreleasepool;
-use objc2_foundation::{NSFileManager, NSString, NSStringTransformToLatin};
+use objc2_foundation::{
+    NSFileManager, NSString, NSStringTransformStripDiacritics, NSStringTransformToLatin,
+};
 
 use super::{
     Found, Ring, Shelf, Target,
@@ -23,7 +25,8 @@ impl Shelf for System {
     fn found(&self) -> Result<Vec<Found>> {
         let bundles = roots()
             .into_iter()
-            .flat_map(|root| walk(&root, &BUNDLE, true));
+            .flat_map(|root| walk(&root, &BUNDLE, true))
+            .filter(|bundle| bundle.path.is_dir());
         Ok(bundles
             .map(|bundle| Found {
                 name: shown_name(&bundle.path).unwrap_or_else(|| bundle.stem.clone()),
@@ -38,16 +41,23 @@ impl Shelf for System {
     }
 
     fn order(&self, name: &str) -> Vec<u8> {
-        autoreleasepool(|_| {
-            let name = NSString::from_str(name);
-            let latin =
-                name.stringByApplyingTransform_reverse(unsafe { NSStringTransformToLatin }, false);
-            latin
-                .unwrap_or(name)
-                .to_string()
-                .to_lowercase()
-                .into_bytes()
-        })
+        if name.is_empty() {
+            return Vec::new();
+        }
+        let plain = autoreleasepool(|_| {
+            let text = NSString::from_str(name);
+            let latin = text
+                .stringByApplyingTransform_reverse(unsafe { NSStringTransformToLatin }, false)
+                .unwrap_or(text);
+            let stripped = latin
+                .stringByApplyingTransform_reverse(
+                    unsafe { NSStringTransformStripDiacritics },
+                    false,
+                )
+                .unwrap_or(latin);
+            stripped.to_string()
+        });
+        natural_key(&plain)
     }
 
     fn launch(&self, target: &Target) -> Result<()> {
@@ -62,9 +72,12 @@ impl Shelf for System {
         if done.status.success() {
             return Ok(());
         }
-        Err(Error::failed(
-            String::from_utf8_lossy(&done.stderr).trim().to_owned(),
-        ))
+        let message = String::from_utf8_lossy(&done.stderr).trim().to_owned();
+        Err(Error::failed(if message.is_empty() {
+            "macOS could not start the program".to_owned()
+        } else {
+            message
+        }))
     }
 
     fn watch(&self, ring: Ring) -> Box<dyn Any> {
@@ -80,6 +93,32 @@ impl Shelf for System {
     }
 }
 
+fn natural_key(text: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch.is_ascii_digit() {
+            let mut digits = String::from(ch);
+            while chars.peek().is_some_and(char::is_ascii_digit) {
+                if let Some(next) = chars.next() {
+                    digits.push(next);
+                }
+            }
+            let trimmed = digits.trim_start_matches('0');
+            let significant = if trimmed.is_empty() { "0" } else { trimmed };
+            out.push(b'0');
+            out.push(significant.len().min(usize::from(u8::MAX)) as u8);
+            out.extend_from_slice(significant.as_bytes());
+        } else {
+            for lower in ch.to_lowercase() {
+                let mut buf = [0u8; 4];
+                out.extend_from_slice(lower.encode_utf8(&mut buf).as_bytes());
+            }
+        }
+    }
+    out
+}
+
 fn roots() -> Vec<PathBuf> {
     let home = std::env::var_os("HOME").map(|home| Path::new(&home).join("Applications"));
     let shared = [
@@ -91,10 +130,12 @@ fn roots() -> Vec<PathBuf> {
 }
 
 fn bundles() -> Vec<PathBuf> {
-    let found = roots()
+    roots()
         .into_iter()
-        .flat_map(|root| walk(&root, &BUNDLE, true));
-    found.map(|bundle| bundle.path).collect()
+        .flat_map(|root| walk(&root, &BUNDLE, true))
+        .filter(|bundle| bundle.path.is_dir())
+        .map(|bundle| bundle.path)
+        .collect()
 }
 
 fn real_path(path: &Path) -> Option<String> {
@@ -102,14 +143,62 @@ fn real_path(path: &Path) -> Option<String> {
     Some(real.to_string_lossy().into_owned())
 }
 
-fn shown_name(path: &Path) -> Option<String> {
-    let path = NSString::from_str(path.to_str()?);
-    let name = autoreleasepool(|_| {
-        NSFileManager::defaultManager()
-            .displayNameAtPath(&path)
-            .to_string()
-    });
-    let cut = extension_of(&name, &BUNDLE).map_or(0, |extension| extension.len() + 1);
+fn strip_bundle_suffix(name: &str) -> Option<String> {
+    let cut = extension_of(name, &BUNDLE).map_or(0, |extension| extension.len() + 1);
     let name = name[..name.len() - cut].trim();
     (!name.is_empty()).then(|| name.to_owned())
+}
+
+fn shown_name(path: &Path) -> Option<String> {
+    let path = path.to_str()?;
+    let name = autoreleasepool(|_| {
+        NSFileManager::defaultManager()
+            .displayNameAtPath(&NSString::from_str(path))
+            .to_string()
+    });
+    strip_bundle_suffix(&name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_sort_without_case_diacritics_or_digit_width_surprises() {
+        let mut names = ["app 10", "Zed", "App 9", "app 2", "beta"];
+        names.sort_by_cached_key(|name| System.order(name));
+        assert_eq!(names, ["app 2", "App 9", "app 10", "beta", "Zed"]);
+        assert!(System.order("").is_empty());
+
+        let mut mixed = ["Zed", "计算器", "Alpha", "备忘录"];
+        mixed.sort_by_cached_key(|name| System.order(name));
+        assert_eq!(mixed, ["Alpha", "备忘录", "计算器", "Zed"]);
+    }
+
+    #[test]
+    fn bundle_suffix_is_removed_from_display_names() {
+        assert_eq!(strip_bundle_suffix("Safari.app").as_deref(), Some("Safari"));
+        assert_eq!(strip_bundle_suffix("Tool.APP").as_deref(), Some("Tool"));
+        assert_eq!(strip_bundle_suffix("计算器").as_deref(), Some("计算器"));
+        assert_eq!(strip_bundle_suffix("   "), None);
+    }
+
+    #[test]
+    fn store_targets_are_refused_on_macos() {
+        let error = System
+            .launch(&Target::App("Calc_1!App".into()))
+            .unwrap_err();
+        assert_eq!(error.code, app_system_base::Code::Invalid);
+    }
+
+    #[test]
+    #[ignore = "reads installed applications from this Mac"]
+    fn this_mac_can_list_applications() {
+        let found = System.found().unwrap();
+        assert!(
+            found
+                .iter()
+                .all(|one| !one.name.is_empty() && !one.path.is_empty())
+        );
+    }
 }

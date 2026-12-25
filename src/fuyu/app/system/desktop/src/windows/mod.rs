@@ -10,6 +10,8 @@ pub use win::System;
 mod mac;
 #[cfg(target_os = "macos")]
 pub use mac::System;
+#[cfg(target_os = "macos")]
+pub(crate) use mac::first_other_pid;
 
 use std::{
     sync::Arc,
