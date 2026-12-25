@@ -109,7 +109,7 @@ impl Island {
     fn where_it_is(&self) -> Room {
         if self.away.hidden {
             Room::Gone
-        } else if self.fullscreen.here && self.away.yielding.tuck {
+        } else if !self.is_open() && self.fullscreen.here && self.away.yielding.tuck {
             Room::Covered
         } else {
             Room::Open

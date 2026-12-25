@@ -54,6 +54,28 @@ fn sent(deeds: &[Deed]) -> Vec<String> {
     shown.collect()
 }
 
+fn fill(bench: &mut Bench<'_>, on: bool) {
+    bench.ask(|island, window, cx| {
+        island.fullscreen = Fullscreen {
+            somewhere: on,
+            here: on,
+        };
+        island.look_around(None, window, cx);
+    });
+    bench.wait(1_000);
+}
+
+fn careful(id: &str) -> Notice {
+    let mut careful = waiting(id);
+    careful.banner.buttons.push(Button {
+        action: "drop".to_owned(),
+        label: "drop".to_owned(),
+        danger: true,
+        ..Button::default()
+    });
+    careful
+}
+
 #[gpui::test]
 fn a_reminder_while_the_island_is_off_goes_out_and_comes_back_with_it(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
@@ -100,15 +122,8 @@ fn a_button_outside_the_island_is_the_same_as_the_one_on_it(cx: &mut TestAppCont
 fn pressing_its_words_opens_it_and_keeps_what_only_the_island_can_answer(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
     show(&mut bench, false);
-    let mut careful = waiting("2");
-    careful.banner.buttons.push(Button {
-        action: "drop".to_owned(),
-        label: "drop".to_owned(),
-        danger: true,
-        ..Button::default()
-    });
     put(&mut bench, waiting("1"));
-    put(&mut bench, careful);
+    put(&mut bench, careful("2"));
     bench.deeds();
     bench.ask(|island, window, cx| {
         island.toast_pressed("a", "2", Some("drop"), window, cx);
@@ -184,16 +199,6 @@ fn what_quiet_held_back_is_sent_when_it_ends(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn full_screen_sends_it_out_or_holds_it_as_the_user_chose(cx: &mut TestAppContext) {
-    let fill = |bench: &mut Bench<'_>, on: bool| {
-        bench.ask(|island, window, cx| {
-            island.fullscreen = Fullscreen {
-                somewhere: on,
-                here: on,
-            };
-            island.look_around(None, window, cx);
-        });
-        bench.wait(1_000);
-    };
     let mut settings = IslandSettings::default();
     settings.scenes.choose(When::Scenes);
     settings.scenes.quiet_in_fullscreen = false;
@@ -233,4 +238,34 @@ fn the_ones_over_the_limit_go_out_later_without_an_island(cx: &mut TestAppContex
     assert_eq!(out, 20);
     bench.wait(61_000);
     assert_eq!(sent(&bench.deeds()), ["1"]);
+}
+
+#[gpui::test]
+fn opening_it_over_a_full_screen_program_shows_what_waits(cx: &mut TestAppContext) {
+    let mut settings = IslandSettings::default();
+    settings.scenes.choose(When::Scenes);
+    settings.scenes.quiet_in_fullscreen = false;
+    let mut bench = bench_with(cx, settings);
+    fill(&mut bench, true);
+    put(&mut bench, careful("2"));
+    assert_eq!(sent(&bench.deeds()), ["2"]);
+    bench.ask(|island, window, cx| {
+        island.toast_pressed("a", "2", None, window, cx);
+        island.open_page_of("a", window, cx);
+    });
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Panel);
+    assert!(bench.shows("go 2"));
+    assert!(bench.deeds().contains(&taken_back("2")));
+    put(&mut bench, waiting("4"));
+    assert!(sent(&bench.deeds()).is_empty());
+
+    bench.ask(|island, window, cx| island.fold(window, cx));
+    bench.wait(1_000);
+    let deeds = bench.deeds();
+    let is_back = |deed: &Deed| matches!(deed, Deed::Toast(Errand::PutBack(one)) if one.id == "2");
+    assert_eq!(sent(&deeds), ["4"]);
+    assert_eq!(deeds.iter().filter(|deed| is_back(deed)).count(), 1);
+    put(&mut bench, waiting("3"));
+    assert_eq!(sent(&bench.deeds()), ["3"]);
 }
