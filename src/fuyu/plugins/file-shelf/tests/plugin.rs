@@ -18,6 +18,12 @@ use support::{START, World, drop_in, id_of, page, says, titles};
 
 const DAY: u64 = 24 * 60 * 60 * 1_000;
 
+#[test]
+fn the_page_says_it_takes_files_dragged_onto_the_island() {
+    let page = include_str!("../Cargo.toml").lines().find(|line| line.contains("island.page/v2")).unwrap();
+    assert!(page.contains("takes_files = true"), "{page}");
+}
+
 fn row_of(fake: &mut Fake<FileShelf>, name: &str) -> Row {
     let id = id_of(fake, name);
     fake.rows(&page(), LIST, 0, 300).into_iter().find(|row| row.id == id).unwrap()
