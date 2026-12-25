@@ -68,4 +68,16 @@ impl Opt {
     pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
         Self { id: id.into(), label: label.into(), ..Self::default() }
     }
+
+    /// 这一项前面的内置图标。
+    pub fn icon(mut self, name: impl Into<String>) -> Self {
+        self.icon = Some(crate::IconSource::Name(name.into()));
+        self
+    }
+
+    /// 这一项前面的图标。
+    pub fn icon_of(mut self, source: crate::IconSource) -> Self {
+        self.icon = Some(source);
+        self
+    }
 }

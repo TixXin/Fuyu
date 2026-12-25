@@ -105,8 +105,15 @@ impl Menu {
         self
     }
 
+    /// 按钮上的内置图标。
     pub fn icon(mut self, name: impl Into<String>) -> Self {
         self.icon = Some(IconSource::Name(name.into()));
+        self
+    }
+
+    /// 按钮上的图标。
+    pub fn icon_of(mut self, source: IconSource) -> Self {
+        self.icon = Some(source);
         self
     }
 
@@ -127,8 +134,15 @@ impl MenuItem {
         self
     }
 
+    /// 这一项前面的内置图标。
     pub fn icon(mut self, name: impl Into<String>) -> Self {
         self.icon = Some(IconSource::Name(name.into()));
+        self
+    }
+
+    /// 这一项前面的图标。
+    pub fn icon_of(mut self, source: IconSource) -> Self {
+        self.icon = Some(source);
         self
     }
 

@@ -122,9 +122,85 @@ impl<P: Plugin> Fake<P> {
         self.send_action(surface, found.listening, None, Some(row), Some(on.into()));
     }
 
+    /// 假装往多行框 `key` 里贴进或拖进了这几张图片（`blobs` 是先放进 `FakeBlob` 拿到的编号）。
+    /// 框不收图片或正被禁用会 panic；给的张数超过框的 `pictures` 时只取前面的。
+    pub fn paste_pictures(&mut self, surface: &Surface, key: &str, blobs: &[u64]) {
+        let tree = self.render(surface);
+        let mut hit = None;
+        walk(&tree, None, &mut |found| {
+            if let Found::Textarea(area, row) = found
+                && area.key == key
+            {
+                let (list, row) = row.map(|(list, row)| (list.to_owned(), row.to_owned())).unzip();
+                hit = Some((area.clone(), list, row));
+            }
+        });
+        let (area, list, row) = hit.unwrap_or_else(|| panic!("没有多行框 {key}"));
+        assert!(!area.disabled, "多行框 {key} 现在不能输入");
+        assert!(area.pictures > 0 && !area.on_pictures.is_empty(), "多行框 {key} 不收图片");
+        let taken = &blobs[..blobs.len().min(area.pictures as usize)];
+        if !taken.is_empty() {
+            self.act(surface, UserAct { action: area.on_pictures, list, row, value: Some(json!(taken)) });
+        }
+    }
+
     pub(super) fn send_action(&mut self, surface: &Surface, action: Action, list: Option<&str>, row: Option<&str>, value: Option<Value>) {
         if !action.is_empty() {
             self.act(surface, UserAct { action, list: list.map(str::to_owned), row: row.map(str::to_owned), value });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use fuyu_api::Surface;
+    use fuyu_view::{List, Node, column, row_item, textarea};
+    use serde::{Deserialize, Serialize};
+
+    use super::Fake;
+    use crate::{Cx, Env, Plugin};
+
+    #[derive(Default, Serialize, Deserialize)]
+    struct Boxed {
+        room: u32,
+        got: Vec<(Option<String>, Vec<u64>)>,
+    }
+
+    #[derive(Serialize, Deserialize)]
+    enum Act {
+        Kept,
+    }
+
+    impl Plugin for Boxed {
+        type Act = Act;
+
+        fn view(&self, _: &Surface, _: &Env) -> Node {
+            let top = textarea("note", "笔记").pictures(self.room).on_pictures(Act::Kept);
+            let inside = textarea("in-row", "行内").pictures(self.room).on_pictures(Act::Kept);
+            column([Node::from(top), List::of("rows", [row_item("r1", "第一行").extra(inside)]).into()]).into()
+        }
+
+        fn act(&mut self, Act::Kept: Act, cx: &mut Cx<Act>) {
+            let ids = cx.value::<Vec<u64>>().unwrap_or_default();
+            self.room = self.room.saturating_sub(ids.len() as u32);
+            self.got.push((cx.row().map(str::to_owned), ids));
+        }
+    }
+
+    #[test]
+    fn pasting_pictures_hands_over_up_to_the_room_left_and_keeps_the_row() {
+        let page = Surface::page("main");
+        let mut fake = Fake::<Boxed>::new().state(serde_json::json!({ "room": 3, "got": [] })).start();
+        fake.paste_pictures(&page, "note", &[7, 8]);
+        fake.paste_pictures(&page, "in-row", &[9, 10]);
+        assert_eq!(fake.plugin().got, [(None, vec![7, 8]), (Some("r1".to_owned()), vec![9])]);
+    }
+
+    #[test]
+    #[should_panic(expected = "不收图片")]
+    fn pasting_into_a_box_with_no_room_panics() {
+        let page = Surface::page("main");
+        let mut fake = Fake::<Boxed>::new().start();
+        fake.paste_pictures(&page, "note", &[1]);
     }
 }

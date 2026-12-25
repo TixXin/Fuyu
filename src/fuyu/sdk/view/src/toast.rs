@@ -58,8 +58,15 @@ impl Toast {
         self
     }
 
+    /// 一句话前面的内置图标。
     pub fn icon(mut self, name: impl Into<String>) -> Self {
         self.icon = Some(IconSource::Name(name.into()));
+        self
+    }
+
+    /// 一句话前面的图标。
+    pub fn icon_of(mut self, source: IconSource) -> Self {
+        self.icon = Some(source);
         self
     }
 }

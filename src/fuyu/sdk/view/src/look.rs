@@ -10,12 +10,20 @@ pub enum IconSource {
     /// 内置图标的名字，例如 `timer`。
     Name(String),
     Emoji(String),
-    /// 插件包里的 SVG，填包内路径。
+    /// 插件自己的图标或图片：没有前缀、以 `.svg` 结尾的是包里的 SVG，跟着文字颜色走；
+    /// 其余的（包里的 png/jpg/webp/gif/bmp、`data:<数据目录里的路径>`、`blob:<编号>`）当图片画，用它自己的颜色。
     Asset(String),
     /// 这种扩展名的文件在系统里的图标。
     FileType(String),
     /// 一个色块，用户自己挑的颜色才用，例如 `#4f8cff`。
     Swatch(String),
+}
+
+impl IconSource {
+    /// [`IconSource::Asset`] 的这个路径是不是包里的 SVG。不是就当图片画。
+    pub fn is_svg(path: &str) -> bool {
+        !path.contains(':') && path.to_ascii_lowercase().ends_with(".svg")
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -156,5 +164,31 @@ impl Empty {
     pub fn icon(mut self, name: impl Into<String>) -> Self {
         self.icon = name.into();
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::{Icon, IconSource, Opt, button, menu, menu_item, toast};
+
+    #[test]
+    fn picture_assets_keep_the_same_wire_shape_and_fit_every_icon_slot() {
+        let blob = IconSource::Asset("blob:7".into());
+        assert_eq!(serde_json::to_value(&blob).unwrap(), json!({ "asset": "blob:7" }));
+        let round: IconSource = serde_json::from_value(json!({ "asset": "data:thumbs/a.png" })).unwrap();
+        assert_eq!(round, IconSource::Asset("data:thumbs/a.png".into()));
+
+        for (path, svg) in [("assets/a.SVG", true), ("assets/a.png", false), ("blob:7", false), ("data:a.svg", false)] {
+            assert_eq!(IconSource::is_svg(path), svg, "{path}");
+        }
+
+        assert_eq!(Icon::of(blob.clone()).source, blob);
+        assert_eq!(button("放").icon_of(blob.clone()).icon, Some(blob.clone()));
+        assert_eq!(menu("更多", [menu_item("a", "甲").icon_of(blob.clone())]).icon_of(blob.clone()).icon, Some(blob.clone()));
+        assert_eq!(menu_item("a", "甲").icon_of(blob.clone()).icon, Some(blob.clone()));
+        assert_eq!(toast("1", "好了").icon_of(blob.clone()).icon, Some(blob.clone()));
+        assert_eq!(Opt::new("a", "甲").icon_of(blob.clone()).icon, Some(blob));
     }
 }

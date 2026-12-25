@@ -35,12 +35,19 @@ pub struct Textarea {
     /// `send` 不是 [`SendWhen::Enter`] 时也按回车交给 `submit`，Shift+回车换行。
     #[serde(default, skip_serializing_if = "is_default")]
     pub enter_submits: bool,
+    /// 现在还能收几张贴进来或拖进来的图片，0 是不收。
+    /// 图交给插件以后就归插件，框里不留；插件自己画（`image("blob:7", …)`）、自己存（`blob/v1` 的 `save`）、用完自己放掉。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub pictures: u32,
     /// 按停手或每次改动交字时用。
     #[serde(default, skip_serializing_if = "is_default")]
     pub on: Action,
     /// `send` 是 [`SendWhen::Enter`] 或开了 `enter_submits` 时按回车、其余时候按 Ctrl+回车交回的动作。
     #[serde(default, skip_serializing_if = "is_default")]
     pub submit: Action,
+    /// 贴进来或拖进来的图片存成 blob 以后交回的动作，`value` 是这次新存好的 blob 编号数组，例如 `[7, 8]`。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on_pictures: Action,
 }
 
 pub fn textarea(key: impl Into<String>, name: impl Into<String>) -> Textarea {
@@ -94,6 +101,13 @@ impl Textarea {
         self
     }
 
+    /// 现在还能收几张贴进来或拖进来的图片，0 是不收。
+    /// 图交给插件以后就归插件，框里不留；插件自己画（`image("blob:7", …)`）、自己存（`blob/v1` 的 `save`）、用完自己放掉。
+    pub fn pictures(mut self, pictures: u32) -> Self {
+        self.pictures = pictures;
+        self
+    }
+
     pub fn on<T: Serialize>(mut self, act: T) -> Self {
         self.on = Action::of(&act);
         self
@@ -102,5 +116,30 @@ impl Textarea {
     pub fn submit<T: Serialize>(mut self, act: T) -> Self {
         self.submit = Action::of(&act);
         self
+    }
+
+    /// 贴进来或拖进来的图片存成 blob 以后交回的动作，`value` 是这次新存好的 blob 编号数组，例如 `[7, 8]`。
+    /// 图交给插件以后就归插件，框里不留；插件自己画（`image("blob:7", …)`）、自己存（`blob/v1` 的 `save`）、用完自己放掉，下次在 [`Textarea::pictures`] 填还能收几张。
+    pub fn on_pictures<T: Serialize>(mut self, act: T) -> Self {
+        self.on_pictures = Action::of(&act);
+        self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_json_still_reads_and_defaults_stay_quiet() {
+        let plain: Textarea = serde_json::from_str(r#"{"key":"body","name":"笔记"}"#).expect("old json");
+        assert_eq!(plain.pictures, 0);
+        assert!(plain.on_pictures.is_empty());
+        let written = serde_json::to_string(&textarea("body", "笔记")).expect("serialized");
+        assert!(!written.contains("pictures") && !written.contains("on_pictures"), "{written}");
+
+        let taking = textarea("body", "笔记").pictures(4).on_pictures("kept");
+        let round: Textarea = serde_json::from_str(&serde_json::to_string(&taking).expect("json")).expect("back");
+        assert_eq!(round, taking);
     }
 }

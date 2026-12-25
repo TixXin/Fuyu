@@ -169,7 +169,7 @@ Badge::of(BadgeKind::Count(12))
 
 - `Clock` 有 `Countdown(到点时刻)`、`Elapsed(开始时刻)`、`Ago(时刻)`、`At { at, zone }`、`Now { zone }`、`Held(时长)`。都是毫秒。主程序自己走字，插件不用每秒醒。
 - 带链接、加粗混排用 `Text::rich([Span::new("看"), Span::new("这里").link("https://…")])`。
-- 图标名是 [Lucide](https://lucide.dev/icons/) 的名字。写错了不报错，只是画不出来。
+- 图标名是 [Lucide](https://lucide.dev/icons/) 的名字。写错了不报错，只是画不出来。要放自己的图或 `IconSource` 的其他来源，用 `Icon::of(IconSource::Asset("blob:7".into()))`，按钮、菜单项、提示条、选项上接 `.icon_of(…)`：`IconSource::Asset` 里没有前缀、以 `.svg` 结尾的是包里的 SVG，跟着文字颜色走；其余的（包里的 png/jpg/webp/gif/bmp、`"data:…"`、`"blob:7"`）当图片画，用它自己的颜色，动图只画第一帧。
 
 ### 整块没内容
 
@@ -188,8 +188,7 @@ image("assets/cover.png", "封面").width(80).ratio(1.0).radius(Radius::Pill).on
 image("assets/shot.jpg", "截图").contain().tallest(200)
 ```
 
-- 第一个参数是**插件包里**的路径，和 `IconSource::Asset` 一样；只认 png、jpg、webp、gif（会动）、svg、bmp，一张最多 16 MB。
-- 还认两种写法：`"data:thumbs/a.png"` 是插件自己数据目录里的文件；`"blob:7"` 是 `blob/v1` 里自己手上的 7 号（按内容认格式）。别的本机路径和网上的图放不了。
+- 第一个参数填**插件包里**的路径、`"data:thumbs/a.png"`（自己数据目录里的文件）或 `"blob:7"`（`blob/v1` 里自己手上的 7 号，按内容认格式），和 `IconSource::Asset` 一样；只认 png、jpg、webp、gif（在图片框里会动，在图标位只画第一帧）、svg、bmp，一张最多 25 MB。别的本机路径和网上的图放不了。
 - 第二个参数是读屏名字，必须填。
 - 不填 `.width` 就撑满给它的地方。**放在列表行里（`.lead`、`.trail`）要填宽**，不然没有地方可画。
 - 不填 `.ratio` 照图片本身的。默认铺满、多出来的裁掉；`.contain()` 整张放全。
@@ -360,6 +359,7 @@ textarea("say", "回复").send(SendWhen::Enter).lines(1, 6).history().submit(Act
 - `.on(…)` 按 `.send(…)` 交字，和单行框一样，打完立刻点按钮也是字先到。
 - `.submit(…)`：`SendWhen::Enter` 时按回车交（Shift+回车换行），其余时候按 Ctrl+回车交。
 - 又要实时的字又要回车提交（翻译框）：`.send(SendWhen::Every).enter_submits().on(…).submit(…)`。用默认的停手时机时，刚打完就回车只来 `submit`，字以它带来的为准，不会再补一次 `on`。
+- 收贴进来、拖进来的图片：`.pictures(还能收几张).on_pictures(Act::Kept)`。存成 blob 才交，`cx.value::<Vec<u64>>()` 是这次新存的编号，按贴的顺序；框里还没交的字先到。交了就归你，框里不留：自己画（`image("blob:7", …)`）、自己存（`blob/v1` 的 `save`，或当 `image/v1` 的 `Source::Blob`）、用完 `release`。只收真的 png、jpg、webp、gif、bmp，一张最多 25 MB，存不了的由主程序在框下说明。测试用 `fake.paste_pictures(&page, "note", &[7])`。
 - `.lines(最少, 最多)` 默认 2 到 8 行；`.history()`、`.autofocus()`、`.max_chars(…)`、`.disabled(…)`。
 - 现在还不能贴图片、拖图片进来。
 
@@ -1399,8 +1399,7 @@ fake.expire(&page, "delete-a");
 - 绑活数据（滑条的 `bind`、`Figure::Live`、`Amount::Live`、`Sound::Live`、`Playhead::Live`）。
 - 提醒的声音（`Notice` 的 `sound`、`repeat`）。
 - 页上单独的日期输入框（表单的 `Date` 和月历可以用）；把输入框标红。
-- 图片只能是包里的文件：数据目录里的、网上下的、`blob/v1` 里的都放不了；Markdown 里的图片画不出来。
-- 多行框里贴图片、拖图片。
+- 图片不能直接填网址；Markdown 里的图片画不出来。
 - 插件自己开关弹层（例如按住空格时弹一个预览）；整个岛共用的提示条（页面没开时也能冒）。
 - 右键点一块（不是列表行）弹菜单。
 - 设置页上改密码；要让用户给令牌，在页上放表单的 `Secret` 行，拿到后自己存。
