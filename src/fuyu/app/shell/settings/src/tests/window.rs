@@ -188,7 +188,7 @@ fn only_the_plugin_picked_by_name_shows_its_settings(cx: &mut TestAppContext) {
     press(cx, Role::Tab, "Installed");
     press(cx, Role::Button, "first: Its settings");
     assert!(has(cx, "sound") && !has(cx, "count"));
-    press(cx, Role::Tab, "Tray");
+    press(cx, Role::Tab, "Shortcuts");
     press(cx, Role::Tab, "Plugin settings");
     assert!(has(cx, "sound") && !has(cx, "count"));
 }
