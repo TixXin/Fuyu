@@ -419,7 +419,10 @@ impl Island {
 
     pub(crate) fn set_down(&mut self, cx: &mut Context<Self>) {
         self.put.press = None;
-        let (Some(hand), Some(layout)) = (self.put.hand.take(), self.put.layout()) else {
+        let Some(hand) = self.put.hand.take() else {
+            return;
+        };
+        let Some(layout) = self.put.layout() else {
             return;
         };
         let under = drag_snap(&self.put.stage, &layout.known, self.put.window);

@@ -495,3 +495,27 @@ fn following_the_pointer_to_another_screen_forgets_the_position(cx: &mut TestApp
     assert_eq!(desktop.middle_and_top(), (MIDDLE, 0.0));
     assert_eq!(desktop.told(), [None]);
 }
+
+#[gpui::test]
+fn moving_the_pointer_without_dragging_does_not_ask_for_the_screens(cx: &mut TestAppContext) {
+    let mut desktop = desktop(cx);
+    let asked = Rc::new(Cell::new(0));
+    let ground = Ground {
+        cursor: Rc::new(|| Some(Spot { x: 20, y: 900 })),
+        screens: Rc::new({
+            let asked = Rc::clone(&asked);
+            move || {
+                asked.set(asked.get() + 1);
+                vec![screen("one", 0, true)]
+            }
+        }),
+    };
+    let island = &mut desktop.bench;
+    island.ask(|island, _, cx| island.set_ground(ground, cx));
+    let before = asked.get();
+    for step in 0..5 {
+        island.move_to(point(px(20.0), px(500.0 + step as f32)));
+    }
+    assert!(before > 0);
+    assert_eq!(asked.get(), before);
+}
