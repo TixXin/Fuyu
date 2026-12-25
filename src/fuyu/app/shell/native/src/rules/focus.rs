@@ -33,6 +33,7 @@ impl Borrowed {
     }
 }
 
+#[cfg(any(windows, test))]
 pub(crate) fn may_get_it_back(exists: bool, visible: bool, minimized: bool) -> bool {
     exists && visible && !minimized
 }

@@ -65,10 +65,12 @@ pub(crate) fn prepare(toast: Toast) -> (String, PreparedToast) {
     (toast.id, PreparedToast { tag, title, body, buttons, silent: toast.silent })
 }
 
+#[cfg(any(windows, test))]
 fn allowed_xml_char(ch: char) -> bool {
     (!ch.is_control() || matches!(ch, '\t' | '\n' | '\r')) && ch != '\u{FFFE}' && ch != '\u{FFFF}'
 }
 
+#[cfg(any(windows, test))]
 pub(crate) fn escape_xml(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars().filter(|&ch| allowed_xml_char(ch)) {
@@ -135,6 +137,7 @@ pub(crate) fn decode_action_arg(arguments: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+#[cfg(any(windows, test))]
 pub(crate) fn toast_xml(toast: &PreparedToast) -> String {
     let body = if toast.body.is_empty() { String::new() } else { format!("<text>{}</text>", escape_xml(&toast.body)) };
     let actions = if toast.buttons.is_empty() {
