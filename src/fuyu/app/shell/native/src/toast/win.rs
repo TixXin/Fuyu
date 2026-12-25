@@ -15,7 +15,7 @@ use windows::{
 };
 
 use super::{
-    BackendEvent, EventSink, ToastBackend, ToastIdentity,
+    Answer, BackendEvent, EventSink, ToastBackend, ToastIdentity,
     text::{PreparedToast, decode_action_arg, toast_xml},
 };
 
@@ -155,10 +155,10 @@ impl WinBackend {
         Self { identity, emit, registered: false, kept: VecDeque::new(), _apartment: apartment }
     }
 
-    fn try_show(&mut self, toast: PreparedToast) -> windows::core::Result<bool> {
+    fn try_show(&mut self, toast: PreparedToast) -> windows::core::Result<Answer> {
         let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(&self.identity.id))?;
         if !allowed(notifier.Setting()) {
-            return Ok(false);
+            return Ok(Answer::Refused);
         }
         let xml = XmlDocument::new()?;
         xml.LoadXml(&HSTRING::from(toast_xml(&toast)))?;
@@ -194,20 +194,20 @@ impl WinBackend {
             self.kept.pop_front();
         }
         self.kept.push_back((toast.tag, notification));
-        Ok(true)
+        Ok(Answer::Shown)
     }
 }
 
 impl ToastBackend for WinBackend {
-    fn show(&mut self, toast: PreparedToast) -> bool {
+    fn show(&mut self, toast: PreparedToast) -> Answer {
         if !valid_aumid(&self.identity.id) {
-            return false;
+            return Answer::Refused;
         }
         if !self.registered {
             ensure_aumid_registered(&self.identity);
             self.registered = true;
         }
-        self.try_show(toast).unwrap_or(false)
+        self.try_show(toast).unwrap_or(Answer::Refused)
     }
 
     fn close(&mut self, tag: &str) {

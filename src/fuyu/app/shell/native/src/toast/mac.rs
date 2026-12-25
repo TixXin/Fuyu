@@ -21,7 +21,7 @@ use objc2_user_notifications::{
 };
 
 use super::{
-    BackendEvent, EventSink, ToastBackend, ToastButton, ToastIdentity,
+    Answer, BackendEvent, EventSink, ToastBackend, ToastButton, ToastIdentity,
     text::{PreparedToast, category_key, decode_action_arg, encode_action_arg},
 };
 
@@ -206,17 +206,17 @@ fn register_category(center: &UNUserNotificationCenter, known: &Mutex<HashSet<St
     Some(key)
 }
 
-fn went_out(answer: &mpsc::Receiver<bool>, patience: Duration) -> bool {
-    !matches!(answer.recv_timeout(patience), Ok(false))
+fn answer_within(answer: &mpsc::Receiver<Answer>, patience: Duration) -> Answer {
+    answer.recv_timeout(patience).unwrap_or(Answer::Waiting)
 }
 
-fn tell(answer: &mpsc::Sender<bool>, is_taken: bool, refused: impl FnOnce()) {
-    if answer.send(is_taken).is_err() && !is_taken {
-        refused();
+fn tell(answer: &mpsc::Sender<Answer>, said: Answer, late: impl FnOnce(Answer)) {
+    if answer.send(said).is_err() {
+        late(said);
     }
 }
 
-fn post(center: &UNUserNotificationCenter, shared: &Shared, toast: &PreparedToast) -> bool {
+fn post(center: &UNUserNotificationCenter, shared: &Shared, toast: &PreparedToast) -> Answer {
     let category = register_category(center, &shared.categories, &toast.buttons);
     let content = UNMutableNotificationContent::new();
     content.setTitle(&NSString::from_str(&toast.title));
@@ -231,10 +231,11 @@ fn post(center: &UNUserNotificationCenter, shared: &Shared, toast: &PreparedToas
     let (tx, rx) = mpsc::channel();
     let (tag, emit) = (toast.tag.clone(), Arc::clone(&shared.emit));
     let handler = RcBlock::new(move |error: *mut NSError| {
-        tell(&tx, error.is_null(), || emit(BackendEvent::Refused { tag: tag.clone() }));
+        let said = if error.is_null() { Answer::Shown } else { Answer::Refused };
+        tell(&tx, said, |said| said.event(tag.clone()).into_iter().for_each(|event| emit(event)));
     });
     center.addNotificationRequest_withCompletionHandler(&request, Some(&handler));
-    went_out(&rx, SEND_WAIT)
+    answer_within(&rx, SEND_WAIT)
 }
 
 fn take_back(center: &UNUserNotificationCenter, tag: &str) {
@@ -266,13 +267,13 @@ fn was_closed(pending: &Mutex<PendingAuth>) -> bool {
     }
 }
 
-fn send_waiting(shared: &Shared, send: impl Fn(&PreparedToast) -> bool, take_back: impl Fn(&str)) {
+fn send_waiting(shared: &Shared, send: impl Fn(&PreparedToast) -> Answer, take_back: impl Fn(&str)) {
     while let Some(toast) = next_waiting(&shared.pending) {
-        let is_out = send(&toast);
+        let answer = send(&toast);
         if was_closed(&shared.pending) {
             take_back(&toast.tag);
-        } else if !is_out {
-            (shared.emit)(BackendEvent::Refused { tag: toast.tag });
+        } else if let Some(event) = answer.event(toast.tag) {
+            (shared.emit)(event);
         }
     }
 }
@@ -284,13 +285,43 @@ fn answered(shared: &Arc<Shared>, granted: bool) {
             let center = if granted { current_center() } else { None };
             send_waiting(
                 &theirs,
-                |toast| center.as_ref().is_some_and(|center| post(center, &theirs, toast)),
+                |toast| center.as_ref().map_or(Answer::Refused, |center| post(center, &theirs, toast)),
                 |tag| center.iter().for_each(|center| take_back(center, tag)),
             );
         });
     };
     if thread::Builder::new().name("toasts-waiting".to_owned()).spawn(work).is_err() {
-        send_waiting(shared, |_| false, |_| {});
+        send_waiting(shared, |_| Answer::Refused, |_| {});
+    }
+}
+
+fn deliver(
+    shared: &Shared,
+    toast: PreparedToast,
+    status: impl FnOnce() -> Option<UNAuthorizationStatus>,
+    ask: impl FnOnce(),
+    send: impl FnOnce(&PreparedToast) -> Answer,
+) -> Answer {
+    let mut pending = lock(&shared.pending);
+    if let PendingAuth::Asking(Waiting { queue, .. }) = &mut *pending {
+        queue.retain(|item| item.tag != toast.tag);
+        let evicted = if queue.len() >= MAX_WAITING { queue.pop_front() } else { None };
+        queue.push_back(toast);
+        drop(pending);
+        if let Some(dropped) = evicted {
+            (shared.emit)(BackendEvent::Refused { tag: dropped.tag });
+        }
+        return Answer::Waiting;
+    }
+    drop(pending);
+    match status() {
+        Some(UNAuthorizationStatus::Authorized | UNAuthorizationStatus::Provisional | UNAuthorizationStatus::Ephemeral) => send(&toast),
+        Some(UNAuthorizationStatus::NotDetermined) => {
+            *lock(&shared.pending) = PendingAuth::Asking(Waiting { queue: VecDeque::from([toast]), going: None });
+            ask();
+            Answer::Waiting
+        }
+        _ => Answer::Refused,
     }
 }
 
@@ -315,8 +346,7 @@ impl MacBackend {
         self.delegate = Some(delegate);
     }
 
-    fn ask_authorization(&self, center: &UNUserNotificationCenter, first: PreparedToast) {
-        *lock(&self.shared.pending) = PendingAuth::Asking(Waiting { queue: VecDeque::from([first]), going: None });
+    fn ask_authorization(&self, center: &UNUserNotificationCenter) {
         let shared = Arc::clone(&self.shared);
         let handler = RcBlock::new(move |granted: Bool, _error: *mut NSError| answered(&shared, granted.as_bool()));
         center.requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound, &handler);
@@ -324,35 +354,13 @@ impl MacBackend {
 }
 
 impl ToastBackend for MacBackend {
-    fn show(&mut self, toast: PreparedToast) -> bool {
+    fn show(&mut self, toast: PreparedToast) -> Answer {
         autoreleasepool(|_| {
             let Some(center) = current_center() else {
-                return false;
+                return Answer::Refused;
             };
             self.ensure_delegate(&center);
-            {
-                let mut pending = lock(&self.shared.pending);
-                if let PendingAuth::Asking(Waiting { queue, .. }) = &mut *pending {
-                    queue.retain(|item| item.tag != toast.tag);
-                    let evicted = if queue.len() >= MAX_WAITING { queue.pop_front() } else { None };
-                    queue.push_back(toast);
-                    drop(pending);
-                    if let Some(dropped) = evicted {
-                        (self.shared.emit)(BackendEvent::Refused { tag: dropped.tag });
-                    }
-                    return true;
-                }
-            }
-            match authorization_status(&center) {
-                Some(UNAuthorizationStatus::Authorized | UNAuthorizationStatus::Provisional | UNAuthorizationStatus::Ephemeral) => {
-                    post(&center, &self.shared, &toast)
-                }
-                Some(UNAuthorizationStatus::NotDetermined) => {
-                    self.ask_authorization(&center, toast);
-                    true
-                }
-                _ => false,
-            }
+            deliver(&self.shared, toast, || authorization_status(&center), || self.ask_authorization(&center), |toast| post(&center, &self.shared, toast))
         })
     }
 
@@ -399,19 +407,23 @@ mod tests {
         PreparedToast { tag: tag.to_owned(), title: tag.to_owned(), body: String::new(), buttons: Vec::new(), silent: true }
     }
 
-    fn waiting(tags: &[&str]) -> (Arc<Shared>, mpsc::Receiver<String>) {
-        let (tx, refused) = mpsc::channel();
+    fn waiting(tags: &[&str]) -> (Arc<Shared>, mpsc::Receiver<BackendEvent>) {
+        let (tx, told) = mpsc::channel();
         let tx = Mutex::new(tx);
         let shared = Shared {
             pending: Mutex::new(PendingAuth::Asking(Waiting { queue: tags.iter().map(|tag| toast(tag)).collect(), going: None })),
             categories: Mutex::new(HashSet::new()),
-            emit: Arc::new(move |event| {
-                if let BackendEvent::Refused { tag } = event {
-                    lock(&tx).send(tag).unwrap();
-                }
-            }),
+            emit: Arc::new(move |event| lock(&tx).send(event).unwrap()),
         };
-        (Arc::new(shared), refused)
+        (Arc::new(shared), told)
+    }
+
+    fn shown(tag: &str) -> BackendEvent {
+        BackendEvent::Shown { tag: tag.to_owned() }
+    }
+
+    fn refused(tag: &str) -> BackendEvent {
+        BackendEvent::Refused { tag: tag.to_owned() }
     }
 
     fn asking(shared: &Shared, work: impl FnOnce(&mut Waiting)) {
@@ -424,40 +436,40 @@ mod tests {
     #[test]
     fn what_is_closed_while_it_goes_out_is_taken_back_and_not_told() {
         for close in [|waiting: &mut Waiting| waiting.close("one"), Waiting::clear] {
-            for is_out in [true, false] {
-                let (shared, refused) = waiting(&["one"]);
+            for answer in [Answer::Shown, Answer::Refused] {
+                let (shared, told) = waiting(&["one"]);
                 let back = RefCell::new(Vec::new());
                 let send = |_: &PreparedToast| {
                     asking(&shared, close);
-                    is_out
+                    answer
                 };
                 send_waiting(&shared, send, |tag| back.borrow_mut().push(tag.to_owned()));
                 assert_eq!(back.into_inner(), ["one"]);
-                assert!(refused.try_iter().next().is_none());
+                assert!(told.try_iter().next().is_none());
                 assert!(matches!(&*lock(&shared.pending), PendingAuth::Idle));
             }
         }
     }
 
     #[test]
-    fn a_slow_system_is_not_a_refusal_and_a_late_refusal_is_still_told() {
+    fn a_slow_system_has_neither_shown_nor_refused_it_and_what_it_says_late_is_still_told() {
         let brief = Duration::from_millis(20);
-        for (is_taken, late) in [(true, 0), (false, 1)] {
+        for said in [Answer::Shown, Answer::Refused] {
             let (tx, rx) = mpsc::channel();
-            assert!(went_out(&rx, brief));
+            assert_eq!(answer_within(&rx, brief), Answer::Waiting);
             drop(rx);
-            let refused = std::cell::Cell::new(0);
-            tell(&tx, is_taken, || refused.set(refused.get() + 1));
-            assert_eq!(refused.get(), late);
+            let late = RefCell::new(Vec::new());
+            tell(&tx, said, |said| late.borrow_mut().push(said));
+            assert_eq!(late.into_inner(), [said]);
             let (tx, rx) = mpsc::channel();
-            tell(&tx, is_taken, || panic!("told twice"));
-            assert_eq!(went_out(&rx, brief), is_taken);
+            tell(&tx, said, |_| panic!("told twice"));
+            assert_eq!(answer_within(&rx, brief), said);
         }
     }
 
     #[test]
     fn what_waited_for_the_answer_goes_out_in_order_with_what_came_meanwhile() {
-        let (shared, refused) = waiting(&["one", "two", "three"]);
+        let (shared, told) = waiting(&["one", "two", "three"]);
         let sent = RefCell::new(Vec::new());
         let send = |toast: &PreparedToast| {
             sent.borrow_mut().push(toast.tag.clone());
@@ -467,22 +479,42 @@ mod tests {
                     waiting.queue.push_back(self::toast("late"));
                 });
             }
-            toast.tag != "three"
+            if toast.tag == "three" { Answer::Refused } else { Answer::Shown }
         };
         send_waiting(&shared, send, |tag| panic!("{tag} was taken back"));
         assert_eq!(sent.into_inner(), ["one", "three", "late"]);
-        assert_eq!(refused.try_iter().collect::<Vec<_>>(), ["three"]);
+        assert_eq!(told.try_iter().collect::<Vec<_>>(), [shown("one"), refused("three"), shown("late")]);
         assert!(matches!(&*lock(&shared.pending), PendingAuth::Idle));
     }
 
     #[test]
+    fn only_what_was_handed_over_can_be_shown_and_what_needs_the_question_waits() {
+        let (shared, told) = waiting(&[]);
+        let never = |_: &PreparedToast| panic!("sent without permission");
+        let ask = || asking(&shared, |waiting| assert_eq!(waiting.queue, [toast("one")]));
+        for status in [None, Some(UNAuthorizationStatus::Denied)] {
+            *lock(&shared.pending) = PendingAuth::Idle;
+            assert_eq!(deliver(&shared, toast("no"), || status, || panic!("asked"), never), Answer::Refused);
+        }
+        assert_eq!(deliver(&shared, toast("one"), || Some(UNAuthorizationStatus::NotDetermined), ask, never), Answer::Waiting);
+        for at in 1..=MAX_WAITING {
+            assert_eq!(deliver(&shared, toast(&at.to_string()), || panic!("looked"), || panic!("asked twice"), never), Answer::Waiting);
+        }
+        assert_eq!(told.try_iter().collect::<Vec<_>>(), [refused("one")]);
+        *lock(&shared.pending) = PendingAuth::Idle;
+        for answer in [Answer::Shown, Answer::Waiting, Answer::Refused] {
+            assert_eq!(deliver(&shared, toast("two"), || Some(UNAuthorizationStatus::Authorized), || panic!("asked"), |_| answer), answer);
+        }
+    }
+
+    #[test]
     fn the_answer_is_never_worked_on_in_the_callback_and_a_no_hands_everything_back() {
-        let (shared, refused) = waiting(&["one", "two"]);
+        let (shared, told) = waiting(&["one", "two"]);
         let held = lock(&shared.pending);
         answered(&shared, false);
-        assert!(refused.recv_timeout(Duration::from_millis(100)).is_err());
+        assert!(told.recv_timeout(Duration::from_millis(100)).is_err());
         drop(held);
-        let back: Vec<String> = (0..2).map(|_| refused.recv_timeout(Duration::from_secs(5)).unwrap()).collect();
-        assert_eq!(back, ["one", "two"]);
+        let back: Vec<_> = (0..2).map(|_| told.recv_timeout(Duration::from_secs(5)).unwrap()).collect();
+        assert_eq!(back, [refused("one"), refused("two")]);
     }
 }

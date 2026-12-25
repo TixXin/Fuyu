@@ -59,6 +59,7 @@ fn the_rest_is_one_notification_that_brings_the_island_out() {
         let shown = sent.0.lock().unwrap()[0].clone();
         assert_eq!((shown.title.as_str(), shown.body.as_str(), shown.buttons.len()), (title, "a · b", 0));
         assert_eq!(heard(ToastTold::Pressed { id: shown.id, action: None }), Some(Slip::More));
+        assert_eq!(heard(ToastTold::Shown { id: MORE.to_owned() }), None);
         assert_eq!(heard(ToastTold::Refused { id: MORE.to_owned() }), None);
         slips.send(Errand::CloseMore);
         assert_eq!(*sent.1.lock().unwrap(), [MORE]);
@@ -74,10 +75,19 @@ fn a_press_finds_its_way_back_whatever_the_name_is() {
     assert_eq!((shown.buttons[0].action.as_str(), shown.buttons[0].label.as_str()), ("press done", "Done"));
     let pressed = heard(ToastTold::Pressed { id: shown.id.clone(), action: Some("press done".into()) });
     assert_eq!(pressed, Some(Slip::Pressed { plugin: FUYU.into(), id: id.clone(), action: Some("press done".into()) }));
+    assert_eq!(heard(ToastTold::Shown { id: shown.id.clone() }), Some(Slip::Shown { plugin: FUYU.into(), id: id.clone() }));
     assert_eq!(heard(ToastTold::Refused { id: shown.id.clone() }), Some(Slip::Refused { plugin: FUYU.into(), id: id.clone() }));
     assert_eq!(heard(ToastTold::Refused { id: "something else".into() }), None);
     slips.send(Errand::Close { plugin: FUYU.into(), id });
     assert_eq!(*sent.1.lock().unwrap(), [shown.id]);
+}
+
+#[test]
+fn a_click_on_words_nobody_has_seen_answers_nothing() {
+    let pressed = |action: Option<&str>| Slip::Pressed { plugin: "@a/tea".into(), id: "1".into(), action: action.map(Into::into) };
+    assert_eq!(sorted(pressed(None), |plugin, id| (plugin, id) == ("@a/tea", "1")), Slip::Unread { plugin: "@a/tea".into(), id: "1".into() });
+    assert_eq!(sorted(pressed(None), |_, _| false), pressed(None));
+    assert_eq!(sorted(pressed(Some("go")), |_, _| true), pressed(Some("go")));
 }
 
 #[test]

@@ -370,6 +370,15 @@ impl Desk {
         self.outlet.errands(&self.banners, now)
     }
 
+    pub fn toast_shown(&mut self, plugin: &str, id: &str) {
+        self.outlet.shown(plugin, id);
+    }
+
+    pub fn toast_unseen(&self, plugin: &str, id: &str) -> bool {
+        let banner = self.banners.banner(plugin, id);
+        banner.is_some_and(|banner| banner.travels() && !self.outlet.was_seen(banner))
+    }
+
     pub fn toast_refused(&mut self, plugin: &str, id: &str) {
         self.outlet.refused(plugin, id);
     }

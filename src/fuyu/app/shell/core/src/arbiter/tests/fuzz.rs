@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{alarm, banner, message, question, request};
 use crate::arbiter::{
     attention::Cause,
-    banner::{AWAY_NON_STAYING_MAX, Banner, Button, Room, Told},
+    banner::{AWAY_NON_STAYING_MAX, Banner, Button, Closed, Room, Told},
     desk::{Desk, Reply, Wishes},
     lane::Lane,
     outlet::Errand,
@@ -43,6 +43,26 @@ impl Fingerprint {
     }
 }
 
+fn only_seen_ones_expired(
+    told: &[Told],
+    confirmed: &BTreeMap<(String, String), Fingerprint>,
+) -> usize {
+    let expired = told.iter().filter_map(|told| match told {
+        Told::Closed(banner, Closed::Expired) => Some(banner),
+        _ => None,
+    });
+    expired
+        .inspect(|banner| {
+            let key = (banner.plugin.clone(), banner.id.clone());
+            assert_eq!(
+                confirmed.get(&key),
+                Some(&Fingerprint::of(banner)),
+                "{key:?} was closed as seen"
+            );
+        })
+        .count()
+}
+
 #[test]
 fn random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones() {
     let plugins = ["alpha", "beta", "gamma"];
@@ -63,6 +83,8 @@ fn random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones
     let mut os_more: Option<(usize, Vec<String>)> = None;
     let mut shown_stamps: BTreeMap<(String, String), Fingerprint> = BTreeMap::new();
     let mut touched_away: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut confirmed: BTreeMap<(String, String), Fingerprint> = BTreeMap::new();
+    let mut seen_enough = 0;
 
     let note_closed = |told: &[Told],
                        staying: &mut BTreeSet<(String, String)>,
@@ -172,6 +194,9 @@ fn random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones
                 _ => Room::Gone,
             };
             let told = desk.set_room(next_room, now);
+            if next_room == Room::Open {
+                seen_enough += only_seen_ones_expired(&told, &confirmed);
+            }
             note_closed(
                 &told,
                 &mut staying_reminders,
@@ -181,6 +206,9 @@ fn random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones
         } else if choice < 84 {
             let quiet = rng.pick(2) == 0;
             let told = desk.set_quiet(quiet, now);
+            if desk.room() == Room::Open {
+                seen_enough += only_seen_ones_expired(&told, &confirmed);
+            }
             note_closed(
                 &told,
                 &mut staying_reminders,
@@ -192,6 +220,7 @@ fn random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones
                 os_hanging.remove(&(plugin.clone(), id.clone()));
                 touched_away.insert((plugin.clone(), id.clone()));
                 desk.toast_refused(&plugin, &id);
+                confirmed.remove(&(plugin, id));
             }
         } else {
             if let Some(due) = desk.due_at()
@@ -208,6 +237,8 @@ fn random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones
             );
         }
 
+        confirmed.retain(|(plugin, id), _| desk.banners().position(plugin, id).is_some());
+
         if rng.pick(5) != 0 {
             let errands = desk.errands(now);
             for errand in errands {
@@ -222,7 +253,12 @@ fn random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones
                             Some(&fp),
                             "duplicate toast at step {step} for {key:?}"
                         );
-                        shown_stamps.insert(key.clone(), fp);
+                        shown_stamps.insert(key.clone(), fp.clone());
+                        confirmed.remove(&key);
+                        if step % 3 != 0 {
+                            desk.toast_shown(&key.0, &key.1);
+                            confirmed.insert(key.clone(), fp);
+                        }
                         touched_away.insert(key.clone());
                         os_hanging.insert(key);
                     }
@@ -285,4 +321,5 @@ fn random_steps_never_drop_staying_reminders_repeat_toasts_or_close_unshown_ones
             }
         }
     }
+    assert!(seen_enough > 20, "{seen_enough}");
 }

@@ -296,19 +296,27 @@ impl Front {
     }
 
     fn slip(&self, slip: Slip, cx: &mut AsyncApp) {
-        match slip {
+        match toasts::sorted(slip, |plugin, id| self.is_unseen(plugin, id, cx)) {
+            Slip::Unread { plugin, id } => self.open_for(plugin, &id, cx),
             Slip::Pressed { plugin, id, action } => drop(self.island.update(cx, |island, window, cx| island.toast_pressed(&plugin, &id, action.as_deref(), window, cx))),
+            Slip::Shown { plugin, id } => drop(self.island.update(cx, |island, _, _| island.toast_shown(&plugin, &id))),
             Slip::Refused { plugin, id } => {
                 self.slips.refused();
                 drop(self.island.update(cx, |island, _, _| island.toast_refused(&plugin, &id)));
             }
             Slip::More => self.step(IslandStep::Show { focused: true }, cx),
-            Slip::Opened { plugin, id } => {
-                self.step(IslandStep::Show { focused: false }, cx);
-                let owner = toasts::owner(&plugin, &id).unwrap_or(plugin);
-                drop(self.island.update(cx, |island, window, cx| island.open_page_of(&owner, window, cx)));
-            }
+            Slip::Opened { plugin, id } => self.open_for(plugin, &id, cx),
         }
+    }
+
+    fn is_unseen(&self, plugin: &str, id: &str, cx: &mut AsyncApp) -> bool {
+        self.island.update(cx, |island, _, _| island.desk().toast_unseen(plugin, id)).unwrap_or(false)
+    }
+
+    fn open_for(&self, plugin: String, id: &str, cx: &mut AsyncApp) {
+        self.step(IslandStep::Show { focused: false }, cx);
+        let owner = toasts::owner(&plugin, id).unwrap_or(plugin);
+        drop(self.island.update(cx, |island, window, cx| island.open_page_of(&owner, window, cx)));
     }
 
     fn look_again(&self, cx: &mut AsyncApp) {

@@ -30,9 +30,11 @@ const PATIENCE: Duration = Duration::from_millis(250);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Slip {
     Pressed { plugin: String, id: String, action: Option<String> },
+    Shown { plugin: String, id: String },
     Refused { plugin: String, id: String },
     More,
     Opened { plugin: String, id: String },
+    Unread { plugin: String, id: String },
 }
 
 pub trait Post: Send + Sync {
@@ -99,7 +101,15 @@ pub fn heard(told: ToastTold) -> Option<Slip> {
     match told {
         ToastTold::Pressed { id, .. } if id == MORE => Some(Slip::More),
         ToastTold::Pressed { id, action } => unpacked(&id).map(|(plugin, id)| Slip::Pressed { plugin, id, action }),
+        ToastTold::Shown { id } => unpacked(&id).map(|(plugin, id)| Slip::Shown { plugin, id }),
         ToastTold::Refused { id } => unpacked(&id).map(|(plugin, id)| Slip::Refused { plugin, id }),
+    }
+}
+
+pub fn sorted(slip: Slip, is_unseen: impl FnOnce(&str, &str) -> bool) -> Slip {
+    match slip {
+        Slip::Pressed { plugin, id, action: None } if is_unseen(&plugin, &id) => Slip::Unread { plugin, id },
+        slip => slip,
     }
 }
 

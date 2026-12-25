@@ -595,6 +595,10 @@ impl Island {
         }
     }
 
+    pub fn toast_shown(&mut self, plugin: &str, id: &str) {
+        self.desk.toast_shown(plugin, id);
+    }
+
     pub fn toast_refused(&mut self, plugin: &str, id: &str) {
         self.desk.toast_refused(plugin, id);
     }

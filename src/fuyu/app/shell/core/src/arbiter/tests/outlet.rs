@@ -271,6 +271,8 @@ fn returning_to_open_retracts_toasts_keeps_staying_ones_and_expires_only_deliver
     desk.banner(message("chat", "msg_sent"), 1.0);
     desk.banner(alarm("timer", "ring_sent"), 2.0);
     assert_eq!(desk.errands(2.0).len(), 3);
+    desk.toast_shown("chat", "msg_sent");
+    desk.toast_shown("timer", "ring_sent");
 
     desk.set_quiet(true, 10.0);
     desk.banner(message("chat", "msg_held"), 11.0);
@@ -507,6 +509,8 @@ fn four_alarms_away() -> Desk {
             },
         ]
     );
+    desk.toast_shown("timer", "r3");
+    desk.toast_shown("timer", "r4");
     desk
 }
 
@@ -544,6 +548,7 @@ fn new_words_that_never_went_out_were_not_read() {
         desk.set_room(Room::Gone, 0.0);
         desk.banner(message("chat", "m"), 0.0);
         assert_eq!(desk.errands(1.0), [Errand::Show(message("chat", "m"))]);
+        desk.toast_shown("chat", "m");
 
         desk.set_quiet(true, 2.0);
         let again = Banner {
@@ -555,4 +560,60 @@ fn new_words_that_never_went_out_were_not_read() {
         assert!(desk.set_room(Room::Open, 4.0).is_empty());
         assert_eq!(said(&desk.set_quiet(false, 5.0)), [expected]);
     }
+}
+
+#[test]
+fn what_the_system_never_said_it_showed_is_shown_on_the_island() {
+    let mut desk = desk();
+    desk.set_room(Room::Gone, 0.0);
+    desk.banner(alarm("timer", "r"), 0.0);
+    assert_eq!(desk.errands(1.0), [Errand::Show(alarm("timer", "r"))]);
+    assert_eq!(said(&desk.set_room(Room::Open, 2.0)), ["shown r"]);
+}
+
+#[test]
+fn a_word_from_the_system_that_comes_after_the_notification_was_taken_back_proves_nothing() {
+    let mut desk = desk();
+    desk.set_room(Room::Gone, 0.0);
+    desk.banner(alarm("timer", "r1"), 0.0);
+    desk.banner(alarm("timer", "r2"), 0.0);
+    assert_eq!(desk.errands(1.0).len(), 2);
+    assert_eq!(said(&desk.set_room(Room::Open, 2.0)), ["shown r1"]);
+    assert_eq!(desk.errands(2.0).len(), 2);
+    desk.toast_shown("timer", "r2");
+    desk.set_quiet(true, 3.0);
+    assert_eq!(said(&desk.set_quiet(false, 4.0)), ["shown r1"]);
+    assert!(desk.banners().position("timer", "r2").is_some());
+}
+
+#[test]
+fn only_the_words_the_system_showed_count_as_seen() {
+    let mut desk = desk();
+    desk.set_room(Room::Gone, 0.0);
+    desk.banner(message("chat", "m"), 0.0);
+    assert!(desk.toast_unseen("chat", "m"));
+    desk.errands(1.0);
+    assert!(desk.toast_unseen("chat", "m"));
+    desk.toast_shown("chat", "m");
+    assert!(!desk.toast_unseen("chat", "m"));
+
+    let renamed = Banner {
+        body: "new".to_owned(),
+        ..message("chat", "m")
+    };
+    desk.banner(renamed.clone(), 2.0);
+    assert!(desk.toast_unseen("chat", "m"));
+    assert_eq!(desk.errands(3.0), [Errand::Show(renamed)]);
+    assert!(desk.toast_unseen("chat", "m"));
+    desk.toast_shown("chat", "m");
+    assert!(!desk.toast_unseen("chat", "m"));
+    desk.toast_refused("chat", "m");
+    assert!(desk.toast_unseen("chat", "m"));
+    desk.toast_shown("chat", "m");
+    assert!(desk.toast_unseen("chat", "m"));
+    assert!(!desk.toast_unseen("chat", "nobody"));
+
+    let mut away = four_alarms_away();
+    away.toast_shown("timer", "r1");
+    assert!(away.toast_unseen("timer", "r1"));
 }

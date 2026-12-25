@@ -1,7 +1,7 @@
 use std::{
     sync::{
         Arc, Condvar, Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicUsize, Ordering},
         mpsc,
     },
     thread,
@@ -9,7 +9,7 @@ use std::{
 };
 
 use super::{
-    BackendEvent, BackendFactory, EventSink, Toast, ToastBackend, ToastButton, ToastIdentity, ToastTold, Toasts, lock,
+    Answer, BackendEvent, BackendFactory, EventSink, Toast, ToastBackend, ToastButton, ToastIdentity, ToastTold, Toasts, lock,
     text::{
         CATEGORY_PREFIX, MAX_BODY, MAX_BUTTON_LABEL, MAX_BUTTONS, MAX_TAGS, MAX_TITLE, PreparedToast, TAG_PREFIX, TagTable, category_key,
         decode_action_arg, encode_action_arg, escape_xml, prepare, tag_of, toast_xml, truncate_chars,
@@ -172,7 +172,7 @@ struct FakeRecord {
     closed: Mutex<Vec<String>>,
     cleared: AtomicUsize,
     sink: Mutex<Option<EventSink>>,
-    refuse_next: AtomicBool,
+    answer_next: Mutex<Option<Answer>>,
     show_notify: (Mutex<usize>, Condvar),
     close_notify: (Mutex<usize>, Condvar),
     clear_notify: (Mutex<usize>, Condvar),
@@ -212,7 +212,7 @@ struct FakeBackend {
 }
 
 impl ToastBackend for FakeBackend {
-    fn show(&mut self, toast: PreparedToast) -> bool {
+    fn show(&mut self, toast: PreparedToast) -> Answer {
         if let Some((entered, gate)) = lock(&self.record.block_show).clone() {
             let _ = entered.send(());
             let (released, cvar) = &*gate;
@@ -220,11 +220,11 @@ impl ToastBackend for FakeBackend {
             let _ = cvar.wait_timeout_while(guard, Duration::from_secs(5), |done| !*done);
         }
         lock(&self.record.shown).push(toast);
-        let refused = self.record.refuse_next.swap(false, Ordering::SeqCst);
+        let answer = lock(&self.record.answer_next).take();
         let (count, cvar) = &self.record.show_notify;
         *lock(count) += 1;
         cvar.notify_all();
-        !refused
+        answer.unwrap_or(Answer::Shown)
     }
 
     fn close(&mut self, tag: &str) {
@@ -295,6 +295,9 @@ fn show_runs_on_toasts_thread_replaces_same_id_and_maps_clicks() {
     assert_eq!(shown[1].title, "第二次顶替");
     let tag = shown[1].tag.clone();
     drop(shown);
+    for _ in 0..2 {
+        assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), ToastTold::Shown { id: long_id.clone() });
+    }
 
     record.emit(BackendEvent::Pressed { tag: tag.clone(), action: None });
     record.emit(BackendEvent::Pressed { tag: tag.clone(), action: decode_action_arg(&encode_action_arg(action)) });
@@ -318,7 +321,7 @@ fn refused_sync_and_async_do_not_leave_entries_in_table() {
     let (tx, rx) = mpsc::channel();
     let toasts = Toasts::open_with(sample_identity(), Arc::new(move |event| { let _ = tx.send(event); }), fake_factory(Arc::clone(&record)));
 
-    record.refuse_next.store(true, Ordering::SeqCst);
+    *lock(&record.answer_next) = Some(Answer::Refused);
     toasts.show(sample_toast("sync-refused", "标题", "正文"));
     assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), ToastTold::Refused { id: "sync-refused".to_owned() });
     assert_eq!(toasts.table_len(), 0);
@@ -327,6 +330,7 @@ fn refused_sync_and_async_do_not_leave_entries_in_table() {
     toasts.show(sample_toast("async-refused", "标题", "正文"));
     record.wait_shown(2);
     assert_eq!(toasts.lookup_tag(&tag_of("async-refused")).as_deref(), Some("async-refused"));
+    assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), ToastTold::Shown { id: "async-refused".to_owned() });
     record.emit(BackendEvent::Refused { tag: tag_of("async-refused") });
     assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), ToastTold::Refused { id: "async-refused".to_owned() });
     assert_eq!(toasts.table_len(), 0);
@@ -339,6 +343,29 @@ fn refused_sync_and_async_do_not_leave_entries_in_table() {
 }
 
 #[test]
+fn what_waits_is_told_when_it_is_up_and_never_after_it_was_taken_back() {
+    let record = Arc::new(FakeRecord::default());
+    let (tx, rx) = mpsc::channel();
+    let toasts = Toasts::open_with(sample_identity(), Arc::new(move |event| { let _ = tx.send(event); }), fake_factory(Arc::clone(&record)));
+    let up = |id: &str| BackendEvent::Shown { tag: tag_of(id) };
+
+    for (count, id) in [(1, "late"), (2, "taken back")] {
+        *lock(&record.answer_next) = Some(Answer::Waiting);
+        toasts.show(sample_toast(id, "标题", ""));
+        record.wait_shown(count);
+    }
+    assert!(rx.recv_timeout(Duration::from_millis(50)).is_err());
+    assert_eq!(toasts.table_len(), 2);
+    record.emit(up("late"));
+    assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), ToastTold::Shown { id: "late".to_owned() });
+    toasts.close("taken back");
+    record.wait_closed(1);
+    record.emit(up("taken back"));
+    assert!(rx.recv_timeout(Duration::from_millis(50)).is_err());
+    toasts.finish(Duration::from_secs(1));
+}
+
+#[test]
 fn close_and_clear_drop_known_ids_so_late_clicks_are_ignored() {
     let record = Arc::new(FakeRecord::default());
     let (tx, rx) = mpsc::channel();
@@ -347,6 +374,9 @@ fn close_and_clear_drop_known_ids_so_late_clicks_are_ignored() {
     toasts.show(sample_toast("first", "一", ""));
     toasts.show(sample_toast("second", "二", ""));
     record.wait_shown(2);
+    for id in ["first", "second"] {
+        assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), ToastTold::Shown { id: id.to_owned() });
+    }
     toasts.close("first");
     record.wait_closed(1);
     assert_eq!(toasts.lookup_tag(&tag_of("first")), None);

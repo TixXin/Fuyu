@@ -36,7 +36,8 @@ impl Stamp {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Sent {
-    Delivered(Stamp),
+    Handed(Stamp),
+    Shown(Stamp),
     Folded(Stamp),
     Refused,
 }
@@ -57,7 +58,7 @@ impl Outlet {
     pub(crate) fn was_seen(&self, banner: &Banner) -> bool {
         matches!(
             self.sent.get(&key(banner)),
-            Some(Sent::Delivered(stamp)) if *stamp == Stamp::of(banner)
+            Some(Sent::Shown(stamp)) if *stamp == Stamp::of(banner)
         )
     }
 
@@ -81,8 +82,18 @@ impl Outlet {
     pub(crate) fn refused(&mut self, plugin: &str, id: &str) {
         let key = (plugin.to_owned(), id.to_owned());
         self.hanging.retain(|held| *held != key);
-        if let Some(sent @ Sent::Delivered(_)) = self.sent.get_mut(&key) {
+        if let Some(sent @ (Sent::Handed(_) | Sent::Shown(_))) = self.sent.get_mut(&key) {
             *sent = Sent::Refused;
+        }
+    }
+
+    pub(crate) fn shown(&mut self, plugin: &str, id: &str) {
+        let key = (plugin.to_owned(), id.to_owned());
+        if self.hanging.contains(&key)
+            && let Some(sent) = self.sent.get_mut(&key)
+            && let Sent::Handed(stamp) = sent
+        {
+            *sent = Sent::Shown(stamp.clone());
         }
     }
 
@@ -135,7 +146,7 @@ impl Outlet {
                 times.push(now);
             }
             self.sent
-                .insert(key(banner), Sent::Delivered(Stamp::of(banner)));
+                .insert(key(banner), Sent::Handed(Stamp::of(banner)));
             pending.push((*banner).clone());
         }
 
@@ -185,7 +196,9 @@ impl Outlet {
     fn needs_send(&self, banner: &Banner) -> bool {
         match self.sent.get(&key(banner)) {
             None => true,
-            Some(Sent::Delivered(prev) | Sent::Folded(prev)) => *prev != Stamp::of(banner),
+            Some(Sent::Handed(prev) | Sent::Shown(prev) | Sent::Folded(prev)) => {
+                *prev != Stamp::of(banner)
+            }
             Some(Sent::Refused) => false,
         }
     }

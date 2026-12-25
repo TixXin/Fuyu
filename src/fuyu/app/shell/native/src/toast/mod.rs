@@ -53,17 +53,37 @@ pub struct ToastButton {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ToastTold {
     Pressed { id: String, action: Option<String> },
+    Shown { id: String },
     Refused { id: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum BackendEvent {
     Pressed { tag: String, action: Option<String> },
+    Shown { tag: String },
     Refused { tag: String },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Answer {
+    Shown,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Waiting,
+    Refused,
+}
+
+impl Answer {
+    pub(crate) fn event(self, tag: String) -> Option<BackendEvent> {
+        match self {
+            Self::Shown => Some(BackendEvent::Shown { tag }),
+            Self::Waiting => None,
+            Self::Refused => Some(BackendEvent::Refused { tag }),
+        }
+    }
+}
+
 pub(crate) trait ToastBackend {
-    fn show(&mut self, toast: PreparedToast) -> bool;
+    fn show(&mut self, toast: PreparedToast) -> Answer;
     fn close(&mut self, tag: &str);
     fn clear(&mut self);
 }
@@ -145,21 +165,27 @@ fn run_worker(
 ) {
     let _done = DoneGuard(done);
     let table_for_events = Arc::clone(&table);
-    let told_for_events = Arc::clone(&told);
     let emit: EventSink = Arc::new(move |event| match event {
         BackendEvent::Pressed { tag, action } => {
             let id = lock(&table_for_events).lookup(&tag);
             if let Some(id) = id {
-                told_for_events(ToastTold::Pressed { id, action });
+                told(ToastTold::Pressed { id, action });
+            }
+        }
+        BackendEvent::Shown { tag } => {
+            let id = lock(&table_for_events).lookup(&tag);
+            if let Some(id) = id {
+                told(ToastTold::Shown { id });
             }
         }
         BackendEvent::Refused { tag } => {
             let id = lock(&table_for_events).forget(&tag);
             if let Some(id) = id {
-                told_for_events(ToastTold::Refused { id });
+                told(ToastTold::Refused { id });
             }
         }
     });
+    let hear = Arc::clone(&emit);
     let mut backend = factory(identity, emit);
     backend.clear();
     while let Ok(command) = rx.recv() {
@@ -168,11 +194,8 @@ fn run_worker(
                 let (id, prepared) = prepare(toast);
                 let tag = prepared.tag.clone();
                 lock(&table).remember(&tag, &id);
-                if !backend.show(prepared) {
-                    let removed = lock(&table).forget(&tag);
-                    if removed.is_some() {
-                        told(ToastTold::Refused { id });
-                    }
+                if let Some(event) = backend.show(prepared).event(tag) {
+                    hear(event);
                 }
             }
             Command::Close(id) => {
