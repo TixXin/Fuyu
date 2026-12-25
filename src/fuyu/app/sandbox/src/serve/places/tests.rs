@@ -178,3 +178,23 @@ fn a_full_path_starts_with_disk() {
     assert_eq!(resolve(data, "../b"), Err(OUTSIDE));
     assert_eq!(resolve(data, "//server/share"), Err(INVAL));
 }
+
+#[test]
+fn a_folder_of_someone_else_keeps_the_names_its_system_allows() {
+    let base = Path::new("theirs");
+    for name in ["con", "notes.", "what?", "a\\b", "say \"hi\""] {
+        assert_eq!(as_named(base, name), Ok(base.join(name)), "{name}");
+        assert_eq!(
+            below(base, name, false).is_ok(),
+            !cfg!(windows) || name == "a\\b",
+            "{name}"
+        );
+    }
+    assert_eq!(as_named(base, "a/../b/."), Ok(base.join("b")));
+    for path in ["..", "a/../.."] {
+        assert_eq!(as_named(base, path), Err(OUTSIDE), "{path}");
+        assert_eq!(below(base, path, false), Err(OUTSIDE), "{path}");
+    }
+    assert_eq!(as_named(base, "a\0b"), Err(INVAL));
+    assert_eq!(below(base, "con", true), Err(INVAL));
+}

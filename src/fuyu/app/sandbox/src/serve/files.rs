@@ -14,7 +14,7 @@ use super::{
     fence::{Fence, Wish},
     machine::State,
     os,
-    places::{ACCES, inside, resolve},
+    places::{ACCES, below, resolve},
     wasi::{BADF, Handle, INVAL, Keep, MODULE, OK, View, Wasi, during, with},
 };
 
@@ -66,7 +66,9 @@ pub fn at_offset<T>(
 fn place(wasi: &mut Wasi, dir: u32, path: &str, wish: Wish) -> Result<PathBuf, u32> {
     let place = match wasi.handles.get(&dir) {
         Some(Handle::Root) => resolve(wasi.fence.data(), path)?,
-        Some(Handle::Dir(folder)) => inside(&folder.path, path)?,
+        Some(Handle::Dir(folder)) => {
+            below(&folder.path, path, wasi.fence.is_own(&folder.path))?
+        },
         Some(_) => return Err(NOTDIR),
         None => return Err(BADF),
     };
@@ -551,14 +553,14 @@ fn link_handles(linker: &mut Linker<State>) -> Result<(), LinkerError> {
         MODULE,
         "fd_sync",
         |mut caller: Caller<'_, State>, fd: u32| {
-            on_file(&mut caller, "fd_sync", fd, |file| file.sync_all())
+            on_file(&mut caller, "fd_sync", fd, app_kernel::reach_disk)
         },
     )?;
     linker.func_wrap(
         MODULE,
         "fd_datasync",
         |mut caller: Caller<'_, State>, fd: u32| {
-            on_file(&mut caller, "fd_datasync", fd, |file| file.sync_data())
+            on_file(&mut caller, "fd_datasync", fd, app_kernel::reach_disk)
         },
     )?;
     linker.func_wrap(

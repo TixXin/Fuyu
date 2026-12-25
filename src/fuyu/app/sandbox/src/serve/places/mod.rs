@@ -85,6 +85,31 @@ pub fn inside(base: &Path, path: &str) -> Result<PathBuf, u32> {
     Ok(place)
 }
 
+pub fn below(base: &Path, path: &str, own: bool) -> Result<PathBuf, u32> {
+    if own || cfg!(windows) {
+        inside(base, path)
+    } else {
+        as_named(base, path)
+    }
+}
+
+fn as_named(base: &Path, path: &str) -> Result<PathBuf, u32> {
+    let mut parts = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop().ok_or(OUTSIDE)?;
+            }
+            _ if part.contains('\0') => return Err(INVAL),
+            _ => parts.push(part),
+        }
+    }
+    let mut place = base.to_path_buf();
+    place.extend(parts);
+    Ok(place)
+}
+
 #[cfg(windows)]
 pub fn resolve(data: &Path, path: &str) -> Result<PathBuf, u32> {
     if let Some(rest) = path.strip_prefix(r"\\?\") {
@@ -107,17 +132,7 @@ pub fn resolve(data: &Path, path: &str) -> Result<PathBuf, u32> {
     let Some(rest) = path.strip_prefix("disk:/") else {
         return inside(data, path);
     };
-    let mut place = PathBuf::from("/");
-    for part in rest.split('/') {
-        match part {
-            "" | "." => {}
-            ".." if !place.pop() => return Err(OUTSIDE),
-            ".." => {}
-            _ if part.contains('\0') => return Err(INVAL),
-            _ => place.push(part),
-        }
-    }
-    Ok(place)
+    as_named(Path::new("/"), rest)
 }
 
 #[cfg(test)]
