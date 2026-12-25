@@ -44,9 +44,9 @@ fn save(picture: BgraImage, file: &Path) -> Done<()> {
     let mut bytes = picture.into_bytes();
     for pixel in bytes.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
-        let clear = 255 - u32::from(pixel[3]);
+        let solid = u32::from(pixel[3]);
         for (part, under) in pixel.iter_mut().zip([110_u32, 140, 170]) {
-            *part = (u32::from(*part) + under * clear / 255).min(255) as u8;
+            *part = ((u32::from(*part) * solid + under * (255 - solid)) / 255) as u8;
         }
         pixel[3] = 255;
     }

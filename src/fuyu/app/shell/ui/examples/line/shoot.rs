@@ -7,6 +7,7 @@ use app_shell_core::{
         lane::Lane,
     },
     bar::{lanes::Side, room::WidthMode},
+    open::dim::SeeThrough,
     place::Notch,
     settings::{BarTextAlign, IslandSettings},
 };
@@ -70,6 +71,13 @@ const STATES: &[(&str, Set)] = &[
     ("no-words", |island, _, _, cx| {
         set(island, cx, |settings| settings.shows_text = false)
     }),
+    ("dot", |island, _, _, cx| island.set_trail(Vec::new(), cx)),
+    ("ground", |island, _, window, cx| {
+        clear(island, (0.5, 1.0), window, cx)
+    }),
+    ("whole", |island, _, window, cx| {
+        clear(island, (1.0, 0.35), window, cx)
+    }),
     ("words-left", |island, fake, _, cx| wide(island, fake, BarTextAlign::Left, cx)),
     ("words-center", |island, fake, _, cx| {
         wide(island, fake, BarTextAlign::Center, cx)
@@ -84,6 +92,20 @@ fn set(island: &mut Island, cx: &mut Context<Island>, change: impl FnOnce(&mut I
     let mut settings = IslandSettings::default();
     change(&mut settings);
     island.set_settings(settings, cx);
+}
+
+fn clear(
+    island: &mut Island,
+    (ground, whole): (f64, f64),
+    window: &mut Window,
+    cx: &mut Context<Island>,
+) {
+    let look = SeeThrough {
+        ground,
+        island: whole,
+        idle: None,
+    };
+    island.set_see_through(look, window, cx);
 }
 
 fn wide(island: &mut Island, fake: &Rc<Fake>, align: BarTextAlign, cx: &mut Context<Island>) {
@@ -143,9 +165,9 @@ fn save(picture: gpui::BgraImage, notch: Option<Notch>, file: &Path) -> Done<()>
     let mut bytes = picture.into_bytes();
     for pixel in bytes.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
-        let clear = 255 - u32::from(pixel[3]);
+        let solid = u32::from(pixel[3]);
         for (part, under) in pixel.iter_mut().zip([110_u32, 140, 170]) {
-            *part = (u32::from(*part) + under * clear / 255).min(255) as u8;
+            *part = ((u32::from(*part) * solid + under * (255 - solid)) / 255) as u8;
         }
         pixel[3] = 255;
     }
