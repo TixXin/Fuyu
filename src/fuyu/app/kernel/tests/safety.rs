@@ -149,3 +149,66 @@ async fn a_search_answered_in_safe_mode_starts_nothing_until_the_next_usual_star
     world.up("@a/one").await;
     world.up("@a/two").await;
 }
+
+#[tokio::test(start_paused = true)]
+async fn official_plugins_can_roll_back_from_release_to_prerelease() {
+    let world = World::new();
+    world.fakes.script("quiet", quiet);
+    for ver in ["1.0.0-beta.1", "1.0.0"] {
+        let folder = world.package("@fuyu/beta", ver, "quiet", "");
+        world
+            .kernel
+            .install(folder, true, app_kernel::Patience::User)
+            .await
+            .unwrap();
+        world.up("@fuyu/beta").await;
+    }
+    let world = world.again_with(Which::OfficialBefore).await;
+    world.up("@fuyu/beta").await;
+    let ver = world
+        .kernel
+        .plugins()
+        .into_iter()
+        .find(|plugin| &*plugin.id == "@fuyu/beta")
+        .unwrap()
+        .version;
+    assert_eq!(ver, "1.0.0-beta.1");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_plugin_installed_again_while_plugins_are_paused_runs() {
+    let world = World::new();
+    world.fakes.script("echo", echo);
+    world.fakes.script("spare", || {
+        fake::plain(&["spare/v1"], |message, out| {
+            if let fuyu_api::Inbound::Call { id, .. } = message {
+                out.done(*id, json!("spare"));
+            }
+            Ok(())
+        })
+    });
+    let echo_provides = "provides = [\"echo/v1\"]";
+    world.install("@a/one", "echo", echo_provides).await;
+    world.install("@b/two", "echo", echo_provides).await;
+    world.kernel.choose("echo/v1", "@a/one").unwrap();
+    world.kernel.uninstall("@a/one", true).await.unwrap();
+    assert_eq!(
+        world.kernel.holder("echo/v1"),
+        Holder::Vacant {
+            was: "@a/one".into()
+        }
+    );
+
+    world
+        .install("@b/spare", "spare", "provides = [\"spare/v1\"]")
+        .await;
+    let world = world.again_with(Which::Nothing).await;
+    world.kernel.uninstall("@b/spare", false).await.unwrap();
+    world
+        .install("@b/spare", "spare", "provides = [\"spare/v1\"]")
+        .await;
+    assert_eq!(
+        world.call("spare/v1", "x", json!(1)).await.unwrap(),
+        "spare"
+    );
+}

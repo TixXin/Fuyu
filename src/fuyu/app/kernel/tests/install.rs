@@ -565,3 +565,73 @@ async fn a_new_version_keeps_its_banners_and_does_not_ring_twice() {
     world.kernel.turn_off("@a/count", Why::User).await.unwrap();
     assert!(placed(&world).is_empty());
 }
+
+#[tokio::test(start_paused = true)]
+async fn every_declared_page_must_draw_before_an_update_is_accepted() {
+    let world = world(fake::quick()).await;
+    world.fakes.script("half-drawn", || {
+        Box::new(|message, out| {
+            match message {
+                Inbound::Start(start) => out.done(start.id, json!({ "serves": ["count/v1"] })),
+                Inbound::Render { id, surface, .. } if surface.id == "p1" => {
+                    out.done(*id, json!("ok"));
+                }
+                _ => {}
+            }
+            Ok(())
+        })
+    });
+    let two_pages = "provides = [\"count/v1\"]\npoints = [{ kind = \"island.page/v2\", id = \"p1\", title = { zh = \"一\", en = \"1\" } }, { kind = \"island.page/v2\", id = \"p2\", title = { zh = \"二\", en = \"2\" } }]";
+    let err = update(&world, "2.0.0", "half-drawn", two_pages)
+        .await
+        .unwrap_err();
+    assert!(err.contains("in time"), "{err}");
+    assert_eq!(version(&world), "1.0.0");
+    assert_eq!(add(&world).await, json!(["old", 2]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_cannot_be_written_down_or_read_leaves_everything_as_it_was() {
+    let world = world(fake::quick()).await;
+    let roster_path = world.inside("roster.json");
+    let saved_roster = fs::read(&roster_path).unwrap();
+    fs::remove_file(&roster_path).unwrap();
+    fs::create_dir(&roster_path).unwrap();
+    assert!(update(&world, "2.0.0", "new", COUNT).await.is_err());
+    fs::remove_dir(&roster_path).unwrap();
+    fs::write(&roster_path, &saved_roster).unwrap();
+    world.up("@a/count").await;
+    assert!(world.kernel.snapshots("@a/count").is_empty());
+    assert_eq!(add(&world).await, json!(["old", 2]));
+
+    world.fakes.script("quiet", quiet);
+    world.install("@a/off", "quiet", "").await;
+    world.kernel.turn_off("@a/off", Why::User).await.unwrap();
+    for file in files_below(&world.inside("packages/@a/off")) {
+        fs::write(file, "???").unwrap();
+    }
+    let world = world.again().await;
+    assert!(world.kernel.turn_on("@a/off").await.is_err());
+    let disk: serde_json::Value =
+        serde_json::from_slice(&fs::read(world.inside("roster.json")).unwrap()).unwrap();
+    assert_eq!(disk["plugins"]["@a/off"]["off"], json!("user"));
+
+    let nocode_v1 = world.package("@a/nocode", "1.0.0", "quiet", "");
+    fs::remove_file(nocode_v1.join("plugin.wasm")).unwrap();
+    world
+        .kernel
+        .install(nocode_v1, false, Patience::User)
+        .await
+        .unwrap();
+    assert_eq!(world.kernel.status("@a/nocode"), Some(Status::Idle));
+    world.fakes.script("dies", || Box::new(|_, _| crash()));
+    let nocode_v2 = world.package("@a/nocode", "2.0.0", "dies", "");
+    assert!(
+        world
+            .kernel
+            .install(nocode_v2, false, Patience::User)
+            .await
+            .is_err()
+    );
+    assert_eq!(world.kernel.status("@a/nocode"), Some(Status::Idle));
+}

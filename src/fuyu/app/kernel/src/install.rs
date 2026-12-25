@@ -21,6 +21,7 @@ use crate::{
     source::Source,
     system::forget_all,
     unit::{Msg, Status, Unit},
+    version::rank,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,11 +41,6 @@ pub struct Snapshot {
 }
 
 const GONE: &str = "Fuyu is closing";
-
-fn numbers(version: &str) -> Option<Vec<u64>> {
-    let core = version.split(['-', '+']).next()?;
-    core.split('.').map(|part| part.parse().ok()).collect()
-}
 
 fn described(error: impl std::fmt::Display) -> String {
     error.to_string()
@@ -240,6 +236,7 @@ impl Shared {
         let mut book = lock(&self.book);
         let written = book.roster.change(|roster| {
             roster.plugins.insert(id.to_string(), entry);
+            roster.paused.remove(&*id);
             roster.dismiss(&id);
             Self::joined(roster, &package);
         });
@@ -410,7 +407,13 @@ impl Shared {
         let old_state = self.saved_state(id);
         let status = self.status(id);
         let trying = matches!(status, Some(Status::Updating));
-        self.mark(id, Some(&before.name))?;
+        if let Err(error) = self.mark(id, Some(&before.name)) {
+            if trying {
+                self.back(id, old_state).await;
+            }
+            let _ = files::discard(&self.snapshots(id).join(&before.name), &self.trash());
+            return Err(format!("nothing was changed: {error}"));
+        }
         let tried = async {
             if let Some(name) = &target.restore {
                 self.restore(id, name).await?;
@@ -616,11 +619,11 @@ impl Shared {
             .get(&**id)
             .map(|entry| entry.version.clone());
         let recent = files::now_ms().saturating_sub(self.limits.suspect_for.as_millis() as u64);
-        let Some(now) = now.as_deref().and_then(numbers) else {
+        let Some(now) = now.as_deref().and_then(rank) else {
             return;
         };
         let before = self.list_snapshots(id).into_iter().find(|snapshot| {
-            snapshot.at >= recent && numbers(&snapshot.version).is_some_and(|older| older < now)
+            snapshot.at >= recent && rank(&snapshot.version).is_some_and(|older| older < now)
         });
         let Some(before) = before else { return };
         let went = self.go_back_to(id, &before.name).await;

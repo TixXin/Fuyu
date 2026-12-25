@@ -467,6 +467,7 @@ impl Kernel {
             if lock(&shared.book).hunting.now().is_some_and(hunted) {
                 return Err(format!("{id} is off while the bad plugin is searched"));
             }
+            shared.read_again(&id)?;
             let there = lock(&shared.book).roster.change(|roster| {
                 roster.paused.remove(&*id);
                 roster
@@ -478,7 +479,6 @@ impl Kernel {
             if !there.map_err(|error| error.to_string())? {
                 return Err(format!("{id} is not installed"));
             }
-            shared.read_again(&id)?;
             shared.wake(&id);
             Ok(())
         })

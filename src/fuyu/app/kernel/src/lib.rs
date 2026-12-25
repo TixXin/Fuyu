@@ -30,6 +30,7 @@ mod system;
 mod tapes;
 mod trail;
 mod unit;
+mod version;
 mod within;
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
