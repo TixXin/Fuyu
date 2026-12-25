@@ -421,6 +421,19 @@ fn a_question_outlives_a_restart_when_the_app_has_to_listen_elsewhere() {
 }
 
 #[test]
+fn a_second_start_that_fails_leaves_the_lock_of_the_first_alone() {
+    let home = Home::new();
+    let first = Listener::bind(&home.recorded()).unwrap();
+    let lock = lock_path(&first.sock);
+    fs::set_permissions(&lock, Permissions::from_mode(0o000)).unwrap();
+    let second = Listener::bind(&home.endpoint());
+    assert!(second.is_err() || second.is_ok_and(|second| second.sock != first.sock));
+    assert!(lock.exists() && first.sock.exists());
+    fs::set_permissions(&lock, Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(Listener::bind(&home.endpoint()).err().unwrap().kind(), io::ErrorKind::AddrInUse);
+}
+
+#[test]
 fn a_place_that_did_not_work_is_left_as_it_was() {
     let home = Home::new();
     let (folder, _) = home.place();
@@ -481,6 +494,69 @@ fn many_hooks_at_once_all_get_their_own_answer() {
         let (outcome, id) = one.join().unwrap();
         assert_eq!(outcome, Outcome::Answer(id.into_bytes()));
     }
+}
+
+const LOCK_UN: c_int = 0x08;
+
+unsafe extern "C" {
+    fn listen(socket: c_int, backlog: c_int) -> c_int;
+}
+
+#[test]
+fn more_hooks_than_fit_in_the_queue_all_get_their_own_answer() {
+    let home = Home::new();
+    let listener = Listener::bind(&home.recorded()).unwrap();
+    assert_eq!(unsafe { listen(listener.inner.as_raw_fd(), 4) }, 0);
+    let endpoint = home.endpoint();
+    let asked: Vec<_> = (0..40)
+        .map(|_| {
+            let client = Client::new(endpoint.clone());
+            thread::spawn(move || {
+                let request = approval();
+                (client.send(&request), request.id)
+            })
+        })
+        .collect();
+    thread::sleep(Duration::from_millis(200));
+    serve(listener, |stream, request| {
+        say(stream, &reply(&request.id, true, request.id.as_bytes()));
+        stream.wait_for_ack(SOON);
+    });
+    for one in asked {
+        let (outcome, id) = one.join().unwrap();
+        assert_eq!(outcome, Outcome::Answer(id.into_bytes()));
+    }
+}
+
+#[test]
+fn a_hook_that_looks_for_the_app_is_never_in_its_way() {
+    let home = Home::new();
+    let socket = home.home.join("s");
+    let until = Instant::now() + Duration::from_millis(400);
+    let looking: Vec<_> = (0..4)
+        .map(|_| {
+            let socket = socket.clone();
+            thread::spawn(move || {
+                while Instant::now() < until {
+                    listener_holds_lock(&socket);
+                }
+            })
+        })
+        .collect();
+    let lock = File::create(lock_path(&socket)).unwrap();
+    let (mut taken, mut refused) = (0, 0);
+    while Instant::now() < until {
+        if unsafe { flock(lock.as_raw_fd(), LOCK_EX | LOCK_NB) } == 0 {
+            taken += 1;
+            assert!(listener_holds_lock(&socket));
+            assert_eq!(unsafe { flock(lock.as_raw_fd(), LOCK_UN) }, 0);
+        } else {
+            refused += 1;
+        }
+    }
+    looking.into_iter().for_each(|one| one.join().unwrap());
+    assert!(taken > 0 && refused == 0, "{taken} taken, {refused} refused");
+    assert!(!listener_holds_lock(&socket));
 }
 
 #[test]

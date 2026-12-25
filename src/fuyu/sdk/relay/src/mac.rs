@@ -1,7 +1,7 @@
 #![allow(unsafe_code)]
 
 use std::ffi::{OsStr, c_char, c_int, c_short, c_uint, c_void};
-use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
+use std::fs::{self, DirBuilder, File, Metadata, OpenOptions, Permissions};
 use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
@@ -25,6 +25,9 @@ const MSG_DONTWAIT: c_int = 0x80;
 const POLLIN: c_short = 0x0001;
 const LOCK_EX: c_int = 0x02;
 const LOCK_NB: c_int = 0x04;
+const F_GETLK: c_int = 7;
+const F_RDLCK: c_short = 1;
+const F_UNLCK: c_short = 2;
 const O_NOFOLLOW: c_int = 0x0100;
 const CS_DARWIN_USER_TEMP_DIR: c_int = 65537;
 const CTL_KERN: c_int = 1;
@@ -46,6 +49,15 @@ struct PollFd {
     revents: c_short,
 }
 
+#[repr(C)]
+struct Flock {
+    start: i64,
+    length: i64,
+    pid: c_int,
+    kind: c_short,
+    whence: c_short,
+}
+
 struct About {
     parent: u32,
     started: u64,
@@ -60,6 +72,7 @@ unsafe extern "C" {
     fn recv(socket: c_int, buffer: *mut c_void, length: usize, flags: c_int) -> isize;
     fn poll(fds: *mut PollFd, nfds: c_uint, timeout: c_int) -> c_int;
     fn flock(fd: c_int, operation: c_int) -> c_int;
+    fn fcntl(fd: c_int, command: c_int, ...) -> c_int;
     fn confstr(name: c_int, buf: *mut c_char, len: usize) -> usize;
     fn sysctl(name: *mut c_int, count: c_uint, old: *mut c_void, old_size: *mut usize, new: *mut c_void, new_size: usize) -> c_int;
     fn proc_pidpath(pid: c_int, buffer: *mut c_void, buffersize: u32) -> c_int;
@@ -172,11 +185,12 @@ impl Write for Stream {
     }
 }
 
+type FileId = (u64, u64);
+
 pub(crate) struct Listener {
     inner: UnixListener,
     sock: PathBuf,
-    dev: u64,
-    ino: u64,
+    id: FileId,
     uid: u32,
     _lock: File,
 }
@@ -190,7 +204,6 @@ impl Listener {
         for (dir, sock) in socket_places(&real_home, uid) {
             match Self::bind_at(&dir, &sock, uid) {
                 Err(err) if err.kind() != io::ErrorKind::AddrInUse => {
-                    fs::remove_file(lock_path(&sock)).ok();
                     fs::remove_dir(&dir).ok();
                     refused.get_or_insert(err);
                 }
@@ -202,10 +215,15 @@ impl Listener {
 
     fn bind_at(dir: &Path, sock: &Path, uid: u32) -> io::Result<Listener> {
         prepare_private_dir(dir, uid)?;
-        let lock = acquire_lock(&lock_path(sock), uid)?;
-        let inner = bind_socket(sock, uid)?;
-        let meta = fs::symlink_metadata(sock)?;
-        Ok(Listener { inner, sock: sock.to_owned(), dev: meta.dev(), ino: meta.ino(), uid, _lock: lock })
+        let lock_file = lock_path(sock);
+        let lock = acquire_lock(&lock_file, uid)?;
+        let inner = bind_socket(sock, uid).inspect_err(|err| {
+            if err.kind() != io::ErrorKind::AddrInUse && holds(&lock, &lock_file) {
+                fs::remove_file(&lock_file).ok();
+            }
+        })?;
+        let id = file_id(&fs::symlink_metadata(sock)?);
+        Ok(Listener { inner, sock: sock.to_owned(), id, uid, _lock: lock })
     }
 
     pub fn accept(&mut self) -> io::Result<Stream> {
@@ -221,8 +239,7 @@ impl Drop for Listener {
     fn drop(&mut self) {
         if let Ok(meta) = fs::symlink_metadata(&self.sock)
             && meta.file_type().is_socket()
-            && meta.dev() == self.dev
-            && meta.ino() == self.ino
+            && file_id(&meta) == self.id
         {
             fs::remove_file(&self.sock).ok();
         }
@@ -251,11 +268,17 @@ pub(crate) fn connect(endpoint: &Endpoint) -> Connect {
 }
 
 fn connect_at(dir: &Path, sock: &Path, endpoint: &Endpoint, uid: u32) -> Connect {
-    if let Err(early) = verify_client_target(dir, sock, uid) {
-        return early;
-    }
     let until = Instant::now() + BUSY_FOR;
+    let may_wait = || Instant::now() < until && listener_holds_lock(sock);
     loop {
+        match verify_client_target(dir, sock, uid) {
+            Ok(()) => {}
+            Err(Connect::Nobody) if may_wait() => {
+                sleep(RETRY_PAUSE);
+                continue;
+            }
+            Err(early) => return early,
+        }
         match UnixStream::connect(sock) {
             Ok(stream) => {
                 if !trusted(&stream, endpoint, uid) {
@@ -264,7 +287,10 @@ fn connect_at(dir: &Path, sock: &Path, endpoint: &Endpoint, uid: u32) -> Connect
                 return Connect::Open(Stream::new(limited(stream)));
             }
             Err(err) if matches!(err.kind(), io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused) => {
-                return Connect::Nobody;
+                if !may_wait() {
+                    return Connect::Nobody;
+                }
+                sleep(RETRY_PAUSE);
             }
             Err(err) if err.kind() == io::ErrorKind::PermissionDenied => {
                 return Connect::Stranger;
@@ -317,6 +343,18 @@ fn lock_path(sock: &Path) -> PathBuf {
     PathBuf::from(raw)
 }
 
+fn file_id(meta: &Metadata) -> FileId {
+    (meta.dev(), meta.ino())
+}
+
+fn is_at(path: &Path, id: FileId) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| file_id(&meta) == id)
+}
+
+fn holds(lock: &File, path: &Path) -> bool {
+    lock.metadata().is_ok_and(|held| is_at(path, file_id(&held)))
+}
+
 fn prepare_private_dir(dir: &Path, uid: u32) -> io::Result<()> {
     if let Err(err) = fs::symlink_metadata(dir) {
         if err.kind() != io::ErrorKind::NotFound {
@@ -356,11 +394,23 @@ fn acquire_lock(path: &Path, uid: u32) -> io::Result<File> {
     if !meta.file_type().is_file() || meta.uid() != uid {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "relay lock file is invalid"));
     }
-    let locked = unsafe { flock(file.as_raw_fd(), LOCK_EX | LOCK_NB) };
-    if locked != 0 {
+    if unsafe { flock(file.as_raw_fd(), LOCK_EX | LOCK_NB) } == 0 {
+        return Ok(file);
+    }
+    let err = io::Error::last_os_error();
+    if err.raw_os_error() == Some(EAGAIN) {
         return Err(io::Error::new(io::ErrorKind::AddrInUse, "relay socket is already in use"));
     }
-    Ok(file)
+    Err(err)
+}
+
+fn listener_holds_lock(sock: &Path) -> bool {
+    let Ok(file) = OpenOptions::new().read(true).custom_flags(O_NOFOLLOW).open(lock_path(sock)) else {
+        return false;
+    };
+    let mut held = Flock { start: 0, length: 0, pid: 0, kind: F_RDLCK, whence: 0 };
+    let asked = unsafe { fcntl(file.as_raw_fd(), F_GETLK, &raw mut held) };
+    asked == 0 && held.kind != F_UNLCK
 }
 
 fn bind_socket(sock: &Path, uid: u32) -> io::Result<UnixListener> {
@@ -441,7 +491,7 @@ fn same_file(one: &Path, other: &Path) -> bool {
     let (Ok(first), Ok(second)) = (fs::metadata(one), fs::metadata(other)) else {
         return false;
     };
-    first.dev() == second.dev() && first.ino() == second.ino()
+    file_id(&first) == file_id(&second)
 }
 
 #[derive(Default)]
