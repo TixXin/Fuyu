@@ -85,12 +85,13 @@ last_reviewed: 2026-12-23
 - 谁用：计时、日历、待办、天气、股票；28 个官方插件里 20 个写了定时器。`zone`：日历、世界时钟、天气、股票、日常组件
 - 三问：插件从不等待，只能由外面叫醒。`zone` 不是系统接口，理由弱一些：只为少装几份时区表
 
-**3. `os-permission` 系统授权**：查、申请、打开系统自己的授权项。这不是给插件设权限，是 Mac 躲不掉的弹框。
+**3. `os-permission` 系统授权**：查 Mac 系统自己要用户点头的几样给了没有，打开系统设置里对应的那一页。这不是给插件设权限，是 Mac 躲不掉的弹框。细则见[系统权限](os-permission.md)。代码放在桌面组。
 
-- 第 1 批：`status`、`request`、`open_settings`（先认辅助功能、通知、读剪贴板、屏幕录制）
-- 以后：麦克风、蓝牙、自动化等其余几项。订阅：授权变了
+- 第 1 批：`state`、`open_settings`。事件：`changed`。认 `accessibility`、`screen-recording`、`automation`、`pasteboard`、`notifications`、`keychain`、`files-and-folders`；问不出的回 `unknown`
+- 以后：定位、麦克风、摄像头、蓝牙，有功能用到时再加
+- 没有「申请」：系统自己的框只在用户真的用到时弹
 - 现有：`permissions.rs` 两处 97 行，改；蓝牙、通知、录屏的查法散在各处。在 `{K,S}/system/permissions.rs`
-- 接口：Mac 的屏幕录制、辅助功能、模拟按键、麦克风、蓝牙、通知、自动化、读剪贴板、钥匙串；Win 只有「读别的程序的通知」
+- 接口：Mac 的屏幕录制、辅助功能、自动化、读剪贴板；Win 全部回用不着
 - 谁用：截图、录屏、语音输入、设置窗口、首次引导；碰到这些授权的能力自己也查
 - 三问：系统接口
 
@@ -583,11 +584,11 @@ src/fuyu/
 
 | 组 | 能力 | 搬来的行 | 新写（估） | 独占的重依赖 |
 |---|---|---|---|---|
-| base | blob、timer、os-permission；消息线程、轮询、助手进程、谁开的归谁 | 1,249 | 1,700 | — |
+| base | blob、timer；消息线程、轮询、助手进程、谁开的归谁 | 1,249 | 1,700 | — |
 | data | fs、scan、db、archive、crypto、text | 618 | 3,400 | SQLite（C） |
 | net | net、http-server | 2,751 | 1,900 | reqwest、rustls（加密库是 C） |
 | machine | process、sysinfo、device、power、secrets | 7,380 | 2,700 | hidapi（Mac 上是 C）、keyring |
-| desktop | apps、windows、accessibility | 5,490 | 1,300 | — |
+| desktop | apps、windows、accessibility、os-permission | 5,490 | 1,300 | — |
 | input | input、hotkey、clipboard、selection | 4,093 | 1,500 | global-hotkey、arboard |
 | integration | shell-integration、notify、appearance、dialog | 5,250 | 1,150 | fontdb |
 | capture | screen、video | 5,631 | 900 | gifski |
