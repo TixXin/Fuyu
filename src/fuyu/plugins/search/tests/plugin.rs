@@ -7,6 +7,7 @@ use fuyu_contracts_search::source::{
 };
 use fuyu_plugin::api::{BoxFuture, Caller, Contract, Inbound, raw};
 use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::view::IconSource;
 use fuyu_plugin::{Failure, Node, Plugin, Surface};
 use fuyu_system_base::blob::BlobV1;
 use fuyu_system_base::timer::TimerV1;
@@ -584,4 +585,48 @@ fn an_item_can_have_actions_of_its_own() {
     fake.pick_row(&page(), LIST, &[&row.id], "复制全文");
     let who = search::book::lock(&fake.plugin().book).runs.values().next().map(|(who, _)| who.clone());
     assert_eq!(who, Some(Who::new(NOTES, "notes")));
+}
+
+fn slot_icons(fake: &mut Fake<Search>) -> Vec<Option<IconSource>> {
+    fn collect(node: &serde_json::Value, found: &mut Vec<Option<IconSource>>) {
+        if node["shortcut"].as_str().is_some_and(|key| key.starts_with("Alt+")) {
+            found.push(serde_json::from_value(node["icon"].clone()).expect("an icon"));
+        }
+        let inside: Vec<_> = match node {
+            serde_json::Value::Array(all) => all.iter().collect(),
+            serde_json::Value::Object(all) => all.values().collect(),
+            _ => Vec::new(),
+        };
+        inside.into_iter().for_each(|one| collect(one, found));
+    }
+    let mut found = Vec::new();
+    collect(&serde_json::to_value(fake.render(&page())).expect("json"), &mut found);
+    found
+}
+
+#[test]
+fn a_pinned_program_shows_its_own_icon_and_the_common_one_until_then() {
+    let mut world = World::default();
+    programs(&world, ["Paint".to_owned(), "Notes".to_owned()]);
+    let mut fake = world.fake();
+    fake.show(&page());
+    world.notes(&mut fake);
+    for text in ["paint", "notes", "budget"] {
+        fake.type_into(&page(), INPUT, text);
+        fake.click(&page(), "固定到快捷栏");
+    }
+    fake.click(&page(), "清空");
+    let common = || Some(IconSource::Name("app-window".into()));
+    let note = || Some(IconSource::Name("notebook".into()));
+    assert_eq!(slot_icons(&mut fake), [common(), common(), note()]);
+    ring(&mut fake, 80);
+    let (call, path) = wanted_icons(&fake).remove(0);
+    assert_eq!(path, "C:/Start/Paint.lnk");
+    hand_over(&mut fake, call, 6);
+    let (call, path) = wanted_icons(&fake).remove(0);
+    assert_eq!(path, "C:/Start/Notes.lnk");
+    fake.fail(call, Failure::NOT_FOUND, "gone");
+    assert!(wanted_icons(&fake).is_empty());
+    let own = Some(IconSource::Asset("blob:6".into()));
+    assert_eq!(slot_icons(&mut fake), [own, common(), note()]);
 }

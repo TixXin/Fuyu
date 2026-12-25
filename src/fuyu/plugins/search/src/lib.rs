@@ -252,9 +252,11 @@ impl Search {
     }
 
     fn seen(&self) -> Vec<String> {
-        let resorts = resorts(&lock(&self.book), &self.screen);
+        let book = lock(&self.book);
+        let resorts = resorts(&book, &self.screen);
         let resorts = resorts.iter().filter_map(|one| if let Fallback::Entry { place, .. } = one { Some(place) } else { None });
-        let places = self.screen.shown.iter().map(|shown| &shown.place).chain(resorts);
+        let pins = book.pins.0.iter().map(|pin| &pin.place).filter(|_| self.screen.input.is_blank());
+        let places = self.screen.shown.iter().map(|shown| &shown.place).chain(resorts).chain(pins);
         places.filter_map(own::path_of).map(str::to_owned).collect()
     }
 

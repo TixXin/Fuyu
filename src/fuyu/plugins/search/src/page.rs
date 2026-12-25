@@ -26,9 +26,13 @@ pub fn picture(name: &str, or: &str) -> IconSource {
     IconSource::Name(if name.is_empty() { "circle-dot" } else { name }.to_owned())
 }
 
+fn own_icon(icons: &Icons, place: &Place) -> Option<String> {
+    path_of(place).and_then(|path| icons.of(path)).map(|blob| format!("blob:{blob}"))
+}
+
 fn lead(icons: &Icons, place: &Place, title: &str, icon: IconSource) -> Node {
-    match path_of(place).and_then(|path| icons.of(path)) {
-        Some(blob) => image(format!("blob:{blob}"), title).width(ICON).ratio(1.0).contain().radius(Radius::Small).into(),
+    match own_icon(icons, place) {
+        Some(blob) => image(blob, title).width(ICON).ratio(1.0).contain().radius(Radius::Small).into(),
         None => Icon::of(icon).into(),
     }
 }
@@ -51,17 +55,17 @@ fn fresh<'a>(book: &'a Book, pin: &'a Pin) -> (&'a str, &'a str, &'a str) {
     }
 }
 
-fn slot(book: &Book, pin: &Pin, at: usize, env: &Env) -> Node {
+fn slot(book: &Book, icons: &Icons, pin: &Pin, at: usize, env: &Env) -> Node {
     let (title, subtitle, icon) = fresh(book, pin);
     let or = book.find(&pin.place.who).map_or("", |kept| kept.source.icon.as_str());
     let name = if subtitle.is_empty() { title.to_owned() } else { format!("{title} · {subtitle}") };
     let mut slot = button(brief(title)).shortcut(shortcut(env, at + 1)).on(Act::Do(pin.place.clone(), String::new()));
-    slot.icon = Some(picture(icon, or));
+    slot.icon = Some(own_icon(icons, &pin.place).map_or_else(|| picture(icon, or), IconSource::Asset));
     slot.name = name;
     slot.into()
 }
 
-fn shelf(book: &Book, env: &Env) -> Option<Node> {
+fn shelf(book: &Book, icons: &Icons, env: &Env) -> Option<Node> {
     let pins = &book.pins.0;
     if pins.is_empty() {
         return None;
@@ -86,7 +90,7 @@ fn shelf(book: &Book, env: &Env) -> Option<Node> {
         Node::from(text(env.t("pins.title")).dim().size(Size::S).grow()),
         menu(env.t("pins.edit"), items).size(Size::S).into(),
     ]);
-    let slots = pins.iter().enumerate().map(|(at, pin)| slot(book, pin, at, env));
+    let slots = pins.iter().enumerate().map(|(at, pin)| slot(book, icons, pin, at, env));
     Some(column([Node::from(head.align(Align::Center)), row(slots).wrap().gap(Size::S).into()]).gap(Size::S).into())
 }
 
@@ -215,7 +219,7 @@ pub fn page(book: &Book, icons: &Icons, screen: &Screen, env: &Env) -> Node {
     };
     let mut parts = vec![bar(book, screen, waiting, env)];
     if blank {
-        parts.extend(shelf(book, env));
+        parts.extend(shelf(book, icons, env));
     }
     parts.push(column([list.empty(nothing)]).grow().into());
     let status = match &screen.notice {
