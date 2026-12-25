@@ -35,7 +35,6 @@ uses = ["timer/v1", "power/v1", "audio/v1", "fs/v1", "island/v1", "legacy/v1"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "健康提醒", en = "Health Reminders" }, height = 440 },
   { kind = "island.collapsed/v2", id = "bar", title = { zh = "健康进度", en = "Health progress" } },
-  { kind = "island.banner/v2", id = "due", title = { zh = "健康提醒通知", en = "Health reminder alert" } },
   { kind = "widget/v2", id = "summary", title = { zh = "健康提醒", en = "Health Reminders" }, sizes = ["s", "m", "l"], settings = true },
   { kind = "settings.page/v2", id = "breaks", title = { zh = "自定义休息提醒", en = "Custom break reminders" } },
 ]

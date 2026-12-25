@@ -7,12 +7,12 @@ use fuyu_system_base::Content;
 use fuyu_system_base::timer::{Pace, Timer};
 use fuyu_system_data::fs::{Fs, Read};
 use fuyu_system_legacy::{Legacy, Wanted};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::model::{
     BreakIcon, BreakItem, MAX_BREAKS, MAX_CUPS, MIN_MS, Tracker, clean_break_name, parse_date_to_day,
 };
-use crate::settings::DEFAULT_IDLE_RESET;
+use crate::settings::{Config, DEFAULT_IDLE_RESET};
 
 pub const BREAKS_KEY: &str = "fuyu-break-reminders";
 const OLD_CONFIG: &str = "plugins-v3/data/@fuyu/health-reminders/config.json";
@@ -57,7 +57,7 @@ async fn read_chunked(fs: &dyn Fs, pace: &mut Pace, path: &str) -> Result<Option
             Err(failure) => return Err(failure),
         };
         if chunk.size > MAX_FILE_BYTES {
-            return Err(Failure::new(Failure::BAD_PARAMS, "old health file is too large"));
+            return Ok(None);
         }
         let part = match chunk.content {
             Content::Bytes(b) => b.0,
@@ -74,9 +74,7 @@ async fn read_chunked(fs: &dyn Fs, pace: &mut Pace, path: &str) -> Result<Option
             break;
         }
     }
-    String::from_utf8(bytes)
-        .map(Some)
-        .map_err(|_| Failure::new(Failure::BAD_PARAMS, "old health file is not utf-8"))
+    Ok(String::from_utf8(bytes).ok())
 }
 
 fn parse_object(raw: &str) -> Option<Value> {
@@ -90,20 +88,41 @@ async fn read_json_with_bak(
     home: &str,
     rel: &str,
 ) -> Result<Option<Value>, Failure> {
-    let mut damaged = false;
     for path in [format!("{home}/{rel}"), format!("{home}/{rel}.bak")] {
         let Some(text) = read_chunked(fs, pace, &path).await? else {
             continue;
         };
-        match parse_object(&text) {
-            Some(value) => return Ok(Some(value)),
-            None => damaged = true,
+        if let Some(value) = parse_object(&text) {
+            return Ok(Some(value));
         }
     }
-    if damaged {
-        return Err(Failure::new(Failure::BAD_PARAMS, "old health file is damaged"));
-    }
     Ok(None)
+}
+
+fn keep_changed(settings: &mut BTreeMap<String, Value>) {
+    let kept = Config::default();
+    let defaults = json!({
+        "sedentaryEnabled": kept.sedentary_enabled,
+        "sedentaryIntervalMinutes": kept.sedentary_interval_minutes,
+        "idleResetMinutes": kept.idle_reset_minutes,
+        "sedentarySnoozeMinutes": kept.sedentary_snooze_minutes,
+        "awayBehavior": "reset",
+        "waterEnabled": kept.water_enabled,
+        "waterIntervalMinutes": kept.water_interval_minutes,
+        "waterGoalCups": kept.water_goal_cups,
+        "waterCupMl": kept.water_cup_ml,
+        "waterSnoozeMinutes": kept.water_snooze_minutes,
+        "waterQuietAfterGoal": kept.water_quiet_after_goal,
+        "eyeEnabled": kept.eye_enabled,
+        "eyeIntervalMinutes": kept.eye_interval_minutes,
+        "eyeRestSeconds": kept.eye_rest_seconds,
+        "eyeSnoozeMinutes": kept.eye_snooze_minutes,
+        "pauseOnQuiet": kept.pause_on_quiet,
+        "sound": kept.sound,
+        "showInBar": kept.show_in_bar,
+        "barMetric": "next",
+    });
+    settings.retain(|key, value| defaults.get(key) != Some(value));
 }
 
 fn clamp_i64(value: &Value, min: i64, max: i64) -> Option<i64> {
@@ -312,6 +331,7 @@ pub async fn fetch(
     if let Some(raw_breaks) = legacy_settings.values.get(BREAKS_KEY) {
         data.custom_breaks = parse_old_breaks(raw_breaks, has_official_config, &mut data.settings);
     }
+    keep_changed(&mut data.settings);
     if !data.settings.is_empty() {
         legacy.adopt_settings(Caller::default(), data.settings.clone()).await?;
     }

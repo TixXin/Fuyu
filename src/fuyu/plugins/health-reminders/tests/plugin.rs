@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_plugin::api::{Frame, Inbound, Outbound, Point, Start, UserAct};
-use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::{Action, Clock, Level, check};
 use fuyu_plugin::{Node, Plugin, Runtime, Surface};
 use fuyu_system_base::timer::{Acted, Due, FakeTimer, Now, TimerV1};
@@ -401,4 +401,45 @@ fn collapsed_bar_widget_narrow_layout_and_error_states_render_cleanly() {
     assert!(no_island.texts(&page()).iter().any(|t| t.contains("not allowed")));
     no_island.click(&page(), "Dismiss");
     assert!(no_island.plugin().problem.is_empty());
+}
+
+#[test]
+fn every_surface_passes_the_shared_checks_from_empty_to_full() {
+    for locale in LOCALES {
+        let world = World::new();
+        let mut fake = world.fake().locale(locale).setting("showInBar", true).start();
+        let bar = Surface::new(Point::Collapsed, TRAIL_BAR);
+        let surfaces = [page(), widget(), settings_page(), bar];
+        let audit = |fake: &mut Fake<HealthReminders>| {
+            for surface in &surfaces {
+                fake.audit(surface);
+            }
+        };
+        audit(&mut fake);
+        fake.act(&page(), UserAct { action: Action::of(&Act::ToggleAddBreak), ..UserAct::default() });
+        audit(&mut fake);
+        for n in 0..8 {
+            fake.type_into(&page(), BREAK_NAME_INPUT, &format!("{n} {}", "长".repeat(40)));
+            fake.type_into(&page(), BREAK_MINUTES_INPUT, "480");
+            fake.act(&page(), UserAct { action: Action::of(&Act::SaveBreak), ..UserAct::default() });
+        }
+        assert_eq!(fake.plugin().custom_breaks.len(), 8);
+        audit(&mut fake);
+        fake.pass(481 * MIN_MS);
+        for id in [TIMER_SEDENTARY, TIMER_WATER, TIMER_EYE] {
+            let now = fake.now();
+            fake.emit(TimerV1::due(), &due(id, now));
+        }
+        audit(&mut fake);
+        fake.act(&page(), UserAct { action: Action::of(&Act::StartEyeRest), ..UserAct::default() });
+        audit(&mut fake);
+        fake.act(&page(), UserAct { action: Action::of(&Act::SetPaused(true)), ..UserAct::default() });
+        audit(&mut fake);
+        fake.change_settings(BTreeMap::from([
+            ("sedentaryEnabled".into(), json!(false)),
+            ("waterEnabled".into(), json!(false)),
+            ("eyeEnabled".into(), json!(false)),
+        ]));
+        audit(&mut fake);
+    }
 }

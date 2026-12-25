@@ -128,7 +128,7 @@ fn quick_restart_from_old_state_keeps_sitting_time() {
 }
 
 #[test]
-fn damaged_or_incomplete_old_data_retries_and_uses_bak_fallback() {
+fn an_incomplete_answer_is_asked_again_and_a_bak_file_stands_in() {
     let world = ImportWorld::new();
     world.legacy.set_home(OLD_HOME);
     world.legacy.set_incomplete(true);
@@ -137,17 +137,49 @@ fn damaged_or_incomplete_old_data_retries_and_uses_bak_fallback() {
 
     world.legacy.set_incomplete(false);
     world.fs.put(&format!("{OLD_HOME}/{OLD_CONFIG}"), "{ broken");
-    let second = world.start();
-    assert!(!second.plugin().imported);
-    assert!(!second.plugin().problem.is_empty());
-
     world.fs.put(
         &format!("{OLD_HOME}/{OLD_CONFIG}.bak"),
         json!({ "sedentary": { "intervalMinutes": 50 } }).to_string(),
     );
-    let third = world.start();
-    assert!(third.plugin().imported);
+    let second = world.start();
+    assert!(second.plugin().imported);
     assert_eq!(world.legacy.carried().get("sedentaryIntervalMinutes"), Some(&json!(50)));
+}
+
+#[test]
+fn a_file_that_cannot_be_read_as_settings_is_passed_over_instead_of_holding_up_the_rest() {
+    for bad in ["{ broken".to_owned(), "[1, 2]".to_owned(), " ".repeat(3 * 1024 * 1024)] {
+        let world = ImportWorld::new();
+        world.legacy.set_home(OLD_HOME);
+        world.fs.put(&format!("{OLD_HOME}/{OLD_CONFIG}"), bad);
+        world.legacy.put(
+            BREAKS_KEY,
+            &json!({ "enabled": true, "items": [{ "id": "tea", "name": "Tea", "minutes": 25 }] }).to_string(),
+        );
+        let fake = world.start();
+        assert!(fake.plugin().imported);
+        assert_eq!(fake.plugin().custom_breaks.len(), 1);
+        assert!(fake.plugin().problem.is_empty());
+    }
+}
+
+#[test]
+fn only_values_the_user_changed_are_carried_and_wrong_types_are_skipped() {
+    let world = ImportWorld::new();
+    world.legacy.set_home(OLD_HOME);
+    let config = json!({
+        "sedentary": { "enabled": true, "intervalMinutes": 45, "idleResetMinutes": 5, "snoozeMinutes": "ten" },
+        "water": { "enabled": false, "intervalMinutes": 60, "dailyGoalCups": 8, "cupMl": 250, "snoozeMinutes": 10, "quietAfterGoal": true },
+        "eyeCare": { "enabled": true, "intervalMinutes": 20, "restSeconds": 20, "snoozeMinutes": 5 },
+        "pauseOnQuiet": true,
+        "sound": false,
+        "showInBar": false,
+        "barMetric": "elsewhere"
+    });
+    world.fs.put(&format!("{OLD_HOME}/{OLD_CONFIG}"), config.to_string());
+    let fake = world.start();
+    assert!(fake.plugin().imported);
+    assert_eq!(world.legacy.carried(), std::collections::BTreeMap::from([("waterEnabled".to_owned(), json!(false))]));
 }
 
 #[test]
