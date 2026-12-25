@@ -1,0 +1,86 @@
+[package]
+name = "teleprompter"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-island.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-legacy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/teleprompter"
+title = { zh = "提词器", en = "Teleprompter" }
+summary = { zh = "在刘海下方平稳滚动讲稿，开会、演示或录屏时对着镜头顺畅念词", en = "Scrolls your speaking script smoothly right below the notch so you can keep eye contact while presenting or recording" }
+icon = "assets/icon.svg"
+categories = ["productivity", "utilities"]
+keywords = ["提词器", "讲稿", "演讲", "提词", "字幕", "滚动", "录屏", "开会", "直播", "teleprompter", "prompter", "script", "speech", "cue", "presentation", "recording"]
+uses = ["fs/v1", "island/v1", "legacy/v1", "timer/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "提词器", en = "Teleprompter" }, height = 360 },
+  { kind = "island.collapsed/v2", id = "bar", title = { zh = "提词器进度", en = "Teleprompter progress" } },
+  { kind = "plugin-window/v1", id = "prompter", title = { zh = "提词器", en = "Teleprompter" }, window = "prompter", width = 560, height = 300, always_on_top = true, resizable = true },
+  { kind = "settings.page/v2", id = "scripts", title = { zh = "讲稿管理", en = "Scripts" } },
+]
+commands = [
+  { id = "open", title = { zh = "打开提词器", en = "Open Teleprompter" }, icon = "scroll-text", opens_island = true, view = "main" },
+  { id = "pop-out", title = { zh = "提词器：在独立窗口打开", en = "Teleprompter: Open in its own window" }, icon = "external-link", view = "prompter" },
+  { id = "toggle", title = { zh = "提词器：开始或暂停滚动", en = "Teleprompter: Play or pause scrolling" }, icon = "play" },
+  { id = "reset", title = { zh = "提词器：回到讲稿开头", en = "Teleprompter: Back to start" }, icon = "rotate-ccw" },
+]
+settings = [
+  { key = "speed", kind = "slider", title = { zh = "滚动速度（像素/秒）", en = "Scroll speed (px/s)" }, help = { zh = "预设参考：慢 20、适中 32、较快 48、快速 68", en = "Reference presets: Slow 20, Normal 32, Fast 48, Rapid 68" }, default = 32, min = 12, max = 120, step = 2 },
+  { key = "countdownSec", kind = "choice", title = { zh = "开始前倒数", en = "Start countdown" }, default = 0, options = [
+    { value = 0, zh = "直接开始", en = "None" },
+    { value = 3, zh = "3 秒", en = "3s" },
+    { value = 5, zh = "5 秒", en = "5s" },
+  ] },
+  { key = "pauseOnHover", kind = "toggle", title = { zh = "鼠标移入讲稿区时自动暂停", en = "Pause automatically while hovering the script" }, help = { zh = "待主程序自动滚动组件支持悬停事件后生效", en = "Takes effect once the host auto-scroll component supports hover pause" }, default = true },
+  { key = "loop", kind = "toggle", title = { zh = "滚到底部后自动回到开头循环", en = "Loop back to the start after reaching the end" }, default = false },
+  { key = "fontSize", kind = "choice", title = { zh = "字号", en = "Font size" }, default = 16, options = [
+    { value = 14, zh = "14px", en = "14px" },
+    { value = 16, zh = "16px", en = "16px" },
+    { value = 18, zh = "18px", en = "18px" },
+    { value = 20, zh = "20px", en = "20px" },
+    { value = 22, zh = "22px", en = "22px" },
+  ] },
+  { key = "lineHeight", kind = "choice", title = { zh = "行距", en = "Line spacing" }, default = "normal", options = [
+    { value = "compact", zh = "紧凑", en = "Compact" },
+    { value = "normal", zh = "标准", en = "Normal" },
+    { value = "relaxed", zh = "宽松", en = "Relaxed" },
+  ] },
+  { key = "visibleLines", kind = "choice", title = { zh = "可见行数", en = "Visible lines" }, default = 4, options = [
+    { value = 3, zh = "3 行", en = "3 lines" },
+    { value = 4, zh = "4 行", en = "4 lines" },
+    { value = 5, zh = "5 行", en = "5 lines" },
+    { value = 6, zh = "6 行", en = "6 lines" },
+  ] },
+  { key = "align", kind = "choice", title = { zh = "对齐方式", en = "Alignment" }, default = "center", options = [
+    { value = "center", zh = "居中", en = "Center" },
+    { value = "left", zh = "左对齐", en = "Left" },
+  ] },
+  { key = "showGuide", kind = "toggle", title = { zh = "显示阅读焦点线", en = "Show reading guide line" }, default = true },
+  { key = "showProgress", kind = "toggle", title = { zh = "显示底部进度条", en = "Show bottom progress bar" }, default = true },
+  { key = "showInBar", kind = "toggle", title = { zh = "在收起条显示提词器进度", en = "Show Teleprompter progress on the collapsed bar" }, default = false },
+  { key = "barStyle", kind = "choice", title = { zh = "收起条样式", en = "Bar style" }, default = "percent", show_if = { key = "showInBar", is = true }, options = [
+    { value = "percent", zh = "仅进度", en = "Progress only" },
+    { value = "icon", zh = "图标 + 进度", en = "Icon + progress" },
+    { value = "title", zh = "标题 + 进度", en = "Title + progress" },
+  ] },
+]
