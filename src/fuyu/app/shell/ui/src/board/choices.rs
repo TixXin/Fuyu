@@ -1,5 +1,6 @@
 use app_kit::{
     Lang, Theme,
+    badge::Keys,
     context_menu::{MenuGroup, MenuItem, MenuSpec},
 };
 use app_shell_core::board::{
@@ -66,7 +67,7 @@ impl Board {
                     nudged(&self.layout, id, forward, grid)
                 };
                 item(name, icon, word, lang)
-                    .shortcut(keys)
+                    .shortcut(Keys::in_window(keys).shown())
                     .disabled(to.is_none())
             });
             groups.push(MenuGroup::titled(Word::Order.shared(lang), moves.collect()));
@@ -78,7 +79,7 @@ impl Board {
         if self.is_editing {
             last.push(
                 item("remove", "trash-2", Word::Remove, lang)
-                    .shortcut("Delete")
+                    .shortcut(Keys::in_window("Delete").shown())
                     .danger(),
             );
         }

@@ -504,3 +504,22 @@ fn dragged_onto_a_smaller_screen_it_fits_there(cx: &mut TestAppContext) {
     assert_eq!((shown.width(), shown.height()), (640, 480));
     assert_eq!(bench.read(Pin::state).zoom, 1.6);
 }
+
+#[gpui::test]
+fn the_menu_names_the_keys_that_choose_an_entry(cx: &mut TestAppContext) {
+    let bench = open(|_| {}, cx);
+    bench.cx.simulate_accessibility_activation();
+    let here = bench.inside();
+    bench
+        .cx
+        .simulate_mouse_down(here, MouseButton::Right, Modifiers::default());
+    bench.cx.update(|window, _| window.refresh());
+    bench.cx.run_until_parked();
+    let drawn = bench.cx.update(|window, _| {
+        let tree = window.last_a11y_tree_update().expect("a tree");
+        let copy = tree.nodes.iter().find(|(_, node)| node.label() == Some("copy"));
+        copy.and_then(|(_, node)| node.keyboard_shortcut().map(str::to_owned))
+    });
+    let wanted = if cfg!(target_os = "macos") { "⌘C" } else { "Ctrl+C" };
+    assert_eq!(drawn.as_deref(), Some(wanted));
+}

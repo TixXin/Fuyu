@@ -1,4 +1,7 @@
-use app_kit::context_menu::{MenuGroup, MenuItem, MenuPicked, MenuSpec};
+use app_kit::{
+    badge::Keys,
+    context_menu::{MenuGroup, MenuItem, MenuPicked, MenuSpec},
+};
 use app_shell_native::Point;
 use gpui::{
     Bounds, Context, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -182,7 +185,7 @@ impl Pin {
                 groups.push(Vec::new());
             }
             let item = MenuItem::new(entry.id.clone(), entry.label.clone())
-                .shortcut(entry.keys.first().cloned().unwrap_or_default())
+                .shortcut(entry.keys.first().map(|keys| Keys::in_window(keys).shown()).unwrap_or_default())
                 .disabled(entry.disabled);
             if let Some(group) = groups.last_mut() {
                 group.push(item);

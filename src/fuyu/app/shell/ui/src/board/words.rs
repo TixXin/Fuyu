@@ -1,4 +1,4 @@
-use app_kit::Lang;
+use app_kit::{Lang, badge};
 use gpui::SharedString;
 
 words! {
@@ -24,6 +24,11 @@ words! {
     Undone: "撤回了", "Undone";
     Keys: "方向键选组件，Alt 加方向键挪动，空格换大小，回车看更多，Delete 拿掉，Ctrl 加 Z 撤回", "Arrow keys choose a widget, Alt with arrows moves it, Space resizes, Enter shows more, Delete removes, Ctrl with Z undoes";
     NewPage: "放到新的一页", "Goes on a new page";
+}
+
+pub fn keys(lang: Lang) -> String {
+    let named = |words: String, key: &str| words.replace(key, &badge::Keys::in_window(key).shown());
+    ["Alt", "Ctrl"].into_iter().fold(Word::Keys.text(lang).to_owned(), named)
 }
 
 pub fn place(

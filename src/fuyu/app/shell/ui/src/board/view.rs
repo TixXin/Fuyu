@@ -11,7 +11,10 @@ use gpui::{
     size,
 };
 
-use super::{Board, Spot, words::Word};
+use super::{
+    Board, Spot,
+    words::{Word, keys},
+};
 use crate::{island::now, letters::lettered};
 
 pub(super) struct Drawn {
@@ -260,7 +263,7 @@ impl Render for Board {
             .role(Role::Group)
             .aria_label(Word::Board.text(lang))
             .when(self.is_editing, |made| {
-                made.aria_description(Word::Keys.text(lang))
+                made.aria_description(keys(lang))
             })
             .track_focus(&self.focus)
             .tab_index(0)

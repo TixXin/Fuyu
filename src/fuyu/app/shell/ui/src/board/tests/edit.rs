@@ -168,3 +168,26 @@ fn an_empty_board_being_edited_has_one_way_to_add_and_no_word_on_dragging(cx: &m
     });
     assert_ne!(said.as_ref(), hint);
 }
+
+#[gpui::test]
+fn the_menu_and_the_help_name_the_keys_of_this_system(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    bench.keys("right enter");
+    let mac = cfg!(target_os = "macos");
+    let nodes = bench.nodes();
+    let drawn = |label: &str| {
+        let node = nodes.iter().find(|node| node.label() == Some(label));
+        node.and_then(|node| node.keyboard_shortcut())
+    };
+    assert_eq!(
+        [drawn("Move earlier"), drawn("Remove")],
+        [
+            Some(if mac { "⌥←" } else { "Alt+Left" }),
+            Some(if mac { "⌦" } else { "Delete" })
+        ]
+    );
+    let told = |lang| crate::board::words::keys(lang);
+    assert!(told(app_kit::Lang::En).contains(if mac { "⌘ with Z" } else { "Ctrl with Z" }));
+    assert!(told(app_kit::Lang::Zh).contains(if mac { "⌥ 加方向键" } else { "Alt 加方向键" }));
+}

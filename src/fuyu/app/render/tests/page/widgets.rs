@@ -239,3 +239,14 @@ fn a_toast_goes_after_its_seconds_and_is_withdrawn_with_its_node(cx: &mut TestAp
     cx.wait(10_000);
     assert!(told.take().is_empty());
 }
+
+#[gpui::test]
+fn a_menu_names_the_keys_that_press_its_items(cx: &mut TestAppContext) {
+    let row = row_item("a", "第一条").menu(menu("", [menu_item("edit", "编辑").shortcut("Ctrl+E").on("edit")]));
+    let (_, told, cx) = show(cx, column([List::of("files", [row])]));
+    right_click(cx, Role::ListItem, "第一条");
+    let item = cx.node(Role::MenuItem, "编辑").expect("the menu is open");
+    assert_eq!(item.keyboard_shortcut(), Some(if cfg!(target_os = "macos") { "⌘E" } else { "Ctrl+E" }));
+    cx.keys("secondary-e");
+    assert_eq!(told.take(), [json!({ "action": "\"edit\"", "list": "files", "row": "a", "value": ["a"] })]);
+}

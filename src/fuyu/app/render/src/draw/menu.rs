@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use app_kit::{
     Theme, Word,
+    badge::Keys,
     context_menu::{MenuButton, MenuGroup, MenuItem, MenuSpec},
 };
 use fuyu_view as view;
@@ -16,7 +17,7 @@ fn item(made: &view::MenuItem, at: &At) -> MenuItem {
         label: made.label.clone().into(),
         hint: made.hint.clone().into(),
         icon: made.icon.as_ref().map(|source| convert::icon(source, at)),
-        shortcut: made.shortcut.clone().into(),
+        shortcut: Keys::in_window(&made.shortcut).shown(),
         checked: made.checked,
         stays: made.stays,
         danger: made.danger,
