@@ -1,20 +1,19 @@
 use std::sync::Arc;
 
-use fuyu_contracts_ai::ai::{Ai, Which as AiWhich};
-use fuyu_contracts_ai::translator::{Piece, Rewrite, Task, Translator};
-use fuyu_contracts_planner::notes::{Notes, Write as NoteWrite};
-use fuyu_contracts_planner::todos::{Add, Todos};
-use fuyu_contracts_plugins::commands::{Commands, Run as CommandRun};
+use fuyu_contracts_ai::ai::Which as AiWhich;
+use fuyu_contracts_ai::translator::{Piece, Rewrite, Task};
+use fuyu_contracts_planner::notes::Write as NoteWrite;
+use fuyu_contracts_planner::todos::Add;
+use fuyu_contracts_plugins::commands::Run as CommandRun;
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Failure, collect};
-use fuyu_system_base::timer::Timer;
-use fuyu_system_data::fs::{Fs, Kind, State, Stat};
-use fuyu_system_input::clipboard::{Clipboard, Content, Write as ClipboardWrite};
-use fuyu_system_input::paste::{Paste, Pasted, Pasting};
-use fuyu_system_integration::shell::{Open, ShellIntegration};
-use fuyu_system_machine::process::{Process, Run as ProgramRun, Which};
-use fuyu_system_machine::secrets::{Get, Secrets};
-use fuyu_system_net::net::{Chunk, Net, Part, Request};
+use fuyu_system_data::fs::{Kind, State, Stat};
+use fuyu_system_input::clipboard::{Content, Write as ClipboardWrite};
+use fuyu_system_input::paste::{Paste, Pasted};
+use fuyu_system_integration::shell::Open;
+use fuyu_system_machine::process::{Run as ProgramRun, Which};
+use fuyu_system_machine::secrets::Get;
+use fuyu_system_net::net::{Chunk, Part, Request};
 use serde_json::Value;
 
 use crate::json::Json;
@@ -22,6 +21,7 @@ use crate::run::{Job, Shown};
 use crate::template::{Ref, Values, render, render_value};
 use crate::transform::{MOST_OUTPUT, StepError, encode_component, js_trim, pick, read_json, regex_matches, too_large, transform};
 use crate::url;
+use crate::services::{Ai, Clipboard, Commands, Fs, Net, Notes, Pasting, Process, Secrets, ShellIntegration, Timer, Todos, Translator};
 
 const MOST_REDIRECTS: usize = 5;
 const HTTP_MS: u64 = 10_000;
@@ -206,7 +206,7 @@ async fn todo(host: &Host, step: &Value, values: &Values) -> Result<Made, StepEr
     let optional = |key: &str| field(step, key, values).map(|text| Some(text).filter(|text| !text.is_empty()));
     let add = Add { title, date: optional("date")?, project: optional("project")?, note: optional("note")?, ..Add::default() };
     let added = host.todos.add(Caller::default(), add).await.map_err(failed)?;
-    Ok(output(Json::Str(added.id)))
+    Ok(output(Json::Str(added.get("id").and_then(Value::as_str).unwrap_or_default().to_owned())))
 }
 
 async fn note(host: &Host, step: &Value, values: &Values) -> Result<Made, StepError> {
@@ -285,7 +285,7 @@ async fn secret_variables(process: &dyn Process, mac: bool) -> Result<Vec<String
         return Err(StepError::new("unavailable", "the environment could not be cleaned"));
     }
     let mut names: Vec<String> = listed.stdout.lines().filter_map(|line| line.split_once('=')).map(|(name, _)| name.to_owned()).filter(|name| !name.is_empty() && hidden(name)).collect();
-    names.sort();
+    crate::map::sort_by(&mut names, |a, b| a < b);
     names.dedup();
     Ok(names)
 }
@@ -353,7 +353,7 @@ fn secret_names(step: &Value) -> Vec<String> {
     let mut refs = Vec::new();
     ["headers", "body", "json"].iter().filter_map(|key| step.get(*key)).for_each(|value| crate::check::refs_in(value, &mut refs));
     let mut names: Vec<String> = refs.into_iter().filter_map(|found| if let Ref::Secret(name) = found { Some(name) } else { None }).collect();
-    names.sort();
+    crate::map::sort_by(&mut names, |a, b| a < b);
     names.dedup();
     names
 }
@@ -511,7 +511,7 @@ pub fn secrets_of(doc: &Value) -> Vec<String> {
     }
     let mut names = Vec::new();
     walk(doc.get("steps"), &mut names);
-    names.sort();
+    crate::map::sort_by(&mut names, |a, b| a < b);
     names.dedup();
     names
 }

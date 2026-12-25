@@ -5,11 +5,13 @@ mod gate;
 mod json;
 mod launch;
 mod library;
+mod map;
 mod old;
 mod page;
 mod regex;
 mod run;
 mod schedule;
+mod services;
 mod share;
 mod steps;
 mod summary;
@@ -20,15 +22,16 @@ mod url;
 mod state;
 mod zip;
 
-use std::collections::{BTreeMap, BTreeSet};
 
-use fuyu_contracts_search::source::{Asked, Run, SearchSourceV1};
+use fuyu_contracts_search::source::{Asked, Run};
 use fuyu_plugin::api::{Point, Surface};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Texts};
-use fuyu_system_base::timer::{Due, TimerV1};
-use fuyu_system_input::hotkey::{Hit, HotkeyV1};
+use fuyu_system_base::timer::Due;
+use fuyu_system_input::hotkey::Hit;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::map::{Map, Set};
 
 pub use check::{Problem, check as check_action};
 pub use regex::{Fault, Regex};
@@ -38,6 +41,7 @@ pub use transform::{input_matches, transform as transform_text};
 
 use library::Library;
 use state::{Live, Screen};
+use crate::services::{HotkeyV1, SearchSourceV1, TimerV1};
 
 pub const ME: &str = "@fuyu/actions";
 pub const PAGE: &str = "main";
@@ -148,11 +152,11 @@ impl Actions {
         i32::try_from(millis / clock::MINUTE).unwrap_or(0)
     }
 
-    pub(crate) fn runnable(&self, env: &Env) -> BTreeSet<String> {
+    pub(crate) fn runnable(&self, env: &Env) -> Set<String> {
         self.library.runnable(env.system())
     }
 
-    pub(crate) fn values(map: &BTreeMap<String, Value>) -> BTreeMap<String, json::Json> {
+    pub(crate) fn values(map: &Map<String, Value>) -> Map<String, json::Json> {
         map.iter().map(|(key, value)| (key.clone(), json::parse(&value.to_string()).unwrap_or_default())).collect()
     }
 }

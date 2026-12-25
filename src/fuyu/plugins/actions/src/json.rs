@@ -57,7 +57,7 @@ impl<'de> Visitor<'de> for Read {
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Json, A::Error> {
         let mut entries: Vec<(String, Json)> = Vec::new();
-        let mut seen = std::collections::BTreeMap::new();
+        let mut seen = crate::map::Map::new();
         while let Some((key, value)) = map.next_entry::<String, Json>()? {
             match seen.get(&key) {
                 Some(&at) => {

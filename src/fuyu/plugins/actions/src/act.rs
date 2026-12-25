@@ -1,16 +1,14 @@
 use std::sync::Arc;
 
-use fuyu_contracts_island::{IslandV1, Settings as IslandSettings};
-use fuyu_contracts_planner::todos::{Add, TodosV1};
+use fuyu_contracts_island::Settings as IslandSettings;
+use fuyu_contracts_planner::todos::Add;
 use fuyu_contracts_search::source::Asked;
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::{Banner, button};
 use fuyu_plugin::{Cx, Failure, Movable};
-use fuyu_system_data::fs::{Contents, Fs, FsV1, Put, Read, Stat, State};
+use fuyu_system_data::fs::{Contents, Put, Read, Stat, State};
 use fuyu_system_base::{Bytes, Content};
-use fuyu_system_input::clipboard::ClipboardV1;
-use fuyu_system_input::paste::PasteV1;
-use fuyu_system_machine::secrets::{List, Remove, SecretsV1, Set};
+use fuyu_system_machine::secrets::{List, Remove, Set};
 use serde_json::Value;
 
 use crate::check::{MOST_BYTES, input_of};
@@ -24,6 +22,7 @@ use crate::steps::{self, copy, type_into};
 use crate::share;
 use crate::transform::js_trim;
 use crate::{Act, Actions, Field, MOST_PINNED};
+use crate::services::{ClipboardV1, Fs, FsV1, IslandV1, PasteV1, SecretsV1, TodosV1};
 
 const DROPPED: [&str; 2] = [".fuyuaction", ".fuyu-action.json"];
 

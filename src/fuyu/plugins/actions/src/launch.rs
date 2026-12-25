@@ -1,23 +1,11 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use fuyu_contracts_ai::ai::AiV1;
-use fuyu_contracts_ai::translator::TranslatorV1;
-use fuyu_contracts_island::{IslandV1, Open as IslandOpen};
-use fuyu_contracts_planner::notes::NotesV1;
-use fuyu_contracts_planner::todos::TodosV1;
-use fuyu_contracts_plugins::commands::CommandsV1;
+use fuyu_contracts_island::Open as IslandOpen;
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::{Banner, Tone};
 use fuyu_plugin::{Cx, Failure};
-use fuyu_system_base::timer::{TimerV1, Wait};
-use fuyu_system_data::fs::FsV1;
-use fuyu_system_input::clipboard::ClipboardV1;
-use fuyu_system_input::paste::PasteV1;
-use fuyu_system_integration::shell::ShellIntegrationV1;
-use fuyu_system_machine::process::ProcessV1;
-use fuyu_system_machine::secrets::{List, SecretsV1};
-use fuyu_system_net::net::NetV1;
+use fuyu_system_base::timer::Wait;
+use fuyu_system_machine::secrets::List;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -31,6 +19,8 @@ use crate::steps::{self, Host};
 use crate::summary::summarize;
 use crate::transform::js_trim;
 use crate::{Act, Actions, PAGE};
+use crate::map::Map;
+use crate::services::{AiV1, ClipboardV1, CommandsV1, FsV1, IslandV1, NetV1, NotesV1, PasteV1, ProcessV1, SecretsV1, ShellIntegrationV1, TimerV1, TodosV1, TranslatorV1};
 
 pub const BANNER: &str = "result";
 const SLOW_MS: u64 = 600;
@@ -69,7 +59,7 @@ pub struct Request {
     pub id: String,
     pub from: Via,
     pub text: Option<String>,
-    pub params: Option<BTreeMap<String, Value>>,
+    pub params: Option<Map<String, Value>>,
     pub approved: Option<String>,
     pub always: bool,
     pub checked: bool,
@@ -196,7 +186,7 @@ impl Actions {
         cx.send(async move { island.open(Caller::default(), IslandOpen { page: PAGE.into() }).await });
     }
 
-    fn ask(&mut self, request: Request, why: Option<Why>, print: String, params: BTreeMap<String, Value>, cx: &mut Cx<Act>) -> Launched {
+    fn ask(&mut self, request: Request, why: Option<Why>, print: String, params: Map<String, Value>, cx: &mut Cx<Act>) -> Launched {
         if request.from == Via::Schedule {
             let key = if why.is_some() {
                 "blocked.confirm"
@@ -232,7 +222,7 @@ impl Actions {
         Launched::Refused(key)
     }
 
-    fn begin(&mut self, request: Request, doc: Value, input: Json, params: &BTreeMap<String, Value>, cx: &mut Cx<Act>) {
+    fn begin(&mut self, request: Request, doc: Value, input: Json, params: &Map<String, Value>, cx: &mut Cx<Act>) {
         self.live.next += 1;
         let run_id = self.live.next;
         let control = Arc::new(Control::default());

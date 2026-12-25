@@ -85,3 +85,33 @@ fn cron_takes_five_fields_in_range() {
         assert!(parse_cron(bad).is_none(), "{bad}");
     }
 }
+
+#[test]
+fn a_schedule_is_read_back_as_it_was_written() {
+    let written = [
+        r#"{"kind":"once","runAt":5}"#,
+        r#"{"kind":"interval","everyMinutes":30}"#,
+        r#"{"kind":"interval","everyMinutes":30,"anchorAt":7}"#,
+        r#"{"kind":"daily","hour":9,"minute":5}"#,
+        r#"{"kind":"daily","hour":9,"minute":5,"weekdays":[1,5]}"#,
+        r#"{"kind":"cron","expr":"0 9 * * 1"}"#,
+    ];
+    for one in written {
+        let trigger: actions::Trigger = serde_json::from_str(one).unwrap();
+        assert_eq!(serde_json::to_string(&trigger).unwrap(), one);
+    }
+}
+
+#[test]
+fn a_schedule_with_a_part_that_cannot_be_read_is_refused() {
+    let broken = [
+        r#"{"kind":"daily","hour":9,"minute":5,"weekdays":["monday"]}"#,
+        r#"{"kind":"daily","hour":9,"minute":5,"weekdays":1}"#,
+        r#"{"kind":"daily","hour":9}"#,
+        r#"{"kind":"once","runAt":"tomorrow"}"#,
+        r#"{"kind":"weekly","hour":9,"minute":5}"#,
+    ];
+    for one in broken {
+        assert!(serde_json::from_str::<actions::Trigger>(one).is_err(), "{one}");
+    }
+}

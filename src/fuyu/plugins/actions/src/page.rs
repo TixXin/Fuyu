@@ -126,7 +126,7 @@ fn top(actions: &Actions, env: &Env) -> Vec<Node> {
 fn list(actions: &Actions, env: &Env) -> Vec<Node> {
     let zh = Actions::zh(env);
     let mut found: Vec<(String, &String, &Entry)> = actions.library.actions.iter().map(|(id, entry)| (actions.library.title(id, zh), id, entry)).collect();
-    found.sort_by_key(|(title, ..)| title.to_lowercase());
+    crate::map::sort_by(&mut found, |a, b| a.0.to_lowercase() < b.0.to_lowercase());
     let rows = found.into_iter().map(|(title, id, entry)| {
         let doc = entry.doc();
         let summary = summarize(&doc);

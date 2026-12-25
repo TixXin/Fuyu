@@ -1,10 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::summary::{Risk, Summary};
+use crate::map::{Map, Set};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -20,9 +20,9 @@ pub enum Origin {
 pub struct Trust {
     pub content: String,
     pub risk: Risk,
-    pub domains: BTreeSet<String>,
-    pub plugins: BTreeSet<String>,
-    pub services: BTreeSet<String>,
+    pub domains: Set<String>,
+    pub plugins: Set<String>,
+    pub services: Set<String>,
     pub ai: bool,
     pub always: bool,
 }
@@ -112,12 +112,12 @@ fn param_value(param: &Value, value: &Value) -> Option<Value> {
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Params {
-    pub values: BTreeMap<String, Value>,
+    pub values: Map<String, Value>,
     pub ask: Vec<String>,
-    pub keep: BTreeMap<String, Value>,
+    pub keep: Map<String, Value>,
 }
 
-pub fn resolve_params(doc: &Value, given: Option<&BTreeMap<String, Value>>, remembered: &BTreeMap<String, Value>) -> Params {
+pub fn resolve_params(doc: &Value, given: Option<&Map<String, Value>>, remembered: &Map<String, Value>) -> Params {
     let mut out = Params::default();
     for param in doc.get("params").and_then(Value::as_array).into_iter().flatten() {
         let Some(id) = param.get("id").and_then(Value::as_str) else { continue };

@@ -1,8 +1,9 @@
-use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::clock::{DAY, HOUR, MINUTE, civil_from_days, weekday};
+use crate::map::Set;
 
 pub const MOST: usize = 100;
 pub const GRACE_MS: i64 = 60_000;
@@ -10,27 +11,85 @@ pub const MOST_EVERY: i64 = 10_080;
 const SCAN_DAYS: i64 = 366 * 9;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
+#[serde(try_from = "Value", into = "Written")]
 pub enum Trigger {
-    Once {
-        #[serde(rename = "runAt")]
-        run_at: i64,
-    },
-    Interval {
-        #[serde(rename = "everyMinutes")]
-        every_minutes: i64,
-        #[serde(rename = "anchorAt", default, skip_serializing_if = "Option::is_none")]
-        anchor_at: Option<i64>,
-    },
-    Daily {
-        hour: u32,
-        minute: u32,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        weekdays: Vec<u32>,
-    },
-    Cron {
-        expr: String,
-    },
+    Once { run_at: i64 },
+    Interval { every_minutes: i64, anchor_at: Option<i64> },
+    Daily { hour: u32, minute: u32, weekdays: Vec<u32> },
+    Cron { expr: String },
+}
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Written {
+    kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    run_at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    every_minutes: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    anchor_at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hour: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    minute: Option<u32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    weekdays: Vec<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expr: Option<String>,
+}
+
+impl TryFrom<Value> for Trigger {
+    type Error = &'static str;
+
+    fn try_from(written: Value) -> Result<Self, Self::Error> {
+        let whole = |key: &str| written.get(key).and_then(Value::as_i64);
+        let small = |value: &Value| value.as_u64().and_then(|value| u32::try_from(value).ok());
+        let found = match written.get("kind").and_then(Value::as_str) {
+            Some("once") => whole("runAt").map(|run_at| Trigger::Once { run_at }),
+            Some("interval") => whole("everyMinutes").map(|every_minutes| Trigger::Interval { every_minutes, anchor_at: whole("anchorAt") }),
+            Some("daily") => {
+                let weekdays = match written.get("weekdays") {
+                    None => Some(Vec::new()),
+                    Some(days) => days.as_array().and_then(|days| days.iter().map(small).collect()),
+                };
+                let at = written.get("hour").and_then(small).zip(written.get("minute").and_then(small));
+                at.zip(weekdays).map(|((hour, minute), weekdays)| Trigger::Daily { hour, minute, weekdays })
+            }
+            Some("cron") => written.get("expr").and_then(Value::as_str).map(|expr| Trigger::Cron { expr: expr.to_owned() }),
+            _ => None,
+        };
+        found.ok_or("not a trigger")
+    }
+}
+
+impl From<Trigger> for Written {
+    fn from(trigger: Trigger) -> Self {
+        let mut written = Written::default();
+        let kind = match trigger {
+            Trigger::Once { run_at } => {
+                written.run_at = Some(run_at);
+                "once"
+            }
+            Trigger::Interval { every_minutes, anchor_at } => {
+                written.every_minutes = Some(every_minutes);
+                written.anchor_at = anchor_at;
+                "interval"
+            }
+            Trigger::Daily { hour, minute, weekdays } => {
+                written.hour = Some(hour);
+                written.minute = Some(minute);
+                written.weekdays = weekdays;
+                "daily"
+            }
+            Trigger::Cron { expr } => {
+                written.expr = Some(expr);
+                "cron"
+            }
+        };
+        kind.clone_into(&mut written.kind);
+        written
+    }
 }
 
 impl Default for Trigger {
@@ -283,9 +342,9 @@ pub struct Look<'a> {
     pub since: Option<i64>,
     pub now: i64,
     pub offset_min: i32,
-    pub runnable: &'a BTreeSet<String>,
-    pub known: &'a BTreeSet<String>,
-    pub running: &'a BTreeSet<String>,
+    pub runnable: &'a Set<String>,
+    pub known: &'a Set<String>,
+    pub running: &'a Set<String>,
 }
 
 pub fn plan(schedules: &mut [Schedule], look: &Look) -> Vec<Due> {
@@ -320,7 +379,7 @@ pub fn plan(schedules: &mut [Schedule], look: &Look) -> Vec<Due> {
     runs
 }
 
-pub fn earliest(schedules: &[Schedule], runnable: &BTreeSet<String>, now: i64, offset_min: i32) -> Option<i64> {
+pub fn earliest(schedules: &[Schedule], runnable: &Set<String>, now: i64, offset_min: i32) -> Option<i64> {
     schedules
         .iter()
         .filter(|schedule| schedule.enabled && runnable.contains(&schedule.action_id))

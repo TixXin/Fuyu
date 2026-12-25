@@ -3,14 +3,14 @@ use std::sync::Arc;
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Failure};
 use fuyu_system_base::{Bytes, Content};
-use fuyu_system_data::fs::{At, Fs, FsV1, Kind, Read};
-use fuyu_system_legacy::{Legacy, LegacyV1};
+use fuyu_system_data::fs::{At, Kind, Read};
 use serde_json::Value;
 
 use crate::check::MOST_BYTES;
 use crate::gate::Origin;
 use crate::schedule::{MOST, Schedule, problem};
 use crate::{Act, Actions};
+use crate::services::{Fs, FsV1, Legacy, LegacyV1};
 
 const BASE: &str = "plugins-v3/data/actions";
 const SUFFIX: &str = ".fuyu-action.json";
@@ -96,7 +96,7 @@ impl Actions {
                 entry.revoked = marked(&found.state, "revoked", &id);
             }
             for raw in found.schedules.get("schedules").and_then(Value::as_array).into_iter().flatten() {
-                let Ok(schedule) = serde_json::from_value::<Schedule>(raw.clone()) else { continue };
+                let Ok(schedule) = serde_json::from_str::<Schedule>(&raw.to_string()) else { continue };
                 let known = self.library.actions.contains_key(&schedule.action_id);
                 let fresh = !schedule.id.is_empty() && self.library.schedules.iter().all(|other| other.id != schedule.id);
                 if known && fresh && problem(&schedule.trigger).is_none() && self.library.schedules.len() < MOST {

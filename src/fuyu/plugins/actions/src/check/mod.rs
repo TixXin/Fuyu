@@ -1,6 +1,5 @@
 mod steps;
 
-use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
@@ -9,6 +8,7 @@ pub(crate) use steps::refs_in;
 
 use crate::regex::Regex;
 use crate::template::{self, Part, Ref, is_name};
+use crate::map::{Map as Table, Set};
 
 pub const MOST_BYTES: usize = 64 * 1024;
 pub const MOST_STEPS: usize = 20;
@@ -49,8 +49,8 @@ impl Report {
 #[derive(Clone)]
 pub(crate) struct Scope {
     pub input: bool,
-    pub params: BTreeSet<String>,
-    pub steps: BTreeMap<String, bool>,
+    pub params: Set<String>,
+    pub steps: Table<String, bool>,
     pub prev: bool,
 }
 
@@ -176,7 +176,7 @@ fn accepts(report: &mut Report, value: &Value, format: i64) {
     }
 }
 
-fn param(report: &mut Report, value: &Value, path: &str, ids: &mut BTreeSet<String>, market: bool) {
+fn param(report: &mut Report, value: &Value, path: &str, ids: &mut Set<String>, market: bool) {
     if !report.check(value.is_object(), path, "must be an object") {
         return;
     }
@@ -196,7 +196,7 @@ fn param(report: &mut Report, value: &Value, path: &str, ids: &mut BTreeSet<Stri
     if kind == "select" {
         let listed: Vec<&str> = options.and_then(Value::as_array).map(|items| items.iter().filter_map(|item| item.as_str().filter(|item| text(Some(&Value::from(*item))))).collect()).unwrap_or_default();
         let all = options.and_then(Value::as_array).map_or(0, Vec::len);
-        let distinct: BTreeSet<&str> = listed.iter().copied().collect();
+        let distinct: Set<&str> = listed.iter().copied().collect();
         report.check((1..=32).contains(&all) && listed.len() == all && distinct.len() == all, &format!("{path}.options"), "must list 1 to 32 different options");
     } else {
         report.check(options.is_none(), &format!("{path}.options"), "only a \"select\" param has options");
@@ -217,7 +217,7 @@ fn param(report: &mut Report, value: &Value, path: &str, ids: &mut BTreeSet<Stri
 
 fn distinct(value: &Value, known: &[&str]) -> bool {
     let Some(items) = value.as_array() else { return false };
-    let found: BTreeSet<&str> = items.iter().filter_map(Value::as_str).filter(|item| known.contains(item)).collect();
+    let found: Set<&str> = items.iter().filter_map(Value::as_str).filter(|item| known.contains(item)).collect();
     !items.is_empty() && found.len() == items.len()
 }
 
@@ -300,7 +300,7 @@ pub fn check(doc: &Value) -> Vec<Problem> {
         accepts(&mut report, found, format);
     }
     let input = input_of(doc);
-    let mut params = BTreeSet::new();
+    let mut params = Set::new();
     if let Some(found) = doc.get("params") {
         let items = found.as_array().filter(|items| items.len() <= MOST_PARAMS);
         match items {
@@ -315,7 +315,7 @@ pub fn check(doc: &Value) -> Vec<Problem> {
         let gives = found.as_array().is_some_and(|items| items.iter().any(|item| item == "clipboard" || item == "selection"));
         report.check(!gives, "surfaces", "clipboard and selection give the action text, but accepts.input is \"none\"");
     }
-    let scope = Scope { input: input != "none", params, steps: BTreeMap::new(), prev: false };
+    let scope = Scope { input: input != "none", params, steps: Table::new(), prev: false };
     let mut count = 0;
     steps::list(&mut report, &mut scope.clone(), doc.get("steps"), "steps", 0, &mut count);
     report.errors

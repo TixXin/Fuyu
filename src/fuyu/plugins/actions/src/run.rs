@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::future::{Future, poll_fn};
 use std::pin::{Pin, pin};
 use std::sync::Arc;
@@ -6,7 +5,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::task::{Context, Poll};
 
 use fuyu_plugin::api::{BoxFuture, Caller};
-use fuyu_system_base::timer::{Timer, Wait};
+use fuyu_system_base::timer::Wait;
 use serde_json::Value;
 
 use crate::clock::{date_text, iso_text};
@@ -14,6 +13,8 @@ use crate::json::Json;
 use crate::steps::{self, Host, Made};
 use crate::template::Values;
 use crate::transform::{MOST_OUTPUT, StepError, too_large};
+use crate::map::Map;
+use crate::services::Timer;
 
 pub const MOST_RUN_MS: u64 = 60_000;
 const MOST_EXECUTED: usize = 100;
@@ -45,7 +46,7 @@ pub struct Job {
     pub doc: Value,
     pub input: Json,
     pub input_kind: String,
-    pub params: BTreeMap<String, Json>,
+    pub params: Map<String, Json>,
     pub secret_prefix: String,
     pub mac: bool,
     pub zh: bool,

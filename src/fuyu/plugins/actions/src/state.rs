@@ -1,4 +1,3 @@
-use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -7,6 +6,7 @@ use serde_json::Value;
 use crate::launch::Request;
 use crate::run::{Control, Shown, Stopped};
 use crate::gate::Why;
+use crate::map::{Map, Set};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Asking {
@@ -15,7 +15,7 @@ pub struct Asking {
     pub why: Option<Why>,
     pub print: String,
     pub text: String,
-    pub params: BTreeMap<String, Value>,
+    pub params: Map<String, Value>,
     pub missing: Vec<String>,
 }
 
@@ -62,15 +62,15 @@ pub struct Card {
 
 #[derive(Default)]
 pub struct Live {
-    pub runs: BTreeMap<u64, Running>,
+    pub runs: Map<u64, Running>,
     pub next: u64,
     pub card: Option<Card>,
     pub note: Option<String>,
-    pub hotkeys: BTreeMap<String, String>,
-    pub refused_keys: BTreeSet<String>,
+    pub hotkeys: Map<String, String>,
+    pub refused_keys: Set<String>,
     pub armed: Option<i64>,
     pub indexed: Option<String>,
-    pub secret_drafts: BTreeMap<String, String>,
+    pub secret_drafts: Map<String, String>,
     pub schedule_kind: String,
     pub schedule_value: String,
 }

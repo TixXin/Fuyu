@@ -1,7 +1,7 @@
-use std::collections::BTreeMap;
 
 use crate::json::Json;
 use crate::transform::{encode_component, js_trim};
+use crate::map::Map;
 
 pub const MAX_TRUNCATE: usize = 100_000;
 
@@ -39,9 +39,9 @@ pub struct Values {
     pub prev: Option<Json>,
     pub now: String,
     pub today: String,
-    pub params: BTreeMap<String, Json>,
-    pub steps: BTreeMap<String, Json>,
-    pub secrets: BTreeMap<String, String>,
+    pub params: Map<String, Json>,
+    pub steps: Map<String, Json>,
+    pub secrets: Map<String, String>,
 }
 
 impl Values {

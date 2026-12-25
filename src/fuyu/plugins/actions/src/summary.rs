@@ -1,4 +1,3 @@
-use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -6,6 +5,7 @@ use serde_json::Value;
 use crate::check::{HIGH_RISK_SERVICES, refs_in};
 use crate::template::Ref;
 use crate::url;
+use crate::map::{Map, Set};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -37,10 +37,10 @@ pub struct Sentence {
 #[derive(Debug, Clone, Default)]
 pub struct Summary {
     pub risk: Risk,
-    pub domains: BTreeSet<String>,
-    pub plugins: BTreeSet<String>,
-    pub services: BTreeSet<String>,
-    pub secrets: BTreeSet<String>,
+    pub domains: Set<String>,
+    pub plugins: Set<String>,
+    pub services: Set<String>,
+    pub secrets: Set<String>,
     pub ai: bool,
     pub sentences: Vec<Sentence>,
 }
@@ -82,7 +82,7 @@ pub fn command_line<'a>(program: &'a str, args: impl IntoIterator<Item = &'a str
 #[derive(Clone, Default)]
 struct Flow {
     prev: bool,
-    by_id: BTreeMap<String, bool>,
+    by_id: Map<String, bool>,
 }
 
 fn say(summary: &mut Summary, key: &'static str, args: Vec<(&'static str, String)>) {
@@ -165,7 +165,7 @@ fn visit(summary: &mut Summary, list: &[Value], mut flow: Flow) -> bool {
                 _ => false,
             });
         let mut secrets: Vec<String> = refs.iter().filter_map(|found| if let Ref::Secret(name) = found { Some(name.clone()) } else { None }).collect();
-        secrets.sort();
+        crate::map::sort_by(&mut secrets, |a, b| a < b);
         secrets.dedup();
         summary.secrets.extend(secrets.iter().cloned());
         let host = matches!(kind, "http" | "openUrl").then(|| url::target(text(step, "url"), url::OPEN).ok().and_then(|target| target.host)).flatten();

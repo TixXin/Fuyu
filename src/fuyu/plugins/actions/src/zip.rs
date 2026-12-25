@@ -50,7 +50,7 @@ impl Code {
         lengths.iter().for_each(|&length| count[usize::from(length)] += 1);
         count[0] = 0;
         let mut symbols: Vec<u16> = (0..lengths.len() as u16).filter(|&symbol| lengths[usize::from(symbol)] > 0).collect();
-        symbols.sort_by_key(|&symbol| (lengths[usize::from(symbol)], symbol));
+        crate::map::sort_by(&mut symbols, |&a, &b| (lengths[usize::from(a)], a) < (lengths[usize::from(b)], b));
         Self { count, symbols }
     }
 

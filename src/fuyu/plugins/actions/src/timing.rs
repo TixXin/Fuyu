@@ -1,11 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
 
-use fuyu_contracts_search::source::{Answer, Asks, Found, Item, Items, Look, Ran, Run, SearchSourceV1, Source};
+use fuyu_contracts_search::source::{Answer, Asks, Found, Item, Items, Look, Ran, Run, Source};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::Cx;
-use fuyu_system_base::timer::{At, Cancel, TimerV1};
-use fuyu_system_input::hotkey::{HotkeyV1, Register, Unregister};
-use fuyu_system_input::selection::{Selection, SelectionV1};
+use fuyu_system_base::timer::{At, Cancel};
+use fuyu_system_input::hotkey::{Register, Unregister};
+use fuyu_system_input::selection::Selection;
 use serde_json::Value;
 
 use crate::check::{input_of, surfaces_of};
@@ -16,6 +15,8 @@ use crate::library::local_text;
 use crate::schedule::{self, Look as Plan, OffBy, Trigger};
 use crate::transform::{input_matches, js_trim};
 use crate::{Act, Actions, ME, PAGE};
+use crate::map::{Map, Set};
+use crate::services::{HotkeyV1, SearchSourceV1, SelectionV1, TimerV1};
 
 pub const SOURCE: &str = "actions";
 const NEXT: &str = "next";
@@ -34,7 +35,7 @@ impl Actions {
     }
 
     fn bind(&mut self, cx: &mut Cx<Act>) {
-        let mut wanted = BTreeMap::new();
+        let mut wanted = Map::new();
         for id in self.runnable(cx) {
             let Some(entry) = self.library.actions.get(&id) else { continue };
             let doc = entry.doc();
@@ -168,8 +169,8 @@ impl Actions {
     pub(crate) fn plan(&mut self, cx: &mut Cx<Act>) {
         let now = Actions::now(cx);
         let runnable = self.runnable(cx);
-        let known: BTreeSet<String> = self.library.actions.keys().cloned().collect();
-        let running: BTreeSet<String> = self.live.runs.values().filter_map(|run| run.request.ticket.as_ref().map(|ticket| ticket.schedule.clone())).collect();
+        let known: Set<String> = self.library.actions.keys().cloned().collect();
+        let running: Set<String> = self.live.runs.values().filter_map(|run| run.request.ticket.as_ref().map(|ticket| ticket.schedule.clone())).collect();
         let look = Plan { since: self.library.last_tick, now, offset_min: Actions::offset(cx), runnable: &runnable, known: &known, running: &running };
         let due = schedule::plan(&mut self.library.schedules, &look);
         self.library.last_tick = Some(now);

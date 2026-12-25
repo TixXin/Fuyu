@@ -1,4 +1,3 @@
-use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -6,6 +5,7 @@ use serde_json::Value;
 use crate::check::{MOST_BYTES, Problem, check};
 use crate::gate::{Origin, Trust, digest};
 use crate::schedule::Schedule;
+use crate::map::{Map, Set};
 
 pub const MOST_TOTAL: usize = 640 * 1024;
 
@@ -15,7 +15,7 @@ pub struct Entry {
     pub text: String,
     pub origin: Origin,
     pub trust: Option<Trust>,
-    pub remembered: BTreeMap<String, Value>,
+    pub remembered: Map<String, Value>,
     pub off: bool,
     pub revoked: bool,
 }
@@ -65,7 +65,7 @@ pub fn local_text(value: Option<&Value>, zh: bool) -> String {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Library {
-    pub actions: BTreeMap<String, Entry>,
+    pub actions: Map<String, Entry>,
     pub schedules: Vec<Schedule>,
     pub pinned: Vec<String>,
     pub last_tick: Option<i64>,
@@ -136,7 +136,7 @@ impl Library {
         }
     }
 
-    pub fn runnable(&self, system: &str) -> BTreeSet<String> {
+    pub fn runnable(&self, system: &str) -> Set<String> {
         self.actions.keys().filter(|id| self.available(id, system, false).is_ok()).cloned().collect()
     }
 
