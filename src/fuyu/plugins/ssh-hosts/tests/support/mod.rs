@@ -357,6 +357,7 @@ pub fn render_in_frame(
             ("customPort".to_owned(), Value::from(7897)),
         ]),
         state: state_raw,
+        memory: None,
         locale: locale.to_owned(),
         utc_offset_min: 480,
         data_dir: String::new(),
