@@ -235,17 +235,20 @@ impl Fallbacks {
         entries.into_iter().any(|one| matches!(one, Fallback::Entry { place: known, .. } if known == place))
     }
 
-    pub fn toggle(&mut self, place: Place, item: &Item) -> bool {
+    pub fn toggle(&mut self, place: Place, item: &Item) -> Option<bool> {
         let mut all = self.list();
         let before = all.len();
         all.retain(|one| !matches!(one, Fallback::Entry { place: known, .. } if *known == place));
-        let adds = all.len() == before && before < MAX_FALLBACKS;
+        let adds = all.len() == before;
+        if adds && before >= MAX_FALLBACKS {
+            return None;
+        }
         if adds {
             let (title, subtitle, icon) = (item.title.clone(), item.subtitle.clone(), item.icon.clone());
             all.push(Fallback::Entry { place, title, subtitle, icon });
         }
         self.0 = Some(all);
-        adds
+        Some(adds)
     }
 
     pub fn remove(&mut self, key: &str) -> Option<Fallback> {

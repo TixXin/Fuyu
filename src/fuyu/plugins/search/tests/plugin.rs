@@ -1,22 +1,23 @@
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_contracts_plugins::commands::{Command, CommandsV1, FakeCommands, Plugin as Installed};
 use fuyu_contracts_search::source::{
-    Action, Answer, Asks, Found, Item, Items, Ran, Source, Who,
+    Action, Answer, Asked, Asks, Found, Item, Items, Ran, Source, Who,
 };
-use fuyu_plugin::api::{BoxFuture, Caller, Contract, Inbound, raw};
-use fuyu_plugin::fake::{Fake, assert_texts};
-use fuyu_plugin::view::IconSource;
-use fuyu_plugin::{Failure, Node, Plugin, Surface};
+use fuyu_plugin::api::{BoxFuture, Caller, Contract, Inbound, Outbound, PROTOCOL, Start, UserAct, raw};
+use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
+use fuyu_plugin::view::{Action as Doing, IconSource};
+use fuyu_plugin::{Failure, Node, Plugin, Runtime, Surface};
 use fuyu_system_base::blob::BlobV1;
 use fuyu_system_base::timer::TimerV1;
-use fuyu_system_data::db::{DbV1, FakeDb, Page, Value};
+use fuyu_system_data::db::{Changes, DbV1, FakeDb, Page, Value};
 use fuyu_system_data::text::{Spelling, Text, TextV1, Texts};
 use fuyu_system_desktop::apps::{AppsV1, FakeApps, Installed as App, Source as From};
 use fuyu_system_image::image::{ImageV1, Made};
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
-use search::{INPUT, LIST, Search};
+use search::{Act, INPUT, LIST, Search};
 use serde::Serialize;
 
 const MANIFEST: &str = include_str!("../Cargo.toml");
@@ -69,15 +70,25 @@ fn source(id: &str, asks: Option<Asks>) -> Source {
 
 impl World {
     fn fake(&self) -> Fake<Search> {
+        self.start("zh-CN")
+    }
+
+    fn start(&self, locale: &str) -> Fake<Search> {
+        self.services().serve::<DbV1>(self.db.clone()).locale(locale).start()
+    }
+
+    fn without_a_file(&self) -> Fake<Search> {
+        self.services().start()
+    }
+
+    fn services(&self) -> Fake<Search> {
         Fake::new()
             .manifest(MANIFEST)
-            .serve::<DbV1>(self.db.clone())
             .serve::<TextV1>(self.text.clone())
             .serve::<CommandsV1>(self.commands.clone())
             .serve::<AppsV1>(self.apps.clone())
             .serve::<IslandV1>(self.island.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
-            .start()
     }
 
     fn call(&mut self, fake: &mut Fake<Search>, plugin: &str, method: &str, body: &impl Serialize) {
@@ -106,6 +117,10 @@ impl World {
     }
 
     fn reopened(&self) -> Self {
+        self.reopened_with(|_| {})
+    }
+
+    fn reopened_with(&self, change: impl FnOnce(&mut Vec<Vec<Value>>)) -> Self {
         let mut next = Self { calls: self.calls, commands: self.commands.clone(), apps: self.apps.clone(), ..Self::default() };
         let (mut mine, mut sources, mut items) = (Vec::new(), Vec::new(), Vec::new());
         for statement in self.db.ran() {
@@ -121,6 +136,7 @@ impl World {
                 items.extend(rows.into_iter().map(|(at, _, body)| vec![source.clone(), Value::Integer(at), Value::Text(body)]));
             }
         }
+        change(&mut items);
         next.db = Arc::default();
         mine.push(vec![Value::Text("schema".into()), Value::Text(search::store::VERSION.into())]);
         for rows in [mine, sources, items] {
@@ -629,4 +645,189 @@ fn a_pinned_program_shows_its_own_icon_and_the_common_one_until_then() {
     assert!(wanted_icons(&fake).is_empty());
     let own = Some(IconSource::Asset("blob:6".into()));
     assert_eq!(slot_icons(&mut fake), [own, common(), note()]);
+}
+
+#[test]
+fn a_file_that_cannot_be_opened_is_told_and_search_goes_on() {
+    let mut world = World::default();
+    let mut fake = world.without_a_file();
+    fake.show(&page());
+    assert!(says(&mut fake, "正在打开…"));
+    let open = fake.calls().iter().find(|call| call.service == DbV1::NAME).map(|call| call.id);
+    fake.fail(open.expect("the file is opened"), "io", "locked");
+    assert!(says(&mut fake, "搜索的数据文件打不开"));
+    world.notes(&mut fake);
+    fake.type_into(&page(), INPUT, "budget");
+    assert_eq!(results(&mut fake), ["Budget"]);
+    fake.click(&page(), "固定到快捷栏");
+    assert!(search::book::lock(&fake.plugin().book).writes.is_empty(), "nothing waits for a file that is not there");
+}
+
+#[test]
+fn what_could_not_be_saved_is_told_and_the_lists_are_asked_for_again() {
+    let mut world = World::default();
+    let mut fake = world.without_a_file();
+    fake.show(&page());
+    search::book::lock(&fake.plugin().book).loaded = true;
+    search::book::lock(&fake.plugin().book).db = Some(1);
+    world.notes(&mut fake);
+    let mark = |fake: &Fake<Search>| search::book::lock(&fake.plugin().book).sources[0].mark.clone();
+    assert_eq!(mark(&fake), "1");
+    let mut written = Vec::new();
+    for failed in [true, false, false, false] {
+        let call = fake.calls().iter().find(|call| call.service == DbV1::NAME && call.method == "transaction");
+        let Some((id, body)) = call.map(|call| (call.id, call.body.to_string())) else { break };
+        written.push(body);
+        if failed {
+            fake.fail(id, "io", "the disk is full");
+        } else {
+            fake.reply(id, &Vec::<Changes>::new());
+        }
+    }
+    assert!(says(&mut fake, "没存下来"));
+    assert!(written.last().is_some_and(|last| last.contains("SET mark = ''")), "{written:?}");
+    assert_eq!(mark(&fake), "");
+}
+
+#[test]
+fn a_source_that_fails_leaves_the_others_alone() {
+    let mut world = World::default();
+    let mut fake = world.fake();
+    fake.show(&page());
+    world.notes(&mut fake);
+    world.files(&mut fake);
+    fake.type_into(&page(), INPUT, "budget");
+    let query = asked(&fake);
+    ring(&mut fake, 80);
+    let answer = Answer { query, source: "files".into(), items: Vec::new(), problem: Some("no network".into()) };
+    world.call(&mut fake, FILES, "answer", &answer);
+    assert_eq!(results(&mut fake), ["Budget"]);
+    assert!(!says(&mut fake, "还在找"));
+}
+
+#[test]
+fn every_state_reads_well_in_both_languages_and_in_a_narrow_window() {
+    for locale in LOCALES {
+        let mut world = World::default();
+        programs(&world, (0..12).map(|at| format!("{} {at:02}", "A very long program name ".repeat(8))));
+        let mut fake = world.start(locale);
+        fake.audit(&page());
+        fake.show(&page());
+        world.files(&mut fake);
+        fake.type_into(&page(), INPUT, "long");
+        fake.audit(&page());
+        let rows: Vec<String> = fake.rows(&page(), LIST, 0, 8).into_iter().map(|row| row.id).collect();
+        let (pin, fall) = if locale == "en" { ("Pin to quick bar", "Add to fallbacks") } else { ("固定到快捷栏", "加入兜底项") };
+        for row in &rows {
+            fake.pick_row(&page(), LIST, &[row], pin);
+        }
+        fake.pick_row(&page(), LIST, &[&rows[0]], fall);
+        fake.audit(&page());
+        fake.type_into(&page(), INPUT, &"nothing like this ".repeat(40));
+        fake.audit(&page());
+        fake.type_into(&page(), INPUT, "");
+        fake.audit(&page());
+    }
+}
+
+fn begin() -> Start {
+    Start {
+        id: 1,
+        protocol: PROTOCOL,
+        settings: BTreeMap::new(),
+        state: None,
+        locale: "zh-CN".into(),
+        utc_offset_min: 0,
+        data_dir: String::new(),
+        system: "windows".into(),
+    }
+}
+
+#[test]
+fn a_source_is_told_when_its_answer_is_no_longer_wanted() {
+    let mut runtime = Runtime::<Search>::default();
+    let mut turn = |message: Inbound| runtime.turn(vec![Ok(message)]);
+    let asked = |out: &[Outbound]| -> Vec<Asked> {
+        let told = out.iter().filter_map(|message| match message {
+            Outbound::Publish { body, .. } => serde_json::from_str(body.get()).ok(),
+            _ => None,
+        });
+        told.collect()
+    };
+    let waits = |out: &[Outbound]| {
+        out.iter().find_map(|message| match message {
+            Outbound::Call { id, service, .. } if service == TimerV1::NAME => Some(*id),
+            _ => None,
+        })
+    };
+    let out = turn(Inbound::Start(Box::new(begin())));
+    let open = out.iter().find_map(|message| match message {
+        Outbound::Call { id, service, .. } if service == DbV1::NAME => Some(*id),
+        _ => None,
+    });
+    turn(Inbound::Failed { id: open.expect("the file is opened"), failure: Failure::new("io", "locked") });
+    let register = raw(&source("files", Some(Asks::default()))).expect("json");
+    turn(Inbound::Call { id: 7, service: "search.source/v1".into(), method: "register".into(), body: register, caller: vec![FILES.into()] });
+    let typed = |text: &str| Inbound::Act {
+        seq: 0,
+        surface: page(),
+        act: UserAct { action: Doing::of(&Act::Typed), list: None, row: None, value: Some(text.into()) },
+    };
+    turn(Inbound::Visible { surface: page(), visible: true });
+    let pause = waits(&turn(typed("a"))).expect("a pause");
+    let out = turn(Inbound::Done { id: pause, body: raw(&()).expect("json") });
+    let [Asked::Look(look)] = &asked(&out)[..] else { panic!("nobody was asked") };
+    let out = turn(typed("ab"));
+    assert!(matches!(&asked(&out)[..], [Asked::Stop(stop)] if stop.query == look.query));
+}
+
+#[test]
+fn a_second_press_waits_for_the_first_one() {
+    let mut world = World::default();
+    let mut fake = world.fake();
+    fake.show(&page());
+    world.notes(&mut fake);
+    fake.submit(&page(), INPUT, "budget");
+    fake.submit(&page(), INPUT, "budget");
+    assert_eq!(search::book::lock(&fake.plugin().book).runs.len(), 1);
+    let ran = Ran { run: waits_for_run(&fake), keep_open: true, ..Ran::default() };
+    world.call(&mut fake, NOTES, "ran", &ran);
+    assert_eq!(fake.plugin().screen.text, "budget", "it asked to stay open");
+    assert!(world.island.asked().is_empty());
+    fake.submit(&page(), INPUT, "budget");
+    assert_eq!(search::book::lock(&fake.plugin().book).runs.len(), 1);
+}
+
+#[test]
+fn a_kept_list_with_a_line_that_cannot_be_read_is_asked_for_again() {
+    let mut world = World::default();
+    let mut fake = world.fake();
+    fake.show(&page());
+    world.notes(&mut fake);
+    for (broken, mark) in [(false, "1"), (true, "")] {
+        let world = world.reopened_with(|items| {
+            if broken {
+                items[0][2] = Value::Text("{".into());
+            }
+        });
+        let fake = world.fake();
+        let book = search::book::lock(&fake.plugin().book);
+        let kept = book.find(&Who::new(NOTES, "notes")).expect("the list");
+        assert_eq!((kept.mark.as_str(), kept.entries.len()), (mark, 2 - usize::from(broken)));
+    }
+}
+
+#[test]
+fn the_quick_bar_says_its_keys_for_the_system() {
+    for (system, key) in [("windows", "Alt+1"), ("macos", "Ctrl+1")] {
+        let mut world = World::default();
+        let mut fake = world.services().serve::<DbV1>(world.db.clone()).system(system).start();
+        fake.show(&page());
+        world.notes(&mut fake);
+        fake.type_into(&page(), INPUT, "budget");
+        fake.click(&page(), "固定到快捷栏");
+        fake.click(&page(), "清空");
+        let tree = serde_json::to_string(&fake.render(&page())).expect("json");
+        assert!(tree.contains(&format!("\"shortcut\":\"{key}\"")), "{system}");
+    }
 }

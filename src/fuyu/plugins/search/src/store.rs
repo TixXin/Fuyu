@@ -84,6 +84,10 @@ pub fn source(kept: &Kept) -> Statement {
     marked(kept, &kept.mark)
 }
 
+pub fn distrust() -> Vec<Statement> {
+    vec![plain("UPDATE sources SET mark = ''")]
+}
+
 pub fn remove(number: i64) -> Vec<Statement> {
     let number = Value::Integer(number);
     vec![
@@ -227,6 +231,9 @@ pub async fn flush(book: Shared, db: Arc<dyn Db>) -> Result<(), Failure> {
     let mut worst = Ok(());
     while let Some((handle, statements)) = next(&book) {
         let done = db.transaction(Caller::default(), Transaction { db: handle, statements }).await;
+        if done.is_err() && worst.is_ok() {
+            lock(&book).distrust();
+        }
         worst = worst.and(done.map(drop));
     }
     worst

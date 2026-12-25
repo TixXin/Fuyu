@@ -241,6 +241,11 @@ impl Book {
         true
     }
 
+    pub fn distrust(&mut self) {
+        self.sources.iter_mut().for_each(|kept| kept.mark.clear());
+        self.writes.push_back(store::distrust());
+    }
+
     fn drop_answers(&mut self, who: &Who) {
         for question in self.questions.values_mut() {
             question.pending.retain(|(waits, _)| waits != who);

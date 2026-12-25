@@ -1,5 +1,5 @@
 use fuyu_contracts_plugins::commands::Plugin;
-use fuyu_contracts_search::source::{Asks, Change, Found, Item, Items, STALE, Source, Who};
+use fuyu_contracts_search::source::{Asks, Change, Found, Item, Items, MAX_ITEMS, MAX_SOURCES, MAX_TEXT, STALE, Source, Who};
 use fuyu_plugin::Failure;
 use fuyu_system_data::text::Spelling;
 use search::book::Book;
@@ -7,6 +7,7 @@ use search::icons::{Icons, MOST};
 use search::matching::{Wanted, Word};
 use search::mine::{Fallback, Fallbacks, MAX_PINS, MAX_USES, Pin, Pins, Place, Uses, web_address};
 use search::rank::{rank, read};
+use search::serve::short;
 
 fn spelled(text: &str) -> Spelling {
     let syllables = |text: &str| -> Vec<&'static str> {
@@ -272,14 +273,39 @@ fn the_web_is_the_last_resort_and_addresses_are_safe() {
     assert!(web_address("javascript:alert(1)", "x").starts_with("https://www.bing.com/search?q=x"));
     let mut resorts = Fallbacks::default();
     assert_eq!(resorts.write(), "");
-    assert!(resorts.toggle(place("@a/apps", "apps", "a"), &Item::new("a", "A")));
+    assert_eq!(resorts.toggle(place("@a/apps", "apps", "a"), &Item::new("a", "A")), Some(true));
     let kept = Fallbacks::read(&resorts.write());
     assert_eq!(kept.list(), resorts.list());
-    assert!(!resorts.toggle(place("@a/apps", "apps", "a"), &Item::new("a", "A")));
+    assert_eq!(resorts.toggle(place("@a/apps", "apps", "a"), &Item::new("a", "A")), Some(false));
     assert!(resorts.remove("builtin:web").is_some());
     assert!(Fallbacks::read(&resorts.write()).list().is_empty());
     resorts.restore();
     assert!(matches!(&resorts.list()[..], [Fallback::Builtin { id }] if id == "web"));
     let strange = r#"[{"kind":"url","id":"x","title":"X","template":"file:///c"},{"kind":"other"},{"kind":"builtin","id":"ask"}]"#;
     assert_eq!(Fallbacks::read(strange).list().len(), 1);
+}
+
+#[test]
+fn a_full_list_of_fallbacks_takes_no_more_and_says_so() {
+    let mut resorts = Fallbacks::default();
+    let item = Item::new("a", "A");
+    let mut toggle = |at: usize| resorts.toggle(place("@a/apps", "apps", &at.to_string()), &item);
+    assert!((1..20).all(|at| toggle(at) == Some(true)), "the web is one of the twenty");
+    assert_eq!(toggle(20), None);
+    assert_eq!(toggle(1), Some(false));
+    assert_eq!(toggle(20), Some(true));
+}
+
+#[test]
+fn a_source_that_sends_too_much_is_cut_short() {
+    let mut book = book();
+    let items = (0..=MAX_ITEMS).map(|at| Item::new(at.to_string(), format!("item {at}"))).collect();
+    put(&mut book, "@a/apps", "apps", "1", items);
+    assert_eq!(book.sources[0].entries.len(), MAX_ITEMS);
+    for at in 1..MAX_SOURCES {
+        book.register("@a/apps", source(&format!("more-{at}"), 0)).expect("allowed");
+    }
+    assert!(book.register("@a/apps", source("one-more", 0)).is_err());
+    assert!(book.register("@a/commands", source("more", 0)).is_ok());
+    assert_eq!(short(&"字 ".repeat(MAX_TEXT)).chars().count(), MAX_TEXT);
 }

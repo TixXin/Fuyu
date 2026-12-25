@@ -46,10 +46,13 @@ pub enum Notice {
     Failed(String),
     Said(String),
     Full,
+    FallbacksFull,
     Added(String),
     Removed(String),
     Restored,
     SetAside,
+    NotOpened,
+    NotSaved,
 }
 
 #[derive(Default)]
@@ -127,6 +130,8 @@ pub enum Act {
     #[serde(skip)]
     OpenWith(String),
     #[serde(skip)]
+    Saved(Result<(), Failure>),
+    #[serde(skip)]
     Woken,
 }
 
@@ -153,9 +158,16 @@ impl Search {
     }
 
     fn save(&self, cx: &mut Cx<Act>) {
-        if !lock(&self.book).writes.is_empty() {
-            cx.send(store::flush(Arc::clone(&self.book), cx.service::<DbV1>()));
+        {
+            let mut book = lock(&self.book);
+            if book.loaded && book.db.is_none() {
+                book.writes.clear();
+            }
+            if book.writes.is_empty() {
+                return;
+            }
         }
+        cx.run(store::flush(Arc::clone(&self.book), cx.service::<DbV1>()), Act::Saved);
     }
 
     fn write(&self, key: &str, cx: &mut Cx<Act>) {
@@ -203,7 +215,10 @@ impl Search {
                     wanted = book.sources.iter().all(|kept| own::is_own(&kept.who));
                     self.screen.notice = loaded.set_aside.map(|_| Notice::SetAside);
                 }
-                Err(failure) => eprintln!("the search file could not be opened: {}", failure.code),
+                Err(failure) => {
+                    eprintln!("the search file could not be opened: {}", failure.code);
+                    self.screen.notice = Some(Notice::NotOpened);
+                }
             }
         }
         if wanted {
@@ -407,7 +422,11 @@ impl Search {
         let Some(shown) = self.screen.shown.iter().find(|shown| shown.place == place) else { return };
         let title = shown.item.title.clone();
         let added = lock(&self.book).fallbacks.toggle(place, &shown.item);
-        self.screen.notice = Some(if added { Notice::Added(title) } else { Notice::Removed(title) });
+        self.screen.notice = Some(match added {
+            Some(true) => Notice::Added(title),
+            Some(false) => Notice::Removed(title),
+            None => Notice::FallbacksFull,
+        });
         self.write(store::FALLBACKS, cx);
     }
 
@@ -533,7 +552,11 @@ impl Plugin for Search {
                 }
             }
             Act::CommandsChanged if lock(&self.book).loaded => self.list_commands(cx),
-            Act::CommandsChanged | Act::Woken => {}
+            Act::CommandsChanged | Act::Woken | Act::Saved(Ok(())) => {}
+            Act::Saved(Err(failure)) => {
+                eprintln!("the search file could not be written: {}", failure.code);
+                self.screen.notice = Some(Notice::NotSaved);
+            }
             Act::Listed => {
                 self.show(cx);
                 self.fetch_icons(cx);
