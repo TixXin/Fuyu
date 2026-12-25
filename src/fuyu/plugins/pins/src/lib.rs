@@ -48,7 +48,6 @@ pub struct Pin {
     pub zoom: f32,
     pub opacity: f32,
     pub folded: bool,
-    #[serde(skip)]
     scale: f32,
     #[serde(skip)]
     changing: bool,
@@ -62,6 +61,10 @@ pub struct Pins {
     kept: bool,
     #[serde(skip)]
     hidden: bool,
+    #[serde(skip)]
+    known: bool,
+    #[serde(skip)]
+    asked: bool,
     #[serde(skip)]
     before: u64,
     #[serde(skip)]
@@ -173,7 +176,10 @@ impl Plugin for Pins {
             }
             Act::Window(event) => self.heard(event, cx),
             Act::Listed(Ok(listed)) => self.listed(listed, cx),
-            Act::Listed(Err(failure)) => eprintln!("the pin windows did not answer: {}", failure.code),
+            Act::Listed(Err(failure)) => {
+                eprintln!("the pin windows did not answer: {}", failure.code);
+                self.knows(false, cx);
+            }
             Act::Opened(n, result) => self.opened(n, result, cx),
             Act::Restored(results) => self.restored(results, cx),
             Act::Updated(Ok(shown)) => self.moved(&shown, cx),

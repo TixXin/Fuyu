@@ -4,12 +4,13 @@ mod desk;
 use desk::{Desk, PICTURE};
 use fuyu_contracts_capture::pins::PinsV1;
 use fuyu_plugin::api::Contract;
-use fuyu_plugin::fake::assert_texts;
-use fuyu_plugin::Plugin;
-use fuyu_system_capture::pin_window::{PinEvent, PinWindowV1, Shown};
+use fuyu_plugin::fake::{Call, Fake, assert_texts};
+use fuyu_plugin::{Failure, Plugin};
+use fuyu_system_base::blob::BlobV1;
+use fuyu_system_capture::pin_window::{Hide, Listed, PinEvent, PinWindowV1, Shown};
 use fuyu_system_capture::screen::Point;
 use fuyu_system_image::Source;
-use fuyu_system_image::image::{Axis, Output, Step, Turn};
+use fuyu_system_image::image::{Axis, ImageV1, Output, Step, Turn};
 use fuyu_system_input::clipboard::{Content, Data};
 use pins::Pins;
 use serde_json::json;
@@ -118,9 +119,11 @@ fn pins_come_back_after_a_restart_as_they_were() {
 #[test]
 fn a_restart_of_the_plugin_leaves_the_windows_alone() {
     let desk = Desk::new();
-    desk.with_state(state_of(&[3]));
+    let mut first = desk.with_state(state_of(&[3]));
+    desk.choose(&mut first, "pin-3", "through");
     desk.with_state(state_of(&[3]));
     assert_eq!(desk.windows.pins().len(), 1);
+    assert!(desk.windows.pin("pin-3").expect("window").click_through, "it was not opened anew");
 }
 
 #[test]
@@ -247,4 +250,109 @@ fn a_window_nothing_lists_is_closed() {
     desk.pin(&mut first, "C:/a.png", None);
     desk.start();
     assert!(desk.windows.pins().is_empty());
+}
+
+fn there(n: u64, scale: f32) -> Shown {
+    Shown { id: format!("pin-{n}"), at: Point { x: 10, y: 20 }, zoom: 2.0, opacity: 0.5, folded: false, scale }
+}
+
+fn asked_to_hide(fake: &Fake<Pins>) -> Vec<bool> {
+    let calls = fake.calls().iter().filter(|call| call.service == PinWindowV1::NAME && call.method == "hide");
+    calls.map(|call| serde_json::from_value::<Hide>(call.body.clone()).expect("hide").hidden).collect()
+}
+
+fn answer_list(fake: &mut Fake<Pins>, listed: &Listed) {
+    let is_list = |call: &&Call| call.service == PinWindowV1::NAME && call.method == "list";
+    let id = fake.calls().iter().find(is_list).expect("the windows are asked about").id;
+    fake.reply(id, listed);
+}
+
+#[test]
+fn the_first_press_after_a_rest_brings_hidden_pins_back() {
+    let desk = Desk::new();
+    for (presses, wanted) in [(1, vec![false]), (2, vec![])] {
+        let mut fake = desk.without(PinWindowV1::NAME).state(state_of(&[3])).start();
+        (0..presses).for_each(|_| fake.command("toggle"));
+        assert!(asked_to_hide(&fake).is_empty(), "not before it is known whether they are hidden");
+        answer_list(&mut fake, &Listed { pins: vec![there(3, 1.0)], hidden: true });
+        assert_eq!(asked_to_hide(&fake), wanted, "{presses}");
+    }
+}
+
+#[test]
+fn a_new_pin_shows_them_all_even_when_the_answer_comes_later() {
+    let desk = Desk::new();
+    let mut fake = desk.without(PinWindowV1::NAME).state(state_of(&[3])).start();
+    desk.pin(&mut fake, "C:/a.png", None);
+    assert_eq!(asked_to_hide(&fake), [false]);
+    answer_list(&mut fake, &Listed { pins: vec![there(3, 1.0)], hidden: true });
+    fake.command("toggle");
+    assert_eq!(asked_to_hide(&fake), [false, true]);
+}
+
+#[test]
+fn a_press_is_not_lost_when_the_windows_do_not_answer() {
+    let desk = Desk::new();
+    let mut fake = desk.without(PinWindowV1::NAME).state(state_of(&[3])).start();
+    fake.command("toggle");
+    let id = fake.calls().iter().find(|call| call.method == "list" && call.service == PinWindowV1::NAME).expect("list").id;
+    fake.fail(id, "busy", "later");
+    assert_eq!(asked_to_hide(&fake), [true]);
+}
+
+#[test]
+fn the_first_beautify_after_a_rest_knows_the_scale_of_the_screen() {
+    let desk = Desk::new();
+    let mut fake = desk.start();
+    desk.pin(&mut fake, "C:/a.png", None);
+    fake.emit(PinWindowV1::events(), &PinEvent::Changed(there(1, 2.0)));
+    let kept = fake.saved().expect("state").clone();
+
+    let mut woken = desk.without(PinWindowV1::NAME).state(kept).start();
+    desk.choose(&mut woken, "pin-1", "beautify");
+    let steps = desk.image.runs().pop().expect("run").steps;
+    assert!(matches!(&steps[1], Step::Padding(padding) if padding.left == 96), "{steps:?}");
+}
+
+#[test]
+fn a_kept_picture_that_cannot_be_read_any_more_leaves_no_trace() {
+    for (code, stays) in [(Failure::BAD_PARAMS, false), (Failure::NOT_FOUND, false), ("busy", true)] {
+        let desk = Desk::new();
+        let mut fake = desk.without(PinWindowV1::NAME).state(state_of(&[3])).start();
+        answer_list(&mut fake, &Listed::default());
+        let show = fake.calls().iter().find(|call| call.method == "show").expect("put back").id;
+        fake.fail(show, code, "no picture");
+        assert_eq!(fake.saved().map_or(1, |state| state["pins"].as_array().expect("pins").len()) == 1, stays, "{code}");
+    }
+}
+
+#[test]
+fn the_commands_come_without_keys() {
+    let manifest = include_str!("../Cargo.toml");
+    let from = manifest.find("commands = [").expect("commands");
+    let commands = &manifest[from..from + manifest[from..].find("\n]").expect("end")];
+    assert_eq!(commands.matches("{ id = ").count(), 3);
+    assert!(!commands.contains("key"), "the old version had none either");
+}
+
+fn asked<'a>(fake: &'a Fake<Pins>, service: &str, method: &str) -> Vec<&'a Call> {
+    fake.calls().iter().filter(|call| call.service == service && call.method == method).collect()
+}
+
+#[test]
+fn a_second_turn_waits_for_the_first() {
+    let desk = Desk::new();
+    let mut fake = desk.without(ImageV1::NAME).state(state_of(&[3])).start();
+    desk.choose(&mut fake, "pin-3", "right");
+    desk.choose(&mut fake, "pin-3", "right");
+    assert_eq!(asked(&fake, ImageV1::NAME, "run").len(), 1, "both would write the same file");
+}
+
+#[test]
+fn a_copied_picture_is_let_go_once_it_is_pinned() {
+    let desk = Desk::new();
+    desk.clipboard.copy(Content { image: Some(Data::Blob(41)), ..Content::default() }, false);
+    let mut fake = desk.without(BlobV1::NAME).start();
+    fake.command("clipboard");
+    assert_eq!(asked(&fake, BlobV1::NAME, "release")[0].body, json!({ "id": 41 }));
 }

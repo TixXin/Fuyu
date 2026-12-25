@@ -23,6 +23,10 @@ pub const PICTURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 const CARGO: &str = include_str!("../../Cargo.toml");
 
+fn serve<C: Contract>(fake: Fake<Pins>, without: &str, api: Arc<C::Api>) -> Fake<Pins> {
+    if C::NAME == without { fake } else { fake.serve::<C>(api) }
+}
+
 #[derive(Default)]
 pub struct Desk {
     pub windows: Arc<FakePinWindows>,
@@ -42,17 +46,21 @@ impl Desk {
     }
 
     pub fn fake(&self) -> Fake<Pins> {
-        Fake::<Pins>::new()
-            .manifest(CARGO)
-            .serve::<PinWindowV1>(self.windows.clone())
-            .serve::<ImageV1>(self.image.clone())
-            .serve::<OcrV1>(self.ocr.clone())
-            .serve::<ClipboardV1>(self.clipboard.clone())
-            .serve::<FsV1>(self.fs.clone())
-            .serve::<BlobV1>(self.blob.clone())
-            .serve::<ScreenV1>(self.screen.clone())
-            .serve::<ScreenshotActionsV1>(self.buttons.clone())
-            .serve::<ScreenshotsV1>(self.shots.clone())
+        self.without("")
+    }
+
+    pub fn without(&self, name: &str) -> Fake<Pins> {
+        let mut fake = Fake::<Pins>::new().manifest(CARGO);
+        fake = serve::<PinWindowV1>(fake, name, self.windows.clone());
+        fake = serve::<ImageV1>(fake, name, self.image.clone());
+        fake = serve::<OcrV1>(fake, name, self.ocr.clone());
+        fake = serve::<ClipboardV1>(fake, name, self.clipboard.clone());
+        fake = serve::<FsV1>(fake, name, self.fs.clone());
+        fake = serve::<BlobV1>(fake, name, self.blob.clone());
+        fake = serve::<ScreenV1>(fake, name, self.screen.clone());
+        fake = serve::<ScreenshotActionsV1>(fake, name, self.buttons.clone());
+        fake = serve::<ScreenshotsV1>(fake, name, self.shots.clone());
+        fake
     }
 
     pub fn start(&self) -> Fake<Pins> {

@@ -86,7 +86,8 @@ impl Pins {
         let pin = Pin { n: added.n, at: added.at, zoom: 1.0, opacity: 1.0, ..Pin::default() };
         let show = Self::show_of(&pin, true, cx);
         self.pins.push(pin);
-        let unhide = std::mem::take(&mut self.hidden);
+        let unhide = std::mem::take(&mut self.hidden) || !std::mem::replace(&mut self.known, true);
+        self.asked = false;
         let (windows, fs, n) = (cx.service::<PinWindowV1>(), cx.service::<FsV1>(), added.n);
         cx.run(
             async move {
@@ -117,7 +118,7 @@ impl Pins {
     }
 
     pub(crate) fn listed(&mut self, listed: Listed, cx: &mut Cx<Act>) {
-        self.hidden = listed.hidden;
+        self.knows(listed.hidden, cx);
         for shown in &listed.pins {
             self.arrived(shown, cx);
         }
@@ -157,7 +158,10 @@ impl Pins {
         for (n, result) in results {
             match result {
                 Ok(shown) => self.arrived(&shown, cx),
-                Err(failure) if failure.code == Failure::NOT_FOUND => self.close(n, cx),
+                Err(failure) if failure.is(Failure::NOT_FOUND) || failure.is(Failure::BAD_PARAMS) => {
+                    eprintln!("a kept picture can no longer be shown: {}", failure.code);
+                    self.close(n, cx);
+                }
                 Err(failure) => eprintln!("a pin was not put back: {}", failure.code),
             }
         }
@@ -237,8 +241,21 @@ impl Pins {
         all.into_iter().for_each(|n| self.close(n, cx));
     }
 
+    pub(crate) fn knows(&mut self, hidden: bool, cx: &mut Cx<Act>) {
+        if !std::mem::replace(&mut self.known, true) {
+            self.hidden = hidden;
+        }
+        if std::mem::take(&mut self.asked) {
+            self.toggle(cx);
+        }
+    }
+
     pub(crate) fn toggle(&mut self, cx: &mut Cx<Act>) {
         if self.pins.is_empty() {
+            return;
+        }
+        if !self.known {
+            self.asked = !self.asked;
             return;
         }
         self.hidden = !self.hidden;

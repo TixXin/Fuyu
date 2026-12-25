@@ -1,11 +1,12 @@
 use crate::desk::Desk;
 use fuyu_contracts_capture::screenshots::{BAD_FOLDER, Take, Then};
 use fuyu_plugin::Failure;
+use fuyu_plugin::api::Contract;
 use fuyu_system_data::fs::KnownDirs;
 use fuyu_system_image::image::{Format, Output};
 use fuyu_system_image::ocr::Recognized;
 use fuyu_system_image::{Error, Source};
-use fuyu_system_input::clipboard::Data;
+use fuyu_system_input::clipboard::{ClipboardV1, Data};
 
 fn said(desk: &Desk) -> Vec<String> {
     desk.windows.said().into_iter().map(|say| say.text).collect()
@@ -103,4 +104,15 @@ fn a_picture_that_cannot_be_read_is_not_pinned() {
     desk.pin(&mut fake, "C:/a.png", None);
     assert!(desk.windows.pins().is_empty());
     assert!(fake.saved().is_none_or(|state| state["pins"].as_array().is_none_or(Vec::is_empty)));
+}
+
+#[test]
+fn a_copy_that_does_not_arrive_is_told() {
+    let desk = Desk::new();
+    let mut fake = desk.without(ClipboardV1::NAME).start();
+    desk.pin(&mut fake, "C:/a.png", None);
+    desk.choose(&mut fake, "pin-1", "copy");
+    let write = fake.calls().iter().find(|call| call.method == "write").expect("write").id;
+    fake.fail(write, "busy", "another program holds the clipboard");
+    assert_eq!(said(&desk), ["没复制上"]);
 }
