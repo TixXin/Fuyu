@@ -1,4 +1,8 @@
+mod answers;
+
+use std::collections::VecDeque;
 use std::ffi::OsStr;
+use std::fmt::Display;
 use std::io::{BufRead, BufReader, Read, Write, read_to_string};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -88,16 +92,22 @@ fn forecast() -> Value {
 struct Island {
     port: u16,
     token: String,
+    after: Duration,
     asked: Mutex<Vec<(String, Value)>>,
     more: Condvar,
+    script: Mutex<VecDeque<Value>>,
 }
 
 impl Island {
     fn open() -> Arc<Self> {
+        Self::answering(Duration::ZERO)
+    }
+
+    fn answering(after: Duration) -> Arc<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
         let token = [new_id().unwrap(), new_id().unwrap()].concat();
-        let island = Arc::new(Self { port, token, asked: Mutex::default(), more: Condvar::new() });
+        let island = Arc::new(Self { port, token, after, asked: Mutex::default(), more: Condvar::new(), script: Mutex::default() });
         let open = Arc::clone(&island);
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
@@ -126,7 +136,13 @@ impl Island {
         } else {
             self.asked.lock().unwrap().push((what.to_owned(), serde_json::from_str(&body).unwrap_or(Value::Null)));
             self.more.notify_all();
-            self.answer(what)
+            thread::sleep(self.after);
+            let scripted = self.script.lock().unwrap().pop_front();
+            match scripted {
+                Some(Value::String(whole)) => return drop(stream.write_all(whole.as_bytes())),
+                Some(mut reply) => (reply["status"].as_u64().unwrap(), reply["said"].take()),
+                None => self.answer(what),
+            }
         };
         let fine = status == 200;
         let said = json!({ "ok": fine, (if fine { "data" } else { "error" }): said }).to_string();
@@ -134,10 +150,11 @@ impl Island {
         stream.write_all(format!("{head}\r\n\r\n{said}").as_bytes()).ok();
     }
 
-    fn answer(&self, what: &str) -> (u16, Value) {
+    fn answer(&self, what: &str) -> (u64, Value) {
         match what {
             "GET /v1/health" => (200, serde_json::from_str(HEALTHY).unwrap()),
             "GET /v1/mcp/tools" => (200, json!({ "tools": [forecast()] })),
+            "POST /v1/mcp/tools/call" if !self.after.is_zero() => (200, json!({ "text": "晴" })),
             "POST /v1/mcp/tools/call" => {
                 self.wait_for("POST /v1/mcp/tools/cancel");
                 (502, json!("The call was cancelled."))
@@ -146,7 +163,9 @@ impl Island {
             "POST /v1/notify" => (200, json!({ "shown": true, "receivedAt": 1_763_540_000_000_u64 })),
             "POST /v1/todos" => (403, json!("Changes are turned off in Fuyu settings.")),
             "PUT /v1/activities/pressed" | "PUT /v1/activities/ended" | "PUT /v1/activities/late" => (200, json!({ "created": true })),
-            "GET /v1/activities/pressed/wait?timeout=1" => (200, json!({ "event": "pressed", "button": "go" })),
+            "GET /v1/activities/pressed/wait?timeout=1" | "GET /v1/activities/pressed/wait?timeout=60" => (200, json!({ "event": "pressed", "button": "go" })),
+            "POST /v1/ask" => (200, json!({ "status": "answered", "option": "yes" })),
+            "POST /v1/clipboard/c1" => (200, json!({ "status": "allowed" })),
             "GET /v1/activities/ended/wait?timeout=1" => (200, json!({ "event": "ended", "state": "failed" })),
             "GET /v1/activities/late/wait?timeout=1" => {
                 thread::sleep(Duration::from_secs(1));
@@ -172,18 +191,23 @@ struct Computer {
     folder: PathBuf,
     home: PathBuf,
     program: PathBuf,
+    settings: PathBuf,
     island: Arc<Island>,
 }
 
 impl Computer {
     fn new() -> Self {
+        Self::with(Island::open())
+    }
+
+    fn with(island: Arc<Island>) -> Self {
         let folder = std::env::temp_dir().join(format!("fuyu-old-settings-{}", new_id().unwrap()));
-        let computer = Self { home: folder.join("小明"), program: below(&folder, PROGRAM), folder, island: Island::open() };
-        std::fs::create_dir_all(computer.program.parent().unwrap()).unwrap();
-        std::fs::copy(env!("CARGO_BIN_EXE_fuyu"), &computer.program).unwrap();
+        let (home, program) = (folder.join("小明"), below(&folder, PROGRAM));
+        std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+        std::fs::copy(env!("CARGO_BIN_EXE_fuyu"), &program).unwrap();
         let name = option_env!("FUYU_RELEASE_NAME").unwrap_or("com.tixxin.fuyu-next.dev");
-        keep(&below(&computer.home, APP_DATA).join(name), &computer.island, &computer.island.token);
-        computer
+        let settings = keep(&below(&home, APP_DATA).join(name), &island, &island.token);
+        Self { folder, home, program, settings, island }
     }
 
     fn command(&self, program: impl AsRef<OsStr>) -> Command {
@@ -194,7 +218,7 @@ impl Computer {
         command
     }
 
-    fn run(&self, args: &[&str]) -> (Option<i32>, String, String) {
+    fn run(&self, args: &[impl AsRef<OsStr>]) -> (Option<i32>, String, String) {
         let mut fuyu = Running(self.command(&self.program).args(args).stderr(Stdio::piped()).spawn().unwrap());
         let code = fuyu.end();
         let printed = read_to_string(fuyu.0.stdout.take().unwrap()).unwrap();
@@ -276,7 +300,7 @@ struct Agent {
 }
 
 impl Agent {
-    fn say(&mut self, message: &Value) {
+    fn say(&mut self, message: &impl Display) {
         writeln!(self.fuyu.0.stdin.as_mut().unwrap(), "{message}").unwrap();
     }
 
@@ -284,10 +308,14 @@ impl Agent {
         let id = self.asked;
         self.asked += 1;
         self.say(&json!({ "method": method, "params": params, "jsonrpc": "2.0", "id": id }));
-        let line = self.lines.recv_timeout(SOON).unwrap_or_else(|why| panic!("no answer to {method}: {why}"));
-        let mut answer: Value = serde_json::from_str(&line).unwrap();
+        let mut answer = self.hear();
         assert_eq!((&answer["id"], answer.get("error")), (&json!(id), None), "{method}");
         answer["result"].take()
+    }
+
+    fn hear(&self) -> Value {
+        let line = self.lines.recv_timeout(SOON).unwrap_or_else(|why| panic!("no answer: {why}"));
+        serde_json::from_str(&line).unwrap()
     }
 
     fn leave(mut self) -> (Option<i32>, Vec<String>) {
@@ -301,7 +329,7 @@ fn it_goes_on_as_before(mut agent: Agent, island: &Island, client: &Value, sourc
     assert_eq!((&hello["protocolVersion"], &hello["serverInfo"]["name"]), (&json!("2025-11-25"), &json!("fuyu")));
     agent.say(&json!({ "method": "notifications/initialized", "jsonrpc": "2.0" }));
 
-    let mut tools: Vec<Value> = serde_json::from_str(include_str!("samples/mcp-tools.json")).unwrap();
+    let mut tools: Vec<Value> = serde_json::from_str(include_str!("../samples/mcp-tools.json")).unwrap();
     let mut of_a_plugin = forecast();
     of_a_plugin.as_object_mut().unwrap().remove("plugin");
     tools.push(of_a_plugin);
