@@ -1,6 +1,7 @@
 mod find;
 mod frame;
 mod hits;
+mod names;
 mod open;
 mod overview;
 mod plugins;
@@ -40,6 +41,7 @@ use crate::{
     row, spec, startup, tray,
 };
 use hits::Hit;
+use names::Named;
 pub use open::{OpenSettings, open};
 use writes::{Write, Writes};
 
@@ -69,6 +71,10 @@ pub struct SettingsWindow {
     page: &'static str,
     watching: Option<(Watching, Task<()>)>,
     first: Option<String>,
+    chosen: Option<String>,
+    landing: bool,
+    named: Vec<Named>,
+    names: Entity<List>,
     pub(crate) query: SharedString,
     pub(crate) hits: Vec<Hit>,
     problem: Option<SharedString>,
@@ -104,6 +110,7 @@ impl SettingsWindow {
             found.fed_by(Some(&search), cx);
             found
         });
+        let names = cx.new(|cx| List::new(ListSpec::default(), cx));
         let heard = vec![
             cx.subscribe_in(&form, window, Self::hear),
             cx.subscribe_in(&form, window, Self::browse),
@@ -118,6 +125,7 @@ impl SettingsWindow {
             }),
             cx.subscribe_in(&search, window, Self::typed),
             cx.subscribe_in(&found, window, Self::chosen),
+            cx.subscribe_in(&names, window, Self::name_picked),
             cx.observe_window_activation(window, |this, window, cx| {
                 if this.loaded && window.is_window_active() {
                     this.reload(window, cx);
@@ -140,6 +148,10 @@ impl SettingsWindow {
             page: OVERVIEW,
             watching: None,
             first: None,
+            chosen: None,
+            landing: false,
+            named: Vec::new(),
+            names,
             query: SharedString::default(),
             hits: Vec::new(),
             problem: None,
@@ -170,6 +182,7 @@ impl SettingsWindow {
             Target::Page(id) => (pages::find(id).map_or(OVERVIEW, |page| page.id), None),
             Target::Plugin(id) => (PLUGIN_SETTINGS, Some(id)),
         };
+        self.landing = page == PLUGIN_SETTINGS && first.is_some();
         self.turn(page, first, window, cx);
         self.reload(window, cx);
     }
@@ -213,6 +226,7 @@ impl SettingsWindow {
                 }
                 this.read_kept();
                 this.rebuild(window, cx);
+                this.land(window, cx);
                 this.watch_permissions(window, cx);
             });
         });
@@ -256,7 +270,6 @@ impl SettingsWindow {
             proxy: &self.proxy,
             draft: &self.draft,
             facts: &self.facts,
-            first: self.first.as_deref(),
             lang: self.lang,
         }
     }
@@ -278,6 +291,9 @@ impl SettingsWindow {
             self.read_report(window, cx);
         }
         self.page = page;
+        if page == PLUGIN_SETTINGS && first.is_some() {
+            self.chosen.clone_from(&first);
+        }
         self.first = first;
         self.problem = None;
         self.draft = Draft::of(&self.proxy);
@@ -288,11 +304,14 @@ impl SettingsWindow {
                 .update(cx, |search, cx| search.set_text("", window, cx));
         }
         self.rebuild(window, cx);
+        self.show_name(cx);
         self.watch_permissions(window, cx);
     }
 
     fn rebuild(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let made = self.shown().form(&self.now());
+        self.name_plugins(cx);
+        let plugin = self.shown_plugin();
+        let made = self.shown().form(&self.now(), plugin.as_deref());
         self.form
             .update(cx, |form, cx| form.respec(made, window, cx));
         self.look_up(cx);

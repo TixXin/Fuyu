@@ -153,6 +153,10 @@ async fn all(folder: PathBuf, wanted: Vec<String>, cx: &mut AsyncApp) -> Done<()
         let words = "ctrl-f t u c k";
         page("search", &Target::Overview, false, words, &folder, cx).await?;
     }
+    if is_wanted("plugin") {
+        let target = Target::Plugin("demo/more-9".into());
+        page("plugin", &target, false, "", &folder, cx).await?;
+    }
     if is_wanted("details") {
         let words = "ctrl-f r e m e m b e r s enter";
         page("details", &Target::Overview, false, words, &folder, cx).await?;

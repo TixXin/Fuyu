@@ -11,8 +11,8 @@ use app_kit::{
 };
 use gpui::{
     AnyElement, Context, DefiniteLength, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Render, Role, StatefulInteractiveElement, Styled, Window, WindowControlArea, div,
-    prelude::FluentBuilder, px, transparent_black,
+    ParentElement, Render, Role, StatefulInteractiveElement, Styled, Window, WindowControlArea,
+    div, prelude::FluentBuilder, px, transparent_black,
 };
 
 use super::{CloseWindow, MinimizeWindow, SettingsWindow, ZoomWindow};
@@ -22,12 +22,21 @@ use crate::{
 };
 
 const NARROW: f32 = 640.0;
+const WIDE: f32 = 840.0;
+const NAMES: f32 = 200.0;
 const SIDE: f32 = 208.0;
 const RAIL: f32 = 48.0;
 const TOP: f32 = 40.0;
 const WIDEST: f32 = 720.0;
 const ITEM: f32 = 30.0;
 const LIGHTS: f32 = 88.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Room {
+    Narrow,
+    Middle,
+    Wide,
+}
 
 pub fn glass() -> Draw {
     draw(|_, _| {
@@ -231,7 +240,8 @@ impl SettingsWindow {
         }
     }
 
-    fn body(&self, narrow: bool, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
+    fn body(&self, room: Room, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        let narrow = room == Room::Narrow;
         let lang = self.lang;
         let page = self.shown();
         let help = page.help(lang);
@@ -272,11 +282,49 @@ impl SettingsWindow {
                         .max_w(unit(WIDEST))
                         .child(self.found.clone()),
                 )
+        } else if room == Room::Wide && self.has_names() {
+            let inside = Stack::new("page")
+                .gap(Size::Xl)
+                .children(problem)
+                .child(self.content(theme, cx));
+            let form = Stack::new("body").scrolls_by(self.scroll.clone()).child(
+                div()
+                    .w_full()
+                    .max_w(unit(WIDEST))
+                    .px(theme.space(Size::Xl))
+                    .pb(theme.space(Size::Xl))
+                    .child(inside),
+            );
+            div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .gap(theme.space(Size::L))
+                .child(div().flex_none().px(theme.space(Size::Xl)).child(head))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .flex()
+                        .child(
+                            div()
+                                .flex_none()
+                                .h_full()
+                                .w(unit(NAMES))
+                                .pl(theme.space(Size::M))
+                                .pb(theme.space(Size::M))
+                                .children(self.names(room, cx)),
+                        )
+                        .child(div().flex_1().min_w_0().h_full().child(form)),
+                )
         } else {
             let inside = Stack::new("page")
                 .gap(Size::Xl)
                 .child(head)
                 .children(problem)
+                .children(self.names(room, cx))
                 .child(self.content(theme, cx));
             div().flex_1().min_h_0().child(
                 Stack::new("body").scrolls_by(self.scroll.clone()).child(
@@ -332,7 +380,11 @@ impl Render for SettingsWindow {
             cx.defer_in(window, Self::follow_language);
         }
         let wide = f32::from(window.viewport_size().width) / f32::from(window.rem_size()) * 16.0;
-        let narrow = wide < NARROW;
+        let room = match wide {
+            wide if wide < NARROW => Room::Narrow,
+            wide if wide < WIDE => Room::Middle,
+            _ => Room::Wide,
+        };
         let frame = div()
             .id("settings")
             .track_focus(&self.handle)
@@ -347,8 +399,8 @@ impl Render for SettingsWindow {
                     .min_h_0()
                     .w_full()
                     .flex()
-                    .child(self.side(narrow, &theme, cx))
-                    .child(self.body(narrow, &theme, cx)),
+                    .child(self.side(room == Room::Narrow, &theme, cx))
+                    .child(self.body(room, &theme, cx)),
             );
         div()
             .id("window")

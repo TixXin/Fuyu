@@ -49,7 +49,6 @@ fn all_with(
         proxy: &Proxy::default(),
         draft: &Draft::default(),
         facts,
-        first: None,
         lang,
     };
     pages::GROUPS[1]

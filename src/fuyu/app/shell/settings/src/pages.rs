@@ -220,7 +220,6 @@ pub struct Now<'a> {
     pub proxy: &'a Proxy,
     pub draft: &'a Draft,
     pub facts: &'a Facts,
-    pub first: Option<&'a str>,
     pub lang: Lang,
 }
 
@@ -245,7 +244,7 @@ impl Page {
             NETWORK => proxy::sections(now.proxy, now.draft, now.facts.proxy_password, now.lang),
             GENERAL => general(now),
             PERMISSIONS => permissions::sections(&now.facts.permissions, now.lang),
-            PLUGIN_SETTINGS => plugins(now),
+            PLUGIN_SETTINGS => by_plugin(now).into_iter().map(|(_, made)| made).collect(),
             SHORTCUTS => commands::sections(&now.facts.commands, now.lang),
             _ => self
                 .parts
@@ -257,10 +256,18 @@ impl Page {
         sections
     }
 
-    pub fn form(&self, now: &Now) -> FormSpec {
+    pub fn form(&self, now: &Now, plugin: Option<&str>) -> FormSpec {
+        let sections = match plugin {
+            Some(plugin) if self.id == PLUGIN_SETTINGS => by_plugin(now)
+                .into_iter()
+                .filter(|(id, _)| id == plugin)
+                .map(|(_, made)| made)
+                .collect(),
+            _ => self.sections(now),
+        };
         FormSpec {
             name: self.title(now.lang),
-            sections: self.sections(now),
+            sections,
             search: false,
         }
     }
@@ -281,13 +288,12 @@ fn general(now: &Now) -> Vec<Section> {
     sections
 }
 
-fn plugins(now: &Now) -> Vec<Section> {
-    let mut sections = spec::form(&now.facts.entries, now.first, now.lang).sections;
-    if let Some(section) = deputy::section(&now.facts.deputy, &now.facts.hooks, now.lang) {
-        let after = usize::from(now.first.is_some()).min(sections.len());
-        sections.insert(after, section);
-    }
-    sections
+pub fn by_plugin(now: &Now) -> Vec<(String, Section)> {
+    deputy::section(&now.facts.deputy, &now.facts.hooks, now.lang)
+        .map(|section| (deputy::KEY.to_owned(), section))
+        .into_iter()
+        .chain(spec::sections(&now.facts.entries, now.lang))
+        .collect()
 }
 
 fn changed(now: &Now) -> Vec<Section> {

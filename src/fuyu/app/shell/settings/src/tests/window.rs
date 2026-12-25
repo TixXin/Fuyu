@@ -10,7 +10,7 @@ use gpui::{
 use serde_json::json;
 
 use super::{
-    entry, hanging, lock, setting,
+    entry, hanging, lock, sample, setting,
     source::{Said, Told, card, facts},
 };
 use crate::{
@@ -160,6 +160,72 @@ fn a_plugin_setting_is_stored_with_its_plugin(cx: &mut TestAppContext) {
         told.take(),
         [Said::Set("first".into(), "sound".into(), None)]
     );
+}
+
+fn both() -> Facts {
+    Facts {
+        entries: sample(),
+        ..facts()
+    }
+}
+
+fn names(cx: &mut VisualTestContext) -> Vec<String> {
+    let all = nodes(cx);
+    let rows = all.iter().filter(|node| node.role() == Role::ListItem);
+    rows.filter_map(|node| node.label().map(str::to_owned))
+        .collect()
+}
+
+#[gpui::test]
+fn only_the_plugin_picked_by_name_shows_its_settings(cx: &mut TestAppContext) {
+    let mut facts = both();
+    facts.entries.push(entry("bare", Vec::new()));
+    let (_, _, cx) = show_with(cx, facts, Target::Page(PLUGIN_SETTINGS), 980.0);
+    assert_eq!(names(cx), ["first", "second"]);
+    assert!(has(cx, "sound") && !has(cx, "count"));
+    press(cx, Role::ListItem, "second");
+    assert!(has(cx, "count") && !has(cx, "sound"));
+    press(cx, Role::Tab, "Installed");
+    press(cx, Role::Button, "first: Its settings");
+    assert!(has(cx, "sound") && !has(cx, "count"));
+    press(cx, Role::Tab, "Tray");
+    press(cx, Role::Tab, "Plugin settings");
+    assert!(has(cx, "sound") && !has(cx, "count"));
+}
+
+#[gpui::test]
+fn a_narrow_window_offers_the_names_in_a_menu(cx: &mut TestAppContext) {
+    for width in [480.0, 760.0] {
+        let (_, _, cx) = show_with(cx, both(), Target::Plugin("second".into()), width);
+        assert_eq!(names(cx), [""; 0]);
+        assert!(has(cx, "count") && !has(cx, "sound"));
+        press(cx, Role::ComboBox, "Which plugin");
+        cx.simulate_input("first");
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert!(has(cx, "sound") && !has(cx, "count"));
+    }
+}
+
+#[gpui::test]
+fn a_setting_found_by_searching_opens_its_plugin(cx: &mut TestAppContext) {
+    let (_, shown, cx) = show_with(cx, both(), Target::Overview, 980.0);
+    cx.simulate_keystrokes("secondary-f");
+    cx.simulate_input("second count");
+    wait(cx);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(page(&shown, cx), PLUGIN_SETTINGS);
+    assert!(has(cx, "count") && !has(cx, "sound"));
+}
+
+#[gpui::test]
+fn asked_for_a_plugin_with_nothing_to_set_it_opens_that_plugin(cx: &mut TestAppContext) {
+    let mut facts = facts();
+    facts.cards.push(card("bare", Status::Idle));
+    let (_, shown, cx) = show_with(cx, facts, Target::Plugin("bare".into()), 980.0);
+    assert_eq!(page(&shown, cx), PLUGINS);
+    assert!(has(cx, "It has not touched anything outside itself"));
 }
 
 #[gpui::test]

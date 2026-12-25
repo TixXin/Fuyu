@@ -1,8 +1,8 @@
-use app_kit::Lang;
+use app_kit::{Lang, form::Section};
 use gpui::SharedString;
 
 use crate::{
-    pages::{self, CHANGED, Now, PLUGINS, Page, TROUBLE},
+    pages::{self, CHANGED, Now, PLUGIN_SETTINGS, PLUGINS, Page, TROUBLE},
     spec::said,
     trouble::BLOCKS,
 };
@@ -78,13 +78,22 @@ fn blocks(query: &Query, lang: Lang) -> Vec<(bool, Hit)> {
     hits.collect()
 }
 
+fn sections(page: &'static Page, now: &Now) -> Vec<(Option<String>, Section)> {
+    if page.id == PLUGIN_SETTINGS {
+        let made = pages::by_plugin(now).into_iter();
+        return made.map(|(id, section)| (Some(id), section)).collect();
+    }
+    let made = page.sections(now).into_iter();
+    made.map(|section| (None, section)).collect()
+}
+
 fn fields(page: &'static Page, query: &Query, now: &Now) -> Vec<(bool, Hit)> {
     let there = Now {
         lang: other(now.lang),
         ..*now
     };
     let mut hits = Vec::new();
-    for (section, same) in page.sections(now).iter().zip(page.sections(&there)) {
+    for ((plugin, section), (_, same)) in sections(page, now).iter().zip(sections(page, &there)) {
         for (field, twin) in section.fields.iter().zip(same.fields) {
             let has = |word: &String| {
                 field.has(word)
@@ -96,7 +105,7 @@ fn fields(page: &'static Page, query: &Query, now: &Now) -> Vec<(bool, Hit)> {
                 let hit = Hit {
                     page: page.id,
                     field: Some(field.key.clone()),
-                    plugin: None,
+                    plugin: plugin.clone(),
                     title: field.title.clone(),
                     help: field.help.clone(),
                 };

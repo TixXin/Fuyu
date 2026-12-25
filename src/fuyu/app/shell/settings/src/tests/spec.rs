@@ -17,30 +17,23 @@ fn every_word_is_there_in_both_languages() {
 }
 
 #[test]
-fn every_plugin_gets_a_section_and_the_asked_one_comes_first() {
-    let entries = sample();
-    let titles = |first| {
-        spec::form(&entries, first, Lang::En)
-            .sections
-            .iter()
-            .map(|section| section.title.to_string())
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(titles(None), ["first", "second"]);
-    assert_eq!(titles(Some("second")), ["second", "first"]);
-    assert_eq!(titles(Some("gone")), ["first", "second"]);
-    assert_eq!(
-        spec::form(&entries, None, Lang::Zh).sections[0].title,
-        "中first"
-    );
+fn a_plugin_with_nothing_to_set_is_left_out() {
+    let mut entries = sample();
+    entries.push(entry("bare", Vec::new()));
+    let made = spec::sections(&entries, Lang::Zh);
+    let named: Vec<_> = made
+        .iter()
+        .map(|(id, section)| (id.as_str(), section.title.as_ref()))
+        .collect();
+    assert_eq!(named, [("first", "中first"), ("second", "中second")]);
 }
 
 #[test]
 fn a_number_choice_is_stored_as_a_number() {
     let entries = sample();
     let count = &entries[1].settings[0];
-    let made = spec::form(&entries, None, Lang::En);
-    let field = &made.sections[1].fields[0];
+    let made = spec::sections(&entries, Lang::En);
+    let field = &made[1].1.fields[0];
     assert_eq!(field.control.value(), Some(Value::Text("10".into())));
     assert_eq!(field.default, Some(Value::Text("10".into())));
     assert_eq!(
@@ -67,8 +60,8 @@ fn whole_numbers_stay_whole_and_lists_stay_lists() {
 #[test]
 fn a_password_is_never_put_on_the_screen() {
     let secret = setting("token", SettingKind::Password, json!("hunter2"));
-    let made = spec::form(&[entry("p", vec![secret])], None, Lang::En);
-    let field = &made.sections[0].fields[0];
+    let made = spec::sections(&[entry("p", vec![secret])], Lang::En);
+    let field = &made[0].1.fields[0];
     assert!(matches!(field.control, Control::Status { .. }));
     assert_eq!(field.control.value(), None);
     assert_eq!(field.default, None);
@@ -78,15 +71,15 @@ fn a_password_is_never_put_on_the_screen() {
 fn a_setting_for_another_system_is_left_out() {
     let mut other = setting("only", SettingKind::Toggle, json!(false));
     other.systems = vec!["plan9".into()];
-    let made = spec::form(&[entry("p", vec![other])], None, Lang::En);
-    assert!(made.sections.is_empty());
+    let made = spec::sections(&[entry("p", vec![other])], Lang::En);
+    assert!(made.is_empty());
 }
 
 #[test]
 fn a_setting_is_there_only_while_the_one_it_hangs_on_says_so() {
     let titles = |entry: &crate::Entry| {
-        let made = spec::form(std::slice::from_ref(entry), None, Lang::En);
-        let fields = made.sections.iter().flat_map(|section| &section.fields);
+        let made = spec::sections(std::slice::from_ref(entry), Lang::En);
+        let fields = made.iter().flat_map(|(_, section)| &section.fields);
         fields
             .map(|field| field.title.to_string())
             .collect::<Vec<_>>()

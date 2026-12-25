@@ -8,7 +8,10 @@ use app_kit::{
 use gpui::{Context, IntoElement, SharedString, Window};
 
 use super::{SettingsWindow, hits};
-use crate::{Word, pages};
+use crate::{
+    Word,
+    pages::{self, PLUGINS},
+};
 
 impl SettingsWindow {
     pub(super) fn look_up(&mut self, cx: &mut Context<Self>) {
@@ -71,8 +74,8 @@ impl SettingsWindow {
             return;
         };
         self.turn(hit.page, hit.plugin.clone(), window, cx);
-        if let Some(plugin) = hit.plugin {
-            self.opened = Some(plugin);
+        if hit.page == PLUGINS {
+            self.opened = hit.plugin;
         }
         if let Some(field) = hit.field {
             let scroll = self.scroll.clone();

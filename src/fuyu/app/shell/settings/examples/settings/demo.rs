@@ -212,11 +212,49 @@ fn entries() -> Vec<Entry> {
         words("圆环颜色", "Ring colour"),
         json!(accent()),
     );
-    vec![
+    let mut all = vec![
         history,
         entry("demo/timer", clock(), vec![at, days, color, folder]),
-    ]
+    ];
+    all.extend(MORE.iter().enumerate().map(|(at, (zh, en))| {
+        let sound = words("提示音", "Play a sound");
+        let sound = setting("sound", SettingKind::Toggle, sound, json!(true));
+        entry(&format!("demo/more-{at}"), words(zh, en), vec![sound])
+    }));
+    all
 }
+
+const MORE: [(&str, &str); 26] = [
+    ("音乐", "Music"),
+    ("歌词", "Lyrics"),
+    ("待办", "To-dos"),
+    ("日历", "Calendar"),
+    ("天气", "Weather"),
+    ("笔记", "Notes"),
+    ("翻译", "Translation"),
+    ("提词器", "Teleprompter"),
+    ("下班倒计时", "Off-work countdown"),
+    (
+        "外接硬盘和移动存储",
+        "External storage and removable drives",
+    ),
+    ("SSH 主机和隧道", "SSH hosts and tunnels"),
+    ("截图图床", "Image host"),
+    ("手机推送", "Phone push"),
+    ("健康提醒", "Health reminders"),
+    ("保持唤醒", "Keep awake"),
+    ("AI 用量", "AI usage"),
+    ("AI 会话", "AI sessions"),
+    ("AI 会话历史", "AI session history"),
+    ("本机接口", "Local API"),
+    ("设备", "Devices"),
+    ("股票", "Stocks"),
+    ("世界时钟", "World clock"),
+    ("计算器", "Calculator"),
+    ("词典", "Dictionary"),
+    ("邮件", "Mail"),
+    ("窗口吸附", "Window snapping"),
+];
 
 fn offer(key: &str, title: Words, from: Words) -> Offer {
     Offer {
@@ -313,11 +351,19 @@ impl Source for Demo {
 
     fn tray_cards(&self) -> Vec<Offer> {
         vec![
-            offer("music", words("正在播放", "Now playing"), words("音乐", "Music")),
+            offer(
+                "music",
+                words("正在播放", "Now playing"),
+                words("音乐", "Music"),
+            ),
             offer("agents", words("", ""), words("AI 会话", "AI sessions")),
             offer("tides", words("潮汐", "Tides"), words("赶海", "Shoreline")),
             offer("tea", words("", ""), words("泡茶", "Tea")),
-            offer("trains", words("下一班车", "Next train"), words("通勤", "Commute")),
+            offer(
+                "trains",
+                words("下一班车", "Next train"),
+                words("通勤", "Commute"),
+            ),
         ]
     }
 

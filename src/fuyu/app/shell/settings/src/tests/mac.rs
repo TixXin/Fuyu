@@ -80,7 +80,6 @@ impl Fixture {
             proxy: &self.proxy,
             draft: &self.draft,
             facts: &self.facts,
-            first: None,
             lang,
         }
     }

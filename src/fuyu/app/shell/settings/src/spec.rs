@@ -1,6 +1,6 @@
 use app_kit::{
     Lang, Opt, Tone,
-    form::{Control, Field, FormSpec, Section, Value},
+    form::{Control, Field, Section, Value},
     input::Limits,
 };
 use fuyu_api::{Setting, SettingKind, Words, is_wanted};
@@ -14,18 +14,12 @@ const MOST_ITEMS: usize = 100;
 const LONG_LINES: usize = 4;
 const WHOLE_BELOW: f64 = 9_007_199_254_740_992.0;
 
-pub fn form(entries: &[Entry], first: Option<&str>, lang: Lang) -> FormSpec {
-    let mut order: Vec<&Entry> = entries.iter().collect();
-    order.sort_by_key(|entry| Some(entry.plugin.as_str()) != first);
-    FormSpec {
-        name: Word::PluginSettings.shared(lang),
-        sections: order
-            .into_iter()
-            .map(|entry| section(entry, lang))
-            .filter(|section| !section.fields.is_empty())
-            .collect(),
-        search: false,
-    }
+pub fn sections(entries: &[Entry], lang: Lang) -> Vec<(String, Section)> {
+    entries
+        .iter()
+        .map(|entry| (entry.plugin.clone(), section(entry, lang)))
+        .filter(|(_, section)| !section.fields.is_empty())
+        .collect()
 }
 
 pub fn key(plugin: &str, setting: &str) -> SharedString {
