@@ -48,6 +48,7 @@ pub struct Book {
     pub stamp: u64,
     pub imported: bool,
     added: BTreeMap<String, Vec<String>>,
+    placed: BTreeMap<String, Vec<String>>,
     seq: u64,
 }
 
@@ -229,7 +230,37 @@ impl Book {
                 content = with_line(&content, added);
             }
         }
+        if let Some(placed) = self.placed.get_mut(id) {
+            placed.retain(|line| {
+                let missing = !content.contains(line.as_str());
+                if missing {
+                    content = with_line(&content, line);
+                }
+                missing
+            });
+        }
         self.change(id, date, now, |note| note.content = content);
+    }
+
+    pub fn text_of(&self, id: &str, date: Option<&str>) -> String {
+        match self.find(id) {
+            Some(note) => note.content.clone(),
+            None => date.map(|date| self.starter_text(date).to_owned()).unwrap_or_default(),
+        }
+    }
+
+    pub fn place(&mut self, id: &str, date: Option<&str>, line: &str, now: i64) -> bool {
+        let content = with_line(&self.text_of(id, date), line);
+        if self.gone.contains_key(id) || content.chars().count() + 2 > MAX_CHARS {
+            return false;
+        }
+        self.change(id, date, now, |note| note.content = content);
+        self.placed.entry(id.to_owned()).or_default().push(line.to_owned());
+        true
+    }
+
+    pub fn closed(&mut self, id: &str) {
+        self.placed.remove(id);
     }
 
     pub fn edit_title(&mut self, id: &str, date: Option<&str>, raw: &str, now: i64) {
@@ -306,6 +337,7 @@ impl Book {
         if let Some(note) = self.find(id) {
             let content = remove_image(&note.content, path);
             self.change(id, None, now, |note| note.content = content);
+            self.placed.remove(id);
             self.added.entry(id.to_owned()).or_default().push(String::new());
         }
     }
@@ -316,6 +348,11 @@ impl Book {
             "" => IMAGE_FOLDER.to_owned(),
             root => format!("{root}/{IMAGE_FOLDER}"),
         }
+    }
+
+    pub fn shown_image(&self, path: &str) -> Option<String> {
+        let name = path.strip_prefix(&self.image_folder())?.strip_prefix('/')?;
+        Some(format!("data:{IMAGE_FOLDER}/{name}"))
     }
 
     pub fn unused_images(&self, paths: &[String], held: Option<&Note>) -> Vec<String> {

@@ -1,7 +1,7 @@
 use fuyu_plugin::Env;
 use fuyu_plugin::view::{
-    Button, Clock, List, Node, Row, button, column, empty, input, list, row, row_item, text, textarea, time_text,
-    toast,
+    Button, Clock, List, Node, Row, button, column, empty, image, input, list, popover, row, row_item, text, textarea,
+    time_text, toast, viewer,
 };
 
 use crate::book::{Book, MAX_CHARS, lock};
@@ -11,6 +11,9 @@ use crate::{Act, Notes, Open, Trouble};
 pub const LIST: &str = "notes";
 const PREVIEW_CHARS: usize = 160;
 const SHOWN_WHEN_TOO_LONG: usize = 2_000;
+const MOST_AT_ONCE: u32 = 20;
+const THUMBNAIL: u32 = 64;
+const LARGE: u32 = 420;
 
 fn sorted(book: &Book, now: i64) -> Vec<&Note> {
     let mut notes: Vec<&Note> = book.notes.iter().collect();
@@ -90,6 +93,31 @@ fn title_box(env: &Env, notes: &Notes, open: &Open, note: Option<&Note>, daily: 
     parts
 }
 
+pub fn body_key(book: &Book, id: &str) -> String {
+    format!("body-{id}-{}", book.revision(id))
+}
+
+fn pictures(env: &Env, book: &Book, id: &str, content: &str, removable: bool) -> Vec<Node> {
+    let paths = image_paths(content).into_iter().enumerate();
+    paths
+        .map(|(number, path)| {
+            let name = env.tf("editor.image", &[("n", &(number + 1))]);
+            let mut parts: Vec<Node> = Vec::new();
+            if let Some(asset) = book.shown_image(&path) {
+                let small = image(asset.clone(), name.clone()).width(THUMBNAIL).tallest(THUMBNAIL);
+                let large = viewer(asset, name.clone()).height(LARGE);
+                parts.push(popover(name.clone(), small, large).centred().width(LARGE + LARGE / 2).into());
+            }
+            parts.push(text(name).grow().into());
+            if removable {
+                let remove = Act::RemovePicture { id: id.to_owned(), path };
+                parts.push(Button::icon_only("x", env.t("editor.removeImage")).on(remove).into());
+            }
+            row(parts).key(format!("image-{number}")).into()
+        })
+        .collect()
+}
+
 fn editor(env: &Env, notes: &Notes, book: &Book, open: &Open, now: i64) -> Vec<Node> {
     let note = book.find(&open.id);
     let daily = note.map_or(open.daily.as_deref(), |note| note.daily_date.as_deref());
@@ -112,32 +140,37 @@ fn editor(env: &Env, notes: &Notes, book: &Book, open: &Open, now: i64) -> Vec<N
         bar.push(Node::from(delete_button(env, &note.id)));
     }
     let mut parts: Vec<Node> = vec![row(bar).into()];
-    let paths = image_paths(&content);
     if content.chars().count() > MAX_CHARS {
         let start: String = content.chars().take(SHOWN_WHEN_TOO_LONG).collect();
         parts.push(text(env.t("editor.tooLong")).dim().into());
         parts.push(text(start).into());
+        parts.extend(pictures(env, book, &open.id, &content, false));
         return parts;
     }
     parts.extend(title_box(env, notes, open, note, daily));
     let seen = book.revision(&open.id);
     let hint = if daily.is_some() { "editor.placeholder" } else { "editor.plainPlaceholder" };
     parts.push(
-        textarea(format!("body-{}-{seen}", open.id), env.t("editor.body"))
-            .value(content.clone())
+        textarea(body_key(book, &open.id), env.t("editor.body"))
+            .value(content.as_str())
             .placeholder(env.t(hint))
             .lines(8, 18)
             .autofocus()
             .max_chars(u32::try_from(MAX_CHARS).unwrap_or(u32::MAX))
             .on(Act::Body { id: open.id.clone(), daily: daily.map(str::to_owned), seen })
+            .pictures(MOST_AT_ONCE)
+            .on_pictures(Act::Pasted(Open { id: open.id.clone(), daily: daily.map(str::to_owned) }))
             .into(),
     );
-    for (number, path) in paths.into_iter().enumerate() {
-        let name = env.tf("editor.image", &[("n", &(number + 1))]);
-        let remove = Button::icon_only("x", env.t("editor.removeImage"))
-            .on(Act::RemovePicture { id: open.id.clone(), path });
-        parts.push(row([Node::from(text(name).grow()), Node::from(remove)]).key(format!("image-{number}")).into());
+    if notes.keeping > 0 {
+        parts.push(text(env.t("editor.imageKeeping")).dim().into());
     }
+    if let Some((id, problem)) = &notes.picture_problem
+        && *id == open.id
+    {
+        parts.push(text(env.t(problem)).dim().into());
+    }
+    parts.extend(pictures(env, book, &open.id, &content, true));
     parts
 }
 

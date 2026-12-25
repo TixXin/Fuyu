@@ -4,22 +4,18 @@ use fuyu_contracts_planner::notes::{Ask, Attach, Daily, Days, Notes, Range, Writ
 use fuyu_plugin::api::{BoxFuture, Caller};
 use fuyu_plugin::{Failure, Handle};
 use fuyu_system_base::timer::Timer;
-use fuyu_system_data::fs::{At, Fs, Remove};
 use fuyu_system_image::Source;
-use fuyu_system_image::image::{Format, Image, Output, Probe, Run};
 
-use crate::book::{IMAGE_FOLDER, MAX_CHARS, Shared, lock};
+use crate::book::{MAX_CHARS, Shared, lock};
 use crate::day::days_of;
 use crate::note::{image_line, with_line};
+use crate::picture::Keeper;
 use crate::Act;
-
-const MAX_PICTURE_BYTES: u64 = 25 * 1024 * 1024;
 
 pub struct Server {
     pub book: Shared,
     pub timer: Arc<dyn Timer>,
-    pub image: Arc<dyn Image>,
-    pub fs: Arc<dyn Fs>,
+    pub keeper: Keeper,
     pub handle: Handle<Act>,
 }
 
@@ -76,29 +72,11 @@ impl Server {
             return Err(bad("the picture needs a full path"));
         }
         let now = self.now().await?;
-        let source = Source::Path(path);
-        let info = self.image.info(Caller::default(), Probe { source: source.clone() }).await?;
-        if info.size > MAX_PICTURE_BYTES {
-            return Err(bad("the picture is larger than 25 MB"));
-        }
-        self.fs.create_dir(Caller::default(), At { path: IMAGE_FOLDER.to_owned() }).await?;
-        let (name, target) = {
-            let mut book = lock(&self.book);
-            let name = format!("{}.png", book.new_id(now));
-            (name.clone(), format!("{}/{name}", book.image_folder()))
-        };
-        let run = Run {
-            source,
-            steps: Vec::new(),
-            format: Some(Format::Png),
-            quality: None,
-            output: Output::File(format!("{IMAGE_FOLDER}/{name}")),
-        };
-        self.image.run(Caller::default(), run).await?;
+        let target = self.keeper.keep(Source::Path(path), now).await?;
         let line = image_line(&request.label, &target, "image");
         let written = self.write(Write { note: None, append: Some(line) }).await;
         if written.is_err() {
-            self.fs.remove(Caller::default(), Remove { path: target, recursive: false, permanent: false }).await?;
+            self.keeper.give_up(target).await?;
         }
         written
     }

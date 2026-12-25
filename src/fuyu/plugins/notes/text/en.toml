@@ -33,6 +33,10 @@ plainPlaceholder = "Write a note…"
 image = "Image {n}"
 removeImage = "Remove this image"
 tooLong = "This note is too long to edit here; only its beginning is shown"
+picture = "Image"
+imageKeeping = "Saving the image…"
+imageFailed = "An image was not saved. Try pasting it again"
+imageFull = "This note is full, so the image was not added"
 
 [search]
 title = "Notes"

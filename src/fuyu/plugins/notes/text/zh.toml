@@ -33,6 +33,10 @@ plainPlaceholder = "写点什么…"
 image = "图片 {n}"
 removeImage = "移除这张图片"
 tooLong = "这篇笔记太长，这里只能看开头，不能改"
+picture = "图片"
+imageKeeping = "正在存图片…"
+imageFailed = "有图片没存上，可以再贴一次"
+imageFull = "笔记写满了，图片没有放进来"
 
 [search]
 title = "笔记"

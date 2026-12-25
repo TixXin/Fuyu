@@ -3,6 +3,7 @@ pub mod day;
 pub mod note;
 pub mod old;
 mod page;
+mod picture;
 mod search;
 mod serve;
 pub mod store;
@@ -13,8 +14,9 @@ use std::sync::Arc;
 use fuyu_contracts_ai::ai::AiV1;
 use fuyu_contracts_planner::notes::{Changed, NotesV1};
 use fuyu_contracts_search::source::{Ran, Run, SearchSourceV1, Source};
-use fuyu_plugin::api::Caller;
+use fuyu_plugin::api::{Caller, Edit};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Row, Surface, Texts};
+use fuyu_system_base::blob::BlobV1;
 use fuyu_system_base::timer::{After, At, Due, Now, TimerV1, retry_after};
 use fuyu_system_data::db::DbV1;
 use fuyu_system_data::fs::{At as Place, FsV1};
@@ -22,7 +24,8 @@ use fuyu_system_image::image::ImageV1;
 use serde::{Deserialize, Serialize};
 
 use crate::book::{Key, Shared, lock};
-use crate::note::{Note, TEMPLATE_CHARS, image_paths, without_images};
+use crate::note::{Note, TEMPLATE_CHARS, image_line, image_paths, with_line, without_images};
+use crate::picture::Keeper;
 use crate::search::{Names, Sent};
 use crate::serve::Server;
 use crate::store::Loaded;
@@ -77,6 +80,10 @@ pub struct Notes {
     #[serde(skip)]
     pub titled: u32,
     #[serde(skip)]
+    pub keeping: u32,
+    #[serde(skip)]
+    pub picture_problem: Option<(String, &'static str)>,
+    #[serde(skip)]
     picking: Option<Run>,
     #[serde(skip)]
     listed: Option<Sent>,
@@ -105,8 +112,11 @@ pub enum Act {
     Title { id: String, daily: Option<String> },
     Body { id: String, daily: Option<String>, seen: usize },
     RemovePicture { id: String, path: String },
+    Pasted(Open),
     Suggest(String),
     Save,
+    #[serde(skip)]
+    Kept(Open, Vec<String>, bool),
     #[serde(skip)]
     Titled(String, Result<String, Failure>),
     #[serde(skip)]
@@ -326,10 +336,58 @@ impl Notes {
         self.settle(cx);
     }
 
+    fn keeper(&self, cx: &Cx<Act>) -> Keeper {
+        Keeper { book: Arc::clone(&self.book), image: cx.service::<ImageV1>(), fs: cx.service::<FsV1>() }
+    }
+
+    fn pasted(&mut self, open: Open, cx: &mut Cx<Act>) {
+        let ids = cx.value::<Vec<u64>>().unwrap_or_default();
+        if ids.is_empty() {
+            return;
+        }
+        self.keeping += 1;
+        self.picture_problem = None;
+        let kept = self.keeper(cx).keep_all(cx.service::<BlobV1>(), ids, now(cx));
+        cx.run(kept, move |(paths, failed)| Act::Kept(open, paths, failed));
+    }
+
+    fn kept(&mut self, open: Open, paths: Vec<String>, failed: bool, cx: &mut Cx<Act>) {
+        self.keeping = self.keeping.saturating_sub(1);
+        if failed {
+            self.picture_problem = Some((open.id.clone(), "editor.imageFailed"));
+        }
+        let at = now(cx);
+        let label = cx.t("editor.picture").to_owned();
+        let before = lock(&self.book).text_of(&open.id, open.daily.as_deref());
+        let (mut placed, mut unused) = (Vec::new(), Vec::new());
+        for path in paths {
+            let line = image_line(&label, &path, &label);
+            if let Some(note) = self.removed.as_mut().filter(|note| note.id == open.id) {
+                note.content = with_line(&note.content, &line);
+            } else if lock(&self.book).place(&open.id, open.daily.as_deref(), &line, at) {
+                placed.push(line);
+            } else {
+                unused.push(path);
+            }
+        }
+        if !unused.is_empty() {
+            self.picture_problem = Some((open.id.clone(), "editor.imageFull"));
+            self.trash(&unused, cx);
+        }
+        if !placed.is_empty() {
+            let start = if before.is_empty() || before.ends_with('\n') { "" } else { "\n" };
+            let key = page::body_key(&lock(&self.book), &open.id);
+            cx.edit(&Surface::page("main"), &key, Edit::Insert(format!("{start}{}\n", placed.join("\n"))));
+        }
+        self.settle(cx);
+    }
+
     fn leave(&mut self, cx: &Cx<Act>) {
         self.title_problem = None;
+        self.picture_problem = None;
         if let Some(open) = self.open.take() {
             let mut book = lock(&self.book);
+            book.closed(&open.id);
             let existed = book.find(&open.id).is_some();
             book.settle(&open.id, now(cx));
             if existed && book.find(&open.id).is_none() {
@@ -444,6 +502,7 @@ impl Notes {
                 }
             }
             Act::Suggest(id) => self.suggest(id, cx),
+            Act::Pasted(open) => self.pasted(open, cx),
             Act::RemovePicture { id, path } => {
                 lock(&self.book).remove_picture(&id, &path, at);
                 self.trash(&[path], cx);
@@ -474,8 +533,7 @@ impl Plugin for Notes {
         let server = Server {
             book: Arc::clone(&self.book),
             timer: cx.service::<TimerV1>(),
-            image: cx.service::<ImageV1>(),
-            fs: cx.service::<FsV1>(),
+            keeper: self.keeper(cx),
             handle: cx.handle(),
         };
         cx.provide::<NotesV1>(Arc::new(server));
@@ -515,6 +573,7 @@ impl Plugin for Notes {
                 self.arm(cx);
                 self.settle(cx);
             }
+            Act::Kept(open, paths, failed) => self.kept(open, paths, failed, cx),
             Act::Titled(id, result) => self.suggested(id, result, cx),
             Act::Wanted => {
                 self.listed = None;
