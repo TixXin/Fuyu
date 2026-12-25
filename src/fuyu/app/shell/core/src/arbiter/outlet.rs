@@ -37,6 +37,7 @@ impl Stamp {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Sent {
     Delivered(Stamp),
+    Folded(Stamp),
     Refused,
 }
 
@@ -44,9 +45,12 @@ enum Sent {
 pub(crate) struct Outlet {
     sent: BTreeMap<(String, String), Sent>,
     hanging: Vec<(String, String)>,
-    folded: Vec<(String, String)>,
     more_shown: Option<(usize, Vec<String>)>,
     sent_times: BTreeMap<String, Vec<f64>>,
+}
+
+fn key(banner: &Banner) -> (String, String) {
+    (banner.plugin.clone(), banner.id.clone())
 }
 
 impl Outlet {
@@ -60,8 +64,7 @@ impl Outlet {
     pub(crate) fn forget_closed(&mut self, told: &[Told]) {
         for item in told {
             if let Told::Closed(banner, _) = item {
-                self.sent
-                    .remove(&(banner.plugin.clone(), banner.id.clone()));
+                self.sent.remove(&key(banner));
             }
         }
     }
@@ -78,8 +81,8 @@ impl Outlet {
     pub(crate) fn refused(&mut self, plugin: &str, id: &str) {
         let key = (plugin.to_owned(), id.to_owned());
         self.hanging.retain(|held| *held != key);
-        if self.sent.contains_key(&key) {
-            self.sent.insert(key, Sent::Refused);
+        if let Some(sent @ Sent::Delivered(_)) = self.sent.get_mut(&key) {
+            *sent = Sent::Refused;
         }
     }
 
@@ -111,7 +114,8 @@ impl Outlet {
         }
         let mut out = self.close_departed(queue);
         if queue.is_quiet() {
-            if self.folded.is_empty() && self.more_shown.take().is_some() {
+            let is_folded = |sent: &Sent| matches!(sent, Sent::Folded(_));
+            if !self.sent.values().any(is_folded) && self.more_shown.take().is_some() {
                 out.push(Errand::CloseMore);
             }
             return out;
@@ -130,10 +134,8 @@ impl Outlet {
                 }
                 times.push(now);
             }
-            let key = (banner.plugin.clone(), banner.id.clone());
             self.sent
-                .insert(key.clone(), Sent::Delivered(Stamp::of(banner)));
-            self.folded.retain(|folded| *folded != key);
+                .insert(key(banner), Sent::Delivered(Stamp::of(banner)));
             pending.push((*banner).clone());
         }
 
@@ -145,14 +147,12 @@ impl Outlet {
         } else {
             let (to_fold, direct) = pending.split_at(pending.len() - (MAX_BATCH_TOASTS - 1));
             for banner in to_fold {
-                let key = (banner.plugin.clone(), banner.id.clone());
+                let key = key(banner);
                 if let Some(at) = self.hanging.iter().position(|held| *held == key) {
                     let (plugin, id) = self.hanging.remove(at);
                     out.push(Errand::Close { plugin, id });
                 }
-                if !self.folded.contains(&key) {
-                    self.folded.push(key);
-                }
+                self.sent.insert(key, Sent::Folded(Stamp::of(banner)));
             }
             for banner in direct {
                 self.remember_hanging(&banner.plugin, &banner.id);
@@ -162,11 +162,7 @@ impl Outlet {
 
         let titles: Vec<String> = travels
             .iter()
-            .filter(|banner| {
-                self.folded
-                    .iter()
-                    .any(|(plugin, id)| banner.is(plugin, id))
-            })
+            .filter(|banner| matches!(self.sent.get(&key(banner)), Some(Sent::Folded(_))))
             .map(|banner| banner.title.clone())
             .collect();
         if titles.is_empty() {
@@ -187,10 +183,9 @@ impl Outlet {
     }
 
     fn needs_send(&self, banner: &Banner) -> bool {
-        let key = (banner.plugin.clone(), banner.id.clone());
-        match self.sent.get(&key) {
+        match self.sent.get(&key(banner)) {
             None => true,
-            Some(Sent::Delivered(prev)) => *prev != Stamp::of(banner),
+            Some(Sent::Delivered(prev) | Sent::Folded(prev)) => *prev != Stamp::of(banner),
             Some(Sent::Refused) => false,
         }
     }
@@ -210,7 +205,8 @@ impl Outlet {
             .into_iter()
             .map(|(plugin, id)| Errand::Close { plugin, id })
             .collect();
-        self.folded.clear();
+        self.sent
+            .retain(|_, sent| !matches!(sent, Sent::Folded(_)));
         if self.more_shown.take().is_some() {
             out.push(Errand::CloseMore);
         }
@@ -223,8 +219,6 @@ impl Outlet {
                 .banner(plugin, id)
                 .is_some_and(|banner| queue.is_quiet() || banner.travels())
         };
-        self.folded
-            .retain(|(plugin, id)| stays_off_island(plugin, id));
         let mut out = Vec::new();
         let mut kept = Vec::with_capacity(self.hanging.len());
         for (plugin, id) in std::mem::take(&mut self.hanging) {

@@ -59,6 +59,7 @@ fn the_rest_is_one_notification_that_brings_the_island_out() {
         let shown = sent.0.lock().unwrap()[0].clone();
         assert_eq!((shown.title.as_str(), shown.body.as_str(), shown.buttons.len()), (title, "a · b", 0));
         assert_eq!(heard(ToastTold::Pressed { id: shown.id, action: None }), Some(Slip::More));
+        assert_eq!(heard(ToastTold::Refused { id: MORE.to_owned() }), None);
         slips.send(Errand::CloseMore);
         assert_eq!(*sent.1.lock().unwrap(), [MORE]);
     }

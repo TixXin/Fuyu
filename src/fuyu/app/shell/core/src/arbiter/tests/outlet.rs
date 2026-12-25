@@ -489,3 +489,50 @@ fn quiet_and_room_changes_in_any_order_deliver_to_where_the_island_ends_up() {
     );
     assert_eq!(grace_cut.due_at(), None);
 }
+
+fn four_alarms_away() -> Desk {
+    let mut desk = desk();
+    desk.set_room(Room::Gone, 0.0);
+    for id in ["r1", "r2", "r3", "r4"] {
+        desk.banner(alarm("timer", id), 0.0);
+    }
+    assert_eq!(
+        desk.errands(1.0),
+        [
+            Errand::Show(alarm("timer", "r3")),
+            Errand::Show(alarm("timer", "r4")),
+            Errand::More {
+                count: 2,
+                titles: vec!["r1".to_owned(), "r2".to_owned()],
+            },
+        ]
+    );
+    desk
+}
+
+#[test]
+fn what_was_only_counted_in_the_summary_waits_for_the_island_and_goes_out_again_without_one() {
+    let mut desk = four_alarms_away();
+    let told = desk.set_room(Room::Open, 2.0);
+    assert_eq!(said(&told), ["expired r3", "expired r4", "shown r1"]);
+    assert!(desk.banners().position("timer", "r2").is_some());
+    desk.errands(2.0);
+
+    desk.set_room(Room::Gone, 3.0);
+    assert_eq!(
+        desk.errands(3.0),
+        [
+            Errand::Show(alarm("timer", "r1")),
+            Errand::Show(alarm("timer", "r2")),
+        ]
+    );
+}
+
+#[test]
+fn a_system_that_shows_nothing_at_all_loses_none_of_them() {
+    let mut desk = four_alarms_away();
+    desk.toast_refused("timer", "r3");
+    desk.toast_refused("timer", "r4");
+    assert_eq!(said(&desk.set_room(Room::Open, 2.0)), ["shown r1"]);
+    assert_eq!(desk.banners().count("timer"), 4);
+}
