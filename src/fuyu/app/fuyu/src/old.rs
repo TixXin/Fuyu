@@ -1,7 +1,7 @@
 use std::{
     ffi::{OsStr, OsString},
     io,
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use app_kernel::{Kernel, Preferences};
@@ -53,10 +53,13 @@ fn kept(home: &Path, key: &str) -> Option<String> {
     }
 }
 
-pub fn board() -> Option<String> {
+pub fn home() -> Option<PathBuf> {
     let program = std::env::current_exe().ok();
-    let install = install(RELEASED, |name| std::env::var_os(name), program.as_deref().and_then(Path::parent));
-    kept(&install.home()?, BOARD)
+    install(RELEASED, |name| std::env::var_os(name), program.as_deref().and_then(Path::parent)).home()
+}
+
+pub fn board() -> Option<String> {
+    kept(&home()?, BOARD)
 }
 
 pub fn serve(kernel: &Kernel, secrets: Option<&Secrets>) -> Result<(), String> {

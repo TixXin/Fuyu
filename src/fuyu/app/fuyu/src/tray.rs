@@ -5,8 +5,16 @@ use app_shell_core::tray::{Command, IslandNow};
 use app_shell_native::{Icon, Row, Tray, TrayTold};
 use app_shell_ui::tray::menu_rows;
 
-use crate::words::{Lang, Word};
+use crate::{
+    places::BESIDE_THE_INSTALLED,
+    words::{Lang, Word},
+};
 
+#[cfg(target_os = "macos")]
+#[path = "tray/mac.rs"]
+mod mac;
+
+#[cfg(not(target_os = "macos"))]
 const PICTURE: &[u8] = include_bytes!("../icons/tray.png");
 
 pub struct Menu {
@@ -21,15 +29,35 @@ pub fn rows(commands: Vec<Listed>, island: IslandNow, lang: Lang) -> Vec<Row> {
     menu_rows(&named.collect::<Vec<_>>(), island, lang.kit())
 }
 
-fn picture() -> std::io::Result<Icon> {
+fn hint(lang: Lang, development: bool) -> &'static str {
+    if development { Word::DevHint.text(lang) } else { "Fuyu" }
+}
+
+#[cfg(target_os = "macos")]
+pub fn kept_mark() -> Option<Vec<u8>> {
+    mac::kept_in(&crate::old::home()?)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn kept_mark() -> Option<Vec<u8>> {
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn picture(kept: Option<Vec<u8>>) -> std::io::Result<Icon> {
+    Ok(mac::icon(kept))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn picture(_: Option<Vec<u8>>) -> std::io::Result<Icon> {
     let picture = image::load_from_memory(PICTURE).map_err(std::io::Error::other)?.into_rgba8();
     let (width, height) = picture.dimensions();
     Ok(Icon { rgba: picture.into_raw(), width, height })
 }
 
 impl Menu {
-    pub fn show(lang: Lang, told: Arc<dyn Fn(TrayTold) + Send + Sync>) -> std::io::Result<Self> {
-        let mut menu = Self { tray: Tray::show(picture()?, Word::Name.text(lang), told)?, lang, shown: Vec::new() };
+    pub fn show(lang: Lang, kept: Option<Vec<u8>>, told: Arc<dyn Fn(TrayTold) + Send + Sync>) -> std::io::Result<Self> {
+        let mut menu = Self { tray: Tray::show(picture(kept)?, hint(lang, BESIDE_THE_INSTALLED), told)?, lang, shown: Vec::new() };
         menu.set(Vec::new(), IslandNow::Shown)?;
         Ok(menu)
     }
@@ -71,7 +99,26 @@ mod tests {
 
     #[test]
     fn the_picture_opens() {
-        let icon = picture().unwrap();
+        let icon = picture(None).unwrap();
         assert_eq!(icon.rgba.len(), (icon.width * icon.height * 4) as usize);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_menu_bar_picture_is_a_jellyfish_on_nothing() {
+        let icon = picture(None).unwrap();
+        assert_eq!((icon.width, icon.height), (52, 36));
+        let alpha = |x: u32, y: u32| icon.rgba[((y * icon.width + x) * 4 + 3) as usize];
+        assert_eq!([alpha(0, 0), alpha(51, 0), alpha(0, 35), alpha(51, 35)], [0; 4]);
+        let clear = icon.rgba.chunks(4).filter(|pixel| pixel[3] == 0).count();
+        assert!(clear > 52 * 36 / 5, "{clear} clear pixels");
+        assert!(icon.rgba.chunks(4).any(|pixel| pixel[3] == 255));
+        assert!(icon.rgba.chunks(4).all(|pixel| pixel[..3] == [0, 0, 0]));
+    }
+
+    #[test]
+    fn the_hint_is_the_name_and_says_when_it_is_a_development_build() {
+        assert_eq!([hint(Lang::Zh, false), hint(Lang::En, false)], ["Fuyu", "Fuyu"]);
+        assert_eq!([hint(Lang::Zh, true), hint(Lang::En, true)], ["Fuyu 开发版", "Fuyu Dev"]);
     }
 }

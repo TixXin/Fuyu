@@ -575,7 +575,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         drop(island.update(cx, |island, window, cx| island.notify_user(notice, window, cx)));
     }
     let picks = events.clone();
-    let tray = cx.update(|_| Menu::show(lang, Arc::new(move |told| drop(picks.unbounded_send(Event::Tray(told))))));
+    let mark = cx.background_executor().spawn(async { crate::tray::kept_mark() }).await;
+    let tray = cx.update(|_| Menu::show(lang, mark, Arc::new(move |told| drop(picks.unbounded_send(Event::Tray(told))))));
     let tray = tray.inspect_err(|error| log::error!("there is no tray icon: {error}")).ok();
     log::info!("the island is up after {} ms", begun.elapsed().as_millis());
     wanted(asks, lang, &engine, &events);
