@@ -5,7 +5,7 @@ use fuyu_contracts_ai::fake::{FakeAi, FakeTranslator};
 use fuyu_contracts_ai::translator::TranslatorV1;
 use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_contracts_planner::todos::{Add, Day, Id, List, Listing, Range, Todo, Todos, TodosV1, Update};
-use fuyu_contracts_plugins::commands::{CommandsV1, FakeCommands, Plugin as InstalledPlugin};
+use fuyu_contracts_plugins::commands::{Command, CommandsV1, FakeCommands, Plugin as InstalledPlugin};
 use fuyu_contracts_search::search::{FakeSearch, SearchV1};
 use fuyu_plugin::api::{BoxFuture, Caller};
 use fuyu_plugin::fake::Fake;
@@ -62,6 +62,11 @@ impl Todos for FakeTodos {
     }
 }
 
+pub fn bound(open: Option<&str>, explain: Option<&str>) -> Vec<Command> {
+    let one = |plugin: &str, id: &str, key: Option<&str>| Command { plugin: plugin.into(), id: id.into(), key: key.map(str::to_owned), ..Command::default() };
+    vec![one("@a/other", "open", Some("F1")), one("@fuyu/text-actions", "open", open), one("@fuyu/text-actions", "explain", explain)]
+}
+
 pub struct World {
     pub ai: Arc<FakeAi>,
     pub translator: Arc<FakeTranslator>,
@@ -75,6 +80,7 @@ pub struct World {
 impl Default for World {
     fn default() -> Self {
         let commands = Arc::new(FakeCommands::default());
+        commands.set_commands(bound(Some("Alt+Shift+S"), Some("Ctrl+Alt+D")));
         commands.set_plugins(vec![
             InstalledPlugin { id: "@fuyu/text-actions".into(), title: "划词动作".into(), on: true },
             InstalledPlugin { id: "@fuyu/todos".into(), title: "待办".into(), on: true },

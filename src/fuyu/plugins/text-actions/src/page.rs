@@ -66,9 +66,20 @@ impl TextActions {
         column(parts).gap(Size::S).padded().into()
     }
 
+    fn how_to(&self, env: &Env) -> String {
+        let Some(keys) = &self.keys else {
+            return env.t("page.nothingHint").to_owned();
+        };
+        match (&keys.open, &keys.explain) {
+            (Some(open), Some(explain)) => env.tf("page.emptyHint", &[("open", &env.shortcut(open)), ("explain", &env.shortcut(explain))]),
+            (Some(key), None) | (None, Some(key)) => env.tf("page.emptyHintOneKey", &[("key", &env.shortcut(key))]),
+            (None, None) => env.t("page.emptyHintNoKey").to_owned(),
+        }
+    }
+
     fn empty_page(&self, env: &Env) -> Node {
         let content = match self.issue {
-            CaptureIssue::None => empty(env.t("page.emptyTitle")).hint(env.tf("page.emptyHint", &[("open", &env.shortcut("Alt+Shift+S")), ("explain", &env.shortcut("Ctrl+Alt+D"))])).icon("text-cursor-input"),
+            CaptureIssue::None => empty(env.t("page.emptyTitle")).hint(self.how_to(env)).icon("text-cursor-input"),
             CaptureIssue::Nothing => empty(env.t("page.nothingTitle")).hint(env.t("page.nothingHint")).icon("text-cursor-input"),
             CaptureIssue::Elevated => empty(env.t("page.elevatedTitle"))
                 .hint(env.t("page.elevatedHint"))

@@ -5,7 +5,7 @@ mod stop;
 
 use fuyu_contracts_ai::ai::{AiV1, Piece, Status};
 use fuyu_contracts_ai::translator::{Engines, Translated, TranslatorV1};
-use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as InstalledPlugin};
+use fuyu_contracts_plugins::commands::{Command, CommandsV1, Plugin as InstalledPlugin};
 use fuyu_plugin::view::{Tone, column};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts};
 use fuyu_system_input::selection::Selection;
@@ -89,6 +89,12 @@ impl Default for PluginAvailability {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct BoundKeys {
+    pub open: Option<String>,
+    pub explain: Option<String>,
+}
+
 pub(crate) struct ActiveRun {
     pub id: u64,
     pub stop: Stop,
@@ -118,6 +124,8 @@ pub struct TextActions {
     #[serde(skip)]
     pub(crate) plugins: PluginAvailability,
     #[serde(skip)]
+    pub(crate) keys: Option<BoundKeys>,
+    #[serde(skip)]
     pub(crate) running: Option<ActiveRun>,
     #[serde(skip)]
     pub(crate) holding: bool,
@@ -145,6 +153,8 @@ pub enum Act {
     Engines(Result<Engines, Failure>),
     #[serde(skip)]
     Plugins(Result<Vec<InstalledPlugin>, Failure>),
+    #[serde(skip)]
+    Commands(Result<Vec<Command>, Failure>),
     #[serde(skip)]
     ServicesChanged,
     #[serde(skip)]
@@ -231,6 +241,7 @@ impl Plugin for TextActions {
             Act::AiStatus(answer) => self.on_ai_status(answer),
             Act::Engines(answer) => self.on_engines(answer),
             Act::Plugins(answer) => self.on_plugins(answer),
+            Act::Commands(answer) => self.on_commands(answer),
             Act::ServicesChanged | Act::PluginsChanged => self.refresh_services(cx),
             Act::Piece(id, piece) => self.on_piece(id, piece),
             Act::AiDone(id, answer) => self.on_ai_done(id, answer, cx),

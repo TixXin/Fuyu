@@ -2,7 +2,7 @@ use fuyu_contracts_ai::ai::{AiV1, Piece, Status, Which};
 use fuyu_contracts_ai::translator::{Engines, Translate, Translated, TranslatorV1};
 use fuyu_contracts_island::{Hold, IslandV1, Settings};
 use fuyu_contracts_planner::todos::TodosV1;
-use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as InstalledPlugin};
+use fuyu_contracts_plugins::commands::{Command, CommandsV1, Plugin as InstalledPlugin};
 use fuyu_contracts_search::search::{Open as SearchOpen, SearchV1};
 use fuyu_plugin::api::{Caller, Edit};
 use fuyu_plugin::view::Tone;
@@ -16,8 +16,9 @@ use crate::actions::{
     problem_of, search_query_of, take_safe, todo_of,
 };
 use crate::stop::Stop;
-use crate::{Act, ActiveRun, CaptureIssue, PAGE, PluginAvailability, ResultView, RunState, ServiceState, StatusNote, TextActions, TranslatorState, surface};
+use crate::{Act, ActiveRun, BoundKeys, CaptureIssue, PAGE, PluginAvailability, ResultView, RunState, ServiceState, StatusNote, TextActions, TranslatorState, surface};
 
+const OWN: &str = "@fuyu/text-actions";
 const SERVICES_PLUGIN: &str = "@fuyu/ai-services";
 const TODOS_PLUGIN: &str = "@fuyu/todos";
 const SEARCH_PLUGIN: &str = "@fuyu/search";
@@ -34,7 +35,9 @@ impl TextActions {
         let translator = cx.service::<TranslatorV1>();
         cx.run(async move { translator.engines(Caller::default(), ()).await }, Act::Engines);
         let commands = cx.service::<CommandsV1>();
+        let keys = commands.clone();
         cx.run(async move { commands.plugins(Caller::default(), ()).await }, Act::Plugins);
+        cx.run(async move { keys.list(Caller::default(), ()).await }, Act::Commands);
     }
 
     pub(crate) fn availability(&self) -> Availability {
@@ -50,6 +53,12 @@ impl TextActions {
             ServiceState::NotConfigured => true,
             ServiceState::Unknown | ServiceState::Off => false,
         }
+    }
+
+    pub(crate) fn on_commands(&mut self, answer: Result<Vec<Command>, Failure>) {
+        let Ok(commands) = answer else { return };
+        let key = |id: &str| commands.iter().find(|one| one.plugin == OWN && one.id == id).and_then(|one| one.key.clone());
+        self.keys = Some(BoundKeys { open: key("open"), explain: key("explain") });
     }
 
     pub(crate) fn on_ai_status(&mut self, answer: Result<Status, Failure>) {

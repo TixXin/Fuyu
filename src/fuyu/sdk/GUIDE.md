@@ -1239,7 +1239,7 @@ const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str
 
 用 `env.t("page.empty")`、`env.tf("page.total", &[("n", &count)])`。没有这个键时界面上显示键本身。
 
-句子里要写全局快捷键时用 `env.shortcut("Ctrl+Shift+1")`，Mac 上写成 `⌃⇧1`，别的系统原样；文案里留 `{key}` 占位，不把键写死。按钮和菜单的 `.shortcut(…)` 由主程序画，不用换。
+句子里要写全局快捷键时用 `env.shortcut("Ctrl+Shift+1")`，Mac 上写成 `⌃⇧1`，别的系统原样；文案里留 `{key}` 占位，不把键写死：用户会改键，也会清空。自己的命令现在绑着哪个键，从 `commands/v1` 的 `list(())` 里找自己的插件和命令，看 `key`（没绑是 `None`，这时换一句不提键的话），变了来 `changed`；写法照 `plugins/screenshot`。按钮和菜单的 `.shortcut(…)` 由主程序画，不用换。
 
 语言在浮屿启动时按系统语言定（中文或英文，`cx.locale()` 是 `zh-CN` 或 `en`），运行中不会变，也没有通知；改了系统语言要重启浮屿。所以收起条、横幅里放好的字不会停在旧语言。
 

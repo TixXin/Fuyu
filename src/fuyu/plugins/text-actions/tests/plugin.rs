@@ -3,7 +3,7 @@ mod world;
 use fuyu_contracts_ai::ai::{Piece, Status};
 use fuyu_contracts_ai::codes;
 use fuyu_contracts_island::Hold;
-use fuyu_contracts_plugins::commands::Plugin as InstalledPlugin;
+use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as InstalledPlugin};
 use fuyu_contracts_search::search::Open as SearchOpen;
 use fuyu_plugin::api::{Edit, Frame, Inbound, raw};
 use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
@@ -14,7 +14,7 @@ use fuyu_system_input::selection::Selection;
 use text_actions::actions::{MAX_QUESTION_CHARS, MAX_SENT_TEXT, MAX_STORED_TEXT, MAX_TRANSLATE_TEXT};
 use text_actions::page::{ACTIONS_LIST, QUESTION_INPUT};
 use text_actions::{CaptureIssue, PAGE, RunState, TextActions};
-use world::{World, page, shows};
+use world::{World, bound, page, shows};
 
 #[test]
 fn texts_match_and_initial_empty_state_renders_in_zh_and_en() {
@@ -31,6 +31,23 @@ fn texts_match_and_initial_empty_state_renders_in_zh_and_en() {
 
     let mut mac = world.fake().system("macos").start();
     assert!(shows(&mut mac, "再按 ⌥⇧S 或 ⌃⌥D"));
+}
+
+#[test]
+fn the_empty_page_names_the_keys_the_user_set() {
+    let world = World::ready_ai();
+    let mut fake = world.fake().start();
+    fake.show(&page());
+    for (open, explain, said) in [
+        (Some("Ctrl+Alt+Q"), Some("F6"), "再按 Ctrl+Alt+Q 或 F6"),
+        (None, Some("F6"), "选中一段文字，再按 F6"),
+        (Some("Ctrl+Alt+Q"), None, "选中一段文字，再按 Ctrl+Alt+Q"),
+        (None, None, "快捷键都清空了"),
+    ] {
+        world.commands.set_commands(bound(open, explain));
+        fake.emit(CommandsV1::changed(), &());
+        assert!(shows(&mut fake, said), "{said}");
+    }
 }
 
 #[test]
