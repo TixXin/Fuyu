@@ -1,6 +1,7 @@
 use fuyu_contracts_clipboard::{Kind, Only};
 
 use crate::item::Item;
+use crate::spell::sounds_like;
 
 const MAX_SHAPED: usize = 20_000;
 const MAX_COLOR: usize = 100;
@@ -155,7 +156,7 @@ impl Query {
             .chain(files)
             .chain(ocr)
             .collect();
-        self.words.iter().all(|word| all.iter().any(|field| has(field, word)))
+        self.words.iter().all(|word| all.iter().any(|field| has(field, word)) || sounds_like(item, word))
     }
 }
 

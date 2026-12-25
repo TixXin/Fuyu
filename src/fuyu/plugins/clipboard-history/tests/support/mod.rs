@@ -7,6 +7,7 @@ use fuyu_system_base::blob::{BlobV1, FakeBlob};
 use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
 use fuyu_system_data::db::{DbV1, FakeDb, Value};
 use fuyu_system_data::fs::{FakeFs, FsV1};
+use fuyu_system_data::text::{FakeText, TextV1};
 use fuyu_system_image::image::{FakeImage, ImageV1};
 use fuyu_system_input::clipboard::{Change, ClipboardV1, Content, FakeClipboard, Kind};
 use fuyu_system_input::paste::{FakePasting, PasteV1};
@@ -23,6 +24,7 @@ pub struct World {
     pub timer: Arc<FakeTimer>,
     pub paste: Arc<FakePasting>,
     pub image: Arc<FakeImage>,
+    pub text: Arc<FakeText>,
     pub seq: u64,
 }
 
@@ -46,6 +48,7 @@ impl World {
             .serve::<TimerV1>(self.timer.clone())
             .serve::<PasteV1>(self.paste.clone())
             .serve::<ImageV1>(self.image.clone())
+            .serve::<TextV1>(self.text.clone())
     }
 
     pub fn copy(&mut self, fake: &mut Fake<History>, change: Change) {

@@ -1,13 +1,15 @@
 use std::sync::Arc;
 
 use fuyu_contracts_clipboard::Only;
-use fuyu_contracts_search::source::{Asks, Found, Item, MAX_FOUND, Ran, SearchSourceV1, Source};
+use fuyu_contracts_search::source::{Answer, Asks, Found, Item, Look, MAX_FOUND, Ran, SearchSourceV1, Source};
 use fuyu_plugin::Cx;
+use fuyu_system_data::text::Text;
 
 use crate::Act;
-use crate::book::Book;
+use crate::book::{Book, Shared, lock};
 use crate::find::{Query, select};
 use crate::item::head;
+use crate::spell;
 
 pub const ME: &str = "@fuyu/clipboard-history";
 pub const SOURCE: &str = "history";
@@ -40,6 +42,14 @@ pub fn found(book: &Book, typed: &str, now: i64) -> Vec<Found> {
             Found::new(shown, 0.6 - place as f32 * 0.001)
         })
         .collect()
+}
+
+pub async fn look(book: Shared, text: Arc<dyn Text>, look: Look, now: i64) -> Answer {
+    if spell::needs(&look.text) {
+        spell::spell(Arc::clone(&book), text).await;
+    }
+    let items = found(&lock(&book), &look.text, now);
+    Answer { query: look.query, source: SOURCE.into(), items, ..Answer::default() }
 }
 
 pub fn report(run: u64, problem: Option<String>, cx: &mut Cx<Act>) -> impl Future<Output = ()> + use<> {

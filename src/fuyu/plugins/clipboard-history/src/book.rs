@@ -433,6 +433,7 @@ impl Book {
         };
         item.note = note;
         item.tags = tags;
+        item.spelling = None;
         self.touch(id);
         true
     }
@@ -455,6 +456,7 @@ impl Book {
         item.html = None;
         item.text = Some(kept.to_owned());
         item.edited_at = Some(now);
+        item.spelling = None;
         let had_side = std::mem::take(&mut item.long);
         match item.park() {
             Some(side) => {

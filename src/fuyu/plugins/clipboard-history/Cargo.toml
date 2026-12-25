@@ -34,7 +34,7 @@ icon = "assets/icon.svg"
 categories = ["productivity"]
 keywords = ["clipboard", "history", "copy", "paste", "剪贴板", "复制", "粘贴"]
 provides = ["clipboard-history/v1"]
-uses = ["legacy/v1", "clipboard/v1", "paste/v1", "blob/v1", "fs/v1", "db/v1", "image/v1", "timer/v1", "search.source/v1", "island/v1"]
+uses = ["legacy/v1", "clipboard/v1", "paste/v1", "blob/v1", "fs/v1", "db/v1", "image/v1", "timer/v1", "search.source/v1", "island/v1", "text/v1"]
 listens = ["clipboard"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "剪贴板", en = "Clipboard" }, height = 420 },

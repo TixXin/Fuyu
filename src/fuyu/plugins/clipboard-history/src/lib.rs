@@ -14,6 +14,7 @@ pub mod rules;
 pub mod search;
 pub mod secrets;
 pub mod serve;
+pub mod spell;
 pub mod store;
 mod thumbs;
 pub mod widget;
@@ -23,12 +24,13 @@ use std::sync::Arc;
 
 use fuyu_contracts_clipboard::{Changed, HistoryV1, Kind};
 use fuyu_contracts_island::{CloseWindow, IslandV1};
-use fuyu_contracts_search::source::{Answer, Asked, Look, Run, SearchSourceV1};
+use fuyu_contracts_search::source::{Asked, Look, Run, SearchSourceV1};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts};
 use fuyu_system_base::blob::BlobV1;
 use fuyu_system_base::timer::{After, At, Due, TimerV1, retry_after};
 use fuyu_system_data::db::DbV1;
 use fuyu_system_data::fs::FsV1;
+use fuyu_system_data::text::TextV1;
 use fuyu_system_image::image::ImageV1;
 use fuyu_system_input::clipboard::{Change, ClipboardV1, Content, Watch};
 use fuyu_system_input::paste::PasteV1;
@@ -121,6 +123,8 @@ pub struct History {
     brought: bool,
     #[serde(skip)]
     afresh: bool,
+    #[serde(skip)]
+    spelling: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -177,6 +181,8 @@ pub enum Act {
     Shrunk(String, i64, Result<Option<Image>, Failure>),
     #[serde(skip)]
     Touched,
+    #[serde(skip)]
+    Spelled,
 }
 
 pub struct Taken {
@@ -388,10 +394,16 @@ impl History {
             self.looking = Some(look);
             return;
         }
-        let items = search::found(&lock(&self.book), &look.text, now(cx));
-        let answer = Answer { query: look.query, source: search::SOURCE.into(), items, ..Answer::default() };
+        let (book, text, at) = (Arc::clone(&self.book), cx.service::<TextV1>(), now(cx));
         let service = cx.service::<SearchSourceV1>();
-        cx.send(async move { service.answer(Default::default(), answer).await.map(drop) });
+        cx.send(async move { service.answer(Default::default(), search::look(book, text, look, at).await).await.map(drop) });
+    }
+
+    fn spell(&mut self, cx: &mut Cx<Act>) {
+        if !self.spelling && spell::needs(&self.screen.query) {
+            self.spelling = true;
+            cx.run(spell::spell(Arc::clone(&self.book), cx.service::<TextV1>()), |()| Act::Spelled);
+        }
     }
 
     fn picked(&mut self, run: Run, cx: &mut Cx<Act>) {
@@ -629,7 +641,11 @@ impl Plugin for History {
             Act::Asked(_) => {}
             Act::Picked(run) if run.is_for(search::ME, search::SOURCE) => self.picked(run, cx),
             Act::Picked(_) => {}
-            Act::Search => self.screen.query = cx.value().unwrap_or_default(),
+            Act::Search => {
+                self.screen.query = cx.value().unwrap_or_default();
+                self.spell(cx);
+            }
+            Act::Spelled => self.spelling = false,
             Act::Filter => self.screen.filter = cx.value().unwrap_or_default(),
             Act::Copy(id) => self.copy(id, Form::Original, cx),
             Act::Paste(id, ask) => self.paste(id, ask, cx),

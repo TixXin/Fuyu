@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use fuyu_contracts_clipboard::{Entry, Kind, Picture};
+use fuyu_system_data::text::Spelling;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -60,6 +61,8 @@ pub struct Item {
     pub lost: bool,
     #[serde(skip)]
     pub missing: bool,
+    #[serde(skip)]
+    pub spelling: Option<Spelling>,
     #[serde(flatten)]
     pub other: BTreeMap<String, Value>,
 }
