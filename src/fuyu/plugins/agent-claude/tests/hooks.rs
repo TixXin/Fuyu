@@ -108,6 +108,24 @@ fn taking_over_the_old_fuyu_can_be_given_back() {
 }
 
 #[test]
+fn an_old_hook_sharing_a_group_comes_back_byte_for_byte() {
+    let old = "{\r\n  \"model\": \"opus\",\r\n  \"hooks\": {\"Stop\": [{\"hooks\": [\r\n    {\"type\": \"command\", \"command\": \"sh C:/x/fuyu-agent-status.sh claudeCode completed\"},\r\n    {\"type\": \"command\", \"command\": \"say done\"}\r\n  ]}]}\r\n}";
+    for off in [false, true] {
+        let mut world = World::new(Some(old));
+        world.click("接管");
+        world.click("接管");
+        assert!(!world.file().contains("fuyu-agent-"), "{}", world.file());
+        if off {
+            world.fs.turned_off("test-plugin").expect("undone");
+        } else {
+            world.click("移除钩子");
+            world.click("移除钩子");
+        }
+        assert_eq!(world.file(), old, "turned off: {off}");
+    }
+}
+
+#[test]
 fn taking_over_again_keeps_the_first_copy() {
     let old = |model: &str| format!(r#"{{"model":"{model}","hooks":{{"Stop":[{{"hooks":[{{"type":"command","command":"sh C:/x/fuyu-agent-status.sh claudeCode completed"}}]}}]}}}}"#);
     let (first, second) = (old("opus"), old("sonnet"));
