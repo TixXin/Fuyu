@@ -1,4 +1,3 @@
-mod browsers;
 mod comfort;
 mod front;
 mod fullscreen;

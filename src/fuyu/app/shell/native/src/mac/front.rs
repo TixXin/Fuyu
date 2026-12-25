@@ -2,11 +2,12 @@ use objc2::{msg_send, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{NSRunningApplication, NSWorkspace};
 use objc2_foundation::NSString;
 
-use super::{browsers::is_browser, fullscreen};
+use super::fullscreen;
 use crate::{
     rules::{
         browsers::file_name,
         front::{Front, FrontApp, FrontKind},
+        mac::is_mac_browser,
     },
     screen::Pixels,
 };
@@ -49,7 +50,7 @@ pub(super) fn app(island: Pixels, before: Option<FrontApp>) -> Option<FrontApp> 
         return None;
     }
     let (here, maximized) = fullscreen::front(island, i64::from(process));
-    Some(FrontApp { process: name.to_owned(), here, maximized, browser: is_browser(&path) })
+    Some(FrontApp { process: name.to_owned(), here, maximized, browser: is_mac_browser(&path) })
 }
 
 #[must_use]

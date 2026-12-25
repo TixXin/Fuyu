@@ -250,12 +250,7 @@ fn closing_settings_leaves_fuyu_unless_the_user_typed_in_a_panel_already() {
 }
 
 #[test]
-fn mac_browsers_are_matched_by_bundle_or_executable_while_wrappers_are_rejected() {
-    let mut registered = HashSet::new();
-    for path in ["/Applications/Orion.app", "/Applications/Custom Web.App/", "/Applications/Doubao.app", "/Applications/.app"] {
-        registered.extend(registered_entries(path));
-    }
-    assert!(registered.contains("orion") && registered.contains("custom web") && !registered.contains("custom web.app") && !registered.contains("doubao") && !registered.contains(".app"));
+fn mac_browsers_are_the_known_ones_and_not_whatever_opens_a_link() {
     assert_eq!(bundle_stem("/Users/me/apps.app/TextEdit.app/Contents/MacOS/TextEdit"), Some("TextEdit"));
     assert_eq!(bundle_stem("/Applications/微信/Contents/MacOS/微信"), None);
     assert_eq!(bundle_stem("/Applications/浮屿.app/Contents/MacOS/fuyu"), Some("浮屿"));
@@ -267,20 +262,23 @@ fn mac_browsers_are_matched_by_bundle_or_executable_while_wrappers_are_rejected(
         "/Applications/Floorp.app/Contents/MacOS/floorp",
         "/Applications/Chromium.app/Contents/MacOS/Chromium",
         "/Applications/Orion.app/Contents/MacOS/Orion",
-        "/Applications/Custom Web.app/Contents/MacOS/CustomEngine",
-        "/Applications/Custom Web.app/",
+        "/Applications/Orion.App/",
     ] {
-        assert!(is_mac_browser(browser, &registered), "{browser}");
+        assert!(is_mac_browser(browser), "{browser}");
     }
     for non_browser in [
         "",
+        "/Applications/.app",
+        "/Applications/cmux.app/Contents/MacOS/cmux",
+        "/Applications/Qianwen.app/Contents/MacOS/Qianwen",
+        "/Applications/ima.copilot.app/Contents/MacOS/ima.copilot",
         "/Applications/Doubao.app/Contents/MacOS/Doubao",
         "/Applications/SomeChat.app/Contents/Frameworks/SomeChat Helper.app/Contents/MacOS/SomeChat Helper",
         "/System/Applications/TextEdit.app/Contents/MacOS/TextEdit",
         "/Applications/Visual Studio Code.app/Contents/MacOS/Electron",
         "/Users/me/Orion.app/TextEdit.app/Contents/MacOS/TextEdit",
     ] {
-        assert!(!is_mac_browser(non_browser, &registered), "{non_browser}");
+        assert!(!is_mac_browser(non_browser), "{non_browser}");
     }
 }
 

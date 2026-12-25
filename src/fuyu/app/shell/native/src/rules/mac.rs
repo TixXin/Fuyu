@@ -281,38 +281,13 @@ fn is_wrapper(path: &str) -> bool {
     NEVER_BROWSERS.iter().any(|never| never.eq_ignore_ascii_case(bare) || never.eq_ignore_ascii_case(stem))
 }
 
-pub(crate) fn registered_entries(path: &str) -> Vec<String> {
+pub(crate) fn is_mac_browser(path: &str) -> bool {
     if is_wrapper(path) {
-        return Vec::new();
-    }
-    let mut entries = Vec::new();
-    if let Some(stem) = bundle_stem(path).map(str::trim).filter(|stem| !stem.is_empty()) {
-        entries.push(stem.to_ascii_lowercase());
-    }
-    let raw_file = file_name(path.trim_end_matches(['/', '\\']));
-    let file = strip_app_suffix(raw_file).unwrap_or(raw_file).trim();
-    if !file.is_empty() && !file.eq_ignore_ascii_case(".app") {
-        let lower = file.to_ascii_lowercase();
-        if !entries.contains(&lower) {
-            entries.push(lower);
-        }
-    }
-    entries
-}
-
-pub(crate) fn is_mac_browser(path: &str, registered: &HashSet<String>) -> bool {
-    if path.trim().is_empty() || is_wrapper(path) {
         return false;
     }
-    if is_browser(path, registered) {
-        return true;
-    }
-    let file = file_name(path.trim_end_matches(['/', '\\'])).to_ascii_lowercase();
-    let stem = bundle_stem(path).map(str::to_ascii_lowercase);
-    let matches = |candidate: &str| {
-        !candidate.is_empty() && (registered.contains(candidate) || MAC_BROWSERS.contains(&candidate))
-    };
-    matches(&file) || stem.as_deref().is_some_and(matches)
+    let none = HashSet::new();
+    let known = |name: &str| is_browser(name, &none) || MAC_BROWSERS.iter().any(|browser| browser.eq_ignore_ascii_case(name));
+    known(file_name(path)) || bundle_stem(path).is_some_and(known)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
