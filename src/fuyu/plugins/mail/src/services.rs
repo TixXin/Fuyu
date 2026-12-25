@@ -10,6 +10,7 @@ use fuyu_system_input::clipboard;
 use fuyu_system_integration::shell;
 use fuyu_system_legacy as legacy;
 use fuyu_system_machine::{power, secrets};
+use fuyu_system_net::{charset, tls};
 use serde_json::Value;
 
 service! {
@@ -18,6 +19,12 @@ service! {
         async fn size(blob::Id) -> u64;
         async fn save(blob::Save) -> blob::Saved;
         async fn release(blob::Id) -> bool;
+    }
+}
+
+service! {
+    pub trait Charset as CharsetCalls = "charset/v1" {
+        async fn decode(Vec<charset::Text>) -> Vec<String>;
     }
 }
 
@@ -94,7 +101,18 @@ service! {
         async fn after(timer::After) -> ();
         async fn cancel(timer::Cancel) -> bool;
         async fn wait(timer::Wait) -> (), within 3600;
+        async fn now(()) -> timer::Now;
         event due -> timer::Due;
+    }
+}
+
+service! {
+    pub trait Tls as TlsCalls = "tls/v1" {
+        async fn connect(tls::Connect) -> tls::Connected, within 130;
+        async fn read(tls::Read) -> tls::Got, within 1800;
+        async fn write(tls::Write) -> (), within 70;
+        async fn keep(tls::Keep) -> tls::Kept, within 3600;
+        async fn close(tls::Close) -> ();
     }
 }
 
@@ -141,6 +159,7 @@ mod tests {
     #[test]
     fn every_method_listed_here_is_in_the_contract() {
         part_of::<super::BlobCalls, super::blob::BlobV1>();
+        part_of::<super::CharsetCalls, super::charset::CharsetV1>();
         part_of::<super::ClipboardCalls, super::clipboard::ClipboardV1>();
         part_of::<super::FsCalls, super::fs::FsV1>();
         part_of::<super::IslandCalls, super::island::IslandV1>();
@@ -151,5 +170,6 @@ mod tests {
         part_of::<super::SecretsCalls, super::secrets::SecretsV1>();
         part_of::<super::ShellCalls, super::shell::ShellIntegrationV1>();
         part_of::<super::TimerCalls, super::timer::TimerV1>();
+        part_of::<super::TlsCalls, super::tls::TlsV1>();
     }
 }

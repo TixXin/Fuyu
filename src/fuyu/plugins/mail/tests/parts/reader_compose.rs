@@ -57,6 +57,7 @@ fn reader_sanitization_remote_toggle_split_fetch_attachments_and_re_rendered_lin
             bodystructure: None,
             body_blob_id: None,
             is_html: true,
+            charset: String::new(),
             transfer_encoding: "7bit".into(),
             fragments: vec![FetchFragment {
                 uid: Some(55),
@@ -153,6 +154,7 @@ fn compose_island_hold_send_failure_preserves_draft_and_stale_reply_draft_discar
                 bodystructure: None,
                 body_blob_id: Some(bid),
                 is_html: false,
+                charset: String::new(),
                 transfer_encoding: "7bit".into(),
                 fragments: Vec::new(),
                 inline_specs: Vec::new(),

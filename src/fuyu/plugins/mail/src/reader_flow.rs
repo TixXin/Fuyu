@@ -670,7 +670,6 @@ impl Mail {
                         "error.proxyTls" => "error.proxyTls",
                         "error.timeout" => "error.timeout",
                         "error.offline" => "error.offline",
-                        "error.transportMissing" => "error.transportMissing",
                         _ => "error.sendFailed",
                     });
                 }

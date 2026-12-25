@@ -11,6 +11,10 @@ pub fn cut_utf8(text: &str, max_chars: usize) -> String {
     }
 }
 
+pub fn begins_with(text: &str, start: &str) -> bool {
+    text.get(..start.len()).is_some_and(|head| head.eq_ignore_ascii_case(start))
+}
+
 pub fn cut_bytes_utf8(text: &str, max_bytes: usize) -> &str {
     if text.len() <= max_bytes {
         return text;
@@ -93,7 +97,7 @@ pub fn decode_transfer_encoding(encoding: &str, raw: &[u8]) -> Result<Vec<u8>, &
     }
 }
 
-fn try_parse_encoded_word(rest: &str) -> Option<(&str, &str, &str, usize)> {
+pub fn encoded_word(rest: &str) -> Option<(&str, &str, &str, usize)> {
     let inner = rest.strip_prefix("=?")?;
     let q1 = inner.find('?')?;
     let charset = &inner[..q1];
@@ -116,6 +120,14 @@ fn try_parse_encoded_word(rest: &str) -> Option<(&str, &str, &str, usize)> {
     Some((charset, enc, payload, consumed))
 }
 
+pub fn word_bytes(how: &str, payload: &str) -> Option<Vec<u8>> {
+    if how.eq_ignore_ascii_case("b") {
+        decode_base64_loose(payload)
+    } else {
+        Some(decode_quoted_printable(payload.as_bytes(), true))
+    }
+}
+
 pub fn decode_rfc2047(raw: &str) -> String {
     let mut result = String::with_capacity(raw.len());
     let mut idx = 0;
@@ -134,28 +146,23 @@ pub fn decode_rfc2047(raw: &str) -> String {
 
     while idx < raw.len() {
         let slice = &raw[idx..];
-        if let Some((charset, enc, payload, consumed)) = try_parse_encoded_word(slice) {
-            let decoded = if enc.eq_ignore_ascii_case("b") {
-                decode_base64_loose(payload)
-            } else {
-                Some(decode_quoted_printable(payload.as_bytes(), true))
-            };
-            if let Some(bytes) = decoded {
-                if !prev_was_encoded && !pending_ws.is_empty() {
-                    flush_accum(&mut result, &mut accum_charset, &mut accum_bytes);
-                    result.push_str(&pending_ws);
-                }
-                pending_ws.clear();
-                let norm_cs = charset.to_ascii_lowercase();
-                if !accum_bytes.is_empty() && accum_charset != norm_cs {
-                    flush_accum(&mut result, &mut accum_charset, &mut accum_bytes);
-                }
-                accum_charset = norm_cs;
-                accum_bytes.extend_from_slice(&bytes);
-                prev_was_encoded = true;
-                idx += consumed;
-                continue;
+        if let Some((charset, enc, payload, consumed)) = encoded_word(slice)
+            && let Some(bytes) = word_bytes(enc, payload)
+        {
+            if !prev_was_encoded && !pending_ws.is_empty() {
+                flush_accum(&mut result, &mut accum_charset, &mut accum_bytes);
+                result.push_str(&pending_ws);
             }
+            pending_ws.clear();
+            let norm_cs = charset.to_ascii_lowercase();
+            if !accum_bytes.is_empty() && accum_charset != norm_cs {
+                flush_accum(&mut result, &mut accum_charset, &mut accum_bytes);
+            }
+            accum_charset = norm_cs;
+            accum_bytes.extend_from_slice(&bytes);
+            prev_was_encoded = true;
+            idx += consumed;
+            continue;
         }
         let ch = slice.chars().next().unwrap_or('\0');
         let step = ch.len_utf8().max(1);
@@ -257,8 +264,12 @@ pub fn parse_mail_date(raw: &str) -> Option<i64> {
         .split('(')
         .next()
         .unwrap_or(raw)
-        .replace([',', '-'], " ");
-    let tokens: Vec<&str> = cleaned.split_whitespace().collect();
+        .replace(',', " ");
+    let words = cleaned.split_whitespace().flat_map(|word| {
+        let zone = word.starts_with(['+', '-']);
+        word.split(move |ch| ch == '-' && !zone)
+    });
+    let tokens: Vec<&str> = words.filter(|word| !word.is_empty()).collect();
     let start = if tokens
         .first()
         .is_some_and(|t| t.bytes().all(|b| b.is_ascii_alphabetic()))
@@ -315,6 +326,19 @@ pub fn parse_mail_date(raw: &str) -> Option<i64> {
     Some(secs * 1_000)
 }
 
+pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    (year, month as u32, day as u32)
+}
+
 fn days_from_civil(year: i64, month: u32, day: u32) -> Option<i64> {
     let m = i64::from(month);
     let d = i64::from(day);
@@ -346,7 +370,7 @@ pub fn decode_rfc2231_filename(raw: &str) -> String {
     display_header(trimmed)
 }
 
-fn percent_decode(input: &str) -> Vec<u8> {
+pub fn percent_decode(input: &str) -> Vec<u8> {
     let bytes = input.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -442,13 +466,12 @@ pub fn numbered_file_name(safe_name: &str, attempt: usize) -> String {
 }
 
 pub fn format_bytes(bytes: u64) -> String {
-    const KB: f64 = 1024.0;
-    const MB: f64 = 1024.0 * 1024.0;
-    if bytes < 1024 {
-        format!("{bytes} B")
-    } else if (bytes as f64) < MB {
-        format!("{:.1} KB", (bytes as f64) / KB)
-    } else {
-        format!("{:.1} MB", (bytes as f64) / MB)
-    }
+    const KB: u64 = 1024;
+    let (unit, name) = match bytes {
+        0..KB => return format!("{bytes} B"),
+        KB..1_048_576 => (KB, "KB"),
+        _ => (KB * KB, "MB"),
+    };
+    let tenths = (bytes * 10 + unit / 2) / unit;
+    format!("{}.{} {name}", tenths / 10, tenths % 10)
 }

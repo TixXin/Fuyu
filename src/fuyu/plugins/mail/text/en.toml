@@ -136,7 +136,6 @@ resetDirect = "The connection to {host}:{port} was reset during the encrypted ha
 timeout = "The mail server did not answer in time; check the network or try again later."
 offline = "The network is unreachable; check that this computer is online."
 sync = "Could not sync the mailbox; check the network or try again later."
-transportMissing = "Encrypted mail long connections are not yet available in the host."
 badId = "The mail id is not valid; refresh the inbox."
 notRecent = "The mail is no longer in the recent list; refresh the inbox."
 inboxChanged = "The inbox changed; refresh the list and try again."

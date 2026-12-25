@@ -1,7 +1,6 @@
 use fuyu_plugin::Env;
-use serde::{Deserialize, Serialize};
 
-use crate::mime::cut_utf8;
+use crate::mime::{begins_with, cut_utf8};
 
 pub const BACKOFF_MS: [u64; 6] = [5_000, 15_000, 30_000, 60_000, 120_000, 300_000];
 pub const IDLE_RECHECK_MS: u64 = 60_000;
@@ -24,7 +23,7 @@ pub fn sync_interval_ms(supports_idle: bool, idle_rejected: bool) -> u64 {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MailError {
     Key(String),
     Host { key: String, host: String },
@@ -62,7 +61,7 @@ impl MailError {
     }
 
     pub fn health_category(&self) -> Option<HealthCategory> {
-        if self.is_offline() || self.code_key() == "error.transportMissing" {
+        if self.is_offline() {
             return None;
         }
         if self.is_auth_failure() {
@@ -99,7 +98,7 @@ impl MailError {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HealthCategory {
     Auth,
     Network,
@@ -169,7 +168,7 @@ pub fn check_proxy_supported(proxy: Option<&str>) -> Result<(), MailError> {
     let Some(raw) = proxy.map(str::trim).filter(|p| !p.is_empty()) else {
         return Ok(());
     };
-    if raw.len() >= 8 && raw[..8].eq_ignore_ascii_case("https://") {
+    if begins_with(raw, "https://") {
         return Err(MailError::key("error.proxyTls"));
     }
     Ok(())

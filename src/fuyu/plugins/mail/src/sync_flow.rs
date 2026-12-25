@@ -7,7 +7,9 @@ use fuyu_system_base::timer::{After, Cancel};
 
 use crate::address::account_key;
 use crate::backend::BackendSyncReply;
-use crate::health::{HealthCategory, MailError, retry_delay_ms, sync_interval_ms};
+use crate::health::{
+    HealthCategory, MailError, POLL_FALLBACK_MS, retry_delay_ms, sync_interval_ms,
+};
 use crate::imap::{
     AppliedSync, MailItem, apply_incremental_sync, plan_incremental_sync, server_supports_idle,
 };
@@ -15,8 +17,9 @@ use crate::otp::has_verification_clue;
 use crate::services::{
     BlobCalls, IslandCalls, MessagesCalls, NetCalls, SecretsCalls, TimerCalls,
 };
-use crate::tasks::{load_mail_body_task, sync_account_task};
+use crate::tasks::{load_mail_body_task, sync_account_task, wait_for_news_task};
 use crate::view_page::{display_sender, display_subject};
+use crate::wire::Waited;
 use crate::{
     AccountStatus, Act, HEALTH_BANNER, Mail, NEW_BANNER, NewBannerState, PAGE, PLUGIN_ID,
     UNREAD_TRAIL,
@@ -190,7 +193,11 @@ impl Mail {
     pub(crate) fn cancel_sync_timer(&self, email: &str, cx: &mut Cx<Act>) {
         let timer = cx.service::<TimerCalls>();
         let id = sync_timer_id(email);
+        let hung_up = self.backend.hang_up(email);
         cx.send(async move {
+            if let Some(hung_up) = hung_up {
+                hung_up.await;
+            }
             let _ = timer.cancel(Caller::default(), Cancel { id }).await;
             Ok(())
         });
@@ -460,10 +467,65 @@ impl Mail {
 
         if immediate_followup {
             self.trigger_account_sync(email, cx);
+        } else if idle_ok && !reply.idle_rejected && self.backend.can_wait() {
+            self.wait_for_news(email, cx);
         } else {
             self.schedule_sync_timer(email, interval, cx);
         }
         Ok(())
+    }
+
+    fn wait_for_news(&mut self, email: &str, cx: &mut Cx<Act>) {
+        let Some(acc) = self.accounts.iter().find(|a| a.email == email) else {
+            return;
+        };
+        let Some(rt) = self.runtime.get_mut(email) else {
+            return;
+        };
+        let generation = rt.generation;
+        if rt.waiting.replace(generation) == Some(generation) {
+            return;
+        }
+        let secrets = cx.service::<SecretsCalls>();
+        let net = cx.service::<NetCalls>();
+        let backend = self.backend.clone();
+        let (email, task_email) = (acc.email.clone(), acc.email.clone());
+        let host = acc.imap_host.clone();
+        cx.run(
+            async move { wait_for_news_task(secrets, net, backend, task_email, host).await },
+            move |waited| Act::Waited {
+                email,
+                generation,
+                waited,
+            },
+        );
+    }
+
+    pub(crate) fn handle_waited(
+        &mut self,
+        email: &str,
+        generation: u64,
+        waited: Waited,
+        cx: &mut Cx<Act>,
+    ) {
+        let enabled = self.mail_enabled(cx);
+        let Some(rt) = self.runtime.get_mut(email) else {
+            return;
+        };
+        if rt.waiting == Some(generation) {
+            rt.waiting = None;
+        }
+        if rt.generation != generation || !enabled {
+            return;
+        }
+        match waited {
+            Waited::Changed | Waited::Quiet => self.trigger_account_sync(email, cx),
+            Waited::Refused => {
+                rt.idle_rejected = true;
+                self.schedule_sync_timer(email, POLL_FALLBACK_MS, cx);
+            }
+            Waited::Broken => self.schedule_sync_timer(email, retry_delay_ms(1), cx),
+        }
     }
 
     pub(crate) fn record_sync_error(&mut self, email: &str, err: MailError, cx: &mut Cx<Act>) {

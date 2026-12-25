@@ -9,7 +9,6 @@ use fuyu_system_base::blob::{Id as BlobId, Read as BlobRead, Save as BlobSave};
 use fuyu_system_data::fs::{Stat as FsStat, State as FsState};
 use fuyu_system_integration::shell::Reveal;
 use fuyu_system_machine::secrets::{Get as SecretGet, Remove as SecretRemove, Set as SecretSet};
-use serde::{Deserialize, Serialize};
 
 use crate::address::{
     account_key, parse_message_id, server_address, smtp_server, valid_part,
@@ -29,20 +28,21 @@ use crate::html::{
     sanitize_html,
 };
 use crate::imap::{
-    AttachmentMeta, InlinePartSpec, consume_id_reply, merge_fetch_fragments, missing_inline_parts,
-    select_parts_from_bodystructure, server_supports_id, store_seen_batches,
+    AttachmentMeta, InlinePartSpec, merge_fetch_fragments, missing_inline_parts,
+    select_parts_from_bodystructure, store_seen_batches,
 };
 use crate::mime::{
     decode_transfer_encoding, numbered_file_name, parse_headers, safe_file_name,
 };
 use crate::otp::find_otp;
 use crate::services::{Blob, Fs, Net, Pacer, Secrets, Shell, Timer};
+use crate::wire::Waited;
 
 const CHUNK_READ_BYTES: u64 = 128 * 1024;
 const MAX_NAME_ATTEMPTS: usize = 999;
 const STAT_BATCH_SIZE: usize = 16;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct LoadedBody {
     pub raw_html: Option<String>,
     pub cid_map: BTreeMap<String, String>,
@@ -158,11 +158,6 @@ pub async fn connect_account_task(
         return Err(err);
     }
 
-    let Some(driver) = backend.get() else {
-        cleanup_on_first_fail(secrets, key).await;
-        return Err(MailError::key("error.transportMissing"));
-    };
-
     let via_proxy = proxy.is_some();
     let req = SyncRequest {
         endpoint: AccountEndpoint {
@@ -174,18 +169,8 @@ pub async fn connect_account_task(
         cached_uid_validity: None,
         cached_uids: Vec::new(),
     };
-    match driver.sync(req) {
-        Ok(reply) => {
-            if server_supports_id(&reply.capabilities)
-                && !reply.id_reply_lines.is_empty()
-                && let Err(raw_id_err) = consume_id_reply("A1", &reply.id_reply_lines)
-            {
-                cleanup_on_first_fail(secrets, key).await;
-                let (h, p) = server_address(&imap_server);
-                return Err(classify_error("IMAP ID", &raw_id_err, h, p, via_proxy, false, &[&code]));
-            }
-            Ok(reply)
-        }
+    match backend.sync(req).await {
+        Ok(reply) => Ok(reply),
         Err(fail) => {
             cleanup_on_first_fail(secrets, key).await;
             Err(map_failure(fail, &imap_server, 993, via_proxy, false, &code))
@@ -203,26 +188,29 @@ pub async fn sync_account_task(
     cached_uids: Vec<u32>,
 ) -> Result<BackendSyncReply, MailError> {
     let endpoint = read_secret_and_proxy(&secrets, &net, &email, &imap_server).await?;
-    let Some(driver) = backend.get() else {
-        return Err(MailError::key("error.transportMissing"));
-    };
     let via_proxy = endpoint.proxy.is_some();
     let secret = endpoint.secret.clone();
-    let reply = driver
+    backend
         .sync(SyncRequest {
             endpoint,
             cached_uid_validity,
             cached_uids,
         })
-        .map_err(|f| map_failure(f, &imap_server, 993, via_proxy, false, &secret))?;
-    if server_supports_id(&reply.capabilities)
-        && !reply.id_reply_lines.is_empty()
-        && let Err(raw_id_err) = consume_id_reply("A1", &reply.id_reply_lines)
-    {
-        let (h, p) = server_address(&imap_server);
-        return Err(classify_error("IMAP ID", &raw_id_err, h, p, via_proxy, false, &[&secret]));
+        .await
+        .map_err(|f| map_failure(f, &imap_server, 993, via_proxy, false, &secret))
+}
+
+pub async fn wait_for_news_task(
+    secrets: Arc<dyn Secrets>,
+    net: Arc<dyn Net>,
+    backend: BackendSlot,
+    email: String,
+    imap_server: String,
+) -> Waited {
+    match read_secret_and_proxy(&secrets, &net, &email, &imap_server).await {
+        Ok(endpoint) => backend.wait_for_news(&endpoint).await,
+        Err(_) => Waited::Broken,
     }
-    Ok(reply)
 }
 
 async fn read_blob_checked(
@@ -290,18 +278,16 @@ pub async fn load_mail_body_task(
         return Err(MailError::key("error.inboxChanged"));
     }
     let endpoint = read_secret_and_proxy(&secrets, &net, &email, &imap_server).await?;
-    let Some(driver) = backend.get() else {
-        return Err(MailError::key("error.transportMissing"));
-    };
     let via_proxy = endpoint.proxy.is_some();
     let secret = endpoint.secret.clone();
 
-    let reply: BackendBodyReply = driver
+    let reply: BackendBodyReply = backend
         .fetch_body(BodyRequest {
             endpoint: endpoint.clone(),
             uid_validity,
             uid,
         })
+        .await
         .map_err(|f| map_failure(f, &imap_server, 993, via_proxy, false, &secret))?;
 
     let mut pacer = Pacer::new(timer);
@@ -312,6 +298,7 @@ pub async fn load_mail_body_task(
 
     let mut is_html = reply.is_html;
     let mut transfer_encoding = reply.transfer_encoding.clone();
+    let mut charset = reply.charset.clone();
     let mut is_multipart = !reply.attachments.is_empty() || !reply.inline_specs.is_empty();
     let mut inline_specs: Vec<InlinePartSpec> = reply.inline_specs.clone();
     let mut attachments: Vec<AttachmentMeta> = reply.attachments.clone();
@@ -325,6 +312,7 @@ pub async fn load_mail_body_task(
                 return Err(MailError::key("error.bodyOver"));
             }
             is_html = body_part.is_html;
+            charset = body_part.charset;
             is_multipart = body_part.is_multipart;
             if transfer_encoding.is_empty() {
                 transfer_encoding = body_part.encoding;
@@ -381,12 +369,14 @@ pub async fn load_mail_body_task(
                 break;
             }
             if let Some(spec) = inline_specs.iter().find(|s| s.part == missing_part)
-                && let Ok((mime, bid)) = driver.fetch_inline(InlineRequest {
-                    endpoint: endpoint.clone(),
-                    uid_validity,
-                    uid,
-                    part: missing_part,
-                })
+                && let Ok((mime, bid)) = backend
+                    .fetch_inline(InlineRequest {
+                        endpoint: endpoint.clone(),
+                        uid_validity,
+                        uid,
+                        part: missing_part,
+                    })
+                    .await
                 && let Ok(img_bytes) =
                     read_blob_checked(&blob, &mut pacer, bid, MAX_INLINE_IMAGE_BYTES, "error.bodyOver").await
                 && inline_used.saturating_add(img_bytes.len() as u64) <= MAX_INLINE_TOTAL_BYTES
@@ -408,7 +398,7 @@ pub async fn load_mail_body_task(
 
     let decoded_bytes =
         decode_transfer_encoding(&transfer_encoding, &raw_body_bytes).map_err(MailError::key)?;
-    let decoded_text = String::from_utf8_lossy(&decoded_bytes).into_owned();
+    let decoded_text = backend.text(&charset, decoded_bytes).await;
     if decoded_text.trim().is_empty() && attachments.is_empty() {
         for (_, _, bid) in &reply.inline_blobs {
             let _ = blob.release(Caller::default(), BlobId { id: *bid }).await;
@@ -494,19 +484,17 @@ pub async fn save_attachment_task(
     }
     let (uid_validity, uid) = parse_message_id(&message_id).map_err(MailError::key)?;
     let endpoint = read_secret_and_proxy(&secrets, &net, &email, &imap_server).await?;
-    let Some(driver) = backend.get() else {
-        return Err(MailError::key("error.transportMissing"));
-    };
     let via_proxy = endpoint.proxy.is_some();
     let secret = endpoint.secret.clone();
 
-    let blob_id = driver
+    let blob_id = backend
         .fetch_attachment(AttachmentRequest {
             endpoint,
             uid_validity,
             uid,
             part,
         })
+        .await
         .map_err(|f| map_failure(f, &imap_server, 993, via_proxy, false, &secret))?;
 
     let actual_size = match blob.size(Caller::default(), BlobId { id: blob_id }).await {
@@ -607,18 +595,16 @@ pub async fn fetch_reply_draft_task(
 ) -> Result<ReplyDraft, MailError> {
     let (uid_validity, uid) = parse_message_id(&message_id).map_err(MailError::key)?;
     let endpoint = read_secret_and_proxy(&secrets, &net, &email, &imap_server).await?;
-    let Some(driver) = backend.get() else {
-        return Err(MailError::key("error.transportMissing"));
-    };
     let via_proxy = endpoint.proxy.is_some();
     let secret = endpoint.secret.clone();
-    let raw_headers = driver
+    let raw_headers = backend
         .fetch_reply_headers(ReplyHeadersRequest {
             endpoint,
             uid_validity,
             uid,
             is_multipart,
         })
+        .await
         .map_err(|f| map_failure(f, &imap_server, 993, via_proxy, false, &secret))?;
     let parsed = parse_headers(&raw_headers);
     reply_draft_from_headers(&parsed).map_err(MailError::key)
@@ -634,17 +620,15 @@ pub async fn mark_single_seen_task(
 ) -> Result<(), MailError> {
     let (uid_validity, uid) = parse_message_id(&message_id).map_err(MailError::key)?;
     let endpoint = read_secret_and_proxy(&secrets, &net, &email, &imap_server).await?;
-    let Some(driver) = backend.get() else {
-        return Err(MailError::key("error.transportMissing"));
-    };
     let via_proxy = endpoint.proxy.is_some();
     let secret = endpoint.secret.clone();
-    driver
+    backend
         .mark_seen(MarkSeenRequest {
             endpoint,
             uid_validity,
             uid,
         })
+        .await
         .map_err(|f| map_failure(f, &imap_server, 993, via_proxy, false, &secret))
 }
 
@@ -658,16 +642,14 @@ pub async fn mark_all_seen_task(
     uid_validity: u32,
 ) -> Result<Vec<u32>, MailError> {
     let endpoint = read_secret_and_proxy(&secrets, &net, &email, &imap_server).await?;
-    let Some(driver) = backend.get() else {
-        return Err(MailError::key("error.transportMissing"));
-    };
     let via_proxy = endpoint.proxy.is_some();
     let secret = endpoint.secret.clone();
-    let unseen_uids = driver
+    let unseen_uids = backend
         .search_unseen(SearchUnseenRequest {
             endpoint: endpoint.clone(),
             uid_validity,
         })
+        .await
         .map_err(|f| map_failure(f, &imap_server, 993, via_proxy, false, &secret))?;
 
     if unseen_uids.is_empty() {
@@ -678,12 +660,13 @@ pub async fn mark_all_seen_task(
     let batches = store_seen_batches(&unseen_uids);
     let mut marked = Vec::with_capacity(unseen_uids.len());
     for batch in batches {
-        driver
+        backend
             .store_seen_batch(StoreSeenBatchRequest {
                 endpoint: endpoint.clone(),
                 uid_validity,
                 uids: batch.clone(),
             })
+            .await
             .map_err(|f| map_failure(f, &imap_server, 993, via_proxy, false, &secret))?;
         pacer.spend(batch.len().saturating_mul(64)).await;
         marked.extend_from_slice(&batch);
@@ -722,14 +705,11 @@ pub async fn send_mail_task(
         .flatten();
     check_proxy_supported(proxy.as_deref())?;
 
-    let Some(driver) = backend.get() else {
-        return Err(MailError::key("error.transportMissing"));
-    };
     let via_proxy = proxy.is_some();
     let mut recipients = prepared.to;
     recipients.extend(prepared.cc);
 
-    driver
+    backend
         .send_smtp(SmtpSendRequest {
             endpoint: AccountEndpoint {
                 email: email.clone(),
@@ -743,5 +723,6 @@ pub async fn send_mail_task(
             recipients,
             rfc822: prepared.rfc822,
         })
+        .await
         .map_err(|f| map_failure(f, &smtp_host, smtp_port, via_proxy, true, &secret))
 }

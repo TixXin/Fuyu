@@ -6,10 +6,10 @@ use std::{
 };
 
 use fuyu_plugin::Movable;
-use serde::{Deserialize, Serialize};
 
 use crate::health::{ConnectionAttempt, MailError};
 use crate::imap::{AttachmentMeta, FetchFragment, InlinePartSpec, RawUidSummary};
+use crate::wire::{Waited, Wire};
 
 #[derive(Debug, Clone)]
 pub struct AccountEndpoint {
@@ -26,7 +26,7 @@ pub struct SyncRequest {
     pub cached_uids: Vec<u32>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct BackendSyncReply {
     pub capabilities: Vec<String>,
     pub id_reply_lines: Vec<String>,
@@ -50,6 +50,7 @@ pub struct BackendBodyReply {
     pub bodystructure: Option<String>,
     pub body_blob_id: Option<u64>,
     pub is_html: bool,
+    pub charset: String,
     pub transfer_encoding: String,
     pub fragments: Vec<FetchFragment>,
     pub inline_specs: Vec<InlinePartSpec>,
@@ -156,39 +157,97 @@ pub fn use_for_test(backend: Arc<dyn MailBackend>) -> TestBackendGuard {
 }
 
 #[cfg(not(target_family = "wasm"))]
-#[derive(Clone)]
-pub struct BackendSlot(Arc<Mutex<Option<Arc<dyn MailBackend>>>>);
+type MadeUp = Option<Arc<dyn MailBackend>>;
 
-#[cfg(not(target_family = "wasm"))]
+#[derive(Clone)]
+pub struct BackendSlot {
+    #[cfg(not(target_family = "wasm"))]
+    made_up: Arc<Mutex<MadeUp>>,
+    wire: Option<Arc<Wire>>,
+}
+
 impl Default for BackendSlot {
     fn default() -> Self {
-        let initial = TEST_BACKEND.with(|cell| cell.borrow().clone());
-        Self(Arc::new(Mutex::new(initial)))
+        Self {
+            #[cfg(not(target_family = "wasm"))]
+            made_up: Arc::new(Mutex::new(TEST_BACKEND.with(|cell| cell.borrow().clone()))),
+            wire: None,
+        }
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
-impl BackendSlot {
-    pub fn set(&self, backend: Option<Arc<dyn MailBackend>>) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = backend;
-    }
-
-    pub fn get(&self) -> Option<Arc<dyn MailBackend>> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-            .or_else(|| TEST_BACKEND.with(|cell| cell.borrow().clone()))
-    }
+macro_rules! ways {
+    ($($name:ident / $real:ident ($request:ty) -> $reply:ty;)*) => {$(
+        pub async fn $name(&self, request: $request) -> Result<$reply, BackendFailure> {
+            #[cfg(not(target_family = "wasm"))]
+            if let Some(made_up) = self.made_up() {
+                return made_up.$name(request);
+            }
+            self.wire()?.$real(request).await
+        }
+    )*};
 }
 
-#[cfg(target_family = "wasm")]
-#[derive(Clone, Default)]
-pub struct BackendSlot;
-
-#[cfg(target_family = "wasm")]
 impl BackendSlot {
-    pub fn get(&self) -> Option<Arc<dyn MailBackend>> {
-        None
+    #[cfg(not(target_family = "wasm"))]
+    pub fn set(&self, backend: MadeUp) {
+        *self.made_up.lock().unwrap_or_else(PoisonError::into_inner) = backend;
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    fn made_up(&self) -> MadeUp {
+        let set = self.made_up.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        set.or_else(|| TEST_BACKEND.with(|cell| cell.borrow().clone()))
+    }
+
+    pub fn connect(&mut self, wire: Wire) {
+        self.wire = Some(Arc::new(wire));
+    }
+
+    fn wire(&self) -> Result<&Arc<Wire>, BackendFailure> {
+        let missing = || BackendFailure::Classified(MailError::key("error.sync"));
+        self.wire.as_ref().ok_or_else(missing)
+    }
+
+    fn real(&self) -> Option<&Arc<Wire>> {
+        #[cfg(not(target_family = "wasm"))]
+        if self.made_up().is_some() {
+            return None;
+        }
+        self.wire.as_ref()
+    }
+
+    ways! {
+        sync/sync(SyncRequest) -> BackendSyncReply;
+        fetch_body/body(BodyRequest) -> BackendBodyReply;
+        fetch_inline/inline(InlineRequest) -> (String, u64);
+        fetch_attachment/attachment(AttachmentRequest) -> u64;
+        fetch_reply_headers/headers(ReplyHeadersRequest) -> String;
+        mark_seen/mark_seen(MarkSeenRequest) -> ();
+        search_unseen/unseen(SearchUnseenRequest) -> Vec<u32>;
+        store_seen_batch/mark_batch(StoreSeenBatchRequest) -> ();
+        send_smtp/send(SmtpSendRequest) -> ();
+    }
+
+    pub async fn text(&self, charset: &str, data: Vec<u8>) -> String {
+        match self.real() {
+            Some(wire) => wire.text(charset, data).await,
+            None => String::from_utf8_lossy(&data).into_owned(),
+        }
+    }
+
+    pub fn can_wait(&self) -> bool {
+        self.real().is_some()
+    }
+
+    pub async fn wait_for_news(&self, endpoint: &AccountEndpoint) -> Waited {
+        match self.real() {
+            Some(wire) => wire.wait_for_news(endpoint).await,
+            None => Waited::Broken,
+        }
+    }
+
+    pub fn hang_up(&self, email: &str) -> Option<impl Future<Output = ()> + use<>> {
+        self.real().map(|wire| wire.hang_up(email))
     }
 }

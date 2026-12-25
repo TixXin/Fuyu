@@ -25,10 +25,9 @@ use mail::html::{
     ALLOWED_ATTRS, ALLOWED_TAGS, cid_references, replace_cid_references, sanitize_html,
 };
 use mail::imap::{
-    FetchFragment, ID_COMMAND, InlinePartSpec, body_section_for_part, consume_id_reply,
-    format_id_command, format_store_seen_command, header_section_for_part, merge_fetch_fragments,
+    FetchFragment, ID_COMMAND, InlinePartSpec, body_section_for_part, merge_fetch_fragments,
     missing_inline_parts, select_parts_from_bodystructure, server_supports_id,
-    server_supports_idle, store_seen_batches,
+    server_supports_idle, store_seen_batches, uid_set,
 };
 use mail::mime::{
     cut_bytes_utf8, cut_utf8, decode_rfc2047, decode_rfc2231_filename, display_header,
@@ -230,23 +229,6 @@ fn imap_protocol_id_sections_multipart_bodystructure_and_split_fetch() {
     assert!(server_supports_id(&caps));
     assert!(server_supports_idle(&caps));
     assert!(ID_COMMAND.contains("\"name\" \"fuyu\""));
-    assert_eq!(
-        format_id_command("A1"),
-        "A1 ID (\"name\" \"fuyu\" \"version\" \"1.0\" \"vendor\" \"fuyu\")"
-    );
-
-    let lines = vec![
-        "* ID (\"name\" \"Coremail\" \"vendor\" \"NetEase\")".into(),
-        "* 5 EXISTS".into(),
-        "A1 OK ID completed".into(),
-    ];
-    let (consumed, preserved) = consume_id_reply("A1", &lines).unwrap();
-    assert_eq!(consumed, 3);
-    assert_eq!(preserved, vec!["* 5 EXISTS"]);
-
-    assert_eq!(header_section_for_part(None, false), "BODY.PEEK[HEADER]");
-    assert_eq!(header_section_for_part(Some("1"), false), "BODY.PEEK[HEADER]");
-    assert_eq!(header_section_for_part(Some("1.2"), true), "BODY.PEEK[1.2.MIME]");
     assert_eq!(body_section_for_part(Some("1.2")), "BODY.PEEK[1.2]");
     assert!(!body_section_for_part(Some("1.2")).contains("<0."));
 
@@ -301,10 +283,7 @@ fn imap_protocol_id_sections_multipart_bodystructure_and_split_fetch() {
     assert_eq!(batches[0].len(), 500);
     assert_eq!(batches[1].len(), 500);
     assert_eq!(batches[2].len(), 205);
-    assert_eq!(
-        format_store_seen_command("A9", &[10, 11]),
-        "A9 UID STORE 10,11 +FLAGS.SILENT (\\Seen)"
-    );
+    assert_eq!(uid_set(&[10, 11]), "10,11");
 }
 
 #[test]
@@ -457,4 +436,30 @@ fn error_classification_scrubbing_best_attempt_and_health_thresholds() {
     assert!(h_net2.record_failure(&MailError::key("error.timeout"), t0 + 30 * 60_000));
     assert!(!h_net2.record_failure(&MailError::key("error.timeout"), t0 + 35 * 60_000));
     assert!(h_net2.record_success());
+}
+
+#[test]
+fn no_mix_of_marks_and_chinese_breaks_the_reader() {
+    const BITS: [&str; 24] = [
+        "我", "<p>", "</p>", "<", ">", "=", "\"", "'", "cid:", "<a href=", "http://", "hé", "&", "&#x4e2d;",
+        "&amp", ";", "<img src=", "/", " ", "<!--", "-->", "<table><tr><th>", "data:image/", "=?gbk?B?",
+    ];
+    let pictures = BTreeMap::from([("我".to_owned(), "data:image/png;base64,AA==".to_owned())]);
+    let mut seed = 7_u32;
+    let mut pacer = dummy_pacer();
+    for _ in 0..4000 {
+        let mut text = String::new();
+        for _ in 0..12 {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            text.push_str(BITS[(seed >> 16) as usize % BITS.len()]);
+        }
+        let _ = block_on(sanitize_html(&text, true, &pictures, &mut pacer));
+        let _ = cid_references(&text);
+        let _ = display_header(&text);
+        let _ = decode_rfc2231_filename(&text);
+        let _ = scrub_auth_schemes(&text, &["x"]);
+        let _ = classify_error("", &text, "h", 1, false, false, &[]);
+        let _ = find_otp(&text, &text);
+        let _ = reply_draft_from_headers(&parse_headers(&format!("From: a@b.test\nSubject: a{text}")));
+    }
 }

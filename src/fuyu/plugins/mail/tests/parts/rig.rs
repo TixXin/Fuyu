@@ -14,7 +14,9 @@ use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_machine::power::{FakePower, PowerV1};
 use fuyu_system_machine::secrets::{FakeSecrets, SecretsV1};
+use fuyu_system_net::charset::{CharsetV1, FakeCharset};
 use fuyu_system_net::net::{FakeNet, NetV1};
+use fuyu_system_net::tls::{FakeTls, TlsV1};
 use serde_json::Value;
 
 use mail::address::account_key;
@@ -382,6 +384,9 @@ pub struct RigBuilder {
     settings: BTreeMap<String, Value>,
     state: Option<Value>,
     with_messages: bool,
+    made_up: bool,
+    pub charset: Arc<FakeCharset>,
+    pub tls: Arc<FakeTls>,
     pub server: Arc<MockServer>,
     pub blob: Arc<FakeBlob>,
     pub clipboard: Arc<FakeClipboard>,
@@ -408,13 +413,17 @@ impl RigBuilder {
             downloads: Some("C:/Users/test/Downloads".to_owned()),
             ..KnownDirs::default()
         });
+        let blob = Arc::new(FakeBlob::default());
         Self {
             locale: "zh-CN".to_owned(),
             settings: BTreeMap::new(),
             state: None,
             with_messages: true,
+            made_up: true,
+            charset: Arc::new(FakeCharset::default()),
+            tls: Arc::new(FakeTls::keeping(blob.clone())),
             server: Arc::new(MockServer::default()),
-            blob: Arc::new(FakeBlob::default()),
+            blob,
             clipboard: Arc::new(FakeClipboard::default()),
             fs,
             island: Arc::new(FakeIsland::default()),
@@ -442,6 +451,12 @@ impl RigBuilder {
         self
     }
 
+    pub fn over_the_wire(mut self, charset: FakeCharset) -> Self {
+        self.made_up = false;
+        self.charset = Arc::new(charset);
+        self
+    }
+
     pub fn without_messages(mut self) -> Self {
         self.with_messages = false;
         self
@@ -458,13 +473,15 @@ impl RigBuilder {
     }
 
     pub fn build(self) -> Rig {
-        let guard = use_for_test(Arc::clone(&self.server) as Arc<dyn MailBackend>);
+        let server = Arc::clone(&self.server) as Arc<dyn MailBackend>;
+        let guard = self.made_up.then(|| use_for_test(server));
         let messages = self.with_messages.then(|| Arc::new(FakeMessages::default()));
 
         let mut fake = Fake::<Mail>::new()
             .manifest(MANIFEST)
             .locale(&self.locale)
             .serve::<BlobV1>(self.blob.clone())
+            .serve::<CharsetV1>(self.charset.clone())
             .serve::<ClipboardV1>(self.clipboard.clone())
             .serve::<FsV1>(self.fs.clone())
             .serve::<IslandV1>(self.island.clone())
@@ -473,7 +490,8 @@ impl RigBuilder {
             .serve::<PowerV1>(self.power.clone())
             .serve::<SecretsV1>(self.secrets.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
-            .serve::<TimerV1>(self.timer.clone());
+            .serve::<TimerV1>(self.timer.clone())
+            .serve::<TlsV1>(self.tls.clone());
 
         for (k, v) in self.settings {
             fake = fake.setting(&k, v);
@@ -499,12 +517,13 @@ impl RigBuilder {
             secrets: self.secrets,
             shell: self.shell,
             timer: self.timer,
+            tls: self.tls,
         }
     }
 }
 
 pub struct Rig {
-    pub _guard: TestBackendGuard,
+    pub _guard: Option<TestBackendGuard>,
     pub fake: Fake<Mail>,
     pub server: Arc<MockServer>,
     pub blob: Arc<FakeBlob>,
@@ -516,4 +535,5 @@ pub struct Rig {
     pub secrets: Arc<FakeSecrets>,
     pub shell: Arc<FakeShellIntegration>,
     pub timer: Arc<FakeTimer>,
+    pub tls: Arc<FakeTls>,
 }

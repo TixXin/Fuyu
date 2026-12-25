@@ -4,7 +4,7 @@ use std::sync::Arc;
 use fuyu_plugin::api::Caller;
 use fuyu_system_legacy::Wanted;
 use fuyu_system_machine::secrets::List as SecretList;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
 
 use crate::address::{MAX_ACCOUNTS, account_key, normalize_email, resolve_host};
@@ -14,7 +14,7 @@ pub const KEY_OLD_MAIL: &str = "fuyu-qq-mail-settings";
 pub const KEY_OLD_REMOTE_IMAGES: &str = "fuyu-qq-mail-remote-images";
 pub const KEY_OLD_SETTINGS: &str = "fuyu-settings";
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportedAccount {
     pub email: String,
     pub imap_host: String,
@@ -22,7 +22,7 @@ pub struct ImportedAccount {
     pub has_secret: bool,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LegacyImportOutcome {
     pub complete: bool,
     pub accounts: Vec<ImportedAccount>,

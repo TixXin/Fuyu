@@ -1,8 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::{Deserialize, Serialize};
 
-use crate::mime::cut_utf8;
+use crate::mime::{begins_with, cut_utf8};
 use crate::services::Pacer;
 
 pub const MAX_BODY_BYTES: u64 = 512 * 1024;
@@ -28,19 +27,19 @@ const DROP_CONTENT_TAGS: [&str; 7] = [
     "script", "style", "head", "noscript", "iframe", "object", "svg",
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MailLink {
     pub label: String,
     pub url: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DataTable {
     pub headers: Vec<String>,
     pub rows: Vec<Vec<String>>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SanitizedBody {
     pub sanitized_html: String,
     pub markdown: String,
@@ -57,7 +56,7 @@ pub fn normalize_cid(raw: &str) -> String {
 
 fn strip_cid_prefix(value: &str) -> Option<&str> {
     let trimmed = value.trim();
-    if trimmed.len() > 4 && trimmed[..4].eq_ignore_ascii_case("cid:") {
+    if trimmed.len() > 4 && begins_with(trimmed, "cid:") {
         Some(trimmed[4..].trim())
     } else {
         None
@@ -94,7 +93,7 @@ pub fn replace_cid_references(html: &str, replacements: &BTreeMap<String, String
     let bytes = html.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
-        if i + 4 <= bytes.len() && html[i..i + 4].eq_ignore_ascii_case("cid:") {
+        if begins_with(&html[i..], "cid:") {
             let start_id = i + 4;
             let mut end_id = start_id;
             while end_id < bytes.len() {
@@ -121,13 +120,13 @@ pub fn replace_cid_references(html: &str, replacements: &BTreeMap<String, String
 
 fn is_remote_http(url: &str) -> bool {
     let trimmed = url.trim();
-    (trimmed.len() > 7 && trimmed[..7].eq_ignore_ascii_case("http://"))
-        || (trimmed.len() > 8 && trimmed[..8].eq_ignore_ascii_case("https://"))
+    (trimmed.len() > 7 && begins_with(trimmed, "http://"))
+        || (trimmed.len() > 8 && begins_with(trimmed, "https://"))
 }
 
 fn is_safe_image_src(url: &str, allow_remote: bool) -> bool {
     let trimmed = url.trim();
-    if trimmed.len() > 11 && trimmed[..11].eq_ignore_ascii_case("data:image/") {
+    if trimmed.len() > 11 && begins_with(trimmed, "data:image/") {
         return !trimmed.bytes().any(|b| b < 0x20);
     }
     if trimmed.starts_with("blob:") && trimmed[5..].bytes().all(|b| b.is_ascii_digit()) && trimmed.len() > 5 {

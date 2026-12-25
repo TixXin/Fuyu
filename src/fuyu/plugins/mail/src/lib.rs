@@ -14,6 +14,7 @@ mod sync_flow;
 pub mod tasks;
 pub mod view_accounts;
 pub mod view_page;
+pub mod wire;
 
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(not(target_family = "wasm"))]
@@ -37,8 +38,10 @@ use crate::html::SanitizedBody;
 use crate::imap::MailItem;
 use crate::old::{LegacyImportOutcome, run_legacy_import};
 use crate::services::{
-    IslandCalls, LegacyCalls, MessagesCalls, PowerCalls, SecretsCalls, TimerCalls,
+    CharsetCalls, IslandCalls, LegacyCalls, MessagesCalls, PowerCalls, SecretsCalls, TimerCalls,
+    TlsCalls,
 };
+use crate::wire::{Waited, Wire};
 use crate::tasks::LoadedBody;
 use crate::view_accounts::render_accounts;
 use crate::view_page::render_main_page;
@@ -51,8 +54,7 @@ pub const UNREAD_TRAIL: &str = "unread";
 pub const NEW_BANNER: &str = "new";
 pub const HEALTH_BANNER: &str = "health";
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum AccountStatus {
     #[default]
     Disconnected,
@@ -94,6 +96,7 @@ pub struct AccountRuntime {
     pub status: AccountStatus,
     pub supports_idle: bool,
     pub idle_rejected: bool,
+    pub waiting: Option<u64>,
     pub unread_count: Option<u32>,
     pub items: Vec<MailItem>,
     pub last_synced_at: Option<u64>,
@@ -181,9 +184,19 @@ pub struct Mail {
 
 #[derive(Serialize, Deserialize)]
 pub enum Act {
+    #[serde(skip)]
     LegacyImported(LegacyImportOutcome),
+    #[serde(skip)]
     ScreenLockChanged(bool),
+    #[serde(skip)]
     TimerDue(Due),
+    #[serde(skip)]
+    Waited {
+        email: String,
+        generation: u64,
+        waited: Waited,
+    },
+    #[serde(skip)]
     MessageOpened(Opened),
     OpenPluginSettings,
     OpenAccountsView,
@@ -197,6 +210,7 @@ pub enum Act {
     CancelReauth,
     OpenQqHelp,
     SubmitConnect,
+    #[serde(skip)]
     ConnectFinished {
         generation: u64,
         email: String,
@@ -206,11 +220,13 @@ pub enum Act {
     },
     ToggleAccount(String),
     DisconnectAccount(String),
+    #[serde(skip)]
     DisconnectFinished {
         email: String,
         removed_ok: bool,
     },
     RefreshAccount(String),
+    #[serde(skip)]
     SyncFinished {
         email: String,
         generation: u64,
@@ -219,12 +235,14 @@ pub enum Act {
     OpenMail(String),
     CloseReader,
     RetryReaderBody,
+    #[serde(skip)]
     BodyLoaded {
         email: String,
         id: String,
         generation: u64,
         result: Result<LoadedBody, MailError>,
     },
+    #[serde(skip)]
     OtpBodyPeeked {
         email: String,
         id: String,
@@ -232,6 +250,7 @@ pub enum Act {
         code: Option<String>,
     },
     SetReaderRemoteImages(bool),
+    #[serde(skip)]
     BodyResanitized {
         id: String,
         generation: u64,
@@ -240,6 +259,7 @@ pub enum Act {
     },
     MarkReaderRead,
     MarkItemRead(String),
+    #[serde(skip)]
     SingleMarkedRead {
         email: String,
         id: String,
@@ -247,6 +267,7 @@ pub enum Act {
         result: Result<(), MailError>,
     },
     MarkAllRead,
+    #[serde(skip)]
     AllMarkedRead {
         email: String,
         generation: u64,
@@ -255,11 +276,13 @@ pub enum Act {
     CopyReaderBody,
     CopyOtp(String),
     CopyText(String),
+    #[serde(skip)]
     ClipboardDone {
         for_reader_body: bool,
         ok: bool,
     },
     SaveAttachment(String),
+    #[serde(skip)]
     AttachmentSaved {
         id: String,
         part: String,
@@ -268,10 +291,12 @@ pub enum Act {
     },
     OpenWebmail,
     OpenUrl(String),
+    #[serde(skip)]
     ShellOpened(bool),
     OpenCompose,
     StartReply,
     ReplyToItem(String),
+    #[serde(skip)]
     ReplyDraftLoaded {
         email: String,
         id: String,
@@ -284,6 +309,7 @@ pub enum Act {
     EditComposeBody,
     CancelCompose,
     SubmitCompose,
+    #[serde(skip)]
     SendFinished {
         from: String,
         result: Result<(), MailError>,
@@ -357,6 +383,11 @@ impl Plugin for Mail {
 
     fn start(&mut self, cx: &mut Cx<Act>) {
         self.ensure_active_email();
+        self.backend.connect(Wire::new(
+            cx.service::<TlsCalls>(),
+            cx.service::<TimerCalls>(),
+            cx.service::<CharsetCalls>(),
+        ));
 
         let power = cx.service::<PowerCalls>();
         cx.run(
@@ -417,6 +448,11 @@ impl Plugin for Mail {
                     self.trigger_account_sync(&email, cx);
                 }
             }
+            Act::Waited {
+                email,
+                generation,
+                waited,
+            } => self.handle_waited(&email, generation, waited, cx),
             Act::MessageOpened(opened) => self.handle_message_opened(opened, cx),
             Act::OpenPluginSettings => {
                 let island = cx.service::<IslandCalls>();

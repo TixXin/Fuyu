@@ -1,6 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::{Deserialize, Serialize};
 
 use crate::address::{format_message_id, valid_part};
 use crate::html::{
@@ -14,7 +13,7 @@ pub const MAX_ATTACHMENTS: usize = 50;
 pub const MARK_READ_BATCH: usize = 500;
 pub const ID_COMMAND: &str = "ID (\"name\" \"fuyu\" \"version\" \"1.0\" \"vendor\" \"fuyu\")";
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MailItem {
     pub id: String,
     pub uid: u32,
@@ -25,7 +24,7 @@ pub struct MailItem {
     pub otp: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttachmentMeta {
     pub part: String,
     pub name: String,
@@ -68,52 +67,6 @@ pub fn server_supports_idle(capabilities: &[String]) -> bool {
     capabilities.iter().any(|cap| cap.eq_ignore_ascii_case("IDLE"))
 }
 
-pub fn format_id_command(tag: &str) -> String {
-    format!("{tag} {ID_COMMAND}")
-}
-
-pub fn examine_inbox_command(tag: &str) -> String {
-    format!("{tag} EXAMINE \"INBOX\"")
-}
-
-pub fn select_inbox_command(tag: &str) -> String {
-    format!("{tag} SELECT \"INBOX\"")
-}
-
-pub fn status_unseen_command(tag: &str) -> String {
-    format!("{tag} STATUS \"INBOX\" (UNSEEN)")
-}
-
-pub fn consume_id_reply(tag: &str, lines: &[String]) -> Result<(usize, Vec<String>), String> {
-    let mut kept_untagged = Vec::new();
-    let tag_prefix = format!("{tag} ");
-    for (idx, line) in lines.iter().enumerate() {
-        let trimmed = line.trim();
-        if trimmed.len() >= 4 && trimmed[..4].eq_ignore_ascii_case("* ID") {
-            continue;
-        }
-        if let Some(rest) = trimmed.strip_prefix(&tag_prefix) {
-            let status = rest.split_whitespace().next().unwrap_or_default();
-            if status.eq_ignore_ascii_case("OK")
-                || status.eq_ignore_ascii_case("NO")
-                || status.eq_ignore_ascii_case("BAD")
-            {
-                return Ok((idx + 1, kept_untagged));
-            }
-            return Err(format!("IMAP ID: {trimmed}"));
-        }
-        kept_untagged.push(trimmed.to_owned());
-    }
-    Err("IMAP ID: incomplete server response".to_owned())
-}
-
-pub fn header_section_for_part(part: Option<&str>, is_multipart: bool) -> String {
-    match part.filter(|_| is_multipart) {
-        Some(p) => format!("BODY.PEEK[{p}.MIME]"),
-        None => "BODY.PEEK[HEADER]".to_owned(),
-    }
-}
-
 pub fn body_section_for_part(part: Option<&str>) -> String {
     match part {
         Some(p) => format!("BODY.PEEK[{p}]"),
@@ -128,13 +81,8 @@ pub fn store_seen_batches(uids: &[u32]) -> Vec<Vec<u32>> {
     unique.chunks(MARK_READ_BATCH).map(<[u32]>::to_vec).collect()
 }
 
-pub fn format_store_seen_command(tag: &str, batch: &[u32]) -> String {
-    let seq = batch
-        .iter()
-        .map(u32::to_string)
-        .collect::<Vec<_>>()
-        .join(",");
-    format!("{tag} UID STORE {seq} +FLAGS.SILENT (\\Seen)")
+pub fn uid_set(uids: &[u32]) -> String {
+    uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -193,25 +141,25 @@ pub fn missing_inline_parts(inline_specs: &[InlinePartSpec], merged: &MergedFetc
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Sexp {
+pub enum Sexp {
     List(Vec<Sexp>),
     Atom(String),
     Nil,
 }
 
 impl Sexp {
-    fn as_str(&self) -> Option<&str> {
+    pub fn as_str(&self) -> Option<&str> {
         match self {
             Self::Atom(s) => Some(s.as_str()),
             _ => None,
         }
     }
 
-    fn as_u64(&self) -> Option<u64> {
+    pub fn as_u64(&self) -> Option<u64> {
         self.as_str()?.parse().ok()
     }
 
-    fn as_list(&self) -> Option<&[Sexp]> {
+    pub fn as_list(&self) -> Option<&[Sexp]> {
         match self {
             Self::List(items) => Some(items.as_slice()),
             _ => None,
@@ -219,7 +167,7 @@ impl Sexp {
     }
 }
 
-fn parse_sexp(input: &str) -> Option<Sexp> {
+pub fn parse_sexp(input: &str) -> Option<Sexp> {
     let bytes = input.as_bytes();
     let mut pos = 0usize;
     parse_sexp_at(bytes, &mut pos)
@@ -456,9 +404,12 @@ fn flatten_sexp(node: &Sexp, prefix: &str, is_root: bool, out: &mut Vec<FlatPart
 }
 
 pub fn select_parts_from_bodystructure(raw: &str) -> Option<SelectedMailParts> {
-    let sexp = parse_sexp(raw)?;
+    select_parts(&parse_sexp(raw)?)
+}
+
+pub fn select_parts(structure: &Sexp) -> Option<SelectedMailParts> {
     let mut flat = Vec::new();
-    flatten_sexp(&sexp, "", true, &mut flat);
+    flatten_sexp(structure, "", true, &mut flat);
     if flat.is_empty() {
         return None;
     }
@@ -543,7 +494,7 @@ pub fn select_parts_from_bodystructure(raw: &str) -> Option<SelectedMailParts> {
     })
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RawUidSummary {
     pub uid: u32,
     pub seen: bool,

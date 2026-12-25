@@ -1,16 +1,16 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use serde::{Deserialize, Serialize};
 
 use crate::address::normalize_email;
-use crate::mime::{ParsedHeaders, cut_utf8};
+use crate::mime::{ParsedHeaders, begins_with, cut_utf8};
 
+const MAX_PACKED_LINE: usize = 76;
 pub const MAX_RECIPIENTS: usize = 20;
 pub const MAX_SUBJECT_CHARS: usize = 500;
 pub const MAX_COMPOSE_BODY_BYTES: usize = 200 * 1024;
 pub const MAX_THREAD_BYTES: usize = 998;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReplyThread {
     pub in_reply_to: Option<String>,
     pub references: Option<String>,
@@ -31,7 +31,7 @@ pub struct ComposeForm {
     pub error_arg: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReplyDraft {
     pub to: String,
     pub subject: String,
@@ -85,7 +85,7 @@ pub fn reply_subject(original: &str) -> String {
     if trimmed.is_empty() {
         return "Re: ".to_owned();
     }
-    let already_re = (trimmed.len() >= 3 && trimmed[..3].eq_ignore_ascii_case("re:"))
+    let already_re = begins_with(trimmed, "re:")
         || trimmed.starts_with("回复:")
         || trimmed.starts_with("回复：");
     let built = if already_re {
@@ -200,10 +200,18 @@ pub fn validate_and_build_rfc822(from_raw: &str, form: &ComposeForm) -> Result<P
     }
     lines.push("MIME-Version: 1.0".to_owned());
     lines.push("Content-Type: text/plain; charset=UTF-8".to_owned());
-    lines.push("Content-Transfer-Encoding: 8bit".to_owned());
+    lines.push("Content-Transfer-Encoding: base64".to_owned());
 
     let normalized_body = form.body.replace("\r\n", "\n").replace('\r', "\n").replace('\n', "\r\n");
-    let rfc822 = format!("{}\r\n\r\n{}", lines.join("\r\n"), normalized_body);
+    lines.push(String::new());
+    let packed = STANDARD.encode(normalized_body);
+    let mut rest = packed.as_str();
+    while !rest.is_empty() {
+        let (line, more) = rest.split_at(rest.len().min(MAX_PACKED_LINE));
+        lines.push(line.to_owned());
+        rest = more;
+    }
+    let rfc822 = lines.join("\r\n");
     Ok(PreparedMail {
         from,
         to,

@@ -309,6 +309,7 @@ fn screen_lock_hides_banner_content_and_body_otp_peek_respects_lock_and_messages
             bodystructure: None,
             body_blob_id: Some(body_blob),
             is_html: false,
+            charset: String::new(),
             transfer_encoding: "7bit".into(),
             fragments: Vec::new(),
             inline_specs: Vec::new(),
