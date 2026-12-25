@@ -308,3 +308,18 @@ fn backups_in(home: &Path) -> Vec<String> {
     left.sort();
     left
 }
+
+#[test]
+fn what_is_not_moved_yet_survives_pruning_and_going_back() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    let servers = r#"{"version":1,"servers":[{"id":"notes","name":"Notes","transport":"stdio","env":[{"name":"A_KEY","secret":true}]}]}"#;
+    write(&root.join("mcp-servers.json"), servers);
+    for now in 1..=5 {
+        snapshot_of(root, &[], now);
+    }
+    let upgrade_day = map(&[]);
+    let plan = Plan { old_version: "0.4.2", new_version: "0.5.0", now_ms: 9, exported_at: NOW, upgrade_day: &upgrade_day };
+    rollback::prepare(root, &plan).unwrap();
+    assert_eq!(fs::read_to_string(root.join("mcp-servers.json")).unwrap(), servers);
+}
