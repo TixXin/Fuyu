@@ -73,7 +73,7 @@ impl Menu {
 
     pub fn speak(&mut self, lang: Lang) -> std::io::Result<()> {
         self.lang = lang;
-        self.tray.hint(Word::Name.text(lang))
+        self.tray.hint(hint(lang, BESIDE_THE_INSTALLED))
     }
 
     pub fn set(&mut self, commands: Vec<Listed>, island: IslandNow) -> std::io::Result<()> {
