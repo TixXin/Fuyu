@@ -1,0 +1,47 @@
+[package]
+name = "agent-cursor"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-agents.workspace = true
+fuyu-libs-agents.workspace = true
+fuyu-libs-edits.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-relay.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+fuyu-system-base.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/agent-cursor"
+title = { zh = "Cursor", en = "Cursor" }
+summary = { zh = "在岛上看 Cursor 里代理会话的状态", en = "See the state of Cursor agent sessions on the island" }
+icon = "assets/icon.svg"
+categories = ["ai"]
+keywords = ["cursor", "agent", "session", "会话", "代理"]
+uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1", "agents/v1", "terminals/v1", "windows/v1"]
+hooks = ["cursor"]
+
+points = [
+  { kind = "island.page/v2", id = "sessions", title = { zh = "Cursor", en = "Cursor" } },
+  { kind = "island.collapsed/v2", id = "status", title = { zh = "Cursor 状态", en = "Cursor status" } },
+  { kind = "island.banner/v2", id = "notice", title = { zh = "完成提醒", en = "Done notices" } },
+  { kind = "island.banner/v2", id = "jump", title = { zh = "跳转结果", en = "Jump results" } },
+]
+
+settings = [
+  { key = "doneNotice", kind = "toggle", title = { zh = "做完时提醒", en = "Notify when a turn ends" }, default = true },
+  { key = "configDir", kind = "folder", title = { zh = "Cursor 配置文件夹", en = "Cursor configuration folder" }, help = { zh = "空着用 ~/.cursor", en = "Empty uses ~/.cursor" }, default = "", sync = "local" },
+]
