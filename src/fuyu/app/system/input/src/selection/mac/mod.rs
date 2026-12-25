@@ -514,4 +514,11 @@ impl ClipboardPort for SystemClipboard {
 }
 
 #[cfg(test)]
+pub(crate) fn name_for_a_test() -> String {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    format!("fuyu-test-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
+#[cfg(test)]
 mod tests;

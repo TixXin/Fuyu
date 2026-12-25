@@ -409,9 +409,8 @@ pub(crate) struct UniqueBoard {
 #[cfg(test)]
 impl UniqueBoard {
     pub(crate) fn new() -> Self {
-        let name = autoreleasepool(|_| NSPasteboard::pasteboardWithUniqueName().name().to_string());
         Self {
-            name,
+            name: crate::selection::mac::name_for_a_test(),
             gate: Arc::new(PasteboardGate::new()),
         }
     }

@@ -46,9 +46,8 @@ struct TestBoard {
 
 impl TestBoard {
     fn new() -> Self {
-        let name = autoreleasepool(|_| NSPasteboard::pasteboardWithUniqueName().name().to_string());
         Self {
-            name,
+            name: name_for_a_test(),
             gate: Arc::new(PasteboardGate::new()),
         }
     }
