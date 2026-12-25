@@ -11,7 +11,7 @@ use std::{
 };
 
 use fuyu_api::{
-    Caller, Click, Closed, Contract, Edit, Failure, Frame, Inbound, Outbound, PROTOCOL, Parts, Point, Signal, Start, Surface, UserAct, Wire,
+    Caller, Click, Closed, Contract, Edit, Failure, Frame, Inbound, MESSAGE_LIMIT, Outbound, PROTOCOL, Parts, Point, Signal, Start, Surface, UserAct, Wire,
     raw, read_batch,
 };
 use fuyu_view::{Action, Banner, Button, Hover, Line, List, Node, Row, Rows, SendWhen, Trail, check, check_rows, column, ROWS_PER_ASK};
@@ -22,6 +22,11 @@ use self::find::{Found, walk, walk_row};
 use crate::{Plugin, Runtime, Texts, parse_texts};
 
 const ASKING_MS: u64 = 4_000;
+const LARGEST: usize = MESSAGE_LIMIT - 16;
+
+fn too_large(what: &str, size: usize) -> Failure {
+    Failure::new(Failure::TOO_LARGE, format!("{what} is {size} bytes, and one message can hold {LARGEST}"))
+}
 
 #[derive(Clone, PartialEq)]
 struct Press {
@@ -224,8 +229,18 @@ impl<P: Plugin> Fake<P> {
         self.inbox.push_back(message);
         for _ in 0..1_000 {
             let Some(message) = self.inbox.pop_front() else { return };
+            let message = match message {
+                Inbound::Done { id, body } if body.get().len() > LARGEST => Inbound::Failed { id, failure: too_large("the answer", body.get().len()) },
+                Inbound::Signal { body, .. } if body.get().len() > LARGEST => continue,
+                message => message,
+            };
             let wire = serde_json::to_vec(&[message]).expect("inbound");
+            assert!(wire.len() <= MESSAGE_LIMIT + 4096, "主程序送不进这么大的消息：{} 字节", wire.len());
             let out = self.runtime.turn(read_batch(&wire));
+            for one in &out {
+                let size = serde_json::to_vec(one).expect("outbound").len();
+                assert!(size + 2 <= MESSAGE_LIMIT, "插件发出的一条消息有 {size} 字节，最多 {MESSAGE_LIMIT}");
+            }
             let back = serde_json::to_vec(&out).expect("outbound");
             for message in read_batch::<Outbound>(&back) {
                 self.take(message.expect("插件发了读不懂的消息"));
@@ -272,6 +287,10 @@ impl<P: Plugin> Fake<P> {
             panic!("假实现要当场回答：{method}");
         };
         for part in parts.lock().expect("parts").drain(..) {
+            if part.len() > LARGEST {
+                let failure = too_large("one part", part.len());
+                return self.inbox.push_back(Inbound::Failed { id, failure });
+            }
             self.inbox.push_back(Inbound::Part { id, body: text(part) });
         }
         self.inbox.push_back(match result {

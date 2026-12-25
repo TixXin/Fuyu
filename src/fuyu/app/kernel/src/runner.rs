@@ -1,6 +1,6 @@
 use std::{future::Future, path::PathBuf, pin::Pin, sync::Arc};
 
-pub const BATCH_LIMIT: usize = 4 << 20;
+pub const BATCH_LIMIT: usize = fuyu_api::MESSAGE_LIMIT;
 
 #[derive(Debug, Clone)]
 pub struct Launch {

@@ -45,6 +45,8 @@ impl Failure {
     pub const TIMEOUT: &str = "timeout";
     pub const CANCELLED: &str = "cancelled";
     pub const NOT_FOUND: &str = "not-found";
+    /// 一条消息装不下，见 [`MESSAGE_LIMIT`](crate::MESSAGE_LIMIT)。
+    pub const TOO_LARGE: &str = "too-large";
 
     pub fn new(code: &str, message: impl Into<String>) -> Self {
         Self { code: code.to_owned(), message: message.into() }

@@ -265,6 +265,6 @@ impl<P: Plugin> Runtime<P> {
                 self.saved = now;
             }
         }
-        std::mem::take(&mut self.core.link.lock().out)
+        self.core.link.lock().take()
     }
 }

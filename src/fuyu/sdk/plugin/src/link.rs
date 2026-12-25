@@ -1,14 +1,17 @@
 use std::{
+    fmt::Arguments,
     future::Future,
     pin::Pin,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     task::{Context, Poll},
 };
 
-use fuyu_api::{BoxFuture, Caller, Failure, Outbound, Parts, SmallMap, Wire};
+use fuyu_api::{BoxFuture, Caller, Failure, MESSAGE_LIMIT, Outbound, Parts, SmallMap, Wire};
 use serde_json::value::RawValue;
 
 const BUDGET_MS: u32 = 30_000;
+const LARGEST: usize = MESSAGE_LIMIT - 4096;
+const TURN_LARGEST: usize = 15 << 20;
 
 #[derive(Default)]
 pub(crate) struct Queue {
@@ -17,9 +20,29 @@ pub(crate) struct Queue {
     pub listeners: SmallMap<u64, Parts>,
     pub answers: SmallMap<u64, Result<Vec<u8>, Failure>>,
     pub during: Option<u64>,
+    sent: usize,
 }
 
 impl Queue {
+    pub fn take(&mut self) -> Vec<Outbound> {
+        self.sent = 0;
+        std::mem::take(&mut self.out)
+    }
+
+    fn room(&mut self, what: Arguments<'_>, size: usize) -> Result<(), Failure> {
+        let why = if size > LARGEST {
+            format!("{what} is {size} bytes, and one message can hold {LARGEST}")
+        } else if self.sent + size > TURN_LARGEST {
+            format!("{what} is {size} bytes, and this turn already sends {} of {TURN_LARGEST}", self.sent)
+        } else {
+            self.sent += size;
+            return Ok(());
+        };
+        let failure = Failure::new(Failure::TOO_LARGE, why);
+        eprintln!("not sent: {failure}");
+        Err(failure)
+    }
+
     pub fn id(&mut self) -> u64 {
         self.next += 1;
         self.next
@@ -35,7 +58,20 @@ impl Link {
     }
 
     pub fn push(&self, message: Outbound) {
-        self.lock().out.push(message);
+        let mut queue = self.lock();
+        let fits = match &message {
+            Outbound::Done { body, .. } => queue.room(format_args!("an answer"), body.get().len()),
+            Outbound::Part { body, .. } => queue.room(format_args!("one part of an answer"), body.get().len()),
+            Outbound::Publish { service, signal, body, .. } => queue.room(format_args!("{service} {signal}"), body.get().len()),
+            Outbound::Put { surface, content } => queue.room(format_args!("{} {}", surface.point.name(), surface.id), content.get().len()),
+            Outbound::State { body } => queue.room(format_args!("the state of the plugin"), body.get().len()),
+            _ => Ok(()),
+        };
+        match (fits, message) {
+            (Ok(()), message) => queue.out.push(message),
+            (Err(failure), Outbound::Done { id, .. } | Outbound::Part { id, .. }) => queue.out.push(Outbound::Failed { id, failure }),
+            (Err(_), _) => {}
+        }
     }
 }
 
@@ -70,15 +106,20 @@ impl Wire for HostWire {
             let mut queue = self.link.lock();
             let id = queue.id();
             let during = queue.during;
-            queue.listeners.insert(id, parts);
-            queue.out.push(Outbound::Call {
-                id,
-                service: self.service.to_owned(),
-                method: method.to_owned(),
-                body: text_of(body),
-                budget_ms: self.budget_ms(method),
-                during,
-            });
+            match queue.room(format_args!("{} {method}", self.service), body.len()) {
+                Ok(()) => {
+                    queue.listeners.insert(id, parts);
+                    queue.out.push(Outbound::Call {
+                        id,
+                        service: self.service.to_owned(),
+                        method: method.to_owned(),
+                        body: text_of(body),
+                        budget_ms: self.budget_ms(method),
+                        during,
+                    });
+                }
+                Err(failure) => drop(queue.answers.insert(id, Err(failure))),
+            }
             id
         };
         Box::pin(Pending { link: self.link.clone(), id, done: false })
@@ -140,5 +181,38 @@ mod tests {
             })
             .collect();
         assert_eq!(budgets, [120_000, 30_000]);
+    }
+
+    fn long(size: usize) -> Vec<u8> {
+        format!("\"{}\"", "x".repeat(size - 2)).into_bytes()
+    }
+
+    #[test]
+    fn what_is_too_large_for_one_message_is_held_back_and_its_caller_told() {
+        let link = Link::default();
+        for size in [LARGEST, LARGEST + 1] {
+            link.push(Outbound::Done { id: size as u64, body: text_of(long(size)) });
+            link.push(Outbound::Part { id: size as u64, body: text_of(long(size)) });
+            link.push(Outbound::State { body: text_of(long(size)) });
+            assert_eq!(link.lock().out.len(), 3 - usize::from(size > LARGEST));
+            let failed = |message: &Outbound| matches!(message, Outbound::Failed { failure, .. } if failure.is(Failure::TOO_LARGE));
+            assert_eq!(link.lock().take().iter().filter(|message| failed(message)).count(), if size > LARGEST { 2 } else { 0 });
+        }
+    }
+
+    #[test]
+    fn a_call_that_is_too_large_fails_at_once_and_never_leaves() {
+        let link = Link::default();
+        let wire = HostWire { link: link.clone(), service: "slow/v1", within: &[] };
+        let mut calls: Vec<_> = (0..5).map(|_| wire.call(Caller::default(), "think", long(LARGEST), Parts::default())).collect();
+        let mut context = Context::from_waker(std::task::Waker::noop());
+        let mut refused = |call: &mut BoxFuture<'_, Result<Vec<u8>, Failure>>| match call.as_mut().poll(&mut context) {
+            Poll::Ready(Err(failure)) => failure.is(Failure::TOO_LARGE),
+            _ => false,
+        };
+        assert_eq!(calls.iter_mut().map(&mut refused).collect::<Vec<_>>(), [false, false, false, true, true]);
+        assert_eq!(link.lock().take().len(), 3);
+        assert!(refused(&mut wire.call(Caller::default(), "think", long(LARGEST + 1), Parts::default())));
+        assert!(!refused(&mut wire.call(Caller::default(), "think", long(LARGEST), Parts::default())));
     }
 }

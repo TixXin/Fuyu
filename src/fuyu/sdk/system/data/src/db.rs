@@ -244,6 +244,8 @@ service! {
     }
 }
 
+const PAGE_BYTES: usize = 1 << 20;
+
 /// A database for plugin tests: it records what was run and answers queries with the pages queued
 /// by [`FakeDb::answer`].
 #[derive(Default)]
@@ -330,10 +332,27 @@ impl Db for FakeDb {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .pop_front();
-            out.send(&page.unwrap_or(Page {
+            let Page { columns, rows } = page.unwrap_or(Page {
                 columns: Vec::new(),
                 rows: Vec::new(),
-            }))
+            });
+            let (mut held, mut bytes) = (Vec::new(), 0);
+            for row in rows {
+                let size = serde_json::to_vec(&row).map_or(0, |row| row.len());
+                if !held.is_empty() && bytes + size > PAGE_BYTES {
+                    bytes = 0;
+                    out.send(&Page {
+                        columns: columns.clone(),
+                        rows: std::mem::take(&mut held),
+                    })?;
+                }
+                bytes += size;
+                held.push(row);
+            }
+            out.send(&Page {
+                columns,
+                rows: held,
+            })
         })
     }
 }

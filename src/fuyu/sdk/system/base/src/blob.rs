@@ -13,8 +13,27 @@ use crate::{Bytes, Error};
 /// The service name.
 pub const SERVICE: &str = "blob/v1";
 
-/// The most bytes one `read` hands over.
-pub const MAX_READ: u64 = 8 * 1024 * 1024;
+/// The most bytes one `read` hands over: what still fits in one message once it is Base64.
+pub const MAX_READ: u64 = 3_000_000;
+
+/// How many bytes [`each_piece`] reads at a time.
+pub const PIECE: u64 = 512 * 1024;
+
+/// Reads a whole blob a piece at a time, whatever its size, and answers how many bytes it had.
+pub async fn each_piece(blob: &dyn Blob, id: u64, mut take: impl FnMut(&[u8])) -> Result<u64, Failure> {
+    let size = blob.size(Caller::default(), Id { id }).await?;
+    let mut offset = 0;
+    while offset < size {
+        let request = Read { id, offset, length: Some(PIECE) };
+        let bytes = blob.read(Caller::default(), request).await?.0;
+        if bytes.is_empty() {
+            break;
+        }
+        offset += bytes.len() as u64;
+        take(&bytes);
+    }
+    Ok(offset)
+}
 
 /// The most bytes one plugin holds in blobs at a time. Past it, making a blob answers
 /// [`Code::Busy`](crate::Code::Busy) until something is released. Every blob counts as at least
@@ -204,6 +223,11 @@ fn missing(id: u64) -> Failure {
 impl Blob for FakeBlob {
     fn read(&self, caller: Caller, request: Read) -> BoxFuture<'_, Result<Bytes, Failure>> {
         Box::pin(async move {
+            let size = self.seen(&caller, request.id, |bytes| bytes.len() as u64)?;
+            let rest = size.saturating_sub(request.offset);
+            if request.length.map_or(rest, |wanted| wanted.min(rest)) > MAX_READ {
+                return Err(Error::invalid(format!("one read gives at most {MAX_READ} bytes")).into());
+            }
             self.seen(&caller, request.id, |bytes| {
                 let start = bytes
                     .len()
@@ -262,6 +286,20 @@ mod tests {
         match pin!(future).poll(&mut Context::from_waker(Waker::noop())) {
             Poll::Ready(value) => value,
             Poll::Pending => panic!("the fake answers at once"),
+        }
+    }
+
+    #[test]
+    fn a_blob_of_any_size_is_read_a_piece_at_a_time() {
+        let fake = FakeBlob::default();
+        for size in [0, 1, PIECE, 5 * PIECE + 7] {
+            let whole: Vec<u8> = (0..size).map(|at| (at % 251) as u8).collect();
+            let id = fake.put("", whole.clone());
+            let mut read = Vec::new();
+            assert_eq!(now(each_piece(&fake, id, |piece| read.extend_from_slice(piece))).unwrap(), size);
+            assert!(read == whole);
+            let all = now(fake.read(Caller::default(), Read { id, offset: 0, length: None }));
+            assert_eq!(all.is_ok(), size <= MAX_READ);
         }
     }
 
