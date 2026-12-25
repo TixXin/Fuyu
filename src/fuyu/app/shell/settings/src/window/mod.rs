@@ -334,6 +334,7 @@ impl SettingsWindow {
 
     fn choose(&mut self, chosen: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         self.facts.deputy.chosen = chosen.clone();
+        self.facts.deputy.lapsed = None;
         self.send(window, cx, move |source| {
             source.choose_deputy(chosen.as_deref())
         });

@@ -58,6 +58,12 @@ impl Store for Kernel {
     fn deputy(&self) -> Deputy {
         Deputy {
             chosen: Kernel::deputy(self).map(|id| id.to_string()),
+            lapsed: self.lapsed_deputy().map(|id| {
+                let mut all = self.plugins().into_iter().filter(|plugin| plugin.id == id);
+                let manifest = all.next().and_then(|plugin| plugin.manifest);
+                let title = manifest.map(|manifest| manifest.title.clone());
+                title.unwrap_or_else(|| Words { zh: id.to_string(), en: id.to_string() })
+            }),
             able: self
                 .plugins()
                 .into_iter()

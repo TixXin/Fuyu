@@ -53,6 +53,7 @@ pub struct Roster {
     pub paused: BTreeSet<String>,
     holders: BTreeMap<String, Vec<String>>,
     deputy: Option<String>,
+    lapsed: Option<String>,
     unread: BTreeMap<String, Value>,
     extra: Map<String, Value>,
 }
@@ -86,6 +87,9 @@ impl Roster {
         if let Some(deputy) = &self.deputy {
             all.insert("deputy".into(), deputy.as_str().into());
         }
+        if let Some(lapsed) = &self.lapsed {
+            all.insert("lapsed".into(), lapsed.as_str().into());
+        }
         self.paper.save(&serde_json::to_vec_pretty(&all)?)
     }
 
@@ -94,12 +98,13 @@ impl Roster {
             self.plugins.clone(),
             self.holders.clone(),
             self.deputy.clone(),
+            self.lapsed.clone(),
         );
         let result = change(self);
         match self.save() {
             Ok(()) => Ok(result),
             Err(error) => {
-                (self.plugins, self.holders, self.deputy) = before;
+                (self.plugins, self.holders, self.deputy, self.lapsed) = before;
                 Err(error)
             }
         }
@@ -113,6 +118,18 @@ impl Roster {
 
     pub fn dismiss(&mut self, id: &str) -> bool {
         self.deputy.take_if(|deputy| deputy == id).is_some()
+    }
+
+    pub fn lapse(&mut self, id: &str) -> bool {
+        let lapses = self.dismiss(id);
+        if lapses {
+            self.lapsed = Some(id.to_owned());
+        }
+        lapses
+    }
+
+    pub fn lapsed(&self) -> Option<&str> {
+        self.lapsed.as_deref()
     }
 
     pub fn turn_off(&mut self, id: &str, why: Why) -> bool {
@@ -141,12 +158,14 @@ impl Roster {
         let known = id.is_none_or(|id| self.on(id));
         if known {
             self.deputy = id.map(str::to_owned);
+            self.lapsed = None;
         }
         known
     }
 
     pub fn leave(&mut self, id: &str, falls_back: &dyn Fn(&str) -> bool) {
         self.dismiss(id);
+        self.lapsed.take_if(|lapsed| lapsed == id);
         for (thing, list) in &mut self.holders {
             if falls_back(thing) || list.first().is_none_or(|first| first != id) {
                 list.retain(|known| known != id);
@@ -201,11 +220,14 @@ fn parse(bytes: &[u8]) -> Option<Roster> {
         return None;
     };
     let holders = all.remove("holders").unwrap_or_default();
-    let deputy = all.remove("deputy");
+    let word = |value: Option<Value>| value.and_then(|value| value.as_str().map(str::to_owned));
+    let deputy = word(all.remove("deputy"));
+    let lapsed = word(all.remove("lapsed"));
     all.remove("version");
     let mut roster = Roster {
         extra: all,
-        deputy: deputy.and_then(|deputy| deputy.as_str().map(str::to_owned)),
+        deputy,
+        lapsed,
         ..Roster::default()
     };
     if let Value::Object(holders) = holders {

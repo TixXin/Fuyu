@@ -16,6 +16,7 @@ use std::sync::Arc;
 fn able() -> Deputy {
     Deputy {
         chosen: None,
+        lapsed: None,
         able: vec![("@fuyu/phone".into(), words("手机", "Phone"))],
     }
 }
@@ -38,6 +39,21 @@ fn the_row_shows_only_when_someone_could_answer() {
     let section = deputy::section(&chosen, &[], Lang::Zh).unwrap();
     assert_eq!(section.fields.len(), 2);
     assert!(matches!(section.fields[1].control, Control::Button { .. }));
+}
+
+#[gpui::test]
+fn a_choice_that_lapsed_is_told_until_it_is_seen(cx: &mut TestAppContext) {
+    let lapsed = Deputy {
+        lapsed: Some(words("手机", "Phone")),
+        ..Deputy::default()
+    };
+    let section = deputy::section(&lapsed, &[], Lang::Zh).unwrap();
+    assert_eq!(section.fields.len(), 2);
+    assert_eq!(section.fields[1].title.as_ref(), "「手机」不再替你点「允许」了");
+    let (told, form, cx) = show(cx, lapsed, Vec::new());
+    form.update(cx, |_, cx| cx.emit(FormEvent::Press(deputy::OFF.into())));
+    cx.run_until_parked();
+    assert_eq!(told.take(), [Said::Deputy(None)]);
 }
 
 fn show(

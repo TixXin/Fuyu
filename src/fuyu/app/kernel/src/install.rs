@@ -541,7 +541,7 @@ impl Shared {
                 same = entry.comes_from(target.source.clone());
             }
             Self::joined(roster, &target.package);
-            !same && roster.dismiss(id)
+            !same && roster.lapse(id)
         });
         let dismissed = written.map_err(described)?;
         book.packages

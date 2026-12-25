@@ -34,6 +34,9 @@ words! {
     Nobody: "没有人", "Nobody";
     DeputyStop: "一键关掉", "Stop in one press";
     DeputyOff: "关掉代答", "Turn off";
+    DeputyLapsed: "「{}」不再替你点「允许」了", "{} no longer presses Allow for you";
+    DeputyLapsedHelp: "它换成了别处来的版本。还想让它代答，就在上面重新选它", "It was replaced by a version from another source. To let it answer again, choose it above";
+    DeputySeen: "知道了", "Got it";
     Settings: "设置", "Settings";
     Search: "搜索设置", "Search settings";
     SearchNothing: "没有找到", "Nothing found";

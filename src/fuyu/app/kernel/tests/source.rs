@@ -46,13 +46,19 @@ async fn another_source_does_not_answer_for_the_user_until_it_is_chosen_again() 
     world.kernel.choose_deputy(Some("@a/asks")).unwrap();
     put(&world, "@a/asks", "1.1.0", true).await.unwrap();
     assert_eq!(deputy(&world).as_deref(), Some("@a/asks"));
+    assert_eq!(world.kernel.lapsed_deputy(), None);
     put(&world, "@a/asks", "1.2.0", false).await.unwrap();
     assert_eq!(deputy(&world), None);
+    assert_eq!(world.kernel.lapsed_deputy().as_deref(), Some("@a/asks"));
     world.kernel.choose_deputy(Some("@a/asks")).unwrap();
+    assert_eq!(world.kernel.lapsed_deputy(), None);
     put(&world, "@a/asks", "1.3.0", false).await.unwrap();
     assert_eq!(deputy(&world), None);
     let world = world.again().await;
     assert_eq!(deputy(&world), None);
+    assert_eq!(world.kernel.lapsed_deputy().as_deref(), Some("@a/asks"));
+    world.kernel.choose_deputy(None).unwrap();
+    assert_eq!(world.kernel.lapsed_deputy(), None);
 }
 
 #[tokio::test(start_paused = true)]

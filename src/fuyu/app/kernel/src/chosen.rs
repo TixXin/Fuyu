@@ -58,6 +58,10 @@ impl Kernel {
         self.0.deputy()
     }
 
+    pub fn lapsed_deputy(&self) -> Option<Arc<str>> {
+        lock(&self.0.book).roster.lapsed().map(Arc::from)
+    }
+
     pub fn deputies(&self) -> Deputies {
         Deputies(Arc::downgrade(&self.0))
     }

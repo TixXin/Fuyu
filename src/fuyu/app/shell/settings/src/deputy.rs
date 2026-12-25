@@ -14,6 +14,7 @@ pub const HOOKS: &str = "hooks:";
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Deputy {
     pub chosen: Option<String>,
+    pub lapsed: Option<Words>,
     pub able: Vec<(String, Words)>,
 }
 
@@ -24,18 +25,20 @@ pub struct Hook {
     pub able: Vec<(String, Words)>,
 }
 
+fn shown(title: &Words, lang: Lang) -> &str {
+    match lang {
+        Lang::Zh => &title.zh,
+        Lang::En => &title.en,
+    }
+}
+
 fn choices(able: &[(String, Words)], lang: Lang) -> impl Iterator<Item = Opt> {
-    able.iter().map(move |(id, title)| {
-        let shown = match lang {
-            Lang::Zh => &title.zh,
-            Lang::En => &title.en,
-        };
-        Opt::new(id.clone(), shown.clone())
-    })
+    let named = able.iter();
+    named.map(move |(id, title)| Opt::new(id.clone(), shown(title, lang).to_owned()))
 }
 
 fn answering(deputy: &Deputy, lang: Lang) -> Vec<Field> {
-    if deputy.able.is_empty() && deputy.chosen.is_none() {
+    if deputy.able.is_empty() && deputy.chosen.is_none() && deputy.lapsed.is_none() {
         return Vec::new();
     }
     let nobody = Opt::new("", Word::Nobody.shared(lang));
@@ -56,6 +59,14 @@ fn answering(deputy: &Deputy, lang: Lang) -> Vec<Field> {
             confirm: None,
         };
         fields.push(Field::new(OFF, Word::DeputyStop.shared(lang), off));
+    } else if let Some(title) = &deputy.lapsed {
+        let seen = Control::Button {
+            label: Word::DeputySeen.shared(lang),
+            tone: Tone::Dim,
+            confirm: None,
+        };
+        let said = Word::DeputyLapsed.text(lang).replace("{}", shown(title, lang));
+        fields.push(Field::new(OFF, said, seen).help(Word::DeputyLapsedHelp.shared(lang)));
     }
     fields
 }
