@@ -625,3 +625,12 @@ fn an_older_list_checked_late_does_not_replace_a_newer_one() {
     world.answer_vouch(true);
     assert!(world.sessions().is_empty());
 }
+
+#[test]
+fn an_agent_that_is_no_longer_offered_may_still_be_in_the_settings() {
+    assert!(!MANIFEST.contains("\"doubao\""));
+    let mut world = World::start(settings(&[("hiddenAgents", json!(["doubao", "codex"]))]));
+    world.put(CLAUDE, vec![claude("a", Status::Done, NOW)]);
+    world.put(CODEX, vec![session("codex", "c", Status::Done, NOW)]);
+    assert_eq!(titles(&world), ["task a"]);
+}

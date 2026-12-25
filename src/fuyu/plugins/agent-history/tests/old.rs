@@ -30,6 +30,8 @@ fn imports_old_config_and_history_read_only_and_requests_afresh() {
     assert!(fake.wants_afresh());
     assert_eq!(world.legacy.carried().get("retentionDays"), Some(&json!(30)));
     assert_eq!(world.legacy.carried().get("includeRemote"), Some(&json!(false)));
+    assert_eq!(world.legacy.carried().get("excludedProviders"), Some(&json!(["doubao"])));
+    assert!(!world::CARGO.contains("\"doubao\""));
 
     let rows = fake.rows(&page(), LIST, 0, 10);
     assert_eq!(rows.len(), 3);

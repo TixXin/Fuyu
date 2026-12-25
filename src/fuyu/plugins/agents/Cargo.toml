@@ -58,7 +58,6 @@ settings = [
     { value = "droid", zh = "Droid", en = "Droid" },
     { value = "pi", zh = "pi", en = "pi" },
     { value = "cursor", zh = "Cursor", en = "Cursor" },
-    { value = "doubao", zh = "豆包", en = "Doubao" },
     { value = "hermes", zh = "Hermes", en = "Hermes" },
   ], default = [] },
   { key = "hiddenFolders", kind = "list", title = { zh = "不列这些文件夹里的会话", en = "Leave out sessions in these folders" }, help = { zh = "连子文件夹一起，可以用 *", en = "Subfolders too; * stands for anything" }, default = [] },

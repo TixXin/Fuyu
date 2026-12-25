@@ -61,7 +61,6 @@ settings = [
     { value = "droid", zh = "Droid", en = "Droid" },
     { value = "pi", zh = "pi", en = "pi" },
     { value = "cursor", zh = "Cursor", en = "Cursor" },
-    { value = "doubao", zh = "豆包", en = "Doubao" },
     { value = "hermes", zh = "Hermes", en = "Hermes" },
   ] },
   { key = "includeRemote", kind = "toggle", title = { zh = "记录远程（SSH）会话", en = "Record remote (SSH) sessions" }, default = true },
