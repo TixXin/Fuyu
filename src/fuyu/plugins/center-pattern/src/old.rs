@@ -6,7 +6,7 @@ use fuyu_plugin::api::Caller;
 use fuyu_system_base::Content;
 use fuyu_system_data::fs::{Fs, Read};
 use fuyu_system_legacy::{Legacy, Wanted};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::config::{DEFAULT_PET, Pattern, SIZE_DEFAULT, clamp_size};
 
@@ -79,7 +79,7 @@ fn parse_scalar(raw: &str) -> Option<Value> {
             .parse::<i64>()
             .map(Value::from)
             .ok()
-            .or_else(|| plain.parse::<f64>().ok().and_then(serde_json::Number::from_f64).map(Value::Number))
+            .or_else(|| plain.parse::<serde_json::Number>().ok().map(Value::Number))
             .unwrap_or_else(|| Value::String(plain.to_owned())),
     })
 }
@@ -242,11 +242,11 @@ pub async fn fetch(legacy: Arc<dyn Legacy>, fs: Arc<dyn Fs>) -> Result<Option<Ol
 }
 
 fn keep_changed(settings: &mut BTreeMap<String, Value>) {
-    let defaults = json!({
-        "pattern": Pattern::Eyes.id(),
-        "pet": DEFAULT_PET,
-        "size": SIZE_DEFAULT,
-        "jellyfishNightDoze": false,
+    settings.retain(|key, value| match key.as_str() {
+        "pattern" => value.as_str() != Some(Pattern::Eyes.id()),
+        "pet" => value.as_str() != Some(DEFAULT_PET),
+        "size" => value.as_u64() != Some(u64::from(SIZE_DEFAULT)),
+        "jellyfishNightDoze" => value.as_bool() != Some(false),
+        _ => true,
     });
-    settings.retain(|key, value| defaults.get(key) != Some(value));
 }

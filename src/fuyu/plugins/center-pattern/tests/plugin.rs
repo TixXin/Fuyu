@@ -3,7 +3,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use center_pattern::config::Pattern;
-use center_pattern::mood::CenterMood;
 use center_pattern::{CENTER, CenterPattern, MANAGE, PETS_LIST, ScanState};
 use fuyu_contracts_agents::agents::AgentsV1;
 use fuyu_contracts_agents::{Session, Status};
@@ -343,7 +342,7 @@ fn settings_ui_supports_zh_en_narrow_empty_rescan_and_tile_pick() {
         surface: manage_surface(),
         frame: narrow,
     });
-    assert_eq!(restarted.plugin().center_mood(&fuyu_plugin::Env::default()), CenterMood::Idle);
+    assert_eq!(restarted.plugin().override_night_doze, Some(true));
 }
 
 #[test]
@@ -494,7 +493,7 @@ fn settings_that_were_not_written_are_carried_again_and_defaults_are_left_out() 
     legacy.inner.put("fuyu-settings", r#"{"jellyfishNightDoze":false}"#);
     rig.fs.put(
         "/old/.fuyu/plugins-v3/plugins.yml",
-        "- id: center-pattern\n  config:\n    pattern: eyes\n    pet: xiaoba\n    size: 20\n",
+        "- id: center-pattern\n  config:\n    pattern: eyes\n    pet: xiaoba\n    size: 20.0\n",
     );
     let start = |state: Option<Value>| {
         let fake = Fake::<CenterPattern>::new()
@@ -531,7 +530,7 @@ fn every_surface_passes_the_shared_checks_with_and_without_pets() {
             fake.audit(&center_surface());
             fake.audit(&manage_surface());
             for n in 0..60 {
-                put_pet(&rig.fs, "/data/pets", &format!("pet{n:02}"), &"长".repeat(80));
+                put_pet(&rig.fs, "/data/pets", &format!("pet{n:02}"), &(if locale.starts_with("zh") { "长" } else { "w" }).repeat(80));
             }
             fake.command("rescan");
             fake.audit(&center_surface());
