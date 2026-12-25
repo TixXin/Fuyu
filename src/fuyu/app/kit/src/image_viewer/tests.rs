@@ -15,6 +15,11 @@ fn viewer(cx: &mut TestAppContext) -> (Entity<ImageViewer>, Log<Wanted>, &mut Vi
             Rc::new(move |wanted: Wanted, cx| {
                 given.add(wanted.clone());
                 cx.background_spawn(async move {
+                    if wanted.key == "strip" {
+                        let width = wanted.longest.unwrap_or(40_000);
+                        let height = (width / 400).max(1);
+                        return Ok(Decoded { width: 40_000, height: 100, frames: vec![Frame { width, height, bgra: vec![255; (width * height * 4) as usize], delay: Duration::ZERO }] });
+                    }
                     let (width, height) = wanted.longest.map_or((2000, 1000), |longest| (longest, longest / 2));
                     if wanted.key == "gone" { Err(Trouble::Missing) } else { Ok(Decoded { width: 2000, height: 1000, frames: vec![Frame { width, height, bgra: vec![255; (width * height * 4) as usize], delay: Duration::ZERO }] }) }
                 })
@@ -129,4 +134,19 @@ fn a_turn_moves_pixels_and_boxes_alike() {
     assert_eq!(firsts(3), [3, 6, 2, 5, 1, 4]);
     assert_eq!(turned_box([0.0, 0.0, 1.0, 1.0], (3.0, 2.0), 1), [1.0, 0.0, 1.0, 1.0]);
     assert_eq!(turned_box([0.0, 0.0, 1.0, 1.0], (3.0, 2.0), 3), [0.0, 2.0, 1.0, 1.0]);
+}
+
+#[gpui::test]
+fn a_picture_too_long_for_the_screen_card_is_never_asked_for_whole(cx: &mut TestAppContext) {
+    let (viewer, log, cx) = viewer(cx);
+    cx.update(|_, cx| viewer.update(cx, |viewer, cx| viewer.respec(ViewerSpec::new(Source::Key("strip".into()), "长图"), cx)));
+    cx.redraw();
+    let middle = point(px(180.0), px(180.0));
+    cx.simulate_mouse_move(middle, None, Modifiers::default());
+    for _ in 0..6 {
+        wheel(middle, 4.0, cx);
+        cx.redraw();
+    }
+    let asked: Vec<_> = log.take().into_iter().filter(|wanted| wanted.key == "strip").map(|wanted| wanted.longest).collect();
+    assert!(asked.contains(&Some(16_384)) && !asked.contains(&None), "{asked:?}");
 }

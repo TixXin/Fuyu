@@ -8,6 +8,7 @@ use crate::{button::{Button, ButtonStyle}, control::{Lettered, Ring, by_keyboard
 
 use look::{Look, Room, turned_box, turned_pixels, turned_size};
 
+const WIDEST: u32 = 16_384;
 const STEP: f32 = 1.25;
 const NUDGE: f32 = 60.0;
 const SMALLEST_WORDS: f32 = 4.0;
@@ -93,6 +94,11 @@ fn turned(image: &RenderImage, quarter: u8) -> Option<RenderImage> {
         })
         .collect();
     frames.map(RenderImage::from_frames)
+}
+
+fn drawn_side(shown: &Shown) -> u32 {
+    let size = shown.image.size(0);
+    u32::try_from(size.width.0.max(size.height.0)).unwrap_or_default()
 }
 
 impl ImageViewer {
@@ -224,7 +230,13 @@ impl ImageViewer {
         let token = Rc::clone(&self.seen.read(cx).token);
         let (reader, scale) = (cx.entity_id(), window.scale_factor());
         let longest = f32::from(self.area.size.width.max(self.area.size.height)) * scale;
+        let too_wide = |shown: &Shown| shown.width.max(shown.height) > WIDEST;
         let small = match picture(&Wanted::within(key.clone(), longest), &token, reader, cx) {
+            Got::Here(shown) if too_wide(&shown) && drawn_side(&shown) > WIDEST => match picture(&Wanted { key: key.clone(), longest: Some(WIDEST) }, &token, reader, cx) {
+                Got::Here(shown) => shown,
+                Got::Failed(trouble) => return Err(trouble),
+                Got::Coming => return Ok(any_size(&key, &token, cx).filter(|shown| drawn_side(shown) <= WIDEST)),
+            },
             Got::Here(shown) => shown,
             Got::Failed(trouble) => return Err(trouble),
             Got::Coming => return Ok(any_size(&key, &token, cx)),
@@ -233,7 +245,7 @@ impl ImageViewer {
         let room = Room { area: self.area, scale, picture: turned_size(natural, self.quarter) };
         let has = small.image.size(0).width.0 as f32;
         if has + 1.0 < natural.0 && self.look.zoom(&room) * natural.0 > has * 1.05
-            && let Got::Here(whole) = picture(&Wanted { key, longest: None }, &token, reader, cx)
+            && let Got::Here(whole) = picture(&Wanted { key, longest: too_wide(&small).then_some(WIDEST) }, &token, reader, cx)
         {
             return Ok(Some(whole));
         }
