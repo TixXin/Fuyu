@@ -65,6 +65,15 @@ fn no_icon_is_read_from_a_share_before_the_program_is_allowed() {
 }
 
 #[test]
+fn no_icon_is_read_while_nobody_can_tell_where_the_program_is() {
+    let world = shared("/Applications/Local.app");
+    world.fs.silent("/Applications");
+    let mut fake = world.fake().setting("emptyView", "all").start();
+    fake.show(&page());
+    assert!(drawn(&world).is_empty());
+}
+
+#[test]
 fn an_icon_is_read_for_a_program_on_this_computer() {
     let world = shared("/Applications/Local.app");
     let mut fake = world.fake().setting("emptyView", "all").start();

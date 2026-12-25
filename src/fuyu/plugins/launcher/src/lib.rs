@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use fuyu_contracts_search::source::Run;
 use fuyu_plugin::api::{Caller, Edit};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts, Watch};
-use fuyu_system_data::fs::Status;
+use fuyu_system_data::fs::{State, Status};
 use fuyu_system_data::text::Spelling;
 use fuyu_system_desktop::apps::Installed;
 use serde::{Deserialize, Serialize};
@@ -139,6 +139,10 @@ pub enum Act {
     Judged(String, Option<Status>),
     #[serde(skip)]
     Done(Result<(), Failure>),
+}
+
+fn not_to_be_read(status: &Status) -> bool {
+    status.remote || status.state == State::Unreachable
 }
 
 fn page_surface() -> Surface {
@@ -530,7 +534,7 @@ impl Plugin for Launcher {
                 }
             }
             Act::Placed(turn, paths, found) => {
-                let shares = found.map(|all| all.iter().map(|status| status.remote).collect()).unwrap_or_default();
+                let shares = found.map(|all| all.iter().map(not_to_be_read).collect()).unwrap_or_default();
                 if self.icons.looked(turn, paths, shares) {
                     self.fetch_icons(cx);
                 }
