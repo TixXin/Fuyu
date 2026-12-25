@@ -164,6 +164,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "center-pattern"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-agents",
+ "fuyu-contracts-media",
+ "fuyu-contracts-plugins",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-image",
+ "fuyu-system-legacy",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
