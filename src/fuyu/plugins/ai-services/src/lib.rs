@@ -4,6 +4,7 @@ pub mod choices;
 pub mod conversation;
 pub mod keys;
 pub mod models;
+pub mod old;
 mod page;
 pub mod profiles;
 pub mod prompts;
@@ -46,6 +47,9 @@ pub(crate) const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: 
 pub struct AiServices {
     pub choices: Choices,
     pub engines: Vec<Added>,
+    pub imported: bool,
+    pub keys_owed: bool,
+    pub chosen: bool,
     #[serde(skip)]
     desk: Option<Desk>,
     #[serde(skip)]
@@ -56,6 +60,7 @@ pub struct AiServices {
 
 #[derive(Default)]
 pub(crate) struct Ui {
+    shown: bool,
     keys: BTreeSet<String>,
     note: Option<Note>,
     testing: Option<String>,
@@ -102,6 +107,8 @@ pub enum Act {
     Fetched(String, Result<Vec<String>, Trouble>),
     #[serde(skip)]
     Probed(Option<Found>),
+    #[serde(skip)]
+    OldRead(Result<Option<old::Found>, Failure>),
 }
 
 impl Plugin for AiServices {
@@ -114,7 +121,9 @@ impl Plugin for AiServices {
     }
 
     fn start(&mut self, cx: &mut Cx<Act>) {
+        let untouched = Choices::default();
         self.choices.tidy();
+        self.chosen |= self.choices != untouched;
         let host = Host {
             net: cx.service::<NetV1>(),
             secrets: cx.service::<SecretsV1>(),
@@ -138,16 +147,21 @@ impl Plugin for AiServices {
         if !self.engines.is_empty() {
             self.ask_for_plugins(cx);
         }
+        self.import(cx);
     }
 
     fn visible(&mut self, surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
-        if visible && surface.point == Point::Settings {
-            self.look_for_keys(cx);
+        if surface.point == Point::Settings {
+            self.ui.shown = visible;
+            if visible {
+                self.look_for_keys(cx);
+            }
         }
     }
 
     fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
         let before = self.choices.clone();
+        let mut keys_moved = false;
         match act {
             Act::Look => {}
             Act::Form => self.edited(cx),
@@ -170,14 +184,17 @@ impl Plugin for AiServices {
                 self.ui.probing = self.ui.probing.saturating_sub(1);
                 self.ui.found.extend(found);
             }
+            Act::OldRead(found) => keys_moved = self.old_read(found),
         }
-        if before.custom_base_url != self.choices.custom_base_url {
+        if before.custom_base_url != self.choices.custom_base_url || (keys_moved && self.ui.shown) {
             self.look_for_keys(cx);
         }
-        if before != self.choices {
-            if let Some(desk) = &self.desk {
-                *lock(&desk.choices) = self.choices.clone();
-            }
+        if before != self.choices
+            && let Some(desk) = &self.desk
+        {
+            *lock(&desk.choices) = self.choices.clone();
+        }
+        if before != self.choices || keys_moved {
             cx.publish(AiV1::changed(), &());
             cx.publish(TranslatorV1::changed(), &());
         }
@@ -239,6 +256,9 @@ impl AiServices {
     }
 
     fn key_changed(&mut self, provider: String, result: Result<(), Trouble>, done: &str, cx: &mut Cx<Act>) {
+        if result.is_ok() {
+            self.chosen = true;
+        }
         let text = match &result {
             Ok(()) => cx.t(done).to_owned(),
             Err(trouble) => self.told_of(&provider, trouble, cx),
@@ -285,6 +305,7 @@ impl AiServices {
         let Some(row) = cx.row().map(str::to_owned) else { return };
         let provider = self.choices.provider.clone();
         let text: String = cx.value().unwrap_or_default();
+        let filled = !text.trim().is_empty();
         let model = self.choices.model(&provider).to_owned();
         match row.as_str() {
             "provider" => self.choices.choose(&text),
@@ -355,6 +376,9 @@ impl AiServices {
                 all.iter().filter(|id| !on.contains(id)).for_each(|id| self.choices.enable_provider(id, false, &all));
             }
             _ => {}
+        }
+        if !matches!(row.as_str(), "test" | "fetch" | "detect" | "profileName" | "key") || (row == "key" && filled) {
+            self.chosen = true;
         }
         if self.choices.provider != CUSTOM {
             self.ui.profile_name.clear();

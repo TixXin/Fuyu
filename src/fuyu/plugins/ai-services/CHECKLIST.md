@@ -44,9 +44,12 @@
 - [x] 只会翻译的不回答问题，也不改写
 - [x] 提供引擎的插件停用、卸载时马上去掉（`commands/v1` 的 `changed`，启动时也问一次），正等着它的翻译立刻报错；问不到时不动
 
+## 旧数据导入
+
+- [x] 第一次启动从 `fuyu-translation-settings` 搬服务、模型、自定义地址、自定义配置、停用名单和思考强度（`Choices::from_old`），调 `adopt_secrets` 搬各家密钥和 `custom-key-origins`；未读全下次再试，密钥搬运失败时设置先生效、下次启动重试密钥，新版已填密钥或已改选择的不动，没记过地址的旧自定义密钥保持确认后才绑定和发送（`tests/old.rs`：`old_choices_and_secrets_come_over_once_and_work_at_once`、`choices_or_keys_already_set_in_the_new_version_are_left_alone`、`incomplete_or_unreadable_old_settings_wait_for_the_next_start`、`keys_that_fail_to_move_do_not_hold_back_choices_and_retry_until_moved`、`damaged_old_settings_fall_back_safely_and_still_adopt_keys`、`a_clean_computer_with_no_old_fuyu_keeps_new_install_defaults`、`an_old_custom_key_without_recorded_origins_waits_for_confirmation_while_a_pinned_one_works`）
+
 ## 还没有
 
-- [ ] 旧设置和旧密钥搬过来（设置用 `Choices::from_old`，还没有人调）
 - [ ] 存、复制配置后的提示条，删除前的确认
 - [ ] MCP 客户端归 `mcp-client` 插件
 

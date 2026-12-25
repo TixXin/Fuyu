@@ -11,6 +11,7 @@ use fuyu_plugin::Runtime;
 use fuyu_plugin::api::{Caller, Contract, Failure, Inbound, Outbound, PROTOCOL, Parts, Start, Wire, raw, read_batch};
 use fuyu_system_base::blob::{Blob, BlobV1, FakeBlob, Lend};
 use fuyu_system_base::timer::{FakeTimer, TimerV1};
+use fuyu_system_legacy::{FakeLegacy, Legacy, LegacyV1};
 use fuyu_system_machine::secrets::{FakeSecrets, SecretsV1};
 use fuyu_system_net::net::{Chunk, FakeNet, NetV1, Part, Request, Validators};
 use serde::Serialize;
@@ -63,11 +64,22 @@ impl World {
     }
 
     pub fn starting(state: Value, held: &[&str], plugins: &[(&str, bool)]) -> Self {
-        let (net, secrets, blobs) = (Arc::<FakeNet>::default(), Arc::<FakeSecrets>::default(), Arc::<FakeBlob>::default());
+        Self::starting_with(Some(state), Arc::<FakeLegacy>::default(), Arc::<FakeSecrets>::default(), held, plugins)
+    }
+
+    pub fn starting_with(
+        state: Option<Value>,
+        legacy: Arc<dyn Legacy>,
+        secrets: Arc<FakeSecrets>,
+        held: &[&str],
+        plugins: &[(&str, bool)],
+    ) -> Self {
+        let (net, blobs) = (Arc::<FakeNet>::default(), Arc::<FakeBlob>::default());
         let commands = Arc::<FakeCommands>::default();
         commands.set_plugins(installed(plugins));
         let all = [
             wire::<CommandsV1>(commands.clone()),
+            wire::<LegacyV1>(legacy),
             wire::<NetV1>(net.clone()),
             wire::<SecretsV1>(secrets.clone()),
             wire::<BlobV1>(blobs.clone()),
@@ -96,7 +108,7 @@ impl World {
             protocol: PROTOCOL,
             locale: "zh-CN".to_owned(),
             settings: BTreeMap::new(),
-            state: Some(raw(&state).unwrap()),
+            state: state.as_ref().map(|state| raw(state).unwrap()),
             utc_offset_min: 480,
             data_dir: String::new(),
             system: "windows".to_owned(),

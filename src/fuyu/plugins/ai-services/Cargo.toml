@@ -17,6 +17,7 @@ fuyu-contracts-ai.workspace = true
 fuyu-contracts-plugins.workspace = true
 fuyu-plugin.workspace = true
 fuyu-system-base.workspace = true
+fuyu-system-legacy.workspace = true
 fuyu-system-machine.workspace = true
 fuyu-system-net.workspace = true
 serde.workspace = true
@@ -30,7 +31,7 @@ icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["ai", "llm", "model", "provider", "key", "api", "deepseek", "volcengine", "qwen", "kimi", "siliconflow", "openai", "ollama", "lm studio", "大模型", "模型", "服务商", "密钥", "火山方舟", "通义千问", "硅基流动", "自定义接口", "本机模型"]
 provides = ["ai/v1", "translator/v1", "translator.engines/v1"]
-uses = ["net/v1", "secrets/v1", "blob/v1", "timer/v1", "commands/v1"]
+uses = ["net/v1", "secrets/v1", "blob/v1", "timer/v1", "commands/v1", "legacy/v1"]
 points = [
   { kind = "settings.page/v2", id = "services", title = { zh = "AI 服务", en = "AI services" } },
 ]

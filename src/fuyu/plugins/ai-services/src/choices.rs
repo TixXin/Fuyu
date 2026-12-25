@@ -221,12 +221,12 @@ impl Choices {
     }
 
     pub fn from_old(raw: &str) -> Self {
-        let Ok(old @ Value::Object(_)) = serde_json::from_str::<Value>(raw) else { return Self::default() };
+        let Ok(old @ Value::Object(_)) = serde_json::from_str::<Value>(raw.trim_start_matches('\u{feff}')) else { return Self::default() };
         let text = |value: &Value| value.as_str().map(|text| text.trim().to_owned()).unwrap_or_default();
         let fields = |value: &Value| value.as_object().cloned().unwrap_or_default();
         let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
         let other = |value: &Value| value.is_object().then(|| Other { provider: text(&value["provider"]), model: text(&value["model"]) });
-        let effort = |value: &Value| value.as_str().and_then(Effort::read).unwrap_or_default();
+        let effort = |value: &Value| value.as_str().and_then(|name| Effort::read(name.trim())).unwrap_or_default();
         let models: BTreeMap<String, String> =
             fields(&old["models"]).iter().filter(|(_, model)| model.is_string()).map(|(id, model)| (id.clone(), text(model))).collect();
         let mut choices = Self {
