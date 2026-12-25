@@ -35,15 +35,13 @@ fn step(put: Option<&str>, now: Option<&str>, ours: &str) -> Step {
 
 fn places(program: &Path, mac: bool) -> Option<Shipped> {
     let folder = program.parent()?;
-    if let Some(contents) = folder.parent().filter(|_| mac && folder.ends_with("Contents/MacOS")) {
-        return Some(Shipped {
-            command: folder.join("fuyu-cli"),
-            plugins: contents.join("Resources").join(FOLDER),
-            frameworks: Some(contents.join("Frameworks")),
-        });
+    let above = folder.parent().filter(|_| mac);
+    let frameworks = above.map(|above| above.join("Frameworks"));
+    if let Some(contents) = above.filter(|_| folder.ends_with("Contents/MacOS")) {
+        return Some(Shipped { command: folder.join("fuyu-cli"), plugins: contents.join("Resources").join(FOLDER), frameworks });
     }
     let command = if mac { "fuyu" } else { "fuyu.exe" };
-    Some(Shipped { command: folder.join("bin").join(command), plugins: folder.join(FOLDER), frameworks: None })
+    Some(Shipped { command: folder.join("bin").join(command), plugins: folder.join(FOLDER), frameworks })
 }
 
 pub fn shipped(program: &Path) -> Option<Shipped> {
@@ -130,12 +128,12 @@ mod tests {
     }
 
     #[test]
-    fn a_program_on_a_mac_that_is_in_no_app_has_everything_beside_it() {
+    fn a_program_on_a_mac_that_is_in_no_app_has_its_files_beside_it_and_the_frameworks_above() {
         for folder in ["/work/target/debug", "/work/MacOS", "/work/Contents"] {
             let shipped = places(&Path::new(folder).join("fuyu"), true).unwrap();
             assert_eq!(shipped.command, Path::new(folder).join("bin").join("fuyu"));
             assert_eq!(shipped.plugins, Path::new(folder).join("bundled"));
-            assert_eq!(shipped.frameworks, None);
+            assert_eq!(shipped.frameworks, Some(Path::new(folder).with_file_name("Frameworks")));
         }
     }
 
