@@ -56,5 +56,9 @@ pub use stage::{install, stage};
 pub use theme::{Look, Motion, Paint, Palette, Radius, Scope, Size, Skin, Spec, Theme, Tone, contrast, hex, legible, openings, over, scope, unit};
 pub use words::{Lang, Word};
 
+pub mod editing {
+    pub use gpui_base::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
+}
+
 #[cfg(test)]
 mod testing;

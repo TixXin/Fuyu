@@ -85,6 +85,26 @@ fn typing_narrows_the_list(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_paste_into_the_search_waits_for_the_clipboard(cx: &mut TestAppContext) {
+    let (_, cx) = select(cx, true);
+    let held = crate::testing::Log::default();
+    let taken = held.clone();
+    cx.update(|_, cx| {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string("japan".into()));
+        let take = move || {
+            taken.add("held");
+            Some(())
+        };
+        crate::hold_while_pasting(take, cx);
+    });
+    cx.press(Role::ComboBox, "语言");
+    cx.dispatch_action(crate::editing::Paste);
+    assert!(cx.node(Role::ListBoxOption, "English").is_none());
+    cx.need(Role::ListBoxOption, "日本語");
+    assert_eq!(held.take(), ["held"]);
+}
+
+#[gpui::test]
 fn however_it_closes_the_focus_is_on_the_box_again(cx: &mut TestAppContext) {
     for search in [false, true] {
         let (_, cx) = select(cx, search);

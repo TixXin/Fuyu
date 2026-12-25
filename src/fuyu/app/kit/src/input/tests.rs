@@ -3,7 +3,7 @@ use std::{cell::RefCell, rc::Rc};
 use gpui::{TestAppContext, VisualTestContext};
 
 use super::*;
-use crate::testing::{Log, Seen, show};
+use crate::{editing::Paste, hold_while_pasting, testing::{Log, Seen, show}};
 
 fn field(cx: &mut TestAppContext, spec: InputSpec) -> (Entity<Input>, Log<InputSent>, &mut VisualTestContext) {
     let made: Rc<RefCell<Option<Entity<Input>>>> = Rc::default();
@@ -250,4 +250,29 @@ fn a_blocked_one_says_so_and_a_password_stays_hidden(cx: &mut TestAppContext) {
     let node = cx.need(Role::PasswordInput, "名字");
     assert!(node.is_disabled());
     assert_eq!(node.value(), None);
+}
+
+#[gpui::test]
+fn a_paste_from_the_menu_holds_the_clipboard_too_and_there_is_none_without_a_field(cx: &mut TestAppContext) {
+    let (input, _, cx) = field(cx, InputSpec { name: "名字".into(), ..InputSpec::default() });
+    let log = Log::default();
+    let held = log.clone();
+    cx.update(|_, cx| {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string("浮屿".into()));
+        let take = move || {
+            held.add("held");
+            Some(())
+        };
+        hold_while_pasting(take, cx);
+    });
+    cx.dispatch_action(Paste);
+    assert_eq!(cx.update(|_, cx| input.read(cx).text(cx)), "浮屿");
+    assert_eq!(log.take(), ["held"]);
+    assert!(cx.update(|window, cx| window.is_action_available(&Paste, cx)));
+    cx.update(|window, cx| window.blur(cx));
+    cx.run_until_parked();
+    assert!(!cx.update(|window, cx| window.is_action_available(&Paste, cx)));
+    cx.dispatch_action(Paste);
+    cx.simulate_keystrokes("secondary-v");
+    assert!(log.take().is_empty());
 }

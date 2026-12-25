@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui::{App, AppContext, Context, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
 use gpui_base::input::{Enter, InputAccessibility, InputEvent, MoveDown, MoveUp, Paste, Textarea as Editor, TextareaState};
 
-use crate::{button::Button, control::{Draw, Edged, FADED, Lettered, ring_width}, icon::Icon, image::{Image, Source, Trouble}, input::{Past, SendWhen, keeps_arrows, looks, shut}, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Draw, Edged, FADED, Lettered, ring_width}, icon::Icon, image::{Image, Source, Trouble}, input::{Past, SendWhen, keeps_arrows, looks, shut}, paste_hold::InTurn, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use pasted::{KeepPicture, Pasted, keep_pictures};
 
@@ -442,6 +442,7 @@ impl Render for Textarea {
             .flex()
             .flex_col()
             .gap(unit(3.0))
+            .pasted_in_turn()
             .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
                 if this.walk(true, window, cx) {
                     cx.stop_propagation();

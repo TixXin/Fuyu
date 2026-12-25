@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{App, AppContext, Bounds, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Enter, Escape, Input as Editor, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{control::{Choose, Edged, FADED, Opt, Ring, by_keyboard, plain_key, ring_width, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, popup::{Options, give_back, notify_later, options, popup, room, watch_bounds}, shortcut::TYPING, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, unit}, words::Word};
+use crate::{control::{Choose, Edged, FADED, Opt, Ring, by_keyboard, plain_key, ring_width, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{Options, give_back, notify_later, options, popup, room, watch_bounds}, shortcut::TYPING, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, unit}, words::Word};
 
 #[derive(IntoElement)]
 pub struct Select {
@@ -241,7 +241,7 @@ impl RenderOnce for Select {
                     .border_b_1()
                     .border_color(colors.line)
                     .child(Icon::new("search").size(Size::S).paint(crate::Tone::Dim))
-                    .child(div().flex_1().min_w_0().child(Editor::new(search)))
+                    .child(div().flex_1().min_w_0().pasted_in_turn().child(Editor::new(search)))
             });
             let body = if shown.is_empty() {
                 Empty::new("none", EmptyKind::NoMatch, "").into_any_element()

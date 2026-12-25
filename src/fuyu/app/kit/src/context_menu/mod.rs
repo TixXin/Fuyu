@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, App, AppContext, Bounds, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Toggled, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Enter, Escape, Input as Editor, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{button::Button, control::{Choose, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, popup::{give_back, height, popup, room, watch_bounds}, shortcut::TYPING, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Choose, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{give_back, height, popup, room, watch_bounds}, shortcut::TYPING, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use spec::{MenuGroup, MenuItem, MenuSpec};
 use spec::found;
@@ -354,7 +354,7 @@ impl Render for Menu {
                 .border_b_1()
                 .border_color(colors.line)
                 .child(Icon::new("search").size(Size::S).paint(Tone::Dim))
-                .child(div().flex_1().min_w_0().child(Editor::new(search)))
+                .child(div().flex_1().min_w_0().pasted_in_turn().child(Editor::new(search)))
         });
         let above = field.is_some();
         let heading = parent.map(|title| {

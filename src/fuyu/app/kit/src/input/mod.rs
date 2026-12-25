@@ -5,7 +5,7 @@ use std::{cell::Cell, rc::Rc};
 use gpui::{AppContext, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Render, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
 use gpui_base::input::{Escape, Input as Editor, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{button::Button, control::{Draw, Edged, FADED, Lettered, even_digits, ring_width}, icon::Icon, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Draw, Edged, FADED, Lettered, even_digits, ring_width}, icon::Icon, paste_hold::InTurn, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use words::{InputKind, Limits, number_text};
 pub(crate) use words::Past;
@@ -353,6 +353,7 @@ impl Render for Input {
             .flex()
             .flex_col()
             .gap(unit(3.0))
+            .pasted_in_turn()
             .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
                 if this.walk(true, window, cx) {
                     cx.stop_propagation();

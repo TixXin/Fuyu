@@ -200,6 +200,32 @@ fn the_clipboard_is_held_from_before_a_paste_until_it_was_read(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn a_paste_from_the_menu_waits_for_the_clipboard_in_the_same_way(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let (held, read) = (log.clone(), log.clone());
+    cx.update(|cx| {
+        keep_pictures(
+            Rc::new(move |_, _| {
+                read.add("read");
+                Task::ready(Err(Trouble::Broken))
+            }),
+            cx,
+        );
+    });
+    let (_, _, cx) = area(cx, chat());
+    copy(Some(7), cx);
+    cx.update(|_, cx| {
+        let take = move || {
+            held.add("held");
+            Some(Held(held.clone()))
+        };
+        hold_while_pasting(take, cx);
+    });
+    cx.dispatch_action(Paste);
+    assert_eq!(log.take(), ["held", "read", "let go"]);
+}
+
+#[gpui::test]
 fn pictures_can_be_given_away_in_the_order_they_were_pasted(cx: &mut TestAppContext) {
     let giving: KeepPicture = Rc::new(|pasted: Pasted, cx: &mut App| {
         let Pasted::File(path) = pasted else { return Task::ready(Err(Trouble::Broken)) };

@@ -102,6 +102,25 @@ fn searching_looks_into_the_pages(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_paste_into_the_search_waits_for_the_clipboard(cx: &mut TestAppContext) {
+    let (_, cx) = opened(cx, true);
+    let held = Log::default();
+    let taken = held.clone();
+    cx.update(|_, cx| {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string("大".into()));
+        let take = move || {
+            taken.add("held");
+            Some(())
+        };
+        crate::hold_while_pasting(take, cx);
+    });
+    right_click(cx);
+    cx.dispatch_action(crate::editing::Paste);
+    cx.need(Role::MenuItem, "预览大小");
+    assert_eq!(held.take(), ["held"]);
+}
+
+#[gpui::test]
 fn the_more_button_opens_and_shuts_it(cx: &mut TestAppContext) {
     let (log, cx) = opened(cx, false);
     cx.press(Role::Button, "更多");
