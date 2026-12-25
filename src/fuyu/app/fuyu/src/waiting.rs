@@ -54,7 +54,7 @@ fn remind(lang: Lang) {
         return;
     }
     let tell = move || {
-        dialog::tell(Word::Name.text(lang), Word::StillWaiting.text(lang));
+        dialog::tell(Word::Name.text(lang), Word::StillWaiting.text(lang), lang);
         REMINDING.store(false, Ordering::SeqCst);
     };
     if std::thread::Builder::new().name("still-waiting".into()).spawn(tell).is_err() {

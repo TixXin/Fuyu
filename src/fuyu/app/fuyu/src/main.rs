@@ -93,7 +93,7 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
             if let Missing::Blocked(folder) = missing {
                 said = format!("{said}\n\n{}", folder.display());
             }
-            dialog::tell(Word::Name.text(lang), &said);
+            dialog::tell(Word::Name.text(lang), &said, lang);
             return ExitCode::FAILURE;
         }
     };
@@ -106,11 +106,11 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
         Ok(Turn::Handed) => return ExitCode::SUCCESS,
         Ok(Turn::Taken) if !tells => return ExitCode::SUCCESS,
         Ok(Turn::Taken) => {
-            dialog::tell(Word::Name.text(lang), Word::Stuck.text(lang));
+            dialog::tell(Word::Name.text(lang), Word::Stuck.text(lang), lang);
             return ExitCode::FAILURE;
         }
         Err(error) => {
-            dialog::tell(Word::Name.text(lang), &format!("{}\n\n{error}", Word::NoFolder.text(lang)));
+            dialog::tell(Word::Name.text(lang), &format!("{}\n\n{error}", Word::NoFolder.text(lang)), lang);
             return ExitCode::FAILURE;
         }
     };
@@ -124,7 +124,7 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
         let verdict = revival::count(&places.crashes(), app_system_base::clock::wall_ms());
         mood = self::mood(&verdict, safe);
         if verdict.next == Next::Ask {
-            let ask = || dialog::ask(Word::Name.text(lang), Word::KeepsCrashing.text(lang));
+            let ask = || dialog::ask(Word::Name.text(lang), Word::KeepsCrashing.text(lang), lang);
             let Some(again) = revival::ask_first(&places, turn, PATIENCE, ask) else {
                 log::logger().flush();
                 return ExitCode::SUCCESS;
@@ -138,7 +138,7 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
         Some((Old::StillOpen, name)) => {
             log::warn!("the old version is still open");
             if why == Why::Asked {
-                let ask = || dialog::ask(Word::Name.text(lang), Word::OldStillOpen.text(lang));
+                let ask = || dialog::ask(Word::Name.text(lang), Word::OldStillOpen.text(lang), lang);
                 let Some(again) = revival::ask_first(&places, turn, PATIENCE, ask) else {
                     log::logger().flush();
                     return ExitCode::SUCCESS;

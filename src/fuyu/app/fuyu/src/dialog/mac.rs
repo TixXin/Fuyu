@@ -105,13 +105,13 @@ fn show(title: &str, text: &str, default_label: &str, alternate_label: Option<&s
     accepted(status, response)
 }
 
-pub fn ask(title: &str, text: &str) -> bool {
-    let (yes, no) = ask_buttons(Lang::of_this_computer());
+pub fn ask(title: &str, text: &str, lang: Lang) -> bool {
+    let (yes, no) = ask_buttons(lang);
     show(title, text, yes, Some(no))
 }
 
-pub fn tell(title: &str, text: &str) {
-    let ok = ok_button(Lang::of_this_computer());
+pub fn tell(title: &str, text: &str, lang: Lang) {
+    let ok = ok_button(lang);
     let _ = show(title, text, ok, None);
 }
 
@@ -147,6 +147,6 @@ mod tests {
     #[test]
     #[ignore = "shows a modal alert on screen; requires a person at the Mac"]
     fn live_dialog_smoke() {
-        tell("Fuyu", "Test alert");
+        tell("Fuyu", "Test alert", Lang::En);
     }
 }
