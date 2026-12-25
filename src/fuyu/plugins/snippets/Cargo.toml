@@ -32,7 +32,7 @@ icon = "assets/icon.svg"
 categories = ["productivity"]
 keywords = ["snippets", "phrases", "bookmarks", "links", "短语", "常用语", "书签", "网址"]
 provides = ["snippets/v1"]
-uses = ["legacy/v1", "db/v1", "fs/v1", "clipboard/v1", "blob/v1", "shell-integration/v1", "search.source/v1"]
+uses = ["legacy/v1", "db/v1", "fs/v1", "clipboard/v1", "blob/v1", "shell-integration/v1", "search.source/v1", "timer/v1"]
 listens = ["clipboard"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "短语和书签", en = "Snippets" }, height = 420 },

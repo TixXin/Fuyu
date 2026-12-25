@@ -6,17 +6,17 @@ use fuyu_contracts_clipboard::snippets::{
 };
 use fuyu_plugin::api::{BoxFuture, Caller};
 use fuyu_plugin::{Failure, Handle};
-use fuyu_system_base::blob::{Blob, Id as BlobId, Read as BlobRead};
+use fuyu_system_base::blob::{Blob, Id as BlobId, each_piece};
 use fuyu_system_data::db::Db;
 use fuyu_system_data::fs::Fs;
 use fuyu_system_input::clipboard::{Clipboard, Content, Data, Kind, Read, Write};
 
 use crate::Act;
 use crate::book::{Book, Refused, Shared, lock};
-use crate::phrase::{CLIPBOARD, expand};
+use crate::phrase::{expand, uses};
 use crate::store;
 
-pub const MAX_FILLED: u64 = 4 << 20;
+pub const MAX_FILLED: u64 = 2 << 20;
 
 #[derive(Clone)]
 pub struct Services {
@@ -30,23 +30,30 @@ fn too_long() -> Failure {
     Failure::new("too-long", "the filled text would be too long")
 }
 
+fn said(failure: Failure) -> Failure {
+    if failure.is(Failure::TOO_LARGE) { too_long() } else { failure }
+}
+
+async fn borrowed(blob: &dyn Blob, id: u64) -> Result<Vec<u8>, Failure> {
+    if blob.size(Caller::default(), BlobId { id }).await? > MAX_FILLED {
+        return Err(too_long());
+    }
+    let mut bytes = Vec::new();
+    each_piece(blob, id, |piece| bytes.extend_from_slice(piece)).await?;
+    Ok(bytes)
+}
+
 async fn current_text(services: &Services) -> Result<String, Failure> {
     let request = Read { kinds: vec![Kind::Text], ..Read::default() };
-    let Ok(current) = services.clipboard.read(Caller::default(), request).await else {
-        return Ok(String::new());
+    let current = match services.clipboard.read(Caller::default(), request).await {
+        Ok(current) => current,
+        Err(failure) if failure.is(Failure::TOO_LARGE) => return Err(too_long()),
+        Err(_) => return Ok(String::new()),
     };
     match current.content.text {
         Some(Data::Inline(text)) => Ok(text),
         Some(Data::Blob(id)) => {
-            let size = services.blob.size(Caller::default(), BlobId { id }).await;
-            let bytes = match size {
-                Ok(size) if size <= MAX_FILLED => {
-                    let request = BlobRead { id, offset: 0, length: None };
-                    services.blob.read(Caller::default(), request).await.map(|bytes| bytes.0)
-                }
-                Ok(_) => Err(too_long()),
-                Err(failure) => Err(failure),
-            };
+            let bytes = borrowed(services.blob.as_ref(), id).await;
             let _ = services.blob.release(Caller::default(), BlobId { id }).await;
             Ok(String::from_utf8(bytes?).unwrap_or_default())
         }
@@ -57,7 +64,7 @@ async fn current_text(services: &Services) -> Result<String, Failure> {
 pub async fn filled(book: Shared, services: Services, id: String, local_ms: i64) -> Result<String, Failure> {
     let text = lock(&book).phrases.iter().find(|phrase| phrase.id == id).map(|phrase| phrase.text.clone());
     let text = text.ok_or_else(|| Failure::new(Failure::NOT_FOUND, "no such text"))?;
-    let times = text.matches(CLIPBOARD).count() as u64;
+    let times = uses(&text) as u64;
     let clipboard = if times > 0 { current_text(&services).await? } else { String::new() };
     if (clipboard.len() as u64).saturating_mul(times) > MAX_FILLED {
         return Err(too_long());
@@ -68,7 +75,7 @@ pub async fn filled(book: Shared, services: Services, id: String, local_ms: i64)
 pub async fn copy(book: Shared, services: Services, id: String, local_ms: i64) -> Result<(), Failure> {
     let text = filled(book, services.clone(), id, local_ms).await?;
     let request = Write { content: Content::text(text), unrecorded: true };
-    services.clipboard.write(Caller::default(), request).await
+    services.clipboard.write(Caller::default(), request).await.map_err(said)
 }
 
 pub struct Server {
@@ -106,7 +113,10 @@ impl Server {
         self.read(|_| ())?;
         let made = make(&mut lock(&self.book)).map_err(refusal)?;
         self.handle.post(Act::Touched);
-        store::flush(Arc::clone(&self.book), Arc::clone(&self.services.db)).await?;
+        if let Err(failure) = store::flush(Arc::clone(&self.book), Arc::clone(&self.services.db)).await {
+            self.handle.post(Act::Flushed(Err(failure.clone())));
+            return Err(failure);
+        }
         Ok(made)
     }
 }

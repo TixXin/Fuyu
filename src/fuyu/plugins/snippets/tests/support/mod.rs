@@ -1,12 +1,15 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use fuyu_contracts_search::source::{FakeSources, SearchSourceV1};
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::view::Action;
-use fuyu_plugin::{Point, Surface, api::UserAct};
+use fuyu_plugin::{Failure, Point, Surface, api::UserAct};
+use fuyu_plugin::api::{BoxFuture, Caller, Out};
 use fuyu_system_base::blob::{BlobV1, FakeBlob};
-use fuyu_system_data::db::{DbV1, FakeDb, Page, Statement, Value};
+use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
+use fuyu_system_data::db::{Changes, Close, Db, DbV1, Execute, FakeDb, Open, Opened, Page, Query, Statement, Transaction, Value};
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
 use fuyu_system_input::clipboard::{Change, ClipboardV1, Content, Data, FakeClipboard, Kind};
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
@@ -26,7 +29,59 @@ pub struct World {
     pub legacy: Arc<FakeLegacy>,
     pub shell: Arc<FakeShellIntegration>,
     pub search: Arc<FakeSources>,
+    pub timer: Arc<FakeTimer>,
+    pub broken: Arc<Broken>,
     pub seq: u64,
+}
+
+#[derive(Default)]
+pub struct Broken {
+    pub reads: AtomicBool,
+    pub writes: AtomicBool,
+}
+
+struct Flaky {
+    db: Arc<FakeDb>,
+    broken: Arc<Broken>,
+}
+
+fn failed<'a, T: Send + 'a>() -> BoxFuture<'a, Result<T, Failure>> {
+    Box::pin(async { Err(Failure::new("internal", "the disk is not there")) })
+}
+
+impl Db for Flaky {
+    fn open(&self, caller: Caller, request: Open) -> BoxFuture<'_, Result<Opened, Failure>> {
+        self.db.open(caller, request)
+    }
+
+    fn execute(&self, caller: Caller, request: Execute) -> BoxFuture<'_, Result<Changes, Failure>> {
+        self.db.execute(caller, request)
+    }
+
+    fn transaction(&self, caller: Caller, request: Transaction) -> BoxFuture<'_, Result<Vec<Changes>, Failure>> {
+        let writes = request.statements.iter().any(|one| !one.sql.starts_with("CREATE"));
+        if writes && self.broken.writes.load(Ordering::SeqCst) {
+            return failed();
+        }
+        self.db.transaction(caller, request)
+    }
+
+    fn close(&self, caller: Caller, request: Close) -> BoxFuture<'_, Result<(), Failure>> {
+        self.db.close(caller, request)
+    }
+
+    fn query(&self, caller: Caller, request: Query, out: Out<Page>) -> BoxFuture<'_, Result<(), Failure>> {
+        if self.broken.reads.load(Ordering::SeqCst) {
+            return failed();
+        }
+        self.db.query(caller, request, out)
+    }
+}
+
+pub fn ring(fake: &mut Fake<Snippets>) {
+    let now = i64::try_from(fake.now()).unwrap();
+    let due = Due { id: "save".to_owned(), seq: 1, due_ms: now, fired_ms: now, missed: false };
+    fake.emit(TimerV1::due(), &due);
 }
 
 pub fn page(columns: &[&str], rows: Vec<Vec<String>>) -> Page {
@@ -49,7 +104,8 @@ impl World {
             .serve::<ClipboardV1>(self.clipboard.clone())
             .serve::<BlobV1>(self.blob.clone())
             .serve::<FsV1>(self.fs.clone())
-            .serve::<DbV1>(self.db.clone())
+            .serve::<DbV1>(Arc::new(Flaky { db: self.db.clone(), broken: self.broken.clone() }))
+            .serve::<TimerV1>(self.timer.clone())
             .serve::<LegacyV1>(self.legacy.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
             .serve::<SearchSourceV1>(self.search.clone())

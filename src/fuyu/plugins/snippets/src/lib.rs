@@ -17,6 +17,7 @@ use fuyu_plugin::api::Closed;
 use fuyu_plugin::view::{Node, Row};
 use fuyu_plugin::{Cx, Env, Failure, Plugin, Surface, Texts};
 use fuyu_system_base::blob::BlobV1;
+use fuyu_system_base::timer::{Due, TimerV1};
 use fuyu_system_data::db::DbV1;
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_input::clipboard::{Change, ClipboardV1, Watch};
@@ -62,6 +63,8 @@ pub enum Act {
     Carried(Result<Vec<String>, Failure>),
     #[serde(skip)]
     Flushed(Result<(), Failure>),
+    #[serde(skip)]
+    Due(Due),
     #[serde(skip)]
     Touched,
     #[serde(skip)]
@@ -120,6 +123,8 @@ pub struct Snippets {
     book: Shared,
     #[serde(skip)]
     screen: Screen,
+    #[serde(skip)]
+    failures: u32,
 }
 
 impl Plugin for Snippets {
@@ -139,6 +144,7 @@ impl Plugin for Snippets {
         self.tick(cx);
         let server = serve::Server { book: Arc::clone(&self.book), services: self.services(cx), handle: cx.handle() };
         cx.provide::<SnippetsV1>(Arc::new(server));
+        cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(SearchSourceV1::wanted(), (), |()| Act::Wanted);
         cx.watch(SearchSourceV1::run(), (), |run| Act::Run(Box::new(run)));
         let after = (self.seen > 0).then_some(self.seen);

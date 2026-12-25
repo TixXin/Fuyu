@@ -6,6 +6,7 @@ use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::{Banner, Button, button};
 use fuyu_plugin::{Cx, Failure};
 use fuyu_system_base::blob::{BlobV1, Id as BlobId};
+use fuyu_system_base::timer::{After, TimerV1, retry_after};
 use fuyu_system_base::{Bytes, Content};
 use fuyu_system_data::fs::{Fs, FsV1, KnownDirs, Put, Stat, State};
 use fuyu_system_input::clipboard::{Change, Data};
@@ -17,6 +18,7 @@ use crate::book::{Key, Refused, lock};
 use crate::{Act, Draft, Notice, Snippets, TAB_LINKS, TAB_PHRASES, find, link, old, store};
 
 pub const BANNER: &str = "link";
+const SAVE_TIMER: &str = "save";
 const BANNER_MS: u64 = 6_000;
 const ANSWER_MS: u64 = 2_000;
 const FRESH_MS: i64 = 30_000;
@@ -71,8 +73,16 @@ impl Snippets {
             Act::Flushed(Err(failure)) => {
                 eprintln!("the snippets were not saved: {}", failure.code);
                 self.screen.notice = Some(Notice::Plain("notice.notWritten"));
+                self.retry_later(cx);
+            }
+            Act::Due(due) => {
+                if due.id == SAVE_TIMER {
+                    let work = store::flush(Arc::clone(&self.book), self.services(cx).db);
+                    cx.run(work, Act::Flushed);
+                }
             }
             Act::Flushed(Ok(())) => {
+                self.failures = 0;
                 if self.screen.notice == Some(Notice::Plain("notice.notWritten")) {
                     self.screen.notice = None;
                 }
@@ -92,6 +102,13 @@ impl Snippets {
             }
             other => self.pressed(other, cx),
         }
+    }
+
+    fn retry_later(&mut self, cx: &mut Cx<Act>) {
+        self.failures = self.failures.saturating_add(1);
+        let after = After { id: SAVE_TIMER.to_owned(), millis: retry_after(self.failures), notice: None };
+        let timer = cx.service::<TimerV1>();
+        cx.send(async move { timer.after(Caller::default(), after).await });
     }
 
     fn pressed(&mut self, act: Act, cx: &mut Cx<Act>) {

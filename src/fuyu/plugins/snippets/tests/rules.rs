@@ -73,6 +73,7 @@ fn variables_are_filled_in() {
     assert_eq!(expand("{date} {time} {weekday} [{clipboard}] {{date}}", AT, "x"), "2026-11-09 14:05 周一 [x] {date}");
     assert_eq!(expand("{datetime}", AT, ""), "2026-11-09 14:05");
     assert_eq!(expand("{clipboard}", AT, "{date}"), "{date}");
+    assert_eq!(expand("{{ {clipboard} }}", AT, "a\u{0}b\u{1}{{"), "{ a\u{0}b\u{1}{{ }");
     assert_eq!(expand("no vars", AT, ""), "no vars");
     assert_eq!(expand("{date} {weekday}", 0, ""), "1970-01-01 周四");
 }

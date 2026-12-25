@@ -3,6 +3,7 @@ use fuyu_contracts_search::source::{Run, SearchSourceV1};
 use fuyu_plugin::api::{Contract, Inbound, raw};
 use fuyu_plugin::fake::{Fake, assert_texts};
 use fuyu_plugin::Plugin;
+use std::sync::atomic::Ordering;
 use fuyu_system_input::clipboard::{Change, ClipboardV1, Content, Data, Kind};
 use serde_json::json;
 use snippets::{Act, LINK_LIST, PHRASE_LIST, Snippets};
@@ -305,4 +306,69 @@ fn a_deletion_is_forgotten_after_ninety_days() {
     fake.pass(91 * 24 * 60 * 60 * 1000);
     fake.click(&main_page(), "删除「b」");
     assert_eq!(stones(&world), 1);
+}
+
+fn long_clipboard(world: &World, text: String) {
+    let id = world.blob.put("test-plugin", text.into_bytes());
+    world.clipboard.copy(Content { text: Some(Data::Blob(id)), ..Content::default() }, false);
+}
+
+fn use_text(text: &str, clipboard: String) -> (World, Fake<Snippets>) {
+    let world = World::new();
+    long_clipboard(&world, clipboard);
+    let mut fake = world.start();
+    add_phrase(&mut fake, 1, "a", text);
+    let id = ids(&mut fake, PHRASE_LIST).remove(0);
+    fake.tap(&main_page(), &id);
+    (world, fake)
+}
+
+#[test]
+fn a_two_megabyte_clipboard_is_filled_in_whole() {
+    let big = "字".repeat((2 << 20) / 3);
+    let (world, mut fake) = use_text("{clipboard}", big.clone());
+    assert!(copied(&world) == Some(big));
+    assert!(shown(&mut fake).contains("已复制"));
+}
+
+#[test]
+fn a_clipboard_too_large_to_fill_is_said_and_nothing_is_copied() {
+    for big in ["a".repeat(3 << 20), "a".repeat(8 << 20), "\n".repeat(2 << 20)] {
+        let (world, mut fake) = use_text("{clipboard}", big);
+        assert!(copied(&world).is_none());
+        assert!(shown(&mut fake).contains("太长了"));
+    }
+}
+
+#[test]
+fn a_text_that_only_names_the_variable_does_not_read_the_clipboard() {
+    let (world, _) = use_text("{{clipboard}}", "a".repeat(8 << 20));
+    assert_eq!(copied(&world).as_deref(), Some("{clipboard}"));
+}
+
+#[test]
+fn nothing_is_written_when_what_is_kept_cannot_be_read() {
+    let world = World::new();
+    world.broken.reads.store(true, Ordering::SeqCst);
+    let mut fake = world.start();
+    assert!(shown(&mut fake).contains("短语和书签没能读出来"));
+    call(&mut fake, "save", json!({ "title": "a", "text": "1" }));
+    call(&mut fake, "bookmark", json!({ "url": "https://a.com", "title": "" }));
+    assert!(world.kept().is_empty());
+}
+
+#[test]
+fn what_could_not_be_saved_is_tried_again() {
+    let world = World::new();
+    let mut fake = world.start();
+    world.broken.writes.store(true, Ordering::SeqCst);
+    add_phrase(&mut fake, 1, "a", "1");
+    assert!(shown(&mut fake).contains("稍后会再试"));
+    assert!(world.kept().is_empty());
+    ring(&mut fake);
+    assert!(world.kept().is_empty());
+    world.broken.writes.store(false, Ordering::SeqCst);
+    ring(&mut fake);
+    assert!(world.kept().keys().any(|key| key.starts_with("p:")));
+    assert!(!shown(&mut fake).contains("稍后会再试"));
 }

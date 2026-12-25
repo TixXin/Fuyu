@@ -61,6 +61,14 @@ pub fn clock(local_ms: i64) -> (i64, i64) {
     (minutes / 60, minutes % 60)
 }
 
+fn hidden(text: &str) -> String {
+    text.replace("{{", "\u{0}").replace("}}", "\u{1}")
+}
+
+pub fn uses(text: &str) -> usize {
+    hidden(text).matches(CLIPBOARD).count()
+}
+
 pub fn expand(text: &str, local_ms: i64, clipboard: &str) -> String {
     let (year, month, day) = date(local_ms);
     let (hour, minute) = clock(local_ms);
@@ -68,13 +76,11 @@ pub fn expand(text: &str, local_ms: i64, clipboard: &str) -> String {
     let now = format!("{hour:02}:{minute:02}");
     let weekday = (local_ms.div_euclid(DAY_MS) + 3).rem_euclid(7);
     let weekday = WEEKDAYS[usize::try_from(weekday).unwrap_or_default()];
-    text.replace("{{", "\u{0}")
-        .replace("}}", "\u{1}")
+    let filled = hidden(text)
         .replace("{datetime}", &format!("{today} {now}"))
         .replace("{date}", &today)
         .replace("{time}", &now)
-        .replace("{weekday}", weekday)
-        .replace(CLIPBOARD, clipboard)
-        .replace('\u{0}', "{")
-        .replace('\u{1}', "}")
+        .replace("{weekday}", weekday);
+    let parts = filled.split(CLIPBOARD).map(|part| part.replace('\u{0}', "{").replace('\u{1}', "}"));
+    parts.collect::<Vec<_>>().join(clipboard)
 }
