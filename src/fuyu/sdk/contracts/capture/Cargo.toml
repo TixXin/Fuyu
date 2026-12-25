@@ -11,5 +11,9 @@ fuyu-api.workspace = true
 fuyu-system-capture.workspace = true
 serde.workspace = true
 
+[dev-dependencies]
+fuyu-plugin.workspace = true
+serde_json.workspace = true
+
 [lints]
 workspace = true

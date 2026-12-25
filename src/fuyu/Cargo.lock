@@ -268,8 +268,10 @@ name = "fuyu-contracts-capture"
 version = "0.1.0"
 dependencies = [
  "fuyu-api",
+ "fuyu-plugin",
  "fuyu-system-capture",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
