@@ -20,10 +20,20 @@ const WILL_SLEEP: u32 = 0xE000_0280;
 const HAS_POWERED_ON: u32 = 0xE000_0300;
 const ASSERTION_ON: u32 = 255;
 const ON_BATTERY: &CStr = c"Battery Power";
+const POWER_SOURCE_NOTIFY: &CStr = c"com.apple.system.powersources.source";
 
 type CFTypeRef = *const c_void;
-type SourceCallback = unsafe extern "C" fn(*mut c_void);
 type InterestCallback = unsafe extern "C" fn(*mut c_void, u32, u32, *mut c_void);
+type MachPortCallback = unsafe extern "C" fn(CFTypeRef, *mut c_void, isize, *mut c_void);
+
+#[repr(C)]
+struct MachPortContext {
+    version: isize,
+    info: *mut c_void,
+    retain: Option<unsafe extern "C" fn(*const c_void) -> *const c_void>,
+    release: Option<unsafe extern "C" fn(*const c_void)>,
+    copy_description: Option<unsafe extern "C" fn(*const c_void) -> CFTypeRef>,
+}
 
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
@@ -43,9 +53,23 @@ unsafe extern "C" {
     fn CFRunLoopGetCurrent() -> CFTypeRef;
     fn CFRunLoopAddSource(run_loop: CFTypeRef, source: CFTypeRef, mode: CFTypeRef);
     fn CFRunLoopRemoveSource(run_loop: CFTypeRef, source: CFTypeRef, mode: CFTypeRef);
+    fn CFRunLoopSourceInvalidate(source: CFTypeRef);
     fn CFRunLoopRun();
     fn CFRunLoopStop(run_loop: CFTypeRef);
     fn CFRunLoopWakeUp(run_loop: CFTypeRef);
+    fn CFMachPortCreateWithPort(
+        allocator: CFTypeRef,
+        port: u32,
+        callout: MachPortCallback,
+        context: *mut MachPortContext,
+        should_free_info: *mut u8,
+    ) -> CFTypeRef;
+    fn CFMachPortCreateRunLoopSource(
+        allocator: CFTypeRef,
+        port: CFTypeRef,
+        order: isize,
+    ) -> CFTypeRef;
+    fn CFMachPortInvalidate(port: CFTypeRef);
 }
 
 #[link(name = "CoreGraphics", kind = "framework")]
@@ -68,10 +92,6 @@ unsafe extern "C" {
     fn IOServiceClose(connection: u32) -> i32;
     fn IOPSCopyPowerSourcesInfo() -> CFTypeRef;
     fn IOPSGetProvidingPowerSourceType(snapshot: CFTypeRef) -> CFTypeRef;
-    fn IOPSCreateLimitedPowerNotification(
-        callback: SourceCallback,
-        context: *mut c_void,
-    ) -> CFTypeRef;
     fn IOPMAssertionCreateWithName(
         kind: CFTypeRef,
         level: u32,
@@ -79,6 +99,16 @@ unsafe extern "C" {
         assertion: *mut u32,
     ) -> i32;
     fn IOPMAssertionRelease(assertion: u32) -> i32;
+}
+
+unsafe extern "C" {
+    fn notify_register_mach_port(
+        name: *const c_char,
+        port: *mut u32,
+        flags: i32,
+        token: *mut i32,
+    ) -> u32;
+    fn notify_cancel(token: i32) -> u32;
 }
 
 struct Text(CFTypeRef);
@@ -195,9 +225,79 @@ unsafe extern "C" fn power_changed(
     }
 }
 
-unsafe extern "C" fn source_changed(context: *mut c_void) {
+unsafe extern "C" fn source_changed(
+    _: CFTypeRef,
+    _: *mut c_void,
+    _: isize,
+    context: *mut c_void,
+) {
     if let Some(listener) = unsafe { (context as *const Listener).as_ref() } {
         (listener.report)(Change::Source);
+    }
+}
+
+struct SourceWatch {
+    token: i32,
+    port: CFTypeRef,
+    source: CFTypeRef,
+}
+
+impl SourceWatch {
+    fn start(name: &CStr, listener: *mut c_void, run_loop: CFTypeRef) -> Option<Self> {
+        let mut mach_port = 0u32;
+        let mut token = 0i32;
+        let status =
+            unsafe { notify_register_mach_port(name.as_ptr(), &mut mach_port, 0, &mut token) };
+        if status != 0 || mach_port == 0 {
+            return None;
+        }
+        let mut context = MachPortContext {
+            version: 0,
+            info: listener,
+            retain: None,
+            release: None,
+            copy_description: None,
+        };
+        let mut should_free = 0u8;
+        let port = unsafe {
+            CFMachPortCreateWithPort(
+                std::ptr::null(),
+                mach_port,
+                source_changed,
+                &mut context,
+                &mut should_free,
+            )
+        };
+        if port.is_null() {
+            unsafe { notify_cancel(token) };
+            return None;
+        }
+        let source = unsafe { CFMachPortCreateRunLoopSource(std::ptr::null(), port, 0) };
+        if source.is_null() {
+            unsafe {
+                CFMachPortInvalidate(port);
+                CFRelease(port);
+                notify_cancel(token);
+            }
+            return None;
+        }
+        unsafe { CFRunLoopAddSource(run_loop, source, kCFRunLoopCommonModes) };
+        Some(Self {
+            token,
+            port,
+            source,
+        })
+    }
+
+    fn stop(self, run_loop: CFTypeRef) {
+        unsafe {
+            CFRunLoopRemoveSource(run_loop, self.source, kCFRunLoopCommonModes);
+            CFRunLoopSourceInvalidate(self.source);
+            CFRelease(self.source);
+            CFMachPortInvalidate(self.port);
+            CFRelease(self.port);
+            notify_cancel(self.token);
+        }
     }
 }
 
@@ -213,7 +313,12 @@ impl Drop for RunLoop {
     }
 }
 
-fn serve(report: Arc<Report>, stop: Arc<AtomicBool>, started: &mpsc::Sender<Option<RunLoop>>) {
+fn serve(
+    notify_name: &CStr,
+    report: Arc<Report>,
+    stop: Arc<AtomicBool>,
+    started: &mpsc::Sender<Option<RunLoop>>,
+) {
     let listener = Box::into_raw(Box::new(Listener {
         connection: 0,
         report,
@@ -242,18 +347,14 @@ fn serve(report: Arc<Report>, stop: Arc<AtomicBool>, started: &mpsc::Sender<Opti
             if !power_source.is_null() {
                 CFRunLoopAddSource(run_loop, power_source, kCFRunLoopCommonModes);
             }
-            let charger = IOPSCreateLimitedPowerNotification(source_changed, listener.cast());
-            if !charger.is_null() {
-                CFRunLoopAddSource(run_loop, charger, kCFRunLoopCommonModes);
-            }
+            let charger = SourceWatch::start(notify_name, listener.cast(), run_loop);
             let retained = RunLoop(CFRetain(run_loop));
             let _ = started.send(Some(retained));
             if !stop.load(Ordering::SeqCst) {
                 CFRunLoopRun();
             }
-            if !charger.is_null() {
-                CFRunLoopRemoveSource(run_loop, charger, kCFRunLoopCommonModes);
-                CFRelease(charger);
+            if let Some(charger) = charger {
+                charger.stop(run_loop);
             }
             if !power_source.is_null() {
                 CFRunLoopRemoveSource(run_loop, power_source, kCFRunLoopCommonModes);
@@ -264,6 +365,53 @@ fn serve(report: Arc<Report>, stop: Arc<AtomicBool>, started: &mpsc::Sender<Opti
         }
     }
     drop(unsafe { Box::from_raw(listener) });
+}
+
+fn watch_with_notify(
+    poller: &Poller,
+    notify_name: CString,
+    report: Report,
+) -> Result<Subscription> {
+    let report = Arc::new(report);
+    let stop = Arc::new(AtomicBool::new(false));
+    let (started, ready) = mpsc::channel();
+    let (theirs, theirs_stop) = (Arc::clone(&report), Arc::clone(&stop));
+    let thread = thread::Builder::new()
+        .name("fuyu-sleep-watch".into())
+        .spawn(move || serve(&notify_name, theirs, theirs_stop, &started))
+        .map_err(|error| Error::failed(error.to_string()))?;
+    let Some(run_loop) = ready.recv().ok().flatten() else {
+        let _ = thread.join();
+        return Err(Error::failed("cannot listen for sleep and wake"));
+    };
+    let mut locked = session_locked();
+    let locks = poller.add(LOCK_POLL, move || {
+        let now = session_locked();
+        if std::mem::replace(&mut locked, now) != now {
+            report(if now { Change::Lock } else { Change::Unlock });
+        }
+        Some(LOCK_POLL)
+    });
+    Ok(Subscription::new(move || {
+        drop(locks);
+        stop.store(true, Ordering::SeqCst);
+        if thread.thread().id() == thread::current().id() {
+            unsafe {
+                CFRunLoopStop(run_loop.0);
+                CFRunLoopWakeUp(run_loop.0);
+            }
+            return;
+        }
+        while !thread.is_finished() {
+            unsafe {
+                CFRunLoopStop(run_loop.0);
+                CFRunLoopWakeUp(run_loop.0);
+            }
+            thread::sleep(Duration::from_millis(1));
+        }
+        let _ = thread.join();
+        drop(run_loop);
+    }))
 }
 
 pub struct System {
@@ -280,47 +428,7 @@ impl Session for System {
     }
 
     fn watch(&self, report: Report) -> Result<Subscription> {
-        let report = Arc::new(report);
-        let stop = Arc::new(AtomicBool::new(false));
-        let (started, ready) = mpsc::channel();
-        let (theirs, theirs_stop) = (Arc::clone(&report), Arc::clone(&stop));
-        let thread = thread::Builder::new()
-            .name("fuyu-sleep-watch".into())
-            .spawn(move || serve(theirs, theirs_stop, &started))
-            .map_err(|error| Error::failed(error.to_string()))?;
-        let run_loop = ready
-            .recv()
-            .ok()
-            .flatten()
-            .ok_or_else(|| Error::failed("cannot listen for sleep and wake"))?;
-        let mut locked = session_locked();
-        let locks = self.poller.add(LOCK_POLL, move || {
-            let now = session_locked();
-            if std::mem::replace(&mut locked, now) != now {
-                report(if now { Change::Lock } else { Change::Unlock });
-            }
-            Some(LOCK_POLL)
-        });
-        Ok(Subscription::new(move || {
-            drop(locks);
-            stop.store(true, Ordering::SeqCst);
-            if thread.thread().id() == thread::current().id() {
-                unsafe {
-                    CFRunLoopStop(run_loop.0);
-                    CFRunLoopWakeUp(run_loop.0);
-                }
-                return;
-            }
-            while !thread.is_finished() {
-                unsafe {
-                    CFRunLoopStop(run_loop.0);
-                    CFRunLoopWakeUp(run_loop.0);
-                }
-                thread::sleep(Duration::from_millis(1));
-            }
-            let _ = thread.join();
-            drop(run_loop);
-        }))
+        watch_with_notify(&self.poller, POWER_SOURCE_NOTIFY.to_owned(), report)
     }
 }
 
@@ -344,6 +452,98 @@ mod tests {
             panic!("expected invalid");
         };
         assert_eq!(error.code, app_system_base::Code::Invalid);
+    }
+
+    fn receive_port_count() -> usize {
+        const RECEIVE: u32 = 1 << 17;
+        unsafe extern "C" {
+            static mach_task_self_: u32;
+            fn mach_port_names(
+                task: u32,
+                names: *mut *mut u32,
+                names_count: *mut u32,
+                types: *mut *mut u32,
+                types_count: *mut u32,
+            ) -> i32;
+            fn vm_deallocate(task: u32, address: usize, size: usize) -> i32;
+        }
+        let mut names = std::ptr::null_mut();
+        let mut names_count = 0u32;
+        let mut types = std::ptr::null_mut();
+        let mut types_count = 0u32;
+        let status = unsafe {
+            mach_port_names(
+                mach_task_self_,
+                &mut names,
+                &mut names_count,
+                &mut types,
+                &mut types_count,
+            )
+        };
+        assert_eq!(status, 0);
+        let received = unsafe {
+            std::slice::from_raw_parts(types, types_count as usize)
+                .iter()
+                .filter(|&&flags| flags & RECEIVE != 0)
+                .count()
+        };
+        unsafe {
+            vm_deallocate(
+                mach_task_self_,
+                names as usize,
+                names_count as usize * size_of::<u32>(),
+            );
+            vm_deallocate(
+                mach_task_self_,
+                types as usize,
+                types_count as usize * size_of::<u32>(),
+            );
+        }
+        received
+    }
+
+    #[test]
+    fn watching_and_stopping_repeatedly_does_not_leak_mach_ports() {
+        let poller = Poller::default();
+        let system = System { poller };
+        drop(system.watch(Box::new(|_| {})).unwrap());
+        let before = receive_port_count();
+        for _ in 0..30 {
+            drop(system.watch(Box::new(|_| {})).unwrap());
+        }
+        let after = receive_port_count();
+        assert!(
+            after.saturating_sub(before) < 15,
+            "receive mach ports grew from {before} to {after}"
+        );
+    }
+
+    #[test]
+    fn power_source_notification_wakes_run_loop_and_reports_source_change() {
+        unsafe extern "C" {
+            fn notify_post(name: *const c_char) -> u32;
+        }
+        let key = CString::new(format!(
+            "com.tixxin.fuyu.test.power.{}",
+            std::process::id()
+        ))
+        .unwrap();
+        let (give, take) = mpsc::channel();
+        let poller = Poller::default();
+        let watch = watch_with_notify(
+            &poller,
+            key.clone(),
+            Box::new(move |change| {
+                let _ = give.send(change);
+            }),
+        )
+        .unwrap();
+        assert_eq!(unsafe { notify_post(key.as_ptr()) }, 0);
+        assert_eq!(
+            take.recv_timeout(Duration::from_secs(3)),
+            Ok(Change::Source)
+        );
+        drop(watch);
     }
 
     #[test]
