@@ -27,7 +27,7 @@ fn line(item: &Item, env: &Env) -> Row {
 fn stack(items: &[Item], env: &Env) -> Row {
     let there = items.iter().filter(|item| item.state == State::Present).map(|item| item.path.clone());
     let words = env.tf("widget.count", &[("n", &items.len())]);
-    row_item(ALL, words).lead(icon("folder-input")).files(there).on(Act::Page)
+    row_item(ALL, words).files(there).on(Act::Page)
 }
 
 pub fn fits(items: usize, tall: u32) -> usize {
