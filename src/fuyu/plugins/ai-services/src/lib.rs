@@ -20,6 +20,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use fuyu_contracts_ai::ai::AiV1;
+use fuyu_contracts_ai::codes;
 use fuyu_contracts_ai::engines::{Job, TranslatorEnginesV1, Wanted};
 use fuyu_contracts_ai::translator::TranslatorV1;
 use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as Installed};
@@ -309,16 +310,24 @@ impl AiServices {
         let model = self.choices.model(&provider).to_owned();
         match row.as_str() {
             "provider" => self.choices.choose(&text),
+            "address" if redact::holds_secret(text.trim()) => {
+                let said = cx.t("service.addressRefused").to_owned();
+                self.note(&provider, said, true);
+            }
+            "address" if filled && !text.contains("://") => {
+                let said = cx.t(codes::URL_FULL).to_owned();
+                self.note(&provider, said, true);
+            }
             "address" => {
                 self.choices.custom_base_url = text.trim().to_owned();
                 self.choices.sync_profile();
             }
-            "key" => {
+            "key" if filled => {
                 let secrets = cx.service::<SecretsV1>();
                 let (address, name) = (self.choices.custom_base_url.clone(), provider.clone());
                 cx.run(async move { keys::save(&*secrets, &name, &text, &address).await }, move |result| Act::Kept(provider, result));
             }
-            "forget" => {
+            "key" | "forget" => {
                 let secrets = cx.service::<SecretsV1>();
                 let name = provider.clone();
                 cx.run(async move { keys::remove(&*secrets, &name).await }, move |result| Act::Forgot(provider, result));

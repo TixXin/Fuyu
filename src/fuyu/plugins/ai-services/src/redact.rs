@@ -77,6 +77,10 @@ fn without(said: &str, secret: &str) -> String {
     shown
 }
 
+pub fn holds_secret(address: &str) -> bool {
+    address.contains(['@', '?', '#']) || hide(address, None) != address
+}
+
 fn clip(text: &str) -> String {
     match text.char_indices().nth(MAX_REASON) {
         Some((end, _)) => format!("{}…", text[..end].trim_end()),

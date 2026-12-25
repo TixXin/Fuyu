@@ -123,7 +123,7 @@ fn a_saved_key_shows_only_that_it_is_saved() {
     page.fill("forget", Value::Null);
     assert_eq!(page.status("note").as_deref(), Some("密钥已删除"));
     assert!(matches!(page.field("key").unwrap().control, Control::Secret { kept: false, .. }));
-    for bad in ["", "  ", "两个字", "has space"] {
+    for bad in ["两个字", "has space"] {
         page.fill("key", bad);
         assert_eq!(page.status("note").as_deref(), Some("请输入有效的 API 密钥。"), "{bad}");
     }

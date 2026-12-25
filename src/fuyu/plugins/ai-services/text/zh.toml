@@ -15,6 +15,7 @@ hint = "密钥只保存在这台电脑的 Windows 凭据管理器里，每个服
 hintMac = "密钥只保存在这台电脑的钥匙串里，每个服务分开保存"
 provider = "服务商"
 address = "接口地址"
+addressRefused = "地址里带了账号、密钥或问号后面的参数，没有保存；密钥请填在密钥那一栏"
 addressHelp = "OpenAI 兼容接口的地址，例如 https://example.com/v1；这台电脑上的服务可以用 http://localhost"
 from = "来源"
 by = "由插件 {plugin} 提供，只管翻译"

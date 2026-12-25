@@ -1,6 +1,7 @@
 mod common;
 
 use ai_services::choices::Choices;
+use ai_services::trouble::Trouble;
 use ai_services::{AiServices, PAGE};
 use common::{FAKE_KEY, PLUGIN, World, custom, key_of, line, using};
 use fuyu_contracts_ai::ai::{Ask, Message};
@@ -8,6 +9,7 @@ use fuyu_contracts_ai::translator::Translate;
 use fuyu_plugin::api::{Caller, Inbound, Point, Surface, UserAct};
 use fuyu_plugin::view::Action;
 use fuyu_system_machine::secrets::{Get, Secrets};
+use fuyu_system_net::net::SecretHeader;
 use serde_json::{Value, json};
 
 fn page() -> Surface {
@@ -193,4 +195,38 @@ fn an_answer_that_comes_never_reads_the_key() {
     world.send(Inbound::Done { id: call.id, body: names });
     assert_eq!(world.result(id), Some(Ok(Value::Null)));
     assert!(world.waiting.is_empty());
+}
+
+#[test]
+fn a_reply_about_a_key_that_is_gone_is_not_repeated() {
+    let world = World::new(using("openai", "gpt"));
+    let sent = SecretHeader { name: "authorization".to_owned(), secret: "openai".to_owned(), host: "api.openai.com:443".to_owned(), prefix: "Bearer ".to_owned() };
+    let trouble = Trouble { raw: format!("no such key {FAKE_KEY}"), ..Trouble::new("translation.key") };
+    let mut future = std::pin::pin!(ai_services::keys::clean(world.secrets.as_ref(), Some(&sent), trouble));
+    let std::task::Poll::Ready(cleaned) = std::future::Future::poll(future.as_mut(), &mut std::task::Context::from_waker(std::task::Waker::noop())) else { panic!("the fake answers at once") };
+    assert_eq!((cleaned.said.as_str(), cleaned.raw.as_str()), ("", ""));
+}
+
+#[test]
+fn an_address_holding_a_login_or_a_key_is_not_written_down() {
+    let mut world = World::new(using("custom", "m"));
+    world.send(Inbound::Visible { surface: page(), visible: true });
+    fill(&mut world, "address", json!("https://one.example.com/v1"));
+    for typed in ["https://me:pw-FAKE@two.example.com/v1", "https://two.example.com/v1?key=pw-FAKE", FAKE_KEY] {
+        fill(&mut world, "address", json!(typed));
+    }
+    world.send(Inbound::Stop { id: 9 });
+    let written = format!("{:?}{:?}", world.result(9), world.seen);
+    assert!(written.contains("one.example.com"), "{written}");
+    assert!(!written.contains("pw-FAKE") && !written.contains(FAKE_KEY), "{written}");
+}
+
+#[test]
+fn emptying_the_key_field_forgets_the_key() {
+    let mut world = World::new(using("openai", "gpt"));
+    world.send(Inbound::Visible { surface: page(), visible: true });
+    fill(&mut world, "key", json!(FAKE_KEY));
+    assert_eq!(kept(&world, "openai").as_deref(), Some(FAKE_KEY));
+    fill(&mut world, "key", json!(""));
+    assert_eq!(kept(&world, "openai"), None);
 }

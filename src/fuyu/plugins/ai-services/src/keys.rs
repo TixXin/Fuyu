@@ -130,7 +130,7 @@ pub async fn clean(secrets: &dyn Secrets, sent: Option<&SecretHeader>, trouble: 
     }
     let Some(sent) = sent else { return trouble.told(None) };
     match read(secrets, &sent.secret).await {
-        Ok(key) => trouble.told(key.as_deref()),
-        Err(_) => trouble.untold(),
+        Ok(Some(key)) => trouble.told(Some(&key)),
+        Ok(None) | Err(_) => trouble.untold(),
     }
 }

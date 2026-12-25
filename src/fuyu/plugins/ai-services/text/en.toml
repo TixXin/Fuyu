@@ -15,6 +15,7 @@ hint = "Keys are stored only in Windows Credential Manager on this computer, one
 hintMac = "Keys are stored only in this Mac's keychain, one per service"
 provider = "Provider"
 address = "Base URL"
+addressRefused = "Not saved: the address holds a sign-in, a key or a query. Put the key in the key field"
 addressHelp = "Address of an OpenAI-compatible API, such as https://example.com/v1; services on this computer may use http://localhost"
 from = "Source"
 by = "Added by the plugin {plugin}; translation only"
