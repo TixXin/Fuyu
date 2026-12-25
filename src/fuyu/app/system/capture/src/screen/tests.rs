@@ -5,9 +5,11 @@ use std::{
 
 use app_system_base::{
     Code,
+    contract::Caller,
     flow::{Heard, begin},
+    oneshot,
 };
-use fuyu_system_capture::screen::Rect;
+use fuyu_system_capture::screen::{Rect, Screen as _};
 use serde_json::{Value, json};
 
 use super::*;
@@ -18,6 +20,7 @@ struct State {
     level: Option<f32>,
     changed: Option<Changed>,
     readers: usize,
+    asked_from: Option<thread::ThreadId>,
 }
 
 #[derive(Default, Clone)]
@@ -35,7 +38,9 @@ impl Fake {
 
 impl Monitors for Fake {
     fn displays(&self) -> Result<Vec<Display>> {
-        Ok(self.state().displays.clone())
+        let mut state = self.state();
+        state.asked_from = Some(thread::current().id());
+        Ok(state.displays.clone())
     }
 
     fn open_reader(&self) -> Reader {
@@ -173,6 +178,17 @@ fn display_changes_are_sent_once() {
     fake.state().changed = Some(changed);
     drop(flow);
     assert!(fake.state().changed.is_none());
+}
+
+#[test]
+fn a_plugin_asking_for_the_displays_is_not_held_up_by_reading_them() {
+    let fake = Fake::default();
+    fake.state().displays = vec![display(1920)];
+    let service = ScreenService(Arc::new(screens(&fake)));
+    let answer = oneshot::wait(service.displays(Caller::default(), ()));
+    assert_eq!(answer.map(|all| all.displays), Ok(vec![display(1920)]));
+    let asked_from = fake.state().asked_from;
+    assert!(asked_from.is_some_and(|thread| thread != thread::current().id()));
 }
 
 #[cfg(windows)]

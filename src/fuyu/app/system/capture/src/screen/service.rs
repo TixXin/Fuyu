@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use app_system_base::contract::{BoxFuture, Caller, Failure};
-use app_system_base::reply::{in_background, owner, reply};
+use app_system_base::reply::{in_background, owner};
 use fuyu_system_capture::screen::{
     Brightness, Capture, Captured, Color, Displays, Point, ReadTargets, Screen as Contract,
     SetBrightness, Targets,
@@ -13,7 +13,8 @@ pub struct ScreenService(pub Arc<Screens>);
 
 impl Contract for ScreenService {
     fn displays(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Displays, Failure>> {
-        reply(self.0.displays())
+        let screens = Arc::clone(&self.0);
+        in_background(move || screens.displays())
     }
 
     fn brightness(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Brightness, Failure>> {
