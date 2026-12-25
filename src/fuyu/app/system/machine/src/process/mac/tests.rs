@@ -1,0 +1,159 @@
+use std::{
+    io::{BufRead, BufReader},
+    thread,
+    time::{Duration, Instant},
+};
+
+use super::*;
+
+const WATCHDOG_HELPER: &str = "FUYU_MAC_WATCHDOG_HELPER";
+
+#[test]
+fn what_a_shell_prints_is_read_between_the_marks() {
+    let printed = format!("hello\n{MARK}PATH=/a:/b\0X=1=2\0{MARK}bye");
+    let env = between_marks(&printed).unwrap();
+    assert_eq!(env["PATH"], "/a:/b");
+    assert_eq!(env["X"], "1=2");
+    assert_eq!(between_marks("nothing"), None);
+}
+
+#[test]
+fn a_process_block_holds_the_arguments_and_then_the_environment() {
+    let mut block = 2i32.to_ne_bytes().to_vec();
+    block.extend_from_slice(b"/bin/a b\0\0\0a b\0--x\0PATH=/bin\0\0junk=1\0");
+    let (args, env) = split_arguments(&block).unwrap();
+    assert_eq!(args, ["a b", "--x"]);
+    assert_eq!(env.len(), 1);
+    assert_eq!(env["PATH"], "/bin");
+}
+
+#[test]
+fn programs_of_the_system_are_known_as_well_as_our_own() {
+    let launchd = details(1).unwrap();
+    assert_eq!((launchd.parent, launchd.name.as_str()), (0, "launchd"));
+    assert!(launchd.args.is_empty() && launchd.env.is_empty() && launchd.tty.is_none());
+    assert!(entries().unwrap().iter().any(|one| one.pid == 1));
+    let own = std::process::id() as c_int;
+    let (usual, other) = (about(std::process::id()).unwrap(), about_any(own).unwrap());
+    assert_eq!(started(&usual), started(&other));
+    assert_eq!((usual.pbi_ppid, usual.pbi_uid, usual.e_tdev), (other.pbi_ppid, other.pbi_uid, other.e_tdev));
+    assert_eq!((usual.pbi_status, usual.pbi_comm), (other.pbi_status, other.pbi_comm));
+    assert!(about(999_999).is_none());
+}
+
+#[test]
+fn exit_status_decoding_handles_codes_signals_and_missing_flag() {
+    assert_eq!(exit_code(libc::NOTE_EXIT, 7 << 8), None);
+    assert_eq!(
+        exit_code(libc::NOTE_EXIT | libc::NOTE_EXITSTATUS, 7 << 8),
+        Some(7)
+    );
+    assert_eq!(
+        exit_code(libc::NOTE_EXIT | libc::NOTE_EXITSTATUS, 0),
+        Some(0)
+    );
+    assert_eq!(
+        exit_code(libc::NOTE_EXIT | libc::NOTE_EXITSTATUS, libc::SIGKILL as _),
+        None
+    );
+}
+
+#[test]
+fn search_appends_login_and_usual_folders_without_duplicates() {
+    let login = "/opt/homebrew/bin:/custom/bin".to_owned();
+    let combined = search(None, Some(&login));
+    let dirs: Vec<_> = std::env::split_paths(&combined.path).collect();
+    assert!(dirs.iter().any(|d| d == Path::new("/opt/homebrew/bin")));
+    assert!(dirs.iter().any(|d| d == Path::new("/usr/local/bin")));
+    assert!(dirs.iter().any(|d| d == Path::new("/custom/bin")));
+    let explicit = search(Some("/only/here"), Some(&login));
+    assert_eq!(explicit.path, OsStr::new("/only/here"));
+}
+
+#[test]
+fn alive_detects_a_zombie_exit_with_its_code() {
+    let mut child = Command::new("/bin/sh")
+        .args(["-c", "sleep 0.1; exit 9"])
+        .spawn()
+        .unwrap();
+    let pid = child.id();
+    let alive = Alive::open(Watch { pid, started: None })
+        .unwrap()
+        .expect("alive");
+    let start = Instant::now();
+    let code = loop {
+        if let Some(code) = alive.ended() {
+            break code;
+        }
+        assert!(start.elapsed() < Duration::from_secs(5), "never saw exit");
+        thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(code, Some(9));
+    assert!(
+        Alive::open(Watch { pid, started: None })
+            .unwrap()
+            .is_none()
+    );
+    let _ = child.wait();
+}
+
+#[test]
+#[ignore = "started as a helper by parent_death_ends_child_and_grandchild"]
+fn watchdog_helper() {
+    if std::env::var_os(WATCHDOG_HELPER).is_none() {
+        return;
+    }
+    let mut command = Command::new("/bin/sh");
+    command
+        .args(["-c", "sleep 60 & echo $!; wait"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    prepare(&mut command);
+    let mut child = command.spawn().unwrap();
+    let _tree = Tree::adopt(&child).unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    println!("{} {}", child.id(), line.trim());
+    let _ = child.wait();
+}
+
+#[test]
+fn parent_death_ends_child_and_grandchild() {
+    let mut parent = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "process::system::tests::watchdog_helper",
+            "--exact",
+            "--ignored",
+            "--nocapture",
+        ])
+        .env(WATCHDOG_HELPER, "1")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut reader = BufReader::new(parent.stdout.take().unwrap());
+    let (child_pid, grandchild_pid) = loop {
+        let mut line = String::new();
+        assert!(reader.read_line(&mut line).unwrap() > 0);
+        let mut parts = line.split_whitespace();
+        if let (Some(a), Some(b), None) = (parts.next(), parts.next(), parts.next())
+            && let (Ok(a), Ok(b)) = (a.parse::<u32>(), b.parse::<u32>())
+        {
+            break (a, b);
+        }
+    };
+    unsafe { libc::kill(parent.id() as c_int, libc::SIGKILL) };
+    let _ = parent.wait();
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(5) {
+        let child_gone = !poll_alive(child_pid, None);
+        let grand_gone = !poll_alive(grandchild_pid, None);
+        if child_gone && grand_gone {
+            return;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    panic!("child {child_pid} or grandchild {grandchild_pid} survived parent death");
+}
