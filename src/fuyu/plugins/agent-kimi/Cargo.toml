@@ -1,0 +1,48 @@
+[package]
+name = "agent-kimi"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-agents.workspace = true
+fuyu-libs-agents.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-relay.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+fuyu-system-base.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/agent-kimi"
+title = { zh = "Kimi Code", en = "Kimi Code" }
+summary = { zh = "在岛上看 Kimi Code 的会话，做完、出错、等你时提醒", en = "See Kimi Code sessions on the island, with notices when one is done, fails or waits for you" }
+icon = "assets/icon.svg"
+categories = ["ai"]
+keywords = ["kimi", "kimi code", "moonshot", "agent", "会话"]
+uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1", "agents/v1", "terminals/v1", "windows/v1"]
+hooks = ["kimiCode"]
+
+points = [
+  { kind = "island.page/v2", id = "sessions", title = { zh = "Kimi Code", en = "Kimi Code" } },
+  { kind = "island.collapsed/v2", id = "status", title = { zh = "Kimi Code 状态", en = "Kimi Code status" } },
+  { kind = "island.banner/v2", id = "notice", title = { zh = "完成提醒", en = "Done notices" } },
+  { kind = "island.banner/v2", id = "jump", title = { zh = "跳转结果", en = "Jump results" } },
+]
+
+settings = [
+  { key = "doneNotice", kind = "toggle", title = { zh = "做完时提醒", en = "Notify when a turn ends" }, default = true },
+  { key = "waitingNotice", kind = "toggle", title = { zh = "等你时提醒", en = "Notify when it waits for you" }, default = true },
+  { key = "configDir", kind = "folder", title = { zh = "Kimi Code 配置文件夹", en = "Kimi Code configuration folder" }, help = { zh = "空着用 KIMI_CODE_HOME 或 ~/.kimi-code", en = "Empty uses KIMI_CODE_HOME or ~/.kimi-code" }, default = "", sync = "local" },
+]
