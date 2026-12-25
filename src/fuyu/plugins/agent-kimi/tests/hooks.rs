@@ -154,8 +154,8 @@ fn outside_windows_the_hook_is_the_line_the_relay_gives() {
 #[test]
 fn a_file_that_is_not_utf8_is_left_alone() {
     let (relay, fs) = fakes(None);
-    fs.put(CONFIG, vec![0xff, 0xfe, 0x00]);
+    fs.put(CONFIG, b"default_model = \"k\xff\"\n".to_vec());
     let mut world = World::on(relay, fs, None);
     assert!(world.shows("读不懂") && !world.shows("安装钩子"));
-    assert_eq!(world.fs.file(CONFIG).expect("config"), [0xff, 0xfe, 0x00]);
+    assert_eq!(world.fs.file(CONFIG).expect("config"), b"default_model = \"k\xff\"\n");
 }
