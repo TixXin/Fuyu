@@ -75,7 +75,7 @@ function checkOut(commit) {
   const fresh = join(targets, "export");
   rmSync(fresh, { recursive: true, force: true });
   mkdirSync(fresh, { recursive: true });
-  git("archive", "--format=tar", "-o", join(fresh, "export.tar"), commit, "src/fuyu", "rust-toolchain.toml");
+  git("archive", "--format=tar", "-o", join(fresh, "export.tar"), commit, "src/fuyu", "vendor/wasmi_core", "rust-toolchain.toml");
   run("tar", ["-xf", "export.tar"], { cwd: fresh });
   rmSync(join(fresh, "export.tar"));
   const wanted = new Set(filesUnder(fresh));

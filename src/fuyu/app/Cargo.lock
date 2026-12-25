@@ -7206,8 +7206,6 @@ dependencies = [
 [[package]]
 name = "wasmi_core"
 version = "2.0.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "330754f7444461731da70bfb6f675be079745f1489effa33050907dda71a0a4e"
 dependencies = [
  "libm",
 ]

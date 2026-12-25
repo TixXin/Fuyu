@@ -143,6 +143,7 @@ objc2-vision = { version = "0.3", default-features = false, features = ["std"] }
 
 [patch.crates-io]
 gpui = { git = "https://github.com/zed-industries/gpui", rev = "b2d677057d67ae3c649e94a4115e660d85068bf9" }
+wasmi_core = { path = "../../../vendor/wasmi_core" }
 
 [profile.dev.package.wasmi]
 opt-level = 3

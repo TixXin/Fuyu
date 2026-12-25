@@ -175,6 +175,25 @@ async fn every_way_to_go_wrong_ends_only_the_one_plugin() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn memory_grows_page_by_page_up_to_the_limit_and_keeps_what_it_held() {
+    let bench = Bench::new();
+    let most = 8 * 16;
+    let mut full = bench.run("@t/full", &plugins::pages(most)).await;
+    assert_eq!(full.ask("[]").await, answer("[1]"));
+    let mut over = bench.run("@t/over", &plugins::pages(most + 1)).await;
+    over.copy.turn(1, b"[]".to_vec());
+    assert_eq!(fault(&over.next().await), Some(Fault::Memory));
+}
+
+#[test]
+fn the_patched_memory_growth_is_the_one_in_use() {
+    let lock = include_str!("../../Cargo.lock").replace("\r\n", "\n");
+    let held: Vec<&str> = lock.split("[[package]]").filter(|one| one.contains("name = \"wasmi_core\"\n")).collect();
+    assert_eq!(held.len(), 1);
+    assert!(!held[0].contains("source ="), "see vendor/README.md: {}", held[0]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn many_small_answers_come_in_pieces() {
     let bench = Bench::new();
     let mut many = bench.run("@t/many", plugins::MANY_LARGE).await;

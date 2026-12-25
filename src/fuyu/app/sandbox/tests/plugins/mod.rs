@@ -213,3 +213,24 @@ pub const LARGE_TABLE: &str = r#"(module
   (table 200000 funcref)
   (func (export "fuyu_buffer") (param i32) (result i32) (i32.const 1024))
   (func (export "fuyu_turn") (param i32) (result i64) (i64.const 0)))"#;
+
+pub fn pages(most: u32) -> String {
+    format!(
+        r#"(module
+  (memory (export "memory") 2)
+  (data (i32.const 16) "[1]")
+  (func (export "fuyu_buffer") (param i32) (result i32) (i32.const 1024))
+  (func (export "fuyu_turn") (param $length i32) (result i64) (local $at i32)
+    (loop $more
+      (local.set $at (i32.mul (memory.size) (i32.const 65536)))
+      (drop (memory.grow (i32.const 1)))
+      (if (i32.load (local.get $at)) (then unreachable))
+      (i32.store (local.get $at) (local.get $at))
+      (br_if $more (i32.lt_u (memory.size) (i32.const {most}))))
+    (loop $back
+      (if (i32.ne (i32.load (local.get $at)) (local.get $at)) (then unreachable))
+      (local.set $at (i32.sub (local.get $at) (i32.const 65536)))
+      (br_if $back (i32.ge_u (local.get $at) (i32.const 131072))))
+    (i64.or (i64.shl (i64.const 16) (i64.const 32)) (i64.const 3))))"#
+    )
+}

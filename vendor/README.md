@@ -43,3 +43,23 @@
 ### 升级
 
 从 npm 下载新版本的包（`npm pack <包>@<版本>`），核对 integrity，整个目录替换掉，再把上面的本地改动重新打一遍，更新这张表。升级前后都跑 `pnpm test`：`packages/plugin-base/test/` 里的保证清单就是用来发现 Cordis 的行为变化的。
+
+## wasmi_core
+
+纯 Rust 新版跑插件用的 wasmi 的一个底层包（`src/fuyu/app/sandbox`），拷的是 crates.io 上发布的 2.0.6，只为改「插件的内存怎么涨」。`src/fuyu/app/Cargo.toml` 的 `[patch.crates-io]` 指到这里，其余 wasmi 的包照常从 crates.io 来。
+
+- 上游：[wasmi-labs/wasmi](https://github.com/wasmi-labs/wasmi) 的 `crates/core`，提交 `73043945031ca07ab283bcad9d0d45c0c01cb4c7`，crates.io 的校验值 `330754f7444461731da70bfb6f675be079745f1489effa33050907dda71a0a4e`。
+- 许可证：MIT 或 Apache-2.0，两份原文从上游这个提交取来（crates.io 的包里没带）。
+- 没拷 `Cargo.lock`、`Cargo.toml.orig` 和两个 `.cargo` 开头的记录文件，用不上。
+
+### wasmi_core 的本地改动
+
+| 文件 | 改了什么 | 为什么 |
+|---|---|---|
+| `wasmi_core/src/memory/buffer.rs` | `ByteBuffer::grow_vec` 里要内存的那一行：原来是 `vec.try_reserve(additional)`，现在是装不下时才要，要 `additional + new_size / 8` | 原来每次不够就翻一倍，插件最多有一半内存占着不用；一点不多要，又会每涨 64 KB 就把整块搬一遍，1 MB 涨到 32 MB 要 1.5 秒。多要 1/8 是 0.05 秒，空占最多 1/8 左右（[数字](../docs/investigations/rust-rewrite/m0-06.md)）。插件能用多少内存由 `app-sandbox` 限，和这里无关 |
+
+### 升级 wasmi 时
+
+1. `src/fuyu/app/Cargo.toml` 里 `wasmi` 写死版本；改它时，从 crates.io 取同版本的 `wasmi_core`，整个目录替换掉，把上面那一行重新改一遍，更新提交号和校验值。
+2. 上游的 `grow_vec` 如果不再翻倍，就删掉这个目录和 `[patch.crates-io]` 里那一行。
+3. 版本对不上时 cargo 只警告「patch 没用上」，不报错。`app-sandbox` 的测试 `the_patched_memory_growth_is_the_one_in_use` 会拦住。
