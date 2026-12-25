@@ -57,7 +57,15 @@ fn shape(agent: &str) -> Shape {
         "qwen" => ("qwen", &ASKED),
         _ => ("qoder", &ASKED),
     };
-    Shape { agent, channels: &["status", "approval"], hooks, nested: true, flat: false, limit: "timeout", versioned: false }
+    Shape {
+        agent,
+        channels: &["status", "approval"],
+        hooks,
+        nested: true,
+        flat: false,
+        limit: "timeout",
+        versioned: false,
+    }
 }
 
 fn targets(path: &str) -> impl Iterator<Item = (&str, &str)> {
@@ -135,54 +143,38 @@ impl Harness for Qoder {
         records::read(fs, chat)
     }
 
-    fn check(
+    async fn check(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, program: String) -> Found {
+        let mut found = Vec::new();
+        for (shape, file) in here(&*fs, &path).await {
+            found.push(shape.check(fs.clone(), relay.clone(), file, program.clone()).await);
+        }
+        overall(&found)
+    }
+
+    async fn install(
         fs: Arc<dyn Fs>,
         relay: Arc<dyn Relay>,
         path: String,
         program: String,
-    ) -> impl Future<Output = Found> + Movable + 'static {
-        async move {
-            let mut found = Vec::new();
-            for (shape, file) in here(&*fs, &path).await {
-                found.push(shape.check(fs.clone(), relay.clone(), file, program.clone()).await);
+    ) -> Result<Vec<String>, String> {
+        let mut taken = Vec::new();
+        let mut failed = None;
+        for (shape, file) in here(&*fs, &path).await {
+            match shape.install(fs.clone(), relay.clone(), file, program.clone()).await {
+                Ok(out) => taken.extend(out),
+                Err(trouble) => failed = Some(trouble),
             }
-            overall(&found)
         }
+        failed.map_or(Ok(taken), Err)
     }
 
-    fn install(
-        fs: Arc<dyn Fs>,
-        relay: Arc<dyn Relay>,
-        path: String,
-        program: String,
-    ) -> impl Future<Output = Result<Vec<String>, String>> + Movable + 'static {
-        async move {
-            let mut taken = Vec::new();
-            let mut failed = None;
-            for (shape, file) in here(&*fs, &path).await {
-                match shape.install(fs.clone(), relay.clone(), file, program.clone()).await {
-                    Ok(out) => taken.extend(out),
-                    Err(trouble) => failed = Some(trouble),
-                }
-            }
-            failed.map_or(Ok(taken), Err)
+    async fn uninstall(fs: Arc<dyn Fs>, path: String, program: String, _kept: Vec<String>) -> Result<(), String> {
+        let mut done = Ok(());
+        for (agent, folder) in targets(&path) {
+            let one = shape(agent).uninstall(fs.clone(), file(folder), program.clone()).await;
+            done = done.and(one);
         }
-    }
-
-    fn uninstall(
-        fs: Arc<dyn Fs>,
-        path: String,
-        program: String,
-        _kept: Vec<String>,
-    ) -> impl Future<Output = Result<(), String>> + Movable + 'static {
-        async move {
-            let mut done = Ok(());
-            for (agent, folder) in targets(&path) {
-                let one = shape(agent).uninstall(fs.clone(), file(folder), program.clone()).await;
-                done = done.and(one);
-            }
-            done
-        }
+        done
     }
 }
 
