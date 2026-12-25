@@ -23,5 +23,5 @@
 - [ ] 点一行在浏览器里打开（`shell-integration/v1`）——插件侧有测试（`tapping_an_issue_or_pull_request_opens_it_via_shell_integration`），真机看过再勾
 - [ ] 定时刷新（`timer/v1`）；省电模式放慢归主程序——插件侧有测试（`timer_registers_updates_cancels_and_refreshes_on_due`），真机看过再勾
 - [ ] 新 issue 提醒走消息能力（现在用横幅顶着，岛关着时不会改发系统通知）
-- [ ] 旧设置搬过来
+- [ ] 旧设置搬过来（仓库列表和改过的设置只搬一次）——插件侧有测试（`the_old_repositories_and_changed_settings_come_over_once`），发布版真机看过再勾
 - [ ] 窄窗口下不溢出，只靠键盘能把整个插件用完

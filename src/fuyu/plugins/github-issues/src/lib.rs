@@ -1,15 +1,18 @@
 mod fetch;
 pub mod model;
+pub mod old;
 mod page;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use fuyu_contracts_island::{IslandV1, Settings as IslandSettings};
-use fuyu_plugin::api::{Caller, Edit};
+use fuyu_plugin::api::{Caller, Edit, Failure};
 use fuyu_plugin::view::{Banner, IconSource, Level, Trail};
 use fuyu_plugin::{Closed, Cx, Env, Node, Plugin, Point, Row, Surface, Texts};
 use fuyu_system_base::timer::{Cancel, Due, Every, TimerV1};
+use fuyu_system_data::fs::FsV1;
 use fuyu_system_integration::shell::{Open, ShellIntegrationV1};
+use fuyu_system_legacy::LegacyV1;
 use fuyu_system_net::net::NetV1;
 use serde::{Deserialize, Serialize};
 
@@ -37,6 +40,7 @@ pub struct Group {
 pub struct Issues {
     repos: Vec<String>,
     sample: bool,
+    imported: bool,
     #[serde(skip)]
     groups: BTreeMap<String, Group>,
     #[serde(skip)]
@@ -78,6 +82,7 @@ impl Default for Issues {
         Self {
             repos: vec![SAMPLE_REPO.to_owned()],
             sample: true,
+            imported: false,
             groups: BTreeMap::new(),
             queue: VecDeque::new(),
             fetching: false,
@@ -116,6 +121,10 @@ pub enum Act {
     Fetched(Box<Answer>),
     #[serde(skip)]
     Found(Result<String, Problem>),
+    #[serde(skip)]
+    Imported(Result<old::Old, Failure>),
+    #[serde(skip)]
+    Carried(Result<(), Failure>),
 }
 
 fn query_key(env: &Env) -> String {
@@ -144,6 +153,10 @@ impl Plugin for Issues {
             cx.hide_trail(BAR);
         }
         self.refresh(cx);
+        if !self.imported {
+            let work = old::fetch(cx.service::<LegacyV1>(), cx.service::<FsV1>());
+            cx.run(work, Act::Imported);
+        }
     }
 
     fn visible(&mut self, surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
@@ -229,6 +242,12 @@ impl Plugin for Issues {
             }
             Act::Fetched(answer) => self.fetched(*answer, cx),
             Act::Found(found) => self.found(found, cx),
+            Act::Imported(Ok(old)) if !self.imported => self.take_old(old, cx),
+            Act::Carried(Ok(())) => self.imported = true,
+            Act::Imported(Ok(_)) => {}
+            Act::Imported(Err(failure)) | Act::Carried(Err(failure)) => {
+                eprintln!("the old GitHub Issues settings were not brought over: {}", failure.code);
+            }
         }
     }
 }
@@ -236,6 +255,29 @@ impl Plugin for Issues {
 impl Issues {
     fn group(&self, repo: &str) -> Option<&Group> {
         self.groups.get(repo)
+    }
+
+    fn take_old(&mut self, old: old::Old, cx: &mut Cx<Act>) {
+        let untouched = self.sample && self.repos == [SAMPLE_REPO];
+        if let Some((repos, sample)) = old.list.filter(|_| untouched) {
+            self.repos = repos;
+            self.sample = sample;
+            self.groups.clear();
+            self.arm(cx);
+            self.show_bar(cx);
+            if self.fetching {
+                self.again = true;
+            } else {
+                self.refresh(cx);
+            }
+        }
+        if old.settings.is_empty() {
+            self.imported = true;
+            return;
+        }
+        let legacy = cx.service::<LegacyV1>();
+        let carried = async move { legacy.adopt_settings(Caller::default(), old.settings).await.map(drop) };
+        cx.run(carried, Act::Carried);
     }
 
     fn loading(&self) -> bool {

@@ -7,7 +7,9 @@ use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::{BadgeKind, Button, SendWhen};
 use fuyu_plugin::{Closed, Node, Plugin, Point, Row, Surface, parse_texts};
 use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
+use fuyu_system_data::fs::{FakeFs, FsV1};
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_net::net::{Chunk, FakeNet, NetV1, Validators};
 use github_issues::{ADD, BAR, FILTER, Issues, LIST, NOTICE};
 use serde_json::{Value, json};
@@ -175,7 +177,7 @@ fn adding_a_repository_replaces_the_sample_and_uses_github_spelling() {
     assert_eq!(world.urls()[1], "https://api.github.com/repos/acme/tool");
     assert!(world.urls()[2].contains("/repos/Acme/Tool/issues?"));
     let saved: Value = fake.saved().unwrap().clone();
-    assert_eq!(saved, json!({"repos": ["Acme/Tool"], "sample": false}));
+    assert_eq!(saved, json!({"repos": ["Acme/Tool"], "sample": false, "imported": false}));
 
     let settings = Surface::new(Point::Settings, "repos");
     fake.submit(&settings, ADD, "acme/TOOL");
@@ -667,4 +669,42 @@ fn every_surface_passes_the_shared_screen_checks() {
         let mut empty = World::new().fake().locale(locale).start();
         empty.audit(&page());
     }
+}
+
+#[test]
+fn the_old_repositories_and_changed_settings_come_over_once() {
+    let world = World::new();
+    world.says(200, json!([]));
+    let fs = Arc::new(FakeFs::default());
+    fs.put(
+        "C:/old/plugins-v3/data/@fuyu/github-issues/config.json",
+        json!({
+            "repos": ["rust-lang/rust", "Rust-Lang/Rust", "not a repo"],
+            "perRepo": 20,
+            "sort": "updated",
+            "labels": " bug ,bug, help wanted",
+            "showComments": false,
+            "showAuthor": false,
+            "refreshMinutes": 45,
+        })
+        .to_string(),
+    );
+    let legacy = Arc::new(FakeLegacy::default());
+    legacy.set_home("C:/old");
+    let _fake = world.fake().serve::<FsV1>(fs).serve::<LegacyV1>(legacy.clone()).start();
+    assert!(
+        world.urls().iter().any(|url| url.contains("/repos/rust-lang/rust/")),
+        "{:?}",
+        world.urls()
+    );
+    assert_eq!(
+        legacy.carried(),
+        [
+            ("labels".to_owned(), json!("bug, help wanted")),
+            ("perRepo".to_owned(), json!(20)),
+            ("refreshMinutes".to_owned(), json!(60)),
+            ("showComments".to_owned(), json!(false)),
+        ]
+        .into()
+    );
 }
