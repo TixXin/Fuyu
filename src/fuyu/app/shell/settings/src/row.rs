@@ -116,12 +116,8 @@ fn held(ids: &[&'static str], now: &SharedString) -> Vec<Opt> {
     options
 }
 
-fn page_key(saved: &SharedString, usual: &str) -> SharedString {
-    if cfg!(target_os = "macos") {
-        in_effect(saved, usual).into()
-    } else {
-        saved.clone()
-    }
+fn page_key(saved: &str, usual: &str) -> SharedString {
+    in_effect(saved, usual).into()
 }
 
 impl Row {

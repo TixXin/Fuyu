@@ -338,7 +338,7 @@ fn the_keys_for_turning_pages_are_drawn_as_the_ones_that_turn_them(cx: &mut Test
     ];
     let named = named.map(|key| [format!("Ctrl+{key}"), format!("Control+Shift+{key}")]);
     let others = [NEXT, PREVIOUS, "Control+Tab", "Cmd+K", "Alt+Shift+Right", "F6"];
-    let cleared = mac.then_some(["", "Alt+Tab", "K"]).into_iter().flatten();
+    let cleared = ["", "Alt+Tab", "K"];
     let all = named.as_flattened().iter().map(String::as_str);
     for saved in all.chain(others).chain(cleared) {
         let settings = IslandSettings {
@@ -358,10 +358,9 @@ fn the_keys_for_turning_pages_are_drawn_as_the_ones_that_turn_them(cx: &mut Test
 
 #[gpui::test]
 fn a_cleared_page_key_shows_what_turns_the_page_now(cx: &mut TestAppContext) {
-    let mac = cfg!(target_os = "macos");
     let (told, shown, cx) = show_with(cx, facts(), Target::Page("keys"), 980.0);
     let form = shown.read_with(cx, |shown, _| shown.form.clone());
-    for (keys, on_mac) in [("Ctrl+PageDown", "Ctrl+PageDown"), ("", NEXT), ("Alt+Tab", NEXT)] {
+    for (keys, meant) in [("Ctrl+PageDown", "Ctrl+PageDown"), ("", NEXT), ("Alt+Tab", NEXT)] {
         let event = FormEvent::Change {
             key: key("next"),
             value: text(keys),
@@ -370,7 +369,7 @@ fn a_cleared_page_key_shows_what_turns_the_page_now(cx: &mut TestAppContext) {
         cx.run_until_parked();
         assert_eq!(lock(&told.island).next, keys);
         let drawn = form.read_with(cx, |form, _| form.value("island/next"));
-        assert_eq!(drawn, Some(text(if mac { on_mac } else { keys })));
+        assert_eq!(drawn, Some(text(meant)));
     }
 }
 
