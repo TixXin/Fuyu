@@ -11,7 +11,8 @@ pub const WIDGET: &str = "recent";
 pub const MORE: &str = "more";
 
 const LIST: &str = "recent-items";
-const ROW_TALL: u32 = 32;
+const ROW_TALL: u32 = 40;
+const ROOM_TO_COUNT: usize = 3;
 const THUMB: u32 = 20;
 
 fn line(item: &Item, env: &Env) -> Row {
@@ -36,9 +37,10 @@ pub fn widget(history: &History, tall: u32, env: &Env) -> Node {
     let book = lock(&history.book);
     let mut blocks: Vec<Node> = history.screen.notice.iter().map(|shown| notice(shown, env)).collect();
     let room = usize::try_from(tall / ROW_TALL).unwrap_or(1).saturating_sub(blocks.len()).max(1);
-    let fit = if book.items.len() <= room { book.items.len() } else { (room - 1).max(1) };
-    let more = book.items.len() - fit;
-    let last = (more > 0 && room > 1).then(|| {
+    let counted = book.items.len() > room && room >= ROOM_TO_COUNT;
+    let fit = book.items.len().min(room - usize::from(counted));
+    let last = counted.then(|| {
+        let more = book.items.len() - fit;
         let words = env.tf("widget.more", &[("n", &more)]);
         row_item(MORE, words).lead(icon("ellipsis")).on(Act::Page)
     });

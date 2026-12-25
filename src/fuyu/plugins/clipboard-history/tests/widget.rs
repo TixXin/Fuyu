@@ -34,7 +34,10 @@ fn a_tap_copies_and_the_last_row_opens_the_page() {
     for words in ["one", "two", "three", "four"] {
         world.text(&mut fake, words);
     }
-    let flat = |fake: &fuyu_plugin::fake::Fake<clipboard_history::History>| rows(&widget(fake.plugin(), 98, &Env::default()));
+    let flat = |fake: &fuyu_plugin::fake::Fake<clipboard_history::History>| rows(&widget(fake.plugin(), 120, &Env::default()));
+    let low = rows(&widget(fake.plugin(), 98, &Env::default()));
+    assert_eq!(names(&low), ["four", "three"], "a low one has no row to spare for the count");
+    assert_eq!(rows(&widget(fake.plugin(), 226, &Env::default())).len(), 4);
     let shown = flat(&fake);
     assert_eq!((names(&shown)[..2].to_vec(), shown[2].id.as_str()), (vec!["four".to_owned(), "three".to_owned()], MORE));
     fake.tap(&place, &shown[1].id);
