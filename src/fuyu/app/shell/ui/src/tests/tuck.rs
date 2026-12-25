@@ -189,3 +189,31 @@ fn it_goes_away_when_left_alone_unless_a_plugin_has_something_going_on(cx: &mut 
     bench.wait(5_500);
     assert_eq!(bench.face(), Face::Strip);
 }
+
+#[gpui::test]
+fn a_message_held_back_is_not_drawn_while_an_answered_card_folds(cx: &mut TestAppContext) {
+    let mut bench = bench_with(
+        cx,
+        tucking(TuckSettings {
+            shows_messages: false,
+            ..TuckSettings::default()
+        }),
+    );
+    hide(&mut bench);
+    let mut question = notice("a", "2");
+    question.banner.lane = Lane::NeedsYou;
+    bench.ask(|island, window, cx| {
+        island.notify_user(question, window, cx);
+        island.notify_user(notice("b", "1"), window, cx);
+    });
+    bench.wait(1_000);
+    assert!(bench.shows("go 2") && !bench.shows("go 1"));
+    bench.press("go 2");
+    assert!(bench.shows("go 2"), "the answered card itself folds");
+    for _ in 0..20 {
+        assert!(!bench.shows("go 1") && !bench.shows("没放下的项目"));
+        bench.wait(20);
+    }
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Strip);
+}

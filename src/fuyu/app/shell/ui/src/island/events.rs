@@ -687,7 +687,9 @@ impl Island {
         for one in told {
             let deed = match one {
                 Told::Shown(banner) => {
-                    self.leaving = None;
+                    if self.draws_a_card() {
+                        self.leaving = None;
+                    }
                     self.listing = false;
                     Deed::BannerShown {
                         plugin: banner.plugin,

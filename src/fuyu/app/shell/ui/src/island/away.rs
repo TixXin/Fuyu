@@ -253,4 +253,8 @@ impl Island {
             !self.is_tucked() || banner.stays() || self.settings.tuck.shows_messages
         })
     }
+
+    pub(super) fn draws_a_card(&self) -> bool {
+        self.is_open() || self.shows_card()
+    }
 }

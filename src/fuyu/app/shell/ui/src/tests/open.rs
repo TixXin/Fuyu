@@ -4,7 +4,7 @@ use app_shell_core::{
 };
 use gpui::{Pixels, Point, TestAppContext, point, px};
 
-use super::{AWAY, BAR, bench, bench_with, page, trail};
+use super::{AWAY, BAR, Bench, bench, bench_with, notice, page, trail};
 use crate::{Deed, Face, PageEntry};
 
 #[gpui::test]
@@ -175,6 +175,34 @@ fn hiding_the_window_counts_as_leaving(cx: &mut TestAppContext) {
     bench.move_to(point(px(505.0), px(12.0)));
     bench.wait(1_000);
     assert_eq!(bench.face(), Face::Panel);
+}
+
+#[gpui::test]
+fn an_island_hidden_while_open_or_with_a_card_is_at_rest_when_shown_again(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.ask(|island, window, cx| island.unfold(OpenedBy::Click, window, cx));
+    bench.wait(1_000);
+    assert!(bench.shows("inside a"));
+    let height = |bench: &mut Bench<'_>| bench.ask(|island, _, _| island.covers((500.0, 100.0)));
+    assert!(height(&mut bench));
+    bench.ask(|island, window, cx| {
+        island.show(false, window, cx);
+        island.fold(window, cx);
+        island.show(true, window, cx);
+    });
+    assert!(!height(&mut bench) && !bench.shows("inside a"));
+    assert_eq!(bench.face(), Face::Bar);
+
+    bench.ask(|island, window, cx| island.notify_user(notice("a", "1"), window, cx));
+    bench.wait(1_000);
+    assert!(bench.shows("go 1"));
+    bench.ask(|island, window, cx| {
+        island.show(false, window, cx);
+        island.dismiss("a", "1", window, cx);
+        island.show(true, window, cx);
+    });
+    assert!(!bench.shows("go 1"));
+    assert_eq!(bench.face(), Face::Bar);
 }
 
 #[gpui::test]
