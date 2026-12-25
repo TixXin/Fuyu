@@ -82,8 +82,12 @@ pub fn buttons(can: Can, playing: bool, env: &Env) -> [Button; 3] {
     ]
 }
 
-pub fn banner(now: &Now, env: &Env) -> Banner {
-    let icon = Some(IconSource::Name("music".to_owned()));
+pub fn icon(cover: Option<u64>) -> IconSource {
+    cover.map_or_else(|| IconSource::Name("music".to_owned()), |blob| IconSource::Asset(format!("blob:{blob}")))
+}
+
+pub fn banner(now: &Now, cover: Option<u64>, env: &Env) -> Banner {
+    let icon = Some(icon(cover.filter(|_| now.song.is_some())));
     let Some(song) = &now.song else {
         return Banner { title: env.t("page.empty").to_owned(), icon, ttl_ms: NOTHING_MS, ..Banner::default() };
     };

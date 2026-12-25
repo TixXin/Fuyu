@@ -42,11 +42,15 @@ impl Covers {
         self.held.as_ref().map(|(_, blob)| *blob)
     }
 
+    pub fn current(&self) -> Option<u64> {
+        self.held.as_ref().filter(|(key, _)| self.asked.as_ref() == Some(key)).map(|(_, blob)| *blob)
+    }
+
     pub fn held(&self) -> Option<(String, u64)> {
         self.held.clone()
     }
 
-    pub fn follow(&mut self, wanted: Option<(String, String)>, seen: bool, cx: &mut Cx<Act>) {
+    pub fn follow(&mut self, wanted: Option<(String, String)>, shown: bool, cx: &mut Cx<Act>) {
         let key = wanted.as_ref().map(|(_, key)| key.as_str());
         let (keep, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lent).into_iter().partition(|(of, _)| Some(of.as_str()) == key);
         self.lent = keep;
@@ -54,7 +58,7 @@ impl Covers {
             release(blob, DRAWN_MS, cx);
         }
         let fits = self.held.as_ref().is_some_and(|(of, _)| Some(of.as_str()) == key);
-        let asks = seen && !fits && wanted.is_some();
+        let asks = shown && !fits && wanted.is_some();
         if !fits && !asks {
             self.put(None, cx);
         }

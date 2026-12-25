@@ -1,6 +1,6 @@
 use fuyu_contracts_media::media::{MediaV1, Now, Place, Player, Song};
 use fuyu_plugin::api::Caller;
-use fuyu_plugin::view::{IconSource, Level, Trail};
+use fuyu_plugin::view::{Level, Trail};
 use fuyu_plugin::{Cx, Env, Failure, Surface};
 use fuyu_system_base::timer::{TimerV1, Wait};
 use fuyu_system_desktop::windows::WindowsV1;
@@ -195,8 +195,9 @@ impl Music {
             let version = source.artwork?;
             Some((source.id.clone(), format!("{}\u{1f}{version}\u{1f}{}", source.id, source.song())))
         });
-        let seen = cx.is_visible(&Surface::page(PAGE));
-        self.covers.follow(artwork.clone(), seen, cx);
+        let playing = self.now.player.as_ref().is_some_and(|player| player.playing) && self.now.song.is_some();
+        let shown = playing || cx.is_visible(&Surface::page(PAGE));
+        self.covers.follow(artwork.clone(), shown, cx);
         self.share(artwork, now_ms);
         self.show_trail(cx);
         self.tell(cx);
@@ -211,7 +212,7 @@ impl Music {
     fn show_trail(&mut self, cx: &mut Cx<Act>) {
         let playing = self.now.player.as_ref().is_some_and(|player| player.playing);
         let trail = self.now.song.as_ref().filter(|_| playing).map(|song| Trail {
-            icon: Some(IconSource::Name("music".to_owned())),
+            icon: Some(notice::icon(self.covers.current())),
             text: song.title.clone(),
             level: Level::Active,
             name: if song.artist.is_empty() {
@@ -258,7 +259,7 @@ impl Music {
         if self.watch.is_some() && !self.known {
             self.waiting = Some((command, cx.now_ms() + WAITING_MS));
         } else if self.now.player.is_none() {
-            cx.banner(crate::SONG, &notice::banner(&self.now, cx));
+            cx.banner(crate::SONG, &notice::banner(&self.now, None, cx));
         } else {
             self.press(command, cx);
         }

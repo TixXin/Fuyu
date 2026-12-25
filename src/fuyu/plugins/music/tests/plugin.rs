@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use common::{NOW, World, act, all, has, page, ring, session, sounding, title, untimed, waits, window};
 use fuyu_plugin::Plugin;
 use fuyu_plugin::api::Closed;
-use fuyu_plugin::fake::assert_texts;
-use fuyu_plugin::view::{Amount, Level, Node, Runs};
+use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::view::{Amount, IconSource, Level, Node, Runs};
 use fuyu_system_base::blob::{Blob, Id};
 use fuyu_system_desktop::windows::WindowsV1;
 use fuyu_system_sound::media_session::{Can, Done, Key, MediaSessionV1, Playback, Sessions, Timeline};
@@ -339,7 +339,9 @@ fn the_cover_is_drawn_and_the_old_one_is_let_go_later() {
         (made.artwork, made.artwork_version) = (true, version);
         made
     };
-    let mut fake = world.start(vec![with("雨伞", 1)]);
+    let mut paused = with("雨伞", 1);
+    paused.playback = Playback::Paused;
+    let mut fake = world.start(vec![paused]);
     assert!(!json_of(&fake.render(&page())).contains("blob:"), "nobody looks, nobody asks");
     fake.show(&page());
     assert!(json_of(&fake.render(&page())).contains(&format!("blob:{first}")));
@@ -353,6 +355,33 @@ fn the_cover_is_drawn_and_the_old_one_is_let_go_later() {
     assert!(!json_of(&fake.render(&page())).contains("blob:"));
     ring(&mut fake, 2_000);
     assert!(!held(&world, second));
+}
+
+#[test]
+fn the_cover_stands_on_the_closed_island_and_in_the_banner() {
+    let world = World::default();
+    let plain = || IconSource::Name("music".to_owned());
+    let icon = |fake: &Fake<Music>| fake.trail(PLAYING).unwrap().icon.unwrap();
+    let with = |title: &str, version: u32| {
+        let mut made = session(A, title, true);
+        (made.artwork, made.artwork_version) = (true, version);
+        made
+    };
+    let first = world.cover();
+    let mut fake = world.start(vec![with("雨伞", 1)]);
+    assert_eq!(icon(&fake), IconSource::Asset(format!("blob:{first}")), "the page need not be open");
+
+    world.media.set_artwork(None);
+    world.play(&mut fake, vec![with("灯塔", 1)]);
+    assert_eq!(icon(&fake), plain(), "never the cover of the song before");
+    let second = world.cover();
+    ring(&mut fake, 1_500);
+    assert_eq!(icon(&fake), IconSource::Asset(format!("blob:{second}")));
+    ring(&mut fake, 1_200);
+    assert_eq!(fake.banner(SONG).unwrap().icon, Some(IconSource::Asset(format!("blob:{second}"))));
+
+    world.play(&mut fake, vec![session(A, "纸飞机", true)]);
+    assert_eq!(icon(&fake), plain(), "a song without a cover");
 }
 
 #[test]

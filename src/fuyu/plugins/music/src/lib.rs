@@ -169,7 +169,7 @@ impl Plugin for Music {
             "play-pause" => self.ask(Command::PlayPause, cx),
             "next" => self.ask(Command::Next, cx),
             "previous" => self.ask(Command::Previous, cx),
-            "show" => cx.banner(SONG, &notice::banner(&self.now, cx)),
+            "show" => cx.banner(SONG, &notice::banner(&self.now, self.covers.current(), cx)),
             _ => {}
         }
         self.update(false, cx);
@@ -229,7 +229,7 @@ impl Plugin for Music {
             Act::Lent(key, blob) => self.covers.lent(key, blob, cx),
             Act::Announce(turn, in_front) => {
                 if !in_front && self.notice.is_due(turn, &self.now) {
-                    cx.banner(SONG, &notice::banner(&self.now, cx));
+                    cx.banner(SONG, &notice::banner(&self.now, self.covers.current(), cx));
                 }
             }
         }
