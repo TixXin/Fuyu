@@ -1,6 +1,6 @@
 use fuyu_libs_agents::Found;
 
-use super::{Commands, END, inspect, install};
+use super::{Commands, END, inspect, install, remove};
 
 fn commands() -> Commands {
     Commands { status: "fuyu relay status codex".into(), approval: "fuyu relay approval codex".into() }
@@ -36,4 +36,11 @@ fn a_comment_does_not_make_a_hook_of_the_user_ours_or_old() {
     let theirs = "[[hooks.Stop]]\n\n[[hooks.Stop.hooks]]\ntype = \"command\"\ncommand = \"say done\"\n# was fuyu-agent-status, or fuyu relay status codex\n";
     let installed = install(theirs, &commands()).unwrap();
     assert!(installed.taken.is_empty() && installed.content.contains("say done"), "{}", installed.content);
+}
+
+#[test]
+fn a_hook_of_the_user_that_only_mentions_ours_refuses_the_change() {
+    let theirs = "[[hooks.Stop]]\n\n[[hooks.Stop.hooks]]\ntype = \"command\"\ncommand = \"say done\"\nstatusMessage = \"fuyu relay status codex\"\n";
+    assert!(install(theirs, &commands()).is_err());
+    assert!(remove(theirs, &[]).is_err());
 }
