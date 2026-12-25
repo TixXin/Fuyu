@@ -1,6 +1,6 @@
 use windows::{
     Win32::{
-        Foundation::{HWND, RECT},
+        Foundation::{HWND, LPARAM, RECT, WPARAM},
         Graphics::{
             Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
             Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow},
@@ -21,6 +21,7 @@ use crate::{
 
 const LOOK_ABOVE: usize = 64;
 const AGAIN: usize = 3;
+const PATIENCE_MS: u32 = 200;
 const STILL: SET_WINDOW_POS_FLAGS = SET_WINDOW_POS_FLAGS(SWP_NOMOVE.0 | SWP_NOSIZE.0 | SWP_NOACTIVATE.0);
 
 pub(super) fn style(window: HWND) -> WINDOW_EX_STYLE {
@@ -127,16 +128,34 @@ pub(super) fn bring_forward(window: HWND) -> bool {
     if is_front(window) {
         return true;
     }
-    unsafe {
-        let own = GetCurrentThreadId();
-        let other = front().map_or(0, |front| GetWindowThreadProcessId(front, None));
-        let joined = other != 0 && other != own && AttachThreadInput(own, other, true).as_bool();
-        _ = SetForegroundWindow(window);
-        if joined {
-            _ = AttachThreadInput(own, other, false);
-        }
-    }
+    let joined = front().and_then(Joined::to);
+    _ = unsafe { SetForegroundWindow(window) };
+    drop(joined);
     is_front(window)
+}
+
+struct Joined {
+    own: u32,
+    other: u32,
+}
+
+impl Joined {
+    fn to(front: HWND) -> Option<Self> {
+        let (own, other) = unsafe { (GetCurrentThreadId(), GetWindowThreadProcessId(front, None)) };
+        let joins = other != 0 && other != own && answers(front) && unsafe { AttachThreadInput(own, other, true) }.as_bool();
+        joins.then_some(Self { own, other })
+    }
+}
+
+impl Drop for Joined {
+    fn drop(&mut self) {
+        _ = unsafe { AttachThreadInput(self.own, self.other, false) };
+    }
+}
+
+fn answers(window: HWND) -> bool {
+    let how = SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT;
+    unsafe { SendMessageTimeoutW(window, WM_NULL, WPARAM(0), LPARAM(0), how, PATIENCE_MS, None) }.0 != 0
 }
 
 pub(super) fn give_front_to(window: HWND) {
@@ -156,3 +175,6 @@ pub(super) fn cloak(window: HWND, on: bool) {
     let on = BOOL::from(on);
     drop(unsafe { DwmSetWindowAttribute(window, DWMWA_CLOAK, (&raw const on).cast(), size_of::<BOOL>() as u32) });
 }
+
+#[cfg(test)]
+mod tests;
