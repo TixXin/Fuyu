@@ -16,7 +16,7 @@ const NOTICES: &str = "app-notices";
 const BREAKS: &str = "@breaks";
 const BREAK_REMINDERS: &str = "fuyu-break-reminders";
 
-const SOURCES: [(&str, &[&str]); 53] = [
+const SOURCES: [(&str, &[&str]); 54] = [
     ("@fuyu/actions", &["actions"]),
     ("@fuyu/agent-claude", &["agents"]),
     ("@fuyu/agent-codex", &["agents"]),
@@ -58,6 +58,7 @@ const SOURCES: [(&str, &[&str]); 53] = [
     ("@fuyu/push", &["agents"]),
     ("@fuyu/screenshot", &["screenshot"]),
     ("@fuyu/search", &["search"]),
+    ("@fuyu/snippets", &["clipboard"]),
     ("@fuyu/ssh-hosts", &["ssh-tunnel"]),
     ("@fuyu/stock", &["@fuyu/stock"]),
     ("@fuyu/system-indicators", &["system-levels", "caps-lock", "device-use"]),

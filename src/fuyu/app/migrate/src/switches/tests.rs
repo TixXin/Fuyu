@@ -31,6 +31,15 @@ fn what_the_list_leaves_out_is_on_if_built_in_and_off_if_it_came_from_the_market
 }
 
 #[test]
+fn what_was_split_off_the_clipboard_follows_its_switch() {
+    let off = old("- id: clipboard\n  disabled: true\n");
+    let on = old("- id: clipboard\n");
+    for plugin in ["@fuyu/clipboard-history", "@fuyu/snippets"] {
+        assert_eq!((off.wanted(plugin), on.wanted(plugin)), (Some(false), Some(true)), "{plugin}");
+    }
+}
+
+#[test]
 fn a_plugin_made_of_several_stays_on_while_one_of_them_was_on() {
     let old = old("- id: system-levels\n  disabled: true\n- id: caps-lock\n  disabled: true\n- id: device-events\n  disabled: true\n");
     assert_eq!(old.wanted("@fuyu/system-indicators"), Some(true));
