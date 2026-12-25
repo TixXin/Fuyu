@@ -15,11 +15,13 @@ const OLD_SERVICES: [&str; 10] = [
     "translation",
 ];
 const OLD_PLUGINS_WITH_SECRETS: [&str; 1] = ["actions"];
-const NOT_YET: [&str; 3] = ["mcp", "network-proxy", "sync"];
+const BY_THE_APP: [&str; 1] = ["network-proxy"];
+const NOT_YET: [&str; 2] = ["mcp", "sync"];
 
 #[test]
 fn every_old_secret_store_is_carried_or_listed_as_waiting() {
-    let carried: BTreeSet<&str> = ADOPTABLE.iter().map(|one| one.service).filter(|service| !service.starts_with("plugin.")).collect();
+    let adopted = ADOPTABLE.iter().map(|one| one.service).filter(|service| !service.starts_with("plugin."));
+    let carried: BTreeSet<&str> = adopted.chain(BY_THE_APP).collect();
     let waiting: BTreeSet<&str> = NOT_YET.into_iter().collect();
     assert!(carried.is_disjoint(&waiting), "carried and still listed as waiting: {:?}", &carried & &waiting);
     assert_eq!(&carried | &waiting, OLD_SERVICES.into_iter().collect());
