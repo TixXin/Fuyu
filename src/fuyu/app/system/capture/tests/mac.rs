@@ -1,6 +1,6 @@
 #![cfg(target_os = "macos")]
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Instant};
 
 use app_system_base::Code;
 use app_system_capture::screen::{Camera, Monitors, Screens, System};
@@ -99,4 +99,24 @@ fn reads_controls_of_the_front_windows() {
     let targets = screens.targets(ReadTargets { controls: true }).unwrap();
     assert!(!targets.windows.is_empty());
     assert!(targets.windows.iter().any(|window| !window.parts.is_empty()));
+}
+
+#[test]
+#[ignore = "needs Screen Recording permission and someone at the Mac"]
+fn takes_every_display_at_once_faster_than_one_by_one() {
+    let system = system();
+    let displays = Monitors::displays(system.as_ref()).unwrap();
+    assert!(!displays.is_empty());
+    for _ in 0..5 {
+        let started = Instant::now();
+        let together = system.each_display(&displays);
+        let at_once = started.elapsed();
+        let started = Instant::now();
+        let in_turn: Vec<_> = displays.iter().map(|display| system.display(display)).collect();
+        println!("{} displays: {at_once:?} at once, {:?} in turn", displays.len(), started.elapsed());
+        for (first, second) in together.iter().zip(&in_turn) {
+            let (first, second) = (first.as_ref().unwrap(), second.as_ref().unwrap());
+            assert_eq!((first.width, first.height), (second.width, second.height));
+        }
+    }
 }

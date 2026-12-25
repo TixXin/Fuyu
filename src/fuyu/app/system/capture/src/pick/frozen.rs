@@ -1,7 +1,7 @@
 use app_system_base::{Error, Result};
 use fuyu_system_capture::{
     pick::{Chosen, Open},
-    screen::{Display, Rect, Source},
+    screen::{Display, Rect},
 };
 
 use crate::screen::{Picture, Screens, overlap};
@@ -40,9 +40,10 @@ pub(super) fn freeze(screens: &Screens, open: &Open) -> Result<Taken> {
     let outlines = screens.outlines().unwrap_or_default();
     let mut failed = None;
     let mut taken = Vec::new();
-    for (screen, display) in (1..).zip(displays) {
-        match screens.take(&Source::Display(display.id.clone())) {
-            Ok((_, picture)) => {
+    let pictures = screens.take_each(&displays);
+    for ((screen, display), picture) in (1..).zip(displays).zip(pictures) {
+        match picture {
+            Ok(picture) => {
                 let ratio = ratio(&picture, display.bounds);
                 let windows = found(&outlines, &[], display.bounds, ratio);
                 let chosen = area.filter(|_| holder.as_ref() == Some(&display.id)).and_then(|area| local(area, display.bounds, ratio));
@@ -94,3 +95,6 @@ pub(super) fn inside(area: Rect, picked: Rect) -> Option<Rect> {
     let shared = overlap(area, whole)?;
     Some(Rect { x: picked.x + shared.x, y: picked.y + shared.y, ..shared })
 }
+
+#[cfg(test)]
+mod tests;

@@ -286,8 +286,10 @@ fn scale_for_window(bounds: Rect, displays: &[Display]) -> f64 {
     compose::best_scale(bounds, displays)
 }
 
+type Answer<T> = std::result::Result<T, Missed>;
+
 fn or_older<T>(
-    answer: std::result::Result<T, Missed>,
+    answer: Answer<T>,
     older: impl FnOnce() -> Result<T>,
 ) -> Result<T> {
     answer.or_else(|missed| match missed {
@@ -297,17 +299,71 @@ fn or_older<T>(
     })
 }
 
-fn capture_planned(plan: &compose::RegionPlan) -> Result<Picture> {
-    let patches = or_older(sck::capture_slices(&PATIENCE, &plan.slices), || {
-        plan.slices
-            .iter()
-            .map(|slice| {
-                let sampled = cg_capture_slice(slice.sample_rect, slice.native_pixels)?;
-                Ok((slice.canvas_pos, compose::finish_slice(slice, sampled)?))
-            })
-            .collect()
-    })?;
-    compose::finish_region(plan, patches)
+fn cg_capture_slices(plan: &compose::RegionPlan) -> Result<Vec<Picture>> {
+    plan.slices
+        .iter()
+        .map(|slice| {
+            let sampled = cg_capture_slice(slice.sample_rect, slice.native_pixels)?;
+            compose::finish_slice(slice, sampled)
+        })
+        .collect()
+}
+
+fn finish_plans(
+    plans: &[compose::RegionPlan],
+    answer: Answer<Vec<Answer<Picture>>>,
+    older: impl Fn(&compose::RegionPlan) -> Result<Vec<Picture>>,
+) -> Vec<Result<Picture>> {
+    let mut answer = answer.map(Vec::into_iter);
+    plans
+        .iter()
+        .map(|plan| {
+            let slices = match &mut answer {
+                Ok(slices) => {
+                    let own: Vec<_> = slices.take(plan.slices.len()).collect();
+                    own.into_iter().collect()
+                }
+                Err(missed) => Err(missed.clone()),
+            };
+            let pictures = or_older(slices, || older(plan))?;
+            let places = plan.slices.iter().map(|slice| slice.canvas_pos);
+            compose::finish_region(plan, places.zip(pictures).collect())
+        })
+        .collect()
+}
+
+fn capture_planned(plans: &[compose::RegionPlan]) -> Vec<Result<Picture>> {
+    let slices: Vec<_> = plans.iter().flat_map(|plan| plan.slices.iter().cloned()).collect();
+    finish_plans(plans, sck::capture_slices(&PATIENCE, &slices), cg_capture_slices)
+}
+
+fn capture_each(
+    planned: Vec<Result<compose::RegionPlan>>,
+    allow: impl FnOnce() -> Result<()>,
+    capture: impl FnOnce(&[compose::RegionPlan]) -> Vec<Result<Picture>>,
+) -> Vec<Result<Picture>> {
+    let mut plans = Vec::with_capacity(planned.len());
+    let planned: Vec<Result<()>> = planned
+        .into_iter()
+        .map(|plan| plan.map(|plan| plans.push(plan)))
+        .collect();
+    let taken = if plans.is_empty() {
+        Vec::new()
+    } else {
+        match allow() {
+            Ok(()) => capture(&plans),
+            Err(error) => plans.iter().map(|_| Err(error.clone())).collect(),
+        }
+    };
+    let mut taken = taken.into_iter();
+    planned
+        .into_iter()
+        .map(|plan| plan.and_then(|()| only(&mut taken)))
+        .collect()
+}
+
+fn only(mut taken: impl Iterator<Item = Result<Picture>>) -> Result<Picture> {
+    taken.next().unwrap_or_else(|| Err(Error::failed("the screen could not be read")))
 }
 
 fn cg_capture_window(id: u32, bounds: Rect) -> Result<(Rect, Picture)> {
@@ -329,13 +385,19 @@ impl Camera for System {
         let displays = mac::display_geometries();
         let plan = compose::plan_region(area, &displays)?;
         allowed()?;
-        capture_planned(&plan)
+        only(capture_planned(std::slice::from_ref(&plan)).into_iter())
     }
 
     fn display(&self, display: &Display) -> Result<Picture> {
-        let plan = compose::plan_region(display.bounds, std::slice::from_ref(display))?;
-        allowed_or_ask()?;
-        capture_planned(&plan)
+        only(self.each_display(std::slice::from_ref(display)).into_iter())
+    }
+
+    fn each_display(&self, displays: &[Display]) -> Vec<Result<Picture>> {
+        let planned = displays
+            .iter()
+            .map(|display| compose::plan_region(display.bounds, std::slice::from_ref(display)))
+            .collect();
+        capture_each(planned, allowed_or_ask, capture_planned)
     }
 
     fn window(&self, window: &str) -> Result<(Rect, Picture)> {

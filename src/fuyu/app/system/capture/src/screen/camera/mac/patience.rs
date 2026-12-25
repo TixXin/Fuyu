@@ -1,8 +1,10 @@
 use std::{
+    panic::resume_unwind,
     sync::{
         Mutex, PoisonError,
         mpsc::{Receiver, RecvTimeoutError},
     },
+    thread,
     time::{Duration, Instant},
 };
 
@@ -11,7 +13,7 @@ use app_system_base::Error;
 const WAIT: Duration = Duration::from_secs(4);
 const REST: Duration = Duration::from_secs(2);
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) enum Missed {
     NotHere,
     Silent,
@@ -56,5 +58,37 @@ impl Patience {
                 Err(Missed::Silent)
             }
         }
+    }
+    pub fn gather<T: Send, R: Send>(
+        &self,
+        asked: Vec<Result<Receiver<Option<T>>, Missed>>,
+        deadline: Instant,
+        finish: impl Fn(usize, T) -> Result<R, Missed> + Sync,
+    ) -> Vec<Result<R, Missed>> {
+        let one = |index: usize, answer: Result<Receiver<Option<T>>, Missed>| {
+            finish(index, self.wait(&answer?, deadline)?)
+        };
+        let one = &one;
+        thread::scope(|scope| {
+            let mut asked: Vec<_> = asked.into_iter().enumerate().collect();
+            let last = asked.pop();
+            let others: Vec<_> = asked
+                .into_iter()
+                .map(|(index, answer)| {
+                    thread::Builder::new()
+                        .name("fuyu-capture".into())
+                        .spawn_scoped(scope, move || one(index, answer))
+                })
+                .collect();
+            let last = last.map(|(index, answer)| one(index, answer));
+            others
+                .into_iter()
+                .map(|other| match other {
+                    Ok(other) => other.join().unwrap_or_else(|panic| resume_unwind(panic)),
+                    Err(error) => Err(Error::failed(error.to_string()).into()),
+                })
+                .chain(last)
+                .collect()
+        })
     }
 }

@@ -329,14 +329,9 @@ fn shareable_content(patience: &Patience, deadline: Instant) -> Answer<Obj> {
     patience.wait(&receiver, deadline)
 }
 
-fn shoot_filter(
-    patience: &Patience,
-    filter: Id,
-    config: Id,
-    target: Option<(u32, u32)>,
-    opaque: bool,
-    deadline: Instant,
-) -> Answer<Picture> {
+type Shooting = mpsc::Receiver<Option<SendImage>>;
+
+fn shoot_filter(filter: Id, config: Id) -> Answer<Shooting> {
     let manager = class(c"SCScreenshotManager").ok_or(Missed::NotHere)?;
     let selector = c"captureImageWithFilter:configuration:completionHandler:";
     if !responds(manager, selector) {
@@ -354,8 +349,7 @@ fn shoot_filter(
             RcBlock::as_ptr(&block).cast(),
         );
     }
-    let image = patience.wait(&receiver, deadline)?;
-    Ok(draw_cg_image(image.0.0, target, opaque)?)
+    Ok(receiver)
 }
 
 fn make_config(width: u32, height: u32) -> Option<Obj> {
@@ -464,17 +458,7 @@ fn hidden() -> Missed {
     Error::failed("this window cannot be captured").into()
 }
 
-pub(super) fn capture_slices(
-    patience: &Patience,
-    slices: &[SlicePlan],
-) -> Answer<Vec<((u32, u32), Picture)>> {
-    if !load_framework() {
-        return Err(Missed::NotHere);
-    }
-    let deadline = patience.begin(Instant::now())?;
-    let _pool = Pool::enter();
-    let content = shareable_content(patience, deadline)?;
-    let displays = send_id(content.0, c"displays");
+fn shoot_slice(displays: Id, slice: &SlicePlan) -> Answer<(Shooting, [Obj; 2])> {
     let array_cls = class(c"NSArray").ok_or_else(unread)?;
     let filter_cls = class(c"SCContentFilter").ok_or(Missed::NotHere)?;
     let empty = send_id(array_cls, c"array");
@@ -482,32 +466,55 @@ pub(super) fn capture_slices(
         return Err(unread());
     }
     let init_display: unsafe extern "C" fn(Id, Id, Id, Id, Id) -> Id = unsafe { msg_send_fn() };
-    let mut patches = Vec::with_capacity(slices.len());
-    for slice in slices {
-        let sc_display =
-            find_in_array(displays, c"displayID", slice.display_id).ok_or_else(unread)?;
-        let frame = send_rect(sc_display, c"frame");
-        let source = source_rect_in_display(slice.sample_rect, frame).ok_or_else(unread)?;
-        let allocated = send_id(filter_cls, c"alloc");
-        let filter = Obj::owned(unsafe {
-            init_display(
-                allocated,
-                sel(c"initWithDisplay:excludingApplications:exceptingWindows:"),
-                sc_display,
-                empty,
-                empty,
-            )
-        })
-        .ok_or_else(unread)?;
-        let config = make_config(slice.native_pixels.0, slice.native_pixels.1)
-            .ok_or(Missed::NotHere)?;
-        set_rect(config.0, c"setSourceRect:", source);
-        let size = Some(slice.native_pixels);
-        let sampled = shoot_filter(patience, filter.0, config.0, size, true, deadline)?;
-        let cut = compose::finish_slice(slice, sampled)?;
-        patches.push((slice.canvas_pos, cut));
+    let sc_display = find_in_array(displays, c"displayID", slice.display_id).ok_or_else(unread)?;
+    let frame = send_rect(sc_display, c"frame");
+    let source = source_rect_in_display(slice.sample_rect, frame).ok_or_else(unread)?;
+    let allocated = send_id(filter_cls, c"alloc");
+    let filter = Obj::owned(unsafe {
+        init_display(
+            allocated,
+            sel(c"initWithDisplay:excludingApplications:exceptingWindows:"),
+            sc_display,
+            empty,
+            empty,
+        )
+    })
+    .ok_or_else(unread)?;
+    let config =
+        make_config(slice.native_pixels.0, slice.native_pixels.1).ok_or(Missed::NotHere)?;
+    set_rect(config.0, c"setSourceRect:", source);
+    let shooting = shoot_filter(filter.0, config.0)?;
+    Ok((shooting, [filter, config]))
+}
+
+pub(super) fn capture_slices(
+    patience: &Patience,
+    slices: &[SlicePlan],
+) -> Answer<Vec<Answer<Picture>>> {
+    if !load_framework() {
+        return Err(Missed::NotHere);
     }
-    Ok(patches)
+    let deadline = patience.begin(Instant::now())?;
+    let _pool = Pool::enter();
+    let content = shareable_content(patience, deadline)?;
+    let displays = send_id(content.0, c"displays");
+    let mut held = Vec::with_capacity(slices.len());
+    let shooting = slices
+        .iter()
+        .map(|slice| {
+            let (shooting, objects) = shoot_slice(displays, slice)?;
+            held.push(objects);
+            Ok(shooting)
+        })
+        .collect();
+    let pictures = patience.gather(shooting, deadline, |index, image| {
+        let _pool = Pool::enter();
+        let slice = &slices[index];
+        let sampled = draw_cg_image(image.0.0, Some(slice.native_pixels), true)?;
+        Ok(compose::finish_slice(slice, sampled)?)
+    });
+    drop(held);
+    Ok(pictures)
 }
 
 pub(super) fn capture_window(
@@ -560,7 +567,9 @@ pub(super) fn capture_window(
     compose::check_size(width, height)?;
     let config = make_config(width, height).ok_or(Missed::NotHere)?;
     set_bool(config.0, c"setIgnoreShadowsSingleWindow:", true);
-    let picture = shoot_filter(patience, filter.0, config.0, None, false, deadline)?;
+    let shooting = shoot_filter(filter.0, config.0)?;
+    let image = patience.wait(&shooting, deadline)?;
+    let picture = draw_cg_image(image.0.0, None, false)?;
     let area = window_capture_area(window_frame, rect, fallback_bounds);
     Ok((area, picture))
 }

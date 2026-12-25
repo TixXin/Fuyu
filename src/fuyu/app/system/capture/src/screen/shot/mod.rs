@@ -47,6 +47,9 @@ impl Picture {
 pub trait Camera: Send + Sync {
     fn region(&self, area: Rect) -> Result<Picture>;
     fn display(&self, display: &Display) -> Result<Picture>;
+    fn each_display(&self, displays: &[Display]) -> Vec<Result<Picture>> {
+        displays.iter().map(|display| self.display(display)).collect()
+    }
     fn window(&self, window: &str) -> Result<(Rect, Picture)>;
     fn windows(&self) -> Result<Vec<(String, Rect)>>;
     fn parts(&self, window: &str, limit: usize) -> Vec<Rect>;
@@ -163,6 +166,10 @@ impl Screens {
                     .collect()
             });
         read.collect()
+    }
+
+    pub(crate) fn take_each(&self, displays: &[Display]) -> Vec<Result<Picture>> {
+        self.camera.each_display(displays)
     }
 
     pub(crate) fn take(&self, source: &Source) -> Result<(Rect, Picture)> {
