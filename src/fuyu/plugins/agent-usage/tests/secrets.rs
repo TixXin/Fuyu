@@ -57,12 +57,10 @@ fn searched(world: &mut World) -> String {
     all.push(format!("{:?}", world.stage.process.runs()));
     all.push(format!("{:?}", world.fake.calls()));
     all.push(format!("{:?}", world.fake.plugin().report()));
-    let written = world
-        .stage
-        .fs
-        .file("C:/temp/fuyu-claude-usage-settings.json")
-        .unwrap_or_default();
-    all.push(String::from_utf8_lossy(&written).into_owned());
+    for folder in world.stage.process.runs().into_iter().filter_map(|run| run.cwd) {
+        let written = world.stage.fs.file(&format!("{folder}/fuyu-claude-usage-settings.json")).unwrap_or_default();
+        all.push(String::from_utf8_lossy(&written).into_owned());
+    }
     all.join("\n")
 }
 

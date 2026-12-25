@@ -160,15 +160,19 @@ pub async fn cloud(
 
 pub async fn agy(host: &Host, facts: &Facts, proxy: Option<String>, now: i64) -> Option<Usage> {
     let mut env = BTreeMap::new();
-    if let Some(proxy) = proxy.filter(|_| facts.var("HTTPS_PROXY").is_none()) {
+    if let Some(proxy) = proxy {
         env.insert("HTTPS_PROXY".to_owned(), proxy);
     }
+    if facts.data.is_empty() {
+        return None;
+    }
+    let folder = host.scratch(facts).await;
     let run = Run {
         program: "agy".to_owned(),
         args: ["usage", "--output-format", "json"]
             .map(str::to_owned)
             .to_vec(),
-        cwd: Some(facts.temp.clone()).filter(|temp| !temp.is_empty()),
+        cwd: Some(folder),
         env,
         env_remove: Vec::new(),
         stdin: Some(String::new()),

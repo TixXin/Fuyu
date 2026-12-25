@@ -11,7 +11,73 @@ use crate::{
     reset_feed, workbuddy,
 };
 
+#[derive(Default, Clone, Copy)]
+pub(crate) struct Marks {
+    pub(crate) claude: bool,
+    pub(crate) codex: bool,
+    pub(crate) antigravity: bool,
+    pub(crate) glm: bool,
+    pub(crate) kimi: bool,
+    pub(crate) openrouter: bool,
+    pub(crate) newapi: bool,
+    pub(crate) sub2api: bool,
+    pub(crate) dsh: bool,
+    pub(crate) cursor: bool,
+    pub(crate) workbuddy: bool,
+    pub(crate) reset_feed: bool,
+}
+
+impl Marks {
+    pub(crate) fn any(self) -> bool {
+        self.claude
+            || self.codex
+            || self.antigravity
+            || self.glm
+            || self.kimi
+            || self.openrouter
+            || self.newapi
+            || self.sub2api
+            || self.dsh
+            || self.cursor
+            || self.workbuddy
+            || self.reset_feed
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Own {
+    Claude,
+    Codex,
+    Antigravity,
+}
+
+fn settings_of(cx: &Cx<Act>, own: Own) -> String {
+    let text = |key| cx.setting::<String>(key);
+    let on = |key| cx.setting::<bool>(key);
+    match own {
+        Own::Claude => format!(
+            "{}\n{}\n{}\n{}\n{}",
+            on("claude"),
+            text("claudeDir"),
+            text("proxy"),
+            on("askWhenStale"),
+            on("askAnthropic"),
+        ),
+        Own::Codex => format!("{}\n{}\n{}", on("codex"), text("codexDir"), on("codexOfficial")),
+        Own::Antigravity => format!(
+            "{}\n{}\n{}",
+            on("antigravity"),
+            text("geminiDir"),
+            text("proxy"),
+        ),
+    }
+}
+
 impl Limits {
+    pub(crate) fn outdated(&self, cx: &Cx<Act>, own: Own) -> bool {
+        self.asked_with[own as usize] != settings_of(cx, own)
+    }
+
     fn plan(&mut self, cx: &mut Cx<Act>, plan: Plan, facts: Facts, manual: bool) {
         let kimi = plan == Plan::Kimi;
         let (state, busy) = if kimi {
@@ -74,17 +140,22 @@ impl Limits {
         self.look_again(cx);
         let manual = std::mem::take(&mut self.asked);
         let at = now(cx);
-        let zai = cx.setting::<String>("glmPlatform") == "zai";
-        let glm = if zai { Plan::Zai } else { Plan::Glm };
-        self.plan(cx, glm, facts.clone(), manual);
-        self.plan(cx, Plan::Kimi, facts.clone(), manual);
-        self.read_relay(cx, Relay::OpenRouter, facts.clone(), manual);
-        self.read_relay(cx, Relay::NewApi, facts.clone(), manual);
-        self.read_relay(cx, Relay::Sub2Api, facts.clone(), manual);
+        self.awaiting_zai &= Self::glm(cx) != Plan::Zai;
+        if !self.adopting && !self.awaiting_zai {
+            let glm = Self::glm(cx);
+            self.plan(cx, glm, facts.clone(), manual);
+        }
+        if !self.adopting {
+            self.plan(cx, Plan::Kimi, facts.clone(), manual);
+            for relay in [Relay::OpenRouter, Relay::NewApi, Relay::Sub2Api] {
+                self.read_relay(cx, relay, facts.clone(), manual);
+            }
+        }
         if !cx.setting::<bool>("claude") {
             self.claude.usage = None;
         } else if !self.busy.claude {
             self.busy.claude = true;
+            self.asked_with[Own::Claude as usize] = settings_of(cx, Own::Claude);
             let minutes = cx.setting::<f64>("intervalMinutes");
             let minutes = if minutes >= 5.0 {
                 minutes.min(120.0)
@@ -107,6 +178,7 @@ impl Limits {
             self.codex.usage = None;
         } else if !self.busy.codex {
             self.busy.codex = true;
+            self.asked_with[Own::Codex as usize] = settings_of(cx, Own::Codex);
             let options = codex::Options {
                 dir_setting: cx.setting("codexDir"),
                 official: cx.setting("codexOfficial"),
@@ -120,6 +192,7 @@ impl Limits {
             self.antigravity.usage = None;
         } else if !self.busy.antigravity {
             self.busy.antigravity = true;
+            self.asked_with[Own::Antigravity as usize] = settings_of(cx, Own::Antigravity);
             let options = antigravity::Options {
                 dir_setting: cx.setting("geminiDir"),
                 proxy_setting: cx.setting("proxy"),

@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use fuyu_plugin::{Cx, api::Caller};
-use fuyu_system_machine::secrets::{Remove, Secrets, SecretsV1, Set};
+use fuyu_system_machine::secrets::{List, Remove, Secrets, SecretsV1, Set};
 
 use crate::{
-    Act, Limits, pace, plan,
+    Act, Limits, plan,
     relay::{self, Relay},
 };
 
@@ -12,11 +12,32 @@ async fn forget(secrets: Arc<dyn Secrets>, relay: Relay) -> bool {
     let caller = Caller::default();
     let name = relay.id().to_owned();
     let ok = secrets.remove(caller.clone(), Remove { name }).await.is_ok();
+    if relay == Relay::OpenRouter {
+        return ok;
+    }
+    let name = relay::origin_name(relay);
+    let ok = secrets.remove(caller.clone(), Remove { name }).await.is_ok() && ok;
     if relay != Relay::Sub2Api {
         return ok;
     }
     let name = relay::SUB2API_REFRESH_SECRET.to_owned();
     secrets.remove(caller, Remove { name }).await.is_ok() && ok
+}
+
+async fn settle(secrets: Arc<dyn Secrets>, relay: Relay, to: Option<String>, moved: bool) -> Option<bool> {
+    let bound = relay::origin(secrets.as_ref(), relay).await;
+    if moved || bound.as_ref().is_some_and(|bound| Some(bound) != to.as_ref()) {
+        return forget(secrets, relay).await.then_some(true);
+    }
+    if let (None, Some(value)) = (bound, to) {
+        let caller = Caller::default();
+        let names = secrets.list(caller.clone(), List::default()).await.ok()?;
+        if names.names.iter().any(|name| name == relay.id()) {
+            let name = relay::origin_name(relay);
+            secrets.set(caller, Set { name, value }).await.ok()?;
+        }
+    }
+    Some(false)
 }
 
 impl Limits {
@@ -48,9 +69,13 @@ impl Limits {
         }
     }
 
-    pub(crate) fn relay_moved(&mut self, cx: &mut Cx<Act>, relay: Relay, url: Option<String>, ok: bool) {
-        self.note = Some(if ok { "keys.moved" } else { "keys.failed" });
-        if ok {
+    pub(crate) fn relay_moved(&mut self, cx: &mut Cx<Act>, relay: Relay, url: Option<String>, dropped: Option<bool>) {
+        self.note = match dropped {
+            Some(true) => Some("keys.moved"),
+            Some(false) => None,
+            None => Some("keys.failed"),
+        };
+        if dropped.is_some() {
             self.relay_reset(cx, relay, url);
         }
     }
@@ -95,16 +120,12 @@ impl Limits {
         self.note = None;
         let (state, _, _) = self.relay_slots(relay);
         let held = state.url.as_deref().and_then(relay::authority);
-        if held.is_some() && held != next.as_deref().and_then(relay::authority) {
-            let secrets = cx.service::<SecretsV1>();
-            cx.run(forget(secrets, relay), move |ok| Act::RelayMoved(relay, next, ok));
-            return;
-        }
-        state.url = next;
-        state.wallets.clear();
-        state.updated_ms = None;
-        state.pace = pace::Pace::default();
-        self.refresh(cx, false);
+        let to = next.as_deref().and_then(relay::authority);
+        let moved = held.is_some() && held != to;
+        let secrets = cx.service::<SecretsV1>();
+        cx.run(settle(secrets, relay, to, moved), move |dropped| {
+            Act::RelayMoved(relay, next, dropped)
+        });
     }
 
     fn form_sub2api_refresh(&mut self, cx: &mut Cx<Act>) {
@@ -159,9 +180,20 @@ impl Limits {
         };
         self.note = None;
         let name = relay.id().to_owned();
+        let bound = self.relay_slots(relay).0.url.as_deref().and_then(relay::authority);
         let kept = async move {
             let caller = Caller::default();
-            let ok = secrets.set(caller.clone(), Set { name, value }).await.is_ok();
+            if relay != Relay::OpenRouter {
+                let name = relay::origin_name(relay);
+                if secrets.remove(caller.clone(), Remove { name }).await.is_err() {
+                    return false;
+                }
+            }
+            let mut ok = secrets.set(caller.clone(), Set { name, value }).await.is_ok();
+            if ok && relay != Relay::OpenRouter && let Some(value) = bound {
+                let name = relay::origin_name(relay);
+                ok = secrets.set(caller.clone(), Set { name, value }).await.is_ok();
+            }
             if ok && relay == Relay::Sub2Api {
                 let name = relay::SUB2API_REFRESH_SECRET.to_owned();
                 let _ = match refresh {
@@ -189,6 +221,7 @@ impl Limits {
         }
         let secrets = cx.service::<SecretsV1>();
         let name = id.to_owned();
+        let kimi = id == "kimi";
         let kept = async move {
             let caller = Caller::default();
             if value.is_empty() {
@@ -197,7 +230,6 @@ impl Limits {
                 secrets.set(caller, Set { name, value }).await.is_ok()
             }
         };
-        let kimi = id == "kimi";
         cx.run(kept, move |ok| Act::Kept(kimi, ok));
     }
 }

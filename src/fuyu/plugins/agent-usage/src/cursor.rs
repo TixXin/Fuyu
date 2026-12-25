@@ -3,7 +3,7 @@ use std::{
     sync::Arc,
 };
 
-use fuyu_contracts_ai::usage::Window;
+use fuyu_contracts_ai::usage::{Source, Usage, Window};
 use fuyu_plugin::{api::Caller, collect};
 use fuyu_system_data::db::{Close, Db, Open, Page, Query, Statement, Value as DbValue};
 use serde::{Deserialize, Serialize};
@@ -62,6 +62,18 @@ pub struct State {
     pub(crate) pace: Pace,
     #[serde(skip)]
     token_hash: Option<u64>,
+}
+
+impl State {
+    pub fn usage(&self) -> Option<Usage> {
+        (!self.windows.is_empty()).then(|| Usage {
+            updated_ms: self.updated_ms,
+            models: self.windows.clone(),
+            plan: self.plan.clone(),
+            source: Source::Cursor,
+            ..Usage::default()
+        })
+    }
 }
 
 fn decode_base64(input: &str) -> Option<Vec<u8>> {

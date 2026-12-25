@@ -88,6 +88,29 @@ pub struct State {
     key: Option<u64>,
 }
 
+impl State {
+    fn without_a_key(&self) -> bool {
+        self.usage
+            .as_ref()
+            .is_some_and(|usage| usage.problem == Some(Problem::NoCredentials))
+    }
+
+    fn waiting_for_a_key(&self, now: i64, manual: bool) -> bool {
+        self.without_a_key()
+            && if manual {
+                now - self.pace.tried_ms < MANUAL_GAP
+            } else {
+                now < self.pace.next_ms
+            }
+    }
+
+    pub(crate) fn look_again_at_once(&mut self) {
+        if self.without_a_key() {
+            self.pace = Pace::default();
+        }
+    }
+}
+
 enum Key {
     Saved,
     Configured(Secret, Plan),
@@ -315,6 +338,9 @@ pub async fn read(
     mut state: State,
 ) -> State {
     let plan = options.plan;
+    if state.waiting_for_a_key(options.now, options.manual) {
+        return state;
+    }
     let Ok(names) = secrets.list(Caller::default(), List::default()).await else {
         return state;
     };

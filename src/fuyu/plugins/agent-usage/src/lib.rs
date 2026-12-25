@@ -1,3 +1,4 @@
+mod adopt;
 pub mod alerts;
 pub mod antigravity;
 pub mod cards;
@@ -20,7 +21,7 @@ pub mod workbuddy;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use fuyu_contracts_ai::usage::{Account, AgentUsage, AgentUsageV1, Ask, Report, Source, Usage};
+use fuyu_contracts_ai::usage::{Account, AgentUsage, AgentUsageV1, Ask, Report, Usage};
 use fuyu_plugin::{
     Closed, Cx, Env, Failure, Handle, Node, Plugin, Surface, Texts,
     api::{BoxFuture, Caller},
@@ -38,6 +39,7 @@ use crate::{
     alerts::{Alert, Kind, WindowSub},
     host::{Facts, Host},
     pace::MINUTE,
+    readers::{Marks, Own},
     relay::Relay,
     reset_feed::{Filter, OfficialResetEvent},
 };
@@ -80,7 +82,9 @@ pub enum Act {
     #[serde(skip)]
     RelayKept(Relay, bool),
     #[serde(skip)]
-    RelayMoved(Relay, Option<String>, bool),
+    RelayMoved(Relay, Option<String>, Option<bool>),
+    #[serde(skip)]
+    Adopted(Box<adopt::Taken>),
     #[serde(skip)]
     Dsh(Box<dsh::State>),
     #[serde(skip)]
@@ -99,39 +103,6 @@ pub enum Act {
     Codex(Box<codex::State>),
     #[serde(skip)]
     Antigravity(Box<antigravity::State>),
-}
-
-#[derive(Default, Clone, Copy)]
-pub(crate) struct Marks {
-    pub(crate) claude: bool,
-    pub(crate) codex: bool,
-    pub(crate) antigravity: bool,
-    pub(crate) glm: bool,
-    pub(crate) kimi: bool,
-    pub(crate) openrouter: bool,
-    pub(crate) newapi: bool,
-    pub(crate) sub2api: bool,
-    pub(crate) dsh: bool,
-    pub(crate) cursor: bool,
-    pub(crate) workbuddy: bool,
-    pub(crate) reset_feed: bool,
-}
-
-impl Marks {
-    fn any(self) -> bool {
-        self.claude
-            || self.codex
-            || self.antigravity
-            || self.glm
-            || self.kimi
-            || self.openrouter
-            || self.newapi
-            || self.sub2api
-            || self.dsh
-            || self.cursor
-            || self.workbuddy
-            || self.reset_feed
-    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -156,9 +127,16 @@ pub struct Limits {
     #[serde(skip)]
     gathering: bool,
     #[serde(skip)]
+    pub(crate) adopting: bool,
+    #[serde(skip)]
+    pub(crate) awaiting_zai: bool,
+    pub(crate) keys_taken: bool,
+    #[serde(skip)]
     pub(crate) busy: Marks,
     #[serde(skip)]
     changed: Marks,
+    #[serde(skip)]
+    pub(crate) asked_with: [String; 3],
     #[serde(skip)]
     pub(crate) note: Option<&'static str>,
     #[serde(skip)]
@@ -512,11 +490,15 @@ impl Limits {
 
     fn publish(&mut self, cx: &mut Cx<Act>) {
         let at = now(cx);
-        let accounts = self
-            .accounts(cx)
-            .into_iter()
+        let cursor_usage = cx.setting::<bool>("cursor").then(|| self.cursor.usage()).flatten();
+        let mut shown = self.accounts(cx);
+        if let Some(usage) = cursor_usage.as_ref() {
+            shown.push(("cursor", usage));
+        }
+        let accounts = shown
+            .iter()
             .map(|(id, usage)| Account {
-                id: id.to_owned(),
+                id: (*id).to_owned(),
                 usage: show::live(usage, at),
             })
             .collect();
@@ -530,20 +512,7 @@ impl Limits {
         if changed {
             cx.publish(AgentUsageV1::report(), &report);
         }
-        let cursor_usage = (cx.setting::<bool>("cursor") && !self.cursor.windows.is_empty()).then(
-            || Usage {
-                updated_ms: self.cursor.updated_ms,
-                models: self.cursor.windows.clone(),
-                plan: self.cursor.plan.clone(),
-                source: Source::Api,
-                ..Usage::default()
-            },
-        );
-        let mut bar_accounts = self.accounts(cx);
-        if let Some(usage) = cursor_usage.as_ref() {
-            bar_accounts.push(("cursor", usage));
-        }
-        let trail = show::bar(cx, &bar_accounts, at);
+        let trail = show::bar(cx, &shown, at);
         if trail != self.trail {
             match &trail {
                 Some(trail) => cx.trail(BAR, trail),
@@ -592,6 +561,9 @@ impl Plugin for Limits {
                 .then_some(self.reset_feed.snapshot.error.as_deref())
                 .flatten(),
             note: self.note,
+            bad_proxy: host::unusable_proxy(&env.setting::<String>("proxy")),
+            bad_codex_config: self.codex.unreadable_config,
+            mac_keychain: self.claude.keychain,
             reading: self.gathering || self.busy.any(),
             early: self.early,
             copied: self.copied,
@@ -608,6 +580,7 @@ impl Plugin for Limits {
         self.window_subs = alerts::normalize_window_subs(std::mem::take(&mut self.window_subs));
         self.schedule_window_subs(cx);
         self.publish(cx);
+        self.adopt(cx);
         self.refresh(cx, false);
     }
 
@@ -689,7 +662,8 @@ impl Plugin for Limits {
                 }
             }
             Act::Relay(relay, state) => self.relayed(cx, relay, *state),
-            Act::RelayMoved(relay, url, ok) => self.relay_moved(cx, relay, url, ok),
+            Act::RelayMoved(relay, url, dropped) => self.relay_moved(cx, relay, url, dropped),
+            Act::Adopted(taken) => self.adopted(cx, *taken),
             Act::RelayKept(relay, ok) => self.relay_kept(cx, relay, ok),
             Act::Dsh(state) => {
                 self.busy.dsh = false;
@@ -737,15 +711,28 @@ impl Plugin for Limits {
             }
             Act::Claude(state) => {
                 self.busy.claude = false;
+                if self.outdated(cx, Own::Claude) {
+                    self.read(cx);
+                    return;
+                }
                 self.claude = *state;
                 self.settled(cx);
             }
             Act::Codex(state) => {
                 self.busy.codex = false;
+                if self.outdated(cx, Own::Codex) {
+                    self.read(cx);
+                    return;
+                }
                 self.codex = *state;
                 self.settled(cx);
             }
             Act::Antigravity(state) => {
+                if self.outdated(cx, Own::Antigravity) {
+                    self.busy.antigravity = false;
+                    self.read(cx);
+                    return;
+                }
                 let week = state.week_wanted;
                 self.antigravity = *state;
                 if week {
@@ -776,6 +763,8 @@ impl Plugin for Limits {
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {
         self.facts = None;
         self.copied = false;
+        self.glm.look_again_at_once();
+        self.kimi.look_again_at_once();
         self.publish(cx);
         self.refresh(cx, false);
     }

@@ -5,7 +5,7 @@ use fuyu_plugin::fake::assert_texts;
 use fuyu_plugin::{Plugin, view::Tone};
 use fuyu_system_net::net::ProxyChoice;
 use serde_json::{Value, json};
-use support::{CREDENTIALS, NOW, Stage, World, credentials, listening, printed, program, rollout, usage_body};
+use support::{CREDENTIALS, NOW, Stage, World, credentials, printed, rollout, usage_body};
 
 const MINUTES: u64 = 60_000;
 
@@ -96,16 +96,17 @@ fn claude_code_is_asked_first_with_its_hooks_off() {
         .expect("asked claude");
     assert_eq!(
         run.args.last().map(String::as_str),
-        Some("C:/temp/fuyu-claude-usage-settings.json")
+        run.cwd.as_ref().map(|cwd| format!("{cwd}/fuyu-claude-usage-settings.json")).as_deref()
     );
     assert_eq!(
         world
             .stage
             .fs
-            .file("C:/temp/fuyu-claude-usage-settings.json")
+            .file(run.args.last().expect("settings"))
             .as_deref(),
         Some(br#"{"disableAllHooks":true}"#.as_slice())
     );
+    assert!(run.cwd.as_deref().is_some_and(|cwd| !cwd.starts_with("C:/temp")), "{:?}", run.cwd);
     assert!(run.env_remove.iter().any(|name| name == "CLAUDECODE") && !run.env.contains_key("CLAUDECODE"));
     assert_eq!(
         run.env.get("HTTPS_PROXY").map(String::as_str),
@@ -116,6 +117,26 @@ fn claude_code_is_asked_first_with_its_hooks_off() {
             .as_deref()
             .is_some_and(|stdin| stdin.contains("get_usage"))
     );
+}
+
+#[test]
+fn the_proxy_in_settings_reaches_claude_whatever_the_environment_holds() {
+    let stage = only_claude().set("proxy", "127.0.0.1:1080").file(CREDENTIALS, credentials("sk-ant-FAKE", NOW + 3_600_000));
+    stage.process.set_output("cmd", printed("HTTPS_PROXY=http://10.0.0.1:8080\r\n"));
+    stage.process.set_output("claude", printed(&control(json!({ "limits": [] }))));
+    let world = stage.start();
+    let run = world.stage.process.runs().into_iter().find(|run| run.program == "claude").expect("asked claude");
+    assert_eq!(run.env.get("HTTPS_PROXY").map(String::as_str), Some("http://127.0.0.1:1080"));
+}
+
+#[test]
+fn a_proxy_that_cannot_be_used_is_said_and_nothing_goes_another_way() {
+    let stage = only_claude().set("proxy", "socks5://127.0.0.1:1080").file(CREDENTIALS, credentials("sk-ant-FAKE", NOW + 3_600_000));
+    stage.process.set_output("claude", printed(&control(json!({ "limits": [] }))));
+    let mut world = stage.start();
+    assert!(world.shows("代理地址用不了"), "{:?}", world.texts());
+    assert!(world.stage.process.runs().iter().all(|run| run.program != "claude"));
+    assert!(world.urls().iter().all(|url| !url.contains("anthropic")), "{:?}", world.urls());
 }
 
 #[test]
@@ -575,6 +596,37 @@ fn a_signed_out_claude_code_is_told_apart_from_one_that_cannot_connect() {
 }
 
 #[test]
+fn claude_answering_without_numbers_is_not_blamed_on_the_proxy_alone() {
+    let stage = only_claude();
+    stage
+        .process
+        .set_output("claude", printed(&control(Value::Null)));
+    let mut world = stage.start();
+    assert!(
+        world.shows("或者 Claude Code 还没登录"),
+        "{:?}",
+        world.texts()
+    );
+    assert!(world.shows("复制登录命令"), "{:?}", world.texts());
+}
+
+#[test]
+fn on_a_mac_that_keeps_the_login_in_the_keychain_claude_is_asked_and_the_reason_is_told() {
+    let stage = only_claude().system("macos").set("askAnthropic", true);
+    stage
+        .process
+        .set_output("claude", printed(&control(json!({ "limits": [{ "kind": "session", "percent": 12.0 }] }))));
+    let mut world = stage.start();
+    assert!(world.shows("12%"), "{:?}", world.texts());
+
+    let mut without = only_claude()
+        .system("macos")
+        .set("askAnthropic", true)
+        .start();
+    assert!(without.shows("钥匙串"), "{:?}", without.texts());
+}
+
+#[test]
 fn with_everything_switched_off_the_page_says_where_to_turn_it_on() {
     let mut world = only_claude().set("claude", false).start();
     assert!(world.shows("各家都关着"), "{:?}", world.texts());
@@ -607,79 +659,6 @@ fn asking_anthropic_directly_keeps_the_chosen_interval() {
     assert_eq!(world.asked().len(), 1);
     world.later(MINUTES);
     assert_eq!(world.asked().len(), 2);
-}
-
-#[test]
-fn a_running_language_server_answers_with_the_plan() {
-    let summary = json!({ "response": { "groups": [{ "buckets": [{ "bucketId": "gemini-5h", "remainingFraction": "0.9" }, { "bucketId": "gemini-weekly", "remainingFraction": 0.8 }] }] } });
-    let status = json!({ "userStatus": { "userTier": { "name": "Ultra" } } });
-    let daemon = json!({ "pid": 9, "httpPort": 4200, "csrfToken": "FAKE" });
-    let stage = only_antigravity()
-        .file("C:/home/.gemini/antigravity/daemon/live.json", daemon.to_string())
-        .answer("RetrieveUserQuotaSummary", 200, &summary.to_string())
-        .answer("GetUserStatus", 200, &status.to_string());
-    stage
-        .process
-        .add_process(program(9, "language_server.exe", &[]));
-    stage.process.set_output("netstat", listening(4200, 9));
-    let mut world = stage.start();
-    for words in ["10%", "20%", "Ultra", "来自 Antigravity 本地服务"] {
-        assert!(world.shows(words), "{words}: {:?}", world.texts());
-    }
-    assert!(
-        world
-            .urls()
-            .iter()
-            .all(|url| url.starts_with("http://127.0.0.1:4200/")),
-        "{:?}",
-        world.urls()
-    );
-    assert!(world.asked().iter().all(|request| request.no_redirect));
-}
-
-#[test]
-fn a_daemon_port_that_another_process_holds_gets_no_token() {
-    let daemon = json!({ "pid": 9, "httpPort": 4200, "csrfToken": "FAKE" }).to_string();
-    let taken = "  TCP    127.0.0.1:4200     0.0.0.0:0      LISTENING       5\r\n";
-    let shared = format!("  TCP    0.0.0.0:4200     0.0.0.0:0      LISTENING       9\r\n{taken}");
-    for printing in [taken.to_owned(), shared, String::new()] {
-        let stage = only_antigravity()
-            .file("C:/home/.gemini/antigravity/daemon/live.json", daemon.clone());
-        stage
-            .process
-            .add_process(program(9, "language_server.exe", &[]));
-        stage.process.set_output("netstat", printed(&printing));
-        let world = stage.start();
-        assert!(world.urls().is_empty(), "{printing}: {:?}", world.urls());
-    }
-}
-
-#[test]
-fn a_codex_address_that_is_not_https_gets_no_request_at_all() {
-    for config in [
-        "chatgpt_base_url = \"http://relay.example.com/backend-api\"",
-        "profile = \"work\"\n[profiles.work]\nchatgpt_base_url = \"http://relay.example.com\"",
-    ] {
-        let mut world = only_codex()
-            .set("codexOfficial", true)
-            .file(
-                "C:/home/.codex/auth.json",
-                json!({ "tokens": { "access_token": "FAKE" } }).to_string(),
-            )
-            .file("C:/home/.codex/config.toml", config)
-            .file(
-                "C:/home/.codex/sessions/2027/01/15/rollout-a.jsonl",
-                rollout(61.0, 92.0),
-            )
-            .start();
-        assert!(
-            world.shows("地址不是 https，没有查"),
-            "{:?}",
-            world.texts()
-        );
-        assert!(world.shows("61%"), "{:?}", world.texts());
-        assert!(world.asked().is_empty(), "{:?}", world.urls());
-    }
 }
 
 #[test]

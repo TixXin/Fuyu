@@ -6,7 +6,7 @@ use fuyu_contracts_ai::usage::{Problem, Source, Usage};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    host::{Facts, Host, join, proxy_url},
+    host::{Facts, Host, join, proxy_url, unusable_proxy},
     pace::{HOUR, MINUTE},
 };
 
@@ -87,10 +87,6 @@ fn credential_problem(problem: Problem) -> bool {
     )
 }
 
-fn proxy(facts: &Facts, setting: &str) -> Option<String> {
-    proxy_url(setting).or_else(|| facts.system_proxy.clone())
-}
-
 async fn running(host: &Host, facts: &Facts, dir: &str, now: i64) -> (Option<Usage>, bool) {
     let mut changed = false;
     for found in server::discover(host, facts, dir).await {
@@ -160,11 +156,11 @@ pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) 
     let signed_in_to_agy = host.is_file(&join(&dir, login::CLI_TOKEN)).await;
     let mut fetched = fetch(&host, &facts, &dir, &options.proxy_setting, options.now).await;
     if matches!(fetched, Err((_, problem)) if credential_problem(problem)) && signed_in_to_agy {
-        if state.agy.due(options.now, options.manual) {
+        if state.agy.due(options.now, options.manual) && !unusable_proxy(&options.proxy_setting) {
             let answer = login::agy(
                 &host,
                 &facts,
-                proxy(&facts, &options.proxy_setting),
+                facts.proxy(&options.proxy_setting),
                 options.now,
             )
             .await;
@@ -211,7 +207,7 @@ pub async fn week(host: Host, facts: Facts, options: Options, mut state: State) 
     let answer = login::agy(
         &host,
         &facts,
-        proxy(&facts, &options.proxy_setting),
+        facts.proxy(&options.proxy_setting),
         options.now,
     )
     .await;

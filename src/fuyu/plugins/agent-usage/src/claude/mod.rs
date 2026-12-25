@@ -8,7 +8,7 @@ use fuyu_contracts_ai::usage::{Problem, Source, Usage};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    host::{Facts, Host, join, proxy_url},
+    host::{Facts, Host, join, unusable_proxy},
     pace::{HOUR, MINUTE, Pace},
     parse,
 };
@@ -46,8 +46,10 @@ pub struct State {
     pub(crate) pace: Pace,
     magpie: Option<Usage>,
     magpie_next_ms: i64,
+    magpie_asked_ms: i64,
     login: Login,
     profile: local::Profile,
+    pub keychain: bool,
 }
 
 fn credential_problem(problem: Option<Problem>) -> bool {
@@ -109,26 +111,24 @@ pub fn merge(local: Option<Usage>, api: Option<&Usage>, problem: Option<Problem>
     Some(usage)
 }
 
-fn proxy_for(facts: &Facts, setting: &str) -> Option<String> {
-    proxy_url(setting)
-        .or_else(|| facts.var("HTTPS_PROXY").and_then(proxy_url))
-        .or_else(|| facts.system_proxy.clone())
-}
-
 async fn ask(
     host: &Host,
     facts: &Facts,
     dir: &str,
     options: &Options,
 ) -> Result<api::Limits, api::Failed> {
-    let proxy = proxy_for(facts, &options.proxy_setting);
-    let config_dir = (!options.dir_setting.trim().is_empty()).then_some(dir);
-    let env = cli::environment(facts, proxy.as_deref(), config_dir);
+    if unusable_proxy(&options.proxy_setting) {
+        return Err(Problem::NoProxy.into());
+    }
+    let proxy = facts.proxy(&options.proxy_setting);
+    let chosen = !options.dir_setting.trim().is_empty() || dir != join(&facts.home, ".claude");
+    let config_dir = chosen.then_some(dir);
+    let env = cli::environment(proxy.as_deref(), config_dir);
     let cli = match cli::fetch(host, facts, env).await {
         Some(Ok(limits)) => return Ok(limits),
         other => other.and_then(Result::err),
     };
-    if cli.is_none() && !facts.mac && !host.is_file(&api::credentials_path(dir)).await {
+    if cli.is_none() && !host.is_file(&api::credentials_path(dir)).await {
         return Err(Problem::NoCredentials.into());
     }
     match (api::fetch(host, dir, proxy.as_deref(), options.now).await, cli) {
@@ -193,9 +193,11 @@ impl State {
             self.magpie = None;
             return;
         };
-        if options.now < self.magpie_next_ms && !options.manual {
+        let again = options.manual && options.now - self.magpie_asked_ms >= MINUTE / 6;
+        if options.now < self.magpie_next_ms && !again {
             return;
         }
+        self.magpie_asked_ms = options.now;
         let (usage, gap) = match magpie::quotas(host, &gateway, options.now).await {
             magpie::Quotas::Found(usage) => (Some(*usage), MAGPIE_GAP),
             magpie::Quotas::None => (None, MAGPIE_GAP),
@@ -232,6 +234,7 @@ pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) 
     }
     let stale = needs_fallback(local.as_ref(), options.now);
     let credentials = host.stat(&api::credentials_path(&dir)).await;
+    state.keychain = facts.mac && credentials.is_none();
     let login = Login {
         credentials_changed: credentials.map(|status| (status.size, status.modified_ms)),
         account: state.profile.account.clone(),
@@ -243,9 +246,13 @@ pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) 
     let wanted = options.ask_anthropic || (options.ask_when_stale && (stale || options.manual));
     if wanted && state.pace.due(options.now, options.manual) {
         state.login = login;
-        let result = if options.ask_anthropic {
-            let proxy = proxy_for(&facts, &options.proxy_setting);
-            api::fetch(&host, &dir, proxy.as_deref(), options.now).await
+        let result = if options.ask_anthropic && !state.keychain {
+            if unusable_proxy(&options.proxy_setting) {
+                Err(Problem::NoProxy.into())
+            } else {
+                let proxy = facts.proxy(&options.proxy_setting);
+                api::fetch(&host, &dir, proxy.as_deref(), options.now).await
+            }
         } else {
             ask(&host, &facts, &dir, &options).await
         };

@@ -27,6 +27,7 @@ fn source(env: &Env, source: Source) -> &str {
         Source::AntigravityCloud => "source.antigravityCloud",
         Source::Glm => "source.glm",
         Source::Kimi => "source.kimi",
+        Source::Cursor => "source.cursor",
     })
 }
 
@@ -143,7 +144,7 @@ fn copy_login(env: &Env, copied: bool) -> Node {
     row([Node::from(button(env.t(label)).on(Act::CopyLogin).ghost())]).into()
 }
 
-fn card(env: &Env, account: &str, given: &Usage, now: i64, copied: bool) -> Stack {
+fn card(env: &Env, account: &str, given: &Usage, now: i64, copied: bool, keychain: bool) -> Stack {
     let usage = show::live(given, now);
     let mut heading: Vec<Node> = vec![text(show::name(account)).bold().grow().into()];
     heading.extend(usage.plan.clone().map(|plan| badge(plan).into()));
@@ -159,15 +160,24 @@ fn card(env: &Env, account: &str, given: &Usage, now: i64, copied: bool) -> Stac
         usage.source == Source::ClaudeDesktop && usage.problem == Some(Problem::NoCredentials);
     let mut offered = false;
     if let Some(found) = usage.problem.filter(|_| !desktop_only) {
+        let hidden_login = keychain && account == "claudeCode" && found == Problem::NoCredentials;
+        let said = if hidden_login {
+            env.t("claude.keychain").to_owned()
+        } else {
+            problem(env, account, found)
+        };
         body.push(
-            text(problem(env, account, found))
+            text(said)
                 .tone(Tone::Warn)
                 .lines(3)
                 .into(),
         );
         let signed_out = matches!(
             found,
-            Problem::NoCredentials | Problem::TokenExpired | Problem::LoginRequired
+            Problem::NoCredentials
+                | Problem::TokenExpired
+                | Problem::LoginRequired
+                | Problem::Network
         );
         if account == "claudeCode" && signed_out {
             body.push(copy_login(env, copied));
@@ -266,6 +276,9 @@ pub struct Shown<'a> {
     pub reset_events: Vec<&'a OfficialResetEvent>,
     pub reset_error: Option<&'a str>,
     pub note: Option<&'a str>,
+    pub bad_proxy: bool,
+    pub bad_codex_config: bool,
+    pub mac_keychain: bool,
     pub reading: bool,
     pub early: Option<i64>,
     pub copied: bool,
@@ -283,6 +296,9 @@ pub fn page(env: &Env, shown: &Shown<'_>, now: i64) -> Node {
         reset_events,
         reset_error,
         note,
+        bad_proxy,
+        bad_codex_config,
+        mac_keychain,
         reading,
         early,
         copied,
@@ -313,6 +329,12 @@ pub fn page(env: &Env, shown: &Shown<'_>, now: i64) -> Node {
     }
     header.push(refresh.into());
     let mut body: Vec<Node> = vec![row(header).into()];
+    if *bad_codex_config {
+        body.push(text(env.t("codex.unreadableConfig")).tone(Tone::Warn).lines(3).into());
+    }
+    if *bad_proxy {
+        body.push(text(env.t("page.badProxy")).tone(Tone::Warn).lines(3).into());
+    }
     if let Some(left) = early.map(|at| (at - now + 999) / 1_000).filter(|left| *left > 0) {
         body.push(text(env.tf("page.early", &[("seconds", &left)])).dim().into());
     }
@@ -350,7 +372,7 @@ pub fn page(env: &Env, shown: &Shown<'_>, now: i64) -> Node {
         body.extend(
             accounts
                 .iter()
-                .map(|(id, usage)| card(env, id, usage, now, *copied).into()),
+                .map(|(id, usage)| card(env, id, usage, now, *copied, *mac_keychain).into()),
         );
         body.extend(extra_cards);
     }

@@ -181,6 +181,7 @@ dependencies = [
  "fuyu-system-data",
  "fuyu-system-input",
  "fuyu-system-integration",
+ "fuyu-system-legacy",
  "fuyu-system-machine",
  "fuyu-system-net",
  "serde",

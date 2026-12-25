@@ -27,11 +27,13 @@ pub struct State {
     account: Option<Usage>,
     pub(crate) pace: Pace,
     login: Option<(u64, Option<i64>)>,
+    pub unreadable_config: bool,
 }
 
 pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) -> State {
     let dir = facts.folder(&options.dir_setting, "CODEX_HOME", ".codex");
     let local = local::read(&host, &dir).await;
+    state.unreadable_config = false;
     if !options.official {
         state.account = None;
         state.usage = local;
@@ -46,7 +48,9 @@ pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) 
         state.account = None;
         state.login = login;
     }
-    let Some(base) = account::address(&host, &dir).await else {
+    let (base, unreadable) = account::address(&host, &dir).await;
+    state.unreadable_config = unreadable && login.is_some();
+    let Some(base) = base else {
         state.account = None;
         state.pace = Pace::default();
         state.usage = match login {

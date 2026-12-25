@@ -12,6 +12,7 @@ use fuyu_system_data::db::{DbV1, FakeDb};
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
 use fuyu_system_input::clipboard::{ClipboardV1, FakeClipboard};
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_machine::process::{FakeProcess, Info, Output, ProcessV1};
 use fuyu_system_machine::secrets::{FakeSecrets, SecretsV1};
 use fuyu_system_net::net::{Chunk, Net, NetV1, Request, Validators};
@@ -92,6 +93,7 @@ pub struct Stage {
     pub secrets: Arc<FakeSecrets>,
     pub timer: Arc<FakeTimer>,
     pub clipboard: Arc<FakeClipboard>,
+    pub legacy: Arc<FakeLegacy>,
     settings: Vec<(&'static str, Value)>,
     system: Option<&'static str>,
     state: Option<Value>,
@@ -118,6 +120,7 @@ impl Stage {
             secrets: Arc::default(),
             timer: Arc::default(),
             clipboard: Arc::default(),
+            legacy: Arc::default(),
             settings: Vec::new(),
             system: None,
             state: None,
@@ -170,13 +173,15 @@ impl Stage {
     pub fn start(self) -> World {
         let mut fake = Fake::<Limits>::new()
             .manifest(CARGO)
+            .data_dir("C:/data")
             .serve::<FsV1>(self.fs.clone())
             .serve::<DbV1>(self.db.clone())
             .serve::<ProcessV1>(self.process.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
             .serve::<SecretsV1>(self.secrets.clone())
             .serve::<TimerV1>(self.timer.clone())
-            .serve::<ClipboardV1>(self.clipboard.clone());
+            .serve::<ClipboardV1>(self.clipboard.clone())
+            .serve::<LegacyV1>(self.legacy.clone());
         if let Some(system) = self.system {
             fake = fake.system(system);
         }

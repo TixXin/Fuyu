@@ -113,12 +113,11 @@ pub fn answer(line: &str) -> Option<Result<Limits, Problem>> {
 }
 
 pub fn environment(
-    facts: &Facts,
     proxy: Option<&str>,
     config_dir: Option<&str>,
 ) -> BTreeMap<String, String> {
     let mut env = BTreeMap::new();
-    if let Some(proxy) = proxy.filter(|_| facts.var("HTTPS_PROXY").is_none()) {
+    if let Some(proxy) = proxy {
         env.insert("HTTPS_PROXY".to_owned(), proxy.to_owned());
     }
     if let Some(folder) = config_dir {
@@ -133,7 +132,8 @@ async fn ask(
     program: String,
     env: BTreeMap<String, String>,
 ) -> Result<Limits, Problem> {
-    let settings = join(&facts.temp, SETTINGS_FILE);
+    let folder = host.scratch(facts).await;
+    let settings = join(&folder, SETTINGS_FILE);
     let written = fuyu_system_data::fs::Put {
         path: settings.clone(),
         content: fuyu_system_base::Content::Text(SETTINGS.to_owned()),
@@ -158,7 +158,7 @@ async fn ask(
             .map(|arg| (*arg).to_owned())
             .chain([settings])
             .collect(),
-        cwd: Some(facts.temp.clone()),
+        cwd: Some(folder),
         env,
         env_remove: SESSION_ENV.iter().map(|name| (*name).to_owned()).collect(),
         stdin: Some(request()),
@@ -178,7 +178,7 @@ pub async fn fetch(
     facts: &Facts,
     env: BTreeMap<String, String>,
 ) -> Option<Result<Limits, Problem>> {
-    if facts.temp.is_empty() {
+    if facts.data.is_empty() {
         return None;
     }
     let mut candidates: Vec<String> = found_on_path(host).await.into_iter().collect();

@@ -19,6 +19,7 @@ fuyu-system-base.workspace = true
 fuyu-system-data.workspace = true
 fuyu-system-input.workspace = true
 fuyu-system-integration.workspace = true
+fuyu-system-legacy.workspace = true
 fuyu-system-machine.workspace = true
 fuyu-system-net.workspace = true
 serde.workspace = true
@@ -32,7 +33,7 @@ summary = { zh = "Claude、Codex、Antigravity 的额度用了多少、什么时
 icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["claude", "codex", "antigravity", "usage", "quota", "额度", "用量"]
-uses = ["clipboard/v1", "db/v1", "fs/v1", "net/v1", "process/v1", "secrets/v1", "shell-integration/v1", "timer/v1"]
+uses = ["clipboard/v1", "db/v1", "fs/v1", "net/v1", "process/v1", "secrets/v1", "shell-integration/v1", "timer/v1", "legacy/v1"]
 provides = ["agent-usage/v1"]
 
 points = [
@@ -79,7 +80,7 @@ settings = [
     { value = 90, zh = "90%", en = "90%" },
   ] },
   { key = "askWhenStale", kind = "toggle", title = { zh = "Claude Code：额度旧了时补查一次", en = "Claude Code: look again when the numbers are old" }, help = { zh = "先让本机的 claude 自己查，没有 claude 时用它保存的登录经代理向 Anthropic 查；至少隔 15 分钟", en = "Asks the local claude first, otherwise Anthropic with its saved login through your proxy; at most every 15 minutes" }, default = true },
-  { key = "askAnthropic", kind = "toggle", title = { zh = "Claude Code：直接向 Anthropic 查询", en = "Claude Code: ask Anthropic directly" }, help = { zh = "只读 Claude Code 保存的登录，不刷新、不改写；没有代理就不请求", en = "Reads Claude Code's saved login without changing it; nothing is sent without a proxy" }, default = false },
+  { key = "askAnthropic", kind = "toggle", title = { zh = "Claude Code：直接向 Anthropic 查询", en = "Claude Code: ask Anthropic directly" }, help = { zh = "只读 Claude Code 保存的登录，不刷新、不改写；没有代理就不请求；Mac 上登录存在钥匙串里时改由本机的 claude 查", en = "Reads Claude Code's saved login without changing it; nothing is sent without a proxy. On a Mac that keeps it in the keychain, the local claude is asked instead" }, default = false },
   { key = "intervalMinutes", kind = "number", title = { zh = "直接查询的间隔（分钟）", en = "Minutes between direct requests" }, default = 5, min = 5, max = 120 },
   { key = "codexOfficial", kind = "toggle", title = { zh = "Codex：同时向官方查询", en = "Codex: also ask OpenAI" }, help = { zh = "用 Codex 保存的登录查账户额度和免费重置次数，至少隔 5 分钟", en = "Uses Codex's saved login for account limits and free resets, at most every 5 minutes" }, default = false },
   { key = "proxy", kind = "text", title = { zh = "给 claude 和 agy 的代理地址", en = "Proxy for claude and agy" }, help = { zh = "空着用 HTTPS_PROXY 和系统代理", en = "Empty uses HTTPS_PROXY and the system proxy" }, default = "", sync = "local" },

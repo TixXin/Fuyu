@@ -17,7 +17,7 @@ const KEPT_ENV: [&str; 14] = [
     "CODEX_HOME",
     "HTTPS_PROXY",
     "XDG_CONFIG_HOME",
-    "SystemRoot",
+    "SYSTEMROOT",
     "ANTHROPIC_BASE_URL",
     "DSH_HOME",
     "DSH_DESKTOP_NEXT_HOME",
@@ -32,6 +32,13 @@ pub struct Host {
 }
 
 impl Host {
+    pub async fn scratch(&self, facts: &Facts) -> String {
+        let folder = join(&facts.data, "cli");
+        let made = fuyu_system_data::fs::At { path: folder.clone() };
+        let _ = self.fs.create_dir(Caller::default(), made).await;
+        folder
+    }
+
     pub async fn stat(&self, path: &str) -> Option<Status> {
         let asked = Stat {
             paths: vec![path.to_owned()],
@@ -202,8 +209,10 @@ impl Facts {
     }
 
     pub fn proxy(&self, setting: &str) -> Option<String> {
-        proxy_url(setting)
-            .or_else(|| self.var("HTTPS_PROXY").and_then(proxy_url))
+        if !setting.trim().is_empty() {
+            return proxy_url(setting);
+        }
+        self.var("HTTPS_PROXY").and_then(proxy_url)
             .or_else(|| self.system_proxy.clone())
     }
 
@@ -213,6 +222,14 @@ impl Facts {
         }
         let from_env = self
             .var(variable)
+            .map(|value| match variable {
+                "CLAUDE_CONFIG_DIR" => value
+                    .split(',')
+                    .map(str::trim)
+                    .find(|part| !part.is_empty())
+                    .unwrap_or_default(),
+                _ => value,
+            })
             .map(slashes)
             .filter(|path| absolute(path));
         from_env.unwrap_or_else(|| join(&self.home, under_home))
@@ -264,6 +281,10 @@ where
         }
     }
     (env, secrets)
+}
+
+pub fn unusable_proxy(setting: &str) -> bool {
+    !setting.trim().is_empty() && proxy_url(setting).is_none()
 }
 
 pub fn proxy_url(text: &str) -> Option<String> {

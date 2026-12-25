@@ -241,3 +241,54 @@ fn glm_and_kimi_read_keys_from_process_env_when_settings_has_none() {
     let kimi_state = serde_json::to_string(&kimi_world.fake.saved()).expect("state");
     assert!(!kimi_state.contains("FAKE-env-kimi"));
 }
+
+fn old_glm(chosen: bool) -> World {
+    let stage = Stage::new()
+        .set("claude", false)
+        .set("codex", false)
+        .set("antigravity", false)
+        .set("glm", true);
+    stage
+        .secrets
+        .put("test-plugin", "glm", r#"{"key":"id.FAKE","platform":"zai"}"#);
+    if chosen {
+        stage.legacy.choose("glmPlatform");
+    }
+    stage.start()
+}
+
+#[test]
+fn an_old_glm_key_of_the_international_platform_brings_its_platform_with_it() {
+    let world = old_glm(false);
+    assert_eq!(world.stage.legacy.carried()["glmPlatform"], "zai");
+    let urls = world.urls();
+    assert!(
+        urls.iter().all(|url| !url.contains("open.bigmodel.cn")),
+        "{urls:?}"
+    );
+    assert!(!format!("{:?}", world.asked()).contains("platform"));
+}
+
+#[test]
+fn an_international_key_is_not_sent_to_the_platform_the_user_chose_instead() {
+    let mut world = old_glm(true);
+    assert!(world.asked().is_empty(), "{:?}", world.urls());
+    assert!(world.shows("还没有 API Key"), "{:?}", world.texts());
+}
+
+#[test]
+fn without_a_key_the_next_look_waits_five_minutes() {
+    let mut world = only("kimi")
+        .answer(
+            "coding/v1/usages",
+            200,
+            &json!({ "usages": { "limit_5h": { "used_ratio": 0.301 } } }).to_string(),
+        )
+        .start();
+    assert!(world.shows("还没有 API Key"), "{:?}", world.texts());
+    world.stage.secrets.put("test-plugin", "kimi", "sk-FAKE-elsewhere");
+    world.later(30_000);
+    assert!(world.asked().is_empty());
+    world.later(5 * 60_000);
+    assert!(world.shows("31%"), "{:?}", world.texts());
+}

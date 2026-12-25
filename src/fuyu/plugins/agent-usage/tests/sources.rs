@@ -180,6 +180,13 @@ fn cursor_reads_sqlite_plain_token_shows_usage_and_enforces_manual_wait() {
     assert!(world.trail().is_some());
     assert_eq!(world.asked().len(), 1);
     assert!(world.asked()[0].no_redirect);
+    let report = world.fake.plugin().report();
+    let told = report
+        .accounts
+        .iter()
+        .find(|account| account.id == "cursor")
+        .expect("cursor in the report");
+    assert_eq!(told.usage.source, fuyu_contracts_ai::usage::Source::Cursor);
 
     world.stage.db.answer(Page {
         columns: vec!["value".to_owned()],

@@ -2,7 +2,8 @@
 //! this contract.
 
 use fuyu_api::service;
-use serde::{Deserialize, Serialize};
+use serde::de::IgnoredAny;
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// The service name.
 pub const SERVICE: &str = "agent-usage/v1";
@@ -59,6 +60,8 @@ pub enum Source {
     Glm,
     /// The Kimi coding plan's own service.
     Kimi,
+    /// Cursor's own service.
+    Cursor,
 }
 
 /// Why the numbers are missing or old.
@@ -116,7 +119,8 @@ pub struct Usage {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Account {
-    /// The agent it belongs to: `claudeCode`, `codex` or `antigravity`.
+    /// The agent it belongs to, such as `claudeCode`, `codex`, `antigravity`, `glm`, `kimi` or
+    /// `cursor`. More may be added.
     pub id: String,
     /// What it has used.
     pub usage: Usage,
@@ -126,8 +130,27 @@ pub struct Account {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Report {
-    /// Accounts with numbers or a problem to tell.
+    /// Accounts with numbers or a problem to tell. One whose values this version does not know
+    /// is left out.
+    #[serde(deserialize_with = "known")]
     pub accounts: Vec<Account>,
+}
+
+fn known<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<Account>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Read {
+        Known(Box<Account>),
+        Unknown(IgnoredAny),
+    }
+    let all = Vec::<Read>::deserialize(from)?;
+    Ok(all
+        .into_iter()
+        .filter_map(|one| match one {
+            Read::Known(account) => Some(*account),
+            Read::Unknown(_) => None,
+        })
+        .collect())
 }
 
 /// What to ask for.

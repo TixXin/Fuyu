@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::parse;
 use crate::{
-    host::{Facts, Host, Secret, join},
+    host::{Facts, Host, Secret, join, slashes},
     http,
 };
 
@@ -100,9 +100,9 @@ async fn owns(host: &Host, facts: &Facts, server: &Server) -> bool {
         let args = ["-nP", &port, "-sTCP:LISTEN", "-Fpn"].map(str::to_owned);
         ("/usr/sbin/lsof".to_owned(), args.to_vec())
     } else {
-        let program = facts.var("SystemRoot").map_or_else(
+        let program = facts.var("SYSTEMROOT").map_or_else(
             || "netstat".to_owned(),
-            |root| join(root, "System32/netstat.exe"),
+            |root| join(&slashes(root), "System32/netstat.exe"),
         );
         (program, ["-ano", "-p", "tcp"].map(str::to_owned).to_vec())
     };

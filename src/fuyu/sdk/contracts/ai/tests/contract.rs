@@ -116,3 +116,15 @@ fn a_code_tells_what_to_do_next() {
     assert_eq!(kind(codes::SERVICE_DOWN), Kind::Service);
     assert_eq!(kind("translation.http"), Kind::Service);
 }
+
+#[test]
+fn an_account_from_a_newer_source_is_left_out_and_the_rest_is_read() {
+    let told = serde_json::json!({ "accounts": [
+        { "id": "claudeCode", "usage": { "source": "api" } },
+        { "id": "later", "usage": { "source": "somethingNewer" } },
+        { "id": "cursor", "usage": { "source": "cursor" } },
+    ] });
+    let report: fuyu_contracts_ai::usage::Report = serde_json::from_value(told).unwrap();
+    let ids: Vec<&str> = report.accounts.iter().map(|account| account.id.as_str()).collect();
+    assert_eq!(ids, ["claudeCode", "cursor"]);
+}

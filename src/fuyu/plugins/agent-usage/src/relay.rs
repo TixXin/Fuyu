@@ -449,7 +449,10 @@ async fn ask_sub2api(
                 plugin: None,
             };
             let still = secrets.get(Caller::default(), kept).await.ok();
-            if still.is_none_or(|item| item.value != refresh_token.value) {
+            let bound = origin(secrets.as_ref(), Relay::Sub2Api).await;
+            if bound.as_deref() != Some(pin.as_str())
+                || still.is_none_or(|item| item.value != refresh_token.value)
+            {
                 return Err(Problem::NoCredentials);
             }
             let new_key_value = String::from_utf8_lossy(new_key.as_bytes()).into_owned();
@@ -500,6 +503,19 @@ async fn ask_sub2api(
     Err(status_problem(me.status).unwrap_or(Problem::InvalidResponse))
 }
 
+pub fn origin_name(relay: Relay) -> String {
+    format!("{}.origin", relay.id())
+}
+
+pub async fn origin(secrets: &dyn Secrets, relay: Relay) -> Option<String> {
+    let get = Get {
+        name: origin_name(relay),
+        plugin: None,
+    };
+    let found = secrets.get(Caller::default(), get).await.ok()?;
+    Some(found.value).filter(|value| !value.is_empty())
+}
+
 pub async fn read(
     host: Host,
     secrets: Arc<dyn Secrets>,
@@ -520,8 +536,10 @@ pub async fn read(
             .names
             .iter()
             .any(|name| name == SUB2API_REFRESH_SECRET);
-    let missing_url = relay != Relay::OpenRouter && state.url.is_none();
-    if !state.saved || missing_url {
+    let unbound = relay != Relay::OpenRouter
+        && (state.url.is_none()
+            || origin(secrets.as_ref(), relay).await != state.url.as_deref().and_then(authority));
+    if !state.saved || unbound {
         state.wallets.clear();
         state.updated_ms = None;
         state.problem = Some(Problem::NoCredentials);

@@ -2,7 +2,7 @@ mod support;
 
 use agent_usage::antigravity::server::{lsof_owns, netstat_owns};
 use agent_usage::claude::magpie::loopback;
-use agent_usage::codex::account::base_url;
+use agent_usage::codex::account::{base_url, unreadable};
 use agent_usage::codex::local::tail;
 use agent_usage::host::{mac_proxy, proxy_url, windows_proxy};
 use agent_usage::parse::iso_ms;
@@ -64,8 +64,6 @@ fn the_codex_address_never_sends_the_login_over_plain_http_to_another_computer()
         "\"chatgpt_base_url\" = \"http://example.com\"",
         "chatgpt_base_url = \"http://127.0.0.1@example.com\"",
         "chatgpt_base_url = \"ftp://example.com\"",
-        "chatgpt_base_url = https://example.com",
-        "chatgpt_base_url = \"https://example.com",
         "profile = \"x\"\n[profiles.x]\nchatgpt_base_url = \"http://other.example\"",
         "profile = \"x\"\nprofiles.x.chatgpt_base_url = \"http://other.example\"",
         "list = [\n  [\"a\"],\n]\nchatgpt_base_url = \"http://example.com\"",
@@ -130,7 +128,8 @@ fn a_daemon_file_left_by_a_dead_server_is_ignored() {
     stage
         .process
         .add_process(program(2, "language_server", &[]));
-    stage.process.set_output("netstat", support::listening(4002, 2));
+    stage.process.set_output("cmd", support::printed("SystemRoot=C:\\Windows\r\n"));
+    stage.process.set_output("C:/Windows/System32/netstat.exe", support::listening(4002, 2));
     let world = stage.start();
     assert!(!world.urls().is_empty());
     assert!(
@@ -155,4 +154,17 @@ fn only_the_process_of_the_daemon_file_may_listen_on_its_port() {
     assert!(lsof_owns("p9\nn127.0.0.1:4200\n", 9, 4200));
     assert!(!lsof_owns("p9\nn127.0.0.1:4200\np5\nn*:4200\n", 9, 4200));
     assert!(!lsof_owns("p9\nn[::1]:4200\n", 9, 4200));
+}
+
+#[test]
+fn a_config_that_cannot_be_read_names_no_address_of_its_own() {
+    for config in [
+        "chatgpt_base_url = https://example.com",
+        "chatgpt_base_url = \"https://example.com",
+        "profile = \"x\"\nprofile = \"y\"\nchatgpt_base_url = \"https://own.example\"",
+    ] {
+        assert!(unreadable(config), "{config}");
+        assert_eq!(base_url(config).as_deref(), Some("https://chatgpt.com/backend-api"), "{config}");
+    }
+    assert!(!unreadable(""));
 }

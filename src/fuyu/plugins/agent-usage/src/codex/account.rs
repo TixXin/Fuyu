@@ -46,8 +46,18 @@ fn secure(url: &str) -> bool {
     }
 }
 
+fn table(config: &str) -> Option<toml::Table> {
+    toml::from_str(config.trim_start_matches('\u{feff}')).ok()
+}
+
+pub fn unreadable(config: &str) -> bool {
+    table(config).is_none()
+}
+
 pub fn base_url(config: &str) -> Option<String> {
-    let parsed: toml::Table = toml::from_str(config.trim_start_matches('\u{feff}')).ok()?;
+    let Some(parsed) = table(config) else {
+        return Some(DEFAULT_BASE.to_owned());
+    };
     let profiled = parsed
         .get("profile")
         .and_then(toml::Value::as_str)
@@ -83,12 +93,12 @@ async fn get(host: &Host, url: String, auth: &Auth) -> Option<Value> {
 
 pub struct Refused;
 
-pub async fn address(host: &Host, dir: &str) -> Option<String> {
+pub async fn address(host: &Host, dir: &str) -> (Option<String>, bool) {
     let config = host
         .text(&join(dir, "config.toml"), 1024 * 1024)
         .await
         .unwrap_or_default();
-    base_url(&config)
+    (base_url(&config), unreadable(&config))
 }
 
 pub fn path(dir: &str) -> String {

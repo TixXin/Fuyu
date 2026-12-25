@@ -18,6 +18,7 @@ use fuyu_system_data::db::{DbV1, FakeDb};
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
 use fuyu_system_input::clipboard::{ClipboardV1, FakeClipboard};
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_machine::process::{FakeProcess, ProcessV1};
 use fuyu_system_machine::secrets::{FakeSecrets, Get, List, Names, Remove, Secret, Secrets, SecretsV1, Set};
 use fuyu_system_net::net::{Chunk, Net, NetV1, Request, Validators};
@@ -209,6 +210,37 @@ fn a_new_sub2api_key_does_not_keep_the_old_refresh_token() {
     assert_eq!(futures_secret(&world.stage.secrets, "sub2api.refresh"), None);
 }
 
+#[test]
+fn a_key_kept_for_one_address_is_not_sent_to_another_that_is_typed_later() {
+    let stage = only("newapi").answer("billing/", 200, "{}");
+    stage.secrets.put("test-plugin", "newapi", "sk-newapi-FAKE-1");
+    stage
+        .secrets
+        .put("test-plugin", "newapi.origin", "relay.example.com");
+    let mut world = stage.start();
+    world.fake.fill(&World::page(), "newapi.url", "https://other.example.com");
+    assert_eq!(futures_secret(&world.stage.secrets, "newapi"), None);
+    assert_eq!(futures_secret(&world.stage.secrets, "newapi.origin"), None);
+    assert!(
+        world.urls().iter().all(|url| !url.contains("other.example.com")),
+        "{:?}",
+        world.urls()
+    );
+}
+
+#[test]
+fn a_key_typed_before_its_address_belongs_to_the_first_one_typed() {
+    let mut world = only("newapi").answer("billing/", 401, "").start();
+    world.fake.fill(&World::page(), "newapi", "sk-newapi-FAKE-1");
+    assert_eq!(futures_secret(&world.stage.secrets, "newapi.origin"), None);
+    assert!(world.urls().is_empty(), "{:?}", world.urls());
+    world.fake.fill(&World::page(), "newapi.url", "https://relay.example.com");
+    assert!(futures_secret(&world.stage.secrets, "newapi.origin").is_some());
+    assert!(!world.urls().is_empty());
+    world.click_row("newapi.forget");
+    assert_eq!(futures_secret(&world.stage.secrets, "newapi.origin"), None);
+}
+
 struct Sub2ApiNet {
     secrets: Arc<FakeSecrets>,
     hits: AtomicUsize,
@@ -324,6 +356,7 @@ fn sub2api_refreshes_on_401_writes_new_tokens_and_retries_auth_me() {
         .serve::<SecretsV1>(secrets.clone())
         .serve::<TimerV1>(Arc::new(FakeTimer::default()))
         .serve::<ClipboardV1>(Arc::new(FakeClipboard::default()))
+        .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
         .serve::<NetV1>(net.clone())
         .start();
 
@@ -383,6 +416,7 @@ fn sub2api_refresh_follows_the_login_still_in_use() {
         .serve::<SecretsV1>(secrets.clone())
         .serve::<TimerV1>(Arc::new(FakeTimer::default()))
         .serve::<ClipboardV1>(Arc::new(FakeClipboard::default()))
+        .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
         .serve::<NetV1>(net.clone())
         .start();
 
@@ -465,6 +499,7 @@ fn missing_relay_key_is_remembered_for_five_minutes_without_rechecking_secrets()
         .serve::<SecretsV1>(secrets.clone())
         .serve::<TimerV1>(Arc::new(FakeTimer::default()))
         .serve::<ClipboardV1>(Arc::new(FakeClipboard::default()))
+        .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
         .serve::<NetV1>(Arc::new(support::Web::default()))
         .start();
 
@@ -495,4 +530,44 @@ fn missing_relay_key_is_remembered_for_five_minutes_without_rechecking_secrets()
         },
     );
     assert_eq!(secrets.lists.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn an_old_relay_login_is_taken_apart_before_anything_is_sent() {
+    let stage = only("newapi").answer("billing/", 401, "");
+    stage.secrets.put(
+        "test-plugin",
+        "newapi",
+        r#"{"key":"sk-newapi-FAKE-1","url":"https://relay.example.com/v1/"}"#,
+    );
+    stage.secrets.put(
+        "test-plugin",
+        "sub2api",
+        r#"{"key":"jwt-FAKE","url":"https://sub.example.com","refresh_token":"rt-FAKE"}"#,
+    );
+    stage.secrets.put("test-plugin", "openrouter", r#"{"token":"#);
+    let legacy = stage.legacy.clone();
+    let world = stage.start();
+    let secret = |name: &str| futures_secret(&world.stage.secrets, name);
+    assert_eq!(secret("newapi").as_deref(), Some("sk-newapi-FAKE-1"));
+    assert_eq!(secret("newapi.origin").as_deref(), Some("relay.example.com"));
+    assert_eq!(secret("sub2api").as_deref(), Some("jwt-FAKE"));
+    assert_eq!(secret("sub2api.refresh").as_deref(), Some("rt-FAKE"));
+    assert_eq!(secret("openrouter"), None);
+    assert_eq!(legacy.carried()["newapi"], true);
+    assert_eq!(legacy.carried()["sub2api"], true);
+    assert!(!legacy.carried().contains_key("openrouter"));
+    let state = serde_json::to_string(&world.fake.saved()).expect("state");
+    assert!(state.contains("https://relay.example.com"), "{state}");
+    for marker in ["sk-newapi-FAKE-1", "jwt-FAKE", "rt-FAKE"] {
+        assert!(!state.contains(marker), "{marker}");
+    }
+}
+
+#[test]
+fn old_keys_are_asked_for_only_once() {
+    let stage = only("newapi").state(json!({ "keys_taken": true }));
+    let legacy = stage.legacy.clone();
+    let _world = stage.start();
+    assert_eq!(legacy.asked(), 0);
 }
