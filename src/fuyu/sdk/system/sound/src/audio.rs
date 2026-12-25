@@ -29,13 +29,13 @@ fn full() -> f32 {
     1.0
 }
 
-/// Play a sound file. Several can play at once.
+/// Play a sound file or a built-in chime. Several can play at once.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Play {
     /// Chosen by the plugin; playing the same id again replaces the sound.
     pub id: String,
-    /// The file, with forward slashes.
+    /// The file, with forward slashes, or a built-in chime from [`chime::own`] (`fuyu:<name>`).
     pub path: String,
     /// How loud this sound is, from 0 to 1, on top of the output volume.
     #[serde(default = "full")]
@@ -43,6 +43,54 @@ pub struct Play {
     /// Start over at the end until stopped.
     #[serde(default)]
     pub looping: bool,
+}
+
+/// Built-in chimes bundled with Fuyu.
+///
+/// Pass a constant directly to `timer/v1`'s `Notice.sound`, or wrap it with [`own`] for
+/// [`Play::path`].
+pub mod chime {
+    /// Prefix for built-in chimes in [`super::Play::path`].
+    pub const PREFIX: &str = "fuyu:";
+    /// Short acknowledgement chime.
+    pub const ACK: &str = "ack";
+    /// Approval needed chime.
+    pub const APPROVAL: &str = "approval";
+    /// Compact or subtle chime.
+    pub const COMPACT: &str = "compact";
+    /// Task or timer completed chime.
+    pub const COMPLETE: &str = "complete";
+    /// Error chime.
+    pub const ERROR: &str = "error";
+    /// Idle chime.
+    pub const IDLE: &str = "idle";
+    /// Question or prompt chime.
+    pub const QUESTION: &str = "question";
+    /// Low quota warning chime.
+    pub const QUOTA_LOW: &str = "quota-low";
+    /// Quota reset chime.
+    pub const QUOTA_RESET: &str = "quota-reset";
+    /// Started chime.
+    pub const START: &str = "start";
+
+    /// Every built-in chime name.
+    pub const ALL: &[&str] = &[
+        ACK,
+        APPROVAL,
+        COMPACT,
+        COMPLETE,
+        ERROR,
+        IDLE,
+        QUESTION,
+        QUOTA_LOW,
+        QUOTA_RESET,
+        START,
+    ];
+
+    /// Turn a built-in chime name into a [`super::Play::path`] value (`fuyu:<name>`).
+    pub fn own(name: &str) -> String {
+        format!("{PREFIX}{name}")
+    }
 }
 
 /// Stop a sound. Stopping one that already ended is not an error.
@@ -161,5 +209,48 @@ impl Audio for FakeAudio {
 
     fn mute(&self, _caller: Caller, request: Mute) -> BoxFuture<'_, Result<(), Failure>> {
         done(self.output(|volume| volume.muted = request.muted).map(drop))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    #[test]
+    fn own_prefixes_chime_names_and_all_lists_every_constant() {
+        assert_eq!(chime::own(chime::COMPLETE), "fuyu:complete");
+        assert_eq!(chime::own(chime::QUOTA_LOW), "fuyu:quota-low");
+        let expected = [
+            chime::ACK,
+            chime::APPROVAL,
+            chime::COMPACT,
+            chime::COMPLETE,
+            chime::ERROR,
+            chime::IDLE,
+            chime::QUESTION,
+            chime::QUOTA_LOW,
+            chime::QUOTA_RESET,
+            chime::START,
+        ];
+        assert_eq!(chime::ALL, expected);
+        let unique: BTreeSet<_> = chime::ALL.iter().copied().collect();
+        assert_eq!(unique.len(), chime::ALL.len());
+        for name in chime::ALL {
+            assert!(!name.is_empty());
+            assert!(name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-'));
+        }
+        let audio = FakeAudio::default();
+        drop(audio.play(
+            Caller::default(),
+            Play {
+                id: "done".into(),
+                path: chime::own(chime::COMPLETE),
+                volume: 1.0,
+                looping: false,
+            },
+        ));
+        assert_eq!(audio.playing(), ["done"]);
     }
 }

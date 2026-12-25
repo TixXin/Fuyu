@@ -55,7 +55,11 @@ pub struct Notice {
     pub body: String,
     /// Buttons, at most [`MAX_ACTIONS`].
     pub actions: Vec<Action>,
-    /// Which sound to play; none is silent.
+    /// Which built-in chime to play when the notice fires; `None` is silent.
+    ///
+    /// Built-in names: `"ack"`, `"approval"`, `"compact"`, `"complete"`, `"error"`, `"idle"`,
+    /// `"question"`, `"quota-low"`, `"quota-reset"`, and `"start"`. Constants for these names live
+    /// in `fuyu_system_sound::audio::chime`. An unrecognized name falls back to `"complete"`.
     pub sound: Option<String>,
     /// How many times the sound plays; 0 means until a button is pressed.
     pub repeat: u32,

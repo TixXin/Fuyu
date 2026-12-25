@@ -15,6 +15,7 @@ struct State {
     watches: usize,
     started: usize,
     stopped: usize,
+    played: Vec<PathBuf>,
     finished: Vec<Finished>,
     refuse_play: bool,
 }
@@ -89,6 +90,7 @@ impl Device for Fake {
             return Err(Error::failed("the output refused"));
         }
         state.started += 1;
+        state.played.push(path.to_path_buf());
         state.finished.push(finished);
         let fake = self.clone();
         Ok(Subscription::new(move || fake.state().stopped += 1))
@@ -222,6 +224,93 @@ fn sounds_that_cannot_play_are_refused_and_not_kept() {
     fake.state().refuse_play = true;
     assert_eq!(audio.play("b", play("one")).unwrap_err().code, Code::Failed);
     assert_eq!(audio.playing("b"), 0);
+}
+
+#[test]
+fn built_in_chime_names_resolve_through_the_library_and_stop_with_their_owner() {
+    let fake = Fake::heard(0.5, false);
+    let audio = Audio::with_library(Arc::new(fake.clone()), |name: &str| match name {
+        chime::COMPLETE => Ok(PathBuf::from("C:/chimes/complete.wav")),
+        _ => Err(Error::not_found(format!("no such sound: {name}"))),
+    });
+    let request = Play {
+        path: chime::own(chime::COMPLETE),
+        ..play("ding")
+    };
+    audio.play("plugin-a", request).unwrap();
+    assert_eq!(
+        fake.state().played,
+        [PathBuf::from("C:/chimes/complete.wav")]
+    );
+    assert_eq!(audio.playing("plugin-a"), 1);
+    audio.release("plugin-a");
+    assert_eq!((audio.playing("plugin-a"), fake.state().stopped), (0, 1));
+}
+
+#[test]
+fn set_library_wires_chime_lookup_after_creation() {
+    let fake = Fake::heard(0.5, false);
+    let audio = audio(&fake);
+    let request = Play {
+        path: chime::own(chime::ACK),
+        ..play("ack")
+    };
+    assert_eq!(
+        audio.play("plugin-a", request.clone()).unwrap_err().code,
+        Code::NotFound
+    );
+    assert!(fake.state().played.is_empty());
+    audio.set_library(|name: &str| match name {
+        chime::ACK => Ok(PathBuf::from("C:/chimes/ack.wav")),
+        _ => Err(Error::not_found(format!("no such sound: {name}"))),
+    });
+    audio.play("plugin-a", request).unwrap();
+    assert_eq!(fake.state().played, [PathBuf::from("C:/chimes/ack.wav")]);
+}
+
+#[test]
+fn bad_or_unknown_chime_names_never_touch_the_device_or_escape() {
+    use std::sync::atomic::AtomicUsize;
+
+    let fake = Fake::heard(0.5, false);
+    let looked_up = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&looked_up);
+    let audio = Audio::with_library(Arc::new(fake.clone()), move |name: &str| {
+        seen.fetch_add(1, Ordering::SeqCst);
+        Err(Error::not_found(format!("no such sound: {name}")))
+    });
+    for bad in [
+        "fuyu:",
+        "fuyu:a/b",
+        "fuyu:a\\b",
+        "fuyu:..",
+        "fuyu:../complete",
+        "fuyu:a..b",
+        "fuyu:a:b",
+        "fuyu:complete\0",
+    ] {
+        let request = Play {
+            path: bad.into(),
+            ..play("bad")
+        };
+        assert_eq!(
+            audio.play("plugin-a", request).unwrap_err().code,
+            Code::NotFound,
+            "{bad}"
+        );
+    }
+    assert_eq!(looked_up.load(Ordering::SeqCst), 0);
+    let unknown = Play {
+        path: chime::own("does-not-exist"),
+        ..play("unknown")
+    };
+    assert_eq!(
+        audio.play("plugin-a", unknown).unwrap_err().code,
+        Code::NotFound
+    );
+    assert_eq!(looked_up.load(Ordering::SeqCst), 1);
+    assert!(fake.state().played.is_empty());
+    assert_eq!(audio.playing("plugin-a"), 0);
 }
 
 #[cfg(windows)]

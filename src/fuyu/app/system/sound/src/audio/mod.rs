@@ -1,6 +1,5 @@
 mod rule;
 mod service;
-#[cfg(any(windows, test))]
 mod wav;
 
 #[cfg(windows)]
@@ -23,11 +22,12 @@ mod mac;
 pub use mac::System;
 
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
+    time::Duration,
 };
 
 use app_system_base::{
@@ -38,7 +38,7 @@ use app_system_base::{
     path::from_slash,
     subscription::Subscription,
 };
-use fuyu_system_sound::audio::{MAX_ID, MAX_PLAYING, Mute, Play, SetVolume, Stop, Volume};
+use fuyu_system_sound::audio::{MAX_ID, MAX_PLAYING, Mute, Play, SetVolume, Stop, Volume, chime};
 
 pub use service::AudioService;
 
@@ -59,6 +59,19 @@ pub trait Device: Send + Sync {
     ) -> Result<Subscription>;
 }
 
+pub trait SoundLibrary: Send + Sync {
+    fn resolve(&self, name: &str) -> Result<PathBuf>;
+}
+
+impl<F> SoundLibrary for F
+where
+    F: Fn(&str) -> Result<PathBuf> + Send + Sync,
+{
+    fn resolve(&self, name: &str) -> Result<PathBuf> {
+        self(name)
+    }
+}
+
 struct Playing {
     generation: u64,
     _sound: Option<Subscription>,
@@ -66,6 +79,7 @@ struct Playing {
 
 pub struct Audio {
     device: Arc<dyn Device>,
+    library: OnceLock<Arc<dyn SoundLibrary>>,
     playing: Arc<Owned<Playing>>,
     generations: AtomicU64,
     changing: Mutex<()>,
@@ -75,10 +89,27 @@ impl Audio {
     pub fn new(device: Arc<dyn Device>) -> Self {
         Self {
             device,
+            library: OnceLock::new(),
             playing: Arc::new(Owned::default()),
             generations: AtomicU64::new(0),
             changing: Mutex::new(()),
         }
+    }
+
+    pub fn with_library(device: Arc<dyn Device>, library: impl SoundLibrary + 'static) -> Self {
+        let audio = Self::new(device);
+        drop(audio.library.set(Arc::new(library)));
+        audio
+    }
+
+    pub fn set_library(&self, library: impl SoundLibrary + 'static) {
+        drop(self.library.set(Arc::new(library)));
+    }
+
+    pub fn wav_duration(bytes: &[u8]) -> Option<Duration> {
+        let pcm = wav::Pcm::parse(bytes)?;
+        let rate = u64::from(pcm.sample_rate) * u64::from(pcm.block());
+        (rate > 0).then(|| Duration::from_secs_f64(pcm.data.len() as f64 / rate as f64))
     }
 
     pub fn volume(&self) -> Result<Volume> {
@@ -122,6 +153,7 @@ impl Audio {
         if !request.volume.is_finite() {
             return Err(Error::invalid("the volume is not a number"));
         }
+        let path = self.resolve_path(&request.path)?;
         let replaced = self.playing.remove(owner, &request.id);
         drop(replaced);
         if self.playing.count(owner) >= MAX_PLAYING {
@@ -138,7 +170,6 @@ impl Audio {
         let finished: Finished = Box::new(move || {
             forget(&playing, &finished_owner, &finished_id, generation);
         });
-        let path = from_slash(&request.path);
         let volume = request.volume.clamp(0.0, 1.0);
         match self.device.play(&path, volume, request.looping, finished) {
             Ok(sound) => {
@@ -171,6 +202,28 @@ impl Audio {
     pub fn playing(&self, owner: &str) -> usize {
         self.playing.count(owner)
     }
+
+    fn resolve_path(&self, path: &str) -> Result<PathBuf> {
+        let Some(name) = path.strip_prefix(chime::PREFIX) else {
+            return Ok(from_slash(path));
+        };
+        if !valid_chime_name(name) {
+            return Err(Error::not_found(format!("no such sound: {name}")));
+        }
+        let Some(library) = self.library.get() else {
+            return Err(Error::not_found(format!("no such sound: {name}")));
+        };
+        library.resolve(name)
+    }
+}
+
+fn valid_chime_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.contains('/')
+        && !name.contains('\\')
+        && !name.contains("..")
+        && !name.contains(':')
+        && !name.contains('\0')
 }
 
 fn published(volume: Volume) -> Volume {

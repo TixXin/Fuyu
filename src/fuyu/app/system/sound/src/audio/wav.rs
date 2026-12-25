@@ -55,6 +55,7 @@ impl Pcm {
         })
     }
 
+    #[cfg(any(windows, test))]
     pub fn scale(&mut self, volume: f32) {
         let gain = if volume.is_finite() {
             volume.clamp(0.0, 1.0)

@@ -981,7 +981,7 @@ let notice = Notice {
 };
 ```
 
-`Notice` 和 `Action` 在 `fuyu_system_base::timer` 里，字段有 `title`、`body`、`actions`（最多 4 个）、`snooze`（多一个“稍后”按钮，5 分钟后再响）、`expires_after_ms`。`sound` 和 `repeat` 现在不起作用。用户点了按钮来 `acted` 事件（`Acted { id, action }`），`cx.watch(TimerV1::acted(), (), Act::Acted)`；点“稍后”时 `action` 是 `snooze`。
+`Notice` 和 `Action` 在 `fuyu_system_base::timer` 里，字段有 `title`、`body`、`actions`（最多 4 个）、`snooze`（多一个“稍后”按钮，5 分钟后再响）、`expires_after_ms`、`sound`、`repeat`。`sound` 填浮屿自带提示音的名字（常量在 `fuyu_system_sound::audio::chime`，例如 `Some(chime::COMPLETE.into())`，认不出的名字退回 `complete`，`None` 静音）；`repeat` 是响几遍（`0` 一直响到点按钮，最长 5 分钟）。用户点了按钮来 `acted` 事件（`Acted { id, action }`），`cx.watch(TimerV1::acted(), (), Act::Acted)`；点“稍后”时 `action` 是 `snooze`。
 
 只是想等一小会儿，比如等用户停下打字，用 `wait(Wait { millis })`：到点就返回，最多一小时，不写盘，丢掉那次调用就不等了。测试用 `FakeTimer::waits()` 看等过多久。
 
@@ -1061,13 +1061,35 @@ async fn titles(db: Arc<dyn Db>) -> Result<Vec<String>, Failure> {
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
-| `play` | `Play { id: String, path: String, volume: f32, looping: bool }`：`path` 用正斜杠的完整路径，`volume` 0 到 1；同一个 `id` 再放就是换掉 | `()` |
+| `play` | `Play { id: String, path: String, volume: f32, looping: bool }`：`path` 填正斜杠的完整路径，或用 `chime::own(…)` 放浮屿自带提示音（`fuyu:<名字>`）；`volume` 0 到 1；同一个 `id` 再放就是换掉 | `()` |
 | `stop` | `Stop { id: String }` | `()` |
 | `volume` | `()` | `Volume { level: f32, muted: bool }` |
 | `set_volume` | `SetVolume { level: f32, from: Option<f32> }`：`from` 只在拖滑条时填拖之前的值，平时 `None` | `()` |
 | `mute` | `Mute { muted: bool }` | `()` |
 
-订阅 `volume()`，来 `Volume`。最多同时放 8 个，单个文件 32 MiB。插件读不到自己包里的 `assets/` 路径：声音用 `include_bytes!` 编进来，写进数据目录，再传 `format!("{}/ding.wav", cx.data_dir())`。
+订阅 `volume()`，来 `Volume`。最多同时放 8 个，单个文件 32 MiB。
+
+到点响铃交给到点单（`timer/v1` 的 `Notice.sound` 直接填 `chime::COMPLETE` 等名字，不用 `own`）；插件自己放一声浮屿自带的提示音（例如待办勾掉时「叮」一声），用 `audio.play` 配 `chime::own(COMPLETE)`。十个自带提示音常量都在 `fuyu_system_sound::audio::chime` 里（`ACK`、`APPROVAL`、`COMPACT`、`COMPLETE`、`ERROR`、`IDLE`、`QUESTION`、`QUOTA_LOW`、`QUOTA_RESET`、`START`）：
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_sound::audio::{
+    AudioV1, Play,
+    chime::{COMPLETE, own},
+};
+
+let audio = cx.service::<AudioV1>();
+cx.send(async move {
+    audio
+        .play(
+            Caller::default(),
+            Play { id: "done".into(), path: own(COMPLETE), volume: 1.0, looping: false },
+        )
+        .await
+});
+```
+
+要放插件自己的音频文件，插件读不到自己包里的 `assets/` 路径：用 `include_bytes!` 编进来，写进数据目录，再传 `format!("{}/ding.wav", cx.data_dir())`。
 
 ### 显示器、亮度、截图 `ScreenV1`
 
@@ -1397,7 +1419,6 @@ fake.expire(&page, "delete-a");
 - 桌面组件（`widget/v2` 现在只在首页画）、独立窗口、托盘、侧边翼、引导页、插件自己画的设置页等接入点：清单能写，主程序还不画。
 - 命令不能打开岛或某一页；没有命令列表。
 - 绑活数据（滑条的 `bind`、`Figure::Live`、`Amount::Live`、`Sound::Live`、`Playhead::Live`）。
-- 提醒的声音（`Notice` 的 `sound`、`repeat`）。
 - 页上单独的日期输入框（表单的 `Date` 和月历可以用）；把输入框标红。
 - 图片不能直接填网址；Markdown 里的图片画不出来。
 - 插件自己开关弹层（例如按住空格时弹一个预览）；整个岛共用的提示条（页面没开时也能冒）。
