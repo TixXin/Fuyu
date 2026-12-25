@@ -117,3 +117,14 @@ fn an_unreadable_old_file_gives_no_layout_and_an_emptied_one_gives_an_empty_layo
     let emptied: OldBoard = serde_json::from_str(&file(r#"{"id":"fuyu","items":[]}"#)).unwrap();
     assert!(emptied.layout(owner).unwrap().items.is_empty());
 }
+
+#[test]
+fn an_old_board_of_which_nothing_is_known_gives_no_layout_and_one_known_widget_stays() {
+    let items = r#"[{"widget":"todos","size":"m"},{"widget":"next-meeting","size":"m"},{"widget":"session-count","size":"m"}]"#;
+    let text = file(&format!(r#"{{"id":"fuyu","items":{items}}}"#));
+    let board: OldBoard = serde_json::from_str(&text).unwrap();
+    assert_eq!(board.clone().layout(|_| None), None);
+    let layout = board.layout(|widget| (widget == "next-meeting").then(|| ("@a/calendar".into(), "next".into())));
+    let found: Vec<_> = layout.unwrap().items.into_iter().map(|item| item.widget).collect();
+    assert_eq!(found, ["next"]);
+}

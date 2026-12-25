@@ -107,9 +107,11 @@ impl<'de> Deserialize<'de> for OldBoard {
 
 impl OldBoard {
     pub fn layout(self, owner: impl Fn(&str) -> Option<(String, String)>) -> Option<Layout> {
+        let items = self.items?;
+        let held = !items.is_empty();
         let mut layout = Layout::default();
         let mut opens = false;
-        for item in self.items? {
+        for item in items {
             opens |= item.new_page;
             let Some((plugin, widget)) = owner(&item.widget) else {
                 continue;
@@ -122,6 +124,6 @@ impl OldBoard {
             }
         }
         layout.clear_stray_page();
-        Some(layout)
+        (!held || !layout.items.is_empty()).then_some(layout)
     }
 }

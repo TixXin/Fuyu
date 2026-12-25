@@ -1,14 +1,81 @@
+const TABLE: [(&str, &str, &str); 18] = [
+    ("actions", "@fuyu/actions", "picked"),
+    ("clipboard-recent", "@fuyu/clipboard-history", "recent"),
+    ("launcher", "@fuyu/launcher", "quick"),
+    ("lyrics", "@fuyu/lyrics", "lines"),
+    ("music", "@fuyu/music", "now"),
+    ("shelf", "@fuyu/file-shelf", "shelf"),
+    ("translate", "@fuyu/translation", "translate"),
+    ("unread", "@fuyu/messages", "unread"),
+    ("levels", "@fuyu/system-indicators", "levels"),
+    ("today", "@fuyu/daily-widgets", "today"),
+    ("streak", "@fuyu/daily-widgets", "streak"),
+    ("habits", "@fuyu/daily-widgets", "habits"),
+    ("water", "@fuyu/daily-widgets", "water"),
+    ("note", "@fuyu/daily-widgets", "note"),
+    ("sun", "@fuyu/daily-widgets", "sun"),
+    ("year-progress", "@fuyu/daily-widgets", "year-progress"),
+    ("countdown", "@fuyu/countdown", "card"),
+    ("world-clock", "@fuyu/world-clock", "world-clock"),
+];
+
 pub fn owner(old: &str) -> Option<(&'static str, &'static str)> {
-    match old {
-        "actions" => Some(("@fuyu/actions", "picked")),
-        "clipboard-recent" => Some(("@fuyu/clipboard-history", "recent")),
-        "launcher" => Some(("@fuyu/launcher", "quick")),
-        "lyrics" => Some(("@fuyu/lyrics", "lines")),
-        "music" => Some(("@fuyu/music", "now")),
-        "shelf" => Some(("@fuyu/file-shelf", "shelf")),
-        "translate" => Some(("@fuyu/translation", "translate")),
-        "unread" => Some(("@fuyu/messages", "unread")),
-        "levels" => Some(("@fuyu/system-indicators", "levels")),
-        _ => None,
+    TABLE.iter().find(|(name, ..)| *name == old).map(|&(_, plugin, widget)| (plugin, widget))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::fs;
+    use std::path::Path;
+
+    use super::*;
+
+    fn declared() -> BTreeSet<(String, String)> {
+        let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+        let mut found = BTreeSet::new();
+        for folder in fs::read_dir(plugins).unwrap().flatten() {
+            let Ok(manifest) = fs::read_to_string(folder.path().join("Cargo.toml")) else { continue };
+            let Some(plugin) = manifest.lines().find_map(|line| line.strip_prefix("id = \"")?.strip_suffix('"')) else {
+                continue;
+            };
+            for line in manifest.lines() {
+                if let Some((_, rest)) = line.split_once("kind = \"widget/v2\", id = \"")
+                    && let Some((widget, _)) = rest.split_once('"')
+                {
+                    found.insert((plugin.to_owned(), widget.to_owned()));
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn the_cards_of_the_old_home_page_that_have_a_successor_find_it() {
+        let expected = [
+            ("today", "@fuyu/daily-widgets", "today"),
+            ("streak", "@fuyu/daily-widgets", "streak"),
+            ("habits", "@fuyu/daily-widgets", "habits"),
+            ("water", "@fuyu/daily-widgets", "water"),
+            ("note", "@fuyu/daily-widgets", "note"),
+            ("sun", "@fuyu/daily-widgets", "sun"),
+            ("year-progress", "@fuyu/daily-widgets", "year-progress"),
+            ("countdown", "@fuyu/countdown", "card"),
+            ("world-clock", "@fuyu/world-clock", "world-clock"),
+        ];
+        for (old, plugin, widget) in expected {
+            assert_eq!(owner(old), Some((plugin, widget)), "{old}");
+        }
+        for gone in ["todos", "battery", "network", "pomodoro", "focus-stats", "next-meeting", "timer"] {
+            assert_eq!(owner(gone), None, "{gone}");
+        }
+    }
+
+    #[test]
+    fn every_widget_named_as_a_successor_is_declared_by_its_plugin() {
+        let declared = declared();
+        for (old, plugin, widget) in TABLE {
+            assert!(declared.contains(&(plugin.to_owned(), widget.to_owned())), "{old}: {plugin} {widget}");
+        }
     }
 }
