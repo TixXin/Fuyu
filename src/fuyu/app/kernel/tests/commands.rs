@@ -2,6 +2,7 @@ mod fake;
 
 use app_kernel::{News, Why};
 use fake::{World, lock, quiet};
+use serde_json::json;
 
 fn listed(world: &World) -> Vec<(String, Option<String>, bool)> {
     let all = world.kernel.commands().into_iter();
@@ -100,4 +101,30 @@ async fn a_command_that_opens_the_island_says_which_page_first() {
     world.kernel.turn_off("@a/pages", Why::User).await.unwrap();
     assert!(world.kernel.open_page("@a/pages", "main", true).is_err());
     assert_eq!(opened(&world), []);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_key_given_to_the_program_itself_wins_over_a_plugin_and_is_remembered() {
+    let own = || {
+        let title = json!({ "zh": "开", "en": "Open" });
+        vec![serde_json::from_value(json!({ "id": "open", "title": title })).unwrap()]
+    };
+    let world = World::new();
+    world.fakes.script("quiet", quiet);
+    world
+        .install("@a/plugin", "quiet", &command("ask", "Alt+Q"))
+        .await;
+    world.kernel.set_own_commands("me", own());
+    let ask = |holds| on("@a/plugin ask", "Alt+Q", holds);
+    assert_eq!(
+        listed(&world),
+        [("me open".to_owned(), None, false), ask(true)]
+    );
+    lock(&world.news).clear();
+    world.kernel.set_key("me", "open", Some("alt+q")).unwrap();
+    let told = |news: &News| matches!(news, News::Commands);
+    assert!(lock(&world.news).iter().any(told));
+    let world = world.again().await;
+    world.kernel.set_own_commands("me", own());
+    assert_eq!(listed(&world), [on("me open", "alt+q", true), ask(false)]);
 }

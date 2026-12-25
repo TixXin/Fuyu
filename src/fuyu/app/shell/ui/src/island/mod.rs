@@ -6,6 +6,7 @@ mod files;
 mod gestures;
 mod headers;
 mod input;
+mod layer;
 mod lines;
 mod look;
 mod more;
@@ -118,6 +119,7 @@ pub struct Island {
     said: Option<said::Said>,
     headers: headers::Headers,
     lines: lines::Lines,
+    layer: layer::Layer,
     pub(crate) scroll: ScrollHandle,
     #[cfg(test)]
     pub(crate) draws: std::cell::Cell<usize>,
@@ -181,6 +183,7 @@ impl Island {
             said: None,
             headers: headers::Headers::default(),
             lines: lines::Lines::default(),
+            layer: layer::Layer::default(),
             scroll: ScrollHandle::new(),
             #[cfg(test)]
             draws: std::cell::Cell::new(0),

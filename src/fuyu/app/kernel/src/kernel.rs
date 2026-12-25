@@ -9,8 +9,8 @@ use std::{
 };
 
 use fuyu_api::{
-    BoxFuture, Caller, Contract, Failure, Frame, Manifest, Parts, Point, Signal, Surface, UserAct,
-    Wire, decode, encode,
+    BoxFuture, Caller, Command, Contract, Failure, Frame, Manifest, Parts, Point, Signal, Surface,
+    UserAct, Wire, decode, encode,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, value::RawValue};
@@ -589,7 +589,16 @@ impl Kernel {
             let commands = package.manifest.commands.iter().cloned();
             commands.map(|command| (Arc::clone(id), command))
         });
-        book.keys.list(commands)
+        let own = book.own_commands.iter().cloned();
+        book.keys.list(own.chain(commands))
+    }
+
+    pub fn set_own_commands(&self, owner: &str, commands: Vec<Command>) {
+        let owner: Arc<str> = owner.into();
+        let own = commands.into_iter();
+        let own = own.map(|command| (Arc::clone(&owner), command));
+        lock(&self.0.book).own_commands = own.collect();
+        self.0.commands_changed();
     }
 
     pub fn set_usual_keys(&self, usual: fn(&str) -> String) {

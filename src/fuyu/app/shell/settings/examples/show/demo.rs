@@ -229,6 +229,7 @@ fn command(plugin: &str, of: Words, id: &str, title: Words, key: &str) -> Comman
         plugin_title: of,
         id: id.into(),
         title,
+        hint: Words::default(),
         key: key.into(),
         usual: key.into(),
         held_by: None,

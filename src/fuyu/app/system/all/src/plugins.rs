@@ -56,7 +56,8 @@ impl Commands for Desk {
         Box::pin(async move {
             let kernel = self.kernel()?;
             let (plugins, locale) = (kernel.plugins(), kernel.locale());
-            let all = kernel.commands().into_iter();
+            let of_plugin = |listed: &Listed| plugins.iter().any(|plugin| plugin.id == listed.plugin);
+            let all = kernel.commands().into_iter().filter(of_plugin);
             Ok(all.map(|listed| told(listed, &plugins, &locale)).collect())
         })
     }

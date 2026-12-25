@@ -2,7 +2,7 @@ use std::{path::PathBuf, sync::Mutex};
 
 use app_kernel::Status;
 use app_shell_core::settings::{IslandSettings, LookSettings};
-use fuyu_api::SettingKind;
+use fuyu_api::{SettingKind, Words};
 use serde_json::{Value, json};
 
 use super::{entry, lock, setting, words};
@@ -76,6 +76,7 @@ pub fn command(id: &str, key: &str) -> Command {
         plugin_title: words("中first", "first"),
         id: id.into(),
         title: words(&format!("中{id}"), id),
+        hint: Words::default(),
         key: key.into(),
         usual: key.into(),
         held_by: None,

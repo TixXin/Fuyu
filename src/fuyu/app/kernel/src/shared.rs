@@ -8,7 +8,7 @@ use std::{
     },
 };
 
-use fuyu_api::{BoxFuture, Caller, Failure, Parts, SignalKind, Wire};
+use fuyu_api::{BoxFuture, Caller, Command, Failure, Parts, SignalKind, Wire};
 use serde_json::{Value, value::RawValue};
 use tokio::{
     runtime::Handle,
@@ -45,6 +45,7 @@ pub(crate) const SYSTEM: &str = "";
 pub(crate) struct Book {
     pub roster: Roster,
     pub keys: Keys,
+    pub own_commands: Vec<(Arc<str>, Command)>,
     pub hunting: Hunting,
     pub packages: HashMap<Arc<str>, Arc<Package>>,
     pub units: HashMap<Arc<str>, UnitHandle>,

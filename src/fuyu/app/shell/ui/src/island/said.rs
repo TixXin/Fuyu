@@ -45,7 +45,11 @@ impl Island {
     }
 
     pub(super) fn said_is(&self, plugin: &str, id: &str) -> bool {
-        plugin == BY_THE_ISLAND && self.said.as_ref().is_some_and(|said| said.toast.id == id)
+        plugin == BY_THE_ISLAND && self.is_saying(id)
+    }
+
+    pub(super) fn is_saying(&self, id: &str) -> bool {
+        self.said.as_ref().is_some_and(|said| said.toast.id == id)
     }
 
     pub(super) fn said_as_a_card(&self) -> Option<Notice> {

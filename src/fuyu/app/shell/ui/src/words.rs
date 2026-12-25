@@ -53,6 +53,13 @@ pub fn turn_to(forward: bool, page: &str, lang: Lang) -> SharedString {
     }
 }
 
+pub fn goes_behind(keys: &str, lang: Lang) -> SharedString {
+    match lang {
+        Lang::Zh => format!("岛退到窗口下面，再按 {keys} 回来").into(),
+        Lang::En => format!("Going behind windows; press {keys} to bring it back").into(),
+    }
+}
+
 pub fn more_banners(count: usize, lang: Lang) -> SharedString {
     match lang {
         Lang::Zh => format!("还有 {count} 条").into(),

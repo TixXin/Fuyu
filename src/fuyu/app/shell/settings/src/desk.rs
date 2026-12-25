@@ -12,6 +12,7 @@ use serde_json::Value;
 use crate::{
     Act, Card, Doing, Facts, LoginItem, Offer, Source, Store,
     commands::{Command, NotFree, not_free},
+    island_keys,
     place::Place,
     proxy::{Proxy, ProxyPassword},
 };
@@ -137,6 +138,9 @@ fn offers(plugins: &[Plugin], point: Point) -> Vec<Offer> {
 
 fn commands(kernel: &Kernel, plugins: &[Plugin], refused: &[NotFree]) -> Vec<Command> {
     let title = |id: &str| {
+        if id == island_keys::OWNER {
+            return island_keys::title();
+        }
         let manifest = plugins
             .iter()
             .find(|plugin| *plugin.id == *id)
@@ -156,6 +160,7 @@ fn commands(kernel: &Kernel, plugins: &[Plugin], refused: &[NotFree]) -> Vec<Com
             plugin_title: title(&one.plugin),
             id: one.command.id.clone(),
             title: one.command.title.clone(),
+            hint: island_keys::hint(&one.plugin, &one.command.id),
             key: one.key.clone().unwrap_or_default(),
             usual: one.command.key.clone().unwrap_or_default(),
             held_by: one

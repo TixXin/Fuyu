@@ -16,6 +16,7 @@ pub struct Command {
     pub plugin_title: Words,
     pub id: String,
     pub title: Words,
+    pub hint: Words,
     pub key: String,
     pub usual: String,
     pub held_by: Option<Words>,
@@ -90,5 +91,6 @@ fn field(command: &Command, lang: Lang) -> Field {
         said(&command.title, lang),
         control,
     )
+    .help(said(&command.hint, lang))
     .default(Value::Text(command.usual.clone().into()))
 }

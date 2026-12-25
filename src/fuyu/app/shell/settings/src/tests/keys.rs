@@ -10,6 +10,7 @@ use super::{
 use crate::{
     Command, NoKeys, NotFree, Target, Word,
     commands::{not_free, sections},
+    island_keys,
     pages::SHORTCUTS,
 };
 
@@ -64,11 +65,38 @@ fn the_words_go_away_once_the_keys_are_free(cx: &mut TestAppContext) {
     let (told, shown, cx) = show_with(cx, taken, Target::Page(SHORTCUTS), 760.0);
     let said = |cx: &mut VisualTestContext| {
         let word = Word::KeysTaken.text(Lang::En);
-        nodes(cx).iter().any(|node| node.description() == Some(word))
+        nodes(cx)
+            .iter()
+            .any(|node| node.description() == Some(word))
     };
     assert!(said(cx));
     lock(&told.facts).commands[0].not_free = None;
     shown.update_in(cx, |shown, window, cx| shown.reload(window, cx));
     wait(cx);
     assert!(!said(cx));
+}
+
+#[test]
+fn the_keys_of_the_island_are_not_set_and_say_what_they_do_in_both_languages() {
+    let made = island_keys::commands();
+    assert_eq!(made.len(), 2);
+    for command in made {
+        assert_eq!((command.key, command.mac_key), (None, None));
+        let hint = island_keys::hint(island_keys::OWNER, &command.id);
+        assert!(hint.zh.contains("默认不设") && hint.en.contains("Off by default"));
+        let row = Command {
+            plugin: island_keys::OWNER.into(),
+            plugin_title: island_keys::title(),
+            id: command.id,
+            title: command.title,
+            hint: hint.clone(),
+            key: String::new(),
+            usual: String::new(),
+            held_by: None,
+            not_free: None,
+        };
+        let page = sections(std::slice::from_ref(&row), Lang::En);
+        assert_eq!(page[0].title, "Island");
+        assert_eq!(page[0].fields[0].help, hint.en);
+    }
 }

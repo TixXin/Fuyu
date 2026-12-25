@@ -173,8 +173,9 @@ impl Island {
         };
         let never = self.never_fullscreen();
         let full = seat.panel.fullscreen(&never, self.fullscreen);
+        let rests = full.here || self.is_behind();
         seat.panel.soon(move |panel| {
-            if let Some(note) = panel.hold_top(full.here, false, at) {
+            if let Some(note) = panel.hold_top(rests, false, at) {
                 log::info!("staying on top: {note:?}");
             }
         });

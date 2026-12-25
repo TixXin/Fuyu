@@ -2,6 +2,7 @@ mod commands;
 mod deputy;
 mod desk;
 mod island;
+pub mod island_keys;
 mod look;
 mod pages;
 mod place;

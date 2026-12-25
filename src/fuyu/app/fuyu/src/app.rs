@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use app_kit::{Assets, Spec, Theme};
+use app_kit::{Assets, Spec, Theme, badge::Keys};
 use app_sandbox::Sandbox;
 use app_shell_core::{
     arbiter::{
@@ -21,7 +21,7 @@ use app_shell_core::{
     tray::{Deed, IslandNow, IslandStep, MenuPick},
 };
 use app_shell_native::{Moment, Signals, TrayTold};
-use app_shell_settings::{Desk as SettingsDesk, Target};
+use app_shell_settings::{Desk as SettingsDesk, Target, island_keys};
 use app_shell_ui::{Island, Notice, OpenIsland};
 use futures::{
     StreamExt,
@@ -79,6 +79,7 @@ pub enum Event {
     Settings(String),
     Overview,
     CardKey(String),
+    IslandKey(String),
     Popup { plugin: String, id: String },
     Leave { plugin: String, answer: oneshot::Sender<bool> },
     Work(Box<dyn FnOnce() + Send>),
@@ -154,13 +155,47 @@ impl Front {
     }
 
     fn step(&self, step: IslandStep, cx: &mut AsyncApp) {
-        let now = step.leads_to();
-        if self.shown.replace(now) != now {
-            drop(self.island.update(cx, |island, window, cx| island.show(now.is_shown(), window, cx)));
-            self.list_in_tray();
-        }
+        self.turn_to(step.leads_to(), cx);
         if step == (IslandStep::Show { focused: true }) {
             self.unfold(cx);
+        }
+    }
+
+    fn turn_to(&self, now: IslandNow, cx: &mut AsyncApp) {
+        let before = self.shown.replace(now);
+        if before == now {
+            return;
+        }
+        let keys = if now == IslandNow::Behind { self.layer_keys() } else { String::new() };
+        drop(self.island.update(cx, |island, window, cx| {
+            if before.is_shown() != now.is_shown() {
+                island.show(now.is_shown(), window, cx);
+            }
+            if now == IslandNow::Behind {
+                island.go_behind(&keys, window, cx);
+            } else {
+                island.come_front(window, cx);
+            }
+        }));
+        self.list_in_tray();
+    }
+
+    fn layer_keys(&self) -> String {
+        let commands = self.engine.get().map(|engine| engine.kernel().commands()).unwrap_or_default();
+        let key = commands.into_iter().find(|listed| *listed.plugin == *island_keys::OWNER && listed.command.id == island_keys::LAYER).and_then(|listed| listed.key);
+        Keys::system_wide(&key.unwrap_or_default()).shown().to_string()
+    }
+
+    fn island_key(&self, command: &str, cx: &mut AsyncApp) {
+        let now = self.shown.get();
+        match (command, now) {
+            (island_keys::OPEN, _) => {
+                self.step(IslandStep::Show { focused: false }, cx);
+                drop(self.island.update(cx, |island, window, cx| island.open_key_pressed(now != IslandNow::Shown, window, cx)));
+            }
+            (island_keys::LAYER, IslandNow::Shown) => self.turn_to(IslandNow::Behind, cx),
+            (island_keys::LAYER, IslandNow::Behind) => self.turn_to(IslandNow::Shown, cx),
+            _ => {}
         }
     }
 
@@ -248,6 +283,7 @@ impl Front {
                 let known = self.island.update(cx, |island, window, cx| island.press_card_key(&key, window, cx));
                 log::info!("{key} was pressed for the card: {known:?}");
             }
+            Event::IslandKey(command) => self.island_key(&command, cx),
             Event::Popup { plugin, id } => cx.update(|cx| self.plugins.press_popup(&plugin, &id, cx)),
             Event::Leave { plugin, answer } => {
                 let left = cx.update(|cx| self.plugins.leave(&plugin, cx));

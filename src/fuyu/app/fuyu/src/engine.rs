@@ -13,7 +13,7 @@ use std::{
 use app_kernel::{Kernel, Limits, News, Options, Package, Patience, Status, Which};
 use app_sandbox::Sandbox;
 use app_shell_native::{Pixels, covered};
-use app_shell_settings::{NoKeys, NotFree, Proxy};
+use app_shell_settings::{NoKeys, NotFree, Proxy, island_keys};
 use app_system_all::{self as system, Relay, RelaySetup};
 use app_system_base::Code;
 use app_system_base::main_thread::MainThread;
@@ -128,6 +128,9 @@ fn moved(key: &str) -> String {
 
 fn pressed(kernel: Weak<Kernel>, runtime: Handle, events: UnboundedSender<Event>) -> OnShortcut {
     Arc::new(move |plugin, command, input| {
+        if plugin == island_keys::OWNER {
+            return drop(events.unbounded_send(Event::IslandKey(command.to_owned())));
+        }
         if let Some(id) = kernel.upgrade().and_then(|kernel| popup_of(&kernel, plugin, command)) {
             return drop(events.unbounded_send(Event::Popup { plugin: plugin.to_owned(), id }));
         }
@@ -205,6 +208,7 @@ impl Engine {
         if places::BESIDE_THE_INSTALLED {
             kernel.set_usual_keys(moved);
         }
+        kernel.set_own_commands(island_keys::OWNER, island_keys::commands());
         let me = Arc::downgrade(&kernel);
         let root = home.join("data");
         let folder = {
@@ -482,6 +486,17 @@ mod tests {
         let told: Vec<_> = unheld.iter().map(refusal).map(|one| (one.plugin, one.command, one.key, one.why)).collect();
         let told_of = |command: &str, key: &str, why| ("@a/x".to_owned(), command.to_owned(), key.to_owned(), why);
         assert_eq!(told, [told_of("one", "Ctrl+Alt+K", NoKeys::Taken), told_of("two", "K", NoKeys::NotAllowed)]);
+    }
+
+    #[test]
+    fn the_keys_of_the_island_go_to_the_island_and_not_to_a_plugin() {
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let (events, mut inbox) = futures::channel::mpsc::unbounded();
+        let press = pressed(Weak::new(), runtime.handle().clone(), events);
+        press(island_keys::OWNER, island_keys::LAYER, None);
+        assert!(matches!(inbox.try_recv(), Ok(Event::IslandKey(command)) if command == island_keys::LAYER));
+        press("@a/x", island_keys::LAYER, None);
+        assert!(inbox.try_recv().is_err());
     }
 
     #[derive(Clone, Default)]

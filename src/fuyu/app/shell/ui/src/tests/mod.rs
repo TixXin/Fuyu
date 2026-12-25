@@ -6,6 +6,7 @@ mod files;
 mod gestures;
 mod header;
 mod hover;
+mod layer;
 mod line;
 mod open;
 mod pages;
