@@ -45,6 +45,7 @@ pub trait Vault: Send + Sync {
 struct Inner {
     vault: Arc<dyn Vault>,
     index: Index,
+    carried: Index,
     space: String,
     trace: Tracer,
     turn: Mutex<()>,
@@ -60,6 +61,7 @@ impl Secrets {
         let inner = Inner {
             vault,
             index: Index::new(folder),
+            carried: Index::carried(folder),
             space: space.to_owned(),
             trace,
             turn: Mutex::new(()),
@@ -151,6 +153,30 @@ impl Secrets {
         Ok(())
     }
 
+    pub fn was_carried(&self, plugin: &str, name: &str) -> Result<bool> {
+        check_plugin(plugin)?;
+        let _turn = self.turn();
+        Ok(self.inner.carried.names(plugin)?.contains(name))
+    }
+
+    pub fn mark_carried(&self, plugin: &str, name: &str) -> Result<()> {
+        check_plugin(plugin)?;
+        check_name(name)?;
+        let _turn = self.turn();
+        self.inner.carried.add(plugin, name).map(drop)
+    }
+
+    pub fn inherit(&self, plugin: &str, name: &str) -> Result<()> {
+        check_plugin(plugin)?;
+        check_name(name)?;
+        let _turn = self.turn();
+        if self.inner.carried.names(plugin)?.contains(name) {
+            return Ok(());
+        }
+        self.inner.index.add(plugin, name)?;
+        self.inner.carried.add(plugin, name).map(drop)
+    }
+
     pub fn purge(&self, plugin: &str) -> Result<()> {
         let service = self.service(plugin)?;
         let _turn = self.turn();
@@ -191,10 +217,11 @@ impl Secrets {
             }
         }
         let saved = self.inner.index.keep(plugin, kept);
+        let forgotten = self.inner.carried.keep(plugin, BTreeSet::new());
         match failure {
             Some(error) => Err(error),
-            None if listed => Ok(()),
-            None => saved.map(|_| ()),
+            None if listed => forgotten.map(drop),
+            None => saved.and(forgotten).map(drop),
         }
     }
 

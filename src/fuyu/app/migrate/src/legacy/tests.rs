@@ -616,3 +616,66 @@ async fn a_secret_kept_in_pieces_is_moved_whole_or_not_at_all() {
     assert_eq!(new.get(CALENDAR, None, "cal-1").unwrap(), "abcd");
     assert!(new.get(CALENDAR, None, "cal-2").is_err());
 }
+
+const ACTIONS: &str = "@fuyu/actions";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_secrets_of_old_actions_move_under_the_new_name() {
+    let computer = Computer::new();
+    let old = Arc::new(MemoryVault::default());
+    let service = format!("{SPACE}plugin.actions");
+    old.write(&service, "a1b2c3d4e5f6.listed", "one").unwrap();
+    old.write(&service, "a1b2c3d4e5f6.held", r#"{"__fuyu_chunked__":1,"chunks":1}"#).unwrap();
+    old.write(&service, "a1b2c3d4e5f6.held:chunk-0", "two").unwrap();
+    computer.write("me/.fuyu/home-migration.json", "{}");
+    computer.write("me/.fuyu/plugin-secrets.json", r#"{ "actions": ["a1b2c3d4e5f6.listed"], "image-host": ["token"] }"#);
+    let (keys, new) = keys(&computer, old);
+    let kernel = computer.kernel();
+    provide(&kernel, computer.install(), Some(keys)).unwrap();
+    let moved = kernel.service::<LegacyV1>().adopt_secrets(caller(ACTIONS), ()).await.unwrap();
+    assert_eq!(moved.len(), 2, "{moved:?}");
+    assert_eq!(new.get(ACTIONS, None, "a1b2c3d4e5f6.listed").unwrap(), "one");
+    assert_eq!(new.get(ACTIONS, None, "a1b2c3d4e5f6.held").unwrap(), "two");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_secret_removed_after_it_moved_does_not_come_back() {
+    let computer = Computer::new();
+    let old = Arc::new(MemoryVault::default());
+    old.write(&format!("{SPACE}calendar"), "cal-1", "a").unwrap();
+    computer.write("me/.fuyu/home-migration.json", "{}");
+    computer.write("me/.fuyu/calendar-sources.json", &sources(&["cal-1", "cal-locked"]));
+    let (keys, new) = keys(&computer, old);
+    let kernel = computer.kernel();
+    provide(&kernel, computer.install(), Some(keys)).unwrap();
+    let legacy = kernel.service::<LegacyV1>();
+    assert!(legacy.adopt_secrets(caller(CALENDAR), ()).await.is_err());
+    new.remove(CALENDAR, "cal-1").unwrap();
+    assert!(legacy.adopt_secrets(caller(CALENDAR), ()).await.is_err());
+    assert!(new.get(CALENDAR, None, "cal-1").is_err());
+    new.purge(CALENDAR).unwrap();
+    assert!(legacy.adopt_secrets(caller(CALENDAR), ()).await.is_err());
+    assert_eq!(new.get(CALENDAR, None, "cal-1").unwrap(), "a");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn names_the_old_index_held_are_known_where_the_store_cannot_list_them() {
+    let computer = Computer::new();
+    let same = "@fuyu/image-host";
+    let vault = Arc::new(MemoryVault::new(2560, false));
+    vault.write("test.new.plugin.@fuyu/image-host", "token", "t").unwrap();
+    computer.write("me/.fuyu/home-migration.json", "{}");
+    computer.write("me/.fuyu/plugin-secrets.json", r#"{ "@fuyu/image-host": ["token"], "actions": ["x"] }"#);
+    let start = || {
+        let new = Secrets::new(vault.clone(), &computer.at("new/secrets"), "test.new.", Arc::new(|_| {}));
+        let keys = Keys { old: Arc::new(MemoryVault::default()), new: new.clone(), space: SPACE.into() };
+        let kernel = computer.kernel();
+        provide(&kernel, computer.install(), Some(keys)).unwrap();
+        (kernel, new)
+    };
+    let (_first, new) = start();
+    assert_eq!(new.list(same, None).unwrap(), ["token"]);
+    new.remove(same, "token").unwrap();
+    let (_second, new) = start();
+    assert!(new.list(same, None).unwrap().is_empty());
+}

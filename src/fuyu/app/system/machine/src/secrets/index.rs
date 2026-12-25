@@ -10,6 +10,7 @@ use app_system_base::{
 use serde_json::Value;
 
 const FILE: &str = "plugin-secrets.json";
+const CARRIED: &str = "carried-secrets.json";
 
 pub(super) struct Index(PathBuf);
 
@@ -18,6 +19,10 @@ type All = BTreeMap<String, Value>;
 impl Index {
     pub fn new(folder: &Path) -> Self {
         Self(folder.join(FILE))
+    }
+
+    pub fn carried(folder: &Path) -> Self {
+        Self(folder.join(CARRIED))
     }
 
     pub fn names(&self, plugin: &str) -> Result<BTreeSet<String>> {
@@ -62,7 +67,8 @@ impl Index {
             Loaded::Missing => Ok(All::new()),
             Loaded::Ready(all) | Loaded::Restored(all) => Ok(all),
             Loaded::Damaged => Err(Error::damaged(format!(
-                "the list of secret names was damaged and has been set aside: {FILE}"
+                "a list of secret names was damaged and has been set aside: {}",
+                self.0.file_name().unwrap_or_default().to_string_lossy()
             ))),
             Loaded::Unreadable(error) => Err(Error::new(Code::Failed, error.message)),
         }

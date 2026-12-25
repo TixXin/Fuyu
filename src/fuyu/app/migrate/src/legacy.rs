@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -46,6 +46,7 @@ impl<'a> Named<'a> {
 enum Source {
     Listed(&'static str),
     Fixed(&'static [Named<'static>]),
+    Indexed(&'static str),
 }
 
 struct Adoptable {
@@ -66,7 +67,10 @@ const AI_SECRETS: [Named<'static>; 7] = [
 
 const LYRICS_SECRETS: [Named<'static>; 1] = [Named::rename("media-user-token", "apple-music-token")];
 
-const ADOPTABLE: [Adoptable; 3] = [
+const INDEX: &str = "plugin-secrets.json";
+
+const ADOPTABLE: [Adoptable; 4] = [
+    Adoptable { plugin: "@fuyu/actions", service: "plugin.actions", source: Source::Indexed("actions") },
     Adoptable { plugin: "@fuyu/calendar", service: "calendar", source: Source::Listed("calendar-sources.json") },
     Adoptable { plugin: "@fuyu/ai-services", service: "translation", source: Source::Fixed(&AI_SECRETS) },
     Adoptable { plugin: "@fuyu/lyrics", service: "apple-music", source: Source::Fixed(&LYRICS_SECRETS) },
@@ -95,6 +99,9 @@ struct Desk {
 
 pub fn provide(kernel: &Kernel, install: Install, keys: Option<Keys>) -> Result<(), String> {
     weblocal::clear_leftovers();
+    if let Some(keys) = &keys {
+        inherit(&install, keys);
+    }
     let desk = Arc::new(Desk {
         install,
         keys,
@@ -111,6 +118,31 @@ pub fn provide(kernel: &Kernel, install: Install, keys: Option<Keys>) -> Result<
             Ok(())
         },
     )
+}
+
+fn indexed(home: &Path) -> BTreeMap<String, Vec<String>> {
+    let Ok(bytes) = fs::read(home.join(INDEX)) else { return BTreeMap::new() };
+    let Ok(all) = serde_json::from_slice::<BTreeMap<String, Value>>(&bytes) else { return BTreeMap::new() };
+    all.into_iter()
+        .map(|(plugin, names)| {
+            let names = names.as_array().into_iter().flatten().filter_map(Value::as_str);
+            (plugin, names.filter(|name| name_fits(name)).map(str::to_owned).collect())
+        })
+        .collect()
+}
+
+fn inherit(install: &Install, keys: &Keys) {
+    let Some(home) = install.home() else { return };
+    for (plugin, names) in indexed(&home) {
+        if !plugin.starts_with('@') {
+            continue;
+        }
+        for name in names {
+            if let Err(error) = keys.new.inherit(&plugin, &name) {
+                eprintln!("the old secret names of {plugin} were not kept: {}", error.message);
+            }
+        }
+    }
 }
 
 struct Service(Arc<Desk>);
@@ -224,6 +256,16 @@ impl Desk {
                 owned = listed(&home.join(list))?;
                 owned.iter().map(|name| Named::same(name)).collect()
             }
+            Source::Indexed(old) => {
+                let Some(home) = home else { return Ok(Vec::new()) };
+                let mut names: BTreeSet<String> = indexed(&home).remove(old).unwrap_or_default().into_iter().collect();
+                if let Some(keys) = &self.keys {
+                    let held = keys.old.accounts(&format!("{}{}", keys.space, wanted.service))?;
+                    names.extend(held.into_iter().flatten().filter(|name| name_fits(name) && !name.contains(':')));
+                }
+                owned = names.into_iter().collect();
+                owned.iter().map(|name| Named::same(name)).collect()
+            }
             Source::Fixed(fixed) => {
                 let stores = self.install.stores();
                 if self.keys.is_none() && home.is_none() && stores.leveldb.is_none() && stores.sqlite.is_none() {
@@ -274,6 +316,21 @@ fn read_old<'a>(keys: &Keys, old: &str, name: &'a str) -> Result<Option<(&'a str
 }
 
 fn move_one<'a>(keys: &Keys, plugin: &str, old: &str, entry: Named<'a>) -> Result<Vec<(&'a str, &'a str)>, Error> {
+    if keys.new.was_carried(plugin, entry.to)? {
+        return Ok(Vec::new());
+    }
+    let done = copy_one(keys, plugin, old, entry)?;
+    let companion = match entry.with {
+        Some((_, name)) => exists_in_new(keys, plugin, name)?,
+        None => false,
+    };
+    if companion || exists_in_new(keys, plugin, entry.to)? {
+        keys.new.mark_carried(plugin, entry.to)?;
+    }
+    Ok(done)
+}
+
+fn copy_one<'a>(keys: &Keys, plugin: &str, old: &str, entry: Named<'a>) -> Result<Vec<(&'a str, &'a str)>, Error> {
     if exists_in_new(keys, plugin, entry.to)? {
         return Ok(Vec::new());
     }
