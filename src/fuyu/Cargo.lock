@@ -899,6 +899,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "text-actions"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-ai",
+ "fuyu-contracts-island",
+ "fuyu-contracts-planner",
+ "fuyu-contracts-plugins",
+ "fuyu-contracts-search",
+ "fuyu-plugin",
+ "fuyu-system-input",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "timer"
 version = "0.1.0"
 dependencies = [
