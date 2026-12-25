@@ -115,20 +115,6 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
         journal::last_words(&places.log(), &format!("no journal: {error}"));
     }
     log::info!("starting, {why:?}, safe {safe}");
-    let kept_from_the_old = match single::old_name(places::NAME).map(|name| single::wait_out_the_old(&name, PATIENCE)) {
-        Some(Old::StillOpen) => {
-            log::warn!("the old version is still open, leaving");
-            log::logger().flush();
-            drop(turn);
-            dialog::tell(Word::Name.text(lang), Word::OldStillOpen.text(lang));
-            return ExitCode::FAILURE;
-        }
-        Some(Old::Gone(kept)) => kept,
-        None => None,
-    };
-    if autostart::is_looked_after(why, places::BESIDE_THE_INSTALLED) {
-        autostart::mend_later();
-    }
     let mut mood = if safe { Mood::Safe } else { Mood::Usual };
     let mut wait = Duration::ZERO;
     if why == Why::Revived {
@@ -144,6 +130,20 @@ fn open(begun: Instant, why: Why, safe: bool, asks: Asks) -> ExitCode {
         } else {
             wait = verdict.wait;
         }
+    }
+    let kept_from_the_old = match single::old_name(places::NAME).map(|name| single::wait_out_the_old(&name, PATIENCE)) {
+        Some(Old::StillOpen) => {
+            log::warn!("the old version is still open, leaving");
+            log::logger().flush();
+            drop(turn);
+            dialog::tell(Word::Name.text(lang), Word::OldStillOpen.text(lang));
+            return ExitCode::FAILURE;
+        }
+        Some(Old::Gone(kept)) => kept,
+        None => None,
+    };
+    if autostart::is_looked_after(why, places::BESIDE_THE_INSTALLED) {
+        autostart::mend_later();
     }
     let (events, inbox) = mpsc::unbounded();
     let (handed, (knock, knocked)) = (events.clone(), knocks::channel());
