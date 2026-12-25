@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use fuyu_contracts_agents::Status;
-use fuyu_libs_agents::{Chat, Recorded, TAIL, base_name, files, folders, head, lines, said, tail, timestamp, tool_line};
+use fuyu_libs_agents::{
+    Chat, Recorded, TAIL, base_name, files, folders, head, lines, said, tail, timestamp, tool_line,
+};
 use fuyu_system_data::fs::Fs;
 use serde_json::Value;
 

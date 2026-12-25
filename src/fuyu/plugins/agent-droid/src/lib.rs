@@ -101,45 +101,29 @@ impl Harness for FactoryDroid {
         records::read(fs, chat)
     }
 
-    fn check(
+    async fn check(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, program: String) -> Found {
+        let (shape, path) = target(&*fs, path).await;
+        shape.check(fs, relay, path, program).await
+    }
+
+    async fn install(
         fs: Arc<dyn Fs>,
         relay: Arc<dyn Relay>,
         path: String,
         program: String,
-    ) -> impl Future<Output = Found> + Movable + 'static {
-        async move {
-            let (shape, path) = target(&*fs, path).await;
-            shape.check(fs, relay, path, program).await
-        }
+    ) -> Result<Vec<String>, String> {
+        let (shape, path) = target(&*fs, path).await;
+        shape.install(fs, relay, path, program).await
     }
 
-    fn install(
-        fs: Arc<dyn Fs>,
-        relay: Arc<dyn Relay>,
-        path: String,
-        program: String,
-    ) -> impl Future<Output = Result<Vec<String>, String>> + Movable + 'static {
-        async move {
-            let (shape, path) = target(&*fs, path).await;
-            shape.install(fs, relay, path, program).await
+    async fn uninstall(fs: Arc<dyn Fs>, path: String, program: String, _kept: Vec<String>) -> Result<(), String> {
+        let [top, nested_folder] = beside(&path);
+        let mut done = Ok(());
+        for (shape, path) in [(SETTINGS, path), (HOOKS_FILE, top), (HOOKS_FILE, nested_folder)] {
+            let one = shape.uninstall(fs.clone(), path, program.clone()).await;
+            done = done.and(one);
         }
-    }
-
-    fn uninstall(
-        fs: Arc<dyn Fs>,
-        path: String,
-        program: String,
-        _kept: Vec<String>,
-    ) -> impl Future<Output = Result<(), String>> + Movable + 'static {
-        async move {
-            let [top, nested_folder] = beside(&path);
-            let mut done = Ok(());
-            for (shape, path) in [(SETTINGS, path), (HOOKS_FILE, top), (HOOKS_FILE, nested_folder)] {
-                let one = shape.uninstall(fs.clone(), path, program.clone()).await;
-                done = done.and(one);
-            }
-            done
-        }
+        done
     }
 }
 
