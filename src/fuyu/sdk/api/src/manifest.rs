@@ -55,6 +55,12 @@ pub struct Command {
     /// 出现在托盘菜单里。全部插件加起来最多 8 条。
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub in_tray: bool,
+    /// 能接的 `fuyu://` 链接，写 `fuyu://` 后面、`?` 前面那一段（例如 `"action/import"`），比较时忽略大小写和末尾 `/`；不可信，只能展示给用户确认。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opens_links: Vec<String>,
+    /// 能接的文件名后缀，每项以 `.` 开头（例如 `".fuyuaction"`），比较时忽略大小写；主程序保留插件包后缀；不可信，只能展示给用户确认。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opens_files: Vec<String>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
@@ -146,5 +152,40 @@ impl Manifest {
     /// 每个设置项的默认值。
     pub fn defaults(&self) -> BTreeMap<String, Value> {
         self.settings.iter().map(|setting| (setting.key.clone(), setting.default.clone())).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn command_opens_fields_are_optional_and_omitted_when_empty() {
+        let old = json!({
+            "id": "open",
+            "title": { "zh": "开", "en": "Open" }
+        });
+        let parsed: Command = serde_json::from_value(old).unwrap();
+        assert!(parsed.opens_links.is_empty());
+        assert!(parsed.opens_files.is_empty());
+        let written = serde_json::to_value(&parsed).unwrap();
+        assert!(written.get("opens_links").is_none());
+        assert!(written.get("opens_files").is_none());
+
+        let with = json!({
+            "id": "import",
+            "title": { "zh": "导", "en": "Import" },
+            "opens_island": true,
+            "opens_links": ["action/import"],
+            "opens_files": [".fuyuaction", ".fuyu-action.json"]
+        });
+        let parsed: Command = serde_json::from_value(with).unwrap();
+        assert_eq!(parsed.opens_links, ["action/import"]);
+        assert_eq!(parsed.opens_files, [".fuyuaction", ".fuyu-action.json"]);
+        let written = serde_json::to_value(&parsed).unwrap();
+        assert_eq!(written["opens_links"], json!(["action/import"]));
+        assert_eq!(written["opens_files"], json!([".fuyuaction", ".fuyu-action.json"]));
     }
 }

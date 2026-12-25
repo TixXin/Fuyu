@@ -95,3 +95,48 @@ fn a_condition_that_can_never_work_is_told_before_packing() {
         assert!(found.iter().any(|one| one.contains("设置 it 的 show_if") && one.contains(told)), "{told}: {found:?}");
     }
 }
+
+#[test]
+fn manifest_checks_command_opens_links_and_opens_files() {
+    let dir = scratch("manifest-opens");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("icon.svg"), "<svg/>").unwrap();
+    let package = |commands: serde_json::Value| {
+        json!({
+            "name": "water", "version": "1.2.0", "license": "MIT", "repository": null,
+            "metadata": { "fuyu": {
+                "id": "@me/water",
+                "title": { "zh": "喝水", "en": "Water" },
+                "summary": { "zh": "记喝水", "en": "Count cups" },
+                "icon": "icon.svg",
+                "categories": ["tools"],
+                "commands": commands,
+            } },
+        })
+    };
+    let good = manifest_of(&package(json!([{
+        "id": "import",
+        "title": { "zh": "导入", "en": "Import" },
+        "opens_links": ["action/import", "action/other/"],
+        "opens_files": [".fuyuaction", ".fuyu-action.json"],
+    }]))).unwrap();
+    assert_eq!(problems(&good, &dir), Vec::<String>::new());
+
+    let plain = manifest_of(&package(json!([{
+        "id": "open",
+        "title": { "zh": "开", "en": "Open" },
+    }]))).unwrap();
+    let written = to_toml(&plain).unwrap();
+    assert!(!written.contains("opens_links") && !written.contains("opens_files"), "{written}");
+
+    let bad = manifest_of(&package(json!([{
+        "id": "import",
+        "title": { "zh": "导入", "en": "Import" },
+        "opens_links": ["", "a?b=1", "a#frag", "a b", "/leading"],
+        "opens_files": ["", "no-dot", ".", "..", ".a/b"],
+    }]))).unwrap();
+    let found = problems(&bad, &dir);
+    assert_eq!(found.len(), 10, "{found:?}");
+    assert_eq!(found.iter().filter(|line| line.contains("opens_links")).count(), 5);
+    assert_eq!(found.iter().filter(|line| line.contains("opens_files")).count(), 5);
+}

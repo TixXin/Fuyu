@@ -41,6 +41,7 @@ fn told(listed: Listed, of: &[Installed], locale: &str) -> Command {
         key: listed.key.filter(|_| listed.holds_key),
         opens_island: listed.command.opens_island,
         takes_selection: listed.command.takes_selection,
+        takes_handed: !listed.command.opens_links.is_empty() || !listed.command.opens_files.is_empty(),
     }
 }
 
@@ -184,7 +185,10 @@ title = { zh = "甲", en = "One" }
 summary = { zh = "甲", en = "One" }
 keywords = ["uno"]
 points = [{ kind = "island.page/v2", id = "main", title = { zh = "页", en = "Page" } }, { kind = "plugin-window/v1", id = "pop", title = { zh = "窗", en = "Window" }, window = "popup" }]
-commands = [{ id = "go", title = { zh = "走", en = "Go" }, key = "Alt+Q" }]
+commands = [
+  { id = "go", title = { zh = "走", en = "Go" }, key = "Alt+Q" },
+  { id = "imp", title = { zh = "导", en = "Import" }, opens_links = ["action/import"] },
+]
 "#;
 
     struct NeverUp;
@@ -231,12 +235,15 @@ commands = [{ id = "go", title = { zh = "走", en = "Go" }, key = "Alt+Q" }]
         let commands = kernel.service::<CommandsV1>();
         let nobody = Caller::default;
         let all = commands.list(nobody(), ()).await.unwrap();
-        assert_eq!(all.len(), 1);
+        assert_eq!(all.len(), 2);
         let one = &all[0];
         assert_eq!((one.plugin.as_str(), one.id.as_str()), ("@a/one", "go"));
         assert_eq!((one.title.as_str(), one.plugin_title.as_str()), ("走", "甲"));
         assert_eq!(one.words, ["Go", "One", "uno"]);
         assert_eq!(one.key.as_deref(), Some("Alt+Q"));
+        assert!(!one.takes_handed);
+        assert_eq!(all[1].id, "imp");
+        assert!(all[1].takes_handed);
         let run = |id: &str| Run {
             plugin: "@a/one".into(),
             id: id.into(),

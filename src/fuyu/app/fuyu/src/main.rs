@@ -11,6 +11,7 @@ mod dialog;
 mod dress;
 mod engine;
 mod goodbye;
+mod handed;
 mod journal;
 #[cfg(target_os = "macos")]
 #[path = "menu/mac/mod.rs"]

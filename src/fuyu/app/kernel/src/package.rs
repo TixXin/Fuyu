@@ -171,10 +171,39 @@ pub fn problems(manifest: &Manifest) -> Vec<String> {
     if let Some(id) = twice(manifest.commands.iter().map(|command| command.id.as_str())) {
         found.push(format!("two commands are called {id}"));
     }
+    for command in &manifest.commands {
+        for link in &command.opens_links {
+            if !valid_link(link) {
+                found.push(format!("command {} has invalid opens_links entry {link:?}", command.id));
+            }
+        }
+        for file in &command.opens_files {
+            if !valid_file(file) {
+                found.push(format!("command {} has invalid opens_files entry {file:?}", command.id));
+            }
+        }
+    }
     if let Some(name) = twice(manifest.provides.iter().map(String::as_str)) {
         found.push(format!("{name} is provided twice"));
     }
     found
+}
+
+fn valid_link(link: &str) -> bool {
+    let trimmed = link.trim_end_matches('/');
+    !trimmed.is_empty()
+        && !trimmed.starts_with('/')
+        && !trimmed.contains("://")
+        && !link.chars().any(|c| matches!(c, '?' | '#') || c.is_whitespace() || c.is_control())
+}
+
+fn valid_file(file: &str) -> bool {
+    file.strip_prefix('.').is_some_and(|rest| {
+        !rest.is_empty()
+            && !rest.ends_with('.')
+            && !rest.chars().all(|c| c == '.')
+            && !file.chars().any(|c| matches!(c, '/' | '\\' | '?' | '#') || c.is_whitespace() || c.is_control())
+    })
 }
 
 #[cfg(test)]
@@ -183,6 +212,11 @@ mod tests {
 
     fn said(points: &str) -> Vec<String> {
         let text = format!("id = \"@a/b\"\nversion = \"1.0.0\"\nlicense = \"MIT\"\nicon = \"i\"\npoints = [{points}]\n[title]\nzh = \"a\"\nen = \"a\"\n[summary]\nzh = \"a\"\nen = \"a\"\n");
+        problems(&toml::from_str(&text).unwrap())
+    }
+
+    fn said_commands(commands: &str) -> Vec<String> {
+        let text = format!("id = \"@a/b\"\nversion = \"1.0.0\"\nlicense = \"MIT\"\nicon = \"i\"\ncommands = [{commands}]\n[title]\nzh = \"a\"\nen = \"a\"\n[summary]\nzh = \"a\"\nen = \"a\"\n");
         problems(&toml::from_str(&text).unwrap())
     }
 
@@ -199,5 +233,24 @@ mod tests {
         let many = |count: usize| (0..count).map(|id| widget(id, "")).collect::<Vec<_>>().join(", ");
         assert!(said(&many(8)).is_empty());
         assert_eq!(said(&many(9)), ["widget/v2 takes 8 at most"]);
+    }
+
+    #[test]
+    fn command_opens_links_and_opens_files_are_checked_and_report_their_field() {
+        let ok = r#"{ id = "imp", title = { zh = "导", en = "Import" }, opens_links = ["action/import", "action/other/"], opens_files = [".fuyuaction", ".fuyu-action.json", ".fuyu"] }"#;
+        assert!(said_commands(ok).is_empty());
+
+        let old = r#"{ id = "open", title = { zh = "开", en = "Open" } }"#;
+        assert!(said_commands(old).is_empty());
+
+        let bad_links = r#"{ id = "imp", title = { zh = "导", en = "Import" }, opens_links = ["", "/", "action/import?d=1", "action/import#x", "action import", "action\timport", "fuyu://action/import"] }"#;
+        let found = said_commands(bad_links);
+        assert_eq!(found.len(), 7, "{found:?}");
+        assert!(found.iter().all(|line| line.contains("opens_links")), "{found:?}");
+
+        let bad_files = r#"{ id = "imp", title = { zh = "导", en = "Import" }, opens_files = ["", "fuyuaction", ".", "..", ".a.", ".a/b", ".a\\b", ".a b"] }"#;
+        let found = said_commands(bad_files);
+        assert_eq!(found.len(), 8, "{found:?}");
+        assert!(found.iter().all(|line| line.contains("opens_files")), "{found:?}");
     }
 }

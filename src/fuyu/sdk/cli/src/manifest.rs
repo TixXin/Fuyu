@@ -49,6 +49,18 @@ pub fn problems(manifest: &Manifest, dir: &Path) -> Vec<String> {
     for setting in &manifest.settings {
         found.extend(condition_problems(&manifest.settings, setting));
     }
+    for command in &manifest.commands {
+        for link in &command.opens_links {
+            if !valid_link(link) {
+                found.push(format!("命令 {} 的 opens_links 写得不对 / command {} has invalid opens_links: {link:?}", command.id, command.id));
+            }
+        }
+        for file in &command.opens_files {
+            if !valid_file(file) {
+                found.push(format!("命令 {} 的 opens_files 写得不对 / command {} has invalid opens_files: {file:?}", command.id, command.id));
+            }
+        }
+    }
     found
 }
 
@@ -90,6 +102,23 @@ fn value_problem(key: &str, on: &Setting, is: &Value) -> Option<String> {
         _ => is.is_string(),
     };
     (!fits).then(|| format!("设置 {key} 的 show_if：{other} 不会是这个值 / show_if of setting {key}: {other} can never be {is}"))
+}
+
+fn valid_link(link: &str) -> bool {
+    let trimmed = link.trim_end_matches('/');
+    !trimmed.is_empty()
+        && !trimmed.starts_with('/')
+        && !trimmed.contains("://")
+        && !link.chars().any(|c| matches!(c, '?' | '#') || c.is_whitespace() || c.is_control())
+}
+
+fn valid_file(file: &str) -> bool {
+    file.strip_prefix('.').is_some_and(|rest| {
+        !rest.is_empty()
+            && !rest.ends_with('.')
+            && !rest.chars().all(|c| c == '.')
+            && !file.chars().any(|c| matches!(c, '/' | '\\' | '?' | '#') || c.is_whitespace() || c.is_control())
+    })
 }
 
 fn slug(part: &str) -> bool {

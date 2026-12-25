@@ -84,5 +84,16 @@ words! {
     OfficialName: "它用了官方插件的名字，但认不出是官方出的。", "It uses the name of an official plugin but is not known to be one.";
     HasProgram: "里面夹着可以直接运行的程序。", "There is a program inside it.";
     Unreadable: "文件打不开。", "The file cannot be opened.";
+    LinkNotOpened: "这个链接打不开", "This link cannot be opened";
+    FileNotOpened: "这个文件打不开", "This file cannot be opened";
+    TooManyAtOnce: "一次打开得太多了。", "Too many were opened at once.";
+    ManyNotOpened: "有 {} 个打不开", "{} items cannot be opened";
+    ManyInLog: "每一个的原因写在日志里。", "The log says why for each one.";
+    NoHandler: "没有启用的插件能处理它。", "No enabled plugin handles it.";
+    BadLink: "链接格式不对。", "The link is not valid.";
+    FileTooLarge: "文件超过 64 KB。", "The file is larger than 64 KB.";
+    FileNotUtf8: "文件不是 UTF-8 文本。", "The file is not UTF-8 text.";
+    NotAFile: "只能打开单个文件，不能打开文件夹。", "Only a single file can be opened, not a folder.";
+    FileUnreadable: "文件读不出来。", "The file could not be read.";
     Safe: "安全模式：插件都停着", "Safe mode: plugins are off";
 }

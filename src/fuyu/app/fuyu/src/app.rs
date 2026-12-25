@@ -41,6 +41,7 @@ use crate::{
     dress::{dress, see_through},
     engine::{Engine, Setup},
     goodbye::{Ending, Goodbye, Step, do_not_linger, ending, say_and_see_it_end},
+    handed::{self, Hander},
     offer::{self, Offers, Told},
     old,
     permissions::Grants,
@@ -76,6 +77,8 @@ pub enum Event {
     Language,
     Proxy,
     Offer(Told),
+    HandedFailed(Vec<handed::Failed>),
+    HandedTick,
     Slip(Slip),
     Wanted,
     Pick(app_system_all::Order),
@@ -115,6 +118,8 @@ struct Front {
     settings: Settings,
     plugins: Rc<Bridge>,
     offers: RefCell<Offers>,
+    handed: RefCell<Hander>,
+    handed_armed: Cell<Option<Instant>>,
     picking: Picking,
     pins: pins::Pins,
     events: UnboundedSender<Event>,
@@ -146,16 +151,6 @@ fn open_again_if(wanted: &AtomicBool) {
     }
 }
 
-fn wanted(asks: Asks, lang: Lang, engine: &Running, events: &UnboundedSender<Event>) {
-    let (packages, others): (Vec<String>, Vec<String>) = asks.files.into_iter().partition(|file| offer::is_package(file));
-    if !asks.links.is_empty() || !others.is_empty() {
-        log::info!("asked for {} links and {} files, nobody takes them yet", asks.links.len(), others.len());
-    }
-    if !packages.is_empty() {
-        offer::look(packages, lang, Arc::clone(engine), events.clone());
-    }
-}
-
 impl Front {
     fn say_who_is_in_use(&self, cx: &mut AsyncApp) {
         if self.said_who.replace(true) {
@@ -163,6 +158,45 @@ impl Front {
         }
         let toast = Toast::new("in-use", Word::NewInUse.text(self.lang.get())).icon("info").stay(SAYS_WHO);
         drop(self.island.update(cx, |island, window, cx| island.say(toast, window, cx)));
+    }
+
+    fn show_handed_failures(&self, failed: Vec<handed::Failed>, cx: &mut AsyncApp) {
+        for notice in handed::notices(&failed, self.lang.get()) {
+            drop(self.island.update(cx, |island, window, cx| {
+                let _ = island.notify_user(notice, window, cx);
+            }));
+        }
+    }
+
+    fn arm_handed_timer(&self, cx: &mut AsyncApp) {
+        let Some(deadline) = self.handed.borrow().next_deadline() else {
+            self.handed_armed.set(None);
+            return;
+        };
+        if self.handed_armed.get().is_some_and(|armed| armed <= deadline) {
+            return;
+        }
+        self.handed_armed.set(Some(deadline));
+        let wait = deadline.saturating_duration_since(Instant::now());
+        let events = self.events.clone();
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(wait).await;
+            drop(events.unbounded_send(Event::HandedTick));
+        })
+        .detach();
+    }
+
+    fn wanted(&self, asks: Asks, cx: &mut AsyncApp) {
+        let (packages, others): (Vec<String>, Vec<String>) = asks.files.into_iter().partition(|file| offer::is_package(file));
+        if !packages.is_empty() {
+            offer::look(packages, self.lang.get(), Arc::clone(&self.engine), self.events.clone());
+        }
+        if !asks.links.is_empty() || !others.is_empty() {
+            let kernel = self.engine.get().map(Engine::kernel);
+            let failed = self.handed.borrow_mut().take(asks.links, others, kernel);
+            self.show_handed_failures(failed, cx);
+            self.arm_handed_timer(cx);
+        }
     }
 
     fn unfold(&self, cx: &mut AsyncApp) {
@@ -280,15 +314,15 @@ impl Front {
                 }
             }
             Event::Handed(asks) => {
-                if asks.files.is_empty() {
+                if asks.files.is_empty() && asks.links.is_empty() {
                     self.step(IslandStep::Show { focused: true }, cx);
                 }
-                wanted(asks, self.lang.get(), &self.engine, &self.events);
+                self.wanted(asks, cx);
             }
             Event::OldCalled(asks) => {
                 self.step(IslandStep::Show { focused: true }, cx);
                 self.say_who_is_in_use(cx);
-                wanted(asks, self.lang.get(), &self.engine, &self.events);
+                self.wanted(asks, cx);
             }
             Event::Ring(ring) => self.ring(ring, cx),
             Event::Tastes => {
@@ -307,6 +341,14 @@ impl Front {
                 cx.background_executor().spawn(work).detach();
             }
             Event::Offer(told) => self.offer(told, cx),
+            Event::HandedFailed(failed) => self.show_handed_failures(failed, cx),
+            Event::HandedTick => {
+                self.handed_armed.set(None);
+                let kernel = self.engine.get().map(Engine::kernel);
+                let failed = self.handed.borrow_mut().expire(kernel);
+                self.show_handed_failures(failed, cx);
+                self.arm_handed_timer(cx);
+            }
             Event::Slip(slip) => self.slip(slip, cx),
             Event::Wanted => self.step(IslandStep::Show { focused: false }, cx),
             Event::Pick(order) => self.picking.hear(order, cx),
@@ -316,6 +358,11 @@ impl Front {
                 }
                 cx.update(|cx| self.settings.reload(cx));
                 self.list_in_tray();
+                if let Some(engine) = self.engine.get() {
+                    let failed = self.handed.borrow_mut().retry(engine.kernel());
+                    self.show_handed_failures(failed, cx);
+                    self.arm_handed_timer(cx);
+                }
             }
             Event::Settings(plugin) => cx.update(|cx| self.settings.show(Target::Plugin(plugin), cx)),
             Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
@@ -605,8 +652,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let tray = cx.update(|_| Menu::show(lang, mark, Arc::new(move |told| drop(picks.unbounded_send(Event::Tray(told))))));
     let tray = tray.inspect_err(|error| log::error!("there is no tray icon: {error}")).ok();
     log::info!("the island is up after {} ms", begun.elapsed().as_millis());
-    wanted(asks, lang, &engine, &events);
     let covers = Arc::clone(&slips);
+    let handed = Hander::new(events.clone(), begun);
     let front = Front {
         begun,
         island,
@@ -619,6 +666,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         settings,
         plugins: bridge,
         offers: RefCell::default(),
+        handed: RefCell::new(handed),
+        handed_armed: Cell::new(None),
         picking: Picking::default(),
         pins,
         events,
@@ -627,6 +676,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         said_who: Cell::new(false),
         slips,
     };
+    front.wanted(asks, cx);
     cx.spawn(async move |cx| {
         loop {
             cx.background_executor().timer(LOOK_AROUND).await;

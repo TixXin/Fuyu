@@ -28,6 +28,8 @@ pub struct Command {
     pub opens_island: bool,
     /// It works on the selected text, so it does little when run from a list.
     pub takes_selection: bool,
+    /// It works on a link or file handed in from outside, so it does little when run from a list.
+    pub takes_handed: bool,
 }
 
 /// One installed plugin.

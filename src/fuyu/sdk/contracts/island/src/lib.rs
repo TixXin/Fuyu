@@ -43,6 +43,34 @@ pub struct Hold {
     pub held: bool,
 }
 
+/// A `fuyu://` link or a file handed to a plugin command that declared `opens_links` or
+/// `opens_files`.
+///
+/// Read it inside `Plugin::command` with `cx.value::<Handed>()`.
+///
+/// This input comes from a web page or a file sent by somebody else and is **untrusted**. Only
+/// show it to the user for review; never run, import, install, or act on it automatically without
+/// the user confirming in the UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "handed", rename_all = "kebab-case")]
+pub enum Handed {
+    /// A `fuyu://` link opened from outside Fuyu. Untrusted input: only show it to the user,
+    /// never act on it automatically.
+    Link {
+        /// The `fuyu://` link as opened.
+        link: String,
+    },
+    /// A UTF-8 file opened from outside Fuyu. Only the file name (without any directory path) and
+    /// its text (at most 64 KiB) are passed on. Untrusted input: only show it to the user, never
+    /// act on it automatically.
+    File {
+        /// The file name without any directory path.
+        name: String,
+        /// The UTF-8 contents of the file.
+        text: String,
+    },
+}
+
 /// Whether something of yours is going on.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -152,5 +180,31 @@ impl Island for FakeIsland {
     fn stay(&self, _caller: Caller, request: Stay) -> BoxFuture<'_, Result<(), Failure>> {
         self.lock().stays.push(request.on);
         Box::pin(std::future::ready(Ok(())))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use fuyu_api::{decode, encode};
+
+    use super::*;
+
+    #[test]
+    fn handed_values_use_the_handed_tag_on_the_wire() {
+        let link = Handed::Link { link: "fuyu://action/import?d=abc".into() };
+        let link_bytes = encode(&link).unwrap();
+        assert_eq!(
+            std::str::from_utf8(&link_bytes).unwrap(),
+            r#"{"handed":"link","link":"fuyu://action/import?d=abc"}"#
+        );
+        assert_eq!(decode::<Handed>(&link_bytes).unwrap(), link);
+
+        let file = Handed::File { name: "a.fuyuaction".into(), text: "{}".into() };
+        let file_bytes = encode(&file).unwrap();
+        assert_eq!(
+            std::str::from_utf8(&file_bytes).unwrap(),
+            r#"{"handed":"file","name":"a.fuyuaction","text":"{}"}"#
+        );
+        assert_eq!(decode::<Handed>(&file_bytes).unwrap(), file);
     }
 }

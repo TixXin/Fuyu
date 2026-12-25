@@ -820,6 +820,44 @@ fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
 
 上一次还没取完时再按，这次什么都不发生。
 
+### 接链接和文件
+
+命令可以声明自己接 `fuyu://` 链接或双击打开的文件，不需要设快捷键，通常同时写 `opens_island = true` 和 `view`：
+
+```toml
+commands = [
+  { id = "import", title = { zh = "导入", en = "Import" }, opens_island = true, view = "main", opens_links = ["action/import"], opens_files = [".fuyuaction", ".fuyu-action.json"] },
+]
+```
+
+- `opens_links` 写 `fuyu://` 后面、`?` 前面那一段，整段对上才算，不分大小写，末尾的 `/` 和 `#` 后面的部分忽略；不能写空的，也不能带 `?`、`#` 或空白。
+- `opens_files` 写文件名的后缀，必须以 `.` 开头，不分大小写；插件包后缀（`.fuyu` 等）归浮屿自己，写了也不会交给插件。
+- 几个插件都认同一段链接或后缀时，归先装的；主程序自己读文件，只收不超过 64 KB 的 UTF-8 普通文件，只交文件名（不带路径）和正文。
+- 网页和别人发来的文件都不可信：**只打开预览页给用户看，绝不能不经界面确认就自动执行、导入或安装。**
+
+收到的值是 `fuyu-contracts-island` 里的 `Handed`，用 `cx.value::<Handed>()` 读：
+
+| 来源 | 收到的值 | JSON |
+|---|---|---|
+| `fuyu://` 链接 | `Handed::Link { link }` | `{"handed":"link","link":…}` |
+| 文件 | `Handed::File { name, text }` | `{"handed":"file","name":…,"text":…}` |
+
+```rust
+use fuyu_contracts_island::Handed;
+
+fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
+    if command == "import" {
+        match cx.value::<Handed>() {
+            Some(Handed::Link { link }) => self.show_preview(link),
+            Some(Handed::File { text, .. }) => self.show_preview(text),
+            None => {}
+        }
+    }
+}
+```
+
+测试里用 `fake.command_with("import", &Handed::Link { link: "fuyu://action/import?d=…".into() })` 调它。
+
 ## 7. 保存数据和设置
 
 ### 状态

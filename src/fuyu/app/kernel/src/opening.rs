@@ -1,9 +1,36 @@
-use std::sync::{Arc, Weak};
+use std::{
+    path::Path,
+    sync::{Arc, Weak},
+};
 
 use fuyu_api::{Command, Failure, Manifest, Point};
 use serde_json::Value;
 
 use crate::{Kernel, lock, news::News, shared::Shared, unit::Msg};
+
+const LINK_SCHEME: &str = "fuyu://";
+const RESERVED_FILES: [&str; 2] = [".fuyu", ".fuyuplug"];
+
+fn link_target(link: &str) -> Option<String> {
+    if link.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    let rest = link
+        .get(..LINK_SCHEME.len())
+        .filter(|head| head.eq_ignore_ascii_case(LINK_SCHEME))
+        .map(|_| &link[LINK_SCHEME.len()..])?;
+    let without_hash = rest.split_once('#').map_or(rest, |(before, _)| before);
+    let path = without_hash.split_once('?').map_or(without_hash, |(before, _)| before);
+    let trimmed = path.trim_end_matches('/');
+    if trimmed.is_empty() || trimmed.starts_with('/') {
+        return None;
+    }
+    Some(trimmed.to_lowercase())
+}
+
+fn reserved_file(lower_name: &str) -> bool {
+    RESERVED_FILES.iter().any(|ending| lower_name.ends_with(ending))
+}
 
 #[derive(Clone)]
 pub struct KernelRef(Weak<Shared>);
@@ -133,5 +160,32 @@ impl Kernel {
         if let Some(Err(failure)) = opens.map(|page| self.open_page(plugin, &page, true)) {
             self.0.trouble(None, failure.message);
         }
+    }
+
+    pub fn command_for_link(&self, link: &str) -> Option<(Arc<str>, String)> {
+        let wanted = link_target(link)?;
+        self.commands().into_iter().find_map(|listed| {
+            let matched = listed
+                .command
+                .opens_links
+                .iter()
+                .any(|pattern| pattern.trim_end_matches('/').to_lowercase() == wanted);
+            matched.then_some((listed.plugin, listed.command.id))
+        })
+    }
+
+    pub fn command_for_file(&self, name: &str) -> Option<(Arc<str>, String)> {
+        let file_name = Path::new(name).file_name()?.to_str()?;
+        let lower = file_name.to_lowercase();
+        if reserved_file(&lower) {
+            return None;
+        }
+        self.commands().into_iter().find_map(|listed| {
+            let matched = listed.command.opens_files.iter().any(|suffix| {
+                let suffix = suffix.to_lowercase();
+                !RESERVED_FILES.contains(&suffix.as_str()) && lower.len() > suffix.len() && lower.ends_with(&suffix)
+            });
+            matched.then_some((listed.plugin, listed.command.id))
+        })
     }
 }

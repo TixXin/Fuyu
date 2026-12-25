@@ -128,3 +128,64 @@ async fn a_key_given_to_the_program_itself_wins_over_a_plugin_and_is_remembered(
     world.kernel.set_own_commands("me", own());
     assert_eq!(listed(&world), [on("me open", "alt+q", true), ask(false)]);
 }
+
+#[tokio::test(start_paused = true)]
+async fn links_and_files_go_to_the_first_installed_enabled_plugin_and_skip_packages() {
+    let world = World::new();
+    world.fakes.script("quiet", quiet);
+    let first = r#"
+[[commands]]
+id = "import"
+title = { zh = "导", en = "Import" }
+opens_links = ["action/import/"]
+opens_files = [".fuyuaction", ".fuyu-action.json", ".fuyu", ".fuyuplug"]
+"#;
+    let second = r#"
+[[commands]]
+id = "also"
+title = { zh = "也导", en = "Also" }
+opens_links = ["ACTION/IMPORT", "other/go"]
+opens_files = [".fuyuaction", ".note"]
+"#;
+    world.install("@b/first", "quiet", first).await;
+    world.install("@a/second", "quiet", second).await;
+
+    let hit = |plugin: &str, id: &str| Some((std::sync::Arc::from(plugin), id.to_owned()));
+    assert_eq!(world.kernel.command_for_link("fuyu://action/import?d=abc"), hit("@b/first", "import"));
+    assert_eq!(world.kernel.command_for_link("FUYU://ACTION/IMPORT/?from=web&d=abc#section"), hit("@b/first", "import"));
+    assert_eq!(world.kernel.command_for_link("fuyu://action/import#hash?ignored=1"), hit("@b/first", "import"));
+    assert_eq!(world.kernel.command_for_link("fuyu://other/go"), hit("@a/second", "also"));
+    assert_eq!(world.kernel.command_for_link("fuyu://action/import/extra?d=abc"), None);
+    assert_eq!(world.kernel.command_for_link("fuyu://action"), None);
+    assert_eq!(world.kernel.command_for_link("https://action/import?d=abc"), None);
+    assert_eq!(world.kernel.command_for_link("fuyu://"), None);
+
+    assert_eq!(world.kernel.command_for_file("demo.fuyuaction"), hit("@b/first", "import"));
+    assert_eq!(world.kernel.command_for_file("C:/dir/DEMO.FUYU-ACTION.JSON"), hit("@b/first", "import"));
+    assert_eq!(world.kernel.command_for_file("memo.NOTE"), hit("@a/second", "also"));
+    assert_eq!(world.kernel.command_for_file("plugin.fuyu"), None);
+    assert_eq!(world.kernel.command_for_file("plugin.FUYUPLUG"), None);
+    assert_eq!(world.kernel.command_for_file(".fuyuaction"), None);
+    assert_eq!(world.kernel.command_for_file("plain.json"), None);
+
+    world.kernel.turn_off("@b/first", Why::User).await.unwrap();
+    assert_eq!(world.kernel.command_for_link("fuyu://action/import?d=abc"), hit("@a/second", "also"));
+    assert_eq!(world.kernel.command_for_file("demo.fuyuaction"), hit("@a/second", "also"));
+    assert_eq!(world.kernel.command_for_file("demo.fuyu-action.json"), None);
+
+    world.kernel.turn_off("@a/second", Why::User).await.unwrap();
+    assert_eq!(world.kernel.command_for_link("fuyu://action/import?d=abc"), None);
+    assert_eq!(world.kernel.command_for_file("demo.fuyuaction"), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn bad_opens_links_or_opens_files_cannot_be_installed() {
+    let world = World::new();
+    let dir = world.home.path().join("bad-pkg");
+    std::fs::create_dir_all(&dir).unwrap();
+    let bad = "id = \"@a/bad\"\nversion = \"1.0.0\"\nlicense = \"MIT\"\nicon = \"i.svg\"\ntitle = { zh = \"坏\", en = \"Bad\" }\nsummary = { zh = \"坏\", en = \"Bad\" }\ncommands = [{ id = \"go\", title = { zh = \"走\", en = \"Go\" }, opens_links = [\"a?b=1\"], opens_files = [\"nodot\"] }]\n";
+    std::fs::write(dir.join("plugin.toml"), bad).unwrap();
+    std::fs::write(dir.join("plugin.wasm"), "x").unwrap();
+    let err = world.kernel.install(dir, false, app_kernel::Patience::User).await.unwrap_err();
+    assert!(err.contains("opens_links") && err.contains("opens_files"), "{err}");
+}

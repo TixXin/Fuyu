@@ -26,6 +26,8 @@ fn command(id: &str, title: Words) -> Command {
         takes_selection: false,
         only_in: Vec::new(),
         in_tray: false,
+        opens_links: Vec::new(),
+        opens_files: Vec::new(),
         extra: Default::default(),
     }
 }

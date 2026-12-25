@@ -213,6 +213,7 @@ dependencies = [
  "embed-resource",
  "futures",
  "fuyu-api",
+ "fuyu-contracts-island",
  "fuyu-system-base",
  "fuyu-system-capture",
  "fuyu-system-desktop",

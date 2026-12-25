@@ -1,0 +1,395 @@
+use std::{
+    collections::{BTreeSet, HashMap},
+    fs,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+
+use app_kernel::{Hears, Kernel, Launch, Launching, Limits, News, Options, Patience, Runner, Running};
+use fuyu_api::{Inbound, Outbound, Ready as PluginReady, raw, read_batch};
+use fuyu_contracts_island::Handed;
+use serde_json::Value;
+
+use super::*;
+use crate::words::Lang;
+
+struct MapLookup {
+    links: HashMap<String, (Arc<str>, String)>,
+    files: HashMap<String, (Arc<str>, String)>,
+}
+
+impl Lookup for MapLookup {
+    fn link(&self, link: &str) -> Option<(Arc<str>, String)> {
+        let rest = link.get(..7).filter(|h| h.eq_ignore_ascii_case("fuyu://")).map(|_| &link[7..])?;
+        let rest = rest.split_once('#').map_or(rest, |(before, _)| before);
+        let path = rest.split_once('?').map_or(rest, |(before, _)| before).trim_end_matches('/').to_lowercase();
+        self.links.get(&path).cloned()
+    }
+
+    fn file(&self, name: &str) -> Option<(Arc<str>, String)> {
+        let lower = name.to_lowercase();
+        self.files.iter().find_map(|(suffix, hit)| lower.ends_with(suffix).then(|| hit.clone()))
+    }
+}
+
+fn actions_lookup() -> MapLookup {
+    let hit = (Arc::from("@a/actions"), "import".to_owned());
+    MapLookup {
+        links: HashMap::from([("action/import".into(), hit.clone())]),
+        files: HashMap::from([(".fuyuaction".into(), hit.clone()), (".fuyu-action.json".into(), hit)]),
+    }
+}
+
+#[test]
+fn reads_valid_utf8_files_and_rejects_directories_large_and_binary_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let good = dir.path().join("demo.fuyuaction");
+    fs::write(&good, "\u{feff}{\"format\":1}").unwrap();
+    assert_eq!(
+        read_file(&good),
+        Ok(Handed::File { name: "demo.fuyuaction".into(), text: "{\"format\":1}".into() })
+    );
+
+    let folder = dir.path().join("dir.fuyuaction");
+    fs::create_dir(&folder).unwrap();
+    assert_eq!(read_file(&folder), Err(Reason::NotAFile));
+
+    let big = dir.path().join("big.fuyuaction");
+    fs::write(&big, vec![b'a'; MAX_FILE_BYTES + 1]).unwrap();
+    assert_eq!(read_file(&big), Err(Reason::TooLarge));
+
+    let exact = dir.path().join("exact.fuyuaction");
+    fs::write(&exact, vec![b'a'; MAX_FILE_BYTES]).unwrap();
+    assert!(matches!(read_file(&exact), Ok(Handed::File { name, text }) if name == "exact.fuyuaction" && text.len() == MAX_FILE_BYTES));
+
+    let bad_utf8 = dir.path().join("bin.fuyuaction");
+    fs::write(&bad_utf8, [0xff, 0xfe, 0x00]).unwrap();
+    assert_eq!(read_file(&bad_utf8), Err(Reason::NotUtf8));
+
+    let missing = dir.path().join("gone.fuyuaction");
+    assert_eq!(read_file(&missing), Err(Reason::Unreadable));
+}
+
+#[test]
+fn startup_items_wait_for_plugins_up_to_eight_and_timeout_after_ten_seconds() {
+    let t0 = Instant::now();
+    let mut router = Router::new(t0);
+    let files: Vec<PathBuf> = (1..=10).map(|n| PathBuf::from(format!("C:/tmp/a{n}.fuyuaction"))).collect();
+    let out = router.take(vec![], files, None, t0);
+    assert!(out.ready.is_empty());
+    assert_eq!(out.failed.len(), 2);
+    assert!(notices(&out.failed, Lang::Zh).iter().all(|told| told.banner.body.contains("一次打开得太多了")));
+    assert_eq!(out.logs.len(), 2);
+    assert!(out.logs.iter().all(|line| line.contains("startup queue full")));
+    assert_eq!(router.next_deadline(), Some(t0 + WAIT_PLUGINS));
+
+    let lookup = actions_lookup();
+    let delivered = router.retry(&lookup, t0 + Duration::from_secs(1));
+    assert_eq!(delivered.ready.len(), MAX_PENDING);
+    assert!(delivered.failed.is_empty());
+    assert_eq!(router.next_deadline(), None);
+    let names: Vec<String> = delivered
+        .ready
+        .iter()
+        .map(|ready| match &ready.item {
+            Item::File(path) => file_name(path),
+            Item::Link(_) => panic!("expected file"),
+        })
+        .collect();
+    assert_eq!(names, (1..=8).map(|n| format!("a{n}.fuyuaction")).collect::<Vec<_>>());
+
+    let out = router.take(vec!["fuyu://unknown/thing?secret=topsecret123".into()], vec![], None, t0);
+    assert!(out.ready.is_empty() && out.failed.is_empty());
+    let still = router.expire(Some(&lookup), t0 + WAIT_PLUGINS - Duration::from_millis(1));
+    assert!(still.failed.is_empty() && router.next_deadline().is_some());
+    let timed = router.expire(Some(&lookup), t0 + WAIT_PLUGINS);
+    assert_eq!(timed.failed.len(), 1);
+    assert_eq!(timed.logs.len(), 1);
+    assert!(!timed.logs[0].contains("topsecret123") && !timed.logs[0].contains("unknown/thing"), "{}", timed.logs[0]);
+    let zh = notice(&timed.failed[0], Lang::Zh).banner;
+    let en = notice(&timed.failed[0], Lang::En).banner;
+    assert!(!zh.title.is_empty() && !zh.body.is_empty() && zh.title != en.title);
+    assert!(!zh.body.contains("topsecret123") && !en.body.contains("topsecret123"));
+}
+
+#[test]
+fn rate_limits_links_to_five_per_second_and_never_logs_link_content() {
+    let t0 = Instant::now();
+    let mut router = Router::new(t0 - WAIT_PLUGINS);
+    let lookup = actions_lookup();
+    let links: Vec<String> = (1..=7).map(|n| format!("fuyu://action/import?d=secret_payload_{n}")).collect();
+    let out = router.take(links, vec![], Some(&lookup), t0);
+    assert_eq!(out.ready.len(), 5);
+    assert!(out.failed.is_empty());
+    assert_eq!(out.logs.len(), 2);
+    for line in &out.logs {
+        assert!(line.contains("rate limited"), "{line}");
+        assert!(!line.contains("secret_payload") && !line.contains("fuyu://") && !line.contains("action/import"), "{line}");
+    }
+
+    let again = router.take(vec!["fuyu://action/import?d=secret_after".into()], vec![], Some(&lookup), t0 + Duration::from_secs(1));
+    assert_eq!(again.ready.len(), 1);
+    assert!(again.logs.is_empty());
+}
+
+#[test]
+fn unknown_link_and_file_fail_with_safe_logs_and_bilingual_banners() {
+    let t0 = Instant::now();
+    let mut router = Router::new(t0 - WAIT_PLUGINS);
+    let lookup = actions_lookup();
+    let out = router.take(
+        vec!["fuyu://nobody/handles?token=VERY_SECRET".into()],
+        vec![PathBuf::from("C:/Users/alice/private/readme.txt")],
+        Some(&lookup),
+        t0,
+    );
+    assert!(out.ready.is_empty());
+    assert_eq!(out.failed.len(), 2);
+    assert_eq!(out.logs.len(), 2);
+    for line in &out.logs {
+        assert!(!line.contains("VERY_SECRET") && !line.contains("nobody/handles") && !line.contains("alice") && !line.contains("readme.txt"), "{line}");
+    }
+    let link_zh = notice(&out.failed[0], Lang::Zh).banner;
+    let link_en = notice(&out.failed[0], Lang::En).banner;
+    assert_eq!(link_zh.title, "这个链接打不开");
+    assert_eq!(link_en.title, "This link cannot be opened");
+    let file_zh = notice(&out.failed[1], Lang::Zh).banner;
+    let file_en = notice(&out.failed[1], Lang::En).banner;
+    assert!(file_zh.body.contains("readme.txt") && !file_zh.body.contains("alice"));
+    assert!(file_en.body.contains("readme.txt") && !file_en.body.contains("alice"));
+}
+
+#[test]
+fn what_comes_while_the_first_plugins_install_waits_even_when_the_kernel_is_up() {
+    let begun = Instant::now();
+    let mut router = Router::new(begun);
+    let nobody = MapLookup { links: HashMap::new(), files: HashMap::new() };
+    let link = || vec!["fuyu://action/import?d=a".to_owned()];
+
+    let early = router.take(link(), vec![], Some(&nobody), begun + Duration::from_secs(3));
+    assert!(early.ready.is_empty() && early.failed.is_empty(), "{early:?}");
+    let installed = router.retry(&actions_lookup(), begun + Duration::from_secs(4));
+    assert_eq!(installed.ready.len(), 1);
+
+    let late = router.take(link(), vec![], Some(&nobody), begun + WAIT_PLUGINS);
+    assert_eq!(late.failed, [Failed::Link { index: 2, why: Reason::NoHandler }]);
+}
+
+#[test]
+fn what_waited_goes_out_before_what_comes_later() {
+    let begun = Instant::now();
+    let mut router = Router::new(begun);
+    let file = |name: &str| vec![PathBuf::from(name)];
+    router.take(vec![], file("first.fuyuaction"), None, begun);
+    let out = router.take(vec![], file("second.fuyuaction"), Some(&actions_lookup()), begun + Duration::from_secs(1));
+    let order: Vec<u64> = out.ready.iter().map(|ready| ready.index).collect();
+    assert_eq!(order, [1, 2]);
+    assert_eq!(router.next_deadline(), None);
+}
+
+#[test]
+fn many_that_cannot_be_opened_are_told_in_one_banner() {
+    let failed = |many: u64| -> Vec<Failed> { (1..=many).map(|index| Failed::File { index, name: format!("f{index}.txt"), why: Reason::NoHandler }).collect() };
+    assert_eq!(notices(&failed(3), Lang::Zh).len(), 3);
+    for lang in [Lang::Zh, Lang::En] {
+        let told = notices(&failed(200), lang);
+        assert_eq!(told.len(), 1);
+        assert!(told[0].banner.title.contains("200"), "{}", told[0].banner.title);
+    }
+}
+
+type Received = Arc<Mutex<Vec<(String, Option<Value>)>>>;
+
+struct RecordingPlugin {
+    received: Received,
+    hears: Arc<dyn Hears>,
+}
+
+impl Running for RecordingPlugin {
+    fn turn(&self, _messages: u32, batch: Vec<u8>) {
+        let mut out = Vec::new();
+        for message in read_batch::<Inbound>(&batch) {
+            match message.unwrap() {
+                Inbound::Start(start) => {
+                    let body = raw(&PluginReady { serves: Vec::new() }).unwrap();
+                    out.push(Outbound::Done { id: start.id, body });
+                }
+                Inbound::Command { id, command, input } => {
+                    self.received.lock().unwrap().push((command, input));
+                    out.push(Outbound::Done { id, body: raw(&()).unwrap() });
+                }
+                Inbound::Stop { id } => {
+                    out.push(Outbound::Done { id, body: raw(&Value::Null).unwrap() });
+                }
+                _ => {}
+            }
+        }
+        if !out.is_empty() {
+            let reply = serde_json::to_vec(&out).unwrap();
+            self.hears.answer(reply, true);
+        }
+    }
+
+    fn stop(&self) {}
+}
+
+struct RecordingRunner {
+    received: Received,
+}
+
+impl Runner for RecordingRunner {
+    fn launch(&self, _: Launch, hears: Arc<dyn Hears>) -> Launching<'_> {
+        let received = Arc::clone(&self.received);
+        Box::pin(async move { Ok(Arc::new(RecordingPlugin { received, hears }) as Arc<dyn Running>) })
+    }
+}
+
+#[test]
+fn delivers_multiple_files_and_links_in_order_and_opens_the_island_page() {
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_time().build().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let received: Received = Arc::default();
+    let opened: Arc<Mutex<Vec<String>>> = Arc::default();
+    let seen_open = Arc::clone(&opened);
+    let kernel = Arc::new(Kernel::new(Options {
+        home: dir.path().join("home"),
+        runner: Arc::new(RecordingRunner { received: Arc::clone(&received) }),
+        tells: Arc::new(move |news| {
+            if let News::Open { plugin, page, .. } = news {
+                seen_open.lock().unwrap().push(format!("{plugin}/{page}"));
+            }
+        }),
+        locale: "zh-CN".into(),
+        utc_offset_min: Box::new(|| 480),
+        fallback: BTreeSet::new(),
+        limits: Limits::default(),
+        runtime: runtime.handle().clone(),
+    }));
+
+    let t0 = Instant::now();
+    let mut router = Router::new(t0);
+    let file_paths: Vec<PathBuf> = [1, 2, 3]
+        .iter()
+        .map(|n| {
+            let path = dir.path().join(format!("item-{n}.fuyuaction"));
+            fs::write(&path, format!("{{\"n\":{n}}}")).unwrap();
+            path
+        })
+        .collect();
+    let boot = router.take(vec!["fuyu://action/import?d=first".into()], file_paths, None, t0);
+    assert!(boot.ready.is_empty() && boot.failed.is_empty());
+
+    let pkg = dir.path().join("pkg");
+    fs::create_dir_all(&pkg).unwrap();
+    let manifest = r#"
+id = "@a/receiver"
+version = "1.0.0"
+license = "MIT"
+icon = "i.svg"
+title = { zh = "收", en = "Recv" }
+summary = { zh = "收", en = "Recv" }
+points = [{ kind = "island.page/v2", id = "main", title = { zh = "页", en = "Page" } }]
+commands = [{ id = "import", title = { zh = "导", en = "Import" }, opens_island = true, view = "main", opens_links = ["action/import"], opens_files = [".fuyuaction"] }]
+"#;
+    fs::write(pkg.join("plugin.toml"), manifest).unwrap();
+    fs::write(pkg.join("plugin.wasm"), "x").unwrap();
+    runtime.block_on(kernel.install(pkg, false, Patience::User)).unwrap();
+
+    let after = router.retry(&*kernel, t0 + Duration::from_secs(1));
+    assert_eq!(after.ready.len(), 4);
+    for ready in after.ready {
+        deliver_one(&kernel, ready).unwrap();
+    }
+
+    let got = received.lock().unwrap().clone();
+    assert_eq!(got.len(), 4);
+    let parsed: Vec<Handed> = got
+        .into_iter()
+        .map(|(cmd, input)| {
+            assert_eq!(cmd, "import");
+            serde_json::from_value(input.unwrap()).unwrap()
+        })
+        .collect();
+    assert_eq!(
+        parsed,
+        [
+            Handed::Link { link: "fuyu://action/import?d=first".into() },
+            Handed::File { name: "item-1.fuyuaction".into(), text: "{\"n\":1}".into() },
+            Handed::File { name: "item-2.fuyuaction".into(), text: "{\"n\":2}".into() },
+            Handed::File { name: "item-3.fuyuaction".into(), text: "{\"n\":3}".into() },
+        ]
+    );
+    assert_eq!(opened.lock().unwrap().as_slice(), ["@a/receiver/main"; 4]);
+    runtime.block_on(kernel.close());
+}
+
+#[test]
+fn hander_worker_reads_and_delivers_multiple_files_sequentially_off_the_main_thread() {
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_time().build().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let received: Arc<Mutex<Vec<Handed>>> = Arc::default();
+    let raw_received: Received = Arc::default();
+    let kernel = Arc::new(Kernel::new(Options {
+        home: dir.path().join("home"),
+        runner: Arc::new(RecordingRunner { received: Arc::clone(&raw_received) }),
+        tells: Arc::new(|_| {}),
+        locale: "en".into(),
+        utc_offset_min: Box::new(|| 0),
+        fallback: BTreeSet::new(),
+        limits: Limits::default(),
+        runtime: runtime.handle().clone(),
+    }));
+    let pkg = dir.path().join("pkg");
+    fs::create_dir_all(&pkg).unwrap();
+    let manifest = r#"
+id = "@a/receiver"
+version = "1.0.0"
+license = "MIT"
+icon = "i.svg"
+title = { zh = "收", en = "Recv" }
+summary = { zh = "收", en = "Recv" }
+commands = [{ id = "import", title = { zh = "导", en = "Import" }, opens_files = [".fuyuaction", ".fuyu"] }]
+"#;
+    fs::write(pkg.join("plugin.toml"), manifest).unwrap();
+    fs::write(pkg.join("plugin.wasm"), "x").unwrap();
+    runtime.block_on(kernel.install(pkg, false, Patience::User)).unwrap();
+
+    let files: Vec<String> = [1, 2, 3]
+        .iter()
+        .map(|n| {
+            let path = dir.path().join(format!("seq-{n}.fuyuaction"));
+            fs::write(&path, format!("{{\"seq\":{n}}}")).unwrap();
+            path.to_string_lossy().into_owned()
+        })
+        .collect();
+    let plugin_pkg = dir.path().join("auto.fuyu");
+    fs::write(&plugin_pkg, "not-handed-to-plugin").unwrap();
+    let mut all_files = files;
+    all_files.push(plugin_pkg.to_string_lossy().into_owned());
+
+    let (tx, _rx) = futures::channel::mpsc::unbounded();
+    let mut hander = Hander::new(tx, Instant::now() - WAIT_PLUGINS);
+    let failed = hander.take(vec![], all_files, Some(Arc::clone(&kernel)));
+    assert_eq!(failed.len(), 1);
+    drop(hander);
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while raw_received.lock().unwrap().len() < 3 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    for (cmd, input) in raw_received.lock().unwrap().iter() {
+        assert_eq!(cmd, "import");
+        received.lock().unwrap().push(serde_json::from_value(input.clone().unwrap()).unwrap());
+    }
+    assert_eq!(
+        *received.lock().unwrap(),
+        [
+            Handed::File { name: "seq-1.fuyuaction".into(), text: "{\"seq\":1}".into() },
+            Handed::File { name: "seq-2.fuyuaction".into(), text: "{\"seq\":2}".into() },
+            Handed::File { name: "seq-3.fuyuaction".into(), text: "{\"seq\":3}".into() },
+        ]
+    );
+    assert_eq!(kernel.plugins().len(), 1, "opening a .fuyu file never auto-installs a plugin");
+    runtime.block_on(kernel.close());
+}
