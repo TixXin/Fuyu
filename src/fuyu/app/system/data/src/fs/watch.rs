@@ -299,9 +299,14 @@ impl Fs {
             )));
         }
         target.most = MAX_GROWN;
+        let asked = if cfg!(windows) {
+            to_slash(&from_slash(&request.path))
+        } else {
+            request.path.clone()
+        };
         let listener = Listener {
             target,
-            asked: to_slash(&from_slash(&request.path)),
+            asked,
             seen,
             cost: Duration::ZERO,
             out,

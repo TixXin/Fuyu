@@ -154,6 +154,20 @@ fn one_file_can_be_watched_before_it_exists() {
     assert!(told.changes.iter().all(|(path, ..)| *path == written));
 }
 
+#[cfg(not(windows))]
+#[test]
+fn a_watch_asked_with_disk_names_the_changes_as_it_was_asked() {
+    let dir = TestDir::new("watch-disk");
+    let fs = files(&dir);
+    let root = dir.join("data").join("a");
+    let (heard, mut told) = (Heard::default(), Told::default());
+    let written = format!("disk:{}", to_slash(&root));
+    let _flow = subscribe(&fs, &written, false, &heard);
+
+    fs::write(root.join("new"), "1").unwrap();
+    told.wait_for(&heard, &format!("{written}/new"), ChangeKind::Created);
+}
+
 #[test]
 fn only_the_first_level_is_watched_unless_asked_and_a_lost_folder_ends_it() {
     let dir = TestDir::new("watch-gone");

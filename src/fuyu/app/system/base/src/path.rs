@@ -16,7 +16,10 @@ pub fn from_slash(path: &str) -> PathBuf {
     if cfg!(windows) {
         PathBuf::from(path.replace('/', r"\"))
     } else {
-        PathBuf::from(path)
+        let whole = path
+            .strip_prefix("disk:")
+            .filter(|rest| rest.starts_with('/'));
+        PathBuf::from(whole.unwrap_or(path))
     }
 }
 
@@ -47,5 +50,7 @@ mod tests {
     fn unix_paths_are_left_alone() {
         assert_eq!(to_slash(Path::new(r"/tmp/a\b")), r"/tmp/a\b");
         assert_eq!(from_slash("/tmp/a"), PathBuf::from("/tmp/a"));
+        assert_eq!(from_slash("disk:/tmp/a"), PathBuf::from("/tmp/a"));
+        assert_eq!(from_slash("disk:a"), PathBuf::from("disk:a"));
     }
 }

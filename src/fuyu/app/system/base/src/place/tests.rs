@@ -158,3 +158,15 @@ fn a_confined_place_reads_anything_and_changes_only_its_own() {
     places.reach("one", &under, Touch::Write).expect("the given home");
     places.reach("", &theirs, Touch::Write).expect("the main program");
 }
+
+#[cfg(not(windows))]
+#[test]
+fn a_path_written_with_disk_is_that_path_and_not_a_name_in_the_data_folder() {
+    let dir = TestDir::new("place-disk");
+    let (places, seen) = places(&dir);
+    let theirs = files::real(dir.path()).unwrap().join("theirs");
+    let written = format!("disk:{}", to_slash(&theirs));
+    let reached = places.reach("a", &written, Touch::Write).unwrap();
+    assert_eq!((reached.path, reached.outside), (theirs, true));
+    assert_eq!(seen.lock().unwrap().len(), 1);
+}
