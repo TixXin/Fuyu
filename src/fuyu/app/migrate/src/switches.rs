@@ -16,7 +16,7 @@ const NOTICES: &str = "app-notices";
 const BREAKS: &str = "@breaks";
 const BREAK_REMINDERS: &str = "fuyu-break-reminders";
 
-const SOURCES: [(&str, &[&str]); 51] = [
+const SOURCES: [(&str, &[&str]); 53] = [
     ("@fuyu/actions", &["actions"]),
     ("@fuyu/agent-claude", &["agents"]),
     ("@fuyu/agent-codex", &["agents"]),
@@ -41,11 +41,13 @@ const SOURCES: [(&str, &[&str]); 51] = [
     ("@fuyu/daily-widgets", &["daily-widgets"]),
     ("@fuyu/devices", &["device-events", "peripheral-battery", "system-widgets"]),
     ("@fuyu/external-storage", &["@fuyu/external-storage"]),
+    ("@fuyu/file-search", &["@fuyu/file-search"]),
     ("@fuyu/file-shelf", &["file-shelf"]),
     ("@fuyu/github-issues", &["@fuyu/github-issues"]),
     ("@fuyu/health-reminders", &["@fuyu/health-reminders", BREAKS]),
     ("@fuyu/image-host", &["@fuyu/image-host"]),
     ("@fuyu/keep-awake", &["agents"]),
+    ("@fuyu/launcher", &["@fuyu/launcher"]),
     ("@fuyu/lyrics", &["music"]),
     ("@fuyu/mail", &["messages"]),
     ("@fuyu/messages", &["messages", NOTICES]),

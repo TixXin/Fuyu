@@ -25,7 +25,7 @@ fn what_the_list_leaves_out_is_on_if_built_in_and_off_if_it_came_from_the_market
     for on in ["@fuyu/ask", "@fuyu/center-pattern", "@fuyu/todos", "@fuyu/messages"] {
         assert_eq!(old.wanted(on), Some(true), "{on}");
     }
-    for off in ["@fuyu/stock", "@fuyu/calculator", "@fuyu/teleprompter", "@fuyu/health-reminders", "@fuyu/timer", "@fuyu/weather"] {
+    for off in ["@fuyu/stock", "@fuyu/calculator", "@fuyu/teleprompter", "@fuyu/health-reminders", "@fuyu/timer", "@fuyu/weather", "@fuyu/file-search", "@fuyu/launcher"] {
         assert_eq!(old.wanted(off), Some(false), "{off}");
     }
 }
