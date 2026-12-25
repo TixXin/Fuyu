@@ -266,18 +266,24 @@ fn save(is_new: bool, lang: Lang) -> Field {
     Field::new(SAVE, say(title, lang), control)
 }
 
-fn password(is_kept: Option<bool>, lang: Lang) -> Field {
+fn password(is_kept: Option<bool>, has_name: bool, lang: Lang) -> Field {
     let control = Control::Secret {
         kept: is_kept == Some(true),
         placeholder: say(("没有就空着", "Leave empty if there is none"), lang),
     };
-    let field = Field::new(PASSWORD, say(("密码", "Password"), lang), control).help(say(
+    let help = if has_name && is_kept == Some(false) {
+        (
+            "有用户名，但这里还没存密码。代理要密码的话，在这里重新填一次",
+            "There is a user name but no password here. If the proxy asks for one, type it again",
+        )
+    } else {
         (
             "填完马上存进系统的凭据库，不写进设置文件",
             "Kept by the system's own password store as soon as you type it, never in the settings file",
-        ),
-        lang,
-    ));
+        )
+    };
+    let field =
+        Field::new(PASSWORD, say(("密码", "Password"), lang), control).help(say(help, lang));
     match is_kept {
         Some(_) => field,
         None => field.blocked(say(
@@ -341,7 +347,7 @@ pub fn sections(kept: &Proxy, draft: &Draft, has: Option<bool>, lang: Lang) -> V
                 ("代理要登录时才填", "Only if the proxy asks for one"),
                 typed(&draft.username, ("", ""), lang),
             ),
-            password(has, lang),
+            password(has, !kept.username.is_empty(), lang),
             row(
                 BYPASS,
                 ("不走代理的地址", "Addresses that skip the proxy"),

@@ -148,6 +148,23 @@ fn the_server_is_asked_for_only_when_it_is_typed_by_hand() {
     assert_eq!(count(&draft("a", "1")), 8);
 }
 
+#[test]
+fn a_user_name_without_a_password_asks_for_it_again() {
+    let asks = |username: &str, has: Option<bool>| {
+        let kept = Proxy {
+            username: username.into(),
+            ..server("a", 1, ProxyScheme::Http)
+        };
+        let made = sections(&kept, &Draft::of(&kept), has, Lang::Zh);
+        let mut fields = made.iter().flat_map(|section| &section.fields);
+        fields.any(|field| field.help.contains("重新填一次"))
+    };
+    assert!(asks("me", Some(false)));
+    assert!(!asks("me", Some(true)));
+    assert!(!asks("me", None));
+    assert!(!asks("", Some(false)));
+}
+
 #[derive(Default)]
 struct Kept(Mutex<Option<String>>);
 
