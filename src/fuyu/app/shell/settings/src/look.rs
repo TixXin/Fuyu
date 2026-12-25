@@ -3,7 +3,7 @@ use app_kit::{
     form::{Control, Field, Section, Value},
     input::Limits,
 };
-use app_shell_core::settings::{FONT_SCALE_RANGE, LookSettings, Shade};
+use app_shell_core::settings::{FONT_SCALE_RANGE, Face, LookSettings, Shade};
 use gpui::SharedString;
 
 use crate::row::{Choice, PERCENT, Say, say};
@@ -11,11 +11,19 @@ use crate::row::{Choice, PERCENT, Say, say};
 pub const PREFIX: &str = "look/";
 const WHOLE: f64 = 100.0;
 const SHADE: &str = "shade";
+const ACCENT_FROM_SYSTEM: &str = "accent_from_system";
 const ACCENT: &str = "accent";
 const BASE: &str = "base";
 const INK: &str = "ink";
 const FONT: &str = "font";
 const FONT_SCALE: &str = "font_scale";
+const FACE: &str = "face:";
+const FACES: [(Face, Choice); 4] = [
+    (Face::Rounded, ("face:rounded", "圆体", "Rounded")),
+    (Face::Serif, ("face:serif", "衬线", "Serif")),
+    (Face::Mono, ("face:mono", "等宽", "Monospace")),
+    (Face::Pixel, ("face:pixel", "像素", "Pixel")),
+];
 
 const SHADES: [(Shade, Choice); 3] = [
     (Shade::Dark, ("dark", "深色", "Dark")),
@@ -44,7 +52,12 @@ fn shade(shade: Shade, lang: Lang) -> Control {
     }
 }
 
-fn font(now: Option<&str>, fonts: &[String], lang: Lang) -> Control {
+fn font(face: Face, now: Option<&str>, fonts: &[String], lang: Lang) -> Control {
+    let offered = FACES
+        .iter()
+        .filter(move |(one, _)| *one != Face::Pixel || face == Face::Pixel);
+    let faces = offered.map(|(_, (id, zh, en))| Opt::new(*id, say((zh, en), lang)));
+    let chosen = FACES.iter().find(|(one, _)| *one == face);
     let usual = Opt::new("", say(("自带的字体", "The usual font"), lang));
     let lost = now.filter(|now| !fonts.iter().any(|font| font == now));
     let named = lost
@@ -52,8 +65,12 @@ fn font(now: Option<&str>, fonts: &[String], lang: Lang) -> Control {
         .chain(fonts.iter().map(String::as_str))
         .map(|font| Opt::new(font.to_owned(), font.to_owned()));
     Control::Select {
-        options: std::iter::once(usual).chain(named).collect(),
-        value: now.unwrap_or_default().to_owned().into(),
+        options: std::iter::once(usual).chain(faces).chain(named).collect(),
+        value: now
+            .or_else(|| chosen.map(|(_, (id, ..))| *id))
+            .unwrap_or_default()
+            .to_owned()
+            .into(),
         search: true,
     }
 }
@@ -100,6 +117,16 @@ pub fn sections(now: &LookSettings, fonts: &[String], lang: Lang) -> Vec<Section
                     shade(now.shade, lang),
                     Value::Text("dark".into()),
                 ),
+                field(
+                    ACCENT_FROM_SYSTEM,
+                    ("跟随系统强调色", "Follow the system accent color"),
+                    (
+                        "开着时用系统的颜色，下面的主题色不起作用",
+                        "Uses the color of the system instead of the one below",
+                    ),
+                    Control::Toggle(now.accent_from_system),
+                    Value::Flag(false),
+                ),
                 painted(
                     ACCENT,
                     ("主题色", "Accent color"),
@@ -139,7 +166,7 @@ pub fn sections(now: &LookSettings, fonts: &[String], lang: Lang) -> Vec<Section
                         "这台电脑上装了的都能选",
                         "Any font installed on this computer",
                     ),
-                    font(now.font.as_deref(), fonts, lang),
+                    font(now.face, now.font.as_deref(), fonts, lang),
                     Value::Text("".into()),
                 ),
                 field(
@@ -172,7 +199,19 @@ pub fn store(settings: &mut LookSettings, key: &str, value: &Value) -> bool {
         (Some(ACCENT), Value::Text(text)) => read_color(text).map(|color| settings.accent = color),
         (Some(BASE), Value::Text(text)) => read_color(text).map(|color| settings.base = color),
         (Some(INK), Value::Text(text)) => read_color(text).map(|color| settings.ink = color),
+        (Some(ACCENT_FROM_SYSTEM), Value::Flag(on)) => {
+            settings.accent_from_system = *on;
+            Some(())
+        }
+        (Some(FONT), Value::Text(name)) if name.starts_with(FACE) => {
+            let picked = FACES.iter().find(|(_, (id, ..))| *id == name.as_ref());
+            picked.map(|(face, _)| {
+                settings.face = *face;
+                settings.font = None;
+            })
+        }
         (Some(FONT), Value::Text(name)) => {
+            settings.face = Face::Usual;
             settings.font = Some(name.to_string());
             Some(())
         }

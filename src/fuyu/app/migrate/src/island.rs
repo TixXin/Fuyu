@@ -206,10 +206,13 @@ fn look(old: &Value) -> Map<String, Value> {
         .filter(|name| !name.is_empty() && name.chars().count() <= 120 && old["fontFamily"] == "installed");
     kept([
         ("shade", choice(old, "themeMode", "dark", &same(["dark", "light", "system"]))),
+        ("accent_from_system", (old["accentMode"] == "windows").then_some(Value::from(true))),
         ("accent", color(&old["accentColor"]).filter(|_| old["accentMode"] == "pick").map(Value::from)),
         ("base", background.and_then(|(key, usual)| colored(old, key, usual))),
         ("ink", ink.and_then(|key| color(&old[key])).map(Value::from)),
+        ("face", choice(old, "fontFamily", "system", &same(["pixel", "rounded", "serif", "mono"]))),
         ("font", installed.map(Value::from)),
+        ("custom_font", old["customFontId"].as_str().filter(|id| !id.is_empty() && id.len() <= 80 && old["fontFamily"] == "custom").map(Value::from)),
         ("font_scale", within(&old["fontScale"], 85.0, 125.0).filter(|now| *now != 100.0).map(|now| json!(now / 100.0))),
     ])
 }

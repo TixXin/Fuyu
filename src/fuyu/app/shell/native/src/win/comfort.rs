@@ -13,6 +13,15 @@ use crate::comfort::Comfort;
 
 const LOOKS: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
+const COLORS: &str = r"Software\Microsoft\Windows\DWM";
+
+fn accent() -> Option<u32> {
+    let (mut data, mut size) = (0u32, size_of::<u32>() as u32);
+    let read = unsafe { RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(COLORS), &HSTRING::from("AccentColor"), RRF_RT_REG_DWORD, None, Some((&raw mut data).cast()), Some(&mut size)) };
+    let [red, green, blue, _] = data.to_le_bytes();
+    read.is_ok().then_some(u32::from_be_bytes([0, red, green, blue]))
+}
+
 pub(super) fn picked(value: &str) -> Option<bool> {
     let (mut data, mut size) = (0u32, size_of::<u32>() as u32);
     let read = unsafe { RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(LOOKS), &HSTRING::from(value), RRF_RT_REG_DWORD, None, Some((&raw mut data).cast()), Some(&mut size)) };
@@ -34,7 +43,7 @@ fn contrasts() -> bool {
 
 #[must_use]
 pub fn comfort() -> Comfort {
-    Comfort { less_motion: !moves(), less_see_through: picked("EnableTransparency") == Some(false), more_contrast: contrasts() }
+    Comfort { less_motion: !moves(), less_see_through: picked("EnableTransparency") == Some(false), more_contrast: contrasts(), accent: accent() }
 }
 
 #[cfg(test)]

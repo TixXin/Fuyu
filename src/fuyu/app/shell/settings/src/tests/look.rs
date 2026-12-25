@@ -2,7 +2,7 @@ use app_kit::{
     Lang,
     form::{Control, Field, Value},
 };
-use app_shell_core::settings::{LookSettings, Shade};
+use app_shell_core::settings::{Face, LookSettings, Shade};
 
 use crate::look::{listed, sections, store};
 
@@ -28,6 +28,7 @@ fn every_row_of_the_look_can_be_changed_and_put_back() {
     assert!(!fields(&look, &[]).iter().any(Field::changed));
     let given = [
         ("look/shade", text("system")),
+        ("look/accent_from_system", Value::Flag(true)),
         ("look/accent", color(0x3B_82F6)),
         ("look/base", color(0x10_1214)),
         ("look/ink", color(0xFF_FFFF)),
@@ -39,11 +40,13 @@ fn every_row_of_the_look_can_be_changed_and_put_back() {
     }
     let expected = LookSettings {
         shade: Shade::System,
+        accent_from_system: true,
         accent: Some(0x3B_82F6),
         base: Some(0x10_1214),
         ink: Some(0xFF_FFFF),
         font: Some("Consolas".into()),
         font_scale: 1.15,
+        ..LookSettings::default()
     };
     assert_eq!(look, expected);
     let changed = fields(&look, &[]);
@@ -93,6 +96,16 @@ fn a_font_that_was_removed_stays_picked_and_sideways_ones_are_not_offered() {
         panic!("the font is picked from a list");
     };
     let ids: Vec<_> = options.iter().map(|option| option.id.as_ref()).collect();
-    assert_eq!(ids, ["", "Gone", "Arial"]);
+    assert_eq!(ids, ["", "face:rounded", "face:serif", "face:mono", "Gone", "Arial"]);
     assert_eq!(value, "Gone");
+}
+
+#[test]
+fn a_built_in_face_and_an_installed_font_replace_each_other() {
+    let mut look = LookSettings::default();
+    assert!(store(&mut look, "look/font", &text("face:serif")));
+    assert_eq!((look.face, look.font.as_deref()), (Face::Serif, None));
+    assert!(store(&mut look, "look/font", &text("Consolas")));
+    assert_eq!((look.face, look.font.as_deref()), (Face::Usual, Some("Consolas")));
+    assert!(!store(&mut look, "look/font", &text("face:wavy")));
 }

@@ -44,3 +44,11 @@ fn switching_off_one_scene_keeps_the_others_as_they_stood() {
     let got = changed(&json!({ "gameAutoTuck": false, "browserAutoTuck": true }), &Value::Null);
     assert_eq!(got.island["scenes"], json!({ "tucks_in": ["browser", "apps"] }));
 }
+
+#[test]
+fn the_system_accent_and_a_built_in_face_come_over() {
+    let old = json!({ "accentMode": "windows", "accentColor": "#123456", "fontFamily": "serif" });
+    assert_eq!(Value::Object(changed(&old, &Value::Null).look), json!({ "accent_from_system": true, "face": "serif" }));
+    let old = json!({ "fontFamily": "custom", "customFontId": "abc123" });
+    assert_eq!(Value::Object(changed(&old, &Value::Null).look), json!({ "custom_font": "abc123" }));
+}
