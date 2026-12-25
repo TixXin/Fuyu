@@ -45,6 +45,7 @@ impl Desk for System {
         let process = mac::front_process()?;
         let path = mac::path_of(process).unwrap_or_default();
         Some(Window {
+            id: process as isize,
             own: process == std::process::id(),
             elevated: false,
             remote: is_remote_app(&path),

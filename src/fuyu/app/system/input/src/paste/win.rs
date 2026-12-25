@@ -26,6 +26,7 @@ impl Desk for System {
         let path = win::image_path(front.process).unwrap_or_default();
         let name = path.rsplit(['\\', '/']).next().unwrap_or_default();
         Some(Window {
+            id: front.window,
             own: front.process == std::process::id(),
             elevated: win::is_elevated(front.process) == Some(true)
                 && win::is_elevated(std::process::id()) == Some(false),

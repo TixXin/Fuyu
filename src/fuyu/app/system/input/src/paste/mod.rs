@@ -26,6 +26,7 @@ pub type Target = Arc<dyn Fn() -> Option<App> + Send + Sync>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Window {
+    pub id: isize,
     pub own: bool,
     pub elevated: bool,
     pub remote: bool,
@@ -67,6 +68,10 @@ impl<D: Desk> Paster<D> {
         desk.paste();
         if enter {
             desk.pause(SETTLE);
+            let is_still_there = desk.front().is_some_and(|front| front.id == window.id);
+            if !is_still_there {
+                return Pasted::NoTarget;
+            }
             desk.enter();
         }
         Pasted::Sent

@@ -11,6 +11,7 @@ use super::*;
 #[derive(Clone, Default)]
 struct Fake {
     window: Option<Window>,
+    after: Option<Option<Window>>,
     refused: bool,
     done: Arc<Mutex<Vec<String>>>,
 }
@@ -40,7 +41,8 @@ impl Fake {
 
 impl Desk for Fake {
     fn front(&self) -> Option<Window> {
-        self.window
+        let pasted = self.done().iter().any(|done| done == "paste");
+        self.after.filter(|_| pasted).unwrap_or(self.window)
     }
 
     fn paste(&self) {
@@ -74,6 +76,25 @@ fn keys_go_out_once_the_window_has_settled() {
         });
         assert_eq!(Paster::new(desk.clone()).send(enter), Pasted::Sent);
         assert_eq!(desk.done(), expected);
+    }
+}
+
+#[test]
+fn enter_stays_away_from_a_window_that_was_not_pasted_into() {
+    let another = Window {
+        id: 2,
+        ..Window::default()
+    };
+    for after in [Some(another), None] {
+        let desk = Fake {
+            after: Some(after),
+            ..Fake::facing(Window {
+                id: 1,
+                ..Window::default()
+            })
+        };
+        assert_eq!(Paster::new(desk.clone()).send(true), Pasted::NoTarget);
+        assert_eq!(desk.done(), ["wait 70", "paste", "wait 70"]);
     }
 }
 

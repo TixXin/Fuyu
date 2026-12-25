@@ -34,7 +34,8 @@ pub enum Pasted {
     Elevated,
     /// The system does not let the main program press keys; on a Mac, Accessibility is missing.
     Unpermitted,
-    /// There is no window to paste into.
+    /// There is no window to paste into, or the user left it before Enter was pressed, so Enter
+    /// was not.
     NoTarget,
 }
 
