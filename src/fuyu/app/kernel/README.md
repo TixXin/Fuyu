@@ -47,7 +47,7 @@
 
 ## 主程序自己的设置
 
-`Preferences::open(路径)` 开一个文件，按名字分成几块，各管各的：`get::<IslandSettings>("island")`、`set("island", &值)`。`set` 当场写完才返回，写不进回错误、内存里也不改；别人改了哪一块，`on_change` 会说。不认识的块原样留着。文件坏了用上一份好的，坏的那份另存；读不出（被占着、没权限）时只读，绝不拿默认值盖掉。它不依赖 `Kernel`，可以先开。
+`Preferences::open(路径)` 开一个文件，按名字分成几块，各管各的：`get::<IslandSettings>("island")`、`set("island", &值)`。`set` 当场写完才返回（同一份再写进 `.last.json`，坏了用的就是最后存下的），写不进回错误、内存里也不改；别人改了哪一块，`on_change` 会说。不认识的块原样留着。文件坏了用上一份好的，坏的那份另存；读不出（被占着、没权限）时只读，绝不拿默认值盖掉。它不依赖 `Kernel`，可以先开。
 
 ## 系统能力登记自己
 
@@ -151,13 +151,13 @@ kernel.system("data", move |plugin| owned.release(plugin), |ctx| {
 
 | 位置 | 是什么 |
 |---|---|
-| `roster.json`、`roster.last.json` | 装了哪些、开没开、谁来答哪个服务；后一个是上一份好的 |
+| `roster.json`、`roster.last.json` | 装了哪些、开没开、谁来答哪个服务；后一个和它一起写，内容一样，前一个坏了就用它。前一个里有看不懂的条目时，那一次运行里不动后一个 |
 | `keys.json` | 用户改过的快捷键，抢键时选了谁。读写规矩和 `roster.json` 一样 |
 | `undo.json` | 还原单。里面有被改的文件原来的内容（256 KB 以内的），可能带用户的密钥，不要发出去 |
 | `hunt.json` | 二分排查做到哪了 |
 | `packages/<插件>/<版本>-<随机>/` | 解开的插件包 |
 | `data/<插件>/` | 插件自己的数据目录 |
-| `kept/<插件>/settings.json`、`state.json` | 设置，插件交出来的状态 |
+| `kept/<插件>/settings.json`、`state.json` | 设置，插件交出来的状态。`settings.last.json` 和设置一起写；坏了的那份另存成 `settings.broken-<时间>.json`，用上一份好的，照样能改；读不出（被占着）时不改。`state.last.json` 是插件上次打开时读到的那份好的状态，只在 `state.json` 坏了时用 |
 | `snapshots/<插件>/<名字>/` | 换新版前的数据和设置，留最近 3 份和 14 天以内的 |
 | `logs/<插件>.log` | 插件打印的话和内核说的它的事，满 128 KB 换一份，上一份叫 `.old.log` |
 | `trail/<插件>.json` | 它动过什么，留 30 天。卸载后也留着，被撤销时靠它告诉用户该换哪几把密码 |

@@ -153,10 +153,24 @@ async fn a_damaged_state_is_set_aside_and_told() {
     assert_eq!(world.call("count/v1", "add", json!(1)).await.unwrap(), 1);
     assert!(world.trouble("saved state could not be read"));
     let kept = files_below(&world.inside("kept/@a/count"));
-    assert!(
+    let broken = |kept: &[std::path::PathBuf]| {
         kept.iter()
-            .any(|path| path.to_string_lossy().contains("state.broken"))
-    );
+            .filter(|path| path.to_string_lossy().contains("state.broken"))
+            .count()
+    };
+    assert_eq!(broken(&kept), 1);
+
+    world.call("count/v1", "add", json!(1)).await.unwrap();
+    let world = world.again().await;
+    world.up("@a/count").await;
+    world.call("count/v1", "add", json!(1)).await.unwrap();
+    world.kernel.close().await;
+    std::fs::write(world.inside("kept/@a/count/state.json"), b"[").unwrap();
+    let world = world.again().await;
+    world.up("@a/count").await;
+    let world = world.again().await;
+    assert_eq!(world.call("count/v1", "add", json!(1)).await.unwrap(), 3);
+    assert_eq!(broken(&files_below(&world.inside("kept/@a/count"))), 2);
 }
 
 #[tokio::test(start_paused = true)]
@@ -382,15 +396,33 @@ async fn settings_are_checked_kept_and_told() {
     world.kernel.set("@a/page", "size", None).unwrap();
     assert_eq!(world.kernel.settings("@a/page").unwrap()["size"], 3);
     let path = world.inside("kept/@a/page/settings.json");
+    world.kernel.set("@a/page", "size", Some(json!(7))).unwrap();
     std::fs::write(&path, b"{oops").unwrap();
+    assert_eq!(world.kernel.settings("@a/page").unwrap()["size"], 7);
+    assert!(world.trouble("settings were damaged"));
+    world.kernel.set("@a/page", "size", Some(json!(1))).unwrap();
+    assert_eq!(world.kernel.settings("@a/page").unwrap()["size"], 1);
+    let broken = || {
+        let kept = files_below(&world.inside("kept/@a/page"));
+        let aside = kept.into_iter().filter(|path| {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            name.starts_with("settings.broken-")
+        });
+        aside.collect::<Vec<_>>()
+    };
+    assert_eq!(broken().len(), 1);
+    assert_eq!(std::fs::read(&broken()[0]).unwrap(), b"{oops");
+
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
     assert!(
         world
             .kernel
-            .set("@a/page", "size", Some(json!(1)))
+            .set("@a/page", "size", Some(json!(2)))
             .unwrap_err()
             .contains("not overwritten")
     );
-    assert_eq!(std::fs::read(&path).unwrap(), b"{oops");
+    assert!(path.is_dir());
 }
 
 #[tokio::test(start_paused = true)]

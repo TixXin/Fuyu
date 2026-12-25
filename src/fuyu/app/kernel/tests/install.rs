@@ -325,7 +325,7 @@ async fn uninstalling_leaves_nothing_unless_the_data_is_to_be_kept() {
     world.kernel.close().await;
     let mut left = left(&world.inside(""));
     left.sort();
-    assert_eq!(left, ["roster.json"]);
+    assert_eq!(left, ["roster.json", "roster.last.json"]);
     assert_eq!(world.fakes.running("@a/count"), 0);
     assert!(world.kernel.uninstall("@a/count", false).await.is_err());
 }

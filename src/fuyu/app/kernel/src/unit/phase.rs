@@ -6,10 +6,12 @@ use tokio::time::{Duration, Instant};
 
 use super::{Afresh, After, Ears, Msg, Phase, Queued, Status, Told, Unit, Waiting, not_ready};
 use crate::{
+    files,
     ledger::Undo,
     lock,
     news::News,
     package::Package,
+    paper,
     roster::Why,
     runner::{Ending, Launch, Refusal, Running},
     tapes,
@@ -54,24 +56,41 @@ impl Unit {
     }
 
     fn stored_state(&self) -> Option<Box<RawValue>> {
+        let store = &self.shared.store;
         let path = self.shared.kept(&self.id, "state.json");
-        let read = self.shared.store.read(&path).and_then(|bytes| {
-            bytes
-                .map(|bytes| serde_json::from_slice(&bytes).map_err(std::io::Error::other))
-                .transpose()
-        });
-        read.unwrap_or_else(|error| {
-            self.shared.trouble(
-                Some(&self.id),
-                format!("its saved state could not be read: {error}"),
-            );
-            let aside = self.shared.kept(
-                &self.id,
-                &format!("state.broken-{}.json", crate::files::now_ms()),
-            );
-            let _ = std::fs::copy(&path, aside);
-            None
-        })
+        let last = paper::last(&path);
+        let (broken, error) = match store.read(&path) {
+            Ok(None) => return None,
+            Ok(Some(bytes)) => match serde_json::from_slice(&bytes) {
+                Ok(state) => {
+                    store.put(last, bytes);
+                    return Some(state);
+                }
+                Err(error) => (Some(bytes), error.to_string()),
+            },
+            Err(error) => (None, error.to_string()),
+        };
+        let before = store.read(&last).ok().flatten();
+        let state = before
+            .as_deref()
+            .and_then(|bytes| serde_json::from_slice::<Box<RawValue>>(bytes).ok());
+        let instead = if state.is_some() {
+            ", so the one it started with last time is used"
+        } else {
+            ""
+        };
+        self.shared.trouble(
+            Some(&self.id),
+            format!("its saved state could not be read{instead}: {error}"),
+        );
+        if let Some(bytes) = broken {
+            let name = format!("state.broken-{}.json", files::now_ms());
+            let aside = files::write(&self.shared.kept(&self.id, &name), &bytes);
+            if let (Ok(()), Some(state)) = (aside, &state) {
+                store.put(path, state.get().as_bytes().to_vec());
+            }
+        }
+        state
     }
 
     pub(super) fn launch(&mut self) {

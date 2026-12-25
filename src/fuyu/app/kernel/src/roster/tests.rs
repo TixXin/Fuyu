@@ -68,7 +68,6 @@ fn a_damaged_file_is_set_aside_and_the_last_good_one_is_used() {
     let (home, roster) = with(&["@a/one"]);
     let path = home.path().join("roster.json");
     roster.save().unwrap();
-    assert_eq!(Roster::load(path.clone()).1, Loaded::Whole);
     fs::write(&path, b"{\"plugins\": {").unwrap();
     let (again, loaded) = Roster::load(path.clone());
     let Loaded::Remembered { broken } = loaded else {
@@ -105,6 +104,27 @@ fn an_entry_nobody_understands_is_skipped_and_kept_in_the_file() {
     let kept: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     assert_eq!(kept["plugins"]["@a/odd"]["version"], 5);
     assert_eq!(kept["later"][0], 1);
+    let last = fs::read(crate::paper::last(&path)).unwrap();
+    let last: Value = serde_json::from_slice(&last).unwrap();
+    assert!(last["plugins"].get("@a/one").is_some());
+    assert!(last["plugins"].get("@a/two").is_none());
+}
+
+#[test]
+fn a_damaged_file_brings_back_nothing_that_was_taken_away() {
+    let (home, mut roster) = with(&["@a/one"]);
+    let path = home.path().join("roster.json");
+    roster
+        .change(|roster| roster.deputy = Some("@a/one".into()))
+        .unwrap();
+    let (mut roster, _) = Roster::load(path.clone());
+    assert_eq!(roster.deputy.as_deref(), Some("@a/one"));
+    roster.change(|roster| roster.dismiss("@a/one")).unwrap();
+    fs::write(&path, b"{").unwrap();
+    let (again, loaded) = Roster::load(path);
+    assert!(matches!(loaded, Loaded::Remembered { .. }));
+    assert_eq!(again.deputy, None);
+    assert!(again.on("@a/one"));
 }
 
 #[test]

@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
+    io,
     path::PathBuf,
     sync::{
         Arc, Mutex, Weak,
@@ -29,6 +30,7 @@ use crate::{
     lock, names,
     news::News,
     package::Package,
+    paper::{Loaded, Paper},
     roster::{Holder, Roster},
     runner::Runner,
     store::Store,
@@ -388,12 +390,26 @@ impl Shared {
         self.hub.sourced(key, task.abort_handle());
     }
 
-    pub fn settings_of(&self, plugin: &str) -> std::io::Result<BTreeMap<String, Value>> {
+    pub fn settings_of(&self, plugin: &str) -> io::Result<BTreeMap<String, Value>> {
+        let _one_at_a_time = lock(&self.setting);
+        self.settings_paper(plugin).map(|(_, set)| set)
+    }
+
+    pub fn settings_paper(&self, plugin: &str) -> io::Result<(Paper, BTreeMap<String, Value>)> {
         let path = self.kept(plugin, "settings.json");
-        match self.store.read(&path)? {
-            Some(bytes) => serde_json::from_slice(&bytes).map_err(std::io::Error::other),
-            None => Ok(BTreeMap::new()),
+        let (paper, set, loaded) = Paper::open::<BTreeMap<String, Value>>(path);
+        match loaded {
+            Loaded::Unreadable { error } => return Err(io::Error::other(error)),
+            Loaded::Remembered { broken } => {
+                self.trouble(
+                    Some(&Arc::from(plugin)),
+                    format!("its settings were damaged ({broken}), so the last good ones are used"),
+                );
+                paper.save(&serde_json::to_vec_pretty(&set)?)?;
+            }
+            Loaded::Fresh | Loaded::Whole | Loaded::Partly { .. } => {}
         }
+        Ok((paper, set))
     }
 
     pub fn signal_kind(sourced: Option<&Sourced>, asked: SignalKind) -> SignalKind {

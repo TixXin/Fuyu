@@ -1,7 +1,10 @@
 use std::{
+    collections::BTreeMap,
     io,
     path::{Path, PathBuf},
 };
+
+use serde_json::Value;
 
 use crate::files;
 
@@ -18,6 +21,7 @@ pub enum Loaded {
 pub struct Paper {
     path: PathBuf,
     frozen: bool,
+    partly: bool,
 }
 
 pub trait Written: Default {
@@ -28,8 +32,21 @@ pub trait Written: Default {
     }
 }
 
-fn last(path: &Path) -> PathBuf {
+impl Written for BTreeMap<String, Value> {
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        serde_json::from_slice(bytes).ok()
+    }
+}
+
+pub(crate) fn last(path: &Path) -> PathBuf {
     path.with_extension("last.json")
+}
+
+fn remember(path: &Path, bytes: &[u8]) {
+    let last = last(path);
+    if !files::read(&last).is_ok_and(|now| now.as_deref() == Some(bytes)) {
+        let _ = files::write(&last, bytes);
+    }
 }
 
 impl Paper {
@@ -48,7 +65,7 @@ impl Paper {
             Ok(Some(bytes)) => match T::parse(&bytes) {
                 Some(written) => match written.skipped() {
                     skipped if skipped.is_empty() => {
-                        let _ = files::write(&last(&path), &bytes);
+                        remember(&path, &bytes);
                         (written, Loaded::Whole)
                     }
                     skipped => (written, Loaded::Partly { skipped }),
@@ -72,7 +89,13 @@ impl Paper {
                 )
             }
         };
-        (Self { path, frozen }, written, loaded)
+        let partly = matches!(loaded, Loaded::Partly { .. });
+        let paper = Self {
+            path,
+            frozen,
+            partly,
+        };
+        (paper, written, loaded)
     }
 
     pub fn save(&self, bytes: &[u8]) -> io::Result<()> {
@@ -82,7 +105,11 @@ impl Paper {
                 "{name} could not be read, so it is not overwritten"
             )));
         }
-        files::write(&self.path, bytes)
+        files::write(&self.path, bytes)?;
+        if !self.partly {
+            remember(&self.path, bytes);
+        }
+        Ok(())
     }
 }
 

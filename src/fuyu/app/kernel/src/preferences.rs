@@ -106,7 +106,6 @@ mod tests {
         let path = home.path().join("settings.json");
         let (settings, _) = Preferences::open(path.clone());
         settings.set("look", &1).unwrap();
-        drop(Preferences::open(path.clone()));
         std::fs::write(&path, b"{\"look\":").unwrap();
         let (again, trouble) = Preferences::open(path.clone());
         assert!(trouble.unwrap().contains("broken-"));

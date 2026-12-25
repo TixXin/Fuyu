@@ -24,7 +24,6 @@ use crate::{
     ahead::Ahead,
     board::{Board, Placed},
     cause::Cause,
-    files,
     hub::{Hub, Key},
     hunt::{Hunt, Hunting},
     install::{Patience, Snapshot},
@@ -747,7 +746,7 @@ impl Kernel {
         };
         let now = {
             let _one_at_a_time = lock(&self.0.setting);
-            let mut set = self.0.settings_of(plugin).map_err(|error| {
+            let (paper, mut set) = self.0.settings_paper(plugin).map_err(|error| {
                 format!("its settings cannot be read, so they are not overwritten: {error}")
             })?;
             let fits = |value: &Value| std::mem::discriminant(value) == std::mem::discriminant(&declared.default);
@@ -765,8 +764,7 @@ impl Kernel {
                     bytes.len()
                 ));
             }
-            files::write(&self.0.kept(plugin, "settings.json"), &bytes)
-                .map_err(|error| error.to_string())?;
+            paper.save(&bytes).map_err(|error| error.to_string())?;
             package.settings(&set)
         };
         self.0.send(plugin, Msg::Settings(now));
