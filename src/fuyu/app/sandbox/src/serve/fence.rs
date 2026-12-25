@@ -61,22 +61,27 @@ impl Fence {
     }
 
     fn in_own(&self, place: &Path) -> bool {
-        if self.is_own(place) || (!self.given.as_os_str().is_empty() && place.starts_with(&self.given)) {
-            return true;
-        }
+        let named = self.is_own(place) || (!self.given.as_os_str().is_empty() && place.starts_with(&self.given));
         #[cfg(target_os = "macos")]
-        if let Ok(own) = os::identity(&self.data) {
-            let is_data = |seen: std::io::Result<os::Identity>| seen.is_ok_and(|seen| seen == own);
-            let leads_in = |link: &Path| {
-                link.canonicalize()
-                    .is_ok_and(|real| real.ancestors().any(|above| is_data(os::identity(above))))
-            };
-            return is_data(os::identity(place))
-                || place.ancestors().skip(1).any(|part| {
-                    is_data(os::target_identity(part)) || (part.is_symlink() && leads_in(part))
-                });
-        }
-        false
+        let named = named || self.leads_to_own(place);
+        named
+    }
+
+    #[cfg(target_os = "macos")]
+    fn leads_to_own(&self, place: &Path) -> bool {
+        let Ok(own) = os::identity(&self.data) else {
+            return false;
+        };
+        let is_data = |seen: std::io::Result<os::Identity>| seen.is_ok_and(|seen| seen == own);
+        let leads_in = |link: &Path| {
+            link.canonicalize()
+                .is_ok_and(|real| real.ancestors().any(|above| is_data(os::identity(above))))
+        };
+        is_data(os::identity(place))
+            || place
+                .ancestors()
+                .skip(1)
+                .any(|part| is_data(os::target_identity(part)) || (part.is_symlink() && leads_in(part)))
     }
 
     pub fn pass(&self, place: &Path, wish: Wish) -> Result<PathBuf, u32> {
