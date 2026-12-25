@@ -359,7 +359,7 @@ fn file_actions_confirm_delete_cross_drive_refusal_open_reveal_shelf_drag_and_le
 
     fake.act(&page(), UserAct { action: Action::of(&Act::SelectDrive), value: Some("win:F:O2".into()), ..UserAct::default() });
     fake.click(&page(), "移动到此处");
-    says(&mut fake, "跨盘移动需要主程序文件传输能力");
+    says(&mut fake, "还不能直接移到另一个盘");
     assert!(world.fs.has_entry("E:/R&D, 100%.txt"));
 
     fake.act(&page(), UserAct { action: Action::of(&Act::SelectDrive), value: Some("win:E:W1".into()), ..UserAct::default() });

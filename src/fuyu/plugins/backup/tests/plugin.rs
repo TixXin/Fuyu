@@ -302,7 +302,7 @@ fn import_settings_and_profile_preview_errors_and_confirmations() {
     fake.click(&page(), "确认请求恢复");
     assert_eq!(fake.asking(&page()), ["用这个文件里的设置替换当前设置？"]);
     fake.click(&page(), "用这个文件里的设置替换当前设置？");
-    assert!(fake.texts(&page()).iter().any(|t| t.contains("app-settings/v1")));
+    assert!(fake.texts(&page()).iter().any(|t| t.contains("现在的设置没有改动")));
 
     fake.fill(&page(), "pick", "C:/Users/demo/work.fuyu-profile");
     let texts = fake.texts(&page());
@@ -311,7 +311,7 @@ fn import_settings_and_profile_preview_errors_and_confirmations() {
     assert!(texts.iter().any(|t| t.contains("带了签名")));
     fake.click(&page(), "请求应用配置包");
     fake.click(&page(), "确定按上面的计划请求应用配置包？");
-    assert!(fake.texts(&page()).iter().any(|t| t.contains("profile/v1")));
+    assert!(fake.texts(&page()).iter().any(|t| t.contains("什么都没有改动")));
 }
 
 #[test]
