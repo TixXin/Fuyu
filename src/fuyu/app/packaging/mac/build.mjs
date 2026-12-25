@@ -1,0 +1,77 @@
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { buildAdapter } from "../../../../../scripts/macos/mediaremote-adapter.mjs";
+import { copy, packaging } from "../package.mjs";
+import { contentProblems, found } from "./contents.mjs";
+import { FINISHING, finishProblem, finishSteps } from "./finish.mjs";
+import { entitlements, IDENTITIES, infoPlist, LANGUAGES, MINIMUM_SYSTEM, places, texts, toPlist, toStrings } from "./identity.mjs";
+
+const given = { app: { type: "string" }, cli: { type: "string" }, bundled: { type: "string" }, adapter: { type: "string" } };
+const { values, identity, targets, out, stage, source, run, cargo, takeCommit, buildPlugins, workspaceVersion, stampOf, keepTwo } = packaging(IDENTITIES, { ...given, ...FINISHING });
+
+if (process.platform !== "darwin" || process.arch !== "arm64") throw new Error("the Mac app is packed on a Mac with Apple silicon");
+const refused = finishProblem(values);
+if (refused) throw new Error(refused);
+for (const name of Object.keys(given)) {
+  if (values[name] === undefined) continue;
+  values[name] = resolve(values[name]);
+  if (!existsSync(values[name])) throw new Error(`--${name}: there is no ${values[name]}`);
+}
+
+function copyTree(from, to) {
+  cpSync(from, to, { recursive: true, verbatimSymlinks: true });
+}
+
+function sizeOf(path) {
+  const about = lstatSync(path);
+  return about.isDirectory() ? readdirSync(path).reduce((sum, name) => sum + sizeOf(join(path, name)), 0) : about.size;
+}
+
+const commit = takeCommit();
+const compiling = { env: { MACOSX_DEPLOYMENT_TARGET: MINIMUM_SYSTEM } };
+const program = values.app ?? join(cargo("src/fuyu/app/Cargo.toml", "app-fuyu", join(targets, "app"), compiling), "fuyu");
+const cli = values.cli ?? join(cargo("src/fuyu/Cargo.toml", "fuyu-command", join(targets, "sdk"), compiling), "fuyu");
+const adapter = values.adapter ?? join(await buildAdapter(), "MediaRemoteAdapter.framework");
+
+rmSync(stage, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+
+const version = workspaceVersion();
+const name = `${identity.productName}.app`;
+const app = join(stage, name);
+const at = places(identity);
+const inApp = (path) => join(app, path);
+
+if (values.bundled) copyTree(values.bundled, inApp(at.plugins));
+else buildPlugins(cli, inApp(at.plugins));
+for (const [from, to] of [[program, at.program], [cli, at.command]]) {
+  copy(from, inApp(to));
+  chmodSync(inApp(to), 0o755);
+}
+copyTree(adapter, inApp(at.adapter));
+copy(join(source, "src/fuyu/app/fuyu/icons/icon.icns"), inApp(at.icon));
+writeFileSync(inApp(at.description), toPlist(infoPlist(identity, version)));
+writeFileSync(inApp(at.kind), "APPL????");
+for (const language of LANGUAGES) {
+  mkdirSync(resolve(inApp(at.texts[language]), ".."), { recursive: true });
+  writeFileSync(inApp(at.texts[language]), toStrings(texts(identity)[language]));
+}
+const allowed = join(stage, "Entitlements.plist");
+writeFileSync(allowed, toPlist(entitlements()));
+
+run("plutil", ["-lint", inApp(at.description), allowed, ...LANGUAGES.map((language) => inApp(at.texts[language]))]);
+const problems = contentProblems(identity, readdirSync(inApp(at.plugins)), found(app));
+if (problems.length > 0) throw new Error(`the app is not as it should be:\n${problems.join("\n")}`);
+
+const stamp = `${stampOf(version, commit)}_aarch64`;
+const image = join(out, `${stamp}.dmg`);
+for (const { command, args, said } of finishSteps({ identity, app, entitlements: allowed, work: stage, image }, values)) {
+  run(command, args, { said });
+}
+
+const folder = join(out, stamp);
+rmSync(folder, { recursive: true, force: true });
+copyTree(app, join(folder, name));
+for (const suffix of ["_aarch64", "_aarch64.dmg"]) keepTwo(suffix);
+
+for (const made of [program, cli, join(folder, name), ...(values.dmg ? [image] : [])]) console.log(`${(sizeOf(made) / 1048576).toFixed(2)} MB  ${made}`);

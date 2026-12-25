@@ -1,0 +1,259 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { contentProblems, expected, found } from "../../../src/fuyu/app/packaging/mac/contents.mjs";
+import { finishProblem, finishSteps } from "../../../src/fuyu/app/packaging/mac/finish.mjs";
+import { entitlements, IDENTITIES, infoPlist, places, texts, toPlist, toStrings } from "../../../src/fuyu/app/packaging/mac/identity.mjs";
+import { IDENTITIES as ON_WINDOWS } from "../../../src/fuyu/app/packaging/windows/identity.mjs";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const { dev, release } = IDENTITIES;
+const onMac = process.platform === "darwin" && process.arch === "arm64";
+const KEY = { APPLE_API_KEY_PATH: "/keys/AuthKey_ABC.p8", APPLE_API_KEY: "ABC", APPLE_API_ISSUER: "69a6de70-03db-47e3-e053-5b8c7c11a4d1" };
+
+const REASONS = [
+  "NSAppleEventsUsageDescription",
+  "NSDesktopFolderUsageDescription",
+  "NSDocumentsFolderUsageDescription",
+  "NSDownloadsFolderUsageDescription",
+  "NSLocalNetworkUsageDescription",
+];
+
+const COMMON = [
+  "CFBundleDevelopmentRegion",
+  "CFBundleDisplayName",
+  "CFBundleDocumentTypes",
+  "CFBundleExecutable",
+  "CFBundleIconFile",
+  "CFBundleIdentifier",
+  "CFBundleInfoDictionaryVersion",
+  "CFBundleLocalizations",
+  "CFBundleName",
+  "CFBundlePackageType",
+  "CFBundleShortVersionString",
+  "CFBundleVersion",
+  "LSHasLocalizedDisplayName",
+  "LSMinimumSystemVersion",
+  "LSUIElement",
+  "NSHighResolutionCapable",
+  ...REASONS,
+];
+
+function inFolder(work) {
+  const folder = mkdtempSync(path.join(tmpdir(), "next-mac-"));
+  try {
+    return work(folder);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+test("both systems call the two identities the same", () => {
+  assert.deepEqual(Object.keys(IDENTITIES), Object.keys(ON_WINDOWS));
+  for (const [name, identity] of Object.entries(IDENTITIES)) {
+    for (const key of ["productName", "identifier", "binary", "replacesOld"]) assert.equal(identity[key], ON_WINDOWS[name][key], `${name} ${key}`);
+  }
+  assert.deepEqual([dev.identifier, dev.binary, dev.productName], ["com.tixxin.fuyu-next.dev", "fuyu-next", "Fuyu Next"]);
+  assert.deepEqual([release.identifier, release.binary, release.productName], ["com.tixxin.fuyu", "fuyu", "Fuyu"]);
+});
+
+test("the development app takes nothing away from the installed Fuyu", () => {
+  const plist = infoPlist(dev, "0.1.0");
+  assert.deepEqual(Object.keys(plist).sort(), [...COMMON].sort());
+  assert.deepEqual(plist.CFBundleDocumentTypes.map((kind) => [kind.CFBundleTypeExtensions, kind.LSHandlerRank]), [[["fuyu"], "Alternate"]]);
+  assert.ok(!toPlist(plist).includes("<string>com.tixxin.fuyu</string>"));
+});
+
+test("the released app answers to the links and files of the old Fuyu", () => {
+  const plist = infoPlist(release, "1.2.3");
+  assert.deepEqual(Object.keys(plist).sort(), [...COMMON, "CFBundleURLTypes", "UTExportedTypeDeclarations"].sort());
+  assert.deepEqual(plist.CFBundleURLTypes, [{ CFBundleURLName: "com.tixxin.fuyu", CFBundleURLSchemes: ["fuyu"] }]);
+  assert.deepEqual(plist.CFBundleDocumentTypes, [
+    { CFBundleTypeExtensions: ["fuyu"], CFBundleTypeName: "Fuyu Plugin Package", CFBundleTypeRole: "Viewer", LSHandlerRank: "Default" },
+    { CFBundleTypeExtensions: ["fuyuaction"], CFBundleTypeName: "Fuyu Action", CFBundleTypeRole: "Viewer", LSHandlerRank: "Owner", LSItemContentTypes: ["com.tixxin.fuyu.action"] },
+  ]);
+  const [action] = plist.UTExportedTypeDeclarations;
+  assert.equal(action.UTTypeIdentifier, "com.tixxin.fuyu.action");
+  assert.deepEqual(action.UTTypeTagSpecification, { "public.filename-extension": ["fuyuaction"], "public.mime-type": "application/vnd.fuyu.action+json" });
+});
+
+test("both apps stay out of the Dock, ask for macOS 15 and carry their version", () => {
+  for (const identity of [dev, release]) {
+    const plist = infoPlist(identity, "1.2.3");
+    assert.equal(plist.LSUIElement, true);
+    assert.equal(plist.LSMinimumSystemVersion, "15.0");
+    assert.deepEqual([plist.CFBundleShortVersionString, plist.CFBundleVersion], ["1.2.3", "1.2.3"]);
+    assert.equal(places(identity).program, `Contents/MacOS/${plist.CFBundleExecutable}`);
+    assert.equal(places(identity).icon, `Contents/Resources/${plist.CFBundleIconFile}`);
+  }
+});
+
+test("the only thing asked for when signing is to talk to other apps", () => {
+  assert.deepEqual(entitlements(), { "com.apple.security.automation.apple-events": true });
+});
+
+test("every name and every reason is there in English and in Chinese", () => {
+  for (const identity of [dev, release]) {
+    const plist = infoPlist(identity, "0.1.0");
+    const both = texts(identity);
+    assert.deepEqual(Object.keys(both), plist.CFBundleLocalizations);
+    assert.deepEqual(Object.keys(both.en), Object.keys(both["zh-Hans"]));
+    for (const key of ["CFBundleDisplayName", "CFBundleName", ...REASONS]) assert.equal(both.en[key], plist[key], key);
+    for (const kind of plist.CFBundleDocumentTypes) assert.equal(both.en[kind.CFBundleTypeName], kind.CFBundleTypeName);
+    for (const [key, text] of Object.entries(both.en)) assert.doesNotMatch(text, /\p{Script=Han}/u, key);
+    for (const [key, text] of Object.entries(both["zh-Hans"])) assert.match(text, /\p{Script=Han}/u, key);
+    for (const key of REASONS) assert.ok(both.en[key].startsWith(identity.productName) && both["zh-Hans"][key].includes(identity.chineseName), key);
+  }
+  assert.equal(texts(dev)["zh-Hans"].CFBundleDisplayName, "浮屿 Next");
+  assert.equal(texts(release)["zh-Hans"].CFBundleDisplayName, "浮屿");
+});
+
+test("texts with marks in them are written so that they can be read back", () => {
+  assert.equal(toStrings({ 'a"b': 'c\\d "e"' }), '"a\\"b" = "c\\\\d \\"e\\"";\n');
+  assert.match(toPlist({ "a&b": ["<c>", true], d: {} }), /<key>a&amp;b<\/key>\n {2}<array>\n {4}<string>&lt;c&gt;<\/string>\n {4}<true\/>\n {2}<\/array>/);
+});
+
+test("the program looks for what comes with it in the places the package puts it", () => {
+  const at = places(release);
+  assert.equal(at.command, "Contents/MacOS/fuyu-cli");
+  assert.equal(at.plugins, "Contents/Resources/bundled");
+  assert.equal(path.posix.dirname(at.adapter), "Contents/Frameworks");
+  const looks = readFileSync(path.join(root, "src/fuyu/app/fuyu/src/bundled.rs"), "utf8");
+  for (const part of ['"Contents/MacOS"', '"fuyu-cli"', '"Resources"', '"Frameworks"', '"bundled"']) assert.ok(looks.includes(part), part);
+});
+
+test("a wrong, missing or misplaced file stops the packing", () => {
+  const plugins = ["todos"];
+  const { programs, needed } = expected(dev, plugins);
+  const good = needed.map((file) => ({ path: file, code: programs.includes(file) || file.endsWith("Versions/A/MediaRemoteAdapter"), runs: programs.includes(file) }));
+  assert.deepEqual(contentProblems(dev, plugins, good), []);
+  const icon = { path: "Contents/Resources/bundled/todos/assets/icon.svg", code: false, runs: false };
+  assert.deepEqual(contentProblems(dev, plugins, [...good, icon]), []);
+  assert.deepEqual(contentProblems(dev, plugins, good.filter((file) => !file.path.endsWith("fuyu-cli"))), ["Contents/MacOS/fuyu-cli is missing"]);
+  assert.deepEqual(contentProblems(dev, plugins, good.filter((file) => !file.path.includes("zh-Hans"))), ["Contents/Resources/zh-Hans.lproj/InfoPlist.strings is missing"]);
+  for (const change of [{ runs: false }, { code: false }]) {
+    const changed = good.map((file) => (file.path === "Contents/MacOS/fuyu-next" ? { ...file, ...change } : file));
+    assert.deepEqual(contentProblems(dev, plugins, changed), ["Contents/MacOS/fuyu-next is not a program that can be started"]);
+  }
+  for (const extra of [
+    { path: "Contents/MacOS/bundled/todos/plugin.wasm", code: false, runs: false },
+    { path: "Contents/MacOS/other", code: true, runs: true },
+    { path: "Contents/Resources/notes.txt", code: false, runs: false },
+    { path: "Contents/Resources/bundled/todos/helper", code: true, runs: true },
+  ]) {
+    assert.equal(contentProblems(dev, plugins, [...good, extra]).length, 1, extra.path);
+  }
+});
+
+const PACKED = { identity: release, app: "/w/Fuyu.app", entitlements: "/w/Entitlements.plist", work: "/w", image: "/o/Fuyu.dmg" };
+const NOTHING = { sign: undefined, notarize: false, dmg: false };
+
+test("nothing is signed, sent to Apple or put on a disk image unless asked", () => {
+  assert.equal(finishProblem(NOTHING, {}), null);
+  assert.deepEqual(finishSteps(PACKED, NOTHING, {}), []);
+  assert.match(finishProblem({ ...NOTHING, notarize: true }, KEY), /needs --sign/);
+  assert.match(finishProblem({ ...NOTHING, sign: "X", notarize: true }, {}), /APPLE_API_KEY/);
+  assert.equal(finishProblem({ ...NOTHING, sign: "X", notarize: true }, KEY), null);
+});
+
+test("signing without a certificate asks Apple for nothing", () => {
+  assert.match(finishProblem({ ...NOTHING, sign: "-", notarize: true }, KEY), /needs --sign/);
+  const steps = finishSteps(PACKED, { ...NOTHING, sign: "-" }, {});
+  assert.deepEqual(steps.map(({ command }) => command), ["codesign", "codesign", "codesign", "codesign"]);
+  assert.ok(steps.every(({ args }) => !args.includes("--timestamp")));
+});
+
+test("the inside is signed before the app, and the app before Apple and the disk image", { skip: process.platform === "win32" }, () => {
+  const steps = finishSteps(PACKED, { sign: "Developer ID Application: X", notarize: true, dmg: true }, KEY);
+  const lines = steps.map(({ command, args }) => [command, ...args].join(" "));
+  const order = [
+    "--timestamp /w/Fuyu.app/Contents/Frameworks/MediaRemoteAdapter.framework",
+    "/w/Fuyu.app/Contents/MacOS/fuyu-cli",
+    "--entitlements /w/Entitlements.plist /w/Fuyu.app",
+    "--verify",
+    "submit /w/notarize.zip",
+    "staple /w/Fuyu.app",
+    "hdiutil create",
+    "submit /o/Fuyu.dmg",
+    "staple /o/Fuyu.dmg",
+  ].map((part) => lines.findIndex((line) => line.includes(part)));
+  assert.ok(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1])), lines.join("\n"));
+  for (const line of lines.filter((line) => line.includes("Contents/MacOS/fuyu-cli") || line.includes("--entitlements"))) assert.match(line, /--options runtime/);
+  assert.ok(steps.every(({ said }) => !said.some((word) => Object.values(KEY).includes(word))), "the key is not printed");
+});
+
+function standIns(folder) {
+  const [bundled, framework] = [path.join(folder, "bundled"), path.join(folder, "MediaRemoteAdapter.framework")];
+  mkdirSync(path.join(bundled, "todos"), { recursive: true });
+  for (const file of ["plugin.toml", "plugin.wasm"]) writeFileSync(path.join(bundled, "todos", file), file);
+  const version = path.join(framework, "Versions", "A");
+  mkdirSync(path.join(version, "Resources"), { recursive: true });
+  for (const file of ["Info.plist", "mediaremote-adapter.pl", "LICENSE"]) writeFileSync(path.join(version, "Resources", file), file);
+  copyFileSync("/usr/bin/true", path.join(version, "MediaRemoteAdapter"));
+  symlinkSync("A", path.join(framework, "Versions", "Current"));
+  symlinkSync("Versions/Current/MediaRemoteAdapter", path.join(framework, "MediaRemoteAdapter"));
+  symlinkSync("Versions/Current/Resources", path.join(framework, "Resources"));
+  const program = path.join(folder, "program");
+  copyFileSync("/usr/bin/true", program);
+  chmodSync(program, 0o644);
+  return ["--app", program, "--cli", "/usr/bin/true", "--bundled", bundled, "--adapter", framework];
+}
+
+function pack(folder, ...args) {
+  const script = path.join(root, "src/fuyu/app/packaging/mac/build.mjs");
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
+  return spawnSync(process.execPath, [script, "--target-dir", path.join(folder, "target"), ...args], { encoding: "utf8", env });
+}
+
+const read = (file) => JSON.parse(spawnSync("plutil", ["-convert", "json", "-o", "-", file], { encoding: "utf8" }).stdout);
+
+test("programs that are built already become an app of either identity", { skip: !onMac }, () => {
+  for (const [name, identity] of Object.entries(IDENTITIES)) {
+    inFolder((folder) => {
+      const done = pack(folder, "--identity", name, ...standIns(folder));
+      assert.equal(done.status, 0, done.stderr);
+      assert.doesNotMatch(done.stdout, /cargo|codesign|hdiutil|notarytool/);
+      const dist = path.join(folder, "target", "dist");
+      const [made, ...more] = readdirSync(dist);
+      assert.deepEqual(more, []);
+      assert.match(made, new RegExp(`^${identity.productName.replace(" ", "-")}_\\d+\\.\\d+\\.\\d+_\\d{8}-[0-9a-f]{9,}_aarch64$`));
+      const app = path.join(dist, made, `${identity.productName}.app`);
+      assert.deepEqual(contentProblems(identity, ["todos"], found(app)), []);
+      const version = /_([\d.]+)_/.exec(made)[1];
+      assert.deepEqual(read(path.join(app, places(identity).description)), infoPlist(identity, version));
+      for (const [language, file] of Object.entries(places(identity).texts)) assert.deepEqual(read(path.join(app, file)), texts(identity)[language]);
+      assert.equal(statSync(path.join(app, places(identity).program)).mode & 0o777, 0o755);
+      assert.ok(existsSync(path.join(app, places(identity).adapter, "Resources", "mediaremote-adapter.pl")));
+    });
+  }
+});
+
+test("only this app and the one before it are kept", { skip: !onMac }, () => {
+  inFolder((folder) => {
+    const dist = path.join(folder, "target", "dist");
+    const inputs = standIns(folder);
+    for (const day of ["20260101", "20260102"]) mkdirSync(path.join(dist, `Fuyu-Next_0.1.0_${day}-aaaaaaaaa_aarch64`), { recursive: true });
+    mkdirSync(path.join(dist, "Fuyu_0.1.0_20260101-aaaaaaaaa_aarch64"));
+    assert.equal(pack(folder, ...inputs).status, 0);
+    const left = readdirSync(dist);
+    assert.equal(left.filter((name) => name.startsWith("Fuyu-Next_")).length, 2);
+    assert.ok(left.includes("Fuyu_0.1.0_20260101-aaaaaaaaa_aarch64"));
+  });
+});
+
+test("an app that cannot be made leaves the one before it alone", { skip: !onMac }, () => {
+  inFolder((folder) => {
+    const inputs = standIns(folder);
+    writeFileSync(path.join(folder, "program"), "not a program");
+    const done = pack(folder, ...inputs);
+    assert.notEqual(done.status, 0);
+    assert.match(done.stderr, /Contents\/MacOS\/fuyu-next is not a program/);
+    assert.deepEqual(readdirSync(path.join(folder, "target", "dist")), []);
+    assert.match(pack(folder, "--app", path.join(folder, "nowhere")).stderr, /--app: there is no/);
+    assert.match(pack(folder, "--notarize").stderr, /needs --sign/);
+  });
+});

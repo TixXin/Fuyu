@@ -61,8 +61,8 @@ export function packaging(identities, more = {}) {
   const stage = join(targets, "stage");
   const source = join(targets, "source");
 
-  function run(command, args, options = {}) {
-    console.log(`> ${command} ${args.join(" ")}`);
+  function run(command, args, { said = args, ...options } = {}) {
+    console.log(`> ${command} ${said.join(" ")}`);
     const result = spawnSync(command, args, { stdio: "inherit", cwd: source, ...options });
     if (result.error) throw result.error;
     if (result.status !== 0) throw new Error(`${command} failed with ${result.status}`);
