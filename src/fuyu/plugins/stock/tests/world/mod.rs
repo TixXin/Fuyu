@@ -100,6 +100,7 @@ pub fn render_in_frame(saved: &serde_json::Value, locale: &str, surface: Surface
         protocol: fuyu_plugin::api::PROTOCOL,
         settings: Default::default(),
         state: Some(fuyu_plugin::api::raw(saved).expect("raw state")),
+        memory: None,
         locale: locale.to_owned(),
         utc_offset_min: 480,
         data_dir: String::new(),
