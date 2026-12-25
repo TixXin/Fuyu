@@ -13,12 +13,15 @@
 - [x] 只有编号更大的才算新；换排序或标签后第一次不提醒
 - [x] `../..` 不再能当仓库添加（旧版的 bug 9）
 - [x] 核对仓库失败时说原话，不一律说「连不上 GitHub」（旧版的 bug 3）
+- [x] 清空仓库、关掉提醒和收起条开关后，定时、横幅、收起条都撤掉（`clearing_repos_disabling_options_and_restarting_withdraw_timer_banner_and_bar`）
+- [x] 中英两种语言不缺字（`english_locale_has_no_chinese_or_raw_keys_across_states`）
+- [x] 纯图标按钮有读屏名字；超过 10 条出筛选框，每敲一下就筛、方向键能从框里走进列表，筛选词没清时框不收起（`icon_only_buttons_have_accessible_names_and_keyboard_flow_works`）
 
 ## 还要主程序和界面
 
-- [ ] 点一行在浏览器里打开（`shell-integration/v1`）
-- [ ] 定时刷新（`timer/v1`）；省电模式放慢归主程序
+- [ ] 点一行在浏览器里打开（`shell-integration/v1`）——插件侧有测试（`tapping_an_issue_or_pull_request_opens_it_via_shell_integration`），真机看过再勾
+- [ ] 定时刷新（`timer/v1`）；省电模式放慢归主程序——插件侧有测试（`timer_registers_updates_cancels_and_refreshes_on_due`），真机看过再勾
 - [ ] 新 issue 提醒走消息能力（现在用横幅顶着，岛关着时不会改发系统通知）
-- [ ] 列表为空时报「待设置」
+- [ ] 列表为空时报「待设置」——开发包没有这个状态，现在是空态带「去设置里添加」按钮（`empty_and_sample_states_show_setup_prompt_and_open_settings`）
 - [ ] 旧设置搬过来
-- [ ] 中英两种语言都不缺字，窄窗口下不溢出，只靠键盘能用完
+- [ ] 窄窗口下不溢出，只靠键盘能把整个插件用完

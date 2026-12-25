@@ -1,11 +1,15 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use fuyu_contracts_island::{FakeIsland, IslandV1};
+use fuyu_plugin::api::Edit;
 use fuyu_plugin::fake::{Fake, assert_texts};
-use fuyu_plugin::{Node, Plugin, Point, Surface};
+use fuyu_plugin::view::{BadgeKind, Button, SendWhen};
+use fuyu_plugin::{Closed, Node, Plugin, Point, Row, Surface, parse_texts};
 use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
 use fuyu_system_net::net::{Chunk, FakeNet, NetV1, Validators};
-use github_issues::{ADD, BAR, Issues, LIST, NOTICE};
+use github_issues::{ADD, BAR, FILTER, Issues, LIST, NOTICE};
 use serde_json::{Value, json};
 
 const CARGO: &str = include_str!("../Cargo.toml");
@@ -13,11 +17,13 @@ const CARGO: &str = include_str!("../Cargo.toml");
 struct World {
     net: Arc<FakeNet>,
     shell: Arc<FakeShellIntegration>,
+    timer: Arc<FakeTimer>,
+    island: Arc<FakeIsland>,
 }
 
 impl World {
     fn new() -> Self {
-        Self { net: Arc::default(), shell: Arc::default() }
+        Self { net: Arc::default(), shell: Arc::default(), timer: Arc::default(), island: Arc::default() }
     }
 
     fn says(&self, status: u16, body: Value) {
@@ -41,7 +47,8 @@ impl World {
             .at(1_800_000_000_000)
             .serve::<NetV1>(self.net.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
-            .serve::<TimerV1>(Arc::new(FakeTimer::default()))
+            .serve::<TimerV1>(self.timer.clone())
+            .serve::<IslandV1>(self.island.clone())
     }
 
     fn urls(&self) -> Vec<String> {
@@ -223,4 +230,422 @@ fn offline_shows_the_reason_and_the_page_still_works() {
     assert!(lines(&mut fake).contains(&"Couldn't load: offline".to_owned()));
     fake.command("refresh");
     assert_eq!(world.urls().len(), 2);
+}
+
+fn settings_page() -> Surface {
+    Surface::new(Point::Settings, "repos")
+}
+
+fn pr(number: u64, title: &str) -> Value {
+    json!({"number": number, "title": title, "html_url": format!("https://github.com/a/b/pull/{number}"),
+        "updated_at": "2026-12-01T00:00:00Z", "comments": 1, "user": {"login": "lin"}, "pull_request": {}})
+}
+
+fn has_cjk(text: &str) -> bool {
+    text.chars().any(|ch| {
+        matches!(ch, '\u{3000}'..='\u{303F}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{FF00}'..='\u{FFEF}')
+    })
+}
+
+fn collect_button(button: &Button, out: &mut Vec<String>) {
+    if !button.label.is_empty() {
+        out.push(button.label.clone());
+    }
+    if !button.name.is_empty() {
+        out.push(button.name.clone());
+    }
+}
+
+fn collect_row(row: &Row, out: &mut Vec<String>) {
+    let title: String = row.title.iter().map(|span| span.text.as_str()).collect();
+    if !title.is_empty() {
+        out.push(title);
+    }
+    if let Some(lead) = &row.lead {
+        collect_node(lead, out);
+    }
+    for node in &row.meta {
+        collect_node(node, out);
+    }
+    if let Some(extra) = &row.extra {
+        collect_node(extra, out);
+    }
+    for node in &row.trail {
+        collect_node(node, out);
+    }
+    for button in &row.buttons {
+        collect_button(button, out);
+    }
+    for node in &row.children {
+        collect_node(node, out);
+    }
+}
+
+fn collect_node(node: &Node, out: &mut Vec<String>) {
+    match node {
+        Node::Stack(stack) => {
+            if !stack.title.is_empty() {
+                out.push(stack.title.clone());
+            }
+            if !stack.name.is_empty() {
+                out.push(stack.name.clone());
+            }
+            for child in &stack.children {
+                collect_node(child, out);
+            }
+        }
+        Node::Text(text) => {
+            let plain = text.plain();
+            if !plain.is_empty() {
+                out.push(plain);
+            }
+        }
+        Node::Button(button) => collect_button(button, out),
+        Node::Badge(badge) => {
+            if let BadgeKind::Text(words) = &badge.kind {
+                out.push(words.clone());
+            }
+        }
+        Node::Input(input) => {
+            if !input.name.is_empty() {
+                out.push(input.name.clone());
+            }
+            if !input.placeholder.is_empty() {
+                out.push(input.placeholder.clone());
+            }
+            if !input.value.is_empty() {
+                out.push(input.value.clone());
+            }
+        }
+        Node::Empty(empty) => {
+            if !empty.title.is_empty() {
+                out.push(empty.title.clone());
+            }
+            if !empty.hint.is_empty() {
+                out.push(empty.hint.clone());
+            }
+            if let Some(action) = &empty.action {
+                collect_button(action, out);
+            }
+        }
+        Node::List(list) => {
+            if !list.name.is_empty() {
+                out.push(list.name.clone());
+            }
+            for group in &list.groups {
+                out.push(group.title.clone());
+                if let Some(badge) = &group.badge
+                    && !badge.is_empty()
+                {
+                    out.push(badge.clone());
+                }
+            }
+            for row in &list.rows {
+                collect_row(row, out);
+            }
+            if let Some(empty) = &list.empty {
+                collect_node(empty, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn assert_english(strings: &[String], keys: &BTreeSet<String>, label: &str) {
+    assert!(!strings.is_empty(), "{label}: no strings collected");
+    for words in strings {
+        assert!(!has_cjk(words), "{label}: unexpected CJK in {words:?}");
+        assert!(!keys.contains(words), "{label}: raw i18n key leaked: {words:?}");
+        for placeholder in ["{n}", "{repo}", "{why}"] {
+            assert!(!words.contains(placeholder), "{label}: unexpanded placeholder in {words:?}");
+        }
+    }
+}
+
+fn check_accessible(node: &Node, icon_buttons: &mut usize) {
+    match node {
+        Node::Stack(stack) => {
+            for child in &stack.children {
+                check_accessible(child, icon_buttons);
+            }
+        }
+        Node::Button(button) => {
+            if button.label.is_empty() {
+                assert!(!button.name.is_empty(), "icon-only button missing accessible name: {button:?}");
+                *icon_buttons += 1;
+            }
+        }
+        Node::Input(input) => {
+            assert!(!input.name.is_empty(), "input {} missing accessible name", input.key);
+        }
+        Node::Empty(empty) => {
+            if let Some(action) = &empty.action
+                && action.label.is_empty()
+            {
+                assert!(!action.name.is_empty(), "empty action icon button missing accessible name");
+                *icon_buttons += 1;
+            }
+        }
+        Node::List(list) => {
+            assert!(!list.name.is_empty(), "list {} missing accessible name", list.id);
+            for row in &list.rows {
+                check_accessible_row(row, icon_buttons);
+            }
+            if let Some(empty) = &list.empty {
+                check_accessible(empty, icon_buttons);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn check_accessible_row(row: &Row, icon_buttons: &mut usize) {
+    if !row.on.is_empty() {
+        assert!(row.title.iter().any(|span| !span.text.is_empty()), "clickable row {} missing title", row.id);
+    }
+    for node in &row.trail {
+        check_accessible(node, icon_buttons);
+    }
+    for button in &row.buttons {
+        if button.label.is_empty() {
+            assert!(!button.name.is_empty(), "row icon button missing accessible name");
+            *icon_buttons += 1;
+        }
+    }
+}
+
+#[test]
+fn empty_and_sample_states_show_setup_prompt_and_open_settings() {
+    let world = World::new();
+    world.says(200, json!([issue(1, "示例问题")]));
+    let mut fake = world.fake().start();
+
+    let texts = fake.texts(&page());
+    assert!(texts.iter().any(|words| words.contains("示例仓库")), "{texts:?}");
+    fake.click(&page(), "更换仓库");
+    fake.click(&page(), "管理仓库与设置");
+    assert_eq!(world.island.settings_asked(), ["", ""]);
+
+    fake.click(&settings_page(), "删除 TixXin/fuyu");
+    let tree = fake.render(&page());
+    let Node::Stack(column) = &tree else { panic!("expected column") };
+    let empty = column.children.iter().find_map(|node| if let Node::Empty(empty) = node { Some(empty) } else { None });
+    let empty = empty.expect("empty state node when no repos");
+    assert_eq!(empty.title, "还没有关注的仓库。");
+    assert_eq!(empty.hint, "添加要关注的仓库");
+    assert_eq!(empty.action.as_ref().map(|button| button.label.as_str()), Some("去设置里添加"));
+
+    fake.click(&page(), "去设置里添加");
+    assert_eq!(world.island.settings_asked(), ["", "", ""]);
+
+    world.says(200, json!([issue(2, "恢复")]));
+    fake.click(&page(), "载入示例");
+    assert!(lines(&mut fake).contains(&"恢复".to_owned()));
+}
+
+#[test]
+fn timer_registers_updates_cancels_and_refreshes_on_due() {
+    let world = World::new();
+    world.says(200, json!([issue(1, "a")]));
+    let mut fake = world.fake().start();
+    assert_eq!(world.timer.set_ids(), ["refresh"]);
+    assert_eq!(world.timer.set_for("refresh"), Some(15 * 60_000));
+
+    fake.change_settings([("refreshMinutes".to_owned(), json!(30))].into());
+    assert_eq!(world.timer.set_for("refresh"), Some(30 * 60_000));
+
+    let ignored = Due { id: "other".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    fake.emit(TimerV1::due(), &ignored);
+    assert_eq!(world.urls().len(), 1);
+
+    world.says(200, json!([issue(2, "after sleep")]));
+    let after_sleep = Due { id: "refresh".into(), seq: 2, due_ms: 1_800_000_900_000, fired_ms: 1_800_005_000_000, missed: false };
+    assert_eq!(fake.emit(TimerV1::due(), &after_sleep), 1);
+    assert_eq!(world.urls().len(), 2);
+    assert!(lines(&mut fake).contains(&"after sleep".to_owned()));
+
+    fake.click(&settings_page(), "删除 TixXin/fuyu");
+    assert!(world.timer.set_ids().is_empty());
+
+    world.says(200, json!([issue(3, "back")]));
+    fake.click(&page(), "载入示例");
+    assert_eq!(world.timer.set_ids(), ["refresh"]);
+    assert_eq!(world.timer.set_for("refresh"), Some(30 * 60_000));
+}
+
+#[test]
+fn clearing_repos_disabling_options_and_restarting_withdraw_timer_banner_and_bar() {
+    let world = World::new();
+    world.says(200, json!([issue(1, "a")]));
+    let mut fake = world.fake().setting("notifyNew", true).setting("showInBar", true).start();
+    assert_eq!(world.timer.set_ids(), ["refresh"]);
+    assert_eq!(fake.trail(BAR).unwrap().text, "1");
+    assert!(fake.banner(NOTICE).is_none());
+
+    world.says(200, json!([issue(1, "a"), issue(2, "fresh")]));
+    fake.command("refresh");
+    assert_eq!(fake.trail(BAR).unwrap().text, "2");
+    assert_eq!(fake.banner(NOTICE).unwrap().body, "#2 fresh");
+
+    fake.change_settings([("showInBar".to_owned(), json!(false))].into());
+    assert!(fake.trail(BAR).is_none());
+    fake.change_settings([("notifyNew".to_owned(), json!(false))].into());
+    assert!(fake.banner(NOTICE).is_none());
+
+    fake.change_settings([("showInBar".to_owned(), json!(true)), ("notifyNew".to_owned(), json!(true))].into());
+    world.says(200, json!([issue(3, "third")]));
+    fake.command("refresh");
+    assert_eq!(fake.trail(BAR).unwrap().text, "1");
+    assert_eq!(fake.banner(NOTICE).unwrap().body, "#3 third");
+
+    fake.click(&settings_page(), "删除 TixXin/fuyu");
+    assert!(world.timer.set_ids().is_empty());
+    assert!(fake.trail(BAR).is_none());
+    assert!(fake.banner(NOTICE).is_none());
+
+    let saved = fake.stop();
+    let restarted_world = World::new();
+    let restarted = restarted_world.fake().state(saved).setting("showInBar", true).setting("notifyNew", true).start();
+    assert!(restarted_world.timer.set_ids().is_empty());
+    assert!(restarted.trail(BAR).is_none());
+    assert!(restarted.banner(NOTICE).is_none());
+
+    let dismiss_world = World::new();
+    dismiss_world.says(200, json!([issue(1, "a")]));
+    let mut dismissing = dismiss_world.fake().setting("notifyNew", true).start();
+    dismiss_world.says(200, json!([issue(2, "b")]));
+    dismissing.command("refresh");
+    assert!(dismissing.banner(NOTICE).is_some());
+    dismissing.close_banner(NOTICE, Closed::Dismissed);
+    dismissing.change_settings([("notifyNew".to_owned(), json!(false))].into());
+    assert!(dismissing.banner(NOTICE).is_none());
+}
+
+#[test]
+fn tapping_an_issue_or_pull_request_opens_it_via_shell_integration() {
+    let world = World::new();
+    let non_http = json!({"number": 13, "title": "local", "html_url": "file:///C:/Windows/win.ini"});
+    world.says(200, json!([issue(7, "bug"), pr(12, "fix"), non_http]));
+    let mut fake = world.fake().setting("includePulls", true).start();
+
+    fake.tap(&page(), "TixXin/fuyu#7");
+    fake.tap(&page(), "TixXin/fuyu#12");
+    fake.tap(&page(), "TixXin/fuyu#13");
+    assert_eq!(world.shell.opened(), ["https://github.com/a/b/issues/7", "https://github.com/a/b/pull/12"]);
+}
+
+#[test]
+fn english_locale_has_no_chinese_or_raw_keys_across_states() {
+    assert_texts(Issues::TEXT);
+    let keys: BTreeSet<String> = parse_texts(Issues::TEXT.en).expect("en texts").into_keys().collect();
+    let check_surface = |fake: &mut Fake<Issues>, surface: &Surface, list_id: Option<&str>, label: &str| {
+        let mut collected = Vec::new();
+        let tree = fake.render(surface);
+        collect_node(&tree, &mut collected);
+        if let Some(id) = list_id {
+            for row in fake.rows(surface, id, 0, 60) {
+                collect_row(&row, &mut collected);
+            }
+        }
+        assert_english(&collected, &keys, label);
+    };
+
+    let world = World::new();
+    let mut items: Vec<Value> = (1..=11).map(|n| issue(n, &format!("issue {n}"))).collect();
+    items.push(pr(12, "pull 12"));
+    world.says(200, Value::Array(items));
+    let mut fake = world
+        .fake()
+        .locale("en")
+        .setting("includePulls", true)
+        .setting("showAuthor", true)
+        .setting("showInBar", true)
+        .setting("notifyNew", true)
+        .start();
+    check_surface(&mut fake, &page(), Some(LIST), "en sample loaded");
+    let trail = fake.trail(BAR).expect("bar");
+    assert_english(&[trail.name, trail.text], &keys, "en bar");
+
+    fake.tap(&page(), "TixXin/fuyu!more");
+    check_surface(&mut fake, &page(), Some(LIST), "en expanded");
+
+    fake.type_into(&page(), FILTER, "zzz-no-match");
+    check_surface(&mut fake, &page(), Some(LIST), "en unmatched filter");
+    fake.type_into(&page(), FILTER, "");
+
+    world.says(200, json!([issue(20, "brand new")]));
+    fake.command("refresh");
+    let banner = fake.banner(NOTICE).expect("banner");
+    assert_english(&[banner.title, banner.body], &keys, "en banner");
+
+    world.says(404, json!({"message": "Not Found"}));
+    fake.command("refresh");
+    check_surface(&mut fake, &page(), Some(LIST), "en 404");
+
+    world.says_with(403, "", &[("X-RateLimit-Remaining", "0"), ("X-RateLimit-Reset", "1800000600")], json!({}));
+    fake.command("refresh");
+    check_surface(&mut fake, &page(), Some(LIST), "en rate limit");
+
+    fake.pass(601_000);
+    world.says(200, json!([]));
+    fake.command("refresh");
+    check_surface(&mut fake, &page(), Some(LIST), "en no open issues");
+
+    fake.submit(&page(), ADD, "bad input");
+    check_surface(&mut fake, &page(), Some(LIST), "en format error");
+
+    check_surface(&mut fake, &settings_page(), Some("repos"), "en settings with repo");
+    fake.click(&settings_page(), "Remove TixXin/fuyu");
+    check_surface(&mut fake, &page(), None, "en empty main page");
+    check_surface(&mut fake, &settings_page(), None, "en empty settings page");
+}
+
+#[test]
+fn icon_only_buttons_have_accessible_names_and_keyboard_flow_works() {
+    for locale in ["zh-CN", "en"] {
+        let world = World::new();
+        world.says(200, Value::Array((1..=12).map(|n| issue(n, &format!("issue-{n}"))).collect()));
+        let mut fake = world.fake().locale(locale).start();
+
+        let tree = fake.render(&page());
+        let rows = fake.rows(&page(), LIST, 0, 60);
+        let mut main_icons = 0;
+        check_accessible(&tree, &mut main_icons);
+        rows.iter().for_each(|row| check_accessible_row(row, &mut main_icons));
+        assert!(main_icons >= 2, "{locale}: expected refresh and settings icon buttons, found {main_icons}");
+
+        let Node::Stack(column) = &tree else { panic!("expected column") };
+        let filter = column.children.iter().find_map(|node| match node {
+            Node::Stack(row) => row.children.iter().find_map(|child| match child {
+                Node::Input(input) if input.key == FILTER => Some(input),
+                _ => None,
+            }),
+            _ => None,
+        });
+        assert_eq!(filter.expect("filter input").send, SendWhen::Every);
+        let list = column.children.iter().find_map(|node| if let Node::List(list) = node { Some(list) } else { None });
+        assert_eq!(list.expect("issues list").keys_from.as_deref(), Some(FILTER));
+
+        let settings_tree = fake.render(&settings_page());
+        let mut settings_icons = 0;
+        check_accessible(&settings_tree, &mut settings_icons);
+        assert!(settings_icons >= 1, "{locale}: expected remove icon button, found {settings_icons}");
+    }
+
+    let world = World::new();
+    let mut fake = world.fake().start();
+    world.says(200, json!({"full_name": "Acme/Tool"}));
+    world.says(200, Value::Array((1..=12).map(|n| issue(n, &format!("task-{n}"))).collect()));
+    fake.type_into(&page(), ADD, "acme/tool");
+    fake.click(&page(), "添加");
+    assert_eq!(fake.take_edits(), [(page(), ADD.to_owned(), Edit::Clear)]);
+
+    fake.type_into(&page(), FILTER, "task-11");
+    fake.tap(&page(), "Acme/Tool#11");
+    assert_eq!(world.shell.opened(), ["https://github.com/a/b/issues/11"]);
+
+    world.says(200, json!([issue(20, "after command")]));
+    fake.command("refresh");
+    fake.type_into(&page(), FILTER, "");
+    assert!(lines(&mut fake).contains(&"after command".to_owned()));
 }

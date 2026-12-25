@@ -1,5 +1,6 @@
 use fuyu_plugin::view::{
-    Clock, List, Size, Span, Tone, badge, button, column, empty, icon, input, list, row, row_item, text, time_text,
+    Align, Button, Clock, EmptyKind, List, SendWhen, Size, Span, Tone, badge, button, column, empty, icon, input, list, row, row_item,
+    text, time_text,
 };
 use fuyu_plugin::{Env, Node, Row};
 
@@ -127,7 +128,11 @@ pub fn rows(issues: &Issues, env: &Env, from: u32, to: u32) -> Vec<Row> {
 fn add_box(issues: &Issues, env: &Env) -> Vec<Node> {
     let full = issues.repos.len() >= MAX_REPOS;
     let label = env.t(if issues.checking { "repo.checking" } else { "repo.add" });
-    let field = input(ADD, env.t("repo.input")).placeholder(env.t("repo.hint")).submit(Act::Add);
+    let field = input(ADD, env.t("repo.input"))
+        .value(issues.draft.as_str())
+        .placeholder(env.t("repo.hint"))
+        .on(Act::Draft)
+        .submit(Act::Add);
     let mut blocks = vec![row([Node::from(field), button(label).busy(issues.checking).disabled(full).on(Act::Add).into()]).into()];
     if full {
         blocks.push(text(env.t("repo.full")).tone(Tone::Dim).into());
@@ -140,29 +145,49 @@ fn add_box(issues: &Issues, env: &Env) -> Vec<Node> {
 
 pub fn page(issues: &Issues, env: &Env) -> Node {
     if issues.repos.is_empty() {
-        let mut blocks: Vec<Node> = vec![empty(env.t("page.empty")).action(button(env.t("repo.load")).on(Act::Sample)).into()];
+        let open_settings = button(env.t("page.openSettings")).icon("settings").primary().on(Act::Settings);
+        let blank = empty(env.t("page.empty"))
+            .kind(EmptyKind::Nothing)
+            .icon("circle-dot")
+            .hint(env.t("page.setupHint"))
+            .action(open_settings);
+        let mut blocks: Vec<Node> = vec![blank.into(), row([button(env.t("repo.load")).on(Act::Sample)]).into()];
         blocks.extend(add_box(issues, env));
         return column(blocks).gap(Size::M).into();
     }
     let loaded: Vec<&Group> = issues.repos.iter().filter_map(|repo| issues.group(repo)).filter(|group| group.loaded).collect();
     let pulls: bool = env.setting("includePulls");
     let total: usize = loaded.iter().map(|group| group.issues.iter().filter(|issue| pulls || !issue.pull).count()).sum();
-    let left: Node = if total > FILTER_THRESHOLD {
-        input(FILTER, env.t("page.filter")).placeholder(env.t("page.filter")).value(issues.filter.as_str()).on(Act::Filter).into()
+    let show_filter = total > FILTER_THRESHOLD || !issues.filter.is_empty();
+    let left: Node = if show_filter {
+        input(FILTER, env.t("page.filter"))
+            .placeholder(env.t("page.filter"))
+            .value(issues.filter.as_str())
+            .send(SendWhen::Every)
+            .on(Act::Filter)
+            .into()
     } else {
         let words = if loaded.is_empty() { String::new() } else { env.tf("page.total", &[("n", &total)]) };
         text(words).tone(Tone::Dim).grow().into()
     };
     let again = env.t(if issues.loading() { "page.refreshing" } else { "page.refresh" });
-    let refresh = fuyu_plugin::view::Button::icon_only("refresh-cw", again).busy(issues.loading()).on(Act::Refresh);
-    let mut blocks: Vec<Node> = vec![row([left, refresh.into()]).into()];
+    let refresh = Button::icon_only("refresh-cw", again).busy(issues.loading()).on(Act::Refresh);
+    let open_settings = Button::icon_only("settings", env.t("page.settings")).on(Act::Settings);
+    let mut blocks: Vec<Node> = vec![row([left, refresh.into(), open_settings.into()]).align(Align::Center).gap(Size::S).into()];
     if issues.sample {
-        blocks.push(text(env.t("page.sample")).tone(Tone::Dim).into());
+        let change = button(env.t("page.changeRepo")).icon("settings").on(Act::Settings);
+        let notice = row([Node::from(text(env.t("page.sample")).tone(Tone::Dim).grow()), change.into()])
+            .align(Align::Center)
+            .gap(Size::S);
+        blocks.push(notice.into());
         blocks.extend(add_box(issues, env));
     }
     let groups = lines(issues, env);
     let count: usize = groups.iter().map(|(_, _, lines)| lines.len()).sum();
     let mut table = list(LIST, u32::try_from(count).unwrap_or(u32::MAX)).name(env.t("page.list"));
+    if show_filter {
+        table = table.keys_from(FILTER);
+    }
     for (repo, badge, lines) in groups {
         table = table.group(repo, repo, u32::try_from(lines.len()).unwrap_or(u32::MAX)).group_badge(repo, badge);
     }
@@ -173,10 +198,13 @@ pub fn page(issues: &Issues, env: &Env) -> Node {
 pub fn settings(issues: &Issues, env: &Env) -> Node {
     let mut blocks = add_box(issues, env);
     let repos = issues.repos.iter().map(|repo| {
-        let remove = fuyu_plugin::view::Button::icon_only("x", env.tf("repo.remove", &[("repo", repo)])).on(Act::Remove(repo.clone()));
+        let remove = Button::icon_only("x", env.tf("repo.remove", &[("repo", repo)])).on(Act::Remove(repo.clone()));
         row_item(repo.as_str(), repo.as_str()).trail(remove)
     });
-    let nothing = empty(env.t("page.empty")).action(button(env.t("repo.load")).on(Act::Sample));
+    let nothing = empty(env.t("page.empty"))
+        .kind(EmptyKind::Nothing)
+        .hint(env.t("page.setupHint"))
+        .action(button(env.t("repo.load")).on(Act::Sample));
     blocks.push(List::of("repos", repos).name(env.t("repo.list")).empty(nothing).into());
     column(blocks).gap(Size::S).into()
 }

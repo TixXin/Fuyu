@@ -4,8 +4,12 @@ filter = "Filter by title or number"
 total = "{n} open"
 refresh = "Refresh"
 refreshing = "Refreshing…"
+settings = "Manage repositories & settings"
 empty = "No repositories yet."
+setupHint = "Add a repository to follow"
+openSettings = "Add in settings"
 sample = "This is a sample repository. Adding your own replaces it."
+changeRepo = "Change repository"
 
 [repo]
 list = "Watched repositories"

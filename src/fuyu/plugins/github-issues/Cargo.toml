@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 workspace = true
 
 [dependencies]
+fuyu-contracts-island.workspace = true
 fuyu-plugin.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-integration.workspace = true
@@ -27,7 +28,7 @@ summary = { zh = "盯着几个公开仓库没关的 issue，有新的就告诉�
 icon = "assets/icon.svg"
 categories = ["development"]
 keywords = ["github", "issues", "仓库", "问题"]
-uses = ["net/v1", "shell-integration/v1", "timer/v1"]
+uses = ["island/v1", "net/v1", "shell-integration/v1", "timer/v1"]
 
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "GitHub Issues", en = "GitHub Issues" }, height = 412 },

@@ -4,8 +4,12 @@ filter = "按标题或编号筛选"
 total = "{n} 条未关闭"
 refresh = "刷新"
 refreshing = "正在刷新…"
+settings = "管理仓库与设置"
 empty = "还没有关注的仓库。"
+setupHint = "添加要关注的仓库"
+openSettings = "去设置里添加"
 sample = "当前为示例仓库，添加你自己的仓库就会换掉它。"
+changeRepo = "更换仓库"
 
 [repo]
 list = "关注的仓库"

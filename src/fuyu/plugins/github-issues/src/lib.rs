@@ -4,9 +4,10 @@ mod page;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use fuyu_contracts_island::{IslandV1, Settings as IslandSettings};
 use fuyu_plugin::api::{Caller, Edit};
 use fuyu_plugin::view::{Banner, IconSource, Level, Trail};
-use fuyu_plugin::{Cx, Env, Node, Plugin, Point, Row, Surface, Texts};
+use fuyu_plugin::{Closed, Cx, Env, Node, Plugin, Point, Row, Surface, Texts};
 use fuyu_system_base::timer::{Cancel, Due, Every, TimerV1};
 use fuyu_system_integration::shell::{Open, ShellIntegrationV1};
 use fuyu_system_net::net::NetV1;
@@ -61,9 +62,15 @@ pub struct Issues {
     #[serde(skip)]
     checking: bool,
     #[serde(skip)]
+    draft: String,
+    #[serde(skip)]
+    add_surface: Option<Surface>,
+    #[serde(skip)]
     add_problem: String,
     #[serde(skip)]
     on_bar: bool,
+    #[serde(skip)]
+    banner_up: bool,
 }
 
 impl Default for Issues {
@@ -83,8 +90,11 @@ impl Default for Issues {
             filter: String::new(),
             expanded: BTreeSet::new(),
             checking: false,
+            draft: String::new(),
+            add_surface: None,
             add_problem: String::new(),
             on_bar: false,
+            banner_up: false,
         }
     }
 }
@@ -92,9 +102,11 @@ impl Default for Issues {
 #[derive(Serialize, Deserialize)]
 pub enum Act {
     Refresh,
+    Settings,
     Open(String),
     More(String),
     Filter,
+    Draft,
     Add,
     Remove(String),
     Sample,
@@ -128,6 +140,9 @@ impl Plugin for Issues {
         self.pulls = cx.setting("includePulls");
         cx.watch(TimerV1::due(), (), Act::Due);
         self.arm(cx);
+        if self.repos.is_empty() || !cx.setting::<bool>("showInBar") {
+            cx.hide_trail(BAR);
+        }
         self.refresh(cx);
     }
 
@@ -135,6 +150,12 @@ impl Plugin for Issues {
         let due = cx.now_ms().saturating_sub(self.done_at) >= SOFT_REFRESH_MS;
         if visible && surface.point == Point::IslandPage && due && !self.fetching && cx.setting("refreshOnOpen") {
             self.refresh(cx);
+        }
+    }
+
+    fn banner_closed(&mut self, id: &str, _why: Closed, _cx: &mut Cx<Act>) {
+        if id == NOTICE {
+            self.banner_up = false;
         }
     }
 
@@ -161,28 +182,42 @@ impl Plugin for Issues {
                 self.refresh(cx);
             }
         }
+        if !cx.setting::<bool>("notifyNew") {
+            self.hide_notice(cx);
+        }
         self.arm(cx);
         self.show_bar(cx);
     }
 
     fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
         match act {
-            Act::Refresh | Act::Due(_) => self.refresh(cx),
-            Act::Open(url) => {
+            Act::Refresh => self.refresh(cx),
+            Act::Due(due) if due.id == TICK => self.refresh(cx),
+            Act::Due(_) => {}
+            Act::Settings => {
+                let island = cx.service::<IslandV1>();
+                cx.send(async move { island.settings(Caller::default(), IslandSettings::default()).await });
+            }
+            Act::Open(url) if url.starts_with("https://") || url.starts_with("http://") => {
                 let service = cx.service::<ShellIntegrationV1>();
                 cx.send(async move { service.open(Caller::default(), Open { target: url }).await });
             }
+            Act::Open(_) => {}
             Act::More(repo) => {
                 if !self.expanded.remove(&repo) {
                     self.expanded.insert(repo);
                 }
             }
             Act::Filter => self.filter = cx.value().unwrap_or_default(),
+            Act::Draft => self.draft = cx.value().unwrap_or_default(),
             Act::Add => self.add(cx),
             Act::Remove(repo) => {
                 self.repos.retain(|known| *known != repo);
                 self.groups.remove(&repo);
                 self.sample = false;
+                if self.repos.is_empty() {
+                    self.hide_notice(cx);
+                }
                 self.arm(cx);
                 self.show_bar(cx);
             }
@@ -281,7 +316,11 @@ impl Issues {
             }
             Outcome::Fetched { issues, more, etag, moved_to } => {
                 if let Some(moved) = moved_to.filter(|moved| !same_repo(moved, &name)) {
+                    let before = self.repos.len();
                     name = self.rename(&name, moved);
+                    if self.repos.len() != before {
+                        self.arm(cx);
+                    }
                 }
                 if let Some(seen) = group.newest
                     && cx.setting("notifyNew")
@@ -295,6 +334,7 @@ impl Issues {
                         ..Banner::default()
                     };
                     cx.banner(NOTICE, &banner);
+                    self.banner_up = true;
                 }
                 let highest = issues.iter().map(|issue| issue.number).max().unwrap_or(0);
                 let newest = Some(group.newest.unwrap_or(0).max(highest));
@@ -316,7 +356,7 @@ impl Issues {
     }
 
     fn add(&mut self, cx: &mut Cx<Act>) {
-        let written: String = cx.value().unwrap_or_default();
+        let written: String = cx.value().unwrap_or_else(|| self.draft.clone());
         let Some(repo) = parse_repo(&written) else {
             self.add_problem = cx.t("problem.format").to_owned();
             return;
@@ -329,6 +369,7 @@ impl Issues {
             return;
         }
         self.checking = true;
+        self.add_surface = cx.surface().cloned();
         self.add_problem.clear();
         let service = cx.service::<NetV1>();
         cx.run(fetch::find(service, repo), Act::Found);
@@ -347,6 +388,7 @@ impl Issues {
 
     fn found(&mut self, found: Result<String, Problem>, cx: &mut Cx<Act>) {
         self.checking = false;
+        let surface = self.add_surface.take().or_else(|| cx.surface().cloned());
         let repo = match found {
             Ok(repo) => repo,
             Err(Problem::Other(why)) => {
@@ -366,13 +408,20 @@ impl Issues {
             self.repos.retain(|known| known != SAMPLE_REPO);
         }
         self.repos.push(repo.clone());
-        if let Some(surface) = cx.surface().cloned() {
+        self.draft.clear();
+        if let Some(surface) = surface {
             cx.edit(&surface, ADD, Edit::Clear);
         }
         self.arm(cx);
         self.queue.push_back(repo);
         if !self.fetching {
             self.next(cx);
+        }
+    }
+
+    fn hide_notice(&mut self, cx: &mut Cx<Act>) {
+        if std::mem::take(&mut self.banner_up) {
+            cx.hide_banner(NOTICE);
         }
     }
 
