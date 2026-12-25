@@ -102,13 +102,25 @@ fn of_behavior(behavior: isize) -> State {
     }
 }
 
+fn holding_bundle(path: &str) -> &str {
+    match path.rsplit_once("/Contents/MacOS/") {
+        Some((bundle, _)) if bundle.to_ascii_lowercase().ends_with(".app") => bundle,
+        _ => path,
+    }
+}
+
 fn bundle_id(target: &str) -> Option<String> {
+    if target.is_empty() {
+        return None;
+    }
     if !target.contains('/') {
         return Some(target.to_owned());
     }
+    let bundle = holding_bundle(target);
     autoreleasepool(|_| {
-        let bundle = NSBundle::bundleWithPath(&NSString::from_str(target))?;
-        Some(bundle.bundleIdentifier()?.to_string())
+        let bundle = NSBundle::bundleWithPath(&NSString::from_str(bundle))?;
+        let id = bundle.bundleIdentifier()?.to_string();
+        (!id.is_empty()).then_some(id)
     })
 }
 
@@ -249,13 +261,42 @@ mod tests {
             bundle_id("/System/Applications/Calculator.app").as_deref(),
             Some("com.apple.calculator")
         );
+        assert_eq!(
+            bundle_id("/System/Applications/Calculator.app/Contents/MacOS/Calculator").as_deref(),
+            Some("com.apple.calculator")
+        );
+        assert_eq!(bundle_id(""), None);
         assert_eq!(bundle_id("/nowhere/at-all.app"), None);
         assert_eq!(automation("/nowhere/at-all.app"), State::Unknown);
     }
 
     #[test]
+    fn a_program_inside_another_program_keeps_its_own_bundle_id() {
+        let dir = app_system_base::test_dir::TestDir::new("nested-bundle");
+        let outer = dir.join("Outer.app");
+        let inner = outer.join("Contents/Applications/Inner.app");
+        for (bundle, id) in [(&outer, "com.example.fuyu.outer"), (&inner, "com.example.fuyu.inner")] {
+            std::fs::create_dir_all(bundle.join("Contents/MacOS")).unwrap();
+            let plist = format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>{id}</string></dict></plist>"
+            );
+            std::fs::write(bundle.join("Contents/Info.plist"), plist).unwrap();
+        }
+        for (target, id) in [
+            (inner.clone(), "com.example.fuyu.inner"),
+            (inner.join("Contents/MacOS/tool"), "com.example.fuyu.inner"),
+            (outer.join("Contents/MacOS/tool"), "com.example.fuyu.outer"),
+        ] {
+            let target = target.to_string_lossy().into_owned();
+            assert_eq!(bundle_id(&target).as_deref(), Some(id), "{target}");
+        }
+    }
+
+    #[test]
     fn a_program_that_is_not_running_is_unknown_and_nothing_is_asked() {
         assert_eq!(size_of::<AEDesc>(), 12);
+        assert_eq!(align_of::<AEDesc>(), 2);
+        assert_eq!(std::mem::offset_of!(AEDesc, data), 4);
         assert_eq!(
             automation("com.example.fuyu.not-installed-anywhere"),
             State::Unknown
