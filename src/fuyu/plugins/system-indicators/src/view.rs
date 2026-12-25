@@ -77,6 +77,7 @@ pub fn widget(indicators: &Indicators, env: &Env) -> Node {
     let brightness = match shown.brightness {
         Some(percent) => line("sun", bar(Change::Brightness { percent }, indicators.brightness_settable, env)),
         None if indicators.problem.is_empty() => line("sun", missing(env.t("level.unknown"))),
+        None if env.system() == "macos" => line("sun", missing(env.t("level.built_in_only"))),
         None => line("sun", missing(env.t("level.no_brightness"))),
     };
     column([volume, brightness]).gap(Size::M).into()

@@ -487,3 +487,25 @@ fn every_surface_passes_the_shared_screen_checks() {
         fake.audit(&Surface::new(Point::Banner, CAPS_PASSWORD));
     }
 }
+
+#[test]
+fn a_mac_says_that_only_its_own_screen_can_be_dimmed() {
+    for (locale, words) in [("zh", "只能调自带屏幕"), ("en", "Built-in screen only")] {
+        let mut fake = Fake::<Indicators>::new().manifest(CARGO).system("macos").locale(locale).start();
+        fake.show(&widget());
+        let state = BrightnessState { now: None, problem: Some("no built-in display".to_owned()) };
+        fake.emit(ScreenV1::brightness(), &state);
+        let said = fake.texts(&widget());
+        assert!(said.iter().any(|one| one == words), "{said:?}");
+        assert!(room_for(words) <= 144, "{words} does not fit two lines of the smallest card");
+        fake.audit(&widget());
+    }
+}
+
+#[test]
+fn the_caps_lock_setting_says_what_it_does_on_both_systems() {
+    let manifest = CARGO.lines().find(|line| line.contains("key = \"capsLock\"")).expect("the setting");
+    for words in ["切换输入法时不提示", "switching input sources with it shows nothing"] {
+        assert!(manifest.contains(words), "{manifest}");
+    }
+}
