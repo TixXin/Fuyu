@@ -84,7 +84,7 @@ last_reviewed: 2026-12-24
 | B18 | 开着菜单时点空白、按 Esc 先只关菜单；岛收起时弹层一起关。§1、§11 | 拿不准 | `app_kit` 的弹层自己收 Esc；`ui/island/input.rs` 和 `ui/island/events.rs` 的 `header_clicked` 都当作「没有弹层」。要在插件页里开个下拉，点页头、按 Esc、移开各试一次 |
 | B19 | 收起后把整个岛窗口重画一遍，擦掉旧像素。§1 C343 | 拿不准 | 那是网页窗口的毛病。GPUI 有没有，要在 150% 缩放的真机上连着开合看右边和下边 |
 | B20 | 小贴士，共 7 条。§1 | 漏了 | 没有 |
-| B21 | 闲置变淡，变淡后点得穿，靠近恢复。§1 | 故意不一样 | 变淡、有事就恢复都一样：`core/open/dim.rs`、`ui/island/dim.rs`，设置在外观页。不做点穿：鼠标一移上去就恢复，岛的窗口照常接鼠标，不用一直查鼠标在哪。鼠标本来就停在岛上没动时，点下去会点到岛。测试 `ui/tests/dim.rs` |
+| B21 | 闲置变淡，变淡后点得穿，靠近恢复。§1 | 故意不一样 | 变淡、有事就恢复都一样：`core/open/dim.rs`、`ui/island/dim.rs`，设置在外观页。不做点穿（总管 2026-12-25 定）：鼠标一移上去就恢复，岛的窗口照常接鼠标，不用一直查鼠标在哪。鼠标本来就停在岛上没动时，点下去会点到岛。测试 `ui/tests/dim.rs` |
 | B22 | 鼠标进岛时触控板轻震（Mac）。§1 | 没接上 | 规则在 `core/open/haptic.rs`；没有设置，`native/` 也没有震的那一下 |
 | B23 | 没装插件时，空岛打招呼并带进引导。§1 没内容 | 漏了 | `ui/panel.rs` 的 `body` 只写「还没有插件」，没有按钮 |
 | B24 | 插件宿主出错时显示宿主错误。§1 没内容 | 故意不一样 | `shell-framework.md`「九」改写成哪个插件坏了写在哪一块。测试 `a_page_whose_plugin_is_not_there_says_so_and_can_be_retried` |
@@ -180,7 +180,7 @@ last_reviewed: 2026-12-24
 | G6 | 双击、中键、滚轮能设动作，滚轮 220 毫秒只算一次。§1b | 已一样 | `ui/island/gestures.rs`。测试 `a_double_click_does_what_was_chosen_and_does_not_open_the_island`、`the_wheel_ignores_a_tremble_and_does_not_repeat_at_once` |
 | G7 | 手势能选播放、切歌、音量、截图、搜索、插件命令。§1b | 没接上 | `main/ring.rs` 收到「插件命令」会执行，其余几种（播放、切歌、音量、截图、搜索）只写一行日志；设置里也只给「什么都不做」和「展开或收起」 |
 | G8 | 有字时，居中项目让开还是并存。§1b `collapsedCenterConflict` | 没接上 | `core/bar/center.rs` 没人用；条中间还没有字，先不急 |
-| G9 | 岛屿名称、折叠文字两个开关，文字靠左还是居中。§1b `showTitle`、`showCollapsedText`、`collapsedTextAlign` | 已一样 | `IslandSettings` 的 `shows_name`、`shows_text`、`text_align`，`ui/bar.rs` 照着画。居中时，两侧会显示文字的项目收到中间；用户自己摆过位置的、插件写了 `center` 的不动。刘海屏不画名字。测试 `ui/tests/bar.rs` |
+| G9 | 岛屿名称、折叠文字两个开关，文字靠左还是居中。§1b `showTitle`、`showCollapsedText`、`collapsedTextAlign` | 已一样 | `IslandSettings` 的 `shows_name`、`shows_text`、`text_align`，`ui/bar.rs` 照着画。会显示文字的项目紧跟在左侧项目后面，只有图标、进度、时间的留在各自那侧；选居中时，这些文字放到两侧项目之间。用户自己摆过位置的、插件写了 `center` 的不动。刘海屏不画名字，文字也不挪。测试 `ui/tests/bar.rs` |
 | G10 | 收起的岛本身不弹名称。§1b `95584e6ef` | 已一样 | `ui/bar.rs` 不挂提示 |
 | G11 | 条上没内容时剩一个状态灯。§1b | 拿不准 | `ui/bar.rs` 画一个灰点。旧版的水母灯归哪个插件，要先定 |
 | G12 | 条上换内容时淡入，同一条不重放。§1b `c85283af8`；收起条.md「收起态消息与主行交接（D60，2026-11-15）」 | 拿不准 | 新版条上换内容没有过渡。等那行字做出来再定 |

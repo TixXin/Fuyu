@@ -1,6 +1,7 @@
 use app_shell_core::{
     bar::{
         items::{Placement, Zone},
+        lanes::Side,
         room::WidthMode,
     },
     place::Notch,
@@ -116,6 +117,83 @@ fn the_name_stands_before_the_words_and_goes_with_them(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+fn words_start_right_behind_what_is_on_the_left(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, wide());
+    put(
+        &mut bench,
+        vec![silent("a"), trail("b", None), silent("c"), trail("d", None)],
+    );
+    let island = at(&mut bench, "浮屿");
+    let (first, second) = (
+        at(&mut bench, "trail b：some words"),
+        at(&mut bench, "trail d：some words"),
+    );
+    assert!((first.0 - island.0 - 14.0).abs() < 1.0);
+    assert!((second.0 - first.1 - 10.0).abs() < 1.0);
+    let (one, other) = (at(&mut bench, "trail a"), at(&mut bench, "trail c"));
+    assert!((island.1 - other.1 - 14.0).abs() < 1.0);
+    assert!((other.0 - one.1 - 10.0).abs() < 1.0);
+
+    let left = TrailEntry {
+        side: Side::Left,
+        rank: 9,
+        ..silent("z")
+    };
+    put(&mut bench, vec![trail("b", None), silent("c"), left]);
+    let (mark, words) = (
+        at(&mut bench, "trail z"),
+        at(&mut bench, "trail b：some words"),
+    );
+    assert!((mark.0 - island.0 - 14.0).abs() < 1.0);
+    assert!((words.0 - mark.1 - 10.0).abs() < 1.0);
+
+    let asked = TrailEntry {
+        side: Side::Left,
+        ..trail("y", None)
+    };
+    put(&mut bench, vec![trail("b", None), asked]);
+    let (asked, words) = (
+        at(&mut bench, "trail y：some words"),
+        at(&mut bench, "trail b：some words"),
+    );
+    assert!(asked.0 < words.0);
+
+    let chosen = IslandSettings {
+        bar_items: vec![Placement::new("b", Zone::Right)],
+        ..wide()
+    };
+    change(&mut bench, chosen);
+    assert!(at(&mut bench, "trail b：some words").0 > island.0 + WIDE / 2.0);
+}
+
+#[gpui::test]
+fn many_words_still_leave_room_for_the_rest(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, IslandSettings::default());
+    let keys = ["1", "2", "3", "4", "5", "6", "7"];
+    let mut items = vec![silent("a")];
+    items.extend(keys.map(|key| trail(key, None)));
+    put(&mut bench, items);
+    let island = at(&mut bench, "浮屿");
+    let shown = keys
+        .iter()
+        .filter(|key| bench.shows(&format!("trail {key}：some words")))
+        .count();
+    assert!(shown > 0 && shown < keys.len());
+    assert!(bench.shows(&format!("还有 {} 项没放下", keys.len() - shown)));
+    let icon = at(&mut bench, "trail a");
+    assert!(icon.0 > island.0 && icon.1 < island.1);
+}
+
+#[gpui::test]
+fn words_stay_in_their_wing_beside_a_notch(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, IslandSettings::default());
+    bench.ask(|island, _, cx| island.set_notch(Some(Notch::real(200.0, 32.0)), cx));
+    put(&mut bench, vec![trail("b", None)]);
+    let (left, right) = at(&mut bench, "浮屿");
+    assert!(at(&mut bench, "trail b：some words").0 > (left + right) / 2.0);
+}
+
+#[gpui::test]
 fn words_in_the_middle_stand_between_the_rest(cx: &mut TestAppContext) {
     let mut bench = bench_with(cx, wide());
     let items = || vec![silent("a"), trail("b", None), silent("c")];
@@ -128,7 +206,7 @@ fn words_in_the_middle_stand_between_the_rest(cx: &mut TestAppContext) {
     change(&mut bench, centered.clone());
     let (island, words) = (at(&mut bench, "浮屿"), at(&mut bench, "trail b：some words"));
     let (first, last) = (at(&mut bench, "trail a"), at(&mut bench, "trail c"));
-    assert!(words.0 < before.0 && words.1 < first.0 && first.1 < last.0);
+    assert!(words.0 > before.0 && words.1 < first.0 && first.1 < last.0);
     let room = (island.0 + 14.0, first.0 - 10.0);
     assert!(((words.0 - room.0) - (room.1 - words.1)).abs() < 1.0);
 
@@ -163,18 +241,18 @@ fn what_a_plugin_put_in_the_middle_keeps_its_place(cx: &mut TestAppContext) {
         ..trail("m", None)
     };
     put(&mut bench, vec![middle(), trail("b", None)]);
-    let before = (
-        at(&mut bench, "trail m：some words"),
-        at(&mut bench, "trail b：some words"),
-    );
-    let centered = IslandSettings {
-        text_align: BarTextAlign::Center,
-        ..wide()
-    };
-    change(&mut bench, centered);
-    let after = (
-        at(&mut bench, "trail m：some words"),
-        at(&mut bench, "trail b：some words"),
-    );
-    assert_eq!(before, after);
+    let mut looks = Vec::new();
+    for text_align in [BarTextAlign::Left, BarTextAlign::Center] {
+        let settings = IslandSettings {
+            text_align,
+            ..wide()
+        };
+        change(&mut bench, settings);
+        let (island, middle) = (at(&mut bench, "浮屿"), at(&mut bench, "trail m：some words"));
+        let words = at(&mut bench, "trail b：some words");
+        assert!(((middle.0 + middle.1) - (island.0 + island.1)).abs() < 2.0);
+        assert!((words.0 - island.0 - 14.0).abs() < 1.0);
+        looks.push((middle, words));
+    }
+    assert_eq!(looks[0], looks[1]);
 }

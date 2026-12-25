@@ -11,7 +11,7 @@ use app_shell_core::{
     place::Notch,
     settings::{BarTextAlign, IslandSettings},
 };
-use app_shell_ui::{Island, Room};
+use app_shell_ui::{Island, Room, TrailEntry};
 use gpui::{
     AppContext, AsyncApp, Bounds, Context, QuitMode, Window, WindowBackgroundAppearance,
     WindowBounds, WindowHandle, WindowOptions, point, px, size,
@@ -79,6 +79,14 @@ const STATES: &[(&str, Set)] = &[
         clear(island, (1.0, 0.35), window, cx)
     }),
     ("words-left", |island, fake, _, cx| wide(island, fake, BarTextAlign::Left, cx)),
+    ("middle-left", |island, fake, _, cx| {
+        wide(island, fake, BarTextAlign::Left, cx);
+        let mut trail = fake.trail();
+        for entry in &mut trail {
+            entry.center = entry.key == "timer";
+        }
+        island.set_trail(trail, cx);
+    }),
     ("words-center", |island, fake, _, cx| {
         wide(island, fake, BarTextAlign::Center, cx)
     }),
@@ -113,6 +121,14 @@ fn wide(island: &mut Island, fake: &Rc<Fake>, align: BarTextAlign, cx: &mut Cont
     if let Some(first) = trail.first_mut() {
         first.side = Side::Left;
         first.text = "".into();
+    }
+    if let Some(last) = trail.last().cloned() {
+        trail.push(TrailEntry {
+            key: "awake".into(),
+            icon: Some(IconSource::Name("coffee".into())),
+            text: "".into(),
+            ..last
+        });
     }
     island.set_trail(trail, cx);
     set(island, cx, |settings| {

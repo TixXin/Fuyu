@@ -38,6 +38,7 @@ pub const GAP: f64 = 10.0;
 pub const CHIP: f64 = 30.0;
 const ITEM_HEIGHT: f32 = 26.0;
 const DOT: f32 = 7.0;
+const AFTER_THE_REST: u32 = 1 << 16;
 
 fn outlined(color: Hsla) -> Vec<BoxShadow> {
     vec![BoxShadow {
@@ -131,6 +132,18 @@ fn name(theme: &Theme) -> gpui::Div {
         .child(Word::Island.shared(theme.lang))
 }
 
+fn says(entry: &TrailEntry, settings: &IslandSettings) -> bool {
+    settings.shows_text && !entry_text(entry).is_empty()
+}
+
+fn is_among_the_words(entry: &TrailEntry, settings: &IslandSettings) -> bool {
+    let has_own_place = || {
+        let mut placed = settings.bar_items.iter();
+        placed.any(|placed| placed.id == entry.key.as_ref())
+    };
+    says(entry, settings) && !entry.center && !has_own_place()
+}
+
 fn shows_name(settings: &IslandSettings, notch: Option<Notch>) -> bool {
     settings.shows_name && settings.shows_text && notch.is_none()
 }
@@ -162,8 +175,16 @@ pub fn measured_plan(
     let items: Vec<Measured> = trail
         .iter()
         .map(|entry| {
+            let is_words = notch.is_none() && is_among_the_words(entry, settings);
+            let after = match entry.side {
+                _ if !is_words => 0,
+                Side::Left => AFTER_THE_REST,
+                Side::Right => 2 * AFTER_THE_REST,
+            };
+            let rank = entry.rank.saturating_add(after);
             let zone = match entry.side {
                 _ if entry.center => Zone::Center,
+                _ if is_words => Zone::Left,
                 Side::Left => Zone::Left,
                 Side::Right => Zone::Right,
             };
@@ -172,7 +193,7 @@ pub fn measured_plan(
                 .into_any_element()
                 .layout_as_root(room, window, cx);
             Measured {
-                offered: Offered::new(&entry.key, zone, entry.rank),
+                offered: Offered::new(&entry.key, zone, rank),
                 width: f64::from(f32::from(drawn.width)),
             }
         })
@@ -234,15 +255,6 @@ pub struct Bar<'a> {
 }
 
 impl Bar<'_> {
-    fn says(&self, index: usize) -> bool {
-        self.settings.shows_text && !entry_text(&self.trail[index]).is_empty()
-    }
-
-    fn goes_to_the_middle(&self, index: usize) -> bool {
-        let key = self.trail[index].key.as_ref();
-        self.says(index) && self.settings.bar_items.iter().all(|placed| placed.id != key)
-    }
-
     fn side(
         &self,
         zone: &[usize],
@@ -268,7 +280,8 @@ impl Bar<'_> {
                     island.trail_pressed(&key, window, cx);
                 }))
         };
-        let at = zone.iter().position(|index| self.says(*index));
+        let says = |index: &usize| says(&self.trail[*index], self.settings);
+        let at = zone.iter().position(says);
         let (before, after) = zone.split_at(at.unwrap_or(zone.len()));
         div()
             .flex()
@@ -287,14 +300,13 @@ impl Bar<'_> {
         theme: &Theme,
         cx: &mut Context<Island>,
     ) -> gpui::Div {
-        let split = |zone: &[usize]| -> (Vec<usize>, Vec<usize>) {
-            zone.iter()
-                .copied()
-                .partition(|index| self.goes_to_the_middle(*index))
-        };
-        let ((mut words, left), (from_right, right)) =
-            (split(&self.plan.left), split(&self.plan.right));
-        words.extend(from_right);
+        let (words, left): (Vec<usize>, Vec<usize>) = self
+            .plan
+            .left
+            .iter()
+            .copied()
+            .partition(|index| is_among_the_words(&self.trail[*index], self.settings));
+        let right = &self.plan.right;
         let middle = self.side(&words, self.name(theme), theme, cx).mx_auto();
         row.gap(px(GAP as f32))
             .when(!left.is_empty(), |made| {
@@ -302,7 +314,7 @@ impl Bar<'_> {
             })
             .child(div().flex_1().min_w_0().flex().child(middle))
             .when(!right.is_empty() || more.is_some(), |made| {
-                made.child(self.side(&right, None, theme, cx).children(more))
+                made.child(self.side(right, None, theme, cx).children(more))
             })
     }
 
@@ -311,13 +323,13 @@ impl Bar<'_> {
     }
 
     fn has_words_in_the_middle(&self) -> bool {
-        let shown = || self.plan.left.iter().chain(&self.plan.right);
+        let mut shown = self.plan.left.iter();
         self.settings.text_align == BarTextAlign::Center
             && self.plan.center.is_empty()
             && self.notch.is_none()
             && self.line.is_none()
             && (shows_name(self.settings, None)
-                || shown().any(|index| self.goes_to_the_middle(*index)))
+                || shown.any(|index| is_among_the_words(&self.trail[*index], self.settings)))
     }
 
     fn place(&self) -> impl IntoElement + use<> {
@@ -426,11 +438,13 @@ impl Bar<'_> {
                     .child(div().flex_none().w(px(camera as f32)))
                     .child(wing().child(right))
             }
-            (None, None) => row
-                .justify_between()
-                .child(left)
-                .when(has_center, |made| made.child(center))
-                .child(right),
+            (None, None) if has_center => {
+                let wing = || div().flex_1().min_w_0().flex();
+                row.child(wing().child(left))
+                    .child(center)
+                    .child(wing().justify_end().child(right))
+            }
+            (None, None) => row.justify_between().child(left).child(right),
         };
         lettered(theme)
             .child(row)
