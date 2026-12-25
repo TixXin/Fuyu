@@ -13,8 +13,13 @@ crate-type = ["cdylib", "rlib"]
 workspace = true
 
 [dependencies]
+fuyu-contracts-island.workspace = true
 fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-legacy.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 
 [package.metadata.fuyu]
 id = "@fuyu/world-clock"
@@ -62,6 +67,7 @@ settings = [
     { value = "code", zh = "三字码 + 时间", en = "Code + time" },
     { value = "time", zh = "只有时间", en = "Time only" },
   ] },
+  { key = "showHover", kind = "toggle", title = { zh = "悬停卡显示世界时钟", en = "Show World clock on hover card" }, default = false },
   { key = "clockShowInBar", kind = "toggle", title = { zh = "在收起条显示本机时钟", en = "Show local clock on the collapsed bar" }, default = false },
   { key = "clockFormat", kind = "choice", title = { zh = "本机时钟格式", en = "Local clock format" }, default = "24h", disabled_if = { key = "clockShowInBar", equals = false }, options = [
     { value = "system", zh = "跟随系统", en = "System" },
