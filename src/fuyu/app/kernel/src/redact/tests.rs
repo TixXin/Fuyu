@@ -176,6 +176,40 @@ fn redacts_tokens_api_keys_passwords_url_credentials_and_emails() {
 }
 
 #[test]
+fn a_secret_is_found_whatever_the_scheme_and_the_spelling_of_its_name() {
+    for (raw, clean) in [
+        (
+            "Authorization: Token RealSecret123 was refused",
+            "Authorization: [REDACTED] was refused",
+        ),
+        (
+            "authorization=ApiKey RealSecret123",
+            "authorization=[REDACTED]",
+        ),
+        (
+            "Proxy-Authorization: Negotiate RealSecret123",
+            "Proxy-Authorization: [REDACTED]",
+        ),
+        (
+            "Proxy-Authorization: Basic RealSecret123",
+            "Proxy-Authorization: Basic [REDACTED]",
+        ),
+        ("Authorization: Token", "Authorization: [REDACTED]"),
+        (
+            r#"{"accessToken":"RealSecret123","maxTokens":5}"#,
+            r#"{"accessToken":"[REDACTED]","maxTokens":5}"#,
+        ),
+        ("said gsk_RealSecret1234567890abc", "said [REDACTED]"),
+        ("said eyJhbGciOiJIUzI1NiJ9.RealSecret123", "said [REDACTED]"),
+        ("the token limit was reached", "the token limit was reached"),
+    ] {
+        let once = redact_sensitive(raw);
+        assert_eq!(once, clean);
+        assert_eq!(redact_sensitive(&once), once);
+    }
+}
+
+#[test]
 fn preserves_user_paths_scoped_plugin_ids_and_ordinary_error_text() {
     let sample =
         r"Error at C:\Users\alice\.fuyu\plugins-v3\@fuyu\weather\index.mjs:12 in hotkey=Ctrl+K";

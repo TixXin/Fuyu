@@ -48,7 +48,7 @@ pub use news::{News, Tells};
 pub use opening::KernelRef;
 pub use package::{CODE, MANIFEST, Package, problems};
 pub use preferences::Preferences;
-pub use redact::redacted;
+pub use redact::{redact_sensitive, redacted};
 pub use roster::{Holder, Why};
 pub use runner::{
     BATCH_LIMIT, Crowded, Ending, Fault, Hears, Launch, Launching, Refusal, Runner, Running,

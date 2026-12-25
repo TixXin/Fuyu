@@ -6,6 +6,8 @@ use std::{
     time::Duration,
 };
 
+use app_kernel::redact_sensitive;
+
 const LONGEST: u64 = 1 << 20;
 const FLUSH: Duration = Duration::from_millis(500);
 
@@ -17,6 +19,7 @@ enum Line {
 struct Journal(Sender<Line>);
 
 fn dated(level: impl std::fmt::Display, text: impl std::fmt::Display) -> String {
+    let text = redact_sensitive(&text.to_string());
     format!("{} {} {level} {text}\n", jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S%.3f"), std::process::id())
 }
 
@@ -94,6 +97,35 @@ mod tests {
         last_words(&path, "three");
         assert_eq!(fs::read_to_string(&path).unwrap().lines().count(), 1);
         assert!(folder.path().join("logs").join("fuyu.old.log").exists());
+    }
+
+    #[test]
+    fn nothing_secret_is_written_down() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("fuyu.log");
+        last_words(
+            &path,
+            "Authorization: Bearer Marked1\nhttp://me:Marked2@proxy.example:1 for marked@example.com",
+        );
+        let (lines, inbox) = mpsc::channel();
+        let said = format_args!("token=Marked3 in C:\\Users\\me\\.fuyu").to_string();
+        log::Log::log(
+            &Journal(lines),
+            &log::Record::builder()
+                .target("fuyu")
+                .args(format_args!("{said}"))
+                .build(),
+        );
+        let Line::Text(line) = inbox.recv().unwrap() else {
+            panic!()
+        };
+        let written = fs::read_to_string(&path).unwrap() + &line;
+        assert!(!written.to_lowercase().contains("marked"), "{written}");
+        assert!(
+            written.contains("proxy.example:1") && written.contains("Users\\me"),
+            "{written}"
+        );
+        assert_eq!(written.lines().count(), 3);
     }
 
     #[test]

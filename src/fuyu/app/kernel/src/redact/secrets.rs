@@ -60,6 +60,7 @@ fn is_sensitive_key(raw: &str) -> bool {
             | "passwd"
             | "pwd"
             | "authorization"
+            | "proxy-authorization"
             | "cookie"
             | "set-cookie"
             | "credential"
@@ -73,6 +74,17 @@ fn is_sensitive_key(raw: &str) -> bool {
             | "device_key"
             | "device-key"
             | "auth"
+            | "accesstoken"
+            | "refreshtoken"
+            | "authtoken"
+            | "sessiontoken"
+            | "idtoken"
+            | "accesskey"
+            | "secretkey"
+            | "secretaccesskey"
+            | "privatekey"
+            | "clientsecret"
+            | "devicekey"
     ) {
         return true;
     }
@@ -103,6 +115,27 @@ fn is_sensitive_key(raw: &str) -> bool {
         "-auth-key",
     ];
     SUFFIXES.iter().any(|suffix| lower.ends_with(suffix))
+}
+
+fn after_scheme(input: &str, key: &str, from: usize, end: usize) -> Option<usize> {
+    let lower = key.to_ascii_lowercase();
+    if !matches!(lower.as_str(), "authorization" | "proxy-authorization")
+        || !input[from..end]
+            .bytes()
+            .all(|b| b.is_ascii_alphabetic() || b == b'-')
+    {
+        return None;
+    }
+    let bytes = input.as_bytes();
+    let mut start = end;
+    while start < bytes.len() && matches!(bytes[start], b' ' | b'\t') {
+        start += 1;
+    }
+    let mut stop = start;
+    while stop < bytes.len() && !is_value_stop_byte(bytes[stop]) {
+        stop += 1;
+    }
+    (start > end && stop > start).then_some(stop)
 }
 
 fn redact_url_credentials(input: &str) -> String {
@@ -257,7 +290,7 @@ fn redact_key_values(input: &str) -> String {
                         if !is_benign_literal(val) {
                             out.push_str(&input[i..val_start]);
                             out.push_str(REDACTED);
-                            i = val_end;
+                            i = after_scheme(input, key, val_start, val_end).unwrap_or(val_end);
                             continue;
                         }
                     }
@@ -304,6 +337,13 @@ fn redact_known_prefixes(input: &str) -> String {
         ("xoxr-", 10),
         ("AIza", 20),
         ("AKIA", 16),
+        ("gsk_", 20),
+        ("hf_", 20),
+        ("pplx-", 20),
+        ("LTAI", 12),
+        ("AKLT", 16),
+        ("AKID", 16),
+        ("eyJhbGci", 12),
     ];
     let bytes = input.as_bytes();
     let mut out = String::with_capacity(input.len());
