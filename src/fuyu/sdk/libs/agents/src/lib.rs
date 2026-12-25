@@ -4,6 +4,7 @@ mod detail;
 mod files;
 mod harness;
 mod hook;
+pub mod hookfile;
 mod jumps;
 mod host;
 mod links;

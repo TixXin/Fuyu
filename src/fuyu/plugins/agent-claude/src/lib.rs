@@ -1,6 +1,5 @@
 mod desktop;
 mod files;
-mod json;
 mod setup;
 
 use std::{future::Future, sync::Arc};

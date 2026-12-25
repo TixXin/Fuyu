@@ -7,6 +7,8 @@ The part the plugins for AI coding agents share: sessions, cards, banners and th
 The code was written from the behaviour of the old Fuyu, first inside the AGPL plugin for Claude
 Code, and moved here unchanged (5497c9adb). Everything under `sdk/` is MIT, so the move changed its
 licence. `publish = false` stays in `Cargo.toml` until the user has agreed; ask before removing it.
+`src/hookfile/`, the editing of hooks kept in a JSON file, moved here from the same plugin in the same
+way; its history there has no commit by another author.
 
 Checked on 2026-12-24 against the commits of other authors to the code it replaces
 (`agent_status`, `features/agent-status`, `claude_usage` and `agent_approval` of the old

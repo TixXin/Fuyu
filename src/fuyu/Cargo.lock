@@ -31,7 +31,6 @@ version = "0.1.0"
 dependencies = [
  "fuyu-contracts-agents",
  "fuyu-libs-agents",
- "fuyu-libs-edits",
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-data",
@@ -455,6 +454,7 @@ name = "fuyu-libs-agents"
 version = "0.1.0"
 dependencies = [
  "fuyu-contracts-agents",
+ "fuyu-libs-edits",
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-data",
