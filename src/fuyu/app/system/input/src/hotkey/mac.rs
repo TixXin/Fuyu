@@ -352,10 +352,16 @@ impl Keyboard for System {
         let hotkey = to_hotkey(accelerator)
             .ok_or_else(|| Error::unsupported("this key cannot be a shortcut on Mac"))?;
         let token = self.next_token.fetch_add(1, Ordering::SeqCst);
-        self.handlers
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(hotkey.id(), (token, on));
+        {
+            let mut handlers = self
+                .handlers
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if handlers.contains_key(&hotkey.id()) {
+                return Err(Error::busy("that shortcut is already in use"));
+            }
+            handlers.insert(hotkey.id(), (token, on));
+        }
         let registered = run_on_main(&self.main, move || {
             with_manager(|manager| manager.register(hotkey))
         });
@@ -446,6 +452,13 @@ mod tests {
 
     use super::*;
 
+    fn lock_handlers(system: &System) -> std::sync::MutexGuard<'_, HashMap<u32, (u64, OnPress)>> {
+        system
+            .handlers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     #[test]
     fn shortcuts_supported_on_mac_convert_without_string_parsing() {
         let cases = [
@@ -491,6 +504,20 @@ mod tests {
             let error = system.claim(parsed, false, Arc::new(|_| {})).err().unwrap();
             assert_eq!(error.code, ErrorCode::Unsupported, "{text}");
         }
+    }
+
+    #[test]
+    fn a_second_claim_is_refused_and_leaves_the_first_one_working() {
+        let system = System::new(Arc::new(|_| panic!("main thread must not be called")));
+        let accelerator = Accelerator::parse("Ctrl+Alt+F5").unwrap();
+        let id = to_hotkey(accelerator).unwrap().id();
+        lock_handlers(&system).insert(id, (77, Arc::new(|_| {})));
+        let error = system
+            .claim(accelerator, false, Arc::new(|_| {}))
+            .err()
+            .unwrap();
+        assert_eq!(error.code, ErrorCode::Busy);
+        assert_eq!(lock_handlers(&system).get(&id).map(|(token, _)| *token), Some(77));
     }
 
     #[test]
