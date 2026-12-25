@@ -9,7 +9,7 @@ use app_shell_core::popup::{Anchor, Front};
 use app_shell_native::Moment;
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext, Entity, FocusHandle, InteractiveElement,
-    IntoElement, KeyDownEvent, Styled, TestAppContext, VisualTestContext, Window, div, size,
+    IntoElement, KeyDownEvent, Keystroke, Styled, TestAppContext, VisualTestContext, Window, div, size,
 };
 
 use crate::{Popup, PopupDeed, PopupHost, PopupSpec, popup::Looked};
@@ -142,6 +142,24 @@ fn escape_closes_it_once_nothing_inside_wants_the_key(cx: &mut TestAppContext) {
     assert!(bench.open());
     bench.key("escape");
     assert!(!bench.open());
+}
+
+#[gpui::test]
+fn on_a_mac_the_keys_that_close_a_window_close_it_when_pressed_not_when_held(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = bench(None, cx);
+    bench.ask(Popup::press);
+    let window = bench.window().expect("it is open");
+    let held = KeyDownEvent {
+        keystroke: Keystroke::parse("cmd-w").expect("keys"),
+        is_held: true,
+        prefer_character_input: false,
+    };
+    VisualTestContext::from_window(window, bench.cx).simulate_event(held);
+    assert!(bench.open());
+    bench.key("cmd-w");
+    assert_eq!(bench.open(), cfg!(not(target_os = "macos")));
 }
 
 #[gpui::test]
