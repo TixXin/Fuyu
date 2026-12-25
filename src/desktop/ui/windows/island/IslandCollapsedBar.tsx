@@ -146,8 +146,10 @@ export function IslandCollapsedBar({
   const { placements: saved, save: savePlacements } = useCollapsedPlacements();
   const openItemsMenu = useCollapsedContextMenu(!isExpanded && !isTucked, savePlacements);
   const onScreen = useWindowOnScreen();
+  const keepShutAfterDrag = (event: MouseEvent<HTMLElement>) => { if (event.detail !== 0 && didDragRef.current) event.stopPropagation(); };
+  const lightProps = { [OPENS_BAR]: "", ...(!iconOnly && { onPointerDown: prepareWindowDrag, onPointerUp: cancelWindowDrag, onPointerCancel: cancelWindowDrag, onClick: keepShutAfterDrag }) };
   const statusLight = slots.statusLight
-    ? <span className="island__mark-light" {...{ [OPENS_BAR]: "" }}>{slots.statusLight}</span>
+    ? <span className="island__mark-light" {...lightProps}>{slots.statusLight}</span>
     : pluginStatus
       ? (
         <span
@@ -158,10 +160,10 @@ export function IslandCollapsedBar({
           data-status-blink={pluginStatusBlink ? "true" : undefined}
           title={contributed.status?.label}
           aria-label={contributed.status?.label}
-          {...{ [OPENS_BAR]: "" }}
+          {...lightProps}
         />
       )
-      : <span className={pulseClassName} {...{ [OPENS_BAR]: "" }} />;
+      : <span className={pulseClassName} {...lightProps} />;
   const items = useCollapsedBarItems({
     visible: onScreen && !isExpanded && !isTucked && !replaced,
     t,

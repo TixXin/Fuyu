@@ -22,6 +22,7 @@ import type { AgentApprovals } from "../../../src/desktop/ui/features/agent-stat
 import { permission, SESSIONS } from "../agent/agentNoticeGallery";
 import { windowSlots } from "../../../src/desktop/ui/features/plugin-kernel/slots";
 import { mirrorDiffers } from "./mirrorCheck";
+import { checkLightDrag } from "./lightDragChecks";
 import { checkNotchText } from "./notchTextChecks";
 import { checkPillOverflow } from "./pillOverflowChecks";
 import { steady, until } from "../shared/pollUntil";
@@ -40,6 +41,7 @@ const NO_PLUGIN_NOTIFICATIONS: PluginNotificationsController = { notification: n
 const NOTCH: IslandNotch = { width: 200, height: 32 };
 const overflowRects: unknown[] = [];
 const openedPages: IslandPage[] = [];
+let drags = 0;
 const changedPages: IslandPage[] = [];
 const last = <T,>(list: readonly T[]) => list[list.length - 1];
 mockIPC((command, payload) => {
@@ -95,7 +97,7 @@ function Fixture() {
       showCollapsedText={!state.notch} appearanceMode="classic" nativeGlassState="disabled"
       features={{ todo: true, music: true, clipboard: true, shelf: true, qq: true, wechat: true, qqMail: true, agents: true, translation: true, calendar: true, screenshots: true } as never}
       onOpenPage={(page) => openedPages.push(page)} overflowMore={state.more} notchWingMax={state.wing} notchText={state.text}
-      onPageChange={(page) => changedPages.push(page)} onWindowDragStart={() => {}} onCollapse={() => {}}
+      onPageChange={(page) => changedPages.push(page)} onWindowDragStart={() => { drags += 1; }} onCollapse={() => {}}
       onResetPosition={() => {}} minimizesToTray onMinimize={() => {}} onOpenSettings={() => {}} onOpenTranslator={() => {}} onTuck={() => {}} onReveal={() => {}} pageDigitModifiers="Alt" hoverSwitchPage={false} hoverSwitchDelayMs={0}>
       {state.stack ? <NoticeStack notch={state.stack} card={state.card} /> : <span>待办清单</span>}
     </IslandShell>
@@ -366,14 +368,12 @@ async function runChecks() {
     await set({ device: null });
     await settleTransitions();
     check(bar().querySelector(".island__notch-wing--left .island__pulse"), "提示结束后刘海左边换回状态灯");
-
+    await checkLightDrag({ check, bar, seen: () => ({ drags, opens: openedPages.length }) }, ".island__pulse", "刘海左边的状态灯");
     await checkNotchText({ check, set, settle: settleTransitions, island, bar, chip, panel, opened: () => last(openedPages), notchHeight: NOTCH.height });
-
     await set({ tucked: true });
     await settleTransitions();
     check(Math.abs(box(island()).width - (NOTCH.width - 4)) < 1 && Math.abs(box(island()).height - NOTCH.height) < 1, "贴边收起时缩成比刘海略窄的黑块");
     check(getComputedStyle(island(), "::before").opacity === "0", "收进刘海时不画上缘两侧的弧");
-
     await set({ notch: null, tucked: false });
     await settleTransitions();
     check(!bar().querySelector(".island__notch-gap, .island__notch-wing"), "不贴合刘海时收起条照旧");
