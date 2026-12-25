@@ -1,0 +1,76 @@
+[package]
+name = "stock"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+fuyu-contracts-island.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-net.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/stock"
+title = { zh = "自选股", en = "Stocks" }
+summary = { zh = "在岛上看自选股：A 股、港股、美股在收起条上轮流显示，点开看完整列表与分时走势", en = "Your watchlist on the island: A-share, Hong Kong and US quotes take turns on the bar, with intraday charts on the page" }
+icon = "assets/icon.svg"
+categories = ["information"]
+keywords = ["stock", "stocks", "watchlist", "quote", "market", "index", "etf", "股票", "自选股", "行情", "股价", "A股", "港股", "美股", "指数", "基金"]
+uses = ["fs/v1", "island/v1", "legacy/v1", "net/v1", "timer/v1"]
+
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "自选股", en = "Stocks" }, height = 382 },
+  { kind = "island.collapsed/v2", id = "stock-bar", title = { zh = "自选股", en = "Stocks" } },
+  { kind = "widget/v2", id = "main", title = { zh = "自选股", en = "Stocks" }, sizes = ["s", "m", "l", "w"], settings = true },
+  { kind = "settings.page/v2", id = "watchlist", title = { zh = "自选股", en = "Watchlist" } },
+]
+
+commands = [
+  { id = "refresh", title = { zh = "立即刷新行情", en = "Refresh quotes now" } },
+]
+
+settings = [
+  { key = "layout", kind = "choice", title = { zh = "页面样式", en = "Page layout" }, help = { zh = "可按盯盘习惯切换岛上页面的排版，默认左图右表。", en = "Pick how your watchlist fills the expanded island. Default is split chart + list." }, options = [
+    { value = "split", zh = "左图右表", en = "Split chart" },
+    { value = "table", zh = "终端表格", en = "Data table" },
+  ], default = "split" },
+  { key = "colorScheme", kind = "choice", title = { zh = "涨跌颜色", en = "Up and down" }, options = [
+    { value = "redUp", zh = "红涨绿跌", en = "Red up, green down" },
+    { value = "greenUp", zh = "绿涨红跌", en = "Green up, red down" },
+  ], default = "redUp" },
+  { key = "refreshSeconds", kind = "choice", title = { zh = "交易时段每隔", en = "While trading, refresh every" }, help = { zh = "只在自选股所在的市场开盘时刷新，休市时不联网。", en = "Quotes only refresh while a market on your watchlist is open; outside trading hours nothing is fetched." }, options = [
+    { value = 15, zh = "15 秒", en = "15 s" },
+    { value = 30, zh = "30 秒", en = "30 s" },
+    { value = 60, zh = "1 分钟", en = "1 min" },
+    { value = 120, zh = "2 分钟", en = "2 min" },
+    { value = 300, zh = "5 分钟", en = "5 min" },
+  ], default = 30 },
+  { key = "refreshOnOpen", kind = "toggle", title = { zh = "打开页面时立即刷新", en = "Refresh when the page opens" }, default = true },
+  { key = "showInBar", kind = "toggle", title = { zh = "在收起条上显示自选股", en = "Show the watchlist on the collapsed bar" }, default = true },
+  { key = "barMode", kind = "choice", title = { zh = "显示方式", en = "Show" }, options = [
+    { value = "rotate", zh = "轮流显示", en = "One after another" },
+    { value = "fixed", zh = "只显示第一只", en = "First one only" },
+  ], default = "rotate" },
+  { key = "barSeconds", kind = "choice", title = { zh = "每只停留", en = "Switch every" }, options = [
+    { value = 3, zh = "3 秒", en = "3 s" },
+    { value = 5, zh = "5 秒", en = "5 s" },
+    { value = 8, zh = "8 秒", en = "8 s" },
+    { value = 10, zh = "10 秒", en = "10 s" },
+  ], default = 5 },
+  { key = "barPrice", kind = "toggle", title = { zh = "同时显示现价", en = "Show the price too" }, default = false },
+]
