@@ -486,3 +486,33 @@ fn codex_hooks_run_without_git_bash() {
     assert_eq!(line.command.contains("powershell.exe"), cfg!(windows), "{}", line.command);
     assert!(line.command.contains("approval codex"), "{}", line.command);
 }
+
+#[test]
+fn a_disk_that_takes_no_writes_does_not_close_it_when_what_is_there_will_do() {
+    let home = Home::new();
+    let program = std::env::current_exe().unwrap();
+    let bundled = home.0.join("bundled.exe");
+    std::fs::write(&bundled, b"new").unwrap();
+    let placed = program::path(&home.0);
+    std::fs::create_dir_all(home.0.join("relay.json.tmp")).unwrap();
+    let open = || {
+        let setup = Setup {
+            home: home.0.clone(),
+            program: program.clone(),
+            bundled: Some(bundled.clone()),
+            patience: Duration::from_secs(60),
+            grace: Duration::from_secs(60),
+        };
+        Relay::open(setup, Arc::new(Recorder::default()), Arc::new(Chosen::default()))
+    };
+    assert!(open().is_err_and(|error| error.contains("record")));
+    Endpoint::new(&home.0).record_program(&program).unwrap_err();
+    std::fs::remove_dir(home.0.join("relay.json.tmp")).unwrap();
+    Endpoint::new(&home.0).record_program(&program).unwrap();
+    std::fs::create_dir_all(home.0.join("relay.json.tmp")).unwrap();
+    std::fs::create_dir_all(placed.with_extension("new")).unwrap();
+    assert!(open().is_err_and(|error| error.contains("put in place")));
+    std::fs::write(&placed, b"old").unwrap();
+    assert!(open().is_ok());
+    assert_eq!(std::fs::read(&placed).unwrap(), b"old");
+}

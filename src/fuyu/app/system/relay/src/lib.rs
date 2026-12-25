@@ -49,9 +49,18 @@ struct Inner {
 impl Relay {
     pub fn open(setup: Setup, events: Arc<dyn Events>, gate: Arc<dyn Gate>) -> Result<Relay, String> {
         let endpoint = Endpoint::new(&setup.home);
-        endpoint.record_program(&setup.program).map_err(|error| format!("the relay record was not written: {error}"))?;
+        if let Err(error) = endpoint.record_program(&setup.program)
+            && endpoint.program().as_ref() != Some(&setup.program)
+        {
+            return Err(format!("the relay record was not written: {error}"));
+        }
         if let Some(bundled) = &setup.bundled {
-            program::place(bundled, &program::path(&setup.home)).map_err(|error| format!("the relay was not put in place: {error}"))?;
+            let placed = program::path(&setup.home);
+            if let Err(error) = program::place(bundled, &placed)
+                && !placed.is_file()
+            {
+                return Err(format!("the relay was not put in place: {error}"));
+            }
         }
         let (desk, received) = Desk::open(&endpoint, setup.patience).map_err(|error| format!("the relay pipe was not opened: {error}"))?;
         let mut state = State::default();
