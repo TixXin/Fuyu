@@ -1,6 +1,7 @@
 mod world;
 
 use fuyu_contracts_ai::ai::{Piece, Status};
+use fuyu_contracts_ai::ask::Open as AskOpen;
 use fuyu_contracts_ai::codes;
 use fuyu_contracts_island::Hold;
 use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as InstalledPlugin};
@@ -566,4 +567,19 @@ fn settings_that_stay_shut_are_found_where_this_system_keeps_fuyu() {
         fake.fail(opening, Failure::NOT_FOUND, "off");
         assert!(shows(&mut fake, there) && !shows(&mut fake, elsewhere));
     }
+}
+
+#[test]
+fn the_selected_text_goes_to_quick_ask_only_while_that_plugin_is_on() {
+    let world = World::default();
+    let mut fake = world.fake().start();
+    fake.command_with("open", &Selection::text("what is RAG"));
+    let ids = |fake: &mut Fake<TextActions>| fake.rows(&page(), ACTIONS_LIST, 0, 20).into_iter().map(|row| row.id).collect::<Vec<_>>();
+    assert_eq!(ids(&mut fake), ["translate", "todo", "search"]);
+
+    world.commands.set_plugins(vec![InstalledPlugin { id: "@fuyu/ask".into(), title: "快问".into(), on: true }]);
+    fake.emit(CommandsV1::changed(), &());
+    assert_eq!(ids(&mut fake), ["translate", "ask"]);
+    fake.tap(&page(), "ask");
+    assert_eq!(world.ask.opened(), [AskOpen { text: "what is RAG".into() }]);
 }

@@ -8,7 +8,7 @@ use text_actions::actions::{
 
 #[test]
 fn built_in_actions_keep_order_and_drop_unavailable() {
-    let all = Availability { translate: true, ai: true, todo: true, search: true };
+    let all = Availability { translate: true, ai: true, ask: true, todo: true, search: true };
     assert_eq!(
         built_in_actions(all),
         [
@@ -16,16 +16,17 @@ fn built_in_actions_keep_order_and_drop_unavailable() {
             BuiltInAction::Explain,
             BuiltInAction::Summarize,
             BuiltInAction::Rewrite,
+            BuiltInAction::Ask,
             BuiltInAction::Todo,
             BuiltInAction::Search,
         ]
     );
     assert_eq!(
-        built_in_actions(Availability { ai: false, ..all }),
+        built_in_actions(Availability { ai: false, ask: false, ..all }),
         [BuiltInAction::Translate, BuiltInAction::Todo, BuiltInAction::Search]
     );
     assert_eq!(
-        built_in_actions(Availability { translate: false, ai: false, todo: true, search: false }),
+        built_in_actions(Availability { translate: false, ai: false, ask: false, todo: true, search: false }),
         [BuiltInAction::Todo]
     );
     assert!(built_in_actions(Availability::default()).is_empty());

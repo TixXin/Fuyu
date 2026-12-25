@@ -1,7 +1,8 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use fuyu_contracts_ai::ai::{AiV1, Status};
-use fuyu_contracts_ai::fake::{FakeAi, FakeTranslator};
+use fuyu_contracts_ai::ask::AskV1;
+use fuyu_contracts_ai::fake::{FakeAi, FakeAsk, FakeTranslator};
 use fuyu_contracts_ai::translator::TranslatorV1;
 use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_contracts_planner::todos::{Add, Day, Id, List, Listing, Range, Todo, Todos, TodosV1, Update};
@@ -69,6 +70,7 @@ pub fn bound(open: Option<&str>, explain: Option<&str>) -> Vec<Command> {
 
 pub struct World {
     pub ai: Arc<FakeAi>,
+    pub ask: Arc<FakeAsk>,
     pub translator: Arc<FakeTranslator>,
     pub todos: Arc<FakeTodos>,
     pub search: Arc<FakeSearch>,
@@ -88,6 +90,7 @@ impl Default for World {
         ]);
         Self {
             ai: Arc::new(FakeAi::default()),
+            ask: Arc::new(FakeAsk::default()),
             translator: Arc::new(FakeTranslator::default()),
             todos: Arc::new(FakeTodos::default()),
             search: Arc::new(FakeSearch::default()),
@@ -116,6 +119,7 @@ impl World {
             .serve::<TranslatorV1>(self.translator.clone())
             .serve::<TodosV1>(self.todos.clone())
             .serve::<SearchV1>(self.search.clone())
+            .serve::<AskV1>(self.ask.clone())
             .serve::<CommandsV1>(self.commands.clone())
             .serve::<ClipboardV1>(self.clipboard.clone())
     }
@@ -126,6 +130,7 @@ impl World {
             .serve::<TranslatorV1>(self.translator.clone())
             .serve::<TodosV1>(self.todos.clone())
             .serve::<SearchV1>(self.search.clone())
+            .serve::<AskV1>(self.ask.clone())
             .serve::<CommandsV1>(self.commands.clone())
             .serve::<ClipboardV1>(self.clipboard.clone())
             .serve::<IslandV1>(self.island.clone())

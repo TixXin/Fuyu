@@ -83,11 +83,12 @@ pub(crate) enum TranslatorState {
 pub(crate) struct PluginAvailability {
     pub todo: bool,
     pub search: bool,
+    pub ask: bool,
 }
 
 impl Default for PluginAvailability {
     fn default() -> Self {
-        Self { todo: true, search: true }
+        Self { todo: true, search: true, ask: false }
     }
 }
 
@@ -181,6 +182,8 @@ pub enum Act {
     TodoAdded(Result<(), Failure>),
     #[serde(skip)]
     Searched(Result<(), Failure>),
+    #[serde(skip)]
+    Handed(Result<(), Failure>),
     #[serde(skip)]
     Copied(u64, String, Result<(), Failure>),
     #[serde(skip)]
@@ -284,6 +287,7 @@ impl Plugin for TextActions {
             Act::AiDone(id, answer) => self.on_ai_done(id, answer, cx),
             Act::Translated(id, answer) => self.on_translated(id, answer, cx),
             Act::TodoAdded(result) => self.on_todo_added(result, cx),
+            Act::Handed(result) => self.on_handed(result, cx),
             Act::Searched(result) => self.on_searched(result, cx),
             Act::Copied(id, copied, result) => self.on_copied(id, copied, result, cx),
             Act::SettingsOpened(result) => self.on_settings_opened(result, cx),

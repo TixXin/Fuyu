@@ -3,11 +3,12 @@ mod support;
 use ask::conversation::MAX_QUESTION;
 use ask::{AskPlugin, INPUT};
 use fuyu_contracts_ai::ai::{AiV1, Piece, Role, Status};
+use fuyu_contracts_ai::ask::{AskV1, Open as AskOpen};
 use fuyu_contracts_ai::codes;
 use fuyu_contracts_island::Hold;
 use fuyu_plugin::Plugin;
-use fuyu_plugin::api::Edit;
-use fuyu_plugin::fake::assert_texts;
+use fuyu_plugin::api::{Contract, Edit, Inbound, raw};
+use fuyu_plugin::fake::{Fake, assert_texts};
 use fuyu_plugin::view::Node;
 use fuyu_system_capture::pick::{Picked, ScreenPickV1, What};
 use fuyu_system_input::clipboard::{Content, Data};
@@ -442,4 +443,28 @@ fn a_chat_left_behind_for_a_pick_is_forgotten_when_the_pick_is_given_up() {
     assert_eq!(fake.plugin().turns.len(), 1);
     fake.emit(ScreenPickV1::picked(), &Picked { session: 1, what: What::Cancelled });
     assert!(fake.plugin().turns.is_empty());
+}
+
+fn hand_over(fake: &mut Fake<AskPlugin>, text: &str) {
+    let request = AskOpen { text: text.to_owned() };
+    fake.send(Inbound::Call {
+        id: 9_000,
+        service: AskV1::NAME.to_owned(),
+        method: "open".to_owned(),
+        body: raw(&request).expect("request"),
+        caller: vec!["@fuyu/text-actions".to_owned()],
+    });
+}
+
+#[test]
+fn another_plugin_hands_text_over_and_nothing_is_asked_by_itself() {
+    let world = World::new();
+    let mut fake = world.fake().start();
+    assert_eq!(fake.serves(), ["ask/v1"]);
+    hand_over(&mut fake, "别处的文字");
+    assert_eq!(fake.plugin().draft, "别处的文字");
+    assert_eq!(world.island.asked(), [Some("main".to_owned())]);
+    assert!(world.ai.asked().is_empty());
+    hand_over(&mut fake, &"长".repeat(30_000));
+    assert_eq!(fake.plugin().passage.chars().count(), 20_000);
 }

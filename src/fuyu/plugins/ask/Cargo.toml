@@ -33,6 +33,7 @@ summary = { zh = "在岛上随口问 AI、连着追问，也能框选屏幕或�
 icon = "assets/icon.svg"
 categories = ["ai", "productivity"]
 keywords = ["ask", "ai", "chat", "question", "screenshot", "vision", "快问", "问答", "提问", "追问", "截图问"]
+provides = ["ask/v1"]
 uses = ["ai/v1", "blob/v1", "clipboard/v1", "image/v1", "island/v1", "legacy/v1", "notes/v1", "ocr/v1", "screen-pick/v1", "screenshot.actions/v1", "timer/v1", "todos/v1"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "快问", en = "Quick ask" }, height = 420 },

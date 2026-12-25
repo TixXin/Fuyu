@@ -32,6 +32,7 @@ pub enum BuiltInAction {
     Explain,
     Summarize,
     Rewrite,
+    Ask,
     Todo,
     Search,
 }
@@ -43,6 +44,7 @@ impl BuiltInAction {
             Self::Explain => "explain",
             Self::Summarize => "summarize",
             Self::Rewrite => "rewrite",
+            Self::Ask => "ask",
             Self::Todo => "todo",
             Self::Search => "search",
         }
@@ -54,6 +56,7 @@ impl BuiltInAction {
             Self::Explain => "lightbulb",
             Self::Summarize => "file-text",
             Self::Rewrite => "pen-line",
+            Self::Ask => "message-circle-question",
             Self::Todo => "square-check",
             Self::Search => "search",
         }
@@ -65,6 +68,7 @@ impl BuiltInAction {
             Self::Explain => "action.explain",
             Self::Summarize => "action.summarize",
             Self::Rewrite => "action.rewrite",
+            Self::Ask => "action.ask",
             Self::Todo => "action.todo",
             Self::Search => "action.search",
         }
@@ -75,7 +79,7 @@ impl BuiltInAction {
             Self::Explain => Some(AiAction::Explain),
             Self::Summarize => Some(AiAction::Summarize),
             Self::Rewrite => Some(AiAction::Rewrite),
-            Self::Translate | Self::Todo | Self::Search => None,
+            Self::Translate | Self::Ask | Self::Todo | Self::Search => None,
         }
     }
 }
@@ -128,17 +132,21 @@ impl ResultAction {
 pub struct Availability {
     pub translate: bool,
     pub ai: bool,
+    pub ask: bool,
     pub todo: bool,
     pub search: bool,
 }
 
 pub fn built_in_actions(available: Availability) -> Vec<BuiltInAction> {
-    let mut list = Vec::with_capacity(6);
+    let mut list = Vec::with_capacity(7);
     if available.translate {
         list.push(BuiltInAction::Translate);
     }
     if available.ai {
         list.extend([BuiltInAction::Explain, BuiltInAction::Summarize, BuiltInAction::Rewrite]);
+    }
+    if available.ask {
+        list.push(BuiltInAction::Ask);
     }
     if available.todo {
         list.push(BuiltInAction::Todo);

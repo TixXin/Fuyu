@@ -4,11 +4,15 @@ pub mod conversation;
 pub mod grapheme;
 pub mod intake;
 mod page;
+mod serve;
 mod services;
 mod shot;
 mod stop;
 
+use std::sync::Arc;
+
 use fuyu_contracts_ai::ai::{AiV1, Piece, Status, Which};
+use fuyu_contracts_ai::ask::{AskV1, MAX_TEXT};
 use fuyu_contracts_capture::actions::{Run as ActionRun, ScreenshotActionsV1};
 use fuyu_contracts_island::{Hold, Open as IslandOpen, Settings};
 use fuyu_plugin::api::{Caller, Edit};
@@ -27,6 +31,8 @@ use crate::conversation::{
     AskFailure, Queued, Turn, remove_queued, retained_before_next,
 };
 use crate::intake::{ClipboardFound, LegacyAsk, fetch_legacy};
+use crate::grapheme::cut_whole;
+use crate::serve::Server;
 use crate::services::{AskBlobV1, AskIslandV1, AskLegacyV1, AskScreenPickV1, SlimPicked};
 use crate::stop::Stop;
 
@@ -105,6 +111,7 @@ pub struct AskPlugin {
 
 pub enum InnerAct {
     AiChanged,
+    Handed(String),
     StatusChecked(u64, Result<Status, Failure>),
     StreamPiece(u64, Piece),
     StreamFinished(u64, Option<Result<(), Failure>>),
@@ -302,6 +309,12 @@ impl AskPlugin {
 
     fn on_inner(&mut self, inner: InnerAct, cx: &mut Cx<Act>) {
         match inner {
+            InnerAct::Handed(text) => {
+                Self::open_island(cx);
+                if !text.trim().is_empty() {
+                    self.take_prefill(cut_whole(&text, MAX_TEXT), cx);
+                }
+            }
             InnerAct::AiChanged => {
                 self.check_status(cx);
                 if let Some(shot) = &self.shot
@@ -411,6 +424,7 @@ impl Plugin for AskPlugin {
     };
 
     fn start(&mut self, cx: &mut Cx<Act>) {
+        cx.provide::<AskV1>(Arc::new(Server(cx.handle())));
         cx.watch(AiV1::changed(), (), |()| Act::inner(InnerAct::AiChanged));
         cx.watch(AskScreenPickV1::picked(), (), |picked| {
             Act::inner(InnerAct::ScreenPicked(picked))

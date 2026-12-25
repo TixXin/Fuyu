@@ -1,4 +1,5 @@
 use fuyu_contracts_ai::ai::{AiV1, Piece, Status, Which};
+use fuyu_contracts_ai::ask::{AskV1, Open as AskOpen};
 use fuyu_contracts_ai::translator::{Engines, Translate, Translated, TranslatorV1};
 use fuyu_contracts_island::{Hold, IslandV1, Settings};
 use fuyu_contracts_planner::todos::TodosV1;
@@ -21,6 +22,7 @@ use crate::{Act, ActiveRun, BoundKeys, CaptureIssue, PAGE, PluginAvailability, R
 
 const OWN: &str = "@fuyu/text-actions";
 const SERVICES_PLUGIN: &str = "@fuyu/ai-services";
+const ASK_PLUGIN: &str = "@fuyu/ask";
 const TODOS_PLUGIN: &str = "@fuyu/todos";
 const SEARCH_PLUGIN: &str = "@fuyu/search";
 
@@ -45,7 +47,7 @@ impl TextActions {
         let translate = !matches!(self.translator_ready, TranslatorState::Off)
             && !(matches!(self.translator_ready, TranslatorState::Unknown) && matches!(self.ai_status, ServiceState::Off));
         let ai = matches!(&self.ai_status, ServiceState::Ready(status) if status.ready);
-        Availability { translate, ai, todo: self.plugins.todo, search: self.plugins.search }
+        Availability { translate, ai, ask: self.plugins.ask, todo: self.plugins.todo, search: self.plugins.search }
     }
 
     pub(crate) fn needs_setup(&self) -> bool {
@@ -90,6 +92,7 @@ impl TextActions {
             Ok(list) if !list.is_empty() => {
                 self.plugins = PluginAvailability {
                     todo: list.iter().any(|plugin| plugin.id == TODOS_PLUGIN && plugin.on),
+                    ask: list.iter().any(|plugin| plugin.id == ASK_PLUGIN && plugin.on),
                     search: list.iter().any(|plugin| plugin.id == SEARCH_PLUGIN && plugin.on),
                 };
             }
@@ -194,6 +197,7 @@ impl TextActions {
                     self.start_ai(ai_action, cx);
                 }
             }
+            BuiltInAction::Ask => self.hand_to_ask(cx),
             BuiltInAction::Todo => self.save_todo(cx),
             BuiltInAction::Search => self.open_search(cx),
         }
@@ -438,6 +442,19 @@ impl TextActions {
                 let message = if failure.message.is_empty() { cx.t("status.failed").to_owned() } else { failure.message };
                 self.flash(message, Tone::Danger);
             }
+        }
+    }
+
+    fn hand_to_ask(&mut self, cx: &mut Cx<Act>) {
+        let ask = cx.service::<AskV1>();
+        let request = AskOpen { text: self.selection.clone() };
+        cx.run(async move { ask.open(Caller::default(), request).await }, Act::Handed);
+    }
+
+    pub(crate) fn on_handed(&mut self, result: Result<(), Failure>, cx: &mut Cx<Act>) {
+        if let Err(failure) = result {
+            eprintln!("quick ask failed: {}", failure.code);
+            self.flash(cx.t("status.askOff").to_owned(), Tone::Danger);
         }
     }
 
