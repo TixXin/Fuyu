@@ -1,7 +1,7 @@
 use fuyu_system_integration::notify::{Access, Badge, Badges, NotifyV1};
 use messages::{Act, NEW};
 
-use super::rig::{Rig, System, build};
+use super::rig::{CARGO, Rig, System, build};
 
 fn mac() -> Rig {
     build(System::default(), |fake| fake.system("macos"))
@@ -113,4 +113,29 @@ fn says_that_other_programs_cannot_be_read_and_hides_tim() {
     let shown = rig.shown().join("\n");
     assert!(shown.contains("Mac 不让别的软件读通知"), "{shown}");
     assert!(shown.contains("只知道未读数变多了"));
+}
+
+#[test]
+fn every_chat_program_tells_what_a_mac_sees_of_it() {
+    let sources = [
+        "qq", "wechat", "telegram", "discord", "whatsapp", "tim", "feishu", "dingtalk", "wecom",
+        "line",
+    ];
+    let mut wrong = Vec::new();
+    for source in sources {
+        let start = format!("{{ key = \"{source}\",");
+        let line = CARGO
+            .lines()
+            .find(|line| line.trim_start().starts_with(&start))
+            .expect("a setting");
+        let help = line.split_once("help = { zh = \"").expect("help").1;
+        let (zh, en) = help.split_once("\", en = \"").expect("both languages");
+        let windows = zh.starts_with("Windows 上：") && en.starts_with("On Windows: ");
+        let chinese = ["Mac", "程序坞", "辅助功能"].iter().all(|word| zh.contains(word));
+        let english = ["Mac", "Dock", "Accessibility"].iter().all(|word| en.contains(word));
+        if !(windows && chinese && english) {
+            wrong.push(source);
+        }
+    }
+    assert_eq!(wrong, Vec::<&str>::new());
 }
