@@ -5,7 +5,9 @@ pub mod win;
 use app_system_base::{Result, subscription::Subscription};
 use serde::{Deserialize, Serialize};
 
-pub use rules::{is_host_process, record_of};
+#[cfg(windows)]
+pub use rules::is_host_process;
+pub use rules::record_of;
 
 pub const STATE_FILE: &str = "native-osd-state.json";
 

@@ -66,6 +66,9 @@ fn locate(path: &str) -> Result<PathBuf> {
     if cfg!(windows) {
         let full = std::path::absolute(&given).map_err(failed)?;
         Ok(from_slash(&to_slash(&full)).components().collect())
+    } else if cfg!(target_os = "macos") {
+        let full = std::path::absolute(&given).map_err(failed)?;
+        Ok(full.components().collect())
     } else {
         given.canonicalize().map_err(failed)
     }

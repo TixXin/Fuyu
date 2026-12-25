@@ -11,11 +11,13 @@ use app_system_base::{
     test_dir::TestDir,
     trace::{Trace, Tracer},
 };
+#[cfg(windows)]
+use fuyu_system_image::image::IconOf;
 use fuyu_system_image::{
     Bytes, Rect, Source,
     image::{
-        Axis, Blur, Color, Direction, Fill, Format, IconOf, Layer, Mosaic, Output, Padding, Probe,
-        Resize, Run, Step, Stitch, Thumbnail, Turn,
+        Axis, Blur, Color, Direction, Fill, Format, Layer, Mosaic, Output, Padding, Probe, Resize,
+        Run, Step, Stitch, Thumbnail, Turn,
     },
 };
 use image::{Rgba, RgbaImage};

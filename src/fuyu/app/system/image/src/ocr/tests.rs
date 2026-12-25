@@ -1,7 +1,6 @@
-use std::{
-    fs,
-    sync::{Arc, Mutex},
-};
+#[cfg(windows)]
+use std::fs;
+use std::sync::{Arc, Mutex};
 
 use app_system_base::{
     Code,
@@ -219,6 +218,7 @@ fn a_code_on_a_clear_background_still_reads() {
     assert_eq!(qr::read(&picture).len(), 1);
 }
 
+#[cfg(windows)]
 fn glyph(c: char) -> [u8; 7] {
     match c {
         'H' => [17, 17, 17, 31, 17, 17, 17],
