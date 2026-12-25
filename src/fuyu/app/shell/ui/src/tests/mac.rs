@@ -3,7 +3,12 @@ use std::{cell::RefCell, rc::Rc};
 use app_kit::{Lang, Spec, Theme};
 use app_shell_core::{
     motion::preset::MotionSettings,
-    open::{collapse::Trigger, haptic::Strength, session::OpenedBy},
+    open::{
+        collapse::Trigger,
+        dim::{Fading, SeeThrough},
+        haptic::Strength,
+        session::OpenedBy,
+    },
     place::{NOTCH_DROP_HEIGHT, Notch},
     settings::IslandSettings,
 };
@@ -536,4 +541,55 @@ fn desktop_switch_respects_fullscreen_single_desktop_switches_and_inactive_state
     bench.redraw();
     assert!(!has_sweep(&mut bench));
     assert!(!bench.shows("桌面 2"));
+}
+
+#[gpui::test]
+fn a_faded_island_wakes_for_the_desktop_number_and_not_for_the_sweep_alone(
+    cx: &mut TestAppContext,
+) {
+    let look = SeeThrough {
+        ground: 1.0,
+        island: 0.9,
+        idle: Some(Fading {
+            after_ms: 30_000.0,
+            down_to: 0.35,
+        }),
+    };
+    let switched = SpaceSwitch {
+        direction: Some(SpaceDirection::Right),
+        desktop: Some(2),
+        desktops: 3,
+    };
+    let mut bench = bench(cx);
+    bench.ask(|island, window, cx| {
+        island.set_notch(Some(NOTCH), cx);
+        island.set_see_through(look, window, cx);
+    });
+    bench.wait(1_000);
+    bench.wait(31_000);
+    bench.wait(1_000);
+    let opacity = |bench: &mut Bench<'_>| bench.ask(|island, _, _| island.opacity());
+    assert_eq!(opacity(&mut bench), 0.35);
+
+    bench.ask(|island, _, cx| island.space_switched(switched, cx));
+    bench.wait(400);
+    bench.wait(400);
+    assert!(bench.shows("桌面 2"));
+    assert_eq!(opacity(&mut bench), 0.9);
+
+    bench.wait(1_000);
+    bench.wait(1_000);
+    assert!(!bench.shows("桌面 2"));
+    assert_eq!(opacity(&mut bench), 0.9);
+    bench.wait(31_000);
+    bench.wait(1_000);
+    assert_eq!(opacity(&mut bench), 0.35);
+
+    bench.ask(|island, _, cx| {
+        island.set_space_switch(true, false, cx);
+        island.space_switched(switched, cx);
+    });
+    bench.wait(400);
+    assert!(has_sweep(&mut bench));
+    assert_eq!(opacity(&mut bench), 0.35);
 }

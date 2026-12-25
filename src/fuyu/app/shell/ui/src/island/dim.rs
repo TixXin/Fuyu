@@ -86,7 +86,12 @@ impl Island {
                 .trail
                 .iter()
                 .any(|entry| self.desk.lane(&entry.plugin, entry.lane) == Lane::NeedsYou);
-        let busy = self.away.pressing
+        #[cfg(target_os = "macos")]
+        let numbered = self.has_mac_space_row();
+        #[cfg(not(target_os = "macos"))]
+        let numbered = false;
+        let busy = numbered
+            || self.away.pressing
             || self.away.carrying
             || self.away.is_away()
             || self.keyboard.holds()
