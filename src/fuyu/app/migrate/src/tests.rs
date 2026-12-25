@@ -202,9 +202,26 @@ fn going_back_keeps_new_edits_and_skips_the_new_version() {
         serde_json::from_slice(&fs::read(folder.join(&id).join("local-storage.json")).unwrap()).unwrap();
     assert_eq!(page["fuyu-locale"], "en");
     assert_eq!(page["fuyu-music-sources"], "[]");
-    assert_eq!(page["fuyu-update-preferences"], "{\"skippedVersion\":\"0.5.0\"}");
+    let preferences: serde_json::Value = serde_json::from_str(&page["fuyu-update-preferences"]).unwrap();
+    assert_eq!(preferences, serde_json::json!({ "autoUpdate": "off", "skippedVersion": "0.5.0" }));
     assert!(fs::read_to_string(folder.join(&id).join("files").join("settings.json")).unwrap().contains("skippedVersion"));
     assert_eq!(fs::read(root.join("settings.json")).unwrap(), live);
+}
+
+#[test]
+fn going_back_switches_automatic_updates_off_and_keeps_the_other_choices() {
+    let home = tempfile::tempdir().unwrap();
+    let chosen = r#"{"autoUpdate":"install","channel":"beta","skippedVersion":"0.4.0"}"#;
+    let upgrade_day = map(&[("fuyu-update-preferences", chosen)]);
+    let plan = Plan { old_version: "0.4.2", new_version: "0.5.0", now_ms: 9, exported_at: NOW, upgrade_day: &upgrade_day };
+    let id = rollback::prepare(home.path(), &plan).unwrap();
+    let folder = home.path().join("backups").join(&id);
+    let page: BTreeMap<String, String> = serde_json::from_slice(&fs::read(folder.join("local-storage.json")).unwrap()).unwrap();
+    let file: serde_json::Value = serde_json::from_slice(&fs::read(folder.join("files").join("settings.json")).unwrap()).unwrap();
+    let expected = serde_json::json!({ "autoUpdate": "off", "channel": "beta", "skippedVersion": "0.5.0" });
+    for text in [page["fuyu-update-preferences"].as_str(), file["keys"]["fuyu-update-preferences"].as_str().unwrap()] {
+        assert_eq!(serde_json::from_str::<serde_json::Value>(text).unwrap(), expected);
+    }
 }
 
 #[test]

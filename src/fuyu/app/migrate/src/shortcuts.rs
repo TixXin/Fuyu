@@ -73,11 +73,15 @@ struct Sources {
     stored: BTreeMap<String, Value>,
     config: String,
     overrides: Value,
-    clipboard: Value,
+    clipboard: Option<Value>,
 }
 
 fn chosen(sources: &Sources) -> Vec<Brought> {
-    TABLE.iter().map(|row| Brought { plugin: row.plugin, command: row.command, key: changed(row, sources) }).collect()
+    TABLE
+        .iter()
+        .filter(|row| !matches!(row.at, At::Clipboard) || sources.clipboard.is_some())
+        .map(|row| Brought { plugin: row.plugin, command: row.command, key: changed(row, sources) })
+        .collect()
 }
 
 fn changed(row: &Row, sources: &Sources) -> Option<String> {
@@ -87,10 +91,13 @@ fn changed(row: &Row, sources: &Sources) -> Option<String> {
         At::Override(plugins, command) => {
             plugins.iter().find_map(|plugin| sources.overrides.get(plugin)?.get(command)?.as_str())?.to_owned()
         }
-        At::Clipboard => match sources.clipboard.get("shortcutEnabled") {
-            Some(Value::Bool(false)) => String::new(),
-            _ => sources.clipboard.get("shortcut")?.as_str()?.to_owned(),
-        },
+        At::Clipboard => {
+            let clipboard = sources.clipboard.as_ref()?;
+            match clipboard.get("shortcutEnabled") {
+                Some(Value::Bool(false)) => String::new(),
+                _ => clipboard.get("shortcut")?.as_str()?.to_owned(),
+            }
+        }
     };
     let key = found.trim();
     if key.is_empty() {
@@ -152,20 +159,17 @@ fn clipboard(home: &Path) -> io::Result<Value> {
     let database = home.join(DATABASE);
     if !database.try_exists()? {
         let history = text_of(&home.join(HISTORY))?;
-        return Ok(history.map_or(Value::Null, |text| parsed(&text)["settings"].take()));
+        return Ok(history.and_then(|text| parsed(&text).get_mut("settings").map(Value::take)).unwrap_or_default());
     }
     let copy = Scratch::copy_of(&database).map_err(|error| io::Error::other(error.to_string()))?;
     let settings = Connection::open(copy.database()).and_then(|db| {
         db.query_row("SELECT value FROM meta WHERE key = 'settings'", [], |row| row.get::<_, String>(0))
     });
-    Ok(match settings {
-        Ok(text) => parsed(&text),
-        Err(rusqlite::Error::QueryReturnedNoRows) => Value::Null,
-        Err(_) => {
-            log::warn!("the old clipboard settings are damaged");
-            Value::Null
-        }
-    })
+    match settings {
+        Ok(text) => Ok(parsed(&text)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(Value::Null),
+        Err(_) => Err(io::Error::other("the old clipboard database")),
+    }
 }
 
 fn read(install: &Install) -> io::Result<Option<Sources>> {
@@ -180,7 +184,9 @@ fn read(install: &Install) -> io::Result<Option<Sources>> {
         stored,
         config: text_of(&folder.join(LIST))?.unwrap_or_default(),
         overrides: text_of(&folder.join(OVERRIDES))?.map_or(Value::Null, |text| parsed(&text)),
-        clipboard: clipboard(&home)?,
+        clipboard: clipboard(&home)
+            .inspect_err(|error| log::warn!("the old clipboard shortcut was not read: {}", error.kind()))
+            .ok(),
     }))
 }
 

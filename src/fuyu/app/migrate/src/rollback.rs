@@ -36,6 +36,7 @@ pub fn prepare(home: &Path, plan: &Plan) -> io::Result<String> {
         .and_then(|text| serde_json::from_str(text).ok())
         .unwrap_or_default();
     preferences.insert("skippedVersion".to_owned(), Value::String(plan.new_version.to_owned()));
+    preferences.insert("autoUpdate".to_owned(), Value::String("off".to_owned()));
     let preferences = Value::Object(preferences).to_string();
     document.set(PREFERENCES, &preferences);
     page.insert(PREFERENCES.to_owned(), preferences);

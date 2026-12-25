@@ -84,6 +84,7 @@ impl Stores {
             Some([database]) => Ok(database),
             Some(_) => Err(Error::unsupported(format!("more than one store for {origin}"))),
             None if self.nameless => Err(Error::corrupt("a store has no origin file")),
+            None if !self.named.is_empty() => Err(Error::Empty(origin.into())),
             None => Err(Error::Missing(origin.into())),
         }
     }
@@ -91,7 +92,11 @@ impl Stores {
 
 fn databases(root: &Path) -> Result<Stores, Error> {
     let mut out = Stores::default();
-    for top in folders(&root.join("WebsiteData").join("Default"))? {
+    let default = root.join("WebsiteData").join("Default");
+    if !default.try_exists()? {
+        return Ok(out);
+    }
+    for top in folders(&default)? {
         for own in folders(&top)? {
             let database = own.join("LocalStorage").join("localstorage.sqlite3");
             if !database.try_exists()? {
@@ -240,7 +245,11 @@ pub(crate) fn found(root: &Path) -> Vec<PathBuf> {
 }
 
 pub fn read(root: &Path, origin: &str) -> Result<LocalStorage, Error> {
-    items(settled_databases(root)?.only(origin)?)
+    let found = items(settled_databases(root)?.only(origin)?)?;
+    if found.items.is_empty() {
+        return Err(Error::Empty(origin.into()));
+    }
+    Ok(found)
 }
 
 pub fn origins(root: &Path) -> Result<BTreeMap<String, usize>, Error> {

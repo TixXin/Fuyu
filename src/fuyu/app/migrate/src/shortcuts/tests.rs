@@ -46,6 +46,7 @@ impl Computer {
             app_data: Some(self.at("roaming")),
             web_data: Some(self.at("webview")),
             program: Some(self.at("program")),
+            knows_portable: true,
             version: "0.5.0".into(),
         }
     }
@@ -216,6 +217,38 @@ async fn damaged_files_move_nothing_from_themselves_and_the_rest_comes_over() {
     let kernel = computer.kernel();
     assert_eq!(bring(&kernel, &computer.install()), Ok(1));
     assert!(kernel.key_brought("@fuyu/timer", "open"));
+    assert!(!kernel.key_brought("@fuyu/clipboard-history", "open"));
+
+    fs::remove_file(computer.at("me/.fuyu/clipboard-history.db")).unwrap();
+    computer.database(&json!({ "shortcut": "Ctrl+Alt+V" }).to_string());
+    assert_eq!(bring(&kernel, &computer.install()), Ok(1));
+    assert_eq!(computer.keys()["@fuyu/clipboard-history"]["open"], "Ctrl+Alt+V");
+}
+
+#[tokio::test]
+async fn an_older_clipboard_file_of_another_shape_does_not_stop_the_other_shortcuts() {
+    for odd in ["[]", "7", "\"text\"", "{}", "{ half"] {
+        let computer = Computer::new();
+        computer.write("me/.fuyu/clipboard-history.json", odd);
+        computer.write("me/.fuyu/plugins-v3/plugins.yml", &plugin_list(&[("timer", "shortcut", "Ctrl+Alt+M")]));
+        assert_eq!(bring(&computer.kernel(), &computer.install()), Ok(1), "{odd}");
+    }
+    let computer = Computer::new();
+    computer.write("me/.fuyu/clipboard-history.json", r#"{"settings":{"shortcut":"Ctrl+Alt+V"}}"#);
+    assert_eq!(bring(&computer.kernel(), &computer.install()), Ok(1));
+    assert_eq!(computer.keys()["@fuyu/clipboard-history"]["open"], "Ctrl+Alt+V");
+}
+
+#[tokio::test]
+async fn a_database_that_never_held_clipboard_settings_is_not_asked_again() {
+    let computer = Computer::new();
+    computer.database("{}");
+    let db = rusqlite::Connection::open(computer.at("me/.fuyu/clipboard-history.db")).unwrap();
+    db.execute("delete from meta", []).unwrap();
+    drop(db);
+    let kernel = computer.kernel();
+    assert_eq!(bring(&kernel, &computer.install()), Ok(0));
+    assert!(kernel.key_brought("@fuyu/clipboard-history", "open"));
 }
 
 #[tokio::test]

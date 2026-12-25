@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use crate::weblocal::sqlite::{self, Scratch};
-use crate::weblocal::storage::{self, WINDOWS_ORIGIN};
+use crate::weblocal::storage::{self, MAC_ORIGIN, WINDOWS_ORIGIN};
 use crate::weblocal::{log, manifest, Error};
 
 fn record(kind: u8, payload: &[u8]) -> Vec<u8> {
@@ -205,4 +205,55 @@ fn only_scratch_folders_of_other_runs_are_cleared() {
     let mut kept = vec!["holiday pictures".to_owned(), ours];
     kept.sort();
     assert_eq!(left, kept);
+}
+
+fn webkit(root: &std::path::Path, host: (&str, &str), pairs: &[(&str, &str)]) -> rusqlite::Connection {
+    let part = |text: &str| [&u32::try_from(text.len()).unwrap().to_le_bytes()[..], &[1], text.as_bytes()].concat();
+    let origin = [part(host.0), part(host.1), vec![0]].concat();
+    let own = root.join("WebsiteData").join("Default").join(host.0).join(host.0);
+    fs::create_dir_all(own.join("LocalStorage")).unwrap();
+    fs::write(own.join("origin"), [origin.clone(), origin].concat()).unwrap();
+    let database = rusqlite::Connection::open(own.join("LocalStorage").join("localstorage.sqlite3")).unwrap();
+    database
+        .execute_batch("pragma journal_mode = wal; pragma wal_autocheckpoint = 0; create table ItemTable (key TEXT, value BLOB);")
+        .unwrap();
+    for (key, value) in pairs {
+        let value: Vec<u8> = value.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        database.execute("insert into ItemTable values (?1, ?2)", rusqlite::params![key, value]).unwrap();
+    }
+    database
+}
+
+#[test]
+fn a_webkit_folder_that_never_stored_anything_is_missing() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir_all(root.path().join("WebsiteData")).unwrap();
+    let found = storage::read(root.path(), MAC_ORIGIN).map(|found| found.items.len());
+    assert!(matches!(found, Err(Error::Missing(_))), "{found:?}");
+}
+
+#[test]
+fn a_webkit_folder_holding_only_another_origin_is_not_taken_for_a_new_computer() {
+    let root = tempfile::tempdir().unwrap();
+    let _database = webkit(root.path(), ("https", "other.invalid"), &[("a", "b")]);
+    let found = storage::read(root.path(), MAC_ORIGIN).map(|found| found.items.len());
+    assert!(matches!(found, Err(Error::Empty(_))), "{found:?}");
+}
+
+#[test]
+fn an_emptied_webkit_table_is_an_error_and_is_still_counted() {
+    let root = tempfile::tempdir().unwrap();
+    let _database = webkit(root.path(), ("tauri", "localhost"), &[]);
+    let found = storage::read(root.path(), MAC_ORIGIN).map(|found| found.items.len());
+    assert!(matches!(found, Err(Error::Empty(_))), "{found:?}");
+    let origins = storage::origins(root.path()).unwrap();
+    assert_eq!(origins.get(MAC_ORIGIN), Some(&0));
+}
+
+#[test]
+fn a_webkit_store_with_entries_is_read() {
+    let root = tempfile::tempdir().unwrap();
+    let _database = webkit(root.path(), ("tauri", "localhost"), &[("fuyu-locale", "zh-CN")]);
+    let found = storage::read(root.path(), MAC_ORIGIN).map(|found| found.items.len());
+    assert_eq!(found.ok(), Some(1));
 }
