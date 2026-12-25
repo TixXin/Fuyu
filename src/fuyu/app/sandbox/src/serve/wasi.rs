@@ -575,6 +575,9 @@ fn link_plain(linker: &mut Linker<State>) -> Result<(), LinkerError> {
         "random_get",
         |mut caller: Caller<'_, State>, at: u32, length: u32| {
             with(&mut caller, |view| {
+                if length as usize > IO_LIMIT {
+                    return Some(INVAL);
+                }
                 Some(if os::random(view.slice(at, length, Keep::Length)?) {
                     OK
                 } else {

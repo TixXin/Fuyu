@@ -302,6 +302,20 @@ pub fn sleeps(begin_ms: u64, each_ms: u64, times: u32) -> String {
     )
 }
 
+pub fn takes_random(length: u32) -> String {
+    format!(
+        r#"(module
+  (import "wasi_snapshot_preview1" "random_get" (func $random (param i32 i32) (result i32)))
+  (memory (export "memory") 20)
+  (data (i32.const 16) "[0]")
+  (func (export "fuyu_buffer") (param i32) (result i32) (i32.const 1024))
+  (func (export "fuyu_turn") (param i32) (result i64)
+    (i32.store8 (i32.const 17) (i32.add (i32.const 48)
+      (call $random (i32.const 2048) (i32.const {length}))))
+    (i64.or (i64.shl (i64.const 16) (i64.const 32)) (i64.const 3))))"#
+    )
+}
+
 pub fn gives_large(count: u32, each: u32) -> String {
     let mut marks = String::from("(i32.store8 (i32.const 2048) (i32.const 91))");
     for number in 0..count {

@@ -718,6 +718,15 @@ async fn many_plugins_stopped_at_once_do_not_pile_up() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn one_call_gets_a_megabyte_of_random_bytes_at_most() {
+    let bench = Bench::new();
+    let mut fits = bench.run("@t/fits", &plugins::takes_random(1 << 20)).await;
+    assert_eq!(fits.ask("[]").await, answer("[0]"));
+    let mut over = bench.run("@t/over", &plugins::takes_random((1 << 20) + 1)).await;
+    assert_eq!(over.ask("[]").await, answer("[L]"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn open_files_and_tables_have_a_limit() {
     let bench = Bench::new();
     let mut opens = bench.run("@t/opens", plugins::OPENS_300).await;
