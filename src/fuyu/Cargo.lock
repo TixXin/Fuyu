@@ -218,6 +218,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "backup"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-plugins",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-integration",
+ "fuyu-system-legacy",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
