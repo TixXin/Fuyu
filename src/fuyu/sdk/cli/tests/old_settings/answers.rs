@@ -115,14 +115,24 @@ fn every_command_prints_and_ends_as_it_did_in_the_old_version() {
 }
 
 #[cfg(unix)]
+fn half_a_character() -> std::ffi::OsString {
+    use std::os::unix::ffi::OsStrExt;
+    OsStr::from_bytes(&"构建".as_bytes()[..4]).to_owned()
+}
+
+#[cfg(windows)]
+fn half_a_character() -> std::ffi::OsString {
+    use std::os::windows::ffi::OsStringExt;
+    let half = "🚀".encode_utf16().next().unwrap();
+    std::ffi::OsString::from_wide(&[half])
+}
+
 #[test]
 fn an_argument_with_half_a_character_in_it_ends_the_command_before_it_asks_anything() {
-    use std::os::unix::ffi::OsStrExt;
-
     let computer = Computer::new();
-    let cut = OsStr::from_bytes(&"构建".as_bytes()[..4]);
+    let cut = half_a_character();
     for words in [&["activity", "update", "build", "--body"][..], &["mcp"], &["health", "--config"], &[]] {
-        let args: Vec<&OsStr> = words.iter().map(OsStr::new).chain([cut]).collect();
+        let args: Vec<&OsStr> = words.iter().map(OsStr::new).chain([cut.as_os_str()]).collect();
         let (code, out, _) = computer.run(&args);
         assert_eq!((code, out.as_str()), (Some(101), ""), "{args:?}");
     }
