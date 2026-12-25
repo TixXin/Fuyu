@@ -34,7 +34,7 @@ pub fn place(from: &Path, to: &Path) -> io::Result<()> {
     crate::mac::make_executable(&fresh)?;
     let old = to.with_extension("old");
     let _ = fs::remove_file(&old);
-    if to.exists() {
+    if cfg!(windows) && to.exists() {
         fs::rename(to, &old)?;
     }
     fs::rename(&fresh, to)?;

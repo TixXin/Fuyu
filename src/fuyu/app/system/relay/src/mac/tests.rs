@@ -4,7 +4,7 @@ use std::{
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
-    sync::atomic::{AtomicU32, Ordering},
+    sync::atomic::{AtomicBool, AtomicU32, Ordering},
 };
 
 use crate::program::{hook, path, place};
@@ -137,4 +137,31 @@ fn a_link_to_a_program_that_cannot_be_run_gives_way_to_a_real_copy() {
     place(&bundled, &there).unwrap();
     assert!(fs::symlink_metadata(&there).unwrap().is_file());
     assert_eq!((fs::read(&there).unwrap(), mode(&there), mode(&target)), (b"one".to_vec(), 0o755, 0o644));
+}
+
+#[test]
+fn a_hook_finds_the_program_at_every_moment_of_an_update() {
+    let home = Home::new();
+    let there = path(&home.0);
+    let bundled = [home.0.join("old one"), home.0.join("new one")];
+    for file in &bundled {
+        fs::write(file, file.to_string_lossy().as_bytes()).unwrap();
+    }
+    place(&bundled[0], &there).unwrap();
+    let done = AtomicBool::new(false);
+    let missed = std::thread::scope(|scope| {
+        let watching = scope.spawn(|| {
+            let mut missed = 0;
+            while !done.load(Ordering::Relaxed) {
+                missed += u32::from(!there.exists());
+            }
+            missed
+        });
+        for update in 1..200 {
+            place(&bundled[update % 2], &there).unwrap();
+        }
+        done.store(true, Ordering::Relaxed);
+        watching.join().unwrap()
+    });
+    assert_eq!(missed, 0);
 }
