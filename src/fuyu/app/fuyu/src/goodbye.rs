@@ -92,6 +92,7 @@ pub enum Ending {
 pub fn ending(event: &Event) -> Option<Ending> {
     match event {
         Event::WindowGone | Event::Moment(Moment::AskedToClose) => Some(Ending::Quit),
+        Event::Handed(asks) if asks.quit => Some(Ending::Quit),
         Event::Tray(TrayTold::Picked(id)) => match MenuPick::read(id) {
             Some(MenuPick::Quit) => Some(Ending::Quit),
             Some(MenuPick::Restart) => Some(Ending::Restart),
@@ -122,6 +123,10 @@ mod tests {
     #[test]
     fn an_installer_that_asks_gets_it_closed() {
         assert_eq!(ending(&Event::Moment(Moment::AskedToClose)), Some(Ending::Quit));
+        let mut quit = crate::start::Asks::default();
+        assert_eq!(ending(&Event::Handed(quit.clone())), None);
+        quit.quit = true;
+        assert_eq!(ending(&Event::Handed(quit)), Some(Ending::Quit));
     }
 
     #[test]

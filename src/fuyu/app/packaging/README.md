@@ -80,12 +80,10 @@ FUYU_HEAVY_REMOTE=off pnpm heavy -- node src/fuyu/app/packaging/mac/build.mjs
 
 ## 安装模板
 
-`windows/installer.nsi` 抄自旧版的 `src/desktop/tauri/windows/installer.nsi`（Tauri CLI 2.12.4 的模板加浮屿的改动），去掉注释，改了两处：快捷方式名可以从外面给；卸载时的 `--uninstall-cleanup` 要定义了 `FUYU_UNINSTALL_CLEANUP` 才跑。`/P` `/UPDATE` `/R` `/ARGS` 没动。
+`windows/installer.nsi` 抄自旧版的 `src/desktop/tauri/windows/installer.nsi`（Tauri CLI 2.12.4 的模板加浮屿的改动），去掉注释，改了两处：快捷方式名可以从外面给；卸载时的 `--uninstall-cleanup` 要定义了 `FUYU_UNINSTALL_CLEANUP` 才跑（已在 `hooks.nsh` 中打开）。`/P` `/UPDATE` `/R` `/ARGS` 没动。
 
 ## 正式发版前还缺
 
 - 提供本机接口（`/v1/…`）的插件 `local-api` 还没有，两个系统都缺。没有它，AI 工具列得出浮屿的工具，但一用就说连不上浮屿，`fuyu health` 和 `fuyu activity` 也一样。这个插件做好之前不发 `release`。命令行这头已经好了：`fuyu mcp`、`health`、`activity`、`--version` 都有，名字、选项、输出和退出码照旧版。旧版在 Claude Code、Codex、Cursor 的配置里写的是 `<命令行> mcp`（`bin\fuyu.exe`，Mac 上是 `Contents/MacOS/fuyu-cli`），不用改就能启动，由 `src/fuyu/sdk/cli/tests/old_settings/` 守着。
-- 新版主程序支持 `--uninstall-cleanup`（卸载时清钩子、凭据和家目录），然后打开 `FUYU_UNINSTALL_CLEANUP`。清钩子指还回去：接管过旧版的，要把旧版的钩子写回，不只是删掉自己的。
-- 接管前的备份 `*.before-fuyu-next` 只有一份，第二次接管会盖掉第一次的。文件里新旧钩子混着时接管，最早那份干净的就没了；已有备份时不能覆盖。
 - Windows 上 `.fuyuaction` 的打开方式和 `fuyu://` 链接。便携版默认不写注册表。
 - 代码签名、MSI。这两样要用户在场，之前不做。

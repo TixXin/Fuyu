@@ -18,6 +18,7 @@ mod journal;
 mod menu;
 mod offer;
 mod old;
+mod parting;
 mod permissions;
 mod pick;
 mod pins;
@@ -62,6 +63,7 @@ fn main() -> ExitCode {
     let words = std::env::args_os().skip(1).map(|word| word.to_string_lossy().into_owned());
     match start::read(words, &std::env::current_dir().unwrap_or_default()) {
         Start::Plugins => app_sandbox::serve().map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS),
+        Start::Uninstall { delete_data } => parting::run(begun, delete_data),
         Start::Main { why, safe, asks } => open(begun, why, safe, asks),
     }
 }

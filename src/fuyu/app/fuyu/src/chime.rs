@@ -84,7 +84,7 @@ struct Playing {
     now: HashMap<String, String>,
 }
 
-fn lookup(name: &str) -> Option<(&'static str, &'static [u8])> {
+pub fn lookup(name: &str) -> Option<(&'static str, &'static [u8])> {
     SOUNDS.iter().copied().find(|(known, _)| *known == name)
 }
 

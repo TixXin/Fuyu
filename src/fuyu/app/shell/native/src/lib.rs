@@ -5,6 +5,7 @@ mod screen;
 mod shape;
 mod taskbar;
 mod toast;
+mod toast_gone;
 mod tray;
 
 #[cfg(target_os = "macos")]
@@ -27,4 +28,5 @@ pub use shape::Outline;
 pub use system::{Panel, Signals, comfort, covered, cursor, front, front_spot, in_dock, left_button_down, screens, shift_down, taskbars, to_front};
 pub use taskbar::{Taskbar, TaskbarPart};
 pub use toast::{Toast, ToastButton, ToastIdentity, ToastPermission, ToastTold, Toasts, shows_words_when_locked, toast_permission};
+pub use toast_gone::forget as forget_toast_identity;
 pub use tray::{Icon, Row, Tray, TrayTold};

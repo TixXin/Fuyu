@@ -5,7 +5,7 @@ use app_system_base::{
     Error,
     blob::Blobs,
     ledger::Ledger,
-    place::DataDir,
+    place::{DataDir, Places},
 };
 use app_system_data::fs::{Fs, FsService};
 use fuyu_system_data::fs::FsV1;
@@ -34,8 +34,12 @@ impl Ledger for Owed {
 }
 
 pub fn fs(kernel: &Kernel, data_dir: DataDir, blobs: Blobs) -> Result<Fs, String> {
+    fs_within(kernel, places(kernel, data_dir), blobs)
+}
+
+pub fn fs_within(kernel: &Kernel, places: Places, blobs: Blobs) -> Result<Fs, String> {
     let fs = Fs::new(
-        places(kernel, data_dir),
+        places,
         blobs,
         Arc::new(Owed(kernel.ledger())),
     );

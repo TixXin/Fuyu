@@ -50,6 +50,7 @@ impl Written for Set {
 
 struct Inner {
     paper: Paper,
+    whole: bool,
     set: Mutex<Set>,
     paying: Mutex<()>,
 }
@@ -75,12 +76,22 @@ impl Undo {
 impl Ledger {
     pub(crate) fn load(path: PathBuf) -> (Self, Loaded) {
         let (paper, set, loaded) = Paper::open(path);
+        let whole = matches!(loaded, Loaded::Fresh | Loaded::Whole);
         let inner = Inner {
             paper,
+            whole,
             set: Mutex::new(set),
             paying: Mutex::new(()),
         };
         (Self(Arc::new(inner)), loaded)
+    }
+
+    pub fn is_whole(&self) -> bool {
+        self.0.whole
+    }
+
+    pub fn left(&self) -> usize {
+        lock(&self.0.set).debts.len()
     }
 
     fn change(&self, change: impl FnOnce(&mut Set)) -> io::Result<()> {
@@ -204,5 +215,94 @@ impl Shared {
         {
             let _ = tokio::task::spawn_blocking(move || shared.pay()).await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("fuyu-ledger-{name}-{}-{stamp}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn fresh_and_valid_ledgers_are_whole_and_count_remaining_debts() {
+        let dir = temp_dir("whole");
+        let path = dir.join("undo.json");
+
+        let (fresh, _) = Ledger::load(path.clone());
+        assert!(fresh.is_whole());
+        assert_eq!(fresh.left(), 0);
+
+        fresh.owe("@test/a", "fs", "/tmp/one", true, json!({"k": 1})).unwrap();
+        fresh.owe("@test/b", "fs", "/tmp/two", false, json!({"k": 2})).unwrap();
+        assert_eq!(fresh.left(), 2);
+
+        let (reloaded, _) = Ledger::load(path.clone());
+        assert!(reloaded.is_whole());
+        assert_eq!(reloaded.left(), 2);
+
+        reloaded.settle("@test/a", "fs", "/tmp/one").unwrap();
+        assert_eq!(reloaded.left(), 1);
+        reloaded.settle("@test/b", "fs", "/tmp/two").unwrap();
+        assert_eq!(reloaded.left(), 0);
+
+        let (empty_again, _) = Ledger::load(path);
+        assert!(empty_again.is_whole());
+        assert_eq!(empty_again.left(), 0);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn damaged_missing_or_unreadable_main_file_is_not_whole_even_with_good_last() {
+        let dir = temp_dir("damaged");
+        let path = dir.join("undo.json");
+
+        let (good, _) = Ledger::load(path.clone());
+        good.owe("@test/a", "fs", "/tmp/old", true, json!("old")).unwrap();
+        drop(good);
+        let (seeded, _) = Ledger::load(path.clone());
+        assert!(seeded.is_whole());
+        assert!(dir.join("undo.last.json").is_file());
+        drop(seeded);
+
+        std::fs::write(&path, b"{not valid json").unwrap();
+        let (fallback, _) = Ledger::load(path.clone());
+        assert!(!fallback.is_whole());
+        assert_eq!(fallback.left(), 1);
+        drop(fallback);
+
+        std::fs::remove_file(&path).unwrap();
+        let (missing_main, _) = Ledger::load(path.clone());
+        assert!(!missing_main.is_whole());
+        assert_eq!(missing_main.left(), 1);
+        drop(missing_main);
+
+        let dir_only = temp_dir("no-last");
+        let broken_only = dir_only.join("undo.json");
+        std::fs::write(&broken_only, b"corrupt").unwrap();
+        let (no_last, _) = Ledger::load(broken_only);
+        assert!(!no_last.is_whole());
+        assert_eq!(no_last.left(), 0);
+
+        let dir_unreadable = temp_dir("unreadable");
+        let folder_as_file = dir_unreadable.join("undo.json");
+        std::fs::create_dir_all(&folder_as_file).unwrap();
+        let (unreadable, _) = Ledger::load(folder_as_file);
+        assert!(!unreadable.is_whole());
+
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir_only);
+        let _ = std::fs::remove_dir_all(&dir_unreadable);
     }
 }

@@ -8,6 +8,8 @@ const LONGEST_LINK: usize = 8 * 1024;
 const MOST_FILES: usize = 200;
 
 pub const PLUGINS: &str = "--plugins";
+pub const UNINSTALL_CLEANUP: &str = "--uninstall-cleanup";
+pub const DELETE_DATA: &str = "--delete-data";
 pub const REVIVED: &str = "--revived";
 pub const RESTARTED: &str = "--restarted";
 pub const AUTOSTART: &str = "--autostart";
@@ -34,6 +36,8 @@ pub struct Asks {
     pub dev: Vec<String>,
     #[serde(default)]
     pub dev_failed: Vec<String>,
+    #[serde(default)]
+    pub quit: bool,
 }
 
 impl Asks {
@@ -51,13 +55,14 @@ impl Asks {
     }
 
     pub fn only_developing(&self) -> bool {
-        self.links.is_empty() && self.files.is_empty() && !(self.dev.is_empty() && self.dev_failed.is_empty())
+        !self.quit && self.links.is_empty() && self.files.is_empty() && !(self.dev.is_empty() && self.dev_failed.is_empty())
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Start {
     Plugins,
+    Uninstall { delete_data: bool },
     Main { why: Why, safe: bool, asks: Asks },
 }
 
@@ -75,6 +80,10 @@ pub fn read(words: impl IntoIterator<Item = String>, from: &Path) -> Start {
     while let Some((at, word)) = words.next() {
         match word.as_str() {
             PLUGINS if at == 0 => return Start::Plugins,
+            UNINSTALL_CLEANUP if at == 0 => {
+                let delete_data = words.any(|(_, next)| next == DELETE_DATA);
+                return Start::Uninstall { delete_data };
+            }
             DEV_PLUGIN | DEV_FAILED => {
                 let named = words.next().map(|(_, value)| from.join(value).to_string_lossy().into_owned());
                 let into = if word == DEV_PLUGIN { &mut asks.dev } else { &mut asks.dev_failed };
@@ -120,7 +129,7 @@ mod tests {
     fn main(words: &[&str]) -> (Why, bool, Asks) {
         match read(words.iter().map(|word| (*word).to_owned()), Path::new("here")) {
             Start::Main { why, safe, asks } => (why, safe, asks),
-            Start::Plugins => panic!("not the main program"),
+            Start::Plugins | Start::Uninstall { .. } => panic!("not the main program"),
         }
     }
 
@@ -154,6 +163,18 @@ mod tests {
     fn the_plugin_process_is_only_the_first_word() {
         assert_eq!(read([PLUGINS.to_owned()], Path::new("")), Start::Plugins);
         assert_eq!(main(&[SAFE, PLUGINS]).0, Why::Asked);
+    }
+
+    #[test]
+    fn uninstall_cleanup_is_only_the_first_word_and_reads_delete_data() {
+        let parse = |words: &[&str]| read(words.iter().map(|word| (*word).to_owned()), Path::new("here"));
+        assert_eq!(parse(&[UNINSTALL_CLEANUP]), Start::Uninstall { delete_data: false });
+        assert_eq!(parse(&[UNINSTALL_CLEANUP, DELETE_DATA]), Start::Uninstall { delete_data: true });
+        assert_eq!(parse(&[UNINSTALL_CLEANUP, "--other", DELETE_DATA]), Start::Uninstall { delete_data: true });
+        assert_eq!(main(&[DELETE_DATA]).0, Why::Asked);
+        assert_eq!(main(&[SAFE, UNINSTALL_CLEANUP]).0, Why::Asked);
+        assert_eq!(main(&["notes.txt", UNINSTALL_CLEANUP]).0, Why::Asked);
+        assert_eq!(main(&["--uninstall-cleanup=1"]).0, Why::Asked);
     }
 
     #[test]

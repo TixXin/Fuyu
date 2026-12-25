@@ -36,7 +36,7 @@ pub use clipboard::clipboard;
 pub use data::data;
 pub use app_system_desktop::windows::Covering;
 pub use desktop::{desktop, desktop_with};
-pub use fs::fs;
+pub use fs::{fs, fs_within};
 pub use http_server::http_server;
 pub use image::image;
 pub use fuyu_system_capture::{pick as picking, screen::Rect as Area};

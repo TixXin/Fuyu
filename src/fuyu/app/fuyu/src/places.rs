@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use app_kernel::home::Search;
+use app_kernel::home::{Search, Source};
 
 const DEVELOPING: &str = "com.tixxin.fuyu-next.dev";
 pub const NAME: &str = match option_env!("FUYU_RELEASE_NAME") {
@@ -21,6 +21,12 @@ pub struct Places {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Located {
+    pub places: Places,
+    pub source: Source,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Missing {
     Unknown,
     Blocked(PathBuf),
@@ -28,6 +34,10 @@ pub enum Missing {
 
 impl Places {
     pub fn find(read: impl Fn(&str) -> Option<OsString>, beside: Option<&Path>) -> Result<Self, Missing> {
+        Self::locate(read, beside).map(|located| located.places)
+    }
+
+    pub fn locate(read: impl Fn(&str) -> Option<OsString>, beside: Option<&Path>) -> Result<Located, Missing> {
         let folder = |name: &str| read(name).map(PathBuf::from).filter(|path| path.is_absolute());
         let usual = || {
             if cfg!(windows) {
@@ -37,18 +47,21 @@ impl Places {
             }
         };
         let asked = folder(HOME);
-        let data = match usual().map(|usual| usual.join(NAME)) {
-            None => asked.ok_or(Missing::Unknown)?,
+        let (data, source) = match usual().map(|usual| usual.join(NAME)) {
+            None => (asked.ok_or(Missing::Unknown)?, Source::Asked),
             Some(usual) => {
                 let asked = asked.as_ref().and_then(|path| path.to_str());
                 let home = Search { asked, beside, usual: None, app_data: &usual }.find();
                 if let Some(blocked) = home.blocked {
                     return Err(Missing::Blocked(blocked));
                 }
-                home.path
+                (home.path, home.source)
             }
         };
-        Ok(Self { data, plugins: folder(PLUGINS) })
+        Ok(Located {
+            places: Self { data, plugins: folder(PLUGINS) },
+            source,
+        })
     }
 
     pub fn log(&self) -> PathBuf {

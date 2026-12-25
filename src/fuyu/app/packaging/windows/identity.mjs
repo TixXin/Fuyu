@@ -28,7 +28,7 @@ function candidate(identity) {
 }
 
 export function hooks(identity) {
-  const lines = [];
+  const lines = ["!define FUYU_UNINSTALL_CLEANUP"];
   if (identity.shortcut) lines.push(`!define SHORTCUTNAME "${identity.shortcut}"`);
   if (identity.replacesOld) lines.push("!macro NSIS_HOOK_PREINSTALL", '  RMDir /r "$INSTDIR\\plugins-v3"', '  Delete "$INSTDIR\\bin\\*.old"', "!macroend");
   else lines.push(...candidate(identity));
