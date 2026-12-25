@@ -12,7 +12,7 @@
 - [x] 重启后在走的倒计时重新登记，过了点的等用户处理
 - [ ] 到点岛上提示并响一声（要主程序的 `timer/v1` 和横幅）
 - [x] 改系统时间后照样准点，睡眠时间算进去（主程序的到点单：`setting_the_clock_back_does_not_delay_a_countdown_but_setting_it_forward_counts`、`waking_up_and_a_set_clock_are_heard_at_once`；真机睡一次没试）
-- [ ] 岛关掉时到点改发系统通知（主程序的事）
+- [x] 岛关掉时到点改发系统通知（主程序做到：`the_nine_combinations_of_banner_kind_and_room_follow_the_table`、`a_reminder_while_the_island_is_off_goes_out_and_comes_back_with_it`；真屏验过到点单）
 - [ ] 插件关掉后页、小块、快捷键都撤，倒计时不响（插件侧已测：只经 `timer/v1` 与清单接入点登记，删/停计时撤收起条与闹钟，停下不误撤休眠期闹钟，停用再启用按剩余时间重登记；实际停用时撤页、撤小块、撤快捷键与释放闹钟归主程序，须在主程序里验）
 - [ ] 岛、桌面组件、侧边翼看到同一批计时（桌面组件还没做）
 
