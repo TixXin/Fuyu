@@ -49,7 +49,7 @@ fn day_night_icon(is_daytime: bool) -> Node {
 
 fn city_subtitle(info: &ZoneInfo, time_zone: &str, local: bool, ctx: &DrawCtx<'_>) -> String {
     let mut parts = Vec::new();
-    let date = format_date_text(info, ctx.settings.date_mode, ctx.zh, ctx.env);
+    let date = format_date_text(info, ctx.settings.date_mode, ctx.env);
     if !date.is_empty() {
         parts.push(date);
     }
@@ -75,15 +75,15 @@ fn city_subtitle(info: &ZoneInfo, time_zone: &str, local: bool, ctx: &DrawCtx<'_
 fn local_card(ctx: &DrawCtx<'_>) -> Node {
     let info = local_info(ctx.utc_ms, ctx.local_offset);
     let time = join_time(
-        &format_time(info.parts, ctx.twelve, ctx.settings.show_seconds, ctx.zh),
-        ctx.zh,
+        &format_time(info.parts, ctx.twelve, ctx.settings.show_seconds),
+        ctx.env,
     );
     let sub = city_subtitle(&info, "", true, ctx);
     let mut name_col = column([Node::from(text(ctx.env.t("page.local")).bold().lines(1))]);
     if !sub.is_empty() {
         name_col = name_col.push(text(sub).dim().size(Size::S).lines(1));
     }
-    let mut line = row([]).gap(Size::S).align(Align::Center).card().padded();
+    let mut line = row(Vec::<Node>::new()).gap(Size::S).align(Align::Center).card().padded();
     if ctx.settings.show_day_night {
         line = line.push(day_night_icon(info.is_daytime));
     }
@@ -134,8 +134,8 @@ fn island_city_row(
     let info = zone_info(ctx.utc_ms, &city.time_zone, ctx.local_offset)
         .unwrap_or_else(|| local_info(ctx.utc_ms, ctx.local_offset));
     let time = join_time(
-        &format_time(info.parts, ctx.twelve, ctx.settings.show_seconds, ctx.zh),
-        ctx.zh,
+        &format_time(info.parts, ctx.twelve, ctx.settings.show_seconds),
+        ctx.env,
     );
     let sub = city_subtitle(&info, &city.time_zone, false, ctx);
     let remove_name = format!("{} {}", ctx.env.t("city.remove"), label);
@@ -320,7 +320,7 @@ fn compact_rows(state: &WorldClock, settings: &Settings, limit: usize, env: &Env
     let mut rows = Vec::new();
     if settings.show_local {
         let info = local_info(utc_ms, local_offset);
-        let time = join_time(&format_time(info.parts, twelve, settings.show_seconds, zh), zh);
+        let time = join_time(&format_time(info.parts, twelve, settings.show_seconds), env);
         rows.push(CompactRow {
             label: env.t("page.local").to_owned(),
             time,
@@ -334,9 +334,9 @@ fn compact_rows(state: &WorldClock, settings: &Settings, limit: usize, env: &Env
         }
         let info = zone_info(utc_ms, &city.time_zone, local_offset)
             .unwrap_or_else(|| local_info(utc_ms, local_offset));
-        let time = join_time(&format_time(info.parts, twelve, settings.show_seconds, zh), zh);
+        let time = join_time(&format_time(info.parts, twelve, settings.show_seconds), env);
         let mut sub_parts = Vec::new();
-        let rel = format_date_text(&info, DateMode::Relative, zh, env);
+        let rel = format_date_text(&info, DateMode::Relative, env);
         if !rel.is_empty() {
             sub_parts.push(rel);
         }
@@ -365,13 +365,13 @@ pub fn widget(state: &WorldClock, env: &Env) -> Node {
     if rows.is_empty() {
         return empty(env.t("page.empty")).icon("globe").into();
     }
-    let mut box_col = column([]).gap(Size::Xs).grow();
+    let mut box_col = column(Vec::<Node>::new()).gap(Size::Xs).grow();
     for entry in rows {
         let mut left = column([Node::from(text(entry.label).bold().lines(1))]);
         if !compact_width && !entry.sub.is_empty() {
             left = left.push(text(entry.sub).dim().size(Size::Xs).lines(1));
         }
-        let mut line = row([]).gap(Size::Xs).align(Align::Center);
+        let mut line = row(Vec::<Node>::new()).gap(Size::Xs).align(Align::Center);
         if settings.show_day_night && !compact_width {
             line = line.push(day_night_icon(entry.is_daytime));
         }

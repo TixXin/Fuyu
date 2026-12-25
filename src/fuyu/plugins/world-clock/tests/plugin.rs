@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_plugin::api::{Frame, Inbound, Point, UserAct};
-use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::{Action, Node, check};
 use fuyu_plugin::{Plugin, Surface};
 use fuyu_system_base::timer::{Due, FakeTimer, Now, TimerV1};
@@ -117,7 +117,7 @@ fn island_page_renders_zh_en_formats_dates_diffs_timezone_and_local_row() {
     assert!(zh_texts.iter().any(|t| t.contains("11月20日 周五")));
     assert!(zh_texts.iter().any(|t| t.contains("快 9 小时")));
     assert!(zh_texts.iter().any(|t| t.contains("Asia/Tokyo · UTC+9")));
-    assert!(!zh_texts.iter().any(|t| t.contains("本机") && t.contains("与本机相同")));
+    assert!(zh_texts.iter().any(|t| t == "11月19日 周四 · UTC+0"));
 
     let mut en_fake = h
         .builder()
@@ -414,4 +414,73 @@ fn calendar_open_failure_surfaces_error() {
         .id;
     fake.fail(call_id, "not-found", "calendar plugin is off");
     assert!(fake.texts(&page()).iter().any(|t| t.contains("calendar plugin is off")));
+}
+
+#[test]
+fn clock_chip_and_dates_are_worded_in_the_language_of_the_page() {
+    let chip = |locale: &str, date_mode: &str, format: &str| {
+        let h = Harness::new();
+        let fake = h
+            .builder()
+            .locale(locale)
+            .setting("clockShowInBar", true)
+            .setting("clockShowSeconds", true)
+            .setting("clockFormat", format)
+            .setting("clockDateMode", date_mode)
+            .start();
+        let trail = fake.trail(CLOCK_TRAIL_ID).expect("clock");
+        assert_eq!(trail.text, trail.name);
+        trail.text
+    };
+    assert_eq!(chip("zh", "none", "24h"), "23:05:09");
+    assert_eq!(chip("zh", "short", "12h"), "11/19 下午11:05:09");
+    assert_eq!(chip("zh", "weekday", "system"), "周四 23:05:09");
+    assert_eq!(chip("en", "dateWeekday", "12h"), "11/19 Thu 11:05:09 PM");
+    assert_eq!(chip("en", "none", "system"), "11:05:09 PM");
+
+    let h = Harness::new();
+    let mut fake = h.builder().setting("timeFormat", "12").start();
+    assert_eq!(fake.trail(BAR_TRAIL_ID).expect("bar").text, "东京 上午 8:05");
+    fake.show(&page());
+    assert!(fake.texts(&page()).iter().any(|t| t == "上午 8:05"));
+    assert!(fake.texts(&page()).iter().any(|t| t == "下午 11:05"));
+}
+
+#[test]
+fn every_surface_passes_the_shared_checks() {
+    for locale in LOCALES {
+        let h = Harness::new();
+        let mut fake = h
+            .builder()
+            .locale(locale)
+            .setting("showHover", true)
+            .setting("clockShowInBar", true)
+            .setting("showLocal", true)
+            .setting("showTimeZone", true)
+            .setting("dateMode", "always")
+            .setting("timeFormat", "12")
+            .start();
+        let bar = Surface::new(Point::Collapsed, BAR_TRAIL_ID);
+        let clock = Surface::new(Point::Collapsed, CLOCK_TRAIL_ID);
+        let hover = Surface::new(Point::Hover, HOVER_ID);
+        for surface in [page(), widget(), manage(), bar, clock, hover] {
+            fake.audit(&surface);
+        }
+        fake.act(&page(), UserAct { action: Action::of(&Act::StartAdd), ..UserAct::default() });
+        fake.audit(&page());
+        fake.type_into(&page(), SEARCH_INPUT, "zzz_nothing");
+        fake.audit(&page());
+        fake.act(&manage(), UserAct { action: Action::of(&Act::StartRename("preset-tyo".into())), ..UserAct::default() });
+        fake.audit(&manage());
+        for id in ["preset-tyo", "preset-lon", "preset-nyc"] {
+            fake.act(&page(), UserAct { action: Action::of(&Act::Remove(id.into())), ..UserAct::default() });
+        }
+        for surface in [page(), widget(), manage()] {
+            fake.audit(&surface);
+        }
+
+        let h = Harness::new();
+        let mut hidden = h.builder().locale(locale).setting("showPage", false).start();
+        hidden.audit(&page());
+    }
 }

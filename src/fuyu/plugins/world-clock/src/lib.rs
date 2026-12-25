@@ -104,6 +104,8 @@ pub enum Act {
     #[serde(skip)]
     Imported(Result<Option<Old>, Failure>),
     #[serde(skip)]
+    Carried(Result<(), Failure>),
+    #[serde(skip)]
     CalendarOpened(Result<(), Failure>),
     #[serde(skip)]
     SettingsOpened(Result<(), Failure>),
@@ -176,7 +178,7 @@ impl WorldClock {
                     local_info(utc_ms, local_offset),
                 ),
             };
-            let time = join_time(&format_time(info.parts, twelve, settings.show_seconds, zh), zh);
+            let time = join_time(&format_time(info.parts, twelve, settings.show_seconds), cx);
             let text = match settings.bar_style {
                 BarStyle::Name => format!("{label} {time}"),
                 BarStyle::Code => format!("{code} {time}"),
@@ -195,14 +197,14 @@ impl WorldClock {
 
         if clock_prefs.show_in_bar {
             let info = local_info(utc_ms, local_offset);
-            let chip = format_clock_chip(info.parts, &clock_prefs, zh);
+            let chip = format_clock_chip(info.parts, &clock_prefs, cx);
             let on = match clock_prefs.click_action {
                 ClockClickAction::Calendar => Action::of(&Act::OpenCalendar),
                 ClockClickAction::None => Action::of(&Act::ClockNoop),
             };
             let trail = Trail {
-                text: chip.full.clone(),
-                name: chip.full,
+                text: chip.clone(),
+                name: chip,
                 level: Level::Ambient,
                 on,
                 ..Trail::default()
@@ -220,9 +222,7 @@ impl WorldClock {
                     let info = zone_info(utc_ms, &city.time_zone, local_offset)
                         .unwrap_or_else(|| local_info(utc_ms, local_offset));
                     let time = join_time(
-                        &format_time(info.parts, twelve, settings.show_seconds, zh),
-                        zh,
-                    );
+                        &format_time(info.parts, twelve, settings.show_seconds), cx);
                     let icon_name = if info.is_daytime { "sun" } else { "moon" };
                     (
                         format!("{} {time}", city_label(city, zh)),
@@ -233,9 +233,7 @@ impl WorldClock {
                 None => {
                     let info = local_info(utc_ms, local_offset);
                     let time = join_time(
-                        &format_time(info.parts, twelve, settings.show_seconds, zh),
-                        zh,
-                    );
+                        &format_time(info.parts, twelve, settings.show_seconds), cx);
                     let icon_name = if info.is_daytime { "sun" } else { "moon" };
                     (
                         format!("{} {time}", cx.t("page.local")),
@@ -253,9 +251,7 @@ impl WorldClock {
                     let info = zone_info(utc_ms, &city.time_zone, local_offset)
                         .unwrap_or_else(|| local_info(utc_ms, local_offset));
                     let time = join_time(
-                        &format_time(info.parts, twelve, settings.show_seconds, zh),
-                        zh,
-                    );
+                        &format_time(info.parts, twelve, settings.show_seconds), cx);
                     format!("{} {time}", city_label(city, zh))
                 })
                 .collect();
@@ -375,16 +371,15 @@ impl WorldClock {
             self.cities = tidy_cities(cities);
             self.initialized = true;
         }
-        self.imported = true;
-        if !old.settings.is_empty() {
+        if old.settings.is_empty() {
+            self.imported = true;
+        } else {
             let legacy = cx.service::<LegacyV1>();
             let to_adopt = old.settings;
-            cx.send(async move {
-                legacy
-                    .adopt_settings(Caller::default(), to_adopt)
-                    .await
-                    .map(drop)
-            });
+            cx.run(
+                async move { legacy.adopt_settings(Caller::default(), to_adopt).await.map(drop) },
+                Act::Carried,
+            );
         }
         self.refresh(cx);
     }
@@ -644,6 +639,10 @@ impl Plugin for WorldClock {
             Act::SyncedNow(Err(_)) => {}
             Act::Imported(Ok(Some(old))) if !self.imported => self.take_old(old, cx),
             Act::Imported(Ok(_)) => {}
+            Act::Carried(Ok(())) => self.imported = true,
+            Act::Carried(Err(_)) => {
+                self.screen.error = Some(cx.t("error.legacyFailed").to_owned());
+            }
             Act::Imported(Err(_)) => {
                 self.screen.error = Some(cx.t("error.legacyFailed").to_owned());
             }

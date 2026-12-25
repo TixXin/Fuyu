@@ -2,13 +2,10 @@ use fuyu_plugin::Env;
 
 use crate::civil::{DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS, civil_from_days, weekday_sun0};
 use crate::model::{ClockDateMode, ClockFormat, ClockPrefs, DateMode, DiffMode, TimeFormat};
+
 use crate::zone::offset_minutes_at_utc;
 
-const WEEKDAYS_ZH: [&str; 7] = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-const WEEKDAYS_EN: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS_EN: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
+const WEEKDAY_KEYS: [&str; 7] = ["time.sun", "time.mon", "time.tue", "time.wed", "time.thu", "time.fri", "time.sat"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ZoneParts {
@@ -30,20 +27,16 @@ pub struct ZoneInfo {
     pub is_daytime: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TimeTextParts {
-    pub time: String,
-    pub period: String,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Half {
+    Am,
+    Pm,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ClockChipFormatted {
-    pub date: String,
+pub struct TimeTextParts {
     pub time: String,
-    pub full: String,
-    pub period: String,
-    pub digits: String,
-    pub period_first: bool,
+    pub half: Option<Half>,
 }
 
 pub fn is_zh(locale: &str) -> bool {
@@ -117,7 +110,7 @@ pub fn clock_uses_12_hour(format: ClockFormat, zh: bool) -> bool {
     }
 }
 
-pub fn format_time(parts: ZoneParts, twelve: bool, seconds: bool, zh: bool) -> TimeTextParts {
+pub fn format_time(parts: ZoneParts, twelve: bool, seconds: bool) -> TimeTextParts {
     let tail = if seconds {
         format!(":{:02}:{:02}", parts.minute, parts.second)
     } else {
@@ -126,36 +119,31 @@ pub fn format_time(parts: ZoneParts, twelve: bool, seconds: bool, zh: bool) -> T
     if !twelve {
         return TimeTextParts {
             time: format!("{:02}{tail}", parts.hour),
-            period: String::new(),
+            half: None,
         };
     }
-    let am = parts.hour < 12;
-    let period = if zh {
-        if am { "上午" } else { "下午" }
-    } else if am {
-        "AM"
-    } else {
-        "PM"
-    };
     let h12 = match parts.hour % 12 {
         0 => 12,
         h => h,
     };
     TimeTextParts {
         time: format!("{h12}{tail}"),
-        period: period.to_owned(),
+        half: Some(if parts.hour < 12 { Half::Am } else { Half::Pm }),
     }
 }
 
-pub fn join_time(parts: &TimeTextParts, zh: bool) -> String {
-    if parts.period.is_empty() {
-        return parts.time.clone();
-    }
-    if zh {
-        format!("{} {}", parts.period, parts.time)
-    } else {
-        format!("{} {}", parts.time, parts.period)
-    }
+pub fn join_time(parts: &TimeTextParts, env: &Env) -> String {
+    let key = match parts.half {
+        None => return parts.time.clone(),
+        Some(Half::Am) => "time.am",
+        Some(Half::Pm) => "time.pm",
+    };
+    env.tf(key, &[("time", &parts.time)])
+}
+
+fn weekday_name(parts: ZoneParts, env: &Env) -> &str {
+    let at = usize::try_from(parts.weekday_sun0).unwrap_or(0).min(6);
+    env.t(WEEKDAY_KEYS[at])
 }
 
 pub fn format_utc_offset(minutes: i32) -> String {
@@ -215,7 +203,7 @@ pub fn format_diff(offset_quarters: i32, mode: DiffMode, env: &Env) -> String {
     )
 }
 
-pub fn format_date_text(info: &ZoneInfo, mode: DateMode, zh: bool, env: &Env) -> String {
+pub fn format_date_text(info: &ZoneInfo, mode: DateMode, env: &Env) -> String {
     match mode {
         DateMode::None => String::new(),
         DateMode::Relative => match info.day_diff {
@@ -226,77 +214,39 @@ pub fn format_date_text(info: &ZoneInfo, mode: DateMode, zh: bool, env: &Env) ->
             days => env.tf("time.daysBehind", &[("days", &days.unsigned_abs())]),
         },
         DateMode::Always => {
-            let wd_idx = usize::try_from(info.parts.weekday_sun0).unwrap_or(0).min(6);
-            if zh {
-                format!(
-                    "{}月{}日 {}",
-                    info.parts.month, info.parts.day, WEEKDAYS_ZH[wd_idx]
-                )
-            } else {
-                let m_idx = usize::try_from(info.parts.month.saturating_sub(1))
-                    .unwrap_or(0)
-                    .min(11);
-                format!(
-                    "{}, {} {}",
-                    WEEKDAYS_EN[wd_idx], MONTHS_EN[m_idx], info.parts.day
-                )
-            }
+            let month_key = format!("month.m{}", info.parts.month);
+            let month = env.t(&month_key);
+            let weekday = weekday_name(info.parts, env);
+            env.tf("time.date", &[("monthName", &month), ("day", &info.parts.day), ("weekday", &weekday)])
         }
     }
 }
 
-pub fn format_clock_chip(parts: ZoneParts, prefs: &ClockPrefs, zh: bool) -> ClockChipFormatted {
-    let twelve = clock_uses_12_hour(prefs.format, zh);
+pub fn format_clock_chip(parts: ZoneParts, prefs: &ClockPrefs, env: &Env) -> String {
+    let zh = is_zh(env.locale());
     let tail = if prefs.show_seconds {
         format!(":{:02}:{:02}", parts.minute, parts.second)
     } else {
         format!(":{:02}", parts.minute)
     };
-    let (period, digits, period_first, time) = if !twelve {
-        let digits = format!("{:02}{tail}", parts.hour);
-        (String::new(), digits.clone(), false, digits)
-    } else {
-        let am = parts.hour < 12;
+    let time = if clock_uses_12_hour(prefs.format, zh) {
         let h12 = match parts.hour % 12 {
             0 => 12,
             h => h,
         };
         let digits = format!("{h12:02}{tail}");
-        if zh {
-            let period = if am { "上午" } else { "下午" }.to_owned();
-            let time = format!("{period}{digits}");
-            (period, digits, true, time)
-        } else {
-            let period = if am { "AM" } else { "PM" }.to_owned();
-            let time = format!("{digits} {period}");
-            (period, digits, false, time)
-        }
-    };
-    let wd_idx = usize::try_from(parts.weekday_sun0).unwrap_or(0).min(6);
-    let weekday = if zh {
-        WEEKDAYS_ZH[wd_idx]
+        env.tf(if parts.hour < 12 { "clock.am" } else { "clock.pm" }, &[("time", &digits)])
     } else {
-        WEEKDAYS_EN[wd_idx]
+        format!("{:02}{tail}", parts.hour)
     };
+    let weekday = weekday_name(parts, env);
     let date = match prefs.date_mode {
         ClockDateMode::None => String::new(),
         ClockDateMode::Short => format!("{:02}/{:02}", parts.month, parts.day),
         ClockDateMode::Weekday => weekday.to_owned(),
         ClockDateMode::DateWeekday => format!("{:02}/{:02} {weekday}", parts.month, parts.day),
     };
-    let full = if date.is_empty() {
-        time.clone()
-    } else {
-        format!("{date} {time}")
-    };
-    ClockChipFormatted {
-        date,
-        time,
-        full,
-        period,
-        digits,
-        period_first,
-    }
+    if date.is_empty() { time } else { format!("{date} {time}") }
 }
 
 pub fn ms_until_next_tick(now_ms: u64, seconds: bool) -> u64 {

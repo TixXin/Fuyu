@@ -188,7 +188,8 @@ America/Caracas,America/La_Paz,America/Manaus,America/Cuiaba,America/Santo_Domin
 America/St_Johns|-210|u
 America/Miquelon|-180|u
 America/Sao_Paulo,America/Argentina/Buenos_Aires,America/Montevideo,America/Asuncion,America/Bahia,America/Fortaleza,America/Recife,America/Cayenne,America/Paramaribo,America/Punta_Arenas,America/Araguaina,Atlantic/Stanley|-180
-America/Nuuk,America/Godthab,Atlantic/South_Georgia|-120
+America/Nuuk,America/Godthab|-120|e
+Atlantic/South_Georgia|-120
 Atlantic/Azores|-60|e
 Atlantic/Cape_Verde|-60
 Europe/London,Europe/Dublin,Europe/Lisbon,Atlantic/Canary,Atlantic/Faroe,Atlantic/Madeira|0|e

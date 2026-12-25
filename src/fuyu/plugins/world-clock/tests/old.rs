@@ -1,12 +1,15 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use fuyu_contracts_island::{FakeIsland, IslandV1};
-use fuyu_plugin::Surface;
+use fuyu_plugin::api::{BoxFuture, Caller};
+use fuyu_plugin::{Failure, Surface};
 use fuyu_plugin::fake::Fake;
 use fuyu_system_base::timer::{FakeTimer, TimerV1};
 use fuyu_system_data::fs::{FakeFs, FsV1};
-use fuyu_system_legacy::{FakeLegacy, LegacyV1};
-use serde_json::json;
+use fuyu_system_legacy::{FakeLegacy, Home, Legacy, LegacyV1, Settings, Wanted};
+use serde_json::{Value, json};
 use world_clock::{BAR_TRAIL_ID, PAGE_ID, WorldClock};
 
 const CARGO: &str = include_str!("../Cargo.toml");
@@ -164,4 +167,77 @@ fn user_edits_before_delayed_import_are_not_overwritten() {
     assert!(fake.plugin().imported);
     assert_eq!(fake.plugin().cities.len(), 2);
     assert!(!fake.plugin().cities.iter().any(|c| c.id == "old"));
+}
+
+struct RefusingLegacy {
+    inner: FakeLegacy,
+    refuse: AtomicBool,
+}
+
+impl Legacy for RefusingLegacy {
+    fn home(&self, caller: Caller, params: ()) -> BoxFuture<'_, Result<Home, Failure>> {
+        self.inner.home(caller, params)
+    }
+
+    fn settings(&self, caller: Caller, wanted: Wanted) -> BoxFuture<'_, Result<Settings, Failure>> {
+        self.inner.settings(caller, wanted)
+    }
+
+    fn adopt_secrets(&self, caller: Caller, params: ()) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        self.inner.adopt_secrets(caller, params)
+    }
+
+    fn adopt_settings(&self, caller: Caller, values: BTreeMap<String, Value>) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        if self.refuse.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(Failure::new("busy", "settings are closing")) });
+        }
+        self.inner.adopt_settings(caller, values)
+    }
+}
+
+#[test]
+fn settings_that_were_not_written_are_carried_again_next_start() {
+    let legacy = Arc::new(RefusingLegacy { inner: FakeLegacy::default(), refuse: AtomicBool::new(true) });
+    legacy.inner.set_home(OLD_HOME);
+    let fs = Arc::new(FakeFs::default());
+    fs.put(OLD_FILE, r#"{"showLocal":true,"cities":[{"id":"syd","timeZone":"Australia/Sydney"}]}"#);
+    let start = |state: Option<Value>| {
+        let fake = Fake::<WorldClock>::new()
+            .manifest(CARGO)
+            .serve::<TimerV1>(Arc::new(FakeTimer::default()))
+            .serve::<IslandV1>(Arc::new(FakeIsland::default()))
+            .serve::<LegacyV1>(legacy.clone())
+            .serve::<FsV1>(fs.clone());
+        match state {
+            Some(state) => fake.state(state),
+            None => fake,
+        }
+        .start()
+    };
+
+    let mut fake = start(None);
+    assert!(!fake.plugin().imported);
+    assert_eq!(fake.plugin().cities.len(), 1);
+    assert!(fake.texts(&Surface::page(PAGE_ID)).iter().any(|t| t.contains("旧版世界时钟数据暂时无法读取")));
+    let saved = fake.stop();
+
+    legacy.refuse.store(false, Ordering::SeqCst);
+    let fake = start(Some(saved));
+    assert!(fake.plugin().imported);
+    assert_eq!(legacy.inner.carried().get("showLocal"), Some(&json!(true)));
+    assert_eq!(fake.plugin().cities.len(), 1);
+}
+
+#[test]
+fn an_old_file_with_thousands_of_cities_keeps_the_first_twenty_four() {
+    let legacy = Arc::new(FakeLegacy::default());
+    legacy.set_home(OLD_HOME);
+    let fs = Arc::new(FakeFs::default());
+    let cities: Vec<String> = (0..5_000).map(|at| format!(r#"{{"id":"c{at}","timeZone":"Asia/Tokyo","labelEn":"City {at}"}}"#)).collect();
+    fs.put(OLD_FILE, format!(r#"{{"cities":[{}]}}"#, cities.join(",")));
+
+    let fake = start_with(legacy, fs);
+    assert!(fake.plugin().imported);
+    assert_eq!(fake.plugin().cities.len(), 24);
+    assert_eq!(fake.plugin().cities[23].id, "c23");
 }

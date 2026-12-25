@@ -97,3 +97,23 @@ fn derive_names_falls_back_to_zone_tail_and_clk() {
     );
     assert_eq!(derive_names("Etc/12345"), ("12345".into(), "12345".into(), "CLK".into()));
 }
+
+#[test]
+fn offsets_change_at_the_exact_minute_in_each_region() {
+    let cases = [
+        ("America/New_York", utc_ms(2026, 3, 8, 7), -300, -240),
+        ("America/New_York", utc_ms(2026, 11, 1, 6), -240, -300),
+        ("Europe/Berlin", utc_ms(2026, 3, 29, 1), 60, 120),
+        ("Europe/Berlin", utc_ms(2026, 10, 25, 1), 120, 60),
+        ("Australia/Sydney", utc_ms(2026, 4, 4, 16), 660, 600),
+        ("Australia/Sydney", utc_ms(2026, 10, 3, 16), 600, 660),
+        ("Pacific/Auckland", utc_ms(2026, 4, 4, 14), 780, 720),
+        ("Pacific/Auckland", utc_ms(2026, 9, 26, 14), 720, 780),
+    ];
+    for (zone, change, before, after) in cases {
+        assert_eq!(offset_minutes_at_utc(zone, change - 60_000), Some(before), "{zone} before {change}");
+        assert_eq!(offset_minutes_at_utc(zone, change), Some(after), "{zone} at {change}");
+    }
+    assert_eq!(offset_minutes_at_utc("America/Nuuk", utc_ms(2026, 1, 15, 12)), Some(-120));
+    assert_eq!(offset_minutes_at_utc("America/Nuuk", utc_ms(2026, 7, 15, 12)), Some(-60));
+}

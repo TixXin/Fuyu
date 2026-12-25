@@ -99,7 +99,9 @@ fn collect_clock_prefs(raw: &str, out: &mut BTreeMap<String, Value>) {
     }
 }
 
-pub fn parse_world_clock_json(raw: &str) -> Option<(Option<Vec<WorldCity>>, BTreeMap<String, Value>)> {
+pub type Parsed = (Option<Vec<WorldCity>>, BTreeMap<String, Value>);
+
+pub fn parse_world_clock_json(raw: &str) -> Option<Parsed> {
     let obj = parse_object(raw)?;
     let mut settings = BTreeMap::new();
     collect_world_clock_settings(&obj, &mut settings);
