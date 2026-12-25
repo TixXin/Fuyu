@@ -150,7 +150,7 @@ fn edit_tool_path(block: &Value) -> Option<String> {
 }
 
 fn is_interrupt(raw: &str) -> bool {
-    raw.contains("[Request interrupted by user")
+    raw.trim_start().starts_with("[Request interrupted by user")
 }
 
 fn non_empty_str(value: &Value) -> Option<&str> {

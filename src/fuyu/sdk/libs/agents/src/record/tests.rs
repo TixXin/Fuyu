@@ -752,3 +752,18 @@ fn zero_limits_do_not_panic_and_track_drops() {
     assert!(summary.files.is_empty());
     assert!(summary.files_truncated);
 }
+
+#[test]
+fn words_that_only_mention_a_tag_or_an_interrupt_are_kept() {
+    let asked = "这个 <system-reminder> 标签和 [Request interrupted by user] 是怎么来的";
+    let said = "`<system-reminder>` 由客户端插入。\n\n后面的话还在。";
+    let lines = [
+        serde_json::json!({ "type": "user", "message": { "role": "user", "content": asked } }),
+        serde_json::json!({ "type": "assistant", "message": { "role": "assistant", "content": said } }),
+    ];
+    let bytes: String = lines.iter().map(|line| format!("{line}\n")).collect();
+    let summary = super::parse(super::Format::Claude, bytes.as_bytes());
+    assert_eq!(summary.turns.len(), 1);
+    assert_eq!(summary.turns[0].prompt.text, asked);
+    assert_eq!(summary.turns[0].reply.text, said);
+}

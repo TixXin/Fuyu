@@ -174,12 +174,11 @@ fn strip_tag_spans(text: &str, tag: &str) -> String {
             rest = after;
             continue;
         }
-        out.push_str(&rest[..start]);
-        let Some(open_end) = after.find('>') else {
-            return out;
+        let Some(end) = after.find(&close) else {
+            break;
         };
-        let body = &after[open_end + 1..];
-        rest = body.find(&close).map_or("", |end| &body[end + close.len()..]);
+        out.push_str(&rest[..start]);
+        rest = &after[end + close.len()..];
     }
     out.push_str(rest);
     out
@@ -222,20 +221,17 @@ fn format_slash_command(text: &str) -> Option<String> {
 
 fn collapse_blank_lines(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    let mut blanks = 0usize;
+    let mut blank = false;
     for line in text.lines() {
         if line.trim().is_empty() {
-            blanks += 1;
-            if blanks <= 1 && !out.is_empty() {
-                out.push('\n');
-            }
-        } else {
-            blanks = 0;
-            if !out.is_empty() && !out.ends_with('\n') {
-                out.push('\n');
-            }
-            out.push_str(line);
+            blank = true;
+            continue;
         }
+        if !out.is_empty() {
+            out.push_str(if blank { "\n\n" } else { "\n" });
+        }
+        blank = false;
+        out.push_str(line);
     }
     out.trim().to_owned()
 }
