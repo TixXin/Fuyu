@@ -21,7 +21,7 @@ use windows::{
 
 pub(super) use access::others_can_write;
 pub(super) use ears::{Ears, Stop};
-pub(super) use remote::network_places;
+pub(super) use remote::{ansi, link, network_places, shortcut_targets};
 pub(super) use trash::trash;
 
 pub(super) fn known_dirs() -> KnownDirs {

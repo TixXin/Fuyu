@@ -143,7 +143,12 @@ fn links_are_followed_one_step_at_a_time_and_a_network_place_is_never_read() {
         ("apps/own", false, None),
         ("loop/tool", false, None),
     ] {
-        let led = leads(&at(path), &remote, &link, &mut plain);
+        let ways = Ways {
+            remote: &remote,
+            link: &link,
+            shortcut: &|_| Vec::new(),
+        };
+        let led = ways.follow(&at(path), &mut plain);
         assert_eq!((led.remote, led.real), (far, real.map(at)), "{path}");
     }
     assert!(
@@ -245,4 +250,111 @@ fn a_link_to_a_disk_that_does_not_answer_leaves_the_rest_of_its_disk_alone() {
     assert_eq!(first, [State::Present, State::Unreachable]);
     assert_eq!(ask(&[near]), [State::Present]);
     drop(release);
+}
+
+#[test]
+fn a_shortcut_counts_as_what_it_points_to_and_other_disks_are_not_read_for_it() {
+    let [own, other] = if cfg!(windows) {
+        ["C:/", "D:/"]
+    } else {
+        ["/", "/Volumes/other/"]
+    };
+    let at = |rest: &str| PathBuf::from(format!("{own}{rest}"));
+    let away = |rest: &str| PathBuf::from(format!("{other}{rest}"));
+    let shortcuts = [
+        (at("menu/share.lnk"), vec![at("own.exe"), at("share/a.exe")]),
+        (at("menu/own.lnk"), vec![at("own.exe")]),
+        (at("menu/twice.lnk"), vec![away("again.LNK")]),
+        (away("again.LNK"), vec![at("share/a.exe")]),
+        (at("menu/linked.lnk"), vec![at("tools/a.exe")]),
+        (at("menu/other.lnk"), vec![away("game.exe")]),
+        (at("menu/loop.lnk"), vec![at("menu/loop.lnk")]),
+    ];
+    let shortcut = |path: &Path| {
+        let mut known = shortcuts.iter().filter(|(from, _)| from == path);
+        known.next().map(|(_, to)| to.clone()).unwrap_or_default()
+    };
+    let read = Mutex::new(Vec::new());
+    let link = |path: &Path| {
+        read.lock().unwrap().push(path.to_path_buf());
+        if path == at("tools") {
+            Some(at("share"))
+        } else if path == at("tool") {
+            Some(at("menu/share.lnk"))
+        } else {
+            None
+        }
+    };
+    let share = at("share");
+    let ways = Ways {
+        remote: &|path| path.starts_with(&share),
+        link: &link,
+        shortcut: &shortcut,
+    };
+    let mut plain = Plain::new();
+    for (path, far, real) in [
+        ("menu/share.lnk", true, None),
+        ("menu/own.lnk", false, None),
+        ("menu/twice.lnk", true, None),
+        ("menu/linked.lnk", true, None),
+        ("menu/other.lnk", false, None),
+        ("menu/loop.lnk", true, None),
+        ("tool", true, Some("menu/share.lnk")),
+    ] {
+        let led = ways.follow(&at(path), &mut plain);
+        assert_eq!((led.remote, led.real), (far, real.map(at)), "{path}");
+    }
+    let game = away("game.exe");
+    assert!(!read.lock().unwrap().contains(&game));
+}
+
+#[test]
+fn a_long_chain_of_links_is_followed_as_far_as_the_system_does() {
+    let base = if cfg!(windows) { "C:/" } else { "/" };
+    let link = |path: &Path| {
+        let number: usize = path.file_name()?.to_str()?.parse().ok()?;
+        Some(PathBuf::from(if number < 63 {
+            format!("{}", number + 1)
+        } else {
+            format!("{base}share/a")
+        }))
+    };
+    let share = PathBuf::from(format!("{base}share"));
+    let ways = Ways {
+        remote: &|path| path.starts_with(&share),
+        link: &link,
+        shortcut: &|_| Vec::new(),
+    };
+    let first = PathBuf::from(format!("{base}1"));
+    assert!(ways.follow(&first, &mut Plain::new()).remote);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_substituted_drive_is_followed_through_the_links_in_its_target() {
+    let link = |place: &Path| match place.to_string_lossy().as_ref() {
+        "X:" | r"X:\" => Some(PathBuf::from(r"C:\dir\tools")),
+        "Y:" | r"Y:\" => Some(PathBuf::from(r"C:\dir\apps")),
+        r"C:\dir\tools" => Some(PathBuf::from(r"\\server\share")),
+        _ => None,
+    };
+    let shortcut = |place: &Path| match place.to_string_lossy().as_ref() {
+        r"C:\dir\apps\remote.lnk" => vec![PathBuf::from(r"\\server\share\tool.exe")],
+        _ => Vec::new(),
+    };
+    let ways = Ways {
+        remote: &|path| path.to_string_lossy().starts_with(r"\\"),
+        link: &link,
+        shortcut: &shortcut,
+    };
+    for (path, far) in [
+        (r"X:\tool.exe", true),
+        ("X:tool.exe", true),
+        (r"Y:\tool.exe", false),
+        (r"Y:\sub\..\..\remote.lnk", true),
+        (r"Y:sub\..\..\remote.lnk", true),
+    ] {
+        let led = ways.follow(Path::new(path), &mut Plain::new());
+        assert_eq!(led.remote, far, "{path}");
+    }
 }

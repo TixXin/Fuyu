@@ -1,5 +1,8 @@
 mod edit;
+mod leads;
 mod service;
+#[cfg(any(windows, test))]
+mod shortcut;
 mod stat;
 mod watch;
 

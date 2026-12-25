@@ -13,103 +13,23 @@ use std::{
 use app_system_base::{Error, Result, path::to_slash, trace::Touch};
 use fuyu_system_data::fs::{MAX_STAT, State, Status};
 
-use super::{Fs, kind, modified_ms, size, system};
+use super::{
+    Fs, kind,
+    leads::{Leads, Plain, Ways},
+    modified_ms, size, system,
+};
 
 pub(super) const WAIT: Duration = Duration::from_millis(300);
 const BACKOFF: Duration = Duration::from_secs(30);
-const MAX_LINKS: usize = 40;
 
 type Look = Arc<dyn Fn(&Path) -> Status + Send + Sync>;
 type Alive = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
 type Follow = Arc<dyn Fn(&Path, &mut Plain) -> Leads + Send + Sync>;
-type Plain = HashSet<PathBuf>;
-
-#[derive(Clone, Default)]
-struct Leads {
-    remote: bool,
-    real: Option<PathBuf>,
-}
-
-enum Step {
-    Link(PathBuf),
-    Network(PathBuf),
-    End(PathBuf),
-}
 
 enum Told {
     Led(usize, Leads),
     Reached(PathBuf),
     Looked(PathBuf, usize, Status),
-}
-
-fn leads(
-    path: &Path,
-    remote: &dyn Fn(&Path) -> bool,
-    link: &dyn Fn(&Path) -> Option<PathBuf>,
-    plain: &mut Plain,
-) -> Leads {
-    let mut path = path.to_path_buf();
-    let mut followed = false;
-    for _ in 0..MAX_LINKS {
-        let (end, far) = match step(&path, remote, link, plain) {
-            Step::Link(next) => {
-                path = next;
-                followed = true;
-                continue;
-            }
-            Step::Network(end) => (end, true),
-            Step::End(end) => (end, false),
-        };
-        return Leads {
-            remote: far,
-            real: followed.then_some(end),
-        };
-    }
-    Leads::default()
-}
-
-fn step(
-    path: &Path,
-    remote: &dyn Fn(&Path) -> bool,
-    link: &dyn Fn(&Path) -> Option<PathBuf>,
-    plain: &mut Plain,
-) -> Step {
-    let mut at = PathBuf::new();
-    let mut parts = path.components();
-    while let Some(part) = parts.next() {
-        match part {
-            Component::CurDir => continue,
-            Component::ParentDir => {
-                at.pop();
-                continue;
-            }
-            Component::Prefix(_) => {
-                at.push(part);
-                continue;
-            }
-            Component::RootDir | Component::Normal(_) => at.push(part),
-        }
-        if plain.contains(&at) {
-            continue;
-        }
-        if remote(&at) {
-            return Step::Network(joined(at, parts.as_path()));
-        }
-        if let Some(target) = link(&at) {
-            at.pop();
-            return Step::Link(joined(at.join(target), parts.as_path()));
-        }
-        plain.insert(at.clone());
-    }
-    Step::End(at)
-}
-
-fn joined(base: PathBuf, rest: &Path) -> PathBuf {
-    if rest.as_os_str().is_empty() {
-        base
-    } else {
-        base.join(rest)
-    }
 }
 
 struct Rest {
@@ -150,7 +70,12 @@ impl Fs {
         let alive: Alive = Arc::new(|root| fs::metadata(root).is_ok());
         let network = system::network_places();
         let follow: Follow = Arc::new(move |path, plain| {
-            leads(path, &network, &|place| fs::read_link(place).ok(), plain)
+            let ways = Ways {
+                remote: &network,
+                link: &system::link,
+                shortcut: &system::shortcut_targets,
+            };
+            ways.follow(path, plain)
         });
         Ok(self
             .inner
@@ -298,7 +223,7 @@ fn look_at(
         });
 }
 
-fn volume_root(path: &Path) -> PathBuf {
+pub(super) fn volume_root(path: &Path) -> PathBuf {
     let mut parts = path.components();
     if cfg!(windows) {
         return parts

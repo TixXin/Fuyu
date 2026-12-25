@@ -26,6 +26,14 @@ pub(in crate::fs) fn network_places() -> impl Fn(&Path) -> bool + Send + Sync + 
     move |path| on_network_mount(path, &mounts)
 }
 
+pub(in crate::fs) fn link(place: &Path) -> Option<PathBuf> {
+    std::fs::read_link(place).ok()
+}
+
+pub(in crate::fs) fn shortcut_targets(_path: &Path) -> Vec<PathBuf> {
+    Vec::new()
+}
+
 fn folded(path: &Path) -> PathBuf {
     let lower = NSString::from_str(&path.to_string_lossy().to_lowercase());
     let lower = PathBuf::from(lower.precomposedStringWithCanonicalMapping().to_string());
