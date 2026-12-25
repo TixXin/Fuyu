@@ -1,7 +1,10 @@
-use push::config::{Channel, ChatTarget, Events, HostChats, PushConfig, is_away, is_away_lock_only};
+use fuyu_contracts_agents::Session;
+use push::config::{
+    Channel, ChatTarget, Events, HostChats, MAX_LEGACY_BYTES, PushConfig, is_away, is_away_lock_only,
+};
 use push::format::{
-    chat_body, chat_notice_text, chat_text, provider_label, should_skip_chat_for_entrypoint,
-    takeover_commands,
+    chat_body, chat_notice_text, chat_text, project_of, provider_label, session_title,
+    should_skip_chat_for_entrypoint, takeover_commands,
 };
 use push::queue::EventKind;
 use push::redact::redact_sensitive;
@@ -27,6 +30,10 @@ fn redacts_tokens_keys_passwords_url_credentials_and_emails() {
     assert_eq!(
         redact_sensitive("mail login failed for alice.smith+1@example.com (timeout)"),
         "mail login failed for [REDACTED_EMAIL] (timeout)"
+    );
+    assert_eq!(
+        redact_sensitive(r#"password="\"中文secret""#),
+        r#"password="[REDACTED]""#
     );
 }
 
@@ -56,6 +63,63 @@ fn redaction_preserves_paths_scoped_ids_utf8_and_is_idempotent() {
 }
 
 #[test]
+fn redaction_masks_secrets_straddling_16kb_cutoff_and_handles_4mb_input() {
+    let straddle_token = format!("{} sk-LiveSecretKey1234567890abcdef", "a".repeat(16_372));
+    let out_token = redact_sensitive(&straddle_token);
+    assert!(!out_token.contains("LiveSecret"), "{out_token}");
+    assert!(out_token.ends_with("[REDACTED]"), "{out_token}");
+
+    let straddle_url = format!("{} https://alice:SuperSecretPw@example.com/cal", "a".repeat(16_369));
+    let out_url = redact_sensitive(&straddle_url);
+    assert!(!out_url.contains("SuperSecret"), "{out_url}");
+    assert!(!out_url.contains("alice:"), "{out_url}");
+
+    let straddle_email = format!("{} alice.secret@example.com", "a".repeat(16_374));
+    let out_email = redact_sensitive(&straddle_email);
+    assert!(!out_email.contains("alice.secret"), "{out_email}");
+    assert!(out_email.ends_with("[REDACTED_EMAIL]"), "{out_email}");
+
+    let four_mb = format!("token=mySecretKey123 {}", "b".repeat(4 * 1024 * 1024));
+    let redacted_4mb = redact_sensitive(&four_mb);
+    assert!(!redacted_4mb.contains("mySecretKey123"));
+    assert!(redacted_4mb.starts_with("token=[REDACTED] "));
+    assert!(redacted_4mb.len() <= 16 * 1024 + 32);
+
+    let chat_4mb = chat_text(None, "repo", "done", &four_mb, &[], "", "feishu");
+    assert!(!chat_4mb.contains("mySecretKey123"));
+    assert!(chat_4mb.chars().count() <= 700);
+}
+
+#[test]
+fn session_title_uses_project_name_for_lanes_and_worktrees_and_never_leaks_last_prompt() {
+    assert_eq!(project_of("/Users/me/fuyu/").as_deref(), Some("fuyu"));
+    assert_eq!(project_of(r"E:\Projects\fuyu").as_deref(), Some("fuyu"));
+    assert_eq!(project_of("/w/fuyu-lanes/3").as_deref(), Some("fuyu"));
+    assert_eq!(project_of("/w/fuyu-lane-12").as_deref(), Some("fuyu"));
+    assert_eq!(project_of("/w/fuyu/.claude/worktrees/brave-fox").as_deref(), Some("fuyu"));
+    assert_eq!(project_of("/"), None);
+    assert_eq!(project_of(""), None);
+
+    let untitled_with_prompt = Session {
+        agent: "claudeCode".into(),
+        title: String::new(),
+        last_prompt: "my private prompt content".into(),
+        folder: "/w/fuyu-lanes/3".into(),
+        ..Session::default()
+    };
+    assert_eq!(session_title(&untitled_with_prompt), "fuyu");
+
+    let no_folder_with_prompt = Session {
+        agent: "codex".into(),
+        title: "   ".into(),
+        last_prompt: "another private prompt".into(),
+        folder: "/".into(),
+        ..Session::default()
+    };
+    assert_eq!(session_title(&no_folder_with_prompt), "Codex");
+}
+
+#[test]
 fn chat_message_masks_secrets_once_and_leaves_takeover_commands_alone() {
     let commands = vec!["/cd /work".to_owned()];
     let sent = chat_text(
@@ -72,6 +136,17 @@ fn chat_message_masks_secrets_once_and_leaves_takeover_commands_alone() {
     }
     assert!(sent.starts_with("🔔 token=[REDACTED] · done\n"), "{sent}");
     assert!(sent.ends_with("`/cd /work`"), "{sent}");
+
+    let cut = chat_text(
+        None,
+        "T",
+        "done",
+        &format!("{} sk-proj-1234567890abcdef", "x".repeat(585)),
+        &[],
+        "",
+        "feishu",
+    );
+    assert!(!cut.contains("sk-proj"), "{cut}");
 
     let masked_once = chat_text(None, "token=abc123", "done", "", &[], "", "feishu");
     assert_eq!(masked_once, "🔔 token=[REDACTED] · done");
@@ -129,13 +204,17 @@ fn takeover_commands_and_title_only_and_sdk_cli_rules() {
 }
 
 #[test]
-fn legacy_settings_normalization_and_host_routing() {
+fn legacy_settings_normalization_oversized_fallback_and_host_routing() {
     let default = PushConfig::from_legacy_raw(None);
     assert!(!default.enabled);
     assert_eq!(default.channel, Channel::Bark);
     assert_eq!(default.away_minutes, 5);
     assert!(!default.title_only);
     assert_eq!(default.events, Events::default());
+
+    let oversized = format!("{{\"enabled\":true,\"pad\":\"{}\"}}", "x".repeat(4 * 1024 * 1024));
+    assert!(oversized.len() > MAX_LEGACY_BYTES);
+    assert_eq!(PushConfig::from_legacy_raw(Some(&oversized)), PushConfig::default());
 
     let bad = PushConfig::from_legacy_raw(Some(
         r#"{"enabled":true,"server":"  http://nas:8080 ","events":{"completed":false,"extra":true},"awayMinutes":7,"channel":"sms"}"#,

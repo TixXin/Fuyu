@@ -3,13 +3,13 @@ use std::sync::Arc;
 
 use fuyu_contracts_agents::agents::AgentsV1;
 use fuyu_contracts_agents::{Session, Status};
-use fuyu_plugin::api::{Frame, Inbound, Outbound, read_batch};
-use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::api::{Frame, Inbound, Outbound, Setting, is_wanted, read_batch};
+use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::{Node, check};
 use fuyu_plugin::{Plugin, Point, Runtime, Surface};
 use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
-use fuyu_system_machine::power::{FakePower, PowerV1};
+use fuyu_system_machine::power::{FakePower, Locked, PowerV1};
 use fuyu_system_machine::secrets::{FakeSecrets, SecretsV1};
 use fuyu_system_net::net::{Chunk, FakeNet, NetV1, Part, Validators};
 use push::bark::{BarkError, SECRET_NAME};
@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 
 const CARGO: &str = include_str!("../Cargo.toml");
 const OLD_SAMPLE: &str = include_str!("samples/old-push.json");
+const FIXED_NOW_MS: u64 = 1_800_000_000_000;
 
 struct World {
     net: Arc<FakeNet>,
@@ -42,6 +43,7 @@ impl World {
     fn fake(&self) -> Fake<Push> {
         Fake::<Push>::new()
             .manifest(CARGO)
+            .at(FIXED_NOW_MS)
             .serve::<NetV1>(self.net.clone())
             .serve::<SecretsV1>(self.secrets.clone())
             .serve::<PowerV1>(self.power.clone())
@@ -71,8 +73,9 @@ fn session(id: &str, status: Status, unseen: bool) -> Session {
         title: format!("task {id}"),
         folder: "/work/demo".into(),
         status,
+        listed: true,
         unseen,
-        updated_ms: 1_800_000_000_000,
+        updated_ms: FIXED_NOW_MS,
         turn_ms: 1,
         ..Session::default()
     }
@@ -84,6 +87,21 @@ fn settings_surface() -> Surface {
 
 fn onboarding_surface() -> Surface {
     Surface::new(Point::Onboarding, ONBOARDING_STEP)
+}
+
+fn banner_surface() -> Surface {
+    Surface::new(Point::Banner, TEST_BANNER)
+}
+
+fn pushed_titles(net: &FakeNet) -> Vec<String> {
+    net.asked()
+        .into_iter()
+        .map(|req| {
+            let Part::Text { text } = &req.body[0] else { panic!("expected text") };
+            let parsed: Value = serde_json::from_str(text).unwrap();
+            parsed["title"].as_str().unwrap().to_owned()
+        })
+        .collect()
 }
 
 fn render_with_frame(plugin_locale: &str, enabled: bool, frame: Frame, surface: Surface) -> Node {
@@ -121,37 +139,155 @@ fn render_with_frame(plugin_locale: &str, enabled: bool, frame: Frame, surface: 
 }
 
 #[test]
-fn texts_match_and_settings_and_onboarding_render_in_zh_en_and_narrow_frames() {
-    assert_texts(Push::TEXT);
+fn manifest_show_if_hides_subordinate_settings_when_disabled_and_by_channel() {
+    let parsed: Value = toml_settings_from_cargo();
+    let settings: Vec<Setting> = serde_json::from_value(parsed).unwrap();
 
-    for (locale, off_title, key_label) in [
-        ("zh-CN", "手机推送尚未开启", "尚未设置设备 Key"),
-        ("en", "Phone push is off", "No device key saved yet"),
+    let when_off = |s: &Setting| s.default.clone();
+    assert!(is_wanted(&settings, "enabled", &when_off));
+    for sub in [
+        "channel",
+        "server",
+        "awayMinutes",
+        "eventWaiting",
+        "eventCompleted",
+        "eventFailed",
+        "eventQuotaLow",
+        "eventQuotaReset",
+        "eventOfficialReset",
+        "titleOnly",
+        "mutedHosts",
     ] {
-        let w = World::new();
-        let mut off = w.fake().locale(locale).start();
-        let page = settings_surface();
-        let off_texts = off.texts(&page);
-        assert!(off_texts.iter().any(|t| t == off_title), "{off_texts:?}");
-
-        let mut on = w.fake().locale(locale).setting("enabled", true).start();
-        let on_tree = serde_json::to_string(&on.render(&page)).unwrap();
-        assert!(on_tree.contains(key_label), "{on_tree}");
-
-        let onboard = onboarding_surface();
-        let onboard_tree = serde_json::to_string(&on.render(&onboard)).unwrap();
-        assert!(onboard_tree.contains(key_label), "{onboard_tree}");
+        assert!(!is_wanted(&settings, sub, &when_off), "{sub} must be hidden when enabled=false");
     }
 
+    let when_bark = |s: &Setting| match s.key.as_str() {
+        "enabled" => json!(true),
+        "channel" => json!("bark"),
+        _ => s.default.clone(),
+    };
+    assert!(is_wanted(&settings, "server", &when_bark));
+    assert!(!is_wanted(&settings, "titleOnly", &when_bark));
+
+    let when_chat = |s: &Setting| match s.key.as_str() {
+        "enabled" => json!(true),
+        "channel" => json!("ccConnect"),
+        _ => s.default.clone(),
+    };
+    assert!(!is_wanted(&settings, "server", &when_chat));
+    assert!(is_wanted(&settings, "titleOnly", &when_chat));
+}
+
+fn toml_settings_from_cargo() -> Value {
     let w = World::new();
-    w.secrets.put("test-plugin", SECRET_NAME, "macKey123");
-    let mut mac = w.fake().locale("zh-CN").system("macos").setting("enabled", true).start();
-    let mac_tree = serde_json::to_string(&mac.render(&settings_surface())).unwrap();
-    assert!(mac_tree.contains("已保存在钥匙串里"), "{mac_tree}");
+    let fake = w.fake().start();
+    drop(fake);
+    let mut rows = Vec::new();
+    let section = CARGO.split("settings = [").nth(1).unwrap();
+    for line in section.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("{ key = ") {
+            let key = trimmed.split("key = \"").nth(1).unwrap().split('"').next().unwrap();
+            let kind = trimmed.split("kind = \"").nth(1).unwrap().split('"').next().unwrap();
+            let default = if trimmed.contains("default = false") {
+                json!(false)
+            } else if trimmed.contains("default = true") {
+                json!(true)
+            } else if trimmed.contains("default = \"bark\"") {
+                json!("bark")
+            } else if trimmed.contains("default = \"\"") {
+                json!("")
+            } else if trimmed.contains("default = 5") {
+                json!(5)
+            } else {
+                json!([])
+            };
+            let mut item = json!({
+                "key": key,
+                "kind": kind,
+                "title": { "zh": key, "en": key },
+                "default": default,
+            });
+            if let Some(after_show) = trimmed.split("show_if = { ").nth(1) {
+                let inner = after_show.split(" }").next().unwrap();
+                let dep = inner.split("key = \"").nth(1).unwrap().split('"').next().unwrap();
+                let is_part = inner.split("is = ").nth(1).unwrap();
+                let is_val = if is_part == "true" {
+                    json!(true)
+                } else {
+                    json!(is_part.trim_matches('"'))
+                };
+                item["show_if"] = json!({ "key": dep, "is": is_val });
+            }
+            rows.push(item);
+        }
+    }
+    Value::Array(rows)
+}
+
+#[test]
+fn every_surface_and_state_passes_shared_audit_in_zh_and_en() {
+    assert_texts(Push::TEXT);
+
+    for locale in LOCALES {
+        let w = World::new();
+        let mut off = w.fake().locale(locale).start();
+        off.audit(&settings_surface());
+        off.audit(&onboarding_surface());
+
+        let w = World::new();
+        let mut bark_empty = w.fake().locale(locale).setting("enabled", true).start();
+        bark_empty.audit(&settings_surface());
+        bark_empty.audit(&onboarding_surface());
+
+        bark_empty.fill(&settings_surface(), "key", json!("bad key"));
+        bark_empty.audit(&settings_surface());
+        bark_empty.audit(&onboarding_surface());
+
+        bark_empty.fill(&settings_surface(), "key", json!("https://api.day.app/validKey_1/test"));
+        bark_empty.audit(&settings_surface());
+        bark_empty.audit(&onboarding_surface());
+
+        w.net.answer(ok_reply());
+        bark_empty.command("test");
+        bark_empty.audit(&settings_surface());
+        bark_empty.audit(&banner_surface());
+
+        bark_empty.emit(AgentsV1::sessions(), &Vec::<Session>::new());
+        bark_empty.emit(AgentsV1::sessions(), &vec![session("q1", Status::Waiting, true)]);
+        bark_empty.change_settings(BTreeMap::from([("mutedHosts".into(), json!(["lab-box"]))]));
+        bark_empty.audit(&settings_surface());
+
+        let w = World::new();
+        w.secrets.put("test-plugin", SECRET_NAME, "macKey123");
+        let mut mac = w
+            .fake()
+            .locale(locale)
+            .system("macos")
+            .setting("enabled", true)
+            .setting("server", "ftp://bad")
+            .start();
+        mac.audit(&settings_surface());
+        mac.audit(&onboarding_surface());
+
+        let w = World::new();
+        w.legacy.put(LEGACY_KEY, OLD_SAMPLE);
+        let mut chat = w
+            .fake()
+            .locale(locale)
+            .setting("enabled", true)
+            .setting("channel", "ccConnect")
+            .setting("titleOnly", true)
+            .start();
+        chat.audit(&settings_surface());
+        chat.command("test");
+        chat.audit(&settings_surface());
+        chat.audit(&banner_surface());
+    }
 
     let narrow = Frame { width: 280, height: 320, dark: true };
     let wide = Frame { width: 640, height: 420, dark: false };
-    for locale in ["zh-CN", "en"] {
+    for locale in LOCALES {
         for frame in [narrow, wide] {
             let s_off = render_with_frame(locale, false, frame, settings_surface());
             let s_on = render_with_frame(locale, true, frame, settings_surface());
@@ -166,7 +302,7 @@ fn texts_match_and_settings_and_onboarding_render_in_zh_en_and_narrow_frames() {
 }
 
 #[test]
-fn key_save_clear_validation_and_command_banner_work() {
+fn key_save_clear_validation_command_banner_and_stale_status_cleanup_work() {
     let w = World::new();
     let mut fake = w.fake().setting("enabled", true).start();
     let page = settings_surface();
@@ -184,6 +320,18 @@ fn key_save_clear_validation_and_command_banner_work() {
     fake.command("test");
     assert_eq!(fake.banner(TEST_BANNER).unwrap().title, "已发送，看看手机。");
 
+    fake.change_settings(BTreeMap::from([("channel".into(), json!("ccConnect"))]));
+    fake.command("test");
+    assert_eq!(fake.plugin().status, Some(StatusNote::ChatUnavailable));
+    fake.change_settings(BTreeMap::from([("channel".into(), json!("bark"))]));
+    assert_eq!(fake.plugin().status, None);
+
+    fake.change_settings(BTreeMap::from([("server".into(), json!("ftp://bad"))]));
+    fake.command("test");
+    assert_eq!(fake.plugin().status, Some(StatusNote::Error(BarkError::Scheme)));
+    fake.change_settings(BTreeMap::from([("server".into(), json!(""))]));
+    assert_eq!(fake.plugin().status, None);
+
     fake.fill(&page, "clear", Value::Null);
     assert_eq!(fake.plugin().status, Some(StatusNote::KeyCleared));
     assert!(!fake.plugin().has_bark_key);
@@ -194,28 +342,7 @@ fn key_save_clear_validation_and_command_banner_work() {
 }
 
 #[test]
-fn invalid_server_and_chat_unavailable_show_clear_states() {
-    let w = World::new();
-    let mut bad_server = w.fake().setting("enabled", true).setting("server", "ftp://bad").start();
-    let tree = serde_json::to_string(&bad_server.render(&settings_surface())).unwrap();
-    assert!(tree.contains("Bark 服务器地址要以 https:// 或 http:// 开头。"), "{tree}");
-
-    let mut chat = w
-        .fake()
-        .setting("enabled", true)
-        .setting("channel", "ccConnect")
-        .setting("titleOnly", true)
-        .start();
-    let chat_tree = serde_json::to_string(&chat.render(&settings_surface())).unwrap();
-    assert!(chat_tree.contains("push.channel/v1"), "{chat_tree}");
-    assert!(chat_tree.contains("只推标题"), "{chat_tree}");
-    chat.command("test");
-    assert_eq!(chat.plugin().status, Some(StatusNote::ChatUnavailable));
-    assert_eq!(chat.banner(TEST_BANNER).unwrap().title, "cc-connect 聊天通道尚未就绪。");
-}
-
-#[test]
-fn queue_waits_for_lock_drops_seen_or_moved_and_sends_newest_three_once() {
+fn queue_waits_for_lock_drops_seen_unlisted_or_moved_and_sends_newest_three_in_descending_snapshots() {
     let w = World::new();
     w.secrets.put("test-plugin", SECRET_NAME, "k123");
     let mut fake = w.fake().setting("enabled", true).setting("awayMinutes", 5).start();
@@ -226,30 +353,53 @@ fn queue_waits_for_lock_drops_seen_or_moved_and_sends_newest_three_once() {
     assert!(w.net.asked().is_empty());
 
     let mut working = session("s1", Status::Working, true);
-    fake.emit(AgentsV1::sessions(), &vec![baseline[0].clone(), working.clone()]);
+    let mut hidden = session("hidden", Status::Waiting, true);
+    hidden.listed = false;
+    fake.emit(AgentsV1::sessions(), &vec![hidden.clone(), working.clone(), baseline[0].clone()]);
     assert_eq!(fake.plugin().queued_count(), 0);
 
     working.status = Status::Waiting;
+    working.updated_ms = FIXED_NOW_MS + 10;
     let mut s2 = session("s2", Status::Done, true);
+    s2.updated_ms = FIXED_NOW_MS + 20;
+    let mut archived = session("arch", Status::Done, true);
+    archived.updated_ms = FIXED_NOW_MS + 25;
     let mut s3 = session("s3", Status::Failed, true);
     s3.title = "token=secret_abc fix".into();
-    let s4 = session("s4", Status::Done, true);
-    let s5 = session("s5", Status::Waiting, true);
+    s3.updated_ms = FIXED_NOW_MS + 30;
+    let mut s4 = session("s4", Status::Done, true);
+    s4.updated_ms = FIXED_NOW_MS + 40;
+    let mut s5 = session("s5", Status::Waiting, true);
+    s5.updated_ms = FIXED_NOW_MS + 50;
+    let mut s0 = session("s0", Status::Done, true);
+    s0.updated_ms = FIXED_NOW_MS + 5;
+
     fake.emit(
         AgentsV1::sessions(),
-        &vec![baseline[0].clone(), working.clone(), s2.clone(), s3.clone(), s4.clone(), s5.clone()],
+        &vec![
+            s5.clone(),
+            s4.clone(),
+            s3.clone(),
+            archived.clone(),
+            s2.clone(),
+            working.clone(),
+            s0.clone(),
+            hidden,
+            baseline[0].clone(),
+        ],
     );
-    assert_eq!(fake.plugin().queued_count(), 5);
+    assert_eq!(fake.plugin().queued_count(), 7);
     assert!(w.net.asked().is_empty());
     assert!(w.timer.set_ids().contains(&"flush".to_owned()));
 
     working.status = Status::Working;
     s2.unseen = false;
+    archived.listed = false;
     fake.emit(
         AgentsV1::sessions(),
-        &vec![baseline[0].clone(), working, s2, s3.clone(), s4.clone(), s5.clone()],
+        &vec![s5, s4, s3, archived, s2, working, s0, baseline[0].clone()],
     );
-    assert_eq!(fake.plugin().queued_count(), 3);
+    assert_eq!(fake.plugin().queued_count(), 4);
 
     for _ in 0..3 {
         w.net.answer(ok_reply());
@@ -261,15 +411,83 @@ fn queue_waits_for_lock_drops_seen_or_moved_and_sends_newest_three_once() {
     assert_eq!(asked.len(), 3);
     assert_eq!(fake.plugin().queued_count(), 0);
     assert!(!w.timer.set_ids().contains(&"flush".to_owned()));
+    assert_eq!(pushed_titles(&w.net), ["token=[REDACTED] fix", "task s4", "task s5"]);
 
     let Part::Text { text } = &asked[0].body[0] else { panic!("expected text") };
     let payload: Value = serde_json::from_str(text).unwrap();
-    assert_eq!(payload["title"], "token=[REDACTED] fix");
     assert_eq!(payload["body"], "Claude Code 出错了");
     assert!(!text.contains("secret_abc"));
 
     fake.emit(PowerV1::lock(), &());
     assert_eq!(w.net.asked().len(), 3);
+}
+
+#[test]
+fn startup_empty_snapshot_ignores_older_sessions_and_fast_failed_to_done_turn_pushes() {
+    let w = World::new();
+    w.secrets.put("test-plugin", SECRET_NAME, "k123");
+    let mut fake = w.fake().setting("enabled", true).setting("awayMinutes", 0).start();
+
+    fake.emit(AgentsV1::sessions(), &Vec::<Session>::new());
+    let mut pre_existing_wait = session("pre-w", Status::Waiting, true);
+    pre_existing_wait.updated_ms = FIXED_NOW_MS - 5_000;
+    let mut pre_existing_fail = session("pre-f", Status::Failed, true);
+    pre_existing_fail.updated_ms = FIXED_NOW_MS - 2_000;
+    fake.emit(AgentsV1::sessions(), &vec![pre_existing_fail.clone(), pre_existing_wait]);
+    assert!(w.net.asked().is_empty(), "sessions from before startup must not push after empty []");
+
+    fake.pass(60_000);
+    let mut stale_unhidden = session("stale-done", Status::Done, true);
+    stale_unhidden.updated_ms = FIXED_NOW_MS + 10_000;
+    fake.emit(AgentsV1::sessions(), &vec![stale_unhidden, pre_existing_fail.clone()]);
+    assert!(w.net.asked().is_empty(), "50s-old first-seen Done session must not push");
+
+    w.net.answer(ok_reply());
+    let mut retried_done = pre_existing_fail;
+    retried_done.status = Status::Done;
+    retried_done.turn_ms = 2;
+    retried_done.updated_ms = FIXED_NOW_MS + 60_000;
+    fake.emit(AgentsV1::sessions(), &vec![retried_done]);
+    assert_eq!(pushed_titles(&w.net), ["task pre-f"]);
+}
+
+#[test]
+fn lock_event_during_inflight_is_locked_triggers_immediate_recheck() {
+    let net = Arc::new(FakeNet::default());
+    let secrets = Arc::new(FakeSecrets::default());
+    secrets.put("test-plugin", SECRET_NAME, "k123");
+    let mut fake = Fake::<Push>::new()
+        .manifest(CARGO)
+        .at(FIXED_NOW_MS)
+        .setting("enabled", true)
+        .setting("awayMinutes", 5)
+        .serve::<NetV1>(net.clone())
+        .serve::<SecretsV1>(secrets)
+        .serve::<TimerV1>(Arc::new(FakeTimer::default()))
+        .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
+        .start();
+
+    fake.emit(AgentsV1::sessions(), &Vec::<Session>::new());
+    fake.emit(AgentsV1::sessions(), &vec![session("race1", Status::Waiting, true)]);
+    let first_call = fake
+        .calls()
+        .iter()
+        .find(|c| c.service == "power/v1" && c.method == "is_locked")
+        .expect("first is_locked call")
+        .id;
+
+    fake.emit(PowerV1::lock(), &());
+    fake.reply(first_call, &Locked { locked: false });
+
+    let second_call = fake
+        .calls()
+        .iter()
+        .find(|c| c.service == "power/v1" && c.method == "is_locked")
+        .expect("recheck is_locked call after lock event during in-flight query")
+        .id;
+    net.answer(ok_reply());
+    fake.reply(second_call, &Locked { locked: true });
+    assert_eq!(pushed_titles(&net), ["task race1"]);
 }
 
 #[test]
@@ -361,7 +579,7 @@ fn legacy_import_carries_settings_routes_and_secret_and_retries_when_incomplete(
 }
 
 #[test]
-fn large_session_batch_and_large_legacy_payload_stay_bounded() {
+fn five_thousand_sessions_and_multi_mb_legacy_payload_stay_bounded_and_request_afresh() {
     let w = World::new();
     let mut big_hosts = serde_json::Map::new();
     for h in 0..80 {
@@ -382,15 +600,17 @@ fn large_session_batch_and_large_legacy_payload_stay_bounded() {
 
     let mut fake = w.fake().setting("enabled", true).setting("awayMinutes", 5).start();
     assert!(fake.plugin().imported);
+    assert!(fake.wants_afresh(), "large paced legacy import should request start_afresh");
     assert_eq!(fake.plugin().cc_connect.len(), 20);
     assert!(fake.plugin().cc_connect.values().all(|h| h.chats.len() == 20));
     assert!(!w.timer.waits().is_empty(), "large legacy JSON should pace via timer.wait");
 
     fake.emit(AgentsV1::sessions(), &Vec::<Session>::new());
-    let many: Vec<Session> = (0..600)
+    let many: Vec<Session> = (0..5_000)
+        .rev()
         .map(|i| {
             let mut s = session(&format!("s{i}"), Status::Done, true);
-            s.updated_ms = 1_800_000_000_000 + i as u64;
+            s.updated_ms = FIXED_NOW_MS + i as u64;
             s
         })
         .collect();
@@ -402,16 +622,14 @@ fn large_session_batch_and_large_legacy_payload_stay_bounded() {
     }
     w.power.set_locked(true);
     fake.emit(PowerV1::lock(), &());
-    let asked = w.net.asked();
-    assert_eq!(asked.len(), 3);
-    let titles: Vec<String> = asked
-        .iter()
-        .map(|req| {
-            let Part::Text { text } = &req.body[0] else { panic!("expected text") };
-            let parsed: Value = serde_json::from_str(text).unwrap();
-            parsed["title"].as_str().unwrap().to_owned()
-        })
-        .collect();
-    assert_eq!(titles, ["task s597", "task s598", "task s599"]);
+    assert_eq!(pushed_titles(&w.net), ["task s4997", "task s4998", "task s4999"]);
     assert_eq!(fake.plugin().queued_count(), 0);
+
+    let w_bloated = World::new();
+    let bloated_3_5_mb = format!("{{\"enabled\":true,\"pad\":\"{}\"}}", "x".repeat(3_500_000));
+    w_bloated.legacy.put(LEGACY_KEY, &bloated_3_5_mb);
+    let bloated_fake = w_bloated.fake().start();
+    assert!(bloated_fake.plugin().imported);
+    assert!(bloated_fake.wants_afresh());
+    assert!(bloated_fake.plugin().cc_connect.is_empty());
 }

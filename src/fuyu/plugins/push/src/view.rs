@@ -59,7 +59,17 @@ fn settings_page(plugin: &Push, config: &PushConfig, env: &Env, narrow: bool) ->
 
 fn onboarding(plugin: &Push, config: &PushConfig, env: &Env, narrow: bool) -> Node {
     let hint = env.t(if narrow { "onboarding.narrowHint" } else { "onboarding.hint" });
-    let mut rows = key_fields(plugin, env, narrow);
+    let (switch_text, switch_tone) = if config.enabled {
+        (env.t("onboarding.switchOn").to_owned(), Tone::Good)
+    } else {
+        (env.t("onboarding.switchOff").to_owned(), Tone::Dim)
+    };
+    let mut rows = vec![Field::new(
+        "switch",
+        env.t("onboarding.switchLabel"),
+        Control::Status { text: switch_text, tone: switch_tone },
+    )];
+    rows.extend(key_fields(plugin, env, narrow));
     rows.push(test_field(plugin, config, env, true));
     if let Some(note) = &plugin.status {
         let (msg, tone) = note_text(note, env);

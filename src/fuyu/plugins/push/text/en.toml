@@ -55,6 +55,9 @@ title = "Push to phone"
 hint = "While you are away, push agent waiting, completed or failed notices to your phone via Bark."
 narrowHint = "Push AI alerts to your phone via Bark while away."
 note = "Only the session title and status are sent; your device key stays in the system credential store."
+switchLabel = "Push switch"
+switchOn = "Enabled"
+switchOff = "Off · turn on \"Push to your phone\" in plugin settings when ready"
 
 [event]
 waiting = "{agent} is waiting for your approval or answer"

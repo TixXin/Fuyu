@@ -55,6 +55,9 @@ title = "推送到手机"
 hint = "离开电脑后，AI 会话等你、完成或出错时经 Bark 推到手机。"
 narrowHint = "离开电脑时把 AI 提醒经 Bark 推到手机。"
 note = "只发送会话名与状态，设备 Key 仅保存在本机系统凭据中。"
+switchLabel = "推送开关"
+switchOn = "已开启"
+switchOff = "尚未开启 · 完成引导后请在插件设置中打开「推送到手机」"
 
 [event]
 waiting = "{agent} 在等你确认或回答"

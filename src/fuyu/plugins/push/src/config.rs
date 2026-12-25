@@ -12,6 +12,7 @@ pub const MAX_HOST_LEN: usize = 128;
 pub const MAX_PROJECT_CHARS: usize = 200;
 pub const MAX_CHAT_KEY_LEN: usize = 256;
 pub const MAX_AGENT_CHARS: usize = 64;
+pub const MAX_LEGACY_BYTES: usize = 512 * 1024;
 const VALID_AWAY_MINUTES: [u32; 4] = [0, 2, 5, 10];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,7 +145,9 @@ impl PushConfig {
     }
 
     pub fn from_legacy_raw(raw: Option<&str>) -> Self {
-        let Some(text) = raw else { return Self::default() };
+        let Some(text) = raw.filter(|s| s.len() <= MAX_LEGACY_BYTES) else {
+            return Self::default();
+        };
         let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(text) else {
             return Self::default();
         };

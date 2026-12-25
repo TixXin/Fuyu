@@ -4,20 +4,18 @@ pub mod format;
 pub mod old;
 pub mod queue;
 pub mod redact;
+mod services;
 mod view;
 
 use std::collections::BTreeMap;
 
 use fuyu_contracts_agents::Session;
-use fuyu_contracts_agents::agents::AgentsV1;
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::{Banner, IconSource};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts};
-use fuyu_system_base::timer::{Cancel, Due, Every, TimerV1};
-use fuyu_system_legacy::LegacyV1;
-use fuyu_system_machine::power::{Locked, PowerV1};
+use fuyu_system_base::timer::{Cancel, Due, Every};
+use fuyu_system_machine::power::Locked;
 use fuyu_system_machine::secrets::SecretsV1;
-use fuyu_system_net::net::NetV1;
 use serde::{Deserialize, Serialize};
 
 use crate::bark::{BarkError, PUSH_GROUP};
@@ -25,6 +23,7 @@ use crate::config::{Channel, HostChats, PushConfig, is_away_lock_only};
 use crate::format::bark_message;
 use crate::old::Imported;
 use crate::queue::{PushQueue, QueuedPush, Tracker, cap_sessions};
+use crate::services::{AgentsV1, LegacyV1, NetV1, PowerV1, TimerV1};
 
 pub const SETTINGS_PAGE: &str = "push";
 pub const ONBOARDING_STEP: &str = "setup";
@@ -64,14 +63,18 @@ pub struct Push {
     #[serde(skip)]
     checking_lock: bool,
     #[serde(skip)]
+    recheck_lock: bool,
+    #[serde(skip)]
     flush_timer_on: bool,
+    #[serde(skip)]
+    key_seq: u64,
 }
 
 #[derive(Serialize, Deserialize)]
 pub enum Act {
     Form,
     #[serde(skip)]
-    KeyChecked(Result<bool, BarkError>),
+    KeyChecked(u64, Result<bool, BarkError>),
     #[serde(skip)]
     KeySaved(Result<(), BarkError>),
     #[serde(skip)]
@@ -107,9 +110,11 @@ impl Push {
         self.queue.len()
     }
 
-    fn refresh_key(&self, cx: &mut Cx<Act>) {
+    fn refresh_key(&mut self, cx: &mut Cx<Act>) {
+        self.key_seq = self.key_seq.wrapping_add(1);
+        let seq = self.key_seq;
         let secrets = cx.service::<SecretsV1>();
-        cx.run(bark::has_key(secrets), Act::KeyChecked);
+        cx.run(bark::has_key(secrets), move |res| Act::KeyChecked(seq, res));
     }
 
     fn sync_flush_timer(&mut self, enabled: bool, cx: &mut Cx<Act>) {
@@ -132,11 +137,13 @@ impl Push {
         let config = self.config(cx);
         if !config.enabled {
             self.queue.clear();
+            self.recheck_lock = false;
             self.sync_flush_timer(false, cx);
             return;
         }
         self.queue.prune(&self.latest_sessions);
         if self.queue.is_empty() {
+            self.recheck_lock = false;
             self.sync_flush_timer(false, cx);
             return;
         }
@@ -148,9 +155,11 @@ impl Push {
         }
         self.sync_flush_timer(true, cx);
         if self.checking_lock {
+            self.recheck_lock = true;
             return;
         }
         self.checking_lock = true;
+        self.recheck_lock = false;
         let power = cx.service::<PowerV1>();
         cx.run(async move { power.is_locked(Caller::default(), ()).await }, Act::LockChecked);
     }
@@ -181,7 +190,7 @@ impl Push {
     fn handle_sessions(&mut self, raw: Vec<Session>, cx: &mut Cx<Act>) {
         let sessions = cap_sessions(raw);
         let config = self.config(cx);
-        let alerts = self.tracker.observe(&sessions, &config);
+        let alerts = self.tracker.observe_at(&sessions, &config, cx.now_ms());
         self.latest_sessions = sessions;
         if !config.enabled {
             self.queue.clear();
@@ -227,6 +236,17 @@ impl Push {
         cx.banner(TEST_BANNER, &banner);
     }
 
+    fn clear_stale_status(&mut self, config: &PushConfig) {
+        let stale = match &self.status {
+            Some(StatusNote::ChatUnavailable) => config.channel != Channel::CcConnect,
+            Some(StatusNote::Error(BarkError::Server | BarkError::Scheme)) => bark::push_url(&config.server).is_ok(),
+            _ => false,
+        };
+        if stale {
+            self.status = None;
+        }
+    }
+
     fn handle_form(&mut self, cx: &mut Cx<Act>) {
         let Some(row) = cx.row().map(str::to_owned) else { return };
         let on_onboarding = cx.surface().is_some_and(|s| s.point == fuyu_plugin::Point::Onboarding);
@@ -237,6 +257,7 @@ impl Push {
                 }
                 let raw: String = cx.value().unwrap_or_default();
                 if raw.trim().is_empty() {
+                    self.key_seq = self.key_seq.wrapping_add(1);
                     self.busy = true;
                     self.status = None;
                     cx.run(bark::delete_key(cx.service::<SecretsV1>()), Act::KeyDeleted);
@@ -246,6 +267,7 @@ impl Push {
                     self.status = Some(StatusNote::Error(error));
                     return;
                 }
+                self.key_seq = self.key_seq.wrapping_add(1);
                 self.busy = true;
                 self.status = None;
                 cx.run(bark::save_key(cx.service::<SecretsV1>(), raw), Act::KeySaved);
@@ -254,6 +276,7 @@ impl Push {
                 if self.busy {
                     return;
                 }
+                self.key_seq = self.key_seq.wrapping_add(1);
                 self.busy = true;
                 self.status = None;
                 cx.run(bark::delete_key(cx.service::<SecretsV1>()), Act::KeyDeleted);
@@ -274,6 +297,7 @@ impl Plugin for Push {
     }
 
     fn start(&mut self, cx: &mut Cx<Act>) {
+        self.tracker.set_started_ms(cx.now_ms());
         cx.watch(AgentsV1::sessions(), (), Act::Sessions);
         cx.watch(PowerV1::lock(), (), |()| Act::Locked);
         cx.watch(PowerV1::unlock(), (), |()| Act::Unlocked);
@@ -293,6 +317,8 @@ impl Plugin for Push {
     }
 
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {
+        let config = self.config(cx);
+        self.clear_stale_status(&config);
         self.check_flush(cx);
     }
 
@@ -305,13 +331,14 @@ impl Plugin for Push {
     fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
         match act {
             Act::Form => self.handle_form(cx),
-            Act::KeyChecked(Ok(saved)) => {
-                self.has_bark_key = saved;
-            }
-            Act::KeyChecked(Err(error)) => {
-                self.has_bark_key = false;
-                self.status = Some(StatusNote::Error(error));
-            }
+            Act::KeyChecked(seq, res) if seq == self.key_seq => match res {
+                Ok(saved) => self.has_bark_key = saved,
+                Err(error) => {
+                    self.has_bark_key = false;
+                    self.status = Some(StatusNote::Error(error));
+                }
+            },
+            Act::KeyChecked(_, _) => {}
             Act::KeySaved(res) => {
                 self.busy = false;
                 match res {
@@ -361,6 +388,7 @@ impl Plugin for Push {
             Act::Unlocked => {}
             Act::LockChecked(res) => {
                 self.checking_lock = false;
+                let recheck = std::mem::take(&mut self.recheck_lock);
                 let config = self.config(cx);
                 if !config.enabled {
                     self.queue.clear();
@@ -372,6 +400,9 @@ impl Plugin for Push {
                 let due = self.queue.take_due(&self.latest_sessions, away);
                 self.dispatch_batch(due, &config, cx);
                 self.sync_flush_timer(true, cx);
+                if recheck && !self.queue.is_empty() {
+                    self.check_flush(cx);
+                }
             }
             Act::Due(due) if due.id == FLUSH_TIMER => self.check_flush(cx),
             Act::Due(_) => {}
@@ -380,6 +411,9 @@ impl Plugin for Push {
                     self.cc_connect = imported.cc_connect;
                 }
                 self.imported = true;
+                if imported.paced {
+                    cx.start_afresh(true);
+                }
             }
             Act::OldImported(Ok(None)) => {}
             Act::OldImported(Err(failure)) => {

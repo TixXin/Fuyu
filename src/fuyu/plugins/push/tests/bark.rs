@@ -47,6 +47,7 @@ fn reply(status: u16, body: &str) -> Vec<Chunk> {
 fn build_fake(net: Arc<FakeNet>, secrets: Arc<FakeSecrets>, server: &str) -> Fake<Push> {
     Fake::<Push>::new()
         .manifest(CARGO)
+        .at(1_800_000_000_000)
         .setting("enabled", true)
         .setting("server", server)
         .serve::<NetV1>(net)
@@ -64,6 +65,10 @@ fn push_url_defaults_and_validates_self_hosted_servers() {
     assert_eq!(push_url("http://192.168.1.5:8080/ ").unwrap(), "http://192.168.1.5:8080/push");
     assert_eq!(push_url("HTTPS://bark.example.com/sub/").unwrap(), "https://bark.example.com/sub/push");
     assert_eq!(push_url("http://[::1]:8080/").unwrap(), "http://[::1]:8080/push");
+    assert_eq!(
+        push_url("https://user:pass@bark.example.com:8443/sub/").unwrap(),
+        "https://user:pass@bark.example.com:8443/sub/push"
+    );
     assert_eq!(push_url("ftp://x").unwrap_err(), BarkError::Scheme);
     assert_eq!(push_url("ftp://x").unwrap_err().code(), "bark.scheme");
     assert_eq!(push_url("not a url").unwrap_err(), BarkError::Server);
@@ -72,6 +77,9 @@ fn push_url_defaults_and_validates_self_hosted_servers() {
     assert_eq!(push_url("https://bad host/a").unwrap_err(), BarkError::Server);
     assert_eq!(push_url("https://api.day.app:99999").unwrap_err(), BarkError::Server);
     assert_eq!(push_url("https://api.day.app?foo=1").unwrap_err(), BarkError::Server);
+    assert_eq!(push_url("https://@api.day.app").unwrap_err(), BarkError::Server);
+    assert_eq!(push_url("https://a@b@api.day.app").unwrap_err(), BarkError::Server);
+    assert_eq!(push_url(r"https://api.day.app\sub").unwrap_err(), BarkError::Server);
 }
 
 #[test]
@@ -157,8 +165,13 @@ fn send_with_plugin_caller_uses_fake_net_and_classifies_bark_errors() {
     let tree = serde_json::to_string(&fake.render(&page)).unwrap();
     assert!(!tree.contains("SECRET_DEVICE_KEY_999"), "key leaked into UI tree: {tree}");
 
-    let giant = format!("{{\"message\":\"{}\"}}", "x".repeat(60_000));
-    net.answer(reply(502, &giant));
+    let mut multi_mb_chunks = vec![head(502)];
+    let piece = "x".repeat(512 * 1024);
+    for _ in 0..8 {
+        multi_mb_chunks.push(Chunk::Text { text: piece.clone() });
+    }
+    multi_mb_chunks.push(Chunk::End { bytes: 4 * 1024 * 1024 });
+    net.answer(multi_mb_chunks);
     fake.fill(&page, "test", Value::Null);
     assert_eq!(fake.plugin().status, Some(StatusNote::Error(BarkError::Status(502))));
 

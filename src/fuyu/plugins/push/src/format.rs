@@ -35,24 +35,37 @@ pub fn provider_label(agent: &str) -> &str {
     }
 }
 
+pub fn project_of(folder: &str) -> Option<String> {
+    let trimmed = folder.trim().trim_end_matches(['/', '\\']);
+    if trimmed.is_empty() {
+        return None;
+    }
+    let parts: Vec<&str> = trimmed.split(['/', '\\']).collect();
+    let from_end = |back: usize| parts.len().checked_sub(back).map(|at| parts[at]).unwrap_or_default();
+    let last = from_end(1).trim();
+    if last.is_empty() {
+        return None;
+    }
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    if let Some(project) = from_end(2).strip_suffix("-lanes").filter(|project| !project.is_empty() && digits(last)) {
+        return Some(project.to_owned());
+    }
+    if let Some((project, _)) = last.rsplit_once("-lane-").filter(|(project, lane)| !project.is_empty() && digits(lane)) {
+        return Some(project.to_owned());
+    }
+    if from_end(2) == "worktrees" && from_end(3) == ".claude" && !from_end(4).trim().is_empty() {
+        return Some(from_end(4).trim().to_owned());
+    }
+    Some(last.to_owned())
+}
+
 pub fn session_title(session: &Session) -> String {
     let title = session.title.trim();
     if !title.is_empty() {
         return title.to_owned();
     }
-    let prompt = session.last_prompt.trim();
-    if !prompt.is_empty() {
-        return prompt.to_owned();
-    }
-    let folder = session
-        .folder
-        .trim_end_matches(['/', '\\'])
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or_default()
-        .trim();
-    if !folder.is_empty() {
-        return folder.to_owned();
+    if let Some(project) = project_of(&session.folder) {
+        return project;
     }
     provider_label(&session.agent).to_owned()
 }

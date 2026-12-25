@@ -1,14 +1,37 @@
 const REDACTED: &str = "[REDACTED]";
 const REDACTED_EMAIL: &str = "[REDACTED_EMAIL]";
 const MAX_INPUT_BYTES: usize = 16 * 1024;
+const LOOKAHEAD_BYTES: usize = 512;
 
 pub fn redact_sensitive(raw: &str) -> String {
-    let input = clip_bytes(raw, MAX_INPUT_BYTES);
+    let truncated = raw.len() > MAX_INPUT_BYTES;
+    let input = clip_bytes(raw, MAX_INPUT_BYTES + LOOKAHEAD_BYTES);
     let s1 = mask_url_userinfo(input);
     let s2 = mask_auth_headers(&s1);
     let s3 = mask_kv_pairs(&s2);
     let s4 = mask_prefixed_tokens(&s3);
-    mask_emails(&s4)
+    let out = mask_emails(&s4);
+    if truncated && out.len() > MAX_INPUT_BYTES {
+        clip_preserving_tags(&out, MAX_INPUT_BYTES).to_owned()
+    } else {
+        out
+    }
+}
+
+fn clip_preserving_tags(text: &str, max: usize) -> &str {
+    let mut end = clip_bytes(text, max).len();
+    for tag in [REDACTED_EMAIL, REDACTED] {
+        let from = end.saturating_sub(tag.len() - 1);
+        if let Some(rel) = text[from..].find(tag) {
+            let tag_start = from + rel;
+            let tag_end = tag_start + tag.len();
+            if tag_start < end && end < tag_end {
+                end = tag_end;
+                break;
+            }
+        }
+    }
+    &text[..end]
 }
 
 fn clip_bytes(text: &str, max: usize) -> &str {
@@ -228,7 +251,8 @@ fn mask_kv_pairs(input: &str) -> String {
                         let mut val_end = val_start;
                         while val_end < bytes.len() && bytes[val_end] != quote {
                             if bytes[val_end] == b'\\' && val_end + 1 < bytes.len() {
-                                val_end += 2;
+                                let step = input[val_end + 1..].chars().next().map_or(1, char::len_utf8);
+                                val_end += 1 + step;
                             } else {
                                 val_end += 1;
                             }

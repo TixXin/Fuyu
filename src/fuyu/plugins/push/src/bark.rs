@@ -3,8 +3,10 @@ use std::sync::Arc;
 use fuyu_plugin::api::{Caller, Failure};
 use fuyu_plugin::collect;
 use fuyu_system_machine::secrets::{Get, List, Remove, Secrets, Set};
-use fuyu_system_net::net::{Chunk, Net, Part, ProxyChoice, Receive, Request};
+use fuyu_system_net::net::{Chunk, Part, ProxyChoice, Receive, Request};
 use serde_json::{Value, json};
+
+use crate::services::Net;
 
 pub const DEFAULT_SERVER: &str = "https://api.day.app";
 pub const PUSH_GROUP: &str = "Fuyu";
@@ -76,9 +78,7 @@ pub fn push_url(server: &str) -> Result<String, BarkError> {
         return Err(BarkError::Scheme);
     }
     if rest.is_empty()
-        || rest.bytes().any(|b| b.is_ascii_whitespace() || b.is_ascii_control())
-        || rest.contains('?')
-        || rest.contains('#')
+        || rest.bytes().any(|b| b.is_ascii_whitespace() || b.is_ascii_control() || matches!(b, b'?' | b'#' | b'\\'))
     {
         return Err(BarkError::Server);
     }
@@ -90,8 +90,9 @@ pub fn push_url(server: &str) -> Result<String, BarkError> {
 }
 
 fn valid_authority(authority: &str) -> bool {
-    let host_port = match authority.rsplit_once('@') {
-        Some((_, after)) => after,
+    let host_port = match authority.split_once('@') {
+        Some((userinfo, after)) if !userinfo.is_empty() && !after.contains('@') => after,
+        Some(_) => return false,
         None => authority,
     };
     if host_port.is_empty() {
