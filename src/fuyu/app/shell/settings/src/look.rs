@@ -2,6 +2,7 @@ use app_kit::{
     Lang, Opt,
     form::{Control, Field, Section, Value},
     input::Limits,
+    with_latin_letters,
 };
 use app_shell_core::settings::{
     DIM_OPACITY_RANGE, DIM_SECONDS_RANGE, FONT_SCALE_RANGE, Face, ISLAND_OPACITY_RANGE,
@@ -333,5 +334,5 @@ pub fn store(settings: &mut LookSettings, key: &str, value: &Value) -> bool {
 
 pub fn listed(mut fonts: Vec<String>) -> Vec<String> {
     fonts.retain(|font| !font.starts_with(['@', '.']));
-    fonts
+    with_latin_letters(fonts)
 }

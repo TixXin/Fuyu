@@ -1,4 +1,5 @@
 mod color;
+mod fonts;
 mod motion;
 pub mod openings;
 mod palette;
@@ -12,6 +13,7 @@ use gpui::{App, Hsla, SharedString};
 
 pub(crate) use color::best_on;
 pub use color::{contrast, hex, legible, over};
+pub use fonts::with_latin_letters;
 pub use motion::Motion;
 pub(crate) use motion::ease_out;
 pub use palette::Palette;
