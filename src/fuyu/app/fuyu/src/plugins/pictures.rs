@@ -83,12 +83,12 @@ fn decode(path: &Path, longest: Option<u32>, svg: SvgRenderer) -> Result<Decoded
 }
 
 fn held(blobs: &Blobs, plugin: &str, id: u64, longest: Option<u32>, svg: SvgRenderer) -> Result<Decoded, Trouble> {
-    let bytes = blobs.bytes(plugin, id).map_err(|_| Trouble::Missing)?;
-    if bytes.len() as u64 > MOST_FILE {
+    if blobs.size(plugin, id).map_err(|_| Trouble::Missing)? > MOST_FILE {
         return Err(Trouble::TooBig);
     }
+    let bytes = blobs.copy(plugin, id, MOST_FILE).map_err(|_| Trouble::Missing)?;
     let format = sniffed(&bytes).ok_or(Trouble::Broken)?;
-    unpack(format, bytes.to_vec(), longest, svg)
+    unpack(format, bytes, longest, svg)
 }
 
 fn unpack(format: ImageFormat, bytes: Vec<u8>, longest: Option<u32>, svg: SvgRenderer) -> Result<Decoded, Trouble> {
@@ -250,7 +250,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_blob_is_drawn_only_for_the_plugin_that_holds_it(cx: &mut TestAppContext) {
+    fn a_blob_is_drawn_for_the_plugin_that_holds_it_and_the_one_it_is_lent_to(cx: &mut TestAppContext) {
         let folder = tempfile::tempdir().expect("a folder");
         let blobs = store_in(folder.path());
         let mut png = std::io::Cursor::new(Vec::new());
@@ -259,7 +259,10 @@ mod tests {
         let svg = cx.update(|cx| cx.svg_renderer());
         let own = held(&blobs, "@a/one", id, None, svg.clone()).expect("decoded");
         assert_eq!((own.width, own.height), (3, 2));
-        assert_eq!(held(&blobs, "@b/two", id, None, svg).err(), Some(Trouble::Missing));
+        assert_eq!(held(&blobs, "@b/two", id, None, svg.clone()).err(), Some(Trouble::Missing));
+        blobs.lend("@a/one", id, "@b/two", 60).expect("lent");
+        assert!(held(&blobs, "@b/two", id, None, svg.clone()).is_ok());
+        assert_eq!(held(&blobs, "@c/three", id, None, svg).err(), Some(Trouble::Missing));
     }
 
     #[gpui::test]

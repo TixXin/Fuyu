@@ -88,8 +88,8 @@ pub struct Saved {
 
 /// Lend a blob to another plugin.
 ///
-/// The borrower can [`read`](Blob::read) it, ask its [`size`](Blob::size) and put it in the
-/// body of its own `net/v1` requests. It cannot save, release or lend it, and no other
+/// The borrower can [`read`](Blob::read) it, ask its [`size`](Blob::size), draw it as a picture
+/// and put it in the body of its own `net/v1` requests. It cannot save, release or lend it, and no other
 /// capability takes it from the borrower. The loan ends after `seconds` or when the blob is
 /// released, whichever comes first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
