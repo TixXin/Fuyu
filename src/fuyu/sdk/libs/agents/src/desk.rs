@@ -14,6 +14,7 @@ use std::{
 };
 
 use crate::{
+    borrowed::borrowed,
     card::{Card, Kind, Verdict},
     files::{CHANGED, Found},
     harness::Harness,
@@ -431,7 +432,8 @@ impl<H: Harness> Desk<H> {
         if self.card(&asked.id).is_some() {
             return;
         }
-        let Some(mut card) = Card::read(asked.clone(), H::body) else {
+        let read = Card::read(asked.clone(), H::body).filter(|_| !borrowed(H::AGENT, &asked.body, &asked.ancestors));
+        let Some(mut card) = read else {
             self.respond(asked.id, asked.digest, Reply::HandBack, cx);
             return;
         };
@@ -467,6 +469,9 @@ impl<H: Harness> Desk<H> {
     }
 
     fn told(&mut self, told: Told, cx: &mut Cx<Act>) {
+        if borrowed(H::AGENT, &told.body, &told.ancestors) {
+            return;
+        }
         if let Some(folder) = told.env.get(H::CONFIG_ENV).filter(|folder| !folder.is_empty())
             && *folder != self.config_env
         {

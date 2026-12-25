@@ -29,7 +29,7 @@
 - [x] 设置里选的配置文件夹优先，其次是钩子带回的 `GROK_HOME`
 - [ ] `fuyu relay` 带回 `GROK_HOME`：主程序已改（`e-next` 的 `e8e500d8f`），还没进主线
 - [ ] Windows 上命令能在 Grok 用的外壳里跑：插件直接用 `hook_line`，它按代理给写法的改动（`e-next` 的 `2d8812d59`）还没进主线
-- [ ] Grok 也会跑 `~/.claude/settings.json` 里的钩子：装了 Claude Code 插件时，Grok 的会话可能同时出现在 Claude Code 里
+- [x] Grok 顺带跑 `~/.claude/settings.json` 里的钩子时，Claude Code 插件丢掉那一份，不出第二个会话：载荷用的是别家字段名、记录路径在 `~/.grok`，或进程链上先碰到 `grok`（`sdk/libs/agents/src/borrowed.rs`）
 - [ ] 旧版建的空 `rules` 文件夹移除后清掉
 - [ ] 自动连接、自动更新旧版连接
 
