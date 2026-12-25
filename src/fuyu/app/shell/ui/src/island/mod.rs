@@ -1,5 +1,6 @@
 mod aiming;
 mod away;
+mod beside;
 mod events;
 mod files;
 mod gestures;

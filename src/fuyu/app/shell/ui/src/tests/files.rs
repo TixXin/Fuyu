@@ -94,6 +94,24 @@ fn files_that_leave_put_everything_back(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn files_carried_past_the_island_can_be_let_go_beside_it_or_brought_back(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    takes(&mut bench, &["b"]);
+    drag(&mut bench, BAR);
+    for (position, aside) in [(AWAY, true), (BAR, false)] {
+        bench.cx.simulate_event(FileDropEvent::Pending { position });
+        assert_eq!(bench.ask(|island, _, _| island.stands_aside()), aside);
+    }
+    bench.wait(1_000);
+    bench
+        .cx
+        .simulate_event(FileDropEvent::Submit { position: BAR });
+    bench.wait(1_000);
+    let paths = vec![PathBuf::from("C:/notes.txt")];
+    assert_eq!(bench.host.files.take(), [("b".into(), paths)]);
+}
+
+#[gpui::test]
 fn files_do_nothing_while_nobody_takes_them(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
     drag(&mut bench, BAR);

@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use app_kit::{
     DragOut,
@@ -7,8 +7,9 @@ use app_kit::{
 };
 use app_shell_core::open::session::OpenedBy;
 use gpui::{
-    AnyElement, App, AppContext, Entity, FileDropEvent, IntoElement, Modifiers, MouseButton,
-    ParentElement, Pixels, Point, Styled, TestAppContext, div, point, px,
+    AnyElement, App, AppContext, Context, DragMoveEvent, Entity, FileDropEvent, InteractiveElement,
+    IntoElement, Modifiers, MouseButton, ParentElement, Pixels, Point, Render,
+    StatefulInteractiveElement, Styled, TestAppContext, Window, div, point, px,
 };
 
 use super::{AWAY, Bench, bench, page};
@@ -33,6 +34,26 @@ pub fn shelf(cx: &mut App) -> Entity<List> {
         list.put_rows(0, vec![Row::new("notes", "notes")], cx);
         list
     })
+}
+
+pub type Pulled = Rc<Cell<Option<Point<Pixels>>>>;
+
+struct Handle;
+
+impl Render for Handle {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
+
+pub fn pulled(at: &Pulled) -> AnyElement {
+    let at = at.clone();
+    div()
+        .id("pulled")
+        .size_full()
+        .on_drag((), |(), _, _, cx| cx.new(|_| Handle))
+        .on_drag_move(move |moved: &DragMoveEvent<()>, _, _| at.set(Some(moved.event.position)))
+        .into_any_element()
 }
 
 pub fn low_menu() -> AnyElement {
@@ -94,6 +115,40 @@ fn the_page_stays_while_its_file_is_carried_out_and_goes_when_it_landed(cx: &mut
     bench.cx.simulate_event(FileDropEvent::Ended);
     bench.wait(3_000);
     assert_eq!(bench.face(), Face::Bar);
+}
+
+#[gpui::test]
+fn a_file_beside_the_island_belongs_to_the_system_and_the_island_makes_way(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = opened("shelf", cx);
+    grab(&mut bench);
+    assert!(!bench.cx.update(|_, cx| DragOut::is_on(cx)));
+    let inside = point(px(500.0), px(120.0));
+    for (to, aside) in [(AWAY, true), (inside, false), (AWAY, true)] {
+        let none = Modifiers::default();
+        bench.cx.simulate_mouse_move(to, MouseButton::Left, none);
+        assert!(bench.cx.update(|_, cx| DragOut::is_on(cx)));
+        assert_eq!(bench.ask(|island, _, _| island.stands_aside()), aside);
+        assert_eq!(bench.face(), Face::Panel);
+    }
+    bench.cx.simulate_event(FileDropEvent::Ended);
+    bench.wait(3_000);
+    assert!(!bench.ask(|island, _, _| island.stands_aside()));
+    assert_eq!(bench.face(), Face::Bar);
+}
+
+#[gpui::test]
+fn what_is_no_file_stays_where_the_pointer_is(cx: &mut TestAppContext) {
+    let mut bench = opened("pull", cx);
+    let none = Modifiers::default();
+    let from = point(px(500.0), px(100.0));
+    bench.move_to(from);
+    bench.cx.simulate_mouse_down(from, MouseButton::Left, none);
+    carry(&mut bench, from + point(px(20.0), px(0.0)));
+    carry(&mut bench, AWAY);
+    assert_eq!(bench.host.pulled.get(), Some(AWAY));
+    assert!(!bench.ask(|island, _, _| island.stands_aside()));
 }
 
 #[gpui::test]

@@ -25,6 +25,8 @@ pub(super) struct Files {
     held: Option<Before>,
     ringed: bool,
     aside: Option<Task<()>>,
+    pub(super) beside: bool,
+    pub(super) outside: bool,
     seen: bool,
 }
 
@@ -67,11 +69,14 @@ impl Island {
         cx: &mut Context<Self>,
     ) {
         self.files.seen = true;
+        let before = self.spot.replace(spot);
+        let inside = self.pointer_is_inside();
+        self.makes_way_beside(!inside, window, cx);
         if DragOut::is_on(cx) {
+            self.spot = before;
             return;
         }
-        self.spot = Some(spot);
-        if !self.pointer_is_inside() {
+        if !inside {
             self.files_left(window, cx);
             return;
         }
@@ -146,7 +151,13 @@ impl Island {
         self.changed(window, cx);
     }
 
-    fn stand_aside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn stops_standing_aside(&mut self) {
+        self.files.aside = None;
+        self.files.beside = false;
+        self.pass_clicks(self.lets_through());
+    }
+
+    pub(super) fn stand_aside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.files.stands_aside() {
             return;
         }
@@ -158,11 +169,13 @@ impl Island {
                 if !left_button_down() {
                     break;
                 }
+                drop(island.update(cx, |island, _| {
+                    if island.files.beside {
+                        island.pass_clicks(island.lets_through());
+                    }
+                }));
             }
-            drop(island.update(cx, |island, _| {
-                island.files.aside = None;
-                island.pass_clicks(island.lets_through());
-            }));
+            drop(island.update(cx, |island, _| island.stops_standing_aside()));
         }));
     }
 

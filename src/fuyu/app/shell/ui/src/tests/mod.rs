@@ -70,6 +70,7 @@ pub struct Told {
     pub line_over: RefCell<Vec<(SharedString, u64)>>,
     pub files: RefCell<Vec<(SharedString, Vec<PathBuf>)>>,
     pub takers: RefCell<Vec<&'static str>>,
+    pub pulled: carry::Pulled,
     pub kept: Cell<Option<Position>>,
     pub positions: RefCell<Vec<Option<Position>>>,
     search: RefCell<Option<Entity<Input>>>,
@@ -102,6 +103,9 @@ impl Host for Told {
                 .get_or_insert_with(|| carry::shelf(cx))
                 .clone()
                 .into_any_element();
+        }
+        if page.key == "pull" {
+            return carry::pulled(&self.pulled);
         }
         if page.key == "menu" {
             return carry::low_menu();

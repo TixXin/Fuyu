@@ -283,9 +283,11 @@ impl Island {
         if DragOut::is_on(cx) || (self.away.pressing && cx.has_active_drag()) {
             self.spot = spot;
             self.away.carrying = true;
+            self.carried(window, cx);
             return;
         }
         self.away.carrying = false;
+        self.files.outside = false;
         self.pointer_moved(spot, window, cx);
     }
 
