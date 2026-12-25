@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_plugin::api::Edit;
-use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::{BadgeKind, Button, SendWhen};
 use fuyu_plugin::{Closed, Node, Plugin, Point, Row, Surface, parse_texts};
 use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
@@ -648,4 +648,23 @@ fn icon_only_buttons_have_accessible_names_and_keyboard_flow_works() {
     fake.command("refresh");
     fake.type_into(&page(), FILTER, "");
     assert!(lines(&mut fake).contains(&"after command".to_owned()));
+}
+
+#[test]
+fn every_surface_passes_the_shared_screen_checks() {
+    for locale in LOCALES {
+        let world = World::new();
+        world.says(200, Value::Array((1..=12).map(|n| issue(n, &format!("issue-{n}"))).collect()));
+        let mut fake = world.fake().locale(locale).setting("notifyNew", true).setting("showInBar", true).start();
+        fake.audit(&page());
+        fake.audit(&settings_page());
+        fake.audit(&Surface::new(Point::Collapsed, BAR));
+
+        world.says(200, json!([issue(13, "fresh")]));
+        fake.emit(TimerV1::due(), &Due { id: "refresh".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false });
+        fake.audit(&Surface::new(Point::Banner, NOTICE));
+
+        let mut empty = World::new().fake().locale(locale).start();
+        empty.audit(&page());
+    }
 }

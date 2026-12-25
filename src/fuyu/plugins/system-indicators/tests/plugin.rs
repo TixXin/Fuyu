@@ -1,5 +1,5 @@
 use fuyu_plugin::api::UserAct;
-use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::{IconSource, Level, Node, Tone};
 use fuyu_plugin::{Plugin, Point, Surface};
 use fuyu_system_capture::screen::{Brightness, BrightnessState, ScreenV1};
@@ -465,4 +465,25 @@ fn plugin_relies_on_push_watches_without_polling() {
     assert_eq!(fake.emit(AudioV1::volume(), &volume(0.6, false)), 0);
     assert_eq!(fake.emit(ScreenV1::brightness(), &brightness(0.6, true)), 0);
     assert!(fake.calls().is_empty());
+}
+
+#[test]
+fn every_surface_passes_the_shared_screen_checks() {
+    for locale in LOCALES {
+        let mut fake = Fake::<Indicators>::new().manifest(CARGO).locale(locale).setting("capsLock", true).start();
+        fake.emit(AudioV1::volume(), &volume(0.4, false));
+        fake.emit(AudioV1::volume(), &volume(0.6, false));
+        fake.audit(&banner());
+        fake.emit(ScreenV1::brightness(), &brightness(0.5, true));
+        fake.audit(&widget());
+
+        fake.emit(DeviceV1::in_use(), &InUse { camera: vec!["Zoom".into()], microphone: vec!["Teams".into()] });
+        fake.audit(&Surface::new(Point::Collapsed, DEVICE_USE));
+
+        fake.emit(DeviceV1::caps_lock(), &lock(true, Some(Cause::Key)));
+        fake.audit(&Surface::new(Point::Collapsed, CAPS_BADGE));
+        fake.audit(&Surface::new(Point::Banner, CAPS_BANNER));
+        fake.emit(AccessibilityV1::focused(), &field(true, false));
+        fake.audit(&Surface::new(Point::Banner, CAPS_PASSWORD));
+    }
 }

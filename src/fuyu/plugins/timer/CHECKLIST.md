@@ -25,4 +25,4 @@
 - [x] 中英两种语言都不缺字（两份文案键与占位符一致，中英文全部页面状态、收起条、提醒与清单文案均有测试：`both_languages_have_the_same_keys_placeholders_and_manifest_titles`、`no_word_is_missing_in_either_language_across_states`）
 - [ ] 窄窗口下不溢出（要在主程序里看）
 - [ ] 只靠键盘能用完
-- [ ] 能点的图标都有读屏名字
+- [x] 能点的图标都有读屏名字（节点树检查 `page::every_surface_passes_the_shared_screen_checks`；没用真读屏软件听过）

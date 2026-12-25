@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::{Clock, Level};
-use fuyu_plugin::{Node, Plugin, Surface, parse_texts};
+use fuyu_plugin::{Node, Plugin, Point, Surface, parse_texts};
 use fuyu_system_base::timer::{Acted, Due, FakeTimer, Now, TimerV1};
 use serde_json::{Value, json};
 use timer::{NEW_INPUT, Timers};
@@ -396,5 +396,20 @@ fn no_word_is_missing_in_either_language_across_states() {
         }
         let full_words = render_words(&mut fake, locale);
         assert!(full_words.iter().any(|word| word == full), "{locale}: {full_words:?}");
+    }
+}
+
+#[test]
+fn every_surface_passes_the_shared_screen_checks() {
+    for locale in LOCALES {
+        let mut fake = Fake::<Timers>::new().manifest(CARGO).at(NOW).locale(locale).start();
+        fake.audit(&page());
+        fake.submit(&page(), NEW_INPUT, "1:30");
+        fake.submit(&page(), NEW_INPUT, "5:00");
+        fake.audit(&page());
+        fake.audit(&Surface::new(Point::Collapsed, "timer"));
+        fake.pass(90_000);
+        fake.emit(TimerV1::due(), &due("t1"));
+        fake.audit(&page());
     }
 }
