@@ -202,7 +202,7 @@ fn caps_lock_reaches_the_island_and_the_badge_turns_it_off(cx: &mut TestAppConte
     {
         let _inside = runtime.enter();
         keyboard(&kernel, fake.clone()).expect("the fake keyboard");
-        app_system_all::sound(&kernel).expect("sound");
+        app_system_all::sound(&kernel, &Default::default()).expect("sound");
         app_system_all::screen(&kernel).expect("screens");
         app_system_all::desktop(&kernel).expect("the focused field");
     }

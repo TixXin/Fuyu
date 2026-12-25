@@ -43,7 +43,7 @@ fn every_group_registers_once() {
         limits: Limits::default(),
         runtime: runtime.handle().clone(),
     });
-    let tones: Register = |kernel| sound(kernel).map(drop);
+    let tones: Register = |kernel| sound(kernel, &Default::default()).map(drop);
     let pasting: Register = |kernel| paste(kernel, Arc::new(|_| Box::pin(async { true })));
     let granting: Register = |kernel| permission(kernel, permissions(Arc::new(|work| work())));
     let groups: [Register; 7] = [tones, screen, machine, keys, desktop, pasting, granting];

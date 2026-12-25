@@ -246,12 +246,13 @@ impl Engine {
             net.set_proxy(proxy::route(&setup.proxy, secrets.as_ref()));
         }
         usable("the machine", system::machine(&kernel));
-        if let Some(audio) = usable("sound", system::sound(&kernel)) {
+        let levels = system::Levels::default();
+        if let Some(audio) = usable("sound", system::sound(&kernel, &levels)) {
             let library = setup.chime.library();
             audio.set_library(move |name: &str| library.resolve(name));
             setup.chime.plays_on(audio);
         }
-        let screens = usable("screens", system::screen_keeping(&kernel, blobs.clone()));
+        let screens = usable("screens", system::screen_keeping(&kernel, blobs.clone(), &levels));
         usable("pasting", system::paste(&kernel, leaves(setup.events.clone())));
         #[cfg(windows)]
         let covering: system::Covering = Arc::new(covered_screens);
@@ -259,6 +260,9 @@ impl Engine {
         let covering = asked_on(Arc::clone(&setup.main));
         usable("windows and programs", system::desktop_with(&kernel, Some(covering)));
         let shell = usable("the desktop shell", system::integration(&kernel, root));
+        if let Some(shell) = shell.clone().filter(|_| cfg!(windows)) {
+            usable("hiding the volume flyout again", levels.hide_with(shell).map_err(|error| error.to_string()));
+        }
         let pressed = pressed(me.clone(), runtime.handle().clone(), setup.events.clone());
         let press = Arc::clone(&pressed);
         #[cfg(windows)]
