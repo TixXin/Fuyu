@@ -167,9 +167,9 @@ test("signing without a certificate asks Apple for nothing", () => {
   assert.ok(steps.every(({ args }) => !args.includes("--timestamp")));
 });
 
-test("the inside is signed before the app, and the app before Apple and the disk image", { skip: process.platform === "win32" }, () => {
+test("the inside is signed before the app, and the app before Apple and the disk image", () => {
   const steps = finishSteps(PACKED, { sign: "Developer ID Application: X", notarize: true, dmg: true }, KEY);
-  const lines = steps.map(({ command, args }) => [command, ...args].join(" "));
+  const lines = steps.map(({ command, args }) => [command, ...args].join(" ").replaceAll("\\", "/"));
   const order = [
     "--timestamp /w/Fuyu.app/Contents/Frameworks/MediaRemoteAdapter.framework",
     "/w/Fuyu.app/Contents/MacOS/fuyu-cli",
