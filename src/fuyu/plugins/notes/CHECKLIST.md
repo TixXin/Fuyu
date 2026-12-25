@@ -32,6 +32,9 @@
 - [x] 删图前先查所有笔记和冻结的日子；被冻结的日子用到的图不删（旧版 `cf9947ec8`、`467b72539`）
 - [x] 正文下面列出缩略图，点开看大图，能一张张移除；太长不能改的笔记也看得到图（`tests/pictures.rs`）。图不在插件自己的 `images/` 里的只写名字。没在屏幕上看过
 - [ ] 点图贴到屏幕上
+- [x] 截图上的「放进今日笔记」（`screenshot.actions/v1`，卡片和历史）：图拷进插件自己的 `images/`，今天的笔记加一行「截图」，做完或没做成都告诉截图插件，中英文（`shots::a_shot_is_copied_into_todays_note_once`、`shots::what_went_wrong_is_said_in_the_language_of_the_user`）
+- [x] 笔记还没读完时按下不丢，也不先写；读不出来就说没放进去；同一次按下只做一次（`shots::a_press_before_the_notes_are_read_waits_for_them`、`shots::a_press_opens_a_file_that_was_shut_and_keeps_what_is_in_it`）
+- [ ] 真的截一张图按一次（截图插件那头的按钮做好后在主程序里看）
 - [x] 编辑时粘贴、拖入图片：一次最多 20 张，按贴的顺序；贴的时候接着打字不丢；存不上、笔记写满时写明白，不留没主的文件（`tests/pictures.rs`）。Windows 真程序里看过缩略图；拖进来还不行，主程序没接收文件的那一步；粘贴没在屏幕上试过
 
 ## 数据

@@ -12,6 +12,8 @@ use crate::note::{image_line, with_line};
 use crate::picture::Keeper;
 use crate::Act;
 
+pub const FULL: &str = "the note would be longer than 60000 characters";
+
 pub struct Server {
     pub book: Shared,
     pub timer: Arc<dyn Timer>,
@@ -25,7 +27,7 @@ fn bad(why: &str) -> Failure {
 
 fn room(content: &str) -> Result<(), Failure> {
     if content.chars().count() > MAX_CHARS {
-        return Err(bad("the note would be longer than 60000 characters"));
+        return Err(bad(FULL));
     }
     Ok(())
 }
@@ -66,7 +68,7 @@ impl Server {
         Ok(written)
     }
 
-    async fn picture(&self, request: Attach) -> Result<Daily, Failure> {
+    pub async fn picture(&self, request: Attach) -> Result<Daily, Failure> {
         let path = request.path;
         if !(path.starts_with('/') || path.starts_with('\\') || path.get(1..2) == Some(":")) {
             return Err(bad("the picture needs a full path"));
@@ -75,8 +77,10 @@ impl Server {
         let target = self.keeper.keep(Source::Path(path), now).await?;
         let line = image_line(&request.label, &target, "image");
         let written = self.write(Write { note: None, append: Some(line) }).await;
-        if written.is_err() {
-            self.keeper.give_up(target).await?;
+        if written.is_err()
+            && let Err(failure) = self.keeper.give_up(target).await
+        {
+            eprintln!("a picture nobody uses was left behind: {failure}");
         }
         written
     }

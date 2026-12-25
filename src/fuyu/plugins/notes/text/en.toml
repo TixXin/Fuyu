@@ -43,3 +43,11 @@ imageFull = "This note is full, so the image was not added"
 title = "Notes"
 pictures = "A note with pictures"
 gone = "This note was deleted"
+
+[shot]
+note = "Add to today's note"
+noted = "Added to today's note"
+label = "Screenshot"
+unread = "The notes file cannot be read right now, so nothing was added"
+full = "Today's note is full, so nothing was added"
+failed = "The picture could not be stored, so nothing was added"

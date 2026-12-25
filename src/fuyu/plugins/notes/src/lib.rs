@@ -6,12 +6,14 @@ mod page;
 mod picture;
 mod search;
 mod serve;
+pub mod shots;
 pub mod store;
 pub mod title;
 
 use std::sync::Arc;
 
 use fuyu_contracts_ai::ai::AiV1;
+use fuyu_contracts_capture::actions::{Run as Press, ScreenshotActionsV1};
 use fuyu_contracts_planner::notes::{Changed, NotesV1};
 use fuyu_contracts_search::source::{Ran, Run, SearchSourceV1, Source};
 use fuyu_plugin::api::{Caller, Edit};
@@ -28,6 +30,7 @@ use crate::note::{Note, TEMPLATE_CHARS, image_line, image_paths, with_line, with
 use crate::picture::Keeper;
 use crate::search::{Names, Sent};
 use crate::serve::Server;
+use crate::shots::Shots;
 use crate::store::Loaded;
 
 const DAY_TIMER: &str = "day";
@@ -97,6 +100,8 @@ pub struct Notes {
     brought: bool,
     #[serde(skip)]
     afresh: bool,
+    #[serde(skip)]
+    shots: Shots,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -137,6 +142,12 @@ pub enum Act {
     Listed(Result<Sent, Failure>),
     #[serde(skip)]
     OldRead(Result<Option<old::Old>, Failure>),
+    #[serde(skip)]
+    ButtonWanted,
+    #[serde(skip)]
+    Shot(Press),
+    #[serde(skip)]
+    ShotKept(u64, Result<(), Failure>),
 }
 
 fn now(cx: &Cx<Act>) -> i64 {
@@ -188,11 +199,13 @@ impl Notes {
                 if let Some(run) = self.picking.take() {
                     self.picked(run, cx);
                 }
+                self.shots_can_go(cx);
             }
             Err(failure) => {
                 eprintln!("the notes file could not be opened: {failure}");
                 self.trouble = Some(Trouble::Read);
                 timer_after(cx, RETRY_TIMER, RETRY_MS);
+                self.shots_cannot_go(cx);
             }
         }
     }
@@ -338,6 +351,15 @@ impl Notes {
 
     fn keeper(&self, cx: &Cx<Act>) -> Keeper {
         Keeper { book: Arc::clone(&self.book), image: cx.service::<ImageV1>(), fs: cx.service::<FsV1>() }
+    }
+
+    fn server(&self, cx: &Cx<Act>) -> Server {
+        Server {
+            book: Arc::clone(&self.book),
+            timer: cx.service::<TimerV1>(),
+            keeper: self.keeper(cx),
+            handle: cx.handle(),
+        }
     }
 
     fn pasted(&mut self, open: Open, cx: &mut Cx<Act>) {
@@ -530,17 +552,14 @@ impl Plugin for Notes {
         self.configure(cx);
         let local = i64::try_from(cx.local_ms()).unwrap_or(0);
         lock(&self.book).clock.offset_minutes = i32::try_from((local - now(cx)) / MINUTE_MS).unwrap_or(0);
-        let server = Server {
-            book: Arc::clone(&self.book),
-            timer: cx.service::<TimerV1>(),
-            keeper: self.keeper(cx),
-            handle: cx.handle(),
-        };
-        cx.provide::<NotesV1>(Arc::new(server));
+        cx.provide::<NotesV1>(Arc::new(self.server(cx)));
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(TimerV1::clock(), (), Act::Clock);
         cx.watch(SearchSourceV1::wanted(), (), |()| Act::Wanted);
         cx.watch(SearchSourceV1::run(), (), Act::Picked);
+        cx.watch(ScreenshotActionsV1::wanted(), (), |()| Act::ButtonWanted);
+        cx.watch(ScreenshotActionsV1::run(), (), Act::Shot);
+        self.offer_button(cx);
         self.load(cx);
     }
 
@@ -596,6 +615,9 @@ impl Plugin for Notes {
                 self.settle(cx);
             }
             Act::OldRead(found) => self.old_read(found, cx),
+            Act::ButtonWanted => self.wants_button(cx),
+            Act::Shot(run) => self.shot(run, cx),
+            Act::ShotKept(run, done) => Self::shot_kept(run, done, cx),
             Act::Save => self.again(cx),
             act => self.user(act, cx),
         }
