@@ -348,3 +348,34 @@ fn the_keys_on_a_card_are_the_ones_it_registers_and_the_ones_that_press_it(cx: &
         }
     }
 }
+
+#[gpui::test]
+fn one_press_that_comes_from_the_window_and_the_system_answers_once(cx: &mut TestAppContext) {
+    for window_first in [true, false] {
+        let mut bench = bench(cx);
+        bench.ask(|island, window, cx| {
+            island.unfold(OpenedBy::Click, window, cx);
+            for id in ["one", "two"] {
+                let mut asked = approval(id);
+                asked.banner.buttons.truncate(1);
+                asked.banner.buttons[0].action = format!("allow {id}");
+                island.notify_user(asked, window, cx);
+            }
+        });
+        bench.wait(1_000);
+        bench.wait(1_000);
+        assert_eq!(bench.face(), Face::Panel);
+        if window_first {
+            bench.keys("ctrl-alt-y");
+            key(&mut bench, YES);
+        } else {
+            assert!(key(&mut bench, YES));
+            bench.keys("ctrl-alt-y");
+        }
+        assert_eq!(answers(&bench), ["allow one"], "the window first: {window_first}");
+        bench.wait(1_000);
+        bench.wait(1_000);
+        assert!(key(&mut bench, YES));
+        assert_eq!(answers(&bench), ["allow two"]);
+    }
+}
