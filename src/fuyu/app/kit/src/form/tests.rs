@@ -208,7 +208,7 @@ fn only_real_shortcuts_are_caught() {
     assert_eq!(press("f5"), wanted("F5"));
     assert_eq!(press("alt-right"), wanted("Alt+Right"));
     assert_eq!([press("a"), press("shift-a"), press("enter"), press("f")], [Caught::NeedsMore, Caught::NeedsMore, Caught::NeedsMore, Caught::NeedsMore]);
-    assert_eq!(press("alt-;"), Caught::NotThis);
+    assert_eq!([press("alt-;"), press("ctrl-["), press("%")], [Caught::NotThis, Caught::NotThis, Caught::NeedsMore]);
     assert_eq!([press("escape"), press("tab"), press("backspace")], [Caught::Leave, Caught::Leave, Caught::Clear]);
 }
 
@@ -222,6 +222,7 @@ fn a_recorded_shortcut_is_drawn_as_it_was_pressed() {
     #[cfg(target_os = "macos")]
     {
         assert_eq!([recorded("ctrl-alt-y"), recorded("shift-cmd-v"), recorded("ctrl-tab")], ["⌃⌥Y", "⇧⌘V", "⌃Tab"]);
+        assert_eq!([recorded("ctrl-%"), recorded("ctrl-!"), recorded("alt-)"), recorded("cmd-#")], ["⌃⇧5", "⌃⇧1", "⌥⇧0", "⇧⌘3"]);
         assert_eq!([drawn("Ctrl+Shift+W"), drawn("Ctrl+Tab"), drawn("Alt+J")], ["⌃⇧W", "⌃Tab", "⌥J"]);
         assert_eq!(naming("Ctrl or Alt"), "⌃ or ⌥");
     }

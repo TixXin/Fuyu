@@ -51,6 +51,7 @@ fn named(key: &str) -> Option<String> {
 }
 
 pub(super) fn caught(pressed: &Keystroke) -> Caught {
+    let pressed = shortcut::with_digit(pressed);
     let held = pressed.modifiers;
     let key = pressed.key.to_ascii_lowercase();
     if matches!(key.as_str(), "" | "control" | "ctrl" | "alt" | "shift" | "platform" | "cmd" | "win" | "function" | "fn" | "capslock") {

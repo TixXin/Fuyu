@@ -315,6 +315,7 @@ fn the_keys_on_a_card_are_the_ones_it_registers_and_the_ones_that_press_it(cx: &
         (YES, "⌃⌥Y", "ctrl-alt-y", ["cmd-alt-y", "ctrl-alt-n"]),
         (NO, "⌃⌥N", "ctrl-alt-n", ["cmd-alt-n", "ctrl-alt-y"]),
         ("Ctrl+Shift+K", "⌃⇧K", "ctrl-shift-k", ["cmd-shift-k", "ctrl-alt-k"]),
+        ("Ctrl+Shift+5", "⌃⇧5", if mac { "ctrl-%" } else { "ctrl-shift-5" }, ["ctrl-5", "ctrl-shift-4"]),
         ("Shift+Win+J", "⇧⌘J", "shift-cmd-j", ["ctrl-shift-j", "ctrl-alt-j"]),
     ] {
         for face in [Face::Card, Face::Panel] {

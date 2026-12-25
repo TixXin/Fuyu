@@ -289,6 +289,27 @@ pub(crate) fn same(wanted: &Keystroke, pressed: &Keystroke) -> bool {
     wanted.modifiers == pressed.modifiers && wanted.key.eq_ignore_ascii_case(&pressed.key)
 }
 
+const ABOVE_DIGITS: [&str; 10] = [")", "!", "@", "#", "$", "%", "^", "&", "*", "("];
+
+fn digit_put_back<T: AsRef<str>>(pressed: &Keystroke, above: &[T; 10]) -> Option<Keystroke> {
+    let found = above.iter().position(|sign| sign.as_ref() == pressed.key)?;
+    let modifiers = Modifiers { shift: true, ..pressed.modifiers };
+    Some(Keystroke { modifiers, key: found.to_string(), key_char: pressed.key_char.clone() })
+}
+
+pub fn with_digit(pressed: &Keystroke) -> Keystroke {
+    let mut letters = pressed.key.chars();
+    let is_sign = letters.next().is_some_and(|letter| !letter.is_ascii_alphanumeric()) && letters.next().is_none();
+    if !MAC || !is_sign || pressed.modifiers.shift {
+        return pressed.clone();
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(above) = crate::badge::mac::now_above_digits(pressed.modifiers.platform) {
+        return digit_put_back(pressed, &above).unwrap_or_else(|| pressed.clone());
+    }
+    digit_put_back(pressed, &ABOVE_DIGITS).unwrap_or_else(|| pressed.clone())
+}
+
 fn belongs_elsewhere(pressed: &Keystroke, contexts: &[KeyContext], on_floor: bool) -> bool {
     let typing = contexts.iter().any(|context| context.contains("Input") || context.contains(TYPING));
     let bare = !(pressed.modifiers.control || pressed.modifiers.alt || pressed.modifiers.platform);
@@ -310,7 +331,8 @@ fn hear(pressed: &Keystroke, contexts: &[KeyContext], window: &mut Window, cx: &
     }) else {
         return false;
     };
-    let mut meant = buttons.iter().filter_map(WeakEntity::upgrade).filter(|state| state.read(cx).shortcut.as_ref().is_some_and(|(_, keys)| same(keys, pressed)));
+    let digit = with_digit(pressed);
+    let mut meant = buttons.iter().filter_map(WeakEntity::upgrade).filter(|state| state.read(cx).shortcut.as_ref().is_some_and(|(_, keys)| same(keys, pressed) || same(keys, &digit)));
     let (Some(one), None) = (meant.next(), meant.next()) else {
         return false;
     };
@@ -411,6 +433,35 @@ mod tests {
             assert_eq!(drawn(text), [text, text]);
         }
         assert_eq!(drawn(""), ["", ""]);
+    }
+
+    #[test]
+    fn a_sign_above_a_digit_is_that_digit_with_shift() {
+        let press = |key: &str, modifiers| Keystroke { modifiers, key: key.to_owned(), ..Keystroke::default() };
+        for (digit, sign) in ABOVE_DIGITS.iter().enumerate() {
+            for held in [Modifiers::control(), Modifiers::alt(), Modifiers::command()] {
+                let shifted = Modifiers { shift: true, ..held };
+                let meant = if MAC { press(&digit.to_string(), shifted) } else { press(sign, held) };
+                assert_eq!(with_digit(&press(sign, held)), meant, "{sign}");
+            }
+        }
+        for other in ["ctrl-3", "ctrl-shift-3", "ctrl-shift-k", "ctrl-[", "ctrl-;", "ctrl-tab", "alt-pageup", "f5"] {
+            let pressed = Keystroke::parse(other).expect("keys");
+            assert_eq!(with_digit(&pressed), pressed, "{other}");
+        }
+    }
+
+    #[test]
+    fn the_signs_above_the_digits_are_those_of_the_layout() {
+        let german = ["=", "!", "\"", "§", "$", "%", "&", "/", "(", ")"];
+        let put_back = |sign: &str| {
+            let pressed = Keystroke { key: sign.to_owned(), modifiers: Modifiers::control(), ..Keystroke::default() };
+            digit_put_back(&pressed, &german).map(|keys| (keys.key, keys.modifiers))
+        };
+        let held = Modifiers { shift: true, ..Modifiers::control() };
+        assert_eq!(put_back("&"), Some(("6".to_owned(), held)));
+        assert_eq!(put_back("§"), Some(("3".to_owned(), held)));
+        assert_eq!(put_back("#"), None);
     }
 
     #[test]

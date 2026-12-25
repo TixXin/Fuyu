@@ -1,7 +1,10 @@
 use gpui::{AnimationExt, App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div};
 
-pub use crate::shortcut::{Keys, measuring};
+pub use crate::shortcut::{Keys, measuring, with_digit};
 use crate::{control::{Lettered, even_digits}, theme::{Paint, Radius, Size, Theme, Tone, best_on, unit}};
+
+#[cfg(target_os = "macos")]
+pub(crate) mod mac;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum BadgeKind {
