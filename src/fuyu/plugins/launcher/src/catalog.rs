@@ -117,6 +117,7 @@ impl Launcher {
             return;
         }
         self.catalog.scanning = false;
+        self.icons.forget_shares();
         self.catalog.extra = found;
         self.watch_folders(home.as_deref(), cx);
         self.settle(cx);

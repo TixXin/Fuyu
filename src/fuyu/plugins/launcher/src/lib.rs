@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use fuyu_contracts_search::source::Run;
 use fuyu_plugin::api::{Caller, Edit};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts, Watch};
+use fuyu_system_data::fs::Status;
 use fuyu_system_data::text::Spelling;
 use fuyu_system_desktop::apps::Installed;
 use serde::{Deserialize, Serialize};
@@ -24,9 +25,9 @@ use serde::{Deserialize, Serialize};
 pub use crate::catalog::Catalog;
 use crate::icons::{HeldV1, Icons, PicturesV1, SIDE};
 pub use crate::launch::{Asking, Origin, Start};
-use crate::model::{Entry, MAX_EXCLUDED, MAX_HISTORY, Ranked, Usage, in_temp, key, rank, trim};
+use crate::model::{Entry, MAX_EXCLUDED, MAX_HISTORY, Ranked, Usage, askable, key, on_network, rank, trim};
 use crate::old::Old;
-use crate::quick::{Item, MOST, TARGETS, Target, defaults, is_program, tidy, title};
+use crate::quick::{Item, MOST, TARGETS, Target, defaults, tidy, title};
 use crate::services::{AppsV1, FsV1, LegacyV1, SearchSourceV1};
 
 pub const PLUGIN_ID: &str = "@fuyu/launcher";
@@ -131,6 +132,12 @@ pub enum Act {
     #[serde(skip)]
     Icon(u64, String, Option<u64>),
     #[serde(skip)]
+    Placed(u64, Vec<String>, Result<Vec<Status>, Failure>),
+    #[serde(skip)]
+    Looked(String, Origin, bool, Option<Status>),
+    #[serde(skip)]
+    Judged(String, Option<Status>),
+    #[serde(skip)]
     Done(Result<(), Failure>),
 }
 
@@ -200,10 +207,41 @@ impl Launcher {
         paths
     }
 
+    fn readable(&mut self, seen: &[String], cx: &mut Cx<Act>) -> Vec<String> {
+        let mut readable = Vec::new();
+        let (mut unknown, mut full) = (Vec::new(), Vec::new());
+        for path in seen {
+            if self.network.contains(&key(path)) || self.icons.has(path) {
+                readable.push(path.clone());
+                continue;
+            }
+            if on_network(path) {
+                continue;
+            }
+            match (askable(path), self.icons.on_share(path)) {
+                (None, _) | (Some(_), Some(false)) => readable.push(path.clone()),
+                (Some(_), Some(true)) => {}
+                (Some(written), None) => {
+                    if self.icons.look_at(path) {
+                        unknown.push(path.clone());
+                        full.push(written);
+                    }
+                }
+            }
+        }
+        if !unknown.is_empty() {
+            let turn = self.icons.turn();
+            let work = launch::look(cx.service::<FsV1>(), full);
+            cx.run(work, move |found| Act::Placed(turn, unknown, found));
+        }
+        readable
+    }
+
     fn fetch_icons(&mut self, cx: &mut Cx<Act>) {
         let seen = self.seen(cx);
+        let readable = self.readable(&seen, cx);
         let turn = self.icons.turn();
-        for path in self.icons.next(&seen) {
+        for path in self.icons.next(&readable) {
             let image = cx.service::<PicturesV1>();
             let request = fuyu_system_image::image::IconOf { path: path.clone(), side: SIDE, output: fuyu_system_image::image::Output::Blob };
             let work = async move { image.icon_of(Caller::default(), request).await };
@@ -248,15 +286,7 @@ impl Launcher {
         self.fetch_icons(cx);
     }
 
-    fn keep(&mut self, path: &str, cx: &mut Cx<Act>) {
-        if !is_program(path) {
-            self.screen.notice = Some(Notice::NotProgram);
-            return;
-        }
-        if in_temp(path) {
-            self.screen.notice = Some(Notice::Temporary);
-            return;
-        }
+    fn put_in(&mut self, path: &str, cx: &mut Cx<Act>) {
         let items = self.items();
         let item = Item::App { path: path.to_owned(), name: title(path, self.catalog.name(path).unwrap_or_default()) };
         if items.iter().any(|known| known.key() == item.key()) {
@@ -404,6 +434,7 @@ impl Plugin for Launcher {
 
     fn visible(&mut self, surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
         if visible {
+            self.icons.forget_shares();
             if !self.catalog.loaded {
                 self.load(cx);
             } else if !self.folders.is_empty() {
@@ -498,6 +529,14 @@ impl Plugin for Launcher {
                     self.offered.remove(id.as_str());
                 }
             }
+            Act::Placed(turn, paths, found) => {
+                let shares = found.map(|all| all.iter().map(|status| status.remote).collect()).unwrap_or_default();
+                if self.icons.looked(turn, paths, shares) {
+                    self.fetch_icons(cx);
+                }
+            }
+            Act::Looked(path, origin, tile, found) => self.looked(path, origin, tile, found, cx),
+            Act::Judged(path, found) => self.judged(&path, found, cx),
             Act::Icon(turn, path, blob) => {
                 let seen = self.seen(cx);
                 let gone = self.icons.keep(turn, path, blob, &seen);

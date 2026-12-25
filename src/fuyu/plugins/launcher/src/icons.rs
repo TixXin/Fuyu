@@ -29,6 +29,8 @@ struct Got {
 pub struct Icons {
     have: BTreeMap<String, Got>,
     asked: BTreeSet<String>,
+    shares: BTreeMap<String, bool>,
+    looking: BTreeSet<String>,
     turn: u64,
     clock: u64,
 }
@@ -36,6 +38,34 @@ pub struct Icons {
 impl Icons {
     pub fn of(&self, path: &str) -> Option<u64> {
         self.have.get(path)?.blob
+    }
+
+    pub fn has(&self, path: &str) -> bool {
+        self.have.contains_key(path)
+    }
+
+    pub fn on_share(&self, path: &str) -> Option<bool> {
+        self.shares.get(path).copied()
+    }
+
+    pub fn look_at(&mut self, path: &str) -> bool {
+        self.looking.insert(path.to_owned())
+    }
+
+    pub fn looked(&mut self, turn: u64, paths: Vec<String>, shares: Vec<bool>) -> bool {
+        if turn != self.turn {
+            return false;
+        }
+        for path in &paths {
+            self.looking.remove(path);
+        }
+        let learnt = !shares.is_empty();
+        self.shares.extend(paths.into_iter().zip(shares));
+        learnt
+    }
+
+    pub fn forget_shares(&mut self) {
+        self.shares.clear();
     }
 
     pub fn turn(&self) -> u64 {
@@ -73,6 +103,8 @@ impl Icons {
     pub fn clear(&mut self) -> Vec<u64> {
         self.turn += 1;
         self.asked.clear();
+        self.looking.clear();
+        self.shares.clear();
         std::mem::take(&mut self.have).into_values().filter_map(|got| got.blob).collect()
     }
 }

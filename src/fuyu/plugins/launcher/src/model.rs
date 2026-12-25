@@ -21,6 +21,12 @@ pub fn on_network(path: &str) -> bool {
     })
 }
 
+pub fn askable(path: &str) -> Option<String> {
+    let written = path.replace('\\', "/");
+    let full = written.starts_with('/') || written.get(1..3) == Some(":/");
+    (full && !on_network(&written)).then_some(written)
+}
+
 pub fn in_temp(path: &str) -> bool {
     let path = key(path);
     let inside = ["/appdata/local/temp/", "/windows/temp/"];

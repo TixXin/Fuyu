@@ -4,10 +4,11 @@ use fuyu_contracts_island::{Open, Settings};
 use fuyu_contracts_search::source::Ran;
 use fuyu_plugin::api::{Caller, Edit};
 use fuyu_plugin::{Cx, Failure};
+use fuyu_system_data::fs::{Stat, Status};
 use fuyu_system_desktop::apps::Launch;
 
-use crate::model::{in_temp, key, note, on_network};
-use crate::quick::{Item, Target, Way, ways};
+use crate::model::{askable, in_temp, key, note, on_network};
+use crate::quick::{Item, Target, Way, is_program, ways};
 use crate::services::{Apps, AppsV1, Fs, FsV1, IslandV1, SearchSourceV1, ShellIntegration, ShellIntegrationV1};
 use crate::{Act, INPUT, Launcher, Notice, PAGE, WIDGET};
 
@@ -28,6 +29,14 @@ pub enum Origin {
 pub struct Asking {
     pub what: String,
     pub origin: Origin,
+}
+
+pub(crate) async fn look(fs: Arc<dyn Fs>, paths: Vec<String>) -> Result<Vec<Status>, Failure> {
+    fs.stat(Caller::default(), Stat { paths }).await
+}
+
+fn leads_into_temp(found: Option<&Status>) -> bool {
+    found.and_then(|status| status.real.as_deref()).is_some_and(in_temp)
 }
 
 struct Hands {
@@ -75,21 +84,78 @@ impl Hands {
 
 impl Launcher {
     pub(crate) fn start_app(&mut self, what: Start, origin: Origin, cx: &mut Cx<Act>) {
+        self.judge(what, origin, false, cx);
+    }
+
+    fn judge(&mut self, what: Start, origin: Origin, tile: bool, cx: &mut Cx<Act>) {
         self.screen.notice = None;
         self.screen.asking = None;
-        if let Start::App(path) = &what
-            && on_network(path)
-            && !self.network.contains(&key(path))
-        {
-            let on_card = origin == Origin::Widget;
-            self.screen.asking = Some(Asking { what: path.clone(), origin: if on_card { Origin::Page } else { origin } });
-            if on_card {
-                let island = cx.service::<IslandV1>();
-                cx.run(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await }, Act::Done);
-            }
+        let Start::App(path) = what else {
+            self.go(what, origin, cx);
+            return;
+        };
+        let allowed = self.network.contains(&key(&path));
+        let Some(full) = askable(&path).filter(|_| tile || !allowed) else {
+            let remote = on_network(&path);
+            self.decide(path, origin, remote, cx);
+            return;
+        };
+        let work = look(cx.service::<FsV1>(), vec![full]);
+        cx.run(work, move |found| Act::Looked(path, origin, tile, found.ok().and_then(|mut all| all.pop())));
+    }
+
+    pub(crate) fn looked(&mut self, path: String, origin: Origin, tile: bool, found: Option<Status>, cx: &mut Cx<Act>) {
+        if tile && leads_into_temp(found.as_ref()) {
+            self.screen.notice = Some(Notice::Temporary);
             return;
         }
-        self.go(what, origin, cx);
+        self.decide(path, origin, found.is_some_and(|status| status.remote), cx);
+    }
+
+    fn decide(&mut self, path: String, origin: Origin, remote: bool, cx: &mut Cx<Act>) {
+        if !remote || self.network.contains(&key(&path)) {
+            self.go(Start::App(path), origin, cx);
+            return;
+        }
+        let shown_on = match origin {
+            Origin::Page => Origin::Page,
+            Origin::Widget => {
+                let island = cx.service::<IslandV1>();
+                cx.run(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await }, Act::Done);
+                Origin::Page
+            }
+            Origin::Search(run) => {
+                self.tell(Ran { run, page: PAGE.into(), ..Ran::default() }, cx);
+                Origin::Page
+            }
+        };
+        self.screen.asking = Some(Asking { what: path, origin: shown_on });
+    }
+
+    pub(crate) fn keep(&mut self, path: &str, cx: &mut Cx<Act>) {
+        if !is_program(path) {
+            self.screen.notice = Some(Notice::NotProgram);
+            return;
+        }
+        if in_temp(path) {
+            self.screen.notice = Some(Notice::Temporary);
+            return;
+        }
+        let Some(full) = askable(path) else {
+            self.put_in(path, cx);
+            return;
+        };
+        let path = path.to_owned();
+        let work = look(cx.service::<FsV1>(), vec![full]);
+        cx.run(work, move |found| Act::Judged(path, found.ok().and_then(|mut all| all.pop())));
+    }
+
+    pub(crate) fn judged(&mut self, path: &str, found: Option<Status>, cx: &mut Cx<Act>) {
+        if leads_into_temp(found.as_ref()) {
+            self.screen.notice = Some(Notice::Temporary);
+            return;
+        }
+        self.put_in(path, cx);
     }
 
     fn go(&mut self, what: Start, origin: Origin, cx: &mut Cx<Act>) {
@@ -122,13 +188,14 @@ impl Launcher {
             }
             Item::App { path, .. } => Start::App(path),
         };
-        self.start_app(what, origin, cx);
+        self.judge(what, origin, true, cx);
     }
 
     pub(crate) fn allow(&mut self, cx: &mut Cx<Act>) {
         let Some(asking) = self.screen.asking.take() else { return };
         self.network.insert(key(&asking.what));
         self.go(Start::App(asking.what), asking.origin, cx);
+        self.fetch_icons(cx);
     }
 
     pub(crate) fn launched(&mut self, what: Start, origin: Origin, done: Result<(), Failure>, cx: &mut Cx<Act>) {

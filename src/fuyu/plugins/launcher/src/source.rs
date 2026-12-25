@@ -6,7 +6,7 @@ use crate::launch::{Origin, Start};
 use crate::model::{Entry, key};
 use crate::quick::is_program;
 use crate::services::SearchSourceV1;
-use crate::{Act, Launcher, PAGE, PLUGIN_ID};
+use crate::{Act, Launcher, PLUGIN_ID};
 
 pub const SOURCE: &str = "folders";
 pub const INSTALLED: &str = "apps";
@@ -111,9 +111,5 @@ impl Launcher {
             return;
         };
         self.start_app(Start::App(path), Origin::Search(run.run), cx);
-        if let Some(asking) = &mut self.screen.asking {
-            asking.origin = Origin::Page;
-            self.tell(Ran { run: run.run, page: PAGE.into(), ..Ran::default() }, cx);
-        }
     }
 }
