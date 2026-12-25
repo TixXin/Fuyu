@@ -3,7 +3,8 @@ mod rules;
 
 use std::{
     collections::BTreeSet,
-    fs, io,
+    fs,
+    io::{self, Read},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -15,6 +16,7 @@ use entries::Archive;
 pub const FILE_LIMIT: u64 = 20 << 20;
 pub const WHOLE_LIMIT: u64 = 100 << 20;
 pub const FILES_LIMIT: usize = 5000;
+const HEAD: u64 = 16;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refused {
@@ -51,11 +53,61 @@ impl From<io::Error> for Refused {
     }
 }
 
-pub fn unpack(file: &Path, to: &Path) -> Result<(), Refused> {
-    if fs::metadata(file)?.len() > FILE_LIMIT {
+fn whole(from: impl Read) -> Result<Vec<u8>, Refused> {
+    let mut bytes = Vec::new();
+    from.take(FILE_LIMIT + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > FILE_LIMIT {
         return Err(Refused::TooLarge("the file itself"));
     }
-    let bytes = fs::read(file)?;
+    Ok(bytes)
+}
+
+fn look_over(folder: &Path) -> Result<(), Refused> {
+    let special = |name: String| Refused::Name {
+        name,
+        why: "it is a link or a special file",
+    };
+    let (mut files, mut size) = (0, 0);
+    let mut left = vec![(folder.to_owned(), String::new())];
+    while let Some((place, inside)) = left.pop() {
+        for entry in fs::read_dir(place)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let name = name
+                .to_str()
+                .ok_or(Refused::Unsupported("a file name that is not UTF-8"))?;
+            let name = format!("{inside}{name}");
+            rules::name(&name)?;
+            files += 1;
+            if files > FILES_LIMIT {
+                return Err(Refused::TooLarge("the number of files"));
+            }
+            let about = fs::symlink_metadata(entry.path())?;
+            if about.is_dir() {
+                left.push((entry.path(), name + "/"));
+                continue;
+            }
+            if !about.is_file() {
+                return Err(special(name));
+            }
+            size += about.len();
+            if size > WHOLE_LIMIT {
+                return Err(Refused::TooLarge("everything in it together"));
+            }
+            let mut head = Vec::new();
+            fs::File::open(entry.path())?
+                .take(HEAD)
+                .read_to_end(&mut head)?;
+            if rules::is_program(&name, &head) {
+                return Err(Refused::Program(name));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn unpack(file: &Path, to: &Path) -> Result<(), Refused> {
+    let bytes = whole(fs::File::open(file)?)?;
     let archive = Archive::read(&bytes)?;
     let mut taken = rules::Taken::default();
     let mut whole = 0;
@@ -90,6 +142,11 @@ pub async fn install(
     patience: Patience,
 ) -> Result<Arc<str>, String> {
     if from.is_dir() {
+        let folder = from.clone();
+        tokio::task::spawn_blocking(move || look_over(&folder))
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|refused| refused.to_string())?;
         return kernel.install(from, false, patience).await;
     }
     let work = move || {

@@ -338,3 +338,78 @@ fn too_much_is_refused_before_it_is_unpacked() {
         Err(Refused::TooLarge(_))
     ));
 }
+
+#[test]
+fn a_file_that_grows_while_it_is_read_is_cut_off() {
+    assert_eq!(
+        whole(io::repeat(7)),
+        Err(Refused::TooLarge("the file itself"))
+    );
+    let fits = whole(io::repeat(7).take(FILE_LIMIT)).unwrap();
+    assert_eq!(fits.len() as u64, FILE_LIMIT);
+}
+
+fn link(to: &Path, at: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(to, at).unwrap();
+    #[cfg(windows)]
+    {
+        let mut command = std::process::Command::new("cmd");
+        command.args(["/c", "mklink", "/J"]).arg(at).arg(to);
+        assert!(command.output().unwrap().status.success());
+    }
+}
+
+#[test]
+fn a_folder_has_to_obey_the_rules_of_a_package() {
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join("made");
+    let made = |name: &str, content: &[u8]| {
+        let place = folder.join(name);
+        fs::create_dir_all(place.parent().unwrap()).unwrap();
+        fs::write(&place, content).unwrap();
+        place
+    };
+    made("plugin.toml", b"id");
+    made("assets/\u{56fe}.svg", b"<svg/>");
+    look_over(&folder).unwrap();
+
+    let program = made("assets/tool.txt", b"MZ\x90");
+    let found = look_over(&folder).unwrap_err();
+    assert_eq!(found, Refused::Program("assets/tool.txt".into()));
+    fs::remove_file(program).unwrap();
+
+    let modules = made("node_modules/x", b"x");
+    assert!(matches!(look_over(&folder), Err(Refused::Name { .. })));
+    fs::remove_file(&modules).unwrap();
+    fs::remove_dir(modules.parent().unwrap()).unwrap();
+
+    let elsewhere = home.path().join("elsewhere");
+    fs::create_dir(&elsewhere).unwrap();
+    fs::write(elsewhere.join("run.exe"), b"x").unwrap();
+    let linked = folder.join("assets").join("linked");
+    link(&elsewhere, &linked);
+    let Err(Refused::Name { name, why }) = look_over(&folder) else {
+        panic!("the link was followed or passed over")
+    };
+    assert_eq!(
+        (name.as_str(), why),
+        ("assets/linked", "it is a link or a special file")
+    );
+    let _ = fs::remove_dir(&linked).or_else(|_| fs::remove_file(&linked));
+
+    for number in 0..6 {
+        let large = made(&format!("large-{number}"), b"");
+        let file = fs::File::options().write(true).open(large).unwrap();
+        file.set_len(WHOLE_LIMIT / 5).unwrap();
+    }
+    assert!(matches!(look_over(&folder), Err(Refused::TooLarge(_))));
+    for number in 0..6 {
+        fs::remove_file(folder.join(format!("large-{number}"))).unwrap();
+    }
+    look_over(&folder).unwrap();
+    for number in 0..FILES_LIMIT {
+        fs::write(folder.join(number.to_string()), b"").unwrap();
+    }
+    assert!(matches!(look_over(&folder), Err(Refused::TooLarge(_))));
+}
