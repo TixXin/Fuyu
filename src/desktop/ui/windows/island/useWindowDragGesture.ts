@@ -5,6 +5,10 @@ const SLOP_PX = 4;
 const NOT_A_HANDLE =
   "button:not(.island__open-button, .island__taskbar-icon, .island__collapse-target), input, textarea, select, a, [contenteditable='true'], [data-window-drag='false']";
 
+let islandDragged = false;
+
+export const wasIslandDragged = () => islandDragged;
+
 export function useWindowDragGesture(isTucked: boolean, onWindowDragStart: () => void) {
   const didDragRef = useRef(false);
   const timer = useRef<number | null>(null);
@@ -25,6 +29,7 @@ export function useWindowDragGesture(isTucked: boolean, onWindowDragStart: () =>
     timer.current = null;
     start.current = null;
     didDragRef.current = true;
+    islandDragged = true;
     latest.current();
   }, []);
 
@@ -35,8 +40,10 @@ export function useWindowDragGesture(isTucked: boolean, onWindowDragStart: () =>
     };
     const forgetDrag = () => {
       didDragRef.current = false;
+      islandDragged = false;
     };
     window.addEventListener("keydown", forgetDrag, true);
+    window.addEventListener("pointerdown", forgetDrag, true);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", cancelWindowDrag);
     window.addEventListener("pointercancel", cancelWindowDrag);
@@ -44,6 +51,7 @@ export function useWindowDragGesture(isTucked: boolean, onWindowDragStart: () =>
     return () => {
       cancelWindowDrag();
       window.removeEventListener("keydown", forgetDrag, true);
+      window.removeEventListener("pointerdown", forgetDrag, true);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", cancelWindowDrag);
       window.removeEventListener("pointercancel", cancelWindowDrag);

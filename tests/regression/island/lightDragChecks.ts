@@ -6,18 +6,18 @@ type Helpers = {
   seen: () => { drags: number; opens: number };
 };
 
-const press = (target: HTMLElement, movedBy: number, detail: number) => act(async () => {
+const press = (target: HTMLElement, movedBy: number, detail: number, clicked = target) => act(async () => {
   const at = (x: number) => ({ bubbles: true, button: 0, pointerId: 1, clientX: x, clientY: 10, screenX: x, screenY: 10 });
   target.dispatchEvent(new PointerEvent("pointerdown", at(20)));
   target.dispatchEvent(new PointerEvent("pointermove", at(20 + movedBy)));
   target.dispatchEvent(new PointerEvent("pointerup", at(20 + movedBy)));
-  target.dispatchEvent(new MouseEvent("click", { ...at(20 + movedBy), detail }));
+  clicked.dispatchEvent(new MouseEvent("click", { ...at(20 + movedBy), detail }));
 });
 
 export async function checkLightDrag({ check, bar, seen }: Helpers, selector: string, name: string) {
-  const did = async (target: HTMLElement, movedBy: number, detail = 1) => {
+  const did = async (target: HTMLElement, movedBy: number, detail = 1, clicked = target) => {
     const before = seen();
-    await press(target, movedBy, detail);
+    await press(target, movedBy, detail, clicked);
     const after = seen();
     return `拖 ${after.drags - before.drags} 次，打开 ${after.opens - before.opens} 次`;
   };
@@ -37,4 +37,11 @@ export async function checkLightDrag({ check, bar, seen }: Helpers, selector: st
     handle.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
   });
   check(seen().opens === opens + 1, "拖过之后按回车照常打开");
+  const outer = bar().closest<HTMLElement>(".island")!;
+  for (const [landed, where] of [[outer, "外圈"], [bar(), "整条"]] as const) {
+    const slipped = await did(handle, 30, 1, landed);
+    check(slipped === "拖 1 次，打开 0 次", `拖的时候岛在鼠标下面移开、点击落在${where}上，也不打开面板（${slipped}）`);
+  }
+  const outerClick = await did(outer, 0);
+  check(outerClick === "拖 0 次，打开 1 次", `没拖过时点外圈照常打开（${outerClick}）`);
 }

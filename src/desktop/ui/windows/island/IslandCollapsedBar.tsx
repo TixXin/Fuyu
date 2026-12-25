@@ -364,7 +364,7 @@ export function IslandCollapsedBar({
       onMouseDown={barGestures.onMouseDown}
       onAuxClick={barGestures.onAuxClick}
       onClick={iconOnly ? undefined : (event) => {
-        if (event.target === event.currentTarget || (event.target instanceof Element && event.target.hasAttribute(OPENS_BAR))) {
+        if (!didDragRef.current && (event.target === event.currentTarget || (event.target instanceof Element && event.target.hasAttribute(OPENS_BAR)))) {
           if (peekLine && !preview) openPeek();
           else onOpenPage(openTarget);
         }
