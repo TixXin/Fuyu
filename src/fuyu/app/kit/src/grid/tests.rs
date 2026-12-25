@@ -225,7 +225,7 @@ fn a_cell_is_renamed_in_its_place(cx: &mut TestAppContext) {
     cx.simulate_click(there, Modifiers::default());
     cx.redraw();
     assert!(log.take().iter().all(|told| *told != pressed(1)), "a click while typing does not open the cell");
-    cx.keys("ctrl-a");
+    cx.keys("secondary-a");
     cx.simulate_input("新名字");
     cx.keys("enter");
     assert_eq!(log.take(), [Told::Done(ListDone::Rename { id: "c1".into(), name: "新名字".into() })]);
