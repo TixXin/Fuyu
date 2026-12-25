@@ -8,8 +8,13 @@ use crate::{
     path::{from_slash, to_slash},
 };
 
+#[cfg(target_os = "macos")]
+mod mac;
 #[cfg(windows)]
 mod win;
+
+#[cfg(target_os = "macos")]
+pub use mac::fold_name;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Identity {
@@ -40,9 +45,16 @@ pub fn real(path: &Path) -> io::Result<PathBuf> {
 }
 
 pub fn same_path(first: &Path, second: &Path) -> bool {
-    if cfg!(windows) {
+    #[cfg(target_os = "macos")]
+    {
+        mac::same_path(first, second)
+    }
+    #[cfg(windows)]
+    {
         first.to_string_lossy().to_lowercase() == second.to_string_lossy().to_lowercase()
-    } else {
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
         first == second
     }
 }

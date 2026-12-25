@@ -1,4 +1,6 @@
 mod book;
+#[cfg(target_os = "macos")]
+mod mac;
 mod service;
 
 use std::{
@@ -430,7 +432,12 @@ fn watch(inner: &Arc<Inner>) -> Vec<crate::subscription::Subscription> {
     ]
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn watch(inner: &Arc<Inner>) -> Vec<crate::subscription::Subscription> {
+    mac::watch(inner)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn watch(_: &Arc<Inner>) -> Vec<crate::subscription::Subscription> {
     Vec::new()
 }
