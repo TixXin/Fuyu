@@ -333,3 +333,29 @@ fn words_still_being_typed_are_saved_when_the_window_closes_or_turns(cx: &mut Te
         assert_eq!(told.take(), [city]);
     }
 }
+
+#[gpui::test]
+fn a_plugin_found_by_searching_is_on_top_of_the_list(cx: &mut TestAppContext) {
+    let mut facts = facts();
+    let names = ["one", "two", "sought"];
+    facts.cards = names.map(|name| card(name, Status::Idle)).to_vec();
+    let (_, shown, cx) = show_with(cx, facts, Target::Overview, 980.0);
+    cx.simulate_keystrokes("secondary-f");
+    cx.simulate_input("sought");
+    wait(cx);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(page(&shown, cx), PLUGINS);
+    let all = nodes(cx);
+    let switches = all.iter().filter(|node| node.role() == Role::Switch);
+    let first = switches
+        .min_by(|a, b| {
+            let top = |node: &accesskit::Node| node.bounds().map_or(f64::MAX, |bounds| bounds.y0);
+            top(a).total_cmp(&top(b))
+        })
+        .and_then(|node| node.label());
+    assert!(
+        first.is_some_and(|name| name.starts_with("sought")),
+        "{first:?}"
+    );
+}

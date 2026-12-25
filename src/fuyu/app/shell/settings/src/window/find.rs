@@ -70,7 +70,7 @@ impl SettingsWindow {
         let Some(hit) = self.hits.get(at).cloned() else {
             return;
         };
-        self.turn(hit.page, None, window, cx);
+        self.turn(hit.page, hit.plugin.clone(), window, cx);
         if let Some(plugin) = hit.plugin {
             self.opened = Some(plugin);
         }

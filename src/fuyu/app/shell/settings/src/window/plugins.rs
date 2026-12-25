@@ -70,11 +70,9 @@ impl SettingsWindow {
                     .into_any_element()
             };
         }
-        let cards = self
-            .facts
-            .cards
-            .iter()
-            .map(|card| self.plugin(card, theme, cx));
+        let mut cards: Vec<&Card> = self.facts.cards.iter().collect();
+        cards.sort_by_key(|card| Some(card.plugin.as_str()) != self.first.as_deref());
+        let cards = cards.into_iter().map(|card| self.plugin(card, theme, cx));
         Stack::new("plugins")
             .children(cards.collect::<Vec<_>>())
             .into_any_element()
