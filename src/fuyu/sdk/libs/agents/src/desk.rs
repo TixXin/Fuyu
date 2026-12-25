@@ -5,7 +5,7 @@ use fuyu_plugin::{
     view::{Banner, Level, Tone, Trail},
 };
 use fuyu_system_base::timer::{Due, TimerV1, Wait};
-use fuyu_system_data::fs::{FsV1, Watch as Follow};
+use fuyu_system_data::fs::{FsV1, State, Stat, Watch as Follow};
 use fuyu_system_legacy::LegacyV1;
 use fuyu_system_relay::{Asked, Gone, RelayV1, Reply, Respond, Told, code};
 use serde::{Deserialize, Serialize};
@@ -130,6 +130,7 @@ pub enum Act {
     Gone(Gone),
     Placed(Result<(String, Place, bool), String>),
     Checked(Found),
+    Resume(bool),
     Refresh,
     Install,
     Installed(Result<Vec<String>, String>),
@@ -266,6 +267,11 @@ impl<H: Harness> Plugin for Desk<H> {
             Act::Checked(found) => {
                 self.hooks = found;
                 if std::mem::take(&mut self.resume) && self.wanted && found == Found::Missing {
+                    self.resume_where_the_folder_is(cx);
+                }
+            }
+            Act::Resume(there) => {
+                if there && self.wanted {
                     self.install(cx);
                 }
             }
@@ -456,6 +462,18 @@ impl<H: Harness> Desk<H> {
         self.place.path = self.path(cx);
         let (fs, path, program) = (cx.service::<FsV1>(), self.place.path.clone(), self.place.program.clone());
         cx.run(H::check(fs, cx.service::<RelayV1>(), path, program), Act::Checked);
+    }
+
+    fn resume_where_the_folder_is(&mut self, cx: &mut Cx<Act>) {
+        let fs = cx.service::<FsV1>();
+        let folder = self.place.path.rsplit_once('/').map_or_else(String::new, |(folder, _)| folder.to_owned());
+        cx.run(
+            async move {
+                let found = fs.stat(Caller::default(), Stat { paths: vec![folder] }).await;
+                found.is_ok_and(|found| found.first().is_some_and(|status| status.state == State::Present))
+            },
+            Act::Resume,
+        );
     }
 
     fn install(&mut self, cx: &mut Cx<Act>) {
