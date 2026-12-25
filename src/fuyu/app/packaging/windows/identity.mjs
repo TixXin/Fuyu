@@ -1,20 +1,8 @@
+import { NAMES } from "../package.mjs";
+
 export const IDENTITIES = {
-  dev: {
-    productName: "Fuyu Next",
-    identifier: "com.tixxin.fuyu-next.dev",
-    binary: "fuyu-next",
-    publisher: "fuyu-next",
-    shortcut: "${U+6D6E}${U+5C7F} Next",
-    replacesOld: false,
-  },
-  release: {
-    productName: "Fuyu",
-    identifier: "com.tixxin.fuyu",
-    binary: "fuyu",
-    publisher: "tixxin",
-    shortcut: null,
-    replacesOld: true,
-  },
+  dev: { ...NAMES.dev, publisher: "fuyu-next", shortcut: "${U+6D6E}${U+5C7F} Next" },
+  release: { ...NAMES.release, publisher: "tixxin", shortcut: null },
 };
 
 const NOTIFY = "  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'";
