@@ -13,11 +13,13 @@ pub fn agents<H: Harness>() -> Vec<&'static str> {
 }
 
 pub async fn listen<H: Harness>(relay: &dyn Relay) -> Result<(), Failure> {
+    let mut done = Ok(());
     for agent in agents::<H>() {
         let channels = H::CHANNELS.iter().map(|one| (*one).to_owned()).collect();
-        relay.listen(Caller::default(), Listen { channels, agent: agent.to_owned() }).await?;
+        let one = relay.listen(Caller::default(), Listen { channels, agent: agent.to_owned() }).await;
+        done = done.and(one);
     }
-    Ok(())
+    done
 }
 
 /// What the environment of a hook call says about moved folders, added to what was known: the value

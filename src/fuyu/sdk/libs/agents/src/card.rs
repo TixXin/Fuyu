@@ -160,7 +160,12 @@ impl Card {
     }
 
     pub fn has_rules(&self) -> bool {
-        self.kind == Kind::Tool && self.always().is_some()
+        self.kind == Kind::Tool && self.always().is_some() && (!self.own || self.rules().len() == self.listed())
+    }
+
+    fn listed(&self) -> usize {
+        let entries = self.body.permission_suggestions.as_array().into_iter().flatten();
+        entries.filter_map(|entry| entry["rules"].as_array()).map(Vec::len).sum()
     }
 
     fn always(&self) -> Option<Vec<Value>> {

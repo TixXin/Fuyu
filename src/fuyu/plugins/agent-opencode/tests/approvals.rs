@@ -50,3 +50,12 @@ fn a_question_is_answered_with_the_picked_labels() {
     world.click("B");
     assert_eq!(world.sent(), json!({ "answers": [["B"]] }));
 }
+
+#[test]
+fn always_is_offered_only_when_the_card_lists_every_rule() {
+    let mut world = World::new();
+    let rules = json!([{ "toolName": "Bash", "ruleContent": "ls *" }, { "toolName": "Bash", "ruleContent": "a\nb" }]);
+    let suggested = json!([{ "type": "addRules", "behavior": "allow", "rules": rules }]);
+    world.ask("approval", "1", request(json!({ "permission_suggestions": suggested })));
+    assert!(world.shows("允许") && !world.shows("总是允许"), "{:?}", world.texts());
+}
