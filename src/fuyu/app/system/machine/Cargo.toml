@@ -49,7 +49,12 @@ windows = { workspace = true, features = [
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
 libc.workspace = true
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSWorkspace"] }
+objc2-core-foundation = { workspace = true, features = ["CFArray", "CFDictionary", "CFNumber", "CFString"] }
+objc2-foundation = { workspace = true, features = ["NSNotification", "NSOperation", "NSString", "block2"] }
 security-framework.workspace = true
 
 [dev-dependencies]
