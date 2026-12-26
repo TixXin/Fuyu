@@ -21,15 +21,17 @@ pub const TUCK: &[Part] = tuck::PARTS;
 pub const YIELDING: &[Part] = apps::PARTS;
 pub const BAR: &[Part] = bar::PARTS;
 pub const PANEL: &[Part] = panel::PARTS;
+pub const CORNERS: &[Part] = panel::CORNERS;
 pub const KEYS: &[Part] = keys::PARTS;
 
-const ALL: [&[Part]; 8] = [
+const ALL: [&[Part]; 9] = [
     OPENING,
     MOTION,
     TUCK,
     YIELDING,
     BAR,
     PANEL,
+    CORNERS,
     KEYS,
     crate::wings::PLACES,
 ];

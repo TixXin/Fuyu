@@ -1,9 +1,22 @@
-use app_kit::{Lang, form::Section};
-use gpui::SharedString;
+use std::collections::HashMap;
 
+use app_kit::{
+    Keys, Lang,
+    form::{Control, Field},
+};
+use fuyu_api::SettingKind;
+use gpui::SharedString;
+use pinyin_pro::{
+    options::{PinyinOptions, PinyinOutput, ToneType, TypeMode},
+    pinyin,
+};
+
+use super::conditions;
 use crate::{
-    pages::{self, CHANGED, MARKET, Now, PLUGIN_SETTINGS, PLUGINS, Page, TROUBLE},
-    spec::said,
+    Card, Good, Word, commands,
+    pages::{self, CHANGED, MARKET, Now, PLUGINS, Page, TROUBLE},
+    phones,
+    spec::{self, said},
     trouble::BLOCKS,
 };
 
@@ -14,162 +27,248 @@ pub struct Hit {
     pub plugin: Option<String>,
     pub title: SharedString,
     pub help: SharedString,
+    pub toggle: Option<bool>,
 }
 
 const MOST: usize = 80;
+pub(super) type Ranked = (u8, Hit);
 
-struct Query(Vec<String>);
+pub(super) struct Query<'a> {
+    words: Vec<String>,
+    exact: String,
+    initials: &'a mut HashMap<String, String>,
+}
 
-impl Query {
-    fn is_in(&self, texts: &[&str]) -> bool {
-        let texts: Vec<String> = texts.iter().map(|text| text.to_lowercase()).collect();
-        self.0
-            .iter()
-            .all(|word| texts.iter().any(|text| text.contains(word)))
+fn spell(title: &str) -> String {
+    let options = PinyinOptions {
+        tone_type: ToneType::None,
+        type_mode: TypeMode::Array,
+        remove_non_zh: true,
+        ..PinyinOptions::default()
+    };
+    let PinyinOutput::Arr(syllables) = pinyin(title, options) else {
+        return String::new();
+    };
+    syllables.iter().filter_map(|syllable| syllable.chars().next()).collect()
+}
+
+impl Query<'_> {
+    pub(super) fn rank(&mut self, zh: &str, en: &str, other: &[&str]) -> Option<u8> {
+        let (zh, en) = (zh.to_lowercase(), en.to_lowercase());
+        if self.exact == zh || self.exact == en {
+            return Some(0);
+        }
+        let mut rank = 1;
+        for word in &self.words {
+            if zh.contains(word) || en.contains(word) {
+                continue;
+            }
+            if word.len() >= 2 && word.bytes().all(|byte| byte.is_ascii_lowercase())
+                && !zh.is_ascii()
+                && self.initials.entry(zh.clone()).or_insert_with(|| spell(&zh)).contains(word)
+            {
+                continue;
+            }
+            if !other.iter().any(|text| text.to_lowercase().contains(word)) {
+                return None;
+            }
+            rank = 2;
+        }
+        Some(rank)
     }
 }
 
-fn other(lang: Lang) -> Lang {
-    match lang {
-        Lang::Zh => Lang::En,
-        Lang::En => Lang::Zh,
-    }
+enum Listing<'a> {
+    Installed(&'a Card),
+    Catalog(&'a Good),
 }
 
-fn plugins(query: &Query, now: &Now) -> Vec<(bool, Hit)> {
-    let hits = now.facts.cards.iter().filter_map(|card| {
-        let (title, about) = (&card.title, &card.summary);
-        let by_title = query.is_in(&[&title.zh, &title.en]);
-        let texts = [
-            &title.zh,
-            &title.en,
-            &about.zh,
-            &about.en,
-            card.plugin.as_str(),
-        ];
-        query.is_in(&texts).then(|| {
-            let hit = Hit {
-                page: PLUGINS,
-                field: None,
-                plugin: Some(card.plugin.clone()),
-                title: said(title, now.lang),
-                help: said(about, now.lang),
-            };
-            (by_title, hit)
-        })
-    });
-    hits.collect()
+fn plugin(query: &mut Query, lang: Lang, listing: Listing) -> Option<Ranked> {
+    let (page, id, runtime, title, summary, publisher) = match listing {
+        Listing::Installed(card) => (PLUGINS, &card.plugin, card.runtime, &card.title, &card.summary, ""),
+        Listing::Catalog(good) => (MARKET, &good.id, good.runtime, &good.title, &good.summary, good.publisher.as_str()),
+    };
+    let label = Word::runtime(runtime);
+    let rank = query.rank(&title.zh, &title.en, &[
+        &summary.zh, &summary.en, id, publisher, label.text(Lang::Zh), label.text(Lang::En),
+    ])?;
+    Some((rank, Hit {
+        page,
+        field: None,
+        plugin: Some(id.to_owned()),
+        title: said(title, lang),
+        help: format!("{} · {}", label.text(lang), said(summary, lang)).into(),
+        toggle: None,
+    }))
 }
 
-fn goods(query: &Query, now: &Now) -> Vec<(bool, Hit)> {
-    let goods = now.facts.shop.iter().flat_map(|shop| &shop.goods);
-    let hits = goods.filter(|good| good.installed.is_none()).filter_map(|good| {
-        let (title, about) = (&good.title, &good.summary);
-        let texts = [&title.zh, &title.en, &about.zh, &about.en, good.id.as_str()];
-        query.is_in(&texts).then(|| {
-            let hit = Hit {
-                page: MARKET,
-                field: None,
-                plugin: Some(good.id.clone()),
-                title: said(title, now.lang),
-                help: said(about, now.lang),
-            };
-            (query.is_in(&[&title.zh, &title.en]), hit)
-        })
-    });
-    hits.collect()
-}
-
-fn blocks(query: &Query, lang: Lang) -> Vec<(bool, Hit)> {
-    let hits = BLOCKS.iter().filter_map(|(title, help)| {
+fn blocks(query: &mut Query, lang: Lang) -> Vec<Ranked> {
+    BLOCKS.iter().filter_map(|(title, help)| {
         let [zh, en] = [Lang::Zh, Lang::En].map(|lang| (title.text(lang), help.text(lang)));
-        query.is_in(&[zh.0, en.0, zh.1, en.1]).then(|| {
-            let hit = Hit {
-                page: TROUBLE,
-                field: None,
-                plugin: None,
-                title: title.shared(lang),
-                help: help.shared(lang),
-            };
-            (query.is_in(&[zh.0, en.0]), hit)
-        })
-    });
-    hits.collect()
+        let rank = query.rank(zh.0, en.0, &[zh.1, en.1])?;
+        Some((rank, Hit {
+            page: TROUBLE,
+            field: None,
+            plugin: None,
+            title: title.shared(lang),
+            help: help.shared(lang),
+            toggle: None,
+        }))
+    }).collect()
 }
 
-fn sections(page: &'static Page, now: &Now) -> Vec<(Option<String>, Section)> {
-    if page.id == PLUGIN_SETTINGS {
-        let made = pages::by_plugin(now).into_iter();
-        return made.map(|(id, section)| (Some(id), section)).collect();
+fn options(field: &Field) -> &[app_kit::Opt] {
+    if matches!(field.key.as_ref(), "island/layout.pages" | "island/fixed_page" | "look/font") {
+        return &[];
     }
-    let made = page.sections(now).into_iter();
-    made.map(|section| (None, section)).collect()
+    match &field.control {
+        Control::Choice { options, .. } | Control::Select { options, .. }
+        | Control::Multi { options, .. } | Control::Switches { options, .. } => options,
+        _ => &[],
+    }
 }
 
-fn fields(page: &'static Page, query: &Query, now: &Now) -> Vec<(bool, Hit)> {
-    let there = Now {
-        lang: other(now.lang),
+fn caption(field: &Field) -> SharedString {
+    if !field.blocked.is_empty() {
+        return field.blocked.clone();
+    }
+    match &field.control {
+        Control::Choice { value, .. } | Control::Select { value, .. } => {
+            options(field).iter().find(|opt| opt.id == *value)
+                .map_or_else(|| field.help.clone(), |opt| opt.label.clone())
+        }
+        Control::Number { value, .. } => value.to_string().into(),
+        Control::Slider { value, unit, .. } => format!("{value}{unit}").into(),
+        Control::Shortcut { value, .. } if !value.is_empty() => Keys::system_wide(value).shown(),
+        _ => field.help.clone(),
+    }
+}
+
+fn searchable(field: &Field) -> bool {
+    !matches!(field.control, Control::Secret { .. })
+        && !field.key.starts_with(phones::PREFIX)
+        && !field.key.starts_with("island/scenes.apps.")
+        && field.key != "update-trouble"
+}
+
+fn fields(page: &'static Page, query: &mut Query, now: &Now) -> Vec<Ranked> {
+    let other = Now {
+        lang: match now.lang {
+            Lang::Zh => Lang::En,
+            Lang::En => Lang::Zh,
+        },
         ..*now
     };
-    let mut hits = Vec::new();
-    for ((plugin, section), (_, same)) in sections(page, now).iter().zip(sections(page, &there)) {
-        for (field, twin) in section.fields.iter().zip(same.fields) {
-            let has = |word: &String| {
-                field.has(word)
-                    || twin.has(word)
-                    || section.title.to_lowercase().contains(word)
-                    || same.title.to_lowercase().contains(word)
-            };
-            if query.0.iter().all(has) {
-                let hit = Hit {
+    let sections = page.sections(now);
+    let mut hits = conditions::island(query, page, &sections, now);
+    hits.extend(conditions::additional(query, page, &sections, now));
+    for (section, same) in sections.iter().zip(page.sections(&other)) {
+        for (field, twin) in section.fields.iter().zip(&same.fields) {
+            if !searchable(field) {
+                continue;
+            }
+            let mut texts: Vec<&str> = vec![
+                &field.key, &field.help, &twin.help, &section.title, &same.title,
+            ];
+            texts.extend(options(field).iter().chain(options(twin)).map(|opt| opt.label.as_ref()));
+            let mut plugin = None;
+            if page.id == PLUGINS && let Some((id, key)) = spec::parts(&field.key) {
+                let entry = now.facts.entries.iter().find(|entry| entry.plugin == id);
+                if entry.and_then(|entry| entry.settings.iter().find(|item| item.key == key))
+                    .is_some_and(|item| item.kind == SettingKind::Password)
+                {
+                    continue;
+                }
+                plugin = Some(id.to_owned());
+                texts.push(id);
+                if let Some(card) = now.facts.card(id) {
+                    let label = Word::runtime(card.runtime);
+                    texts.extend([label.text(Lang::Zh), label.text(Lang::En)]);
+                }
+            }
+            if let Some((id, command)) = commands::parts(&field.key) {
+                texts.extend([id, command]);
+            }
+            let shown;
+            if let Control::Shortcut { value, .. } = &field.control {
+                shown = Keys::system_wide(value).shown();
+                texts.extend([value.as_ref(), shown.as_ref()]);
+            }
+            let (zh, en) = if now.lang == Lang::Zh { (field, twin) } else { (twin, field) };
+            if let Some(rank) = query.rank(&zh.title, &en.title, &texts) {
+                let toggle = match field.control {
+                    Control::Toggle(on) if field.blocked.is_empty() && field.key != "tray/visible" => Some(on),
+                    _ => None,
+                };
+                let help = caption(field);
+                let help = if plugin.is_some() && !section.title.is_empty() {
+                    if help.is_empty() { section.title.clone() } else { format!("{} · {help}", section.title).into() }
+                } else {
+                    help
+                };
+                hits.push((rank, Hit {
                     page: page.id,
                     field: Some(field.key.clone()),
-                    plugin: plugin.clone(),
+                    plugin,
                     title: field.title.clone(),
-                    help: field.help.clone(),
-                };
-                hits.push((query.is_in(&[&field.title, &twin.title]), hit));
+                    help,
+                    toggle,
+                }));
             }
         }
     }
     hits
 }
 
-pub fn look(query: &str, now: &Now) -> Vec<Hit> {
-    let lower = query.to_lowercase();
-    let query = Query(lower.split_whitespace().map(str::to_owned).collect());
-    if query.0.is_empty() {
+pub fn look(text: &str, now: &Now, initials: &mut HashMap<String, String>) -> Vec<Hit> {
+    let exact = text.trim().to_lowercase();
+    if exact.is_empty() {
         return Vec::new();
     }
-    let mut found: Vec<(bool, Vec<Hit>)> = Vec::new();
+    let mut query = Query {
+        words: exact.split_whitespace().map(str::to_owned).collect(),
+        exact,
+        initials,
+    };
+    let mut found = Vec::new();
     for page in pages::all().filter(|page| page.is_listed(now.facts)) {
         let mut hits = Vec::new();
-        if query.is_in(&[&page.title(Lang::Zh), &page.title(Lang::En)]) {
-            let hit = Hit {
+        let (zh, en) = (page.title(Lang::Zh), page.title(Lang::En));
+        let (group_zh, group_en) = (page.group().title(Lang::Zh), page.group().title(Lang::En));
+        let mut words = vec![page.id, group_zh.as_ref(), group_en.as_ref()];
+        words.extend_from_slice(page.aliases());
+        if let Some(rank) = query.rank(&zh, &en, &words) {
+            hits.push((rank, Hit {
                 page: page.id,
                 field: None,
                 plugin: None,
                 title: page.title(now.lang),
-                help: page.help(now.lang),
-            };
-            hits.push((true, hit));
+                help: page.group().title(now.lang),
+                toggle: None,
+            }));
         }
         match page.id {
-            PLUGINS => hits.extend(plugins(&query, now)),
-            MARKET => hits.extend(goods(&query, now)),
+            PLUGINS => {
+                hits.extend(now.facts.cards.iter().filter_map(|card| {
+                    plugin(&mut query, now.lang, Listing::Installed(card))
+                }));
+                hits.extend(fields(page, &mut query, now));
+                hits.extend(conditions::plugins(&mut query, now));
+            }
+            MARKET => {
+                for good in now.facts.shop.iter().flat_map(|shop| &shop.goods) {
+                    hits.extend(plugin(&mut query, now.lang, Listing::Catalog(good)));
+                }
+            }
             CHANGED => {}
-            TROUBLE => hits.extend(blocks(&query, now.lang)),
-            _ => hits.extend(fields(page, &query, now)),
+            TROUBLE => hits.extend(blocks(&mut query, now.lang)),
+            _ => hits.extend(fields(page, &mut query, now)),
         }
-        hits.sort_by_key(|(by_title, _)| !by_title);
+        hits.sort_by_key(|(rank, _)| *rank);
         if let Some((best, _)) = hits.first() {
-            found.push((*best, hits.into_iter().map(|(_, hit)| hit).collect()));
+            found.push((*best, hits));
         }
     }
-    found.sort_by_key(|(best, _)| !best);
-    found
-        .into_iter()
-        .flat_map(|(_, hits)| hits)
-        .take(MOST)
-        .collect()
+    found.sort_by_key(|(best, _)| *best);
+    found.into_iter().flat_map(|(_, hits)| hits).take(MOST).map(|(_, hit)| hit).collect()
 }

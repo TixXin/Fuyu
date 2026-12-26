@@ -28,7 +28,7 @@ fn at(x: f32, y: f32, width: f32, height: f32) -> Place {
 fn the_first_time_it_opens_in_the_middle_of_the_main_screen() {
     let place = fit(None, &[MAIN, SECOND]);
     assert_eq!((place.width, place.height), USUAL);
-    assert_eq!((place.x, place.y), (470.0, 160.0));
+    assert_eq!((place.x, place.y), (400.0, 140.0));
     let small = fit(None, &[SECOND]);
     assert_eq!((small.y, small.height), (0.0, 680.0));
 }

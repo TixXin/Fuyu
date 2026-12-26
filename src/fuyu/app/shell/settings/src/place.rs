@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-pub const USUAL: (f32, f32) = (980.0, 720.0);
+pub const USUAL: (f32, f32) = (1_120.0, 760.0);
 pub const LEAST: (f32, f32) = (480.0, 400.0);
 const GRIP: (f32, f32) = (120.0, 24.0);
 

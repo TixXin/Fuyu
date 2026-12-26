@@ -67,6 +67,11 @@ impl SettingsWindow {
 
     pub(super) fn market(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let Some(shop) = &self.facts.shop else {
+            if self.loaded {
+                return Empty::new("unavailable", EmptyKind::Nothing, Word::ShopNotRead.shared(self.lang))
+                    .hint(Word::ShopUnavailable.shared(self.lang))
+                    .into_any_element();
+            }
             return Empty::new("loading", EmptyKind::Loading, "")
                 .rows(3)
                 .into_any_element();

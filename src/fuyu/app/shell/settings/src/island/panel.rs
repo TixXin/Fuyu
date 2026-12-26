@@ -58,20 +58,26 @@ pub const PARTS: &[Part] = &[
                 "When off, each page goes back to the size it had",
             )
             .item(),
-            row(
-                "corner_radius",
-                ("面板圆角", "Panel corners"),
-                Kind::Slide {
-                    min: 0.0,
-                    max: MAX_CORNER_RADIUS,
-                    step: 1.0,
-                    unit: PIXELS,
-                },
-            )
-            .item(),
         ],
     },
 ];
+
+pub const CORNERS: &[Part] = &[Part {
+    title: ("形状", "Shape"),
+    items: &[
+        row(
+            "corner_radius",
+            ("面板圆角", "Panel corners"),
+            Kind::Slide {
+                min: 0.0,
+                max: MAX_CORNER_RADIUS,
+                step: 1.0,
+                unit: PIXELS,
+            },
+        )
+        .item(),
+    ],
+}];
 
 fn listed(facts: &Facts) -> Vec<&str> {
     facts.pages.iter().map(|page| page.key.as_str()).collect()

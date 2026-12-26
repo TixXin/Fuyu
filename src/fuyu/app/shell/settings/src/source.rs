@@ -77,6 +77,16 @@ pub struct Facts {
     pub updates: Option<News>,
 }
 
+impl Facts {
+    pub fn card(&self, id: &str) -> Option<&Card> {
+        self.cards.iter().find(|card| card.plugin == id)
+    }
+
+    pub fn has_plugin(&self, id: &str) -> bool {
+        self.card(id).is_some() || self.entries.iter().any(|entry| entry.plugin == id)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Act {
     TurnOn,

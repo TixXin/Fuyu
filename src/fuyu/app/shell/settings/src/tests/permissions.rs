@@ -246,6 +246,7 @@ fn only_the_page_of_the_permissions_listens_for_changes(cx: &mut TestAppContext)
     let (told, _, cx) = show_with(cx, with(&granted), Target::Overview, 980.0);
     let listens = || lock(&told.listener).is_some();
     assert!(!listens());
+    press(cx, Role::Tab, "General");
     for _ in 0..2 {
         press(cx, Role::Tab, PAGE);
         assert!(listens());

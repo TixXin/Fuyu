@@ -30,7 +30,10 @@ pub use deputy::{Deputy, Hook};
 pub use desktop::OLD as OLD_DESKTOP;
 pub use desk::Desk;
 pub use mac::MacSettings;
-pub use pages::{PLUGIN_SETTINGS, TRAY, TROUBLE, WINGS, ids as pages};
+pub use pages::{
+    DEVELOPER, LAYOUT, MARKET, PLUGIN_SETTINGS, PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE,
+    WINGS, ids as pages,
+};
 pub use permissions::{Grants, Tell, Watching};
 pub use phones::{Phone, Phones};
 pub use place::Place;

@@ -54,12 +54,12 @@ fn all_with(
         facts,
         lang,
     };
-    pages::GROUPS[1]
-        .pages
-        .iter()
-        .filter(|page| ![pages::LOOK, pages::TRAY, pages::WINGS].contains(&page.id))
+    pages::all()
+        .filter(|page| page.id != pages::CHANGED && page.id != pages::WINGS)
         .flat_map(|page| page.sections(&now))
         .flat_map(|section| section.fields)
+        .filter(|field| [crate::row::PREFIX, mac::PREFIX, desktop::PREFIX].iter()
+            .any(|prefix| field.key.starts_with(*prefix)))
         .collect()
 }
 

@@ -110,9 +110,11 @@ fn the_page_of_installed_plugins_updates_too(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn without_a_market_there_is_no_page_for_it(cx: &mut TestAppContext) {
+fn without_a_market_the_page_still_explains_what_is_missing(cx: &mut TestAppContext) {
     let (_, _, cx) = show(cx, Target::Overview, 980.0);
-    assert!(has(cx, "Installed") && !has(cx, "Plugin market"));
+    assert!(has(cx, "Installed plugins"));
+    press(cx, Role::Tab, "Plugin market");
+    assert!(has(cx, "The market has not been read yet"));
 }
 
 #[test]

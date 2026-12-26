@@ -46,8 +46,8 @@ pub enum Kind {
 #[derive(Clone, Copy)]
 pub struct Row {
     pub path: &'static str,
-    title: Say,
-    help: Say,
+    pub title: Say,
+    pub help: Say,
     kind: Kind,
     shown: fn(&IslandSettings) -> bool,
 }

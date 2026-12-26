@@ -97,6 +97,9 @@ fn it_starts_on_the_overview_and_a_name_turns_the_page(cx: &mut TestAppContext) 
     let (_, shown, cx) = show(cx, Target::Overview, 980.0);
     assert_eq!(page(&shown, cx), OVERVIEW);
     assert!(has(cx, "Plugins on 1"));
+    assert!(!has(cx, "Opening and closing"));
+    press(cx, Role::Tab, "Island and appearance");
+    assert_eq!(page(&shown, cx), "look");
     press(cx, Role::Tab, "Opening and closing");
     assert_eq!(page(&shown, cx), "opening");
     assert!(has(cx, "Open the island by"));
@@ -114,6 +117,7 @@ fn a_switch_takes_effect_at_once_and_is_listed_as_changed(cx: &mut TestAppContex
     press(cx, Role::Switch, "Page arrows beside the panel");
     let said = told.take();
     assert!(matches!(said.as_slice(), [Said::Island(now)] if !now.arrows));
+    press(cx, Role::Tab, "Home");
     press(cx, Role::Tab, "Changed by me");
     assert_eq!(page(&shown, cx), CHANGED);
     assert!(has(cx, "Page arrows beside the panel"));
@@ -150,7 +154,7 @@ fn what_could_not_be_saved_is_said_and_shown_as_it_was(cx: &mut TestAppContext) 
 #[gpui::test]
 fn a_plugin_setting_is_stored_with_its_plugin(cx: &mut TestAppContext) {
     let (told, shown, cx) = show(cx, Target::Plugin("first".into()), 980.0);
-    assert_eq!(page(&shown, cx), PLUGIN_SETTINGS);
+    assert_eq!(page(&shown, cx), PLUGINS);
     press(cx, Role::Switch, "sound");
     let stored = Said::Set("first".into(), "sound".into(), Some(json!(false)));
     assert_eq!(told.take(), [stored]);
@@ -185,24 +189,22 @@ fn only_the_plugin_picked_by_name_shows_its_settings(cx: &mut TestAppContext) {
     assert!(has(cx, "sound") && !has(cx, "count"));
     press(cx, Role::ListItem, "second");
     assert!(has(cx, "count") && !has(cx, "sound"));
-    press(cx, Role::Tab, "Installed");
-    press(cx, Role::Button, "first: Its settings");
+    press(cx, Role::ListItem, "first");
     assert!(has(cx, "sound") && !has(cx, "count"));
     press(cx, Role::Tab, "Shortcuts");
-    press(cx, Role::Tab, "Plugin settings");
+    press(cx, Role::Tab, "Installed plugins");
     assert!(has(cx, "sound") && !has(cx, "count"));
 }
 
 #[gpui::test]
-fn a_narrow_window_offers_the_names_in_a_menu(cx: &mut TestAppContext) {
+fn a_narrow_window_returns_to_the_same_plugin_list(cx: &mut TestAppContext) {
     for width in [480.0, 760.0] {
         let (_, _, cx) = show_with(cx, both(), Target::Plugin("second".into()), width);
         assert_eq!(names(cx), [""; 0]);
         assert!(has(cx, "count") && !has(cx, "sound"));
-        press(cx, Role::ComboBox, "Which plugin");
-        cx.simulate_input("first");
-        cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
+        press(cx, Role::Button, "Back to plugins");
+        assert_eq!(names(cx), ["first", "second"]);
+        press(cx, Role::ListItem, "first");
         assert!(has(cx, "sound") && !has(cx, "count"));
     }
 }
@@ -215,7 +217,7 @@ fn a_setting_found_by_searching_opens_its_plugin(cx: &mut TestAppContext) {
     wait(cx);
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert_eq!(page(&shown, cx), PLUGIN_SETTINGS);
+    assert_eq!(page(&shown, cx), PLUGINS);
     assert!(has(cx, "count") && !has(cx, "sound"));
 }
 
@@ -231,7 +233,9 @@ fn asked_for_a_plugin_with_nothing_to_set_it_opens_that_plugin(cx: &mut TestAppC
 #[gpui::test]
 fn with_nothing_to_set_the_plugin_page_says_so(cx: &mut TestAppContext) {
     let (_, _, cx) = show_with(cx, Facts::default(), Target::Page(PLUGIN_SETTINGS), 980.0);
-    assert!(has(cx, "Nothing to set up"));
+    assert!(has(cx, "No plugins installed"));
+    press(cx, Role::Button, "Browse plugins");
+    assert!(has(cx, "The market has not been read yet"));
 }
 
 #[gpui::test]
@@ -249,6 +253,7 @@ fn plugins_are_turned_on_and_off(cx: &mut TestAppContext) {
 #[gpui::test]
 fn uninstalling_asks_first_and_says_what_goes(cx: &mut TestAppContext) {
     let (told, _, cx) = show(cx, Target::Page(PLUGINS), 480.0);
+    press(cx, Role::ListItem, "first");
     press(cx, Role::Button, "first: Details");
     assert!(has(cx, "It has not touched anything outside itself"));
     press(cx, Role::Button, "Uninstall and delete its data");
@@ -286,7 +291,7 @@ fn searching_finds_either_language_and_enter_goes_there(cx: &mut TestAppContext)
     assert!(has(cx, "Page arrows beside the panel"));
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert_eq!(page(&shown, cx), "keys");
+    assert_eq!(page(&shown, cx), SHORTCUTS);
     assert!(has(cx, "Page arrows beside the panel"));
 }
 
@@ -297,7 +302,7 @@ fn the_arrow_walks_through_what_was_found_and_enter_goes_there(cx: &mut TestAppC
     cx.simulate_input("page arrows");
     cx.simulate_keystrokes("backspace down enter");
     cx.run_until_parked();
-    assert_eq!(page(&shown, cx), "keys");
+    assert_eq!(page(&shown, cx), SHORTCUTS);
     assert!(shown.read_with(cx, |shown, _| shown.query.is_empty()));
 }
 
@@ -365,6 +370,7 @@ fn a_look_is_kept_apart_from_the_island(cx: &mut TestAppContext) {
     press(cx, Role::RadioButton, "Light");
     let said = told.take();
     assert!(matches!(said.as_slice(), [Said::Look(now)] if now.shade == Shade::Light));
+    press(cx, Role::Tab, "Home");
     press(cx, Role::Tab, "Changed by me");
     assert!(has(cx, "Dark or light"));
 }
@@ -414,10 +420,11 @@ fn words_still_being_typed_are_saved_when_the_window_closes_or_turns(cx: &mut Te
 }
 
 #[gpui::test]
-fn a_plugin_found_by_searching_is_on_top_of_the_list(cx: &mut TestAppContext) {
+fn a_plugin_found_by_searching_is_selected_without_reordering_the_list(cx: &mut TestAppContext) {
     let mut facts = facts();
-    let names = ["one", "two", "sought"];
-    facts.cards = names.map(|name| card(name, Status::Idle)).to_vec();
+    let ids = ["one", "two", "sought"];
+    facts.entries.clear();
+    facts.cards = ids.map(|name| card(name, Status::Idle)).to_vec();
     let (_, shown, cx) = show_with(cx, facts, Target::Overview, 980.0);
     cx.simulate_keystrokes("secondary-f");
     cx.simulate_input("sought");
@@ -425,18 +432,9 @@ fn a_plugin_found_by_searching_is_on_top_of_the_list(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     assert_eq!(page(&shown, cx), PLUGINS);
-    let all = nodes(cx);
-    let switches = all.iter().filter(|node| node.role() == Role::Switch);
-    let first = switches
-        .min_by(|a, b| {
-            let top = |node: &accesskit::Node| node.bounds().map_or(f64::MAX, |bounds| bounds.y0);
-            top(a).total_cmp(&top(b))
-        })
-        .and_then(|node| node.label());
-    assert!(
-        first.is_some_and(|name| name.starts_with("sought")),
-        "{first:?}"
-    );
+    assert_eq!(names(cx), ["one", "sought", "two"]);
+    assert!(has(cx, "sought: Details"));
+    assert!(!has(cx, "one: Details"));
 }
 
 #[gpui::test]
@@ -451,14 +449,17 @@ fn a_switch_shows_and_hides_what_hangs_on_it_and_leaves_its_value_alone(cx: &mut
     assert!(!has(cx, "volume"));
     let off = Said::Set("first".into(), "sound".into(), Some(json!(false)));
     assert_eq!(told.take(), [off]);
+    press(cx, Role::Tab, "Home");
     press(cx, Role::Tab, "Changed by me");
     assert!(has(cx, "sound") && !has(cx, "volume"));
     cx.simulate_keystrokes("secondary-f");
     cx.simulate_input("volume");
     wait(cx);
-    assert!(shown.read_with(cx, |shown, _| shown.hits.is_empty()));
+    assert!(shown.read_with(cx, |shown, _| shown.hits.iter().any(|hit|
+        hit.title == "volume" && hit.field.as_deref() == Some("first sound") && hit.toggle.is_none()
+    )));
     cx.simulate_keystrokes("escape");
-    press(cx, Role::Tab, "Plugin settings");
+    press(cx, Role::Tab, "Installed plugins");
     press(cx, Role::Switch, "sound");
     let all = nodes(cx);
     let volume = all
