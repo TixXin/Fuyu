@@ -249,6 +249,12 @@ fn nothing_older_or_equal_is_ever_offered() {
 }
 
 #[test]
+fn older_is_told_from_equal_and_newer() {
+    assert!(super::is_older("1.9.0", "1.10.0") && super::is_older("1.0.0-beta.1", "1.0.0"));
+    assert!(!super::is_older("1.0.0+a", "1.0.0+b") && !super::is_older("2.0.0", "1.0.0") && !super::is_older("x", "1.0.0"));
+}
+
+#[test]
 fn only_what_runs_here_is_offered() {
     let none = Revoked::default();
     for more in [

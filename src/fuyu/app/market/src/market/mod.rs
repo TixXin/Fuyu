@@ -41,6 +41,13 @@ const INDEX: &str = "index.v4.json";
 const REVOKED: &str = "revoked.v4.json";
 const SYSTEM: &str = if cfg!(windows) { "windows" } else { "macos" };
 
+pub fn is_older(version: &str, than: &str) -> bool {
+    match (Version::parse(version), Version::parse(than)) {
+        (Ok(version), Ok(than)) => version.cmp_precedence(&than).is_lt(),
+        _ => false,
+    }
+}
+
 pub struct Setup<'a> {
     pub kernel: Arc<Kernel>,
     pub net: Net,

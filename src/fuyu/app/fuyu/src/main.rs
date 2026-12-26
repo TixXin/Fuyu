@@ -19,6 +19,7 @@ mod handed;
 mod helper;
 mod journal;
 mod lost;
+mod market;
 #[cfg(target_os = "macos")]
 #[path = "menu/mac/mod.rs"]
 mod menu;

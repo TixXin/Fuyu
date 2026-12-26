@@ -6,7 +6,7 @@ use std::{
 };
 
 use app_kernel::{Package, Source};
-use app_market::Refused;
+use app_market::{Refused, Vouched, is_older, market::Key};
 use app_shell_core::arbiter::{
     attention::Cause,
     banner::{Banner, Button},
@@ -36,6 +36,7 @@ pub struct Offer {
     version: String,
     file: String,
     folder: TempDir,
+    pub official: bool,
 }
 
 #[derive(Debug)]
@@ -78,21 +79,27 @@ impl From<Refused> for Unfit {
     }
 }
 
-fn read(file: &Path, lang: Lang) -> Result<Offer, Unfit> {
+fn read(file: &Path, market: &[Key], lang: Lang) -> Result<Offer, Unfit> {
     let folder = tempfile::tempdir().map_err(Refused::from)?;
-    app_market::unpack(file, folder.path())?;
-    unpacked(folder, shown(file), lang)
+    let vouched = app_market::unpack_for(file, folder.path(), market)?;
+    unpacked(folder, vouched.as_ref(), shown(file), lang)
 }
 
-fn unpacked(folder: TempDir, file: String, lang: Lang) -> Result<Offer, Unfit> {
+fn unpacked(folder: TempDir, vouched: Option<&Vouched>, file: String, lang: Lang) -> Result<Offer, Unfit> {
     let package = Package::read(folder.path()).map_err(|detail| Unfit { word: Word::Damaged, detail })?;
-    Source::File.may_bring(&package.id).map_err(|detail| Unfit { word: Word::OfficialName, detail })?;
+    let is_named = vouched.is_some_and(|vouched| *vouched.id == *package.id && vouched.version == package.manifest.version);
+    let ordinary = Source::File.may_bring(&package.id);
+    let official = is_named && ordinary.is_err();
+    if !official {
+        ordinary.map_err(|detail| Unfit { word: Word::OfficialName, detail })?;
+    }
     Ok(Offer {
         id: package.id,
         title: package.manifest.title.get(lang.locale()).to_owned(),
         version: package.manifest.version.clone(),
         file,
         folder,
+        official,
     })
 }
 
@@ -111,7 +118,12 @@ pub fn look(files: Vec<String>, lang: Lang, engine: Running, events: UnboundedSe
     let work = move || {
         wait_for(&engine);
         for file in files.iter().map(PathBuf::from).take(AT_ONCE) {
-            let told = match read(&file, lang) {
+            let market = engine.get().map(|engine| engine.trusted()).unwrap_or_default();
+            let newer = |offer: Offer| match engine.get().and_then(|engine| engine.version_of(&offer.id)) {
+                Some(now) if offer.official && is_older(&offer.version, &now) => Err(Unfit { word: Word::Older, detail: format!("{} is older than {now}", offer.version) }),
+                _ => Ok(offer),
+            };
+            let told = match read(&file, market, lang).and_then(newer) {
                 Ok(offer) => Told::Read(offer),
                 Err(why) => Told::Unread { file: shown(&file), why },
             };
@@ -150,13 +162,14 @@ impl Offers {
             _ => offer.version.clone(),
         };
         let button = |action: &str, word: Word| Button { action: action.to_owned(), label: word.text(lang).to_owned(), ..Button::default() };
+        let checked = if offer.official { Word::Checked } else { Word::Unchecked };
         let banner = Banner {
             plugin: FUYU.to_owned(),
             id: key.clone(),
             lane: Lane::NeedsYou,
             cause: Cause::NeedsAnswer,
             title: title.text(lang).replace("{}", &offer.title),
-            body: format!("{} {versions} · {}", offer.id, Word::Unchecked.text(lang).replace("{}", &offer.file)),
+            body: format!("{} {versions} · {}", offer.id, checked.text(lang).replace("{}", &offer.file)),
             buttons: vec![button(YES, Word::InstallIt), button(NO, Word::NotNow)],
             ..Banner::default()
         };
@@ -180,7 +193,7 @@ mod tests {
     use super::*;
 
     fn offer(version: &str) -> Offer {
-        Offer { id: "@a/b".into(), title: "Tea".into(), version: version.into(), file: "tea.fuyu".into(), folder: tempfile::tempdir().unwrap() }
+        Offer { id: "@a/b".into(), title: "Tea".into(), version: version.into(), file: "tea.fuyu".into(), folder: tempfile::tempdir().unwrap(), official: false }
     }
 
     #[test]
@@ -212,22 +225,27 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("tea.fuyu");
         std::fs::write(&file, "not a package").unwrap();
-        assert_eq!(read(&file, Lang::En).err().unwrap().word, Word::Damaged);
-        assert_eq!(read(&folder.path().join("gone.fuyu"), Lang::En).err().unwrap().word, Word::Unreadable);
+        assert_eq!(read(&file, &[], Lang::En).err().unwrap().word, Word::Damaged);
+        assert_eq!(read(&folder.path().join("gone.fuyu"), &[], Lang::En).err().unwrap().word, Word::Unreadable);
     }
 
     #[test]
     fn a_file_with_an_official_name_is_not_even_offered() {
-        let named = |id: &str| {
+        let named = |id: &str, vouched: Option<(&str, &str)>| {
             let folder = tempfile::tempdir().unwrap();
             let manifest = format!(
                 "id = \"{id}\"\nversion = \"9.9.9\"\nlicense = \"MIT\"\nicon = \"i.svg\"\n[title]\nzh = \"甲\"\nen = \"A\"\n[summary]\nzh = \"甲\"\nen = \"A\"\n"
             );
             std::fs::write(folder.path().join(app_kernel::MANIFEST), manifest).unwrap();
             std::fs::write(folder.path().join(app_kernel::CODE), "").unwrap();
-            unpacked(folder, "asks.fuyu".into(), Lang::En)
+            let vouched = vouched.map(|(id, version)| Vouched { id: id.into(), version: version.into() });
+            unpacked(folder, vouched.as_ref(), "asks.fuyu".into(), Lang::En)
         };
-        assert_eq!(&*named("@a/asks").unwrap().id, "@a/asks");
-        assert_eq!(named("@fuyu/asks").err().unwrap().word, Word::OfficialName);
+        assert_eq!(&*named("@a/asks", None).unwrap().id, "@a/asks");
+        assert!(!named("@a/asks", Some(("@a/asks", "9.9.9"))).unwrap().official);
+        for vouched in [None, Some(("@fuyu/other", "9.9.9")), Some(("@fuyu/asks", "9.9.8"))] {
+            assert_eq!(named("@fuyu/asks", vouched).err().unwrap().word, Word::OfficialName);
+        }
+        assert!(named("@fuyu/asks", Some(("@fuyu/asks", "9.9.9"))).unwrap().official);
     }
 }

@@ -171,19 +171,23 @@ impl Market {
     }
 
     pub fn look_again(&self) {
-        self.again.notify_one();
+        if self.now().trouble.is_some() {
+            self.again.notify_one();
+        }
     }
 
     pub async fn run(self: Arc<Self>) {
         self.apply_revoked().await;
         tokio::time::sleep(FIRST).await;
+        let mut wait = AFTER_TROUBLE;
         loop {
             let went_well = self.refresh().await;
             if let Err(why) = &went_well {
                 log::info!("the market: {why}");
             }
             self.keep_up().await;
-            let rest = if went_well.is_ok() { EVERY } else { AFTER_TROUBLE };
+            let rest = if went_well.is_ok() { EVERY } else { wait };
+            wait = if went_well.is_ok() { AFTER_TROUBLE } else { (wait * 2).min(EVERY) };
             tokio::select! {
                 () = tokio::time::sleep(rest) => {}
                 () = self.again.notified() => tokio::time::sleep(Duration::from_secs(2)).await,

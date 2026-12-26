@@ -11,6 +11,7 @@ use std::{
 };
 
 use app_kernel::{Kernel, Limits, News, Options, Package, Patience, Preferences, Status, Which};
+use app_market::market::{Key, Market};
 use app_sandbox::Sandbox;
 use app_shell_native::{Pixels, covered};
 use app_shell_settings::{Level, NoKeys, NotFree, Proxy, Reopen, island_keys};
@@ -34,6 +35,7 @@ use crate::{
     card_keys::{CardKeys, registered},
     chime::Chime,
     dialog,
+    market::{self, Stall},
     offer::{Offer, Told},
     old,
     pins,
@@ -73,6 +75,8 @@ pub struct Setup {
 
 pub struct Engine {
     kernel: Arc<Kernel>,
+    market: Option<Arc<Market>>,
+    speaks: Arc<Mutex<Lang>>,
     shell: Option<Shell>,
     timer: Option<Arc<Timer>>,
     relay: Option<Relay>,
@@ -303,6 +307,7 @@ impl Engine {
                 }
             });
         }
+        let market_events = setup.events.clone();
         let teller = setup.teller.clone();
         let developing = setup.teller.clone();
         std::thread::Builder::new().name("news".into()).spawn({
@@ -313,7 +318,16 @@ impl Engine {
         runtime.block_on(kernel.start(which));
         log::info!("{} plugins are installed, starting {which:?}", kernel.plugins().len());
         teller.ready(Arc::clone(&kernel));
-        let engine = Self { kernel, shell, timer, relay, clipboard, net, secrets, permissions, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe.is_some() };
+        let speaks = Arc::new(Mutex::new(setup.lang));
+        let market = net.clone().filter(|_| setup.safe.is_none()).and_then(|net| {
+            let speaks = Arc::clone(&speaks);
+            let locale = Box::new(move || speaks.lock().unwrap_or_else(PoisonError::into_inner).locale().to_owned());
+            usable("the market", market::open(Arc::clone(&kernel), net, &setup.places.data, locale, market_events))
+        });
+        if let Some(market) = &market {
+            runtime.spawn(Arc::clone(market).run());
+        }
+        let engine = Self { market, speaks, kernel, shell, timer, relay, clipboard, net, secrets, permissions, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe.is_some() };
         if !engine.safe
             && let Some(folder) = setup.places.fresh_plugins()
         {
@@ -353,6 +367,15 @@ impl Engine {
 
     pub fn kernel(&self) -> Arc<Kernel> {
         Arc::clone(&self.kernel)
+    }
+
+    pub fn stall(&self) -> Option<Stall> {
+        let runtime = self.runtime.lock().unwrap_or_else(PoisonError::into_inner);
+        Some(Stall { market: Arc::clone(self.market.as_ref()?), runtime: runtime.as_ref()?.handle().clone() })
+    }
+
+    pub fn trusted(&self) -> &[Key] {
+        self.market.as_ref().map(|market| market.trusted()).unwrap_or_default()
     }
 
     pub fn clipboard(&self) -> Option<&Clipboard> {
@@ -398,6 +421,7 @@ impl Engine {
 
     pub fn speak(&self, lang: Lang) {
         self.kernel.set_locale(lang.locale());
+        *self.speaks.lock().unwrap_or_else(PoisonError::into_inner) = lang;
     }
 
     pub fn version_of(&self, id: &str) -> Option<String> {
@@ -410,9 +434,12 @@ impl Engine {
     }
 
     pub fn put_in(&self, offer: Offer, events: UnboundedSender<Event>) {
-        let kernel = Arc::clone(&self.kernel);
+        let (kernel, market) = (Arc::clone(&self.kernel), self.market.clone());
         let work = async move {
-            let trouble = kernel.install(offer.folder(), false, Patience::User).await.err();
+            let trouble = kernel.install(offer.folder(), offer.official, Patience::User).await.err();
+            if let Some(market) = market {
+                market.apply_revoked().await;
+            }
             log::info!("{} from a file: {}", offer.id, trouble.as_deref().unwrap_or("installed"));
             drop(events.unbounded_send(Event::Offer(Told::Installed { title: offer.title.clone(), well: trouble.is_none() })));
         };
@@ -438,6 +465,9 @@ impl Engine {
     pub fn network_changed(&self) {
         if let Some(net) = &self.net {
             net.network_changed();
+        }
+        if let Some(market) = &self.market {
+            market.look_again();
         }
     }
 

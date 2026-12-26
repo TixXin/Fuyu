@@ -91,6 +91,7 @@ pub enum Event {
     Wanted,
     Pick(app_system_all::Order),
     Plugins,
+    Market,
     Settings(String),
     Overview,
     Trouble,
@@ -384,6 +385,7 @@ impl Front {
                     self.arm_handed_timer(cx);
                 }
             }
+            Event::Market => cx.update(|cx| self.settings.reload(cx)),
             Event::Settings(plugin) => cx.update(|cx| self.settings.show(Target::Plugin(plugin), cx)),
             Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
             Event::CardKey(key) => {
@@ -528,6 +530,9 @@ fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
             settings.ready(engine.kernel());
             if let Some(secrets) = engine.secrets() {
                 settings.passwords_ready(Arc::new(Password { secrets, events }));
+            }
+            if let Some(stall) = engine.stall() {
+                settings.market_ready(Arc::new(stall));
             }
             settings.permissions_ready(Arc::new(Grants(engine.permissions())));
             drop(running.set(engine));
