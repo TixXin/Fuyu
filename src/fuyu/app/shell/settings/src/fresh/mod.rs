@@ -3,6 +3,7 @@ mod known;
 mod pages;
 mod panels;
 mod plugins;
+mod size;
 #[cfg(test)]
 mod tests;
 
@@ -14,6 +15,7 @@ use std::{
 use app_kernel::Preferences;
 use app_kit::{
     Arrive, Ground, Size, Theme, Tone,
+    context_menu::MenuButton,
     crumbs::Crumbs,
     form::{Form, FormSpec, Value},
     side_shell::{SideShell, Sides, SidesChanged},
@@ -23,19 +25,18 @@ use app_kit::{
     unit,
 };
 use gpui::{
-    AnyElement, AnyWindowHandle, App, AppContext, Bounds, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
+    AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
     KeyDownEvent, MouseButton, NavigationDirection, ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, TitlebarOptions, Window, WindowBounds,
     WindowHandle, WindowOptions, div, point, px, size,
 };
 use serde::{Deserialize, Serialize};
 
-use self::{known::Known, panels::Panels, plugins::Shelf};
+use self::{known::Known, panels::Panels, plugins::Shelf, size::{LEAST, Sizes, Stretch}};
 use crate::{CloseWindow, MinimizeWindow, Source, Word, ZoomWindow, window::writes::Writes};
 
-const USUAL: (f32, f32) = (1120.0, 760.0);
-const LEAST: (f32, f32) = (600.0, 420.0);
 const GROUND: &str = "settings-ground";
 const SIDEBAR: &str = "settings-sidebar";
+const SIZES: &str = "settings-size";
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -79,6 +80,8 @@ pub struct FreshSettings {
     writing: Task<()>,
     ground: Ground,
     sides: Entity<Sides>,
+    sizes: Sizes,
+    stretch: Option<Stretch>,
     handle: FocusHandle,
     window: AnyWindowHandle,
     _heard: Vec<Subscription>,
@@ -91,6 +94,7 @@ impl FreshSettings {
         window.focus(&handle, cx);
         let ground = kept.get::<String>(GROUND).ok().flatten();
         let side = kept.get::<Side>(SIDEBAR).ok().flatten().unwrap_or_default();
+        let sizes = kept.get::<Sizes>(SIZES).ok().flatten().unwrap_or_default();
         let sides = cx.new(|cx| Sides::new(side.open, side.on_right, cx));
         let moved = cx.subscribe(&sides, |this, _, now: &SidesChanged, cx| {
             let side = Side {
@@ -105,6 +109,7 @@ impl FreshSettings {
             cx.subscribe_in(&form, window, Self::hear),
             cx.subscribe_in(&form, window, Self::browse),
             cx.subscribe(&form, Self::note_typed),
+            cx.observe_window_bounds(window, |this, window, _| this.sized(window)),
             cx.on_release(|this, cx| {
                 let rest = this.rest();
                 cx.background_spawn(async move { rest() }).detach();
@@ -138,6 +143,8 @@ impl FreshSettings {
                 .unwrap_or_default(),
             kept,
             sides,
+            sizes,
+            stretch: None,
             handle,
             _heard: heard,
         };
@@ -263,6 +270,7 @@ impl FreshSettings {
 impl Render for FreshSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
+        self.stretch(window, cx);
         if self.panels.speak(&self.known, window, cx) {
             self.shelf.speak(theme.lang, window, cx);
             self.fill(window, cx);
@@ -280,7 +288,20 @@ impl Render for FreshSettings {
             div().flex_none().px(unit(SideShell::INSET)).pt(unit(14.0)).child(words)
         });
         let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&theme, cx));
+        let (read, picked, lang) = (cx.entity().downgrade(), cx.entity().downgrade(), theme.lang);
+        let menu = move |window: &mut Window, cx: &mut App| {
+            let made = read.read_with(cx, |this, cx| this.size_menu(lang, window, cx));
+            made.unwrap_or_default()
+        };
+        let sizes = MenuButton::new("size", menu)
+            .in_the_strip()
+            .icon("two-corners")
+            .name(Word::SizeName.shared(lang))
+            .on_pick(move |id, window, cx| {
+                let _ = picked.update(cx, |this, cx| this.size_picked(&id, window, cx));
+            });
         let shell = SideShell::new(&self.sides, self.ground)
+            .strip(Strip::new().right(sizes))
             .tabs(Panels::wide(), capsules)
             .trail(trail)
             .sidebar(Word::Pages.shared(theme.lang), sidebar)
@@ -308,7 +329,8 @@ pub fn open_fresh(
     opened: OpenFresh,
     cx: &mut App,
 ) -> Task<gpui::Result<WindowHandle<FreshSettings>>> {
-    let bounds = Bounds::centered(None, size(px(USUAL.0), px(USUAL.1)), cx);
+    let sizes = opened.kept.get::<Sizes>(SIZES).ok().flatten().unwrap_or_default();
+    let bounds = sizes.first(cx);
     let (x, y) = Strip::LIGHTS_AT;
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),

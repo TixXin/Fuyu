@@ -61,6 +61,17 @@ words! {
     ShownAll: "全部", "All";
     ShownOn: "已开启", "On";
     ShownSettings: "有设置", "With settings";
+    SizeName: "窗口尺寸", "Window size";
+    SizeSmall: "小", "Small";
+    SizeUsual: "标准", "Standard";
+    SizeLarge: "大", "Large";
+    SizeHuge: "特大", "Extra large";
+    SizeMine: "我存的", "Saved";
+    SizeSave: "保存当前尺寸", "Save this size";
+    SizeListed: "上面已经有了", "Already in the list";
+    SizeDrop: "删掉存过的", "Delete a saved size";
+    SizeTooBig: "这块屏幕放不下", "Does not fit on this screen";
+    SizeFull: "全屏时不能改", "Not while in full screen";
     Whereabouts: "现在的位置", "Where you are";
     Search: "搜索设置", "Search settings";
     SearchNothing: "没有找到", "Nothing found";

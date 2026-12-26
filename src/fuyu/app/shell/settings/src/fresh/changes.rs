@@ -3,7 +3,7 @@ use std::{mem, sync::Arc};
 use app_kit::form::{Form, FormBrowse, FormEvent, FormSpec, FormTyped, Value};
 use gpui::{AppContext, Context, Entity, PathPromptOptions, SharedString, Task, Window};
 
-use super::{FreshSettings, pages};
+use super::{FreshSettings, SIZES, pages};
 use crate::{Word, pages as old, spec, window::writes::Write};
 
 impl FreshSettings {
@@ -97,6 +97,8 @@ impl FreshSettings {
                 self.writes.push(write);
             }
         }
+        let (kept, sizes) = (self.kept.clone(), self.sizes.clone());
+        self.writes.push(Box::new(move |_| kept.set(SIZES, &sizes).map(|()| None).map_err(|error| error.to_string())));
         let (source, writes) = (Arc::clone(&self.source), Arc::clone(&self.writes));
         move || writes.rest(source.as_ref())
     }

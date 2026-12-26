@@ -7,7 +7,7 @@
 - 程序启动时调一次 `install(Theme::new(&Spec { … }), cx)`，换外观、皮肤、语言、字号时再调一次。
 - 每个窗口最外面包一层 `stage(theme, …)`，Tab 键和字体从这里来。窗口里某一块要用另一套颜色，包 `scope(theme, …)`。
 - 颜色、圆角、间距、动效时长只从 `Theme` 拿。别处不写颜色值和毫秒数，`pnpm check` 会查。
-- 图标写 lucide 的名字，全部都在 `app/assets/icons/lucide.tsv` 里；不认识的名字画成虚线框。
+- 图标写 lucide 的名字，全部都在 `app/assets/icons/lucide.tsv` 里；lucide 没有的自己画，加进 `src/assets.rs` 的 `OURS`；不认识的名字画成虚线框。
 - 收到的回调都在主线程上，里面不做慢活。
 - 高对比度给 `Spec::contrast`，关着时画面一点不变。打开后底色都不透明，淡字至少 7:1，字和图标的颜色至少 4.5:1，线至少 3:1，焦点框更粗；自选的底色不够深或不够浅时会往黑或白挪一点。自己画的块要在悬停、选中时看得出来，就把 `edge_over`、`edge_on` 当边的颜色用（没选中也要有边的用 `edge`），平时它们是透明的，不用另外判断。
 
@@ -48,7 +48,7 @@
 | `image` | 图片：编号或现成的画面，比例、圆角、铺满还是放全 | 按画多大去要多大的缩略图，同一张只要一次，动图自己走。先用 `serve_pictures` 交进来取图的办法和缓存上限；没人画的图过 20 秒放掉，超了上限马上放 |
 | `image_annotate` | 在图上画标注：12 种工具、选中和改动、撤销重做、额外按钮、出图 | `ImageAnnotate::new(Picture, Setup)` 建一次；改动、按钮、完成、离开由 `Annotated` 报，`export` 出图。预览和出图走同一份 CPU 画法。打码的格子不小于框里字高的一半；`Mark::redaction` 给自动打码用。有没保存的标注时 Esc 要按两次 |
 | `screen_pick` | 冻住的屏幕上选一块或点一个窗口：拖框、改大小、放大镜、量距离、取色、画标注 | 每块屏一个 `ScreenPick`，共用一个 `PickSession`；完成、按钮、取消、取色从会话发出（`PickEvent`），完成时带着裁好画好的 `Picture`。窗口和控件的框由外面给（`PickWindow`，屏幕像素，最上面的排前）。Esc 是热键时外面调 `PickSession::escape`；做失败了调 `retry` 和 `notice` |
-| `context_menu` | 菜单：分组、勾选、危险、停用、快捷键、子页、搜索 | `ContextMenu` 包住一块，管右键、Shift+F10 和里面的快捷键；`MenuButton` 是「更多」按钮；`Menu` 给自己定位置的用 |
+| `context_menu` | 菜单：分组、勾选、危险、停用、右边一截小字、快捷键、子页、搜索 | `ContextMenu` 包住一块，管右键、Shift+F10 和里面的快捷键；`MenuButton` 是「更多」按钮，放标题栏里的加 `in_the_strip`；`Menu` 给自己定位置的用 |
 | `popover` | 弹层：点开、鼠标停一会儿开、按住才开，挂在旁边或放在正中 | 开关自己管，要从外面管就给 `open`，关掉的时候走 `on_open(false)`。点外面、按 Esc 都会关，焦点回原处；停和按住开的不抢焦点 |
 | `preview` | 把一块界面按原来的大小画好再整体缩小，给设置页做预览 | 给原来的宽高，按放得下的宽度缩，不会放大过原来的大小；`most` 再压小。里面按不动、焦点也进不去；读屏只当一张图，`name` 要写清画的是什么。要看另一套颜色就给 `theme` |
 | `toast` | 底下冒出来的一句话，可以带「撤销」 | `cx.new(Toasts::new)` 建一个放在岛里，用 `push` 加；同时最多三条，其余排队；鼠标停在上面不计时；Ctrl+Z 撤最新的一条。结果由 `ToastEvent` 报，`Gone` 之后才真的删。只说一句、不能点也不碍着下面的，用 `Toast::show_over(窗口, cx)`：谁的窗口都行，用了 `stage` 就画得出来，到时间自己收；窗口太小画不下回 `false`。自己决定画在哪一层的用 `laid_over` |
