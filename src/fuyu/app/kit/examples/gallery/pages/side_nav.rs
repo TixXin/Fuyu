@@ -18,7 +18,8 @@ pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
                 NavItem::new("long", say(cx, "一个名字特别长、侧栏里放不下的插件", "A plugin with a name far too long for the sidebar")).icon("puzzle"),
             ])
             .titled(say(cx, "核心插件", "Core plugins"))
-            .icon("blocks");
+            .icon("blocks")
+            .picks("core");
             let nav = SideNav::new("nav", &nav).section(pages).section(core).foot(NavItem::new("about", say(cx, "关于", "About")).icon("info"));
             div().w(unit(200.0)).h(unit(320.0)).child(nav)
         }),

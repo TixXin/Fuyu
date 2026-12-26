@@ -1,6 +1,6 @@
 use gpui::{App, Context, EventEmitter, FocusHandle, ScrollHandle, SharedString, Window, px};
 
-use super::{APART, GAP, NavItem, NavSection, ROW, TITLE};
+use super::{APART, GAP, NavItem, NavSection, ROW, SIDE, TITLE};
 use crate::tween::Tween;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -12,29 +12,59 @@ pub struct NavState {
     folds: Vec<(SharedString, Tween)>,
     at: Tween,
     inside: Tween,
-    shown: Tween,
+    in_foot: Tween,
     settled: bool,
     wanted: bool,
     pub(super) handle: FocusHandle,
     pub(super) scroll: ScrollHandle,
 }
 
-impl EventEmitter<NavPicked> for NavState {}
-
-pub(super) fn order(sections: &[NavSection], foot: &[NavItem], state: &NavState) -> Vec<SharedString> {
-    let open = sections.iter().filter(|section| !state.is_folded(&section.title));
-    open.flat_map(|section| &section.items).chain(foot).map(|item| item.id.clone()).collect()
+pub(super) struct Pill {
+    pub(super) at: f32,
+    pub(super) inside: f32,
+    pub(super) in_foot: f32,
 }
 
-fn top(sections: &[NavSection], picked: &SharedString, state: &NavState) -> Option<(f32, f32)> {
+#[derive(Clone, Copy)]
+struct Spot {
+    at: f32,
+    inside: bool,
+    in_foot: bool,
+}
+
+impl EventEmitter<NavPicked> for NavState {}
+
+const fn flag(on: bool) -> f32 {
+    if on { 1.0 } else { 0.0 }
+}
+
+pub(super) fn order(sections: &[NavSection], foot: &[NavItem], state: &NavState) -> Vec<SharedString> {
+    let rows = sections.iter().flat_map(|section| {
+        let items = if state.is_folded(&section.title) { &[][..] } else { &section.items[..] };
+        section.id.iter().cloned().chain(items.iter().map(|item| item.id.clone()))
+    });
+    rows.chain(foot.iter().map(|item| item.id.clone())).collect()
+}
+
+fn spot(sections: &[NavSection], foot: &[NavItem], state: &NavState) -> Option<Spot> {
+    let picked = &state.picked;
+    if let Some(row) = foot.iter().position(|item| item.id == *picked) {
+        return Some(Spot { at: SIDE + (ROW + GAP) * row as f32, inside: false, in_foot: true });
+    }
     let mut y = 0.0;
     for (at, section) in sections.iter().enumerate() {
-        y += if at > 0 { APART } else { 0.0 } + if section.title.is_empty() { 0.0 } else { TITLE };
-        if state.is_folded(&section.title) {
+        y += if at > 0 { APART } else { 0.0 };
+        let (is_group, is_folded) = (!section.title.is_empty(), state.is_folded(&section.title));
+        let row = section.items.iter().position(|item| item.id == *picked);
+        if section.id.as_ref() == Some(picked) || is_folded && row.is_some() {
+            return Some(Spot { at: y, inside: false, in_foot: false });
+        }
+        y += if is_group { TITLE } else { 0.0 };
+        if is_folded {
             continue;
         }
-        if let Some(row) = section.items.iter().position(|item| item.id == *picked) {
-            return Some((y + (ROW + GAP) * row as f32, if section.title.is_empty() { 0.0 } else { 1.0 }));
+        if let Some(row) = row {
+            return Some(Spot { at: y + (ROW + GAP) * row as f32, inside: is_group, in_foot: false });
         }
         y += section.height();
     }
@@ -49,7 +79,7 @@ impl NavState {
             folds: Vec::new(),
             at: Tween::new(0.0),
             inside: Tween::new(0.0),
-            shown: Tween::new(0.0),
+            in_foot: Tween::new(0.0),
             settled: false,
             wanted: false,
             handle: cx.focus_handle(),
@@ -74,20 +104,31 @@ impl NavState {
         self.folded.contains(title)
     }
 
-    pub(super) fn fold(&mut self, title: &SharedString, cx: &mut Context<Self>) {
-        let was_folded = self.is_folded(title);
-        if was_folded {
-            self.folded.retain(|one| one != title);
-        } else {
-            self.folded.push(title.clone());
+    pub(super) fn press_title(&mut self, title: &SharedString, id: Option<&SharedString>, cx: &mut Context<Self>) {
+        match id {
+            Some(id) if self.picked != *id => {
+                self.pick(id, cx);
+                self.set_folded(title, false, cx);
+            }
+            _ => self.set_folded(title, !self.is_folded(title), cx),
         }
-        let (from, to) = if was_folded { (0.0, 1.0) } else { (1.0, 0.0) };
+    }
+
+    pub(super) fn set_folded(&mut self, title: &SharedString, folded: bool, cx: &mut Context<Self>) {
+        if self.is_folded(title) == folded {
+            return;
+        }
+        if folded {
+            self.folded.push(title.clone());
+        } else {
+            self.folded.retain(|one| one != title);
+        }
         if !self.folds.iter().any(|(one, _)| one == title) {
-            self.folds.push((title.clone(), Tween::new(from)));
+            self.folds.push((title.clone(), Tween::new(flag(folded))));
         }
         for (one, open) in &mut self.folds {
             if one == title {
-                open.aim(to, cx);
+                open.aim(flag(!folded), cx);
             }
         }
         cx.notify();
@@ -97,34 +138,27 @@ impl NavState {
         self.folds.iter().find(|(one, _)| one == title).map_or(1.0, |(_, open)| open.now(window, cx))
     }
 
-    pub(super) fn settle(&mut self, sections: &[NavSection], cx: &App) {
-        let Some((top, inside)) = top(sections, &self.picked, self) else {
-            self.shown.aim(0.0, cx);
-            return;
-        };
-        if self.settled && self.shown.target() > 0.0 {
-            self.at.aim(top, cx);
-            self.inside.aim(inside, cx);
-        } else {
-            self.at = Tween::new(top);
-            self.inside = Tween::new(inside);
-        }
-        if self.settled {
-            self.shown.aim(1.0, cx);
-        } else {
-            self.shown = Tween::new(1.0);
+    pub(super) fn settle(&mut self, sections: &[NavSection], foot: &[NavItem], cx: &App) {
+        let Some(spot) = spot(sections, foot, self) else { return };
+        let targets = [(&mut self.at, spot.at), (&mut self.inside, flag(spot.inside)), (&mut self.in_foot, flag(spot.in_foot))];
+        for (tween, to) in targets {
+            if self.settled {
+                tween.aim(to, cx);
+            } else {
+                *tween = Tween::new(to);
+            }
         }
         self.settled = true;
-        if std::mem::take(&mut self.wanted) {
-            self.reveal(top);
+        if std::mem::take(&mut self.wanted) && !spot.in_foot {
+            self.reveal(spot.at);
         }
     }
 
-    pub(super) fn pill(&self, window: &Window, cx: &App) -> (f32, f32, f32) {
-        (self.at.now(window, cx), self.inside.now(window, cx), self.shown.now(window, cx))
+    pub(super) fn pill(&self, window: &Window, cx: &App) -> Pill {
+        Pill { at: self.at.now(window, cx), inside: self.inside.now(window, cx), in_foot: self.in_foot.now(window, cx) }
     }
 
-    pub(super) fn show(&mut self, _: &Window, cx: &mut Context<Self>) {
+    pub(super) fn show(&mut self, cx: &mut Context<Self>) {
         self.wanted = true;
         cx.notify();
     }

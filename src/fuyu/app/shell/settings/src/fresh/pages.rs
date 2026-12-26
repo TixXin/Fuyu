@@ -18,6 +18,8 @@ const PAGES: [(&str, &str, Word); 8] = [
     ("core-plugins", "blocks", Word::TabCorePlugins),
     ("other-plugins", "puzzle", Word::TabOtherPlugins),
 ];
+const CORE_SETTINGS: &str = "core-settings";
+const OTHER_SETTINGS: &str = "other-settings";
 const ABOUT: (&str, &str, Word) = ("about", "info", Word::TabAbout);
 
 fn item((id, icon, word): (&'static str, &'static str, Word), lang: Lang) -> NavItem {
@@ -25,10 +27,10 @@ fn item((id, icon, word): (&'static str, &'static str, Word), lang: Lang) -> Nav
 }
 
 fn of_plugins(cards: &[Card], official: bool, lang: Lang) -> NavSection {
-    let (word, icon) = if official {
-        (Word::TabCorePlugins, "blocks")
+    let (id, word, icon) = if official {
+        (CORE_SETTINGS, Word::TabCorePlugins, "blocks")
     } else {
-        (Word::TabOtherPlugins, "puzzle")
+        (OTHER_SETTINGS, Word::TabOtherPlugins, "puzzle")
     };
     let mut items: Vec<_> = cards
         .iter()
@@ -42,6 +44,7 @@ fn of_plugins(cards: &[Card], official: bool, lang: Lang) -> NavSection {
     NavSection::new(items)
         .titled(word.shared(lang))
         .icon(icon)
+        .picks(id)
         .empty(Word::NoPluginSettings.shared(lang))
 }
 
@@ -61,6 +64,11 @@ pub(super) fn title(id: &str, cards: &[Card], lang: Lang) -> SharedString {
     if let Some(plugin) = id.strip_prefix(PLUGIN) {
         let card = cards.iter().find(|card| card.plugin == plugin);
         return card.map_or_else(|| plugin.to_owned().into(), |card| said(&card.title, lang));
+    }
+    match id {
+        CORE_SETTINGS => return Word::TabCoreSettings.shared(lang),
+        OTHER_SETTINGS => return Word::TabOtherSettings.shared(lang),
+        _ => {}
     }
     let mut pages = PAGES.into_iter().chain([ABOUT]);
     let page = pages.find(|page| page.0 == id);
