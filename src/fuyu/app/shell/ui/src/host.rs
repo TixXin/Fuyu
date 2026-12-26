@@ -219,6 +219,10 @@ pub trait Host {
         None
     }
 
+    fn inspect_banner(&self, _banner: &Banner, _action: &str, _cx: &mut App) -> bool {
+        false
+    }
+
     fn told(&self, deed: Deed, cx: &mut App);
 
     fn utc_offset_minutes(&self) -> i32;
