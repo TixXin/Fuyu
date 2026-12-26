@@ -166,7 +166,8 @@ service! {
         async fn run(Run) -> Output, within 3600;
         /// The full path a name stands for; none when there is no such program.
         async fn which(Which) -> Option<String>;
-        /// The variables a terminal of the user has, on macOS; `unsupported` elsewhere.
+        /// The variables a terminal of the user has, on macOS; the ones this program was
+        /// started with on Windows. Asking starts no program on Windows.
         async fn login_env(()) -> BTreeMap<String, String>;
         /// Every running process.
         async fn list(()) -> Vec<Entry>;

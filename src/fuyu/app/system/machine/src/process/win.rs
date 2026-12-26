@@ -399,12 +399,22 @@ pub(super) fn search(path: Option<&str>) -> Search {
 }
 
 pub(super) fn login_env() -> Result<BTreeMap<String, String>> {
-    Err(Error::unsupported("only macOS has a login environment"))
+    Ok(std::env::vars_os()
+        .map(|(name, value)| (name.to_string_lossy().into_owned(), value.to_string_lossy().into_owned()))
+        .filter(|(name, _)| !name.is_empty() && !name.starts_with('='))
+        .collect())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_environment_is_told_without_starting_a_program() {
+        let env = login_env().expect("environment");
+        assert!(env.keys().any(|name| name.eq_ignore_ascii_case("PATH")));
+        assert!(env.keys().all(|name| !name.starts_with('=')));
+    }
 
     #[test]
     fn command_lines_are_split_the_way_programs_read_them() {
