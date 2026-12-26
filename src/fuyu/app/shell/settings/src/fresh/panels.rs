@@ -17,7 +17,7 @@ use gpui::{
 };
 
 use super::{FreshSettings, known::Known, pages};
-use crate::Word;
+use crate::{Word, pages::NOTICES};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Panel {
@@ -53,9 +53,17 @@ pub(super) struct Panels {
     found: Entity<Results>,
     changed: Entity<NavState>,
     changes: Vec<NavSection>,
+    after_read: Option<Jump>,
     lang: Lang,
     arrive: Arrive,
     _heard: [Subscription; 4],
+}
+
+struct Jump {
+    id: SharedString,
+    panel: Panel,
+    request: u64,
+    changes: u64,
 }
 
 pub(super) fn looks(word: Word, lang: Lang) -> InputSpec {
@@ -79,11 +87,10 @@ impl Panels {
         let heard = [
             cx.subscribe_in(&menu, window, |this, _, NavPicked(page): &NavPicked, window, cx| this.go(page.clone(), window, cx)),
             cx.subscribe_in(&found, window, |this, _, NavPicked(id): &NavPicked, window, cx| {
-                let field = this.panels.index.target(id).map(str::to_owned);
-                this.follow(id, field, window, cx);
+                this.follow(Panel::Search, id, window, cx);
             }),
             cx.subscribe_in(&changed, window, |this, _, NavPicked(id): &NavPicked, window, cx| {
-                this.follow(id, pages::field_of(id).map(str::to_owned), window, cx);
+                this.follow(Panel::Changed, id, window, cx);
             }),
             cx.subscribe_in(&search, window, |this, _, sent: &InputSent, _, cx| {
                 let (InputSent::Text(text) | InputSent::Entered(text)) = sent;
@@ -106,6 +113,7 @@ impl Panels {
             found,
             changed,
             changes: Vec::new(),
+            after_read: None,
             lang,
             arrive: Arrive::default(),
             _heard: heard,
@@ -114,10 +122,43 @@ impl Panels {
 
     pub(super) fn look_again(&mut self, known: &Known, cx: &mut Context<FreshSettings>) {
         (self.index, self.changes) = pages::Index::read(known, self.lang, &self.layout);
+        self.changed.update(cx, |list, cx| {
+            if !self.changes.iter().flat_map(|group| &group.items).any(|row| row.id == *list.picked()) {
+                list.clear(cx);
+            }
+        });
         self.find(known, false, cx);
+        if let Some(jump) = self.after_read.take() {
+            let this = cx.entity().downgrade();
+            cx.defer(move |cx| {
+                let _ = this.update(cx, |this, cx| {
+                    if this.at == NOTICES && this.reading.get() == jump.request && this.changes == jump.changes
+                        && this.panels.selected(jump.panel, &jump.id, cx)
+                    {
+                        this.point_field(jump.panel, &jump.id, cx);
+                    }
+                });
+            });
+        }
+    }
+
+    fn selected(&self, panel: Panel, id: &SharedString, cx: &App) -> bool {
+        if self.panel != panel {
+            return false;
+        }
+        let results = self.found.read(cx);
+        let (picked, groups) = match panel {
+            Panel::Search => (&results.picked, &results.groups),
+            Panel::Changed => (self.changed.read(cx).picked(), &self.changes),
+            Panel::Menu => return false,
+        };
+        picked == id && groups.iter().flat_map(|group| &group.items).any(|row| row.id == *id)
     }
 
     fn find(&mut self, known: &Known, typed: bool, cx: &mut Context<FreshSettings>) {
+        if typed {
+            self.after_read = None;
+        }
         let groups = self.index.search(&self.query, known, self.lang);
         self.found.update(cx, |results, cx| results.replace(groups, typed, cx));
         cx.notify();
@@ -134,7 +175,10 @@ impl Panels {
         is_new
     }
 
-    pub(super) fn point(&self, page: &str, top: &SharedString, cx: &mut App) {
+    pub(super) fn point(&mut self, page: &str, top: &SharedString, cx: &mut App) {
+        if page != NOTICES {
+            self.after_read = None;
+        }
         self.menu.update(cx, |menu, cx| menu.point(top, cx));
         self.changed.update(cx, |list, cx| {
             if pages::page_of(list.picked()) != page {
@@ -171,9 +215,21 @@ impl Panels {
     pub(super) fn sidebar(&self, window: &Window, cx: &App) -> impl Fn(bool, &mut Window, &mut App) -> AnyElement + use<> {
         let (panel, lang) = (self.panel, self.lang);
         let dress = self.arrive.dress(window, cx);
+        let mut note = None;
         let nav = match panel {
             Panel::Menu => Some((pages::menu(lang, &self.layout), self.menu.clone())),
-            Panel::Changed => Some((self.changes.clone(), self.changed.clone())),
+            Panel::Changed => {
+                let mut groups = self.changes.clone();
+                for row in groups.iter_mut().flat_map(|group| &mut group.items) {
+                    if self.index.changed_target(&row.id) != pages::field_of(&row.id)
+                        && let Some((title, hint)) = row.label.split_once('\n')
+                    {
+                        note = Some(format!("{title} · {hint}"));
+                        row.label = title.to_owned().into();
+                    }
+                }
+                Some((groups, self.changed.clone()))
+            }
             Panel::Search => None,
         };
         let nothing = match panel {
@@ -228,23 +284,48 @@ impl Panels {
                 .flex_col()
                 .children(search)
                 .child(div().flex_1().min_h_0().w_full().child(below))
+                .children(note.clone().map(|note| {
+                    div().flex_none().px(unit(16.0)).py(unit(8.0))
+                        .child(Text::plain("prerequisite", note).size(Size::S).paint(Tone::Dim))
+                }))
                 .into_any_element()
         }
     }
 }
 
 impl FreshSettings {
-    fn follow(&mut self, id: &str, field: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
-        self.go(pages::page_of(id).to_owned().into(), window, cx);
-        if self.loaded && let Some(field) = field && self.rows.iter().any(|row| row.as_ref() == field) {
+    fn follow(&mut self, panel: Panel, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.panels.selected(panel, id, cx) {
+            return;
+        }
+        let page = pages::page_of(id);
+        let entering = self.at != page;
+        self.go(page.to_owned().into(), window, cx);
+        let waiting = self.panels.after_read.take().is_some();
+        if self.loaded && page == NOTICES && pages::field_of(id).is_some() && (entering || waiting) {
+            self.panels.after_read = Some(Jump {
+                id: id.clone(), panel, request: self.reading.get(), changes: self.changes,
+            });
+        }
+        self.point_field(panel, id, cx);
+    }
+
+    fn point_field(&self, panel: Panel, id: &str, cx: &mut Context<Self>) {
+        let field = match panel {
+            Panel::Search => self.panels.index.target(id),
+            Panel::Changed => self.panels.index.changed_target(id),
+            Panel::Menu => None,
+        };
+        if self.loaded && let Some(key) = field && let Some(field) = self.rows.iter().find(|row| *row == key) {
             let scroll = self.scroll.clone();
-            self.form.update(cx, |form, cx| form.point(field, Some(scroll), cx));
+            self.form.update(cx, |form, cx| form.point(field.clone(), Some(scroll), cx));
         }
     }
 
     pub(super) fn show(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         let before = self.panels.panel;
         if before != panel {
+            self.panels.after_read = None;
             self.panels.panel = panel;
             let from = if panel as usize > before as usize { 1.0 } else { -1.0 };
             self.panels.arrive.start(from, cx);
@@ -279,8 +360,13 @@ impl Results {
     }
 
     fn replace(&mut self, groups: Vec<NavSection>, typed: bool, cx: &mut Context<Self>) {
+        fn page(group: &NavSection) -> Option<&str> {
+            group.items.first().map(|item| pages::page_of(&item.id))
+        }
+        if typed || !self.groups.iter().map(page).eq(groups.iter().map(page)) {
+            self.folded.clear();
+        }
         self.groups = groups;
-        self.folded.clear();
         if typed || !self.groups.iter().flat_map(|group| &group.items).any(|row| row.id == self.picked) {
             self.picked = SharedString::default();
             self.scroll.scroll_to_item(0);

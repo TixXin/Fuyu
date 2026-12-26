@@ -1,8 +1,10 @@
+mod ordinary;
+
 use std::collections::{BTreeMap, HashMap, HashSet, hash_map::Entry};
 
 use app_kit::{
     Lang,
-    form::{Control, Section},
+    form::{Control, Field, Section},
     side_nav::{NavItem, NavSection},
 };
 use gpui::SharedString;
@@ -10,8 +12,7 @@ use gpui::SharedString;
 use super::{ABOUT, SettingsLayout, category, item, listed, plugin_of, plugin_page};
 use crate::{
     Facts, Word,
-    fresh::{general, known::Known},
-    language, startup,
+    fresh::known::Known,
     pages::{self as old, PLUGINS},
     spec,
     window::hits,
@@ -24,7 +25,8 @@ pub(in crate::fresh) struct Index {
     sources: HashMap<&'static str, Vec<usize>>,
     plugins: HashMap<String, usize>,
     fields: HashMap<(&'static str, SharedString), Row>,
-    general: Vec<(SharedString, Word, String)>,
+    ordinary: Vec<ordinary::Names>,
+    prerequisites: HashMap<SharedString, SharedString>,
     redirects: HashMap<SharedString, SharedString>,
     initials: HashMap<String, String>,
 }
@@ -34,6 +36,11 @@ struct Row {
     title: SharedString,
     group: SharedString,
     off: bool,
+    hint: SharedString,
+}
+
+fn searchable(field: &Field) -> bool {
+    !field.key.is_empty() && hits::searchable(field) && !matches!(field.control, Control::Credential { .. })
 }
 
 #[derive(Default)]
@@ -148,7 +155,7 @@ impl Matches {
             };
             (origin.key, hit.title, origin.section, hint, Some(key.clone()))
         } else {
-            (key.clone(), row.title.clone(), row.group.clone(), SharedString::default(), None)
+            (key.clone(), row.title.clone(), row.group.clone(), row.hint.clone(), None)
         };
         let id = format!("{}|{source}", page.id).into();
         self.push(id, Match { at: row.at, rank: Rank::from_match(rank, kind), label, group, hint, redirect });
@@ -219,12 +226,11 @@ impl Index {
                     }
                     continue;
                 }
-                let sections = if source.id == old::GENERAL {
-                    general::sections(known, lang)
-                } else {
-                    source.sections(&now)
-                };
-                for section in sections {
+                if let Some(sections) = ordinary::sections(source.id, known) {
+                    index.ordinary_rows(source.id, at, sections, lang, &mut changes);
+                    continue;
+                }
+                for section in source.sections(&now) {
                     index.rows(source.id, at, section, &mut changes);
                 }
             }
@@ -261,39 +267,36 @@ impl Index {
 
     fn rows(&mut self, source: &'static str, at: usize, section: Section, changes: &mut Changes) {
         let mut group = section.title;
-        for field in section.fields {
-            if field.key.is_empty() || !hits::searchable(&field) || matches!(field.control, Control::Credential { .. }) {
-                continue;
-            }
+        for field in section.fields.into_iter().filter(searchable) {
             if matches!(field.control, Control::Group { .. }) {
                 group = field.title.clone();
             }
-            if source == old::GENERAL {
-                let (name, aliases) = match field.key.as_ref() {
-                    general::SHOW => (Word::ShowFuyu, "显示岛屿 隐藏岛屿 隐藏浮屿 关闭岛 开启岛 后台运行 托盘 show island hide island hide fuyu visibility island_off tray"),
-                    startup::KEY => (Word::AtLogin, "开机自启 自动启动 登录启动 启动应用 login startup launch autostart"),
-                    language::KEY => (Word::AppLanguage, "英文"),
-                    _ => continue,
-                };
-                let mut terms = format!("{} {aliases}", field.key);
-                if field.key != language::KEY {
-                    for lang in [Lang::Zh, Lang::En] {
-                        terms.push(' ');
-                        terms.push_str(Word::StartupDisplay.text(lang));
-                    }
-                }
-                self.general.push((field.key.clone(), name, terms));
-            }
-            if field.changed() {
-                changes.push(at, &self.pages[at], &field.key, field.title.clone());
-            }
-            let off = matches!(field.control, Control::Toggle(false)) && field.blocked.is_empty();
-            self.fields.insert((source, field.key), Row { at, title: field.title, group: group.clone(), off });
+            self.add_row(source, at, field, group.clone(), SharedString::default(), changes);
         }
     }
 
+    fn add_row(
+        &mut self, source: &'static str, at: usize, field: Field, group: SharedString,
+        hint: SharedString, changes: &mut Changes,
+    ) {
+        if field.changed() {
+            let label = if hint.is_empty() {
+                field.title.clone()
+            } else {
+                format!("{}\n{hint}", field.title).into()
+            };
+            changes.push(at, &self.pages[at], &field.key, label);
+        }
+        let off = matches!(field.control, Control::Toggle(false)) && field.blocked.is_empty();
+        self.fields.insert((source, field.key), Row { at, title: field.title, group, off, hint });
+    }
+
     pub(in crate::fresh) fn target<'a>(&'a self, id: &'a str) -> Option<&'a str> {
-        self.redirects.get(id).map(AsRef::as_ref).or_else(|| super::field_of(id))
+        self.redirects.get(id).map(AsRef::as_ref).or_else(|| self.changed_target(id))
+    }
+
+    pub(in crate::fresh) fn changed_target<'a>(&'a self, id: &'a str) -> Option<&'a str> {
+        self.prerequisites.get(id).map(AsRef::as_ref).or_else(|| super::field_of(id))
     }
 
     pub(in crate::fresh) fn search(&mut self, text: &str, known: &Known, lang: Lang) -> Vec<NavSection> {
@@ -305,11 +308,11 @@ impl Index {
                 found.page(*at, &self.pages[*at], rank, SharedString::default());
             }
         }
-        for (key, name, terms) in &self.general {
-            if let Some(rank) = query.rank(name.text(Lang::Zh), name.text(Lang::En), &[terms])
-                && let Some(row) = self.fields.get(&(old::GENERAL, key.clone()))
+        for names in &self.ordinary {
+            if let Some(rank) = names.rank(&mut query)
+                && let Some(row) = self.fields.get(&names.field)
             {
-                found.field(&self.pages[row.at], row, key, rank, None, lang);
+                found.field(&self.pages[row.at], row, &names.field.1, rank, None, lang);
             }
         }
         let now = known.now(lang);
