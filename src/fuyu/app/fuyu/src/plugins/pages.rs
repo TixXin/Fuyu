@@ -70,6 +70,7 @@ impl Bridge {
             Msg::Headers { keys } => self.headers_now(&keys, cx),
             Msg::TrayCards { plugins } => self.tray_cards_now(&plugins, cx),
             Msg::Kept(kept) => self.kept(*kept, island, window, cx),
+            Msg::HomeSaveResult(report) => self.home_save_result(report, island, window, cx),
             Msg::Level(level) => self.level(level, cx),
             Msg::Editing(editing) => island.hold_page(HOME, editing, cx),
             Msg::ToastOpened { plugin } => self.toast_opened(&plugin, island, window, cx),

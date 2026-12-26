@@ -1,3 +1,5 @@
+mod save;
+
 use std::{
     path::PathBuf,
     rc::{Rc, Weak},
@@ -12,12 +14,11 @@ use app_shell_ui::{
     board::{Board, BoardDeed, BoardHost, Piece, WidgetKind, welcome::{Action, Inventory, Welcome}},
 };
 use fuyu_api::{Point, PointEntry};
-use futures::{
-    StreamExt,
-    channel::mpsc::{UnboundedSender, unbounded},
-};
-use gpui::{AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Pixels, SharedString, Size, Styled, Window, div};
+use futures::channel::mpsc::UnboundedSender;
+use gpui::{AnyElement, App, AppContext, Context, Entity, EntityId, IntoElement, ParentElement, Pixels, SharedString, Size, Styled, Window, div};
 use serde_json::Value;
+
+pub(super) use save::Report;
 
 use super::{
     bridge::{At, Bridge, Msg},
@@ -69,17 +70,25 @@ pub(super) type OldLayout = Box<dyn FnOnce() -> Option<String> + Send>;
 pub struct Kept {
     layout: Option<Layout>,
     old: Option<String>,
-    save: UnboundedSender<Layout>,
+    store: Preferences,
 }
 
 pub(super) struct Home {
     board: Entity<Board>,
-    save: Option<UnboundedSender<Layout>>,
+    save: save::State,
     old: Option<String>,
     chosen: bool,
+    seen: bool,
 }
 
-struct Shelf(Weak<Bridge>);
+impl Home {
+    fn new(board: Entity<Board>) -> Self {
+        let save = save::State::new(board.entity_id());
+        Self { board, save, old: None, chosen: false, seen: false }
+    }
+}
+
+struct Shelf(Weak<Bridge>, EntityId);
 
 impl BoardHost for Shelf {
     fn widget(&self, piece: &Piece, window: &mut Window, cx: &mut App) -> AnyElement {
@@ -95,7 +104,9 @@ impl BoardHost for Shelf {
     }
 
     fn told(&self, deed: BoardDeed, cx: &mut App) {
-        if let Some(bridge) = self.0.upgrade() {
+        if let Some(bridge) = self.0.upgrade()
+            && bridge.board().is_some_and(|board| board.entity_id() == self.1)
+        {
             bridge.board_told(deed, cx);
         }
     }
@@ -103,18 +114,14 @@ impl BoardHost for Shelf {
 
 pub(super) fn keep(file: PathBuf, old: OldLayout, inbox: UnboundedSender<Msg>, cx: &mut App) {
     cx.background_spawn(async move {
-        let (kept, trouble) = Preferences::open(file);
-        if let Some(trouble) = trouble {
-            log::warn!("plugins: the home board: {trouble}");
+        let (store, trouble) = Preferences::open(file);
+        if trouble.is_some() {
+            log::warn!("plugins: the home board could not be read in full");
         }
-        let layout = kept.get::<Layout>(PART).inspect_err(|error| log::warn!("plugins: {error}")).ok().flatten();
+        let layout = store.get::<Layout>(PART).inspect_err(|_| log::warn!("plugins: invalid home layout")).ok().flatten();
         let old = if layout.is_none() { old() } else { None };
-        let (save, mut saves) = unbounded::<Layout>();
-        drop(inbox.unbounded_send(Msg::Kept(Box::new(Kept { layout, old, save }))));
-        while let Some(layout) = saves.next().await {
-            if let Err(error) = kept.set(PART, &layout) {
-                log::warn!("plugins: the home board was not saved: {error}");
-            }
+        if inbox.unbounded_send(Msg::Kept(Box::new(Kept { layout, old, store }))).is_err() {
+            log::debug!("plugins: the home host closed while loading");
         }
     })
     .detach();
@@ -154,8 +161,8 @@ fn inventory(plugins: &[Plugin]) -> Inventory {
 
 impl Bridge {
     fn new_board(&self, window: &mut Window, cx: &mut App) -> Entity<Board> {
-        let host = Rc::new(Shelf(self.me.clone()));
         cx.new(|cx| {
+            let host = Rc::new(Shelf(self.me.clone(), cx.entity_id()));
             let mut board = Board::new(host, Layout::default(), window, cx);
             board.set_shown(false, cx);
             board
@@ -166,7 +173,7 @@ impl Bridge {
     pub fn begin_home(&self, send: impl Fn(Action) + 'static, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         let board = self.new_board(window, cx);
         board.update(cx, |board, _| board.on_welcome(send));
-        *self.home.borrow_mut() = Some(Home { board, save: None, old: None, chosen: false });
+        *self.home.borrow_mut() = Some(Home::new(board));
         island.set_pages(vec![self.home_entry()], cx);
     }
 
@@ -183,11 +190,15 @@ impl Bridge {
     }
 
     pub(super) fn kept(&self, kept: Kept, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
-        let Kept { layout, old, save } = kept;
-        let chosen = layout.is_some();
-        let board = self.board().unwrap_or_else(|| self.new_board(window, cx));
-        board.update(cx, |board, cx| board.set_layout(layout.unwrap_or_default(), cx));
-        *self.home.borrow_mut() = Some(Home { board, save: Some(save), old, chosen });
+        let Kept { layout, old, store } = kept;
+        let mut home = self.home.take().unwrap_or_else(|| Home::new(self.new_board(window, cx)));
+        if !home.chosen {
+            home.chosen = layout.is_some();
+            home.old = old;
+            home.board.update(cx, |board, cx| board.set_layout(layout.unwrap_or_default(), cx));
+        }
+        home.save.start(store, self, cx);
+        *self.home.borrow_mut() = Some(home);
         self.book(island, cx);
     }
 
@@ -223,7 +234,7 @@ impl Bridge {
     pub(super) fn furnish(&self, kernel: &Kernel, plugins: &[Plugin], pages: &mut Vec<PageEntry>, headers: &mut Vec<HeaderEntry>, cx: &mut App) {
         let kinds = self.kinds(kernel, plugins);
         self.furnish_desktop(&kinds, cx);
-        let found = self.home.borrow().as_ref().map(|home| (home.board.clone(), home.chosen, home.old.clone(), home.save.is_some()));
+        let found = self.home.borrow().as_ref().map(|home| (home.board.clone(), home.chosen, home.old.clone(), home.save.ready()));
         let Some((board, chosen, old, ready)) = found else { return };
         pages.push(self.home_entry());
         if !ready {
@@ -262,6 +273,12 @@ impl Bridge {
     }
 
     pub(super) fn home_seen(&self, seen: bool, cx: &mut App) {
+        if let Some(home) = self.home.borrow_mut().as_mut() {
+            if seen && !home.seen {
+                home.save.retry(&self.inbox, cx);
+            }
+            home.seen = seen;
+        }
         if let Some(board) = self.board() {
             board.update(cx, |board, cx| board.set_shown(seen, cx));
         }
@@ -285,9 +302,7 @@ impl Bridge {
                 self.keep_faces(Place::Home, |id| layout.item(id).is_some());
                 if let Some(home) = self.home.borrow_mut().as_mut() {
                     home.chosen = true;
-                    if let Some(save) = &home.save {
-                        drop(save.unbounded_send(layout));
-                    }
+                    home.save.change(layout, &self.inbox, cx);
                 }
             }
             BoardDeed::Showing(pieces) => self.showing(Place::Home, pieces, cx),

@@ -47,6 +47,7 @@ pub(super) enum Msg {
     Built { plugin: Arc<str>, failure: Option<String> },
     Stores { blobs: Blobs, data: PathBuf },
     Kept(Box<home::Kept>),
+    HomeSaveResult(home::Report),
     Level(super::live::Level),
     Editing(bool),
     ToastOpened { plugin: String },
