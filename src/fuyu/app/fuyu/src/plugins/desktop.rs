@@ -18,6 +18,7 @@ pub(super) struct Desk {
     desktop: Entity<Desktop>,
     save: Rc<dyn Fn(Saved)>,
     saving: Vec<Saved>,
+    seen: Option<Saved>,
 }
 
 struct Host(Weak<Bridge>);
@@ -39,7 +40,7 @@ impl Bridge {
     pub fn keeps_desktop(&self, eyes: Eyes, save: impl Fn(Saved) + 'static, cx: &mut App) {
         let host = Rc::new(Host(self.me.clone()));
         let desktop = cx.new(|cx| Desktop::new(host, eyes, cx));
-        *self.desktop.borrow_mut() = Some(Desk { desktop, save: Rc::new(save), saving: Vec::new() });
+        *self.desktop.borrow_mut() = Some(Desk { desktop, save: Rc::new(save), saving: Vec::new(), seen: None });
     }
 
     fn desktop(&self) -> Option<Entity<Desktop>> {
@@ -59,7 +60,13 @@ impl Bridge {
         let mut desk = self.desktop.borrow_mut();
         let Some(desk) = desk.as_mut() else { return false };
         let known = desk.saving.iter().position(|one| one == saved);
-        known.is_some_and(|at| desk.saving.drain(..=at).next().is_some())
+        let is_seen = desk.seen.replace(saved.clone()).as_ref() == Some(saved);
+        match known {
+            Some(at) => drop(desk.saving.drain(..=at)),
+            None if !is_seen => desk.saving.clear(),
+            None => {}
+        }
+        known.is_some() || is_seen
     }
 
     fn first_cards(&self, cx: &mut App) {

@@ -16,6 +16,7 @@ use app_shell_core::{
     },
     place::TuckStyle,
     settings::{IslandSettings, Language, LookSettings},
+    desktop::settings::Saved,
     tray::TraySettings,
 };
 use gpui::TestAppContext;
@@ -26,7 +27,7 @@ use super::{
     window::show_with,
 };
 use crate::{
-    Facts, MacSettings, Target, island, mac,
+    Facts, MacSettings, Target, desktop, island, mac,
     pages::{self, Now},
     proxy::{Draft, Proxy},
     row::key,
@@ -42,6 +43,7 @@ fn all_with(
         island: settings,
         look: &LookSettings::default(),
         language: Language::default(),
+        desktop: &Saved::default(),
         tray: &TraySettings::default(),
         tray_cards: &[],
         wings: &app_shell_core::wing::WingSettings::default(),
@@ -154,6 +156,15 @@ fn every_choice_can_be_stored_and_reads_back() {
                 _ => continue,
             };
             for choice in choices {
+                if field.key.starts_with(desktop::PREFIX) {
+                    let mut saved = Saved::default();
+                    assert!(desktop::store(&mut saved, &field.key, &choice), "{}", field.key);
+                    let sections = desktop::sections(&saved, &[], Lang::En);
+                    let mut after = sections.iter().flat_map(|section| &section.fields);
+                    let after = after.find(|one| one.key == field.key).expect("still there");
+                    assert_eq!(after.control.value(), Some(choice), "{}", field.key);
+                    continue;
+                }
                 if field.key.starts_with(mac::PREFIX) {
                     let mut mac_settings = MacSettings::default();
                     assert!(

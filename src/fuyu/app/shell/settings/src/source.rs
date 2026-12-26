@@ -4,6 +4,7 @@ use app_kernel::{Status, Trace};
 use app_kit::{Lang, Opt, icon::IconSource};
 use app_shell_core::{
     settings::{IslandSettings, Language, LookSettings},
+    desktop::settings::Saved,
     tray::TraySettings,
     wing::WingSettings,
 };
@@ -63,6 +64,7 @@ pub struct Facts {
     pub commands: Vec<Command>,
     pub pages: Vec<Offer>,
     pub bar: Vec<Offer>,
+    pub widgets: Vec<Offer>,
     pub fonts: Vec<String>,
     pub proxy_password: Option<bool>,
     pub at_login: Option<AtLogin>,
@@ -90,6 +92,10 @@ pub trait Source: Send + Sync + 'static {
     fn look(&self) -> (LookSettings, Option<String>);
 
     fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String>;
+
+    fn desktop(&self) -> (Saved, Option<String>);
+
+    fn set_desktop(&self, settings: &Saved) -> Result<Option<PathBuf>, String>;
 
     fn tray(&self) -> (TraySettings, Option<String>);
 

@@ -7,6 +7,7 @@ use app_kernel::{About, Kernel, Plugin, Preferences, Status, Verdict, Why};
 use app_kit::{has_icon, icon::IconSource};
 use app_shell_core::{
     settings::{IslandSettings, Language, LookSettings},
+    desktop::settings::Saved,
     tray::TraySettings,
     wing::{Side, WingEdge, WingSettings},
 };
@@ -26,6 +27,7 @@ use crate::{
 const ISLAND: &str = "island";
 const LOOK: &str = "look";
 const LANGUAGE: &str = "language";
+const DESKTOP: &str = "desktop";
 const TRAY: &str = "tray";
 const WINGS: &str = "wings";
 const MAC: &str = "mac";
@@ -273,6 +275,15 @@ impl Source for Desk {
         self.kept.replace(LOOK, settings)
     }
 
+    fn desktop(&self) -> (Saved, Option<String>) {
+        let (kept, trouble) = self.kept.read::<Saved>(DESKTOP);
+        (kept.cleaned(), trouble)
+    }
+
+    fn set_desktop(&self, settings: &Saved) -> Result<Option<PathBuf>, String> {
+        self.kept.replace(DESKTOP, settings)
+    }
+
     fn tray(&self) -> (TraySettings, Option<String>) {
         let (kept, trouble) = self.kept.read::<TraySettings>(TRAY);
         (kept.cleaned(), trouble)
@@ -385,6 +396,7 @@ impl Source for Desk {
             commands: commands(&kernel, &plugins, &refused),
             pages: offers(&plugins, Point::IslandPage),
             bar: offers(&plugins, Point::Collapsed),
+            widgets: offers(&plugins, Point::Widget),
             cards: plugins
                 .into_iter()
                 .map(|plugin| card(&kernel, plugin))

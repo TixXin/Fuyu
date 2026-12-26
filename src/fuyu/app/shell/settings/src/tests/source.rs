@@ -7,6 +7,7 @@ use std::{
 use app_kernel::Status;
 use app_shell_core::{
     settings::{IslandSettings, Language, LookSettings},
+    desktop::settings::Saved,
     tray::TraySettings,
     wing::WingSettings,
 };
@@ -23,6 +24,7 @@ use crate::{
 pub enum Said {
     Island(Box<IslandSettings>),
     Look(LookSettings),
+    Desktop(Saved),
     Tray(TraySettings),
     Mac(MacSettings),
     Proxy(Proxy),
@@ -49,6 +51,7 @@ pub struct Told {
     pub island: Mutex<IslandSettings>,
     pub look: Mutex<LookSettings>,
     pub language: Mutex<Language>,
+    pub desktop: Mutex<Saved>,
     pub tray: Mutex<TraySettings>,
     pub wings: Mutex<WingSettings>,
     pub tray_cards: Mutex<Vec<Offer>>,
@@ -161,6 +164,16 @@ impl Source for Told {
     fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String> {
         self.note(Said::Look(settings.clone()))?;
         *lock(&self.look) = settings.clone();
+        Ok(None)
+    }
+
+    fn desktop(&self) -> (Saved, Option<String>) {
+        (lock(&self.desktop).clone(), None)
+    }
+
+    fn set_desktop(&self, settings: &Saved) -> Result<Option<PathBuf>, String> {
+        self.note(Said::Desktop(settings.clone()))?;
+        *lock(&self.desktop) = settings.clone();
         Ok(None)
     }
 

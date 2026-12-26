@@ -5,6 +5,7 @@ use app_kit::{Lang, form::Value};
 use app_shell_core::{
     open::haptic::Strength,
     settings::{IslandSettings, Language, LookSettings},
+    desktop::settings::Saved,
     tray::TraySettings,
 };
 #[cfg(target_os = "macos")]
@@ -50,6 +51,7 @@ impl Drop for Folder {
 struct Fixture {
     island: IslandSettings,
     look: LookSettings,
+    desktop: Saved,
     tray: TraySettings,
     wings: app_shell_core::wing::WingSettings,
     proxy: Proxy,
@@ -62,6 +64,7 @@ impl Fixture {
         Self {
             island: IslandSettings::default(),
             look: LookSettings::default(),
+            desktop: Saved::default(),
             tray: TraySettings::default(),
             wings: app_shell_core::wing::WingSettings::default(),
             proxy: Proxy::default(),
@@ -75,6 +78,7 @@ impl Fixture {
             island: &self.island,
             look: &self.look,
             language: Language::default(),
+            desktop: &self.desktop,
             tray: &self.tray,
             tray_cards: &[],
             wings: &self.wings,

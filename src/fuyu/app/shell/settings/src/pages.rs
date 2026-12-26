@@ -3,6 +3,7 @@ use app_kit::{
     form::{Field, FormSpec, Section},
 };
 use app_shell_core::{
+    desktop::settings::Saved,
     settings::{IslandSettings, Language, LookSettings},
     tray::TraySettings,
     wing::WingSettings,
@@ -10,7 +11,7 @@ use app_shell_core::{
 use gpui::SharedString;
 
 use crate::{
-    Facts, MacSettings, Offer, commands, deputy, island, language, look, mac, permissions,
+    Facts, MacSettings, Offer, commands, deputy, desktop, island, language, look, mac, permissions,
     proxy::{self, Draft, Proxy},
     row::{Part, Say, say},
     spec, startup, tray, updates, wings,
@@ -29,6 +30,7 @@ pub const MARKET: &str = "market";
 pub const PLUGIN_SETTINGS: &str = "plugin-settings";
 pub const SHORTCUTS: &str = "shortcuts";
 pub const LOOK: &str = "look";
+pub const DESKTOP: &str = "desktop";
 pub const TRAY: &str = "tray";
 pub const WINGS: &str = "wings";
 pub const NETWORK: &str = "network";
@@ -146,6 +148,12 @@ pub const GROUPS: &[Group] = &[
                 ("", ""),
                 wings::PLACES,
             ),
+            drawn(
+                DESKTOP,
+                "layout-grid",
+                ("桌面组件", "Desktop widgets"),
+                ("", ""),
+            ),
             drawn(TRAY, "panel-bottom", TRAY_TITLE, ("", "")),
         ],
     },
@@ -226,6 +234,7 @@ pub struct Now<'a> {
     pub island: &'a IslandSettings,
     pub look: &'a LookSettings,
     pub language: Language,
+    pub desktop: &'a Saved,
     pub tray: &'a TraySettings,
     pub tray_cards: &'a [Offer],
     pub wings: &'a WingSettings,
@@ -258,6 +267,7 @@ impl Page {
         let mut sections = match self.id {
             CHANGED => return changed(now),
             LOOK => look::sections(now.look, &now.facts.fonts, now.lang),
+            DESKTOP => desktop::sections(now.desktop, &now.facts.widgets, now.lang),
             TRAY => tray::sections(now.tray, now.tray_cards, now.lang),
             WINGS => {
                 let mut sections = wings::sections(now.wings, now.lang);

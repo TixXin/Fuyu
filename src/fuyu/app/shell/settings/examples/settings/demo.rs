@@ -5,6 +5,7 @@ use app_kit::{Spec, Theme};
 use app_shell_core::{
     open::apps::{AppAction, AppRule},
     settings::{IslandSettings, Language, LookSettings},
+    desktop::settings::Saved,
     tray::TraySettings,
 };
 use app_shell_settings::{
@@ -376,6 +377,14 @@ impl Source for Demo {
         Ok(None)
     }
 
+    fn desktop(&self) -> (Saved, Option<String>) {
+        (Saved::default(), None)
+    }
+
+    fn set_desktop(&self, _: &Saved) -> Result<Option<PathBuf>, String> {
+        Ok(None)
+    }
+
     fn tray(&self) -> (TraySettings, Option<String>) {
         let cards = ["music", "agents", "tides", "tea"].map(str::to_owned);
         let picked = TraySettings {
@@ -466,6 +475,7 @@ impl Source for Demo {
                 undone: Some(app_shell_settings::Undone { version: "0.5.9".into(), installed: true }),
                 ..app_shell_settings::News::default()
             }),
+            widgets: self.tray_cards(),
             fonts: Vec::new(),
             proxy_password: Some(true),
             at_login: Some(AtLogin::Blocked),

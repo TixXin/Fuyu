@@ -1,6 +1,7 @@
 mod commands;
 mod deputy;
 mod desk;
+mod desktop;
 mod island;
 pub mod island_keys;
 mod language;

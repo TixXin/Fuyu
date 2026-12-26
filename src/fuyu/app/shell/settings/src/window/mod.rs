@@ -25,6 +25,7 @@ use app_kit::{
 };
 use app_shell_core::{
     settings::{IslandSettings, Language, LookSettings},
+    desktop::settings::Saved,
     tray::TraySettings,
     wing::WingSettings,
 };
@@ -34,7 +35,7 @@ use gpui::{
 };
 
 use crate::{
-    AtLogin, Facts, MacSettings, Offer, Source, Watching, Word, commands, deputy, island, language,
+    AtLogin, Facts, MacSettings, Offer, Source, Watching, Word, commands, deputy, desktop, island, language,
     look, mac,
     pages::{self, Now, OVERVIEW, PLUGIN_SETTINGS, Page, TROUBLE},
     permissions,
@@ -62,6 +63,7 @@ pub struct SettingsWindow {
     island: IslandSettings,
     look: LookSettings,
     language: Language,
+    desktop: Saved,
     tray: TraySettings,
     tray_cards: Vec<Offer>,
     wings: WingSettings,
@@ -140,6 +142,7 @@ impl SettingsWindow {
             island: IslandSettings::default(),
             look: LookSettings::default(),
             language: Language::default(),
+            desktop: Saved::default(),
             tray: TraySettings::default(),
             tray_cards: Vec::new(),
             wings: WingSettings::default(),
@@ -240,6 +243,7 @@ impl SettingsWindow {
         let (island, of_island) = self.source.island();
         let (look, of_look) = self.source.look();
         let (language, of_language) = self.source.language();
+        let (desktop, of_desktop) = self.source.desktop();
         let (tray, of_tray) = self.source.tray();
         let (wings, of_wings) = self.source.wings();
         let (mac, of_mac) = self.source.mac();
@@ -247,11 +251,12 @@ impl SettingsWindow {
         self.island = island;
         self.look = look;
         self.language = language;
+        self.desktop = desktop;
         self.tray = tray;
         self.wings = wings;
         self.mac = mac;
         self.keep_proxy(proxy);
-        let odd: Vec<String> = [of_island, of_look, of_language, of_tray, of_wings, of_mac, of_proxy]
+        let odd: Vec<String> = [of_island, of_look, of_language, of_desktop, of_tray, of_wings, of_mac, of_proxy]
             .into_iter()
             .flatten()
             .collect();
@@ -269,6 +274,7 @@ impl SettingsWindow {
             island: &self.island,
             look: &self.look,
             language: self.language,
+            desktop: &self.desktop,
             tray: &self.tray,
             tray_cards: &self.tray_cards,
             wings: &self.wings,
@@ -414,6 +420,16 @@ impl SettingsWindow {
             return look::store(&mut self.look, key, value).then(|| {
                 let settings = self.look.clone();
                 Box::new(move |source: &dyn Source| source.set_look(&settings)) as Write
+            });
+        }
+        if key.starts_with(desktop::PREFIX) {
+            return desktop::store(&mut self.desktop, key, value).then(|| {
+                let (key, value) = (key.to_owned(), value.clone());
+                Box::new(move |source: &dyn Source| {
+                    let (mut latest, _) = source.desktop();
+                    desktop::store(&mut latest, &key, &value);
+                    source.set_desktop(&latest)
+                }) as Write
             });
         }
         if key.starts_with(tray::PREFIX) {
