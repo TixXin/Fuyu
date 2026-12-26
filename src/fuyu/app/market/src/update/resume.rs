@@ -17,11 +17,19 @@ const ASKED: &str = "put-back";
 const WATCHING: &str = "watching.lock";
 const MOST_STARTS: u32 = 2;
 const ASIDE: &str = "newer-data-";
+const HALF: &str = "half-copied-data";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Resume {
     Open,
     HandBack(Plan),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum TurnBack {
+    Watched,
+    HandBack(Plan),
+    Alone,
 }
 
 fn lock_file(work: &Path) -> std::io::Result<File> {
@@ -115,11 +123,14 @@ pub fn safe_to_change(work: &Path, version: &str, format: u32, room: &dyn Fn(&Pa
     backups.make(version, Reason::Update, None).map(drop)
 }
 
-pub fn turn_back(work: &Path, short: u64, process: u32) -> Resume {
+pub fn turn_back(work: &Path, short: u64, process: u32) -> TurnBack {
     let _ = std::fs::write(work.join(SHORT), short.to_string());
-    match pending(work) {
-        Some(plan) if !is_watched(work) => give_up(work, plan, process),
-        _ => Resume::Open,
+    if is_watched(work) {
+        return TurnBack::Watched;
+    }
+    match pending(work).map(|plan| give_up(work, plan, process)) {
+        Some(Resume::HandBack(plan)) => TurnBack::HandBack(plan),
+        _ => TurnBack::Alone,
     }
 }
 
@@ -137,9 +148,26 @@ fn unused(work: &Path, version: &str) -> PathBuf {
     aside
 }
 
-fn set_aside(data: &Path, aside: &Path) -> std::io::Result<()> {
+fn set_aside(data: &Path, aside: &Path) -> io::Result<()> {
+    let half = aside.with_file_name(HALF);
+    clear(&half)?;
+    let done = copy_all(data, &half).and_then(|()| std::fs::rename(&half, aside));
+    if done.is_err() {
+        drop_copy(&half);
+    }
+    done
+}
+
+fn drop_copy(copy: &Path) {
+    if let Err(error) = clear(copy) {
+        log::warn!("{} stays: {error}", copy.display());
+    }
+}
+
+fn copy_all(data: &Path, into: &Path) -> io::Result<()> {
+    files::folder(into)?;
     for path in scan::scan(data)?.files.into_keys() {
-        let to = aside.join(&path);
+        let to = into.join(&path);
         if let Some(folder) = to.parent() {
             files::folder(folder)?;
         }
@@ -171,11 +199,12 @@ pub(super) fn put_data_back(plan: &Plan) -> PutBack {
     let aside = unused(&plan.work, &plan.to);
     let put = set_aside(data, &aside)
         .map_err(Trouble::from)
-        .and_then(|()| backups.ask_restore(&before.name))
         .and_then(|()| {
-            std::fs::write(&asked, plan.made_ms.to_string()).map_err(|error| {
-                let _ = backups.cancel_restore();
-                Trouble::from(error)
+            let asks = backups.ask_restore(&before.name);
+            let noted = asks.and_then(|()| std::fs::write(&asked, plan.made_ms.to_string()).map_err(Trouble::from));
+            noted.inspect_err(|_| match backups.cancel_restore() {
+                Ok(()) => drop_copy(&aside),
+                Err(error) => log::warn!("{} stays, the restore may still happen: {error}", aside.display()),
             })
         });
     match put {

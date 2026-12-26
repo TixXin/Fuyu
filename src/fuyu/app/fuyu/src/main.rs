@@ -222,9 +222,10 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks) -> ExitCode {
         }
     };
     let lang = Lang::chosen(tastes::language_in(&places.settings()));
-    if on_trial && let update::Untouched::Close { alone } = update::keep_data_safe(&places.data) {
-        if alone {
-            dialog::tell(Word::Name.text(lang), Word::NotStarted.text(lang), lang);
+    if on_trial && let update::Untouched::Close { unsaid } = update::keep_data_safe(&places.data) {
+        if let Some(short) = unsaid {
+            let why = if short == 0 { Word::NotOpenedNoBackup } else { Word::NotOpenedNoRoom };
+            dialog::tell(Word::Name.text(lang), &why.text(lang).replacen("{}", &short.to_string(), 1), lang);
         }
         log::logger().flush();
         return ExitCode::FAILURE;

@@ -19,7 +19,7 @@ use std::{
 
 use app_market::{
     backup::Trouble,
-    update::{CLOSED, Fetch, Resume, finish},
+    update::{CLOSED, Fetch, Resume, TurnBack, finish},
 };
 use app_migrate::{keys::UPDATE_CHANNEL, settings};
 use futures::channel::mpsc::UnboundedSender;
@@ -103,7 +103,7 @@ pub fn resume(data: &Path) -> bool {
 
 pub enum Untouched {
     Carry,
-    Close { alone: bool },
+    Close { unsaid: Option<u64> },
 }
 
 pub fn keep_data_safe(data: &Path) -> Untouched {
@@ -117,13 +117,14 @@ pub fn keep_data_safe(data: &Path) -> Untouched {
         _ => 0,
     };
     let alone = match app_market::update::turn_back(&work, short, std::process::id()) {
-        Resume::Open => false,
-        Resume::HandBack(plan) => {
+        TurnBack::Watched => false,
+        TurnBack::Alone => true,
+        TurnBack::HandBack(plan) => {
             let handed = runs::hand_over(&plan);
             handed.inspect_err(|error| log::error!("the updater cannot be started: {error}")).is_err()
         }
     };
-    Untouched::Close { alone }
+    Untouched::Close { unsaid: alone.then(|| short.div_ceil(1 << 20)) }
 }
 
 pub fn waits_to_be_confirmed(work: &Path) -> bool {
