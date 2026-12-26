@@ -253,6 +253,8 @@ fn collapsed_bar_styles_and_independent_window_handoff() {
     w.fake.change_settings(cfg2);
     assert!(w.fake.trail("bar").expect("title trail").text.contains("产品演示开场白"));
 
+    w.fake.click(&page(), "在独立窗口打开");
+    assert_eq!(w.island.windows_asked().iter().map(|asked| asked.window.as_str()).collect::<Vec<_>>(), ["prompter"]);
     w.fake.show(&window());
     assert!(w.fake.plugin().window_open);
     assert!(w.fake.texts(&page()).iter().any(|t| t == "讲稿在独立窗口里滚动"));

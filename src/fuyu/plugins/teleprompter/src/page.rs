@@ -212,9 +212,11 @@ pub fn island_page(state: &Teleprompter, env: &Env) -> Node {
         text(active.title.as_str()).bold().lines(1).grow().into()
     };
 
+    let pop_out = Button::icon_only("external-link", env.t("window.popOut"));
     let head = row([
         picker,
         text(meta_text).dim().size(Size::S).into(),
+        pop_out.on(Act::PopOut).disabled(state.window_open).into(),
         Button::icon_only("list", env.t("action.manageScripts")).on(Act::OpenScripts).into(),
         Button::icon_only("settings", env.t("action.settings")).on(Act::OpenSettings).into(),
     ])

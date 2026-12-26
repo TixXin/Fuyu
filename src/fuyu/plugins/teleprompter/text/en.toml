@@ -23,6 +23,7 @@ progress = "Script progress"
 [window]
 away = "The script is scrolling in its own window"
 popIn = "Bring it back to the island"
+popOut = "Open in its own window"
 
 [action]
 play = "Play"

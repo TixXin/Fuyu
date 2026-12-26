@@ -19,6 +19,7 @@ service! {
 service! {
     pub trait Island as IslandV1 = "island/v1" {
         async fn settings(island::Settings) -> ();
+        async fn open_window(island::OpenWindow) -> ();
         async fn close_window(island::CloseWindow) -> ();
         async fn hold(island::Hold) -> ();
         async fn stay(island::Stay) -> ();

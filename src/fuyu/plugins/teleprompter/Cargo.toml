@@ -35,7 +35,7 @@ uses = ["fs/v1", "island/v1", "legacy/v1", "timer/v1"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "提词器", en = "Teleprompter" }, height = 360 },
   { kind = "island.collapsed/v2", id = "bar", title = { zh = "提词器进度", en = "Teleprompter progress" } },
-  { kind = "plugin-window/v1", id = "prompter", title = { zh = "提词器", en = "Teleprompter" }, window = "prompter", width = 560, height = 300, always_on_top = true, resizable = true },
+  { kind = "plugin-window/v1", id = "prompter", title = { zh = "提词器", en = "Teleprompter" }, window = "small", width = 560, height = 300 },
   { kind = "settings.page/v2", id = "scripts", title = { zh = "讲稿管理", en = "Scripts" } },
 ]
 commands = [

@@ -7,7 +7,7 @@ pub mod scripts_ui;
 pub mod services;
 pub mod store;
 
-use fuyu_contracts_island::{CloseWindow, Hold, Settings, Stay};
+use fuyu_contracts_island::{CloseWindow, Hold, OpenWindow, Settings, Stay};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::TimedNow;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Surface, Texts};
@@ -117,6 +117,7 @@ pub enum Act {
     CloseScripts,
     OpenSettings,
     PopIn,
+    PopOut,
     StartAdd,
     StartAddFromEmpty,
     StartEdit(String),
@@ -556,6 +557,11 @@ impl Plugin for Teleprompter {
             Act::OpenSettings => {
                 let island = cx.service::<IslandV1>();
                 cx.send(async move { island.settings(Caller::default(), Settings { plugin: String::new() }).await });
+            }
+            Act::PopOut => {
+                let island = cx.service::<IslandV1>();
+                let window = OpenWindow { window: WINDOW_ID.to_owned(), at: None };
+                cx.send(async move { island.open_window(Caller::default(), window).await });
             }
             Act::PopIn => {
                 self.window_open = false;

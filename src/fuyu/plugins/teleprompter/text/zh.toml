@@ -23,6 +23,7 @@ progress = "讲稿进度"
 [window]
 away = "讲稿在独立窗口里滚动"
 popIn = "收回到岛上"
+popOut = "在独立窗口打开"
 
 [action]
 play = "播放"
