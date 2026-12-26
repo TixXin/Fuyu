@@ -1,0 +1,414 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+    path::Path,
+    sync::{Arc, Weak},
+    time::SystemTime,
+};
+
+use fuyu_api::{BoxFuture, Manifest, Setting, SettingDetails, SettingKind};
+use serde_json::Value;
+
+use super::{Kernel, SETTINGS_LIMIT, WIN_V_SETTING};
+use crate::{
+    Package, Status, files, lock,
+    paper::{self, Loaded, Paper},
+    shared::UnitHandle,
+    unit::Msg,
+};
+
+type Values = BTreeMap<String, Value>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingIssue {
+    Overlap,
+    Undeclared,
+    Protected,
+    InvalidDeclaration,
+    InvalidValue,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SettingsError {
+    NotInstalled,
+    Busy,
+    Conflict,
+    Invalid { key: String, reason: SettingIssue },
+    ReadFailed,
+    TooLarge { bytes: usize, limit: usize },
+    SaveFailed,
+    Unavailable,
+}
+
+#[derive(Clone)]
+pub struct SettingsSnapshot(Arc<Snapshot>);
+
+struct Snapshot {
+    owner: Weak<Package>,
+    values: Values,
+    written: BTreeSet<String>,
+    file: FileVersion,
+}
+
+#[derive(PartialEq)]
+enum FileVersion {
+    Missing,
+    Present(Option<SystemTime>),
+}
+
+impl FileVersion {
+    fn present(path: &Path) -> Self {
+        Self::Present(path.metadata().and_then(|info| info.modified()).ok())
+    }
+
+    fn missing(path: &Path) -> Result<Self, SettingsError> {
+        match paper::last(path).try_exists() {
+            Ok(false) => Ok(Self::Missing),
+            _ => Err(SettingsError::ReadFailed),
+        }
+    }
+}
+
+impl fmt::Debug for SettingsSnapshot {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SettingsSnapshot").finish_non_exhaustive()
+    }
+}
+
+impl SettingsSnapshot {
+    pub fn values(&self) -> &BTreeMap<String, Value> {
+        &self.0.values
+    }
+
+    pub fn is_set(&self, key: &str) -> bool {
+        self.0.written.contains(key)
+    }
+
+    pub fn matches_manifest(&self, manifest: &Arc<Manifest>) -> bool {
+        self.0
+            .owner
+            .upgrade()
+            .is_some_and(|p| Arc::ptr_eq(&p.manifest, manifest))
+    }
+
+    fn check_owner(&self, package: &Arc<Package>) -> Result<(), SettingsError> {
+        if self.0.owner.ptr_eq(&Arc::downgrade(package)) {
+            Ok(())
+        } else {
+            Err(SettingsError::Conflict)
+        }
+    }
+
+    fn check_values(&self, raw: &Values, file: FileVersion) -> Result<(), SettingsError> {
+        if self.0.file != file
+            || self
+                .values()
+                .iter()
+                .any(|(key, value)| raw.get(key) != self.is_set(key).then_some(value))
+        {
+            return Err(SettingsError::Conflict);
+        }
+        Ok(())
+    }
+}
+
+fn field_details(field: &Setting) -> Result<SettingDetails, SettingIssue> {
+    if field.kind == SettingKind::Password || field.extra.contains_key("secret_id") {
+        return Err(SettingIssue::Protected);
+    }
+    if field.kind == SettingKind::Unknown
+        || field.key.is_empty()
+        || field
+            .key
+            .contains(|c: char| c.is_control() || c.is_whitespace())
+    {
+        return Err(SettingIssue::InvalidDeclaration);
+    }
+    field
+        .details()
+        .map_err(|_| SettingIssue::InvalidDeclaration)
+}
+
+fn ordinary(field: &Setting) -> Result<SettingDetails, SettingIssue> {
+    let details = field_details(field)?;
+    if details.item_fields.is_empty() {
+        if field.extra.contains_key("item_fields")
+            || !details.id_key.is_empty()
+            || !details.unique_by.is_empty()
+        {
+            return Err(SettingIssue::InvalidDeclaration);
+        }
+        return Ok(details);
+    }
+    let mut columns = BTreeMap::new();
+    for column in &details.item_fields {
+        let nested = field_details(column)?;
+        if matches!(
+            column.kind,
+            SettingKind::List | SettingKind::File | SettingKind::Folder
+        ) || column.extra.contains_key("item_fields")
+            || !nested.options_from.is_empty()
+            || columns.insert(&column.key, column.kind).is_some()
+        {
+            return Err(SettingIssue::InvalidDeclaration);
+        }
+    }
+    if field.kind != SettingKind::List
+        || columns.get(&details.id_key) != Some(&SettingKind::Text)
+        || !details.unique_by.is_empty() && !columns.contains_key(&details.unique_by)
+    {
+        return Err(SettingIssue::InvalidDeclaration);
+    }
+    Ok(details)
+}
+
+fn snapshot(package: &Arc<Package>, raw: &Values, file: FileVersion) -> SettingsSnapshot {
+    let mut values = Values::new();
+    let mut written = BTreeSet::new();
+    for field in &package.manifest.settings {
+        if ordinary(field).is_err() {
+            continue;
+        }
+        let value = raw.get(&field.key);
+        if value.is_some() {
+            written.insert(field.key.clone());
+        }
+        values.insert(field.key.clone(), value.unwrap_or(&field.default).clone());
+    }
+    SettingsSnapshot(Arc::new(Snapshot {
+        owner: Arc::downgrade(package),
+        values,
+        written,
+        file,
+    }))
+}
+
+fn validate(
+    package: &Package,
+    values: &Values,
+    clear: &BTreeSet<String>,
+) -> Result<(), SettingsError> {
+    for key in values.keys().chain(clear) {
+        let invalid = |reason| SettingsError::Invalid {
+            key: key.clone(),
+            reason,
+        };
+        let value = values.get(key);
+        if value.is_some() && clear.contains(key) {
+            return Err(invalid(SettingIssue::Overlap));
+        }
+        let field = package
+            .manifest
+            .settings
+            .iter()
+            .find(|s| s.key == *key)
+            .ok_or_else(|| invalid(SettingIssue::Undeclared))?;
+        let details = ordinary(field).map_err(invalid)?;
+        let Some(value) = value else { continue };
+        if !field.accepts(value) {
+            return Err(invalid(SettingIssue::InvalidValue));
+        }
+        if !details.item_fields.is_empty() {
+            let known = |key: &String| details.item_fields.iter().any(|s| s.key == *key);
+            for row in value.as_array().into_iter().flatten() {
+                if !row.as_object().is_some_and(|row| row.keys().all(known)) {
+                    return Err(invalid(SettingIssue::Undeclared));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+impl UnitHandle {
+    pub(super) fn settings_changed(&self, values: Values) {
+        let _ = self.tx.send(Msg::Settings(values));
+    }
+}
+
+impl Kernel {
+    pub fn settings_snapshot(
+        &self,
+        plugin: impl Into<String>,
+    ) -> BoxFuture<'static, Result<SettingsSnapshot, SettingsError>> {
+        let kernel = Kernel(Arc::clone(&self.0));
+        let plugin = plugin.into();
+        Box::pin(async move {
+            let runtime = kernel.0.runtime.clone();
+            runtime
+                .spawn_blocking(move || kernel.read_snapshot(&plugin))
+                .await
+                .map_err(|_| SettingsError::Unavailable)?
+        })
+    }
+
+    pub fn patch_settings(
+        &self,
+        plugin: impl Into<String>,
+        expected: &SettingsSnapshot,
+        values: BTreeMap<String, Value>,
+        clear: BTreeSet<String>,
+    ) -> BoxFuture<'static, Result<SettingsSnapshot, SettingsError>> {
+        let kernel = Kernel(Arc::clone(&self.0));
+        let plugin = plugin.into();
+        let expected = expected.clone();
+        Box::pin(async move {
+            let runtime = kernel.0.runtime.clone();
+            runtime
+                .spawn(kernel.commit_settings(plugin, expected, values, clear))
+                .await
+                .map_err(|_| SettingsError::Unavailable)?
+        })
+    }
+
+    async fn commit_settings(
+        self,
+        plugin: String,
+        expected: SettingsSnapshot,
+        values: Values,
+        clear: BTreeSet<String>,
+    ) -> Result<SettingsSnapshot, SettingsError> {
+        let changing = Arc::clone(&self.0.changes)
+            .try_read_owned()
+            .map_err(|_| SettingsError::Busy)?;
+        let (package, unit) = self.settings_target(&plugin)?;
+        expected.check_owner(&package)?;
+        let gate = unit.gate.lock_owned().await;
+        tokio::task::spawn_blocking(move || {
+            let (current, recipient) = self.settings_target(&plugin)?;
+            expected.check_owner(&current)?;
+            if !unit.tx.same_channel(&recipient.tx) {
+                return Err(SettingsError::Conflict);
+            }
+            let (saved, changed) =
+                self.apply_settings(&current, &recipient, &expected, values, clear)?;
+            drop((gate, changing));
+            if !changed.is_empty() {
+                self.settings_saved(&current, |key| changed.contains(key));
+            }
+            Ok(saved)
+        })
+        .await
+        .map_err(|_| SettingsError::Unavailable)?
+    }
+
+    fn settings_target(&self, plugin: &str) -> Result<(Arc<Package>, UnitHandle), SettingsError> {
+        let book = lock(&self.0.book);
+        let entry = book
+            .roster
+            .plugins
+            .get(plugin)
+            .ok_or(SettingsError::NotInstalled)?;
+        if entry.updating.is_some() {
+            return Err(SettingsError::Busy);
+        }
+        let unit = book
+            .units
+            .get(plugin)
+            .filter(|unit| !unit.tx.is_closed())
+            .ok_or(SettingsError::Unavailable)?;
+        if matches!(*lock(&unit.status), Status::Updating) {
+            return Err(SettingsError::Busy);
+        }
+        let package = book.packages.get(plugin).ok_or(SettingsError::ReadFailed)?;
+        if package.manifest.id != plugin
+            || package.manifest.version != entry.version
+            || package.manifest.runtime != entry.runtime
+            || package.folder != self.0.packages().join(&entry.folder)
+        {
+            return Err(SettingsError::ReadFailed);
+        }
+        Ok((Arc::clone(package), unit.clone()))
+    }
+
+    fn read_snapshot(&self, plugin: &str) -> Result<SettingsSnapshot, SettingsError> {
+        let (package, _) = self.settings_target(plugin)?;
+        let path = self.0.kept(plugin, "settings.json");
+        let (raw, file) = {
+            let _writing = lock(&self.0.setting);
+            match files::read(&path).map_err(|_| SettingsError::ReadFailed)? {
+                Some(bytes) => (
+                    serde_json::from_slice(&bytes).map_err(|_| SettingsError::ReadFailed)?,
+                    FileVersion::present(&path),
+                ),
+                None => (Values::new(), FileVersion::missing(&path)?),
+            }
+        };
+        let result = snapshot(&package, &raw, file);
+        result.check_owner(&self.settings_target(plugin)?.0)?;
+        Ok(result)
+    }
+
+    fn apply_settings(
+        &self,
+        package: &Arc<Package>,
+        recipient: &UnitHandle,
+        expected: &SettingsSnapshot,
+        values: Values,
+        clear: BTreeSet<String>,
+    ) -> Result<(SettingsSnapshot, BTreeSet<String>), SettingsError> {
+        let checked = validate(package, &values, &clear);
+        let path = self.0.kept(&package.id, "settings.json");
+        let _writing = lock(&self.0.setting);
+        let (paper, mut raw, loaded) = Paper::open::<Values>(path.clone());
+        let file = match loaded {
+            Loaded::Whole => FileVersion::present(&path),
+            Loaded::Fresh => FileVersion::missing(&path)?,
+            _ => return Err(SettingsError::ReadFailed),
+        };
+        expected.check_values(&raw, file)?;
+        checked?;
+        let mut changed = BTreeSet::new();
+        for (key, value) in values {
+            if raw.get(&key) != Some(&value) {
+                raw.insert(key.clone(), value);
+                changed.insert(key);
+            }
+        }
+        for key in clear {
+            if raw.remove(&key).is_some() {
+                changed.insert(key);
+            }
+        }
+        if changed.is_empty() {
+            return Ok((expected.clone(), changed));
+        }
+        let bytes = serde_json::to_vec_pretty(&raw).map_err(|_| SettingsError::SaveFailed)?;
+        if bytes.len() > SETTINGS_LIMIT {
+            return Err(SettingsError::TooLarge {
+                bytes: bytes.len(),
+                limit: SETTINGS_LIMIT,
+            });
+        }
+        paper.save(&bytes).map_err(|_| SettingsError::SaveFailed)?;
+        let saved = snapshot(package, &raw, FileVersion::present(&path));
+        recipient.settings_changed(saved.values().clone());
+        Ok((saved, changed))
+    }
+
+    pub(super) fn settings_recipient(
+        &self,
+        plugin: &str,
+    ) -> (Option<Arc<Package>>, Option<UnitHandle>) {
+        let book = lock(&self.0.book);
+        (
+            book.packages.get(plugin).cloned(),
+            book.units.get(plugin).cloned(),
+        )
+    }
+
+    pub(super) fn settings_saved(&self, package: &Package, changed: impl Fn(&str) -> bool) {
+        if matches!(self.status(&package.id), Some(Status::NotNeeded)) {
+            self.look_for_needed();
+        }
+        if package.manifest.commands.iter().any(|command| {
+            command
+                .extra
+                .get(WIN_V_SETTING)
+                .and_then(Value::as_str)
+                .is_some_and(&changed)
+        }) {
+            self.0.commands_changed();
+        }
+    }
+}
