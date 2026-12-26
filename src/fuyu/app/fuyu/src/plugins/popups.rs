@@ -1,5 +1,6 @@
 mod edge;
 mod menu_anchor;
+mod reconcile;
 
 use std::{
     cell::{Cell, RefCell},
@@ -9,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use app_kernel::{Kernel, Status, WindowAt};
+use app_kernel::{Kernel, WindowAt};
 use app_shell_core::{
     place::Rect,
     popup::{Anchor, Refusal, admit},
@@ -19,7 +20,7 @@ use app_shell_ui::{Popup, PopupDeed, PopupHost, Stays, taskbar::{Strip, StripHos
 use app_system_base::flow::PerPlugin;
 use fuyu_api::{BoxFuture, Caller, Closed, Failure, Out, Point, PointEntry};
 use fuyu_contracts_island::{
-    CloseWindow, OpenInstance, UpdateWindow, WindowAt as AskedAt, WindowBounds, WindowHost, WindowInfo, WindowKind,
+    CloseWindow, EdgeWindow, OpenInstance, UpdateWindow, WindowAt as AskedAt, WindowBounds, WindowHost, WindowInfo, WindowKind,
 };
 use futures::{StreamExt, channel::{mpsc, oneshot}};
 use gpui::{
@@ -103,7 +104,7 @@ impl WindowHost for Orders {
         self.ask(caller, move |bridge, plugin, cx, send| {
             let at = At::new(plugin, Point::Window, &request.window);
             let held = bridge.popups.borrow().contains_key(&at);
-            let result = if held { Ok(()) } else { bridge.declaration(&at).map(drop) };
+            let result = if held { Ok(()) } else { bridge.check_declared(&at) };
             _ = send.send(result.map(|()| bridge.remove_window(&at, cx)));
         })
     }
@@ -196,11 +197,17 @@ fn bounds(frame: Rect) -> WindowBounds {
     WindowBounds { x: frame.left, y: frame.top, width: frame.width as u32, height: frame.height as u32 }
 }
 
+fn requested_frame(update: &UpdateWindow) -> Option<Rect> {
+    let b = update.bounds?;
+    Some(Rect::new(b.x, b.y, b.width as i32, b.height as i32))
+}
+
 mod taskbar;
 
 struct Inside {
     bridge: Weak<Bridge>,
     at: At,
+    edge: Option<EdgeWindow>,
     window: Cell<Option<AnyWindowHandle>>,
     stays: Stays,
     parent: Option<At>,
@@ -218,7 +225,9 @@ impl Inside {
     }
 
     fn answer_when_shown(&self, send: Answer<()>) {
-        if self.info.borrow().visible {
+        if self.info.borrow().closed {
+            _ = send.send(Err(reconcile::closed()));
+        } else if self.info.borrow().visible {
             _ = send.send(Ok(()));
         } else {
             self.pending.borrow_mut().push(send);
@@ -318,7 +327,9 @@ impl PopupHost for Inside {
         match deed {
             PopupDeed::Pinned(place) if self.stays != Stays::UntilClosed => bridge.put_down(&self.at, place, cx),
             PopupDeed::Pinned(_) => {}
-            PopupDeed::Seen(true) if !self.hidden.get() => self.seen(&bridge, Some(window.window_handle()), cx),
+            PopupDeed::Seen(true) if !self.hidden.get() && self.confirm_popup(&bridge, cx) => {
+                self.seen(&bridge, Some(window.window_handle()), cx);
+            }
             PopupDeed::Seen(true) => {}
             PopupDeed::Seen(false) => {
                 if bridge.popup(&self.at).is_some_and(|popup| popup.read(cx).is_open()) {
@@ -375,47 +386,11 @@ impl Bridge {
         self.places.taskbar.borrow().chosen(&[&key]).is_some()
     }
 
-    pub fn sync_windows(&self, cx: &mut App) {
-        let Some(kernel) = self.kernel() else { return };
-        self.set_taskbar(self.places.taskbar.take(), cx);
-        let held: Vec<_> = self.popups.borrow().keys().cloned().collect();
-        for at in held {
-            let replacing = matches!(kernel.status(&at.plugin), Some(Status::Starting | Status::Updating | Status::Waiting { .. }));
-            if !replacing && self.declaration(&at).is_err() {
-                self.remove_window(&at, cx);
-            }
-        }
-    }
-
     pub fn screens_changed(&self, cx: &mut App) {
         let windows: Vec<_> = self.popups.borrow().values().filter_map(Held::popup).collect();
         for popup in windows {
             popup.update(cx, |popup, cx| popup.hear(app_shell_native::Moment::ScreensChanged, cx));
         }
-    }
-
-    fn declaration(&self, at: &At) -> Result<PointEntry, Failure> {
-        self.declaration_for(at, None)
-    }
-
-    fn declaration_for(&self, at: &At, menu: Option<&menu_anchor::Click<'_>>) -> Result<PointEntry, Failure> {
-        let kernel = self.kernel().ok_or_else(missing)?;
-        let id = at.surface.id.split('#').next().ok_or_else(missing)?;
-        let owner = kernel.plugins().into_iter().find(|plugin| plugin.id == at.plugin).ok_or_else(missing)?;
-        if let Some(click) = menu {
-            click.check(&owner)?;
-        }
-        if matches!(owner.status, Status::Off { .. } | Status::NotNeeded | Status::Broken { .. }) {
-            return Err(missing());
-        }
-        let manifest = owner.manifest.ok_or_else(missing)?;
-        let point = manifest.points.iter().find(|point| point.kind == Point::Window && point.id == id).ok_or_else(missing)?;
-        if WindowKind::of(point) == Some(WindowKind::Taskbar)
-            && manifest.points.iter().find(|one| WindowKind::of(one) == Some(WindowKind::Taskbar)).is_some_and(|one| one.id != id)
-        {
-            return Err(busy());
-        }
-        Ok(point.clone())
     }
 
     fn refused(&self, at: &At, error: Failure) {
@@ -453,24 +428,37 @@ impl Bridge {
     ) -> Result<Rc<Inside>, Failure> {
         request.validate()?;
         let at = At::new(plugin, Point::Window, &request.id());
-        let point = self.declaration_for(&at, menu.as_ref())?;
+        let checked = self.check_window(at, menu.as_ref(), cx)?;
+        self.show_checked(checked, request.at, press, menu, None, cx)
+    }
+
+    fn show_checked(
+        &self, checked: reconcile::Checked, position: Option<AskedAt>, press: bool,
+        menu: Option<menu_anchor::Click<'_>>, restore: Option<(&UpdateWindow, bool)>, cx: &mut App,
+    ) -> Result<Rc<Inside>, Failure> {
+        let reconcile::Checked { at, point, edge, existing, .. } = checked;
         let kernel = self.kernel().ok_or_else(missing)?;
-        let plan = edge::Plan::new(&point, request.at, |stays| anchor(&kernel, plugin, &point, stays))?;
+        let plan = edge::Plan::new(&point, position, |stays| anchor(&kernel, &at.plugin, &point, stays))?;
         let (width, height) = plan.size(&point);
-        let mut info = WindowInfo::declared(&point, request.id(), self.locale(), width, height)?;
-        let asked = match request.at {
-            at if info.kind == WindowKind::Taskbar && (request.instance.is_some() || at.is_some()) => return Err(unsupported()),
+        let mut info = WindowInfo::declared(&point, at.surface.id.clone(), self.locale(), width, height)?;
+        if let Some((update, by_user)) = restore {
+            if update.bounds.is_some() && edge.is_some() {
+                return Err(edge::fixed());
+            }
+            info = info.updated(update, by_user)?;
+        }
+        let asked = match position {
+            _ if info.kind == WindowKind::Taskbar && (at.surface.id != point.id || position.is_some()) => return Err(unsupported()),
             Some(AskedAt::Pointer) => Some(Anchor::Pointer),
             Some(AskedAt::Center) => Some(Anchor::Center),
             Some(_) => return Err(unsupported()),
             None => None,
         };
         let aim = plan.aim;
-        let existing = self.popups.borrow().get(&at).cloned();
         let once = menu.filter(|_| existing.is_none()).and_then(|click| click.position(self, &at, &mut info));
         let held = match existing {
             Some(held) => held,
-            None => self.make_window(&at, &point, info, plan, cx)?,
+            None => self.make_window(&at, &point, edge, info, plan, cx)?,
         };
         let host = held.host;
         let hidden = host.hidden.replace(false);
@@ -482,6 +470,9 @@ impl Bridge {
                         popup.click_through(false, cx);
                     } else if !hidden {
                         popup.aim_from(aim);
+                    }
+                    if let Some(frame) = restore.and_then(|(update, _)| requested_frame(update)) {
+                        popup.move_resize(frame, cx);
                     }
                     if press {
                         menu_anchor::press(popup, once, aim, cx);
@@ -505,7 +496,7 @@ impl Bridge {
     }
 
     fn make_window(
-        &self, at: &At, point: &PointEntry, info: WindowInfo, plan: edge::Plan, cx: &mut App,
+        &self, at: &At, point: &PointEntry, edge: Option<EdgeWindow>, info: WindowInfo, plan: edge::Plan, cx: &mut App,
     ) -> Result<Held, Failure> {
         let strip = info.kind == WindowKind::Taskbar;
         let windows = self.popups.borrow();
@@ -527,7 +518,7 @@ impl Bridge {
             None
         };
         let host = Rc::new(Inside {
-            bridge: self.me.clone(), at: at.clone(), window: Cell::default(), stays: plan.stays,
+            bridge: self.me.clone(), at: at.clone(), edge, window: Cell::default(), stays: plan.stays,
             parent: parent.as_ref().map(|(key, _)| key.clone()), info: RefCell::new(info),
             hidden: Cell::default(), ready: Cell::default(), pending: RefCell::default(),
         });
@@ -565,9 +556,12 @@ impl Bridge {
 
     fn change_window(&self, plugin: &str, request: UpdateWindow, by_user: bool, cx: &mut App) -> Result<Option<Rc<Inside>>, Failure> {
         let at = At::new(plugin, Point::Window, &request.id);
-        self.declaration(&at)?;
-        let held = self.popups.borrow().get(&at).cloned().ok_or_else(missing)?;
-        if request.bounds.is_some() && self.is_edge(&at, cx) {
+        let checked = self.check_window(at, None, cx)?;
+        let Some(held) = checked.existing else {
+            return self.restore_replaced(checked, &request, by_user, cx);
+        };
+        let at = checked.at;
+        if request.bounds.is_some() && checked.edge.is_some() {
             return Err(edge::fixed());
         }
         let host = held.host;
@@ -593,8 +587,8 @@ impl Bridge {
                     if hide {
                         popup.close(cx);
                     }
-                    if let Some(b) = request.bounds {
-                        popup.move_resize(Rect::new(b.x, b.y, b.width as i32, b.height as i32), cx);
+                    if let Some(frame) = requested_frame(&request) {
+                        popup.move_resize(frame, cx);
                     }
                     if show {
                         popup.open(cx);
@@ -655,32 +649,6 @@ impl Bridge {
         for preview in self.previews(at) {
             self.remove_window(&preview, cx);
         }
-    }
-
-    fn remove_window(&self, at: &At, cx: &mut App) {
-        let Some(held) = self.popups.borrow_mut().remove(at) else { return };
-        self.close_previews(at, cx);
-        let host = held.host;
-        if let Native::Popup(popup) = held.native {
-            if host.stays == Stays::UntilClosedWhereItWasPut && popup.read(cx).is_open()
-                && let Some(frame) = popup.read(cx).frame_on_screen()
-            {
-                self.put_down(at, Some((frame.left, frame.top)), cx);
-            }
-            popup.update(cx, Popup::close);
-        }
-        self.hold_parent(&host, cx);
-        host.answered(Err(Failure::new(Failure::CANCELLED, "window closed")));
-        host.info.borrow_mut().closed = true;
-        if host.info.borrow().visible {
-            host.seen(self, None, cx);
-        } else {
-            host.publish(self);
-        }
-        self.views.borrow_mut().remove(at);
-        self.drawn.borrow_mut().remove(at);
-        self.escaped.borrow_mut().remove(at);
-        self.escape_forgotten(at);
     }
 
     pub(super) fn close_popup(&self, plugin: &str, id: &str, cx: &mut App) {
