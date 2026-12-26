@@ -430,7 +430,7 @@ impl Grid {
             .when(tile, |made| made.items_center().justify_center().text_center().py(theme.space(Size::M)))
             .children(lead.map(|lead| div().when(!tile, |made| made.w_full()).min_w_0().pb(theme.space(Size::Xs)).child(lead)))
             .children(title)
-            .when(!meta.is_empty(), |made| made.child(div().min_w_0().max_w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(meta)))
+            .when(!meta.is_empty(), |made| made.child(div().min_w_0().max_w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(meta).when(tile, |line| line.justify_center())))
             .children(extra.map(|extra| div().w_full().min_w_0().child(extra)));
         let side = self.side(at);
         let id = row.id.clone();
