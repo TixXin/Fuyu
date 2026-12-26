@@ -154,6 +154,8 @@ words! {
     MovedRepository: "它换了代码仓库。先确认是原来的作者搬了家，再更新", "It comes from another repository now. Make sure its author moved it before you update";
     MovedSigner: "它换了签名的人。先确认是原来的作者，再更新", "Somebody else signs it now. Make sure this is still its author before you update";
     HitchOffline: "没连上，下次从断的地方接着来", "It could not be reached. It goes on from where it stopped next time";
+    HitchNoMarket: "没连上市场，过一会儿自己再试", "The market could not be reached. Fuyu tries again by itself";
+    HitchBehind: "这次读到的目录比手上的还旧，没有用它", "The list that came is older than the one you have and was not used";
     HitchNotTrusted: "内容和签名对不上，没有用它", "It does not match its signature and was not used";
     HitchTooOld: "市场的目录太旧了，连上网再试", "The list of the market is too old. Try again when you are online";
     HitchDamaged: "这个包坏了，没有装", "This package is damaged and was not installed";

@@ -21,6 +21,7 @@ pub enum Moved {
 pub enum Hitch {
     Offline,
     NotTrusted,
+    Behind,
     TooOld,
     Damaged,
     Moved(Moved),

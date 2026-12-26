@@ -28,6 +28,7 @@ fn why(hitch: &Hitch) -> (Word, Option<&str>) {
     match hitch {
         Hitch::Offline => (Word::HitchOffline, None),
         Hitch::NotTrusted => (Word::HitchNotTrusted, None),
+        Hitch::Behind => (Word::HitchBehind, None),
         Hitch::TooOld => (Word::HitchTooOld, None),
         Hitch::Damaged => (Word::HitchDamaged, None),
         Hitch::Moved(moved) => (moved_to(*moved), None),
@@ -49,7 +50,10 @@ fn order(good: &Good) -> (bool, bool) {
 
 impl SettingsWindow {
     fn say_hitch(&self, hitch: &Hitch) -> AnyElement {
-        let (word, detail) = why(hitch);
+        self.say(why(hitch))
+    }
+
+    fn say(&self, (word, detail): (Word, Option<&str>)) -> AnyElement {
         let text = match detail {
             Some(detail) => format!("{}: {detail}", word.text(self.lang)).into(),
             None => word.shared(self.lang),
@@ -126,7 +130,10 @@ impl SettingsWindow {
                     .child(look)
                     .children(checked),
             )
-            .children(shop.hitch.as_ref().map(|hitch| self.say_hitch(hitch)))
+            .children(shop.hitch.as_ref().map(|hitch| match hitch {
+                Hitch::Offline => self.say((Word::HitchNoMarket, None)),
+                hitch => self.say_hitch(hitch),
+            }))
             .into_any_element()
     }
 

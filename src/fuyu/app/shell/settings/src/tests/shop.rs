@@ -87,6 +87,7 @@ fn it_says_how_far_it_is_and_what_went_wrong(cx: &mut TestAppContext) {
     }
     press(cx, Role::Button, "Look for new ones");
     assert!(has(cx, "The market has not been read yet"));
+    assert!(has(cx, "The market could not be reached. Fuyu tries again by itself"));
 }
 
 #[gpui::test]

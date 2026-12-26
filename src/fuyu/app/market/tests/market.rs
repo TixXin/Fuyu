@@ -342,7 +342,7 @@ async fn a_list_that_is_not_signed_was_changed_or_is_older_is_not_used() {
     let good = market.shelf();
     let not_used = async |what: &str| {
         let why = market.refresh().await.unwrap_err();
-        assert!(matches!(why, Stuck::NotTrusted(_)), "{what}: {why:?}");
+        assert!(matches!(why, Stuck::NotTrusted(_) | Stuck::Behind(_)), "{what}: {why:?}");
         assert_eq!(market.shelf().items, good.items, "{what}");
         assert_eq!(market.shelf().trouble, Some(why), "{what}");
     };
@@ -362,13 +362,13 @@ async fn a_list_that_is_not_signed_was_changed_or_is_older_is_not_used() {
     let again = bench.market();
     assert_eq!(again.shelf().items, good.items);
     bench.shop.list(4, &[]);
-    assert!(matches!(again.refresh().await, Err(Stuck::NotTrusted(_))));
+    assert!(matches!(again.refresh().await, Err(Stuck::Behind(_))));
     let text = bench.market_folder().join("index.v4.json");
     std::fs::write(&text, bench.shop.document(9, &[]).to_string()).unwrap();
     assert_eq!(bench.market().shelf().state, State::Never);
     bench.shop.list(4, &[]);
     let forgot = bench.market();
-    assert!(matches!(forgot.refresh().await, Err(Stuck::NotTrusted(_))));
+    assert!(matches!(forgot.refresh().await, Err(Stuck::Behind(_))));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -544,7 +544,7 @@ async fn a_revoked_plugin_stops_and_comes_back_with_a_good_version() {
     let revoked = Some(Status::Off { why: Some(Why::Revoked { detail: "会丢数据".into() }) });
     assert_eq!(bench.world.kernel.status(B), revoked);
     bench.shop.revoke(1, &json!([]));
-    assert!(matches!(market.refresh().await, Err(Stuck::NotTrusted(_))));
+    assert!(matches!(market.refresh().await, Err(Stuck::Behind(_))));
     assert_eq!(bench.world.kernel.status(B), revoked);
     bench.shop.revoke(3, &json!([]));
     bench.shop.list(2, &[official(B, &[bench.release(B, "1.0.0"), bench.release(B, "1.0.1")])]);

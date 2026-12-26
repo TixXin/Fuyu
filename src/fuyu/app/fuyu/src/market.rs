@@ -55,6 +55,7 @@ fn hitch(stuck: &Stuck) -> Option<Hitch> {
     Some(match stuck {
         Stuck::Offline(_) => Hitch::Offline,
         Stuck::NotTrusted(_) => Hitch::NotTrusted,
+        Stuck::Behind(_) => Hitch::Behind,
         Stuck::Expired => Hitch::TooOld,
         Stuck::Damaged(_) => Hitch::Damaged,
         Stuck::Moved(was) => Hitch::Moved(moved(*was)),

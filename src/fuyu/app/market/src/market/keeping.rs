@@ -56,7 +56,8 @@ impl Market {
         }
         let text = self.fetcher.small(url, TEXT_MOST).await.map_err(Stuck::Offline)?;
         let read = unseal::<T>(&text, &signature, keys, seen, self.place.hosts).map_err(|why| match why {
-            Unsealed::NotSigned | Unsealed::Older { .. } => Stuck::NotTrusted(why.to_string()),
+            Unsealed::NotSigned => Stuck::NotTrusted(why.to_string()),
+            Unsealed::Older { .. } => Stuck::Behind(why.to_string()),
             Unsealed::Unread(_) => Stuck::Damaged(why.to_string()),
         })?;
         if !read.head().is_fresh((self.clock)(), T::DAYS) {
@@ -111,7 +112,7 @@ impl Market {
             Some(now.needed()).filter(|needed| now.revoked.is_behind(*needed))
         };
         let Some(needed) = needed else { return Ok(()) };
-        let list = self.list(needed).await.map_err(|why| if matches!(why, Stuck::NotTrusted(_)) { Stuck::Expired } else { why });
+        let list = self.list(needed).await.map_err(|why| if matches!(why, Stuck::Behind(_)) { Stuck::Expired } else { why });
         list.and_then(|list| self.revoke(list))
     }
 

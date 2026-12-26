@@ -63,6 +63,7 @@ pub struct Setup<'a> {
 pub enum Stuck {
     Offline(String),
     NotTrusted(String),
+    Behind(String),
     Expired,
     Withdrawn(String),
     NothingNewer,
@@ -118,6 +119,7 @@ impl std::fmt::Display for Stuck {
         match self {
             Self::Offline(why) => write!(f, "it did not come: {why}"),
             Self::NotTrusted(why) => write!(f, "the market is not trusted: {why}"),
+            Self::Behind(why) => write!(f, "the list of the market is behind: {why}"),
             Self::Expired => f.write_str("the list of the market is too old"),
             Self::Withdrawn(why) => write!(f, "it was withdrawn: {why}"),
             Self::NothingNewer => f.write_str("there is nothing newer"),
