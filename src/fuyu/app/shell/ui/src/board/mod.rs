@@ -7,6 +7,7 @@ mod host;
 mod keys;
 pub(crate) mod scaled;
 mod view;
+pub mod welcome;
 mod words;
 
 #[cfg(test)]
@@ -50,6 +51,7 @@ struct Spot {
 }
 
 pub struct Board {
+    arrival: Option<welcome::Arrival>,
     host: Rc<dyn BoardHost>,
     layout: Layout,
     kinds: Vec<WidgetKind>,
@@ -100,6 +102,7 @@ impl Board {
             }
         });
         Self {
+            arrival: None,
             host,
             layout: layout.cleaned(),
             kinds: Vec::new(),

@@ -7,14 +7,12 @@ use std::{
 use app_kernel::{Kernel, Package, Patience};
 use app_migrate::switches::Switches;
 
-const FOLDER: &str = "bundled";
 const MAC: bool = cfg!(target_os = "macos");
 pub const RECORD: &str = "bundled.json";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Shipped {
     pub command: PathBuf,
-    pub plugins: PathBuf,
     pub frameworks: Option<PathBuf>,
 }
 
@@ -57,11 +55,11 @@ fn places(program: &Path, mac: bool) -> Option<Shipped> {
     let folder = program.parent()?;
     let above = folder.parent().filter(|_| mac);
     let frameworks = above.map(|above| above.join("Frameworks"));
-    if let Some(contents) = above.filter(|_| folder.ends_with("Contents/MacOS")) {
-        return Some(Shipped { command: folder.join("fuyu-cli"), plugins: contents.join("Resources").join(FOLDER), frameworks });
+    if mac && folder.ends_with("Contents/MacOS") {
+        return Some(Shipped { command: folder.join("fuyu-cli"), frameworks });
     }
     let command = if mac { "fuyu" } else { "fuyu.exe" };
-    Some(Shipped { command: folder.join("bin").join(command), plugins: folder.join(FOLDER), frameworks })
+    Some(Shipped { command: folder.join("bin").join(command), frameworks })
 }
 
 pub fn shipped(program: &Path) -> Option<Shipped> {
@@ -73,7 +71,7 @@ fn shipped_with_this_program() -> Option<Shipped> {
 }
 
 pub fn plugins() -> Option<PathBuf> {
-    shipped_with_this_program().map(|shipped| shipped.plugins).filter(|folder| folder.is_dir())
+    None
 }
 
 pub fn frameworks() -> Option<PathBuf> {
@@ -142,7 +140,6 @@ mod tests {
             let folder = Path::new(program).parent().unwrap();
             let shipped = places(Path::new(program), false).unwrap();
             assert_eq!(shipped.command, folder.join("bin").join("fuyu.exe"));
-            assert_eq!(shipped.plugins, folder.join("bundled"));
             assert_eq!(shipped.frameworks, None);
         }
     }
@@ -153,7 +150,6 @@ mod tests {
             let contents = Path::new(app).join("Contents");
             let shipped = places(&contents.join("MacOS").join(program), true).unwrap();
             assert_eq!(shipped.command, contents.join("MacOS").join("fuyu-cli"));
-            assert_eq!(shipped.plugins, contents.join("Resources").join("bundled"));
             assert_eq!(shipped.frameworks, Some(contents.join("Frameworks")));
         }
     }
@@ -163,9 +159,13 @@ mod tests {
         for folder in ["/work/target/debug", "/work/MacOS", "/work/Contents"] {
             let shipped = places(&Path::new(folder).join("fuyu"), true).unwrap();
             assert_eq!(shipped.command, Path::new(folder).join("bin").join("fuyu"));
-            assert_eq!(shipped.plugins, Path::new(folder).join("bundled"));
             assert_eq!(shipped.frameworks, Some(Path::new(folder).with_file_name("Frameworks")));
         }
+    }
+
+    #[test]
+    fn startup_does_not_offer_a_bundled_plugin_folder() {
+        assert_eq!(plugins(), None);
     }
 
     #[test]

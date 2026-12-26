@@ -1,4 +1,4 @@
-use std::{cell::RefCell, sync::Arc};
+use std::{cell::{Cell, RefCell}, sync::Arc};
 
 use raw_window_handle::HasWindowHandle;
 use tray_icon::{
@@ -31,6 +31,7 @@ pub enum TrayTold {
 pub struct Tray {
     icon: TrayIcon,
     menu: RefCell<Option<Menu>>,
+    native_menu: Cell<bool>,
 }
 
 fn other(error: impl std::fmt::Display) -> std::io::Error {
@@ -80,7 +81,7 @@ impl Tray {
         let picked = Arc::clone(&told);
         MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| picked(TrayTold::Picked(event.id.0)))));
         TrayIconEvent::set_event_handler(Some(move |event| {
-            if let TrayIconEvent::Click { rect, button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+            if let TrayIconEvent::Click { rect, button: MouseButton::Left | MouseButton::Right, button_state: MouseButtonState::Up, .. } = event {
                 told(TrayTold::Clicked(area(rect)));
             }
         }));
@@ -90,12 +91,14 @@ impl Tray {
         #[cfg(not(target_os = "macos"))]
         let builder = builder.with_icon(image(icon)?);
         let icon = builder.build().map_err(other)?;
-        Ok(Self { icon, menu: RefCell::new(None) })
+        Ok(Self { icon, menu: RefCell::new(None), native_menu: Cell::new(false) })
     }
 
     pub fn rows(&self, rows: &[Row]) -> std::io::Result<()> {
         let built = if rows.is_empty() { None } else { Some(menu(rows)?) };
-        self.icon.set_menu(built.clone().map(|menu| Box::new(menu) as Box<dyn tray_icon::menu::ContextMenu>));
+        if self.native_menu.get() {
+            self.icon.set_menu(built.clone().map(|menu| Box::new(menu) as Box<dyn tray_icon::menu::ContextMenu>));
+        }
         *self.menu.borrow_mut() = built;
         Ok(())
     }
@@ -105,6 +108,7 @@ impl Tray {
     }
 
     pub fn menu_on_left_click(&self) {
+        self.native_menu.set(true);
         self.icon.set_show_menu_on_left_click(true);
     }
 

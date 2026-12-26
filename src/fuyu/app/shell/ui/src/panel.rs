@@ -55,6 +55,12 @@ pub struct Panel<'a> {
     pub notch: Option<Notch>,
 }
 
+impl Island {
+    pub fn has_panel(&self) -> bool {
+        self.seat().is_some()
+    }
+}
+
 impl Panel<'_> {
     fn above_page(&self) -> f32 {
         let header = self.notch.map_or(TOP + HEADER, |notch| {

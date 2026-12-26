@@ -1,16 +1,20 @@
-# packaging
+# 打包
 
-安装包：Windows、Mac、商店版。里面没有插件，只有「默认下哪些插件」的名单。
+Windows 安装程序、便携包和 Mac 应用都不带插件和 Node。启动时也不扫描安装目录里旧的 `bundled/`。已经安装的插件和开关留在数据目录里。
 
-市场还没通之前（M1），`bundled.json` 里列的插件随包带上，放在安装目录的 `bundled/`，Mac 上放在应用包的 `Contents/Resources/bundled/`。
+`first.json` 列出引导中可以选的插件和跳过引导时要下载的默认插件。旧版默认开的 23 项按功能拆分或合并。主题和桌面画布由主程序提供，不下载。插件包从市场获取。选「先用空岛」不会下载。
 
-装上时开不开只在这台电脑第一次装它时定：旧版的数据在，照旧版的开关（对应关系在 `app/migrate/src/switches.rs`）；不在，按插件自己说的——`[package.metadata.fuyu]` 里写了 `off_at_first = true` 的装上是关着的，其余开着。装过以后不再动，用户改过的不会被盖掉。
+默认名单按旧版的开关分组。同一个插件只装一次。一个插件接了好几项功能时，`settings` 记下其中默认关着的选项。只在跳过引导后给新装的插件补上，已有的设置不改。
 
-两个系统共用的步骤（取已提交的代码、编译、打插件、起文件名、只留两份）和两种身份的名字在 `package.mjs`，各自的在 `windows/`、`mac/`。
+`changes` 每条写版本号、中文、英文。升级只显示上次看过的版本之后、本版及以前的内容。
+
+`bundled.json` 只供 `scripts/next/dev.mjs` 编开发版插件。调试时可用 `FUYU_NEXT_PLUGINS` 指定要试的目录。
+
+两个系统共用的步骤和两种身份的名字在 `package.mjs`，各自的在 `windows/`、`mac/`。
 
 ## 包里不带本机路径
 
-编译时把用户目录、cargo 和 rustup 目录、仓库、构建目录换成固定的假名（`paths.mjs`），主程序、命令行和插件都管；装包前再把要进包的每个文件搜一遍，还搜得到就不出包。`--app`、`--cli`、`--bundled` 给的现成东西同样要过这一关。
+编译时把用户目录、cargo 和 rustup 目录、仓库、构建目录换成固定的假名（`paths.mjs`），主程序和命令行都管；装包前再把要进包的每个文件搜一遍，还搜得到就不出包。`--app`、`--cli`、`--adapter` 给的现成东西同样要过这一关。
 
 ## 出 Windows 包
 
@@ -39,11 +43,11 @@ FUYU_HEAVY_REMOTE=off pnpm heavy -- node src/fuyu/app/packaging/mac/build.mjs
 只能在 Apple 芯片的 Mac 上跑。`--identity`、`--commit`、`--target-dir`、`--out` 和 Windows 那份一样。出来的是一个文件夹，名字带版本、日期和提交号，里面是 `Fuyu Next.app` 或 `Fuyu.app`；只留这次和上一份。只出包，不签名，不启动，不放进「应用程序」。
 
 - 默认产出在 `src/fuyu/app/target/package/dist/`。`release` 身份的包和装着的浮屿同一个标识，别双击，也别留在硬盘上：系统见到它，`fuyu://` 就可能打开错的那个。脚本跑完不管成没成都清掉 `target/package/stage/`，不会另外留一份；中途被强行停掉的除外，再跑一次就清。
-- `--app <主程序>`、`--cli <命令行>` 用编好的，不再编；`--bundled <文件夹>` 用打好的插件，`--adapter <MediaRemoteAdapter.framework>` 用现成的。四样都给就不碰 cargo，几秒钟出一个包。给的东西和 `--out` 都不能放在构建目录的 `stage/`、`source/`、`export/` 里，那三个每次都会清。
-- 用了这四样里的任何一样，名字最后就多 `-handmade`：里面的东西不一定出自那个提交，不能冒充它。这种包自己留两份，不顶掉正经打的。
+- `--app <主程序>`、`--cli <命令行>` 用编好的，不再编；`--adapter <MediaRemoteAdapter.framework>` 用现成的。三样都给就不碰 cargo，几秒钟出一个包。给的东西和 `--out` 都不能放在构建目录的 `stage/`、`source/`、`export/` 里，那三个每次都会清。
+- 用了这三样里的任何一样，名字最后就多 `-handmade`：里面的东西不一定出自那个提交，不能冒充它。这种包自己留两份，不顶掉正经打的。
 - 主程序和命令行编的时候就定了身份：主程序的数据目录、密码、开机自启都跟着它走，命令行照它找 `local-api.json`。所以给的主程序或命令行和 `--identity` 对不上就不打。
 - `MediaRemoteAdapter.framework` 由 `scripts/macos/mediaremote-adapter.mjs` 备好：第一次会从 GitHub 下源码、编译、做一次本机签名（不用证书），以后直接用。
-- 出完会自己查：清单和文字 `plutil -lint` 过，该有的文件都在（插件照那个提交的 `bundled.json` 数），多出来的不收，`Contents/MacOS` 里只有两个能跑的程序。
+- 出完会自己查：清单和文字 `plutil -lint` 过，该有的文件都在，多出来的不收，`Contents/MacOS` 里只有两个能跑的程序。
 
 | | `dev` | `release` |
 |---|---|---|
@@ -57,7 +61,6 @@ FUYU_HEAVY_REMOTE=off pnpm heavy -- node src/fuyu/app/packaging/mac/build.mjs
 | 东西 | 放在 `Contents/` 的哪里 |
 |---|---|
 | 命令行 | `MacOS/fuyu-cli`，路径写在别人的 AI 工具配置里，不能变 |
-| 自带的插件 | `Resources/bundled/<插件>/` |
 | 图标、两种语言的名字和授权说明 | `Resources/icon.icns`、`Resources/{en,zh-Hans}.lproj/InfoPlist.strings` |
 | 读「正在播放」的部件 | `Frameworks/MediaRemoteAdapter.framework` |
 

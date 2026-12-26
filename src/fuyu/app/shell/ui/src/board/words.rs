@@ -16,6 +16,7 @@ words! {
     PageBack: "挪到上一页", "Move to the previous page";
     Settings: "组件设置", "Widget settings";
     Empty: "还没有组件", "No widgets yet";
+    Cleared: "首页已清空", "Home is empty";
     EmptyHint: "加上几个，打开浮屿就能看到", "Add a few to see them when Fuyu opens";
     NoneHint: "装上带小组件的插件以后，可以加到这里", "Install a plugin that has widgets to add them here";
     Gone: "插件没装或关着", "Plugin missing or off";

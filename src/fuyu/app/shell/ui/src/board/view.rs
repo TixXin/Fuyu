@@ -152,7 +152,8 @@ impl Board {
         } else {
             Word::NoneHint
         };
-        let title = Word::Empty.text(theme.lang);
+        let cleared = self.arrival.as_ref().is_some_and(|here| here.chosen);
+        let title = if cleared { Word::Cleared } else { Word::Empty }.text(theme.lang);
         let mut empty = Empty::new("empty", EmptyKind::Nothing, title).hint(hint.text(theme.lang));
         if can_add && !self.is_editing {
             let board = cx.entity().downgrade();
@@ -258,7 +259,7 @@ impl Render for Board {
                 }
             });
         let is_plain = is_walked && !self.is_editing;
-        lettered(&theme)
+        let board = lettered(&theme)
             .id("board")
             .role(Role::Group)
             .aria_label(Word::Board.text(lang))
@@ -291,6 +292,7 @@ impl Render for Board {
                     .rounded(theme.radius(Radius::Large));
                 made.child(ring.border_2().border_color(theme.colors.focus))
             })
-            .child(self.menu.clone())
+            .child(self.menu.clone());
+        self.greeted(board.into_any_element(), &theme)
     }
 }
