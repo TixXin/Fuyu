@@ -68,39 +68,21 @@ impl LocalApiConfig {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ConfigPaths {
     pub primary: String,
-    pub mirror: Option<String>,
 }
 
 impl ConfigPaths {
     pub fn from_known(known: &KnownDirs) -> Self {
-        let norm = |value: &str| value.replace('\\', "/").trim_end_matches('/').to_owned();
-        let dev_lane = known
+        let primary = known
             .data
             .as_deref()
-            .is_some_and(|data| data.contains("com.tixxin.fuyu-next.dev"));
-        let fuyu_data = known.data.as_deref().and_then(|data| {
-            let cleaned = norm(data);
-            cleaned.strip_suffix("/engine/data/@fuyu/local-api").map(str::to_owned)
-        });
-        if dev_lane {
-            let primary = match fuyu_data {
-                Some(root) => format!("{root}/{CONFIG_FILE_NAME}"),
-                None => CONFIG_FILE_NAME.to_owned(),
-            };
-            return Self { primary, mirror: None };
-        }
-        let primary = match (fuyu_data, known.home.as_deref()) {
-            (Some(root), _) if !root.is_empty() => format!("{root}/{CONFIG_FILE_NAME}"),
-            (_, Some(home)) if !home.trim().is_empty() => format!("{}/.fuyu/{CONFIG_FILE_NAME}", norm(home)),
-            _ => CONFIG_FILE_NAME.to_owned(),
-        };
-        let mirror = known
-            .config
-            .as_deref()
-            .filter(|cfg| !cfg.trim().is_empty())
-            .map(|cfg| format!("{}/com.tixxin.fuyu/{CONFIG_FILE_NAME}", norm(cfg)))
-            .filter(|mirror| *mirror != primary);
-        Self { primary, mirror }
+            .and_then(|data| {
+                let cleaned = data.replace('\\', "/");
+                let own = cleaned.trim_end_matches('/');
+                let root = own.strip_suffix("/engine/data/@fuyu/local-api")?;
+                (!root.is_empty()).then(|| format!("{root}/{CONFIG_FILE_NAME}"))
+            })
+            .unwrap_or_default();
+        Self { primary }
     }
 }
 
@@ -254,30 +236,19 @@ pub async fn save_config(
     fs: &dyn Fs,
     paths: &ConfigPaths,
     config: &LocalApiConfig,
-) -> Result<Option<String>, String> {
+) -> Result<(), String> {
+    if paths.primary.is_empty() {
+        return Err("Fuyu's data folder is not recognized".into());
+    }
     let text = serde_json::to_string_pretty(config).map_err(|error| error.to_string())?;
     fs.write(
         Caller::default(),
         Put {
             path: paths.primary.clone(),
-            content: Content::Text(text.clone()),
+            content: Content::Text(text),
         },
     )
     .await
-    .map_err(|failure| format!("Could not write {}: {}", paths.primary, failure.message))?;
-    if let Some(mirror) = paths.mirror.as_ref().filter(|mirror| *mirror != &paths.primary) {
-        let copied = fs
-            .write(
-                Caller::default(),
-                Put {
-                    path: mirror.clone(),
-                    content: Content::Text(text),
-                },
-            )
-            .await;
-        if copied.is_err() {
-            return Ok(Some(mirror.clone()));
-        }
-    }
-    Ok(None)
+    .map(|_| ())
+    .map_err(|failure| format!("Could not write {}: {}", paths.primary, failure.message))
 }

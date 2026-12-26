@@ -255,6 +255,8 @@ pub struct RenewingHttp {
     pub inner: FakeHttpServer,
     pub mounts: AtomicUsize,
     pub unmounts: AtomicUsize,
+    pub same_token: std::sync::atomic::AtomicBool,
+    pub unmount_fails: std::sync::atomic::AtomicBool,
 }
 
 impl RenewingHttp {
@@ -268,12 +270,19 @@ impl HttpServer for RenewingHttp {
         self.inner.listen(caller, request)
     }
     fn mount(&self, caller: Caller, request: Mount) -> BoxFuture<'_, Result<Mounted, Failure>> {
-        let token = Self::token(self.mounts.fetch_add(1, Ordering::SeqCst) + 1);
+        let mut count = self.mounts.fetch_add(1, Ordering::SeqCst) + 1;
+        if self.same_token.load(Ordering::SeqCst) {
+            count = 1;
+        }
+        let token = Self::token(count);
         let mounted = self.inner.mount(caller, request);
         Box::pin(async move { mounted.await.map(|mounted| Mounted { token, ..mounted }) })
     }
     fn unmount(&self, caller: Caller, request: Unmount) -> BoxFuture<'_, Result<(), Failure>> {
         self.unmounts.fetch_add(1, Ordering::SeqCst);
+        if self.unmount_fails.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(Failure::new("failed", "still in use")) });
+        }
         self.inner.unmount(caller, request)
     }
     fn close(&self, caller: Caller, request: Close) -> BoxFuture<'_, Result<(), Failure>> {

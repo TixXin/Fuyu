@@ -99,10 +99,6 @@ pub fn feedback_toast(feedback: &Feedback, env: &Env) -> Node {
         Feedback::CommandCopied => (Tone::Good, env.t("notice.commandCopied").to_owned()),
         Feedback::ExampleCopied => (Tone::Good, env.t("notice.exampleCopied").to_owned()),
         Feedback::TokenReset => (Tone::Good, env.t("notice.tokenReset").to_owned()),
-        Feedback::TokenCopyOutdated(path) => (
-            Tone::Warn,
-            env.tf("notice.tokenCopyOutdated", &[("path", path)]),
-        ),
         Feedback::McpUpdated(client) => (
             Tone::Good,
             env.tf("notice.mcpUpdated", &[("client", &client.display_name())]),

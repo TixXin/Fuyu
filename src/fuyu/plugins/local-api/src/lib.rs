@@ -152,11 +152,13 @@ impl Plugin for LocalApi {
                 let paths = ConfigPaths::from_known(&known_dirs);
                 let timer_dyn: Arc<dyn crate::services::Timer> = timer;
                 let mut pace = TurnPace::new(Some(Arc::clone(&timer_dyn)));
-                let raw_config =
-                    match read_text_bounded(fs.as_ref(), &paths.primary, MAX_CONFIG_BYTES, &mut pace).await {
-                        Ok(ReadText::Content(raw)) => Some(raw),
-                        _ => None,
-                    };
+                let mut raw_config = None;
+                if !paths.primary.is_empty()
+                    && let Ok(ReadText::Content(raw)) =
+                        read_text_bounded(fs.as_ref(), &paths.primary, MAX_CONFIG_BYTES, &mut pace).await
+                {
+                    raw_config = Some(raw);
+                }
                 let imported = if need_legacy {
                     Some(old::import_once(legacy.as_ref(), fs.as_ref(), Some(Arc::clone(&timer_dyn))).await)
                 } else {
@@ -219,6 +221,10 @@ impl Plugin for LocalApi {
                 } else {
                     self.preferred_port
                 };
+                if self.runtime.paths.primary.is_empty() {
+                    self.spawn_mount(cx);
+                    return;
+                }
                 match normalize_loaded(data.raw_config.as_deref(), fallback_port, &legacy_token) {
                     Ok((mut cfg, _)) => {
                         cfg.apply(self.allowed_from(cx));
@@ -241,6 +247,8 @@ impl Plugin for LocalApi {
                     self.runtime.config.enabled = true;
                     self.runtime.config.port = mounted.port;
                     self.runtime.config.apply(self.allowed_from(cx));
+                    self.runtime.not_renewed = self.runtime.renewing
+                        && (!mounted.unmounted || mounted.host_token == self.runtime.config.token);
                     self.preferred_port = mounted.port;
                     if is_valid_token(&mounted.host_token) {
                         self.runtime.host_token_active = true;
@@ -262,17 +270,17 @@ impl Plugin for LocalApi {
                     );
                 }
                 Err(why) => {
+                    self.runtime.renewing = false;
                     self.runtime.phase = ListenPhase::Failed(why);
                 }
             },
             Act::StartupSaved { saved, pending } => {
-                if let Ok(Some(path)) = &saved {
-                    self.runtime.outdated_copy = Some(path.clone());
-                }
                 if std::mem::take(&mut self.runtime.renewing) {
                     self.runtime.feedback = Some(match saved {
-                        Ok(Some(path)) => Feedback::TokenCopyOutdated(path),
-                        Ok(None) => Feedback::TokenReset,
+                        _ if std::mem::take(&mut self.runtime.not_renewed) => {
+                            Feedback::Failed(cx.t("notice.tokenNotReplaced").to_owned())
+                        }
+                        Ok(()) => Feedback::TokenReset,
                         Err(why) => Feedback::Failed(why),
                     });
                 }
@@ -436,13 +444,9 @@ impl Plugin for LocalApi {
                 }
             },
             Act::TokenRegenerated(outcome) => match outcome {
-                Ok((new_token, outdated_copy)) => {
+                Ok(new_token) => {
                     self.runtime.config.token = new_token;
-                    self.runtime.outdated_copy = outdated_copy.clone();
-                    self.runtime.feedback = Some(match outdated_copy {
-                        Some(path) => Feedback::TokenCopyOutdated(path),
-                        None => Feedback::TokenReset,
-                    });
+                    self.runtime.feedback = Some(Feedback::TokenReset);
                 }
                 Err(why) => {
                     self.runtime.feedback = Some(Feedback::Failed(why));
@@ -545,8 +549,8 @@ impl Plugin for LocalApi {
                             token: next_token.clone(),
                             ..current
                         };
-                        let outdated = save_config(fs.as_ref(), &paths, &renewed).await?;
-                        Ok((next_token, outdated))
+                        save_config(fs.as_ref(), &paths, &renewed).await?;
+                        Ok(next_token)
                     },
                     Act::TokenRegenerated,
                 );
@@ -745,19 +749,13 @@ impl Plugin for LocalApi {
     }
 
     fn command(&mut self, command: &str, cx: &mut Cx<Self::Act>) {
-        match command {
-            "open" => {
-                let island = cx.service::<IslandV1>();
-                cx.send(async move {
-                    island
-                        .open(Caller::default(), Open { page: "main".into() })
-                        .await
-                });
-            }
-            "copy-token" if !self.runtime.config.token.is_empty() => {
-                self.copy_text(cx, self.runtime.config.token.clone(), true, CopyKind::Token);
-            }
-            _ => {}
+        if command == "open" {
+            let island = cx.service::<IslandV1>();
+            cx.send(async move {
+                island
+                    .open(Caller::default(), Open { page: "main".into() })
+                    .await
+            });
         }
     }
 

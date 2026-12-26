@@ -6,6 +6,7 @@ use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::Amount;
 use fuyu_plugin::{Closed, Point, Surface};
 use fuyu_system_base::timer::Due;
+use fuyu_system_data::fs::KnownDirs;
 use fuyu_system_input::clipboard::Clipboard as _;
 use fuyu_system_net::http_server::{Gone, HttpServer, HttpServerV1, Why};
 use local_api::config::is_valid_token;
@@ -17,7 +18,7 @@ use std::sync::atomic::Ordering;
 use support::{EnvHarness, RenewingHttp};
 
 #[test]
-fn startup_saves_config_and_mirror_recovers_pending_requests_and_stops_cleanly() {
+fn startup_writes_only_its_own_config_recovers_pending_requests_and_stops_cleanly() {
     let mut env = EnvHarness::new();
     let pre_token = "1111222233334444555566667777888899990000aaaabbbbccccddddeeeeffff";
     env.fs.inner.put(
@@ -45,8 +46,8 @@ fn startup_saves_config_and_mirror_recovers_pending_requests_and_stops_cleanly()
         env.fs
             .inner
             .file("C:/Users/me/AppData/Roaming/com.tixxin.fuyu/local-api.json")
-            .is_some(),
-        "mirror copy written for legacy CLI lookup"
+            .is_none(),
+        "a data folder elsewhere must not touch the installed app's file"
     );
 
     let (status, health) = env.answer_for(pending_id).expect("pending request answered on start");
@@ -292,7 +293,7 @@ fn token_copy_is_unrecorded_never_shown_in_ui_and_regeneration_guards_failed_wri
         assert!(!text_piece.contains(&original_token), "token must never appear in UI text");
     }
 
-    fake.command("copy-token");
+    fake.click(&manage, "Copy token");
     let formats = match std::pin::pin!(env.clipboard.formats(Caller::default(), ())).poll(
         &mut std::task::Context::from_waker(std::task::Waker::noop()),
     ) {
@@ -316,8 +317,6 @@ fn token_copy_is_unrecorded_never_shown_in_ui_and_regeneration_guards_failed_wri
     );
 
     env.fs.fail_write_at("C:/Users/me/.fuyu/local-api.json", false);
-    let mirror = "C:/Users/me/AppData/Roaming/com.tixxin.fuyu/local-api.json";
-    env.fs.fail_write_at(mirror, true);
     fake.click(&manage, "Regenerate token");
     fake.click(&manage, "Regenerate now? The old token will stop working");
 
@@ -331,11 +330,49 @@ fn token_copy_is_unrecorded_never_shown_in_ui_and_regeneration_guards_failed_wri
         env.send_sync(&mut fake, "GET", "/v1/health", "", "", &renewed_token).0,
         200
     );
-    let shown_texts = fake.texts(&manage).join("\n");
-    assert!(
-        shown_texts.contains(mirror),
-        "outdated mirror copy path must be surfaced to user: {shown_texts}"
-    );
+}
+
+#[test]
+fn a_gateway_token_that_does_not_change_is_reported_as_a_failure() {
+    for stuck in [true, false] {
+        let env = EnvHarness::new();
+        let http = Arc::new(RenewingHttp::default());
+        http.same_token.store(stuck, Ordering::SeqCst);
+        http.unmount_fails.store(!stuck, Ordering::SeqCst);
+        let http_api: Arc<dyn HttpServer> = http.clone();
+        let mut fake = env.build("en").serve::<HttpServerV1>(http_api).start();
+
+        let manage = Surface::new(Point::Settings, "manage");
+        fake.click(&manage, "Regenerate token");
+        fake.click(&manage, "Regenerate now? The old token will stop working");
+
+        let main = Surface::new(Point::IslandPage, "main");
+        let shown = [fake.texts(&manage), fake.texts(&main)].concat().join("\n");
+        assert!(shown.contains("The token was not replaced"), "{shown}");
+        assert!(!shown.contains("Access token regenerated"), "{shown}");
+    }
+}
+
+#[test]
+fn an_unrecognized_data_folder_starts_nothing_and_writes_nothing() {
+    let env = EnvHarness::new();
+    env.fs.inner.set_known(KnownDirs {
+        home: Some("C:/Users/me".into()),
+        config: Some("C:/Users/me/AppData/Roaming".into()),
+        data: Some("D:/somewhere/else".into()),
+        ..Default::default()
+    });
+    let mut fake = env.build("en").start();
+    let manage = Surface::new(Point::Settings, "manage");
+    let shown = fake.texts(&manage).join("\n");
+    assert!(shown.contains("is not recognized"), "{shown}");
+    for path in [
+        "C:/Users/me/.fuyu/local-api.json",
+        "C:/Users/me/AppData/Roaming/com.tixxin.fuyu/local-api.json",
+        "local-api.json",
+    ] {
+        assert!(env.fs.inner.file(path).is_none(), "{path}");
+    }
 }
 
 #[test]

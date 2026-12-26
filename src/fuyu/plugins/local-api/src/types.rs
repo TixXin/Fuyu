@@ -31,7 +31,6 @@ pub enum Feedback {
     CommandCopied,
     ExampleCopied,
     TokenReset,
-    TokenCopyOutdated(String),
     McpUpdated(McpClient),
     McpRemoved(McpClient),
     Failed(String),
@@ -50,6 +49,7 @@ pub struct ServerMount {
     pub port: u16,
     pub url: String,
     pub host_token: String,
+    pub unmounted: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -125,7 +125,7 @@ pub enum Act {
     Booted(Box<BootData>),
     ServerMounted(Result<ServerMount, String>),
     StartupSaved {
-        saved: Result<Option<String>, String>,
+        saved: Result<(), String>,
         pending: Vec<Request>,
     },
     PendingLoaded(Vec<Request>),
@@ -149,7 +149,7 @@ pub enum Act {
         installed: bool,
         outcome: Result<McpSetupMsg, String>,
     },
-    TokenRegenerated(Result<(String, Option<String>), String>),
+    TokenRegenerated(Result<String, String>),
     ClipboardCopied {
         kind: CopyKind,
         outcome: Result<(), String>,
@@ -219,10 +219,10 @@ pub struct Runtime {
     pub known_dirs: KnownDirs,
     pub paths: ConfigPaths,
     pub config: LocalApiConfig,
-    pub outdated_copy: Option<String>,
     pub listening_port: Option<u16>,
     pub host_token_active: bool,
     pub renewing: bool,
+    pub not_renewed: bool,
     pub seen: crate::kept::Seen,
     pub program_path: Option<String>,
     pub mcp_setup: McpSetup,

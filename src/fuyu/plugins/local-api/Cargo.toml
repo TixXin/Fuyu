@@ -68,7 +68,6 @@ points = [
 ]
 commands = [
   { id = "open", title = { zh = "打开本机接口", en = "Open Local API" }, opens_island = true, view = "main" },
-  { id = "copy-token", title = { zh = "复制本机接口令牌", en = "Copy Local API token" } },
 ]
 settings = [
   { key = "allowWrite", kind = "toggle", title = { zh = "允许修改待办、笔记和 Agent 状态", en = "Allow changes to to-dos, notes and agent status" }, help = { zh = "关闭时只能读取，写请求回 403。", en = "When off, it can only read; writes answer 403." }, default = false, sync = "local" },

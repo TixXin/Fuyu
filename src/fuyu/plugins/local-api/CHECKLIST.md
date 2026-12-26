@@ -5,9 +5,9 @@
 ## 监听、鉴权与配置文件
 
 - [x] 只听 `127.0.0.1`，首选端口 `39271`，被占时自动换空闲端口并写回 `local-api.json`
-- [x] `local-api.json` 字段 `{ enabled, allowWrite, allowNotify, allowActivities, port, token }`，同时写应用数据目录副本供旧命令行查找；副本写入失败时提示具体路径
+- [x] `local-api.json` 字段 `{ enabled, allowWrite, allowNotify, allowActivities, port, token }`，只写自己数据目录里那一份（正式身份下就是旧版那份）；认不出自己的数据目录时不启动、什么都不写（`an_unrecognized_data_folder_starts_nothing_and_writes_nothing`）
 - [x] 令牌为 64 位十六进制随机数；没有令牌一律拒绝（401）；`Authorization: Bearer <令牌>` 固定时间比较；复制令牌走 `clipboard/v1` 的 `unrecorded: true` 不进剪贴板历史
-- [x] 重新生成令牌时先写盘成功再生效，写盘失败保留旧令牌继续可用
+- [x] 重新生成令牌时先写盘成功再生效，写盘失败保留旧令牌继续可用；主程序发的令牌没换成或旧挂载卸不掉时报失败（`a_gateway_token_that_does_not_change_is_reported_as_a_failure`）
 - [ ] 跨主程序重启保持原令牌不变：插件已保存原令牌，但主程序 `http-server/v1` 的 `Mount` 目前没有 `token` 入参，每次主程序冷启动挂载路径时会生成新会话令牌
 - [x] 带 `Origin` 头的请求一律回 `403`；`Host` 只认 `127.0.0.1:<port>` 与 `localhost:<port>`，其余回 `403`（插件与主程序网关双重校验；主程序网关拦截时返回纯状态码而非 JSON 体）
 - [x] 请求体上限 64 KB，超过或落成大块 `Blob` 回 `413`；非 JSON 对象回 `400`；路径对但方法错回 `405`；未知路径回 `404`；返回 `{ ok: true, data }` 或 `{ ok: false, error }`
@@ -46,7 +46,7 @@
 
 - [x] 首次启动经 `legacy/v1` 只读导入旧版 `local-api.json`（端口、开关）及旧版静音来源、提问调用方与工具开关，不改旧文件；未读全时下次启动再试
 - [x] 中英两份文案键完全一致（有测试）
-- [x] 岛上页与设置管理页支持中英文、窄窗口自适应、加载态、空状态、错误状态（监听失败、令牌保存失败、旧路径副本未更新、MCP 配置损坏、关联功能未启用跳转设置）及 Windows PowerShell / macOS `curl` 示例，全部通过 `fake.audit`
+- [x] 岛上页与设置管理页支持中英文、窄窗口自适应、加载态、空状态、错误状态（监听失败、令牌保存失败、MCP 配置损坏、关联功能未启用跳转设置）及 Windows PowerShell / macOS `curl` 示例，全部通过 `fake.audit`
 
 ## 旧代码的修复提交
 
@@ -64,7 +64,7 @@
 - [x] `4811117a0` TOML 标记块边界识别准确，不吞相邻块
 - [x] `3a07fb56f` 读不出或损坏的外部配置文件绝不覆盖，保留用户原有的其他条目
 - [x] `740527a47` Codex 配置块更新时保留用户自己的其他表
-- [x] `83dd7d612` 令牌换新时若旧路径副本写入失败，明确提示未更新的副本路径
+- [x] `83dd7d612` 令牌换新时旧路径副本写入失败要提示：新版不再写副本，没这回事
 - [x] `3b1ac808a` 新令牌先落盘再生效，写盘失败继续用旧令牌；令牌完好时不无故重生成
 - [x] `20af86e13` 数据目录与令牌文件仅当前用户可读：新版没这回事（文件权限统一归主程序 `fs/v1` 与家目录模块）
 - [x] `26aed7b1a`、`e4abca6ae` 其他插件的活动跟「消息」开关走，不依赖本机接口开关；本机接口自己的活动仍看「消息」开关

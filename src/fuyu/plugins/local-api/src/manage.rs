@@ -220,7 +220,7 @@ pub fn render_manage(plugin: &LocalApi, env: &Env) -> Node {
     };
 
     let config_path = plugin.config_display_path();
-    let mut connection_card = column::<Node>([
+    let connection_card = column::<Node>([
         text(env.t("manage.connectionHint")).dim().size(Size::S).into(),
         text(env.t("manage.address")).bold().size(Size::S).into(),
         address_line.into(),
@@ -258,14 +258,6 @@ pub fn render_manage(plugin: &LocalApi, env: &Env) -> Node {
     .title(env.t("manage.connectionTitle"))
     .gap(Size::S)
     .card();
-
-    if let Some(ref outdated) = plugin.runtime.outdated_copy {
-        connection_card = connection_card.push(
-            text(env.tf("notice.tokenCopyOutdated", &[("path", outdated)]))
-                .tone(Tone::Warn)
-                .size(Size::S),
-        );
-    }
 
     let routes_card = column::<Node>([
         text(env.t("manage.routesHint")).dim().size(Size::S).into(),

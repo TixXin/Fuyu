@@ -144,6 +144,10 @@ impl LocalApi {
     }
 
     pub(crate) fn spawn_mount(&mut self, cx: &mut Cx<Act>) {
+        if self.runtime.paths.primary.is_empty() {
+            self.runtime.phase = ListenPhase::Failed(cx.t("notice.noDataFolder").to_owned());
+            return;
+        }
         self.runtime.phase = ListenPhase::Starting;
         let http = cx.service::<HttpServerV1>();
         let preferred = if self.runtime.config.port == 0 {
@@ -154,8 +158,9 @@ impl LocalApi {
         let old_port = self.runtime.listening_port;
         cx.run(
             async move {
+                let mut unmounted = true;
                 if let Some(prev) = old_port {
-                    let _ = http
+                    unmounted = http
                         .unmount(
                             Caller::default(),
                             Unmount {
@@ -163,7 +168,8 @@ impl LocalApi {
                                 path: MOUNT_PATH.into(),
                             },
                         )
-                        .await;
+                        .await
+                        .is_ok();
                     if prev != preferred {
                         let _ = http.close(Caller::default(), Close { port: prev }).await;
                     }
@@ -195,6 +201,7 @@ impl LocalApi {
                     port: mounted.port,
                     url: mounted.url,
                     host_token: mounted.token,
+                    unmounted,
                 })
             },
             Act::ServerMounted,

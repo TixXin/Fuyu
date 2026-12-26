@@ -54,18 +54,25 @@ fn token_generation_and_config_normalization_reject_bom_and_invalid_tokens() {
     assert_eq!(adopted.port, 42_000);
     assert_eq!(adopted.token, VALID_TOKEN);
 
-    let known = fuyu_system_data::fs::KnownDirs {
-        home: Some("C:\\Users\\alice".into()),
-        config: Some("C:\\Users\\alice\\AppData\\Roaming".into()),
-        data: Some("C:\\Users\\alice\\.fuyu\\engine\\data\\@fuyu\\local-api".into()),
-        ..Default::default()
+    let at = |data: &str| {
+        ConfigPaths::from_known(&fuyu_system_data::fs::KnownDirs {
+            home: Some("C:\\Users\\alice".into()),
+            config: Some("C:\\Users\\alice\\AppData\\Roaming".into()),
+            data: Some(data.into()),
+            ..Default::default()
+        })
+        .primary
     };
-    let paths = ConfigPaths::from_known(&known);
-    assert_eq!(paths.primary, "C:/Users/alice/.fuyu/local-api.json");
     assert_eq!(
-        paths.mirror.as_deref(),
-        Some("C:/Users/alice/AppData/Roaming/com.tixxin.fuyu/local-api.json")
+        at("D:\\apps\\portable\\engine\\data\\@fuyu\\local-api"),
+        "D:/apps/portable/local-api.json"
     );
+    assert_eq!(
+        at("C:\\Users\\alice\\AppData\\Roaming\\com.tixxin.fuyu\\engine\\data\\@fuyu\\local-api"),
+        "C:/Users/alice/AppData/Roaming/com.tixxin.fuyu/local-api.json"
+    );
+    assert_eq!(at("D:/somewhere/else"), "");
+    assert_eq!(at("/engine/data/@fuyu/local-api"), "");
 }
 
 #[test]
