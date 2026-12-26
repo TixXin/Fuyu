@@ -25,6 +25,7 @@ use viewer::{ViewerKept, ViewerKey};
 
 #[derive(Default)]
 pub(crate) struct Kept {
+    page_ids: HashSet<String>,
     pub inputs: HashMap<String, InputKept>,
     pub forms: HashMap<FormKey, FormKept>,
     pub lists: HashMap<String, ListKept>,
@@ -103,6 +104,17 @@ impl Page {
         self.shared.drawn.borrow_mut().viewers.clear();
         for (found, row, new) in sources {
             let at = At { row: row.clone(), ..top.clone() };
+            let key = match &found {
+                Found::Input(input) => Some(&input.key),
+                Found::Textarea(area) => Some(&area.key),
+                _ => None,
+            };
+            if let Some(key) = key
+                && self.shared.typing.borrow().get(key).is_some_and(|old| old.row != row)
+            {
+                self.kept.inputs.remove(key);
+                self.kept.areas.remove(key);
+            }
             match found {
                 Found::Input(input) => {
                     inputs.insert(input.key.clone());

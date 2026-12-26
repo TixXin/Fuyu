@@ -53,6 +53,59 @@ fn what_is_done_inside_a_row_says_which_row(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_page_of_rows_cannot_take_another_rows_id_or_an_input_elsewhere(cx: &mut TestAppContext) {
+    let mut first = list("a", 120);
+    first.rows.push(row_item("inline", "内置行"));
+    let tree = column([Node::from(input("search", "搜索")), first.into(), list("b", 120).into()]);
+    let (page, _, cx) = show(cx, tree);
+    let reply = |id: &str, key: &str| row_item(id, id).extra(input(key, "回复"));
+    assert!(!put(&page, cx, "a", 40, vec![reply("inline", "new")]));
+    assert!(put(&page, cx, "a", 0, vec![reply("one", "edit")]));
+    assert!(put(&page, cx, "b", 0, vec![reply("one", "other")]));
+    assert!(!put(&page, cx, "a", 40, vec![reply("one", "new")]));
+    assert!(!put(&page, cx, "a", 40, vec![reply("two", "edit")]));
+    assert!(!put(&page, cx, "a", 40, vec![reply("two", "other")]));
+    assert!(!put(&page, cx, "a", 40, vec![reply("two", "search")]));
+    assert!(!put(&page, cx, "a", 40, vec![reply("two", "b")]));
+    let nested = fuyu_view::popover("详情", button("看"), fuyu_view::textarea("edit", "备注"));
+    assert!(!put(&page, cx, "a", 40, vec![reply("two", "new"), row_item("three", "三").extra(nested)]));
+    assert!(cx.update(|_, cx| page.read(cx).input("new").is_none()));
+    assert!(put(&page, cx, "a", 40, vec![reply("two", "new")]));
+    assert!(put(&page, cx, "a", 40, vec![reply("three", "third")]));
+    assert!(put(&page, cx, "a", 80, vec![reply("two", "new")]));
+}
+
+#[gpui::test]
+fn replacements_can_reorder_rows_but_cannot_inherit_a_different_owners_text(cx: &mut TestAppContext) {
+    let (page, told, cx) = show(cx, column([list("a", 80)]));
+    let first = || row_item("one", "一").extra(input("answer", "回复").value("行内").on("reply"));
+    let second = || row_item("two", "二");
+    assert!(put(&page, cx, "a", 0, vec![first(), second()]));
+    assert!(put(&page, cx, "a", 0, vec![second(), first()]));
+    assert!(!put(&page, cx, "a", 40, vec![first()]));
+    assert!(!put(&page, cx, "a", 40, vec![second()]));
+    cx.press(Role::TextInput, "回复");
+    cx.simulate_input("草稿");
+    set(&page, cx, column([Node::from(input("answer", "搜索").value("页内").on("search")), list("a", 80).into()]));
+    let current = cx.update(|_, cx| page.read(cx).input("answer").unwrap());
+    assert_eq!(cx.update(|_, cx| current.read(cx).text(cx).to_string()), "页内");
+    assert!(!put(&page, cx, "a", 0, vec![first()]));
+    told.take();
+    cx.press(Role::TextInput, "搜索");
+    cx.simulate_input("词");
+    cx.wait(400);
+    assert!(told.take().iter().any(|event| event["action"] == "\"search\"" && event.get("row").is_none()));
+}
+
+#[gpui::test]
+fn paged_rows_need_titles_when_the_list_allows_selection(cx: &mut TestAppContext) {
+    let made = list("a", 80).selection(fuyu_view::Selection::Multi, "pick");
+    let (page, _, cx) = show(cx, column([made]));
+    assert!(!put(&page, cx, "a", 0, vec![row_item("one", "　 ")]));
+    assert!(put(&page, cx, "a", 0, vec![row_item("one", "第一行")]));
+}
+
+#[gpui::test]
 fn a_box_inside_a_row_is_kept_with_the_row(cx: &mut TestAppContext) {
     let with_box = |key: &str| {
         let mut row = row_item("a", "甲");

@@ -74,6 +74,16 @@ fn the_latest_weeks_stay_when_a_year_does_not_fit() {
 }
 
 #[test]
+fn a_long_series_cannot_expand_many_short_ones() {
+    let mut values: Vec<Values> = vec![Rc::from([Some(2.0)]); 8];
+    values[0] = vec![Some(1.0); 4097].into();
+    assert!(stack(&values, 4097).is_empty());
+    let data = values.into_iter().map(|values| Series { name: "组".into(), values, paint: None });
+    let chart = Chart::new("stack", "堆叠", ChartKind::Area).series(data).stacked(true);
+    assert_eq!(chart.facts.count(), 0);
+}
+
+#[test]
 fn parts_fill_the_bar_and_a_stack_adds_up() {
     let bar = parts(&[3.0, 0.0, 1.0], 102.0, 2.0);
     assert_eq!(bar, [0.0..75.0, 77.0..77.0, 77.0..102.0]);

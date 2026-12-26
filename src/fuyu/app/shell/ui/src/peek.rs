@@ -106,7 +106,7 @@ fn action_button(
     let island = cx.entity().downgrade();
     let key = card_key.clone();
     let action = spec.action.clone();
-    let id = SharedString::from(format!("peek-btn-{key}-{at}"));
+    let id = SharedString::from(format!("peek-btn-{at}-{}:{key}{action}", key.len()));
     let spoken = if !spec.name.is_empty() {
         spec.name.clone()
     } else if !spec.label.is_empty() {

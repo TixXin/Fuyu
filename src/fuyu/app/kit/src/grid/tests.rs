@@ -68,6 +68,21 @@ fn picks(ids: &[&'static str]) -> Told {
 }
 
 #[test]
+fn huge_column_counts_still_split_a_long_list_into_bounded_lines() {
+    let lines = lines(100_000, &[], &HashSet::new(), usize::MAX);
+    assert_eq!(lines.first(), Some(&Line::Cells(0..32)));
+    assert_eq!(lines.last(), Some(&Line::Cells(99_968..100_000)));
+    assert_eq!(lines.len(), 3_125);
+}
+
+#[gpui::test]
+fn zero_width_and_zero_gap_fall_back_to_one_column(cx: &mut TestAppContext) {
+    let spec = GridSpec { columns: Columns::Least(0.0), gap: Size::None, ..by(1, 3) };
+    let (grid, _, cx) = drawn(cx, spec, Ways::default(), 330.0);
+    assert_eq!(cx.update(|_, cx| grid.read(cx).columns), 1);
+}
+
+#[test]
 fn cells_are_laid_out_line_by_line_and_never_share_a_line_with_another_group() {
     let groups = [group("a", 4), group("b", 1)];
     let all = lines(7, &groups, &HashSet::new(), 3);

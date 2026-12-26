@@ -131,6 +131,41 @@ fn hovering_waits_out_the_delay_keeps_words_still_and_waits_220ms_on_leave(
 }
 
 #[gpui::test]
+fn changing_the_hover_action_or_seal_restarts_the_wait_and_confirmation(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, preview_settings());
+    let change = |bench: &mut Bench<'_>, action: &'static str| {
+        let approve = HoverButton {
+            delay_ms: 500,
+            confirm: Some("再按一次".into()),
+            ..button(action, "允许")
+        };
+        let entry = HoverEntry { buttons: vec![approve], ..card("a", "请求") };
+        bench.ask(|island, _, cx| island.set_hovers(vec![entry], cx));
+    };
+    change(&mut bench, "sealed a\n1");
+    bench.move_to(BAR);
+    bench.wait(600);
+    bench.wait(510);
+    bench.deeds();
+    for action in ["sealed a\n2", "sealed b\n2"] {
+        bench.press("允许");
+        assert!(bench.shows("再按一次"));
+        change(&mut bench, action);
+        assert!(!bench.shows("再按一次"));
+        assert!(bench.nodes().iter().any(|node| node.label() == Some("允许") && node.is_disabled()));
+        bench.wait(510);
+    }
+    assert!(bench.deeds().is_empty());
+    bench.press("允许");
+    bench.wait(300);
+    bench.press("再按一次");
+    assert_eq!(bench.deeds(), [Deed::HoverPressed {
+        key: "a#card".into(),
+        action: Some("sealed b\n2".to_owned()),
+    }]);
+}
+
+#[gpui::test]
 fn clicking_a_button_keeps_the_card_while_clicking_the_card_or_bar_acts_or_expands(
     cx: &mut TestAppContext,
 ) {
