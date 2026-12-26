@@ -5,7 +5,7 @@ use fuyu_api::{Frame, WidgetContext};
 use fuyu_view::{Node, Rows};
 use gpui::{App, EntityId};
 
-use super::bridge::{At, Bridge, Msg};
+use super::{bridge::{At, Bridge, Msg}, failed::Issue, placed::decode};
 
 #[derive(Default)]
 struct Flight {
@@ -44,6 +44,10 @@ impl Range {
 }
 
 impl Refresh {
+    pub(super) fn loading(&self, at: &At) -> bool {
+        self.flights.get(at).is_some_and(|flight| !flight.cancelled || flight.pending.is_some())
+    }
+
     fn tick(&mut self) -> u64 {
         self.clock += 1;
         self.clock
@@ -101,16 +105,19 @@ impl Bridge {
         let Some(kernel) = self.kernel() else { return };
         let Some((serial, request)) = self.refresh.borrow_mut().start(&at, request) else { return };
         let inbox = self.inbox.clone();
-        cx.spawn(async move |_| {
+        cx.background_executor().spawn(async move {
             let answer = match &request.widget {
                 Some((_, widget)) => kernel.render_widget(&at.plugin, at.surface.clone(), request.frame, widget.clone()).await,
                 None => kernel.render(&at.plugin, at.surface.clone(), request.frame).await,
             };
-            let tree = match answer.map(|bytes| serde_json::from_slice::<Node>(&bytes)) {
-                Ok(Ok(tree)) => Some(Box::new(tree)),
-                other => {
-                    log::warn!("plugins: {} drew nothing: {other:?}", at.plugin);
-                    None
+            let tree = match answer {
+                Ok(bytes) => decode::<Node>(&bytes).map(Box::new).map_err(|error| {
+                    log::warn!("plugins: {} returned an invalid view: {error}", at.name());
+                    Issue::Invalid
+                }),
+                Err(error) => {
+                    log::warn!("plugins: {} could not load: {}", at.name(), error.message);
+                    Err(Issue::Unavailable)
                 }
             };
             drop(inbox.unbounded_send(Msg::Drawn { at, serial, request: Box::new(request), tree }));
@@ -123,14 +130,12 @@ impl Bridge {
         if let Some(latest) = flight.pending {
             self.request(at.clone(), latest, cx);
         } else if !flight.cancelled {
-            if !failed {
+            if !failed || request.retry {
                 self.refresh.borrow_mut().change(at, None);
                 return Some(request);
             }
-            if !request.retry {
-                request.retry = true;
-                self.request(at.clone(), request, cx);
-            }
+            request.retry = true;
+            self.request(at.clone(), request, cx);
         }
         None
     }

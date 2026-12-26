@@ -39,7 +39,8 @@ pub(super) enum Msg {
     Seen { key: SharedString, seen: bool },
     Headers { keys: Vec<SharedString> },
     TrayCards { plugins: Vec<SharedString> },
-    Drawn { at: At, serial: u64, request: Box<Request>, tree: Option<Box<Node>> },
+    Drawn { at: At, serial: u64, request: Box<Request>, tree: Result<Box<Node>, super::failed::Issue> },
+    RetryView(At),
     Rows { at: At, range: Range, rows: Option<Rows> },
     Built { plugin: Arc<str>, failure: Option<String> },
     Stores { blobs: Blobs, data: PathBuf },
@@ -97,6 +98,7 @@ pub struct Bridge {
     pub(super) inbox: UnboundedSender<Msg>,
     messages: RefCell<Option<UnboundedReceiver<Msg>>>,
     pub(super) views: RefCell<HashMap<At, Entity<Page>>>,
+    pub(super) failed: RefCell<HashSet<At>>,
     pub(super) failures: RefCell<HashMap<Arc<str>, Entity<Page>>>,
     pub(super) shown: RefCell<HashSet<At>>,
     read: RefCell<HashSet<At>>,
@@ -145,6 +147,7 @@ impl Bridge {
             inbox: inbox.clone(),
             messages: RefCell::new(Some(messages)),
             views: RefCell::default(),
+            failed: RefCell::default(),
             failures: RefCell::default(),
             read: RefCell::default(),
             banner_visible: RefCell::default(),
@@ -260,9 +263,15 @@ impl Bridge {
     }
 
     pub(super) fn release_banner(&self, at: &At, cx: &mut App) {
+        self.failed.borrow_mut().remove(at);
         self.read.borrow_mut().remove(at);
-        self.pending_banners.borrow_mut().remove(at);
-        self.drawn.borrow_mut().remove(at);
+        let revision = self.drawn.borrow_mut().remove(at);
+        if let (Some(kernel), Some(revision)) = (self.kernel(), revision) {
+            kernel.retire_banner(&at.plugin, &at.surface.id, revision);
+            self.pending_banners.borrow_mut().retain(|key, pending| key != at || *pending > revision);
+        } else {
+            self.pending_banners.borrow_mut().remove(at);
+        }
         self.views.borrow_mut().remove(at);
         self.refresh.borrow_mut().cancel(at);
         self.pictures.forget(at, cx);
@@ -306,7 +315,9 @@ impl Bridge {
 
     pub(super) fn pressed(&self, point: Point, key: &SharedString) {
         let action = self.presses.borrow().get(&(point, key.clone())).cloned();
-        if let (Some(action), Some(at)) = (action, At::of(point, key)) {
+        if let (Some(action), Some(at)) = (action, At::of(point, key))
+            && !self.retry_failed(&at, &action)
+        {
             self.act(&at, action, String::new());
         }
     }
@@ -329,9 +340,10 @@ impl Host for Bridge {
             }
         }
         let failure = at.as_ref().and_then(|at| self.failures.borrow().get(&at.plugin).cloned());
-        let inside = at.and_then(|at| self.element(&at));
+        let inside = at.as_ref().and_then(|at| self.element(at));
+        let missing = at.as_ref().filter(|_| inside.is_none()).map(|at| self.missing_page(at));
         let toasts = inside.as_ref().and_then(|view| view.read(cx).toasts());
-        div().relative().w(size.width).min_h(size.height).children(failure).children(inside).children(toasts).into_any_element()
+        div().relative().w(size.width).min_h(size.height).children(failure).children(missing).children(inside).children(toasts).into_any_element()
     }
 
     fn banner(&self, plugin: &str, id: &str, _: &mut Window, _: &mut App) -> AnyElement {

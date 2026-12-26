@@ -204,6 +204,10 @@ pub trait Host {
 
     fn utc_offset_minutes(&self) -> i32;
 
+    fn toggle_notices(&self, _cx: &mut App) {}
+
+    fn demoted(&self, _plugin: String, _demotion: app_shell_core::arbiter::attention::Demotion, _cx: &mut App) {}
+
     fn settings_wanted(&self, _cx: &mut App) {}
 
     fn header(&self, _entry: &HeaderEntry, _window: &mut Window, _cx: &mut App) -> AnyElement {

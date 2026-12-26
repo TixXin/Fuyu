@@ -6,6 +6,7 @@ mod decode;
 mod desktop;
 mod escape;
 mod faces;
+mod failed;
 mod headers;
 mod home;
 mod hovers;

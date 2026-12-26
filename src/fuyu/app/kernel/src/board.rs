@@ -38,7 +38,8 @@ pub const fn most(point: Point) -> usize {
         Point::Header | Point::Center | Point::Hover | Point::Tray => 1,
         Point::IslandPage | Point::Collapsed | Point::Line | Point::Onboarding => 2,
         Point::SideDock | Point::Settings => 4,
-        Point::Banner | Point::Widget | Point::Window => 8,
+        Point::Widget | Point::Window => 8,
+        Point::Banner => 50,
         Point::Unknown => 0,
     }
 }
@@ -54,6 +55,12 @@ impl Board {
     ) -> Result<(), String> {
         let mut table = lock(&self.0);
         let key = (Arc::clone(plugin), surface.clone());
+        if surface.point == Point::Banner && !by_user
+            && let Some(stored) = table.all.get(&key)
+            && stored.run == run && !stored.by_user && stored.content.get() == content.get()
+        {
+            return Ok(());
+        }
         if !table.all.contains_key(&key) {
             let there = table
                 .all
@@ -81,6 +88,14 @@ impl Board {
             },
         );
         Ok(())
+    }
+
+    fn retire_banner(&self, plugin: &str, id: &str, revision: u64) {
+        let key = (Arc::<str>::from(plugin), Surface::new(Point::Banner, id));
+        let mut table = lock(&self.0);
+        if table.all.get(&key).is_some_and(|value| value.revision == revision) {
+            table.all.remove(&key);
+        }
     }
 
     pub fn remove(&self, plugin: &Arc<str>, surface: &Surface) -> bool {
@@ -139,5 +154,35 @@ impl Board {
             by_user: stored.by_user,
         })
         .collect()
+    }
+}
+
+impl crate::Kernel {
+    pub fn retire_banner(&self, plugin: &str, id: &str, revision: u64) {
+        self.0.board.retire_banner(plugin, id, revision);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_repeated_banner_keeps_its_revision_and_a_late_close_cannot_remove_an_edit() {
+        let board = Board::default();
+        let plugin: Arc<str> = "demo".into();
+        let at = Surface::new(Point::Banner, "inbox");
+        let put = |title: &str| {
+            let body = serde_json::value::to_raw_value(title).unwrap();
+            board.put(&plugin, &at, body.into(), 1, false).unwrap();
+            board.at(Point::Banner)[0].revision
+        };
+        let before = put("one");
+        assert_eq!(put("one"), before);
+        let after = put("two");
+        board.retire_banner(&plugin, &at.id, before);
+        assert_eq!(board.at(Point::Banner)[0].revision, after);
+        board.retire_banner(&plugin, &at.id, after);
+        assert!(board.at(Point::Banner).is_empty());
     }
 }

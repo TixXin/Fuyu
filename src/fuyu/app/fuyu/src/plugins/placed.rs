@@ -13,11 +13,14 @@ use serde::de::DeserializeOwned;
 
 use super::{
     assets,
+    failed::Fallback,
     convert::{self, Assets},
     pages::first_page,
     bridge::{At, Bridge},
     takes::Takes,
 };
+
+const _: () = assert!(app_kernel::most(Point::Banner) == app_shell_core::arbiter::banner::PER_PLUGIN);
 
 pub(super) trait Reply: DeserializeOwned {
     fn validate(&self) -> Result<(), Broken> {
@@ -109,7 +112,7 @@ impl Bridge {
         }
     }
 
-    pub(super) fn read_all<T: Reply + Send + 'static>(
+    pub(super) fn read_all<T: Reply + Fallback + Send + 'static>(
         &self,
         point: Point,
         show: fn(&Self, PlacedItems<T>, &mut Island, &mut Context<Island>),
@@ -119,9 +122,9 @@ impl Bridge {
         let placed = kernel.placed(point);
         let revisions: Vec<_> = placed.iter().map(|one| one.revision).collect();
         let decoded = cx.background_executor().spawn(async move {
-            placed.into_iter().filter_map(|one| {
-                let value = read::<T>(&one)?;
-                Some((one, value))
+            placed.into_iter().map(|one| {
+                let value = read::<T>(&one);
+                (one, value)
             }).collect::<Vec<_>>()
         });
         let me = self.me.clone();
@@ -129,6 +132,14 @@ impl Bridge {
             let items = decoded.await;
             let Some(bridge) = me.upgrade() else { return };
             if kernel.placed(point).iter().map(|one| one.revision).eq(revisions) {
+                bridge.failed.borrow_mut().retain(|at| at.surface.point != point);
+                let items = items.into_iter().map(|(one, value)| {
+                    let drawn = value.unwrap_or_else(|| {
+                        bridge.failed.borrow_mut().insert(At { plugin: one.plugin.clone(), surface: one.surface.clone() });
+                        T::missing(bridge.chinese.get())
+                    });
+                    (one, drawn)
+                }).collect();
                 drop(island.update(cx, |island, cx| show(&bridge, items, island, cx)));
             }
         }).detach();
@@ -153,7 +164,7 @@ impl Bridge {
             }
             return;
         };
-        if self.drawn.borrow().get(at) == Some(&there.revision) {
+        if self.drawn.borrow().get(at) == Some(&there.revision) && !self.failed.borrow().contains(at) {
             return;
         }
         if self.pending_banners.borrow_mut().insert(at.clone(), there.revision) == Some(there.revision) {
@@ -171,12 +182,13 @@ impl Bridge {
                 return;
             }
             bridge.pending_banners.borrow_mut().remove(&at);
-            let Some(banner) = banner else { return };
             if !kernel.placed(Point::Banner).iter().any(|one| one.revision == there.revision) {
                 return;
             }
             drop(island.update_in(cx, |island, window, cx| {
-                let page = first_page(&kernel, &at.plugin);
+                bridge.failed.borrow_mut().remove(&at);
+                let page = banner.as_ref().and_then(|_| first_page(&kernel, &at.plugin));
+                let banner = banner.unwrap_or_else(|| bridge.failed_banner(&at));
                 let now = cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
                 let arrival = convert::Arrival { by_user: there.by_user, at: now.as_secs_f64() * 1000.0 };
                 let (svg, picture) = bridge.finders(&kernel, &there, cx);
@@ -191,6 +203,7 @@ impl Bridge {
                         bridge.draw(&at, *content, window, cx);
                     }
                 } else {
+                    kernel.retire_banner(&at.plugin, &at.surface.id, there.revision);
                     bridge.release_banner(&at, cx);
                     island.withdraw(&at.plugin, &at.surface.id, window, cx);
                 }
@@ -202,6 +215,9 @@ impl Bridge {
     pub(super) fn toast_opened(&self, plugin: &str, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
         let Some(key) = first_page(&kernel, plugin) else { return };
+        if island.is_hidden() && island.open_beside(plugin, cx) {
+            return;
+        }
         if island.is_hidden()
             && let Some(show) = &*self.wanted.borrow()
         {

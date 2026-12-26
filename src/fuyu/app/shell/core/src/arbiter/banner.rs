@@ -136,7 +136,7 @@ impl Banner {
 
     pub fn travels(&self) -> bool {
         !self.is_request()
-            && (self.stays() || !self.buttons.is_empty() || self.cause == Cause::Timer)
+            && (self.stays() || !self.buttons.is_empty() || matches!(self.cause, Cause::Timer | Cause::Source(_)))
     }
 
     pub fn on_island(&self, room: Room) -> bool {
@@ -243,6 +243,9 @@ impl Queue {
             .as_ref()
             .is_some_and(|shown| banner.is(&shown.plugin, &shown.id));
         let at = self.position(&banner.plugin, &banner.id);
+        if at.is_some_and(|at| self.waiting[at].banner == banner) {
+            return Vec::new();
+        }
         if at.is_none_or(|at| self.waiting[at].banner.lane < banner.lane) {
             for waiting in &mut self.waiting {
                 waiting.asked &= waiting.banner.lane >= banner.lane;
@@ -308,6 +311,12 @@ impl Queue {
         self.take_all(Closed::Withdrawn, order, now, |banner| {
             banner.plugin == plugin
         })
+    }
+
+    pub(super) fn panel_until(&mut self, until: f64) {
+        if let Some(shown) = &mut self.shown && shown.clock.until.is_some() {
+            shown.clock.until = Some(until);
+        }
     }
 
     pub fn hover(&mut self, inside: bool, now: f64) {
@@ -526,7 +535,7 @@ impl Queue {
             .collect()
     }
 
-    fn take_all(
+    pub(super) fn take_all(
         &mut self,
         why: Closed,
         order: &[String],

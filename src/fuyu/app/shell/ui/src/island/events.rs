@@ -45,6 +45,7 @@ impl Island {
             }
         }
         self.tuck_tick(window, cx);
+        self.finish_flash(at, cx);
         let told = self.desk.tick(at);
         self.hear(told, cx);
         if self
@@ -69,6 +70,8 @@ impl Island {
 
     pub(crate) fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.look_where(cx);
+        self.present_notice(window, cx);
+        self.lights.tick(&self.desk, &self.reminders.settings, now(cx));
         self.send_toasts(cx);
         self.give_way(window, cx);
         self.peek_sync(now(cx));
@@ -120,6 +123,7 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.take_over_panel();
         if let Some(page) = page
             && self.host.opens_beside(page, by != OpenedBy::Plugin, cx)
         {
@@ -213,9 +217,12 @@ impl Island {
     }
 
     pub(super) fn closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_notice_panel(cx);
         self.presses.reset();
         self.away.tuck.closed(now(cx));
-        self.desk.folded(now(cx));
+        if let Some(plugin) = self.desk.folded(now(cx)) {
+            self.check_demotion(&plugin, cx);
+        }
         self.dwells_since = None;
         self.release_keyboard(window, cx);
     }
@@ -236,6 +243,7 @@ impl Island {
             return;
         };
         if self.is_open() && self.active.as_ref() != Some(&key) {
+            self.take_over_panel();
             self.turned = true;
             self.scroll = ScrollHandle::new();
         }
@@ -545,6 +553,10 @@ impl Island {
         if self.put.was_dragged() {
             return;
         }
+        if key.as_ref() == super::notices::QUIET {
+            self.host.toggle_notices(cx);
+            return;
+        }
         let page = self
             .trail
             .iter()
@@ -559,6 +571,8 @@ impl Island {
     pub fn plugin_stopped(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
         let told = self.desk.plugin_stopped(plugin, now(cx));
         self.hear(told, cx);
+        self.reminders.stopped(plugin);
+        self.lights.signals.stop(plugin);
         self.banner_notes.retain(|((owner, _), _)| owner != plugin);
         self.trail.retain(|entry| entry.plugin != plugin);
         self.drop_headers(plugin);

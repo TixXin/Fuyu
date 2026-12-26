@@ -9,11 +9,13 @@ mod gestures;
 mod headers;
 mod input;
 mod layer;
+mod lights;
 mod lines;
 mod look;
 #[cfg(target_os = "macos")]
 pub(crate) mod mac;
 mod more;
+mod notices;
 mod peek;
 mod reading;
 mod said;
@@ -88,6 +90,8 @@ pub struct Island {
     sides: Sides,
     trail: Vec<TrailEntry>,
     desk: Desk,
+    reminders: notices::Reminders,
+    lights: lights::Lights,
     notices: Vec<Notice>,
     banner_notes: VecDeque<((String, String), banners::BannerNote)>,
     leaving: Option<Notice>,
@@ -159,6 +163,8 @@ impl Island {
             sides: Sides::default(),
             trail: Vec::new(),
             desk,
+            reminders: notices::Reminders::default(),
+            lights: lights::Lights::default(),
             notices: Vec::new(),
             banner_notes: VecDeque::new(),
             leaving: None,
@@ -237,6 +243,7 @@ impl Island {
             .map(|page| Page::new(page.key.to_string(), page.rank))
             .collect();
         self.pages = pages;
+        self.quiet_button(cx);
         if self.session.is_open() && self.active_entry().is_none() {
             self.active = self.first_page();
         }
@@ -251,6 +258,7 @@ impl Island {
 
     pub fn set_trail(&mut self, trail: Vec<TrailEntry>, cx: &mut Context<Self>) {
         self.trail = trail;
+        self.quiet_button(cx);
         cx.notify();
     }
 
@@ -609,6 +617,8 @@ impl Island {
         let due = [
             self.session.due_at(),
             self.desk.due_at(),
+            self.reminders.panel_due(),
+            self.lights.due_at(),
             self.retry.due_at(),
             self.away.tuck.due_at(),
             self.away.idle.due_at(),

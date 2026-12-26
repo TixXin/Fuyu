@@ -45,6 +45,11 @@ impl Island {
             ..notice
         };
         let banner = cleaned.banner.clone();
+        if self.desk.banners().position(&banner.plugin, &banner.id).is_none()
+            && self.reminders.duplicate(&cleaned, now(cx))
+        {
+            return Reply::Nowhere;
+        }
         let note = BannerNote {
             on: cleaned.on.clone(),
             page: cleaned.page.clone(),
@@ -56,6 +61,12 @@ impl Island {
             .position(|notice| notice.banner.is(&banner.plugin, &banner.id));
         let (reply, told) = self.desk.banner(banner.clone(), now(cx));
         if matches!(reply, Reply::Shown | Reply::Queued { .. }) {
+            if !self.is_hidden() && self.desk.may_light(&banner.plugin)
+                && (matches!(reply, Reply::Queued { .. }) || place.is_some())
+                && place.is_none_or(|index| self.notices[index] != cleaned)
+            {
+                self.lights.offer(&cleaned, &self.reminders.settings, now(cx));
+            }
             match place {
                 Some(at) => self.notices[at] = cleaned,
                 None => self.notices.push(cleaned),
@@ -96,6 +107,7 @@ impl Island {
         }
         let told = self.desk.dismiss(plugin, id, now(cx));
         self.hear(told, cx);
+        self.check_demotion(plugin, cx);
         self.changed(window, cx);
     }
 
@@ -314,8 +326,12 @@ impl Island {
                         .notices
                         .iter()
                         .position(|notice| notice.banner.is(&banner.plugin, &banner.id));
+                    self.lights.close(&banner, why);
                     let gone = at.map(|at| self.notices.remove(at));
-                    if self.shown.is_card(&banner.plugin, &banner.id) {
+                    if let Some(notice) = &gone {
+                        self.reminders.closed(notice, now(cx));
+                    }
+                    if self.shown.is_card(&banner.plugin, &banner.id) && self.face != super::Face::Bar {
                         self.leaving = gone;
                     }
                     why_closed(banner.plugin, banner.id, why)

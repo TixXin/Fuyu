@@ -39,7 +39,7 @@ pub enum Refused {
     NotItsPage,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Demotion {
     pub at: f64,
     pub dismissals: u32,
@@ -93,6 +93,14 @@ impl Attention {
     }
 
     pub fn ask(&mut self, kind: Interrupt, cause: &Cause, now: f64) -> Result<(), Refused> {
+        self.admit(kind, cause, now, true)
+    }
+
+    pub(super) fn alongside(&mut self, kind: Interrupt, cause: &Cause, now: f64) -> Result<(), Refused> {
+        self.admit(kind, cause, now, false)
+    }
+
+    fn admit(&mut self, kind: Interrupt, cause: &Cause, now: f64, charge: bool) -> Result<(), Refused> {
         if self.demotion.is_some() && !cause.must_reach_user() {
             return Err(Refused::Demoted);
         }
@@ -110,7 +118,7 @@ impl Attention {
                 retry_ms: at + GAP_MS - now,
             });
         }
-        if *cause == Cause::Plugin {
+        if charge && *cause == Cause::Plugin {
             room(&mut self.asked, WINDOW_MS, PER_WINDOW, now)?;
             self.asked.push(now);
         }

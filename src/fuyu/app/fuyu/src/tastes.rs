@@ -70,6 +70,7 @@ impl Tastes {
         }
         kept.on_change(move |part| {
             let event = match part {
+                app_shell_core::arbiter::notices::NOTICES | app_shell_core::arbiter::notices::DEMOTIONS => Event::Notices,
                 ISLAND => Event::Tastes,
                 LOOK => Event::Look,
                 LANGUAGE => Event::Language,

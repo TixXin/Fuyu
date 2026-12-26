@@ -149,7 +149,11 @@ impl Island {
         let space_measured = self.mac_space_measured(&theme, window, cx);
         #[cfg(not(target_os = "macos"))]
         let space_measured: Option<(gpui::SharedString, f64)> = None;
-        let measured = space_measured.or_else(|| self.lines.measured(&theme, window, cx));
+        let measured = if self.desk.banners().shown().is_some_and(|banner| self.previews(banner)) {
+            self.lines.measured(&theme, window, cx)
+        } else {
+            space_measured.or_else(|| self.lines.measured(&theme, window, cx))
+        };
         let line = measured.as_ref().map(|(measure, natural)| LineSize {
             measure,
             natural: *natural,
@@ -158,6 +162,11 @@ impl Island {
         let plans = measured_plan(&self.trail, &self.settings, room, line, &theme, window, cx);
         self.plan = plans.with_line;
         self.bare_width = plans.bare_width;
+        if self.flashing() {
+            let notch = self.lines.notch().map_or(0.0, |notch| notch.width);
+            let width = (notch + WIDTH).min((self.room.width - 32.0).max(0.0));
+            self.plan.width = self.plan.width.max(width);
+        }
         let notice = self.notice();
         let width = WIDTH.max(self.bare_width) as f32;
         let lists = notice.is_none() && self.lists_more();
@@ -214,10 +223,14 @@ impl Render for Island {
                 .child(inside)
         };
         let collapsed = (frame.collapsed > 0.0).then(|| {
+            if let Some(inside) = self.draw_flash(&theme, cx) {
+                return layer(self.plan.width as f32, frame.collapsed, inside);
+            }
             #[cfg(target_os = "macos")]
             let space_line = self.draw_mac_space_row(&theme);
             #[cfg(not(target_os = "macos"))]
             let space_line: Option<AnyElement> = None;
+            let space_line = space_line.filter(|_| !self.desk.banners().shown().is_some_and(|banner| self.previews(banner)));
             let show_line = self.face != Face::Peek || self.lines.notch().is_none();
             let bar = Bar {
                 trail: &self.trail,
@@ -258,6 +271,7 @@ impl Render for Island {
         let sweep = self.draw_mac_sweep(&theme, (shape.width, shape.height), cx);
         #[cfg(not(target_os = "macos"))]
         let sweep: Option<AnyElement> = None;
+        let (color, lights) = self.draw_lights(&theme, shape, window, cx);
         let island = div()
             .id("island")
             .role(Role::Group)
@@ -300,6 +314,7 @@ impl Render for Island {
             )
             .children(collapsed)
             .children(sweep)
+            .children(lights)
             .when(self.files.is_ringed(), |made| {
                 made.child(ring(
                     &theme,
@@ -311,7 +326,7 @@ impl Render for Island {
                 island.files_dropped(paths, window, cx)
             }))
             .children(self.said_over(&theme));
-        let color = theme.colors.base.opacity(ground_opacity);
+        let color = color.opacity(ground_opacity);
         let island = div()
             .absolute()
             .left(px(shape.left))
@@ -323,12 +338,16 @@ impl Render for Island {
             .size_full()
             .when(opacity < 1.0, |made| made.opacity(opacity))
             .capture_key_down(cx.listener(|island, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key != "escape" {
+                    island.take_over_panel();
+                }
                 island.touched(cx);
                 if event.keystroke.modifiers.alt || event.keystroke.key == "alt" {
                     island.set_alt_down(true, window, cx);
                 }
             }))
             .capture_any_mouse_down(cx.listener(|island, event: &MouseDownEvent, window, cx| {
+                island.take_over_panel();
                 island.peek_mouse_down(event.position, window, cx);
                 island.pressing(true, window, cx);
             }))

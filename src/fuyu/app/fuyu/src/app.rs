@@ -7,12 +7,9 @@ use std::{
 
 use app_kit::{Assets, Spec, Theme, toast::Toast};
 use app_sandbox::Sandbox;
-use app_shell_core::{
-    arbiter::desk::{Desk, Wishes},
-    tray::{Deed, IslandNow, IslandStep, MenuPick, icon_shown, reopened},
-};
+use app_shell_core::tray::{Deed, IslandNow, IslandStep, MenuPick, icon_shown, reopened};
 use app_shell_native::{Moment, Signals, TrayTold, comfort};
-use app_shell_settings::{Desk as SettingsDesk, LoginItem, Reopen, TRAY, TROUBLE, Target, WINGS};
+use app_shell_settings::{Desk as SettingsDesk, LoginItem, Reopen, Source, TRAY, TROUBLE, Target, WINGS};
 use app_shell_ui::{Island, OpenIsland, board::welcome::{Action, Welcome}, tray::TrayCard};
 use futures::{StreamExt, channel::{mpsc::{UnboundedReceiver, UnboundedSender}, oneshot}};
 #[cfg(target_os = "macos")]
@@ -86,6 +83,7 @@ pub enum Event {
     Wings,
     ChooseWings,
     Tastes,
+    Notices,
     Look,
     Language,
     #[cfg(target_os = "macos")]
@@ -347,6 +345,11 @@ impl Front {
                 self.wanted(asks, cx);
             }
             Event::Ring(ring) => self.ring(ring, cx),
+            Event::Notices => {
+                let desk = self.settings.desk();
+                drop(self.island.update(cx, |island, window, cx| island.configure_notices(desk.notices().0, desk.notice_demotions(), window, cx)));
+                cx.update(|cx| self.settings.reload(cx));
+            }
             Event::Tastes => {
                 let settings = self.tastes.island();
                 let quiet = settings.scenes.quiet_in_fullscreen;
@@ -635,13 +638,12 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let queued = ring::Queued::default();
     let open = async {
         let signals = Signals::listen(told.clone()).map_err(|error| format!("system messages: {error}"))?;
-        let host = Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine), events: events.clone(), card_keys, last_page, position: tastes.position(), slips: Arc::clone(&slips), queued: queued.clone() });
-        let asked = OpenIsland { host, settings: tastes.island(), desk: Desk::new(Wishes::default(), []), signals, told };
+        let host = Rc::new(Desktop { notices: settings.desk(), plugins: bridge.clone(), engine: Arc::clone(&engine), events: events.clone(), card_keys, last_page, position: tastes.position(), slips: Arc::clone(&slips), queued: queued.clone() });
+        let asked = OpenIsland { host, settings: tastes.island(), desk: Default::default(), signals, told };
         let island = app_shell_ui::open(asked, cx).await.map_err(|error| format!("the island window: {error:#}"))?;
         let ready = island.update(cx, |island, window, cx| {
-            if off {
-                island.show(false, window, cx);
-            }
+            if off { island.show(false, window, cx); }
+            island.configure_notices(settings.desk().notices().0, settings.desk().notice_demotions(), window, cx);
             island.has_panel()
         }).unwrap_or(false);
         if !ready {
@@ -716,9 +718,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
                 state.island = IslandNow::at_start(off);
                 state.quiet = Some(initial_island.scenes.quiet_in_fullscreen);
             }, cx);
-            if icon_on {
-                card.warm(cx);
-            }
+            if icon_on { card.warm(cx); }
             card
         });
         bridge.set_tray(card.clone(), cx);
