@@ -229,6 +229,10 @@ pub fn restamp(
     let mut next = SettingsMeta::default();
     let empty = RecordStamps::default();
     for (key, rule) in &whitelist.keys {
+        if key == super::categories::daily_widgets::KEY {
+            super::categories::daily_widgets::restamp(old, new, previous, &mut next, stamper.clock, stamper.wall);
+            continue;
+        }
         let (before, after) = (parse(old, key), parse(Some(new), key));
         match rule {
             Rule::Whole(Mode::ById) => {

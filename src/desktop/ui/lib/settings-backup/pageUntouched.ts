@@ -30,8 +30,10 @@ const NOTED_BY_FUYU_ITSELF: ReadonlySet<string> = new Set([
   "fuyu-permission-recheck",
 ]);
 
+const USER_ACTIVITY_KEYS: ReadonlySet<string> = new Set(["fuyu-daily-widgets"]);
+
 function holdsWhatTheUserDid(key: string) {
-  return isSnapshotKey(key) && !isBackupKey(key) && !NOTED_BY_FUYU_ITSELF.has(key) && !MIGRATION_MARK.test(key);
+  return isSnapshotKey(key) && (!isBackupKey(key) || USER_ACTIVITY_KEYS.has(key)) && !NOTED_BY_FUYU_ITSELF.has(key) && !MIGRATION_MARK.test(key);
 }
 
 function sameValue(left: string | undefined, right: string | undefined) {

@@ -4,8 +4,15 @@ use crate::sync::categories::{config_keys::key_words, plugin_roster::syncable as
 
 pub const ROSTER_KEY: &str = "fuyu-market-plugins";
 
-pub const MACHINE_KEYS: [&str; 6] =
-    ["fuyu-save-directory", "fuyu-desktop-widgets", "fuyu-qq-mail-settings", "fuyu-update-preferences", "fuyu-update-channel", ROSTER_KEY];
+pub const MACHINE_KEYS: [&str; 7] = [
+    "fuyu-save-directory",
+    "fuyu-desktop-widgets",
+    "fuyu-qq-mail-settings",
+    "fuyu-update-preferences",
+    "fuyu-update-channel",
+    "fuyu-daily-widgets",
+    ROSTER_KEY,
+];
 const MAX_PLUGIN_NAME_LENGTH: usize = 214;
 
 const MACHINE_FIELDS: [(&str, &[&str]); 3] = [
