@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use fuyu_contracts_search::source::{FakeSources, SearchSourceV1};
+use fuyu_contracts_sync::data::{FakeSyncData, SyncDataV1};
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::view::Action;
 use fuyu_plugin::{Failure, Point, Surface, api::UserAct};
@@ -29,6 +30,7 @@ pub struct World {
     pub legacy: Arc<FakeLegacy>,
     pub shell: Arc<FakeShellIntegration>,
     pub search: Arc<FakeSources>,
+    pub sync: Arc<FakeSyncData>,
     pub timer: Arc<FakeTimer>,
     pub broken: Arc<Broken>,
     pub seq: u64,
@@ -109,6 +111,7 @@ impl World {
             .serve::<LegacyV1>(self.legacy.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
             .serve::<SearchSourceV1>(self.search.clone())
+            .serve::<SyncDataV1>(self.sync.clone())
     }
 
     pub fn start(&self) -> Fake<Snippets> {

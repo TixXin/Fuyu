@@ -1,3 +1,4 @@
+use fuyu_contracts_sync::data::{Asked, Entry, LINKS, SNIPPETS, Since, SyncDataV1, Write};
 use fuyu_contracts_clipboard::snippets::SnippetsV1;
 use fuyu_contracts_search::source::{Run, SearchSourceV1};
 use fuyu_plugin::api::{Contract, Inbound, raw};
@@ -5,7 +6,7 @@ use fuyu_plugin::fake::{Fake, assert_texts};
 use fuyu_plugin::Plugin;
 use std::sync::atomic::Ordering;
 use fuyu_system_input::clipboard::{Change, ClipboardV1, Content, Data, Kind};
-use serde_json::json;
+use serde_json::{Value, json};
 use snippets::{Act, LINK_LIST, PHRASE_LIST, Snippets};
 
 #[allow(dead_code)]
@@ -380,4 +381,47 @@ fn what_could_not_be_saved_is_tried_again() {
     ring(&mut fake);
     assert!(world.kept().keys().any(|key| key.starts_with("p:")));
     assert!(!shown(&mut fake).contains("稍后会再试"));
+}
+
+fn entry(id: &str, at_ms: u64, value: Value) -> Entry {
+    Entry { id: id.to_owned(), at_ms, deleted: value.is_null(), value }
+}
+
+#[test]
+fn what_another_computer_wrote_is_kept_and_told_back() {
+    let world = World::default();
+    let mut fake = world.start();
+    let stores: Vec<String> = world.sync.offers().into_iter().map(|offer| offer.store).collect();
+    assert_eq!(stores, [SNIPPETS, LINKS]);
+
+    let now = fake.now();
+    let hello = json!({ "id": "a", "title": "Hello", "text": "hello there" });
+    let gone = entry("b", now, Value::Null);
+    let write = Write {
+        ask: 1,
+        store: SNIPPETS.to_owned(),
+        entries: vec![entry("a", now, hello.clone()), gone.clone()],
+    };
+    assert_eq!(fake.emit(SyncDataV1::asked(), &Asked::Write(write)), 1);
+    assert_eq!(world.sync.written()[0].failed, None);
+    assert!(world.kept().contains_key("p:a"));
+
+    let older = entry("a", now - 1, json!({ "id": "a", "title": "Old", "text": "old" }));
+    let stale = Write { ask: 2, store: SNIPPETS.to_owned(), entries: vec![older] };
+    fake.emit(SyncDataV1::asked(), &Asked::Write(stale));
+
+    let ask = Since { ask: 3, store: SNIPPETS.to_owned(), since: 0 };
+    fake.emit(SyncDataV1::asked(), &Asked::Changes(ask));
+    let page = world.sync.pages().pop().unwrap();
+    assert_eq!(page.ask, 3);
+    assert_eq!(page.mark, now);
+    assert!(!page.more);
+    let mut ids: Vec<(String, bool)> = page.entries.iter().map(|e| (e.id.clone(), e.deleted)).collect();
+    ids.sort();
+    assert_eq!(ids, [("a".to_owned(), false), ("b".to_owned(), true)]);
+    assert_eq!(page.entries.iter().find(|e| e.id == "a").unwrap().value, hello);
+
+    let later = Since { ask: 4, store: SNIPPETS.to_owned(), since: now };
+    fake.emit(SyncDataV1::asked(), &Asked::Changes(later));
+    assert!(world.sync.pages().pop().unwrap().entries.is_empty());
 }

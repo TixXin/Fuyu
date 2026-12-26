@@ -8,10 +8,12 @@ mod phrase;
 mod run;
 mod serve;
 mod store;
+mod synced;
 
 use std::sync::Arc;
 
 use fuyu_contracts_clipboard::snippets::SnippetsV1;
+use fuyu_contracts_sync::data::{Asked, SyncDataV1};
 use fuyu_contracts_search::source::{Run, SearchSourceV1};
 use fuyu_plugin::api::Closed;
 use fuyu_plugin::view::{Node, Row};
@@ -55,6 +57,8 @@ pub enum Act {
     Export,
     ShowFolder,
     Bookmark,
+    Synced(Box<Asked>),
+    Offer,
     #[serde(skip)]
     Opened(Result<Loaded, Failure>),
     #[serde(skip)]
@@ -147,6 +151,9 @@ impl Plugin for Snippets {
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(SearchSourceV1::wanted(), (), |()| Act::Wanted);
         cx.watch(SearchSourceV1::run(), (), |run| Act::Run(Box::new(run)));
+        cx.watch(SyncDataV1::asked(), (), |asked| Act::Synced(Box::new(asked)));
+        cx.watch(SyncDataV1::wanted(), (), |()| Act::Offer);
+        Self::offer(cx);
         let after = (self.seen > 0).then_some(self.seen);
         cx.watch(ClipboardV1::watch(), Watch { after }, |change| Act::Clip(Box::new(change)));
         cx.run(store::open(cx.service::<DbV1>()), Act::Opened);

@@ -1,3 +1,5 @@
+use fuyu_contracts_sync::data::{Asked, Offer, Page, SyncDataV1, Written};
+use crate::synced;
 use std::sync::Arc;
 
 use fuyu_contracts_clipboard::snippets::{Changed, SnippetsV1};
@@ -90,6 +92,8 @@ impl Snippets {
             Act::Touched => self.settle(cx),
             Act::Clip(change) => self.clipped(*change, cx),
             Act::Wanted => self.hand_over(cx),
+            Act::Offer => Self::offer(cx),
+            Act::Synced(asked) => self.synced(*asked, cx),
             Act::Run(run) => self.ran(*run, cx),
             Act::Ran(run, outcome) => {
                 let problem = outcome.err().map(|failure| {
@@ -345,6 +349,50 @@ impl Snippets {
             cx.run(async move { legacy.adopt_settings(Caller::default(), settings).await }, Act::Carried);
         }
         self.settle(cx);
+    }
+
+    pub fn offer(cx: &mut Cx<Act>) {
+        for store in synced::STORES {
+            let sync = cx.service::<SyncDataV1>();
+            let offer = Offer { store: store.to_owned() };
+            cx.send(async move { sync.offer(Caller::default(), offer).await.map(drop) });
+        }
+    }
+
+    fn synced(&mut self, asked: Asked, cx: &mut Cx<Act>) {
+        let (store, ask) = match &asked {
+            Asked::Changes(since) => (since.store.clone(), since.ask),
+            Asked::Write(write) => (write.store.clone(), write.ask),
+        };
+        if !synced::STORES.contains(&store.as_str()) {
+            return;
+        }
+        let sync = cx.service::<SyncDataV1>();
+        let loaded = lock(&self.book).loaded;
+        let failed = (!loaded).then(|| "not-ready".to_owned());
+        match asked {
+            Asked::Changes(since) => {
+                let pages = if loaded {
+                    synced::pages(&lock(&self.book), ask, &store, since.since)
+                } else {
+                    vec![Page { ask, store, failed, ..Page::default() }]
+                };
+                cx.send(async move {
+                    for page in pages {
+                        sync.give(Caller::default(), page).await?;
+                    }
+                    Ok::<(), Failure>(())
+                });
+            }
+            Asked::Write(write) => {
+                if loaded {
+                    synced::write(&mut lock(&self.book), &store, &write.entries);
+                    self.settle(cx);
+                }
+                let written = Written { ask, store, mark: 0, failed };
+                cx.send(async move { sync.wrote(Caller::default(), written).await.map(drop) });
+            }
+        }
     }
 
     fn settle(&mut self, cx: &mut Cx<Act>) {
