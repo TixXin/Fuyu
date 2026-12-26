@@ -52,14 +52,14 @@ fn lacks(page: &str, words: &[&str]) {
 #[test]
 fn the_list_leads_to_what_was_said_and_back() {
     let mut world = world(Status::Done, Some(Wire::Wezterm));
-    has(&world.page(), &["task a", "Claude Code · a · 做完了", "没看过"]);
+    has(&world.page(), &["task a", "Claude Code", "新动态"]);
     world.act(&Act::Open(key()));
     has(&world.page(), &["修一下登录", "改好了", "发给它一句话", "发送"]);
     lacks(&world.page(), &["打断"]);
     world.act(&Act::Close);
     let list = world.page();
     has(&list, &["task a"]);
-    lacks(&list, &["改好了", "没看过"]);
+    lacks(&list, &["改好了", "新动态"]);
 }
 
 #[test]

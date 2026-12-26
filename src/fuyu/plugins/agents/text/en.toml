@@ -1,12 +1,5 @@
 [page]
-list = "Sessions"
-emptyTitle = "No sessions yet"
-emptyHint = "Start a Claude Code or Codex session in a terminal and it shows up here"
-noArchived = "No archived sessions"
 archivedCount = "Archived {n}"
-pinned = "Pinned"
-others = "Others"
-unseen = "New"
 pin = "Pin"
 unpin = "Unpin"
 archive = "Archive"
@@ -27,26 +20,148 @@ sent = "Sent"
 stop = "Interrupt"
 stopped = "Pressed Esc"
 noStop = "Cannot interrupt: {why}"
+title = "AI sessions"
+list = "Session list"
+search = "Search sessions"
+searchHint = "Search titles, folders, agents or recent activity…"
+filters = "Filter by status"
+peekPrompt = "Latest prompt: {text}"
+peekDetail = "Latest activity: {text}"
+peekFolder = "Folder: {path}"
 
-[no]
-unknown = "This session is gone"
-remote = "It runs on another computer; you can only read it"
-busy = "It is waiting for your answer; answer in its window"
-working = "It is still working; this agent takes a message after the turn ends"
-idle = "It is not working right now"
-channel = "Nothing can be typed into this terminal; type in its window"
-extension = "Install the Fuyu extension to send to this editor terminal"
-badText = "This cannot be sent: it must not be empty or hold control characters"
-tooLong = "Too long; 32 KB at most"
-failed = "It was not sent"
+[filter]
+all = "All"
+need = "Needs you"
+run = "Running"
+done = "Done"
 
 [status]
 idle = "Idle"
 working = "Working"
 waiting = "Waiting for you"
+stale = "Stalled"
 done = "Done"
 failed = "Failed"
 ended = "Closed"
+
+[light]
+idle = "Idle"
+working = "Running"
+waiting = "Waiting for your approval"
+stale = "No activity for 10 minutes"
+done = "Done"
+failed = "Failed"
+ended = "Closed"
+
+[row]
+read = "Read {title}"
+pinned = "Pinned"
+untitled = "Untitled session"
+unknownAgent = "Unknown agent"
+unseen = "Unread"
+remote = "Remote"
+archive = "Archive \"{title}\""
+prompt = "You: {text}"
+
+[arrange]
+label = "Layout and arrange"
+view = "View"
+sort = "Sort"
+group = "Group"
+hideFinished = "Hide finished"
+clearMuted = "Restore hidden folders ({n})"
+reset = "Reset layout"
+
+[view]
+focused = "Focused"
+split = "Split workbench"
+bento = "Bento grid"
+projects = "Projects"
+minimal = "Minimal list"
+
+[sort]
+status = "Status first"
+recent = "Recent activity"
+firstSeen = "First seen"
+
+[group]
+computer = "By computer"
+project = "By project"
+status = "By status"
+none = "No grouping"
+
+[section]
+thisComputer = "This computer"
+remote = "Remote computers"
+noProject = "No project"
+need = "Waiting on you"
+run = "Running"
+review = "To review"
+done = "Completed"
+projectActive = "{total} · {active} active"
+
+[detail]
+back = "Back to list"
+choose = "Pick a session to inspect its details"
+folder = "Folder"
+sessionId = "Session ID"
+latestPrompt = "Latest prompt"
+latestActivity = "Latest activity"
+noActivity = "No recent activity"
+started = "Started"
+updated = "Updated"
+
+[menu]
+read = "Read"
+pin = "Pin"
+unpin = "Unpin"
+label = "More actions for \"{title}\""
+focus = "Go to window"
+reveal = "Show in folder"
+copyPath = "Copy path"
+copyId = "Copy session ID"
+seen = "Mark as seen"
+hideFolder = "Hide sessions in this folder"
+archive = "Archive"
+
+[action]
+restore = "Unarchive"
+clearSearch = "Clear search"
+showAll = "Show all"
+showFinished = "Show finished"
+clearMutedFolders = "Restore hidden folders"
+dismiss = "Dismiss"
+
+[toast]
+archivedOne = "Archived \"{title}\""
+archivedMany = "Archived {n} sessions"
+mutedFolder = "Hid sessions in \"{folder}\""
+copied = "Copied to clipboard"
+
+[problem]
+copyFailed = "Could not copy"
+revealFailed = "Could not open this folder"
+
+[empty]
+noArchived = "Nothing archived"
+sleepTitle = "All quiet"
+sleepHint = "Start a conversation in any AI agent and it will show up here"
+noMatch = "No matching sessions"
+noMatchHint = "Try another keyword or clear the search box"
+filterEmpty = "No sessions in this filter"
+noActive = "No active sessions"
+hiddenFinished = "{n} finished sessions are hidden"
+mutedFolders = "{n} sessions are in hidden folders"
+noneInHours = "No sessions in the last {hours}h"
+
+[bar]
+waitingOne = "{title} is waiting for you"
+waiting = "{n} sessions waiting for you"
+failedOne = "{title} failed"
+failed = "{n} sessions failed"
+stale = "{n} sessions stalled"
+workingOne = "{title} is working"
+working = "{n} sessions working"
 
 [search]
 title = "AI sessions"
@@ -62,3 +177,16 @@ refused = "No window found: the system would not bring it forward"
 extension = "Install the Fuyu extension to reach that terminal in {app}"
 gone = "This session is gone"
 noTerminals = "The Terminals and editors plugin is off, so there is no way there"
+noneWaiting = "No AI session is waiting for you"
+
+[no]
+unknown = "This session is gone"
+remote = "It runs on another computer; you can only read it"
+busy = "It is waiting for your answer; answer in its window"
+working = "It is still working; this agent takes a message after the turn ends"
+idle = "It is not working right now"
+channel = "Nothing can be typed into this terminal; type in its window"
+extension = "Install the Fuyu extension to send to this editor terminal"
+badText = "This cannot be sent: it must not be empty or hold control characters"
+tooLong = "Too long; 32 KB at most"
+failed = "It was not sent"

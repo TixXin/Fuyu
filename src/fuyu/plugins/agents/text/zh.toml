@@ -1,12 +1,5 @@
 [page]
-list = "会话"
-emptyTitle = "还没有会话"
-emptyHint = "在终端里开一个 Claude Code 或 Codex 会话，就会出现在这里"
-noArchived = "没有归档的会话"
 archivedCount = "已归档 {n}"
-pinned = "置顶"
-others = "其他"
-unseen = "没看过"
 pin = "置顶"
 unpin = "取消置顶"
 archive = "归档"
@@ -27,26 +20,148 @@ sent = "已发出"
 stop = "打断"
 stopped = "已按 Esc"
 noStop = "打断不了：{why}"
+title = "AI 会话"
+list = "会话列表"
+search = "搜索会话"
+searchHint = "搜标题、文件夹、代理或最近动态…"
+filters = "按状态筛选"
+peekPrompt = "最近提问：{text}"
+peekDetail = "最近动态：{text}"
+peekFolder = "目录：{path}"
 
-[no]
-unknown = "这个会话不在了"
-remote = "在别的电脑上，只能看"
-busy = "它在等你回答，先到它的窗口里答"
-working = "它还在忙，这一家要等这轮做完才能发"
-idle = "现在没在干活"
-channel = "这个终端发不进去，到它的窗口里打字"
-extension = "装上浮屿扩展才能发进这个编辑器终端"
-badText = "这段话发不出去：不能是空的，也不能带控制字符"
-tooLong = "太长了，最多 32 KB"
-failed = "没发出去"
+[filter]
+all = "全部"
+need = "需处理"
+run = "运行中"
+done = "已完成"
 
 [status]
 idle = "空闲"
 working = "工作中"
 waiting = "等你"
+stale = "久未响应"
 done = "做完了"
 failed = "出错了"
 ended = "已关闭"
+
+[light]
+idle = "空闲"
+working = "运行中"
+waiting = "等你确认"
+stale = "10 分钟没有动静"
+done = "已完成"
+failed = "出错了"
+ended = "已关闭"
+
+[row]
+read = "看「{title}」的正文"
+pinned = "置顶"
+untitled = "未命名会话"
+unknownAgent = "未知代理"
+unseen = "新动态"
+remote = "远程"
+archive = "归档「{title}」"
+prompt = "你：{text}"
+
+[arrange]
+label = "排列与视图"
+view = "视图"
+sort = "排序"
+group = "分组"
+hideFinished = "隐藏已完成"
+clearMuted = "恢复隐藏的目录（{n}）"
+reset = "恢复默认排列"
+
+[view]
+focused = "分层聚焦"
+split = "双栏工作台"
+bento = "双列卡片"
+projects = "项目指挥台"
+minimal = "极简清单"
+
+[sort]
+status = "状态优先"
+recent = "最近活动"
+firstSeen = "首次出现"
+
+[group]
+computer = "按电脑"
+project = "按项目"
+status = "按状态"
+none = "不分组"
+
+[section]
+thisComputer = "本机"
+remote = "远程电脑"
+noProject = "未知项目"
+need = "等你处理"
+run = "运行中"
+review = "待查看"
+done = "最近完成"
+projectActive = "{total} · {active} 活跃"
+
+[detail]
+back = "返回列表"
+choose = "选一个会话查看详情"
+folder = "所在目录"
+sessionId = "会话 ID"
+latestPrompt = "最近提问"
+latestActivity = "最近动态"
+noActivity = "暂无更多动态"
+started = "开始于"
+updated = "更新于"
+
+[menu]
+read = "看正文"
+pin = "置顶"
+unpin = "取消置顶"
+label = "「{title}」的更多操作"
+focus = "跳到窗口"
+reveal = "在文件夹中显示"
+copyPath = "复制路径"
+copyId = "复制会话 ID"
+seen = "标为已看"
+hideFolder = "隐藏这个目录的会话"
+archive = "归档"
+
+[action]
+restore = "取消归档"
+clearSearch = "清空搜索"
+showAll = "查看全部"
+showFinished = "显示已完成"
+clearMutedFolders = "恢复隐藏目录"
+dismiss = "知道了"
+
+[toast]
+archivedOne = "已归档「{title}」"
+archivedMany = "已归档 {n} 个会话"
+mutedFolder = "已隐藏「{folder}」的会话"
+copied = "已复制到剪贴板"
+
+[problem]
+copyFailed = "复制失败"
+revealFailed = "打不开这个文件夹"
+
+[empty]
+noArchived = "没有归档的会话"
+sleepTitle = "都歇着呢"
+sleepHint = "在任意 AI 代理里开始对话后，就会显示在这里"
+noMatch = "没有匹配的会话"
+noMatchHint = "换个关键词试试，或清空搜索框"
+filterEmpty = "当前筛选下没有会话"
+noActive = "没有正在进行的会话"
+hiddenFinished = "已隐藏 {n} 个已完成的会话"
+mutedFolders = "有 {n} 个会话所在的目录被隐藏了"
+noneInHours = "最近 {hours} 小时内没有会话"
+
+[bar]
+waitingOne = "{title} 在等你"
+waiting = "{n} 个会话在等你"
+failedOne = "{title} 出错了"
+failed = "{n} 个会话出错"
+stale = "{n} 个会话久未响应"
+workingOne = "{title} 工作中"
+working = "{n} 个会话工作中"
 
 [search]
 title = "AI 会话"
@@ -62,3 +177,16 @@ refused = "没找到窗口：系统不让它到前面"
 extension = "装上浮屿扩展才能切到 {app} 里的那个终端"
 gone = "这个会话不在了"
 noTerminals = "「终端和编辑器」插件没开，跳不过去"
+noneWaiting = "没有等你的 AI 会话"
+
+[no]
+unknown = "这个会话不在了"
+remote = "在别的电脑上，只能看"
+busy = "它在等你回答，先到它的窗口里答"
+working = "它还在忙，这一家要等这轮做完才能发"
+idle = "现在没在干活"
+channel = "这个终端发不进去，到它的窗口里打字"
+extension = "装上浮屿扩展才能发进这个编辑器终端"
+badText = "这段话发不出去：不能是空的，也不能带控制字符"
+tooLong = "太长了，最多 32 KB"
+failed = "没发出去"

@@ -366,6 +366,20 @@ impl World {
         });
     }
 
+    pub fn act_on_row(&mut self, act: &agents::Act, row: &str) {
+        self.next += 1;
+        let act = UserAct {
+            action: Action::of(act),
+            row: Some(row.to_owned()),
+            ..UserAct::default()
+        };
+        self.send(Inbound::Act {
+            seq: self.next,
+            surface: Surface::page("main"),
+            act,
+        });
+    }
+
     pub fn page(&mut self) -> String {
         self.next += 1;
         let id = self.next;

@@ -1,0 +1,112 @@
+mod common;
+
+use agents::Act;
+use agents::page::PageAct;
+use agents::page::arrange::{GroupBy, ViewMode};
+use common::{CLAUDE, NOW, World, session};
+use fuyu_contracts_agents::{Session, Status, agents::Key};
+use serde_json::json;
+
+fn key(id: &str) -> Key {
+    Key { agent: "claudeCode".into(), id: id.into() }
+}
+
+fn world(sessions: &[(&str, Status)]) -> World {
+    let mut world = World::new();
+    let made: Vec<Session> = sessions
+        .iter()
+        .enumerate()
+        .map(|(at, (id, status))| session("claudeCode", id, *status, NOW + 100 - at as u64))
+        .collect();
+    world.put(CLAUDE, made);
+    world.show(true);
+    world
+}
+
+fn order(page: &str, first: &str, second: &str) -> bool {
+    page.find(first).unwrap_or(usize::MAX) < page.find(second).expect("second")
+}
+
+fn page_act(world: &mut World, act: PageAct) {
+    world.act(&Act::Page(act));
+}
+
+#[test]
+fn what_waits_comes_first_and_a_pinned_one_before_it() {
+    let mut world = world(&[("done", Status::Done), ("asks", Status::Waiting)]);
+    assert!(order(&world.page(), "task asks", "task done"));
+    world.act_on_row(&Act::Page(PageAct::MenuPin), "claudeCode/done");
+    let page = world.page();
+    assert!(order(&page, "task done", "task asks") && page.contains("置顶"), "{page}");
+}
+
+#[test]
+fn tabs_search_and_hiding_the_finished_narrow_the_list() {
+    let mut world = world(&[("asks", Status::Waiting), ("runs", Status::Working), ("done", Status::Done)]);
+    world.act_with(&Act::Page(PageAct::Filter), json!("run"));
+    let page = world.page();
+    assert!(page.contains("task runs") && !page.contains("task asks"), "{page}");
+    page_act(&mut world, PageAct::ShowAllFilter);
+    world.act_with(&Act::Page(PageAct::Search), json!("asks"));
+    let page = world.page();
+    assert!(page.contains("task asks") && !page.contains("task runs"), "{page}");
+    world.act_with(&Act::Page(PageAct::Search), json!(""));
+    world.act_on_row(&Act::Page(PageAct::MenuSeen), "claudeCode/done");
+    world.act_with(&Act::Page(PageAct::ToggleHideFinished), json!(true));
+    let page = world.page();
+    assert!(page.contains("task runs") && !page.contains("task done"), "{page}");
+}
+
+#[test]
+fn every_view_shows_the_sessions_and_is_remembered() {
+    let mut world = world(&[("a", Status::Working), ("b", Status::Done)]);
+    for view in [ViewMode::Split, ViewMode::Bento, ViewMode::Projects, ViewMode::Minimal, ViewMode::Focused] {
+        page_act(&mut world, PageAct::SetView(view));
+        let page = world.page();
+        assert!(page.contains("task a") && page.contains("task b"), "{view:?} {page}");
+        assert_eq!(world.plugin().page.view, view);
+    }
+    page_act(&mut world, PageAct::SetGroup(GroupBy::Status));
+    assert!(world.page().contains("运行中"));
+}
+
+#[test]
+fn a_press_on_a_row_jumps_and_the_button_reads() {
+    let mut world = world(&[("a", Status::Done)]);
+    world.act(&Act::Jump(key("a")));
+    assert_eq!(world.terminals.jumped().len(), 1);
+    assert!(world.page().contains("排列与视图"));
+    world.act_on_row(&Act::Page(PageAct::MenuRead), "claudeCode/a");
+    let page = world.page();
+    assert!(page.contains("返回") && !page.contains("排列与视图"), "{page}");
+}
+
+#[test]
+fn archiving_can_be_taken_back_and_undone_ones_are_found_again() {
+    let mut world = world(&[("a", Status::Done), ("b", Status::Done)]);
+    page_act(&mut world, PageAct::ArchiveOne(key("a")));
+    let page = world.page();
+    assert!(page.contains("已归档「task a」") && page.contains("已归档 1"), "{page}");
+    page_act(&mut world, PageAct::Undo);
+    let page = world.page();
+    assert!(page.contains("task a") && !page.contains("已归档 1"), "{page}");
+    page_act(&mut world, PageAct::ArchiveOne(key("a")));
+    world.act(&Act::Archived(true));
+    let page = world.page();
+    assert!(page.contains("task a") && !page.contains("task b"), "{page}");
+    world.act(&Act::Restore(key("a")));
+    world.act(&Act::Archived(false));
+    assert!(world.page().contains("task a"));
+}
+
+#[test]
+fn a_hidden_folder_stays_hidden_until_it_is_brought_back() {
+    let mut world = world(&[("a", Status::Done), ("b", Status::Done)]);
+    world.act_on_row(&Act::Page(PageAct::MenuHideFolder), "claudeCode/a");
+    let page = world.page();
+    assert!(page.contains("已隐藏「a」的会话") && !page.contains("task a"), "{page}");
+    let listed: Vec<String> = world.sessions().into_iter().filter(|one| one.listed).map(|one| one.id).collect();
+    assert_eq!(listed, ["b"]);
+    page_act(&mut world, PageAct::ClearMutedFolders);
+    assert!(world.page().contains("task a"));
+}

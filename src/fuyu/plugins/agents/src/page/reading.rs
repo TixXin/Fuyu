@@ -1,40 +1,21 @@
-use std::sync::Arc;
-
 use fuyu_contracts_agents::{
     Session, Status,
     agents::Key,
     control::{Can, No, Outcome, Say},
-    jump::{Landed, TerminalsV1},
     transcript::{Ask, Entry, Missing, Page, Who},
 };
-use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::{
-    Button, List, Node, Row, SendWhen, Tone, badge, button, column, empty, markdown, row, row_item, text,
-    textarea,
+    Button, Node, SendWhen, button, column, empty, markdown, row, text, textarea,
 };
-use fuyu_plugin::{Cx, Env, Failure, sort_few};
+use fuyu_plugin::{Cx, Env};
 
-use crate::jump::Said;
 use crate::rules::folder_name;
-use crate::serve::Server;
 use crate::{Act, Agents, jump, label};
 
-pub const LIST: &str = "sessions";
-
-const MOST_ROWS: usize = 60;
 const MOST_BYTES: usize = 120 * 1024;
 
 #[derive(Default)]
-pub struct Screen {
-    pub server: Option<Arc<Server>>,
-    open: Option<Open>,
-    archived: bool,
-    visible: bool,
-    boxes: u64,
-}
-
-#[derive(Default)]
-struct Open {
+pub(super) struct Open {
     key: Key,
     before: u64,
     page: Option<Page>,
@@ -102,53 +83,6 @@ fn archive_button(env: &Env, session: &Session) -> Button {
 fn line(env: &Env, session: &Session) -> String {
     let parts = [label(&session.agent), folder_name(&session.folder), env.t(status(session))];
     parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
-}
-
-fn item(env: &Env, session: &Session) -> Row {
-    let mut item = row_item(crate::book::name(session), title(session))
-        .meta(text(line(env, session)).dim())
-        .on(Act::Open(key(session)));
-    if session.status == Status::Waiting && !session.ended {
-        item = item.trail(badge(env.t("status.waiting")).tone(Tone::Warn));
-    } else if session.unseen {
-        item = item.trail(badge(env.t("page.unseen")));
-    }
-    item.button(pin_button(env, session)).button(archive_button(env, session))
-}
-
-fn sessions(env: &Env, known: &[Session], archived: bool) -> Node {
-    let mut shown: Vec<&Session> = known
-        .iter()
-        .filter(|session| if archived { session.archived } else { session.listed })
-        .collect();
-    sort_few(&mut shown, |a, b| b.pinned.cmp(&a.pinned));
-    shown.truncate(MOST_ROWS);
-    let pinned = shown.iter().filter(|session| session.pinned && !session.archived).count();
-    let hidden = known.iter().filter(|session| session.archived).count();
-    let mut table = List::of(LIST, shown.iter().map(|session| item(env, session))).name(env.t("page.list"));
-    if !archived && pinned > 0 && pinned < shown.len() {
-        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-        table = table.group("pinned", env.t("page.pinned"), count(pinned)).group(
-            "others",
-            env.t("page.others"),
-            count(shown.len() - pinned),
-        );
-    }
-    let nothing = if archived {
-        empty(env.t("page.noArchived"))
-    } else {
-        empty(env.t("page.emptyTitle")).hint(env.t("page.emptyHint"))
-    };
-    let mut page: Vec<Node> = Vec::new();
-    if archived {
-        page.push(button(env.t("page.back")).icon("arrow-left").ghost().on(Act::Archived(false)).into());
-    }
-    page.push(table.empty(nothing).into());
-    if !archived && hidden > 0 {
-        let count = env.tf("page.archivedCount", &[("n", &hidden)]);
-        page.push(button(count).icon("archive").ghost().on(Act::Archived(true)).into());
-    }
-    column(page).into()
 }
 
 fn newest_that_fit(entries: &[Entry]) -> &[Entry] {
@@ -234,7 +168,7 @@ fn controls(env: &Env, open: &Open, boxes: u64) -> Vec<Node> {
     body
 }
 
-fn session_page(env: &Env, screen: &Screen, open: &Open, session: Option<&Session>) -> Node {
+fn session_page(env: &Env, boxes: u64, open: &Open, session: Option<&Session>) -> Node {
     let back = Button::icon_only("arrow-left", env.t("page.back")).on(Act::Close);
     let mut head: Vec<Node> = vec![back.into()];
     if let Some(session) = session {
@@ -248,24 +182,19 @@ fn session_page(env: &Env, screen: &Screen, open: &Open, session: Option<&Sessio
         page.push(text(line(env, session)).dim().into());
     }
     page.extend(transcript(env, open));
-    page.extend(controls(env, open, screen.boxes));
+    page.extend(controls(env, open, boxes));
     column(page).on_escape(Act::Close).into()
 }
 
 impl Agents {
-    pub(crate) fn page(&self, env: &Env) -> Node {
-        let known = self.sent.as_deref().unwrap_or_default();
-        match &self.screen.open {
-            Some(open) => {
-                let session = known.iter().find(|one| one.agent == open.key.agent && one.id == open.key.id);
-                session_page(env, &self.screen, open, session)
-            }
-            None => sessions(env, known, self.screen.archived),
-        }
+    pub(super) fn view_session(&self, open: &Open, env: &Env) -> Node {
+        session_page(env, self.screen.boxes, open, self.session_of(&open.key))
     }
 
-    fn session_of(&self, key: &Key) -> Option<&Session> {
-        self.sent.as_deref()?.iter().find(|one| one.agent == key.agent && one.id == key.id)
+    pub(super) fn note_on_session(&mut self, key: &Key, words: Option<String>) {
+        if let Some(open) = self.screen.open.as_mut().filter(|open| open.key == *key) {
+            open.note = words;
+        }
     }
 
     fn read(&mut self, before: u64, cx: &mut Cx<Act>) {
@@ -298,13 +227,6 @@ impl Agents {
             self.read(0, cx);
         }
         self.ask_can(cx);
-    }
-
-    pub(crate) fn shown(&mut self, visible: bool, cx: &mut Cx<Act>) {
-        self.screen.visible = visible;
-        if visible {
-            self.follow(cx);
-        }
     }
 
     pub(crate) fn show(&mut self, key: Key, cx: &mut Cx<Act>) {
@@ -395,27 +317,6 @@ impl Agents {
         if let Some(open) = self.screen.open.as_mut().filter(|open| open.key == *key) {
             open.stopping = false;
             open.note = Some(cx.t(outcome.no.map_or("page.stopped", refusal)).to_owned());
-        }
-    }
-
-    pub(crate) fn jump_to(&mut self, key: Key, cx: &mut Cx<Act>) {
-        let Some(goto) = self.session_of(&key).map(jump::goto) else { return };
-        self.book.see(&key);
-        let terminals = cx.service::<TerminalsV1>();
-        cx.run(async move { terminals.jump(Caller::default(), goto).await }, move |landed| Act::Jumped(key, landed));
-        self.refresh(cx);
-    }
-
-    pub(crate) fn jumped(&mut self, key: &Key, landed: Result<Landed, Failure>, cx: &mut Cx<Act>) {
-        let said = match landed {
-            Ok(landed) => jump::said(&landed, cx),
-            Err(_) => Said::Problem(cx.t("jump.noTerminals").to_owned()),
-        };
-        if let Some(open) = self.screen.open.as_mut().filter(|open| open.key == *key) {
-            open.note = match said {
-                Said::Nothing => None,
-                Said::Message(text) | Said::Problem(text) => Some(text),
-            };
         }
     }
 }

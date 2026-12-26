@@ -19,6 +19,8 @@ fuyu-contracts-search.workspace = true
 fuyu-libs-agents.workspace = true
 fuyu-plugin.workspace = true
 fuyu-system-data.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-integration.workspace = true
 fuyu-system-machine.workspace = true
 fuyu-system-relay.workspace = true
 serde.workspace = true
@@ -32,10 +34,10 @@ icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["agent", "session", "claude", "codex", "会话", "代理"]
 provides = ["agents/v1", "agents.harness/v1", "agents.control/v1", "agents.transcript/v1", "agents.approvals/v1"]
-uses = ["terminals/v1", "search.source/v1", "commands/v1", "relay/v1", "fs/v1", "process/v1"]
+uses = ["terminals/v1", "search.source/v1", "commands/v1", "relay/v1", "fs/v1", "process/v1", "clipboard/v1", "shell-integration/v1"]
 
 points = [
-  { kind = "island.page/v2", id = "main", title = { zh = "AI 会话", en = "AI sessions" }, height = 420 },
+  { kind = "island.page/v2", id = "main", title = { zh = "AI 会话", en = "AI sessions" }, height = 460 },
 ]
 
 settings = [

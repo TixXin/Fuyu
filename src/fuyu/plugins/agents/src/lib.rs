@@ -2,7 +2,7 @@ mod approvals;
 pub mod book;
 pub mod control;
 pub mod jump;
-mod page;
+pub mod page;
 pub mod rules;
 mod search;
 mod serve;
@@ -23,14 +23,13 @@ use fuyu_contracts_agents::{
 use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as Installed};
 use fuyu_contracts_search::source::{Run, SearchSourceV1};
 use fuyu_plugin::api::Caller;
-use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts};
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts};
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_machine::process::{Output, ProcessV1, Run as Command};
 use fuyu_system_relay::RelayV1;
 use serde::{Deserialize, Serialize};
 
 use crate::book::Book;
-use crate::rules::Rules;
 use crate::page::Screen;
 use crate::search::Index;
 use crate::serve::{Server, Shared, lock};
@@ -44,6 +43,7 @@ pub const PLUGIN_ID: &str = "@fuyu/agents";
 #[serde(default)]
 pub struct Agents {
     pub book: Book,
+    pub page: page::Store,
     #[serde(skip)]
     shared: Shared,
     #[serde(skip)]
@@ -56,6 +56,9 @@ pub struct Agents {
 
 #[derive(Serialize, Deserialize)]
 pub enum Act {
+    Page(page::PageAct),
+    #[serde(skip)]
+    PageBg(page::BgAct),
     Archive(Key),
     Restore(Key),
     Pin(Key, bool),
@@ -113,7 +116,7 @@ pub enum Act {
 
 impl Agents {
     fn refresh(&mut self, cx: &mut Cx<Act>) {
-        let known = self.book.known(&Rules::read(cx), cx.now_ms());
+        let known = self.book.known(&self.effective_rules(cx), cx.now_ms());
         if self.sent.as_ref() != Some(&known) {
             lock(&self.shared).known.clone_from(&known);
             cx.publish(AgentsV1::sessions(), &known);
@@ -142,11 +145,17 @@ impl Plugin for Agents {
     };
 
     fn view(&self, _surface: &Surface, env: &Env) -> Node {
-        self.page(env)
+        self.view_page(env)
     }
 
-    fn visible(&mut self, _surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
-        self.shown(visible, cx);
+    fn rows(&self, _surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+        self.view_rows(list, from, to, env)
+    }
+
+    fn visible(&mut self, surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
+        if surface.point == Point::IslandPage {
+            self.page_visible(visible, cx);
+        }
     }
 
     fn start(&mut self, cx: &mut Cx<Act>) {
@@ -180,6 +189,8 @@ impl Plugin for Agents {
 
     fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
         match act {
+            Act::Page(act) => self.page_act(act, cx),
+            Act::PageBg(act) => self.page_bg(act, cx),
             Act::Archive(key) => {
                 self.book.archive(&key);
                 self.refresh(cx);
@@ -207,7 +218,7 @@ impl Plugin for Agents {
             Act::Could(key, can) => self.could(&key, can),
             Act::Sent(key, outcome) => self.sent(&key, outcome, cx),
             Act::Stopped(key, outcome) => self.stopped(&key, outcome, cx),
-            Act::Jumped(key, landed) => self.jumped(&key, landed, cx),
+            Act::Jumped(key, landed) => self.jumped(key, landed, cx),
             Act::Resume(key, command) => {
                 let process = cx.service::<ProcessV1>();
                 cx.run(async move { process.run(Caller::default(), command).await }, move |done| {

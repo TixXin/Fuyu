@@ -262,6 +262,8 @@ dependencies = [
  "fuyu-libs-agents",
  "fuyu-plugin",
  "fuyu-system-data",
+ "fuyu-system-input",
+ "fuyu-system-integration",
  "fuyu-system-machine",
  "fuyu-system-relay",
  "serde",
