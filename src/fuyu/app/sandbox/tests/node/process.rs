@@ -86,6 +86,10 @@ impl Hears for Delayed {
         self.0.log(line);
     }
 
+    fn opened(&self, path: String) {
+        self.0.opened(path);
+    }
+
     fn ended(&self, ending: Ending) {
         self.0.ended(ending);
     }

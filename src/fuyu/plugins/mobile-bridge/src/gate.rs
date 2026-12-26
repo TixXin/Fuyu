@@ -250,7 +250,7 @@ impl MobileBridge {
             Answer::Welcome => (None, self.welcome(None, true)),
             Answer::Ask(no) => {
                 let promise = self.promise();
-                let promise = promise.as_deref().map(|c| Promise { v: crate::pairing::PAIR_c });
+                let promise = promise.as_deref().map(|c| Promise { v: crate::pairing::PAIR_PROTOCOL, c });
                 (Some(no), self.welcome(promise, true))
             }
             Answer::No(reason) => {
