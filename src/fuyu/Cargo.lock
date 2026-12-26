@@ -1438,6 +1438,7 @@ name = "todos"
 version = "0.1.0"
 dependencies = [
  "fuyu-contracts-capture",
+ "fuyu-contracts-island",
  "fuyu-contracts-planner",
  "fuyu-contracts-search",
  "fuyu-plugin",
