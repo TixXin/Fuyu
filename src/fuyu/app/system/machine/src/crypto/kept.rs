@@ -32,6 +32,19 @@ pub(super) fn read(text: &str) -> Option<Private> {
     Private::read(secret).filter(|key| key.public()[1..] == *coordinates)
 }
 
+pub(super) fn holds_one(text: &str) -> bool {
+    read(text).is_some() || serde_json::from_str(text).is_ok_and(|value| has_one(&value))
+}
+
+fn has_one(value: &Value) -> bool {
+    match value {
+        Value::String(text) => read(text).is_some(),
+        Value::Array(all) => all.iter().any(has_one),
+        Value::Object(all) => all.contains_key("privateJwk") || all.values().any(has_one),
+        _ => false,
+    }
+}
+
 fn from_jwk(text: &str) -> Option<Zeroizing<Vec<u8>>> {
     let kept: Value = serde_json::from_str(text).ok()?;
     let jwk = &kept["privateJwk"];

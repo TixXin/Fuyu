@@ -6,16 +6,11 @@ use app_system_base::{
 use fuyu_system_machine::secrets::{Get, List, Names, Remove, Secret, Secrets as Contract, Set};
 
 use super::{Secrets, room_for_keys};
-use crate::crypto::is_key;
+use crate::crypto::{holds_a_key, is_key};
 
 pub struct SecretsService(pub Secrets);
 
-fn keep_to_itself(secrets: &Secrets, caller: &str, plugin: Option<&str>, name: &str) -> Done<()> {
-    if plugin.is_some_and(|plugin| plugin != caller) {
-        return Err(Error::protected(
-            "a private key is not read by another plugin",
-        ));
-    }
+fn not_taken_over(secrets: &Secrets, caller: &str, name: &str) -> Done<()> {
     match secrets.get(&room_for_keys(caller), None, name) {
         Err(error) if error.code == Code::NotFound => Ok(()),
         _ => Err(Error::protected("that key is used through crypto/v1 now")),
@@ -30,8 +25,12 @@ impl Contract for SecretsService {
         in_background(move || {
             let (caller, plugin) = (owner(&caller), request.plugin.as_deref());
             let value = secrets.get(caller, plugin, &request.name)?;
+            if plugin.is_some_and(|plugin| plugin != caller) && holds_a_key(&value) {
+                let why = "a private key is not read by another plugin";
+                return Err(Error::protected(why));
+            }
             if is_key(&value) {
-                keep_to_itself(&secrets, caller, plugin, &request.name)?;
+                not_taken_over(&secrets, caller, &request.name)?;
             }
             Ok(Secret { value })
         })

@@ -247,6 +247,10 @@ impl Crypto {
     }
 }
 
+pub fn holds_a_key(text: &str) -> bool {
+    kept::holds_one(text)
+}
+
 pub fn is_key(text: &str) -> bool {
     kept::read(text).is_some()
 }

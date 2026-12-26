@@ -307,6 +307,42 @@ fn a_private_key_is_read_by_no_other_plugin_and_by_its_own_only_until_it_is_take
     assert_eq!(bench.secrets.get(PHONE, None, "identity").unwrap(), text);
 }
 
+#[test]
+fn a_list_with_private_keys_in_it_is_read_by_its_own_plugin_only() {
+    let (bench, sample) = (bench(), sample());
+    let secret = sample["room"]["secret"].as_str().unwrap();
+    let rooms = json!({ "active": { "room": "a", "secret": secret }, "retiring": [] });
+    let earlier =
+        json!({ "active": { "room": "a" }, "retiring": [{ "room": "b", "secret": secret }] });
+    let nested = json!({ "rooms": [{ "privateJwk": { "kty": "EC" } }] });
+    let plain = json!({ "active": { "room": "a" }, "retiring": [], "note": "not a key" });
+    let service = SecretsService(bench.secrets.clone());
+    let get = |caller: &str, plugin: Option<&str>| {
+        let get = Get {
+            name: "relayRooms".to_owned(),
+            plugin: plugin.map(str::to_owned),
+        };
+        oneshot::wait(service.get(Caller::of(&Arc::from(caller)), get)).map(|secret| secret.value)
+    };
+    for (kept, with_a_key) in [
+        (rooms, true),
+        (earlier, true),
+        (nested, true),
+        (plain, false),
+    ] {
+        let kept = kept.to_string();
+        bench.secrets.set(PHONE, "relayRooms", &kept).unwrap();
+        assert_eq!(get(PHONE, None).unwrap(), kept);
+        assert_eq!(get(PHONE, Some(PHONE)).unwrap(), kept);
+        let read = get(SPY, Some(PHONE));
+        if with_a_key {
+            assert_eq!(code(read), "protected", "{kept}");
+        } else {
+            assert_eq!(read.unwrap(), kept);
+        }
+    }
+}
+
 struct Asks {
     kept: MemoryVault,
     asked: Mutex<mpsc::Sender<()>>,

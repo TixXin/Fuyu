@@ -32,7 +32,7 @@
 - [x] 旧版存的两种写法都认；抄到插件读不到的一格，旧的那条不动，退回旧版照常用（`keys_the_old_app_kept_are_copied_to_a_place_no_plugin_reads_and_stay_for_the_old_app`）
 - [x] 存着但坏了回 `damaged`，不拿新的盖掉（`a_damaged_key_is_told_and_never_replaced`）
 - [x] 发送的序号由主程序数，只增不重；收到旧序号、改过的密文、对不上的随机数都不开，也不推进序号（`numbers_only_go_up_and_an_old_frame_is_never_opened_again`）
-- [x] 私钥不能经 `secrets/v1` 读走：别的插件点名读不到；自己的抄进 `crypto/v1` 之后也读不到，旧那条不删（`a_private_key_is_read_by_no_other_plugin_and_by_its_own_only_until_it_is_taken_over`）
+- [x] 私钥不能经 `secrets/v1` 读走：别的插件点名读不到；自己的抄进 `crypto/v1` 之后也读不到，旧那条不删；一条里夹着私钥的也只有自己能读（`a_private_key_is_read_by_no_other_plugin_and_by_its_own_only_until_it_is_taken_over`、`a_list_with_private_keys_in_it_is_read_by_its_own_plugin_only`）
 - [x] 系统弹框问用户时，只有那个插件在等；用户不允许就回 `os-permission`，不新建，下次能再读（`while_the_system_asks_only_that_plugin_waits_and_a_no_makes_no_new_key`）
 - [x] 刚生成的私钥参与一次协商就作废，带序号的钥匙必须有它参与：同一次协商不会又从 0 数起，也不会再算出一把同值的钥匙另作他用（`numbered_keys_never_come_twice_from_the_same_agreement`）
 - [x] 只用一次的钥匙封一段、开一段就不再能用（`a_key_used_once_opens_one_text_and_seals_one`）
