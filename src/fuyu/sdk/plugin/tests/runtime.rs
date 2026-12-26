@@ -201,8 +201,9 @@ fn a_subscription_has_its_own_failure_and_gap_callbacks_and_survives_a_retry() {
 
 #[test]
 fn a_parameterized_publication_carries_its_parameter_and_the_fake_filters_by_it() {
-    let mut fake = Fake::<Water>::new().start();
+    let mut fake = Fake::<Water>::new().strict().start();
     fake.command("level");
+    assert_eq!(fake.emit(WellV1::level(), &9), 0);
     assert_eq!(fake.emit_for(WellV1::level(), 2, &5), 1);
     assert_eq!(fake.plugin().cups, 5);
     let mut runtime = fuyu_plugin::Runtime::<Water>::default();
@@ -428,4 +429,13 @@ fn stopping_waits_for_the_action_and_the_call_it_sends() {
         out = guest.turn(vec![Ok(Inbound::Done { id: call, body: raw(&value).unwrap() })]);
     }
     assert!(matches!(out.last(), Some(Outbound::Done { id: 42, body }) if body.get() == "4"));
+}
+
+#[test]
+fn strict_memory_refuses_oversize_content_without_losing_the_previous_value() {
+    let mut fake = Fake::<Secretive>::new().strict().start();
+    say(&mut fake, "kept");
+    say(&mut fake, &"a".repeat(1 << 20));
+    assert_eq!(fake.in_memory(), Some(&json!("kept")));
+    assert!(fake.plugin().told.is_empty());
 }

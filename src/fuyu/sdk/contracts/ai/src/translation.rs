@@ -26,6 +26,14 @@ impl Show {
     pub fn new(text: String) -> Self {
         Self { text, ..Self::default() }
     }
+
+    /// 和翻译服务共用的输入检查。
+    pub fn validate(&self) -> Result<(), Failure> {
+        if self.text.trim().is_empty() {
+            return Err(Failure::new(Failure::BAD_PARAMS, "there is no text"));
+        }
+        Ok(())
+    }
 }
 
 fuyu_api::setters!(Show { with_translated => translated: Option<String> });
@@ -60,7 +68,26 @@ impl FakeTranslations {
 
 impl Translations for FakeTranslations {
     fn show(&self, _caller: Caller, request: Show) -> BoxFuture<'_, Result<(), Failure>> {
+        if let Err(failure) = request.validate() {
+            return Box::pin(async move { Err(failure) });
+        }
         self.lock().push(request);
         Box::pin(async { Ok(()) })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::task::{Context, Poll, Waker};
+
+    #[test]
+    fn blank_text_is_refused_without_recording_a_translation() {
+        let fake = FakeTranslations::default();
+        let request = Show::new(" \t\n".into());
+        let mut call = fake.show(Caller::default(), request);
+        let result = call.as_mut().poll(&mut Context::from_waker(Waker::noop()));
+        assert!(matches!(result, Poll::Ready(Err(error)) if error.is(Failure::BAD_PARAMS)));
+        assert!(fake.shown().is_empty());
     }
 }

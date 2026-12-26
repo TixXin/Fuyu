@@ -26,6 +26,7 @@ pub enum Code {
     /// That is off limits, whoever asks.
     Protected,
     /// The request itself is wrong.
+    #[serde(rename = "bad-params", alias = "invalid")]
     Invalid,
     /// Anything else.
     Failed,
@@ -44,7 +45,7 @@ impl Code {
             Self::Damaged => "damaged",
             Self::Unreachable => "unreachable",
             Self::Protected => "protected",
-            Self::Invalid => "invalid",
+            Self::Invalid => Failure::BAD_PARAMS,
             Self::Failed => "failed",
         }
     }
@@ -147,14 +148,24 @@ impl std::error::Error for Error {}
 
 impl From<Error> for Failure {
     fn from(error: Error) -> Self {
-        let code = match error.code {
-            Code::Invalid => Failure::BAD_PARAMS,
-            other => other.as_str(),
-        };
-        let message = match error.permission {
-            Some(permission) => format!("{permission}: {}", error.message),
-            None => error.message,
-        };
-        Failure::new(code, message)
+        let mut failure = Failure::new(error.code.as_str(), error.message);
+        failure.permission = error.permission;
+        failure
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn codes_and_permission_survive_conversion() {
+        assert_eq!(Code::Invalid.as_str(), Failure::BAD_PARAMS);
+        assert_eq!(serde_json::to_string(&Code::Invalid).unwrap(), r#""bad-params""#);
+        assert_eq!(serde_json::from_str::<Code>(r#""invalid""#).unwrap(), Code::Invalid);
+        let failure: Failure = Error::os_permission("screen", "denied").into();
+        let back: Failure = serde_json::from_slice(&serde_json::to_vec(&failure).unwrap()).unwrap();
+        assert_eq!(back.permission.as_deref(), Some("screen"));
+        assert_eq!(back.message, "denied");
     }
 }

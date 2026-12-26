@@ -237,6 +237,59 @@ fuyu_api::setters!(Detail {
     with_html => html: Option<String>,
 });
 
+/// 单独读文字或 HTML。首次从 0 开始，之后传上次答复的 next。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ReadPart {
+    pub id: String,
+    #[serde(default)]
+    pub html: bool,
+    #[serde(default)]
+    pub offset: u64,
+}
+
+impl ReadPart {
+    pub fn new(id: String) -> Self {
+        Self { id, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(ReadPart { with_html => html: bool, with_offset => offset: u64 });
+
+/// 完整 UTF-8 字符组成的一段。内容不可见或不存在时 value 为空值。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct TextPart {
+    pub value: Option<String>,
+    pub next: Option<u64>,
+}
+
+impl TextPart {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(TextPart { with_value => value: Option<String>, with_next => next: Option<u64> });
+
+impl Detail {
+    /// 单段至多 512 KiB，控制字符全部转义后也能装进一条消息。
+    pub fn part(&self, html: bool, offset: u64) -> Result<TextPart, fuyu_api::Failure> {
+        let source = if html { &self.html } else { &self.text };
+        let Some(text) = source.as_deref().filter(|_| !self.entry.masked && self.entry.kind == Kind::Text) else {
+            return Ok(TextPart::default());
+        };
+        let bad = || fuyu_api::Failure::new(fuyu_api::Failure::BAD_PARAMS, "invalid UTF-8 offset");
+        let start = usize::try_from(offset).map_err(|_| bad())?;
+        let rest = text.get(start..).ok_or_else(bad)?;
+        let end = rest.floor_char_boundary(512 << 10);
+        Ok(TextPart {
+            value: Some(rest[..end].to_owned()),
+            next: (end < rest.len()).then_some(offset + end as u64),
+        })
+    }
+}
+
 /// Put an entry back on the system clipboard.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -434,6 +487,8 @@ service! {
         async fn list(List) -> Listing;
         /// One entry with its content.
         async fn get(Id) -> Detail;
+        /// 分段读大记录。偏移量按 UTF-8 字节算。
+        async fn get_part(ReadPart) -> TextPart;
         /// Put an entry back on the system clipboard.
         async fn copy(CopyEntry) -> ();
         /// Keep entries, or stop keeping them.

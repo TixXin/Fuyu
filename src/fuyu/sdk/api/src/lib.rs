@@ -16,8 +16,8 @@ mod surface;
 pub use compat::{decode_items, extension, read_items, unknown_variant};
 pub use serde_json::Value as Json;
 pub use contract::{
-    BoxFuture, Caller, Click, Confirmation, Contract, Failure, Give, Out, Parts, Shared, Signal,
-    SignalKind, Wire, decode, encode, method_budget_ms,
+    BoxFuture, Caller, Click, Client, Confirmation, Contract, Failure, Give, Out, Parts, Shared, Signal,
+    SignalKind, Wire, decode, decode_result, encode, encode_request, method_budget_ms,
 };
 pub use manifest::{Command, Manifest, PluginRuntime, PointEntry, Setting, SettingKind, Words};
 pub use message::{

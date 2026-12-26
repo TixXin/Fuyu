@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use fuyu_api::{Failure, Out, Parts, decode};
+use fuyu_api::{Failure, Out, Parts, decode_result};
 use serde::{Serialize, de::DeserializeOwned};
 
 use crate::Movable;
@@ -15,7 +15,7 @@ pub struct Collected<T> {
 impl<T: DeserializeOwned> Collected<T> {
     pub fn take(&self) -> Result<Vec<T>, Failure> {
         let parts = std::mem::take(&mut *self.kept.lock().unwrap_or_else(PoisonError::into_inner));
-        parts.iter().map(|part| decode(part)).collect()
+        parts.iter().map(|part| decode_result(part)).collect()
     }
 }
 
@@ -45,7 +45,7 @@ pub fn each<T: Serialize + DeserializeOwned>(on: impl FnMut(T) + Movable + 'stat
     let give = move |part: Vec<u8>| {
         let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
         if state.is_ok() {
-            *state = decode(&part).map(|part| on.lock().unwrap_or_else(PoisonError::into_inner)(part));
+            *state = decode_result(&part).map(|part| on.lock().unwrap_or_else(PoisonError::into_inner)(part));
         }
     };
     (Out::new(Parts::new(Arc::new(give))), handled)
@@ -69,6 +69,6 @@ mod tests {
         parts.give(b"nonsense".to_vec());
         parts.give(b"2".to_vec());
         assert_eq!(*seen.lock().expect("seen"), [1]);
-        assert_eq!(handled.done().expect_err("unreadable").code, Failure::BAD_PARAMS);
+        assert_eq!(handled.done().expect_err("unreadable").code, Failure::BAD_RESULT);
     }
 }

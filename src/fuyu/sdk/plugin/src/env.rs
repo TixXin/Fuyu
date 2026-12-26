@@ -10,7 +10,6 @@ pub struct Env {
     pub(crate) settings: BTreeMap<String, Value>,
     pub(crate) changed_keys: Vec<String>,
     pub(crate) locale: String,
-    pub(crate) utc_offset_min: i32,
     pub(crate) data_dir: String,
     pub(crate) system: String,
     pub(crate) view_nodes: Vec<String>,
@@ -19,7 +18,7 @@ pub struct Env {
     pub(crate) widgets: BTreeMap<Surface, ViewFrame>,
     pub(crate) current: Option<Surface>,
     pub(crate) visible: SmallMap<Surface, ()>,
-    pub(crate) clock: Option<u64>,
+    pub(crate) clock: crate::clock::Clock,
 }
 
 impl Env {
@@ -48,7 +47,7 @@ impl Env {
         &self.locale
     }
 
-    /// 设置项现在的值；没有或类型不对时是 `T` 的默认值。
+    /// 兼容旧代码。没有或类型不对时是 `T` 的默认值。新代码请用 [`Env::try_setting`]。
     pub fn setting<T: DeserializeOwned + Default>(&self, key: &str) -> T {
         self.try_setting(key).ok().flatten().unwrap_or_default()
     }
@@ -74,16 +73,23 @@ impl Env {
 
     /// 现在的毫秒时刻（UTC）。
     pub fn now_ms(&self) -> u64 {
-        self.clock.unwrap_or_else(|| {
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
-        })
+        self.time().unix_ms
     }
 
-    /// 本地时间的毫秒数，拿去算今天几号、几点。
+    /// 本地比 UTC 快几分钟。收到 timer/v1 的 clock 事件或 now 答复时更新。
+    pub fn utc_offset_minutes(&self) -> i32 {
+        self.clock.minutes()
+    }
+
+    /// 一次读出 UTC、本地时间和偏移量。
+    pub fn time(&self) -> crate::Time {
+        self.clock.time()
+    }
+
+    /// 本地时间的毫秒数，早于 1970 年时返回零。
     pub fn local_ms(&self) -> u64 {
-        self.now_ms().saturating_add_signed(i64::from(self.utc_offset_min) * 60_000)
+        let time = self.time();
+        time.unix_ms.saturating_add_signed(i64::from(time.utc_offset_minutes) * 60_000)
     }
 
     /// 插件自己的数据目录。

@@ -9,12 +9,13 @@ const limits = { u64: [0n, (1n << 64n) - 1n], i64: [-(1n << 63n), (1n << 63n) - 
 export const messageLimit = 4 << 20
 export const size = text => Buffer.byteLength(text, 'utf8')
 
-export function error(code, message) {
-  return Object.assign(new Error(message), { code })
+export function error(code, message, permission) {
+  return Object.assign(new Error(message), { code }, typeof permission === 'string' ? { permission } : {})
 }
 
 export function failure(reason, fallback = 'bad-result') {
   return {
+    ...(typeof reason?.permission === 'string' && { permission: reason.permission }),
     code: typeof reason?.code === 'string' ? reason.code : fallback,
     message: String(reason?.message ?? reason).slice(0, 4096)
   }
@@ -74,13 +75,23 @@ export function bytes(text) {
 function sql(value, writing) {
   if (value === null || typeof value === 'string') return value
   if (writing) {
-    if (typeof value === 'number') return real(value)
+    if (typeof value === 'number') {
+      if (!Number.isFinite(value)) throw TypeError('Expected a finite SQLite real')
+      return { f: Object.is(value, -0) ? '-0e0' : value.toExponential().replace('e+', 'e') }
+    }
     if (value instanceof Uint8Array) return { base64: base64(value) }
   } else {
     if (JSON.isRawJSON(value)) return Number(value.rawJSON)
     if (typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)) return value
     if (typeof value === 'boolean') return value ? 1n : 0n
-    if (record(value) && Object.keys(value).length === 1) return bytes(value.base64)
+    if (record(value) && Object.keys(value).length === 1) {
+      if (typeof value.f === 'string' && /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(value.f)) {
+        const n = Number(value.f)
+        if (Number.isFinite(n)) return n
+        throw TypeError('Expected a finite SQLite real')
+      }
+      return bytes(value.base64)
+    }
   }
   return convert('i64', value, writing)
 }

@@ -86,6 +86,60 @@ impl Text {
     }
 }
 
+/// 分段读取 UTF-8 文件。read 接收偏移和本段字节上限，返回本段内容和整个文件的字节数。
+/// 接收方只会拿到完整字符。文件变长、变短或提前结束都报错。
+pub async fn each_utf8<F: Future<Output = Result<(crate::Content, u64), crate::Failure>>>(
+    limit: u64,
+    mut read: impl FnMut(u64, u64) -> F,
+    mut take: impl FnMut(&str) -> Result<(), crate::Failure>,
+) -> Result<u64, crate::Failure> {
+    use crate::{Content, Failure};
+    let bad = || Failure::new(Failure::BAD_RESULT, "invalid UTF-8 or inconsistent file size");
+    let mut text = Text::with_limit(STRIDE + 4);
+    let mut expected = None;
+    loop {
+        let offset = text.read();
+        let length = (STRIDE as u64).min(limit.saturating_sub(offset).max(1));
+        let (content, size) = read(offset, length).await?;
+        if size > limit {
+            return Err(Failure::new(Failure::TOO_LARGE, "file exceeds read limit"));
+        }
+        let bytes = match content {
+            Content::Bytes(bytes) => bytes.0,
+            Content::Text(text) => text.into_bytes(),
+            _ => return Err(bad()),
+        };
+        let count = bytes.len() as u64;
+        if expected.replace(size).is_some_and(|old| old != size)
+            || count > length || count > size.saturating_sub(offset) || (count == 0 && offset != size)
+        {
+            return Err(bad());
+        }
+        let done = text.add(&bytes, size).ok_or_else(bad)?;
+        let part = text.take();
+        if !part.is_empty() {
+            take(&part)?;
+        }
+        if done {
+            return Ok(size);
+        }
+    }
+}
+
+/// 收齐各段后返回完整文字，最多 limit 字节。
+pub async fn read_utf8<F: Future<Output = Result<(crate::Content, u64), crate::Failure>>>(
+    limit: u64,
+    read: impl FnMut(u64, u64) -> F,
+) -> Result<String, crate::Failure> {
+    let mut result = String::new();
+    each_utf8(limit, read, |part| {
+        result.try_reserve(part.len()).map_err(|_| crate::Failure::new(crate::Failure::TOO_LARGE, "cannot allocate text"))?;
+        result.push_str(part);
+        Ok(())
+    }).await?;
+    Ok(result)
+}
+
 fn unfinished(bytes: &[u8]) -> usize {
     let tail = bytes
         .iter()

@@ -7,6 +7,7 @@ export type ByteSource = Uint8Array | { bytes: Uint8Array } | { inline: Uint8Arr
 export interface Blobs {
   read(source: ByteSource, options?: { release?: boolean; limit?: bigint; signal?: AbortSignal }): Promise<Uint8Array>
   release(id: bigint): Promise<boolean>
+  withOwned<T>(ids: Iterable<bigint>, work: () => T | Promise<T>): Promise<T>
 }
 declare const payload: unique symbol
 export interface Method<I = unknown, O = unknown, Stream extends boolean = boolean> {
@@ -15,6 +16,7 @@ export interface Method<I = unknown, O = unknown, Stream extends boolean = boole
   readonly output: unknown
   readonly stream: Stream
   readonly budget_ms: number
+  readonly split?: string
 }
 export interface Signal<I = unknown, O = unknown, Kind extends 'event' | 'state' = 'event' | 'state'> {
   readonly [payload]?: [I, O]

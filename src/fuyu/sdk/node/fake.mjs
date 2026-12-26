@@ -102,7 +102,7 @@ export class Fake {
     const id = ++this.#id
     const answers = this.send({ [tag]: { ...fields, id } })
     const problem = answers.find(m => m.failed?.id === id)?.failed.failure
-    if (problem) throw error(problem.code, problem.message)
+    if (problem) throw error(problem.code, problem.message, problem.permission)
     const result = answers.find(m => m.done?.id === id)
     if (!result) throw Error('Missing reply to ' + tag)
     return result.done.body

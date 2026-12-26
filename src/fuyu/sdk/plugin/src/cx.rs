@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
-use fuyu_api::{BoxFuture, Contract, Edit, Failure, Outbound, Point, Signal, SmallMap, Surface, UserAct, Wire, raw};
+use fuyu_api::{BoxFuture, Client, Contract, Edit, Failure, Outbound, Point, Signal, SmallMap, Surface, UserAct, Wire, raw};
 use fuyu_view::{Banner, Hover, Line, Trail};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::value::RawValue;
@@ -22,6 +22,7 @@ type Posted<A> = Vec<(Option<u64>, A)>;
 /// 给本插件提供的服务实现用：它们拿不到 `&mut self`，把动作交回来处理。
 pub struct Handle<A> {
     origin: Origin,
+    clock: crate::clock::Clock,
     acts: Arc<Mutex<Posted<A>>>,
 }
 
@@ -32,11 +33,20 @@ const _: fn(Handle<()>) = |handle| {
 
 impl<A> Clone for Handle<A> {
     fn clone(&self) -> Self {
-        Self { origin: self.origin.clone(), acts: Arc::clone(&self.acts) }
+        Self { origin: self.origin.clone(), clock: self.clock.clone(), acts: Arc::clone(&self.acts) }
     }
 }
 
 impl<A> Handle<A> {
+    /// 和插件共用同一个时钟，测试时跟随 Fake::at 和 Fake::pass。
+    pub fn time(&self) -> crate::Time {
+        self.clock.time()
+    }
+
+    pub fn now_ms(&self) -> u64 {
+        self.time().unix_ms
+    }
+
     pub fn post(&self, act: A) {
         let during = self.origin.get();
         self.acts.lock().unwrap_or_else(PoisonError::into_inner).push((during, act));
@@ -59,6 +69,7 @@ pub(crate) struct Core<A> {
     pub env: Env,
     pub link: Link,
     pub tasks: Vec<Task<A>>,
+    pub rows_only: bool,
     pub watches: SmallMap<u64, OnSignal<A>>,
     pub served: SmallMap<&'static str, Arc<dyn Wire>>,
     pub posted: Handle<A>,
@@ -69,8 +80,9 @@ impl<A> Default for Core<A> {
     fn default() -> Self {
         let link = Link::default();
         Self {
-            env: Env::default(),
-            posted: Handle { origin: link.origin.clone(), acts: Arc::default() },
+            env: Env { clock: link.clock.clone(), ..Env::default() },
+            rows_only: false,
+            posted: Handle { origin: link.origin.clone(), clock: link.clock.clone(), acts: Arc::default() },
             link,
             tasks: Vec::new(),
             watches: SmallMap::default(),
@@ -97,6 +109,11 @@ impl<A: Movable + 'static> Cx<'_, A> {
     /// 别人的服务。拿到的东西可以带进 `run` 的任务里。
     pub fn service<C: Contract>(&self) -> Arc<C::Api> {
         C::proxy(Arc::new(HostWire { link: self.core.link.clone(), service: C::NAME, within: C::WITHIN }))
+    }
+
+    /// 和 `service` 同一份契约。引入服务 trait 后直接调方法，编译时能裁掉不用的方法。
+    pub fn client<C: Contract>(&self) -> Client<C> {
+        Client::new(Arc::new(HostWire { link: self.core.link.clone(), service: C::NAME, within: C::WITHIN }))
     }
 
     /// 跑一件要等的事，做完变成一个动作回来。
@@ -155,11 +172,17 @@ impl<A: Movable + 'static> Cx<'_, A> {
             id
         };
         let name = signal.name;
+        let clock = (signal.service == "timer/v1" && name == "clock").then(|| self.core.env.clock.clone());
         let read = signal.reader();
         self.core.watches.insert(
             id,
             Box::new(move |body| match read(body.get().as_bytes()) {
-                Ok(value) => then(value),
+                Ok(value) => {
+                    if let Some(clock) = &clock {
+                        clock.update(body.get().as_bytes());
+                    }
+                    then(value)
+                }
                 Err(error) => {
                     eprintln!("{name}: {error}");
                     None
@@ -261,9 +284,15 @@ impl<A: Movable + 'static> Cx<'_, A> {
         self.core.env.current.as_ref().filter(|one| surface.instance.is_none() && one.point == surface.point && one.id == surface.id).unwrap_or(surface).clone()
     }
 
-    /// 只有这个列表的行变了，不用重画整块。
+    /// 通知列表重新取行。默认仍更新可见页上的其他内容。
     pub fn rows_changed(&mut self, surface: &Surface, list: &str) {
-        self.core.link.push(Outbound::Changed { surface: self.target(surface), list: Some(list.to_owned()) });
+        self.core.link.lock().change(&self.target(surface), Some(list));
+    }
+
+    /// 当前动作只有列表行变了。可以多次调用，不会连带重画其他页。
+    pub fn only_rows_changed(&mut self, surface: &Surface, list: &str) {
+        self.core.rows_only = true;
+        self.rows_changed(surface, list);
     }
 
     /// 改某个输入框里的字。

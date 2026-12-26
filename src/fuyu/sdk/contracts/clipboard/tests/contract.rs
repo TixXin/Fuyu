@@ -66,3 +66,27 @@ fn writes_require_explicit_values_even_to_clear() {
     assert_eq!(decode::<SetNote>(br#"{"id":"x","note":""}"#).unwrap().note, "");
     assert!(!decode::<SetFavorite>(br#"{"ids":["x"],"favorite":false}"#).unwrap().favorite);
 }
+
+#[test]
+fn large_records_fit_even_after_escaping_and_keep_utf8_boundaries() {
+    use fuyu_contracts_clipboard::{Detail, ReadPart};
+    let fake = Arc::new(FakeHistory::default());
+    let text = "\0".repeat((512 << 10) - 1) + &"浮".repeat(2_000_000);
+    let id = fake.add(&text);
+    let history = HistoryV1::proxy(HistoryV1::serve(fake));
+    let mut result = String::new();
+    loop {
+        let request = ReadPart::new(id.clone()).with_html(false).with_offset(result.len() as u64);
+        let part = now(history.get_part(Caller::default(), request)).unwrap();
+        assert!(fuyu_api::encode(&part).unwrap().len() < fuyu_api::Parts::BODY_LIMIT);
+        result.push_str(&part.value.unwrap());
+        let Some(next) = part.next else { break };
+        assert_eq!(next, result.len() as u64);
+    }
+    assert_eq!(result, text);
+    let mut detail = Detail::new().with_html(Some("浮屿".into()));
+    assert_eq!(detail.part(true, 3).unwrap().value.as_deref(), Some("屿"));
+    assert!(detail.part(true, 1).unwrap_err().is(Failure::BAD_PARAMS));
+    detail.entry.masked = true;
+    assert_eq!(detail.part(true, 0).unwrap().value, None);
+}

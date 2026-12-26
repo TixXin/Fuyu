@@ -179,3 +179,22 @@ fn every_kind_of_message_from_the_host_reads_back_as_written() {
     let read: Vec<Inbound> = read_batch::<Inbound>(&wire).into_iter().map(Result::unwrap).collect();
     assert_eq!(serde_json::to_value(&read).unwrap(), serde_json::to_value(&sent).unwrap());
 }
+
+#[test]
+fn static_and_dynamic_clients_distinguish_bad_replies_from_bad_requests() {
+    struct Wrong;
+    impl fuyu_api::Wire for Wrong {
+        fn call<'a>(&'a self, _: Caller, _: &'a str, _: Vec<u8>, _: Parts) -> BoxFuture<'a, Result<Vec<u8>, Failure>> {
+            Box::pin(async { Ok(b"42".to_vec()) })
+        }
+    }
+    let client = fuyu_api::Client::<EchoV1>::new(EchoV1::serve(Arc::new(Loud)));
+    assert_eq!(now(client.shout(Caller::default(), "quiet".into())).unwrap(), "QUIET!");
+    let bad = EchoV1::proxy(Arc::new(Wrong));
+    assert!(now(bad.shout(Caller::default(), String::new())).unwrap_err().is(Failure::BAD_RESULT));
+    let stream = now(bad.count(Caller::default(), 1, Out::new(Parts::default()))).unwrap_err();
+    assert!(stream.is(Failure::BAD_RESULT));
+    assert!(fuyu_api::decode::<String>(b"42").unwrap_err().is(Failure::BAD_PARAMS));
+    let invalid = std::collections::BTreeMap::from([((1, 2), 3)]);
+    assert!(fuyu_api::encode_request(&invalid).unwrap_err().is(Failure::BAD_PARAMS));
+}
