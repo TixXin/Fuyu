@@ -1,7 +1,7 @@
 use super::*;
 
 const LATE: Duration = Duration::from_secs(21);
-const ADDED: &str = "  fuyu plugin <new|build|dev> ...           Make a plugin for Fuyu (fuyu plugin --help)\n";
+const ADDED: &str = "  fuyu plugin <new|check|build|dev|docs> ... Make a plugin for Fuyu (fuyu plugin --help)\n";
 
 #[derive(Deserialize)]
 struct Exchange {
@@ -98,6 +98,7 @@ fn every_command_prints_and_ends_as_it_did_in_the_old_version() {
     let words = |text: &str| {
         let text = text.replace("<usage>", &usage).replace("<activity usage>", &of_activity).replace("<file>", &file);
         text.replace("  fuyu --version\n", &format!("{ADDED}  fuyu --version\n"))
+            .replace("Switch the local API on in Fuyu > Settings > Local API first.", "For health, activity and mcp, switch on Fuyu > Settings > Local API first.")
     };
     for Ran { args, settings, fuyu, code, out, err } in runs {
         match settings.as_deref() {

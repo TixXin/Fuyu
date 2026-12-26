@@ -5,6 +5,7 @@ use std::task::{Context, Poll, Waker};
 use fuyu_contracts_ai::ai::AiV1;
 use fuyu_contracts_ai::fake::FakeAi;
 use fuyu_contracts_search::source::{FakeSources, SearchSourceV1};
+use fuyu_contracts_sync::data::{FakeSyncData, SyncDataV1};
 use fuyu_plugin::Surface;
 use fuyu_plugin::api::{BoxFuture, Caller, Failure, Out};
 use fuyu_plugin::fake::Fake;
@@ -331,12 +332,16 @@ fn stopped_while_a_batch_is_being_written_the_import_is_not_called_finished() {
     let mut file: serde_json::Value = serde_json::from_str(OLD).unwrap();
     file["notes"] = (0..3).map(|at| serde_json::json!({ "id": format!("n{at}"), "content": body })).collect::<Vec<_>>().into();
     world.fs.put(FILE, file.to_string().as_str());
-    let mut fake = world.builder().start();
+    let mut fake = world.builder().serve::<SyncDataV1>(Arc::new(FakeSyncData::default())).start();
     assert_eq!(saves(&mut fake).len(), 1);
-    fake.stop();
+    let stop = fake.begin_stop();
     let asked = saves(&mut fake);
     assert_eq!(asked.len(), 2);
     assert!(!asked.iter().any(|one| one.contains("upgraded")));
+    assert!(fake.take_stopped(stop).is_none());
+    let write = fake.calls().iter().find(|call| call.during == Some(stop) && call.method == "transaction").unwrap().id;
+    fake.reply(write, &Vec::<Changes>::new());
+    assert!(fake.take_stopped(stop).is_some());
 }
 
 fn told(fake: &mut Fake<Notes>) {

@@ -26,4 +26,22 @@ impl<P: Plugin> Fake<P> {
     pub fn state_saved(&mut self, saved: bool) {
         self.send(Inbound::Saved { saved });
     }
+
+    /// 停掉插件，返回它交出的状态。停机时的调用都要有假实现。
+    pub fn stop(&mut self) -> Value {
+        let id = self.begin_stop();
+        self.take_stopped(id).expect("插件没回停机。要手动回答调用，请用 begin_stop 和 take_stopped")
+    }
+
+    /// 发出停机请求，返回请求编号。需要手动回答停机时的调用时，用它代替 [`Fake::stop`]。
+    pub fn begin_stop(&mut self) -> u64 {
+        let id = self.id();
+        self.send(Inbound::Stop { id });
+        id
+    }
+
+    /// 用 [`Fake::begin_stop`] 的编号取走停机回包。插件还在收尾时返回 `None`。
+    pub fn take_stopped(&mut self, id: u64) -> Option<Value> {
+        self.answers.remove(&id).map(|answer| answer.expect("插件停机失败"))
+    }
 }

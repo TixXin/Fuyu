@@ -5,7 +5,8 @@ use std::task::{Context, Poll, Waker};
 
 use fuyu_contracts_planner::holidays::{FakeHolidays, HolidaysV1};
 use fuyu_contracts_planner::notes::{FakeNotes, NotesV1};
-use fuyu_contracts_sync::data::{Asked, Entry, SyncDataV1, TODOS, Write};
+use fuyu_contracts_search::source::{FakeSources, SearchSourceV1};
+use fuyu_contracts_sync::data::{Asked, Entry, FakeSyncData, SyncDataV1, TODOS, Write};
 use fuyu_plugin::api::{BoxFuture, Caller, Failure, Out};
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::{Point, Surface};
@@ -455,6 +456,8 @@ impl Long {
             .serve::<FsV1>(self.fs.clone())
             .serve::<LegacyV1>(old_home())
             .serve::<TimerV1>(self.timer.clone())
+            .serve::<SyncDataV1>(Arc::new(FakeSyncData::default()))
+            .serve::<SearchSourceV1>(Arc::new(FakeSources::default()))
     }
 
     fn ring(&self, fake: &mut Fake<Todos>) {
@@ -548,10 +551,14 @@ fn stopped_while_a_batch_is_being_written_the_import_is_not_called_finished() {
     let world = Long::new(old_file(20, 8));
     let mut fake = world.builder().start();
     assert_eq!(saves(&mut fake).len(), 1);
-    fake.stop();
+    let stop = fake.begin_stop();
     let asked = saves(&mut fake);
     assert_eq!(asked.len(), 2, "{:?}", asked.iter().map(String::len).collect::<Vec<_>>());
     assert!(!asked.iter().any(|one| one.contains("upgraded")));
+    assert!(fake.take_stopped(stop).is_none());
+    let write = fake.calls().iter().find(|call| call.during == Some(stop) && call.method == "transaction").unwrap().id;
+    fake.reply(write, &Vec::<Changes>::new());
+    assert!(fake.take_stopped(stop).is_some());
 }
 
 #[test]

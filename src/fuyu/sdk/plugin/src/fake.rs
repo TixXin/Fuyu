@@ -741,11 +741,6 @@ impl<P: Plugin> Fake<P> {
         self.settings.extend(values);
         self.send(Inbound::Settings { values: self.settings.clone() });
     }
-
-    /// 停掉插件，返回它交出的状态。
-    pub fn stop(&mut self) -> Value {
-        self.ask(|id| Inbound::Stop { id })
-    }
 }
 
 fn read(found: Found<'_>, texts: &mut Vec<String>) {

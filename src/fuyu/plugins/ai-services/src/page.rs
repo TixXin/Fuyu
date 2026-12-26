@@ -12,8 +12,12 @@ pub fn name_of(ai: &AiServices, id: &str, env: &Env) -> String {
     if find(id).is_some() {
         return env.t(&format!("provider.{id}")).to_owned();
     }
-    let added = ai.engines.iter().find(|added| added.engine.id == id);
-    added.map_or_else(|| id.to_owned(), |added| if env.locale().starts_with("zh") { &added.engine.name.zh } else { &added.engine.name.en }.clone())
+    let Some(added) = ai.engines.iter().find(|added| added.engine.id == id) else {
+        return id.to_owned();
+    };
+    let name = &added.engine.name;
+    let label = if env.locale().starts_with("zh") { &name.zh } else { &name.en };
+    if label.trim().is_empty() { id.to_owned() } else { label.clone() }
 }
 
 pub fn settings(ai: &AiServices, env: &Env) -> Node {

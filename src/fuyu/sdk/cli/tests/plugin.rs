@@ -201,8 +201,12 @@ fn check_rejects_bad_runtime_and_reports_nested_settings_and_command_fields() {
         let line = cargo.lines().position(|line| line.contains(needle)).unwrap() + 1;
         assert!(result["errors"].as_array().unwrap().iter().any(|e| e["line"] == line && e["message"].as_str().unwrap().contains(needle)), "{result}");
     }
-    cargo.push_str("runtime = \"other\"\n");
+    let cargo = cargo.replace("runtime = \"rust\"", "runtime = \"other\"");
+    let line = cargo.lines().position(|line| line.contains("runtime = \"other\"")).unwrap() + 1;
     std::fs::write(&path, &cargo).unwrap();
     let result = check(&dir, 1);
-    assert!(result["errors"].as_array().unwrap().iter().any(|e| e["line"] == cargo.lines().count() && e["message"].as_str().unwrap().contains("runtime")));
+    assert!(result["errors"].as_array().unwrap().iter().any(|e| {
+        let message = e["message"].as_str().unwrap();
+        e["line"] == line && message.contains("runtime") && message.contains("other")
+    }), "{result}");
 }
