@@ -1,3 +1,5 @@
+mod view_mount;
+
 use std::{
     cell::{OnceCell, RefCell},
     rc::{Rc, Weak},
@@ -54,6 +56,7 @@ impl Settings {
             #[cfg(debug_assertions)]
             place: Rc::default(),
         };
+        settings.provide_views(cx);
         let here = settings.clone();
         cx.on_window_closed(move |cx, id| here.closed(id, cx)).detach();
         settings
@@ -203,14 +206,14 @@ impl Settings {
 
     fn closed(&self, id: WindowId, cx: &mut App) {
         if self.window().is_some_and(|window| window.window_id() == id) {
-            if let Some(bridge) = self.plugins.get().and_then(Weak::upgrade) {
-                bridge.settings_closed(id, cx);
-            }
             self.shown.replace(Shown::Closed);
         } else if self.fresh_window().is_some_and(|window| window.window_id() == id) {
             self.fresh.replace(Fresh::Closed);
         } else {
             return;
+        }
+        if let Some(bridge) = self.plugins.get().and_then(Weak::upgrade) {
+            bridge.settings_closed(id, cx);
         }
         self.leave_dock();
     }

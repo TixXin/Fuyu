@@ -290,6 +290,10 @@ impl Bridge {
         cx.new(|cx| {
             let source = cx.entity_id();
             let page = Page::new(move |event| {
+                if told.surface.point == Point::Settings {
+                    if let Some(bridge) = host.upgrade() { bridge.tell_settings(&told, source, event); }
+                    return;
+                }
                 let version = match &event {
                     Event::Rows { list, .. } => host.upgrade().map_or(0, |bridge| bridge.refresh.borrow().version(&told, list)),
                     _ => 0,
