@@ -15,6 +15,7 @@
 
 ## 品牌与组件
 
+- 写官网、README、宣传片或产品引导时，先看[浮屿品牌文案与 Slogan](brand-slogans.md)。其中区分了已采用的中英文文案和创作参考。
 - 复用已有品牌图标、系统字体、深色表面、lucide 动作图标、圆角及浅绿提醒色，不另建视觉主题。（用户确认）
 - 主要样板为 `src/desktop/ui/features/messages/Messages.tsx`、`wechat/WeChatReminders.tsx` 和 `mail/MailPanel.tsx`；样式复用 `qq-notifications/QQNotifications.css`，新增语义样式放在对应模块。（Agent 推断）
 - 长主题和发件人不能挤压时间；列表文本截断，阅读页完整换行。（Agent 推断）
