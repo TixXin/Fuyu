@@ -100,8 +100,17 @@ impl Session {
         self.due.take_if(|(_, change)| *change == Change::Open);
     }
 
+    pub fn cancel_close(&mut self) {
+        self.due.take_if(|(_, change)| *change == Change::Close);
+    }
+
+    pub fn due_change(&self, now: f64) -> Option<Change> {
+        let (at, change) = self.due?;
+        (now >= at).then_some(change)
+    }
+
     pub fn tick(&mut self, now: f64) -> Option<Change> {
-        let (_, change) = self.due.filter(|(at, _)| now >= *at)?;
+        let change = self.due_change(now)?;
         match change {
             Change::Open => self.open(OpenedBy::Hover),
             Change::Close => self.close(),

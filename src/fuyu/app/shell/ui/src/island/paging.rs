@@ -49,6 +49,15 @@ impl Island {
             && !self.away.pressing && !self.put.is_dragging()
     }
 
+    pub(super) fn cancel_page_waits(&mut self) {
+        self.session.cancel_close();
+        self.paging.leave();
+    }
+
+    fn can_hover_turn(&self) -> bool {
+        self.settings.hover_switch && self.can_turn() && !self.collapse_rules().held
+    }
+
     pub(crate) fn tab_hover(&mut self, page: &SharedString, over: bool, window: &mut Window, cx: &mut Context<Self>) {
         let same = self.paging.over.as_ref() == Some(page);
         if !over {
@@ -57,7 +66,7 @@ impl Island {
             }
             return;
         }
-        if !self.settings.hover_switch || !self.can_turn() || self.active.as_ref() == Some(page) {
+        if !self.can_hover_turn() || self.active.as_ref() == Some(page) {
             self.paging.leave();
             return;
         }
@@ -80,7 +89,7 @@ impl Island {
             cx.background_executor().timer(wait).await;
             drop(island.update_in(cx, |island, window, cx| {
                 let still = island.paging.tabs.get::<str>(page.as_ref()).is_some_and(|bounds| bounds.contains(&window.mouse_position()));
-                if still && island.can_turn() && island.settings.hover_switch && island.book().is_shown(&page)
+                if still && island.can_hover_turn() && island.book().is_shown(&page)
                     && island.paging.over.as_ref() == Some(&page) && !island.paging.gate.is_blocked(&page)
                     && island.morph.as_ref().is_none_or(|morph| morph.done(now(cx)))
                 {

@@ -271,7 +271,6 @@ impl Island {
         if self.is_open() && self.active.as_deref().is_none_or(|key| !self.book().is_shown(key)) {
             self.active = self.first_page();
         }
-        self.watch_idle(now(cx));
         self.peek_sync(now(cx));
         self.report_hovers(cx);
         if home {
@@ -280,6 +279,12 @@ impl Island {
             self.sit(cx);
         }
         self.report_page(cx);
+        self.refresh_waits(cx);
+        cx.notify();
+    }
+
+    fn refresh_waits(&mut self, cx: &mut Context<Self>) {
+        self.watch_idle(now(cx));
         if let Some(handle) = self.window.get() {
             let island = cx.weak_entity();
             cx.defer(move |cx| {
@@ -288,7 +293,6 @@ impl Island {
                 }));
             });
         }
-        cx.notify();
     }
 
     fn label_pages(&mut self) {
@@ -305,6 +309,7 @@ impl Island {
     }
 
     pub fn set_pages(&mut self, pages: Vec<PageEntry>, cx: &mut Context<Self>) {
+        self.holds.retain(|key| pages.iter().any(|page| page.key == key));
         self.book = pages
             .iter()
             .map(|page| Page::new(page.key.to_string(), page.rank))
@@ -315,6 +320,7 @@ impl Island {
         self.quiet_button(cx);
         if self.session.is_open() && self.active_entry().is_none() {
             self.active = self.first_page();
+            self.refresh_waits(cx);
         }
         self.report_page(cx);
         cx.notify();
@@ -378,6 +384,7 @@ impl Island {
         let active = self.active.as_deref();
         if active.is_some_and(|page| !self.book().order().contains(&page)) {
             self.active = self.first_page();
+            self.refresh_waits(cx);
         }
         self.report_page(cx);
         cx.notify();
@@ -424,6 +431,9 @@ impl Island {
             .active
             .clone()
             .filter(|key| !self.is_hidden() && self.session.is_open() && self.entry(key).is_some());
+        if self.is_hidden() || showing != self.seen {
+            self.cancel_page_waits();
+        }
         if showing == self.seen {
             return;
         }
@@ -673,7 +683,14 @@ impl Island {
     }
 
     pub fn hold_page(&mut self, page: &str, held: bool, cx: &mut Context<Self>) {
-        if self.holds.set(page, held) {
+        if held && self.entry(page).is_none() {
+            return;
+        }
+        if self.holds.set(page, held) && self.is_open() && self.active.as_deref() == Some(page) {
+            if held {
+                self.cancel_page_waits();
+            }
+            self.refresh_waits(cx);
             cx.notify();
         }
     }

@@ -41,6 +41,14 @@ impl Island {
         if self.banner_blocks_hover() || self.over_bar_grip() {
             self.session.stand_down();
         }
+        if self.session.due_change(at) == Some(Change::Close)
+            && (self.is_hidden()
+                || self.session.is_hovering()
+                || self.pointer_is_inside()
+                || !self.closes_on_leave())
+        {
+            self.session.cancel_close();
+        }
         if let Some(change) = self.session.tick(at) {
             match change {
                 Change::Open => {
@@ -427,6 +435,15 @@ impl Island {
         })
     }
 
+    fn closes_on_leave(&self) -> bool {
+        self.collapse_rules().on_leave(Leaving {
+            opened_by_hover: self.session.opened_by() == Some(OpenedBy::Hover),
+            focused: self.keyboard.holds(),
+            quiet: self.away.yielding.quiet,
+            overlay_open: self.popups.is_open() || self.shown.asking.is_some() || self.resize.menu,
+        })
+    }
+
     fn pointer(&mut self, inside: bool, window: &mut Window, cx: &mut Context<Self>) {
         if inside == self.session.is_hovering() {
             return;
@@ -434,13 +451,6 @@ impl Island {
         let at = now(cx);
         #[cfg(target_os = "macos")]
         self.look_haptic(inside, cx);
-        let leaving = Leaving {
-            opened_by_hover: self.session.opened_by() == Some(OpenedBy::Hover),
-            focused: self.keyboard.holds(),
-            quiet: self.away.yielding.quiet,
-            overlay_open: self.popups.is_open() || self.shown.asking.is_some() || self.resize.menu,
-        };
-        let closes = self.collapse_rules().on_leave(leaving);
         let quiet = self.away.yielding.quiet;
         let waits = self.banner_blocks_hover() || self.resize.blocks_hover() || self.over_bar_grip()
             || self.said.is_some()
@@ -451,7 +461,7 @@ impl Island {
             || quiet;
         let rules = HoverRules {
             open_delay_ms: self.opens_after(),
-            ..self.settings.hover_rules(waits, closes)
+            ..self.settings.hover_rules(waits, self.closes_on_leave())
         };
         self.entered(inside, at);
         self.listing &= inside;
@@ -605,6 +615,12 @@ impl Island {
     }
 
     pub fn plugin_stopped(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_entry().is_some_and(|page| page.plugin == plugin) {
+            self.cancel_page_waits();
+        }
+        for page in self.pages.iter().filter(|page| page.plugin == plugin) {
+            self.holds.set(&page.key, false);
+        }
         let told = self.desk.plugin_stopped(plugin, now(cx));
         self.hear(told, cx);
         self.reminders.stopped(plugin);
