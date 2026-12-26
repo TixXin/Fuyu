@@ -599,6 +599,12 @@ fn drag_to_the_bottom_of_the_upper_screen_then_unplug_and_return(cx: &mut TestAp
 fn resizing_a_page_changes_only_its_size_and_releasing_keeps_it_open(cx: &mut TestAppContext) {
     let mut desktop = desktop(cx);
     desktop.unfold();
+    desktop.move_to((1355, 130));
+    desktop.down((1355, 130));
+    assert!(!desktop.bench.ask(|island, _, _| island.resizing()));
+    desktop.up();
+    desktop.move_to((1355, 130));
+    desktop.bench.wait(200);
     desktop.down((1355, 130));
     desktop.carry((1415, 130));
     desktop.up();
@@ -613,6 +619,65 @@ fn resizing_a_page_changes_only_its_size_and_releasing_keeps_it_open(cx: &mut Te
     assert_eq!(width(&mut desktop), 800.0);
     desktop.bench.ask(|island, window, cx| island.go("a", window, cx));
     assert_eq!(width(&mut desktop), 920.0);
+}
+
+#[gpui::test]
+fn returning_to_the_start_keeps_shared_and_per_page_sizes(cx: &mut TestAppContext) {
+    use app_shell_core::pages::size::PanelSize;
+
+    for (shared, fixed) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut settings = IslandSettings { same_size_everywhere: shared, ..Default::default() };
+        let key = if shared { "a" } else { "b" };
+        if fixed {
+            settings.page_sizes.insert(key.into(), PanelSize { width: 822.0, height: 320.0 });
+        }
+        let kept = settings.page_sizes.clone();
+        let mut desktop = desktop_with(cx, settings, None);
+        desktop.unfold();
+        desktop.bench.ask(|island, window, cx| island.go("b", window, cx));
+        desktop.bench.wait(1_000);
+        let start = (960, 315);
+        desktop.down(start);
+        desktop.carry((980, 315));
+        assert_eq!(desktop.bench.ask(|i, _, _| i.panel_size().width), if fixed { 862.0 } else { 840.0 });
+        if shared {
+            desktop.cursor.set(Spot { x: start.0, y: start.1 });
+        } else {
+            desktop.carry(if fixed { start } else { (963, 315) });
+        }
+        desktop.up();
+        assert_eq!(desktop.bench.ask(|i, _, _| i.settings().page_sizes.clone()), kept);
+        assert!(desktop.bench.host.sizes.borrow().is_empty());
+        desktop.down(start);
+        desktop.carry((990, 315));
+        desktop.carry(start);
+        desktop.cursor.set(Spot { x: 980, y: 315 });
+        desktop.up();
+        assert_eq!(desktop.bench.host.sizes.take().len(), 1);
+        assert_eq!(desktop.bench.ask(|i, _, _| i.panel_size().width), if fixed { 862.0 } else { 840.0 });
+    }
+}
+
+#[gpui::test]
+fn waiting_over_the_arrows_and_bottom_tabs_still_turns_pages(cx: &mut TestAppContext) {
+    let bottom = Position { edge: Some(Edge::Bottom), ..Position::at(550, 580) };
+    let mut desktop = desktop_with(cx, IslandSettings::default(), Some(bottom));
+    desktop.unfold();
+    let (left, top, right, _) = desktop.shown();
+    for (x, y, page) in [
+        (right - 8.0, 179, "b"),
+        (left + 8.0, 179, "a"),
+        (right - 2.0, 179, "b"),
+        (left + 24.0, 18, "a"),
+    ] {
+        let at = (x as i32, top as i32 + y);
+        desktop.move_to(at);
+        desktop.bench.wait(200);
+        desktop.down(at);
+        desktop.up();
+        assert_eq!(desktop.bench.active().as_deref(), Some(page));
+    }
+    assert!(desktop.bench.host.sizes.borrow().is_empty());
 }
 
 #[gpui::test]

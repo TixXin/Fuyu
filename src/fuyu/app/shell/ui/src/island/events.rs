@@ -386,6 +386,7 @@ impl Island {
         if self.put.is_dragging() || self.resizing() {
             return;
         }
+        self.track_grip(spot, cx);
         if self.resize.released {
             if spot.is_none() || spot == self.spot {
                 return;
