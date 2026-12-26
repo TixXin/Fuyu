@@ -12,10 +12,12 @@ fn hovering_opens_the_island_and_leaving_closes_it(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
     assert_eq!(bench.face(), Face::Bar);
     bench.move_to(BAR);
+    assert!(bench.ask(|island, _, _| island.is_open()));
     bench.wait(1_000);
     assert_eq!(bench.face(), Face::Panel);
     assert!(bench.shows("inside a"));
     bench.move_to(AWAY);
+    assert!(!bench.ask(|island, _, _| island.is_open()));
     bench.wait(1_000);
     assert_eq!(bench.face(), Face::Bar);
     assert!(!bench.shows("inside a"));
@@ -217,6 +219,231 @@ fn a_page_can_ask_to_stay_open(cx: &mut TestAppContext) {
     bench.press("收起");
     bench.wait(1_000);
     assert_eq!(bench.face(), Face::Bar);
+}
+
+#[gpui::test]
+fn a_late_hold_keeps_the_page_visible_until_escape_reaches_the_panel(cx: &mut TestAppContext) {
+    let mut bench = leaving(cx);
+    bench.ask(|island, _, cx| island.hold_page("a", true, cx));
+    bench.wait(600);
+    assert_eq!(bench.face(), Face::Panel);
+    assert!(bench.shows("收起") && bench.shows("inside a"));
+    assert!(!bench.deeds().iter().any(|deed| matches!(deed, Deed::PageSeen { seen: false, .. })));
+    bench.ask(|island, window, cx| island.pressed_outside(window, cx));
+    bench.host.takes_escape.set(true);
+    bench.keys("escape");
+    assert_eq!(bench.face(), Face::Panel);
+    bench.host.takes_escape.set(false);
+    bench.keys("escape");
+    assert_eq!(bench.face(), Face::Bar);
+}
+
+fn delayed() -> IslandSettings {
+    IslandSettings {
+        close_delay_ms: 500.0,
+        ..IslandSettings::default()
+    }
+}
+
+fn leaving(cx: &mut TestAppContext) -> Bench<'_> {
+    let mut bench = bench_with(cx, delayed());
+    bench.move_to(BAR);
+    bench.wait(1_000);
+    bench.move_to(AWAY);
+    bench.wait(100);
+    assert_eq!(bench.face(), Face::Panel);
+    bench
+}
+
+#[gpui::test]
+fn releasing_a_hold_needs_a_new_leave_and_a_full_delay(cx: &mut TestAppContext) {
+    let mut bench = leaving(cx);
+    bench.ask(|island, _, cx| island.hold_page("a", true, cx));
+    bench.wait(100);
+    bench.ask(|island, _, cx| island.hold_page("a", false, cx));
+    bench.wait(600);
+    assert_eq!(bench.face(), Face::Panel);
+    assert!(!bench.shows("收起"));
+    bench.move_to(BAR);
+    bench.move_to(AWAY);
+    bench.wait(400);
+    assert_eq!(bench.face(), Face::Panel);
+    bench.move_to(BAR);
+    bench.wait(200);
+    assert_eq!(bench.face(), Face::Panel);
+    bench.move_to(AWAY);
+    bench.wait(400);
+    assert_eq!(bench.face(), Face::Panel);
+    bench.wait(150);
+    assert_eq!(bench.face(), Face::Bar);
+}
+
+#[gpui::test]
+fn a_different_pages_hold_and_release_do_not_change_the_deadline(cx: &mut TestAppContext) {
+    let mut bench = leaving(cx);
+    bench.ask(|island, _, cx| {
+        island.hold_page("b", true, cx);
+        island.hold_page("c", true, cx);
+        island.hold_page("c", false, cx);
+    });
+    assert!(!bench.shows("收起"));
+    bench.wait(450);
+    assert_eq!(bench.face(), Face::Bar);
+    bench.ask(|island, window, cx| island.open_at(Some("b"), OpenedBy::Click, window, cx));
+    bench.wait(1_000);
+    assert!(bench.shows("收起"));
+    bench.ask(|island, window, cx| island.plugin_stopped("b", window, cx));
+    assert!(!bench.shows("收起"));
+    bench.move_to(BAR);
+    bench.move_to(AWAY);
+    bench.wait(550);
+    assert_eq!(bench.face(), Face::Bar);
+}
+
+#[gpui::test]
+fn turning_or_replacing_the_page_discards_its_pending_close(cx: &mut TestAppContext) {
+    let mut bench = leaving(cx);
+    bench.ask(|island, window, cx| island.go("b", window, cx));
+    bench.wait(600);
+    assert_eq!(bench.face(), Face::Panel);
+    assert_eq!(bench.active().as_deref(), Some("b"));
+    bench.move_to(BAR);
+    bench.move_to(AWAY);
+    bench.ask(|island, _, cx| island.set_pages(vec![page("a"), page("c")], cx));
+    bench.wait(600);
+    assert_eq!(bench.face(), Face::Panel);
+    assert_eq!(bench.active().as_deref(), Some("a"));
+    bench.ask(|island, _, cx| {
+        island.hold_page("a", true, cx);
+        island.set_pages(vec![page("c")], cx);
+        island.set_pages(vec![page("a"), page("c")], cx);
+    });
+    bench.ask(|island, window, cx| island.go("a", window, cx));
+    assert!(!bench.shows("收起"));
+    bench.move_to(BAR);
+    bench.move_to(AWAY);
+    bench.wait(550);
+    assert_eq!(bench.face(), Face::Bar);
+}
+
+#[gpui::test]
+fn hiding_and_showing_the_island_does_not_reuse_a_leave(cx: &mut TestAppContext) {
+    let mut bench = leaving(cx);
+    bench.ask(|island, window, cx| {
+        island.show(false, window, cx);
+        island.show(true, window, cx);
+    });
+    bench.wait(600);
+    assert_eq!(bench.face(), Face::Panel);
+    bench.move_to(BAR);
+    bench.move_to(AWAY);
+    bench.wait(550);
+    assert_eq!(bench.face(), Face::Bar);
+}
+
+#[gpui::test]
+fn a_page_override_is_checked_again_at_the_deadline(cx: &mut TestAppContext) {
+    let mut bench = leaving(cx);
+    let mut settings = delayed();
+    settings.collapse_by_page.insert("a".into(), CollapseMode::Manual);
+    bench.ask(|island, _, cx| island.set_settings(settings, cx));
+    bench.wait(600);
+    assert!(bench.shows("收起") && bench.shows("inside a"));
+    bench.ask(|island, _, cx| island.set_settings(delayed(), cx));
+    bench.wait(600);
+    assert_eq!(bench.face(), Face::Panel);
+    bench.ask(|island, window, cx| island.pressed_outside(window, cx));
+    assert_eq!(bench.face(), Face::Bar);
+}
+
+#[gpui::test]
+fn fullscreen_quiet_on_another_screen_is_checked_at_the_deadline(cx: &mut TestAppContext) {
+    let mut bench = leaving(cx);
+    let mut settings = delayed();
+    settings.scenes.quiet_in_fullscreen = true;
+    bench.ask(|island, window, cx| {
+        island.set_settings(settings, cx);
+        island.fullscreen.somewhere = true;
+        island.look_around(None, window, cx);
+    });
+    bench.wait(600);
+    assert_eq!(bench.face(), Face::Panel);
+    bench.ask(|island, window, cx| {
+        island.fullscreen.somewhere = false;
+        island.look_around(None, window, cx);
+    });
+    bench.wait(600);
+    assert_eq!(bench.face(), Face::Panel);
+    bench.move_to(BAR);
+    bench.move_to(AWAY);
+    bench.wait(550);
+    assert_eq!(bench.face(), Face::Bar);
+}
+
+#[gpui::test]
+fn changing_the_visible_pages_revokes_pending_closes(cx: &mut TestAppContext) {
+    use app_shell_core::pages::layout::{Dock, Sides};
+
+    let mut bench = leaving(cx);
+    let mut settings = delayed();
+    settings.layout.set_hidden("a", true);
+    settings.layout.docks.insert("b".into(), Dock::Left);
+    bench.ask(|island, _, cx| island.set_settings(settings, cx));
+    bench.wait(600);
+    assert_eq!(bench.active().as_deref(), Some("b"));
+    assert_eq!(bench.face(), Face::Panel);
+    bench.move_to(BAR);
+    bench.move_to(AWAY);
+    bench.ask(|island, _, cx| island.set_sides(Sides { left: true, right: false }, cx));
+    bench.wait(600);
+    assert_eq!(bench.active().as_deref(), Some("c"));
+    assert_eq!(bench.face(), Face::Panel);
+}
+
+#[gpui::test]
+fn a_hold_also_interrupts_the_current_pages_idle_wait(cx: &mut TestAppContext) {
+    let mut settings = IslandSettings::default();
+    settings.scenes.when_idle = true;
+    settings.tuck.idle_seconds = 5.0;
+    let mut bench = bench_with(cx, settings);
+    bench.ask(|island, window, cx| island.unfold(OpenedBy::Click, window, cx));
+    bench.wait(3_000);
+    bench.ask(|island, _, cx| island.hold_page("a", true, cx));
+    bench.wait(6_000);
+    assert_eq!(bench.face(), Face::Panel);
+    bench.ask(|island, _, cx| island.hold_page("a", false, cx));
+    bench.wait(4_000);
+    assert_eq!(bench.face(), Face::Panel);
+    bench.wait(1_500);
+    assert_eq!(bench.face(), Face::Strip);
+}
+
+#[gpui::test]
+fn editing_cancels_a_hover_turn_but_leaves_tab_clicks_alone(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, IslandSettings {
+        hover_switch: true,
+        hover_switch_delay_ms: 300.0,
+        ..IslandSettings::default()
+    });
+    bench.move_to(BAR);
+    bench.wait(1_000);
+    let (left, top, right, bottom) = bench.sides("page b").unwrap();
+    let tab = point(px(((left + right) / 2.0) as f32), px(((top + bottom) / 2.0) as f32));
+    bench.move_to(tab);
+    bench.wait(50);
+    bench.ask(|island, _, cx| island.hold_page("a", true, cx));
+    bench.wait(50);
+    bench.ask(|island, _, cx| island.hold_page("a", false, cx));
+    bench.wait(400);
+    assert_eq!(bench.active().as_deref(), Some("a"));
+    bench.ask(|island, _, cx| island.hold_page("a", true, cx));
+    bench.move_to(BAR);
+    bench.move_to(point(tab.x + px(2.0), tab.y));
+    bench.wait(400);
+    assert_eq!(bench.active().as_deref(), Some("a"));
+    bench.press("page b");
+    assert_eq!(bench.active().as_deref(), Some("b"));
+    assert!(!bench.shows("收起"));
 }
 
 #[gpui::test]
