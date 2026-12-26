@@ -85,6 +85,7 @@ impl SystemSource for Untouched {
 #[derive(Default)]
 struct Shelves {
     files: HashMap<String, Vec<u8>>,
+    pause: Option<(tokio::sync::oneshot::Sender<()>, std::sync::mpsc::Receiver<()>)>,
     cut_after: Option<usize>,
     no_ranges: bool,
     asked: Vec<(String, u64)>,
@@ -108,13 +109,21 @@ fn answer(mut socket: TcpStream, shelves: &Mutex<Shelves>) -> Option<()> {
     let asked = String::from_utf8(asked).ok()?.to_lowercase();
     let path = asked.split(' ').nth(1)?.trim_start_matches('/').to_owned();
     let range = asked.lines().find_map(|line| line.strip_prefix("range: bytes=")?.strip_suffix('-')?.parse::<usize>().ok());
-    let (whole, cut) = {
+    let (whole, cut, pause) = {
         let mut shelves = lock(shelves);
         shelves.asked.push((path.clone(), range.unwrap_or_default() as u64));
         let range = range.filter(|_| !shelves.no_ranges);
         let whole = shelves.files.get(&path).cloned().map(|file| (file, range));
-        (whole, if path.ends_with(".fuyu") { shelves.cut_after.take() } else { None })
+        if path.ends_with(".fuyu") {
+            (whole, shelves.cut_after.take(), shelves.pause.take())
+        } else {
+            (whole, None, None)
+        }
     };
+    if let Some((arrived, resume)) = pause {
+        arrived.send(()).ok()?;
+        resume.recv_timeout(Duration::from_secs(30)).ok()?;
+    }
     let (status, headers, body) = match whole {
         None => ("404 Not Found", String::new(), Vec::new()),
         Some((file, Some(from))) if from >= file.len() => ("416 Range Not Satisfiable", String::new(), Vec::new()),
@@ -483,6 +492,52 @@ async fn updating_by_itself_can_be_turned_off_and_keeps_that_choice() {
     again.keep_up().await;
     assert_eq!(bench.version(B).as_deref(), Some("1.0.0"));
     assert_eq!(pressed(&again, B).await, Ok("1.1.0".into()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_download_cannot_reinstall_or_replace_a_new_installation() {
+    for reinstall in [false, true] {
+        let bench = Bench::new();
+        bench.world.install(B, "quiet", "").await;
+        bench.world.up(B).await;
+        bench.shop.list(1, &[official(B, &[bench.release(B, "1.1.0")])]);
+        let market = bench.market();
+        market.refresh().await.unwrap();
+        let (arrived, waiting) = tokio::sync::oneshot::channel();
+        let (resume, paused) = std::sync::mpsc::channel();
+        lock(&bench.shop.shelves).pause = Some((arrived, paused));
+        let updating = tokio::spawn(async move {
+            market.put(B, Patience::Background, Agreed::OnlyByItself).await
+        });
+        tokio::time::timeout(Duration::from_secs(30), waiting).await.unwrap().unwrap();
+        bench.world.kernel.uninstall(B, false).await.unwrap();
+        if reinstall {
+            bench.world.install(B, "quiet", "").await;
+            bench.world.up(B).await;
+        }
+        resume.send(()).unwrap();
+        assert_eq!(updating.await.unwrap(), Err(Stuck::NothingNewer));
+        assert_eq!(bench.version(B).as_deref(), reinstall.then_some("1.0.0"));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_temporary_disk_failure_allows_the_same_release_on_the_next_check() {
+    let bench = Bench::new();
+    bench.world.install(B, "quiet", "").await;
+    bench.world.up(B).await;
+    bench.shop.list(1, &[official(B, &[bench.release(B, "1.1.0")])]);
+    let market = bench.market();
+    market.refresh().await.unwrap();
+    let blocked = bench.world.inside("snapshots");
+    std::fs::write(&blocked, "full").unwrap();
+    market.keep_up().await;
+    assert_eq!(bench.version(B).as_deref(), Some("1.0.0"));
+    assert!(matches!(&market.shelf().items[0].stuck, Some(Stuck::Disk(_))));
+    std::fs::remove_file(blocked).unwrap();
+    bench.world.up(B).await;
+    bench.market().keep_up().await;
+    assert_eq!(bench.version(B).as_deref(), Some("1.1.0"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

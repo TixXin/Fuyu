@@ -167,6 +167,7 @@ impl Kernel {
             fallback: options.fallback,
             board: Board::default(),
             store,
+            changes: Arc::default(),
             trail,
             ledger,
             records: AtomicBool::new(false),
@@ -337,6 +338,14 @@ impl Kernel {
             self.0.trouble(None, slow(what));
             work.await;
         }
+    }
+
+    pub async fn prepare_backup(&self) -> Result<Option<tokio::sync::OwnedRwLockWriteGuard<()>>, String> {
+        let Ok(held) = Arc::clone(&self.0.changes).try_write_owned() else {
+            return Ok(None);
+        };
+        within(&self.0.runtime, self.0.store.flush_checked()).await?;
+        Ok(Some(held))
     }
 
     pub fn plugins(&self) -> Vec<Plugin> {

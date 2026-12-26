@@ -18,6 +18,7 @@ use tokio::{
 };
 
 use crate::{
+    InstallError,
     cause::{Cause, Causes},
     hub::Key,
     lock,
@@ -146,7 +147,7 @@ pub(crate) enum Msg {
         package: Arc<Package>,
         state: State,
         forgets: bool,
-        done: Told<Result<(), String>>,
+        done: Told<Result<(), InstallError>>,
     },
     Accept {
         done: Told<bool>,
@@ -233,7 +234,7 @@ pub(crate) struct Unit {
     slowed: Arc<AtomicBool>,
     rest: Option<(Option<Instant>, Told<State>)>,
     closing: bool,
-    trial: Option<Told<Result<(), String>>>,
+    trial: Option<Told<Result<(), InstallError>>>,
     look_by: Option<Instant>,
     held: Option<Vec<Outbound>>,
     crashed: bool,

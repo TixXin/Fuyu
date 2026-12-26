@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
-use app_kernel::{Package, Patience, Source};
+use app_kernel::{InstallError, Package, Patience, Plugin, Source};
 
 use super::{Doing, Market, Stuck, author, fetch::{NOT_IT, Wanted}, index::{Listing, Release}, kept::Known};
 use crate::package::unpack_bytes;
@@ -44,15 +44,17 @@ impl Market {
         (self.tell)();
     }
 
-    fn wanted<'l>(&self, listing: &'l Listing, agreed: Agreed) -> Result<&'l Release, Stuck> {
+    fn wanted<'l>(&self, listing: &'l Listing, agreed: Agreed, installed: Option<&Plugin>) -> Result<&'l Release, Stuck> {
         let (_, revoked) = self.index()?;
-        let installed = self.installed(&listing.id);
         let (beta, known) = {
             let now = self.now();
             (now.chosen.beta.contains(&listing.id), now.known.get(&listing.id).cloned())
         };
-        let choice = self.choice(listing, &revoked, installed.as_ref().map(|plugin| plugin.version.as_str()), beta);
+        let choice = self.choice(listing, &revoked, installed.map(|plugin| plugin.version.as_str()), beta);
         let by_itself = agreed == Agreed::OnlyByItself;
+        if by_itself && !matches!(installed.map(|plugin| &plugin.source), Some(Source::Official | Source::Market)) {
+            return Err(Stuck::NothingNewer);
+        }
         let release = if by_itself { choice.by_itself } else { choice.install.or(choice.update) };
         let release = release.ok_or(Stuck::NothingNewer)?;
         let refused = known.as_ref().and_then(|known| known.refused.as_deref());
@@ -84,14 +86,16 @@ impl Market {
         }
         let (index, _) = self.index()?;
         let listing = index.get(id).ok_or(Stuck::NothingNewer)?;
-        let release = self.wanted(listing, agreed)?;
+        let installed = self.installed(id);
+        let release = self.wanted(listing, agreed, installed.as_ref())?;
         if agreed == Agreed::OnlyByItself {
             (self.tell)();
         }
         let bytes = self.download(id, release).await?;
         self.does(id, Doing::Installing);
         let source = if listing.official { Source::Official } else { Source::Market };
-        let done = self.install(id, release, bytes, source, patience).await;
+        let expected = installed.filter(|_| agreed == Agreed::OnlyByItself);
+        let done = self.install(id, release, bytes, source, patience, expected).await;
         if let Err(Stuck::Refused(_) | Stuck::Damaged(_)) = &done {
             self.remember(id, |known| known.refused = Some(release.version_text().to_owned()));
         }
@@ -131,14 +135,29 @@ impl Market {
         came.map_err(|why| if why == NOT_IT { Stuck::NotTrusted(why) } else { Stuck::Offline(why) })
     }
 
-    async fn install(&self, id: &str, release: &Release, bytes: Vec<u8>, source: Source, patience: Patience) -> Result<(), Stuck> {
+    async fn install(
+        &self,
+        id: &str,
+        release: &Release,
+        bytes: Vec<u8>,
+        source: Source,
+        patience: Patience,
+        expected: Option<Plugin>,
+    ) -> Result<(), Stuck> {
         let work = move || {
             let folder = tempfile::tempdir().map_err(|error| Stuck::Disk(error.to_string()))?;
             unpack_bytes(&bytes, folder.path(), &[]).map_err(|refused| match refused {
                 crate::Refused::Disk(error) => Stuck::Disk(error),
                 other => Stuck::Damaged(other.to_string()),
             })?;
-            let package = Package::read(folder.path()).map_err(Stuck::Damaged)?;
+            let package = Package::read_for_install(folder.path()).map_err(|error| match error {
+                InstallError::Changed => Stuck::NothingNewer,
+                InstallError::Failed(why) => Stuck::Disk(why),
+                InstallError::Refused(why) => Stuck::Damaged(why),
+            })?;
+            if !package.runs_here() {
+                return Err(Stuck::Refused(format!("{} does not run on this system", package.id)));
+            }
             Ok((folder, package))
         };
         let unpacked = tokio::task::spawn_blocking(work).await;
@@ -155,13 +174,17 @@ impl Market {
         if now.is_some_and(|now| release.version.cmp_precedence(&now).is_le()) {
             return Err(Stuck::NothingNewer);
         }
-        let done = self.kernel.install_from(folder.path().to_owned(), source, patience).await;
+        let done = self.kernel.install_checked(folder.path().to_owned(), source, patience, expected).await;
         let part = super::fetch::part_of(&self.kept.downloads(), &release.sha256);
         let _ = tokio::task::spawn_blocking(move || {
             let _ = std::fs::remove_file(part);
             drop(folder);
         })
         .await;
-        done.map(drop).map_err(Stuck::Refused)
+        done.map(drop).map_err(|error| match error {
+            InstallError::Changed => Stuck::NothingNewer,
+            InstallError::Failed(why) => Stuck::Disk(why),
+            InstallError::Refused(why) => Stuck::Refused(why),
+        })
     }
 }

@@ -18,7 +18,7 @@ use crate::{
     package::Package,
     roster::{Entry, Why},
     shared::{Shared, UnitHandle},
-    source::Source,
+    source::{InstallError, Source},
     system::forget_all,
     unit::{Msg, Status, Unit},
     version::rank,
@@ -180,21 +180,25 @@ impl Shared {
         source: Source,
         patience: Patience,
         off: Option<Why>,
-    ) -> Result<Arc<str>, String> {
+        expected: Option<crate::Plugin>,
+    ) -> Result<Arc<str>, InstallError> {
+        let _changing = self.changes.read().await;
+        let gate = self.update_guard(expected.as_ref()).await?;
         let (package, name) = self.staged(from).await?;
         let id = Arc::clone(&package.id);
         if let Err(refusal) = source.may_bring(&id) {
             let _ = files::discard(&self.packages().join(&name), &self.trash());
-            return Err(refusal);
+            return Err(InstallError::Refused(refusal));
         }
-        let unit = self.unit(&id).ok_or(GONE)?;
-        let _one_at_a_time = unit.gate.lock_owned().await;
+        let _one_at_a_time = match gate {
+            Some(held) => held,
+            None => self.unit(&id).ok_or_else(|| GONE.to_owned())?.gate.lock_owned().await,
+        };
         let name = name.to_string_lossy().replace('\\', "/");
-        let result = if lock(&self.book).roster.plugins.contains_key(&*id) {
-            self.update(Arc::new(package), name.clone(), source, patience)
-                .await
-        } else {
-            self.first(package, name.clone(), source, off)
+        let result = match self.installed_for(&id, expected.as_ref()) {
+            Ok(true) => self.update(Arc::new(package), name.clone(), source, patience).await,
+            Ok(false) => self.first(package, name.clone(), source, off).map_err(InstallError::from),
+            Err(error) => Err(error),
         };
         if result.is_err() {
             let _ = files::discard(&self.folder_of(&name), &self.trash());
@@ -243,7 +247,7 @@ impl Shared {
         folder: String,
         source: Source,
         patience: Patience,
-    ) -> Result<(), String> {
+    ) -> Result<(), InstallError> {
         let id = Arc::clone(&new.id);
         let patience = (patience == Patience::User).then_some(self.limits.update_wait);
         let snapshot = self.pause_and_copy(&id, patience).await?;
@@ -313,7 +317,7 @@ impl Shared {
 
     async fn copy_data(&self, id: &Arc<str>) -> Result<Snapshot, String> {
         self.close_files(id);
-        self.store.flush().await;
+        self.store.flush_checked().await?;
         let (entry, package) = {
             let book = lock(&self.book);
             (
@@ -393,7 +397,7 @@ impl Shared {
         written.map_err(described)
     }
 
-    async fn swap(&self, id: &Arc<str>, target: Target, before: &Snapshot) -> Result<(), String> {
+    async fn swap(&self, id: &Arc<str>, target: Target, before: &Snapshot) -> Result<(), InstallError> {
         let old_state = self.saved_state(id);
         let status = self.status(id);
         let trying = matches!(status, Some(Status::Updating));
@@ -402,7 +406,7 @@ impl Shared {
                 self.back(id, old_state).await;
             }
             let _ = files::discard(&self.snapshots(id).join(&before.name), &self.trash());
-            return Err(format!("nothing was changed: {error}"));
+            return Err(format!("nothing was changed: {error}").into());
         }
         let tried = async {
             if let Some(name) = &target.restore {
@@ -424,7 +428,7 @@ impl Shared {
                 })
                 .await??;
             }
-            self.commit(id, &target)
+            self.commit(id, &target).map_err(InstallError::from)
         }
         .await;
         match tried {
@@ -438,15 +442,8 @@ impl Shared {
                     if let Some(old) = old {
                         self.uncommit(id, old);
                     }
-                    return Err(self
-                        .give_up(
-                            id,
-                            before,
-                            old_state,
-                            trying,
-                            "it stopped just after it was started".into(),
-                        )
-                        .await);
+                    let why = InstallError::Refused("it stopped just after it was started".into());
+                    return Err(self.give_up(id, before, old_state, trying, why).await);
                 }
                 if let Err(error) = self.mark(id, None) {
                     self.trouble(
@@ -492,8 +489,8 @@ impl Shared {
         before: &Snapshot,
         state: Option<Box<RawValue>>,
         trying: bool,
-        error: String,
-    ) -> String {
+        error: InstallError,
+    ) -> InstallError {
         if trying {
             let _ = self
                 .ask_unit(id, |done| Msg::Rest {
@@ -512,11 +509,11 @@ impl Shared {
                     self.trouble(Some(id), error);
                 }
                 let _ = files::discard(&self.snapshots(id).join(&before.name), &self.trash());
-                format!("the new version did not work, so the old one is back: {error}")
+                error.rolled_back()
             }
-            Err(trouble) => format!(
-                "the new version did not work ({error}), and its data could not be put back: {trouble}"
-            ),
+            Err(trouble) => InstallError::Failed(format!(
+                "the new version did not work ({}), and its data could not be put back: {trouble}", error.message()
+            )),
         }
     }
 
@@ -578,6 +575,7 @@ impl Shared {
     }
 
     pub async fn go_back_to(&self, id: &Arc<str>, name: &str) -> Result<(), String> {
+        let _changing = self.changes.read().await;
         let unit = self.unit(id).ok_or(GONE)?;
         let _one_at_a_time = unit.gate.lock_owned().await;
         let chosen = self
@@ -596,7 +594,7 @@ impl Shared {
             restore: Some(chosen.name),
             state,
         };
-        self.swap(id, target, &before).await?;
+        self.swap(id, target, &before).await.map_err(InstallError::message)?;
         self.tidy_snapshots(id);
         self.tell(News::Plugins);
         Ok(())
@@ -659,6 +657,7 @@ impl Shared {
     }
 
     pub async fn uninstall(&self, id: &Arc<str>, keep_data: bool) -> Result<(), String> {
+        let _changing = self.changes.read().await;
         let unit = self.unit(id).ok_or(GONE)?;
         let _one_at_a_time = unit.gate.lock_owned().await;
         if !lock(&self.book).roster.plugins.contains_key(&**id) {
@@ -721,6 +720,7 @@ impl Shared {
     }
 
     pub async fn finish_interrupted(&self) {
+        let _changing = self.changes.read().await;
         let interrupted: Vec<(Arc<str>, String)> = {
             let book = lock(&self.book);
             let marked =

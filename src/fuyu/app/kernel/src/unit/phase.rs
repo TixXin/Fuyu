@@ -8,7 +8,7 @@ use super::{
     Afresh, After, Ears, Msg, Phase, Queued, Status, Told, Unit, Waiting, not_ready, pace::Pace,
 };
 use crate::{
-    files,
+    InstallError, files,
     ledger::Undo,
     lock,
     news::News,
@@ -199,7 +199,7 @@ impl Unit {
             }
             Err(Refusal::Later { why, room }) => {
                 let why = format!("an old copy has not gone away yet ({why:?})");
-                if self.give_up_trial(&why) {
+                if self.give_up_trial(InstallError::Failed(why.clone())) {
                     return;
                 }
                 self.phase = Phase::Pausing { until: None };
@@ -211,7 +211,7 @@ impl Unit {
                 });
             }
             Err(Refusal::Failed(why)) => {
-                if self.give_up_trial(&why) {
+                if self.give_up_trial(InstallError::Failed(why.clone())) {
                     return;
                 }
                 self.launch_later(why);
@@ -348,13 +348,13 @@ impl Unit {
         }
     }
 
-    fn give_up_trial(&mut self, why: &str) -> bool {
+    fn give_up_trial(&mut self, error: InstallError) -> bool {
         let trying = self.trial.is_some() || self.held.is_some();
         if trying {
             self.end_run(false);
             self.phase = Phase::Resting;
             if let Some(done) = self.trial.take() {
-                let _ = done.send(Err(why.to_owned()));
+                let _ = done.send(Err(error));
             }
         }
         trying
@@ -368,7 +368,7 @@ impl Unit {
                 alone: true,
             } => self.fault("it brought its process down".into()),
             Ending::ProcessLost { running, .. } => {
-                if self.give_up_trial("its process went away") {
+                if self.give_up_trial(InstallError::Failed("its process went away".into())) {
                     return;
                 }
                 self.crashed = true;
@@ -387,7 +387,7 @@ impl Unit {
         if let Some(tape) = self.tape.take() {
             tapes::keep(&tape);
         }
-        if self.give_up_trial(&detail) {
+        if self.give_up_trial(InstallError::Refused(detail.clone())) {
             return;
         }
         let limits = &self.shared.limits;
@@ -629,10 +629,10 @@ impl Unit {
         package: Arc<Package>,
         state: Option<Box<RawValue>>,
         forgets: bool,
-        done: Told<Result<(), String>>,
+        done: Told<Result<(), InstallError>>,
     ) {
         if !matches!(self.phase, Phase::Resting) {
-            let _ = done.send(Err("it is not at rest".into()));
+            let _ = done.send(Err(InstallError::Failed("it is not at rest".into())));
             return;
         }
         self.settings = package.settings(&self.stored_settings());

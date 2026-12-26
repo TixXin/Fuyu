@@ -72,6 +72,7 @@ pub(crate) struct Shared {
     pub hub: Hub,
     pub board: Board,
     pub store: Arc<Store>,
+    pub changes: Arc<tokio::sync::RwLock<()>>,
     pub trail: Trail,
     pub ledger: Ledger,
     pub records: AtomicBool,

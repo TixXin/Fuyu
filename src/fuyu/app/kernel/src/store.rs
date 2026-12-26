@@ -105,6 +105,14 @@ impl Store {
         flush(&self.inner).await;
     }
 
+    pub async fn flush_checked(&self) -> Result<(), String> {
+        if flush(&self.inner).await {
+            Ok(())
+        } else {
+            Err("pending plugin data could not be written".into())
+        }
+    }
+
     pub async fn forget(&self, folder: &Path) {
         let _one_at_a_time = self.inner.writing.lock().await;
         lock(&self.inner.pending).retain(|path, _| !path.starts_with(folder));
