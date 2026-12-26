@@ -12,6 +12,7 @@ use super::{
     assets,
     failed::Fallback,
     convert::{self, Assets},
+    inspect::DrawnBanner,
     pages::first_page,
     bridge::{At, Bridge},
     takes::Takes,
@@ -152,12 +153,12 @@ impl Bridge {
 
     pub fn banner_revision(&self, plugin: &str, id: &str) -> Option<u64> {
         let at = At::new(plugin, Point::Banner, id);
-        let revision = self.drawn.borrow().get(&at).copied()?;
+        let revision = self.drawn_revision(&at)?;
         (self.kernel()?.banner_revision(plugin, id) == Some(revision)).then_some(revision)
     }
 
     fn banner_drawn(&self, at: &At, revision: u64) -> bool {
-        self.drawn.borrow().get(at) == Some(&revision) && !self.failed.borrow().contains(at)
+        self.drawn_revision(at) == Some(revision) && !self.failed.borrow().contains(at)
     }
 
     fn banner_placed(&self, at: &At, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
@@ -177,6 +178,7 @@ impl Bridge {
         {
             return;
         }
+        self.forget_inspection(at);
         let (me, at) = (self.me.clone(), at.clone());
         let decoded = cx.background_executor().spawn(async move {
             let banner = read::<Banner>(&there);
@@ -216,11 +218,12 @@ impl Bridge {
                 let mut notice = convert::notice(&at.plugin, &at.surface.id, &banner, page, arrival, Assets { svg: &svg, picture: &picture });
                 notice.banner.revision = revision;
                 let request = notice.banner.is_request();
-                bridge.drawn.borrow_mut().insert(at.clone(), revision);
+                bridge.drawn.borrow_mut().insert(at.clone(), DrawnBanner::new(revision));
                 let reply = island.notify_user(notice, window, cx);
                 log::debug!("plugins: banner {} of {}: {reply:?}", at.surface.id, at.plugin);
                 match reply {
                     Reply::Shown | Reply::Queued { .. } => {
+                        bridge.offer_inspection(&at, island, banner.on);
                         bridge.views.borrow_mut().remove(&at);
                         bridge.refresh.borrow_mut().cancel(&at);
                         bridge.unbind(&at, cx);
@@ -380,7 +383,7 @@ mod tests {
         let at = At::new("one", Point::Banner, "question");
         cx.update(|cx| {
             bridge.views.borrow_mut().insert(at.clone(), cx.new(|_| app_render::Page::new(|_| {})));
-            bridge.drawn.borrow_mut().insert(at.clone(), 1);
+            bridge.drawn.borrow_mut().insert(at.clone(), DrawnBanner::new(1));
             bridge.failed_banner(&at);
             assert!(!bridge.banner_drawn(&at, 1));
             bridge.pending_banners.borrow_mut().insert(at.clone(), 2);

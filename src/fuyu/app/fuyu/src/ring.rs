@@ -185,6 +185,10 @@ impl Host for Desktop {
         self.plugins.banner(plugin, id, window, cx)
     }
 
+    fn inspect_banner(&self, banner: &Banner, action: &str, cx: &mut App) -> bool {
+        self.plugin_banner(&banner.plugin) && self.plugins.inspect_banner(banner, action, cx)
+    }
+
     fn dismiss_action(&self, banner: &Banner) -> Option<String> {
         offer::dismiss_action(banner)
     }

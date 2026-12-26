@@ -18,6 +18,9 @@ use serde_json::json;
 
 use crate::{fake, plugins};
 
+#[path = "asks/inspect.rs"]
+mod inspect;
+
 pub struct Rig {
     pub runtime: tokio::runtime::Runtime,
     pub world: fake::World,
