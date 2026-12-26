@@ -174,6 +174,10 @@ fn run_system(delete_data: bool, deadline: Instant) {
         sink: None,
     };
     execute(env);
+    #[cfg(windows)]
+    if !places::BESIDE_THE_INSTALLED {
+        crate::register::forget_this_program();
+    }
 }
 
 fn debug_env_is_isolated() -> bool {

@@ -7,6 +7,11 @@ export const IDENTITIES = {
 
 const NOTIFY = "  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'";
 
+const ASSOCIATIONS = [
+  { ext: ["fuyu"], name: "Fuyu Plugin Package", description: "Fuyu Plugin Package" },
+  { ext: ["fuyuaction"], name: "Fuyu Action", description: "Fuyu Action" },
+];
+
 function candidate(identity) {
   const prog = `${identity.productName.replaceAll(" ", "")}.Plugin`;
   const key = `Software\\Classes\\${prog}`;
@@ -47,7 +52,7 @@ export function tauriConfig(identity, version, resources) {
       targets: ["nsis"],
       icon: ["icon.ico"],
       resources,
-      ...(identity.replacesOld ? { fileAssociations: [{ ext: ["fuyu"], name: "Fuyu Plugin Package", description: "Fuyu Plugin Package" }] } : {}),
+      ...(identity.replacesOld ? { fileAssociations: ASSOCIATIONS } : {}),
       windows: {
         webviewInstallMode: { type: "skip" },
         nsis: { template: "installer.nsi", installerHooks: "hooks.nsh", installerIcon: "icon.ico", uninstallerIcon: "icon.ico" },

@@ -32,6 +32,8 @@ mod pins;
 mod places;
 mod plugins;
 mod proxy;
+#[cfg(windows)]
+mod register;
 mod revival;
 mod ring;
 mod settings;
@@ -167,6 +169,10 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks) -> ExitCode {
     };
     if autostart::is_looked_after(why, places::BESIDE_THE_INSTALLED) {
         autostart::mend_later();
+    }
+    #[cfg(windows)]
+    if !places::BESIDE_THE_INSTALLED {
+        register::offer_later();
     }
     let (events, inbox) = mpsc::unbounded();
     let (handed, (knock, knocked)) = (events.clone(), knocks::channel());
