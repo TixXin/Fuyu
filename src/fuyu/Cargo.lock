@@ -961,6 +961,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
+name = "local-api"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-agents",
+ "fuyu-contracts-clipboard",
+ "fuyu-contracts-island",
+ "fuyu-contracts-planner",
+ "fuyu-contracts-plugins",
+ "fuyu-libs-edits",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-input",
+ "fuyu-system-integration",
+ "fuyu-system-legacy",
+ "fuyu-system-net",
+ "fuyu-system-relay",
+ "getrandom",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "lyrics"
 version = "0.1.0"
 dependencies = [
