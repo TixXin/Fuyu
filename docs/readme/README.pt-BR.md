@@ -4,9 +4,15 @@
 
   <h1>Fuyu</h1>
 
-  <p><b>Uma ilha que recolhe a bagunça da sua área de trabalho</b></p>
+  <p><b>Uma pequena ilha. Você dá forma a ela.</b></p>
 
-  <p>Basta instalar só este aplicativo: as ferramentas do dia a dia (tarefas, área de transferência, mensagens do Telegram, Discord, WhatsApp e outros, tradução, música e o status dos seus agentes de IA) ficam numa pequena ilha no topo da tela, e, quando algo acontece em segundo plano, é ela que vem avisar você. Para Windows e macOS, com um app complementar para iPhone e Android, gratuito e de código aberto.</p>
+  <p>
+    Fuyu é uma pequena ilha no mar com espaço para suas ideias.<br>
+    Nós preparamos uma base sólida. Barcos de todos os cantos chegam trazendo novos materiais.<br>
+    Escolha o que você gosta e construa, aos poucos, a ilha que imaginou.
+  </p>
+
+  <p>Fuyu é uma ilha gratuita e de código aberto para a área de trabalho do Windows e do macOS, com um aplicativo complementar para iPhone e Android. No topo da tela, há espaço para tarefas, área de transferência, mensagens, tradução, música, status dos agentes de IA e plugins da comunidade.</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Baixar para Windows (x64)" width="156" height="38"></a>

@@ -4,9 +4,15 @@
 
   <h1>浮嶼 Fuyu</h1>
 
-  <p><b>一座島，收納桌面上的零碎</b></p>
+  <p><b>一座留白的小島，由你定義它的模樣。</b></p>
 
-  <p>裝這一個就夠了：待辦、剪貼簿、訊息、翻譯、音樂和 AI 狀態這些常用的小工具，都在螢幕頂端的這座島裡，背景有事它會來找你。Windows 和 macOS 都有，還有搭配的 iPhone 和 Android 手機 App，免費開源。</p>
+  <p>
+    浮嶼，是海上一座留白的小島。<br>
+    我們為它打下穩固的地基，四面八方駛來的船隻，載著各式物資陸續靠岸。<br>
+    你可以挑選自己喜歡的東西，一點一點，把這座小島打造成心目中的樣子。
+  </p>
+
+  <p>浮嶼是一款免費開源的桌面懸浮島，支援 Windows 和 macOS，另有搭配使用的 iPhone 和 Android 應用程式。待辦事項、剪貼簿、訊息、翻譯、音樂、AI 助手狀態，以及來自社群的各式外掛，都可以成為螢幕頂端這座小島的一部分。</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="下載 Windows 版（x64）" width="156" height="38"></a>

@@ -4,9 +4,15 @@
 
   <h1>Fuyu</h1>
 
-  <p><b>One island for your desktop</b></p>
+  <p><b>A little island. Yours to shape.</b></p>
 
-  <p>Install this one and you're set: the everyday tools (tasks, clipboard, messages from Telegram, Discord, WhatsApp and more, translation, music and AI status) live on one small island at the top of your screen, and anything happening in the background comes to find you there. Windows and macOS, with a companion app for iPhone and Android, free and open source.</p>
+  <p>
+    Fuyu is a little island with room to grow.<br>
+    We lay the foundations. Ships arrive from every direction, each bringing something new.<br>
+    Pick what you love and, little by little, build the island you have in mind.
+  </p>
+
+  <p>Fuyu is a free, open-source desktop island for Windows and macOS, with a companion app for iPhone and Android. Tasks, clipboard history, messages, translation, music, AI agent status and community plugins can all find a home at the top of your screen.</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Download for Windows (x64)" width="156" height="38"></a>
