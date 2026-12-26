@@ -55,6 +55,9 @@ pub fn apply(sessions: &mut Vec<Session>, body: &Body, now: u64, late_results: b
     if !body.cwd.is_empty() && (session.folder.is_empty() || !subagent) {
         session.folder.clone_from(&body.cwd);
     }
+    if !body.transcript_path.is_empty() && !subagent {
+        session.record = body.transcript_path.replace('\\', "/");
+    }
     if !body.given_title.trim().is_empty() {
         session.title = first_line(&body.given_title, TITLE);
     }

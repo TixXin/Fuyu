@@ -120,7 +120,7 @@ pub fn tool_line(name: &str, arguments: &Value) -> String {
     format!("{name} {}", what.unwrap_or_default()).trim_end().to_owned()
 }
 
-async fn bytes(fs: &dyn Fs, read: Read) -> Option<Vec<u8>> {
+pub(crate) async fn bytes(fs: &dyn Fs, read: Read) -> Option<Vec<u8>> {
     match fs.read(Caller::default(), read).await.ok()?.content {
         Content::Bytes(bytes) => Some(bytes.0),
         Content::Text(text) => Some(text.into_bytes()),

@@ -408,6 +408,13 @@ impl Reader {
         self.acc.summary()
     }
 
+    /// Hands over the turns gathered since the last call and forgets them, so that the next reply
+    /// starts a turn of its own.
+    pub fn take_turns(&mut self) -> Vec<Turn> {
+        self.acc.active_turn = false;
+        self.acc.turns.drain(..).collect()
+    }
+
     /// Processes any remaining buffered trailing line and returns the [`Summary`].
     pub fn finish(mut self) -> Summary {
         if !self.skipping_line && !self.line.is_empty() {

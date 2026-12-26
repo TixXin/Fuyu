@@ -133,3 +133,13 @@ fn answering_on_the_island_tells_the_session_list_it_was_seen() {
     world.press("允许");
     assert_eq!(marked(&world), [json!([{ "agent": "claudeCode", "id": "s" }])]);
 }
+
+#[test]
+fn the_record_file_the_hooks_name_goes_along_and_a_subagent_does_not_change_it() {
+    let mut world = World::new(None);
+    world.says("UserPromptSubmit", json!({ "prompt": "做", "transcript_path": "C:\\c\\projects\\p\\s.jsonl" }));
+    assert_eq!(reported(&world).record, "C:/c/projects/p/s.jsonl");
+    world.says("PreToolUse", json!({ "agent_id": "helper", "transcript_path": "C:/c/other.jsonl", "tool_name": "Read" }));
+    world.says("Stop", json!({}));
+    assert_eq!(reported(&world).record, "C:/c/projects/p/s.jsonl");
+}

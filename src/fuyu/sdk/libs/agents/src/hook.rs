@@ -10,6 +10,7 @@ pub struct Body {
     pub session_id: String,
     pub hook_event_name: String,
     pub cwd: String,
+    pub transcript_path: String,
     pub prompt: String,
     pub tool_name: String,
     pub tool_input: Value,
