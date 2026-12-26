@@ -13,6 +13,8 @@ use gpui::TestAppContext;
 use super::{AWAY, BAR, Bench, bench, notice};
 use crate::{Deed, Face, Notice};
 
+mod revision;
+
 fn closed(plugin: &str, id: &str, why: Closed) -> Deed {
     Deed::BannerClosed {
         plugin: plugin.to_owned(),
