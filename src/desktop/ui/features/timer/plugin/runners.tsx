@@ -4,6 +4,7 @@ import { visibilityInterval } from "../../../lib/useVisibilityInterval";
 import type { IslandContribution } from "../../plugin-kernel/islandContributions";
 import { defineSlot } from "../../plugin-kernel/slots";
 import { useIslandContributions } from "../../plugin-kernel/useIslandContributions";
+import { reminderText, ringingText } from "../noticeText";
 import { useTimers } from "../store";
 import { hasChip } from "../TimerChip";
 import { clockText, shownMs, shownTimer } from "../timers";
@@ -40,8 +41,8 @@ function TimerIsland({ features, openEnabledPage }: IslandRunnerProps) {
   }, [hasRunning, timers]);
   timerIsland.useProvide(useMemo(() => ({ ringing, reminder }), [ringing, reminder]));
   const list: IslandContribution[] = [];
-  if (ringing.length > 0) list.push({ kind: "notice", item: "timer" });
-  if (reminder) list.push({ kind: "notice", item: "reminder" });
+  if (ringing.length > 0) list.push({ kind: "notice", item: "timer", measure: ringingText(ringing, t.timer) });
+  if (reminder) list.push({ kind: "notice", item: "reminder", measure: reminderText(reminder, t.timer.breaks) });
   if (chip) list.push({ kind: "hint", key: TIMER_CHIP_HINT });
   const activeTimer = features.timer === true ? shownTimer(timers, now) : null;
   if (activeTimer) {

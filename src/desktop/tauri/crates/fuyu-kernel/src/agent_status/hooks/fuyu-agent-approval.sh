@@ -1,4 +1,12 @@
 #!/bin/sh
+rest="$PATH:"
+PATH=
+while [ -n "$rest" ]; do
+  case "$rest" in /*) PATH="$PATH:${rest%%:*}" ;; esac
+  rest=${rest#*:}
+done
+PATH=${PATH#:}
+[ -n "$PATH" ] || PATH=/usr/bin:/bin
 [ "$FUYU_AGENT_STATUS" = off ] && exit 0
 agent=${1:-codex}
 [ "$agent" = claudeCode ] && [ -n "$CURSOR_VERSION" ] && exit 0

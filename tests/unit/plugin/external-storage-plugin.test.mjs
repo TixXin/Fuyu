@@ -131,13 +131,14 @@ test("disk operations browse, sort, hide system files, rename, copy, cut, delete
   assert.throws(() => renameEntryOnDisk(renamed, "../escape.txt", drives), /invalid-name/);
   assert.throws(() => renameEntryOnDisk(outsideFile, "hacked.txt", drives), /outside-drive/);
 
-  const copied = await pasteEntryOnDisk({ mode: "copy", path: renamed, name: "readme.txt", isDir: false }, driveRoot, drives);
+  const { path: copied } = await pasteEntryOnDisk({ mode: "copy", path: renamed, name: "readme.txt", isDir: false }, driveRoot, drives);
   assert.equal(copied.endsWith("readme (1).txt"), true);
   assert.equal(readFileSync(copied, "utf8"), "hello");
 
-  const moved = await pasteEntryOnDisk({ mode: "cut", path: copied, name: "readme (1).txt", isDir: false }, join(driveRoot, "Photos"), drives);
+  const { path: moved, left } = await pasteEntryOnDisk({ mode: "cut", path: copied, name: "readme (1).txt", isDir: false }, join(driveRoot, "Photos"), drives);
   assert.equal(existsSync(copied), false);
   assert.equal(existsSync(moved), true);
+  assert.equal(left, 0);
   await assert.rejects(
     () => pasteEntryOnDisk({ mode: "copy", path: join(driveRoot, "Photos"), name: "Photos", isDir: true }, join(driveRoot, "Photos"), drives),
     /into-self/,

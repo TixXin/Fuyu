@@ -5,7 +5,7 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{Mutex, PoisonError},
+    sync::{mpsc, Mutex, PoisonError},
     thread,
     time::{Duration, Instant, SystemTime},
 };
@@ -30,6 +30,8 @@ const PROJECT_OPTION_PREFIX: &str = "worktree-list-option-project";
 const SESSION_ID_FIELDS: [&str; 3] = ["session_id", "conversationId", "sessionId"];
 const SIDEBAR_TOGGLE_LABELS: [&str; 2] = ["Toggle Sidebar", "切换侧边栏"];
 const LIST_TIMEOUT: Duration = Duration::from_secs(6);
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(6);
+const MAX_ERROR_CODE_CHARS: usize = 60;
 const MAX_OUTPUT_BYTES: u64 = 4 * 1024 * 1024;
 const RECORD_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const CHAT_PLACE_CACHE_TTL: Duration = Duration::from_secs(30);
@@ -537,6 +539,19 @@ pub fn find_chat_in_list(
     None
 }
 
+pub fn why_no_chat_in_list(list_json: &str, agents: &[&str]) -> String {
+    let list: Value = serde_json::from_str(list_json).unwrap_or_default();
+    if list["ok"] != true {
+        return format!("failed({})", error_code(&list));
+    }
+    let chats = list["result"]["agents"].as_array().map_or(0, |rows| {
+        rows.iter()
+            .filter(|row| row["agent"].as_str().is_some_and(|agent| agents.contains(&agent)) && chat_place_from_value(row, None).is_some())
+            .count()
+    });
+    if chats == 0 { "empty".to_string() } else { format!("unmatched({chats})") }
+}
+
 pub fn list_terminals(orca_exe: &Path) -> Option<String> {
     run_cli_output(orca_exe, &["terminal", "list", "--json"])
 }
@@ -639,27 +654,83 @@ pub fn mac_cli_path(orca_exe: &Path) -> PathBuf {
         .unwrap_or_default()
 }
 
-pub fn switch_terminal(orca_exe: &Path, handle: &str) -> bool {
-    is_terminal_handle(handle) && run_cli(orca_exe, &["terminal", "switch", "--terminal", handle])
+pub fn switch_terminal(orca_exe: &Path, handle: &str) -> Result<(), String> {
+    switch_terminal_with(&cli_path(orca_exe), handle, ANSWER_TIMEOUT)
 }
 
-pub fn open_bot_chat(orca_exe: &Path, bot: &str, chat: &str) -> bool {
-    is_chat_id(bot) && is_chat_id(chat) && run_cli(orca_exe, &["bot", "chats", "open", chat, "--bot", bot, "--focus"])
+pub fn open_bot_chat(orca_exe: &Path, bot: &str, chat: &str) -> Result<(), String> {
+    open_bot_chat_with(&cli_path(orca_exe), bot, chat, ANSWER_TIMEOUT)
 }
 
-fn run_cli(orca_exe: &Path, args: &[&str]) -> bool {
-    let cli = cli_path(orca_exe);
-    if !cli.is_file() {
-        return false;
+fn switch_terminal_with(cli: &Path, handle: &str, limit: Duration) -> Result<(), String> {
+    if !is_terminal_handle(handle) {
+        return Err("bad-id".to_string());
     }
-    Command::new(cli)
+    let answer = accepted(ask_cli(cli, &["terminal", "switch", "--terminal", handle, "--json"], limit)?)?;
+    shown(&answer["result"]["focus"]["navigated"])
+}
+
+fn open_bot_chat_with(cli: &Path, bot: &str, chat: &str, limit: Duration) -> Result<(), String> {
+    if !is_chat_id(bot) || !is_chat_id(chat) {
+        return Err("bad-id".to_string());
+    }
+    let answer = accepted(ask_cli(cli, &["bot", "chats", "open", chat, "--bot", bot, "--focus", "--json"], limit)?)?;
+    shown(&answer["result"]["focused"])
+}
+
+fn shown(brought_forward: &Value) -> Result<(), String> {
+    if *brought_forward == false {
+        return Err("not-focused".to_string());
+    }
+    Ok(())
+}
+
+pub(super) fn ask_cli(cli: &Path, args: &[&str], limit: Duration) -> Result<Value, String> {
+    if !cli.is_file() {
+        return Err("no-cli".to_string());
+    }
+    let mut child = Command::new(cli)
         .args(args)
         .creation_flags(CREATE_NO_WINDOW)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .is_ok()
+        .map_err(|_| "not-started".to_string())?;
+    let stdout = child.stdout.take();
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let mut text = String::new();
+        if let Some(stdout) = stdout {
+            let _ = stdout.take(MAX_OUTPUT_BYTES).read_to_string(&mut text);
+        }
+        let _ = sender.send(text);
+        let _ = child.wait();
+    });
+    let text = receiver.recv_timeout(limit).map_err(|_| "timeout".to_string())?;
+    serde_json::from_str(text.trim()).map_err(|_| "no-answer".to_string())
+}
+
+fn accepted(answer: Value) -> Result<Value, String> {
+    if answer["ok"] == true {
+        return Ok(answer);
+    }
+    Err(error_code(&answer))
+}
+
+pub(super) fn error_code(answer: &Value) -> String {
+    let code: String = answer["error"]["code"]
+        .as_str()
+        .unwrap_or_default()
+        .chars()
+        .filter(|char| char.is_ascii_alphanumeric() || matches!(char, '_' | '-' | '.'))
+        .take(MAX_ERROR_CODE_CHARS)
+        .collect();
+    if code.is_empty() {
+        "refused".to_string()
+    } else {
+        code
+    }
 }
 
 #[cfg(test)]

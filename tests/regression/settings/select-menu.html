@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>下拉菜单：窄窗口里完整显示</title>
+    <style>
+      * { box-sizing: border-box; }
+      html body { height: auto; min-height: 100%; margin: 0; overflow: auto; background: #16171c; font: 14px "Segoe UI", system-ui, "Microsoft YaHei", sans-serif; }
+      #window { position: relative; display: flex; width: 520px; height: 360px; margin: 24px; overflow: hidden; background: #1b1c22; }
+      #sidebar { flex: none; width: 200px; background: #202128; }
+      #panel { flex: 1; min-width: 0; overflow-y: auto; }
+      #content { position: relative; height: 340px; }
+      #content > div { position: absolute; }
+      #results { max-width: 760px; margin: 12px auto 24px; padding: 0 24px; color: #dfe6f3; font-size: 13px; line-height: 1.8; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <div id="window"><div id="sidebar"></div><div id="panel"><div id="content"></div></div></div>
+    <pre id="results" role="status">准备检查…</pre>
+    <script type="module" src="./select-menu.tsx"></script>
+  </body>
+</html>

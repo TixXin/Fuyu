@@ -1,6 +1,7 @@
 use std::{
     future::Future,
     sync::{Mutex, MutexGuard, OnceLock, PoisonError},
+    thread,
     time::{Duration, Instant, SystemTime},
 };
 
@@ -175,7 +176,24 @@ pub async fn force_refresh() -> Duration {
     query_claude(&config, manual_wait).await
 }
 
-pub async fn usage(stale: bool) -> Option<ClaudeUsage> {
+pub(super) fn idle(state: &Fallback, now: Instant, login: &Login) -> bool {
+    state.turn.running().is_none() && auto_wait(state, now, login).is_zero()
+}
+
+fn ask_in_background(config: serde_json::Map<String, Value>) {
+    let login = Login::read();
+    if !idle(&lock(shared()), Instant::now(), &login) {
+        return;
+    }
+    let started = thread::Builder::new()
+        .name("claude-usage-check".into())
+        .spawn(move || super::block_on(query_claude(&config, auto_wait)));
+    if let Err(error) = started {
+        eprintln!("the Claude usage check could not start: {error}");
+    }
+}
+
+pub fn usage(stale: bool) -> Option<ClaudeUsage> {
     if let Some(current) = super::current() {
         return Some(current);
     }
@@ -184,7 +202,7 @@ pub async fn usage(stale: bool) -> Option<ClaudeUsage> {
         return None;
     }
     if stale {
-        query_claude(&config, auto_wait).await;
+        ask_in_background(config);
     }
     let state = lock(shared());
     answer(state.usage.clone(), state.error.clone(), stale)

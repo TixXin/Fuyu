@@ -72,7 +72,7 @@ function list(dir) {
 const PROFILE_DEPTH = 3;
 
 function isProfile(dir) {
-  return ["deps", "incremental"].some((sub) => existsSync(path.join(dir, sub)));
+  return ["deps", "incremental", "build"].some((sub) => existsSync(path.join(dir, sub)));
 }
 
 export function profileDirs(target, depth = PROFILE_DEPTH) {
@@ -86,6 +86,7 @@ export function profileDirs(target, depth = PROFILE_DEPTH) {
 export const RECENT_MS = 60 * 60 * 1000;
 export const MAX_UNITS = 8;
 export const LOW_FREE_BYTES = 40 * 1024 ** 3;
+const OBJECT_FILE = /\.rcgu\.o$/;
 const FINGERPRINT_EXTRA = /^(?:dep-|output-|invoked\.)|\.json$/;
 
 function newest(dir) {
@@ -99,6 +100,22 @@ export function crateBuildUnits(crateDir) {
     const kind = list(fingerprint).find((name) => !FINGERPRINT_EXTRA.test(name)) ?? "";
     return { unit: dir, crate: kind, mtimeMs: Math.max(mtime(dir), newest(fingerprint)) };
   });
+}
+
+function touched(file) {
+  try {
+    const stat = lstatSync(file);
+    return Math.max(stat.mtimeMs, stat.ctimeMs);
+  } catch {
+    return Infinity;
+  }
+}
+
+export function leftoverObjects(unitDir, recent) {
+  const lastBuild = mtime(path.join(unitDir, "fingerprint", "invoked.timestamp"));
+  if (!lastBuild || lastBuild >= recent) return [];
+  const out = path.join(unitDir, "out");
+  return list(out).filter((name) => OBJECT_FILE.test(name)).map((name) => path.join(out, name)).filter((file) => touched(file) < lastBuild);
 }
 
 export function pruneRules({ now, maxAgeDays, pressure }) {
@@ -144,7 +161,12 @@ function profileItems(profile, rules, own) {
     const names = list(dir).filter((name) => !(sub === "build" && own.dirs.has(name)));
     if (sub === "build") {
       for (const crate of list(dir).filter((name) => own.dirs.has(name))) {
-        for (const unit of staleByRules(crateBuildUnits(path.join(dir, crate)), rules)) items.push({ path: unit, kind: "own" });
+        const units = crateBuildUnits(path.join(dir, crate));
+        const stale = new Set(staleByRules(units, rules));
+        for (const { unit } of units) {
+          if (stale.has(unit)) items.push({ path: unit, kind: "own" });
+          else for (const file of leftoverObjects(unit, rules[1].cutoff)) items.push({ path: file, kind: "object" });
+        }
       }
     }
     const built = groupUnits(names, own.unit, (name) => mtime(path.join(dir, name)));
@@ -179,6 +201,7 @@ export function plan(target, { now = Date.now(), maxAgeDays = MAX_AGE_DAYS, pres
 const KIND_NAMES = {
   incremental: "incremental caches",
   own: "old builds of this app",
+  object: "object files left by earlier builds",
   temp: "leftover temp archives",
   lane: "leftover lane previews",
 };
@@ -214,6 +237,24 @@ export function summary({ bytes, counts, failed, unknown, pressure }, dryRun = f
   return line;
 }
 
+export const USAGE = "usage: pnpm prune:target [--dry-run] [--days N] [--help]";
+
+export function parseArgs(argv) {
+  const args = argv.filter((arg) => arg !== "--");
+  if (args.includes("--help") || args.includes("-h")) return { help: true };
+  const options = { dryRun: false, maxAgeDays: MAX_AGE_DAYS };
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === "--dry-run") {
+      options.dryRun = true;
+    } else if (args[index] === "--days" && /^\d+(\.\d+)?$/.test(args[index + 1] ?? "")) {
+      options.maxAgeDays = Number(args[(index += 1)]);
+    } else {
+      return { unknown: args[index] };
+    }
+  }
+  return options;
+}
+
 export function pruneMainTarget(options = {}) {
   try {
     const main = mainCheckout();
@@ -231,11 +272,13 @@ export function pruneMainTarget(options = {}) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2);
-  const days = args.includes("--days") ? Number(args[args.indexOf("--days") + 1]) : MAX_AGE_DAYS;
-  if (!Number.isFinite(days) || days < 0) {
-    console.error("usage: pnpm prune:target [--dry-run] [--days N]");
-    process.exit(1);
+  const options = parseArgs(process.argv.slice(2));
+  if (options.help) {
+    console.log(USAGE);
+  } else if (options.unknown) {
+    console.error(USAGE);
+    process.exitCode = 1;
+  } else {
+    pruneMainTarget(options);
   }
-  pruneMainTarget({ dryRun: args.includes("--dry-run"), maxAgeDays: days });
 }

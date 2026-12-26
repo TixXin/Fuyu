@@ -207,6 +207,7 @@ export type SettingsActionsText = {
     catchUpLabel: string;
     catchUpHint: string;
     catchUpTag: string;
+    missed: string;
     notifyFailureLabel: string;
     notifyFailureHint: string;
     nextRun: (time: string) => string;
@@ -460,6 +461,7 @@ export const zhCN: SettingsActionsText = {
     catchUpLabel: "错过后开机补跑",
     catchUpHint: "关机或休眠错过计划时间后，恢复时自动补跑最近 1 次",
     catchUpTag: "错过补跑",
+    missed: "已错过，没有运行",
     notifyFailureLabel: "失败时上岛提醒",
     notifyFailureHint: "定时运行失败或需要确认/密钥时在岛上弹出提示",
     nextRun: (time) => `下次：${time}`,
@@ -713,6 +715,7 @@ export const en: SettingsActionsText = {
     catchUpLabel: "Catch up missed run",
     catchUpHint: "Run once on startup or wake if the scheduled time passed while offline",
     catchUpTag: "Catch-up",
+    missed: "Missed, did not run",
     notifyFailureLabel: "Notify on island on failure",
     notifyFailureHint: "Show an island alert when a scheduled run fails or needs attention",
     nextRun: (time) => `Next: ${time}`,

@@ -92,7 +92,7 @@ export async function loadRestrictedGuard({ restricted, dir, dataRoot, onlyPlugi
   return installRestrictedFsGuard({
     dir,
     dataRoot,
-    hostRoots: [fileURLToPath(new URL("../../../..", import.meta.url)), fileURLToPath(new URL("../..", import.meta.url))],
+    hostRoots: [fileURLToPath(new URL("../../../..", import.meta.url)), fileURLToPath(new URL("../..", import.meta.url)), fileURLToPath(new URL(".", import.meta.url))],
     pinnedPlugin: typeof onlyPlugin === "string" ? onlyPlugin : null,
     isPlugin,
   });

@@ -3,11 +3,11 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use super::claude_hooks::{
-    command_hook_entry, install_claude_code_hook_events, turn_hook_entries,
+    install_claude_code_hook_events, turn_hook_entries,
     uninstall_nested_json_hooks, APPROVAL_HOOK_TIMEOUT_SECONDS,
 };
-use super::codex_hooks::{agent_running_command_with, agent_status_command};
 use super::harness::{Harness, HookEnv, Hooks, StatusLight};
+use super::hook_shell::HookShell;
 use super::hooks_state::{hook_entries_state, HookInstallState};
 use super::sessions::{SessionTail, TurnState};
 use super::title::{display_title, prompt_title, tag_content};
@@ -198,14 +198,14 @@ pub fn prompt_files(home_dir: &Path) -> Vec<PathBuf> {
 
 pub fn hook_entries(env: &HookEnv) -> Vec<(&'static str, Value)> {
     let approval_script = env.status_script.with_file_name(AGENT_APPROVAL_SCRIPT_FILE_NAME);
-    let mut entries = turn_hook_entries(env.running_script, env.status_script, PROVIDER);
+    let mut entries = turn_hook_entries(HookShell::Any, env.running_script, env.status_script, PROVIDER);
     entries.push((
         "PermissionRequest",
-        command_hook_entry(agent_running_command_with(env.running_script, PROVIDER, AGENT_RUNNING_NOTIFICATION_ARG), 5),
+        HookShell::Any.running_with(env.running_script, PROVIDER, AGENT_RUNNING_NOTIFICATION_ARG, 5),
     ));
     entries.push((
         "PermissionRequest",
-        command_hook_entry(agent_status_command(&approval_script, PROVIDER, "permission"), APPROVAL_HOOK_TIMEOUT_SECONDS),
+        HookShell::Any.status(&approval_script, PROVIDER, "permission", APPROVAL_HOOK_TIMEOUT_SECONDS),
     ));
     entries
 }

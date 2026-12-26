@@ -40,6 +40,7 @@ declare module "node:http" {
   export interface ServerResponse {
     writeHead(status: number, headers?: Record<string, string>): this;
     end(body?: string): void;
+    on(event: "close" | "finish", listener: () => void): this;
   }
   export interface Server {
     listen(port: number, host: string, callback: () => void): this;
@@ -50,7 +51,7 @@ declare module "node:http" {
   export function createServer(handler: (req: IncomingMessage, res: ServerResponse) => void): Server;
 }
 
-declare const process: { execPath: string; platform: string; pid: number };
+declare const process: { execPath: string; platform: string; pid: number; env: Record<string, string | undefined> };
 
 declare class Buffer extends Uint8Array {
   static from(text: string): Buffer;

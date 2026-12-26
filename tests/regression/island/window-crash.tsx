@@ -206,7 +206,7 @@ try {
       <StrictMode>
         <I18nProvider>
           <RecentCrashBanner
-            initialHome={{ home: "C:\\Users\\demo\\.fuyu", crashLog: "C:\\Users\\demo\\.fuyu\\crash.log", latestCrashAtMs: 1700000001000 }}
+            initialHome={{ home: "C:\\Users\\demo\\.fuyu", crashLog: "C:\\Users\\demo\\.fuyu\\frontend-errors.log", latestCrashAtMs: 1700000009000, newCrash: { atMs: 1700000001000, log: "C:\\Users\\demo\\.fuyu\\crash.log" } }}
             onCopySummary={async () => {
               bannerCopies += 1;
               return true;
@@ -228,6 +228,14 @@ try {
   await click(bannerHost.querySelector("[data-action='recent-crash-dismiss']"));
   check(bannerHost.querySelector("[data-recent-crash-banner]") === null && localStorage.getItem(DIAGNOSTIC_ACK_STORAGE_KEY) === "1700000001000", "Dismissing RecentCrashBanner hides it and persists ack timestamp");
   localStorage.removeItem(DIAGNOSTIC_ACK_STORAGE_KEY);
+  await act(async () => {
+    bannerRoot.render(
+      <I18nProvider key="old">
+        <RecentCrashBanner initialHome={{ home: "C:\\Users\\demo\\.fuyu", crashLog: "C:\\Users\\demo\\.fuyu\\crash.log", latestCrashAtMs: 1700000009000, newCrash: null }} />
+      </I18nProvider>,
+    );
+  });
+  check(bannerHost.querySelector("[data-recent-crash-banner]") === null, "RecentCrashBanner stays hidden when the only logs are from before this version");
   await act(async () => bannerRoot.unmount());
   bannerHost.remove();
 

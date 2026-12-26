@@ -11,6 +11,8 @@ import { createActionScheduler } from "./scheduler.mjs";
 import { SEARCH_SOURCE, actionSearchSource } from "./searchSource.mjs";
 import { createActionSecrets } from "./secrets.mjs";
 import { createSteps } from "./steps.mjs";
+import { createSwitches } from "./switches.mjs";
+import { failureMessage } from "./turnedOff.mjs";
 import { actionError, createActionStore } from "./store.mjs";
 
 export const name = "actions";
@@ -72,7 +74,7 @@ export function apply(ctx) {
 
   const fromClipboard = async (id, context) => {
     const result = await launchFromEntry(id, { input: context?.item?.text ?? "", surface: context?.surface === "selection" ? "selection" : "clipboard" });
-    if (result.state === "failed") throw new Error(`step ${result.error.step} (${result.error.type}): ${result.error.message}`);
+    if (result.state === "failed") throw new Error(failureMessage(result.error, langOf(context?.locale)));
     if (result.state !== "done") return { text: null };
     const shown = result.shown.at(-1);
     return { text: shown ? shown.text[langOf(context?.locale)] : result.output };
@@ -121,12 +123,10 @@ export function apply(ctx) {
       commandOffs.set(id, ctx.commands.register(record.command, (args) => void fromHotkey(id, args), { title: commandTitleOf(record.doc), keybinding: record.doc.keybinding }));
     }
   };
-  let disabled = {};
-  let imported = {};
-  let revoked = {};
-  const importedOf = (id) => (IMPORT_SOURCES.includes(imported[id]?.from) ? imported[id].from : null);
-  const revokedOf = (doc) => (revoked[doc.id] && revoked[doc.id].version === doc.version ? { version: doc.version, reason: revoked[doc.id].reason } : null);
-  const recordOf = ({ doc, summary }) => ({ doc, summary, available: availableHere(doc), disabled: disabled[doc.id] === true, imported: importedOf(doc.id), revoked: revokedOf(doc), command: commandIdOf(doc, summary), missing: null });
+  const marks = { disabled: {}, imported: {}, revoked: {} };
+  const importedOf = (id) => (IMPORT_SOURCES.includes(marks.imported[id]?.from) ? marks.imported[id].from : null);
+  const revokedOf = ({ id, version }) => (marks.revoked[id] && marks.revoked[id].version === version ? { version, reason: marks.revoked[id].reason } : null);
+  const recordOf = ({ doc, summary }) => ({ doc, summary, available: availableHere(doc), disabled: marks.disabled[doc.id] === true, imported: importedOf(doc.id), revoked: revokedOf(doc), command: commandIdOf(doc, summary), missing: null });
 
   const refreshMissing = async (ids = [...records.keys()]) => {
     for (const id of ids) {
@@ -139,16 +139,16 @@ export function apply(ctx) {
   };
 
   const markImported = async (id, from) => {
-    imported[id] = { from, at: Date.now() };
+    marks.imported[id] = { from, at: Date.now() };
     await state.update((next) => {
-      next.imported = { ...(next.imported ?? {}), [id]: imported[id] };
+      next.imported = { ...(next.imported ?? {}), [id]: marks.imported[id] };
       delete next.confirmed[id];
     });
   };
 
   const fromMarket = async (id) => {
-    delete imported[id];
-    delete revoked[id];
+    delete marks.imported[id];
+    delete marks.revoked[id];
     await state.update((next) => {
       if (next.imported) delete next.imported[id];
       if (next.revoked) delete next.revoked[id];
@@ -160,8 +160,9 @@ export function apply(ctx) {
     const removed = await store.remove(id, record ? [] : broken);
     unregister(id);
     records.delete(id);
+    launcher.finishStepAndStop(id);
     if (removed) broken = broken.filter((item) => item.file !== removed);
-    for (const marks of [disabled, imported, revoked]) delete marks[id];
+    for (const kind of Object.values(marks)) delete kind[id];
     ownership.forget(id);
     if (record) await secrets.clear(id, record.summary.secrets);
     await scheduler.removeByAction(id);
@@ -191,9 +192,7 @@ export function apply(ctx) {
 
   let waiting = [];
   const adopt = (saved) => {
-    disabled = { ...(saved.disabled ?? {}) };
-    imported = { ...(saved.imported ?? {}) };
-    revoked = { ...(saved.revoked ?? {}) };
+    for (const kind of Object.keys(marks)) marks[kind] = { ...(saved[kind] ?? {}) };
     ownership.load(saved);
     for (const record of [...records.values()]) register({ ...recordOf(record), missing: record.missing });
     for (const found of waiting.splice(0)) register(recordOf(found));
@@ -246,6 +245,22 @@ export function apply(ctx) {
     return { names: [...record.summary.secrets], missing: record.missing ?? [...record.summary.secrets] };
   };
 
+  const switches = createSwitches({
+    known,
+    marks,
+    recordOf,
+    exclusive: ownership.exclusive,
+    update: state.update,
+    apply: (record) => {
+      const { id } = record.doc;
+      register(record);
+      if (record.disabled || record.revoked) launcher.finishStepAndStop(id);
+      scheduler.resync();
+      changed([id]);
+      return entryOf(record);
+    },
+  });
+
   provider = ctx.services.provide(actionsV1, guardMethods({
     list: async () => {
       await loaded;
@@ -292,40 +307,7 @@ export function apply(ctx) {
       await loaded;
       return launcher.launch(idOf(params, "run"), runOptionsFor(params, caller));
     },
-    setEnabled: async (params) => {
-      const record = await known(params, "setEnabled");
-      if (typeof params.enabled !== "boolean") throw actionError("bad-params", "actions/v1.setEnabled needs { id, enabled }");
-      if (params.enabled && record.revoked) throw actionError("revoked", `the market has revoked ${record.doc.id} ${record.revoked.version}`, { reason: record.revoked.reason });
-      const id = record.doc.id;
-      if (params.enabled) delete disabled[id];
-      else disabled[id] = true;
-      await state.update((next) => {
-        next.disabled = { ...(next.disabled ?? {}) };
-        if (params.enabled) delete next.disabled[id];
-        else next.disabled[id] = true;
-      });
-      register({ ...record, disabled: !params.enabled });
-      scheduler.resync();
-      changed([id]);
-      return entryOf(records.get(id));
-    },
-    setRevoked: async (params) => {
-      const record = await known(params, "setRevoked");
-      const mark = params.revoked;
-      if (mark !== null && !(isObject(mark) && typeof mark.version === "string" && isObject(mark.reason))) throw actionError("bad-params", "actions/v1.setRevoked needs { id, revoked: { version, reason } | null }");
-      const id = record.doc.id;
-      if (mark) revoked[id] = { version: mark.version, reason: mark.reason };
-      else delete revoked[id];
-      await state.update((next) => {
-        next.revoked = { ...(next.revoked ?? {}) };
-        if (mark) next.revoked[id] = revoked[id];
-        else delete next.revoked[id];
-      });
-      register({ ...record, revoked: revokedOf(record.doc) });
-      scheduler.resync();
-      changed([id]);
-      return entryOf(records.get(id));
-    },
+    ...switches,
     cancel: (params) => {
       if (!isObject(params) || typeof params.runId !== "string") throw actionError("bad-params", "actions/v1.cancel needs { runId }");
       return { canceled: launcher.cancel(params.runId, "canceled by the user") };

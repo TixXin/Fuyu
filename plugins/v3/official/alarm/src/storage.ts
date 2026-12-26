@@ -41,7 +41,7 @@ export function openAlarms(ctx: Context, back: (stored: StoredAlarms) => void) {
   return {
     stored: storedOf(file.load()),
     edit: file.editing(ctx.clients),
-    save: (stored: StoredAlarms) => file.save({ ...stored, snoozed: stored.snoozes[0] ?? null }),
+    save: (stored: StoredAlarms, light = false) => (light ? file.saveLight : file.save)({ ...stored, snoozed: stored.snoozes[0] ?? null }),
   };
 }
 

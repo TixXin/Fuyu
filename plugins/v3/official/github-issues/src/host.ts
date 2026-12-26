@@ -2,7 +2,7 @@ import { join } from "node:path";
 import type { Context, PluginSetupState } from "@fuyu/plugin-base";
 import { messagesV1 } from "@fuyu/plugin-services";
 import { openOwnFile, storedObject, type LoadedFile } from "../../../../../packages/own-data-file/src/index.mjs";
-import { fetchRepoInfo, fetchRepoIssues, type RateInfo } from "./github.ts";
+import { fetchRepoInfo, fetchRepoIssues, resolveFetcher, type RateInfo } from "./github.ts";
 import {
   DEFAULT_SETTINGS,
   MAX_REPOS,
@@ -26,7 +26,7 @@ import { bindLocale, currentLocale } from "./locale.ts";
 import { SETUP_HINT, hostText } from "./text.ts";
 
 export const name = "@fuyu/github-issues";
-export const inject = { clients: null, commands: null, "messages/v1": null, settings: { required: false } };
+export const inject = { clients: null, commands: null, "messages/v1": null, settings: { required: false }, http: { required: false } };
 
 const CONFIG_FILE = "config.json";
 const ANONYMOUS_BUDGET_PER_HOUR = 50;
@@ -61,6 +61,7 @@ function reportSetup(ctx: Context, state: PluginSetupState): void {
 }
 
 export function apply(ctx: Context) {
+  const fetcher = resolveFetcher(ctx);
   bindLocale(ctx);
   const messages = ctx.services.get(messagesV1);
 
@@ -168,13 +169,13 @@ export function apply(ctx: Context) {
       return;
     }
     try {
-      const answer = await fetchRepoIssues(repo, settings.sort, settings.labels, onlyHidden(entry) ? null : entry.etag, settings.includePulls);
+      const answer = await fetchRepoIssues(fetcher, repo, settings.sort, settings.labels, onlyHidden(entry) ? null : entry.etag, settings.includePulls);
       if (answer.rate) rate = answer.rate;
       let current = repo;
       if (answer.moved) {
         let target = answer.movedTo;
         if (!target) {
-          const info = await fetchRepoInfo(repo);
+          const info = await fetchRepoInfo(fetcher, repo);
           if (info.rate) rate = info.rate;
           target = info.fullName;
         }
@@ -302,7 +303,7 @@ export function apply(ctx: Context) {
     if (early) return early;
     let info;
     try {
-      info = await fetchRepoInfo(parsed);
+      info = await fetchRepoInfo(fetcher, parsed);
     } catch (error) {
       return { ok: false, reason: "failed", message: error instanceof Error ? error.message : String(error) };
     }
@@ -333,10 +334,11 @@ export function apply(ctx: Context) {
   });
 
   edit(METHODS.restoreSample, async () => {
+    if (settings.repos.length > 0 && !settings.sample) return snapshot();
     persist({ ...settings, repos: [...SAMPLE_REPOS], sample: true });
     syncSchedule();
     return refreshAll();
-  });
+  }, { whole: true });
 
   ctx.clients.handle(METHODS.refresh, async (params?: { soft?: unknown }) => refreshAll(params?.soft === true));
 

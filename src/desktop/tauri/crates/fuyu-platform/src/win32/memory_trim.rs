@@ -94,6 +94,10 @@ fn is_current_user_pid(pid: u32, current_user_buf: &[u8]) -> bool {
     same_user_sid(process.0, current_user_buf)
 }
 
+pub(super) fn belongs_to_current_user(pid: u32) -> bool {
+    current_user_sid_buffer().is_some_and(|sid| is_current_user_pid(pid, &sid))
+}
+
 fn wide_name(raw: &[u16]) -> String {
     let len = raw.iter().position(|unit| *unit == 0).unwrap_or(raw.len());
     String::from_utf16_lossy(&raw[..len])

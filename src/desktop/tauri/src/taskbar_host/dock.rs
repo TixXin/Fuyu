@@ -11,7 +11,7 @@ use windows::Win32::Foundation::{HWND, RECT};
 
 use super::{
     layout::{self, BarEdge, Rect},
-    snapshot::{self, Bar},
+    snapshot::{self, Bar, Widest},
 };
 use crate::{
     system::fullscreen,
@@ -21,6 +21,7 @@ use crate::{
 pub(crate) const DOCK_CHANGED_EVENT: &str = "taskbar-dock-changed";
 const TICK: Duration = Duration::from_millis(500);
 const REUSE: Duration = Duration::from_millis(400);
+const RETURN_SLACK_SHARE: i32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,6 +31,7 @@ pub enum DockStatus {
     Fullscreen,
     NoRoom,
     NoTaskbar,
+    Unreadable,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -40,13 +42,15 @@ pub struct DockState {
     pub(crate) edge: Option<BarEdge>,
     pub(crate) light: bool,
     pub(crate) bar: Option<Rect>,
+    #[serde(skip)]
+    pub(crate) room: i32,
 }
 
 type OnChange = Arc<dyn Fn() + Send + Sync>;
 
 enum Kind {
     Window { width: f64, saved_flags: (bool, bool) },
-    Reserved { width: i32, prefer: Option<f64>, on_change: OnChange, slot: Option<isize> },
+    Reserved { width: i32, min: i32, prefer: Option<f64>, on_change: OnChange, slot: Option<isize> },
 }
 
 struct Docked {
@@ -57,6 +61,7 @@ struct Docked {
     order: u8,
     monitor: Option<Rect>,
     last: Option<DockState>,
+    widest: Option<Widest>,
     raised: bool,
 }
 
@@ -102,7 +107,7 @@ fn insert(window: WebviewWindow, hwnd: HWND, kind: Kind, order: u8, monitor: Opt
     let label = window.label().to_string();
     let mut shared = shared();
     let _ = take(&mut shared.docked, &label);
-    shared.docked.push(Docked { window, label, hwnd: hwnd.0 as isize, kind, order, monitor, last: None, raised: false });
+    shared.docked.push(Docked { window, label, hwnd: hwnd.0 as isize, kind, order, monitor, last: None, widest: None, raised: false });
     shared.docked.sort_by_key(|item| item.order);
     shared.wake = true;
     if !shared.running {
@@ -125,21 +130,22 @@ pub(crate) fn dock(window: WebviewWindow, width: f64, order: u8) -> Result<(), S
     Ok(())
 }
 
-pub(crate) fn reserve(window: WebviewWindow, hwnd: HWND, monitor: Option<Rect>, width: i32, order: u8, on_change: OnChange) {
+pub(crate) fn reserve(window: WebviewWindow, hwnd: HWND, monitor: Option<Rect>, (width, min): (i32, i32), order: u8, on_change: OnChange) {
     let previous = take(&mut shared().docked, window.label()).and_then(|item| match item.kind {
         Kind::Reserved { slot, .. } => slot,
         Kind::Window { .. } => None,
     });
     let slot = previous.or_else(|| taskbar_slot::create().map(|slot| slot.0 as isize));
-    insert(window, hwnd, Kind::Reserved { width: width.max(1), prefer: None, on_change, slot }, order, monitor);
+    insert(window, hwnd, Kind::Reserved { width: width.max(1), min: min.max(1), prefer: None, on_change, slot }, order, monitor);
 }
 
-pub(crate) fn resize_reserved(window: &WebviewWindow, width: i32) {
+pub(crate) fn resize_reserved(window: &WebviewWindow, (width, min): (i32, i32)) {
     let mut shared = shared();
     let found = shared.docked.iter_mut().find(|item| item.label == window.label());
-    if let Some(Kind::Reserved { width: reserved, .. }) = found.map(|item| &mut item.kind) {
-        if *reserved != width.max(1) {
-            *reserved = width.max(1);
+    if let Some(Kind::Reserved { width: reserved, min: smallest, .. }) = found.map(|item| &mut item.kind) {
+        let next = (width.max(1), min.max(1));
+        if (*reserved, *smallest) != next {
+            (*reserved, *smallest) = next;
             shared.wake = true;
             WAKE.notify_all();
         }
@@ -191,6 +197,10 @@ pub(crate) fn current(window: &WebviewWindow) -> Option<DockState> {
     shared().docked.iter().find(|item| item.label == window.label()).and_then(|item| item.last)
 }
 
+pub(crate) fn widest_part(window: &WebviewWindow) -> Option<Widest> {
+    shared().docked.iter().find(|item| item.label == window.label()).and_then(|item| item.widest.clone())
+}
+
 pub(crate) fn undock(window: &WebviewWindow) {
     let removed = take(&mut shared().docked, window.label());
     if let Some(item) = removed {
@@ -237,14 +247,24 @@ fn bar_index(bars: &[Bar], monitor: Option<Rect>) -> Option<usize> {
     }
 }
 
+fn smallest(min: i32, last: Option<DockStatus>) -> i32 {
+    if last == Some(DockStatus::NoRoom) {
+        min + min / RETURN_SLACK_SHARE
+    } else {
+        min
+    }
+}
+
 fn want_of(item: &Docked, bar: &Bar) -> layout::Want {
     let length = if bar.edge.horizontal() { (bar.rect.left, bar.rect.right) } else { (bar.rect.top, bar.rect.bottom) };
     match &item.kind {
         Kind::Window { width, .. } => {
-            layout::Want { size: (width * taskbar_shell::dpi_scale(HWND(item.hwnd as *mut _))).round() as i32, prefer: None }
+            let size = (width * taskbar_shell::dpi_scale(HWND(item.hwnd as *mut _))).round() as i32;
+            layout::Want { size, min: size, prefer: None }
         }
-        Kind::Reserved { width, prefer, .. } => layout::Want {
+        Kind::Reserved { width, min, prefer, .. } => layout::Want {
             size: *width,
+            min: smallest(*min, item.last.map(|last| last.status)),
             prefer: prefer.map(|along| length.0 + (along * f64::from(length.1 - length.0)).round() as i32),
         },
     }
@@ -281,13 +301,23 @@ fn covered_bars(
     }
 }
 
+fn status_of(bar: &Bar, covered: bool, rect: Option<Rect>) -> DockStatus {
+    match rect {
+        _ if bar.hidden => DockStatus::BarHidden,
+        _ if covered => DockStatus::Fullscreen,
+        Some(_) => DockStatus::Shown,
+        None if bar.readable => DockStatus::NoRoom,
+        None => DockStatus::Unreadable,
+    }
+}
+
 fn tick(bars: &[Bar]) {
     let covered = covered_bars(notification_state::fullscreen_report(), fullscreen::reports_a_fullscreen_app, fullscreen::windows_filling_screens);
     let light = taskbar_shell::uses_light_theme();
     let mut shared = shared();
     let docked = &mut shared.docked;
     let targets: Vec<Option<usize>> = docked.iter().map(|item| bar_index(bars, item.monitor)).collect();
-    let mut states: Vec<DockState> = vec![DockState { status: DockStatus::NoTaskbar, rect: None, edge: None, light, bar: None }; docked.len()];
+    let mut states: Vec<DockState> = vec![DockState { status: DockStatus::NoTaskbar, rect: None, edge: None, light, bar: None, room: 0 }; docked.len()];
     for (bar_index, bar) in bars.iter().enumerate() {
         let members: Vec<usize> = (0..docked.len()).filter(|index| targets[*index] == Some(bar_index)).collect();
         if members.is_empty() {
@@ -296,17 +326,17 @@ fn tick(bars: &[Bar]) {
         let wants: Vec<layout::Want> = members.iter().map(|index| want_of(&docked[*index], bar)).collect();
         let gap = margin(bar.rect, bar.edge);
         let is_covered = covered.includes(bar.monitor);
-        let spans = layout::arrange(&bar.free(gap), bar.tray_start(), &wants, gap);
+        let free = bar.free(gap);
+        let longest = layout::longest(&free);
+        let spans = layout::arrange(&free, bar.tray_start(), &wants, gap);
         for (slot, index) in members.iter().enumerate() {
             let rect = spans[slot].map(|span| layout::place(bar.rect, bar.edge.horizontal(), span));
-            let status = match rect {
-                _ if bar.hidden => DockStatus::BarHidden,
-                _ if is_covered => DockStatus::Fullscreen,
-                Some(_) => DockStatus::Shown,
-                None => DockStatus::NoRoom,
-            };
-            states[*index] = DockState { status, rect, edge: Some(bar.edge), light, bar: Some(bar.rect) };
+            let room = if matches!(docked[*index].kind, Kind::Reserved { .. }) { longest } else { 0 };
+            states[*index] = DockState { status: status_of(bar, is_covered, rect), rect, edge: Some(bar.edge), light, bar: Some(bar.rect), room };
         }
+    }
+    for (item, target) in docked.iter_mut().zip(&targets) {
+        item.widest = target.and_then(|index| bars[index].widest.clone());
     }
     let changed: Vec<Changed> = docked
         .iter_mut()
@@ -391,7 +421,9 @@ mod tests {
             primary,
             edge: BarEdge::Bottom,
             hidden: false,
-            parts: None,
+            parts: Vec::new(),
+            readable: true,
+            widest: None,
         }
     }
 
@@ -407,6 +439,25 @@ mod tests {
         let both = [bar(lower, true), bar(upper, false)];
         assert_eq!(bar_index(&both, Some(upper)), Some(1));
         assert_eq!(bar_index(&both, Some(lower)), Some(0));
+    }
+
+    #[test]
+    fn coming_back_from_the_bottom_edge_needs_a_little_more_room_than_staying() {
+        assert_eq!(smallest(44, None), 44);
+        assert_eq!(smallest(44, Some(DockStatus::Shown)), 44);
+        assert_eq!(smallest(44, Some(DockStatus::NoRoom)), 55);
+    }
+
+    #[test]
+    fn a_bar_that_cannot_be_read_is_not_called_full() {
+        let screen = Rect::new(0, 0, 1920, 1080);
+        let read = bar(screen, true);
+        let unread = Bar { readable: false, ..read.clone() };
+        let hidden = Bar { hidden: true, ..unread.clone() };
+        assert_eq!(status_of(&read, false, None), DockStatus::NoRoom);
+        assert_eq!(status_of(&unread, false, None), DockStatus::Unreadable);
+        assert_eq!(status_of(&unread, false, Some(screen)), DockStatus::Shown);
+        assert_eq!(status_of(&hidden, false, None), DockStatus::BarHidden);
     }
 
     #[test]

@@ -15,6 +15,7 @@ struct Shared {
     watch_ms: u64,
     slow_kb_per_second: u64,
     patient_ms: u64,
+    paused_ms: u64,
     cases: Vec<Case>,
 }
 
@@ -90,6 +91,7 @@ fn the_race_follows_the_cases_shared_with_the_plugin_market() {
     assert_eq!(WATCH, Duration::from_millis(shared.watch_ms));
     assert_eq!(SLOW_BYTES, shared.slow_kb_per_second * 1024);
     assert_eq!(PATIENT, Duration::from_millis(shared.patient_ms));
+    assert_eq!(PAUSED, Duration::from_millis(shared.paused_ms));
     assert_eq!(shared.direct, DIRECT);
     assert!(!shared.cases.is_empty());
     for case in shared.cases {
@@ -139,4 +141,45 @@ fn a_fatal_failure_stops_the_race_and_failures_keep_the_source_order() {
         .await;
         assert_eq!(failed, Err(vec![("GitHub", "GitHub"), ("A", "A"), ("B", "B")]));
     });
+}
+
+#[test]
+fn a_download_that_cannot_carry_on_is_not_given_up_for_being_slow() {
+    let sources = ["GitHub", "A"].map(|name| Source { name, url: name.to_owned() }).to_vec();
+    paused().block_on(async {
+        let asked = Mutex::new(Vec::new());
+        let ended = race(sources, true, |_: &&str| false, |source, lane| {
+            asked.lock().unwrap().push(source.name);
+            async move {
+                lane.stay();
+                lane.claim().await;
+                for _ in 0..60 {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    lane.received(10 * 1024);
+                }
+                Ok(())
+            }
+        })
+        .await;
+        assert_eq!(ended, Ok(((), "GitHub")));
+        assert_eq!(*asked.lock().unwrap(), ["GitHub"]);
+    });
+}
+
+#[test]
+fn a_file_kept_in_memory_says_that_it_cannot_carry_on() {
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/file", server.server_addr());
+    let serving = std::thread::spawn(move || {
+        if let Ok(Some(request)) = server.recv_timeout(Duration::from_secs(5)) {
+            let _ = request.respond(tiny_http::Response::from_data(vec![7; CLAIM_BYTES * 2]));
+        }
+    });
+    let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(5)).build().unwrap();
+    let lane = Lane::solo();
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let bytes = runtime.block_on(fetch_alone(&client, &url, 1024 * 1024, &lane)).unwrap();
+    serving.join().unwrap();
+    assert_eq!(bytes.len(), CLAIM_BYTES * 2);
+    assert!(lane.board().stays);
 }

@@ -24,6 +24,7 @@ export type ActionsText = {
   result: { copy: string; paste: string; todo: string; copied: string; added: string; failed: string; open: string; done: (title: string) => string };
   error: {
     title: (title: string) => string;
+    unnamed: string;
     at: (step: number, type: string) => string;
     before: string;
     codes: Record<string, string>;
@@ -61,6 +62,7 @@ export const zhCN: ActionsText = {
   result: { copy: "复制", paste: "粘贴到前台应用", todo: "加为待办", copied: "已复制", added: "已加为待办", failed: "没做成", open: "看完整结果", done: (title) => `「${title}」完成了` },
   error: {
     title: (title) => `「${title}」没跑完`,
+    unnamed: "这个动作",
     at: (step, type) => `第 ${step} 步（${type}）`,
     before: "还没开始",
     codes: {
@@ -77,6 +79,9 @@ export const zhCN: ActionsText = {
       exit: "命令出错退出",
       unavailable: "这台电脑上用不了",
       "not-found": "动作已经删了",
+      "turned-off": "已停用，后面的步骤没有运行",
+      "no-folder": "工作目录不存在，或者打不开",
+      "input-lost": "这次的内容不是文字，岛上没法再带一次，请回到原来的地方重新运行",
       "state-unreadable": "暂时读不到动作的确认和设置，过一分钟再试",
     },
     pluginMissing: (plugin) => `要用的插件 ${plugin} 没装或没开`,
@@ -122,6 +127,7 @@ export const en: ActionsText = {
   result: { copy: "Copy", paste: "Paste into the front app", todo: "Add as a to-do", copied: "Copied", added: "Added as a to-do", failed: "That did not work", open: "Show the full result", done: (title) => `"${title}" is done` },
   error: {
     title: (title) => `"${title}" stopped`,
+    unnamed: "This action",
     at: (step, type) => `Step ${step} (${type})`,
     before: "Before the first step",
     codes: {
@@ -138,6 +144,9 @@ export const en: ActionsText = {
       exit: "The command failed",
       unavailable: "Not available on this computer",
       "not-found": "The action was deleted",
+      "turned-off": "Turned off, so the remaining steps did not run",
+      "no-folder": "The working folder does not exist or cannot be opened",
+      "input-lost": "What it was given is not text, so the island cannot send it again. Run it again from where you started",
       "state-unreadable": "Saved confirmations and settings can't be read right now. Try again in a minute",
     },
     pluginMissing: (plugin) => `The plugin ${plugin} is not installed or is off`,

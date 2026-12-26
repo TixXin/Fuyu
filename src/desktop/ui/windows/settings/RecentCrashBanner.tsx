@@ -43,12 +43,12 @@ export function RecentCrashBanner({ initialHome, onCopySummary, onReportIssue }:
     };
   }, [initialHome]);
 
-  const latestAt = home?.latestCrashAtMs ?? null;
+  const latestAt = home?.newCrash?.atMs ?? null;
   if (!shouldShowRecentCrashNotice(latestAt, ackAt) || latestAt === null) {
     return null;
   }
 
-  const fileName = crashLogFileName(home?.crashLog);
+  const fileName = crashLogFileName(home?.newCrash?.log);
   const handleCopy = () => {
     const run = onCopySummary ?? copyDiagnosticSummary;
     void run().then((ok) => {

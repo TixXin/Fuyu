@@ -1,3 +1,4 @@
+import type { Context, HttpFetch } from "@fuyu/plugin-base";
 import { FETCH_PAGE, type IssueItem, type SortKey } from "./model.ts";
 
 export interface RateInfo {
@@ -69,14 +70,31 @@ async function errorMessageOf(response: Response): Promise<string> {
   return `HTTP ${response.status}`;
 }
 
-async function getFollowing(url: string, headers: Record<string, string>): Promise<{ response: Response; moved: boolean }> {
-  let response = await fetch(url, { headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+type HttpApi = { http?: { fetch?: HttpFetch } };
+
+export function resolveFetcher(ctx: Context): HttpFetch {
+  return (input, init) => {
+    const httpFetch = (ctx as unknown as HttpApi).http?.fetch;
+    return httpFetch ? httpFetch(input, init) : fetch(input, init);
+  };
+}
+
+async function requestInTime(fetcher: HttpFetch, url: string, headers: Record<string, string>): Promise<Response> {
+  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const late = new Promise<never>((_resolve, reject) => {
+    signal.onabort = () => reject(signal.reason);
+  });
+  return (await Promise.race([fetcher(url, { headers, signal }), late])) as Response;
+}
+
+async function getFollowing(fetcher: HttpFetch, url: string, headers: Record<string, string>): Promise<{ response: Response; moved: boolean }> {
+  let response = await requestInTime(fetcher, url, headers);
   let moved = response.redirected;
   for (let hops = 0; hops < 3 && MOVED.has(response.status); hops += 1) {
     const location = response.headers.get("location");
     if (!location) break;
     moved = true;
-    response = await fetch(new URL(location, url).toString(), { headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    response = await requestInTime(fetcher, new URL(location, url).toString(), headers);
   }
   return { response, moved };
 }
@@ -127,6 +145,7 @@ function toItems(repo: string, raws: readonly RawGitHubIssue[]): IssueItem[] {
 }
 
 export async function fetchRepoIssues(
+  fetcher: HttpFetch,
   repo: string,
   sort: SortKey,
   labels: string,
@@ -135,7 +154,7 @@ export async function fetchRepoIssues(
 ): Promise<RepoFetchAnswer> {
   const headers: Record<string, string> = { ...HEADERS };
   if (etag) headers["If-None-Match"] = etag;
-  const { response, moved } = await getFollowing(issuesUrl(repo, sort, labels), headers);
+  const { response, moved } = await getFollowing(fetcher, issuesUrl(repo, sort, labels), headers);
   let rate = readRate(response.headers);
   const base = { more: false, rate, moved, movedTo: null };
 
@@ -151,7 +170,7 @@ export async function fetchRepoIssues(
   let last = list.length;
   for (let page = 2; !includePulls && page <= MAX_PAGES && last >= FETCH_PAGE && items.every((item) => item.pull); page += 1) {
     if (rate && rate.remaining <= 0) break;
-    const next = await getFollowing(issuesUrl(repo, sort, labels, page), { ...HEADERS });
+    const next = await getFollowing(fetcher, issuesUrl(repo, sort, labels, page), { ...HEADERS });
     rate = readRate(next.response.headers) ?? rate;
     if (!next.response.ok) break;
     const raws = await readIssues(next.response);
@@ -171,8 +190,8 @@ export async function fetchRepoIssues(
   };
 }
 
-export async function fetchRepoInfo(repo: string): Promise<RepoInfoAnswer> {
-  const { response } = await getFollowing(`https://api.github.com/repos/${repoPath(repo)}`, { ...HEADERS });
+export async function fetchRepoInfo(fetcher: HttpFetch, repo: string): Promise<RepoInfoAnswer> {
+  const { response } = await getFollowing(fetcher, `https://api.github.com/repos/${repoPath(repo)}`, { ...HEADERS });
   const rate = readRate(response.headers);
   if (!response.ok) {
     return { status: response.status, fullName: null, rate, errorMessage: await errorMessageOf(response) };

@@ -1,14 +1,15 @@
 use std::sync::{Mutex, PoisonError};
 
 use fuyu_kernel::home_dir::visibility_log::{self, Place, VisibilityEvent};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, WebviewWindow};
 use windows::Win32::Foundation::{HWND, RECT};
 
 use super::{
     geometry::IslandOnScreen,
     state::{read_window_state, IslandMode, TuckStyle},
+    taskbar::{self, OffTaskbar},
 };
-use crate::win32::window;
+use crate::{taskbar_host, win32::window};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FullscreenSigns {
@@ -33,9 +34,10 @@ struct IslandSigns {
 struct Seen {
     fullscreen: Option<FullscreenSigns>,
     island: Option<IslandSigns>,
+    off_taskbar: Option<OffTaskbar>,
 }
 
-static SEEN: Mutex<Seen> = Mutex::new(Seen { fullscreen: None, island: None });
+static SEEN: Mutex<Seen> = Mutex::new(Seen { fullscreen: None, island: None, off_taskbar: None });
 
 fn replaced<T: PartialEq>(last: &mut Option<T>, next: T) -> bool {
     if last.as_ref() == Some(&next) {
@@ -51,6 +53,37 @@ fn tuck_style_name(style: TuckStyle) -> &'static str {
         TuckStyle::Line => "line",
         TuckStyle::Hidden => "hidden",
     }
+}
+
+fn off_taskbar_name(reason: Option<OffTaskbar>) -> &'static str {
+    match reason {
+        None => "none",
+        Some(OffTaskbar::NoRoom) => "no-room",
+        Some(OffTaskbar::Hidden) => "hidden",
+        Some(OffTaskbar::NoTaskbar) => "no-taskbar",
+        Some(OffTaskbar::Unreadable) => "unreadable",
+    }
+}
+
+fn note_taskbar(app: &AppHandle, island: &WebviewWindow) {
+    let now = taskbar::reported();
+    let before = std::mem::replace(&mut SEEN.lock().unwrap_or_else(PoisonError::into_inner).off_taskbar, now.reason);
+    if before == now.reason {
+        return;
+    }
+    let widest = taskbar_host::widest_part(island);
+    let bar = taskbar_host::current(island).and_then(|dock| dock.bar);
+    record(
+        app,
+        VisibilityEvent::Taskbar {
+            docked: now.docked,
+            placed: now.placed,
+            reason: off_taskbar_name(now.reason),
+            widest_class: widest.as_ref().map_or("", |widest| &widest.class),
+            widest_width: widest.as_ref().map_or(0, |widest| widest.length),
+            bar_width: bar.map_or(0, |bar| bar.right - bar.left),
+        },
+    );
 }
 
 fn pixel_rect(bounds: IslandOnScreen) -> RECT {
@@ -98,6 +131,7 @@ pub(crate) fn check(app: &AppHandle) {
     let Ok(island) = super::main_window(app) else {
         return;
     };
+    note_taskbar(app, &island);
     let Ok(handle) = island.hwnd() else {
         return;
     };

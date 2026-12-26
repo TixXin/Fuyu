@@ -12,7 +12,7 @@ import { DEFAULT_SETTINGS, LEGACY_FALLBACKS, PANEL_WHEEL_SWITCH_MODIFIERS } from
 import {
   MAX_AUTO_TUCK_RETRACT_DELAY_MS, MAX_HOVER_COLLAPSE_DELAY_MS, MAX_HOVER_EXPAND_DELAY_MS, MAX_HOVER_SWITCH_DELAY_MS, MAX_IDLE_DIM_OPACITY, MAX_SHELF_ITEMS, MAX_SIDE_HEIGHT,
   MIN_AUTO_TUCK_RETRACT_DELAY_MS, MIN_HOVER_COLLAPSE_DELAY_MS, MIN_HOVER_EXPAND_DELAY_MS, MIN_HOVER_SWITCH_DELAY_MS, MIN_IDLE_DIM_OPACITY, MIN_SHELF_ITEMS, MIN_SIDE_HEIGHT,
-  COLLAPSE_MODES, EXPAND_START_PAGES, JELLYFISH_STYLES, HOVER_HAPTIC_STRENGTHS, MESSAGE_NOTICES, MESSAGE_PANEL_SECONDS, POWER_MODES, SHELF_CLEANUP_DAYS, TUCK_HINT_COLORS, TUCK_HINT_STYLES, TUCK_STYLES, oneOf,
+  COLLAPSE_MODES, EXPAND_START_PAGES, JELLYFISH_STYLES, HOVER_HAPTIC_STRENGTHS, MESSAGE_BAR_CONTENTS, MESSAGE_NOTICES, MESSAGE_PANEL_SECONDS, POWER_MODES, SHELF_CLEANUP_DAYS, TUCK_HINT_COLORS, TUCK_HINT_STYLES, TUCK_STYLES, oneOf,
 } from "./settingsLimits.ts";
 import { PAGE_SWITCH_EFFECTS, PAGE_SWITCH_INDICATORS, PAGE_SWITCH_SPEEDS } from "../theme/pageSwitch.ts";
 import { normalizeTuckScenes } from "./tuckMode.ts";
@@ -105,6 +105,7 @@ export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null 
       : DEFAULT_SETTINGS.autoTuckRetractDelayMs,
     revealOnMessage: settings?.revealOnMessage !== false,
     messageNotice: oneOf(MESSAGE_NOTICES, settings?.messageNotice, LEGACY_FALLBACKS.messageNotice),
+    messageBarContent: oneOf(MESSAGE_BAR_CONTENTS, settings?.messageBarContent, DEFAULT_SETTINGS.messageBarContent),
     messagePanelSeconds: oneOf(MESSAGE_PANEL_SECONDS, settings?.messagePanelSeconds, DEFAULT_SETTINGS.messagePanelSeconds),
     expandTrigger,
     previewAutoExpandMs: settings?.previewAutoExpandMs === 1000 || settings?.previewAutoExpandMs === 1500 || settings?.previewAutoExpandMs === 2500 ? settings.previewAutoExpandMs : 0,

@@ -28,6 +28,7 @@ export type IslandRunnerProps = {
   barMode?: IslandMode;
   isTucked: boolean;
   quiet: boolean;
+  onTaskbar?: boolean;
   barText: boolean;
   demo: { active: boolean; startedAt: number };
   background: string;

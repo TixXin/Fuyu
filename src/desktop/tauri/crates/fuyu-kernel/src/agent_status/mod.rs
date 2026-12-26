@@ -9,6 +9,7 @@ pub mod claude_code;
 pub mod claude_compat;
 pub mod claude_desktop;
 pub mod claude_desktop_focus;
+pub mod claude_desktop_usage;
 pub mod claude_hooks;
 pub mod claude_statusline;
 pub mod codex;
@@ -45,6 +46,7 @@ pub mod grok;
 pub mod harness;
 pub mod hermes;
 pub mod hook_turn;
+pub mod hook_shell;
 pub mod hooks_state;
 pub mod host;
 pub mod host_icon;
@@ -64,6 +66,7 @@ pub mod notices;
 pub mod notifications;
 pub mod opencode;
 pub mod orca;
+pub mod orca_bots;
 pub mod orca_focus;
 pub mod orca_sessions;
 pub mod pending_status;
@@ -98,11 +101,15 @@ mod hook_config_safety_tests;
 #[cfg(test)]
 mod hook_lifecycle_tests;
 #[cfg(test)]
+mod script_folder_tests;
+#[cfg(test)]
 #[cfg(windows)]
 mod windows_hook_scripts_tests;
 #[cfg(test)]
 #[cfg(not(windows))]
 mod mac_hook_scripts_tests;
+#[cfg(windows)]
+mod system_programs;
 pub mod third_party;
 pub mod tide;
 pub mod statusline_origin;

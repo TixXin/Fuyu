@@ -71,8 +71,9 @@ function Send-Approval($config, $body, $utf8) {
     $request.Headers.Add('X-Fuyu-Nonce', $nonce)
     $request.Headers.Add('X-Fuyu-Time', $now)
     $request.Headers.Add('X-Fuyu-Signature', (Get-Signature $token "fuyu-approval-request`n$nonce`n$now`n/$route`n$bodyHash"))
-    $request.Timeout = 140000
-    $request.ReadWriteTimeout = 140000
+    $limit = if ($route -eq 'claude/activity') { 5000 } else { 140000 }
+    $request.Timeout = $limit
+    $request.ReadWriteTimeout = $limit
     $request.ContentLength = $bytes.Length
     $stream = $request.GetRequestStream()
     $stream.Write($bytes, 0, $bytes.Length)

@@ -252,12 +252,12 @@ pub fn set_island_interaction(
         }
         state.widest_width = widest_width.filter(|width| width.is_finite()).map_or(0.0, |width| width.clamp(0.0, widest_room));
         if let Some(collapsed_width) = collapsed_width {
-            let widest = if taskbar_supported && taskbar::wanted(*state) {
-                MAX_ADJUSTED_COLLAPSED_WIDTH
+            let (narrowest, widest) = if taskbar_supported && taskbar::wanted(*state) {
+                (taskbar::ICON_WIDTH, MAX_ADJUSTED_COLLAPSED_WIDTH)
             } else {
-                max_collapsed_width(state.collapsed_scale, room_width)
+                (MIN_ADJUSTED_COLLAPSED_WIDTH, max_collapsed_width(state.collapsed_scale, room_width))
             };
-            state.collapsed_width = collapsed_width.clamp(MIN_ADJUSTED_COLLAPSED_WIDTH, widest);
+            state.collapsed_width = collapsed_width.clamp(narrowest, widest);
         }
         state.collapsed_height = grown_collapsed_height(collapsed_height.unwrap_or(COLLAPSED_ISLAND_HEIGHT));
         if let Some(width) = preview_width.filter(|w| w.is_finite()) {

@@ -123,8 +123,9 @@ export default function apply(ctx: Context) {
             </button>
           )}
         </div>
+        {state.settingsLost && <p className="fuyu-ah__note is-warn">{text.settingsLost}</p>}
         {off && <p className="fuyu-ah__note">{text.off}</p>}
-        {!off && state.records.length === 0 && <p className="fuyu-ah__note">{text.empty}</p>}
+        {!off && !state.settingsLost && state.records.length === 0 && <p className="fuyu-ah__note">{text.empty}</p>}
         {state.records.length > 0 && groups.length === 0 && <p className="fuyu-ah__note">{text.noMatch}</p>}
         <div className="fuyu-ah__list">
           {groups.map((group) => (

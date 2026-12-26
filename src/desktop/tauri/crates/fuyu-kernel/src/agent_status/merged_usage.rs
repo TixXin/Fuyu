@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use super::{
-    claude_statusline, magpie,
+    claude_desktop_usage, claude_statusline, magpie,
     sessions::parse_timestamp_ms,
     usage::{self, claude_dir, needs_fallback, newest, read_usage, UsageSource, UsageWindow},
 };
@@ -21,8 +21,20 @@ pub async fn claude_usage(home_dir: &Path, app_dir: Option<&Path>) -> Result<Opt
             .map_err(|error| format!("Failed to join the usage task: {error}"))?,
     };
     let now_ms = unix_now_ms();
-    let api = crate::claude_usage::fallback_usage(needs_fallback(local.as_ref(), now_ms)).await;
-    Ok(merge(local, api))
+    let api = crate::claude_usage::fallback_usage(needs_fallback(local.as_ref(), now_ms));
+    let merged = merge(local, api);
+    let now_ms = unix_now_ms();
+    if merged.as_ref().is_some_and(|usage| usage.source == UsageSource::Magpie) || !needs_fallback(merged.as_ref(), now_ms) {
+        return Ok(merged);
+    }
+    let home = home_dir.to_path_buf();
+    let sample = tokio::task::spawn_blocking(move || {
+        let organization = crate::claude_usage::signed_in_organization(&home);
+        claude_desktop_usage::read(&home, organization.as_deref(), now_ms)
+    })
+    .await
+    .map_err(|error| format!("Failed to join the desktop usage task: {error}"))?;
+    Ok(claude_desktop_usage::fill_in(merged, sample, now_ms))
 }
 
 fn unix_now_ms() -> i64 {

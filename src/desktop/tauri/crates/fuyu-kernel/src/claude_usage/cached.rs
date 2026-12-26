@@ -16,6 +16,7 @@ const MAX_CONFIG_BYTES: u64 = 32 * 1024 * 1024;
 struct Config {
     usage: Option<ClaudeUsage>,
     account: Option<String>,
+    organization: Option<String>,
 }
 
 type Cache = Option<(PathBuf, SystemTime, Config)>;
@@ -28,6 +29,10 @@ pub fn read(home_dir: &Path) -> Option<ClaudeUsage> {
 
 pub(super) fn signed_in_account(home_dir: &Path) -> Option<String> {
     read_config(home_dir)?.account
+}
+
+pub fn signed_in_organization(home_dir: &Path) -> Option<String> {
+    read_config(home_dir)?.organization
 }
 
 fn read_config(home_dir: &Path) -> Option<Config> {
@@ -48,6 +53,7 @@ fn read_config(home_dir: &Path) -> Option<Config> {
         .map(|config| Config {
             usage: parse(&config),
             account: config["oauthAccount"]["accountUuid"].as_str().map(str::to_string),
+            organization: config["oauthAccount"]["organizationUuid"].as_str().map(str::to_string),
         })
         .unwrap_or_default();
     *cache = Some((path, modified, config.clone()));

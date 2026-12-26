@@ -13,6 +13,7 @@ import {
   setIslandBannerRect,
   type ForegroundApp,
 } from "../../../src/desktop/ui/windows/island/api";
+import type { GameModeApp } from "../../../src/desktop/ui/lib/settings/gameModeApps";
 import { startPanelEditing, stopPanelEditing } from "../../../src/desktop/ui/windows/island/custom-panels/panelEditing";
 import { useGameMode } from "../../../src/desktop/ui/windows/island/useGameMode";
 import { useIslandNavigation } from "../../../src/desktop/ui/windows/island/useIslandNavigation";
@@ -23,10 +24,11 @@ import { until } from "../shared/pollUntil";
 const windowed: ForegroundApp = { process: "notes.exe", name: "Notes", onIslandMonitor: true, maximized: false, isBrowser: false };
 const maximized: ForegroundApp = { ...windowed, maximized: true };
 let inFront = windowed;
+let answerLate: Promise<ForegroundApp> | null = null;
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 mockIPC((command) => {
-  if (command === "get_foreground_app") return inFront;
+  if (command === "get_foreground_app") return answerLate ?? inFront;
   if (command === "get_foreground_fullscreen") return { active: false, onIslandMonitor: false };
   return null;
 }, { shouldMockEvents: true });
@@ -38,14 +40,18 @@ let setEnabled: (value: boolean) => void;
 let setDoNotDisturb: (value: boolean) => void;
 let setOpensPanel: (value: boolean) => void;
 let setSettings: (value: typeof idleOff) => void;
+let setApps: (value: GameModeApp[]) => void;
 let tuckings = 0;
 let handsFocusBack = false;
+let stripHidden = false;
 
 function Harness() {
   const [enabled, changeEnabled] = useState(true);
   const [opensPanel, changeOpensPanel] = useState(false);
   const [settings, changeSettings] = useState(idleOff);
   const [doNotDisturb, changeDoNotDisturb] = useState(false);
+  const [apps, changeApps] = useState<GameModeApp[]>([]);
+  setApps = changeApps;
   setEnabled = changeEnabled;
   setDoNotDisturb = changeDoNotDisturb;
   setOpensPanel = changeOpensPanel;
@@ -54,7 +60,7 @@ function Harness() {
   island = navigation;
   const autoTucked = navigation.tuckSource === "auto";
   const game = useGameMode(
-    { gameDoNotDisturb: doNotDisturb, gameAutoTuck: false, maximizedAutoTuck: enabled },
+    { gameDoNotDisturb: doNotDisturb, gameAutoTuck: false, maximizedAutoTuck: enabled, gameModeApps: apps },
     {
       mode: navigation.mode,
       isTucked: navigation.isTucked,
@@ -68,6 +74,7 @@ function Harness() {
     },
   );
   handsFocusBack = game.passthrough;
+  stripHidden = game.hideTuckStrip;
   useIslandTucking({ settings, navigation });
   useTuckedHoverOpen({
     opensPanel,
@@ -256,6 +263,35 @@ async function runChecks() {
     await fullscreen(true, true);
     await settle("collapsed/out", "再次进全屏时，展开的岛照旧收起");
     await fullscreen(false, false);
+
+    await act(async () => setDoNotDisturb(false));
+    await foreground(windowed);
+    await act(async () => setApps([{ process: "notes.exe", name: "Notes", action: "both" }]));
+    await settle("collapsed/tucked", "名单里的软件没占满屏幕时贴边");
+    check(!stripHidden && !handsFocusBack, "…露着边，鼠标碰得到");
+    await touchLip();
+    await settle("collapsed/tucked", "…碰一下滑出来，移开后贴回去");
+    await foreground(maximized);
+    await wait(50);
+    check(stripHidden && handsFocusBack, "名单里的软件最大化时照旧完全藏起、点得穿");
+    await foreground(windowed);
+    await wait(50);
+    check(state() === "collapsed/tucked" && !stripHidden && !handsFocusBack, "退出最大化后又能碰到");
+    await act(async () => setApps([]));
+    await settle("collapsed/out", "从名单移除后岛出来");
+
+    await act(async () => setEnabled(false));
+    let answer: (app: ForegroundApp) => void = () => undefined;
+    answerLate = new Promise((resolve) => { answer = resolve; });
+    await act(async () => setEnabled(true));
+    await foreground(maximized);
+    await settle("collapsed/tucked");
+    await act(async () => answer(windowed));
+    await wait(100);
+    check(state() === "collapsed/tucked", "晚到的旧回答不会盖掉刚收到的前台窗口");
+    answerLate = null;
+    await foreground(windowed);
+    await settle("collapsed/out");
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";

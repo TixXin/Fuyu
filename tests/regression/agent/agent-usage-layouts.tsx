@@ -101,6 +101,64 @@ export async function checkUsageLayouts({ root, sessions, usages, check }: Conte
   const fix = document.querySelector<HTMLButtonElement>(".agent-usage-expired .agent-usage-fix");
   check(fix?.textContent === "修复" && expired?.closest(".island-hover-card__anchor")?.nextElementSibling === fix, `Claude 过期的胶囊旁边有「修复」，点了直接重装钩子：${fix?.textContent}`);
 
+  const signedOut: AgentUsages = {
+    ...usages,
+    claude: usages.claude && { ...usages.claude, source: "claudeDesktop", updatedAt: usages.readAt - 2 * 86_400_000, error: { kind: "noCredentials", message: "" } },
+    cost: { claude: { fiveHour: 12.5, blockStart: null, blockEnd: null, today: 1888, week: 23456, unpriced: [] }, codex: { fiveHour: 0, blockStart: null, blockEnd: null, today: 0, week: 0, unpriced: [] }, dayStart: 0, weekStart: 0, readAt: usages.readAt, pricesUpdatedAt: null },
+  };
+  await show(<AgentSessionsPanel sort="recent" sessions={sessions} hostDisplay="both" showUsage usages={signedOut} usageView={{ ...DEFAULT_USAGE_VIEW, layout: "rings" }} />);
+  const claudeRing = document.querySelector<HTMLElement>(".agent-usage-ring")!.parentElement!;
+  await act(async () => { claudeRing.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, clientX: 10, clientY: 10 })); });
+  await act(async () => { await wait(260); });
+  const cardLines = [...document.querySelectorAll<HTMLElement>(".island-hover-card__line > span:last-child")];
+  const cut = cardLines.filter((line) => line.scrollWidth > line.clientWidth).map((line) => line.textContent);
+  check(
+    cut.length === 0
+      && !cardLines.some((line) => line.textContent?.includes("命令行还没登录"))
+      && cardLines.some((line) => line.textContent?.includes("claude auth login"))
+      && cardLines.some((line) => line.textContent?.startsWith("估算花费"))
+      && cardLines.some((line) => line.textContent?.endsWith("来自 Claude 桌面应用")),
+    `只登录了 Claude 桌面应用时，悬停卡片写明怎么恢复更新，不催登录命令行，也不截断：${cut.join("｜") || cardLines.map((line) => line.textContent).join("｜")}`,
+  );
+  await act(async () => { claudeRing.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })); });
+  await act(async () => { await wait(260); });
+
+  const day = 86_400_000;
+  const agy: AgentUsages = {
+    ...usages,
+    claude: null,
+    codex: null,
+    credits: {},
+    others: {
+      antigravity: {
+        updatedAt: usages.readAt,
+        plan: null,
+        source: "antigravityCloud",
+        fiveHour: { name: "gemini5h", used: 0, resetsAt: usages.readAt + day / 6 },
+        sevenDay: { name: "gemini7d", used: 74, resetsAt: usages.readAt + 2.9 * day },
+        models: [{ name: "3p5h", used: 0, resetsAt: null }, { name: "3p7d", used: 85, resetsAt: usages.readAt + 3 * day }],
+      },
+    },
+  };
+  await show(<AgentSessionsPanel sort="recent" sessions={sessions} hostDisplay="both" showUsage usages={agy} usageView={{ ...DEFAULT_USAGE_VIEW, layout: "rings" }} />);
+  const agyRing = document.querySelector<HTMLElement>(".agent-usage-ring")!;
+  const brief = agyRing.querySelector(".agent-usage-ring__expand")?.textContent;
+  check(brief === "Gemini 7 天74%·Claude / GPT 7 天85%+2", `Antigravity 展开时每组写最紧的一项：${brief}`);
+  await act(async () => { agyRing.parentElement!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, clientX: 10, clientY: 10 })); });
+  await act(async () => { await wait(260); });
+  const rows = [...document.querySelectorAll<HTMLElement>(".island-hover-card__line")];
+  const headings = rows.filter((row) => row.classList.contains("island-hover-card__line--heading")).map((row) => row.textContent);
+  const values = rows.flatMap((row) => row.querySelector<HTMLElement>(".island-hover-card__value") ?? []);
+  check(
+    headings.join() === "Gemini,Claude / GPT"
+      && values.map((value) => value.textContent).join() === "74%,0%,85%,0%"
+      && new Set(values.map((value) => Math.round(value.getBoundingClientRect().right))).size === 1
+      && rows.every((row) => [...row.children].every((cell) => cell.scrollWidth <= cell.clientWidth || cell.clientWidth === 0)),
+    `Antigravity 的卡片分 Gemini 和 Claude / GPT 两组，先 7 天后 5 小时，数字靠右对齐：${rows.map((row) => row.textContent).join("｜")}`,
+  );
+  await act(async () => { agyRing.parentElement!.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })); });
+  await act(async () => { await wait(260); });
+
   const patches: Partial<AgentSettingValues>[] = [];
   await show(panel({ layout: "tiles" }, (patch) => patches.push(patch)));
   await act(async () => {

@@ -75,14 +75,6 @@ function Copy-AgentTaskStatus {
   return New-AgentTaskStatus -Phase $phase -TaskId $taskId -UpdatedAt $updatedAt
 }
 
-function Get-DefaultStatusPath {
-  if ($env:FOCUSD_AGENT_STATUS_PATH) {
-    return $env:FOCUSD_AGENT_STATUS_PATH
-  }
-
-  return Join-Path $PSScriptRoot "agent-status.json"
-}
-
 $Providers = @("codex", "claudeCode", "workbuddy", "antigravity", "dsh", "qoder", "codebuddy", "qwen", "trae", "traeCn", "zcode", "kimiCode", "grok", "copilot", "droid", "pi", "cursor")
 
 function Get-AgentMarkerNames {
@@ -283,7 +275,7 @@ function Merge-AgentStateEntry {
 }
 
 if (-not $StatusPath) {
-  $StatusPath = Get-DefaultStatusPath
+  $StatusPath = Join-Path $PSScriptRoot "agent-status.json"
 }
 
 $mutex = New-Object System.Threading.Mutex($false, "FocuSD.AgentStatus")

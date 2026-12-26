@@ -1,3 +1,5 @@
+import type { Context, HttpFetch } from "@fuyu/plugin-base";
+
 export const CURRENCIES = [
   "CNY", "USD", "EUR", "JPY", "HKD", "GBP", "KRW", "TWD", "MOP", "SGD", "AUD", "CAD", "CHF", "NZD", "THB", "MYR",
   "RUB", "INR", "VND", "PHP", "IDR", "AED", "SAR", "SEK", "NOK", "DKK", "BRL", "MXN", "ZAR", "TRY",
@@ -6,6 +8,8 @@ export const CURRENCIES = [
 export const DEFAULT_FROM = "CNY";
 export const RATES_URL = "https://open.er-api.com/v6/latest/USD";
 export const FALLBACK_RATES_URL = "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json";
+
+const REQUEST_TIMEOUT_MS = 10_000;
 
 export type ParsedRates = { rates: Record<string, number>; updatedAt: number };
 
@@ -43,17 +47,30 @@ export function parseCurrencyApiResponse(data: unknown): ParsedRates | null {
   return { rates, updatedAt: Number.isFinite(parsedDate) ? parsedDate : Date.now() };
 }
 
-type FetchLike = (url: string, init?: { headers?: Record<string, string> }) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+type FetchLike = (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+
+type HttpApi = { http?: { fetch?: HttpFetch } };
+
+export function resolveFetcher(ctx: Context): HttpFetch {
+  return (input, init) => {
+    const httpFetch = (ctx as unknown as HttpApi).http?.fetch;
+    return httpFetch ? httpFetch(input, init) : fetch(input, init);
+  };
+}
 
 async function downloadRates(url: string, parse: (data: unknown) => ParsedRates | null, fetcher: FetchLike): Promise<ParsedRates> {
-  const response = await fetcher(url, { headers: { Accept: "application/json" } });
+  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const late = new Promise<never>((_resolve, reject) => {
+    signal.onabort = () => reject(signal.reason);
+  });
+  const response = await Promise.race([fetcher(url, { headers: { Accept: "application/json" }, signal }), late]);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const parsed = parse(await response.json());
   if (!parsed) throw new Error("bad response");
   return parsed;
 }
 
-export async function fetchLatestRates(fetcher: FetchLike = fetch): Promise<ParsedRates> {
+export async function fetchLatestRates(fetcher: FetchLike): Promise<ParsedRates> {
   try {
     return await downloadRates(RATES_URL, parseRatesResponse, fetcher);
   } catch (primaryError) {

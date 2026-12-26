@@ -25,7 +25,7 @@ import { RepeatPicker, ruleOf } from "./repeatPicker.tsx";
 import { Segmented } from "./segmented.tsx";
 import { text } from "./text.ts";
 
-export type Invoke = (method: string, params?: unknown) => void;
+export type Invoke = (method: string, params?: unknown) => Promise<boolean>;
 
 type Draft = {
   title: string;
@@ -136,6 +136,7 @@ export function ItemForm({
   disabled?: boolean;
 }) {
   const [draft, setDraft] = useState<Draft>(() => (item ? draftFromItem(item) : blankDraft()));
+  const [busy, setBusy] = useState(false);
   const patch = (next: Partial<Draft>) => setDraft((prev) => ({ ...prev, ...next }));
 
   function updateLunar(next: LunarDate) {
@@ -183,20 +184,19 @@ export function ItemForm({
     (draft.repeat !== "week" || rule !== null) &&
     !disabled;
 
-  function submit() {
-    if (!ready) return;
+  async function submit() {
+    if (!ready || busy) return;
     const shared = { title: draft.title, kind: draft.kind, repeat: draft.repeat === "year", repeatRule: rule };
     const payload =
       draft.calendar === "lunar"
         ? { ...shared, date: lunarSolarPreview!, calendar: "lunar" as const, lunar: draft.lunar }
         : { ...shared, date: draft.date, calendar: "solar" as const };
-    if (item) {
-      invoke(METHODS.update, { id: item.id, ...payload });
-      onDone?.();
-    } else {
-      invoke(METHODS.add, payload);
-      setDraft((prev) => ({ ...prev, title: "" }));
-    }
+    setBusy(true);
+    const saved = await (item ? invoke(METHODS.update, { id: item.id, ...payload }) : invoke(METHODS.add, payload));
+    setBusy(false);
+    if (!saved) return;
+    if (item) onDone?.();
+    else setDraft((prev) => (prev.title === draft.title ? { ...prev, title: "" } : prev));
   }
 
   const months = monthOptionsFor(draft.lunar.year);
@@ -215,7 +215,7 @@ export function ItemForm({
           disabled={disabled}
           onChange={(e) => patch({ title: e.target.value })}
           onKeyDown={(e) => {
-            if (e.key === "Enter") submit();
+            if (e.key === "Enter") void submit();
             if (e.key === "Escape") onDone?.();
           }}
         />
@@ -306,7 +306,7 @@ export function ItemForm({
             {text.cancel}
           </button>
         )}
-        <button type="button" className="fuyu-countdown-set__button is-primary" disabled={!ready} onClick={submit}>
+        <button type="button" className="fuyu-countdown-set__button is-primary" disabled={!ready || busy} onClick={() => void submit()}>
           {item ? text.save : text.add}
         </button>
       </div>

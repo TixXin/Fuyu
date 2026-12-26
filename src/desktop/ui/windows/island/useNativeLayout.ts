@@ -7,6 +7,18 @@ import { islandFormLayout, shownIslandForm } from "./islandForm";
 import { useIslandForm } from "./useIslandForm";
 import { requestLayoutFrame } from "./windowSync";
 
+function nativeLayout(settings: IslandSettings, hideTuckStrip: boolean) {
+  return {
+    collapsedScale: settings.collapsedScale,
+    expandedScale: settings.expandedScale,
+    ...islandFormLayout(settings),
+    dragGrid: settings.dragGrid,
+    tuckStyle: effectiveGameTuckStyle(settings.tuckStyle, hideTuckStrip),
+    tuckLipHeight: settings.tuckLipHeight,
+    tuckLipWidth: settings.tuckLipWidth,
+  };
+}
+
 function formMotion(settings: IslandSettings) {
   return settings.islandMotion !== "none" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -28,23 +40,20 @@ export function useNativeLayout(settings: IslandSettings, hideTuckStrip = false)
   const hideTuckStripRef = useRef(hideTuckStrip);
   hideTuckStripRef.current = hideTuckStrip;
   const syncedForm = useRef(settings.islandForm);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const deliveredRef = useRef<string | null>(null);
   useIslandForm(shownIslandForm(settings.islandForm, useAutoIslandForm()));
 
   const applyNativeLayout = useCallback(async (nextSettings: IslandSettings) => {
     const animate = syncedForm.current !== nextSettings.islandForm && formMotion(nextSettings);
     syncedForm.current = nextSettings.islandForm;
+    const layout = nativeLayout(nextSettings, hideTuckStripRef.current);
     try {
-      await islandApi.setIslandLayout({
-        collapsedScale: nextSettings.collapsedScale,
-        expandedScale: nextSettings.expandedScale,
-        ...islandFormLayout(nextSettings),
-        dragGrid: nextSettings.dragGrid,
-        tuckStyle: effectiveGameTuckStyle(nextSettings.tuckStyle, hideTuckStripRef.current),
-        tuckLipHeight: nextSettings.tuckLipHeight,
-        tuckLipWidth: nextSettings.tuckLipWidth,
-        animate,
-      });
+      await islandApi.setIslandLayout({ ...layout, animate });
+      deliveredRef.current = JSON.stringify(layout);
     } catch (error) {
+      deliveredRef.current = null;
       console.error("Failed to sync island layout", error);
     }
   }, []);
@@ -123,6 +132,13 @@ export function useNativeLayout(settings: IslandSettings, hideTuckStrip = false)
     [flushNativeLayout],
   );
 
+  const confirmNativeLayout = useCallback(() => {
+    const { cancelFrame, inFlight, pending } = layoutSync.current;
+    const wanted = JSON.stringify(nativeLayout(settingsRef.current, hideTuckStripRef.current));
+    const coming = cancelFrame !== null || inFlight ? JSON.stringify(nativeLayout(pending, hideTuckStripRef.current)) : deliveredRef.current;
+    if (wanted !== coming) scheduleNativeLayout(settingsRef.current);
+  }, [scheduleNativeLayout]);
+
   useEffect(() => {
     scheduleNativeLayout(settings);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -138,5 +154,5 @@ export function useNativeLayout(settings: IslandSettings, hideTuckStrip = false)
     };
   }, []);
 
-  return syncNativeLayout;
+  return { syncNativeLayout, confirmNativeLayout };
 }

@@ -320,3 +320,95 @@ fn another_program_called_orca_is_passed_over() {
     }
     std::fs::remove_dir_all(root).unwrap();
 }
+
+struct FakeCli {
+    root: PathBuf,
+    cli: PathBuf,
+}
+
+impl FakeCli {
+    fn new(name: &str, answer: &str, slow: bool) -> Self {
+        let root = std::env::temp_dir().join(format!("fuyu-orca-cli-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("answer.json"), answer).unwrap();
+        let cli = root.join(if cfg!(windows) { "orca.cmd" } else { "orca" });
+        let script = if cfg!(windows) {
+            let wait = if slow { "ping -n 3 127.0.0.1 >nul\r\n" } else { "" };
+            format!("@echo off\r\necho %*>\"%~dp0args.txt\"\r\n{wait}type \"%~dp0answer.json\"\r\n")
+        } else {
+            let wait = if slow { "sleep 2\n" } else { "" };
+            format!("#!/bin/sh\necho \"$*\" > \"$(dirname \"$0\")/args.txt\"\n{wait}cat \"$(dirname \"$0\")/answer.json\"\n")
+        };
+        std::fs::write(&cli, script).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        Self { root, cli }
+    }
+
+    fn args(&self) -> String {
+        std::fs::read_to_string(self.root.join("args.txt")).unwrap().trim().to_string()
+    }
+}
+
+impl Drop for FakeCli {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+const PLENTY: Duration = Duration::from_secs(60);
+
+fn open_chat(name: &str, answer: &str) -> Result<(), String> {
+    open_bot_chat_with(&FakeCli::new(name, answer, false).cli, "helper", "chat-1", PLENTY)
+}
+
+fn switch(name: &str, answer: &str) -> Result<(), String> {
+    switch_terminal_with(&FakeCli::new(name, answer, false).cli, "term_0a1b", PLENTY)
+}
+
+fn failed(code: &str) -> Result<(), String> {
+    Err(code.to_string())
+}
+
+#[test]
+fn a_bot_chat_and_a_terminal_count_as_open_only_when_orca_says_so() {
+    let chat = FakeCli::new("chat-ok", r#"{"id":"1","ok":true,"result":{"bot":"helper","focused":true}}"#, false);
+    assert_eq!(open_bot_chat_with(&chat.cli, "helper", "chat-1", PLENTY), Ok(()));
+    assert_eq!(chat.args(), "bot chats open chat-1 --bot helper --focus --json");
+    let terminal = FakeCli::new("term-ok", r#"{"id":"1","ok":true,"result":{"focus":{"navigated":true}}}"#, false);
+    assert_eq!(switch_terminal_with(&terminal.cli, "term_0a1b", PLENTY), Ok(()));
+    assert_eq!(terminal.args(), "terminal switch --terminal term_0a1b --json");
+    assert_eq!(switch("term-old", r#"{"ok":true,"result":{}}"#), Ok(()), "an Orca that does not say whether it moved");
+}
+
+#[test]
+fn orcas_refusal_comes_back_with_its_error_code() {
+    let refused = r#"{"id":"local","ok":false,"error":{"code":"runtime_unavailable","message":"Orca is not running"}}"#;
+    assert_eq!(open_chat("chat-refused", refused), failed("runtime_unavailable"));
+    assert_eq!(switch("term-refused", refused), failed("runtime_unavailable"));
+    assert_eq!(open_chat("chat-odd-code", r#"{"ok":false,"error":{"code":"a, b\nc"}}"#), failed("abc"));
+    assert_eq!(open_chat("chat-no-code", r#"{"ok":false}"#), failed("refused"));
+    assert_eq!(open_chat("chat-text", "Opened the chat."), failed("no-answer"));
+    assert_eq!(open_chat("chat-silent", ""), failed("no-answer"));
+}
+
+#[test]
+fn a_chat_orca_opened_without_showing_it_is_not_a_jump() {
+    assert_eq!(open_chat("chat-behind", r#"{"ok":true,"result":{"focused":false}}"#), failed("not-focused"));
+    assert_eq!(switch("term-behind", r#"{"ok":true,"result":{"focus":{"navigated":false}}}"#), failed("not-focused"));
+}
+
+#[test]
+fn a_slow_or_missing_orca_command_is_given_up_on() {
+    let slow = FakeCli::new("chat-slow", r#"{"ok":true}"#, true);
+    let started = Instant::now();
+    assert_eq!(open_bot_chat_with(&slow.cli, "helper", "chat-1", Duration::from_millis(300)), failed("timeout"));
+    assert!(started.elapsed() < Duration::from_millis(1_500), "it does not wait for the command to end");
+    assert_eq!(open_bot_chat_with(Path::new("no-such-orca"), "helper", "chat-1", PLENTY), failed("no-cli"));
+    assert_eq!(open_bot_chat_with(&slow.cli, "helper", "../chat", PLENTY), failed("bad-id"));
+    assert_eq!(switch_terminal_with(&slow.cli, "tab 1", PLENTY), failed("bad-id"));
+    std::thread::sleep(Duration::from_millis(2_500));
+}

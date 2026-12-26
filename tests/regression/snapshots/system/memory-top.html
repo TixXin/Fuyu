@@ -1,0 +1,135 @@
+<body>
+  <div id="fixture" style="width: 248px; height: 120px">
+    <div class="island-widget sys-status sys-status--detailed">
+      <div class="island-widget__head">
+        <svg aria-hidden="true" class="lucide lucide-cpu island-widget__icon" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+        <span class="island-widget__title">
+          系统状态
+        </span>
+      </div>
+      <div class="island-widget__body">
+        <div class="sys-status__layout">
+          <div class="sys-status__rings">
+            <div class="sys-ring" data-kind="cpu">
+              <div class="sys-ring__circle">
+                <svg aria-hidden="true" viewBox="0 0 42 42">
+                  <circle class="sys-ring__track" cx="21" cy="21" r="17"></circle>
+                  <circle class="sys-ring__value" cx="21" cy="21" r="17" stroke-dasharray="0 106.81415022205297"></circle>
+                </svg>
+                <span>
+                  –
+                </span>
+              </div>
+              <span class="sys-ring__label">
+                CPU
+              </span>
+            </div>
+            <div class="sys-ring" data-kind="memory">
+              <div class="sys-ring__circle">
+                <svg aria-hidden="true" viewBox="0 0 42 42">
+                  <circle class="sys-ring__track" cx="21" cy="21" r="17"></circle>
+                  <circle class="sys-ring__value" cx="21" cy="21" r="17" stroke-dasharray="0 106.81415022205297"></circle>
+                </svg>
+                <span>
+                  –
+                </span>
+              </div>
+              <span class="sys-ring__label">
+                内存
+              </span>
+            </div>
+          </div>
+          <div class="sys-mem-top" data-memory-top="open">
+            <div class="sys-mem-top__bar">
+              <span class="sys-mem-top__title">
+                高内存 Top 5
+              </span>
+              <div class="sys-mem-top__bar-actions">
+                <button class="sys-mem-top__btn sys-mem-top__btn--accent" data-action="trim-all-memory" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-sparkles" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+                  整理内存
+                </button>
+                <button aria-label="刷新" class="sys-mem-top__icon-btn" data-action="refresh-memory-top" title="刷新" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-refresh-cw" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+              </div>
+            </div>
+            <ul class="sys-mem-top__list" style="max-height: 41px">
+              <li class="sys-mem-top__row" data-memory-app="fuyu" data-memory-protected="selfApp">
+                <span class="sys-mem-top__name" title="浮屿自己的主程序、网页渲染和插件引擎，不含其他程序的同名进程">
+                  浮屿
+                  <small>
+                    ×
+                    11
+                  </small>
+                </span>
+                <span class="sys-mem-top__bytes">
+                  1.06 GB
+                </span>
+                <span class="sys-mem-top__tag" data-memory-protected-tag="selfApp">
+                  自身
+                </span>
+              </li>
+              <li class="sys-mem-top__row" data-memory-app="chrome">
+                <span class="sys-mem-top__name" title="chrome">
+                  chrome
+                  <small>
+                    ×
+                    16
+                  </small>
+                </span>
+                <span class="sys-mem-top__bytes">
+                  593 MB
+                </span>
+                <button class="sys-mem-top__btn" data-action="trim-app-memory" type="button">
+                  释放
+                </button>
+              </li>
+              <li class="sys-mem-top__row" data-memory-app="chat">
+                <span class="sys-mem-top__name" title="ChatGPT">
+                  ChatGPT
+                  <small>
+                    ×
+                    12
+                  </small>
+                </span>
+                <span class="sys-mem-top__bytes">
+                  244 MB
+                </span>
+                <button class="sys-mem-top__btn" data-action="trim-app-memory" type="button">
+                  释放
+                </button>
+              </li>
+              <li class="sys-mem-top__row" data-memory-app="code">
+                <span class="sys-mem-top__name" title="Code">
+                  Code
+                  <small>
+                    ×
+                    4
+                  </small>
+                </span>
+                <span class="sys-mem-top__bytes">
+                  200 MB
+                </span>
+                <button class="sys-mem-top__btn" data-action="trim-app-memory" type="button">
+                  释放
+                </button>
+              </li>
+              <li class="sys-mem-top__row" data-memory-app="explorer" data-memory-protected="system">
+                <span class="sys-mem-top__name" title="explorer">
+                  explorer
+                </span>
+                <span class="sys-mem-top__bytes">
+                  120 MB
+                </span>
+                <span class="sys-mem-top__tag" data-memory-protected-tag="system">
+                  系统
+                </span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>

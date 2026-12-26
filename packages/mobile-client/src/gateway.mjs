@@ -206,14 +206,16 @@ export class DesktopGateway {
     if (!known && hello.request) return this.pairs.begin(hello, link);
     if (!known || !timingSafeEqualText(known.publicKey, hello.publicKey)) return { ok: false, reason: "not-paired" };
     this.recordNonce(hello.nonce);
-    if (hello.name && hello.name !== known.name) {
-      known.pairedName ??= known.name;
-      known.previousName = known.name;
-      known.renamedAt = this.now();
-      known.name = hello.name;
-      this.onDevicesChanged(this.listDevices());
-    }
     return { ok: true, device: known };
+  }
+
+  renameDevice(device, name) {
+    if (!name || name === device.name) return;
+    device.pairedName ??= device.name;
+    device.previousName = device.name;
+    device.renamedAt = this.now();
+    device.name = name;
+    this.onDevicesChanged(this.listDevices());
   }
 
   async receive(link, envelope, from = envelope?.from) {
@@ -245,6 +247,7 @@ export class DesktopGateway {
     device.lastSeenAt = this.now();
     if (!session.verified) {
       session.verified = true;
+      this.renameDevice(device, session.name);
       this.onSessionsChanged(this.listDevices());
     }
     if (session.closing) return;
@@ -297,7 +300,7 @@ export class DesktopGateway {
         session.pairing?.controller.abort();
       }
     }
-    const session = { deviceId: result.deviceId, publicKey: result.publicKey, link, channel: result.channel, verified: false, seq: ++this.sessionSeq, data: new Map(), pairing };
+    const session = { deviceId: result.deviceId, publicKey: result.publicKey, name: result.name, link, channel: result.channel, verified: false, seq: ++this.sessionSeq, data: new Map(), pairing };
     if (pairing) pairing.session = session;
     this.sessions.set(`${link.id}:${result.deviceId}`, session);
   }

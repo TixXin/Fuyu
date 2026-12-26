@@ -3,6 +3,7 @@ import type { CollapseMode, CollapsedCenterConflict, CollapsedEdgeResize, Collap
 export const AGENT_ALERT_SECONDS = [3, 5, 8, 15, 30] as const;
 export const MESSAGE_PANEL_SECONDS = AGENT_ALERT_SECONDS;
 export const MESSAGE_NOTICES = ["line", "banner", "panel"] as const;
+export const MESSAGE_BAR_CONTENTS = ["auto", "full", "icon"] as const;
 export const EXPAND_START_PAGES = ["home", "last", "fixed", "active"] as const;
 export const COLLAPSE_MODES = ["leave", "outside", "manual"] as const satisfies readonly CollapseMode[];
 export const TUCK_STYLES = ["edge", "line", "hidden"] as const;

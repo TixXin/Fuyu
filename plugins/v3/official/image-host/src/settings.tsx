@@ -52,21 +52,24 @@ function Field({
   placeholder?: string;
   hint?: string;
   warn?: string | null;
-  onCommit: (value: string) => Promise<string>;
+  onCommit: (value: string) => Promise<unknown>;
 }) {
-  const [draft, setDraft] = useState(value);
+  const [draft, setDraft] = useState<string | null>(null);
   return (
     <label className="fuyu-image-host__field">
       <span className="fuyu-image-host__label">{label}</span>
       <input
         className="fuyu-image-host__input"
-        value={draft}
+        value={draft ?? value}
         placeholder={placeholder}
         spellCheck={false}
         autoComplete="off"
         onChange={(event) => setDraft(event.target.value)}
         onBlur={() => {
-          if (draft.trim() !== value) void onCommit(draft.trim()).then(setDraft, () => setDraft(value));
+          if (draft === null) return;
+          const settle = () => setDraft((shown) => (shown === draft ? null : shown));
+          if (draft.trim() === value) settle();
+          else void onCommit(draft.trim()).then(settle, () => {});
         }}
         onKeyDown={(event) => {
           if (event.key === "Enter") event.currentTarget.blur();
@@ -171,10 +174,10 @@ export default function apply(ctx: Context) {
         {saveError && <p role="alert" className="fuyu-image-host__note is-warn">{saveError}</p>}
 
         <Group title={text.storageTitle} hint={text.storageHint}>
-          <Field key={`endpoint:${config.endpoint}`} label={text.endpoint} value={config.endpoint} placeholder="https://…" hint={text.endpointHint} warn={endpointWarn} onCommit={(endpoint) => patch({ endpoint }).then((saved) => saved.endpoint)} />
+          <Field label={text.endpoint} value={config.endpoint} placeholder="https://…" hint={text.endpointHint} warn={endpointWarn} onCommit={(endpoint) => patch({ endpoint })} />
           <div className="fuyu-image-host__pair">
-            <Field key={`bucket:${config.bucket}`} label={text.bucket} value={config.bucket} warn={bucketWarn} onCommit={(bucket) => patch({ bucket }).then((saved) => saved.bucket)} />
-            <Field key={`region:${config.region}`} label={text.region} value={config.region} placeholder="auto" hint={text.regionHint} onCommit={(region) => patch({ region }).then((saved) => saved.region)} />
+            <Field label={text.bucket} value={config.bucket} warn={bucketWarn} onCommit={(bucket) => patch({ bucket })} />
+            <Field label={text.region} value={config.region} placeholder="auto" hint={text.regionHint} onCommit={(region) => patch({ region })} />
           </div>
           <label className="fuyu-image-host__check">
             <input type="checkbox" checked={config.pathStyle} onChange={(event) => void patch({ pathStyle: event.target.checked }).catch(() => {})} />
@@ -195,8 +198,8 @@ export default function apply(ctx: Context) {
         </Group>
 
         <Group title={text.linkTitle}>
-          <Field key={`prefix:${config.prefix}`} label={text.prefix} value={config.prefix} hint={text.prefixHint(objectKey(config.prefix, new Date(), "a1b2c3"))} onCommit={(prefix) => patch({ prefix }).then((saved) => saved.prefix)} />
-          <Field key={`public:${config.publicBase}`} label={text.publicBase} value={config.publicBase} placeholder="https://…" hint={text.publicBaseHint} warn={publicWarn} onCommit={(publicBase) => patch({ publicBase }).then((saved) => saved.publicBase)} />
+          <Field label={text.prefix} value={config.prefix} hint={text.prefixHint(objectKey(config.prefix, new Date(), "a1b2c3"))} onCommit={(prefix) => patch({ prefix })} />
+          <Field label={text.publicBase} value={config.publicBase} placeholder="https://…" hint={text.publicBaseHint} warn={publicWarn} onCommit={(publicBase) => patch({ publicBase })} />
           <div className="fuyu-image-host__row">
             <span className="fuyu-image-host__label">{text.copyAs}</span>
             <div className="fuyu-image-host__seg" role="radiogroup" aria-label={text.copyAs}>

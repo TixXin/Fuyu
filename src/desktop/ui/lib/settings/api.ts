@@ -19,7 +19,9 @@ export type IslandDockEdge = "top" | "left" | "right" | "bottom";
 
 export type IslandDockTarget = IslandDockEdge | "taskbar";
 
-export type IslandTaskbar = { docked: boolean; placed: boolean; light: boolean; lift?: number; roomLeft?: number; roomRight?: number };
+export type OffTaskbarReason = "noRoom" | "hidden" | "noTaskbar" | "unreadable";
+
+export type IslandTaskbar = { docked: boolean; placed: boolean; light: boolean; reason?: OffTaskbarReason | null; lift?: number; roomLeft?: number; roomRight?: number; room?: number; iconOnly?: boolean };
 
 const ISLAND_EDGE_CHANGED_EVENT = "island-edge-changed";
 

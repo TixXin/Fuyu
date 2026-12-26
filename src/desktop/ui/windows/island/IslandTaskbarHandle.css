@@ -20,6 +20,14 @@
   background: rgba(var(--overlay-rgb, 255, 255, 255), 0.7);
 }
 
+.island-taskbar-handle--slim {
+  width: 5px;
+}
+
+.island-taskbar-handle--slim::before {
+  left: 2px;
+}
+
 .island--collapsed:hover .island-taskbar-handle--armed,
 .island-taskbar-handle--dragging {
   display: block;

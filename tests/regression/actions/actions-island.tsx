@@ -9,6 +9,7 @@ import "../../../src/desktop/ui/features/clipboard/plugin/services";
 import { ActionNotice, ActionNoticeActions } from "../../../src/desktop/ui/features/actions/island/ActionNotice";
 import { ActionsPageView } from "../../../src/desktop/ui/features/actions/island/ActionsPageView";
 import { ActionsWidget } from "../../../src/desktop/ui/features/actions/island/ActionsWidget";
+import { saveMirror } from "../../../src/desktop/ui/features/actions/storage";
 import { togglePlace, usePicks } from "../../../src/desktop/ui/features/actions/island/picksStore";
 import { useActionRuns } from "../../../src/desktop/ui/features/actions/island/useActionRuns";
 import { useIslandEntries } from "../../../src/desktop/ui/features/actions/island/useIslandEntries";
@@ -250,8 +251,26 @@ try {
   check(JSON.stringify(secretsSet[0]) === JSON.stringify({ id: "local/secret01", name: "token", value: "abc" }) && runs[runs.length - 1].input === "文字", "密钥按动作存，重跑带原样的输入");
   check(await until(() => text(".action-card__why") === "网站返回了错误" && text(".action-card__detail") === "401 Unauthorized"), "网站报错时写出状态");
 
+  const beforeFile = runs.length;
+  await emit({ runId: "fl-1", actionId: "local/runcmd01", surface: "hotkey", state: "needs-confirm", result: { ...base({ id: "local/runcmd01", runId: "fl-1" }), state: "needs-confirm", input: { type: "file", path: "C:/a.pdf" } as unknown as string, confirm: { risk: "medium", reason: "first", content: "shown-3", sentences: [], commands: [], typed: [] } } });
+  check(await until(() => !!$(".action-prompt[data-kind='confirm']")), "收到文件的动作也在岛上确认");
+  await click(button("运行"));
+  check(await until(() => !!text(".action-card__why")?.includes("请回到原来的地方重新运行")) && runs.length === beforeFile, "带不了原来的文件时说明原因，不空着重跑");
+  await emit({ runId: "off-1", actionId: "local/runcmd01", surface: "hotkey", state: "failed", result: { ...base({ id: "local/runcmd01", runId: "off-1" }), state: "failed", error: { step: 1, type: "run", code: "turned-off", message: "raw" } } });
+  check(await until(() => text(".action-card__why") === "已停用，后面的步骤没有运行"), "运行中被停用时说明后面的步骤没有运行");
+
   await emit({ runId: "cb-3", actionId: "local/plain001", surface: "clipboard", state: "done", result: { ...base({ id: "local/plain001", runId: "cb-3" }), shown: [{ text: { "zh-CN": "剪贴板自己显示", en: "x" }, actions: [] }] } });
   check(text(".action-card__text") !== "剪贴板自己显示", "剪贴板里跑完的结果不再在岛上重复显示");
+  const stopped = (id: string, runId: string) => ({ runId, actionId: id, surface: "clipboard" as const, state: "failed" as const, result: { ...base({ id, runId }), state: "failed" as const, error: { step: 1, type: "copy", code: "turned-off", message: "raw" } } });
+  const mirrored = localStorage.getItem("fuyu-actions") ?? "[]";
+  const temporary = doc("local/tempor01", "临时动作", "Temporary");
+  await act(async () => { saveMirror([...JSON.parse(mirrored), { id: temporary.id, doc: temporary }]); });
+  await emit({ runId: "cb-4", actionId: temporary.id, surface: "clipboard", state: "running", step: 1 });
+  await act(async () => { saveMirror(JSON.parse(mirrored)); });
+  await emit(stopped(temporary.id, "cb-4"));
+  check(await until(() => text(".action-card__why") === "已停用，后面的步骤没有运行" && text(".action-card__title") === "「临时动作」没跑完"), "剪贴板窗口里跑到一半被删掉的动作，在岛上说明，标题用原来的名字");
+  await emit(stopped("local/unknown1", "cb-5"));
+  check(await until(() => text(".action-card__title") === "「这个动作」没跑完"), "不知道名字时不显示编号");
 
   await emit({ runId: "sch-1", actionId: "local/secret01", surface: "schedule", state: "failed", notifyOnFailure: true, result: { ...base({ id: "local/secret01", runId: "sch-1" }), state: "failed", error: { step: 1, type: "http", code: "http-status", message: "503 Service Unavailable" } } });
   check(await until(() => text(".action-card__detail") === "503 Service Unavailable"), "定时动作开启失败提醒时在岛上弹出失败卡");

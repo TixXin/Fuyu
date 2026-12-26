@@ -44,7 +44,7 @@ localStorage.setItem("fuyu-qq-notification-access-requested", "true");
 const state = query.get("state");
 if (state === "on" || state === "ccConnect") {
   const allOn = Object.fromEntries(Object.entries(DEFAULT_SETTINGS).map(([key, value]) => [key, typeof value === "boolean" ? true : value]));
-  localStorage.setItem("fuyu-settings", JSON.stringify({ ...allOn, expandTrigger: "click", islandMotion: "pop", appearanceMode: "liquidGlass", glassColorSource: "custom", tuckStyle: "hidden", tuckHintColor: "custom", ...(isMacOS ? { lyricsTaskbar: false, glassBackdrop: "wallpaper" } : {}) }));
+  localStorage.setItem("fuyu-settings", JSON.stringify({ ...allOn, expandTrigger: "click", messageNotice: "line", islandMotion: "pop", appearanceMode: "liquidGlass", glassColorSource: "custom", tuckStyle: "hidden", tuckHintColor: "custom", ...(isMacOS ? { lyricsTaskbar: false, glassBackdrop: "wallpaper" } : {}) }));
   localStorage.setItem("fuyu-agent-push", JSON.stringify({ enabled: true, channel: state === "ccConnect" ? "ccConnect" : "bark" }));
   localStorage.setItem("fuyu-voice-input", JSON.stringify({ enabled: true }));
   localStorage.setItem("fuyu-agent-approval", JSON.stringify({ onIsland: true, whenInFront: true }));

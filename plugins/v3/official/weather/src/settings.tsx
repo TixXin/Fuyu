@@ -127,12 +127,12 @@ export default function apply(ctx: Context) {
 
   function WeatherSection() {
     useSyncExternalStore(onLocaleChange, currentLocale);
-    const { state, error, saveConfig, searchCities, locateCity, addCity, removeCity, setPrimaryCity } = useWeather(ctx);
+    const { state, error, refused, saveConfig, searchCities, locateCity, addCity, removeCity, setPrimaryCity } = useWeather(ctx);
     const { config } = state;
     const copy = textFor();
     const patch: Patch = saveConfig;
     const anyAlert = config.rainAlert || config.extremeAlert;
-    const trouble = problemText(state.problem, Boolean(error), copy);
+    const trouble = refused ? { text: refused, detail: refused } : problemText(state.problem, Boolean(error), copy);
     return (
       <section className="fuyu-weather-set">
         <Group title={copy.placeTitle} hint={copy.placeHint}>

@@ -4,8 +4,11 @@ import { AlarmEditor } from "./editor.tsx";
 import { METHODS, type AlarmItem } from "./model.ts";
 import { text } from "./text.ts";
 
-export function AlarmList({ alarms, view, invoke }: { alarms: AlarmItem[]; view: Display; invoke: (method: string, params?: unknown) => void }) {
+export function AlarmList({ alarms, view, invoke }: { alarms: AlarmItem[]; view: Display; invoke: (method: string, params?: unknown) => Promise<boolean> }) {
   const [editing, setEditing] = useState<string | null>(null);
+  const closeOnce = async (id: string, saved: Promise<boolean>) => {
+    if (await saved) setEditing((open) => (open === id ? null : open));
+  };
   if (alarms.length === 0) return <p className="fuyu-alarm-set__hint">{text.empty}</p>;
   return (
     <ul className="fuyu-alarm-set__alarms">
@@ -16,14 +19,8 @@ export function AlarmList({ alarms, view, invoke }: { alarms: AlarmItem[]; view:
               initial={{ time: alarm.time, label: alarm.label, days: alarm.days, tone: alarm.tone }}
               order={view.order}
               onCancel={() => setEditing(null)}
-              onDelete={() => {
-                setEditing(null);
-                invoke(METHODS.remove, { id: alarm.id });
-              }}
-              onSave={(next) => {
-                setEditing(null);
-                invoke(METHODS.update, { id: alarm.id, ...next });
-              }}
+              onDelete={() => void closeOnce(alarm.id, invoke(METHODS.remove, { id: alarm.id }))}
+              onSave={(next) => void closeOnce(alarm.id, invoke(METHODS.update, { id: alarm.id, ...next }))}
             />
           </li>
         ) : (

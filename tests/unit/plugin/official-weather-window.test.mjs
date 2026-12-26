@@ -157,3 +157,45 @@ test("a failed city search in settings gives the reason in words in both languag
     }
   }
 });
+
+test("a refresh that outlasts the window's wait still reads as loading, and only a silent plugin as no answer", async (t) => {
+  const plugin = await loadWindowPart("weather", "island.tsx");
+  const late = () => Promise.reject(Object.assign(new Error("plugin.call got no answer in 10000 ms"), { code: "timeout" }));
+  const shown = { ...base, forecast, primaryForecast: forecast, updatedAt: 2 };
+  let refreshed = false;
+  let silent = false;
+  const page = await renderSlot(plugin, {
+    slot: "island.page/v1",
+    calls: {
+      [METHODS.getState]: () => (refreshed && silent ? late() : { ...shown, loading: refreshed, updatedAt: refreshed ? 3 : 2 }),
+      [METHODS.refresh]: () => { refreshed = true; return late(); },
+    },
+  });
+  t.after(() => page.unmount());
+  await page.click("button[aria-label='立即刷新']");
+  assert.ok(page.text().includes(LOADING), page.text());
+  assert.equal(page.find(".fuyu-weather__note"), null, page.text());
+  await page.emit(TOPICS.state, { ...shown, updatedAt: 4 });
+  silent = true;
+  await page.click("button[aria-label='立即刷新']");
+  assert.ok(page.find(".fuyu-weather__note").textContent.includes("天气插件没有回应"), page.text());
+});
+
+test("a failed Locate in settings gives the reason in words in both languages", async (t) => {
+  const plugin = await loadWindowPart("weather", "settings.tsx");
+  const failed = (kind) => ({ kind, failures: [{ source: "ipwho.is", kind: "source", code: "HTTP 503" }] });
+  const cases = [
+    [() => ({ place: null, problem: failed("offline") }), { "zh-CN": "没连上定位服务", en: "couldn't be reached" }],
+    [() => ({ place: null, problem: failed("failed") }), { "zh-CN": "定位服务暂时出错", en: "had a problem" }],
+    [() => Promise.reject(new Error("locateCity got no answer in 10000 ms")), { "zh-CN": "天气插件没有回应", en: "The plugin didn't answer" }],
+  ];
+  for (const locale of ["zh-CN", "en"]) {
+    for (const [answer, expected] of cases) {
+      const view = await renderSlot(plugin, { slot: "settings.section/v1", locale, calls: { [METHODS.getState]: () => base, [METHODS.locateCity]: answer } });
+      t.after(() => view.unmount());
+      await view.click(view.getByText(locale === "en" ? "Locate" : "定位"));
+      assert.ok(view.text().includes(expected[locale]), view.text());
+      assert.ok(!view.html().includes("10000 ms"));
+    }
+  }
+});

@@ -54,8 +54,8 @@ const others: Record<string, AgentUsage> = {
   antigravity: snapshot({
     source: "antigravity",
     plan: "Pro",
-    fiveHour: { name: "", used: 8, resetsAt: at(294) },
-    sevenDay: { name: "", used: 2, resetsAt: at(6 * 1440) },
+    fiveHour: { name: "gemini5h", used: 8, resetsAt: at(294) },
+    sevenDay: { name: "gemini7d", used: 2, resetsAt: at(6 * 1440) },
     models: [{ name: "3p5h", used: 15, resetsAt: at(300) }],
   }),
   glm: snapshot({ source: "glm", plan: "GLM Coding Pro", fiveHour: { name: "", used: 35, resetsAt: at(90.5) }, sevenDay: { name: "", used: 52, resetsAt: at(2 * 1440 + 18 * 60 - 0.5) }, models: [{ name: "mcpMonth", used: 8, resetsAt: null }] }),
@@ -67,6 +67,7 @@ const hoverData: Record<string, HoverUsage> = {
     provider: "workbuddy",
     updatedAt: Date.now() - 2 * MINUTE,
     source: "workbuddy",
+    editions: ["cn"],
     available: null,
     credits: { today: 12.5, sevenDay: 40, total: 88, totalTokens: 20_000, sessions: 3 },
     wallets: [],
@@ -88,6 +89,7 @@ const planReads: string[] = [];
 const antigravityReads: boolean[] = [];
 const cursorReads: boolean[] = [];
 const hoverReads: string[] = [];
+const balanceAsks: boolean[] = [];
 const keyWrites: string[] = [];
 const savedKeys = new Map<string, string | null>();
 mockIPC((command, payload) => {
@@ -117,6 +119,11 @@ mockIPC((command, payload) => {
     const { provider, refresh } = payload as { provider: string; refresh: boolean };
     hoverReads.push(`${provider}:${refresh}`);
     return hoverData[provider];
+  }
+  if (command === "get_workbuddy_balance") {
+    balanceAsks.push((payload as { refresh: boolean }).refresh);
+    hoverData.workbuddy = { ...hoverData.workbuddy, balance: { state: "ready", remaining: 321, total: 500, used: 179, unlimited: false, parts: null, plan: null, updatedAt: Date.now() } };
+    return hoverData.workbuddy.balance;
   }
   if (command === "get_plan_usage") {
     const { provider, refresh } = payload as { provider: string; refresh: boolean };
@@ -228,7 +235,7 @@ async function runChecks() {
     check(box.top >= island.bottom && Math.abs(box.left + box.width / 2 - (island.left + island.width / 2)) < 1.5, "卡片在胶囊正下方居中");
     check(getComputedStyle(card()!).pointerEvents === "none", "卡片不接收鼠标");
     const lines = cardLines();
-    check(lines[0] === "Claude Code" && lines[1] === "5 小时 42% · 2 小时 13 分后重置" && lines[2] === "7 天 76% · 3 天 4 小时后重置" && lines[3] === "2 分钟前更新 · 来自 claude-hud", `卡片内容：${lines.join(" / ")}`);
+    check(lines[0] === "Claude Code" && lines[1] === "7 天 · 3 天 4 小时后重置76%" && lines[2] === "5 小时 · 2 小时 13 分后重置42%" && lines[3] === "2 分钟前更新 · 来自 claude-hud", `卡片内容：${lines.join(" / ")}`);
     await leave();
     check(!card(), "移开后卡片消失");
 
@@ -278,13 +285,13 @@ async function runChecks() {
     const cursorAnchor = all[5].parentElement!;
     await act(async () => { cursorAnchor.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })); });
     await shownCard();
-    check(cardLines().join(" / ").startsWith("Cursor · Pro / 本月 64% · 9 天 0 小时后重置 / Auto 本月 20%"), `Cursor 卡片：${cardLines().join(" / ")}`);
+    check(cardLines().join(" / ").startsWith("Cursor · Pro / 本月 · 9 天 0 小时后重置64% / Auto 本月20%"), `Cursor 卡片：${cardLines().join(" / ")}`);
     await act(async () => { cursorAnchor.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })); });
 
     const agyAnchor = all[2].parentElement!;
     await act(async () => { agyAnchor.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })); });
     await shownCard();
-    check(cardLines().join(" / ").includes("Antigravity · Pro / 5 小时 8%") && cardLines().join(" / ").includes("Claude / GPT 5 小时 15%"), `Antigravity 卡片：${cardLines().join(" / ")}`);
+    check(cardLines().join(" / ").includes("Antigravity · Pro / Gemini / 7 天 · 6 天 0 小时后重置2% / 5 小时") && /Claude \/ GPT \/ 5 小时 · [^/]+后重置15%/.test(cardLines().join(" / ")), `Antigravity 卡片：${cardLines().join(" / ")}`);
     await act(async () => { agyAnchor.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })); });
 
     await act(async () => all[3].click());
@@ -292,17 +299,20 @@ async function runChecks() {
     const glmAnchor = all[3].parentElement!;
     await act(async () => { glmAnchor.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })); });
     await shownCard();
-    check(cardLines().join(" / ") === "GLM · GLM Coding Pro / 5 小时 35% · 1 小时 31 分后重置 / 7 天 52% · 2 天 18 小时后重置 / MCP 本月 8% / 2 分钟前更新 · 来自智谱开放平台", `GLM 卡片：${cardLines().join(" / ")}`);
+    check(cardLines().join(" / ") === "GLM · GLM Coding Pro / 7 天 · 2 天 18 小时后重置52% / 5 小时 · 1 小时 31 分后重置35% / MCP 本月8% / 2 分钟前更新 · 来自智谱开放平台", `GLM 卡片：${cardLines().join(" / ")}`);
     await act(async () => { glmAnchor.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })); });
 
     const hoverBtn = document.querySelector<HTMLButtonElement>(".stage--hover-only .claude-usage-gauge")!;
     await until(() => hoverReads.includes("workbuddy:false") && hoverReads.includes("dsh:false"));
     check(hoverBtn.dataset.provider === "hover" && hoverBtn.querySelectorAll(".mini-ring__arc").length === 0, "WorkBuddy 和 DSH 不画百分比圆环");
     const hoverAnchor = hoverBtn.parentElement!;
+    check(balanceAsks.length === 0, "收起条没被指着时，不去问 WorkBuddy 的可用积分");
     await act(async () => { hoverAnchor.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })); });
     await shownCard();
+    await until(() => cardLines().some((line) => line?.includes("可用积分321")));
+    check(balanceAsks.join() === "false" && cardLines().includes("通过本机的 WorkBuddy 读取，可在设置里关掉"), `指着用量环时才问一次，并写明怎么读到的：${cardLines().join(" / ")}`);
     const hoverCardText = cardLines().join(" / ");
-    check(hoverCardText.includes("WorkBuddy / 已用积分：今日 12.5") && hoverCardText.includes("DeepSeek Harness / 余额 ¥63.88"), `悬停卡片显示 WorkBuddy 积分和 DSH 余额：${hoverCardText}`);
+    check(hoverCardText.includes("WorkBuddy / 已用积分 / ") && hoverCardText.includes("今日12.5") && hoverCardText.includes("DeepSeek Harness / 余额¥63.88"), `悬停卡片显示 WorkBuddy 积分和 DSH 余额：${hoverCardText}`);
     await act(async () => { hoverAnchor.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })); });
 
     const compactBtn = document.querySelector<HTMLButtonElement>(".stage--compact-bar .compact-usage-bar")!;
@@ -315,7 +325,7 @@ async function runChecks() {
     const compactAnchor = compactBtn.parentElement!;
     await act(async () => { compactAnchor.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })); });
     await shownCard();
-    check(cardLines()[0] === "Claude Code" && cardLines()[1]?.includes("82%"), `紧凑额度微条悬停显示完整详情：${cardLines().join(" / ")}`);
+    check(cardLines()[0] === "Claude Code" && cardLines()[2]?.includes("82%"), `紧凑额度微条悬停显示完整详情：${cardLines().join(" / ")}`);
     await act(async () => { compactAnchor.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })); });
 
     const inputs = [...document.querySelectorAll<HTMLInputElement>("#plan-keys input[data-plan-key]")];

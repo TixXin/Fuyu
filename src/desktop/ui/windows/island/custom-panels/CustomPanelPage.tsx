@@ -21,7 +21,7 @@ import { pageSlot } from "../slots/pageSlot";
 import type { Board } from "./boardDrag";
 import { PanelBoard } from "./PanelBoard";
 import { PanelDock, type Removed } from "./PanelDock";
-import { stripGeometry } from "./stripGeometry";
+import { overflowsRoom, stripGeometry } from "./stripGeometry";
 import { useWheelScrollsSideways } from "./useWheelScrollsSideways";
 import { editingPanel, stopPanelEditing, usePanelEditing } from "./panelEditing";
 import { useIslandWidgets } from "./useIslandWidgets";
@@ -53,18 +53,21 @@ function useStrip(stored: CustomPanel, editing: boolean) {
   const [room, setRoom] = useState<{ width: number; height: number } | null>(null);
   useLayoutEffect(() => {
     const element = ref.current;
-    if (!element) return;
-    const measure = () => setRoom({ width: element.clientWidth, height: element.clientHeight });
+    const stage = element?.parentElement;
+    if (!element || !stage) return;
+    const measure = () => setRoom({ width: stage.clientWidth, height: element.clientHeight });
     measure();
     const observer = new ResizeObserver(measure);
+    observer.observe(stage);
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
   const { scale: fit, width, height, rows, panel, pages, pageColumns, pageStepPx } = stripGeometry(stored, room, editing);
   const paged = pages > 0;
-  useWheelScrollsSideways(ref, paged ? pageStepPx * fit : null);
+  const tall = room !== null && overflowsRoom(height, fit, room);
+  useWheelScrollsSideways(ref, paged ? pageStepPx * fit : null, tall);
   const board: Board = { width, height, page: pageColumns, rows };
-  return { ref, room, scale: fit, board, panel, pages, pageStepPx };
+  return { ref, room, scale: fit, board, panel, pages, pageStepPx, tall };
 }
 
 function useEditingLifetime(panelId: string, editing: boolean) {
@@ -103,7 +106,7 @@ export function CustomPanelPage({ panelId, entrance = "fade", dataMotion = false
   const editing = usePanelEditing() === panelId;
   const sizesOf = skipAbsentWidgets((id: string) => library.find(id)?.sizes ?? null, useAbsentWidgets());
   const savedPanelItemCount = useMemo(() => panels.reduce((sum, item) => sum + item.items.length, 0), [panels]);
-  const { ref, room, scale, board, panel, pages, pageStepPx } = useStrip(fuyuPanel(panels, sizesOf), editing);
+  const { ref, room, scale, board, panel, pages, pageStepPx, tall } = useStrip(fuyuPanel(panels, sizesOf), editing);
 
   useEffect(() => {
     if (hostState.phase === "unknown") void refreshIslandHostConnection();
@@ -221,7 +224,7 @@ export function CustomPanelPage({ panelId, entrance = "fade", dataMotion = false
             </button>
           </div>
         )}
-        <div className={pages > 0 ? "custom-panel__scroll custom-panel__scroll--paged" : "custom-panel__scroll"} ref={ref} style={pageInset(room, viewWidth * scale, pages > 0 && !editing)}>
+        <div className={`custom-panel__scroll${pages > 0 ? " custom-panel__scroll--paged" : ""}${tall && !empty ? " custom-panel__scroll--tall" : ""}`} ref={ref} style={pageInset(room, viewWidth * scale, pages > 0 && !editing)}>
           {empty ? (
             panelView === "host-error" ? (
               <div className="custom-panel__empty custom-panel__empty--island" role="alert" data-island-host-error>

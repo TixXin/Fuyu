@@ -2,7 +2,10 @@ use serde_json::{json, Map, Value};
 use std::path::Path;
 
 use super::codex_hooks::cmd_would_expand;
+use super::hook_shell::HookShell;
 use super::json_config::JsonConfig;
+#[cfg(windows)]
+use super::system_programs::SystemPrograms;
 use super::{
     AGENT_APPROVAL_SCRIPT_FILE_NAME, AGENT_RUNNING_NOTIFICATION_ARG, AGENT_SESSION_SCRIPT_FILE_NAME,
 };
@@ -191,30 +194,41 @@ fn powershell_quoted(text: &str) -> String {
 }
 
 #[cfg(any(windows, test))]
-fn guarded_powershell_command(script_path: &Path, rest: &[&str]) -> String {
+fn guarded_powershell_command(powershell: &str, script_path: &Path, rest: &[&str]) -> String {
     let text = script_path.to_string_lossy().replace('\\', "/");
     let script = powershell_quoted(&text);
     let args: String = rest.iter().map(|arg| format!(" {}", powershell_quoted(arg))).collect();
-    format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"if (Test-Path -LiteralPath {script}) {{ & {script}{args} }}\"")
+    format!("{powershell} -NoProfile -ExecutionPolicy Bypass -Command \"if (Test-Path -LiteralPath {script}) {{ & {script}{args} }}\"")
 }
 
-pub fn powershell_batch_call(script: &str, args: &str) -> String {
-    format!("Set-Item Env:FUYU_HOOK ({}.Replace([char]47,[char]92)); & cmd.exe /d /v:on /c '!FUYU_HOOK! {args}'", powershell_quoted(script))
+pub fn powershell_batch_call(cmd: &str, script: &str, args: &str) -> String {
+    format!("Set-Item Env:FUYU_HOOK ({}.Replace([char]47,[char]92)); & {cmd} /d /v:on /c '!FUYU_HOOK! {args}'", powershell_quoted(script))
 }
 
 #[cfg(windows)]
 pub fn claude_code_running_command(script_path: &Path, rest: &[&str]) -> String {
+    running_command_with(&SystemPrograms::by_name(), script_path, rest)
+}
+
+#[cfg(windows)]
+pub fn running_command_with(programs: &SystemPrograms, script_path: &Path, rest: &[&str]) -> String {
     let text = script_path.to_string_lossy().replace('\\', "/");
+    let powershell = &programs.powershell;
     if !cmd_would_expand(&text) {
-        return guarded_powershell_command(script_path, rest);
+        return guarded_powershell_command(powershell, script_path, rest);
     }
-    let run = powershell_batch_call(&text, &rest.join(" "));
-    format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"if (Test-Path -LiteralPath {}) {{ {run} }}\"", powershell_quoted(&text))
+    let run = powershell_batch_call(&programs.cmd, &text, &rest.join(" "));
+    format!("{powershell} -NoProfile -ExecutionPolicy Bypass -Command \"if (Test-Path -LiteralPath {}) {{ {run} }}\"", powershell_quoted(&text))
 }
 
 #[cfg(windows)]
 pub fn claude_code_powershell_command(script_path: &Path, rest: &[&str]) -> String {
-    guarded_powershell_command(script_path, rest)
+    script_command_with(&SystemPrograms::by_name(), script_path, rest)
+}
+
+#[cfg(windows)]
+pub fn script_command_with(programs: &SystemPrograms, script_path: &Path, rest: &[&str]) -> String {
+    guarded_powershell_command(&programs.powershell, script_path, rest)
 }
 
 pub fn has_unguarded_windows_hooks(hooks: &Value) -> bool {
@@ -373,16 +387,16 @@ fn async_command_hook_entry(command: String, timeout: i64) -> Value {
 }
 
 pub fn turn_hook_entries(
+    shell: HookShell,
     running_script_path: &Path,
     status_script_path: &Path,
     provider: &str,
 ) -> Vec<(&'static str, Value)> {
-    use super::codex_hooks::{agent_running_command, agent_status_command};
-    let running = || command_hook_entry(agent_running_command(running_script_path, provider), 5);
+    let running = || shell.running(running_script_path, provider, 5);
     vec![
         ("UserPromptSubmit", running()),
         ("PreToolUse", claude_code_match_all_hook_entry(running())),
-        ("Stop", command_hook_entry(agent_status_command(status_script_path, provider, "completed"), 10)),
+        ("Stop", shell.status(status_script_path, provider, "completed", 10)),
     ]
 }
 

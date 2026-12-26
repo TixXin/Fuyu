@@ -146,6 +146,9 @@ async function runChecks() {
     await act(async () => { inPlace()!.click(); });
     await wait(100);
     check(document.body.textContent?.includes("词典 请求太频繁") && document.body.textContent.includes("slow down"), "A plugin engine's failure says why on the pin");
+    const said = document.querySelector<HTMLElement>(".pin-window__notice")!;
+    await wait(1700);
+    check(said.isConnected && getComputedStyle(said).whiteSpace === "normal" && getComputedStyle(said).pointerEvents === "none", "…on as many lines as it needs, for longer than a short notice");
     pluginAnswer = () => "您好";
     await act(async () => { inPlace()!.click(); });
     for (let tries = 0; tries < 50 && inPlace()?.getAttribute("aria-label") !== "显示原图对照"; tries += 1) await wait(20);

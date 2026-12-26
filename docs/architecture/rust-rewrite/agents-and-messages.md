@@ -174,7 +174,7 @@ last_reviewed: 2026-12-23
 22. 全程只能有一路会话扫描，其他读者共用结果（最多 2 秒旧）。(f28eafd10)
 23. Orca 会话单独列出满 2 分钟后，只能靠标题、回复、进程或会话记录和别的会话合并，不能只因同一文件夹就被新会话吞掉。(60a0134de)
 24. Orca 会话等你超过 1 小时没更新，仍留在列表里，但不能再让扫描保持快速、不让电脑睡。(60a0134de)
-25. 查得到 Orca 聊天 id 时，点会话必须切到那一个聊天标签，不能只把窗口提到前面。(14f474733、41c30835e)
+25. 查得到 Orca 聊天 id 时，点会话必须切到那一个聊天标签，不能只把窗口提到前面。(14f474733、41c30835e) 切机器人聊天和终端标签要等 Orca 回答（最多 6 秒），它说 `ok` 才算跳到；没跳到就按「只到了窗口」提示用户，并把错误码写进 `agent-focus.log`。机器人文件夹里认不出是哪个聊天时，打开这个机器人最近有动静的那个，但照样提示「只到了窗口」；普通聊天认不出就不猜。(#2492)
 26. WorkBuddy 收在托盘、没有可见窗口时，点会话必须能把它叫出来（Windows）。(cfcf7092f)
 27. 点远程会话按标题和文件夹找本机窗口，不能拿会话 id 去找本机进程。(745341b34)
 28. Claude 桌面版塞进记录里的系统内容不能当成标题或首句提示。(4964c4039)
@@ -522,7 +522,7 @@ last_reviewed: 2026-12-23
 - 浮屿家目录：脚本 `fuyu-agent-{running,status,session,approval}`、`fuyu-claude-statusline`、`fuyu-antigravity-statusline`；`claude-statusline.json`、`claude-statusline-{next.txt,installed,parked.json}` 和 `antigravity-` 同名一套；`agent-zcode-hooks-enabled.json`；`agent-status.json`、`agent-status-pending/`；钩子输入暂存在 `agent-notifications/`、`agent-antigravity/`、`agent-trae/`、`agent-traeCn/`、`agent-terminals/`、`agent-orca-chats/`；`agent-config-dirs.json`（`{version:1, overrides}`）；`uninstalled-hooks.json`（`{hooks, replyMarker}`）。
 - 命令：`install_agent_hooks(providers, automatic?)`、`uninstall_agent_hooks(provider)`、`install_agent_status_hooks`、`uninstall_agent_status_hooks`、`get_agent_hooks_state`、`get_agent_config_dirs`、`set_agent_config_dir`、`reset_agent_config_dirs`（后两个只有设置窗口能调）、`get_reply_marker_state`、`set_reply_marker`。
 - 命令行：`fuyu.exe --uninstall-cleanup [--delete-data]`。不带后者：清钩子、标记、MCP 条目和右键菜单等系统集成；原来装过钩子或标记的才留 `uninstalled-hooks.json`，重装后首次启动恢复，全部成功才删掉它，有一家失败就留到下次启动再试；恢复会装**所有**检测到的家，不只原来那几家。带后者：另删编辑器扩展、正式版凭据和家目录（自定义目录只删浮屿自己的文件）。
-- 环境变量 `FUYU_AGENT_STATUS=off`：四个 `fuyu-agent-*` 脚本直接退出 0，DSH、opencode、pi 的插件也不上报；两个状态栏脚本不认它。所有脚本只读写自己所在的文件夹，没有环境变量能改到别处（0.4.2-beta.1 起）；`ORCA_AGENT_SESSION_ID`、`ORCA_TERMINAL_HANDLE` 只含字母、数字、`-`、`_`（后者还可以有 `.`）时才用来命名文件。
+- 环境变量 `FUYU_AGENT_STATUS=off`：四个 `fuyu-agent-*` 脚本直接退出 0，DSH、opencode、pi 的插件也不上报；两个状态栏脚本不认它。所有脚本只读写自己所在的文件夹，没有环境变量能改到别处（0.4.2-beta.3 起）；它们按名字找程序（Windows 上找 Git、macOS 上找系统工具）时只认 `PATH` 里的完整路径（0.4.3-beta.2 起），状态栏原来的命令拿到的 `PATH` 不变；`ORCA_AGENT_SESSION_ID`、`ORCA_TERMINAL_HANDLE` 只含字母、数字、`-`、`_`（后者还可以有 `.`）时才用来命名文件。
 
 ### 7. 能直接搬去当验收的现有测试
 
@@ -593,7 +593,7 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 - **提问**：只有一个单选题时点了就答；其他要全部答完才能提交。A–I 或 1–9 选项；打的字优先于选项。
 - **计划**：允许、允许并自动接受编辑、写意见退回。
 - **`ask_user`**：新调用方先问「拒绝 / 允许一次 / 总是允许」，按客户端 + 目录记。默认等 300 秒，最多 600 秒，最多排 8 个。排在审批后面。
-- **超时链**：岛 120 秒 < 脚本 140 秒 < 钩子 150 秒。Antigravity 插件：AI 判断 15 秒，转发等 145 秒，钩子 150 秒；插件自己在收到请求后 138 秒内一定回话，剩不到 20 秒还没轮到的不再弹卡。
+- **超时链**：岛 120 秒 < 脚本 140 秒 < 钩子 150 秒。后台的动静上报（`/claude/activity`）在 Windows 上由脚本自己限 5 秒：Claude Code 2.1.354 对 `async` 钩子不执行 `timeout`，新版也要自己限时。Antigravity 插件：AI 判断 15 秒，转发等 145 秒，钩子 150 秒；插件自己在收到请求后 138 秒内一定回话，剩不到 20 秒还没轮到的不再弹卡。
 - **远程会话**：请求经 SSH 转发到本机，卡片写主机名；签名不对、时间差超过 5 分钟、没有 openssl 时留在远程终端，设置里说明原因。
 - **敏感内容**：岛上卡片原样显示命令，没找到遮挡代码；只有推给手机的通知文字会脱敏。
 
@@ -717,7 +717,7 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 | Claude Code | 先看 Magpie；否则在 claude-hud 快照、浮屿状态栏快照、`~/.claude.json` 自带缓存里取最新的 | 见下 | — |
 | Claude 补查 | 本机 `claude` 的 `get_usage`，不行再走 Anthropic 接口。本地数字满 30 分钟、窗口全过了重置时间或没有本地数字才查；开着 `askAnthropic` 时不走这条 | 自动 15 分钟，失败翻倍到 2 小时 / 手动 60 秒 | 30 秒 |
 | Claude 定时直查 | `api.anthropic.com/api/oauth/usage` | 5–120 分钟，失败最多翻到 60 分钟（间隔设得更长就按间隔；服务器说了等多久就按它等，手动也一样）/ 60 秒 | 20 秒 |
-| Codex | 本地会话日志；开了 `codexOfficialUsage` 再查官方，取较新的 | 5 分钟 / 30 秒，出错等 15 分钟 | 8 秒 |
+| Codex | 本地会话日志；开了 `codexOfficialUsage` 再查官方，取较新的。`config.toml` 的 `chatgpt_base_url` 只用 https 或本机（`127.0.0.1`、`localhost`、`[::1]`）的 http 地址，没填用默认地址，填了别的地址时不查官方用量；本机 http 地址不走代理（0.4.3-beta.3 起） | 5 分钟 / 30 秒，出错等 15 分钟 | 8 秒 |
 | Antigravity | 本机正在跑的语言服务；没有再问云端 | 60 秒 / 10 秒 | 本机 2 秒，云端 8 秒 |
 | Cursor | 本机 `state.vscdb` 的登录，问 `api2.cursor.sh` | 5 分钟 / 60 秒 | 15 秒 |
 | GLM、Kimi | 存的 Key，或 Claude 配置 / 环境变量里的 Key | 60 秒 / 10 秒 | 15 秒 |
@@ -727,7 +727,7 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 | WorkBuddy 国内版可用积分（B132，默认开） | 交给本机正在运行的 WorkBuddy 去查：`~/.workbuddy/wbipc/endpoint.json` 给的命名管道（Mac 是 Unix socket）。只查写死的 `/billing/meter/get-user-resource-summary`，结果是空的才查 `/v2/billing/meter/get-enterprise-user-usage` | 5 分钟 / 60 秒；没开、没登录、连不上等 60 秒，其他失败从 5 分钟翻倍到 1 小时 | 15 秒 |
 
 - **平常**：界面每 30 秒读一次，只在页面可见时读。已用 ≥70% 变黄、≥90% 变红；选「显示剩余」时颜色仍按已用算。环外圈 5 小时、内圈 7 天（没有周限额的用月）。
-- **WorkBuddy 可用积分**：只在 Agent 页打开着，或收起条用量环的悬停卡片正显示它时才查；后台和手机都不触发，手机只收到已有的结果，并和其他用量一起加密存在手机上。设置里的说明要写清：会读 WorkBuddy 留在本机的连接密钥、结果存在哪、可能不符合它的用户协议（最重可能封号甚至注销账号）。岛自己弹出的提醒卡、审批卡不算打开 Agent 页，不查；卡收起的那一下也不查。个人积分里剩余是负数的按 0 算（透支就是没有剩余，和 WorkBuddy 自己的算法一致），单位不是积分的包（例如 GB）不计入；缺字段、格式不认识才算「认不出」，不显示 0。手机在数字旁写它自己的读取时间。选「剩余」时主数字是可用积分，选「已用」时写在悬停卡片里，不限额写「不限额」。读不到时写原因，不写 0；有上次的结果就留着并写明时间，最多留 24 小时。悬停卡片写明怎么读到的、能在设置里关掉。国际版不读，只给「查看积分」。
+- **WorkBuddy 可用积分**：只在 Agent 页打开着，或收起条用量环的悬停卡片正显示它时才查；后台和手机都不触发，手机只收到已有的结果，并和其他用量一起加密存在手机上。设置里的说明要写清：会读 WorkBuddy 留在本机的连接密钥、结果存在哪、可能不符合它的用户协议（最重可能封号甚至注销账号）。岛自己弹出的提醒卡、审批卡不算打开 Agent 页，不查；卡收起的那一下也不查。个人积分里剩余是负数的按 0 算（透支就是没有剩余，和 WorkBuddy 自己的算法一致），单位不是积分的包（例如 GB）不计入；缺字段、格式不认识才算「认不出」，不显示 0。手机在数字旁写它自己的读取时间。主数字跟着选的「已用 / 剩余」，另一个数紧跟在旁边（「3,404 可用积分 · 已用 596」；选「已用」时是 7 天已用，旁边写「可用 3,404」），没有总量时旁边写 7 天已用；只读到一个数时只写那一个；悬停卡片写可用积分、已用（共多少）和 7 天、今日已用；不限额写「不限额」。读不到时写原因，不写 0；有上次的结果就留着并写明时间，最多留 24 小时。悬停卡片写明怎么读到的、能在设置里关掉。国际版不读，只给「查看积分」。
 - **过期**：数字超过 15 分钟算旧，环变灰，多一行「数据旧了」，写来源和原因。快照之后已过重置时间的窗口不再显示；全过期的那家写成「已过期」，不消失。
 - **空的**：没快照时环是灰底空轨道。Cursor 没装、没登录或没数字时，环整个不出现。会话环没有会话时不出现。`agents` 插件关掉时 Claude、Codex 没数字并说明原因。
 - **出错**：原因分开说（没登录、登录过期、被拒、限流、没代理、断网、接口变了等）。限流、断网、接口变了时保留上次的数字，再加一行原因。没登录、登录过期、被拒、自定义网关这几种，Antigravity、Cursor、GLM、Kimi、中转站、DSH 会清掉旧数字只写原因；Claude 一直保留。
@@ -1023,6 +1023,7 @@ opencode 2.x 不走钩子：浮屿轮询它的后台服务（运行时 1.5 秒�
 | 键 | 默认 | 取值 | 存在哪 | 同步 |
 |---|---|---|---|---|
 | `messageNotice` | `banner`；旧设置里没有这个字段时按 `line` | `line` 一行预览 / `banner` 横幅 / `panel` 自动展开 | `fuyu-settings` | 默认同步 |
+| `messageBarContent` | `auto` | 收起条上新消息：`auto` 在任务栏上只显示图标、别处图标加内容 / `full` / `icon`（只在 `line` 时显示） | `fuyu-settings` | 默认同步 |
 | `messagePanelSeconds` | 8 | 3、5、8、15、30（只在 `panel` 时显示） | `fuyu-settings` | 默认同步 |
 | `revealOnMessage` | 开 | 贴边收起时来消息滑出来 | `fuyu-settings` | 默认同步 |
 | `autoTuckHoldMessages` | 开 | 有未读就不自动贴边 | `fuyu-settings` | 默认同步 |

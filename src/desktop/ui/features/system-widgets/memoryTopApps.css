@@ -17,16 +17,28 @@
 
 .sys-status--detailed .sys-status__layout {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: 44px minmax(0, 1fr);
   gap: 10px;
   flex: 1;
   min-height: 0;
-  align-items: center;
 }
 
 .sys-status--detailed .sys-status__rings {
-  flex-direction: column;
+  flex-flow: column wrap;
+  align-content: flex-start;
+  justify-content: center;
   gap: 4px;
+  min-height: 0;
+  overflow: clip;
+}
+
+.sys-status--detailed .sys-ring {
+  width: 44px;
+}
+
+.sys-status--detailed .sys-mem-top {
+  justify-content: safe center;
 }
 
 .sys-mem-top {
@@ -147,12 +159,17 @@
   list-style: none;
   display: grid;
   gap: 3px;
+  flex: none;
   min-height: 0;
   overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
 }
 
 .sys-mem-top__row {
   min-width: 0;
+  min-height: 19px;
+  scroll-snap-align: start;
   display: flex;
   align-items: center;
   gap: 5px;

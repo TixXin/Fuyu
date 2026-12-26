@@ -163,6 +163,13 @@
             "permissionPrompt"
           ]
         },
+        "windowsShell": {
+          "enum": [
+            "any",
+            "unquoted"
+          ],
+          "description": "How this harness starts hook commands on Windows. any (default): the command has to work in cmd, PowerShell and Git Bash. unquoted: the command also has to do without double quotes, for harnesses that escape them"
+        },
         "inputAliases": {
           "type": "object",
           "additionalProperties": {

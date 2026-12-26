@@ -1,6 +1,8 @@
 use std::{fs, path::Path};
 
 use super::uninstall::write_or_remove;
+#[cfg(windows)]
+use super::system_programs::SystemPrograms;
 use super::{
     claude_hooks::APPROVAL_HOOK_TIMEOUT_SECONDS, write_text_file, AGENT_APPROVAL_SCRIPT_FILE_NAME,
     AGENT_RUNNING_NOTIFICATION_ARG, AGENT_SESSION_SCRIPT_FILE_NAME,
@@ -9,6 +11,10 @@ use super::{
 pub const ISLAND_HOOK_BLOCK_BEGIN: &str = "# BEGIN Fuyu Agent Status Hooks";
 pub const ISLAND_HOOK_BLOCK_END: &str = "# END Fuyu Agent Status Hooks";
 const HOOK_EVENTS: [&str; 5] = ["UserPromptSubmit", "Stop", "SessionStart", "SessionEnd", "PermissionRequest"];
+#[cfg(windows)]
+const MARKER_HOOK_TIMEOUTS: (u32, u32) = (5, 5);
+#[cfg(not(windows))]
+const MARKER_HOOK_TIMEOUTS: (u32, u32) = (1, 2);
 const LEGACY_HOOK_BLOCK: (&str, &str) = ("# BEGIN FocuSD Agent Status Hooks", "# END FocuSD Agent Status Hooks");
 
 pub fn install_codex_status_hooks(
@@ -70,15 +76,16 @@ pub fn build_codex_hook_block(
     status_script_path: &Path,
     async_session_start: bool,
 ) -> String {
-    let submit_command = agent_running_command(running_script_path, "codex");
-    let stop_command = agent_status_command(status_script_path, "codex", "completed");
+    let submit_command = any_shell_running_command(running_script_path, &["codex"]);
+    let stop_command = any_shell_script_command(status_script_path, &["codex", "completed"]);
     let session_start_async = if async_session_start { "\nasync = true" } else { "" };
     let session_script_path = status_script_path.with_file_name(AGENT_SESSION_SCRIPT_FILE_NAME);
-    let session_start_command = agent_status_command(&session_script_path, "codex", "start");
-    let session_end_command = agent_status_command(&session_script_path, "codex", "end");
-    let permission_command = agent_running_command_with(running_script_path, "codex", AGENT_RUNNING_NOTIFICATION_ARG);
+    let session_start_command = any_shell_script_command(&session_script_path, &["codex", "start"]);
+    let session_end_command = any_shell_script_command(&session_script_path, &["codex", "end"]);
+    let permission_command = any_shell_running_command(running_script_path, &["codex", AGENT_RUNNING_NOTIFICATION_ARG]);
     let approval_script_path = status_script_path.with_file_name(AGENT_APPROVAL_SCRIPT_FILE_NAME);
-    let approval_command = agent_status_command(&approval_script_path, "codex", "permission");
+    let (submit_timeout, permission_timeout) = MARKER_HOOK_TIMEOUTS;
+    let approval_command = any_shell_script_command(&approval_script_path, &["codex", "permission"]);
 
     format!(
         r#"{begin}
@@ -88,7 +95,7 @@ pub fn build_codex_hook_block(
 type = "command"
 command = {submit_command}
 command_windows = {submit_command}
-timeout = 1
+timeout = {submit_timeout}
 statusMessage = "Updating Fuyu agent status"
 
 [[hooks.Stop]]
@@ -118,7 +125,7 @@ timeout = 5
 type = "command"
 command = {permission_command}
 command_windows = {permission_command}
-timeout = 2
+timeout = {permission_timeout}
 
 [[hooks.PermissionRequest.hooks]]
 type = "command"
@@ -422,33 +429,56 @@ pub fn cmd_would_expand(path: &str) -> bool {
 }
 
 #[cfg(windows)]
-fn guarded_cmd(script_path: &Path, runner: &str, args: &str) -> String {
+fn guarded_cmd(cmd: &str, script_path: &Path, runner: &str, args: &str) -> String {
     let script = script_path.to_string_lossy();
     if !cmd_would_expand(&script) {
-        return format!("cmd.exe /d /s /c \"if exist \"{script}\" ({runner}\"{script}\" {args}) else exit /b 0\"");
+        return format!("{cmd} /d /s /c \"if exist \"{script}\" ({runner}\"{script}\" {args}) else exit /b 0\"");
     }
     let script = script.replace('^', "^^").replace('!', "^!").replace('%', "!FUYU_PERCENT!");
-    format!("cmd.exe /d /v:on /s /c \"set \"FUYU_PERCENT=%\" & if exist \"{script}\" ({runner}\"{script}\" {args}) else exit /b 0\"")
+    format!("{cmd} /d /v:on /s /c \"set \"FUYU_PERCENT=%\" & if exist \"{script}\" ({runner}\"{script}\" {args}) else exit /b 0\"")
 }
 
 #[cfg(windows)]
 pub fn agent_running_command(script_path: &Path, provider: &str) -> String {
-    guarded_cmd(script_path, "", provider)
+    guarded_cmd(&SystemPrograms::installed().cmd, script_path, "", provider)
 }
 
 #[cfg(windows)]
 pub fn agent_running_command_with(script_path: &Path, provider: &str, arg: &str) -> String {
-    guarded_cmd(script_path, "", &format!("{provider} {arg}"))
+    guarded_cmd(&SystemPrograms::installed().cmd, script_path, "", &format!("{provider} {arg}"))
 }
 
 #[cfg(windows)]
 pub fn agent_status_command(script_path: &Path, provider: &str, phase: &str) -> String {
-    guarded_cmd(script_path, "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ", &format!("{provider} {phase}"))
+    let programs = SystemPrograms::installed();
+    let runner = format!("{} -NoProfile -ExecutionPolicy Bypass -File ", programs.powershell);
+    guarded_cmd(&programs.cmd, script_path, &runner, &format!("{provider} {phase}"))
+}
+
+#[cfg(windows)]
+pub fn any_shell_running_command(script_path: &Path, args: &[&str]) -> String {
+    super::claude_hooks::running_command_with(&SystemPrograms::installed().with_forward_slashes(), script_path, args)
+}
+
+#[cfg(windows)]
+pub fn any_shell_script_command(script_path: &Path, args: &[&str]) -> String {
+    super::claude_hooks::script_command_with(&SystemPrograms::installed().with_forward_slashes(), script_path, args)
 }
 
 #[cfg(not(windows))]
 fn shell_quoted(path: &Path) -> String {
     format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"))
+}
+
+#[cfg(not(windows))]
+pub fn any_shell_running_command(script_path: &Path, args: &[&str]) -> String {
+    let script = shell_quoted(script_path);
+    format!("[ -f {script} ] && exec /bin/sh {script} {} || exit 0", args.join(" "))
+}
+
+#[cfg(not(windows))]
+pub fn any_shell_script_command(script_path: &Path, args: &[&str]) -> String {
+    any_shell_running_command(script_path, args)
 }
 
 #[cfg(not(windows))]
@@ -490,18 +520,28 @@ mod tests {
         assert!(background.contains("timeout = 15\nasync = true\n"));
         assert_eq!(background.matches("async = true").count(), 1, "only SessionStart runs in the background");
 
-        assert!(block.contains(
-            r#"command = "cmd.exe /d /s /c \"if exist \"C:\\a b\\fuyu-agent-running.cmd\" (\"C:\\a b\\fuyu-agent-running.cmd\" codex) else exit /b 0\"""#
-        ));
-        assert!(!block.contains("capture"));
-        assert!(block.contains(
-            r#"command = "cmd.exe /d /s /c \"if exist \"C:\\a b\\fuyu-agent-running.cmd\" (\"C:\\a b\\fuyu-agent-running.cmd\" codex notification) else exit /b 0\"""#
-        ));
+        let powershell = SystemPrograms::installed().with_forward_slashes().powershell;
+        let call = |script: &str, args: &str| {
+            toml_basic_string(&format!(
+                "{powershell} -NoProfile -ExecutionPolicy Bypass -Command \"if (Test-Path -LiteralPath 'C:/a b/{script}') {{ & 'C:/a b/{script}' {args} }}\""
+            ))
+        };
+        for (script, args, timeout) in [
+            ("fuyu-agent-running.cmd", "codex", 5),
+            ("fuyu-agent-status.ps1", "codex completed", 5),
+            ("fuyu-agent-session.ps1", "codex start", 15),
+            ("fuyu-agent-session.ps1", "codex end", 5),
+            ("fuyu-agent-running.cmd", "codex notification", 5),
+            ("fuyu-agent-approval.ps1", "codex permission", APPROVAL_HOOK_TIMEOUT_SECONDS),
+        ] {
+            let command = call(script, args);
+            assert!(block.contains(&format!("command = {command}\ncommand_windows = {command}\ntimeout = {timeout}\n")), "{script} {args}: {block}");
+        }
+        assert!(!block.contains("capture") && !block.contains("cmd.exe"));
         assert!(block.contains("[[hooks.SessionStart]]") && block.contains("[[hooks.PermissionRequest]]"));
-        assert!(block.contains(r#"fuyu-agent-session.ps1\" codex start) else exit /b 0"#));
         assert_eq!(
             agent_running_command(Path::new(r"C:\s.cmd"), "codex"),
-            r#"cmd.exe /d /s /c "if exist "C:\s.cmd" ("C:\s.cmd" codex) else exit /b 0""#
+            format!(r#"{} /d /s /c "if exist "C:\s.cmd" ("C:\s.cmd" codex) else exit /b 0""#, SystemPrograms::installed().cmd)
         );
     }
 
@@ -512,6 +552,7 @@ mod tests {
         assert!(block.contains(r#"command = "[ -f '/Users/a b/.fuyu/fuyu-agent-running.sh' ] && exec /bin/sh '/Users/a b/.fuyu/fuyu-agent-running.sh' codex || exit 0""#));
         assert!(block.contains(r#"command = "[ -f '/Users/a b/.fuyu/fuyu-agent-session.sh' ] && exec /bin/sh '/Users/a b/.fuyu/fuyu-agent-session.sh' codex start || exit 0""#));
         assert!(block.contains(r#"command = "[ -f '/Users/a b/.fuyu/fuyu-agent-approval.sh' ] && exec /bin/sh '/Users/a b/.fuyu/fuyu-agent-approval.sh' codex permission || exit 0""#));
+        assert!(block.contains("codex || exit 0\"\ntimeout = 1\n") && block.contains("codex notification || exit 0\"\ntimeout = 2\n"));
         assert_eq!(
             agent_running_command(Path::new("/tmp/it's.sh"), "codex"),
             r#"[ -f '/tmp/it'\''s.sh' ] && exec /bin/sh '/tmp/it'\''s.sh' codex || exit 0"#

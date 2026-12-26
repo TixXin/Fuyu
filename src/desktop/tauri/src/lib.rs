@@ -21,6 +21,8 @@ mod desktop_widgets;
 mod device_events;
 #[cfg_attr(target_os = "macos", path = "device_use/macos.rs")]
 mod device_use;
+#[cfg(windows)]
+mod elevated_island;
 #[cfg(any(debug_assertions, test))]
 mod emit_diagnostics;
 mod file_shelf;
@@ -143,6 +145,10 @@ pub fn run() {
         dev_lane::before_start(lane);
         #[cfg(target_os = "macos")]
         dev_lane::separate_webview_storage(lane);
+    }
+    #[cfg(windows)]
+    if !profile::cli::only_answers() {
+        elevated_island::stop_if_running(&context.config().identifier);
     }
     let migrate = context.config().identifier == rename_migration::NEW_IDENTIFIER;
     if migrate {

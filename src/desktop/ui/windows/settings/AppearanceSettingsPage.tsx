@@ -13,14 +13,16 @@ type AppearanceSectionProps = {
   settings: IslandSettings;
   onSettingsChange: (settings: IslandSettings) => void;
   onOpenDesktopWidgetMarket?: () => void;
+  onOpenRow?: SettingsPageProps["onOpenRow"];
 };
 
-function PositionSection({ settings, onSettingsChange }: AppearanceSectionProps) {
+function PositionSection({ settings, onSettingsChange, onOpenRow }: AppearanceSectionProps) {
   return (
     <PositionSettingsSection
       settings={settings}
       onSettingsChange={onSettingsChange}
       onResetPosition={requestIslandPositionReset}
+      onOpenRow={onOpenRow}
     />
   );
 }
@@ -40,10 +42,10 @@ const sections = settingsSections<AppearanceSectionProps, AppearanceTab>();
 sections.add({ id: "appearance.position", category: "appearance", order: 5, component: PositionSection });
 sections.add({ id: "appearance.size", category: "appearance", order: 10, component: SizeSection });
 
-export function AppearanceSettingsPage({ tab, onOpenRow, ...props }: AppearanceSectionProps & { tab: AppearanceTab; onOpenRow?: SettingsPageProps["onOpenRow"] }) {
+export function AppearanceSettingsPage({ tab, ...props }: AppearanceSectionProps & { tab: AppearanceTab }) {
   return (
     <>
-      <StickyIslandPreview settings={props.settings} onOpenRow={onOpenRow} />
+      <StickyIslandPreview settings={props.settings} onOpenRow={props.onOpenRow} />
       <SlotView slot={sections} group={tab} props={props} />
     </>
   );

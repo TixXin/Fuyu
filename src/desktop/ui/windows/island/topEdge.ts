@@ -11,6 +11,7 @@ import {
   type IslandEdge,
   type IslandStageAlign,
 } from "./api.ts";
+import { followNative } from "./followNative.ts";
 import { applyStageAlignToStyle } from "./stageAlign.ts";
 import "./IslandTopEdge.css";
 import "./IslandBottomEdge.css";
@@ -41,38 +42,23 @@ function applyTaskbar(taskbar: IslandTaskbar | null) {
 export function trackIslandTopEdge() {
   if (!isTauri()) return;
 
-  void listenIslandTaskbar(applyTaskbar)
-    .then(() => getIslandTaskbar())
-    .then(applyTaskbar)
-    .catch((error) => {
-      console.error("Failed to track the island on the taskbar", error);
-    });
+  followNative(listenIslandTaskbar, getIslandTaskbar, applyTaskbar, (error) => {
+    console.error("Failed to track the island on the taskbar", error);
+  });
 
-  void listenIslandEdge(applyEdge)
-    .then(() => getIslandEdge())
-    .then(applyEdge)
-    .catch((error) => {
-      console.error("Failed to track the island top edge", error);
-    });
+  followNative(listenIslandEdge, getIslandEdge, applyEdge, (error) => {
+    console.error("Failed to track the island top edge", error);
+  });
 
-  void listenIslandTopTuckClipped(applyTopTuckClipped)
-    .then(() => getIslandTopTuckClipped())
-    .then(applyTopTuckClipped)
-    .catch((error) => {
-      console.error("Failed to track the island top tuck clipping", error);
-    });
+  followNative(listenIslandTopTuckClipped, getIslandTopTuckClipped, applyTopTuckClipped, (error) => {
+    console.error("Failed to track the island top tuck clipping", error);
+  });
 
-  void listenIslandBottomTuckClipped(applyBottomTuckClipped)
-    .then(() => getIslandBottomTuckClipped())
-    .then(applyBottomTuckClipped)
-    .catch((error) => {
-      console.error("Failed to track the island bottom tuck clipping", error);
-    });
+  followNative(listenIslandBottomTuckClipped, getIslandBottomTuckClipped, applyBottomTuckClipped, (error) => {
+    console.error("Failed to track the island bottom tuck clipping", error);
+  });
 
-  void listenIslandStageAlign(applyStageAlign)
-    .then(() => getIslandStageAlign())
-    .then(applyStageAlign)
-    .catch((error) => {
-      console.error("Failed to track the island stage alignment", error);
-    });
+  followNative(listenIslandStageAlign, getIslandStageAlign, applyStageAlign, (error) => {
+    console.error("Failed to track the island stage alignment", error);
+  });
 }

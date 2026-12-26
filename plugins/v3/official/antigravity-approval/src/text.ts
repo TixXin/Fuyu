@@ -18,6 +18,7 @@ export interface Copy {
   followCliRulesHint: string;
   statusOn: string;
   statusOff: string;
+  settingsLost: string;
   saveFailed: (reason: string) => string;
   problems: Record<ProblemCode, string>;
   limitsTitle: string;
@@ -30,12 +31,12 @@ export interface Copy {
 export const TEXT: Record<"zh-CN" | "en", Copy> = {
   "zh-CN": {
     title: "Antigravity 岛上审批（实验）",
-    hint: "钩子看不到 Antigravity 有没有开 TURBO，所以按你的用法选一档。浮屿没开、超时或出错时一律交给 Antigravity 自己处理，不会卡住会话。",
+    hint: "钩子看不到 Antigravity 有没有开 TURBO，所以按你的用法选一档。浮屿没开或审批关着时，一律交给 Antigravity 自己处理。",
     modeTitle: "审批方式",
     modes: {
       turbo: { label: "不拦命令（开了 TURBO 选这个）", hint: "命令照 Antigravity 自己的设置跑，岛上不弹审批。Antigravity 向你提问时，浮屿主程序会在岛上显示「等你」（设置 → AI Agent 装好钩子即可）。" },
       triage: { label: "AI 分诊：规则之外的命令让模型先看一眼", hint: "放行的命令照样不打扰；rm -rf、git push --force、改 ~/.ssh 这类高危命令直接弹到岛上。其余的交给「设置 › AI 服务」里的模型：它判为低风险就交给 Antigravity，觉得要看或拿不准才弹到岛上。模型没配、15 秒内没答或出错，一律交给 Antigravity，不卡会话。模型只能让命令「不打扰」，不能替你允许。" },
-      strict: { label: "严格：在岛上审批会改东西的命令", hint: "下面放行的命令之外，Antigravity 每跑一条命令都先在岛上弹审批卡片，允许、拒绝或交回 Antigravity。" },
+      strict: { label: "严格：在岛上审批会改东西的命令", hint: "下面放行的命令之外，Antigravity 每跑一条命令都先在岛上弹审批卡片，允许、拒绝或交回 Antigravity。同时要审批的命令很多时排队一条条问；2 分钟左右没人处理就拒绝，并告诉 Antigravity 原因。" },
     },
     skipReadOnly: "只读命令不打扰",
     skipReadOnlyHint: "ls、cat、rg、git status / diff / log、gh … list / view、npm ls、docker ps 这类不改东西的命令直接交给 Antigravity。",
@@ -50,6 +51,7 @@ export const TEXT: Record<"zh-CN" | "en", Copy> = {
     allowCloudAiHint: "「设置 › AI 服务」里选的是云端模型。打开后，规则之外的每条命令（含路径和参数）都会发给那家服务；不打开时这些命令一律交给 Antigravity。",
     statusOn: "已在 Antigravity 里装好钩子，正在等命令。",
     statusOff: "不拦命令：Antigravity 里没有这个钩子。",
+    settingsLost: "审批设置坏了，先按最严的来，请重新选一次。",
     saveFailed: (reason: string) => `没保存成功：${reason}`,
     problems: {
       "no-antigravity": "这台电脑上没找到 Antigravity（~/.gemini 不存在）。",
@@ -65,16 +67,16 @@ export const TEXT: Record<"zh-CN" | "en", Copy> = {
     ],
     recentTitle: "最近的命令",
     recentEmpty: "还没有经过这里的命令。",
-    verdicts: { allow: "已允许", deny: "已拒绝", ask: "交回", skipped: "没打扰", low: "AI：低风险", "no-ai": "AI 没答，未拦" },
+    verdicts: { allow: "已允许", deny: "已拒绝", ask: "交回", skipped: "没打扰", low: "AI：低风险", "no-ai": "AI 没答，未拦", unanswered: "没人处理，已拒绝" },
   },
   en: {
     title: "Antigravity island approval (experimental)",
-    hint: "Hooks can't see whether Antigravity's TURBO mode is on, so pick the mode that fits how you work. If Fuyu is off, times out or fails, Antigravity decides on its own, so sessions never get stuck.",
+    hint: "Hooks can't see whether Antigravity's TURBO mode is on, so pick the mode that fits how you work. If Fuyu or its approvals are off, Antigravity decides on its own.",
     modeTitle: "Approval mode",
     modes: {
       turbo: { label: "Don't stop commands (pick this with TURBO)", hint: "Commands run under Antigravity's own settings with no approval card. When Antigravity asks you a question, Fuyu itself shows it as waiting on the island (install the hooks in Settings → AI Agent)." },
       triage: { label: "AI triage: a model looks at commands the rules can't settle", hint: "Commands let through below still pass quietly, and high-risk ones such as rm -rf, git push --force or changes to ~/.ssh always show a card. The rest go to the model in Settings › AI services: if it calls a command low risk, Antigravity decides; if it wants a look or isn't sure, the card shows. With no model set up, no answer within 15 seconds or an error, Antigravity decides, so sessions never get stuck. The model can only let a command pass quietly, never allow it for you." },
-      strict: { label: "Strict: approve commands that change things", hint: "Apart from the commands let through below, every command Antigravity runs first shows an approval card: allow, deny or hand it back to Antigravity." },
+      strict: { label: "Strict: approve commands that change things", hint: "Apart from the commands let through below, every command Antigravity runs first shows an approval card: allow, deny or hand it back to Antigravity. When many commands need approval at once, they wait in line and are asked one by one; if nobody answers within about 2 minutes, the command is denied and Antigravity is told why." },
     },
     skipReadOnly: "Let read-only commands through",
     skipReadOnlyHint: "Commands that change nothing, like ls, cat, rg, git status / diff / log, gh … list / view, npm ls and docker ps, go straight to Antigravity.",
@@ -89,6 +91,7 @@ export const TEXT: Record<"zh-CN" | "en", Copy> = {
     allowCloudAiHint: "Settings › AI services points at a cloud model. With this on, every command the rules can't settle, paths and arguments included, goes to that service; with it off, those commands go to Antigravity.",
     statusOn: "The hook is in Antigravity and waiting for commands.",
     statusOff: "Not stopping commands: Antigravity has no hook from this plugin.",
+    settingsLost: "The approval settings are damaged, so the strictest mode is on for now. Please pick a mode again.",
     saveFailed: (reason: string) => `Couldn't save settings: ${reason}`,
     problems: {
       "no-antigravity": "Antigravity isn't on this computer (~/.gemini is missing).",
@@ -104,6 +107,6 @@ export const TEXT: Record<"zh-CN" | "en", Copy> = {
     ],
     recentTitle: "Recent commands",
     recentEmpty: "No commands have come through yet.",
-    verdicts: { allow: "Allowed", deny: "Denied", ask: "Handed back", skipped: "Let through", low: "AI: low risk", "no-ai": "No AI answer" },
+    verdicts: { allow: "Allowed", deny: "Denied", ask: "Handed back", skipped: "Let through", low: "AI: low risk", "no-ai": "No AI answer", unanswered: "No answer, denied" },
   },
 };

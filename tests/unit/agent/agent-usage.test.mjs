@@ -47,8 +47,8 @@ test("an old snapshot gets one stale line in days with the reason, not two times
   const usage = { updatedAt: 0, fiveHour: window("", 29), sevenDay: null, models: [], plan: null, source: "hud" };
   const now = 2758 * 60_000;
   assert.deepEqual(usageSourceLines(usage, now, zhCN), [
-    { text: "可能已过时：1 天前更新 · 来自 claude-hud" },
-    { text: zhCN.staleReason.hud, muted: true },
+    { text: "可能已过时：1 天前更新 · 来自 claude-hud", wrap: true },
+    { text: zhCN.staleReason.hud, muted: true, wrap: true },
   ]);
   assert.equal(usageSourceLines(usage, now, en)[0].text, "May be stale: updated 1 day ago · via claude-hud");
   assert.deepEqual(usageSourceLines({ ...usage, source: "api" }, 20 * 60_000, zhCN).map((line) => line.text), ["可能已过时：20 分钟前更新 · 来自 Anthropic"]);

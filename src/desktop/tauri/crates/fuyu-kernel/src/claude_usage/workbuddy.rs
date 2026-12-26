@@ -10,16 +10,18 @@ use std::{
 use chrono::{Local, TimeZone};
 use serde_json::Value;
 
-use super::{HoverUsage, UsageError, UsageErrorKind, WorkbuddyCredits};
+use super::{workbuddy_balance, HoverUsage, UsageError, UsageErrorKind, WorkbuddyBalance, WorkbuddyCredits};
 
 const CACHE_MS: i64 = 30_000;
 const REFRESH_GAP_MS: i64 = 2_000;
 const MAX_SESSION_FILES: usize = 256;
 const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 const EDITIONS: [(&str, &str); 2] = [(".workbuddy", "cn"), (".workbuddy-ai", "ai")];
+const READABLE_FOLDER: &str = ".workbuddy";
+const READABLE_EDITION: &str = "cn";
 const SEVEN_DAYS_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
-fn now_ms() -> i64 {
+pub(super) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
@@ -48,6 +50,7 @@ fn empty(err: Option<UsageError>) -> HoverUsage {
         wallets: Vec::new(),
         plan: None,
         editions: Vec::new(),
+        balance: None,
         error: err,
     }
 }
@@ -72,7 +75,7 @@ pub(super) fn cached_at(now: i64) -> Option<HoverUsage> {
 }
 
 pub(super) fn cached() -> Option<HoverUsage> {
-    cached_at(now_ms())
+    cached_at(now_ms()).map(with_balance)
 }
 
 #[cfg(test)]
@@ -85,7 +88,30 @@ pub(super) fn set_cache_entry_for_test(asked_at: i64, usage: Option<HoverUsage>)
     *cache().lock().unwrap_or_else(PoisonError::into_inner) = usage.map(|item| (asked_at, item));
 }
 
+fn with_balance(usage: HoverUsage) -> HoverUsage {
+    let balance = usage.editions.contains(&READABLE_EDITION).then(workbuddy_balance::cached).flatten();
+    HoverUsage { balance, ..usage }
+}
+
+fn balance_root(roots: Vec<PathBuf>) -> Option<PathBuf> {
+    roots
+        .into_iter()
+        .find(|root| root.file_name().is_some_and(|name| name == READABLE_FOLDER) && !collect_session_files(std::slice::from_ref(root)).is_empty())
+}
+
+pub(super) async fn read_balance(refresh: bool) -> Option<WorkbuddyBalance> {
+    if !workbuddy_balance::switched_on() {
+        return workbuddy_balance::cached();
+    }
+    let root = tokio::task::spawn_blocking(|| super::home_dir().and_then(|home| balance_root(roots(&home)))).await.ok()??;
+    workbuddy_balance::ask(&root, refresh).await
+}
+
 pub(super) async fn read(refresh: bool) -> HoverUsage {
+    with_balance(read_sessions(refresh).await)
+}
+
+async fn read_sessions(refresh: bool) -> HoverUsage {
     let now = now_ms();
     if let Some((asked_at, cached)) = cache().lock().unwrap_or_else(PoisonError::into_inner).clone() {
         let ttl = if refresh { REFRESH_GAP_MS } else { CACHE_MS };
@@ -195,6 +221,7 @@ pub(super) fn scan_in_roots(roots: &[PathBuf], now: i64, day_start_ms: i64) -> H
             wallets: Vec::new(),
             plan: None,
             editions: editions(&files),
+            balance: None,
             error: None,
         },
         None => empty(Some(error(
@@ -297,6 +324,22 @@ impl CreditAccumulator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_used_chinese_edition_has_a_balance_to_ask_for() {
+        let dir = std::env::temp_dir().join(format!("fuyu-wb-root-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let roots = || vec![dir.join("custom"), dir.join(".workbuddy"), dir.join(".workbuddy-ai")];
+        fs::create_dir_all(dir.join(".workbuddy").join("wbipc")).unwrap();
+        assert_eq!(balance_root(roots()), None);
+        for (folder, expected) in [("custom", None), (".workbuddy-ai", None), (".workbuddy", Some(dir.join(".workbuddy")))] {
+            let project = dir.join(folder).join("projects").join("p");
+            fs::create_dir_all(&project).unwrap();
+            fs::write(project.join("s.jsonl"), "{}").unwrap();
+            assert_eq!(balance_root(roots()), expected);
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn sums_workbuddy_credits_across_editions_and_deduplicates_records() {

@@ -1,5 +1,6 @@
-import type { SideHeightMode } from "../../lib/settings/types";
+import type { IslandSettings, SideHeightMode } from "../../lib/settings/types";
 import { ISLAND_SIDE_COVER_HEIGHT, ISLAND_SIDE_ROW_HEIGHT } from "../../features/plugin-kernel/islandContributions.ts";
+import { panelSizeForSettings } from "./pageSize.ts";
 
 export const SIDE_COLUMN_WIDTH = 44;
 export const SIDE_ROW_HEIGHT = ISLAND_SIDE_ROW_HEIGHT;
@@ -78,6 +79,18 @@ export function sideColumnTarget({ mode, custom, maxPanelHeight, expandedScale, 
   if (mode === "content" || !(collapsedScale > 0)) return null;
   const shown = mode === "panel" ? maxPanelHeight * expandedScale : custom;
   return Math.max(SIDE_COLUMN_MIN_HEIGHT, Math.round(shown / collapsedScale));
+}
+
+type SideSettings = Parameters<typeof panelSizeForSettings>[0] & Pick<IslandSettings, "sideHeightMode" | "sideHeight" | "expandedScale" | "collapsedScale">;
+
+export function sideColumnFor(settings: SideSettings): number | null {
+  return sideColumnTarget({
+    mode: settings.sideHeightMode,
+    custom: settings.sideHeight,
+    maxPanelHeight: panelSizeForSettings(settings).height,
+    expandedScale: settings.expandedScale,
+    collapsedScale: settings.collapsedScale,
+  });
 }
 
 export function sideBubbleTop(columnHeight: number, rowCenter: number | null, radius: number, bubbleHeight = SIDE_BUBBLE_HEIGHT) {

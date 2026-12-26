@@ -6,7 +6,7 @@ export type ParamValues = Record<string, ParamValue>;
 
 export type ParamSpec = { id: string; label: string; type: "text" | "number" | "select" | "boolean"; options: string[]; value: ParamValue };
 
-type PromptBase = { actionId: string; title: string; surface: ActionSurfaceName; input?: string; params?: ParamValues };
+type PromptBase = { actionId: string; title: string; surface: ActionSurfaceName; input?: string; inputLost?: true; params?: ParamValues };
 
 export type ActionPrompt =
   | (PromptBase & { kind: "params"; fields: ParamSpec[] })
@@ -66,6 +66,7 @@ export function paramSpec(raw: unknown, lang: Lang): ParamSpec | null {
 export function promptOf(result: ActionRunResult, context: { title: string; surface: ActionSurfaceName; params?: ParamValues }, lang: Lang): ActionPrompt | null {
   const base: PromptBase = { actionId: result.actionId, title: context.title, surface: context.surface };
   if (typeof result.input === "string") base.input = result.input;
+  else if (result.input !== undefined && result.input !== null) base.inputLost = true;
   if (context.params) base.params = context.params;
   if (result.state === "needs-params") {
     const fields = (result.params ?? []).map((raw) => paramSpec(raw, lang)).filter((field): field is ParamSpec => field !== null);

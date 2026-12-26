@@ -10,9 +10,11 @@ import { createTestHost } from "@fuyu/plugin-base/testing";
 import { build, installPackage, pack } from "@fuyu/plugin-cli";
 import { aiV1, approvalsV1 } from "@fuyu/plugin-services";
 import { installed, layoutOf } from "../../../plugins/v3/official/antigravity-approval/src/install.ts";
-import { commitConfigPatch, DEFAULT_CONFIG, METHODS } from "../../../plugins/v3/official/antigravity-approval/src/model.ts";
+import { commitConfigPatch, DEFAULT_CONFIG, mergePrefixes, METHODS, STRICTEST_CONFIG } from "../../../plugins/v3/official/antigravity-approval/src/model.ts";
 import { TEXT } from "../../../plugins/v3/official/antigravity-approval/src/text.ts";
+import { apply } from "../../../plugins/v3/official/antigravity-approval/src/host.ts";
 import { TRIAGE_TIMEOUT_MS } from "../../../plugins/v3/official/antigravity-approval/src/triage.ts";
+import { runOfficialHost } from "./officialHostHarness.mjs";
 
 const PLUGIN_DIR = fileURLToPath(new URL("../../../plugins/v3/official/antigravity-approval", import.meta.url));
 const PLUGIN_ID = "@fuyu/antigravity-approval";
@@ -67,6 +69,25 @@ async function waitRunning(host) {
   }
   assert.equal(host.status().find((entry) => entry.id === PLUGIN_ID)?.state, "running");
 }
+
+test("damaged settings without a backup turn the strictest mode on and say so until a mode is picked", async (t) => {
+  await withFakeHome("lost", async () => {
+    for (const lost of [true, false]) {
+      const dataDir = mkdtempSync(join(scratch, "lost-"));
+      if (lost) writeFileSync(join(dataDir, "config.json"), "{ half");
+      const disposers = [];
+      const host = runOfficialHost(t, apply, { dataDir, services: { "approvals/v1": {}, "ai/v1": { status: async () => ({ ready: false, local: false }) } }, extras: { effect: (run) => disposers.push(run()) } });
+      try {
+        const opened = await host.call(METHODS.state);
+        assert.deepEqual([opened.settingsLost, opened.config.mode, opened.config.skipReadOnly, opened.config.followCliRules], lost ? [true, "strict", true, false] : [false, "turbo", true, true]);
+        const picked = await host.call(METHODS.setConfig, { mode: "turbo" });
+        assert.deepEqual([picked.settingsLost, picked.config.mode], [false, "turbo"]);
+      } finally {
+        for (const dispose of disposers) await dispose();
+      }
+    }
+  });
+});
 
 test("fresh market install without dataDir saves settings atomically, opens the local port, and restores mode across host restart", async () => {
   const packed = await pack(PLUGIN_DIR, {
@@ -178,7 +199,14 @@ test("save failure throws back to caller without mutating active config, rolls b
   });
 });
 
-test("missing or corrupted config files always fall back to the most conservative defaults", async () => {
+test("lines typed against an old list are joined with the list that came back", () => {
+  assert.deepEqual(mergePrefixes([], ["pnpm test"], ["ls", "git status"]), ["ls", "git status", "pnpm test"]);
+  assert.deepEqual(mergePrefixes(["ls", "rm"], ["ls", "pnpm test"], ["ls", "rm", "git status"]), ["ls", "git status", "pnpm test"]);
+  assert.deepEqual(mergePrefixes(["ls"], ["ls", "du"], ["ls"]), ["ls", "du"]);
+  assert.deepEqual(mergePrefixes(["ls"], [], ["ls"]), []);
+});
+
+test("corrupted config files without a backup fall back to the strictest mode", async () => {
   const built = await build(PLUGIN_DIR, {
     official: true,
     allowExperimental: false,
@@ -189,6 +217,7 @@ test("missing or corrupted config files always fall back to the most conservativ
     ["empty", ""],
     ["null-json", "null"],
     ["array-json", '["strict"]'],
+    ["unknown-mode", JSON.stringify({ mode: "unknown" })],
     ["bad-fields", JSON.stringify({ mode: "unknown", skipReadOnly: "no", followCliRules: 1, allowPrefixes: "rm -rf", allowCloudAi: "true" })],
   ];
   for (const [label, content] of cases) {
@@ -199,12 +228,13 @@ test("missing or corrupted config files always fall back to the most conservativ
       });
       try {
         const state = await host.call(METHODS.state, undefined, { window: "settings" });
-        assert.deepEqual(state.config, DEFAULT_CONFIG, label);
-        assert.equal(state.installed, false, label);
-        assert.equal(installed(layout), false, label);
+        assert.deepEqual(state.config, STRICTEST_CONFIG, label);
+        assert.equal(state.settingsLost, true, label);
+        assert.equal(state.installed, true, label);
       } finally {
         await host.stop();
       }
+      assert.equal(installed(layout), false, label);
     });
   }
 });
@@ -300,5 +330,30 @@ test("approval decisions, triage timeout, service errors and disconnects keep th
     writeFileSync(join(deadDir, "relay.mjs"), savedRelay, "utf8");
     writeFileSync(join(deadDir, "relay.json"), savedTarget, "utf8");
     assert.deepEqual(await runRelay(join(deadDir, "relay.mjs"), toolPayload("npm install")), { code: 0, out: "" });
+  });
+});
+
+test("the real hook script gets a signed answer when the plugin host stops while a command waits", async () => {
+  const built = await build(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "built-stop") });
+  await withFakeHome("stop", async (_home, layout) => {
+    let shown = 0;
+    const host = await createTestHost({
+      plugin: built.outDir,
+      services: [
+        [approvalsV1, { submit: () => { shown += 1; return new Promise(() => {}); } }],
+        [aiV1, { status: async () => ({ ready: false, local: false }) }],
+      ],
+    });
+    await host.call(METHODS.setConfig, { mode: "strict" }, { window: "settings" });
+    const waiting = runRelay(layout.relay, toolPayload("npm install"));
+    const deadline = Date.now() + 5000;
+    while (shown === 0 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(shown, 1);
+    await host.stop();
+    const { code, out } = await waiting;
+    assert.equal(code, 0);
+    assert.equal(JSON.parse(out).decision, "deny");
+    assert.match(JSON.parse(out).reason, /stopped or restarted/);
+    assert.equal(installed(layout), false);
   });
 });

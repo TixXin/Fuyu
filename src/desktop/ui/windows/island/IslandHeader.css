@@ -308,7 +308,8 @@
     box-shadow var(--motion-medium) var(--motion-ease);
 }
 
-.dot-button:has(.panel-text-icon) {
+.dot-button:has(.panel-text-icon),
+.island__header .icon-button:has(.panel-text-icon) {
   width: auto;
   min-width: 34px;
   padding: 0 12px;

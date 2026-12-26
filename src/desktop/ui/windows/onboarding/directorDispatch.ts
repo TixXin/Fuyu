@@ -2,10 +2,12 @@ import { getOnboardingAgentNotice } from "../../features/plugin-kernel/onboardin
 import type { Translations } from "../../i18n";
 import { dockIslandTo, type IslandDockEdge } from "../../lib/settings/api.ts";
 import { loadIslandPages, saveIslandPages, type IslandPagesLayout } from "../../lib/settings/islandPages.ts";
-import { applySideDockSplitPreset, loadSideDocks, saveSideDocks, type SideDocksSettings } from "../../lib/settings/sideDocks.ts";
+import { loadSideDocks, saveSideDocks, type SideDocksSettings } from "../../lib/settings/sideDocks.ts";
+import { loadSettings } from "../../lib/settings/storage.ts";
 import type { IslandForm } from "../../lib/settings/types";
 import { requestIslandPositionReset } from "../settings/storage.ts";
 import { previewSideDock } from "../side-dock/api.ts";
+import { forgetDemoOriginal, keepDemoOriginal, splitForDemo } from "./demoOriginal.ts";
 import { anchorRestoreTarget, type DirectorSceneDef, type SavedIslandAnchor } from "./directorScenes.ts";
 import { sendIslandDirectorCommand } from "./storage.ts";
 
@@ -50,20 +52,21 @@ export function closeSideDockPreviews(state: DirectorDispatchState) {
   void previewSideDock("right", false).catch(() => undefined);
 }
 
+function awayFromTop(state: DirectorDispatchState, env: DirectorDispatchEnv): boolean {
+  return state.virtualDocked || (env.edge !== null && env.edge !== "top") || env.taskbarDocked;
+}
+
 export function ensureIslandAtTop(
   state: DirectorDispatchState,
   env: DirectorDispatchEnv,
   targetForm?: IslandForm,
 ): boolean {
-  const isDocked =
-    state.virtualDocked ||
-    (env.edge !== null && env.edge !== "top") ||
-    env.taskbarDocked;
+  const isDocked = awayFromTop(state, env);
   if (targetForm && env.islandForm !== targetForm) {
     env.onSetIslandForm(targetForm);
   }
   if (isDocked) {
-    requestIslandPositionReset();
+    requestIslandPositionReset(loadSettings().marginY);
     state.virtualDocked = false;
   }
   return isDocked;
@@ -78,6 +81,7 @@ export function restoreSavedAnchor(
   state.prepTimer = 0;
   state.expectedExpanded = null;
   closeSideDockPreviews(state);
+  forgetDemoOriginal();
   let hadSaved = false;
   const sideSnapshot = state.savedSideDocks;
   if (sideSnapshot) {
@@ -108,7 +112,6 @@ export function restoreSavedAnchor(
 
 function ensureSideDockSplitActive(state: DirectorDispatchState, onCaptured: () => void): boolean {
   const currentSideDocks = loadSideDocks();
-  const alreadyBoth = currentSideDocks.left.enabled && currentSideDocks.right.enabled;
   if (!state.savedSideDocks) {
     state.savedSideDocks = {
       sideDocks: currentSideDocks,
@@ -116,8 +119,8 @@ function ensureSideDockSplitActive(state: DirectorDispatchState, onCaptured: () 
     };
     onCaptured();
   }
-  if (alreadyBoth) return false;
-  const applied = applySideDockSplitPreset(currentSideDocks, loadIslandPages());
+  const applied = splitForDemo(currentSideDocks, loadIslandPages());
+  if (!applied) return false;
   saveIslandPages(applied.layout);
   saveSideDocks(applied.settings);
   return true;
@@ -133,7 +136,8 @@ export function runDirectorScene(
   window.clearTimeout(state.prepTimer);
   state.prepTimer = 0;
   const env = getEnv();
-  if (scene.mutatesAnchor && !state.savedAnchor) {
+  keepDemoOriginal(state, scene.action.kind === "form" ? scene.action.form : undefined);
+  if ((scene.mutatesAnchor || awayFromTop(state, env)) && !state.savedAnchor) {
     state.savedAnchor = {
       islandForm: env.islandForm,
       edge: env.edge ?? "top",

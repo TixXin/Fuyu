@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describeRestore } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
-import { latestDueBefore, nextOccurrences, offByAfterSave, validateScheduleInput } from "../schedule.ts";
+import { nextOccurrences, validateScheduleInput } from "../schedule.ts";
+import { closeMissed, dueRuns, mayReopen, reopenEarly, stateAfterSave } from "./scheduleDue.mjs";
 import { SCHEDULES_FILE, createScheduleStore, schedulesUnreadable } from "./scheduleStore.mjs";
 import { actionError, pruneStaleTempFiles, tempPatternFor } from "./store.mjs";
 
@@ -121,7 +122,7 @@ export function createActionScheduler({
       const next = nextOccurrences(schedule.trigger, current, 1)[0];
       if (next !== undefined && (earliest === null || next < earliest)) earliest = next;
     }
-    if (earliest === null && !unsaved) return;
+    if (earliest === null && !unsaved && !mayReopen(schedules.values(), current)) return;
     const delay = earliest === null ? HEARTBEAT_MS : Math.min(Math.max(1, earliest - current), HEARTBEAT_MS);
     timer = setTimer(() => {
       timer = null;
@@ -143,7 +144,8 @@ export function createActionScheduler({
       const result = await launch(schedule.actionId, { surface: "schedule", input: schedule.input ?? "", notifyOnFailure: schedule.notifyOnFailure });
       const state = result.state === "done" || result.state === "canceled" || result.state === "failed" ? result.state : "blocked";
       const error = state === "failed" ? result.error?.message ?? "action failed" : state === "blocked" ? blockedMessage(result) : null;
-      recordRun({ at: runAt, scheduledAt, state, error, catchUp });
+      const code = state === "failed" ? result.error?.code : undefined;
+      recordRun({ at: runAt, scheduledAt, state, error, ...(code ? { code } : {}), catchUp });
       await persist().catch((cause) => log(`could not save schedules: ${cause?.message ?? cause}`));
       onChanged([schedule.actionId]);
       arm();
@@ -185,11 +187,11 @@ export function createActionScheduler({
     return resumed;
   };
 
-  const baselineOf = (schedule, fallbackTick) => {
-    const lastScheduled = schedule.lastRun?.scheduledAt ?? 0;
-    const lastAt = schedule.lastRun?.at ?? 0;
-    const tickBase = fallbackTick ?? 0;
-    return Math.max(lastScheduled, lastAt, schedule.updatedAt, tickBase);
+  const plan = (since, current, onTime = (due) => current - due <= GRACE_MS) => {
+    const reopened = reopenEarly(schedules.values(), current);
+    const runs = dueRuns(schedules.values(), { since, current, runnable: isActionRunnable, onTime });
+    const closed = closeMissed(schedules.values(), { current, runs, running, known: (id) => records.has(id) });
+    return { runs, changed: [...new Set([...reopened, ...closed])] };
   };
 
   const tick = async () => {
@@ -197,20 +199,12 @@ export function createActionScheduler({
     const current = now();
     const prevTick = lastTickAt;
     lastTickAt = current;
-    const toRun = [];
-    for (const schedule of schedules.values()) {
-      if (!schedule.enabled || !isActionRunnable(schedule.actionId)) continue;
-      const due = latestDueBefore(schedule.trigger, baselineOf(schedule, prevTick), current);
-      if (due === null) continue;
-      const late = current - due > GRACE_MS;
-      if (!late || schedule.catchUpMissed) {
-        toRun.push({ schedule, scheduledAt: due, catchUp: late });
-      }
-    }
+    const { runs, changed } = plan(prevTick, current);
     await persist().catch(() => undefined);
-    for (const item of toRun) {
+    for (const item of runs) {
       void execute(item.schedule, { scheduledAt: item.scheduledAt, catchUp: item.catchUp });
     }
+    if (changed.length > 0) onChanged(changed);
     arm();
   };
 
@@ -239,17 +233,9 @@ export function createActionScheduler({
     const current = now();
     const prevTick = saved.lastTickAt;
     lastTickAt = current;
-    const catchUps = [];
-    for (const schedule of schedules.values()) {
-      if (!schedule.enabled || !isActionRunnable(schedule.actionId)) continue;
-      const baseline = Math.max(schedule.lastRun?.scheduledAt ?? 0, schedule.lastRun?.at ?? 0, schedule.updatedAt, prevTick ?? 0);
-      const due = latestDueBefore(schedule.trigger, baseline, current);
-      if (due === null) continue;
-      const onTime = wasUnread !== null && due >= heldSince && current - due <= GRACE_MS;
-      if (onTime || schedule.catchUpMissed) catchUps.push({ schedule, scheduledAt: due, catchUp: !onTime });
-    }
+    const { runs } = plan(prevTick, current, (due) => wasUnread !== null && due >= heldSince && current - due <= GRACE_MS);
     await persist().catch(() => undefined);
-    for (const item of catchUps) {
+    for (const item of runs) {
       void execute(item.schedule, { scheduledAt: item.scheduledAt, catchUp: item.catchUp });
     }
     arm();
@@ -311,12 +297,10 @@ export function createActionScheduler({
         value.trigger.kind === "interval" && value.trigger.anchorAt === undefined
           ? { ...value.trigger, anchorAt: current }
           : value.trigger;
-      const offBy = offByAfterSave(existing, value.enabled);
       const item = {
         id,
         actionId: value.actionId,
-        enabled: value.enabled,
-        ...(offBy ? { offBy } : {}),
+        ...stateAfterSave(existing, value.enabled, trigger, current),
         trigger,
         catchUpMissed: value.catchUpMissed,
         notifyOnFailure: value.notifyOnFailure,
@@ -368,7 +352,9 @@ export function createActionScheduler({
   };
 
   const resync = () => {
-    if (skipPaused()) void persist().catch(() => undefined);
+    const resumed = skipPaused();
+    const changed = opened && !unread ? plan(lastTickAt, now()).changed : [];
+    if (resumed || changed.length > 0) void persist().catch(() => undefined);
     arm();
   };
 

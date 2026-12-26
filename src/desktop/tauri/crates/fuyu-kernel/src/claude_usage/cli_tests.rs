@@ -7,7 +7,7 @@ use std::{
 use super::{answer, bundled, request};
 use crate::claude_usage::{
     cached,
-    fallback::{auto_wait, begin, lock, manual_wait, pick, query, Fallback, Login},
+    fallback::{auto_wait, begin, idle, lock, manual_wait, pick, query, Fallback, Login},
     source::{FetchError, Limits},
     UsageError, UsageErrorKind, UsageWindow,
 };
@@ -109,12 +109,14 @@ fn asking_again_while_a_check_runs_waits_for_its_answer() {
     let second = runtime.spawn(query(shared, Login::default(), manual_wait, |_| async { panic!("asked twice") }));
     std::thread::sleep(Duration::from_millis(50));
     assert!(!second.is_finished());
+    assert!(!idle(&lock(shared), Instant::now() + Duration::from_secs(86_400), &Login::default()));
     answer.send(Ok(Limits { five_hour: Some(UsageWindow { percent: 7.0, resets_at: None }), ..Limits::default() })).unwrap();
     assert_eq!(runtime.block_on(second).unwrap(), Duration::ZERO);
     assert!(lock(shared).usage.as_ref().is_some_and(|usage| usage.five_hour.is_some()));
     runtime.block_on(first).unwrap();
     assert!(!running());
-
+    assert!(!idle(&lock(shared), Instant::now(), &Login::default()));
+    assert!(idle(&lock(shared), Instant::now() + Duration::from_secs(15 * 60), &Login::default()));
 }
 
 #[test]

@@ -102,7 +102,11 @@ fn strip_toml_inline_comment(line: &str) -> &str {
     line
 }
 
-pub fn parse_chatgpt_base_url(config_toml: &str) -> Option<String> {
+fn is_local_http(url: &reqwest::Url) -> bool {
+    url.scheme() == "http" && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
+}
+
+fn chatgpt_base_url(config_toml: &str) -> Option<&str> {
     for raw_line in config_toml.lines() {
         let trimmed = raw_line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -121,23 +125,21 @@ pub fn parse_chatgpt_base_url(config_toml: &str) -> Option<String> {
             .and_then(|rest| rest.strip_suffix('"'))
             .or_else(|| value.strip_prefix('\'').and_then(|rest| rest.strip_suffix('\'')))
             .unwrap_or(value)
-            .trim()
-            .trim_end_matches('/');
-        if reqwest::Url::parse(unquoted)
-            .ok()
-            .is_some_and(|url| matches!(url.scheme(), "https" | "http") && url.host_str().is_some())
-        {
-            return Some(unquoted.to_string());
+            .trim();
+        if !unquoted.is_empty() {
+            return Some(unquoted);
         }
     }
     None
 }
 
-fn resolve_base_url(codex_home: &Path) -> String {
-    read_bounded(&codex_home.join("config.toml"))
-        .as_deref()
-        .and_then(parse_chatgpt_base_url)
-        .unwrap_or_else(|| DEFAULT_BASE_URL.to_string())
+fn resolve_base_url(config_toml: Option<&str>) -> Option<String> {
+    let Some(address) = config_toml.and_then(chatgpt_base_url) else {
+        return Some(DEFAULT_BASE_URL.to_string());
+    };
+    let address = address.trim_end_matches('/');
+    let url = reqwest::Url::parse(address).ok()?;
+    ((url.scheme() == "https" && url.host_str().is_some()) || is_local_http(&url)).then(|| address.to_string())
 }
 
 fn parse_time_field(value: &Value) -> Option<i64> {
@@ -312,11 +314,15 @@ pub fn merge_codex_usage(local: Option<AgentUsage>, oauth: Option<AgentUsage>) -
     }
 }
 
-fn build_client() -> Option<reqwest::Client> {
+fn build_client(
+    base: &str,
+    apply_proxy: impl FnOnce(reqwest::ClientBuilder) -> Option<reqwest::ClientBuilder>,
+) -> Option<reqwest::Client> {
     let builder = reqwest::Client::builder()
         .timeout(REQUEST_TIMEOUT)
         .redirect(reqwest::redirect::Policy::none());
-    let builder = super::env::apply_codex_proxy(builder)?;
+    let direct = reqwest::Url::parse(base).is_ok_and(|url| is_local_http(&url));
+    let builder = if direct { builder.no_proxy() } else { apply_proxy(builder)? };
     builder.build().ok()
 }
 
@@ -354,14 +360,14 @@ pub async fn read(home_dir: &Path, force: bool) -> Option<AgentUsage> {
     let loaded = tokio::task::spawn_blocking(move || {
         let codex_dir = codex_usage::codex_home(&home);
         let auth = read_bounded(&codex_dir.join("auth.json")).as_deref().and_then(parse_auth_json)?;
-        let base = resolve_base_url(&codex_dir);
+        let base = resolve_base_url(read_bounded(&codex_dir.join("config.toml")).as_deref())?;
         Some((auth, base))
     })
     .await
     .ok()
     .flatten();
     let (auth, base) = loaded?;
-    let client = build_client()?;
+    let client = build_client(&base, super::env::apply_codex_proxy)?;
     let now = now_ms();
     let usage_body = get_wham(&client, &format!("{base}/wham/usage"), &auth).await;
     let Some(mut usage) = usage_body.as_deref().and_then(|body| parse_wham_usage(body, now)) else {

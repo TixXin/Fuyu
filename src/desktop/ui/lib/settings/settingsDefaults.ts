@@ -103,6 +103,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   autoTuckRetractDelayMs: DEFAULT_AUTO_TUCK_RETRACT_DELAY_MS,
   revealOnMessage: true,
   messageNotice: "banner",
+  messageBarContent: "auto",
   messagePanelSeconds: 8,
   expandTrigger: "hover",
   previewAutoExpandMs: 0,

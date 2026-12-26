@@ -1,10 +1,26 @@
 # 更新记录 · Changelog
 
+## 1.10.5
+
+- 修复：搜索城市时有一家搜索服务连不上，另一家查到了结果也用不上，最后只说「天气插件没有回应」。现在一家查到就很快列出来，不再一直等另一家。
+- 修复：定位时第一个服务连不上就一直等。现在很快换到备用服务，还是不行就写明是没连上、被拦下还是服务出错。
+- 搜索和定位最多等 7 秒左右；有一家没连上、另一家没查到时，也会写明，不再只说没找到。
+- 网络慢、刷新或换数据源超过 10 秒时，继续显示正在获取，不再说「天气插件没有回应」。
+
+- Fixed: when one city search service couldn't be reached, the results from the other one were lost and settings only said the plugin didn't answer. Cities now show up soon after either service finds them.
+- Fixed: Locate kept waiting when the first lookup service couldn't be reached. It now moves on to the backup quickly, and says whether the services couldn't be reached, were blocked or had a problem.
+- Search and Locate wait about 7 seconds at most. If one search service can't be reached and the other finds nothing, the message says so instead of just "no matching cities".
+- When a refresh or a source change takes longer than 10 seconds, the page keeps showing that it is loading instead of saying the plugin didn't answer.
+
 ## 1.10.4
 
 - 修复：文件一时读不出或损坏时，你添加的城市会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+- 「载入示例城市」不会再盖掉刚读回来的内容。
+- 城市或设置没存上时，写明没有保存和原因，画面也回到原来的，不再说「天气插件没有回应」。
 
 - Fixed: the cities you added could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+- “Load sample” no longer replaces what was just read back.
+- When a city or setting can't be saved, the page says so and why, and shows what is really saved, instead of saying the plugin didn't answer.
 
 ## 1.10.3
 

@@ -5,6 +5,9 @@ import { AgentProviderIcon } from "./AgentProviderIcon";
 import type { AgentUsageItem, AgentUsageShow, AgentUsageSource, AgentUsageStyle } from "./agentSettings";
 import type { AgentUsage } from "./api";
 import { formatUsd } from "./quotaAlerts";
+import { groupPeaks, usageRows } from "../../lib/agent-usage/groups";
+import { balanceLines, balanceView } from "../../lib/agent-usage/balance";
+import { BalanceSettingsLink } from "./credits/BalanceSettingsLink";
 import { CreditsLink } from "./credits/CreditsLink";
 import { creditEditions, formatCredit, shownUsagePercent, tightestWindow, untilReset, usageLevel, usageSourceLines, usageWindows, USAGE_SOURCE_ICONS, USAGE_SOURCE_LABELS, type CreditFigures, type UsageLine, type UsageWindowCell } from "./usage";
 
@@ -22,23 +25,49 @@ export function money(currency: string, total: string): string {
 export function creditParts(credit: CreditFigures, text: Translations["agent"]["usage"], show: AgentUsageShow = "used") {
   if (credit.kind === "balance") {
     const value = money(credit.currency, credit.total);
-    return { value, unit: text.balanceUnit, detail: "", full: text.balance(value) };
+    return { value, unit: text.balanceUnit, beside: "", detail: "", full: text.balance(value) };
   }
   const today = formatCredit(credit.today);
   const value = formatCredit(credit.sevenDay);
   const full = text.credits(today, value);
-  const remaining = show === "remaining";
-  return { value, unit: text.creditsUnit, detail: remaining ? text.noBalance : text.creditsToday(today), full: remaining ? `${full} · ${text.noBalance}` : full };
+  const left = credit.balance ? balanceView(credit.balance, text.available) : null;
+  const joined = (...parts: string[]) => parts.filter(Boolean).join(" · ");
+  const edition = creditEditions(credit).length > 1 ? text.available.edition : "";
+  if (show !== "remaining") {
+    const beside = left?.value ? text.available.leftShort(left.value) : "";
+    const about = beside ? joined(edition, credit.balance?.state === "ready" ? "" : left?.brief ?? "") : "";
+    return { value, unit: text.creditsUnit, beside, detail: joined(beside, about, text.creditsToday(today)), full: joined(full, beside, about) };
+  }
+  if (!left) return { value, unit: text.creditsUnit, beside: "", detail: text.noBalance, full: `${full} · ${text.noBalance}` };
+  if (left.value === null) return { value, unit: text.creditsUnit, beside: "", detail: left.brief, full: `${left.full} · ${full}` };
+  const week = left.used === null ? text.available.usedWeek(value) : "";
+  const beside = left.used ?? week;
+  return { value: left.value, unit: left.unit, beside, detail: joined(beside, edition, left.brief), full: joined(edition, left.full, week) };
+}
+
+export function CreditUnit({ parts, className }: { parts: ReturnType<typeof creditParts>; className: string }) {
+  return (
+    <>
+      {parts.unit && <span className={className}>{parts.unit}</span>}
+      {parts.beside && <span className={className}>{`· ${parts.beside}`}</span>}
+    </>
+  );
 }
 
 export function InlineCreditsLink({ credit, show }: { credit: CreditFigures; show?: AgentUsageShow }) {
   const [edition] = creditEditions(credit);
-  return edition && show === "remaining" ? <CreditsLink edition={edition} /> : null;
+  const known = credit.kind === "credits" && credit.balance && (credit.balance.unlimited || credit.balance.remaining !== null);
+  return edition && show === "remaining" && !known ? <CreditsLink edition={edition} /> : null;
 }
 
 export function useWindowCells() {
   const text = useTranslation().agent.usage;
   return (usage: AgentUsage): UsageWindowCell[] => usageWindows(usage, { fiveHour: text.fiveHour, sevenDay: text.sevenDay, names: text.windowNames });
+}
+
+export function briefCells(cells: readonly UsageWindowCell[], usage: AgentUsage): readonly UsageWindowCell[] {
+  const peaks = groupPeaks(usage);
+  return peaks.length > 1 ? cells.filter((cell) => peaks.includes(cell.window)) : cells.slice(0, 2);
 }
 
 export function peakCell(cells: readonly UsageWindowCell[], usage: AgentUsage): UsageWindowCell | null {
@@ -53,26 +82,52 @@ export function usagePercentLabel(used: number, show: AgentUsageShow | undefined
 
 export function useLineHover(show: AgentUsageShow = "used") {
   const t = useTranslation();
-  const cellsOf = useWindowCells();
   return (line: UsageLine, now: number): HoverCardLine[] => {
     const name = USAGE_SOURCE_LABELS[line.source];
     if (!line.usage) {
-      const plan = line.credit.kind === "credits" ? line.credit.plan : null;
+      const balance = line.credit.kind === "credits" ? line.credit.balance : undefined;
+      const plan = line.credit.kind === "credits" ? line.credit.plan ?? balance?.plan : null;
       const planLine = plan ? [{ text: t.claudeUsage.workbuddyPlan(t.claudeUsage.workbuddyPlans[plan] ?? plan), muted: true }] : [];
-      const hintLine = line.credit.kind === "credits" ? [{ text: t.claudeUsage.workbuddyQuotaHint, muted: true }] : [];
+      const hintLine = line.credit.kind === "credits" && !balance ? [{ text: t.claudeUsage.workbuddyQuotaHint, muted: true }] : [];
       const editions = creditEditions(line.credit);
       const named = editions.length > 1;
+      const available = t.agent.usage.available;
+      const leftLines = balance
+        ? [...balanceLines(balance, available, (label) => (named ? `${available.edition} · ${label}` : label)), { text: available.via, muted: true, wrap: true }]
+        : [];
+      const usedLines = line.credit.kind === "balance"
+        ? [{ text: t.agent.usage.balanceTitle, value: creditParts(line.credit, t.agent.usage).value }]
+        : [
+            { text: t.agent.usage.creditsTitle, heading: true },
+            { text: t.agent.usage.sevenDay, value: formatCredit(line.credit.sevenDay) },
+            { text: t.agent.usage.today, value: formatCredit(line.credit.today) },
+          ];
+      const settingsLine = balance ? [{ text: available.openSettings, content: <BalanceSettingsLink /> }] : [];
       const links = editions.map((edition) => ({
         text: named ? t.agent.usage.viewCreditsOf[edition] : t.agent.usage.viewCredits,
         content: <CreditsLink edition={edition} inCard named={named} />,
       }));
-      return [{ text: name }, { text: creditParts(line.credit, t.agent.usage).full, muted: true }, ...planLine, ...hintLine, ...links];
+      return [{ text: name }, ...planLine, ...leftLines, ...usedLines, ...settingsLine, ...hintLine, ...links];
     }
-    const rows = cellsOf(line.usage).map((cell) => {
-      const reset = untilReset(cell.window.resetsAt, now);
-      return { text: `${cell.label} ${usagePercentLabel(cell.window.used, show, t.agent.usage)}${reset ? ` · ${t.agent.usage.resetsIn(reset)}` : ""}`, color: LEVEL_COLOR[usageLevel(cell.window.used)] };
+    const text = t.agent.usage;
+    const rows = usageRows(line.usage, {
+      spans: { fiveHour: text.fiveHour, sevenDay: text.sevenDay },
+      names: text.windowNames,
+      value: (window) => usagePercentLabel(window.used, show, text),
+      reset: (window) => {
+        const reset = untilReset(window.resetsAt, now);
+        return reset && text.resetsIn(reset);
+      },
+      color: (window) => LEVEL_COLOR[usageLevel(window.used)],
     });
-    const cost = line.cost ? [{ text: t.agent.usage.cost({ fiveHour: formatUsd(line.cost.fiveHour), today: formatUsd(line.cost.today), week: formatUsd(line.cost.week) }), muted: true }] : [];
+    const cost = line.cost
+      ? [
+          { text: text.costTitle, heading: true },
+          { text: text.thisWeek, value: formatUsd(line.cost.week) },
+          { text: text.today, value: formatUsd(line.cost.today) },
+          { text: text.fiveHour, value: formatUsd(line.cost.fiveHour) },
+        ]
+      : [];
     return [{ text: name }, ...rows, ...cost, ...usageSourceLines(line.usage, now, t.claudeUsage).map((entry) => ({ ...entry, muted: true }))];
   };
 }

@@ -11,7 +11,7 @@ use fuyu_base::log_redact::redact_sensitive;
 const MAX_SUMMARY_BYTES: usize = 8 * 1024;
 const LINES_PER_LOG: usize = 5;
 const TRUNCATED_SUFFIX: &str = "\n... (truncated)";
-const CRASH_LOG_FILES: &[&str] = &[
+pub(super) const CRASH_LOG_FILES: &[&str] = &[
     panic_log::FILE_NAME,
     WEBVIEW_CRASH_LOG,
     frontend_log::FILE_NAME,

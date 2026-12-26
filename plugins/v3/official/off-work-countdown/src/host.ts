@@ -82,13 +82,15 @@ export function apply(ctx: Context) {
     parse: (raw) => normalizeSettings(storedObject(raw), DEFAULT_SETTINGS),
     locale: currentLocale,
     every: (run, ms) => ctx.setInterval(run, ms),
+    later: (run, ms) => ctx.setTimeout(run, ms),
     back: ({ value }) => {
-      if (value) settings = value;
+      if (value) saved = settings = value;
       publish();
       void syncHolidays(false);
     },
   });
   let settings: OffWorkSettings = file.load().value ?? normalizeSettings(null, DEFAULT_SETTINGS);
+  let saved = settings;
   const holidayCache: HolidayCacheStore = normalizeHolidayCache(readJsonFile(cacheFile));
   let holidaySync: HolidaySyncState = {
     status: Object.keys(holidayCache).length > 0 ? "ready" : "idle",
@@ -108,6 +110,7 @@ export function apply(ctx: Context) {
   const disposeController = new AbortController();
 
   (ctx as unknown as { effect: (run: () => () => void) => void }).effect(() => () => {
+    file.flush();
     disposed = true;
     disposeController.abort();
     cancelRetry?.();
@@ -202,19 +205,26 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.snapshot, () => snapshot());
 
-  file.editing(ctx.clients)(METHODS.setSettings, (params?: Partial<OffWorkSettings>) => {
+  file.editing(ctx.clients)(METHODS.setSettings, async (params?: Partial<OffWorkSettings>) => {
     const prevHolidays = settings.useHolidays;
     const nextSettings = normalizeSettings(params, settings);
-    file.save(nextSettings);
     settings = nextSettings;
-    const next = publish();
+    publish();
     if (!prevHolidays && settings.useHolidays) {
       retryIndex = 0;
       void syncHolidays(false);
     } else if (!settings.useHolidays) {
       clearRetry();
     }
-    return next;
+    try {
+      await file.saveSoon(nextSettings);
+      saved = nextSettings;
+    } catch (error) {
+      settings = saved;
+      publish();
+      throw error;
+    }
+    return snapshot();
   });
 
   ctx.clients.handle(METHODS.refreshHolidays, () => {

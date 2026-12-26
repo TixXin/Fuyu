@@ -56,9 +56,9 @@ export function apply(ctx: Context) {
   let cancelTimer: (() => Promise<void>) | null = null;
   let watchingClock = false;
 
-  function save() {
+  function save(changed: "all" | "clock" | null = "all") {
     try {
-      file.save(stored);
+      if (changed) file.save(stored, changed === "clock");
     } catch {
       void 0;
     }
@@ -174,8 +174,8 @@ export function apply(ctx: Context) {
     cancelTimer = stop;
   }
 
-  function syncClock(at: number): boolean {
-    let dirty = false;
+  function syncClock(at: number): "all" | "clock" | null {
+    let dirty: "all" | "clock" | null = null;
     if (at < lastTickAt) {
       const shift = at - lastTickAt;
       if (ringing) ringing = { ...ringing, firedAt: ringing.firedAt + shift };
@@ -184,12 +184,12 @@ export function apply(ctx: Context) {
       for (const alarm of stored.alarms) {
         if (alarm.lastFiredMinute !== null && alarm.lastFiredMinute > currentKey) {
           alarm.lastFiredMinute = null;
-          dirty = true;
+          dirty = "all";
         }
       }
       lastSeenSavedAt = at;
       stored.lastSeenAt = hasScheduledWork() ? at : null;
-      dirty = true;
+      dirty = "all";
     } else if (watchingClock) {
       reportMissed(lastTickAt, minuteStart(at));
     }
@@ -197,7 +197,7 @@ export function apply(ctx: Context) {
     if (hasScheduledWork() && (lastSeenSavedAt === 0 || at < lastSeenSavedAt || at - lastSeenSavedAt >= SEEN_SAVE_MS)) {
       lastSeenSavedAt = at;
       stored.lastSeenAt = at;
-      dirty = true;
+      dirty ??= "clock";
     }
     return dirty;
   }
@@ -224,7 +224,7 @@ export function apply(ctx: Context) {
 
   function tick() {
     const at = Date.now();
-    if (syncClock(at)) save();
+    save(syncClock(at));
 
     if (ringing) {
       if (at - ringing.firedAt >= stored.settings.ringSeconds * 1000) {
@@ -333,7 +333,7 @@ export function apply(ctx: Context) {
       delete stored.sample;
       sortAlarms(stored.alarms);
     });
-  });
+  }, { whole: false });
 
   edit(METHODS.update, (params?: unknown) => {
     const id = idOf(params);
@@ -350,7 +350,7 @@ export function apply(ctx: Context) {
       delete stored.sample;
       sortAlarms(stored.alarms);
     });
-  });
+  }, { whole: false });
 
   edit(METHODS.toggle, (params?: unknown) => {
     const id = idOf(params);
@@ -374,20 +374,20 @@ export function apply(ctx: Context) {
     });
   });
 
-  edit(METHODS.restoreSample, () =>
-    mutate(() => {
+  edit(METHODS.restoreSample, () => {
+    if (stored.alarms.length > 0 && !stored.sample) return snapshot();
+    return mutate(() => {
       stored.alarms = sampleAlarms(zh(), stored.settings.defaultTone);
       stored.sample = true;
-    }),
-  );
+    });
+  }, { whole: true });
 
   ctx.clients.handle(METHODS.dismiss, dismiss);
   ctx.clients.handle(METHODS.snooze, () => snoozeAlarm(ringing));
 
   edit(METHODS.setSettings, (params?: unknown) =>
     mutate(() => {
-      const patch = params && typeof params === "object" ? params : {};
-      stored.settings = normalizeSettings({ ...stored.settings, ...patch }, stored.settings);
+      stored.settings = normalizeSettings({ ...stored.settings, ...(params && typeof params === "object" ? params : {}) }, stored.settings);
     }),
   );
 

@@ -34,7 +34,8 @@ export function liveUsage(usage: AgentUsage, now: number): AgentUsage {
 
 export function usageSourceLines(usage: AgentUsage, now: number, text: ClaudeUsageText): HoverCardLine[] {
   const lines: HoverCardLine[] = [];
-  if (usage.error) {
+  const desktopOnly = usage.source === "claudeDesktop" && usage.error?.kind === "noCredentials";
+  if (usage.error && !desktopOnly) {
     const table =
       usage.source === "glm" || usage.source === "kimi"
         ? text.planErrors
@@ -43,7 +44,7 @@ export function usageSourceLines(usage: AgentUsage, now: number, text: ClaudeUsa
           : usage.source === "cursor"
             ? text.cursorErrors
             : text.errors;
-    lines.push({ text: table[usage.error.kind] });
+    lines.push({ text: table[usage.error.kind], wrap: true });
   }
   if (usage.updatedAt !== null) {
     const kind = usage.source ?? "hud";
@@ -58,12 +59,13 @@ export function usageSourceLines(usage: AgentUsage, now: number, text: ClaudeUsa
       antigravity: text.fromAntigravity,
       antigravityCloud: text.fromAntigravityCloud,
       cursor: text.fromCursor,
+      claudeDesktop: text.fromClaudeDesktop,
     }[kind];
     const ago = formatAge(Math.max(0, now - usage.updatedAt), text.ago);
     if (isStale(usage, now)) {
-      lines.push({ text: text.staleUpdated(ago, source) });
-      const reason = kind === "hud" || kind === "statusline" || kind === "codex" ? text.staleReason[kind] : undefined;
-      if (reason) lines.push({ text: reason, muted: true });
+      lines.push({ text: text.staleUpdated(ago, source), wrap: true });
+      const reason = kind === "hud" || kind === "statusline" || kind === "codex" || kind === "claudeDesktop" ? text.staleReason[kind] : undefined;
+      if (reason) lines.push({ text: reason, muted: true, wrap: true });
     } else {
       lines.push({ text: text.updated(ago, source), muted: true });
     }

@@ -12,16 +12,29 @@ pub(crate) const TASKBAR_CHANGED_EVENT: &str = "island-taskbar-changed";
 const ISLAND_ORDER: u8 = 0;
 const PANEL_GAP: f64 = 8.0;
 const PANEL_ROOM: f64 = 96.0;
+pub(super) const ICON_WIDTH: f64 = 44.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OffTaskbar {
+    NoRoom,
+    Hidden,
+    NoTaskbar,
+    Unreadable,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IslandTaskbar {
-    docked: bool,
-    placed: bool,
+    pub(super) docked: bool,
+    pub(super) placed: bool,
+    pub(super) reason: Option<OffTaskbar>,
     light: bool,
     lift: u32,
     room_left: u32,
     room_right: u32,
+    room: u32,
+    icon_only: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,12 +47,12 @@ struct PanelSpace {
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Reservation {
     monitor: (i32, i32, u32, u32),
-    width: i32,
+    widths: (i32, i32),
 }
 
 static RESERVED: Mutex<Option<Reservation>> = Mutex::new(None);
 static REPORTED: Mutex<IslandTaskbar> =
-    Mutex::new(IslandTaskbar { docked: false, placed: false, light: false, lift: 0, room_left: 0, room_right: 0 });
+    Mutex::new(IslandTaskbar { docked: false, placed: false, reason: None, light: false, lift: 0, room_left: 0, room_right: 0, room: 0, icon_only: false });
 static PANEL: Mutex<Option<PanelSpace>> = Mutex::new(None);
 
 fn set_panel(next: Option<PanelSpace>) {
@@ -70,6 +83,10 @@ pub(super) fn collapsed_size(state: IslandWindowState, scale: f64) -> (i32, i32)
     ((state.collapsed_width * factor).round() as i32, (state.collapsed_height * factor).round() as i32)
 }
 
+pub(super) fn bar_widths(state: IslandWindowState, scale: f64) -> (i32, i32) {
+    (collapsed_size(state, scale).0, (ICON_WIDTH * state.collapsed_scale * scale).round() as i32)
+}
+
 fn monitor_key(monitor: &Monitor) -> (i32, i32, u32, u32) {
     let (origin, size) = (screen::monitor_origin(monitor), screen::monitor_size(monitor));
     (origin.x, origin.y, size.width, size.height)
@@ -84,20 +101,20 @@ fn reapply(app: &AppHandle) {
     }
 }
 
-fn sync(window: &WebviewWindow, monitor: &Monitor, width: i32) {
-    let next = Reservation { monitor: monitor_key(monitor), width };
+fn sync(window: &WebviewWindow, monitor: &Monitor, widths: (i32, i32)) {
+    let next = Reservation { monitor: monitor_key(monitor), widths };
     let Some(hwnd) = taskbar_host::handle(window) else {
         return;
     };
     let mut reserved = RESERVED.lock().unwrap_or_else(PoisonError::into_inner);
     match *reserved {
         Some(current) if current == next => {}
-        Some(current) if current.monitor == next.monitor => taskbar_host::resize_reserved(window, width),
+        Some(current) if current.monitor == next.monitor => taskbar_host::resize_reserved(window, widths),
         _ => {
             let app = window.app_handle().clone();
             let (x, y, w, h) = next.monitor;
             let monitor = Rect::new(x, y, x + w as i32, y + h as i32);
-            taskbar_host::reserve(window.clone(), hwnd, Some(monitor), width, ISLAND_ORDER, Arc::new(move || reapply(&app)));
+            taskbar_host::reserve(window.clone(), hwnd, Some(monitor), widths, ISLAND_ORDER, Arc::new(move || reapply(&app)));
         }
     }
     *reserved = Some(next);
@@ -134,6 +151,16 @@ pub(super) fn panel_room(state: IslandWindowState) -> f64 {
 fn slot_on_bar(state: DockState) -> Option<Rect> {
     let stays = matches!(state.status, DockStatus::Shown | DockStatus::Fullscreen);
     state.rect.filter(|_| stays && state.edge == Some(BarEdge::Bottom))
+}
+
+fn off_taskbar(state: DockState) -> OffTaskbar {
+    match state.status {
+        DockStatus::BarHidden => OffTaskbar::Hidden,
+        DockStatus::NoTaskbar => OffTaskbar::NoTaskbar,
+        _ if state.edge != Some(BarEdge::Bottom) => OffTaskbar::NoTaskbar,
+        DockStatus::Unreadable => OffTaskbar::Unreadable,
+        DockStatus::NoRoom | DockStatus::Shown | DockStatus::Fullscreen => OffTaskbar::NoRoom,
+    }
 }
 
 fn panel_space(state: DockState, island_height: i32, scale: f64) -> Option<PanelSpace> {
@@ -219,15 +246,16 @@ pub(super) fn stage_position(
         report(window, IslandTaskbar::default());
         return None;
     }
-    let island = collapsed_size(state, screen::monitor_scale(monitor));
-    sync(window, monitor, island.0);
+    let scale = screen::monitor_scale(monitor);
+    let island = collapsed_size(state, scale);
+    let widths = bar_widths(state, scale);
+    sync(window, monitor, widths);
     let held = super::taskbar_drag::held_position();
     if held.is_none() {
         taskbar_host::set_preferred(window, state.placed_position().and_then(|position| position.along));
     }
     let dock = taskbar_host::current(window);
     let placed = held.or_else(|| dock.and_then(|dock| stage_on_bar(dock, island, stage)));
-    let scale = screen::monitor_scale(monitor);
     let space = dock.filter(|_| held.is_none() && placed.is_some()).and_then(|dock| panel_space(dock, island.1, scale));
     set_panel(space);
     taskbar_host::set_raised(window, raised(placed.is_some(), state.mode));
@@ -235,16 +263,23 @@ pub(super) fn stage_position(
     report(window, IslandTaskbar {
         docked: true,
         placed: placed.is_some(),
+        reason: dock.filter(|_| placed.is_none()).map(off_taskbar),
         light: dock.is_some_and(|dock| dock.light),
         lift: space.map_or(0, |space| css(space.lift)),
         room_left: space.map_or(0, |space| css(space.room_left)),
         room_right: space.map_or(0, |space| css(space.room_right)),
+        room: dock.filter(|_| placed.is_some()).map_or(0, |dock| room_css(dock.room, scale)),
+        icon_only: placed.is_some() && widths.0 <= widths.1,
     });
     placed
 }
 
 pub(super) fn mode_changed(window: &WebviewWindow, state: IslandWindowState) {
     taskbar_host::set_raised(window, raised(wanted(state) && reported().placed, state.mode));
+}
+
+fn room_css(room: i32, scale: f64) -> u32 {
+    (f64::from(room) / scale.max(0.1)).floor().max(0.0) as u32
 }
 
 fn raised(placed: bool, mode: IslandMode) -> bool {
@@ -266,7 +301,7 @@ mod tests {
     use super::*;
 
     fn shown(left: i32, right: i32) -> DockState {
-        DockState { status: DockStatus::Shown, rect: Some(Rect::new(left, 2100, right, 2160)), edge: Some(BarEdge::Bottom), light: false, bar: None }
+        DockState { status: DockStatus::Shown, rect: Some(Rect::new(left, 2100, right, 2160)), edge: Some(BarEdge::Bottom), light: false, bar: None, room: 0 }
     }
 
     #[test]
@@ -345,8 +380,30 @@ mod tests {
         let island = (400, 44);
         let stage = (1200, 900);
         assert!(stage_on_bar(DockState { status: DockStatus::BarHidden, ..shown(0, 400) }, island, stage).is_none());
-        assert!(stage_on_bar(DockState { status: DockStatus::NoRoom, rect: None, edge: Some(BarEdge::Bottom), light: false, bar: None }, island, stage).is_none());
+        assert!(stage_on_bar(DockState { status: DockStatus::NoRoom, rect: None, edge: Some(BarEdge::Bottom), light: false, bar: None, room: 0 }, island, stage).is_none());
         assert!(stage_on_bar(DockState { edge: Some(BarEdge::Left), ..shown(0, 400) }, island, stage).is_none());
+    }
+
+    #[test]
+    fn the_room_is_rounded_down_and_the_smallest_bar_is_one_icon() {
+        assert_eq!(room_css(151, 1.5), 100);
+        assert_eq!(room_css(0, 1.25), 0);
+        let state = IslandWindowState { collapsed_width: 280.0, collapsed_scale: 1.25, ..IslandWindowState::default() };
+        assert_eq!(bar_widths(state, 2.0), (700, 110));
+    }
+
+    #[test]
+    fn says_why_the_island_is_not_on_the_taskbar() {
+        let off = |status, edge| off_taskbar(DockState { status, rect: None, edge, light: false, bar: None, room: 0 });
+        let bottom = Some(BarEdge::Bottom);
+        assert_eq!(off(DockStatus::NoRoom, bottom), OffTaskbar::NoRoom);
+        assert_eq!(off(DockStatus::Fullscreen, bottom), OffTaskbar::NoRoom);
+        assert_eq!(off(DockStatus::BarHidden, bottom), OffTaskbar::Hidden);
+        assert_eq!(off(DockStatus::Unreadable, bottom), OffTaskbar::Unreadable);
+        assert_eq!(off(DockStatus::NoTaskbar, None), OffTaskbar::NoTaskbar);
+        assert_eq!(off(DockStatus::Shown, Some(BarEdge::Left)), OffTaskbar::NoTaskbar);
+        let sent = serde_json::to_value(IslandTaskbar { docked: true, reason: Some(OffTaskbar::NoRoom), ..IslandTaskbar::default() }).unwrap();
+        assert_eq!(sent["reason"], "noRoom");
     }
 
     #[test]

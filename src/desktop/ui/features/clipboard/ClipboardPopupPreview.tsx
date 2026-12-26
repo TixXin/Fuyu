@@ -120,7 +120,7 @@ export function ClipboardPopupPreview({
             onImageReady={onImageReady}
           />
           {item.kind === "files" && <p className="clipboard-popup__pane-files">{item.files?.[0]}</p>}
-          {translateNotice && <span className="clipboard-ocr__status" role="status">{translateNotice}</span>}
+          {translateNotice && <span className="clipboard-ocr__status" role="status" title={translateNotice}>{translateNotice}</span>}
           {shownOcr && <p><b>{text.ocr}</b>{shownOcr}</p>}
           <div className="clipboard-ocr__bar">
             {shownOcr ? (

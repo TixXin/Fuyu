@@ -34,7 +34,7 @@ pub(super) fn refresh_settings() {
     {
         let settings = crate::kernel::settings();
         let watch = settings.read::<WindowTuckSettings>().maximized_auto_tuck
-            || settings.read::<crate::kernel::background::BackgroundSettings>().waits_for_filled_windows();
+            || settings.read::<crate::kernel::background::BackgroundSettings>().tells_filled_windows_apart();
         WATCH_MAXIMIZED.store(watch, Ordering::Relaxed);
     }
 }

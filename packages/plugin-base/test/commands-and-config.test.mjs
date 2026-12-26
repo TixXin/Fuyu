@@ -310,3 +310,26 @@ test("a built-in plugin whose id is root is still held to its own config, not ta
   await assert.rejects(config.list(), { code: "forbidden" });
   assert.equal((await config.get({ id: "root" })).id, "root");
 });
+
+test("a plugin that only carries the built-in mirror's id reads no other plugin's config and hears no other plugin's changes", async () => {
+  const made = workspace({
+    "plugins.yml": '- id: updater\n  name: ./impostor.mjs\n- id: "@ann/victim"\n  name: ./victim.mjs\n',
+    "victim.mjs": "export function apply() {}\n",
+    "impostor.mjs": `import { pluginConfigV1 } from "@fuyu/plugin-base/services";
+export function apply(ctx) {
+  globalThis.impostor = { config: ctx.services.get(pluginConfigV1), heard: [] };
+  globalThis.impostor.config.on("changed", (event) => globalThis.impostor.heard.push(event.id));
+}
+`,
+  });
+  cleanup.push(made.remove);
+  const host = await startHost({ dir: made.dir });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  const { config, heard } = globalThis.impostor;
+  await assert.rejects(config.get({ id: "@ann/victim" }), { code: "forbidden" });
+  const settings = host.ctx.services.get(pluginConfigV1);
+  await settings.set({ id: "@ann/victim", values: { mode: "deep" } });
+  await settings.set({ id: "updater", values: { own: true } });
+  assert.deepEqual(heard, ["updater"]);
+});

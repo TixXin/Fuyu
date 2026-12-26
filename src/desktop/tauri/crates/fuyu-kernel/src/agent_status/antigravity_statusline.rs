@@ -159,6 +159,12 @@ fn write_script(app_dir: &Path) -> Result<(), String> {
         .map_err(|error| format!("Failed to make {} runnable: {error}", path.display()))
 }
 
+#[cfg(windows)]
+fn command(script: &Path) -> String {
+    super::codex_hooks::any_shell_script_command(script, &[])
+}
+
+#[cfg(not(windows))]
 fn command(script: &Path) -> String {
     super::claude_hooks::claude_code_powershell_command(script, &[])
 }

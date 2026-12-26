@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { hoverLineText } from "../../lib/agent-usage/groups";
 import { IslandHoverCard, type HoverCardLine } from "../../components/IslandHoverCard";
 import { MiniRing } from "../../components/MiniRing";
 import { useTranslation } from "../../i18n";
@@ -12,6 +13,7 @@ type ClaudeUsageGaugeProps = {
   showRemaining?: boolean;
   extraLines?: readonly HoverCardLine[];
   onRefreshExtra?: () => void;
+  onOpen?: () => void;
 };
 
 export function ClaudeUsageGauge({
@@ -20,6 +22,7 @@ export function ClaudeUsageGauge({
   showRemaining = false,
   extraLines,
   onRefreshExtra,
+  onOpen,
 }: ClaudeUsageGaugeProps) {
   const t = useTranslation();
   const { usage, agentsOff, now, refresh } = useClaudeUsage(provider.id);
@@ -29,10 +32,10 @@ export function ClaudeUsageGauge({
     const base = agentsOff ? [card[0], { text: t.claudeUsage.needsAgents, muted: true }] : card;
     return extraLines && extraLines.length > 0 ? [...base, ...extraLines] : base;
   }, [usage, agentsOff, now, t, showRemaining, provider, extraLines]);
-  const label = t.claudeUsage.ringLabel(lines.map((line) => line.text).join("; "));
+  const label = t.claudeUsage.ringLabel(lines.map(hoverLineText).join("; "));
 
   return (
-    <IslandHoverCard lines={lines} suppressed={!islandHovered}>
+    <IslandHoverCard lines={lines} suppressed={!islandHovered} onOpen={onOpen}>
       <button
         className="claude-usage-gauge"
         type="button"

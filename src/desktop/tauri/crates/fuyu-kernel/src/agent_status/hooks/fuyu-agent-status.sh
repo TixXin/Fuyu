@@ -1,4 +1,12 @@
 #!/bin/sh
+rest="$PATH:"
+PATH=
+while [ -n "$rest" ]; do
+  case "$rest" in /*) PATH="$PATH:${rest%%:*}" ;; esac
+  rest=${rest#*:}
+done
+PATH=${PATH#:}
+[ -n "$PATH" ] || PATH=/usr/bin:/bin
 umask 077
 [ "$FUYU_AGENT_STATUS" = off ] && exit 0
 provider=$1
@@ -18,7 +26,7 @@ esac
 case "$phase" in idle|running|completed|failed) ;; *) exit 1 ;; esac
 [ "$provider" = claudeCode ] && [ -n "$CURSOR_VERSION" ] && exit 0
 
-status=${FOCUSD_AGENT_STATUS_PATH:-$(cd "$(dirname "$0")" && pwd)/agent-status.json}
+status=$(cd "$(dirname "$0")" && pwd)/agent-status.json
 dir=$(dirname "$status")
 mkdir -p "$dir" || exit 1
 

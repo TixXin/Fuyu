@@ -25,12 +25,16 @@ export function useTeleprompter(ctx: Context) {
   }, [ctx]);
 
   const invoke = useCallback(
-    (method: string, params?: unknown) => {
+    async (method: string, params?: unknown): Promise<boolean> => {
       setError(null);
-      ctx.host
-        .call<TeleprompterSnapshot>(method, params)
-        .then((next) => setState((prev) => (next.at >= prev.at ? next : prev)))
-        .catch((reason: unknown) => setError(errorText(reason)));
+      try {
+        const next = await ctx.host.call<TeleprompterSnapshot>(method, params);
+        setState((prev) => (next.at >= prev.at ? next : prev));
+        return true;
+      } catch (reason) {
+        setError(errorText(reason));
+        return false;
+      }
     },
     [ctx],
   );

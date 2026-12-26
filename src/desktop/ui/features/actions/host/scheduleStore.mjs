@@ -4,6 +4,7 @@ import { validateScheduleInput } from "../schedule.ts";
 import { actionError, serialize } from "./store.mjs";
 
 export const SCHEDULES_FILE = "schedules.json";
+const OFF_BY = new Set(["run", "user", "missed"]);
 
 function normalizeLastRun(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -15,6 +16,7 @@ function normalizeLastRun(raw) {
     scheduledAt,
     state,
     error: typeof raw.error === "string" ? raw.error : null,
+    ...(typeof raw.code === "string" ? { code: raw.code } : {}),
     catchUp: raw.catchUp === true,
   };
 }
@@ -28,7 +30,7 @@ function normalizeStoredSchedule(raw) {
   return {
     ...checked.value,
     id: checked.value.id,
-    ...(!checked.value.enabled && (raw.offBy === "run" || raw.offBy === "user") ? { offBy: raw.offBy } : {}),
+    ...(!checked.value.enabled && OFF_BY.has(raw.offBy) ? { offBy: raw.offBy } : {}),
     createdAt,
     updatedAt,
     lastRun: normalizeLastRun(raw.lastRun),

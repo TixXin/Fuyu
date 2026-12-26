@@ -372,3 +372,19 @@ test("a quick pattern still matches when the whole process stalls past 50 ms in 
   const result = JSON.parse(out.slice(out.indexOf("{")));
   assert.equal(result.wrong, 0, `${result.wrong} of ${result.calls} quick checks came back as no match across ${result.stalls} stalls`);
 });
+
+test("each step of a branch reports the step of the action it belongs to", async () => {
+  const { steps } = setup();
+  const seen = [];
+  const doc = {
+    steps: [
+      { type: "branch", when: { notEmpty: true }, then: [{ type: "transform", op: "upper", text: "{{input}}" }, { type: "copy", text: "{{prev}}" }] },
+      { type: "show", text: "x" },
+    ],
+  };
+  const trace = [];
+  const result = await go(doc, steps, { input: "a", trace, onStep: (step, _type, top) => seen.push([step, top]) });
+  assert.equal(result.state, "done", JSON.stringify(result.error));
+  assert.deepEqual(seen, [[1, 1], [2, 1], [3, 1], [4, 2]]);
+  assert.deepEqual(trace.map((item) => item.top), [1, 1, 1, 2]);
+});

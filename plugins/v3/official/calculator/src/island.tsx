@@ -106,6 +106,7 @@ export default function apply(ctx: Context) {
           ))}
         </nav>
         <section ref={body} className="fuyu-calc__body" aria-label={text.tabs[tab]}>
+          {api.error && <p role="alert" className="fuyu-calc__note fuyu-calc__warn">{api.error}</p>}
           <Panel tab={tab} api={api} host={ctx.host} />
         </section>
       </div>

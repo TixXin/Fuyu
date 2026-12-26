@@ -29,6 +29,10 @@ export function dueReminders(
   return due;
 }
 
+export function mergeReminded(before: Reminded, saved: Reminded, at: number): Reminded {
+  return before.day === dateKeyOf(at) ? markReminded(saved, before.ids, at) : saved;
+}
+
 export function markReminded(reminded: Reminded, ids: readonly string[], at: number): Reminded {
   const today = dateKeyOf(at);
   const base = reminded.day === today ? reminded.ids : [];

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkAction, HIGH_RISK_SERVICES } from "../../../packages/plugin-market/src/actions/index.mjs";
-import { confirmReason } from "../../../src/desktop/ui/features/actions/host/gate.mjs";
+import { commandPreviews, confirmReason, typedPreviews } from "../../../src/desktop/ui/features/actions/host/gate.mjs";
 import { httpRequest } from "../../../src/desktop/ui/features/actions/host/http.mjs";
 import { runSteps } from "../../../src/desktop/ui/features/actions/host/runner.mjs";
 import { createSteps } from "../../../src/desktop/ui/features/actions/host/steps.mjs";
@@ -203,4 +203,12 @@ test("inferItemPayload resolves explicit payload, openUrl, copy, detail markdown
 
   const detail = { type: "detail", markdown: "# Heading" };
   assert.deepEqual(inferItemPayload(detail, null, "en"), { type: "text/markdown", text: "# Heading" });
+});
+
+test("a confirmation shows a file, an image or JSON the way the step receives it", () => {
+  const doc = { steps: [{ type: "run", program: "open", args: ["{{input}}"] }, { type: "paste", text: "Got {{input}}" }] };
+  const file = { input: { type: "file", path: "C:/a/report.pdf" }, params: {} };
+  assert.match(commandPreviews(doc, file)[0], /C:\/a\/report\.pdf/);
+  assert.deepEqual(typedPreviews(doc, file), ["Got C:/a/report.pdf"]);
+  assert.deepEqual(typedPreviews(doc, { input: { count: 2 }, params: {} }), ['Got {"count":2}']);
 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { cellsToPx, GRID_UNIT_PX, itemBoxPx, setPanelMode } from "../../../src/desktop/ui/lib/settings/customPanels.ts";
 import { FUYU_ISLAND_SIZE, stripRoom } from "../../../src/desktop/ui/windows/island/custom-panels/panelSize.ts";
-import { MAX_CELL_SCALE, MIN_CELL_SCALE, STRIP_STEP_PX, stripGeometry } from "../../../src/desktop/ui/windows/island/custom-panels/stripGeometry.ts";
+import { MAX_CELL_SCALE, MIN_CELL_SCALE, overflowsRoom, STRIP_STEP_PX, stripGeometry } from "../../../src/desktop/ui/windows/island/custom-panels/stripGeometry.ts";
 
 const panel = (sizes, mode = "grid") => ({
   id: "fuyu",
@@ -62,10 +62,24 @@ test("cells never stretch past 1.2 or shrink under 0.85 when another column or r
   }
 });
 
-test("a panel too short for a 2x2 widget keeps two rows and shrinks rather than cutting it", () => {
-  const strip = stripGeometry(panel(["l", "s"]), { width: 760, height: 160 }, false);
-  assert.equal(strip.rows, 2);
-  assert.ok(strip.scale < MIN_CELL_SCALE && Math.abs(strip.scale - 160 / (cellsToPx(2) + 2)) < 1e-9);
+test("a panel too short for a 2x2 widget keeps readable cells across the full width and scrolls down for the rest", () => {
+  for (const width of [440, 520, 680, 760, 920, 1160, 1560, 3000, 7640]) {
+    const room = { width, height: 160 };
+    const strip = stripGeometry(panel(["s", "s", "l", "s", "s"]), room, false);
+    assert.equal(strip.rows, 2);
+    assert.ok(strip.scale >= MIN_CELL_SCALE && strip.scale <= MAX_CELL_SCALE, `${width} scale ${strip.scale}`);
+    assert.ok(Math.abs(cellsToPx(strip.pageColumns) * strip.scale - width) < 1e-6, `${width} fills the width with ${strip.pageColumns} columns`);
+    assert.equal(overflowsRoom(strip.height, strip.scale, room), true);
+  }
+  const base = stripRoom(FUYU_ISLAND_SIZE);
+  assert.equal(overflowsRoom(cellsToPx(2), 1, base), false, "the default size does not scroll down");
+});
+
+test("a very wide panel gets enough columns to fill it", () => {
+  for (const width of [2600, 4000, 7640]) {
+    const strip = stripGeometry(panel(Array(48).fill("l")), { width, height: 242 }, false);
+    assert.ok(cellsToPx(strip.pageColumns) * strip.scale > width - STRIP_STEP_PX * strip.scale, `${width}: ${strip.pageColumns} columns at ${strip.scale}`);
+  }
 });
 
 test("a free panel is not paged and leaves one column to drag into", () => {

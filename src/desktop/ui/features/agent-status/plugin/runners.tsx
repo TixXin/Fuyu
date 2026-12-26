@@ -14,6 +14,7 @@ import { useFullscreenAgentAlerts } from "../useFullscreenAgentAlerts";
 import { useAgentIndicator } from "../useAgentIndicator";
 import { useIslandAgentAlerts } from "../useIslandAgentAlerts";
 import { useIslandAgents } from "../useIslandAgents";
+import { useWorkbuddyBalance } from "../credits/useWorkbuddyBalance";
 import { useNextWaitingJump } from "../useNextWaitingJump";
 import { useOfficialResetFeed } from "../reset-feed/useOfficialResetFeed";
 import { demoAgentSessions } from "./demo";
@@ -23,7 +24,7 @@ import { useKeepAwakeState } from "../keep-awake/useKeepAwake";
 import { agentLineContribution, pickAgentSession } from "./agentLine";
 import { agentArrange, agentKeepAwake, agentLine, agentPage, agentShell, type AgentArrange } from "./islandState";
 import { OWNER } from "./owner.ts";
-import { OPEN_AGENTS_ACTION } from "./widgets.ts";
+import { OPEN_AGENTS_ACTION, OPEN_BALANCE_SETTINGS_ACTION } from "./widgets.ts";
 
 type RunnerProps = {
   mode: string;
@@ -35,6 +36,7 @@ type RunnerProps = {
   features: { agents: boolean };
   demo: { active: boolean; startedAt: number };
   openIslandPage: (page: "agents") => void;
+  openSettings: (section: "agentRings") => void;
   collapseIsland: () => void;
   host: IslandHost;
 };
@@ -42,10 +44,10 @@ type RunnerProps = {
 const NO_SESSIONS: AgentSessionSummary[] = [];
 const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
 
-function AgentRunner({ mode, quiet, page, settings, setSettings, features, demo, openIslandPage, collapseIsland, host }: RunnerProps) {
+function AgentRunner({ mode, quiet, page, settings, setSettings, features, demo, openIslandPage, openSettings, collapseIsland, host }: RunnerProps) {
   const t = useTranslation();
   const demoSessions = useMemo(() => (demo.active ? demoAgentSessions(t.onboarding.demo, demo.startedAt) : NO_SESSIONS), [demo.active, demo.startedAt, t]);
-  const { agentStatus, agentSessions, listedAgentSessions, activeAgentSessionCount, unseenAgentSessions, agentRemoval, agentSession, agentInterjection, agentActivity, agentOthers, agentUsages } =
+  const { agentStatus, agentSessions, listedAgentSessions, activeAgentSessionCount, unseenAgentSessions, agentRemoval, agentSession, agentInterjection, agentActivity, agentOthers, agentUsages: readUsages } =
     useIslandAgents(settings, demoSessions, mode === "expanded", mode === "expanded" && page === "agents");
   const openAgentPage = useCallback(() => openIslandPage("agents"), [openIslandPage]);
   useNextWaitingJump({ sessions: listedAgentSessions, unseen: unseenAgentSessions, enabled: features.agents && settings.agentStatusEnabled && !demo.active, openAgentPage });
@@ -63,6 +65,7 @@ function AgentRunner({ mode, quiet, page, settings, setSettings, features, demo,
     collapseIsland,
     host,
   });
+  const agentUsages = useWorkbuddyBalance(readUsages, settings, { mode, page, alertPopup });
   const hasPendingApproval = approvals.current !== null && !approvals.receipt;
   const pendingApprovalCount = hasPendingApproval ? 1 + approvals.queued : 0;
   const badgeCount = Math.max(activeAgentSessionCount, pendingApprovalCount);
@@ -72,6 +75,7 @@ function AgentRunner({ mode, quiet, page, settings, setSettings, features, demo,
   const feed = useMemo(() => agentFeedOf(agentSessions, listedAgentSessions, unseenAgentSessions.keys, agentOthers), [agentSessions, listedAgentSessions, unseenAgentSessions.keys, agentOthers]);
   agentFeed.useProvide(feed);
   useIslandAction(OPEN_AGENTS_ACTION, features.agents ? () => openIslandPage("agents") : null);
+  useIslandAction(OPEN_BALANCE_SETTINGS_ACTION, features.agents ? () => openSettings("agentRings") : null);
   useEffect(() => announceAgentsChanged(feed), [feed]);
   agentPage.useProvide(useMemo(
     () => ({ sessions: listedAgentSessions, unseen: unseenAgentSessions, removal: agentRemoval, usages: agentUsages, officialResetFeed, alerted: alertedSession, alertedStack, recentNotices, recallRecent, dismissRecent, clearRecent, approvals }),

@@ -110,6 +110,32 @@ test("a long page goes out in several requests, and one that fails leaves only i
   await assert.rejects(translateBlocksWithAutoDirection([blocks[2]], "en-zh", shout), /busy/);
 });
 
+test("requests take turns, and none goes out once the translation is no longer wanted", async () => {
+  const blocks = Array.from({ length: 6 }, (_, index) => `block ${index}`);
+  let running = 0;
+  let most = 0;
+  const slow = (answer) => async (text) => {
+    running += 1;
+    most = Math.max(most, running);
+    await new Promise((done) => setTimeout(done, 1));
+    running -= 1;
+    return answer(text);
+  };
+  const oneLine = slow((text) => text.replaceAll("\n", " "));
+  assert.deepEqual((await translateBlocksWithAutoDirection(blocks, "en-zh", oneLine)).texts, blocks);
+  assert.equal(most, 3);
+  most = 0;
+  await translateBlocksWithAutoDirection(blocks, "en-zh", oneLine, { parallel: 1 });
+  assert.equal(most, 1);
+  const sent = [];
+  const closing = slow((text) => {
+    sent.push(text);
+    return "one line";
+  });
+  await assert.rejects(translateBlocksWithAutoDirection(blocks, "en-zh", closing, { wanted: () => sent.length < 2, parallel: 1 }).then(({ error }) => { throw error; }), { code: "canceled" });
+  assert.deepEqual(sent, [blocks.join("\n"), "block 0"]);
+});
+
 test("one block over the limit is split where a word ends and joined back", async () => {
   const sent = [];
   const long = "word ".repeat(1500).trim();

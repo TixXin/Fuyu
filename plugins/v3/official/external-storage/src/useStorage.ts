@@ -80,6 +80,8 @@ export function useStorage(ctx: Context) {
     [ctx, take],
   );
 
+  const driveId = state.activeDriveId;
+
   const dragEntry = useCallback(
     (path: string) => {
       void ctx.host.call<{ dropped: boolean }>(METHODS.dragEntry, { path }).catch(() => undefined);
@@ -97,12 +99,12 @@ export function useStorage(ctx: Context) {
     goUp: useCallback(() => callState(METHODS.goUp), [callState]),
     openEntry: useCallback((path: string) => callState(METHODS.openEntry, { path }), [callState]),
     revealEntry: useCallback((path: string) => callState(METHODS.revealEntry, { path }), [callState]),
-    renameEntry: useCallback((path: string, newName: string) => callState(METHODS.renameEntry, { path, newName }), [callState]),
-    copyEntry: useCallback((path: string, isDir: boolean) => callState(METHODS.copyEntry, { path, isDir }), [callState]),
-    cutEntry: useCallback((path: string, isDir: boolean) => callState(METHODS.cutEntry, { path, isDir }), [callState]),
+    renameEntry: useCallback((path: string, newName: string) => callState(METHODS.renameEntry, { path, newName, driveId }), [callState, driveId]),
+    copyEntry: useCallback((path: string, isDir: boolean) => callState(METHODS.copyEntry, { path, isDir, driveId }), [callState, driveId]),
+    cutEntry: useCallback((path: string, isDir: boolean) => callState(METHODS.cutEntry, { path, isDir, driveId }), [callState, driveId]),
     clearClipboard: useCallback(() => callState(METHODS.clearClipboard), [callState]),
-    paste: useCallback(() => callState(METHODS.paste), [callState]),
-    deleteEntry: useCallback((path: string) => callState(METHODS.deleteEntry, { path }), [callState]),
+    paste: useCallback(() => callState(METHODS.paste, { driveId }), [callState, driveId]),
+    deleteEntry: useCallback((path: string) => callState(METHODS.deleteEntry, { path, driveId }), [callState, driveId]),
     dragEntry,
     sendToShelf: useCallback((path: string) => callState(METHODS.sendToShelf, { path }), [callState]),
     ejectDrive: useCallback((id: string) => callState(METHODS.ejectDrive, { id }), [callState]),

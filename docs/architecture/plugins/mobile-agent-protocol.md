@@ -434,7 +434,7 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 | `fiveHour` | `{ name, used, resetsAt } \| null` | 短周期窗口已用比例（0–100）与刷新时间（毫秒时间戳或 `null`；如 `gemini5h`、`day`）；跨过 `resetsAt` 的过期窗口自动过滤 |
 | `sevenDay` | `{ name, used, resetsAt } \| null` | 每周窗口已用比例（0–100）与刷新时间（如 `gemini7d`）；同样过滤过期窗口 |
 | `models?` | `{ name, used, resetsAt }[]` | 可选，按模型分池或计费周期窗口列表（如 `month`、`3p5h`、`3p7d`、`cursorAuto`、`cursorApi`、`mcpMonth`），无数据时省略 |
-| `balance?` | `{ available?, wallets?, credits? }` | 可选，余额/积分型来源（E113.19.39）：`available?: boolean`、`wallets?: { currency, total, toppedUp?, granted? }[]`、`credits?: { today, sevenDay, total, totalTokens, sessions }`；无有效余额或积分时省略 |
+| `balance?` | `{ available?, wallets?, credits?, creditsLeft? }` | 可选，余额/积分型来源（E113.19.39）：`available?: boolean`、`wallets?: { currency, total, toppedUp?, granted? }[]`、`credits?: { today, sevenDay, total, totalTokens, sessions }`、`creditsLeft?: { remaining?, unlimited, updatedAt }`（WorkBuddy 国内版的可用积分，只带电脑内存里已有的结果，手机请求和 `refresh` 都不会触发查询；`unlimited` 为 `true` 时没有 `remaining`；读不到或开关关着时省略）；无有效余额或积分时省略 |
 | `plan?` | string | 可选，套餐名称（如 `Max` / `Plus` / `Pro` / WorkBuddy `free` 等），无值时省略 |
 | `stale?` | boolean | 可选，距 `updatedAt` 超过 15 分钟时为 `true`，否则省略 |
 | `staleReason?` | string | 可选，仅在 `stale` 为 `true` 时附带原因码（`codexLocalOnly` / `codex` / `hud` / `statusline`），让手机端给出针对性指引 |

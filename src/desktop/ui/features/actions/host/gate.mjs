@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { commandLine, parseTemplate } from "../../../../../../packages/plugin-market/src/actions/index.mjs";
 import { canonical } from "./mirror.mjs";
+import { toTypedValue } from "./typedValue.mjs";
 
 const RISKY = new Set(["medium", "high"]);
 
@@ -14,7 +15,7 @@ function previewTemplate(text, values) {
   return parseTemplate(text)
     .parts.map((part) => {
       if (typeof part === "string") return part;
-      if (part.ref.kind === "input") return values.input;
+      if (part.ref.kind === "input") return toTypedValue(values.input).text;
       if (part.ref.kind === "params") return String(values.params[part.ref.name] ?? "");
       return `{{${part.source}}}`;
     })

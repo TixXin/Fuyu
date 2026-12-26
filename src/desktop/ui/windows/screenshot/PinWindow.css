@@ -51,16 +51,19 @@ body:has(.pin-window) {
   position: absolute;
   left: 50%;
   bottom: calc(var(--pin-margin) + 8px);
+  display: -webkit-box;
+  width: max-content;
   max-width: calc(100% - 2 * var(--pin-margin) - 16px);
   padding: 4px 10px;
   transform: translateX(-50%);
-  overflow: hidden;
   border-radius: 6px;
   background: rgba(20, 20, 24, 0.86);
   color: #fff;
   font-size: 12px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
   pointer-events: none;
 }
 

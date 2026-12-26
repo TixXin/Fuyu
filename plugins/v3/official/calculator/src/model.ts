@@ -13,6 +13,7 @@ export const METHODS = {
 
 export const TOPICS = {
   settings: "calculator.settings",
+  prefs: "calculator.prefs",
   rates: "calculator.rates",
 } as const;
 
