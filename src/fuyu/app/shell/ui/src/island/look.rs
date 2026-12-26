@@ -18,9 +18,6 @@ use crate::{
     words::Word,
 };
 
-const CARD_SHARE: f64 = 0.6;
-const CARD_SHARE_IN_PANEL: f64 = 0.45;
-
 impl Island {
     fn notice(&self) -> Option<Notice> {
         if let Some(said) = self.said_as_a_card() {
@@ -37,40 +34,18 @@ impl Island {
             .or_else(|| self.leaving.clone())
     }
 
-    fn card(
-        &self,
-        notice: &Notice,
-        width: f32,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let theme = Self::theme(cx);
-        let card = Card {
+    fn card<'a>(&'a self, notice: &'a Notice, width: f32, inside_panel: bool) -> Card<'a> {
+        Card {
             notice,
             more: self.desk.banners().more(),
             width,
-            inside_panel: false,
-            notch: self.lines.notch(),
-            tallest: (self.room.height * CARD_SHARE) as f32,
+            inside_panel,
+            notch: self.lines.notch().filter(|_| !inside_panel),
             scroll: &self.shown.scroll,
             has_more: self.shown.has_more,
             is_read: self.shown.is_read(),
             asking: self.shown.asking.as_ref(),
             can_open: self.can_open_notice(notice),
-        };
-        card.draw(self.host.as_ref(), &theme, window, cx)
-    }
-
-    fn card_or_list(
-        &self,
-        notice: Option<&Notice>,
-        width: f32,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        match notice {
-            Some(notice) => self.card(notice, width, window, cx),
-            None => self.more_card(width, cx),
         }
     }
 
@@ -86,18 +61,8 @@ impl Island {
             height: size.height as f32,
             pages: order.iter().filter_map(|key| self.entry(key)).collect(),
             active: self.active_entry(),
-            card: notice.as_ref().map(|notice| Card {
-                notice,
-                more: self.desk.banners().more(),
-                width: size.width as f32 - 2.0 * SIDE,
-                inside_panel: true,
-                notch: None,
-                tallest: (size.height * CARD_SHARE_IN_PANEL) as f32,
-                scroll: &self.shown.scroll,
-                has_more: self.shown.has_more,
-                is_read: self.shown.is_read(),
-                asking: self.shown.asking.as_ref(),
-                can_open: self.can_open_notice(notice),
+            card: notice.as_ref().map(|notice| {
+                self.card(notice, size.width as f32 - 2.0 * SIDE * self.picture_share(), true)
             }),
             headers: self.draw_headers(window, cx),
             shows_fold: self.collapse_rules().shows_button(),
@@ -108,6 +73,7 @@ impl Island {
             scroll: &self.scroll,
             notch: self.lines.notch(),
             share: self.picture_share(),
+            scale: self.panel_scale() as f32,
         };
         panel.draw(self.host.as_ref(), &theme, window, cx)
     }
@@ -156,7 +122,7 @@ impl Island {
         }
     }
 
-    fn frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (Frame, Option<Notice>) {
+    fn frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (Frame, Option<AnyElement>) {
         let theme = Self::theme(cx);
         #[cfg(target_os = "macos")]
         self.step_mac(cx);
@@ -191,23 +157,36 @@ impl Island {
         } else if self.shows_column() {
             self.plan_column();
         }
-        let notice = self.notice();
         let width = WIDTH.max(self.bare_width) as f32;
-        let lists = notice.is_none() && self.lists_more();
-        let card_height = (notice.is_some() || lists).then(|| {
+        let standalone = self.wanted_face() == Face::Card || self.big == Face::Card;
+        let notice = standalone.then(|| self.notice()).flatten();
+        let (card, card_height) = if let Some(notice) = notice {
+            let card = self.card(&notice, width, false);
+            let placed = card.place(
+                self.room.height as f32,
+                0.0,
+                self.host.as_ref(),
+                &theme,
+                window,
+                cx,
+            );
+            (Some(placed.element), Some(f64::from(placed.height)))
+        } else if self.lists_more() {
             let room = size(
                 AvailableSpace::Definite(px(width)),
                 AvailableSpace::MaxContent,
             );
-            let mut card = self.card_or_list(notice.as_ref(), width, window, cx);
+            let mut card = self.more_card(width, cx);
             let drawn = measuring(window, cx, |window, cx| {
                 card.layout_as_root(room, window, cx)
             });
-            f64::from(f32::from(drawn.height))
-        });
+            (None, Some(f64::from(f32::from(drawn.height))))
+        } else {
+            (None, None)
+        };
         let lengths = Self::theme(cx).motion;
         let frame = self.aim(card_height, &lengths, cx.reduce_motion(), now(cx));
-        (frame, notice)
+        (frame, card)
     }
 }
 
@@ -230,7 +209,7 @@ impl Render for Island {
         }
         self.turn_to_card(window, cx);
         let theme = Self::theme(cx);
-        let (frame, notice) = self.frame(window, cx);
+        let (frame, card) = self.frame(window, cx);
         let (ground_opacity, opacity) = self.see_through(window, cx);
         if self.picture.is_none() {
             let stage = window.viewport_size();
@@ -294,7 +273,7 @@ impl Render for Island {
                 }
                 Face::Card => {
                     let width = WIDTH.max(self.bare_width) as f32;
-                    let inside = self.card_or_list(notice.as_ref(), width, window, cx);
+                    let inside = card.unwrap_or_else(|| self.more_card(width, cx));
                     Some(layer(width, frame.expanded, inside))
                 }
                 Face::Panel => {

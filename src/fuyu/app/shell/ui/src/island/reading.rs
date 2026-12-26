@@ -4,7 +4,7 @@ use app_shell_core::{
     arbiter::banner::{Banner, Button},
     open::reading::{Reading, View},
 };
-use gpui::{Context, Task, Window, point, px};
+use gpui::{Bounds, Context, Pixels, Task, Window, point, px};
 
 use super::{Island, now};
 use crate::banner::CardScroll;
@@ -14,6 +14,7 @@ pub(super) struct Shown {
     of: Option<(String, String, u64)>,
     pub scroll: CardScroll,
     reading: Reading,
+    page_step: f64,
     keys: Vec<String>,
     pub has_more: bool,
     pub asking: Option<Button>,
@@ -60,7 +61,12 @@ impl Island {
         if self.measured_card().is_none() {
             return false;
         }
-        let Some(top) = self.shown.view().next_page() else { return false };
+        let view = self.shown.view();
+        let Some(next) = view.next_page() else { return false };
+        let top = next.min(view.top + self.shown.page_step);
+        if top <= view.top {
+            return false;
+        }
         let scroll = &self.shown.scroll.handle;
         scroll.set_offset(point(scroll.offset().x, px(-top as f32)));
         cx.notify();
@@ -205,24 +211,43 @@ impl Island {
         }
     }
 
-    pub(crate) fn look_at_card(&mut self, serial: u64, height: f64, cx: &mut Context<Self>) {
+    pub(crate) fn look_at_card(
+        &mut self,
+        serial: u64,
+        height: f64,
+        clip: Bounds<Pixels>,
+        line: f64,
+        scroll_buttons: bool,
+        cx: &mut Context<Self>,
+    ) {
         let Some(banner) = self.visible_banner() else { return };
         if serial != self.shown.scroll.serial || !self.shown.is_card(banner) || height <= 0.0 {
             return;
         }
         let has_text = banner.has_view || !banner.body.is_empty();
+        let scrollable = has_text || scroll_buttons;
         let needs_reading = has_text || banner.buttons.iter().any(|button| button.after_reading);
-        let view = if has_text {
+        let view = if scrollable {
             self.shown.view()
         } else {
             View { top: 0.0, height, whole: height }
         };
+        let visible_height = if scrollable {
+            let bounds = self.shown.scroll.handle.bounds();
+            f64::from(f32::from(bounds.intersect(&clip).size.height)).max(0.0)
+        } else {
+            0.0
+        };
+        let visible = !scrollable || visible_height + 1.0 >= view.height;
+        self.shown.page_step = visible_height - line.min(visible_height * 0.5);
         let first = self.shown.scroll.shown_at.is_none();
         let at = now(cx);
         self.shown.scroll.shown_at.get_or_insert(at);
         let has_more = view.height > 0.0 && view.next_page().is_some();
         let changed = std::mem::replace(&mut self.shown.has_more, has_more) != has_more;
-        if needs_reading && !self.shown.is_read() && self.shown.reading.look(view) {
+        if needs_reading && visible && !self.shown.is_read() && !has_more
+            && self.shown.reading.look(view)
+        {
             self.shown.scroll.read_at = Some(at);
             if let Some((plugin, id, _)) = &self.shown.of {
                 self.host.banner_read(plugin, id, true, cx);
