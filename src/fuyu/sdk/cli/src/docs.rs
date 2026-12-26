@@ -38,9 +38,63 @@ fn example(service: &Service) -> String {
     format!("fn example(cx: &mut fuyu_plugin::Cx<Act>{input}) {{\n    {body}\n}}")
 }
 
+const ISLAND_EXAMPLE: &str = r#"points = [{ kind = "plugin-window/v1", id = "doc", title = { zh = "文档", en = "Document" } }]
+
+Rust 插件 / Rust plugin · fuyu_contracts_island::Island
+use fuyu_contracts_island::*;
+use fuyu_plugin::api::Caller;
+
+动作类型 / Act variants:
+Listed(Result<Vec<WindowInfo>, fuyu_plugin::Failure>), Changed(WindowInfo)
+
+启动时订阅 / In start:
+cx.watch(IslandV1::window_changed(), (), Act::Changed);
+
+用户点击后打开两份 / On user click:
+let island = cx.service::<IslandV1>();
+cx.run(async move {
+    island.open_window(Caller::default(), OpenWindow::new("doc".into())).await?;
+    let second = OpenInstance { window: "doc".into(), instance: Some("two".into()), at: None };
+    island.open_instance(Caller::default(), second).await?;
+    island.windows(Caller::default(), ()).await
+}, Act::Listed);
+
+其他请求 / Other requests:
+Open::new().with_page("main".into())
+Settings::new()
+Hold::new("main".into(), true)
+Stay::new(true)
+UpdateWindow { id: "doc#two".into(), visible: Some(false), ..Default::default() }
+CloseWindow::new("doc#two".into())
+
+Node 插件两种都用 open_window / Node plugins use open_window for both
+import { IslandV1 } from '@fuyu/plugin'
+
+启动时订阅 / In start:
+cx.onDispose(cx.watch(IslandV1.events.window_changed, null, info => ({ changed: info })))
+
+用户点击后打开两份 / On user click:
+const island = cx.service(IslandV1)
+async function openBoth() {
+  await island.open_window({ window: 'doc' })
+  await island.open_window({ window: 'doc', instance: 'two' })
+  return island.windows()
+}
+cx.run(openBoth(), listed => ({ listed }), error => ({ error: String(error) }))
+
+异步函数里，更新用 id，关闭用 window / In an async function, update by id or close by window:
+await island.update_window({ id: 'doc#two', visible: false })
+await island.close_window({ window: 'doc#two' })
+完整示例 / Full example: sdk/examples/window-control"#;
+
 fn describe(service: &Service) -> String {
     let Service { id, path, contract, methods, fields } = service;
-    format!("{id}  {path}::{contract}\n  {methods}\n{fields}例子 / example:\nuses = [\"{id}\"]\n\nuse {path}::*;\n{}", example(service))
+    let header = format!("{id}  {path}::{contract}");
+    let manifest = format!("例子 / example:\nuses = [\"{id}\"]");
+    if service.id == "island/v1" {
+        return format!("{header}\nRust 方法和字段 / Rust methods and fields\n  {methods}\n{fields}{manifest}\n{ISLAND_EXAMPLE}");
+    }
+    format!("{header}\n  {methods}\n{fields}{manifest}\n\nuse {path}::*;\n{}", example(service))
 }
 
 fn point_docs(point: Point) -> String {
@@ -71,7 +125,8 @@ fn point_docs(point: Point) -> String {
             format!("Plugin::{signature}")
         }
     };
-    format!("{id}  Point::{point:?}\n  {method}\n例子 / example:\npoints = [{{ kind = \"{id}\", id = \"main\", title = {{ zh = \"示例\", en = \"Demo\" }}{extra} }}]{command}")
+    let more = if point == Point::Window { "\n窗口服务 / Window service: fuyu plugin docs island/v1" } else { "" };
+    format!("{id}  Point::{point:?}\n  {method}\n例子 / example:\npoints = [{{ kind = \"{id}\", id = \"main\", title = {{ zh = \"示例\", en = \"Demo\" }}{extra} }}]{command}{more}")
 }
 
 pub fn docs(name: Option<&str>) -> Result<String, Failed> {
@@ -81,7 +136,11 @@ pub fn docs(name: Option<&str>) -> Result<String, Failed> {
         return Ok(format!("服务 / services\n{services}\n\n接入点 / points\n{points}"));
     };
     let matches = |id: &str| id == name || id.rsplit_once("/v").is_some_and(|(base, _)| base == name);
-    let mut found = SERVICES.iter().filter(|s| matches(s.id) || s.contract == name).map(describe).collect::<Vec<_>>();
+    let mut found = SERVICES.iter().filter(|s| {
+        matches(s.id) || s.contract == name || (s.id == "island/v1" && matches!(
+            name, "Island" | "Messages" | "fuyu_contracts_island::Island" | "fuyu_contracts_island::IslandV1"
+        ))
+    }).map(describe).collect::<Vec<_>>();
     found.extend(Point::ALL.iter().copied().filter(|point| matches(point.name())).map(point_docs));
     if found.is_empty() {
         return Err(Failed(format!("找不到服务或接入点 / unknown service or point: {name}\nfuyu plugin docs")));

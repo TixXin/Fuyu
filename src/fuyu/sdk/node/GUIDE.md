@@ -78,6 +78,52 @@ Keep lifecycle callbacks synchronous. Route Promise results through `cx.run` and
 
 同时拿到多个自己的 blob，用 `cx.blobs.withOwned(ids, async () => ...)` 包住整个任务。任务失败也会逐个释放。借来的编号不放进去。读剪贴板历史的大记录用 `HistoryV1.methods.get_part` 对应的客户端方法。文字和 HTML 分开读，`offset` 从 `0n` 开始，下次传答复里的 `next`。没有下一段就结束。
 
+### 自己的窗口
+
+用 `fuyu plugin docs island` 或 `fuyu plugin docs IslandV1` 查。把下面两项合进 `package.json` 的 `fuyu`，保留原有的岛页。
+
+```json
+{
+  "uses": ["island/v1"],
+  "points": [
+    { "kind": "plugin-window/v1", "id": "doc", "title": { "zh": "文档", "en": "Document" } }
+  ]
+}
+```
+
+默认和具名实例都用 `open_window`。`open_instance` 是 Rust 的方法。下面用岛页按钮打开两份。按钮文案在 `text/zh.toml` 写 `open = "打开两扇窗"`，在 `text/en.toml` 写 `open = "Open both"`。
+
+```ts
+import { definePlugin, IslandV1, points, view } from '@fuyu/plugin'
+
+type Act = 'open' | { status: string }
+export default definePlugin<{ status: string }, Act>({
+  initial: () => ({ status: '' }),
+  start(state) { state.status = '' },
+  view(state, surface, env) {
+    if (surface.point === points.Window) return view.text(surface.id)
+    return view.column([view.button(env.text('open'), 'open'), view.text(state.status)])
+  },
+  act(state, action, cx) {
+    if (action !== 'open') {
+      state.status = action.status
+      return
+    }
+    const island = cx.service(IslandV1)
+    async function openBoth() {
+      await island.open_window({ window: 'doc' })
+      await island.open_window({ window: 'doc', instance: 'two' })
+      return island.windows()
+    }
+    cx.run(openBoth(), all => ({ status: all.map(w => w.id).join(', ') }), e => ({ status: String(e) }))
+  }
+})
+```
+
+开窗时 `window` 只填清单 id。画窗口时用 `surface.id` 区分 `doc` 和 `doc#two`。只关第二扇用 `island.close_window({ window: 'doc#two' })`，隐藏用 `island.update_window({ id: 'doc#two', visible: false })`。同样用 `cx.run` 接结果。
+
+示例只在打开后查一次。要跟踪变化，在 `start` 里订阅 `IslandV1.events.window_changed`，用 `cx.onDispose` 退订。隐藏仍占名额。开窗、恢复显示和开启点穿需要用户操作。移动后看事件里的 `info.bounds`，取消或漏事件后重查 `island.windows()`。见[两种写法和平台限制](../GUIDE.md#自己的窗口)和[完整的 Node 示例](../examples/window-control/src/index.ts)。
+
 ### 投递和回执
 
 - 在 `fuyu.commands` 的命令里写 `accepts: ["text", "files", "image", "url"]`。只写支持的种类。发送方先调 `cx.service(IntentsV1).find({ kind, count })`。选中后把原样的 `target` 和 `payload` 传给 `dispatch`。一次查询只投一个目标。接收方用 `command(state, name, cx)` 读 `cx.value`。图片用 `cx.run(cx.blobs.read({ blob: cx.value.image }), onRead)` 读，不要释放借来的图片。
@@ -127,9 +173,13 @@ test('count', () => {
 
 `check` validates metadata, translations and types and tries an in-memory bundle. Use Node 22.12 or newer. If specified, `engines.node` must include the bundler baseline of 26.13.1. `build` writes a directory containing `plugin.toml`, `plugin.mjs` (up to 5 MiB), `assets/`, `THIRD_PARTY_NOTICES` and optional documents. The SDK and JS dependencies ship inside the entry. Only Node built-ins remain external.
 
-`fuyu plugin dev` 监听并重编。用 `--app` 或 `FUYU_APP` 指向调试版主程序，退出安全模式，启动主程序前把 `FUYU_NODE_PATH` 设为 Node 可执行文件的绝对路径。当前调试版读默认导出的函数或 `turn`，模板导出的定义只有 `createRuntime` 能创建带 `turn` 的实例。两边还没接上，先用上面的模拟宿主看效果。
+### 在主程序里调试
 
-`dev` watches and rebuilds. Set `--app` or `FUYU_APP` to the debug app, leave safe mode and set `FUYU_NODE_PATH` to an absolute Node executable path before launching the app. The current host expects a function or a default export with `turn`. The template exports a definition whose `createRuntime` returns that instance. Until the host handles this, use the fake above.
+`fuyu plugin dev` 监听改动并重编。用 `--app` 或 `FUYU_APP` 指向调试版主程序，没指定时只重编。安全模式下不会加载开发包。
+
+主程序的 Worker 会调用默认导出的 `createRuntime`，优先用 `turnJson` 处理消息。上面的模拟宿主可以测插件逻辑。开窗、点穿和多屏位置要在主程序里确认。
+
+开发机能打包，主程序仍可能提示「要先下载 Node」。首次加载开发包时，没查到这条路径会自动准备 Node。主程序成功接入市场的运行环境后，会用市场管理并校验的 Node，此时设置 `FUYU_NODE_PATH` 不会覆盖它。
 
 ## 5. SDK 的宿主接口 / SDK host API
 
