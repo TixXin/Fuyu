@@ -4,9 +4,15 @@
 
   <h1>浮屿 Fuyu</h1>
 
-  <p><b>一座岛，收下桌面的零碎</b></p>
+  <p><b>一座留白的小岛，由你定义它的模样。</b></p>
 
-  <p>装这一个就够了：待办、剪贴板、消息、翻译、音乐和 AI 状态这些常用的小工具，都在屏幕顶上这座岛里，后台有事它来找你。Windows 和 macOS 都有，还有配套的 iPhone 和 Android 手机 App，免费开源。</p>
+  <p>
+    浮屿，是海上一座留白的小岛。<br>
+    我们为它打下稳固的地基，四面八方驶来的船只，载着各色物资陆续靠岸。<br>
+    你可以挑选自己喜欢的东西，一点一点，把这座小岛搭成心目中的样子。
+  </p>
+
+  <p>浮屿是一款免费开源的桌面悬浮岛，支持 Windows 和 macOS，另有配套的 iPhone 和 Android 应用。待办、剪贴板、消息、翻译、音乐、AI 助手状态，以及来自社区的各式插件，都可以成为屏幕顶端这座小岛的一部分。</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="docs/assets/readme/download-windows.svg" alt="下载 Windows 版（x64）" width="156" height="38"></a>
