@@ -1235,7 +1235,7 @@ cx.send(async move {
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
-| `keep` | `Keep { id, program, args, cwd, env, env_remove }`：`id` 是你自己起的名字 | `Kept { id, pid, run, started_ms, ended }`。同名、同命令的已经开着就直接给那一个；命令不同先停旧的 |
+| `keep` | `Keep { id, program, args, cwd, env, env_remove, input }`：`id` 是你自己起的名字；`input` 可以不填，填了就在启动后写进标准输入再关掉，最长 1 MB，不留底、不进日志 | `Kept { id, pid, run, started_ms, ended }`。同名、同命令的已经开着就直接给那一个；命令不同先停旧的。填了 `input` 而同名的还在跑，回 `busy`，不动正在跑的 |
 | `kept` | `()` | `Vec<Kept>`：你开着的，和自己退出了还没放手的 |
 | `let_go` | `KeptId { id }` | `bool`：连它起的程序一起停掉，停完才返回；没有这个名字是 `false` |
 | `lines` | `Follow { id, run, after }` | `Vec<Said>`：`after` 之后还记着的行，最多 500 行 |

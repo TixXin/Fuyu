@@ -4,6 +4,7 @@
 
 use std::{
     collections::BTreeMap,
+    fmt,
     sync::{Mutex, MutexGuard, PoisonError},
 };
 
@@ -166,10 +167,13 @@ pub const MAX_LINE: usize = 8 * 1024;
 /// The most lines passed on in a second; a program that prints faster has to wait.
 pub const MAX_LINES_A_SECOND: usize = 500;
 
+/// The longest text for the input of a kept program, in bytes.
+pub const MAX_INPUT: usize = 1024 * 1024;
+
 /// A program to keep running.
 ///
-/// Found and started as [`Run`] is. It has no input.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// Found and started as [`Run`] is. Its input is empty unless [`Keep::input`] is given.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Keep {
     /// The plugin's own name for it, at most 128 bytes.
@@ -188,6 +192,26 @@ pub struct Keep {
     /// Variables of Fuyu the program does not get. `env` is applied afterwards.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub env_remove: Vec<String>,
+    /// Text written to the program's input once it runs, as UTF-8, at most [`MAX_INPUT`] bytes.
+    /// The input is closed after it. The text is not kept, printed or logged. While a program of
+    /// this name runs, [`Process::keep`] with a text fails with `busy` and leaves that one alone,
+    /// so that no text is lost and no answer is cut off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<String>,
+}
+
+impl fmt::Debug for Keep {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.debug_struct("Keep")
+            .field("id", &self.id)
+            .field("program", &self.program)
+            .field("args", &self.args)
+            .field("cwd", &self.cwd)
+            .field("env", &self.env)
+            .field("env_remove", &self.env_remove)
+            .field("input_bytes", &self.input.as_ref().map(String::len))
+            .finish()
+    }
 }
 
 /// The name of a kept program.
@@ -276,7 +300,8 @@ service! {
         /// when the plugin is turned off and when Fuyu closes, however that happens. While one of
         /// that name and with the same command runs, that one is the answer; one with another
         /// command is ended first. Fails with `not-found` when there is no such program or folder
-        /// and `busy` when the plugin keeps [`MAX_KEPT`] already.
+        /// and `busy` when the plugin keeps [`MAX_KEPT`] already, or when there is a text for the
+        /// input and one of that name still runs.
         async fn keep(Keep) -> Kept;
         /// The programs the plugin keeps, and those that ended on their own and were not let go
         /// of since.
@@ -398,10 +423,19 @@ impl Process for FakeProcess {
 
     fn keep(&self, _caller: Caller, request: Keep) -> BoxFuture<'_, Result<Kept, Failure>> {
         let mut state = self.lock();
-        let same = state.kept.iter().find(|(kept, keep)| kept.ended.is_none() && *keep == request);
-        if let Some((kept, _)) = same {
-            let kept = kept.clone();
-            return answer(Ok(kept));
+        let without = Keep { input: None, ..request.clone() };
+        let running = state
+            .kept
+            .iter()
+            .find(|(kept, _)| kept.id == request.id && kept.ended.is_none())
+            .cloned();
+        if let Some((kept, keep)) = running {
+            if request.input.is_some() {
+                return answer(Err(Failure::new("busy", "that program still runs")));
+            }
+            if keep == without {
+                return answer(Ok(kept));
+            }
         }
         state.keeps.push(request.clone());
         let run = state.keeps.len() as u64;
@@ -413,7 +447,7 @@ impl Process for FakeProcess {
             ended: None,
         };
         state.kept.retain(|(kept, _)| kept.id != request.id);
-        state.kept.push((kept.clone(), request));
+        state.kept.push((kept.clone(), without));
         answer(Ok(kept))
     }
 
@@ -472,5 +506,43 @@ impl Process for FakeProcess {
             info
         });
         answer(info.ok_or_else(|| Failure::new(Failure::NOT_FOUND, "not running")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        future::Future,
+        pin::pin,
+        task::{Context, Poll, Waker},
+    };
+
+    use super::*;
+
+    fn now<T>(future: impl Future<Output = T>) -> T {
+        match pin!(future).poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(value) => value,
+            Poll::Pending => panic!("the fake answers at once"),
+        }
+    }
+
+    #[test]
+    fn the_fake_refuses_a_text_while_that_program_runs_and_no_text_is_printed() {
+        let fake = FakeProcess::default();
+        let keep = |input: Option<&str>| Keep {
+            id: "one".into(),
+            program: "claude".into(),
+            input: input.map(str::to_owned),
+            ..Keep::default()
+        };
+        let ask = |request: Keep| now(fake.keep(Caller::default(), request));
+        let first = ask(keep(Some("hello"))).unwrap();
+        assert_eq!(ask(keep(Some("again"))).unwrap_err().code, "busy");
+        assert_eq!(ask(keep(None)).unwrap(), first);
+        fake.end_kept("one", Some(0));
+        assert_ne!(ask(keep(Some("again"))).unwrap().run, first.run);
+        let texts: Vec<_> = fake.keeps().into_iter().map(|keep| keep.input.unwrap()).collect();
+        assert_eq!(texts, ["hello", "again"]);
+        assert!(!format!("{:?}", keep(Some("hello"))).contains("hello"));
     }
 }
