@@ -1,6 +1,31 @@
 use super::*;
 use app_market::node::{Failure, Phase, Program, Progress, State};
-use app_shell_core::arbiter::limits::{BODY_MAX, TITLE_MAX};
+use app_shell_core::arbiter::{attention::Refused as Declined, desk::Desk, limits::{BODY_MAX, TITLE_MAX}};
+use app_shell_ui::Host;
+use futures::channel::mpsc::unbounded;
+use gpui::TestAppContext;
+
+impl Offers {
+    fn ask(&mut self, offer: Offer, now: Option<&str>, lang: Lang) -> Notice {
+        self.deliver(offer, now, lang, Some(Reply::Shown))
+    }
+
+    fn deliver(&mut self, offer: Offer, now: Option<&str>, lang: Lang, reply: Option<Reply>) -> Notice {
+        let mut sent = None;
+        self.present(offer, now, lang, |notice| {
+            sent = Some(notice);
+            reply
+        });
+        sent.unwrap()
+    }
+}
+
+fn posted(offer: Offer, folders: &Arc<cleanup::Folders>) -> Offer {
+    let (events, mut inbox) = unbounded();
+    Told::Read(offer).post(folders, &events);
+    let Ok(Event::Offer(Told::Read(offer))) = inbox.try_recv() else { panic!("missing preview") };
+    offer
+}
 
 fn offer(version: &str) -> Offer {
     package("@a/b", version, None, None).unwrap()
@@ -27,11 +52,13 @@ fn cancelling_discards_the_folder_and_cannot_answer_a_reopened_file() {
     assert!(shown.body.contains("Unreviewed") && !shown.body.contains("Node"));
     assert!(is_key(&shown.id));
     let (yes, no) = actions(&shown, Lang::En);
-    assert!(offers.answered(&shown.id, no).is_none());
+    let close = dismiss_action(&shown).unwrap();
+    assert_eq!(close, no);
+    assert!(offers.answered(&shown.id, &close).is_none());
     assert!(!place.exists(), "what was not wanted is thrown away");
     assert!(offers.answered(&shown.id, yes).is_none());
     let again = offers.ask(offer("1.2.0"), None, Lang::En).banner;
-    assert!(offers.answered(&shown.id, no).is_none());
+    assert!(offers.answered(&shown.id, &close).is_none());
     assert!(offers.answered(&shown.id, yes).is_none());
     assert_eq!(offers.answered(&again.id, actions(&again, Lang::En).0).unwrap().version, "1.2.0");
 }
@@ -83,6 +110,175 @@ fn each_open_file_has_its_own_answer() {
     assert!(offers.answered(&second.id, no).is_none());
     assert!(!other_folder.exists());
     assert_eq!(&*offers.answered(&first.id, yes).unwrap().id, "@a/b");
+}
+
+#[test]
+fn only_the_local_confirmation_supplies_a_matching_cancel_action() {
+    let host = crate::plugins::Bridge::new(false).0;
+    for lang in [Lang::Zh, Lang::En] {
+        for package in [offer("1.0.0"), package("@a/b", "1.0.0", Some(PluginRuntime::Rust), None).unwrap(), node("1.0.0")] {
+            let mut offers = Offers::default();
+            let mut card = offers.ask(package, None, lang).banner.cleaned();
+            let no = actions(&card, lang).1.to_owned();
+            assert_eq!(host.dismiss_action(&card), None);
+            card.buttons.reverse();
+            for button in &mut card.buttons {
+                button.label.clear();
+            }
+            assert_eq!(dismiss_action(&card).as_deref(), Some(no.as_str()));
+            assert_eq!(dismiss_action(&Banner { plugin: "@a/b".into(), ..card.clone() }), None);
+            assert_eq!(dismiss_action(&Banner { id: "installed tea".into(), ..card.clone() }), None);
+            assert_eq!(dismiss_action(&Banner { cause: Cause::Timer, ..card.clone() }), None);
+            let next = offers.ask(offer("1.0.0"), None, lang).banner;
+            let yes = actions(&next, lang).0;
+            let confirm = card.buttons.iter_mut().find(|button| button.action != no).unwrap();
+            confirm.action = yes.to_owned();
+            assert_eq!(dismiss_action(&card), None);
+            card.buttons.retain(|button| button.action == no);
+            assert_eq!(dismiss_action(&card), None);
+        }
+        assert_eq!(dismiss_action(&installed("Tea", true, false, lang).banner), None);
+    }
+}
+
+#[gpui::test]
+fn a_late_close_cannot_close_the_replacement_even_when_only_the_file_changed(cx: &mut TestAppContext) {
+    let folders = cx.update(cleanup::Folders::start);
+    let mut desk = Desk::default();
+    let mut offers = Offers::default();
+    let first = posted(offer("1.0.0"), &folders);
+    let replaced = first.folder();
+    let mut second = posted(offer("1.0.0"), &folders);
+    second.file = "other.fuyu".to_owned();
+    let wanted = second.folder();
+    offers.present(first, None, Lang::Zh, |notice| Some(desk.banner(notice.banner, 0.0).0));
+    let old = desk.banners().shown().unwrap().clone();
+    let captured = dismiss_action(&old).unwrap();
+    offers.present(second, None, Lang::En, |notice| Some(desk.banner(notice.banner, 1.0).0));
+    let current = desk.banners().shown().unwrap();
+    assert_eq!(current.id, old.id);
+    assert_eq!(dismiss_action(&old).as_ref(), Some(&captured));
+    assert!(!current.buttons.iter().any(|button| button.action == captured));
+    assert!(offers.answered(&old.id, &captured).is_none());
+    cx.run_until_parked();
+    assert!(!replaced.exists());
+    assert!(wanted.exists());
+    let close = dismiss_action(current).unwrap();
+    assert_eq!(close, actions(current, Lang::En).1);
+    assert!(offers.answered(&current.id, &close).is_none());
+    cx.run_until_parked();
+    assert!(!wanted.exists());
+    assert!(offers.answered(&current.id, actions(current, Lang::En).0).is_none());
+}
+
+#[gpui::test]
+fn losing_the_window_retires_its_questions_and_a_dead_window_cannot_accept_more(cx: &mut TestAppContext) {
+    let folders = cx.update(cleanup::Folders::start);
+    cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
+    let host = crate::plugins::Bridge::new(false).0;
+    let relay = cx.add_window(move |_, _| {
+        Island::new(host, Default::default(), Desk::default(), app_shell_ui::Room { width: 1000.0, height: 700.0 })
+    });
+    let mut app = relay.update(cx, |_, _, cx| cx.to_async()).unwrap();
+    let mut offers = Offers::default();
+    let first = posted(node("1.0.0"), &folders);
+    let second = posted(named("@a/other", None).unwrap(), &folders);
+    let third = posted(named("@a/hidden", None).unwrap(), &folders);
+    let paths = [first.folder(), second.folder()];
+    let removed = third.folder();
+    let mut notices = app_shell_core::arbiter::notices::Notices::default();
+    notices.set_source(FUYU, &key(&third.id), Some(false));
+    for package in [first, second, third] {
+        offers.present(package, None, Lang::Zh, |notice| notify(relay, notice, &mut app));
+    }
+    let count = |cx: &mut TestAppContext| relay.update(cx, |island, _, _| island.desk().banners().count(FUYU)).unwrap();
+    assert_eq!(count(cx), 3);
+    relay.update(cx, |island, window, cx| {
+        offers.refresh_notices(island, |island| island.configure_notices(notices, Default::default(), window, cx));
+    }).unwrap();
+    cx.run_until_parked();
+    assert!(!removed.exists());
+    assert!(paths.iter().all(|path| path.exists()));
+    assert_eq!(count(cx), 2);
+    offers.lost(relay, &mut app);
+    cx.run_until_parked();
+    assert_eq!(count(cx), 0);
+    assert!(paths.iter().all(|path| !path.exists()));
+    relay.update(cx, |_, window, _| window.remove_window()).unwrap();
+    cx.run_until_parked();
+    let late = posted(offer("2.0.0"), &folders);
+    let unused = late.folder();
+    offers.present(late, None, Lang::En, |notice| notify(relay, notice, &mut app));
+    cx.run_until_parked();
+    assert!(!unused.exists());
+}
+
+#[gpui::test]
+fn only_accepted_cards_replace_the_package_held_for_an_answer(cx: &mut TestAppContext) {
+    let folders = cx.update(cleanup::Folders::start);
+    for accepted in [Reply::Shown, Reply::Queued { ahead: 1 }] {
+        let mut offers = Offers::default();
+        let first = posted(node("1.0.0"), &folders);
+        let wanted = first.folder();
+        let shown = offers.deliver(first, None, Lang::En, Some(accepted)).banner;
+        for reply in [Some(Reply::Refused(Declined::TooMany)), Some(Reply::Nowhere), None] {
+            let other = posted(offer("1.0.0"), &folders);
+            let unused = other.folder();
+            let refused = offers.deliver(other, None, Lang::Zh, reply).banner;
+            assert!(offers.answered(&refused.id, actions(&refused, Lang::Zh).0).is_none());
+            assert!(offers.answered(&refused.id, &dismiss_action(&refused).unwrap()).is_none());
+            cx.run_until_parked();
+            assert!(!unused.exists());
+            assert!(wanted.exists());
+        }
+        let chosen = offers.answered(&shown.id, actions(&shown, Lang::En).0).unwrap();
+        assert!(offers.answered(&shown.id, &dismiss_action(&shown).unwrap()).is_none());
+        cx.run_until_parked();
+        assert_eq!(chosen.folder(), wanted);
+        assert!(wanted.exists());
+        drop(chosen);
+        cx.run_until_parked();
+        assert!(!wanted.exists());
+    }
+}
+
+#[gpui::test]
+fn failed_delivery_and_shutdown_release_only_unclaimed_temp_dirs(cx: &mut TestAppContext) {
+    let folders = cx.update(cleanup::Folders::start);
+    let mut offers = Offers { folders: Arc::downgrade(&folders), ..Offers::default() };
+    let (events, inbox) = unbounded();
+    drop(inbox);
+    let failed = offer("1.0.0");
+    let missed = failed.folder();
+    Told::Read(failed).post(&folders, &events);
+    cx.run_until_parked();
+    assert!(!missed.exists());
+
+    let first = offers.ask(posted(offer("1.0.0"), &folders), None, Lang::En).banner;
+    let installing = offers.answered(&first.id, actions(&first, Lang::En).0).unwrap();
+    let chosen = installing.folder();
+    let source = tempfile::tempdir().unwrap();
+    let file = source.path().join("tea.fuyu");
+    let original = include_bytes!("../../tests/samples/offer/signed.fuyu");
+    std::fs::write(&file, original).unwrap();
+    let next = posted(read(&file, &market(), Lang::Zh).unwrap(), &folders);
+    let waiting = next.folder();
+    let queued = offers.deliver(next, None, Lang::Zh, Some(Reply::Queued { ahead: 2 })).banner;
+    let (events, inbox) = unbounded();
+    let late = node("2.0.0");
+    let reading = late.folder();
+    Told::Read(late).post(&folders, &events);
+    offers.stop();
+    offers.stop();
+    cx.run_until_parked();
+    assert!(!waiting.exists() && !reading.exists());
+    assert!(offers.answered(&queued.id, actions(&queued, Lang::Zh).0).is_none());
+    assert_eq!(std::fs::read(&file).unwrap(), original.as_slice());
+    assert!(chosen.exists());
+    drop(inbox);
+    drop(installing);
+    cx.run_until_parked();
+    assert!(!chosen.exists());
 }
 
 fn previewed(kernel: &Arc<Kernel>, mut offer: Offer, safe: bool, state: Option<State>) -> Offer {

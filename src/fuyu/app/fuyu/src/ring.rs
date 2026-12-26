@@ -185,6 +185,10 @@ impl Host for Desktop {
         self.plugins.banner(plugin, id, window, cx)
     }
 
+    fn dismiss_action(&self, banner: &Banner) -> Option<String> {
+        offer::dismiss_action(banner)
+    }
+
     fn utc_offset_minutes(&self) -> i32 {
         self.plugins.utc_offset_minutes()
     }
