@@ -1,12 +1,14 @@
 mod deputy;
 mod desk;
 mod desktop;
+mod inventory;
 mod island;
 mod keys;
 mod language;
 mod look;
 mod mac;
 mod menu;
+mod navigation;
 mod permissions;
 mod place;
 mod proxy;

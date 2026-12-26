@@ -54,7 +54,7 @@ fn card(plugin: &str, title: Words, summary: Words, status: Status) -> Card {
         summary,
         version: "0.3.1".into(),
         icon: None,
-        settings: !matches!(status, Status::Off { .. }),
+        settings: true,
         status,
         slowed: false,
         traces: Vec::new(),
@@ -100,7 +100,7 @@ fn cards() -> Vec<Card> {
             detail: "panicked at src/lib.rs:41: index out of bounds".into(),
         }),
     };
-    vec![
+    let mut cards = vec![
         history,
         card(
             "demo/timer",
@@ -126,7 +126,16 @@ fn cards() -> Vec<Card> {
             words("今天和明后天的天气", "The weather today and the days after"),
             broken,
         ),
-    ]
+    ];
+    cards.extend(MORE.iter().enumerate().map(|(at, (zh, en))| {
+        let mut demo = card(&format!("demo/more-{at}"), words(zh, en), Words::default(), Status::Idle);
+        if at % 3 == 0 {
+            demo.runtime = fuyu_api::PluginRuntime::Node;
+            demo.status = Status::Off { why: Some(Why::User) };
+        }
+        demo
+    }));
+    cards
 }
 
 fn setting(key: &str, kind: SettingKind, title: Words, default: Value) -> Setting {
@@ -313,7 +322,7 @@ fn commands() -> Vec<Command> {
 fn good(name: &str, icon: &str, title: Words, summary: Words, installed: Option<&str>) -> Good {
     Good {
         runtime: fuyu_api::PluginRuntime::Rust,
-        id: format!("@fuyu/{name}"),
+        id: format!("demo/{name}"),
         title,
         summary,
         notes: words("修了几处毛病", "Mends a few things"),
@@ -334,7 +343,8 @@ fn good(name: &str, icon: &str, title: Words, summary: Words, installed: Option<
 
 fn shop() -> Shop {
     let tides = words("看今天几点涨潮，出门前心里有数", "See when the tide comes in today");
-    let weather = good("weather", "cloud", words("天气", "Weather"), words("岛上看天气和下雨提醒", "Weather and rain on the island"), None);
+    let mut weather = good("weather", "cloud", words("天气", "Weather"), words("岛上看天气和下雨提醒", "Weather and rain on the island"), None);
+    weather.runtime = fuyu_api::PluginRuntime::Node;
     let going = Good { going: Some(Going::Downloading(0.4)), ..good("music", "music", words("音乐", "Music"), words("正在放什么，能切歌", "What is playing, with controls"), None) };
     let stuck = Good { hitch: Some(Hitch::NotTrusted), ..good("search", "search", words("搜索", "Search"), words("找文件和程序", "Finds files and programs"), None) };
     let moved = Good { moved: Some(Moved::Signer), official: false, publisher: "ann".into(), ..good("tides", "globe", words("赶海", "Shoreline"), tides, Some("1.0.0")) };
@@ -482,11 +492,15 @@ impl Source for Demo {
             fonts: Vec::new(),
             proxy_password: Some(true),
             at_login: Some(AtLogin::Blocked),
-            permissions: vec![
-                (permission::ACCESSIBILITY, permission::State::Granted),
-                (permission::SCREEN_RECORDING, permission::State::Missing),
-                (permission::AUTOMATION, permission::State::Unknown),
-            ],
+            permissions: if cfg!(target_os = "macos") {
+                vec![
+                    (permission::ACCESSIBILITY, permission::State::Granted),
+                    (permission::SCREEN_RECORDING, permission::State::Missing),
+                    (permission::AUTOMATION, permission::State::Unknown),
+                ]
+            } else {
+                Vec::new()
+            },
             trouble: Trouble {
                 safe: Some(Safe {
                     level: Level::Official,

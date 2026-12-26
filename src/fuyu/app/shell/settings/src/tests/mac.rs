@@ -118,11 +118,11 @@ fn mac_settings_round_trip_through_the_desk_and_test_source() {
 #[test]
 fn hover_haptic_rows_show_and_search_only_on_mac() {
     let fixture = Fixture::new();
-    let motion = pages::find("motion").expect("motion page");
+    let opening = pages::find("opening").expect("opening page");
 
     let off = MacSettings::default();
     let mac_off = fixture.now(&off, true, Lang::En);
-    let fields_off: Vec<_> = motion
+    let fields_off: Vec<_> = opening
         .sections(&mac_off)
         .into_iter()
         .flat_map(|section| section.fields)
@@ -140,7 +140,7 @@ fn hover_haptic_rows_show_and_search_only_on_mac() {
         ..MacSettings::default()
     };
     let mac_on = fixture.now(&on, true, Lang::En);
-    let fields_on: Vec<_> = motion
+    let fields_on: Vec<_> = opening
         .sections(&mac_on)
         .into_iter()
         .flat_map(|section| section.fields)
@@ -154,7 +154,7 @@ fn hover_haptic_rows_show_and_search_only_on_mac() {
         assert!(field.title.is_ascii() && field.help.is_ascii(), "{}", field.key);
     }
     let mac_on_zh = fixture.now(&on, true, Lang::Zh);
-    for field in motion.sections(&mac_on_zh).into_iter().flat_map(|section| section.fields) {
+    for field in opening.sections(&mac_on_zh).into_iter().flat_map(|section| section.fields) {
         assert!(
             !field.title.is_ascii() && (field.help.is_empty() || !field.help.is_ascii()),
             "{}",
@@ -193,7 +193,8 @@ fn hover_haptic_rows_show_and_search_only_on_mac() {
 fn turning_on_hover_haptic_reveals_its_strength_and_lists_both_as_changed(
     cx: &mut TestAppContext,
 ) {
-    let (told, shown, cx) = show(cx, Target::Page("motion"), 980.0);
+    let (told, shown, cx) = show(cx, Target::Page("opening"), 980.0);
+    cx.simulate_resize(size(px(1200.0), px(1800.0)));
     assert!(has(cx, "Trackpad haptic on island hover"));
     assert!(!has(cx, "Haptic strength"));
     cx.simulate_keystrokes("secondary-f");
@@ -212,6 +213,7 @@ fn turning_on_hover_haptic_reveals_its_strength_and_lists_both_as_changed(
             ..MacSettings::default()
         }
     );
+    press(cx, Role::Tab, "Home");
     press(cx, Role::Tab, "Changed by me");
     assert_eq!(shown.read_with(cx, |shown, _| shown.page()), CHANGED);
     assert!(has(cx, "Trackpad haptic on island hover"));
@@ -286,9 +288,9 @@ fn space_switch_settings_default_on_for_mac_off_elsewhere_and_show_only_on_mac()
     assert_eq!(parsed.space_number, cfg!(target_os = "macos"));
 
     let fixture = Fixture::new();
-    let bar = pages::find("bar").expect("bar page");
+    let motion = pages::find("motion").expect("motion page");
     let mac_now = fixture.now(&mac_default, true, Lang::En);
-    let fields: Vec<_> = bar
+    let fields: Vec<_> = motion
         .sections(&mac_now)
         .into_iter()
         .flat_map(|section| section.fields)
@@ -299,7 +301,7 @@ fn space_switch_settings_default_on_for_mac_off_elsewhere_and_show_only_on_mac()
         assert!(field.title.is_ascii() && field.help.is_ascii(), "{}", field.key);
     }
     let mac_zh = fixture.now(&mac_default, true, Lang::Zh);
-    for field in bar
+    for field in motion
         .sections(&mac_zh)
         .into_iter()
         .flat_map(|section| section.fields)
@@ -309,7 +311,7 @@ fn space_switch_settings_default_on_for_mac_off_elsewhere_and_show_only_on_mac()
     }
 
     let win_now = fixture.now(&mac_default, false, Lang::En);
-    let win_fields: Vec<_> = bar
+    let win_fields: Vec<_> = motion
         .sections(&win_now)
         .into_iter()
         .flat_map(|section| section.fields)
@@ -328,8 +330,8 @@ fn space_switch_settings_default_on_for_mac_off_elsewhere_and_show_only_on_mac()
 
 #[cfg(target_os = "macos")]
 #[gpui::test]
-fn closed_island_page_exposes_and_searches_desktop_switch_toggles(cx: &mut TestAppContext) {
-    let (told, shown, cx) = show(cx, Target::Page("bar"), 980.0);
+fn motion_page_exposes_and_searches_desktop_switch_toggles(cx: &mut TestAppContext) {
+    let (told, shown, cx) = show(cx, Target::Page("motion"), 980.0);
     cx.simulate_resize(size(px(980.0), px(1400.0)));
     assert!(has(cx, "Notch light sweep on desktop switch"));
     assert!(has(cx, "Show the desktop number on switch"));

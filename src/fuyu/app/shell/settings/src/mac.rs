@@ -78,7 +78,7 @@ fn field(
         .default(usual)
 }
 
-fn bar(now: &MacSettings, lang: Lang) -> Section {
+fn desktops(now: &MacSettings, lang: Lang) -> Section {
     let fields = vec![
         field(
             SPACE_SWEEP,
@@ -110,7 +110,7 @@ fn bar(now: &MacSettings, lang: Lang) -> Section {
     }
 }
 
-fn motion(now: &MacSettings, lang: Lang) -> Section {
+fn trackpad(now: &MacSettings, lang: Lang) -> Section {
     let mut fields = vec![field(
         HOVER_HAPTIC,
         ("鼠标进岛时触控板轻震", "Trackpad haptic on island hover"),
@@ -147,8 +147,8 @@ pub fn sections(page: &str, now: &MacSettings, is_mac: bool, lang: Lang) -> Vec<
         return Vec::new();
     }
     match page {
-        "bar" => vec![bar(now, lang)],
-        "motion" => vec![motion(now, lang)],
+        "motion" => vec![desktops(now, lang)],
+        "opening" => vec![trackpad(now, lang)],
         _ => Vec::new(),
     }
 }

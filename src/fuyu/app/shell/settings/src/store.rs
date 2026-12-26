@@ -34,7 +34,6 @@ impl Store for Kernel {
     fn read(&self) -> Vec<Entry> {
         self.plugins()
             .into_iter()
-            .filter(crate::desk::available)
             .filter_map(|plugin| {
                 let manifest = plugin.manifest?;
                 if manifest.settings.is_empty() {

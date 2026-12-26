@@ -10,7 +10,7 @@ use super::{
     window::{has, show_with},
     words,
 };
-use crate::{Deputy, Facts, Hook, Phone, Target, Word, deputy, pages::PLUGIN_SETTINGS};
+use crate::{Deputy, Facts, Hook, Phone, Target, Word, deputy, pages::PROVIDERS};
 use std::sync::Arc;
 
 fn able() -> Deputy {
@@ -66,7 +66,7 @@ fn show(
         hooks,
         ..Facts::default()
     };
-    let (told, shown, cx) = show_with(cx, facts, Target::Page(PLUGIN_SETTINGS), 980.0);
+    let (told, shown, cx) = show_with(cx, facts, Target::Page(PROVIDERS), 980.0);
     let form = shown.read_with(cx, |shown, _| shown.form.clone());
     (told, form, cx)
 }
@@ -172,7 +172,7 @@ fn letting_a_phone_allow_reaches_the_source_and_nothing_else_does_it(cx: &mut Te
         phones: vec![phone("AAAA", "One", false)],
         ..Facts::default()
     };
-    let (told, shown, cx) = show_with(cx, facts, Target::Page(PLUGIN_SETTINGS), 980.0);
+    let (told, shown, cx) = show_with(cx, facts, Target::Page(PROVIDERS), 980.0);
     let form = shown.read_with(cx, |shown, _| shown.form.clone());
     assert_eq!(told.take(), []);
     for on in [true, false] {

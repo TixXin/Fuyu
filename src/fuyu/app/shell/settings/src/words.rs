@@ -47,6 +47,25 @@ words! {
     PhonesHint: "手机上看到的命令由手机远控插件转过去。手机每次点「允许」都有记录，写明是哪台手机", "The command a phone shows is passed on by the phone remote plugin. Every Allow from a phone is noted, with the name of the phone";
     Settings: "设置", "Settings";
     Search: "搜索设置", "Search settings";
+    ClearSearch: "清空搜索", "Clear search";
+    BackToSearch: "返回搜索结果", "Back to results";
+    BackToList: "返回插件列表", "Back to plugins";
+    BrowseMarket: "去插件市场", "Browse plugins";
+    NoLongerInstalled: "这个插件没有安装，可以在市场查找", "This plugin is not installed. Look for it in the market.";
+    NotVisible: "当前条件下没有这一项", "This setting is currently unavailable";
+    NoHandlers: "还没有可选的处理者", "No handlers available yet";
+    NoLayout: "还没有插件添加界面", "No plugin has added a view yet";
+    LayoutTitle: "界面布局", "Plugin layout";
+    ShopUnavailable: "市场还没准备好，已装插件仍可管理", "The market is not ready. You can still manage installed plugins.";
+    PreviewFont: "设置字体", "Choose font";
+    PreviewPulse: "设置亮点颜色", "Set pulse color";
+    PreviewCorner: "设置面板圆角", "Set panel corners";
+    PreviewDisplay: "选择显示器", "Choose display";
+    LayoutHint: "选择位置，调整插件在哪里显示", "Choose a location to change where plugins appear";
+    NoDeveloper: "还没有加载开发目录", "No development folder loaded";
+    DeveloperHint: "这里可以查看本地插件和运行状态", "Local plugins and their runtime status will appear here";
+    NoNotices: "还没有提醒来源", "No notification sources yet";
+    Prerequisite: "先查看", "See first";
     SearchNothing: "没有找到", "Nothing found";
     SearchHint: "换个词试试，中文英文都行", "Try another word, in Chinese or English";
     Pages: "设置的页", "Settings pages";
@@ -166,4 +185,14 @@ words! {
     HitchNotTrusted: "内容和签名对不上，没有用它", "It does not match its signature and was not used";
     HitchTooOld: "市场的目录太旧了，连上网再试", "The list of the market is too old. Try again when you are online";
     HitchDamaged: "这个包坏了，没有装", "This package is damaged and was not installed";
+}
+
+
+impl Word {
+    pub fn runtime(runtime: fuyu_api::PluginRuntime) -> Self {
+        match runtime {
+            fuyu_api::PluginRuntime::Rust => Self::RustPlugin,
+            fuyu_api::PluginRuntime::Node => Self::NodePlugin,
+        }
+    }
 }

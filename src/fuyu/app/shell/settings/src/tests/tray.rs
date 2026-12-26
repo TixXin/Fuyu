@@ -171,6 +171,7 @@ fn tray_settings_can_be_found_and_changed_in_the_window(cx: &mut TestAppContext)
     cx.run_until_parked();
     assert!(!lock(&told.tray).visible);
 
+    press(cx, Role::Tab, "Home");
     press(cx, Role::Tab, "Changed by me");
     assert_eq!(shown.read_with(cx, |shown, _| shown.page()), CHANGED);
     assert!(has(cx, "first"));

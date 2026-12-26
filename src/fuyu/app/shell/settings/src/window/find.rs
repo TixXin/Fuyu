@@ -1,21 +1,27 @@
 use app_kit::{
     Size, Tone,
     empty::{Empty, EmptyKind},
+    form::Value,
     input::draw,
     list::{Group, ListSpec, Row},
     text::Text,
+    toggle::Toggle,
 };
 use gpui::{Context, IntoElement, SharedString, Window};
 
 use super::{SettingsWindow, hits};
-use crate::{
-    Word,
-    pages::{self, PLUGINS},
-};
+use crate::{Word, pages};
 
 impl SettingsWindow {
     pub(super) fn look_up(&mut self, cx: &mut Context<Self>) {
-        self.hits = hits::look(&self.query, &self.now());
+        if self.query.is_empty() {
+            self.hits.clear();
+            self.found.update(cx, |list, cx| list.fed_by(None, cx));
+            return;
+        }
+        let mut initials = std::mem::take(&mut self.initials);
+        self.hits = hits::look(&self.query, &self.now(), &mut initials);
+        self.initials = initials;
         let lang = self.lang;
         let mut groups: Vec<Group> = Vec::new();
         for hit in &self.hits {
@@ -50,6 +56,20 @@ impl SettingsWindow {
         let rows = self.hits.iter().enumerate().map(|(at, hit)| {
             let mut row = Row::new(SharedString::from(at.to_string()), hit.title.clone());
             row.presses = true;
+            if let (Some(on), Some(field)) = (hit.toggle, hit.field.clone()) {
+                let this = cx.entity().downgrade();
+                let title = hit.title.clone();
+                row.trail.push(draw(move |_, _| {
+                    let (this, field) = (this.clone(), field.clone());
+                    Toggle::new("switch", title.clone(), on).bare()
+                        .on_change(move |on, window, cx| {
+                            let _ = this.update(cx, |this, cx| {
+                                this.change(&field, &Value::Flag(on), window, cx);
+                            });
+                        })
+                        .into_any_element()
+                }));
+            }
             if !hit.help.is_empty() {
                 let help = hit.help.clone();
                 row.extra = Some(draw(move |_, _| {
@@ -64,6 +84,7 @@ impl SettingsWindow {
         });
         let rows = rows.collect();
         self.found.update(cx, |list, cx| {
+            list.fed_by(Some(&self.search), cx);
             list.respec(spec, cx);
             list.put_rows(0, rows, cx);
         });
@@ -73,16 +94,35 @@ impl SettingsWindow {
         let Some(hit) = self.hits.get(at).cloned() else {
             return;
         };
-        self.turn(hit.page, hit.plugin.clone(), window, cx);
-        if hit.page == PLUGINS {
-            self.opened = hit.plugin;
-        }
+        let results = (self.query.clone(), at);
+        self.turn(hit.page, hit.plugin, window, cx);
+        self.results = Some(results);
         if let Some(field) = hit.field {
-            let scroll = self.scroll.clone();
-            self.form
-                .update(cx, |form, cx| form.point(field, Some(scroll), cx));
+            self.opened = None;
+            self.point_at(field, window, cx);
+        } else {
+            window.focus(&self.handle, cx);
         }
-        window.focus(&self.handle, cx);
+    }
+
+    pub(super) fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.query = SharedString::default();
+        self.search.update(cx, |search, cx| search.set_text("", window, cx));
+        self.look_up(cx);
+        self.start_search(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn back_to_results(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((query, at)) = self.results.take() else { return };
+        self.search.update(cx, |search, cx| search.set_text(query.clone(), window, cx));
+        self.query = query;
+        self.look_up(cx);
+        self.start_search(window, cx);
+        cx.defer_in(window, move |this, _, cx| {
+            this.found.update(cx, |found, cx| found.show(at, cx));
+        });
+        cx.notify();
     }
 
     pub(super) fn start_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {

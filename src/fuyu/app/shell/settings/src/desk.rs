@@ -183,13 +183,12 @@ fn icon(folder: &Path, manifest: &Manifest) -> Option<IconSource> {
 
 fn card(kernel: &Kernel, plugin: Plugin) -> Card {
     let manifest = plugin.manifest.as_deref();
-    let is_on = available(&plugin);
     Card {
         runtime: plugin.runtime,
         title: manifest.map_or_else(|| named(&plugin.id), |manifest| manifest.title.clone()),
         summary: manifest.map_or_else(Words::default, |manifest| manifest.summary.clone()),
         icon: manifest.and_then(|manifest| icon(&plugin.folder, manifest)),
-        settings: is_on && manifest.is_some_and(|manifest| !manifest.settings.is_empty()),
+        settings: manifest.is_some_and(|manifest| !manifest.settings.is_empty()),
         traces: kernel.traces(&plugin.id),
         plugin: plugin.id.to_string(),
         version: plugin.version,
@@ -385,6 +384,8 @@ impl Source for Desk {
         let at_login = self.login().and_then(|item| item.now());
         let permissions = self.granted();
         let waiting_cards = self.kept.read::<desktop::Waiting>(desktop::OLD).0.waiting;
+        let shop = self.seller().ok().map(|seller| seller.shop());
+        let updates = self.updater().map(|updater| updater.news());
         let safe = self.helper().and_then(|helper| helper.safe());
         let Ok(kernel) = self.kernel() else {
             return Facts {
@@ -396,6 +397,8 @@ impl Source for Desk {
                     ..Trouble::default()
                 },
                 waiting_cards,
+                shop,
+                updates,
                 ..Facts::default()
             };
         };
@@ -431,8 +434,8 @@ impl Source for Desk {
                 is_running: true,
                 step: kernel.hunt().map(|hunt| hunt.step),
             },
-            shop: self.seller().ok().map(|seller| seller.shop()),
-            updates: self.updater().map(|updater| updater.news()),
+            shop,
+            updates,
         }
     }
 

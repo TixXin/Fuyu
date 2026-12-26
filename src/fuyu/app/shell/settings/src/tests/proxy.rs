@@ -251,6 +251,7 @@ fn a_server_is_used_only_after_it_was_saved(cx: &mut TestAppContext) {
 fn what_was_not_saved_is_forgotten_on_another_page(cx: &mut TestAppContext) {
     let (told, shown, cx) = show(cx, Target::Page(NETWORK), 980.0);
     press(cx, Role::RadioButton, "Manual");
+    press(cx, Role::Tab, "Home");
     press(cx, Role::Tab, "Changed by me");
     assert_eq!(shown.read_with(cx, |shown, _| shown.page()), CHANGED);
     assert!(has(cx, "Everything is at its default"));

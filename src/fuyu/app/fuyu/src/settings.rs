@@ -55,8 +55,13 @@ impl Settings {
         cx.spawn(async move |cx| match opening.await {
             Ok(window) => {
                 let before = shown.replace(Shown::Open(window));
-                let wanted = if let Shown::Opening(wanted) = before { wanted } else { target };
-                cx.update(|cx| turn_to(window, wanted, cx));
+                cx.update(|cx| {
+                    to_the_front(window, |settings, window, cx| {
+                        if let Shown::Opening(wanted) = before && wanted != target {
+                            settings.go(wanted, window, cx);
+                        }
+                    }, cx);
+                });
             }
             Err(error) => {
                 shown.replace(Shown::Closed);
