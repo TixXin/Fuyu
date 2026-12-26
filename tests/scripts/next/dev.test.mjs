@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { environment, stampOf, staleOnes } from "../../../scripts/next/dev.mjs";
+import { environment, route, stampOf, staleOnes } from "../../../scripts/next/dev.mjs";
 
 test("a stamp follows what a plugin is built from, not its tests or build output", (t) => {
   const base = mkdtempSync(join(tmpdir(), "dev-next-"));
@@ -35,4 +35,12 @@ test("only a person at the keyboard gets a build that may change their own files
   assert.equal(environment({ FUYU_NEXT_HOME: "D:\\test" }, own).FUYU_USER_HOME, undefined);
   assert.equal(environment({ FUYU_USER_HOME: "D:\\test" }, own).FUYU_USER_HOME, "D:\\test");
   assert.equal(environment({}, undefined).FUYU_USER_HOME, undefined);
+});
+
+test("a Mac builds what it is about to open, and only --win hands the build to Windows", () => {
+  const mac = { env: {}, platform: "darwin" };
+  assert.deepEqual(route({ ...mac }), { env: { FUYU_HEAVY_REMOTE: "off" }, launch: true });
+  assert.deepEqual(route({ ...mac, buildOnly: true }), { env: { FUYU_HEAVY_REMOTE: "off" }, launch: false });
+  assert.deepEqual(route({ ...mac, win: true, env: { FUYU_HEAVY_REMOTE: "off" } }), { env: {}, launch: false });
+  assert.deepEqual(route({ win: true, env: {}, platform: "win32" }), { env: {}, launch: true });
 });

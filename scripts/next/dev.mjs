@@ -14,11 +14,12 @@ const DEV = join(NEXT, "app", "target", "dev");
 const EXE = process.platform === "win32" ? ".exe" : "";
 const BUILD_ENV = { CARGO_PROFILE_DEV_DEBUG: "0", CARGO_PROFILE_TEST_DEBUG: "0", CARGO_INCREMENTAL: "0" };
 
-const HELP = `pnpm dev:next [--no-plugins] [--build-only]
+const HELP = `pnpm dev:next [--no-plugins] [--build-only] [--win]
 
-  编译并启动新版浮屿的开发版，只重编改过的部分。按 Ctrl+C 退出。
+  在本机编译并启动新版浮屿的开发版，只重编改过的部分。按 Ctrl+C 退出。
   --no-plugins   只编主程序，插件用上次编好的
-  --build-only   只编译，不启动`;
+  --build-only   只编译，不启动
+  --win          Mac 上用：转到远程 Windows 编译；编出来的是 Windows 版，留在那边，不启动`;
 
 export function filesUnder(dir, skip = new Set(["target", "node_modules", "tests"])) {
   if (!existsSync(dir)) return [];
@@ -41,8 +42,8 @@ export function staleOnes(names, { stampFor, builtStamp }) {
   return names.filter((name) => builtStamp(name) !== stampFor(name));
 }
 
-function run(command, args) {
-  const result = spawnSync(command, args, { cwd: ROOT, stdio: "inherit", env: { ...process.env, ...BUILD_ENV } });
+function run(command, args, env = process.env) {
+  const result = spawnSync(command, args, { cwd: ROOT, stdio: "inherit", env: { ...env, ...BUILD_ENV } });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} 没成功（${result.status}）`);
 }
@@ -104,6 +105,12 @@ export function environment(env, own) {
   return byAgent || !own ? { ...env } : { ...env, FUYU_USER_HOME: own };
 }
 
+export function route({ win, buildOnly, env, platform }) {
+  if (platform === "win32") return { env: { ...env }, launch: !buildOnly };
+  const { FUYU_HEAVY_REMOTE, ...rest } = env;
+  return win ? { env: rest, launch: false } : { env: { ...rest, FUYU_HEAVY_REMOTE: "off" }, launch: !buildOnly };
+}
+
 function start() {
   const changed = join(DEV, "changed");
   const fresh = existsSync(changed) && readdirSync(changed).length > 0;
@@ -121,19 +128,20 @@ function start() {
 
 function main() {
   const { values } = parseArgs({
-    options: { "no-plugins": { type: "boolean" }, "build-only": { type: "boolean" }, inside: { type: "boolean" }, help: { type: "boolean", short: "h" } },
+    options: { "no-plugins": { type: "boolean" }, "build-only": { type: "boolean" }, win: { type: "boolean" }, inside: { type: "boolean" }, help: { type: "boolean", short: "h" } },
   });
   if (values.help) return console.log(HELP);
   if (values.inside) return build({ plugins: !values["no-plugins"] });
   const args = ["scripts/heavy/heavy.mjs", "--label", "dev-next", "--", "node", "scripts/next/dev.mjs", "--inside"];
   if (values["no-plugins"]) args.push("--no-plugins");
+  const { env, launch } = route({ win: values.win, buildOnly: values["build-only"], env: process.env, platform: process.platform });
   try {
-    run(process.execPath, args);
+    run(process.execPath, args, env);
   } catch (error) {
-    if (values["build-only"] || !existsSync(join(DEV, `fuyu-next${EXE}`))) throw error;
+    if (!launch || !existsSync(join(DEV, `fuyu-next${EXE}`))) throw error;
     console.error(`[dev:next] 这次没编过（可能有会话正改到一半），先开上次编好的那份。${error.message}`);
   }
-  if (!values["build-only"]) start();
+  if (launch) start();
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === HERE) {
