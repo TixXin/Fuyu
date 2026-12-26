@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use fuyu_api::{Manifest, Setting, SettingKind, ShowIf, goes_round};
+use fuyu_api::{Manifest, Point, Setting, SettingKind, ShowIf, goes_round};
 use serde_json::{Map, Value};
 
 use crate::Failed;
@@ -46,7 +46,15 @@ pub fn problems(manifest: &Manifest, dir: &Path) -> Vec<String> {
             found.push(format!("重复了 / listed twice: {kind} {id}"));
         }
     }
+    for point in &manifest.points {
+        if point.kind == Point::Unknown {
+            found.push(format!("接入点类型不认识 / unknown point kind: {}", point.id));
+        }
+    }
     for setting in &manifest.settings {
+        if setting.kind == SettingKind::Unknown {
+            found.push(format!("设置类型不认识 / unknown setting kind: {}", setting.key));
+        }
         found.extend(condition_problems(&manifest.settings, setting));
     }
     for command in &manifest.commands {

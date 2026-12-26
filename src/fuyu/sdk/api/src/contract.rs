@@ -168,6 +168,12 @@ pub trait Contract: 'static {
     fn serve(api: Arc<Self::Api>) -> Arc<dyn Wire>;
 }
 
+/// 把 [`Contract::WITHIN`] 里指定的秒数换成消息用的毫秒数。没写或写零时用默认时限。
+pub fn method_budget_ms(within: &[(&str, u32)], method: &str) -> Option<u32> {
+    let (_, secs) = within.iter().find(|(name, _)| *name == method)?;
+    (*secs != 0).then(|| secs.saturating_mul(1_000))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SignalKind {
@@ -175,6 +181,8 @@ pub enum SignalKind {
     State,
     /// 一次性的事，带序号，断开再接上时补没收到的。
     Event,
+    #[serde(other)]
+    Unknown,
 }
 
 /// 一路能订阅的东西。`P` 是订阅时带的参数，`T` 是每次收到的内容。

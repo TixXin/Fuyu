@@ -39,6 +39,7 @@ pub const fn most(point: Point) -> usize {
         Point::IslandPage | Point::Collapsed | Point::Line | Point::Onboarding => 2,
         Point::SideDock | Point::Settings => 4,
         Point::Banner | Point::Widget | Point::Window => 8,
+        Point::Unknown => 0,
     }
 }
 

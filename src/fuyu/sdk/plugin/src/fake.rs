@@ -160,6 +160,7 @@ impl<P: Plugin> Fake<P> {
         }
         let points = list("points").into_iter().map(|point| {
             let kind = point.get("kind").cloned().expect("point kind").try_into().expect("unknown point kind");
+            assert_ne!(kind, Point::Unknown, "unknown point kind");
             (kind, point.get("id").and_then(toml::Value::as_str).expect("point id").to_owned())
         });
         self.points = Some(points.collect());

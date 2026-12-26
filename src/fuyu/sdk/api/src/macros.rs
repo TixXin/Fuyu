@@ -12,6 +12,7 @@
 /// ```
 ///
 /// 调用最多等 30 秒。要更久的方法在后面写 `, within <秒数>`，`async fn` 和 `stream fn` 都能写。
+/// 提供者没实现的方法默认回 `unsupported`。
 #[macro_export]
 macro_rules! service {
     ($(#[$meta:meta])* $vis:vis trait $api:ident as $contract:ident = $name:literal { $($body:tt)* }) => {
@@ -54,8 +55,16 @@ macro_rules! __service {
     ) => {
         $($meta)*
         $vis trait $api: $crate::Shared + 'static {
-            $($($call_doc)* fn $method(&self, caller: $crate::Caller, request: $request) -> $crate::BoxFuture<'_, Result<$answer, $crate::Failure>>;)*
-            $($($flow_doc)* fn $flow(&self, caller: $crate::Caller, request: $ask, out: $crate::Out<$part>) -> $crate::BoxFuture<'_, Result<(), $crate::Failure>>;)*
+            $($($call_doc)* fn $method(&self, _caller: $crate::Caller, _request: $request) -> $crate::BoxFuture<'_, Result<$answer, $crate::Failure>> {
+                ::std::boxed::Box::pin(async {
+                    Err($crate::Failure::new($crate::Failure::UNSUPPORTED, concat!($name, " ", stringify!($method))))
+                })
+            })*
+            $($($flow_doc)* fn $flow(&self, _caller: $crate::Caller, _request: $ask, _out: $crate::Out<$part>) -> $crate::BoxFuture<'_, Result<(), $crate::Failure>> {
+                ::std::boxed::Box::pin(async {
+                    Err($crate::Failure::new($crate::Failure::UNSUPPORTED, concat!($name, " ", stringify!($flow))))
+                })
+            })*
         }
 
         $($meta)*

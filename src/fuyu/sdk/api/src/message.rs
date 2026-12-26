@@ -63,6 +63,8 @@ pub enum Closed {
     Withdrawn,
     /// 要用户回答，可是开着勿扰，浮屿没拦着人，让你交回原处去办。
     HandedBack,
+    #[serde(other)]
+    Unknown,
 }
 
 /// 主程序发给插件的消息。
@@ -102,12 +104,32 @@ pub enum Inbound {
 
 /// 插件改输入框里的字。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
+#[serde(rename_all = "kebab-case", try_from = "Value")]
 pub enum Edit {
     Clear,
     Set(String),
     /// 插到光标处。
     Insert(String),
+    Unknown,
+}
+
+impl TryFrom<Value> for Edit {
+    type Error = &'static str;
+
+    fn try_from(value: Value) -> Result<Self, Self::Error> {
+        let (name, body) = match value {
+            Value::String(name) => (name, Value::Null),
+            Value::Object(fields) if fields.len() == 1 => fields.into_iter().next().ok_or("empty edit")?,
+            _ => return Err("expected one edit"),
+        };
+        match (name.as_str(), body) {
+            ("clear", Value::Null) => Ok(Self::Clear),
+            ("set", Value::String(text)) => Ok(Self::Set(text)),
+            ("insert", Value::String(text)) => Ok(Self::Insert(text)),
+            ("clear" | "set" | "insert", _) => Err("invalid edit body"),
+            _ => Ok(Self::Unknown),
+        }
+    }
 }
 
 /// 插件发给主程序的消息。

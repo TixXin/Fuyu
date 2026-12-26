@@ -10,7 +10,7 @@ use std::{
 
 use fuyu_api::{
     BoxFuture, Caller, Command, Contract, Failure, Frame, Manifest, Parts, Point, Signal, Surface,
-    UserAct, Wire, decode, encode,
+    UserAct, Wire, decode, encode, method_budget_ms,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, value::RawValue};
@@ -100,6 +100,7 @@ pub struct Kernel(pub(crate) Arc<Shared>);
 struct Wired {
     shared: Arc<Shared>,
     service: &'static str,
+    within: &'static [(&'static str, u32)],
 }
 
 impl Wire for Wired {
@@ -110,14 +111,16 @@ impl Wire for Wired {
         body: Vec<u8>,
         parts: Parts,
     ) -> BoxFuture<'a, Result<Vec<u8>, Failure>> {
+        let runtime = self.shared.runtime.clone();
+        let _here = runtime.enter();
+        let budget = method_budget_ms(self.within, method)
+            .map_or(self.shared.limits.call, |ms| Duration::from_millis(ms.into()));
         let cause = Cause {
             path: caller.path,
-            deadline: None,
+            deadline: Some(Instant::now() + budget),
             by_user: caller.by_user.then(Instant::now),
             click: caller.click,
         };
-        let runtime = self.shared.runtime.clone();
-        let _here = runtime.enter();
         let call = self.shared.call(cause, self.service, method, body, parts);
         Box::pin(within(&runtime, call))
     }
@@ -499,6 +502,7 @@ impl Kernel {
         C::proxy(Arc::new(Wired {
             shared: Arc::clone(&self.0),
             service: C::NAME,
+            within: C::WITHIN,
         }))
     }
 

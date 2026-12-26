@@ -85,6 +85,8 @@ pub enum SettingKind {
     Weekday,
     Date,
     List,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

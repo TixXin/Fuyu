@@ -1,7 +1,7 @@
 use std::task::{Context, Poll, Waker};
 
 use fuyu_api::{
-    Caller, Failure, Inbound, Outbound, PROTOCOL, Parts, Ready, Start, Surface, Unknown, UserAct, raw,
+    Caller, Failure, Inbound, Outbound, PROTOCOL, Parts, Point, Ready, Start, Surface, Unknown, UserAct, raw,
 };
 use fuyu_view::Rows;
 use serde_json::value::RawValue;
@@ -16,14 +16,14 @@ const ROUNDS: usize = 32;
 pub struct Runtime<P: Plugin> {
     plugin: P,
     core: Core<P::Act>,
-    saved: Vec<u8>,
+    saved: Option<Box<RawValue>>,
     kept: Vec<u8>,
     dirty: bool,
 }
 
 impl<P: Plugin> Default for Runtime<P> {
     fn default() -> Self {
-        Self { plugin: P::default(), core: Core::default(), saved: Vec::new(), kept: Vec::new(), dirty: false }
+        Self { plugin: P::default(), core: Core::default(), saved: None, kept: Vec::new(), dirty: false }
     }
 }
 
@@ -56,15 +56,20 @@ impl<P: Plugin> Runtime<P> {
 
     fn take(&mut self, message: Inbound) {
         let cause = match &message {
+            Inbound::Render { id, surface, .. } | Inbound::Rows { id, surface, .. } if surface.point == Point::Unknown => {
+                return self.failed(*id, Failure::new(Failure::UNSUPPORTED, "unknown surface"));
+            }
+            Inbound::Act { surface, .. } | Inbound::Visible { surface, .. } | Inbound::Closed { surface, .. }
+                if surface.point == Point::Unknown => return,
             Inbound::Start(start) => Some(start.id),
             Inbound::Command { id, .. } | Inbound::Stop { id } => Some(*id),
             Inbound::Signal { seq, .. } => Some(*seq),
             Inbound::Act { seq, .. } => (*seq > 0).then_some(*seq),
             _ => None,
         };
-        self.core.link.lock().during = cause;
+        self.core.link.origin.set(cause);
         self.dispatch(message);
-        self.core.link.lock().during = None;
+        self.core.link.origin.set(None);
     }
 
     fn dispatch(&mut self, message: Inbound) {
@@ -75,7 +80,8 @@ impl<P: Plugin> Runtime<P> {
             Inbound::Failed { id, failure } => drop(self.core.link.lock().answers.insert(id, Err(failure))),
             Inbound::Part { id, body } => {
                 let listener = self.core.link.lock().listeners.get(&id).cloned();
-                if let Some(listener) = listener {
+                if let Some((during, listener)) = listener {
+                    self.core.link.origin.set(during);
                     listener.give(bytes_of(body));
                 }
             }
@@ -120,6 +126,7 @@ impl<P: Plugin> Runtime<P> {
                 let (plugin, mut cx) = self.cx();
                 plugin.settings_changed(&mut cx);
                 self.changed();
+                self.dirty = true;
             }
             Inbound::Command { id, command, input } => {
                 let act = UserAct { value: input, ..UserAct::default() };
@@ -172,7 +179,7 @@ impl<P: Plugin> Runtime<P> {
         env.utc_offset_min = start.utc_offset_min;
         env.data_dir = start.data_dir;
         env.system = start.system;
-        self.saved = serde_json::to_vec(&self.plugin).unwrap_or_default();
+        self.saved = self.state().or(start.state);
         let (plugin, mut cx) = self.cx();
         plugin.start(&mut cx);
         let serves = self.core.served.entries().iter().map(|(name, _)| (*name).to_owned()).collect();
@@ -222,12 +229,12 @@ impl<P: Plugin> Runtime<P> {
     fn settle(&mut self) {
         let mut context = Context::from_waker(Waker::noop());
         for _ in 0..ROUNDS {
-            let mut acts: Vec<(Option<u64>, P::Act)> = self.core.posted.take().into_iter().map(|act| (None, act)).collect();
+            let mut acts = self.core.posted.take();
             let mut tasks = std::mem::take(&mut self.core.tasks);
             tasks.retain_mut(|task| {
-                self.core.link.lock().during = task.during;
+                self.core.link.origin.set(task.during);
                 let poll = task.future.as_mut().poll(&mut context);
-                self.core.link.lock().during = None;
+                self.core.link.origin.set(None);
                 match poll {
                     Poll::Ready(act) => {
                         acts.extend(act.map(|act| (task.during, act)));
@@ -237,14 +244,14 @@ impl<P: Plugin> Runtime<P> {
                 }
             });
             self.core.tasks.append(&mut tasks);
-            acts.extend(self.core.posted.take().into_iter().map(|act| (None, act)));
+            acts.extend(self.core.posted.take());
             if acts.is_empty() {
                 return;
             }
             for (cause, act) in acts {
-                self.core.link.lock().during = cause;
+                self.core.link.origin.set(cause);
                 self.act(act);
-                self.core.link.lock().during = None;
+                self.core.link.origin.set(None);
             }
         }
         eprintln!("actions keep posting actions; the rest waits for the next message");
@@ -280,12 +287,19 @@ impl<P: Plugin> Runtime<P> {
         }
     }
 
+    fn state(&self) -> Option<Box<RawValue>> {
+        raw(&self.plugin)
+            .inspect_err(|error| eprintln!("could not serialize plugin state, keeping the previous state: {error}"))
+            .ok()
+    }
+
     fn flush(&mut self) -> Vec<Outbound> {
         if std::mem::take(&mut self.dirty) {
-            let now = serde_json::to_vec(&self.plugin).unwrap_or_default();
-            if now != self.saved {
-                self.core.link.push(Outbound::State { body: text_of(now.clone()) });
-                self.saved = now;
+            if let Some(body) = self.state()
+                && self.saved.as_deref().is_none_or(|saved| saved.get() != body.get())
+            {
+                self.core.link.push(Outbound::State { body: body.clone() });
+                self.saved = Some(body);
             }
             self.keep();
         }

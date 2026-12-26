@@ -24,6 +24,34 @@ service! {
 
 const ECHO: &str = "provides = [\"echo/v1\"]";
 
+service! {
+    pub trait Timed as TimedV1 = "echo/v1" {
+        async fn long(()) -> (), within 120;
+        stream fn short(()) -> u32, within 2;
+        async fn ordinary(()) -> ();
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn typed_calls_from_the_host_use_the_method_limit_or_the_configured_default() {
+    let mut limits = fake::quick();
+    limits.call = Duration::from_secs(9);
+    let world = World::with(limits);
+    world.fakes.script("silent", || plain(&["echo/v1"], |_, _| Ok(())));
+    world.install("@a/echo", "silent", ECHO).await;
+    let typed = world.kernel.service::<TimedV1>();
+    let out = Out::new(fuyu_api::Parts::default());
+    for (call, seconds) in [
+        (typed.long(Caller::default(), ()), 120),
+        (typed.short(Caller::default(), (), out), 2),
+        (typed.ordinary(Caller::default(), ()), 9),
+    ] {
+        let before = tokio::time::Instant::now();
+        assert!(call.await.unwrap_err().is(Failure::TIMEOUT));
+        assert_eq!(before.elapsed().as_secs(), seconds);
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn nothing_installed_is_fine() {
     let world = World::new();
