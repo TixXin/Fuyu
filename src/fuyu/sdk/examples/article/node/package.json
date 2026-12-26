@@ -1,0 +1,24 @@
+{
+  "name": "@sample/article-node",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": { "node": ">=22.12" },
+  "devDependencies": {
+    "@fuyu/plugin": "file:../../../node",
+    "esbuild": "0.28.1",
+    "typescript": "~5.8.3"
+  },
+  "fuyu": {
+    "runtime": "node",
+    "title": { "zh": "离线正文示例", "en": "Offline article example" },
+    "summary": { "zh": "从已有 HTML 提取正文，点击按钮才打开链接。", "en": "Read local HTML and open links only on click." },
+    "icon": "assets/icon.svg",
+    "categories": ["tools"],
+    "points": [
+      { "kind": "island.page/v2", "id": "main", "title": { "zh": "正文", "en": "Article" } }
+    ],
+    "uses": ["text/v1", "shell-integration/v1"]
+  }
+}

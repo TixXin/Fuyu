@@ -187,7 +187,7 @@ export declare const ScanV1: Service<"scan/v1",
   {  },
   { tail: Signal<import('./system.js').DataScanTail, import('./system.js').DataScanGrown, "event"> }>
 export declare const TextV1: Service<"text/v1",
-  { pinyin: Method<import('./system.js').DataTextTexts, Array<import('./system.js').DataTextSpelling>, false>; simplify: Method<import('./system.js').DataTextTexts, Array<string>, false>; toml: Method<string, import('../service.js').Json | null, false> },
+  { pinyin: Method<import('./system.js').DataTextTexts, Array<import('./system.js').DataTextSpelling>, false>; simplify: Method<import('./system.js').DataTextTexts, Array<string>, false>; toml: Method<string, import('../service.js').Json | null, false>; html: Method<import('./system.js').DataTextHtmlRequest, import('./system.js').DataTextArticle, false> },
   {  },
   {  }>
 export declare const AccessibilityV1: Service<"accessibility/v1",
