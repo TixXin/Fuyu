@@ -9,7 +9,7 @@ use crate::{
     crypto::{DataKey, ENCRYPTION_VERSION},
     e2ee::remove_secret_val,
     layout::{
-        Cipher, DEVICES_DIR, DeviceInfo, META_FILE, Meta, SCHEMA_VERSION, decode, decode_plain,
+        Cipher, DEVICES_DIR, DeviceInfo, META_FILE, Meta, SCHEMA_VERSION, decode, decode_plain, parse,
         device_info_path, encode, encode_plain, is_sealed,
     },
     round::{RoundDeps, RoundOptions},
@@ -69,7 +69,7 @@ pub async fn prepare_remote_and_devices(
 
     let remote_meta: Option<Meta> = match remote.read(META_FILE, pace).await {
         Ok(Some(bytes)) => match decode_plain(META_FILE, &bytes)
-            .and_then(|v| serde_json::from_value::<Meta>(v).map_err(|e| e.to_string()))
+            .and_then(|_| parse::<Meta>(&bytes))
         {
             Ok(meta) => {
                 if meta.schema_version > SCHEMA_VERSION {
@@ -305,7 +305,7 @@ pub async fn prepare_remote_and_devices(
                 continue;
             }
             if let Ok(val) = decode(&info_path, &bytes, &cipher, &deps.keys).await
-                && let Ok(info) = serde_json::from_value::<DeviceInfo>(val)
+                && let Ok(info) = parse::<DeviceInfo>(&val)
             {
                 devices.push(SyncDevice {
                     device_id: peer_id.clone(),

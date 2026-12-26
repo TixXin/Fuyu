@@ -1,3 +1,5 @@
+use crate::layout::parse;
+use crate::clock::{tombstones_in, tombstones_value};
 use crate::map::{SortedMap, SortedSet};
 
 use fuyu_contracts_sync::data::{Entry, NOTES, TODOS, UNKNOWN_AT};
@@ -29,7 +31,7 @@ const NOTE_AT: &str = "dailyNoteUpdatedAt";
 
 async fn read(fs: &dyn Fs) -> Result<Map<String, Value>, String> {
     match read_bytes_chunked(fs, &todos_mirror_path(), None).await {
-        Ok(Some(bytes)) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
+        Ok(Some(bytes)) => Ok(parse(&bytes).unwrap_or_default()),
         Ok(None) => Ok(Map::new()),
         Err(problem) => Err(format!("{problem:?}")),
     }
@@ -44,10 +46,7 @@ fn list<'a>(mirror: &'a Map<String, Value>, field: &str) -> &'a [Value] {
 }
 
 fn stones(mirror: &Map<String, Value>) -> Vec<Tombstone> {
-    mirror
-        .get("tombstones")
-        .and_then(|value| serde_json::from_value(value.clone()).ok())
-        .unwrap_or_default()
+    tombstones_in(mirror.get("tombstones"))
 }
 
 fn stamp(value: Option<&Value>, field: &str) -> Option<Hlc> {
@@ -161,7 +160,7 @@ fn keep_todos(
             deleted_at,
         })
         .collect();
-    mirror.insert("tombstones".into(), serde_json::to_value(stones).unwrap_or_default());
+    mirror.insert("tombstones".into(), tombstones_value(&stones));
 }
 
 fn keep_note(mirror: &mut Map<String, Value>, entries: &[Entry], device: &str, now_ms: u64) {

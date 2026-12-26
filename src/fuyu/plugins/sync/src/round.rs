@@ -9,8 +9,8 @@ use crate::{
     },
     crypto::{DataKey, Keys},
     layout::{
-        Cipher, Doc, DocFile, SCHEMA_VERSION, category_path, decode, encode, is_sealed,
-        peek_schema_version, schema_version,
+        Cipher, Doc, DocFile, SCHEMA_VERSION, category_path, decode, encode, is_sealed, parse,
+        peek_schema_version,
     },
     local_data::{
         LocalLoad, inspect_secrets, load_category_local, save_category_local, set_cat_status,
@@ -328,10 +328,10 @@ async fn one_round(
             if let Some(bytes) = own_bytes
                 && !(matches!(cipher, Cipher::Plain) && is_sealed(&bytes))
                 && let Ok(val) = decode(&own_cat_path, &bytes, &cipher, &deps.keys).await
-                && schema_version(&val) <= u64::from(SCHEMA_VERSION)
-                && let Ok(df) = serde_json::from_value::<DocFile>(val)
+                && peek_schema_version(&val).unwrap_or(0) <= u64::from(SCHEMA_VERSION)
+                && let Ok(df) = parse::<DocFile>(&val)
             {
-                own_uploaded = Some(df.doc);
+                own_uploaded = Some(df.into_doc());
             }
         }
 
@@ -380,11 +380,11 @@ async fn one_round(
                     continue;
                 }
             };
-            if schema_version(&val) > u64::from(SCHEMA_VERSION) {
+            if peek_schema_version(&val).is_some_and(|v| v > u64::from(SCHEMA_VERSION)) {
                 cat_newer = true;
                 break;
             }
-            let df: DocFile = match serde_json::from_value(val) {
+            let df: DocFile = match parse(&val) {
                 Ok(d) => d,
                 Err(_) => {
                     status.skipped_files += 1;
@@ -403,10 +403,11 @@ async fn one_round(
                 }
                 next_seen.insert(seen_key, df.written_at);
             }
-            for stamp in df.doc.stamps() {
+            let doc = df.into_doc();
+            for stamp in doc.stamps() {
                 clock.observe(stamp, now_ms);
             }
-            peer_docs.push(df.doc);
+            peer_docs.push(doc);
         }
 
         if cat_newer {
@@ -487,7 +488,9 @@ async fn one_round(
                 category: cat.remote_name().into(),
                 device_id: device_id.clone(),
                 written_at: now_ms,
-                doc: merged,
+                entries: merged.entries,
+                tombstones: merged.tombstones,
+                notes: merged.notes,
             };
             match encode(&own_cat_path, SCHEMA_VERSION, &doc_file, &cipher, &deps.keys).await {
                 Ok(bytes) => {

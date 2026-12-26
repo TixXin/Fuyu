@@ -1,10 +1,11 @@
+use crate::clock::{tombstones_in, tombstones_value};
 use crate::map::{SortedMap, SortedSet};
 
 use serde_json::{Map, Value, json};
 
 use crate::{
     categories::{bare, doc_tombstones, ordered_ids, stamped, tombstone_list, zero_stamp},
-    clock::{Hlc, Tombstone},
+    clock::Hlc,
     config::LOCAL_MIRROR_DIR,
     layout::{Doc, Note},
 };
@@ -73,8 +74,7 @@ fn put_daily_note(
 }
 
 pub fn todos_to_doc(data: &Value, device: &str) -> Doc {
-    let raw_tombstones = data.get("tombstones").cloned().unwrap_or(Value::Null);
-    let tombstones = serde_json::from_value::<Vec<Tombstone>>(raw_tombstones).unwrap_or_default();
+    let tombstones = tombstones_in(data.get("tombstones"));
     let mut doc = Doc {
         tombstones: doc_tombstones(&tombstones),
         ..Doc::default()
@@ -341,7 +341,7 @@ pub fn todos_apply(local: &Value, merged: &Doc) -> Value {
     );
     next.insert(
         "tombstones".into(),
-        serde_json::to_value(tombstones).unwrap_or(Value::Array(Vec::new())),
+        tombstones_value(&tombstones),
     );
     Value::Object(next)
 }

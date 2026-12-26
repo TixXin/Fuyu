@@ -1,5 +1,6 @@
 use std::{fmt, str::FromStr};
 
+use serde_json::{Value, json};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 const MS_WIDTH: usize = 15;
@@ -151,6 +152,19 @@ pub struct Tombstone {
     pub id: String,
     pub deleted_at: Hlc,
     pub device_id: String,
+}
+
+pub fn tombstones_in(value: Option<&Value>) -> Vec<Tombstone> {
+    value
+        .and_then(|value| serde_json::from_str(&value.to_string()).ok())
+        .unwrap_or_default()
+}
+
+pub fn tombstones_value(stones: &[Tombstone]) -> Value {
+    let stone = |stone: &Tombstone| {
+        json!({"id": stone.id, "deletedAt": stone.deleted_at.to_string(), "deviceId": stone.device_id})
+    };
+    Value::Array(stones.iter().map(stone).collect())
 }
 
 impl Tombstone {

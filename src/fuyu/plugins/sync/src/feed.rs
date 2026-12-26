@@ -1,3 +1,4 @@
+use crate::layout::parse;
 use crate::map::{SortedMap, SortedSet};
 use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -133,7 +134,7 @@ struct Mirror {
 
 async fn read_mirror(fs: &dyn Fs, cat: SyncCategory) -> Result<Mirror, String> {
     match read_bytes_chunked(fs, &mirror_path(cat), None).await {
-        Ok(Some(bytes)) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
+        Ok(Some(bytes)) => Ok(parse(&bytes).unwrap_or_default()),
         Ok(None) => Ok(Mirror::default()),
         Err(problem) => Err(format!("{problem:?}")),
     }

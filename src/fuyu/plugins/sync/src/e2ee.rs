@@ -16,7 +16,7 @@ use crate::{
         check_passphrase_strength,
     },
     layout::{
-        DEVICES_DIR, META_FILE, Meta, SCHEMA_VERSION, decode_plain, encode_plain, is_sealed,
+        DEVICES_DIR, META_FILE, Meta, SCHEMA_VERSION, decode_plain, encode_plain, is_sealed, parse,
         peek_schema_version,
     },
     services::{Clipboard, Fs, Net, Pace, Secrets, Timer},
@@ -156,9 +156,8 @@ async fn read_remote_meta(
     else {
         return Ok(None);
     };
-    let val = decode_plain(META_FILE, &bytes).map_err(|why| ErrorInfo::IoFailed { why })?;
-    let meta: Meta =
-        serde_json::from_value(val).map_err(|_| ErrorInfo::CryptoInvalidMeta)?;
+    decode_plain(META_FILE, &bytes).map_err(|why| ErrorInfo::IoFailed { why })?;
+    let meta: Meta = parse(&bytes).map_err(|_| ErrorInfo::CryptoInvalidMeta)?;
     if meta.schema_version > SCHEMA_VERSION {
         return Err(ErrorInfo::CryptoNewer);
     }

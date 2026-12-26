@@ -1,3 +1,4 @@
+use crate::layout::parse;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -142,8 +143,7 @@ pub async fn load_category_local(
             };
             match read_bytes_chunked(&*deps.fs, &path, Some(pace)).await {
                 Ok(Some(bytes)) => {
-                    let stripped = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-                    match serde_json::from_slice::<Value>(stripped) {
+                    match parse::<Value>(&bytes) {
                         Ok(mirror) => {
                             let doc = todos_to_doc(&mirror, device_id);
                             LocalLoad::Ready(doc, LocalPayload::Todos(mirror))
@@ -185,8 +185,7 @@ pub async fn load_category_local(
                     return LocalLoad::NotReady;
                 }
             };
-            let stripped = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-            let val: Value = match serde_json::from_slice(stripped) {
+            let val: Value = match parse(&bytes) {
                 Ok(v) => v,
                 Err(_) => {
                     set_aside_file(&*deps.fs, &path, &format!("bad-{now_ms}")).await;
@@ -195,14 +194,14 @@ pub async fn load_category_local(
             };
             if val.get("items").is_some() {
                 let parsed: MirrorRecords =
-                    serde_json::from_value(val).unwrap_or(MirrorRecords {
+                    parse(&bytes).unwrap_or(MirrorRecords {
                         items: Vec::new(),
                         tombstones: Vec::new(),
                     });
                 let doc = records_doc(&parsed.items, &parsed.tombstones, device_id);
                 LocalLoad::Ready(doc, LocalPayload::MirrorRecords(parsed.items))
             } else {
-                let doc: Doc = serde_json::from_value(val).unwrap_or_default();
+                let doc: Doc = parse(&bytes).unwrap_or_default();
                 LocalLoad::Ready(doc, LocalPayload::MirrorDoc)
             }
         }

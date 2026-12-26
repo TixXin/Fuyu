@@ -1,3 +1,4 @@
+use crate::layout::parse;
 use fuyu_plugin::api::Caller;
 use fuyu_system_data::fs::Rename;
 use serde::{Deserialize, Serialize};
@@ -192,8 +193,7 @@ struct DeviceFile {
 
 pub async fn load_or_create_device_id(fs: &dyn Fs, now_ms: u64) -> Result<String, LoadProblem> {
     if let Some(bytes) = read_bytes_chunked(fs, DEVICE_FILE, None).await? {
-        let stripped = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-        match serde_json::from_slice::<DeviceFile>(stripped) {
+        match parse::<DeviceFile>(&bytes) {
             Ok(file) if is_valid_device_id(&file.device_id) => return Ok(file.device_id),
             _ => {
                 let aside = format!("sync-device.damaged-{now_ms}.json");

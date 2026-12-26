@@ -1,3 +1,4 @@
+use crate::layout::parse;
 use crate::map::{SortedMap, SortedSet};
 
 use fuyu_plugin::{Failure, api::Caller};
@@ -171,8 +172,7 @@ pub async fn load_json_typed<T: DeserializeOwned>(
     let Some(bytes) = read_bytes_chunked(fs, path, None).await? else {
         return Ok(None);
     };
-    let stripped = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-    serde_json::from_slice(stripped)
+    parse(&bytes)
         .map(Some)
         .map_err(|error| LoadProblem::Damaged(format!("{path} is damaged: {error}")))
 }
@@ -223,8 +223,7 @@ impl State {
 pub async fn read_stored_state(fs: &dyn Fs) -> Result<Option<State>, String> {
     match read_bytes_chunked(fs, STATE_FILE, None).await {
         Ok(Some(bytes)) => {
-            let stripped = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-            let parsed = serde_json::from_slice::<State>(stripped).unwrap_or_else(|_| State {
+            let parsed = parse::<State>(&bytes).unwrap_or_else(|_| State {
                 encrypted_key_id: Some(UNKNOWN_KEY_ID.into()),
                 ..State::default()
             });
@@ -270,8 +269,7 @@ pub async fn load_base_doc(
     let Some(bytes) = bytes else {
         return Ok(None);
     };
-    let stripped = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-    serde_json::from_slice(stripped)
+    parse(&bytes)
         .map(Some)
         .map_err(|e| LoadProblem::Damaged(format!("{path} is damaged: {e}")))
 }
@@ -446,8 +444,7 @@ fn normalize_escapes(path: &str) -> String {
 }
 
 fn parse_targets_map(bytes: &[u8]) -> Option<SortedMap<String, String>> {
-    let stripped = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    serde_json::from_slice(stripped).ok()
+    parse(bytes).ok()
 }
 
 fn salvage_targets_map(bytes: &[u8]) -> SortedMap<String, String> {

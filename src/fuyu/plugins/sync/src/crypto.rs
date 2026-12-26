@@ -1,3 +1,4 @@
+use crate::layout::parse;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
@@ -330,8 +331,7 @@ impl Keys {
     }
 
     pub async fn open(&self, key: &DataKey, path: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
-        let stripped = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-        let envelope: EncryptedEnvelope = serde_json::from_slice(stripped)
+        let envelope: EncryptedEnvelope = parse(bytes)
             .map_err(|error| format!("{path} is not a valid encrypted sync file: {error}"))?;
         if envelope.fuyu_encrypted != ENCRYPTION_VERSION {
             return Err(format!(

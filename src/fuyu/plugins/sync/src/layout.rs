@@ -1,6 +1,10 @@
 use crate::map::SortedMap;
 
-use serde::{Deserialize, Serialize};
+use serde::{
+    Deserialize, Serialize,
+    de::{DeserializeOwned, Deserializer, Error as _, MapAccess, Visitor},
+    ser::{SerializeMap, Serializer},
+};
 use serde_json::Value;
 
 use crate::{
@@ -22,17 +26,68 @@ pub fn device_info_path(device: &str) -> String {
     format!("{DEVICES_DIR}/{device}/{DEVICE_FILE}")
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Meta {
     pub schema_version: u32,
     pub app: String,
-    #[serde(default)]
     pub created_at: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub encryption: Option<EncryptionMeta>,
-    #[serde(flatten)]
     pub extra: SortedMap<String, Value>,
+}
+
+impl Serialize for Meta {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("schemaVersion", &self.schema_version)?;
+        map.serialize_entry("app", &self.app)?;
+        map.serialize_entry("createdAt", &self.created_at)?;
+        if let Some(encryption) = &self.encryption {
+            map.serialize_entry("encryption", encryption)?;
+        }
+        for (key, value) in &self.extra {
+            map.serialize_entry(key, value)?;
+        }
+        map.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for Meta {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_map(MetaFields)
+    }
+}
+
+struct MetaFields;
+
+impl<'de> Visitor<'de> for MetaFields {
+    type Value = Meta;
+
+    fn expecting(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result {
+        out.write_str("the sync header")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Meta, A::Error> {
+        let (mut version, mut app, mut created, mut encryption) = (None, None, 0, None);
+        let mut extra = SortedMap::new();
+        while let Some(key) = map.next_key::<String>()? {
+            match key.as_str() {
+                "schemaVersion" => version = Some(map.next_value()?),
+                "app" => app = Some(map.next_value()?),
+                "createdAt" => created = map.next_value()?,
+                "encryption" => encryption = map.next_value()?,
+                _ => {
+                    extra.insert(key, map.next_value::<Value>()?);
+                }
+            }
+        }
+        Ok(Meta {
+            schema_version: version.ok_or_else(|| A::Error::missing_field("schemaVersion"))?,
+            app: app.ok_or_else(|| A::Error::missing_field("app"))?,
+            created_at: created,
+            encryption,
+            extra,
+        })
+    }
 }
 
 impl Meta {
@@ -102,8 +157,22 @@ pub struct DocFile {
     pub device_id: String,
     #[serde(default)]
     pub written_at: u64,
-    #[serde(flatten)]
-    pub doc: Doc,
+    #[serde(default)]
+    pub entries: SortedMap<String, Entry>,
+    #[serde(default)]
+    pub tombstones: SortedMap<String, Hlc>,
+    #[serde(default, skip_serializing_if = "SortedMap::is_empty")]
+    pub notes: SortedMap<String, Note>,
+}
+
+impl DocFile {
+    pub fn into_doc(self) -> Doc {
+        Doc {
+            entries: self.entries,
+            tombstones: self.tombstones,
+            notes: self.notes,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,9 +212,14 @@ pub fn encode_plain(value: &impl Serialize) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-pub fn decode_plain(path: &str, bytes: &[u8]) -> Result<Value, String> {
+pub fn parse<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
     let stripped = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    serde_json::from_slice(stripped).map_err(|error| format!("{path} is not readable: {error}"))
+    let text = std::str::from_utf8(stripped).map_err(|error| error.to_string())?;
+    serde_json::from_str(text).map_err(|error| error.to_string())
+}
+
+pub fn decode_plain(path: &str, bytes: &[u8]) -> Result<Value, String> {
+    parse(bytes).map_err(|error| format!("{path} is not readable: {error}"))
 }
 
 pub async fn encode(
@@ -167,27 +241,26 @@ pub async fn decode(
     bytes: &[u8],
     cipher: &Cipher,
     keys: &Keys,
-) -> Result<Value, String> {
+) -> Result<Vec<u8>, String> {
     match cipher {
         Cipher::Plain => {
-            let value = decode_plain(path, bytes)?;
-            if value.get("fuyuEncrypted").is_some() {
+            if decode_plain(path, bytes)?.get("fuyuEncrypted").is_some() {
                 return Err(format!(
                     "{path} is encrypted, while sync is reading in cleartext mode."
                 ));
             }
-            Ok(value)
+            Ok(bytes.to_vec())
         }
         Cipher::Encrypted(key) => {
             let plain = keys.open(key, path, bytes).await?;
-            decode_plain(path, &plain)
+            decode_plain(path, &plain)?;
+            Ok(plain)
         }
     }
 }
 
 pub fn peek_schema_version(bytes: &[u8]) -> Option<u64> {
-    let stripped = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    serde_json::from_slice::<Value>(stripped)
+    parse::<Value>(bytes)
         .ok()
         .and_then(|value| value.get("schemaVersion").and_then(Value::as_u64))
 }
