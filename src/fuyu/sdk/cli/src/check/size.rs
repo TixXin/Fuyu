@@ -35,7 +35,7 @@ pub(super) fn check(dir: &Path, packed: bool, report: &mut Report) {
                 return;
             }
             match std::fs::symlink_metadata(&path) {
-                Ok(meta) if meta.is_dir() => folders.push(path),
+                Ok(meta) if meta.is_dir() => folders.push(path.clone()),
                 Ok(meta) if meta.is_file() => bytes = bytes.saturating_add(meta.len()),
                 Ok(_) => report.error(&path, 1, "包内不能放链接或特殊文件 / unsupported file", "换成普通文件 / use a regular file"),
                 Err(error) => report.error(&path, 1, error.to_string(), "检查文件是否可读 / make the file readable"),
