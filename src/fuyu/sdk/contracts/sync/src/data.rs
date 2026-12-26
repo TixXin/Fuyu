@@ -21,6 +21,7 @@ pub const SNIPPETS: &str = "snippets";
 /// Kept web addresses, shared with the old app.
 pub const LINKS: &str = "links";
 /// Entries in one page or one write.
+pub const UNKNOWN_AT: u64 = 0;
 pub const MAX_ENTRIES: usize = 200;
 /// Bytes of the values in one page or one write.
 pub const MAX_BYTES: usize = 512 * 1024;
@@ -99,6 +100,8 @@ service! {
         /// Say that this plugin owns a store; whether the user has it switched on. Call it in
         /// `start`, each time.
         async fn offer(Offer) -> bool;
+        /// Something in an offered store changed here.
+        async fn changed(Offer) -> bool;
         /// Answer [`Asked::Changes`]; whether anybody still waited.
         async fn give(Page) -> bool;
         /// Answer [`Asked::Write`]; whether anybody still waited.

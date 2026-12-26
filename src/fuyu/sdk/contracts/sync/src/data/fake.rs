@@ -9,6 +9,7 @@ type Reply<'a, T> = BoxFuture<'a, Result<T, Failure>>;
 #[derive(Default)]
 struct Heard {
     offers: Vec<Offer>,
+    changes: Vec<Offer>,
     pages: Vec<Page>,
     written: Vec<Written>,
 }
@@ -24,6 +25,11 @@ pub struct FakeSyncData {
 impl FakeSyncData {
     fn heard(&self) -> MutexGuard<'_, Heard> {
         self.heard.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The stores said to have changed.
+    pub fn changes(&self) -> Vec<Offer> {
+        self.heard().changes.clone()
     }
 
     /// The stores offered so far.
@@ -49,6 +55,11 @@ fn done<'a, T: Send + 'a>(value: T) -> Reply<'a, T> {
 impl SyncData for FakeSyncData {
     fn offer(&self, _caller: Caller, request: Offer) -> Reply<'_, bool> {
         self.heard().offers.push(request);
+        done(true)
+    }
+
+    fn changed(&self, _caller: Caller, request: Offer) -> Reply<'_, bool> {
+        self.heard().changes.push(request);
         done(true)
     }
 
