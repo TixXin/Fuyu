@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { stampOf, staleOnes } from "../../../scripts/next/dev.mjs";
+import { environment, stampOf, staleOnes } from "../../../scripts/next/dev.mjs";
 
 test("a stamp follows what a plugin is built from, not its tests or build output", (t) => {
   const base = mkdtempSync(join(tmpdir(), "dev-next-"));
@@ -26,4 +26,13 @@ test("only the plugins whose stamp changed are built again", () => {
     builtStamp: (name) => built[name] ?? null,
   });
   assert.deepEqual(stale, ["changed", "new"]);
+});
+
+test("only a person at the keyboard gets a build that may change their own files", () => {
+  const own = "C:\\Users\\someone";
+  assert.equal(environment({ A: "1" }, own).FUYU_USER_HOME, own);
+  assert.equal(environment({ CLAUDECODE: "1" }, own).FUYU_USER_HOME, undefined);
+  assert.equal(environment({ FUYU_NEXT_HOME: "D:\\test" }, own).FUYU_USER_HOME, undefined);
+  assert.equal(environment({ FUYU_USER_HOME: "D:\\test" }, own).FUYU_USER_HOME, "D:\\test");
+  assert.equal(environment({}, undefined).FUYU_USER_HOME, undefined);
 });

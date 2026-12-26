@@ -7,6 +7,7 @@ use crate::place::{inside, resolved};
 
 pub const USER_HOME: &str = "FUYU_USER_HOME";
 const TEST_DATA: &str = "FUYU_NEXT_HOME";
+const OWN_HOME: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Confine {
@@ -22,8 +23,9 @@ impl Confine {
     pub fn read(var: impl Fn(&str) -> Option<OsString>, debug: bool) -> Self {
         let set = |name| var(name).filter(|value| !value.is_empty()).map(PathBuf::from);
         let given = set(USER_HOME);
+        let own = given.is_some() && given == set(OWN_HOME) && set(TEST_DATA).is_none();
         Self {
-            on: debug || given.is_some() || set(TEST_DATA).is_some(),
+            on: !own && (debug || given.is_some() || set(TEST_DATA).is_some()),
             home: given.filter(|home| home.is_absolute()),
         }
     }
@@ -60,6 +62,18 @@ mod tests {
         let open = read(&[], false);
         assert!(open.lets(Path::new("/anywhere/settings.json")));
         assert_eq!(open.home(), None);
+    }
+
+    #[test]
+    fn a_debug_build_somebody_opened_for_themselves_writes_where_they_ask() {
+        let own = std::env::temp_dir().join("fuyu-confine-own");
+        let own = own.to_string_lossy().into_owned();
+        let elsewhere = Path::new("/elsewhere/settings.json");
+        assert!(read(&[(USER_HOME, &own), (OWN_HOME, &own)], true).lets(elsewhere));
+        assert!(!read(&[(OWN_HOME, &own)], true).lets(elsewhere));
+        assert!(!read(&[(USER_HOME, &own), (OWN_HOME, "/someone/else")], true).lets(elsewhere));
+        assert!(!read(&[(USER_HOME, &own), (OWN_HOME, &own), (TEST_DATA, &own)], true).lets(elsewhere));
+        assert!(!read(&[(USER_HOME, ""), (OWN_HOME, "")], true).lets(elsewhere));
     }
 
     #[test]

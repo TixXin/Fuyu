@@ -99,10 +99,16 @@ function build({ plugins }) {
   if (plugins) buildPlugins(cli);
 }
 
+export function environment(env, own) {
+  const byAgent = env.CLAUDECODE || env.FUYU_NEXT_HOME || env.FUYU_USER_HOME;
+  return byAgent || !own ? { ...env } : { ...env, FUYU_USER_HOME: own };
+}
+
 function start() {
   const changed = join(DEV, "changed");
   const fresh = existsSync(changed) && readdirSync(changed).length > 0;
-  const env = { ...process.env, ...(fresh ? { FUYU_NEXT_PLUGINS: changed } : {}) };
+  const own = process.platform === "win32" ? process.env.USERPROFILE : process.env.HOME;
+  const env = { ...environment(process.env, own), ...(fresh ? { FUYU_NEXT_PLUGINS: changed } : {}) };
   console.log("[dev:next] 开好了，岛在屏幕顶部中间。按 Ctrl+C 退出。");
   const child = spawn(join(DEV, `fuyu-next${EXE}`), [], { cwd: DEV, stdio: "inherit", env });
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill());
@@ -121,7 +127,12 @@ function main() {
   if (values.inside) return build({ plugins: !values["no-plugins"] });
   const args = ["scripts/heavy/heavy.mjs", "--label", "dev-next", "--", "node", "scripts/next/dev.mjs", "--inside"];
   if (values["no-plugins"]) args.push("--no-plugins");
-  run(process.execPath, args);
+  try {
+    run(process.execPath, args);
+  } catch (error) {
+    if (values["build-only"] || !existsSync(join(DEV, `fuyu-next${EXE}`))) throw error;
+    console.error(`[dev:next] 这次没编过（可能有会话正改到一半），先开上次编好的那份。${error.message}`);
+  }
   if (!values["build-only"]) start();
 }
 
