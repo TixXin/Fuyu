@@ -179,13 +179,13 @@ impl Unit {
                 {
                     Ok(before) => {
                         if let Some(revision) = before {
-                            self.unavailable(&surface, revision);
+                            self.banner_unavailable(&surface, revision);
                         }
                         self.shared.tell(News::Placed { plugin: Arc::clone(&self.id), surface });
                     }
                     Err((revision, why)) => {
                         self.log(why);
-                        self.unavailable(&surface, revision);
+                        self.banner_unavailable(&surface, revision);
                     }
                 }
             }
@@ -193,7 +193,7 @@ impl Unit {
                 if let Some((revision, delivered)) = self.shared.board.remove(&self.id, &surface) {
                     if surface.point == fuyu_api::Point::Banner {
                         if !delivered {
-                            self.unavailable(&surface, revision);
+                            self.banner_unavailable(&surface, revision);
                         }
                         self.say(&Inbound::Closed { surface: surface.clone(), why: fuyu_api::Closed::Withdrawn });
                     }
@@ -223,7 +223,7 @@ impl Unit {
         }
     }
 
-    fn unavailable(&mut self, surface: &fuyu_api::Surface, revision: u64) {
+    fn banner_unavailable(&mut self, surface: &fuyu_api::Surface, revision: u64) {
         if surface.point == fuyu_api::Point::Banner {
             self.say(&Inbound::Delivery {
                 surface: surface.clone(), revision, state: fuyu_api::DeliveryState::Unavailable,

@@ -330,9 +330,9 @@ impl Picks {
         let mut state = self.lock();
         let active = state.owned(owner, session).ok_or_else(|| Error::not_found("that cover is gone"))?;
         let picked = active.delivered.ok_or_else(|| Error::invalid("no button was pressed on this cover"))?;
-        let patches = request.patches.into_iter().filter_map(|patch| {
-            let area = frozen::inside(patch.area, picked)?;
-            Some(patch.with_area(area))
+        let patches = request.patches.into_iter().filter_map(|mut patch| {
+            patch.area = frozen::inside(patch.area, picked)?;
+            Some(patch)
         }).collect();
         active.waiting = false;
         self.stage.order(Order::Patch { session, patches });

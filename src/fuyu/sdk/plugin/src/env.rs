@@ -52,11 +52,6 @@ impl Env {
         self.try_setting(key).ok().flatten().unwrap_or_default()
     }
 
-    /// 没有这个键返回 None，类型不符返回错误。对象列表可直接读成 Vec<T>。
-    pub fn try_setting<T: DeserializeOwned>(&self, key: &str) -> serde_json::Result<Option<T>> {
-        self.settings.get(key).map(T::deserialize).transpose()
-    }
-
     /// 当前普通设置的快照，含默认值。
     pub fn settings(&self) -> &BTreeMap<String, Value> {
         &self.settings
