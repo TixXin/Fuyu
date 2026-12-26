@@ -1,6 +1,6 @@
 use app_kernel::{Status, Why, supports_runtime};
 use app_kit::{
-    Lang, Size, Theme, Tone,
+    Lang, Size, Tone,
     badge::Badge,
     button::Button,
     entry::Entry,
@@ -11,7 +11,7 @@ use app_kit::{
     unit,
 };
 use gpui::{
-    AnyElement, App, Context, IntoElement, ParentElement, SharedString, Styled, WeakEntity, Window,
+    AnyElement, App, Context, FocusHandle, IntoElement, ParentElement, SharedString, Styled, WeakEntity, Window,
     div, prelude::FluentBuilder,
 };
 
@@ -29,7 +29,6 @@ pub(super) struct Row {
     settings: bool,
     on: bool,
     disabled: bool,
-    selected: bool,
 }
 
 impl Row {
@@ -47,7 +46,6 @@ impl Row {
             settings: card.settings,
             on: wanted.unwrap_or_else(|| enabled(card)),
             disabled: !supports_runtime(card.runtime) || wanted.is_some(),
-            selected: view.shelf.selected.as_ref() == Some(&card.plugin),
         }
     }
 
@@ -77,21 +75,23 @@ impl Row {
         }
     }
 
-    pub(super) fn draw(&self, this: &WeakEntity<FreshSettings>, lang: Lang, room: Room, theme: &Theme) -> impl IntoElement + use<> {
+    pub(super) fn draw(&self, this: &WeakEntity<FreshSettings>, lang: Lang, room: Room, focus: FocusHandle) -> impl IntoElement + use<> {
         let (to, plugin) = (this.clone(), self.plugin.clone());
         let open = move |window: &mut Window, cx: &mut App| {
             let _ = to.update(cx, |this, cx| {
-                this.shelf.selected = Some(plugin.clone());
                 this.enter(pages::plugin_page(&plugin).into(), window, cx);
             });
         };
         let mut note = format!("{} · {}", self.runtime.text(lang), self.plugin);
+        let name = format!("{} · {note} · {}", self.title, self.label(Room::Narrow).text(lang));
         let tip = format!("{}\n{note}\n{}", self.title, self.status.text(lang));
         if room != Room::Narrow && !self.summary.is_empty() {
             note.push_str(" · ");
             note.push_str(&self.summary);
         }
         let mut entry = Entry::new(SharedString::from(self.plugin.clone()), self.title.clone())
+            .name(name)
+            .focus(focus)
             .note(note)
             .badge(self.label(room).shared(lang), self.tone)
             .on_press(open.clone());
@@ -103,10 +103,7 @@ impl Row {
             entry = entry.after(Button::icon_only("gear", "settings", name).on_press(open));
         }
         let entry = entry.after(self.toggle(this, lang));
-        div()
-            .w_full()
-            .when(self.selected, |made| made.rounded(theme.radius(app_kit::Radius::Medium)).bg(theme.colors.hover))
-            .child(Stack::new(SharedString::from(self.plugin.clone())).tip(tip).child(entry))
+        Stack::new(SharedString::from(self.plugin.clone())).tip(tip).child(entry)
     }
 }
 
