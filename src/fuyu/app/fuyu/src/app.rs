@@ -61,9 +61,11 @@ use crate::{
 mod leaving;
 #[cfg(target_os = "macos")]
 mod mac;
+mod moments;
 mod tray;
 
 use leaving::{goodbye, say_goodbye};
+use moments::look_above;
 
 const SAYS_WHO: Duration = Duration::from_secs(8);
 const LOOK_AROUND: Duration = Duration::from_millis(800);
@@ -533,45 +535,6 @@ impl Front {
         let owner = toasts::owner(&plugin, id).unwrap_or(plugin);
         drop(self.island.update(cx, |island, window, cx| island.open_page_of(&owner, window, cx)));
     }
-
-    fn look_again(&self, cx: &mut AsyncApp) {
-        let (island, begun) = (self.island, self.begun);
-        drop(look_above(island, begun, cx));
-        cx.spawn(async move |cx| {
-            cx.background_executor().timer(SETTLED).await;
-            drop(look_above(island, begun, cx));
-        })
-        .detach();
-    }
-
-    fn moment(&self, moment: Moment, cx: &mut AsyncApp) {
-        if let Some(engine) = self.engine.get().filter(|_| matches!(moment, Moment::Resumed)) {
-            engine.network_changed();
-        }
-        if matches!(moment, Moment::ScreensChanged | Moment::Resumed) {
-            self.pins.screens_changed();
-        }
-        if matches!(moment, Moment::ScreensChanged | Moment::Resumed | Moment::FrontChanged) {
-            cx.update(|cx| self.plugins.desktop_looks(cx));
-        }
-        match moment {
-            Moment::Rescaled(_) | Moment::ScreensChanged | Moment::Resumed => drop(self.island.update(cx, |island, _, cx| island.screens_changed(cx))),
-            Moment::Pressed(at) => drop(self.island.update(cx, |island, window, cx| island.pressed(at, window, cx))),
-            Moment::FrontChanged => self.look_again(cx),
-            Moment::ComfortChanged => cx.update(|cx| self.redress(cx)),
-            Moment::SessionEnding => log::info!("the session is about to end"),
-            Moment::SessionStays => log::info!("the session goes on"),
-            #[cfg(target_os = "macos")]
-            Moment::SpaceChanged => self.space_changed(cx),
-            #[cfg(not(target_os = "macos"))]
-            Moment::SpaceChanged => {}
-            Moment::AskedToClose | Moment::SessionOver | Moment::Activated | Moment::Deactivated => {}
-        }
-    }
-}
-
-fn look_above(island: WindowHandle<Island>, begun: Instant, cx: &mut AsyncApp) -> gpui::Result<()> {
-    island.update(cx, |island, window, cx| island.look_above(begun.elapsed(), window, cx))
 }
 
 fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
