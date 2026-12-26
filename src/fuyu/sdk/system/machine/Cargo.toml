@@ -1,6 +1,6 @@
 [package]
 name = "fuyu-system-machine"
-description = "Fuyu system contracts: Processes, system readings, devices, power and secrets"
+description = "Fuyu system contracts: Processes, system readings, devices, power, secrets and keys"
 version.workspace = true
 edition.workspace = true
 license = "MIT"
@@ -8,6 +8,7 @@ repository.workspace = true
 
 [dependencies]
 fuyu-api.workspace = true
+fuyu-system-base.workspace = true
 serde.workspace = true
 
 [lints]
