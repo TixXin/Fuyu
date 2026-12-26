@@ -7,7 +7,7 @@ use app_kit::{
 };
 use app_shell_core::place::Notch;
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, Context, InteractiveElement, IntoElement,
+    Animation, AnimationExt, AnyElement, App, Context, FocusHandle, InteractiveElement, IntoElement,
     MouseButton, ParentElement, Role, ScrollHandle, SharedString, SpringAnimation,
     StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder, px, relative,
     size, transparent_black,
@@ -54,6 +54,12 @@ pub struct Panel<'a> {
     pub scroll: &'a ScrollHandle,
     pub notch: Option<Notch>,
     pub share: f32,
+    pub scale: f32,
+}
+
+struct PageFocus {
+    area: FocusHandle,
+    restore: Option<FocusHandle>,
 }
 
 impl Island {
@@ -63,11 +69,40 @@ impl Island {
 }
 
 impl Panel<'_> {
-    fn above_page(&self) -> f32 {
-        let header = self.notch.map_or(TOP + HEADER, |notch| {
-            (notch.height as f32).max(LOWEST_HEADER)
+    fn below_header(&self, rem: gpui::Pixels) -> f32 {
+        let header = self.notch.map_or_else(
+            || TOP * self.share + f32::from(unit(HEADER).to_pixels(rem)),
+            |notch| (notch.height as f32).max(LOWEST_HEADER),
+        );
+        (self.height - header).max(0.0)
+    }
+
+    fn page_focus(
+        &self,
+        alone: bool,
+        window: &mut Window,
+        cx: &mut Context<Island>,
+    ) -> FocusHandle {
+        let key = self.active.map_or("", |page| page.key.as_ref());
+        let id = SharedString::from(format!("page-focus-{key}"));
+        let focus = window.use_keyed_state(id, cx, |_, cx| PageFocus {
+            area: cx.focus_handle(),
+            restore: None,
         });
-        (header + GAP) * self.share
+        focus.update(cx, |focus, cx| {
+            if alone {
+                if focus.restore.is_none() && focus.area.contains_focused(window, cx) {
+                    focus.restore = window.focused(cx);
+                }
+            } else if let Some(before) = focus.restore.take() {
+                window.defer(cx, move |window, cx| {
+                    if before.is_rendered(window) {
+                        window.focus(&before, cx);
+                    }
+                });
+            }
+            focus.area.clone()
+        })
     }
 
     pub fn draw(
@@ -78,23 +113,40 @@ impl Panel<'_> {
         cx: &mut Context<Island>,
     ) -> AnyElement {
         let header = self.header(theme, window, cx);
-        let card = self
-            .card
-            .as_ref()
-            .map(|card| card.draw(host, theme, window, cx));
-        let body = self.body(host, theme, window, cx);
+        let rem = window.rem_size() * self.scale;
+        let height = self.below_header(rem);
+        let row = f32::from(theme.control_height(Size::M).to_pixels(rem));
+        let (gap, bottom) = if self.card.is_some() && height < 6.0 * row {
+            (
+                f32::from(theme.space(Size::S).to_pixels(rem)),
+                f32::from(theme.space(Size::M).to_pixels(rem)),
+            )
+        } else {
+            (GAP * self.share, SIDE * self.share)
+        };
+        let available = (height - gap - bottom).max(0.0);
+        let floor = row + f32::from(theme.space(Size::L).to_pixels(rem));
+        let card = self.card.as_ref().map(|card| {
+            window.with_rem_size(Some(rem), |window| {
+                card.place(available, gap + floor, host, theme, window, cx)
+            })
+        });
+        let left = available - card.as_ref().map_or(0.0, |card| card.height + gap);
+        let alone = card.is_some() && left < floor - 1.0;
+        let focus = self.page_focus(alone, window, cx);
+        let body = (!alone).then(|| self.body(host, theme, left, &focus, window, cx));
         lettered(theme)
             .w(px(self.width))
             .h(px(self.height))
             .px(px(SIDE * self.share))
             .when(self.notch.is_none(), |made| made.pt(px(TOP * self.share)))
-            .pb(px(SIDE * self.share))
+            .pb(px(bottom))
             .flex()
             .flex_col()
-            .gap(px(GAP * self.share))
+            .gap(px(gap))
             .child(header)
-            .children(card)
-            .child(body)
+            .children(card.map(|card| card.element))
+            .children(body)
             .into_any_element()
     }
 
@@ -277,6 +329,8 @@ impl Panel<'_> {
         &self,
         host: &dyn Host,
         theme: &Theme,
+        height: f32,
+        focus: &FocusHandle,
         window: &mut Window,
         cx: &mut Context<Island>,
     ) -> AnyElement {
@@ -291,15 +345,20 @@ impl Panel<'_> {
         };
         let initial = size(
             px(self.width - 2.0 * SIDE * self.share),
-            px(self.height - self.above_page() - SIDE * self.share),
+            px(height.max(0.0)),
         );
-        let bounds = window.use_keyed_state(SharedString::from(format!("page-room-{}", page.key)), cx, move |_, _| initial);
-        let room = *bounds.read(cx);
+        let bounds = window.use_keyed_state(
+            SharedString::from(format!("page-room-{}", page.key)), cx, move |_, _| (initial, initial),
+        );
+        let (wanted, measured) = *bounds.read(cx);
+        let room = if wanted == initial { measured } else { initial };
         let measure = canvas(move |area, _, cx| {
-            if *bounds.read(cx) != area.size {
-                bounds.update(cx, |room, cx| {
-                    *room = area.size;
-                    cx.notify();
+            if *bounds.read(cx) != (initial, area.size) && area.size.height > px(0.0) {
+                bounds.update(cx, |known, cx| {
+                    *known = (initial, area.size);
+                    if room != area.size {
+                        cx.notify();
+                    }
                 });
             }
         }, |_, (), _, _| {}).absolute().size_full();
@@ -332,6 +391,7 @@ impl Panel<'_> {
         let page_id = SharedString::from(format!("page-{}", page.key));
         let scroller = div()
             .id(page_id)
+            .track_focus(focus)
             .role(Role::TabPanel)
             .aria_label(page.title.clone())
             .size_full()

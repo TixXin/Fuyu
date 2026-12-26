@@ -14,6 +14,7 @@ use super::{AWAY, BAR, Bench, bench, notice};
 use crate::{Deed, Face, Notice};
 
 mod revision;
+mod room;
 
 fn closed(plugin: &str, id: &str, why: Closed) -> Deed {
     Deed::BannerClosed {
