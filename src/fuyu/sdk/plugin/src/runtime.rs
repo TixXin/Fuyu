@@ -71,7 +71,7 @@ impl<P: Plugin> Runtime<P> {
     }
 
     fn cx(&mut self) -> (&mut P, Cx<'_, P::Act>) {
-        self.core.rows_only = false;
+        self.core.targeted = false;
         (&mut self.plugin, Cx { core: &mut self.core })
     }
 
@@ -359,7 +359,7 @@ impl<P: Plugin> Runtime<P> {
     }
 
     fn changed(&mut self) {
-        if std::mem::take(&mut self.core.rows_only) {
+        if std::mem::take(&mut self.core.targeted) {
             return;
         }
         let mut queue = self.core.link.lock();

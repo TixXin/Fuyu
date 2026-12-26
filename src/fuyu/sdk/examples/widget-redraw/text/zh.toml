@@ -1,0 +1,6 @@
+add = "+100 毫升"
+unit = "换单位"
+refresh = "刷新"
+liters = "升"
+milliliters = "毫升"
+legacy = "请升级浮屿以使用计量卡"

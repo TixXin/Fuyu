@@ -69,7 +69,7 @@ pub(crate) struct Core<A> {
     pub env: Env,
     pub link: Link,
     pub tasks: Vec<Task<A>>,
-    pub rows_only: bool,
+    pub targeted: bool,
     pub watches: SmallMap<u64, OnSignal<A>>,
     pub served: SmallMap<&'static str, Arc<dyn Wire>>,
     pub posted: Handle<A>,
@@ -82,7 +82,7 @@ impl<A> Default for Core<A> {
         let link = Link::default();
         Self {
             env: Env { clock: link.clock.clone(), ..Env::default() },
-            rows_only: false,
+            targeted: false,
             posted: Handle { origin: link.origin.clone(), clock: link.clock.clone(), acts: Arc::default() },
             link,
             tasks: Vec::new(),
@@ -283,22 +283,49 @@ impl<A: Movable + 'static> Cx<'_, A> {
         self.core.link.push(Outbound::LivePut { name: name.to_owned(), seq, value });
     }
 
+    /// 请求修改一份组件的配置。保留动作结束时的默认重画。只改这一份可用 [`Cx::only_update_widget`]。
     pub fn update_widget(&mut self, instance: &str, expected_revision: u64, patch: std::collections::BTreeMap<String, serde_json::Value>) {
         self.core.link.push(Outbound::WidgetUpdate { instance: instance.to_owned(), expected_revision, patch });
+    }
+
+    /// 只发配置请求，取消本次动作的默认重画。实例号为空或与当前实例不符时不发。
+    /// 主程序接受后会重画这一份。版本冲突时忽略请求。没有保存回执，配置和版本以下次收到的帧为准。
+    pub fn only_update_widget(&mut self, instance: &str, expected_revision: u64, patch: std::collections::BTreeMap<String, serde_json::Value>) {
+        self.core.targeted = true;
+        if instance.is_empty() || self.widget_instance().is_some_and(|current| current != instance) {
+            return;
+        }
+        self.update_widget(instance, expected_revision, patch);
     }
 
     fn target(&self, surface: &Surface) -> Surface {
         self.core.env.current.as_ref().filter(|one| surface.instance.is_none() && one.point == surface.point && one.id == surface.id).unwrap_or(surface).clone()
     }
 
-    /// 通知列表重新取行。默认仍更新可见页上的其他内容。
-    pub fn rows_changed(&mut self, surface: &Surface, list: &str) {
-        self.core.link.lock().change(&self.target(surface), Some(list));
+    fn change(&self, surface: &Surface, list: Option<&str>) {
+        let target = self.target(surface);
+        if target.point == Point::Widget && target.instance.as_deref().is_none_or(str::is_empty) {
+            return;
+        }
+        self.core.link.lock().change(&target, list);
     }
 
-    /// 当前动作只有列表行变了。可以多次调用，不会连带重画其他页。
+    /// 本次动作只重画指定的界面。可多次调用，也可搭配 [`Cx::only_rows_changed`]。
+    /// 组件省略实例号时，只补同一接入点、同一 id 的当前实例。找不到就不发，也不改成全刷。
+    /// 延迟动作请传入事先保存的完整 [`Surface`]。重画不会确认配置已保存。
+    pub fn redraw(&mut self, surface: &Surface) {
+        self.core.targeted = true;
+        self.change(surface, None);
+    }
+
+    /// 通知列表重新取行。实例号规则同 [`Cx::redraw`]，保留动作结束时的默认重画。
+    pub fn rows_changed(&mut self, surface: &Surface, list: &str) {
+        self.change(surface, Some(list));
+    }
+
+    /// 只让这个列表重新取行。实例号规则同 [`Cx::redraw`]。同一批里整页重画只覆盖该实例的列表请求。
     pub fn only_rows_changed(&mut self, surface: &Surface, list: &str) {
-        self.core.rows_only = true;
+        self.core.targeted = true;
         self.rows_changed(surface, list);
     }
 
