@@ -2,25 +2,42 @@ use std::sync::Arc;
 
 use app_kernel::Kernel;
 use app_system_base::{main_thread::MainThread, reply::owner};
+use app_system_integration::appearance::AppearanceService;
 use app_system_integration::notify::{Notifications, NotifyService};
-use fuyu_system_integration::notify::NotifyV1;
+use fuyu_system_integration::{appearance::AppearanceV1, notify::NotifyV1};
 
 use crate::trace::tracer;
 
 pub fn notify(kernel: &Kernel, main: MainThread) -> Result<(), String> {
+    let looks = Arc::new(AppearanceService::new(main.clone()));
     let notifications = Arc::new(Notifications::system(main, tracer(kernel)));
+    let released = Arc::clone(&notifications);
     kernel.system(
         "notify",
-        |_| {},
+        move |plugin| released.release(plugin),
         move |ctx| {
             let (others, badges) = (Arc::clone(&notifications), Arc::clone(&notifications));
+            let pressed = Arc::clone(&notifications);
             ctx.provide::<NotifyV1>(Arc::new(NotifyService(notifications)))
+                .own(NotifyV1::pressed(), move |caller, (), out| {
+                    pressed.watch_pressed(owner(&caller), out)
+                })
+                .by_user()
                 .own(NotifyV1::others(), move |caller, wanted, out| {
                     others.watch_others(owner(&caller), wanted, out)
                 })
                 .state(NotifyV1::badges(), move |_, icons, out| {
                     badges.watch_badges(icons, out)
                 });
+            Ok(())
+        },
+    )?;
+    kernel.system(
+        "appearance",
+        |_| {},
+        move |ctx| {
+            ctx.provide::<AppearanceV1>(looks.clone())
+                .state(AppearanceV1::changed(), move |_, (), out| looks.watch(out));
             Ok(())
         },
     )

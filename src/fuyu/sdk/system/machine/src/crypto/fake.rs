@@ -9,6 +9,7 @@ use fuyu_api::{BoxFuture, Caller, Failure};
 use fuyu_system_base::Bytes;
 
 use super::{
+    Hmac, Input, MAX_DATA, MAX_RANDOM,
     Agree, Boxed, Check, Crypto, Erase, FORGED, Keep, Load, LoadSecret, Open, PUBLIC_LENGTH, Pair,
     Opened, Passphrase, REPLAYED, Seal, Sealed, Sign, Stage, Unwrap, Use, Wrap, XOpen, XSeal,
     frame_iv,
@@ -96,6 +97,11 @@ enum Key {
 pub struct Fakes {
     keys: BTreeMap<u64, Key>,
     last: u64,
+    random: u64,
+    /// 测试用的文件内容。
+    pub files: BTreeMap<String, Vec<u8>>,
+    /// 测试用的大块数据。
+    pub blobs: BTreeMap<u64, Vec<u8>>,
     held: Vec<u64>,
     boxes: BTreeMap<u64, (bool, Vec<u8>)>,
     jobs: BTreeMap<u64, Vec<u8>>,
@@ -285,7 +291,49 @@ fn ready<T: Send + 'static>(done: Result<T, Failure>) -> BoxFuture<'static, Resu
     Box::pin(std::future::ready(done))
 }
 
+impl Fakes {
+    fn digest(&self, source: Input, key: Option<u64>) -> Result<Bytes, Failure> {
+        let data = match source {
+            Input::Bytes(bytes) if bytes.0.len() <= MAX_DATA => bytes.0,
+            Input::Bytes(_) => return Err(Failure::new("bad-params", "input too large")),
+            Input::Blob(id) => self.blobs.get(&id).cloned().ok_or_else(|| Failure::new("not-found", "blob"))?,
+            Input::Path(path) => self.files.get(&path).cloned().ok_or_else(|| Failure::new("not-found", "file"))?,
+        };
+        let answer = match key {
+            Some(id) => match self.boxes.get(&id) {
+                Some((false, secret)) => mix(&[b"hmac", secret, &data]),
+                Some(_) => return Err(other_kind()),
+                None => return Err(gone()),
+            },
+            None => mix(&[b"hash", &data]),
+        };
+        Ok(Bytes(answer.to_vec()))
+    }
+}
+
 impl Crypto for FakeCrypto {
+    fn hash(&self, _: Caller, input: Input) -> BoxFuture<'_, Result<Bytes, Failure>> {
+        ready(self.all().digest(input, None))
+    }
+
+    fn hmac(&self, _: Caller, ask: Hmac) -> BoxFuture<'_, Result<Bytes, Failure>> {
+        ready(self.all().digest(ask.data, Some(ask.key)))
+    }
+
+    fn random(&self, _: Caller, count: u32) -> BoxFuture<'_, Result<Bytes, Failure>> {
+        if !(1..=MAX_RANDOM).contains(&count) {
+            return ready(Err(Failure::new("bad-params", "invalid length")));
+        }
+        let mut all = self.all();
+        let mut bytes = vec![0; count as usize];
+        for chunk in bytes.chunks_mut(32) {
+            all.random += 1;
+            let next = mix(&[b"random", &all.random.to_be_bytes()]);
+            chunk.copy_from_slice(&next[..chunk.len()]);
+        }
+        ready(Ok(Bytes(bytes)))
+    }
+
     fn load(&self, _: Caller, load: Load) -> BoxFuture<'_, Result<Option<Pair>, Failure>> {
         let mut all = self.all();
         if all.unreadable {

@@ -8,15 +8,16 @@
 //! [`Crypto::hold`] stay, so that a connection can go on; turning the plugin
 //! off drops these too.
 
+mod digest;
 mod fake;
 mod secretbox;
 
 use std::fmt;
 
-use fuyu_api::service;
 use fuyu_system_base::Bytes;
 use serde::{Deserialize, Serialize};
 
+pub use digest::{Hmac, Input, MAX_RANDOM};
 pub use secretbox::{
     Boxed, Check, LoadSecret, MAX_ITERATIONS, MAX_LANES, MAX_MEMORY_KIB, MAX_PASSPHRASE,
     MAX_SEALED, MIN_MEMORY_KIB, Opened, PIECE, Passphrase, Stage, Unwrap, Wrap, XNONCE_LENGTH,
@@ -234,59 +235,68 @@ impl fmt::Debug for Sign {
     }
 }
 
-service! {
+fuyu_system_base::compatible_service! {
     /// Keys the host holds and what they lock, open and sign.
     pub trait Crypto as CryptoV1 = "crypto/v1" {
-        /// Loads a kept private key; `None` when there is none and `create` is
-        /// off. Answers `damaged` when what is kept is not a key. A key the
-        /// plugin has in `secrets/v1` under this name is copied first and
-        /// stays there.
-        async fn load(Load) -> Option<Pair>;
-        /// A new private key, held only in memory.
-        async fn make(()) -> Pair;
-        /// Keeps a private key, replacing the one of the same name.
-        async fn keep(Keep) -> ();
-        /// Forgets a kept key, the one in `secrets/v1` too. Forgetting one that
-        /// is not there succeeds.
-        async fn erase(Erase) -> ();
-        /// Agrees on keys with someone.
-        async fn agree(Agree) -> Vec<u64>;
-        /// Seals a text.
-        async fn seal(Seal) -> Sealed;
-        /// Opens a sealed text. Answers [`FORGED`] or [`REPLAYED`]; neither
-        /// moves the last number on.
-        async fn open(Open) -> Bytes;
-        /// Signs with ECDSA P-256 and SHA-256; 64 bytes, `r` then `s`.
-        async fn sign(Sign) -> Bytes;
-        /// The only keys that stay when this run of the plugin ends. Each call
-        /// replaces the list; numbers that are gone are left out.
-        async fn hold(Vec<u64>) -> ();
-        /// Drops keys from memory. A kept key stays kept.
-        async fn forget(Vec<u64>) -> ();
-        /// A wrapper from a passphrase.
-        async fn derive_passphrase(Passphrase) -> u64;
-        /// A new random secret.
-        async fn make_secret(()) -> u64;
-        /// Seal with a secret.
-        async fn xchacha20_seal(XSeal) -> Boxed;
-        /// Open with a secret.
-        async fn xchacha20_open(XOpen) -> Opened;
-        /// Hold a piece for the next seal or open; answers its number.
-        async fn stage(Stage) -> u64;
-        /// The next piece of an answer too long for one message.
-        async fn fetch(u64) -> Bytes;
-        /// Seal a secret under a wrapper.
-        async fn wrap_secret(Wrap) -> Boxed;
-        /// The secret a wrapper locks.
-        async fn unwrap_secret(Unwrap) -> u64;
-        /// A secret `keep` stored, if there is one.
-        async fn load_secret(LoadSecret) -> Option<u64>;
-        /// A secret written for a person to keep. Only when the person asked.
-        async fn export_recovery(u64) -> String;
-        /// The secret a person typed back.
-        async fn import_recovery(String) -> u64;
-        /// SHA-256 of the domain and the secret.
-        async fn check_value(Check) -> Bytes;
+        calls {
+            /// Loads a kept private key; `None` when there is none and `create` is
+            /// off. Answers `damaged` when what is kept is not a key. A key the
+            /// plugin has in `secrets/v1` under this name is copied first and
+            /// stays there.
+            async fn load(Load) -> Option<Pair>;
+            /// A new private key, held only in memory.
+            async fn make(()) -> Pair;
+            /// Keeps a private key, replacing the one of the same name.
+            async fn keep(Keep) -> ();
+            /// Forgets a kept key, the one in `secrets/v1` too. Forgetting one that
+            /// is not there succeeds.
+            async fn erase(Erase) -> ();
+            /// Agrees on keys with someone.
+            async fn agree(Agree) -> Vec<u64>;
+            /// Seals a text.
+            async fn seal(Seal) -> Sealed;
+            /// Opens a sealed text. Answers [`FORGED`] or [`REPLAYED`]; neither
+            /// moves the last number on.
+            async fn open(Open) -> Bytes;
+            /// Signs with ECDSA P-256 and SHA-256; 64 bytes, `r` then `s`.
+            async fn sign(Sign) -> Bytes;
+            /// The only keys that stay when this run of the plugin ends. Each call
+            /// replaces the list; numbers that are gone are left out.
+            async fn hold(Vec<u64>) -> ();
+            /// Drops keys from memory. A kept key stays kept.
+            async fn forget(Vec<u64>) -> ();
+            /// A wrapper from a passphrase.
+            async fn derive_passphrase(Passphrase) -> u64;
+            /// A new random secret.
+            async fn make_secret(()) -> u64;
+            /// Seal with a secret.
+            async fn xchacha20_seal(XSeal) -> Boxed;
+            /// Open with a secret.
+            async fn xchacha20_open(XOpen) -> Opened;
+            /// Hold a piece for the next seal or open; answers its number.
+            async fn stage(Stage) -> u64;
+            /// The next piece of an answer too long for one message.
+            async fn fetch(u64) -> Bytes;
+            /// Seal a secret under a wrapper.
+            async fn wrap_secret(Wrap) -> Boxed;
+            /// The secret a wrapper locks.
+            async fn unwrap_secret(Unwrap) -> u64;
+            /// A secret `keep` stored, if there is one.
+            async fn load_secret(LoadSecret) -> Option<u64>;
+            /// A secret written for a person to keep. Only when the person asked.
+            async fn export_recovery(u64) -> String;
+            /// The secret a person typed back.
+            async fn import_recovery(String) -> u64;
+            /// SHA-256 of the domain and the secret.
+            async fn check_value(Check) -> Bytes;
+            /// 计算 SHA-256，结果是 32 字节。
+            async fn hash(Input) -> Bytes, within 120 => optional;
+            /// 用自己的密钥编号签消息，结果是 32 字节。
+            async fn hmac(Hmac) -> Bytes, within 120 => optional;
+            /// 取系统随机数，长度为 1 到 MAX_RANDOM 字节。
+            async fn random(u32) -> Bytes => optional;
+        }
+        streams {}
     }
 }
 

@@ -2,7 +2,7 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use fuyu_api::{BoxFuture, Caller, Failure, service};
+use fuyu_api::{BoxFuture, Caller, Failure};
 use serde::{Deserialize, Serialize};
 
 /// The service name.
@@ -32,15 +32,22 @@ pub struct HideOsd {
     pub hidden: bool,
 }
 
-service! {
+fuyu_system_base::compatible_service! {
     /// Hand things to the rest of the system.
     pub trait ShellIntegration as ShellIntegrationV1 = "shell-integration/v1" {
-        /// Open an address or a file.
-        async fn open(Open) -> ();
-        /// Open the folders that hold these and select them.
-        async fn reveal(Reveal) -> ();
-        /// Windows only. Undone by itself when the plugin stops.
-        async fn hide_system_osd(HideOsd) -> ();
+        calls {
+            /// Open an address or a file.
+            async fn open(Open) -> ();
+            /// Open the folders that hold these and select them.
+            async fn reveal(Reveal) -> ();
+            /// Windows only. Undone by itself when the plugin stops.
+            async fn hide_system_osd(HideOsd) -> ();
+            /// 用户操作后，向系统登记浮屿支持的协议名。目前是 fuyu。
+            async fn url_scheme(String) -> () => optional;
+            /// 用户操作后，登记已声明的文件后缀。保留用户已有的默认打开方式。
+            async fn file_types(Vec<String>) -> () => optional;
+        }
+        streams {}
     }
 }
 
@@ -50,10 +57,34 @@ pub struct FakeShellIntegration {
     opened: Mutex<Vec<String>>,
     revealed: Mutex<Vec<Vec<String>>>,
     hidden: Mutex<bool>,
+    schemes: Mutex<Vec<String>>,
+    types: Mutex<Vec<String>>,
     refused: Mutex<Vec<String>>,
 }
 
 impl FakeShellIntegration {
+    /// 测试里登记的协议名和文件后缀。
+    pub fn registered(&self) -> (Vec<String>, Vec<String>) {
+        let schemes = self.schemes.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let types = self.types.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        (schemes, types)
+    }
+
+    fn register(&self, caller: Caller, scheme: bool, values: Vec<String>) -> Result<(), Failure> {
+        if !caller.by_user {
+            return Err(Failure::new("unsupported", "a user action is required"));
+        }
+        let field = if scheme { &self.schemes } else { &self.types };
+        let mut registered = field.lock().unwrap_or_else(PoisonError::into_inner);
+        for value in values {
+            let value = value.to_ascii_lowercase();
+            if !registered.contains(&value) {
+                registered.push(value);
+            }
+        }
+        Ok(())
+    }
+
     /// From here on `open` fails with `bad-params` for targets with these endings, as the main
     /// program does for programs.
     pub fn refuse(&self, endings: &[&str]) {
@@ -84,6 +115,24 @@ impl FakeShellIntegration {
 }
 
 impl ShellIntegration for FakeShellIntegration {
+    fn url_scheme(&self, caller: Caller, scheme: String) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move {
+            if !scheme.eq_ignore_ascii_case("fuyu") {
+                return Err(Failure::new("unsupported", "unknown scheme"));
+            }
+            self.register(caller, true, vec![scheme])
+        })
+    }
+
+    fn file_types(&self, caller: Caller, types: Vec<String>) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move {
+            if !valid_types(&types) {
+                return Err(Failure::new("bad-params", "invalid file types"));
+            }
+            self.register(caller, false, types)
+        })
+    }
+
     fn open(&self, _caller: Caller, request: Open) -> BoxFuture<'_, Result<(), Failure>> {
         Box::pin(async move {
             let refused = self.refused.lock().unwrap_or_else(PoisonError::into_inner);
@@ -122,4 +171,15 @@ impl ShellIntegration for FakeShellIntegration {
             Ok(())
         })
     }
+}
+
+/// 一次一到十六种。每个后缀带一个点，不接管浮屿插件包。
+pub fn valid_types(types: &[String]) -> bool {
+    (1..=16).contains(&types.len()) && types.iter().all(|value| {
+        value.strip_prefix('.').is_some_and(|ext| {
+            (1..=32).contains(&ext.len())
+                && ext.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+                && !ext.eq_ignore_ascii_case("fuyu") && !ext.eq_ignore_ascii_case("fuyuplug")
+        })
+    })
 }

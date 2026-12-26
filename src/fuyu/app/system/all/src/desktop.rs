@@ -8,6 +8,7 @@ use app_system_desktop::{
     windows::{self, Covering, Windows, WindowsService},
 };
 use fuyu_system_desktop::{accessibility::AccessibilityV1, apps::AppsV1, windows::WindowsV1};
+use fuyu_system_image::image::{IconOf, ImageV1, Output};
 
 use crate::trace::tracer;
 
@@ -44,7 +45,16 @@ fn other_windows(kernel: &Kernel, covering: Option<Covering>) -> Result<(), Stri
 }
 
 fn programs(kernel: &Kernel) -> Result<(), String> {
-    let apps = Arc::new(Apps::new(Arc::new(apps::System), Poller::default()));
+    let weak = kernel.downgrade();
+    let icon: apps::Icon = Arc::new(move |caller, path| {
+        let kernel = weak.upgrade();
+        Box::pin(async move {
+            let image = kernel?.service::<ImageV1>();
+            let request = IconOf { path, side: 64, output: Output::Blob };
+            image.icon_of(caller, request).await.ok()?.blob
+        })
+    });
+    let apps = Arc::new(Apps::new(Arc::new(apps::System), Poller::default()).with_icon(icon));
     let library = Arc::new(Library::new(Arc::new(apps::System), tracer(kernel)));
     kernel.system(
         "apps",

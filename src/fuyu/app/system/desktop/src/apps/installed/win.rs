@@ -243,6 +243,10 @@ struct Link {
     id: String,
 }
 
+pub(super) fn shortcut_target(path: &Path) -> Result<Option<String>> {
+    apart(|| Ok(Link::read(path).map(|link| link.target)))
+}
+
 impl Link {
     fn read(path: &Path) -> Option<Self> {
         extension_of(&path.to_string_lossy(), &["lnk"])?;

@@ -11,6 +11,7 @@ mod redirect;
 mod secret;
 mod service;
 mod sockets;
+mod status;
 mod tls;
 
 pub use body::{DataFolder, Kept, SecretSource, Sources};
@@ -22,6 +23,7 @@ pub use network::Changed;
 pub use proxy::{OsProxy, PacSource, ProxySettings, SystemSource};
 pub use service::NetService;
 pub use sockets::SocketsService;
+pub use status::watch_status;
 pub use tls::{Tls, TlsService};
 
 #[cfg(test)]

@@ -3,6 +3,11 @@
 //! Windows lets a program read the notifications of others only after the user allowed it. A Mac
 //! has no way to read them, only the counts, and those need the Accessibility permission.
 
+mod post;
+
+pub use post::{Button, Post, Pressed, Quiet};
+
+use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use fuyu_api::{BoxFuture, Caller, Failure, service};
@@ -147,8 +152,18 @@ pub struct Badges {
 }
 
 service! {
-    /// Read the notifications of other programs.
+    /// 收发系统通知。
     pub trait Notify as NotifyV1 = "notify/v1" {
+        /// 发送或替换一条通知。只有用户操作触发的首次发送才可能弹系统授权框。
+        async fn show(Post) -> (), within 300;
+        /// 替换自己发过的通知，不弹授权框。
+        async fn update(Post) -> ();
+        /// 撤销自己的通知，返回是否找到。
+        async fn close(String) -> bool;
+        /// 只查询，不会申请授权。
+        async fn quiet_state(()) -> Quiet;
+        /// 本插件的通知被点击。测试用这个信号模拟点击。
+        event pressed -> Pressed;
         /// What the user allowed. It never asks.
         async fn access(()) -> Allowed;
         /// Have the system ask the user, and answer what is allowed after that. Call it only when
@@ -167,6 +182,8 @@ service! {
 
 #[derive(Default)]
 struct Held {
+    quiet: Quiet,
+    posts: BTreeMap<(String, String), Post>,
     allowed: Allowed,
     answer: Option<Allowed>,
     asked: usize,
@@ -204,6 +221,25 @@ impl FakeNotify {
 }
 
 impl Notify for FakeNotify {
+    fn show(&self, caller: Caller, post: Post) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move { self.put(caller.plugin().unwrap_or(""), post, false) })
+    }
+
+    fn update(&self, caller: Caller, post: Post) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move { self.put(caller.plugin().unwrap_or(""), post, true) })
+    }
+
+    fn close(&self, caller: Caller, id: String) -> BoxFuture<'_, Result<bool, Failure>> {
+        Box::pin(async move {
+            let key = (caller.plugin().unwrap_or("").to_owned(), id);
+            Ok(self.lock().posts.remove(&key).is_some())
+        })
+    }
+
+    fn quiet_state(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Quiet, Failure>> {
+        Box::pin(async move { Ok(self.lock().quiet) })
+    }
+
     fn access(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Allowed, Failure>> {
         Box::pin(async move { Ok(self.lock().allowed) })
     }

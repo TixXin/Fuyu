@@ -10,6 +10,10 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use fuyu_system_net::net::{MAX_BODY, Part};
 
 pub trait Sources: Send + Sync {
+    fn folder(&self, _owner: &str) -> Result<PathBuf> {
+        Err(Error::unsupported("no data folder"))
+    }
+
     fn file(
         &self,
         owner: &str,
@@ -33,6 +37,10 @@ pub struct Kept {
 }
 
 impl Sources for Kept {
+    fn folder(&self, owner: &str) -> Result<PathBuf> {
+        self.files.folder(owner)
+    }
+
     fn file(
         &self,
         owner: &str,
@@ -64,6 +72,10 @@ pub type DataDir = Arc<dyn Fn(&str) -> PathBuf + Send + Sync>;
 pub struct DataFolder(pub DataDir);
 
 impl Sources for DataFolder {
+    fn folder(&self, owner: &str) -> Result<PathBuf> {
+        Ok((self.0)(owner))
+    }
+
     fn file(
         &self,
         owner: &str,

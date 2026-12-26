@@ -5,7 +5,7 @@ use app_system_base::{
 };
 use fuyu_system_base::Bytes;
 use fuyu_system_machine::crypto::{
-    Agree, Boxed, Check, Crypto as Contract, Erase, Keep, Load, LoadSecret, Open, Opened, Pair,
+    Agree, Boxed, Check, Crypto as Contract, Erase, Hmac, Input, Keep, Load, LoadSecret, Open, Opened, Pair,
     Passphrase, Seal, Sealed, Sign, Stage, Unwrap, Wrap, XOpen, XSeal,
 };
 
@@ -39,6 +39,18 @@ fn slowly<'a, T: Send + 'static>(
 }
 
 impl Contract for CryptoService {
+    fn hash(&self, caller: Caller, input: Input) -> Answer<'_, Bytes> {
+        Box::pin(self.0.digest(caller, input, None))
+    }
+
+    fn hmac(&self, caller: Caller, ask: Hmac) -> Answer<'_, Bytes> {
+        Box::pin(self.0.digest(caller, ask.data, Some(ask.key)))
+    }
+
+    fn random(&self, caller: Caller, count: u32) -> Answer<'_, Bytes> {
+        at_once(&caller, |_| super::digest::random(count))
+    }
+
     fn load(&self, caller: Caller, load: Load) -> Answer<'_, Option<Pair>> {
         let plugin = match named(&caller) {
             Ok(plugin) => plugin,

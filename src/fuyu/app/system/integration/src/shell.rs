@@ -41,6 +41,7 @@ struct Inner {
 
 #[derive(Clone)]
 pub struct Shell {
+    pub(crate) associations: Option<Arc<crate::associations::Associations>>,
     inner: Arc<Inner>,
 }
 
@@ -57,6 +58,7 @@ impl Shell {
         inner.recover();
         Self {
             inner: Arc::new(inner),
+            associations: None,
         }
     }
 

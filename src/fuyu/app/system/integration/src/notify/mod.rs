@@ -2,6 +2,7 @@ mod dock;
 mod known;
 mod marks;
 mod others;
+mod post;
 mod service;
 mod watchers;
 
@@ -10,6 +11,8 @@ mod win;
 
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(target_os = "macos")]
+pub use post::notification_access;
 
 use std::sync::{Arc, Mutex, TryLockError};
 
@@ -36,6 +39,7 @@ use others::Others;
 const NAMES_NOTED: usize = 20;
 
 pub struct Notifications {
+    posts: Option<post::Posting>,
     others: Option<Arc<Others>>,
     dock: Option<Arc<DockWatch>>,
     asking: Mutex<()>,
@@ -49,6 +53,7 @@ impl Notifications {
         tracer: Tracer,
     ) -> Self {
         Self {
+            posts: None,
             others: center.map(|center| Others::new(center, others::EVERY)),
             dock: dock.map(|dock| DockWatch::new(dock, dock::EVERY)),
             asking: Mutex::new(()),
@@ -58,12 +63,33 @@ impl Notifications {
 
     #[cfg(windows)]
     pub fn system(main: MainThread, tracer: Tracer) -> Self {
-        Self::new(Some(Arc::new(win::System::new(main))), None, tracer)
+        let mut system = Self::new(Some(Arc::new(win::System::new(main.clone()))), None, tracer);
+        system.posts = Some(post::Posting::system(main));
+        system
     }
 
     #[cfg(target_os = "macos")]
     pub fn system(main: MainThread, tracer: Tracer) -> Self {
-        Self::new(None, Some(Arc::new(mac::System::new(main))), tracer)
+        let mut system = Self::new(None, Some(Arc::new(mac::System::new(main.clone()))), tracer);
+        system.posts = Some(post::Posting::system(main));
+        system
+    }
+
+    fn posting(&self) -> Result<&post::Posting> {
+        self.posts.as_ref().ok_or_else(|| Error::unsupported("notifications unavailable"))
+    }
+
+    pub fn watch_pressed(&self, owner: &str, out: Out<fuyu_system_integration::notify::Pressed>) -> Flow {
+        match self.posting() {
+            Ok(posts) => posts.watch(owner, out),
+            Err(error) => Box::pin(async move { Err(error.into()) }),
+        }
+    }
+
+    pub fn release(&self, owner: &str) {
+        if let Some(posts) = &self.posts {
+            posts.release(owner);
+        }
     }
 
     pub fn access(&self) -> Result<Allowed> {
