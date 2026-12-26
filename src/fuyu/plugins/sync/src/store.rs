@@ -1,3 +1,4 @@
+use crate::layout::pretty;
 use crate::layout::parse;
 use crate::map::{SortedMap, SortedSet};
 
@@ -239,7 +240,7 @@ pub async fn read_stored_state(fs: &dyn Fs) -> Result<Option<State>, String> {
 }
 
 pub async fn save_state(fs: &dyn Fs, state: &State) -> Result<(), String> {
-    let bytes = serde_json::to_vec_pretty(state).map_err(|e| e.to_string())?;
+    let bytes = pretty(state).map_err(|e| e.to_string())?;
     write_bytes_atomic(fs, STATE_FILE, &bytes, None)
         .await
         .map_err(|e| e.message)
@@ -518,7 +519,7 @@ impl EncryptedRecords {
         if !self.changed {
             return Ok(());
         }
-        let bytes = serde_json::to_vec_pretty(&self.keys).map_err(|e| e.to_string())?;
+        let bytes = pretty(&self.keys).map_err(|e| e.to_string())?;
         write_bytes_atomic(fs, ENCRYPTED_TARGETS_FILE, &bytes, None)
             .await
             .map_err(|e| e.message)

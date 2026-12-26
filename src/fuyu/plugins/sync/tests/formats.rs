@@ -1,7 +1,7 @@
 use serde_json::json;
 use sync::{
     clock::{Hlc, Tombstone, tombstones_in, tombstones_value},
-    layout::{DocFile, Meta, encode_plain, parse},
+    layout::{DocFile, Meta, encode_plain, parse, pretty},
 };
 
 #[test]
@@ -36,4 +36,17 @@ fn deletion_records_written_by_hand_match_the_derived_form() {
     assert_eq!(value, serde_json::to_value(&stones).unwrap());
     assert_eq!(tombstones_in(Some(&value)), stones);
     assert!(tombstones_in(Some(&json!("broken"))).is_empty() && tombstones_in(None).is_empty());
+}
+
+#[test]
+fn files_are_laid_out_byte_for_byte_as_serde_json_lays_them_out() {
+    let value = json!({
+        "empty": {}, "none": [], "nested": [[], [{}], [1, -2.5e30, null, true]],
+        "text": "a \"quoted\" \\ back\\slash, {not: [structure]}\n\t\u{1}end\\",
+        "k:,{": "浮屿",
+    });
+    assert_eq!(pretty(&value).unwrap(), serde_json::to_vec_pretty(&value).unwrap());
+    for alone in [json!("x"), json!([]), json!({}), json!(0)] {
+        assert_eq!(pretty(&alone).unwrap(), serde_json::to_vec_pretty(&alone).unwrap());
+    }
 }

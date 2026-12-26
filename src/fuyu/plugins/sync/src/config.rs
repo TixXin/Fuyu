@@ -1,3 +1,4 @@
+use crate::layout::pretty;
 use crate::layout::parse;
 use fuyu_plugin::api::Caller;
 use fuyu_system_data::fs::Rename;
@@ -178,7 +179,7 @@ pub async fn load_config(fs: &dyn Fs) -> Result<SyncConfig, LoadProblem> {
 
 pub async fn save_config(fs: &dyn Fs, config: &SyncConfig) -> Result<(), String> {
     let normalized = config.clone().normalized();
-    let bytes = serde_json::to_vec_pretty(&normalized).map_err(|e| e.to_string())?;
+    let bytes = pretty(&normalized).map_err(|e| e.to_string())?;
     write_bytes_atomic(fs, CONFIG_FILE, &bytes, None)
         .await
         .map_err(|e| e.message)
@@ -218,7 +219,7 @@ pub async fn load_or_create_device_id(fs: &dyn Fs, now_ms: u64) -> Result<String
         device_id: device_id.clone(),
         created_at: now_ms,
     };
-    let bytes = serde_json::to_vec_pretty(&file)
+    let bytes = pretty(&file)
         .map_err(|e| LoadProblem::Unreadable(format!("encode device id failed: {e}")))?;
     write_bytes_atomic(fs, DEVICE_FILE, &bytes, None)
         .await
@@ -316,7 +317,7 @@ pub struct WebdavSummary {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
 pub enum ErrorInfo {
     ConfigUnreadable,
     ConfigDamaged,

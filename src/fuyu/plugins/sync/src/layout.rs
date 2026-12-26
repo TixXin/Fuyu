@@ -206,10 +206,55 @@ pub enum Cipher {
 }
 
 pub fn encode_plain(value: &impl Serialize) -> Result<Vec<u8>, String> {
-    let mut bytes = serde_json::to_vec_pretty(value)
-        .map_err(|error| format!("Could not encode sync data: {error}"))?;
+    let mut bytes = pretty(value).map_err(|error| format!("Could not encode sync data: {error}"))?;
     bytes.push(b'\n');
     Ok(bytes)
+}
+
+pub fn pretty(value: &impl Serialize) -> Result<Vec<u8>, serde_json::Error> {
+    Ok(spread(&serde_json::to_vec(value)?))
+}
+
+fn spread(compact: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(compact.len() * 2);
+    let (mut depth, mut in_text, mut escaped) = (0, false, false);
+    let line = |out: &mut Vec<u8>, depth: usize| {
+        out.push(b'\n');
+        out.resize(out.len() + 2 * depth, b' ');
+    };
+    for (at, &byte) in compact.iter().enumerate() {
+        if in_text {
+            out.push(byte);
+            (in_text, escaped) = (escaped || byte != b'"', !escaped && byte == b'\\');
+            continue;
+        }
+        match byte {
+            b'{' | b'[' => {
+                out.push(byte);
+                depth += 1;
+                if !matches!(compact.get(at + 1), Some(b'}' | b']')) {
+                    line(&mut out, depth);
+                }
+            }
+            b'}' | b']' => {
+                depth -= 1;
+                if !matches!(out.last(), Some(b'{' | b'[')) {
+                    line(&mut out, depth);
+                }
+                out.push(byte);
+            }
+            b',' => {
+                out.push(byte);
+                line(&mut out, depth);
+            }
+            b':' => out.extend_from_slice(b": "),
+            _ => {
+                in_text = byte == b'"';
+                out.push(byte);
+            }
+        }
+    }
+    out
 }
 
 pub fn parse<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
