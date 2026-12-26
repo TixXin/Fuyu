@@ -4,4 +4,5 @@ pub mod lan;
 pub mod links;
 pub mod net;
 pub mod sockets;
+pub mod tcp;
 pub mod tls;
