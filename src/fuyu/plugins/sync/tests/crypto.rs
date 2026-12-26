@@ -93,6 +93,9 @@ fn a_passphrase_or_the_recovery_key_gets_the_same_data_key_back() {
     assert_eq!(now(keys.unwrap(&newer, "correct-horse-battery")), Err(CryptoError::NewerVersion));
     let mut greedy = meta.clone();
     greedy.kdf.memory_kib = 65_537;
+    assert_eq!(now(keys.unwrap(&greedy, "correct-horse-battery")), Err(CryptoError::TooCostly));
+    assert!(now(keys.unwrap(&greedy, &recovery)).is_ok());
+    greedy.kdf.memory_kib = 8_191;
     assert_eq!(now(keys.unwrap(&greedy, "correct-horse-battery")), Err(CryptoError::InvalidMeta));
 
     now(keys.keep(&key)).unwrap();

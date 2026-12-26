@@ -1,15 +1,15 @@
 use std::sync::Arc;
 
-use app_system_base::{test_dir::TestDir, trace::Tracer};
+use app_system_base::{contract::Caller, oneshot, test_dir::TestDir, trace::Tracer};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use fuyu_system_base::Bytes;
 use fuyu_system_machine::crypto::{
-    Check, PIECE, Passphrase, Stage, Unwrap, Wrap, XOpen, XSeal,
+    Check, Crypto as _, PIECE, Passphrase, Stage, Unwrap, Wrap, XOpen, XSeal,
 };
 use serde_json::{Value, json};
 
 use crate::{
-    crypto::Crypto,
+    crypto::{Crypto, service::CryptoService},
     secrets::{MemoryVault, RELEASE_SPACE, Secrets},
 };
 
@@ -196,7 +196,78 @@ fn a_passphrase_cannot_ask_for_more_than_the_host_gives() {
     assert!(crypto.derive_passphrase(SYNC, run, heavy).is_err());
     let slow = Passphrase { iterations: 11, ..asked("correct-horse-battery") };
     assert!(crypto.derive_passphrase(SYNC, run, slow).is_err());
+    let weak = Passphrase { memory_kib: 8_192 - 1, ..asked("correct-horse-battery") };
+    assert!(crypto.derive_passphrase(SYNC, run, weak).is_err());
     assert_eq!(crypto.count(SYNC), 0);
+}
+
+#[test]
+fn a_changed_box_a_changed_binding_and_a_wrong_length_nonce_are_all_refused() {
+    let (crypto, _folder) = crypto();
+    let run = crypto.run(SYNC);
+    let key = crypto.make_secret(SYNC).unwrap();
+    let with = crypto.derive_passphrase(SYNC, run, asked("correct-horse-battery")).unwrap();
+    let wrapped = crypto.wrap(SYNC, &Wrap { key, with, aad: WRAP_AAD.into() }).unwrap();
+    let seal = XSeal { key, aad: "x".into(), data: Bytes(b"hello".to_vec()), job: 0 };
+    let sealed = crypto.xseal(SYNC, seal).unwrap();
+    let unwrap = Unwrap { with, nonce: wrapped.nonce, aad: WRAP_AAD.into(), data: wrapped.data };
+    let open = XOpen { key, nonce: sealed.nonce, aad: "x".into(), data: sealed.data, job: 0 };
+    let held = crypto.count(SYNC);
+
+    for at in [0, unwrap.data.0.len() - 1] {
+        let mut changed = unwrap.clone();
+        changed.data.0[at] ^= 1;
+        assert!(crypto.unwrap(SYNC, &changed).is_err());
+    }
+    for at in [0, open.data.0.len() - 1] {
+        let mut changed = open.clone();
+        changed.data.0[at] ^= 1;
+        assert!(crypto.xopen(SYNC, changed).is_err());
+    }
+    assert!(crypto.unwrap(SYNC, &Unwrap { aad: "other".into(), ..unwrap.clone() }).is_err());
+    assert!(crypto.xopen(SYNC, XOpen { aad: "other".into(), ..open.clone() }).is_err());
+    for length in [0, 12, 23, 25] {
+        let nonce = Bytes(vec![0; length]);
+        assert!(crypto.unwrap(SYNC, &Unwrap { nonce: nonce.clone(), ..unwrap.clone() }).is_err());
+        assert!(crypto.xopen(SYNC, XOpen { nonce, ..open.clone() }).is_err());
+    }
+    assert_eq!(crypto.count(SYNC), held, "a refusal hands out no key");
+    assert!(crypto.unwrap(SYNC, &unwrap).is_ok() && crypto.xopen(SYNC, open).is_ok());
+}
+
+#[test]
+fn the_recovery_key_is_written_out_only_after_the_person_clicked() {
+    let (crypto, _folder) = crypto();
+    let key = crypto.make_secret(SYNC).unwrap();
+    let service = CryptoService(crypto);
+    let caller = Caller::of(&Arc::from(SYNC));
+    let asked = oneshot::wait(service.export_recovery(caller.clone(), key));
+    assert!(asked.is_err());
+    let clicked = Caller { by_user: true, ..caller };
+    let written = oneshot::wait(service.export_recovery(clicked, key)).unwrap();
+    assert!(written.starts_with("FUYU-"));
+}
+
+#[test]
+fn turning_off_drops_the_keys_in_memory_and_removing_the_plugin_drops_the_kept_one() {
+    let (crypto, _folder) = crypto();
+    let key = crypto.make_secret(SYNC).unwrap();
+    crypto.keep(SYNC, key, "data-key").unwrap();
+    let run = crypto.run(SYNC);
+    let with = crypto.derive_passphrase(SYNC, run, asked("correct-horse")).unwrap();
+
+    crypto.release(SYNC);
+    assert_eq!(crypto.count(SYNC), 0);
+    for lost in [key, with] {
+        assert!(crypto.export_recovery(SYNC, lost).is_err());
+    }
+    let run = crypto.run(SYNC);
+    assert!(crypto.load_secret(SYNC, run, "data-key").unwrap().is_some(), "kept for later");
+
+    crypto.purge(SYNC).unwrap();
+    assert_eq!(crypto.count(SYNC), 0);
+    let run = crypto.run(SYNC);
+    assert!(crypto.load_secret(SYNC, run, "data-key").unwrap().is_none());
 }
 
 #[test]

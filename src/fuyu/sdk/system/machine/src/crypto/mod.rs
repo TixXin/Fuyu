@@ -18,8 +18,9 @@ use fuyu_system_base::Bytes;
 use serde::{Deserialize, Serialize};
 
 pub use secretbox::{
-    Boxed, Check, LoadSecret, MAX_SEALED, Opened, PIECE, Stage, MAX_ITERATIONS, MAX_LANES, MAX_MEMORY_KIB, MAX_PASSPHRASE,
-    Passphrase, Unwrap, Wrap, XNONCE_LENGTH, XOpen, XSeal,
+    Boxed, Check, LoadSecret, MAX_ITERATIONS, MAX_LANES, MAX_MEMORY_KIB, MAX_PASSPHRASE,
+    MAX_SEALED, MIN_MEMORY_KIB, Opened, PIECE, Passphrase, Stage, Unwrap, Wrap, XNONCE_LENGTH,
+    XOpen, XSeal,
 };
 pub use fake::{FakeCrypto, Fakes, derive, lock, public_of, shared, unlock};
 

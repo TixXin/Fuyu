@@ -9,6 +9,10 @@ use std::fmt;
 use fuyu_system_base::Bytes;
 use serde::{Deserialize, Serialize};
 
+/// The least memory one passphrase derivation may take, in KiB, as in the old
+/// app.
+pub const MIN_MEMORY_KIB: u32 = 8 * 1024;
+
 /// The most memory one passphrase derivation may take, in KiB.
 pub const MAX_MEMORY_KIB: u32 = 64 * 1024;
 
@@ -41,7 +45,7 @@ pub struct Passphrase {
     pub passphrase: String,
     /// 8 to 64 bytes.
     pub salt: Bytes,
-    /// At most [`MAX_MEMORY_KIB`].
+    /// From [`MIN_MEMORY_KIB`] to [`MAX_MEMORY_KIB`].
     pub memory_kib: u32,
     /// At most [`MAX_ITERATIONS`].
     pub iterations: u32,

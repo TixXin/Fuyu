@@ -44,6 +44,7 @@ fn map_crypto_err(err: CryptoError) -> ErrorInfo {
         },
         CryptoError::BadPassphrase => ErrorInfo::BadPassphrase,
         CryptoError::InvalidMeta => ErrorInfo::CryptoInvalidMeta,
+        CryptoError::TooCostly => ErrorInfo::CryptoTooCostly,
         CryptoError::NewerVersion => ErrorInfo::CryptoNewer,
         CryptoError::Failed(why) => ErrorInfo::IoFailed { why },
     }

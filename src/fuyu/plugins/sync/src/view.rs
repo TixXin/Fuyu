@@ -49,6 +49,7 @@ pub fn format_error(err: &ErrorInfo, env: &Env) -> String {
         ErrorInfo::AlreadyEncrypted => env.t("syncErr.alreadyEncrypted").into(),
         ErrorInfo::NotEncrypted => env.t("syncErr.notEncrypted").into(),
         ErrorInfo::CryptoInvalidMeta => env.t("syncErr.cryptoInvalidMeta").into(),
+        ErrorInfo::CryptoTooCostly => env.t("syncErr.cryptoTooCostly").into(),
         ErrorInfo::CryptoNewer => env.t("syncErr.cryptoNewer").into(),
         ErrorInfo::NeedBackend => env.t("syncErr.needBackend").into(),
         ErrorInfo::NoUnlockedKey => env.t("syncErr.noUnlockedKey").into(),

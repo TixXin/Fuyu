@@ -344,6 +344,7 @@ pub enum ErrorInfo {
     AlreadyEncrypted,
     NotEncrypted,
     CryptoInvalidMeta,
+    CryptoTooCostly,
     CryptoNewer,
     NeedBackend,
     NoUnlockedKey,

@@ -11,7 +11,7 @@ use chacha20poly1305::{
 use fuyu_system_base::Bytes;
 use fuyu_system_machine::crypto::{
     Boxed, Check, FORGED, MAX_CONTEXT, MAX_ITERATIONS, MAX_LANES, MAX_MEMORY_KIB,
-    MAX_PASSPHRASE, Opened, Passphrase, Unwrap, Wrap, XNONCE_LENGTH, XOpen, XSeal,
+    MAX_PASSPHRASE, MIN_MEMORY_KIB, Opened, Passphrase, Unwrap, Wrap, XNONCE_LENGTH, XOpen, XSeal,
 };
 use zeroize::Zeroizing;
 
@@ -75,7 +75,7 @@ fn stretch(asked: &Passphrase) -> Done<Symmetric> {
     let Passphrase { passphrase, salt, memory_kib, iterations, parallelism } = asked;
     let within = (1..=MAX_PASSPHRASE).contains(&passphrase.len())
         && (8..=64).contains(&salt.0.len())
-        && *memory_kib <= MAX_MEMORY_KIB
+        && (MIN_MEMORY_KIB..=MAX_MEMORY_KIB).contains(memory_kib)
         && (1..=MAX_ITERATIONS).contains(iterations)
         && (1..=MAX_LANES).contains(parallelism);
     if !within {
@@ -195,18 +195,19 @@ impl Crypto {
 
     pub(crate) fn wrap(&self, plugin: &str, wrap: &Wrap) -> Done<Boxed> {
         short(wrap.aad.len())?;
-        let book = self.book();
-        let key = book.secret(plugin, wrap.key)?;
-        lock(book.wrapper(plugin, wrap.with)?, &wrap.aad, &key[..])
+        let (key, with) = {
+            let book = self.book();
+            (book.secret(plugin, wrap.key)?.clone(), book.wrapper(plugin, wrap.with)?.clone())
+        };
+        lock(&with, &wrap.aad, &key[..])
     }
 
     pub(crate) fn unwrap(&self, plugin: &str, unwrap: &Unwrap) -> Done<u64> {
         short(unwrap.aad.len())?;
-        let mut book = self.book();
-        let with = book.wrapper(plugin, unwrap.with)?;
-        let plain = unlock(with, &unwrap.nonce.0, &unwrap.aad, &unwrap.data.0)?;
+        let with = self.book().wrapper(plugin, unwrap.with)?.clone();
+        let plain = unlock(&with, &unwrap.nonce.0, &unwrap.aad, &unwrap.data.0)?;
         let key = exact(&plain).ok_or_else(forged)?;
-        Ok(book.add(plugin, vec![Key::Secret(key)])?[0])
+        Ok(self.book().add(plugin, vec![Key::Secret(key)])?[0])
     }
 
     pub(crate) fn keep_secret(&self, plugin: &str, key: &Symmetric, name: &str) -> Done<()> {

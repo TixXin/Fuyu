@@ -18,6 +18,7 @@ pub const ARGON2_ITERATIONS: u32 = 3;
 pub const ARGON2_PARALLELISM: u32 = 1;
 pub const MIN_PASSPHRASE_CHARS: usize = 10;
 
+const OLD_MAX_MEMORY_KIB: u32 = 262_144;
 const MIN_ACCEPTED_MEMORY_KIB: u32 = 8_192;
 const MAX_ACCEPTED_ITERATIONS: u32 = 8;
 const MAX_ACCEPTED_PARALLELISM: u32 = 4;
@@ -30,6 +31,7 @@ pub enum CryptoError {
     PassphraseTooShort,
     BadPassphrase,
     InvalidMeta,
+    TooCostly,
     NewerVersion,
     Failed(String),
 }
@@ -251,6 +253,9 @@ impl Keys {
             }
         }
         let kdf = &meta.kdf;
+        if kdf.memory_kib > ARGON2_MEMORY_KIB && kdf.memory_kib <= OLD_MAX_MEMORY_KIB {
+            return Err(CryptoError::TooCostly);
+        }
         if kdf.algorithm != "argon2id"
             || !(MIN_ACCEPTED_MEMORY_KIB..=ARGON2_MEMORY_KIB).contains(&kdf.memory_kib)
             || !(1..=MAX_ACCEPTED_ITERATIONS).contains(&kdf.iterations)
