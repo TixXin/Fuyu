@@ -1,4 +1,5 @@
 mod keep;
+mod pipes;
 mod redact;
 mod run;
 mod service;

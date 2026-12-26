@@ -1,12 +1,11 @@
 use std::{
     collections::{HashMap, VecDeque},
-    io::{ErrorKind, Read, Write},
+    io::{Read, Write},
     path::PathBuf,
     process::{Child, ChildStdin, Stdio},
     sync::{
         Arc, Condvar, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicU64, Ordering},
-        mpsc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -23,11 +22,12 @@ use fuyu_system_machine::process::{
     Ended, Follow, KEPT_LINES, Keep, Kept, MAX_INPUT, MAX_KEPT, MAX_LINE, MAX_LINES_A_SECOND, Said,
 };
 
-use super::{run, system, which::Search};
+use super::{pipes::Pipes, run, system, which::Search};
 
 const LONGEST_NAME: usize = 128;
 const REMEMBERED_BYTES: usize = 256 * 1024;
-const DRAIN: Duration = Duration::from_secs(2);
+const QUIET: Duration = Duration::from_secs(2);
+const LONGEST_REST: Duration = Duration::from_secs(60);
 #[cfg(unix)]
 const TO_LEAVE: Duration = Duration::from_secs(2);
 const TO_DIE: Duration = Duration::from_secs(5);
@@ -54,6 +54,7 @@ struct Resident {
     tree: system::Tree,
     told: Mutex<Told>,
     ended: Condvar,
+    let_go: AtomicBool,
 }
 
 #[derive(Default)]
@@ -213,17 +214,22 @@ impl Resident {
             ears: HashMap::new(),
             next_ear: 0,
         };
-        let resident =
-            Arc::new(Self { keep, tree, told: Mutex::new(told), ended: Condvar::new() });
-        let (done, drained) = mpsc::channel();
+        let resident = Arc::new(Self {
+            keep,
+            tree,
+            told: Mutex::new(told),
+            ended: Condvar::new(),
+            let_go: AtomicBool::new(false),
+        });
+        let pipes = Pipes::default();
         let (printed, complained) = (child.stdout.take(), child.stderr.take());
         let theirs = Arc::clone(&resident);
         let started = theirs
-            .hear(printed, false, done.clone())
-            .and_then(|()| theirs.hear(complained, true, done))
+            .hear(printed, false, &pipes)
+            .and_then(|()| theirs.hear(complained, true, &pipes))
             .and_then(|()| {
                 let theirs = Arc::clone(&resident);
-                small("fuyu-kept", move || theirs.see_out(child, &drained))
+                small("fuyu-kept", move || theirs.see_out(child, &pipes))
             });
         if let Err(error) = started {
             resident.tree.kill();
@@ -236,22 +242,16 @@ impl Resident {
         self: &Arc<Self>,
         pipe: Option<impl Read + Send + 'static>,
         error: bool,
-        done: mpsc::Sender<()>,
+        pipes: &Pipes,
     ) -> Result<()> {
-        let Some(mut pipe) = pipe else { return Ok(()) };
+        let Some(pipe) = pipe else { return Ok(()) };
+        let mut pipe = pipes.add(pipe);
         let resident = Arc::clone(self);
         small("fuyu-kept-output", move || {
-            let _done = done;
             let mut lines = Lines::default();
             let mut pace = Pace::default();
             let mut piece = [0u8; 8 * 1024];
-            loop {
-                let read = match pipe.read(&mut piece) {
-                    Ok(0) => break,
-                    Ok(read) => read,
-                    Err(error) if error.kind() == ErrorKind::Interrupted => continue,
-                    Err(_) => break,
-                };
+            while let Ok(read @ 1..) = pipe.next(&mut piece) {
                 lines.take(&piece[..read], |line| {
                     pace.wait();
                     resident.say(line, error);
@@ -261,11 +261,12 @@ impl Resident {
         })
     }
 
-    fn see_out(&self, mut child: Child, drained: &mpsc::Receiver<()>) {
+    fn see_out(&self, mut child: Child, pipes: &Pipes) {
         let code = child.wait().ok().and_then(|status| status.code());
         self.tree.kill();
-        let _ = drained.recv_timeout(DRAIN);
-        let ended = Ended { code };
+        let longest = || if self.let_go.load(Ordering::SeqCst) { QUIET } else { LONGEST_REST };
+        let is_whole = pipes.wait_until_empty(QUIET, longest);
+        let ended = Ended { code, truncated: !is_whole };
         let mut told = lock(&self.told);
         told.say(Said { seq: 0, line: String::new(), error: false, ended: Some(ended) });
         told.kept.ended = Some(ended);
@@ -299,6 +300,7 @@ impl Resident {
     }
 
     fn end(&self) {
+        self.let_go.store(true, Ordering::SeqCst);
         #[cfg(unix)]
         {
             self.tree.ask();

@@ -56,6 +56,10 @@ fn helper() {
             std::io::stdin().read_to_string(&mut heard).unwrap();
             println!("line {heard:?}");
         }
+        "many" => {
+            (1..=4000).for_each(|at| println!("line {at}"));
+            std::process::exit(5);
+        }
         "count" => {
             (1..=700).for_each(|at| println!("line {at}"));
             std::process::exit(5);

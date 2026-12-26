@@ -91,7 +91,8 @@ fn the_end_comes_last_and_the_record_stays_until_it_is_let_go() {
     assert!(seqs.is_sorted() && seqs.windows(2).all(|two| two[0] + 1 == two[1]));
     assert_eq!(all.last().unwrap()["ended"]["code"], 5);
     let record = processes.residents.kept("a").pop().unwrap();
-    assert_eq!(record.ended, Some(Ended { code: Some(5) }));
+    let ended = Some(Ended { code: Some(5), truncated: false });
+    assert_eq!(record.ended, ended);
     let (_late, late) = follow(&processes, &kept, 0);
     let late = late.take();
     assert_eq!(late.len(), KEPT_LINES);
@@ -100,7 +101,7 @@ fn the_end_comes_last_and_the_record_stays_until_it_is_let_go() {
     let last = seqs[seqs.len() - 1];
     let lines = |after: Follow| processes.residents.lines("a", &after);
     assert_eq!(lines(after(0)).unwrap().len(), KEPT_LINES);
-    assert_eq!(lines(after(last - 1)).unwrap().pop().unwrap().ended, Some(Ended { code: Some(5) }));
+    assert_eq!(lines(after(last - 1)).unwrap().pop().unwrap().ended, ended);
     assert!(lines(after(last)).unwrap().is_empty());
     assert!(lines(Follow { run: kept.run + 1, ..after(0) }).is_err());
     let again = keep(&processes, staying("one", "count")).unwrap();
@@ -108,6 +109,47 @@ fn the_end_comes_last_and_the_record_stays_until_it_is_let_go() {
     assert!(processes.residents.let_go("a", "one"));
     assert!(!processes.residents.let_go("a", "one"));
     assert!(processes.residents.kept("a").is_empty());
+}
+
+#[test]
+fn what_was_printed_right_before_the_end_arrives_whole() {
+    let (processes, _, _) = processes();
+    let kept = keep(&processes, staying("one", "many")).unwrap();
+    let (_flow, heard) = follow(&processes, &kept, 0);
+    let mut all = Vec::new();
+    while !is_over(&all) {
+        let before = all.len();
+        all.extend(hear(&heard, |more| !more.is_empty()));
+        assert!(all.len() > before);
+    }
+    let said: Vec<String> = lines(&all).iter().map(|(line, _)| (*line).to_owned()).collect();
+    assert!(said.iter().map(String::as_str).eq((1..=4000).map(|at| format!("line {at}")).collect::<Vec<_>>()));
+    assert_eq!(all.last().unwrap()["ended"], serde_json::json!({ "code": 5 }));
+    assert_eq!(processes.residents.lines("a", &Follow { id: "one".into(), run: kept.run, after: 0 }).unwrap().len(), KEPT_LINES);
+}
+
+#[test]
+fn the_rest_of_a_program_that_is_let_go_of_is_not_waited_for() {
+    let (processes, _, _) = processes();
+    let kept = keep(&processes, staying("one", "many")).unwrap();
+    assert!(ended(kept.pid));
+    let since = Instant::now();
+    assert!(processes.residents.let_go("a", "one"));
+    assert!(since.elapsed() < TO_DIE);
+}
+
+#[test]
+fn what_a_kept_program_leaves_running_does_not_hold_up_its_end() {
+    let (processes, _, _) = processes();
+    let folder = TestDir::new("process-kept-leave");
+    let file = folder.join("pid");
+    let mut leaving = staying("one", "leave");
+    leaving.env.insert(PID_FILE.into(), file.to_string_lossy().into_owned());
+    let kept = keep(&processes, leaving).unwrap();
+    let (_flow, heard) = follow(&processes, &kept, 0);
+    let all = hear(&heard, is_over);
+    assert_eq!(all.last().unwrap()["ended"], serde_json::json!({ "code": 0 }));
+    assert!(ended(written(&file).unwrap()));
 }
 
 #[test]

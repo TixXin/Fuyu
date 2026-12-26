@@ -6,7 +6,6 @@ use std::{
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
-        mpsc,
     },
     thread,
     time::{Duration, Instant},
@@ -17,11 +16,12 @@ use fuyu_system_machine::process::{
     DEFAULT_OUTPUT, DEFAULT_TIMEOUT_MS, MAX_OUTPUT, MAX_TIMEOUT_MS, Output, Run,
 };
 
-use super::{system, which::Search};
+use super::{pipes::Pipes, system, which::Search};
 
 const SHORTEST_NAP: Duration = Duration::from_millis(1);
 const LONGEST_NAP: Duration = Duration::from_millis(20);
-const DRAIN: Duration = Duration::from_secs(2);
+const QUIET: Duration = Duration::from_secs(2);
+const LONGEST_REST: Duration = Duration::from_secs(10);
 
 #[derive(Default)]
 struct Kept {
@@ -114,9 +114,9 @@ pub(super) fn execute(
     }
     let limit = run.max_output.unwrap_or(DEFAULT_OUTPUT).min(MAX_OUTPUT);
     let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-    let (done, drained) = mpsc::channel();
-    let printed = collect(child.stdout.take(), limit, done.clone())?;
-    let complained = collect(child.stderr.take(), limit, done)?;
+    let pipes = Pipes::default();
+    let printed = collect(child.stdout.take(), limit, &pipes)?;
+    let complained = collect(child.stderr.take(), limit, &pipes)?;
     let allowed = run.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS);
     let deadline = Instant::now() + Duration::from_millis(allowed.min(MAX_TIMEOUT_MS));
     let mut nap = SHORTEST_NAP;
@@ -146,15 +146,9 @@ pub(super) fn execute(
         nap = (nap * 2).min(LONGEST_NAP);
     };
     tree.kill();
-    let until = Instant::now() + DRAIN;
-    for _ in 0..2 {
-        let left = until.saturating_duration_since(Instant::now());
-        if drained.recv_timeout(left).is_err() {
-            break;
-        }
-    }
-    let (stdout, out_cut) = read_back(&printed);
-    let (stderr, err_cut) = read_back(&complained);
+    let is_whole = pipes.wait_until_empty(QUIET, || LONGEST_REST);
+    let (stdout, out_cut) = read_back(&printed, is_whole);
+    let (stderr, err_cut) = read_back(&complained, is_whole);
     Ok(Output {
         code: status.code(),
         stdout,
@@ -191,34 +185,29 @@ pub(super) fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> Result<
 fn collect(
     pipe: Option<impl Read + Send + 'static>,
     limit: usize,
-    done: mpsc::Sender<()>,
+    pipes: &Pipes,
 ) -> Result<Stream> {
     let stream = Stream::default();
     let theirs = Arc::clone(&stream);
+    let pipe = pipe.map(|pipe| pipes.add(pipe));
     spawn("fuyu-run-output", move || {
         if let Some(mut pipe) = pipe {
             let mut piece = [0u8; 16 * 1024];
-            loop {
-                let read = match pipe.read(&mut piece) {
-                    Ok(0) => break,
-                    Ok(read) => read,
-                    Err(error) if error.kind() == ErrorKind::Interrupted => continue,
-                    Err(_) => break,
-                };
+            while let Ok(read @ 1..) = pipe.next(&mut piece) {
                 let mut kept = lock(&theirs);
                 let room = limit.saturating_sub(kept.bytes.len()).min(read);
                 kept.bytes.extend_from_slice(&piece[..room]);
                 kept.cut |= room < read;
             }
         }
-        let _ = done.send(());
     })?;
     Ok(stream)
 }
 
-fn read_back(stream: &Stream) -> (String, bool) {
+fn read_back(stream: &Stream, is_whole: bool) -> (String, bool) {
     let kept = std::mem::take(&mut *lock(stream));
-    (text(&kept.bytes, kept.cut), kept.cut)
+    let cut = kept.cut || !is_whole;
+    (text(&kept.bytes, cut), cut)
 }
 
 pub(super) fn text(bytes: &[u8], cut: bool) -> String {
