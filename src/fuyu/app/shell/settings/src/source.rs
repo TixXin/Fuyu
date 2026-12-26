@@ -313,6 +313,10 @@ pub trait Source: Send + Sync + 'static {
 
     fn facts(&self) -> Facts;
 
+    fn plugin_states(&self) -> Option<app_kernel::PluginStates> {
+        None
+    }
+
     fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String>;
 
     fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String>;
