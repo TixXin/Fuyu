@@ -184,7 +184,7 @@ impl Unit {
         match result {
             Ok(copy) => {
                 self.copy = Some(copy);
-                self.held = Some(Vec::new());
+                self.held = Some(Default::default());
                 self.phase = Phase::Starting {
                     by: Instant::now() + self.shared.limits.start,
                 };
@@ -295,7 +295,7 @@ impl Unit {
         self.busy_at = Instant::now();
         self.news = true;
         if self.trial.is_none() {
-            for message in self.held.take().unwrap_or_default() {
+            for message in self.held.take().unwrap_or_default().messages() {
                 self.obey(message);
             }
         }
@@ -389,6 +389,14 @@ impl Unit {
             }
         }
         trying
+    }
+
+    pub(super) async fn overflowed(&mut self) {
+        let why = "启动时暂存的消息太多 / Too many pending messages during startup".to_owned();
+        if !self.give_up_trial(InstallError::Refused(why.clone())).await {
+            self.end_run(false).await;
+            self.launch_later(why);
+        }
     }
 
     pub(super) async fn fell(&mut self, ending: Ending) {
@@ -596,12 +604,12 @@ impl Unit {
             self.remember(None);
         }
         if !runs {
-            self.held = Some(Vec::new());
+            self.held = Some(Default::default());
             let _ = done.send(Ok(()));
             return;
         }
         self.trial = Some(done);
-        self.held = Some(Vec::new());
+        self.held = Some(Default::default());
         self.launch_from(source);
     }
 
@@ -616,7 +624,7 @@ impl Unit {
             if let Some(state) = self.state.clone() {
                 self.keep_state(state);
             }
-            for message in held {
+            for message in held.messages() {
                 if !self.shows_it_already(&message) {
                     self.obey(message);
                 }

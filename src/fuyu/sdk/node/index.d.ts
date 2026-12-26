@@ -10,7 +10,7 @@ export type * from './service.js'
 export type * as Contracts from './generated/contracts.js'
 export type * as System from './generated/system.js'
 
-export declare function action(value: unknown): Action
+export declare function action(value: Stored): Action
 export declare function surface<P extends Point>(point: P, id: string): { point: P; id: string }
 export declare function page(id?: string): { point: typeof points.IslandPage; id: string }
 export declare function checkView(node: Node): Node
@@ -28,7 +28,7 @@ export declare const view: Builders & {
   action: typeof action
   row(children: Node[], props?: Omit<Stack, 'children' | 'across'>): { stack: Stack }
   column(children: Node[], props?: Omit<Stack, 'children'>): { stack: Stack }
-  button(label: string, act: unknown, props?: Omit<Button, 'label' | 'on'>): { button: Button }
+  button(label: string, act: Stored, props?: Omit<Button, 'label' | 'on'>): { button: Button }
   text(text: string, props?: Omit<Text, 'spans'>): { text: Text }
 }
 
@@ -49,6 +49,8 @@ export interface Env {
   text(key: string): string
   isVisible(surface: Surface): boolean
 }
+declare const syncOnly: unique symbol
+type SyncResult = void | { readonly [syncOnly]: never }
 type Contents = Record<typeof points.Collapsed, Trail> & Record<typeof points.Line, Line> &
   Record<typeof points.Hover, Hover> & Record<typeof points.Banner, Banner>
 export interface Context<A> extends ServiceContext<A>, Omit<UserAct, 'action'> {
@@ -59,7 +61,7 @@ export interface Context<A> extends ServiceContext<A>, Omit<UserAct, 'action'> {
   readonly blobs: Blobs
   post(action: A): void
   run<T>(task: PromiseLike<T>, then: (value: T) => A | undefined, failed?: (error: unknown) => A | undefined): void
-  onDispose(cleanup: () => void): void
+  onDispose(cleanup: () => SyncResult): void
   remember(memory: Stored): void
   rowsChanged(surface: Surface, list: string): void
   edit(surface: Surface, key: string, edit: Edit): void
@@ -74,16 +76,16 @@ export interface Context<A> extends ServiceContext<A>, Omit<UserAct, 'action'> {
 export interface Plugin<S, A> {
   initial(): S
   view(state: Readonly<S>, surface: Surface, env: Env): Node
-  act(state: S, action: A, cx: Context<A>): void
+  act(state: S, action: A, cx: Context<A>): SyncResult
   texts?: Texts
-  start?(state: S, cx: Context<A>): void
+  start?(state: S, cx: Context<A>): SyncResult
   rows?(state: Readonly<S>, surface: Surface, list: string, from: number, to: number, env: Env): Row[]
-  visible?(state: S, surface: Surface, visible: boolean, cx: Context<A>): void
-  bannerClosed?(state: S, id: string, why: Closed, cx: Context<A>): void
-  command?(state: S, command: string, cx: Context<A>): void
-  settingsChanged?(state: S, cx: Context<A>): void
-  stateSaved?(state: S, saved: boolean, cx: Context<A>): void
-  stop?(state: S, cx: Context<A>): void
+  visible?(state: S, surface: Surface, visible: boolean, cx: Context<A>): SyncResult
+  bannerClosed?(state: S, id: string, why: Closed, cx: Context<A>): SyncResult
+  command?(state: S, command: string, cx: Context<A>): SyncResult
+  settingsChanged?(state: S, cx: Context<A>): SyncResult
+  stateSaved?(state: S, saved: boolean, cx: Context<A>): SyncResult
+  stop?(state: S, cx: Context<A>): SyncResult
 }
 export interface RuntimeOptions {
   push?(batch: Outbound[]): void
@@ -94,7 +96,8 @@ export interface RuntimeOptions {
 export interface Runtime<S> {
   readonly state: Readonly<S> | undefined
   turn(batch: Inbound[]): Outbound[]
-  turnJson(text: string, piece?: (text: string) => void): string
+  turnJson(text: string, piece?: (text: string) => void, count?: number): string
+  stringifyWire: typeof stringifyWire
   dispose(): void
 }
 export interface Definition<S, A> extends Plugin<S, A> {

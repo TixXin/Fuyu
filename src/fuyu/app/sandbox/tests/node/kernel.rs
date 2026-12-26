@@ -11,6 +11,16 @@ use super::World;
 
 const ID: &str = "@demo/counter";
 
+#[test]
+fn sdk_and_kernel_accept_the_same_pages() {
+    let cases = include_str!("../../../../sdk/node/test/pages.json");
+    let pages: Vec<(bool, Value)> = serde_json::from_str(cases).unwrap();
+    for (valid, page) in pages {
+        let tree: view::Node = serde_json::from_value(page.clone()).unwrap();
+        assert_eq!(view::check(&tree).is_ok(), valid, "{page}");
+    }
+}
+
 fn counter() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/node/counter")
 }
@@ -88,8 +98,21 @@ export default batch => batch.flatMap(({ start, render }) => {
 })
 "#;
     fs::write(dir.join("plugin.mjs"), bad).unwrap();
-    assert!(world.kernel.develop(dir).await.is_err());
+    assert!(world.kernel.develop(dir.clone()).await.is_err());
     world.until("old copy resumed", |world| world.starts(ID) >= 2).await;
+    draw(&world, 1).await;
+    let crowded = r#"
+export default batch => batch.flatMap(({ start, render }) => {
+  if (start) return [{done: {id: start.id, body: {serves: []}}}]
+  if (!render) return []
+  return [...Array(1025).fill({state: {body: {count: 99}}}),
+    {done: {id: render.id, body: {button: {label: "ok", on: "null"}}}}]
+})
+"#;
+    fs::write(dir.join("plugin.mjs"), crowded).unwrap();
+    let error = world.kernel.develop(dir).await.unwrap_err();
+    assert!(error.contains("Too many pending messages"), "{error}");
+    world.up(ID).await;
     draw(&world, 1).await;
     world.close().await;
 }

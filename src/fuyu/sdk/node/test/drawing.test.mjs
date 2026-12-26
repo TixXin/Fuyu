@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { action, checkView, view } from '@fuyu/plugin'
+
+test('SDK 和主程序用同一组页面检查网格、列表和读屏名称', () => {
+  const pages = JSON.parse(readFileSync(new URL('pages.json', import.meta.url), 'utf8'))
+  for (const [valid, page] of pages) {
+    if (valid) assert.deepEqual(checkView(page), page)
+    else assert.throws(() => checkView(page), TypeError, JSON.stringify(page))
+  }
+  assert.throws(() => checkView(view.chart({ name: '图', series: Array(33).fill({ values: [] }) })), /Chart/)
+  assert.throws(() => checkView(view.timedText({ name: '字', playhead: { at: 1n << 53n } })), /time/)
+})
 
 test('画布限制尺寸、指令、路径和裁剪层数', () => {
   const draw = (ops, width = 340) => checkView(view.canvas({ name: '日出', width, height: 120, ops, on: action('pick') }))

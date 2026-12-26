@@ -181,18 +181,26 @@ export function blobs(cx) {
   return {
     release: id => blob.release({ id }),
     async read(source, { release = false, limit = 64n << 20n, signal } = {}) {
-      if (source instanceof Uint8Array) return source
-      if (source.bytes instanceof Uint8Array) return source.bytes
-      if (source.inline instanceof Uint8Array) return source.inline
+      function check(length) {
+        if (signal?.aborted || cx.signal.aborted) throw cancelled()
+        if (length > limit) throw error('too-large', 'Blob exceeds read limit')
+      }
+      const inline = source instanceof Uint8Array ? source : source.bytes ?? source.inline
+      if (inline instanceof Uint8Array) {
+        check(BigInt(inline.byteLength))
+        return inline
+      }
       const id = source.blob
       try {
+        check(0n)
         const total = await blob.size({ id }, { signal })
-        if (total > limit) throw error('too-large', 'Blob exceeds read limit')
+        check(total)
         const data = new Uint8Array(Number(total))
         let offset = 0n
         while (offset < total) {
           const length = total - offset < 524288n ? total - offset : 524288n
           const part = await blob.read({ id, offset, length }, { signal })
+          check(total)
           if (!part.length || part.length > Number(length)) throw error('bad-result', 'Invalid blob piece')
           data.set(part, Number(offset))
           offset += BigInt(part.length)

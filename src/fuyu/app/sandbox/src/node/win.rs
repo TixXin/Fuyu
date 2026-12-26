@@ -1,10 +1,11 @@
 use std::{
     io::{self, Error},
     os::windows::{
+        ffi::OsStrExt,
         io::{AsRawHandle, FromRawHandle, OwnedHandle},
         process::CommandExt,
     },
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command},
     ptr::null,
 };
@@ -32,6 +33,18 @@ pub(super) fn executable(path: &Path) -> bool {
 
 pub(super) fn prepare(command: &mut Command) {
     command.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
+}
+
+pub(super) fn working_dir(root: &Path) -> io::Result<PathBuf> {
+    let short = |path: &Path| path.is_absolute() && path.as_os_str().encode_wide().count() <= 200;
+    if short(root) {
+        return Ok(root.to_owned());
+    }
+    std::env::var_os("SystemRoot")
+        .map(PathBuf::from)
+        .filter(|path| short(path) && path.is_dir())
+        .or_else(|| root.ancestors().find(|path| short(path)).map(Path::to_owned))
+        .ok_or_else(|| Error::other("no short working directory for Node"))
 }
 
 pub(super) struct Tree {

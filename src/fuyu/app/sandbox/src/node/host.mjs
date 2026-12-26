@@ -6,7 +6,7 @@ const PIECE = 10, ANSWER = 11, GONE = 12, LOG = 13, ENDED = 14
 const READY = 16, PONG = 17, PUSH = 18, STOPPING = 19
 const LIMIT = 4 << 20, ROOM = 8 << 20, COST = 1024, VERSION = 1
 const tokens = /"[^"\\]*(?:\\.[^"\\]*)*"\s*:?|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g
-const known = new Set(["start", "call", "done", "failed", "part", "cancel", "signal",
+const known = new Set(["start", "call", "done", "failed", "part", "cancel", "signal", "watch-failed", "gap", "drive",
   "render", "rows", "act", "command", "visible", "closed", "settings", "stop", "saved"])
 
 function decode(text) {
@@ -49,63 +49,88 @@ function compact(batch) {
 }
 
 async function plugin() {
-  const { port, code, data, credit } = workerData
+  const { port, code, data } = workerData
   delete workerData.port
-  delete workerData.credit
-  let turn, pending, busy = 0, failed = false
-  function fail(why) {
+  let turn, runtime, pending, failed = false
+  const budget = ROOM + 2 * COST
+  const waiting = []
+  let credit = budget, pushes = 0, replies = 0
+  function fail(why, detail) {
     if (failed) return
     failed = true
-    port.postMessage({ why })
+    port.postMessage({ why, detail })
+  }
+  function post({ op, body, cost }) {
+    credit -= cost
+    port.postMessage({ op, body }, [body.buffer])
+  }
+  function drain() {
+    while (!failed && waiting.length) {
+      const frame = waiting[0]
+      const reserve = frame.op === PUSH && !replies ? LIMIT + COST : 0
+      if (frame.cost + reserve > credit) return
+      if (frame.op === PUSH) pushes -= frame.cost
+      else replies -= frame.cost
+      post(waiting.shift())
+    }
+  }
+  function write(op, text) {
+    if (failed) return
+    const length = Buffer.byteLength(text)
+    if (length > LIMIT) return fail("Oversize")
+    const cost = length + COST
+    if ((op === PUSH ? pushes : replies) + cost > budget) {
+      throw Object.assign(new Error("Node queue full"), { code: "busy" })
+    }
+    const body = Buffer.allocUnsafeSlow(length)
+    body.write(text)
+    const frame = { op, body, cost }
+    if (op === ANSWER && text === "[]" && !replies && credit >= cost) return post(frame)
+    if (op === PUSH) pushes += cost
+    else replies += cost
+    waiting.push(frame)
+    drain()
   }
   function send(batch, last) {
-    if (failed) return false
     if (!Array.isArray(batch)) throw new TypeError("expected Outbound[]")
     let part = [], size = 2
-    const pieces = []
     for (const message of compact(batch)) {
       const item = encode(message)
       const bytes = Buffer.byteLength(item)
       if (bytes + 2 > LIMIT) return fail("Oversize")
       if (size + bytes + (part.length ? 1 : 0) > LIMIT) {
-        pieces.push(Buffer.from("[" + part.join(",") + "]"))
+        write(last ? PIECE : PUSH, "[" + part.join(",") + "]")
         part = []
         size = 2
       }
       size += bytes + (part.length ? 1 : 0)
       part.push(item)
-      if (pieces.length > 2) return fail("Oversize")
     }
-    if (part.length || last) pieces.push(Buffer.from("[" + part.join(",") + "]"))
-    const cost = pieces.reduce((n, b) => n + b.length + COST, 0)
-    if (cost > ROOM) return fail("Oversize")
-    if (Atomics.load(credit, 0) < cost) {
-      if (last || ++busy >= 3) fail("Oversize")
-      return false
-    }
-    busy = 0
-    Atomics.sub(credit, 0, cost)
-    pieces.forEach((body, i) => {
-      const op = !last ? PUSH : i + 1 === pieces.length ? ANSWER : PIECE
-      port.postMessage({ op, body })
-    })
-    return true
+    if (part.length || last) write(last ? ANSWER : PUSH, "[" + part.join(",") + "]")
   }
-  const push = batch => {
-    if (!send(batch, false)) throw Object.assign(new Error("Node queue full"), { code: "busy" })
-  }
+  const push = batch => send(batch, false)
   Object.assign(push, { push, dataDir: data })
+  function rejected(error) {
+    if (error?.code === "too-large") return fail("Oversize")
+    fail("Code", error?.code === "busy" ? "Node queue full (busy)" : undefined)
+  }
   function dispatch(raw) {
     try {
-      handle(raw)
+      const bytes = Buffer.from(raw.buffer, raw.byteOffset, raw.length)
+      const text = bytes.toString("utf8", 4)
+      const count = bytes.readUInt32LE()
+      if (runtime) {
+        const last = runtime.turnJson(text, piece => write(PIECE, piece), count)
+        write(ANSWER, last)
+      } else {
+        handle(decode(text), count)
+      }
     } catch (error) {
-      fail(error?.code === "busy" ? "Oversize" : "Code")
+      rejected(error)
     }
   }
-  function handle(raw) {
-    const bytes = Buffer.from(raw.buffer, raw.byteOffset, raw.length)
-    const input = decode(bytes.toString("utf8", 4))
-    if (!Array.isArray(input) || input.length !== bytes.readUInt32LE()) return fail("Code")
+  function handle(input, count) {
+    if (!Array.isArray(input) || input.length !== count) return fail("Code")
     const batch = [], replies = []
     for (const message of input) {
       const key = Object.keys(message)[0]
@@ -120,8 +145,8 @@ async function plugin() {
     const result = batch.length ? turn(batch, push) : []
     if (result?.then) {
       Promise.resolve(result).then(value => {
-        if (value != null) send(value, false) || fail("Oversize")
-      }).catch(() => fail("Code"))
+        if (value != null) send(value, false)
+      }).catch(rejected)
     } else if (result != null) {
       if (!Array.isArray(result)) return fail("Code")
       for (const reply of result) replies.push(reply)
@@ -131,15 +156,28 @@ async function plugin() {
   port.on("message", message => {
     if (message === PING) {
       port.postMessage({ op: PONG, heap: process.memoryUsage().heapUsed })
-    } else if (!turn) {
+    } else if (message.credit) {
+      credit += message.credit
+      drain()
+    } else if (!turn && !runtime) {
       pending = message
     } else {
       dispatch(message)
     }
   })
   try {
-    const entry = (await import(pathToFileURL(code).href)).default
-    turn = typeof entry === "function" ? entry : entry.turn.bind(entry)
+    const module = await import(pathToFileURL(code).href)
+    const entry = module.default
+    if (typeof entry?.createRuntime === "function") {
+      runtime = entry.createRuntime({
+        push: batch => write(PUSH, (module.stringifyWire ?? runtime.stringifyWire ?? encode)(batch)),
+        diagnostic: problem => console.warn(problem.code, problem.message),
+      })
+      if (typeof runtime.turnJson !== "function") return fail("Load")
+      port.once("close", () => runtime.dispose())
+    } else {
+      turn = typeof entry === "function" ? entry : entry.turn.bind(entry)
+    }
     port.postMessage({ op: READY })
   } catch {
     return fail("Load")
@@ -162,15 +200,16 @@ function host() {
   function json(op, copy, value) {
     write(op, copy, Buffer.from(JSON.stringify(value)))
   }
-  function ended(copy, why) {
+  function ended(copy, why, detail) {
     slots.delete(copy)
-    if (why) json(GONE, copy, { why, detail: "Node Worker " + why })
+    if (why) json(GONE, copy, { why, detail: detail ?? "Node Worker " + why })
     write(ENDED, copy)
   }
-  function terminate(slot, why) {
+  function terminate(slot, why, detail) {
     if (slot.stopping) return
     slot.stopping = true
     slot.why = why
+    slot.detail = detail
     write(STOPPING, slot.copy)
     slot.port.close()
     slot.worker.terminate().catch(() => {})
@@ -178,12 +217,10 @@ function host() {
   function load(copy, body) {
     const { code, data, memory_mb } = JSON.parse(body.toString())
     const { port1: port, port2 } = new MessageChannel()
-    const credit = new Int32Array(new SharedArrayBuffer(4))
-    credit[0] = ROOM
     let worker
     try {
       worker = new Worker(new URL(import.meta.url), {
-        workerData: { port: port2, code, data, credit },
+        workerData: { port: port2, code, data },
         transferList: [port2],
         stdout: true,
         stderr: true,
@@ -199,7 +236,7 @@ function host() {
       return ended(copy, "Load")
     }
     const slot = {
-      worker, port, copy, credit, heap: 0, turning: false, loaded: false,
+      worker, port, copy, heap: 0, turning: false, loaded: false,
       silent: 0, at: performance.now(), beat: 0, logs: 0,
     }
     slots.set(copy, slot)
@@ -216,11 +253,11 @@ function host() {
     })
     worker.once("exit", () => {
       port.close()
-      ended(copy, slot.stopping ? slot.why : slot.loaded ? "Code" : "Load")
+      ended(copy, slot.stopping ? slot.why : slot.loaded ? "Code" : "Load", slot.detail)
     })
-    port.on("message", ({ op, why, body, heap }) => {
+    port.on("message", ({ op, why, body, heap, detail }) => {
       if (slot.stopping) return
-      if (why) return terminate(slot, why)
+      if (why) return terminate(slot, why, detail)
       if (op === READY) {
         slot.loaded = true
       } else if (op === PONG) {
@@ -289,7 +326,7 @@ function host() {
     const slot = slots.get(copy)
     if (!slot || slot.stopping) return
     if (op === STOP) return terminate(slot)
-    if (op === CREDIT) return Atomics.add(slot.credit, 0, body.readUInt32LE() + COST)
+    if (op === CREDIT) return slot.port.postMessage({ credit: body.readUInt32LE() + COST })
     if (op !== TURN || slot.turning || body.length < 4) return terminate(slot, "Code")
     slot.turning = true
     slot.port.postMessage(body, [body.buffer])

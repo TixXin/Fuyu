@@ -28,6 +28,7 @@ function ts(t, current = '') {
     case 'array': case 'known': return 'Array<' + show(inner) + '>'
     case 'tuple': return '[' + t.slice(1).map(show).join(', ') + ']'
     case 'map': return 'Record<string, ' + show(inner) + '>'
+    case 'union': return inner.map(show).join(' | ')
     case 'object': return '{ ' + Object.entries(inner).map(([key, value]) =>
       key === '*' ? '[key: string]: unknown' : key + ': ' + show(value)).join('; ') + ' }'
     case 'enum': return Object.entries(inner).map(([key, value]) => {

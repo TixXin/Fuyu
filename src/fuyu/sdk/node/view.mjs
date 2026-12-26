@@ -26,17 +26,45 @@ function unique(items = []) {
   const set = new Set()
   for (const item of items) add(set, item.id)
 }
+const blank = text => text && !text.trim()
+const namedOptions = options => required(options.every(item => item.label.trim()), 'Unnamed option')
 function button(b) {
-  required(b.label || b.name, 'Unnamed button')
+  required((b.name || b.label)?.trim() && !blank(b.confirm), 'Unnamed button')
 }
 function menu(m, depth = 1, ids = new Set()) {
+  required(!blank(m.name) && !blank(m.label), 'Unnamed menu')
   required(depth <= 12, 'Menu too deep')
   for (const group of m.groups) {
     for (const item of group.items) {
-      required(item.label, 'Unnamed menu item')
+      required(item.label.trim(), 'Unnamed menu item')
       add(ids, item.id)
       required(ids.size <= 100, 'Too many menu items')
       menu({ groups: item.inside ?? [] }, depth + 1, ids)
+    }
+  }
+}
+
+function columns(grid) {
+  if (grid?.count !== undefined) required(grid.count >= 1 && grid.count <= 32, 'Invalid grid columns')
+  if (grid?.least !== undefined) {
+    const width = Math.fround(grid.least)
+    required(Number.isFinite(width) && width > 0, 'Invalid grid width')
+  }
+}
+
+function timed({ playhead, lines = [] }) {
+  function millis(value) {
+    if (value != null) required(value <= 9007199254740991n, 'Invalid time')
+  }
+  millis(playhead.at)
+  millis(playhead.walking?.at)
+  millis(playhead.walking?.millis)
+  for (const line of lines) {
+    millis(line.from)
+    millis(line.until)
+    for (const word of line.words ?? []) {
+      millis(word.from)
+      millis(word.until)
     }
   }
 }
@@ -45,9 +73,11 @@ function check(value, rows) {
   let count = 0
   const ids = new Set(), toasts = new Set()
   const countOne = () => required(++count <= 500, 'Too many nodes')
-  function row(r, depth) {
+  function row(r, depth, selectable = false) {
     countOne()
-    required(!r.on || r.title.some(s => s.text), 'Unnamed row')
+    if (selectable || r.on || r.children?.length || r.inside?.length) {
+      required(r.title.some(s => s.text.trim()), 'Unnamed row')
+    }
     for (const child of [r.lead, ...(r.meta ?? []), r.extra, ...(r.trail ?? []), ...(r.children ?? []), ...(r.inside ?? [])]) {
       walk(child, depth + 1, true)
     }
@@ -77,15 +107,27 @@ function check(value, rows) {
       }
       case 'sprite': sprite(p); break
       case 'canvas': canvas(p); break
+      case 'timed-text': timed(p); break
+      case 'chart': {
+        const series = p.series ?? []
+        const longest = series.reduce((n, s) => Math.max(n, s.values.length), 0)
+        required(series.length <= 32 && longest <= 16384 && series.length * longest <= 32768, 'Chart too large')
+        break
+      }
       case 'stack':
-        required(!p.on || p.name, 'Unnamed stack')
+        required(!p.on || p.name?.trim(), 'Unnamed stack')
+        required(p.open == null || p.title?.trim(), 'Unnamed stack title')
         p.children.forEach(next)
         break
       case 'button': button(p); break
       case 'empty': if (p.action) button(p.action); break
-      case 'toggle': required(p.label, 'Unnamed toggle'); break
-      case 'choice': case 'select': unique(p.options); break
-      case 'tabs': unique(p.items); break
+      case 'toggle': required(p.label.trim(), 'Unnamed toggle'); break
+      case 'choice': case 'select': namedOptions(p.options); unique(p.options); break
+      case 'tabs':
+        required(!blank(p.name), 'Unnamed tabs')
+        namedOptions(p.items)
+        unique(p.items)
+        break
       case 'input': case 'textarea':
         add(ids, p.key)
         next(p.before)
@@ -96,23 +138,37 @@ function check(value, rows) {
         for (const field of p.sections.flatMap(section => section.rows)) {
           countOne()
           add(keys, field.key)
-          required(field.title, 'Unnamed field')
+          required(field.title.trim(), 'Unnamed field')
+          const { list, button, choice, multi, select, switches } = field.control
+          if (list) {
+            const length = Math.max(list.items.length, Array.isArray(field.default) ? field.default.length : 0)
+            required(length <= 100, 'Too many form items')
+            for (let i = 0; i < length; i++) countOne()
+          }
+          if (button) required(button.label.trim(), 'Unnamed form button')
+          const options = choice ?? multi ?? select ?? switches
+          if (options) namedOptions(options.options)
         }
         break
       }
       case 'list':
         required(p.total <= 100000, 'Too many rows')
+        columns(p.cells?.columns)
+        required(!p.groups?.some(g => !g.title.trim()), 'Unnamed list group')
         unique(p.groups)
         unique(p.rows)
-        p.rows?.forEach(r => row(r, depth + 1))
+        p.rows?.forEach(r => row(r, depth + 1, (p.selection ?? 'none') !== 'none'))
         next(p.empty)
         break
       case 'menu': menu(p); break
       case 'popover': next(p.trigger); next(p.content); break
-      case 'toast': add(toasts, p.id); required(p.text, 'Unnamed toast'); break
+      case 'toast': add(toasts, p.id); required(p.text.trim() && !blank(p.label), 'Unnamed toast'); break
       case 'table':
         required((p.rows?.length ?? 0) <= 1000, 'Too many table rows')
-        required(p.columns.every(c => c.title), 'Unnamed column')
+        required(p.columns.every(c => c.title.trim()), 'Unnamed column')
+        for (const r of p.rows ?? []) {
+          if (p.on_pick || r.on) required(r.cells[0]?.text?.trim(), 'Unnamed table row')
+        }
         unique(p.columns)
         unique(p.rows)
         for (const cell of [...(p.rows ?? []).flatMap(r => r.cells), ...(p.totals ?? [])]) walk(cell.node, depth + 1, false, true)
