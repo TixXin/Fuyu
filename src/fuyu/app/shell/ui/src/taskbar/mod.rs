@@ -10,7 +10,8 @@ use app_shell_core::{
     taskbar::{Bar, LEAVES_AFTER_MS, LOOK_AGAIN_MS, Seat, State, Want, seat},
 };
 use app_shell_native::Panel;
-use gpui::{AnyElement, App, AppContext, Context, SharedString, Task, Window, WindowHandle};
+use futures::channel::oneshot;
+use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Context, SharedString, Task, Window, WindowHandle};
 
 use sheet::Sheet;
 use window::{Made, pixels};
@@ -27,6 +28,10 @@ pub trait StripHost {
 
     fn told(&self, _state: State, _cx: &mut App) {}
 
+    fn placed(&self, _state: State, _shown: Option<(AnyWindowHandle, Rect)>, _cx: &mut App) {}
+
+    fn failed(&self, _cx: &mut App) {}
+
     fn theme(&self, light: bool, cx: &App) -> Rc<Theme> {
         Rc::new(Theme::of(cx).with_look(if light { Look::Light } else { Look::Dark }))
     }
@@ -41,14 +46,19 @@ pub struct Strip {
     seat: Seat,
     window: Option<WindowHandle<Sheet>>,
     panel: Option<Panel>,
-    making: Option<Task<()>>,
+    making: bool,
+    hidden: bool,
+    inspected: bool,
+    needs_panel: bool,
     leaving: Option<Task<()>>,
     _looking: Task<()>,
 }
 
 impl Strip {
     pub fn new(spec: StripSpec, host: Rc<dyn StripHost>, cx: &mut Context<Self>) -> Self {
-        Self::seeing(Arc::new(eyes::look), spec, host, cx)
+        let mut strip = Self::seeing(Arc::new(eyes::look), spec, host, cx);
+        strip.needs_panel = true;
+        strip
     }
 
     pub fn seeing(
@@ -66,7 +76,10 @@ impl Strip {
             seat: Seat::default(),
             window: None,
             panel: None,
-            making: None,
+            making: false,
+            hidden: false,
+            inspected: false,
+            needs_panel: false,
             leaving: None,
             _looking: looking,
         }
@@ -76,8 +89,26 @@ impl Strip {
         self.seat.state
     }
 
+    pub fn hide(&mut self, hidden: bool, cx: &mut Context<Self>) {
+        if hidden != self.hidden {
+            self.hidden = hidden;
+            self.inspected = false;
+            self.sit(cx);
+        }
+    }
+
     pub fn set_spec(&mut self, spec: StripSpec, cx: &mut Context<Self>) {
         self.spec = spec;
+        if let Some(window) = self.window {
+            let name = self.spec.name.clone();
+            cx.defer(move |cx| {
+                drop(window.update(cx, |sheet, window, cx| {
+                    window.set_window_title(&name);
+                    sheet.name = name;
+                    cx.notify();
+                }));
+            });
+        }
         self.sit(cx);
         self.redraw(cx);
     }
@@ -105,23 +136,24 @@ impl Strip {
         })
     }
 
-    fn forget_the_dead(&mut self) {
+    fn forget_the_dead(&mut self, cx: &mut Context<Self>) {
         if self.panel.as_ref().is_some_and(|panel| !panel.alive()) {
-            self.panel = None;
-            self.window = None;
+            self.drop_window(cx);
             self.seat = Seat::default();
+            self.inspected = false;
+            self.placed(cx);
         }
     }
 
     fn sit(&mut self, cx: &mut Context<Self>) {
-        self.forget_the_dead();
+        self.forget_the_dead(cx);
         let want = Want {
             width: self.spec.width,
             screen: self.spec.screen,
         };
-        let seat = seat(&self.bars, want);
+        let seat = if self.hidden { Seat::default() } else { seat(&self.bars, want) };
         let before = std::mem::replace(&mut self.seat, seat);
-        if seat == before {
+        if std::mem::replace(&mut self.inspected, true) && seat == before {
             return;
         }
         if before.state != seat.state {
@@ -137,9 +169,50 @@ impl Strip {
             self.put(before);
             self.light(cx);
             self.leave_later(cx);
-        } else if seat.state == State::Shown && self.making.is_none() {
+        } else if seat.state == State::Shown && !self.making {
             self.make(cx);
         }
+        self.placed(cx);
+    }
+
+    fn placed(&self, cx: &mut Context<Self>) {
+        let state = self.seat.state;
+        let shown = self.window.zip(self.seat.at).map(|(window, frame)| {
+            let scale = self.bars.iter().find(|bar| Some(bar.id) == self.seat.bar)
+                .map_or(1.0, |bar| bar.scale as f32);
+            (AnyWindowHandle::from(window), app_shell_core::popup::logical(frame, scale))
+        });
+        if state == State::Shown && shown.is_none() {
+            return;
+        }
+        let host = Rc::clone(&self.host);
+        if let Some(panel) = self.panel.as_ref().filter(|_| shown.is_some()) {
+            let (send, done) = oneshot::channel();
+            let seat = self.seat;
+            panel.soon(move |panel| _ = send.send(panel.visible()));
+            cx.spawn(async move |strip, cx| {
+                let visible = done.await.unwrap_or(false);
+                drop(strip.update(cx, |strip, cx| {
+                    if strip.seat == seat {
+                        if visible {
+                            cx.defer(move |cx| host.placed(state, shown, cx));
+                        } else {
+                            strip.failed(cx);
+                        }
+                    }
+                }));
+            })
+            .detach();
+        } else {
+            cx.defer(move |cx| host.placed(state, shown, cx));
+        }
+    }
+
+    fn failed(&mut self, cx: &mut Context<Self>) {
+        self.making = false;
+        self.drop_window(cx);
+        let host = Rc::clone(&self.host);
+        cx.defer(move |cx| host.failed(cx));
     }
 
     fn put(&self, before: Seat) {
@@ -169,10 +242,14 @@ impl Strip {
     }
 
     fn ready(&mut self, made: Made, cx: &mut Context<Self>) {
-        self.making = None;
+        self.making = false;
         self.window = Some(made.window);
         self.panel = made.panel;
+        if self.needs_panel && self.panel.is_none() {
+            return self.failed(cx);
+        }
         self.put(Seat::default());
+        self.placed(cx);
         self.light(cx);
         self.leave_later(cx);
     }

@@ -14,6 +14,7 @@ const SCREEN: Rect = Rect::new(0, 0, 1920, 1080);
 #[derive(Default)]
 struct Heard {
     states: RefCell<Vec<State>>,
+    placements: RefCell<Vec<Option<Rect>>>,
     looks: Cell<Option<Look>>,
     letters: Cell<Option<Hsla>>,
 }
@@ -26,6 +27,10 @@ impl StripHost for Heard {
 
     fn told(&self, state: State, _: &mut App) {
         self.states.borrow_mut().push(state);
+    }
+
+    fn placed(&self, _: State, shown: Option<(AnyWindowHandle, Rect)>, _: &mut App) {
+        self.placements.borrow_mut().push(shown.map(|(_, frame)| frame));
     }
 
     fn theme(&self, light: bool, _: &App) -> Rc<Theme> {
@@ -222,4 +227,17 @@ fn the_default_strip_keeps_contrast_and_custom_colours_when_the_bar_changes(cx: 
             assert_eq!(strip.colors, want.colors);
         }
     });
+}
+
+#[gpui::test]
+fn hiding_and_restoring_reports_the_actual_window_once(cx: &mut TestAppContext) {
+    let mut bench = bench(vec![bar()], cx);
+    let first = bench.at().expect("a place on the taskbar");
+    assert_eq!(bench.heard.placements.take(), [Some(first)]);
+    for hidden in [true, false] {
+        bench.cx.update(|cx| bench.strip.update(cx, |strip, cx| strip.hide(hidden, cx)));
+        bench.cx.run_until_parked();
+        assert_eq!(bench.heard.placements.take(), [(!hidden).then_some(first)]);
+    }
+    assert_eq!(bench.windows(), 1);
 }

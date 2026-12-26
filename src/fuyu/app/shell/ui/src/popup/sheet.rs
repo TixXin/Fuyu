@@ -1,9 +1,11 @@
 use std::rc::Rc;
 
+use app_shell_core::{place::Rect, popup::{Anchor, Grip, resized}};
+use app_shell_native::{Point, cursor};
 use app_kit::{Radius, Size, Theme, button::Button, stage};
 use gpui::{
-    Context, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Render,
-    Role, SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, WindowControlArea,
+    Context, CursorStyle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Render,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Role, SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, WindowControlArea,
     div, px,
 };
 
@@ -19,6 +21,8 @@ pub struct Sheet {
     barred: bool,
     stays: Stays,
     pinned: bool,
+    pub(super) resizable: bool,
+    resizing: Option<(Point, Rect)>,
 }
 
 impl Sheet {
@@ -48,7 +52,45 @@ impl Sheet {
             barred,
             stays,
             pinned: false,
+            resizable: false,
+            resizing: None,
         }
+    }
+
+    pub fn rename(&mut self, name: SharedString, cx: &mut Context<Self>) {
+        self.name = name;
+        cx.notify();
+    }
+
+    fn grip(&self, cx: &mut Context<Self>) -> gpui::Div {
+        div()
+            .absolute()
+            .bottom_0()
+            .right_0()
+            .size(px(14.0))
+            .cursor(CursorStyle::ResizeUpLeftDownRight)
+            .block_mouse_except_scroll()
+            .on_mouse_down(MouseButton::Left, cx.listener(|sheet, _: &MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                let start = sheet.popup.read_with(cx, |popup, _| popup.frame_on_screen());
+                sheet.resizing = cursor().zip(start.ok().flatten());
+            }))
+    }
+
+    fn drag(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some((from, start)) = self.resizing else { return };
+        if event.pressed_button != Some(MouseButton::Left) {
+            self.resizing = None;
+            return;
+        }
+        let Some(at) = cursor() else { return };
+        let Some(spot) = super::look::spot(Anchor::At((start.left, start.top)), None) else { return };
+        let grip = Grip { east: true, south: true, ..Grip::default() };
+        let delta = (at.x - from.x, at.y - from.y);
+        let frame = resized(start, grip, delta, spot.scale, spot.work);
+        drop(self.popup.update(cx, |popup, cx| {
+            popup.move_resize(app_shell_core::popup::logical(frame, spot.scale as f32), cx);
+        }));
     }
 
     pub fn pin(&mut self, pinned: bool, cx: &mut Context<Self>) {
@@ -121,6 +163,7 @@ impl Render for Sheet {
         let host = Rc::clone(&self.host);
         let content = host.content(window, cx);
         let bar = self.barred.then(|| self.bar(&theme));
+        let grip = self.resizable.then(|| self.grip(cx));
         let sheet = div()
             .id("popup")
             .role(Role::Dialog)
@@ -137,10 +180,15 @@ impl Render for Sheet {
                 drop(sheet.popup.update(cx, |popup, cx| popup.touched(cx)));
             }))
             .children(bar)
-            .child(div().flex_1().min_h(px(0.0)).child(content));
+            .child(div().flex_1().min_h(px(0.0)).child(content))
+            .children(grip);
         div()
             .size_full()
             .on_key_down(cx.listener(Self::key_down))
+            .on_mouse_move(cx.listener(Self::drag))
+            .on_mouse_up(MouseButton::Left, cx.listener(|sheet, _: &MouseUpEvent, _, _| {
+                sheet.resizing = None;
+            }))
             .child(stage(theme, sheet))
     }
 }
