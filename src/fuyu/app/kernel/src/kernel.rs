@@ -44,6 +44,7 @@ use crate::{
     within::within,
 };
 
+const WIN_V_SETTING: &str = "win_v_setting";
 const SLOW: Duration = Duration::from_millis(500);
 
 fn slow(what: &str) -> String {
@@ -558,7 +559,18 @@ impl Kernel {
             commands.map(|command| (Arc::clone(id), command))
         });
         let own = book.own_commands.iter().cloned();
-        book.keys.list(own.chain(commands))
+        let mut all = book.keys.list(own.chain(commands));
+        drop(book);
+        for listed in &mut all {
+            listed.on_win_v = cfg!(windows) && self.takes_win_v(listed);
+        }
+        all
+    }
+
+    fn takes_win_v(&self, listed: &Listed) -> bool {
+        let wanted = listed.command.extra.get(WIN_V_SETTING).and_then(Value::as_str);
+        let on = wanted.and_then(|key| self.settings(&listed.plugin).ok()?.get(key)?.as_bool());
+        on.unwrap_or(false)
     }
 
     pub fn set_own_commands(&self, owner: &str, commands: Vec<Command>) {
@@ -760,6 +772,10 @@ impl Kernel {
             self.look_for_needed();
         }
         self.0.send(plugin, Msg::Settings(now));
+        let mut commands = package.manifest.commands.iter();
+        if commands.any(|command| command.extra.get(WIN_V_SETTING).and_then(Value::as_str) == Some(key)) {
+            self.0.commands_changed();
+        }
         Ok(true)
     }
 }

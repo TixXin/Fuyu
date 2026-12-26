@@ -338,6 +338,7 @@ fn shortcut(command: &str, key: &str) -> Shortcut {
         key: key.into(),
         only_in: Vec::new(),
         takes_selection: false,
+        win_v: false,
     }
 }
 
@@ -391,6 +392,33 @@ fn a_command_shortcut_that_cannot_be_held_is_reported_and_tried_again() {
     assert_eq!(codes, [Code::Busy, Code::Invalid]);
     hotkeys.release("a");
     assert_eq!(shortcuts.sync(&wanted).len(), 1);
+    assert_eq!(fake.held(), ["Ctrl+Alt+K"]);
+}
+
+#[test]
+fn a_command_on_win_v_takes_the_key_beside_its_own_and_gives_only_that_back() {
+    let (hotkeys, fake, _seen) = hotkeys();
+    let run = Arc::new(Mutex::new(Vec::new()));
+    let theirs = Arc::clone(&run);
+    let shortcuts = Shortcuts::new(
+        Arc::new(hotkeys),
+        press(Arc::new(move |_: &str, command: &str, _| {
+            lock(&theirs).push(command.to_owned());
+        })),
+    );
+    let own = shortcut("open", "Ctrl+Alt+K");
+    let both = [own.clone(), own.clone().on_win_v()];
+    assert_eq!(shortcuts.sync(&both), []);
+    let forced = |key: &str| {
+        let state = lock(&fake.0);
+        let claim = state.claimed.iter().find(|claim| claim.0.label() == key);
+        claim.map(|claim| claim.1)
+    };
+    assert_eq!(forced("Win+V"), Some(true));
+    assert_eq!(forced("Ctrl+Alt+K"), Some(false));
+    fake.press("Win+V", Press::Down);
+    assert_eq!(*lock(&run), ["open"]);
+    assert_eq!(shortcuts.sync(&[own]), []);
     assert_eq!(fake.held(), ["Ctrl+Alt+K"]);
 }
 

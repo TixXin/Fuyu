@@ -189,3 +189,20 @@ async fn bad_opens_links_or_opens_files_cannot_be_installed() {
     let err = world.kernel.install(dir, false, app_kernel::Patience::User).await.unwrap_err();
     assert!(err.contains("opens_links") && err.contains("opens_files"), "{err}");
 }
+
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_takes_win_v_only_while_its_setting_is_on() {
+    let world = World::new();
+    world.fakes.script("clips", quiet);
+    let more = "commands = [{ id = \"open\", title = { zh = \"开\", en = \"Open\" }, win_v_setting = \"winV\" }]\nsettings = [{ key = \"winV\", kind = \"toggle\", title = { zh = \"接管\", en = \"Take\" }, default = false }]";
+    world.install("@a/clips", "clips", more).await;
+    let taken = |world: &World| world.kernel.commands()[0].on_win_v;
+    assert!(!taken(&world));
+    lock(&world.news).clear();
+    world.kernel.set("@a/clips", "winV", Some(true.into())).unwrap();
+    assert!(taken(&world));
+    assert!(lock(&world.news).iter().any(|news| matches!(news, News::Commands)));
+    world.kernel.set("@a/clips", "winV", None).unwrap();
+    assert!(!taken(&world));
+}

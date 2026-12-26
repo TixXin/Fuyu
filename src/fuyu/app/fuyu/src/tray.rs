@@ -126,7 +126,7 @@ mod tests {
 
     fn listed(id: &str, in_tray: bool) -> Listed {
         let command = serde_json::json!({ "id": id, "title": { "zh": "收好", "en": "Tidy up" }, "in_tray": in_tray });
-        Listed { plugin: "@a/b".into(), command: serde_json::from_value(command).unwrap(), key: None, holds_key: false }
+        Listed { plugin: "@a/b".into(), command: serde_json::from_value(command).unwrap(), key: None, holds_key: false, on_win_v: false }
     }
 
     #[test]

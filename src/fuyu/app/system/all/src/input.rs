@@ -15,17 +15,20 @@ use app_system_input::{
 use fuyu_system_input::{hotkey::HotkeyV1, selection::SelectionV1};
 
 pub fn shortcuts(commands: Vec<Listed>) -> Vec<Shortcut> {
-    let held = commands.into_iter().filter(|listed| listed.holds_key);
-    held.filter_map(|listed| {
-        Some(Shortcut {
+    let all = commands.into_iter().flat_map(|listed| {
+        let (key, on_win_v) = (listed.key.filter(|_| listed.holds_key), listed.on_win_v);
+        let shortcut = Shortcut {
             plugin: listed.plugin.to_string(),
             command: listed.command.id,
-            key: listed.key?,
+            key: key.clone().unwrap_or_default(),
             only_in: listed.command.only_in,
             takes_selection: listed.command.takes_selection,
-        })
-    })
-    .collect()
+            win_v: false,
+        };
+        let taken = on_win_v.then(|| shortcut.clone().on_win_v());
+        key.map(|_| shortcut).into_iter().chain(taken)
+    });
+    all.collect()
 }
 
 #[cfg(windows)]

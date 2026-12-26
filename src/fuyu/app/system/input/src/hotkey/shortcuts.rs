@@ -15,6 +15,27 @@ pub struct Shortcut {
     pub key: String,
     pub only_in: Vec<String>,
     pub takes_selection: bool,
+    pub win_v: bool,
+}
+
+const WIN_V: &str = "Win+V";
+
+impl Shortcut {
+    pub fn on_win_v(self) -> Self {
+        Self {
+            key: WIN_V.to_owned(),
+            win_v: true,
+            ..self
+        }
+    }
+
+    fn id(&self) -> String {
+        if self.win_v {
+            format!("{} on Win+V", self.command)
+        } else {
+            self.command.clone()
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -58,7 +79,7 @@ impl Shortcuts {
         });
         let mut unheld = Vec::new();
         for shortcut in wanted {
-            let command = (shortcut.plugin.clone(), shortcut.command.clone());
+            let command = (shortcut.plugin.clone(), shortcut.id());
             if bound.contains_key(&command) {
                 continue;
             }
@@ -79,10 +100,13 @@ impl Shortcuts {
         let press = Arc::clone(&self.press);
         let held = shortcut.clone();
         let owner = owner(&shortcut.plugin);
-        self.hotkeys
-            .bind(&owner, &shortcut.command, &shortcut.key, move || {
-                press.down(&held);
-            })
+        self.hotkeys.bind(
+            &owner,
+            &shortcut.id(),
+            &shortcut.key,
+            shortcut.win_v,
+            move || press.down(&held),
+        )
     }
 }
 

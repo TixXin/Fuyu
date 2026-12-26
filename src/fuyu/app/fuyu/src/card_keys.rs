@@ -47,7 +47,7 @@ impl CardKeys {
         hotkeys.release(OWNER);
         for key in &wanted {
             let (events, pressed) = (self.events.clone(), key.clone());
-            let bound = hotkeys.bind(OWNER, key, &registered(key), move || drop(events.unbounded_send(Event::CardKey(pressed.clone()))));
+            let bound = hotkeys.bind(OWNER, key, &registered(key), false, move || drop(events.unbounded_send(Event::CardKey(pressed.clone()))));
             if let Err(error) = bound {
                 log::info!("{key} does not answer the card: {}", error.message);
             }

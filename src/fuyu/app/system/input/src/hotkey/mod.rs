@@ -131,6 +131,7 @@ impl Hotkeys {
         owner: &str,
         id: &str,
         accelerator: &str,
+        force: bool,
         pressed: impl Fn() + Send + Sync + 'static,
     ) -> Result<()> {
         check_id(id)?;
@@ -141,7 +142,7 @@ impl Hotkeys {
                 pressed();
             }
         });
-        self.hold(owner, id, accelerator, false, on)
+        self.hold(owner, id, accelerator, force && rule::can_force(accelerator), on)
     }
 
     pub fn grab(&self, owner: &str, request: Grab) -> Result<()> {

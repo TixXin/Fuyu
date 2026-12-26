@@ -171,6 +171,9 @@ fn write_down(news: &News) {
 }
 
 fn wanted(shortcut: Shortcut) -> Shortcut {
+    if shortcut.win_v {
+        return shortcut;
+    }
     Shortcut { key: registered(&shortcut.key), ..shortcut }
 }
 
@@ -583,7 +586,7 @@ mod tests {
     fn a_key_another_program_holds_is_told_apart_from_one_the_system_refuses() {
         let hotkeys = Arc::new(Hotkeys::new(Arc::new(NoKeyIsFree), Poller::default()));
         let press = OnCommandPress { front: Arc::new(|| None), select: Arc::new(|| unreachable!()), then: Arc::new(|_, _, _| {}) };
-        let wanted = |command: &str, key: &str| super::wanted(Shortcut { plugin: "@a/x".into(), command: command.into(), key: key.into(), only_in: Vec::new(), takes_selection: false });
+        let wanted = |command: &str, key: &str| super::wanted(Shortcut { plugin: "@a/x".into(), command: command.into(), key: key.into(), only_in: Vec::new(), takes_selection: false, win_v: false });
         let unheld = Shortcuts::new(hotkeys, press).sync(&[wanted("one", "Ctrl+Alt+K"), wanted("two", "K")]);
         let told: Vec<_> = unheld.iter().map(refusal).map(|one| (one.plugin, one.command, one.key, one.why)).collect();
         let told_of = |command: &str, key: &str, why| ("@a/x".to_owned(), command.to_owned(), key.to_owned(), why);
@@ -622,7 +625,7 @@ mod tests {
         let press = OnCommandPress { front: Arc::new(|| None), select: Arc::new(|| unreachable!()), then: Arc::new(|_, _, _| {}) };
         let shortcuts = Shortcuts::new(Arc::new(Hotkeys::new(Arc::new(keyboard.clone()), Poller::default())), press);
         for key in ["Ctrl+Shift+W", "shift + control + e", "Cmd+Shift+V", "Ctrl+Alt+Cmd+Space", "F8"] {
-            let command = Shortcut { plugin: "@a/x".into(), command: "open".into(), key: key.into(), only_in: Vec::new(), takes_selection: false };
+            let command = Shortcut { plugin: "@a/x".into(), command: "open".into(), key: key.into(), only_in: Vec::new(), takes_selection: false, win_v: false };
             assert!(shortcuts.sync(&[super::wanted(command)]).is_empty());
             let claimed = keyboard.0.lock().unwrap().pop().unwrap();
             assert_eq!(Some(claimed), Accelerator::parse(key));

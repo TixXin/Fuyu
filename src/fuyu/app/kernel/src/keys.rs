@@ -17,6 +17,7 @@ pub struct Listed {
     pub command: Command,
     pub key: Option<String>,
     pub holds_key: bool,
+    pub on_win_v: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -176,6 +177,7 @@ impl Keys {
                     plugin,
                     command,
                     holds_key: false,
+                    on_win_v: false,
                 }
             })
             .collect();
