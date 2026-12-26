@@ -181,6 +181,26 @@ impl Source for Told {
         Ok(None)
     }
 
+    fn set_desktop_from(&self, original: &Saved, proposed: &Saved) -> Result<crate::DesktopSave, String> {
+        if lock(&self.facts).widgets.is_empty() {
+            return Err("desktop editing unavailable".into());
+        }
+        let mut current = lock(&self.desktop);
+        let merged = app_shell_core::desktop::edit::merge(original, &current, proposed)?;
+        let changed = *current != merged.desktop;
+        if changed {
+            self.note(Said::Desktop(merged.desktop.clone()))?;
+            *current = merged.desktop;
+        }
+        Ok(if merged.conflict {
+            crate::DesktopSave::Conflict
+        } else if changed {
+            crate::DesktopSave::Saved
+        } else {
+            crate::DesktopSave::Unchanged
+        })
+    }
+
     fn tray(&self) -> (TraySettings, Option<String>) {
         (lock(&self.tray).clone(), None)
     }

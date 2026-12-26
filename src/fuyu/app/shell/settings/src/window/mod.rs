@@ -1,4 +1,5 @@
 mod conditions;
+mod desktop_write;
 mod developer;
 mod find;
 mod frame;
@@ -66,6 +67,7 @@ pub struct SettingsWindow {
     look: LookSettings,
     language: Language,
     desktop: Saved,
+    desktop_edits: desktop_write::Edits,
     tray: TraySettings,
     tray_cards: Vec<Offer>,
     wings: WingSettings,
@@ -146,6 +148,7 @@ impl SettingsWindow {
             look: LookSettings::default(),
             language: Language::default(),
             desktop: Saved::default(),
+            desktop_edits: desktop_write::Edits::default(),
             tray: TraySettings::default(),
             tray_cards: Vec::new(),
             wings: WingSettings::default(),
@@ -248,6 +251,7 @@ impl SettingsWindow {
         self.look = look;
         self.language = language;
         self.desktop = desktop;
+        self.desktop_edits.read(of_desktop.is_none());
         self.tray = tray;
         self.wings = wings;
         self.mac = mac;
@@ -410,6 +414,9 @@ impl SettingsWindow {
         }
         if let Some(write) = self.written(key, value) {
             self.send_all(window, cx, write);
+            if key.starts_with(desktop::PREFIX) {
+                self.refresh_desktop(window, cx);
+            }
         }
     }
 
@@ -427,14 +434,7 @@ impl SettingsWindow {
             });
         }
         if key.starts_with(desktop::PREFIX) {
-            return desktop::store(&mut self.desktop, key, value).then(|| {
-                let (key, value) = (key.to_owned(), value.clone());
-                Box::new(move |source: &dyn Source| {
-                    let (mut latest, _) = source.desktop();
-                    desktop::store(&mut latest, &key, &value);
-                    source.set_desktop(&latest)
-                }) as Write
-            });
+            return self.desktop_write(key, value);
         }
         if key.starts_with(tray::PREFIX) {
             return tray::store(&mut self.tray, &self.tray_cards, key, value).then(|| {
