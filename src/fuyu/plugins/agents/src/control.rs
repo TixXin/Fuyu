@@ -163,15 +163,27 @@ impl Server {
         kept.iter().any(|one| one.id == name && one.ended.is_none())
     }
 
+    pub async fn tidy_resumed(&self) -> Vec<(Key, u32)> {
+        let mut running = Vec::new();
+        for one in self.process.kept(Caller::default(), ()).await.unwrap_or_default() {
+            let Some((agent, id)) = one.id.strip_prefix(RESUMING).and_then(|name| name.split_once('/')) else {
+                continue;
+            };
+            if one.ended.is_none() {
+                running.push((Key { agent: agent.to_owned(), id: id.to_owned() }, one.pid));
+            } else {
+                let _ = self.process.let_go(Caller::default(), KeptId { id: one.id }).await;
+            }
+        }
+        running
+    }
+
     async fn go_on(&self, key: Key, keep: Keep) -> Outcome {
         let program = self.process.which(Caller::default(), Which { name: keep.program.clone() }).await;
         if program.ok().flatten().is_none() {
             return refused(No::Failed);
         }
-        let kept = self.process.kept(Caller::default(), ()).await.unwrap_or_default();
-        for over in kept.into_iter().filter(|one| one.ended.is_some() && one.id.starts_with(RESUMING)) {
-            let _ = self.process.let_go(Caller::default(), KeptId { id: over.id }).await;
-        }
+        self.tidy_resumed().await;
         match self.process.keep(Caller::default(), keep).await {
             Ok(kept) => {
                 self.handle.post(Act::Resume(key, kept.pid));

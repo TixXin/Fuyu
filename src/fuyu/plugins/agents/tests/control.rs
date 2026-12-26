@@ -129,6 +129,19 @@ fn a_closed_session_goes_on_in_a_kept_command_line_with_the_words_on_stdin() {
 }
 
 #[test]
+fn a_resume_still_running_after_a_restart_is_found_and_let_go_when_it_ends() {
+    let mut before = World::new();
+    before.process.set_output("claude", Output::default());
+    before.put(CLAUDE, vec![closed("claudeCode", "a")]);
+    assert_eq!(send(&mut before, "claudeCode", "a", "好").via, Some(Via::CommandLine));
+    let set = Set { process: before.process.clone(), state: before.state.clone(), ..Set::default() };
+    let mut after = World::start(set);
+    after.process.end_kept("resume claudeCode/a", Some(0));
+    after.emit("process/v1 exit", &json!({ "pid": 10_001, "code": 0 }));
+    assert!(after.called.iter().any(|call| call == "process/v1 let_go"), "{:?}", after.called);
+}
+
+#[test]
 fn without_the_command_line_program_sending_fails() {
     let mut world = World::new();
     world.put(CLAUDE, vec![closed("claudeCode", "a")]);

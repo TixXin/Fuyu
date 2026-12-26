@@ -93,6 +93,8 @@ pub enum Act {
     #[serde(skip)]
     Resumed(Key),
     #[serde(skip)]
+    Going(Vec<(Key, u32)>),
+    #[serde(skip)]
     Put(String, Vec<Session>),
     #[serde(skip)]
     Seen(Key),
@@ -117,6 +119,12 @@ pub enum Act {
 }
 
 impl Agents {
+    fn find_resumed(&mut self, cx: &mut Cx<Act>) {
+        if let Some(server) = self.screen.server.clone() {
+            cx.run(async move { server.tidy_resumed().await }, Act::Going);
+        }
+    }
+
     fn await_end(&mut self, key: Key, pid: u32, cx: &mut Cx<Act>) {
         let ended = key.clone();
         let watch = cx.watch(ProcessV1::exit(), ExitOf { pid, started: None }, move |_| Act::Resumed(ended.clone()));
@@ -192,6 +200,7 @@ impl Plugin for Agents {
         self.ask_plugins(cx);
         self.recheck(cx);
         self.refresh(cx);
+        self.find_resumed(cx);
     }
 
     fn command(&mut self, id: &str, cx: &mut Cx<Act>) {
@@ -240,6 +249,14 @@ impl Plugin for Agents {
                     cx.unwatch(watch);
                 }
                 self.ask_can(cx);
+                self.find_resumed(cx);
+            }
+            Act::Going(running) => {
+                for (key, pid) in running {
+                    if !self.ending.contains_key(&key) {
+                        self.await_end(key, pid, cx);
+                    }
+                }
             }
             Act::Put(plugin, sessions) => {
                 self.book.put(&plugin, sessions);
