@@ -6,14 +6,47 @@ use app_system_machine::{
     device::{self, DeviceService, Devices},
     power::{self, Awakes, Change, PowerEvents, PowerService},
     process::{ProcessService, Processes},
+    volumes::{self, Bays, VolumesService},
 };
-use fuyu_system_machine::{device::DeviceV1, power::PowerV1, process::ProcessV1};
+use fuyu_system_machine::{
+    device::DeviceV1, power::PowerV1, process::ProcessV1, volumes::VolumesV1,
+};
 
 pub fn machine(kernel: &Kernel) -> Result<(), String> {
     let poller = Poller::default();
     devices(kernel, poller.clone())?;
     processes(kernel, poller.clone())?;
-    power_events(kernel, poller)
+    #[cfg(windows)]
+    {
+        drop(poller);
+        let messages = Arc::default();
+        power_events(
+            kernel,
+            power::System {
+                messages: Arc::clone(&messages),
+            },
+        )?;
+        drives(kernel, Arc::new(volumes::System { messages }))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        power_events(kernel, power::System { poller })?;
+        drives(kernel, Arc::new(volumes::System))
+    }
+}
+
+fn drives(kernel: &Kernel, bays: Arc<dyn Bays>) -> Result<(), String> {
+    kernel.system(
+        "volumes",
+        |_| {},
+        move |ctx| {
+            ctx.provide::<VolumesV1>(Arc::new(VolumesService(Arc::clone(&bays))))
+                .event(VolumesV1::changed(), move |_, (), out| {
+                    volumes::watch(Arc::clone(&bays), out)
+                });
+            Ok(())
+        },
+    )
 }
 
 fn processes(kernel: &Kernel, poller: Poller) -> Result<(), String> {
@@ -56,16 +89,7 @@ fn devices(kernel: &Kernel, poller: Poller) -> Result<(), String> {
     )
 }
 
-fn power_events(kernel: &Kernel, poller: Poller) -> Result<(), String> {
-    #[cfg(windows)]
-    let session = {
-        drop(poller);
-        power::System {
-            messages: Default::default(),
-        }
-    };
-    #[cfg(target_os = "macos")]
-    let session = power::System { poller };
+fn power_events(kernel: &Kernel, session: power::System) -> Result<(), String> {
     let events = Arc::new(PowerEvents::new(Arc::new(session)));
     let awakes = Awakes::new(Arc::new(power::Requests));
     kernel.system(
