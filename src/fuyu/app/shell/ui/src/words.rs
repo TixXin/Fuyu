@@ -39,6 +39,7 @@ words! {
     Settings: "设置", "Settings";
     PauseNotices: "暂停提醒", "Pause notifications";
     ResumeNotices: "恢复提醒", "Resume notifications";
+    FreshSettings: "新设置", "New settings";
     Tuck: "收到屏幕边上", "Hide at the edge";
     Close: "关闭", "Close";
     Pin: "固定在桌面上", "Keep open";

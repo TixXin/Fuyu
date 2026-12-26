@@ -630,7 +630,7 @@ fn a_damaged_widget_does_not_stop_the_start() {
 
 fn page_saves(home: &Path, key: &str, before: Option<&Value>, after: &Value, tidied: &[&str]) {
     let tidied = tidied.iter().map(|field| (*field).to_owned()).collect();
-    let change = SettingChange { key: key.into(), before: before.map(Value::to_string), after: Some(after.to_string()), tidied };
+    let change = SettingChange { key: key.into(), before: before.map(Value::to_string), after: Some(after.to_string()), tidied, ..SettingChange::default() };
     store::commit(home, &[change], false, None).expect("saved");
 }
 

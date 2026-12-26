@@ -4,9 +4,15 @@
 
   <h1>Fuyu</h1>
 
-  <p><b>데스크톱의 자잘한 일들을 섬 하나에</b></p>
+  <p><b>여백이 있는 작은 섬, 그 모습은 당신이 정해요.</b></p>
 
-  <p>이것 하나만 설치하면 충분합니다. 할 일, 클립보드, Telegram·Discord·WhatsApp 등의 메시지, 번역, 음악, AI 상태처럼 자주 쓰는 작은 도구들이 화면 위쪽의 작은 섬 하나에 모여 있고, 백그라운드에서 일이 생기면 섬이 먼저 알려 줍니다. Windows와 macOS를 모두 지원하고 iPhone·Android용 컴패니언 앱도 있으며, 무료 오픈 소스입니다.</p>
+  <p>
+    Fuyu는 바다 위에 떠 있는, 여백이 있는 작은 섬이에요.<br>
+    우리가 튼튼한 토대를 마련하면 사방에서 온 배들이 여러 가지 재료를 싣고 하나둘씩 닻을 내려요.<br>
+    마음에 드는 것을 골라 상상하던 섬을 조금씩 만들어 보세요.
+  </p>
+
+  <p>Fuyu는 Windows와 macOS에서 쓸 수 있는 무료 오픈 소스 데스크톱 섬이에요. iPhone과 Android용 연동 앱도 있어요. 할 일, 클립보드, 메시지, 번역, 음악, AI 에이전트 상태 표시부터 커뮤니티 플러그인까지 화면 위쪽의 작은 섬에 원하는 대로 담을 수 있어요.</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Windows용 다운로드 (x64)" width="156" height="38"></a>
@@ -250,7 +256,7 @@ Star 하나하나가 Fuyu가 앞으로 나아가는 힘이 됩니다.
 [AGPL-3.0](../../LICENSE). 플러그인 작성자는 라이선스를 직접 고를 수 있습니다. 서드파티 의존성과 내장 리소스는 각자의 라이선스를 따릅니다. 출처와 고지는 [서드파티 고지](../THIRD_PARTY_NOTICES.md)를, 내장 글꼴은 [글꼴 안내](../../src/desktop/ui/assets/fonts/README.md)를 참고하세요.
 
 > [!NOTE]
-> 이 프로젝트는 [TixXin](https://github.com/TixXin)과 [ShengLin1001](https://github.com/ShengLin1001)이 함께 관리하며, 2026년 11월에 fly-island에서 Fuyu(浮屿)로 이름을 바꿨습니다. 원작자 [flyl1u](https://github.com/flyl1u/fly-island)는 간결한 다이내믹 아일랜드 화면을 지향합니다. 다이내믹 아일랜드의 기능을 더 풍성하게 하고, 더 많은 사용자가 직접 만든 기능을 섬에 올릴 수 있도록 이 프로젝트는 따로 갈라져 나와 모두가 함께 관리하며 플러그인 마켓 방식으로 발전했습니다. PR로 코드를 기여하거나([기여하기](../../.github/CONTRIBUTING.md) 참고), 직접 만든 컴포넌트를 [플러그인 마켓](https://github.com/TixXin/fuyu-plugins)에 올리거나, 내 컴퓨터에 직접 만든 플러그인을 설치해 보세요([플러그인 문서](../plugins/README.md) 참고).
+> [TixXin](https://github.com/TixXin)과 [ShengLin1001](https://github.com/ShengLin1001)이 Fuyu를 함께 관리합니다. [개발에 참여](../../.github/CONTRIBUTING.md)하거나 [내 컴퓨터에서 플러그인을 만들어 설치](../plugins/README.md)하고 [플러그인 마켓](https://github.com/TixXin/fuyu-plugins)에 공유할 수 있습니다.
 
 <p align="center">
   <a href="#readme-top"><img src="../assets/readme/island-tuck.svg" alt="맨 위로" width="480" height="64"></a>

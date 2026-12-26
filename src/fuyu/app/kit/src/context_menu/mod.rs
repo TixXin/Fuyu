@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, App, AppContext, Bounds, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Toggled, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Enter, Escape, Input as Editor, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{button::Button, control::{Choose, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{give_back, height, popup, room, watch_bounds}, shortcut::TYPING, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Choose, FADED, Lettered, Outlined, Press}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{give_back, height, menu_room, popup, watch_bounds}, shortcut::TYPING, strip::{StripButton, SwapIcon}, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use spec::{MenuGroup, MenuItem, MenuSpec};
 use spec::found;
@@ -86,7 +86,7 @@ impl Menu {
     }
 
     pub fn respec(&mut self, spec: MenuSpec, cx: &mut Context<Self>) {
-        if let Some(open) = &mut self.open {
+        if let Some(open) = self.open.as_mut().filter(|open| open.spec != spec) {
             while !open.path.is_empty() && spec.page(&open.path).is_none() {
                 open.path.pop();
             }
@@ -306,6 +306,7 @@ impl Menu {
                     .child(div().truncate().child(item.label))
                     .when(!item.hint.is_empty(), |made| made.child(div().sized(theme, Size::Xs).text_color(colors.dim).child(item.hint))),
             )
+            .when(!item.note.is_empty(), |made| made.child(div().flex_none().pl(theme.space(Size::L)).sized(theme, Size::S).text_color(colors.dim).child(item.note)))
             .when(!keys.is_empty(), |made| made.child(div().flex_none().pl(theme.space(Size::L)).sized(theme, Size::S).text_color(colors.dim).child(keys)))
             .when(folds, |made| made.child(Icon::new("chevron-right").size(Size::S).paint(Tone::Dim)))
             .when(item.disabled, |made| made.opacity(FADED))
@@ -398,7 +399,7 @@ impl Render for Menu {
                 }))
         });
         let taken = [above.then(|| theme.control_height(Size::L)), heading.is_some().then(|| theme.control_height(Size::M))].into_iter().flatten().map(|height| height.to_pixels(window.rem_size())).fold(gpui::px(0.0), |sum, one| sum + one);
-        let tallest = if open.button.is_some() { room(place, window, cx) } else { height(window, cx) } - taken;
+        let tallest = if open.button.is_some() { menu_room(place, window, cx) } else { height(window, cx) } - taken;
         let body = if shown.is_empty() {
             Empty::new("none", EmptyKind::NoMatch, "").into_any_element()
         } else {
@@ -564,13 +565,17 @@ pub struct MenuButton {
     label: SharedString,
     icon: IconSource,
     size: Size,
+    in_the_strip: bool,
+    tip: SharedString,
+    swap: Option<(IconSource, bool)>,
     menu: MenuOf,
+    on_press: Option<Press>,
     on_pick: Option<Choose<MenuPicked>>,
 }
 
 impl MenuButton {
     pub fn new(id: impl Into<ElementId>, menu: impl Fn(&mut Window, &mut App) -> MenuSpec + 'static) -> Self {
-        Self { id: id.into(), name: SharedString::default(), label: SharedString::default(), icon: "ellipsis".into(), size: Size::M, menu: Rc::new(menu), on_pick: None }
+        Self { id: id.into(), name: SharedString::default(), label: SharedString::default(), icon: "ellipsis".into(), size: Size::M, in_the_strip: false, tip: SharedString::default(), swap: None, menu: Rc::new(menu), on_press: None, on_pick: None }
     }
 
     pub fn name(mut self, name: impl Into<SharedString>) -> Self {
@@ -593,6 +598,26 @@ impl MenuButton {
         self
     }
 
+    pub fn in_the_strip(mut self) -> Self {
+        self.in_the_strip = true;
+        self
+    }
+
+    pub fn tip(mut self, tip: impl Into<SharedString>) -> Self {
+        self.tip = tip.into();
+        self
+    }
+
+    pub fn swaps(mut self, other: impl Into<IconSource>, shown: bool) -> Self {
+        self.swap = Some((other.into(), shown));
+        self
+    }
+
+    pub fn on_press(mut self, press: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_press = Some(Rc::new(press));
+        self
+    }
+
     pub fn on_pick(mut self, pick: impl Fn(SharedString, &mut Window, &mut App) + 'static) -> Self {
         self.on_pick = Some(Rc::new(move |picked, window, cx| pick(picked.0, window, cx)));
         self
@@ -608,19 +633,42 @@ impl RenderOnce for MenuButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Theme::of(cx);
         let name = if self.name.is_empty() { Word::Others.shared(theme.lang) } else { self.name };
-        let button = if self.label.is_empty() { Button::icon_only("more", self.icon, name) } else { Button::new("more", self.label).icon(self.icon) };
         if !crate::theme::lively(cx) {
+            let button = if self.label.is_empty() { Button::icon_only("more", self.icon, name) } else { Button::new("more", self.label).icon(self.icon) };
             return div().id(self.id).relative().flex_none().child(button.size(self.size));
         }
         let state = kept(&self.id, self.on_pick, window, cx);
         let menu = state.read(cx).menu.clone();
         let open = menu.read(cx).is_open();
+        if open && self.in_the_strip {
+            let spec = (self.menu)(window, cx);
+            menu.update(cx, |menu, cx| menu.respec(spec, cx));
+        }
         let (made, on, shown) = (self.menu, state.clone(), menu.clone());
-        div().id(self.id).relative().flex_none().child(spot(&state)).child(menu).child(button.size(self.size).expanded(open).on_press(move |window, cx| {
+        let press = move |window: &mut Window, cx: &mut App| {
             let spec = made(window, cx);
             let target = on.read(cx).target;
             shown.update(cx, |menu, cx| menu.toggle(spec, target, window, cx));
-        }))
+        };
+        let icon = self.icon;
+        let button = if self.in_the_strip {
+            let swap = self.swap;
+            let drawn = move |scale| match swap.clone() {
+                Some((other, second)) => SwapIcon { icons: [icon.clone(), other], second, scale }.into_any_element(),
+                None => Icon::new(icon.clone()).size(Size::M).scale(scale).paint(Tone::Dim).into_any_element(),
+            };
+            let tip = if self.tip.is_empty() { name.clone() } else { self.tip };
+            let button = StripButton::new("more", name, drawn).tip(if open { SharedString::default() } else { tip });
+            let button = match self.on_press {
+                Some(main) => button.on_press(move |window, cx| main(window, cx)).on_second_press(press),
+                None => button.expanded(open).on_press(press),
+            };
+            button.into_any_element()
+        } else {
+            let button = if self.label.is_empty() { Button::icon_only("more", icon, name) } else { Button::new("more", self.label).icon(icon) };
+            button.size(self.size).expanded(open).on_press(press).into_any_element()
+        };
+        div().id(self.id).relative().flex_none().when(self.in_the_strip, Styled::w_full).child(spot(&state)).child(menu).child(button)
     }
 }
 

@@ -177,3 +177,14 @@ fn the_name_of_a_button_does_not_cover_what_it_opened(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(gpui::point(px(24.0), px(10.0)), None, gpui::Modifiers::default());
     assert!(named(cx), "again when the pointer comes back");
 }
+
+#[gpui::test]
+fn the_pointer_does_not_cover_the_name_of_a_button(cx: &mut TestAppContext) {
+    let cx = show(cx, |_, _| Button::icon_only("more", "ellipsis", "更多").on_press(|_, _| {}));
+    let there = gpui::point(px(10.0), px(10.0));
+    cx.simulate_mouse_move(there, None, gpui::Modifiers::default());
+    cx.wait(700);
+    cx.redraw();
+    let tip = cx.debug_bounds("tip").expect("resting on it says what it is");
+    assert!(tip.top() - there.y >= px(20.0), "the words start below the pointer: {tip:?}");
+}

@@ -14,7 +14,7 @@ description: >
 
 # 做一个任务：从认领到关 issue
 
-做完的标准，缺一样都不算：提交在本地 `main` 上，任务文件在 `docs/tasks/0-archive/` 并记了提交；本机没测到的进了实测清单；提交前跑过 `pnpm test:changed`，向派活的人（或用户）报了提交号就停下：干活的会话不 `mq:verify`、不 `mq:land`、不等合入，由本机推手整批推（根 `AGENTS.md`「Git 与协作」「只有推手推 PR」，用户定）。issue 下的完成回复在提交后就写（写明「待合入」），合入后由推手核实并关闭：漏写回复是最常丢的一步。
+做完的标准，缺一样都不算：提交在本地 `main` 上，任务文件在 `docs/tasks/0-archive/` 并记了提交；本机没测到的进了实测清单；向派活的人（或用户）报了提交号就停下：干活的会话不 `mq:verify`、不 `mq:land`、不等合入，由本机推手整批推（根 `AGENTS.md`「Git 与协作」「只有推手推 PR」，用户定）。issue 下的完成回复在提交后就写（写明「待合入」），合入后由推手核实并关闭：漏写回复是最常丢的一步。
 
 规则本体在 `docs/tasks/README.md`（字段、状态、issue 和 PR 的回复格式、实测清单）和 `docs/architecture/workflow.md`（提交、land、排队、排障的主线，细则按它的索引在 `docs/architecture/workflow/` 下）。这里只排顺序和坑，细节去那两处查。
 
@@ -38,19 +38,19 @@ description: >
    - 只提交自己的文件：新文件先 `git add <文件>`，再 `git commit -m "<标题>" -- <文件…>`。
    - 同一个文件里有别人的改动：`pnpm mq:commit-part --list <文件>` 列出每一处，再 `pnpm mq:commit-part -m "<标题>" --take <文件>:<编号,…>` 只带自己的，先加 `--dry-run` 看一眼。不手写 `GIT_INDEX_FILE`，照旧 `HEAD` 搭的提交会把别人刚提交的改动冲回去。
    - 热点文件（`package.json`、`workflow.md` 这类，列表在 `docs/architecture/workflow/shared-workspace.md`「没提交的文件」）：改之前 `git status --short -- <文件>` 看有没有别人没提交的改动，改完马上单独提交，混着别人的改动就用上一条。挂着不提交会让本地 `main` 跟不上 `origin/main`。
-6. **开发中不跑全量**：单次提交前只跑 `pnpm test:changed`，不跑 `pnpm check`、`pnpm test`、全量回归页、构建、`cargo test`、`mq:try`。推前的验证由推手做，下面几条在用户点名要跑、或单独查一个失败时用：
+6. **开发中不跑任何测试**（用户定）：提交前也不跑，包括 `pnpm test:changed`、`pnpm check`、`pnpm test`、回归页、构建、`cargo test`、`mq:try`。测试推 PR 时由 CI 和推手跑，下面几条在用户点名要跑、或单独查一个失败时用：
    - `cargo`、`tauri build` 写成 `pnpm heavy -- <命令>`，用共用的 `src/desktop/tauri/target/agents`，不跑 `pnpm tauri dev`（`docs/architecture/workflow/rust-build.md`）；没排队的会被钩子拦下。
    - 构建、`cargo test` 这类长命令转后台后，也要在前台等到结果再结束回合：每结束一次回合都会叫醒派活的会话。
    - `pnpm check` 是一串 `&&`，一步失败后面的都不跑。失败的是别人没提交的文件时不去改它，记下文件和哪一步，再把后面的步骤单独跑完（顺序看 `package.json` 的 `check`，例如 `pnpm run check:colors`、`pnpm test`），汇报里写明哪些失败不是自己造成的。
    - 改了 Rust、新加 `host_service`、命令或窗口的，在汇报里写明，让推手先验再推：Mac 上的测试和交叉 clippy 查不出 Windows 链接期、运行期的问题，漏到整批 PR 才暴露会卡住所有人。
    - 本机测不了的（另一个平台、真机、要用户的账号）当场记：`pnpm tasks note <编号> "实测清单（为什么本机测不了）：1) … 2) …"`，随第 7 步的提交带上（README「实测清单」）。
-7. **标完成，进同一个提交**：对着任务文件的「验收」逐条核对过，先定好提交标题，`pnpm tasks done <编号> --commit "<标题>"`，再用一字不差的标题提交；差一个字，推的时候检查就过不了。任务挪进归档后，`docs/` 里指向旧路径的链接会断，`pnpm test:changed` 会查出来，断链在同一个提交里改。
+7. **标完成，进同一个提交**：对着任务文件的「验收」逐条核对过，先定好提交标题，`pnpm tasks done <编号> --commit "<标题>"`，再用一字不差的标题提交；差一个字，推的时候检查就过不了。任务挪进归档后，`docs/` 里指向旧路径的链接会断，先 `grep -rn '<编号>.md' docs` 找出来，在同一个提交里改。
    - 任务文件是挪进 `0-archive/` 的，新旧两个路径都要带：`git add docs/tasks/0-archive/<分组>/<编号>.md`，然后 `git commit -m "<标题>" -- <功能文件…> docs/tasks/<分组>/<编号>.md docs/tasks/0-archive/<分组>/<编号>.md`。
    - 这个提交还要带热点文件里自己的一处时：`pnpm mq:commit-part -m "<标题>" --take <文件>:<编号> -- docs/tasks/<分组>/<编号>.md docs/tasks/0-archive/<分组>/<编号>.md`，不用先 `git add`。
    - 功能已经分几次提交过的（接线、热点文件都要求改完马上提交）：`tasks done` 跟最后一个提交，`--commit "<标题 1>" --commit "<标题 2>"` 把每个都记上。
    - 功能提交之后才能做的（贴真实输出、补验证）：新开一个小提交，标题写清补的是哪个提交。`HEAD` 不是自己那个提交时不 amend，那会改到别的会话的提交；是自己的也先 `git branch -r --contains <提交>`，有输出（`origin/main`、`origin/land/…`，或另一台机器已经有的 `peer/…`）就是推过了，也新开提交：别的会话随时会把本地 `main` 整批 land 走，不会先告诉你。`pnpm mq:pending` 查不出来，land 的 PR 没合入前它照样列着。
    - 多行的记录（真实输出、回放数字）在 `tasks done` 之后直接改归档任务文件的 `## 备注`，再 `pnpm check:tasks`；`tasks note` 只写得了一行交接。
-8. **报提交号，停下**：第一句写提交号，再写跑了 `test:changed`、全量没跑、实测清单、不是自己造成的检查失败和还没提交的文件。不验证、不 land、不等合入：几个会话各自 land 会抢同一条 land 分支、互相顶掉 PR，还要排同一把验证锁。等后台测试结果时在前台等，不结束回合（每结束一次都会叫醒派活的会话）。你被指定为本机推手时，按 `docs/architecture/workflow/land.md`「谁来推：每台一个推手」整批推。
+8. **报提交号，停下**：第一句写提交号，再写没跑测试、实测清单、不是自己造成的检查失败和还没提交的文件。不验证、不 land、不等合入：几个会话各自 land 会抢同一条 land 分支、互相顶掉 PR，还要排同一把验证锁。等后台测试结果时在前台等，不结束回合（每结束一次都会叫醒派活的会话）。你被指定为本机推手时，按 `docs/architecture/workflow/land.md`「谁来推：每台一个推手」整批推。
 9. **提交后就写完成回复，关闭留给推手**：`gh issue comment <N> --repo TixXin/fuyu --body-file <文件>` 写原因、改了什么、验证结果和实测清单，引用任务文档（这时在 `docs/tasks/0-archive/<分组>/<编号>.md`），列出提交（短提交号加标题），末尾写「待合入，合入后随下一个测试版发布」。推手合入后核对并 `gh issue close <N> --repo TixXin/fuyu`；你自己就是推手时合入后再关。
    - 不在提交说明里写 `Closes #N`，它会在完成回复之前把 issue 关掉。
    - 关完跑 `pnpm progress`，「任务已完成、issue 还开着」里不该再有你的编号。

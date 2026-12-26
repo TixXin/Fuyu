@@ -1,4 +1,5 @@
 import { isBackupKey, type BackupKey } from "./backup.ts";
+import { joinDaily } from "./dailyJoin.ts";
 import { ROLLBACK_HOLD_KEY, settingsHeld } from "./rollbackHold.ts";
 import { mergeChange, mergeFields, mergeLaterChange, sameSetting, settingChange, unsavedChanges, type SettingChange } from "./settingsChanges.ts";
 import { currentKeys, fileKeys, fingerprint, settingsToApply, syncedKeys, syncedKeysText, type SettingsKeys } from "./settingsFile.ts";
@@ -70,6 +71,15 @@ export function createSettingsClient(options: SettingsClientOptions) {
     }
   };
 
+  const meet = (key: BackupKey, inFile: string | null) => {
+    if (key !== "fuyu-daily-widgets") return null;
+    const both = joinDaily(options.read(key), inFile);
+    if (both === null) return null;
+    pending.delete(key);
+    if (!sameSetting(key, both, inFile)) pending.set(key, settingChange(key, inFile, both));
+    return both;
+  };
+
   const schedule = (ms: number) => {
     if (timer !== null) clearTimer(timer);
     timer = setTimer(() => {
@@ -126,8 +136,9 @@ export function createSettingsClient(options: SettingsClientOptions) {
       const updates = new Map<BackupKey, string | null>();
       for (const [name, value] of Object.entries(newer)) {
         const key = name as BackupKey;
+        const joined = fileWins || inFileBefore.has(key) ? null : meet(key, value);
         const own = pending.get(key);
-        const next = own ? mergeChange(value, own) : value;
+        const next = joined ?? (own ? mergeChange(value, own) : value);
         if (options.read(key) !== next) updates.set(key, next);
       }
       for (const { key, before } of unsavedChanges(currentKeys(options.read), file)) {
@@ -137,7 +148,7 @@ export function createSettingsClient(options: SettingsClientOptions) {
     }
     const unsaved = unsavedChanges(currentKeys(options.read), file).filter(
       ({ key, before }) => !pending.has(key) && (!newer || before === null),
-    );
+    ).map((change) => (change.before === null ? { ...change, found: true } : change));
     if (unsaved.length > 0) await submit(unsaved, false);
     else settle(file, []);
   };
@@ -221,6 +232,12 @@ export function createSettingsClient(options: SettingsClientOptions) {
       for (const [key, value] of Object.entries(applied.keys)) {
         if (!isBackupKey(key) || typeof value !== "string") continue;
         const previous = applied.previous?.[key];
+        const joined = typeof previous === "string" ? null : meet(key, value);
+        if (joined !== null) {
+          updates.set(key, joined);
+          schedule(SAVE_DELAY_MS);
+          continue;
+        }
         const merged = mergeFields(options.read(key), typeof previous === "string" ? previous : null, value);
         if (merged !== null || (!pending.has(key) && !sending.has(key))) updates.set(key, merged ?? value);
       }

@@ -33,7 +33,7 @@ description: >
    - 改动效前先加载 `fuyu-motion`；弹层只做透明淡入，不给带文字层加位移或缩放。
    - 颜色只用 `src/desktop/ui/styles/tokens.css` 变量（`--overlay-rgb`、`--text-*`、`--popover-fill`、`--color-accent`），不写死深浅色。
    - 所有可聚焦控件保留 `:focus-visible` 轮廓，不用 `outline: none`。
-5. **验证**：更新测试或快照前先加载 `fuyu-testing`；提交前跑 `pnpm test:changed`，确保深浅色对比度与收岛清理回归检查通过。
+5. **验证**：更新测试或快照前先加载 `fuyu-testing`；开发中不跑测试，深浅色对比度与收岛清理的回归检查推 PR 时由 CI 跑。
 
 ## 坑
 

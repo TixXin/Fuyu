@@ -84,21 +84,21 @@ export function HeroStage({
           <h1 className="hero-headline">
             {zh ? (
               <>
-                一座岛，
-                <span className="hero-headline-dim">收下桌面的零碎。</span>
+                一座留白的小岛，
+                <span className="hero-headline-dim">由你定义它的模样。</span>
               </>
             ) : (
               <>
-                One island.
-                <span className="hero-headline-dim"> Every desktop signal.</span>
+                A little island.
+                <span className="hero-headline-dim"> Yours to shape.</span>
               </>
             )}
           </h1>
 
           <p className="hero-sub">
             {zh
-              ? "待办、音乐歌词、消息、剪贴板、翻译与 17 家 AI Agent 状态监控。平时隐在屏幕顶端，需要时丝滑展开，用完自己收回去。"
-              : "Todos, synced lyrics, unified messages, clipboard, translation, and 17 AI Agents — resting quietly at the top of your screen."}
+              ? "浮屿是屏幕顶端的一座开源小岛。待办、音乐、消息、剪贴板与更多来自社区的插件，任你挑选，慢慢搭成自己喜欢的样子。"
+              : "Fuyu is an open-source island at the top of your screen. Pick the tools you love, from tasks, music, messages and clipboard history to plugins built by the community."}
           </p>
 
           <div className="hero-actions">
@@ -138,6 +138,17 @@ export function HeroStage({
                 <span>{zh ? "Mac 3 分钟放行教程" : "3-Min macOS Guide"}</span>
               </button>
             )}
+
+            <a
+              href={getSiteUrl(lang, "/plugins/")}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-outline"
+              onClick={() => sfx.click()}
+            >
+              <span>{zh ? "探索插件市场" : "Explore plugins"}</span>
+              <ArrowUpRight size={14} />
+            </a>
 
             <button
               type="button"

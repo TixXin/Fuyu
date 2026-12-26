@@ -15,10 +15,10 @@ use serde_json::Value as Json;
 use super::SettingsWindow;
 use crate::{Act, Entry, Source, Store, commands, pages, spec};
 
-pub(super) type Write = Box<dyn FnOnce(&dyn Source) -> Result<Option<PathBuf>, String> + Send>;
+pub(crate) type Write = Box<dyn FnOnce(&dyn Source) -> Result<Option<PathBuf>, String> + Send>;
 
 #[derive(Default)]
-pub(super) struct Writes {
+pub(crate) struct Writes {
     waiting: Mutex<VecDeque<Write>>,
     writing: Mutex<()>,
     cells: Mutex<BTreeMap<String, (String, RecordEdit)>>,
@@ -40,7 +40,7 @@ impl Writes {
         write.map_or(Ok(None), |write| write(source))
     }
 
-    fn rest(&self, source: &dyn Source) {
+    pub fn rest(&self, source: &dyn Source) {
         while !lock(&self.waiting).is_empty() {
             match self.next(source) {
                 Ok(None) => {}

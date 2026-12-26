@@ -53,6 +53,7 @@ pub struct Card {
     pub icon: Option<IconSource>,
     pub status: Status,
     pub slowed: bool,
+    pub official: bool,
     pub settings: bool,
     pub services: Vec<app_kernel::Service>,
     pub traces: Vec<Trace>,

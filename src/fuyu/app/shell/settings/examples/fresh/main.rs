@@ -1,0 +1,41 @@
+#[path = "../settings/demo.rs"]
+mod demo;
+
+use std::sync::Arc;
+
+use app_kernel::Preferences;
+use app_kit::{Assets, Lang, Look, Spec, Theme, install};
+use app_shell_settings::{CloseWindow, MinimizeWindow, OpenFresh, open_fresh};
+use gpui::{App, Application, KeyBinding};
+
+fn main() {
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    Application::with_platform(gpui_platform::current_platform(false))
+        .with_assets(Assets)
+        .run(move |cx: &mut App| {
+            let has = |wanted: &str| words.iter().any(|word| word == wanted);
+            let spec = Spec {
+                lang: if has("en") { Lang::En } else { Lang::Zh },
+                look: if has("light") { Look::Light } else { Look::Dark },
+                ..Spec::default()
+            };
+            install(Theme::new(&spec), cx);
+            cx.bind_keys([
+                KeyBinding::new("cmd-w", CloseWindow, None),
+                KeyBinding::new("cmd-m", MinimizeWindow, None),
+            ]);
+            cx.on_window_closed(|cx, _| cx.quit()).detach();
+            let kept = std::env::temp_dir().join("fuyu-fresh-settings.json");
+            let source = Arc::new(demo::Demo::new(has("empty"), true));
+            let kept = Preferences::open(kept).0;
+            let opening = open_fresh(OpenFresh { source, kept }, cx);
+            cx.spawn(async move |cx| match opening.await {
+                Ok(_) => cx.update(|cx| cx.activate(true)),
+                Err(error) => {
+                    eprintln!("{error:#}");
+                    std::process::exit(1);
+                }
+            })
+            .detach();
+        });
+}

@@ -173,7 +173,7 @@ export const zhCN: SettingsContributorsText = {
   tideline: {
     kicker: "潮汐时间线 · 2026.07 — NOW",
     story: (stars, plugins) =>
-      `从 2026 年 7 月的一行 fly-island 代码，到今天 ${stars} 颗星与 ${plugins} 个官方插件——每一阵潮水，都把新伙伴带上了浮屿。`,
+      `从第一行代码到今天的 ${stars} 颗星、${plugins} 个官方插件，感谢每一位为小岛添砖加瓦的伙伴。`,
     chips: (milestones, totalPeople) => ["2026-07-04 启航", `${milestones} 个里程碑`, `${totalPeople} 位贡献与反馈者`],
     otherReportersLabel: (count) => `以及另外 ${count} 位提交过反馈的伙伴`,
     groupMembersLabel: (count) => `微信群里留下声音的 ${count} 位伙伴`,
@@ -289,7 +289,7 @@ export const en: SettingsContributorsText = {
   tideline: {
     kicker: "TIDELINE · 2026.07 — NOW",
     story: (stars, plugins) =>
-      `From a single line of fly-island code in July 2026 to ${stars} stars and ${plugins} official plugins — every tide brought new companions ashore.`,
+      `From the first line of code to ${stars} stars and ${plugins} official plugins, thank you to everyone who helped shape this island.`,
     chips: (milestones, totalPeople) => ["Started 2026-07-04", `${milestones} Milestones`, `${totalPeople} Contributors & Reporters`],
     otherReportersLabel: (count) => `Plus ${count} more community reporters`,
     groupMembersLabel: (count) => `${count} WeChat community members who shared feedback`,

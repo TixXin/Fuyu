@@ -1,0 +1,108 @@
+use std::sync::Arc;
+
+use app_kernel::Preferences;
+use app_kit::{Lang, Spec, Theme, side_nav::NavSection};
+use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
+
+use super::{
+    FreshSettings, OpenFresh, SIDEBAR, Side,
+    known::Known,
+    pages::{above, changed, page_of, plugin_page, search, trail},
+};
+use crate::tests::{lock, source::Told};
+
+const IN_LEFT_SLOT: f32 = if cfg!(target_os = "macos") {
+    104.0
+} else {
+    22.0
+};
+
+const CAPSULE: f32 = 124.5;
+
+fn opened<'a>(
+    folder: &std::path::Path,
+    cx: &'a mut TestAppContext,
+) -> (Preferences, &'a mut VisualTestContext) {
+    let kept = Preferences::open(folder.join("settings.json")).0;
+    cx.update(|cx| app_kit::install(Theme::new(&Spec::default()), cx));
+    let given = kept.clone();
+    let opened = OpenFresh {
+        source: Arc::new(Told::default()),
+        kept: given,
+    };
+    let (_, cx) = cx.add_window_view(move |window, cx| FreshSettings::new(opened, window, cx));
+    cx.run_until_parked();
+    (kept, cx)
+}
+
+fn press(x: f32, button: MouseButton, kept: &Preferences, cx: &mut VisualTestContext) -> (bool, bool) {
+    let at = point(px(x), px(26.0));
+    cx.simulate_mouse_down(at, button, Modifiers::none());
+    cx.simulate_mouse_up(at, button, Modifiers::none());
+    let travel = Theme::new(&Spec::default()).motion.travel;
+    cx.executor().advance_clock(travel * 2);
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let side = kept.get::<Side>(SIDEBAR).unwrap().unwrap_or_default();
+    (side.open, side.on_right)
+}
+
+#[gpui::test]
+fn the_button_hides_the_sidebar_and_a_right_click_moves_it_to_the_other_side(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (kept, cx) = opened(folder.path(), cx);
+    let wide = cx.update(|window, _| f32::from(window.viewport_size().width));
+    let right = wide - 22.0;
+    let (main, second) = (MouseButton::Left, MouseButton::Right);
+    let beside = IN_LEFT_SLOT + CAPSULE;
+    assert_eq!(press(beside, main, &kept, cx), (false, false));
+    assert_eq!(press(IN_LEFT_SLOT, main, &kept, cx), (true, false));
+    assert_eq!(press(beside, second, &kept, cx), (true, true));
+    assert_eq!(press(beside, main, &kept, cx), (true, true));
+    assert_eq!(press(right - CAPSULE, main, &kept, cx), (false, true));
+    assert_eq!(press(right, second, &kept, cx), (true, false));
+    assert_eq!(press(right, main, &kept, cx), (true, false));
+    assert_eq!(press(beside, main, &kept, cx), (false, false));
+}
+
+#[test]
+fn a_plugin_is_one_level_below_the_page_that_lists_it() {
+    let page = plugin_page("someone/unknown");
+    assert_eq!(above("look", &[]), None);
+    assert_eq!(above(&page, &[]), Some("other-plugins"));
+    let ids: Vec<_> = trail(&page, &[], Lang::Zh).into_iter().map(|(id, _)| id.to_string()).collect();
+    assert_eq!(ids, ["home", "other-plugins", page.as_str()]);
+}
+
+fn listed(sections: &[NavSection]) -> Vec<(String, Vec<String>)> {
+    let made = sections.iter().map(|section| {
+        let ids = section.items.iter().map(|item| item.id.to_string());
+        (section.title.to_string(), ids.collect())
+    });
+    made.collect()
+}
+
+#[test]
+fn a_changed_setting_is_listed_under_the_page_it_belongs_to() {
+    let source = Told::default();
+    assert!(changed(&Known::read(&source), Lang::Zh).is_empty());
+    lock(&source.island).open_delay_ms += 50.0;
+    let made = listed(&changed(&Known::read(&source), Lang::Zh));
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].0, "行为");
+    assert_eq!(made[0].1.len(), 1);
+    assert_eq!(page_of(&made[0].1[0]), "behavior");
+}
+
+#[test]
+fn a_search_finds_pages_and_settings_in_both_languages() {
+    let known = Known::read(&Told::default());
+    assert!(search(" ", &known, Lang::Zh).is_empty());
+    assert!(search("nothing like this", &known, Lang::Zh).is_empty());
+    for query in ["关于", "about"] {
+        let made = listed(&search(query, &known, Lang::Zh));
+        assert!(made.iter().any(|(_, ids)| ids.iter().any(|id| page_of(id) == "about")));
+    }
+    let made = listed(&search("animation", &known, Lang::Zh));
+    assert!(made.iter().any(|(title, _)| title == "外观"));
+}

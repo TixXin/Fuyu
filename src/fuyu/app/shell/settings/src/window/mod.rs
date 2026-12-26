@@ -2,13 +2,13 @@ mod conditions;
 mod developer;
 mod find;
 mod frame;
-mod hits;
+pub(crate) mod hits;
 mod layout;
 mod names;
 mod navigation;
 mod open;
 mod overview;
-mod plugins;
+pub(crate) mod plugins;
 mod preview;
 mod providers;
 mod proxy;
@@ -16,7 +16,7 @@ mod route;
 mod shop;
 mod trouble;
 mod turn;
-mod writes;
+pub(crate) mod writes;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -118,6 +118,7 @@ impl SettingsWindow {
         let names = cx.new(|cx| List::new(ListSpec::default(), cx));
         let heard = vec![
             cx.subscribe_in(&form, window, Self::hear),
+            cx.subscribe_in(&form, window, Self::plugin_form),
             cx.subscribe_in(&form, window, Self::browse),
             cx.subscribe_in(&form, window, Self::note_typed),
             cx.on_release(|this, cx| {
@@ -458,15 +459,7 @@ impl SettingsWindow {
                 Box::new(move |source: &dyn Source| source.set_mac(&settings)) as Write
             });
         }
-        let (plugin, name) = spec::parts(key)?;
-        let (plugin, name) = (plugin.to_owned(), name.to_owned());
-        let entries = &mut self.facts.entries;
-        let entry = entries.iter_mut().find(|entry| entry.plugin == plugin)?;
-        let mut settings = entry.settings.iter();
-        let setting = settings.find(|setting| setting.key == name)?;
-        let value = spec::stored(setting, value)?;
-        let kept = (!spec::same(&value, &setting.default)).then(|| value.clone());
-        entry.values.insert(name.clone(), value);
+        let (plugin, name, kept) = spec::change(&mut self.facts.entries, key, value)?;
         Some(Box::new(move |source| {
             source.set(&plugin, &name, kept).map(|()| None)
         }))

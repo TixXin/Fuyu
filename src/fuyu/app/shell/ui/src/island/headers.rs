@@ -38,6 +38,10 @@ impl Island {
         self.host.settings_wanted(cx);
     }
 
+    pub(crate) fn ask_fresh_settings(&self, cx: &mut App) {
+        self.host.fresh_settings_wanted(cx);
+    }
+
     fn visible_slots(&self) -> usize {
         let size = self.panel_size();
         let usable = self.lines.notch().map_or(size.width, |notch| (size.width - notch.width) / 2.0);

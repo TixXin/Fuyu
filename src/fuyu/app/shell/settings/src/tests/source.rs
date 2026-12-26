@@ -106,6 +106,7 @@ pub fn card(plugin: &str, status: Status) -> Card {
         version: "1.0.0".into(),
         icon: None,
         status,
+        official: true,
         slowed: false,
         settings: true,
         services: Vec::new(),

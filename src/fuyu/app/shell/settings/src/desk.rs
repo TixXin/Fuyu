@@ -194,6 +194,7 @@ fn card(kernel: &Kernel, plugin: Plugin) -> Card {
         version: plugin.version,
         status: plugin.status,
         slowed: plugin.slowed,
+        official: plugin.official,
     }
 }
 

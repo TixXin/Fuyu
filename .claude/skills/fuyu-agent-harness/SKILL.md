@@ -52,6 +52,6 @@ description: >
 
 ## 4. 验证和文档
 
-- 这家的模块带单元测试（真实样本脱敏后做测试数据）；提交前跑 `pnpm test:changed`，全量检查由推手和 CI 跑。
+- 这家的模块带单元测试（真实样本脱敏后做测试数据）；开发中不跑测试，推 PR 时由 CI 跑。
 - 真机实测：每种形态各开一个会话，核对列表、三态、等你、审批、跳转，以及点「安装/修复」后状态灯卡片里有没有这一家。没测的列进实测清单的 issue。
 - 同一个提交里更新：`docs/architecture/agent/harnesses.md` 的两张表、`docs/features/agent-status-hooks.md` 里这家的一节、`docs/architecture/platforms.md`；新增了文件或 key 的，再更新 `docs/architecture/data-storage.md`，以及契约分册：key 写进 `docs/architecture/contracts/storage-keys.md`，钩子、端点、数据文件的格式写进 `docs/architecture/contracts/agent.md`。

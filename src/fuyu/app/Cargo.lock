@@ -411,6 +411,7 @@ dependencies = [
  "pinyin_pro",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
