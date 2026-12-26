@@ -1,0 +1,15 @@
+use std::sync::Arc;
+
+use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::{Plugin, Surface};
+use fuyu_system_base::timer::{FakeTimer, Now, TimerV1};
+use {{crate}}::Clock;
+
+#[test]
+fn reads_the_offset_from_the_timer() {
+    assert_texts(Clock::TEXT);
+    let timer = Arc::new(FakeTimer::default());
+    timer.set_now(Now { unix_ms: 0, utc_offset_minutes: -240 });
+    let mut app = Fake::<Clock>::new().manifest(include_str!("../Cargo.toml")).serve::<TimerV1>(timer).start();
+    assert!(app.texts(&Surface::page("main")).contains(&"-240".to_owned()));
+}

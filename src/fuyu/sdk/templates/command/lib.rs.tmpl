@@ -1,0 +1,29 @@
+use fuyu_plugin::view::metric;
+use fuyu_plugin::{Cx, Env, Node, Plugin, Surface, Texts};
+use serde::{Deserialize, Serialize};
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Counter {
+    pub count: u32,
+}
+
+impl Plugin for Counter {
+    type Act = ();
+
+    const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
+
+    fn view(&self, _surface: &Surface, env: &Env) -> Node {
+        metric(self.count).caption(env.t("page.counted")).into()
+    }
+
+    fn command(&mut self, id: &str, _cx: &mut Cx<()>) {
+        if id == "add" {
+            self.count = self.count.saturating_add(1);
+        }
+    }
+
+    fn act(&mut self, _: (), _: &mut Cx<()>) {}
+}
+
+fuyu_plugin::export!(Counter);

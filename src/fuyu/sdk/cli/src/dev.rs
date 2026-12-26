@@ -1,25 +1,51 @@
+#[cfg(unix)]
+mod unix;
+#[cfg(windows)]
+mod win;
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeMap;
 use std::ffi::OsString;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use crate::package::{attempt, id_of};
 use crate::{Failed, Options};
 
 const LOOK_EVERY: Duration = Duration::from_millis(500);
-const WATCHED: [&str; 4] = ["Cargo.toml", "src", "text", "assets"];
+const WATCHED: [&str; 9] = ["Cargo.toml", "plugin.toml", "build.rs", "src", "text", "assets", "README.md", "CHANGELOG.md", "LICENSE"];
+static STOP: AtomicBool = AtomicBool::new(false);
+
+type Snapshot = BTreeMap<PathBuf, (u64, Option<SystemTime>, Option<SystemTime>)>;
 
 pub fn stamp(dir: &Path) -> (u64, Option<SystemTime>) {
-    WATCHED.iter().fold((0, None), |seen, name| visit(&dir.join(name), seen))
+    let files = snapshot(dir);
+    (files.len() as u64, files.values().filter_map(|file| file.1).max())
 }
 
-fn visit(path: &Path, (count, newest): (u64, Option<SystemTime>)) -> (u64, Option<SystemTime>) {
-    let Ok(metadata) = std::fs::metadata(path) else { return (count, newest) };
-    if metadata.is_dir() {
-        let Ok(entries) = std::fs::read_dir(path) else { return (count, newest) };
-        return entries.flatten().fold((count, newest), |seen, entry| visit(&entry.path(), seen));
+fn snapshot(dir: &Path) -> Snapshot {
+    let mut seen = Snapshot::new();
+    for name in WATCHED {
+        visit(dir.join(name), &mut seen);
     }
-    (count + 1, newest.max(metadata.modified().ok()))
+    seen
+}
+
+fn visit(path: PathBuf, seen: &mut Snapshot) {
+    let Ok(metadata) = std::fs::symlink_metadata(&path) else { return };
+    if metadata.is_dir() {
+        if let Ok(entries) = std::fs::read_dir(path) {
+            for entry in entries.flatten() {
+                visit(entry.path(), seen);
+            }
+        }
+    } else {
+        seen.insert(path, (metadata.len(), metadata.modified().ok(), metadata.created().ok()));
+    }
 }
 
 enum Outcome {
@@ -31,7 +57,12 @@ fn words(outcome: &Outcome, note: &Path) -> std::io::Result<[OsString; 2]> {
     Ok(match outcome {
         Outcome::Built(folder) => ["--dev-plugin".into(), std::path::absolute(folder)?.into_os_string()],
         Outcome::Failed { id, said } => {
-            std::fs::write(note, format!("{id}\n{said}"))?;
+            let mut file = std::fs::File::create_new(note)?;
+            if let Err(error) = write!(file, "{id}\n{said}") {
+                drop(file);
+                let _ = std::fs::remove_file(note);
+                return Err(error);
+            }
             ["--dev-failed".into(), note.as_os_str().to_owned()]
         }
     })
@@ -43,80 +74,127 @@ fn program(app: &Path) -> PathBuf {
     inside.into_iter().find(|program| program.is_file()).unwrap_or_else(|| app.to_owned())
 }
 
-fn hand_over(app: &Path, outcome: &Outcome) {
-    let note = std::env::temp_dir().join(format!("fuyu-dev-{}.txt", std::process::id()));
-    let sent = words(outcome, &note).and_then(|words| Command::new(program(app)).args(words).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn());
-    if let Err(error) = sent {
-        eprintln!("没能告诉主程序 / could not tell the app at {}: {error}", app.display());
+#[derive(Default)]
+struct Delivery {
+    children: Vec<Child>,
+    notes: Vec<PathBuf>,
+}
+
+impl Delivery {
+    fn hand_over(&mut self, app: &Path, outcome: &Outcome) -> std::io::Result<()> {
+        let name = format!("fuyu-dev-{}-{}.txt", std::process::id(), self.notes.len());
+        let note = std::env::temp_dir().join(name);
+        let args = words(outcome, &note)?;
+        if matches!(outcome, Outcome::Failed { .. }) {
+            self.notes.push(note);
+        }
+        let child = Command::new(program(app)).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+        self.children.push(child);
+        Ok(())
+    }
+
+    fn reap(&mut self) {
+        self.children.retain_mut(|child| matches!(child.try_wait(), Ok(None)));
     }
 }
 
-fn once(options: &Options) -> Option<Outcome> {
+impl Drop for Delivery {
+    fn drop(&mut self) {
+        self.reap();
+        for path in &self.notes {
+            if let Err(error) = std::fs::remove_file(path) {
+                eprintln!("清理失败 / could not remove {}: {error}", path.display());
+            }
+        }
+    }
+}
+
+fn explanation(summary: &str, said: &str) -> String {
+    let error = if said.trim().is_empty() { summary } else { said.trim() };
+    let hint = if error.contains("wasm32-wasip1") && error.contains("can't find crate") {
+        "请安装编译目标 / install the target: rustup target add wasm32-wasip1"
+    } else {
+        "修正上面的错误后保存文件 / fix the error above and save"
+    };
+    format!("{error}\n{hint}。仍在监听 / still watching")
+}
+
+fn once(options: &Options, app: Option<&Path>, last_id: &mut Option<String>) -> Option<Outcome> {
     let mut said = String::new();
-    match attempt(options, Some(&mut said)) {
+    let cargo = options.dir.join("Cargo.toml");
+    let result = if cargo.is_file() || options.dir.join("plugin.toml").is_file() {
+        attempt(options, Some(&mut said))
+    } else {
+        Err(Failed(format!("请补上插件清单 / missing manifest: {}", cargo.display())))
+    };
+    match result {
         Ok(done) => {
             println!("编好了 / built: {}（{} 字节 / bytes）", done.folder.display(), done.wasm_bytes);
+            if app.is_some()
+                && let Ok(text) = std::fs::read_to_string(done.folder.join("plugin.toml"))
+                && let Ok(manifest) = toml::from_str::<fuyu_api::Manifest>(&text)
+            {
+                *last_id = Some(manifest.id);
+            }
             Some(Outcome::Built(done.folder))
         }
         Err(failed) => {
-            eprintln!("{failed}");
-            let said = if said.is_empty() { failed.0 } else { said };
-            id_of(options).map(|id| Outcome::Failed { id, said })
+            if STOP.load(Ordering::Relaxed) {
+                return None;
+            }
+            let message = explanation(&failed.0, &said);
+            if said.is_empty() {
+                eprintln!("{message}");
+            } else {
+                eprintln!("{failed}\n{}", message.lines().last().unwrap_or_default());
+            }
+            app?;
+            let id = id_of(options).or_else(|| last_id.clone())?;
+            *last_id = Some(id.clone());
+            Some(Outcome::Failed { id, said: message })
         }
+    }
+}
+
+#[derive(Default)]
+struct Watcher(Option<Snapshot>);
+
+impl Watcher {
+    fn changed(&mut self, dir: &Path) -> bool {
+        let now = snapshot(dir);
+        if self.0.as_ref() == Some(&now) {
+            return false;
+        }
+        self.0 = Some(now);
+        true
     }
 }
 
 pub fn dev(options: &Options, app: Option<&Path>) -> Result<(), Failed> {
+    STOP.store(false, Ordering::Relaxed);
+    #[cfg(unix)]
+    let _guard = unix::install()?;
+    #[cfg(windows)]
+    let _guard = win::install()?;
     if app.is_none() {
         println!("没说主程序在哪，只重编不换上 / no app given, building only: --app <主程序 exe> 或环境变量 FUYU_APP");
     }
-    let mut built = None;
-    loop {
-        let now = stamp(&options.dir);
-        if built != Some(now) {
-            built = Some(now);
-            if let (Some(outcome), Some(app)) = (once(options), app) {
-                hand_over(app, &outcome);
-            }
+    let mut delivery = Delivery::default();
+    let mut last_id = None;
+    let mut watcher = Watcher::default();
+    while !STOP.load(Ordering::Relaxed) {
+        delivery.reap();
+        if watcher.changed(&options.dir)
+            && let Some(outcome) = once(options, app, &mut last_id)
+            && let Some(app) = app
+            && !STOP.load(Ordering::Relaxed)
+            && let Err(error) = delivery.hand_over(app, &outcome)
+        {
+            eprintln!("没能告诉主程序 / could not tell the app at {}: {error}", app.display());
         }
-        std::thread::sleep(LOOK_EVERY);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_mac_app_is_opened_by_the_program_inside_it() {
-        let folder = std::env::temp_dir().join(format!("fuyu-dev-app-{}", std::process::id()));
-        let app = folder.join("Fuyu.app");
-        let programs = app.join("Contents/MacOS");
-        std::fs::create_dir_all(&programs).unwrap();
-        std::fs::write(programs.join("fuyu-cli"), "").unwrap();
-        assert_eq!(program(&app), app);
-        for name in ["fuyu-next", "fuyu"] {
-            std::fs::write(programs.join(name), "").unwrap();
-            assert_eq!(program(&app), programs.join(name));
+        if !STOP.load(Ordering::Relaxed) {
+            std::thread::sleep(LOOK_EVERY);
         }
-        let plain = programs.join("fuyu");
-        assert_eq!(program(&plain), plain);
-        std::fs::remove_dir_all(folder).unwrap();
     }
-    use crate::package::excerpt;
-
-    #[test]
-    fn what_the_app_is_told_names_the_package_or_the_plugin_that_did_not_build() {
-        let folder = std::env::temp_dir().join(format!("fuyu-dev-test-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        let note = folder.join("note.txt");
-        let [flag, at] = words(&Outcome::Built(PathBuf::from("out")), &note).unwrap();
-        assert_eq!(flag, "--dev-plugin");
-        assert!(Path::new(&at).is_absolute() && Path::new(&at).ends_with("out"));
-        let said = excerpt(["   Compiling x", "error[E0425]: no `y`", " --> src/lib.rs:3"].map(str::to_owned));
-        let [flag, at] = words(&Outcome::Failed { id: "@me/x".into(), said }, &note).unwrap();
-        assert_eq!((flag, at), (OsString::from("--dev-failed"), note.clone().into_os_string()));
-        assert_eq!(std::fs::read_to_string(&note).unwrap(), "@me/x\nerror[E0425]: no `y`\n --> src/lib.rs:3");
-        std::fs::remove_dir_all(&folder).unwrap();
-    }
+    Ok(())
 }

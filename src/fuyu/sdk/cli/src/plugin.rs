@@ -1,10 +1,12 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use fuyu_command::{Failed, Options, Sdk, build, dev, scaffold};
+use fuyu_command::{Failed, Options, Sdk, build, check, dev, docs, scaffold_with};
 
 const USAGE: &str = "用法 / usage:
-  fuyu plugin new <文件夹 dir> [--author <名字 name>] [--sdk <开发包目录 sdk dir>]
+  fuyu plugin new <文件夹 dir> [--template basic|page|settings|service|command] [--author <名字 name>] [--sdk <开发包目录 sdk dir>]
+  fuyu plugin check <文件夹 dir> [--json] [--target-dir <dir>] [--out <dir>]
+  fuyu plugin docs [<服务或接入点 service or point>]
   fuyu plugin build [<文件夹 dir>] [--target-dir <dir>] [--out <dir>]
   fuyu plugin dev [<文件夹 dir>] [--app <主程序 app exe>] [--target-dir <dir>] [--out <dir>]";
 
@@ -14,7 +16,7 @@ pub fn run(args: &[String]) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     match command(args.to_vec()) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(status) => status,
         Err(failed) => {
             eprintln!("{failed}");
             ExitCode::FAILURE
@@ -22,57 +24,117 @@ pub fn run(args: &[String]) -> ExitCode {
     }
 }
 
-fn command(mut args: Vec<String>) -> Result<(), Failed> {
+fn command(mut args: Vec<String>) -> Result<ExitCode, Failed> {
     let usage = || Failed(USAGE.to_owned());
     if args.is_empty() {
         return Err(usage());
     }
     let command = args.remove(0);
-    let author = flag(&mut args, "--author")?;
-    let sdk = flag(&mut args, "--sdk")?;
-    let target_dir = flag(&mut args, "--target-dir")?.map(PathBuf::from);
-    let out = flag(&mut args, "--out")?.map(PathBuf::from);
-    let app = flag(&mut args, "--app")?.map(PathBuf::from).or_else(|| std::env::var_os("FUYU_APP").map(PathBuf::from));
-    if args.len() > 1 || args.first().is_some_and(|arg| arg.starts_with('-')) {
-        return Err(usage());
+    if command == "check" {
+        return check_plugin(args);
     }
-    let dir = args.pop().map(PathBuf::from);
-    let options = Options { dir: dir.clone().unwrap_or_else(|| PathBuf::from(".")), target_dir, out };
-    match command.as_str() {
-        "new" => {
-            let dir = dir.ok_or_else(usage)?;
-            let inside = dir.parent().and_then(|plugins| {
-                let named = plugins.file_name().is_some_and(|name| name == "plugins");
-                let root = plugins.parent().unwrap_or(plugins);
-                let workspace = std::fs::read_to_string(root.join("Cargo.toml")).is_ok_and(|text| text.contains("[workspace]"));
-                (named && workspace).then_some(Sdk::Workspace)
-            });
-            let sdk = match (sdk, inside) {
-                (Some(path), _) => Sdk::Path(std::path::absolute(path)?),
-                (None, Some(inside)) => inside,
-                (None, None) => Sdk::Version(env!("CARGO_PKG_VERSION").to_owned()),
-            };
-            let default_author = if matches!(sdk, Sdk::Workspace) { "fuyu" } else { "me" };
-            scaffold(&dir, author.as_deref().unwrap_or(default_author), &sdk)?;
-            println!("建好了 / created: {}", dir.display());
-            Ok(())
+    if command == "docs" {
+        if args.len() > 1 || args.first().is_some_and(|arg| arg.starts_with('-')) {
+            return Err(usage());
         }
+        println!("{}", docs(args.first().map(String::as_str))?);
+        return Ok(ExitCode::SUCCESS);
+    }
+    if command == "new" {
+        let template = flag(&mut args, "--template")?;
+        let author = flag(&mut args, "--author")?;
+        let sdk = flag(&mut args, "--sdk")?;
+        let dir = directory(args)?.ok_or_else(usage)?;
+        let inside = dir.parent().and_then(|plugins| {
+            let named = plugins.file_name().is_some_and(|name| name == "plugins");
+            let root = plugins.parent().unwrap_or(plugins);
+            let workspace = std::fs::read_to_string(root.join("Cargo.toml")).is_ok_and(|text| text.contains("[workspace]"));
+            (named && workspace).then_some(Sdk::Workspace)
+        });
+        let sdk = match (sdk, inside) {
+            (Some(path), _) => Sdk::Path(std::path::absolute(path)?),
+            (None, Some(inside)) => inside,
+            (None, None) => Sdk::Version(env!("CARGO_PKG_VERSION").to_owned()),
+        };
+        let default_author = if matches!(sdk, Sdk::Workspace) { "fuyu" } else { "me" };
+        scaffold_with(&dir, author.as_deref().unwrap_or(default_author), &sdk, template.as_deref().unwrap_or("page"))?;
+        println!("建好了 / created: {}", dir.display());
+        return Ok(ExitCode::SUCCESS);
+    }
+    let app = if command == "dev" {
+        flag(&mut args, "--app")?.map(PathBuf::from).or_else(|| std::env::var_os("FUYU_APP").map(PathBuf::from))
+    } else {
+        None
+    };
+    let options = options(args, false)?;
+    if let Some(out) = &options.out {
+        let source = options.dir.canonicalize()?;
+        let output = std::path::absolute(out)?;
+        let closest = output.ancestors().find(|part| part.exists()).map(std::path::Path::canonicalize).transpose()?;
+        if let Some(parent) = closest
+            && ((out.exists() && parent == source) || ["assets", "text", "src"].iter().any(|name| parent.starts_with(source.join(name))))
+        {
+            return Err(Failed("请把 --out 指到独立的打包目录 / choose a separate output directory".into()));
+        }
+    }
+    match command.as_str() {
         "build" => {
             let done = build(&options)?;
             println!("编好了 / built: {}（{} 字节 / bytes）", done.folder.display(), done.wasm_bytes);
-            Ok(())
         }
-        "dev" => dev(&options, app.as_deref()),
-        _ => Err(usage()),
+        "dev" => dev(&options, app.as_deref())?,
+        _ => return Err(usage()),
     }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn directory(mut args: Vec<String>) -> Result<Option<PathBuf>, Failed> {
+    if args.len() > 1 || args.first().is_some_and(|arg| arg.starts_with('-')) {
+        return Err(Failed(USAGE.into()));
+    }
+    Ok(args.pop().map(PathBuf::from))
+}
+
+fn options(mut args: Vec<String>, required: bool) -> Result<Options, Failed> {
+    let target_dir = flag(&mut args, "--target-dir")?.map(PathBuf::from);
+    let out = flag(&mut args, "--out")?.map(PathBuf::from);
+    let dir = match directory(args)? {
+        Some(dir) => dir,
+        None if required => return Err(Failed(USAGE.into())),
+        None => PathBuf::from("."),
+    };
+    Ok(Options { dir, target_dir, out })
 }
 
 fn flag(args: &mut Vec<String>, name: &str) -> Result<Option<String>, Failed> {
     let Some(at) = args.iter().position(|arg| arg == name) else { return Ok(None) };
-    if at + 1 >= args.len() {
+    if args.get(at + 1).is_none_or(|value| value.is_empty() || value.starts_with("--")) {
         return Err(Failed(format!("{name} 后面要跟值 / needs a value\n{USAGE}")));
     }
     let value = args.remove(at + 1);
     args.remove(at);
     Ok(Some(value))
+}
+
+fn check_plugin(mut args: Vec<String>) -> Result<ExitCode, Failed> {
+    let json = args.iter().position(|arg| arg == "--json").map(|index| args.remove(index)).is_some();
+    let report = check(&options(args, true)?);
+    let ok = report.errors.is_empty();
+    if json {
+        println!("{}", serde_json::to_string(&report)?);
+    } else {
+        for (label, entries) in [("错误 / error", &report.errors), ("提醒 / warning", &report.warnings)] {
+            for issue in entries {
+                eprintln!("{}:{}: {label}: {}\n  {}", issue.file.display(), issue.line, issue.message, issue.fix);
+            }
+        }
+        match report.wasm_bytes {
+            Some(bytes) => println!("plugin.wasm: {bytes} 字节 / bytes"),
+            None => println!("未量 wasm 体积 / wasm size not measured"),
+        }
+        if ok {
+            println!("检查通过 / check passed");
+        }
+    }
+    Ok(if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE })
 }
