@@ -86,4 +86,10 @@ pub struct Session {
     pub archived: bool,
     /// The user keeps it at the top. Filled like [`Session::listed`].
     pub pinned: bool,
+    /// The [`Session::id`] of the conversation of the same agent that started this one, such as a
+    /// subagent or a side conversation of the desktop app; empty when it stands on its own. The
+    /// AI sessions plugin lists such a one right after its parent.
+    pub parent_id: String,
+    /// The last turn ended with the `↩` reply marker: the next step is the user's.
+    pub your_turn: bool,
 }
