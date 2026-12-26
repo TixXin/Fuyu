@@ -92,6 +92,10 @@ impl Switches {
         self.0.get(old).copied().unwrap_or(!old.starts_with('@') && old != NOTICES)
     }
 
+    pub fn plugins(&self) -> impl Iterator<Item = (&'static str, bool)> + '_ {
+        SOURCES.iter().filter_map(|&(id, _)| Some((id, self.wanted(id)?)))
+    }
+
     pub fn wanted(&self, plugin: &str) -> Option<bool> {
         let (_, old) = SOURCES.iter().find(|(new, _)| *new == plugin)?;
         Some(old.iter().any(|old| self.on(old)))
@@ -105,45 +109,108 @@ impl Switches {
     }
 }
 
-fn parsed(text: &str) -> Option<Switches> {
+fn list(text: &str) -> Option<(Switches, bool)> {
     let mut all = BTreeMap::new();
-    let mut id: Option<String> = None;
-    let mut off = false;
-    let mut blocks = false;
-    let mut other = false;
-    for line in text.lines().map(str::trim_end).chain(["- "]) {
-        let field = match line.strip_prefix("- ") {
-            Some(first) => {
-                if let Some(id) = id.take() {
-                    all.insert(id, !off);
-                }
-                off = false;
-                blocks |= !first.is_empty();
-                first
+    let mut intact = true;
+    if text.trim_start().starts_with('[') {
+        for item in serde_json::from_str::<Vec<Value>>(text).ok()? {
+            let Some(id) = item["id"].as_str().filter(|id| !id.is_empty()) else {
+                intact = false;
+                continue;
+            };
+            match item.get("disabled") {
+                None => { all.insert(id.to_owned(), true); }
+                Some(Value::Bool(off)) => { all.insert(id.to_owned(), !off); }
+                Some(_) => intact = false,
             }
-            None => match line.strip_prefix("  ") {
-                Some(field) if !field.starts_with(' ') => field,
-                Some(_) => continue,
-                None => {
-                    other |= !matches!(line, "" | "-" | "[]" | "---") && !line.starts_with('#');
-                    continue;
+        }
+        return Some((Switches(all), intact));
+    }
+    let mut id = None;
+    let mut enabled = None;
+    let mut block = false;
+    let mut sound = true;
+    for line in text.lines().map(str::trim_end).chain(["-"]) {
+        if line.is_empty() || line.trim_start().starts_with('#') || line == "---" {
+            continue;
+        }
+        let field = if line == "-" || line.starts_with("- ") {
+            if block {
+                if let (Some(id), Some(on)) = (id.take(), enabled.unwrap_or(sound.then_some(true))) {
+                    all.insert(id, on);
+                } else {
+                    intact = false;
                 }
-            },
+                intact &= sound;
+            }
+            block = true;
+            sound = true;
+            enabled = None;
+            line[1..].trim_start()
+        } else if block && line.starts_with("    ") {
+            let value = line.split_once(':').map(|(_, value)| value.trim_start()).unwrap_or("");
+            if value.starts_with(['"', '\'']) && unquoted(value).is_none() {
+                sound = false;
+            }
+            continue;
+        } else if block && line.starts_with("  ") {
+            &line[2..]
+        } else {
+            intact = false;
+            sound = false;
+            continue;
         };
         if let Some(value) = field.strip_prefix("id:") {
             id = unquoted(value);
         } else if let Some(value) = field.strip_prefix("disabled:") {
-            off = unquoted(value).is_some_and(|value| value.eq_ignore_ascii_case("true"));
+            enabled = Some(unquoted(value).and_then(|value| match value.to_ascii_lowercase().as_str() {
+                "true" => Some(false),
+                "false" => Some(true),
+                _ => None,
+            }));
+        } else if !field.is_empty() && !field.contains(':') {
+            sound = false;
         }
     }
-    (blocks || !other).then_some(Switches(all))
+    (intact || !all.is_empty()).then_some((Switches(all), intact))
+}
+
+pub(crate) fn readable(text: &str) -> bool {
+    list(text).is_some_and(|(_, intact)| intact)
+}
+
+fn parsed(text: &str) -> Option<Switches> {
+    list(text).map(|(switches, _)| switches)
+}
+
+fn spare(text: &str) -> Option<Switches> {
+    let value: Value = serde_json::from_str(text).ok()?;
+    if value["version"] != 1 {
+        return None;
+    }
+    let all = value["plugins"].as_object()?.iter()
+        .filter_map(|(id, item)| Some((id.clone(), item["enabled"].as_bool()?))).collect();
+    Some(Switches(all))
 }
 
 pub fn read(install: &Install) -> io::Result<Option<Switches>> {
     let Some(home) = install.home() else { return Ok(None) };
-    let list = files::read(&home.join(PLUGINS).join(LIST))?;
-    let Some(mut switches) = list.and_then(|bytes| parsed(String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}'))) else {
-        return Ok(None);
+    let folder = home.join(PLUGINS);
+    let load = |file: &str, parse: fn(&str) -> Option<Switches>| {
+        files::read(&folder.join(file)).map(|bytes| bytes.and_then(|bytes| {
+            parse(String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}'))
+        }))
+    };
+    let main = load(LIST, parsed);
+    let backup = load("builtin-switches.json", spare);
+    let mut switches = match (main, backup) {
+        (Ok(Some(main)), Ok(Some(mut backup))) => {
+            backup.0.extend(main.0);
+            backup
+        }
+        (Ok(Some(one)), _) | (_, Ok(Some(one))) => one,
+        (Err(error), _) | (_, Err(error)) => return Err(error),
+        _ => return Ok(None),
     };
     if reminded(install) {
         switches.0.insert(BREAKS.to_owned(), true);

@@ -54,17 +54,10 @@ pub struct Island {
 }
 
 pub fn read(install: &Install) -> io::Result<Option<Island>> {
-    if install.home().is_none() {
-        return Ok(None);
-    }
-    let found = legacy::stored(install, &[SETTINGS, PAGES, LOCALE, BAR_ITEMS].map(str::to_owned));
-    if !found.complete {
-        return Err(io::Error::other("the old settings"));
-    }
-    let parsed = |key: &str| found.values.get(key).and_then(|text| serde_json::from_str(text).ok()).unwrap_or(Value::Null);
-    let language = language(found.values.get(LOCALE).map(String::as_str));
-    let mut brought = changed(&parsed(SETTINGS), &parsed(PAGES));
-    brought.island.extend(bar::changed(&parsed(BAR_ITEMS)).map(|items| ("bar_items".to_owned(), items)));
+    let Some(keys) = legacy::host_settings(install, &[SETTINGS, PAGES, LOCALE, BAR_ITEMS])? else { return Ok(None) };
+    let language = language(keys.get(LOCALE).map(String::as_str));
+    let mut brought = changed(&legacy::object(&keys, SETTINGS)?, &legacy::object(&keys, PAGES)?);
+    brought.island.extend(bar::changed(&legacy::object(&keys, BAR_ITEMS)?).map(|items| ("bar_items".to_owned(), items)));
     Ok(Some(Island { language, ..brought }))
 }
 

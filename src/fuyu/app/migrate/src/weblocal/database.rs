@@ -82,7 +82,8 @@ fn once(directory: &Path) -> Result<Snapshot, Error> {
     }
 
     let mut logs: Vec<u64> = fs::read_dir(directory)?
-        .filter_map(Result::ok)
+        .collect::<std::io::Result<Vec<_>>>()?
+        .into_iter()
         .filter_map(|item| file_number(&item.file_name().to_string_lossy(), ".log"))
         .filter(|&number| number >= version.log_number || (version.prev_log_number != 0 && number == version.prev_log_number))
         .collect();

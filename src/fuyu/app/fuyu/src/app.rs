@@ -85,6 +85,7 @@ pub enum Event {
     Autostart(Option<bool>),
     Handed(Asks),
     OldCalled(Asks),
+    Migration(String),
     Ring(Ring),
     WindowGone,
     Wings,
@@ -338,6 +339,10 @@ impl Front {
         }
         match event {
             Event::Moment(moment) => self.moment(moment, cx),
+            Event::Migration(text) => {
+                let toast = Toast::new("migration", text).icon("info").stay(SAYS_WHO);
+                drop(self.island.update(cx, |island, window, cx| island.say(toast, window, cx)));
+            }
             Event::Tray(TrayTold::Clicked(icon)) => {
                 tray::ask_login(self.login.as_ref(), &self.events, cx);
                 cx.update(|cx| self.tray_card.update(cx, |card, cx| card.clicked(icon, cx)));
@@ -588,7 +593,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     bridge.on_tray_menu(move |_| drop(tray_menus.unbounded_send(Event::TrayMenu)));
     let chime = Arc::new(Chime::new(places.sounds()));
     let tastes = Tastes::open(places.settings(), events.clone());
-    old::bring_island(tastes.kept());
+    let migration = events.clone();
+    old::bring_island(tastes.kept(), lang, move |text| drop(migration.unbounded_send(Event::Migration(text))));
     old_desktop::bring(tastes.kept());
     cx.update(|cx| dress(tastes.look(), lang, cx));
     let settings = cx.update(|cx| Settings::new(tastes.kept(), cx));

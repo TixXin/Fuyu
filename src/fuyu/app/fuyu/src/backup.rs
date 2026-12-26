@@ -8,9 +8,17 @@ pub use busy::while_busy;
 pub use desk::{Doors, serve};
 pub use os::room;
 
-use app_market::backup::{Backup, Backups, Opening, Stuck, Trouble};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
-use crate::{places::Places, words::{Lang, Word}};
+use app_market::backup::{Backup, Backups, Opening, Trouble};
+use app_migrate::{backup as legacy_backup, history, old::Install, rollback};
+use tokio::runtime::Handle;
+
+use crate::{old, places::{self, Places}, words::{Lang, Word}};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -44,9 +52,14 @@ pub fn question(backup: &Backup, lang: Lang) -> String {
     Word::GoBack.text(lang).replacen("{}", &at, 1).replacen("{}", &backup.version, 1)
 }
 
-pub fn before_opening(places: &Places) -> Result<Vec<Said>, Stuck> {
+pub fn before_opening(places: &Places) -> Result<Vec<Said>, (Word, String)> {
+    opening(places, &old::current())
+}
+
+fn opening(places: &Places, install: &Install) -> Result<Vec<Said>, (Word, String)> {
     let begun = std::time::Instant::now();
-    let opening = Backups::new(&places.data, &os::room).before_opening(VERSION)?;
+    let opening = Backups::new(&places.data, &os::room).before_opening(VERSION)
+        .map_err(|stuck| (Word::HalfRestored, stuck.0))?;
     if let Some(restored) = &opening.restored {
         app_market::update::record_restore(&places.data.join("update"), restored);
         match restored {
@@ -63,12 +76,132 @@ pub fn before_opening(places: &Places) -> Result<Vec<Said>, Stuck> {
     if opening != Opening::default() {
         log::info!("the backup took {} ms", begun.elapsed().as_millis());
     }
-    Ok(said(&opening))
+    let mut notices = said(&opening);
+    let needs_copy = install.self_contained() && !history::portable_saved(&places.data);
+    match history::record(install, &places.data) {
+        Ok(changed) if !changed.is_empty() => {
+            log::warn!("{} legacy sources changed; both copies are kept", changed.len());
+            notices.push(Said { title: Word::OldChanged, body: None });
+        }
+        Err(error) if needs_copy => {
+            return Err((Word::NotOpenedNoBackup, error.to_string()));
+        }
+        Err(error) => {
+            log::warn!("legacy data could not be checked: {error}");
+            notices.push(Said { title: Word::OldUnchecked, body: Some(Word::SeeLog) });
+        }
+        _ => {}
+    }
+    if let Some(home) = install.home()
+        && let Err(error) = legacy_backup::available(&home)
+        && error.kind() == std::io::ErrorKind::AlreadyExists
+    {
+        notices.push(Said { title: Word::OldRestoring, body: None });
+    }
+    Ok(notices)
+}
+
+pub struct Return {
+    home: PathBuf,
+    destination: PathBuf,
+    busy: Mutex<()>,
+}
+
+impl Return {
+    pub fn start(places: &Places, runtime: &Handle) -> Option<Arc<Self>> {
+        if places::BESIDE_THE_INSTALLED {
+            return None;
+        }
+        let work = Arc::new(Self {
+            home: old::home()?,
+            destination: places.data.join("backups/legacy-return"),
+            busy: Mutex::new(()),
+        });
+        let daily = Arc::downgrade(&work);
+        runtime.spawn(async move {
+            loop {
+                let Some(today) = daily.upgrade() else { break };
+                let delay = tokio::task::spawn_blocking(move || today.save(false)).await.unwrap_or_else(|error| {
+                    log::warn!("daily rollback backup stopped: {error}");
+                    Duration::from_secs(60 * 60)
+                });
+                tokio::time::sleep(delay).await;
+            }
+        });
+        Some(work)
+    }
+
+    pub fn save(&self, leaving: bool) -> Duration {
+        let _turn = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = jiff::Timestamp::now();
+        let now_ms = now.as_millisecond().max(0) as u64;
+        if !leaving {
+            let remaining = legacy_backup::remaining_ms(&self.destination, now_ms);
+            if remaining > 0 {
+                return Duration::from_millis(remaining);
+            }
+        }
+        let staged = legacy_backup::taken_for(&self.home, VERSION).and_then(|snapshot| {
+            let keys = snapshot.map(|(_, keys)| keys).unwrap_or_default();
+            let plan = rollback::Plan {
+                old_version: &legacy_backup::old_version(&self.home, VERSION),
+                new_version: VERSION,
+                now_ms,
+                exported_at: &now.to_string(),
+                upgrade_day: &keys,
+            };
+            rollback::stage(&self.home, &self.destination, &plan, &rollback::NoExports)
+        });
+        match staged {
+            Ok(_) => Duration::from_secs(24 * 60 * 60),
+            Err(error) => {
+                log::warn!("could not prepare a rollback copy: {error}");
+                Duration::from_secs(60 * 60)
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_portable_start_cannot_migrate_before_the_legacy_copy_is_safe() {
+        let program = tempfile::tempdir().unwrap();
+        let data = program.path().join("data");
+        std::fs::create_dir_all(data.join("backups")).unwrap();
+        std::fs::write(program.path().join("fuyu-portable.txt"), "").unwrap();
+        std::fs::write(data.join("todos.json"), "[]").unwrap();
+        let blocked = data.join("backups/legacy-sources");
+        std::fs::write(&blocked, "blocked").unwrap();
+        let places = Places { data, plugins: None };
+        let install = Install { program: Some(program.path().to_owned()), knows_portable: true, ..Install::default() };
+        assert_eq!(opening(&places, &install).unwrap_err().0, Word::NotOpenedNoBackup);
+        std::fs::remove_file(&blocked).unwrap();
+        opening(&places, &install).unwrap();
+        assert!(blocked.join("sources.json").is_file());
+    }
+
+    #[test]
+    fn daily_and_exit_copies_stay_out_of_the_old_restore_queue() {
+        let home = tempfile::tempdir().unwrap();
+        let destination = tempfile::tempdir().unwrap();
+        let work = Return {
+            home: home.path().to_owned(),
+            destination: destination.path().to_owned(),
+            busy: Mutex::new(()),
+        };
+        let _ = work.save(false);
+        let now = jiff::Timestamp::now().as_millisecond() as u64;
+        assert!(legacy_backup::remaining_ms(destination.path(), now) > 0);
+        std::fs::write(home.path().join("settings.json"), r#"{"app":"fuyu","version":1,"keys":{"fuyu-locale":"en"}}"#).unwrap();
+        let _ = work.save(true);
+        let backups = std::fs::read_dir(destination.path().join("backups")).unwrap();
+        assert!(backups.flatten().any(|entry| std::fs::read_to_string(entry.path().join("files/settings.json"))
+            .is_ok_and(|text| text.contains("fuyu-locale"))));
+        assert!(!home.path().join("backups").exists());
+    }
 
     #[test]
     fn a_usual_start_says_nothing_and_trouble_says_why() {
@@ -93,13 +226,13 @@ mod tests {
     fn a_new_folder_opens_without_a_word_and_data_of_before_is_backed_up_once() {
         let folder = tempfile::tempdir().unwrap();
         let places = Places { data: folder.path().to_owned(), plugins: None };
-        assert_eq!(before_opening(&places), Ok(Vec::new()));
+        assert_eq!(opening(&places, &Install::default()), Ok(Vec::new()));
         assert!(Backups::new(&places.data, &os::room).list().is_empty());
         std::fs::remove_dir_all(places.data.join("backups")).unwrap();
         std::fs::create_dir_all(places.engine()).unwrap();
         std::fs::write(places.settings(), "{}").unwrap();
         for _ in 0..2 {
-            assert_eq!(before_opening(&places), Ok(Vec::new()));
+            assert_eq!(opening(&places, &Install::default()), Ok(Vec::new()));
             assert_eq!(Backups::new(&places.data, &os::room).list().len(), 1);
         }
     }

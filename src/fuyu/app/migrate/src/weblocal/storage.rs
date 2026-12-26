@@ -35,8 +35,12 @@ pub fn read(directory: &Path, origin: &str) -> Result<LocalStorage, Error> {
         return Err(Error::corrupt("the store has lost its main file"));
     }
     if !directory.join("CURRENT").try_exists()? {
-        if std::fs::read_dir(directory).is_ok_and(|entries| entries.flatten().any(|entry| entry.file_name().to_string_lossy().starts_with("MANIFEST-"))) {
-            return Err(Error::corrupt("the store has lost its CURRENT file"));
+        if directory.try_exists()? {
+            for entry in std::fs::read_dir(directory)? {
+                if entry?.file_name().to_string_lossy().starts_with("MANIFEST-") {
+                    return Err(Error::corrupt("the store has lost its CURRENT file"));
+                }
+            }
         }
         return Err(Error::Missing(directory.display().to_string()));
     }

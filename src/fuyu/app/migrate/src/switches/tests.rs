@@ -105,3 +105,24 @@ fn the_plugins_that_are_off_at_first_say_so() {
         assert!(manifest.lines().any(|line| line.trim() == "off_at_first = true"), "{manifest}");
     }
 }
+
+#[test]
+fn json_and_readable_blocks_win_over_saved_switches_and_bad_entries_use_the_spare() {
+    let folder = tempfile::tempdir().unwrap();
+    let home = folder.path();
+    let list = home.join(PLUGINS).join(LIST);
+    fs::create_dir_all(home.join(PLUGINS)).unwrap();
+    fs::write(home.join("todos.json"), "{}").unwrap();
+    fs::write(home.join(PLUGINS).join("builtin-switches.json"),
+        r#"{"version":1,"plugins":{"timer":{"enabled":true},"ask":{"enabled":false}}}"#).unwrap();
+    let install = Install { asked: Some(home.to_string_lossy().into_owned()), ..Install::default() };
+    for text in [r#"[{"id":"timer","disabled":true},{"id":"ask","disabled":"?"}]"#,
+                 "- id: timer\n  disabled: true\n- id: ask\n  disabled: ?"] {
+        fs::write(&list, text).unwrap();
+        let switches = read(&install).unwrap().unwrap();
+        assert_eq!(switches.wanted("@fuyu/timer"), Some(false));
+        assert_eq!(switches.wanted("@fuyu/ask"), Some(false));
+    }
+    fs::write(&list, "[{").unwrap();
+    assert_eq!(read(&install).unwrap().unwrap().wanted("@fuyu/ask"), Some(false));
+}

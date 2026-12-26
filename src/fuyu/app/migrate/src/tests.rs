@@ -189,7 +189,6 @@ fn going_back_keeps_new_edits_and_skips_the_new_version() {
     let root = home.path();
     settings::adopt(root, &map(&[("fuyu-locale", "en")]), NOW).unwrap();
     write(&root.join("todos.json"), "{\"version\":2,\"todos\":[1]}");
-    write(&root.join("backups").join("restore-progress.json"), "{}");
     let live = fs::read(root.join("settings.json")).unwrap();
     let upgrade_day = map(&[("fuyu-locale", "zh-CN"), ("fuyu-music-sources", "[]")]);
     let plan = Plan { old_version: "0.4.2", new_version: "0.5.0", now_ms: 9, exported_at: NOW, upgrade_day: &upgrade_day };
@@ -200,11 +199,13 @@ fn going_back_keeps_new_edits_and_skips_the_new_version() {
     assert_eq!(pending, serde_json::json!({ "id": id }));
     let page: BTreeMap<String, String> =
         serde_json::from_slice(&fs::read(folder.join(&id).join("local-storage.json")).unwrap()).unwrap();
-    assert_eq!(page["fuyu-locale"], "en");
-    assert_eq!(page["fuyu-music-sources"], "[]");
-    let preferences: serde_json::Value = serde_json::from_str(&page["fuyu-update-preferences"]).unwrap();
+    assert!(page.is_empty());
+    let bytes = fs::read(folder.join(&id).join("files").join("settings.json")).unwrap();
+    let keys = settings::Document::parse(&bytes).unwrap().keys();
+    assert_eq!(keys["fuyu-locale"], "en");
+    let preferences: serde_json::Value = serde_json::from_str(&keys["fuyu-update-preferences"]).unwrap();
     assert_eq!(preferences, serde_json::json!({ "autoUpdate": "off", "skippedVersion": "0.5.0" }));
-    assert!(fs::read_to_string(folder.join(&id).join("files").join("settings.json")).unwrap().contains("skippedVersion"));
+    assert!(!folder.join(&id).join("files/todos.json").exists());
     assert_eq!(fs::read(root.join("settings.json")).unwrap(), live);
 }
 
@@ -219,9 +220,9 @@ fn going_back_switches_automatic_updates_off_and_keeps_the_other_choices() {
     let page: BTreeMap<String, String> = serde_json::from_slice(&fs::read(folder.join("local-storage.json")).unwrap()).unwrap();
     let file: serde_json::Value = serde_json::from_slice(&fs::read(folder.join("files").join("settings.json")).unwrap()).unwrap();
     let expected = serde_json::json!({ "autoUpdate": "off", "channel": "beta", "skippedVersion": "0.5.0" });
-    for text in [page["fuyu-update-preferences"].as_str(), file["keys"]["fuyu-update-preferences"].as_str().unwrap()] {
-        assert_eq!(serde_json::from_str::<serde_json::Value>(text).unwrap(), expected);
-    }
+    assert!(page.is_empty());
+    let text = file["keys"]["fuyu-update-preferences"].as_str().unwrap();
+    assert_eq!(serde_json::from_str::<serde_json::Value>(text).unwrap(), expected);
 }
 
 #[test]
@@ -239,7 +240,7 @@ fn a_webkit_store_is_found_and_counts_as_changed_when_its_database_does() {
         .unwrap();
     let value: Vec<u8> = "zh-CN".encode_utf16().flat_map(u16::to_le_bytes).collect();
     database.execute("insert into ItemTable values ('fuyu-locale', ?1)", [value]).unwrap();
-    let stores = Stores::under(&web);
+    let stores = Stores::under(&web).unwrap();
     assert_eq!((stores.leveldb.as_deref(), stores.sqlite.as_deref()), (None, Some(web.as_path())));
     snapshot_of(home.path(), &[("fuyu-locale", "en")], 1_000);
     let read = found(source::read_old(home.path(), &stores, MAC_ORIGIN, "0.5.0"));
@@ -322,4 +323,119 @@ fn what_is_not_moved_yet_survives_pruning_and_going_back() {
     let plan = Plan { old_version: "0.4.2", new_version: "0.5.0", now_ms: 9, exported_at: NOW, upgrade_day: &upgrade_day };
     rollback::prepare(root, &plan).unwrap();
     assert_eq!(fs::read_to_string(root.join("mcp-servers.json")).unwrap(), servers);
+}
+
+#[test]
+fn a_full_snapshot_wins_even_if_only_web_only_values_changed() {
+    let home = tempfile::tempdir().unwrap();
+    let store = home.path().join("LocalStorage");
+    sqlite_store(&store, WINDOWS_ORIGIN, &[("fuyu-locale", "en"), ("fuyu-quick-launch", "[1]"), ("fuyu-removed", "old")]);
+    let stores = Stores { leveldb: None, sqlite: Some(store) };
+    let latest = [("fuyu-locale", "en"), ("fuyu-quick-launch", "[2]")];
+    snapshot_of(home.path(), &latest, later());
+    let got = found(source::read_old(home.path(), &stores, WINDOWS_ORIGIN, "0.5.0"));
+    assert_eq!(got, (map(&latest), From::InstallSnapshot));
+}
+
+#[test]
+fn a_lone_windows_journal_or_an_inaccessible_profile_is_not_an_empty_computer() {
+    let home = tempfile::tempdir().unwrap();
+    let web = home.path().join("web");
+    write(&web.join("Default/LocalStorage-wal"), "journal");
+    let stores = Stores::under(&web).unwrap();
+    assert!(matches!(source::read_old(home.path(), &stores, WINDOWS_ORIGIN, "0.5.0"), Err(Trouble::Unreadable(_))));
+    write(&web.join("Default/Local Storage"), "not a directory");
+    assert!(Stores::under(&web).is_err());
+}
+
+fn going_back(upgrade_day: &BTreeMap<String, String>) -> Plan<'_> {
+    Plan { old_version: "0.4.2", new_version: "0.5.0", now_ms: 9, exported_at: NOW, upgrade_day }
+}
+
+#[test]
+fn exports_share_the_old_document_and_an_absent_export_does_not_replace_a_file() {
+    use serde_json::{Map, Value, json};
+    struct Changes;
+    impl rollback::Exports for Changes {
+        fn todos(&self, document: &mut Map<String, Value>) -> std::io::Result<bool> {
+            document.insert("todos".into(), json!([2]));
+            Ok(true)
+        }
+        fn notes(&self, document: &mut Map<String, Value>) -> std::io::Result<bool> {
+            document.insert("notes".into(), json!(["today"]));
+            Ok(true)
+        }
+    }
+    let home = tempfile::tempdir().unwrap();
+    let destination = tempfile::tempdir().unwrap();
+    let root = home.path();
+    let original = r#"{"todos":[1],"unknown":7}"#;
+    write(&root.join("todos.json"), original);
+    write(&root.join("clipboard-links.json"), "{}");
+    let id = rollback::stage(root, destination.path(), &going_back(&map(&[])), &Changes).unwrap();
+    let folder = destination.path().join("backups").join(id);
+    let todos: Value = serde_json::from_slice(&fs::read(folder.join("files/todos.json")).unwrap()).unwrap();
+    assert_eq!(todos, json!({"todos":[2],"unknown":7,"notes":["today"]}));
+    assert_eq!(fs::read_to_string(folder.join("local-storage.json")).unwrap(), "{}");
+    assert!(!folder.join("files/clipboard-links.json").exists());
+    assert_eq!(fs::read_to_string(root.join("todos.json")).unwrap(), original);
+    assert!(!root.join("backups").exists());
+}
+
+#[test]
+fn going_back_brings_committed_clipboard_rows_from_the_wal_without_touching_it() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    let file = root.join("clipboard-history.db");
+    let wal = root.join("clipboard-history.db-wal");
+    let db = rusqlite::Connection::open(&file).unwrap();
+    db.execute_batch("pragma journal_mode=wal; pragma wal_autocheckpoint=0;
+        create table items(id integer); pragma wal_checkpoint(truncate); insert into items values(42);").unwrap();
+    let before = (fs::read(&file).unwrap(), fs::read(&wal).unwrap());
+    let id = rollback::prepare(root, &going_back(&map(&[]))).unwrap();
+    let copy = root.join("backups").join(id).join("files/clipboard-history.db");
+    assert!(!copy.with_file_name("clipboard-history.db-wal").exists());
+    let backup = rusqlite::Connection::open(copy).unwrap();
+    let id: i64 = backup.query_row("select id from items", [], |row| row.get(0)).unwrap();
+    assert_eq!(id, 42);
+    assert_eq!(before, (fs::read(file).unwrap(), fs::read(wal).unwrap()));
+    drop(db);
+}
+
+#[test]
+fn a_damaged_clipboard_cannot_be_scheduled_for_restore() {
+    let home = tempfile::tempdir().unwrap();
+    write(&home.path().join("clipboard-history.db"), "damaged");
+    assert!(rollback::prepare(home.path(), &going_back(&map(&[]))).is_err());
+    assert!(!home.path().join("backups/restore-pending.json").exists());
+}
+
+#[test]
+fn a_pending_or_interrupted_restore_keeps_both_the_request_and_its_progress() {
+    for name in ["restore-progress.json", "restore-pending.json"] {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path();
+        let id = snapshot_of(root, &[], 1);
+        let marker = root.join("backups").join(name);
+        let old = r#"{"id":"earlier","tries":2}"#;
+        write(&marker, old);
+        assert_eq!(backup::ask_restore(root, &id).unwrap_err().kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(rollback::prepare(root, &going_back(&map(&[]))).unwrap_err().kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read_to_string(marker).unwrap(), old);
+        assert_eq!(backups_in(root), [id]);
+        if name == "restore-progress.json" {
+            assert!(!root.join("backups/restore-pending.json").exists());
+        }
+    }
+}
+
+#[test]
+fn a_return_copy_does_not_hide_the_original_upgrade_snapshot() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    snapshot_of(root, &[("fuyu-quick-launch", "[1]")], 5);
+    rollback::prepare(root, &going_back(&map(&[]))).unwrap();
+    let (taken, keys) = backup::taken_for(root, "0.5.0").unwrap().unwrap();
+    assert_eq!(taken, 5);
+    assert_eq!(keys["fuyu-quick-launch"], "[1]");
 }

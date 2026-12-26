@@ -27,6 +27,10 @@ impl Drop for Busy<'_> {
 }
 
 impl Market {
+    pub fn before_first_install(&self, id: &str, on: bool, settings: Vec<(&'static str, bool)>) {
+        self.now().previous.insert(id.to_owned(), super::Previous { on, settings });
+    }
+
     fn busy<'a>(&'a self, id: &'a str) -> Result<Busy<'a>, Stuck> {
         let mut now = self.now();
         if now.doing.contains_key(id) {
@@ -177,11 +181,26 @@ impl Market {
                 release.runtime.as_str()
             )));
         }
-        let now = self.installed(id).and_then(|plugin| semver::Version::parse(&plugin.version).ok());
+        let installed = self.installed(id);
+        let first = expected.is_none() && installed.is_none() && source == Source::Official;
+        let now = installed.and_then(|plugin| semver::Version::parse(&plugin.version).ok());
         if now.is_some_and(|now| release.version.cmp_precedence(&now).is_le()) {
             return Err(Stuck::NothingNewer);
         }
-        let done = self.kernel.install_checked(folder.path().to_owned(), source, patience, expected).await;
+        let previous = self.now().previous.get(id).cloned().filter(|_| first);
+        let off = first && previous.as_ref().map_or_else(|| package.manifest.off_at_first(), |old| !old.on);
+        let done = if off {
+            self.kernel.install_off(folder.path().to_owned(), true, patience).await.map_err(InstallError::from)
+        } else {
+            self.kernel.install_checked(folder.path().to_owned(), source, patience, expected).await
+        };
+        if done.is_ok() && let Some(previous) = previous {
+            for (key, value) in previous.settings {
+                if let Err(error) = self.kernel.adopt(id, key, value.into()) {
+                    log::warn!("{id}: {key} could not be restored: {error}");
+                }
+            }
+        }
         let part = super::fetch::part_of(&self.kept.downloads(), &release.sha256);
         let _ = tokio::task::spawn_blocking(move || {
             let _ = std::fs::remove_file(part);

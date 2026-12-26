@@ -200,11 +200,12 @@ async fn what_cannot_be_read_now_is_tried_again() {
     let list = computer.at("me/.fuyu/plugins-v3/plugins.yml");
     fs::create_dir_all(&list).unwrap();
     let kernel = computer.kernel();
-    assert!(bring(&kernel, &computer.install()).is_err());
+    assert_eq!(bring(&kernel, &computer.install()), Ok(1));
     assert!(!kernel.key_brought("@fuyu/timer", "open"));
-    assert_eq!(computer.keys(), Value::Null);
+    assert_eq!(computer.keys()["@fuyu/clipboard-history"]["open"], "Ctrl+Alt+V");
 
     fs::remove_dir(&list).unwrap();
+    computer.write("me/.fuyu/plugins-v3/plugins.yml", &plugin_list(&[("timer", "shortcut", "Ctrl+Alt+M")]));
     assert_eq!(bring(&kernel, &computer.install()), Ok(1));
 }
 
@@ -219,6 +220,10 @@ async fn damaged_files_move_nothing_from_themselves_and_the_rest_comes_over() {
     assert!(kernel.key_brought("@fuyu/timer", "open"));
     assert!(!kernel.key_brought("@fuyu/clipboard-history", "open"));
 
+    assert!(!kernel.key_brought("@fuyu/search", "open"));
+    computer.write("me/.fuyu/plugins-v3/keybindings.json", r#"{"search":{"open":"Alt+Space"}}"#);
+    assert_eq!(bring(&kernel, &computer.install()), Ok(1));
+    assert_eq!(computer.keys()["@fuyu/search"]["open"], "Alt+Space");
     fs::remove_file(computer.at("me/.fuyu/clipboard-history.db")).unwrap();
     computer.database(&json!({ "shortcut": "Ctrl+Alt+V" }).to_string());
     assert_eq!(bring(&kernel, &computer.install()), Ok(1));

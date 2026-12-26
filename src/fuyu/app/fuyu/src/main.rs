@@ -250,10 +250,10 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, mut asks: Asks, watched: 
     let on_trial = update::waits_to_be_confirmed(&places.data.join("update"));
     let mut backed_up = match backup::while_busy(Word::BackingUp.text(lang), || backup::before_opening(&places)) {
         Ok(said) => said,
-        Err(stuck) => {
-            log::error!("a restore stopped halfway and Fuyu stays closed: {}", stuck.0);
+        Err((message, error)) => {
+            log::error!("a backup or restore stopped and Fuyu stays closed: {error}");
             log::logger().flush();
-            dialog::tell(Word::Name.text(lang), Word::HalfRestored.text(lang), lang);
+            dialog::tell(Word::Name.text(lang), message.text(lang), lang);
             return ExitCode::FAILURE;
         }
     };

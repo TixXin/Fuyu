@@ -1,5 +1,6 @@
 pub mod backup;
 mod files;
+pub mod history;
 pub mod island;
 pub mod keys;
 pub mod legacy;
