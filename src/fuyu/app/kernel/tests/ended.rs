@@ -1,8 +1,8 @@
 mod fake;
 
-use std::sync::{Arc, Mutex};
+use std::{sync::{Arc, Mutex}, time::Duration};
 
-use app_kernel::{Ctx, Why};
+use app_kernel::{Ctx, Patience, Status, Why};
 use fake::{World, echo, lock};
 use fuyu_api::Failure;
 use serde_json::json;
@@ -32,6 +32,7 @@ async fn a_capability_hears_that_a_run_ended_when_the_plugin_crashes_is_replaced
 
     let crashed = world.call("echo/v1", "crash", json!(1)).await;
     assert!(crashed.unwrap_err().is(Failure::PEER_GONE));
+    world.until(|_| !lock(&seen).is_empty()).await;
     assert_eq!(*lock(&seen), ["ended @a/echo"]);
 
     assert!(world.call("echo/v1", "say", json!(1)).await.is_ok());
@@ -43,5 +44,122 @@ async fn a_capability_hears_that_a_run_ended_when_the_plugin_crashes_is_replaced
 
     lock(&seen).clear();
     world.kernel.turn_off("@a/echo", Why::User).await.unwrap();
+    assert_eq!(*lock(&seen), ["ended @a/echo", "released @a/echo"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_snapshot_waits_for_the_old_copy_to_finish_its_last_write() {
+    let world = World::new();
+    world.fakes.script("echo", echo);
+    let file = world.inside("data/@a/echo/last");
+    let (finish, ready) = tokio::sync::oneshot::channel();
+    let (waiting, waits) = tokio::sync::oneshot::channel();
+    *lock(&world.fakes.leaving) = Some(Box::pin(async move {
+        waiting.send(()).unwrap();
+        ready.await.unwrap();
+        std::fs::write(file, "finished").unwrap();
+    }));
+    world.install("@a/echo", "echo", ECHO).await;
+    world.up("@a/echo").await;
+    let next = world.package("@a/echo", "2.0.0", "echo", ECHO);
+    let kernel = Arc::clone(&world.kernel);
+    let update = tokio::spawn(async move { kernel.install(next, false, Patience::User).await });
+    tokio::time::timeout(Duration::from_secs(5), waits).await.unwrap().unwrap();
+    assert!(world.kernel.snapshots("@a/echo").is_empty());
+    finish.send(()).unwrap();
+    update.await.unwrap().unwrap();
+    let name = world.kernel.snapshots("@a/echo").remove(0).name;
+    let saved = world.inside(&format!("snapshots/@a/echo/{name}/data/last"));
+    assert_eq!(std::fs::read_to_string(saved).unwrap(), "finished");
+}
+
+#[tokio::test]
+async fn a_cleanup_can_query_services_and_a_stalled_step_has_a_deadline() {
+    let world = World::with(app_kernel::Limits {
+        stop: Duration::from_millis(500),
+        ..fake::quick()
+    });
+    let kernel = world.kernel.downgrade();
+    let (tell, heard) = std::sync::mpsc::channel();
+    let (free, blocked) = std::sync::mpsc::channel();
+    let blocked = Mutex::new(blocked);
+    world.kernel.system("cleanup", |_| {}, move |ctx| {
+        ctx.run_ended(move |_| {
+            let kernel = kernel.upgrade().unwrap();
+            let (query, result) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = query.send(kernel.offers("unknown/v1"));
+            });
+            tell.send(result.recv_timeout(Duration::from_secs(1))).unwrap();
+        });
+        ctx.run_ended(move |_| {
+            let _ = lock(&blocked).recv_timeout(Duration::from_secs(5));
+        });
+        Ok(())
+    }).unwrap();
+    world.fakes.script("echo", echo);
+    world.install("@a/echo", "echo", ECHO).await;
+    world.up("@a/echo").await;
+    let stop = world.kernel.turn_off("@a/echo", Why::User);
+    let result = tokio::time::timeout(Duration::from_secs(3), stop).await;
+    let _ = free.send(());
+    result.unwrap().unwrap();
+    assert_eq!(heard.try_recv(), Ok(Ok(false)));
+    assert!(world.trouble("cleanup timed out"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn close_cleans_each_registration_once_in_reverse_even_after_a_panic() {
+    let world = World::new();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    for module in ["first", "last"] {
+        world.kernel.system(module, |_| {}, |ctx| {
+            for number in 1..=3 {
+                let seen = Arc::clone(&seen);
+                ctx.run_ended(move |_| {
+                    lock(&seen).push((module, number));
+                    assert_ne!(number, 2, "one step failed");
+                });
+            }
+            Ok(())
+        }).unwrap();
+    }
+    world.fakes.script("echo", echo);
+    world.install("@a/echo", "echo", ECHO).await;
+    world.up("@a/echo").await;
+    let closed = world.kernel.downgrade();
+    world.kernel.close().await;
+    assert!(world.trouble("one step failed"));
+    drop(world);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while closed.upgrade().is_some() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    }).await.unwrap();
+    assert_eq!(*lock(&seen), [
+        ("last", 3), ("last", 2), ("last", 1),
+        ("first", 3), ("first", 2), ("first", 1),
+    ]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_release_is_reported_and_only_that_step_is_retried() {
+    let world = World::new();
+    let seen = watched(&world);
+    let attempts = Arc::new(Mutex::new(0));
+    let count = Arc::clone(&attempts);
+    world.kernel.system_with_result("timer", move |_| {
+        let mut count = lock(&count);
+        *count += 1;
+        if *count == 1 { Err("not saved".into()) } else { Ok(()) }
+    }, |_| Ok(())).unwrap();
+    world.fakes.script("echo", echo);
+    world.install("@a/echo", "echo", ECHO).await;
+    world.up("@a/echo").await;
+    let error = world.kernel.turn_off("@a/echo", Why::User).await.unwrap_err();
+    assert!(error.contains("timer: not saved"));
+    assert!(matches!(world.kernel.status("@a/echo"), Some(Status::Broken { .. })));
+    world.until(|world| matches!(world.kernel.status("@a/echo"), Some(Status::Off { .. }))).await;
+    assert_eq!(*lock(&attempts), 2);
     assert_eq!(*lock(&seen), ["ended @a/echo", "released @a/echo"]);
 }

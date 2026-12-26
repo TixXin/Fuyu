@@ -87,10 +87,20 @@ pub(crate) struct Shared {
     pub me: Weak<Shared>,
 }
 
-struct CancelOnDrop {
+pub(crate) struct CancelOnDrop {
     unit: mpsc::UnboundedSender<Msg>,
     ticket: u64,
     done: bool,
+}
+
+impl CancelOnDrop {
+    pub fn new(unit: mpsc::UnboundedSender<Msg>, ticket: u64) -> Self {
+        Self { unit, ticket, done: false }
+    }
+
+    pub fn answered(&mut self) {
+        self.done = true;
+    }
 }
 
 impl Drop for CancelOnDrop {
@@ -278,11 +288,7 @@ impl Shared {
                         since: Instant::now(),
                     };
                     let gone = || Failure::new(Failure::PEER_GONE, "the provider went away");
-                    let cancel = CancelOnDrop {
-                        unit: unit.clone(),
-                        ticket,
-                        done: false,
-                    };
+                    let cancel = CancelOnDrop::new(unit.clone(), ticket);
                     let sent = unit.send(Msg::Call(incoming)).is_ok();
                     Box::pin(async move {
                         let mut cancel = cancel;
@@ -291,7 +297,7 @@ impl Shared {
                         } else {
                             Err(gone())
                         };
-                        cancel.done = true;
+                        cancel.answered();
                         answer
                     })
                 }

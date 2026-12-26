@@ -98,11 +98,14 @@ impl Unit {
     }
 
     pub(super) fn call_cancelled(&mut self, ticket: u64) {
-        self.queue.retain(
-            |queued| !matches!(queued, Queued::Call(incoming) if incoming.ticket == ticket),
-        );
+        self.queue.retain(|queued| match queued {
+            Queued::Call(incoming) => incoming.ticket != ticket,
+            Queued::Ask(ask) => ask.ticket != ticket,
+            _ => true,
+        });
         let sent = self.waiting.iter().find_map(|(id, waiting)| match waiting {
-            Waiting::Call { ticket: known, .. } if *known == ticket => Some(*id),
+            Waiting::Call { ticket: known, .. } | Waiting::Ask { ticket: known, .. }
+                if *known == ticket => Some(*id),
             _ => None,
         });
         if let Some(id) = sent {
@@ -242,14 +245,45 @@ impl Unit {
                 kept.push_back(queued);
                 continue;
             }
-            if let Some(text) = self.unpack(queued) {
-                if size > 0 && size + text.len() > LARGEST {
-                    kept.push_back(Queued::Raw(text));
-                    break;
+            let (text, request) = match queued {
+                Queued::Raw(text) => (text, None),
+                Queued::User(surface, act, seal) => {
+                    let seq = self.number();
+                    self.causes.remember(seq, Cause::by_a_press(seal));
+                    let Some(text) = self.text(&Inbound::Act { seq, surface, act }) else {
+                        continue;
+                    };
+                    if text.len() > LARGEST {
+                        self.log(too_large("the request", text.len()).to_string());
+                        continue;
+                    }
+                    (text, None)
                 }
-                size += text.len() + 1;
-                texts.push(text);
+                request => {
+                    let id = self.number();
+                    let text = match request.encode(id) {
+                        Ok(Some(text)) => text,
+                        Ok(None) => continue,
+                        Err(failure) => {
+                            request.refuse(&failure);
+                            continue;
+                        }
+                    };
+                    (text, Some((id, request)))
+                }
+            };
+            if size > 0 && size + text.len() > LARGEST {
+                kept.push_back(match request {
+                    Some((_, request)) => request,
+                    None => Queued::Raw(text),
+                });
+                break;
             }
+            if let Some((id, request)) = request {
+                self.sent(id, request);
+            }
+            size += text.len() + 1;
+            texts.push(text);
         }
         kept.append(&mut self.queue);
         self.queue = kept;
@@ -309,91 +343,67 @@ impl Unit {
         }
     }
 
-    fn fitting(&mut self, id: u64, text: Option<String>) -> Option<String> {
-        let text = text?;
-        if text.len() <= LARGEST {
-            return Some(text);
-        }
-        let failure = too_large("the request", text.len());
-        match self.waiting.remove(&id) {
-            Some(Waiting::Call { reply, .. } | Waiting::Ask(reply)) => {
-                drop(reply.send(Err(failure)));
-            }
-            _ => self.log(failure.to_string()),
-        }
-        None
-    }
-
-    fn unpack(&mut self, queued: Queued) -> Option<String> {
-        match queued {
-            Queued::Raw(text) => Some(text),
-            Queued::User(surface, act, seal) => {
-                let seq = self.number();
-                self.causes.remember(seq, Cause::by_a_press(seal));
-                let text = self.text(&Inbound::Act { seq, surface, act });
-                self.fitting(seq, text)
-            }
+    fn sent(&mut self, id: u64, request: Queued) {
+        let waiting = match request {
             Queued::Call(incoming) => {
-                let id = self.number();
-                let size = incoming.body.len();
-                let body = if size > BODY {
-                    Err(too_large("the request", size))
-                } else {
-                    json(incoming.body)
-                };
-                let body = match body {
-                    Ok(body) => body,
-                    Err(failure) => {
-                        let _ = incoming.reply.send(Err(failure));
-                        return None;
-                    }
-                };
-                let caller = incoming.cause.names();
                 self.causes.remember(id, incoming.cause);
-                self.waiting.insert(
-                    id,
-                    Waiting::Call {
-                        ticket: incoming.ticket,
-                        reply: incoming.reply,
-                        parts: incoming.parts,
-                    },
-                );
-                let text = self.text(&Inbound::Call {
-                    id,
-                    service: incoming.service,
-                    method: incoming.method,
-                    body,
-                    caller,
-                });
-                self.fitting(id, text)
+                Waiting::Call {
+                    ticket: incoming.ticket,
+                    reply: incoming.reply,
+                    parts: incoming.parts,
+                }
             }
             Queued::Ask(ask) => {
-                if ask.reply.is_closed() {
-                    return None;
-                }
-                let id = self.number();
-                self.waiting.insert(id, Waiting::Ask(ask.reply));
                 if matches!(ask.question, Question::Command { .. }) {
                     self.causes.remember(id, Cause::by_the_user());
                 }
-                let text = self.text(&match ask.question {
+                Waiting::Ask { ticket: ask.ticket, reply: ask.reply }
+            }
+            _ => unreachable!(),
+        };
+        self.waiting.insert(id, waiting);
+    }
+}
+
+impl Queued {
+    fn encode(&self, id: u64) -> Result<Option<String>, Failure> {
+        let message = match self {
+            Self::Call(incoming) => {
+                if incoming.reply.is_closed() {
+                    return Ok(None);
+                }
+                let size = incoming.body.len();
+                if size > BODY {
+                    return Err(too_large("the request", size));
+                }
+                Inbound::Call {
+                    id,
+                    service: incoming.service.clone(),
+                    method: incoming.method.clone(),
+                    body: serde_json::from_slice(&incoming.body)
+                        .map_err(|error| Failure::new(Failure::BAD_PARAMS, error.to_string()))?,
+                    caller: incoming.cause.names(),
+                }
+            }
+            Self::Ask(ask) => {
+                if ask.reply.is_closed() {
+                    return Ok(None);
+                }
+                match ask.question.clone() {
                     Question::Render { surface, frame } => Inbound::Render { id, surface, frame },
-                    Question::Rows {
-                        surface,
-                        list,
-                        from,
-                        to,
-                    } => Inbound::Rows {
-                        id,
-                        surface,
-                        list,
-                        from,
-                        to,
+                    Question::Rows { surface, list, from, to } => Inbound::Rows {
+                        id, surface, list, from, to,
                     },
                     Question::Command { command, input } => Inbound::Command { id, command, input },
-                });
-                self.fitting(id, text)
+                }
             }
+            _ => unreachable!(),
+        };
+        let text = serde_json::to_string(&message)
+            .map_err(|error| Failure::new(Failure::BAD_PARAMS, error.to_string()))?;
+        if text.len() > LARGEST {
+            return Err(too_large("the request", text.len()));
         }
+        Ok(Some(text))
     }
 }

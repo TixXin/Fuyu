@@ -5,17 +5,16 @@ use serde_json::value::RawValue;
 use tokio::time::{Duration, Instant};
 
 use super::{
-    Afresh, After, Ears, Msg, Phase, Queued, Status, Told, Unit, Waiting, not_ready, pace::Pace,
+    Afresh, After, Beginning, Ears, Msg, Phase, Queued, Status, Told, Unit, Waiting, not_ready,
 };
 use crate::{
     files,
-    ledger::Undo,
     lock,
     news::News,
     package::Package,
     paper,
     roster::Why,
-    runner::{Ending, Launch, Refusal, Running},
+    runner::{Ending, Launch, Refusal},
     shared::STATE,
     tapes,
 };
@@ -41,6 +40,8 @@ impl Unit {
         self.package = Some(package);
         self.state = self.stored_state();
         self.faults.clear();
+        self.releases = None;
+        self.retry = None;
         self.failed_launches = 0;
         self.phase = Phase::Idle;
         self.unopened = true;
@@ -138,7 +139,8 @@ impl Unit {
             run,
         });
         let runner = Arc::clone(&self.shared.runner);
-        tokio::spawn(async move {
+        let (cancel, cancelled) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
             let folder = launch.data.clone();
             let own = launch.tape.clone();
             let made = tokio::task::spawn_blocking(move || {
@@ -147,32 +149,33 @@ impl Unit {
             })
             .await;
             let result = match made {
-                Ok(Ok(())) => runner.launch(launch, ears).await,
+                Ok(Ok(())) => tokio::select! {
+                    biased;
+                    _ = cancelled => return Err(Refusal::Failed("launch cancelled".into())),
+                    result = runner.launch(launch, ears) => result,
+                },
                 Ok(Err(error)) => Err(Refusal::Failed(format!(
                     "its folder could not be made: {error}"
                 ))),
                 Err(error) => Err(Refusal::Failed(error.to_string())),
             };
-            if let Err(tokio::sync::mpsc::error::SendError(Msg::Launched {
-                result: Ok(copy),
-                ..
-            })) = tx.send(Msg::Launched { run, result })
-            {
-                copy.stop();
-            }
+            let _ = tx.send(Msg::Launched { run });
+            result
         });
+        self.beginning = Some(Beginning { cancel, task });
     }
 
-    pub(super) fn launched(&mut self, run: u64, result: Result<Arc<dyn Running>, Refusal>) {
+    pub(super) async fn launched(&mut self, run: u64) {
         if run != self.run || !matches!(self.phase, Phase::Launching) {
-            if let Ok(copy) = result {
-                copy.stop();
-            }
             return;
         }
+        let Some(beginning) = self.beginning.take() else { return };
+        let result = beginning.task.await
+            .unwrap_or_else(|error| Err(Refusal::Failed(error.to_string())));
         match result {
             Ok(copy) => {
                 self.copy = Some(copy);
+                self.held = Some(Vec::new());
                 self.phase = Phase::Starting {
                     by: Instant::now() + self.shared.limits.start,
                 };
@@ -199,7 +202,7 @@ impl Unit {
             }
             Err(Refusal::Later { why, room }) => {
                 let why = format!("an old copy has not gone away yet ({why:?})");
-                if self.give_up_trial(&why) {
+                if self.give_up_trial(&why).await {
                     return;
                 }
                 self.phase = Phase::Pausing { until: None };
@@ -211,7 +214,7 @@ impl Unit {
                 });
             }
             Err(Refusal::Failed(why)) => {
-                if self.give_up_trial(&why) {
+                if self.give_up_trial(&why).await {
                     return;
                 }
                 self.launch_later(why);
@@ -239,7 +242,7 @@ impl Unit {
         }
     }
 
-    pub(super) fn started(&mut self, result: Result<Box<RawValue>, Failure>) {
+    pub(super) async fn started(&mut self, result: Result<Box<RawValue>, Failure>) {
         if !matches!(self.phase, Phase::Starting { .. }) {
             return;
         }
@@ -263,12 +266,17 @@ impl Unit {
             }
         };
         if let Some(trouble) = trouble {
-            return self.fault(trouble);
+            return self.fault(trouble).await;
         }
         self.failed_launches = 0;
         self.phase = Phase::Running;
         self.busy_at = Instant::now();
         self.news = true;
+        if self.trial.is_none() {
+            for message in self.held.take().unwrap_or_default() {
+                self.obey(message);
+            }
+        }
         for surface in self.visible.clone() {
             self.say(&Inbound::Visible {
                 surface: surface.clone(),
@@ -321,7 +329,7 @@ impl Unit {
         self.tell_saved();
     }
 
-    fn clear_board(&self, run: u64, keep: &dyn Fn(&Surface) -> bool) {
+    pub(super) fn clear_board(&self, run: u64, keep: &dyn Fn(&Surface) -> bool) {
         for surface in self.shared.board.drop_older(&self.id, run, keep) {
             self.shared.tell(News::Placed {
                 plugin: Arc::clone(&self.id),
@@ -348,10 +356,11 @@ impl Unit {
         }
     }
 
-    fn give_up_trial(&mut self, why: &str) -> bool {
-        let trying = self.trial.is_some() || self.held.is_some();
+    async fn give_up_trial(&mut self, why: &str) -> bool {
+        let trying = self.trial.is_some()
+            || (self.held.is_some() && !matches!(self.phase, Phase::Starting { .. }));
         if trying {
-            self.end_run(false);
+            self.end_run(false).await;
             self.phase = Phase::Resting;
             if let Some(done) = self.trial.take() {
                 let _ = done.send(Err(why.to_owned()));
@@ -360,34 +369,34 @@ impl Unit {
         trying
     }
 
-    pub(super) fn fell(&mut self, ending: Ending) {
+    pub(super) async fn fell(&mut self, ending: Ending) {
         match ending {
-            Ending::Fault { fault, detail } => self.fault(format!("{fault:?}: {detail}")),
+            Ending::Fault { fault, detail } => self.fault(format!("{fault:?}: {detail}")).await,
             Ending::ProcessLost {
                 running: true,
                 alone: true,
-            } => self.fault("it brought its process down".into()),
+            } => self.fault("it brought its process down".into()).await,
             Ending::ProcessLost { running, .. } => {
-                if self.give_up_trial("its process went away") {
+                if self.give_up_trial("its process went away").await {
                     return;
                 }
                 self.crashed = true;
                 if matches!(self.phase, Phase::Launching | Phase::Starting { .. }) {
-                    self.end_run(true);
+                    self.end_run(true).await;
                     return self.launch_later("its process went away before it was up".into());
                 }
                 self.log("its process went away; starting it again");
-                self.again(None, running);
+                self.again(None, running).await;
             }
         }
     }
 
-    pub(super) fn fault(&mut self, detail: String) {
+    pub(super) async fn fault(&mut self, detail: String) {
         self.log(format!("stopped: {detail}"));
         if let Some(tape) = self.tape.take() {
             tapes::keep(&tape);
         }
-        if self.give_up_trial(&detail) {
+        if self.give_up_trial(&detail).await {
             return;
         }
         let limits = &self.shared.limits;
@@ -397,7 +406,7 @@ impl Unit {
         self.crashed = true;
         if self.faults.len() < most {
             let wait = (self.faults.len() > 1).then(|| Duration::from_secs(1));
-            return self.again(wait, true);
+            return self.again(wait, true).await;
         }
         let why = Why::Faults { detail };
         let saved = lock(&self.shared.book).roster.change(|roster| {
@@ -409,27 +418,27 @@ impl Unit {
                 format!("it is off, but that could not be written down: {error}"),
             );
         }
-        self.end_run(true);
+        self.end_run(true).await;
         let then = std::mem::replace(&mut self.phase, Phase::Off);
-        self.off(Some(why));
+        let result = self.off(Some(why)).await;
         self.shared.holder_changed();
         if let Phase::Stopping { then, .. } = then {
-            self.after_off(then);
+            self.after_off(then, result);
         }
     }
 
-    fn after_off(&mut self, then: After) {
+    fn after_off(&mut self, then: After, result: Result<(), String>) {
         match then {
             After::Idle | After::Afresh => {}
-            After::Off { done, .. } => drop(done.send(())),
+            After::Off { done, .. } => drop(done.send(result)),
             After::Rest { done } => drop(done.send(self.state.clone())),
         }
     }
 
-    fn again(&mut self, wait: Option<Duration>, by_itself: bool) {
-        self.end_run(by_itself);
+    async fn again(&mut self, wait: Option<Duration>, by_itself: bool) {
+        self.end_run(by_itself).await;
         if let Phase::Stopping { .. } = self.phase {
-            return self.stopped();
+            return self.stopped().await;
         }
         match wait {
             None => self.launch(),
@@ -442,86 +451,6 @@ impl Unit {
         }
     }
 
-    pub(super) fn end_run(&mut self, by_itself: bool) {
-        self.run += 1;
-        self.next = 0;
-        if let Some(copy) = self.copy.take() {
-            copy.stop();
-        }
-        for (_, call) in self.outgoing.drain() {
-            call.abort();
-        }
-        if let Some(turn) = self.turn.take()
-            && by_itself
-        {
-            self.shared.hub.crashed_on(&self.id, &turn.events);
-        }
-        let failed = lock(&self.shared.systems).run_ended(&self.id);
-        for trouble in failed {
-            self.shared.trouble(Some(&self.id), trouble);
-        }
-        self.shared.hub.park(&self.id);
-        self.watches.clear();
-        self.causes.clear();
-        self.held = None;
-        self.look_by = None;
-        if self.afresh == Afresh::Wanted {
-            self.afresh = Afresh::Unasked;
-        }
-        for (_, waiting) in self.waiting.drain() {
-            if let Waiting::Call { reply, .. } | Waiting::Ask(reply) = waiting {
-                let _ = reply.send(Err(Failure::new(
-                    Failure::PEER_GONE,
-                    format!("{} stopped before it answered", self.id),
-                )));
-            }
-        }
-        self.queue
-            .retain(|queued| !matches!(queued, Queued::Raw(_)));
-    }
-
-    pub(super) fn turn_off(&mut self, why: Option<Why>, done: Told<()>) {
-        if let Some((_, rest)) = self.rest.take() {
-            let _ = rest.send(self.state.clone());
-        }
-        match std::mem::replace(&mut self.phase, Phase::Off) {
-            Phase::Running if self.held.is_none() => self.stop(After::Off { why, done }),
-            Phase::Stopping { by, then } => {
-                self.after_off(then);
-                self.phase = Phase::Stopping {
-                    by,
-                    then: After::Off { why, done },
-                };
-            }
-            _ => {
-                self.end_run(false);
-                self.off(why);
-                let _ = done.send(());
-            }
-        }
-    }
-
-    fn off(&mut self, why: Option<Why>) {
-        self.phase = Phase::Off;
-        self.shared.hub.leave(&self.id);
-        self.memory = None;
-        self.memory_before = None;
-        self.pace = Pace::new(Instant::now());
-        self.slowed.store(false, Ordering::Relaxed);
-        self.visible.clear();
-        for queued in std::mem::take(&mut self.queue) {
-            queued.refuse(&not_ready(&self.id, "is off"));
-        }
-        self.clear_board(u64::MAX, &|_| false);
-        let failed = lock(&self.shared.systems).release(&self.id);
-        for trouble in failed {
-            self.shared.trouble(Some(&self.id), trouble);
-        }
-        let undo = Undo::after(why.as_ref());
-        self.shared.put_back_soon(&self.id, undo);
-        self.show(Status::Off { why });
-    }
-
     pub(super) fn stop(&mut self, then: After) {
         self.phase = Phase::Stopping {
             by: Instant::now() + self.shared.limits.stop,
@@ -532,17 +461,17 @@ impl Unit {
         self.say(&Inbound::Stop { id });
     }
 
-    pub(super) fn stopped_with(&mut self, result: Result<Box<RawValue>, Failure>) {
+    pub(super) async fn stopped_with(&mut self, result: Result<Box<RawValue>, Failure>) {
         match result {
             Ok(state) if state.get() != "null" => self.keep_state(state),
             Ok(_) => {}
             Err(failure) => self.log(format!("it could not hand over its state: {failure}")),
         }
-        self.end_run(false);
-        self.stopped();
+        self.end_run(false).await;
+        self.stopped().await;
     }
 
-    fn stopped(&mut self) {
+    async fn stopped(&mut self) {
         let Phase::Stopping { then, .. } = std::mem::replace(&mut self.phase, Phase::Idle) else {
             return;
         };
@@ -557,8 +486,8 @@ impl Unit {
             }
             After::Afresh => self.launch(),
             After::Off { why, done } => {
-                self.off(why);
-                let _ = done.send(());
+                let result = self.off(why).await;
+                let _ = done.send(result);
             }
             After::Rest { done } => {
                 self.phase = Phase::Resting;
@@ -593,7 +522,7 @@ impl Unit {
         self.rest = Some((patience.map(|patience| Instant::now() + patience), done));
     }
 
-    fn try_to_rest(&mut self) {
+    async fn try_to_rest(&mut self) {
         let Some((by, _)) = &self.rest else { return };
         let late = by.is_some_and(|by| by <= Instant::now());
         let still = matches!(
@@ -616,7 +545,7 @@ impl Unit {
             self.show(Status::Updating);
         }
         if still || cut {
-            self.end_run(false);
+            self.end_run(false).await;
             self.phase = Phase::Resting;
             let _ = done.send(self.state.clone());
         } else {
@@ -689,14 +618,14 @@ impl Unit {
         let _ = done.send(true);
     }
 
-    pub(super) fn go_back(
+    pub(super) async fn go_back(
         &mut self,
         package: Arc<Package>,
         state: Option<Box<RawValue>>,
         done: Told<()>,
     ) {
         self.trial = None;
-        self.end_run(false);
+        self.end_run(false).await;
         self.settings = package.settings(&self.stored_settings());
         self.package = Some(package);
         self.state = state;
@@ -711,27 +640,28 @@ impl Unit {
         let _ = done.send(());
     }
 
-    pub(super) fn quit(&mut self) {
-        self.end_run(false);
-    }
-
-    pub(super) fn tick(&mut self) {
+    pub(super) async fn tick(&mut self) {
         let now = Instant::now();
         self.refuse_late(now);
         self.speed_up(now);
-        self.try_to_rest();
+        self.try_to_rest().await;
+        if self.retry.as_ref().is_some_and(|(by, _)| *by <= now)
+            && let Some((_, why)) = self.retry.take()
+        {
+            let _ = self.release(why).await;
+        }
         if self.look_by.is_some_and(|by| by <= now) {
-            return self.fault("its pages were not drawn in time".into());
+            return self.fault("its pages were not drawn in time".into()).await;
         }
         match &self.phase {
             Phase::Pausing { until: Some(until) } if *until <= now => self.launch(),
             Phase::Starting { by } if *by <= now => {
-                self.fault("it did not finish starting in time".into())
+                self.fault("it did not finish starting in time".into()).await
             }
             Phase::Stopping { by, .. } if *by <= now => {
                 self.log("it did not stop in time");
-                self.end_run(false);
-                self.stopped();
+                self.end_run(false).await;
+                self.stopped().await;
             }
             Phase::Running
                 if self.open() && self.reword.is_some_and(|by| by <= now || self.calm()) =>
@@ -779,7 +709,7 @@ impl Unit {
 }
 
 impl Queued {
-    fn refuse(self, failure: &Failure) {
+    pub(super) fn refuse(self, failure: &Failure) {
         match self {
             Self::Call(incoming) => drop(incoming.reply.send(Err(failure.clone()))),
             Self::Ask(ask) => drop(ask.reply.send(Err(failure.clone()))),

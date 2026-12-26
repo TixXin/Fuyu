@@ -1,3 +1,4 @@
+mod cleanup;
 mod heard;
 mod pace;
 mod phase;
@@ -13,7 +14,7 @@ use fuyu_api::{Failure, Frame, Outbound, Parts, Surface, UserAct};
 use serde_json::{Value, value::RawValue};
 use tokio::{
     sync::{mpsc, oneshot},
-    task::AbortHandle,
+    task::JoinHandle,
     time::{Duration, Instant},
 };
 
@@ -26,6 +27,7 @@ use crate::{
     roster::Why,
     runner::{Ending, Hears, Refusal, Running},
     shared::{Shared, UnitHandle},
+    system::Steps,
     trail::{Did, Trail},
 };
 use pace::Pace;
@@ -53,6 +55,7 @@ pub(crate) struct Incoming {
     pub since: Instant,
 }
 
+#[derive(Clone)]
 pub(crate) enum Question {
     Render {
         surface: Surface,
@@ -71,6 +74,7 @@ pub(crate) enum Question {
 }
 
 pub(crate) struct Ask {
+    pub ticket: u64,
     pub question: Question,
     pub reply: oneshot::Sender<Result<Vec<u8>, Failure>>,
     pub since: Instant,
@@ -115,7 +119,6 @@ pub(crate) enum Msg {
     },
     Launched {
         run: u64,
-        result: Result<Arc<dyn Running>, Refusal>,
     },
     Answer {
         run: u64,
@@ -133,7 +136,7 @@ pub(crate) enum Msg {
     },
     Off {
         why: Option<Why>,
-        done: Told<()>,
+        done: Told<Result<(), String>>,
     },
     Rest {
         patience: Option<Duration>,
@@ -176,13 +179,16 @@ enum Waiting {
         reply: Told<Result<Vec<u8>, Failure>>,
         parts: Parts,
     },
-    Ask(Told<Result<Vec<u8>, Failure>>),
+    Ask {
+        ticket: u64,
+        reply: Told<Result<Vec<u8>, Failure>>,
+    },
 }
 
 enum After {
     Idle,
     Afresh,
-    Off { why: Option<Why>, done: Told<()> },
+    Off { why: Option<Why>, done: Told<Result<(), String>> },
     Rest { done: Told<State> },
 }
 
@@ -201,6 +207,11 @@ struct Turn {
     events: Vec<(Key, u64)>,
 }
 
+struct Beginning {
+    cancel: Told<()>,
+    task: JoinHandle<Result<Arc<dyn Running>, Refusal>>,
+}
+
 pub(crate) struct Unit {
     id: Arc<str>,
     shared: Arc<Shared>,
@@ -211,9 +222,12 @@ pub(crate) struct Unit {
     run: u64,
     next: u64,
     copy: Option<Arc<dyn Running>>,
+    beginning: Option<Beginning>,
+    releases: Option<Steps>,
+    retry: Option<(Instant, Option<Why>)>,
     queue: VecDeque<Queued>,
     waiting: HashMap<u64, Waiting>,
-    outgoing: HashMap<u64, AbortHandle>,
+    outgoing: HashMap<u64, JoinHandle<()>>,
     watches: HashMap<u64, Key>,
     causes: Causes,
     turn: Option<Turn>,
@@ -333,6 +347,9 @@ impl Unit {
             run: 0,
             next: 0,
             copy: None,
+            beginning: None,
+            releases: None,
+            retry: None,
             queue: VecDeque::new(),
             waiting: HashMap::new(),
             outgoing: HashMap::new(),
@@ -394,7 +411,7 @@ impl Unit {
         self.next
     }
 
-    fn hear(&mut self, msg: Msg) {
+    async fn hear(&mut self, msg: Msg) {
         match msg {
             Msg::Call(incoming) => self.called(incoming),
             Msg::CancelCall(ticket) => self.call_cancelled(ticket),
@@ -458,13 +475,13 @@ impl Unit {
                 }
             }
             Msg::Room { run } => self.room(run),
-            Msg::Launched { run, result } => self.launched(run, result),
-            Msg::Answer { run, bytes, last } if run == self.run => self.heard(&bytes, last),
+            Msg::Launched { run } => self.launched(run).await,
+            Msg::Answer { run, bytes, last } if run == self.run => self.heard(&bytes, last).await,
             Msg::Log(line) => self.log(line),
-            Msg::Ended { run, ending } if run == self.run => self.fell(ending),
+            Msg::Ended { run, ending } if run == self.run => self.fell(ending).await,
             Msg::Reply { .. } | Msg::ReplyPart { .. } | Msg::Answer { .. } | Msg::Ended { .. } => {}
             Msg::On { package, start } => self.turn_on(package, start),
-            Msg::Off { why, done } => self.turn_off(why, done),
+            Msg::Off { why, done } => self.turn_off(why, done).await,
             Msg::Rest { patience, done } => self.rest(patience, done),
             Msg::Close { done } => {
                 self.closing = true;
@@ -481,7 +498,7 @@ impl Unit {
                 package,
                 state,
                 done,
-            } => self.go_back(package, state, done),
+            } => self.go_back(package, state, done).await,
             Msg::Saved(saved) => {
                 self.unsaved.on_disk = !saved;
                 self.tell_saved();
@@ -503,6 +520,7 @@ impl Unit {
     fn next_deadline(&self) -> Option<Instant> {
         let limits = &self.shared.limits;
         let phase = match &self.phase {
+            Phase::Off => self.retry.as_ref().map(|(by, _)| *by),
             Phase::Pausing { until } => *until,
             Phase::Starting { by } | Phase::Stopping { by, .. } => Some(*by),
             Phase::Running if self.open() && self.calm() && self.visible.is_empty() => {
@@ -568,11 +586,11 @@ impl UnitSeed {
                 None => Some(rx.recv().await),
             };
             match msg {
-                Some(Some(Msg::Quit)) | Some(None) => return unit.quit(),
-                Some(Some(msg)) => unit.hear(msg),
+                Some(Some(Msg::Quit)) | Some(None) => return unit.end_run(false).await,
+                Some(Some(msg)) => unit.hear(msg).await,
                 None => {}
             }
-            unit.tick();
+            unit.tick().await;
             unit.pump();
         }
     }

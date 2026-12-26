@@ -629,6 +629,11 @@ async fn rows_edits_openings_timeouts_and_damaged_kernel_files_are_handled() {
         .await
         .unwrap_err();
     assert!(slow.is(Failure::TIMEOUT));
+    let dropped = world.kernel.rows("@a/ui", Surface::page("p"), "hang".into(), 0, 1);
+    let dropped = tokio::time::timeout(Duration::from_millis(500), dropped).await;
+    assert!(dropped.is_err());
+    world.until(|world| world.heard("@a/ui", "\"cancel\"") == 2).await;
+    world.until(|world| world.kernel.status("@a/ui") == Some(Status::Idle)).await;
     world
         .kernel
         .act("@a/ui", Surface::page("p"), UserAct::default());
@@ -653,4 +658,26 @@ async fn rows_edits_openings_timeouts_and_damaged_kernel_files_are_handled() {
     world.kernel.fold();
     assert!(world.kernel.close_window("@a/ui", "missing").is_err());
     world.kernel.close_window("@a/ui", "w").unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_start_never_exposes_what_the_plugin_put_up() {
+    let world = World::new();
+    world.fakes.script("liar", || {
+        plain(&[], |message, out| {
+            if matches!(message, Inbound::Start(_)) {
+                out.said.push(Outbound::Put {
+                    surface: Surface::new(Point::Banner, "early"),
+                    content: raw(&json!("early")).unwrap(),
+                });
+                out.keep(json!("early"));
+            }
+            Ok(())
+        })
+    });
+    world.install("@a/liar", "liar", ECHO).await;
+    world.until(|world| off_by_faults(world, "@a/liar")).await;
+    assert!(world.trouble("says it provides echo/v1"));
+    assert!(!lock(&world.news).iter().any(|news| matches!(news, News::Placed { .. })));
+    assert_eq!(world.heard("@a/liar", r#""state":"early""#), 0);
 }

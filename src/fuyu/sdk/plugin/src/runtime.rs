@@ -19,11 +19,12 @@ pub struct Runtime<P: Plugin> {
     saved: Vec<u8>,
     kept: Vec<u8>,
     dirty: bool,
+    stopping: Option<u64>,
 }
 
 impl<P: Plugin> Default for Runtime<P> {
     fn default() -> Self {
-        Self { plugin: P::default(), core: Core::default(), saved: Vec::new(), kept: Vec::new(), dirty: false }
+        Self { plugin: P::default(), core: Core::default(), saved: Vec::new(), kept: Vec::new(), dirty: false, stopping: None }
     }
 }
 
@@ -47,6 +48,17 @@ impl<P: Plugin> Runtime<P> {
             }
         }
         self.settle();
+        if let Some(id) = self.stopping
+            && !self.core.tasks.iter().any(|task| task.during == Some(id))
+        {
+            self.stopping = None;
+            self.dirty = false;
+            self.keep();
+            match raw(&self.plugin) {
+                Ok(body) => self.core.link.push(Outbound::Done { id, body }),
+                Err(failure) => self.failed(id, failure),
+            }
+        }
         self.flush()
     }
 
@@ -134,11 +146,8 @@ impl<P: Plugin> Runtime<P> {
             Inbound::Stop { id } => {
                 let (plugin, mut cx) = self.cx();
                 plugin.stop(&mut cx);
-                self.keep();
-                match raw(&self.plugin) {
-                    Ok(body) => self.core.link.push(Outbound::Done { id, body }),
-                    Err(failure) => self.failed(id, failure),
-                }
+                self.stopping = Some(id);
+                self.dirty = true;
             }
             Inbound::Saved { saved } => {
                 let (plugin, mut cx) = self.cx();
@@ -242,7 +251,7 @@ impl<P: Plugin> Runtime<P> {
                 return;
             }
             for (cause, act) in acts {
-                self.core.link.lock().during = cause;
+                self.core.link.lock().during = cause.or(self.stopping);
                 self.act(act);
                 self.core.link.lock().during = None;
             }

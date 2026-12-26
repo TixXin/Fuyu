@@ -111,6 +111,7 @@ pub struct Fakes {
     copies: Mutex<Vec<(Arc<str>, Weak<Copy>)>>,
     pub launches: AtomicUsize,
     pub refuse: Mutex<Vec<Refusal>>,
+    pub leaving: Mutex<Option<fuyu_api::BoxFuture<'static, ()>>>,
     pub heard: Mutex<Vec<(Arc<str>, String)>>,
 }
 
@@ -119,6 +120,7 @@ pub struct Copy {
     hears: Arc<dyn Hears>,
     stopped: AtomicBool,
     pub gone: Notify,
+    leaving: Mutex<Option<fuyu_api::BoxFuture<'static, ()>>>,
 }
 
 impl Running for Copy {
@@ -130,6 +132,10 @@ impl Running for Copy {
     fn stop(&self) {
         self.stopped.store(true, Ordering::SeqCst);
         self.gone.notify_one();
+    }
+
+    fn stopped(&self) -> fuyu_api::BoxFuture<'_, ()> {
+        lock(&self.leaving).take().unwrap_or_else(|| Box::pin(std::future::ready(())))
     }
 }
 
@@ -196,6 +202,7 @@ impl Runner for FakeRunner {
                 hears: Arc::clone(&hears),
                 stopped: AtomicBool::new(false),
                 gone: Notify::new(),
+                leaving: Mutex::new(lock(&fakes.leaving).take()),
             });
             lock(&fakes.copies).push((Arc::clone(&launch.plugin), Arc::downgrade(&copy)));
             let (mut act, me, plugin) = (make(), Arc::clone(&copy), launch.plugin);

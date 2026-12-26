@@ -27,7 +27,13 @@ struct Trace<P> {
 }
 
 pub struct Alive {
-    _tell: watch::Sender<()>,
+    tell: watch::Sender<()>,
+}
+
+impl Alive {
+    pub fn until_gone(&self) -> watch::Receiver<()> {
+        self.tell.subscribe()
+    }
 }
 
 pub struct Crowd<P> {
@@ -35,7 +41,7 @@ pub struct Crowd<P> {
     pub plugins: Vec<Arc<str>>,
 }
 
-async fn wait_over(mut gone: watch::Receiver<()>) {
+pub(crate) async fn wait_over(mut gone: watch::Receiver<()>) {
     while gone.changed().await.is_ok() {}
 }
 
@@ -62,7 +68,7 @@ impl<P> Leftovers<P> {
             leaving: None,
         };
         lock(&self.copies).insert(copy, trace);
-        Alive { _tell: tell }
+        Alive { tell }
     }
 
     pub fn leaving(&self, copy: u32) {

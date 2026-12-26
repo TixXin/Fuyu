@@ -171,32 +171,36 @@ impl<'de> Visitor<'de> for &mut Pieces {
     }
 }
 
-fn split(answer: &[u8]) -> Result<Vec<Vec<u8>>, Gone> {
-    let mut pieces = Pieces::default();
+fn append(pieces: &mut Pieces, answer: &[u8]) -> Result<(), Gone> {
     let mut input = serde_json::Deserializer::from_slice(answer);
     let read = input
-        .deserialize_seq(&mut pieces)
+        .deserialize_seq(&mut *pieces)
         .and_then(|()| input.end());
-    if let Some(why) = pieces.oversize {
+    if let Some(why) = pieces.oversize.take() {
         return Err(Gone::new(Why::Oversize, why));
     }
-    read.map_err(|error| Gone::new(Why::Code, format!("bad messages: {error}")))?;
+    read.map_err(|error| Gone::new(Why::Code, format!("bad messages: {error}")))
+}
+
+fn finish(mut pieces: Pieces) -> Vec<Vec<u8>> {
     if pieces.done.is_empty() {
         pieces.done.push(vec![b'[']);
     }
     for piece in &mut pieces.done {
         piece.push(b']');
     }
-    Ok(pieces.done)
+    pieces.done
 }
 
 fn cut(answer: Vec<u8>) -> Result<Vec<Vec<u8>>, Gone> {
     if answer.len() <= 2 * TURN_MESSAGES {
         return Ok(vec![answer]);
     }
-    match split(&answer) {
+    let mut pieces = Pieces::default();
+    match append(&mut pieces, &answer) {
         Err(gone) if gone.why == Why::Code && answer.len() <= LIMIT => Ok(vec![answer]),
-        cut => cut,
+        Err(gone) => Err(gone),
+        Ok(()) => Ok(finish(pieces)),
     }
 }
 
@@ -255,7 +259,7 @@ impl Machine {
         if let Ok(begin) = instance.get_typed_func::<(), ()>(&*store, "_initialize")
             && let Err(error) = begin.call(&mut *store, ())
         {
-            return Err(self.fell(&error));
+            return Err(self.fell(&error, 0));
         }
         let store = &mut self.store;
         self.calls = Some(Calls {
@@ -273,31 +277,50 @@ impl Machine {
     }
 
     pub fn turn(&mut self, messages: u32, input: &[u8]) -> Result<Vec<Vec<u8>>, Gone> {
-        self.run(messages, input).and_then(cut)
+        self.tape().turn(messages, input);
+        self.store.data_mut().wasi.new_turn();
+        let batch: Vec<&RawValue> = serde_json::from_slice(input)
+            .map_err(|error| Gone::new(Why::Code, format!("bad batch: {error}")))?;
+        if batch.len() <= 1 {
+            return self.run(input, 1).and_then(cut);
+        }
+        let mut pieces = Pieces::default();
+        let mut size = 0;
+        for (index, message) in batch.iter().enumerate() {
+            if self.store.data().wasi.stop.leaving() {
+                return Err(Gone::new(Why::Code, "stopped"));
+            }
+            let single = format!("[{}]", message.get());
+            let answer = self.run(single.as_bytes(), index + 1)?;
+            size += answer.len();
+            if size > TURN_LIMIT {
+                return Err(Gone::new(Why::Oversize, "the combined answer is too large"));
+            }
+            append(&mut pieces, &answer)?;
+        }
+        Ok(finish(pieces))
     }
 
     pub fn tape(&mut self) -> &mut Tape {
         &mut self.store.data_mut().wasi.tape
     }
 
-    fn run(&mut self, messages: u32, input: &[u8]) -> Result<Vec<u8>, Gone> {
+    fn run(&mut self, input: &[u8], number: usize) -> Result<Vec<u8>, Gone> {
         let calls = self.calls.clone();
         let calls = calls.ok_or_else(|| Gone::new(Why::Load, "the plugin was not begun"))?;
-        self.tape().turn(messages, input);
-        self.store.data_mut().wasi.new_turn();
         let length = u32::try_from(input.len())
             .map_err(|_| Gone::new(Why::Oversize, "the batch is too large"))?;
         self.store
-            .set_fuel(FUEL_EACH.saturating_mul(u64::from(messages.max(1))))
+            .set_fuel(FUEL_EACH)
             .map_err(|error| Gone::while_loading(&error))?;
         let at = calls.buffer.call(&mut self.store, length);
-        let at = at.map_err(|error| self.fell(&error))?;
+        let at = at.map_err(|error| self.fell(&error, number))?;
         calls
             .memory
             .write(&mut self.store, at as usize, input)
             .map_err(|_| Gone::new(Why::Code, "the plugin gave a buffer outside its memory"))?;
         let packed = calls.turn.call(&mut self.store, length);
-        let packed = packed.map_err(|error| self.fell(&error))?;
+        let packed = packed.map_err(|error| self.fell(&error, number))?;
         let (at, length) = ((packed >> 32) as usize, (packed & 0xffff_ffff) as usize);
         if length > TURN_LIMIT {
             let detail = format!("it gave {length} bytes in one turn, the limit is {TURN_LIMIT}");
@@ -311,12 +334,15 @@ impl Machine {
             .ok_or_else(|| Gone::new(Why::Code, "the plugin answered from outside its memory"))
     }
 
-    fn fell(&mut self, error: &Error) -> Gone {
+    fn fell(&mut self, error: &Error, number: usize) -> Gone {
         match self.store.data_mut().wasi.overslept() {
             Some(ms) => Gone::new(
                 Why::Endless,
                 format!("it asked to sleep for {ms} ms in one turn"),
             ),
+            None if number > 0 && matches!(error.as_trap_code(), Some(TrapCode::OutOfFuel)) => {
+                Gone::new(Why::Endless, format!("message {number}: {error}"))
+            }
             None => Gone::while_running(error),
         }
     }

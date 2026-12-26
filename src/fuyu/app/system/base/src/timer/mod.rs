@@ -4,6 +4,7 @@ mod mac;
 mod service;
 
 use std::{
+    collections::BTreeSet,
     path::PathBuf,
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     thread,
@@ -52,6 +53,7 @@ pub struct Setup {
 
 struct State {
     core: Core,
+    pending: BTreeSet<String>,
     unread: bool,
     problem: Option<Problem>,
     running: bool,
@@ -72,6 +74,10 @@ pub struct Timer {
 
 impl Timer {
     pub fn new(setup: Setup) -> Self {
+        Self::excluding(setup, BTreeSet::new())
+    }
+
+    pub fn excluding(setup: Setup, mut disabled: BTreeSet<String>) -> Self {
         let now = instant(setup.clock.as_ref());
         let mut problem = None;
         let mut unread = false;
@@ -92,8 +98,16 @@ impl Timer {
                 Saved::default()
             }
         };
+        let mut core = Core::load(saved, now);
+        if !unread {
+            disabled.retain(|owner| core.holds(owner));
+        }
+        for owner in &disabled {
+            core.release(owner);
+        }
         let state = State {
-            core: Core::load(saved, now),
+            core,
+            pending: disabled,
             unread,
             problem,
             running: false,
@@ -184,11 +198,24 @@ impl Timer {
     }
 
     pub fn release(&self, owner: &str) -> Result<()> {
-        let ringing = self.inner.change(|core, _| Ok(core.release(owner)))?;
+        let (ringing, saved) = {
+            let _delivery = self.inner.delivering.lock().unwrap_or_else(PoisonError::into_inner);
+            let now = instant(self.inner.setup.clock.as_ref());
+            let mut state = self.inner.lock();
+            let read = self.inner.reread(&mut state, now);
+            if read.is_ok() && !state.core.holds(owner) && !state.pending.contains(owner) {
+                return Ok(());
+            }
+            let ringing = state.core.release(owner);
+            state.pending.insert(owner.to_owned());
+            let saved = read.and_then(|()| self.inner.save(&mut state));
+            self.inner.rouse(&mut state);
+            (ringing, saved)
+        };
         for id in ringing {
             self.inner.setup.due.dismiss(owner, &id);
         }
-        Ok(())
+        saved
     }
 
     pub fn poke(&self) {
@@ -231,7 +258,7 @@ impl Inner {
         self.reread(&mut state, now)?;
         let before = state.core.clone();
         let answer = edit(&mut state.core, now)?;
-        if let Err(error) = self.write(&state.core) {
+        if let Err(error) = self.save(&mut state) {
             state.core = before;
             return Err(error);
         }
@@ -248,21 +275,26 @@ impl Inner {
             Some(Loaded::Unreadable(error)) => return Err(error),
             _ => {}
         }
+        for owner in &state.pending {
+            state.core.release(owner);
+        }
         state.unread = false;
         state.problem = None;
         Ok(())
     }
 
-    fn write(&self, core: &Core) -> Result<()> {
-        match &self.setup.file {
-            Some(file) => store::save(file, &core.save()),
-            None => Ok(()),
+    fn save(&self, state: &mut State) -> Result<()> {
+        if let Some(file) = &self.setup.file {
+            store::save(file, &state.core.save())?;
         }
+        state.pending.clear();
+        Ok(())
     }
 
     fn rouse(self: &Arc<Self>, state: &mut State) {
         state.poked = true;
-        if self.setup.threaded && !state.running && !state.core.is_idle() {
+        let needed = !state.core.is_idle() || !state.pending.is_empty();
+        if self.setup.threaded && !state.running && needed {
             let inner = Arc::clone(self);
             let started = thread::Builder::new()
                 .name("fuyu-timer".into())
@@ -278,13 +310,14 @@ impl Inner {
     }
 
     fn step(&self) -> Option<Duration> {
+        let delivery = self.delivering.lock().unwrap_or_else(PoisonError::into_inner);
         let now = instant(self.setup.clock.as_ref());
         let step = {
             let mut state = self.lock();
             let caught_up = self.reread(&mut state, now).is_ok();
             let step = state.core.step(now);
-            if step.save && caught_up {
-                let _ = self.write(&state.core);
+            if (step.save || !state.pending.is_empty()) && caught_up {
+                let _ = self.save(&mut state);
             }
             step
         };
@@ -313,6 +346,7 @@ impl Inner {
                     .emit(&ring.owner, SERVICE, event::DUE, body);
             }
         }
+        drop(delivery);
         self.deliver();
         step.wait_ms
             .map(|ms| Duration::from_millis(ms.unsigned_abs()))
@@ -353,7 +387,7 @@ impl Inner {
             }
         }
         if !state.unread {
-            let _ = self.write(&state.core);
+            let _ = self.save(&mut state);
         }
     }
 }
@@ -376,11 +410,12 @@ fn run(inner: &Arc<Inner>) {
     loop {
         let wait = inner.step().map_or(cap, |wait| wait.min(cap));
         let mut state = inner.lock();
-        if state.stopped || state.core.is_idle() {
+        if state.stopped || (state.core.is_idle() && state.pending.is_empty()) {
             state.running = false;
             break;
         }
         if !state.poked {
+            let wait = if state.pending.is_empty() { wait } else { wait.min(BLIND_CAP) };
             state = inner
                 .wake
                 .wait_timeout(state, wait)
