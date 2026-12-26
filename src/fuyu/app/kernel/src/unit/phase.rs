@@ -43,6 +43,7 @@ impl Unit {
         self.faults.clear();
         self.failed_launches = 0;
         self.phase = Phase::Idle;
+        self.unopened = true;
         self.show(Status::Idle);
         if start {
             self.launch();
@@ -542,6 +543,7 @@ impl Unit {
         };
         match then {
             After::Idle => {
+                self.unopened = false;
                 self.show(Status::Idle);
                 let rewords = self.reword.is_some() && self.shared.board.holds(&self.id);
                 if self.has_news() || self.wants_to_run() || rewords {
@@ -747,7 +749,7 @@ impl Unit {
                 if self.open()
                     && self.calm()
                     && self.visible.is_empty()
-                    && self.busy_at + self.shared.limits.idle <= now =>
+                    && self.rests_at() <= now =>
             {
                 self.stop(After::Idle);
             }

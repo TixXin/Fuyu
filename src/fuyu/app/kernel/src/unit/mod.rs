@@ -228,6 +228,7 @@ pub(crate) struct Unit {
     tape: Option<PathBuf>,
     failed_launches: usize,
     busy_at: Instant,
+    unopened: bool,
     pace: Pace,
     slowed: Arc<AtomicBool>,
     rest: Option<(Option<Instant>, Told<State>)>,
@@ -349,6 +350,7 @@ impl Unit {
             tape: None,
             failed_launches: 0,
             busy_at: Instant::now(),
+            unopened: true,
             pace: Pace::new(Instant::now()),
             slowed: Arc::clone(&seed.slowed),
             rest: None,
@@ -399,11 +401,13 @@ impl Unit {
             Msg::Ask(ask) => {
                 if matches!(ask.question, Question::Command { .. }) {
                     self.user_at = Some(Instant::now());
+                    self.unopened = false;
                 }
                 self.asked(ask);
             }
             Msg::Act { surface, act, seal } => {
                 self.user_at = Some(Instant::now());
+                self.unopened = false;
                 self.user(surface, act, seal);
             }
             Msg::Closed { surface, why } => {
@@ -419,6 +423,7 @@ impl Unit {
                 }
             }
             Msg::Visible { surface, visible } => {
+                self.unopened &= !visible;
                 let changed = if visible {
                     self.visible.insert(surface.clone())
                 } else {
@@ -501,7 +506,7 @@ impl Unit {
             Phase::Pausing { until } => *until,
             Phase::Starting { by } | Phase::Stopping { by, .. } => Some(*by),
             Phase::Running if self.open() && self.calm() && self.visible.is_empty() => {
-                Some(self.busy_at + limits.idle)
+                Some(self.rests_at())
             }
             _ => None,
         };

@@ -37,6 +37,16 @@ impl Unit {
             && self.queue.is_empty()
     }
 
+    pub(super) fn rests_at(&self) -> Instant {
+        let limits = &self.shared.limits;
+        let quiet = if self.unopened {
+            limits.unopened.min(limits.idle)
+        } else {
+            limits.idle
+        };
+        self.busy_at + quiet
+    }
+
     pub(super) fn has_news(&self) -> bool {
         self.shared
             .hub
