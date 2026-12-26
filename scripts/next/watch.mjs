@@ -1,0 +1,255 @@
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+
+const LIVE = "src/fuyu/app/shell/settings/live.json";
+const BUNDLE = "src/fuyu/app/packaging/bundled.json";
+const SKIP = new Set(["target", "tests", "node_modules", ".git", "examples", "benches"]);
+
+export function classify(file, plugins) {
+  const path = file.replaceAll("\\", "/");
+  const parts = path.split("/");
+  if (parts.some((part) => SKIP.has(part)) || /(^|\/)\.[^/]+$|(~|\.sw[px]|\.tmp|\.md)$/i.test(path)) return null;
+  if (path === LIVE) return "layout";
+  if (path.startsWith(LIVE + ".")) return null;
+  if (path === BUNDLE) return "all";
+  if (path.startsWith("src/fuyu/plugins/")) return plugins.has(parts[3]) ? "plugins" : null;
+  if (path.startsWith("src/fuyu/app/")) return "host";
+  if (/^(src\/fuyu\/(sdk\/|Cargo\.(toml|lock)$)|rust-toolchain\.toml$|\.cargo\/config\.toml$)/.test(path)) return "all";
+  return null;
+}
+
+function observe(root, onFile) {
+  const watching = [];
+  const listen = (folder, recursive) => {
+    const dir = join(root, folder);
+    if (!existsSync(dir)) return;
+    const watcher = watch(dir, { recursive }, (_, name) => {
+      if (!name) return;
+      const file = join(dir, name);
+      if (statSync(file, { throwIfNoEntry: false })?.isDirectory()) return;
+      onFile(relative(root, file).split(sep).join("/"));
+    });
+    watcher.on("error", (error) => console.error("[dev:next]", error.message));
+    watching.push(watcher);
+  };
+  for (const folder of ["", ".cargo", "src/fuyu", "src/fuyu/app"]) listen(folder, false);
+  for (const folder of ["src/fuyu/sdk", "src/fuyu/plugins"]) listen(folder, true);
+  for (const entry of readdirSync(join(root, "src/fuyu/app"), { withFileTypes: true })) {
+    if (entry.isDirectory() && !SKIP.has(entry.name)) listen("src/fuyu/app/" + entry.name, true);
+  }
+  return () => watching.forEach((watcher) => watcher.close());
+}
+
+export function combine(previous, next) {
+  return !previous || previous === next ? next : "all";
+}
+
+function write(dir, name, value) {
+  const temp = join(dir, name + ".tmp");
+  writeFileSync(temp, value);
+  renameSync(temp, join(dir, name));
+}
+
+function launch(program, dir, env) {
+  const child = spawn(program, [], { cwd: dir, env, stdio: "inherit" });
+  const done = new Promise((resolve) => {
+    child.once("error", (error) => {
+      console.error("[dev:next]", error.message);
+      resolve(1);
+    });
+    child.once("exit", (code) => resolve(code ?? 1));
+  });
+  return { child, done };
+}
+
+async function until(condition, timeout, label) {
+  const end = Date.now() + timeout;
+  while (!condition()) {
+    if (Date.now() >= end) throw new Error(label);
+    await wait(80);
+  }
+}
+
+export function requireIdle(dev) {
+  const lock = join(dev, "watch.pid");
+  if (!existsSync(lock)) return;
+  const pid = Number(readFileSync(lock, "utf8"));
+  if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error("Invalid watch.pid");
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    if (error.code !== "ESRCH") throw error;
+    rmSync(lock, { force: true });
+    return;
+  }
+  throw new Error("已有监听会话 / Already watching");
+}
+
+export async function watchDevelopment({ root, dev, program, env, buildEnv, args, plugins, selected, publish }) {
+  mkdirSync(dev, { recursive: true });
+  const lock = join(dev, "watch.pid");
+  requireIdle(dev);
+  writeFileSync(lock, String(process.pid), { flag: "wx" });
+  process.once("exit", () => rmSync(lock, { force: true }));
+  const dir = mkdtempSync(join(dev, "watch-"));
+  const stage = join(dir, "stage");
+  const ready = join(dir, "ready");
+  const errorFile = join(dir, "restart-error");
+  const result = join(dir, "result");
+  const at = (file) => join(root, file);
+  const names = () => new Set(plugins ? [...selected, ...JSON.parse(readFileSync(at(BUNDLE), "utf8")).plugins] : []);
+  let watched = new Set(selected);
+  let current, builder, pending, timer, previewTimer;
+  let busy = false;
+  let closing = false;
+  const preview = () => {
+    try {
+      write(dir, "layout.json", readFileSync(at(LIVE)));
+    } catch (error) {
+      console.error("[dev:next] 无法读取布局 / Cannot read layout:", error.message);
+    }
+  };
+  const stopWatching = observe(root, (file) => {
+    const change = classify(file, watched);
+    if (change === "layout") {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(preview, 80);
+    } else if (change) {
+      schedule(change);
+    }
+  });
+  function finish(code) {
+    if (closing) return;
+    closing = true;
+    stopWatching();
+    clearTimeout(timer);
+    clearTimeout(previewTimer);
+    builder?.child.kill();
+    current?.child.kill();
+    process.exitCode = code;
+    process.off("SIGINT", interrupt);
+    process.off("SIGTERM", interrupt);
+    Promise.allSettled([current?.done, builder?.done]).then(() => {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    });
+  }
+  function interrupt() {
+    finish(0);
+  }
+  process.on("SIGINT", interrupt);
+  process.on("SIGTERM", interrupt);
+
+  function open() {
+    rmSync(ready, { force: true });
+    const started = launch(program, dev, { ...env, FUYU_NEXT_WATCH: dir });
+    current = started;
+    started.done.then((code) => {
+      if (current !== started || closing) return;
+      if (!existsSync(ready)) console.error("[dev:next] 启动未接入监听，请检查是否已有开发版运行 / Watch session did not start");
+      finish(code);
+    });
+    console.log("[dev:next] 正在监听源码和设置布局，按 Ctrl+C 退出 / Watching sources and settings");
+  }
+
+  async function restart() {
+    await until(() => closing || existsSync(ready), 30000, "开发版还没有就绪 / App not ready");
+    if (closing) return;
+    const previous = current;
+    rmSync(errorFile, { force: true });
+    write(dir, "restart", "");
+    let exited = false;
+    previous.done.then(() => { exited = true; });
+    current = undefined;
+    try {
+      await until(() => closing || exited || existsSync(errorFile), 20000, "重启超时，保留原进程 / Restart timed out");
+      if (existsSync(errorFile)) throw new Error(readFileSync(errorFile, "utf8"));
+    } catch (error) {
+      rmSync(join(dir, "restart"), { force: true });
+      current = previous;
+      throw error;
+    } finally {
+      if (closing) previous.child.kill();
+    }
+  }
+
+  async function update(plan) {
+    if (!plan.bundled.length && !plan.develop.length) return;
+    rmSync(result, { force: true });
+    write(dir, "plugins.json", JSON.stringify(plan));
+    await until(() => closing || existsSync(result), 60000, "插件加载超时 / Plugin reload timed out");
+    if (closing) return;
+    const error = readFileSync(result, "utf8");
+    if (error) {
+      for (const group of ["develop", "bundled"]) {
+        for (const name of plan[group]) rmSync(join(dev, "stamps", group, name), { force: true });
+      }
+      throw new Error(error);
+    }
+    console.log("[dev:next] 插件已更新 / Reloaded", [...plan.bundled, ...plan.develop].join(", "));
+  }
+
+  async function rebuild(part) {
+    watched = names();
+    rmSync(stage, { recursive: true, force: true });
+    const command = [...args, "--stage", stage, "--part", part];
+    for (const name of selected) command.push("--plugin", name);
+    const child = spawn(process.execPath, command, { cwd: root, env: buildEnv, stdio: "inherit" });
+    const done = new Promise((resolve) => {
+      child.once("error", (error) => {
+        console.error("[dev:next]", error.message);
+        resolve(1);
+      });
+      child.once("exit", (code) => resolve(code));
+    });
+    builder = { child, done };
+    const status = await done;
+    builder = undefined;
+    if (closing) return;
+    if (pending) {
+      pending = combine(pending, part);
+      return;
+    }
+    if (status !== 0) throw new Error("编译失败，等待下次保存 / Build failed, waiting for changes");
+    const host = part !== "plugins";
+    const first = !current;
+    if (host && current) await restart();
+    if (closing) return;
+    const plan = publish(stage, first);
+    if (host) {
+      open();
+      await until(() => closing || existsSync(ready), 30000, "开发版未接入监听 / App not ready");
+      if (closing) return;
+      writeFileSync(join(dev, "watchable"), "1");
+    }
+    await update(plan);
+  }
+
+  function schedule(part) {
+    if (closing) return;
+    pending = combine(pending, part);
+    clearTimeout(timer);
+    timer = setTimeout(drain, 350);
+  }
+
+  async function drain() {
+    if (busy || !pending || closing) return;
+    busy = true;
+    const part = !current ? "all" : pending;
+    pending = undefined;
+    try {
+      await rebuild(part);
+    } catch (error) {
+      if (!closing) console.error("[dev:next]", error.message);
+      if (!current && !closing && existsSync(program) && existsSync(join(dev, "watchable"))) open();
+    } finally {
+      busy = false;
+      if (pending) schedule(pending);
+    }
+  }
+
+  preview();
+  pending = "all";
+  await drain();
+}

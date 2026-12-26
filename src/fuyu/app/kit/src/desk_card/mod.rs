@@ -1,0 +1,132 @@
+mod dock;
+mod wall;
+
+use std::rc::Rc;
+
+use gpui::{AnyElement, App, Bounds, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, Size, StatefulInteractiveElement, Styled, Window, div};
+
+use crate::{control::{Choose, Press, Tip}, popup::watch_bounds, theme::{Theme, scope, unit}};
+
+use dock::Dock;
+
+pub use wall::Wall;
+
+const ROUND: f32 = 20.0;
+
+type Picture = Box<dyn Fn(Size<Pixels>, &mut Window, &mut App) -> AnyElement>;
+
+struct Spot {
+    at: Bounds<Pixels>,
+    name: SharedString,
+    press: Press,
+}
+
+#[derive(IntoElement)]
+pub struct DeskCard {
+    id: ElementId,
+    name: SharedString,
+    tall: f32,
+    wall: Wall,
+    theme: Option<Rc<Theme>>,
+    picture: Option<Picture>,
+    spot: Option<Spot>,
+    options: Vec<(SharedString, SharedString)>,
+    picked: SharedString,
+    on_pick: Option<Choose<SharedString>>,
+}
+
+impl DeskCard {
+    pub const DOCK: f32 = dock::HIGH + 10.0;
+
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, tall: f32) -> Self {
+        Self { id: id.into(), name: name.into(), tall, wall: Wall::Drawn, theme: None, picture: None, spot: None, options: Vec::new(), picked: SharedString::default(), on_pick: None }
+    }
+
+    pub fn wall(mut self, wall: Wall) -> Self {
+        self.wall = wall;
+        self
+    }
+
+    pub fn picture(mut self, theme: Rc<Theme>, draw: impl Fn(Size<Pixels>, &mut Window, &mut App) -> AnyElement + 'static) -> Self {
+        self.theme = Some(theme);
+        self.picture = Some(Box::new(draw));
+        self
+    }
+
+    pub fn spot(mut self, at: Bounds<Pixels>, name: impl Into<SharedString>, press: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.spot = Some(Spot { at, name: name.into(), press: Rc::new(press) });
+        self
+    }
+
+    pub fn option(mut self, id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
+        self.options.push((id.into(), label.into()));
+        self
+    }
+
+    pub fn picked(mut self, id: impl Into<SharedString>) -> Self {
+        self.picked = id.into();
+        self
+    }
+
+    pub fn on_pick(mut self, pick: impl Fn(SharedString, &mut Window, &mut App) + 'static) -> Self {
+        self.on_pick = Some(Rc::new(pick));
+        self
+    }
+}
+
+impl RenderOnce for DeskCard {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self { id, name, tall, wall, theme, picture, spot, options, picked, on_pick } = self;
+        let around = Theme::of(cx);
+        let seen = window.use_keyed_state((id.clone(), "size"), cx, |_, _| None::<Size<Pixels>>);
+        let size = *seen.read(cx);
+        let watched = seen.downgrade();
+        let watch = watch_bounds(move |bounds, cx| {
+            let _ = watched.update(cx, |seen, cx| {
+                if *seen != Some(bounds.size) {
+                    *seen = Some(bounds.size);
+                    cx.notify();
+                }
+            });
+        });
+        let shown = size.zip(picture).map(|(size, draw)| {
+            let inside = draw(size, window, cx);
+            let theme = theme.unwrap_or_else(|| Rc::clone(&around));
+            div().absolute().inset_0().child(scope(theme, div().size_full().child(inside)).still())
+        });
+        let spot = spot.map(|Spot { at, name, press }| {
+            div()
+                .id("spot")
+                .role(Role::Button)
+                .aria_label(name.clone())
+                .absolute()
+                .left(at.left())
+                .top(at.top())
+                .w(at.size.width)
+                .h(at.size.height)
+                .cursor_pointer()
+                .on_click(move |_, window, cx| press(window, cx))
+                .tip(name, &around)
+        });
+        let dock = (!options.is_empty()).then(|| Dock { name: name.clone(), options, picked, on_pick });
+        div()
+            .id(id)
+            .role(Role::Group)
+            .aria_label(name)
+            .relative()
+            .flex_none()
+            .w_full()
+            .h(unit(tall))
+            .rounded(unit(ROUND))
+            .overflow_hidden()
+            .child(watch)
+            .child(wall::Hung { wall, round: ROUND })
+            .children(shown)
+            .child(div().absolute().inset_0().occlude())
+            .children(spot)
+            .children(dock)
+    }
+}
+
+#[cfg(test)]
+mod tests;

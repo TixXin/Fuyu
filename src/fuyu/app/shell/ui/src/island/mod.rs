@@ -19,6 +19,7 @@ mod more;
 mod notices;
 mod peek;
 mod paging;
+mod picture;
 mod reading;
 mod resize;
 mod said;
@@ -86,6 +87,7 @@ pub struct Island {
     host: Rc<dyn Host>,
     settings: IslandSettings,
     room: Room,
+    picture: Option<picture::Picture>,
     seat: Option<Seat>,
     window: Cell<Option<AnyWindowHandle>>,
     pub(crate) relay: Option<AnyWindowHandle>,
@@ -180,6 +182,7 @@ impl Island {
             host,
             settings: settings.cleaned(),
             room,
+            picture: None,
             seat: None,
             window: Cell::new(None),
             relay: None,
@@ -432,6 +435,10 @@ impl Island {
         }
     }
 
+    fn panel_scale(&self) -> f64 {
+        self.settings.expanded_scale * f64::from(self.picture_share())
+    }
+
     pub(crate) fn panel_size(&self) -> PanelSize {
         let shared_with = self.settings.same_size_everywhere.then(|| self.size_key());
         let sizes = PageSizes {
@@ -441,7 +448,7 @@ impl Island {
         };
         let declared = self.active_entry().and_then(|page| page.height);
         let wanted = sizes.of(self.active.as_deref().unwrap_or_default(), declared);
-        let scale = self.settings.expanded_scale;
+        let scale = self.panel_scale();
         PanelSize {
             width: (wanted.width * scale)
                 .min(max_expanded_width(1.0, self.room.width))
@@ -473,7 +480,7 @@ impl Island {
     ) -> Frame {
         let face = self.wanted_face();
         let radius = self.settings.corner_radius * if face == Face::Panel {
-            self.settings.expanded_scale
+            self.panel_scale()
         } else {
             self.settings.collapsed_scale
         };

@@ -8,6 +8,7 @@ mod taskbar;
 mod toast;
 mod toast_gone;
 mod tray;
+pub mod wallpaper;
 
 #[cfg(target_os = "macos")]
 mod mac;

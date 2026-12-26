@@ -25,8 +25,8 @@ use crate::{Act, Card, Word, spec::said, window::plugins::state};
 const OUTDENT: f32 = 13.5;
 const BETWEEN: f32 = 2.0;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum Shown {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(super) enum Shown {
     #[default]
     All,
     On,
@@ -50,10 +50,10 @@ impl Shown {
 }
 
 pub(super) struct Shelf {
-    search: Entity<Input>,
-    query: SharedString,
-    shown: Shown,
-    scroll: UniformListScrollHandle,
+    pub(super) search: Entity<Input>,
+    pub(super) query: SharedString,
+    pub(super) shown: Shown,
+    pub(super) scroll: UniformListScrollHandle,
     _heard: Subscription,
 }
 

@@ -9,6 +9,7 @@ mod panel;
 mod screens;
 mod signals;
 mod taskbar;
+mod wallpaper;
 mod window;
 
 pub use comfort::comfort;
@@ -19,4 +20,5 @@ pub use screens::{cursor, front_spot, left_button_down, screens, shift_down};
 pub use signals::Signals;
 pub use fullscreen::covered;
 pub use taskbar::{taskbar_at_top, taskbars};
+pub use wallpaper::{wallpaper_file, wallpaper_picture};
 pub use window::{in_dock, pop_up_menu, to_front};

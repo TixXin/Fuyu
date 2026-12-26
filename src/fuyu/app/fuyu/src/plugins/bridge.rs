@@ -316,6 +316,14 @@ impl Bridge {
         self.views.borrow().get(at).cloned()
     }
 
+    fn page_body(&self, at: Option<&At>, size: Size<Pixels>, cx: &App) -> AnyElement {
+        let failure = at.and_then(|at| self.failures.borrow().get(&at.plugin).cloned());
+        let inside = at.and_then(|at| self.element(at));
+        let missing = at.filter(|_| inside.is_none()).map(|at| self.missing_page(at));
+        let toasts = inside.as_ref().and_then(|view| view.read(cx).toasts());
+        div().relative().w(size.width).min_h(size.height).children(failure).children(missing).children(inside).children(toasts).into_any_element()
+    }
+
     pub(super) fn act(&self, at: &At, action: Action, seal: String) {
         if let Some(kernel) = self.kernel()
             && !action.is_empty()
@@ -356,11 +364,15 @@ impl Host for Bridge {
                 self.measured(at, (f32::from(size.width) as u32, f32::from(size.height) as u32), cx);
             }
         }
-        let failure = at.as_ref().and_then(|at| self.failures.borrow().get(&at.plugin).cloned());
-        let inside = at.as_ref().and_then(|at| self.element(at));
-        let missing = at.as_ref().filter(|_| inside.is_none()).map(|at| self.missing_page(at));
-        let toasts = inside.as_ref().and_then(|view| view.read(cx).toasts());
-        div().relative().w(size.width).min_h(size.height).children(failure).children(missing).children(inside).children(toasts).into_any_element()
+        self.page_body(at.as_ref(), size, cx)
+    }
+
+    fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
+        if page.key == home::HOME {
+            let board = self.board().map(|real| app_shell_ui::board::Board::picture_of(&real, size.map(f32::from), window, cx));
+            return div().w(size.width).h(size.height).children(board).into_any_element();
+        }
+        self.page_body(At::of(Point::IslandPage, &page.key).as_ref(), size, cx)
     }
 
     fn banner(&self, plugin: &str, id: &str, _: &mut Window, _: &mut App) -> AnyElement {

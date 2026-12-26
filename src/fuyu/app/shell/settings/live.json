@@ -1,0 +1,20 @@
+{
+  "style": {
+    "radius": 14,
+    "gap": 6,
+    "fontScale": null,
+    "accent": null,
+    "ink": null,
+    "sidebar": null,
+    "sheet": null
+  },
+  "menu": ["home", "general", "look", "behavior", "notices", "shortcuts", "core-plugins", "other-plugins"],
+  "more": [],
+  "labels": {
+    "more": ["更多", "More"],
+    "empty": ["暂无选项", "No options yet"]
+  },
+  "icons": {
+    "more": "ellipsis"
+  }
+}

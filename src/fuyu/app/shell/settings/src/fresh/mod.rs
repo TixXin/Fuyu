@@ -1,6 +1,9 @@
 mod changes;
 mod ground;
+mod home;
 mod known;
+mod layout;
+mod place;
 mod pages;
 mod panels;
 mod plugins;
@@ -8,12 +11,17 @@ mod size;
 #[cfg(test)]
 mod tests;
 
+pub use layout::SettingsLayout;
+pub use place::SettingsPlace;
+
 use std::{
     collections::HashMap,
+    rc::Rc,
     sync::Arc,
 };
 
 use app_kernel::Preferences;
+use app_shell_ui::Island;
 use app_kit::{
     Arrive, Ground, Size, Theme, Tone,
     context_menu::MenuButton,
@@ -32,7 +40,7 @@ use gpui::{
 };
 use serde::{Deserialize, Serialize};
 
-use self::{known::Known, panels::Panels, plugins::Shelf, size::{LEAST, Sizes, Stretch}};
+use self::{home::Stage, known::Known, panels::Panels, plugins::Shelf, size::{LEAST, Sizes, Stretch}};
 use crate::{CloseWindow, MinimizeWindow, Source, Word, ZoomWindow, window::writes::Writes};
 
 const GROUND: &str = "settings-ground";
@@ -58,6 +66,7 @@ impl Default for Side {
 pub struct OpenFresh {
     pub source: Arc<dyn Source>,
     pub kept: Preferences,
+    pub island: Option<Entity<Island>>,
 }
 
 pub struct FreshSettings {
@@ -68,10 +77,12 @@ pub struct FreshSettings {
     panels: Panels,
     at: SharedString,
     arrive: Arrive,
+    stage: Stage,
     shelf: Shelf,
     form: Entity<Form>,
     bare: bool,
     scroll: ScrollHandle,
+    pending_scroll: Option<(f32, f32)>,
     busy: HashMap<String, bool>,
     problem: Option<SharedString>,
     changes: u64,
@@ -90,7 +101,7 @@ pub struct FreshSettings {
 
 impl FreshSettings {
     fn new(opened: OpenFresh, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let OpenFresh { source, kept } = opened;
+        let OpenFresh { source, kept, island } = opened;
         let handle = cx.focus_handle();
         window.focus(&handle, cx);
         let ground = kept.get::<String>(GROUND).ok().flatten();
@@ -112,6 +123,7 @@ impl FreshSettings {
             cx.subscribe(&form, Self::note_typed),
             cx.observe_window_bounds(window, |this, window, cx| this.sized(window, cx)),
             cx.on_release(|this, cx| {
+                this.stage.let_go(cx);
                 let rest = this.rest();
                 cx.background_spawn(async move { rest() }).detach();
             }),
@@ -127,10 +139,12 @@ impl FreshSettings {
             panels: Panels::new(window, cx),
             at: pages::HOME.into(),
             arrive: Arrive::default(),
+            stage: Stage::new(island.as_ref(), cx),
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
             form,
             bare: true,
             scroll: ScrollHandle::new(),
+            pending_scroll: None,
             busy: HashMap::new(),
             problem: None,
             changes: 0,
@@ -171,6 +185,7 @@ impl FreshSettings {
                     this.loaded = true;
                     this.fill(window, cx);
                     this.panels.look_again(&this.known, cx);
+                    this.restore_scroll(cx);
                 })
             });
         })
@@ -183,6 +198,7 @@ impl FreshSettings {
         if self.at != to {
             let deeper = f32::from(u8::from(after != to)) - f32::from(u8::from(before != self.at));
             self.send_typed(window, cx);
+            self.pending_scroll = None;
             self.at = to;
             self.problem = None;
             self.arrive.start(deeper, cx);
@@ -231,10 +247,11 @@ impl FreshSettings {
         self.send(Box::new(write), cx);
     }
 
-    fn page(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+    fn page(&self, theme: &Rc<Theme>, window: &Window, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let cards = &self.known.facts.cards;
         match self.at.as_ref() {
+            pages::HOME => return self.home(theme, window, cx),
             pages::CORE => return self.plugin_list(true, lang, cx),
             pages::OTHER => return self.plugin_list(false, lang, cx),
             _ => {}
@@ -279,7 +296,7 @@ impl Render for FreshSettings {
         let capsules = [false, true].map(|on_right| self.panels.capsule(on_right, cx));
         let sidebar = self.panels.sidebar(window, cx);
         let this = cx.entity().downgrade();
-        let trail = pages::trail(&self.at, &self.known.facts.cards, theme.lang);
+        let trail = pages::trail(&self.at, &self.known.facts.cards, theme.lang, &self.panels.layout);
         let trail = trail.into_iter().fold(Crumbs::new("trail", Word::Whereabouts.shared(theme.lang)), |made, (id, label)| made.crumb(id, label));
         let trail = trail.on_pick(move |id, window, cx| {
             let _ = this.update(cx, |this, cx| this.enter(id, window, cx));
@@ -288,7 +305,7 @@ impl Render for FreshSettings {
             let words = Text::plain("problem", problem).size(Size::S).paint(Tone::Danger).lines(3);
             div().flex_none().px(unit(SideShell::INSET)).pt(unit(14.0)).child(words)
         });
-        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&theme, cx));
+        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&theme, window, cx));
         let (read, picked, lang) = (cx.entity().downgrade(), cx.entity().downgrade(), theme.lang);
         let menu = move |window: &mut Window, cx: &mut App| {
             let made = read.read_with(cx, |this, cx| this.size_menu(lang, window, cx));
@@ -303,6 +320,7 @@ impl Render for FreshSettings {
             });
         let ground = self.ground_button(lang, cx);
         let shell = SideShell::new(&self.sides, self.ground)
+            .appearance(self.panels.layout.style)
             .strip(Strip::new().right(sizes).right(ground))
             .tabs(Panels::wide(), capsules)
             .trail(trail)

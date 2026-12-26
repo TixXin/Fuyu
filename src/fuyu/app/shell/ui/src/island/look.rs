@@ -107,6 +107,7 @@ impl Island {
             turned: self.turned,
             scroll: &self.scroll,
             notch: self.lines.notch(),
+            share: self.picture_share(),
         };
         panel.draw(self.host.as_ref(), &theme, window, cx)
     }
@@ -224,14 +225,17 @@ impl Render for Island {
         self.draws.set(self.draws.get() + 1);
         self.popups.clear();
         self.window.set(Some(window.window_handle()));
-        self.watch_window_edge(window, cx);
+        if self.picture.is_none() {
+            self.watch_window_edge(window, cx);
+        }
         self.turn_to_card(window, cx);
         let theme = Self::theme(cx);
         let (frame, notice) = self.frame(window, cx);
         let (ground_opacity, opacity) = self.see_through(window, cx);
-        let stage = window.viewport_size();
-        self.put
-            .drawn_in(f32::from(stage.width), f32::from(stage.height));
+        if self.picture.is_none() {
+            let stage = window.viewport_size();
+            self.put.drawn_in(stage.width.into(), stage.height.into());
+        }
         let corner = self.put.spot_of((frame.shape.width, frame.shape.height));
         let shape = outline(frame.shape, corner, self.put.hugs_the_top());
         let shape = match self.lines.notch() {
@@ -249,7 +253,7 @@ impl Render for Island {
                 .opacity(opacity as f32)
                 .child(inside)
         };
-        let scaled = |scale: f64, child| crate::board::scaled::scaled(scale as f32, child).into_any_element();
+        let scaled = |scale: f64, child: AnyElement| app_kit::smaller(scale as f32, child).into_any_element();
         let collapsed = (frame.collapsed > 0.0).then(|| {
             if let Some(inside) = self.draw_flash(&theme, cx) {
                 let inside = scaled(self.settings.collapsed_scale, inside);
@@ -295,7 +299,7 @@ impl Render for Island {
                 }
                 Face::Panel => {
                     let width = self.panel_size().width as f32;
-                    let inside = scaled(self.settings.expanded_scale, self.panel(window, cx));
+                    let inside = scaled(self.panel_scale(), self.panel(window, cx));
                     Some(layer(width, frame.expanded, inside))
                 }
                 _ => None,
@@ -315,8 +319,9 @@ impl Render for Island {
             .overflow_hidden()
             .on_scroll(cx.listener(Self::scrolled))
             .children(expanded)
-            .children(
-                matches!(self.face, Face::Bar | Face::Strip | Face::Peek).then(|| {
+            .children({
+                let presses = matches!(self.face, Face::Bar | Face::Strip | Face::Peek);
+                (presses && self.picture.is_none()).then(|| {
                     let ring = theme.colors.focus;
                     let bar_only = self.face == Face::Peek;
                     let height = if bar_only {
@@ -344,8 +349,8 @@ impl Render for Island {
                         .on_mouse_down(MouseButton::Left, cx.listener(Self::hand_down))
                         .on_click(cx.listener(Self::island_clicked))
                         .on_aux_click(cx.listener(Self::island_aux_clicked))
-                }),
-            )
+                })
+            })
             .children(collapsed)
             .children(sweep)
             .children(lights)
@@ -370,6 +375,14 @@ impl Render for Island {
             .w(px(shape.width))
             .h(px(shape.height))
             .child(app_kit::stage(theme, island).track_popups(Some(self.popups.clone())));
+        if self.picture.is_some() {
+            return div()
+                .size_full()
+                .opacity(opacity)
+                .child(ground(shape, color))
+                .child(island)
+                .into_any_element();
+        }
         div()
             .size_full()
             .when(opacity < 1.0, |made| made.opacity(opacity))

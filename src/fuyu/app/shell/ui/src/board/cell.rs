@@ -12,7 +12,6 @@ use gpui::{
 
 use super::{
     Board, BoardDeed,
-    scaled::scaled,
     view::{Drawn, Scene},
     words::{Word, about, place, size as size_words},
 };
@@ -182,7 +181,7 @@ impl Board {
             let scale = self.grid().scale;
             let content = self.piece(&drawn.id).map(|piece| {
                 let host = std::rc::Rc::clone(&self.host);
-                scaled(scale as f32, host.widget(&piece, window, cx))
+                app_kit::smaller(scale as f32, host.widget(&piece, window, cx))
             });
             let (width, height) = (
                 drawn.width - 2.0 * PADDING_X * scale,

@@ -5,7 +5,6 @@ mod choices;
 mod hand;
 mod host;
 mod keys;
-pub(crate) mod scaled;
 mod view;
 pub mod welcome;
 mod words;
@@ -147,6 +146,37 @@ impl Board {
 
     pub fn layout(&self) -> &Layout {
         &self.layout
+    }
+
+    pub fn picture_of(real: &Entity<Self>, size: Size<f32>, window: &mut Window, cx: &mut App) -> Entity<Self> {
+        let picture = window.use_keyed_state(("board-picture", real.entity_id()), cx, |window, cx| {
+            cx.observe(real, |board: &mut Self, real, cx| {
+                board.copy_contents(real.read(cx));
+                board.settle(cx);
+            }).detach();
+            let host = Rc::clone(&real.read(cx).host);
+            let mut board = Self::new(host, Layout::default(), window, cx);
+            board.is_shown = false;
+            board.copy_contents(real.read(cx));
+            board
+        });
+        picture.update(cx, |board, cx| board.set_room(size, cx));
+        picture
+    }
+
+    fn copy_contents(&mut self, real: &Self) {
+        self.layout.clone_from(&real.layout);
+        self.kinds.clone_from(&real.kinds);
+        self.is_ready = real.is_ready;
+        self.page = real.page;
+        if let Some(here) = &real.arrival {
+            self.on_welcome(|_| {});
+            if let Some(copy) = &mut self.arrival {
+                copy.welcome.clone_from(&here.welcome);
+                copy.inventory = here.inventory;
+                copy.chosen = here.chosen;
+            }
+        }
     }
 
     pub fn is_editing(&self) -> bool {

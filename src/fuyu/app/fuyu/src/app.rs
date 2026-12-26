@@ -56,6 +56,8 @@ mod files;
 mod first;
 mod island;
 mod leaving;
+#[cfg(debug_assertions)]
+mod live;
 #[cfg(target_os = "macos")]
 mod mac;
 mod moments;
@@ -69,6 +71,8 @@ const SAYS_WHO: Duration = Duration::from_secs(8);
 const SETTLED: Duration = Duration::from_millis(400);
 
 pub enum Event {
+    #[cfg(debug_assertions)]
+    Live(Box<live::Change>),
     Moment(Moment),
     Tray(TrayTold),
     Update(Updated),
@@ -275,6 +279,8 @@ impl Front {
             return self.leave(cx);
         }
         match event {
+            #[cfg(debug_assertions)]
+            Event::Live(change) => cx.update(|cx| change.apply(&self.settings, cx)),
             Event::Moment(moment) => self.moment(moment, cx),
             Event::Migration(text) => {
                 let toast = Toast::new("migration", text).icon("info").stay(SAYS_WHO);
@@ -434,7 +440,7 @@ impl Front {
             }
             Event::Settings(plugin) => cx.update(|cx| self.settings.show(Target::Plugin(plugin), cx)),
             Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
-            Event::FreshSettings => cx.update(|cx| self.settings.show_fresh(cx)),
+            Event::FreshSettings => cx.update(|cx| self.settings.show_fresh(self.island().entity(cx).ok(), cx)),
             Event::CardKey(key) => {
                 let known = self.island().update(cx, |island, window, cx| island.press_card_key(&key, window, cx));
                 log::info!("{key} was pressed for the card: {known:?}");
@@ -732,6 +738,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     for notice in greeting(mood, lang, now).into_iter().chain(backed_up) {
         drop(front.island.update(cx, |island, window, cx| island.notify_user(notice, window, cx)));
     }
+    #[cfg(debug_assertions)]
+    live::listen(front.events.clone(), Arc::clone(&front.engine));
     front.wanted(asks, cx);
     if front.shown.get().is_shown() && !front.windows.attached() {
         front.sync_island(cx).await;

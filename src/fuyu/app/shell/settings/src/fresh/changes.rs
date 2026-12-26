@@ -80,7 +80,7 @@ impl FreshSettings {
         let lang = app_kit::Theme::of(cx).lang;
         let mut made = FormSpec::default();
         if let Some(plugin) = pages::plugin_of(&self.at) {
-            made.name = pages::title(&self.at, &self.known.facts.cards, lang);
+            made.name = pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout);
             let sections = old::by_plugin(&self.known.now(lang)).into_iter().filter(|(id, _)| id == plugin);
             made.sections = sections.map(|(_, section)| section).collect();
             for section in &mut made.sections {
