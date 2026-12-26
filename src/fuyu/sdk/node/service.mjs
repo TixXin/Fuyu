@@ -1,0 +1,206 @@
+import { decode, encode, error, failure } from './codec.mjs'
+import { BlobV1 } from './generated/services.mjs'
+
+const cancelled = () => error('cancelled', 'Cancelled')
+const route = ({ service, signal, kind }) => ({ service, signal, kind })
+const cause = during => during === undefined ? {} : { during }
+
+export class Services {
+  #next = 0n
+  #pending = new Map()
+  #watching = new Map()
+  #providers = new Map()
+  #serving = new Map()
+  #closed = false
+
+  constructor(send, context, post, diagnostic, clock) {
+    Object.assign(this, { send, context, post, diagnostic, clock })
+  }
+
+  names() { return [...this.#providers.keys()] }
+
+  provide(contract, impl) {
+    if (this.#providers.has(contract.name)) throw TypeError('Already provided: ' + contract.name)
+    this.#providers.set(contract.name, { contract, impl })
+  }
+
+  serve({ id, service, method, body, caller }) {
+    const provider = this.#providers.get(service)
+    if (!provider) throw error('not-ready', service)
+    const { contract, impl } = provider
+    if (!Object.hasOwn(contract.methods, method) || typeof impl[method] !== 'function') throw error('no-method', method)
+    const spec = contract.methods[method]
+    let input
+    try { input = decode(spec.input, body) }
+    catch (e) { throw error('bad-params', e.message) }
+    const controller = new AbortController()
+    this.#serving.set(id, controller)
+    const active = () => this.#serving.get(id) === controller
+    const reject = e => {
+      if (!active()) return
+      this.#serving.delete(id)
+      this.send({ failed: { id, failure: failure(e) } })
+    }
+    const done = value => {
+      if (!active()) return
+      try {
+        const answer = spec.stream ? null : encode(spec.output, value)
+        this.send({ done: { id, body: answer } })
+        this.#serving.delete(id)
+      } catch (e) { reject(e) }
+    }
+    const part = value => {
+      if (!active()) return
+      if (!spec.stream) throw TypeError('Not a streaming method')
+      try { this.send({ part: { id, body: encode(spec.output, value) } }) }
+      catch (e) { reject(e); controller.abort() }
+    }
+    try {
+      const result = impl[method](input, { ...this.context(id), caller, signal: controller.signal, part })
+      if (typeof result?.then === 'function') Promise.resolve(result).then(done, reject)
+      else done(result)
+    } catch (e) { reject(e) }
+  }
+
+  cancel(id) {
+    const controller = this.#serving.get(id)
+    this.#serving.delete(id)
+    controller?.abort()
+  }
+
+  client(contract, during) {
+    const methods = Object.fromEntries(Object.entries(contract.methods).map(([method, spec]) =>
+      [method, (input, options) => this.call(contract.name, method, spec, input, options, during)]
+    ))
+    return { ...methods, methods }
+  }
+
+  call(service, method, spec, input, { signal, onPart } = {}, during) {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted || this.#closed) throw cancelled()
+      if (spec.stream && typeof onPart !== 'function') throw error('bad-params', 'Expected onPart for a stream')
+      const id = ++this.#next
+      let body
+      try { body = encode(spec.input, input) }
+      catch (e) { throw error('bad-params', e.message) }
+      const abort = (reason = cancelled()) => {
+        if (!this.#pending.has(id)) return
+        finish()
+        reject(reason)
+        this.send({ cancel: { id } })
+      }
+      const onAbort = () => abort()
+      const finish = () => {
+        this.#pending.delete(id)
+        signal?.removeEventListener('abort', onAbort)
+      }
+      this.#pending.set(id, { spec, onPart, finish, resolve, reject, abort })
+      signal?.addEventListener('abort', onAbort, { once: true })
+      try {
+        this.send({ call: { id, service, method, body, budget_ms: spec.budget_ms, ...cause(during) } })
+      } catch (e) { finish(); reject(e) }
+    })
+  }
+
+  answer(tag, { id, failure: problem, body }) {
+    const watch = this.#watching.get(id)
+    if (watch && tag === 'failed') {
+      this.#watching.delete(id)
+      this.watchError(watch, problem)
+      return
+    }
+    const job = this.#pending.get(id)
+    if (!job) return
+    const { spec } = job
+    if (tag === 'part') {
+      try {
+        if (!spec.stream) throw TypeError('Unexpected part')
+        const part = decode(spec.output, body)
+        job.onPart?.(part)
+      } catch (e) { job.abort(error('bad-result', e.message)) }
+      return
+    }
+    job.finish()
+    if (tag === 'failed') job.reject(error(problem.code, problem.message))
+    else {
+      try {
+        const result = decode(spec.stream ? '()' : spec.output, body)
+        this.clock(spec.output, result)
+        job.resolve(result)
+      } catch (e) { job.reject(error('bad-result', e.message)) }
+    }
+  }
+
+  watch(spec, param, then, failed) {
+    if (this.#closed) throw cancelled()
+    const id = ++this.#next
+    const body = encode(spec.input, param)
+    this.send({ watch: { id, ...route(spec), body } })
+    this.#watching.set(id, { spec, then, failed })
+    return () => {
+      if (this.#watching.delete(id)) this.send({ unwatch: { id } })
+    }
+  }
+
+  watchError(watch, problem) {
+    if (!watch.failed) return this.diagnostic(problem)
+    const act = watch.failed(problem)
+    if (act !== undefined) this.post(act)
+  }
+
+  signal({ watch: id, seq, body }) {
+    const watch = this.#watching.get(id)
+    if (!watch) return
+    let value
+    try { value = decode(watch.spec.output, body) }
+    catch (e) { this.watchError(watch, failure(e)); return }
+    this.clock(watch.spec.output, value)
+    const act = watch.then(value, { watch: id, seq })
+    if (act !== undefined) this.post(act, seq)
+  }
+
+  publish(spec, value, during) {
+    if (spec.input !== '()') throw error('unsupported', 'Publishing filtered signals is not supported')
+    this.send({ publish: { ...route(spec), body: encode(spec.output, value), ...cause(during) } })
+  }
+
+  dispose() {
+    this.#closed = true
+    for (const id of this.#serving.keys()) this.cancel(id)
+    for (const job of this.#pending.values()) {
+      job.finish()
+      job.reject(cancelled())
+    }
+    this.#watching.clear()
+    this.#providers.clear()
+  }
+}
+
+export function blobs(cx) {
+  const blob = cx.service(BlobV1).methods
+  return {
+    release: id => blob.release({ id }),
+    async read(source, { release = false, limit = 64n << 20n, signal } = {}) {
+      if (source instanceof Uint8Array) return source
+      if (source.bytes instanceof Uint8Array) return source.bytes
+      if (source.inline instanceof Uint8Array) return source.inline
+      const id = source.blob
+      try {
+        const total = await blob.size({ id }, { signal })
+        if (total > limit) throw error('too-large', 'Blob exceeds read limit')
+        const data = new Uint8Array(Number(total))
+        let offset = 0n
+        while (offset < total) {
+          const length = total - offset < 524288n ? total - offset : 524288n
+          const part = await blob.read({ id, offset, length }, { signal })
+          if (!part.length || part.length > Number(length)) throw error('bad-result', 'Invalid blob piece')
+          data.set(part, Number(offset))
+          offset += BigInt(part.length)
+        }
+        return data
+      } finally {
+        if (release) await blob.release({ id })
+      }
+    }
+  }
+}

@@ -2,6 +2,7 @@ mod dev;
 mod failed;
 mod manifest;
 mod new;
+pub mod node;
 mod package;
 
 pub use dev::{dev, stamp};

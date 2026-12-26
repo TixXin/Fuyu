@@ -4,7 +4,8 @@ use std::process::ExitCode;
 use fuyu_command::{Failed, Options, Sdk, build, dev, scaffold};
 
 const USAGE: &str = "用法 / usage:
-  fuyu plugin new <文件夹 dir> [--author <名字 name>] [--sdk <开发包目录 sdk dir>]
+  fuyu plugin new <文件夹 dir> [--runtime rust|node] [--author <名字 name>] [--sdk <开发包目录 sdk dir>]
+  fuyu plugin check [<文件夹 dir>]
   fuyu plugin build [<文件夹 dir>] [--target-dir <dir>] [--out <dir>]
   fuyu plugin dev [<文件夹 dir>] [--app <主程序 app exe>] [--target-dir <dir>] [--out <dir>]";
 
@@ -28,6 +29,12 @@ fn command(mut args: Vec<String>) -> Result<(), Failed> {
         return Err(usage());
     }
     let command = args.remove(0);
+    let runtime = flag(&mut args, "--runtime")?;
+    if let Some(value) = &runtime
+        && (command != "new" || !matches!(value.as_str(), "node" | "rust"))
+    {
+        return Err(usage());
+    }
     let author = flag(&mut args, "--author")?;
     let sdk = flag(&mut args, "--sdk")?;
     let target_dir = flag(&mut args, "--target-dir")?.map(PathBuf::from);
@@ -41,6 +48,11 @@ fn command(mut args: Vec<String>) -> Result<(), Failed> {
     match command.as_str() {
         "new" => {
             let dir = dir.ok_or_else(usage)?;
+            if runtime.as_deref() == Some("node") {
+                fuyu_command::node::scaffold(&dir, author.as_deref().unwrap_or("me"), sdk.as_deref())?;
+                println!("建好了 / created: {}", dir.display());
+                return Ok(());
+            }
             let inside = dir.parent().and_then(|plugins| {
                 let named = plugins.file_name().is_some_and(|name| name == "plugins");
                 let root = plugins.parent().unwrap_or(plugins);
@@ -55,6 +67,11 @@ fn command(mut args: Vec<String>) -> Result<(), Failed> {
             let default_author = if matches!(sdk, Sdk::Workspace) { "fuyu" } else { "me" };
             scaffold(&dir, author.as_deref().unwrap_or(default_author), &sdk)?;
             println!("建好了 / created: {}", dir.display());
+            Ok(())
+        }
+        "check" if fuyu_command::node::selected(&options.dir) => {
+            fuyu_command::node::check(&options.dir)?;
+            println!("检查通过 / checked: {}", options.dir.display());
             Ok(())
         }
         "build" => {

@@ -7,10 +7,16 @@ use crate::package::{attempt, id_of};
 use crate::{Failed, Options};
 
 const LOOK_EVERY: Duration = Duration::from_millis(500);
-const WATCHED: [&str; 6] = ["Cargo.toml", "src", "text", "assets", "dist", "package.json"];
+const WATCHED: [&str; 11] = [
+    "Cargo.toml", "src", "text", "assets", "dist", "package.json",
+    "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "tsconfig.json",
+];
 
 pub fn stamp(dir: &Path) -> (u64, Option<SystemTime>) {
-    WATCHED.iter().fold((0, None), |seen, name| visit(&dir.join(name), seen))
+    let node = crate::node::selected(dir);
+    let seen = WATCHED.into_iter().filter(|name| !node || *name != "dist")
+        .fold((0, None), |seen, name| visit(&dir.join(name), seen));
+    crate::node::extra_source(dir).map_or(seen, |path| visit(&path, seen))
 }
 
 fn visit(path: &Path, (count, newest): (u64, Option<SystemTime>)) -> (u64, Option<SystemTime>) {

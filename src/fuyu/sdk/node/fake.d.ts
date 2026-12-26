@@ -1,0 +1,68 @@
+import type {
+  Answer, Banner, Closed, Failure, Frame, Hover, Inbound, Json, Line, Method, Node, Outbound,
+  Plugin, Request, Row, RuntimeOptions, Service, Signal, SignalValue, Stored, Surface, Trail, UserAct, WatchParam
+} from './index.js'
+
+type Item<K extends string> = Extract<Outbound, Record<K, unknown>> extends Record<K, infer V> ? V : never
+type Returns<M extends Method> = M['stream'] extends true ? void : Answer<M> extends null ? void | null : Answer<M>
+type Handler<M extends Method> = (input: Request<M>, cx: {
+  now(): bigint
+  signal: AbortSignal
+  caller: string[]
+  part: M['stream'] extends true ? (body: Answer<M>) => void : never
+}) => Returns<M> | Promise<Returns<M>>
+type Options = Pick<RuntimeOptions, 'texts'>
+
+export declare class Fake<S, A> {
+  constructor(plugin: Plugin<S, A>, options?: Options)
+  readonly messages: Outbound[]
+  readonly problems: Failure[]
+  memory: Stored
+  manifest(packageJson: { fuyu?: unknown; points?: unknown[]; provides?: string[]; settings?: unknown[] }): this
+  locale(value: string): this
+  system(value: string): this
+  setting(key: string, value: Json): this
+  state(value: S): this
+  at(ms: bigint): this
+  utcOffset(minutes: number): this
+  serve<C extends Service>(contract: C, impl: { [K in keyof C['methods']]?: Handler<C['methods'][K]> }): this
+  start(): this
+  send(message: Inbound): Outbound[]
+  settle(): Promise<void>
+  now(): bigint
+  pass(ms: bigint): void
+  plugin(): Readonly<S>
+  saved(): S | undefined
+  serves(): string[]
+  calls(): Item<'call'>[]
+  watches(): Item<'watch'>[]
+  wantsAfresh(): boolean
+  takeChanged(): Item<'changed'>[]
+  takeEdits(): Item<'edit'>[]
+  trail(id: string): Trail | undefined
+  banner(id: string): Banner | undefined
+  line(id: string): Line | undefined
+  hover(id: string): Hover | undefined
+  reply(id: bigint, body: unknown): void
+  part(id: bigint, body: unknown): void
+  fail(id: bigint, code: string, message: string): void
+  emit<T extends Signal>(spec: T, value: SignalValue<T>, ...args: [WatchParam<T>] extends [null] ? [param?: null] : [param: WatchParam<T>]): number
+  render(surface?: Surface, frame?: Frame): Node
+  rows(surface: Surface, list: string, from: number, to: number): Row[]
+  show(surface?: Surface): void
+  hide(surface?: Surface): void
+  act(surface: Surface, act: UserAct): void
+  command(command: string, input?: Json): void
+  changeSettings(values: Record<string, Json>): void
+  closeBanner(id: string, why: Closed): void
+  click(surface: Surface, label: string): void
+  tap(surface: Surface, id: string): void
+  toggle(surface: Surface, label: string, value: boolean): void
+  slide(surface: Surface, name: string, value: number): void
+  fill(surface: Surface, row: string, value: Json): void
+  submit(surface: Surface, key: string, value: string): void
+  typeInto(surface: Surface, key: string, value: string): void
+  texts(surface?: Surface): string[]
+  stop(): S
+}
+export declare function fake<S, A>(plugin: Plugin<S, A>, options?: Options): Fake<S, A>

@@ -1,0 +1,201 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  AccessibilityV1, AgentsV1, AppsV1, BlobV1, ClipboardV1, DbV1, HistoryV1, NetV1, SelectionV1, TimerV1,
+  action, base64, bytes, definePlugin, page, stringifyWire, view
+} from '@fuyu/plugin'
+import { Fake } from '@fuyu/plugin/fake'
+
+const start = { start: { id: 5n, protocol: 1, locale: 'en', settings: {}, data_dir: '', utc_offset_min: 480 } }
+function plugin(extra) {
+  return definePlugin({
+    initial: () => ({ last: '' }),
+    view: state => view.text(state.last),
+    act(state, act) { state.last = act },
+    ...extra
+  })
+}
+
+test('streaming request uses serde tags and the action sequence, and cancels on abort', async () => {
+  const controller = new AbortController()
+  const parts = []
+  const host = new Fake(plugin({
+    act(state, act, cx) {
+      if (act !== 'load') { state.last = act; return }
+      const call = cx.service(NetV1).methods.request({
+        totalTimeoutMs: 50, proxy: { type: 'direct' }, body: [{ type: 'blob', id: 123n }]
+      }, { signal: controller.signal, onPart: part => parts.push(part) })
+      cx.run(call, () => 'done', e => e.code)
+    }
+  })).start()
+  host.send({ act: { seq: 9n, surface: page(), act: { action: action('load') } } })
+  assert.deepEqual(host.calls(), [{
+    id: 1n, service: 'net/v1', method: 'request', budget_ms: 3600000, during: 9n,
+    body: { totalTimeoutMs: 50, proxy: { type: 'direct' }, body: [{ type: 'blob', id: 123n }] }
+  }])
+  host.part(1n, { type: 'head', status: 200, url: 'about:blank', headers: [], notModified: false, validators: {} })
+  host.part(1n, { type: 'bytes', data: 'AAE=' })
+  controller.abort()
+  assert.ok(host.messages.some(m => m.cancel?.id === 1n))
+  host.reply(1n, null)
+  await host.settle()
+  assert.equal(parts[0].notModified, false)
+  assert.deepEqual(parts[1].data, new Uint8Array([0, 1]))
+  assert.equal(host.saved().last, 'cancelled')
+})
+
+test('SQLite values keep signed integers, integral reals, nulls and bytes through both directions', () => {
+  const row = [1n, 1, -9223372036854775808n, 9007199254740993n, null, 'abc', new Uint8Array([255])]
+  const received = []
+  const runtime = plugin({
+    start(_, cx) {
+      cx.provide(DbV1, {
+        query(query, request) {
+          received.push(query)
+          request.part({ columns: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], rows: [row] })
+        }
+      })
+    }
+  }).createRuntime()
+  runtime.turn([start])
+  const request = '[{"call":{"id":8,"caller":[],"service":"db/v1","method":"query","body":' +
+    '{"db":18446744073709551615,"pageRows":1,"sql":"select ?","params":[1,1.0,-9223372036854775808,9007199254740993,null,"abc",{"base64":"/w=="}]}}}]'
+  const reply = runtime.turnJson(request)
+  assert.deepEqual(received, [{ db: 18446744073709551615n, pageRows: 1, sql: 'select ?', params: row }])
+  assert.equal(reply, '[{"part":{"id":8,"body":{"columns":["a","b","c","d","e","f","g"],' +
+    '"rows":[[1,1.0,-9223372036854775808,9007199254740993,null,"abc",{"base64":"/w=="}]]}}},{"done":{"id":8,"body":null}}]')
+})
+
+test('a provider can call back without delaying the end of the current turn', async () => {
+  const pushes = []
+  const app = plugin({
+    start(_, cx) {
+      cx.provide(SelectionV1, {
+        async get(_, request) {
+          const result = await request.service(TimerV1).now()
+          return { got: 'text', text: String(result.unixMs) }
+        }
+      })
+    }
+  }).createRuntime({ push: messages => pushes.push(stringifyWire(messages)) })
+  assert.deepEqual(app.turn([start]), [{ done: { id: 5n, body: { serves: ['selection/v1'] } } }])
+  const call = { call: { id: 8n, service: 'selection/v1', method: 'get', caller: ['@me/app'], body: null } }
+  assert.deepEqual(app.turn([call]), [{ call: {
+    id: 1n, service: 'timer/v1', method: 'now', body: null, budget_ms: 30000, during: 8n
+  } }])
+  assert.equal(app.turnJson('[{"done":{"id":1,"body":{"unixMs":9007199254740993,"utcOffsetMinutes":0}}}]'), '[]')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(pushes, ['[{"done":{"id":8,"body":{"got":"text","text":"9007199254740993"}}}]'])
+  assert.equal(app.turn([{ call: { ...call.call, method: 'other' } }])[0].failed.failure.code, 'no-method')
+})
+
+test('cancel aborts a provider and discards its late answer', async () => {
+  let request
+  const app = plugin({
+    start(_, cx) {
+      cx.provide(SelectionV1, { async get(_, context) { request = context; return { got: 'nothing' } } })
+    }
+  }).createRuntime()
+  app.turn([start])
+  const sent = app.turn([{ call: { service: 'selection/v1', method: 'get', caller: [], id: 4n, body: null } }, { cancel: { id: 4n } }])
+  assert.ok(request.signal.aborted)
+  assert.deepEqual(sent, [])
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(app.turn([]), [])
+})
+
+test('watch ids share no names with queries, filter parameters and handle replacement and failure', () => {
+  const cancel = []
+  for (const [contract, name] of [[AppsV1, 'front'], [AccessibilityV1, 'focused'], [AgentsV1, 'sessions']]) {
+    assert.equal(contract.methods[name].stream, false)
+    assert.equal(contract.states[name].kind, 'state')
+  }
+  const host = new Fake(plugin({
+    start(_, cx) {
+      cancel.push(cx.watch(AccessibilityV1.states.focused, null, (value, meta) => (value?.kind ?? 'none') + meta.watch))
+      cancel.push(cx.watch(DbV1.events.changed, { db: 7n }, event => String(event.db), e => e.code))
+    }
+  })).start()
+  assert.equal(host.emit(AccessibilityV1.states.focused, null), 1)
+  assert.equal(host.saved().last, 'none1')
+  host.emit(AccessibilityV1.states.focused, { kind: 'edit', password: false, own: true })
+  assert.equal(host.saved().last, 'edit1')
+  assert.equal(host.emit(DbV1.events.changed, { db: 8n, tables: [] }, { db: 8n }), 0)
+  assert.equal(host.emit(DbV1.events.changed, { db: 7n, tables: [] }, { db: 7n }), 1)
+  assert.equal(host.saved().last, '7')
+  host.fail(2n, 'peer-gone', 'offline')
+  assert.equal(host.saved().last, 'peer-gone')
+  cancel[0]()
+  cancel[1]()
+  assert.deepEqual(host.send({ signal: { watch: 2n, seq: 4n, body: {} } }), [{ unwatch: { id: 1n } }])
+})
+
+test('the clock uses one sample and picks up a new offset from timer/v1', async () => {
+  const seen = []
+  const host = new Fake(plugin({
+    start(_, cx) {
+      seen.push(cx.env.time())
+      cx.run(cx.service(TimerV1).now(), () => 'updated')
+    },
+    act(_, _event, cx) { seen.push(cx.env.time()) }
+  })).at(99n).utcOffset(480).serve(TimerV1, {
+    now: (_, context) => ({ unixMs: context.now(), utcOffsetMinutes: -60 })
+  }).start()
+  await host.settle()
+  assert.deepEqual(seen, [
+    { unixMs: 99n, localMs: 28800099n, utcOffsetMinutes: 480 },
+    { unixMs: 99n, localMs: -3599901n, utcOffsetMinutes: -60 }
+  ])
+})
+
+test('raw Base64, inline text and images, and owned blobs keep their distinct wire formats', async () => {
+  let released
+  const host = new Fake(plugin({
+    start(_, cx) {
+      const data = bytes('AAE=')
+      cx.run(cx.service(ClipboardV1).write({ image: { inline: data }, text: { inline: 'AAE=' } }), () => undefined)
+      cx.run(cx.blobs.read({ blob: 7n }, { release: true }), base64, e => e.code)
+    }
+  })).serve(BlobV1, {
+    size: () => 10n, read: () => new Uint8Array(), release({ id }) { released = id; return true }
+  }).start()
+  await host.settle()
+  assert.deepEqual(host.calls()[0].body, { image: { inline: 'AAE=' }, text: { inline: 'AAE=' } })
+  assert.equal(released, 7n)
+  assert.equal(host.saved().last, 'bad-result')
+  host.reply(host.calls()[0].id, null)
+})
+
+test('wrong field names, unsafe numbers and incomplete writes fail before dispatch', async () => {
+  const rejected = []
+  const host = new Fake(plugin({
+    start(_, cx) {
+      rejected.push(cx.service(HistoryV1).set_note({ id: 'x' }))
+      rejected.push(cx.service(NetV1).request({ total_timeout_ms: 5 }, { onPart() {} }))
+      rejected.push(cx.service(DbV1).execute({ db: 0n, statement: { sql: 'select 1' } }))
+      rejected.push(cx.service(BlobV1).size({ id: 9007199254740992 }))
+      rejected.push(cx.service(BlobV1).size({ id: -1n }))
+    }
+  })).start()
+  for (const call of rejected) await assert.rejects(call, { code: 'bad-params' })
+  assert.deepEqual(host.calls(), [])
+})
+
+test('published state and the method with the same name keep distinct destinations', () => {
+  const app = plugin({
+    start(_, cx) {
+      cx.provide(AgentsV1, { sessions: () => [] })
+    },
+    command(_, _name, cx) { cx.publish(AgentsV1.states.sessions, []) }
+  }).createRuntime()
+  assert.deepEqual(app.turn([start]), [{ done: { id: 5n, body: { serves: ['agents/v1'] } } }])
+  const result = app.turn([
+    { call: { id: 7n, service: 'agents/v1', method: 'sessions', caller: [], body: null } },
+    { command: { id: 8n, command: 'refresh' } }
+  ])
+  assert.deepEqual(result, [
+    { done: { id: 7n, body: [] } },
+    { publish: { service: 'agents/v1', signal: 'sessions', kind: 'state', body: [], during: 8n } },
+    { done: { id: 8n, body: null } }
+  ])
+})

@@ -1,0 +1,23 @@
+{
+  "name": "@sample/counter",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": { "node": ">=22.12" },
+  "devDependencies": {
+    "@fuyu/plugin": "file:../..",
+    "esbuild": "0.28.1",
+    "typescript": "~5.8.3"
+  },
+  "fuyu": {
+    "runtime": "node",
+    "title": { "zh": "计数器", "en": "Counter" },
+    "summary": { "zh": "每点一次加一", "en": "Count each click" },
+    "icon": "assets/icon.svg",
+    "categories": ["tools"],
+    "points": [
+      { "kind": "island.page/v2", "id": "main", "title": { "zh": "计数", "en": "Count" } }
+    ]
+  }
+}

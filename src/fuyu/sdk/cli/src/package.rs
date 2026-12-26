@@ -109,6 +109,9 @@ fn compile(command: &mut Command, said: Option<&mut String>) -> Result<bool, Fai
 }
 
 pub(crate) fn id_of(options: &Options) -> Option<String> {
+    if crate::node::selected(&options.dir) {
+        return crate::node::id(&options.dir);
+    }
     let (package, _) = described(&options.dir.join("Cargo.toml")).ok()?;
     manifest_of(&package).ok().map(|manifest| manifest.id)
 }
@@ -118,6 +121,9 @@ pub fn build(options: &Options) -> Result<Built, Failed> {
 }
 
 pub(crate) fn attempt(options: &Options, said: Option<&mut String>) -> Result<Built, Failed> {
+    if crate::node::selected(&options.dir) {
+        return crate::node::build(options);
+    }
     let manifest_path = options.dir.join("Cargo.toml");
     let (package, default_target) = described(&manifest_path)?;
     let name = package["name"].as_str().unwrap_or_default().to_owned();
