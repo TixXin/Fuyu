@@ -121,6 +121,7 @@ impl Seat {
 
 struct Session {
     manager: Arc<Manager>,
+    expected: Option<(String, u32)>,
     host: Arc<Host>,
     group: Group,
     seats: HashMap<u32, Seat>,
@@ -147,6 +148,7 @@ pub(super) fn run(
 ) {
     let mut session = Session {
         manager, host, group,
+        expected: None,
         seats: HashMap::new(),
         ready: false,
         silent: Duration::ZERO,
@@ -154,7 +156,12 @@ pub(super) fn run(
         high: Duration::ZERO,
         warned: false,
     };
-    let process = Process::open(&program, &root, session.host.events.clone());
+    let verify = lock(&session.manager.provider).1.clone();
+    let process = verify.map(|verify| verify(&program)).transpose().map_err(std::io::Error::other)
+        .and_then(|expected| {
+            session.expected = expected;
+            Process::open(&program, &root, session.host.events.clone())
+        });
     let detail = match process {
         Ok(mut process) => {
             let exit = session.drive(&mut process, &queue);
@@ -310,6 +317,9 @@ impl Session {
             let required = ["worker", "push", "credit", "bigint"];
             if frame.op != READY || frame.copy != 0 || hello.version != VERSION
                 || hello.node.is_empty()
+                || self.expected.as_ref().is_some_and(|(version, protocol)| {
+                    version != &hello.node || *protocol != u32::from(hello.version)
+                })
                 || !required.iter().all(|name| hello.features.iter().any(|item| item == *name))
             {
                 return Some(Exit::Lost("incompatible Node handshake"));

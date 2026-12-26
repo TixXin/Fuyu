@@ -245,7 +245,15 @@ impl Sandbox {
     }
 
     pub fn set_node_provider(&self, provider: impl Fn() -> Option<PathBuf> + Send + Sync + 'static) {
-        self.0.nodes.set_provider(Arc::new(provider));
+        self.0.nodes.set_provider(Arc::new(provider), None);
+    }
+
+    pub fn set_checked_node_provider(
+        &self,
+        provider: impl Fn() -> Option<PathBuf> + Send + Sync + 'static,
+        verify: impl Fn(&std::path::Path) -> std::result::Result<(String, u32), String> + Send + Sync + 'static,
+    ) {
+        self.0.nodes.set_provider(Arc::new(provider), Some(Arc::new(verify)));
     }
 
     pub fn node_usage(&self) -> Vec<crate::NodeUsage> {

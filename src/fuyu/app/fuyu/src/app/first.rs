@@ -285,14 +285,20 @@ impl First {
                         }
                         guide.act(action);
                     }
-                    Input::Installed(token, id) if token == turn => found(guide, &id),
+                    Input::Installed(token, id) if token == turn => {
+                        if kernel.plugins().iter().any(|plugin| *plugin.id == *id) {
+                            found(guide, &id);
+                        } else {
+                            guide.installed(&id, |_, _| {});
+                        }
+                    }
                     Input::Finished(token, result) if token == turn => {
                         batch = None;
                         checked = engine.stall().and_then(|stall| stall.market.shelf().checked);
                         if let Err(stage) = result {
                             guide.stage = stage;
                         }
-                        if guide.stage == Stage::Offline && let Some(next) = weak.upgrade() {
+                        if guide.stage == Stage::Offline && !guide.record.pending.is_empty() && let Some(next) = weak.upgrade() {
                             let retry = later.clone();
                             later.spawn(async move {
                                 retry.timer(CHECK_AGAIN).await;
@@ -338,7 +344,7 @@ impl First {
                         let stop = Arc::new(AtomicBool::new(false));
                         batch = Some(Arc::clone(&stop));
                         let ids = guide.record.pending.iter().cloned().collect();
-                        let official = Official { kernel, market: stall.market };
+                        let official = Official { market: stall.market };
                         let work = stall.runtime.spawn(async move {
                             let done = |id| drop(report.unbounded_send(Input::Installed(token, id)));
                             official.install(ids, stop, done).await
@@ -399,7 +405,7 @@ impl Front {
             }
             Action::File => {
                 let prompt = cx.update(|cx| cx.prompt_for_paths(PathPromptOptions {
-                    files: true, directories: false, multiple: false, prompt: None,
+                    files: true, directories: false, multiple: true, prompt: None,
                 }));
                 let (events, lang, engine) = (self.events.clone(), self.lang.get(), Arc::clone(&self.engine));
                 cx.spawn(async move |_| {

@@ -31,6 +31,7 @@ const PROBATION: Duration = Duration::from_secs(600);
 const RESTART_LIMIT: usize = 4;
 
 type Provider = Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>;
+pub(crate) type Verify = Arc<dyn Fn(&Path) -> Result<(String, u32), String> + Send + Sync>;
 type Group = Option<Arc<str>>;
 
 #[derive(Serialize)]
@@ -68,7 +69,7 @@ struct Registry {
 }
 
 pub(crate) struct Manager {
-    provider: Mutex<Provider>,
+    provider: Mutex<(Provider, Option<Verify>)>,
     registry: Mutex<Registry>,
     next: AtomicU32,
     pub(crate) leftovers: Leftovers<Host>,
@@ -153,7 +154,7 @@ fn location(data: &Path, plugin: &str) -> PathBuf {
 impl Manager {
     pub(crate) fn new(note: Note) -> Arc<Self> {
         Arc::new(Self {
-            provider: Mutex::new(Arc::new(development_node)),
+            provider: Mutex::new((Arc::new(development_node), None)),
             registry: Mutex::default(),
             next: AtomicU32::new(1),
             leftovers: Leftovers::new(SLOW),
@@ -161,12 +162,12 @@ impl Manager {
         })
     }
 
-    pub(crate) fn set_provider(&self, provider: Provider) {
-        *lock(&self.provider) = provider;
+    pub(crate) fn set_provider(&self, provider: Provider, verify: Option<Verify>) {
+        *lock(&self.provider) = (provider, verify);
     }
 
     pub(crate) fn program(&self) -> Option<PathBuf> {
-        let provider = Arc::clone(&lock(&self.provider));
+        let provider = Arc::clone(&lock(&self.provider).0);
         provider().filter(|path| path.is_absolute() && process::executable(path))
     }
 

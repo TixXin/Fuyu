@@ -48,6 +48,16 @@ const CANCELLED: &str = "the background update was cancelled by another operatio
 
 type InstallGuard = (OwnedMutexGuard<()>, Option<watch::Receiver<()>>);
 
+impl crate::Kernel {
+    pub async fn install_missing(
+        &self, folder: PathBuf, source: Source, patience: Patience, off: bool,
+    ) -> Result<Arc<str>, InstallError> {
+        self.steadily(move |shared| async move {
+            Ok(shared.install_if(folder, source, patience, off.then_some(Why::User), None, true).await)
+        }).await?
+    }
+}
+
 pub(crate) struct Gate {
     serial: Arc<tokio::sync::Mutex<()>>,
     interrupt: watch::Sender<()>,
@@ -227,6 +237,13 @@ impl Shared {
         off: Option<Why>,
         expected: Option<crate::Plugin>,
     ) -> Result<Arc<str>, InstallError> {
+        self.install_if(from, source, patience, off, expected, false).await
+    }
+
+    async fn install_if(
+        &self, from: PathBuf, source: Source, patience: Patience, off: Option<Why>,
+        expected: Option<crate::Plugin>, missing_only: bool,
+    ) -> Result<Arc<str>, InstallError> {
         let _changing = self.changes.read().await;
         let checked = match (&expected, patience) {
             (Some(was), Patience::Background) => {
@@ -244,7 +261,7 @@ impl Shared {
         let package = self.staged(from).await?;
         let staging = package.folder.clone();
         let result = self
-            .put_staged(package, source, patience, off, expected.as_ref(), checked)
+            .put_staged(package, source, patience, off, (expected.as_ref(), missing_only), checked)
             .await;
         if result.is_err() {
             let _ = files::discard(&staging, &self.trash());
@@ -258,7 +275,7 @@ impl Shared {
         source: Source,
         patience: Patience,
         off: Option<Why>,
-        expected: Option<&crate::Plugin>,
+        (expected, missing_only): (Option<&crate::Plugin>, bool),
         checked: Option<InstallGuard>,
     ) -> Result<Arc<str>, InstallError> {
         let id = Arc::clone(&package.id);
@@ -282,6 +299,9 @@ impl Shared {
             held
         };
         let installed = self.installed_for(&id, expected)?;
+        if installed && missing_only {
+            return Err(InstallError::Changed);
+        }
         if installed {
             self.may_update(&id)?;
         }

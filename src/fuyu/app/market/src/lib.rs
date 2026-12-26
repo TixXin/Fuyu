@@ -1,6 +1,7 @@
 pub mod backup;
 pub mod market;
 pub mod moving;
+pub mod node;
 mod package;
 pub mod update;
 

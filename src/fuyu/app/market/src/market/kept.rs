@@ -7,7 +7,7 @@ use std::{
 use app_kernel::{Preferences, reach_disk};
 use serde::{Deserialize, Serialize};
 
-use super::{author::Pin, fetch::PART, revoked::Revoked};
+use super::{BatchItem, author::Pin, fetch::PART, revoked::Revoked};
 
 pub const FOLDER: &str = "market";
 const STATE: &str = "state.json";
@@ -17,6 +17,7 @@ const SEEN: &str = "seen";
 const REVOKED: &str = "revoked";
 const PLUGINS: &str = "plugins";
 const CHOSEN: &str = "chosen";
+const PENDING: &str = "pending";
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -30,6 +31,8 @@ pub struct Seen {
 pub struct Known {
     #[serde(flatten)]
     pub pin: Pin,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub installed_once: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refused: Option<String>,
 }
@@ -118,6 +121,14 @@ impl Kept {
 
     pub fn choose(&self, chosen: &Chosen) -> Result<(), String> {
         self.state.set(CHOSEN, chosen)
+    }
+
+    pub fn pending(&self) -> Result<Vec<BatchItem>, String> {
+        Ok(self.state.get(PENDING)?.unwrap_or_default())
+    }
+
+    pub fn save_pending(&self, items: &[BatchItem]) -> Result<(), String> {
+        self.state.set(PENDING, &items)
     }
 
     pub fn drop_parts(&self, still_listed: impl Fn(&str) -> bool) {

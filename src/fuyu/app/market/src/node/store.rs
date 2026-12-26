@@ -8,7 +8,7 @@ use std::{
 use app_system_base::replace::reach_disk;
 use serde::{Deserialize, Serialize};
 
-use super::{Action, Answer, Failure, Inner, Package, Phase, Program, Reporter, State, download, extract};
+use super::{Action, Answer, Failure, Inner, Package, Phase, Program, Reporter, download, extract};
 use crate::backup::files;
 
 const ACTIVE: &str = ".fuyu-node-active.json";
@@ -375,7 +375,7 @@ impl Inner {
         }
         files::remove(&self.home.join(ACTIVE))?;
         files::remove(&marker)?;
-        self.state.send_replace(State::Missing);
+        self.show(&Err(Failure::Missing));
         Ok(())
     }
 }
