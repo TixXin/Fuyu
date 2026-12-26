@@ -8,14 +8,18 @@ mod wire;
 pub use desk::{Outside, Said, State, Updates};
 
 use desk::CHOSEN;
+use setup::home_of;
 pub use setup::{Setup, VERSION};
 pub use wire::Wire;
 
-use std::path::Path;
+use std::{
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
 
 use app_market::{
     backup::Trouble,
-    update::{Fetch, Resume, finish},
+    update::{CLOSED, Fetch, Resume, finish},
 };
 use app_migrate::{keys::UPDATE_CHANNEL, settings};
 use futures::channel::mpsc::UnboundedSender;
@@ -59,14 +63,29 @@ pub fn start(data: &Path, engine: Running, events: UnboundedSender<Event>) -> Op
     started.inspect_err(|error| log::error!("Fuyu will not update itself: {error}")).ok()
 }
 
-fn work(data: &Path) -> std::path::PathBuf {
+fn work(data: &Path) -> PathBuf {
     data.join("update")
+}
+
+static ON_TRIAL: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn note_a_trial(data: &Path) {
+    let work = work(data);
+    if cfg!(target_os = "macos") && waits_to_be_confirmed(&work) {
+        let _ = ON_TRIAL.set(work.join(CLOSED));
+    }
+}
+
+pub fn closes_by_itself() {
+    if let Some(note) = ON_TRIAL.get() {
+        let _ = std::fs::write(note, VERSION);
+    }
 }
 
 pub fn resume(data: &Path) -> bool {
     let Ok(program) = std::env::current_exe() else { return true };
-    let Some(install) = program.parent() else { return true };
-    match app_market::update::resume(&work(data), VERSION, install, DATA_FORMAT, std::process::id()) {
+    let Some((install, _)) = home_of(&program, cfg!(target_os = "macos")) else { return true };
+    match app_market::update::resume(&work(data), VERSION, &install, DATA_FORMAT, std::process::id()) {
         Resume::Open => true,
         Resume::HandBack(plan) => {
             log::warn!("{} did not stay up, going back to {}", plan.to, plan.from);

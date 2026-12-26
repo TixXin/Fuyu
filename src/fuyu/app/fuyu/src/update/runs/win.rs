@@ -75,6 +75,10 @@ pub fn hand_over(plan: &Plan) -> io::Result<()> {
         .map(drop)
 }
 
+pub fn must_be_replaced_by_hand(folder: &Path) -> bool {
+    folder.join(app_kernel::home::PORTABLE).is_file()
+}
+
 pub fn browse(address: &str) -> io::Result<()> {
     Command::new("explorer.exe").arg(address).spawn().map(drop)
 }

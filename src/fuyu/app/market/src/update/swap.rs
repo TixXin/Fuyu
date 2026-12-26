@@ -14,6 +14,7 @@ use crate::backup::files;
 
 pub const PENDING: &str = "pending.json";
 pub const HEALTHY: &str = "healthy";
+pub const CLOSED: &str = "closed";
 const FAILED: &str = "failed.json";
 const QUIT: Duration = Duration::from_secs(60);
 const LATE: Duration = Duration::from_secs(600);

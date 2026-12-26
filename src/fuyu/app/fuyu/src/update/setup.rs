@@ -7,6 +7,8 @@ use std::{
 use app_market::update::{Channel, Endpoints};
 use serde::Deserialize;
 
+use super::runs::must_be_replaced_by_hand;
+
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const RELEASED: bool = option_env!("FUYU_RELEASE_NAME").is_some();
@@ -64,6 +66,17 @@ pub fn channel(chosen: Option<&str>, version: &str) -> Channel {
     }
 }
 
+pub fn home_of(program: &Path, on_a_mac: bool) -> Option<(PathBuf, String)> {
+    let home = if on_a_mac {
+        let app = program.ancestors().nth(3)?;
+        let inside = program.parent()? == app.join("Contents").join("MacOS");
+        app.extension().filter(|kind| inside && *kind == "app").map(|_| app)?
+    } else {
+        program.parent()?
+    };
+    Some((home.to_owned(), program.strip_prefix(home).ok()?.to_str()?.to_owned()))
+}
+
 impl Setup {
     pub fn of(program: &Path, work: &Path, chosen: Option<&str>) -> Option<Self> {
         Self::read(RELEASED, |name| std::env::var_os(name), program, work, chosen)
@@ -76,17 +89,14 @@ impl Setup {
         work: &Path,
         chosen: Option<&str>,
     ) -> Option<Self> {
-        if cfg!(not(windows)) {
-            return None;
-        }
-        let (install, name) = (program.parent()?, program.file_name()?.to_str()?);
+        let (install, name) = home_of(program, cfg!(target_os = "macos"))?;
         let mut setup = Self {
             endpoints: official(),
             key: KEY.to_owned(),
             channel: channel(chosen, VERSION),
-            portable: install.join(app_kernel::home::PORTABLE).is_file(),
-            install: install.to_owned(),
-            program: name.to_owned(),
+            portable: must_be_replaced_by_hand(&install),
+            install,
+            program: name,
             work: work.to_owned(),
             first: FIRST,
             settled: SETTLED,
@@ -106,6 +116,17 @@ impl Setup {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn on_a_mac_the_whole_app_is_replaced_and_nothing_that_is_not_in_one() {
+        let home = |program: &str| home_of(Path::new(program), true).map(|(home, name)| (home.to_str().unwrap().to_owned(), name));
+        let inside = "Contents/MacOS/fuyu".to_owned();
+        assert_eq!(home("/Applications/Fuyu.app/Contents/MacOS/fuyu"), Some(("/Applications/Fuyu.app".into(), inside)));
+        for other in ["/work/target/debug/fuyu", "/Applications/Fuyu.app/Contents/Helpers/fuyu", "/a/Fuyu/Contents/MacOS/fuyu", "/fuyu"] {
+            assert_eq!(home(other), None, "{other}");
+        }
+        assert_eq!(home_of(Path::new("apps/Fuyu/fuyu.exe"), false), Some((PathBuf::from("apps/Fuyu"), "fuyu.exe".into())));
+    }
 
     #[cfg(windows)]
     #[test]

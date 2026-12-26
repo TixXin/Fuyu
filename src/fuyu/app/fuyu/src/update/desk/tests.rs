@@ -13,7 +13,7 @@ struct Web;
 impl Fetch for Web {
     fn text(&self, _: &str) -> Result<String, String> {
         let package = serde_json::json!({ "signature": SIGNATURE, "url": "http://127.0.0.1/pkg_1.2.0.exe" });
-        Ok(serde_json::json!({ "version": "1.2.0", "platforms": { "windows-x86_64": package } }).to_string())
+        Ok(serde_json::json!({ "version": "1.2.0", "platforms": { PLATFORMS[1]: package } }).to_string())
     }
 
     fn file(&self, _: &str, into: &Path, _: u64, _: u64) -> Result<(), String> {

@@ -43,6 +43,7 @@ pub fn hold(turn: File) {
 }
 
 pub fn end() -> ! {
+    crate::update::closes_by_itself();
     log::logger().flush();
     drop(TURN.lock().unwrap_or_else(PoisonError::into_inner).take());
     #[cfg(windows)]

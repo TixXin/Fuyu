@@ -4,7 +4,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-use super::swap::{HEALTHY, PENDING, Plan, clear};
+use super::swap::{CLOSED, HEALTHY, PENDING, Plan, clear};
 use crate::backup::files;
 
 pub const PREVIOUS: &str = "previous";
@@ -51,6 +51,13 @@ fn ours(install: &Path, program: &str) -> io::Result<BTreeSet<PathBuf>> {
     Ok(all)
 }
 
+#[cfg(target_os = "macos")]
+pub fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
+    let done = std::process::Command::new("/usr/bin/ditto").arg(from).arg(to).output()?;
+    if done.status.success() { Ok(()) } else { Err(io::Error::other(String::from_utf8_lossy(&done.stderr).trim().to_owned())) }
+}
+
+#[cfg(not(target_os = "macos"))]
 fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     let mut all = BTreeSet::new();
     walk(from, Path::new(""), &mut all)?;
@@ -86,7 +93,7 @@ pub fn keep_previous(plan: &Plan) -> io::Result<()> {
     } else {
         copy_each(&plan.install, &previous, &ours(&plan.install, &plan.program)?)?;
     }
-    for left in [HEALTHY, super::resume::TRIES, super::resume::FORMAT, super::resume::SHORT] {
+    for left in [HEALTHY, CLOSED, super::resume::TRIES, super::resume::FORMAT, super::resume::SHORT] {
         clear(&plan.work.join(left))?;
     }
     files::write(&plan.work.join(PENDING), plan)
