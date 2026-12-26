@@ -88,7 +88,7 @@ fn click(main: &TrayIconId, event: TrayIconEvent) -> Option<TrayTold> {
     if !matches!(button, MouseButton::Left | MouseButton::Right) {
         return None;
     }
-    if &id == main {
+    if id == main {
         return Some(TrayTold::Clicked(area(rect)));
     }
     #[cfg(target_os = "macos")]
