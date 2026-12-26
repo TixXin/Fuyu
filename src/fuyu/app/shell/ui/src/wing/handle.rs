@@ -89,7 +89,12 @@ impl Render for Handle {
                 MouseButton::Left,
                 cx.listener(|handle, _, _, cx| handle.ask(cx, SideWing::grab)),
             )
-            .on_mouse_move(cx.listener(|handle, _, _, cx| handle.ask(cx, SideWing::drag)))
+            .on_mouse_move(cx.listener(|handle, _, _, cx| {
+                handle.ask(cx, |wing, cx| {
+                    wing.pointer(true, cx);
+                    wing.drag(cx);
+                });
+            }))
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|handle, _, _, cx| handle.ask(cx, SideWing::let_go)),

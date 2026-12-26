@@ -179,6 +179,29 @@ fn resting_on_the_handle_opens_it_and_leaving_closes_it(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
+fn the_handle_opens_it_again_after_it_went_away_under_the_pointer(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    let handle = bench.cx.windows()[0];
+    for _ in 0..2 {
+        bench.pointer.set(ON_HANDLE);
+        let mut there = VisualTestContext::from_window(handle, bench.cx);
+        there.update(|window, _| window.refresh());
+        there.run_until_parked();
+        let size = there.update(|window, _| window.bounds().size);
+        there.simulate_mouse_move(
+            gpui::point(size.width / 2.0, size.height / 2.0),
+            None,
+            gpui::Modifiers::none(),
+        );
+        bench.after(700);
+        assert!(bench.open());
+        bench.point(MIDDLE);
+        bench.after(2_000);
+        assert!(!bench.open());
+    }
+}
+
+#[gpui::test]
 fn a_closed_drawer_does_not_keep_its_window(cx: &mut TestAppContext) {
     let mut bench = bench(on(Side::default()), cx);
     bench.ask(|wing, cx| wing.open_page(&"todo".into(), true, cx));
