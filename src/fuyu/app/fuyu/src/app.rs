@@ -223,9 +223,9 @@ impl Front {
     }
 
     fn list_in_tray(&self) {
-        let commands = self.engine.get().map(|engine| engine.kernel().commands()).unwrap_or_default();
+        let kernel = self.engine.get().map(Engine::kernel);
         let update = self.updates.as_ref().map(Updates::state);
-        if let Some(Err(error)) = self.tray.borrow_mut().as_mut().map(|tray| tray.set(commands, self.shown.get(), update.as_ref())) {
+        if let Some(Err(error)) = self.tray.borrow_mut().as_mut().map(|tray| tray.set(kernel.as_deref(), self.shown.get(), update.as_ref())) {
             log::warn!("the tray menu stays as it was: {error}");
         }
     }
@@ -289,6 +289,12 @@ impl Front {
             Event::Tray(TrayTold::Clicked(icon)) => {
                 tray::ask_login(self.login.as_ref(), &self.events, cx);
                 cx.update(|cx| self.tray_card.update(cx, |card, cx| card.clicked(icon, cx)));
+            }
+            #[cfg(target_os = "macos")]
+            Event::Tray(TrayTold::StatusItem { id, primary }) => {
+                if let (Some(menu), Some(engine)) = (self.tray.borrow().as_ref(), self.engine.get()) {
+                    menu.press_item(&id, primary, engine);
+                }
             }
             Event::Tray(TrayTold::Picked(id)) if id == crate::tray::UPDATE => self.pick_update(None),
             Event::Tray(TrayTold::Picked(id)) => match (id.strip_prefix(crate::tray::UPDATE_VERSION), MenuPick::read(&id)) {

@@ -1,0 +1,35 @@
+[package]
+name = "menu-count"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fuyu-plugin = { path = "../../../plugin" }
+serde = { version = "1", features = ["derive"] }
+
+[workspace]
+
+[package.metadata.fuyu]
+id = "@demo/menu-count"
+runtime = "rust"
+title = { zh = "菜单栏计数器", en = "Menu bar counter" }
+summary = { zh = "点菜单栏的计数项，在岛上查看次数。", en = "Click Count in the menu bar to see the total on the island." }
+icon = "assets/icon.svg"
+categories = ["tools"]
+points = [{ kind = "island.page/v2", id = "total", title = { zh = "计数", en = "Count" } }]
+
+[[package.metadata.fuyu.commands]]
+id = "open"
+title = { zh = "计一次并查看总数", en = "Add one and show the total" }
+opens_island = true
+view = "total"
+
+[package.metadata.fuyu.commands.mac_menu_item]
+title = { zh = "计数", en = "Count" }
+tooltip = { zh = "加一并在岛上查看总数", en = "Add one and show the total on the island" }
+icon = "hash"
