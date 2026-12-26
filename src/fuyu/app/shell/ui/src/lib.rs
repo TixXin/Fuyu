@@ -27,6 +27,7 @@ pub use app_shell_core::popup::NotBack;
 pub use bar::{BarFrame, BarLayout};
 pub use covers::{CoverScreen, Covers, CoversEvent, Longs};
 pub use drag::Ground;
+pub use host::CardKeyTarget;
 pub use host::{Deed, HeaderEntry, Host, HoverButton, HoverCover, HoverEntry, LineEntry, Notice, PageEntry, SizeChange, Standing, TrailEntry};
 pub use island::{Face, Island, Room};
 pub use pins::{Eyes, Pin, PinChange, PinDeed, PinSource, PinSpec, PinState, open_pin};
