@@ -1,0 +1,117 @@
+use std::time::{Duration, Instant};
+
+use app_shell_native::{Panel, Reason};
+use gpui::{App, Context, KeyDownEvent, Window};
+
+use super::{
+    Desktop, Seat,
+    sheet::Sheet,
+};
+
+const FRESH: Duration = Duration::from_secs(1);
+const HANDED_OVER: Duration = Duration::from_millis(80);
+
+fn is_writing(window: &Window) -> bool {
+    window.context_stack().iter().any(|on| on.contains("Input"))
+}
+
+impl Sheet {
+    pub(super) fn pressed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if is_writing(window) {
+            window.blur(cx);
+        }
+        self.pressed = Some(Instant::now());
+        self.look_at_keys(window, cx);
+    }
+
+    pub(super) fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if event.keystroke.key == "escape" && is_writing(window) {
+            cx.defer_in(window, |sheet, window, cx| {
+                window.blur(cx);
+                sheet.look_at_keys(window, cx);
+            });
+        }
+    }
+
+    pub(super) fn is_text(window: &Window) -> bool {
+        is_writing(window)
+    }
+
+    pub(super) fn look_at_keys(&self, window: &Window, cx: &mut Context<Self>) {
+        cx.defer_in(window, |sheet, window, cx| {
+            let is_fresh = sheet.pressed.is_some_and(|at| at.elapsed() < FRESH);
+            let wants = is_writing(window);
+            let id = sheet.shown.piece.id.clone();
+            drop(sheet.desktop.update(cx, |desktop, cx| match wants {
+                true if is_fresh => desktop.write(&id, cx),
+                true => {}
+                false => desktop.stop_writing(Some(&id), cx),
+            }));
+        });
+    }
+}
+
+impl Desktop {
+    fn panel(&self, card: &str) -> Option<&Panel> {
+        self.seats.get(card)?.panel.as_ref()
+    }
+
+    fn write(&mut self, card: &str, cx: &mut Context<Self>) {
+        if self.writing.as_deref() != Some(card) {
+            self.stop_writing(None, cx);
+            self.writing = Some(card.to_owned());
+        }
+        if let Some(panel) = self.panel(card).filter(|panel| !panel.in_front()) {
+            panel.soon(|panel| _ = panel.take_keyboard(Reason::Asked));
+        }
+    }
+
+    pub(super) fn stop_writing(&mut self, only: Option<&str>, cx: &mut Context<Self>) {
+        let is_other = only.is_some_and(|only| self.writing.as_deref() != Some(only));
+        let Some(card) = self.writing.take_if(|_| !is_other) else {
+            return;
+        };
+        if let Some(panel) = self.panel(&card) {
+            panel.soon(|panel| panel.give_back_keyboard(Reason::Asked));
+        }
+        if let Some(window) = self.seats.get(&card).and_then(|seat| seat.window) {
+            cx.defer(move |cx| drop(window.update(cx, |_, window, cx| window.blur(cx))));
+        }
+    }
+
+    pub(super) fn left(&mut self, card: &str, cx: &mut Context<Self>) {
+        if self.panel(card).is_none_or(|panel| !panel.in_front()) {
+            self.stop_writing(Some(card), cx);
+        }
+    }
+
+    pub(super) fn touched(&mut self, card: &str, cx: &mut Context<Self>) {
+        if self.writing.as_deref().is_some_and(|writing| writing != card) {
+            self.stop_writing(None, cx);
+        }
+    }
+}
+
+pub(super) fn close(seat: Seat, cx: &mut App) {
+    let Seat { window, panel, .. } = seat;
+    let has_keyboard = panel.as_ref().is_some_and(Panel::in_front);
+    let remove = move |cx: &mut App| {
+        if let Some(window) = window {
+            drop(window.update(cx, |_, window, _| window.remove_window()));
+        }
+    };
+    let Some(panel) = panel.filter(|_| has_keyboard) else {
+        cx.defer(remove);
+        return;
+    };
+    panel.soon(|panel| {
+        panel.give_back_keyboard(Reason::Asked);
+        panel.show(false);
+    });
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(HANDED_OVER).await;
+        drop(panel);
+        cx.update(remove);
+    })
+    .detach();
+}

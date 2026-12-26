@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{rc::Rc, time::Instant};
 
 use app_kit::{
     Lang, Radius, Size, Theme, Tone,
@@ -56,9 +56,10 @@ impl Shown {
 }
 
 pub struct Sheet {
-    desktop: WeakEntity<Desktop>,
+    pub(super) desktop: WeakEntity<Desktop>,
     host: Rc<dyn DesktopHost>,
-    shown: Shown,
+    pub(super) shown: Shown,
+    pub(super) pressed: Option<Instant>,
 }
 
 const GRIPS: [(Option<Side>, Option<Side>, CursorStyle); 8] = {
@@ -108,6 +109,7 @@ impl Sheet {
             desktop,
             host,
             shown,
+            pressed: None,
         }
     }
 
@@ -266,7 +268,17 @@ impl Render for Sheet {
         } else {
             colors.line
         };
-        let press = cx.listener(|sheet, _: &MouseDownEvent, _, cx| sheet.grab(Act::Move, cx));
+        let press = cx.listener(|sheet, _: &MouseDownEvent, window, cx| {
+            if !Self::is_text(window) {
+                sheet.grab(Act::Move, cx);
+            }
+        });
+        let touched = cx.listener(|sheet, _: &MouseDownEvent, window, cx| {
+            let id = sheet.shown.piece.id.clone();
+            drop(sheet.desktop.update(cx, |desktop, cx| desktop.touched(&id, cx)));
+            sheet.pressed(window, cx);
+        });
+        self.look_at_keys(window, cx);
         let shield = || {
             div()
                 .absolute()
@@ -289,6 +301,8 @@ impl Render for Sheet {
             .border_1()
             .border_color(border)
             .bg(colors.card)
+            .capture_any_mouse_down(touched)
+            .capture_key_down(cx.listener(Self::key))
             .on_mouse_down(MouseButton::Left, press)
             .on_mouse_down(MouseButton::Right, cx.listener(Self::ask_menu))
             .child(content)
