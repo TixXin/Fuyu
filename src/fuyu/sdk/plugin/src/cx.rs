@@ -124,6 +124,11 @@ impl<A: Movable + 'static> Cx<'_, A> {
 
     /// 订阅一路状态或事件，每来一次变成一个动作。
     pub fn watch<P: Serialize, T: DeserializeOwned + 'static>(&mut self, signal: Signal<P, T>, param: P, mut then: impl FnMut(T) -> A + 'static) -> Watch {
+        self.watch_some(signal, param, move |value| Some(then(value)))
+    }
+
+    /// 同 [`Cx::watch`]，但可以放过一次：返回 `None` 时插件不动，界面也不重画。
+    pub fn watch_some<P: Serialize, T: DeserializeOwned + 'static>(&mut self, signal: Signal<P, T>, param: P, mut then: impl FnMut(T) -> Option<A> + 'static) -> Watch {
         let body = raw(&param).unwrap_or_else(|_| RawValue::NULL.to_owned());
         let id = {
             let mut queue = self.core.link.lock();
@@ -135,7 +140,7 @@ impl<A: Movable + 'static> Cx<'_, A> {
         self.core.watches.insert(
             id,
             Box::new(move |body| match serde_json::from_str::<T>(body.get()) {
-                Ok(value) => Some(then(value)),
+                Ok(value) => then(value),
                 Err(error) => {
                     eprintln!("{name}: {error}");
                     None
