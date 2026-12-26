@@ -17,6 +17,8 @@ use app_shell_core::{
 use app_shell_ui::{Deed, Host, Island, PageEntry, Room, Standing, TrailEntry};
 use gpui::{AnyElement, App, AppContext, Entity, IntoElement, ParentElement, Pixels, SharedString, Styled, Window, div};
 
+use crate::items::Sample;
+
 const MINUTE: u64 = 60_000;
 
 struct Shown {
@@ -42,19 +44,19 @@ impl Shown {
         }
     }
 
-    fn trail(&self, key: &'static str, icon: &'static str, side: Side, rank: u32) -> TrailEntry {
+    fn trail(&self, item: &Sample, rank: u32) -> TrailEntry {
         TrailEntry {
-            key: key.into(),
-            plugin: key.split('/').next().unwrap_or(key).into(),
-            name: key.into(),
-            icon: Some(IconSource::Name(icon.into())),
+            key: item.key().into(),
+            plugin: item.plugin.into(),
+            name: item.name(self.lang).into(),
+            icon: Some(IconSource::Name(item.icon.into())),
             text: SharedString::default(),
             sung: None,
             time: None,
             progress: None,
             tone: Tone::Plain,
             lane: Lane::Ongoing,
-            side,
+            side: if rank == 0 { Side::Left } else { Side::Right },
             center: false,
             rank,
             page: None,
@@ -92,7 +94,7 @@ impl Host for Shown {
     }
 }
 
-pub fn made(lang: Lang, cx: &mut App) -> Entity<Island> {
+pub fn made(lang: Lang, items: &[Sample], settings: IslandSettings, cx: &mut App) -> Entity<Island> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
     let shown = Rc::new(Shown { lang, now: u64::try_from(now).unwrap_or_default() });
     let pages = vec![
@@ -101,14 +103,18 @@ pub fn made(lang: Lang, cx: &mut App) -> Entity<Island> {
         shown.page("weather/main", "cloud-sun", shown.say("天气", "Weather"), 2),
     ];
     let until = shown.now + 12 * MINUTE;
-    let trail = vec![
-        TrailEntry { icon: None, time: Some(Clock::Countdown(until)), progress: Some(Amount::Span { from: shown.now - 13 * MINUTE, until }), page: Some("timer/main".into()), ..shown.trail("timer/trail", "timer", Side::Left, 0) },
-        TrailEntry { text: "3".into(), ..shown.trail("todos/trail", "list-checks", Side::Right, 1) },
-        TrailEntry { text: "23°".into(), ..shown.trail("weather/trail", "cloud-sun", Side::Right, 2) },
-    ];
+    let trail = items.iter().enumerate().map(|(at, item)| {
+        let base = shown.trail(item, at as u32);
+        match at {
+            0 => TrailEntry { icon: None, time: Some(Clock::Countdown(until)), progress: Some(Amount::Span { from: shown.now - 13 * MINUTE, until }), page: Some("timer/main".into()), ..base },
+            1 => TrailEntry { text: "3".into(), ..base },
+            2 => TrailEntry { text: "23°".into(), center: true, ..base },
+            _ => base,
+        }
+    }).collect();
     cx.new(|cx| {
         let room = Room { width: 1200.0, height: 760.0 };
-        let mut island = Island::new(shown, IslandSettings::default(), Desk::new(Wishes::default(), []), room);
+        let mut island = Island::new(shown, settings, Desk::new(Wishes::default(), []), room);
         island.set_pages(pages, cx);
         island.set_trail(trail, cx);
         island

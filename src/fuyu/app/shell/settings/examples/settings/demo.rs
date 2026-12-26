@@ -11,12 +11,14 @@ use app_kernel::{Did, Status, Trace, Why};
 use app_kit::{Spec, Theme};
 use app_shell_core::{
     arbiter::notices::Notices,
+    bar::items::{Offered, Placement},
     open::apps::{AppAction, AppRule},
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
     tray::TraySettings,
 };
 use app_shell_settings::{
+    BarItemsSave, BarMove, BarMoveSave, Desk,
     NoticeEdit, NoticeSave, NoticeSaveError,
     Act, Answer, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Going, Good, Hitch, Level,
     Moved, Offer, Place, Proxy, ProxyMode, Reopen, Reporting, Safe, Searching, Shop, Source, Step,
@@ -32,6 +34,7 @@ pub struct Demo {
     empty: bool,
     fresh: bool,
     pub fresh_plugins: Option<(Vec<Card>, Vec<Entry>)>,
+    pub fresh_bar: Option<(Arc<Desk>, Vec<Offer>)>,
     notices: notices::Sample,
     set: Kept,
     on: Kept,
@@ -39,7 +42,7 @@ pub struct Demo {
 
 impl Demo {
     pub fn new(empty: bool, fresh: bool) -> Self {
-        Self { empty, fresh, fresh_plugins: None, notices: notices::Sample::new(empty), set: Kept::default(), on: Kept::default() }
+        Self { empty, fresh, fresh_plugins: None, fresh_bar: None, notices: notices::Sample::new(empty), set: Kept::default(), on: Kept::default() }
     }
 }
 
@@ -446,6 +449,9 @@ impl Source for Demo {
     }
 
     fn island(&self) -> (IslandSettings, Option<String>) {
+        if let Some((desk, _)) = &self.fresh_bar {
+            return desk.island();
+        }
         let mut settings = IslandSettings::default();
         if self.empty {
             return (settings, None);
@@ -463,6 +469,22 @@ impl Source for Demo {
 
     fn set_island(&self, _: &IslandSettings) -> Result<Option<PathBuf>, String> {
         Ok(None)
+    }
+
+    fn save_bar_move(&self, plan: &BarMove, offered: &[Offered]) -> Result<BarMoveSave, String> {
+        self.fresh_bar.as_ref().ok_or("bar item settings unavailable")?.0.save_bar_move(plan, offered)
+    }
+
+    fn set_bar_items(&self, original: &[Placement], next: &[Placement]) -> Result<BarItemsSave, String> {
+        self.fresh_bar.as_ref().ok_or("bar item settings unavailable")?.0.set_bar_items(original, next)
+    }
+
+    fn reset_bar_item(&self, original: &[Placement], id: &str) -> Result<BarItemsSave, String> {
+        self.fresh_bar.as_ref().ok_or("bar item settings unavailable")?.0.reset_bar_item(original, id)
+    }
+
+    fn reset_all_bar_items(&self, original: &[Placement]) -> Result<BarItemsSave, String> {
+        self.fresh_bar.as_ref().ok_or("bar item settings unavailable")?.0.reset_all_bar_items(original)
     }
 
     fn look(&self) -> (LookSettings, Option<String>) {
@@ -614,14 +636,14 @@ impl Source for Demo {
                 offer("demo/timer#main", clock(), clock()),
                 offer("demo/github-issues#main", issues(), issues()),
             ],
-            bar: vec![
+            bar: if let Some((_, offers)) = &self.fresh_bar { offers.clone() } else { vec![
                 offer(
                     &format!("{history}#copied"),
                     words("刚复制的", "Just copied"),
                     clipboard(),
                 ),
                 offer("demo/timer#left", words("还剩多久", "Time left"), clock()),
-            ],
+            ] },
         }
     }
 
