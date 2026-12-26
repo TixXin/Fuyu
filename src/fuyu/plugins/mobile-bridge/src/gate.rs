@@ -1,0 +1,583 @@
+use fuyu_plugin::Cx;
+use fuyu_plugin::api::{Caller, Failure};
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::address::{endpoints, is_tailscale, plain_source, wake_targets};
+use crate::hello::{Hello, HelloError, Keys, deny, device_of, greet, open, read_hello, seal};
+use crate::pairing::{ANSWER_MS, Endpoints, REVEAL_MS, Relayed, WINDOW_MS, sources};
+use crate::rpc::Request;
+use crate::services::{Crypto, CryptoV1, Links, LinksV1};
+use crate::state::{Link, LinkKind, Out, RelayState, Talk};
+use crate::wanted::links::{Close, Happened, Hold, Send};
+use crate::wire::{Envelope, is_id};
+use crate::{Act, MobileBridge};
+
+pub const GREETING_MS: u32 = 10_000;
+pub const PAIRING_MS: u32 = (REVEAL_MS + WINDOW_MS + ANSWER_MS) as u32;
+pub const NONCE_MS: u64 = 20 * 60 * 1000;
+pub const MAX_NONCES: usize = 4096;
+pub const RECORDS_UNREADABLE: &str = "records-unreadable";
+
+const MAX_WAITING: usize = 1000;
+const BATCH: usize = 16;
+const SEEN_MS: u64 = 60_000;
+
+pub type Reason = &'static str;
+
+pub enum Answer {
+    Welcome,
+    Ask(u64),
+    No(Reason),
+}
+
+#[derive(Serialize)]
+struct Desktop<'a> {
+    id: &'a str,
+    name: &'a str,
+}
+
+#[derive(Serialize)]
+struct Welcome<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    t: Option<&'a str>,
+    desktop: Desktop<'a>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    endpoints: Option<Endpoints>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    wake: Vec<crate::address::Wake>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pair: Option<Promise<'a>>,
+}
+
+#[derive(Serialize)]
+pub struct Promise<'a> {
+    pub v: u32,
+    pub c: &'a str,
+}
+
+impl MobileBridge {
+    pub fn happened(&mut self, happened: Happened, cx: &mut Cx<Act>) {
+        match happened {
+            Happened::Accepted { link, from } => {
+                let from = plain_source(&from);
+                let kind = if is_tailscale(&from) { LinkKind::Tailscale } else { LinkKind::Lan };
+                self.live.links.insert(link, Link { id: link, kind, from, ..Link::default() });
+            }
+            Happened::Dialed { link, name } => self.dialed(link, name, cx),
+            Happened::Message { link, text } => self.message(link, &text, cx),
+            Happened::Closed { link } => self.closed(link, cx),
+            Happened::Failed { name } => self.dial_failed(&name),
+        }
+    }
+
+    pub fn links_left(&mut self, open: &[u64], cx: &mut Cx<Act>) {
+        let gone: Vec<u64> = self.live.links.keys().filter(|link| !open.contains(link)).copied().collect();
+        for link in gone {
+            self.closed(link, cx);
+        }
+        for link in open.iter().filter(|link| !self.live.links.contains_key(link)) {
+            close(cx, *link, 1001, "bridge stopped");
+        }
+    }
+
+    fn message(&mut self, id: u64, text: &str, cx: &mut Cx<Act>) {
+        let Some(link) = self.live.links.get(&id) else {
+            close(cx, id, 1001, "bridge stopped");
+            return;
+        };
+        let frame = serde_json::from_str::<Value>(text).ok().filter(Value::is_object);
+        if link.kind.is_shared() {
+            if let Some(frame) = frame {
+                self.relayed(id, frame, cx);
+            }
+            return;
+        }
+        let Some(frame) = frame else {
+            close(cx, id, 4400, "bad json");
+            return;
+        };
+        if !link.joined {
+            self.join_direct(id, &frame, cx);
+            return;
+        }
+        match frame["type"].as_str() {
+            Some("ping") => send(cx, id, json!({ "type": "pong", "ts": cx.now_ms() }).to_string()),
+            Some("cipher") => self.cipher(id, frame, cx),
+            _ => {}
+        }
+    }
+
+    fn join_direct(&mut self, id: u64, frame: &Value, cx: &mut Cx<Act>) {
+        let said = |key: &str| frame[key].as_str().filter(|text| is_id(text));
+        let wanted = |room: &str| self.refuses() || room == self.book.desktop_id;
+        let asked = said("deviceId").zip(said("roomId").filter(|room| wanted(room)));
+        let Some((device, room)) = asked.filter(|_| frame["type"] == "join" && frame["role"] == "mobile") else {
+            close(cx, id, 4400, "join required");
+            return;
+        };
+        let joined = Joined { kind: "joined", device_id: device, role: "mobile", peers: [Peer { device_id: room, role: "desktop" }] };
+        send(cx, id, serde_json::to_string(&joined).unwrap_or_default());
+        if let Some(link) = self.live.links.get_mut(&id) {
+            link.joined = true;
+        }
+        hold(cx, id, GREETING_MS, "handshake timeout");
+    }
+
+    fn relayed(&mut self, id: u64, frame: Value, cx: &mut Cx<Act>) {
+        let joined = self.live.links.get(&id).is_some_and(|link| link.joined);
+        match frame["type"].as_str() {
+            Some("joined") => self.relay_joined(id, cx),
+            Some("cipher") if joined => self.cipher(id, frame, cx),
+            Some("peer-left") => {
+                if let Some(no) = frame["deviceId"].as_str().and_then(|device| self.talk_on(id, Some(device))) {
+                    self.drop_talk(no, cx);
+                }
+            }
+            Some("error") if joined && frame["to"].is_string() => {}
+            Some("error") => self.relay_refused(id, frame["code"].as_str().unwrap_or("relay error")),
+            _ => {}
+        }
+    }
+
+    fn cipher(&mut self, id: u64, frame: Value, cx: &mut Cx<Act>) {
+        let Ok(envelope) = serde_json::from_value::<Envelope>(frame) else { return };
+        if envelope.is_hello() {
+            self.hello(id, envelope, cx);
+            return;
+        }
+        let shared = self.live.links.get(&id).is_some_and(|link| link.kind.is_shared());
+        let from = envelope.from.clone().filter(|_| shared);
+        if shared && from.is_none() {
+            return;
+        }
+        let Some(no) = self.talk_on(id, from.as_deref()) else { return };
+        let lane = self.run.lanes.entry(no).or_default();
+        if lane.inbox.len() < MAX_WAITING {
+            lane.inbox.push_back(envelope);
+        }
+        self.take(no, cx);
+    }
+
+    pub fn talk_on(&self, link: u64, device: Option<&str>) -> Option<u64> {
+        let mine = |talk: &&Talk| talk.link == link && device.is_none_or(|device| talk.device == device);
+        self.live.talks.iter().find(mine).map(|talk| talk.no)
+    }
+
+    pub fn talk(&self, no: u64) -> Option<&Talk> {
+        self.live.talks.iter().find(|talk| talk.no == no)
+    }
+
+    pub fn talk_mut(&mut self, no: u64) -> Option<&mut Talk> {
+        self.live.talks.iter_mut().find(|talk| talk.no == no)
+    }
+
+    fn is_shared(&self, link: u64) -> bool {
+        self.live.links.get(&link).is_none_or(|link| link.kind.is_shared())
+    }
+
+    pub fn close_direct(&self, link: u64, code: u16, reason: &str, cx: &mut Cx<Act>) {
+        if !self.is_shared(link) {
+            close(cx, link, code, reason);
+        }
+    }
+
+    fn hello(&mut self, link: u64, envelope: Envelope, cx: &mut Cx<Act>) {
+        let Some(device) = device_of(&envelope) else {
+            self.close_direct(link, 4401, HelloError::BadFrame.code(), cx);
+            return;
+        };
+        let Some(identity) = self.live.identity.as_ref().map(|identity| identity.key) else { return };
+        if !self.run.greeting.insert((link, device.clone())) {
+            return;
+        }
+        let (crypto, now) = (cx.service::<CryptoV1>(), cx.now_ms());
+        cx.run(async move { read_hello(&*crypto, identity, &envelope, now).await }, move |read| Act::HelloRead { link, device, read });
+    }
+
+    pub fn hello_read(&mut self, link: u64, device: String, read: Result<Hello, HelloError>, cx: &mut Cx<Act>) {
+        let hello = match read {
+            Ok(hello) => hello,
+            Err(error) => {
+                self.run.greeting.remove(&(link, device));
+                self.close_direct(link, 4401, error.code(), cx);
+                return;
+            }
+        };
+        let identity = self.live.identity.as_ref().map(|one| one.key);
+        let Some(identity) = identity.filter(|_| self.live.links.contains_key(&link)) else {
+            self.run.greeting.remove(&(link, device));
+            forget(cx, vec![hello.key()]);
+            return;
+        };
+        let crypto = cx.service::<CryptoV1>();
+        let (asking, body) = match self.authorize(&hello, link, cx) {
+            Answer::Welcome => (None, self.welcome(None, true)),
+            Answer::Ask(no) => {
+                let promise = self.promise();
+                let promise = promise.as_deref().map(|c| Promise { v: crate::pairing::PAIR_PROTOCOL, c });
+                (Some(no), self.welcome(promise, true))
+            }
+            Answer::No(reason) => {
+                cx.run(async move { deny(&*crypto, &hello, reason).await }, move |done| Act::Denied { link, device, reason, done });
+                return;
+            }
+        };
+        cx.run(
+            async move {
+                let done = greet(&*crypto, identity, &hello, body).await;
+                (hello, done)
+            },
+            move |(hello, done)| Act::Greeted { link, hello, asking, done },
+        );
+    }
+
+    pub fn denied(&mut self, link: u64, device: String, reason: Reason, done: Result<Envelope, Failure>, cx: &mut Cx<Act>) {
+        self.run.greeting.remove(&(link, device));
+        if let Ok(envelope) = done {
+            send(cx, link, envelope.text());
+        }
+        self.close_direct(link, 4403, reason, cx);
+    }
+
+    fn authorize(&mut self, hello: &Hello, link: u64, cx: &mut Cx<Act>) -> Answer {
+        if self.refuses() {
+            return Answer::No(RECORDS_UNREADABLE);
+        }
+        let now = cx.now_ms();
+        self.live.nonces.retain(|(_, until)| *until > now);
+        self.live.limits.prune(now);
+        if self.has_seen(&hello.nonce) {
+            return Answer::No("replayed");
+        }
+        let known = self.book.find(&hello.device).is_some();
+        if let Some(token) = &hello.token {
+            if !self.run.tokens.take(token, now) {
+                return Answer::No("pairing-expired");
+            }
+            self.hide_code(cx);
+            if !known && self.book.is_full() {
+                return Answer::No("too-many-devices");
+            }
+            self.remember_nonce(&hello.nonce, now);
+            self.live.limits.forgive(&self.sources(link, &hello.device));
+            self.add_device(hello, cx);
+            return Answer::Welcome;
+        }
+        if !known && hello.asks != crate::hello::Asks::Nothing {
+            return self.ask(hello, link, cx);
+        }
+        if !self.book.knows(&hello.device, &hello.public) {
+            return Answer::No("not-paired");
+        }
+        self.remember_nonce(&hello.nonce, now);
+        Answer::Welcome
+    }
+
+    pub fn sources(&self, link: u64, device: &str) -> Vec<String> {
+        let from = self.live.links.get(&link).map(|link| link.from.as_str()).unwrap_or_default();
+        sources(from, device)
+    }
+
+    pub fn has_seen(&self, nonce: &str) -> bool {
+        self.live.nonces.iter().any(|(seen, _)| seen == nonce)
+    }
+
+    pub fn remember_nonce(&mut self, nonce: &str, now: u64) {
+        while self.live.nonces.len() >= MAX_NONCES {
+            self.live.nonces.pop_front();
+        }
+        self.live.nonces.push_back((nonce.to_owned(), now + NONCE_MS));
+    }
+
+    pub fn add_device(&mut self, hello: &Hello, cx: &mut Cx<Act>) {
+        let asking = self.live.talks.iter().find(|talk| talk.device == hello.device && talk.pairing).map(|talk| (talk.no, talk.link));
+        if let Some((no, link)) = asking {
+            self.drop_talk(no, cx);
+            self.close_direct(link, 4403, "replaced", cx);
+        }
+        self.book.add(hello, cx.now_ms());
+    }
+
+    pub fn endpoints(&self) -> Endpoints {
+        let mut found = self.live.listen.map(|listen| endpoints(&self.run.here.cards, listen.port)).unwrap_or_default();
+        found.relay = self.rooms.active.as_ref().and_then(|room| self.relayed_in(&room.id));
+        found
+    }
+
+    pub fn relayed_in(&self, room: &str) -> Option<Relayed> {
+        let url = self.config.relay.clone()?;
+        Some(Relayed { url, room: room.to_owned(), access_code: self.run.access_code.clone() })
+    }
+
+    pub fn welcome(&self, pair: Option<Promise>, sealed: bool) -> Vec<u8> {
+        let full = pair.is_none();
+        let welcome = Welcome {
+            t: sealed.then_some("welcome"),
+            desktop: Desktop { id: &self.book.desktop_id, name: &self.config.name },
+            endpoints: full.then(|| self.endpoints()),
+            wake: if full { wake_targets(&self.run.here.cards) } else { Vec::new() },
+            pair,
+        };
+        serde_json::to_vec(&welcome).unwrap_or_default()
+    }
+
+    pub fn greeted(&mut self, link: u64, hello: Hello, asking: Option<u64>, done: Result<(Envelope, Keys), Failure>, cx: &mut Cx<Act>) {
+        self.run.greeting.remove(&(link, hello.device.clone()));
+        let still_asking = asking.is_none() || asking == self.run.asking.as_ref().map(|one| one.no);
+        let Ok((envelope, keys)) = done else {
+            if asking.is_some() && still_asking {
+                self.end_asking(false, cx);
+            }
+            self.close_direct(link, 4401, HelloError::BadHello.code(), cx);
+            return;
+        };
+        let Some(kind) = self.live.links.get(&link).map(|link| link.kind).filter(|_| still_asking) else {
+            forget(cx, vec![keys.send, keys.receive]);
+            return;
+        };
+        if asking.is_none() && !self.book.knows(&hello.device, &hello.public) {
+            forget(cx, vec![keys.send, keys.receive]);
+            self.close_direct(link, 4403, "not-paired", cx);
+            return;
+        }
+        while let Some(before) = self.talk_on(link, kind.is_shared().then_some(hello.device.as_str())) {
+            self.drop_talk(before, cx);
+        }
+        send(cx, link, envelope.text());
+        self.live.last_talk += 1;
+        let no = self.live.last_talk;
+        self.live.talks.push(Talk {
+            no,
+            link,
+            kind,
+            device: hello.device,
+            public: hello.public,
+            name: hello.name,
+            keys,
+            pairing: asking.is_some(),
+            ..Talk::default()
+        });
+        if let Some(asking) = self.run.asking.as_mut().filter(|one| Some(one.no) == asking) {
+            asking.talk = Some(no);
+        }
+        if !kind.is_shared() {
+            hold(cx, link, if asking.is_some() { PAIRING_MS } else { GREETING_MS }, "handshake timeout");
+        }
+    }
+
+    fn take(&mut self, no: u64, cx: &mut Cx<Act>) {
+        let Some(key) = self.talk(no).map(|talk| talk.keys.receive) else { return };
+        let Some(lane) = self.run.lanes.get_mut(&no).filter(|lane| !lane.opening) else { return };
+        let Some(envelope) = lane.inbox.pop_front() else { return };
+        lane.opening = true;
+        let crypto = cx.service::<CryptoV1>();
+        cx.run(async move { open(&*crypto, key, &envelope).await }, move |plain| Act::Opened { no, plain });
+    }
+
+    pub fn opened(&mut self, no: u64, plain: Option<Vec<u8>>, cx: &mut Cx<Act>) {
+        if let Some(lane) = self.run.lanes.get_mut(&no) {
+            lane.opening = false;
+        }
+        if let Some(plain) = plain.filter(|plain| serde_json::from_slice::<serde::de::IgnoredAny>(plain).is_ok()) {
+            self.heard(no, &plain, cx);
+        }
+        self.take(no, cx);
+    }
+
+    fn heard(&mut self, no: u64, plain: &[u8], cx: &mut Cx<Act>) {
+        let Some(talk) = self.talk(no).cloned() else { return };
+        let request = Request::read(plain);
+        if talk.pairing {
+            if let Some(request) = request.filter(|_| !talk.closing) {
+                self.asked(no, request, cx);
+            }
+            return;
+        }
+        if !self.book.knows(&talk.device, &talk.public) {
+            self.drop_talk(no, cx);
+            self.close_direct(talk.link, 4403, "not-paired", cx);
+            return;
+        }
+        let now = cx.now_ms();
+        if self.book.find(&talk.device).is_some_and(|device| now.saturating_sub(device.last_seen_at) >= SEEN_MS) {
+            self.book.seen(&talk.device, now);
+        }
+        if !talk.verified {
+            self.book.rename(&talk.device, &talk.name, now);
+            self.verify(no, cx);
+        }
+        if let Some(request) = request.filter(|_| !talk.closing) {
+            self.call(no, request, cx);
+        }
+    }
+
+    pub fn verify(&mut self, no: u64, cx: &mut Cx<Act>) {
+        let Some(talk) = self.talk_mut(no) else { return };
+        talk.verified = true;
+        talk.pairing = false;
+        let (link, shared) = (talk.link, talk.kind.is_shared());
+        if !shared {
+            hold(cx, link, 0, "");
+        }
+        self.talks_changed(cx);
+    }
+
+    pub fn say(&mut self, no: u64, out: Out, cx: &mut Cx<Act>) {
+        let Some((link, shared)) = self.talk(no).map(|talk| (talk.link, talk.kind.is_shared())) else { return };
+        let lane = self.run.lanes.entry(no).or_default();
+        if lane.outbox.len() >= MAX_WAITING {
+            self.drop_talk(no, cx);
+            if !shared {
+                close(cx, link, 4408, "too slow");
+            }
+            return;
+        }
+        lane.outbox.push_back(out);
+        self.give(no, cx);
+    }
+
+    fn give(&mut self, no: u64, cx: &mut Cx<Act>) {
+        let Some(talk) = self.talk(no).cloned() else { return };
+        let Some(lane) = self.run.lanes.get_mut(&no).filter(|lane| !lane.sending && !lane.outbox.is_empty()) else { return };
+        lane.sending = true;
+        let most = lane.outbox.len().min(BATCH);
+        let batch: Vec<Out> = lane.outbox.drain(..most).collect();
+        let (crypto, links) = (cx.service::<CryptoV1>(), cx.service::<LinksV1>());
+        cx.run(async move { pass(&*crypto, &*links, &talk, batch).await }, move |done| Act::Given { no, done });
+    }
+
+    pub fn given(&mut self, no: u64, done: Result<bool, Failure>, cx: &mut Cx<Act>) {
+        if let Some(lane) = self.run.lanes.get_mut(&no) {
+            lane.sending = false;
+        }
+        match done {
+            Ok(true) => self.unpaired(no, cx),
+            Ok(false) => self.give(no, cx),
+            Err(_) => {
+                let link = self.talk(no).map(|talk| talk.link);
+                self.drop_talk(no, cx);
+                if let Some(link) = link {
+                    self.close_direct(link, 1011, "send failed", cx);
+                }
+            }
+        }
+    }
+
+    pub fn emit<T: Serialize>(&mut self, name: &str, data: &T, to: impl Fn(&Talk) -> bool, cx: &mut Cx<Act>) {
+        let list: Vec<u64> = self.live.talks.iter().filter(|talk| talk.verified && !talk.closing && to(talk)).map(|talk| talk.no).collect();
+        if list.is_empty() {
+            return;
+        }
+        let body = crate::rpc::event(name, data);
+        for no in list {
+            self.say(no, Out::Say(body.clone()), cx);
+        }
+    }
+
+    pub fn drop_talk(&mut self, no: u64, cx: &mut Cx<Act>) {
+        let Some(at) = self.live.talks.iter().position(|talk| talk.no == no) else { return };
+        let talk = self.live.talks.remove(at);
+        self.run.lanes.remove(&no);
+        forget(cx, vec![talk.keys.send, talk.keys.receive]);
+        if self.run.asking.as_ref().is_some_and(|asking| asking.talk == Some(no)) {
+            self.end_asking(true, cx);
+        }
+        if talk.verified {
+            self.talks_changed(cx);
+        }
+    }
+
+    pub fn closed(&mut self, id: u64, cx: &mut Cx<Act>) {
+        let Some(link) = self.live.links.remove(&id) else { return };
+        if self.run.asking.as_ref().is_some_and(|asking| asking.link == id) {
+            self.end_asking(true, cx);
+        }
+        while let Some(no) = self.talk_on(id, None) {
+            self.drop_talk(no, cx);
+        }
+        self.run.greeting.retain(|(on, _)| *on != id);
+        if link.kind.is_shared() && self.is_active_dial(&link.dial) && self.run.relay != RelayState::Refused {
+            self.run.relay = RelayState::Offline;
+        }
+    }
+
+    pub fn revoke(&mut self, device: &str, cx: &mut Cx<Act>) -> bool {
+        let existed = self.book.remove(device);
+        while let Some((no, link)) = self.live.talks.iter().find(|talk| talk.device == device).map(|talk| (talk.no, talk.link)) {
+            self.drop_talk(no, cx);
+            self.close_direct(link, 4403, "revoked", cx);
+        }
+        existed
+    }
+
+    fn unpaired(&mut self, no: u64, cx: &mut Cx<Act>) {
+        let Some(talk) = self.talk(no).filter(|talk| talk.verified) else { return };
+        let device = talk.device.clone();
+        if self.revoke(&device, cx) {
+            self.turn_room(cx);
+        }
+    }
+
+    pub fn refuses(&self) -> bool {
+        self.run.trouble.is_some_and(crate::state::Trouble::refuses)
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Joined<'a> {
+    #[serde(rename = "type")]
+    kind: &'a str,
+    device_id: &'a str,
+    role: &'a str,
+    peers: [Peer<'a>; 1],
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Peer<'a> {
+    device_id: &'a str,
+    role: &'a str,
+}
+
+async fn pass(crypto: &dyn Crypto, links: &dyn Links, talk: &Talk, batch: Vec<Out>) -> Result<bool, Failure> {
+    for out in batch {
+        match out {
+            Out::Say(body) => {
+                let to = talk.kind.is_shared().then(|| talk.device.clone());
+                let envelope = seal(crypto, talk.keys.send, body, None, to).await?;
+                links.send(Caller::default(), Send { link: talk.link, text: envelope.text() }).await?;
+            }
+            Out::Close(code, reason) => {
+                if !talk.kind.is_shared() {
+                    links.close(Caller::default(), Close { link: talk.link, code, reason: reason.to_owned() }).await?;
+                }
+            }
+            Out::Unpaired => return Ok(true),
+        }
+    }
+    Ok(false)
+}
+
+pub fn send(cx: &mut Cx<Act>, link: u64, text: String) {
+    let links = cx.service::<LinksV1>();
+    cx.send(async move { links.send(Caller::default(), Send { link, text }).await });
+}
+
+pub fn close(cx: &mut Cx<Act>, link: u64, code: u16, reason: &str) {
+    let links = cx.service::<LinksV1>();
+    let close = Close { link, code, reason: reason.to_owned() };
+    cx.send(async move { links.close(Caller::default(), close).await });
+}
+
+pub fn hold(cx: &mut Cx<Act>, link: u64, for_ms: u32, reason: &str) {
+    let links = cx.service::<LinksV1>();
+    let hold = Hold { link, for_ms, reason: reason.to_owned() };
+    cx.send(async move { links.hold(Caller::default(), hold).await });
+}
+
+pub fn forget(cx: &mut Cx<Act>, keys: Vec<u64>) {
+    let crypto = cx.service::<CryptoV1>();
+    cx.send(async move { crypto.forget(Caller::default(), keys).await });
+}

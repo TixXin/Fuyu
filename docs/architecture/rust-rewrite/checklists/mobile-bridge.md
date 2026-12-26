@@ -10,6 +10,7 @@ last_reviewed: 2026-12-23
 - 旧版仓库主线的插件已是 0.39.6，多一件事：电脑读到过 WorkBuddy 国内版的可用积分时，随用量一起给手机，不为手机多查一次（`1981d822e`）。本仓库还没有。
 - 路径缩写：`M/` = `plugins/v3/official/mobile-bridge/src/`，`C/` = `packages/mobile-client/src/`，`K/` = `src/desktop/tauri/crates/fuyu-kernel/src/`，`T/` = `src/desktop/tauri/src/`，`W/` = `src/desktop/ui/windows/settings/`。
 - 编号：G 是现状规则，M 是修过、必须保住的规则。
+- 新版做到哪、每条由哪个测试守着、哪些要真手机验，见 `src/fuyu/plugins/mobile-bridge/CHECKLIST.md`。
 - 锁屏提醒见 [agents-and-messages.md](../agents-and-messages.md)「AI 代理：手机推送」，这里不重复。新版的分法见 [features/agents.md](../features/agents.md)「手机远控」。
 
 ## 1. 安全：密钥和存什么

@@ -1022,6 +1022,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "mobile-bridge"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "fuyu-contracts-agents",
+ "fuyu-contracts-planner",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-image",
+ "fuyu-system-input",
+ "fuyu-system-legacy",
+ "fuyu-system-machine",
+ "getrandom",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "music"
 version = "0.1.0"
 dependencies = [

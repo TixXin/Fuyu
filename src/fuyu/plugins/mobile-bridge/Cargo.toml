@@ -1,0 +1,57 @@
+[package]
+name = "mobile-bridge"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+fuyu-contracts-agents.workspace = true
+fuyu-contracts-planner.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-image.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-machine.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/mobile-bridge"
+title = { zh = "手机远控", en = "Phone remote" }
+summary = { zh = "用手机上的浮屿看电脑上的 AI 会话、处理审批", en = "See the AI sessions on this computer and answer approvals from Fuyu on your phone" }
+icon = "assets/icon.svg"
+categories = ["ai", "tools"]
+keywords = ["phone", "mobile", "remote", "pair", "relay", "手机", "远控", "远程", "配对", "中继"]
+off_at_first = true
+uses = [
+  "agents/v1", "agents.approvals/v1", "agents.control/v1", "agents.transcript/v1", "blob/v1", "clipboard/v1", "crypto/v1", "fs/v1", "image/v1",
+  "keep-awake/v1", "lan/v1", "legacy/v1", "links/v1", "power/v1", "secrets/v1", "timer/v1", "todos/v1",
+]
+points = [
+  { kind = "settings.page/v2", id = "phone", title = { zh = "手机远控", en = "Phone remote" } },
+  { kind = "island.banner/v2", id = "pair", title = { zh = "手机请求配对", en = "A phone asks to pair" } },
+  { kind = "island.banner/v2", id = "outdated", title = { zh = "旧版手机 App 请求配对", en = "An old phone app asks to pair" } },
+]
+settings = [
+  { key = "enabled", kind = "toggle", title = { zh = "开启手机远控", en = "Turn on phone remote" }, default = false, sync = "local", help = { zh = "没开时不占端口，也不在后台联网。", en = "While off, no port is open and nothing runs in the background." } },
+  { key = "desktopName", kind = "text", title = { zh = "在手机上显示的名字", en = "Name shown on the phone" }, default = "", sync = "local", show_if = { key = "enabled", is = true }, help = { zh = "留空用电脑名。", en = "Leave empty for the computer's name." } },
+  { key = "lan", kind = "toggle", title = { zh = "局域网和 Tailscale 直连", en = "Direct over LAN and Tailscale" }, default = true, sync = "local", show_if = { key = "enabled", is = true }, help = { zh = "手机和电脑在同一个网络或同一个 Tailscale 网络里时最快。", en = "Fastest when the phone is on the same network or the same Tailscale network." } },
+  { key = "port", kind = "number", title = { zh = "直连端口", en = "Direct port" }, default = 47821, min = 1024, max = 65535, sync = "local", show_if = { key = "lan", is = true } },
+  { key = "discoverable", kind = "toggle", title = { zh = "让同一 Wi‑Fi 下的手机找到这台电脑", en = "Let phones on the same Wi-Fi find this computer" }, default = false, sync = "local", show_if = { key = "lan", is = true }, help = { zh = "扫码或粘贴配对码不受影响。打开后手机打开浮屿就能看到这台电脑，点连接后这里会弹出确认。", en = "Scanning or pasting a pairing code still works without it. When on, phones running Fuyu see this computer and tapping Connect asks you here first." } },
+  { key = "relay", kind = "toggle", title = { zh = "用自建中继", en = "Use my own relay" }, default = false, sync = "local", show_if = { key = "enabled", is = true }, help = { zh = "手机不在同一个网络时，经过你自己的中继连过来。中继看不到内容。", en = "Reach this computer through your own relay when the phone is on another network. The relay never sees the content." } },
+  { key = "relayUrl", kind = "text", title = { zh = "中继地址", en = "Relay address" }, default = "", sync = "local", show_if = { key = "relay", is = true }, help = { zh = "自建盲中继的 WebSocket 地址，例如 wss://relay.example.com/ws。", en = "The WebSocket address of your blind relay, such as wss://relay.example.com/ws." } },
+  { key = "keepAwake", kind = "toggle", title = { zh = "手机连着时一直不让电脑休眠", en = "Always keep awake while a phone is connected" }, default = true, sync = "local", show_if = { key = "enabled", is = true }, help = { zh = "即使没有 AI 代理在跑，只要有手机连着也不休眠。", en = "Prevents sleep whenever a phone is connected, even with no AI agent running." } },
+]
