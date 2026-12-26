@@ -81,8 +81,15 @@ pub(super) struct Home {
 struct Shelf(Weak<Bridge>);
 
 impl BoardHost for Shelf {
-    fn widget(&self, piece: &Piece, _: &mut Window, _: &mut App) -> AnyElement {
-        let inside = self.0.upgrade().and_then(|bridge| bridge.face_of(&piece.id));
+    fn widget(&self, piece: &Piece, window: &mut Window, cx: &mut App) -> AnyElement {
+        let inside = self.0.upgrade().and_then(|bridge| {
+            let picture = bridge.faces.borrow().previews.contains(&window.window_handle().window_id());
+            if picture && bridge.board().is_none_or(|board| board.entity_id() != window.current_view()) {
+                Some(bridge.widget_picture(piece, window, cx).unwrap_or_else(super::preview::missing))
+            } else {
+                bridge.face_of(&piece.id).map(IntoElement::into_any_element)
+            }
+        });
         div().size_full().overflow_hidden().children(inside).into_any_element()
     }
 
@@ -273,6 +280,7 @@ impl Bridge {
     pub(super) fn board_told(&self, deed: BoardDeed, cx: &mut App) {
         match deed {
             BoardDeed::Changed(layout) => {
+                self.retain_previews(&layout);
                 self.keep_faces(Place::Home, |id| layout.item(id).is_some());
                 if let Some(home) = self.home.borrow_mut().as_mut() {
                     home.chosen = true;

@@ -216,6 +216,7 @@ impl Bridge {
             self.windows.get_or_init(|| self.window_host(cx));
         }
         self.pictures.serve(cx);
+        self.watch_previews(cx);
         if let Some((file, old)) = self.keeping.borrow_mut().take() {
             home::keep(file, old, self.inbox.clone(), cx);
         }
@@ -225,6 +226,7 @@ impl Bridge {
                 let mut pending = Some(msg);
                 let mut deliver = |island: &mut app_shell_ui::Island, window: &mut Window, cx: &mut gpui::Context<app_shell_ui::Island>| {
                     if let Some(msg) = pending.take() {
+                        bridge.invalidate_previews(&msg, cx);
                         bridge.take(msg, island, window, cx);
                     }
                 };
@@ -368,11 +370,7 @@ impl Host for Bridge {
     }
 
     fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
-        if page.key == home::HOME {
-            let board = self.board().map(|real| app_shell_ui::board::Board::picture_of(&real, size.map(f32::from), window, cx));
-            return div().w(size.width).h(size.height).children(board).into_any_element();
-        }
-        self.page_body(At::of(Point::IslandPage, &page.key).as_ref(), size, cx)
+        self.preview(page, size, window, cx)
     }
 
     fn banner(&self, plugin: &str, id: &str, _: &mut Window, _: &mut App) -> AnyElement {
@@ -397,9 +395,13 @@ impl Host for Bridge {
         self.mark_read(At::new(plugin, Point::Banner, id), read, cx);
     }
 
-    fn header(&self, entry: &HeaderEntry, _: &mut Window, _: &mut App) -> AnyElement {
+    fn header(&self, entry: &HeaderEntry, window: &mut Window, cx: &mut App) -> AnyElement {
         if entry.key == home::ADJUST {
             return self.adjust_button();
+        }
+        if super::preview::in_settings(window) {
+            let inside = self.preview_content(Point::Header, &entry.key, &entry.plugin, window, cx);
+            return div().children(inside).into_any_element();
         }
         self.header_view(entry)
     }

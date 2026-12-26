@@ -1,6 +1,6 @@
 use std::{cell::{Cell, RefCell}, collections::{BTreeMap, HashMap}, rc::Rc};
 
-use app_kit::{Live, form::Form, image::Trouble, image_viewer::ImageViewer, input::Input, table::Table, textarea::{Pasted, Textarea}, timeline::Timeline};
+use app_kit::{Live, form::Form, icon::IconSource, image::Trouble, image_viewer::ImageViewer, input::Input, table::Table, textarea::{Pasted, Textarea}, timeline::Timeline};
 use fuyu_api::UserAct;
 use fuyu_view::{Action, Node};
 use gpui::{App, Entity, SharedString, Task};
@@ -8,14 +8,22 @@ use serde_json::Value;
 
 use crate::{event::Event, kept::{Shown, Typed, Typing}};
 
-type Svgs = Box<dyn Fn(&str) -> Option<app_kit::icon::IconSource>>;
+type Svgs = Box<dyn Fn(&str) -> Option<IconSource>>;
 type Pictures = Box<dyn Fn(&str) -> Option<SharedString>>;
 pub(crate) type Keeps = Rc<dyn Fn(Pasted, &mut App) -> Task<Result<u64, Trouble>>>;
 
+#[derive(Clone, Default)]
+pub(crate) struct Resolved {
+    svgs: HashMap<String, IconSource>,
+    pictures: HashMap<String, SharedString>,
+}
+
 pub(crate) struct Shared {
     pub send: Box<dyn Fn(Event)>,
+    pub still: bool,
     pub svgs: RefCell<Option<Svgs>>,
     pub pictures: RefCell<Option<Pictures>>,
+    pub resolved: RefCell<Rc<Resolved>>,
     pub remote: app_kit::image::LoadPicture,
     pub keeps: RefCell<Option<Keeps>>,
     pub drawn: RefCell<Drawn>,
@@ -40,7 +48,7 @@ pub(crate) struct Drawn {
 
 impl Shared {
     pub fn act(&self, action: &Action, list: Option<String>, row: Option<String>, value: Option<Value>) {
-        if !action.is_empty() {
+        if !self.still && !action.is_empty() {
             (self.send)(Event::Act(UserAct::new(action.clone()).with_list(list).with_row(row).with_value(value)));
         }
     }
@@ -55,7 +63,7 @@ pub(crate) struct At {
 
 impl At {
     pub fn top(shared: &Rc<Shared>) -> Self {
-        Self { shared: Rc::clone(shared), row: None, still: false }
+        Self { shared: Rc::clone(shared), row: None, still: shared.still }
     }
 
     fn place(&self) -> (Option<String>, Option<String>) {
@@ -72,7 +80,10 @@ impl At {
     }
 
     pub fn press(&self, action: &Action, seal: &str) {
-        if self.still || seal.is_empty() || action.is_empty() {
+        if self.still {
+            return;
+        }
+        if seal.is_empty() || action.is_empty() {
             return self.act(action, None);
         }
         let (list, row) = self.place();
@@ -112,10 +123,26 @@ impl At {
     }
 
     pub fn picture(&self, path: &str) -> Option<SharedString> {
-        self.shared.pictures.borrow().as_ref().and_then(|find| find(path))
+        if self.shared.still {
+            return self.shared.resolved.borrow().pictures.get(path).cloned();
+        }
+        let key = self.shared.pictures.borrow().as_ref().and_then(|find| find(path))?;
+        let mut resolved = self.shared.resolved.borrow_mut();
+        if resolved.pictures.len() < fuyu_view::NODE_LIMIT && resolved.pictures.get(path) != Some(&key) {
+            Rc::make_mut(&mut resolved).pictures.insert(path.to_owned(), key.clone());
+        }
+        Some(key)
     }
 
-    pub fn svg(&self, path: &str) -> Option<app_kit::icon::IconSource> {
-        self.shared.svgs.borrow().as_ref().and_then(|find| find(path))
+    pub fn svg(&self, path: &str) -> Option<IconSource> {
+        if self.shared.still {
+            return self.shared.resolved.borrow().svgs.get(path).cloned();
+        }
+        let icon = self.shared.svgs.borrow().as_ref().and_then(|find| find(path))?;
+        let mut resolved = self.shared.resolved.borrow_mut();
+        if resolved.svgs.len() < fuyu_view::NODE_LIMIT && resolved.svgs.get(path) != Some(&icon) {
+            Rc::make_mut(&mut resolved).svgs.insert(path.to_owned(), icon.clone());
+        }
+        Some(icon)
     }
 }

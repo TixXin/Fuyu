@@ -1,3 +1,5 @@
+mod picture;
+
 use std::{cell::RefCell, rc::Rc};
 
 use app_kit::{Live, grid::Grid, image::Trouble, input::{Autofocus, Input}, list::List, table::Table, textarea::Pasted, timeline::Timeline, toast::Toasts};
@@ -7,6 +9,8 @@ use gpui::{App, Context, Entity, InteractiveElement, IntoElement, ParentElement,
 
 use crate::{at::{At, Drawn, Shared}, draw, event::Event, kept::{Kept, Renew}};
 
+pub use picture::PagePicture;
+
 const TALLEST_LIST: f32 = 360.0;
 
 pub struct Page {
@@ -15,12 +19,33 @@ pub struct Page {
     pub(crate) kept: Kept,
     pub(crate) tallest: f32,
     pub(crate) autofocus: Autofocus,
+    frames: picture::Frames,
 }
 
 impl Page {
     pub fn new(send: impl Fn(Event) + 'static) -> Self {
-        let shared = Shared { send: Box::new(send), svgs: RefCell::new(None), pictures: RefCell::new(None), remote: draw::remote_loader(), keeps: RefCell::new(None), drawn: RefCell::new(Drawn::default()), typing: RefCell::default(), typed: RefCell::default(), unread: Default::default() };
-        Self { shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST, autofocus: Autofocus::default() }
+        Self::with_sender(Some(Box::new(send)))
+    }
+
+    fn with_sender(send: Option<Box<dyn Fn(Event)>>) -> Self {
+        let still = send.is_none();
+        let shared = Shared {
+            still,
+            send: send.unwrap_or_else(|| Box::new(|_| {})),
+            svgs: RefCell::new(None),
+            pictures: RefCell::new(None),
+            resolved: RefCell::default(),
+            remote: if still { Rc::new(|_, _| Task::ready(Err(Trouble::Blocked))) } else { draw::remote_loader() },
+            keeps: RefCell::new(None),
+            drawn: RefCell::new(Drawn::default()),
+            typing: RefCell::default(),
+            typed: RefCell::default(),
+            unread: Default::default(),
+        };
+        Self {
+            shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST,
+            autofocus: Autofocus::default(), frames: picture::Frames::default(),
+        }
     }
 
     pub fn svgs(self, find: impl Fn(&str) -> Option<app_kit::icon::IconSource> + 'static) -> Self {
@@ -55,6 +80,10 @@ impl Page {
     }
 
     pub fn set(&mut self, tree: Node, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.shared.still {
+            self.shared.resolved.take();
+        }
+        self.frames.replace();
         self.tree = Some(Rc::new(tree));
         self.keep_lists(window, cx);
         self.keep_data(cx);
@@ -63,21 +92,30 @@ impl Page {
     }
 
     pub fn put_rows(&mut self, list: &str, from: u32, rows: Vec<Row>, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.shared.still {
+            return false;
+        }
         let from = from as usize;
         let Some(end) = self.take_rows(list, from, rows, cx) else {
             return false;
         };
+        self.frames.received(list, from..end, &self.kept);
         self.keep(&Renew::Rows(SharedString::from(list.to_owned()), from..end), window, cx);
         cx.notify();
         true
     }
 
     pub fn rows_changed(&mut self, list: &str, cx: &mut Context<Self>) -> bool {
-        self.mark_stale(list, cx)
+        if self.shared.still || !self.mark_stale(list, cx) {
+            return false;
+        }
+        self.frames.discard_rows(list);
+        cx.notify();
+        true
     }
 
     pub fn edit(&mut self, key: &str, edit: Edit, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if edit == Edit::Unknown {
+        if self.shared.still || edit == Edit::Unknown {
             return false;
         }
         let inserted = matches!(edit, Edit::Insert(_));
