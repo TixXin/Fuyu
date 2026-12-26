@@ -2,6 +2,7 @@
 
 mod compat;
 mod contract;
+pub mod extensions;
 mod inbound;
 mod macros;
 mod manifest;

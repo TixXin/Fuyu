@@ -8,6 +8,24 @@ use serde::{Deserialize, Serialize};
 /// The service name.
 pub const SERVICE: &str = "commands/v1";
 
+/// 主程序核对过的动作位置。三个字段都相同才是同一个位置。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ActionSlot {
+    /// 声明这个位置的插件 ID。执行命令时用 Command.plugin。
+    pub owner: String,
+    /// 所有者给位置起的本地名。
+    pub name: String,
+    /// 位置的版本，与插件版本无关。
+    pub version: u32,
+}
+
+impl ActionSlot {
+    pub const fn new(owner: String, name: String, version: u32) -> Self {
+        Self { owner, name, version }
+    }
+}
+
 /// One command of a plugin that is on.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -32,6 +50,9 @@ pub struct Command {
     pub takes_selection: bool,
     /// It works on a link or file handed in from outside, so it does little when run from a list.
     pub takes_handed: bool,
+    /// 当前匹配的位置，按所有者、位置名、版本排序。老主程序省略。收到 changed 后重新列出。
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "fuyu_api::read_items")]
+    pub action_slots: Vec<ActionSlot>,
 }
 
 impl Command {
@@ -50,6 +71,7 @@ fuyu_api::setters!(Command {
     with_opens_island => opens_island: bool,
     with_takes_selection => takes_selection: bool,
     with_takes_handed => takes_handed: bool,
+    with_action_slots => action_slots: Vec<ActionSlot>,
 });
 
 /// One installed plugin.
@@ -175,5 +197,37 @@ impl Commands for FakeCommands {
 
     fn run(&self, _caller: Caller, request: Run) -> BoxFuture<'_, Result<(), Failure>> {
         Box::pin(std::future::ready(self.start(request)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use fuyu_api::{Json, decode, decode_items, encode};
+
+    use super::*;
+
+    #[test]
+    fn action_slots_are_optional_and_bad_items_do_not_drop_the_command() {
+        let old: Command = decode(br#"{"plugin":"@a/b","id":"go"}"#).unwrap();
+        assert!(old.action_slots.is_empty());
+        let wire: Json = decode(&encode(&old).unwrap()).unwrap();
+        assert!(wire.get("actionSlots").is_none());
+
+        let commands = decode_items::<Command>(br#"[
+          {"plugin":"@a/b","id":"go","actionSlots":[
+            {"owner":"@a/host","name":"bar"},
+            {"owner":"@a/host","name":"bar","version":1,"future":true}
+          ]}
+        ]"#).unwrap();
+        let slot = ActionSlot::new("@a/host".into(), "bar".into(), 1);
+        assert_eq!(commands, [old.with_action_slots(vec![slot])]);
+        #[derive(Deserialize)]
+        struct OldCommand {
+            plugin: String,
+            id: String,
+        }
+        let legacy: OldCommand = decode(&encode(&commands[0]).unwrap()).unwrap();
+        assert_eq!((legacy.plugin.as_str(), legacy.id.as_str()), ("@a/b", "go"));
+        assert!(decode::<Run>(br#"{"id":"go"}"#).is_err());
     }
 }

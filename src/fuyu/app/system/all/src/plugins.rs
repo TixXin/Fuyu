@@ -1,3 +1,4 @@
+mod extensions;
 mod intents;
 mod services;
 
@@ -61,7 +62,7 @@ impl Commands for Desk {
             let (plugins, locale) = (kernel.plugins(), kernel.locale());
             let of_plugin = |listed: &Listed| plugins.iter().any(|plugin| plugin.id == listed.plugin);
             let all = kernel.commands().into_iter().filter(of_plugin);
-            Ok(all.map(|listed| told(listed, &plugins, &locale)).collect())
+            Ok(extensions::matched(&kernel, &plugins, all.map(|listed| told(listed, &plugins, &locale))))
         })
     }
 
@@ -70,7 +71,7 @@ impl Commands for Desk {
             let kernel = self.kernel()?;
             let (plugins, locale) = (kernel.plugins(), kernel.locale());
             let all = kernel.commands().into_iter().filter(|listed| listed.command.fallback);
-            Ok(all.map(|listed| told(listed, &plugins, &locale)).collect())
+            Ok(extensions::matched(&kernel, &plugins, all.map(|listed| told(listed, &plugins, &locale))))
         })
     }
 

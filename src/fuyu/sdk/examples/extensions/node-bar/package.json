@@ -1,0 +1,24 @@
+{
+  "name": "@demo/node-bar",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": { "node": ">=22.12" },
+  "devDependencies": {
+    "@fuyu/plugin": "file:../../../node",
+    "esbuild": "0.28.1",
+    "typescript": "~5.8.3"
+  },
+  "fuyu": {
+    "runtime": "node",
+    "title": { "zh": "Node 工具条", "en": "Node toolbar" },
+    "summary": { "zh": "列出其他插件提供的动作", "en": "Show actions from other plugins" },
+    "icon": "assets/icon.svg",
+    "categories": ["tools"],
+    "uses": ["commands/v1"],
+    "points": [{ "kind": "island.page/v2", "id": "main", "title": { "zh": "Node 工具条", "en": "Node toolbar" } }],
+    "action_slots": [{ "name": "toolbar", "version": 1 }]
+  }
+}
