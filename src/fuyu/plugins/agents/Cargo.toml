@@ -34,6 +34,10 @@ keywords = ["agent", "session", "claude", "codex", "会话", "代理"]
 provides = ["agents/v1", "agents.harness/v1", "agents.control/v1", "agents.transcript/v1"]
 uses = ["terminals/v1", "search.source/v1", "commands/v1", "relay/v1", "fs/v1", "process/v1"]
 
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "AI 会话", en = "AI sessions" }, height = 420 },
+]
+
 settings = [
   { key = "sessionHours", kind = "choice", title = { zh = "列出多久以内的会话", en = "List sessions of the last" }, help = { zh = "等你的会话一直列着", en = "Sessions waiting for you always stay" }, options = [
     { value = 1, zh = "1 小时", en = "1 hour" },

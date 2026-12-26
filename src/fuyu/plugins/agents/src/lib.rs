@@ -1,6 +1,7 @@
 pub mod book;
 pub mod control;
 pub mod jump;
+mod page;
 pub mod rules;
 mod search;
 mod serve;
@@ -12,15 +13,14 @@ use std::sync::Arc;
 use fuyu_contracts_agents::{
     Session,
     agents::{AgentsV1, Key},
-    control::ControlV1,
+    control::{Can, ControlV1, Outcome},
     harness::HarnessV1,
     jump::{Landed, TerminalsV1},
-    transcript::TranscriptV1,
+    transcript::{Page, TranscriptV1},
 };
 use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as Installed};
 use fuyu_contracts_search::source::{Run, SearchSourceV1};
 use fuyu_plugin::api::Caller;
-use fuyu_plugin::view::text;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts};
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_machine::process::{Output, ProcessV1, Run as Command};
@@ -29,9 +29,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::book::Book;
 use crate::rules::Rules;
+use crate::page::Screen;
 use crate::search::Index;
 use crate::serve::{Server, Shared, lock};
 
+pub use crate::page::LIST;
 pub use crate::search::{SOURCE, label};
 
 pub const PLUGIN_ID: &str = "@fuyu/agents";
@@ -46,14 +48,33 @@ pub struct Agents {
     sent: Option<Vec<Session>>,
     #[serde(skip)]
     index: Index,
+    #[serde(skip)]
+    screen: Screen,
 }
 
 #[derive(Serialize, Deserialize)]
 pub enum Act {
     Archive(Key),
     Restore(Key),
-    #[serde(skip)]
     Pin(Key, bool),
+    Open(Key),
+    Close,
+    Archived(bool),
+    Older(u64),
+    Draft,
+    Send,
+    Stop,
+    Jump(Key),
+    #[serde(skip)]
+    Read(Key, u64, Page),
+    #[serde(skip)]
+    Could(Key, Can),
+    #[serde(skip)]
+    Sent(Key, Outcome),
+    #[serde(skip)]
+    Stopped(Key, Outcome),
+    #[serde(skip)]
+    Jumped(Key, Result<Landed, Failure>),
     #[serde(skip)]
     Resume(Key, Command),
     #[serde(skip)]
@@ -91,6 +112,7 @@ impl Agents {
             self.sent = Some(known);
         }
         self.index(cx);
+        self.follow(cx);
     }
 
     fn ask_plugins(&self, cx: &mut Cx<Act>) {
@@ -112,7 +134,11 @@ impl Plugin for Agents {
     };
 
     fn view(&self, _surface: &Surface, env: &Env) -> Node {
-        text(env.t("page.none")).into()
+        self.page(env)
+    }
+
+    fn visible(&mut self, _surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
+        self.shown(visible, cx);
     }
 
     fn start(&mut self, cx: &mut Cx<Act>) {
@@ -128,7 +154,8 @@ impl Plugin for Agents {
         cx.provide::<HarnessV1>(server.clone());
         cx.provide::<AgentsV1>(server.clone());
         cx.provide::<ControlV1>(server.clone());
-        cx.provide::<TranscriptV1>(server);
+        cx.provide::<TranscriptV1>(server.clone());
+        self.screen.server = Some(server);
         cx.watch(RelayV1::holders(), (), |()| Act::Holders);
         cx.watch(CommandsV1::changed(), (), |()| Act::PluginsChanged);
         cx.watch(SearchSourceV1::wanted(), (), |()| Act::Wanted);
@@ -156,6 +183,19 @@ impl Plugin for Agents {
                 self.book.pin(&key, on);
                 self.refresh(cx);
             }
+            Act::Open(key) => self.show(key, cx),
+            Act::Close => self.close(),
+            Act::Archived(archived) => self.show_archived(archived),
+            Act::Older(before) => self.older(before, cx),
+            Act::Draft => self.draft(cx),
+            Act::Send => self.send(cx),
+            Act::Stop => self.stop(cx),
+            Act::Jump(key) => self.jump_to(key, cx),
+            Act::Read(key, before, page) => self.got_page(&key, before, page),
+            Act::Could(key, can) => self.could(&key, can),
+            Act::Sent(key, outcome) => self.sent(&key, outcome, cx),
+            Act::Stopped(key, outcome) => self.stopped(&key, outcome, cx),
+            Act::Jumped(key, landed) => self.jumped(&key, landed, cx),
             Act::Resume(key, command) => {
                 let process = cx.service::<ProcessV1>();
                 cx.run(async move { process.run(Caller::default(), command).await }, move |done| {

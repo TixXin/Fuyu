@@ -12,10 +12,10 @@ use fuyu_contracts_plugins::commands::{CommandsV1, FakeCommands, Plugin as Insta
 use fuyu_contracts_search::source::{FakeSources, Run, SearchSourceV1};
 use fuyu_plugin::Runtime;
 use fuyu_plugin::api::{
-    Caller, Contract, Failure, Inbound, Outbound, PROTOCOL, Parts, Start, Surface, UserAct, Wire,
+    Caller, Contract, Failure, Frame, Inbound, Outbound, PROTOCOL, Parts, Start, Surface, UserAct, Wire,
     raw, read_batch,
 };
-use fuyu_plugin::view::Action;
+use fuyu_plugin::view::{Action, Node, check};
 use fuyu_system_data::fs::{FakeFs, FsV1};
 use fuyu_system_machine::process::{FakeProcess, ProcessV1};
 use fuyu_system_relay::{FakeRelay, RelayV1};
@@ -327,6 +327,47 @@ impl World {
             seq: self.next,
             surface: Surface::page("main"),
             act,
+        });
+    }
+
+    pub fn act_with(&mut self, act: &agents::Act, value: Value) {
+        self.next += 1;
+        let act = UserAct {
+            action: Action::of(act),
+            value: Some(value),
+            ..UserAct::default()
+        };
+        self.send(Inbound::Act {
+            seq: self.next,
+            surface: Surface::page("main"),
+            act,
+        });
+    }
+
+    pub fn page(&mut self) -> String {
+        self.next += 1;
+        let id = self.next;
+        self.send(Inbound::Render {
+            id,
+            surface: Surface::page("main"),
+            frame: Frame {
+                width: 640,
+                height: 360,
+                dark: true,
+            },
+        });
+        let tree = self.done.remove(&id).expect("no page").expect("page");
+        let node: Node = serde_json::from_value(tree.clone()).expect("a node");
+        if let Err(broken) = check(&node) {
+            panic!("{broken}");
+        }
+        tree.to_string()
+    }
+
+    pub fn show(&mut self, visible: bool) {
+        self.send(Inbound::Visible {
+            surface: Surface::page("main"),
+            visible,
         });
     }
 
