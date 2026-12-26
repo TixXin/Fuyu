@@ -77,6 +77,7 @@ pub struct Setup {
 pub struct Engine {
     kernel: Arc<Kernel>,
     market: Option<Arc<Market>>,
+    rollback: Option<Arc<backup::Return>>,
     speaks: Arc<Mutex<Lang>>,
     shell: Option<Shell>,
     timer: Option<Arc<Timer>>,
@@ -352,7 +353,8 @@ impl Engine {
                 kernel.look_for_needed();
             }
         });
-        let engine = Self { market, speaks, kernel, shell, timer, relay, phones, clipboard, net, secrets, permissions, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe.is_some() };
+        let rollback = backup::Return::start(&setup.places, runtime.handle());
+        let engine = Self { rollback, market, speaks, kernel, shell, timer, relay, phones, clipboard, net, secrets, permissions, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe.is_some() };
         if !engine.safe
             && let Some(folder) = setup.places.fresh_plugins()
         {
@@ -531,6 +533,9 @@ impl Engine {
             let parted = runtime.block_on(async { tokio::time::timeout(PARTING, self.kernel.close()).await });
             if parted.is_err() {
                 log::warn!("plugins took too long to stop");
+            }
+            if let Some(rollback) = &self.rollback {
+                let _ = rollback.save(true);
             }
             runtime.shutdown_background();
         }

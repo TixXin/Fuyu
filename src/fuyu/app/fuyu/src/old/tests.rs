@@ -212,7 +212,7 @@ fn a_whole_old_island_comes_over_once_and_leaves_what_was_chosen_here() {
     };
     kept.set(ISLAND, &mine).unwrap();
 
-    bring_from(&kept, &old_install);
+    assert!(bring_from(&kept, &old_install).is_empty());
 
     let island: IslandSettings = kept.get(ISLAND).unwrap().unwrap();
     assert_eq!(
@@ -261,7 +261,7 @@ fn a_whole_old_island_comes_over_once_and_leaves_what_was_chosen_here() {
     );
 
     kept.set(ISLAND, &IslandSettings::default()).unwrap();
-    bring_from(&kept, &old_install);
+    assert!(bring_from(&kept, &old_install).is_empty());
     assert_eq!(
         kept.get::<IslandSettings>(ISLAND).unwrap().unwrap(),
         IslandSettings::default()
@@ -284,7 +284,7 @@ fn the_trackpad_tap_and_the_desktop_switch_come_over_from_the_old_settings() {
     let folder = tempfile::tempdir().unwrap();
     let (kept, _) = Preferences::open(folder.path().join("settings.json"));
 
-    bring_from(&kept, &install(false, read, None));
+    assert!(bring_from(&kept, &install(false, read, None)).is_empty());
 
     assert_eq!(
         kept.get::<MacSettings>(MAC).unwrap(),
@@ -296,14 +296,14 @@ fn the_trackpad_tap_and_the_desktop_switch_come_over_from_the_old_settings() {
 fn the_language_chosen_here_stays_and_none_is_written_for_one_never_chosen() {
     let folder = tempfile::tempdir().unwrap();
     let (kept, _) = Preferences::open(folder.path().join("settings.json"));
-    keep_language(&kept, None).unwrap();
+    kept.edit(|parts| keep_language(parts, None)).unwrap();
     assert_eq!(kept.get::<Language>(LANGUAGE), Ok(None));
-    keep_language(&kept, Some("chinese")).unwrap();
+    kept.edit(|parts| keep_language(parts, Some("chinese"))).unwrap();
     assert_eq!(
         kept.get::<Language>(LANGUAGE),
         Ok(Some(Language::Chinese))
     );
-    keep_language(&kept, Some("english")).unwrap();
+    kept.edit(|parts| keep_language(parts, Some("english"))).unwrap();
     assert_eq!(
         kept.get::<Language>(LANGUAGE),
         Ok(Some(Language::Chinese))
@@ -325,4 +325,51 @@ fn a_folder_of_your_own_stands_in_for_the_old_data() {
         install(false, read, None).home(),
         Some(other.path().join(".fuyu"))
     );
+}
+
+#[test]
+fn migration_listeners_see_the_whole_group_and_a_user_edit_survives() {
+    let folder = tempfile::tempdir().unwrap();
+    let (kept, _) = Preferences::open(folder.path().join("settings.json"));
+    let weak = Arc::new(kept.clone());
+    let listener = Arc::downgrade(&weak);
+    kept.on_change(move |name| {
+        if name == LANGUAGE {
+            let mine = listener.upgrade().unwrap();
+            let mut settings = mine.get::<IslandSettings>(ISLAND).unwrap().expect("same write");
+            assert_eq!(settings.close_delay_ms, 400.0);
+            settings.close_delay_ms = 900.0;
+            mine.set(ISLAND, &settings).unwrap();
+        }
+    });
+    let mut old = Island { language: Some("english"), ..Island::default() };
+    old.island.insert("close_delay_ms".into(), serde_json::json!(400.0));
+    keep_island(&kept, &old).unwrap();
+    assert_eq!(kept.get::<IslandSettings>(ISLAND).unwrap().unwrap().close_delay_ms, 900.0);
+}
+
+#[test]
+fn only_a_group_with_damaged_json_waits_for_another_start() {
+    let computer = profile();
+    let read = |name: &str| (name == OLD).then(|| computer.path().as_os_str().to_owned());
+    let install = install(false, read, None);
+    let folder = tempfile::tempdir().unwrap();
+    let (kept, _) = Preferences::open(folder.path().join("settings.json"));
+    let file = computer.path().join(".fuyu").join(settings::FILE);
+    let mut document = settings::Document::empty("");
+    document.set("fuyu-settings", "{");
+    document.set("fuyu-side-docks", "[");
+    std::fs::write(&file, document.to_bytes().unwrap()).unwrap();
+    assert_eq!(bring_from(&kept, &install), [PAGE_KEYS, ISLAND_SETTINGS, WINGS_BROUGHT]);
+    for mark in [PAGE_KEYS, ISLAND_SETTINGS, WINGS_BROUGHT] {
+        assert_eq!(kept.get::<bool>(mark).unwrap(), None);
+    }
+    document.set("fuyu-settings", r#"{"pageNextShortcut":"F6"}"#);
+    std::fs::write(&file, document.to_bytes().unwrap()).unwrap();
+    assert_eq!(bring_from(&kept, &install), [WINGS_BROUGHT]);
+    assert_eq!(kept.get::<IslandSettings>(ISLAND).unwrap().unwrap().next, "F6");
+    document.set("fuyu-side-docks", r#"{"version":1,"drawerWidth":420}"#);
+    std::fs::write(file, document.to_bytes().unwrap()).unwrap();
+    assert!(bring_from(&kept, &install).is_empty());
+    assert_eq!(kept.get::<bool>(WINGS_BROUGHT).unwrap(), Some(true));
 }

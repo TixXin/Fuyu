@@ -25,15 +25,8 @@ const CHOICES: [(&str, &str, &[&str]); 5] = [
 ];
 const FLAGS: [(&str, &str); 3] = [("handleDot", "handle_dot"), ("dragDropShelf", "takes_files"), ("hideInFullscreen", "hides_in_fullscreen")];
 pub fn read(install: &Install) -> io::Result<Option<Map<String, Value>>> {
-    if install.home().is_none() {
-        return Ok(None);
-    }
-    let found = legacy::stored(install, &[DOCKS.to_owned()]);
-    if !found.complete {
-        return Err(io::Error::other("the old side docks"));
-    }
-    let old = found.values.get(DOCKS).and_then(|text| serde_json::from_str(text).ok());
-    Ok(Some(changed(&old.unwrap_or(Value::Null))))
+    let Some(keys) = legacy::host_settings(install, &[DOCKS])? else { return Ok(None) };
+    Ok(Some(changed(&legacy::object(&keys, DOCKS)?)))
 }
 
 fn side(old: &Value) -> Value {

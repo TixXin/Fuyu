@@ -85,31 +85,45 @@ impl Preferences {
         part: &str,
         made: impl FnOnce(Option<&Value>) -> (Value, bool),
     ) -> Result<Option<PathBuf>, String> {
-        let mut aside = None;
-        {
-            let mut parts = lock(&self.0.parts);
-            let (value, is_lost) = made(parts.0.get(part));
-            if parts.0.get(part) == Some(&value) {
-                return Ok(None);
-            }
-            if is_lost {
-                let before =
-                    serde_json::to_vec_pretty(&parts.0).map_err(|error| error.to_string())?;
-                let kept = self.0.paper.set_aside(&before);
-                aside = Some(kept.map_err(|error| error.to_string())?);
-            }
-            let mut next = parts.0.clone();
+        self.change(|next| {
+            let (value, aside) = made(next.get(part));
             next.insert(part.to_owned(), value);
-            let bytes = serde_json::to_vec_pretty(&next).map_err(|error| error.to_string())?;
-            self.0
-                .paper
-                .save(&bytes)
-                .map_err(|error| error.to_string())?;
-            parts.0 = next;
+            Ok(((), aside))
+        }).map(|(_, aside)| aside)
+    }
+
+    pub fn edit<T>(&self, edit: impl FnOnce(&mut Map<String, Value>) -> Result<T, String>) -> Result<T, String> {
+        self.change(|next| edit(next).map(|result| (result, false))).map(|(result, _)| result)
+    }
+
+    fn change<T>(
+        &self,
+        edit: impl FnOnce(&mut Map<String, Value>) -> Result<(T, bool), String>,
+    ) -> Result<(T, Option<PathBuf>), String> {
+        let mut parts = lock(&self.0.parts);
+        let mut next = parts.0.clone();
+        let (result, is_lost) = edit(&mut next)?;
+        if parts.0 == next {
+            return Ok((result, None));
         }
+        let aside = if is_lost {
+            let before = serde_json::to_vec_pretty(&parts.0).map_err(|error| error.to_string())?;
+            Some(self.0.paper.set_aside(&before).map_err(|error| error.to_string())?)
+        } else {
+            None
+        };
+        let changed: Vec<_> = next.keys().filter(|key| next.get(*key) != parts.0.get(*key))
+            .chain(parts.0.keys().filter(|key| !next.contains_key(*key)))
+            .cloned().collect();
+        let bytes = serde_json::to_vec_pretty(&next).map_err(|error| error.to_string())?;
+        self.0.paper.save(&bytes).map_err(|error| error.to_string())?;
+        parts.0 = next;
+        drop(parts);
         let hears = lock(&self.0.hears).clone();
-        hears.iter().for_each(|hears| hears(part));
-        Ok(aside)
+        for part in changed {
+            hears.iter().for_each(|hears| hears(&part));
+        }
+        Ok((result, aside))
     }
 
     pub fn on_change(&self, hears: impl Fn(&str) + Send + Sync + 'static) {

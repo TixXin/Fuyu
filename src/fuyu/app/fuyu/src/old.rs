@@ -64,9 +64,13 @@ pub fn kept(home: &Path, key: &str) -> Option<String> {
     }
 }
 
-pub fn home() -> Option<PathBuf> {
+pub fn current() -> Install {
     let program = std::env::current_exe().ok();
-    install(RELEASED, |name| std::env::var_os(name), program.as_deref().and_then(Path::parent)).home()
+    install(RELEASED, |name| std::env::var_os(name), program.as_deref().and_then(Path::parent))
+}
+
+pub fn home() -> Option<PathBuf> {
+    current().home()
 }
 
 pub fn switches() -> Option<Switches> {
@@ -199,15 +203,28 @@ fn with_page_keys(current: &IslandSettings, old: &PageKeys) -> IslandSettings {
     next
 }
 
+pub(super) fn part<T: DeserializeOwned>(parts: &Map<String, Value>, key: &str) -> Result<Option<T>, String> {
+    parts.get(key).cloned().map(serde_json::from_value).transpose().map_err(|error| format!("{key}: {error}"))
+}
+
+pub(super) fn put(parts: &mut Map<String, Value>, key: &str, value: &impl Serialize) -> Result<(), String> {
+    parts.insert(key.to_owned(), serde_json::to_value(value).map_err(|error| error.to_string())?);
+    Ok(())
+}
+
 fn keep_page_keys(kept: &Preferences, old: &PageKeys) -> Result<bool, String> {
-    let current: IslandSettings = kept.get(ISLAND)?.unwrap_or_default();
-    let next = with_page_keys(&current, old);
-    let changed = next != current;
-    if changed {
-        kept.set(ISLAND, &next)?;
-    }
-    kept.set(PAGE_KEYS, &true)?;
-    Ok(changed)
+    kept.edit(|parts| {
+        if parts.get(PAGE_KEYS) == Some(&Value::Bool(true)) {
+            return Ok(false);
+        }
+        let current: IslandSettings = part(parts, ISLAND)?.unwrap_or_default();
+        let next = with_page_keys(&current, old);
+        if next != current {
+            put(parts, ISLAND, &next)?;
+        }
+        put(parts, PAGE_KEYS, &true)?;
+        Ok(next != current)
+    })
 }
 
 fn merge(current: &mut Value, usual: &Value, old: &Map<String, Value>) {
@@ -227,65 +244,97 @@ fn merge(current: &mut Value, usual: &Value, old: &Map<String, Value>) {
     }
 }
 
-fn fill<T: Default + PartialEq + Serialize + DeserializeOwned>(kept: &Preferences, part: &str, old: &Map<String, Value>) -> Result<(), String> {
+fn fill<T: Default + PartialEq + Serialize + DeserializeOwned>(parts: &mut Map<String, Value>, key: &str, old: &Map<String, Value>) -> Result<(), String> {
     if old.is_empty() {
         return Ok(());
     }
-    let current: T = kept.get(part)?.unwrap_or_default();
+    let current: T = part(parts, key)?.unwrap_or_default();
     let unreadable = |error: serde_json::Error| error.to_string();
     let mut next = serde_json::to_value(&current).map_err(unreadable)?;
     merge(&mut next, &serde_json::to_value(T::default()).map_err(unreadable)?, old);
     let next: T = serde_json::from_value(next).map_err(unreadable)?;
     if next != current {
-        kept.set(part, &next)?;
+        put(parts, key, &next)?;
     }
     Ok(())
 }
 
-fn keep_language(kept: &Preferences, old: Option<&str>) -> Result<(), String> {
-    match old {
-        Some(chosen) if kept.get::<Value>(LANGUAGE)?.is_none() => kept.set(LANGUAGE, &chosen),
-        _ => Ok(()),
+fn keep_language(parts: &mut Map<String, Value>, old: Option<&str>) -> Result<(), String> {
+    if let Some(chosen) = old && !parts.contains_key(LANGUAGE) {
+        put(parts, LANGUAGE, &chosen)?;
     }
+    Ok(())
 }
 
 fn keep_island(kept: &Preferences, old: &Island) -> Result<(), String> {
-    keep_language(kept, old.language)?;
-    fill::<IslandSettings>(kept, ISLAND, &old.island)?;
-    fill::<LookSettings>(kept, LOOK, &old.look)?;
-    #[cfg(target_os = "macos")]
-    fill::<app_shell_settings::MacSettings>(kept, MAC, &old.mac)?;
-    kept.set(ISLAND_SETTINGS, &true)
+    kept.edit(|parts| {
+        if parts.get(ISLAND_SETTINGS) == Some(&Value::Bool(true)) {
+            return Ok(());
+        }
+        keep_language(parts, old.language)?;
+        fill::<IslandSettings>(parts, ISLAND, &old.island)?;
+        fill::<LookSettings>(parts, LOOK, &old.look)?;
+        #[cfg(target_os = "macos")]
+        fill::<app_shell_settings::MacSettings>(parts, MAC, &old.mac)?;
+        put(parts, ISLAND_SETTINGS, &true)
+    })
 }
 
-fn once<T>(kept: &Preferences, mark: &str, read: io::Result<Option<T>>, keep: impl FnOnce(&Preferences, &T) -> Result<(), String>) {
+fn once<T>(
+    kept: &Preferences,
+    mark: &'static str,
+    read: impl FnOnce() -> io::Result<Option<T>>,
+    keep: impl FnOnce(&Preferences, &T) -> Result<(), String>,
+) -> Option<&'static str> {
     if matches!(kept.get::<bool>(mark), Ok(Some(true))) {
-        return;
+        return None;
     }
-    let done = match read {
+    let done = match read() {
         Ok(Some(old)) => keep(kept, &old),
-        Ok(None) => return,
-        Err(error) => Err(error.kind().to_string()),
+        Ok(None) => return None,
+        Err(error) => Err(error.to_string()),
     };
-    if let Err(error) = done {
-        log::warn!("the old island settings were not brought over: {error}");
-    }
+    done.err().map(|error| {
+        log::warn!("will retry old settings: {mark}: {error}");
+        mark
+    })
 }
 
-fn bring_from(kept: &Preferences, install: &Install) {
-    once(kept, PAGE_KEYS, shortcuts::page_keys(install), |kept, old| keep_page_keys(kept, old).map(drop));
-    once(kept, ISLAND_SETTINGS, island::read(install), keep_island);
-    once(kept, WINGS_BROUGHT, wings::read(install), |kept, old| {
-        fill::<WingSettings>(kept, WINGS, old)?;
-        kept.set(WINGS_BROUGHT, &true)
+fn bring_from(kept: &Preferences, install: &Install) -> Vec<&'static str> {
+    let pages = once(kept, PAGE_KEYS, || shortcuts::page_keys(install), |kept, old| keep_page_keys(kept, old).map(drop));
+    let island = once(kept, ISLAND_SETTINGS, || island::read(install), keep_island);
+    let wings = once(kept, WINGS_BROUGHT, || wings::read(install), |kept, old| {
+        kept.edit(|parts| {
+            if parts.get(WINGS_BROUGHT) == Some(&Value::Bool(true)) {
+                return Ok(());
+            }
+            fill::<WingSettings>(parts, WINGS, old)?;
+            put(parts, WINGS_BROUGHT, &true)
+        })
     });
+    [pages, island, wings].into_iter().flatten().collect()
 }
 
-pub fn bring_island(kept: Preferences) {
+pub fn bring_island(kept: Preferences, lang: crate::words::Lang, tell: impl FnOnce(String) + Send + 'static) {
     std::thread::spawn(move || {
-        let program = std::env::current_exe().ok();
-        let install = install(RELEASED, |name| std::env::var_os(name), program.as_deref().and_then(Path::parent));
-        bring_from(&kept, &install);
+        let failed = bring_from(&kept, &current());
+        if failed.is_empty() {
+            return;
+        }
+        let zh = lang == crate::words::Lang::Zh;
+        let names: Vec<_> = failed.iter().map(|mark| match (*mark, zh) {
+            (PAGE_KEYS, true) => "翻页键",
+            (PAGE_KEYS, false) => "page shortcuts",
+            (WINGS_BROUGHT, true) => "侧边翼",
+            (WINGS_BROUGHT, false) => "side wings",
+            (_, true) => "岛屿设置",
+            (_, false) => "island settings",
+        }).collect();
+        tell(if zh {
+            format!("旧版{}没搬完，下次启动会重试", names.join("、"))
+        } else {
+            format!("Will retry importing {} at next start", names.join(", "))
+        });
     });
 }
 

@@ -13,6 +13,7 @@ const PREFIX: &str = "pre-update-";
 const STAGING: &str = ".tmp-";
 const KEEP: usize = 3;
 const OWN: &str = "fuyu-next";
+const RETURN: &str = "fuyu-next-rollback";
 const MANIFEST: &str = "manifest.json";
 const LOCAL_STORAGE: &str = "local-storage.json";
 const FILES_DIR: &str = "files";
@@ -20,7 +21,7 @@ const TIMES: &str = "settings-sync-meta.json";
 const PENDING: &str = "restore-pending.json";
 const PROGRESS: &str = "restore-progress.json";
 
-const FILES: [&str; 14] = [
+pub(crate) const FILES: [&str; 14] = [
     "settings.json",
     "todos.json",
     "plugins.json",
@@ -36,7 +37,7 @@ const FILES: [&str; 14] = [
     "agent-remote-hosts.json",
     "plugins-v3/plugins.yml",
 ];
-const DIRS: [&str; 5] = ["plugins-data", "plugins", "sound-packs", "pets", "fonts"];
+pub(crate) const DIRS: [&str; 5] = ["plugins-data", "plugins", "sound-packs", "pets", "fonts"];
 
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
@@ -87,9 +88,18 @@ pub struct Request<'a> {
 }
 
 pub fn create(home: &Path, request: &Request) -> io::Result<String> {
-    let root = home.join(FOLDER);
-    files::folders(&root)?;
-    files::keep_private(&root)?;
+    create_at(home, home, request, false)
+}
+
+pub(crate) fn create_at(home: &Path, destination: &Path, request: &Request, only_replaced: bool) -> io::Result<String> {
+    let root = destination.join(FOLDER);
+    if !root.try_exists()? {
+        files::folders(&root)?;
+        files::keep_private(&root)?;
+    }
+    if !fs::symlink_metadata(&root)?.is_dir() {
+        return Err(io::Error::other("invalid backup directory"));
+    }
     let version: String = request
         .from_version
         .chars()
@@ -99,17 +109,30 @@ pub fn create(home: &Path, request: &Request) -> io::Result<String> {
     let base = format!("{PREFIX}{version}-{}", request.now_ms);
     let id = (1..100)
         .map(|n| if n == 1 { base.clone() } else { format!("{base}-{n}") })
-        .find(|id| !root.join(id).exists())
+        .find(|id| !root.join(id).exists() && !root.join(format!("{STAGING}{id}")).exists())
         .ok_or_else(|| io::Error::other("too many backups of one moment"))?;
     let staging = root.join(format!("{STAGING}{id}"));
-    let _ = fs::remove_dir_all(&staging);
-    let filled = fill(home, &staging, request).and_then(|()| fs::rename(&staging, root.join(&id)));
+    files::new_folder(&staging)?;
+    let filled = fill(home, &staging, request, only_replaced).and_then(|()| fs::rename(&staging, root.join(&id)));
     if let Err(error) = filled {
         let _ = fs::remove_dir_all(&staging);
         return Err(error);
     }
-    prune(&root);
+    if !root.join(PROGRESS).try_exists()? {
+        prune(&root, &id, if only_replaced { RETURN } else { OWN });
+    }
     Ok(id)
+}
+
+pub fn available(home: &Path) -> io::Result<()> {
+    for name in [PROGRESS, PENDING] {
+        match fs::symlink_metadata(home.join(FOLDER).join(name)) {
+            Ok(_) => return Err(io::Error::new(io::ErrorKind::AlreadyExists, "旧版有未完成的恢复 / A restore is already pending")),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
 }
 
 pub fn ask_restore(home: &Path, id: &str) -> io::Result<()> {
@@ -117,8 +140,13 @@ pub fn ask_restore(home: &Path, id: &str) -> io::Result<()> {
     if !is_id(id) || manifest(&root.join(id)).is_none() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "no such backup"));
     }
-    files::remove(&root.join(PROGRESS))?;
-    files::write(&root.join(PENDING), &serde_json::to_vec(&serde_json::json!({ "id": id }))?)
+    available(home)?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let temporary = root.join(format!(".restore-{}-{stamp}", std::process::id()));
+    files::write(&temporary, &serde_json::to_vec(&serde_json::json!({ "id": id }))?)?;
+    let done = available(home).and_then(|()| fs::hard_link(&temporary, root.join(PENDING)));
+    let _ = files::remove(&temporary);
+    done
 }
 
 pub fn manifest(folder: &Path) -> Option<Manifest> {
@@ -126,10 +154,25 @@ pub fn manifest(folder: &Path) -> Option<Manifest> {
     serde_json::from_slice::<Manifest>(&bytes).ok().filter(|manifest| manifest.version == 1)
 }
 
+pub fn old_version(home: &Path, current: &str) -> String {
+    let version = files::read(&home.join("version-start.json")).ok().flatten()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|value| value["version"].as_str().map(str::to_owned));
+    version.or_else(|| newest_first(&home.join(FOLDER)).into_iter()
+        .find(|(_, manifest)| manifest.to_version == current && !matches!(manifest.by.as_deref(), Some(OWN | RETURN)))
+        .map(|(_, manifest)| manifest.from_version)).unwrap_or_else(|| "unknown".to_owned())
+}
+
+pub fn remaining_ms(destination: &Path, now_ms: u64) -> u64 {
+    let last = newest_first(&destination.join(FOLDER)).into_iter()
+        .find(|(_, manifest)| manifest.by.as_deref() == Some(RETURN) && manifest.created_at <= now_ms);
+    last.map_or(0, |(_, manifest)| (24 * 60 * 60 * 1000u64).saturating_sub(now_ms - manifest.created_at))
+}
+
 pub fn taken_for(home: &Path, to_version: &str) -> io::Result<Option<(u64, BTreeMap<String, String>)>> {
     let root = home.join(FOLDER);
     for (id, manifest) in newest_first(&root) {
-        if manifest.to_version != to_version {
+        if manifest.to_version != to_version || manifest.by.as_deref() == Some(RETURN) {
             continue;
         }
         let entry = &manifest.local_storage;
@@ -144,8 +187,7 @@ pub fn taken_for(home: &Path, to_version: &str) -> io::Result<Option<(u64, BTree
     Ok(None)
 }
 
-fn fill(home: &Path, folder: &Path, request: &Request) -> io::Result<()> {
-    files::new_folder(folder)?;
+fn fill(home: &Path, folder: &Path, request: &Request, only_replaced: bool) -> io::Result<()> {
     let keys: BTreeMap<&String, &String> =
         request.local_storage.iter().filter(|(key, _)| kept_in_backup(key)).collect();
     let snapshot = serde_json::to_vec_pretty(&keys)?;
@@ -160,10 +202,27 @@ fn fill(home: &Path, folder: &Path, request: &Request) -> io::Result<()> {
     let mut copied = Vec::new();
     let mut skipped = Vec::new();
     let mut total = 0u64;
-    for relative in sources(home, request.replaced) {
+    let paths = if only_replaced {
+        request.replaced.iter().map(|(path, _)| (*path).to_owned()).collect()
+    } else {
+        if home.join("clipboard-history.db-wal").try_exists()? && !home.join("clipboard-history.db").try_exists()? {
+            return Err(io::Error::other("the clipboard database is missing"));
+        }
+        sources(home, request.replaced)
+    };
+    for relative in paths {
         let replaced = request.replaced.iter().find(|(path, _)| *path == relative).map(|(_, bytes)| bytes.to_vec());
         let bytes = match replaced {
             Some(bytes) => bytes,
+            None if relative == "clipboard-history.db" && home.join("clipboard-history.db-wal").try_exists()? => {
+                let bytes = crate::rollback::clipboard(home, &crate::rollback::NoExports)?
+                    .ok_or_else(|| io::Error::other("the clipboard database disappeared"))?;
+                if bytes.len() as u64 > request.limits.file || total + bytes.len() as u64 > request.limits.total {
+                    skipped.push(relative);
+                    continue;
+                }
+                bytes
+            }
             None => {
                 let file = home.join(&relative);
                 let too_big = fs::metadata(&file)
@@ -177,6 +236,11 @@ fn fill(home: &Path, folder: &Path, request: &Request) -> io::Result<()> {
                 }
             }
         };
+        if only_replaced && (!FILES.contains(&relative.as_str()) || bytes.len() as u64 > request.limits.file
+            || total + bytes.len() as u64 > request.limits.total)
+        {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "cannot include this file in a rollback"));
+        }
         total += bytes.len() as u64;
         copied.push(copy_in(folder, &format!("{FILES_DIR}/{relative}"), &relative, &bytes)?);
     }
@@ -190,7 +254,7 @@ fn fill(home: &Path, folder: &Path, request: &Request) -> io::Result<()> {
         skipped,
         settings_times,
         keeps: None,
-        by: Some(OWN.to_owned()),
+        by: Some(if only_replaced { RETURN } else { OWN }.to_owned()),
     };
     files::write(&folder.join(MANIFEST), &serde_json::to_vec_pretty(&manifest)?)
 }
@@ -264,11 +328,12 @@ fn waiting(root: &Path) -> Option<String> {
     value["id"].as_str().map(str::to_owned)
 }
 
-fn prune(root: &Path) {
+fn prune(root: &Path, created: &str, by: &str) {
     let found = newest_first(root);
     let mut wanted: Vec<String> = found.iter().take(KEEP).filter_map(|(_, manifest)| manifest.keeps.clone()).collect();
     wanted.extend(waiting(root));
-    let own = found.iter().filter(|(_, manifest)| manifest.by.as_deref() == Some(OWN));
+    wanted.push(created.to_owned());
+    let own = found.iter().filter(|(_, manifest)| manifest.by.as_deref() == Some(by));
     for (id, _) in own.skip(1).filter(|(id, _)| !wanted.contains(id)) {
         let _ = fs::remove_dir_all(root.join(id));
     }

@@ -14,7 +14,10 @@ const POINTER: &str = "home.json";
 const BESIDE: &str = "data";
 const MOVED: &str = "home-migration.json";
 const MOVING: &str = "home-copying";
-const KEPT: [&str; 4] = ["todos.json", "settings.json", "clipboard-history.json", "clipboard-history.db"];
+const KEPT: [&str; 8] = [
+    "todos.json", "settings.json", "clipboard-history.json", "clipboard-history.db",
+    "clipboard-links.json", "plugins-v3", "plugins-data", "todos.json.bak",
+];
 const PLUGINS: &str = "plugins";
 
 #[derive(Debug, Clone, Default)]
@@ -59,8 +62,8 @@ impl Install {
         self.asked().is_none() && self.portable().is_some()
     }
 
-    pub fn stores(&self) -> Stores {
-        self.web_data.as_deref().map(Stores::under).unwrap_or_default()
+    pub fn stores(&self) -> std::io::Result<Stores> {
+        self.web_data.as_deref().map(Stores::under).transpose().map(Option::unwrap_or_default)
     }
 
     pub fn home(&self) -> Option<PathBuf> {

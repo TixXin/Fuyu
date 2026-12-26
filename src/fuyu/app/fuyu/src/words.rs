@@ -88,6 +88,9 @@ words! {
     NotAPlugin: "这个文件装不了", "This file cannot be installed";
     Restored: "数据已经换回备份那时的样子", "Your data is back as it was in the backup";
     NotRestored: "备份没有恢复，现在的数据没动", "The backup was not restored. Your data is as it was";
+    OldChanged: "旧版数据有变化，两份都已保留", "Old data changed. Both copies are kept.";
+    OldUnchecked: "没能核对旧版数据", "Could not check the old data";
+    OldRestoring: "旧版还有恢复任务，已保留原进度", "An old restore is pending. Its progress is safe.";
     BackingUp: "浮屿正在备份数据，马上就好", "Fuyu is backing up your data. It opens in a moment.";
     CheckForUpdate: "检查更新", "Check for updates";
     Checking: "正在检查更新", "Checking for updates";

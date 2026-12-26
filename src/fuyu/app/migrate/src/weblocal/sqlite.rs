@@ -72,13 +72,21 @@ impl Scratch {
         Self::copy_into(&scratch_root(), database)
     }
 
-    pub(super) fn copy_into(root: &Path, database: &Path) -> Result<Self, Error> {
+    pub(crate) fn empty() -> Result<Self, Error> {
+        Self::in_folder(&scratch_root())
+    }
+
+    fn in_folder(root: &Path) -> Result<Self, Error> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let started = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_nanos());
         ready(root)?;
         let folder = root.join(format!("{}-{started}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
         private_folder(&folder)?;
-        let scratch = Self(folder);
+        Ok(Self(folder))
+    }
+
+    pub(super) fn copy_into(root: &Path, database: &Path) -> Result<Self, Error> {
+        let scratch = Self::in_folder(root)?;
         fs::copy(database, scratch.database())?;
         let mut journal = database.as_os_str().to_owned();
         journal.push("-wal");

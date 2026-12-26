@@ -779,3 +779,14 @@ async fn it_can_run_on_its_own_and_asks_for_the_text_only_when_the_signature_cha
     assert_eq!((bench.shop.asked("index.v4.json").len(), bench.shop.asked("index.v4.json.sig").len()), (1, 2));
     assert!(bench.told.load(Ordering::SeqCst) >= 4);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_first_official_install_honours_the_old_switch() {
+    let bench = Bench::new();
+    let market = bench.market();
+    market.before_first_install(B, false, Vec::new());
+    bench.shop.list(1, &[official(B, &[bench.release(B, "1.0.0")])]);
+    market.refresh().await.unwrap();
+    assert_eq!(pressed(&market, B).await, Ok("1.0.0".into()));
+    assert_eq!(bench.world.kernel.status(B), Some(Status::Off { why: Some(Why::User) }));
+}

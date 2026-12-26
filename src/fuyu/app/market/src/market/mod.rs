@@ -81,8 +81,15 @@ pub enum Doing {
     Installing,
 }
 
+#[derive(Clone)]
+struct Previous {
+    on: bool,
+    settings: Vec<(&'static str, bool)>,
+}
+
 #[derive(Default)]
 struct Now {
+    previous: BTreeMap<String, Previous>,
     index: Option<Arc<Index>>,
     revoked: Arc<Revoked>,
     known: BTreeMap<String, Known>,
