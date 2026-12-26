@@ -33,5 +33,7 @@ rcgen.workspace = true
 windows = { workspace = true, features = [
   "Networking_Connectivity",
   "Win32_Foundation",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_Networking_WinSock",
   "Win32_Networking_WinHttp",
 ] }

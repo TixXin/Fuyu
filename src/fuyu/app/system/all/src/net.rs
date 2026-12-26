@@ -4,8 +4,8 @@ use app_kernel::Kernel;
 use app_system_base::blob::Blobs;
 use app_system_data::db::DataDir;
 use app_system_machine::secrets::Secrets;
-use app_system_net::{CharsetService, DataFolder, Kept, Net, NetService, SecretSource, Tls, TlsService};
-use fuyu_system_net::{charset::CharsetV1, net::NetV1, tls::TlsV1};
+use app_system_net::{CharsetService, DataFolder, Kept, Net, NetService, SecretSource, SocketsService, Tls, TlsService};
+use fuyu_system_net::{charset::CharsetV1, net::NetV1, sockets::SocketsV1, tls::TlsV1};
 
 use crate::trace::tracer;
 
@@ -39,6 +39,7 @@ pub fn net(
             ctx.provide::<NetV1>(service);
             ctx.provide::<TlsV1>(lines);
             ctx.provide::<CharsetV1>(Arc::new(CharsetService));
+            ctx.provide::<SocketsV1>(Arc::new(SocketsService));
             Ok(())
         },
     )?;
