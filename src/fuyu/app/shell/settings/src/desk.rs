@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use crate::{
     Act, Answer, Card, Doing, Facts, Grants, Helper, LoginItem, MacSettings, Offer, Reopen,
-    Reporting, Searching, Seller, Source, Step, Store, Tell, Trouble, Watching,
+    Reporting, Searching, Seller, Source, Step, Store, Tell, Trouble, Updater, Watching,
     commands::{Command, NotFree, not_free},
     island_keys, permissions,
     place::Place,
@@ -46,6 +46,7 @@ pub struct Desk {
     grants: Mutex<Option<Arc<dyn Grants>>>,
     helper: Mutex<Option<Arc<dyn Helper>>>,
     seller: Mutex<Option<Arc<dyn Seller>>>,
+    updater: Mutex<Option<Arc<dyn Updater>>>,
 }
 
 impl Desk {
@@ -59,6 +60,7 @@ impl Desk {
             grants: Mutex::new(None),
             helper: Mutex::new(None),
             seller: Mutex::new(None),
+            updater: Mutex::new(None),
         }
     }
 
@@ -102,6 +104,14 @@ impl Desk {
     fn helper(&self) -> Option<Arc<dyn Helper>> {
         let helper = self.helper.lock().unwrap_or_else(PoisonError::into_inner);
         helper.clone()
+    }
+
+    pub fn updates_ready(&self, updater: Arc<dyn Updater>) {
+        *self.updater.lock().unwrap_or_else(PoisonError::into_inner) = Some(updater);
+    }
+
+    fn updater(&self) -> Option<Arc<dyn Updater>> {
+        self.updater.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     pub fn market_ready(&self, seller: Arc<dyn Seller>) {
@@ -369,6 +379,7 @@ impl Source for Desk {
                 step: kernel.hunt().map(|hunt| hunt.step),
             },
             shop: self.seller().ok().map(|seller| seller.shop()),
+            updates: self.updater().map(|updater| updater.news()),
         }
     }
 
@@ -414,6 +425,16 @@ impl Source for Desk {
 
     fn update_by_itself(&self, on: bool) -> Result<(), String> {
         self.seller()?.update_by_itself(on)
+    }
+
+    fn pick_update(&self) {
+        if let Some(updater) = self.updater() {
+            updater.pick();
+        }
+    }
+
+    fn take_beta_updates(&self, on: bool) -> Result<(), String> {
+        self.updater().map_or(Ok(()), |updater| updater.take_betas(on))
     }
 
     fn take_betas(&self, plugin: &str, on: bool) -> Result<(), String> {

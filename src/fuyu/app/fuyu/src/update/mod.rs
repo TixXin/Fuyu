@@ -6,6 +6,8 @@ mod setup;
 mod wire;
 
 pub use desk::{Outside, Said, State, Updates};
+
+use desk::CHOSEN;
 pub use setup::{Setup, VERSION};
 pub use wire::Wire;
 
@@ -45,7 +47,9 @@ fn chosen_before() -> Option<String> {
 
 pub fn start(data: &Path, engine: Running, events: UnboundedSender<Event>) -> Option<Updates> {
     let program = std::env::current_exe().ok()?;
-    let setup = Setup::of(&program, &data.join("update"), chosen_before().as_deref())?;
+    let work = data.join("update");
+    let chosen = std::fs::read_to_string(work.join(CHOSEN)).ok().or_else(chosen_before);
+    let setup = Setup::of(&program, &work, chosen.as_deref())?;
     let started = Updates::start(setup, InApp { engine, events });
     started.inspect_err(|error| log::error!("Fuyu will not update itself: {error}")).ok()
 }

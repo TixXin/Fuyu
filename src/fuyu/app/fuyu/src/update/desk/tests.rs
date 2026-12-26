@@ -65,7 +65,7 @@ fn desk(folder: &Path, portable: bool, seen: &Arc<Seen>) -> Desk<Arc<Seen>> {
         first: Duration::ZERO,
         settled: Duration::ZERO,
     };
-    Desk { setup, outside: Arc::clone(seen), state: Arc::default(), failures: 0 }
+    Desk { setup, outside: Arc::clone(seen), shown: Arc::default(), failures: 0 }
 }
 
 fn said(seen: &Seen) -> Vec<Said> {
@@ -132,4 +132,37 @@ fn trouble_is_only_told_when_asked_and_tried_again_later_and_later() {
     assert_eq!(said(&seen), []);
     desk.picked();
     assert_eq!(said(&seen), [Said::NotChecked]);
+}
+
+#[test]
+fn the_settings_page_is_told_how_the_last_look_ended() {
+    let folder = tempfile::tempdir().unwrap();
+    let seen = Arc::new(Seen { offline: true, ..Seen::default() });
+    let mut offline = desk(folder.path(), false, &seen);
+    offline.look(false);
+    assert_eq!(lock(&offline.shown).last, Last::NotChecked("the network is not up".into()));
+    let mut online = desk(folder.path(), false, &Arc::new(Seen::default()));
+    online.look(false);
+    assert_eq!(lock(&online.shown).last, Last::Never);
+    online.setup.endpoints.stable.clear();
+    online.turn_to(Channel::Beta);
+    assert_eq!(online.state(), State::Idle);
+    assert!(matches!(lock(&online.shown).last, Last::NotChecked(_)));
+}
+
+#[test]
+fn a_channel_that_is_picked_is_kept_and_only_a_newer_version_counts_as_undone() {
+    let folder = tempfile::tempdir().unwrap();
+    let (asks, asked) = mpsc::channel();
+    let updates = Updates { asks, shown: Arc::default(), work: folder.path().join("work") };
+    updates.take_betas(true).unwrap();
+    assert!(updates.news().beta && matches!(asked.try_recv(), Ok(Ask::Channel(Channel::Beta))));
+    assert_eq!(std::fs::read_to_string(updates.work.join(CHOSEN)).unwrap(), "beta");
+    let failed = |version: &str| {
+        let text = format!(r#"{{"version":"{version}","told":true,"installed":true}}"#);
+        std::fs::write(updates.work.join("failed.json"), text).unwrap();
+        updates.news().undone
+    };
+    assert_eq!(failed("999.0.0"), Some(Undone { version: "999.0.0".into(), installed: true }));
+    assert_eq!(failed("0.0.1"), None);
 }

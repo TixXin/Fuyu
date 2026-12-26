@@ -461,6 +461,11 @@ impl Source for Demo {
         let history = "demo/clipboard-history";
         Facts {
             shop: Some(shop()),
+            updates: Some(app_shell_settings::News {
+                stage: app_shell_settings::Stage::Ready("0.6.0".into()),
+                undone: Some(app_shell_settings::Undone { version: "0.5.9".into(), installed: true }),
+                ..app_shell_settings::News::default()
+            }),
             fonts: Vec::new(),
             proxy_password: Some(true),
             at_login: Some(AtLogin::Blocked),

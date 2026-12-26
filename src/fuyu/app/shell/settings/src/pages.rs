@@ -12,7 +12,7 @@ use crate::{
     Facts, MacSettings, Offer, commands, deputy, island, language, look, mac, permissions,
     proxy::{self, Draft, Proxy},
     row::{Part, Say, say},
-    spec, startup, tray,
+    spec, startup, tray, updates,
 };
 
 const TRAY_TITLE: Say = if cfg!(target_os = "macos") {
@@ -32,6 +32,7 @@ pub const TRAY: &str = "tray";
 pub const NETWORK: &str = "network";
 pub const GENERAL: &str = "general";
 pub const PERMISSIONS: &str = "permissions";
+pub const UPDATES: &str = "updates";
 pub const TROUBLE: &str = "trouble";
 
 pub struct Page {
@@ -183,6 +184,7 @@ pub const GROUPS: &[Group] = &[
                 ),
             ),
             drawn(NETWORK, "globe", ("网络", "Network"), ("", "")),
+            drawn(UPDATES, "refresh-cw", ("更新", "Updates"), ("", "")),
             drawn(
                 TROUBLE,
                 "life-buoy",
@@ -249,6 +251,7 @@ impl Page {
             TRAY => tray::sections(now.tray, now.tray_cards, now.lang),
             NETWORK => proxy::sections(now.proxy, now.draft, now.facts.proxy_password, now.lang),
             GENERAL => general(now),
+            UPDATES => updates::sections(now.facts.updates.as_ref(), now.lang),
             PERMISSIONS => permissions::sections(&now.facts.permissions, now.lang),
             PLUGIN_SETTINGS => by_plugin(now).into_iter().map(|(_, made)| made).collect(),
             SHORTCUTS => commands::sections(&now.facts.commands, now.lang),

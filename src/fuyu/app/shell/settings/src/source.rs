@@ -12,7 +12,7 @@ use gpui::SharedString;
 use serde_json::Value;
 
 use crate::{
-    AtLogin, Deputy, Entry, Hook, MacSettings, Reopen, Reporting, Searching, Step, Tell, Trouble,
+    AtLogin, Deputy, Entry, Hook, MacSettings, News, Reopen, Reporting, Searching, Step, Tell, Trouble,
     Watching, commands::Command, place::Place, proxy::Proxy, shop::Shop, spec::said,
 };
 
@@ -68,6 +68,7 @@ pub struct Facts {
     pub permissions: Vec<(&'static str, State)>,
     pub trouble: Trouble,
     pub shop: Option<Shop>,
+    pub updates: Option<News>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,6 +141,12 @@ pub trait Source: Send + Sync + 'static {
     }
 
     fn update_by_itself(&self, _on: bool) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn pick_update(&self) {}
+
+    fn take_beta_updates(&self, _on: bool) -> Result<(), String> {
         Ok(())
     }
 

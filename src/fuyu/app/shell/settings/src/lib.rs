@@ -18,6 +18,7 @@ mod startup;
 mod store;
 mod tray;
 mod trouble;
+mod updates;
 mod window;
 mod words;
 
@@ -36,6 +37,7 @@ pub use store::{Entry, Store};
 pub use trouble::{
     Answer, Helper, Level, Reopen, Reporting, Safe, Searching, Step, Trouble,
 };
+pub use updates::{Last, News, Stage, Undone, Updater};
 pub use window::{
     CloseWindow, MinimizeWindow, OpenSettings, SettingsWindow, Target, ZoomWindow, open,
 };

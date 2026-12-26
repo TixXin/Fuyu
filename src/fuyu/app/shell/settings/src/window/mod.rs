@@ -39,7 +39,7 @@ use crate::{
     permissions,
     place::Place,
     proxy::{self as proxies, Draft, Proxy},
-    row, spec, startup, tray,
+    row, spec, startup, tray, updates,
 };
 use hits::Hit;
 use names::Named;
@@ -338,6 +338,9 @@ impl SettingsWindow {
             FormEvent::Press(key) if key.as_ref() == deputy::OFF => self.choose(None, window, cx),
             FormEvent::Press(key) if key.as_ref() == proxies::SAVE => self.save_proxy(window, cx),
             FormEvent::Press(key) => {
+                if key.as_ref() == updates::CHECK {
+                    self.pick_update(window, cx);
+                }
                 if let Some(name) = key.strip_prefix(permissions::PREFIX) {
                     self.open_permission(name.to_owned(), window, cx);
                 }
@@ -360,6 +363,12 @@ impl SettingsWindow {
         if key == startup::KEY {
             if let Value::Flag(on) = *value {
                 self.open_at_login(on, window, cx);
+            }
+            return;
+        }
+        if key == updates::CHANNEL {
+            if let Value::Text(chosen) = value {
+                self.take_update_channel(chosen.as_ref() == "beta", window, cx);
             }
             return;
         }

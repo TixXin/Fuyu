@@ -62,6 +62,8 @@ struct Failed {
     version: String,
     #[serde(default)]
     told: bool,
+    #[serde(default)]
+    installed: bool,
 }
 
 fn failure(work: &Path) -> Option<Failed> {
@@ -72,9 +74,13 @@ pub fn failed_version(work: &Path) -> Option<String> {
     failure(work).map(|failed| failed.version)
 }
 
+pub fn last_failure(work: &Path) -> Option<(String, bool)> {
+    failure(work).map(|failed| (failed.version, failed.installed))
+}
+
 pub fn news_of_failure(work: &Path) -> Option<String> {
     let failed = failure(work).filter(|failed| !failed.told)?;
-    let _ = files::write(&work.join(FAILED), &Failed { version: failed.version.clone(), told: true });
+    let _ = files::write(&work.join(FAILED), &Failed { told: true, version: failed.version.clone(), installed: failed.installed });
     Some(failed.version)
 }
 
@@ -141,7 +147,7 @@ fn put_back(from: &Path, to: &Path) -> io::Result<()> {
     std::fs::copy(from, to).map(drop)
 }
 
-fn go_back(plan: &Plan, runs: &dyn Runs) -> bool {
+fn go_back(plan: &Plan, runs: &dyn Runs, installed: bool) -> bool {
     let mut restored = restore(plan);
     for _ in 1..TRIES {
         if restored.is_ok() {
@@ -150,7 +156,7 @@ fn go_back(plan: &Plan, runs: &dyn Runs) -> bool {
         runs.pause(BETWEEN);
         restored = restore(plan);
     }
-    let _ = files::write(&plan.work.join(FAILED), &Failed { version: plan.to.clone(), told: false });
+    let _ = files::write(&plan.work.join(FAILED), &Failed { version: plan.to.clone(), told: false, installed });
     let _ = clear(&plan.work.join(PENDING));
     let _ = runs.start(&plan.install.join(&plan.program));
     restored.is_ok()
@@ -162,14 +168,14 @@ pub fn finish(plan: &Plan, runs: &dyn Runs) -> Outcome {
         return Outcome::StillRunning;
     }
     if !runs.install(&plan.installer).unwrap_or(false) {
-        return Outcome::NotInstalled { restored: go_back(plan, runs) };
+        return Outcome::NotInstalled { restored: go_back(plan, runs, false) };
     }
     let seen = match runs.start(&plan.install.join(&plan.program)) {
         Ok(mut started) => started.seen(&plan.work.join(HEALTHY), START),
         Err(_) => Seen::Gone,
     };
     match seen {
-        Seen::Gone => Outcome::DidNotStart { restored: go_back(plan, runs) },
+        Seen::Gone => Outcome::DidNotStart { restored: go_back(plan, runs, true) },
         Seen::Still => Outcome::NotConfirmed,
         Seen::Healthy => {
             let _ = clear(&plan.work.join(FAILED));

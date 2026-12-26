@@ -31,6 +31,20 @@ impl SettingsWindow {
         self.watching = Some((watching, follow));
     }
 
+    pub(super) fn pick_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.send(window, cx, |source| {
+            source.pick_update();
+            Ok(())
+        });
+    }
+
+    pub(super) fn take_update_channel(&mut self, beta: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(news) = &mut self.facts.updates {
+            news.beta = beta;
+        }
+        self.send(window, cx, move |source| source.take_beta_updates(beta));
+    }
+
     pub(super) fn open_permission(
         &mut self,
         name: String,

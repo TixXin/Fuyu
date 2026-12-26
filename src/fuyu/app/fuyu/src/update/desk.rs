@@ -8,7 +8,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use app_market::update::{Fetch, Offer, Plan, check, download, failed_version, keep_previous, news_of_failure, verify};
+use app_market::update::{Channel, Fetch, Offer, Plan, check, download, failed_version, keep_previous, last_failure, news_of_failure, verify};
+use app_shell_settings::{Last, News, Stage, Undone, Updater};
 use semver::Version;
 
 use super::{confirm, runs, setup::{Setup, VERSION}, waits_to_be_confirmed};
@@ -51,18 +52,68 @@ pub trait Outside: Send + 'static {
     }
 }
 
+enum Ask {
+    Pick,
+    Channel(Channel),
+}
+
+#[derive(Default)]
+struct Shown {
+    state: State,
+    last: Last,
+    beta: bool,
+}
+
+fn lock(shown: &Mutex<Shown>) -> std::sync::MutexGuard<'_, Shown> {
+    shown.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[derive(Clone)]
 pub struct Updates {
-    picks: mpsc::Sender<()>,
-    state: Arc<Mutex<State>>,
+    asks: mpsc::Sender<Ask>,
+    shown: Arc<Mutex<Shown>>,
     work: PathBuf,
+}
+
+pub const CHOSEN: &str = "channel";
+
+impl Updater for Updates {
+    fn news(&self) -> News {
+        let undone = last_failure(&self.work)
+            .filter(|(version, _)| Version::parse(version).ok() > Version::parse(VERSION).ok())
+            .map(|(version, installed)| Undone { version, installed });
+        let shown = lock(&self.shown);
+        let stage = match &shown.state {
+            State::Idle => Stage::Idle,
+            State::Checking => Stage::Checking,
+            State::Downloading(version) => Stage::Downloading(version.clone()),
+            State::Ready(offer, _) => Stage::Ready(offer.version.to_string()),
+            State::Portable(version) => Stage::Portable(version.clone()),
+        };
+        News { stage, beta: shown.beta, last: shown.last.clone(), undone }
+    }
+
+    fn pick(&self) {
+        Updates::pick(self);
+    }
+
+    fn take_betas(&self, on: bool) -> Result<(), String> {
+        let (channel, word) = if on { (Channel::Beta, "beta") } else { (Channel::Stable, "stable") };
+        std::fs::create_dir_all(&self.work)
+            .and_then(|()| std::fs::write(self.work.join(CHOSEN), word))
+            .map_err(|error| error.to_string())?;
+        lock(&self.shown).beta = on;
+        let _ = self.asks.send(Ask::Channel(channel));
+        Ok(())
+    }
 }
 
 impl Updates {
     pub fn start(setup: Setup, outside: impl Outside) -> io::Result<Self> {
-        let (picks, picked) = mpsc::channel();
-        let state = Arc::new(Mutex::new(State::Idle));
+        let (asks, asked) = mpsc::channel();
+        let shown = Arc::new(Mutex::new(Shown { beta: setup.channel == Channel::Beta, ..Shown::default() }));
         let work = setup.work.clone();
-        let mut desk = Desk { setup, outside, state: Arc::clone(&state), failures: 0 };
+        let mut desk = Desk { setup, outside, shown: Arc::clone(&shown), failures: 0 };
         let run = move || {
             if waits_to_be_confirmed(&desk.setup.work) {
                 std::thread::sleep(desk.setup.settled);
@@ -73,19 +124,20 @@ impl Updates {
             }
             let mut next = Instant::now() + desk.setup.first;
             loop {
-                match picked.recv_timeout(next.saturating_duration_since(Instant::now())) {
-                    Ok(()) => desk.picked(),
+                match asked.recv_timeout(next.saturating_duration_since(Instant::now())) {
+                    Ok(Ask::Pick) => desk.picked(),
+                    Ok(Ask::Channel(channel)) => next = Instant::now() + desk.turn_to(channel),
                     Err(RecvTimeoutError::Timeout) => next = Instant::now() + desk.look(false),
                     Err(RecvTimeoutError::Disconnected) => return,
                 }
             }
         };
         std::thread::Builder::new().name("updates".into()).spawn(run)?;
-        Ok(Self { picks, state, work })
+        Ok(Self { asks, shown, work })
     }
 
     pub fn state(&self) -> State {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        lock(&self.shown).state.clone()
     }
 
     pub fn confirm(&self) {
@@ -101,30 +153,44 @@ impl Updates {
     }
 
     pub fn pick(&self) {
-        let _ = self.picks.send(());
+        let _ = self.asks.send(Ask::Pick);
     }
 }
 
 struct Desk<O> {
     setup: Setup,
     outside: O,
-    state: Arc<Mutex<State>>,
+    shown: Arc<Mutex<Shown>>,
     failures: usize,
 }
 
 impl<O: Outside> Desk<O> {
     fn state(&self) -> State {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        lock(&self.shown).state.clone()
     }
 
     fn set(&self, state: State) {
-        *self.state.lock().unwrap_or_else(PoisonError::into_inner) = state;
+        lock(&self.shown).state = state;
         self.outside.say(Said::Moved);
     }
 
-    fn failed(&mut self, before: State, asked: bool, why: &str) -> Duration {
-        log::warn!("no update this time: {why}");
-        self.set(before);
+    fn end(&self, state: State, last: Last) {
+        lock(&self.shown).last = last;
+        self.set(state);
+    }
+
+    fn turn_to(&mut self, channel: Channel) -> Duration {
+        self.setup.channel = channel;
+        self.failures = 0;
+        self.end(State::Idle, Last::Never);
+        self.look(false)
+    }
+
+    fn failed(&mut self, before: State, asked: bool, last: Last) -> Duration {
+        if let Last::NotChecked(why) | Last::NotDownloaded(why) | Last::NotStarted(why) = &last {
+            log::warn!("no update this time: {why}");
+        }
+        self.end(before, last);
         if asked {
             self.outside.say(Said::NotChecked);
         }
@@ -136,24 +202,27 @@ impl<O: Outside> Desk<O> {
     fn look(&mut self, asked: bool) -> Duration {
         let before = self.state();
         self.set(State::Checking);
-        let Some(fetch) = self.outside.fetch() else { return self.failed(before, asked, "the network is not up") };
+        let Some(fetch) = self.outside.fetch() else {
+            return self.failed(before, asked, Last::NotChecked("the network is not up".into()));
+        };
         let current = Version::parse(VERSION).expect("cargo checks the version");
         let found = check(fetch.as_ref(), &self.setup.endpoints, self.setup.channel, &current, &PLATFORMS);
         let offer = match found {
             Ok(Some(offer)) => offer,
             Ok(None) => {
                 self.failures = 0;
-                self.set(State::Idle);
+                self.end(State::Idle, Last::Current);
                 if asked {
                     self.outside.say(Said::Latest);
                 }
                 return EVERY;
             }
-            Err(error) => return self.failed(before, asked, &error),
+            Err(error) => return self.failed(before, asked, Last::NotChecked(error)),
         };
         let version = offer.version.to_string();
         let known = matches!(&before, State::Ready(held, _) if held.version == offer.version)
             || before == State::Portable(version.clone());
+        lock(&self.shown).last = Last::Never;
         if !asked && failed_version(&self.setup.work).as_deref() == Some(version.as_str()) {
             self.set(State::Idle);
             return EVERY;
@@ -176,7 +245,7 @@ impl<O: Outside> Desk<O> {
                 }
                 EVERY
             }
-            Err(error) => self.failed(State::Idle, asked, &error),
+            Err(error) => self.failed(State::Idle, asked, Last::NotDownloaded(error)),
         }
     }
 
@@ -205,7 +274,7 @@ impl<O: Outside> Desk<O> {
                 Ok(()) => self.outside.say(Said::Leaving),
                 Err(error) => {
                     log::error!("{error}");
-                    self.set(State::Idle);
+                    self.end(State::Idle, Last::NotStarted(error));
                     self.outside.say(Said::NotStarted);
                 }
             },

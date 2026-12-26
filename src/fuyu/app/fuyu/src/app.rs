@@ -291,7 +291,10 @@ impl Front {
             return self.hear(Event::TrayDeed(Deed::Quit), cx);
         }
         let waiting = self.updates.as_ref().and_then(Updates::waiting).map(Into::into);
-        cx.update(|cx| self.tray_card.update(cx, |card, cx| card.update_state(|state| state.update = waiting, cx)));
+        cx.update(|cx| {
+            self.tray_card.update(cx, |card, cx| card.update_state(|state| state.update = waiting, cx));
+            self.settings.reload(cx);
+        });
         self.list_in_tray();
         let now = app_system_base::clock::wall_ms() as f64;
         if let Some(notice) = about_update(&said, self.lang.get(), now) {
@@ -696,6 +699,9 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let tray = tray.inspect_err(|error| log::error!("there is no tray icon: {error}")).ok();
     log::info!("the island is up after {} ms", begun.elapsed().as_millis());
     let updates = update::start(&data, Arc::clone(&engine), events.clone());
+    if let Some(updates) = &updates {
+        settings.desk().updates_ready(Arc::new(updates.clone()));
+    }
     let covers = Arc::clone(&slips);
     let handed = Hander::new(events.clone(), begun);
     let front = Front {
