@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use crate::map::SortedSet;
 
 use serde_json::Value;
 
@@ -81,7 +81,7 @@ pub fn restamp_edits(
 ) {
     let docs = [Some(base), uploaded];
     let made_here = |stamp: &Hlc, known: &Hlc| stamp.device == device && stamp < known;
-    for (id, entry) in &mut local.entries {
+    for (id, entry) in local.entries.iter_mut() {
         let Some((known, value)) = last_known(id, docs) else {
             continue;
         };
@@ -93,7 +93,7 @@ pub fn restamp_edits(
             entry.updated_at = known.just_after(device);
         }
     }
-    for (id, deleted_at) in &mut local.tombstones {
+    for (id, deleted_at) in local.tombstones.iter_mut() {
         let Some((known, value)) = last_known(id, docs) else {
             continue;
         };
@@ -104,7 +104,7 @@ pub fn restamp_edits(
 }
 
 fn merge_entries(local: &Doc, remote: &Doc, rules: &Rules, merged: &mut Doc) {
-    let ids: BTreeSet<&String> = local
+    let ids: SortedSet<&String> = local
         .entries
         .keys()
         .chain(remote.entries.keys())
@@ -193,7 +193,7 @@ pub fn merge(
 ) -> Doc {
     let mut merged = Doc::default();
     merge_entries(local, remote, rules, &mut merged);
-    let keys: BTreeSet<&String> = local.notes.keys().chain(remote.notes.keys()).collect();
+    let keys: SortedSet<&String> = local.notes.keys().chain(remote.notes.keys()).collect();
     for key in keys {
         let note = match (local.notes.get(key), remote.notes.get(key)) {
             (Some(local), Some(remote)) => merge_note(

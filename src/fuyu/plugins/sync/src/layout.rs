@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use crate::map::SortedMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -32,7 +32,7 @@ pub struct Meta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub encryption: Option<EncryptionMeta>,
     #[serde(flatten)]
-    pub extra: BTreeMap<String, Value>,
+    pub extra: SortedMap<String, Value>,
 }
 
 impl Meta {
@@ -42,7 +42,7 @@ impl Meta {
             app: APP.into(),
             created_at: now_ms,
             encryption: None,
-            extra: BTreeMap::new(),
+            extra: SortedMap::new(),
         }
     }
 }
@@ -65,11 +65,11 @@ pub struct Note {
 #[serde(rename_all = "camelCase")]
 pub struct Doc {
     #[serde(default)]
-    pub entries: BTreeMap<String, Entry>,
+    pub entries: SortedMap<String, Entry>,
     #[serde(default)]
-    pub tombstones: BTreeMap<String, Hlc>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub notes: BTreeMap<String, Note>,
+    pub tombstones: SortedMap<String, Hlc>,
+    #[serde(default, skip_serializing_if = "SortedMap::is_empty")]
+    pub notes: SortedMap<String, Note>,
 }
 
 impl Doc {

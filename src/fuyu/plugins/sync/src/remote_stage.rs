@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use crate::map::{SortedMap, SortedSet};
 
 use crate::{
     clock::is_valid_device_id,
@@ -21,8 +21,8 @@ use crate::{
 pub struct PreparedRemote {
     pub cipher: Cipher,
     pub remote_device_ids: Vec<String>,
-    pub remote_device_listings: BTreeMap<String, BTreeSet<String>>,
-    pub remote_files_cache: BTreeMap<String, Vec<u8>>,
+    pub remote_device_listings: SortedMap<String, SortedSet<String>>,
+    pub remote_files_cache: SortedMap<String, Vec<u8>>,
 }
 
 pub enum PrepareStop {
@@ -104,13 +104,13 @@ pub async fn prepare_remote_and_devices(
         .map(|e| e.name)
         .collect();
 
-    let mut remote_files_cache: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-    let mut remote_device_listings: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut remote_files_cache: SortedMap<String, Vec<u8>> = SortedMap::new();
+    let mut remote_device_listings: SortedMap<String, SortedSet<String>> = SortedMap::new();
     for dev in &remote_device_ids {
         let dir = format!("{DEVICES_DIR}/{dev}");
         match remote.list(&dir, pace).await {
             Ok(children) => {
-                let names: BTreeSet<String> = children
+                let names: SortedSet<String> = children
                     .into_iter()
                     .filter(|c| !c.is_dir && c.name.ends_with(".json"))
                     .map(|c| c.name)
@@ -166,7 +166,7 @@ pub async fn prepare_remote_and_devices(
             });
         }
     } else {
-        let mut sealed_paths = BTreeSet::new();
+        let mut sealed_paths = SortedSet::new();
         for (dev, files) in &remote_device_listings {
             for file_name in files {
                 let rel_path = format!("{DEVICES_DIR}/{dev}/{file_name}");

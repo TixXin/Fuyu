@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use crate::map::{SortedMap, SortedSet};
 
 use fuyu_plugin::{Failure, api::Caller};
 use fuyu_system_base::{Bytes, Content};
@@ -202,14 +202,14 @@ pub struct State {
     pub encrypted_key_id: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub known_plain: bool,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub seen_writes: BTreeMap<String, u64>,
+    #[serde(skip_serializing_if = "SortedMap::is_empty")]
+    pub seen_writes: SortedMap<String, u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub plain_agreed: Option<BTreeSet<String>>,
-    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
-    pub restarted: BTreeSet<String>,
+    pub plain_agreed: Option<SortedSet<String>>,
+    #[serde(skip_serializing_if = "SortedSet::is_empty")]
+    pub restarted: SortedSet<String>,
 }
 
 impl State {
@@ -445,12 +445,12 @@ fn normalize_escapes(path: &str) -> String {
     out
 }
 
-fn parse_targets_map(bytes: &[u8]) -> Option<BTreeMap<String, String>> {
+fn parse_targets_map(bytes: &[u8]) -> Option<SortedMap<String, String>> {
     let stripped = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     serde_json::from_slice(stripped).ok()
 }
 
-fn salvage_targets_map(bytes: &[u8]) -> BTreeMap<String, String> {
+fn salvage_targets_map(bytes: &[u8]) -> SortedMap<String, String> {
     String::from_utf8_lossy(bytes)
         .lines()
         .map(|line| line.trim().trim_start_matches('{').trim_end_matches(['}', ',']))
@@ -460,7 +460,7 @@ fn salvage_targets_map(bytes: &[u8]) -> BTreeMap<String, String> {
 }
 
 pub struct EncryptedRecords {
-    pub keys: BTreeMap<String, String>,
+    pub keys: SortedMap<String, String>,
     pub changed: bool,
     pub never_written: bool,
 }
@@ -475,7 +475,7 @@ impl EncryptedRecords {
             })?
         else {
             return Ok(Self {
-                keys: BTreeMap::new(),
+                keys: SortedMap::new(),
                 changed: false,
                 never_written: true,
             });

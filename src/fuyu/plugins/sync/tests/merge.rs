@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use sync::map::SortedMap;
 
 use serde_json::{Value, json};
 use sync::{
@@ -26,7 +26,7 @@ fn hlc_ordering_tiebreaker_and_24h_forward_drift_guard() {
     assert_eq!(after_drift.ms, NOW_MS + 1_000);
 
     let base = Doc {
-        entries: BTreeMap::from([(
+        entries: SortedMap::from_iter([(
             "item-1".into(),
             Entry {
                 value: json!({ "title": "old" }),
@@ -36,7 +36,7 @@ fn hlc_ordering_tiebreaker_and_24h_forward_drift_guard() {
         ..Doc::default()
     };
     let mut local = Doc {
-        entries: BTreeMap::from([(
+        entries: SortedMap::from_iter([(
             "item-1".into(),
             Entry {
                 value: json!({ "title": "edited locally after sync" }),
@@ -52,7 +52,7 @@ fn hlc_ordering_tiebreaker_and_24h_forward_drift_guard() {
 
     let same_stamp = Hlc::from_millis(NOW_MS, "dev0000000000001");
     let doc_few = Doc {
-        entries: BTreeMap::from([(
+        entries: SortedMap::from_iter([(
             "tie".into(),
             Entry {
                 value: json!({ "title": "A" }),
@@ -62,7 +62,7 @@ fn hlc_ordering_tiebreaker_and_24h_forward_drift_guard() {
         ..Doc::default()
     };
     let doc_rich = Doc {
-        entries: BTreeMap::from([(
+        entries: SortedMap::from_iter([(
             "tie".into(),
             Entry {
                 value: json!({ "title": "A", "note": "more fields", "project": "work" }),
@@ -93,7 +93,7 @@ fn tombstones_required_for_deletion_and_pruned_after_90_days() {
 
     let local = Doc::default();
     let remote = Doc {
-        entries: BTreeMap::from([(
+        entries: SortedMap::from_iter([(
             "missing-locally".into(),
             Entry {
                 value: json!({ "title": "Still alive" }),
@@ -134,7 +134,7 @@ fn daily_note_same_day_conflict_keeps_both_with_divider_and_skips_subsets() {
         pinned: &|_| false,
     };
     let base = Doc {
-        notes: BTreeMap::from([(
+        notes: SortedMap::from_iter([(
             "2027-01-15".into(),
             Note {
                 text: "Initial plan".into(),
@@ -144,7 +144,7 @@ fn daily_note_same_day_conflict_keeps_both_with_divider_and_skips_subsets() {
         ..Doc::default()
     };
     let local = Doc {
-        notes: BTreeMap::from([(
+        notes: SortedMap::from_iter([(
             "2027-01-15".into(),
             Note {
                 text: "Initial plan\nLocal paragraph".into(),
@@ -154,7 +154,7 @@ fn daily_note_same_day_conflict_keeps_both_with_divider_and_skips_subsets() {
         ..Doc::default()
     };
     let remote = Doc {
-        notes: BTreeMap::from([(
+        notes: SortedMap::from_iter([(
             "2027-01-15".into(),
             Note {
                 text: "Initial plan\nRemote paragraph".into(),
@@ -173,7 +173,7 @@ fn daily_note_same_day_conflict_keeps_both_with_divider_and_skips_subsets() {
     assert!(text.contains("——— deva000000000001 ———"));
 
     let superset_remote = Doc {
-        notes: BTreeMap::from([(
+        notes: SortedMap::from_iter([(
             "2027-01-15".into(),
             Note {
                 text: "Initial plan\nLocal paragraph\nAnd extra note".into(),
@@ -196,7 +196,7 @@ fn first_merge_only_backup_restore_default_reset_and_unlimited_presets() {
     let normal_id = "field:fuyu-settings/theme";
 
     let local = Doc {
-        entries: BTreeMap::from([
+        entries: SortedMap::from_iter([
             (
                 pinned_id.into(),
                 Entry {
@@ -215,7 +215,7 @@ fn first_merge_only_backup_restore_default_reset_and_unlimited_presets() {
         ..Doc::default()
     };
     let remote = Doc {
-        entries: BTreeMap::from([
+        entries: SortedMap::from_iter([
             (
                 pinned_id.into(),
                 Entry {

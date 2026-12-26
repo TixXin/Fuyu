@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use crate::map::{SortedMap, SortedSet};
 
 use serde_json::{Map, Value, json};
 
@@ -140,7 +140,7 @@ struct PlacedTodos {
     today: Vec<Value>,
     scheduled: Vec<Value>,
     notes: Vec<Value>,
-    archived: BTreeMap<String, Vec<Value>>,
+    archived: SortedMap<String, Vec<Value>>,
 }
 
 fn place_todos(merged: &Doc) -> PlacedTodos {
@@ -165,7 +165,7 @@ fn place_todos(merged: &Doc) -> PlacedTodos {
         match entry.value.get("place") {
             Some(Value::String(place)) if place == SCHEDULED => placed.scheduled.push(item),
             Some(Value::Object(place)) => match place.get(ARCHIVE).and_then(Value::as_str) {
-                Some(date) => placed.archived.entry(date.into()).or_default().push(item),
+                Some(date) => placed.archived.or_default(date.into()).push(item),
                 None => placed.today.push(item),
             },
             _ => placed.today.push(item),
@@ -175,13 +175,13 @@ fn place_todos(merged: &Doc) -> PlacedTodos {
 }
 
 fn todos_in_order(local: &[Value], items: Vec<Value>) -> Vec<Value> {
-    let local_id_set: BTreeSet<&str> = local.iter().map(|item| text_of(item, "id")).collect();
+    let local_id_set: SortedSet<&str> = local.iter().map(|item| text_of(item, "id")).collect();
     let ids: Vec<String> = items
         .iter()
         .map(|item| text_of(item, "id").to_owned())
         .collect();
     let present: Vec<&str> = ids.iter().map(String::as_str).collect();
-    let mut by_id: BTreeMap<&str, Value> = present.iter().copied().zip(items).collect();
+    let mut by_id: SortedMap<&str, Value> = present.iter().copied().zip(items).collect();
     let local_ids = local.iter().map(|item| text_of(item, "id"));
     let mut rest: Vec<Value> = Vec::new();
     let mut ordered: Vec<Value> = Vec::new();
@@ -226,7 +226,7 @@ fn prefer_archive_item(existing: &Value, candidate: &Value) -> bool {
 }
 
 fn dedupe_archive_items(items: Vec<Value>) -> Vec<Value> {
-    let mut by_origin: BTreeMap<String, Value> = BTreeMap::new();
+    let mut by_origin: SortedMap<String, Value> = SortedMap::new();
     for item in items {
         let key = archive_origin_key(&item).to_owned();
         match by_origin.get(&key) {
@@ -242,7 +242,7 @@ fn dedupe_archive_items(items: Vec<Value>) -> Vec<Value> {
 fn build_archives(
     local: &Value,
     merged: &Doc,
-    mut archived: BTreeMap<String, Vec<Value>>,
+    mut archived: SortedMap<String, Vec<Value>>,
 ) -> Vec<Value> {
     let mut archives: Vec<Value> = Vec::new();
     let local_archives = array_of(local, "archives");

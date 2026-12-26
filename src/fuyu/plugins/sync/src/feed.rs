@@ -1,5 +1,5 @@
+use crate::map::{SortedMap, SortedSet};
 use std::{
-    collections::{BTreeMap, BTreeSet},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
@@ -29,13 +29,13 @@ pub const GATHER_MS: u64 = 5_000;
 const ORDER: &str = "sortKey";
 const STAMP: &str = "updatedAt";
 
-pub type Got = BTreeMap<String, Vec<Entry>>;
+pub type Got = SortedMap<String, Vec<Entry>>;
 
 #[derive(Default)]
 pub struct Feed {
-    pub offered: BTreeSet<String>,
+    pub offered: SortedSet<String>,
     ask: u64,
-    waiting: BTreeSet<String>,
+    waiting: SortedSet<String>,
     got: Got,
 }
 
@@ -66,7 +66,7 @@ impl Feed {
             self.got.remove(&page.store);
             self.waiting.remove(&page.store);
         } else {
-            self.got.entry(page.store.clone()).or_default().extend(page.entries);
+            self.got.or_default(page.store.clone()).extend(page.entries);
             if !page.more {
                 self.waiting.remove(&page.store);
             }
@@ -155,9 +155,9 @@ fn stamp_of(item: &Value) -> Option<Hlc> {
 }
 
 fn merged_mirror(previous: &Mirror, entries: &[Entry], device: &str) -> Mirror {
-    let held: BTreeMap<&str, &Value> = previous.items.iter().map(|item| (id_of(item), item)).collect();
+    let held: SortedMap<&str, &Value> = previous.items.iter().map(|item| (id_of(item), item)).collect();
     let mut next = Mirror::default();
-    let mut gone: BTreeMap<String, Tombstone> = previous
+    let mut gone: SortedMap<String, Tombstone> = previous
         .tombstones
         .iter()
         .map(|stone| (stone.id.clone(), stone.clone()))
@@ -213,7 +213,7 @@ pub async fn keep(fs: &dyn Fs, got: &Got, device: &str, now_ms: u64) -> Result<(
 }
 
 fn differences(mirror: &Mirror, gathered: &[Entry]) -> Vec<Entry> {
-    let had: BTreeMap<&str, &Entry> = gathered.iter().map(|entry| (entry.id.as_str(), entry)).collect();
+    let had: SortedMap<&str, &Entry> = gathered.iter().map(|entry| (entry.id.as_str(), entry)).collect();
     let mut out = Vec::new();
     for item in &mirror.items {
         let id = id_of(item);

@@ -1,5 +1,5 @@
+use crate::map::{SortedMap, SortedSet};
 use std::{
-    collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
 
@@ -61,8 +61,8 @@ pub struct WebdavTransport {
     password: String,
     now_ms: u64,
     pub budget: RateBudget,
-    known_dirs: BTreeSet<String>,
-    etags: BTreeMap<String, EtagToken>,
+    known_dirs: SortedSet<String>,
+    etags: SortedMap<String, EtagToken>,
 }
 
 impl WebdavTransport {
@@ -96,8 +96,8 @@ impl WebdavTransport {
             password: password.to_owned(),
             now_ms,
             budget,
-            known_dirs: BTreeSet::new(),
-            etags: BTreeMap::new(),
+            known_dirs: SortedSet::new(),
+            etags: SortedMap::new(),
         })
     }
 
@@ -526,7 +526,7 @@ impl WebdavTransport {
             }
         }
         let target_segments = decoded_segments(&final_url.path);
-        let mut by_name: BTreeMap<String, bool> = BTreeMap::new();
+        let mut by_name: SortedMap<String, bool> = SortedMap::new();
         for entry in all_entries {
             let (decoded_path, trailing_slash) = extract_href_path(&entry.href);
             let segments: Vec<&str> = decoded_path.split('/').filter(|p| !p.is_empty()).collect();
@@ -552,10 +552,7 @@ impl WebdavTransport {
                 let child_rel = format!("{}/{}", dir.trim_end_matches('/'), name);
                 self.etags.insert(child_rel, parsed);
             }
-            by_name
-                .entry(name)
-                .and_modify(|existing| *existing |= is_dir)
-                .or_insert(is_dir);
+            *by_name.or_insert(name, false) |= is_dir;
         }
         Ok(by_name
             .into_iter()

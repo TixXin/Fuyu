@@ -1,4 +1,5 @@
 mod actions;
+pub mod map;
 pub mod categories;
 pub mod clock;
 pub mod config;

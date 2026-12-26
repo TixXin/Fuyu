@@ -562,7 +562,7 @@ impl TestWorld {
         let (date, text) = self.planner_note();
         let value = if text.is_empty() { json!({}) } else { json!({ "text": text }) };
         let notes = vec![Entry { id: date, at_ms: UNKNOWN_AT, deleted: false, value }];
-        let got = Got::from([(TODOS.to_owned(), todos), (NOTES.to_owned(), notes)]);
+        let got = Got::from_iter([(TODOS.to_owned(), todos), (NOTES.to_owned(), notes)]);
         for ask in 1..=12 {
             for (store, entries) in &got {
                 let page = json!({ "ask": ask, "store": store, "entries": entries });

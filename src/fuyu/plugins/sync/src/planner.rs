@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use crate::map::{SortedMap, SortedSet};
 
 use fuyu_contracts_sync::data::{Entry, NOTES, TODOS, UNKNOWN_AT};
 use serde_json::{Map, Value, json};
@@ -90,7 +90,7 @@ fn keep_todos(
     device: &str,
     now_ms: u64,
 ) {
-    let mut held: BTreeMap<String, (bool, Value)> = BTreeMap::new();
+    let mut held: SortedMap<String, (bool, Value)> = SortedMap::new();
     let mut order = Vec::new();
     for (field, scheduled) in LISTS {
         for item in list(mirror, field) {
@@ -204,7 +204,7 @@ pub async fn keep(fs: &dyn Fs, got: &Got, device: &str, now_ms: u64) -> Result<(
 }
 
 fn todo_writes(mirror: &Map<String, Value>, gathered: &[Entry]) -> Vec<Entry> {
-    let had: BTreeMap<&str, &Entry> = gathered
+    let had: SortedMap<&str, &Entry> = gathered
         .iter()
         .filter(|entry| !entry.deleted)
         .map(|entry| (entry.id.as_str(), entry))
@@ -231,7 +231,7 @@ fn todo_writes(mirror: &Map<String, Value>, gathered: &[Entry]) -> Vec<Entry> {
             });
         }
     }
-    let kept: BTreeSet<&str> = LISTS
+    let kept: SortedSet<&str> = LISTS
         .iter()
         .flat_map(|(field, _)| list(mirror, field))
         .map(|item| text(Some(item), "id"))

@@ -618,13 +618,13 @@ fn what_a_data_plugin_gives_reaches_the_other_computer_and_comes_back_as_a_write
     fire_timer(&mut fake_b, STARTUP_TIMER);
     say(&mut fake_b, 2, "give", json!({ "ask": 1, "store": SNIPPETS, "entries": [] }));
 
-    let empty = Got::from([(SNIPPETS.to_owned(), Vec::new())]);
+    let empty = Got::from_iter([(SNIPPETS.to_owned(), Vec::new())]);
     let writes = futures_poll(to_write(world_b.slim_fs(), empty));
     assert_eq!(writes.len(), 1);
     assert_eq!(writes[0].1[0].value["text"], "hello there");
     assert!(!writes[0].1[0].deleted);
 
-    let same = Got::from([(SNIPPETS.to_owned(), writes[0].1.clone())]);
+    let same = Got::from_iter([(SNIPPETS.to_owned(), writes[0].1.clone())]);
     assert!(futures_poll(to_write(world_b.slim_fs(), same)).is_empty());
 }
 
@@ -672,7 +672,7 @@ fn an_unknown_change_time_counts_as_new_only_when_something_differs() {
         value: json!({ "title": title, "completed": false, "scheduled": false }),
     };
     let kept = |title: &str, now_ms: u64| {
-        let got = Got::from([(TODOS.to_owned(), vec![entry(title)])]);
+        let got = Got::from_iter([(TODOS.to_owned(), vec![entry(title)])]);
         futures_poll(keep(&*world.slim_fs(), &got, "deva000000000001", now_ms)).unwrap();
         let mirror = world.own_file("sync-local/todos.json").unwrap();
         serde_json::from_slice::<Value>(&mirror).unwrap()["todos"][0]["updatedAt"].clone()
@@ -691,7 +691,7 @@ fn an_unknown_change_time_counts_as_new_only_when_something_differs() {
     };
     let newer = Entry { at_ms: 4_000, value: json!({ "text": "fresh" }), ..older.clone() };
     for note in [newer, older] {
-        let got = Got::from([(NOTES.to_owned(), vec![note])]);
+        let got = Got::from_iter([(NOTES.to_owned(), vec![note])]);
         futures_poll(keep(&*world.slim_fs(), &got, "deva000000000001", 5_000)).unwrap();
     }
     let mirror = world.own_file("sync-local/todos.json").unwrap();

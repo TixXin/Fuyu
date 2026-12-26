@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use crate::map::{SortedMap, SortedSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -163,8 +163,8 @@ pub fn ordered_ids<'a>(
     local: impl IntoIterator<Item = &'a str>,
     present: &[&'a str],
 ) -> Vec<&'a str> {
-    let present_set: BTreeSet<&'a str> = present.iter().copied().collect();
-    let mut seen: BTreeSet<&'a str> = BTreeSet::new();
+    let present_set: SortedSet<&'a str> = present.iter().copied().collect();
+    let mut seen: SortedSet<&'a str> = SortedSet::new();
     let mut ids: Vec<&'a str> = Vec::new();
     for id in local {
         if present_set.contains(id) && seen.insert(id) {
@@ -179,12 +179,11 @@ pub fn ordered_ids<'a>(
     ids
 }
 
-pub fn doc_tombstones(tombstones: &[Tombstone]) -> BTreeMap<String, Hlc> {
-    let mut map: BTreeMap<String, Hlc> = BTreeMap::new();
+pub fn doc_tombstones(tombstones: &[Tombstone]) -> SortedMap<String, Hlc> {
+    let mut map: SortedMap<String, Hlc> = SortedMap::new();
     for tombstone in tombstones {
         let kept = map
-            .entry(tombstone.id.clone())
-            .or_insert_with(|| tombstone.deleted_at.clone());
+            .or_insert(tombstone.id.clone(), tombstone.deleted_at.clone());
         if tombstone.deleted_at > *kept {
             *kept = tombstone.deleted_at.clone();
         }
@@ -281,7 +280,7 @@ pub fn key_between(lower: Option<&str>, upper: Option<&str>) -> String {
 }
 
 pub fn tidy_links(doc: &mut Doc, tick: &mut dyn FnMut() -> Hlc) {
-    let mut newest: BTreeMap<String, (Hlc, String)> = BTreeMap::new();
+    let mut newest: SortedMap<String, (Hlc, String)> = SortedMap::new();
     let mut losers = Vec::new();
     for (id, entry) in &doc.entries {
         let url = text_of(&entry.value, "url").to_owned();
