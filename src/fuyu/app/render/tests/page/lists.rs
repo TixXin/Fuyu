@@ -43,11 +43,11 @@ fn a_long_list_asks_for_the_rows_it_shows(cx: &mut TestAppContext) {
 fn pages_retry_errors_but_do_not_poll_an_empty_result(cx: &mut TestAppContext) {
     for made in [list("items", 3), list("items", 3).grid(Columns::Count(2))] {
         let (page, told, cx) = show(cx, made);
-        let need = json!({ "rows": "items", "from": 0, "to": 3 });
-        assert_eq!(told.take(), [need.clone()]);
+        let need = [json!({ "rows": "items", "from": 0, "to": 3 })];
+        assert_eq!(told.take(), need);
         cx.update(|_, cx| page.update(cx, |page, cx| page.rows_failed("items", 0, cx)));
         cx.redraw();
-        assert_eq!(told.take(), [need]);
+        assert_eq!(told.take(), need);
         assert!(put(&page, cx, "items", 0, Vec::new()));
         cx.redraw();
         assert!(told.take().is_empty());
