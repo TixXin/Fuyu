@@ -1,7 +1,7 @@
 #[path = "../src/plugins/mod.rs"]
 mod plugins;
 #[path = "../../kernel/tests/fake/mod.rs"]
-mod fake;
+pub(crate) mod fake;
 #[path = "bridge/asks.rs"]
 mod asks;
 #[path = "bridge/desktop.rs"]
@@ -26,6 +26,10 @@ mod tray;
 mod windows;
 #[path = "bridge/wings.rs"]
 mod wings;
+
+mod offer {
+    pub(crate) use crate::fake;
+}
 
 use std::{
     collections::BTreeSet,
