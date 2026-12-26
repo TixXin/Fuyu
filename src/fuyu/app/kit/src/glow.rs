@@ -121,7 +121,7 @@ impl Glow {
         }
     }
 
-    pub fn paint(&self) -> impl Fn(Bounds<Pixels>, &mut Window) + 'static {
+    pub fn paint(&self) -> impl Fn(Bounds<Pixels>, &mut Window) + use<> {
         let (corners, sides, scale) = (self.corners.clone(), self.sides.clone(), self.worn.2);
         let (reach, inner) = (self.reach as f32, self.inner as f32);
         move |sheet, window| {
@@ -133,24 +133,31 @@ impl Glow {
                 let _ = window.paint_image(seen, at, Corners::default(), Arc::clone(image), 0, false);
             };
             let side = reach + inner;
+            let (across, down) = (f32::midpoint(left, right), f32::midpoint(top, low));
+            let (wide, high) = (side.min(across - left + reach), side.min(down - top + reach));
             let (from, to) = (left + inner, right - inner);
             let mut x = from;
             while x < to {
                 let width = long.min(to - x);
-                put(place(x, top - reach, width, side), place(x, top - reach, long, side), &sides[2]);
-                put(place(x, low - inner, width, side), place(x, low - inner, long, side), &sides[3]);
+                put(place(x, top - reach, width, high), place(x, top - reach, long, side), &sides[2]);
+                put(place(x, low + reach - high, width, high), place(x, low - inner, long, side), &sides[3]);
                 x += long;
             }
             let (from, to) = (top + inner, low - inner);
             let mut y = from;
             while y < to {
                 let height = long.min(to - y);
-                put(place(left - reach, y, side, height), place(left - reach, y, side, long), &sides[0]);
-                put(place(right - inner, y, side, height), place(right - inner, y, side, long), &sides[1]);
+                put(place(left - reach, y, wide, height), place(left - reach, y, side, long), &sides[0]);
+                put(place(right + reach - wide, y, wide, height), place(right - inner, y, side, long), &sides[1]);
                 y += long;
             }
-            for (at, (x, y)) in [(left - reach, top - reach), (right - inner, top - reach), (left - reach, low - inner), (right - inner, low - inner)].into_iter().enumerate() {
-                put(place(x, y, side, side), place(x, y, side, side), &corners[at]);
+            for (at, image) in corners.iter().enumerate() {
+                let (on_right, is_low) = (at % 2 == 1, at / 2 == 1);
+                let x = if on_right { right - inner } else { left - reach };
+                let y = if is_low { low - inner } else { top - reach };
+                let seen_x = if on_right { right + reach - wide } else { x };
+                let seen_y = if is_low { low + reach - high } else { y };
+                put(place(seen_x, seen_y, wide, high), place(x, y, side, side), image);
             }
         }
     }

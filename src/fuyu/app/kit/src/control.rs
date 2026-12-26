@@ -8,6 +8,8 @@ pub type Press = Rc<dyn Fn(&mut Window, &mut App)>;
 pub type Choose<T> = Rc<dyn Fn(T, &mut Window, &mut App)>;
 pub type Draw = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
+const BELOW_THE_POINTER: f32 = 20.0;
+const BESIDE_THE_POINTER: f32 = 6.0;
 pub(crate) const RING: f32 = 1.5;
 pub(crate) const FADED: f32 = 0.45;
 const STRONG_RING: f32 = 3.0;
@@ -114,7 +116,7 @@ fn rests_after_press(window: &Window, cx: &App) -> bool {
     cx.try_global::<PressedAt>().and_then(|pressed| pressed.0).is_some_and(|pressed| (at.x - pressed.x).abs().max((at.y - pressed.y).abs()) < px(STILL))
 }
 
-pub trait Tip: StatefulInteractiveElement + Sized {
+pub(crate) trait Tip: StatefulInteractiveElement + Sized {
     fn tip(self, words: SharedString, theme: &Rc<Theme>) -> Self {
         if words.is_empty() {
             return self;
@@ -140,7 +142,7 @@ struct Bubble {
 
 impl Render for Bubble {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        frame(&self.theme)
+        let bubble = frame(&self.theme)
             .debug_selector(|| "tip".into())
             .max_w(unit(280.0))
             .px(self.theme.space(Size::M))
@@ -150,7 +152,8 @@ impl Render for Bubble {
             .border_1()
             .border_color(self.theme.colors.line)
             .sized(&self.theme, Size::S)
-            .child(self.words.clone())
+            .child(self.words.clone());
+        div().pt(unit(BELOW_THE_POINTER)).pl(unit(BESIDE_THE_POINTER)).child(bubble)
     }
 }
 

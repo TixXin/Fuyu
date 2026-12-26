@@ -2,7 +2,7 @@ use app_kernel::Preferences;
 use app_kit::{Spec, Theme};
 use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
 
-use super::{FreshSettings, SIDEBAR, switch::Side};
+use super::{FreshSettings, SIDEBAR, Side};
 
 const IN_LEFT_SLOT: f32 = if cfg!(target_os = "macos") {
     100.0

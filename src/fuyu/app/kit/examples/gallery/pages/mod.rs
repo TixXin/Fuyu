@@ -23,8 +23,10 @@ mod preview;
 mod progress;
 mod screen_pick;
 mod select;
+mod side_shell;
 mod slider;
 mod stack;
+mod strip;
 mod table;
 mod tabs;
 mod text;
@@ -91,6 +93,8 @@ pub const ALL: &[Page] = &[
     page("table", table::states, &["tab", "down"]),
     page("timeline", timeline::states, &["tab", "down"]),
     page("tabs", tabs::states, &["tab"]),
+    page("strip", strip::states, &["tab"]),
+    page("side_shell", side_shell::states, &[]),
     page("metric", metric::states, &[]),
     page("preview", preview::states, &[]),
     page("form_picks", form::picks, &["tab"]),

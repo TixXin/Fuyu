@@ -110,6 +110,10 @@ words! {
     More: "展开", "Show more";
     Less: "收起", "Show less";
     Others: "更多", "More";
+    SideHide: "收起侧栏", "Hide sidebar";
+    SideShow: "展开侧栏", "Show sidebar";
+    SideToRight: "右键把侧栏换到右边", "Right-click to move the sidebar to the right";
+    SideToLeft: "右键把侧栏换到左边", "Right-click to move the sidebar to the left";
     Undo: "撤销", "Undo";
     Close: "关闭", "Close";
     Rename: "改名", "Rename";
