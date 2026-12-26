@@ -59,10 +59,6 @@ fn hooks_track_session_phases_models_prompts_and_notices() {
         world.fake.trail("status").expect("trail").text,
         "Antigravity 等你回答"
     );
-    assert_eq!(
-        world.fake.banner("notice").map(|b| (b.title, b.body)),
-        Some(("Antigravity 在等你回答".to_owned(), "修复登录按钮样式".to_owned()))
-    );
 
     world.told_status(
         "answered",
@@ -84,10 +80,6 @@ fn hooks_track_session_phases_models_prompts_and_notices() {
     );
     assert!(world.fake.trail("status").is_none());
     assert_eq!(world.harness.latest()[0].status, Status::Done);
-    assert_eq!(
-        world.fake.banner("notice").map(|b| b.title),
-        Some("Antigravity 做完了".to_owned())
-    );
 
     world.told_status(
         "stop",
@@ -97,10 +89,6 @@ fn hooks_track_session_phases_models_prompts_and_notices() {
         }),
     );
     assert_eq!(world.harness.latest()[0].status, Status::Failed);
-    assert_eq!(
-        world.fake.banner("notice").map(|b| b.title),
-        Some("Antigravity 出错了".to_owned())
-    );
 }
 
 #[test]

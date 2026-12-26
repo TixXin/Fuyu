@@ -87,8 +87,3 @@ waiting = "等你"
 done = "做完了"
 failed = "出错了"
 ended = "已结束"
-
-[notice]
-done = "Cursor 做完了"
-failed = "Cursor 出错了"
-waiting = "Cursor 在终端里等你"

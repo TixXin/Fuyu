@@ -1,9 +1,9 @@
 # Qoder、CodeBuddy、Qwen Code
 
-在岛上看这三家的会话、答它们的审批。三家的钩子和 Claude Code 一个样，页面、审批卡和提醒与其他代理插件同一套（`sdk/libs/agents`），这里只写不一样的地方。
+在岛上看这三家的会话、答它们的审批。三家的钩子和 Claude Code 一个样，页面、审批卡和提醒开关与其他代理插件同一套（`sdk/libs/agents`），这里只写不一样的地方。
 
 - 审批卡出在 `PermissionRequest`。CodeBuddy 的「等你」另外认 `Notification` 的 `permission_prompt`。
-- 会话除了钩子，还从 `projects/` 里的文件读：打开页面和改设置时读一遍，不盯着文件夹。从文件读到的状态不弹提醒。
+- 会话除了钩子，还从 `projects/` 里的文件读：打开页面和改设置时读一遍，不盯着文件夹。
 
 ## 钩子
 

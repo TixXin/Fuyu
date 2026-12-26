@@ -87,8 +87,3 @@ waiting = "Waiting"
 done = "Done"
 failed = "Failed"
 ended = "Ended"
-
-[notice]
-done = "Cursor is done"
-failed = "Cursor failed"
-waiting = "Cursor waits for you in the terminal"

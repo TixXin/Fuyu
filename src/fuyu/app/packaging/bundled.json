@@ -12,6 +12,7 @@
     "agent-grok",
     "agent-history",
     "agent-kimi",
+    "agent-notices",
     "agent-opencode",
     "agent-qoder",
     "agent-usage",

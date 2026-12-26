@@ -26,11 +26,9 @@ fn a_finished_turn_is_marked_until_it_is_seen() {
     let mut world = World::new(None);
     world.says("UserPromptSubmit", json!({ "prompt": "走" }));
     world.says("Stop", json!({}));
-    assert!(world.fake.banner("notice").is_some());
     assert!(world.rows().iter().any(|text| text.contains("没看")));
     world.terminals.set_front(vec!["s".to_owned()]);
     world.says("UserPromptSubmit", json!({ "prompt": "再走" }));
-    world.fake.close_banner("notice", fuyu_plugin::Closed::Dismissed);
     world.says("Stop", json!({}));
     assert!(!world.rows().iter().any(|text| text.contains("没看")));
 }

@@ -17,14 +17,13 @@ use fuyu_system_relay::{Reply, Told};
 use crate::approval::{DEADLINE_TIMER_ID, STALE_TIMER_ID};
 use crate::services::{AgentsV1, FsV1, HarnessV1, TerminalsV1, TimerV1, WindowsV1};
 use crate::sessions::{
-    AGENT, BG_STALE_MS, Happened, ORCA_WAITING_STALE_MS, SessionExtra, apply_hook, find_or_insert, folder_name,
+    AGENT, BG_STALE_MS, Happened, ORCA_WAITING_STALE_MS, SessionExtra, apply_hook, find_or_insert,
     in_orca, parse_hook_payload, place_host, visible_session,
 };
 use crate::transcript::{apps_for_product, context_percent, enrich_session, parse_statusline_snapshot};
 use crate::view::Said;
 use crate::{Act, Antigravity};
 
-const NOTICE_TTL_MS: u64 = 6_000;
 const JUMP_TTL_MS: u64 = 5_000;
 
 pub(crate) fn visible_session_by_id(
@@ -164,49 +163,12 @@ impl Antigravity {
     }
 
     pub(crate) fn notify(&mut self, happened: Happened, session_id: &str, cx: &mut Cx<Act>) {
-        if !visible_session_by_id(&self.sessions, &self.extras, session_id) {
-            return;
+        if happened != Happened::Nothing
+            && visible_session_by_id(&self.sessions, &self.extras, session_id)
+            && !self.queue.has_session(session_id)
+        {
+            self.look(Some(session_id.to_owned()), cx);
         }
-        let setting = match happened {
-            Happened::Nothing => return,
-            Happened::Done | Happened::Failed => "doneNotice",
-            Happened::Waiting => "waitingNotice",
-        };
-        if self.setting_bool(cx, setting) && !self.queue.has_session(session_id) {
-            self.look(Some((session_id.to_owned(), happened)), cx);
-        }
-    }
-
-    pub(crate) fn build_notice(&self, happened: Happened, session_id: &str, env: &Env) -> Option<Banner> {
-        let (key, tone) = match happened {
-            Happened::Nothing => return None,
-            Happened::Done => ("notice.done", Tone::Good),
-            Happened::Failed => ("notice.failed", Tone::Danger),
-            Happened::Waiting => ("notice.waiting", Tone::Warn),
-        };
-        let session = self.sessions.iter().find(|s| s.id == session_id)?;
-        if !visible_session(session, &self.extras) {
-            return None;
-        }
-        let body = if session.title.is_empty() {
-            let folder = folder_name(&session.folder);
-            if folder.is_empty() {
-                env.t("sessions.untitled").to_owned()
-            } else {
-                folder.to_owned()
-            }
-        } else {
-            session.title.clone()
-        };
-        Some(Banner {
-            title: env.t(key).to_owned(),
-            body,
-            icon: icon("terminal").source.into(),
-            tone,
-            level: Level::Active,
-            ttl_ms: NOTICE_TTL_MS,
-            ..Banner::default()
-        })
     }
 
     pub(crate) fn goto(&self, id: &str) -> Option<Goto> {
@@ -319,12 +281,11 @@ impl Antigravity {
         }
     }
 
-    pub(crate) fn look(&mut self, notice: Option<(String, Happened)>, cx: &mut Cx<Act>) {
-        let finished = notice.as_ref().map(|(id, _)| id);
+    pub(crate) fn look(&mut self, finished: Option<String>, cx: &mut Cx<Act>) {
         let asked = self.sessions.iter().filter(|one| {
             !one.remote
                 && visible_session(one, &self.extras)
-                && (!one.ended || self.unseen.contains(&one.id) || finished == Some(&one.id))
+                && (!one.ended || self.unseen.contains(&one.id) || finished.as_ref() == Some(&one.id))
         });
         let mut sessions: Vec<Goto> = asked.filter_map(|one| self.goto(&one.id)).collect();
         let (agents, terminals) = (cx.service::<AgentsV1>(), cx.service::<TerminalsV1>());
@@ -349,20 +310,13 @@ impl Antigravity {
                     .unwrap_or_default();
                 <[String; 1]>::try_from(front).ok().map(|[only]| only)
             },
-            move |front| Act::Looked { front, notice },
+            move |front| Act::Looked { front },
         );
     }
 
-    pub(crate) fn looked(&mut self, front: Option<String>, notice: Option<(String, Happened)>, cx: &mut Cx<Act>) {
+    pub(crate) fn looked(&mut self, front: Option<String>, cx: &mut Cx<Act>) {
         if let Some(front_id) = &front {
             self.saw(front_id, cx);
-        }
-        let Some((id, happened)) = notice else { return };
-        if front.as_ref() != Some(&id)
-            && !self.queue.has_session(&id)
-            && let Some(banner) = self.build_notice(happened, &id, cx)
-        {
-            cx.banner("notice", &banner);
         }
     }
 

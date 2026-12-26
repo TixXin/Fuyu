@@ -50,8 +50,3 @@ waiting = "Waiting"
 done = "Done"
 failed = "Failed"
 ended = "Ended"
-
-[notice]
-done = "Grok CLI is done"
-failed = "Grok CLI failed"
-waiting = "Grok CLI waits for you in the terminal"

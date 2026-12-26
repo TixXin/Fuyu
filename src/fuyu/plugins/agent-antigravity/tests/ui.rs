@@ -120,7 +120,6 @@ fn every_surface_and_state_passes_audit_in_chinese_and_english_and_narrow_frames
             }),
         );
         rich.fake.audit(&Surface::new(Point::Collapsed, "status"));
-        rich.fake.audit(&Surface::new(Point::Banner, "notice"));
 
         rich.told_status(
             "stop",

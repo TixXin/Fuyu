@@ -1,9 +1,9 @@
 # Droid
 
-在岛上看 Droid 的会话、答它的审批。页面、审批卡和提醒与 Claude Code 插件同一套（`sdk/libs/agents`），这里只写不一样的地方。
+在岛上看 Droid 的会话、答它的审批。页面、审批卡和提醒开关与 Claude Code 插件同一套（`sdk/libs/agents`），这里只写不一样的地方。
 
 - 审批卡出在 `PreToolUse`：`Bash`、`Execute`、`RunCommand`、`Edit`、`Write`、`MultiEdit` 之前问，Droid 开着自动放行时也一样（旧版同样）。不答的话，过一会儿照 Droid 自己的办法走；点「回终端处理」时 Droid 会在终端里再问一次。
-- 会话除了钩子，还从 `sessions/` 里的文件读：最近一天的，每个文件只读开头 64 KB 和末尾 256 KB。从文件读到的状态不弹提醒。
+- 会话除了钩子，还从 `sessions/` 里的文件读：最近一天的，每个文件只读开头 64 KB 和末尾 256 KB。
 
 ## 钩子
 

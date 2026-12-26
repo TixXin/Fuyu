@@ -192,7 +192,6 @@ pub enum Act {
     Front(Option<u64>),
     Looked {
         front: Option<String>,
-        notice: Option<(String, Happened)>,
     },
 }
 
@@ -472,7 +471,7 @@ impl Plugin for Antigravity {
             } => self.jumped(&id, banner, asked, landed, cx),
             Act::SaidGone => self.said = None,
             Act::Front(win) => self.front_changed(win, cx),
-            Act::Looked { front, notice } => self.looked(front, notice, cx),
+            Act::Looked { front } => self.looked(front, cx),
         }
         self.show(cx);
     }

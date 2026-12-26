@@ -29,6 +29,5 @@ fn the_page_the_strip_and_the_banners_pass_the_audit_in_both_languages() {
         world.fake.audit(&Surface::new(Point::Banner, "approval"));
         world.click(allow);
         world.says("qoder", "Stop", json!({}));
-        world.fake.audit(&Surface::new(Point::Banner, "notice"));
     }
 }

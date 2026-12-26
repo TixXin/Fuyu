@@ -88,11 +88,6 @@ done = "Done"
 failed = "Failed"
 ended = "Ended"
 
-[notice]
-done = "Copilot CLI is done"
-failed = "Copilot CLI failed"
-waiting = "Copilot CLI waits for you in the terminal"
-
 [approve]
 label = "Approve on the island"
 on = "On: approval cards show on the island. The terminal may ask only after the card is dealt with: press “Answer in terminal” to answer there, or leave it and it goes back after about 2 minutes."

@@ -11,8 +11,6 @@ fn what_the_plugin_tells_makes_rows_named_after_their_agent() {
     assert_eq!(world.strip(), "代理工作中 1");
     world.says("mimo", "Stop", json!({ "last_assistant_message": "好了" }));
     assert_eq!(world.strip(), "");
-    let notice = world.fake.banner("notice").expect("notice");
-    assert_eq!((notice.title.as_str(), notice.body.as_str()), ("MiMo Code 做完了", "登录问题"));
 }
 
 #[test]

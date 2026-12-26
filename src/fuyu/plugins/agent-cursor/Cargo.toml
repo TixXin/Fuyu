@@ -38,7 +38,6 @@ start_if = ["~/.cursor", "setting:configDir"]
 points = [
   { kind = "island.page/v2", id = "sessions", title = { zh = "Cursor", en = "Cursor" } },
   { kind = "island.collapsed/v2", id = "status", title = { zh = "Cursor 状态", en = "Cursor status" } },
-  { kind = "island.banner/v2", id = "notice", title = { zh = "完成提醒", en = "Done notices" } },
   { kind = "island.banner/v2", id = "jump", title = { zh = "跳转结果", en = "Jump results" } },
 ]
 

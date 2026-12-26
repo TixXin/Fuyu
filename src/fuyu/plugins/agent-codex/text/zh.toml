@@ -90,11 +90,6 @@ done = "做完了"
 failed = "出错了"
 ended = "已结束"
 
-[notice]
-done = "Codex 做完了"
-failed = "Codex 出错了"
-waiting = "Codex 在终端里等你"
-
 [approve]
 label = "在岛上批准"
 on = "开着：岛上出审批卡。Codex 要等这张卡处理完才在终端里问：想在终端批就点「回终端处理」，不理它约 2 分钟后也会交回。"

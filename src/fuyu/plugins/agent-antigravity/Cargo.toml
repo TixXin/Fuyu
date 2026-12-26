@@ -41,7 +41,6 @@ points = [
   { kind = "island.collapsed/v2", id = "status", title = { zh = "Antigravity 状态", en = "Antigravity status" } },
   { kind = "island.banner/v2", id = "approval", title = { zh = "命令审批", en = "Command approval" } },
   { kind = "island.banner/v2", id = "approval-next", title = { zh = "下一张命令审批", en = "Next command approval" } },
-  { kind = "island.banner/v2", id = "notice", title = { zh = "会话提醒", en = "Session notices" } },
   { kind = "island.banner/v2", id = "jump", title = { zh = "跳转结果", en = "Jump results" } },
 ]
 

@@ -24,6 +24,5 @@ fn the_page_the_strip_and_the_banner_pass_the_audit_in_both_languages() {
         world.fake.audit(&Surface::new(Point::Collapsed, "status"));
         world.says("stop", json!({ "status": "completed" }));
         world.fake.audit(&page);
-        world.fake.audit(&Surface::new(Point::Banner, "notice"));
     }
 }

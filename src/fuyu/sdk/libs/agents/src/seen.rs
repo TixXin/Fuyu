@@ -12,7 +12,6 @@ use crate::{
     desk::{Act, Desk},
     harness::Harness,
     jumps::target,
-    sessions::Happened,
 };
 
 const REPLY: usize = 200;
@@ -71,10 +70,9 @@ impl<H: Harness> Desk<H> {
         }
     }
 
-    pub(crate) fn look(&mut self, notice: Option<(String, Happened)>, cx: &mut Cx<Act>) {
-        let finished = notice.as_ref().map(|(id, _)| id);
+    pub(crate) fn look(&mut self, finished: Option<String>, cx: &mut Cx<Act>) {
         let asked = self.sessions.iter().filter(|one| {
-            !one.remote && (!one.ended || self.unseen.contains(&one.id) || finished == Some(&one.id))
+            !one.remote && (!one.ended || self.unseen.contains(&one.id) || finished.as_ref() == Some(&one.id))
         });
         let mut sessions: Vec<_> = asked.filter_map(|one| self.goto(&one.id)).collect();
         let (agents, terminals) = (cx.service::<AgentsV1>(), cx.service::<TerminalsV1>());
@@ -87,20 +85,13 @@ impl<H: Harness> Desk<H> {
                 let front = terminals.in_front(Caller::default(), Sessions { sessions }).await.unwrap_or_default();
                 <[String; 1]>::try_from(front).ok().map(|[only]| only)
             },
-            move |front| Act::Looked { front, notice },
+            move |front| Act::Looked { front },
         );
     }
 
-    pub(crate) fn looked(&mut self, front: Option<String>, notice: Option<(String, Happened)>, cx: &mut Cx<Act>) {
+    pub(crate) fn looked(&mut self, front: Option<String>, cx: &mut Cx<Act>) {
         if let Some(front) = &front {
             self.saw(front, cx);
-        }
-        let Some((id, happened)) = notice else { return };
-        if front.as_ref() != Some(&id)
-            && !self.cards.iter().any(|card| card.body.session_id == id)
-            && let Some(banner) = self.notice(happened, &id, cx)
-        {
-            cx.banner("notice", &banner);
         }
     }
 }

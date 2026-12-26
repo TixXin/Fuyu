@@ -10,7 +10,6 @@ fn hooks_make_rows_named_after_their_agent() {
     world.says("codebuddy", "UserPromptSubmit", json!({ "prompt": "修一下登录" }));
     assert!(world.has("修一下登录") && world.has("CodeBuddy"), "{:?}", world.rows());
     world.says("codebuddy", "Stop", json!({}));
-    assert_eq!(world.fake.banner("notice").expect("notice").title, "CodeBuddy 做完了");
 }
 
 #[test]
@@ -36,5 +35,4 @@ fn sessions_are_read_from_each_kind_of_record_without_hooks() {
         assert!(world.has(words), "{words}: {:?}", world.rows());
     }
     assert_eq!(world.rows().iter().filter(|text| *text == "改样式").count(), 1);
-    assert!(world.fake.banner("notice").is_none());
 }

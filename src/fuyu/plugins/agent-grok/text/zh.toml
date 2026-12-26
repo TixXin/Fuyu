@@ -50,8 +50,3 @@ waiting = "等你"
 done = "做完了"
 failed = "出错了"
 ended = "已结束"
-
-[notice]
-done = "Grok CLI 做完了"
-failed = "Grok CLI 出错了"
-waiting = "Grok CLI 在终端里等你"

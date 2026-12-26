@@ -100,7 +100,6 @@ fn nothing_is_said_when_nobody_takes_the_list() {
         world.fake.fail(id, "unavailable", "no AI sessions plugin");
     }
     assert_eq!(world.texts(), texts);
-    assert!(world.fake.banner("notice").is_none());
     world.says("Stop", json!({}));
     assert_eq!(reported(&world).status, Status::Done);
 }

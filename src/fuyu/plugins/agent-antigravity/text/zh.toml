@@ -98,8 +98,3 @@ waiting = "等你"
 done = "做完了"
 failed = "出错了"
 ended = "已结束"
-
-[notice]
-done = "Antigravity 做完了"
-failed = "Antigravity 出错了"
-waiting = "Antigravity 在等你回答"

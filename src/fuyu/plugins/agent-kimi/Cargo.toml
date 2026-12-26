@@ -38,7 +38,6 @@ start_if = ["~/.kimi-code", "$KIMI_CODE_HOME", "setting:configDir"]
 points = [
   { kind = "island.page/v2", id = "sessions", title = { zh = "Kimi Code", en = "Kimi Code" } },
   { kind = "island.collapsed/v2", id = "status", title = { zh = "Kimi Code 状态", en = "Kimi Code status" } },
-  { kind = "island.banner/v2", id = "notice", title = { zh = "完成提醒", en = "Done notices" } },
   { kind = "island.banner/v2", id = "jump", title = { zh = "跳转结果", en = "Jump results" } },
 ]
 

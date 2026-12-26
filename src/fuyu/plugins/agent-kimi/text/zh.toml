@@ -51,8 +51,3 @@ waiting = "等你"
 done = "做完了"
 failed = "出错了"
 ended = "已结束"
-
-[notice]
-done = "Kimi Code 做完了"
-failed = "Kimi Code 出错了"
-waiting = "Kimi Code 在终端里等你"

@@ -27,5 +27,4 @@ fn sessions_on_disk_are_listed_with_what_they_are_doing() {
     let mut world = World::on(relay, fs, Fake::new());
     assert!(world.has("登录问题") && world.has("工作中") && world.has("app"), "{:?}", world.rows());
     assert!(world.has("Read a.log") && !world.has("没说过话"), "{:?}", world.rows());
-    assert!(world.fake.banner("notice").is_none());
 }

@@ -40,7 +40,6 @@ points = [
   { kind = "island.collapsed/v2", id = "status", title = { zh = "Copilot CLI 状态", en = "Copilot CLI status" } },
   { kind = "island.banner/v2", id = "approval", title = { zh = "审批", en = "Approvals" } },
   { kind = "island.banner/v2", id = "approval-next", title = { zh = "下一张审批", en = "Next approval" } },
-  { kind = "island.banner/v2", id = "notice", title = { zh = "完成提醒", en = "Done notices" } },
   { kind = "island.banner/v2", id = "jump", title = { zh = "跳转结果", en = "Jump results" } },
 ]
 

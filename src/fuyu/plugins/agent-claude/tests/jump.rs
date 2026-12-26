@@ -151,11 +151,11 @@ fn a_turn_that_ends_in_the_window_in_front_is_seen() {
     let mut world = World::new(None);
     world.terminals.set_front(vec!["s".to_owned()]);
     finished(&mut world);
-    assert!(world.fake.banner("notice").is_none() && !marked(&mut world));
+    assert!(!marked(&mut world));
     world.terminals.set_front(vec!["s".to_owned(), "other".to_owned()]);
     world.others.0.lock().expect("others").push(Session { agent: "codex".to_owned(), id: "other".to_owned(), ..Session::default() });
     finished(&mut world);
-    assert!(world.fake.banner("notice").is_some() && marked(&mut world), "another session shares the window");
+    assert!(marked(&mut world), "another session shares the window");
 }
 
 #[test]
@@ -163,7 +163,7 @@ fn an_unseen_turn_is_seen_once_its_window_comes_to_the_front() {
     let mut world = World::new(None);
     assert_eq!(world.fake.emit(WindowsV1::front(), &None::<Window>), 0, "nothing to look for");
     finished(&mut world);
-    assert!(world.fake.banner("notice").is_some() && marked(&mut world));
+    assert!(marked(&mut world));
     front(&mut world, 1);
     assert!(marked(&mut world), "another window");
     world.terminals.set_front(vec!["s".to_owned()]);

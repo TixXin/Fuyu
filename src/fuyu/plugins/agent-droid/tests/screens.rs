@@ -25,12 +25,10 @@ fn the_page_the_strip_and_the_banners_pass_the_audit_in_both_languages() {
         world.says("UserPromptSubmit", json!({ "prompt": typed }));
         world.fake.audit(&Surface::new(Point::Collapsed, "status"));
         world.says("Notification", json!({ "notification_type": "permission_prompt", "message": typed }));
-        world.fake.audit(&Surface::new(Point::Banner, "notice"));
         world.ask("1", json!({ "session_id": "s", "tool_name": "Execute", "tool_input": { "command": "ls" } }));
         world.fake.audit(&page);
         world.fake.audit(&Surface::new(Point::Banner, "approval"));
         world.click(allow);
         world.says("Stop", json!({}));
-        world.fake.audit(&Surface::new(Point::Banner, "notice"));
     }
 }

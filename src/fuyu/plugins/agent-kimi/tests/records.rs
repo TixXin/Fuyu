@@ -25,7 +25,6 @@ fn sessions_on_disk_are_listed_with_what_they_are_doing() {
     assert!(world.has("登录问题") && world.has("工作中") && world.has("app"), "{:?}", world.rows());
     assert!(world.has("Read a.log"), "{:?}", world.rows());
     assert_eq!(world.strip(), "Kimi Code 工作中 1");
-    assert!(world.fake.banner("notice").is_none());
 }
 
 #[test]

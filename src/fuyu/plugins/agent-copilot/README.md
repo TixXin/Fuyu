@@ -1,9 +1,9 @@
 # Copilot CLI
 
-在岛上看 Copilot CLI 的会话、答它的审批。页面、审批卡和提醒与 Claude Code 插件同一套（`sdk/libs/agents`），这里只写不一样的地方。
+在岛上看 Copilot CLI 的会话、答它的审批。页面、审批卡和提醒开关与 Claude Code 插件同一套（`sdk/libs/agents`），这里只写不一样的地方。
 
 - 审批卡只有「允许」「拒绝」「回终端处理」。`PermissionRequest` 在 Copilot 自己的放行规则之前触发，所以规则本来会放行的调用也会出卡；不答的话，过一会儿照 Copilot 自己的办法走。
-- 会话除了钩子，还从 `session-state/` 里的文件读：最近一天的，每个文件只读末尾 256 KB。从文件读到的状态不弹提醒。
+- 会话除了钩子，还从 `session-state/` 里的文件读：最近一天的，每个文件只读末尾 256 KB。
 
 ## 钩子
 

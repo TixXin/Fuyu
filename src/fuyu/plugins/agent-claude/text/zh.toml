@@ -88,11 +88,6 @@ done = "做完了"
 failed = "出错了"
 ended = "已结束"
 
-[notice]
-done = "Claude Code 做完了"
-failed = "Claude Code 出错了"
-waiting = "Claude Code 在终端里等你"
-
 [approve]
 label = "在岛上批准"
 on = "开着：岛上出审批卡和提问卡。审批不理它也能在终端里照常批（Claude Code 2.1.319 起）；提问要在卡上答完或点「回终端处理」，终端里才出现。"

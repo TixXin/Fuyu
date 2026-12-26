@@ -12,7 +12,7 @@ fn texts_match() {
 }
 
 #[test]
-fn hooks_make_the_session_list_and_ring_when_a_turn_ends() {
+fn hooks_make_the_session_list_and_a_turn_ends() {
     let mut world = World::new(None);
     world.says("SessionStart", json!({ "source": "startup" }));
     world.says("UserPromptSubmit", json!({ "prompt": "修一下登录\n细节" }));
@@ -20,8 +20,6 @@ fn hooks_make_the_session_list_and_ring_when_a_turn_ends() {
     assert_eq!(world.fake.trail("status").expect("trail").text, "Codex 工作中 1");
     world.says("Stop", json!({ "last_assistant_message": "好了" }));
     assert!(world.fake.trail("status").is_none());
-    let notice = world.fake.banner("notice").expect("notice");
-    assert_eq!((notice.title.as_str(), notice.body.as_str()), ("Codex 做完了", "修一下登录"));
     assert!(world.rows().iter().any(|words| words == "做完了"));
 }
 

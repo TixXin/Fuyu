@@ -98,8 +98,3 @@ waiting = "Waiting"
 done = "Done"
 failed = "Failed"
 ended = "Ended"
-
-[notice]
-done = "Antigravity is done"
-failed = "Antigravity failed"
-waiting = "Antigravity asks a question"

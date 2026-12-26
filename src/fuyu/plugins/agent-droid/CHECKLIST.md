@@ -9,7 +9,7 @@
 - [x] 用户自己停下（`idle_prompt`）回到空闲
 - [x] 审批卡：允许、拒绝、回终端处理；没有默认放行；工具已经跑了就收掉卡
 - [x] 只有旧版那几个工具出卡（`Bash`、`Execute`、`RunCommand`、`Edit`、`Write`、`MultiEdit`），读文件、搜索之类不出
-- [x] 要授权或要回答时（`permission_prompt`、`elicitation_dialog`）显示「等你」并提醒
+- [x] 要授权或要回答时（`permission_prompt`、`elicitation_dialog`）显示「等你」，提醒由 `agent-notices` 弹
 - [x] 没装钩子也从 `sessions/` 列出最近一天的会话：标题、文件夹、状态、正在用的工具；没说过话的不列
 - [ ] 回答 `AskUser` 提问：这家钩子没有带回答案的办法
 - [ ] 出错状态：没有出错的钩子事件，会话文件里也认不出

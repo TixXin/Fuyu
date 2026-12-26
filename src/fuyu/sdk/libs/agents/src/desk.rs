@@ -3,7 +3,7 @@ use fuyu_contracts_agents::{Session, Status, approvals::Decide, harness::Harness
 use fuyu_plugin::{
     Closed, Cx, Env, Failure, Node, Plugin, Surface, Texts, Watch,
     api::Caller,
-    view::{Banner, Level, Tone, Trail},
+    view::{Banner, Trail},
 };
 use fuyu_system_base::timer::{Due, TimerV1, Wait};
 use fuyu_system_data::fs::{FsV1, State, Stat, Watch as Follow};
@@ -22,7 +22,7 @@ use crate::{
     crew::{listen, moved, places},
     files::{CHANGED, Found},
     harness::Harness,
-    hook::{Body, first_line, folder_name},
+    hook::{Body, first_line},
     host,
     jumps::Said,
     old,
@@ -33,7 +33,6 @@ use crate::{
     upkeep, view,
 };
 
-const NOTICE_MS: u64 = 6_000;
 const SETTLE_MS: u64 = 2_000;
 const SLOTS: [&str; 2] = ["approval", "approval-next"];
 
@@ -160,7 +159,7 @@ pub enum Act {
     Jumped { id: String, banner: bool, asked: bool, landed: Option<Landed> },
     SaidGone,
     Front(Option<u64>),
-    Looked { front: Option<String>, notice: Option<(String, Happened)> },
+    Looked { front: Option<String> },
     Changed,
     Scan,
     Scanned(Scanned),
@@ -356,7 +355,7 @@ impl<H: Harness> Plugin for Desk<H> {
             Act::Jumped { id, banner, asked, landed } => self.jumped(&id, banner, asked, landed, cx),
             Act::SaidGone => self.said = None,
             Act::Front(window) => self.front_changed(window, cx),
-            Act::Looked { front, notice } => self.looked(front, notice, cx),
+            Act::Looked { front } => self.looked(front, cx),
             Act::Changed => self.changed(cx),
             Act::Scan => {
                 self.scan_soon = false;
@@ -725,34 +724,9 @@ impl<H: Harness> Desk<H> {
     }
 
     fn notify(&mut self, happened: Happened, session: &str, cx: &mut Cx<Act>) {
-        let setting = match happened {
-            Happened::Nothing => return,
-            Happened::Done | Happened::Failed => "doneNotice",
-            Happened::Waiting => "waitingNotice",
-        };
-        if cx.setting::<bool>(setting) && !self.cards.iter().any(|card| card.body.session_id == session) {
-            self.look(Some((session.to_owned(), happened)), cx);
+        if happened != Happened::Nothing && !self.cards.iter().any(|card| card.body.session_id == session) {
+            self.look(Some(session.to_owned()), cx);
         }
-    }
-
-    pub(crate) fn notice(&self, happened: Happened, session: &str, env: &Env) -> Option<Banner> {
-        let (key, tone) = match happened {
-            Happened::Nothing => return None,
-            Happened::Done => ("notice.done", Tone::Good),
-            Happened::Failed => ("notice.failed", Tone::Danger),
-            Happened::Waiting => ("notice.waiting", Tone::Warn),
-        };
-        let session = self.sessions.iter().find(|one| one.id == session)?;
-        let body = if session.title.is_empty() { folder_name(&session.folder).to_owned() } else { session.title.clone() };
-        Some(Banner {
-            title: env.tf(key, &[("name", &H::name(&session.agent))]),
-            body,
-            icon: fuyu_plugin::view::icon("terminal").source.into(),
-            tone,
-            level: Level::Active,
-            ttl_ms: NOTICE_MS,
-            ..Banner::default()
-        })
     }
 
     fn give_back_the_shown(&mut self, cx: &mut Cx<Act>) {

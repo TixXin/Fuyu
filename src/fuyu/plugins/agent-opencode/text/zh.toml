@@ -88,11 +88,6 @@ done = "做完了"
 failed = "出错了"
 ended = "已结束"
 
-[notice]
-done = "{name} 做完了"
-failed = "{name} 出错了"
-waiting = "{name} 在终端里等你"
-
 [approve]
 label = "在岛上批准"
 on = "开着：岛上出审批卡。不理它也能在终端里照常批。"

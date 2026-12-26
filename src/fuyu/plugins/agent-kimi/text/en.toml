@@ -51,8 +51,3 @@ waiting = "Waiting"
 done = "Done"
 failed = "Failed"
 ended = "Ended"
-
-[notice]
-done = "Kimi Code is done"
-failed = "Kimi Code failed"
-waiting = "Kimi Code waits for you in the terminal"

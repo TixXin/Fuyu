@@ -1,6 +1,6 @@
 # opencode、MiMo Code
 
-在岛上看这两家的会话、答它们的审批和提问。页面、审批卡和提醒与其他代理插件同一套（`sdk/libs/agents`），这里只写不一样的地方。
+在岛上看这两家的会话、答它们的审批和提问。页面、审批卡和提醒开关与其他代理插件同一套（`sdk/libs/agents`），这里只写不一样的地方。
 
 - 两家都不跑命令钩子，跑的是 JavaScript 插件：`src/fuyu-relay.js`。安装时填进中继程序的路径和代理名，写成 `<配置文件夹>/plugin/fuyu-relay.js`。
 - 插件不经任何 shell，直接起中继程序：`fuyu relay <status|approval|ask> <opencode|mimo>`，正文走标准输入。中继不认识这两家的回话格式，所以卡片按插件读的格式回（`Harness::OWN_ANSWERS`）：`{"reply":"once|always|reject"}` 或 `{"answers":[[…]]}`。没有回话就什么都不做，opencode 自己的提示照常在终端里。

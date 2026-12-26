@@ -88,11 +88,6 @@ done = "Done"
 failed = "Failed"
 ended = "Ended"
 
-[notice]
-done = "Claude Code is done"
-failed = "Claude Code failed"
-waiting = "Claude Code waits for you in the terminal"
-
 [approve]
 label = "Approve on the island"
 on = "On: approval and question cards show on the island. Leave an approval card alone and you can still answer in the terminal (Claude Code 2.1.319 and later); a question appears in the terminal only after you answer its card or press “Answer in terminal”."

@@ -25,8 +25,6 @@ fn hooks_make_the_session_list() {
     assert_eq!(world.fake.trail("status").expect("trail").text, "Claude 工作中 1");
     world.told(json!({ "session_id": "s", "hook_event_name": "Stop" }));
     assert!(world.fake.trail("status").is_none());
-    let notice = world.fake.banner("notice").expect("notice");
-    assert_eq!((notice.title.as_str(), notice.body.as_str()), ("Claude Code 做完了", "修一下登录"));
 }
 
 #[test]
@@ -431,13 +429,12 @@ fn a_turn_that_waits_for_its_own_background_task_is_not_done() {
     world.says("UserPromptSubmit", json!({ "prompt": "跑一下测试" }));
     let running = json!([{ "id": "b1", "type": "shell", "status": "running" }]);
     world.says("Stop", json!({ "last_assistant_message": "在跑了", "background_tasks": running }));
-    assert!(world.fake.banner("notice").is_none());
     assert_eq!(world.fake.trail("status").expect("trail").text, "Claude 工作中 1");
     world.says("UserPromptSubmit", json!({ "prompt": "<task-notification>\n<task-id>b1</task-id>\n</task-notification>" }));
     assert!(world.rows().contains(&"跑一下测试".to_owned()), "{:?}", world.rows());
     assert!(!world.rows().iter().any(|words| words.contains("task-")), "{:?}", world.rows());
     world.says("Stop", json!({ "last_assistant_message": "好了\n✓", "background_tasks": running }));
-    assert_eq!(world.fake.banner("notice").expect("notice").title, "Claude Code 做完了");
+    assert!(world.fake.trail("status").is_none());
 }
 
 #[test]
@@ -446,7 +443,7 @@ fn the_mark_at_the_end_of_the_reply_says_whether_the_turn_is_over() {
         let mut world = World::new(None);
         world.says("UserPromptSubmit", json!({ "prompt": "做" }));
         world.says("Stop", extra);
-        world.fake.banner("notice").is_some()
+        world.fake.trail("status").is_none()
     };
     assert!(!over(json!({ "last_assistant_message": "等着\n⋯" })));
     assert!(!over(json!({ "last_assistant_message": "⋯", "background_tasks": [], "session_crons": [{ "id": "c" }] })));
@@ -482,13 +479,12 @@ fn a_session_that_quit_while_waiting_is_not_waiting_and_stays_ended() {
 }
 
 #[test]
-fn what_came_while_fuyu_was_closed_rings_nothing() {
+fn what_came_while_fuyu_was_closed_is_listed() {
     let mut world = World::new(None);
     let body = json!({ "session_id": "s", "hook_event_name": "Stop" }).to_string();
     let told = Told { channel: "status".to_owned(), args: vec!["claudeCode".to_owned()], body, ..Told::default() };
     world.fake.emit(RelayV1::told(), &told);
     assert!(world.rows().contains(&"做完了".to_owned()));
-    assert!(world.fake.banner("notice").is_none());
 }
 
 #[test]
