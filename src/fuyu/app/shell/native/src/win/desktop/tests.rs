@@ -1,4 +1,5 @@
 use std::{
+    cell::Cell,
     sync::{
         atomic::{AtomicU32, Ordering},
         mpsc,
@@ -21,6 +22,10 @@ use crate::{
     win::panel::Panel,
 };
 
+thread_local! {
+    static RAISED: Cell<bool> = const { Cell::new(false) };
+}
+
 const EVERYTHING: u32 = 0x1000_0000;
 
 unsafe extern "system" fn plain(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -28,7 +33,7 @@ unsafe extern "system" fn plain(window: HWND, message: u32, w: WPARAM, l: LPARAM
 }
 
 unsafe extern "system" fn lowest(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    if message == WM_WINDOWPOSCHANGING {
+    if message == WM_WINDOWPOSCHANGING && !RAISED.get() {
         let change = unsafe { &mut *(l.0 as *mut WINDOWPOS) };
         change.hwndInsertAfter = HWND_BOTTOM;
         change.flags &= !SWP_NOZORDER;
@@ -89,6 +94,10 @@ fn is_under(low: HWND, high: HWND) -> bool {
     walk(high, GW_HWNDNEXT).any(|below| below == low)
 }
 
+fn is_free(window: HWND) -> bool {
+    unsafe { GetWindow(window, GW_OWNER) }.map_or(true, |owner| owner.is_invalid())
+}
+
 fn raise(window: HWND) {
     unsafe { SetWindowPos(window, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE) }.unwrap();
 }
@@ -107,7 +116,7 @@ fn a_card_stays_above_the_icons_and_below_every_program() {
             })
         };
         assert!(sits());
-        assert_eq!(owner(first), Some(manager));
+        assert!([first, second].into_iter().all(is_free));
         raise(first);
         assert!(sits());
         unsafe { SetWindowPos(first, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE) }.unwrap();
@@ -119,6 +128,26 @@ fn a_card_stays_above_the_icons_and_below_every_program() {
         settle(first);
         settle(second);
         assert!(is_under(manager, first) && is_under(manager, second));
+    });
+}
+
+#[test]
+fn cards_come_back_over_a_desktop_that_was_raised_above_everything() {
+    on_a_desktop_of_its_own(|| {
+        let manager = icons_window();
+        let (first, _first) = card();
+        let (second, _second) = card();
+        let program = open(w!("STATIC"), None);
+        RAISED.set(true);
+        raise(manager);
+        assert!(is_under(first, manager) && is_under(program, manager));
+        assert!(settle(first) && settle(second));
+        assert!([first, second].into_iter().all(|card| is_under(manager, card) && !settle(card)));
+        RAISED.set(false);
+        raise(manager);
+        settle(first);
+        settle(second);
+        assert!([first, second].into_iter().all(|card| is_under(manager, card) && is_under(card, program)));
     });
 }
 
@@ -139,10 +168,9 @@ fn a_card_cannot_be_minimized() {
 fn a_card_finds_the_new_icons_after_the_shell_came_back() {
     on_a_desktop_of_its_own(|| {
         let (window, panel) = card();
-        assert_eq!(owner(window), None);
         let manager = icons_window();
-        assert!(panel.settle());
-        assert_eq!(owner(window), Some(manager));
+        raise(window);
+        assert!(is_free(window) && !panel.settle());
         assert!(sits_right(window, manager) && !panel.settle());
     });
 }

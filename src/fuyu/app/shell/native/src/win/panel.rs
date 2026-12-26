@@ -88,7 +88,10 @@ unsafe extern "system" fn watch(window: HWND, message: u32, w: WPARAM, l: LPARAM
             (inner.told)(Moment::Rescaled(inner.scale()));
         }
         WM_WINDOWPOSCHANGED => inner.glass_follows(),
-        WM_NCDESTROY => inner.let_go(),
+        WM_NCDESTROY => {
+            desktop::forget(window);
+            inner.let_go();
+        }
         _ => {}
     }
     answer
