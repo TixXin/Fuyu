@@ -9,6 +9,7 @@ pub const PAGES: &[&str] = &[
     "disabled", "mixed", "no-match", "focus", "empty", "offline", "waiting", "no-settings",
     "missing-row", "long-row", "faults",
     "key-rust", "key-node", "return", "loading",
+    "home-tab", "first-tab", "shift-tab", "reopen", "escape", "crumb", "capsule-back", "query-return", "filtered-out",
 ];
 
 pub const SAMPLES: &[&str] = &[
@@ -40,6 +41,8 @@ pub const SAMPLES: &[&str] = &[
     "key-rust en light 600x420 left-closed",
     "key-node en light 600x420 left-closed",
     "return en light 600x420 left-closed",
+    "shift-tab zh dark 600x420 right-open",
+    "reopen zh dark 600x420 right-open",
 ];
 
 const CASES: [(&str, &str, &str, &str); 8] = [
@@ -134,20 +137,32 @@ pub fn filter(page: &str) -> Option<(&'static str, &'static str)> {
         "disabled" => Some(("Off", "")),
         "missing-row" => Some(("On", "Atlas")),
         "long-row" => Some(("All", "archive rust")),
-        "key-rust" | "key-node" | "return" => Some(("Settings", "")),
         "mixed" => Some(("Settings", "便笺 node @sky")),
         "no-match" => Some(("On", "Zebra")),
         _ => None,
     }
 }
 
-pub fn keys(page: &str) -> Option<(usize, &'static [&'static str])> {
-    let back = if cfg!(target_os = "macos") { &["enter", "cmd-["] } else { &["enter", "alt-left"] };
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Start {
+    Window,
+    Rust,
+    Node,
+}
+
+pub fn keys(page: &str) -> Option<(Start, &'static [&'static str])> {
+    const BACK: &str = if cfg!(target_os = "macos") { "cmd-[" } else { "alt-left" };
     match page {
-        "focus" => Some((6, &[])),
-        "key-rust" => Some((6, &["enter"])),
-        "key-node" => Some((9, &["enter"])),
-        "return" => Some((9, back)),
+        "home-tab" | "first-tab" => Some((Start::Window, &["tab"])),
+        "shift-tab" => Some((Start::Window, &["shift-tab"])),
+        "focus" => Some((Start::Rust, &[])),
+        "key-rust" => Some((Start::Rust, &["enter"])),
+        "key-node" => Some((Start::Node, &["enter"])),
+        "return" | "query-return" => Some((Start::Node, &["enter", BACK])),
+        "reopen" | "filtered-out" => Some((Start::Node, &["enter", BACK, "enter"])),
+        "escape" => Some((Start::Node, &["enter", "escape"])),
+        "crumb" => Some((Start::Node, &["enter", "tab", "tab", "enter"])),
+        "capsule-back" => Some((Start::Node, &["enter", "tab", "tab", "tab", BACK])),
         _ => None,
     }
 }

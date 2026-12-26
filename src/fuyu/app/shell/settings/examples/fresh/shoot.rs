@@ -11,10 +11,11 @@ use std::{
 };
 
 use app_kernel::Preferences;
-use app_kit::{Assets, Lang, Spec, Theme, install};
+use app_kit::{Assets, Lang, Spec, Theme, input::{EditorFocus, editor_focus}, install};
 use app_shell_settings::{FreshSettings, OpenFresh, Source};
 use fuyu_api::PluginRuntime;
 use gpui::{App, AppContext, Application, AsyncApp, BgraImage, InputEvent, KeyUpEvent, QuitMode, WindowHandle, px, size};
+use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 
 use crate::{demo::Demo, items, sixty};
 use plan::Shot;
@@ -85,7 +86,7 @@ async fn all(folder: &Path, jobs: Vec<(Shot, Preferences, std::path::PathBuf)>, 
         } else {
             kept.clone()
         };
-        let picture = capture(shot, kept, bar, cx).await.map_err(|error| format!("{}: {error}", shot.page))?;
+        let pictures = capture(shot, kept, bar, cx).await.map_err(|error| format!("{}: {error}", shot.page))?;
         let path = folder.to_owned();
         cx.background_spawn(async move {
             if shot.page.starts_with("home-") && shot.page != "home-failed" {
@@ -96,7 +97,7 @@ async fn all(folder: &Path, jobs: Vec<(Shot, Preferences, std::path::PathBuf)>, 
                 let island = reopened.get::<serde_json::Value>("island")?;
                 println!("{} · reopened island = {island:?}", shot.page);
             }
-            save(&path, shot, picture).map_err(|error| error.to_string())
+            pictures.into_iter().try_for_each(|(step, picture)| save(&path, step, picture).map_err(|error| error.to_string()))
         }).await?;
     }
     Ok(())
@@ -121,7 +122,7 @@ fn target(shot: Shot, source: &Demo) -> Done<String> {
     Ok(format!("plugin:{}", card.plugin))
 }
 
-async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut AsyncApp) -> Done<BgraImage> {
+async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut AsyncApp) -> Done<Vec<(Shot, BgraImage)>> {
     let Shot { lang, ground, size: (width, height), .. } = shot;
     let mut source = if shot.find {
         find::demo(shot.page)?
@@ -203,18 +204,33 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
             cx.background_executor().timer(frame).await;
         }
     }
-    if shot.sixty && let Some((tabs, keys)) = sixty::keys(shot.page) {
-        cx.update(|cx| cx.update_window(shown.into(), |_, window, cx| window.focus_next(cx)))?;
-        cx.update(|cx| draw(shown, cx))?;
-        for key in std::iter::repeat_n("tab", tabs).chain(keys.iter().copied()) {
-            let keystroke = gpui::Keystroke::parse(key)?;
-            cx.update(|cx| cx.update_window(shown.into(), |_, window, cx| {
-                window.dispatch_keystroke(keystroke.clone(), cx);
-                window.dispatch_event(KeyUpEvent { keystroke }.to_platform_input(), cx);
-            }))?;
-            cx.update(|cx| draw(shown, cx))?;
-            cx.background_executor().timer(frame).await;
+    let mut pictures = Vec::new();
+    if shot.sixty && let Some((start, keys)) = sixty::keys(shot.page) {
+        let mut walk = Walk { shown, shot, frame, keys: Vec::new(), pictures: &mut pictures };
+        if start != sixty::Start::Window {
+            walk.to_row(start, cx).await?;
         }
+        for (step, &key) in keys.iter().enumerate() {
+            walk.press(key, cx).await?;
+            if shot.page == "reopen" && step < 2 {
+                walk.record(if step == 0 { "key-node" } else { "return" }, cx)?;
+            }
+            if shot.page == "filtered-out" && step == 0 {
+                let tabs = if shot.side == "right-open" { 4 } else { 2 };
+                for _ in 0..tabs {
+                    walk.press("shift-tab", cx).await?;
+                }
+                walk.press("space", cx).await?;
+            }
+            if shot.page == "filtered-out" && step == 1 {
+                let start = Instant::now();
+                while walk.focus(cx)? != EditorFocus::Empty && start.elapsed() < Duration::from_secs(2) {
+                    cx.background_executor().timer(frame).await;
+                    cx.update(|cx| draw(shown, cx))?;
+                }
+            }
+        }
+        walk.report(shot.page);
     }
     cx.update(|cx| {
         draw(shown, cx)?;
@@ -229,8 +245,92 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
             Ok(window.render_to_image()?)
         })??;
         shown.update(cx, |_, window, _| window.remove_window())?;
-        Done::Ok(picture)
+        pictures.push((shot, picture));
+        Done::Ok(pictures)
     })
+}
+
+struct Walk<'a> {
+    shown: WindowHandle<FreshSettings>,
+    shot: Shot,
+    frame: Duration,
+    keys: Vec<&'static str>,
+    pictures: &'a mut Vec<(Shot, BgraImage)>,
+}
+
+impl Walk<'_> {
+    async fn press(&mut self, key: &'static str, cx: &mut AsyncApp) -> Done<EditorFocus> {
+        let keystroke = gpui::Keystroke::parse(key)?;
+        cx.update(|cx| cx.update_window(self.shown.into(), |_, window, cx| {
+            window.dispatch_keystroke(keystroke.clone(), cx);
+            window.dispatch_event(KeyUpEvent { keystroke }.to_platform_input(), cx);
+        }))?;
+        self.keys.push(key);
+        cx.update(|cx| draw(self.shown, cx))?;
+        cx.background_executor().timer(self.frame).await;
+        self.focus(cx)
+    }
+
+    fn focus(&self, cx: &mut AsyncApp) -> Done<EditorFocus> {
+        Ok(cx.update(|cx| cx.update_window(self.shown.into(), |_, window, cx| editor_focus(window, cx)))?)
+    }
+
+    async fn to_row(&mut self, start: sixty::Start, cx: &mut AsyncApp) -> Done<()> {
+        for step in 1..=20 {
+            let focus = self.press("tab", cx).await?;
+            if step == 1 && self.shot.page == "reopen" {
+                self.record("first-tab", cx)?;
+            }
+            if focus == EditorFocus::Empty {
+                break;
+            }
+            if step == 20 {
+                return Err("按 Tab 没到插件搜索框 / Tab did not reach plugin search".into());
+            }
+        }
+        if self.shot.page == "query-return" {
+            for key in ["a", "e", "r", "o", "tab"] {
+                self.press(key, cx).await?;
+            }
+        }
+        let select = self.press("tab", cx).await? == EditorFocus::Arrows;
+        if self.shot.page != "focus" {
+            if select {
+                self.press("down", cx).await?;
+            }
+            let key = match (self.shot.page, select) {
+                ("filtered-out", true) => "down",
+                ("filtered-out", false) => "right",
+                _ => "end",
+            };
+            self.press(key, cx).await?;
+            if select {
+                self.press("enter", cx).await?;
+            }
+        }
+        self.press("tab", cx).await?;
+        if start == sixty::Start::Node {
+            for _ in 0..3 {
+                self.press("tab", cx).await?;
+            }
+        }
+        Ok(())
+    }
+
+    fn report(&mut self, page: &str) {
+        println!("{page} · 按下并松开 / key down + up · {}", self.keys.join(" → "));
+        self.keys.clear();
+    }
+
+    fn record(&mut self, page: &'static str, cx: &mut AsyncApp) -> Done<()> {
+        let picture = cx.update(|cx| {
+            draw(self.shown, cx)?;
+            Done::Ok(self.shown.update(cx, |_, window, _| window.render_to_image())??)
+        })?;
+        self.pictures.push((Shot { page, ..self.shot }, picture));
+        self.report(page);
+        Ok(())
+    }
 }
 
 fn save(folder: &Path, shot: Shot, picture: BgraImage) -> Done<()> {
@@ -245,7 +345,13 @@ fn save(folder: &Path, shot: Shot, picture: BgraImage) -> Done<()> {
     }
     let image = image::RgbaImage::from_raw(width, height, bytes).ok_or("图片尺寸不对 / invalid image dimensions")?;
     let file = folder.join(shot.filename(width, height));
-    image.save(&file).map_err(|why| format!("{}: {why}", file.display()))?;
+    let result = if shot.sixty && sixty::keys(shot.page).is_some() {
+        let output = std::fs::File::create(&file)?;
+        image.write_with_encoder(PngEncoder::new_with_quality(output, CompressionType::Best, FilterType::NoFilter))
+    } else {
+        image.save(&file)
+    };
+    result.map_err(|why| format!("{}: {why}", file.display()))?;
     println!("{}", file.display());
     Ok(())
 }

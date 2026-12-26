@@ -1,6 +1,6 @@
 mod row;
 
-use std::{collections::hash_map::Entry, sync::Arc};
+use std::{cell::RefCell, collections::{HashMap, hash_map::Entry}, sync::Arc};
 
 use app_kernel::{Status, supports_runtime};
 use app_kit::{
@@ -14,7 +14,7 @@ use app_kit::{
     unit,
 };
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, SharedString, Styled,
+    AnyElement, App, AppContext, Context, Entity, FocusHandle, IntoElement, ParentElement, ScrollStrategy, SharedString, Styled,
     Subscription, UniformListScrollHandle, Window, canvas, div, prelude::FluentBuilder, uniform_list,
 };
 
@@ -64,7 +64,8 @@ pub(super) struct Shelf {
     pub(super) query: SharedString,
     pub(super) shown: Shown,
     pub(super) scroll: UniformListScrollHandle,
-    selected: Option<String>,
+    visible: RefCell<HashMap<String, FocusHandle>>,
+    revealed: Option<(usize, Room)>,
     room: Room,
     _heard: Subscription,
 }
@@ -102,7 +103,8 @@ impl Shelf {
             query: SharedString::default(),
             shown: Shown::default(),
             scroll: UniformListScrollHandle::new(),
-            selected: None,
+            visible: RefCell::default(),
+            revealed: None,
             room: Room::Narrow,
             _heard: heard,
         }
@@ -114,7 +116,30 @@ impl Shelf {
 
     fn first(&mut self) {
         self.scroll = UniformListScrollHandle::new();
-        self.selected = None;
+        self.visible.get_mut().clear();
+        self.revealed = None;
+    }
+
+    pub(super) fn return_to(&mut self, plugin: &str, window: &mut Window, cx: &mut App) {
+        let handle = self.visible.get_mut().entry(plugin.to_owned()).or_insert_with(|| cx.focus_handle());
+        window.focus(handle, cx);
+        self.revealed = None;
+    }
+
+    fn reveal(&mut self, cards: &[(usize, &Card)], window: &mut Window, cx: &mut App) -> HashMap<String, FocusHandle> {
+        let previous = self.visible.take();
+        let last = self.revealed.take();
+        let focused = previous.iter().find(|(_, handle)| handle.is_focused(window) || handle.contains_focused(window, cx));
+        let Some((plugin, handle)) = focused else { return previous };
+        if let Some(at) = cards.iter().position(|(_, card)| &card.plugin == plugin) {
+            if last != Some((at, self.room)) && (window.last_input_was_keyboard() || !handle.is_rendered(window)) {
+                self.scroll.scroll_to_item(at, ScrollStrategy::Center);
+            }
+            self.revealed = Some((at, self.room));
+        } else {
+            self.search.update(cx, |search, cx| search.focus(window, cx));
+        }
+        previous
     }
 
     fn clear(&mut self, window: &mut Window, cx: &mut App) {
@@ -226,16 +251,15 @@ impl FreshSettings {
             .into_any_element()
     }
 
-    pub(super) fn plugin_list(&self, official: bool, lang: Lang, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn plugin_list(&mut self, official: bool, lang: Lang, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if !self.loaded {
             return Empty::new("loading", EmptyKind::Loading, "").rows(6).into_any_element();
         }
         let facts = &self.known.facts;
-        if !facts.trouble.is_running && facts.cards.is_empty() {
-            return Empty::new("error", EmptyKind::Failed, Word::PluginsNotRunning.shared(lang)).into_any_element();
-        }
-        let mut cards: Vec<_> = facts.cards.iter().filter(|card| card.official == official).collect();
-        if cards.is_empty() {
+        let mut cards: Vec<_> = facts.cards.iter().enumerate().filter(|(_, card)| card.official == official).collect();
+        let empty = if !facts.trouble.is_running && facts.cards.is_empty() {
+            Some(Empty::new("error", EmptyKind::Failed, Word::PluginsNotRunning.shared(lang)))
+        } else if cards.is_empty() {
             let title = if facts.cards.is_empty() {
                 Word::PluginsNothing
             } else if official {
@@ -243,24 +267,37 @@ impl FreshSettings {
             } else {
                 Word::NoOtherPlugins
             };
-            return Empty::new("nothing", EmptyKind::Nothing, title.shared(lang))
-                .hint(Word::PluginsHint.shared(lang))
-                .into_any_element();
-        }
+            Some(Empty::new("nothing", EmptyKind::Nothing, title.shared(lang)).hint(Word::PluginsHint.shared(lang)))
+        } else {
+            None
+        };
         let query = self.shelf.query.to_lowercase();
         let words: Vec<_> = query.split_whitespace().collect();
-        cards.retain(|card| self.shelf.shown.takes(card) && matches(card, &words));
-        cards.sort_by_cached_key(|card| (said(&card.title, lang).to_lowercase(), card.plugin.as_str()));
-        let list = if cards.is_empty() {
+        cards.retain(|(_, card)| self.shelf.shown.takes(card) && matches(card, &words));
+        cards.sort_by_cached_key(|(_, card)| (said(&card.title, lang).to_lowercase(), card.plugin.as_str()));
+        let previous = self.shelf.reveal(&cards, window, cx);
+        let list = if let Some(empty) = empty {
+            if !self.shelf.search.read(cx).is_focused(window, cx) {
+                return empty.into_any_element();
+            }
+            empty.into_any_element()
+        } else if cards.is_empty() {
             self.no_match(lang, cx)
         } else {
-            let rows: Vec<_> = cards.into_iter().map(|card| Row::new(self, card, lang)).collect();
+            let rows: Vec<_> = cards.into_iter().map(|(index, _)| index).collect();
             let (count, to, room) = (rows.len(), cx.entity().downgrade(), self.shelf.room);
             let draw = move |range: std::ops::Range<usize>, _: &mut Window, cx: &mut App| {
-                let theme = Theme::of(cx);
-                rows[range].iter().map(|row| {
-                    div().w_full().pb(unit(BETWEEN)).child(row.draw(&to, lang, room, &theme))
-                }).collect::<Vec<_>>()
+                to.read_with(cx, |view, cx| {
+                    let mut handles = view.shelf.visible.borrow_mut();
+                    handles.clear();
+                    rows[range].iter().map(|&index| {
+                        let card = &view.known.facts.cards[index];
+                        let handle = previous.get(&card.plugin).cloned().unwrap_or_else(|| cx.focus_handle());
+                        handles.insert(card.plugin.clone(), handle.clone());
+                        let row = Row::new(view, card, lang);
+                        div().w_full().pb(unit(BETWEEN)).child(row.draw(&to, lang, room, handle))
+                    }).collect::<Vec<_>>()
+                }).unwrap_or_default()
             };
             uniform_list("plugins", count, draw).track_scroll(&self.shelf.scroll).size_full().into_any_element()
         };

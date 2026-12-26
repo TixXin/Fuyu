@@ -28,10 +28,11 @@ use std::{
 use app_kernel::Preferences;
 use app_shell_ui::Island;
 use app_kit::{
-    Arrive, Ground, Size, Theme, Tone,
+    Arrive, DragOut, Ground, Size, Theme, Tone,
     context_menu::MenuButton,
     crumbs::Crumbs,
     form::{Form, FormSpec, Value},
+    input::{EditorFocus, editor_focus},
     side_shell::{SideShell, Sides, SidesChanged},
     stage,
     strip::Strip,
@@ -40,7 +41,7 @@ use app_kit::{
 };
 use futures::{FutureExt, future::Shared};
 use gpui::{
-    AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
+    AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, InteractiveElement, IntoElement,
     KeyDownEvent, MouseButton, NavigationDirection, ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, TitlebarOptions, Window, WindowBounds,
     WindowHandle, WindowOptions, div, point, px, size,
 };
@@ -85,6 +86,7 @@ pub struct FreshSettings {
     loaded: bool,
     panels: Panels,
     at: SharedString,
+    origin: Option<&'static str>,
     arrive: Arrive,
     stage: Stage,
     shelf: Shelf,
@@ -104,7 +106,6 @@ pub struct FreshSettings {
     sides: Entity<Sides>,
     sizes: Sizes,
     stretch: Option<Stretch>,
-    handle: FocusHandle,
     window: AnyWindowHandle,
     _heard: Vec<Subscription>,
 }
@@ -116,8 +117,6 @@ impl FreshSettings {
 
     fn make(opened: OpenFresh, hidden: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let OpenFresh { source, kept, island } = opened;
-        let handle = cx.focus_handle();
-        window.focus(&handle, cx);
         let ground = kept.get::<String>(GROUND).ok().flatten();
         let side = kept.get::<Side>(SIDEBAR).ok().flatten().unwrap_or_default();
         let sizes = kept.get::<Sizes>(SIZES).ok().flatten().unwrap_or_default();
@@ -164,6 +163,7 @@ impl FreshSettings {
             loaded: false,
             panels: Panels::new(window, cx),
             at: pages::HOME.into(),
+            origin: None,
             arrive: Arrive::default(),
             stage: Stage::new(island.as_ref(), hidden, window, cx),
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
@@ -187,7 +187,6 @@ impl FreshSettings {
             sides,
             sizes,
             stretch: None,
-            handle,
             _heard: heard,
         };
         made.reload(cx);
@@ -231,10 +230,15 @@ impl FreshSettings {
         })
     }
 
+    fn parent(&self) -> Option<&'static str> {
+        self.origin.or_else(|| pages::above(&self.at, &self.known.facts.cards))
+    }
+
     pub fn go(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        let cards = &self.known.facts.cards;
-        let top = |page: &SharedString| pages::above(page, cards).map_or_else(|| page.clone(), SharedString::from);
-        let (before, after) = (top(&self.at), top(&to));
+        let from = self.parent();
+        let before = from.map_or_else(|| self.at.clone(), SharedString::from);
+        let parent = if self.at == to { from } else { pages::above(&to, &self.known.facts.cards) };
+        let after = parent.map_or_else(|| to.clone(), SharedString::from);
         if self.at != to {
             if self.at == pages::HOME {
                 self.leave_home(window, cx);
@@ -242,6 +246,7 @@ impl FreshSettings {
             let deeper = f32::from(u8::from(after != to)) - f32::from(u8::from(before != self.at));
             self.send_typed(window, cx);
             self.pending_scroll = None;
+            self.origin = parent.filter(|&page| self.at == page);
             self.at = to;
             self.problem = None;
             self.arrive.start(deeper, cx);
@@ -262,14 +267,33 @@ impl FreshSettings {
     }
 
     pub(super) fn enter(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        window.focus(&self.handle, cx);
+        if let Some(plugin) = pages::plugin_of(&self.at).filter(|_| self.parent() == Some(to.as_ref())) {
+            self.shelf.return_to(plugin, window, cx);
+        } else {
+            window.blur(cx);
+        }
         self.go(to, window, cx);
     }
 
     fn up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(above) = pages::above(&self.at, &self.known.facts.cards) {
+        if let Some(above) = self.parent() {
             self.enter(above.into(), window, cx);
+            cx.stop_propagation();
         }
+    }
+
+    fn back_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let (key, held) = (event.keystroke.key.as_str(), event.keystroke.modifiers);
+        let back = held.number_of_modifiers() == 1 && (key == "[" && held.platform || key == "left" && held.alt);
+        let escape = key == "escape" && !held.modified();
+        if !(back || escape) || event.is_held || window.default_prevented() || cx.has_active_drag() || DragOut::is_on(cx) {
+            return;
+        }
+        let focus = editor_focus(window, cx);
+        if focus == EditorFocus::Composing || escape && !matches!(focus, EditorFocus::Floor | EditorFocus::Control) {
+            return;
+        }
+        self.up(window, cx);
     }
 
     pub const fn ground(&self) -> Ground {
@@ -296,13 +320,13 @@ impl FreshSettings {
         self.send(Box::new(write), cx);
     }
 
-    fn page(&self, theme: &Rc<Theme>, window: &Window, cx: &Context<Self>) -> AnyElement {
+    fn page(&mut self, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let cards = &self.known.facts.cards;
         match self.at.as_ref() {
             pages::HOME => return self.home(theme, window, cx),
-            pages::CORE => return self.plugin_list(true, lang, cx),
-            pages::OTHER => return self.plugin_list(false, lang, cx),
+            pages::CORE => return self.plugin_list(true, lang, window, cx),
+            pages::OTHER => return self.plugin_list(false, lang, window, cx),
             _ => {}
         }
         let Some(plugin) = pages::plugin_of(&self.at) else {
@@ -347,7 +371,10 @@ impl Render for FreshSettings {
         let capsules = [false, true].map(|on_right| self.panels.capsule(on_right, cx));
         let sidebar = self.panels.sidebar(window, cx);
         let this = cx.entity().downgrade();
-        let trail = pages::trail(&self.at, &self.known.facts.cards, theme.lang, &self.panels.layout);
+        let mut trail = pages::trail(&self.at, &self.known.facts.cards, theme.lang, &self.panels.layout);
+        if let Some(origin) = self.origin && let Some(parent) = trail.get_mut(1) && parent.0 != origin {
+            *parent = (origin.into(), pages::title(origin, &self.known.facts.cards, theme.lang, &self.panels.layout));
+        }
         let trail = trail.into_iter().fold(Crumbs::new("trail", Word::Whereabouts.shared(theme.lang)), |made, (id, label)| made.crumb(id, label));
         let trail = trail.on_pick(move |id, window, cx| {
             let _ = this.update(cx, |this, cx| this.enter(id, window, cx));
@@ -379,16 +406,9 @@ impl Render for FreshSettings {
             .sheet(div().size_full().flex().flex_col().children(problem).child(page));
         div()
             .id("fresh-settings")
-            .track_focus(&self.handle)
             .size_full()
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|this, _, window, cx| this.up(window, cx)))
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                let (key, held) = (event.keystroke.key.as_str(), event.keystroke.modifiers);
-                if key == "[" && held.platform || key == "left" && held.alt {
-                    cx.stop_propagation();
-                    this.up(window, cx);
-                }
-            }))
+            .on_key_down(cx.listener(Self::back_key))
             .on_action(|_: &CloseWindow, window, _| window.remove_window())
             .on_action(|_: &MinimizeWindow, window, _| window.minimize_window())
             .on_action(|_: &ZoomWindow, window, _| window.zoom_window())

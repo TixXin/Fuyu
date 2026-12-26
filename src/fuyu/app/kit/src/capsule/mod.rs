@@ -88,6 +88,9 @@ impl RenderOnce for Capsule {
             .flex()
             .gap(unit(APART))
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                if event.keystroke.modifiers.modified() {
+                    return;
+                }
                 let to = match event.keystroke.key.as_str() {
                     "left" => at.checked_sub(1),
                     "right" => Some(at + 1),

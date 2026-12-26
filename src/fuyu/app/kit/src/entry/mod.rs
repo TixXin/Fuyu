@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
+use gpui::{AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
 
 use crate::{badge::Badge, control::{Lettered, Press}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
 
@@ -8,6 +8,8 @@ use crate::{badge::Badge, control::{Lettered, Press}, icon::{Icon, IconSource}, 
 pub struct Entry {
     id: ElementId,
     title: SharedString,
+    name: Option<SharedString>,
+    focus: Option<FocusHandle>,
     note: SharedString,
     icon: Option<IconSource>,
     badge: Option<(SharedString, Tone)>,
@@ -19,7 +21,17 @@ impl Entry {
     pub const HEIGHT: f32 = 58.0;
 
     pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), title: title.into(), note: SharedString::default(), icon: None, badge: None, after: Vec::new(), on_press: None }
+        Self { id: id.into(), title: title.into(), name: None, focus: None, note: SharedString::default(), icon: None, badge: None, after: Vec::new(), on_press: None }
+    }
+
+    pub fn name(mut self, name: impl Into<SharedString>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    pub fn focus(mut self, handle: FocusHandle) -> Self {
+        self.focus = Some(handle);
+        self
     }
 
     pub fn note(mut self, note: impl Into<SharedString>) -> Self {
@@ -50,7 +62,7 @@ impl Entry {
 
 impl RenderOnce for Entry {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, title, note, icon, badge, after, on_press } = self;
+        let Self { id, title, name, focus, note, icon, badge, after, on_press } = self;
         let theme = Theme::of(cx);
         let colors = theme.colors;
         let heading = div()
@@ -80,9 +92,11 @@ impl RenderOnce for Entry {
             .gap(unit(14.0))
             .when_some(on_press, |made, press| {
                 made.role(Role::Button)
-                    .aria_label(title)
-                    .tab_index(0)
-                    .tab_stop(lively(cx))
+                    .aria_label(name.unwrap_or(title))
+                    .map(|made| match focus {
+                        Some(handle) => made.track_focus(&handle.tab_index(0).tab_stop(lively(cx))),
+                        None => made.tab_index(0).tab_stop(lively(cx)),
+                    })
                     .focus_visible(move |style| style.border_color(colors.focus))
                     .cursor_pointer()
                     .hover(move |style| style.bg(colors.hover.opacity(0.5)))
