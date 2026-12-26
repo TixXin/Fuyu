@@ -2,6 +2,8 @@ mod bar_items;
 mod desktop_edit;
 mod general_edit;
 mod notice_edit;
+#[cfg(test)]
+mod plugin_state;
 
 pub use bar_items::{BarMove, BarMoveReceipt};
 pub use desktop_edit::DesktopSave;
@@ -535,6 +537,10 @@ impl Source for Desk {
 
     fn set_place(&self, place: Place) {
         let _ = self.kept.set(WINDOW, &place);
+    }
+
+    fn plugin_states(&self) -> Option<app_kernel::PluginStates> {
+        self.kernel().ok().map(|kernel| kernel.plugin_states())
     }
 
     fn facts(&self) -> Facts {
