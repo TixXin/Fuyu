@@ -15,8 +15,9 @@ use crate::{
 };
 
 pub(super) const HOME: &str = "home";
+pub(super) const MORE: &str = "more";
 const PLUGIN: &str = "plugin:";
-const PAGES: [(&str, &str, Word); 8] = [
+const PAGES: [(&str, &str, Word); 9] = [
     (HOME, "house", Word::TabHome),
     ("general", "sliders-horizontal", Word::TabGeneral),
     ("look", "palette", Word::TabLook),
@@ -25,6 +26,7 @@ const PAGES: [(&str, &str, Word); 8] = [
     ("shortcuts", "keyboard", Word::TabShortcuts),
     (CORE, "blocks", Word::TabCorePlugins),
     (OTHER, "puzzle", Word::TabOtherPlugins),
+    (MORE, "ellipsis", Word::TabMore),
 ];
 pub(super) const CORE: &str = "core-plugins";
 pub(super) const OTHER: &str = "other-plugins";
@@ -174,6 +176,11 @@ pub(super) fn search(query: &str, known: &Known, lang: Lang) -> Vec<NavSection> 
             label: word.shared(lang),
         })
         .collect();
+    for (key, word) in [("sidebar-open", Word::ShowSidebar), ("sidebar-right", Word::SidebarOnRight)] {
+        if named(word) {
+            finds.push(Find { page: MORE.into(), key: key.into(), label: word.shared(lang) });
+        }
+    }
     for hit in hits::look(query, &known.now(lang)) {
         let page = match (hit.page, &hit.plugin) {
             (MARKET | OVERVIEW, _) => continue,
