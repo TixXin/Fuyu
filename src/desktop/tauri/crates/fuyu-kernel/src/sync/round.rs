@@ -391,8 +391,13 @@ impl Round<'_> {
             }
             category.tidy(&mut merged, &mut tick);
         }
-        merge::prune(&mut merged, self.clock.now_ms());
-        let removed = merge::removed(&local, &merged);
+        let now_ms = self.clock.now_ms();
+        merge::prune(&mut merged, now_ms);
+        let removed = local
+            .entries
+            .keys()
+            .filter(|id| !merged.entries.contains_key(*id) && !super::categories::daily_widgets::is_expired(id, now_ms))
+            .count();
         if merge::needs_brake(&local, removed) && !self.options.allow_deletions {
             return Ok(Outcome::NeedsConfirm { removed, total: local.entries.len() });
         }

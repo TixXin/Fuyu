@@ -447,6 +447,22 @@
     "fuyu-todo-prefs": "sync",
     "fuyu-battery-prefs": "sync",
     "fuyu-clock-prefs": "sync",
+    "fuyu-daily-widgets": {
+      "fields": {
+        "water": "sync",
+        "habits": "sync",
+        "checkins": "sync",
+        "focus": "sync",
+        "note": "sync",
+        "pomodoro": "local",
+        "habitNames": "sync",
+        "countdowns": "sync",
+        "countdownAt": "local",
+        "cities": "sync",
+        "sunCity": "sync",
+        "waterGoal": "sync"
+      }
+    },
     "fuyu-break-reminders": "local",
     "fuyu-market-plugins": "byId",
     "fuyu-actions": "byId",

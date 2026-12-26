@@ -83,6 +83,17 @@ test("a backup of only the settings leaves daily widgets, quick launch and migra
   assert.deepEqual(atRestart, { ...page, "fuyu-locale": "\"en\"", [HOLD]: ID });
 });
 
+test("a settings-only backup that includes daily widgets restores it", async () => {
+  const storage = storageOf({ ...CURRENT, "fuyu-daily-widgets": "{\"version\":1,\"water\":{\"2026-12-26\":5}}" });
+  let atRestart = null;
+  await restoreUpdateBackup(ID, storage, {
+    prepare: async () => ({ "fuyu-locale": "\"en\"", "fuyu-daily-widgets": "{\"version\":1,\"water\":{\"2026-12-25\":2}}" }),
+    cancel: async () => assert.fail("nothing to cancel"),
+    restart: async () => { atRestart = storage.all(); },
+  });
+  assert.deepEqual(atRestart, { "fuyu-locale": "\"en\"", "fuyu-daily-widgets": "{\"version\":1,\"water\":{\"2026-12-25\":2}}", [HOLD]: ID });
+});
+
 test("a backup without any setting, made while settings.json was damaged, leaves the settings alone too", async () => {
   const page = { ...CURRENT, "fuyu-daily-widgets": "{\"water\":3}", "fuyu-settings-file-synced": "2:now" };
   const storage = storageOf(page);

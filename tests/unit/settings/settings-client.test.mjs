@@ -325,6 +325,25 @@ test("the built-in switches in the file are the kernel's, so a page with old one
   assert.equal(sameSetting("fuyu-locale", "en", "zh-CN"), false);
 });
 
+test("a sync for daily widgets updates synced fields and resets while keeping local pomodoro running", async () => {
+  const DAILY = "fuyu-daily-widgets";
+  const base = { version: 1, water: { "2026-12-25": 4 }, habits: {}, checkins: ["2026-12-25"], focus: {}, note: "", pomodoro: { endsAt: null, leftMs: 1_500_000, minutes: 25 }, waterGoal: 10 };
+  const { store, home, machine, windows: [window] } = await running({ [DAILY]: text(base) });
+  window.write(DAILY, { ...base, pomodoro: { endsAt: 1_800_001_000_000, leftMs: 1_200_000, minutes: 25 } });
+  const synced = { version: 1, water: { "2026-12-25": 4, "2026-12-26": 2 }, habits: {}, checkins: ["2026-12-25", "2026-12-26"], focus: {}, note: "synced note", pomodoro: base.pomodoro, countdowns: [{ name: "Deadline", date: "2027-03-01" }], countdownAt: 0 };
+  await home.save([{ key: DAILY, before: text(base), after: text(synced) }], false);
+  await window.client.onApplied({ keys: { [DAILY]: text(synced) }, previous: { [DAILY]: text(base) } });
+  const applied = read(store, DAILY);
+  assert.deepEqual(applied.water, { "2026-12-25": 4, "2026-12-26": 2 });
+  assert.deepEqual(applied.checkins, ["2026-12-25", "2026-12-26"]);
+  assert.equal(applied.note, "synced note");
+  assert.deepEqual(applied.countdowns, [{ name: "Deadline", date: "2027-03-01" }]);
+  assert.equal("waterGoal" in applied, false);
+  assert.deepEqual(applied.pomodoro, { endsAt: 1_800_001_000_000, leftMs: 1_200_000, minutes: 25 });
+  await window.elapse();
+  assert.equal(machine.synced(), fingerprint(home.keys()));
+});
+
 test("every way of writing a setting to localStorage is noticed, and other keys and stores are left alone", () => {
   class FakeStorage {
     #values = new Map();

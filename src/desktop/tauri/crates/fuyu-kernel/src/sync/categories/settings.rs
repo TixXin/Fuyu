@@ -161,6 +161,10 @@ pub fn to_doc(whitelist: &Whitelist, local: &Local, part: Part, device: &str, gr
         return doc;
     }
     for (key, rule) in &whitelist.keys {
+        if key == super::daily_widgets::KEY {
+            super::daily_widgets::to_doc(local, device, &mut doc);
+            continue;
+        }
         match rule {
             Rule::Whole(Mode::Sync | Mode::FirstMergeOnly | Mode::Optional) => {
                 if let Some(raw) = local.keys.get(key).filter(|raw| raw.is_string()) {
@@ -279,6 +283,9 @@ pub fn apply(whitelist: &Whitelist, local: &Local, merged: &Doc, part: Part, gro
     if part == Part::Presets {
         return next;
     }
+    if whitelist.keys.contains_key(super::daily_widgets::KEY) {
+        super::daily_widgets::apply(local, merged, &mut next);
+    }
     for (key, rule) in &whitelist.keys {
         let id = key_id(key);
         if !matches!(rule, Rule::Whole(_)) || !shared(whitelist, key, groups) || merged.entries.contains_key(&id) {
@@ -291,7 +298,7 @@ pub fn apply(whitelist: &Whitelist, local: &Local, merged: &Doc, part: Part, gro
             next.meta.keys.remove(key);
         }
     }
-    for (id, entry) in merged.entries.iter().filter(|(id, _)| member(id).is_none_or(|member| shared(whitelist, member, groups))) {
+    for (id, entry) in merged.entries.iter().filter(|(id, _)| !id.starts_with(super::daily_widgets::FIELD_PREFIX) && member(id).is_none_or(|member| shared(whitelist, member, groups))) {
         if let Some(key) = id.strip_prefix("key:") {
             let value = scrubbed(key, &entry.value);
             if value.is_string() && next.keys.get(key) != Some(&value) {
