@@ -71,6 +71,7 @@ pub fn about_update(said: &Said, lang: Lang, at: f64) -> Option<Notice> {
         Said::Portable(version) => (Word::UpdateFound, Some(Word::UpdateByHand), version.as_str()),
         Said::NotUpdated(version) => (Word::NotUpdated, Some(Word::StillTheOld), version.as_str()),
         Said::PutBack(version, _) => (Word::NotUpdated, Some(Word::DataPutBack), version.as_str()),
+        Said::DataStays(version) => (Word::NotUpdated, Some(Word::DataNotPutBack), version.as_str()),
         Said::NoBackup(version, 0) => (Word::NotUpdated, Some(Word::NoBackupFirst), version.as_str()),
         Said::NoBackup(version, _) => (Word::NotUpdated, Some(Word::NoRoomToBackUp), version.as_str()),
         Said::Latest => (Word::UpToDate, None, ""),

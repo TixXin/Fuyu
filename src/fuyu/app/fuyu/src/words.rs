@@ -105,6 +105,7 @@ words! {
     DataPutBack: "数据换回了升级前的备份。新版改过的那份另存在 {}", "Your data is back to how it was before the update. What the new version changed is saved in {}";
     NoRoomToBackUp: "升级前的备份没做成，数据没有动。请腾出约 {} MB 再从托盘菜单升级。", "The backup before the update could not be made, so your data was not touched. Free about {} MB and update again from the tray menu.";
     NoBackupFirst: "升级前的备份没做成，数据没有动。可以从托盘菜单再试。", "The backup before the update could not be made, so your data was not touched. You can try again from the tray menu.";
+    DataNotPutBack: "数据没能换回升级前的备份，现在用的是新版改过的。升级前的备份还留着，可以手动还原。", "Your data could not be put back to how it was, so this is what the new version left. The backup from before the update is still there to restore by hand.";
     UpToDate: "已经是最新版", "Fuyu is up to date";
     NotChecked: "这次没查到更新", "Updates could not be checked";
     NotStarted: "没能开始更新", "The update could not start";

@@ -13,6 +13,7 @@ use crate::backup::{Backups, Reason, Trouble, files, scan};
 pub const TRIES: &str = "tries";
 pub const FORMAT: &str = "format";
 pub const SHORT: &str = "no-backup";
+const ASKED: &str = "put-back";
 const WATCHING: &str = "watching.lock";
 const MOST_STARTS: u32 = 2;
 const ASIDE: &str = "newer-data-";
@@ -79,8 +80,9 @@ pub fn resume(work: &Path, version: &str, install: &Path, format: u32, process: 
     }
     if plan.from == version {
         let _ = restore(&plan);
-        if let Some(aside) = put_data_back(&plan) {
-            note_failure(&plan, true, Some(aside));
+        let data = put_data_back(&plan);
+        if data != PutBack::Unneeded {
+            note_failure(&plan, true, data);
         }
     }
     let _ = clear(&work.join(PENDING));
@@ -144,18 +146,41 @@ fn set_aside(data: &Path, aside: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-pub(super) fn put_data_back(plan: &Plan) -> Option<PathBuf> {
-    if number(&plan.work.join(FORMAT)) == Some(plan.format) {
-        return None;
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum PutBack {
+    Unneeded,
+    Asked(PathBuf),
+    Failed,
+}
+
+pub(super) fn put_data_back(plan: &Plan) -> PutBack {
+    let asked = plan.work.join(ASKED);
+    let is_done = std::fs::read_to_string(&asked).is_ok_and(|text| text.trim() == plan.made_ms.to_string());
+    if is_done || number(&plan.work.join(FORMAT)) == Some(plan.format) {
+        return PutBack::Unneeded;
     }
-    let data = plan.work.parent()?;
+    let Some(data) = plan.work.parent() else { return PutBack::Unneeded };
     let unasked = |_: &Path| Ok(u64::MAX);
     let backups = Backups::new(data, &unasked);
     let before = backups.list().into_iter().find(|backup| {
         backup.reason == Reason::Update && backup.version == plan.to && backup.made_ms >= plan.made_ms
-    })?;
+    });
+    let Some(before) = before else { return PutBack::Unneeded };
     let aside = unused(&plan.work, &plan.to);
-    set_aside(data, &aside).ok()?;
-    backups.ask_restore(&before.name).ok()?;
-    Some(aside)
+    let put = set_aside(data, &aside)
+        .map_err(Trouble::from)
+        .and_then(|()| backups.ask_restore(&before.name))
+        .and_then(|()| {
+            std::fs::write(&asked, plan.made_ms.to_string()).map_err(|error| {
+                let _ = backups.cancel_restore();
+                Trouble::from(error)
+            })
+        });
+    match put {
+        Ok(()) => PutBack::Asked(aside),
+        Err(trouble) => {
+            log::error!("the data stays as the new version left it, {} is not restored: {trouble}", before.name);
+            PutBack::Failed
+        }
+    }
 }

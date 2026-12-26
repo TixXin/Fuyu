@@ -252,7 +252,7 @@ fn an_install_that_fails_or_a_new_version_that_dies_goes_back_to_the_old_one() {
         assert_eq!(machine.started.borrow().len(), starts);
         assert_eq!(failed_version(&plan.work).as_deref(), Some("1.2.0"));
         assert!(!plan.work.join(PENDING).exists());
-        assert_eq!(news_of_failure(&plan.work), Some(Setback { version: "1.2.0".into(), kept: None, short: None }));
+        assert_eq!(news_of_failure(&plan.work), Some(Setback { version: "1.2.0".into(), kept: None, short: None, stuck: false }));
         assert_eq!(news_of_failure(&plan.work), None);
     }
 }
@@ -411,7 +411,7 @@ fn a_version_that_changes_the_data_does_not_run_without_a_backup() {
     assert_eq!(held(&plan), ["old", "old"]);
     assert_eq!(read(note).as_deref(), Some("before"));
     assert_eq!(machine.started.borrow().len(), 2);
-    assert_eq!(news_of_failure(&plan.work), Some(Setback { version: "1.2.0".into(), kept: None, short: Some(5) }));
+    assert_eq!(news_of_failure(&plan.work), Some(Setback { version: "1.2.0".into(), kept: None, short: Some(5), stuck: false }));
 }
 
 #[test]
@@ -429,6 +429,43 @@ fn a_backup_that_is_there_or_can_be_made_lets_the_new_form_in() {
     put(folder.path().join("engine").join("settings.json"), "before");
     assert!(safe_to_change(&plan.work, "1.2.0", 2, &roomy).is_ok());
     assert!(safe_to_change(&plan.work, "1.2.0", 2, &|_| Ok(0)).is_ok(), "it was made already");
+}
+
+fn changed_data(folder: &Path, plan: &Plan) -> PathBuf {
+    let note = folder.join("engine").join("settings.json");
+    put(note.clone(), "before");
+    Backups::new(folder, &|_| Ok(u64::MAX)).make("1.2.0", Reason::Update, None).unwrap();
+    put(note.clone(), "after");
+    put(plan.work.join("format"), "2");
+    note
+}
+
+#[test]
+fn data_is_asked_back_once_even_when_the_update_stays_on_the_books() {
+    let (folder, plan, _machine) = updating(true, Seen::Still);
+    let note = changed_data(folder.path(), &plan);
+    let pending = std::fs::read(plan.work.join(PENDING)).unwrap();
+    assert_eq!(resume(&plan.work, "1.1.0", &plan.install, 1, 7), Resume::Open);
+    let backups = Backups::new(folder.path(), &|_| Ok(u64::MAX));
+    backups.before_opening("1.1.0").unwrap();
+    assert_eq!(read(note.clone()).as_deref(), Some("before"));
+    put(note.clone(), "what was done since");
+    put(plan.work.join("format"), "2");
+    std::fs::write(plan.work.join(PENDING), pending).unwrap();
+    assert_eq!(resume(&plan.work, "1.1.0", &plan.install, 1, 7), Resume::Open);
+    backups.before_opening("1.1.0").unwrap();
+    assert_eq!(read(note).as_deref(), Some("what was done since"));
+}
+
+#[test]
+fn data_that_cannot_be_put_back_is_said() {
+    let (folder, plan, machine) = updating(true, Seen::Gone);
+    let note = changed_data(folder.path(), &plan);
+    std::fs::create_dir_all(folder.path().join("backups").join("wanted.json")).unwrap();
+    assert_eq!(finish(&plan, &machine), Outcome::DidNotStart { restored: true });
+    let setback = news_of_failure(&plan.work).unwrap();
+    assert!(setback.stuck && setback.kept.is_none());
+    assert_eq!(read(note).as_deref(), Some("after"));
 }
 
 #[cfg(windows)]

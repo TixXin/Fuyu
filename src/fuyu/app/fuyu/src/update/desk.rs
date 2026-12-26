@@ -28,6 +28,7 @@ pub enum Said {
     NotUpdated(String),
     PutBack(String, String),
     NoBackup(String, u64),
+    DataStays(String),
     Latest,
     NotChecked,
     NotStarted,
@@ -124,6 +125,7 @@ impl Updates {
             }
             if let Some(setback) = news_of_failure(&desk.setup.work) {
                 desk.outside.say(match (setback.short, setback.kept) {
+                    _ if setback.stuck => Said::DataStays(setback.version),
                     (Some(short), _) => Said::NoBackup(setback.version, short.div_ceil(1 << 20)),
                     (None, Some(aside)) => Said::PutBack(setback.version, aside.display().to_string()),
                     (None, None) => Said::NotUpdated(setback.version),

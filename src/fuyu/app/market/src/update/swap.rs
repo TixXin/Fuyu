@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     kept::restore,
-    resume::{no_backup, put_data_back, watch_over},
+    resume::{PutBack, no_backup, put_data_back, watch_over},
 };
 use crate::backup::files;
 
@@ -81,6 +81,8 @@ struct Failed {
     kept: Option<PathBuf>,
     #[serde(default)]
     short: Option<u64>,
+    #[serde(default)]
+    stuck: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -88,6 +90,7 @@ pub struct Setback {
     pub version: String,
     pub kept: Option<PathBuf>,
     pub short: Option<u64>,
+    pub stuck: bool,
 }
 
 fn failure(work: &Path) -> Option<Failed> {
@@ -105,7 +108,7 @@ pub fn last_failure(work: &Path) -> Option<(String, bool)> {
 pub fn news_of_failure(work: &Path) -> Option<Setback> {
     let failed = failure(work).filter(|failed| !failed.told)?;
     let _ = files::write(&work.join(FAILED), &Failed { told: true, version: failed.version.clone(), kept: failed.kept.clone(), ..failed });
-    Some(Setback { version: failed.version, kept: failed.kept, short: failed.short })
+    Some(Setback { version: failed.version, kept: failed.kept, short: failed.short, stuck: failed.stuck })
 }
 
 pub(super) fn clear(path: &Path) -> io::Result<()> {
@@ -116,9 +119,14 @@ pub(super) fn clear(path: &Path) -> io::Result<()> {
     }
 }
 
-pub(super) fn note_failure(plan: &Plan, installed: bool, kept: Option<PathBuf>) {
+pub(super) fn note_failure(plan: &Plan, installed: bool, data: PutBack) {
     let short = no_backup(&plan.work);
-    let failed = Failed { version: plan.to.clone(), told: false, installed, kept, short };
+    let stuck = data == PutBack::Failed;
+    let kept = match data {
+        PutBack::Asked(aside) => Some(aside),
+        PutBack::Unneeded | PutBack::Failed => None,
+    };
+    let failed = Failed { version: plan.to.clone(), told: false, installed, kept, short, stuck };
     let _ = files::write(&plan.work.join(FAILED), &failed);
 }
 
@@ -131,8 +139,8 @@ fn go_back(plan: &Plan, runs: &dyn Runs, installed: bool) -> bool {
         runs.pause(BETWEEN);
         restored = runs.restore(plan);
     }
-    let kept = installed.then(|| put_data_back(plan)).flatten();
-    note_failure(plan, installed, kept);
+    let data = if installed { put_data_back(plan) } else { PutBack::Unneeded };
+    note_failure(plan, installed, data);
     let _ = clear(&plan.work.join(PENDING));
     let _ = runs.start(&plan.install.join(&plan.program));
     restored.is_ok()
