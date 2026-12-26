@@ -181,6 +181,10 @@ impl Host for Desktop {
         self.plugins.takes_files(page, cx)
     }
 
+    fn opens_beside(&self, page: &str, by_user: bool, cx: &mut App) -> bool {
+        self.plugins.opens_beside(page, by_user, cx)
+    }
+
     fn escape(&self, page: &SharedString, cx: &mut App) -> bool {
         self.plugins.escape(page, cx)
     }

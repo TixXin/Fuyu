@@ -8,6 +8,7 @@ use app_shell_core::{
     place::Position,
     settings::{IslandSettings, Language, LookSettings},
     tray::TraySettings,
+    wing::WingSettings,
 };
 use app_shell_settings::Proxy;
 use futures::channel::mpsc::UnboundedSender;
@@ -23,6 +24,7 @@ pub const LANGUAGE: &str = "language";
 pub const MAC: &str = "mac";
 const TRAY: &str = "tray";
 pub const PROXY: &str = "proxy";
+pub const WINGS: &str = "wings";
 const LAST_PAGE: &str = "last_page";
 const POSITION: &str = "position";
 const WINDOWS: &str = "windows";
@@ -70,6 +72,7 @@ impl Tastes {
                 LOOK => Event::Look,
                 LANGUAGE => Event::Language,
                 TRAY => Event::TraySettings,
+                WINGS => Event::Wings,
                 #[cfg(target_os = "macos")]
                 MAC => Event::Mac,
                 PROXY => Event::Proxy,
@@ -127,6 +130,14 @@ impl Tastes {
     #[cfg(target_os = "macos")]
     pub fn mac(&self) -> app_shell_settings::MacSettings {
         self.known(MAC)
+    }
+
+    pub fn wings(&self) -> WingSettings {
+        self.known::<WingSettings>(WINGS).cleaned()
+    }
+
+    pub fn wings_kept(&self) -> Noted<WingSettings> {
+        self.noted(WINGS)
     }
 
     pub fn island(&self) -> IslandSettings {

@@ -24,6 +24,7 @@ use super::{
     pictures,
     popups::{Held, Places},
     takes::Takes,
+    wings::Wings,
 };
 
 type Keeping = (PathBuf, home::OldLayout);
@@ -123,6 +124,7 @@ pub struct Bridge {
     pub(super) tray_layout: RefCell<PageLayout>,
     pub(super) tray_deed: RefCell<Option<OnTrayDeed>>,
     pub(super) tray_menu: RefCell<Option<OnTrayMenu>>,
+    pub(super) wings: Wings,
     pub(super) me: Weak<Bridge>,
 }
 
@@ -161,6 +163,7 @@ impl Bridge {
             tray_layout: RefCell::default(),
             tray_deed: RefCell::default(),
             tray_menu: RefCell::default(),
+            wings: Wings::default(),
             me: me.clone(),
         });
         (bridge, Teller(inbox))
@@ -339,6 +342,10 @@ impl Host for Bridge {
 
     fn takes_files(&self, page: &SharedString, _: &App) -> bool {
         self.page_takes(page)
+    }
+
+    fn opens_beside(&self, page: &str, by_user: bool, cx: &mut App) -> bool {
+        self.opens_in_a_wing(page, by_user, cx)
     }
 
     fn escape(&self, page: &SharedString, _: &mut App) -> bool {

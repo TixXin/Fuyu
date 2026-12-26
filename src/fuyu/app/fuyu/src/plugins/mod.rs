@@ -12,5 +12,6 @@ mod placed;
 pub mod popups;
 mod takes;
 mod tray_cards;
+mod wings;
 
 pub use bridge::{Bridge, Teller};

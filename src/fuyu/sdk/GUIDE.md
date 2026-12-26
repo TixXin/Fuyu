@@ -774,6 +774,17 @@ cx.put_line("peek", &line);
 - 宽 302，最高 232，再高就在里面滚。画法、动作、`visible` 和页面一样；卡片关着时不会来要界面，别为它定时刷新。
 - 只想在托盘里放一个动作，用命令的 `in_tray = true`（第 6 节），不用画卡。
 
+### 侧边翼
+
+屏幕左右边上拉开的抽屉。用户在设置的「侧边翼」页打开，再把页放过去，默认关。
+
+- 岛的页（`island.page/v2`）不用改就能放过去，动作、`visible` 都一样。`env.frame()` 是抽屉里能画的大小，和岛上不同，别写死宽度。
+- 想在图标条上放一个按钮，`points` 里写一条，`command` 是自己 `commands` 里的 id，点了就执行它。每个插件最多 4 个，所有插件一共显示 6 个。没写 `command` 或对不上的不显示。
+
+```toml
+{ kind = "side-dock.action/v2", id = "drink", title = { zh = "喝一杯", en = "Drink" }, icon = "droplet", command = "drink" }
+```
+
 ### 首页组件
 
 首页上用户自己摆的小卡片。`points` 里写一条 `widget/v2`，`view` 里看 `surface.point == Point::Widget` 和 `surface.id` 分开画。
@@ -1616,7 +1627,7 @@ for locale in LOCALES {
 
 - 开发包还没发到 crates.io。
 - `plugin dev` 只重编并打出错误。它的 `--app <主程序>` 用来把新包交给正在跑的浮屿，主程序那头还没接。
-- 桌面组件（`widget/v2` 现在只在首页画）、侧边翼、引导页、插件自己画的设置页等接入点：清单能写，主程序还不画。
+- 桌面组件（`widget/v2` 现在只在首页画）、引导页、插件自己画的设置页等接入点：清单能写，主程序还不画。
 - 命令不能打开岛或某一页；没有命令列表。
 - 绑活数据（滑条的 `bind`、`Figure::Live`、`Amount::Live`、`Sound::Live`、`Playhead::Live`）。
 - 页上单独的日期输入框（表单的 `Date` 和月历可以用）；把输入框标红。

@@ -5,6 +5,7 @@ mod app;
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod autostart;
 mod backup;
+mod beside;
 mod bundled;
 mod card_keys;
 mod chime;

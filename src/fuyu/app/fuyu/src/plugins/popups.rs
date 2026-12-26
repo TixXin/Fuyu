@@ -230,6 +230,13 @@ impl Bridge {
             }
             return;
         }
+        if let Some(own) = self.wings.window_of(at) {
+            drop(own.update(cx, |_, window, cx| {
+                work(window, cx);
+                window.refresh();
+            }));
+            return;
+        }
         if at.surface.point != Point::Window {
             return work(window, cx);
         }

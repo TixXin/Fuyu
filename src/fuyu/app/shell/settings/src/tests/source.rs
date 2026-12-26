@@ -8,6 +8,7 @@ use app_kernel::Status;
 use app_shell_core::{
     settings::{IslandSettings, Language, LookSettings},
     tray::TraySettings,
+    wing::WingSettings,
 };
 use fuyu_api::{SettingKind, Words};
 use serde_json::{Value, json};
@@ -49,6 +50,7 @@ pub struct Told {
     pub look: Mutex<LookSettings>,
     pub language: Mutex<Language>,
     pub tray: Mutex<TraySettings>,
+    pub wings: Mutex<WingSettings>,
     pub tray_cards: Mutex<Vec<Offer>>,
     pub mac: Mutex<MacSettings>,
     pub proxy: Mutex<Proxy>,
@@ -169,6 +171,15 @@ impl Source for Told {
     fn set_tray(&self, settings: &TraySettings) -> Result<Option<PathBuf>, String> {
         self.note(Said::Tray(settings.clone()))?;
         *lock(&self.tray) = settings.clone();
+        Ok(None)
+    }
+
+    fn wings(&self) -> (WingSettings, Option<String>) {
+        (lock(&self.wings).clone(), None)
+    }
+
+    fn set_wings(&self, settings: &WingSettings) -> Result<Option<PathBuf>, String> {
+        *lock(&self.wings) = settings.clone();
         Ok(None)
     }
 

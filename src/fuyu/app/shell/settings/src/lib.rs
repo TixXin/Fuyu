@@ -20,13 +20,14 @@ mod tray;
 mod trouble;
 mod updates;
 mod window;
+mod wings;
 mod words;
 
 pub use commands::{Command, NoKeys, NotFree};
 pub use deputy::{Deputy, Hook};
 pub use desk::Desk;
 pub use mac::MacSettings;
-pub use pages::{PLUGIN_SETTINGS, TRAY, TROUBLE, ids as pages};
+pub use pages::{PLUGIN_SETTINGS, TRAY, TROUBLE, WINGS, ids as pages};
 pub use permissions::{Grants, Tell, Watching};
 pub use place::Place;
 pub use proxy::{Proxy, ProxyMode, ProxyPassword, ProxyRoute, ProxyScheme};

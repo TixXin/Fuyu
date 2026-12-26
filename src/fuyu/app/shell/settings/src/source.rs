@@ -5,6 +5,7 @@ use app_kit::{Lang, Opt, icon::IconSource};
 use app_shell_core::{
     settings::{IslandSettings, Language, LookSettings},
     tray::TraySettings,
+    wing::WingSettings,
 };
 use fuyu_api::Words;
 use fuyu_system_desktop::permission::State;
@@ -93,6 +94,14 @@ pub trait Source: Send + Sync + 'static {
     fn tray(&self) -> (TraySettings, Option<String>);
 
     fn set_tray(&self, settings: &TraySettings) -> Result<Option<PathBuf>, String>;
+
+    fn wings(&self) -> (WingSettings, Option<String>) {
+        (WingSettings::default(), None)
+    }
+
+    fn set_wings(&self, _settings: &WingSettings) -> Result<Option<PathBuf>, String> {
+        Ok(None)
+    }
 
     fn tray_cards(&self) -> Vec<Offer>;
 

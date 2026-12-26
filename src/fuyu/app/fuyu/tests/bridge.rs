@@ -22,6 +22,8 @@ mod looked;
 mod tray;
 #[path = "bridge/windows.rs"]
 mod windows;
+#[path = "bridge/wings.rs"]
+mod wings;
 
 use std::{
     collections::BTreeSet,

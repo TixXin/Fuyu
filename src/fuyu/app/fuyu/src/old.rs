@@ -5,10 +5,11 @@ use std::{
 };
 
 use app_kernel::{Kernel, Preferences};
-use app_migrate::{island, island::Island, legacy, old::Install, settings, shortcuts, shortcuts::PageKeys, switches, switches::Switches};
+use app_migrate::{island, island::Island, legacy, old::Install, settings, shortcuts, shortcuts::PageKeys, switches, switches::Switches, wings};
 use app_shell_core::{
     pages::shortcut::{digit_modifiers, normalize},
     settings::{IslandSettings, LookSettings},
+    wing::WingSettings,
 };
 use app_shell_settings::Proxy;
 use app_system_machine::secrets::{RELEASE_SPACE, Secrets};
@@ -19,7 +20,7 @@ use serde_json::{Map, Value};
 use crate::tastes::MAC;
 use crate::{
     proxy::{NAME, OWNER},
-    tastes::{ISLAND, LANGUAGE, LOOK, PROXY},
+    tastes::{ISLAND, LANGUAGE, LOOK, PROXY, WINGS},
 };
 
 const OLD: &str = "FUYU_NEXT_OLD";
@@ -27,6 +28,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const BOARD: &str = "fuyu-custom-panels";
 const PAGE_KEYS: &str = "island_keys_brought";
 const ISLAND_SETTINGS: &str = "island_settings_brought";
+const WINGS_BROUGHT: &str = "wings_brought";
 const PROXY_FILE: &str = "network-proxy.json";
 const PROXY_SAFE: &str = "network-proxy";
 const PROXY_BROUGHT: &str = "proxy_brought";
@@ -273,6 +275,10 @@ fn once<T>(kept: &Preferences, mark: &str, read: io::Result<Option<T>>, keep: im
 fn bring_from(kept: &Preferences, install: &Install) {
     once(kept, PAGE_KEYS, shortcuts::page_keys(install), |kept, old| keep_page_keys(kept, old).map(drop));
     once(kept, ISLAND_SETTINGS, island::read(install), keep_island);
+    once(kept, WINGS_BROUGHT, wings::read(install), |kept, old| {
+        fill::<WingSettings>(kept, WINGS, old)?;
+        kept.set(WINGS_BROUGHT, &true)
+    });
 }
 
 pub fn bring_island(kept: Preferences) {

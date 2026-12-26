@@ -44,6 +44,7 @@ fn all_with(
         language: Language::default(),
         tray: &TraySettings::default(),
         tray_cards: &[],
+        wings: &app_shell_core::wing::WingSettings::default(),
         mac: mac_settings,
         is_mac: cfg!(target_os = "macos"),
         proxy: &Proxy::default(),
@@ -54,7 +55,7 @@ fn all_with(
     pages::GROUPS[1]
         .pages
         .iter()
-        .filter(|page| page.id != pages::LOOK && page.id != pages::TRAY)
+        .filter(|page| ![pages::LOOK, pages::TRAY, pages::WINGS].contains(&page.id))
         .flat_map(|page| page.sections(&now))
         .flat_map(|section| section.fields)
         .collect()

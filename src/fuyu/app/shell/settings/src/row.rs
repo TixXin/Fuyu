@@ -6,6 +6,7 @@ use app_kit::{
 };
 use app_shell_core::{pages::shortcut::in_effect, settings::IslandSettings};
 use gpui::SharedString;
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value as Json, json, to_value};
 
 use crate::Facts;
@@ -107,7 +108,13 @@ fn with_now(mut options: Vec<Opt>, now: &SharedString) -> Vec<Opt> {
 fn held(ids: &[&'static str], now: &SharedString) -> Vec<Opt> {
     let drawn = |id: &str| Keys::system_wide(id).shown();
     let is_mac = cfg!(target_os = "macos");
-    let label = |id: &str| if is_mac { drawn(id) } else { id.replace('+', " + ").into() };
+    let label = |id: &str| {
+        if is_mac {
+            drawn(id)
+        } else {
+            id.replace('+', " + ").into()
+        }
+    };
     let options = ids.iter().map(|id| Opt::new(*id, label(id))).collect();
     let mut options = with_now(options, now);
     if let Some(last) = options.get_mut(ids.len()).filter(|_| is_mac) {
@@ -180,9 +187,17 @@ impl Row {
     }
 
     fn field(&self, now: &Json, usual: &Json, lang: Lang) -> Option<Field> {
+        self.field_in(PREFIX, now, usual, lang)
+    }
+
+    pub fn field_in(&self, prefix: &str, now: &Json, usual: &Json, lang: Lang) -> Option<Field> {
         let place = pointer(self.path);
         let control = self.control(now.pointer(&place)?, lang);
-        let field = Field::new(key(self.path), say(self.title, lang), control);
+        let field = Field::new(
+            format!("{prefix}{}", self.path),
+            say(self.title, lang),
+            control,
+        );
         let usual = self.control(usual.pointer(&place)?, lang).value()?;
         Some(field.help(say(self.help, lang)).default(usual))
     }
@@ -191,10 +206,9 @@ impl Row {
         Some(match (self.kind, value) {
             (Kind::Toggle, Value::Flag(on)) => json!(on),
             (Kind::Slide { .. }, Value::Number(number)) => json!(number),
-            (
-                Kind::Pick(_) | Kind::Drop(_) | Kind::Held(_) | Kind::Key(_),
-                Value::Text(text),
-            ) => json!(text.as_ref()),
+            (Kind::Pick(_) | Kind::Drop(_) | Kind::Held(_) | Kind::Key(_), Value::Text(text)) => {
+                json!(text.as_ref())
+            }
             (Kind::Many(_), Value::Many(all)) => {
                 json!(all.iter().map(SharedString::as_ref).collect::<Vec<_>>())
             }
@@ -202,18 +216,17 @@ impl Row {
         })
     }
 
+    pub fn changed<T: Serialize + DeserializeOwned>(&self, now: &T, value: &Value) -> Option<T> {
+        let mut all = to_value(now).ok()?;
+        *all.pointer_mut(&pointer(self.path))? = self.stored(value)?;
+        serde_json::from_value(all).ok()
+    }
+
     pub fn store(&self, settings: &mut IslandSettings, value: &Value) -> bool {
-        let Some((mut all, new)) = to_value(&*settings).ok().zip(self.stored(value)) else {
+        let Some(changed) = self.changed(&*settings, value) else {
             return false;
         };
-        let Some(old) = all.pointer_mut(&pointer(self.path)) else {
-            return false;
-        };
-        *old = new;
-        let Ok(changed) = serde_json::from_value::<IslandSettings>(all) else {
-            return false;
-        };
-        *settings = changed.cleaned();
+        *settings = IslandSettings::cleaned(changed);
         true
     }
 }

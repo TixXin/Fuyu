@@ -15,7 +15,7 @@ use app_shell_core::{
         shortcut::pressed_digit,
     },
     place::Area,
-    wing::{HeaderLook, View},
+    wing::{HeaderLook, View, WingSettings},
 };
 use gpui::{
     AnimationExt, AnyElement, Context, Div, Entity, ExternalPaths, InteractiveElement, IntoElement,
@@ -34,6 +34,12 @@ use crate::{
 const HEADER: f32 = 40.0;
 const SIDE: f32 = 14.0;
 const DIGITS: &str = "Alt";
+
+pub fn room(settings: &WingSettings) -> (f64, f64) {
+    let around = (2.0 * f64::from(SIDE), f64::from(HEADER + SIDE));
+    let (width, height) = (settings.drawer_width, settings.drawer_height);
+    (width - around.0, height - around.1)
+}
 
 pub struct Drawer {
     wing: WeakEntity<SideWing>,

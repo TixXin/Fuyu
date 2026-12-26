@@ -23,7 +23,16 @@ pub const BAR: &[Part] = bar::PARTS;
 pub const PANEL: &[Part] = panel::PARTS;
 pub const KEYS: &[Part] = keys::PARTS;
 
-const ALL: [&[Part]; 7] = [OPENING, MOTION, TUCK, YIELDING, BAR, PANEL, KEYS];
+const ALL: [&[Part]; 8] = [
+    OPENING,
+    MOTION,
+    TUCK,
+    YIELDING,
+    BAR,
+    PANEL,
+    KEYS,
+    crate::wings::PLACES,
+];
 
 pub fn store(settings: &mut IslandSettings, facts: &Facts, key: &str, value: &Value) -> bool {
     let Some(path) = key.strip_prefix(PREFIX) else {

@@ -181,7 +181,7 @@ fn resting_on_the_handle_opens_it_and_leaving_closes_it(cx: &mut TestAppContext)
 #[gpui::test]
 fn a_closed_drawer_does_not_keep_its_window(cx: &mut TestAppContext) {
     let mut bench = bench(on(Side::default()), cx);
-    bench.ask(|wing, cx| wing.open_page(&"todo".into(), cx));
+    bench.ask(|wing, cx| wing.open_page(&"todo".into(), true, cx));
     assert_eq!(bench.cx.windows().len(), 2);
     bench.ask(SideWing::close);
     bench.after(30_000);
@@ -193,7 +193,7 @@ fn a_closed_drawer_does_not_keep_its_window(cx: &mut TestAppContext) {
 #[gpui::test]
 fn switched_off_it_has_no_window_at_all(cx: &mut TestAppContext) {
     let mut bench = bench(on(Side::default()), cx);
-    bench.ask(|wing, cx| wing.open_page(&"todo".into(), cx));
+    bench.ask(|wing, cx| wing.open_page(&"todo".into(), true, cx));
     bench.ask(|wing, cx| wing.set_settings(WingSettings::default(), false, cx));
     assert!(bench.cx.windows().is_empty());
     assert_eq!(bench.heard.seen.take().last(), Some(&seen("todo", false)));
@@ -219,7 +219,7 @@ fn escape_closes_a_pinned_drawer_and_unpins_it(cx: &mut TestAppContext) {
 #[gpui::test]
 fn alt_and_a_number_or_an_arrow_turns_to_a_page_and_remembers_it(cx: &mut TestAppContext) {
     let mut bench = bench(on(Side::default()), cx);
-    bench.ask(|wing, cx| wing.open_page(&"notes".into(), cx));
+    bench.ask(|wing, cx| wing.open_page(&"notes".into(), true, cx));
     bench.heard.seen.take();
     bench.key("alt-2");
     assert_eq!(
@@ -262,7 +262,7 @@ fn dragging_the_handle_moves_it_and_does_not_open_it(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_page_that_goes_away_leaves_its_neighbour_in_the_drawer(cx: &mut TestAppContext) {
     let mut bench = bench(on(Side::default()), cx);
-    bench.ask(|wing, cx| wing.open_page(&"todo".into(), cx));
+    bench.ask(|wing, cx| wing.open_page(&"todo".into(), true, cx));
     bench.heard.seen.take();
     bench.ask(|wing, cx| wing.set_pages(vec![page("notes")], Vec::new(), cx));
     assert_eq!(

@@ -26,6 +26,7 @@ use app_kit::{
 use app_shell_core::{
     settings::{IslandSettings, Language, LookSettings},
     tray::TraySettings,
+    wing::WingSettings,
 };
 use gpui::{
     AppContext, Context, Entity, FocusHandle, PathPromptOptions, ScrollHandle, SharedString,
@@ -39,7 +40,7 @@ use crate::{
     permissions,
     place::Place,
     proxy::{self as proxies, Draft, Proxy},
-    row, spec, startup, tray, updates,
+    row, spec, startup, tray, updates, wings,
 };
 use hits::Hit;
 use names::Named;
@@ -63,6 +64,7 @@ pub struct SettingsWindow {
     language: Language,
     tray: TraySettings,
     tray_cards: Vec<Offer>,
+    wings: WingSettings,
     mac: MacSettings,
     proxy: Proxy,
     draft: Draft,
@@ -140,6 +142,7 @@ impl SettingsWindow {
             language: Language::default(),
             tray: TraySettings::default(),
             tray_cards: Vec::new(),
+            wings: WingSettings::default(),
             mac: MacSettings::default(),
             proxy: Proxy::default(),
             draft: Draft::default(),
@@ -238,15 +241,17 @@ impl SettingsWindow {
         let (look, of_look) = self.source.look();
         let (language, of_language) = self.source.language();
         let (tray, of_tray) = self.source.tray();
+        let (wings, of_wings) = self.source.wings();
         let (mac, of_mac) = self.source.mac();
         let (proxy, of_proxy) = self.source.proxy();
         self.island = island;
         self.look = look;
         self.language = language;
         self.tray = tray;
+        self.wings = wings;
         self.mac = mac;
         self.keep_proxy(proxy);
-        let odd: Vec<String> = [of_island, of_look, of_language, of_tray, of_mac, of_proxy]
+        let odd: Vec<String> = [of_island, of_look, of_language, of_tray, of_wings, of_mac, of_proxy]
             .into_iter()
             .flatten()
             .collect();
@@ -266,6 +271,7 @@ impl SettingsWindow {
             language: self.language,
             tray: &self.tray,
             tray_cards: &self.tray_cards,
+            wings: &self.wings,
             mac: &self.mac,
             is_mac: cfg!(target_os = "macos"),
             proxy: &self.proxy,
@@ -414,6 +420,12 @@ impl SettingsWindow {
             return tray::store(&mut self.tray, &self.tray_cards, key, value).then(|| {
                 let settings = self.tray.clone();
                 Box::new(move |source: &dyn Source| source.set_tray(&settings)) as Write
+            });
+        }
+        if key.starts_with(wings::PREFIX) {
+            return wings::store(&mut self.wings, key, value).then(|| {
+                let settings = self.wings.clone();
+                Box::new(move |source: &dyn Source| source.set_wings(&settings)) as Write
             });
         }
         if key == language::KEY {

@@ -8,6 +8,7 @@ use app_kit::{has_icon, icon::IconSource};
 use app_shell_core::{
     settings::{IslandSettings, Language, LookSettings},
     tray::TraySettings,
+    wing::{Side, WingEdge, WingSettings},
 };
 use fuyu_api::{Manifest, Point, Words};
 use fuyu_system_desktop::permission::State;
@@ -26,6 +27,7 @@ const ISLAND: &str = "island";
 const LOOK: &str = "look";
 const LANGUAGE: &str = "language";
 const TRAY: &str = "tray";
+const WINGS: &str = "wings";
 const MAC: &str = "mac";
 const PROXY: &str = "proxy";
 const WINDOW: &str = "settings-window";
@@ -278,6 +280,24 @@ impl Source for Desk {
 
     fn set_tray(&self, settings: &TraySettings) -> Result<Option<PathBuf>, String> {
         self.kept.replace(TRAY, settings)
+    }
+
+    fn wings(&self) -> (WingSettings, Option<String>) {
+        let (kept, trouble) = self.kept.read::<WingSettings>(WINGS);
+        (kept.cleaned(), trouble)
+    }
+
+    fn set_wings(&self, settings: &WingSettings) -> Result<Option<PathBuf>, String> {
+        let (kept, _) = self.wings();
+        let mut settings = settings.clone();
+        for edge in WingEdge::BOTH {
+            let on = settings.side(edge).on;
+            *settings.side_mut(edge) = Side {
+                on,
+                ..kept.side(edge).clone()
+            };
+        }
+        self.kept.replace(WINGS, &settings)
     }
 
     fn tray_cards(&self) -> Vec<Offer> {

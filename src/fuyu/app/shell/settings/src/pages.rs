@@ -5,6 +5,7 @@ use app_kit::{
 use app_shell_core::{
     settings::{IslandSettings, Language, LookSettings},
     tray::TraySettings,
+    wing::WingSettings,
 };
 use gpui::SharedString;
 
@@ -12,7 +13,7 @@ use crate::{
     Facts, MacSettings, Offer, commands, deputy, island, language, look, mac, permissions,
     proxy::{self, Draft, Proxy},
     row::{Part, Say, say},
-    spec, startup, tray, updates,
+    spec, startup, tray, updates, wings,
 };
 
 const TRAY_TITLE: Say = if cfg!(target_os = "macos") {
@@ -29,6 +30,7 @@ pub const PLUGIN_SETTINGS: &str = "plugin-settings";
 pub const SHORTCUTS: &str = "shortcuts";
 pub const LOOK: &str = "look";
 pub const TRAY: &str = "tray";
+pub const WINGS: &str = "wings";
 pub const NETWORK: &str = "network";
 pub const GENERAL: &str = "general";
 pub const PERMISSIONS: &str = "permissions";
@@ -137,6 +139,13 @@ pub const GROUPS: &[Group] = &[
                 ("", ""),
                 island::KEYS,
             ),
+            of(
+                WINGS,
+                "panel-right",
+                ("侧边翼", "Side panels"),
+                ("", ""),
+                wings::PLACES,
+            ),
             drawn(TRAY, "panel-bottom", TRAY_TITLE, ("", "")),
         ],
     },
@@ -219,6 +228,7 @@ pub struct Now<'a> {
     pub language: Language,
     pub tray: &'a TraySettings,
     pub tray_cards: &'a [Offer],
+    pub wings: &'a WingSettings,
     pub mac: &'a MacSettings,
     pub is_mac: bool,
     pub proxy: &'a Proxy,
@@ -249,6 +259,13 @@ impl Page {
             CHANGED => return changed(now),
             LOOK => look::sections(now.look, &now.facts.fonts, now.lang),
             TRAY => tray::sections(now.tray, now.tray_cards, now.lang),
+            WINGS => {
+                let mut sections = wings::sections(now.wings, now.lang);
+                if wings::is_on(now.wings) {
+                    sections.extend(self.parts.iter().filter_map(|part| made(part, now)));
+                }
+                sections
+            }
             NETWORK => proxy::sections(now.proxy, now.draft, now.facts.proxy_password, now.lang),
             GENERAL => general(now),
             UPDATES => updates::sections(now.facts.updates.as_ref(), now.lang),

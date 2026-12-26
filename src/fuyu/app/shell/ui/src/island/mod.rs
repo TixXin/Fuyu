@@ -43,7 +43,7 @@ use app_shell_core::{
         size::{PageSizes, PanelSize},
         swipe::Swipe,
     },
-    place::MonitorFollow,
+    place::{Edge, MonitorFollow},
     settings::IslandSettings,
 };
 use app_shell_native::{FrontApp, Fullscreen, Outline, Panel, Signals};
@@ -85,6 +85,7 @@ pub struct Island {
     window: Cell<Option<AnyWindowHandle>>,
     pages: Vec<PageEntry>,
     book: Vec<Page>,
+    sides: Sides,
     trail: Vec<TrailEntry>,
     desk: Desk,
     notices: Vec<Notice>,
@@ -155,6 +156,7 @@ impl Island {
             window: Cell::new(None),
             pages: Vec::new(),
             book: Vec::new(),
+            sides: Sides::default(),
             trail: Vec::new(),
             desk,
             notices: Vec::new(),
@@ -242,6 +244,11 @@ impl Island {
         cx.notify();
     }
 
+    pub fn beside_wings(&self) -> (Option<Edge>, Vec<String>) {
+        let edge = self.position().and_then(|position| position.edge);
+        (edge, self.never_fullscreen())
+    }
+
     pub fn set_trail(&mut self, trail: Vec<TrailEntry>, cx: &mut Context<Self>) {
         self.trail = trail;
         cx.notify();
@@ -272,8 +279,18 @@ impl Island {
         Book {
             pages: &self.book,
             layout: &self.settings.layout,
-            sides: Sides::default(),
+            sides: self.sides,
         }
+    }
+
+    pub fn set_sides(&mut self, sides: Sides, cx: &mut Context<Self>) {
+        self.sides = sides;
+        let active = self.active.as_deref();
+        if active.is_some_and(|page| !self.book().order().contains(&page)) {
+            self.active = self.first_page();
+        }
+        self.report_page(cx);
+        cx.notify();
     }
 
     fn entry(&self, key: &str) -> Option<&PageEntry> {

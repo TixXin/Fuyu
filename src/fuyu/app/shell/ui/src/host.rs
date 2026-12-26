@@ -244,6 +244,10 @@ pub trait Host {
         false
     }
 
+    fn opens_beside(&self, _page: &str, _by_user: bool, _cx: &mut App) -> bool {
+        false
+    }
+
     fn escape(&self, _page: &SharedString, _cx: &mut App) -> bool {
         false
     }

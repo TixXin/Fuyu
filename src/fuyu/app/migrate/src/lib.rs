@@ -15,3 +15,4 @@ pub mod switches;
 pub(crate) mod tests;
 pub mod weblocal;
 pub mod widgets;
+pub mod wings;

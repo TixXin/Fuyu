@@ -13,7 +13,7 @@ use app_shell_core::{
     tray::{Deed, IslandNow, IslandStep, MenuPick, icon_shown, reopened},
 };
 use app_shell_native::{Moment, Signals, TrayTold, comfort};
-use app_shell_settings::{Desk as SettingsDesk, LoginItem, Reopen, TRAY, TROUBLE, Target, island_keys};
+use app_shell_settings::{Desk as SettingsDesk, LoginItem, Reopen, TRAY, TROUBLE, Target, WINGS, island_keys};
 use app_shell_ui::{Island, OpenIsland, tray::TrayCard};
 use futures::{
     StreamExt,
@@ -30,6 +30,7 @@ use crate::{
     again::Again,
     autostart,
     backup::Said,
+    beside,
     card_keys::CardKeys,
     chime::Chime,
     dress::{dress, see_through},
@@ -81,6 +82,8 @@ pub enum Event {
     OldCalled(Asks),
     Ring(Ring),
     WindowGone,
+    Wings,
+    ChooseWings,
     Tastes,
     Look,
     Language,
@@ -380,7 +383,14 @@ impl Front {
                     self.plugins.set_tray_layout(layout, cx);
                     self.tray_card.update(cx, |card, cx| card.update_state(|state| state.quiet = Some(quiet), cx));
                 });
+                beside::follow(&self.plugins, self.island, cx);
             }
+            Event::Wings => {
+                let settings = self.tastes.wings();
+                cx.update(|cx| self.plugins.set_wings(settings, cx));
+                beside::follow(&self.plugins, self.island, cx);
+            }
+            Event::ChooseWings => cx.update(|cx| self.settings.show(Target::Page(WINGS), cx)),
             Event::Look => cx.update(|cx| self.redress(cx)),
             Event::Language => self.speak(Lang::chosen(self.tastes.language()), cx),
             #[cfg(target_os = "macos")]
@@ -599,12 +609,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     settings.desk().helper_ready(Arc::new(Help { mood, log: places.log(), engine: Arc::clone(&engine), events: events.clone() }));
     let changes = events.clone();
     let card_keys = Arc::new(CardKeys::new(events.clone()));
-    let windows = tastes.windows();
-    bridge.keeps_windows(windows.read().unwrap_or_default(), move |put, cx| {
-        let windows = windows.clone();
-        windows.note(put);
-        cx.background_executor().spawn(async move { windows.save() }).detach();
-    });
+    beside::windows(&bridge, &tastes);
+    beside::wings(&bridge, &tastes, events.clone(), cx);
     let last_page = tastes.last_page();
     let begins_at = last_page.read();
     let (pins, pinned) = pins::wire();
@@ -709,6 +715,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         settings.desk().updates_ready(Arc::new(updates.clone()));
     }
     let covers = Arc::clone(&slips);
+    let wings = Rc::clone(&bridge);
     let handed = Hander::new(events.clone(), begun);
     let front = Front {
         begun,
@@ -746,6 +753,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
             if look_above(island, begun, cx).is_err() {
                 return;
             }
+            beside::look(&wings, island, begun, cx);
             let is_quiet = island.update(cx, |island, _, _| island.desk().is_quiet()).unwrap_or(true);
             covers.look(is_quiet, Instant::now());
         }

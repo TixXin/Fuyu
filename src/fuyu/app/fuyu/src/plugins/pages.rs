@@ -177,7 +177,7 @@ impl Bridge {
         self.redraw_all_widgets(cx);
     }
 
-    fn render(&self, at: At, cx: &mut App) {
+    pub(super) fn render(&self, at: At, cx: &mut App) {
         let Some(kernel) = self.kernel() else { return };
         let inbox = self.inbox.clone();
         let (mut width, mut height) = self.room.get();
@@ -186,7 +186,7 @@ impl Bridge {
         } else if at.surface.point == Point::Tray {
             (width, height) = app_shell_ui::tray::CARD_ROOM;
         }
-        if let Some(popup) = self.popup_room(&at) {
+        if let Some(popup) = self.popup_room(&at).or_else(|| self.wings.room_of(&at)) {
             (width, height) = popup;
         }
         let frame = Frame { width, height, dark: is_dark(cx) };
@@ -214,7 +214,7 @@ impl Bridge {
         cx.update_entity(&view, |page, cx| page.set(tree.into(), window, cx));
     }
 
-    fn seen(&self, key: &str, seen: bool, cx: &mut App) {
+    pub(super) fn seen(&self, key: &str, seen: bool, cx: &mut App) {
         if key == HOME {
             return self.home_seen(seen, cx);
         }
@@ -269,6 +269,8 @@ impl Bridge {
         self.furnish(&kernel, &plugins, &mut pages, &mut headers, cx);
         island.set_pages(pages, cx);
         island.set_headers(headers, cx);
+        self.sync_wings(cx);
+        island.set_sides(self.wing_sides(), cx);
         self.sync_tray(cx);
     }
 }

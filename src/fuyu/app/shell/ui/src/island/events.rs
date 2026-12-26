@@ -120,6 +120,11 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(page) = page
+            && self.host.opens_beside(page, by != OpenedBy::Plugin, cx)
+        {
+            return;
+        }
         if by != OpenedBy::Hover {
             self.away.tuck.show();
         }
@@ -139,6 +144,7 @@ impl Island {
         let mut pages = order.order().into_iter().filter_map(|key| self.entry(key));
         pages
             .find(|page| page.plugin == plugin)
+            .or_else(|| self.pages.iter().find(|page| page.plugin == plugin))
             .map(|page| page.key.clone())
     }
 

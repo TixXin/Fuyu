@@ -16,7 +16,7 @@ use app_shell_core::{
         pieces, screen_for, seat,
     },
 };
-use app_shell_native::{Moment, Outline, Reason};
+use app_shell_native::{Fullscreen, Moment, Outline, Panel, Reason};
 use gpui::{AnyElement, App, Context, Pixels, SharedString, Size, Task, Window};
 
 use crate::host::PageEntry;
@@ -24,6 +24,7 @@ use drawer::Drawer;
 use handle::Handle;
 use window::{Made, pixels};
 
+pub use drawer::room;
 pub use eyes::{Eyes, Ground, Seen};
 pub use words::wing_name;
 
@@ -83,6 +84,12 @@ pub(crate) struct Pane {
     shown: bool,
 }
 
+impl Pane {
+    fn panel(&self) -> Option<Panel> {
+        self.made.as_ref()?.panel.clone()
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Grab {
     from: (i32, i32),
@@ -103,6 +110,8 @@ pub struct SideWing {
     page: Option<SharedString>,
     seen: Option<SharedString>,
     openings: usize,
+    wants_keyboard: bool,
+    full: Fullscreen,
     handle: Pane,
     drawer: Pane,
     grab: Option<Grab>,
@@ -141,6 +150,8 @@ impl SideWing {
             page: None,
             seen: None,
             openings: 0,
+            wants_keyboard: false,
+            full: Fullscreen::default(),
             handle: Pane::default(),
             drawer: Pane::default(),
             grab: None,
@@ -185,17 +196,20 @@ impl SideWing {
         }
     }
 
-    pub fn hides_in_fullscreen(&self) -> bool {
-        self.on && self.settings.hides_in_fullscreen
-    }
-
-    pub fn covered(&self, never: &[String], before: app_shell_native::Fullscreen) -> bool {
-        let panel = self
-            .handle
-            .made
-            .as_ref()
-            .and_then(|made| made.panel.as_ref());
-        panel.is_some_and(|panel| panel.fullscreen(never, before).here)
+    pub fn look_above(&mut self, never: &[String], at: Duration, cx: &mut Context<Self>) {
+        let Some(handle) = self.handle.panel().filter(|_| self.on) else {
+            return;
+        };
+        self.full = handle.fullscreen(never, self.full);
+        self.set_hidden(self.settings.hides_in_fullscreen && self.full.here, cx);
+        let shown = if self.is_open() {
+            self.drawer.panel()
+        } else {
+            Some(handle)
+        };
+        if let Some(shown) = shown.filter(|_| !self.hidden) {
+            shown.soon(move |panel| _ = panel.hold_top(false, false, at));
+        }
     }
 
     pub fn is_open(&self) -> bool {
@@ -203,7 +217,7 @@ impl SideWing {
     }
 
     pub fn has(&self, page: &str) -> bool {
-        self.on && self.pages.iter().any(|entry| entry.key == page)
+        self.on && !self.hidden && self.pages.iter().any(|entry| entry.key == page)
     }
 
     pub fn active(&self) -> Option<&PageEntry> {
@@ -227,9 +241,12 @@ impl SideWing {
         }
     }
 
-    pub fn open_page(&mut self, page: &SharedString, cx: &mut Context<Self>) {
+    pub fn open_page(&mut self, page: &SharedString, by_user: bool, cx: &mut Context<Self>) {
         self.show_page(page, cx);
-        self.take_keyboard(cx);
+        if by_user {
+            self.wants_keyboard = true;
+            self.take_keyboard();
+        }
     }
 
     fn show_page(&mut self, page: &SharedString, cx: &mut Context<Self>) {
@@ -328,8 +345,9 @@ impl SideWing {
 
     fn press(&mut self, cx: &mut Context<Self>) {
         self.view.press(&self.rules());
+        self.wants_keyboard = true;
         self.sync(cx);
-        self.take_keyboard(cx);
+        self.take_keyboard();
     }
 
     pub(crate) fn pointer(&mut self, inside: bool, cx: &mut Context<Self>) {
@@ -393,20 +411,17 @@ impl SideWing {
         })
     }
 
-    fn take_keyboard(&self, _: &mut Context<Self>) {
-        let panel = self
-            .drawer
-            .made
-            .as_ref()
-            .and_then(|made| made.panel.as_ref());
-        if let Some(panel) = panel {
+    fn take_keyboard(&mut self) {
+        let made = self.drawer.made.as_ref();
+        if let Some(panel) = made.and_then(|made| made.panel.as_ref()) {
             panel.soon(|panel| _ = panel.take_keyboard(Reason::Asked));
+            self.wants_keyboard = false;
         }
     }
 
-    fn touched(&mut self, cx: &mut Context<Self>) {
+    fn touched(&mut self, _: &mut Context<Self>) {
         if !self.has_keyboard() {
-            self.take_keyboard(cx);
+            self.take_keyboard();
         }
     }
 
@@ -560,8 +575,8 @@ impl SideWing {
         pane.made = Some(made);
         pane.at = None;
         self.sync(cx);
-        if which == Which::Drawer && self.settings.opens == app_shell_core::wing::Opens::Click {
-            self.take_keyboard(cx);
+        if which == Which::Drawer && self.wants_keyboard {
+            self.take_keyboard();
         }
     }
 

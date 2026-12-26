@@ -16,6 +16,7 @@ mod startup;
 mod tray;
 mod trouble;
 mod window;
+mod wings;
 
 use std::{
     collections::BTreeMap,
