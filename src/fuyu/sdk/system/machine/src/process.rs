@@ -66,7 +66,8 @@ pub struct Output {
     pub stdout: String,
     /// What it printed to the error stream.
     pub stderr: String,
-    /// Whether either stream was longer than the limit and was cut.
+    /// Whether either stream is not whole: it was longer than the limit, or something else held
+    /// it open and went on printing after the program ended.
     pub truncated: bool,
 }
 
@@ -159,7 +160,8 @@ pub struct Exit {
 
 /// The programs one plugin can keep running at a time.
 pub const MAX_KEPT: usize = 40;
-/// The lines remembered of each kept program.
+/// The most lines remembered of each kept program; long ones leave room for fewer, as all
+/// together are at most 256 KiB.
 pub const KEPT_LINES: usize = 500;
 /// The longest line passed on, in bytes; the rest of a longer one is left out.
 pub const MAX_LINE: usize = 8 * 1024;
@@ -244,6 +246,10 @@ pub struct Kept {
 pub struct Ended {
     /// The exit code; none when a signal ended it.
     pub code: Option<i32>,
+    /// Whether the last lines are missing: a minute after the program ended there was still more
+    /// to read, or it was let go of before all was read.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub truncated: bool,
 }
 
 /// The kept program to listen to.
@@ -264,7 +270,9 @@ pub struct Follow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Said {
-    /// Counts up from one within a run.
+    /// Counts up from one within a run and leaves out no number. When it jumps, as many lines are
+    /// gone as numbers are missing: only so many wait for a plugin that does not listen, and only
+    /// so many are remembered.
     pub seq: u64,
     /// The line, without its line break. Text that is not UTF-8 is read in the system's code
     /// page.
@@ -362,7 +370,7 @@ impl FakeProcess {
         let mut state = self.lock();
         let found = state.kept.iter_mut().find(|(kept, _)| kept.id == id);
         if let Some((kept, _)) = found {
-            kept.ended = Some(Ended { code });
+            kept.ended = Some(Ended { code, truncated: false });
         }
     }
 

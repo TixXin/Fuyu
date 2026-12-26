@@ -133,7 +133,7 @@ impl MockProcess {
     }
 
     pub fn finish(&self, run: u64, seq: u64, code: i32) -> Said {
-        let ended = Some(Ended { code: Some(code) });
+        let ended = Some(Ended { code: Some(code), ..Ended::default() });
         let said = Said { seq, line: String::new(), error: false, ended };
         self.kept.say(run, said.clone());
         said
