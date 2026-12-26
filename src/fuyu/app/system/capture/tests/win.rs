@@ -1,5 +1,8 @@
 #![cfg(windows)]
 
+#[path = "../../../tests/desktop/win.rs"]
+mod desktop;
+
 use std::{
     thread,
     time::{Duration, Instant},
@@ -100,6 +103,12 @@ fn ours(system: &System) -> String {
 
 #[test]
 fn windows_of_a_desktop_are_listed_with_their_frames() {
+    let camera = system();
+    assert_eq!(camera.window("0").unwrap_err().code, Code::Gone);
+    assert_eq!(camera.window("x").unwrap_err().code, Code::Invalid);
+    if !desktop::available("枚举可见窗口和边框") {
+        return;
+    }
     thread::spawn(|| {
         let name = HSTRING::from(format!("fuyu-capture-{}", std::process::id()));
         let desktop = unsafe {
@@ -115,10 +124,7 @@ fn windows_of_a_desktop_are_listed_with_their_frames() {
         .expect("a hidden desktop");
         unsafe { SetThreadDesktop(desktop) }.expect("the thread moves there");
         with_window(|| {
-            let system = system();
-            ours(&system);
-            assert_eq!(system.window("0").unwrap_err().code, Code::Gone);
-            assert_eq!(system.window("x").unwrap_err().code, Code::Invalid);
+            ours(&system());
         });
     })
     .join()

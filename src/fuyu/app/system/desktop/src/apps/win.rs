@@ -134,6 +134,10 @@ fn children(window: HWND) -> Vec<u32> {
 }
 
 #[cfg(test)]
+#[path = "../../../../tests/desktop/win.rs"]
+mod desktop;
+
+#[cfg(test)]
 mod tests {
     use std::thread;
 
@@ -175,7 +179,8 @@ mod tests {
 
     #[test]
     fn the_target_is_the_highest_ordinary_window_of_another_process() {
-        thread::spawn(|| {
+        let interactive = desktop::available("选取最上面的普通窗口");
+        thread::spawn(move || {
             let name = HSTRING::from(format!("fuyu-apps-{}", std::process::id()));
             let desktop = unsafe {
                 CreateDesktopW(
@@ -196,8 +201,10 @@ mod tests {
                 open(WS_EX_TOOLWINDOW, w!("tool")),
                 open(WS_EX_TOPMOST, w!("topmost")),
             ];
-            assert_eq!(first_below(0), Some(windows[1]));
             assert_eq!(first_below(std::process::id()), None);
+            if interactive {
+                assert_eq!(first_below(0), Some(windows[1]));
+            }
         })
         .join()
         .unwrap();

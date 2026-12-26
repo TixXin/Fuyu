@@ -126,6 +126,10 @@ impl Keyboard for System {
 }
 
 #[cfg(test)]
+#[path = "../../../../tests/desktop/win.rs"]
+mod desktop;
+
+#[cfg(test)]
 mod tests {
     use app_system_base::Code;
     use windows::Win32::{
@@ -142,22 +146,26 @@ mod tests {
         let accelerator = Accelerator::parse("Ctrl+Alt+Shift+Win+F24").unwrap();
         let (give, take) = std::sync::mpsc::channel();
         let give = Mutex::new(give);
-        let claim = system
-            .claim(
-                accelerator,
-                false,
-                Arc::new(move |press| {
-                    let _ = give.lock().map(|give| give.send(press));
-                }),
-            )
-            .unwrap();
+        let on: OnPress = Arc::new(move |press| {
+            let _ = give.lock().map(|give| give.send(press));
+        });
+        let check_presses = || {
+            let wait = Duration::from_secs(2);
+            assert_eq!(take.recv_timeout(wait), Ok(Press::Down));
+            assert_eq!(take.recv_timeout(wait), Ok(Press::Up));
+        };
+        if !desktop::available("注册、占用和释放全局快捷键") {
+            let press = pressed(&system.poller, accelerator.key, on);
+            press();
+            check_presses();
+            return;
+        }
+        let claim = system.claim(accelerator, false, on).unwrap();
         let again = system.claim(accelerator, false, Arc::new(|_| {}));
         assert_eq!(again.err().map(|error| error.code), Some(Code::Busy));
         let window = messages.open().unwrap();
         unsafe { SendMessageW(window.handle(), WM_HOTKEY, Some(WPARAM(1)), Some(LPARAM(0))) };
-        let wait = Duration::from_secs(2);
-        assert_eq!(take.recv_timeout(wait), Ok(Press::Down));
-        assert_eq!(take.recv_timeout(wait), Ok(Press::Up));
+        check_presses();
         drop(claim);
         let claim = system.claim(accelerator, false, Arc::new(|_| {})).unwrap();
         drop((claim, window));

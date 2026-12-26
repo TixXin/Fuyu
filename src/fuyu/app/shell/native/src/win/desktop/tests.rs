@@ -22,6 +22,9 @@ use crate::{
     win::panel::Panel,
 };
 
+#[path = "../../../../../tests/desktop/win.rs"]
+mod desktop;
+
 thread_local! {
     static RAISED: Cell<bool> = const { Cell::new(false) };
 }
@@ -104,19 +107,23 @@ fn raise(window: HWND) {
 
 #[test]
 fn a_card_stays_above_the_icons_and_below_every_program() {
-    on_a_desktop_of_its_own(|| {
+    let interactive = desktop::available("卡片与普通窗口的层级检查");
+    on_a_desktop_of_its_own(move || {
         let manager = icons_window();
         let program = open(w!("STATIC"), None);
         let (first, _first) = card();
         let (second, _second) = card();
         let another = open(w!("STATIC"), None);
+        assert!([first, second].into_iter().all(is_free));
+        if !interactive {
+            return;
+        }
         let sits = || {
             [first, second].into_iter().all(|card| {
                 is_under(manager, card) && is_under(card, program) && is_under(card, another) && sits_right(card, manager)
             })
         };
         assert!(sits());
-        assert!([first, second].into_iter().all(is_free));
         raise(first);
         assert!(sits());
         unsafe { SetWindowPos(first, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE) }.unwrap();
@@ -133,6 +140,9 @@ fn a_card_stays_above_the_icons_and_below_every_program() {
 
 #[test]
 fn cards_come_back_over_a_desktop_that_was_raised_above_everything() {
+    if !desktop::available("抬高桌面后的卡片层级检查") {
+        return;
+    }
     on_a_desktop_of_its_own(|| {
         let manager = icons_window();
         let (first, _first) = card();
