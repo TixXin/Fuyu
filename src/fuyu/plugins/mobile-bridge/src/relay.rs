@@ -4,6 +4,7 @@ use fuyu_system_base::timer::Wait;
 use fuyu_system_machine::secrets::{Remove, SecretsV1};
 
 use crate::gate::{forget, send};
+use crate::map::{add, take};
 use crate::rooms::{Entering, Room, RoomKey, join, new_room, room_of};
 use crate::services::{CryptoV1, LinksV1, TimerV1};
 use crate::state::{Link, LinkKind, PairRoom, RelayState};
@@ -44,7 +45,7 @@ impl MobileBridge {
             self.make_room(cx);
         }
         let wanted = self.wanted_rooms();
-        let held: Vec<(String, String)> = self.live.dials.iter().map(|(name, url)| (name.clone(), url.clone())).collect();
+        let held: Vec<(String, String)> = self.live.dials.entries().to_vec();
         for (name, before) in held {
             if !wanted.contains(&name) && !url.is_empty() && before == url && self.is_talking_in(&name) {
                 self.drain(name, cx);
@@ -88,14 +89,14 @@ impl MobileBridge {
     }
 
     fn drain(&mut self, name: String, cx: &mut Cx<Act>) {
-        if self.run.draining.insert(name.clone()) {
+        if add(&mut self.run.draining, name.clone()) {
             let timer = cx.service::<TimerV1>();
             cx.run(async move { timer.wait(Caller::default(), Wait { millis: DRAIN_MS }).await }, move |_| Act::Drained(name));
         }
     }
 
     pub fn drained(&mut self, name: &str, cx: &mut Cx<Act>) {
-        if self.run.draining.remove(name) && !self.wanted_rooms().iter().any(|wanted| wanted == name) {
+        if take(&mut self.run.draining, &name.to_owned()) && !self.wanted_rooms().iter().any(|wanted| wanted == name) {
             self.hang_up(name, cx);
         }
     }

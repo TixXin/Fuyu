@@ -5,6 +5,7 @@ use fuyu_plugin::Cx;
 use fuyu_plugin::api::{Caller, Failure};
 use serde_json::json;
 
+use crate::map::{add, take};
 use crate::phone::{Arrived, KeptAwake, Message, PhoneSession, Tail, approval, counts, ended, fit};
 use crate::services::{ApprovalsV1, TranscriptV1};
 use crate::state::Watching;
@@ -53,8 +54,8 @@ impl MobileBridge {
     }
 
     fn read_on(&mut self, key: Key, cx: &mut Cx<Act>) {
-        if !self.run.reading.insert(key.clone()) {
-            self.run.read_again.insert(key);
+        if !add(&mut self.run.reading, key.clone()) {
+            add(&mut self.run.read_again, key);
             return;
         }
         let transcripts = cx.service::<TranscriptV1>();
@@ -63,7 +64,7 @@ impl MobileBridge {
     }
 
     pub fn read(&mut self, key: Key, page: Result<Page, Failure>, cx: &mut Cx<Act>) {
-        self.run.reading.remove(&key);
+        take(&mut self.run.reading, &key);
         if let Ok(page) = page {
             let newest = page.entries.last().map(|entry| entry.pos).unwrap_or_default();
             let mut due: Vec<(String, u64)> = Vec::new();
@@ -82,7 +83,7 @@ impl MobileBridge {
                 self.emit("transcript.appended", &tail, |talk| talk.device == device, cx);
             }
         }
-        if self.run.read_again.remove(&key) && self.live.watching.iter().any(|watching| watching.is(&key)) {
+        if take(&mut self.run.read_again, &key) && self.live.watching.iter().any(|watching| watching.is(&key)) {
             self.read_on(key, cx);
         }
     }

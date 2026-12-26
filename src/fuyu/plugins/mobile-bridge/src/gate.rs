@@ -5,12 +5,13 @@ use serde_json::{Value, json};
 
 use crate::address::{endpoints, is_tailscale, plain_source, wake_targets};
 use crate::hello::{Hello, HelloError, Keys, deny, device_of, greet, open, read_hello, seal};
+use crate::map::{add, take};
 use crate::pairing::{ANSWER_MS, Endpoints, REVEAL_MS, Relayed, WINDOW_MS, sources};
 use crate::rpc::Request;
 use crate::services::{Crypto, CryptoV1, Links, LinksV1};
 use crate::state::{Link, LinkKind, Out, RelayState, Talk};
 use crate::wanted::links::{Close, Happened, Hold, Send};
-use crate::wire::{Envelope, is_id};
+use crate::wire::{Envelope, is_id, read_json};
 use crate::{Act, MobileBridge};
 
 pub const GREETING_MS: u32 = 10_000;
@@ -141,7 +142,7 @@ impl MobileBridge {
     }
 
     fn cipher(&mut self, id: u64, frame: Value, cx: &mut Cx<Act>) {
-        let Ok(envelope) = serde_json::from_value::<Envelope>(frame) else { return };
+        let Ok(envelope) = serde_json::from_str::<Envelope>(&frame.to_string()) else { return };
         if envelope.is_hello() {
             self.hello(id, envelope, cx);
             return;
@@ -152,7 +153,7 @@ impl MobileBridge {
             return;
         }
         let Some(no) = self.talk_on(id, from.as_deref()) else { return };
-        let lane = self.run.lanes.entry(no).or_default();
+        let lane = self.run.lanes.or_default(no);
         if lane.inbox.len() < MAX_WAITING {
             lane.inbox.push_back(envelope);
         }
@@ -188,7 +189,7 @@ impl MobileBridge {
             return;
         };
         let Some(identity) = self.live.identity.as_ref().map(|identity| identity.key) else { return };
-        if !self.run.greeting.insert((link, device.clone())) {
+        if !add(&mut self.run.greeting, (link, device.clone())) {
             return;
         }
         let (crypto, now) = (cx.service::<CryptoV1>(), cx.now_ms());
@@ -199,14 +200,14 @@ impl MobileBridge {
         let hello = match read {
             Ok(hello) => hello,
             Err(error) => {
-                self.run.greeting.remove(&(link, device));
+                take(&mut self.run.greeting, &(link, device));
                 self.close_direct(link, 4401, error.code(), cx);
                 return;
             }
         };
         let identity = self.live.identity.as_ref().map(|one| one.key);
         let Some(identity) = identity.filter(|_| self.live.links.contains_key(&link)) else {
-            self.run.greeting.remove(&(link, device));
+            take(&mut self.run.greeting, &(link, device));
             forget(cx, vec![hello.key()]);
             return;
         };
@@ -233,7 +234,7 @@ impl MobileBridge {
     }
 
     pub fn denied(&mut self, link: u64, device: String, reason: Reason, done: Result<Envelope, Failure>, cx: &mut Cx<Act>) {
-        self.run.greeting.remove(&(link, device));
+        take(&mut self.run.greeting, &(link, device));
         if let Ok(envelope) = done {
             send(cx, link, envelope.text());
         }
@@ -323,7 +324,7 @@ impl MobileBridge {
     }
 
     pub fn greeted(&mut self, link: u64, hello: Hello, asking: Option<u64>, done: Result<(Envelope, Keys), Failure>, cx: &mut Cx<Act>) {
-        self.run.greeting.remove(&(link, hello.device.clone()));
+        take(&mut self.run.greeting, &(link, hello.device.clone()));
         let still_asking = asking.is_none() || asking == self.run.asking.as_ref().map(|one| one.no);
         let Ok((envelope, keys)) = done else {
             if asking.is_some() && still_asking {
@@ -379,7 +380,7 @@ impl MobileBridge {
         if let Some(lane) = self.run.lanes.get_mut(&no) {
             lane.opening = false;
         }
-        if let Some(plain) = plain.filter(|plain| serde_json::from_slice::<serde::de::IgnoredAny>(plain).is_ok()) {
+        if let Some(plain) = plain.filter(|plain| read_json::<serde::de::IgnoredAny>(plain).is_some()) {
             self.heard(no, &plain, cx);
         }
         self.take(no, cx);
@@ -425,7 +426,7 @@ impl MobileBridge {
 
     pub fn say(&mut self, no: u64, out: Out, cx: &mut Cx<Act>) {
         let Some((link, shared)) = self.talk(no).map(|talk| (talk.link, talk.kind.is_shared())) else { return };
-        let lane = self.run.lanes.entry(no).or_default();
+        let lane = self.run.lanes.or_default(no);
         if lane.outbox.len() >= MAX_WAITING {
             self.drop_talk(no, cx);
             if !shared {

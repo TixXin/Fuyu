@@ -10,6 +10,7 @@ use crate::pairing::{ANSWER_MS, REVEAL_MS, WINDOW_MS, check_code, commit, commit
 use crate::rpc::{Refused, Request, answer, event};
 use crate::services::TimerV1;
 use crate::state::{Asking, Out};
+use crate::wire::read_json;
 use crate::{Act, MobileBridge};
 
 pub const PAIR_BANNER: &str = "pair";
@@ -204,7 +205,7 @@ impl MobileBridge {
         }
         self.add_device(&hello, cx);
         self.verify(talk, cx);
-        let welcome = serde_json::from_slice(&self.welcome(None, false)).unwrap_or_default();
+        let welcome = read_json(&self.welcome(None, false)).unwrap_or_default();
         self.reply(talk, id, Ok(Reply { welcome }), cx);
     }
 

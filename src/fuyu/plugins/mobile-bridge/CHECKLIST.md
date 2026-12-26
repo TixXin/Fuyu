@@ -150,3 +150,9 @@
 | `52894aa6f` `a3f66457e` `f84a8f4c6` `4a322ec88` `3bd25deeb` | Tixxin | 手机看 Git 改动，功能已删 | 新版没这回事（插件不起子进程） |
 | `7342b5095` `cab5c3d09` `084b69a36` `af4fcd3ba` `d468d117a` | Tixxin | 旧宿主、旧工具和旧测试 | 新版没这回事 |
 | `5ef153c5a` `3eed2a111` `1621b7b6e` | Tixxin | 图标和二维码颜色 | 新版没这回事（二维码固定黑白，图标在 `assets/`） |
+
+## 大小
+
+打包后 955,866 字节，上限 1,048,576。超过 600 KB，进随包名单时要在 `check-rust-crates.mjs` 的 `BIG_PLUGINS` 登记。
+
+大头是读写 JSON。为了省，读一律走 `serde_json::from_str`（`wire::read_json`），不混用 `from_slice` 和 `from_value`；映射用 `src/map.rs`，不用 `BTreeMap`、`BTreeSet`。

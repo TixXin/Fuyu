@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::{RawValue, to_raw_value};
 use serde_json::{Map, Value};
 
-use crate::wire::cut;
+use crate::wire::{cut, read_json};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Refused {
@@ -44,7 +44,7 @@ pub struct Request {
 
 impl Request {
     pub fn read(bytes: &[u8]) -> Option<Request> {
-        let request: Request = serde_json::from_slice(bytes).ok()?;
+        let request: Request = read_json(bytes)?;
         let safe = request.id.unsigned_abs() < 1 << 53;
         (request.t == "req" && safe && is_method(&request.m)).then_some(request)
     }

@@ -41,7 +41,11 @@ pub fn encode_json(value: &impl Serialize) -> String {
 }
 
 pub fn decode_json<T: DeserializeOwned>(text: &str) -> Option<T> {
-    serde_json::from_slice(&unb64(text)?).ok()
+    read_json(&unb64(text)?)
+}
+
+pub fn read_json<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
+    serde_json::from_str(std::str::from_utf8(bytes).ok()?).ok()
 }
 
 pub fn sha256(text: &str) -> [u8; 32] {

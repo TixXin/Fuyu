@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::services::Crypto;
 use crate::wanted::crypto::{Agree, Bound, Open, Seal, Use, With};
-use crate::wire::{Envelope, FRAME_ALG, HELLO_ALG, Header, TO_DESKTOP, TO_MOBILE, b64, cut, encode_json, is_id, is_public, unb64};
+use crate::wire::{Envelope, FRAME_ALG, HELLO_ALG, Header, TO_DESKTOP, TO_MOBILE, b64, cut, encode_json, is_id, is_public, read_json, unb64};
 
 pub const MAX_CLOCK_SKEW_MS: u64 = 10 * 60 * 1000;
 pub const MAX_NAME: usize = 64;
@@ -130,7 +130,7 @@ async fn read_body(crypto: &dyn Crypto, key: u64, envelope: &Envelope, now_ms: u
     let bound = hello_bound("hello", envelope.aad.as_deref().unwrap_or_default());
     let open = Open { key, seq: 0, iv: Bytes(iv), data: Bytes(data), bound };
     let plain = crypto.open(Caller::default(), open).await.map_err(|_| HelloError::BadHello)?;
-    let body: Body = serde_json::from_slice(&plain.0).map_err(|_| HelloError::BadHello)?;
+    let body: Body = read_json(&plain.0).ok_or(HelloError::BadHello)?;
     if unb64(&body.n).is_none_or(|nonce| nonce.len() != 16) || !unb64(&body.public).is_some_and(|public| is_public(&public)) {
         return Err(HelloError::BadHello);
     }

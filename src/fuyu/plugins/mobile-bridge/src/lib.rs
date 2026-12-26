@@ -7,6 +7,7 @@ pub mod config;
 pub mod feeds;
 pub mod gate;
 pub mod hello;
+pub mod map;
 pub mod old;
 pub mod pair_code;
 pub mod pairing;
@@ -271,11 +272,11 @@ impl Plugin for MobileBridge {
     }
 
     fn in_memory(&self) -> Option<serde_json::Value> {
-        serde_json::to_value(&self.live).ok()
+        serde_json::to_string(&self.live).ok().map(serde_json::Value::String)
     }
 
     fn bring_back(&mut self, kept: serde_json::Value) {
-        self.live = serde_json::from_value(kept).unwrap_or_default();
+        self.live = kept.as_str().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default();
     }
 
     fn act(&mut self, act: Act, cx: &mut Cx<Act>) {

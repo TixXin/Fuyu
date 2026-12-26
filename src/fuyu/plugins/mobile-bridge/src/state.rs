@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::VecDeque;
 
 use fuyu_contracts_agents::keep_awake::Phone;
 use fuyu_plugin::Watch;
@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::hello::{Hello, Keys};
+use crate::map::Map;
 use crate::pairing::{Limits, Tokens};
 use crate::phone::{KeptAwake, PhoneSession};
 use crate::rooms::RoomKey;
@@ -62,7 +63,7 @@ pub struct SentOnce {
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Live {
-    pub links: BTreeMap<u64, Link>,
+    pub links: Map<u64, Link>,
     pub talks: Vec<Talk>,
     pub nonces: VecDeque<(String, u64)>,
     pub limits: Limits,
@@ -71,7 +72,7 @@ pub struct Live {
     pub numbers: VecDeque<Numbered>,
     pub last_number: u64,
     pub watching: Vec<Watching>,
-    pub dials: BTreeMap<String, String>,
+    pub dials: Map<String, String>,
     pub identity: Option<Identity>,
     pub listen: Option<Listen>,
     pub pair_room: Option<PairRoom>,
@@ -202,8 +203,8 @@ pub struct Run {
     pub here: Here,
     pub announced: Option<Announce>,
     pub told_phone: Phone,
-    pub lanes: BTreeMap<u64, Lane>,
-    pub greeting: BTreeSet<(u64, String)>,
+    pub lanes: Map<u64, Lane>,
+    pub greeting: Vec<(u64, String)>,
     pub tokens: Tokens,
     pub asking: Option<Asking>,
     pub last_asking: u64,
@@ -212,12 +213,12 @@ pub struct Run {
     pub last_pairing: u64,
     pub making_room: bool,
     pub room_lost: bool,
-    pub draining: BTreeSet<String>,
+    pub draining: Vec<String>,
     pub relay: RelayState,
     pub relay_error: String,
     pub sessions: Option<Vec<PhoneSession>>,
     pub awake: Option<KeptAwake>,
-    pub reading: BTreeSet<(String, String)>,
-    pub read_again: BTreeSet<(String, String)>,
-    pub sending: BTreeMap<String, Vec<(u64, i64)>>,
+    pub reading: Vec<(String, String)>,
+    pub read_again: Vec<(String, String)>,
+    pub sending: Map<String, Vec<(u64, i64)>>,
 }
