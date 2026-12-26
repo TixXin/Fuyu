@@ -70,6 +70,14 @@ impl Element for Small {
         Some("small".into())
     }
 
+    fn a11y_role(&self) -> Option<Role> {
+        Some(Role::Group)
+    }
+
+    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
+        node.set_hidden();
+    }
+
     fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
         None
     }

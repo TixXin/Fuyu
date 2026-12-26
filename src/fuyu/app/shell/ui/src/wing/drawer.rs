@@ -6,6 +6,7 @@ use app_kit::{
     button::{Button, ButtonStyle},
     empty::{Empty, EmptyKind},
     icon::Icon,
+    input::{EditorFocus, editor_focus},
     stage,
 };
 use app_shell_core::{
@@ -80,9 +81,17 @@ impl Drawer {
         drop(self.wing.update(cx, work));
     }
 
-    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(wing) = self.wing.upgrade() else {
             return;
+        };
+        let editor = editor_focus(window, cx);
+        let focus = match editor {
+            EditorFocus::Empty => Focus::EmptyText,
+            EditorFocus::Filled | EditorFocus::Composing => Focus::FilledText,
+            EditorFocus::Arrows => Focus::ArrowOwner,
+            EditorFocus::Control => Focus::Pressable,
+            EditorFocus::Floor => Focus::Nothing,
         };
         let pressed = with_digit(&event.keystroke, cx);
         let modifiers = pressed.modifiers;
@@ -92,6 +101,16 @@ impl Drawer {
             shift: modifiers.shift,
             win: modifiers.platform,
         };
+        let press = KeyPress {
+            key: &pressed.key,
+            held,
+            repeat: event.is_held,
+            composing: editor == EditorFocus::Composing,
+            handled: false,
+        };
+        if press.composing {
+            return;
+        }
         if pressed.key == "escape" && !modifiers.modified() || closes_a_window(&pressed) {
             cx.stop_propagation();
             wing.update(cx, |wing, cx| wing.escape(event.is_held, cx));
@@ -107,15 +126,8 @@ impl Drawer {
             wing.update(cx, |wing, cx| wing.go_to(digit, cx));
             return;
         }
-        let press = KeyPress {
-            key: &pressed.key,
-            held,
-            repeat: event.is_held,
-            composing: false,
-            handled: false,
-        };
         if pressed.key != "tab"
-            && let Some(KeyAction::Turn(step)) = action(&press, true, Focus::Nothing)
+            && let Some(KeyAction::Turn(step)) = action(&press, true, focus)
         {
             cx.stop_propagation();
             wing.update(cx, |wing, cx| wing.step(step, cx));

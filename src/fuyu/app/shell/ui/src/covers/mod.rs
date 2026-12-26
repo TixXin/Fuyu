@@ -39,6 +39,7 @@ pub struct Covers {
     session: Entity<PickSession>,
     covers: BTreeMap<u64, Made>,
     making: BTreeMap<u64, Task<()>>,
+    pending_windows: BTreeMap<u64, Vec<PickWindow>>,
     areas: Vec<Rect>,
     first: Option<u64>,
     typing: Option<u64>,
@@ -65,6 +66,7 @@ impl Covers {
                 session,
                 covers: BTreeMap::new(),
                 making: BTreeMap::new(),
+                pending_windows: BTreeMap::new(),
                 areas: screens.iter().map(|screen| screen.area).collect(),
                 first: pointed.or(screens.first()).map(|screen| screen.shot.id),
                 typing: None,
@@ -165,6 +167,13 @@ impl Covers {
     }
 
     pub fn set_windows(&mut self, screen: u64, found: Vec<PickWindow>, cx: &mut Context<Self>) {
+        if self.over {
+            return;
+        }
+        if self.making.contains_key(&screen) {
+            self.pending_windows.insert(screen, found);
+            return;
+        }
         self.in_cover(screen, cx, |sheet, _, cx| {
             sheet
                 .pick
@@ -205,6 +214,9 @@ impl Covers {
         }
         self.making.remove(&screen);
         self.covers.insert(screen, made);
+        if let Some(found) = self.pending_windows.remove(&screen) {
+            self.set_windows(screen, found, cx);
+        }
         if self.first == Some(screen) {
             self.take_keyboard(screen, cx);
         }
@@ -212,6 +224,7 @@ impl Covers {
 
     fn failed(&mut self, screen: u64, cx: &mut Context<Self>) {
         self.making.remove(&screen);
+        self.pending_windows.remove(&screen);
         self.settle(cx);
     }
 
@@ -287,6 +300,7 @@ impl Covers {
     }
 
     fn let_them_open(&mut self) {
+        self.pending_windows.clear();
         let making = std::mem::take(&mut self.making);
         making.into_values().for_each(Task::detach);
     }

@@ -1,4 +1,4 @@
-use app_kit::badge::with_digit;
+use app_kit::{badge::with_digit, input::{EditorFocus, editor_focus}};
 use app_shell_core::{
     open::session::OpenedBy,
     pages::{
@@ -20,6 +20,14 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let editor = editor_focus(window, cx);
+        let focus = match editor {
+            EditorFocus::Empty => Focus::EmptyText,
+            EditorFocus::Filled | EditorFocus::Composing => Focus::FilledText,
+            EditorFocus::Arrows => Focus::ArrowOwner,
+            EditorFocus::Control => Focus::Pressable,
+            EditorFocus::Floor => Focus::Nothing,
+        };
         let pressed = with_digit(&event.keystroke, cx);
         let modifiers = pressed.modifiers;
         let held = Held {
@@ -32,24 +40,23 @@ impl Island {
             key: &pressed.key,
             held,
             repeat: event.is_held,
-            composing: false,
+            composing: editor == EditorFocus::Composing,
             handled: false,
         };
+        if press.composing {
+            return;
+        }
         if !self.is_open() {
-            let focus = match window.focused(cx) {
-                Some(_) => Focus::Pressable,
-                None => Focus::Nothing,
-            };
             if self.shows_peek() {
+                let arrows = self.settings.arrow_keys && !modifiers.modified() && !matches!(focus, Focus::FilledText | Focus::ArrowOwner);
                 if escape_closes(&press, false)
-                    || (self.settings.arrow_keys && !modifiers.modified() && press.key == "up")
+                    || (arrows && press.key == "up")
                 {
                     cx.stop_propagation();
                     self.dismiss_peek(window, cx);
                     return;
                 }
-                if self.settings.arrow_keys
-                    && !modifiers.modified()
+                if arrows
                     && !press.repeat
                     && matches!(press.key, "left" | "right")
                 {
@@ -85,7 +92,7 @@ impl Island {
         }
         let (next, previous) = (&self.settings.next, &self.settings.previous);
         let cycled = pressed_cycle(press.key, held, press.repeat, next, previous);
-        let plain = action(&press, true, Focus::Nothing)
+        let plain = action(&press, true, focus)
             .filter(|_| self.settings.arrow_keys && press.key != "tab");
         if plain == Some(KeyAction::Collapse) {
             cx.stop_propagation();
@@ -101,7 +108,7 @@ impl Island {
         if let Some(step) = cycled.or(turned) {
             cx.stop_propagation();
             self.step(step == Step::Forward, window, cx);
-        } else if !modifiers.modified() && self.leaf(press.key, cx) {
+        } else if !matches!(focus, Focus::FilledText | Focus::ArrowOwner) && !modifiers.modified() && self.leaf(press.key, cx) {
             cx.stop_propagation();
         }
     }
@@ -146,5 +153,28 @@ impl Island {
         if let Some(step) = self.swipe.feed(-x, -y, now(cx)) {
             self.step(step == Step::Forward, window, cx);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{bench, page};
+
+    #[gpui::test]
+    fn a_bubbled_arrow_does_not_turn_away_from_a_filled_editor(cx: &mut gpui::TestAppContext) {
+        let mut bench = bench(cx);
+        bench.ask(|island, window, cx| {
+            island.set_pages(vec![page("box"), page("b")], cx);
+            island.unfold(OpenedBy::Click, window, cx);
+            island.go("box", window, cx);
+        });
+        bench.wait(1000);
+        bench.cx.simulate_input("a");
+        bench.ask(|island, window, cx| {
+            let event = KeyDownEvent { keystroke: gpui::Keystroke::parse("right").unwrap(), is_held: false, prefer_character_input: false };
+            island.key_down(&event, window, cx);
+        });
+        assert_eq!(bench.active().as_deref(), Some("box"));
     }
 }

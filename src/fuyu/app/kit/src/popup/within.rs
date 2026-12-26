@@ -13,20 +13,26 @@ pub(crate) fn within(target: Bounds<Pixels>, area: Bounds<Pixels>, below: bool) 
     Within { target, area, below, children: Vec::new() }
 }
 
+pub(super) fn available(area: Bounds<Pixels>) -> Size<Pixels> {
+    let inside = |side: Pixels| side - px(super::EDGE * 2.0).min(side / 2.0);
+    Size { width: inside(area.size.width), height: inside(area.size.height) }
+}
+
 pub(super) fn place(target: Bounds<Pixels>, area: Bounds<Pixels>, below: bool, size: Size<Pixels>) -> Point<Pixels> {
-    let edge = px(super::EDGE);
+    let x = px(super::EDGE).min((area.size.width - size.width).max(px(0.0)));
+    let y = px(super::EDGE).min((area.size.height - size.height).max(px(0.0)));
     let mut at = point(target.left(), if below { target.bottom() + px(GAP) } else { target.top() - px(GAP) - size.height });
     if at.x + size.width > area.right() {
-        at.x = area.right() - edge - size.width;
+        at.x = area.right() - x - size.width;
     }
     if at.x < area.left() {
-        at.x = area.left() + edge;
+        at.x = area.left() + x;
     }
     if at.y + size.height > area.bottom() {
-        at.y = area.bottom() - edge - size.height;
+        at.y = area.bottom() - y - size.height;
     }
     if at.y < area.top() {
-        at.y = area.top() + edge;
+        at.y = area.top() + y;
     }
     at
 }

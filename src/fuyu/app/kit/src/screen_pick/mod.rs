@@ -20,7 +20,7 @@ use crate::{
     context_menu::{MenuButton, MenuGroup, MenuItem, MenuSpec},
     control::{Choose, Lettered},
     icon::IconSource,
-    image_annotate::{Act, Cut, Dot, Down, Editor, Extra, Letters, Mark, Picture, Span, Style, Tool, Typing, button_key, compose, step, system_letters, toolbar},
+    image_annotate::{Act, Cut, Dot, Down, Editor, Extra, Layers, Letters, Mark, Picture, Span, Style, Tool, Typing, button_key, step, system_letters, toolbar},
     input::{Input, InputSent, InputSpec, SendWhen},
     popup::watch_bounds,
     textarea::{Textarea, TextareaSent, TextareaSpec},
@@ -29,7 +29,6 @@ use crate::{
 };
 
 use geometry::{Grip, Hit};
-use surface::Layers;
 
 pub use geometry::PickWindow;
 pub use long::{LongAct, LongBar, LongPhase, LongShown};
@@ -111,7 +110,6 @@ pub struct ScreenPick {
     windows: Vec<PickWindow>,
     spec: PickSpec,
     editor: Editor,
-    letters: Rc<dyn Letters>,
     session: Entity<PickSession>,
     focus: FocusHandle,
     under_pointer: bool,
@@ -149,7 +147,7 @@ impl ScreenPick {
             let first = focus.clone();
             window.defer(cx, move |window, cx| window.focus(&first, cx));
         }
-        let released = cx.on_release(|this, cx| this.layers.held().into_iter().for_each(|image| cx.drop_image(image, None)));
+        let released = cx.on_release(|this, cx| this.layers.release(cx));
         let watched = cx.observe(&session, |this, session, cx| {
             if session.read(cx).holder().is_some_and(|holder| holder != this.screen) && this.selection.is_some() {
                 this.clear(cx);
@@ -174,14 +172,15 @@ impl ScreenPick {
         if spec.quick && selection.is_some() {
             cx.defer_in(window, |this, window, cx| this.finish(None, window, cx));
         }
+        let picture = Arc::new(screen.picture);
+        let layers = Layers::new(&picture, letters, cx);
         Self {
             screen: screen.id,
             editor: Editor::new(&spec.tools, spec.style, Vec::new(), scale),
-            picture: Arc::new(screen.picture),
+            picture,
             windows: screen.windows,
             hints: spec.hints,
             spec,
-            letters,
             session,
             focus,
             under_pointer: screen.under_pointer,
@@ -197,7 +196,7 @@ impl ScreenPick {
             patched: None,
             writing: None,
             sizing: None,
-            layers: Layers::default(),
+            layers,
             bounds: Bounds::new(Point::default(), window.viewport_size()),
             bar: Extent::default(),
             _watch: [released, watched, left],
@@ -228,7 +227,7 @@ impl ScreenPick {
         if self.chosen().is_none() || self.chosen() != self.delivered {
             return;
         }
-        let marks = patches.iter().map(|patch| Mark::patch(patch.area, &patch.text, patch.size, &self.picture, self.letters.as_ref())).collect();
+        let marks = patches.iter().map(|patch| Mark::patch(patch.area, &patch.text, patch.size, &self.picture, self.layers.letters.as_ref())).collect();
         self.editor.patch(marks);
         self.patched = self.delivered;
         self.changed(cx);
@@ -465,20 +464,27 @@ impl ScreenPick {
     fn finish(&mut self, button: Option<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
         self.commit_text(window, cx);
         let Some(area) = self.chosen() else { return };
-        if self.session.read(cx).over() {
+        let session = self.session.read(cx);
+        if session.over() || session.delivering() {
             return;
         }
         self.editor.cancel();
         self.drag = None;
         self.unpatch_a_moved_box();
-        if button.is_some() {
-            self.delivered = Some(area);
-        }
-        let Some(picture) = compose(&self.picture, self.editor.marks(), area, area, self.letters.as_ref()) else { return };
-        let made = Box::new(Picked { screen: self.screen, area, window: geometry::window_of(&self.windows, area, self.picture.whole()), marks: self.editor.marks().to_vec(), picture });
-        self.session.update(cx, |session, cx| match button {
-            Some(id) => session.tell(PickEvent::Button(id, made), cx),
-            None => session.finish(PickEvent::Done(made), cx),
+        let screen = self.screen;
+        let selected = geometry::window_of(&self.windows, area, self.picture.whole());
+        let made = self.layers.export(self.editor.marks().to_vec(), area, cx);
+        let view = cx.weak_entity();
+        self.session.update(cx, |session, cx| {
+            session.deliver(made, move |picture, marks, cx| {
+                let picked = Box::new(Picked { screen, area, window: selected, marks, picture });
+                if let Some(id) = button {
+                    drop(view.update(cx, |this, _| this.delivered = Some(area)));
+                    PickEvent::Button(id, picked)
+                } else {
+                    PickEvent::Done(picked)
+                }
+            }, cx);
         });
     }
 
@@ -669,10 +675,10 @@ impl Render for ScreenPick {
         if self.unpatch_a_moved_box() {
             cx.defer_in(window, |this, _, cx| this.changed(cx));
         }
-        self.refresh(window, cx);
+        let chosen = self.chosen();
+        self.layers.refresh(&self.editor, chosen, window, cx, |this| &mut this.layers);
         let theme = Theme::of(cx);
         let lang = theme.lang;
-        let chosen = self.chosen();
         let resting = !matches!(self.drag, Some(Drag::Draw(_) | Drag::Move(..) | Drag::Resize(..))) && !(matches!(self.drag, Some(Drag::Mark)) && self.editor.live().is_some());
         let editing = chosen.is_some() && !self.spec.quick;
         let asking = self.session.read(cx).asking_on() == Some(self.screen);

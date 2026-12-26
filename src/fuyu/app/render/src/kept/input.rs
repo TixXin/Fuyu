@@ -140,7 +140,7 @@ impl Page {
         }
         let given = spec(made, &at);
         let first: SharedString = given.value.clone();
-        let entity = cx.new(|cx| Input::new(given, window, cx));
+        let entity = cx.new(|cx| Input::new(given, window, cx).with_autofocus(self.autofocus.clone()));
         let key = made.key.clone();
         let heard = cx.subscribe(&entity, move |page, _, sent: &InputSent, _| page.hear_input(&key, sent));
         let key = made.key.clone();

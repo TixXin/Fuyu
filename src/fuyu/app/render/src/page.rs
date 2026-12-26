@@ -1,6 +1,6 @@
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
-use app_kit::{Live, grid::Grid, image::Trouble, input::Input, list::List, table::Table, textarea::Pasted, timeline::Timeline, toast::Toasts};
+use app_kit::{Live, grid::Grid, image::Trouble, input::{Autofocus, Input}, list::List, table::Table, textarea::Pasted, timeline::Timeline, toast::Toasts};
 use fuyu_api::Edit;
 use fuyu_view::{Node, Row};
 use gpui::{App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Task, Window, div};
@@ -14,13 +14,13 @@ pub struct Page {
     pub(crate) tree: Option<Rc<Node>>,
     pub(crate) kept: Kept,
     pub(crate) tallest: f32,
-    box_waits: bool,
+    pub(crate) autofocus: Autofocus,
 }
 
 impl Page {
     pub fn new(send: impl Fn(Event) + 'static) -> Self {
         let shared = Shared { send: Box::new(send), svgs: RefCell::new(None), pictures: RefCell::new(None), keeps: RefCell::new(None), drawn: RefCell::new(Drawn::default()), typing: RefCell::default(), typed: RefCell::default(), unread: Default::default() };
-        Self { shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST, box_waits: false }
+        Self { shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST, autofocus: Autofocus::default() }
     }
 
     pub fn svgs(self, find: impl Fn(&str) -> Option<Arc<[u8]>> + 'static) -> Self {
@@ -130,20 +130,8 @@ impl Page {
     }
 
     pub fn focus_box_once_drawn(&mut self, cx: &mut Context<Self>) {
-        self.box_waits = true;
+        self.autofocus.request();
         cx.notify();
-    }
-
-    fn focus_box(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if let Some(kept) = self.kept.inputs.values().find(|kept| kept.entity.read(cx).wants_focus()) {
-            kept.entity.update(cx, |input, cx| input.focus(window, cx));
-            return true;
-        }
-        if let Some(kept) = self.kept.areas.values().find(|kept| kept.entity.read(cx).wants_focus()) {
-            kept.entity.update(cx, |area, cx| area.focus(window, cx));
-            return true;
-        }
-        false
     }
 
     pub fn input(&self, key: &str) -> Option<Entity<Input>> {
@@ -169,9 +157,6 @@ impl Page {
 
 impl Render for Page {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.tree.is_some() && std::mem::take(&mut self.box_waits) {
-            cx.defer_in(window, |page, window, cx| _ = page.focus_box(window, cx));
-        }
         let at = At::top(&self.shared);
         let tree = self.tree.clone().map(|tree| draw::node(&tree, "root".into(), &at, window, cx));
         div().id(("page", cx.entity_id())).w_full().min_w_0().flex().flex_col().children(tree)

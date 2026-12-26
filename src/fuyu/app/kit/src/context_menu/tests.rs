@@ -282,3 +282,21 @@ fn the_menu_of_a_cell_gives_the_focus_back_to_its_grid(cx: &mut TestAppContext) 
         (grid.focus_handle(cx), grid.into_any_element())
     });
 }
+
+#[gpui::test]
+fn the_menu_leaves_navigation_and_confirmation_to_the_ime(cx: &mut TestAppContext) {
+    use gpui::EntityInputHandler;
+    let cx = show(cx, |_, _| div());
+    cx.update(|window, cx| {
+        let menu = cx.new(Menu::new);
+        menu.update(cx, |menu, cx| menu.open(spec(true), Bounds::default(), window, cx));
+        let search = menu.read(cx).open.as_ref().unwrap().search.clone().unwrap();
+        search.update(cx, |search, cx| search.replace_and_mark_text_in_range(None, "ni", None, window, cx));
+        assert_eq!(crate::input::editor_focus(window, cx), crate::input::EditorFocus::Composing);
+        for key in ["up", "down", "enter", "escape", "ctrl-shift-c"] {
+            let stroke = Keystroke::parse(key).unwrap();
+            assert!(!menu.update(cx, |menu, cx| menu.key(&stroke, window, cx)));
+        }
+        assert!(menu.read(cx).is_open());
+    });
+}

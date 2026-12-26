@@ -363,3 +363,45 @@ fn a_text_longer_than_allowed_can_be_made_shorter(cx: &mut TestAppContext) {
     cx.simulate_input("6");
     assert_eq!(cx.update(|_, cx| area.read(cx).text(cx)), "1234");
 }
+
+#[gpui::test]
+fn blur_before_the_ime_finishes_does_not_send_a_draft(cx: &mut TestAppContext) {
+    let (editor, log, cx) = area(cx, TextareaSpec { send: SendWhen::Every, ..TextareaSpec::default() });
+    let state = cx.update(|_, cx| editor.read(cx).state.clone());
+    cx.update(|window, cx| state.update(cx, |state, cx| state.replace_and_mark_text_in_range(None, "ni", None, window, cx)));
+    cx.update(|window, cx| editor.update(cx, |editor, cx| editor.hear(&InputEvent::Blur, window, cx)));
+    assert!(log.take().is_empty());
+    cx.update(|window, cx| state.update(cx, |state, cx| state.replace_text_in_range(None, "你", window, cx)));
+    cx.run_until_parked();
+    assert_eq!(log.take(), [TextareaSent::Text("你".into())]);
+}
+
+#[gpui::test]
+fn an_old_pause_cannot_send_after_the_rules_change(cx: &mut TestAppContext) {
+    for disabled in [false, true] {
+        let (editor, log, cx) = area(cx, TextareaSpec::default());
+        cx.simulate_input("a");
+        let send = if disabled { SendWhen::Pause } else { SendWhen::Enter };
+        cx.update(|window, cx| editor.update(cx, |editor, cx| editor.respec(TextareaSpec { send, disabled, ..TextareaSpec::default() }, window, cx)));
+        cx.wait(500);
+        assert!(log.take().is_empty());
+        if !disabled {
+            cx.keys("enter");
+            assert_eq!(log.take(), [entered("a", &[])]);
+        }
+    }
+}
+
+#[gpui::test]
+fn removing_the_last_pending_picture_resumes_send_once(cx: &mut TestAppContext) {
+    keeper(cx);
+    let (_, log, cx) = area(cx, chat());
+    cx.simulate_input("文字");
+    copy(Some(8), cx);
+    cx.keys("secondary-v enter");
+    assert!(log.take().is_empty());
+    cx.press(Role::Button, "删除 图片 1");
+    assert_eq!(log.take(), [entered("文字", &[])]);
+    cx.wait(200);
+    assert!(log.take().is_empty());
+}

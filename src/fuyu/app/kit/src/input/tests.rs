@@ -336,3 +336,32 @@ fn a_text_longer_than_allowed_can_be_made_shorter(cx: &mut TestAppContext) {
     cx.simulate_input("6");
     assert_eq!(cx.update(|_, cx| input.read(cx).text(cx)), "1234");
 }
+
+#[gpui::test]
+fn blur_before_the_ime_finishes_does_not_send_a_draft(cx: &mut TestAppContext) {
+    use gpui::EntityInputHandler;
+    let (editor, log, cx) = field(cx, InputSpec { send: SendWhen::Every, ..InputSpec::default() });
+    let state = cx.update(|_, cx| editor.read(cx).state.clone());
+    cx.update(|window, cx| state.update(cx, |state, cx| state.replace_and_mark_text_in_range(None, "ni", None, window, cx)));
+    cx.update(|window, cx| editor.update(cx, |editor, cx| editor.hear(&InputEvent::Blur, window, cx)));
+    assert!(log.take().is_empty());
+    cx.update(|window, cx| state.update(cx, |state, cx| state.replace_text_in_range(None, "你", window, cx)));
+    cx.run_until_parked();
+    assert_eq!(log.take(), [InputSent::Text("你".into())]);
+}
+
+#[gpui::test]
+fn an_old_pause_cannot_send_after_the_rules_change(cx: &mut TestAppContext) {
+    for disabled in [false, true] {
+        let (editor, log, cx) = field(cx, InputSpec::default());
+        cx.simulate_input("a");
+        let send = if disabled { SendWhen::Pause } else { SendWhen::Enter };
+        cx.update(|window, cx| editor.update(cx, |editor, cx| editor.respec(InputSpec { send, disabled, ..InputSpec::default() }, window, cx)));
+        cx.wait(500);
+        assert!(log.take().is_empty());
+        if !disabled {
+            cx.keys("enter");
+            assert_eq!(log.take(), [InputSent::Entered("a".into())]);
+        }
+    }
+}

@@ -187,3 +187,26 @@ fn a_cover_that_opens_while_the_pick_ends_does_not_stay_on_the_screen(cx: &mut T
         assert!(cx.windows().is_empty(), "forgotten: {forgotten}");
     }
 }
+
+#[gpui::test]
+fn the_latest_controls_arriving_before_the_cover_are_used(cx: &mut TestAppContext) {
+    use app_kit::{image_annotate::Cut, screen_pick::PickWindow};
+    let mut bench = opening(WHOLE, cx);
+    let picked = Rc::new(RefCell::new(None));
+    let told = Rc::clone(&picked);
+    let _heard = bench.cx.update(|cx| cx.subscribe(&bench.covers, move |_, event: &CoversEvent, _| {
+        if let CoversEvent::Picked(PickEvent::Done(done)) = event {
+            *told.borrow_mut() = Some(done.area);
+        }
+    }));
+    let latest = Cut { x: 0, y: 0, width: 120, height: 80 };
+    bench.ask(|covers, cx| {
+        let bounds = Cut { width: 192, height: 108, ..Cut::default() };
+        for (id, part) in [(7, bounds), (7, latest), (8, bounds)] {
+            covers.set_windows(id, vec![PickWindow { id, bounds, parts: vec![part] }], cx);
+        }
+    });
+    bench.there(|cx| cx.simulate_click(point(px(200.0), px(200.0)), Modifiers::default()));
+    bench.key("enter");
+    assert_eq!(*picked.borrow(), Some(latest));
+}

@@ -3,7 +3,7 @@ use std::{
     sync::Mutex,
 };
 
-use app_kit::install;
+use app_kit::{Spec, install};
 use app_shell_core::taskbar::Part;
 use gpui::{Entity, Hsla, IntoElement, TestAppContext, VisualTestContext, div};
 
@@ -197,4 +197,29 @@ fn letting_it_go_closes_the_window_and_stops_looking(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(cx.windows().is_empty());
     assert_eq!(Arc::strong_count(&bars), 1);
+}
+
+#[gpui::test]
+fn the_default_strip_keeps_contrast_and_custom_colours_when_the_bar_changes(cx: &mut TestAppContext) {
+    struct DefaultHost;
+    impl StripHost for DefaultHost {
+        fn content(&self, _: &mut Window, _: &mut App) -> AnyElement {
+            div().into_any_element()
+        }
+    }
+    cx.update(|cx| {
+        let spec = Spec {
+            contrast: true,
+            accent: Some(app_kit::image_annotate::INKS[3]),
+            pulse: Some(app_kit::image_annotate::INKS[5]),
+            ..Spec::default()
+        };
+        install(Theme::new(&spec), cx);
+        for look in [Look::Dark, Look::Light] {
+            let want = Theme::new(&Spec { look, ..spec.clone() });
+            let strip = DefaultHost.theme(look == Look::Light, cx);
+            assert!(strip.contrast);
+            assert_eq!(strip.colors, want.colors);
+        }
+    });
 }

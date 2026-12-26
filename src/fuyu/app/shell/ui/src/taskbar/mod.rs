@@ -4,7 +4,7 @@ mod window;
 
 use std::{rc::Rc, sync::Arc, time::Duration};
 
-use app_kit::{Look, Spec, Theme};
+use app_kit::{Look, Theme};
 use app_shell_core::{
     place::Rect,
     taskbar::{Bar, LEAVES_AFTER_MS, LOOK_AGAIN_MS, Seat, State, Want, seat},
@@ -28,16 +28,7 @@ pub trait StripHost {
     fn told(&self, _state: State, _cx: &mut App) {}
 
     fn theme(&self, light: bool, cx: &App) -> Rc<Theme> {
-        let now = Theme::of(cx);
-        Rc::new(Theme::new(&Spec {
-            look: if light { Look::Light } else { Look::Dark },
-            skin: now.skin,
-            lang: now.lang,
-            font: Some(now.font.clone()),
-            font_scale: now.font_scale,
-            zone: now.zone.clone(),
-            ..Spec::default()
-        }))
+        Rc::new(Theme::of(cx).with_look(if light { Look::Light } else { Look::Dark }))
     }
 }
 

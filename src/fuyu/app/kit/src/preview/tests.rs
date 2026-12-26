@@ -42,9 +42,42 @@ fn nothing_inside_can_be_pressed_or_reached(cx: &mut TestAppContext) {
             }))
             .child(Button::new("out", "外面").on_press(move |_, _| outside.add("out")))
     });
-    cx.press(Role::Button, "里面");
-    cx.press(Role::Switch, "开关");
+    assert!(cx.node(Role::Button, "里面").is_none());
+    assert!(cx.node(Role::Switch, "开关").is_none());
+    cx.press(Role::Image, "预览");
     assert!(log.take().is_empty());
     cx.keys("tab enter");
     assert_eq!(log.take(), ["out"]);
+}
+
+#[gpui::test]
+fn the_image_hides_even_a_custom_accessibility_subtree(cx: &mut TestAppContext) {
+    let cx = show(cx, |_, _| Preview::new("p", "预览", (300.0, 100.0), |_, _| block()));
+    cx.redraw();
+    cx.update(|window, _| {
+        let nodes = &window.last_a11y_tree_update().unwrap().nodes;
+        let (_, image) = nodes.iter().find(|(_, node)| node.label() == Some("预览")).unwrap();
+        assert!(!image.is_hidden());
+        let (half, _) = nodes.iter().find(|(_, node)| node.label() == Some("一半")).unwrap();
+        assert!(nodes.iter().any(|(id, node)| image.children().contains(id) && node.is_hidden() && node.children().contains(half)));
+    });
+}
+
+#[gpui::test]
+fn a_preview_cannot_claim_a_real_shortcut_or_focus(cx: &mut TestAppContext) {
+    use crate::input::{Input, InputSpec};
+    let log = Log::default();
+    let given = log.clone();
+    let cx = show(cx, move |_, _| {
+        let (inside, outside) = (given.clone(), given.clone());
+        div()
+            .child(Preview::new("p", "预览", (300.0, 80.0), move |window, cx| {
+                let press = inside.clone();
+                let input = window.use_keyed_state("dummy", cx, |window, cx| Input::new(InputSpec { autofocus: true, ..InputSpec::default() }, window, cx));
+                div().child(input).child(Button::new("in", "里面").shortcut("F5").on_press(move |_, _| press.add("in"))).into_any_element()
+            }))
+            .child(Button::new("out", "外面").shortcut("F5").repeats().on_press(move |_, _| outside.add("out")))
+    });
+    cx.keys("f5 tab enter");
+    assert_eq!(log.take(), ["out", "out"]);
 }

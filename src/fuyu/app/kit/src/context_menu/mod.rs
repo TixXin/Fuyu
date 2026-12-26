@@ -57,7 +57,7 @@ impl Menu {
                 this.close(window, cx);
             }
         })];
-        let search = spec.search.then(|| cx.new(|cx| InputState::new(window, cx)));
+        let search = spec.search.then(|| cx.new(|cx| crate::input::search_state(window, cx)));
         if let Some(search) = &search {
             heard.push(cx.subscribe(search, |this, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
@@ -198,6 +198,9 @@ impl Menu {
         let Some(open) = &self.open else {
             return false;
         };
+        if open.search.as_ref().is_some_and(|search| search.read(cx).is_composing()) {
+            return false;
+        }
         let searching = open.search.is_some();
         let at = open.at;
         if let Some(id) = open.spec.meant(stroke).filter(|_| !searching || stroke.modifiers.control || stroke.modifiers.platform || stroke.modifiers.alt) {
@@ -394,7 +397,7 @@ impl Render for Menu {
                 last = Some(title);
                 rows.push(div().flex().flex_col().when(line, |made| made.child(div().h(unit(1.0)).my(unit(4.0)).bg(colors.line))).children(words).child(Self::row(place, count, item, at == Some(place), columns, &theme, cx)));
             }
-            div().id("items").role(Role::Menu).aria_label(name).aria_size_of_set(count).p(unit(4.0)).max_h(tallest).overflow_y_scroll().track_scroll(&self.scroll).children(rows).into_any_element()
+            div().id("items").role(Role::Menu).aria_label(name).aria_size_of_set(count).p(unit(4.0)).max_h(tallest.max(gpui::px(0.0))).overflow_y_scroll().track_scroll(&self.scroll).children(rows).into_any_element()
         };
         let act = |key: &'static str| {
             let this = cx.entity().downgrade();
@@ -414,7 +417,7 @@ impl Render for Menu {
             .id("menu")
             .key_context(TYPING)
             .track_focus(&self.handle)
-            .min_w(unit(180.0))
+            .min_w(unit(180.0).to_pixels(window.rem_size()).min(crate::popup::inner_width(window, cx)))
             .flex()
             .flex_col()
             .children(field)
@@ -501,6 +504,9 @@ impl ContextMenu {
 
 impl RenderOnce for ContextMenu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        if !crate::theme::lively(cx) {
+            return div().id(self.id).relative().min_w_0().child(self.child);
+        }
         let state = kept(&self.id, self.on_pick, window, cx);
         let menu = state.read(cx).menu.clone();
         let (by_mouse, by_key) = ((menu.clone(), Rc::clone(&self.menu)), (menu.clone(), self.menu, state.clone()));
@@ -518,7 +524,7 @@ impl RenderOnce for ContextMenu {
             })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 let (menu, made, state) = &by_key;
-                if menu.read(cx).is_open() {
+                if menu.read(cx).is_open() || crate::input::editor_focus(window, cx) == crate::input::EditorFocus::Composing {
                     return;
                 }
                 let spec = made(window, cx);
@@ -579,11 +585,14 @@ impl MenuButton {
 impl RenderOnce for MenuButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Theme::of(cx);
+        let name = if self.name.is_empty() { Word::Others.shared(theme.lang) } else { self.name };
+        let button = if self.label.is_empty() { Button::icon_only("more", self.icon, name) } else { Button::new("more", self.label).icon(self.icon) };
+        if !crate::theme::lively(cx) {
+            return div().id(self.id).relative().flex_none().child(button.size(self.size));
+        }
         let state = kept(&self.id, self.on_pick, window, cx);
         let menu = state.read(cx).menu.clone();
         let open = menu.read(cx).is_open();
-        let name = if self.name.is_empty() { Word::Others.shared(theme.lang) } else { self.name };
-        let button = if self.label.is_empty() { Button::icon_only("more", self.icon, name) } else { Button::new("more", self.label).icon(self.icon) };
         let (made, on, shown) = (self.menu, state.clone(), menu.clone());
         div().id(self.id).relative().flex_none().child(spot(&state)).child(menu).child(button.size(self.size).expanded(open).on_press(move |window, cx| {
             let spec = made(window, cx);
