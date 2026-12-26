@@ -43,6 +43,7 @@ mod start;
 mod tastes;
 mod toasts;
 mod tray;
+mod update;
 mod waiting;
 mod words;
 
@@ -77,17 +78,19 @@ fn main() -> ExitCode {
     match start::read(words, &std::env::current_dir().unwrap_or_default()) {
         Start::Plugins => app_sandbox::serve().map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS),
         Start::Uninstall { delete_data } => parting::run(begun, delete_data),
+        Start::FinishUpdate { plan } => if update::watch(&plan) { ExitCode::SUCCESS } else { ExitCode::FAILURE },
         Start::Main { why, safe, asks } => open(begun, why, safe, asks),
     }
 }
 
-fn sandbox(mood: Mood) -> std::io::Result<Arc<Sandbox>> {
+fn sandbox(mood: Mood, revives: bool) -> std::io::Result<Arc<Sandbox>> {
     let program = std::env::current_exe()?;
     let mut args = vec![REVIVED.to_owned()];
     args.extend(mood.level().map(|level| start::safely(level).to_owned()));
     let reopen = Reopen { program: program.to_string_lossy().into_owned(), args };
     let note = Arc::new(|line: String| log::info!("plugins: {line}"));
-    Ok(Arc::new(Sandbox::new(Options { program, args: vec![PLUGINS.into()], reopen: Some(reopen), note })))
+    let reopen = revives.then_some(reopen);
+    Ok(Arc::new(Sandbox::new(Options { program, args: vec![PLUGINS.into()], reopen, note })))
 }
 
 fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks) -> ExitCode {
@@ -220,7 +223,8 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks) -> ExitCode {
             }
         }
     }
-    match sandbox(mood) {
+    let on_trial = update::waits_to_be_confirmed(&places.data.join("update"));
+    match sandbox(mood, !on_trial) {
         Ok(sandbox) => app::run(Boot { begun, mood, backed_up, lang, asks, places, shut, sandbox, events, inbox }),
         Err(error) => log::error!("Fuyu does not know where it is: {error}"),
     }

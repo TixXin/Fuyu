@@ -7,15 +7,18 @@ use app_shell_ui::Notice;
 
 use crate::{
     app::Event,
-    backup::Said,
+    backup,
     revival::Mood,
     ring::FUYU,
+    update::Said,
     words::{Lang, Word},
 };
 
 const ID: &str = "mood";
 const USUAL: &str = "usual";
 const LOOK: &str = "look";
+const UPDATE: &str = "update";
+const INSTALL: &str = "install";
 const REOPENED_MS: f64 = 8_000.0;
 
 fn safely(safe: Safe) -> (Word, Option<Word>) {
@@ -49,7 +52,7 @@ pub fn greeting(mood: Mood, lang: Lang, at: f64) -> Option<Notice> {
     Some(Notice { banner, ..Notice::default() })
 }
 
-pub fn about_backup(said: Said, lang: Lang, at: f64) -> Notice {
+pub fn about_backup(said: backup::Said, lang: Lang, at: f64) -> Notice {
     let banner = Banner {
         plugin: FUYU.to_owned(),
         id: format!("backup {:?}", said.title),
@@ -62,10 +65,40 @@ pub fn about_backup(said: Said, lang: Lang, at: f64) -> Notice {
     Notice { banner, ..Notice::default() }
 }
 
+pub fn about_update(said: &Said, lang: Lang, at: f64) -> Option<Notice> {
+    let (title, body, version) = match said {
+        Said::Ready(version) => (Word::UpdateReady, Some(Word::UpdateReadyHow), version.as_str()),
+        Said::Portable(version) => (Word::UpdateFound, Some(Word::UpdateByHand), version.as_str()),
+        Said::NotUpdated(version) => (Word::NotUpdated, Some(Word::StillTheOld), version.as_str()),
+        Said::Latest => (Word::UpToDate, None, ""),
+        Said::NotChecked => (Word::NotChecked, Some(Word::SeeLog), ""),
+        Said::NotStarted => (Word::NotStarted, Some(Word::SeeLog), ""),
+        Said::Moved | Said::Leaving => return None,
+    };
+    let button = |action: &str, word: Word| Button { action: action.to_owned(), label: word.text(lang).to_owned(), ..Button::default() };
+    let buttons = match said {
+        Said::Ready(_) => vec![button(INSTALL, Word::UpdateNow)],
+        Said::Portable(_) => vec![button(INSTALL, Word::OpenDownload)],
+        _ => Vec::new(),
+    };
+    let banner = Banner {
+        plugin: FUYU.to_owned(),
+        id: UPDATE.to_owned(),
+        cause: Cause::UserEvent { at },
+        title: title.text(lang).replacen("{}", version, 1),
+        body: body.map(|body| body.text(lang).to_owned()).unwrap_or_default(),
+        buttons,
+        lasts_ms: Some(LONGEST_MS),
+        ..Banner::default()
+    };
+    Some(Notice { banner, ..Notice::default() })
+}
+
 pub fn pressed(id: &str, action: &str) -> Option<Event> {
     match (id, action) {
         (ID, USUAL) => Some(Event::Reopen(Reopen::Usual)),
         (ID, LOOK) => Some(Event::Trouble),
+        (UPDATE, INSTALL) => Some(Event::UpdatePicked),
         _ => None,
     }
 }
@@ -104,7 +137,7 @@ mod tests {
     fn what_is_said_about_a_backup_fits_on_the_card() {
         for lang in [Lang::Zh, Lang::En] {
             for title in [Word::Restored, Word::NotRestored, Word::NotBackedUp, Word::Moved, Word::NotMoved] {
-                let banner = about_backup(Said { title, body: Some(Word::FolderWillNotDo) }, lang, 0.0).banner;
+                let banner = about_backup(backup::Said { title, body: Some(Word::FolderWillNotDo) }, lang, 0.0).banner;
                 assert!(banner.title.chars().count() <= TITLE_MAX && banner.body.chars().count() <= BODY_MAX);
                 assert!(pressed(&banner.id, USUAL).is_none());
             }

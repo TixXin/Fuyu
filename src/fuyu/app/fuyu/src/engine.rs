@@ -428,6 +428,10 @@ impl Engine {
         }
     }
 
+    pub fn network(&self) -> Option<Net> {
+        self.net.clone()
+    }
+
     pub fn speak(&self, lang: Lang) {
         self.kernel.set_locale(lang.locale());
         *self.speaks.lock().unwrap_or_else(PoisonError::into_inner) = lang;

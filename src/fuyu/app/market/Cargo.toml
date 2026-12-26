@@ -18,6 +18,7 @@ fuyu-system-net.workspace = true
 icu_normalizer.workspace = true
 jiff = { workspace = true, features = ["serde"] }
 log.workspace = true
+minisign-verify.workspace = true
 rusqlite.workspace = true
 semver.workspace = true
 serde.workspace = true

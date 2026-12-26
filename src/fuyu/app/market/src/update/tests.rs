@@ -1,0 +1,268 @@
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use semver::Version;
+
+use super::*;
+
+const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDIyREEwNDQwMzcwNjEzNTMKUldSVEV3WTNRQVRhSXFKYUtsVHNLRTFBaGVtZnBsa3hBLzdrTFh6bnBnVHk5ZDFtdm1ENERNUkgK";
+const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSVEV3WTNRQVRhSW5DdWptODRIWTB1NXlrcytVYmZTbUtzY2tGSzdaaUY1aklDNnhNcXFFZjgxd3NRbm1mTnVPSWtQLzIyV3kzaGRtVnpYSmk0bzh3QjdBcUEyclJEc3dBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjU1Nzg2CWZpbGU6cGtnXzEuMi4wLmV4ZQl2ZXJzaW9uOjEuMi4wCjdJckhhOVNnSWxhY2FydTlycm03V3ZFcGlHVUxjRld0Y2VqTzFtcEE1c2pnMG9aVGVDUXRIR1pob0FJc2Z3UFdZcnBHQ2lnZjRrY0s0dEVPMEtlWkN3PT0K";
+const PACKAGE: &[u8] = b"new program 1.2.0\n";
+const PLATFORMS: [&str; 2] = ["windows-x86_64-nsis", "windows-x86_64"];
+const URL: &str = "https://github.com/TixXin/fuyu/releases/download/v1.2.0/pkg_1.2.0.exe";
+
+fn version(text: &str) -> Version {
+    Version::parse(text).unwrap()
+}
+
+fn list(version: &str, url: &str) -> String {
+    serde_json::json!({ "version": version, "notes": "n", "platforms": { "windows-x86_64": { "signature": SIGNATURE, "url": url } } })
+        .to_string()
+}
+
+fn offer() -> Offer {
+    Offer { version: version("1.2.0"), notes: String::new(), url: URL.into(), signature: SIGNATURE.into() }
+}
+
+#[derive(Default)]
+struct Web {
+    lists: HashMap<&'static str, String>,
+    bytes: Vec<u8>,
+    drops: RefCell<Vec<usize>>,
+    dead: Vec<&'static str>,
+    asked: RefCell<Vec<(String, u64)>>,
+}
+
+impl Web {
+    fn holding(bytes: &[u8]) -> Self {
+        Self { bytes: bytes.to_vec(), ..Self::default() }
+    }
+}
+
+impl Fetch for Web {
+    fn text(&self, url: &str) -> Result<String, String> {
+        self.lists.get(url).cloned().ok_or_else(|| "no answer".into())
+    }
+
+    fn file(&self, url: &str, into: &Path, from: u64, _: u64) -> Result<(), String> {
+        self.asked.borrow_mut().push((url.into(), from));
+        if self.dead.iter().any(|dead| url.starts_with(dead)) {
+            return Err("cannot connect".into());
+        }
+        let mut held = std::fs::read(into).unwrap_or_default();
+        held.truncate(from as usize);
+        let rest = self.bytes.get(from as usize..).unwrap_or_default();
+        let cut = self.drops.borrow_mut().pop();
+        held.extend_from_slice(&rest[..cut.unwrap_or(rest.len()).min(rest.len())]);
+        std::fs::write(into, held).unwrap();
+        cut.map_or(Ok(()), |_| Err("the connection broke".into()))
+    }
+}
+
+#[test]
+fn only_a_complete_https_or_local_package_is_offered() {
+    let good = manifest::offer(&list("v1.2.0", URL), &PLATFORMS).unwrap();
+    assert_eq!((good.version.clone(), good.file_name()), (version("1.2.0"), Some("pkg_1.2.0.exe")));
+    assert!(manifest::offer(&list("1.2.0", "http://127.0.0.1:8000/pkg.exe"), &PLATFORMS).is_ok());
+    for url in ["http://example.com/pkg.exe", "http://127.0.0.1@example.com/pkg.exe", "https://example.com/", "file:///c/pkg.exe"] {
+        assert!(manifest::offer(&list("1.2.0", url), &PLATFORMS).is_err(), "{url}");
+    }
+    assert!(manifest::offer(&list("soon", URL), &PLATFORMS).is_err());
+    assert!(manifest::offer(&list("1.2.0", URL), &["darwin-aarch64"]).is_err());
+}
+
+#[test]
+fn the_newest_of_both_places_is_taken_and_nothing_older_or_equal() {
+    let mut web = Web::default();
+    web.lists.insert("site", list("1.2.0", URL));
+    web.lists.insert("hub", list("1.3.0", URL));
+    web.lists.insert("beta", list("1.4.0-beta.1", URL));
+    let both = Endpoints { stable: vec!["site".into(), "hub".into()], beta: vec!["beta".into()], mirrors: Vec::new() };
+    let offered = |channel, current: &str, endpoints: &Endpoints| {
+        check(&web, endpoints, channel, &version(current), &PLATFORMS).map(|offer| offer.map(|offer| offer.version.to_string()))
+    };
+    assert_eq!(offered(Channel::Stable, "1.0.0", &both), Ok(Some("1.3.0".into())));
+    assert_eq!(offered(Channel::Stable, "1.3.0", &both), Ok(None));
+    assert_eq!(offered(Channel::Stable, "2.0.0", &both), Ok(None));
+    assert_eq!(offered(Channel::Beta, "1.3.0", &both), Ok(Some("1.4.0-beta.1".into())));
+    let no_beta = Endpoints { beta: vec!["gone".into()], ..both.clone() };
+    assert_eq!(offered(Channel::Beta, "1.0.0", &no_beta), Ok(Some("1.3.0".into())));
+    let one = Endpoints { stable: vec!["gone".into(), "site".into()], ..both.clone() };
+    assert_eq!(offered(Channel::Stable, "1.0.0", &one), Ok(Some("1.2.0".into())));
+    let beta_on_stable = Endpoints { stable: vec!["beta".into()], ..both };
+    assert_eq!(offered(Channel::Stable, "1.0.0", &beta_on_stable), Ok(None));
+    assert!(check(&web, &Endpoints::default(), Channel::Stable, &version("1.0.0"), &PLATFORMS).is_err());
+}
+
+#[test]
+fn a_download_that_broke_goes_on_where_it_stopped() {
+    let folder = tempfile::tempdir().unwrap();
+    let web = Web { drops: RefCell::new(vec![7]), ..Web::holding(PACKAGE) };
+    assert!(download(&web, &offer(), &[], KEY, folder.path()).is_err());
+    let done = download(&web, &offer(), &[], KEY, folder.path()).unwrap();
+    assert_eq!(std::fs::read(&done).unwrap(), PACKAGE);
+    assert_eq!(web.asked.borrow().iter().map(|(_, from)| *from).collect::<Vec<_>>(), [0, 7]);
+    assert_eq!(download(&web, &offer(), &[], KEY, folder.path()), Ok(done));
+    assert_eq!(web.asked.borrow().len(), 2);
+}
+
+#[test]
+fn a_part_that_does_not_fit_is_taken_again_from_the_start() {
+    let folder = tempfile::tempdir().unwrap();
+    let broken = Web { drops: RefCell::new(vec![7]), ..Web::holding(b"something else entirely") };
+    assert!(download(&broken, &offer(), &[], KEY, folder.path()).is_err());
+    let web = Web::holding(PACKAGE);
+    let done = download(&web, &offer(), &[], KEY, folder.path()).unwrap();
+    assert_eq!(std::fs::read(done).unwrap(), PACKAGE);
+    assert_eq!(web.asked.borrow().iter().map(|(_, from)| *from).collect::<Vec<_>>(), [7, 0]);
+}
+
+#[test]
+fn a_changed_package_or_a_signature_for_another_version_is_refused_and_not_kept() {
+    let folder = tempfile::tempdir().unwrap();
+    let web = Web::holding(b"new program 1.2.0!");
+    assert!(download(&web, &offer(), &[], KEY, folder.path()).is_err());
+    let here = folder.path().join("1.2.0");
+    assert!(!here.join("pkg_1.2.0.exe").exists() && !here.join("part").exists());
+    let web = Web::holding(PACKAGE);
+    let other = Offer { version: version("1.3.0"), ..offer() };
+    assert!(download(&web, &other, &[], KEY, folder.path()).unwrap_err().contains("signed for 1.2.0"));
+    assert!(web.asked.borrow().is_empty());
+    let changed = folder.path().join("changed");
+    std::fs::write(&changed, b"new program 1.2.0?").unwrap();
+    assert!(verify(&changed, SIGNATURE, KEY, "1.2.0").is_err());
+    std::fs::write(&changed, PACKAGE).unwrap();
+    assert!(verify(&changed, SIGNATURE, KEY, "1.2.0").is_ok());
+    assert!(verify(&changed, SIGNATURE, KEY, "1.2.1").is_err());
+}
+
+#[test]
+fn a_mirror_is_tried_when_github_cannot_be_reached() {
+    let folder = tempfile::tempdir().unwrap();
+    let web = Web { dead: vec!["https://github.com/"], ..Web::holding(PACKAGE) };
+    assert!(download(&web, &offer(), &["https://mirror.test/".into()], KEY, folder.path()).is_ok());
+    assert_eq!(web.asked.borrow()[1].0, format!("https://mirror.test/{URL}"));
+}
+
+struct Machine {
+    install: PathBuf,
+    installs: bool,
+    seen: Seen,
+    quits: bool,
+    started: RefCell<Vec<PathBuf>>,
+}
+
+struct Started(Seen);
+
+impl Start for Started {
+    fn seen(&mut self, _: &Path, _: Duration) -> Seen {
+        self.0
+    }
+}
+
+impl Runs for Machine {
+    fn gone(&self, _: u32, _: Duration) -> bool {
+        self.quits
+    }
+
+    fn install(&self, _: &Path) -> io::Result<bool> {
+        std::fs::write(self.install.join("fuyu.exe"), "new").unwrap();
+        std::fs::write(self.install.join("bundled").join("a"), "new").unwrap();
+        Ok(self.installs)
+    }
+
+    fn start(&self, program: &Path) -> io::Result<Box<dyn Start>> {
+        self.started.borrow_mut().push(program.to_owned());
+        Ok(Box::new(Started(self.seen)))
+    }
+
+    fn pause(&self, _: Duration) {}
+}
+
+fn updating(installs: bool, seen: Seen) -> (tempfile::TempDir, Plan, Machine) {
+    let folder = tempfile::tempdir().unwrap();
+    let install = folder.path().join("Fuyu");
+    std::fs::create_dir_all(install.join("bundled")).unwrap();
+    std::fs::write(install.join("fuyu.exe"), "old").unwrap();
+    std::fs::write(install.join("bundled").join("a"), "old").unwrap();
+    let plan = Plan {
+        from: "1.1.0".into(),
+        to: "1.2.0".into(),
+        install: install.clone(),
+        program: "fuyu.exe".into(),
+        installer: folder.path().join("setup.exe"),
+        work: folder.path().join("update"),
+        waits_for: 1,
+    };
+    keep_previous(&plan).unwrap();
+    let machine = Machine { install, installs, seen, quits: true, started: RefCell::default() };
+    (folder, plan, machine)
+}
+
+fn held(plan: &Plan) -> [String; 2] {
+    let read = |path: PathBuf| std::fs::read_to_string(path).unwrap();
+    [read(plan.install.join("fuyu.exe")), read(plan.install.join("bundled").join("a"))]
+}
+
+#[test]
+fn an_install_that_fails_or_a_new_version_that_dies_goes_back_to_the_old_one() {
+    for (installs, seen, starts) in [(false, Seen::Healthy, 1), (true, Seen::Gone, 2)] {
+        let (_folder, plan, machine) = updating(installs, seen);
+        let outcome = finish(&plan, &machine);
+        let back = [Outcome::NotInstalled { restored: true }, Outcome::DidNotStart { restored: true }];
+        assert!(back.contains(&outcome), "{outcome:?}");
+        assert_eq!(held(&plan), ["old", "old"]);
+        assert_eq!(machine.started.borrow().len(), starts);
+        assert_eq!(failed_version(&plan.work).as_deref(), Some("1.2.0"));
+        assert!(!plan.work.join(PENDING).exists());
+        assert_eq!(news_of_failure(&plan.work).as_deref(), Some("1.2.0"));
+        assert_eq!(news_of_failure(&plan.work), None);
+    }
+}
+
+#[test]
+fn a_new_version_that_says_it_is_well_stays_and_one_that_is_slow_is_left_running() {
+    let (_folder, plan, machine) = updating(true, Seen::Healthy);
+    assert_eq!(finish(&plan, &machine), Outcome::Updated);
+    assert_eq!(held(&plan), ["new", "new"]);
+    assert!(failed_version(&plan.work).is_none() && !plan.work.join(PENDING).exists());
+    let (_folder, plan, machine) = updating(true, Seen::Still);
+    assert_eq!(finish(&plan, &machine), Outcome::NotConfirmed);
+    assert_eq!(held(&plan), ["new", "new"]);
+    assert!(plan.work.join(PENDING).exists());
+}
+
+#[test]
+fn nothing_is_installed_while_the_old_one_runs_or_without_a_copy_of_it() {
+    let (folder, plan, machine) = updating(true, Seen::Healthy);
+    assert_eq!(finish(&plan, &Machine { quits: false, ..machine }), Outcome::StillRunning);
+    assert_eq!(held(&plan), ["old", "old"]);
+    let inside = Plan { work: plan.install.join("update"), ..plan.clone() };
+    assert!(keep_previous(&inside).is_err());
+    let empty = Plan { work: folder.path().join("never"), ..plan };
+    assert!(restore(&empty).is_err());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_file_that_is_held_does_not_keep_the_others_from_going_back() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (_folder, plan, _machine) = updating(true, Seen::Healthy);
+    let (held_one, other) = (plan.install.join("bundled").join("a"), plan.install.join("fuyu.exe"));
+    std::fs::write(&other, "new").unwrap();
+    std::fs::write(&held_one, "new").unwrap();
+    let open = std::fs::OpenOptions::new().read(true).share_mode(1).open(&held_one).unwrap();
+    assert!(restore(&plan).is_err());
+    assert_eq!(held(&plan), ["old", "new"]);
+    drop(open);
+    assert!(restore(&plan).is_ok());
+    let unchanged = std::fs::OpenOptions::new().read(true).share_mode(1).open(&other).unwrap();
+    assert!(restore(&plan).is_ok(), "what is the same already is left as it is");
+    assert_eq!(held(&plan), ["old", "old"]);
+    drop(unchanged);
+}

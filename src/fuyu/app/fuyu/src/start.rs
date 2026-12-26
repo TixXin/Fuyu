@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use app_shell_settings::Level;
 use serde::{Deserialize, Serialize};
@@ -9,6 +9,7 @@ const LONGEST_LINK: usize = 8 * 1024;
 const MOST_FILES: usize = 200;
 
 pub const PLUGINS: &str = "--plugins";
+pub const FINISH_UPDATE: &str = "--finish-update";
 pub const UNINSTALL_CLEANUP: &str = "--uninstall-cleanup";
 pub const DELETE_DATA: &str = "--delete-data";
 pub const REVIVED: &str = "--revived";
@@ -65,6 +66,7 @@ impl Asks {
 pub enum Start {
     Plugins,
     Uninstall { delete_data: bool },
+    FinishUpdate { plan: PathBuf },
     Main { why: Why, safe: Option<Level>, asks: Asks },
 }
 
@@ -92,6 +94,10 @@ pub fn read(words: impl IntoIterator<Item = String>, from: &Path) -> Start {
             UNINSTALL_CLEANUP if at == 0 => {
                 let delete_data = words.any(|(_, next)| next == DELETE_DATA);
                 return Start::Uninstall { delete_data };
+            }
+            FINISH_UPDATE if at == 0 => {
+                let plan = words.next().map(|(_, value)| from.join(value)).unwrap_or_default();
+                return Start::FinishUpdate { plan };
             }
             DEV_PLUGIN | DEV_FAILED => {
                 let named = words.next().map(|(_, value)| from.join(value).to_string_lossy().into_owned());
@@ -139,7 +145,7 @@ mod tests {
     fn main(words: &[&str]) -> (Why, Option<Level>, Asks) {
         match read(words.iter().map(|word| (*word).to_owned()), Path::new("here")) {
             Start::Main { why, safe, asks } => (why, safe, asks),
-            Start::Plugins | Start::Uninstall { .. } => panic!("not the main program"),
+            Start::Plugins | Start::Uninstall { .. } | Start::FinishUpdate { .. } => panic!("not the main program"),
         }
     }
 

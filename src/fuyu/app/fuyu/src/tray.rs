@@ -8,6 +8,7 @@ use gpui::Window;
 
 use crate::{
     places::BESIDE_THE_INSTALLED,
+    update::State,
     words::{Lang, Word},
 };
 
@@ -19,6 +20,7 @@ mod mac;
 const PICTURE: &[u8] = include_bytes!("../icons/tray.png");
 
 pub const STOP_WAITING: &str = "stop-waiting";
+pub const UPDATE: &str = "update";
 
 pub fn wait(lang: Lang, told: Arc<dyn Fn(TrayTold) + Send + Sync>) -> std::io::Result<Tray> {
     let tray = Tray::show(picture(kept_mark())?, Word::WaitingHint.text(lang), told)?;
@@ -33,6 +35,17 @@ pub struct Menu {
     lang: Lang,
     shown: Vec<Row>,
     visible: bool,
+}
+
+pub fn update_row(state: &State, lang: Lang) -> Row {
+    let (word, version, enabled) = match state {
+        State::Idle => (Word::CheckForUpdate, String::new(), true),
+        State::Checking => (Word::Checking, String::new(), false),
+        State::Downloading(version) => (Word::Downloading, version.clone(), false),
+        State::Ready(offer, _) => (Word::UpdateTo, offer.version.to_string(), true),
+        State::Portable(version) => (Word::GetPortable, version.clone(), true),
+    };
+    Row::Command { id: UPDATE.to_owned(), label: word.text(lang).replacen("{}", &version, 1), on: None, enabled }
 }
 
 pub fn rows(commands: Vec<Listed>, island: IslandNow, lang: Lang) -> Vec<Row> {
@@ -70,7 +83,7 @@ fn picture(_: Option<Vec<u8>>) -> std::io::Result<Icon> {
 impl Menu {
     pub fn show(lang: Lang, kept: Option<Vec<u8>>, visible: bool, told: Arc<dyn Fn(TrayTold) + Send + Sync>) -> std::io::Result<Self> {
         let mut menu = Self { tray: Tray::show(picture(kept)?, hint(lang, BESIDE_THE_INSTALLED), told)?, lang, shown: Vec::new(), visible: true };
-        menu.set(Vec::new(), IslandNow::Shown)?;
+        menu.set(Vec::new(), IslandNow::Shown, None)?;
         menu.set_visible(visible)?;
         Ok(menu)
     }
@@ -80,8 +93,11 @@ impl Menu {
         self.tray.hint(hint(lang, BESIDE_THE_INSTALLED))
     }
 
-    pub fn set(&mut self, commands: Vec<Listed>, island: IslandNow) -> std::io::Result<()> {
-        let rows = rows(commands, island, self.lang);
+    pub fn set(&mut self, commands: Vec<Listed>, island: IslandNow, update: Option<&State>) -> std::io::Result<()> {
+        let mut rows = rows(commands, island, self.lang);
+        if let Some(update) = update {
+            rows.insert(rows.len().saturating_sub(1), update_row(update, self.lang));
+        }
         if rows != self.shown {
             self.tray.rows(&rows)?;
             self.shown = rows;

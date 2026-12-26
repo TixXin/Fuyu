@@ -33,6 +33,7 @@ impl Front {
     pub(super) fn tray_deed(&self, deed: Deed, cx: &mut AsyncApp) {
         match deed {
             Deed::Island(step) => self.step(step, cx),
+            Deed::Update if self.updates.is_some() => self.pick_update(),
             Deed::Settings | Deed::Update => cx.update(|cx| self.settings.show(Target::Overview, cx)),
             Deed::PluginSettings => cx.update(|cx| self.settings.show(Target::Page(PLUGIN_SETTINGS), cx)),
             Deed::Page { key } => {

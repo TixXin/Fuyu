@@ -35,7 +35,7 @@ use crate::{
     dress::{dress, see_through},
     engine::{Engine, Setup},
     goodbye::{Ending, Goodbye, Step, ending, say_and_see_it_end},
-    greeting::{about_backup, greeting},
+    greeting::{about_backup, about_update, greeting},
     handed::{self, Hander},
     helper::Help,
     offer::{self, Offers, Told},
@@ -53,6 +53,7 @@ use crate::{
     tastes::Tastes,
     toasts::{self, Slip, Slips},
     tray::Menu,
+    update::{self, Said as Updated, Updates},
     words::{Lang, Word},
 };
 
@@ -70,6 +71,8 @@ const SETTLED: Duration = Duration::from_millis(400);
 pub enum Event {
     Moment(Moment),
     Tray(TrayTold),
+    Update(Updated),
+    UpdatePicked,
     TrayDeed(Deed),
     TrayMenu,
     TraySettings,
@@ -145,6 +148,7 @@ struct Front {
     shown: Cell<IslandNow>,
     said_who: Cell<bool>,
     slips: Arc<Slips>,
+    updates: Option<Updates>,
 }
 
 fn guard(sandbox: &Sandbox) {
@@ -270,8 +274,28 @@ impl Front {
 
     fn list_in_tray(&self) {
         let commands = self.engine.get().map(|engine| engine.kernel().commands()).unwrap_or_default();
-        if let Some(Err(error)) = self.tray.borrow_mut().as_mut().map(|tray| tray.set(commands, self.shown.get())) {
+        let update = self.updates.as_ref().map(Updates::state);
+        if let Some(Err(error)) = self.tray.borrow_mut().as_mut().map(|tray| tray.set(commands, self.shown.get(), update.as_ref())) {
             log::warn!("the tray menu stays as it was: {error}");
+        }
+    }
+
+    fn pick_update(&self) {
+        if let Some(updates) = &self.updates {
+            updates.pick();
+        }
+    }
+
+    fn updated(&self, said: Updated, cx: &mut AsyncApp) {
+        if said == Updated::Leaving {
+            return self.hear(Event::TrayDeed(Deed::Quit), cx);
+        }
+        let waiting = self.updates.as_ref().and_then(Updates::waiting).map(Into::into);
+        cx.update(|cx| self.tray_card.update(cx, |card, cx| card.update_state(|state| state.update = waiting, cx)));
+        self.list_in_tray();
+        let now = app_system_base::clock::wall_ms() as f64;
+        if let Some(notice) = about_update(&said, self.lang.get(), now) {
+            drop(self.island.update(cx, |island, window, cx| log::info!("about an update: {:?}", island.notify_user(notice, window, cx))));
         }
     }
 
@@ -280,6 +304,9 @@ impl Front {
             return;
         }
         drop(self.tray.take());
+        if let Some(updates) = &self.updates {
+            updates.confirm();
+        }
         self.slips.stop();
         drop(self.island.update(cx, |island, window, cx| island.close_up(window, cx)));
         let (said, heard) = oneshot::channel::<()>();
@@ -307,11 +334,14 @@ impl Front {
                 tray::ask_login(self.login.as_ref(), &self.events, cx);
                 cx.update(|cx| self.tray_card.update(cx, |card, cx| card.clicked(icon, cx)));
             }
+            Event::Tray(TrayTold::Picked(id)) if id == crate::tray::UPDATE => self.pick_update(),
             Event::Tray(TrayTold::Picked(id)) => match MenuPick::read(&id) {
                 Some(pick) => self.tray_deed(pick.deed(self.shown.get()), cx),
                 None => log::warn!("the tray has no row called {id}"),
             },
             Event::TrayDeed(deed) => self.tray_deed(deed, cx),
+            Event::Update(said) => self.updated(said, cx),
+            Event::UpdatePicked => self.pick_update(),
             Event::TrayMenu => self.tray_menu(cx),
             Event::TraySettings => self.apply_tray_settings(cx),
             Event::Autostart(on) => cx.update(|cx| self.login_told(on, cx)),
@@ -548,6 +578,7 @@ fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
 async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<Again>, slips: Arc<Slips>, cx: &mut AsyncApp) -> Result<(), String> {
     let Boot { begun, mood, backed_up, lang, asks, places, sandbox, events, mut inbox, .. } = boot;
     let (bridge, teller) = Bridge::new(lang == Lang::Zh);
+    let data = places.data.clone();
     bridge.keeps_board(places.engine().join("board.json"), old::board);
     let asked_for = events.clone();
     bridge.on_settings(move |plugin| drop(asked_for.unbounded_send(Event::Settings(plugin.to_owned()))));
@@ -664,6 +695,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let tray = cx.update(|_| Menu::show(lang, mark, icon_on, Arc::new(move |told| drop(picks.unbounded_send(Event::Tray(told))))));
     let tray = tray.inspect_err(|error| log::error!("there is no tray icon: {error}")).ok();
     log::info!("the island is up after {} ms", begun.elapsed().as_millis());
+    let updates = update::start(&data, Arc::clone(&engine), events.clone());
     let covers = Arc::clone(&slips);
     let handed = Hander::new(events.clone(), begun);
     let front = Front {
@@ -693,6 +725,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         shown: Cell::default(),
         said_who: Cell::new(false),
         slips,
+        updates,
     };
     front.wanted(asks, cx);
     cx.spawn(async move |cx| {
