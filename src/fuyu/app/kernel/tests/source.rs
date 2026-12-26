@@ -1,6 +1,6 @@
 mod fake;
 
-use app_kernel::Patience;
+use app_kernel::{Patience, Source, Status, Why};
 use fake::{World, quiet};
 
 fn world() -> World {
@@ -89,4 +89,47 @@ async fn going_back_to_a_version_brings_back_where_it_came_from() {
     assert_eq!(version(&world, "@a/asks").as_deref(), Some("1.0.0"));
     assert!(!world.kernel.plugins()[0].official);
     assert_eq!(deputy(&world), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_market_answers_for_what_it_brought_but_never_for_an_official_name() {
+    let world = world();
+    let bring = async |id: &str, version: &str, source: Source| {
+        let folder = world.package(id, version, "quiet", "");
+        world.kernel.install_from(folder, source, Patience::User).await.map(drop)
+    };
+    assert!(bring("@fuyu/asks", "1.0.0", Source::Market).await.is_err());
+    bring("@a/asks", "1.0.0", Source::Market).await.unwrap();
+    world.kernel.choose_deputy(Some("@a/asks")).unwrap();
+    bring("@a/asks", "1.1.0", Source::Market).await.unwrap();
+    assert_eq!(deputy(&world).as_deref(), Some("@a/asks"));
+    let world = world.again().await;
+    assert_eq!(world.kernel.plugins()[0].source, Source::Market);
+    assert!(!world.kernel.plugins()[0].official);
+    put(&world, "@a/asks", "1.2.0", false).await.unwrap();
+    assert_eq!(world.kernel.plugins()[0].source, Source::File);
+    assert_eq!(deputy(&world), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_withdrawn_plugin_stays_off_until_it_is_no_longer_withdrawn() {
+    let world = world();
+    put(&world, "@a/asks", "1.0.0", false).await.unwrap();
+    let why = Why::Revoked { detail: "bad".into() };
+    world.kernel.turn_off("@a/asks", why.clone()).await.unwrap();
+    assert!(world.kernel.turn_on("@a/asks").await.unwrap_err().contains("bad"));
+    put(&world, "@a/asks", "1.0.1", false).await.unwrap();
+    assert_eq!(world.kernel.status("@a/asks"), Some(Status::Off { why: Some(why) }));
+    world.kernel.no_longer_revoked("@a/asks").await.unwrap();
+    world.kernel.turn_on("@a/asks").await.unwrap();
+    world.kernel.turn_off("@a/asks", Why::User).await.unwrap();
+    world.kernel.no_longer_revoked("@a/asks").await.unwrap();
+    assert_eq!(world.kernel.status("@a/asks"), Some(Status::Off { why: Some(Why::User) }));
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_the_kernel_offers_is_what_was_registered_and_the_points() {
+    let world = world();
+    assert!(world.kernel.offers("island.page/v2"));
+    assert!(!world.kernel.offers("no-such-thing/v1"));
 }

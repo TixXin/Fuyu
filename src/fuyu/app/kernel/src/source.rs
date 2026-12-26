@@ -19,6 +19,7 @@ const OURS: &str = "@fuyu/";
 #[serde(rename_all = "camelCase")]
 pub enum Source {
     Official,
+    Market,
     Developer(String),
     File,
 }
@@ -29,7 +30,7 @@ impl Source {
     }
 
     pub fn may_bring(&self, id: &str) -> Result<(), String> {
-        if *self == Self::File && id.starts_with(OURS) {
+        if matches!(self, Self::File | Self::Market) && id.starts_with(OURS) {
             return Err(format!(
                 "names that begin with {OURS} are only for official plugins, and this package is not known to be one"
             ));
@@ -54,10 +55,11 @@ impl Shared {
 
 impl Entry {
     pub fn source(&self) -> Source {
-        match (&self.developer, self.official) {
-            (Some(folder), _) => Source::Developer(folder.clone()),
-            (None, true) => Source::Official,
-            (None, false) => Source::File,
+        match &self.developer {
+            Some(folder) => Source::Developer(folder.clone()),
+            None if self.official => Source::Official,
+            None if self.market => Source::Market,
+            None => Source::File,
         }
     }
 
@@ -65,9 +67,10 @@ impl Entry {
         let Some(now) = now else { return false };
         let same = now.vouches_for(&self.source());
         self.official = now == Source::Official;
+        self.market = now == Source::Market;
         self.developer = match now {
             Source::Developer(folder) => Some(folder),
-            Source::Official | Source::File => None,
+            Source::Official | Source::Market | Source::File => None,
         };
         same
     }
@@ -81,6 +84,11 @@ impl Kernel {
         patience: Patience,
     ) -> Result<Arc<str>, String> {
         let source = if official { Source::Official } else { Source::File };
+        self.steadily(move |shared| async move { shared.install(folder, source, patience, None).await })
+            .await
+    }
+
+    pub async fn install_from(&self, folder: PathBuf, source: Source, patience: Patience) -> Result<Arc<str>, String> {
         self.steadily(move |shared| async move { shared.install(folder, source, patience, None).await })
             .await
     }

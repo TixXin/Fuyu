@@ -209,6 +209,7 @@ impl Shared {
             version: package.manifest.version.clone(),
             folder,
             official: false,
+            market: false,
             developer: None,
             off: off.clone(),
             since: files::now_ms(),

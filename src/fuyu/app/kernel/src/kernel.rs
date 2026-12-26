@@ -25,7 +25,7 @@ use crate::{
     board::{Board, Placed},
     cause::Cause,
     hub::{Hub, Key},
-    hunt::{Hunt, Hunting},
+    hunt::Hunting,
     install::Snapshot,
     keys::{Brought, Keys, Listed, same_key},
     ledger::{Ledger, Undo},
@@ -36,6 +36,7 @@ use crate::{
     roster::{Holder, Roster, Why},
     runner::Runner,
     shared::{Book, Shared},
+    source::Source,
     store::Store,
     system::{Ctx, Systems},
     trail::{Trace, Trail},
@@ -75,6 +76,7 @@ pub struct Plugin {
     pub id: Arc<str>,
     pub version: String,
     pub official: bool,
+    pub source: Source,
     pub since: u64,
     pub manifest: Option<Arc<Manifest>>,
     pub folder: PathBuf,
@@ -345,6 +347,7 @@ impl Kernel {
                 id: Arc::from(id.as_str()),
                 version: entry.version.clone(),
                 official: entry.official,
+                source: entry.source(),
                 since: entry.since,
                 manifest: book
                     .packages
@@ -440,31 +443,9 @@ impl Kernel {
             .map_err(|error| error.to_string())?
     }
 
-    pub async fn turn_on(&self, plugin: &str) -> Result<(), String> {
-        let id: Arc<str> = plugin.into();
-        self.steadily(move |shared| async move {
-            let unit = shared.unit(&id).ok_or("Fuyu is closing")?;
-            let _one_at_a_time = unit.gate.lock_owned().await;
-            let hunted = |hunt: &Hunt| hunt.paused.iter().any(|paused| **paused == *id);
-            if lock(&shared.book).hunting.now().is_some_and(hunted) {
-                return Err(format!("{id} is off while the bad plugin is searched"));
-            }
-            shared.read_again(&id)?;
-            let there = lock(&shared.book).roster.change(|roster| {
-                roster.paused.remove(&*id);
-                roster
-                    .plugins
-                    .get_mut(&*id)
-                    .map(|entry| entry.off = None)
-                    .is_some()
-            });
-            if !there.map_err(|error| error.to_string())? {
-                return Err(format!("{id} is not installed"));
-            }
-            shared.wake(&id);
-            Ok(())
-        })
-        .await
+    pub fn offers(&self, contract: &str) -> bool {
+        Point::ALL.iter().any(|point| point.name() == contract)
+            || lock(&self.0.systems).wires.contains_key(contract)
     }
 
     pub async fn turn_off(&self, plugin: &str, why: Why) -> Result<(), String> {
