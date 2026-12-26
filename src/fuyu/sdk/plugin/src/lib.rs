@@ -29,6 +29,7 @@ pub use parts::{Collected, Handled, collect, each};
 pub use paths::file_path;
 pub use reply::Reply;
 pub use runtime::Runtime;
+pub use runtime::SettingsContext;
 pub use settings::SettingKey;
 #[cfg(not(target_family = "wasm"))]
 pub use settings::generate_settings;
@@ -106,6 +107,16 @@ pub trait Plugin: Default + Serialize + DeserializeOwned + 'static {
 
     /// 设置改了。
     fn settings_changed(&mut self, _cx: &mut Cx<Self::Act>) {}
+
+    /// 为本插件的动态选择框取候选。依赖值从 query.values 取，回包沿用 query.key。
+    /// 只读当前状态。等服务时先取出客户端，取消查询会丢弃返回的任务。
+    fn settings_options(
+        &self,
+        _query: api::SettingsQuery,
+        _cx: SettingsContext<'_, Self::Act>,
+    ) -> api::BoxFuture<'static, Result<api::SettingsOptions, Failure>> {
+        Box::pin(async { Err(Failure::new(Failure::UNSUPPORTED, "settings.options")) })
+    }
 
     /// 用户按了清单里的一条命令。带了选中的文字时用 [`Cx::value`] 取。
     fn command(&mut self, _command: &str, _cx: &mut Cx<Self::Act>) {}

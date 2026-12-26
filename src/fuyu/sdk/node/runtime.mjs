@@ -64,6 +64,15 @@ export function createRuntime(plugin, options = {}) {
     if (type === 'system.base.timer.Now') env.utcOffsetMinutes = value.utcOffsetMinutes
   }
   const services = new Services(send, context, post, diagnostic, clock)
+  const settings = new Services(send, id => ({ service: contract => services.client(contract, id) }))
+  const settingsName = '$fuyu.settings'
+  const choices = { input: 'api.SettingsQuery', output: 'api.SettingsOptions' }
+  settings.provide({ name: settingsName, methods: { options: choices } }, {
+    options(query, { service, signal }) {
+      if (!plugin.settingsOptions) throw error('unsupported', 'settings.options')
+      return plugin.settingsOptions(state, query, { service, signal })
+    }
+  })
 
   function tryPush(frame) {
     try { push(frame) }
@@ -243,6 +252,7 @@ export function createRuntime(plugin, options = {}) {
     surfaces.clear()
     life.abort()
     images.clear()
+    settings.dispose()
     services.dispose()
     posted.length = 0
     for (const fn of cleanups.reverse()) {
@@ -255,9 +265,11 @@ export function createRuntime(plugin, options = {}) {
     if (tag === 'start') return start(m)
     if (!started) throw error('not-ready', 'Expected start')
     switch (tag) {
-      case 'call': return services.serve(m)
+      case 'call':
+        if (!m.caller.length && m.service === settingsName && m.method === 'options') return settings.serve(m)
+        return services.serve(m)
       case 'done': case 'part': case 'failed': return services.answer(tag, m)
-      case 'cancel': images.delete(m.id); return services.cancel(m.id)
+      case 'cancel': images.delete(m.id); settings.cancel(m.id); return services.cancel(m.id)
       case 'signal': return services.signal(m)
       case 'watch-failed': return services.watchFailed(m)
       case 'gap': return services.gap(m, plugin.eventsMissed

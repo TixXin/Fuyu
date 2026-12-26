@@ -74,6 +74,10 @@ pub(crate) enum Question {
         from: u32,
         to: u32,
     },
+    SettingsOptions {
+        package: Arc<Package>,
+        query: Arc<fuyu_api::SettingsQuery>,
+    },
     Command {
         command: String,
         input: Option<Value>,
@@ -223,6 +227,7 @@ enum Waiting {
     Ask {
         ticket: u64,
         reply: Told<Result<Vec<u8>, Failure>>,
+        options: Option<Arc<fuyu_api::SettingsQuery>>,
     },
 }
 
@@ -524,6 +529,7 @@ impl Unit {
                 }
             }
             Msg::Settings(settings) => {
+                self.cancel_options(|query| query.values.iter().any(|(k, v)| settings.get(k) != Some(v)));
                 self.settings.clone_from(&settings);
                 if self.copy.is_some() {
                     self.say(&fuyu_api::Inbound::Settings { values: settings });

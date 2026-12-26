@@ -1,0 +1,4 @@
+none = "No display available. Refresh after connecting one."
+current = "Current layout"
+disconnected = "Selected display disconnected. Using another display."
+fallback = "The saved layout does not fit. Using one cell."
