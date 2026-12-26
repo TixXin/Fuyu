@@ -193,9 +193,7 @@ fn bounds(frame: Rect) -> WindowBounds {
     WindowBounds { x: frame.left, y: frame.top, width: frame.width as u32, height: frame.height as u32 }
 }
 
-fn strip_spec(info: &WindowInfo) -> StripSpec {
-    StripSpec { name: info.title.clone().into(), width: f64::from(info.bounds.width), screen: None }
-}
+mod taskbar;
 
 struct Inside {
     bridge: Weak<Bridge>,
@@ -495,7 +493,7 @@ impl Bridge {
             Native::Strip(_) if press && host.ready.get() && !hidden => self.remove_window(&at, cx),
             Native::Strip(strip) => {
                 strip.update(cx, |strip, cx| strip.hide(false, cx));
-                if host.ready.get() && strip.read(cx).state() != State::Shown {
+                if host.ready.get() && strip.read(cx).unavailable() {
                     return Err(busy());
                 }
             }
@@ -534,8 +532,7 @@ impl Bridge {
             hidden: Cell::default(), ready: Cell::default(), pending: RefCell::default(),
         });
         let native = if strip {
-            let spec = strip_spec(&host.info.borrow());
-            Native::Strip(cx.new(|cx| Strip::new(spec, host.clone(), cx)))
+            Native::Strip(taskbar::create(point, host.clone(), cx)?)
         } else {
             let pinned = self.places.put.borrow().get(&at.name()).copied().filter(|_| stays != Stays::UntilClosed);
             let spec = PopupSpec { name, size: room, anchor: aim, pinned, keep: Some(KEPT), stays };
@@ -611,7 +608,7 @@ impl Bridge {
                 })?;
             }
             Native::Strip(strip) => strip.update(cx, |strip, cx| {
-                strip.set_spec(strip_spec(&next), cx);
+                taskbar::update(strip, &next, &request, cx);
                 if let Some(visible) = request.visible {
                     strip.hide(!visible, cx);
                 }
