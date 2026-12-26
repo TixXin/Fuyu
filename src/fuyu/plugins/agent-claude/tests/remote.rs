@@ -74,3 +74,17 @@ fn a_question_is_answered_with_words_and_not_allowed() {
     let Some(Reply::Answer(text)) = world.relay.answered().pop().map(|one| one.reply) else { panic!("no answer") };
     assert!(text.contains("\"好吗？\":\"好\""), "{text}");
 }
+
+#[test]
+fn words_from_elsewhere_do_not_stay_on_the_card() {
+    let mut world = World::new(None);
+    let input = json!({ "questions": [{ "question": "好吗？", "options": [{ "label": "好" }] }] });
+    world.ask("1", "ask", tool("s", "PreToolUse", "AskUserQuestion", input));
+    let before = format!("{:?}", world.card());
+    decide(&mut world, "1", Verdict::Answers, |said| {
+        said.answers.insert("好吗？".into(), "远处填的字".into());
+    });
+    assert_eq!(answers(&world), [("1".into(), Some("not-user".into()))]);
+    let after = format!("{:?}", world.card());
+    assert!(before.contains("好吗？") && !after.contains("远处填的字"), "{after}");
+}

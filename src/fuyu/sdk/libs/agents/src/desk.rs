@@ -369,7 +369,7 @@ impl<H: Harness> Plugin for Desk<H> {
 }
 
 impl<H: Harness> Desk<H> {
-    fn card(&mut self, id: &str) -> Option<&mut Card> {
+    pub(crate) fn card(&mut self, id: &str) -> Option<&mut Card> {
         self.cards.iter_mut().find(|card| card.asked.id == id)
     }
 

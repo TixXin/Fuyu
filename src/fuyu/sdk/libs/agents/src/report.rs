@@ -58,6 +58,7 @@ impl<H: Harness> Desk<H> {
         };
         let answers = matches!(card.kind, Kind::Question(_)) == (verdict == Verdict::Answers);
         let whole = serde_json::to_string(&card.body.tool_input).is_ok_and(|input| input.len() <= MOST_INPUT);
+        let kept = (card.feedback.clone(), card.kind.clone());
         let refused = if card.asked.digest != decide.digest {
             Some(code::CHANGED)
         } else if card.sending {
@@ -75,10 +76,14 @@ impl<H: Harness> Desk<H> {
             card.respond(verdict).is_none().then_some(approvals::code::UNSUPPORTED)
         };
         if let Some(why) = refused {
+            (card.feedback, card.kind) = kept;
             return self.answered(decide.id, Some(why.to_owned()), cx);
         }
         self.elsewhere.deciding.push(decide.id.clone());
         self.decide(&decide.id, verdict, cx);
+        if let Some(card) = self.card(&decide.id) {
+            (card.feedback, card.kind) = kept;
+        }
     }
 
     pub(crate) fn landed(&mut self, id: &str, verdict: Verdict, failure: Option<String>, cx: &mut Cx<Act>) {

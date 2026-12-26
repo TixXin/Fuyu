@@ -27,8 +27,6 @@ cx.run(async move { harness.put(Caller::default(), sessions).await }, Act::Told)
 
 `list` 给出正在等的卡，`arrived`、`closed` 两个事件跟着卡走，`grant` 说调用者最多能做什么，`decide` 交一个决定。现在只有手机远控能决定，且主程序只认它的「拒绝」。决定经 `agents.harness/v1` 的 `decide` 事件交给持卡的代理插件，由它向主程序作答，再用 `answered` 回话。
 
-`arrived` 事件带工具参数，订阅它的插件都读得到。
-
 ## 给别的插件用：`agents/v1`
 
 - `sessions`、状态 `sessions`：所有插件交来的会话合成的清单，最近的在前，有变化才发；`status`、`stale`、`remote`、`ended` 原样。归档、设置里不列的、超出时间范围和条数上限的也在里面，只是 `listed` 为假；`unseen` 是还没看过。
