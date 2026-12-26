@@ -50,7 +50,9 @@ futures-util = { version = "0.3", default-features = false, features = ["sink"] 
 rusqlite = { version = "0.42", features = ["backup", "bundled", "hooks", "limits"] }
 pinyin_pro = "=3.29.4"
 hanconv = { version = "=0.6.0", default-features = false }
+argon2 = "0.5"
 base64 = "0.22"
+chacha20poly1305 = "0.10"
 windows = "0.62"
 windows-core = "0.62"
 objc2 = "0.6"

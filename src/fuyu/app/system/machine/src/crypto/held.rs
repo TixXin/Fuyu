@@ -8,11 +8,16 @@ use fuyu_system_machine::crypto::{
 };
 use zeroize::Zeroizing;
 
-use super::cipher::{self, Private};
+use super::{
+    cipher::{self, Private},
+    secretbox::Symmetric,
+};
 
 type Done<T> = std::result::Result<T, Failure>;
 
 pub(super) enum Key {
+    Wrapper(Symmetric),
+    Secret(Symmetric),
     Private {
         key: Private,
         fresh: bool,
@@ -183,6 +188,11 @@ impl Book {
         }
     }
 
+    pub fn find(&self, plugin: &str, key: u64) -> Done<&Key> {
+        let owner = self.owners.get(plugin).ok_or_else(gone)?;
+        owner.keys.get(&key).ok_or_else(gone)
+    }
+
     fn fresh_in(&self, plugin: &str, agree: &Agree) -> Vec<u64> {
         let keys = self.owners.get(plugin).map(|owner| &owner.keys);
         let is_fresh = |key: &u64| {
@@ -252,6 +262,7 @@ impl Book {
                 )
             }
             Key::Private { .. } | Key::Receive { .. } => return Err(other_kind()),
+            Key::Wrapper(_) | Key::Secret(_) => return Err(other_kind()),
         };
         let data = cipher::seal(key, iv, &bound, seal.data.0)?;
         Ok(Sealed {
@@ -286,7 +297,9 @@ impl Book {
                 *last = Some(open.seq);
                 Ok(Bytes(plain))
             }
-            Key::Private { .. } | Key::Send { .. } => Err(other_kind()),
+            Key::Private { .. } | Key::Send { .. } | Key::Wrapper(_) | Key::Secret(_) => {
+                Err(other_kind())
+            }
         }
     }
 }

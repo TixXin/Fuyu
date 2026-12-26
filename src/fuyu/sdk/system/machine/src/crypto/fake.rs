@@ -1,3 +1,5 @@
+mod secretbox;
+
 use std::{
     collections::BTreeMap,
     sync::{Mutex, MutexGuard, PoisonError},
@@ -7,8 +9,8 @@ use fuyu_api::{BoxFuture, Caller, Failure};
 use fuyu_system_base::Bytes;
 
 use super::{
-    Agree, Crypto, Erase, FORGED, Keep, Load, Open, PUBLIC_LENGTH, Pair, REPLAYED, Seal, Sealed,
-    Sign, Use, frame_iv,
+    Agree, Boxed, Check, Crypto, Erase, FORGED, Keep, Load, LoadSecret, Open, PUBLIC_LENGTH, Pair,
+    Passphrase, REPLAYED, Seal, Sealed, Sign, Unwrap, Use, Wrap, XOpen, XSeal, frame_iv,
 };
 
 const TAG: usize = 16;
@@ -94,6 +96,7 @@ pub struct Fakes {
     keys: BTreeMap<u64, Key>,
     last: u64,
     held: Vec<u64>,
+    boxes: BTreeMap<u64, (bool, Vec<u8>)>,
     /// The private keys kept, by name.
     pub kept: BTreeMap<String, Vec<u8>>,
     /// Makes loading fail, as a locked credential store does.
@@ -311,6 +314,10 @@ impl Crypto for FakeCrypto {
         if all.refuses_to_keep {
             return ready(Err(Failure::new("failed", "the store is full")));
         }
+        if let Some((false, key)) = all.boxes.get(&keep.key).cloned() {
+            all.kept.insert(keep.name, key);
+            return ready(Ok(()));
+        }
         if let Some(Key::Private { fresh, .. }) = all.keys.get_mut(&keep.key) {
             *fresh = false;
         }
@@ -341,13 +348,60 @@ impl Crypto for FakeCrypto {
         ready(secret.map(|secret| Bytes([half(b"r", &secret), half(b"s", &secret)].concat())))
     }
 
+    fn derive_passphrase(&self, _: Caller, asked: Passphrase) -> BoxFuture<'_, Result<u64, Failure>> {
+        let key = mix(&[asked.passphrase.as_bytes(), &asked.salt.0]).to_vec();
+        ready(Ok(self.all().boxed(true, key)))
+    }
+
+    fn make_secret(&self, _: Caller, (): ()) -> BoxFuture<'_, Result<u64, Failure>> {
+        let mut all = self.all();
+        let key = mix(&[b"secret", &all.last.to_be_bytes()]).to_vec();
+        ready(Ok(all.boxed(false, key)))
+    }
+
+    fn xchacha20_seal(&self, _: Caller, seal: XSeal) -> BoxFuture<'_, Result<Boxed, Failure>> {
+        ready(self.all().xseal(&seal))
+    }
+
+    fn xchacha20_open(&self, _: Caller, open: XOpen) -> BoxFuture<'_, Result<Bytes, Failure>> {
+        ready(self.all().xopen(&open))
+    }
+
+    fn wrap_secret(&self, _: Caller, wrap: Wrap) -> BoxFuture<'_, Result<Boxed, Failure>> {
+        ready(self.all().wrap(&wrap))
+    }
+
+    fn unwrap_secret(&self, _: Caller, unwrap: Unwrap) -> BoxFuture<'_, Result<u64, Failure>> {
+        ready(self.all().unwrap(&unwrap))
+    }
+
+    fn load_secret(&self, _: Caller, load: LoadSecret) -> BoxFuture<'_, Result<Option<u64>, Failure>> {
+        let mut all = self.all();
+        let kept = all.kept.get(&load.name).cloned();
+        ready(Ok(kept.map(|key| all.boxed(false, key))))
+    }
+
+    fn export_recovery(&self, _: Caller, key: u64) -> BoxFuture<'_, Result<String, Failure>> {
+        ready(self.all().export(key))
+    }
+
+    fn import_recovery(&self, _: Caller, text: String) -> BoxFuture<'_, Result<u64, Failure>> {
+        ready(self.all().import(&text))
+    }
+
+    fn check_value(&self, _: Caller, check: Check) -> BoxFuture<'_, Result<Bytes, Failure>> {
+        ready(self.all().check(&check))
+    }
+
     fn hold(&self, _: Caller, keys: Vec<u64>) -> BoxFuture<'_, Result<(), Failure>> {
         self.all().held = keys;
         ready(Ok(()))
     }
 
     fn forget(&self, _: Caller, keys: Vec<u64>) -> BoxFuture<'_, Result<(), Failure>> {
-        self.all().keys.retain(|key, _| !keys.contains(key));
+        let mut all = self.all();
+        all.keys.retain(|key, _| !keys.contains(key));
+        all.boxes.retain(|key, _| !keys.contains(key));
         ready(Ok(()))
     }
 }

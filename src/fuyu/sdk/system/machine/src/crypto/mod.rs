@@ -9,6 +9,7 @@
 //! off drops these too.
 
 mod fake;
+mod secretbox;
 
 use std::fmt;
 
@@ -16,6 +17,10 @@ use fuyu_api::service;
 use fuyu_system_base::Bytes;
 use serde::{Deserialize, Serialize};
 
+pub use secretbox::{
+    Boxed, Check, LoadSecret, MAX_ITERATIONS, MAX_LANES, MAX_MEMORY_KIB, MAX_PASSPHRASE,
+    Passphrase, Unwrap, Wrap, XNONCE_LENGTH, XOpen, XSeal,
+};
 pub use fake::{FakeCrypto, Fakes, derive, lock, public_of, shared, unlock};
 
 /// The service name.
@@ -257,6 +262,26 @@ service! {
         async fn hold(Vec<u64>) -> ();
         /// Drops keys from memory. A kept key stays kept.
         async fn forget(Vec<u64>) -> ();
+        /// A wrapper from a passphrase.
+        async fn derive_passphrase(Passphrase) -> u64;
+        /// A new random secret.
+        async fn make_secret(()) -> u64;
+        /// Seal with a secret.
+        async fn xchacha20_seal(XSeal) -> Boxed;
+        /// Open with a secret.
+        async fn xchacha20_open(XOpen) -> Bytes;
+        /// Seal a secret under a wrapper.
+        async fn wrap_secret(Wrap) -> Boxed;
+        /// The secret a wrapper locks.
+        async fn unwrap_secret(Unwrap) -> u64;
+        /// A secret `keep` stored, if there is one.
+        async fn load_secret(LoadSecret) -> Option<u64>;
+        /// A secret written for a person to keep. Only when the person asked.
+        async fn export_recovery(u64) -> String;
+        /// The secret a person typed back.
+        async fn import_recovery(String) -> u64;
+        /// SHA-256 of the domain and the secret.
+        async fn check_value(Check) -> Bytes;
     }
 }
 

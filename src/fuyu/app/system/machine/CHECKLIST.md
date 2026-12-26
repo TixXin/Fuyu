@@ -39,6 +39,10 @@
 - [x] 对方的公钥不在曲线上、写法不对都拒（`a_public_key_that_is_not_on_the_curve_is_refused`）
 - [x] 插件崩溃、换新、闲置收起：只留它点名要留的，序号接着数；停用一把不留；卸载连存着的一起删（`when_a_run_ends_only_the_keys_it_holds_stay_and_the_numbers_go_on`、`turning_the_plugin_off_drops_the_keys_it_holds_too`、`a_key_asked_for_before_the_run_ended_is_neither_held_nor_kept_afterwards`，内核一侧 `kernel/tests/ended.rs`）
 - [x] 一个插件最多 256 把，一次最多 1 MB（`there_are_limits`）
+- [x] 口令经 Argon2id 变成只能包钥匙的钥匙：内存最多 64 MiB、最多 10 遍，一次只算一个，在后台线程（`a_passphrase_cannot_ask_for_more_than_the_host_gives`）
+- [x] 旧版写法包的数据钥匙和封的文件解得开，钥匙字节不出主程序；别的插件用不了（`what_the_old_app_wrapped_and_sealed_opens_without_the_key_leaving`）
+- [x] 数据钥匙能随机生成、包起、按名字存取、给校验值；恢复密钥沿用旧版写法，导出要用户点（`a_secret_is_wrapped_kept_and_typed_back_as_the_same_key`，导出要点没有单独测试）
+- [ ] 真机：64 MiB 口令解一次要多久、算完内存还没还；旧版真实数据解一次
 - [ ] Windows 真机上建一把、重开浮屿读回、卸载，凭据管理器里不留条目
 - [ ] Mac 上编一次、跑一次
 

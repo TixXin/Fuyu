@@ -5,7 +5,8 @@ use app_system_base::{
 };
 use fuyu_system_base::Bytes;
 use fuyu_system_machine::crypto::{
-    Agree, Crypto as Contract, Erase, Keep, Load, Open, Pair, Seal, Sealed, Sign,
+    Agree, Boxed, Check, Crypto as Contract, Erase, Keep, Load, LoadSecret, Open, Pair, Passphrase,
+    Seal, Sealed, Sign, Unwrap, Wrap, XOpen, XSeal,
 };
 
 use super::Crypto;
@@ -76,6 +77,64 @@ impl Contract for CryptoService {
 
     fn sign(&self, caller: Caller, sign: Sign) -> Answer<'_, Bytes> {
         at_once(&caller, |plugin| self.0.sign(plugin, &sign))
+    }
+
+    fn derive_passphrase(&self, caller: Caller, asked: Passphrase) -> Answer<'_, u64> {
+        let plugin = match named(&caller) {
+            Ok(plugin) => plugin,
+            Err(failure) => return Box::pin(std::future::ready(Err(failure))),
+        };
+        let crypto = self.0.clone();
+        let run = crypto.run(&plugin);
+        slowly(move || crypto.derive_passphrase(&plugin, run, asked))
+    }
+
+    fn make_secret(&self, caller: Caller, (): ()) -> Answer<'_, u64> {
+        at_once(&caller, |plugin| self.0.make_secret(plugin))
+    }
+
+    fn xchacha20_seal(&self, caller: Caller, seal: XSeal) -> Answer<'_, Boxed> {
+        at_once(&caller, |plugin| self.0.xseal(plugin, seal))
+    }
+
+    fn xchacha20_open(&self, caller: Caller, open: XOpen) -> Answer<'_, Bytes> {
+        at_once(&caller, |plugin| self.0.xopen(plugin, open))
+    }
+
+    fn wrap_secret(&self, caller: Caller, wrap: Wrap) -> Answer<'_, Boxed> {
+        at_once(&caller, |plugin| self.0.wrap(plugin, &wrap))
+    }
+
+    fn unwrap_secret(&self, caller: Caller, unwrap: Unwrap) -> Answer<'_, u64> {
+        at_once(&caller, |plugin| self.0.unwrap(plugin, &unwrap))
+    }
+
+    fn load_secret(&self, caller: Caller, load: LoadSecret) -> Answer<'_, Option<u64>> {
+        let plugin = match named(&caller) {
+            Ok(plugin) => plugin,
+            Err(failure) => return Box::pin(std::future::ready(Err(failure))),
+        };
+        let crypto = self.0.clone();
+        let run = crypto.run(&plugin);
+        slowly(move || crypto.load_secret(&plugin, run, &load.name))
+    }
+
+    fn export_recovery(&self, caller: Caller, key: u64) -> Answer<'_, String> {
+        let asked = caller.by_user;
+        at_once(&caller, |plugin| {
+            if !asked {
+                return Err(Error::protected("only the person can ask for this").into());
+            }
+            self.0.export_recovery(plugin, key)
+        })
+    }
+
+    fn import_recovery(&self, caller: Caller, text: String) -> Answer<'_, u64> {
+        at_once(&caller, |plugin| self.0.import_recovery(plugin, text))
+    }
+
+    fn check_value(&self, caller: Caller, check: Check) -> Answer<'_, Bytes> {
+        at_once(&caller, |plugin| self.0.check_value(plugin, &check))
     }
 
     fn hold(&self, caller: Caller, keys: Vec<u64>) -> Answer<'_, ()> {

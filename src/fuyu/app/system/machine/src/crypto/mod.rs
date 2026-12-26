@@ -1,6 +1,7 @@
 mod cipher;
 mod held;
 mod kept;
+mod secretbox;
 mod service;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -33,6 +34,7 @@ struct Inner {
     book: Mutex<Book>,
     secrets: Secrets,
     stores: Turns,
+    derive: Mutex<()>,
 }
 
 #[derive(Clone)]
@@ -51,6 +53,7 @@ impl Crypto {
             book: Mutex::default(),
             secrets,
             stores: Turns::default(),
+            derive: Mutex::new(()),
         };
         Self {
             inner: Arc::new(inner),
@@ -120,6 +123,10 @@ impl Crypto {
     pub(crate) fn keep(&self, plugin: &str, key: u64, name: &str) -> Done<()> {
         let store = self.store(plugin);
         let _store = store.take();
+        let secret = self.book().secret(plugin, key).ok().cloned();
+        if let Some(secret) = secret {
+            return self.keep_secret(plugin, &secret, name);
+        }
         let text = kept::write(self.book().stale(plugin, key)?)?;
         Ok(self
             .inner
