@@ -78,6 +78,9 @@ pub(super) fn parts(values: &[f64], width: f32, gap: f32) -> Vec<Range<f32>> {
 }
 
 pub(super) fn stack(marks: &[Values], count: usize) -> Vec<Values> {
+    if super::too_large(marks.len(), count) {
+        return Vec::new();
+    }
     let mut ground = vec![0.0; count];
     marks
         .iter()
@@ -138,8 +141,8 @@ impl Drawing {
             let middle = point(self.x(bounds, at), self.y(bounds, value));
             window.paint_quad(fill(Bounds::new(point(middle.x - half, middle.y - half), size(half * 2.0, half * 2.0)), color).corner_radii(half));
         };
-        let tops = self.tops();
-        for (mark, top) in self.marks.iter().zip(&tops) {
+        for mark in &self.marks {
+            let top = &mark.values;
             let last = self.count.checked_sub(1).and_then(|last| top.get(last).copied().flatten().map(|value| (last, value)));
             if let (Some((at, value)), false) = (last, self.stacked) {
                 dot(at, value, mark.color, if self.kind == ChartKind::Spark { 5.0 } else { 6.0 }, window);
@@ -148,11 +151,6 @@ impl Drawing {
                 dot(at, value, mark.color, 8.0, window);
             }
         }
-    }
-
-    fn tops(&self) -> Vec<Values> {
-        let given: Vec<_> = self.marks.iter().map(|mark| Rc::clone(&mark.values)).collect();
-        if self.stacked { stack(&given, self.count) } else { given }
     }
 
     fn lines(&self, bounds: Bounds<Pixels>, window: &mut Window) {
@@ -168,13 +166,12 @@ impl Drawing {
     }
 
     fn paths(&self, bounds: Bounds<Pixels>) -> Vec<(Path, Hsla)> {
-        let columns = f32::from(bounds.size.width).ceil() as usize;
-        let spots = |values: &Values| -> Vec<Vec<Point<Pixels>>> {
-            let whole: Vec<_> = (0..self.count).map(|at| values.get(at).copied().flatten()).collect();
-            thin(&whole, columns).into_iter().map(|run| run.into_iter().map(|(at, value)| point(self.x(bounds, at), self.y(bounds, value))).collect()).collect()
+        let columns = (f32::from(bounds.size.width).ceil() as usize).clamp(1, super::MAX_POINTS);
+        let spots = |mark: &Mark| -> Vec<Vec<Point<Pixels>>> {
+            thin(&mark.values, columns).into_iter().map(|run| run.into_iter().map(|(at, value)| point(self.x(bounds, at), self.y(bounds, value))).collect()).collect()
         };
         let base = self.y(bounds, 0.0_f64.clamp(self.span.low, self.span.high));
-        let tops: Vec<_> = self.tops().iter().map(spots).collect();
+        let tops: Vec<_> = self.marks.iter().map(spots).collect();
         let mut made = Vec::new();
         if self.kind == ChartKind::Area {
             let wash = if self.stacked { 0.45 } else if self.marks.len() > 1 { 0.10 } else { 0.18 };
@@ -226,12 +223,10 @@ impl Drawing {
             let left = bounds.left() + px(slot * at as f32);
             window.paint_quad(fill(Bounds::new(point(left, bounds.top()), size(px(slot.max(1.0)), bounds.size.height)), self.grid));
         }
-        let tops = self.tops();
-        let columns = whole.ceil() as usize;
+        let columns = (whole.ceil() as usize).clamp(1, super::MAX_POINTS);
         for (side, mark) in self.marks.iter().enumerate() {
-            let shown: Vec<_> = if self.count > columns * 2 { thin(&tops[side], columns).into_iter().flatten().collect() } else { tops[side].iter().take(self.count).enumerate().filter_map(|(at, value)| value.map(|value| (at, value))).collect() };
-            for (at, value) in shown {
-                let from = if self.stacked && side > 0 { tops[side - 1].get(at).copied().flatten().unwrap_or(zero) } else { zero };
+            for (at, value) in thin(&mark.values, columns).into_iter().flatten() {
+                let from = if self.stacked && side > 0 { self.marks[side - 1].values.get(at).copied().flatten().unwrap_or(zero) } else { zero };
                 if value == from {
                     continue;
                 }

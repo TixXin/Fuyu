@@ -79,11 +79,12 @@ impl Focusable for Grid {
 }
 
 const SPARE: f32 = 300.0;
+const MAX_COLUMNS: usize = 32;
 
 impl Grid {
     pub fn new(spec: GridSpec, cx: &mut Context<Self>) -> Self {
         let closed = spec.groups.iter().filter(|group| group.collapsed).map(|group| group.id.clone()).collect();
-        let columns = if let Columns::Count(count) = spec.columns { count.max(1) } else { 0 };
+        let columns = if let Columns::Count(count) = spec.columns { count.clamp(1, MAX_COLUMNS) } else { 0 };
         let lines = if columns == 0 { Vec::new() } else { lines(spec.total, &spec.groups, &closed, columns) };
         let state = ListState::new(lines.len(), ListAlignment::Top, px(SPARE));
         let at = first_spot(&lines);
@@ -188,9 +189,9 @@ impl Grid {
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
         self.columns = match self.spec.columns {
-            Columns::Count(count) => count.max(1),
+            Columns::Count(count) => count.clamp(1, MAX_COLUMNS),
             Columns::Least(_) if self.width <= px(0.0) => 0,
-            Columns::Least(_) => self.columns.max(1),
+            Columns::Least(_) => self.columns.clamp(1, MAX_COLUMNS),
         };
         let new = if self.columns == 0 { Vec::new() } else { lines(self.spec.total, &self.spec.groups, &self.closed, self.columns) };
         let same = self.lines.iter().zip(&new).take_while(|(old, new)| old == new).count();
@@ -220,7 +221,12 @@ impl Grid {
         let theme = Theme::of(cx);
         let rem = window.rem_size();
         let gap = theme.space(self.spec.gap).to_pixels(rem);
-        let columns = (((width + gap) / (unit(least).to_pixels(rem) + gap)).floor() as usize).max(1);
+        let columns = if least.is_finite() && least > 0.0 {
+            let pitch = (unit(least).to_pixels(rem) + gap).max(px(1.0));
+            (((width + gap) / pitch).floor() as usize).clamp(1, MAX_COLUMNS)
+        } else {
+            1
+        };
         if columns == self.columns {
             return;
         }

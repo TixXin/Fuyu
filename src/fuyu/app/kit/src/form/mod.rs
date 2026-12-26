@@ -224,7 +224,7 @@ impl Form {
                     this.change(&key, Value::Text(text), cx);
                     input.update(cx, |input, cx| input.set_text("", window, cx));
                 }
-                Some(Control::Items { items, .. }) if entered => {
+                Some(Control::Items { items, most, .. }) if entered && !items::full(items.len(), *most) => {
                     let text = text.trim().to_owned();
                     let mut items = items.clone();
                     if !text.is_empty() && !items.iter().any(|item| *item == text) {

@@ -5,7 +5,7 @@ use app_kit::{Look, Theme, icon::IconSource};
 use app_render::Event;
 use app_shell_ui::{Island, PageEntry, Standing};
 use fuyu_api::{Frame, Point};
-use fuyu_view::{Node, Rows, Tone, check_rows};
+use fuyu_view::{Node, Rows, Tone};
 use gpui::{App, AppContext, Context, SharedString, Window};
 
 use super::pictures;
@@ -13,6 +13,7 @@ use super::{
     assets, convert, headers,
     bridge::{At, Bridge, Msg},
     home::HOME,
+    placed::decode,
 };
 
 pub(super) fn standing(status: &Status) -> Option<Standing> {
@@ -53,9 +54,9 @@ impl Bridge {
             Msg::Ready(kernel) => {
                 *self.kernel.borrow_mut() = Some(kernel);
                 self.book(island, cx);
-                self.trails(island, cx);
-                self.lines(island, cx);
-                self.hovers(island, cx);
+                self.read_all(Point::Collapsed, Self::trails, cx);
+                self.read_all(Point::Line, Self::lines, cx);
+                self.read_all(Point::Hover, Self::hovers, cx);
                 self.banners(island, window, cx);
             }
             Msg::News(news) => self.news(news, island, window, cx),
@@ -82,13 +83,9 @@ impl Bridge {
                 cx.notify();
             }
             Msg::Rows { at, list, rows: Rows { from, rows } } => {
-                if let Err(broken) = check_rows(&rows) {
-                    log::warn!("plugins: {} sent wrong rows: {broken}", at.plugin);
-                } else {
-                    for (view, own) in self.faces(&at) {
-                        let rows = rows.clone();
-                        self.in_face(&at, own, window, cx, |window, cx| _ = view.update(cx, |page, cx| page.put_rows(&list, from, rows, window, cx)));
-                    }
+                for (view, own) in self.faces(&at) {
+                    let rows = rows.clone();
+                    self.in_face(&at, own, window, cx, |window, cx| _ = view.update(cx, |page, cx| page.put_rows(&list, from, rows, window, cx)));
                 }
             }
         }
@@ -154,9 +151,9 @@ impl Bridge {
             Event::Press { act, seal } => kernel.press(&at.plugin, at.surface, act, seal),
             Event::Rows { list, from, to } => {
                 let inbox = self.inbox.clone();
-                cx.spawn(async move |_| {
+                cx.background_executor().spawn(async move {
                     let answer = kernel.rows(&at.plugin, at.surface.clone(), list.clone(), from, to).await;
-                    match answer.map(|bytes| serde_json::from_slice(&bytes)) {
+                    match answer.map(|bytes| decode::<Rows>(&bytes)) {
                         Ok(Ok(rows)) => drop(inbox.unbounded_send(Msg::Rows { at, list, rows })),
                         other => log::warn!("plugins: {} gave no rows: {other:?}", at.plugin),
                     }
@@ -191,9 +188,9 @@ impl Bridge {
         }
         let frame = Frame { width, height, dark: is_dark(cx) };
         let escaped = self.escaped(&at);
-        cx.spawn(async move |_| {
+        cx.background_executor().spawn(async move {
             let answer = kernel.render(&at.plugin, at.surface.clone(), frame).await;
-            match answer.map(|bytes| serde_json::from_slice::<Node>(&bytes)) {
+            match answer.map(|bytes| decode::<Node>(&bytes)) {
                 Ok(Ok(tree)) => drop(inbox.unbounded_send(Msg::Drawn { at, tree: Box::new(tree), escaped })),
                 other => log::warn!("plugins: {} drew nothing: {other:?}", at.plugin),
             }

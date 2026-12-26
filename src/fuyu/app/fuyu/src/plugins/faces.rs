@@ -4,12 +4,13 @@ use app_render::Page;
 use app_shell_core::board::size::WidgetSize;
 use app_shell_ui::board::Piece;
 use fuyu_api::{Frame, Point};
-use fuyu_view::{Node, check};
+use fuyu_view::Node;
 use gpui::{AnyWindowHandle, App, Entity, SharedString, Window};
 
 use super::{
     bridge::{At, Bridge, Msg},
     pages::is_dark,
+    placed::decode,
     takes::Takes,
 };
 
@@ -95,9 +96,9 @@ impl Bridge {
         let inbox = self.inbox.clone();
         let at = surface_of(&piece);
         let frame = Frame { width: piece.room.width as u32, height: piece.room.height as u32, dark: is_dark(cx) };
-        cx.spawn(async move |_| {
+        cx.background_executor().spawn(async move {
             let answer = kernel.render(&at.plugin, at.surface.clone(), frame).await;
-            match answer.map(|bytes| serde_json::from_slice::<Node>(&bytes)) {
+            match answer.map(|bytes| decode::<Node>(&bytes)) {
                 Ok(Ok(tree)) => drop(inbox.unbounded_send(Msg::Widget { piece, tree: Box::new(tree) })),
                 other => log::warn!("plugins: {} drew nothing: {other:?}", at.plugin),
             }
@@ -124,10 +125,6 @@ impl Bridge {
         let at = surface_of(piece);
         let is_wanted = self.faces.borrow().showing().any(|one| same_room(one, piece));
         let Some(kernel) = self.kernel().filter(|_| is_wanted) else { return };
-        if let Err(broken) = check(&tree) {
-            log::warn!("plugins: {} drew {} wrongly: {broken}", at.plugin, at.surface.id);
-            return;
-        }
         let card = piece.id.strip_prefix(DESKTOP);
         let own = card.and_then(|card| self.desktop_window(card, cx));
         if card.is_some() && own.is_none() {

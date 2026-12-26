@@ -18,6 +18,13 @@ use read::Facts;
 const CARD: f32 = 240.0;
 const SHARE: f32 = 10.0;
 const SPARSE: usize = 62;
+const MAX_GROUPS: usize = 32;
+const MAX_POINTS: usize = 16_384;
+const MAX_CELLS: usize = 32_768;
+
+fn too_large(groups: usize, longest: usize) -> bool {
+    groups > MAX_GROUPS || longest > MAX_POINTS || groups.saturating_mul(longest) > MAX_CELLS
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ChartKind {
@@ -177,7 +184,9 @@ impl Chart {
     }
 
     pub fn series(mut self, series: impl IntoIterator<Item = Series>) -> Self {
-        self.facts.series = series.into_iter().collect();
+        let series: Vec<_> = series.into_iter().take(MAX_GROUPS + 1).collect();
+        let longest = series.iter().map(|one| one.values.len()).max().unwrap_or(0);
+        self.facts.series = if too_large(series.len(), longest) { Vec::new() } else { series };
         self
     }
 
@@ -276,7 +285,7 @@ impl Chart {
         let (span, ticks) = scale::axis(low, high, self.range, ((tall / 34.0) as usize).clamp(1, 5));
         let tight = scale::Span { low: self.range.0.unwrap_or(low), high: self.range.1.unwrap_or(high) };
         let span = if kind == ChartKind::Spark && high > low && tight.high > tight.low && (tight.high - tight.low).is_finite() { tight } else { span };
-        let marks = self.facts.series.iter().zip(self.colors(theme)).enumerate().map(|(at, (one, color))| Mark { values: Rc::clone(&one.values), color, dash: colors::dash(at) }).collect();
+        let marks = seen.into_iter().zip(self.colors(theme)).enumerate().map(|(at, (values, color))| Mark { values, color, dash: colors::dash(at) }).collect();
         let quiet = kind == ChartKind::Spark || !self.axes;
         Drawing {
             kind,
