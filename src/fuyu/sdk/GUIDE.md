@@ -1124,6 +1124,7 @@ let notice = Notice {
 | 处理器、内存、显卡、网速、最占的程序 | `machine`（`sysinfo`） | `SysinfoV1` | `FakeSysinfo`：`set_base`、`set_gpu`、`set_programs`、`set_disk`、`set_battery`、`asked()` |
 | U 盘和移动硬盘 | `machine`（`volumes`） | `VolumesV1` | `FakeVolumes`：`set(Option<Vec<Volume>>)`、`asked()` |
 | 焦点控件 | `desktop`（`accessibility`） | `AccessibilityV1` | `FakeAccessibility`：`set_focused(…)` |
+| 别的程序的窗口 | `desktop`（`windows`） | `WindowsV1` | `FakeWindows`：`set_windows`、`places()`、`refuse_places(…)` |
 | 前台程序、已装的程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)`、`set_installed(…)`、`launched()` |
 | 选中的文字 | `input`（`selection`） | `SelectionV1` | `FakeSelections`：`answer(Selection)` |
 | 全局快捷键 | `input`（`hotkey`） | `HotkeyV1` | `FakeHotkey`：`held()`、`set_taken(键)` |
@@ -1251,6 +1252,17 @@ cx.send(async move {
 `external(())` 返回现在插着的 U 盘、存储卡和 USB 硬盘 `Vec<Volume>`（`root`、`label`、`file_system`、`serial`、`total_bytes`、`free_bytes`），不读盘上的文件，没插卡的读卡器不列。插上或拔掉时来 `changed()`（`()`），收到再列一次，不用定时去问；刚插上的盘可能要过一两秒才读得出名字和大小。
 
 Mac 上这两样都回 `unsupported`：用 `fs/v1` 监听 `/Volumes`。
+
+### 别的程序的窗口 `WindowsV1`
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `list`、`front` | `()` | `Vec<Window>`、最前面的 `Option<Window>`。`bounds` 是看得见的边框，Windows 上是物理像素，Mac 上是点 |
+| `focus` | `Focus { id }` | `()`：带到最前面 |
+| `place` | `Place { id, bounds }` | `Bounds`：摆完真正落在哪。最小化、最大化的先还原，不抢焦点。浮屿自己的窗口回 `protected`，窗口没了回 `gone`，Mac 没有「辅助功能」权限回 `os-permission` |
+| `covered` | `()` | 被全屏程序占满的屏 `Vec<Bounds>` |
+
+订阅 `front()`、`covered()`，和 `flashed()`（任务栏闪了，只在 Windows）。
 
 ### 前台程序和焦点控件 `AppsV1`、`AccessibilityV1`
 

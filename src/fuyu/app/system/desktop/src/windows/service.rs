@@ -4,10 +4,11 @@ use app_system_base::{
     contract::{BoxFuture, Caller, Failure},
     reply::{in_background, within_time},
 };
-use fuyu_system_desktop::windows::{Bounds, Focus, Window, Windows as Contract};
+use fuyu_system_desktop::windows::{Bounds, Focus, Place, Window, Windows as Contract};
 
 use super::Windows;
 
+const PLACE_BUDGET: Duration = Duration::from_secs(5);
 const FOCUS_BUDGET: Duration = Duration::from_secs(3);
 
 type Answer<'a, T> = BoxFuture<'a, Result<T, Failure>>;
@@ -28,6 +29,11 @@ impl Contract for WindowsService {
     fn focus(&self, _: Caller, request: Focus) -> Answer<'_, ()> {
         let desk = Arc::clone(&self.0.desk);
         within_time(FOCUS_BUDGET, move || desk.focus(request.id))
+    }
+
+    fn place(&self, _: Caller, request: Place) -> Answer<'_, Bounds> {
+        let windows = Arc::clone(&self.0);
+        within_time(PLACE_BUDGET, move || windows.place(request))
     }
 
     fn covered(&self, _: Caller, _: ()) -> Answer<'_, Vec<Bounds>> {

@@ -380,6 +380,16 @@ impl Desk for System {
         bring_forward(here.is_some(), &mut target)
     }
 
+    fn owner(&self, id: u64) -> Option<u32> {
+        let seen = on_screen();
+        let here = seen.iter().find(|window| window.id == id).map(|window| window.pid);
+        here.or_else(|| away(&seen).iter().find(|window| window.id == id).map(|window| window.pid))
+    }
+
+    fn place(&self, _id: u64, _bounds: Bounds) -> Result<Bounds> {
+        Err(Error::unsupported("macOS does not move windows yet"))
+    }
+
     fn watch_flashes(&self, _: Told) -> Result<Subscription> {
         Err(Error::unsupported("the Dock does not tell about its icons"))
     }

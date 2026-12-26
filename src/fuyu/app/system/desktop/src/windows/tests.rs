@@ -5,6 +5,7 @@ use std::{
 };
 
 use app_system_base::{
+    Code,
     contract::Caller,
     flow::{Heard, begin},
     oneshot,
@@ -37,6 +38,14 @@ impl Desk for Fake {
         found.then_some(()).ok_or_else(|| Error::gone("gone"))
     }
 
+    fn owner(&self, id: u64) -> Option<u32> {
+        self.windows().iter().find(|window| window.id == id).map(|window| window.pid)
+    }
+
+    fn place(&self, _: u64, bounds: Bounds) -> Result<Bounds> {
+        Ok(bounds)
+    }
+
     fn watch_flashes(&self, told: flash::Told) -> Result<Subscription> {
         for window in self.windows().iter() {
             told(window.clone());
@@ -55,6 +64,21 @@ fn window(id: u64, title: &str) -> Window {
         minimized: false,
         maximized: false,
     }
+}
+
+#[test]
+fn a_window_is_placed_unless_it_is_gone_is_one_of_ours_or_the_size_is_nonsense() {
+    let fake = Fake::default();
+    let mut own = window(2, "own");
+    own.pid = std::process::id();
+    *fake.windows() = vec![window(1, "one"), own];
+    let windows = Windows::new(Arc::new(fake), None, Poller::default());
+    let bounds = |width| Bounds { x: -5, y: 5, width, height: 9 };
+    let place = |id, width| windows.place(Place { id, bounds: bounds(width) });
+    assert_eq!(place(1, 7), Ok(bounds(7)));
+    let refusals = [(3, 7), (2, 7), (1, 0), (1, i32::MAX)].map(|(id, width)| place(id, width));
+    let codes = refusals.map(|refusal| refusal.unwrap_err().code);
+    assert_eq!(codes, [Code::Gone, Code::Protected, Code::Invalid, Code::Invalid]);
 }
 
 fn wait_for(heard: &Heard) -> Vec<Value> {

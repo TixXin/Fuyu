@@ -23,7 +23,10 @@ use windows::{
     core::{BOOL, w},
 };
 
+mod place;
+
 use super::{Desk, flash::Told};
+use place::place;
 use crate::apps::{cloaked, process_of, program_of};
 
 const DESKTOP_CLASSES: [&str; 4] = [
@@ -73,6 +76,16 @@ impl Desk for System {
         } else {
             Err(Error::failed("Windows did not let the window come forward"))
         }
+    }
+
+    fn owner(&self, id: u64) -> Option<u32> {
+        let window = HWND(id as usize as *mut _);
+        let there = id != 0 && unsafe { IsWindow(Some(window)) }.as_bool();
+        there.then(|| process_of(window))
+    }
+
+    fn place(&self, id: u64, bounds: Bounds) -> Result<Bounds> {
+        place(HWND(id as usize as *mut _), bounds)
     }
 
     fn watch_flashes(&self, told: Told) -> Result<Subscription> {

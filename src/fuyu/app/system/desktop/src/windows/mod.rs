@@ -27,11 +27,12 @@ use app_system_base::{
 };
 use fuyu_system_desktop::{
     apps::App,
-    windows::{Bounds, Window},
+    windows::{Bounds, Place, Window},
 };
 
 pub use service::WindowsService;
 
+const FARTHEST: i32 = 1 << 20;
 const FRONT_POLL: Duration = Duration::from_millis(250);
 const COVERED_POLL: Duration = Duration::from_millis(500);
 
@@ -39,6 +40,8 @@ pub trait Desk: Send + Sync + 'static {
     fn list(&self) -> Result<Vec<Window>>;
     fn front(&self) -> Option<Window>;
     fn focus(&self, id: u64) -> Result<()>;
+    fn owner(&self, id: u64) -> Option<u32>;
+    fn place(&self, id: u64, bounds: Bounds) -> Result<Bounds>;
     fn watch_flashes(&self, told: flash::Told) -> Result<Subscription>;
 }
 
@@ -71,6 +74,22 @@ impl Windows {
             covering,
             poller,
         }
+    }
+
+    pub fn place(&self, request: Place) -> Result<Bounds> {
+        let Place { id, bounds } = request;
+        if !(1..=FARTHEST).contains(&bounds.width)
+            || !(1..=FARTHEST).contains(&bounds.height)
+            || bounds.x.saturating_abs() > FARTHEST
+            || bounds.y.saturating_abs() > FARTHEST
+        {
+            return Err(Error::invalid("a window cannot have that size and place"));
+        }
+        let owner = self.desk.owner(id).ok_or_else(|| Error::gone("there is no such window"))?;
+        if owner == std::process::id() {
+            return Err(Error::protected("Fuyu places its own windows itself"));
+        }
+        self.desk.place(id, bounds)
     }
 
     pub fn watch_front(&self, out: Out<Option<Window>>) -> Flow {

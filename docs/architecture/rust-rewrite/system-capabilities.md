@@ -252,8 +252,9 @@ last_reviewed: 2026-12-23
 **18. `windows` 别的程序的窗口**
 
 - 第 1 批：`list`、`front`、`focus`。订阅：前台窗口、哪块屏被占满
-- 以后：`move`、`resize`、`minimize`、`show_desktop`、`console_of`（命令行程序在哪个窗口哪个标签）。订阅：`flash`（任务栏闪了，说是哪个程序）
-- `move` 收逻辑坐标，缩放、看不见的边、最大化要先还原、受保护的窗口都由它处理。`console_of` 要临时改标题去找，最多等 900 毫秒（`K/agent_status/wt_focus.rs:8`），主程序保证改回来
+- 已做：`place`（把窗口摆到哪、多大，一次做完；收和 `list` 一样的坐标，Windows 是物理像素、Mac 是点）
+- 以后：`minimize`、`show_desktop`、`console_of`（命令行程序在哪个窗口哪个标签）。订阅：`flash`（任务栏闪了，说是哪个程序）
+- `place` 自己处理看不见的边、最大化和最小化要先还原、换了缩放再摆一次；不抢焦点、不改层级，浮屿自己的窗口不给摆。逻辑坐标由插件换算。`console_of` 要临时改标题去找，最多等 900 毫秒（`K/agent_status/wt_focus.rs:8`），主程序保证改回来
 - 现有：125 行照搬，2,689 行改（7/1）。全屏判断 529 行带 735 行测试，是踩坑攒出来的，别重写。在 `P/win32/window.rs`、`P/fullscreen_match.rs`、`S/{win32,macos}/managed_windows.rs`、`S/wechat_reminders/shell_hub.rs`
 - 接口：Win `EnumWindows`、DWM、`RegisterShellHookWindow`；Mac CGWindowList、辅助功能、没公开的桌面空间接口
 - 谁用：岛的全屏让位、AI 会话、截图、消息、分屏

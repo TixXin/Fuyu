@@ -6,13 +6,15 @@ use std::{
 
 use windows::{
     Win32::{
-        Foundation::WPARAM,
+        Foundation::{LRESULT, WPARAM},
         System::StationsAndDesktops::{CreateDesktopW, DESKTOP_CONTROL_FLAGS, SetThreadDesktop},
         UI::{
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext},
             WindowsAndMessaging::{
-                CreateWindowExW, PostMessageW, SW_SHOWMINNOACTIVE, SW_SHOWNA, WINDOW_EX_STYLE,
-                WS_POPUP,
+                CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, PostMessageW, RegisterClassW,
+                SW_MAXIMIZE, SW_SHOWMINNOACTIVE, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOZORDER,
+                SetWindowLongPtrW, SetWindowPos, WINDOW_EX_STYLE, WM_MOVE, WNDCLASSW,
+                WS_OVERLAPPEDWINDOW, WS_POPUP,
             },
         },
     },
@@ -118,9 +120,91 @@ fn on_a_hidden_desktop() {
         assert_eq!(small.bounds, bounds);
         let _ = System.focus(id(below));
         assert!(!unsafe { IsIconic(below) }.as_bool());
+        windows_go_where_they_are_told();
+        std::process::exit(0);
     })
     .join()
     .unwrap();
+}
+
+unsafe extern "system" fn grows_when_moved(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    let small = unsafe { GetWindowLongPtrW(window, GWLP_USERDATA) } == 0;
+    if message == WM_MOVE && small && lparam.0 as i16 >= 300 {
+        unsafe {
+            SetWindowLongPtrW(window, GWLP_USERDATA, 1);
+            let grown = SWP_NOZORDER | SWP_NOACTIVATE;
+            SetWindowPos(window, None, 333, 333, 777, 555, grown).unwrap();
+        }
+    }
+    unsafe { DefWindowProcW(window, message, wparam, lparam) }
+}
+
+fn windows_go_where_they_are_told() {
+    let class = WNDCLASSW {
+        lpfnWndProc: Some(grows_when_moved),
+        lpszClassName: w!("fuyu-place"),
+        ..Default::default()
+    };
+    unsafe { RegisterClassW(&class) };
+    let framed = unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            w!("fuyu-place"),
+            w!("framed"),
+            WS_OVERLAPPEDWINDOW,
+            10,
+            20,
+            500,
+            400,
+            None,
+            None,
+            None,
+            None,
+        )
+    }
+    .unwrap();
+    let above = open(WINDOW_EX_STYLE(0), w!("above the framed one"), None);
+    let _ = System.focus(id(above));
+    let placed = |x, y, width, height| {
+        let wanted = Bounds { x, y, width, height };
+        assert_eq!(System.place(id(framed), wanted), Ok(wanted));
+        assert_eq!(bounds(framed, false), wanted);
+        let front = unsafe { GetForegroundWindow() };
+        assert_ne!(front, framed, "it came forward");
+    };
+    let _ = unsafe { ShowWindow(framed, SW_SHOWNA) };
+    placed(40, 50, 640, 480);
+    placed(301, 303, 641, 479);
+    assert_eq!(unsafe { GetWindowLongPtrW(framed, GWLP_USERDATA) }, 1);
+    let _ = unsafe { ShowWindow(framed, SW_SHOWMINNOACTIVE) };
+    placed(60, 70, 701, 503);
+    let _ = unsafe { ShowWindow(framed, SW_MAXIMIZE) };
+    assert!(unsafe { IsZoomed(framed) }.as_bool());
+    let _ = System.focus(id(above));
+    placed(0, 0, 803, 601);
+    let _ = unsafe { ShowWindow(framed, SW_MAXIMIZE) };
+    let _ = unsafe { ShowWindow(framed, SW_SHOWMINNOACTIVE) };
+    placed(5, 6, 700, 500);
+    assert!(!unsafe { IsZoomed(framed) }.as_bool());
+    let least = System.place(id(framed), Bounds { x: 5, y: 6, width: 1, height: 1 }).unwrap();
+    assert!(least.width > 1 && (least.x, least.y) == (5, 6), "{least:?}");
+    for window in [framed, above] {
+        unsafe { DestroyWindow(window) }.unwrap();
+    }
+}
+
+#[test]
+fn a_border_that_cannot_be_one_is_not_added() {
+    let area = |x, y, width, height| Bounds { x, y, width, height };
+    let wanted = area(100, 100, 500, 400);
+    let borders = |outer, frame| place::with_borders(wanted, outer, frame);
+    assert_eq!(borders(area(0, 0, 214, 107), area(7, 0, 200, 100)), area(93, 100, 514, 407));
+    assert_eq!(borders(area(-32000, -32000, 160, 28), area(9, 9, 300, 200)), wanted);
 }
 
 #[test]
