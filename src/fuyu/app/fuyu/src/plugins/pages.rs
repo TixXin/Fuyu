@@ -241,7 +241,11 @@ impl Bridge {
                 room
             }
         };
-        let frame = Frame::new(width, height, is_dark(cx));
+        let dark = match at.surface.point {
+            Point::Window if self.active(&at) => self.taskbar_dark(&at, cx),
+            _ => None,
+        };
+        let frame = Frame::new(width, height, dark.unwrap_or_else(|| is_dark(cx)));
         let escaped = self.escaped(&at);
         self.request(at, Request { frame, escaped, widget: None, retry: false }, cx);
     }
