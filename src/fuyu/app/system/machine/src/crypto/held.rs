@@ -196,11 +196,7 @@ impl Book {
                 .agree(&with.peer.0, &mut material)?;
         }
         let numbered = agree.keys.iter().any(|good_for| *good_for != Use::Once);
-        let used_up = if numbered {
-            self.fresh_in(plugin, agree)
-        } else {
-            Vec::new()
-        };
+        let used_up = self.fresh_in(plugin, agree);
         if numbered && used_up.is_empty() {
             return Err(
                 Error::invalid("numbered keys need a private key that was just made").into(),

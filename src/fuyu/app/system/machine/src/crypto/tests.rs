@@ -459,6 +459,11 @@ fn numbered_keys_never_come_twice_from_the_same_agreement() {
         assert_eq!(code(bench.crypto.agree(PHONE, &again)), "bad-params");
     }
     let session = agree(ours.key, &theirs, &[TO_DESKTOP, TO_MOBILE]);
+    let other = bench.crypto.make(PHONE).unwrap();
+    let first_for_another_use = agree(other.key, &theirs, &[Use::Once]);
+    assert!(bench.crypto.agree(PHONE, &first_for_another_use).is_ok());
+    let then_numbered = agree(other.key, &theirs, &[TO_DESKTOP]);
+    assert_eq!(code(bench.crypto.agree(PHONE, &then_numbered)), "gone");
     assert_eq!(bench.crypto.agree(PHONE, &session).unwrap().len(), 2);
     assert_eq!(code(bench.crypto.agree(PHONE, &session)), "gone");
 

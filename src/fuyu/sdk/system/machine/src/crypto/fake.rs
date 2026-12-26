@@ -175,18 +175,17 @@ impl Fakes {
             }
         });
         let made: Vec<Key> = made.collect();
-        if agree.keys.iter().any(|how| *how != Use::Once) {
-            let count = self.keys.len();
-            self.keys.retain(|number, key| {
-                !(matches!(key, Key::Private { fresh: true, .. })
-                    && agree.with.iter().any(|with| with.key == *number))
-            });
-            if self.keys.len() == count {
-                return Err(Failure::new(
-                    Failure::BAD_PARAMS,
-                    "that needs a key that was just made",
-                ));
-            }
+        let count = self.keys.len();
+        self.keys.retain(|number, key| {
+            !(matches!(key, Key::Private { fresh: true, .. })
+                && agree.with.iter().any(|with| with.key == *number))
+        });
+        let numbered = agree.keys.iter().any(|how| *how != Use::Once);
+        if numbered && self.keys.len() == count {
+            return Err(Failure::new(
+                Failure::BAD_PARAMS,
+                "that needs a key that was just made",
+            ));
         }
         Ok(made.into_iter().map(|key| self.add(key)).collect())
     }

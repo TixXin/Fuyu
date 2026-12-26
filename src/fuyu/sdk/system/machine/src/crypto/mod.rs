@@ -133,9 +133,12 @@ pub struct Agree {
     pub salt: Bytes,
     /// The info text.
     pub info: String,
-    /// The keys to make, in the order they are cut from the result. Numbered
-    /// ones need a private key from [`Crypto::make`] that was never kept, and
-    /// use it up: the same agreement can then never start at 0 again.
+    /// The keys to make, in the order they are cut from the result.
+    ///
+    /// An agreement uses up every private key in it that [`Crypto::make`] gave
+    /// and that was never kept. Numbered keys need at least one of these, so
+    /// that no key comes twice: neither one that starts at 0 again, nor one
+    /// for another use.
     pub keys: Vec<Use>,
 }
 

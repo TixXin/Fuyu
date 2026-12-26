@@ -32,7 +32,7 @@
 - [x] 旧版存的两种写法都认；抄到插件读不到的一格，旧的那条不动，退回旧版照常用（`keys_the_old_app_kept_are_copied_to_a_place_no_plugin_reads_and_stay_for_the_old_app`）
 - [x] 存着但坏了回 `damaged`，不拿新的盖掉（`a_damaged_key_is_told_and_never_replaced`）
 - [x] 发送的序号由主程序数，只增不重；收到旧序号、改过的密文、对不上的随机数都不开，也不推进序号（`numbers_only_go_up_and_an_old_frame_is_never_opened_again`）
-- [x] 带序号的钥匙要有一把刚生成、没存过的私钥参与，用完即作废，同一次协商不会又从 0 数起（`numbered_keys_never_come_twice_from_the_same_agreement`）
+- [x] 刚生成的私钥参与一次协商就作废，带序号的钥匙必须有它参与：同一次协商不会又从 0 数起，也不会再算出一把同值的钥匙另作他用（`numbered_keys_never_come_twice_from_the_same_agreement`）
 - [x] 只用一次的钥匙封一段、开一段就不再能用（`a_key_used_once_opens_one_text_and_seals_one`）
 - [x] 对方的公钥不在曲线上、写法不对都拒（`a_public_key_that_is_not_on_the_curve_is_refused`）
 - [x] 插件崩溃、换新、闲置收起：只留它点名要留的，序号接着数；停用一把不留；卸载连存着的一起删（`when_a_run_ends_only_the_keys_it_holds_stay_and_the_numbers_go_on`、`turning_the_plugin_off_drops_the_keys_it_holds_too`、`a_key_asked_for_before_the_run_ended_is_neither_held_nor_kept_afterwards`，内核一侧 `kernel/tests/ended.rs`）
