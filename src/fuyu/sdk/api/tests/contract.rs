@@ -61,6 +61,25 @@ fn a_call_goes_through_the_untyped_side_and_back() {
 }
 
 #[test]
+fn an_older_provider_can_omit_new_calls_and_streams() {
+    struct Original;
+
+    impl Echo for Original {
+        fn shout(&self, _: Caller, request: String) -> BoxFuture<'_, Result<String, Failure>> {
+            Box::pin(async move { Ok(request) })
+        }
+    }
+
+    let typed = EchoV1::proxy(EchoV1::serve(Arc::new(Original)));
+    assert_eq!(now(typed.shout(Caller::default(), "hi".into())), Ok("hi".into()));
+    let missing = now(typed.whisper_slowly(Caller::default(), "hi".into())).unwrap_err();
+    assert!(missing.is(Failure::UNSUPPORTED));
+    let parts = Parts::new(Arc::new(|_| panic!("unsupported stream sent a part")));
+    let missing = now(typed.count(Caller::default(), 3, Out::new(parts))).unwrap_err();
+    assert!(missing.is(Failure::UNSUPPORTED));
+}
+
+#[test]
 fn states_and_events_are_listed_in_any_declaration_order() {
     assert_eq!(EchoV1::METHODS, ["shout", "whisper_slowly", "count"]);
     assert_eq!(EchoV1::WITHIN, [("whisper_slowly", 120), ("count", 300)]);
@@ -68,6 +87,35 @@ fn states_and_events_are_listed_in_any_declaration_order() {
     assert_eq!(EchoV1::EVENTS, ["heard"]);
     assert_eq!((EchoV1::status().name, EchoV1::status().kind), ("status", SignalKind::State));
     assert_eq!((EchoV1::heard().service, EchoV1::heard().kind), ("echo/v1", SignalKind::Event));
+}
+
+#[test]
+fn new_enum_values_are_distinct_from_known_choices() {
+    use fuyu_api::{Closed, Edit, Outbound, Point, SettingKind};
+
+    let incoming = read_batch::<Inbound>(br#"[
+        {"closed":{"surface":{"point":"island.banner/v2","id":"a"},"why":"later"}},
+        {"visible":{"surface":{"point":"future/v1","id":"b"},"visible":true}}
+    ]"#);
+    assert!(matches!(&incoming[0], Ok(Inbound::Closed { surface, why: Closed::Unknown }) if surface.point == Point::Banner));
+    assert!(matches!(&incoming[1], Ok(Inbound::Visible { surface, .. }) if surface.point == Point::Unknown));
+    assert!(!Point::ALL.contains(&Point::Unknown));
+    assert_eq!(serde_json::from_str::<SettingKind>(r#""dial""#).unwrap(), SettingKind::Unknown);
+
+    let outgoing = read_batch::<Outbound>(br#"[
+        {"watch":{"id":9,"service":"a/v1","signal":"b","kind":"future","body":null}},
+        {"edit":{"surface":{"point":"island.page/v2","id":"a"},"key":"k","edit":{"replace":{"from":1}}}},
+        {"edit":{"surface":{"point":"island.page/v2","id":"a"},"key":"k","edit":"undo"}}
+    ]"#);
+    assert!(matches!(outgoing[0], Ok(Outbound::Watch { id: 9, kind: SignalKind::Unknown, .. })));
+    for edit in &outgoing[1..] {
+        assert!(matches!(edit, Ok(Outbound::Edit { edit: Edit::Unknown, .. })));
+    }
+    for edit in [Edit::Clear, Edit::Set("abc".into()), Edit::Insert("x".into())] {
+        let written = serde_json::to_string(&edit).unwrap();
+        assert_eq!(serde_json::from_str::<Edit>(&written).unwrap(), edit);
+    }
+    assert!(serde_json::from_str::<Edit>(r#"{"insert":42}"#).is_err());
 }
 
 #[test]

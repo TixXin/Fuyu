@@ -367,6 +367,9 @@ impl Hub {
     }
 
     pub fn publish(&self, key: &Key, publish: Publish) -> Result<Vec<Arc<str>>, Option<String>> {
+        if publish.kind == SignalKind::Unknown {
+            return Ok(Vec::new());
+        }
         let mut tables = lock(&self.tables);
         let by_plugin = &**publish.provider != SYSTEM;
         if let Some(generation) = publish.source
@@ -428,6 +431,7 @@ impl Hub {
                 topic.events.push_back((Instant::now(), item.clone()));
                 topic.trim(&self.limits);
             }
+            SignalKind::Unknown => return Ok(Vec::new()),
         }
         let (mut listeners, mut plugins) = (Vec::<Hears>::new(), Vec::new());
         if publish.active {
@@ -582,6 +586,7 @@ impl Hub {
                         .and_then(|now| topic.last.get(&now))
                         .map_or(0, |item| item.seq),
                     SignalKind::Event => topic.seq,
+                    SignalKind::Unknown => return false,
                 };
                 sub.watches.iter().any(|watch| watch.got < latest)
             })

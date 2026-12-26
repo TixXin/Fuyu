@@ -150,7 +150,7 @@ fn control(setting: &Setting, now: &Json, lang: Lang) -> Control {
         SettingKind::Time => Control::Time { value: text },
         SettingKind::Weekday => Control::weekdays(many(now), lang),
         SettingKind::Date => Control::Date { value: text },
-        SettingKind::Password => Control::Status {
+        SettingKind::Password | SettingKind::Unknown => Control::Status {
             text: Word::Later.shared(lang),
             tone: Tone::Dim,
         },

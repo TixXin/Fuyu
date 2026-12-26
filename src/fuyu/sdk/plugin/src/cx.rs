@@ -11,28 +11,39 @@ use serde_json::value::RawValue;
 
 use crate::Movable;
 use crate::env::Env;
-use crate::link::{HostWire, Link};
+use crate::link::{HostWire, Link, Origin};
 
 /// 一路订阅，退订时用。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Watch(pub(crate) u64);
 
+type Posted<A> = Vec<(Option<u64>, A)>;
+
 /// 给本插件提供的服务实现用：它们拿不到 `&mut self`，把动作交回来处理。
-pub struct Handle<A>(Arc<Mutex<Vec<A>>>);
+pub struct Handle<A> {
+    origin: Origin,
+    acts: Arc<Mutex<Posted<A>>>,
+}
+
+const _: fn(Handle<()>) = |handle| {
+    fn send_sync(_: impl Send + Sync) {}
+    send_sync(handle);
+};
 
 impl<A> Clone for Handle<A> {
     fn clone(&self) -> Self {
-        Self(Arc::clone(&self.0))
+        Self { origin: self.origin.clone(), acts: Arc::clone(&self.acts) }
     }
 }
 
 impl<A> Handle<A> {
     pub fn post(&self, act: A) {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).push(act);
+        let during = self.origin.get();
+        self.acts.lock().unwrap_or_else(PoisonError::into_inner).push((during, act));
     }
 
-    pub(crate) fn take(&self) -> Vec<A> {
-        std::mem::take(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    pub(crate) fn take(&self) -> Posted<A> {
+        std::mem::take(&mut self.acts.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 
@@ -56,13 +67,14 @@ pub(crate) struct Core<A> {
 
 impl<A> Default for Core<A> {
     fn default() -> Self {
+        let link = Link::default();
         Self {
             env: Env::default(),
-            link: Link::default(),
+            posted: Handle { origin: link.origin.clone(), acts: Arc::default() },
+            link,
             tasks: Vec::new(),
             watches: SmallMap::default(),
             served: SmallMap::default(),
-            posted: Handle(Arc::default()),
             user: None,
         }
     }
@@ -109,7 +121,7 @@ impl<A: Movable + 'static> Cx<'_, A> {
     }
 
     fn task(&mut self, future: BoxFuture<'static, Option<A>>) {
-        let during = self.core.link.lock().during;
+        let during = self.core.link.origin.get();
         self.core.tasks.push(Task { serves: None, during, future });
     }
 
@@ -178,7 +190,7 @@ impl<A: Movable + 'static> Cx<'_, A> {
             Ok(pair) => pair,
             Err(error) => return eprintln!("{} {}: {error}", signal.service, signal.name),
         };
-        let during = self.core.link.lock().during;
+        let during = self.core.link.origin.get();
         let (service, name) = (signal.service.to_owned(), signal.name.to_owned());
         let param = (param.get() != "null").then_some(param);
         self.core.link.push(Outbound::Publish { service, signal: name, kind: signal.kind, param, full: true, body, during });

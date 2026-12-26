@@ -77,6 +77,9 @@ impl Page {
     }
 
     pub fn edit(&mut self, key: &str, edit: Edit, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if edit == Edit::Unknown {
+            return false;
+        }
         let inserted = matches!(edit, Edit::Insert(_));
         let text = if let Some(kept) = self.kept.inputs.get(key) {
             kept.entity.update(cx, |input, cx| {
@@ -84,6 +87,7 @@ impl Page {
                     Edit::Clear => input.set_text("", window, cx),
                     Edit::Set(text) => input.set_text(text, window, cx),
                     Edit::Insert(text) => input.insert(text, window, cx),
+                    Edit::Unknown => {}
                 }
                 input.text(cx)
             })
@@ -93,6 +97,7 @@ impl Page {
                     Edit::Clear => area.set_text("", window, cx),
                     Edit::Set(text) => area.set_text(text, window, cx),
                     Edit::Insert(text) => area.insert(text, window, cx),
+                    Edit::Unknown => {}
                 }
                 area.text(cx)
             })

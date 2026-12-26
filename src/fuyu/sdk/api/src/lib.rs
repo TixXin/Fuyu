@@ -10,7 +10,8 @@ mod small_map;
 mod surface;
 
 pub use contract::{
-    BoxFuture, Caller, Click, Confirmation, Contract, Failure, Give, Out, Parts, Shared, Signal, SignalKind, Wire, decode, encode,
+    BoxFuture, Caller, Click, Confirmation, Contract, Failure, Give, Out, Parts, Shared, Signal,
+    SignalKind, Wire, decode, encode, method_budget_ms,
 };
 pub use manifest::{Command, Manifest, PluginRuntime, PointEntry, Setting, SettingKind, Words};
 pub use message::{

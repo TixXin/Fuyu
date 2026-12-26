@@ -6,13 +6,15 @@ macro_rules! points {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
         pub enum Point {
             $($(#[$doc])* #[serde(rename = $name)] $variant,)*
+            #[serde(other, rename = "unknown")]
+            Unknown,
         }
 
         impl Point {
             pub const ALL: &[Point] = &[$(Point::$variant,)*];
 
             pub const fn name(self) -> &'static str {
-                match self { $(Point::$variant => $name,)* }
+                match self { $(Point::$variant => $name,)* Point::Unknown => "unknown" }
             }
         }
     };

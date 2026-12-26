@@ -76,6 +76,10 @@ impl Unit {
                     call.abort();
                 }
             }
+            Outbound::Watch { id, kind: SignalKind::Unknown, .. } => {
+                let failure = Failure::new(Failure::UNSUPPORTED, "unknown signal kind");
+                self.say(&Inbound::Failed { id, failure });
+            }
             Outbound::Watch {
                 id,
                 service,

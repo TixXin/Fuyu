@@ -6,7 +6,7 @@ use std::{
     task::{Context, Poll},
 };
 
-use fuyu_api::{BoxFuture, Caller, Failure, MESSAGE_LIMIT, Outbound, Parts, SmallMap, Wire};
+use fuyu_api::{BoxFuture, Caller, Failure, MESSAGE_LIMIT, Outbound, Parts, SmallMap, Wire, method_budget_ms};
 use serde_json::value::RawValue;
 
 const BUDGET_MS: u32 = 30_000;
@@ -17,9 +17,8 @@ const TURN_LARGEST: usize = 15 << 20;
 pub(crate) struct Queue {
     pub next: u64,
     pub out: Vec<Outbound>,
-    pub listeners: SmallMap<u64, Parts>,
+    pub listeners: SmallMap<u64, (Option<u64>, Parts)>,
     pub answers: SmallMap<u64, Result<Vec<u8>, Failure>>,
-    pub during: Option<u64>,
     sent: usize,
 }
 
@@ -50,11 +49,27 @@ impl Queue {
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct Link(Arc<Mutex<Queue>>);
+pub(crate) struct Origin(Arc<Mutex<Option<u64>>>);
+
+impl Origin {
+    pub fn get(&self) -> Option<u64> {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn set(&self, during: Option<u64>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = during;
+    }
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct Link {
+    queue: Arc<Mutex<Queue>>,
+    pub origin: Origin,
+}
 
 impl Link {
     pub fn lock(&self) -> MutexGuard<'_, Queue> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.queue.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn push(&self, message: Outbound) {
@@ -96,28 +111,21 @@ pub(crate) struct HostWire {
     pub within: &'static [(&'static str, u32)],
 }
 
-impl HostWire {
-    fn budget_ms(&self, method: &str) -> u32 {
-        let own = self.within.iter().find(|(name, _)| *name == method);
-        own.map_or(BUDGET_MS, |(_, secs)| secs.saturating_mul(1_000))
-    }
-}
-
 impl Wire for HostWire {
     fn call<'a>(&'a self, _caller: Caller, method: &'a str, body: Vec<u8>, parts: Parts) -> BoxFuture<'a, Result<Vec<u8>, Failure>> {
         let id = {
+            let during = self.link.origin.get();
             let mut queue = self.link.lock();
             let id = queue.id();
-            let during = queue.during;
             match queue.room(format_args!("{} {method}", self.service), body.len()) {
                 Ok(()) => {
-                    queue.listeners.insert(id, parts);
+                    queue.listeners.insert(id, (during, parts));
                     queue.out.push(Outbound::Call {
                         id,
                         service: self.service.to_owned(),
                         method: method.to_owned(),
                         body: text_of(body),
-                        budget_ms: self.budget_ms(method),
+                        budget_ms: method_budget_ms(self.within, method).unwrap_or(BUDGET_MS),
                         during,
                     });
                 }

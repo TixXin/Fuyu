@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use fuyu_plugin::api::{BoxFuture, Caller, Inbound, Outbound, read_batch};
+use fuyu_plugin::api::{BoxFuture, Caller, Inbound, Outbound, UserAct, raw, read_batch};
 use fuyu_plugin::fake::Fake;
-use fuyu_plugin::view::{Trail, button, column, input, text};
+use fuyu_plugin::view::{Action, Trail, button, column, input, text};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts, parse_texts, service};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -10,6 +10,7 @@ use serde_json::json;
 service! {
     pub trait Well as WellV1 = "well/v1" {
         async fn draw(u32) -> u32;
+        stream fn fill(()) -> u32;
         event rained -> u32;
         state level(u32) -> u32;
     }
@@ -99,6 +100,15 @@ impl Plugin for Water {
                 if cups == 7 {
                     let well = cx.service::<WellV1>();
                     cx.run(async move { well.draw(Caller::default(), 1).await }, |_| Act::Draw(3));
+                } else if cups == 8 {
+                    cx.post(Act::Draw(2));
+                    let handle = cx.handle();
+                    let well = cx.service::<WellV1>();
+                    cx.send(async move {
+                        handle.post(Act::Draw(3));
+                        let (out, _) = fuyu_plugin::each(move |n| handle.post(Act::Draw(n)));
+                        well.fill(Caller::default(), (), out).await
+                    });
                 }
             }
             Act::Note => self.note = cx.value().unwrap_or_default(),
@@ -198,7 +208,8 @@ fn a_parameterized_publication_carries_its_parameter_and_the_fake_filters_by_it(
     let mut runtime = fuyu_plugin::Runtime::<Water>::default();
     let out = runtime.turn(vec![Ok(Inbound::Command { id: 1, command: "level".into(), input: None })]);
     assert!(out.iter().any(|message| matches!(message,
-        Outbound::Publish { param: Some(param), full: true, body, .. } if param.get() == "2" && body.get() == "0"
+        Outbound::Publish { param: Some(param), full: true, body, during: Some(1), .. }
+            if param.get() == "2" && body.get() == "0"
     )));
 }
 
@@ -217,9 +228,59 @@ fn calls_caused_by_an_event_say_so_all_the_way_down_the_chain() {
 }
 
 #[test]
+fn posts_from_an_event_its_task_and_a_stream_part_keep_the_same_cause() {
+    let mut fake = Fake::<Water>::new().start();
+    fake.emit(WellV1::rained(), &8);
+    let fill = fake.calls().iter().find(|call| call.method == "fill").unwrap().clone();
+    assert!(fill.during.is_some());
+    fake.send(Inbound::Part { id: fill.id, body: raw(&4).unwrap() });
+    assert_eq!(fake.calls().len(), 4);
+    for call in fake.calls() {
+        assert_eq!(call.during, fill.during, "{}", call.body);
+    }
+}
+
+#[test]
 #[should_panic(expected = "插件启动失败")]
 fn state_that_cannot_be_read_stops_the_start_instead_of_being_overwritten() {
     Fake::<Water>::new().state(json!({"cups": "many"})).start();
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Grid {
+    revision: u32,
+    cells: std::collections::BTreeMap<(u32, u32), u32>,
+}
+
+impl Plugin for Grid {
+    type Act = bool;
+
+    fn view(&self, _surface: &Surface, _env: &Env) -> Node {
+        text("").into()
+    }
+
+    fn act(&mut self, put: bool, _cx: &mut Cx<bool>) {
+        self.revision += 1;
+        if put {
+            self.cells.insert((1, 2), 3);
+        } else {
+            self.cells.clear();
+        }
+    }
+}
+
+#[test]
+fn a_state_that_cannot_be_encoded_leaves_the_last_good_state_until_recovery() {
+    let mut fake = Fake::<Grid>::new().start();
+    let change = |put: bool| UserAct { action: Action::of(&put), ..UserAct::default() };
+    fake.act(&page(), change(false));
+    let good = json!({"revision": 1, "cells": {}});
+    assert_eq!(fake.saved(), Some(&good));
+    fake.act(&page(), change(true));
+    assert!(serde_json::to_vec(fake.plugin()).is_err());
+    assert_eq!(fake.saved(), Some(&good));
+    fake.act(&page(), change(false));
+    assert_eq!(fake.saved(), Some(&json!({"revision": 3, "cells": {}})));
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -248,6 +309,11 @@ impl Plugin for Secretive {
         self.words = words;
     }
 
+    fn settings_changed(&mut self, cx: &mut Cx<Say>) {
+        self.cups = cx.setting::<u32>("pairs") * 2;
+        self.words = cx.setting("words");
+    }
+
     fn in_memory(&self) -> Option<serde_json::Value> {
         (!self.words.is_empty()).then(|| json!(self.words))
     }
@@ -268,6 +334,14 @@ impl Plugin for Secretive {
 fn say(fake: &mut Fake<Secretive>, words: &str) {
     let act = fuyu_plugin::api::UserAct { action: fuyu_plugin::view::Action::of(&Say::Words(words.to_owned())), ..Default::default() };
     fake.act(&page(), act);
+}
+
+#[test]
+fn settings_alone_hand_over_derived_state_and_memory_in_the_same_turn() {
+    let mut fake = Fake::<Secretive>::new().start();
+    fake.change_settings([("pairs".into(), json!(3)), ("words".into(), json!("warm"))].into());
+    assert_eq!(fake.saved(), Some(&json!({"cups": 6})));
+    assert_eq!(fake.in_memory(), Some(&json!("warm")));
 }
 
 #[test]
@@ -296,10 +370,18 @@ fn what_stays_in_memory_is_handed_over_apart_from_the_state_and_comes_back() {
 #[test]
 fn a_message_from_a_newer_host_is_answered_unsupported() {
     let mut guest = fuyu_plugin::Runtime::<Water>::default();
-    let out = guest.turn(read_batch::<Inbound>(br#"[{"dance":{"id":9}}]"#));
+    let out = guest.turn(read_batch::<Inbound>(br#"[
+        {"dance":{"id":9}},
+        {"act":{"surface":{"point":"future/v1","id":"a"},"act":{"action":"\"Drink\""}}},
+        {"render":{"id":10,"surface":{"point":"future/v1","id":"a"},"frame":{"width":2,"height":3,"dark":false}}}
+    ]"#));
     let wire = serde_json::to_value(&out).unwrap();
-    assert_eq!(wire[0]["failed"]["id"], 9);
-    assert_eq!(wire[0]["failed"]["failure"]["code"], "unsupported");
+    assert_eq!(guest.plugin().cups, 0);
+    assert_eq!(out.len(), 2);
+    for (index, id) in [9, 10].into_iter().enumerate() {
+        assert_eq!(wire[index]["failed"]["id"], id);
+        assert_eq!(wire[index]["failed"]["failure"]["code"], "unsupported");
+    }
 }
 
 #[test]
@@ -335,8 +417,6 @@ impl Plugin for Closing {
 
 #[test]
 fn stopping_waits_for_the_action_and_the_call_it_sends() {
-    use fuyu_plugin::api::{Outbound, raw};
-
     let mut guest = fuyu_plugin::Runtime::<Closing>::default();
     let mut out = guest.turn(vec![Ok(Inbound::Stop { id: 42 })]);
     for value in [4, 2] {
