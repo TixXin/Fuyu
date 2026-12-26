@@ -28,7 +28,7 @@ pub fn permissions(main: MainThread) -> Arc<Permissions> {
         match app_system_integration::notify::notification_access()? {
             Access::Allowed => Some(State::Granted),
             Access::Denied | Access::Undecided => Some(State::Missing),
-            Access::Unsupported => Some(State::Unknown),
+            _ => Some(State::Unknown),
         }
     });
     Arc::new(permissions)
