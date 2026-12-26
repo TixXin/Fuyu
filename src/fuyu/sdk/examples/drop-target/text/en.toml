@@ -1,0 +1,7 @@
+dock = "Drop targets"
+editor = "Editor"
+photos = "Photos"
+blank = "No target"
+hint = "Drop files on an icon or the blank space"
+result = "{target} · {count} received"
+unavailable = "This host does not support lists"

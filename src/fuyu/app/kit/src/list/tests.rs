@@ -375,6 +375,61 @@ fn files_dropped_on_the_list_are_told(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [Told::Done(ListDone::Files(vec![file]))]);
 }
 
+fn drop_files(cx: &mut VisualTestContext, from: gpui::Point<gpui::Pixels>, to: gpui::Point<gpui::Pixels>) {
+    let paths = ExternalPaths(vec!["z.txt".into(), "甲.png".into(), "z.txt".into()].into());
+    cx.simulate_event(gpui::FileDropEvent::Entered { position: from, paths });
+    cx.simulate_event(gpui::FileDropEvent::Pending { position: from });
+    cx.simulate_event(gpui::FileDropEvent::Submit { position: to });
+}
+
+#[gpui::test]
+fn file_target_is_the_row_under_submit_even_when_other_rows_are_chosen(cx: &mut TestAppContext) {
+    let ways = Ways { takes: true, file_target_revision: Some(7), many: true, sorts: true, ..Ways::default() };
+    let (list, log, cx) = filled(cx, ListSpec { total: 3, ..ListSpec::default() }, ways, 3);
+    cx.update(|_, cx| list.update(cx, |list, cx| list.choose(vec!["r0".into(), "r2".into()], cx)));
+    cx.redraw();
+    let from = row_middle(&list, 0, cx);
+    let to = row_middle(&list, 1, cx);
+    drop_files(cx, from, to);
+    let paths = vec!["z.txt".into(), "甲.png".into(), "z.txt".into()];
+    assert_eq!(log.take(), [Told::Done(ListDone::FilesOn { id: "r1".into(), revision: 7, paths })]);
+    assert_eq!(order(&list, cx), ["r0", "r1", "r2"]);
+    assert_eq!(cx.update(|_, cx| list.read(cx).chosen().to_vec()), ["r0", "r2"]);
+}
+
+#[gpui::test]
+fn heads_empty_space_and_unloaded_rows_keep_the_original_file_event(cx: &mut TestAppContext) {
+    let ways = Ways { takes: true, file_target_revision: Some(1), ..Ways::default() };
+    let spec = ListSpec { total: 2, groups: vec![group("a", 2)], ..ListSpec::default() };
+    let (list, log, cx) = filled(cx, spec, ways, 1);
+    let from = row_middle(&list, 1, cx);
+    let head = row_middle(&list, 0, cx);
+    let loading = row_middle(&list, 2, cx);
+    let blank = point(px(40.0), px(320.0));
+    for to in [head, loading, blank] {
+        drop_files(cx, from, to);
+        assert_eq!(log.take(), [Told::Done(ListDone::Files(vec!["z.txt".into(), "甲.png".into(), "z.txt".into()]))]);
+    }
+}
+
+#[gpui::test]
+fn a_replaced_row_cannot_receive_files_from_its_previous_frame(cx: &mut TestAppContext) {
+    let ways = Ways { takes: true, file_target_revision: Some(4), ..Ways::default() };
+    let (list, log, cx) = filled(cx, ListSpec { total: 2, ..ListSpec::default() }, ways, 2);
+    let position = row_middle(&list, 0, cx);
+    let paths = ExternalPaths(vec!["file".into()].into());
+    cx.simulate_event(gpui::FileDropEvent::Entered { position, paths });
+    cx.update(|window, cx| {
+        list.update(cx, |list, cx| list.put_rows(0, numbered(9, 1), cx));
+        window.dispatch_event(gpui::PlatformInput::FileDrop(gpui::FileDropEvent::Submit { position }), cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(log.take(), [Told::Done(ListDone::Files(vec!["file".into()]))]);
+    cx.redraw();
+    drop_files(cx, position, position);
+    assert!(matches!(log.take().as_slice(), [Told::Done(ListDone::FilesOn { id, .. })] if id.as_ref() == "r9"));
+}
+
 fn order(list: &Entity<List>, cx: &mut VisualTestContext) -> Vec<SharedString> {
     cx.update(|_, cx| {
         let list = list.read(cx);

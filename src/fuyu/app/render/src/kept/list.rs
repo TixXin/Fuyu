@@ -261,6 +261,7 @@ impl ListKept {
     }
 
     fn stale(&mut self) {
+        self.invalidate_file_targets();
         self.fresh.clear();
         self.menus.borrow_mut().clear();
         self.files.borrow_mut().clear();
@@ -270,8 +271,23 @@ impl ListKept {
         self.positions.get(id).copied().filter(|place| self.fresh.contains(place))
     }
 
+    fn invalidate_file_targets(&mut self) {
+        if let Some(revision) = &mut self.ways.file_target_revision {
+            *revision += 1;
+        }
+    }
+
+    fn file_target(&self, id: &SharedString, revision: u64) -> Option<String> {
+        if self.ways.file_target_revision != Some(revision) {
+            return None;
+        }
+        let held = self.rows.get(&self.fresh_place(id)?)?;
+        (held.row.id == id.as_ref()).then(|| id.to_string())
+    }
+
     fn put(&mut self, name: &SharedString, from: usize, rows: impl IntoIterator<Item = view::Row>, top: &At, cx: &mut Context<Page>) -> usize {
         let mut drawn = Vec::new();
+        let mut replaced_target = false;
         self.controls_changed = false;
         for (place, made) in (from..self.spec.total).zip(rows) {
             let stateful = stateful(&made);
@@ -288,12 +304,16 @@ impl ListKept {
             mark(&self.menus, &id, &made, made.menu.is_some());
             mark(&self.files, &id, &made, !made.files.is_empty());
             self.positions.insert(id, place);
-            self.fresh.insert(place);
+            let new = self.fresh.insert(place);
+            replaced_target |= self.ways.takes && !new;
             let old = self.rows.insert(place, Held { row: made, stateful });
             self.controls_changed |= stateful || old.is_some_and(|old| old.stateful);
         }
         let end = from + drawn.len();
-        if self.menued == self.menus.borrow().is_empty() || self.filed == self.files.borrow().is_empty() {
+        if replaced_target {
+            self.invalidate_file_targets();
+        }
+        if replaced_target || self.menued == self.menus.borrow().is_empty() || self.filed == self.files.borrow().is_empty() {
             self.arm(top, cx);
         }
         self.entity.put_rows(from, drawn, cx);
@@ -372,7 +392,7 @@ impl Page {
             };
             let total = spec.total;
             let many = made.selection == view::Selection::Multi;
-            let ways = Ways { many, sorts: made.sorts, digits: made.digits.map(|first| first as usize), renames: made.renames, peeks: made.peeks, crosses: made.crosses, takes: made.takes, ..Ways::default() };
+            let ways = Ways { many, sorts: made.sorts, digits: made.digits.map(|first| first as usize), renames: made.renames, peeks: made.peeks, crosses: made.crosses, takes: made.takes && !top.still, file_target_revision: Some(0), ..Ways::default() };
             let badges: HashMap<SharedString, SharedString> = made.groups.iter().filter_map(|group| Some((group.id.clone().into(), group.badge.clone()?.into()))).collect();
             let wants = Wants { many, pick: made.on_pick.clone(), sort: made.on_sort.clone(), rename: made.on_rename.clone(), peek: made.on_peek.clone(), files: made.on_files.clone(), dragged: made.on_dragged.clone() };
             let cells = made.cells;
@@ -386,7 +406,7 @@ impl Page {
                 kept.rows.retain(|place, _| *place < total);
                 kept.positions.retain(|_, place| *place < total);
                 kept.wants = wants;
-                kept.ways = ways;
+                kept.ways = Ways { file_target_revision: kept.ways.file_target_revision, ..ways };
                 kept.stale();
                 kept.cells = cells;
                 kept.keys_from = made.keys_from.clone();
@@ -495,9 +515,13 @@ impl Page {
                 };
                 at.tell(&kept.wants.sort, list, Some(id.to_string()), value);
             }
-            ListDone::Files(paths) => {
+            ListDone::Files(paths) | ListDone::FilesOn { paths, .. } if kept.ways.takes => {
+                let row = match event {
+                    ListDone::FilesOn { id, revision, .. } => kept.file_target(id, *revision),
+                    _ => None,
+                };
                 let paths = paths.iter().map(|path| Json::String(path.to_string_lossy().into_owned())).collect();
-                at.tell(&kept.wants.files, list, None, Some(Json::Array(paths)));
+                at.tell(&kept.wants.files, list, row, Some(Json::Array(paths)));
             }
             ListDone::Dragged(rows) => {
                 let gone: Vec<_> = rows.iter().filter(|row| kept.files.borrow().contains_key(*row)).cloned().collect();
@@ -551,6 +575,9 @@ impl Page {
         }
     }
 }
+
+#[cfg(test)]
+mod drop_tests;
 
 #[cfg(test)]
 mod tests {

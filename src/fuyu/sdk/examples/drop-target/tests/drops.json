@@ -1,0 +1,20 @@
+[
+  {
+    "act": {
+      "seq": 2, "surface": { "point": "plugin-window/v1", "id": "bar" },
+      "act": { "action": "\"dock-files\"", "list": "dock", "row": "editor", "value": ["C:/z.txt", "C:/甲 图.png", "C:/z.txt"] }
+    }
+  },
+  {
+    "act": {
+      "seq": 3, "surface": { "point": "plugin-window/v1", "id": "bar" },
+      "act": { "action": "\"dock-files\"", "list": "dock", "row": "photos", "value": ["/tmp/z.txt", "/tmp/甲 图.png", "/tmp/z.txt"] }
+    }
+  },
+  {
+    "act": {
+      "seq": 4, "surface": { "point": "plugin-window/v1", "id": "bar" },
+      "act": { "action": "\"dock-files\"", "list": "dock", "value": ["/tmp/z.txt"] }
+    }
+  }
+]
