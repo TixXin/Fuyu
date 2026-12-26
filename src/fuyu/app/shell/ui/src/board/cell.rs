@@ -2,8 +2,11 @@ use app_kit::{
     Lang, Radius, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     icon::{Icon, IconSource},
+    preview::Preview,
+    text::Text,
+    unit,
 };
-use app_shell_core::board::size::{PADDING_X, PADDING_Y};
+use app_shell_core::board::size::{PADDING_X, PADDING_Y, WidgetSize};
 use gpui::{
     AnyElement, App, Bounds, Context, Div, InteractiveElement, IntoElement, MouseButton,
     MouseDownEvent, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window,
@@ -16,8 +19,6 @@ use super::{
     words::{Word, about, place, size as size_words},
 };
 use crate::{host::Standing, words::Word as Shared};
-
-const LOW: f64 = 100.0;
 
 pub(super) fn placed(drawn: &Drawn) -> Div {
     div()
@@ -40,6 +41,7 @@ impl Board {
     ) -> AnyElement {
         let (id, lang, colors) = (drawn.id.as_str(), theme.lang, theme.colors);
         let is_carried = self.hand.carried() == Some(id);
+        let strips = self.is_editing && !is_carried;
         let count = scene.layout.items.len();
         let size_now = self
             .layout
@@ -93,7 +95,7 @@ impl Board {
                 made.on_mouse_down(MouseButton::Right, self.asks(id, cx))
                     .on_mouse_down(MouseButton::Left, self.grabs(id, cx))
             })
-            .child(self.inside(drawn, standing, theme, window, cx))
+            .child(self.inside(drawn, standing, strips, theme, window, cx))
             .children(self.is_editing.then(|| {
                 let shield = div().absolute().size_full().block_mouse_except_scroll();
                 let shield = shield.on_mouse_down(MouseButton::Right, self.asks(id, cx));
@@ -104,7 +106,7 @@ impl Board {
                     shield.cursor_grab()
                 }
             }))
-            .when(self.is_editing && !is_carried, |made| {
+            .when(strips, |made| {
                 made.child(self.top_strip(id, &name, theme, cx))
                     .child(self.low_strip(id, drawn, scene, theme, cx))
             })
@@ -169,6 +171,7 @@ impl Board {
         &self,
         drawn: &Drawn,
         standing: Option<Standing>,
+        strips: bool,
         theme: &Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -177,7 +180,17 @@ impl Board {
             let scale = self.grid().scale;
             let content = self.piece(&drawn.id).map(|piece| {
                 let host = std::rc::Rc::clone(&self.host);
-                app_kit::smaller(scale as f32, host.widget(&piece, window, cx))
+                let room = piece.room;
+                let draw = move |window: &mut Window, cx: &mut App| host.widget(&piece, window, cx);
+                let widget = if self.is_editing {
+                    let rem = f32::from(unit(1.0).to_pixels(window.rem_size()));
+                    let bounds = (room.width / rem, room.height / rem);
+                    Preview::new("widget-preview", self.name_of(&drawn.id), bounds, draw)
+                        .into_any_element()
+                } else {
+                    draw(window, cx)
+                };
+                app_kit::smaller(scale as f32, widget)
             });
             let (width, height) = (
                 drawn.width - 2.0 * PADDING_X * scale,
@@ -193,6 +206,15 @@ impl Board {
                 .children(content)
                 .into_any_element();
         };
+        let small = self
+            .layout
+            .item(&drawn.id)
+            .is_some_and(|item| item.size == WidgetSize::S);
+        let text = match (small, standing) {
+            (true, None) => Word::GoneShort.text(theme.lang),
+            (true, Some(Standing::Stuck)) => Word::StuckShort.text(theme.lang),
+            _ => text,
+        };
         let kind = self.kind_of(&drawn.id);
         let icon = match (standing, kind) {
             (Some(Standing::Starting), _) => IconSource::Name("loader-circle".into()),
@@ -201,7 +223,7 @@ impl Board {
         };
         let is_starting = standing == Some(Standing::Starting);
         let retry = kind
-            .filter(|kind| kind.standing == Standing::Stuck)
+            .filter(|kind| !self.is_editing && kind.standing == Standing::Stuck)
             .map(|kind| {
                 let (board, plugin) = (cx.entity().downgrade(), kind.plugin.clone());
                 Button::new("retry", Shared::Retry.text(theme.lang))
@@ -213,22 +235,42 @@ impl Board {
                         drop(board.update(cx, |board, cx| board.tell(deed, cx)));
                     })
             });
-        let name = if self.is_ready {
+        let name = if !strips && (self.is_ready || self.is_editing) {
             self.name_of(&drawn.id)
         } else {
             SharedString::default()
         };
+        let rem = window.rem_size();
+        let gap = theme.space(Size::Xs).to_pixels(rem);
+        let control = theme.control_height(Size::Xs).to_pixels(rem);
+        let inset = if strips {
+            gap + control + px(2.0)
+        } else {
+            px(0.0)
+        };
+        let room = px(drawn.height as f32 - 2.0) - inset * 2.0;
+        let mut needed = theme.line_height(Size::Xs).to_pixels(rem);
+        if !name.is_empty() {
+            needed += theme.line_height(Size::M).to_pixels(rem) + gap;
+        }
+        if retry.is_some() {
+            needed += control + gap;
+        }
+        let with_icon = needed + theme.icon_size(Size::M).to_pixels(rem) + gap;
         div()
             .absolute()
-            .size_full()
-            .p(theme.space(Size::S))
+            .top(inset)
+            .bottom(inset)
+            .left_0()
+            .right_0()
+            .px(theme.space(if small { Size::Xs } else { Size::S }))
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(theme.space(Size::Xs))
+            .gap(gap)
             .text_center()
-            .when(drawn.height >= LOW, |made| {
+            .when(room >= with_icon + gap * 2.0, |made| {
                 made.child(
                     Icon::new(icon)
                         .size(Size::M)
@@ -239,15 +281,7 @@ impl Board {
             .when(!name.is_empty(), |made| {
                 made.child(div().max_w_full().truncate().child(name))
             })
-            .child(
-                div()
-                    .max_w_full()
-                    .truncate()
-                    .text_size(theme.text_size(Size::Xs))
-                    .line_height(theme.line_height(Size::Xs))
-                    .text_color(theme.colors.dim)
-                    .child(text),
-            )
+            .child(Text::plain("status", text).size(Size::Xs).paint(Tone::Dim))
             .children(retry)
             .into_any_element()
     }
