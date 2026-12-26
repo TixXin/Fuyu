@@ -1,3 +1,6 @@
+#[path = "demo/notices.rs"]
+mod notices;
+
 use std::{
     collections::BTreeMap,
     path::PathBuf,
@@ -7,12 +10,14 @@ use std::{
 use app_kernel::{Did, Status, Trace, Why};
 use app_kit::{Spec, Theme};
 use app_shell_core::{
+    arbiter::notices::Notices,
     open::apps::{AppAction, AppRule},
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
     tray::TraySettings,
 };
 use app_shell_settings::{
+    NoticeEdit, NoticeSave, NoticeSaveError,
     Act, Answer, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Going, Good, Hitch, Level,
     Moved, Offer, Place, Proxy, ProxyMode, Reopen, Reporting, Safe, Searching, Shop, Source, Step,
     Stock, Tell, Trouble, Watching, good_icon,
@@ -27,13 +32,14 @@ pub struct Demo {
     empty: bool,
     fresh: bool,
     pub fresh_plugins: Option<(Vec<Card>, Vec<Entry>)>,
+    notices: notices::Sample,
     set: Kept,
     on: Kept,
 }
 
 impl Demo {
     pub fn new(empty: bool, fresh: bool) -> Self {
-        Self { empty, fresh, fresh_plugins: None, set: Kept::default(), on: Kept::default() }
+        Self { empty, fresh, fresh_plugins: None, notices: notices::Sample::new(empty), set: Kept::default(), on: Kept::default() }
     }
 }
 
@@ -427,6 +433,18 @@ impl Demo {
 }
 
 impl Source for Demo {
+    fn notices(&self) -> (Notices, Option<String>) {
+        self.notices.read()
+    }
+
+    fn notice_sources(&self) -> Vec<Offer> {
+        self.notices.sources.clone()
+    }
+
+    fn edit_notices(&self, original: &Notices, edit: &NoticeEdit) -> Result<NoticeSave, NoticeSaveError> {
+        self.notices.edit(original, edit)
+    }
+
     fn island(&self) -> (IslandSettings, Option<String>) {
         let mut settings = IslandSettings::default();
         if self.empty {
