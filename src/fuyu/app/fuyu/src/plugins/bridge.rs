@@ -110,7 +110,7 @@ pub struct Bridge {
     pub(super) shown: RefCell<HashSet<At>>,
     read: RefCell<HashSet<At>>,
     pub(super) banner_visible: RefCell<Option<At>>,
-    pub(super) drawn: RefCell<HashMap<At, u64>>,
+    pub(super) drawn: RefCell<HashMap<At, super::inspect::DrawnBanner>>,
     pub(super) pending_banners: RefCell<HashMap<At, u64>>,
     presses: RefCell<HashMap<(Point, SharedString), Action>>,
     pub(super) rooms: RefCell<HashMap<At, (u32, u32)>>,
@@ -401,6 +401,10 @@ impl Host for Bridge {
         div().w_full().children(inside).into_any_element()
     }
 
+    fn inspect_banner(&self, banner: &app_shell_core::arbiter::banner::Banner, action: &str, _: &mut App) -> bool {
+        self.inspect(banner, action)
+    }
+
     fn banner_seen(&self, visible: Option<(&str, &str)>, cx: &mut App) {
         let at = visible.map(|(plugin, id)| At::new(plugin, Point::Banner, id));
         if *self.banner_visible.borrow() == at {
@@ -488,10 +492,11 @@ impl Host for Bridge {
             Deed::HoverPressed { key, action } => self.hover_pressed(&key, action),
             Deed::BannerPressed { plugin, id, action } => {
                 let at = At::new(&plugin, Point::Banner, &id);
-                let revision = self.drawn.borrow().get(&at).copied();
+                let revision = self.drawn_revision(&at);
                 if let (Some(kernel), Some(revision)) = (self.kernel(), revision)
                     && kernel.take_banner_action(&plugin, &id, revision)
                 {
+                    self.forget_inspection(&at);
                     let (action, seal) = convert::unpacked(action);
                     self.act(&at, action, seal);
                 }
@@ -499,7 +504,7 @@ impl Host for Bridge {
             Deed::Retry { plugin } => self.retry(plugin.to_string(), cx),
             Deed::BannerClosed { plugin, id, why } => {
                 let at = At::new(&plugin, Point::Banner, &id);
-                let revision = self.drawn.borrow().get(&at).copied();
+                let revision = self.drawn_revision(&at);
                 if let (Some(kernel), Some(revision)) = (self.kernel(), revision) {
                     kernel.finish_banner(&plugin, &id, revision, convert::closed(why));
                 }

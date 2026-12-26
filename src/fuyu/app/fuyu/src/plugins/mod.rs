@@ -10,6 +10,7 @@ mod failed;
 mod headers;
 mod home;
 mod hovers;
+mod inspect;
 mod live;
 mod pages;
 mod pictures;
