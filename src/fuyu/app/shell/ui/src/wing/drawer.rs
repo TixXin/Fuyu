@@ -42,6 +42,13 @@ pub fn room(settings: &WingSettings) -> (f64, f64) {
     (width - around.0, height - around.1)
 }
 
+pub(super) fn page_size(at: Area) -> gpui::Size<gpui::Pixels> {
+    size(
+        px((at.width as f32 - 2.0 * SIDE).max(0.0)),
+        px((at.height as f32 - HEADER - SIDE).max(0.0)),
+    )
+}
+
 pub struct Drawer {
     wing: WeakEntity<SideWing>,
 }
@@ -261,7 +268,7 @@ impl Render for Drawer {
             return div().into_any_element();
         };
         let wing = entity.read(cx);
-        let Some(pieces) = wing.pieces(&(wing.eyes)()) else {
+        let Some(pieces) = wing.pieces.filter(|_| wing.drawer.shown) else {
             return div().into_any_element();
         };
         let (edge, opening, host) = (wing.edge, wing.openings, Rc::clone(&wing.host));
@@ -280,10 +287,7 @@ impl Render for Drawer {
         let strip = strip.map(|(at, strip)| put(at).child(strip(cx)));
         let drawer = drawn.then(|| {
             let at = pieces.drawer;
-            let room = size(
-                px(at.width as f32 - 2.0 * SIDE),
-                px(at.height as f32 - HEADER - SIDE),
-            );
+            let room = page_size(at);
             let inside = match &page {
                 None => self.nothing(&theme),
                 Some(page) if page.standing != Standing::Ready => self.not_ready(page, &theme),
