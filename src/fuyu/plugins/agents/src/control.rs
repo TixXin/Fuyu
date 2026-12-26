@@ -8,7 +8,7 @@ use fuyu_contracts_agents::{
 use fuyu_libs_agents::record::Format;
 use fuyu_plugin::Failure;
 use fuyu_plugin::api::{BoxFuture, Caller};
-use fuyu_system_machine::process::{Keep, KeptId, Which};
+use fuyu_system_machine::process::{Follow, Keep, KeptId, Which};
 
 use crate::serve::{Server, found};
 use crate::{Act, jump};
@@ -163,19 +163,23 @@ impl Server {
         kept.iter().any(|one| one.id == name && one.ended.is_none())
     }
 
-    pub async fn tidy_resumed(&self) -> Vec<(Key, u32)> {
-        let mut running = Vec::new();
+    pub async fn tidy_resumed(&self) -> Vec<(Key, Option<Follow>)> {
+        let mut found = Vec::new();
         for one in self.process.kept(Caller::default(), ()).await.unwrap_or_default() {
             let Some((agent, id)) = one.id.strip_prefix(RESUMING).and_then(|name| name.split_once('/')) else {
                 continue;
             };
-            if one.ended.is_none() {
-                running.push((Key { agent: agent.to_owned(), id: id.to_owned() }, one.pid));
-            } else {
-                let _ = self.process.let_go(Caller::default(), KeptId { id: one.id }).await;
+            let key = Key { agent: agent.to_owned(), id: id.to_owned() };
+            let Some(ended) = one.ended else {
+                found.push((key, Some(Follow { id: one.id, run: one.run, after: 0 })));
+                continue;
+            };
+            if ended.code != Some(0) {
+                found.push((key, None));
             }
+            let _ = self.process.let_go(Caller::default(), KeptId { id: one.id }).await;
         }
-        running
+        found
     }
 
     async fn go_on(&self, key: Key, keep: Keep) -> Outcome {
@@ -184,9 +188,11 @@ impl Server {
             return refused(No::Failed);
         }
         self.tidy_resumed().await;
+        let words = keep.input.clone().unwrap_or_default();
         match self.process.keep(Caller::default(), keep).await {
             Ok(kept) => {
-                self.handle.post(Act::Resume(key, kept.pid));
+                let follow = Follow { id: kept.id, run: kept.run, after: 0 };
+                self.handle.post(Act::Resume(key, follow, words));
                 went(Via::CommandLine)
             }
             Err(failure) => refused(if failure.code == BUSY { No::Working } else { No::Failed }),
@@ -200,6 +206,7 @@ impl Server {
         }
         let Some(session) = found(&self.shared, key) else { return refused(No::Unknown) };
         if self.resuming(&session).await {
+            self.handle.post(Act::Stopping(key.clone()));
             let gone = self.process.let_go(Caller::default(), KeptId { id: runner(&session) }).await;
             return if gone.unwrap_or_default() { went(Via::CommandLine) } else { refused(No::Failed) };
         }

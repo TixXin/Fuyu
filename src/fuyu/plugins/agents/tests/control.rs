@@ -1,5 +1,6 @@
 mod common;
 
+use agents::Act;
 use common::{CLAUDE, CODEX, NOW, Set, World, session};
 use fuyu_contracts_agents::{
     Session, Status,
@@ -121,7 +122,7 @@ fn a_closed_session_goes_on_in_a_kept_command_line_with_the_words_on_stdin() {
     assert_eq!((going.no_send, going.no_interrupt), (Some(No::Working), None));
     assert_eq!(send(&mut world, "claudeCode", "a", "again"), refused(No::Working));
     world.process.end_kept("resume claudeCode/a", Some(0));
-    world.emit("process/v1 exit", &json!({ "pid": 10_001, "code": 0 }));
+    ends(&mut world, Some(0));
     assert_eq!(can(&mut world, "claudeCode", "a").send, Some(Via::CommandLine));
     assert_eq!(send(&mut world, "claudeCode", "a", "again").via, Some(Via::CommandLine));
     assert_eq!(interrupt(&mut world, "claudeCode", "a").via, Some(Via::CommandLine));
@@ -137,8 +138,34 @@ fn a_resume_still_running_after_a_restart_is_found_and_let_go_when_it_ends() {
     let set = Set { process: before.process.clone(), state: before.state.clone(), ..Set::default() };
     let mut after = World::start(set);
     after.process.end_kept("resume claudeCode/a", Some(0));
-    after.emit("process/v1 exit", &json!({ "pid": 10_001, "code": 0 }));
+    ends(&mut after, Some(0));
     assert!(after.called.iter().any(|call| call == "process/v1 let_go"), "{:?}", after.called);
+}
+
+fn ends(world: &mut World, code: Option<i32>) {
+    world.emit("process/v1 said", &json!({ "seq": 1, "line": "", "error": false, "ended": { "code": code } }));
+}
+
+#[test]
+fn a_resume_that_fails_says_so_and_keeps_the_words() {
+    let mut world = World::new();
+    world.process.set_output("claude", Output::default());
+    world.put(CLAUDE, vec![closed("claudeCode", "a")]);
+    let key = Key { agent: "claudeCode".into(), id: "a".into() };
+    world.show(true);
+    world.act(&Act::Open(key));
+    world.act_with(&Act::Send, json!("接着改登录页"));
+    world.process.end_kept("resume claudeCode/a", Some(1));
+    ends(&mut world, Some(1));
+    let page = world.page();
+    assert!(page.contains("刚才那句没发成") && page.contains("接着改登录页"), "{page}");
+
+    world.act(&Act::Send);
+    assert_eq!(world.process.keeps().len(), 2);
+    world.act(&Act::Stop);
+    assert!(world.process.let_go_of().iter().any(|id| id == "resume claudeCode/a"));
+    ends(&mut world, Some(1));
+    assert!(!world.page().contains("刚才那句没发成"), "{}", world.page());
 }
 
 #[test]

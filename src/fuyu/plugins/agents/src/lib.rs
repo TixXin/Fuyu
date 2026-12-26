@@ -27,7 +27,7 @@ use fuyu_contracts_search::source::{Run, SearchSourceV1};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts};
 use fuyu_system_data::fs::FsV1;
-use fuyu_system_machine::process::{ProcessV1, Watch as ExitOf};
+use fuyu_system_machine::process::{Follow, ProcessV1, Said};
 use fuyu_system_relay::RelayV1;
 use serde::{Deserialize, Serialize};
 
@@ -55,7 +55,9 @@ pub struct Agents {
     #[serde(skip)]
     screen: Screen,
     #[serde(skip)]
-    ending: BTreeMap<Key, fuyu_plugin::Watch>,
+    ending: BTreeMap<Key, (fuyu_plugin::Watch, String)>,
+    #[serde(skip)]
+    unsent: BTreeMap<Key, String>,
     #[serde(skip)]
     watching: Option<fuyu_plugin::Watch>,
     #[serde(skip)]
@@ -95,15 +97,17 @@ pub enum Act {
     #[serde(skip)]
     Jumped(Key, Result<Landed, Failure>),
     #[serde(skip)]
-    Resume(Key, u32),
+    Resume(Key, Follow, String),
     #[serde(skip)]
-    Resumed(Key),
+    Resumed(Key, Option<i32>),
+    #[serde(skip)]
+    Stopping(Key),
     #[serde(skip)]
     Front(Option<(u64, String)>),
     #[serde(skip)]
     InFront(Vec<Key>, Vec<String>),
     #[serde(skip)]
-    Going(Vec<(Key, u32)>),
+    Going(Vec<(Key, Option<Follow>)>),
     #[serde(skip)]
     Put(String, Vec<Session>),
     #[serde(skip)]
@@ -135,12 +139,20 @@ impl Agents {
         }
     }
 
-    fn await_end(&mut self, key: Key, pid: u32, cx: &mut Cx<Act>) {
+    fn await_end(&mut self, key: Key, follow: Follow, words: String, cx: &mut Cx<Act>) {
         let ended = key.clone();
-        let watch = cx.watch(ProcessV1::exit(), ExitOf { pid, started: None }, move |_| Act::Resumed(ended.clone()));
-        if let Some(old) = self.ending.insert(key, watch) {
+        let watch = cx.watch(ProcessV1::said(), follow, move |said: Said| {
+            said.ended.map_or(Act::Wake, |how| Act::Resumed(ended.clone(), how.code))
+        });
+        if let Some((old, _)) = self.ending.insert(key, (watch, words)) {
             cx.unwatch(old);
         }
+    }
+
+    fn let_end(&mut self, key: &Key, cx: &mut Cx<Act>) -> Option<String> {
+        let (watch, words) = self.ending.remove(key)?;
+        cx.unwatch(watch);
+        Some(words)
     }
 
     fn refresh(&mut self, cx: &mut Cx<Act>) {
@@ -256,18 +268,28 @@ impl Plugin for Agents {
             Act::Jumped(key, landed) => self.jumped(key, landed, cx),
             Act::Front(window) => self.front_changed(window, cx),
             Act::InFront(asked, front) => self.in_front(asked, front, cx),
-            Act::Resume(key, pid) => self.await_end(key, pid, cx),
-            Act::Resumed(key) => {
-                if let Some(watch) = self.ending.remove(&key) {
-                    cx.unwatch(watch);
+            Act::Resume(key, follow, words) => self.await_end(key, follow, words, cx),
+            Act::Resumed(key, code) => {
+                if let Some(words) = self.let_end(&key, cx).filter(|_| code != Some(0)) {
+                    self.unsent.insert(key, words);
+                    self.not_sent(cx);
                 }
                 self.ask_can(cx);
                 self.find_resumed(cx);
             }
-            Act::Going(running) => {
-                for (key, pid) in running {
-                    if !self.ending.contains_key(&key) {
-                        self.await_end(key, pid, cx);
+            Act::Stopping(key) => {
+                self.let_end(&key, cx);
+            }
+            Act::Going(found) => {
+                for (key, follow) in found {
+                    match follow {
+                        Some(follow) if !self.ending.contains_key(&key) => self.await_end(key, follow, String::new(), cx),
+                        Some(_) => {}
+                        None => {
+                            self.ending.remove(&key);
+                            self.unsent.insert(key, String::new());
+                            self.not_sent(cx);
+                        }
                     }
                 }
             }

@@ -21,6 +21,7 @@ pub(super) struct Open {
     page: Option<Page>,
     can: Option<Can>,
     draft: String,
+    restored: String,
     mark: (u64, Option<Status>, bool),
     reading: bool,
     sending: bool,
@@ -152,6 +153,7 @@ fn controls(env: &Env, open: &Open, boxes: u64) -> Vec<Node> {
             let field = textarea(format!("say-{}-{boxes}", open.key.id), env.t("page.say"))
                 .placeholder(env.t("page.say"))
                 .send(SendWhen::Pause)
+                .value(open.restored.clone())
                 .lines(1, 6)
                 .enter_submits()
                 .on(Act::Draft)
@@ -234,6 +236,7 @@ impl Agents {
         let mark = self.session_of(&key).map(mark_of).unwrap_or_default();
         self.screen.open = Some(Open { key, mark, ..Open::default() });
         self.screen.visible = true;
+        self.not_sent(cx);
         self.read(0, cx);
         self.ask_can(cx);
         self.refresh(cx);
@@ -282,6 +285,7 @@ impl Agents {
         }
         open.sending = true;
         open.note = None;
+        self.unsent.remove(&open.key);
         let say = Say { agent: open.key.agent.clone(), id: open.key.id.clone(), text: open.draft.clone() };
         let key = open.key.clone();
         cx.run(async move { server.say(say).await }, move |outcome| Act::Sent(key, outcome));
@@ -294,11 +298,23 @@ impl Agents {
             Some(no) => open.note = Some(cx.t(refusal(no)).to_owned()),
             None => {
                 open.draft.clear();
+                open.restored.clear();
                 open.note = Some(cx.t("page.sent").to_owned());
                 self.screen.boxes += 1;
             }
         }
         self.ask_can(cx);
+    }
+
+    pub(crate) fn not_sent(&mut self, cx: &mut Cx<Act>) {
+        let Some(open) = self.screen.open.as_mut() else { return };
+        let Some(words) = self.unsent.remove(&open.key) else { return };
+        open.note = Some(cx.t("page.notSent").to_owned());
+        if open.draft.trim().is_empty() && !words.is_empty() {
+            open.draft.clone_from(&words);
+            open.restored = words;
+            self.screen.boxes += 1;
+        }
     }
 
     pub(crate) fn stop(&mut self, cx: &mut Cx<Act>) {
