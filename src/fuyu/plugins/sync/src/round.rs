@@ -17,7 +17,7 @@ use crate::{
     },
     merge::{Rules, merge, needs_brake, prune, removed, restamp_edits},
     remote_stage::{PrepareStop, prepare_remote_and_devices},
-    services::{Fs, Net, Notes, Pace, Secrets, Timer, Todos},
+    services::{Fs, Net, Pace, Secrets, Timer},
     store::{
         LoadProblem, base_doc_path, load_base_doc, load_lan_peers, save_base_doc, save_state,
         set_aside_file, state_at_target,
@@ -40,8 +40,6 @@ pub struct RoundDeps {
     pub net: Arc<dyn Net>,
     pub secrets: Arc<dyn Secrets>,
     pub timer: Arc<dyn Timer>,
-    pub todos: Arc<dyn Todos>,
-    pub notes: Arc<dyn Notes>,
 }
 
 pub struct RoundOutput {
@@ -278,7 +276,6 @@ pub async fn run_sync_round(
             &device_id,
             remote_has_cat,
             base.is_some(),
-            &mut clock,
             now_ms,
             &mut pace,
         )

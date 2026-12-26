@@ -2,7 +2,7 @@ mod world;
 
 use std::sync::Arc;
 
-use fuyu_contracts_sync::data::{SNIPPETS, SyncDataV1};
+use fuyu_contracts_sync::data::{NOTES, SNIPPETS, SyncDataV1, TODOS};
 use fuyu_plugin::Surface;
 use fuyu_plugin::api::{Contract, Inbound, raw};
 use fuyu_plugin::fake::Fake;
@@ -26,7 +26,7 @@ use sync::{
     store::{EncryptedRecords, folder_key, same_target, webdav_key},
     transport::RateBudget,
 };
-use world::{FIXED_NOW_MS, TEST_PLUGIN, TestWorld};
+use world::{FIXED_NOW_MS, TEST_PLUGIN, TestWorld, call};
 
 fn fire_timer(fake: &mut fuyu_plugin::fake::Fake<sync::Sync>, id: &str) {
     let now = fake.now() as i64;
@@ -126,7 +126,7 @@ fn two_devices_folder_sync_live_todos_daily_notes_and_conflict_files() {
     world_a.notes.put("2027-01-15", "Shared agenda\nItem from A");
 
     let mut fake_a = world_a.boot("en");
-    fire_timer(&mut fake_a, STARTUP_TIMER);
+    world_a.round(&mut fake_a, |fake| fire_timer(fake, STARTUP_TIMER));
     assert_eq!(fake_a.plugin().status.phase, SyncPhase::Idle);
 
     let world_b = TestWorld::default();
@@ -168,7 +168,7 @@ fn two_devices_folder_sync_live_todos_daily_notes_and_conflict_files() {
     );
 
     let mut fake_b = world_b.boot("en");
-    fire_timer(&mut fake_b, STARTUP_TIMER);
+    world_b.round(&mut fake_b, |fake| fire_timer(fake, STARTUP_TIMER));
     assert_eq!(fake_b.plugin().status.skipped_files, 1);
     assert!(world_b.todos.all().is_empty());
 
@@ -177,7 +177,9 @@ fn two_devices_folder_sync_live_todos_daily_notes_and_conflict_files() {
         real_todos,
     );
     fake_b.pass(10_000);
-    fake_b.command("sync-now");
+    world_b.round(&mut fake_b, |fake| {
+        fake.command("sync-now");
+    });
     assert_eq!(fake_b.plugin().status.phase, SyncPhase::Idle);
     assert_eq!(world_b.todos.all().len(), 1);
     assert_eq!(world_b.todos.all()[0].title, "Buy coffee beans");
@@ -185,12 +187,16 @@ fn two_devices_folder_sync_live_todos_daily_notes_and_conflict_files() {
 
     world_b.notes.put("2027-01-15", "Shared agenda\nNote edited on B");
     fake_b.pass(5_000);
-    fake_b.command("sync-now");
+    world_b.round(&mut fake_b, |fake| {
+        fake.command("sync-now");
+    });
 
     copy_cloud_tree(&world_b, &world_a, cloud);
     world_a.notes.put("2027-01-15", "Shared agenda\nNote edited on A");
     fake_a.pass(20_000);
-    fake_a.command("sync-now");
+    world_a.round(&mut fake_a, |fake| {
+        fake.command("sync-now");
+    });
 
     let merged_note = futures_poll(fuyu_contracts_planner::notes::Notes::get(
         &*world_a.notes,
@@ -310,7 +316,9 @@ fn deletion_brake_remote_cleared_seen_writes_and_schema_versions() {
         .unwrap(),
     );
     fake_a.pass(5_000);
-    fake_a.command("sync-now");
+    world_a.round(&mut fake_a, |fake| {
+        fake.command("sync-now");
+    });
     assert_eq!(fake_a.plugin().status.phase, SyncPhase::NewerVersion);
     let links_st = fake_a
         .plugin()
@@ -333,7 +341,9 @@ fn deletion_brake_remote_cleared_seen_writes_and_schema_versions() {
         &format!("{cloud}/{META_FILE}"),
         serde_json::to_vec(&json!({ "schemaVersion": 2, "app": "fuyu" })).unwrap(),
     );
-    fake_a.command("sync-now");
+    world_a.round(&mut fake_a, |fake| {
+        fake.command("sync-now");
+    });
     assert_eq!(fake_a.plugin().status.phase, SyncPhase::NewerVersion);
 
     let _ = futures_poll(world_a.raw_fs.remove(
@@ -344,7 +354,9 @@ fn deletion_brake_remote_cleared_seen_writes_and_schema_versions() {
             permanent: true,
         },
     ));
-    fake_a.command("sync-now");
+    world_a.round(&mut fake_a, |fake| {
+        fake.command("sync-now");
+    });
     assert_eq!(fake_a.plugin().status.phase, SyncPhase::NeedsConfirm);
     assert_eq!(
         fake_a.plugin().status.confirm.as_ref().unwrap().reason,
@@ -374,7 +386,7 @@ fn e2ee_lifecycle_downgrade_guards_plain_agreed_and_multi_location_key_retention
     world_a.todos.put_local("enc-1", "Secret roadmap", false);
 
     let mut fake_a = world_a.boot("en");
-    fire_timer(&mut fake_a, STARTUP_TIMER);
+    world_a.round(&mut fake_a, |fake| fire_timer(fake, STARTUP_TIMER));
 
     futures_poll(enable_encryption(
         world_e2ee_deps(&world_a),
@@ -399,7 +411,7 @@ fn e2ee_lifecycle_downgrade_guards_plain_agreed_and_multi_location_key_retention
         br#"{"deviceId":"devb000000000002","createdAt":1800000000000}"#.to_vec(),
     );
     let mut fake_b = world_b.boot("en");
-    fire_timer(&mut fake_b, STARTUP_TIMER);
+    world_b.round(&mut fake_b, |fake| fire_timer(fake, STARTUP_TIMER));
     assert_eq!(fake_b.plugin().status.phase, SyncPhase::Locked);
 
     let key_hex = futures_poll(fuyu_system_machine::secrets::Secrets::get(
@@ -425,7 +437,9 @@ fn e2ee_lifecycle_downgrade_guards_plain_agreed_and_multi_location_key_retention
         },
     ))
     .unwrap();
-    fake_b.command("sync-now");
+    world_b.round(&mut fake_b, |fake| {
+        fake.command("sync-now");
+    });
     assert_eq!(fake_b.plugin().status.phase, SyncPhase::Idle);
     assert_eq!(world_b.todos.all()[0].title, "Secret roadmap");
 
@@ -441,7 +455,9 @@ fn e2ee_lifecycle_downgrade_guards_plain_agreed_and_multi_location_key_retention
     .unwrap();
     copy_cloud_tree(&world_a, &world_b, cloud);
     fake_b.pass(5_000);
-    fake_b.command("sync-now");
+    world_b.round(&mut fake_b, |fake| {
+        fake.command("sync-now");
+    });
     assert_eq!(fake_b.plugin().status.phase, SyncPhase::Idle);
 
     world_a.put_own_file(
@@ -462,7 +478,9 @@ fn e2ee_lifecycle_downgrade_guards_plain_agreed_and_multi_location_key_retention
         },
     ));
     fake_a.pass(5_000);
-    fake_a.command("sync-now");
+    world_a.round(&mut fake_a, |fake| {
+        fake.command("sync-now");
+    });
     assert_eq!(fake_a.plugin().status.phase, SyncPhase::NeedsConfirm);
     assert_eq!(
         fake_a.plugin().status.confirm.as_ref().unwrap().reason,
@@ -470,7 +488,9 @@ fn e2ee_lifecycle_downgrade_guards_plain_agreed_and_multi_location_key_retention
     );
 
     let settings = Surface::new(Point::Settings, SETTINGS_PAGE);
-    fake_a.click(&settings, "Continue unencrypted");
+    world_a.round(&mut fake_a, |fake| {
+        fake.click(&settings, "Continue unencrypted");
+    });
     assert_eq!(fake_a.plugin().status.phase, SyncPhase::Idle);
 
     let kept_secret = futures_poll(fuyu_system_machine::secrets::Secrets::get(
@@ -484,7 +504,9 @@ fn e2ee_lifecycle_downgrade_guards_plain_agreed_and_multi_location_key_retention
     assert!(kept_secret.is_ok());
 
     fake_a.pass(5_000);
-    fake_a.command("sync-now");
+    world_a.round(&mut fake_a, |fake| {
+        fake.command("sync-now");
+    });
     assert_eq!(fake_a.plugin().status.phase, SyncPhase::Idle);
 
     let new_sealed = sync::crypto::seal_bytes(
@@ -499,7 +521,9 @@ fn e2ee_lifecycle_downgrade_guards_plain_agreed_and_multi_location_key_retention
         new_sealed,
     );
     fake_a.pass(5_000);
-    fake_a.command("sync-now");
+    world_a.round(&mut fake_a, |fake| {
+        fake.command("sync-now");
+    });
     assert_eq!(fake_a.plugin().status.phase, SyncPhase::NeedsConfirm);
     assert_eq!(
         fake_a.plugin().status.confirm.as_ref().unwrap().reason,
@@ -536,7 +560,7 @@ fn e2ee_lifecycle_downgrade_guards_plain_agreed_and_multi_location_key_retention
     );
     world_c.todos.put_local("c-1", "Plain after disable", false);
     let mut fake_c = world_c.boot("en");
-    fire_timer(&mut fake_c, STARTUP_TIMER);
+    world_c.round(&mut fake_c, |fake| fire_timer(fake, STARTUP_TIMER));
     world_c
         .secrets
         .put(TEST_PLUGIN, ENCRYPTION_DATA_KEY_SECRET, &data_key.to_hex());
@@ -628,4 +652,38 @@ fn what_a_data_plugin_gives_reaches_the_other_computer_and_comes_back_as_a_write
 
     let same = Got::from([(SNIPPETS.to_owned(), writes[0].1.clone())]);
     assert!(futures_poll(to_write(world_b.slim_fs(), same)).is_empty());
+}
+
+#[test]
+fn a_removed_to_do_is_removed_elsewhere_and_a_new_day_does_not_erase_its_note() {
+    let cloud = "/cloud/FuyuSync";
+    let world_a = TestWorld::default();
+    setup_cloud_dir(&world_a, cloud);
+    device(cloud, &world_a, "deva000000000001");
+    let mut fake_a = world_a.boot("en");
+    call(&mut fake_a, "offer", json!({ "store": TODOS }));
+    call(&mut fake_a, "offer", json!({ "store": NOTES }));
+    fire_timer(&mut fake_a, STARTUP_TIMER);
+    let todo = json!({ "title": "Water", "completed": false, "scheduled": false });
+    let page = |ask: u64, store: &str, entry: Value| json!({ "ask": ask, "store": store, "entries": [entry] });
+    let there = json!({ "id": "t1", "atMs": 0, "deleted": false, "value": todo });
+    call(&mut fake_a, "give", page(1, TODOS, there));
+    let yesterday = json!({ "id": "2027-01-14", "atMs": 0, "deleted": false, "value": { "text": "old" } });
+    call(&mut fake_a, "give", page(1, NOTES, yesterday));
+    let read = |world: &TestWorld, name: &str| {
+        let path = format!("{cloud}/fuyu-sync/devices/deva000000000001/{name}");
+        serde_json::from_slice::<Value>(&world.raw_fs.file(&path).unwrap()).unwrap()
+    };
+    assert!(read(&world_a, "todos.json").to_string().contains("Water"));
+
+    fake_a.pass(10_000);
+    fake_a.command("sync-now");
+    let gone = json!({ "id": "t1", "atMs": 0, "deleted": true, "value": null });
+    call(&mut fake_a, "give", page(2, TODOS, gone));
+    let today = json!({ "id": "2027-01-15", "atMs": 0, "deleted": false, "value": {} });
+    call(&mut fake_a, "give", page(2, NOTES, today));
+    let shared = read(&world_a, "todos.json");
+    assert!(!shared.to_string().contains("Water"));
+    assert!(shared["tombstones"].to_string().contains("t1"));
+    assert!(!shared["notes"].to_string().contains("2027-01-15"));
 }

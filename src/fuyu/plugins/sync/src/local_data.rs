@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use fuyu_contracts_planner::todos;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -9,7 +8,7 @@ use crate::{
         SyncCategory, records_doc, records_from,
         tombstone_list,
     },
-    clock::{Clock, Tombstone},
+    clock::Tombstone,
     config::{
         CategoryState, ENCRYPTION_DATA_KEY_SECRET, ErrorInfo, LOCAL_MIRROR_DIR,
         SyncPhase, SyncStatus, WEBDAV_PASSWORD_SECRET, load_config, load_or_create_device_id,
@@ -23,7 +22,7 @@ use crate::{
         LoadProblem, load_lan_peers, read_bytes_chunked, set_aside_file,
         write_bytes_atomic,
     },
-    todos_sync::{TodosLoad, load_todos_local, save_todos_local},
+    todos_sync::{todos_apply, todos_mirror_path, todos_to_doc},
 };
 
 #[derive(Serialize, Deserialize)]
@@ -36,10 +35,7 @@ struct MirrorRecords {
 }
 
 pub enum LocalPayload {
-    Todos {
-        mirror: Value,
-        live: Option<todos::Listing>,
-    },
+    Todos(Value),
     MirrorRecords(Vec<Value>),
     MirrorDoc,
 }
@@ -128,20 +124,41 @@ pub async fn load_category_local(
     device_id: &str,
     remote_has_cat: bool,
     has_base: bool,
-    clock: &mut Clock,
     now_ms: u64,
     pace: &mut Pace,
 ) -> LocalLoad {
     match cat {
         SyncCategory::Todos => {
-            match load_todos_local(&*deps.fs, &*deps.todos, &*deps.notes, clock, now_ms, pace).await
-            {
-                TodosLoad::Ready { mirror, live } => {
-                    let doc = crate::todos_sync::todos_to_doc(&mirror, device_id);
-                    LocalLoad::Ready(doc, LocalPayload::Todos { mirror, live })
+            let path = todos_mirror_path();
+            let empty = || {
+                if remote_has_cat || has_base {
+                    let mirror = Value::Object(Default::default());
+                    LocalLoad::Ready(Doc::default(), LocalPayload::Todos(mirror))
+                } else {
+                    LocalLoad::NotReady
                 }
-                TodosLoad::NotReady => LocalLoad::NotReady,
-                TodosLoad::Error(why) => LocalLoad::Error(why),
+            };
+            match read_bytes_chunked(&*deps.fs, &path, Some(pace)).await {
+                Ok(Some(bytes)) => {
+                    let stripped = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+                    match serde_json::from_slice::<Value>(stripped) {
+                        Ok(mirror) => {
+                            let doc = todos_to_doc(&mirror, device_id);
+                            LocalLoad::Ready(doc, LocalPayload::Todos(mirror))
+                        }
+                        Err(_) => {
+                            set_aside_file(&*deps.fs, &path, &format!("bad-{now_ms}")).await;
+                            empty()
+                        }
+                    }
+                }
+                Ok(None) => empty(),
+                Err(LoadProblem::Unreadable(why) | LoadProblem::Damaged(why)) => {
+                    LocalLoad::Error(why)
+                }
+                Err(LoadProblem::TooLarge(size)) => {
+                    LocalLoad::Error(format!("{path} exceeds size limit ({size} bytes)"))
+                }
             }
         }
         _ => {
@@ -198,17 +215,12 @@ pub async fn save_category_local(
     pace: &mut Pace,
 ) -> Result<(), String> {
     match payload {
-        LocalPayload::Todos { mirror, live } => {
-            save_todos_local(
-                &*deps.fs,
-                &*deps.todos,
-                &*deps.notes,
-                &mirror,
-                merged,
-                live.as_ref(),
-                pace,
-            )
-            .await
+        LocalPayload::Todos(mirror) => {
+            let next = todos_apply(&mirror, merged);
+            let bytes = serde_json::to_vec(&next).map_err(|e| e.to_string())?;
+            write_bytes_atomic(&*deps.fs, &todos_mirror_path(), &bytes, Some(pace))
+                .await
+                .map_err(|e| e.message)
         }
         LocalPayload::MirrorRecords(local_items) => {
             let next_items = records_from(merged, &local_items);

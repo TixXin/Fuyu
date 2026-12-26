@@ -11,6 +11,7 @@ pub mod layout;
 pub mod local_data;
 pub mod merge;
 pub mod old;
+pub mod planner;
 pub mod remote_stage;
 pub mod round;
 pub mod services;
@@ -42,8 +43,7 @@ use crate::{
     e2ee::{E2eeDeps, get_secret_opt, set_secret_val},
     round::{RoundDeps, RoundOptions, RoundOutput, refresh_overview, run_sync_round},
     services::{
-        FsV1, HistoryV1, LegacyV1, NetV1, NotesV1, Pace, PowerV1, SecretsV1, SnippetsV1, TimerV1,
-        TodosV1,
+        FsV1, HistoryV1, LegacyV1, NetV1, Pace, PowerV1, SecretsV1, SnippetsV1, TimerV1,
     },
     store::{LoadProblem, enter_target, leave_target, set_aside_file},
     webdav::WebdavTransport,
@@ -196,8 +196,6 @@ impl Sync {
             net: cx.service::<NetV1>(),
             secrets: cx.service::<SecretsV1>(),
             timer: cx.service::<TimerV1>(),
-            todos: cx.service::<TodosV1>(),
-            notes: cx.service::<NotesV1>(),
         }
     }
 
@@ -334,7 +332,7 @@ impl Sync {
         let system = cx.system().to_owned();
         cx.run(
             async move {
-                if let Err(why) = feed::keep(&*fs, &kept, &device.unwrap_or_default()).await {
+                if let Err(why) = feed::keep(&*fs, &kept, &device.unwrap_or_default(), now_ms).await {
                     eprintln!("what other plugins gave could not be kept: {why}");
                 }
                 let out = run_sync_round(
@@ -573,8 +571,6 @@ impl Plugin for Sync {
         cx.publish(SyncDataV1::wanted(), &());
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(PowerV1::wake(), (), |()| Act::Woke);
-        cx.watch(TodosV1::changed(), (), |_| Act::LocalChanged);
-        cx.watch(NotesV1::changed(), (), |_| Act::LocalChanged);
         cx.watch(SnippetsV1::changed(), (), |_| Act::LocalChanged);
         cx.watch(HistoryV1::changed(), (), |_| Act::LocalChanged);
 

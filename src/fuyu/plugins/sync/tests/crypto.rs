@@ -43,8 +43,6 @@ fn every_slim_service_matches_sdk_contract() {
     assert_part_of::<services::FsV1, fuyu_system_data::fs::FsV1>();
     assert_part_of::<services::ClipboardV1, fuyu_system_input::clipboard::ClipboardV1>();
     assert_part_of::<services::LegacyV1, fuyu_system_legacy::LegacyV1>();
-    assert_part_of::<services::TodosV1, fuyu_contracts_planner::todos::TodosV1>();
-    assert_part_of::<services::NotesV1, fuyu_contracts_planner::notes::NotesV1>();
     assert_part_of::<services::SnippetsV1, fuyu_contracts_clipboard::snippets::SnippetsV1>();
     assert_part_of::<services::HistoryV1, fuyu_contracts_clipboard::HistoryV1>();
     assert_part_of::<services::IslandV1, fuyu_contracts_island::IslandV1>();

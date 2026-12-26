@@ -296,7 +296,9 @@ fn unreadable_vs_damaged_files_preserve_config_peers_base_and_device_id() {
         }))
         .unwrap(),
     );
-    fake.command("sync-now");
+    world.round(&mut fake, |fake| {
+        fake.command("sync-now");
+    });
     assert_eq!(fake.plugin().status.phase, SyncPhase::Idle);
 
     world.fs.set_unreadable("sync-state/todos.json", true);
@@ -312,7 +314,9 @@ fn unreadable_vs_damaged_files_preserve_config_peers_base_and_device_id() {
         .unwrap(),
     );
     fake.pass(5_000);
-    fake.command("sync-now");
+    world.round(&mut fake, |fake| {
+        fake.command("sync-now");
+    });
     let todos_cat = fake
         .plugin()
         .status

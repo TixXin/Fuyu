@@ -1,6 +1,5 @@
 mod world;
 
-use fuyu_contracts_planner::todos::Changed as TodosChanged;
 use fuyu_plugin::api::{Closed, Frame, Inbound, Point};
 use fuyu_plugin::fake::{LOCALES, assert_texts};
 use fuyu_plugin::view::check;
@@ -20,7 +19,7 @@ use sync::{
     e2ee::enable_encryption,
     transport::RateBudget,
 };
-use world::{FIXED_NOW_MS, TEST_PLUGIN, TestWorld};
+use world::{FIXED_NOW_MS, TEST_PLUGIN, TestWorld, call};
 
 fn futures_poll<F: std::future::Future>(fut: F) -> F::Output {
     let mut pinned = std::pin::pin!(fut);
@@ -94,7 +93,7 @@ fn texts_match_and_all_surfaces_pass_audit_across_locales_and_narrow_frame() {
         );
         world_active.todos.put_local("a-1", "Prepare slides", false);
         let mut fake_active = world_active.boot(locale);
-        fire_timer(&mut fake_active, STARTUP_TIMER);
+        world_active.round(&mut fake_active, |fake| fire_timer(fake, STARTUP_TIMER));
 
         world_active.raw_fs.put(
             &format!("{cloud}/fuyu-sync/devices/peer000000000002/device.json"),
@@ -107,7 +106,9 @@ fn texts_match_and_all_surfaces_pass_audit_across_locales_and_narrow_frame() {
             }))
             .unwrap(),
         );
-        fake_active.command("sync-now");
+        world_active.round(&mut fake_active, |fake| {
+            fake.command("sync-now");
+        });
         fake_active.audit(&main_page);
         fake_active.audit(&settings_page);
         let dev_rows = fake_active.row_texts(&settings_page, "devices", 0, 10);
@@ -297,23 +298,23 @@ fn timers_stopped_credentials_reveal_and_recovery_key_export_and_clipboard_clear
     fake.click(&settings, "Show in folder");
     assert_eq!(world.shell.revealed(), vec![vec![sync_dir.to_owned()]]);
 
-    fake.emit(
-        fuyu_contracts_planner::todos::TodosV1::changed(),
-        &TodosChanged {
-            date: "2027-01-15".into(),
-        },
-    );
+    call(&mut fake, "offer", serde_json::json!({ "store": "todos" }));
+    call(&mut fake, "changed", serde_json::json!({ "store": "todos" }));
     assert_eq!(world.timer.set_for(PUSH_TIMER), Some(5_000));
 
     world.todos.put_local("bg-1", "Background wake sync", false);
-    fake.emit(fuyu_system_machine::power::PowerV1::wake(), &());
+    world.round(&mut fake, |fake| {
+        fake.emit(fuyu_system_machine::power::PowerV1::wake(), &());
+    });
     let own_todos = format!(
         "{sync_dir}/fuyu-sync/devices/{}/todos.json",
         fake.plugin().status.device_id.as_ref().unwrap()
     );
     assert_eq!(fake.plugin().status.phase, SyncPhase::NeedsConfirm);
     assert!(world.raw_fs.file(&own_todos).is_none());
-    fake.click(&settings, "Continue unencrypted");
+    world.round(&mut fake, |fake| {
+        fake.click(&settings, "Continue unencrypted");
+    });
     assert!(world.raw_fs.file(&own_todos).is_some());
 
     futures_poll(enable_encryption(
@@ -328,13 +329,17 @@ fn timers_stopped_credentials_reveal_and_recovery_key_export_and_clipboard_clear
         RateBudget::new(),
     ))
     .unwrap();
-    fake.command("sync-now");
+    world.round(&mut fake, |fake| {
+        fake.command("sync-now");
+    });
     assert_eq!(
         fake.plugin().status.encryption.state,
         EncryptionState::Unlocked
     );
 
-    fake.click(&settings, "Copy recovery key");
+    world.round(&mut fake, |fake| {
+        fake.click(&settings, "Copy recovery key");
+    });
     let copied = match world.clipboard.content().text {
         Some(ClipData::Inline(t)) => t,
         _ => panic!("expected recovery key in clipboard"),
@@ -350,8 +355,12 @@ fn timers_stopped_credentials_reveal_and_recovery_key_export_and_clipboard_clear
     };
     assert!(!after_clear.contains("FUYU-"));
 
-    fake.click(&settings, "Save recovery key file");
-    fake.click(&settings, "Save recovery key file");
+    world.round(&mut fake, |fake| {
+        fake.click(&settings, "Save recovery key file");
+    });
+    world.round(&mut fake, |fake| {
+        fake.click(&settings, "Save recovery key file");
+    });
     let first_file = world
         .raw_fs
         .file("/users/alice/Downloads/fuyu-sync-recovery-key-2027-01-15.txt")
@@ -364,7 +373,11 @@ fn timers_stopped_credentials_reveal_and_recovery_key_export_and_clipboard_clear
     assert!(String::from_utf8_lossy(&second_file).contains("FUYU-"));
 
     let main_page = Surface::page(PAGE);
-    fake.click(&main_page, "Sync settings");
+    world.round(&mut fake, |fake| {
+        fake.click(&main_page, "Sync settings");
+    });
     assert_eq!(world.island.settings_asked(), vec![""]);
-    fake.command("open");
+    world.round(&mut fake, |fake| {
+        fake.command("open");
+    });
 }

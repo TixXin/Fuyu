@@ -4,7 +4,7 @@ use std::{
 };
 
 use fuyu_contracts_sync::data::{
-    Entry, LINKS, MAX_BYTES, MAX_ENTRIES, Offer, Page, SNIPPETS, SyncData, Written,
+    Entry, LINKS, MAX_BYTES, MAX_ENTRIES, NOTES, Offer, Page, SNIPPETS, SyncData, TODOS, Written,
 };
 use fuyu_plugin::{
     Failure, Handle,
@@ -18,11 +18,12 @@ use crate::{
     categories::SyncCategory,
     clock::{Hlc, Tombstone},
     local_data::mirror_path,
+    planner,
     services::Fs,
     store::{read_bytes_chunked, write_bytes_atomic},
 };
 
-pub const STORES: [&str; 2] = [SNIPPETS, LINKS];
+pub const STORES: [&str; 4] = [SNIPPETS, LINKS, TODOS, NOTES];
 pub const GATHER_TIMER: &str = "gather";
 pub const GATHER_MS: u64 = 5_000;
 const ORDER: &str = "sortKey";
@@ -96,6 +97,14 @@ impl SyncData for Server {
             lock(&self.feed).offered.insert(offer.store);
         }
         done(wanted)
+    }
+
+    fn changed(&self, _caller: Caller, offer: Offer) -> BoxFuture<'_, Result<bool, Failure>> {
+        let known = lock(&self.feed).offered.contains(&offer.store);
+        if known {
+            self.handle.post(Act::LocalChanged);
+        }
+        done(known)
     }
 
     fn give(&self, _caller: Caller, page: Page) -> BoxFuture<'_, Result<bool, Failure>> {
@@ -186,8 +195,12 @@ fn merged_mirror(previous: &Mirror, entries: &[Entry], device: &str) -> Mirror {
     next
 }
 
-pub async fn keep(fs: &dyn Fs, got: &Got, device: &str) -> Result<(), String> {
+pub async fn keep(fs: &dyn Fs, got: &Got, device: &str, now_ms: u64) -> Result<(), String> {
+    planner::keep(fs, got, device, now_ms).await?;
     for (store, entries) in got {
+        if store == TODOS || store == NOTES {
+            continue;
+        }
         let Some(cat) = category(store) else { continue };
         let previous = read_mirror(fs, cat).await?;
         let next = merged_mirror(&previous, entries, device);
@@ -252,7 +265,15 @@ fn parts(entries: Vec<Entry>) -> Vec<Vec<Entry>> {
 
 pub async fn to_write(fs: Arc<dyn Fs>, got: Got) -> Vec<(String, Vec<Entry>)> {
     let mut out = Vec::new();
+    for (store, entries) in planner::differences(&*fs, &got).await {
+        for part in parts(entries) {
+            out.push((store.clone(), part));
+        }
+    }
     for (store, gathered) in &got {
+        if store == TODOS || store == NOTES {
+            continue;
+        }
         let Some(cat) = category(store) else { continue };
         let Ok(mirror) = read_mirror(&*fs, cat).await else { continue };
         for part in parts(differences(&mirror, gathered)) {

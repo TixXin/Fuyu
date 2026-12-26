@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+use fuyu_contracts_sync::data::{Entry, NOTES, SyncDataV1, TODOS, UNKNOWN_AT};
+use sync::feed::{Got, to_write};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -8,10 +10,10 @@ use std::{
 use fuyu_contracts_clipboard::{FakeHistory, HistoryV1, snippets::{FakeSnippets, SnippetsV1}};
 use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_contracts_planner::{
-    notes::{FakeNotes, NotesV1},
-    todos::{Add, Day, Id, List, Listing, Range, Todo, Todos, TodosV1, Update},
+    notes::FakeNotes,
+    todos::{Add, Day, Id, List, Listing, Range, Todo, Todos, Update},
 };
-use fuyu_plugin::api::{BoxFuture, Caller, Contract, Parts, Wire};
+use fuyu_plugin::api::{BoxFuture, Caller, Contract, Inbound, Parts, Wire, raw};
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::Failure;
 use fuyu_system_base::{Bytes, Content, timer::{FakeTimer, TimerV1}};
@@ -27,7 +29,7 @@ use fuyu_system_machine::{
     secrets::{FakeSecrets, SecretsV1},
 };
 use fuyu_system_net::net::{FakeNet, NetV1};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sync::Sync;
 
 pub const MANIFEST: &str = include_str!("../../Cargo.toml");
@@ -425,8 +427,6 @@ impl TestWorld {
             .serve::<LegacyV1>(self.legacy.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
             .serve::<IslandV1>(self.island.clone())
-            .serve::<TodosV1>(self.todos.clone())
-            .serve::<NotesV1>(self.notes.clone())
             .serve::<PowerV1>(self.power.clone())
             .serve::<SnippetsV1>(self.snippets.clone())
             .serve::<HistoryV1>(self.history.clone())
@@ -493,4 +493,78 @@ impl Wire for PluginWire {
 
 fn bridge<Whole: Contract, Slim: Contract>(api: Arc<Whole::Api>) -> Arc<Slim::Api> {
     Slim::proxy(Arc::new(PluginWire(Whole::serve(api))))
+}
+
+pub fn call(fake: &mut Fake<sync::Sync>, method: &str, body: Value) {
+    fake.send(Inbound::Call {
+        id: 9_000,
+        service: SyncDataV1::NAME.to_owned(),
+        method: method.to_owned(),
+        body: raw(&body).unwrap(),
+        caller: vec!["@fuyu/todos".to_owned()],
+    });
+}
+
+pub fn now_or_never<F: std::future::Future>(future: F) -> F::Output {
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    match Box::pin(future).as_mut().poll(&mut context) {
+        std::task::Poll::Ready(output) => output,
+        std::task::Poll::Pending => panic!("the fake did not answer at once"),
+    }
+}
+
+impl TestWorld {
+    fn planner_note(&self) -> (String, String) {
+        let daily = now_or_never(fuyu_contracts_planner::notes::Notes::get(
+            &*self.notes,
+            fuyu_plugin::api::Caller::default(),
+            fuyu_contracts_planner::notes::Ask { date: None },
+        ))
+        .unwrap();
+        (daily.date, daily.note)
+    }
+
+    pub fn round(&self, fake: &mut Fake<sync::Sync>, start: impl FnOnce(&mut Fake<sync::Sync>)) {
+        for store in [TODOS, NOTES] {
+            call(fake, "offer", json!({ "store": store }));
+        }
+        start(fake);
+        let todos: Vec<Entry> = self
+            .todos
+            .all()
+            .into_iter()
+            .map(|todo| Entry {
+                id: todo.id,
+                at_ms: UNKNOWN_AT,
+                deleted: false,
+                value: json!({
+                    "title": todo.title,
+                    "completed": todo.completed,
+                    "date": todo.date,
+                    "scheduled": false,
+                }),
+            })
+            .collect();
+        let (date, text) = self.planner_note();
+        let value = if text.is_empty() { json!({}) } else { json!({ "text": text }) };
+        let notes = vec![Entry { id: date, at_ms: UNKNOWN_AT, deleted: false, value }];
+        let got = Got::from([(TODOS.to_owned(), todos), (NOTES.to_owned(), notes)]);
+        for ask in 1..=12 {
+            for (store, entries) in &got {
+                let page = json!({ "ask": ask, "store": store, "entries": entries });
+                call(fake, "give", page);
+            }
+        }
+        for (store, entries) in now_or_never(to_write(self.slim_fs(), got)) {
+            for entry in entries {
+                if store == NOTES {
+                    self.notes.put(&entry.id, entry.value["text"].as_str().unwrap_or_default());
+                } else if !entry.deleted {
+                    let title = entry.value["title"].as_str().unwrap_or_default();
+                    let done = entry.value["completed"].as_bool() == Some(true);
+                    self.todos.put_local(&entry.id, title, done);
+                }
+            }
+        }
+    }
 }
