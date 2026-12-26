@@ -1,9 +1,9 @@
 use std::{cell::RefCell, collections::{BTreeMap, HashMap, HashSet}, path::PathBuf, rc::Rc};
 
-use app_kit::{Draw, Size, grid::{Columns, Grid, GridSpec, Look}, list::{Group, List, ListDone, ListEvent, ListSpec, Row, RowFiles, RowMenu, Ways}, stack::Stack};
+use app_kit::{Draw, Size, grid::{Columns, Grid, GridSpec, Look}, list::{Group, List, ListDone, ListEvent, ListSpec, Row, RowFiles, RowMenu, Ways}, stack::Stack, unit};
 use fuyu_view as view;
 use serde_json::Value as Json;
-use gpui::{AnyElement, App, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, SharedString, Subscription, Window, div};
+use gpui::{AnyElement, App, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, SharedString, Styled, Subscription, Window, div};
 
 use crate::{at::At, convert, draw, event::Event, page::Page, walk::{Found, pop, stateful, walk}};
 
@@ -165,6 +165,17 @@ pub(super) fn part<T: 'static>(row: &Rc<T>, at: &At, id: SharedString, pick: imp
     Rc::new(move |window, cx| pick(&row).map_or_else(|| div().into_any_element(), |node| draw::node(node, id.clone(), &at, window, cx)))
 }
 
+const TRAIL_CHART: f32 = 64.0;
+
+fn trailing<T: 'static>(row: &Rc<T>, at: &At, id: SharedString, pick: impl Fn(&T) -> Option<&view::Node> + 'static) -> Draw {
+    let narrow = pick(row).is_some_and(|node| matches!(node, view::Node::Chart(_)));
+    let drawn = part(row, at, id, pick);
+    if !narrow {
+        return drawn;
+    }
+    Rc::new(move |window, cx| div().flex_none().w(unit(TRAIL_CHART)).child(drawn(window, cx)).into_any_element())
+}
+
 pub(super) fn inside(nodes: &[view::Node], at: &At, window: &mut Window, cx: &mut App) -> AnyElement {
     let children: Vec<_> = draw::names("", nodes).into_iter().zip(nodes).map(|(id, child)| draw::node(child, id, at, window, cx)).collect();
     Stack::new("inside").gap(Size::S).children(children).into_any_element()
@@ -173,7 +184,7 @@ pub(super) fn inside(nodes: &[view::Node], at: &At, window: &mut Window, cx: &mu
 fn row(list: &SharedString, made: &Rc<view::Row>, top: &At) -> Row {
     let at = At { row: Some((list.clone(), made.id.clone().into())), ..top.clone() };
     let meta = draw::names("meta:", &made.meta).into_iter().enumerate().map(|(place, id)| part(made, &at, id, move |row| row.meta.get(place)));
-    let trail = draw::names("trail:", &made.trail).into_iter().enumerate().map(|(place, id)| part(made, &at, id, move |row| row.trail.get(place)));
+    let trail = draw::names("trail:", &made.trail).into_iter().enumerate().map(|(place, id)| trailing(made, &at, id, move |row| row.trail.get(place)));
     let buttons = draw::button_names("row:", &made.buttons).into_iter().enumerate().map(|(place, id)| {
         let (row, at) = (Rc::clone(made), at.clone());
         let draw: Draw = Rc::new(move |_, _| {

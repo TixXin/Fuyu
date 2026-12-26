@@ -38,7 +38,6 @@ none = "No quote"
 [chart]
 intraday = "{name} intraday"
 spark = "{name} trend"
-preClose = "Prev {price}"
 
 [view]
 menu = "View & appearance"

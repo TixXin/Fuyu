@@ -404,6 +404,8 @@ fn missing_sysinfo_not_ready_runtime_error_and_monitor_service_snapshot() {
     let pending_id = unserved.calls().first().expect("sysinfo base call").id;
     unserved.fail(pending_id, Failure::NOT_READY, "sysinfo/v1 not implemented");
     assert!(shows(&mut unserved, &page(), "暂时无法读取系统状态"));
+    assert!(shows(&mut unserved, &page(), "这一版还读不到这台电脑的系统状态。"));
+    assert!(!shows(&mut unserved, &page(), "sysinfo"));
     assert!(unserved.trail("bar").is_none());
 
     let world = World::windows();

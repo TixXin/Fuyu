@@ -1,7 +1,7 @@
 use std::{cell::Cell, rc::Rc};
 
 use app_render::Page;
-use fuyu_view::{Columns, List, Node, Row, SendWhen, button, column, input, list, row_item, text, toggle};
+use fuyu_view::{ChartKind, Columns, List, Node, Row, SendWhen, button, chart, column, input, list, row_item, series, text, toggle};
 use gpui::{Entity, Modifiers, MouseButton, Role, TestAppContext, VisualTestContext, point, px};
 use serde_json::json;
 
@@ -212,4 +212,18 @@ fn rows_dragged_to_another_program_are_told_only_when_they_landed(cx: &mut TestA
         carry(cx);
         assert!(told.take().is_empty());
     }
+}
+
+#[gpui::test]
+fn a_chart_at_the_end_of_a_row_leaves_the_words_beside_it_on_one_line(cx: &mut TestAppContext) {
+    let spark = chart("走势图", ChartKind::Spark).series(series("价", [1.0, 3.0, 2.0])).height(20);
+    let rows = [row_item("a", "上证指数").meta(text("SH 000001")).trail(spark).trail(text("3557.74")).trail(text("-0.72%"))];
+    let (_, _, cx) = show(cx, column([List::of("watch", rows)]));
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let drawn = cx.need(Role::Image, "走势图：最新 2，最低 1，最高 3").bounds().expect("a drawn chart has bounds");
+    let wide = (drawn.x1 - drawn.x0) / scale;
+    assert!(wide > 20.0 && wide <= 64.0, "{wide}");
+    let row = cx.need(Role::ListItem, "上证指数").bounds().expect("a drawn row has bounds");
+    let tall = (row.y1 - row.y0) / scale;
+    assert!(tall < 70.0, "{tall}");
 }

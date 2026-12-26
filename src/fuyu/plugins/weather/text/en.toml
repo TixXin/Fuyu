@@ -24,7 +24,7 @@ daily = "Next {n} days"
 sourceDefault = "Data: Open-Meteo"
 source = "Data: {name}"
 sourceFallback = "Data: {name} (auto-switched)"
-currentDot = "Now {temp}"
+currentDot = "Now"
 
 [bar]
 name = "{place} · {cond} {temp}"

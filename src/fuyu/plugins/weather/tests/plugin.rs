@@ -74,6 +74,8 @@ fn the_page_says_what_the_settings_ask_for() {
         assert!(has(&said, part), "{part} is missing in {said:?}");
     }
     assert!(!has(&said, "湿度") && !has(&said, "日出") && !has(&said, "示例"));
+    let drawn = format!("{:?}", fake.render(&page()));
+    assert!(drawn.contains("label: \"当前\""), "the chart writes the figure after the line's name itself");
     world.net.forget();
     settings_now(
         &mut fake,

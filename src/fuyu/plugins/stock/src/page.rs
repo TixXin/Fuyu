@@ -157,7 +157,7 @@ fn focus_chart_or_range(
             .legend(false)
             .height(104);
         if let Some(pre) = pre_close {
-            made = made.reference(ref_line(pre, env.tf("chart.preClose", &[("price", &format_price(Some(pre)))])));
+            made = made.reference(ref_line(pre, env.t("quote.preClose")));
         }
         return made.into();
     }

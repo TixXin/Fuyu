@@ -43,6 +43,10 @@ fn head(icon_name: &str, title: &str, aside: Option<Node>) -> Node {
     row(items).align(Align::Center).gap(Size::Xs).into()
 }
 
+fn crowded(title: &str, compact: bool) -> &str {
+    if compact && title.is_ascii() { "" } else { title }
+}
+
 fn problem_bar(problem: &Problem, compact: bool, env: &Env) -> Node {
     let (words, can_retry) = match problem {
         Problem::LegacyIncomplete => (env.t("error.legacyIncomplete").to_owned(), true),
@@ -236,7 +240,7 @@ fn water_card(state: &DailyWidgets, env: &Env) -> Node {
     }
 
     let mut parts = vec![
-        head("droplets", env.t("water.title"), Some(goal_btn.into())),
+        head("droplets", crowded(env.t("water.title"), compact), Some(goal_btn.into())),
         row([
             Node::from(
                 metric(cups)
@@ -468,7 +472,7 @@ fn streak_card(state: &DailyWidgets, env: &Env) -> Node {
         action_btn = action_btn.primary();
     }
 
-    let mut parts = vec![head("flame", env.t("streak.title"), Some(count_badge.into()))];
+    let mut parts = vec![head("flame", crowded(env.t("streak.title"), compact), Some(count_badge.into()))];
     if !compact && state.checkins.is_empty() {
         parts.push(text(env.t("streak.empty")).dim().size(Size::S).lines(1).into());
     }

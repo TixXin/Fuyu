@@ -384,3 +384,20 @@ fn says_itself_what_is_listed_and_unseen() {
     assert_eq!(said, [("new", true, false), ("old", false, false)]);
     assert_eq!(known[0].last_prompt.chars().count(), 200);
 }
+
+#[test]
+fn every_ai_tool_has_an_icon_of_its_own_in_the_navigation() {
+    let icons = [
+        include_str!("../../agent-claude/assets/icon.svg"),
+        include_str!("../../agent-codex/assets/icon.svg"),
+        include_str!("../../agent-copilot/assets/icon.svg"),
+        include_str!("../../agent-cursor/assets/icon.svg"),
+        include_str!("../../agent-droid/assets/icon.svg"),
+        include_str!("../../agent-grok/assets/icon.svg"),
+        include_str!("../../agent-kimi/assets/icon.svg"),
+        include_str!("../../agent-opencode/assets/icon.svg"),
+        include_str!("../../agent-qoder/assets/icon.svg"),
+    ];
+    let drawn: std::collections::HashSet<String> = icons.iter().map(|icon| icon.split_whitespace().collect()).collect();
+    assert_eq!(drawn.len(), icons.len());
+}

@@ -449,14 +449,9 @@ impl RenderOnce for Chart {
             small(div()).relative().h(theme.line_height(Size::Xs)).mb(unit(3.0)).children(weeks.months(first, theme.lang).into_iter().map(|(column, name)| div().absolute().top_0().left(unit(column as f32 * pitch)).child(name)))
         });
         let named = (kind != ChartKind::Spark).then(|| {
-            self.refs.iter().filter(|line| !line.label.is_empty()).map(|line| {
-                let share = 1.0 - drawing.span.share(line.value);
-                let words = format!("{} {}", line.label, self.facts.figure(line.value));
-                let near_top = share * tall < 16.0 * theme.font_scale;
-                let lift = if near_top { unit(1.0) } else { theme.line_height(Size::Xs) * -1.0 };
-                small(div()).absolute().right_0().top(relative(share)).mt(lift).text_color(theme.colors.dim).child(words)
-            }).collect::<Vec<_>>()
-        });
+            let words: Vec<_> = self.refs.iter().filter(|line| !line.label.is_empty()).map(|line| div().child(format!("{} {}", line.label, self.facts.figure(line.value)))).collect();
+            (!words.is_empty()).then(|| small(div()).flex().flex_wrap().justify_end().gap(theme.space(Size::M)).text_color(theme.colors.dim).children(words))
+        }).flatten();
 
         let picture = match kind {
             ChartKind::Heat => {
@@ -511,7 +506,6 @@ impl RenderOnce for Chart {
             }))
             .when(count == 0, |made| made.child(small(div()).absolute().size_full().flex().items_center().justify_center().when(tall >= 16.0, |made| made.child(Word::Nothing.shared(theme.lang)))))
             .when(count > 0, |made| made.child(picture))
-            .children(named.into_iter().flatten())
             .when(live, |made| {
                 made.on_mouse_move(move |event: &MouseMoveEvent, _, cx| mover.read(mover.under(event.position, cx), false, cx)).on_hover(move |inside, _, cx| {
                     if !inside {
@@ -563,6 +557,7 @@ impl RenderOnce for Chart {
                 })
             })
             .child(div().flex().gap(unit(6.0)).when(gutter.is_some() && over.is_none(), |made| made.pt(half).when(under.is_none(), |made| made.pb(half))).children(gutter.map(|gutter| if over.is_some() { gutter.mt(theme.line_height(Size::Xs) + unit(3.0)) } else { gutter })).child(div().flex_1().min_w_0().children(over).child(plot_area).children(under)))
+            .children(named)
             .children(legend)
             .children(card)
     }

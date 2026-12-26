@@ -465,7 +465,7 @@ impl List {
             .children(tick)
             .children(lead.map(|lead| div().flex_none().child(lead)))
             .child(middle)
-            .when(!trail.is_empty() || digit.is_some(), |made| made.child(div().flex_none().flex().items_center().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(trail).children(digit.map(|digit| div().relative().self_stretch().flex().items_center().child(digit).children(over_digit)))))
+            .when(!trail.is_empty() || digit.is_some(), |made| made.child(div().flex_none().flex().items_center().whitespace_nowrap().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(trail).children(digit.map(|digit| div().relative().self_stretch().flex().items_center().child(digit).children(over_digit)))))
             .when(folds, |made| {
                 let this = cx.entity().downgrade();
                 let word = if open { Word::Less } else { Word::More };

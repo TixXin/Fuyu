@@ -491,3 +491,15 @@ fn every_state_of_every_card_passes_the_shared_checks() {
         }
     }
 }
+
+#[test]
+fn a_narrow_english_card_leaves_out_a_title_it_would_cut_short() {
+    for (id, title) in [(WIDGET_WATER, "Water"), (WIDGET_STREAK, "Check-in")] {
+        let (en, _) = world("en", NOW);
+        let heading = format!("text: \"{title}\"");
+        let wide = format!("{:?}", render_at_frame(en.plugin(), "en", id, 224, 98));
+        let narrow = format!("{:?}", render_at_frame(en.plugin(), "en", id, 96, 98));
+        assert!(wide.contains(&heading), "{wide}");
+        assert!(!narrow.contains(&format!("{heading}, bold: true")), "{narrow}");
+    }
+}

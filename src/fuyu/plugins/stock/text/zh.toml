@@ -38,7 +38,6 @@ none = "暂无行情"
 [chart]
 intraday = "{name} 日内分时"
 spark = "{name} 走势"
-preClose = "昨收 {price}"
 
 [view]
 menu = "视图与外观"

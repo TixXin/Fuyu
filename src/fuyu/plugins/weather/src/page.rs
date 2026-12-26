@@ -69,7 +69,7 @@ fn days(forecast: &Forecast, prefs: &Prefs, env: &Env) -> Node {
     let title = env.tf("page.daily", &[("n", &forecast.daily.len())]);
     let turned = |celsius: f64| if prefs.fahrenheit { celsius * 9.0 / 5.0 + 32.0 } else { celsius };
     let names: Vec<String> = forecast.daily.iter().enumerate().map(|(at, day)| day_name(at, day, env)).collect();
-    let now = env.tf("page.currentDot", &[("temp", &prefs.temp(forecast.current.temp))]);
+    let now = env.t("page.currentDot");
     let range = chart(title.as_str(), ChartKind::Line)
         .labels(names.iter().map(String::as_str))
         .series(series(env.t("page.high"), forecast.daily.iter().map(|day| turned(day.max))).tone(Tone::Warn))
