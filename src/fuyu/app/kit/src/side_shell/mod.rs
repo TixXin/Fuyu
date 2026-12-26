@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, Bounds, Entity, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px};
 
-use crate::{glow::Glow, strip::{Strip, StripButton}, theme::{Ground, Theme, scope, unit}, words::Word};
+use crate::{glow::Glows, strip::{Strip, StripButton}, theme::{Ground, Theme, scope, unit}, tween::Tween, words::Word};
 
 pub use icon::SideIcon;
 pub use sides::{Sides, SidesChanged};
@@ -15,6 +15,12 @@ const GAP: f32 = 6.0;
 const BESIDE_TABS: f32 = 6.5;
 const OVER_SIDEBAR: f32 = 6.0;
 const BEFORE_WORDS: f32 = 6.5;
+
+struct Shift {
+    from: Ground,
+    to: Ground,
+    along: Tween,
+}
 
 type Drawn = Box<dyn Fn(bool, &mut Window, &mut App) -> AnyElement>;
 type Tabs = (f32, [AnyElement; 2]);
@@ -87,12 +93,26 @@ impl RenderOnce for SideShell {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self { sides, ground, strip, tabs, trail, name, sidebar, sheet } = self;
         let around = Theme::of(cx);
-        let (theme, inner) = (Rc::new(around.on(ground)), Rc::new(around.on_sheet(ground)));
+        let shift = window.use_keyed_state(("side-ground", sides.entity_id()), cx, |_, _| Shift { from: ground, to: ground, along: Tween::new(1.0) });
+        shift.update(cx, |shift, cx| {
+            if shift.to != ground {
+                let mut along = Tween::new(0.0);
+                along.aim(1.0, cx);
+                *shift = Shift { from: shift.to, to: ground, along };
+            }
+        });
+        let (from, part) = (shift.read(cx).from, shift.read(cx).along.now(window, cx));
+        let worn = |on: fn(&Theme, Ground) -> Theme| {
+            let there = on(&around, ground);
+            Rc::new(if part < 1.0 { on(&around, from).between(&there, part) } else { there })
+        };
+        let (theme, inner) = (worn(Theme::on), worn(Theme::on_sheet));
+        let glows = (part * 2.0 - 1.0).abs();
         let one = f32::from(window.rem_size()) / 16.0;
-        let kept = window.use_keyed_state(("side-glow", sides.entity_id()), cx, |_, _| None::<Glow>);
+        let kept = window.use_keyed_state(("side-glow", sides.entity_id()), cx, |_, _| Glows::default());
         let paint = kept.update(cx, |kept, cx| {
-            Glow::keep(kept, ground, ROUND * one, window, cx);
-            kept.as_ref().map(Glow::paint)
+            kept.want(ground, ROUND * one, window, cx);
+            kept.paint(if part < 0.5 { from } else { ground })
         });
         let (on_left, on_right) = sides.read(cx).shown(window, cx);
         let (hop, bar) = sides.read(cx).button(window, cx);
@@ -154,7 +174,7 @@ impl RenderOnce for SideShell {
             .flex_col()
             .bg(theme.colors.base)
             .text_color(theme.colors.text)
-            .child(glow.absolute().inset_0())
+            .child(div().absolute().inset_0().opacity(glows).child(glow.size_full()))
             .child(strip)
             .child(div().flex_1().min_h_0().w_full().flex().child(left_side).child(sheet).child(right_side));
         scope(theme, frame)

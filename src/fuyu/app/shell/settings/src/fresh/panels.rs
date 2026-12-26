@@ -157,7 +157,7 @@ impl Panels {
         let (panel, lang) = (self.panel, self.lang);
         let dress = self.arrive.dress(window, cx);
         let (sections, state) = match panel {
-            Panel::Menu => (vec![pages::menu(lang)], self.menu.clone()),
+            Panel::Menu => (pages::menu(lang), self.menu.clone()),
             Panel::Search => (self.finds.clone(), self.found.clone()),
             Panel::Changed => (self.changes.clone(), self.changed.clone()),
         };

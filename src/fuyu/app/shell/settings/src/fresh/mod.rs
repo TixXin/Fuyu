@@ -1,4 +1,5 @@
 mod changes;
+mod ground;
 mod known;
 mod pages;
 mod panels;
@@ -22,7 +23,6 @@ use app_kit::{
     stage,
     strip::Strip,
     text::Text,
-    toggle::Toggle,
     unit,
 };
 use gpui::{
@@ -103,7 +103,6 @@ impl FreshSettings {
                 on_right: now.on_right,
             };
             this.keep(SIDEBAR, side, cx);
-            cx.notify();
         });
         let form = cx.new(|cx| Form::new(FormSpec::default(), cx));
         let heard = vec![
@@ -111,7 +110,7 @@ impl FreshSettings {
             cx.subscribe_in(&form, window, Self::hear),
             cx.subscribe_in(&form, window, Self::browse),
             cx.subscribe(&form, Self::note_typed),
-            cx.observe_window_bounds(window, |this, window, _| this.sized(window)),
+            cx.observe_window_bounds(window, |this, window, cx| this.sized(window, cx)),
             cx.on_release(|this, cx| {
                 let rest = this.rest();
                 cx.background_spawn(async move { rest() }).detach();
@@ -232,32 +231,12 @@ impl FreshSettings {
         self.send(Box::new(write), cx);
     }
 
-    fn more(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
-        let sides = self.sides.read(cx);
-        let (show, move_side) = (self.sides.clone(), self.sides.clone());
-        let open = Toggle::new("sidebar-open", Word::ShowSidebar.shared(theme.lang), sides.is_open())
-            .on_change(move |_, _, cx| show.update(cx, Sides::toggle));
-        let right = Toggle::new("sidebar-right", Word::SidebarOnRight.shared(theme.lang), sides.is_on_right())
-            .disabled(!sides.is_open())
-            .on_change(move |right, _, cx| move_side.update(cx, |sides, cx| sides.put(right, cx)));
-        div()
-            .size_full()
-            .p(unit(SideShell::INSET))
-            .flex()
-            .flex_col()
-            .gap(unit(14.0))
-            .child(open)
-            .child(right)
-            .into_any_element()
-    }
-
     fn page(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let cards = &self.known.facts.cards;
         match self.at.as_ref() {
             pages::CORE => return self.plugin_list(true, lang, cx),
             pages::OTHER => return self.plugin_list(false, lang, cx),
-            pages::MORE => return self.more(theme, cx),
             _ => {}
         }
         let Some(plugin) = pages::plugin_of(&self.at) else {
@@ -322,8 +301,9 @@ impl Render for FreshSettings {
             .on_pick(move |id, window, cx| {
                 let _ = picked.update(cx, |this, cx| this.size_picked(&id, window, cx));
             });
+        let ground = self.ground_button(lang, cx);
         let shell = SideShell::new(&self.sides, self.ground)
-            .strip(Strip::new().right(sizes))
+            .strip(Strip::new().right(sizes).right(ground))
             .tabs(Panels::wide(), capsules)
             .trail(trail)
             .sidebar(Word::Pages.shared(theme.lang), sidebar)
@@ -352,7 +332,7 @@ pub fn open_fresh(
     cx: &mut App,
 ) -> Task<gpui::Result<WindowHandle<FreshSettings>>> {
     let sizes = opened.kept.get::<Sizes>(SIZES).ok().flatten().unwrap_or_default();
-    let bounds = sizes.first(cx);
+    let (bounds, display_id) = sizes.first(cx);
     let (x, y) = Strip::LIGHTS_AT;
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -361,6 +341,7 @@ pub fn open_fresh(
             appears_transparent: cfg!(target_os = "macos"),
             traffic_light_position: Some(point(px(x), px(y))),
         }),
+        display_id,
         app_owns_titlebar_drag: true,
         window_min_size: Some(size(px(LEAST.0), px(LEAST.1))),
         ..WindowOptions::default()

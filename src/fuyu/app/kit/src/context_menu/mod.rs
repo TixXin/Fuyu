@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, App, AppContext, Bounds, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Toggled, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Enter, Escape, Input as Editor, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{button::Button, control::{Choose, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{give_back, height, menu_room, popup, watch_bounds}, shortcut::TYPING, strip::StripButton, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Choose, FADED, Lettered, Outlined, Press}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{give_back, height, menu_room, popup, watch_bounds}, shortcut::TYPING, strip::{StripButton, SwapIcon}, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use spec::{MenuGroup, MenuItem, MenuSpec};
 use spec::found;
@@ -86,7 +86,7 @@ impl Menu {
     }
 
     pub fn respec(&mut self, spec: MenuSpec, cx: &mut Context<Self>) {
-        if let Some(open) = &mut self.open {
+        if let Some(open) = self.open.as_mut().filter(|open| open.spec != spec) {
             while !open.path.is_empty() && spec.page(&open.path).is_none() {
                 open.path.pop();
             }
@@ -562,13 +562,16 @@ pub struct MenuButton {
     icon: IconSource,
     size: Size,
     in_the_strip: bool,
+    tip: SharedString,
+    swap: Option<(IconSource, bool)>,
     menu: MenuOf,
+    on_press: Option<Press>,
     on_pick: Option<Choose<MenuPicked>>,
 }
 
 impl MenuButton {
     pub fn new(id: impl Into<ElementId>, menu: impl Fn(&mut Window, &mut App) -> MenuSpec + 'static) -> Self {
-        Self { id: id.into(), name: SharedString::default(), label: SharedString::default(), icon: "ellipsis".into(), size: Size::M, in_the_strip: false, menu: Rc::new(menu), on_pick: None }
+        Self { id: id.into(), name: SharedString::default(), label: SharedString::default(), icon: "ellipsis".into(), size: Size::M, in_the_strip: false, tip: SharedString::default(), swap: None, menu: Rc::new(menu), on_press: None, on_pick: None }
     }
 
     pub fn name(mut self, name: impl Into<SharedString>) -> Self {
@@ -596,6 +599,21 @@ impl MenuButton {
         self
     }
 
+    pub fn tip(mut self, tip: impl Into<SharedString>) -> Self {
+        self.tip = tip.into();
+        self
+    }
+
+    pub fn swaps(mut self, other: impl Into<IconSource>, shown: bool) -> Self {
+        self.swap = Some((other.into(), shown));
+        self
+    }
+
+    pub fn on_press(mut self, press: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_press = Some(Rc::new(press));
+        self
+    }
+
     pub fn on_pick(mut self, pick: impl Fn(SharedString, &mut Window, &mut App) + 'static) -> Self {
         self.on_pick = Some(Rc::new(move |picked, window, cx| pick(picked.0, window, cx)));
         self
@@ -618,6 +636,10 @@ impl RenderOnce for MenuButton {
         let state = kept(&self.id, self.on_pick, window, cx);
         let menu = state.read(cx).menu.clone();
         let open = menu.read(cx).is_open();
+        if open && self.in_the_strip {
+            let spec = (self.menu)(window, cx);
+            menu.update(cx, |menu, cx| menu.respec(spec, cx));
+        }
         let (made, on, shown) = (self.menu, state.clone(), menu.clone());
         let press = move |window: &mut Window, cx: &mut App| {
             let spec = made(window, cx);
@@ -626,9 +648,18 @@ impl RenderOnce for MenuButton {
         };
         let icon = self.icon;
         let button = if self.in_the_strip {
-            let drawn = move |scale| Icon::new(icon.clone()).size(Size::M).scale(scale).paint(Tone::Dim);
-            let button = StripButton::new("more", name.clone(), drawn).tip(if open { SharedString::default() } else { name });
-            button.expanded(open).on_press(press).into_any_element()
+            let swap = self.swap;
+            let drawn = move |scale| match swap.clone() {
+                Some((other, second)) => SwapIcon { icons: [icon.clone(), other], second, scale }.into_any_element(),
+                None => Icon::new(icon.clone()).size(Size::M).scale(scale).paint(Tone::Dim).into_any_element(),
+            };
+            let tip = if self.tip.is_empty() { name.clone() } else { self.tip };
+            let button = StripButton::new("more", name, drawn).tip(if open { SharedString::default() } else { tip });
+            let button = match self.on_press {
+                Some(main) => button.on_press(move |window, cx| main(window, cx)).on_second_press(press),
+                None => button.expanded(open).on_press(press),
+            };
+            button.into_any_element()
         } else {
             let button = if self.label.is_empty() { Button::icon_only("more", icon, name) } else { Button::new("more", self.label).icon(icon) };
             button.size(self.size).expanded(open).on_press(press).into_any_element()

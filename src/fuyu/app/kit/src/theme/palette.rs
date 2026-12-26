@@ -35,6 +35,24 @@ pub struct Palette {
     pub shadow: Hsla,
 }
 
+fn between(one: Hsla, other: Hsla, part: f32) -> Hsla {
+    let (one, other) = (Rgba::from(one), Rgba::from(other));
+    let mix = |one: f32, other: f32| one + (other - one) * part;
+    Rgba { r: mix(one.r, other.r), g: mix(one.g, other.g), b: mix(one.b, other.b), a: mix(one.a, other.a) }.into()
+}
+
+macro_rules! between_each {
+    ($one:expr, $other:expr, $part:expr; $($name:ident)*) => {
+        Palette { $($name: between($one.$name, $other.$name, $part)),* }
+    };
+}
+
+impl Palette {
+    pub(super) fn between(&self, other: &Self, part: f32) -> Self {
+        between_each!(self, other, part; base surface card sunken popup hover press line line_strong edge edge_over edge_on track knob text dim faint accent on_accent good warn danger on_danger info focus selection pulse mark shadow)
+    }
+}
+
 struct Seeds {
     base: u32,
     ink: u32,

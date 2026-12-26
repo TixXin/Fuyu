@@ -1,8 +1,10 @@
+use std::rc::Rc;
+
 use app_kit::{
     Lang, Tween,
     context_menu::{MenuGroup, MenuItem, MenuSpec},
 };
-use gpui::{App, Bounds, Context, Pixels, SharedString, Size, Window, WindowBounds, point, px, size};
+use gpui::{App, Bounds, Context, DisplayId, Pixels, PlatformDisplay, SharedString, Size, Window, WindowBounds, point, px, size};
 use serde::{Deserialize, Serialize};
 
 use super::{FreshSettings, SIZES};
@@ -21,12 +23,27 @@ const NEAR: f32 = 1.0;
 const TO: &str = "to ";
 const DROP: &str = "drop ";
 const SAVE: &str = "save";
+const STAY: &str = "stay";
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Spot {
+    at: (f32, f32),
+    screen: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Sizes {
     last: Option<(f32, f32)>,
     saved: Vec<(f32, f32)>,
+    stay: bool,
+    spot: Option<Spot>,
+}
+
+impl Default for Sizes {
+    fn default() -> Self {
+        Self { last: None, saved: Vec::new(), stay: true, spot: None }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -57,28 +74,46 @@ fn sides(size: Size<Pixels>) -> (f32, f32) {
     (f32::from(size.width).round(), f32::from(size.height).round())
 }
 
+fn kept_in(area: Bounds<Pixels>, mut bounds: Bounds<Pixels>) -> Bounds<Pixels> {
+    let (at, size) = (&mut bounds.origin, bounds.size);
+    at.x = at.x.min(area.right() - size.width).max(area.left());
+    at.y = at.y.min(area.bottom() - size.height).max(area.top());
+    bounds
+}
+
 fn moved(now: Bounds<Pixels>, to: (f32, f32), area: Option<Bounds<Pixels>>) -> Bounds<Pixels> {
     let size = size(px(to.0), px(to.1));
-    let mut origin = now.center() - point(size.width / 2.0, size.height / 2.0);
-    if let Some(area) = area {
-        origin.x = origin.x.min(area.right() - size.width).max(area.left());
-        origin.y = origin.y.min(area.bottom() - size.height).max(area.top());
-    }
-    Bounds::new(origin, size)
+    let bounds = Bounds::new(now.center() - point(size.width / 2.0, size.height / 2.0), size);
+    area.map_or(bounds, |area| kept_in(area, bounds))
+}
+
+fn name(display: &Rc<dyn PlatformDisplay>) -> Option<String> {
+    display.uuid().ok().map(|id| id.to_string())
 }
 
 impl Sizes {
-    pub(super) fn first(&self, cx: &App) -> Bounds<Pixels> {
+    pub(super) fn first(&self, cx: &App) -> (Bounds<Pixels>, Option<DisplayId>) {
+        let spot = self.spot.as_ref().filter(|spot| self.stay && spot.at.0.is_finite() && spot.at.1.is_finite());
+        let there = spot.and_then(|spot| {
+            let screen = cx.displays().into_iter().find(|display| name(display).as_ref() == Some(&spot.screen))?;
+            Some((spot.at, screen))
+        });
         let (mut wide, mut high) = self.last.filter(|(wide, high)| wide.is_finite() && high.is_finite()).unwrap_or(USUAL);
-        if let Some(display) = cx.primary_display() {
-            let room = display.visible_bounds().size;
+        let screen = there.as_ref().map(|(_, screen)| screen.clone()).or_else(|| cx.primary_display());
+        if let Some(screen) = screen {
+            let room = screen.visible_bounds().size;
             (wide, high) = (wide.min(room.width.into()), high.min(room.height.into()));
         }
-        Bounds::centered(None, size(px(wide.max(LEAST.0)), px(high.max(LEAST.1))), cx)
+        let size = size(px(wide.max(LEAST.0)), px(high.max(LEAST.1)));
+        match there {
+            Some(((x, y), screen)) => (kept_in(screen.visible_bounds(), Bounds::new(point(px(x), px(y)), size)), Some(screen.id())),
+            None => (Bounds::centered(None, size, cx), None),
+        }
     }
 
-    fn is_listed(&self, sides: (f32, f32)) -> bool {
-        BUILT_IN.iter().any(|(_, one)| same(*one, sides)) || self.saved.iter().any(|one| same(*one, sides))
+    fn listed(&self, sides: (f32, f32)) -> Option<(f32, f32)> {
+        let mut all = BUILT_IN.iter().map(|(_, one)| *one).chain(self.saved.iter().copied());
+        all.find(|one| same(*one, sides))
     }
 
     fn menu(&self, now: (f32, f32), room: Option<(f32, f32)>, is_full: bool, lang: Lang) -> MenuSpec {
@@ -98,10 +133,11 @@ impl Sizes {
             let saved = self.saved.iter().map(|sides| to(shown(*sides), *sides));
             groups.push(MenuGroup::titled(Word::SizeMine.shared(lang), saved.collect()));
         }
-        let save = MenuItem::new(SAVE, Word::SizeSave.shared(lang)).icon("bookmark-plus").note(shown(now));
+        let listed = self.listed(now);
+        let save = MenuItem::new(SAVE, Word::SizeSave.shared(lang)).note(shown(listed.unwrap_or(now)));
         let mut last = vec![if is_full {
             save.disabled(true).hint(Word::SizeFull.shared(lang))
-        } else if self.is_listed(now) {
+        } else if listed.is_some() {
             save.disabled(true).hint(Word::SizeListed.shared(lang))
         } else {
             save
@@ -109,9 +145,10 @@ impl Sizes {
         if !self.saved.is_empty() {
             let drop = self.saved.iter().map(|sides| MenuItem::new(key(DROP, *sides), shown(*sides)).icon("trash-2").danger());
             let drop = vec![MenuGroup::new(drop.collect())];
-            last.push(MenuItem::new("drop", Word::SizeDrop.shared(lang)).icon("trash-2").inside(drop));
+            last.push(MenuItem::new("drop", Word::SizeDrop.shared(lang)).inside(drop));
         }
         groups.push(MenuGroup::new(last));
+        groups.push(MenuGroup::new(vec![MenuItem::new(STAY, Word::SizeStay.shared(lang)).checked(self.stay).stays()]));
         MenuSpec::new(Word::SizeName.shared(lang), groups)
     }
 }
@@ -135,11 +172,14 @@ impl FreshSettings {
             self.sizes.saved.retain(|one| !same(*one, gone));
         } else if id == SAVE {
             let now = sides(window.bounds().size);
-            if !self.sizes.is_listed(now) {
+            if self.sizes.listed(now).is_none() {
                 self.sizes.saved.push(now);
                 let extra = self.sizes.saved.len().saturating_sub(MOST);
                 self.sizes.saved.drain(..extra);
             }
+        } else if id == STAY {
+            self.sizes.stay = !self.sizes.stay;
+            cx.notify();
         }
         self.keep(SIZES, self.sizes.clone(), cx);
     }
@@ -157,11 +197,16 @@ impl FreshSettings {
         }
     }
 
-    pub(super) fn sized(&mut self, window: &Window) {
+    pub(super) fn sized(&mut self, window: &Window, cx: &App) {
         if let WindowBounds::Windowed(bounds) = window.window_bounds() {
             let now = sides(bounds.size);
             if !same(self.sizes.last.unwrap_or(USUAL), now) {
                 self.sizes.last = Some(now);
+            }
+            let Some(screen) = window.display(cx).as_ref().and_then(name) else { return };
+            let at = (f32::from(bounds.origin.x).round(), f32::from(bounds.origin.y).round());
+            if self.sizes.spot.as_ref().is_none_or(|spot| spot.screen != screen || !same(spot.at, at)) {
+                self.sizes.spot = Some(Spot { at, screen });
             }
         }
     }
@@ -186,12 +231,15 @@ mod tests {
 
     #[test]
     fn a_saved_size_is_listed_and_can_be_deleted() {
-        let sizes = Sizes { last: None, saved: vec![(900.0, 700.0)] };
+        let sizes = Sizes { saved: vec![(900.0, 700.0)], ..Sizes::default() };
         let menu = sizes.menu((903.0, 640.0), None, false, Lang::Zh);
         assert_eq!(labels(&menu, 1), [("to 900 700".to_owned(), false, false)]);
         assert!(!menu.groups[2].items[0].disabled);
         assert_eq!(menu.groups[2].items[1].inside[0].items[0].id, "drop 900 700");
         assert_eq!(read("900 700"), Some((900.0, 700.0)));
+        let menu = sizes.menu((901.0, 700.0), None, false, Lang::Zh);
+        assert_eq!(menu.groups[2].items[0].note, "900 × 700");
+        assert_eq!(labels(&menu, 3), [("stay".to_owned(), true, false)]);
     }
 
     #[test]
