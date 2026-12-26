@@ -242,6 +242,23 @@ pub trait Source: Send + Sync + 'static {
 
     fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String>;
 
+    fn read_look(&self) -> Result<crate::LookSnapshot, crate::LookError> {
+        Err(crate::LookError::Unavailable)
+    }
+
+    fn edit_look(
+        &self,
+        _original: &crate::LookSnapshot,
+        _key: &str,
+        _value: &app_kit::form::Value,
+    ) -> crate::LookReceipt {
+        crate::LookReceipt::unavailable()
+    }
+
+    fn reset_look(&self, _original: &crate::LookSnapshot, _key: &str) -> crate::LookReceipt {
+        crate::LookReceipt::unavailable()
+    }
+
     fn desktop(&self) -> (Saved, Option<String>);
 
     fn set_desktop(&self, settings: &Saved) -> Result<Option<PathBuf>, String>;
