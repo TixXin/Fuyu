@@ -1,10 +1,14 @@
-use gpui::{App, IntoElement, ParentElement, RenderOnce, Styled, Window, div, prelude::FluentBuilder};
+use gpui::{App, Bounds, Hsla, IntoElement, Pixels, RenderOnce, Styled, Window, canvas, point, px, size};
 
-use crate::{strip::Strip, theme::{Theme, unit}};
+use crate::{smooth::Smooth, strip::Strip, theme::{Theme, unit}};
 
 const OPEN: f32 = 4.5;
 const SHUT: f32 = 1.5;
 const ON_THE_WAY_OUT: f32 = 2.5;
+const LINE: f32 = 1.4;
+const ROOM: f32 = 1.3;
+const ROUND: f32 = 4.0;
+const BAR_ROUND: f32 = 1.4;
 
 #[derive(IntoElement)]
 pub struct SideIcon {
@@ -30,23 +34,40 @@ impl SideIcon {
             (false, false) => SHUT,
         }
     }
+
+    fn wide(&self, whole: impl Fn(f32) -> Pixels) -> Pixels {
+        let (low, high) = if self.bar < ON_THE_WAY_OUT { (SHUT, ON_THE_WAY_OUT) } else { (ON_THE_WAY_OUT, OPEN) };
+        let (from, to) = (whole(low), whole(high));
+        from + (to - from) * ((self.bar - low) / (high - low))
+    }
+
+    fn paint(&self, at: Bounds<Pixels>, color: Hsla, window: &mut Window) {
+        let one = f32::from(window.rem_size()) / 16.0;
+        let at = window.pixel_snap_bounds(at);
+        let whole = |side: f32| window.pixel_snap(px(side * one));
+        let line = whole(LINE);
+        let inside = at.inset(line + whole(ROOM));
+        let wide = self.wide(whole);
+        let left = if self.on_right { inside.right() - wide } else { inside.left() };
+        let bar = Bounds::new(point(left, inside.top()), size(wide, inside.size.height));
+        let middle = at.center();
+        let squeezed = |shape: Bounds<Pixels>| {
+            let along = shape.origin - middle;
+            let origin = middle + point(along.x * self.scale, along.y * self.scale);
+            Bounds::new(origin, shape.size.map(|side| side * self.scale))
+        };
+        let round = |side: f32| px(side * one * self.scale);
+        Smooth::new()
+            .ring(squeezed(at), line * self.scale, round(ROUND))
+            .block(squeezed(bar), round(BAR_ROUND))
+            .paint(color, window);
+    }
 }
 
 impl RenderOnce for SideIcon {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let color = Theme::of(cx).colors.dim;
-        let size = |side: f32| unit(side * self.scale);
         let (wide, high) = Strip::ICON;
-        div()
-            .flex_none()
-            .w(size(wide))
-            .h(size(high))
-            .rounded(size(4.0))
-            .border(size(1.4))
-            .border_color(color)
-            .p(size(1.3))
-            .flex()
-            .when(self.on_right, Styled::justify_end)
-            .child(div().h_full().w(size(self.bar)).rounded(size(1.4)).bg(color))
+        canvas(|_, _, _| {}, move |at, (), window, _| self.paint(at, color, window)).flex_none().w(unit(wide)).h(unit(high))
     }
 }

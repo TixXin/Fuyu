@@ -48,6 +48,7 @@ mod live;
 mod paste_hold;
 mod popup;
 mod shortcut;
+mod smooth;
 mod stage;
 mod theme;
 mod tween;

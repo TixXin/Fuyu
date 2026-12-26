@@ -142,7 +142,7 @@ impl StripButton {
     }
 
     pub fn icon(id: impl Into<ElementId>, name: impl Into<SharedString>, icon: &'static str) -> Self {
-        Self::new(id, name, move |scale| Icon::new(icon).size(if scale < 1.0 { Size::S } else { Size::M }).paint(Tone::Dim))
+        Self::new(id, name, move |scale| Icon::new(icon).size(Size::M).scale(scale).paint(Tone::Dim))
     }
 
     pub fn tip(mut self, tip: impl Into<SharedString>) -> Self {
