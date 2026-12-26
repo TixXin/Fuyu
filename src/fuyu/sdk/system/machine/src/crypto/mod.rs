@@ -18,7 +18,7 @@ use fuyu_system_base::Bytes;
 use serde::{Deserialize, Serialize};
 
 pub use secretbox::{
-    Boxed, Check, LoadSecret, MAX_ITERATIONS, MAX_LANES, MAX_MEMORY_KIB, MAX_PASSPHRASE,
+    Boxed, Check, LoadSecret, MAX_SEALED, Opened, PIECE, Stage, MAX_ITERATIONS, MAX_LANES, MAX_MEMORY_KIB, MAX_PASSPHRASE,
     Passphrase, Unwrap, Wrap, XNONCE_LENGTH, XOpen, XSeal,
 };
 pub use fake::{FakeCrypto, Fakes, derive, lock, public_of, shared, unlock};
@@ -269,7 +269,11 @@ service! {
         /// Seal with a secret.
         async fn xchacha20_seal(XSeal) -> Boxed;
         /// Open with a secret.
-        async fn xchacha20_open(XOpen) -> Bytes;
+        async fn xchacha20_open(XOpen) -> Opened;
+        /// Hold a piece for the next seal or open; answers its number.
+        async fn stage(Stage) -> u64;
+        /// The next piece of an answer too long for one message.
+        async fn fetch(u64) -> Bytes;
         /// Seal a secret under a wrapper.
         async fn wrap_secret(Wrap) -> Boxed;
         /// The secret a wrapper locks.

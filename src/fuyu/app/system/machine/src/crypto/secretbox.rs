@@ -10,8 +10,8 @@ use chacha20poly1305::{
 };
 use fuyu_system_base::Bytes;
 use fuyu_system_machine::crypto::{
-    Boxed, Check, FORGED, MAX_CONTEXT, MAX_DATA, MAX_ITERATIONS, MAX_LANES, MAX_MEMORY_KIB,
-    MAX_PASSPHRASE, Passphrase, Unwrap, Wrap, XNONCE_LENGTH, XOpen, XSeal,
+    Boxed, Check, FORGED, MAX_CONTEXT, MAX_ITERATIONS, MAX_LANES, MAX_MEMORY_KIB,
+    MAX_PASSPHRASE, Opened, Passphrase, Unwrap, Wrap, XNONCE_LENGTH, XOpen, XSeal,
 };
 use zeroize::Zeroizing;
 
@@ -48,7 +48,8 @@ fn lock(key: &Symmetric, aad: &str, data: &[u8]) -> Done<Boxed> {
     let sealed = cipher(key)?
         .encrypt(XNonce::from_slice(&nonce), payload)
         .map_err(|_| Error::failed("the data could not be sealed"))?;
-    Ok(Boxed { nonce: Bytes(nonce.to_vec()), data: Bytes(sealed) })
+    let nonce = Bytes(nonce.to_vec());
+    Ok(Boxed { nonce, data: Bytes(sealed), job: 0, rest: 0 })
 }
 
 fn unlock(key: &Symmetric, nonce: &[u8], aad: &str, data: &[u8]) -> Done<Zeroizing<Vec<u8>>> {
@@ -173,21 +174,23 @@ impl Crypto {
     }
 
     pub(crate) fn xseal(&self, plugin: &str, seal: XSeal) -> Done<Boxed> {
-        if seal.data.0.len() > MAX_DATA {
-            return Err(invalid("too much data at once"));
-        }
         short(seal.aad.len())?;
-        let data = Zeroizing::new(seal.data.0);
-        lock(&self.book().secret(plugin, seal.key)?.clone(), &seal.aad, &data)
+        let data = Zeroizing::new(self.whole(plugin, seal.job, seal.data.0)?);
+        let key = self.book().secret(plugin, seal.key)?.clone();
+        let sealed = lock(&key, &seal.aad, &data)?;
+        let (data, job, rest) = self.first_piece(plugin, sealed.data.0)?;
+        Ok(Boxed { nonce: sealed.nonce, data, job, rest })
     }
 
-    pub(crate) fn xopen(&self, plugin: &str, open: XOpen) -> Done<Bytes> {
-        if open.data.0.len() > MAX_DATA + 16 || open.aad.len() > MAX_CONTEXT {
+    pub(crate) fn xopen(&self, plugin: &str, open: XOpen) -> Done<Opened> {
+        if open.aad.len() > MAX_CONTEXT {
             return Err(invalid("too much data at once"));
         }
+        let data = self.whole(plugin, open.job, open.data.0)?;
         let key = self.book().secret(plugin, open.key)?.clone();
-        let plain = unlock(&key, &open.nonce.0, &open.aad, &open.data.0)?;
-        Ok(Bytes(plain.to_vec()))
+        let mut plain = unlock(&key, &open.nonce.0, &open.aad, &data)?;
+        let (data, job, rest) = self.first_piece(plugin, std::mem::take(&mut *plain))?;
+        Ok(Opened { data, job, rest })
     }
 
     pub(crate) fn wrap(&self, plugin: &str, wrap: &Wrap) -> Done<Boxed> {

@@ -5,8 +5,8 @@ use app_system_base::{
 };
 use fuyu_system_base::Bytes;
 use fuyu_system_machine::crypto::{
-    Agree, Boxed, Check, Crypto as Contract, Erase, Keep, Load, LoadSecret, Open, Pair, Passphrase,
-    Seal, Sealed, Sign, Unwrap, Wrap, XOpen, XSeal,
+    Agree, Boxed, Check, Crypto as Contract, Erase, Keep, Load, LoadSecret, Open, Opened, Pair,
+    Passphrase, Seal, Sealed, Sign, Stage, Unwrap, Wrap, XOpen, XSeal,
 };
 
 use super::Crypto;
@@ -94,11 +94,29 @@ impl Contract for CryptoService {
     }
 
     fn xchacha20_seal(&self, caller: Caller, seal: XSeal) -> Answer<'_, Boxed> {
-        at_once(&caller, |plugin| self.0.xseal(plugin, seal))
+        let plugin = match named(&caller) {
+            Ok(plugin) => plugin,
+            Err(failure) => return Box::pin(std::future::ready(Err(failure))),
+        };
+        let crypto = self.0.clone();
+        slowly(move || crypto.xseal(&plugin, seal))
     }
 
-    fn xchacha20_open(&self, caller: Caller, open: XOpen) -> Answer<'_, Bytes> {
-        at_once(&caller, |plugin| self.0.xopen(plugin, open))
+    fn xchacha20_open(&self, caller: Caller, open: XOpen) -> Answer<'_, Opened> {
+        let plugin = match named(&caller) {
+            Ok(plugin) => plugin,
+            Err(failure) => return Box::pin(std::future::ready(Err(failure))),
+        };
+        let crypto = self.0.clone();
+        slowly(move || crypto.xopen(&plugin, open))
+    }
+
+    fn stage(&self, caller: Caller, stage: Stage) -> Answer<'_, u64> {
+        at_once(&caller, |plugin| self.0.stage(plugin, self.0.run(plugin), stage))
+    }
+
+    fn fetch(&self, caller: Caller, job: u64) -> Answer<'_, Bytes> {
+        at_once(&caller, |plugin| self.0.fetch(plugin, job))
     }
 
     fn wrap_secret(&self, caller: Caller, wrap: Wrap) -> Answer<'_, Boxed> {

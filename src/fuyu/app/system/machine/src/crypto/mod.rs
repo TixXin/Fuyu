@@ -2,6 +2,7 @@ mod cipher;
 mod held;
 mod kept;
 mod secretbox;
+mod staged;
 mod service;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -35,6 +36,7 @@ struct Inner {
     secrets: Secrets,
     stores: Turns,
     derive: Mutex<()>,
+    jobs: Mutex<staged::Jobs>,
 }
 
 #[derive(Clone)]
@@ -54,6 +56,7 @@ impl Crypto {
             secrets,
             stores: Turns::default(),
             derive: Mutex::new(()),
+            jobs: Mutex::default(),
         };
         Self {
             inner: Arc::new(inner),
@@ -61,15 +64,21 @@ impl Crypto {
     }
 
     pub fn end_run(&self, plugin: &str) {
-        let mut book = self.book();
-        book.end_run(plugin);
-        self.tell(|hears| hears.stopped(plugin));
+        {
+            let mut book = self.book();
+            book.end_run(plugin);
+            self.tell(|hears| hears.stopped(plugin));
+        }
+        self.jobs().drop_of(plugin);
     }
 
     pub fn release(&self, plugin: &str) {
-        let mut book = self.book();
-        book.release(plugin);
-        self.tell(|hears| hears.stopped(plugin));
+        {
+            let mut book = self.book();
+            book.release(plugin);
+            self.tell(|hears| hears.stopped(plugin));
+        }
+        self.jobs().drop_of(plugin);
     }
 
     pub fn purge(&self, plugin: &str) -> Result<()> {

@@ -2,7 +2,9 @@ use fuyu_api::Failure;
 use fuyu_system_base::Bytes;
 
 use super::{Fakes, forged, gone, lock, mix, other_kind, unlock};
-use crate::crypto::{Boxed, Check, Unwrap, Wrap, XNONCE_LENGTH, XOpen, XSeal};
+use crate::crypto::{
+    Boxed, Check, Opened, PIECE, Stage, Unwrap, Wrap, XNONCE_LENGTH, XOpen, XSeal,
+};
 
 impl Fakes {
     pub(super) fn boxed(&mut self, wrapper: bool, key: Vec<u8>) -> u64 {
@@ -23,17 +25,59 @@ impl Fakes {
         self.last += 1;
         let nonce = mix(&[b"nonce", &self.last.to_be_bytes()])[..XNONCE_LENGTH].to_vec();
         let data = lock(key, &nonce, aad, data);
-        Boxed { nonce: Bytes(nonce), data: Bytes(data) }
+        Boxed { nonce: Bytes(nonce), data: Bytes(data), job: 0, rest: 0 }
+    }
+
+    pub(super) fn stage(&mut self, stage: Stage) -> u64 {
+        let mut job = stage.job;
+        if job == 0 {
+            self.last += 1;
+            job = self.last;
+        }
+        self.jobs.entry(job).or_default().extend_from_slice(&stage.data.0);
+        job
+    }
+
+    fn whole(&mut self, job: u64, last: &[u8]) -> Vec<u8> {
+        let mut all = self.jobs.remove(&job).unwrap_or_default();
+        all.extend_from_slice(last);
+        all
+    }
+
+    fn first_piece(&mut self, mut all: Vec<u8>) -> (Bytes, u64, u64) {
+        if all.len() <= PIECE {
+            return (Bytes(all), 0, 0);
+        }
+        let rest = all.split_off(PIECE);
+        let left = rest.len() as u64;
+        self.last += 1;
+        self.jobs.insert(self.last, rest);
+        (Bytes(all), self.last, left)
+    }
+
+    pub(super) fn fetch(&mut self, job: u64) -> Result<Bytes, Failure> {
+        let mut all = self.jobs.remove(&job).ok_or_else(gone)?;
+        if all.len() > PIECE {
+            let rest = all.split_off(PIECE);
+            self.jobs.insert(job, rest);
+        }
+        Ok(Bytes(all))
     }
 
     pub(super) fn xseal(&mut self, seal: &XSeal) -> Result<Boxed, Failure> {
         let key = self.of_kind(seal.key, false)?;
-        Ok(self.sealed(&key, &seal.aad, &seal.data.0))
+        let whole = self.whole(seal.job, &seal.data.0);
+        let sealed = self.sealed(&key, &seal.aad, &whole);
+        let (data, job, rest) = self.first_piece(sealed.data.0);
+        Ok(Boxed { nonce: sealed.nonce, data, job, rest })
     }
 
-    pub(super) fn xopen(&self, open: &XOpen) -> Result<Bytes, Failure> {
+    pub(super) fn xopen(&mut self, open: &XOpen) -> Result<Opened, Failure> {
         let key = self.of_kind(open.key, false)?;
-        unlock(&key, &open.nonce.0, &open.aad, &open.data.0).map(Bytes).ok_or_else(forged)
+        let whole = self.whole(open.job, &open.data.0);
+        let plain = unlock(&key, &open.nonce.0, &open.aad, &whole).ok_or_else(forged)?;
+        let (data, job, rest) = self.first_piece(plain);
+        Ok(Opened { data, job, rest })
     }
 
     pub(super) fn wrap(&mut self, wrap: &Wrap) -> Result<Boxed, Failure> {

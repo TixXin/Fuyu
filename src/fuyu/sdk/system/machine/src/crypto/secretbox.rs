@@ -21,6 +21,14 @@ pub const MAX_LANES: u32 = 4;
 /// The longest passphrase, in bytes.
 pub const MAX_PASSPHRASE: usize = 1024;
 
+/// The most bytes `xchacha20_seal` and `xchacha20_open` take, staged pieces
+/// included.
+pub const MAX_SEALED: usize = 16 * 1024 * 1024 + 16;
+
+/// The most bytes one message carries either way. Send more with `stage`, and
+/// take the rest of an answer with `fetch`.
+pub const PIECE: usize = 2 * 1024 * 1024;
+
 /// How long an XChaCha20-Poly1305 nonce is.
 pub const XNONCE_LENGTH: usize = 24;
 
@@ -50,6 +58,23 @@ impl fmt::Debug for Passphrase {
     }
 }
 
+/// Holds a piece of something too long for one message, at most [`PIECE`]
+/// bytes each.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Stage {
+    /// 0 starts a new one; the answer is its number.
+    pub job: u64,
+    /// The next piece.
+    pub data: Bytes,
+}
+
+impl fmt::Debug for Stage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Stage").field("job", &self.job).finish_non_exhaustive()
+    }
+}
+
 /// Seals data with a secret.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -58,8 +83,10 @@ pub struct XSeal {
     pub key: u64,
     /// Text the result is bound to.
     pub aad: String,
-    /// What to seal.
+    /// What to seal, or the last piece of it.
     pub data: Bytes,
+    /// The staged pieces that come before `data`; 0 for none.
+    pub job: u64,
 }
 
 impl fmt::Debug for XSeal {
@@ -77,12 +104,16 @@ impl fmt::Debug for XSeal {
 pub struct Boxed {
     /// [`XNONCE_LENGTH`] random bytes.
     pub nonce: Bytes,
-    /// The sealed bytes and their tag.
+    /// The sealed bytes and their tag, or the first [`PIECE`] of them.
     pub data: Bytes,
+    /// Where `fetch` takes the rest from; 0 when this is all.
+    pub job: u64,
+    /// How many bytes are left there.
+    pub rest: u64,
 }
 
 /// Opens what [`XSeal`] or the old app sealed.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct XOpen {
     /// A secret.
@@ -91,8 +122,37 @@ pub struct XOpen {
     pub nonce: Bytes,
     /// The text it is bound to.
     pub aad: String,
-    /// The sealed bytes.
+    /// The sealed bytes, or the last piece of them.
     pub data: Bytes,
+    /// The staged pieces that come before `data`; 0 for none.
+    pub job: u64,
+}
+
+impl fmt::Debug for XOpen {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("XOpen")
+            .field("key", &self.key)
+            .field("aad", &self.aad)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What was opened.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Opened {
+    /// The text, or its first [`PIECE`] bytes.
+    pub data: Bytes,
+    /// Where `fetch` takes the rest from; 0 when this is all.
+    pub job: u64,
+    /// How many bytes are left there.
+    pub rest: u64,
+}
+
+impl fmt::Debug for Opened {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Opened").field("rest", &self.rest).finish_non_exhaustive()
+    }
 }
 
 /// Seals a secret under a wrapper, to be written down.

@@ -10,7 +10,8 @@ use fuyu_system_base::Bytes;
 
 use super::{
     Agree, Boxed, Check, Crypto, Erase, FORGED, Keep, Load, LoadSecret, Open, PUBLIC_LENGTH, Pair,
-    Passphrase, REPLAYED, Seal, Sealed, Sign, Unwrap, Use, Wrap, XOpen, XSeal, frame_iv,
+    Opened, Passphrase, REPLAYED, Seal, Sealed, Sign, Stage, Unwrap, Use, Wrap, XOpen, XSeal,
+    frame_iv,
 };
 
 const TAG: usize = 16;
@@ -97,6 +98,7 @@ pub struct Fakes {
     last: u64,
     held: Vec<u64>,
     boxes: BTreeMap<u64, (bool, Vec<u8>)>,
+    jobs: BTreeMap<u64, Vec<u8>>,
     /// The private keys kept, by name.
     pub kept: BTreeMap<String, Vec<u8>>,
     /// Makes loading fail, as a locked credential store does.
@@ -363,8 +365,16 @@ impl Crypto for FakeCrypto {
         ready(self.all().xseal(&seal))
     }
 
-    fn xchacha20_open(&self, _: Caller, open: XOpen) -> BoxFuture<'_, Result<Bytes, Failure>> {
+    fn xchacha20_open(&self, _: Caller, open: XOpen) -> BoxFuture<'_, Result<Opened, Failure>> {
         ready(self.all().xopen(&open))
+    }
+
+    fn stage(&self, _: Caller, stage: Stage) -> BoxFuture<'_, Result<u64, Failure>> {
+        ready(Ok(self.all().stage(stage)))
+    }
+
+    fn fetch(&self, _: Caller, job: u64) -> BoxFuture<'_, Result<Bytes, Failure>> {
+        ready(self.all().fetch(job))
     }
 
     fn wrap_secret(&self, _: Caller, wrap: Wrap) -> BoxFuture<'_, Result<Boxed, Failure>> {
