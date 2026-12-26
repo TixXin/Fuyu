@@ -54,6 +54,13 @@ fn own_pid() -> u32 {
     std::process::id()
 }
 
+fn require_unlocked() -> Result<(), ServeError> {
+    if crate::platform::session::is_locked() {
+        return Err(code_error(ComputerErrorCode::ScreenLocked, "The screen is locked."));
+    }
+    Ok(())
+}
+
 fn readable_window(window_id: u64) -> Result<NativeWindow, ServeError> {
     let window = desktop_ax::window(window_id)
         .ok_or_else(|| code_error(ComputerErrorCode::WindowGone, "That window is no longer open."))?;
@@ -65,6 +72,7 @@ fn readable_window(window_id: u64) -> Result<NativeWindow, ServeError> {
 
 #[host_service("computerControl.listWindows")]
 fn host_list_windows() -> Result<HostComputerWindows, ServeError> {
+    require_unlocked()?;
     let own = own_pid();
     let windows = desktop_ax::list_windows()
         .into_iter()
@@ -91,9 +99,7 @@ fn host_snapshot(
     interactive_only: Option<bool>,
 ) -> Result<HostComputerSnapshot, ServeError> {
     let plugin_id = require_plugin_id(&plugin_id)?;
-    if crate::platform::session::is_locked() {
-        return Err(code_error(ComputerErrorCode::ScreenLocked, "The screen is locked."));
-    }
+    require_unlocked()?;
     let window = readable_window(window_id)?;
     let limits = SnapshotLimits {
         max_depth: max_depth.unwrap_or(DEFAULT_DEPTH).clamp(1, MAX_DEPTH),
@@ -197,6 +203,7 @@ fn encode_jpeg(width: u32, height: u32, rgba: Vec<u8>, max_width: u32, quality: 
 
 #[host_service("computerControl.captureWindow", timeout_ms = 15_000)]
 fn host_capture_window(window_id: u64, max_width: Option<u32>, quality: Option<u8>) -> Result<HostComputerCapture, ServeError> {
+    require_unlocked()?;
     let window = readable_window(window_id)?;
     let (width, height, rgba) = desktop_ax::capture(&window).map_err(native_error)?;
     let max_width = max_width.unwrap_or(DEFAULT_CAPTURE_WIDTH).clamp(64, MAX_CAPTURE_WIDTH);

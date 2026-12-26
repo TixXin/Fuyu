@@ -27,11 +27,13 @@ const WINDOWS = [
 const base64Of = (bytes) => Buffer.alloc(bytes, 7).toString("base64");
 
 function fakeComputer(bytesPerPixel = 200) {
-  const state = { granted: false, generation: 0, stoppedUntil: 0, acted: [], captures: [] };
+  const state = { locked: false, granted: false, generation: 0, stoppedUntil: 0, acted: [], captures: [] };
   const service = {
     permissions: async () => ({ readDeclared: true, controlDeclared: true, controlGranted: state.granted }),
     listWindows: async () => ({ windows: WINDOWS }),
     snapshot: async ({ windowId }) => {
+      if (state.locked) throw Object.assign(new Error("locked"), { code: "SCREEN_LOCKED" });
+      if (!WINDOWS.some((window) => window.windowId === windowId)) throw Object.assign(new Error("gone"), { code: "WINDOW_GONE" });
       state.generation += 1;
       return {
         generationId: `g${state.generation}`,
@@ -152,6 +154,20 @@ test("the phone sees windows, captures one, presses through a fresh snapshot and
   } finally {
     await host.stop();
   }
+});
+
+test("while the computer is locked the desktop view only says so", async () => {
+  const { state, service } = fakeComputer();
+  const surface = desktopSurface(service);
+  const run = (method, params = {}) => surface.methods[method].run(params, { deviceId: "p", link: "lan" });
+  state.locked = true;
+  for (const [method, params] of [["windows"], ["capture", { windowId: 7 }], ["snapshot", { windowId: 7 }]]) {
+    await assert.rejects(run(method, params), (error) => error.code === "SCREEN_LOCKED", method);
+  }
+  assert.deepEqual(state.captures, []);
+  state.locked = false;
+  assert.equal((await run("windows")).windows.length, 2);
+  assert.equal((await run("capture", { windowId: 7 })).windowId, 7);
 });
 
 test("captures shrink over the relay until they fit and refuse when they never do", async () => {

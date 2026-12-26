@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createHello, createIdentity, DesktopGateway } from "../../../packages/mobile-client/src/index.mjs";
+import { createHello, createIdentity, DesktopGateway, finishHello } from "../../../packages/mobile-client/src/index.mjs";
 import { createHandlers, TranscriptFanout } from "../../../plugins/v3/official/mobile-bridge/src/handlers.ts";
 import { DEFAULT_CONFIG } from "../../../plugins/v3/official/mobile-bridge/src/model.ts";
 import {
@@ -239,9 +239,10 @@ test("unpair, forgetNewSessionDevice failure warning, and pairing-code key swap 
     },
   });
   const { token } = gateway.createPairingToken();
-  const link = { id: "lan-1", kind: "lan", shared: false, send: () => undefined, close: () => undefined };
+  const replies = [];
+  const link = { id: "lan-1", kind: "lan", shared: false, send: (reply) => replies.push(reply), close: () => undefined };
   const attached = gateway.attach(link);
-  const { envelope } = await createHello({
+  const { envelope, state } = await createHello({
     identity: phoneNew,
     desktop: { id: "desk-1", publicKey: desktopId.publicKey, name: "My Mac" },
     deviceId: "dev-rekey",
@@ -250,5 +251,8 @@ test("unpair, forgetNewSessionDevice failure warning, and pairing-code key swap 
     now: clock,
   });
   await attached.receive(envelope);
+  assert.deepEqual(forgotten, []);
+  const { channel } = await finishHello(state, replies.at(-1));
+  await attached.receive(await channel.seal({ t: "ready" }));
   assert.deepEqual(forgotten, ["dev-rekey"]);
 });
