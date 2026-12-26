@@ -375,6 +375,30 @@ impl Source for Desk {
         bar_items::save(&self.kept, original, proposed)
     }
 
+    fn reset_bar_item(
+        &self,
+        original: &[app_shell_core::bar::items::Placement],
+        id: &str,
+    ) -> Result<crate::BarItemsSave, String> {
+        bar_items::reset_item(&self.kept, original, id)
+    }
+
+    fn reset_all_bar_items(
+        &self,
+        original: &[app_shell_core::bar::items::Placement],
+    ) -> Result<crate::BarItemsSave, String> {
+        bar_items::reset_all(&self.kept, original)
+    }
+
+    fn undo_bar_item_move(
+        &self,
+        saved: &[app_shell_core::bar::items::Placement],
+        before: &[app_shell_core::bar::items::Placement],
+        id: &str,
+    ) -> Result<crate::BarItemsSave, String> {
+        bar_items::undo_move(&self.kept, saved, before, id)
+    }
+
     fn look(&self) -> (LookSettings, Option<String>) {
         let (kept, trouble) = self.kept.read::<LookSettings>(LOOK);
         (kept.cleaned(), trouble)
