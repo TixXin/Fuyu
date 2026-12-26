@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use fuyu_api::{Frame, SmallMap, Surface};
+use fuyu_api::{SmallMap, Surface, ViewFrame};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -13,7 +13,9 @@ pub struct Env {
     pub(crate) data_dir: String,
     pub(crate) system: String,
     pub(crate) texts: SmallMap<String, String>,
-    pub(crate) frame: Frame,
+    pub(crate) frame: ViewFrame,
+    pub(crate) widgets: BTreeMap<Surface, ViewFrame>,
+    pub(crate) current: Option<Surface>,
     pub(crate) visible: SmallMap<Surface, ()>,
     pub(crate) clock: Option<u64>,
 }
@@ -69,11 +71,15 @@ impl Env {
     }
 
     /// 要画的这一块有多大、深色还是浅色。
-    pub fn frame(&self) -> Frame {
-        self.frame
+    pub fn frame(&self) -> ViewFrame {
+        self.frame.clone()
+    }
+
+    pub fn widget_instance(&self) -> Option<&str> {
+        self.current.as_ref()?.instance.as_deref()
     }
 
     pub fn is_visible(&self, surface: &Surface) -> bool {
-        self.visible.get(surface).is_some()
+        self.visible.get(surface).is_some() || (surface.instance.is_none() && self.visible.entries().iter().any(|(one, _)| one.point == surface.point && one.id == surface.id))
     }
 }

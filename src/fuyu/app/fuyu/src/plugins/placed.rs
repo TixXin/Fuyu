@@ -15,7 +15,6 @@ use super::{
     assets,
     convert::{self, Assets},
     pages::first_page,
-    pictures,
     bridge::{At, Bridge},
     takes::Takes,
 };
@@ -50,7 +49,10 @@ impl Reply for Trail {
 
 impl Reply for Banner {
     fn validate(&self) -> Result<(), Broken> {
-        self.content.as_deref().map_or(Ok(()), check)
+        if let Some(content) = &self.content {
+            check(content)?;
+        }
+        self.buttons.iter().try_for_each(|button| check(&Node::from(button.clone())))
     }
 }
 
@@ -82,17 +84,22 @@ fn said(line: &Line) -> String {
     pieces(line.spans.iter().map(|span| span.text.as_str())).concat()
 }
 
-type Svgs = Box<dyn Fn(&str) -> Option<Arc<[u8]>>>;
+type Svgs = Box<dyn Fn(&str) -> Option<app_kit::icon::IconSource>>;
 type Pictures = Box<dyn Fn(&str) -> Option<SharedString>>;
 type PlacedItems<T> = Vec<(Placed, T)>;
 
 impl Bridge {
-    pub(super) fn finders(&self, kernel: &Arc<Kernel>, plugin: &Arc<str>) -> (Svgs, Pictures) {
-        let find = assets::pictures(kernel, Arc::clone(plugin), self.data.borrow().clone());
-        (Box::new(assets::of(kernel, plugin)), Box::new(pictures::given(find)))
+    pub(super) fn finders(&self, kernel: &Arc<Kernel>, placed: &Placed, cx: &mut App) -> (Svgs, Pictures) {
+        let at = At { plugin: placed.plugin.clone(), surface: placed.surface.clone() };
+        self.pictures.renew(&at, Some(placed.revision), cx);
+        let find = assets::pictures(kernel, placed.plugin.clone(), self.data.borrow().clone());
+        (Box::new(self.svgs.following(kernel, placed.plugin.clone())), Box::new(self.pictures.given(at, find)))
     }
 
     pub(super) fn placed(&self, at: &At, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+        if at.surface.point != Point::Banner {
+            self.pictures.forget(at, cx);
+        }
         match at.surface.point {
             Point::Banner => self.banner_placed(at, island, window, cx),
             Point::Collapsed => self.read_all(Point::Collapsed, Self::trails, cx),
@@ -139,7 +146,9 @@ impl Bridge {
         let Some(kernel) = self.kernel() else { return };
         let there = kernel.placed(Point::Banner).into_iter().find(|placed| placed.plugin == at.plugin && placed.surface == at.surface);
         let Some(there) = there else {
-            if self.drawn.borrow_mut().remove(at).is_some() {
+            self.pending_banners.borrow_mut().remove(at);
+            if self.drawn.borrow().contains_key(at) {
+                self.release_banner(at, cx);
                 island.withdraw(&at.plugin, &at.surface.id, window, cx);
             }
             return;
@@ -147,28 +156,44 @@ impl Bridge {
         if self.drawn.borrow().get(at) == Some(&there.revision) {
             return;
         }
-        self.drawn.borrow_mut().insert(at.clone(), there.revision);
+        if self.pending_banners.borrow_mut().insert(at.clone(), there.revision) == Some(there.revision) {
+            return;
+        }
         let (me, at) = (self.me.clone(), at.clone());
-        let (revision, by_user) = (there.revision, there.by_user);
-        let decoded = cx.background_executor().spawn(async move { read::<Banner>(&there) });
+        let decoded = cx.background_executor().spawn(async move {
+            let banner = read::<Banner>(&there);
+            (there, banner)
+        });
         cx.spawn_in(window, async move |island, cx| {
-            let Some(banner) = decoded.await else { return };
+            let (there, banner) = decoded.await;
             let Some(bridge) = me.upgrade() else { return };
-            if bridge.drawn.borrow().get(&at) != Some(&revision)
-                || !kernel.placed(Point::Banner).iter().any(|one| one.revision == revision)
-            {
+            if bridge.pending_banners.borrow().get(&at) != Some(&there.revision) {
+                return;
+            }
+            bridge.pending_banners.borrow_mut().remove(&at);
+            let Some(banner) = banner else { return };
+            if !kernel.placed(Point::Banner).iter().any(|one| one.revision == there.revision) {
                 return;
             }
             drop(island.update_in(cx, |island, window, cx| {
                 let page = first_page(&kernel, &at.plugin);
                 let now = cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-                let arrival = convert::Arrival { by_user, at: now.as_secs_f64() * 1000.0 };
-                let (svg, picture) = bridge.finders(&kernel, &at.plugin);
+                let arrival = convert::Arrival { by_user: there.by_user, at: now.as_secs_f64() * 1000.0 };
+                let (svg, picture) = bridge.finders(&kernel, &there, cx);
                 let notice = convert::notice(&at.plugin, &at.surface.id, &banner, page, arrival, Assets { svg: &svg, picture: &picture });
-                if let Some(content) = banner.content {
-                    bridge.draw(&at, *content, window, cx);
-                }
                 let reply = island.notify_user(notice, window, cx);
+                if matches!(reply, app_shell_core::arbiter::desk::Reply::Shown | app_shell_core::arbiter::desk::Reply::Queued { .. }) {
+                    bridge.views.borrow_mut().remove(&at);
+                    bridge.refresh.borrow_mut().cancel(&at);
+                    bridge.unbind(&at, cx);
+                    bridge.drawn.borrow_mut().insert(at.clone(), there.revision);
+                    if let Some(content) = banner.content {
+                        bridge.draw(&at, *content, window, cx);
+                    }
+                } else {
+                    bridge.release_banner(&at, cx);
+                    island.withdraw(&at.plugin, &at.surface.id, window, cx);
+                }
                 log::debug!("plugins: banner {} of {}: {reply:?}", at.surface.id, at.plugin);
             }));
         }).detach();
@@ -188,6 +213,9 @@ impl Bridge {
     pub(super) fn draw(&self, at: &At, tree: Node, window: &mut Window, cx: &mut App) {
         let Some(kernel) = self.kernel() else { return };
         let is_new_page = at.surface.point == Point::IslandPage && self.element(at).is_none();
+        if at.surface.point != Point::Banner {
+            self.pictures.renew(at, None, cx);
+        }
         let view = self.view(&kernel, at, cx);
         let (takes, escape) = (Takes::of(&tree), tree.escape().cloned());
         view.update(cx, |page, cx| {
@@ -196,6 +224,7 @@ impl Bridge {
                 page.focus_box_once_drawn(cx);
             }
         });
+        self.bind(at, &view, cx);
         self.takes_now(at, takes);
         self.escape_now(at, escape);
     }
@@ -205,7 +234,7 @@ impl Bridge {
         let mut entries = Vec::new();
         let mut presses = Vec::new();
         for (rank, (placed, trail)) in items.into_iter().enumerate() {
-            let (svg, picture) = self.finders(&kernel, &placed.plugin);
+            let (svg, picture) = self.finders(&kernel, &placed, cx);
             let page = first_page(&kernel, &placed.plugin);
             let entry = convert::entry(&placed.plugin, &placed.surface.id, &trail, rank as u32, page, Assets { svg: &svg, picture: &picture });
             presses.push((entry.key.clone(), trail.on));
@@ -223,7 +252,7 @@ impl Bridge {
         let mut entries = Vec::new();
         let mut presses = Vec::new();
         for (placed, line) in items {
-            let (svg, picture) = self.finders(&kernel, &placed.plugin);
+            let (svg, picture) = self.finders(&kernel, &placed, cx);
             let page = first_page(&kernel, &placed.plugin);
             let entry = convert::line(&placed.plugin, &placed.surface.id, &line, page, Assets { svg: &svg, picture: &picture });
             let now = said(&line);
@@ -244,6 +273,8 @@ impl Bridge {
 
 #[cfg(test)]
 mod tests {
+    use app_shell_ui::{Deed, Host};
+    use gpui::AppContext;
     use super::*;
     use fuyu_view::{BYTE_LIMIT, Rows, button, row_item, text};
 
@@ -285,5 +316,27 @@ mod tests {
         assert!(decode::<Banner>(&serde_json::to_vec(&banner).unwrap()).is_err());
         let twice = Rows { from: 0, rows: vec![row_item("a", "甲"), row_item("a", "乙")] };
         assert!(decode::<Rows>(&serde_json::to_vec(&twice).unwrap()).is_err());
+    }
+
+    #[gpui::test]
+    fn invalid_replacements_are_rejected_and_closed_banners_lose_their_page(cx: &mut gpui::TestAppContext) {
+        let bad = Banner { title: "new".into(), content: Some(Box::new(fuyu_view::button("").into())), ..Banner::default() };
+        assert!(bad.validate().is_err());
+        let bad_button = Banner { buttons: vec![button("")], ..Banner::default() };
+        assert!(bad_button.validate().is_err());
+        let (bridge, _) = Bridge::new(false);
+        let at = At::new("one", Point::Banner, "question");
+        cx.update(|cx| {
+            bridge.views.borrow_mut().insert(at.clone(), cx.new(|_| app_render::Page::new(|_| {})));
+            bridge.drawn.borrow_mut().insert(at.clone(), 1);
+            bridge.pending_banners.borrow_mut().insert(at.clone(), 2);
+            bridge.told(Deed::BannerClosed {
+                plugin: "one".into(), id: "question".into(),
+                why: app_shell_core::arbiter::banner::Closed::Dismissed,
+            }, cx);
+            assert!(bridge.element(&at).is_none());
+            assert!(!bridge.drawn.borrow().contains_key(&at));
+            assert!(!bridge.pending_banners.borrow().contains_key(&at));
+        });
     }
 }

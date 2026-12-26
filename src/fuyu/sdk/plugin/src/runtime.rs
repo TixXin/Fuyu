@@ -68,7 +68,8 @@ impl<P: Plugin> Runtime<P> {
 
     fn take(&mut self, message: Inbound) {
         let cause = match &message {
-            Inbound::Render { id, surface, .. } | Inbound::Rows { id, surface, .. } if surface.point == Point::Unknown => {
+            Inbound::Render { id, surface, .. } | Inbound::RenderWidget { id, surface, .. }
+            | Inbound::Rows { id, surface, .. } if surface.point == Point::Unknown => {
                 return self.failed(*id, Failure::new(Failure::UNSUPPORTED, "unknown surface"));
             }
             Inbound::Act { surface, .. } | Inbound::Visible { surface, .. } | Inbound::Closed { surface, .. }
@@ -80,7 +81,20 @@ impl<P: Plugin> Runtime<P> {
             _ => None,
         };
         self.core.link.origin.set(cause);
+        let current = match &message {
+            Inbound::RenderWidget { surface, .. } | Inbound::Rows { surface, .. }
+            | Inbound::Act { surface, .. } | Inbound::Visible { surface, .. } => Some(surface.clone()),
+            _ => None,
+        };
+        if let Some(surface) = current.as_ref().filter(|surface| surface.instance.is_some()) {
+            self.core.env.frame = self.core.env.widgets.get(surface).cloned().unwrap_or_default();
+        }
+        self.core.env.current = current;
         self.dispatch(message);
+        self.core.env.current = None;
+        if self.core.env.frame.widget.is_some() {
+            self.core.env.frame = Default::default();
+        }
         self.core.link.origin.set(None);
     }
 
@@ -118,9 +132,20 @@ impl<P: Plugin> Runtime<P> {
                 }
             }
             Inbound::Render { id, surface, frame } => {
+                self.core.env.frame = fuyu_api::ViewFrame { area: frame, widget: None };
+                let node = self.plugin.view(&surface, &self.core.env);
+                self.done(id, &node);
+            }
+            Inbound::RenderWidget { id, surface, frame } => {
+                self.core.env.widgets.insert(surface.clone(), frame.clone());
                 self.core.env.frame = frame;
                 let node = self.plugin.view(&surface, &self.core.env);
                 self.done(id, &node);
+            }
+            Inbound::Drive { name, value, final_value } => {
+                let (plugin, mut cx) = self.cx();
+                plugin.drive(&name, value, final_value, &mut cx);
+                self.dirty |= final_value;
             }
             Inbound::Rows { id, surface, list, from, to } => {
                 let rows = self.plugin.rows(&surface, &list, from, to, &self.core.env);
@@ -132,6 +157,7 @@ impl<P: Plugin> Runtime<P> {
                     self.core.env.visible.insert(surface.clone(), ());
                 } else {
                     self.core.env.visible.remove(&surface);
+                    self.core.env.widgets.remove(&surface);
                 }
                 let (plugin, mut cx) = self.cx();
                 plugin.visible(&surface, visible, &mut cx);

@@ -19,7 +19,6 @@ use gpui::{AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElem
 use serde_json::Value;
 
 use super::{
-    assets,
     bridge::{At, Bridge, Msg},
     faces::Place,
     pages::{pictured, standing},
@@ -184,20 +183,20 @@ impl Bridge {
         self.book(island, cx);
     }
 
-    fn board(&self) -> Option<Entity<Board>> {
+    pub(super) fn board(&self) -> Option<Entity<Board>> {
         self.home.borrow().as_ref().map(|home| home.board.clone())
     }
 
-    fn kinds(&self, kernel: &Kernel, plugins: &[Plugin]) -> Vec<WidgetKind> {
+    fn kinds(&self, _kernel: &Kernel, plugins: &[Plugin]) -> Vec<WidgetKind> {
         let locale = self.locale();
         let mut kinds = Vec::new();
         for plugin in plugins {
             let (Some(standing), Some(manifest)) = (standing(&plugin.status), &plugin.manifest) else { continue };
-            let assets = assets::of(kernel, &plugin.id);
+            let assets = self.svgs.of(plugin);
             let replaced = matches!(plugin.status, Status::Updating | Status::Starting);
             for point in manifest.points.iter().filter(|point| point.kind == Point::Widget) {
                 let at = At::new(&plugin.id, Point::Widget, &point.id);
-                let drawn = replaced && !self.faces(&at).is_empty();
+                let drawn = replaced && self.has_widget(&at);
                 kinds.push(WidgetKind {
                     plugin: plugin.id.to_string().into(),
                     widget: point.id.clone().into(),
@@ -271,7 +270,7 @@ impl Bridge {
         div().child(button).into_any_element()
     }
 
-    fn board_told(&self, deed: BoardDeed, cx: &mut App) {
+    pub(super) fn board_told(&self, deed: BoardDeed, cx: &mut App) {
         match deed {
             BoardDeed::Changed(layout) => {
                 self.keep_faces(Place::Home, |id| layout.item(id).is_some());

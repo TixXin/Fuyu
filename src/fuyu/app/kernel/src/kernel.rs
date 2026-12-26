@@ -694,8 +694,16 @@ impl Kernel {
         surface: Surface,
         frame: Frame,
     ) -> Result<Vec<u8>, Failure> {
-        self.question(plugin, Question::Render { surface, frame })
+        self.question(plugin, Question::Render { surface, frame, widget: None })
             .await
+    }
+
+    pub async fn render_widget(&self, plugin: &str, surface: Surface, frame: Frame, widget: Box<fuyu_api::WidgetContext>) -> Result<Vec<u8>, Failure> {
+        self.question(plugin, Question::Render { surface, frame, widget: Some(widget) }).await
+    }
+
+    pub fn drive(&self, plugin: &str, name: String, value: f64, final_value: bool) {
+        self.0.send(plugin, Msg::Drive { name, value, final_value });
     }
 
     pub async fn rows(

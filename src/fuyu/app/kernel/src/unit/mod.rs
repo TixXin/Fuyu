@@ -66,6 +66,7 @@ pub(crate) enum Question {
     Render {
         surface: Surface,
         frame: Frame,
+        widget: Option<Box<fuyu_api::WidgetContext>>,
     },
     Rows {
         surface: Surface,
@@ -93,6 +94,7 @@ pub(crate) enum Msg {
     Call(Incoming),
     CancelCall(u64),
     Ask(Ask),
+    Drive { name: String, value: f64, final_value: bool },
     Act {
         surface: Surface,
         act: UserAct,
@@ -468,6 +470,11 @@ impl Unit {
                     self.unopened = false;
                 }
                 self.asked(ask);
+            }
+            Msg::Drive { name, value, final_value } => {
+                if matches!(self.phase, Phase::Running) {
+                    self.say(&fuyu_api::Inbound::Drive { name, value, final_value });
+                }
             }
             Msg::Act { surface, act, seal } => {
                 self.user_at = Some(Instant::now());

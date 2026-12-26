@@ -604,3 +604,27 @@ fn the_keyboard_opens_a_focused_banner(cx: &mut TestAppContext) {
         assert_eq!(bench.deeds(), [pressed, closed("b", id, Closed::Acted)]);
     }
 }
+
+#[gpui::test]
+fn mouse_and_system_keys_share_the_button_lock_and_confirmation(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    let mut asked = approval("confirm");
+    asked.banner.buttons[0].disabled = true;
+    asked.banner.buttons[1].busy = true;
+    bench.ask(|island, window, cx| island.notify_user(asked.clone(), window, cx));
+    bench.wait(1000);
+    bench.press("deny");
+    key(&mut bench, YES);
+    key(&mut bench, NO);
+    assert!(answers(&bench).is_empty());
+    asked.banner.buttons[1].busy = false;
+    asked.banner.buttons[1].confirm = "sure?".into();
+    bench.ask(|island, window, cx| island.notify_user(asked, window, cx));
+    bench.wait(1000);
+    assert!(key(&mut bench, NO));
+    assert!(answers(&bench).is_empty());
+    assert!(bench.shows("sure?"));
+    bench.wait(300);
+    bench.press("sure?");
+    assert_eq!(answers(&bench), ["deny"]);
+}

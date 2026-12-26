@@ -65,12 +65,13 @@ fn pictures_nobody_shows_are_let_go(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_cap_lets_the_oldest_go_at_once(cx: &mut TestAppContext) {
+fn the_cap_also_applies_while_the_pictures_are_in_view(cx: &mut TestAppContext) {
     serve(cx, 1);
     let first = Rc::new(Cell::new(0));
     let cx = rows(cx, &first, 2);
     cx.redraw();
     let two = cx.update(|_, cx| held_bytes(cx));
+    assert_eq!(two, 0);
     first.set(2);
     cx.redraw();
     cx.redraw();

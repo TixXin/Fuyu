@@ -1,15 +1,17 @@
-use std::{cell::RefCell, collections::HashSet, fs::File, io::Read, path::Path, rc::Rc, sync::Arc};
+use std::{cell::RefCell, collections::{HashMap, HashSet}, fs::File, io::Read, path::Path, rc::Rc, sync::Arc};
 
-use app_kit::{image::{Decoded, Frame, Trouble, Wanted, serve_pictures}, textarea::Pasted};
+use app_kit::{image::{Decoded, Trouble, Wanted, forget_pictures, serve_pictures}, textarea::Pasted};
 use app_system_base::blob::Blobs;
-use gpui::{App, Image, ImageFormat, SharedString, SvgRenderer, Task};
+use gpui::{App, ImageFormat, SharedString, Task};
+use tokio::sync::Semaphore;
+
+use super::{bridge::At, decode::unpack};
 
 const MOST_FILE: u64 = 25 << 20;
 const MOST_KEPT: usize = 64 << 20;
 
 const BLOB: &str = "blob\n";
 
-thread_local!(static GIVEN: RefCell<HashSet<SharedString>> = RefCell::default());
 thread_local!(static BLOBS: RefCell<Option<Blobs>> = RefCell::default());
 
 pub fn lend(blobs: Blobs) {
@@ -25,17 +27,105 @@ fn blob_of(key: &str) -> Option<(u64, &str)> {
     Some((id.parse().ok()?, plugin))
 }
 
-pub fn given(find: impl Fn(&str) -> Option<SharedString> + 'static) -> impl Fn(&str) -> Option<SharedString> + 'static {
-    move |path| find(path).inspect(|key| GIVEN.with_borrow_mut(|given| { given.insert(key.clone()); }))
+#[derive(Default)]
+struct Edition {
+    number: u64,
+    revision: Option<u64>,
+    keys: HashSet<SharedString>,
 }
 
-fn gate(key: &str) -> Result<(), Trouble> {
-    if key.is_empty() {
-        Err(Trouble::Missing)
-    } else if GIVEN.with_borrow(|given| given.contains(key)) {
-        Ok(())
-    } else {
-        Err(Trouble::Blocked)
+#[derive(Default)]
+struct Book {
+    clock: u64,
+    pages: HashMap<At, Edition>,
+    paths: HashMap<SharedString, SharedString>,
+}
+
+#[derive(Default, Clone)]
+pub(super) struct Registry(Rc<RefCell<Book>>);
+
+impl Registry {
+    pub fn renew(&self, at: &At, revision: Option<u64>, cx: &mut App) {
+        if revision.is_some() && self.0.borrow().pages.get(at).is_some_and(|edition| edition.revision == revision) {
+            return;
+        }
+        self.forget(at, cx);
+        let mut book = self.0.borrow_mut();
+        book.clock += 1;
+        let edition = Edition { number: book.clock, revision, ..Edition::default() };
+        book.pages.insert(at.clone(), edition);
+    }
+
+    pub fn invalidate(&self, at: &At, cx: &mut App) {
+        if let Some(edition) = self.0.borrow().pages.get(at) {
+            forget_pictures(&edition.keys, cx);
+        }
+    }
+
+    pub fn forget(&self, at: &At, cx: &mut App) {
+        let mut book = self.0.borrow_mut();
+        if let Some(edition) = book.pages.remove(at) {
+            for key in &edition.keys {
+                book.paths.remove(key);
+            }
+            drop(book);
+            forget_pictures(&edition.keys, cx);
+        }
+    }
+
+    pub fn stop(&self, plugin: &str, cx: &mut App) {
+        let gone: Vec<_> = self.0.borrow().pages.keys().filter(|at| &*at.plugin == plugin).cloned().collect();
+        for at in gone {
+            self.forget(&at, cx);
+        }
+    }
+
+    pub fn given<F: Fn(&str) -> Option<SharedString> + 'static>(&self, at: At, find: F) -> impl Fn(&str) -> Option<SharedString> + 'static + use<F> {
+        let registry = Rc::downgrade(&self.0);
+        move |path| {
+            let file = find(path)?;
+            let registry = registry.upgrade()?;
+            let mut book = registry.borrow_mut();
+            let edition = book.pages.get_mut(&at)?;
+            let key = SharedString::from(format!("{}:{}:{}", at.plugin, edition.number, file));
+            if edition.keys.len() >= 4096 && !edition.keys.contains(&key) {
+                return None;
+            }
+            if edition.keys.insert(key.clone()) {
+                book.paths.insert(key.clone(), file);
+            }
+            Some(key)
+        }
+    }
+
+    fn gate(&self, key: &str) -> Result<SharedString, Trouble> {
+        if key.is_empty() {
+            return Err(Trouble::Missing);
+        }
+        self.0.borrow().paths.get(key).cloned().ok_or(Trouble::Blocked)
+    }
+
+    pub fn serve(&self, cx: &mut App) {
+        let registry = self.clone();
+        let permits = Arc::new(Semaphore::new(2));
+        serve_pictures(Rc::new(move |wanted, cx| registry.load(wanted, permits.clone(), cx)), MOST_KEPT, cx);
+    }
+
+    fn load(&self, wanted: Wanted, permits: Arc<Semaphore>, cx: &mut App) -> Task<Result<Decoded, Trouble>> {
+        let file = self.gate(&wanted.key);
+        let blobs = BLOBS.with_borrow(Clone::clone);
+        let executor = cx.background_executor().clone();
+        cx.spawn(async move |_| {
+            let file = file?;
+            let permit = permits.acquire_owned().await.map_err(|_| Trouble::NoRoom)?;
+            executor.spawn(async move {
+                let result = match blob_of(&file) {
+                    Some((id, plugin)) => blobs.ok_or(Trouble::Missing).and_then(|blobs| held(&blobs, plugin, id, wanted.longest)),
+                    None => decode(Path::new(file.as_ref()), wanted.longest),
+                };
+                (result, permit)
+            }).await.0
+        })
     }
 }
 
@@ -63,7 +153,7 @@ fn sniffed(bytes: &[u8]) -> Option<ImageFormat> {
     })
 }
 
-fn within(width: u32, height: u32, bgra: Vec<u8>, longest: Option<u32>) -> Option<(u32, u32, Vec<u8>)> {
+pub(super) fn within(width: u32, height: u32, bgra: Vec<u8>, longest: Option<u32>) -> Option<(u32, u32, Vec<u8>)> {
     let long = width.max(height);
     let Some(most) = longest.filter(|most| long > *most) else { return Some((width, height, bgra)) };
     let scaled = |side: u32| u32::try_from(u64::from(side) * u64::from(most) / u64::from(long)).unwrap_or(most).max(1);
@@ -72,54 +162,18 @@ fn within(width: u32, height: u32, bgra: Vec<u8>, longest: Option<u32>) -> Optio
     Some((narrow, short, image::imageops::thumbnail(&whole, narrow, short).into_raw()))
 }
 
-fn decode(path: &Path, longest: Option<u32>, svg: SvgRenderer) -> Result<Decoded, Trouble> {
-    let size = std::fs::metadata(path).ok().filter(std::fs::Metadata::is_file).ok_or(Trouble::Missing)?.len();
-    if size > MOST_FILE {
-        return Err(Trouble::TooBig);
-    }
-    let format = format(path).ok_or(Trouble::Broken)?;
-    let bytes = std::fs::read(path).map_err(|_| Trouble::Missing)?;
-    unpack(format, bytes, longest, svg)
+fn decode(path: &Path, longest: Option<u32>) -> Result<Decoded, Trouble> {
+    let bytes = read(path)?;
+    unpack(format(path).ok_or(Trouble::Broken)?, bytes, longest)
 }
 
-fn held(blobs: &Blobs, plugin: &str, id: u64, longest: Option<u32>, svg: SvgRenderer) -> Result<Decoded, Trouble> {
+fn held(blobs: &Blobs, plugin: &str, id: u64, longest: Option<u32>) -> Result<Decoded, Trouble> {
     if blobs.size(plugin, id).map_err(|_| Trouble::Missing)? > MOST_FILE {
         return Err(Trouble::TooBig);
     }
     let bytes = blobs.copy(plugin, id, MOST_FILE).map_err(|_| Trouble::Missing)?;
     let format = sniffed(&bytes).ok_or(Trouble::Broken)?;
-    unpack(format, bytes, longest, svg)
-}
-
-fn unpack(format: ImageFormat, bytes: Vec<u8>, longest: Option<u32>, svg: SvgRenderer) -> Result<Decoded, Trouble> {
-    let picture = Image::from_bytes(format, bytes).to_image_data(svg).map_err(|_| Trouble::Broken)?;
-    let natural = picture.size(0);
-    let side = |value: i32| u32::try_from(value).map_err(|_| Trouble::Broken);
-    let (width, height) = (side(natural.width.0)?, side(natural.height.0)?);
-    let frames = (0..picture.frame_count())
-        .map(|at| {
-            let size = picture.size(at);
-            let bgra = picture.as_bytes(at)?.to_vec();
-            let (width, height, bgra) = within(side(size.width.0).ok()?, side(size.height.0).ok()?, bgra, longest)?;
-            Some(Frame { width, height, bgra, delay: picture.frame_duration(at) })
-        })
-        .collect::<Option<Vec<_>>>()
-        .ok_or(Trouble::Broken)?;
-    Ok(Decoded { width, height, frames })
-}
-
-fn load(wanted: Wanted, cx: &mut App) -> Task<Result<Decoded, Trouble>> {
-    if let Err(trouble) = gate(&wanted.key) {
-        return Task::ready(Err(trouble));
-    }
-    let svg = cx.svg_renderer();
-    let blobs = BLOBS.with_borrow(Clone::clone);
-    cx.background_executor().spawn(async move {
-        match blob_of(&wanted.key) {
-            Some((id, plugin)) => held(&blobs.ok_or(Trouble::Missing)?, plugin, id, wanted.longest, svg),
-            None => decode(Path::new(wanted.key.as_ref()), wanted.longest, svg),
-        }
-    })
+    unpack(format, bytes, longest)
 }
 
 struct Stored {
@@ -149,6 +203,9 @@ fn read(path: &Path) -> Result<Vec<u8>, Trouble> {
     }
     let mut bytes = Vec::new();
     File::open(path).and_then(|file| file.take(MOST_FILE + 1).read_to_end(&mut bytes)).map_err(|_| Trouble::Missing)?;
+    if bytes.len() as u64 > MOST_FILE {
+        return Err(Trouble::TooBig);
+    }
     Ok(bytes)
 }
 
@@ -177,10 +234,6 @@ pub fn keeper(plugin: Arc<str>) -> impl Fn(Pasted, &mut App) -> Task<Result<u64,
     }
 }
 
-pub fn serve(cx: &mut App) {
-    serve_pictures(Rc::new(load), MOST_KEPT, cx);
-}
-
 #[cfg(test)]
 mod tests {
     use app_system_base::place::Places;
@@ -188,15 +241,23 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn only_a_path_the_host_gave_out_is_opened() {
+    #[gpui::test]
+    fn only_current_picture_keys_work_and_a_replacement_at_the_same_path_is_fresh(cx: &mut TestAppContext) {
+        let registry = Registry::default();
+        let at = At::new("one", fuyu_api::Point::IslandPage, "main");
+        let find = registry.given(at.clone(), |path| Some(format!("home/{path}").into()));
         for address in ["//server/share/a.png", "C:/Windows/a.png", "https://a.example/a.png", "assets/a.png"] {
-            assert_eq!(gate(address), Err(Trouble::Blocked), "{address}");
+            assert_eq!(registry.gate(address), Err(Trouble::Blocked), "{address}");
         }
-        let find = given(|path| Some(format!("home/{path}").into()));
-        assert_eq!(find("a.png").as_deref(), Some("home/a.png"));
-        assert_eq!(gate("home/a.png"), Ok(()));
-        assert_eq!(gate(""), Err(Trouble::Missing));
+        cx.update(|cx| registry.renew(&at, None, cx));
+        let old = find("a.png").unwrap();
+        assert_eq!(registry.gate(&old).unwrap(), "home/a.png");
+        assert_eq!(registry.gate(""), Err(Trouble::Missing));
+        cx.update(|cx| registry.renew(&at, None, cx));
+        assert_ne!(old, find("a.png").unwrap());
+        assert_eq!(registry.gate(&old), Err(Trouble::Blocked));
+        cx.update(|cx| registry.stop("one", cx));
+        assert!(find("a.png").is_none());
     }
 
     #[test]
@@ -249,34 +310,32 @@ mod tests {
         assert!(blobs.bytes("@a/one", id).is_err());
     }
 
-    #[gpui::test]
-    fn a_blob_is_drawn_for_the_plugin_that_holds_it_and_the_one_it_is_lent_to(cx: &mut TestAppContext) {
+    #[test]
+    fn a_blob_is_drawn_for_the_plugin_that_holds_it_and_the_one_it_is_lent_to() {
         let folder = tempfile::tempdir().expect("a folder");
         let blobs = store_in(folder.path());
         let mut png = std::io::Cursor::new(Vec::new());
         image::RgbaImage::new(3, 2).write_to(&mut png, image::ImageFormat::Png).expect("a png");
         let id = blobs.put("@a/one", png.into_inner()).expect("kept");
-        let svg = cx.update(|cx| cx.svg_renderer());
-        let own = held(&blobs, "@a/one", id, None, svg.clone()).expect("decoded");
+        let own = held(&blobs, "@a/one", id, None).expect("decoded");
         assert_eq!((own.width, own.height), (3, 2));
-        assert_eq!(held(&blobs, "@b/two", id, None, svg.clone()).err(), Some(Trouble::Missing));
+        assert_eq!(held(&blobs, "@b/two", id, None).err(), Some(Trouble::Missing));
         blobs.lend("@a/one", id, "@b/two", 60).expect("lent");
-        assert!(held(&blobs, "@b/two", id, None, svg.clone()).is_ok());
-        assert_eq!(held(&blobs, "@c/three", id, None, svg).err(), Some(Trouble::Missing));
+        assert!(held(&blobs, "@b/two", id, None).is_ok());
+        assert_eq!(held(&blobs, "@c/three", id, None).err(), Some(Trouble::Missing));
     }
 
-    #[gpui::test]
-    fn a_picture_file_comes_out_as_bgra_no_bigger_than_asked(cx: &mut TestAppContext) {
+    #[test]
+    fn a_picture_file_comes_out_as_bgra_no_bigger_than_asked() {
         let folder = tempfile::tempdir().expect("a folder");
         let path = folder.path().join("red.png");
         image::RgbaImage::from_pixel(200, 100, image::Rgba([250, 20, 10, 255])).save(&path).expect("a png");
-        let svg = cx.update(|cx| cx.svg_renderer());
-        let small = decode(&path, Some(64), svg.clone()).expect("decoded");
+        let small = decode(&path, Some(64)).expect("decoded");
         assert_eq!((small.width, small.height), (200, 100));
         assert_eq!((small.frames[0].width, small.frames[0].height), (64, 32));
         assert_eq!(small.frames[0].bgra[..4], [10, 20, 250, 255]);
-        assert_eq!(decode(&path, None, svg.clone()).expect("decoded").frames[0].bgra.len(), 200 * 100 * 4);
-        assert_eq!(decode(&folder.path().join("gone.png"), None, svg.clone()).err(), Some(Trouble::Missing));
-        assert_eq!(decode(Path::new(""), None, svg).err(), Some(Trouble::Missing));
+        assert_eq!(decode(&path, None).expect("decoded").frames[0].bgra.len(), 200 * 100 * 4);
+        assert_eq!(decode(&folder.path().join("gone.png"), None).err(), Some(Trouble::Missing));
+        assert_eq!(decode(Path::new(""), None).err(), Some(Trouble::Missing));
     }
 }

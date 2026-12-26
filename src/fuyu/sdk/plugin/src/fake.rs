@@ -284,7 +284,7 @@ impl<P: Plugin> Fake<P> {
             Outbound::State { body } => self.state = Some(value(&body)),
             Outbound::Memory { body } => self.memory = Some(value(&body)).filter(|kept| !kept.is_null()),
             Outbound::Afresh { wanted } => self.afresh = wanted,
-            Outbound::Part { .. } | Outbound::Publish { .. } => {}
+            Outbound::Part { .. } | Outbound::Publish { .. } | Outbound::LivePut { .. } | Outbound::WidgetUpdate { .. } => {}
         }
     }
 

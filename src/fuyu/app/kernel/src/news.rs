@@ -60,6 +60,8 @@ pub enum News {
         key: String,
         edit: Edit,
     },
+    Live { plugin: Arc<str>, name: String, seq: u64, value: fuyu_api::LiveValue },
+    WidgetUpdate { plugin: Arc<str>, instance: String, expected_revision: u64, patch: std::collections::BTreeMap<String, serde_json::Value> },
     Log {
         plugin: Arc<str>,
         line: String,

@@ -9,11 +9,14 @@ const LOST: &str = "image-off";
 const SPIN_FPS: f32 = 30.0;
 const CORNER: f32 = 0.6;
 
+pub type FetchSvg = Arc<dyn Fn(&mut App) -> Option<Arc<[u8]>> + Send + Sync>;
+
 #[derive(Clone)]
 pub enum IconSource {
     Name(SharedString),
     Emoji(SharedString),
     Svg(Arc<[u8]>),
+    DeferredSvg(SharedString, FetchSvg),
     Picture(Arc<RenderImage>),
     Key(SharedString),
     FileType(SharedString),
@@ -24,6 +27,7 @@ impl PartialEq for IconSource {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Name(one), Self::Name(two)) | (Self::Emoji(one), Self::Emoji(two)) | (Self::FileType(one), Self::FileType(two)) | (Self::Key(one), Self::Key(two)) => one == two,
+            (Self::DeferredSvg(one, _), Self::DeferredSvg(two, _)) => one == two,
             (Self::Svg(one), Self::Svg(two)) => one == two,
             (Self::Picture(one), Self::Picture(two)) => Arc::ptr_eq(one, two),
             (Self::Swatch(one), Self::Swatch(two)) => one == two,
@@ -37,6 +41,7 @@ impl std::fmt::Debug for IconSource {
         match self {
             Self::Name(name) => write!(out, "Name({name})"),
             Self::Emoji(emoji) => write!(out, "Emoji({emoji})"),
+            Self::DeferredSvg(key, _) => write!(out, "DeferredSvg({key})"),
             Self::Svg(bytes) => write!(out, "Svg({} bytes)", bytes.len()),
             Self::Picture(_) => write!(out, "Picture"),
             Self::Key(_) => write!(out, "Key"),
@@ -131,6 +136,10 @@ impl Icon {
             IconSource::Name(name) => line(svg().path(icon_path(if has_icon(name) { name } else { UNKNOWN }))),
             IconSource::FileType(ending) => line(svg().path(icon_path(file_icon(ending)))),
             IconSource::Svg(bytes) => line(svg().data(bytes)),
+            IconSource::DeferredSvg(_, fetch) => match fetch(cx) {
+                Some(bytes) => line(svg().data(&bytes)),
+                None => div().size(size).flex_none().into_any_element(),
+            },
             IconSource::Emoji(emoji) => div().size(size).flex_none().flex().items_center().justify_center().text_size(size * 0.86).line_height(size).child(emoji.clone()).into_any_element(),
             IconSource::Picture(picture) => img(Arc::clone(picture)).size(size).flex_none().object_fit(ObjectFit::Contain).into_any_element(),
             IconSource::Key(key) => match fetched(key, size, window, cx) {

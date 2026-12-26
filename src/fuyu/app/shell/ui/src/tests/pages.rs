@@ -245,3 +245,24 @@ fn a_header_button_shows_only_on_its_pages_and_the_host_hears_which_ones_show(
     let heard = [&["all"][..], &["only", "all"], &["only"], &[]].map(seen);
     assert_eq!(bench.host.headers.take(), heard);
 }
+
+#[gpui::test]
+fn hiding_a_manual_panel_stops_and_restores_the_page_and_header(cx: &mut TestAppContext) {
+    let mut bench = super::bench_with(cx, IslandSettings {
+        collapse: app_shell_core::open::collapse::CollapseMode::Manual,
+        ..IslandSettings::default()
+    });
+    bench.ask(|island, window, cx| {
+        island.set_headers(vec![HeaderEntry { key: "all".into(), plugin: "one".into(), pages: Vec::new() }], cx);
+        island.unfold(OpenedBy::Click, window, cx);
+    });
+    bench.wait(1000);
+    bench.deeds();
+    bench.host.headers.take();
+    bench.ask(|island, window, cx| island.show(false, window, cx));
+    assert!(bench.deeds().contains(&seen("a", false)));
+    assert_eq!(bench.host.headers.take(), [Vec::<SharedString>::new()]);
+    bench.ask(|island, window, cx| island.show(true, window, cx));
+    assert!(bench.deeds().contains(&seen("a", true)));
+    assert_eq!(bench.host.headers.take(), [vec![SharedString::from("all")]]);
+}

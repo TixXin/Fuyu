@@ -84,7 +84,7 @@ fn a_bound_slider_in_a_form_drives_the_channel_and_names_its_row(cx: &mut TestAp
     cx.keys("tab right");
     assert_eq!(told.take(), [json!({ "drive": "volume/output", "value": 30.0 })]);
     cx.wait(1000);
-    assert_eq!(told.take(), [json!({ "action": "\"changed\"", "row": "volume", "value": 30.0 })]);
+    assert_eq!(told.take(), [json!({ "drive": "volume/output", "value": 30.0, "final": true }), json!({ "action": "\"changed\"", "row": "volume", "value": 30.0 })]);
 }
 
 #[gpui::test]

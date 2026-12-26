@@ -45,6 +45,9 @@ pub struct Button {
     pub danger: bool,
     pub primary: bool,
     pub after_reading: bool,
+    pub disabled: bool,
+    pub busy: bool,
+    pub confirm: String,
     pub shortcut: String,
 }
 
@@ -94,7 +97,7 @@ pub struct Queue {
 
 impl Button {
     pub fn travels(&self) -> bool {
-        !self.danger && !self.after_reading && self.delay_ms == 0
+        !self.disabled && !self.busy && self.confirm.is_empty() && !self.danger && !self.after_reading && self.delay_ms == 0
     }
 }
 

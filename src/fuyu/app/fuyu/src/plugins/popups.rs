@@ -13,7 +13,7 @@ use app_shell_ui::{Popup, PopupDeed, PopupHost, PopupSpec, Stays};
 use fuyu_api::{Point, PointEntry};
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled,
-    Task, Window, div, size,
+    Task, Window, canvas, div, size,
 };
 use serde_json::Value;
 
@@ -30,7 +30,6 @@ const KEPT: Duration = Duration::from_secs(60);
 
 pub(super) struct Held {
     popup: Entity<Popup>,
-    room: (u32, u32),
     window: Rc<Cell<Option<AnyWindowHandle>>>,
 }
 
@@ -82,14 +81,21 @@ impl PopupHost for Inside {
         let theme = Theme::of(cx);
         let inside = self.bridge.upgrade().and_then(|bridge| bridge.element(&self.at));
         let toasts = inside.as_ref().and_then(|view| view.read(cx).toasts());
+        let (host, at) = (self.bridge.clone(), self.at.clone());
+        let measure = canvas(move |bounds, window, cx| {
+            let Some(bridge) = host.upgrade() else { return };
+            let own = bridge.popups.borrow().get(&at).and_then(|held| held.window.get());
+            if own == Some(window.window_handle()) {
+                bridge.measured(&at, (f32::from(bounds.size.width) as u32, f32::from(bounds.size.height) as u32), cx);
+            }
+        }, |_, (), _, _| {}).absolute().size_full();
         let body = div()
             .id(SharedString::from(format!("plugin-popup {}#{}", self.at.plugin, self.at.surface.id)))
             .size_full()
-            .px(theme.space(Step::S))
-            .pb(theme.space(Step::S))
             .overflow_y_scroll()
             .children(inside);
-        div().relative().size_full().child(body).children(toasts).into_any_element()
+        let content = div().relative().size_full().child(measure).child(body).children(toasts);
+        div().size_full().px(theme.space(Step::S)).pb(theme.space(Step::S)).child(content).into_any_element()
     }
 
     fn escape(&self, _: &mut App) -> bool {
@@ -97,8 +103,11 @@ impl PopupHost for Inside {
     }
 
     fn told(&self, deed: PopupDeed, window: &mut Window, cx: &mut App) {
-        self.window.set(Some(window.window_handle()));
         let Some(bridge) = self.bridge.upgrade() else { return };
+        if !bridge.popups.borrow().get(&self.at).is_some_and(|held| Rc::ptr_eq(&held.window, &self.window)) {
+            return;
+        }
+        self.window.set(Some(window.window_handle()));
         if let PopupDeed::Pinned(place) = deed
             && self.stays != Stays::UntilClosed
         {
@@ -108,8 +117,10 @@ impl PopupHost for Inside {
             bridge.surface_seen(&self.at, seen, cx);
             if !seen {
                 bridge.views.borrow_mut().remove(&self.at);
-                window.refresh();
+                bridge.rooms.borrow_mut().remove(&self.at);
+                self.window.set(None);
             }
+            window.refresh();
         }
     }
 }
@@ -194,7 +205,7 @@ impl Bridge {
         let pinned = self.places.put.borrow().get(&at.name()).copied().filter(|_| stays != Stays::UntilClosed);
         let spec = PopupSpec { name: point.title.get(self.locale()).to_owned().into(), size: size(width, height), anchor: Anchor::Pointer, pinned, keep: Some(KEPT), stays };
         let popup = cx.new(|cx| Popup::new(spec, Rc::new(host), cx));
-        let held = Held { popup: popup.clone(), room: (width as u32, height as u32), window };
+        let held = Held { popup: popup.clone(), window };
         self.popups.borrow_mut().insert(at.clone(), held);
         popup
     }
@@ -210,7 +221,7 @@ impl Bridge {
     }
 
     pub(super) fn popup_room(&self, at: &At) -> Option<(u32, u32)> {
-        self.popups.borrow().get(at).map(|held| held.room)
+        self.rooms.borrow().get(at).copied().filter(|_| at.surface.point == Point::Window)
     }
 
     pub(super) fn tallest_list(&self, at: &At) -> Option<f32> {

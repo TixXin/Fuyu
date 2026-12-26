@@ -1,0 +1,226 @@
+use std::collections::HashMap;
+
+use app_shell_ui::board::Piece;
+use fuyu_api::{Frame, WidgetContext};
+use fuyu_view::{Node, Rows};
+use gpui::{App, EntityId};
+
+use super::bridge::{At, Bridge, Msg};
+
+#[derive(Default)]
+struct Flight {
+    active: u64,
+    pending: Option<Request>,
+    cancelled: bool,
+}
+
+pub(super) struct Request {
+    pub frame: Frame,
+    pub widget: Option<(Piece, Box<WidgetContext>)>,
+    pub escaped: u64,
+    pub retry: bool,
+}
+
+#[derive(Default)]
+pub(super) struct Refresh {
+    clock: u64,
+    flights: HashMap<At, Flight>,
+    versions: HashMap<At, (u64, HashMap<String, u64>)>,
+}
+
+pub(super) struct Range {
+    pub source: EntityId,
+    pub version: u64,
+    pub list: String,
+    pub from: u32,
+    pub to: u32,
+}
+
+impl Range {
+    pub fn accepts(&self, source: EntityId, version: u64, rows: &Rows) -> bool {
+        self.source == source && self.version == version && self.from == rows.from && self.to > self.from
+            && rows.rows.len() <= (self.to - self.from) as usize
+    }
+}
+
+impl Refresh {
+    fn tick(&mut self) -> u64 {
+        self.clock += 1;
+        self.clock
+    }
+
+    pub fn change(&mut self, at: &At, list: Option<&str>) {
+        let next = self.tick();
+        let (page, lists) = self.versions.entry(at.clone()).or_default();
+        if let Some(list) = list {
+            lists.insert(list.to_owned(), next);
+        } else {
+            *page = next;
+            lists.clear();
+        }
+    }
+
+    pub fn version(&self, at: &At, list: &str) -> u64 {
+        self.versions.get(at).map_or(0, |(page, lists)| lists.get(list).copied().unwrap_or(*page))
+    }
+
+    pub fn cancel(&mut self, at: &At) {
+        if let Some(flight) = self.flights.get_mut(at) {
+            flight.pending = None;
+            flight.cancelled = true;
+        }
+        self.versions.remove(at);
+    }
+
+    pub fn stop(&mut self, plugin: &str) {
+        self.flights.retain(|at, _| &*at.plugin != plugin);
+        self.versions.retain(|at, _| &*at.plugin != plugin);
+    }
+
+    fn start(&mut self, at: &At, request: Request) -> Option<(u64, Request)> {
+        self.change(at, None);
+        if let Some(flight) = self.flights.get_mut(at) {
+            flight.pending = Some(request);
+            return None;
+        }
+        let active = self.tick();
+        self.flights.insert(at.clone(), Flight { active, ..Flight::default() });
+        Some((active, request))
+    }
+
+    fn finish(&mut self, at: &At, serial: u64) -> Option<Flight> {
+        if self.flights.get(at)?.active != serial {
+            return None;
+        }
+        self.flights.remove(at)
+    }
+}
+
+impl Bridge {
+    pub(super) fn request(&self, at: At, request: Request, cx: &mut App) {
+        let Some(kernel) = self.kernel() else { return };
+        let Some((serial, request)) = self.refresh.borrow_mut().start(&at, request) else { return };
+        let inbox = self.inbox.clone();
+        cx.spawn(async move |_| {
+            let answer = match &request.widget {
+                Some((_, widget)) => kernel.render_widget(&at.plugin, at.surface.clone(), request.frame, widget.clone()).await,
+                None => kernel.render(&at.plugin, at.surface.clone(), request.frame).await,
+            };
+            let tree = match answer.map(|bytes| serde_json::from_slice::<Node>(&bytes)) {
+                Ok(Ok(tree)) => Some(Box::new(tree)),
+                other => {
+                    log::warn!("plugins: {} drew nothing: {other:?}", at.plugin);
+                    None
+                }
+            };
+            drop(inbox.unbounded_send(Msg::Drawn { at, serial, request: Box::new(request), tree }));
+        })
+        .detach();
+    }
+
+    pub(super) fn completed(&self, at: &At, serial: u64, mut request: Request, failed: bool, cx: &mut App) -> Option<Request> {
+        let flight = self.refresh.borrow_mut().finish(at, serial)?;
+        if let Some(latest) = flight.pending {
+            self.request(at.clone(), latest, cx);
+        } else if !flight.cancelled {
+            if !failed {
+                self.refresh.borrow_mut().change(at, None);
+                return Some(request);
+            }
+            if !request.retry {
+                request.retry = true;
+                self.request(at.clone(), request, cx);
+            }
+        }
+        None
+    }
+
+    pub(super) fn measured(&self, at: &At, room: (u32, u32), cx: &mut App) {
+        if room.0 == 0 || room.1 == 0 {
+            return;
+        }
+        let old = self.rooms.borrow_mut().insert(at.clone(), room);
+        if old != Some(room) && self.shown.borrow().contains(at) {
+            self.render(at.clone(), cx);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use app_render::Page;
+    use fuyu_api::Point;
+    use gpui::{AppContext, TestAppContext};
+
+    use super::*;
+
+    fn page() -> At {
+        At::new("one", Point::IslandPage, "main")
+    }
+
+    fn request(width: u32) -> Request {
+        Request { frame: Frame { width, height: 300, dark: false }, widget: None, escaped: 0, retry: false }
+    }
+
+    #[test]
+    fn a_burst_only_paints_the_latest_layout_after_the_current_request() {
+        let mut refresh = Refresh::default();
+        let (serial, _) = refresh.start(&page(), request(300)).unwrap();
+        for width in 301..=800 {
+            assert!(refresh.start(&page(), request(width)).is_none());
+        }
+        let last = refresh.finish(&page(), serial).unwrap().pending.unwrap();
+        assert_eq!(last.frame.width, 800);
+        let (next, _) = refresh.start(&page(), last).unwrap();
+        assert!(refresh.finish(&page(), next).unwrap().pending.is_none());
+    }
+
+    #[test]
+    fn closing_and_reopening_the_same_size_cannot_accept_the_old_paint() {
+        let mut refresh = Refresh::default();
+        let (serial, _) = refresh.start(&page(), request(500)).unwrap();
+        refresh.cancel(&page());
+        assert!(refresh.start(&page(), request(500)).is_none());
+        let stale = refresh.finish(&page(), serial).unwrap();
+        assert!(stale.cancelled);
+        let (next, _) = refresh.start(&page(), stale.pending.unwrap()).unwrap();
+        assert!(refresh.finish(&page(), serial).is_none());
+        assert!(!refresh.finish(&page(), next).unwrap().cancelled);
+    }
+
+    #[gpui::test]
+    fn rows_must_match_the_range_the_search_and_the_page_that_asked(cx: &mut TestAppContext) {
+        let first = cx.new(|_| Page::new(|_| {}));
+        let second = cx.new(|_| Page::new(|_| {}));
+        let mut refresh = Refresh::default();
+        refresh.change(&page(), None);
+        let version = refresh.version(&page(), "results");
+        let source = first.entity_id();
+        let range = Range { source, version, list: "results".into(), from: 4, to: 5 };
+        let mut rows = Rows { from: 4, rows: vec![fuyu_view::row_item("a", "A")] };
+        assert!(range.accepts(source, version, &rows));
+        assert!(!range.accepts(second.entity_id(), version, &rows));
+        refresh.change(&page(), Some("results"));
+        assert!(!range.accepts(source, refresh.version(&page(), "results"), &rows));
+        rows.from = 3;
+        assert!(!range.accepts(source, version, &rows));
+        rows.from = 4;
+        rows.rows.push(fuyu_view::row_item("b", "B"));
+        assert!(!range.accepts(source, version, &rows));
+    }
+
+    #[gpui::test]
+    fn moving_a_page_to_a_new_drawer_discards_window_bound_controls(cx: &mut TestAppContext) {
+        let (bridge, _) = Bridge::new(false);
+        let old = cx.add_window(|_, _| Page::new(|_| {}));
+        let new = cx.add_window(|_, _| Page::new(|_| {}));
+        cx.update(|cx| {
+            bridge.bind_window(&page(), old.into(), cx);
+            bridge.views.borrow_mut().insert(page(), cx.new(|_| Page::new(|_| {})));
+            bridge.bind_window(&page(), old.into(), cx);
+            assert!(bridge.element(&page()).is_some());
+            bridge.bind_window(&page(), new.into(), cx);
+            assert!(bridge.element(&page()).is_none());
+        });
+    }
+}

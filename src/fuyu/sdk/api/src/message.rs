@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, value::RawValue};
 
 use crate::contract::{Failure, SignalKind};
-use crate::surface::{Frame, Surface};
+use crate::surface::{Frame, Surface, ViewFrame};
 use crate::small_map::SmallMap;
 use crate::view::Action;
 
@@ -88,6 +88,9 @@ pub enum Inbound {
     Gap { watch: u64, from: u64, to: u64 },
     /// 要这一块的界面树，用 `Done` 回一个节点。
     Render { id: u64, surface: Surface, frame: Frame },
+    #[serde(rename = "render")]
+    RenderWidget { id: u64, surface: Surface, frame: ViewFrame },
+    Drive { name: String, value: f64, final_value: bool },
     /// 要列表的第 `from` 到 `to` 行（不含 `to`），用 `Done` 回。
     Rows { id: u64, surface: Surface, list: String, from: u32, to: u32 },
     /// `seq` 是这条消息的编号：处理它时发出的调用带上它，主程序才认得是用户引起的。旧主程序不给，是 0。
@@ -174,6 +177,19 @@ pub enum Outbound {
     Memory { body: Box<RawValue> },
     /// 请主程序等没有画面开着、手上也没事时，把本插件停一次马上再开，好还掉撑大的内存。`wanted` 是假就是收回。主程序每次打开只照做一次。
     Afresh { wanted: bool },
+    #[serde(rename = "live.put")]
+    LivePut { name: String, seq: u64, value: LiveValue },
+    #[serde(rename = "widget.update")]
+    WidgetUpdate { instance: String, expected_revision: u64, patch: BTreeMap<String, Value> },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum LiveValue {
+    Number(f64),
+    Progress { value: f64, at: u64, rate: f64 },
+    Samples(Vec<f64>),
+    Unknown,
 }
 
 fn whole() -> bool {

@@ -54,16 +54,12 @@ impl Island {
             .notices
             .iter()
             .position(|notice| notice.banner.is(&banner.plugin, &banner.id));
-        match place {
-            Some(at) => self.notices[at] = cleaned,
-            None => self.notices.push(cleaned),
-        }
         let (reply, told) = self.desk.banner(banner.clone(), now(cx));
-        if matches!(reply, Reply::Refused(_) | Reply::Nowhere) {
-            if place.is_none() {
-                self.notices.pop();
+        if matches!(reply, Reply::Shown | Reply::Queued { .. }) {
+            match place {
+                Some(at) => self.notices[at] = cleaned,
+                None => self.notices.push(cleaned),
             }
-        } else {
             let key = (banner.plugin.clone(), banner.id.clone());
             self.banner_notes.retain(|(known, _)| *known != key);
             if self.banner_notes.len() >= KEPT_BANNERS {

@@ -9,7 +9,7 @@ use std::{
 use app_kernel::{Kernel, News};
 use app_render::{Event, Page};
 use app_shell_core::{pages::layout::PageLayout, tray::Deed as TrayDeed};
-use app_shell_ui::{Deed, HeaderEntry, Host, Island, PageEntry, board::Piece, tray::TrayCard};
+use app_shell_ui::{Deed, HeaderEntry, Host, Island, PageEntry, tray::TrayCard};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, Point, Surface, UserAct};
 use fuyu_view::{Action, Node, Rows};
@@ -17,11 +17,11 @@ use futures::{
     StreamExt,
     channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded},
 };
-use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Size, StatefulInteractiveElement, Styled, Window, WindowHandle, div};
+use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, EntityId, IntoElement, ParentElement, Pixels, SharedString, Size, Styled, Window, WindowHandle, div};
 
 use super::{
     assets, convert, desktop::Desk, faces::Faces, home,
-    pictures,
+    pictures, live::Bindings, refresh::{Refresh, Range, Request},
     popups::{Held, Places},
     takes::Takes,
     wings::Wings,
@@ -32,19 +32,19 @@ type OpenSettings = Box<dyn Fn(&str)>;
 type OnTrayDeed = Box<dyn Fn(TrayDeed, &mut App)>;
 type OnTrayMenu = Box<dyn Fn(&mut App)>;
 
-pub enum Msg {
+pub(super) enum Msg {
     Ready(Arc<Kernel>),
     News(News),
-    Told { at: At, event: Event },
+    Told { at: At, source: EntityId, version: u64, event: Event },
     Seen { key: SharedString, seen: bool },
     Headers { keys: Vec<SharedString> },
     TrayCards { plugins: Vec<SharedString> },
-    Drawn { at: At, tree: Box<Node>, escaped: u64 },
-    Rows { at: At, list: String, from: u32, rows: Option<Rows> },
+    Drawn { at: At, serial: u64, request: Box<Request>, tree: Option<Box<Node>> },
+    Rows { at: At, range: Range, rows: Option<Rows> },
     Built { plugin: Arc<str>, failure: Option<String> },
     Stores { blobs: Blobs, data: PathBuf },
     Kept(Box<home::Kept>),
-    Widget { piece: Piece, tree: Box<Node> },
+    Level(super::live::Level),
     Editing(bool),
     ToastOpened { plugin: String },
 }
@@ -100,9 +100,16 @@ pub struct Bridge {
     pub(super) failures: RefCell<HashMap<Arc<str>, Entity<Page>>>,
     pub(super) shown: RefCell<HashSet<At>>,
     read: RefCell<HashSet<At>>,
+    pub(super) banner_visible: RefCell<Option<At>>,
     pub(super) drawn: RefCell<HashMap<At, u64>>,
+    pub(super) pending_banners: RefCell<HashMap<At, u64>>,
     presses: RefCell<HashMap<(Point, SharedString), Action>>,
-    pub(super) room: Cell<(u32, u32)>,
+    pub(super) rooms: RefCell<HashMap<At, (u32, u32)>>,
+    pub(super) refresh: RefCell<Refresh>,
+    pub(super) svgs: assets::Svgs,
+    pub(super) pictures: pictures::Registry,
+    pub(super) bindings: RefCell<Bindings>,
+    pub(super) owners: RefCell<HashMap<At, AnyWindowHandle>>,
     pub(super) popups: RefCell<HashMap<At, Held>>,
     pub(super) places: Places,
     pub(super) data: RefCell<Option<PathBuf>>,
@@ -140,10 +147,17 @@ impl Bridge {
             views: RefCell::default(),
             failures: RefCell::default(),
             read: RefCell::default(),
+            banner_visible: RefCell::default(),
             shown: RefCell::default(),
             drawn: RefCell::default(),
+            pending_banners: RefCell::default(),
             presses: RefCell::default(),
-            room: Cell::new((640, 360)),
+            rooms: RefCell::default(),
+            refresh: RefCell::default(),
+            svgs: assets::Svgs::default(),
+            pictures: pictures::Registry::default(),
+            bindings: RefCell::default(),
+            owners: RefCell::default(),
             popups: RefCell::default(),
             places: Places::default(),
             data: RefCell::default(),
@@ -187,7 +201,7 @@ impl Bridge {
 
     pub fn feed(self: &Rc<Self>, island: WindowHandle<Island>, cx: &mut App) {
         let Some(mut messages) = self.messages.borrow_mut().take() else { return };
-        pictures::serve(cx);
+        self.pictures.serve(cx);
         if let Some((file, old)) = self.keeping.borrow_mut().take() {
             home::keep(file, old, self.inbox.clone(), cx);
         }
@@ -229,15 +243,39 @@ impl Bridge {
 
     pub(super) fn page_for(&self, kernel: &Arc<Kernel>, at: &At, tallest: Option<f32>, cx: &mut App) -> Entity<Page> {
         let (inbox, told) = (self.inbox.clone(), at.clone());
-        let (assets, pictures) = (assets::following(kernel, at.plugin.clone()), pictures::given(assets::pictures(kernel, at.plugin.clone(), self.data.borrow().clone())));
+        let (assets, pictures) = (self.svgs.following(kernel, at.plugin.clone()), self.pictures.given(at.clone(), assets::pictures(kernel, at.plugin.clone(), self.data.borrow().clone())));
         let keeper = pictures::keeper(at.plugin.clone());
-        cx.new(|_| {
-            let page = Page::new(move |event| drop(inbox.unbounded_send(Msg::Told { at: told.clone(), event }))).svgs(assets).pictures(pictures).keeps(keeper);
+        let host = self.me.clone();
+        cx.new(|cx| {
+            let source = cx.entity_id();
+            let page = Page::new(move |event| {
+                let version = match &event {
+                    Event::Rows { list, .. } => host.upgrade().map_or(0, |bridge| bridge.refresh.borrow().version(&told, list)),
+                    _ => 0,
+                };
+                drop(inbox.unbounded_send(Msg::Told { at: told.clone(), source, version, event }));
+            }).svgs(assets).pictures(pictures).keeps(keeper);
             if let Some(tallest) = tallest { page.list_height(tallest) } else { page }
         })
     }
 
+    pub(super) fn release_banner(&self, at: &At, cx: &mut App) {
+        self.read.borrow_mut().remove(at);
+        self.pending_banners.borrow_mut().remove(at);
+        self.drawn.borrow_mut().remove(at);
+        self.views.borrow_mut().remove(at);
+        self.refresh.borrow_mut().cancel(at);
+        self.pictures.forget(at, cx);
+        self.unbind(at, cx);
+        if self.banner_visible.borrow().as_ref() == Some(at) {
+            self.banner_visible.take();
+        }
+    }
+
     fn mark_read(&self, at: At, read: bool, cx: &mut App) {
+        if !self.drawn.borrow().contains_key(&at) {
+            return;
+        }
         if let Some(view) = self.element(&at) {
             view.update(cx, |page, cx| page.set_read(read, cx));
         }
@@ -279,27 +317,39 @@ impl Host for Bridge {
         jiff::ZonedDateTime::now().offset().seconds() / 60
     }
 
-    fn page(&self, page: &PageEntry, size: Size<Pixels>, _: &mut Window, cx: &mut App) -> AnyElement {
+    fn page(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         if page.key == home::HOME {
             return self.home_page(size, cx);
         }
-        self.room.set((f32::from(size.width).max(0.0) as u32, f32::from(size.height).max(0.0) as u32));
         let at = At::of(Point::IslandPage, &page.key);
+        if let Some(at) = &at {
+            self.bind_window(at, window.window_handle(), cx);
+            if self.wings.window_of(at).is_none() {
+                self.measured(at, (f32::from(size.width) as u32, f32::from(size.height) as u32), cx);
+            }
+        }
         let failure = at.as_ref().and_then(|at| self.failures.borrow().get(&at.plugin).cloned());
         let inside = at.and_then(|at| self.element(&at));
         let toasts = inside.as_ref().and_then(|view| view.read(cx).toasts());
-        let body = div()
-            .id(SharedString::from(format!("plugin-page {}", page.key)))
-            .size_full()
-            .overflow_y_scroll()
-            .children(failure)
-            .children(inside);
-        div().relative().w(size.width).h(size.height).child(body).children(toasts).into_any_element()
+        div().relative().w(size.width).min_h(size.height).children(failure).children(inside).children(toasts).into_any_element()
     }
 
     fn banner(&self, plugin: &str, id: &str, _: &mut Window, _: &mut App) -> AnyElement {
         let inside = self.element(&At::new(plugin, Point::Banner, id));
         div().w_full().children(inside).into_any_element()
+    }
+
+    fn banner_seen(&self, visible: Option<(&str, &str)>, cx: &mut App) {
+        let at = visible.map(|(plugin, id)| At::new(plugin, Point::Banner, id));
+        if *self.banner_visible.borrow() == at {
+            return;
+        }
+        if let Some(before) = self.banner_visible.replace(at.clone()) {
+            self.unbind(&before, cx);
+        }
+        if let Some(at) = at && let Some(view) = self.element(&at) {
+            self.bind(&at, &view, cx);
+        }
     }
 
     fn banner_read(&self, plugin: &str, id: &str, read: bool, cx: &mut App) {
@@ -372,7 +422,7 @@ impl Host for Bridge {
             }
             Deed::Retry { plugin } => self.retry(plugin.to_string(), cx),
             Deed::BannerClosed { plugin, id, why } => {
-                self.mark_read(At::new(&plugin, Point::Banner, &id), false, cx);
+                self.release_banner(&At::new(&plugin, Point::Banner, &id), cx);
                 if let Some(kernel) = self.kernel() {
                     kernel.closed(&plugin, Surface::new(Point::Banner, &id), convert::closed(why));
                 }

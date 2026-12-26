@@ -228,6 +228,8 @@ pub trait Host {
 
     fn line_over(&self, _key: &SharedString, _revision: u64, _cx: &mut App) {}
 
+    fn banner_seen(&self, _visible: Option<(&str, &str)>, _cx: &mut App) {}
+
     fn banner_read(&self, _plugin: &str, _id: &str, _read: bool, _cx: &mut App) {}
 
     fn card_keys(&self, _keys: &[String], _cx: &mut App) {}

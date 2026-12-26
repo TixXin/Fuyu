@@ -193,6 +193,10 @@ impl Host for Desktop {
         self.plugins.line_over(key, revision, cx);
     }
 
+    fn banner_seen(&self, visible: Option<(&str, &str)>, cx: &mut App) {
+        self.plugins.banner_seen(visible, cx);
+    }
+
     fn banner_read(&self, plugin: &str, id: &str, read: bool, cx: &mut App) {
         self.plugins.banner_read(plugin, id, read, cx);
     }

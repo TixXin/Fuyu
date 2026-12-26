@@ -251,7 +251,7 @@ impl Page {
         if let Some(kept) = self.kept.forms.get(key)
             && let Some(channel) = kept.drives.get(&moved.key)
         {
-            kept.at.drive(channel, moved.value);
+            kept.at.drive(channel, moved.value, false);
         }
     }
 
@@ -266,6 +266,11 @@ impl Page {
         let Some(kept) = self.kept.forms.get(key) else {
             return;
         };
+        if let FormEvent::Change { key, value: Value::Number(value) } = event
+            && let Some(channel) = kept.drives.get(key)
+        {
+            kept.at.drive(channel, *value, true);
+        }
         let (row, value) = match event {
             FormEvent::Change { key, value: Value::Many(days) } if kept.days.contains(key) => (key, Some(Json::Array(days.iter().filter_map(|day| day.parse::<u8>().ok()).map(Json::from).collect()))),
             FormEvent::Change { key, value } => (key, Some(json(value))),

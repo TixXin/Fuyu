@@ -397,7 +397,10 @@ impl Queued {
                     return Ok(None);
                 }
                 match ask.question.clone() {
-                    Question::Render { surface, frame } => Inbound::Render { id, surface, frame },
+                    Question::Render { surface, frame, widget: None } => Inbound::Render { id, surface, frame },
+                    Question::Render { surface, frame, widget } => Inbound::RenderWidget {
+                        id, surface, frame: fuyu_api::ViewFrame { area: frame, widget },
+                    },
                     Question::Rows { surface, list, from, to } => Inbound::Rows {
                         id, surface, list, from, to,
                     },
