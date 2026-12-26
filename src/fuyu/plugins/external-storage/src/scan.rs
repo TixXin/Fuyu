@@ -2,7 +2,6 @@ use fuyu_contracts_island::Open as IslandOpen;
 use fuyu_plugin::Cx;
 use fuyu_plugin::api::Caller;
 use fuyu_system_base::timer::{After, Cancel, Due};
-use fuyu_system_data::fs::Watch as FsWatch;
 
 use crate::drives::list_external_drives;
 use crate::model::{ExternalDrive, PendingPrompt, PromptAnswer};
@@ -10,7 +9,7 @@ use crate::ops::list_directory;
 use crate::page::{BANNER_ID, PAGE_ID, TRAIL_ID, build_banner, build_trail};
 use crate::paths::{is_inside_root, normalize_path};
 use crate::prompts::PROMPT_DURATION_MS;
-use crate::services::{FsV1, IslandV1, ProcessV1, TimerV1, VolumesV1};
+use crate::services::{FsV1, IslandV1, TimerV1, VolumesV1};
 use crate::{
     Act, ExternalStorage, IDLE_STOP_MS, IDLE_STOP_TIMER, MAX_RETRIES, PROMPT_TIMEOUT_TIMER, RETRY_MS,
     RETRY_TIMER, SETTLE_TIMER, SNOOZE_PREFIX,
@@ -48,12 +47,7 @@ impl ExternalStorage {
 
     fn start_watching(&mut self, cx: &mut Cx<Act>) {
         self.watching = true;
-        let watch = if self.is_mac() {
-            let mounts = FsWatch { path: "/Volumes".to_owned(), recursive: false };
-            cx.watch(FsV1::changed(), mounts, |_| Act::DrivesChanged)
-        } else {
-            cx.watch(VolumesV1::changed(), (), |()| Act::DrivesChanged)
-        };
+        let watch = cx.watch(VolumesV1::changed(), (), |()| Act::DrivesChanged);
         self.drive_watch = Some(watch);
         self.request_scan(cx);
     }
@@ -94,14 +88,8 @@ impl ExternalStorage {
         }
         self.scanning = true;
         self.scan_again = false;
-        let system = self.system.clone();
-        let process = cx.service::<ProcessV1>();
         let volumes = cx.service::<VolumesV1>();
-        let fs = cx.service::<FsV1>();
-        cx.run(
-            async move { list_external_drives(&system, &*process, &*volumes, &*fs).await },
-            Act::Scanned,
-        );
+        cx.run(async move { list_external_drives(&*volumes).await }, Act::Scanned);
     }
 
     pub(crate) fn on_scanned(&mut self, found: Option<Vec<ExternalDrive>>, cx: &mut Cx<Act>) {

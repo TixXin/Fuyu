@@ -12,11 +12,10 @@ use fuyu_plugin::fake::{LOCALES, assert_texts};
 use fuyu_plugin::view::{Action, Node, Tone, check};
 use fuyu_plugin::{Closed, Frame, Plugin, Point, Surface};
 use fuyu_system_base::timer::{Due, TimerV1};
-use fuyu_system_data::fs::{Changed, FsV1};
 use fuyu_system_machine::process::{Output, ProcessV1};
 use fuyu_system_machine::volumes::{Volume, VolumesV1};
 use serde_json::json;
-use support::{World, mac_plist, page, row_titles, says, win_drive};
+use support::{World, mac_drive, page, row_titles, says, win_drive};
 
 fn due(id: &str) -> Due {
     Due { id: id.to_owned(), seq: 1, due_ms: 0, fired_ms: 0, missed: false }
@@ -141,7 +140,7 @@ fn a_change_during_a_scan_leads_to_one_more_scan() {
 }
 
 #[test]
-fn watching_stops_after_fifteen_seconds_and_a_mac_asks_diskutil_only_when_told() {
+fn watching_stops_after_fifteen_seconds_and_a_mac_is_told_as_well() {
     let world = World::default();
     world.plug(&[]);
     let mut fake = world.fake().setting("promptOnInsert", false).start();
@@ -156,36 +155,19 @@ fn watching_stops_after_fifteen_seconds_and_a_mac_asks_diskutil_only_when_told()
 
     let mac_world = World::default();
     mac_world.fs.put_dir("/Volumes/USB");
-    mac_world.process.set_mac_plist(
-        "/Volumes/USB",
-        Output {
-            code: Some(0),
-            stdout: mac_plist("USB", "/Volumes/USB", "U1", 1000, 500),
-            stderr: String::new(),
-            truncated: false,
-        },
-    );
+    mac_world.plug(&[mac_drive("USB", "U1", 1000, 500)]);
     let mut mac = mac_world.fake().system("macos").start();
     assert_eq!(mac.plugin().drives.len(), 1);
-    mac_world.process.clear_runs();
     mac.pass(60_000);
-    assert!(mac_world.process.runs().is_empty());
+    assert_eq!(mac_world.volumes.asked(), 1);
     assert!(mac_world.timer.set_ids().is_empty());
     mac_world.fs.put_dir("/Volumes/SD");
-    mac_world.process.set_mac_plist(
-        "/Volumes/SD",
-        Output {
-            code: Some(0),
-            stdout: mac_plist("SD", "/Volumes/SD", "U2", 2000, 1000),
-            stderr: String::new(),
-            truncated: false,
-        },
-    );
-    let mounted = Changed { path: "/Volumes".to_owned(), changes: Vec::new(), gone: false };
-    mac.emit(FsV1::changed(), &mounted);
+    mac_world.plug(&[mac_drive("USB", "U1", 1000, 500), mac_drive("SD", "U2", 2000, 1000)]);
+    mac.emit(VolumesV1::changed(), &());
     assert_eq!(mac.plugin().drives.len(), 2);
+    assert_eq!(mac.plugin().prompts.pending().unwrap().drive_id, "mac:U2");
     assert!(mac_world.timer.set_ids().contains(&SETTLE_TIMER.to_owned()));
-    assert_eq!(mac_world.volumes.asked(), 0);
+    assert!(mac_world.process.runs().is_empty());
 }
 
 #[test]

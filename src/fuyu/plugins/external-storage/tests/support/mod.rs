@@ -52,19 +52,15 @@ pub fn win_drive(letter: &str, label: &str, serial: &str, total: u64, free: u64)
     }
 }
 
-pub fn mac_plist(name: &str, mount: &str, uuid: &str, total: u64, free: u64) -> String {
-    format!(
-        "<plist><dict>\
-         <key>VolumeName</key><string>{name}</string>\
-         <key>MountPoint</key><string>{mount}</string>\
-         <key>VolumeUUID</key><string>{uuid}</string>\
-         <key>Internal</key><false/>\
-         <key>RemovableMediaOrExternalDevice</key><true/>\
-         <key>BusProtocol</key><string>USB</string>\
-         <key>TotalSize</key><integer>{total}</integer>\
-         <key>FreeSpace</key><integer>{free}</integer>\
-         </dict></plist>"
-    )
+pub fn mac_drive(name: &str, uuid: &str, total: u64, free: u64) -> Volume {
+    Volume {
+        root: format!("/Volumes/{name}"),
+        label: name.to_owned(),
+        file_system: "APFS".to_owned(),
+        serial: uuid.to_owned(),
+        total_bytes: Some(total),
+        free_bytes: Some(free),
+    }
 }
 
 #[derive(Default)]
@@ -92,7 +88,6 @@ impl SlimTimer for SlimFakeTimer {
 
 #[derive(Default)]
 struct ProcState {
-    mac_plists: BTreeMap<String, Output>,
     eject: Option<Output>,
     runs: Vec<Run>,
 }
@@ -105,10 +100,6 @@ pub struct ScriptProcess {
 impl ScriptProcess {
     fn lock(&self) -> std::sync::MutexGuard<'_, ProcState> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub fn set_mac_plist(&self, mount: &str, output: Output) {
-        self.lock().mac_plists.insert(mount.to_owned(), output);
     }
 
     pub fn set_eject(&self, output: Output) {
@@ -140,23 +131,13 @@ impl Process for ScriptProcess {
             } else {
                 return Box::pin(async { Err(Failure::new(Failure::NOT_FOUND, "unknown script")) });
             }
-        } else if request.program == "diskutil" {
-            if request.args.first().map(String::as_str) == Some("eject") {
-                state.eject.clone().unwrap_or(Output {
-                    code: Some(0),
-                    stdout: String::new(),
-                    stderr: String::new(),
-                    truncated: false,
-                })
-            } else {
-                let mount = request.args.last().cloned().unwrap_or_default();
-                state.mac_plists.get(&mount).cloned().unwrap_or(Output {
-                    code: Some(1),
-                    stdout: String::new(),
-                    stderr: "not found".to_owned(),
-                    truncated: false,
-                })
-            }
+        } else if request.program == "diskutil" && request.args.first().is_some_and(|verb| verb == "eject") {
+            state.eject.clone().unwrap_or(Output {
+                code: Some(0),
+                stdout: String::new(),
+                stderr: String::new(),
+                truncated: false,
+            })
         } else {
             return Box::pin(async { Err(Failure::new(Failure::NOT_FOUND, "unknown program")) });
         };

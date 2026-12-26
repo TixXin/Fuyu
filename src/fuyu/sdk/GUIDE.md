@@ -1251,7 +1251,7 @@ cx.send(async move {
 
 `external(())` 返回现在插着的 U 盘、存储卡和 USB 硬盘 `Vec<Volume>`（`root`、`label`、`file_system`、`serial`、`total_bytes`、`free_bytes`），不读盘上的文件，没插卡的读卡器不列。插上或拔掉时来 `changed()`（`()`），收到再列一次，不用定时去问；刚插上的盘可能要过一两秒才读得出名字和大小。
 
-Mac 上这两样都回 `unsupported`：用 `fs/v1` 监听 `/Volumes`。
+Mac 上一样用：`root` 是 `/Volumes/名字`（末尾没有斜杠），`serial` 是卷的 UUID，打开的磁盘映像（`.dmg`）和网络盘不列。
 
 ### 别的程序的窗口 `WindowsV1`
 

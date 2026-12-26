@@ -1,15 +1,12 @@
 use fuyu_plugin::api::Caller;
-use fuyu_system_data::fs::At;
 use fuyu_system_machine::process::Run;
 use fuyu_system_machine::volumes::Volume;
 
 use crate::model::ExternalDrive;
 use crate::paths::{base_name, is_windows};
-use crate::services::{Fs, Process, Volumes};
+use crate::services::{Process, Volumes};
 
-pub const LIST_TIMEOUT_MS: u64 = 30_000;
 pub const EJECT_TIMEOUT_MS: u64 = 12_000;
-pub const CHECK_TIMEOUT_MS: u64 = 10_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EjectOutcome {
@@ -18,172 +15,53 @@ pub enum EjectOutcome {
     Failed,
 }
 
-pub fn drives_of(volumes: Vec<Volume>) -> Vec<ExternalDrive> {
-    let some = |text: String| (!text.is_empty()).then_some(text);
-    volumes
-        .into_iter()
-        .map(|volume| {
-            let letter = volume.root.trim_end_matches(['/', '\\', ':']).to_ascii_uppercase();
-            let id = if volume.serial.is_empty() {
-                format!("win:{letter}")
-            } else {
-                format!("win:{letter}:{}", volume.serial)
-            };
-            let label = volume.label.trim();
-            ExternalDrive {
-                id,
-                root: format!("{letter}:/"),
-                name: if label.is_empty() { format!("{letter}:") } else { label.to_owned() },
-                letter: Some(letter),
-                file_system: some(volume.file_system),
-                total_bytes: volume.total_bytes,
-                free_bytes: volume.free_bytes,
-                removable: true,
-                serial: some(volume.serial),
-            }
-        })
-        .collect()
+fn some(text: String) -> Option<String> {
+    (!text.is_empty()).then_some(text)
 }
 
-pub fn decode_xml(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(amp) = rest.find('&') {
-        out.push_str(&rest[..amp]);
-        let after = &rest[amp + 1..];
-        let Some(semi) = after.find(';') else {
-            out.push_str(&rest[amp..]);
-            return out;
-        };
-        let entity = &after[..semi];
-        if let Some(decoded) = decode_entity(entity) {
-            out.push_str(&decoded);
-            rest = &after[semi + 1..];
-        } else {
-            out.push('&');
-            rest = after;
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-fn decode_entity(entity: &str) -> Option<String> {
-    match entity.to_ascii_lowercase().as_str() {
-        "amp" => Some("&".to_owned()),
-        "lt" => Some("<".to_owned()),
-        "gt" => Some(">".to_owned()),
-        "quot" => Some("\"".to_owned()),
-        "apos" => Some("'".to_owned()),
-        _ => {
-            let num = entity.strip_prefix('#')?;
-            let code = if let Some(hex) = num.strip_prefix(['x', 'X']) {
-                u32::from_str_radix(hex, 16).ok()?
-            } else {
-                num.parse::<u32>().ok()?
-            };
-            char::from_u32(code).map(|ch| ch.to_string())
-        }
-    }
-}
-
-fn after_key<'a>(xml: &'a str, key: &str) -> Option<&'a str> {
-    let needle = format!("<key>{key}</key>");
-    let start = xml.find(&needle)? + needle.len();
-    Some(xml[start..].trim_start())
-}
-
-fn plist_string(xml: &str, key: &str) -> String {
-    let Some(rest) = after_key(xml, key) else {
-        return String::new();
-    };
-    let Some(body) = rest.strip_prefix("<string>") else {
-        return String::new();
-    };
-    let Some(end) = body.find("</string>") else {
-        return String::new();
-    };
-    decode_xml(&body[..end]).trim().to_owned()
-}
-
-fn plist_u64(xml: &str, key: &str) -> Option<u64> {
-    let rest = after_key(xml, key)?;
-    let body = rest.strip_prefix("<integer>")?;
-    let end = body.find("</integer>")?;
-    body[..end].trim().parse::<u64>().ok()
-}
-
-fn plist_bool(xml: &str, key: &str) -> Option<bool> {
-    let rest = after_key(xml, key)?;
-    if rest.starts_with("<true/>") || rest.starts_with("<true />") {
-        Some(true)
-    } else if rest.starts_with("<false/>") || rest.starts_with("<false />") {
-        Some(false)
+fn windows_drive(volume: Volume) -> ExternalDrive {
+    let letter = volume.root.trim_end_matches(['/', '\\', ':']).to_ascii_uppercase();
+    let id = if volume.serial.is_empty() {
+        format!("win:{letter}")
     } else {
-        None
-    }
-}
-
-pub fn parse_mac_disk_info(mount_path: &str, plist_xml: &str) -> Option<ExternalDrive> {
-    if mount_path.is_empty() || !plist_xml.contains("<plist") {
-        return None;
-    }
-    let internal = plist_bool(plist_xml, "Internal");
-    if internal == Some(true) {
-        return None;
-    }
-    let removable = plist_bool(plist_xml, "RemovableMediaOrExternalDevice")
-        .or_else(|| plist_bool(plist_xml, "RemovableMedia"))
-        .unwrap_or(false);
-    let ejectable = plist_bool(plist_xml, "Ejectable").unwrap_or(false);
-    let bus = plist_string(plist_xml, "BusProtocol").to_ascii_uppercase();
-    let is_external = internal == Some(false) || removable || ejectable || bus == "USB" || bus == "THUNDERBOLT";
-    if !is_external {
-        return None;
-    }
-    let mount_point = {
-        let raw = plist_string(plist_xml, "MountPoint");
-        if raw.is_empty() { mount_path.to_owned() } else { raw }
+        format!("win:{letter}:{}", volume.serial)
     };
-    if mount_point == "/" {
-        return None;
-    }
-    let volume_name = plist_string(plist_xml, "VolumeName");
-    let name = if !volume_name.is_empty() {
-        volume_name
-    } else {
-        let seg = base_name(&mount_point);
-        if seg.is_empty() { mount_point.clone() } else { seg.to_owned() }
-    };
-    let uuid = {
-        let raw = plist_string(plist_xml, "VolumeUUID");
-        if raw.is_empty() { plist_string(plist_xml, "DeviceIdentifier") } else { raw }
-    };
-    let file_system = {
-        let raw = plist_string(plist_xml, "FilesystemName");
-        let raw = if raw.is_empty() { plist_string(plist_xml, "FilesystemType") } else { raw };
-        (!raw.is_empty()).then_some(raw)
-    };
-    let total_bytes = plist_u64(plist_xml, "TotalSize").or_else(|| plist_u64(plist_xml, "Size"));
-    let free_bytes = plist_u64(plist_xml, "APFSContainerFree")
-        .or_else(|| plist_u64(plist_xml, "VolumeFreeSpace"))
-        .or_else(|| plist_u64(plist_xml, "FreeSpace"));
-    let id = if uuid.is_empty() {
-        format!("mac:{mount_point}")
-    } else {
-        format!("mac:{uuid}")
-    };
-    Some(ExternalDrive {
+    let label = volume.label.trim();
+    ExternalDrive {
         id,
-        root: mount_point,
-        name,
-        letter: None,
-        file_system,
-        total_bytes,
-        free_bytes,
+        root: format!("{letter}:/"),
+        name: if label.is_empty() { format!("{letter}:") } else { label.to_owned() },
+        letter: Some(letter),
+        file_system: some(volume.file_system),
+        total_bytes: volume.total_bytes,
+        free_bytes: volume.free_bytes,
         removable: true,
-        serial: (!uuid.is_empty()).then_some(uuid),
-    })
+        serial: some(volume.serial),
+    }
+}
+
+fn mac_drive(volume: Volume) -> ExternalDrive {
+    let label = volume.label.trim();
+    let name = if label.is_empty() { base_name(&volume.root) } else { label };
+    ExternalDrive {
+        id: format!("mac:{}", if volume.serial.is_empty() { &volume.root } else { &volume.serial }),
+        name: name.to_owned(),
+        root: volume.root,
+        letter: None,
+        file_system: some(volume.file_system),
+        total_bytes: volume.total_bytes,
+        free_bytes: volume.free_bytes,
+        removable: true,
+        serial: some(volume.serial),
+    }
+}
+
+pub fn drives_of(volumes: Vec<Volume>) -> Vec<ExternalDrive> {
+    let (mac, windows): (Vec<_>, Vec<_>) = volumes.into_iter().partition(|volume| volume.root.starts_with('/'));
+    let mut drives: Vec<_> = mac.into_iter().map(mac_drive).collect();
+    drives.sort_by_cached_key(|drive| (drive.name.to_lowercase(), drive.name.clone()));
+    drives.extend(windows.into_iter().map(windows_drive));
+    drives
 }
 
 pub fn windows_eject_script(letter: &str) -> Option<String> {
@@ -217,42 +95,8 @@ fn ps_run(script: String, timeout_ms: u64) -> Run {
     }
 }
 
-pub async fn list_external_drives(
-    system: &str,
-    process: &dyn Process,
-    volumes: &dyn Volumes,
-    fs: &dyn Fs,
-) -> Option<Vec<ExternalDrive>> {
-    if is_windows(system) {
-        return volumes.external(Caller::default(), ()).await.ok().map(drives_of);
-    }
-    if system.eq_ignore_ascii_case("macos") || system.eq_ignore_ascii_case("darwin") {
-        let listing = fs.list(Caller::default(), At { path: "/Volumes".to_owned() }).await.ok()?;
-        let mut drives = Vec::new();
-        for entry in listing.entries {
-            if entry.name.is_empty() || entry.name.starts_with('.') {
-                continue;
-            }
-            let mount_path = format!("/Volumes/{}", entry.name);
-            let run = Run {
-                program: "diskutil".to_owned(),
-                args: vec!["info".to_owned(), "-plist".to_owned(), mount_path.clone()],
-                timeout_ms: Some(LIST_TIMEOUT_MS),
-                ..Run::default()
-            };
-            let out = process.run(Caller::default(), run).await.ok()?;
-            out.code?;
-            if out.code != Some(0) {
-                continue;
-            }
-            if let Some(drive) = parse_mac_disk_info(&mount_path, &out.stdout) {
-                drives.push(drive);
-            }
-        }
-        drives.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.name.cmp(&b.name)));
-        return Some(drives);
-    }
-    Some(Vec::new())
+pub async fn list_external_drives(volumes: &dyn Volumes) -> Option<Vec<ExternalDrive>> {
+    volumes.external(Caller::default(), ()).await.ok().map(drives_of)
 }
 
 pub async fn eject_external_drive(drive: &ExternalDrive, system: &str, process: &dyn Process) -> EjectOutcome {
@@ -294,30 +138,7 @@ pub async fn eject_external_drive(drive: &ExternalDrive, system: &str, process: 
     EjectOutcome::Failed
 }
 
-pub async fn verify_same_drive(
-    drive: &ExternalDrive,
-    system: &str,
-    process: &dyn Process,
-    volumes: &dyn Volumes,
-) -> bool {
-    if system.eq_ignore_ascii_case("macos") || system.eq_ignore_ascii_case("darwin") {
-        let run = Run {
-            program: "diskutil".to_owned(),
-            args: vec!["info".to_owned(), "-plist".to_owned(), drive.root.clone()],
-            timeout_ms: Some(CHECK_TIMEOUT_MS),
-            ..Run::default()
-        };
-        let Ok(out) = process.run(Caller::default(), run).await else {
-            return false;
-        };
-        return out.code == Some(0)
-            && parse_mac_disk_info(&drive.root, &out.stdout).is_some_and(|seen| seen.id == drive.id);
-    }
-    if is_windows(system) {
-        return volumes
-            .external(Caller::default(), ())
-            .await
-            .is_ok_and(|now| drives_of(now).iter().any(|seen| seen.id == drive.id));
-    }
-    true
+pub async fn verify_same_drive(drive: &ExternalDrive, volumes: &dyn Volumes) -> bool {
+    let now = list_external_drives(volumes).await;
+    now.is_some_and(|now| now.iter().any(|seen| seen.id == drive.id))
 }

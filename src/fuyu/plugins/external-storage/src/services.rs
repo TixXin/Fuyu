@@ -18,7 +18,6 @@ service! {
         async fn stat(fs::Stat) -> Vec<fs::Status>;
         async fn rename(fs::Rename) -> ();
         async fn remove(fs::Remove) -> ();
-        event changed(fs::Watch) -> fs::Changed;
     }
 }
 

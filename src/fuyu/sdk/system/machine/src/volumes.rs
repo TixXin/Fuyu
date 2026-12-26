@@ -1,7 +1,7 @@
 //! `volumes/v1`: the drives people plug in and pull out.
 //!
 //! Watch [`VolumesV1::changed`] and ask for [`Volumes::external`] again when it comes; there is no
-//! need to ask on a timer. On a Mac both answer `unsupported`: watch `/Volumes` with `fs/v1` there.
+//! need to ask on a timer.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -15,13 +15,14 @@ pub const SERVICE: &str = "volumes/v1";
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Volume {
-    /// Where it is, such as `E:/`.
+    /// Where it is, such as `E:/`, or `/Volumes/Photos` on a Mac.
     pub root: String,
     /// The name people gave it; empty without one.
     pub label: String,
     /// Such as `exFAT`; empty when it cannot be read.
     pub file_system: String,
-    /// The serial number it got when it was formatted; empty when it cannot be read.
+    /// The serial number it got when it was formatted, on a Mac its UUID; empty when it cannot be
+    /// read.
     pub serial: String,
     /// Its size, when it can be read.
     pub total_bytes: Option<u64>,
@@ -32,8 +33,8 @@ pub struct Volume {
 service! {
     /// The drives people plug in and pull out.
     pub trait Volumes as VolumesV1 = "volumes/v1" {
-        /// The ones plugged in now, by their letter. No file on them is read. A card reader without
-        /// a card is left out.
+        /// The ones plugged in now, by their letter on Windows. No file on them is read. A card
+        /// reader without a card is left out, and so are disk images that are open on a Mac.
         async fn external(()) -> Vec<Volume>;
         /// One was plugged in or pulled out. It may take a moment longer until it can be read.
         event changed -> ();

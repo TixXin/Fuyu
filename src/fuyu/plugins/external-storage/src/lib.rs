@@ -188,10 +188,6 @@ impl ExternalStorage {
         is_windows(&self.system)
     }
 
-    pub fn is_mac(&self) -> bool {
-        self.system.eq_ignore_ascii_case("macos") || self.system.eq_ignore_ascii_case("darwin")
-    }
-
     pub fn is_locked(&self) -> bool {
         self.busy.is_some() || self.ejecting_drive_id.is_some()
     }

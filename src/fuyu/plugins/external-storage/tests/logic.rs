@@ -1,4 +1,4 @@
-use external_storage::drives::{decode_xml, drives_of, parse_mac_disk_info, windows_eject_script};
+use external_storage::drives::{drives_of, windows_eject_script};
 use external_storage::model::{
     ExternalDrive, FileKind, PromptAnswer, SortBy, StorageEntry, classify_kind, format_bytes, is_hidden_entry,
     natural_cmp, sort_entries,
@@ -39,31 +39,25 @@ fn a_listed_drive_is_known_by_its_letter_and_serial_and_named_by_its_letter_with
 }
 
 #[test]
-fn mac_plist_parser_decodes_xml_entities_and_filters_internal_or_root() {
-    let external = "<plist><dict>\
-        <key>VolumeName</key><string>R&amp;D &#38; &lt;Lab&gt; &#x21;</string>\
-        <key>MountPoint</key><string>/Volumes/x</string>\
-        <key>VolumeUUID</key><string>UUID-1</string>\
-        <key>Internal</key><false/>\
-        <key>RemovableMediaOrExternalDevice</key><true/>\
-        <key>TotalSize</key><integer>1024</integer>\
-        <key>APFSContainerFree</key><integer>512</integer>\
-        </dict></plist>";
-    let drive = parse_mac_disk_info("/Volumes/x", external).unwrap();
-    assert_eq!(drive.id, "mac:UUID-1");
-    assert_eq!(drive.name, "R&D & <Lab> !");
-    assert_eq!((drive.total_bytes, drive.free_bytes), (Some(1024), Some(512)));
-
-    let internal = "<plist><dict><key>VolumeName</key><string>Macintosh HD</string><key>MountPoint</key><string>/Volumes/HD</string><key>Internal</key><true/><key>BusProtocol</key><string>USB</string></dict></plist>";
-    assert!(parse_mac_disk_info("/Volumes/HD", internal).is_none());
-
-    let root = "<plist><dict><key>VolumeName</key><string>Root</string><key>MountPoint</key><string>/</string><key>Internal</key><false/></dict></plist>";
-    assert!(parse_mac_disk_info("/", root).is_none());
-
-    let thunderbolt = "<plist><dict><key>MountPoint</key><string>/Volumes/TB</string><key>BusProtocol</key><string>Thunderbolt</string><key>DeviceIdentifier</key><string>disk4s1</string></dict></plist>";
-    let tb = parse_mac_disk_info("/Volumes/TB", thunderbolt).unwrap();
-    assert_eq!((tb.id.as_str(), tb.name.as_str()), ("mac:disk4s1", "TB"));
-    assert_eq!(decode_xml("&quot;A&apos;B&quot;"), "\"A'B\"");
+fn mac_volumes_keep_their_folder_and_are_sorted_by_name() {
+    let volume = |root: &str, label: &str, serial: &str| Volume {
+        root: root.to_owned(),
+        label: label.to_owned(),
+        serial: serial.to_owned(),
+        ..Volume::default()
+    };
+    let drives = drives_of(vec![
+        volume("/Volumes/photos 1", "photos", "UUID-2"),
+        volume("/Volumes/R&D <Lab>", "R&D <Lab>", "UUID-1"),
+        volume("/Volumes/Backup", " ", ""),
+    ]);
+    let told: Vec<_> = drives.iter().map(|drive| (drive.id.as_str(), drive.root.as_str(), drive.name.as_str())).collect();
+    assert_eq!(told, [
+        ("mac:/Volumes/Backup", "/Volumes/Backup", "Backup"),
+        ("mac:UUID-2", "/Volumes/photos 1", "photos"),
+        ("mac:UUID-1", "/Volumes/R&D <Lab>", "R&D <Lab>"),
+    ]);
+    assert!(drives.iter().all(|drive| drive.letter.is_none()));
 }
 
 #[test]

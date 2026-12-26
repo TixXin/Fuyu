@@ -125,13 +125,11 @@ impl ExternalStorage {
         });
         self.notice = None;
         let drives = self.drives.clone();
-        let system = self.system.clone();
         let fs = cx.service::<FsV1>();
-        let process = cx.service::<ProcessV1>();
         let volumes = cx.service::<VolumesV1>();
         cx.run(
             async move {
-                if !verify_same_drive(&drive, &system, &*process, &*volumes).await {
+                if !verify_same_drive(&drive, &*volumes).await {
                     return Err(OpError::DriveChanged);
                 }
                 rename_entry(&*fs, &drives, &path, &new_name, windows).await
@@ -189,13 +187,11 @@ impl ExternalStorage {
             drives: self.drives.clone(),
             windows,
         };
-        let system = self.system.clone();
         let fs = cx.service::<FsV1>();
-        let process = cx.service::<ProcessV1>();
         let volumes = cx.service::<VolumesV1>();
         cx.run(
             async move {
-                if !verify_same_drive(&src_drive, &system, &*process, &*volumes).await {
+                if !verify_same_drive(&src_drive, &*volumes).await {
                     return Err(OpError::DriveChanged);
                 }
                 move_entry(&*fs, &request).await
@@ -265,17 +261,15 @@ impl ExternalStorage {
         });
         self.notice = None;
         let drives = self.drives.clone();
-        let system = self.system.clone();
         let path_run = target.path.clone();
         let path_done = target.path;
         let name_done = target.name;
         let fs = cx.service::<FsV1>();
         let timer = cx.service::<TimerV1>();
-        let process = cx.service::<ProcessV1>();
         let volumes = cx.service::<VolumesV1>();
         cx.run(
             async move {
-                if !verify_same_drive(&drive, &system, &*process, &*volumes).await {
+                if !verify_same_drive(&drive, &*volumes).await {
                     return Err(OpError::DriveChanged);
                 }
                 delete_entry(&*fs, timer, &drives, &path_run, windows, &cancel).await
