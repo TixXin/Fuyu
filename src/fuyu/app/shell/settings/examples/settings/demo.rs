@@ -476,6 +476,7 @@ impl Source for Demo {
                 ..app_shell_settings::News::default()
             }),
             widgets: self.tray_cards(),
+            waiting_cards: 2,
             fonts: Vec::new(),
             proxy_password: Some(true),
             at_login: Some(AtLogin::Blocked),

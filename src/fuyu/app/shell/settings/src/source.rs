@@ -65,6 +65,7 @@ pub struct Facts {
     pub pages: Vec<Offer>,
     pub bar: Vec<Offer>,
     pub widgets: Vec<Offer>,
+    pub waiting_cards: usize,
     pub fonts: Vec<String>,
     pub proxy_password: Option<bool>,
     pub at_login: Option<AtLogin>,

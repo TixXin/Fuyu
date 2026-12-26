@@ -27,6 +27,7 @@ mod menu;
 mod moving;
 mod offer;
 mod old;
+mod old_desktop;
 mod parting;
 mod permissions;
 mod pick;

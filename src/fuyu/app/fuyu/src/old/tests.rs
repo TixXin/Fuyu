@@ -326,17 +326,3 @@ fn a_folder_of_your_own_stands_in_for_the_old_data() {
         Some(other.path().join(".fuyu"))
     );
 }
-
-#[test]
-fn the_old_desktop_comes_over_with_the_widgets_that_have_a_successor() {
-    let text = r#"{"enabled":true,"monitorKey":"0,0:2560x1440","widgets":[
-        {"id":"world-clock","size":"s","x":2000,"y":32},
-        {"id":"water#2","widgetId":"water","size":"s","x":32,"y":32},
-        {"id":"battery","size":"s","x":300,"y":32}]}"#;
-    let saved = desktop(text);
-    assert!(saved.settings.on);
-    let widgets: Vec<_> = saved.cards.items.iter().map(|card| card.widget.as_str()).collect();
-    assert_eq!(widgets, ["world-clock", "water"]);
-    assert_eq!(saved.cards.items[0].home.key, "0,0:2560x1440");
-    assert_eq!(desktop("not json"), Saved::default());
-}

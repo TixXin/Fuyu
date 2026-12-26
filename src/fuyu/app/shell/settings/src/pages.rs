@@ -267,7 +267,7 @@ impl Page {
         let mut sections = match self.id {
             CHANGED => return changed(now),
             LOOK => look::sections(now.look, &now.facts.fonts, now.lang),
-            DESKTOP => desktop::sections(now.desktop, &now.facts.widgets, now.lang),
+            DESKTOP => desktop::sections(now.desktop, &now.facts.widgets, now.facts.waiting_cards, now.lang),
             TRAY => tray::sections(now.tray, now.tray_cards, now.lang),
             WINGS => {
                 let mut sections = wings::sections(now.wings, now.lang);

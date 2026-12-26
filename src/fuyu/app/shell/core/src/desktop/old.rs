@@ -1,24 +1,18 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Deserializer};
 
 use super::{
     MARGIN,
-    cards::Cards,
+    cards::{Card, Cards},
     fit::usual,
     frame::{Frame, grid},
     ground::Home,
-    settings::{DesktopSettings, Saved},
+    settings::DesktopSettings,
 };
 use crate::board::{layout::Maybe, size::WidgetSize};
 
 const LARGE: (f64, f64) = (480.0, 304.0);
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Brought {
-    pub saved: Saved,
-    pub left_behind: Vec<String>,
-}
 
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -81,39 +75,52 @@ impl Stored {
 }
 
 impl OldDesktop {
-    pub fn bring(self, owner: impl Fn(&str, Option<&str>) -> Option<(String, String)>) -> Brought {
-        let settings = DesktopSettings {
+    pub const fn settings(&self) -> DesktopSettings {
+        DesktopSettings {
             on: self.enabled,
             locked: self.locked,
-        };
+        }
+    }
+
+    pub const fn was_used(&self) -> bool {
+        self.widgets.is_some()
+    }
+
+    pub fn bring(
+        &self,
+        cards: &mut Cards,
+        came: &mut BTreeMap<String, String>,
+        owner: impl Fn(&str, Option<&str>) -> Option<(String, String)>,
+    ) -> usize {
         let everywhere = named(self.monitor_key.as_deref()).unwrap_or_default();
-        let (mut left_behind, mut seen) = (Vec::new(), BTreeSet::new());
-        let cards = self.widgets.map(|found| {
-            let mut cards = Cards::default();
-            for card in found {
-                if card.hidden || card.id.trim().is_empty() || !seen.insert(card.id.clone()) {
-                    continue;
-                }
-                let key = named(card.monitor_key.as_deref()).unwrap_or(everywhere);
-                let home = Home {
-                    id: String::new(),
-                    key: key.to_owned(),
-                };
-                let new = owner(card.widget(), named(card.plugin_id.as_deref()));
-                let put = new
-                    .and_then(|(plugin, widget)| cards.add(&plugin, &widget, home, card.frame()));
-                if put.is_none() {
-                    left_behind.push(card.widget().to_owned());
+        let there: Vec<Card> = cards.items.clone();
+        let mut waiting = BTreeSet::new();
+        for card in self.widgets.iter().flatten() {
+            let id = card.id.trim();
+            if card.hidden || id.is_empty() || came.contains_key(id) || waiting.contains(id) {
+                continue;
+            }
+            let key = named(card.monitor_key.as_deref()).unwrap_or(everywhere);
+            let frame = card.frame();
+            let is_taken = there
+                .iter()
+                .any(|other| other.home.key == key && other.frame.meets(&frame, 0.0));
+            let home = Home {
+                id: String::new(),
+                key: key.to_owned(),
+            };
+            let new = owner(card.widget(), named(card.plugin_id.as_deref()));
+            let put = new.and_then(|(plugin, widget)| {
+                let frame = if is_taken { Frame::default() } else { frame };
+                cards.add(&plugin, &widget, home, frame)
+            });
+            match put {
+                Some(put) => drop(came.insert(id.to_owned(), put)),
+                None => {
+                    waiting.insert(id);
                 }
             }
-            cards
-        });
-        Brought {
-            saved: Saved {
-                settings,
-                cards: cards.unwrap_or_default(),
-            },
-            left_behind,
         }
+        waiting.len()
     }
 }

@@ -4,10 +4,33 @@ use app_kit::{
 };
 use app_shell_core::desktop::{frame::Frame, ground::Home, settings::Saved};
 use gpui::SharedString;
+use serde::{Deserialize, Serialize};
 
 use crate::{Offer, row::say};
 
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Waiting {
+    pub waiting: usize,
+}
+
+fn waits(count: usize, lang: Lang) -> SharedString {
+    match (count, lang) {
+        (0, _) => SharedString::default(),
+        (count, Lang::Zh) => {
+            format!("有 {count} 张旧卡片暂时没有对应的，已经留着，以后有了会自动摆回来").into()
+        }
+        (1, Lang::En) => {
+            "1 old widget has no match yet. It is kept and comes back once it has one".into()
+        }
+        (count, Lang::En) => {
+            format!("{count} old widgets have no match yet. They are kept and come back once they have one").into()
+        }
+    }
+}
+
 pub const PREFIX: &str = "desktop/";
+pub const OLD: &str = "old_desktop";
 const ON: &str = "on";
 const LOCKED: &str = "locked";
 const CARD: &str = "card/";
@@ -24,10 +47,10 @@ fn is_there(now: &Saved, widget: &str) -> bool {
     split(widget).is_some_and(|(plugin, widget)| now.cards.has(plugin, widget))
 }
 
-pub fn sections(now: &Saved, widgets: &[Offer], lang: Lang) -> Vec<Section> {
+pub fn sections(now: &Saved, widgets: &[Offer], waiting: usize, lang: Lang) -> Vec<Section> {
     let main = Section {
         title: say(("桌面组件", "Desktop widgets"), lang),
-        hint: SharedString::default(),
+        hint: waits(waiting, lang),
         fields: vec![
             Field::new(
                 key(ON),

@@ -26,6 +26,7 @@ mod words;
 
 pub use commands::{Command, NoKeys, NotFree};
 pub use deputy::{Deputy, Hook};
+pub use desktop::OLD as OLD_DESKTOP;
 pub use desk::Desk;
 pub use mac::MacSettings;
 pub use pages::{PLUGIN_SETTINGS, TRAY, TROUBLE, WINGS, ids as pages};

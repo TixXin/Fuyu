@@ -21,7 +21,7 @@ use crate::{
 
 fn fields(now: &Saved, lang: Lang) -> Vec<Field> {
     let offers = [offer("tea#card"), offer("tea#pot")];
-    let all = sections(now, &offers, lang).into_iter();
+    let all = sections(now, &offers, 0, lang).into_iter();
     all.flat_map(|section| section.fields).collect()
 }
 
@@ -56,6 +56,14 @@ fn a_widget_is_put_on_the_desktop_without_a_place_and_taken_off_with_all_its_car
     ] {
         assert!(!store(&mut now, key, &bad), "{key}");
     }
+}
+
+#[test]
+fn the_page_says_how_many_old_cards_wait() {
+    let hint = |count, lang| sections(&Saved::default(), &[], count, lang)[0].hint.clone();
+    assert!(hint(0, Lang::Zh).is_empty() && hint(0, Lang::En).is_empty());
+    assert!(hint(3, Lang::Zh).contains('3') && hint(3, Lang::En).starts_with("3 old widgets"));
+    assert!(hint(1, Lang::En).is_ascii());
 }
 
 #[gpui::test]

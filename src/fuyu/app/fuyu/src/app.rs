@@ -40,7 +40,7 @@ use crate::{
     handed::{self, Hander},
     helper::Help,
     offer::{self, Offers, Told},
-    old,
+    old, old_desktop,
     permissions::Grants,
     pick::{self, Picking},
     pins,
@@ -576,7 +576,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let chime = Arc::new(Chime::new(places.sounds()));
     let tastes = Tastes::open(places.settings(), events.clone());
     old::bring_island(tastes.kept());
-    old::bring_desktop(tastes.kept());
+    old_desktop::bring(tastes.kept());
     cx.update(|cx| dress(tastes.look(), lang, cx));
     let settings = cx.update(|cx| Settings::new(tastes.kept(), cx));
     settings.desk().helper_ready(Arc::new(Help { mood, log: places.log(), engine: Arc::clone(&engine), events: events.clone() }));

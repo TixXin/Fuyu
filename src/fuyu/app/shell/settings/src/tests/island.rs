@@ -159,7 +159,7 @@ fn every_choice_can_be_stored_and_reads_back() {
                 if field.key.starts_with(desktop::PREFIX) {
                     let mut saved = Saved::default();
                     assert!(desktop::store(&mut saved, &field.key, &choice), "{}", field.key);
-                    let sections = desktop::sections(&saved, &[], Lang::En);
+                    let sections = desktop::sections(&saved, &[], 0, Lang::En);
                     let mut after = sections.iter().flat_map(|section| &section.fields);
                     let after = after.find(|one| one.key == field.key).expect("still there");
                     assert_eq!(after.control.value(), Some(choice), "{}", field.key);

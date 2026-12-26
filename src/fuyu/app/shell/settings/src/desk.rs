@@ -16,6 +16,7 @@ use fuyu_system_desktop::permission::State;
 use serde_json::Value;
 
 use crate::{
+    desktop,
     Act, Answer, Card, Doing, Facts, Grants, Helper, LoginItem, MacSettings, Offer, Reopen,
     Reporting, Searching, Seller, Source, Step, Store, Tell, Trouble, Updater, Watching,
     commands::{Command, NotFree, not_free},
@@ -370,6 +371,7 @@ impl Source for Desk {
         let proxy_password = self.password().map(|password| password.is_kept());
         let at_login = self.login().and_then(|item| item.now());
         let permissions = self.granted();
+        let waiting_cards = self.kept.read::<desktop::Waiting>(desktop::OLD).0.waiting;
         let safe = self.helper().and_then(|helper| helper.safe());
         let Ok(kernel) = self.kernel() else {
             return Facts {
@@ -380,6 +382,7 @@ impl Source for Desk {
                     safe,
                     ..Trouble::default()
                 },
+                waiting_cards,
                 ..Facts::default()
             };
         };
@@ -397,6 +400,7 @@ impl Source for Desk {
             pages: offers(&plugins, Point::IslandPage),
             bar: offers(&plugins, Point::Collapsed),
             widgets: offers(&plugins, Point::Widget),
+            waiting_cards,
             cards: plugins
                 .into_iter()
                 .map(|plugin| card(&kernel, plugin))
