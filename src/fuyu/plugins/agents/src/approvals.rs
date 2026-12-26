@@ -91,7 +91,8 @@ impl Server {
             mirror.waiting.insert(id.clone(), Waiting { verdict: decide.verdict, result: None });
         }
         let held = Held { shared: Arc::clone(&self.shared), id };
-        self.handle.post(Act::Ask(decide));
+        let origin = caller.path.first().map(ToString::to_string).unwrap_or_default();
+        self.handle.post(Act::Ask(Decide { origin, ..decide }));
         let result = poll_fn(|_| {
             let mirror = lock(&held.shared);
             match mirror.waiting.get(&held.id).and_then(|waiting| waiting.result.clone()) {

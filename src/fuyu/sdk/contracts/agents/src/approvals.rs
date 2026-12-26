@@ -146,6 +146,9 @@ pub struct Decide {
     pub message: String,
     /// Question to answer.
     pub answers: BTreeMap<String, String>,
+    /// The plugin this decision started with. The provider fills it in from the call; what the
+    /// caller puts here is dropped.
+    pub origin: String,
 }
 
 /// Why a request is gone.

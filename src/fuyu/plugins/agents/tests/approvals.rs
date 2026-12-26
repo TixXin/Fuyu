@@ -86,6 +86,16 @@ fn an_answer_waits_for_the_plugin_that_holds_the_card() {
 }
 
 #[test]
+fn the_holder_learns_who_the_decision_started_with() {
+    let mut world = World::new();
+    hand(&mut world, CLAUDE, &[card("a", NOW)]);
+    world.news.clear();
+    let forged = Decide { origin: "@someone/else".into(), ..deny("a") };
+    world.begin(PHONE, APPROVALS, "decide", &forged);
+    assert_eq!(world.news.remove(0).1["origin"], PHONE);
+}
+
+#[test]
 fn a_refusal_of_the_main_program_comes_back_and_the_card_keeps_waiting() {
     let mut world = World::new();
     hand(&mut world, CLAUDE, &[card("a", NOW)]);
