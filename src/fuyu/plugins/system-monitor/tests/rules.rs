@@ -18,9 +18,7 @@ use system_monitor::format::{
 use system_monitor::history::{
     FIXED_ZONE_MS, HISTORY_LIMIT, HISTORY_WINDOW_MS, History, HistoryPoint, ThermalZoneGuard,
 };
-use system_monitor::missing::{
-    AdapterEngines, CpuTempSource, DedicatedGpu, GpuSource, RawEngine, RawProgramEntry, SharedGpu,
-};
+use fuyu_system_machine::sysinfo::{CpuTemperature, DedicatedGpu, GpuAdapter, GpuEngine as RawEngine, GpuSource, ProgramUse, SharedGpu};
 use system_monitor::model::{
     AlertLevel, CPU_TEMP_THRESHOLD, CPU_THRESHOLD, DISK_THRESHOLD, GPU_TEMP_THRESHOLD, GPU_THRESHOLD, GpuEngineId,
     Layout, MEMORY_THRESHOLD, PROGRAMS_LIMIT, Reading, WIDGET_TOP_LIMIT, battery_level, decode_vis, is_two_columns,
@@ -193,7 +191,7 @@ fn thermal_zone_guard_prefers_sensor_and_hides_fixed_placeholder_zone() {
     let mut guard = ThermalZoneGuard::default();
     let base_at = 1_000_000_u64;
 
-    let sensor_and_zone = Some(CpuTempSource {
+    let sensor_and_zone = Some(CpuTemperature {
         sensor_c: Some(58.2),
         zone_c: Some(27.8),
     });
@@ -203,7 +201,7 @@ fn thermal_zone_guard_prefers_sensor_and_hides_fixed_placeholder_zone() {
         Reading::Ok(58.2)
     );
 
-    let zone_only = Some(CpuTempSource {
+    let zone_only = Some(CpuTemperature {
         sensor_c: None,
         zone_c: Some(27.8),
     });
@@ -230,7 +228,7 @@ fn thermal_zone_guard_prefers_sensor_and_hides_fixed_placeholder_zone() {
     let mut restarted = ThermalZoneGuard::with_remembered(swing_guard.remembered());
     assert_eq!(restarted.evaluate(zone_only, 10.0, base_at + 900_000), Reading::Absent);
 
-    let moved_zone = Some(CpuTempSource {
+    let moved_zone = Some(CpuTemperature {
         sensor_c: None,
         zone_c: Some(46.5),
     });
@@ -258,13 +256,13 @@ fn gpu_resolution_picks_largest_vram_adapter_merges_nvidia_and_marks_mac_shared(
             power_w: Some(140.0),
         }),
         adapters: vec![
-            AdapterEngines {
+            GpuAdapter {
                 id: "igpu".to_owned(),
                 name: Some("AMD Radeon(TM) 780M".to_owned()),
                 memory_used_bytes: Some(512 * 1024 * 1024),
                 engines: vec![RawEngine { kind: "3D".to_owned(), percent: 95.0 }],
             },
-            AdapterEngines {
+            GpuAdapter {
                 id: "dgpu".to_owned(),
                 name: Some("NVIDIA GeForce RTX 4070".to_owned()),
                 memory_used_bytes: Some(5 * 1024 * 1024 * 1024),
@@ -348,7 +346,7 @@ fn program_normalization_decodes_mac_vis_and_paces_five_thousand_processes() {
     let mut rows = Vec::with_capacity(5_000);
     for i in 0..5_000_u32 {
         let bucket = i % 250;
-        rows.push(RawProgramEntry {
+        rows.push(ProgramUse {
             name: format!("C:/Program Files/Suite{bucket:03}/Worker{bucket:03}.exe"),
             count: 1,
             cpu_percent: if bucket == 7 { 4.2 } else { 0.1 },

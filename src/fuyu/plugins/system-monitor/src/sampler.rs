@@ -4,10 +4,8 @@ use fuyu_system_base::timer::{After, Cancel, Every, Pace};
 
 use crate::bar::build_trail;
 use crate::history::{HistoryPoint, NETWORK_SETTLE_MS, WIDGET_DOWNS_LIMIT};
-use crate::missing::{
-    BaseReading, BaseRequest, BatteryInfo, DiskInfo, GpuRequest, GpuSource, MonitorSnapshot, SysinfoV1,
-    SystemMonitorV1, TopProgramsRequest,
-};
+use fuyu_system_machine::sysinfo::{BaseReading, BaseRequest, BatteryInfo, DiskInfo, GpuRequest, GpuSource, SysinfoV1, TopProgramsRequest};
+use crate::monitor::{MonitorSnapshot, SystemMonitorV1};
 use crate::model::{
     BACKGROUND_GPU_INTERVAL_MS, BACKGROUND_INTERVAL_MS, BATTERY_INTERVAL_MS, DISK_INTERVAL_MS, GPU_INTERVAL_MS,
     MonitorConfig, MonitorFeatures, MonitorSample, NetworkReading, PAGE_INTERVAL_MS, PROGRAMS_INTERVAL_MS,

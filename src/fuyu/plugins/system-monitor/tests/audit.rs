@@ -5,7 +5,7 @@ use fuyu_plugin::Plugin;
 use fuyu_plugin::api::{Frame, UserAct};
 use fuyu_plugin::fake::{LOCALES, assert_texts};
 use fuyu_plugin::view::{Action, Node};
-use system_monitor::missing::{BatteryInfo, GpuSource};
+use fuyu_system_machine::sysinfo::{BatteryInfo, GpuSource};
 use system_monitor::old::{CONFIG_DIR, MAX_OLD_BYTES};
 use system_monitor::{Act, PROGRAMS_LIST_ID, SystemMonitor, WIDGET_APPS_LIST_ID};
 use world::{

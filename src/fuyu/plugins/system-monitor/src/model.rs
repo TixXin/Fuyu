@@ -5,7 +5,7 @@ use fuyu_plugin::view::Tone;
 use fuyu_system_base::timer::Pace;
 use serde::{Deserialize, Serialize};
 
-use crate::missing::{BatteryInfo, DiskInfo, GpuSource, RawProgramEntry};
+use fuyu_system_machine::sysinfo::{BatteryInfo, DiskInfo, GpuSource, ProgramUse};
 
 pub const PAGE_INTERVAL_MS: u64 = 1_000;
 pub const WIDGET_INTERVAL_MS: u64 = 2_000;
@@ -415,7 +415,7 @@ fn finish_ranked(merged: BTreeMap<String, ProgramReading>, limit: usize) -> Prog
     ProgramsReading { by_cpu, by_memory }
 }
 
-fn accumulate_program(merged: &mut BTreeMap<String, ProgramReading>, row: &RawProgramEntry, macos: bool) {
+fn accumulate_program(merged: &mut BTreeMap<String, ProgramReading>, row: &ProgramUse, macos: bool) {
     let name = normalize_program_name(&row.name, macos);
     if name.is_empty() {
         return;
@@ -439,7 +439,7 @@ fn accumulate_program(merged: &mut BTreeMap<String, ProgramReading>, row: &RawPr
     entry.is_self |= row.is_self;
 }
 
-pub fn rank_programs(rows: &[RawProgramEntry], limit: usize, macos: bool) -> ProgramsReading {
+pub fn rank_programs(rows: &[ProgramUse], limit: usize, macos: bool) -> ProgramsReading {
     let mut merged = BTreeMap::new();
     for row in rows {
         accumulate_program(&mut merged, row, macos);
@@ -448,7 +448,7 @@ pub fn rank_programs(rows: &[RawProgramEntry], limit: usize, macos: bool) -> Pro
 }
 
 pub async fn rank_programs_paced(
-    rows: Vec<RawProgramEntry>,
+    rows: Vec<ProgramUse>,
     limit: usize,
     macos: bool,
     pace: &mut Pace,

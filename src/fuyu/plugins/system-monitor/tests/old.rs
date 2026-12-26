@@ -1,7 +1,7 @@
 mod world;
 
 use serde_json::json;
-use system_monitor::missing::CpuTempSource;
+use fuyu_system_machine::sysinfo::CpuTemperature;
 use system_monitor::old::{CONFIG_DIR, MAX_OLD_BYTES};
 use world::{World, bar, page, shows};
 
@@ -37,7 +37,7 @@ fn imports_old_config_and_remembered_thermal_zone_once() {
         &old_path("thermal-zone.json"),
         br#"{"fixedC": 27.8}"#.to_vec(),
     );
-    world.sysinfo.set_cpu_temp(Some(CpuTempSource {
+    world.sysinfo.set_cpu_temp(Some(CpuTemperature {
         sensor_c: None,
         zone_c: Some(27.8),
     }));

@@ -2,8 +2,8 @@ pub mod bar;
 pub mod format;
 pub mod history;
 pub mod icons;
-pub mod missing;
 pub mod model;
+pub mod monitor;
 pub mod old;
 pub mod page;
 pub mod sampler;
@@ -25,9 +25,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::history::{History, NetworkTracker, ThermalZoneGuard};
 use crate::icons::{Icons, SIDE};
-use crate::missing::{
-    BaseReading, BaseRequest, DisplaysAwake, MonitorService, SharedMonitor, SysinfoV1, SystemMonitorV1,
-};
+use fuyu_system_machine::sysinfo::{BaseReading, BaseRequest, DisplaysAwake, SysinfoV1};
+use crate::monitor::{MonitorService, SharedMonitor, SystemMonitorV1};
 use crate::model::{MonitorConfig, MonitorSample, Reading, Readings, SortBy, bar_has_network};
 use crate::old::{OldOutcome, import_old};
 pub use crate::sampler::SamplePayload;

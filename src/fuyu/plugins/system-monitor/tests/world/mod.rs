@@ -18,10 +18,7 @@ use fuyu_system_image::image::{Format, IconOf, Made};
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_machine::power::{FakePower, PowerV1};
 use serde_json::{Value, json};
-use system_monitor::missing::{
-    AdapterEngines, BaseReading, BaseRequest, BatteryInfo, CpuTempSource, DedicatedGpu, DiskInfo, GpuRequest,
-    GpuSource, RawEngine, RawNetworkRate, RawProgramEntry, SharedGpu, Sysinfo, SysinfoV1, TopProgramsRequest,
-};
+use fuyu_system_machine::sysinfo::{BaseReading, BaseRequest, BatteryInfo, CpuTemperature, DedicatedGpu, DiskInfo, GpuAdapter, GpuEngine as RawEngine, GpuRequest, GpuSource, NetworkRate, ProgramUse, SharedGpu, Sysinfo, SysinfoV1, TopProgramsRequest};
 use system_monitor::services::{Apps, AppsV1, Held, HeldV1, Pictures, PicturesV1};
 use system_monitor::{
     BAR_ID, NETWORK_WIDGET_ID, PAGE_ID, SAMPLE_TIMER, SETTLE_TIMER, STATUS_WIDGET_ID, SystemMonitor,
@@ -35,7 +32,7 @@ struct SysinfoState {
     fail_code: Option<(String, String)>,
     base: BaseReading,
     gpu: GpuSource,
-    programs: Vec<RawProgramEntry>,
+    programs: Vec<ProgramUse>,
     disk: Option<DiskInfo>,
     battery: Option<BatteryInfo>,
     base_calls: Vec<BaseRequest>,
@@ -68,11 +65,11 @@ impl FakeSysinfo {
                 uptime_sec: 93_780,
                 hostname: "workstation".to_owned(),
                 arch: "x86_64".to_owned(),
-                network: Some(RawNetworkRate {
+                network: Some(NetworkRate {
                     down_bytes_per_sec: 2_400_000,
                     up_bytes_per_sec: 320_000,
                 }),
-                cpu_temperature: Some(CpuTempSource {
+                cpu_temperature: Some(CpuTemperature {
                     sensor_c: Some(61.4),
                     zone_c: Some(27.8),
                 }),
@@ -86,7 +83,7 @@ impl FakeSysinfo {
                     memory_total_bytes: Some(12 * 1024 * 1024 * 1024),
                     power_w: Some(115.0),
                 }),
-                adapters: vec![AdapterEngines {
+                adapters: vec![GpuAdapter {
                     id: "luid-0".to_owned(),
                     name: Some("NVIDIA GeForce RTX 4070".to_owned()),
                     memory_used_bytes: Some(4 * 1024 * 1024 * 1024),
@@ -101,7 +98,7 @@ impl FakeSysinfo {
                 pending: false,
             },
             programs: vec![
-                RawProgramEntry {
+                ProgramUse {
                     name: "C:/Program Files/Code/Code.exe".to_owned(),
                     count: 3,
                     cpu_percent: 18.4,
@@ -109,7 +106,7 @@ impl FakeSysinfo {
                     path: Some("C:/Program Files/Code/Code.exe".to_owned()),
                     is_self: false,
                 },
-                RawProgramEntry {
+                ProgramUse {
                     name: "C:/Apps/Fuyu/fuyu.exe".to_owned(),
                     count: 2,
                     cpu_percent: 2.1,
@@ -117,7 +114,7 @@ impl FakeSysinfo {
                     path: Some("C:/Apps/Fuyu/fuyu.exe".to_owned()),
                     is_self: true,
                 },
-                RawProgramEntry {
+                ProgramUse {
                     name: "Browser.exe".to_owned(),
                     count: 5,
                     cpu_percent: 9.5,
@@ -163,7 +160,7 @@ impl FakeSysinfo {
                 pending: false,
             };
             s.programs = vec![
-                RawProgramEntry {
+                ProgramUse {
                     name: "/Applications/Code.app/Contents/MacOS/Electron".to_owned(),
                     count: 2,
                     cpu_percent: 14.2,
@@ -171,7 +168,7 @@ impl FakeSysinfo {
                     path: Some("/Applications/Code.app".to_owned()),
                     is_self: false,
                 },
-                RawProgramEntry {
+                ProgramUse {
                     name: "/Applications/Fuyu.app/Contents/MacOS/Fuyu".to_owned(),
                     count: 1,
                     cpu_percent: 1.5,
@@ -216,12 +213,12 @@ impl FakeSysinfo {
         s.base.memory_total_bytes = total_bytes;
     }
 
-    pub fn set_cpu_temp(&self, temp: Option<CpuTempSource>) {
+    pub fn set_cpu_temp(&self, temp: Option<CpuTemperature>) {
         self.lock().base.cpu_temperature = temp;
     }
 
     pub fn set_network(&self, down_bytes_per_sec: u64, up_bytes_per_sec: u64) {
-        self.lock().base.network = Some(RawNetworkRate {
+        self.lock().base.network = Some(NetworkRate {
             down_bytes_per_sec,
             up_bytes_per_sec,
         });
@@ -231,7 +228,7 @@ impl FakeSysinfo {
         self.lock().gpu = gpu;
     }
 
-    pub fn set_programs(&self, programs: Vec<RawProgramEntry>) {
+    pub fn set_programs(&self, programs: Vec<ProgramUse>) {
         self.lock().programs = programs;
     }
 
@@ -294,7 +291,7 @@ impl Sysinfo for FakeSysinfo {
         Box::pin(std::future::ready(Ok(out)))
     }
 
-    fn top_programs(&self, _: Caller, req: TopProgramsRequest) -> BoxFuture<'_, Result<Vec<RawProgramEntry>, Failure>> {
+    fn top_programs(&self, _: Caller, req: TopProgramsRequest) -> BoxFuture<'_, Result<Vec<ProgramUse>, Failure>> {
         let mut s = self.lock();
         s.program_calls.push(req);
         if let Some((code, msg)) = s.fail_code.clone() {
@@ -626,7 +623,7 @@ pub fn render_at_frame(
                         ("sysinfo/v1", "top_programs" | "topPrograms") => {
                             let mut rows = Vec::new();
                             for idx in 0..10 {
-                                rows.push(RawProgramEntry {
+                                rows.push(ProgramUse {
                                     name: format!("App{idx:02}"),
                                     count: 1,
                                     cpu_percent: (20 - idx) as f64,

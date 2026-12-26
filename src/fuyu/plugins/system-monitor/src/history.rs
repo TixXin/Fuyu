@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::missing::{CpuTempSource, RawNetworkRate};
+use fuyu_system_machine::sysinfo::{CpuTemperature, NetworkRate};
 use crate::model::{MonitorSample, NetworkReading, Reading, round1};
 
 pub const HISTORY_WINDOW_MS: u64 = 5 * 60_000;
@@ -166,7 +166,7 @@ impl ThermalZoneGuard {
         !self.fixed
     }
 
-    pub fn evaluate(&mut self, source: Option<CpuTempSource>, load: f64, at: u64) -> Reading<f64> {
+    pub fn evaluate(&mut self, source: Option<CpuTemperature>, load: f64, at: u64) -> Reading<f64> {
         let Some(source) = source else {
             return Reading::Absent;
         };
@@ -193,7 +193,7 @@ impl NetworkTracker {
         self.held.is_some()
     }
 
-    pub fn observe(&mut self, at: u64, raw: Option<RawNetworkRate>) -> Reading<NetworkReading> {
+    pub fn observe(&mut self, at: u64, raw: Option<NetworkRate>) -> Reading<NetworkReading> {
         let Some(raw) = raw else {
             self.baseline_at = None;
             return Reading::Absent;

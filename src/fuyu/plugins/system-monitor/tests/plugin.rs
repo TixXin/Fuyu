@@ -7,9 +7,8 @@ use fuyu_plugin::api::{Caller, Frame};
 use fuyu_plugin::view::Tone;
 use fuyu_system_machine::power::{PowerV1, Source};
 use serde_json::Value;
-use system_monitor::missing::{
-    BatteryInfo, DisplaysAwake, RawProgramEntry, SysinfoV1, SystemMonitorV1,
-};
+use fuyu_system_machine::sysinfo::{BatteryInfo, DisplaysAwake, ProgramUse, SysinfoV1};
+use system_monitor::monitor::SystemMonitorV1;
 use system_monitor::{PROGRAMS_LIST_ID, SAMPLE_TIMER, SETTLE_TIMER, WIDGET_APPS_LIST_ID};
 use world::{
     FIXED_NOW_MS, World, bar, choose_option, fire_settle, network_widget, page, render_at_frame, shows,
@@ -24,7 +23,7 @@ fn starts_idle_with_zero_timers_until_a_surface_or_background_history_needs_data
     assert!(world.sysinfo.base_calls().is_empty());
     assert_eq!(
         fake.serves(),
-        [system_monitor::missing::MONITOR_SERVICE.to_owned()]
+        [system_monitor::monitor::MONITOR_SERVICE.to_owned()]
     );
 }
 
@@ -242,8 +241,8 @@ fn windows_background_history_and_macos_background_cadences_match_spec() {
 #[test]
 fn windows_program_icons_limit_concurrency_evict_lru_and_release_blobs_on_stop() {
     let world = World::windows();
-    let first_batch: Vec<RawProgramEntry> = (0..10)
-        .map(|i| RawProgramEntry {
+    let first_batch: Vec<ProgramUse> = (0..10)
+        .map(|i| ProgramUse {
             name: format!("AppA{i:02}.exe"),
             count: 1,
             cpu_percent: (30 - i) as f64,
@@ -260,8 +259,8 @@ fn windows_program_icons_limit_concurrency_evict_lru_and_release_blobs_on_stop()
     assert!(shows(&mut fake, &page(), "blob:1"));
 
     for batch in 1..=7_u32 {
-        let entries: Vec<RawProgramEntry> = (0..10)
-            .map(|i| RawProgramEntry {
+        let entries: Vec<ProgramUse> = (0..10)
+            .map(|i| ProgramUse {
                 name: format!("Batch{batch}App{i:02}.exe"),
                 count: 1,
                 cpu_percent: (40 - i) as f64,
@@ -337,10 +336,10 @@ fn programs_sort_toggle_and_open_task_manager_or_activity_monitor() {
 #[test]
 fn widgets_poll_at_2s_handle_five_thousand_processes_and_stop_when_hidden() {
     let world = World::windows();
-    let many: Vec<RawProgramEntry> = (0..5_000_u32)
+    let many: Vec<ProgramUse> = (0..5_000_u32)
         .map(|i| {
             let group = i % 100;
-            RawProgramEntry {
+            ProgramUse {
                 name: format!("App{group:03}.exe"),
                 count: 1,
                 cpu_percent: 0.2,
@@ -418,8 +417,8 @@ fn missing_sysinfo_not_ready_runtime_error_and_monitor_service_snapshot() {
     fake.click(&page(), "刷新");
     assert!(shows(&mut fake, &page(), "Ryzen 7 7840HS"));
 
-    let shared = system_monitor::missing::SharedMonitor::default();
-    let expected_snap = system_monitor::missing::MonitorSnapshot {
+    let shared = system_monitor::monitor::SharedMonitor::default();
+    let expected_snap = system_monitor::monitor::MonitorSnapshot {
         system: "windows".to_owned(),
         sampling: true,
         updated_at: FIXED_NOW_MS,
@@ -429,7 +428,7 @@ fn missing_sysinfo_not_ready_runtime_error_and_monitor_service_snapshot() {
     shared.set(expected_snap.clone(), expected_hist.clone());
 
     let wire = <SystemMonitorV1 as fuyu_plugin::api::Contract>::serve(std::sync::Arc::new(
-        system_monitor::missing::MonitorService { shared },
+        system_monitor::monitor::MonitorService { shared },
     ));
     let client = <SystemMonitorV1 as fuyu_plugin::api::Contract>::proxy(wire);
 
