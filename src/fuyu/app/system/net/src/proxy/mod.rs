@@ -3,6 +3,8 @@ mod mac;
 mod rules;
 #[cfg(windows)]
 mod win;
+#[cfg(windows)]
+pub(crate) use win::watch as watch_status;
 
 pub use rules::{bare as bare_host, explicit, is_loopback_address, without_account};
 

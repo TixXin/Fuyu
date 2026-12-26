@@ -32,7 +32,9 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 
 ### 选一个起点
 
-每个模板都带中英文案、图标和一个测试。省略 `--template` 还是原来的计数器。
+下面五个模板只生成 Rust 插件。每个模板都带中英文案、图标和一个测试。省略 `--template` 就用计数器。
+
+要写 Node 插件，用 `FUYU plugin new <文件夹> --runtime node --sdk <sdk>`，别带 `--template`。检查和打包见 `<sdk>/node/GUIDE.md`。
 
 | 模板 | 可以照着改的地方 |
 |---|---|
@@ -1175,14 +1177,17 @@ let notice = Notice {
 3. 调方法的第一个参数固定是 `Caller::default()`。用 `cx.run`（要结果）或 `cx.send`（不要结果）跑。任务是 `async move`，要用到的数据先拷出来，不能借 `self`。
 4. 订阅在 `start` 里写 `cx.watch(某某V1::信号(), (), Act::某个)`。
 
-调用失败是 `Failure { code, message }`。一次调用最多 30 秒；契约里写了 `, within <秒数>` 的方法照它写的（`NetV1` 的 `request`、`ProcessV1` 的 `run` 是一小时）。你自己的契约也能写：`async fn translate(Translate) -> Translated, within 120;`。在处理别人的调用时去调别的服务，两边的时限取短的。主程序没提供的服务，调用失败，`code` 是 `not-ready`。
+调用失败是 `Failure { code, message }`。一次调用默认最多 30 秒。契约里写了 `, within <秒数>` 的方法按指定时限执行。`NetV1` 的 `request`、`download` 和 `ProcessV1` 的 `run` 都是一小时。自己的契约也能写 `async fn translate(Translate) -> Translated, within 120;`。在处理别人的调用时去调别的服务，两边的时限取短的。主程序没提供的服务，调用失败，`code` 是 `not-ready`。
 
 | 服务 | 组 | 契约 | 测试里的假实现 |
 |---|---|---|---|
 | 定时（第 8 节） | `base`（模块 `timer`） | `TimerV1` | `FakeTimer`：`set_ids()`、`set_now(Now)` |
-| 联网（第 10 节） | `net`（`net`） | `NetV1` | `FakeNet`：`answer(段)`、`asked()` |
+| 联网、下载和网络状态（第 10 节） | `net`（`net`） | `NetV1` | `FakeNet` 的 `answer`、`asked()`、`answer_download`、`downloads()` |
+| 摘要、签消息、随机字节 | `machine`（`crypto`） | `CryptoV1` | `FakeCrypto` 的 `all()` |
+| 系统通知 | `integration`（`notify`） | `NotifyV1` | `FakeNotify` 的 `set_quiet`、`posted()` |
+| 系统外观 | `integration`（`appearance`） | `AppearanceV1` | `FakeAppearance` 的 `set` |
 | SQLite | `data`（`db`） | `DbV1` | `FakeDb`：`answer(Page)`、`ran()` |
-| 打开网址和文件 | `integration`（`shell`） | `ShellIntegrationV1` | `FakeShellIntegration`：`opened()`、`revealed()`、`osd_hidden()` |
+| 打开网址和文件、登记打开方式 | `integration`（`shell`） | `ShellIntegrationV1` | `FakeShellIntegration`：`opened()`、`revealed()`、`osd_hidden()`、`registered()` |
 | 音量和声音 | `sound`（`audio`） | `AudioV1` | `FakeAudio`：`set_output(Volume)`、`playing()` |
 | 显示器、亮度、截图 | `capture`（`screen`） | `ScreenV1` | `FakeScreen`：`set_displays`、`set_reading`、`set_windows`、`set_color`、`captures()` |
 | 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)` |
@@ -1192,7 +1197,7 @@ let notice = Notice {
 | U 盘和移动硬盘 | `machine`（`volumes`） | `VolumesV1` | `FakeVolumes`：`set(Option<Vec<Volume>>)`、`asked()` |
 | 焦点控件 | `desktop`（`accessibility`） | `AccessibilityV1` | `FakeAccessibility`：`set_focused(…)` |
 | 别的程序的窗口 | `desktop`（`windows`） | `WindowsV1` | `FakeWindows`：`set_windows`、`places()`、`refuse_places(…)` |
-| 前台程序、已装的程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)`、`set_installed(…)`、`launched()` |
+| 前台程序、已装的程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)`、`set_installed(…)`、`set_info(…)`、`launched()` |
 | 选中的文字 | `input`（`selection`） | `SelectionV1` | `FakeSelections`：`answer(Selection)` |
 | 全局快捷键 | `input`（`hotkey`） | `HotkeyV1` | `FakeHotkey`：`held()`、`set_taken(键)` |
 
@@ -1200,7 +1205,7 @@ let notice = Notice {
 
 ### 通知和消息
 
-`fuyu-system-integration` 的 `notify/v1` 可以查看通知访问状态、列来源和订阅其他程序的通知。用 `FUYU plugin docs notify` 看参数。要把消息交给浮屿的消息插件，用 `messages/v1` 的 `post(Post)`。定时弹横幅见第 8 节。
+`fuyu-system-integration` 的 `notify/v1` 可以查看通知访问状态、列来源和订阅其他程序的通知。发送原生通知见本节的「系统通知」。用 `FUYU plugin docs notify` 看参数。要把消息交给浮屿的消息插件，用 `messages/v1` 的 `post(Post)`。定时弹横幅见第 8 节。
 
 ### 打开网址和文件 `ShellIntegrationV1`
 
@@ -1214,6 +1219,74 @@ let notice = Notice {
 let shell = cx.service::<ShellIntegrationV1>();
 cx.send(async move { shell.open(Caller::default(), Open { target: url, ..Open::default() }).await });
 ```
+
+### 登记链接和文件的打开方式
+
+先按第 6 节在清单里写好 `opens_links` 和 `opens_files`。只有用户点了登记按钮，才调用 `ShellIntegrationV1`。下面假设插件接收 `fuyu://` 链接和 `.fuyuaction` 文件。
+
+```rust
+let shell = cx.service::<ShellIntegrationV1>();
+cx.send(async move {
+    shell.url_scheme(Caller::default(), "fuyu".into()).await?;
+    shell.file_types(Caller::default(), vec![".fuyuaction".into()]).await
+});
+```
+
+浮屿只接 `fuyu` 协议。文件后缀要带点，一次最多 16 个。插件必须是内核实际会交给的接收方。登记只把浮屿列为打开方式，不改用户的默认选择。Windows 需要这份浮屿已经登记为正式版，新增的打开方式随插件停用撤销。Mac 只能重新登记当前应用包声明过的协议和文件类型。系统不支持、没声明或调用来自后台都回 `unsupported`。测试用 `FakeShellIntegration::registered()` 看记录。
+
+### 系统外观
+
+用 `fuyu_system_integration::appearance` 的 `AppearanceV1`。只查一次可以调 `current`，也能单问 `theme`、`accent` 或 `locale`。
+
+```rust
+let watch = cx.watch(AppearanceV1::changed(), (), Act::Look);
+```
+
+`Act::Look` 收到一份完整的 `Look`。先发当前值，之后每两秒看一次，有变化才发。注意 `reduce_motion` 和 `high_contrast`。强调色是 RGB 整数，没读到时为空。不用了就 `cx.unwatch(watch)`。测试时用 `FakeAppearance::set` 设查询结果，用 `fake.emit(AppearanceV1::changed(), &look)` 发变化。
+
+### 系统通知
+
+用 `fuyu_system_integration::notify` 的 `NotifyV1`。先用 `cx.watch(NotifyV1::pressed(), (), Act::Pressed)` 接点击。收到的 `Pressed` 里，`id` 是通知编号，`button` 是按钮编号，点正文时为空。
+
+```rust
+use fuyu_plugin::{Failure, api::Caller};
+use fuyu_system_integration::notify::{Button, Notify, Post};
+
+async fn remind(notify: &dyn Notify, title: String, label: String) -> Result<(), Failure> {
+    let post = Post {
+        id: "report".into(), title,
+        buttons: vec![Button { id: "open".into(), label }],
+        ..Post::default()
+    };
+    notify.show(Caller::default(), post).await
+}
+```
+
+`quiet_state(Caller::default(), ())` 只查发送权限、勿扰和锁屏隐藏状态。留空表示系统没告诉浮屿。`access` 和 `ask` 管的是读别人的通知。Mac 也能用 `os-permission/v1` 查 `notifications`。只有用户操作触发的首次 `show` 才会申请授权。收到 `os-permission` 时，在用户操作后提示去系统设置的通知页。
+
+同一编号再发会替换。用 `update` 传整条新内容，找不到回 `not-found`。用 `close(Caller::default(), "report".into())` 撤掉。停用时会撤掉本插件的通知。每个插件最多保留 64 条，每条最多三个按钮。图片只在用户操作时传本机绝对路径，Mac 上限 8 MiB。测试可用 `FakeNotify::set_quiet`、`posted()` 和 `fake.emit(NotifyV1::pressed(), &pressed)`。
+
+### 摘要、签消息和随机字节
+
+清单用 `crypto/v1`，接口在 `fuyu_system_machine::crypto`。小段数据用 `Input::Bytes`，最多 1 MiB。文件用 `Input::Path`，大块数据用 `Input::Blob`。主程序分段读，计算时不要改文件。
+
+```rust
+use fuyu_plugin::{Failure, api::Caller};
+use fuyu_system_machine::crypto::{Crypto, Hmac, Input};
+
+async fn example(crypto: &dyn Crypto) -> Result<(), Failure> {
+    let digest = crypto.hash(Caller::default(), Input::Path("map.bin".into())).await?;
+    let key = crypto.make_secret(Caller::default(), ()).await?;
+    let ask = Hmac { key, data: Input::Bytes(digest) };
+    let tag = crypto.hmac(Caller::default(), ask).await;
+    crypto.forget(Caller::default(), vec![key]).await?;
+    let _tag = tag?;
+    let _nonce = crypto.random(Caller::default(), 16).await?;
+    Ok(())
+}
+```
+
+`hash` 用 SHA-256，`hmac` 用 HMAC-SHA-256，都返回 32 字节。签消息单独用一把密钥，只传编号。`random` 每次取 1 到 65536 字节。测试用 `FakeCrypto`，可预填 `all().files` 和 `all().blobs`。假实现的结果只适合测流程，不能用于真实签名或校验。
 
 ### SQLite `DbV1`
 
@@ -1359,6 +1432,17 @@ Mac 上一样用：`root` 是 `/Volumes/名字`（末尾没有斜杠），`seria
 
 `AppsV1::installed(())` 返回装着的程序 `Vec<Installed>`，要一两秒，所以留着用，先订 `changed()` 再取，来了再取一次。按 `name` 和 `aliases` 找，记住和打开都用 `path`：`launch(Launch { path })`，图标拿它问 `image/v1` 的 `icon_of`。
 
+### 查看一个程序的信息
+
+把 `AppsV1` 返回的程序路径传给 `info`。这一步不会启动程序。
+
+```rust
+let apps = cx.service::<AppsV1>();
+cx.run(async move { apps.info(Caller::default(), path).await }, Act::GotInfo);
+```
+
+`fuyu_system_desktop::apps::Info` 给出 `name`、`path`、`version` 和 `icon`。系统没提供版本时为空。图标是 PNG 的 blob 编号，取不到时为空，用完调 `BlobV1` 的 `release`。测试用 `FakeApps::set_info` 预填。
+
 ### 选中的文字 `SelectionV1`
 
 `get(())` 返回 `Selection`（见第 6 节，多一个 `Busy`：上一次还没取完）。
@@ -1431,6 +1515,26 @@ Act::Got(got) => {
 - `method` 空着是 `GET`；请求体是 `body: vec![Part::Text { text }]`。
 - 只支持 `http` 和 `https`。系统代理和证书由主程序处理。
 - 解析 JSON 在 `[dependencies]` 加 `serde_json = "1"`。
+
+### 下载和网络状态
+
+把 `net/v1` 写进清单。用 `cx.watch(NetV1::status(), (), Act::Network)` 订阅。先收到一份 `Status`，之后只报变化。用 `cx.unwatch(watch)` 退订。`online` 表示系统有联网路径，不保证某个站点可用。`metered` 为 `Some(true)` 时按流量计费或开了低数据模式，`None` 表示查不到或已断开。
+
+```rust
+use fuyu_plugin::{Failure, api::Caller, each};
+use fuyu_system_net::net::{Download, Net, Progress};
+
+async fn fetch(net: &dyn Net, urls: Vec<String>, sha256: String) -> Result<(), Failure> {
+    let ask = Download { urls, path: "map.bin".into(), size: 4096, sha256 };
+    let (out, handled) = each(|p: Progress| println!("{} / {:?}", p.received, p.total));
+    net.download(Caller::default(), ask, out).await?;
+    handled.done()
+}
+```
+
+给一到四个同一文件的地址。主程序用最先返回有效数据的那个，沿用用户代理和系统证书。路径相对插件数据目录，父目录要先建好。`size` 是估计的字节数，超过两倍就停。`sha256` 用可信来源给的 64 位十六进制摘要。只有 `done` 为真时才替换好了目标文件。校验不符回 `damaged`，丢弃坏数据。
+
+点取消按钮时调 `net.cancel_download(Caller::default(), "map.bin".into()).await`，原调用回 `gone`。也可以直接丢掉下载 future。停用插件或超过一小时也会停。下次用同一路径和摘要会尝试续传，服务器不支持就从零开始。测试用 `FakeNet::answer_download` 排好进度或错误，`downloads()` 看下载记录，`fake.emit(NetV1::status(), &status)` 模拟断网。
 
 ## 11. 文案
 
@@ -1668,11 +1772,10 @@ for locale in LOCALES {
 
 ## 16. 现在还没有的
 
-- 这五个模板只生成 Rust 插件。这里没有 Node 插件的脚手架和打包流程。
 - 自绘设置页和引导页有接入点名称，没查到主程序把它们画出来的入口。普通设置用第 7 节的清单。
 - 渲染器认识滑条的 `bind` 和 `Figure::Live`、`Amount::Live`、`Sound::Live`、`Playhead::Live`。没查到插件把实时值送到这些通道的公开接口。
 - 单行输入框没有日期选择和手动标红。日期可以用表单的 `Date` 或月历。
 - 图片节点不能直接填网址。Markdown 也不会替插件下载网络图片。包里的图用第 4 节的 `image`。
 - 插件不能主动开关弹层。提示条跟着页面显示。没查到全岛共用的提示条，也没查到任意块的右键菜单。
 - 设置页不能改 `password`，可以在自己的页面用表单的 `Secret`。没查到插件任意改写用户设置的接口。
-- 没查到供插件随时弹出系统文件选择框或发送原生系统通知的服务。设置项可以用 `file`、`folder`。通知和消息见第 9 节。
+- 没查到供插件随时弹出系统文件选择框的服务。表单可以用 `Path`，设置项可以用 `file`、`folder`。

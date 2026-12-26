@@ -1,4 +1,5 @@
 mod cipher;
+mod digest;
 mod held;
 mod kept;
 mod secretbox;
@@ -13,6 +14,7 @@ use fuyu_system_machine::crypto::{
     Agree, Bound, MAX_CONTEXT, MAX_DATA, MAX_PARTS, Open, Pair, Seal, Sealed, Sign,
 };
 
+pub use digest::{Piece, ReadPart};
 pub use service::CryptoService;
 
 use crate::{
@@ -41,6 +43,7 @@ struct Inner {
 
 #[derive(Clone)]
 pub struct Crypto {
+    reader: Option<ReadPart>,
     inner: Arc<Inner>,
 }
 
@@ -59,6 +62,7 @@ impl Crypto {
             jobs: Mutex::default(),
         };
         Self {
+            reader: None,
             inner: Arc::new(inner),
         }
     }

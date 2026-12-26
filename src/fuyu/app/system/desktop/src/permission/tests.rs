@@ -272,3 +272,15 @@ fn what_cannot_be_looked_at_just_now_stands_as_it_was_last_seen() {
         assert_eq!(permissions.state(PASTEBOARD, None), Ok(state));
     }
 }
+
+#[test]
+fn notification_access_is_queried_without_opening_settings() {
+    let grants = Arc::new(Scripted::default());
+    let permissions = Arc::new(
+        Permissions::new(grants.clone(), Poller::default())
+            .with_notifications(|| Some(State::Missing)),
+    );
+    assert_eq!(permissions.state(NOTIFICATIONS, None), Ok(State::Missing));
+    assert_eq!(grants.looks(), 0);
+    assert!(grants.opened().is_empty());
+}

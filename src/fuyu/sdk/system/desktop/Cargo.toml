@@ -8,6 +8,7 @@ repository.workspace = true
 
 [dependencies]
 fuyu-api.workspace = true
+fuyu-system-base.workspace = true
 serde.workspace = true
 
 [lints]

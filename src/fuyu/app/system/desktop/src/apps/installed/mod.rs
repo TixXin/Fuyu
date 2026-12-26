@@ -1,3 +1,4 @@
+mod info;
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(windows)]

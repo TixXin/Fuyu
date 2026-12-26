@@ -18,6 +18,10 @@ const BLOCK: usize = 48 * 1024;
 const IN_FLIGHT: usize = 8 << 20;
 
 pub trait Sources: Send + Sync {
+    fn folder(&self, _owner: &str) -> Result<PathBuf> {
+        Err(Error::unsupported("no data folder"))
+    }
+
     fn file(
         &self,
         owner: &str,
@@ -76,6 +80,10 @@ pub struct Kept {
 }
 
 impl Sources for Kept {
+    fn folder(&self, owner: &str) -> Result<PathBuf> {
+        self.files.folder(owner)
+    }
+
     fn file(
         &self,
         owner: &str,
@@ -136,7 +144,7 @@ impl DataFolder {
                 "a request body may only read the plugin's own data folder",
             ));
         }
-        let root = (self.0)(owner);
+        let root = self.folder(owner)?;
         if !root.is_dir() {
             return Err(Error::not_found(format!("{path} does not exist")));
         }
@@ -150,6 +158,10 @@ impl DataFolder {
 }
 
 impl Sources for DataFolder {
+    fn folder(&self, owner: &str) -> Result<PathBuf> {
+        Ok((self.0)(owner))
+    }
+
     fn file(
         &self,
         owner: &str,

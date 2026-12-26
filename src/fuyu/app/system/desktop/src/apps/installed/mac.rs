@@ -150,7 +150,7 @@ fn strip_bundle_suffix(name: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_owned())
 }
 
-fn shown_name(path: &Path) -> Option<String> {
+pub(super) fn shown_name(path: &Path) -> Option<String> {
     let path = path.to_str()?;
     let name = autoreleasepool(|_| {
         NSFileManager::defaultManager()

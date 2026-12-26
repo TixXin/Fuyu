@@ -1,12 +1,41 @@
 use std::sync::Arc;
 
-use app_kernel::Kernel;
+use app_kernel::{Kernel, KernelRef};
 use app_system_machine::{
-    crypto::{Crypto, CryptoService, Hears},
+    crypto::{Crypto, CryptoService, Hears, ReadPart},
     secrets::Secrets,
 };
 use app_system_relay::Phones;
-use fuyu_system_machine::crypto::CryptoV1;
+use fuyu_system_base::{Content, Failure, blob::{self, BlobV1, PIECE}};
+use fuyu_system_data::fs::{self, FsV1};
+use fuyu_system_machine::crypto::{CryptoV1, Input};
+
+fn reader(weak: KernelRef) -> ReadPart {
+    Arc::new(move |caller, input, offset| {
+        let kernel = weak.upgrade();
+        let input = input.clone();
+        Box::pin(async move {
+            let kernel = kernel.ok_or_else(|| Failure::new("gone", "host stopped"))?;
+            match input {
+                Input::Blob(id) => {
+                    let blobs = kernel.service::<BlobV1>();
+                    let size = blobs.size(caller.clone(), blob::Id { id }).await?;
+                    let ask = blob::Read { id, offset, length: Some(PIECE) };
+                    Ok((blobs.read(caller, ask).await?, size))
+                }
+                Input::Path(path) => {
+                    let ask = fs::Read { path, offset, length: Some(PIECE), blob: false };
+                    let part = kernel.service::<FsV1>().read(caller, ask).await?;
+                    let Content::Bytes(data) = part.content else {
+                        return Err(Failure::new("bad-result", "expected file bytes"));
+                    };
+                    Ok((data, part.size))
+                }
+                Input::Bytes(_) => Err(Failure::new("bad-params", "expected a file or blob")),
+            }
+        })
+    })
+}
 
 struct Ear(Phones);
 
@@ -25,7 +54,8 @@ impl Hears for Ear {
 }
 
 pub fn crypto(kernel: &Kernel, secrets: Secrets, phones: Phones) -> Result<(), String> {
-    let crypto = Crypto::heard_by(secrets, Some(Arc::new(Ear(phones))));
+    let crypto = Crypto::heard_by(secrets, Some(Arc::new(Ear(phones))))
+        .with_reader(reader(kernel.downgrade()));
     let service = Arc::new(CryptoService(crypto.clone()));
     let (released, ended) = (crypto.clone(), crypto.clone());
     kernel.system(

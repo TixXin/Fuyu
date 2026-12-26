@@ -18,7 +18,7 @@ pub(crate) use mac::{front_process, program};
 use std::{sync::Arc, time::Duration};
 
 use app_system_base::{
-    contract::Out,
+    contract::{BoxFuture, Caller, Out},
     flow::{Flow, Latest, hold},
     poll::Poller,
 };
@@ -36,14 +36,22 @@ pub trait Programs: Send + Sync + 'static {
     }
 }
 
+pub type Icon = Arc<dyn Fn(Caller, String) -> BoxFuture<'static, Option<u64>> + Send + Sync>;
+
 pub struct Apps {
+    icon: Option<Icon>,
     programs: Arc<dyn Programs>,
     poller: Poller,
 }
 
 impl Apps {
     pub fn new(programs: Arc<dyn Programs>, poller: Poller) -> Self {
-        Self { programs, poller }
+        Self { programs, poller, icon: None }
+    }
+
+    pub fn with_icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
     }
 
     pub fn front(&self) -> Option<App> {

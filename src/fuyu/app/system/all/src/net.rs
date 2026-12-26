@@ -36,7 +36,8 @@ pub fn net(
             tls.release(plugin);
         },
         move |ctx| {
-            ctx.provide::<NetV1>(service);
+            ctx.provide::<NetV1>(service)
+                .state(NetV1::status(), |_, (), out| app_system_net::watch_status(out));
             ctx.provide::<TlsV1>(lines);
             ctx.provide::<CharsetV1>(Arc::new(CharsetService));
             ctx.provide::<SocketsV1>(Arc::new(SocketsService));

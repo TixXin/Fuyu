@@ -1,12 +1,16 @@
 //! `net/v1`: HTTP requests that follow the user's proxy and the system's certificates.
 
+mod download;
+
+pub use download::{Download, MAX_MIRRORS, Progress};
+
 use std::{
     collections::VecDeque,
     fmt,
     sync::{Mutex, PoisonError},
 };
 
-use fuyu_api::{BoxFuture, Caller, Failure, Out, service};
+use fuyu_api::{BoxFuture, Caller, Failure, Out};
 use serde::{Deserialize, Serialize};
 
 /// The service name.
@@ -201,15 +205,33 @@ pub enum Chunk {
     },
 }
 
-service! {
-    /// HTTP requests that follow the user's proxy and the system's certificates.
+/// 当前网络。计费方式未知时不要当作免费网络。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    /// 系统有可用的联网路径。
+    pub online: bool,
+    /// 按流量计费，或系统设成低数据模式。断开或查不到时为空。
+    pub metered: Option<bool>,
+}
+
+fuyu_system_base::compatible_service! {
+    /// 使用用户的代理和系统证书。
     pub trait Net as NetV1 = "net/v1" {
-        /// Send a request, for an hour at most. Dropping the call breaks the connection.
-        stream fn request(Request) -> Chunk, within 3600;
-        /// The proxy a request to this `http` or `https` address would take now under
-        /// [`ProxyChoice::User`], as `scheme://host:port` without any user name or password;
-        /// `None` when it would go directly.
-        async fn proxy_for(String) -> Option<String>;
+        calls {
+            /// 查询去这个地址的代理，不带账号密码。直连时为空。
+            async fn proxy_for(String) -> Option<String>;
+            /// 按下载时的相对路径取消本插件的任务。返回是否找到，原调用回 gone。
+            async fn cancel_download(String) -> bool => optional;
+        }
+        streams {
+            /// 发送请求，最长一小时。丢掉调用就会断开。
+            stream fn request(Request) -> Chunk, within 3600;
+            /// 下载到磁盘，最长一小时。丢掉调用就取消，留下可续传的部分。
+            stream fn download(Download) -> Progress, within 3600 => optional;
+        }
+        /// 订阅后先收到当前状态，之后只报变化。测试用这个信号送入假状态。
+        state status -> Status;
     }
 }
 
@@ -217,6 +239,7 @@ service! {
 /// [`FakeNet::answer`]; with nothing queued it is offline.
 #[derive(Default)]
 pub struct FakeNet {
+    transfers: download::Transfers,
     asked: Mutex<Vec<Request>>,
     answers: Mutex<VecDeque<Vec<Chunk>>>,
     proxy: Mutex<Option<String>>,
@@ -246,6 +269,19 @@ impl FakeNet {
 }
 
 impl Net for FakeNet {
+    fn cancel_download(&self, _: Caller, path: String) -> BoxFuture<'_, Result<bool, Failure>> {
+        Box::pin(async move { Ok(self.transfers.cancel(path)) })
+    }
+
+    fn download(
+        &self,
+        _: Caller,
+        ask: Download,
+        out: Out<Progress>,
+    ) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move { self.transfers.send(ask, out) })
+    }
+
     fn request(
         &self,
         _caller: Caller,
