@@ -208,7 +208,7 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
     if shot.sixty && let Some((start, keys)) = sixty::keys(shot.page) {
         let mut walk = Walk { shown, shot, frame, keys: Vec::new(), pictures: &mut pictures };
         if start != sixty::Start::Window {
-            walk.to_row(start, cx).await?;
+            walk.focus_row(start, cx).await?;
         }
         for (step, &key) in keys.iter().enumerate() {
             walk.press(key, cx).await?;
@@ -275,7 +275,7 @@ impl Walk<'_> {
         Ok(cx.update(|cx| cx.update_window(self.shown.into(), |_, window, cx| editor_focus(window, cx)))?)
     }
 
-    async fn to_row(&mut self, start: sixty::Start, cx: &mut AsyncApp) -> Done<()> {
+    async fn focus_row(&mut self, start: sixty::Start, cx: &mut AsyncApp) -> Done<()> {
         for step in 1..=20 {
             let focus = self.press("tab", cx).await?;
             if step == 1 && self.shot.page == "reopen" {
