@@ -215,10 +215,7 @@ impl LocalApi {
             async move {
                 clip.write(
                     Caller::default(),
-                    ClipWrite {
-                        content: ClipContent::text(text),
-                        unrecorded,
-                    },
+                    ClipWrite::new(ClipContent::text(text)).with_unrecorded(unrecorded),
                 )
                 .await
                 .map_err(|failure| failure.message)

@@ -20,7 +20,7 @@ fn changes(diff: &view::Diff) -> String {
         DiffRow::Same { text, .. } => format!(" {text}"),
         DiffRow::Added { text, .. } => format!("+{text}"),
         DiffRow::Removed { text, .. } => format!("-{text}"),
-        DiffRow::Skipped(_) => "…".to_owned(),
+        _ => "…".to_owned(),
     }).collect::<Vec<_>>().join("\n")
 }
 

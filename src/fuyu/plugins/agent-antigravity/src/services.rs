@@ -1,4 +1,6 @@
-use fuyu_contracts_agents::{Session, agents, jump};
+#[cfg(test)]
+use fuyu_contracts_agents::agents;
+use fuyu_contracts_agents::{Session, jump};
 use fuyu_contracts_ai::ai;
 use fuyu_contracts_island as island;
 use fuyu_plugin::api::service;

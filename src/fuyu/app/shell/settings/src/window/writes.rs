@@ -368,7 +368,7 @@ impl SettingsWindow {
             self.form.update(cx, |form, cx| form.loaded(&key, request, None, cx));
             return;
         }
-        let frame = Frame { width: request.width, height: request.height, dark: request.dark };
+        let frame = Frame::new(request.width, request.height, request.dark);
         let (close, owner, at) = (kernel.clone(), plugin.clone(), surface.clone());
         let appeared = self.form.update(cx, |form, _| {
             form.on_leave(&key, request, move || close.visible(&owner, at, false))

@@ -158,7 +158,7 @@ pub(super) fn progress(made: &view::Progress, id: SharedString, at: &At, cx: &Ap
             });
             progress = progress.center(words);
         }
-        None => {}
+        _ => {}
     }
     progress.into_any_element()
 }
