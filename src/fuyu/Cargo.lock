@@ -564,6 +564,7 @@ name = "fuyu-command"
 version = "0.1.0"
 dependencies = [
  "fuyu-api",
+ "fuyu-plugin",
  "fuyu-relay",
  "serde",
  "serde_json",

@@ -1,0 +1,10 @@
+use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::{Plugin, Surface};
+use {{crate}}::Hello;
+
+#[test]
+fn greets_in_the_chosen_language() {
+    assert_texts(Hello::TEXT);
+    let mut app = Fake::<Hello>::new().manifest(include_str!("../Cargo.toml")).locale("en").start();
+    assert_eq!(app.texts(&Surface::page("main")), ["Hello"]);
+}

@@ -1,12 +1,12 @@
 # 写浮屿插件
 
-只看这一份和 `fuyu plugin new` 生成的文件夹就能写插件。插件用纯 Rust 写，编成 `.wasm`，跑在沙箱里。需要什么能力就直接用，没有要申请的权限。
+浮屿有两种插件。Rust 插件编成 `.wasm`，在沙箱里运行。Node 插件沿用第 3 版的写法。两种都不设插件权限。这里讲 Rust 插件，下面的模板、编译目标和体积限制都针对 Rust。
 
 设计里有、现在还用不了的东西，都收在最后一节「现在还没有的」。
 
 ## 1. 准备和命令
 
-需要：Rust 1.88 以上，加编译目标（`rustup target add wasm32-wasip1`），加一份浮屿源码。开发包还没发到 crates.io，只能按路径引用。
+准备 Rust 1.88 以上和一份浮屿源码。打包前运行 `rustup target add wasm32-wasip1`。下面用本地源码，开发包按路径引用。
 
 下面的 `<sdk>` 是源码里的 `src/fuyu/sdk`。已经建好的插件，看它 `Cargo.toml` 里 `fuyu-plugin = { path = ".../plugin" }`，去掉末尾的 `/plugin` 就是。
 
@@ -18,17 +18,49 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 
 | 做什么 | 命令 |
 |---|---|
-| 新建插件 | `FUYU plugin new <文件夹> --sdk <sdk> [--author <名字>]` |
+| 新建插件 | `FUYU plugin new <文件夹> --sdk <sdk> [--author <名字>] [--template <模板>]` |
+| 只检查，不编译 | `FUYU plugin check <文件夹> [--json]` |
+| 查服务或接入点 | `FUYU plugin docs [名字]` |
 | 测试（在插件文件夹里） | `cargo test` |
 | 打包 | `FUYU plugin build <插件文件夹>` |
-| 盯着文件，改了就重编 | `FUYU plugin dev <插件文件夹>` |
+| 盯着文件，改了就重编 | `FUYU plugin dev <插件文件夹> [--app <主程序路径>]` |
 
-- 一定要带 `--sdk`。不带的话依赖写成 crates.io 上的版本号，拉不到。
+- 在浮屿工作区的 `plugins/` 下新建时，省略 `--sdk` 会用工作区依赖。其他地方建议带上它，省略会写成 crates.io 版本号。
 - 文件夹名就是插件名：小写字母开头，只含小写字母、数字、连字符。插件 id 是 `@<author>/<文件夹名>`，定了就别改。
 - `plugin build` 打印包在哪、`plugin.wasm` 多少字节。**以打印出来的路径为准**：默认是 `<构建目录>/fuyu/<名字>/`，构建目录不一定是插件里的 `target/`（`--target-dir`、环境变量 `CARGO_TARGET_DIR`、cargo 配置都能改它，`pnpm heavy` 这类包装会设）。`--out <目录>` 直接指定包放哪。
 - 命令要排队或改目录的环境（例如浮屿仓库自己要求 `pnpm heavy -- cargo …`），照那边的规矩包一层就行。
 
-在真的浮屿里看：用 `--out <某目录>/<名字>` 打包，再带环境变量 `FUYU_NEXT_PLUGINS=<某目录>` 启动从源码编的开发版（`src/fuyu/app`，只有调试版认这个变量），启动时会装上里面的每个包。
+### 选一个起点
+
+每个模板都带中英文案、图标和一个测试。省略 `--template` 还是原来的计数器。
+
+| 模板 | 可以照着改的地方 |
+|---|---|
+| `basic` | 按界面语言打招呼 |
+| `page` | 按按钮计数，重启后读回上次的数字 |
+| `settings` | 在设置里切换敬语，页面跟着变 |
+| `service` | 调用 `timer/v1` 读时区，用假定时器测试 |
+| `command` | 登记一条加一命令，执行时打开页面 |
+
+### 先检查，再打包
+
+`FUYU plugin check <文件夹>` 直接读文件，不调用 Cargo。它看清单、图标、两份文案、服务名和接入点。服务按清单的 `uses` 和 `provides` 查，不分析 Rust 代码。诊断给出文件、从 1 开始的行号和改法。缺文件或二进制文件用第 1 行。缺译文时指向另一份文案里已有的键。
+
+加 `--json` 后，标准输出只有一个对象。`errors` 和 `warnings` 都是数组，每项有 `file`、`line`、`message` 和 `fix`。`wasm_bytes` 是已有包的字节数，没量到是 `null`。有错误退出码为 1，只有提醒或全部通过为 0。
+
+源码目录下还没有包也能查。要量上一次的产物，用和 `build` 相同的 `--target-dir` 或者直接给 `--out <包目录>`。也能直接检查只有 `plugin.toml` 和产物的包目录，这时不查已编进程序的文案。检查不会判断包和源码是不是同一版。
+
+### 在终端查用法
+
+`FUYU plugin docs` 列出服务和接入点。试试 `FUYU plugin docs timer/v1`、`FUYU plugin docs commands`、`FUYU plugin docs island.page/v2`。带名字会显示签名、参数和例子。服务来自编 CLI 时的 `sdk/system` 和 `sdk/contracts`，接入点名来自 `sdk/api` 的 `Point::ALL`。列在契约里只说明 SDK 认识它，能不能用还要看主程序和提供服务的插件。
+
+### 边改边看
+
+先启动浮屿调试版，退出安全模式。用 `FUYU plugin dev <插件文件夹> --app <主程序路径>`，也可以把路径放进 `FUYU_APP`。Mac 可以给 `.app` 目录。没给路径时只编译打包。
+
+第一次先打包，之后盯着 `src/`、`Cargo.toml`、`build.rs`、`plugin.toml`、`text/`、`assets/` 和随包分发的说明文件。编译失败时看终端里的 Cargo 报错和源码位置。能认出插件时，调试版也会显示错误，上一份包仍可用。修好保存就重试。按 Ctrl+C 停止监听并清理临时错误文件，保留打好的包。
+
+也可以用 `--out <某目录>/<名字>` 打包，再带环境变量 `FUYU_NEXT_PLUGINS=<某目录>` 启动开发版。这里填绝对路径。
 
 ## 2. 文件夹里有什么
 
@@ -41,7 +73,7 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 | `tests/*.rs` | 用假主程序的测试 |
 | `README.md`、`CHANGELOG.md` | 会打进包里 |
 
-模板里的类型叫 `Counter`，可以改名（`lib.rs` 末尾和 `tests/` 里一起改）。`[lib]` 的 `crate-type = ["cdylib", "rlib"]` 不能删。
+默认模板里的类型叫 `Counter`，可以改名（`lib.rs` 末尾和 `tests/` 里一起改）。`[lib]` 的 `crate-type = ["cdylib", "rlib"]` 不能删。
 
 ## 3. 模型：状态 → 界面 → 动作
 
@@ -241,7 +273,7 @@ markdown(answer).writing(self.streaming).lines(8)
 
 - `code`：带复制按钮。超过 `.lines` 折起来，`0` 不折；默认长行折行，`.nowrap()` 改成横着滚。
 - `diff`：给前后全文主程序自己比；已经有现成的行就用 `diff_rows`，行号从 1 起。
-- `markdown`：还在往后写时开 `.writing(true)`，写了一半的记号也画得像样。链接只有 `http`、`https`、`mailto` 能点，点了主程序打开，插件不用管。不认 HTML。**里面的图片现在画不出来**，主程序也不会替你上网去取。
+- `markdown`：还在往后写时开 `.writing(true)`，写了一半的记号也画得像样。链接只有 `http`、`https`、`mailto` 能点，点了主程序打开，插件不用管。不认 HTML。需要插图时另放 `image` 节点。主程序不会替你上网取图。
 - 一棵树写成 JSON 最多 256 KB，长内容要自己截。
 
 ### 按钮
@@ -382,7 +414,6 @@ textarea("say", "回复").send(SendWhen::Enter).lines(1, 6).history().submit(Act
 - 又要实时的字又要回车提交（翻译框）：`.send(SendWhen::Every).enter_submits().on(…).submit(…)`。用默认的停手时机时，刚打完就回车只来 `submit`，字以它带来的为准，不会再补一次 `on`。
 - 收贴进来、拖进来的图片：`.pictures(还能收几张).on_pictures(Act::Kept)`。存成 blob 才交，`cx.value::<Vec<u64>>()` 是这次新存的编号，按贴的顺序；框里还没交的字先到。交了就归你，框里不留：自己画（`image("blob:7", …)`）、自己存（`blob/v1` 的 `save`，或当 `image/v1` 的 `Source::Blob`）、用完 `release`。只收真的 png、jpg、webp、gif、bmp，一张最多 25 MB，存不了的由主程序在框下说明。测试用 `fake.paste_pictures(&page, "note", &[7])`。
 - `.lines(最少, 最多)` 默认 2 到 8 行；`.history()`、`.autofocus()`、`.max_chars(…)`、`.disabled(…)`。
-- 现在还不能贴图片、拖图片进来。
 
 ### 表单
 
@@ -679,7 +710,7 @@ points = [
 ]
 ```
 
-现在主程序画得出来的是这四种（岛下浮条见下面单独一节）：
+先看四种常用接入点。悬停卡、岛下浮条、托盘卡和侧边翼见本节后面，插件窗口见第 6 节。
 
 | 接入点 | 怎么放 | 每个插件最多 |
 |---|---|---|
@@ -954,7 +985,7 @@ fs.edit(caller, Edit {
 
 ### 设置
 
-写在清单里，浮屿据此画设置页，插件只读：
+写在清单里，浮屿据此画设置页。插件读取用户的选择。迁移旧设置时，`legacy/v1` 的 `adopt_settings` 可以填入用户还没选过的值。
 
 ```toml
 settings = [
@@ -1131,9 +1162,13 @@ let notice = Notice {
 
 `cx.local_ms()` 用的是插件起来那一刻的时区，之后换时区、进出夏令时它**不跟着变**。要紧的话订阅 `clock`（`cx.watch(TimerV1::clock(), (), Act::Clock)`）：系统时间跳变或时区偏移变了会收到 `Now`，拿它的 `utc_offset_minutes` 自己算。只有手上有定时的插件收得到。
 
-## 9. 系统服务
+## 9. 系统服务和插件间调用
 
-用法都一样：
+系统服务和插件间调用共用一套写法。先用 `FUYU plugin docs` 找契约。清单的 `uses` 写调用的服务，`provides` 写自己提供的服务。两边都带版本号。比如要列命令，在 `uses` 加 `"commands/v1"`，依赖 `fuyu-contracts-plugins`，用 `fuyu_contracts_plugins::commands::CommandsV1`。第 6 节有调用说明。
+
+提供服务时实现契约里的 trait，在 `start` 里用 `cx.provide::<契约>(实现)` 登记。实现用 `Arc` 包起来。用 `cx.publish` 发信号。测试里用 `fake.serves()` 看插件登记了什么。
+
+系统服务这样用：
 
 1. 在 `[dependencies]` 加对应的包：`fuyu-system-<组> = { path = "<sdk>/system/<组>" }`。
 2. `let service = cx.service::<某某V1>();`
@@ -1162,6 +1197,10 @@ let notice = Notice {
 | 全局快捷键 | `input`（`hotkey`） | `HotkeyV1` | `FakeHotkey`：`held()`、`set_taken(键)` |
 
 类型都在 `fuyu_system_<组>::<模块>` 里，例如 `fuyu_system_integration::shell::{Open, ShellIntegrationV1}`。下面是每个方法收什么、给什么；`()` 是直接传 `()`。两个 `Open`（打开网址、打开数据库）和联网的 `Request`、定时的 `Notice` 带 `Default`，可以只填要的字段，其余 `..Default::default()`。
+
+### 通知和消息
+
+`fuyu-system-integration` 的 `notify/v1` 可以查看通知访问状态、列来源和订阅其他程序的通知。用 `FUYU plugin docs notify` 看参数。要把消息交给浮屿的消息插件，用 `messages/v1` 的 `post(Post)`。定时弹横幅见第 8 节。
 
 ### 打开网址和文件 `ShellIntegrationV1`
 
@@ -1555,7 +1594,9 @@ for locale in LOCALES {
 
 | 键 | 内容 |
 |---|---|
-| `id` | `@作者/名字`，必填 |
+| `id` | `@作者/名字`，必填。名字和包名一致 |
+| `runtime` | `"rust"` 表示 Rust 插件，`"node"` 表示 Node 插件。省略按 `"rust"` 处理 |
+| `uses`、`provides` | 调用和提供的服务，例如 `["timer/v1"]`。见第 9 节 |
 | `title`、`summary` | `{ zh, en }`，必填 |
 | `icon` | 图标文件，例如 `assets/icon.svg`，必填 |
 | `categories` | 至少一个，例如 `["tools"]` |
@@ -1568,15 +1609,17 @@ for locale in LOCALES {
 
 版本、许可、仓库地址取 `[package]` 的 `version`、`license`、`repository`。
 
-**拼错的键名不报错，直接被忽略。** 写了没效果时先对一遍键名。
+先跑一遍 `plugin check`。清单允许扩展字段，拼错的可选键有可能被当成扩展字段。写了没效果时再对一遍键名。
 
 包里只带 `plugin.wasm`、生成的 `plugin.toml`、`assets/` 整个文件夹、`README.md`、`CHANGELOG.md`、`LICENSE`。
 
 ## 14. 大小
 
-`plugin build` 打印的 `plugin.wasm` 字节数：超过 600 KB（614400）该想办法减，1 MB 是硬上限。命令行本身不拦，浮屿仓库的检查按这两个数拦。
+`plugin build` 会打印 `plugin.wasm` 的字节数。`plugin check` 量到超过 600 KB（614400 字节）时提醒，超过 1 MB（1048576 字节）时报错。仓库对未登记为大插件的包另有 600 KB 的硬限制。
 
-模板远在线下。变大多半是新加了依赖：正则、时间库、图片处理这类最占地方，能用系统服务或手写几行的就别引。
+包目录里的文件合计最多 100 MB，文件和子目录合计最多 5000 项。检查源码时只统计已有的 wasm、资源和随包说明文件。要核对整包，请直接检查打好的目录。
+
+包变大多半是新加了依赖：正则、时间库、图片处理这类最占地方，能用系统服务或手写几行的就别引。
 
 还有一处看不出来：`cx.service::<某某V1>()` 会把这个服务**全部方法**的收发代码编进插件，只调一个也一样。快到上限时，插件里用 `service!` 照原样声明一份只列自己用到方法的同名契约（服务名、方法名、参数和返回类型、`within` 都和原契约一致），调用处换成它，清单的 `uses` 和测试不用改；订阅信号仍用原契约。做法见 `plugins/agent-usage/src/services.rs`。短列表排序换 `fuyu_plugin::sort_few`，比标准库的排序小得多。
 
@@ -1625,16 +1668,11 @@ for locale in LOCALES {
 
 ## 16. 现在还没有的
 
-- 开发包还没发到 crates.io。
-- `plugin dev` 只重编并打出错误。它的 `--app <主程序>` 用来把新包交给正在跑的浮屿，主程序那头还没接。
-- 引导页、插件自己画的设置页等接入点：清单能写，主程序还不画。
-- 命令不能打开岛或某一页；没有命令列表。
-- 绑活数据（滑条的 `bind`、`Figure::Live`、`Amount::Live`、`Sound::Live`、`Playhead::Live`）。
-- 页上单独的日期输入框（表单的 `Date` 和月历可以用）；把输入框标红。
-- 图片不能直接填网址；Markdown 里的图片画不出来。
-- 插件自己开关弹层（例如按住空格时弹一个预览）；整个岛共用的提示条（页面没开时也能冒）。
-- 右键点一块（不是列表行）弹菜单。
-- 设置页上改密码；要让用户给令牌，在页上放表单的 `Secret` 行，拿到后自己存。
-- 插件改设置。
-- 通知、运行程序、选文件这些系统服务。
-- 插件之间互相调用的公开契约。
+- 这五个模板只生成 Rust 插件。这里没有 Node 插件的脚手架和打包流程。
+- 自绘设置页和引导页有接入点名称，没查到主程序把它们画出来的入口。普通设置用第 7 节的清单。
+- 渲染器认识滑条的 `bind` 和 `Figure::Live`、`Amount::Live`、`Sound::Live`、`Playhead::Live`。没查到插件把实时值送到这些通道的公开接口。
+- 单行输入框没有日期选择和手动标红。日期可以用表单的 `Date` 或月历。
+- 图片节点不能直接填网址。Markdown 也不会替插件下载网络图片。包里的图用第 4 节的 `image`。
+- 插件不能主动开关弹层。提示条跟着页面显示。没查到全岛共用的提示条，也没查到任意块的右键菜单。
+- 设置页不能改 `password`，可以在自己的页面用表单的 `Secret`。没查到插件任意改写用户设置的接口。
+- 没查到供插件随时弹出系统文件选择框或发送原生系统通知的服务。设置项可以用 `file`、`folder`。通知和消息见第 9 节。

@@ -1,0 +1,13 @@
+use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::{Plugin, Surface};
+use {{crate}}::Greeting;
+
+#[test]
+fn follows_the_setting_without_restarting() {
+    assert_texts(Greeting::TEXT);
+    let mut app = Fake::<Greeting>::new().manifest(include_str!("../Cargo.toml")).start();
+    let page = Surface::page("main");
+    assert_eq!(app.texts(&page), ["您好"]);
+    app.change_settings([("formal".to_owned(), false.into())].into());
+    assert_eq!(app.texts(&page), ["你好"]);
+}

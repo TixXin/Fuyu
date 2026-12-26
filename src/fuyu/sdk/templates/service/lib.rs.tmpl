@@ -1,0 +1,40 @@
+use fuyu_plugin::api::Caller;
+use fuyu_plugin::view::{metric, text};
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts};
+use fuyu_system_base::timer::{Now, TimerV1};
+use serde::{Deserialize, Serialize};
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct Clock {
+    #[serde(skip)]
+    offset: Option<i32>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Act {
+    Received(Result<Now, Failure>),
+}
+
+impl Plugin for Clock {
+    type Act = Act;
+
+    const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
+
+    fn start(&mut self, cx: &mut Cx<Act>) {
+        let timer = cx.service::<TimerV1>();
+        cx.run(async move { timer.now(Caller::default()).await }, Act::Received);
+    }
+
+    fn view(&self, _surface: &Surface, env: &Env) -> Node {
+        match self.offset {
+            Some(minutes) => metric(minutes).caption(env.t("page.offset")).into(),
+            None => text(env.t("page.unknown")).into(),
+        }
+    }
+
+    fn act(&mut self, Act::Received(reply): Act, _cx: &mut Cx<Act>) {
+        self.offset = reply.ok().map(|now| now.utc_offset_minutes);
+    }
+}
+
+fuyu_plugin::export!(Clock);
