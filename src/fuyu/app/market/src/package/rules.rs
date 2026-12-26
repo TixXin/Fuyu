@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use icu_normalizer::DecomposingNormalizerBorrowed;
+
 use super::Refused;
 
 const PROGRAMS: [&str; 32] = [
@@ -71,7 +73,9 @@ pub fn name(whole: &str) -> Result<(), Refused> {
 }
 
 fn folded(path: &str) -> String {
-    path.to_uppercase().to_lowercase()
+    let apart = DecomposingNormalizerBorrowed::new_nfd();
+    let one_case = apart.normalize(path).to_uppercase().to_lowercase();
+    apart.normalize(&one_case).into_owned()
 }
 
 #[derive(Default)]

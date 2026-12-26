@@ -276,6 +276,7 @@ dependencies = [
  "app-kernel",
  "app-system-base",
  "flate2",
+ "icu_normalizer",
  "jiff",
  "rusqlite",
  "serde",

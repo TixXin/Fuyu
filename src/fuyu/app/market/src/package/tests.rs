@@ -179,6 +179,9 @@ fn two_files_never_land_in_one_place() {
         ["X/one", "x/two"],
         ["É", "é"],
         ["ς.txt", "σ.txt"],
+        ["\u{e9}.svg", "e\u{301}.svg"],
+        ["\u{c9}/a", "e\u{301}/b"],
+        ["\u{ac00}.md", "\u{1100}\u{1161}.md"],
     ] {
         let found = refused(&names.map(|name| piece(name, b"x")));
         assert!(
@@ -289,6 +292,63 @@ fn a_package_that_lies_or_was_cut_is_refused() {
         .unwrap();
     changed[at] = b'C';
     assert!(matches!(open(&changed).1, Err(Refused::Damaged(_))));
+}
+
+fn with_sizes_after(content: &[u8], told: [u32; 3], marked: bool) -> Vec<u8> {
+    let made = zip(&[Piece { method: 0, flags: 1 << 11 | 1 << 3, ..piece("a", content) }]);
+    let table = made.windows(4).position(|part| part == b"PK\x01\x02").unwrap();
+    let mut all = made[..table].to_vec();
+    all[14..26].fill(0);
+    if marked {
+        all.extend(0x0807_4b50_u32.to_le_bytes());
+    }
+    all.extend(told.iter().flat_map(|number| number.to_le_bytes()));
+    let start = all.len() as u32;
+    all.extend(&made[table..]);
+    let at = all.len() - 6;
+    all[at..at + 4].copy_from_slice(&start.to_le_bytes());
+    all
+}
+
+#[test]
+fn both_places_that_describe_a_file_have_to_agree() {
+    let whole = zip(&[Piece { method: 0, ..piece("a", b"content") }]);
+    for at in 14..26 {
+        let mut changed = whole.clone();
+        changed[at] ^= 1;
+        assert!(matches!(open(&changed).1, Err(Refused::Damaged(_))), "byte {at}");
+    }
+    for flag in [1 << 3, 1 << 11] {
+        let mut changed = whole.clone();
+        let flags = (u16::from_le_bytes([changed[6], changed[7]]) ^ flag).to_le_bytes();
+        changed[6..8].copy_from_slice(&flags);
+        assert!(matches!(open(&changed).1, Err(Refused::Damaged(_))), "flag {flag}");
+    }
+    let mut crc = Crc::new();
+    crc.update(b"content");
+    for marked in [true, false] {
+        let truth = [crc.sum(), 7, 7];
+        assert_eq!(open(&with_sizes_after(b"content", truth, marked)).1, Ok(()));
+        for wrong in 0..3 {
+            let mut told = truth;
+            told[wrong] ^= 1;
+            let changed = with_sizes_after(b"content", told, marked);
+            assert!(matches!(open(&changed).1, Err(Refused::Damaged(_))), "number {wrong}");
+        }
+    }
+}
+
+#[test]
+fn nothing_hides_between_the_files() {
+    let hidden = zip(&[piece("hidden", b"x")]);
+    let hidden = &hidden[..hidden.windows(4).position(|part| part == b"PK\x01\x02").unwrap()];
+    let whole = zip(&[piece("a", b"x")]);
+    let table = whole.windows(4).position(|part| part == b"PK\x01\x02").unwrap();
+    let mut stuffed = [&whole[..table], hidden, &whole[table..]].concat();
+    let at = stuffed.len() - 6;
+    let start = (table + hidden.len()) as u32;
+    stuffed[at..at + 4].copy_from_slice(&start.to_le_bytes());
+    assert_eq!(open(&stuffed).1, Err(Refused::Damaged("some of it belongs to no file")));
 }
 
 #[test]

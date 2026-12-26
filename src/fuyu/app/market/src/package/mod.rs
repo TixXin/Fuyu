@@ -67,6 +67,7 @@ fn look_over(folder: &Path) -> Result<(), Refused> {
         name,
         why: "it is a link or a special file",
     };
+    let mut taken = rules::Taken::default();
     let (mut files, mut size) = (0, 0);
     let mut left = vec![(folder.to_owned(), String::new())];
     while let Some((place, inside)) = left.pop() {
@@ -84,12 +85,15 @@ fn look_over(folder: &Path) -> Result<(), Refused> {
             }
             let about = fs::symlink_metadata(entry.path())?;
             if about.is_dir() {
-                left.push((entry.path(), name + "/"));
+                let name = name + "/";
+                taken.add(&name)?;
+                left.push((entry.path(), name));
                 continue;
             }
             if !about.is_file() {
                 return Err(special(name));
             }
+            taken.add(&name)?;
             size += about.len();
             if size > WHOLE_LIMIT {
                 return Err(Refused::TooLarge("everything in it together"));

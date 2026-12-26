@@ -8,10 +8,12 @@ const LOCAL: u32 = 0x0403_4b50;
 const CENTRAL: u32 = 0x0201_4b50;
 const END: u32 = 0x0605_4b50;
 const END_64: u32 = 0x0706_4b50;
+const AFTER: u32 = 0x0807_4b50;
 const END_SIZE: usize = 22;
 const COMMENT_MOST: usize = 0xffff;
 const LOCKED: u16 = 1 | 1 << 6 | 1 << 13;
 const UTF8: u16 = 1 << 11;
+const SIZES_AFTER: u16 = 1 << 3;
 const UNIX: u8 = 3;
 
 pub struct Entry {
@@ -21,6 +23,7 @@ pub struct Entry {
     method: u16,
     crc: u32,
     data: std::ops::Range<usize>,
+    whole: std::ops::Range<usize>,
 }
 
 pub struct Archive<'a> {
@@ -108,14 +111,20 @@ impl<'a> Archive<'a> {
                 "its table of contents is longer than it says",
             ));
         }
-        let mut places: Vec<_> = entries
-            .iter()
-            .map(|entry| entry.data.clone())
-            .filter(|data| !data.is_empty())
-            .collect();
-        places.sort_by_key(|data| data.start);
-        if places.windows(2).any(|pair| pair[0].end > pair[1].start) {
-            return Err(Refused::Damaged("two files share the same bytes"));
+        let mut places: Vec<_> = entries.iter().map(|entry| entry.whole.clone()).collect();
+        places.sort_by_key(|place| place.start);
+        let mut reached = 0;
+        for place in places {
+            if place.start < reached {
+                return Err(Refused::Damaged("two files share the same bytes"));
+            }
+            if place.start > reached {
+                return Err(Refused::Damaged("some of it belongs to no file"));
+            }
+            reached = place.end;
+        }
+        if reached != start {
+            return Err(Refused::Damaged("some of it belongs to no file"));
         }
         Ok(Self { bytes, entries })
     }
@@ -192,6 +201,7 @@ fn entry(table: &mut Reader, bytes: &[u8], contents_end: usize) -> Result<Entry,
         return Err(Refused::Damaged("a file has two different sizes"));
     }
 
+    let truth = [crc, packed, size];
     let mut local = Reader {
         bytes: &bytes[..contents_end],
         at: offset as usize,
@@ -201,11 +211,13 @@ fn entry(table: &mut Reader, bytes: &[u8], contents_end: usize) -> Result<Entry,
     }
     local.take(2)?;
     let (local_flags, local_method) = (local.u16()?, local.u16()?);
-    local.take(16)?;
+    local.take(4)?;
+    let told = [local.u32()?, local.u32()?, local.u32()?];
     let (local_name, local_extra) = (local.u16()?, local.u16()?);
     let same = local.take(local_name.into())? == raw
         && local_method == method
-        && local_flags & LOCKED == 0;
+        && (local_flags ^ flags) & (LOCKED | UTF8 | SIZES_AFTER) == 0
+        && (told == truth || flags & SIZES_AFTER != 0 && told == [0; 3]);
     if !same {
         return Err(Refused::Damaged(
             "a file is described in two different ways",
@@ -214,12 +226,23 @@ fn entry(table: &mut Reader, bytes: &[u8], contents_end: usize) -> Result<Entry,
     local.take(local_extra.into())?;
     let start = local.at;
     local.take(packed as usize)?;
+    let end = local.at;
+    if flags & SIZES_AFTER != 0 {
+        let first = local.u32()?;
+        let crc = if first == AFTER { local.u32()? } else { first };
+        if [crc, local.u32()?, local.u32()?] != truth {
+            return Err(Refused::Damaged(
+                "a file is described in two different ways",
+            ));
+        }
+    }
     Ok(Entry {
         name,
         size,
         folder,
         method,
         crc,
-        data: start..start + packed as usize,
+        data: start..end,
+        whole: offset as usize..local.at,
     })
 }
