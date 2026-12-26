@@ -189,6 +189,19 @@ pub struct Target {
 }
 
 impl Target {
+    pub fn program(&self) -> &str {
+        &self.program
+    }
+
+    pub fn id(&self) -> &str {
+        &self.pane.pane
+    }
+
+    pub fn args<'a>(&'a self, args: &[&'a str]) -> Vec<&'a str> {
+        let socket = self.socket.as_deref().map(|socket| ["-S", socket]);
+        socket.into_iter().flatten().chain(args.iter().copied()).collect()
+    }
+
     pub async fn select(&self, process: &dyn Process) -> bool {
         let args = ["select-window", "-t", &self.pane.window, ";", "select-pane", "-t", &self.pane.pane];
         matches!(run(process, &self.program, self.socket.as_deref(), &args).await, Ok(Some(_)))
@@ -313,6 +326,18 @@ impl Search<'_> {
             }
         }
         terminals
+    }
+}
+
+pub async fn pane(process: &dyn Process, windows: &dyn Windows, chain: &Chain) -> Option<Target> {
+    if !may_be_in_tmux(chain) {
+        return None;
+    }
+    let recent = Recent::default();
+    let mut search = Search { process, windows, recent: &recent, now: || 0, jumping: true, open: None };
+    match search.place(chain).await {
+        Place::Inside(target, _) => target,
+        Place::Unknown | Place::Apart(_) => None,
     }
 }
 

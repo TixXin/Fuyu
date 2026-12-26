@@ -8,6 +8,7 @@ pub mod panes;
 pub mod serve;
 pub mod tabs;
 pub mod tmux;
+mod typing;
 pub mod workspace;
 
 use std::sync::Arc;
@@ -19,6 +20,7 @@ use fuyu_system_data::fs::FsV1;
 use fuyu_system_desktop::windows::WindowsV1;
 use fuyu_system_integration::shell::ShellIntegrationV1;
 use fuyu_system_machine::process::ProcessV1;
+use fuyu_system_net::net::NetV1;
 use serde::{Deserialize, Serialize};
 
 use crate::missing::ReachV1;
@@ -46,6 +48,7 @@ impl Plugin for Jumps {
             process: cx.service::<ProcessV1>(),
             fs: cx.service::<FsV1>(),
             shell: cx.service::<ShellIntegrationV1>(),
+            net: cx.service::<NetV1>(),
             reach: cx.service::<ReachV1>(),
             system: cx.system().to_string(),
             recent: Recent::default(),

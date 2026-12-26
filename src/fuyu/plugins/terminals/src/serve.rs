@@ -1,13 +1,14 @@
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use fuyu_contracts_agents::jump::{Goto, Host, Landed, Reach as Depth, Sessions, Terminals, Why};
+use fuyu_contracts_agents::jump::{Goto, Host, Landed, Line, Reach as Depth, Sessions, Terminals, Why, Wire, Words};
 use fuyu_plugin::Failure;
 use fuyu_plugin::api::{BoxFuture, Caller};
 use fuyu_system_data::fs::Fs;
 use fuyu_system_desktop::windows::{Focus, Windows};
 use fuyu_system_integration::shell::{Open, ShellIntegration};
 use fuyu_system_machine::process::Process;
+use fuyu_system_net::net::Net;
 
 use crate::host::{self, Chain, WORKBUDDY};
 use crate::matching::{
@@ -28,6 +29,7 @@ pub struct Jumper {
     pub process: Arc<dyn Process>,
     pub fs: Arc<dyn Fs>,
     pub shell: Arc<dyn ShellIntegration>,
+    pub net: Arc<dyn Net>,
     pub reach: Arc<dyn Reach>,
     pub system: String,
     pub recent: Recent,
@@ -355,5 +357,17 @@ impl Terminals for Jumper {
 
     fn in_front(&self, _caller: Caller, request: Sessions) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
         Box::pin(async move { Ok(Jumper::in_front(self, request.sessions).await) })
+    }
+
+    fn line(&self, _caller: Caller, request: Goto) -> BoxFuture<'_, Result<Line, Failure>> {
+        Box::pin(async move { Ok(self.way_in(&request).await) })
+    }
+
+    fn type_words(&self, _caller: Caller, request: Words) -> BoxFuture<'_, Result<Option<Wire>, Failure>> {
+        Box::pin(async move { Ok(self.say(request).await) })
+    }
+
+    fn escape(&self, _caller: Caller, request: Goto) -> BoxFuture<'_, Result<Option<Wire>, Failure>> {
+        Box::pin(async move { Ok(self.stop(&request).await) })
     }
 }

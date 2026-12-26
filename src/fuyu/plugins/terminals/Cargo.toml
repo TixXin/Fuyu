@@ -20,6 +20,7 @@ fuyu-system-data.workspace = true
 fuyu-system-desktop.workspace = true
 fuyu-system-integration.workspace = true
 fuyu-system-machine.workspace = true
+fuyu-system-net.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
@@ -31,4 +32,4 @@ icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["terminal", "editor", "jump", "focus", "终端", "编辑器", "跳转"]
 provides = ["terminals/v1"]
-uses = ["windows/v1", "process/v1", "fs/v1", "shell-integration/v1"]
+uses = ["windows/v1", "process/v1", "fs/v1", "shell-integration/v1", "net/v1"]

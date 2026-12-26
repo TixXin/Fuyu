@@ -14,6 +14,7 @@ use fuyu_system_desktop::apps::App;
 use fuyu_system_desktop::windows::{Bounds, Focus, Window, Windows};
 use fuyu_system_integration::shell::{HideOsd, Open, Reveal, ShellIntegration};
 use fuyu_system_machine::process::{Entry, Info, Named, Output, Pid, Process, Run, Which};
+use fuyu_system_net::net::FakeNet;
 use terminals::missing::{ConsoleTab, Element, Pids, Press, Reach, Wake, Within};
 use terminals::serve::Jumper;
 use terminals::tmux::Recent;
@@ -242,6 +243,7 @@ pub struct World {
     pub machine: Arc<Machine>,
     pub hands: Arc<Hands>,
     pub fs: Arc<FakeFs>,
+    pub net: Arc<FakeNet>,
     pub journal: Journal,
     pub jumper: Jumper,
 }
@@ -256,7 +258,9 @@ impl World {
         *lock(&hands.desk) = Some(desk.clone());
         let fs = Arc::new(FakeFs::default());
         fs.set_known(KnownDirs { home: Some("C:\\home".to_owned()), ..KnownDirs::default() });
+        let net = Arc::new(FakeNet::default());
         let jumper = Jumper {
+            net: net.clone(),
             windows: desk.clone(),
             process: machine.clone(),
             fs: fs.clone(),
@@ -265,7 +269,7 @@ impl World {
             system: system.to_string(),
             recent: Recent::default(),
         };
-        Self { desk, machine, hands, fs, journal, jumper }
+        Self { desk, machine, hands, fs, net, journal, jumper }
     }
 
     pub fn windows() -> Self {
