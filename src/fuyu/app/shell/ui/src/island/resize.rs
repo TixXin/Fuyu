@@ -1,9 +1,15 @@
-use app_kit::{Radius, Size, Theme, button::Button, unit};
+use app_kit::{DragOut, Radius, Size, Theme, button::Button, unit};
 use app_shell_core::{
     bar::room::WidthMode,
     open::session::OpenedBy,
     pages::size::{MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, PanelSize},
-    place::{DRAG_HOLD, Edge, resize::{Handle, Limits, Pointer, Pull, bar_zone, height_detents, panel_presets, panel_zone, snap, snap_preset, width_detents}},
+    place::{
+        DRAG_HOLD,
+        resize::{
+            Grips, Handle, Limits, Pointer, Pull, height_detents, panel_presets, snap, snap_preset,
+            width_detents,
+        },
+    },
     settings::{BAR_FIXED_RANGE, BarResize, MIN_PANEL_HEIGHT},
 };
 use app_shell_native::Outline;
@@ -25,7 +31,7 @@ pub(super) struct Resize {
 
 struct Drag {
     pull: Pull,
-    bar: bool,
+    grips: Grips,
     start: PanelSize,
     key: String,
     after: f64,
@@ -90,29 +96,60 @@ impl Island {
         }
     }
 
-    fn bar_handles(&self, alt: bool) -> bool {
-        self.face == Face::Bar && self.put.stage().side().is_none() && self.lines.notch().is_none()
-            && match self.settings.bar_resize {
-                BarResize::Off => false,
-                BarResize::Alt => alt,
-                BarResize::Hover | BarResize::Hold => true,
-            }
+    fn grips_blocked(&self) -> bool {
+        self.resize.menu
+            || self.put.is_dragging()
+            || self.popups.is_open()
+            || self.shown.asking.is_some()
+            || self.files.is_over()
+            || self.files.stands_aside()
+            || self.away.carrying
+    }
+
+    fn resize_grips(&self, alt: bool) -> Option<Grips> {
+        if self.grips_blocked() {
+            return None;
+        }
+        if let Some(drag) = &self.resize.pull {
+            return Some(drag.grips);
+        }
+        let stage = self.put.stage();
+        if self.face == Face::Panel && self.is_open() {
+            return Some(Grips::Panel {
+                flipped: stage.is_anchored_below(),
+                wall: stage.side(),
+            });
+        }
+        if self.face != Face::Bar || self.is_open()
+            || stage.side().is_some() || self.lines.notch().is_some()
+        {
+            return None;
+        }
+        let enabled = match self.settings.bar_resize {
+            BarResize::Off => false,
+            BarResize::Alt => alt,
+            BarResize::Hover | BarResize::Hold => true,
+        };
+        enabled.then_some(Grips::Bar)
     }
 
     pub(super) fn over_bar_grip(&self) -> bool {
-        if !self.bar_handles(self.resize.alt) {
+        if self.resize_grips(self.resize.alt) != Some(Grips::Bar) {
             return false;
         }
         let (Some(shape), Some((x, y))) = (self.drawn, self.spot) else { return false };
         let point = (x - f64::from(shape.left), y - f64::from(shape.top));
         let size = (f64::from(shape.width), f64::from(shape.height));
-        bar_zone(point, size).edge.is_some()
+        Grips::Bar.hit(point, size).is_some()
     }
 
     pub(super) fn size_press(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.resize.released = false;
-        if self.popups.is_open() || self.put.is_dragging() || self.resize.menu {
+        if self.grips_blocked() || cx.has_active_drag() || DragOut::is_on(cx) {
             return false;
+        }
+        if self.resizing() {
+            return true;
         }
         let Some(shape) = self.drawn else { return false };
         let x = f32::from(event.position.x) - shape.left;
@@ -132,33 +169,18 @@ impl Island {
         if event.button != MouseButton::Left {
             return false;
         }
-        let flipped = self.put.stage().is_anchored_below();
         let point = (f64::from(x), f64::from(y));
         let size = (f64::from(shape.width), f64::from(shape.height));
-        let handle = if self.bar_handles(event.modifiers.alt || self.resize.alt) {
-            bar_zone(point, size).edge
-        } else if self.is_open() && self.face == Face::Panel {
-            let zone = panel_zone(point, size, flipped);
-            let free = if flipped { shape.height - y } else { y };
-            match self.put.stage().side() {
-                Some(Edge::Left) if x < 10.0 => None,
-                Some(Edge::Right) if shape.width - x < 10.0 => None,
-                _ if free < 22.0 && x < 26.0 => Some(Handle::LeftCorner),
-                _ if free < 22.0 && shape.width - x < 26.0 => Some(Handle::RightCorner),
-                _ if free < 10.0 => Some(Handle::Free),
-                _ => zone.edge,
-            }
-        } else {
-            None
-        };
-        let (Some(handle), Some(from)) = (handle, self.put.cursor()) else { return false };
+        let Some(grips) = self.resize_grips(event.modifiers.alt || self.resize.alt) else { return false };
+        let Some(handle) = grips.hit(point, size) else { return false };
+        let Some(from) = self.put.cursor() else { return false };
         let scale = if bar { self.settings.collapsed_scale } else { self.settings.expanded_scale };
         let from = (f64::from(from.x), f64::from(from.y));
-        let pull = Pull { handle, flipped, per_unit: self.put.scale() * scale, from };
+        let pull = Pull { handle, flipped: grips.flipped(), per_unit: self.put.scale() * scale, from };
         let start = PanelSize { width: size.0 / scale, height: size.1 / scale };
         let hold = bar && self.settings.bar_resize == BarResize::Hold;
         let after = now(cx) + if hold { DRAG_HOLD.as_secs_f64() * 1000.0 } else { 0.0 };
-        self.resize.pull = Some(Drag { pull, bar, start, key: self.size_key(), after, change: None });
+        self.resize.pull = Some(Drag { pull, grips, start, key: self.size_key(), after, change: None });
         self.session.stand_down();
         self.forget_click();
         self.close_peek(true);
@@ -172,16 +194,17 @@ impl Island {
             return self.end_resize(cx);
         }
         let Some(drag) = &self.resize.pull else { return false };
+        if self.grips_blocked() || cx.has_active_drag() || DragOut::is_on(cx) {
+            return false;
+        }
         let Some(at) = self.put.cursor().filter(|_| now(cx) >= drag.after) else { return true };
-        let (mut dx, dy) = drag.pull.grown((f64::from(at.x), f64::from(at.y)));
+        let wall = matches!(drag.grips, Grips::Panel { wall: Some(_), .. });
+        let (dx, dy) = drag.pull.grown_from((f64::from(at.x), f64::from(at.y)), wall);
         if dx == 0.0 && dy == 0.0 && drag.change.is_none() {
             return true;
         }
-        if self.put.stage().side().is_some() {
-            dx /= 2.0;
-        }
         let start = drag.start;
-        let change = if drag.bar {
+        let change = if drag.grips == Grips::Bar {
             let work = self.put.stage().work_room.map_or(self.room.width, |area| area.0);
             let (least, most) = BAR_FIXED_RANGE;
             let cap = ((work - 56.0) / self.settings.collapsed_scale).floor().clamp(least, most);
@@ -204,6 +227,9 @@ impl Island {
                     height: if dy == 0.0 { height } else { snap(height, &height_detents(usual.height, h)).0 },
                 }
             };
+            if drag.change.is_none() && size.width == start.width.round() && size.height == start.height.round() {
+                return true;
+            }
             self.sized(&key, size)
         };
         if let Some(drag) = self.resize.pull.as_mut() {
@@ -227,39 +253,25 @@ impl Island {
     }
 
     pub(super) fn grips(&self, theme: &Theme, shape: Outline) -> Vec<Div> {
-        let panel = self.face == Face::Panel && self.is_open();
         let alt = self.resize.alt || self.resizing();
-        if !panel && !self.bar_handles(alt) {
+        let Some(grips) = self.resize_grips(alt) else {
             return Vec::new();
-        }
-        let flipped = self.put.stage().is_anchored_below();
-        let at = |handle| div().absolute().cursor(cursor(handle, flipped)).block_mouse_except_scroll();
-        let edge = |made: Div| if flipped { made.top_0() } else { made.bottom_0() };
-        let mut grips = Vec::new();
-        for (left, handle) in [(true, Handle::Left), (false, Handle::Right)] {
-            if self.put.stage().side() == Some(if left { Edge::Left } else { Edge::Right }) {
-                continue;
-            }
-            let side = |made: Div| if left { made.left_0() } else { made.right_0() };
-            let mut grip = side(at(handle)).w(px(10.0)).top_0().h_full();
-            if !panel && alt {
-                grip = grip.flex().items_center().justify_center().child(
-                    div().w(px(2.0)).h(px(14.0)).rounded_full().bg(theme.colors.dim)
-                );
-            }
-            grips.push(grip);
-            if panel {
-                let corner = if left { Handle::LeftCorner } else { Handle::RightCorner };
-                grips.push(edge(side(at(corner))).w(px(26.0)).h(px(22.0)));
-            }
-        }
-        if panel {
-            grips.push(edge(at(Handle::Free)).left(px(26.0)).right(px(26.0)).h(px(10.0)).flex()
-                .items_center().justify_center().child(
-                    div().w(px(shape.width.min(48.0))).h(px(3.0)).rounded_full().bg(theme.colors.edge)
-                ));
-        }
-        grips
+        };
+        let size = (f64::from(shape.width), f64::from(shape.height));
+        grips.regions(size).map(|(handle, area)| {
+            let grip = div().absolute()
+                .left(px(area.left as f32)).top(px(area.top as f32))
+                .w(px(area.width as f32)).h(px(area.height as f32))
+                .cursor(cursor(handle, grips.flipped()));
+            let mark = if handle == Handle::Free {
+                div().w(px(shape.width.min(48.0))).h(px(3.0)).rounded_full().bg(theme.colors.edge)
+            } else if grips == Grips::Bar && alt {
+                div().w(px(2.0)).h(px(14.0)).rounded_full().bg(theme.colors.dim)
+            } else {
+                return grip;
+            };
+            grip.flex().items_center().justify_center().child(mark)
+        }).collect()
     }
 
     pub(super) fn size_menu(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {

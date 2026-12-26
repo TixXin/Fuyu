@@ -1,3 +1,4 @@
+use super::{Area, Edge};
 use crate::number::round_half_up;
 
 pub const FREE_SNAP: f64 = 10.0;
@@ -5,7 +6,8 @@ pub const PRESET_SNAP: f64 = 28.0;
 const MIN_GAP: f64 = 40.0;
 const EDGE: f64 = 10.0;
 const OUTSIDE: f64 = 4.0;
-const CORNER_GAP: f64 = 26.0;
+const CORNER_WIDTH: f64 = 26.0;
+const CORNER_HEIGHT: f64 = 22.0;
 const GRAB_ZONE: f64 = 40.0;
 const GRAB_GAP: f64 = 56.0;
 const KNOB_ZONE: f64 = 70.0;
@@ -171,6 +173,57 @@ impl Handle {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Grips {
+    Bar,
+    Panel { flipped: bool, wall: Option<Edge> },
+}
+
+impl Grips {
+    pub fn flipped(self) -> bool {
+        matches!(self, Self::Panel { flipped: true, .. })
+    }
+
+    fn free_top(self, height: f64, depth: f64) -> f64 {
+        if self.flipped() { 0.0 } else { height - depth }
+    }
+
+    pub fn regions(self, (width, height): (f64, f64)) -> impl Iterator<Item = (Handle, Area)> {
+        let (wall, corner) = match self {
+            Self::Bar => (None, 0.0),
+            Self::Panel { wall, .. } => (wall, CORNER_HEIGHT.min(height)),
+        };
+        let left = wall != Some(Edge::Left);
+        let right = wall != Some(Edge::Right);
+        let inset = CORNER_WIDTH.min(width / 2.0);
+        let strip = EDGE.min(inset);
+        let depth = EDGE.min(height);
+        let side_top = if self.flipped() { corner } else { 0.0 };
+        let side = |x| Area::new(x, side_top, strip, height - corner);
+        let knob = |x| Area::new(x, self.free_top(height, corner), inset, corner);
+        let free = Area::new(inset, self.free_top(height, depth), width - 2.0 * inset, depth);
+        [
+            (left, Handle::Left, side(0.0)),
+            (right, Handle::Right, side(width - strip)),
+            (left, Handle::LeftCorner, knob(0.0)),
+            (right, Handle::RightCorner, knob(width - inset)),
+            (self != Self::Bar, Handle::Free, free),
+        ]
+        .into_iter()
+        .filter_map(|(enabled, handle, area)| {
+            (enabled && area.width > 0.0 && area.height > 0.0).then_some((handle, area))
+        })
+    }
+
+    pub fn hit(self, (x, y): (f64, f64), size: (f64, f64)) -> Option<Handle> {
+        self.regions(size).find_map(|(handle, area)| {
+            let inside = (area.left..area.right()).contains(&x)
+                && (area.top..area.bottom()).contains(&y);
+            inside.then_some(handle)
+        })
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Zone {
     pub near: Vec<Handle>,
@@ -193,11 +246,7 @@ pub fn bar_zone(at: (f64, f64), size: (f64, f64)) -> Zone {
         return Zone::default();
     }
     let (left, right) = (at.0, size.0 - at.0);
-    let edge = if left < EDGE {
-        Some(Handle::Left)
-    } else {
-        (right < EDGE).then_some(Handle::Right)
-    };
+    let edge = Grips::Bar.hit(at, size);
     let near = picked([
         (left < CAP_ZONE, Handle::Left),
         (right < CAP_ZONE, Handle::Right),
@@ -210,7 +259,8 @@ pub fn panel_zone(at: (f64, f64), size: (f64, f64), flipped: bool) -> Zone {
         return Zone::default();
     }
     let (left, right) = (at.0, size.0 - at.0);
-    let free = if flipped { at.1 } else { size.1 - at.1 };
+    let grips = Grips::Panel { flipped, wall: None };
+    let free = (at.1 - grips.free_top(size.1, 0.0)).abs();
     let off_middle = (at.0 - size.0 / 2.0).abs();
     let near = picked([
         (
@@ -220,15 +270,11 @@ pub fn panel_zone(at: (f64, f64), size: (f64, f64), flipped: bool) -> Zone {
         (free < KNOB_ZONE && left < KNOB_ZONE, Handle::LeftCorner),
         (free < KNOB_ZONE && right < KNOB_ZONE, Handle::RightCorner),
     ]);
-    let edge = if free > CORNER_GAP && left < EDGE {
-        Some(Handle::Left)
-    } else if free > CORNER_GAP && right < EDGE {
-        Some(Handle::Right)
-    } else {
-        let on_edge =
-            free < EDGE && left > CORNER_GAP && right > CORNER_GAP && off_middle > GRAB_GAP;
-        on_edge.then_some(Handle::Free)
-    };
+    let edge = grips.hit(at, size).filter(|handle| match handle {
+        Handle::Left | Handle::Right => true,
+        Handle::Free => off_middle > GRAB_GAP,
+        _ => false,
+    });
     Zone { near, edge }
 }
 
@@ -242,6 +288,10 @@ pub struct Pull {
 
 impl Pull {
     pub fn grown(self, at: (f64, f64)) -> (f64, f64) {
+        self.grown_from(at, false)
+    }
+
+    pub fn grown_from(self, at: (f64, f64), against_wall: bool) -> (f64, f64) {
         let side = match self.handle {
             Handle::Left | Handle::LeftCorner => -1.0,
             Handle::Right | Handle::RightCorner => 1.0,
@@ -256,7 +306,8 @@ impl Pull {
             self.handle,
             Handle::Free | Handle::LeftCorner | Handle::RightCorner
         );
-        let width = side * 2.0 * (at.0 - self.from.0) / self.per_unit;
+        let sides = if against_wall { 1.0 } else { 2.0 };
+        let width = side * sides * (at.0 - self.from.0) / self.per_unit;
         let height = if taller { down / self.per_unit } else { 0.0 };
         (round_half_up(width), round_half_up(height))
     }

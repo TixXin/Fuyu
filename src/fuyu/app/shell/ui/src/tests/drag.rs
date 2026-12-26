@@ -616,6 +616,84 @@ fn resizing_a_page_changes_only_its_size_and_releasing_keeps_it_open(cx: &mut Te
 }
 
 #[gpui::test]
+fn only_the_drawn_middle_grip_resizes_and_it_saves_once_on_release(cx: &mut TestAppContext) {
+    use app_shell_core::pages::size::PanelSize;
+
+    let bottom = Position { edge: Some(Edge::Bottom), ..Position::at(550, 580) };
+    for (position, expanded_scale, start, content, step) in [
+        (None, 1.0, 315, 5, 40_i32),
+        (Some(bottom), 1.0, 725, 1035, -40),
+        (None, 0.75, 235, 270, 30),
+    ] {
+        let settings = IslandSettings { collapsed_scale: 1.25, expanded_scale, ..IslandSettings::default() };
+        let mut desktop = desktop_with(cx, settings, position);
+        desktop.unfold();
+        let before = desktop.shown();
+        desktop.down((960, start));
+        desktop.up();
+        desktop.down((960, start));
+        desktop.carry((960, start + step.signum()));
+        desktop.up();
+        assert!(desktop.bench.host.sizes.borrow().is_empty());
+
+        desktop.down((960, start));
+        desktop.carry((960, start + step));
+        let halfway = desktop.shown();
+        assert_eq!(halfway.3 - halfway.1, 360.0 * expanded_scale);
+        desktop.carry((960, start + 2 * step));
+        assert!(desktop.bench.host.sizes.borrow().is_empty());
+        desktop.up();
+        let after = desktop.shown();
+        if step > 0 {
+            assert_eq!((halfway.1, after.1), (before.1, before.1));
+        } else {
+            assert_eq!((halfway.3, after.3), (before.3, before.3));
+        }
+        assert_eq!(desktop.bench.face(), Face::Panel);
+        assert_eq!(desktop.bench.host.sizes.take(), [crate::SizeChange::Page(
+            "a".into(), PanelSize { width: 800.0, height: 400.0 }
+        )]);
+        desktop.down((960, content));
+        assert!(!desktop.bench.ask(|island, _, _| island.resizing()));
+        desktop.carry((960, content + step));
+        desktop.up();
+        assert!(desktop.bench.host.sizes.borrow().is_empty());
+    }
+}
+
+#[gpui::test]
+fn the_wall_corner_leaves_the_page_alone_and_the_outer_corner_grows_away_from_it(
+    cx: &mut TestAppContext,
+) {
+    let mut desktop = desktop_with(cx, IslandSettings::default(), Some(Position {
+        edge: Some(Edge::Left),
+        along: Some(0.5),
+        ..Position::at(0, 500)
+    }));
+    desktop.unfold();
+    let before = desktop.shown();
+    let x = before.2 as i32 - 18;
+    let y = before.3 as i32 - 14;
+    desktop.down((x, y));
+    desktop.carry((x + 80, y + 80));
+    desktop.up();
+    let after = desktop.shown();
+    assert_eq!(after.0, before.0);
+    assert_eq!(after.2 - before.2, 80.0);
+    assert_eq!(before.1 + before.3, after.1 + after.3);
+    assert_eq!(after.3 - after.1, 400.0);
+    assert_eq!(desktop.bench.host.sizes.take().len(), 1);
+    let x = after.0 as i32 + 18;
+    for y in [after.3 as i32 - 14, after.1 as i32 + 14] {
+        desktop.down((x, y));
+        assert!(!desktop.bench.ask(|island, _, _| island.resizing()));
+        desktop.carry((x + 40, y + 40));
+        desktop.up();
+    }
+    assert!(desktop.bench.host.sizes.borrow().is_empty());
+}
+
+#[gpui::test]
 fn simulated_camera_tucks_to_six_and_a_pill_has_a_gap(cx: &mut TestAppContext) {
     use app_shell_core::settings::IslandForm;
     let mut desktop = desktop(cx);
