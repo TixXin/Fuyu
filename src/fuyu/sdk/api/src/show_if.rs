@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use crate::Setting;
+use crate::{Setting, SettingKind};
 
 const SHOW_IF: &str = "show_if";
 
@@ -48,14 +48,42 @@ fn same(one: &Value, other: &Value) -> bool {
     one == other || one.as_f64().zip(other.as_f64()).is_some_and(|(one, other)| one == other)
 }
 
+pub(crate) fn all(written: Option<&Value>) -> Result<Vec<ShowIf>, String> {
+    match written {
+        None => Ok(Vec::new()),
+        Some(Value::Array(all)) => all.iter().map(ShowIf::read).collect(),
+        Some(one) => ShowIf::read(one).map(|one| vec![one]),
+    }
+}
+
 impl Setting {
-    /// 这一项的 `show_if`，几个条件要同时成立。没写是空的；读不懂是 `Err`，里面是英文的原因。
+    /// 同组条件全部成立才显示。
     pub fn show_if(&self) -> Result<Vec<ShowIf>, String> {
-        match self.extra.get(SHOW_IF) {
-            None => Ok(Vec::new()),
-            Some(Value::Array(all)) => all.iter().map(ShowIf::read).collect(),
-            Some(one) => ShowIf::read(one).map(|one| vec![one]),
-        }
+        all(self.extra.get(SHOW_IF))
+    }
+
+    /// 任一组成立即可，组内条件仍要全部成立。
+    pub fn show_any(&self) -> Result<Vec<Vec<ShowIf>>, String> {
+        let Some(written) = self.extra.get("show_any") else { return Ok(Vec::new()) };
+        let groups = written.as_array().filter(|groups| !groups.is_empty()).ok_or("needs a non-empty list of groups")?;
+        groups.iter().map(|group| {
+            let group = all(Some(group))?;
+            if group.is_empty() { Err("empty group".into()) } else { Ok(group) }
+        }).collect()
+    }
+
+    pub fn disabled_if(&self) -> Result<Vec<ShowIf>, String> {
+        all(self.extra.get("disabled_if"))
+    }
+
+    pub fn dependencies(&self) -> Vec<String> {
+        let tests = self.show_if().unwrap_or_default().into_iter()
+            .chain(self.disabled_if().unwrap_or_default())
+            .chain(self.show_any().unwrap_or_default().into_iter().flatten());
+        let depends = self.extra.get("depends_on").and_then(Value::as_array);
+        tests.map(|test| test.key)
+            .chain(depends.into_iter().flatten().filter_map(Value::as_str).map(str::to_owned))
+            .collect()
     }
 }
 
@@ -63,27 +91,36 @@ fn find<'a>(settings: &'a [Setting], key: &str) -> Option<&'a Setting> {
     settings.iter().find(|setting| setting.key == key)
 }
 
-/// `key` 的条件一层层往上查，会不会又查回它自己。
+/// 显示、禁用或动态选项的依赖是否绕回了当前键。
 pub fn goes_round(settings: &[Setting], key: &str) -> bool {
     let mut seen = BTreeSet::new();
     let mut left = vec![key.to_owned()];
     while let Some(next) = left.pop() {
-        let asked = find(settings, &next).and_then(|setting| setting.show_if().ok()).unwrap_or_default();
-        for one in asked {
-            if one.key == key {
+        let Some(setting) = find(settings, &next) else { continue };
+        for dependency in setting.dependencies() {
+            if dependency == key {
                 return true;
             }
-            if seen.insert(one.key.clone()) {
-                left.push(one.key);
+            if seen.insert(dependency.clone()) {
+                left.push(dependency);
             }
         }
     }
     false
 }
 
-/// `settings` 里的 `key` 现在该不该显示。`now` 给出一项的值，没存过就给它的 `default`。
-///
-/// 条件指着的那一项自己没显示，这一项也不显示。条件写错（没有那个键、读不懂、绕成圈）时照样显示。
+/// 条件的来源也要可见，密钥永远不能作为来源。
+pub fn conditions_hold(settings: &[Setting], tests: &[ShowIf], now: &dyn Fn(&Setting) -> Value) -> bool {
+    holds(settings, tests, now, &mut BTreeMap::new())
+}
+
+fn holds(settings: &[Setting], tests: &[ShowIf], now: &dyn Fn(&Setting) -> Value, known: &mut BTreeMap<String, bool>) -> bool {
+    tests.iter().all(|test| find(settings, &test.key).is_some_and(|on| {
+        on.kind != SettingKind::Password && test.holds(&now(on)) && wanted(settings, &test.key, now, known)
+    }))
+}
+
+/// 错误条件不把设置藏起来。过滤平台时传入本平台能见到的声明。
 pub fn is_wanted(settings: &[Setting], key: &str, now: &dyn Fn(&Setting) -> Value) -> bool {
     wanted(settings, key, now, &mut BTreeMap::new())
 }
@@ -92,14 +129,17 @@ fn wanted(settings: &[Setting], key: &str, now: &dyn Fn(&Setting) -> Value, know
     if let Some(known) = known.get(key) {
         return *known;
     }
-    let asked = find(settings, key).and_then(|setting| setting.show_if().ok()).unwrap_or_default();
-    let on: Option<Vec<_>> = asked.iter().map(|one| find(settings, &one.key).map(|on| (one, on))).collect();
-    let is_shown = match on {
-        Some(on) if !on.is_empty() && !goes_round(settings, key) => {
-            on.into_iter().all(|(one, on)| one.holds(&now(on)) && wanted(settings, &on.key, now, known))
-        }
-        _ => true,
-    };
-    known.insert(key.to_owned(), is_shown);
-    is_shown
+    let Some(setting) = find(settings, key) else { return true };
+    if setting.extra.get("hidden").and_then(Value::as_bool) == Some(true) {
+        return false;
+    }
+    let (Ok(all), Ok(any)) = (setting.show_if(), setting.show_any()) else { return true };
+    let missing = all.iter().chain(any.iter().flatten()).any(|test| {
+        find(settings, &test.key).is_none_or(|on| on.kind == SettingKind::Password)
+    });
+    let shown = missing || goes_round(settings, key)
+        || (holds(settings, &all, now, known)
+            && (any.is_empty() || any.iter().any(|group| holds(settings, group, now, known))));
+    known.insert(key.to_owned(), shown);
+    shown
 }

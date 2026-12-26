@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::surface::Point;
+use crate::{Point, SettingsBlock, SettingsGroup};
 
 /// 中英两份的字。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -175,6 +175,10 @@ pub struct Manifest {
     pub commands: Vec<Command>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settings: Vec<Setting>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings_groups: Vec<SettingsGroup>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings_blocks: Vec<SettingsBlock>,
     /// `screenshots`、`min_fuyu`、`start_if`、`listens`、`cache`、`files`、`themes` 等。
     ///
     /// `start_if` 写插件要配合的软件放在哪，一个或几个，有一个在就启动插件，都没有就先不启动，
@@ -191,7 +195,10 @@ impl Manifest {
 
     /// 每个设置项的默认值。
     pub fn defaults(&self) -> BTreeMap<String, Value> {
-        self.settings.iter().map(|setting| (setting.key.clone(), setting.default.clone())).collect()
+        self.settings.iter()
+            .filter(|setting| setting.kind != SettingKind::Password)
+            .map(|setting| (setting.key.clone(), setting.default.clone()))
+            .collect()
     }
 
     /// 随浮屿发的插件在 `[package.metadata.fuyu]` 里写 `off_at_first = true`：装上时是关着的，用户在设置里打开。

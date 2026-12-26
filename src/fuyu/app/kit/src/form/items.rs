@@ -14,6 +14,8 @@ pub(super) struct Items<'a> {
     pub name: SharedString,
     pub items: &'a [SharedString],
     pub most: usize,
+    pub min: usize,
+    pub sortable: bool,
     pub off: bool,
     pub add: Option<gpui::Entity<Input>>,
 }
@@ -28,8 +30,15 @@ impl Form {
                 let item = item.clone();
                 Button::icon_only(id, icon, format!("{} {item}", word.text(theme.lang))).size(Size::Xs).disabled(off || given.off).on_press(move |_, cx| {
                     let _ = this.update(cx, |this, cx| {
-                        let Some(Control::Items { items, .. }) = this.field(&key).map(|field| &field.control) else { return };
-                        if items.get(at) != Some(&item) || to.is_some_and(|to| to >= items.len()) {
+                        let (items, min, sortable) = match this.field(&key).map(|field| &field.control) {
+                            Some(Control::Items { items, .. }) => (items, 0, true),
+                            Some(Control::Strings { items, min, sortable, .. }) => (items, *min, *sortable),
+                            _ => return,
+                        };
+                        if items.get(at) != Some(&item)
+                            || to.is_some_and(|to| !sortable || to >= items.len())
+                            || (to.is_none() && items.len() <= min)
+                        {
                             return;
                         }
                         let mut new = items.clone();
@@ -58,11 +67,11 @@ impl Form {
                 .rounded(theme.radius(Radius::Small))
                 .bg(theme.colors.hover)
                 .child(div().flex_1().min_w_0().truncate().child(item.clone()))
-                .when(count > 1, |made| {
+                .when(count > 1 && given.sortable, |made| {
                     made.child(change("up", "chevron-up", Word::MoveUp, Some(at.saturating_sub(1)), at == 0))
                         .child(change("down", "chevron-down", Word::MoveDown, Some(at + 1), at + 1 == count))
                 })
-                .child(change("remove", "x", Word::Remove, None, false).tone(Tone::Plain))
+                .child(change("remove", "x", Word::Remove, None, count <= given.min).tone(Tone::Plain))
         });
         div().id("control").role(Role::List).aria_label(given.name).aria_size_of_set(count).w_full().flex().flex_col().gap(theme.space(Size::Xs)).children(rows).when_some(given.add.filter(|_| !full), |made, add| made.child(add)).into_any_element()
     }

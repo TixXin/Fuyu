@@ -170,9 +170,15 @@ impl<P: Plugin> Runtime<P> {
                 self.dirty = true;
             }
             Inbound::Settings { values } => {
-                self.core.env.settings = values;
+                let env = &mut self.core.env;
+                env.changed_keys = values.iter().filter(|(key, value)| env.settings.get(*key) != Some(*value))
+                    .map(|(key, _)| key.clone())
+                    .chain(env.settings.keys().filter(|key| !values.contains_key(*key)).cloned())
+                    .collect();
+                env.settings = values;
                 let (plugin, mut cx) = self.cx();
                 plugin.settings_changed(&mut cx);
+                self.core.env.changed_keys.clear();
                 self.changed();
                 self.dirty = true;
             }
