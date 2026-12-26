@@ -5,7 +5,6 @@ use std::{
 
 use app_kit::{Lang, Spec, Theme, icon::IconSource, install};
 use app_shell_core::desktop::{
-    frame::Frame,
     ground::Home,
     resize::{Grip, Side},
 };
@@ -340,4 +339,19 @@ fn every_word_is_there_in_both_languages() {
         assert!(!word.text(Lang::Zh).is_ascii(), "{word:?}");
         assert!(word.text(Lang::En).is_ascii(), "{word:?}");
     }
+}
+
+#[gpui::test]
+fn a_new_card_waits_for_a_place_and_gets_one_on_the_screen_of_the_pointer(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    let mut some = Cards::default();
+    some.add("@a/daily", "sun", Home::default(), Frame::default());
+    some.add("@a/daily", "sun", Home::default(), Frame::default());
+    bench.cursor.set(Point { x: 2000, y: 40 });
+    bench.does(|desktop, cx| desktop.set(on(), some, cx));
+    assert_eq!(bench.windows(), 2);
+    let (one, other) = (bench.stored("1"), bench.stored("2"));
+    assert_eq!((one.0.as_str(), other.0.as_str()), ("side", "side"));
+    assert!(one.1.is_good() && !one.1.meets(&other.1, 0.0));
+    assert!(matches!(bench.heard.deeds.take()[0], DesktopDeed::Changed(_)));
 }

@@ -7,6 +7,7 @@ use app_kernel::Preferences;
 use app_shell_core::{
     place::Position,
     settings::{IslandSettings, Language, LookSettings},
+    desktop::settings::Saved,
     tray::TraySettings,
     wing::WingSettings,
 };
@@ -23,6 +24,7 @@ pub const LANGUAGE: &str = "language";
 #[cfg(target_os = "macos")]
 pub const MAC: &str = "mac";
 const TRAY: &str = "tray";
+pub const DESKTOP: &str = "desktop";
 pub const PROXY: &str = "proxy";
 pub const WINGS: &str = "wings";
 const LAST_PAGE: &str = "last_page";
@@ -73,6 +75,7 @@ impl Tastes {
                 LANGUAGE => Event::Language,
                 TRAY => Event::TraySettings,
                 WINGS => Event::Wings,
+                DESKTOP => Event::Desktop,
                 #[cfg(target_os = "macos")]
                 MAC => Event::Mac,
                 PROXY => Event::Proxy,
@@ -121,6 +124,14 @@ impl Tastes {
 
     pub fn look(&self) -> LookSettings {
         self.known(LOOK)
+    }
+
+    pub fn desktop(&self) -> Saved {
+        self.known::<Saved>(DESKTOP).cleaned()
+    }
+
+    pub fn desktop_cards(&self) -> Noted<Saved> {
+        self.noted(DESKTOP)
     }
 
     pub fn tray(&self) -> TraySettings {

@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use app_kit::{
-    Radius, Size, Theme, Tone,
+    Lang, Radius, Size, Theme, Tone,
     button::Button,
     icon::{Icon, IconSource},
     stage,
@@ -158,24 +158,19 @@ impl Sheet {
 
     fn content(&self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let standing = self.shown.standing();
-        let text = match standing {
-            Some(Standing::Ready) => {
-                let (piece, scale) = (&self.shown.piece, f64::from(self.shown.piece.scale));
-                let inside = scaled(piece.scale, self.host.widget(piece, window, cx));
-                let (wide, tall) = (piece.room.width, piece.room.height);
-                return div()
-                    .absolute()
-                    .left(px((PADDING_X - 1.0) as f32))
-                    .top(px((PADDING_Y - 1.0) as f32))
-                    .w(px((f64::from(wide) * scale) as f32))
-                    .h(px((f64::from(tall) * scale) as f32))
-                    .overflow_hidden()
-                    .child(inside)
-                    .into_any_element();
-            }
-            Some(Standing::Starting) => Shared::Starting.text(theme.lang),
-            Some(Standing::Stuck) => Shared::Stuck.text(theme.lang),
-            None => Word::Gone.text(theme.lang),
+        let Some(text) = said(standing, theme.lang) else {
+            let (piece, scale) = (&self.shown.piece, f64::from(self.shown.piece.scale));
+            let inside = scaled(piece.scale, self.host.widget(piece, window, cx));
+            let (wide, tall) = (piece.room.width, piece.room.height);
+            return div()
+                .absolute()
+                .left(px((PADDING_X - 1.0) as f32))
+                .top(px((PADDING_Y - 1.0) as f32))
+                .w(px((f64::from(wide) * scale) as f32))
+                .h(px((f64::from(tall) * scale) as f32))
+                .overflow_hidden()
+                .child(inside)
+                .into_any_element();
         };
         let kind = self.shown.kind.as_ref();
         let is_starting = standing == Some(Standing::Starting);
@@ -225,6 +220,15 @@ impl Sheet {
     }
 }
 
+fn said(standing: Option<Standing>, lang: Lang) -> Option<&'static str> {
+    match standing {
+        Some(Standing::Ready) => None,
+        Some(Standing::Starting) => Some(Shared::Starting.text(lang)),
+        Some(Standing::Stuck) => Some(Shared::Stuck.text(lang)),
+        None => Some(Word::Gone.text(lang)),
+    }
+}
+
 fn followed(desktop: &WeakEntity<Desktop>) -> impl IntoElement {
     let (moving, ending) = (desktop.clone(), desktop.clone());
     canvas(
@@ -270,12 +274,14 @@ impl Render for Sheet {
                 .block_mouse_except_scroll()
                 .cursor_grabbing()
         };
+        let state = said(self.shown.standing(), theme.lang);
         let content = self.content(&theme, window, cx);
         let grips = self.grips(cx);
         let card = lettered(&theme)
             .id("desktop widget")
             .role(Role::Group)
             .aria_label(name)
+            .when_some(state, gpui::StatefulInteractiveElement::aria_description)
             .size_full()
             .relative()
             .overflow_hidden()

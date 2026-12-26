@@ -32,9 +32,8 @@ fn readable<'de, Source: Deserializer<'de>>(source: Source) -> Result<Vec<Card>,
 
 impl Cards {
     pub fn cleaned(mut self) -> Self {
-        self.items.retain(|card| {
-            !card.plugin.is_empty() && !card.widget.is_empty() && card.frame.is_good()
-        });
+        self.items
+            .retain(|card| !card.plugin.is_empty() && !card.widget.is_empty());
         self.items.truncate(MOST);
         self.made = self.made.min(u64::MAX / 2);
         let known = self.items.iter().filter_map(|card| card.id.parse().ok());
@@ -43,7 +42,11 @@ impl Cards {
             .fold(self.made, u64::max);
         let mut seen = BTreeSet::new();
         for card in &mut self.items {
-            card.frame = card.frame.sized();
+            card.frame = if card.frame.is_good() {
+                card.frame.sized()
+            } else {
+                Frame::default()
+            };
             if card.id.is_empty() || !seen.insert(card.id.clone()) {
                 self.made += 1;
                 card.id = self.made.to_string();
@@ -57,12 +60,17 @@ impl Cards {
         self.items.iter().find(|card| card.id == id)
     }
 
+    pub fn has(&self, plugin: &str, widget: &str) -> bool {
+        let is_it = |card: &Card| card.plugin == plugin && card.widget == widget;
+        self.items.iter().any(is_it)
+    }
+
     pub fn is_full(&self) -> bool {
         self.items.len() >= MOST
     }
 
     pub fn add(&mut self, plugin: &str, widget: &str, home: Home, frame: Frame) -> Option<String> {
-        if plugin.is_empty() || widget.is_empty() || !frame.is_good() || self.is_full() {
+        if plugin.is_empty() || widget.is_empty() || self.is_full() {
             return None;
         }
         self.made += 1;

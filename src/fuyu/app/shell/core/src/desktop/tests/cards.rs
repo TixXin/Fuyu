@@ -1,5 +1,6 @@
-use super::frame;
-use crate::desktop::{MOST, cards::Cards, ground::Home, settings::DesktopSettings};
+use super::{Frame, frame};
+use crate::desktop::{
+    settings::Saved,MOST, cards::Cards, ground::Home, settings::DesktopSettings};
 
 #[test]
 fn cards_come_back_from_the_file_as_they_were() {
@@ -26,7 +27,8 @@ fn broken_cards_are_left_out_and_every_card_has_its_own_number() {
         {"plugin":"p"}, 7]}"#;
     let cards = serde_json::from_str::<Cards>(text).unwrap().cleaned();
     let ids: Vec<_> = cards.items.iter().map(|card| card.id.as_str()).collect();
-    assert_eq!(ids, ["3", "4"]);
+    assert_eq!(ids, ["3", "6", "5"]);
+    assert_eq!(cards.items[2].frame, Frame::default());
     assert_eq!(
         (cards.items[1].frame.width, cards.items[1].frame.height),
         (128.0, 720.0)
@@ -53,4 +55,14 @@ fn the_desktop_is_empty_until_the_user_asks() {
         DesktopSettings::default()
     );
     assert!(!DesktopSettings::default().on);
+}
+
+#[test]
+fn switches_and_cards_are_kept_together() {
+    let text = r#"{"on":true,"items":[{"plugin":"p","widget":"w"}],"made":2}"#;
+    let saved = serde_json::from_str::<Saved>(text).unwrap().cleaned();
+    assert!(saved.settings.on && !saved.settings.locked && saved.cards.has("p", "w"));
+    assert!(!saved.is_untouched() && Saved::default().is_untouched());
+    let again = serde_json::to_string(&saved).unwrap();
+    assert_eq!(serde_json::from_str::<Saved>(&again).unwrap(), saved);
 }

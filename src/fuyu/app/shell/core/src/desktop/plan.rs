@@ -27,7 +27,7 @@ pub fn plan(cards: &Cards, grounds: &[Ground]) -> Vec<Spot> {
     let mut spots: Vec<Spot> = Vec::new();
     for guests in [false, true] {
         for (card, home) in cards.items.iter().zip(&homes) {
-            if home.is_none() != guests {
+            if home.is_none() != guests || !card.frame.is_good() {
                 continue;
             }
             let ground = home.unwrap_or(first);

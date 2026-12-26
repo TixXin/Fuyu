@@ -4,6 +4,8 @@ mod plugins;
 mod fake;
 #[path = "bridge/asks.rs"]
 mod asks;
+#[path = "bridge/desktop.rs"]
+mod desktop;
 #[path = "bridge/early.rs"]
 mod early;
 #[path = "bridge/escape.rs"]

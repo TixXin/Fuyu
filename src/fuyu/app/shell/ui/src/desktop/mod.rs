@@ -11,15 +11,16 @@ use std::{collections::BTreeMap, rc::Rc, sync::Arc, time::Duration};
 use app_shell_core::{
     board::size::WidgetSize,
     desktop::{
-        cards::Cards,
+        cards::{Card, Cards},
         fit::fit,
-        ground::{Ground, first, under},
+        frame::Frame,
+        ground::{Ground, first, own, under},
         plan::{Spot, fresh, on, plan},
         settings::DesktopSettings,
     },
 };
 use app_shell_native::{Desk, Moment, Panel, Pixels, Seen};
-use gpui::{App, AppContext, Context, Task, WindowHandle, size};
+use gpui::{AnyWindowHandle, App, AppContext, Context, Task, WindowHandle, size};
 
 pub use eyes::{Desks, Eyes, Menu};
 pub use host::{DesktopDeed, DesktopHost};
@@ -114,25 +115,36 @@ impl Desktop {
         ground: Option<usize>,
         cx: &mut Context<Self>,
     ) {
-        if self.grounds.is_empty() {
-            self.see((self.eyes.desks)());
-        }
-        let here = || {
-            let at = (self.eyes.cursor)()?;
-            under(&self.grounds, at.x, at.y)
-        };
-        let ground = ground.or_else(here).or_else(|| first(&self.grounds));
-        let (Some(ground), Some(kind)) = (ground, self.kind(plugin, widget)) else {
-            return;
-        };
-        let size = WidgetSize::usual(kind.offered()).unwrap_or_default();
-        let taken = on(&self.spots, ground, None);
-        let frame = fresh(size, &taken, self.grounds[ground].canvas());
-        let home = self.grounds[ground].home();
-        if self.cards.add(plugin, widget, home, frame).is_some() {
-            self.changed(cx);
+        let home = ground.map(|at| self.grounds[at].home()).unwrap_or_default();
+        let added = self.cards.add(plugin, widget, home, Frame::default());
+        if added.is_some() {
             self.wake(cx);
         }
+    }
+
+    fn place_new(&mut self, cx: &mut Context<Self>) {
+        let waits = |card: &&Card| !card.frame.is_good();
+        let new: Vec<Card> = self.cards.items.iter().filter(waits).cloned().collect();
+        if new.is_empty() || !self.is_ready || self.grounds.is_empty() {
+            return;
+        }
+        for card in new {
+            let here = || {
+                let at = (self.eyes.cursor)()?;
+                under(&self.grounds, at.x, at.y)
+            };
+            let known = own(&card.home, &self.grounds).or_else(here);
+            let Some(ground) = known.or_else(|| first(&self.grounds)) else {
+                return;
+            };
+            let kind = self.kind(&card.plugin, &card.widget);
+            let size = kind.and_then(|kind| WidgetSize::usual(kind.offered()));
+            let taken = on(&plan(&self.cards, &self.grounds), ground, None);
+            let place = &self.grounds[ground];
+            let frame = fresh(size.unwrap_or_default(), &taken, place.canvas());
+            self.cards.put(&card.id, place.home(), frame);
+        }
+        self.tell(DesktopDeed::Changed(self.cards.clone()), cx);
     }
 
     pub fn remove(&mut self, card: &str, cx: &mut Context<Self>) {
@@ -140,6 +152,10 @@ impl Desktop {
             self.hold = None;
             self.changed(cx);
         }
+    }
+
+    pub fn window_of(&self, card: &str) -> Option<AnyWindowHandle> {
+        Some(self.seats.get(card)?.window?.into())
     }
 
     pub fn redraw(&self, card: &str, cx: &mut Context<Self>) {
@@ -264,6 +280,7 @@ impl Desktop {
             self.show(Vec::new(), cx);
             return;
         }
+        self.place_new(cx);
         self.spots = plan(&self.cards, &self.grounds);
         let seen: Vec<Spot> = self.spots.iter().map(|spot| self.now(spot)).collect();
         let gone: Vec<String> = self
@@ -283,7 +300,8 @@ impl Desktop {
                 continue;
             };
             let how = self.desks[spot.ground].seen;
-            if how == Seen::Open && shown.is_drawn() {
+            let is_open = self.window_of(&spot.id).is_some();
+            if how == Seen::Open && is_open && shown.is_drawn() {
                 showing.push(shown.piece.clone());
             }
             let is_seen = how != Seen::Fullscreen;
@@ -350,10 +368,8 @@ impl Desktop {
             return;
         };
         (seat.making, seat.window, seat.panel) = (None, Some(made.window), made.panel);
-        if let Some(shown) = seat.drawn.take() {
-            Self::draw(seat, shown, cx);
-        }
-        Self::place(seat);
+        seat.drawn = None;
+        self.sync(cx);
     }
 
     fn show(&mut self, showing: Vec<Piece>, cx: &mut Context<Self>) {

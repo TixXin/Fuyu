@@ -5,8 +5,9 @@ use std::{
 };
 
 use app_kernel::{Kernel, Preferences};
-use app_migrate::{island, island::Island, legacy, old::Install, settings, shortcuts, shortcuts::PageKeys, switches, switches::Switches, wings};
+use app_migrate::{island, island::Island, legacy, old::Install, settings, shortcuts, shortcuts::PageKeys, switches, switches::Switches, wings, widgets};
 use app_shell_core::{
+    desktop::{old::OldDesktop, settings::Saved},
     pages::shortcut::{digit_modifiers, normalize},
     settings::{IslandSettings, LookSettings},
     wing::WingSettings,
@@ -20,12 +21,13 @@ use serde_json::{Map, Value};
 use crate::tastes::MAC;
 use crate::{
     proxy::{NAME, OWNER},
-    tastes::{ISLAND, LANGUAGE, LOOK, PROXY, WINGS},
+    tastes::{DESKTOP, ISLAND, LANGUAGE, LOOK, PROXY, WINGS},
 };
 
 const OLD: &str = "FUYU_NEXT_OLD";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const BOARD: &str = "fuyu-custom-panels";
+const CARDS: &str = "fuyu-desktop-widgets";
 const PAGE_KEYS: &str = "island_keys_brought";
 const ISLAND_SETTINGS: &str = "island_settings_brought";
 const WINGS_BROUGHT: &str = "wings_brought";
@@ -62,6 +64,27 @@ fn kept(home: &Path, key: &str) -> Option<String> {
             None
         }
     }
+}
+
+pub fn bring_desktop(kept: Preferences) {
+    std::thread::spawn(move || {
+        if let Ok(None) = kept.get::<Value>(DESKTOP) {
+            let brought = self::home().and_then(|home| self::kept(&home, CARDS)).map(|text| desktop(&text));
+            let saved = brought.unwrap_or_default();
+            if let Err(error) = kept.set(DESKTOP, &saved) {
+                log::warn!("the desktop of the old version was not kept: {error}");
+            }
+        }
+    });
+}
+
+fn desktop(text: &str) -> Saved {
+    let old = serde_json::from_str::<OldDesktop>(text).unwrap_or_default();
+    let brought = old.bring(|widget, _| widgets::owner(widget).map(|(plugin, widget)| (plugin.to_owned(), widget.to_owned())));
+    if !brought.left_behind.is_empty() {
+        log::info!("widgets of the old desktop that are not here yet: {}", brought.left_behind.join(", "));
+    }
+    brought.saved
 }
 
 pub fn home() -> Option<PathBuf> {

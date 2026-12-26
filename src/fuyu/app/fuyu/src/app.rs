@@ -77,6 +77,7 @@ pub enum Event {
     TrayDeed(Deed),
     TrayMenu,
     TraySettings,
+    Desktop,
     Autostart(Option<bool>),
     Handed(Asks),
     OldCalled(Asks),
@@ -343,13 +344,18 @@ impl Front {
             Event::Tray(TrayTold::Picked(id)) if id == crate::tray::UPDATE => self.pick_update(),
             Event::Tray(TrayTold::Picked(id)) => match MenuPick::read(&id) {
                 Some(pick) => self.tray_deed(pick.deed(self.shown.get()), cx),
-                None => log::warn!("the tray has no row called {id}"),
+                None if cx.update(|cx| self.plugins.desktop_picked(&id, cx)) => {}
+                None => log::warn!("no menu has a row called {id}"),
             },
             Event::TrayDeed(deed) => self.tray_deed(deed, cx),
             Event::Update(said) => self.updated(said, cx),
             Event::UpdatePicked => self.pick_update(),
             Event::TrayMenu => self.tray_menu(cx),
             Event::TraySettings => self.apply_tray_settings(cx),
+            Event::Desktop => cx.update(|cx| {
+                self.plugins.set_desktop(self.tastes.desktop(), cx);
+                self.settings.reload(cx);
+            }),
             Event::Autostart(on) => cx.update(|cx| self.login_told(on, cx)),
             Event::Handed(asks) if asks.only_developing() => {
                 if let Some(engine) = self.engine.get() {
@@ -545,6 +551,9 @@ impl Front {
         if matches!(moment, Moment::ScreensChanged | Moment::Resumed) {
             self.pins.screens_changed();
         }
+        if matches!(moment, Moment::ScreensChanged | Moment::Resumed | Moment::FrontChanged) {
+            cx.update(|cx| self.plugins.desktop_looks(cx));
+        }
         match moment {
             Moment::Rescaled(_) | Moment::ScreensChanged | Moment::Resumed => drop(self.island.update(cx, |island, _, cx| island.screens_changed(cx))),
             Moment::Pressed(at) => drop(self.island.update(cx, |island, window, cx| island.pressed(at, window, cx))),
@@ -604,6 +613,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let chime = Arc::new(Chime::new(places.sounds()));
     let tastes = Tastes::open(places.settings(), events.clone());
     old::bring_island(tastes.kept());
+    old::bring_desktop(tastes.kept());
     cx.update(|cx| dress(tastes.look(), lang, cx));
     let settings = cx.update(|cx| Settings::new(tastes.kept(), cx));
     settings.desk().helper_ready(Arc::new(Help { mood, log: places.log(), engine: Arc::clone(&engine), events: events.clone() }));
@@ -663,6 +673,14 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         .detach();
         #[cfg(target_os = "macos")]
         crate::menu::install(crate::menu::Reach { settings: settings.clone(), island, events: events.clone() }, lang, cx);
+        let (cards, later) = (tastes.desktop_cards(), cx.background_executor().clone());
+        let save = move |saved| {
+            cards.note(saved);
+            let cards = cards.clone();
+            later.spawn(async move { cards.save() }).detach();
+        };
+        bridge.keeps_desktop(app_shell_ui::desktop::Eyes::default(), save, cx);
+        bridge.set_desktop(tastes.desktop(), cx);
         bridge.feed(island, cx);
         drop(island.update(cx, |island, window, _| {
             window.observe_window_appearance(move |_, _| drop(shaded.unbounded_send(Event::Look))).detach();

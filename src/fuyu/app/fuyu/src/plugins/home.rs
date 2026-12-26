@@ -1,19 +1,16 @@
 use std::{
-    collections::{HashMap, HashSet},
     path::PathBuf,
     rc::{Rc, Weak},
 };
 
 use app_kernel::{Kernel, Plugin, Preferences, Status};
 use app_kit::{button::Button, icon::IconSource};
-use app_render::Page;
 use app_shell_core::board::{layout::Layout, old::OldBoard, size::WidgetSize};
 use app_shell_ui::{
     HeaderEntry, Island, PageEntry, Standing,
     board::{Board, BoardDeed, BoardHost, Piece, WidgetKind},
 };
-use fuyu_api::{Frame, Point, PointEntry};
-use fuyu_view::{Node, check};
+use fuyu_api::{Point, PointEntry};
 use futures::{
     StreamExt,
     channel::mpsc::{UnboundedSender, unbounded},
@@ -24,8 +21,8 @@ use serde_json::Value;
 use super::{
     assets,
     bridge::{At, Bridge, Msg},
-    pages::{is_dark, pictured, standing},
-    takes::Takes,
+    faces::Place,
+    pages::{pictured, standing},
 };
 
 pub(super) const HOME: &str = "fuyu#home";
@@ -75,26 +72,18 @@ pub struct Kept {
     save: UnboundedSender<Layout>,
 }
 
-struct Face {
-    at: At,
-    size: WidgetSize,
-    page: Entity<Page>,
-}
-
 pub(super) struct Home {
     board: Entity<Board>,
     save: UnboundedSender<Layout>,
     old: Option<String>,
     chosen: bool,
-    faces: HashMap<SharedString, Face>,
-    showing: Vec<Piece>,
 }
 
 struct Shelf(Weak<Bridge>);
 
 impl BoardHost for Shelf {
     fn widget(&self, piece: &Piece, _: &mut Window, _: &mut App) -> AnyElement {
-        let inside = self.0.upgrade().and_then(|bridge| bridge.home.borrow().as_ref()?.faces.get(&piece.id).map(|face| face.page.clone()));
+        let inside = self.0.upgrade().and_then(|bridge| bridge.face_of(&piece.id));
         div().size_full().overflow_hidden().children(inside).into_any_element()
     }
 
@@ -144,14 +133,6 @@ fn sizes(point: &PointEntry) -> Vec<WidgetSize> {
     named.filter_map(Value::as_str).filter_map(WidgetSize::named).collect()
 }
 
-fn surface_of(piece: &Piece) -> At {
-    At::new(&piece.plugin, Point::Widget, &piece.widget)
-}
-
-fn same_room(one: &Piece, other: &Piece) -> bool {
-    one.id == other.id && one.plugin == other.plugin && one.widget == other.widget && one.room == other.room
-}
-
 impl Bridge {
     pub(super) fn kept(&self, kept: Kept, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         let Kept { layout, old, save } = kept;
@@ -162,7 +143,7 @@ impl Bridge {
             board.set_shown(false, cx);
             board
         });
-        *self.home.borrow_mut() = Some(Home { board, save, old, chosen, faces: HashMap::new(), showing: Vec::new() });
+        *self.home.borrow_mut() = Some(Home { board, save, old, chosen });
         self.book(island, cx);
     }
 
@@ -196,9 +177,10 @@ impl Bridge {
     }
 
     pub(super) fn furnish(&self, kernel: &Kernel, plugins: &[Plugin], pages: &mut Vec<PageEntry>, headers: &mut Vec<HeaderEntry>, cx: &mut App) {
+        let kinds = self.kinds(kernel, plugins);
+        self.furnish_desktop(&kinds, cx);
         let found = self.home.borrow().as_ref().map(|home| (home.board.clone(), home.chosen, home.old.clone()));
         let Some((board, chosen, old)) = found else { return };
-        let kinds = self.kinds(kernel, plugins);
         let first = (!chosen).then(|| first_layout(old.as_deref(), &kinds));
         board.update(cx, |board, cx| {
             board.set_kinds(kinds, cx);
@@ -247,13 +229,13 @@ impl Bridge {
     fn board_told(&self, deed: BoardDeed, cx: &mut App) {
         match deed {
             BoardDeed::Changed(layout) => {
+                self.keep_faces(Place::Home, |id| layout.item(id).is_some());
                 if let Some(home) = self.home.borrow_mut().as_mut() {
                     home.chosen = true;
-                    home.faces.retain(|id, _| layout.item(id).is_some());
                     drop(home.save.unbounded_send(layout));
                 }
             }
-            BoardDeed::Showing(pieces) => self.showing(pieces, cx),
+            BoardDeed::Showing(pieces) => self.showing(Place::Home, pieces, cx),
             BoardDeed::Editing(editing) => drop(self.inbox.unbounded_send(Msg::Editing(editing))),
             BoardDeed::Retry { plugin } => self.retry(plugin.to_string(), cx),
             BoardDeed::Settings { id } => {
@@ -262,95 +244,6 @@ impl Bridge {
                     open(&plugin);
                 }
             }
-        }
-    }
-
-    fn showing(&self, pieces: Vec<Piece>, cx: &mut App) {
-        let Some(kernel) = self.kernel() else { return };
-        let Some(before) = self.home.borrow_mut().as_mut().map(|home| std::mem::replace(&mut home.showing, pieces.clone())) else { return };
-        let surfaces = |pieces: &[Piece]| pieces.iter().map(surface_of).collect::<HashSet<At>>();
-        let (old, new) = (surfaces(&before), surfaces(&pieces));
-        for gone in old.difference(&new) {
-            kernel.visible(&gone.plugin, gone.surface.clone(), false);
-        }
-        for come in new.difference(&old) {
-            kernel.visible(&come.plugin, come.surface.clone(), true);
-        }
-        for piece in pieces.iter().filter(|piece| !before.iter().any(|one| same_room(one, piece))) {
-            self.render_piece(piece.clone(), cx);
-        }
-    }
-
-    fn render_piece(&self, piece: Piece, cx: &mut App) {
-        let Some(kernel) = self.kernel() else { return };
-        let inbox = self.inbox.clone();
-        let at = surface_of(&piece);
-        let frame = Frame { width: piece.room.width as u32, height: piece.room.height as u32, dark: is_dark(cx) };
-        cx.spawn(async move |_| {
-            let answer = kernel.render(&at.plugin, at.surface.clone(), frame).await;
-            match answer.map(|bytes| serde_json::from_slice::<Node>(&bytes)) {
-                Ok(Ok(tree)) => drop(inbox.unbounded_send(Msg::Widget { piece, tree: Box::new(tree) })),
-                other => log::warn!("plugins: {} drew nothing: {other:?}", at.plugin),
-            }
-        })
-        .detach();
-    }
-
-    pub(super) fn redraw_widgets(&self, at: &At, cx: &mut App) {
-        let shown = self.home.borrow().as_ref().map(|home| home.showing.clone()).unwrap_or_default();
-        for piece in shown.into_iter().filter(|piece| surface_of(piece) == *at) {
-            self.render_piece(piece, cx);
-        }
-    }
-
-    pub(super) fn redraw_all_widgets(&self, cx: &mut App) {
-        let shown = self.home.borrow().as_ref().map(|home| home.showing.clone()).unwrap_or_default();
-        for piece in shown {
-            self.render_piece(piece, cx);
-        }
-    }
-
-    pub(super) fn drew_widget(&self, piece: &Piece, tree: Node, window: &mut Window, cx: &mut App) {
-        let at = surface_of(piece);
-        let is_wanted = self.home.borrow().as_ref().is_some_and(|home| home.showing.iter().any(|one| same_room(one, piece)));
-        let Some(kernel) = self.kernel().filter(|_| is_wanted) else { return };
-        if let Err(broken) = check(&tree) {
-            log::warn!("plugins: {} drew {} wrongly: {broken}", at.plugin, at.surface.id);
-            return;
-        }
-        let there = self.home.borrow().as_ref().and_then(|home| {
-            let face = home.faces.get(&piece.id).filter(|face| face.at == at && face.size == piece.widget_size)?;
-            Some(face.page.clone())
-        });
-        let page = there.unwrap_or_else(|| {
-            let page = self.page_for(&kernel, &at, Some(piece.room.height), cx);
-            if let Some(home) = self.home.borrow_mut().as_mut() {
-                home.faces.insert(piece.id.clone(), Face { at: at.clone(), size: piece.widget_size, page: page.clone() });
-            }
-            page
-        });
-        let takes = Takes::of(&tree);
-        page.update(cx, |page, cx| page.set(tree, window, cx));
-        self.takes_now(&at, takes);
-    }
-
-    pub(super) fn widgets_shown(&self) -> Vec<At> {
-        let home = self.home.borrow();
-        home.iter().flat_map(|home| &home.showing).map(surface_of).collect()
-    }
-
-    pub(super) fn faces(&self, at: &At) -> Vec<Entity<Page>> {
-        if at.surface.point != Point::Widget {
-            return self.element(at).into_iter().collect();
-        }
-        let home = self.home.borrow();
-        let faces = home.iter().flat_map(|home| home.faces.values());
-        faces.filter(|face| face.at == *at).map(|face| face.page.clone()).collect()
-    }
-
-    pub(super) fn faces_gone(&self, plugin: &str) {
-        if let Some(home) = self.home.borrow_mut().as_mut() {
-            home.faces.retain(|_, face| &*face.at.plugin != plugin);
         }
     }
 }

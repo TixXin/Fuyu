@@ -85,9 +85,9 @@ impl Bridge {
                 if let Err(broken) = check_rows(&rows) {
                     log::warn!("plugins: {} sent wrong rows: {broken}", at.plugin);
                 } else {
-                    for view in self.faces(&at) {
+                    for (view, own) in self.faces(&at) {
                         let rows = rows.clone();
-                        self.in_window(&at, window, cx, |window, cx| _ = view.update(cx, |page, cx| page.put_rows(&list, from, rows, window, cx)));
+                        self.in_face(&at, own, window, cx, |window, cx| _ = view.update(cx, |page, cx| page.put_rows(&list, from, rows, window, cx)));
                     }
                 }
             }
@@ -102,7 +102,7 @@ impl Bridge {
                 let faces = self.faces(&at);
                 match list {
                     Some(list) if !faces.is_empty() => {
-                        for view in faces {
+                        for (view, _) in faces {
                             cx.update_entity(&view, |page, cx| page.rows_changed(&list, cx));
                         }
                     }
@@ -113,9 +113,9 @@ impl Bridge {
             }
             News::Edit { plugin, surface, key, edit } => {
                 let at = At { plugin, surface };
-                for view in self.faces(&at) {
+                for (view, own) in self.faces(&at) {
                     let (key, edit) = (key.clone(), edit.clone());
-                    self.in_window(&at, window, cx, |window, cx| _ = view.update(cx, |page, cx| page.edit(&key, edit, window, cx)));
+                    self.in_face(&at, own, window, cx, |window, cx| _ = view.update(cx, |page, cx| page.edit(&key, edit, window, cx)));
                 }
             }
             News::Hold { plugin, page, held } => self.hold(At::new(&plugin, Point::IslandPage, &page), held, island, cx),

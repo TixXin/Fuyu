@@ -20,7 +20,7 @@ use futures::{
 use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Size, StatefulInteractiveElement, Styled, Window, WindowHandle, div};
 
 use super::{
-    assets, convert, home,
+    assets, convert, desktop::Desk, faces::Faces, home,
     pictures,
     popups::{Held, Places},
     takes::Takes,
@@ -116,6 +116,8 @@ pub struct Bridge {
     pub(super) escapes: RefCell<HashMap<At, Action>>,
     pub(super) escaped: RefCell<HashMap<At, u64>>,
     pub(super) home: RefCell<Option<home::Home>>,
+    pub(super) faces: RefCell<Faces>,
+    pub(super) desktop: RefCell<Option<Desk>>,
     keeping: RefCell<Option<Keeping>>,
     pub(super) settings: RefCell<Option<OpenSettings>>,
     pub(super) wanted: RefCell<Option<Box<dyn Fn()>>>,
@@ -155,6 +157,8 @@ impl Bridge {
             escapes: RefCell::default(),
             escaped: RefCell::default(),
             home: RefCell::default(),
+            faces: RefCell::default(),
+            desktop: RefCell::default(),
             keeping: RefCell::default(),
             settings: RefCell::default(),
             wanted: RefCell::default(),

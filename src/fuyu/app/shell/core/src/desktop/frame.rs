@@ -5,6 +5,7 @@ use super::{NARROWEST, SHORTEST, STEP, TALLEST, WIDEST};
 const ALMOST: f64 = 0.5;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Frame {
     pub left: f64,
     pub top: f64,

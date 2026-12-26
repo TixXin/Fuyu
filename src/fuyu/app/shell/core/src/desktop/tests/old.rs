@@ -29,9 +29,9 @@ fn the_old_desktop_comes_over_with_its_places_sizes_and_screens() {
         {"id":"todos#3","widgetId":"todos","size":"s","x":0,"y":0,"hidden":true},
         9]}"#;
     let brought = read(text);
-    assert!(brought.settings.on && brought.settings.locked);
+    assert!(brought.saved.settings.on && brought.saved.settings.locked);
     assert_eq!(brought.left_behind, ["battery"]);
-    let cards = brought.cards.unwrap();
+    let cards = brought.saved.cards;
     let spots = plan(&cards, &two());
     let seen: Vec<_> = spots.iter().map(|spot| (spot.ground, spot.frame)).collect();
     assert_eq!(
@@ -49,6 +49,6 @@ fn an_old_desktop_that_was_never_used_or_cannot_be_read_brings_nothing() {
     assert_eq!(read("not json"), Brought::default());
     assert_eq!(read(r#"{"widgets":5}"#), Brought::default());
     let bare = read(r#"{"enabled":true}"#);
-    assert!(bare.settings.on && bare.cards.is_none());
-    assert!(read(r#"{"widgets":[]}"#).cards.unwrap().items.is_empty());
+    assert!(bare.saved.settings.on && bare.saved.is_untouched());
+    assert!(read(r#"{"widgets":[]}"#).saved.cards.items.is_empty());
 }

@@ -8,7 +8,7 @@ use super::{
     fit::usual,
     frame::{Frame, grid},
     ground::Home,
-    settings::DesktopSettings,
+    settings::{DesktopSettings, Saved},
 };
 use crate::board::{layout::Maybe, size::WidgetSize};
 
@@ -16,8 +16,7 @@ const LARGE: (f64, f64) = (480.0, 304.0);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Brought {
-    pub settings: DesktopSettings,
-    pub cards: Option<Cards>,
+    pub saved: Saved,
     pub left_behind: Vec<String>,
 }
 
@@ -110,8 +109,10 @@ impl OldDesktop {
             cards
         });
         Brought {
-            settings,
-            cards,
+            saved: Saved {
+                settings,
+                cards: cards.unwrap_or_default(),
+            },
             left_behind,
         }
     }
