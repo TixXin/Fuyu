@@ -1,3 +1,5 @@
+mod bar_items;
+
 use std::{
     path::{Component, Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
@@ -363,6 +365,14 @@ impl Source for Desk {
 
     fn set_island(&self, settings: &IslandSettings) -> Result<Option<PathBuf>, String> {
         self.kept.replace(ISLAND, settings)
+    }
+
+    fn set_bar_items(
+        &self,
+        original: &[app_shell_core::bar::items::Placement],
+        proposed: &[app_shell_core::bar::items::Placement],
+    ) -> Result<crate::BarItemsSave, String> {
+        bar_items::save(&self.kept, original, proposed)
     }
 
     fn look(&self) -> (LookSettings, Option<String>) {

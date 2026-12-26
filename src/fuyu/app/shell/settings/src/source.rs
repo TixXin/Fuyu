@@ -4,6 +4,7 @@ use app_kernel::{Status, Trace};
 use app_kit::{Lang, Opt, icon::IconSource};
 use app_shell_core::{
     arbiter::notices::{Demotions, Notices},
+    bar::items::Placement,
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
     tray::TraySettings,
@@ -100,6 +101,14 @@ pub enum Act {
 
 pub type Doing = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
 
+#[must_use]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BarItemsSave {
+    Saved,
+    Unchanged,
+    Conflict,
+}
+
 pub trait Source: Send + Sync + 'static {
     fn notices(&self) -> (Notices, Option<String>) {
         (Notices::default(), None)
@@ -124,6 +133,14 @@ pub trait Source: Send + Sync + 'static {
     fn island(&self) -> (IslandSettings, Option<String>);
 
     fn set_island(&self, settings: &IslandSettings) -> Result<Option<PathBuf>, String>;
+
+    fn set_bar_items(
+        &self,
+        _original: &[Placement],
+        _proposed: &[Placement],
+    ) -> Result<BarItemsSave, String> {
+        Err("bar item settings unavailable".to_owned())
+    }
 
     fn look(&self) -> (LookSettings, Option<String>);
 
