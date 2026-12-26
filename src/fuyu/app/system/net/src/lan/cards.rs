@@ -1,0 +1,43 @@
+use std::net::Ipv4Addr;
+
+use fuyu_system_net::lan::Card;
+
+const SKIPPED: [&str; 11] = [
+    "lo", "docker", "br-", "veth", "vmnet", "vboxnet", "utun", "awdl", "llw", "bridge", "virbr",
+];
+const MOST: usize = 4;
+
+pub struct Found {
+    pub name: String,
+    pub address: Ipv4Addr,
+    pub netmask: Ipv4Addr,
+    pub mac: Vec<u8>,
+    pub internal: bool,
+}
+
+pub fn card(found: Found) -> Card {
+    let mac: Vec<String> = found.mac.iter().map(|byte| format!("{byte:02x}")).collect();
+    Card {
+        name: found.name,
+        address: found.address.to_string(),
+        netmask: found.netmask.to_string(),
+        mac: mac.join(":"),
+        internal: found.internal,
+    }
+}
+
+pub fn told_on(cards: &[Card]) -> Vec<Ipv4Addr> {
+    let mut found = Vec::new();
+    for card in cards.iter().filter(|card| !card.internal) {
+        let name = card.name.to_ascii_lowercase();
+        let skipped = SKIPPED.iter().any(|skipped| name.starts_with(skipped));
+        let address = card.address.parse().ok().filter(Ipv4Addr::is_private);
+        let Some(address) = address.filter(|_| !skipped) else {
+            continue;
+        };
+        if found.len() < MOST && !found.contains(&address) {
+            found.push(address);
+        }
+    }
+    found
+}

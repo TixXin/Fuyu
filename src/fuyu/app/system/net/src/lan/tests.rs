@@ -1,0 +1,304 @@
+use app_system_base::{
+    flow::{Heard, begin},
+    trace::silent as unseen,
+};
+use serde::Deserialize;
+use tokio::{net::UdpSocket, time::Instant};
+
+use super::{
+    dns::{PTR, Query, Question, read_query},
+    *,
+};
+use crate::{DataFolder, OsProxy, PacSource, SystemSource};
+
+const PHONES: &str = "@fuyu/phones";
+const LONG: Duration = Duration::from_secs(20);
+
+struct Untouched;
+
+impl SystemSource for Untouched {
+    fn environment(&self, _name: &str) -> Option<String> {
+        None
+    }
+
+    fn detect(&self) -> OsProxy {
+        OsProxy::default()
+    }
+
+    fn evaluate(&self, _source: &PacSource, _url: &str) -> Option<String> {
+        None
+    }
+}
+
+fn net() -> Net {
+    let files = DataFolder(Arc::new(|_: &str| std::env::temp_dir()));
+    Net::with_system("test", Arc::new(files), unseen(), Arc::new(Untouched))
+}
+
+fn card(name: &str, address: &str) -> Card {
+    Card {
+        name: name.into(),
+        address: address.into(),
+        ..Card::default()
+    }
+}
+
+#[derive(Deserialize)]
+struct Asked {
+    what: String,
+    query: String,
+    group: Option<String>,
+    one: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct OldService {
+    kind: String,
+    instance: String,
+    host: String,
+    port: u16,
+    txt: Vec<String>,
+    addresses: Vec<Ipv4Addr>,
+}
+
+#[derive(Deserialize)]
+struct Samples {
+    service: OldService,
+    announced: String,
+    goodbye: String,
+    queries: Vec<Asked>,
+}
+
+fn samples() -> (Samples, Service) {
+    let samples: Samples = serde_json::from_str(include_str!("samples/old-mdns.json")).unwrap();
+    let old = &samples.service;
+    let service = Service {
+        kind: old.kind.clone(),
+        instance: old.instance.clone(),
+        host: old.host.clone(),
+        port: old.port,
+        txt: old.txt.clone(),
+    };
+    (samples, service)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn unhex(text: &str) -> Vec<u8> {
+    let pairs = (0..text.len()).step_by(2);
+    let bytes = pairs.map(|at| u8::from_str_radix(&text[at..at + 2], 16).unwrap());
+    bytes.collect()
+}
+
+#[test]
+fn every_packet_is_the_one_the_old_version_sends() {
+    let (samples, service) = samples();
+    let at = &samples.service.addresses;
+    let whole = service.whole(at);
+    assert_eq!(hex(&whole.bytes(None)), samples.announced);
+    assert_eq!(hex(&whole.with_ttl(0).bytes(None)), samples.goodbye);
+    for asked in samples.queries {
+        let query = read_query(&unhex(&asked.query)).unwrap();
+        let reply = service.reply(&query.questions, at);
+        let group = reply.as_ref().map(|reply| hex(&reply.bytes(None)));
+        assert_eq!(group, asked.group, "{}", asked.what);
+        let one = reply.map(|reply| hex(&reply.with_ttl(10).bytes(Some(&query))));
+        assert_eq!(one, asked.one, "{}", asked.what);
+    }
+}
+
+#[test]
+fn a_broken_packet_is_not_a_question() {
+    let (samples, _) = samples();
+    let good = unhex(&samples.queries[0].query);
+    for length in 0..good.len() {
+        assert_eq!(read_query(&good[..length]), None, "{length}");
+    }
+    let with = |at: usize, bytes: &[u8]| {
+        let mut packet = good.clone();
+        packet[at..at + bytes.len()].copy_from_slice(bytes);
+        read_query(&packet)
+    };
+    assert_eq!(with(2, &[0x80]), None, "an answer");
+    assert_eq!(with(4, &[0, 0]), None, "no question");
+    assert_eq!(with(4, &[255, 255]), None, "too many");
+    assert_eq!(with(12, &[0xc0, 12]), None, "a name inside itself");
+    assert_eq!(with(12, &[0xc0, 255]), None, "a name outside");
+    assert_eq!(with(12, &[0x80]), None, "an odd length");
+    let mut pointing = vec![0, 7, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0];
+    pointing.extend(b"\x01a\x02bc\x00\x00\x0c\x00\x01");
+    pointing.extend(b"\x01x\xc0\x0e\x00\x0c\x80\x01");
+    let question = |name: &str| Question {
+        name: name.into(),
+        kind: PTR,
+    };
+    let questions = vec![question("a.bc"), question("x.bc")];
+    assert_eq!(read_query(&pointing), Some(Query { id: 7, questions }));
+}
+
+#[test]
+fn only_the_home_network_is_told() {
+    let internal = Card {
+        internal: true,
+        ..card("Ethernet 9", "192.168.9.9")
+    };
+    let cards = [
+        card("Wi-Fi", "192.168.1.5"),
+        card("Tailscale", "100.101.2.3"),
+        card("Internet", "8.8.8.8"),
+        card("docker0", "172.17.0.1"),
+        card("utun3", "10.1.1.1"),
+        internal,
+        card("Ethernet", "10.0.0.7"),
+        card("Ethernet", "10.0.0.7"),
+        card("Ethernet 2", "172.16.0.1"),
+        card("Ethernet 3", "172.31.0.1"),
+        card("Ethernet 4", "10.0.0.8"),
+    ];
+    let told: Vec<String> = cards::told_on(&cards)
+        .iter()
+        .map(|at| at.to_string())
+        .collect();
+    assert_eq!(
+        told,
+        ["192.168.1.5", "10.0.0.7", "172.16.0.1", "172.31.0.1"]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_is_answered_until_the_plugin_is_quiet_or_off() {
+    let (samples, service) = samples();
+    let cards = |addresses: &[Ipv4Addr]| -> Vec<Card> {
+        let each = addresses.iter().map(|at| card("Wi-Fi", &at.to_string()));
+        each.collect()
+    };
+    let cards = cards(&samples.service.addresses);
+    let reading: Reading = Arc::new(move || Ok(cards.clone()));
+    let lan = Lan::reading(net(), Reach::ThisComputer, reading);
+    let announce = Announce {
+        service: service.kind.clone(),
+        name: service.instance.clone(),
+        port: service.port,
+        txt: service.txt.clone(),
+    };
+    lan.announce(PHONES, announce.clone()).await.unwrap();
+    let port = lan.lock()[PHONES].port;
+    lan.announce(PHONES, announce.clone()).await.unwrap();
+    assert_eq!(lan.lock()[PHONES].port, port, "it was announced again");
+    let service = Service {
+        host: format!("{}.local", service.instance),
+        ..service
+    };
+    let phone = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let ask = unhex(&samples.queries[0].query);
+    let query = read_query(&ask).unwrap();
+    let wanted = service.reply(&query.questions, &samples.service.addresses);
+    let wanted = wanted.unwrap().with_ttl(10).bytes(Some(&query));
+    phone
+        .send_to(b"nonsense", ("127.0.0.1", port))
+        .await
+        .unwrap();
+    let mut packet = [0; 2000];
+    let until = Instant::now() + LONG;
+    loop {
+        phone.send_to(&ask, ("127.0.0.1", port)).await.unwrap();
+        let answered = timeout(Duration::from_millis(500), phone.recv(&mut packet)).await;
+        if answered.is_ok_and(|length| length.is_ok_and(|length| packet[..length] == wanted)) {
+            break;
+        }
+        assert!(Instant::now() < until, "no answer");
+    }
+    let mut answers = 0;
+    for _ in 0..200 {
+        phone.send_to(&ask, ("127.0.0.1", port)).await.unwrap();
+    }
+    while timeout(Duration::from_millis(150), phone.recv(&mut packet))
+        .await
+        .is_ok_and(|length| length.is_ok())
+    {
+        answers += 1;
+    }
+    assert!((1..60).contains(&answers), "{answers}");
+    lan.quiet(PHONES).await;
+    assert!(!lan.is_announcing(PHONES));
+    drop(UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).await.unwrap());
+    lan.announce(PHONES, announce).await.unwrap();
+    let port = lan.lock()[PHONES].port;
+    lan.release(PHONES);
+    let until = Instant::now() + LONG;
+    while UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).await.is_err() {
+        assert!(Instant::now() < until, "the port is still held");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test]
+async fn only_a_well_formed_service_is_announced() {
+    let lan = Lan::reading(net(), Reach::ThisComputer, Arc::new(|| Ok(Vec::new())));
+    let good = Announce {
+        service: "_fuyu-remote._tcp".into(),
+        name: "desk".into(),
+        port: 1,
+        txt: vec!["v=1".into()],
+    };
+    let change = |change: fn(&mut Announce)| {
+        let mut odd = good.clone();
+        change(&mut odd);
+        odd
+    };
+    for odd in [
+        change(|one| one.service = "fuyu._tcp".into()),
+        change(|one| one.service = "_fuyu._tcp.local".into()),
+        change(|one| one.service = "_a-name-too-long-for-this._tcp".into()),
+        change(|one| one.name = "a.b".into()),
+        change(|one| one.name = String::new()),
+        change(|one| one.name = "a".repeat(64)),
+        change(|one| one.port = 0),
+        change(|one| one.txt = vec!["x".repeat(256)]),
+        change(|one| one.txt = vec![String::new(); 17]),
+    ] {
+        let refused = lan.announce(PHONES, odd.clone()).await.unwrap_err();
+        assert_eq!(refused.code, Failure::BAD_PARAMS, "{odd:?}");
+    }
+    assert!(!lan.is_announcing(PHONES));
+}
+
+#[tokio::test]
+async fn this_computer_is_told_at_once() {
+    let reading: Reading = Arc::new(|| Ok(vec![card("Wi-Fi", "192.168.1.5")]));
+    let service = LanService(Lan::reading(net(), Reach::ThisComputer, reading));
+    let heard = Heard::default();
+    let mut flow = service.here(heard.out());
+    let until = Instant::now() + LONG;
+    let mut told = Vec::new();
+    while told.is_empty() {
+        assert!(begin(&mut flow).is_pending());
+        told = heard.take();
+        assert!(Instant::now() < until, "nothing told");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0]["cards"][0]["address"], "192.168.1.5");
+    assert_eq!(told[0]["host"], host());
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn the_cards_of_this_computer_can_be_read() {
+    let cards = read_cards().unwrap();
+    let own = cards.iter().find(|card| card.address == "127.0.0.1");
+    let own = own.expect("no loopback card");
+    assert!(own.internal);
+    assert_eq!(own.netmask, "255.0.0.0");
+    assert!(!host().is_empty());
+    for card in cards {
+        assert!(card.address.parse::<Ipv4Addr>().is_ok());
+        assert!(
+            card.mac.is_empty() || card.mac.len() >= 17,
+            "{}",
+            card.mac.len()
+        );
+    }
+}

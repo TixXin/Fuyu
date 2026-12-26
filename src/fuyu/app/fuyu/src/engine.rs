@@ -270,6 +270,7 @@ impl Engine {
         usable("commands", system::plugins(&kernel));
         let net = usable("the network", system::net(&kernel, AGENT, folder, blobs.clone(), secrets.clone()));
         if let Some(net) = &net {
+            usable("links to phones", system::links(&kernel, net, places::phones()));
             net.set_proxy(proxy::route(
                 &old::proxy(&setup.kept, secrets.as_ref()),
                 secrets.as_ref(),

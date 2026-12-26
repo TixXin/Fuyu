@@ -1,0 +1,72 @@
+//! `lan/v1`: this computer on the local network. Which addresses it has, and a service it lets
+//! others there find by multicast DNS.
+//!
+//! What is announced can be read by everyone on the same network. It ends with `quiet`, and when
+//! the plugin is turned off.
+
+mod fake;
+
+use fuyu_api::service;
+use serde::{Deserialize, Serialize};
+
+pub use fake::FakeLan;
+
+/// The service name.
+pub const SERVICE: &str = "lan/v1";
+/// The most bytes of one [`Announce::txt`] entry.
+pub const MAX_TXT: usize = 255;
+/// The most entries of [`Announce::txt`].
+pub const MAX_ENTRIES: usize = 16;
+
+/// An address of this computer.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Card {
+    /// What the system calls the network card, such as `Wi-Fi` or `en0`.
+    pub name: String,
+    /// An IPv4 address. A card with several is listed once for each.
+    pub address: String,
+    /// Such as `255.255.255.0`.
+    pub netmask: String,
+    /// The hardware address, such as `0a:1b:2c:3d:4e:5f`. Empty when it has none.
+    pub mac: String,
+    /// It only leads to this computer itself.
+    pub internal: bool,
+}
+
+/// This computer on the network.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Here {
+    /// The name of this computer.
+    pub host: String,
+    /// The cards that are connected.
+    pub cards: Vec<Card>,
+}
+
+/// A service others on the network can find.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Announce {
+    /// Such as `_example._tcp`.
+    pub service: String,
+    /// Tells this one from others that offer the same: 1 to 63 letters, digits, `-` and `_`.
+    pub name: String,
+    /// The port it is at.
+    pub port: u16,
+    /// What else others can read, such as `v=1`.
+    pub txt: Vec<String>,
+}
+
+service! {
+    /// This computer on the local network.
+    pub trait Lan as LanV1 = "lan/v1" {
+        /// Announces a service in place of the one this plugin announced before. It fails with
+        /// `failed` when the network does not let it.
+        async fn announce(Announce) -> ();
+        /// Announces nothing any more.
+        async fn quiet(()) -> ();
+        /// The addresses of this computer. A change is told within half a minute.
+        state here -> Here;
+    }
+}

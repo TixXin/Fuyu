@@ -1,5 +1,6 @@
 use std::{
     ffi::OsString,
+    net::Ipv4Addr,
     path::{Path, PathBuf},
 };
 
@@ -13,6 +14,7 @@ pub const NAME: &str = match option_env!("FUYU_RELEASE_NAME") {
 pub const BESIDE_THE_INSTALLED: bool = cfg!(debug_assertions) || option_env!("FUYU_RELEASE_NAME").is_none();
 pub const HOME: &str = "FUYU_NEXT_HOME";
 const PLUGINS: &str = "FUYU_NEXT_PLUGINS";
+const LAN: &str = "FUYU_NEXT_LAN";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Places {
@@ -101,6 +103,14 @@ impl Places {
     }
 }
 
+pub fn phones() -> Ipv4Addr {
+    phones_reach(option_env!("FUYU_RELEASE_NAME").is_some(), |name| std::env::var_os(name))
+}
+
+fn phones_reach(released: bool, read: impl Fn(&str) -> Option<OsString>) -> Ipv4Addr {
+    if released || read(LAN).is_some_and(|value| value == "1") { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST }
+}
+
 pub fn passwords() -> String {
     space(NAME)
 }
@@ -120,6 +130,15 @@ mod tests {
     use super::*;
 
     const HERE: &str = if cfg!(windows) { "C:\\here" } else { "/here" };
+
+    #[test]
+    fn a_trial_build_is_open_to_the_network_only_when_asked_to() {
+        let asked = |value: &'static str| move |name: &str| (name == LAN).then(|| OsString::from(value));
+        assert_eq!(phones_reach(true, |_| None), Ipv4Addr::UNSPECIFIED);
+        assert_eq!(phones_reach(false, |_| None), Ipv4Addr::LOCALHOST);
+        assert_eq!(phones_reach(false, asked("0")), Ipv4Addr::LOCALHOST);
+        assert_eq!(phones_reach(false, asked("1")), Ipv4Addr::UNSPECIFIED);
+    }
 
     #[test]
     fn a_folder_of_your_own_must_be_absolute() {

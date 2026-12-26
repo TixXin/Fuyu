@@ -161,11 +161,13 @@ last_reviewed: 2026-12-23
 - 第 1 批：`request`、`download`。订阅：`status`（断网、按流量计费）
 - `tls/v1`（已有）：不是 HTTP 的加密长连接，给邮件用。连、读（按行或按块）、写、关，也能把接下来的若干字节边解码边放进 `blob`；一律按系统证书校验，没有跳过的开关；IMAP、SMTP 的 `STARTTLS` 由主程序做完才交给插件，服务器不肯加密就连不上；走用户代理；一个插件最多 16 条，停用就断
 - `charset/v1`（已有）：把 GBK、Big5、Shift-JIS 这类老编码的字节读成文字，邮件和旧网页用；插件不用自己带对照表
-- 以后：`websocket`、`tcp`、`udp`、`listen`、`discover`、`announce`（局域网广播）
+- `links/v1`（已有）：只传文字的 WebSocket，给手机远控用。插件说听哪个端口、哪条路径，或者一直拨着哪些地址；连接在主程序手里，插件换新、崩溃重起都不断，这期间收到的先留着，回来后用 `list` 对账。没认出来的对方到点就断，收包有大小和速率上限；停用就全断
+- `lan/v1`（已有）：本机的名字和网卡，网络变了会再报；用多播 DNS 告诉同一个网络的设备这台电脑上有什么服务
+- 以后：`tcp`、`udp`、`discover`（找别的设备）
 - **`request`**：正文能按行收，也能一小块一小块收；没人要了马上断；连接、静默、总时长分开限；能带「没变就不重下」的条件；请求体能由文字、文件的一段、编号拼成，发的时候再编码
 - **`download`**：直接落盘，续传，几个地址抢，报进度，大过说好的两倍就停，下完核对校验值
 - **长连接**：归主程序拿着，断了自动重连。收下来的能边收边解码，直接落成文件或编号，邮件附件和手机传文件都靠它
-- 现有：代理 1,803 行最完整（系统代理、PAC、手填），改；下载抢源 328 行、局域网发现和证书 220 行，改；系统那层 400 行照搬（7/3）。32 个文件里 35 处各建各的 HTTP 客户端，合成一个。WebSocket 没有，新写。在 `K/system/proxy/`、`K/system/download_mirrors/`、`K/sync/lan/{tls,discovery}.rs`、`P/win32/winhttp_proxy.rs`、`P/macos/pac.rs`
+- 现有：代理 1,803 行最完整（系统代理、PAC、手填），改；下载抢源 328 行、局域网发现和证书 220 行，改；系统那层 400 行照搬（7/3）。32 个文件里 35 处各建各的 HTTP 客户端，合成一个。WebSocket 旧版没有，新写在 `links/v1`。在 `K/system/proxy/`、`K/system/download_mirrors/`、`K/sync/lan/{tls,discovery}.rs`、`P/win32/winhttp_proxy.rs`、`P/macos/pac.rs`
 - 接口：Win WinHTTP、`NetworkInformation`；Mac `scutil`、CFNetwork、Network.framework
 - 谁用：GitHub 问题、天气、股票、AI 服务、邮件、日历、同步、手机远控
 - 三问：系统接口

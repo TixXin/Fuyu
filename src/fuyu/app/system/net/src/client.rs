@@ -228,6 +228,14 @@ impl Net {
         self.inner.way_to(owner, "https", host, port, choice)
     }
 
+    pub(crate) fn note(&self, owner: &str, place: String) {
+        record(&self.inner.trace, owner, What::Domain, place);
+    }
+
+    pub(crate) fn system(&self) -> Arc<dyn SystemSource> {
+        self.inner.proxies.system()
+    }
+
     pub(crate) fn runtime(&self) -> Result<tokio::runtime::Handle> {
         let mut threads = lock(&self.inner.threads);
         if threads.is_none() {

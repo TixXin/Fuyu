@@ -32,7 +32,8 @@ use tokio_rustls::{
 
 use crate::{Net, proxy::explicit};
 use line::{Halves, Line, Stream, broke};
-use reach::{Plain, Target};
+pub(crate) use reach::Plain;
+use reach::Target;
 
 type Result<T> = std::result::Result<T, Failure>;
 
@@ -133,15 +134,10 @@ impl Tls {
         let (net, who, start) = (self.inner.net.clone(), owner.to_owned(), request.start);
         let work = async move {
             let connecting = async {
-                let asked = target.clone();
-                let way = tokio::task::spawn_blocking(move || {
-                    net.way_to(&who, &asked.host, asked.port, &choice)
-                });
-                let via = way.await.map_err(|error| Error::failed(error.to_string()))?;
-                let mut plain =
-                    reach::open(&target, via.as_deref(), Arc::clone(&config)).await?;
+                let reached = reach_out(net, who, &target, choice, Arc::clone(&config));
+                let (mut plain, proxied) = reached.await?;
                 switch::encrypted_next(&mut plain, start).await?;
-                Ok((shake(plain, &target, config).await?, via.is_some()))
+                Ok((shake(plain, &target, config).await?, proxied))
             };
             timeout(limit, connecting)
                 .await
@@ -157,6 +153,24 @@ impl Tls {
             id: place.id,
             proxied,
         })
+    }
+
+    pub(crate) async fn wire(
+        &self,
+        owner: &str,
+        host: &str,
+        port: u16,
+        encrypted: bool,
+    ) -> Result<Plain> {
+        let target = Target::of(host, port)?;
+        let config = self.config()?;
+        let (net, who) = (self.inner.net.clone(), owner.to_owned());
+        let reached = reach_out(net, who, &target, ProxyChoice::User, Arc::clone(&config));
+        let (plain, _) = reached.await?;
+        if !encrypted {
+            return Ok(plain);
+        }
+        Ok(Box::new(shake(plain, &target, config).await?))
     }
 
     pub async fn read(&self, owner: &str, wish: Read) -> Result<Got> {
@@ -320,6 +334,23 @@ impl Tls {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+async fn reach_out(
+    net: Net,
+    owner: String,
+    target: &Target,
+    choice: ProxyChoice,
+    config: Arc<ClientConfig>,
+) -> Result<(Plain, bool)> {
+    let asked = target.clone();
+    let way =
+        tokio::task::spawn_blocking(move || net.way_to(&owner, &asked.host, asked.port, &choice));
+    let via = way
+        .await
+        .map_err(|error| Error::failed(error.to_string()))?;
+    let plain = reach::open(target, via.as_deref(), config).await?;
+    Ok((plain, via.is_some()))
 }
 
 async fn shake(plain: Plain, target: &Target, config: Arc<ClientConfig>) -> Result<Stream> {
