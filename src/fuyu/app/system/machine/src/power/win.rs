@@ -164,10 +164,6 @@ impl Session for System {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/desktop/win.rs"]
-mod desktop;
-
-#[cfg(test)]
 mod tests {
     use std::sync::mpsc;
 
@@ -245,7 +241,7 @@ mod tests {
     #[test]
     fn windows_takes_a_request_with_and_without_the_display() {
         let _system = Requests.keep(false, "Fuyu test").expect("保持系统唤醒");
-        if !desktop::available("保持显示器唤醒") {
+        if !crate::desktop::available("保持显示器唤醒") {
             return;
         }
         let _display = Requests.keep(true, "Fuyu test").expect("保持显示器唤醒");

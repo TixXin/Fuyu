@@ -4,9 +4,6 @@ use fuyu_system_machine::sysinfo::BaseRequest;
 
 use super::{super::Sysinfo, *};
 
-#[path = "../../../../../tests/desktop/win.rs"]
-mod desktop;
-
 fn system() -> System {
     System::new(Arc::default(), Poller::default())
 }
@@ -135,7 +132,7 @@ fn a_full_battery_on_mains_power_is_plugged_in_but_not_charging() {
 
 #[test]
 fn the_state_of_the_screens_can_be_heard() {
-    if !desktop::available("订阅当前会话的屏幕状态") {
+    if !crate::desktop::available("订阅当前会话的屏幕状态") {
         return;
     }
     let watch = system().watch_displays(Box::new(|_| {})).unwrap();

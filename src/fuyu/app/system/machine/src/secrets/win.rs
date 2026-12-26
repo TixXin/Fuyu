@@ -158,10 +158,6 @@ fn refused(error: windows::core::Error, doing: &str) -> Error {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/desktop/win.rs"]
-mod desktop;
-
-#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -200,7 +196,7 @@ mod tests {
 
         let service = format!("fuyu-test-never-written-{}", std::process::id());
         let read = System.read(&service, "absent");
-        if read.as_ref().err() == Some(&failure) && !desktop::available("在登录会话中读取不存在的条目") {
+        if read.as_ref().err() == Some(&failure) && !crate::desktop::available("在登录会话中读取不存在的条目") {
             return;
         }
         assert!(read.unwrap().is_none());

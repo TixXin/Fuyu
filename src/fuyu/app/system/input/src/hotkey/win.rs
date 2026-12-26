@@ -126,10 +126,6 @@ impl Keyboard for System {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/desktop/win.rs"]
-mod desktop;
-
-#[cfg(test)]
 mod tests {
     use app_system_base::Code;
     use windows::Win32::{
@@ -154,7 +150,7 @@ mod tests {
             assert_eq!(take.recv_timeout(wait), Ok(Press::Down));
             assert_eq!(take.recv_timeout(wait), Ok(Press::Up));
         };
-        if !desktop::available("注册、占用和释放全局快捷键") {
+        if !crate::desktop::available("注册、占用和释放全局快捷键") {
             let press = pressed(&system.poller, accelerator.key, on);
             press();
             check_presses();

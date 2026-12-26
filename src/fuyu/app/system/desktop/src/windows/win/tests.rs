@@ -23,9 +23,6 @@ use windows::{
 
 use super::*;
 
-#[path = "../../../../../tests/desktop/win.rs"]
-mod desktop;
-
 fn open(extra: WINDOW_EX_STYLE, title: PCWSTR, owner: Option<HWND>) -> HWND {
     let window = unsafe {
         CreateWindowExW(
@@ -81,7 +78,7 @@ fn ordinary_windows_are_listed_and_a_minimized_one_is_restored() {
 #[ignore = "run by the test above in a process of its own: it activates windows, which hangs \
             beside the UI Automation tests when they are destroyed"]
 fn on_a_hidden_desktop() {
-    let interactive = desktop::available("枚举可见窗口、切换前台和最大化窗口");
+    let interactive = crate::desktop::available("枚举可见窗口、切换前台和最大化窗口");
     thread::spawn(move || {
         let name = HSTRING::from(format!("fuyu-windows-{}", std::process::id()));
         let desktop = unsafe {

@@ -38,9 +38,6 @@ use windows::{
 use super::content::{WIN_DIB, WIN_DIBV5, WIN_TEXT};
 use super::*;
 
-#[path = "../../../../../tests/desktop/win.rs"]
-mod desktop;
-
 const ROLE: &str = "FUYU_CLIPBOARD_STATION_ROLE";
 const EXPECTED: &str = "FUYU_CLIPBOARD_STATION";
 const PASSED: &str = "station checks passed";
@@ -57,7 +54,7 @@ fn the_real_clipboard_code_works_in_a_window_station_of_its_own() {
             let here = app_system_base::path::to_slash(&env::temp_dir().join("here"));
             assert!(!board.is_network(&here), "{here}");
             assert!(board.is_network("//server/share/a.txt"));
-            if !desktop::available("在独立窗口站中读写和监听剪贴板") {
+            if !crate::desktop::available("在独立窗口站中读写和监听剪贴板") {
                 return;
             }
             let output = Command::new(env::current_exe().expect("this program"))
