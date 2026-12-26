@@ -1549,6 +1549,7 @@ dependencies = [
  "fuyu-contracts-clipboard",
  "fuyu-contracts-island",
  "fuyu-contracts-planner",
+ "fuyu-contracts-sync",
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-data",

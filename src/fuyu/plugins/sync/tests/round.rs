@@ -2,7 +2,11 @@ mod world;
 
 use std::sync::Arc;
 
+use fuyu_contracts_sync::data::{SNIPPETS, SyncDataV1};
 use fuyu_plugin::Surface;
+use fuyu_plugin::api::{Contract, Inbound, raw};
+use fuyu_plugin::fake::Fake;
+use sync::feed::{Got, to_write};
 use fuyu_plugin::api::Point;
 use fuyu_system_base::timer::Due;
 use fuyu_system_data::fs::{At, Fs};
@@ -566,4 +570,62 @@ fn e2ee_lifecycle_downgrade_guards_plain_agreed_and_multi_location_key_retention
             "{cloud_c}/fuyu-sync/devices/devc000000000003/v4-plugin-secrets.json"
         ))
         .is_none());
+}
+
+fn say(fake: &mut Fake<sync::Sync>, id: u64, method: &str, body: Value) {
+    fake.send(Inbound::Call {
+        id,
+        service: SyncDataV1::NAME.to_owned(),
+        method: method.to_owned(),
+        body: raw(&body).unwrap(),
+        caller: vec!["@fuyu/snippets".to_owned()],
+    });
+}
+
+fn device(cloud: &str, world: &TestWorld, id: &str) {
+    configure_folder(world, cloud);
+    world.put_own_file(
+        "sync-device.json",
+        format!(r#"{{"deviceId":"{id}","createdAt":1800000000000}}"#).into_bytes(),
+    );
+}
+
+#[test]
+fn what_a_data_plugin_gives_reaches_the_other_computer_and_comes_back_as_a_write() {
+    let cloud = "/cloud/FuyuSync";
+    let world_a = TestWorld::default();
+    setup_cloud_dir(&world_a, cloud);
+    device(cloud, &world_a, "deva000000000001");
+    let phrase = json!({ "id": "p1", "title": "Hello", "text": "hello there" });
+
+    let mut fake_a = world_a.boot("en");
+    say(&mut fake_a, 1, "offer", json!({ "store": SNIPPETS }));
+    fire_timer(&mut fake_a, STARTUP_TIMER);
+    let page = json!({
+        "ask": 1,
+        "store": SNIPPETS,
+        "entries": [{ "id": "p1", "atMs": FIXED_NOW_MS, "deleted": false, "value": phrase }],
+    });
+    say(&mut fake_a, 2, "give", page);
+    let written = world_a
+        .raw_fs
+        .file(&format!("{cloud}/fuyu-sync/devices/deva000000000001/snippets.json"))
+        .expect("the phrase is in the shared folder");
+    assert!(String::from_utf8(written).unwrap().contains("hello there"));
+
+    let world_b = TestWorld::with_shared_fs(Arc::clone(&world_a.raw_fs));
+    device(cloud, &world_b, "devb000000000002");
+    let mut fake_b = world_b.boot("en");
+    say(&mut fake_b, 1, "offer", json!({ "store": SNIPPETS }));
+    fire_timer(&mut fake_b, STARTUP_TIMER);
+    say(&mut fake_b, 2, "give", json!({ "ask": 1, "store": SNIPPETS, "entries": [] }));
+
+    let empty = Got::from([(SNIPPETS.to_owned(), Vec::new())]);
+    let writes = futures_poll(to_write(world_b.slim_fs(), empty));
+    assert_eq!(writes.len(), 1);
+    assert_eq!(writes[0].1[0].value["text"], "hello there");
+    assert!(!writes[0].1[0].deleted);
+
+    let same = Got::from([(SNIPPETS.to_owned(), writes[0].1.clone())]);
+    assert!(futures_poll(to_write(world_b.slim_fs(), same)).is_empty());
 }

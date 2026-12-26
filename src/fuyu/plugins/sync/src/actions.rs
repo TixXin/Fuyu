@@ -1,3 +1,4 @@
+use fuyu_contracts_sync::data::{Asked, SyncDataV1, Write};
 use fuyu_contracts_island::Settings as IslandSettings;
 use fuyu_plugin::Cx;
 use fuyu_plugin::api::Caller;
@@ -396,6 +397,7 @@ impl Sync {
                 }
             }
             Act::Due(due) => match due.id.as_str() {
+                crate::feed::GATHER_TIMER => self.gathered(cx),
                 STARTUP_TIMER | PUSH_TIMER | PULL_TIMER | RETRY_TIMER => {
                     self.trigger_round(cx, RoundOptions::default(), None);
                 }
@@ -410,6 +412,13 @@ impl Sync {
                 }
                 _ => {}
             },
+            Act::Gathered => self.gathered(cx),
+            Act::Fed(writes) => {
+                let ask = crate::feed::lock(&self.feed).ask();
+                for (store, entries) in writes {
+                    cx.publish(SyncDataV1::asked(), &Asked::Write(Write { ask, store, entries }));
+                }
+            }
             Act::OldImported(res) => {
                 self.screen.importing = false;
                 if res.is_ok() {
@@ -433,6 +442,11 @@ impl Sync {
             }
             Act::RoundFinished(output, notice) => {
                 self.screen.busy = false;
+                let got = std::mem::take(&mut self.screen.got);
+                if !got.is_empty() {
+                    let fs = cx.service::<FsV1>();
+                    cx.run(crate::feed::to_write(fs, got), Act::Fed);
+                }
                 self.status = output.status;
                 self.clock = output.clock;
                 self.screen.budget = output.budget;

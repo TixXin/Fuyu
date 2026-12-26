@@ -18,6 +18,7 @@ fuyu-contracts-clipboard.workspace = true
 fuyu-contracts-island.workspace = true
 fuyu-contracts-planner.workspace = true
 fuyu-plugin.workspace = true
+fuyu-contracts-sync.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-data.workspace = true
 fuyu-system-input.workspace = true
@@ -38,6 +39,7 @@ icon = "assets/icon.svg"
 categories = ["productivity"]
 keywords = ["sync", "cloud", "webdav", "encryption", "backup", "devices", "同步", "跨设备", "网盘", "坚果云", "端到端加密"]
 memory_mb = 128
+provides = ["sync.data/v1"]
 uses = [
   "clipboard/v1",
   "clipboard-history/v1",

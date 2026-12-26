@@ -28,7 +28,7 @@
 - [ ] `sync-device.json` 损坏时改名 `.damaged-<毫秒>.json` 并生成新 16 位十六进制设备 id；暂时读不出时报错而不换设备 id
 - [ ] 和旧版共用位置只按旧格式写 `todos`（含每日笔记）、`snippets`、`links` 三类；新版其余类别文件名加 `v4-` 前缀隔离，避免覆盖旧版客户端
 - [ ] 待办与每日笔记经现有 `todos/v1`、`notes/v1` 契约与本机同步底稿联动读写，跨设备合并并写回
-- [ ] 短语、书签、剪贴板收藏、动作、倒数日及主程序设置/预设/已装插件名单/插件存储的数据插件接入（缺契约：`sdk/contracts/sync` 为空，`sync.data/v1` 及主程序设置同步接口尚未定义；本插件已实现 `snippets`、`links` 去重与 `sortKey` 重排、`clip-favorites` 哈希校验与 `pinKey` 冲突消解、`plugin-secrets` 盐值摘要与防误删规则的完整合并引擎及测试，待 `sync.data/v1` 就绪后接入各插件）
+- [ ] 短语和网址收藏经 `sync.data/v1` 与短语插件读写（`src/feed.rs`，有测试；还没在真主程序里跑过）。本轮不接：剪贴板收藏、动作、倒数日、预设、主程序设置、已装插件名单、插件设置和密钥
 - [ ] 第一次同步合并前请求主程序创建升级前快照备份（缺主程序接口：`market` / `backup` 的快照创建服务尚未在 `sdk/` 暴露）
 - [ ] 第一次启动经 `legacy/v1` 与 `fs/v1` 只读导入旧版 `sync-config.json`、`sync-device.json`、`sync-encrypted.json`、`sync-state/`、`sync-lan-peers.json`，不修改旧文件；旧文件暂时读不出时下次启动再试
 - [ ] 旧版系统凭据库中的 `com.tixxin.fuyu.sync` 密钥自动迁入插件 `secrets/v1`（本插件已在导入时调用 `legacy/v1::adopt_secrets`，但主程序 `app/migrate/src/legacy.rs` 的 `ADOPTABLE` 目前仅登记了 `@fuyu/calendar`，需主程序补登记 `@fuyu/sync`）

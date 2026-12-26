@@ -6,6 +6,7 @@ pub mod clock;
 pub mod config;
 pub mod crypto;
 pub mod e2ee;
+pub mod feed;
 pub mod layout;
 pub mod local_data;
 pub mod merge;
@@ -21,6 +22,8 @@ pub mod view;
 pub mod webdav;
 pub mod webdav_proto;
 
+use fuyu_contracts_sync::data::{Asked, Entry, Since, SyncDataV1};
+use crate::feed::lock;
 use std::sync::Arc;
 
 use fuyu_plugin::api::{Caller, Closed, Edit, Point};
@@ -95,6 +98,8 @@ pub enum NoticeKind {
 #[derive(Default)]
 pub struct Screen {
     pub busy: bool,
+    pub gathering: Option<(RoundOptions, Option<NoticeKind>)>,
+    pub got: feed::Got,
     pub importing: bool,
     pub testing_webdav: bool,
     pub managing: bool,
@@ -126,6 +131,8 @@ pub struct Sync {
     pub status: SyncStatus,
     #[serde(skip)]
     pub screen: Screen,
+    #[serde(skip)]
+    pub feed: feed::Shared,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -158,6 +165,10 @@ pub enum Act {
     Woke,
     #[serde(skip)]
     Due(Due),
+    #[serde(skip)]
+    Gathered,
+    #[serde(skip)]
+    Fed(Vec<(String, Vec<Entry>)>),
     #[serde(skip)]
     OldImported(Result<Vec<String>, String>),
     #[serde(skip)]
@@ -284,6 +295,36 @@ impl Sync {
         }
         self.screen.busy = true;
         self.screen.local_error = None;
+        if lock(&self.feed).offered.is_empty() {
+            self.run_round(cx, options, notice, feed::Got::new());
+            return;
+        }
+        let (ask, stores) = lock(&self.feed).begin();
+        self.screen.gathering = Some((options, notice));
+        for store in stores {
+            cx.publish(SyncDataV1::asked(), &Asked::Changes(Since { ask, store, since: 0 }));
+        }
+        self.schedule_after(cx, feed::GATHER_TIMER, feed::GATHER_MS);
+    }
+
+    pub(crate) fn gathered(&mut self, cx: &mut Cx<Act>) {
+        if let Some((options, notice)) = self.screen.gathering.take() {
+            let got = lock(&self.feed).take();
+            self.run_round(cx, options, notice, got);
+        }
+    }
+
+    fn run_round(
+        &mut self,
+        cx: &mut Cx<Act>,
+        options: RoundOptions,
+        notice: Option<NoticeKind>,
+        got: feed::Got,
+    ) {
+        let device = self.status.device_id.clone();
+        self.screen.got = if device.is_some() { got } else { feed::Got::new() };
+        let kept = self.screen.got.clone();
+        let fs = cx.service::<FsV1>();
         let deps = self.round_deps(cx);
         let clock = self.clock.clone();
         let status = self.status.clone();
@@ -293,6 +334,9 @@ impl Sync {
         let system = cx.system().to_owned();
         cx.run(
             async move {
+                if let Err(why) = feed::keep(&*fs, &kept, &device.unwrap_or_default()).await {
+                    eprintln!("what other plugins gave could not be kept: {why}");
+                }
                 let out = run_sync_round(
                     deps,
                     clock,
@@ -521,6 +565,12 @@ impl Plugin for Sync {
             self.screen.budget = RateBudget::new();
         }
         self.sync_drafts_from_status();
+        let server = feed::Server {
+            feed: Arc::clone(&self.feed),
+            handle: cx.handle(),
+        };
+        cx.provide::<SyncDataV1>(Arc::new(server));
+        cx.publish(SyncDataV1::wanted(), &());
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(PowerV1::wake(), (), |()| Act::Woke);
         cx.watch(TodosV1::changed(), (), |_| Act::LocalChanged);
