@@ -298,6 +298,10 @@ export declare const SocketsV1: Service<"sockets/v1",
   { listeners: Method<number, Array<import('./system.js').NetSocketsListener>, false> },
   {  },
   {  }>
+export declare const TcpV1: Service<"tcp/v1",
+  { open: Method<import('./system.js').NetTcpOpen, import('./system.js').NetTcpOpened, false>; write: Method<import('./system.js').NetTcpWrite, null, false>; read: Method<import('./system.js').NetTcpRead, import('./system.js').NetTcpGot, false>; close: Method<import('./system.js').NetTcpClose, null, false> },
+  {  },
+  {  }>
 export declare const TlsV1: Service<"tls/v1",
   { connect: Method<import('./system.js').NetTlsConnect, import('./system.js').NetTlsConnected, false>; read: Method<import('./system.js').NetTlsRead, import('./system.js').NetTlsGot, false>; write: Method<import('./system.js').NetTlsWrite, null, false>; keep: Method<import('./system.js').NetTlsKeep, import('./system.js').NetTlsKept, false>; close: Method<import('./system.js').NetTlsClose, null, false> },
   {  },
