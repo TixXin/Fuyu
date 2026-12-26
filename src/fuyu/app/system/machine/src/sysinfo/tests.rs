@@ -151,9 +151,13 @@ fn the_network_has_no_speed_before_there_are_two_counts() {
         network: true,
         ..BaseRequest::default()
     };
+    let begun = Instant::now();
     assert_eq!(sysinfo.base(request).unwrap().network, None);
     let speed = sysinfo.base(request).unwrap().network.unwrap();
-    assert!(speed.down_bytes_per_sec > 1 << 20, "{speed:?}");
+    let slowest = f64::from(1 << 20) / begun.elapsed().as_secs_f64();
+    let fastest = f64::from(1 << 20) / SHORT_SAMPLE.as_secs_f64();
+    let down = speed.down_bytes_per_sec as f64;
+    assert!(down >= slowest.floor() && down <= fastest.ceil(), "{speed:?}");
 }
 
 #[test]

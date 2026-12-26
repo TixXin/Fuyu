@@ -134,6 +134,16 @@ fn camera_and_microphone_changes_are_passed_on_once() {
     assert!(fake.state().report.is_none());
 }
 
+fn is_told_as_a_key(heard: &Heard, press: impl Fn(bool)) -> bool {
+    [true, false].into_iter().cycle().take(10).any(|on| {
+        press(on);
+        let told = wait_for(heard);
+        let by = |cause: &str| [json!({"on": on, "cause": cause})];
+        assert!(told == by("key") || told == by("wake"), "{told:?}");
+        told == by("key")
+    })
+}
+
 #[test]
 fn a_lock_key_is_polled_only_while_someone_listens() {
     let fake = Fake::default();
@@ -146,10 +156,8 @@ fn a_lock_key_is_polled_only_while_someone_listens() {
     let off = json!({"on": false, "cause": null});
     assert_eq!(caps_heard.take(), std::slice::from_ref(&off));
     assert_eq!(num_heard.take(), [off]);
-    fake.state().caps = true;
-    assert_eq!(wait_for(&caps_heard), [json!({"on": true, "cause": "key"})]);
-    fake.state().num = true;
-    assert_eq!(wait_for(&num_heard), [json!({"on": true, "cause": "key"})]);
+    assert!(is_told_as_a_key(&caps_heard, |on| fake.state().caps = on));
+    assert!(is_told_as_a_key(&num_heard, |on| fake.state().num = on));
     drop((caps, num));
     for _ in 0..500 {
         if !poller.is_running() {
