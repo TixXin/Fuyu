@@ -39,10 +39,16 @@ async function download(folder, version, name, limit) {
   return { path, size, sha256: digest.digest("hex") };
 }
 
+function gitPath(path) {
+  if (process.platform !== "win32") return path;
+  return path.replaceAll("\\", "/").replace(/^([A-Za-z]):/, (_, drive) => "/" + drive.toLowerCase());
+}
+
 async function signedSums(folder, version) {
   const list = await download(folder, version, "SHASUMS256.txt", 1 << 20);
   const signature = await download(folder, version, "SHASUMS256.txt.sig", 1 << 20);
-  execFileSync("gpgv", ["--homedir", folder, "--keyring", resolve(ring), signature.path, list.path], { stdio: "inherit" });
+  const args = ["--homedir", folder, "--keyring", resolve(ring), signature.path, list.path].map(gitPath);
+  execFileSync("gpgv", args, { stdio: "inherit" });
   return (await readFile(list.path, "utf8")).split(/\r?\n/);
 }
 
