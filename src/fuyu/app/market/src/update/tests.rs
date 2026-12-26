@@ -371,7 +371,8 @@ fn an_update_cut_off_before_the_end_is_put_right_at_the_next_start() {
     let (_folder, plan, _machine) = updating(true, Seen::Still);
     put(plan.install.join("bundled").join("a"), "half");
     assert_eq!(resume(&plan.work, "1.1.0", &plan.install, 1, 7), Resume::Open);
-    assert_eq!(held(&plan), ["old", "old"]);
+    let left_alone = cfg!(target_os = "macos");
+    assert_eq!(held(&plan), ["old", if left_alone { "half" } else { "old" }], "on a Mac the whole app trades places at once");
     assert!(!plan.work.join(PENDING).exists() && failed_version(&plan.work).is_none());
 }
 
