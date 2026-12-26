@@ -2,6 +2,8 @@ use fuyu_api::Point;
 
 use crate::Failed;
 
+mod menu;
+
 struct Service {
     id: &'static str,
     path: &'static str,
@@ -92,7 +94,7 @@ fn describe(service: &Service) -> String {
     let header = format!("{id}  {path}::{contract}");
     let manifest = format!("例子 / example:\nuses = [\"{id}\"]");
     if service.id == "island/v1" {
-        return format!("{header}\nRust 方法和字段 / Rust methods and fields\n  {methods}\n{fields}{manifest}\n{ISLAND_EXAMPLE}");
+        return format!("{header}\nRust 方法和字段 / Rust methods and fields\n  {methods}\n{fields}{manifest}\n{ISLAND_EXAMPLE}\n\n{}", menu::HELP);
     }
     format!("{header}\n  {methods}\n{fields}{manifest}\n\nuse {path}::*;\n{}", example(service))
 }
@@ -125,7 +127,11 @@ fn point_docs(point: Point) -> String {
             format!("Plugin::{signature}")
         }
     };
-    let more = if point == Point::Window { "\n窗口服务 / Window service: fuyu plugin docs island/v1" } else { "" };
+    let more = if point == Point::Window {
+        format!("\n窗口服务 / Window service: fuyu plugin docs island/v1\n\n{}", menu::HELP)
+    } else {
+        String::new()
+    };
     format!("{id}  Point::{point:?}\n  {method}\n例子 / example:\npoints = [{{ kind = \"{id}\", id = \"main\", title = {{ zh = \"示例\", en = \"Demo\" }}{extra} }}]{command}{more}")
 }
 

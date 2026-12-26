@@ -7,6 +7,8 @@ use serde_json::{Map, Value};
 
 use crate::Failed;
 
+mod menu;
+
 pub fn manifest_of(package: &Value) -> Result<Manifest, Failed> {
     let name = package["name"].as_str().unwrap_or_default();
     let Some(written) = package["metadata"]["fuyu"].as_object() else {
@@ -101,6 +103,7 @@ pub fn problems(manifest: &Manifest, dir: &Path) -> Vec<String> {
     }));
     found.extend(manifest.delivery_problems());
     found.extend(manifest.action_extensions().problems);
+    menu::check(manifest, &mut found);
     for command in &manifest.commands {
         for link in &command.opens_links {
             if !valid_link(link) {
