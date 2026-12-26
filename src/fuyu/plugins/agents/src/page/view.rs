@@ -27,7 +27,10 @@ fn to_u32(count: usize) -> u32 {
 }
 
 pub(crate) fn short(raw: &str, most: usize) -> String {
-    raw.chars().take(most).collect()
+    if raw.chars().nth(most).is_none() {
+        return raw.to_owned();
+    }
+    raw.chars().take(most.saturating_sub(1)).chain(['…']).collect()
 }
 
 pub(crate) fn shown_title<'a>(entry: &'a Entry, env: &'a Env) -> &'a str {
