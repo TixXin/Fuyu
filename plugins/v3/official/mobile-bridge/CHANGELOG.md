@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 0.39.8
+
+- 手机重新配对或重新连接时，等新的连接正常通信了，电脑才更新名单、换掉原来的连接。
+- 电脑锁屏时，手机上的桌面视图只显示「已锁屏」，解锁后再看。
+
+- When a phone pairs again or reconnects, the computer updates its list and replaces the earlier connection only once the new one is talking normally.
+- While the computer is locked, the desktop view on the phone only says so; look again after unlocking.
+
 ## 0.39.7
 
 - 已配对的手机改了名字后，等它在这次连接里正常通信了，电脑上的名单才跟着更新。

@@ -148,5 +148,5 @@ export async function acceptHello({ identity, envelope, authorize, welcome = {},
     recvDirection: DIRECTION.toDesktop,
     nextSendSeq: 1,
   });
-  return { ok: true, deviceId: header.d, device: decision.device, pending: decision.pending, publicKey: hello.publicKey, name: hello.name, channel, reply };
+  return { ok: true, deviceId: header.d, device: decision.device, pending: decision.pending, joining: decision.joining, publicKey: hello.publicKey, name: hello.name, channel, reply };
 }

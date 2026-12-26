@@ -27,6 +27,8 @@ export class DesktopGateway {
     this.tokens = new Map();
     this.seenNonces = new Map();
     this.sessions = new Map();
+    this.arrivals = new Map();
+    this.opening = new Map();
     this.sessionSeq = 0;
     this.links = new Map();
     this.stats = { replayed: 0, rejected: 0 };
@@ -111,6 +113,7 @@ export class DesktopGateway {
       this.sessions.delete(key);
       if (!session.link.shared) session.link.close(4403, "revoked");
     }
+    this.dropArrivals((session) => session.deviceId === deviceId);
     if (existed) this.onDevicesChanged(this.listDevices());
     this.onSessionsChanged(this.listDevices());
     return existed;
@@ -141,10 +144,16 @@ export class DesktopGateway {
         changed = true;
       }
     }
+    this.dropArrivals((session) => session.link.id === link.id);
     if (changed) this.onSessionsChanged(this.listDevices());
   }
 
+  dropArrivals(matches) {
+    for (const [key, session] of this.arrivals) if (matches(session)) this.arrivals.delete(key);
+  }
+
   dropPeer(link, deviceId) {
+    this.arrivals.delete(`${link.id}:${deviceId}`);
     if (this.sessions.delete(`${link.id}:${deviceId}`)) this.onSessionsChanged(this.listDevices());
   }
 
@@ -201,7 +210,7 @@ export class DesktopGateway {
       if (!known && this.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };
       this.recordNonce(hello.nonce);
       this.pairs.clearDenial(hello, link);
-      return { ok: true, device: this.addDevice(hello) };
+      return known ? { ok: true, device: known, joining: hello } : { ok: true, device: this.addDevice(hello) };
     }
     if (!known && hello.request) return this.pairs.begin(hello, link);
     if (!known || !timingSafeEqualText(known.publicKey, hello.publicKey)) return { ok: false, reason: "not-paired" };
@@ -221,22 +230,20 @@ export class DesktopGateway {
   async receive(link, envelope, from = envelope?.from) {
     if (handshakeKind(envelope) === "hello") return this.handleHello(link, envelope);
     const deviceId = link.shared ? from : this.directDevice(link);
-    const session = deviceId ? this.sessions.get(`${link.id}:${deviceId}`) : undefined;
-    if (!session) {
-      this.stats.rejected++;
+    const opened = deviceId ? await this.openInTurn(`${link.id}:${deviceId}`, envelope) : null;
+    if (!opened) {
+      if (!deviceId) this.stats.rejected++;
       return;
     }
-    let message;
-    try {
-      message = await session.channel.open(envelope);
-    } catch (error) {
-      if (error?.code === "REPLAY") this.stats.replayed++;
-      else this.stats.rejected++;
-      return;
-    }
+    const { session, message } = opened;
     if (session.pairing) {
       if (isRequest(message)) await this.pairs.handle(session, message);
       return;
+    }
+    if (session.joining) {
+      const joined = session.joining;
+      session.joining = null;
+      if (this.devices.has(session.deviceId)) this.addDevice(joined);
     }
     const device = this.devices.get(session.deviceId);
     if (!device || !timingSafeEqualText(device.publicKey, session.publicKey)) {
@@ -252,6 +259,38 @@ export class DesktopGateway {
     }
     if (session.closing) return;
     if (isRequest(message)) await this.handleRequest(session, message);
+  }
+
+  async openInTurn(key, envelope) {
+    const turn = (this.opening.get(key) ?? Promise.resolve()).then(() => this.openNext(key, envelope));
+    this.opening.set(key, turn);
+    try {
+      return await turn;
+    } finally {
+      if (this.opening.get(key) === turn) this.opening.delete(key);
+    }
+  }
+
+  async openNext(key, envelope) {
+    const session = this.sessions.get(key);
+    if (!session) {
+      this.stats.rejected++;
+      return null;
+    }
+    try {
+      return { session, message: await session.channel.open(envelope) };
+    } catch (error) {
+      const arrival = this.arrivals.get(key);
+      const message = arrival ? await arrival.channel.open(envelope).catch(() => undefined) : undefined;
+      if (message !== undefined && this.arrivals.get(key) === arrival) {
+        this.arrivals.delete(key);
+        this.sessions.set(key, arrival);
+        return { session: arrival, message };
+      }
+      if (error?.code === "REPLAY") this.stats.replayed++;
+      else this.stats.rejected++;
+      return null;
+    }
   }
 
   directDevice(link) {
@@ -300,9 +339,11 @@ export class DesktopGateway {
         session.pairing?.controller.abort();
       }
     }
-    const session = { deviceId: result.deviceId, publicKey: result.publicKey, name: result.name, link, channel: result.channel, verified: false, seq: ++this.sessionSeq, data: new Map(), pairing };
+    const session = { deviceId: result.deviceId, publicKey: result.publicKey, name: result.name, link, channel: result.channel, verified: false, seq: ++this.sessionSeq, data: new Map(), pairing, joining: result.joining ?? null };
     if (pairing) pairing.session = session;
-    this.sessions.set(`${link.id}:${result.deviceId}`, session);
+    const key = `${link.id}:${result.deviceId}`;
+    if (this.sessions.get(key)?.verified) this.arrivals.set(key, session);
+    else this.sessions.set(key, session);
   }
 
   async handleRequest(session, request) {
