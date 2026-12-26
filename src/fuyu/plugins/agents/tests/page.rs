@@ -126,3 +126,17 @@ fn a_long_record_is_shown_in_pieces_that_fit() {
     has(&older, &["第14段", "回到最新"]);
     lacks(&older, &["第29段"]);
 }
+
+#[test]
+fn an_answer_of_thousands_of_lines_is_shown_whole() {
+    let mut world = world(Status::Done, Some(Wire::Wezterm));
+    let lines: String = (0..3_000).map(|n| format!("第{n}行 已处理\n")).collect();
+    world.fs.put(RECORD, said("user", "逐行列出来") + &said("assistant", &lines));
+    world.act(&Act::Open(key()));
+    let page = world.page();
+    assert!((0..3_000).all(|n| page.contains(&format!("第{n}行 "))), "a line is missing");
+    lacks(&page, &["太长"]);
+    world.fs.put(RECORD, said("assistant", &"很长的一行\n".repeat(10_000)));
+    world.put(CLAUDE, vec![running(Status::Done, NOW + 9)]);
+    has(&world.page(), &["太长"]);
+}

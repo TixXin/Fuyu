@@ -1,11 +1,12 @@
 use fuyu_contracts_agents::transcript::{Entry, Missing, Page, Who};
 use fuyu_system_data::fs::{Fs, Read};
 
-use crate::{mask::mask, record::Format, record::Reader, scan};
+use crate::{mask::mask, record::Format, record::Limits, record::Reader, scan};
 
 /// The bytes of a record read at a time.
 pub const CHUNK: u64 = 256 * 1024;
 const MOST_CHUNK: u64 = 4 * 1024 * 1024;
+const MOST_TEXT: usize = 96 * 1024;
 const MOST_ENTRIES: usize = 40;
 const MOST_READS: usize = 8;
 
@@ -19,7 +20,8 @@ fn said(format: Format, chunk: &[u8], start: u64) -> Option<Said> {
         0 => 0,
         _ => chunk.iter().position(|byte| *byte == b'\n').filter(|at| at + 1 < chunk.len())? + 1,
     };
-    let mut reader = Reader::new(format);
+    let limits = Limits { max_text_bytes: MOST_TEXT, ..Limits::default() };
+    let mut reader = Reader::with_limits(format, limits);
     let mut found: Vec<Entry> = Vec::new();
     let mut at = start + skipped as u64;
     for line in chunk[skipped..].split_inclusive(|byte| *byte == b'\n') {
