@@ -1,0 +1,322 @@
+use std::rc::Rc;
+
+use app_kit::{
+    Radius, Size, Theme,
+    badge::with_digit,
+    button::{Button, ButtonStyle},
+    empty::{Empty, EmptyKind},
+    icon::Icon,
+    stage,
+};
+use app_shell_core::{
+    pages::{
+        keys::{Focus, Held, KeyAction, KeyPress, action},
+        layout::Step,
+        shortcut::pressed_digit,
+    },
+    place::Area,
+    wing::{HeaderLook, View},
+};
+use gpui::{
+    AnimationExt, AnyElement, Context, Div, Entity, ExternalPaths, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, Render, Role, ScrollDelta, ScrollEvent, SharedString,
+    StatefulInteractiveElement, Styled, WeakEntity, Window, div, prelude::FluentBuilder, px, size,
+};
+
+use super::{SideWing, WingDeed, strip::strip, words::wing_name};
+use crate::{
+    host::{PageEntry, Standing},
+    letters::lettered,
+    window::closes_a_window,
+    words::{Word, turn_to},
+};
+
+const HEADER: f32 = 40.0;
+const SIDE: f32 = 14.0;
+const DIGITS: &str = "Alt";
+
+pub struct Drawer {
+    wing: WeakEntity<SideWing>,
+}
+
+fn put(at: Area) -> Div {
+    div()
+        .absolute()
+        .left(px(at.left as f32))
+        .top(px(at.top as f32))
+        .w(px(at.width as f32))
+        .h(px(at.height as f32))
+}
+
+fn centered(inside: impl IntoElement) -> AnyElement {
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(inside)
+        .into_any_element()
+}
+
+impl Drawer {
+    pub fn new(wing: &Entity<SideWing>, cx: &mut Context<Self>) -> Self {
+        cx.observe(wing, |_, _, cx| cx.notify()).detach();
+        Self {
+            wing: wing.downgrade(),
+        }
+    }
+
+    pub(super) fn ask(
+        &self,
+        cx: &mut Context<Self>,
+        work: impl FnOnce(&mut SideWing, &mut Context<SideWing>),
+    ) {
+        drop(self.wing.update(cx, work));
+    }
+
+    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(wing) = self.wing.upgrade() else {
+            return;
+        };
+        let pressed = with_digit(&event.keystroke, cx);
+        let modifiers = pressed.modifiers;
+        let held = Held {
+            ctrl: modifiers.control,
+            alt: modifiers.alt,
+            shift: modifiers.shift,
+            win: modifiers.platform,
+        };
+        if pressed.key == "escape" && !modifiers.modified() || closes_a_window(&pressed) {
+            cx.stop_propagation();
+            wing.update(cx, |wing, cx| wing.escape(event.is_held, cx));
+            return;
+        }
+        if modifiers.secondary(cx) && pressed.key == "," && !event.is_held {
+            cx.stop_propagation();
+            wing.update(cx, |wing, cx| wing.tell(WingDeed::SettingsWanted, cx));
+            return;
+        }
+        if let Some(digit) = pressed_digit(&pressed.key, held, event.is_held, DIGITS) {
+            cx.stop_propagation();
+            wing.update(cx, |wing, cx| wing.go_to(digit, cx));
+            return;
+        }
+        let press = KeyPress {
+            key: &pressed.key,
+            held,
+            repeat: event.is_held,
+            composing: false,
+            handled: false,
+        };
+        if pressed.key != "tab"
+            && let Some(KeyAction::Turn(step)) = action(&press, true, Focus::Nothing)
+        {
+            cx.stop_propagation();
+            wing.update(cx, |wing, cx| wing.step(step, cx));
+        }
+    }
+
+    fn scrolled(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let ScrollDelta::Pixels(delta) = event.delta else {
+            return;
+        };
+        let (x, y) = (f64::from(f32::from(delta.x)), f64::from(f32::from(delta.y)));
+        self.ask(cx, |wing, cx| {
+            if let Some(step) = wing.swipe.feed(-x, -y, crate::island::now(cx)) {
+                wing.step(step, cx);
+            }
+        });
+    }
+
+    fn button(
+        &self,
+        (id, icon): (&'static str, &'static str),
+        name: impl Into<SharedString>,
+        work: impl Fn(&mut SideWing, &mut Context<SideWing>) + 'static,
+    ) -> Button {
+        let wing = self.wing.clone();
+        Button::icon_only(id, icon, name)
+            .size(Size::S)
+            .on_press(move |_, cx| drop(wing.update(cx, |wing, cx| work(wing, cx))))
+    }
+
+    fn header(
+        &self,
+        look: HeaderLook,
+        page: Option<&PageEntry>,
+        beside: Option<[&PageEntry; 2]>,
+        pinned: bool,
+        theme: &Theme,
+    ) -> Div {
+        let turns = beside.into_iter().flatten().zip([false, true]);
+        let turns = turns.map(|(page, forward)| {
+            let look = if forward {
+                ("next", "chevron-right")
+            } else {
+                ("previous", "chevron-left")
+            };
+            let step = if forward { Step::Forward } else { Step::Back };
+            let name = turn_to(forward, &page.title, theme.lang);
+            self.button(look, name, move |wing, cx| wing.step(step, cx))
+        });
+        let (pin, says) = if pinned {
+            ("pin-off", Word::Unpin)
+        } else {
+            ("pin", Word::Pin)
+        };
+        let title = page.map(|page| {
+            let name = div().min_w_0().truncate().child(page.title.clone());
+            div()
+                .flex()
+                .items_center()
+                .min_w_0()
+                .gap(theme.space(Size::S))
+                .when(look != HeaderLook::Minimal, |made| {
+                    made.child(Icon::new(page.icon.clone()).size(Size::M))
+                })
+                .when(look != HeaderLook::Icons, |made| made.child(name))
+        });
+        div()
+            .flex_none()
+            .h(px(HEADER))
+            .pl(px(SIDE))
+            .pr(theme.space(Size::S))
+            .flex()
+            .items_center()
+            .gap(theme.space(Size::Xs))
+            .child(div().flex_1().min_w_0().children(title))
+            .children(turns)
+            .child(self.button(("pin", pin), says.text(theme.lang), SideWing::pin))
+            .child(self.button(
+                ("settings", "settings"),
+                Word::Settings.text(theme.lang),
+                |wing, cx| wing.tell(WingDeed::SettingsWanted, cx),
+            ))
+            .child(self.button(
+                ("close", "x"),
+                Word::Close.text(theme.lang),
+                SideWing::close,
+            ))
+    }
+
+    fn nothing(&self, theme: &Theme) -> AnyElement {
+        let wing = self.wing.clone();
+        let open =
+            Button::new("choose", Word::ChoosePages.text(theme.lang)).on_press(move |_, cx| {
+                drop(wing.update(cx, |wing, cx| wing.tell(WingDeed::SettingsWanted, cx)));
+            });
+        centered(
+            Empty::new(
+                "no-pages",
+                EmptyKind::Nothing,
+                Word::NoWingPages.text(theme.lang),
+            )
+            .hint(Word::NoWingPagesHint.text(theme.lang))
+            .action(open),
+        )
+    }
+
+    fn not_ready(&self, page: &PageEntry, theme: &Theme) -> AnyElement {
+        if page.standing == Standing::Starting {
+            let words = Word::Starting.text(theme.lang);
+            return centered(Empty::new("starting", EmptyKind::Loading, words));
+        }
+        let (wing, plugin) = (self.wing.clone(), page.plugin.clone());
+        let retry = Button::new("retry", Word::Retry.text(theme.lang))
+            .style(ButtonStyle::Primary)
+            .on_press(move |_, cx| {
+                let deed = WingDeed::Retry(plugin.clone());
+                drop(wing.update(cx, |wing, cx| wing.tell(deed, cx)));
+            });
+        centered(
+            Empty::new("stuck", EmptyKind::Failed, Word::Stuck.text(theme.lang))
+                .hint(Word::StuckHint.text(theme.lang))
+                .action(retry),
+        )
+    }
+}
+
+impl Render for Drawer {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::of(cx);
+        let Some(entity) = self.wing.upgrade() else {
+            return div().into_any_element();
+        };
+        let wing = entity.read(cx);
+        let Some(pieces) = wing.pieces(&(wing.eyes)()) else {
+            return div().into_any_element();
+        };
+        let (edge, opening, host) = (wing.edge, wing.openings, Rc::clone(&wing.host));
+        let radius = px(wing.settings.radius as f32);
+        let drawn = wing.view.view() == View::Drawer;
+        let page = wing.active().cloned();
+        let beside = wing.beside();
+        let header = self.header(
+            wing.settings.header,
+            page.as_ref(),
+            beside,
+            wing.settings.side(edge).pinned,
+            &theme,
+        );
+        let strip = pieces.strip.map(|at| (at, strip(wing, &theme)));
+        let strip = strip.map(|(at, strip)| put(at).child(strip(cx)));
+        let drawer = drawn.then(|| {
+            let at = pieces.drawer;
+            let room = size(
+                px(at.width as f32 - 2.0 * SIDE),
+                px(at.height as f32 - HEADER - SIDE),
+            );
+            let inside = match &page {
+                None => self.nothing(&theme),
+                Some(page) if page.standing != Standing::Ready => self.not_ready(page, &theme),
+                Some(page) => host.page(page, room, window, cx),
+            };
+            let key = page.map(|page| page.key).unwrap_or_default();
+            let body = div()
+                .id(SharedString::from(format!("side-page-{key}")))
+                .role(Role::TabPanel)
+                .w(room.width)
+                .h(room.height)
+                .mx(px(SIDE))
+                .child(inside);
+            let body = body.with_animation(
+                SharedString::from(format!("side-turn-{opening}-{key}")),
+                theme.motion.enter(),
+                |body, share| body.opacity(share),
+            );
+            lettered(&theme)
+                .size_full()
+                .flex()
+                .flex_col()
+                .overflow_hidden()
+                .rounded(radius)
+                .bg(theme.colors.base)
+                .border_1()
+                .border_color(theme.colors.line_strong)
+                .child(header)
+                .child(body)
+        });
+        let whole = div()
+            .id("side-wing")
+            .role(Role::Dialog)
+            .aria_label(wing_name(edge, theme.lang))
+            .relative()
+            .size_full()
+            .rounded(theme.radius(Radius::Large))
+            .capture_any_mouse_down(cx.listener(|drawer, _, _, cx| {
+                drawer.ask(cx, SideWing::touched);
+            }))
+            .on_scroll(cx.listener(Self::scrolled))
+            .on_drop(cx.listener(|drawer, paths: &ExternalPaths, _, cx| {
+                let paths = paths.paths().to_vec();
+                drawer.ask(cx, |wing, cx| wing.files_dropped(paths, cx));
+            }))
+            .children(strip)
+            .children(drawer.map(|drawer| put(pieces.drawer).child(drawer)));
+        div()
+            .size_full()
+            .on_key_down(cx.listener(Self::key_down))
+            .child(stage(theme, whole))
+            .into_any_element()
+    }
+}

@@ -20,6 +20,7 @@ pub mod taskbar;
 mod timing;
 pub mod tray;
 mod window;
+pub mod wing;
 
 pub use app_shell_core::popup::NotBack;
 pub use covers::{CoverScreen, Covers, CoversEvent, Longs};

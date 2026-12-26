@@ -42,6 +42,9 @@ words! {
     Retry: "重试", "Retry";
     NoPages: "还没有插件", "No plugins yet";
     NoPagesHint: "装上插件以后，它们的页会出现在这里", "Pages from your plugins will show up here";
+    NoWingPages: "这一侧还没有页面", "Nothing on this side yet";
+    NoWingPagesHint: "在设置里选几个插件的页面放到这里", "Pick the plugin pages to keep here in Settings";
+    ChoosePages: "选页面", "Choose pages";
     HoverPreview: "悬停预览", "Hover preview";
     TodaySummary: "今日一切就绪 · 点击展开", "All clear today - click to open";
 }

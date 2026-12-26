@@ -1,0 +1,275 @@
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
+
+use app_kit::{Spec, Theme, install};
+use app_shell_core::{
+    place::Rect,
+    wing::{Opens, Side, WingEdge, WingSettings},
+};
+use gpui::{
+    AnyElement, AnyWindowHandle, App, AppContext, Entity, IntoElement, Pixels, SharedString, Size,
+    TestAppContext, VisualTestContext, Window, div,
+};
+
+use super::{Ground, Seen, SideWing, WingButton, WingDeed, WingHost};
+use crate::{PageEntry, Standing};
+
+const SCREEN: Rect = Rect::new(0, 0, 1920, 1080);
+const MIDDLE: (i32, i32) = (960, 540);
+const ON_HANDLE: (i32, i32) = (1915, 540);
+
+#[derive(Default)]
+struct Heard {
+    seen: RefCell<Vec<(String, bool)>>,
+    deeds: RefCell<Vec<WingDeed>>,
+    takes_escape: Cell<bool>,
+}
+
+impl WingHost for Rc<Heard> {
+    fn page(&self, _: &PageEntry, _: Size<Pixels>, _: &mut Window, _: &mut App) -> AnyElement {
+        div().into_any_element()
+    }
+
+    fn seen(&self, page: &SharedString, seen: bool, _: &mut Window, _: &mut App) {
+        self.seen.borrow_mut().push((page.to_string(), seen));
+    }
+
+    fn told(&self, _: WingEdge, deed: WingDeed, _: &mut App) {
+        self.deeds.borrow_mut().push(deed);
+    }
+
+    fn escape(&self, _: &SharedString, _: &mut App) -> bool {
+        self.takes_escape.get()
+    }
+}
+
+struct Bench<'a> {
+    wing: Entity<SideWing>,
+    heard: Rc<Heard>,
+    pointer: Rc<Cell<(i32, i32)>>,
+    cx: &'a mut TestAppContext,
+}
+
+fn page(key: &str) -> PageEntry {
+    PageEntry {
+        key: key.to_owned().into(),
+        plugin: key.to_owned().into(),
+        title: key.to_owned().into(),
+        icon: "notebook".into(),
+        rank: None,
+        height: None,
+        takes_files: false,
+        standing: Standing::Ready,
+    }
+}
+
+fn on(side: Side) -> WingSettings {
+    WingSettings {
+        right: Side { on: true, ..side },
+        ..WingSettings::default()
+    }
+}
+
+fn bench(settings: WingSettings, cx: &mut TestAppContext) -> Bench<'_> {
+    let heard = Rc::new(Heard::default());
+    let host = Rc::new(Rc::clone(&heard));
+    let pointer = Rc::new(Cell::new(MIDDLE));
+    let eyes = Rc::clone(&pointer);
+    let wing = cx.update(|cx| {
+        install(Theme::new(&Spec::default()), cx);
+        cx.new(|cx| {
+            let look = Rc::new(move || Seen {
+                pointer: Some(eyes.get()),
+                screens: vec![Ground {
+                    frame: SCREEN,
+                    work: SCREEN,
+                    scale: 1.0,
+                }],
+                primary: 0,
+            });
+            let mut wing = SideWing::seeing(look, WingEdge::Right, host, cx);
+            let button = WingButton {
+                key: "new".into(),
+                name: "new".into(),
+                icon: "plus".into(),
+            };
+            wing.set_pages(vec![page("notes"), page("todo")], vec![button], cx);
+            wing.set_settings(settings, true, cx);
+            wing
+        })
+    });
+    cx.run_until_parked();
+    Bench {
+        wing,
+        heard,
+        pointer,
+        cx,
+    }
+}
+
+impl Bench<'_> {
+    fn ask(&mut self, work: impl FnOnce(&mut SideWing, &mut gpui::Context<SideWing>)) {
+        self.cx.update(|cx| self.wing.update(cx, work));
+        self.cx.run_until_parked();
+    }
+
+    fn after(&mut self, ms: u64) {
+        self.cx.executor().advance_clock(Duration::from_millis(ms));
+        self.cx.run_until_parked();
+    }
+
+    fn point(&mut self, at: (i32, i32)) {
+        self.pointer.set(at);
+        let over = at == ON_HANDLE;
+        if !self.open() {
+            self.ask(|wing, cx| wing.pointer(over, cx));
+        }
+    }
+
+    fn open(&self) -> bool {
+        self.cx.read(|cx| self.wing.read(cx).is_open())
+    }
+
+    fn drawer(&self) -> Option<AnyWindowHandle> {
+        let made = |cx: &App| {
+            let made = self.wing.read(cx).drawer.made.as_ref();
+            made.map(|made| made.window)
+        };
+        self.cx.read(made)
+    }
+
+    fn key(&mut self, key: &str) {
+        let window = self.drawer().expect("no drawer");
+        let mut there = VisualTestContext::from_window(window, self.cx);
+        there.update(|window, _| window.refresh());
+        there.run_until_parked();
+        there.simulate_keystrokes(key);
+        self.cx.run_until_parked();
+    }
+
+    fn kept(&self) -> Option<WingSettings> {
+        let deeds = self.heard.deeds.borrow();
+        deeds.iter().rev().find_map(|deed| match deed {
+            WingDeed::Changed(settings) => Some((**settings).clone()),
+            _ => None,
+        })
+    }
+}
+
+fn seen(page: &str, seen: bool) -> (String, bool) {
+    (page.to_owned(), seen)
+}
+
+#[gpui::test]
+fn resting_on_the_handle_opens_it_and_leaving_closes_it(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    assert_eq!(bench.cx.windows().len(), 1);
+    bench.point(ON_HANDLE);
+    assert!(!bench.open());
+    bench.after(700);
+    assert!(bench.open());
+    assert_eq!(bench.heard.seen.take(), [seen("notes", true)]);
+    bench.point(MIDDLE);
+    bench.after(2_000);
+    assert!(!bench.open());
+    assert_eq!(bench.heard.seen.take(), [seen("notes", false)]);
+}
+
+#[gpui::test]
+fn a_closed_drawer_does_not_keep_its_window(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    bench.ask(|wing, cx| wing.open_page(&"todo".into(), cx));
+    assert_eq!(bench.cx.windows().len(), 2);
+    bench.ask(SideWing::close);
+    bench.after(30_000);
+    assert_eq!(bench.cx.windows().len(), 2);
+    bench.after(31_000);
+    assert_eq!(bench.cx.windows().len(), 1);
+}
+
+#[gpui::test]
+fn switched_off_it_has_no_window_at_all(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    bench.ask(|wing, cx| wing.open_page(&"todo".into(), cx));
+    bench.ask(|wing, cx| wing.set_settings(WingSettings::default(), false, cx));
+    assert!(bench.cx.windows().is_empty());
+    assert_eq!(bench.heard.seen.take().last(), Some(&seen("todo", false)));
+}
+
+#[gpui::test]
+fn escape_closes_a_pinned_drawer_and_unpins_it(cx: &mut TestAppContext) {
+    let pinned = Side {
+        pinned: true,
+        ..Side::default()
+    };
+    let mut bench = bench(on(pinned), cx);
+    assert!(bench.open());
+    bench.heard.takes_escape.set(true);
+    bench.key("escape");
+    assert!(bench.open());
+    bench.heard.takes_escape.set(false);
+    bench.key("escape");
+    assert!(!bench.open());
+    assert_eq!(bench.kept().map(|kept| kept.right.pinned), Some(false));
+}
+
+#[gpui::test]
+fn alt_and_a_number_or_an_arrow_turns_to_a_page_and_remembers_it(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    bench.ask(|wing, cx| wing.open_page(&"notes".into(), cx));
+    bench.heard.seen.take();
+    bench.key("alt-2");
+    assert_eq!(
+        bench.heard.seen.take(),
+        [seen("notes", false), seen("todo", true)]
+    );
+    assert_eq!(
+        bench
+            .kept()
+            .and_then(|kept| kept.right.last_page)
+            .as_deref(),
+        Some("todo")
+    );
+    bench.key("right");
+    assert_eq!(
+        bench.heard.seen.take(),
+        [seen("todo", false), seen("notes", true)]
+    );
+}
+
+#[gpui::test]
+fn dragging_the_handle_moves_it_and_does_not_open_it(cx: &mut TestAppContext) {
+    let click = WingSettings {
+        opens: Opens::Click,
+        ..on(Side::default())
+    };
+    let mut bench = bench(click, cx);
+    bench.pointer.set(ON_HANDLE);
+    bench.ask(SideWing::grab);
+    bench.pointer.set((1915, 756));
+    bench.ask(SideWing::drag);
+    bench.ask(SideWing::let_go);
+    assert!(!bench.open());
+    assert_eq!(bench.kept().map(|kept| kept.right.along), Some(0.7));
+    bench.ask(SideWing::grab);
+    bench.ask(SideWing::let_go);
+    assert!(bench.open());
+}
+
+#[gpui::test]
+fn a_page_that_goes_away_leaves_its_neighbour_in_the_drawer(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    bench.ask(|wing, cx| wing.open_page(&"todo".into(), cx));
+    bench.heard.seen.take();
+    bench.ask(|wing, cx| wing.set_pages(vec![page("notes")], Vec::new(), cx));
+    assert_eq!(
+        bench.heard.seen.take(),
+        [seen("todo", false), seen("notes", true)]
+    );
+    bench.ask(|wing, cx| wing.set_pages(Vec::new(), Vec::new(), cx));
+    assert!(bench.open());
+    assert_eq!(bench.heard.seen.take(), [seen("notes", false)]);
+}
