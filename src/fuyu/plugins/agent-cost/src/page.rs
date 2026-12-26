@@ -39,6 +39,7 @@ pub struct ViewState<'a> {
     pub loaded: bool,
     pub problem: Option<&'a str>,
     pub db_reset: bool,
+    pub skipped_compressed: bool,
     pub write_failed: bool,
     pub offset_min: i32,
 }
@@ -100,7 +101,14 @@ fn notices(env: &Env, state: &ViewState<'_>) -> Vec<Node> {
     if let Some(problem) = state.problem {
         out.push(text(problem).tone(Tone::Danger).size(Size::S).lines(2).into());
     }
+    if state.skipped_compressed {
+        out.push(compressed_note(env));
+    }
     out
+}
+
+fn compressed_note(env: &Env) -> Node {
+    text(env.t("page.compressed")).tone(Tone::Warn).size(Size::S).lines(3).into()
 }
 
 fn metric_card(value: String, caption: String) -> Node {
@@ -537,6 +545,9 @@ pub fn render_page(env: &Env, state: &ViewState<'_>) -> Node {
     if !has_data {
         if state.db_reset {
             body.push(text(env.t("page.dbReset")).tone(Tone::Warn).size(Size::S).into());
+        }
+        if state.skipped_compressed {
+            body.push(compressed_note(env));
         }
         if state.scanning || !state.loaded {
             body.push(

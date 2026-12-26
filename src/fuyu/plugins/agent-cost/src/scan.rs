@@ -47,6 +47,7 @@ pub struct ScanOutcome {
     pub changed: bool,
     pub parsed_files: usize,
     pub problem: Option<String>,
+    pub skipped_compressed: bool,
 }
 
 pub fn slashes(path: &str) -> String {
@@ -213,6 +214,7 @@ pub async fn discover_files(
     process: &dyn Runner,
     options: &ScanOptions,
     since_ms: i64,
+    skipped_compressed: &mut bool,
 ) -> Result<Vec<DiscoveredFile>, Failure> {
     let known = fs.known_dirs(Caller::default(), ()).await.unwrap_or_default();
     let known_home = known["home"].as_str();
@@ -319,6 +321,8 @@ pub async fn discover_files(
                             size: branch.size,
                             mtime_ms: mtime,
                         });
+                    } else if is_zst(&full) {
+                        *skipped_compressed = true;
                     }
                 }
             }
@@ -492,10 +496,13 @@ pub async fn run_scan(
             changed: false,
             parsed_files: 0,
             problem: None,
+            skipped_compressed: false,
         };
     }
 
-    let files = match discover_files(&*fs, &*scan, &*process, &options, since_ms).await {
+    let mut skipped_compressed = false;
+    let found = discover_files(&*fs, &*scan, &*process, &options, since_ms, &mut skipped_compressed).await;
+    let files = match found {
         Ok(files) => files,
         Err(failure) => {
             return ScanOutcome {
@@ -503,6 +510,7 @@ pub async fn run_scan(
                 changed: false,
                 parsed_files: 0,
                 problem: Some(failure.message),
+                skipped_compressed,
             };
         }
     };
@@ -586,5 +594,6 @@ pub async fn run_scan(
         changed,
         parsed_files,
         problem,
+        skipped_compressed,
     }
 }

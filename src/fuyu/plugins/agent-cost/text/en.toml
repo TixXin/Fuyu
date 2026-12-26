@@ -11,6 +11,7 @@ allOffHint = "Turn on Claude Code or Codex in the plugin settings"
 failed = "Could not read local logs"
 dbReset = "The previous stats database was damaged; moved it aside and rebuilt"
 dbWriteFailed = "Could not save stats to the database yet; retrying shortly"
+compressed = "Compressed Codex records cannot be read yet, so their cost is not counted"
 
 [tabs]
 name = "Spend and token views"

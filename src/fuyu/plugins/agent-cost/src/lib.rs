@@ -112,6 +112,7 @@ struct RuntimeState {
     scan_seq: u64,
     pending_manual_scan: bool,
     problem: Option<String>,
+    skipped_compressed: bool,
     db_reset: bool,
     budget_watch: BudgetWatch,
     banner_lines: Vec<String>,
@@ -445,6 +446,7 @@ impl Plugin for AgentCost {
             loaded: self.rt.loaded,
             problem: self.rt.problem.as_deref(),
             db_reset: self.rt.db_reset,
+            skipped_compressed: self.rt.skipped_compressed,
             write_failed: self.rt.save_failures > 0,
             offset_min,
         };
@@ -573,8 +575,10 @@ impl Plugin for AgentCost {
                     index,
                     changed,
                     problem,
+                    skipped_compressed,
                     ..
                 } = *outcome;
+                self.rt.skipped_compressed = skipped_compressed;
                 self.rt.index = index;
                 self.rt.problem = problem;
                 if changed {

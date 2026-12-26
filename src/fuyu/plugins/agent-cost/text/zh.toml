@@ -11,6 +11,7 @@ allOffHint = "在插件设置里打开 Claude Code 或 Codex"
 failed = "暂时读不到本地记录"
 dbReset = "旧统计库已损坏，已挪开并重新统计"
 dbWriteFailed = "统计结果暂时没存进数据库，稍后自动重试"
+compressed = "压缩过的 Codex 旧记录还读不了，这部分花费没算进去"
 
 [tabs]
 name = "花费与 Token 视图"

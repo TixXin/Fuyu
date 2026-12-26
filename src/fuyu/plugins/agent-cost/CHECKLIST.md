@@ -5,7 +5,7 @@
 ## 必须保住的规则
 
 - [x] 统计窗口内归档的未压缩 Codex 会话（`archived_sessions/*.jsonl`）算进花费与 Token 历史（规则 20，有测试）
-- [ ] 归档的压缩 Codex 会话（`archived_sessions/*.jsonl.zst`）解压计入（规则 20：缺 `archive/v1` 解压 `.zst` 或 `scan/v1` 读压缩日志的能力；遇到 `.zst` 时安全跳过且不影响其他日志，会话去重名照认 `.jsonl.zst`，有测试）
+- [ ] 归档的压缩 Codex 会话（`archived_sessions/*.jsonl.zst`）解压计入（规则 20：缺 `archive/v1` 解压 `.zst` 或 `scan/v1` 读压缩日志的能力；遇到 `.zst` 时安全跳过且不影响其他日志，会话去重名照认 `.jsonl.zst`，页上写明这部分没算进去，有测试；能解压后去掉那句话）
 - [x] 单行超过 32 MiB 的日志只跳过那一行、不占大块内存，后面的行照算；末尾还没换行的超长半行留到下次写完再跳过（规则 21，有测试）
 - [x] 同一 Codex 会话同时出现在 `sessions` 和 `archived_sessions`（含改名但带同一 UUID 的归档）只算一次（规则 21，有测试）
 - [x] 同一条 Claude 请求（`message.id:requestId`）在同一文件或跨文件重复出现只算一次（有测试）

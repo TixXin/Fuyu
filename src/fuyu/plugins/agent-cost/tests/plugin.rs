@@ -40,6 +40,23 @@ fn bilingual_texts_have_identical_keys() {
 }
 
 #[test]
+fn a_compressed_codex_archive_is_said_to_be_missing_from_the_sums() {
+    for (locale, words) in [("zh", "压缩过的 Codex 旧记录还读不了"), ("en", "Compressed Codex records cannot be read yet")] {
+        let mut world = World::new();
+        world.locale = locale.to_owned();
+        let without = world.start(NOW_MS).texts(&main_page()).join(" | ");
+        assert!(!without.contains(words), "{without}");
+        world.put_file(
+            &format!("{HOME_DIR}/.codex/archived_sessions/rollout-2027-01-14-aaaaaaaa-1111-2222-3333-444444444444.jsonl.zst"),
+            b"compressed".to_vec(),
+            NOW_MS - 3_600_000,
+        );
+        let with = world.start(NOW_MS).texts(&main_page()).join(" | ");
+        assert!(with.contains(words), "{with}");
+    }
+}
+
+#[test]
 fn empty_all_off_failed_retry_db_reset_and_write_retry_states_render_in_zh_and_en() {
     let mut world = World::new();
     let mut fake = world.start(NOW_MS);
