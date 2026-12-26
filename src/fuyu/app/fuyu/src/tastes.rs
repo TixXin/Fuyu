@@ -136,10 +136,6 @@ impl Tastes {
         self.known::<Saved>(DESKTOP).cleaned()
     }
 
-    pub fn desktop_cards(&self) -> Noted<Saved> {
-        self.noted(DESKTOP)
-    }
-
     pub fn tray(&self) -> TraySettings {
         self.known::<TraySettings>(TRAY).cleaned()
     }

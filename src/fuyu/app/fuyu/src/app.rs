@@ -664,13 +664,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         }).detach();
         #[cfg(target_os = "macos")]
         crate::menu::install(crate::menu::Reach { settings: settings.clone(), island, events: events.clone() }, lang, cx);
-        let (cards, later) = (tastes.desktop_cards(), cx.background_executor().clone());
-        let save = move |saved| {
-            cards.note(saved);
-            let cards = cards.clone();
-            later.spawn(async move { cards.save() }).detach();
-        };
-        bridge.keeps_desktop(app_shell_ui::desktop::Eyes::default(), save, cx);
+        bridge.keeps_desktop_from(app_shell_ui::desktop::Eyes::default(), settings.desk(), cx);
         bridge.set_desktop(tastes.desktop(), cx);
         let guide = events.clone();
         drop(island.update(cx, |island, window, cx| {

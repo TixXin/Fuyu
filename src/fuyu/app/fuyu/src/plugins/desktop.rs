@@ -1,9 +1,14 @@
 #[cfg(any(target_os = "macos", test))]
 mod mac;
+mod save;
 
-use std::rc::{Rc, Weak};
+use std::{
+    rc::{Rc, Weak},
+    sync::Arc,
+};
 
 use app_shell_core::desktop::settings::Saved;
+use app_shell_settings::Source;
 use app_shell_ui::{
     board::{Piece, WidgetKind},
     desktop::{Desktop, DesktopDeed, DesktopHost, Eyes},
@@ -11,7 +16,7 @@ use app_shell_ui::{
 use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, IntoElement, ParentElement, Styled, Window, div};
 
 use super::{
-    bridge::Bridge,
+    bridge::{At, Bridge},
     faces::{Place, on_desktop},
 };
 
@@ -19,9 +24,8 @@ const FIRST: [&str; 2] = ["todos", "today"];
 
 pub(super) struct Desk {
     desktop: Entity<Desktop>,
-    save: Rc<dyn Fn(Saved)>,
-    saving: Vec<Saved>,
-    seen: Option<Saved>,
+    write: save::Write,
+    state: save::State,
     screens: Vec<(gpui::DisplayId, gpui::Bounds<gpui::Pixels>)>,
     #[cfg(target_os = "macos")]
     work: Option<mac::WorkAreas>,
@@ -47,7 +51,16 @@ impl DesktopHost for Host {
 }
 
 impl Bridge {
+    #[allow(dead_code)]
     pub fn keeps_desktop(&self, eyes: Eyes, save: impl Fn(Saved) + 'static, cx: &mut App) {
+        self.attach_desktop(eyes, save::Write::Callback(Rc::new(save)), cx);
+    }
+
+    pub fn keeps_desktop_from(&self, eyes: Eyes, source: Arc<dyn Source>, cx: &mut App) {
+        self.attach_desktop(eyes, save::Write::Source(source), cx);
+    }
+
+    fn attach_desktop(&self, eyes: Eyes, write: save::Write, cx: &mut App) {
         let host = Rc::new(Host(self.me.clone()));
         #[cfg(target_os = "macos")]
         let (eyes, work) = {
@@ -61,7 +74,7 @@ impl Bridge {
         };
         let desktop = cx.new(|cx| Desktop::new(host, eyes, cx));
         *self.desktop.borrow_mut() = Some(Desk {
-            desktop, save: Rc::new(save), saving: Vec::new(), seen: None, screens: screens(cx),
+            desktop, write, state: save::State::default(), screens: screens(cx),
             #[cfg(target_os = "macos")]
             work,
         });
@@ -72,25 +85,38 @@ impl Bridge {
     }
 
     pub fn set_desktop(&self, saved: Saved, cx: &mut App) {
-        if self.is_echo(&saved) {
-            return;
-        }
-        let Some(desktop) = self.desktop() else { return };
-        desktop.update(cx, |desktop, cx| desktop.set(saved.settings, saved.cards, cx));
+        let desktop = {
+            let mut desk = self.desktop.borrow_mut();
+            let Some(desk) = desk.as_mut() else { return };
+            if !desk.state.receive(&saved) {
+                return;
+            }
+            desk.desktop.clone()
+        };
+        self.show_desktop(&desktop, saved, cx);
         self.first_cards(cx);
     }
 
-    fn is_echo(&self, saved: &Saved) -> bool {
-        let mut desk = self.desktop.borrow_mut();
-        let Some(desk) = desk.as_mut() else { return false };
-        let known = desk.saving.iter().position(|one| one == saved);
-        let is_seen = desk.seen.replace(saved.clone()).as_ref() == Some(saved);
-        match known {
-            Some(at) => drop(desk.saving.drain(..=at)),
-            None if !is_seen => desk.saving.clear(),
-            None => {}
+    fn show_desktop(&self, desktop: &Entity<Desktop>, saved: Saved, cx: &mut App) {
+        let before = desktop.read(cx);
+        if before.settings() == saved.settings && before.cards() == &saved.cards {
+            return;
         }
-        known.is_some() || is_seen
+        let mut redraw = Vec::new();
+        for card in &saved.cards.items {
+            let Some(old) = before.cards().get(&card.id) else { continue };
+            if old.plugin == card.plugin && old.widget == card.widget
+                && (old.revision != card.revision || old.settings != card.settings)
+            {
+                let mut at = At::new(&card.plugin, fuyu_api::Point::Widget, &card.widget);
+                at.surface.instance = Some(on_desktop(&card.id).to_string());
+                redraw.push(at);
+            }
+        }
+        desktop.update(cx, |desktop, cx| desktop.set(saved.settings, saved.cards, cx));
+        for at in redraw {
+            self.redraw_widgets(&at, cx);
+        }
     }
 
     fn first_cards(&self, cx: &mut App) {
@@ -160,18 +186,6 @@ impl Bridge {
                     open(&plugin);
                 }
             }
-        }
-    }
-
-    pub(super) fn save_desktop(&self, desktop: &Entity<Desktop>, cx: &App) {
-        let now = desktop.read(cx);
-        let saved = Saved { settings: now.settings(), cards: now.cards().clone() };
-        let save = self.desktop.borrow_mut().as_mut().map(|desk| {
-            desk.saving.push(saved.clone());
-            Rc::clone(&desk.save)
-        });
-        if let Some(save) = save {
-            save(saved);
         }
     }
 }
