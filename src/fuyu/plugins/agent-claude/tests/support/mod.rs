@@ -44,7 +44,7 @@ impl World {
     pub fn new(settings: Option<&str>) -> Self {
         let relay = Arc::new(FakeRelay::default());
         let fs = Arc::new(FakeFs::default());
-        fs.set_known(KnownDirs { home: Some("C:\\home".to_owned()), ..KnownDirs::default() });
+        fs.set_known(KnownDirs::new().with_home(Some("C:\\home".to_owned())));
         if let Some(settings) = settings {
             fs.put(SETTINGS, settings);
         }
@@ -52,7 +52,7 @@ impl World {
     }
 
     pub fn on(relay: Arc<FakeRelay>, fs: Arc<FakeFs>) -> Self {
-        fs.set_known(KnownDirs { home: Some("C:\\home".to_owned()), ..KnownDirs::default() });
+        fs.set_known(KnownDirs::new().with_home(Some("C:\\home".to_owned())));
         let (terminals, others) = (Arc::new(FakeTerminals::default()), Arc::new(Others::default()));
         let fake = Fake::new()
             .manifest(CARGO)
@@ -97,25 +97,21 @@ impl World {
     }
 
     pub fn told(&mut self, body: Value) {
-        let told = Told {
-            channel: "status".to_owned(),
-            args: vec!["claudeCode".to_owned()],
-            body: body.to_string(),
-            arrived_ms: 1,
-            ..Told::default()
-        };
+        let told = Told::new()
+            .with_channel("status".to_owned())
+            .with_args(vec!["claudeCode".to_owned()])
+            .with_body(body.to_string())
+            .with_arrived_ms(1);
         assert_eq!(self.fake.emit(RelayV1::told(), &told), 1);
     }
 
     pub fn ask(&mut self, id: &str, channel: &str, body: Value) {
-        let asked = Asked {
-            id: id.to_owned(),
-            channel: channel.to_owned(),
-            args: vec!["claudeCode".to_owned()],
-            body: body.to_string(),
-            digest: format!("digest-{id}"),
-            ..Asked::default()
-        };
+        let asked = Asked::new()
+            .with_id(id.to_owned())
+            .with_channel(channel.to_owned())
+            .with_args(vec!["claudeCode".to_owned()])
+            .with_body(body.to_string())
+            .with_digest(format!("digest-{id}"));
         assert_eq!(self.fake.emit(RelayV1::asked(), &asked), 1);
     }
 

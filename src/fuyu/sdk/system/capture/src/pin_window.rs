@@ -56,6 +56,7 @@ pub const MAX_WINDOWS: usize = 20;
 /// One entry of the menu of a window.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct MenuEntry {
     /// Comes back in [`PinEvent::Chosen`].
     pub id: String,
@@ -70,9 +71,24 @@ pub struct MenuEntry {
     pub separated: bool,
 }
 
+impl MenuEntry {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(MenuEntry {
+    with_id => id: String,
+    with_label => label: String,
+    with_keys => keys: Vec<String>,
+    with_disabled => disabled: bool,
+    with_separated => separated: bool,
+});
+
 /// Put a picture in a window of its own. An id that is already up is changed to match.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Show {
     /// Your name for the window.
     pub id: String,
@@ -99,9 +115,33 @@ pub struct Show {
     pub menu: Vec<MenuEntry>,
 }
 
+impl Show {
+    pub fn new(id: String, path: String, name: String, zoom: f32, opacity: f32) -> Self {
+        Self {
+            id,
+            path,
+            name,
+            zoom,
+            opacity,
+            at: None,
+            folded: Default::default(),
+            focus: Default::default(),
+            menu: Default::default(),
+        }
+    }
+}
+
+fuyu_api::setters!(Show {
+    with_at => at: Option<Point>,
+    with_folded => folded: bool,
+    with_focus => focus: bool,
+    with_menu => menu: Vec<MenuEntry>,
+});
+
 /// Change a window. What is left out stays as it is.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Update {
     /// The window.
     pub id: String,
@@ -120,15 +160,38 @@ pub struct Update {
     pub menu: Option<Vec<MenuEntry>>,
 }
 
+impl Update {
+    pub fn new(id: String) -> Self {
+        Self { id, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Update {
+    with_path => path: Option<String>,
+    with_zoom => zoom: Option<f32>,
+    with_opacity => opacity: Option<f32>,
+    with_folded => folded: Option<bool>,
+    with_click_through => click_through: Option<bool>,
+    with_menu => menu: Option<Vec<MenuEntry>>,
+});
+
 /// One window, by your name for it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Id {
     /// The window.
     pub id: String,
 }
 
+impl Id {
+    pub const fn new(id: String) -> Self {
+        Self { id }
+    }
+}
+
 /// A short line shown over a picture for a moment.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Say {
     /// The window.
     pub id: String,
@@ -136,11 +199,24 @@ pub struct Say {
     pub text: String,
 }
 
+impl Say {
+    pub const fn new(id: String, text: String) -> Self {
+        Self { id, text }
+    }
+}
+
 /// Hide or show all your windows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Hide {
     /// Showing them again also turns click-through off.
     pub hidden: bool,
+}
+
+impl Hide {
+    pub const fn new(hidden: bool) -> Self {
+        Self { hidden }
+    }
 }
 
 /// Let the user draw on a picture, in its window.
@@ -150,6 +226,7 @@ pub struct Hide {
 /// `to` as a PNG and [`PinEvent::Annotated`] is sent; the window shows the old picture until
 /// [`PinWindows::update`] gives it the new one.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Annotate {
     /// The window.
     pub id: String,
@@ -157,9 +234,16 @@ pub struct Annotate {
     pub to: String,
 }
 
+impl Annotate {
+    pub const fn new(id: String, to: String) -> Self {
+        Self { id, to }
+    }
+}
+
 /// How a window stands.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Shown {
     /// The window.
     pub id: String,
@@ -176,8 +260,17 @@ pub struct Shown {
     pub scale: f32,
 }
 
+impl Shown {
+    pub const fn new(id: String, at: Point, zoom: f32, opacity: f32, folded: bool, scale: f32) -> Self {
+        Self { id, at, zoom, opacity, folded, scale }
+    }
+}
+
+fuyu_api::setters!(Shown { with_folded => folded: bool });
+
 /// Your windows.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Listed {
     /// The ones that are up, hidden or not.
     pub pins: Vec<Shown>,
@@ -185,13 +278,21 @@ pub struct Listed {
     pub hidden: bool,
 }
 
+impl Listed {
+    pub const fn new(pins: Vec<Shown>, hidden: bool) -> Self {
+        Self { pins, hidden }
+    }
+}
+
 /// What the user did to a window.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum PinEvent {
     /// Moved, zoomed, faded, folded or unfolded by hand, or brought back onto a display.
     Changed(Shown),
     /// A menu entry was chosen or its key pressed.
+    #[non_exhaustive]
     Chosen {
         /// The window.
         id: String,
@@ -199,6 +300,7 @@ pub enum PinEvent {
         entry: String,
     },
     /// Marks were kept.
+    #[non_exhaustive]
     Annotated {
         /// The window.
         id: String,
@@ -206,10 +308,27 @@ pub enum PinEvent {
         path: String,
     },
     /// The system closed the window, not the plugin.
+    #[non_exhaustive]
     Closed {
         /// The window.
         id: String,
     },
+    #[serde(untagged)]
+    Unknown(fuyu_api::Json),
+}
+
+impl PinEvent {
+    pub fn chosen(id: String, entry: String) -> Self {
+        Self::Chosen { id, entry }
+    }
+
+    pub fn annotated(id: String, path: String) -> Self {
+        Self::Annotated { id, path }
+    }
+
+    pub fn closed(id: String) -> Self {
+        Self::Closed { id }
+    }
 }
 
 service! {

@@ -120,7 +120,7 @@ impl Plugin for Water {
 impl Water {
     fn mark(&self, cx: &mut Cx<Act>) {
         let count = cx.tf("w.cups", &[("n", &self.cups)]);
-        cx.trail("cups", &Trail { text: count, name: "water".into(), ..Trail::default() });
+        cx.trail("cups", &Trail::new().with_text(count).with_name("water".into()));
     }
 }
 
@@ -272,7 +272,7 @@ impl Plugin for Grid {
 #[test]
 fn a_state_that_cannot_be_encoded_leaves_the_last_good_state_until_recovery() {
     let mut fake = Fake::<Grid>::new().start();
-    let change = |put: bool| UserAct { action: Action::of(&put), ..UserAct::default() };
+    let change = |put: bool| UserAct::new(Action::of(&put));
     fake.act(&page(), change(false));
     let good = json!({"revision": 1, "cells": {}});
     assert_eq!(fake.saved(), Some(&good));
@@ -332,7 +332,7 @@ impl Plugin for Secretive {
 }
 
 fn say(fake: &mut Fake<Secretive>, words: &str) {
-    let act = fuyu_plugin::api::UserAct { action: fuyu_plugin::view::Action::of(&Say::Words(words.to_owned())), ..Default::default() };
+    let act = fuyu_plugin::api::UserAct::new(fuyu_plugin::view::Action::of(&Say::Words(words.to_owned())));
     fake.act(&page(), act);
 }
 

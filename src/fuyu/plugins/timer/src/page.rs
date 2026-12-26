@@ -41,7 +41,7 @@ fn line(timer: &Timer, env: &Env) -> Row {
         Kind::Countdown => {
             let title = env.tf("row.countdown", &[("length", &clock_text(timer.duration_ms))]);
             let amount = match timer.running_since {
-                Some(since) => Amount::Span { from: since.saturating_sub(timer.elapsed_ms), until: since + timer.duration_ms - timer.elapsed_ms },
+                Some(since) => Amount::span(since.saturating_sub(timer.elapsed_ms), since + timer.duration_ms - timer.elapsed_ms),
                 None => Amount::Value(timer.elapsed_ms as f64 / timer.duration_ms.max(1) as f64),
             };
             let clock = match timer.running_since {

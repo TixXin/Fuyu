@@ -14,6 +14,7 @@
 /// 调用最多等 30 秒。要更久的方法在后面写 `, within <秒数>`，`async fn` 和 `stream fn` 都能写。
 /// 提供者没实现的方法默认回 `unsupported`。
 /// 大答复可以在方法末尾写 `, split 模块名`。模块用 `send` 发送，用 `join` 合并。
+/// 独立的列表项在返回类型后加「, items」，坏一项只跳过这一项。按位置对应的数据不能加。
 /// 一条能装下时照常答复。分段时每段都是返回类型，最后答复段数。
 #[macro_export]
 macro_rules! service {
@@ -25,6 +26,13 @@ macro_rules! service {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __service {
+    (@call $wire:expr, $caller:expr, $method:ident, $body:expr, [items]) => {{
+        let answer = $wire.call($caller, stringify!($method), $body, $crate::Parts::default()).await?;
+        $crate::decode_items(&answer)
+    }};
+    (@answer $parts:expr, $result:expr, [items]) => {
+        $crate::encode(&$result)
+    };
     (@call $wire:expr, $caller:expr, $method:ident, $body:expr, []) => {{
         let answer = $wire.call($caller, stringify!($method), $body, $crate::Parts::default()).await?;
         $crate::decode(&answer)
@@ -38,6 +46,9 @@ macro_rules! __service {
     (@answer $parts:expr, $result:expr, [$codec:ident]) => {
         $codec::send($parts, $result).await
     };
+    (@sort $meta:tt $head:tt [$($calls:tt)*] $flows:tt $states:tt $events:tt $(#[$doc:meta])* async fn $method:ident($request:ty) -> Vec<$item:ty>, items; $($rest:tt)*) => {
+        $crate::__service!(@sort $meta $head [$($calls)* {[$(#[$doc])*] $method [$request] [Vec<$item>] [] [items]}] $flows $states $events $($rest)*);
+    };
     (@sort $meta:tt $head:tt [$($calls:tt)*] $flows:tt $states:tt $events:tt $(#[$doc:meta])* async fn $method:ident($request:ty) -> $answer:ty $(, within $secs:literal)? $(, split $codec:ident)?; $($rest:tt)*) => {
         $crate::__service!(@sort $meta $head [$($calls)* {[$(#[$doc])*] $method [$request] [$answer] [$($secs)?] [$($codec)?]}] $flows $states $events $($rest)*);
     };
@@ -47,11 +58,14 @@ macro_rules! __service {
     (@sort $meta:tt $head:tt $calls:tt [$($flows:tt)*] $states:tt $events:tt $(#[$doc:meta])* stream fn $method:ident($request:ty) -> $part:ty, within $secs:literal; $($rest:tt)*) => {
         $crate::__service!(@sort $meta $head $calls [$($flows)* {[$(#[$doc])*] $method [$request] [$part] [$secs]}] $states $events $($rest)*);
     };
+    (@sort $meta:tt $head:tt $calls:tt $flows:tt [$($states:tt)*] $events:tt $(#[$doc:meta])* state $signal:ident -> Vec<$item:ty>, items; $($rest:tt)*) => {
+        $crate::__service!(@sort $meta $head $calls $flows [$($states)* {[$(#[$doc])*] $signal [()] [Vec<$item>] [decode_items]}] $events $($rest)*);
+    };
     (@sort $meta:tt $head:tt $calls:tt $flows:tt [$($states:tt)*] $events:tt $(#[$doc:meta])* state $signal:ident($param:ty) -> $value:ty; $($rest:tt)*) => {
-        $crate::__service!(@sort $meta $head $calls $flows [$($states)* {[$(#[$doc])*] $signal [$param] [$value]}] $events $($rest)*);
+        $crate::__service!(@sort $meta $head $calls $flows [$($states)* {[$(#[$doc])*] $signal [$param] [$value] []}] $events $($rest)*);
     };
     (@sort $meta:tt $head:tt $calls:tt $flows:tt [$($states:tt)*] $events:tt $(#[$doc:meta])* state $signal:ident -> $value:ty; $($rest:tt)*) => {
-        $crate::__service!(@sort $meta $head $calls $flows [$($states)* {[$(#[$doc])*] $signal [()] [$value]}] $events $($rest)*);
+        $crate::__service!(@sort $meta $head $calls $flows [$($states)* {[$(#[$doc])*] $signal [()] [$value] []}] $events $($rest)*);
     };
     (@sort $meta:tt $head:tt $calls:tt $flows:tt $states:tt [$($events:tt)*] $(#[$doc:meta])* event $signal:ident($param:ty) -> $value:ty; $($rest:tt)*) => {
         $crate::__service!(@sort $meta $head $calls $flows $states [$($events)* {[$(#[$doc])*] $signal [$param] [$value]}] $($rest)*);
@@ -62,7 +76,7 @@ macro_rules! __service {
     (@sort [$($meta:tt)*] [$vis:vis $api:ident $contract:ident $name:literal]
         [$({[$($call_doc:tt)*] $method:ident [$request:ty] [$answer:ty] [$($call_secs:literal)?] [$($codec:ident)?]})*]
         [$({[$($flow_doc:tt)*] $flow:ident [$ask:ty] [$part:ty] [$($flow_secs:literal)?]})*]
-        [$({[$($state_doc:tt)*] $state:ident [$state_param:ty] [$state_value:ty]})*]
+        [$({[$($state_doc:tt)*] $state:ident [$state_param:ty] [$state_value:ty] [$($read:ident)?]})*]
         [$({[$($event_doc:tt)*] $event:ident [$event_param:ty] [$event_value:ty]})*]
     ) => {
         $($meta)*
@@ -84,7 +98,7 @@ macro_rules! __service {
 
         impl $contract {
             $($($state_doc)* pub const fn $state() -> $crate::Signal<$state_param, $state_value> {
-                $crate::Signal::new($name, stringify!($state), $crate::SignalKind::State)
+                $crate::Signal::new($name, stringify!($state), $crate::SignalKind::State)$(.with_reader($crate::$read))?
             })*
             $($($event_doc)* pub const fn $event() -> $crate::Signal<$event_param, $event_value> {
                 $crate::Signal::new($name, stringify!($event), $crate::SignalKind::Event)

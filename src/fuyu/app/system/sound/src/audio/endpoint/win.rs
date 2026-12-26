@@ -55,11 +55,7 @@ fn default_volume(devices: &IMMDeviceEnumerator) -> Result<IAudioEndpointVolume>
 }
 
 fn volume_of(volume: &IAudioEndpointVolume) -> Result<Volume> {
-    Ok(Volume {
-        level: unsafe { volume.GetMasterVolumeLevelScalar() }?.clamp(0.0, 1.0),
-        muted: unsafe { volume.GetMute() }?.as_bool(),
-        unavailable: false,
-    })
+    Ok(Volume::new(unsafe { volume.GetMasterVolumeLevelScalar() }?.clamp(0.0, 1.0), unsafe { volume.GetMute() }?.as_bool(), false))
 }
 
 fn with_volume<T>(action: impl FnOnce(&IAudioEndpointVolume) -> Result<T>) -> Result<T> {
@@ -88,11 +84,7 @@ struct LevelListener(Sender<Message>);
 impl IAudioEndpointVolumeCallback_Impl for LevelListener_Impl {
     fn OnNotify(&self, data: *mut AUDIO_VOLUME_NOTIFICATION_DATA) -> Result<()> {
         if let Some(data) = unsafe { data.as_ref() } {
-            let _ = self.0.send(Message::Level(Volume {
-                level: data.fMasterVolume.clamp(0.0, 1.0),
-                muted: data.bMuted.as_bool(),
-                unavailable: false,
-            }));
+            let _ = self.0.send(Message::Level(Volume::new(data.fMasterVolume.clamp(0.0, 1.0), data.bMuted.as_bool(), false)));
         }
         Ok(())
     }

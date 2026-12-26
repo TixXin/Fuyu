@@ -32,12 +32,10 @@ struct World {
 impl World {
     fn new() -> Self {
         let fs = Arc::new(FakeFs::default());
-        fs.set_known(KnownDirs {
-            downloads: Some("C:/Users/demo/Downloads".into()),
-            documents: Some("C:/Users/demo/Documents".into()),
-            home: Some("C:/Users/demo".into()),
-            ..KnownDirs::default()
-        });
+        fs.set_known(KnownDirs::new()
+            .with_downloads(Some("C:/Users/demo/Downloads".into()))
+            .with_documents(Some("C:/Users/demo/Documents".into()))
+            .with_home(Some("C:/Users/demo".into())));
         let legacy = Arc::new(FakeLegacy::default());
         legacy.set_home("C:/Users/demo/.fuyu");
         legacy.put("fuyu-locale", "zh-CN");
@@ -45,20 +43,19 @@ impl World {
         legacy.put("fuyu-save-directory", "C:/Users/demo/Notes");
         let commands = Arc::new(FakeCommands::default());
         commands.set_plugins(vec![
-            InstalledPlugin { id: "@fuyu/todos".into(), title: "To-dos".into(), on: true },
-            InstalledPlugin { id: "@fuyu/weather".into(), title: "Weather".into(), on: false },
+            InstalledPlugin::new().with_id("@fuyu/todos".into()).with_title("To-dos".into()).with_on(true),
+            InstalledPlugin::new().with_id("@fuyu/weather".into()).with_title("Weather".into()).with_on(false),
         ]);
-        commands.set_commands(vec![Command {
-            plugin: "@fuyu/todos".into(),
-            id: "add".into(),
-            title: "Add".into(),
-            plugin_title: "To-dos".into(),
-            words: Vec::new(),
-            key: Some("Ctrl+Alt+T".into()),
-            opens_island: true,
-            takes_selection: false,
-            takes_handed: false,
-        }]);
+        commands.set_commands(vec![Command::new()
+            .with_plugin("@fuyu/todos".into())
+            .with_id("add".into())
+            .with_title("Add".into())
+            .with_plugin_title("To-dos".into())
+            .with_words(Vec::new())
+            .with_key(Some("Ctrl+Alt+T".into()))
+            .with_opens_island(true)
+            .with_takes_selection(false)
+            .with_takes_handed(false)]);
         Self {
             fs,
             timer: Arc::new(FakeTimer::default()),
@@ -85,7 +82,7 @@ impl World {
 
 fn kept(name: &str, reason: Reason) -> KeptBackup {
     let left_out = vec!["engine/data/link".to_owned()];
-    KeptBackup { name: name.into(), version: "1.0.0".into(), made_at: 1_800_000_000_000, reason, files: 12, bytes: 3_400_000, left_out }
+    KeptBackup::new().with_name(name.into()).with_version("1.0.0".into()).with_made_at(1_800_000_000_000).with_reason(reason).with_files(12).with_bytes(3_400_000).with_left_out(left_out)
 }
 
 fn page() -> Surface {
@@ -95,7 +92,7 @@ fn page() -> Surface {
 fn switch_tab(fake: &mut Fake<Backup>, tab: &str) {
     fake.act(
         &page(),
-        UserAct { action: Action::of(&Act::Tab), value: Some(tab.into()), ..UserAct::default() },
+        UserAct::new(Action::of(&Act::Tab)).with_value(Some(tab.into())),
     );
 }
 
@@ -207,7 +204,7 @@ fn scheduled_backups_fire_prune_respect_pins_pack_zip_and_retry_on_error() {
     fake.show(&page());
     assert!(world.timer.set_ids().contains(&"scheduled-backup".to_owned()));
 
-    let due = Due { id: "scheduled-backup".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let due = Due::new("scheduled-backup".into(), 1, 0, 0).with_missed(false);
     assert_eq!(fake.emit(TimerV1::due(), &due), 1);
     assert_eq!(world.archive.asked().len(), 1);
     assert!(fake.banner(BANNER).is_some());
@@ -233,7 +230,7 @@ fn scheduled_backups_fire_prune_respect_pins_pack_zip_and_retry_on_error() {
         .count();
     assert_eq!(unpinned_scheduled, 2);
 
-    fake.emit(TimerV1::clock(), &Now { unix_ms: fake.now() as i64, utc_offset_minutes: -300 });
+    fake.emit(TimerV1::clock(), &Now::new(fake.now() as i64, -300));
     assert_eq!(fake.plugin().screen.utc_offset_min, Some(-300));
 
     let empty_world = World::new();

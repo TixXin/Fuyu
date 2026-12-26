@@ -150,13 +150,12 @@ fn walk(
             if modified_ms < request.modified_since_ms {
                 continue;
             }
-            page.entries.push(Branch {
-                path,
-                dir,
-                link: kind.is_symlink(),
-                size: if dir { 0 } else { found.len() },
-                modified_ms,
-            });
+            page.entries.push(Branch::new()
+                .with_path(path)
+                .with_dir(dir)
+                .with_link(kind.is_symlink())
+                .with_size(if dir { 0 } else { found.len() })
+                .with_modified_ms(modified_ms));
             if page.entries.len() == PAGE {
                 if cancel.load(Ordering::Relaxed) {
                     return Ok(());

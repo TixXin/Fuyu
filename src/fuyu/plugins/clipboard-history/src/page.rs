@@ -87,6 +87,7 @@ pub fn symbol(item: &Item) -> IconSource {
                 None => IconSource::Name("text".to_owned()),
             }
         }
+        _ => IconSource::Name("file".to_owned()),
     }
 }
 
@@ -151,6 +152,7 @@ fn dragged(item: &Item, data_dir: &str) -> Vec<String> {
         Kind::Files => item.files.clone().unwrap_or_default(),
         Kind::Image => item.image.iter().filter(|_| !item.lost).map(|image| full_path(data_dir, &image.original_path)).collect(),
         Kind::Text => Vec::new(),
+        _ => Vec::new(),
     }
 }
 
@@ -168,7 +170,7 @@ pub fn rows(history: &History, popup: bool, env: &Env, from: u32, to: u32) -> Ve
 fn filters(history: &History, book: &Book, env: &Env) -> Node {
     let mut items: Vec<Tab> = ["all", "favorites", "images", "files", "links", "colors"]
         .into_iter()
-        .map(|id| Tab { id: id.to_owned(), label: env.t(&format!("filter.{id}")).to_owned(), ..Tab::default() })
+        .map(|id| Tab::new().with_id(id.to_owned()).with_label(env.t(&format!("filter.{id}")).to_owned()))
         .collect();
     let mut tags: Vec<(String, usize)> = Vec::new();
     for tag in book.items.iter().filter(|item| !item.masked).flat_map(|item| &item.tags) {
@@ -180,7 +182,7 @@ fn filters(history: &History, book: &Book, env: &Env) -> Node {
     tags.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
     items.extend(tags.into_iter().take(TAG_TABS).map(|(tag, _)| {
         let label = format!("#{tag}");
-        Tab { id: label.clone(), label, ..Tab::default() }
+        Tab::new().with_id(label.clone()).with_label(label)
     }));
     let active = if history.screen.filter.is_empty() { "all" } else { &history.screen.filter };
     tabs(active, items).name(env.t("page.filters")).on(Act::Filter).into()

@@ -58,7 +58,7 @@ pub fn parse_old_config(text: &str) -> Option<BTreeMap<String, Value>> {
 
 async fn read_bytes(fs: &dyn Fs, path: &str) -> Result<Option<Vec<u8>>, ()> {
     let stats = fs
-        .stat(Caller::default(), Stat { paths: vec![path.to_owned()] })
+        .stat(Caller::default(), Stat::new(vec![path.to_owned()]))
         .await
         .map_err(|_| ())?;
     match stats.first().map(|s| (s.state, s.kind)) {
@@ -70,12 +70,7 @@ async fn read_bytes(fs: &dyn Fs, path: &str) -> Result<Option<Vec<u8>>, ()> {
     let contents = fs
         .read(
             Caller::default(),
-            Read {
-                path: path.to_owned(),
-                offset: 0,
-                length: Some(MAX_CONFIG_BYTES),
-                blob: false,
-            },
+            Read::new(path.to_owned()).with_offset(0).with_length(Some(MAX_CONFIG_BYTES)).with_blob(false),
         )
         .await
         .map_err(|_| ())?;
@@ -94,7 +89,7 @@ fn parse_bytes(bytes: Vec<u8>) -> Result<BTreeMap<String, Value>, ()> {
 
 async fn has_quarantined_bad(fs: &dyn Fs, dir: &str) -> Result<bool, ()> {
     let stats = fs
-        .stat(Caller::default(), Stat { paths: vec![dir.to_owned()] })
+        .stat(Caller::default(), Stat::new(vec![dir.to_owned()]))
         .await
         .map_err(|_| ())?;
     match stats.first().map(|s| (s.state, s.kind)) {
@@ -103,7 +98,7 @@ async fn has_quarantined_bad(fs: &dyn Fs, dir: &str) -> Result<bool, ()> {
         _ => return Ok(false),
     }
     let listing = fs
-        .list(Caller::default(), At { path: dir.to_owned() })
+        .list(Caller::default(), At::new(dir.to_owned()))
         .await
         .map_err(|_| ())?;
     Ok(listing

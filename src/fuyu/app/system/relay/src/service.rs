@@ -63,7 +63,7 @@ impl Contract for RelayService {
 
     fn program(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Program, Failure>> {
         let path = program::path(self.relay.home());
-        answer(Ok(Program { installed: path.is_file(), path: program::shown(&path) }))
+        answer(Ok(Program::new(program::shown(&path), path.is_file())))
     }
 
     fn vouch(&self, caller: Caller, request: Vouch) -> BoxFuture<'_, Result<bool, Failure>> {

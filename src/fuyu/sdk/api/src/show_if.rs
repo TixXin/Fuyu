@@ -8,10 +8,17 @@ const SHOW_IF: &str = "show_if";
 
 /// `show_if` 里的一个条件：同一个插件里 `key` 那一项现在的值是 `is` 里的一个。
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ShowIf {
     pub key: String,
     /// 没写 `is` 就是一个 `true`。
     pub is: Vec<Value>,
+}
+
+impl ShowIf {
+    pub const fn new(key: String, is: Vec<Value>) -> Self {
+        Self { key, is }
+    }
 }
 
 impl ShowIf {

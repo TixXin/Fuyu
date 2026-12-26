@@ -129,11 +129,11 @@ fn nothing_is_offered_for_what_should_not_be() {
     let mut world = World::new();
     let mut fake = world.start();
     let link = text_change("https://a.com");
-    world.copy(&mut fake, Change { private: true, ..link.clone() });
-    world.copy(&mut fake, Change { written_by: Some("fuyu".to_owned()), ..link.clone() });
+    world.copy(&mut fake, link.clone().with_private(true));
+    world.copy(&mut fake, link.clone().with_written_by(Some("fuyu".to_owned())));
     world.copy(&mut fake, text_change("not a link"));
-    world.copy(&mut fake, Change { kinds: vec![Kind::Files], ..Change::default() });
-    let old = Change { seq: 100, at_ms: i64::try_from(fake.now()).unwrap() - 120_000, ..link.clone() };
+    world.copy(&mut fake, Change::new().with_kinds(vec![Kind::Files]));
+    let old = link.clone().with_seq(100).with_at_ms(i64::try_from(fake.now()).unwrap() - 120_000);
     fake.emit(ClipboardV1::watch(), &old);
     assert!(fake.banner("link").is_none());
     fake.change_settings([("notice".to_owned(), json!(false))].into());
@@ -162,7 +162,7 @@ fn a_copied_picture_is_let_go_of() {
     let mut size = fuyu_system_base::blob::Blob::size(
         &*world.blob,
         fuyu_plugin::api::Caller::of(&std::sync::Arc::from("test-plugin")),
-        fuyu_system_base::blob::Id { id },
+        fuyu_system_base::blob::Id::new(id),
     );
     let waker = std::task::Waker::noop();
     let answer = size.as_mut().poll(&mut std::task::Context::from_waker(waker));
@@ -224,13 +224,11 @@ fn search_copies_a_text_and_opens_a_bookmark() {
     let mut fake = world.start();
     add_phrase(&mut fake, 1, "签名", "祝好");
     bookmark(&mut world, &mut fake, "https://a.com");
-    let run = |source: &str, item: String| Run {
-        run: 7,
-        plugin: "@fuyu/snippets".to_owned(),
-        source: source.to_owned(),
-        item,
-        ..Run::default()
-    };
+    let run = |source: &str, item: String| Run::new()
+        .with_run(7)
+        .with_plugin("@fuyu/snippets".to_owned())
+        .with_source(source.to_owned())
+        .with_item(item);
     let phrase = world.search.items("phrases")[0].id.clone();
     let link = world.search.items("links")[0].id.clone();
     fake.emit(SearchSourceV1::run(), &run("phrases", phrase));
@@ -311,7 +309,7 @@ fn a_deletion_is_forgotten_after_ninety_days() {
 
 fn long_clipboard(world: &World, text: String) {
     let id = world.blob.put("test-plugin", text.into_bytes());
-    world.clipboard.copy(Content { text: Some(Data::Blob(id)), ..Content::default() }, false);
+    world.clipboard.copy(Content::new().with_text(Some(Data::Blob(id))), false);
 }
 
 fn use_text(text: &str, clipboard: String) -> (World, Fake<Snippets>) {
@@ -384,7 +382,7 @@ fn what_could_not_be_saved_is_tried_again() {
 }
 
 fn entry(id: &str, at_ms: u64, value: Value) -> Entry {
-    Entry { id: id.to_owned(), at_ms, deleted: value.is_null(), value }
+    Entry::new().with_id(id.to_owned()).with_at_ms(at_ms).with_deleted(value.is_null()).with_value(value)
 }
 
 #[test]
@@ -397,20 +395,16 @@ fn what_another_computer_wrote_is_kept_and_told_back() {
     let now = fake.now();
     let hello = json!({ "id": "a", "title": "Hello", "text": "hello there" });
     let gone = entry("b", now, Value::Null);
-    let write = Write {
-        ask: 1,
-        store: SNIPPETS.to_owned(),
-        entries: vec![entry("a", now, hello.clone()), gone.clone()],
-    };
+    let write = Write::new(1, SNIPPETS.to_owned(), vec![entry("a", now, hello.clone()), gone.clone()]);
     assert_eq!(fake.emit(SyncDataV1::asked(), &Asked::Write(write)), 1);
     assert_eq!(world.sync.written()[0].failed, None);
     assert!(world.kept().contains_key("p:a"));
 
     let older = entry("a", now - 1, json!({ "id": "a", "title": "Old", "text": "old" }));
-    let stale = Write { ask: 2, store: SNIPPETS.to_owned(), entries: vec![older] };
+    let stale = Write::new(2, SNIPPETS.to_owned(), vec![older]);
     fake.emit(SyncDataV1::asked(), &Asked::Write(stale));
 
-    let ask = Since { ask: 3, store: SNIPPETS.to_owned(), since: 0 };
+    let ask = Since::new().with_ask(3).with_store(SNIPPETS.to_owned()).with_since(0);
     fake.emit(SyncDataV1::asked(), &Asked::Changes(ask));
     let page = world.sync.pages().pop().unwrap();
     assert_eq!(page.ask, 3);
@@ -421,7 +415,7 @@ fn what_another_computer_wrote_is_kept_and_told_back() {
     assert_eq!(ids, [("a".to_owned(), false), ("b".to_owned(), true)]);
     assert_eq!(page.entries.iter().find(|e| e.id == "a").unwrap().value, hello);
 
-    let later = Since { ask: 4, store: SNIPPETS.to_owned(), since: now };
+    let later = Since::new().with_ask(4).with_store(SNIPPETS.to_owned()).with_since(now);
     fake.emit(SyncDataV1::asked(), &Asked::Changes(later));
     assert!(world.sync.pages().pop().unwrap().entries.is_empty());
 }

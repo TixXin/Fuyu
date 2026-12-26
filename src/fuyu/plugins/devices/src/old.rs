@@ -84,7 +84,7 @@ pub async fn parse_history_paced(raw: &str, now_ms: u64, timer: Arc<dyn Timer>) 
         spent += HISTORY_ITEM_BYTES;
         if spent >= TURN_BYTES {
             spent = 0;
-            let _ = timer.wait(Caller::default(), Wait { millis: 0 }).await;
+            let _ = timer.wait(Caller::default(), Wait::new(0)).await;
         }
         if let Some(point) = parse_battery_point(&item, now_ms) {
             points.push(point);
@@ -94,13 +94,11 @@ pub async fn parse_history_paced(raw: &str, now_ms: u64, timer: Arc<dyn Timer>) 
 }
 
 pub async fn fetch(legacy: Arc<dyn Legacy>, timer: Arc<dyn Timer>, now_ms: u64) -> Result<OldData, Failure> {
-    let wanted = Wanted {
-        keys: vec![
+    let wanted = Wanted::new(vec![
             SETTINGS_KEY.to_owned(),
             BATTERY_PREFS_KEY.to_owned(),
             BATTERY_HISTORY_KEY.to_owned(),
-        ],
-    };
+        ]);
     let got = legacy.settings(Caller::default(), wanted).await?;
     let (settings, prefs) = extract_settings(&got.values);
     let (history, history_truncated) = match got.values.get(BATTERY_HISTORY_KEY) {

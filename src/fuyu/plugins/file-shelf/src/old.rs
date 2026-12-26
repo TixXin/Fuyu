@@ -65,9 +65,9 @@ fn unreadable() -> Failure {
 async fn read_file(fs: &dyn Fs, path: String, pace: &mut Pace) -> Result<Option<String>, Failure> {
     let mut text = Text::default();
     loop {
-        let request = Read { path: path.clone(), offset: text.read(), length: Some(PIECE), blob: false };
+        let request = Read::new(path.clone()).with_offset(text.read()).with_length(Some(PIECE)).with_blob(false);
         match fs.read(Caller::default(), request).await {
-            Ok(Contents { content: Content::Bytes(Bytes(more)), size }) => {
+            Ok(Contents { content: Content::Bytes(Bytes(more)), size, .. }) => {
                 pace.spend(more.len()).await;
                 if text.add(&more, size).ok_or_else(unreadable)? {
                     return Ok(Some(text.done()));
@@ -189,7 +189,7 @@ pub async fn parse_list(text: &str, timer: Arc<dyn Timer>) -> Option<Vec<OldItem
 async fn stat_items(fs: &dyn Fs, items: &mut [OldItem], pace: &mut Pace) -> Result<(), Failure> {
     for chunk in items.chunks_mut(MAX_STAT) {
         let paths: Vec<String> = chunk.iter().map(|item| item.path.clone()).collect();
-        let states = fs.stat(Caller::default(), Stat { paths }).await?;
+        let states = fs.stat(Caller::default(), Stat::new(paths)).await?;
         for (item, status) in chunk.iter_mut().zip(&states) {
             let found = Found::of(item.path.clone(), status);
             (item.state, item.remote) = (found.state, found.remote);
@@ -208,7 +208,7 @@ pub async fn fetch(
     fs: Arc<dyn Fs>,
     timer: Arc<dyn Timer>,
 ) -> Result<Option<Old>, Failure> {
-    let wanted = Wanted { keys: KEYS.iter().map(|k| (*k).to_owned()).collect() };
+    let wanted = Wanted::new(KEYS.iter().map(|k| (*k).to_owned()).collect());
     let settings = legacy.settings(Caller::default(), wanted).await?;
     if !settings.complete {
         return Ok(None);

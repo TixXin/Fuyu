@@ -15,7 +15,8 @@ pub const PHONE_LEASE_MS: u64 = 180_000;
 
 /// Whether a phone is connected.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Phone {
     /// A phone is connected right now.
     pub connected: bool,
@@ -24,9 +25,16 @@ pub struct Phone {
     pub keep_awake: bool,
 }
 
+impl Phone {
+    pub const fn new(connected: bool, keep_awake: bool) -> Self {
+        Self { connected, keep_awake }
+    }
+}
+
 /// What keeps the computer awake. Any one of the three is enough.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Status {
     /// Something below keeps it awake.
     pub active: bool,
@@ -41,6 +49,21 @@ pub struct Status {
     /// When what the user turned on ends, milliseconds since the Unix epoch; none without an end.
     pub until_ms: Option<u64>,
 }
+
+impl Status {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Status {
+    with_active => active: bool,
+    with_agent => agent: bool,
+    with_manual => manual: bool,
+    with_phone => phone: bool,
+    with_display => display: bool,
+    with_until_ms => until_ms: Option<u64>,
+});
 
 service! {
     /// Keeping the computer awake.

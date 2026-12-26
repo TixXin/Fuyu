@@ -24,29 +24,25 @@ fn hovering() -> fake::Act {
                 let surface = Surface::new(Point::Hover, "card");
                 match act.action.0.as_str() {
                     "put-acted" => {
-                        let card = Hover {
-                            title: "Song One".into(),
-                            body: "Artist".into(),
-                            badge: "NEW".into(),
-                            buttons: vec![fuyu_view::button("Pause").on("PauseTrack"), fuyu_view::button("Skip").on("SkipTrack")],
-                            on: Action("OpenPlayer".into()),
-                            ..Hover::default()
-                        };
+                        let card = Hover::new()
+                            .with_title("Song One".into())
+                            .with_body("Artist".into())
+                            .with_badge("NEW".into())
+                            .with_buttons(vec![fuyu_view::button("Pause").on("PauseTrack"), fuyu_view::button("Skip").on("SkipTrack")])
+                            .with_on(Action::new("OpenPlayer".into()));
                         out.said.push(Outbound::Put { surface, content: raw(&card).expect("hover") });
                     }
                     "edit-acted" => {
-                        let card = Hover {
-                            title: "Song Edited".into(),
-                            body: "Artist".into(),
-                            badge: "NEW".into(),
-                            buttons: vec![fuyu_view::button("Pause").on("PauseTrack")],
-                            on: Action("OpenPlayer".into()),
-                            ..Hover::default()
-                        };
+                        let card = Hover::new()
+                            .with_title("Song Edited".into())
+                            .with_body("Artist".into())
+                            .with_badge("NEW".into())
+                            .with_buttons(vec![fuyu_view::button("Pause").on("PauseTrack")])
+                            .with_on(Action::new("OpenPlayer".into()));
                         out.said.push(Outbound::Put { surface, content: raw(&card).expect("hover") });
                     }
                     "put-page" => {
-                        let card = Hover { title: "Task Two".into(), body: "Due soon".into(), ..Hover::default() };
+                        let card = Hover::new().with_title("Task Two".into()).with_body("Due soon".into());
                         out.said.push(Outbound::Put { surface, content: raw(&card).expect("hover") });
                     }
                     "clear" => out.said.push(Outbound::Remove { surface }),
@@ -60,7 +56,7 @@ fn hovering() -> fake::Act {
 }
 
 fn send(rig: &Rig, plugin: &str, action: &str) {
-    rig.world.kernel.act(plugin, Surface::new(Point::IslandPage, "main"), UserAct { action: Action(action.into()), ..UserAct::default() });
+    rig.world.kernel.act(plugin, Surface::new(Point::IslandPage, "main"), UserAct::new(Action::new(action.into())));
 }
 
 fn move_pointer(rig: &mut Rig, cx: &mut TestAppContext, x: f32, y: f32) {

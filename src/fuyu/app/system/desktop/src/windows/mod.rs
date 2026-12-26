@@ -80,7 +80,7 @@ impl Windows {
     }
 
     pub fn place(&self, request: Place) -> Result<Bounds> {
-        let Place { id, bounds } = request;
+        let Place { id, bounds, .. } = request;
         if !(1..=FARTHEST).contains(&bounds.width)
             || !(1..=FARTHEST).contains(&bounds.height)
             || bounds.x.saturating_abs() > FARTHEST

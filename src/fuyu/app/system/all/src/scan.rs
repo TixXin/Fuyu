@@ -56,9 +56,7 @@ mod tests {
             assert_eq!(spelled.is_ok(), first);
             assert_eq!(served.is_ok(), first);
         }
-        let texts = Texts {
-            texts: vec!["浮屿".into()],
-        };
+        let texts = Texts::new(vec!["浮屿".into()]);
         let caller = Caller::of(&Arc::from("@a/first"));
         let spelled = runtime.block_on(kernel.service::<TextV1>().pinyin(caller, texts));
         assert_eq!(spelled.expect("spelled")[0].full, "fuyu");

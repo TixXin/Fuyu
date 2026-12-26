@@ -15,14 +15,12 @@ fn show(text: String, tone: Tone, seconds: u32, cx: &mut Cx<Act>) {
     if seconds == 0 {
         return;
     }
-    let trail = Trail {
-        icon: Some(IconSource::Name("clipboard".to_owned())),
-        text,
-        tone,
-        name: cx.t("card.name").to_owned(),
-        ttl_ms: u64::from(seconds) * 1000,
-        ..Trail::default()
-    };
+    let trail = Trail::new()
+        .with_icon(Some(IconSource::Name("clipboard".to_owned())))
+        .with_text(text)
+        .with_tone(tone)
+        .with_name(cx.t("card.name").to_owned())
+        .with_ttl_ms(u64::from(seconds) * 1000);
     cx.trail(CARD, &trail);
 }
 
@@ -51,6 +49,7 @@ fn words(item: &Item, pasted: bool, content: bool, cx: &Cx<Act>) -> String {
             let key = say("card.copied", "card.pasted");
             cx.tf(key, &[("summary", &head(&item.preview, CARD_BYTES))])
         }
+        _ => String::new(),
     }
 }
 
@@ -68,7 +67,8 @@ pub fn copied(book: &Book, put: &Put, cx: &mut Cx<Act>) {
             eprintln!("the paste could not be asked for: {}", failure.code);
             Some("card.failed")
         }
-        _ => None,
+        Some(Ok(Pasted::Sent)) | None => None,
+        _ => Some("card.failed"),
     };
     match blocked {
         Some(key) => show(cx.t(key).to_owned(), Tone::Warn, seconds.max(BLOCKED_SECONDS), cx),

@@ -180,20 +180,20 @@ impl Teleprompter {
 
     fn schedule_after(&self, id: &str, millis: u64, cx: &mut Cx<Act>) {
         let timer = cx.service::<TimerV1>();
-        let req = After { id: id.to_owned(), millis: millis.max(1), notice: None };
+        let req = After::new(id.to_owned(), millis.max(1));
         cx.send(async move { timer.after(Caller::default(), req).await });
     }
 
     fn cancel_timer(&self, id: &str, cx: &mut Cx<Act>) {
         let timer = cx.service::<TimerV1>();
-        let req = Cancel { id: id.to_owned() };
+        let req = Cancel::new(id.to_owned());
         cx.send(async move { timer.cancel(Caller::default(), req).await.map(drop) });
     }
 
     fn set_island_hold(&self, active: bool, cx: &mut Cx<Act>) {
         let island = cx.service::<IslandV1>();
-        let hold = Hold { page: PAGE_ID.to_owned(), held: active };
-        let stay = Stay { on: active };
+        let hold = Hold::new(PAGE_ID.to_owned(), active);
+        let stay = Stay::new(active);
         cx.send(async move {
             let _ = island.hold(Caller::default(), hold).await;
             island.stay(Caller::default(), stay).await
@@ -556,17 +556,17 @@ impl Plugin for Teleprompter {
             }
             Act::OpenSettings => {
                 let island = cx.service::<IslandV1>();
-                cx.send(async move { island.settings(Caller::default(), Settings { plugin: String::new() }).await });
+                cx.send(async move { island.settings(Caller::default(), Settings::new().with_plugin(String::new())).await });
             }
             Act::PopOut => {
                 let island = cx.service::<IslandV1>();
-                let window = OpenWindow { window: WINDOW_ID.to_owned(), at: None };
+                let window = OpenWindow::new(WINDOW_ID.to_owned()).with_at(None);
                 cx.send(async move { island.open_window(Caller::default(), window).await });
             }
             Act::PopIn => {
                 self.window_open = false;
                 let island = cx.service::<IslandV1>();
-                let req = CloseWindow { window: WINDOW_ID.to_owned() };
+                let req = CloseWindow::new(WINDOW_ID.to_owned());
                 cx.send(async move { island.close_window(Caller::default(), req).await });
                 self.sync_bar(cx);
             }

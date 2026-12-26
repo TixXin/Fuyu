@@ -190,6 +190,7 @@ pub fn is(item: &Item, only: Only) -> bool {
         Only::Files => item.kind == Kind::Files,
         Only::Links => is_link(text()),
         Only::Colors => !is_link(text()) && is_color(text()),
+        _ => false,
     }
 }
 

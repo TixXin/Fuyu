@@ -196,13 +196,10 @@ impl Hotkeys {
                 }
             };
             if let Some(reason) = reason {
-                conflicts.push(Conflict {
-                    accelerator: text,
-                    reason,
-                });
+                conflicts.push(Conflict::new(text, reason));
             }
         }
-        Ok(Conflicts { conflicts })
+        Ok(Conflicts::new(conflicts))
     }
 
     pub fn record(&self, owner: &str) -> Result<()> {
@@ -316,7 +313,7 @@ impl Hotkeys {
     fn press(&self, owner: &str, id: &str) -> OnPress {
         let sinks = self.sinks.clone();
         let owner = owner.to_owned();
-        let hit = Hit { id: id.to_owned() };
+        let hit = Hit::new(id.to_owned());
         Arc::new(move |press| {
             let sink = match press {
                 Press::Down => &sinks.pressed,
@@ -366,9 +363,7 @@ fn finish(
 }
 
 fn tell(sinks: &Sinks, owner: &str, accelerator: Option<Accelerator>) {
-    let recorded = Recorded {
-        accelerator: accelerator.map(|accelerator| accelerator.label()),
-    };
+    let recorded = Recorded::new(accelerator.map(|accelerator| accelerator.label()));
     sinks.recorded.send(owner, &recorded);
 }
 

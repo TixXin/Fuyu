@@ -207,7 +207,7 @@ impl Page<'_> {
         refresh.busy = self.calendar.reading();
         let mut settings = button(self.t("status.manage")).ghost().on(Act::Manage(true));
         settings.icon = Some(IconSource::Name("settings".to_owned()));
-        let ranges = crate::RANGES.map(|id| Tab { id: id.to_owned(), label: self.t(&format!("range.{id}")), ..Tab::default() });
+        let ranges = crate::RANGES.map(|id| Tab::new().with_id(id.to_owned()).with_label(self.t(&format!("range.{id}"))));
         let mut switch = tabs(self.range(), ranges).on(Act::Range);
         switch.name = self.t("range.name");
         row([Node::from(line.grow()), switch.into(), refresh.into(), settings.into()]).wrap().into()
@@ -329,8 +329,8 @@ impl Page<'_> {
             "week" => {
                 let first = week_start(&self.calendar.prefs().week_start, self.env.locale());
                 let offset = match first {
-                    WeekStart::Monday => weekday(self.selected),
                     WeekStart::Sunday => (weekday(self.selected) + 1) % 7,
+                    _ => weekday(self.selected),
                 };
                 let start = self.selected - i64::from(offset);
                 (start..start + 7).collect()

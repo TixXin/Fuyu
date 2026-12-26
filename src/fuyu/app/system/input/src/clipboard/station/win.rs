@@ -223,19 +223,15 @@ fn inside() {
     assert!(board.is_network("//server/share/a.txt"));
 
     let png = picture::sample_png(5, 4);
-    let content = Content {
-        text: Some(Data::Inline("浮屿 text".into())),
-        html: Some(Data::Inline("<b>浮屿</b>".into())),
-        image: Some(Data::Inline(STANDARD.encode(&png))),
-        files: Vec::new(),
-    };
+    let content = Content::new()
+        .with_text(Some(Data::Inline("浮屿 text".into())))
+        .with_html(Some(Data::Inline("<b>浮屿</b>".into())))
+        .with_image(Some(Data::Inline(STANDARD.encode(&png))))
+        .with_files(Vec::new());
     clipboard
         .write(
             "vault",
-            Write {
-                content: content.clone(),
-                unrecorded: false,
-            },
+            Write::new(content.clone()).with_unrecorded(false),
         )
         .expect("write");
     let current = clipboard.read("vault", &Read::default()).expect("read");
@@ -270,10 +266,7 @@ fn inside() {
     clipboard
         .write(
             "notes",
-            Write {
-                content: Content::text("by notes"),
-                unrecorded: false,
-            },
+            Write::new(Content::text("by notes")).with_unrecorded(false),
         )
         .expect("write");
     let change = next(1);
@@ -337,17 +330,11 @@ fn inside() {
     let file = dir.join("copied 文件.txt");
     std::fs::write(&file, b"x").expect("file");
     let file = app_system_base::path::to_slash(&file);
-    let files = Content {
-        files: vec![file.clone()],
-        ..Content::default()
-    };
+    let files = Content::new().with_files(vec![file.clone()]);
     clipboard
         .write(
             "notes",
-            Write {
-                content: files,
-                unrecorded: false,
-            },
+            Write::new(files).with_unrecorded(false),
         )
         .expect("write");
     assert_eq!(next(6)["files"], json!([file]));
@@ -360,10 +347,7 @@ fn inside() {
     another_program_puts(&other, original);
     assert_eq!(next(7)["text"]["inline"], json!("original"));
     let loan = clipboard.borrow("paste").expect("borrow");
-    loan.write(Write {
-        content: Content::text("temporary"),
-        unrecorded: false,
-    })
+    loan.write(Write::new(Content::text("temporary")).with_unrecorded(false))
     .expect("write");
     loan.give_back().expect("give back");
     assert_eq!(

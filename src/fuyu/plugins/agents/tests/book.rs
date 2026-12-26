@@ -15,10 +15,7 @@ fn rules() -> Rules {
 }
 
 fn key(id: &str) -> Key {
-    Key {
-        agent: "claudeCode".into(),
-        id: id.into(),
-    }
+    Key::new("claudeCode".into(), id.into())
 }
 
 fn claude(id: &str, status: Status, at: u64) -> Session {
@@ -44,10 +41,7 @@ fn ids(book: &Book, rules: &Rules) -> Vec<String> {
 }
 
 fn filed(id: &str, folder: &str) -> Session {
-    Session {
-        folder: folder.into(),
-        ..claude(id, Status::Done, NOW)
-    }
+    claude(id, Status::Done, NOW).with_folder(folder.into())
 }
 
 #[test]
@@ -213,19 +207,9 @@ fn folders_prompts_agents_and_age_keep_sessions_out() {
             filed("under", "e:/work/scratch/inner/"),
             filed("alike", "E:\\work\\scratch-two"),
             filed("temp", "C:\\Temp\\agent-x9Kd2\\sub"),
-            Session {
-                title: "Say HELLO to me".into(),
-                ..filed("hello", "E:\\a")
-            },
-            Session {
-                updated_ms: NOW - DAY,
-                ..filed("old", "E:\\a")
-            },
-            Session {
-                updated_ms: NOW - DAY,
-                status: Status::Waiting,
-                ..filed("asks", "E:\\a")
-            },
+            filed("hello", "E:\\a").with_title("Say HELLO to me".into()),
+            filed("old", "E:\\a").with_updated_ms(NOW - DAY),
+            filed("asks", "E:\\a").with_updated_ms(NOW - DAY).with_status(Status::Waiting),
         ],
     );
     book.put(CODEX, vec![session("codex", "codex", Status::Done, NOW)]);
@@ -245,10 +229,7 @@ fn drops_what_cannot_be_kept_and_trims_what_is_too_long() {
     long.title = "字".repeat(500);
     long.link = format!("claude://{}", "x".repeat(600));
     long.host.processes = (0..40)
-        .map(|pid| Proc {
-            pid,
-            ..Proc::default()
-        })
+        .map(|pid| Proc::new().with_pid(pid))
         .collect();
     long.host.env.insert("WT_SESSION".into(), "ok".into());
     long.host.env.insert("SOMETHING_ELSE".into(), "no".into());
@@ -308,18 +289,9 @@ fn lists_twelve_local_sessions_with_the_busy_ones_first_and_every_remote_one() {
         .map(|at| claude(&format!("done{at}"), Status::Done, NOW + 10 + at))
         .collect();
     all.push(claude("asks", Status::Waiting, NOW + 1));
-    all.push(Session {
-        stale: true,
-        ..claude("stale", Status::Working, NOW + 2)
-    });
-    all.push(Session {
-        ended: true,
-        ..claude("gone", Status::Working, NOW + 3)
-    });
-    all.push(Session {
-        remote: true,
-        ..claude("far", Status::Done, NOW + 4)
-    });
+    all.push(claude("stale", Status::Working, NOW + 2).with_stale(true));
+    all.push(claude("gone", Status::Working, NOW + 3).with_ended(true));
+    all.push(claude("far", Status::Done, NOW + 4).with_remote(true));
     book.put(CLAUDE, all);
     let listed = ids(&book, &rules());
     assert_eq!(listed.len(), MOST_LOCAL + 1);
@@ -335,10 +307,7 @@ fn lists_twelve_local_sessions_with_the_busy_ones_first_and_every_remote_one() {
 #[test]
 fn a_told_turn_start_decides_when_an_archived_session_comes_back() {
     let mut book = book();
-    let told = |status, turn_ms, at| Session {
-        turn_ms,
-        ..claude("a", status, at)
-    };
+    let told = |status, turn_ms, at| claude("a", status, at).with_turn_ms(turn_ms);
     book.put(CLAUDE, vec![told(Status::Working, NOW, NOW + 1)]);
     book.archive(&key("a"));
     book.put(CLAUDE, vec![told(Status::Done, NOW, NOW + 2)]);
@@ -351,10 +320,7 @@ fn a_told_turn_start_decides_when_an_archived_session_comes_back() {
 #[test]
 fn hidden_words_match_the_last_prompt_too() {
     let mut book = book();
-    let asked = |id, prompt: &str| Session {
-        last_prompt: prompt.into(),
-        ..claude(id, Status::Done, NOW)
-    };
+    let asked = |id, prompt: &str| claude(id, Status::Done, NOW).with_last_prompt(prompt.into());
     book.put(
         CLAUDE,
         vec![asked("a", "please Say Hello"), asked("b", "fix it")],
@@ -369,12 +335,7 @@ fn hidden_words_match_the_last_prompt_too() {
 #[test]
 fn says_itself_what_is_listed_and_unseen() {
     let mut book = book();
-    let claims = |id, at| Session {
-        listed: true,
-        unseen: true,
-        last_prompt: "长".repeat(500),
-        ..claude(id, Status::Idle, at)
-    };
+    let claims = |id, at| claude(id, Status::Idle, at).with_listed(true).with_unseen(true).with_last_prompt("长".repeat(500));
     book.put(CLAUDE, vec![claims("old", NOW - DAY), claims("new", NOW)]);
     let known = book.known(&rules(), NOW + 1);
     let said: Vec<_> = known

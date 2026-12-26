@@ -30,21 +30,20 @@ use crate::{
 };
 
 fn goto_of(session: &Session) -> Goto {
-    Goto {
-        agent: session.agent.clone(),
-        session: session.id.clone(),
-        folder: session.folder.clone(),
-        title: session_title(session),
-        reply: session.detail.clone(),
-        host: if session.remote {
+    Goto::new()
+        .with_agent(session.agent.clone())
+        .with_session(session.id.clone())
+        .with_folder(session.folder.clone())
+        .with_title(session_title(session))
+        .with_reply(session.detail.clone())
+        .with_host(if session.remote {
             Default::default()
         } else {
             session.host.clone()
-        },
-        remote: session.remote,
-        link: session.link.clone(),
-        apps: Vec::new(),
-    }
+        })
+        .with_remote(session.remote)
+        .with_link(session.link.clone())
+        .with_apps(Vec::new())
 }
 
 pub(crate) fn set_or_cancel_timer(id: &str, at_ms: Option<u64>, cx: &mut Cx<Act>) {
@@ -52,15 +51,11 @@ pub(crate) fn set_or_cancel_timer(id: &str, at_ms: Option<u64>, cx: &mut Cx<Act>
     let id = id.to_owned();
     match at_ms {
         Some(ms) => {
-            let at = At {
-                id,
-                at_ms: i64::try_from(ms).unwrap_or(i64::MAX),
-                notice: None,
-            };
+            let at = At::new(id, i64::try_from(ms).unwrap_or(i64::MAX));
             cx.send(async move { timer.at(Caller::default(), at).await });
         }
         None => {
-            cx.send(async move { timer.cancel(Caller::default(), Cancel { id }).await.map(drop) });
+            cx.send(async move { timer.cancel(Caller::default(), Cancel::new(id)).await.map(drop) });
         }
     }
 }
@@ -151,7 +146,7 @@ impl AgentNotices {
         cx.run(
             async move {
                 let raw = terminals
-                    .in_front(Caller::default(), JumpSessions { sessions: candidates })
+                    .in_front(Caller::default(), JumpSessions::new(candidates))
                     .await
                     .unwrap_or_default();
                 (sessions, raw)
@@ -440,7 +435,7 @@ impl AgentNotices {
         cx.run(
             async move {
                 terminals
-                    .in_front(Caller::default(), JumpSessions { sessions: candidates })
+                    .in_front(Caller::default(), JumpSessions::new(candidates))
                     .await
                     .unwrap_or_default()
             },
@@ -532,7 +527,7 @@ impl AgentNotices {
             if let Some(pack) = self.packs.iter().find(|p| p.id == pack_id) {
                 let target = pack.root_dir.clone();
                 let shell = cx.service::<ShellIntegrationV1>();
-                cx.send(async move { shell.open(Caller::default(), ShellOpen { target }).await });
+                cx.send(async move { shell.open(Caller::default(), ShellOpen::new(target)).await });
             }
             return;
         }

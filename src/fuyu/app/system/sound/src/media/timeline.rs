@@ -60,15 +60,14 @@ impl Clock {
         let stuck = self
             .reported
             .is_some_and(|before| before != reported && before.at_ms == reported.at_ms);
-        let told = Timeline {
-            position_ms: reported.position_ms,
-            at_ms: reported
+        let told = Timeline::new()
+            .with_position_ms(reported.position_ms)
+            .with_at_ms(reported
                 .at_ms
                 .filter(|at| !stuck && *at <= now)
-                .unwrap_or(now),
-            duration_ms: reported.duration_ms,
-            rate,
-        };
+                .unwrap_or(now))
+            .with_duration_ms(reported.duration_ms)
+            .with_rate(rate);
         let Some(shown) = self.shown else {
             return Some(told);
         };
@@ -80,11 +79,7 @@ impl Clock {
             return Some(if steady {
                 shown
             } else {
-                Timeline {
-                    position_ms: expected.round() as u64,
-                    at_ms: now,
-                    ..told
-                }
+                told.with_position_ms(expected.round() as u64).with_at_ms(now)
             });
         }
         let near = (position(&told, playing, now) - expected).abs() < JUMP_MS;

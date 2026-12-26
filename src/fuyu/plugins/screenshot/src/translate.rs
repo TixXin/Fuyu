@@ -65,7 +65,7 @@ fn block(paragraph: &Paragraph) -> Option<Block> {
     let size = (paragraph.lines.iter().map(|line| tall(line.bounds.height)).sum::<i32>() / lines).max(1);
     let pad = ((size * PAD_SHARE + 50) / 100).max(MIN_PAD);
     let bounds = paragraph.bounds;
-    let area = Rect { x: bounds.x - pad, y: bounds.y - pad, width: tall(bounds.width) + pad * 2, height: tall(bounds.height) + pad * 2 };
+    let area = Rect::new(bounds.x - pad, bounds.y - pad, tall(bounds.width) + pad * 2, tall(bounds.height) + pad * 2);
     let parts = split(&paragraph.text, translator::MAX_CHARS);
     let done = vec![None; parts.len()];
     (!parts.is_empty()).then(|| Block { area, size: size.unsigned_abs(), parts, done })
@@ -106,7 +106,7 @@ fn joined(parts: &[Option<String>]) -> Option<String> {
 
 impl Translation {
     fn patches(&self) -> Vec<Patch> {
-        self.blocks.iter().filter_map(|block| Some(Patch { area: block.area, text: joined(&block.done)?, size: block.size })).collect()
+        self.blocks.iter().filter_map(|block| Some(Patch::new(block.area, joined(&block.done)?, block.size))).collect()
     }
 
     fn missing(&self) -> usize {
@@ -152,8 +152,8 @@ impl Screenshot {
         let blob = shot.blob;
         cx.run(
             async move {
-                let text = ocr.recognize(Caller::default(), Look { source: Source::Blob(blob), region: None }).await;
-                if let Err(failure) = blobs.release(Caller::default(), Id { id: blob }).await {
+                let text = ocr.recognize(Caller::default(), Look::new(Source::Blob(blob)).with_region(None)).await;
+                if let Err(failure) = blobs.release(Caller::default(), Id::new(blob)).await {
                     eprintln!("a screenshot was not released: {failure}");
                 }
                 text
@@ -194,7 +194,7 @@ impl Screenshot {
         let Some(batch) = job.queue.pop_front() else { return self.translated_all(cx) };
         let text = batch.iter().map(|&(block, part)| job.blocks[block].parts[part].replace(['\r', '\n'], " ")).collect::<Vec<_>>().join("\n");
         let translator = cx.service::<TranslatorV1>();
-        let request = translator::Translate { text, ..translator::Translate::default() };
+        let request = translator::Translate::new(text);
         cx.run(async move { translator.translate(Caller::default(), request).await }, move |answer| Act::Translated(stamp, batch, answer.map(|answer| answer.text)));
     }
 
@@ -246,7 +246,7 @@ impl Screenshot {
 
     fn lay(&self, notice: String, cx: &mut Cx<Act>) {
         let Some(job) = &self.translation else { return };
-        let patching = Patching { session: job.session, patches: job.patches(), notice };
+        let patching = Patching::new(job.session, job.patches(), notice);
         let pick = cx.service::<ScreenPickV1>();
         cx.send(async move { pick.patch(Caller::default(), patching).await });
     }

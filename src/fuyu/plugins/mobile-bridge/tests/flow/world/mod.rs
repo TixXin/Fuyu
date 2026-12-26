@@ -95,14 +95,13 @@ pub struct World {
 }
 
 pub fn here() -> Here {
-    let card = |name: &str, address: &str| Card {
-        name: name.into(),
-        address: address.into(),
-        netmask: "255.255.255.0".into(),
-        mac: "0a-1b-2c-3d-4e-5f".into(),
-        internal: false,
-    };
-    Here { host: "DESK".into(), cards: vec![card("Ethernet", "192.168.1.5"), card("Tailscale", "100.101.2.3")] }
+    let card = |name: &str, address: &str| Card::new()
+        .with_name(name.into())
+        .with_address(address.into())
+        .with_netmask("255.255.255.0".into())
+        .with_mac("0a-1b-2c-3d-4e-5f".into())
+        .with_internal(false);
+    Here::new().with_host("DESK".into()).with_cards(vec![card("Ethernet", "192.168.1.5"), card("Tailscale", "100.101.2.3")])
 }
 
 pub fn page() -> Surface {
@@ -173,7 +172,7 @@ impl World {
     }
 
     pub fn secret(&self, name: &str) -> Option<String> {
-        let asked = self.secrets.get(Caller::of(&Arc::from("test-plugin")), Get { name: name.to_owned(), plugin: None });
+        let asked = self.secrets.get(Caller::of(&Arc::from("test-plugin")), Get::new(name.to_owned()).with_plugin(None));
         at_once(asked).ok().map(|secret| secret.value)
     }
 
@@ -211,14 +210,14 @@ impl World {
     }
 
     pub fn message(&mut self, link: u64, frame: &Value) {
-        self.happens(&Happened::Message { link, text: frame.to_string() });
+        self.happens(&Happened::message(link, frame.to_string()));
     }
 
     pub fn accept(&mut self, from: &str) -> u64 {
         self.last_link += 1;
         let link = self.last_link;
         self.links.seen().open.push(link);
-        self.happens(&Happened::Accepted { link, from: from.to_owned() });
+        self.happens(&Happened::accepted(link, from.to_owned()));
         link
     }
 
@@ -226,7 +225,7 @@ impl World {
         self.last_link += 1;
         let link = self.last_link;
         self.links.seen().open.push(link);
-        self.happens(&Happened::Dialed { link, name: room.to_owned() });
+        self.happens(&Happened::dialed(link, room.to_owned()));
         link
     }
 
@@ -238,12 +237,12 @@ impl World {
 
     pub fn beats(&mut self) {
         self.fake.pass(60_000);
-        self.fake.emit(TimerV1::due(), &Due { id: "beat".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false });
+        self.fake.emit(TimerV1::due(), &Due::new("beat".into(), 1, 0, 0).with_missed(false));
     }
 
     pub fn drops(&mut self, link: u64) {
         self.links.seen().open.retain(|open| *open != link);
-        self.happens(&Happened::Closed { link });
+        self.happens(&Happened::closed(link));
     }
 
     pub fn sent(&mut self) -> Vec<(u64, Value)> {

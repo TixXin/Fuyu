@@ -54,12 +54,7 @@ fn screen(width: i32, height: i32) -> Screen {
 }
 
 fn entry(id: &str, keys: &str) -> MenuEntry {
-    MenuEntry {
-        id: id.to_owned(),
-        label: id.to_owned(),
-        keys: vec![keys.to_owned()],
-        ..MenuEntry::default()
-    }
+    MenuEntry::new().with_id(id.to_owned()).with_label(id.to_owned()).with_keys(vec![keys.to_owned()])
 }
 
 fn spec(source: Arc<Drawn>) -> PinSpec {
@@ -76,10 +71,7 @@ fn spec(source: Arc<Drawn>) -> PinSpec {
         menu: vec![
             entry("copy", "Ctrl+C"),
             entry("close", "Escape"),
-            MenuEntry {
-                disabled: true,
-                ..entry("text", "T")
-            },
+            entry("text", "T").with_disabled(true),
         ],
     }
 }

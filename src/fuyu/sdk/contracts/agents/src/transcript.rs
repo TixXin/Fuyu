@@ -20,17 +20,22 @@ pub const SERVICE: &str = "agents.transcript/v1";
 /// Whose words an entry holds.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum Who {
     /// What the user asked.
     #[default]
     User,
     /// What the agent answered.
     Agent,
+    /// No such session is known, or the reason is newer than this plugin.
+    #[serde(other)]
+    Unknown,
 }
 
 /// One thing said.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Entry {
     /// Where it lies in the record: above 0, larger the newer, and the same on every page and
     /// after the record has grown. As [`Ask::before`] it asks for what is older than this entry.
@@ -45,9 +50,24 @@ pub struct Entry {
     pub cut: bool,
 }
 
+impl Entry {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Entry {
+    with_pos => pos: u64,
+    with_who => who: Who,
+    with_text => text: String,
+    with_at_ms => at_ms: u64,
+    with_cut => cut: bool,
+});
+
 /// Which page of which session.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Ask {
     /// [`crate::Session::agent`].
     pub agent: String,
@@ -58,29 +78,52 @@ pub struct Ask {
     pub before: u64,
 }
 
+impl Ask {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Ask { with_agent => agent: String, with_id => id: String, with_before => before: u64 });
+
 /// Why there is nothing to read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Missing {
-    /// No such session is known.
-    Unknown,
     /// The record of this agent cannot be read, or the agent did not say where it is.
     Unreadable,
     /// The file is not there.
     Gone,
+    #[serde(other)]
+    Unknown,
 }
 
 /// A stretch of a conversation.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Page {
     /// The oldest first.
+    #[serde(deserialize_with = "fuyu_api::read_items")]
     pub entries: Vec<Entry>,
     /// Pass it as [`Ask::before`] for what is older; 0 when this page begins the record.
     pub before: u64,
     /// Set when the record cannot be shown.
     pub missing: Option<Missing>,
 }
+
+impl Page {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Page {
+    with_entries => entries: Vec<Entry>,
+    with_before => before: u64,
+    with_missing => missing: Option<Missing>,
+});
 
 service! {
     /// What the sessions said.

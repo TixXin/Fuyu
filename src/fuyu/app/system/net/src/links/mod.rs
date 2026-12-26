@@ -88,7 +88,7 @@ impl Links {
         let task = runtime.spawn(serve(listener, Arc::clone(&self.book), rules, stopped));
         let port = Port { number, task, stop };
         self.book.open_port(owner, port);
-        Ok(Listening { port: number })
+        Ok(Listening::new(number))
     }
 
     pub async fn unlisten(&self, owner: &str) {

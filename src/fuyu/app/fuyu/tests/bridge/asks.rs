@@ -326,7 +326,7 @@ fn notifying() -> fake::Act {
                 let cards = [("acted", "acted card", "CardOpened"), ("toasted", "toast card", "ToastActed"), ("paged", "page card", "")];
                 let some = if start.data_dir.contains("bare") { &cards[..0] } else { &cards[..] };
                 for &(id, title, on) in some {
-                    let banner = fuyu_view::Banner { title: title.into(), level: fuyu_view::Level::Urgent, on: fuyu_view::Action(on.into()), ..fuyu_view::Banner::default() };
+                    let banner = fuyu_view::Banner::new().with_title(title.into()).with_level(fuyu_view::Level::Urgent).with_on(fuyu_view::Action::new(on.into()));
                     let content = fuyu_api::raw(&serde_json::to_value(banner).expect("a banner")).expect("raw");
                     out.said.push(fuyu_api::Outbound::Put { surface: fuyu_api::Surface::new(Point::Banner, id), content });
                 }

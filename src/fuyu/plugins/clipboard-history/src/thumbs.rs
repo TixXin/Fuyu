@@ -46,13 +46,13 @@ pub fn next(book: &Book, tried: &[(String, i64)]) -> Option<Wanted> {
 
 pub async fn make(pictures: Arc<dyn Pictures>, fs: Arc<dyn Fs>, wanted: Wanted) -> Result<Option<Image>, Failure> {
     let source = Source::Path(wanted.path);
-    let info = pictures.info(Caller::default(), Probe { source: source.clone() }).await?;
+    let info = pictures.info(Caller::default(), Probe::new(source.clone())).await?;
     if info.size > MAX_FILE_BYTES {
         return Ok(None);
     }
-    fs.create_dir(Caller::default(), At { path: IMAGE_FOLDER.to_owned() }).await?;
+    fs.create_dir(Caller::default(), At::new(IMAGE_FOLDER.to_owned())).await?;
     let output = Output::File(wanted.into.clone());
-    pictures.thumbnail(Caller::default(), Thumbnail { source, side: SIDE, output }).await?;
+    pictures.thumbnail(Caller::default(), Thumbnail::new(source, SIDE).with_output(output)).await?;
     Ok(Some(Image {
         width: info.width,
         height: info.height,

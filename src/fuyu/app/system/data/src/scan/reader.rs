@@ -56,15 +56,14 @@ impl Piece {
         let marked = self.marked(start);
         let text = &self.text()[marked..];
         let bytes = self.content() - marked as u64;
-        Line {
-            text: if bytes <= MAX_LINE as u64 {
+        Line::new()
+            .with_text(if bytes <= MAX_LINE as u64 {
                 String::from_utf8_lossy(text).into_owned()
             } else {
                 head(text)
-            },
-            blob: None,
-            bytes,
-        }
+            })
+            .with_blob(None)
+            .with_bytes(bytes)
     }
 
     fn marked(&self, start: u64) -> usize {

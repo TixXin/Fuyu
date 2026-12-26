@@ -50,16 +50,10 @@ pub fn render_backend_section(plugin: &Sync, env: &Env) -> Node {
             let path_field = Field::new(
                 "folderPath",
                 env.t("syncBackend.folderLabel"),
-                Control::Path {
-                    value: current_folder,
-                    folder: true,
-                },
+                Control::path(current_folder, true),
             );
             box_col = box_col.push(
-                form([Section {
-                    rows: vec![path_field],
-                    ..Section::default()
-                }])
+                form([Section::new(vec![path_field])])
                 .on(Act::BackendForm),
             );
             if let Some(active_folder) = plugin
@@ -100,33 +94,21 @@ pub fn render_backend_section(plugin: &Sync, env: &Env) -> Node {
             let mut url_field = Field::new(
                 "webdavUrl",
                 env.t("syncWebdav.url"),
-                Control::Text {
-                    value: plugin.screen.draft_webdav_url.clone(),
-                    placeholder: env.t("syncWebdav.urlPlaceholder").into(),
-                },
+                Control::text(plugin.screen.draft_webdav_url.clone(), env.t("syncWebdav.urlPlaceholder").into()),
             );
             url_field.help = env.t("syncWebdav.urlHelp").into();
             let user_field = Field::new(
                 "webdavUser",
                 env.t("syncWebdav.username"),
-                Control::Text {
-                    value: plugin.screen.draft_webdav_user.clone(),
-                    placeholder: env.t("syncWebdav.usernamePlaceholder").into(),
-                },
+                Control::text(plugin.screen.draft_webdav_user.clone(), env.t("syncWebdav.usernamePlaceholder").into()),
             );
             let pass_field = Field::new(
                 "webdavPassword",
                 env.t("syncWebdav.password"),
-                Control::Secret {
-                    kept,
-                    placeholder: pw_placeholder.into(),
-                },
+                Control::secret(kept, pw_placeholder.into()),
             );
             box_col = box_col.push(
-                form([Section {
-                    rows: vec![url_field, user_field, pass_field],
-                    ..Section::default()
-                }])
+                form([Section::new(vec![url_field, user_field, pass_field])])
                 .on(Act::BackendForm),
             );
             if plugin

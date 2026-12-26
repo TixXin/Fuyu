@@ -107,7 +107,7 @@ fn only_the_first_city_raises_alerts_and_a_click_opens_the_page() {
     let banner = fake.banner(BANNER_RAIN).expect("a banner");
     let surface = fuyu_plugin::Surface::new(fuyu_plugin::Point::Banner, BANNER_RAIN);
     fake.audit(&surface);
-    fake.act(&surface, fuyu_plugin::api::UserAct { action: banner.on, list: None, row: None, value: None });
+    fake.act(&surface, fuyu_plugin::api::UserAct::new(banner.on).with_list(None).with_row(None).with_value(None));
     assert_eq!(world.island.asked(), [Some(PAGE.to_owned())]);
 }
 

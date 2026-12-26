@@ -13,10 +13,11 @@ pub(super) fn code(made: &view::Code, id: SharedString) -> AnyElement {
 fn row(made: &view::DiffRow) -> DiffRow {
     let number = |line: u32| line as usize;
     match made {
-        view::DiffRow::Same { old, new, text } => DiffRow::Same { old: number(*old), new: number(*new), text: text.clone().into() },
-        view::DiffRow::Added { new, text } => DiffRow::Added { new: number(*new), text: text.clone().into() },
-        view::DiffRow::Removed { old, text } => DiffRow::Removed { old: number(*old), text: text.clone().into() },
+        view::DiffRow::Same { old, new, text, .. } => DiffRow::Same { old: number(*old), new: number(*new), text: text.clone().into() },
+        view::DiffRow::Added { new, text, .. } => DiffRow::Added { new: number(*new), text: text.clone().into() },
+        view::DiffRow::Removed { old, text, .. } => DiffRow::Removed { old: number(*old), text: text.clone().into() },
         view::DiffRow::Skipped(count) => DiffRow::Skipped(number(*count)),
+        _ => DiffRow::Skipped(0),
     }
 }
 

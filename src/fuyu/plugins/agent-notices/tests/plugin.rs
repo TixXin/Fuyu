@@ -14,7 +14,7 @@ use fuyu_contracts_agents::{
     jump::{Landed, Reach, Why},
 };
 use fuyu_plugin::api::{
-    Frame, Inbound, Outbound, PROTOCOL, Point, Start, UserAct, raw,
+    Frame, Inbound, Outbound, Point, Start, UserAct, raw,
 };
 use fuyu_plugin::fake::assert_texts;
 use fuyu_plugin::view::{Action, Node, check};
@@ -103,11 +103,9 @@ fn texts_match_and_both_locales_render_all_surfaces() {
 #[test]
 fn startup_is_silent_marks_existing_known_and_restarting_never_realerts_old_sessions() {
     let world = World::new();
-    let old_done = Session {
-        turn_ms: START_MS - 120_000,
-        updated_ms: START_MS - 90_000,
-        ..session("old", Status::Done, "done earlier", START_MS - 90_000)
-    };
+    let old_done = session("old", Status::Done, "done earlier", START_MS - 90_000)
+        .with_turn_ms(START_MS - 120_000)
+        .with_updated_ms(START_MS - 90_000);
     let busy = session("busy", Status::Working, "Bash cargo check", START_MS - 5_000);
     let waiting = session("wait", Status::Waiting, "Bash rm -rf tmp", START_MS - 2_000);
     world
@@ -294,15 +292,7 @@ fn front_session_is_suppressed_unless_shared_and_switching_window_clears_until_s
 
     fake.pass(3_000);
     world.terminals.set_front(vec!["b".to_owned()]);
-    let win = Window {
-        id: 42,
-        title: "Terminal".to_owned(),
-        app: None,
-        pid: 100,
-        bounds: Bounds::default(),
-        minimized: false,
-        maximized: false,
-    };
+    let win = Window::new(42, "Terminal".to_owned(), 100, Bounds::default(), false, false).with_app(None);
     fake.emit(WindowsV1::front(), &Some(win));
     assert!(fake.banner(BANNER_SLOT).is_none());
 }
@@ -330,19 +320,15 @@ fn clicking_banner_commands_and_recent_notices_recall_without_readding() {
     let texts = fake.texts(&recent_page);
     assert!(texts.iter().any(|t| t.contains("Task s1")));
 
-    world.agents.set_landed(Landed {
-        reach: Reach::Nowhere,
-        app: String::new(),
-        why: Some(Why::NotRunning),
-        extension: String::new(),
-    });
+    world.agents.set_landed(Landed::new()
+        .with_reach(Reach::Nowhere)
+        .with_app(String::new())
+        .with_why(Some(Why::NotRunning))
+        .with_extension(String::new()));
     fake.click(&recent_page, "切到会话窗口");
     assert_eq!(
         world.agents.opened(),
-        [Key {
-            agent: "claudeCode".to_owned(),
-            id: "s1".to_owned()
-        }]
+        [Key::new("claudeCode".to_owned(), "s1".to_owned())]
     );
     assert!(fake.plugin().recent.is_empty());
     assert!(fake.banner(BANNER_SLOT).is_some());
@@ -388,13 +374,7 @@ fn repeat_waiting_reminder_and_five_minute_idle_sound_fire_on_due_timers() {
     fake.pass(60_000);
     fake.emit(
         TimerV1::due(),
-        &Due {
-            id: "remind".to_owned(),
-            seq: 1,
-            due_ms: 0,
-            fired_ms: 0,
-            missed: false,
-        },
+        &Due::new("remind".to_owned(), 1, 0, 0).with_missed(false),
     );
     let reminded = fake.banner(BANNER_SLOT).expect("reminded banner");
     assert!(reminded.title.contains("还在等你，已经 1 分钟"));
@@ -402,22 +382,13 @@ fn repeat_waiting_reminder_and_five_minute_idle_sound_fire_on_due_timers() {
     fake.pass(4 * 60_000 + 1_000);
     fake.emit(
         TimerV1::due(),
-        &Due {
-            id: "idle".to_owned(),
-            seq: 2,
-            due_ms: 0,
-            fired_ms: 0,
-            missed: false,
-        },
+        &Due::new("idle".to_owned(), 2, 0, 0).with_missed(false),
     );
     assert!(world.audio.playing().contains(&"agent-idle".to_owned()));
 
     fake.emit(
         TimerV1::clock(),
-        &Now {
-            unix_ms: (START_MS + 310_000) as i64,
-            utc_offset_minutes: -300,
-        },
+        &Now::new((START_MS + 310_000) as i64, -300),
     );
 }
 
@@ -464,23 +435,20 @@ fn narrow_window_switches_layout_and_empty_and_error_states_render() {
     let init_list = vec![session("n1", Status::Working, "", START_MS)];
     let mut rt = Runtime::<AgentNotices>::default();
     rt.set_clock(START_MS);
-    let outs = rt.turn(vec![Ok(Inbound::Start(Box::new(Start {
-        id: 1,
-        protocol: PROTOCOL,
-        settings: [
+    let outs = rt.turn(vec![Ok(Inbound::Start(Box::new(Start::new(1)
+        .with_settings([
             ("agentAlertCompleted".to_owned(), json!(true)),
             ("agentNoticeRecentBar".to_owned(), json!(true)),
             ("agentNoticeRecentLimit".to_owned(), json!(5)),
         ]
         .into_iter()
-        .collect(),
-        state: Some(json!({"migrated": true}).to_string().into_boxed_str()).and_then(|s| serde_json::value::RawValue::from_string(s.into_string()).ok()),
-        memory: None,
-        locale: "zh-CN".to_owned(),
-        utc_offset_min: 480,
-        data_dir: String::new(),
-        system: "windows".to_owned(),
-    })))]);
+        .collect())
+        .with_state(Some(json!({"migrated": true}).to_string().into_boxed_str()).and_then(|s| serde_json::value::RawValue::from_string(s.into_string()).ok()))
+        .with_memory(None)
+        .with_locale("zh-CN".to_owned())
+        .with_utc_offset_min(480)
+        .with_data_dir(String::new())
+        .with_system("windows".to_owned()))))]);
     let agents_watch = outs
         .iter()
         .find_map(|o| match o {
@@ -516,11 +484,7 @@ fn narrow_window_switches_layout_and_empty_and_error_states_render() {
     assert_eq!(rt.plugin().recent.len(), 1);
     assert!(rt.plugin().viewing.is_none());
 
-    let narrow_frame = Frame {
-        width: 320,
-        height: 360,
-        dark: true,
-    };
+    let narrow_frame = Frame::new(320, 360, true);
     let render_narrow = |rt: &mut Runtime<AgentNotices>, req_id: u64| -> Node {
         let outs = rt.turn(vec![Ok(Inbound::Render {
             id: req_id,
@@ -545,10 +509,7 @@ fn narrow_window_switches_layout_and_empty_and_error_states_render() {
     let _ = rt.turn(vec![Ok(Inbound::Act {
         seq: 21,
         surface: page.clone(),
-        act: UserAct {
-            action: Action::of(&Act::SelectRecent("claudeCode:n1".to_owned())),
-            ..UserAct::default()
-        },
+        act: UserAct::new(Action::of(&Act::SelectRecent("claudeCode:n1".to_owned()))),
     })]);
     let narrow_detail = render_narrow(&mut rt, 22);
     assert_eq!(check(&narrow_detail), Ok(()));
@@ -558,10 +519,7 @@ fn narrow_window_switches_layout_and_empty_and_error_states_render() {
     let _ = rt.turn(vec![Ok(Inbound::Act {
         seq: 23,
         surface: page,
-        act: UserAct {
-            action: Action::of(&Act::BackToList),
-            ..UserAct::default()
-        },
+        act: UserAct::new(Action::of(&Act::BackToList)),
     })]);
     assert!(rt.plugin().viewing.is_none());
 }
@@ -577,11 +535,7 @@ fn preview_page_switches_events_and_try_on_island_pops_temporary_test_banner() {
     ] {
         fake.act(
             &preview,
-            UserAct {
-                action: Action::of(&Act::PickPreview),
-                value: Some(json!([ev])),
-                ..UserAct::default()
-            },
+            UserAct::new(Action::of(&Act::PickPreview)).with_value(Some(json!([ev]))),
         );
         let tree = fake.render(&preview);
         assert_eq!(check(&tree), Ok(()));
@@ -589,11 +543,7 @@ fn preview_page_switches_events_and_try_on_island_pops_temporary_test_banner() {
 
     fake.act(
         &preview,
-        UserAct {
-            action: Action::of(&Act::PickPreview),
-            value: Some(json!(["started"])),
-            ..UserAct::default()
-        },
+        UserAct::new(Action::of(&Act::PickPreview)).with_value(Some(json!(["started"]))),
     );
     fake.click(&preview, "在岛上试一下");
     assert!(fake.banner(TEST_BANNER_SLOT).is_none());
@@ -605,24 +555,14 @@ fn preview_page_switches_events_and_try_on_island_pops_temporary_test_banner() {
 
     fake.act(
         &preview,
-        UserAct {
-            action: Action::of(&Act::PickPreview),
-            value: Some(json!(["approval"])),
-            ..UserAct::default()
-        },
+        UserAct::new(Action::of(&Act::PickPreview)).with_value(Some(json!(["approval"]))),
     );
     fake.click(&preview, "在岛上试一下");
     assert!(fake.banner(TEST_BANNER_SLOT).is_some());
     fake.pass(30_000);
     fake.emit(
         TimerV1::due(),
-        &Due {
-            id: "test".to_owned(),
-            seq: 1,
-            due_ms: 0,
-            fired_ms: 0,
-            missed: false,
-        },
+        &Due::new("test".to_owned(), 1, 0, 0).with_missed(false),
     );
     assert!(fake.banner(TEST_BANNER_SLOT).is_none());
     assert!(fake.plugin().recent.is_empty());

@@ -121,11 +121,10 @@ pub(super) fn card(name: bool, memory: bool) -> Option<SharedGpu> {
         .max_by(|one, other| one.2.total_cmp(&other.2));
     let (one, facts, percent) = busiest?;
     let used = || number(&facts, "In use system memory").map(|bytes| bytes.max(0.0) as u64);
-    Some(SharedGpu {
-        name: name.then(|| one.model()).flatten(),
-        percent: percent.clamp(0.0, 100.0),
-        memory_used_bytes: memory.then(used).flatten(),
-    })
+    Some(SharedGpu::new()
+        .with_name(name.then(|| one.model()).flatten())
+        .with_percent(percent.clamp(0.0, 100.0))
+        .with_memory_used_bytes(memory.then(used).flatten()))
 }
 
 fn battery_in(facts: &Facts) -> Option<BatteryInfo> {
@@ -136,11 +135,10 @@ fn battery_in(facts: &Facts) -> Option<BatteryInfo> {
     if most <= 0.0 {
         return None;
     }
-    Some(BatteryInfo {
-        percent: (now / most * 100.0).clamp(0.0, 100.0),
-        charging: flag(facts, "Is Charging") == Some(true),
-        plugged_in: text(facts, "Power Source State").as_deref() == Some("AC Power"),
-    })
+    Some(BatteryInfo::new()
+        .with_percent((now / most * 100.0).clamp(0.0, 100.0))
+        .with_charging(flag(facts, "Is Charging") == Some(true))
+        .with_plugged_in(text(facts, "Power Source State").as_deref() == Some("AC Power")))
 }
 
 pub(super) fn battery() -> Option<BatteryInfo> {

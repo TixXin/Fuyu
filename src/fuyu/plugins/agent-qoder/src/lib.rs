@@ -9,7 +9,6 @@ use fuyu_libs_agents::{
 };
 use fuyu_plugin::{Movable, Texts};
 use fuyu_system_data::fs::Fs;
-use fuyu_system_relay::Relay;
 use serde_json::{Value, json};
 
 const fn status(event: &'static str, matcher: &'static str, seconds: u32) -> Hook {
@@ -143,7 +142,8 @@ impl Harness for Qoder {
         records::read(fs, chat)
     }
 
-    async fn check(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, program: String) -> Found {
+    async fn check(context: fuyu_libs_agents::HookContext) -> Found {
+        let fuyu_libs_agents::HookContext { fs, relay, path, program, .. } = context;
         let mut found = Vec::new();
         for (shape, file) in here(&*fs, &path).await {
             found.push(shape.check(fs.clone(), relay.clone(), file, program.clone()).await);
@@ -151,12 +151,8 @@ impl Harness for Qoder {
         overall(&found)
     }
 
-    async fn install(
-        fs: Arc<dyn Fs>,
-        relay: Arc<dyn Relay>,
-        path: String,
-        program: String,
-    ) -> Result<Vec<String>, String> {
+    async fn install(context: fuyu_libs_agents::HookContext) -> Result<Vec<String>, String> {
+        let fuyu_libs_agents::HookContext { fs, relay, path, program, .. } = context;
         let mut taken = Vec::new();
         let mut failed = None;
         for (shape, file) in here(&*fs, &path).await {
@@ -168,7 +164,8 @@ impl Harness for Qoder {
         failed.map_or(Ok(taken), Err)
     }
 
-    async fn uninstall(fs: Arc<dyn Fs>, path: String, program: String, _kept: Vec<String>) -> Result<(), String> {
+    async fn uninstall(context: fuyu_libs_agents::Uninstall) -> Result<(), String> {
+        let fuyu_libs_agents::Uninstall { fs, path, program, .. } = context;
         let mut done = Ok(());
         for (agent, folder) in targets(&path) {
             let one = shape(agent).uninstall(fs.clone(), file(folder), program.clone()).await;

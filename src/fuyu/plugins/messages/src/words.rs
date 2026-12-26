@@ -170,10 +170,7 @@ pub fn body(text: &str) -> Node {
     if is_markdown(text) {
         return markdown(text).into();
     }
-    Text {
-        selectable: true,
-        ..Text::rich(spans(text))
-    }
+    Text::rich(spans(text)).with_selectable(true)
     .into()
 }
 

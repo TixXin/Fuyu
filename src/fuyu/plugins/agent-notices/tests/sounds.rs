@@ -11,17 +11,14 @@ use fuyu_contracts_agents::{Session, Status};
 use fuyu_system_sound::audio::chime;
 
 fn session(id: &str, status: Status, detail: &str) -> Session {
-    Session {
-        id: id.to_owned(),
-        agent: "claudeCode".to_owned(),
-        title: id.to_owned(),
-        status,
-        detail: detail.to_owned(),
-        updated_ms: 10_000,
-        listed: true,
-        unseen: true,
-        ..Session::default()
-    }
+    Session::new(id.to_owned())
+        .with_agent("claudeCode".to_owned())
+        .with_title(id.to_owned())
+        .with_status(status)
+        .with_detail(detail.to_owned())
+        .with_updated_ms(10_000)
+        .with_listed(true)
+        .with_unseen(true)
 }
 
 #[test]

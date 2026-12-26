@@ -79,11 +79,11 @@ struct Body {
 }
 
 fn hello_bound(kind: &str, aad: &str) -> Bound {
-    Bound { before: format!("fuyu-mobile/1|{kind}|{aad}"), after: String::new() }
+    Bound::new().with_before(format!("fuyu-mobile/1|{kind}|{aad}")).with_after(String::new())
 }
 
 pub fn frame_bound(direction: u32, aad: &str) -> Bound {
-    Bound { before: format!("fuyu-mobile/1|{direction}|"), after: format!("|{aad}") }
+    Bound::new().with_before(format!("fuyu-mobile/1|{direction}|")).with_after(format!("|{aad}"))
 }
 
 pub fn device_of(envelope: &Envelope) -> Option<String> {
@@ -94,12 +94,11 @@ pub async fn read_hello(crypto: &dyn Crypto, identity: u64, envelope: &Envelope,
     let header = envelope.header().filter(|header| header.k == "hello").ok_or(HelloError::BadFrame)?;
     let device = header.d.filter(|device| is_id(device)).ok_or(HelloError::BadFrame)?;
     let phone_once = header.e.as_deref().and_then(unb64).filter(|bytes| is_public(bytes)).ok_or(HelloError::BadFrame)?;
-    let agree = Agree {
-        with: vec![With { key: identity, peer: Bytes(phone_once.clone()) }],
-        salt: Bytes::default(),
-        info: HELLO_INFO.to_owned(),
-        keys: vec![Use::Once],
-    };
+    let agree = Agree::new()
+        .with_with(vec![With::new().with_key(identity).with_peer(Bytes(phone_once.clone()))])
+        .with_salt(Bytes::default())
+        .with_info(HELLO_INFO.to_owned())
+        .with_keys(vec![Use::Once]);
     let agreed = crypto.agree(Caller::default(), agree).await;
     let agreed = agreed.map_err(|failure| if failure.code == GONE { HelloError::KeyGone } else { HelloError::BadHello })?;
     let key = agreed.first().copied().ok_or(HelloError::BadHello)?;
@@ -132,7 +131,7 @@ pub async fn read_hello(crypto: &dyn Crypto, identity: u64, envelope: &Envelope,
 async fn read_body(crypto: &dyn Crypto, key: u64, envelope: &Envelope, now_ms: u64) -> Result<Body, HelloError> {
     let (iv, data) = unb64(&envelope.iv).zip(unb64(&envelope.data)).ok_or(HelloError::BadHello)?;
     let bound = hello_bound("hello", envelope.aad.as_deref().unwrap_or_default());
-    let open = Open { key, seq: 0, iv: Bytes(iv), data: Bytes(data), bound };
+    let open = Open::new().with_key(key).with_seq(0).with_iv(Bytes(iv)).with_data(Bytes(data)).with_bound(bound);
     let plain = crypto.open(Caller::default(), open).await.map_err(|_| HelloError::BadHello)?;
     let body: Body = read_json(&plain.0).ok_or(HelloError::BadHello)?;
     if unb64(&body.n).is_none_or(|nonce| nonce.len() != 16) || !unb64(&body.public).is_some_and(|public| is_public(&public)) {
@@ -155,7 +154,7 @@ struct Denied<'a> {
 pub async fn deny(crypto: &dyn Crypto, hello: &Hello, reason: &str) -> Result<Envelope, Failure> {
     let aad = encode_json(&Header { v: 1, k: "denied".to_owned(), ..Header::default() });
     let data = Bytes(serde_json::to_vec(&Denied { reason }).unwrap_or_default());
-    let sealed = crypto.seal(Caller::default(), Seal { key: hello.key, data, bound: hello_bound("denied", &aad) }).await?;
+    let sealed = crypto.seal(Caller::default(), Seal::new().with_key(hello.key).with_data(data).with_bound(hello_bound("denied", &aad))).await?;
     crypto.forget(Caller::default(), vec![hello.key]).await?;
     Ok(Envelope {
         kind: "cipher".to_owned(),
@@ -192,16 +191,15 @@ pub async fn greet_with(
     let mut salt = unb64(&hello.nonce).unwrap_or_default();
     salt.extend_from_slice(&nonce);
     let phone_once = Bytes(hello.phone_once.clone());
-    let agree = Agree {
-        with: vec![
-            With { key: once.key, peer: phone_once.clone() },
-            With { key: identity, peer: phone_once },
-            With { key: once.key, peer: Bytes(unb64(&hello.public).unwrap_or_default()) },
-        ],
-        salt: Bytes(salt),
-        info: SESSION_INFO.to_owned(),
-        keys: vec![Use::Receive { prefix: TO_DESKTOP }, Use::Send { prefix: TO_MOBILE }],
-    };
+    let agree = Agree::new()
+        .with_with(vec![
+            With::new().with_key(once.key).with_peer(phone_once.clone()),
+            With::new().with_key(identity).with_peer(phone_once),
+            With::new().with_key(once.key).with_peer(Bytes(unb64(&hello.public).unwrap_or_default())),
+        ])
+        .with_salt(Bytes(salt))
+        .with_info(SESSION_INFO.to_owned())
+        .with_keys(vec![Use::Receive { prefix: TO_DESKTOP }, Use::Send { prefix: TO_MOBILE }]);
     let agreed = crypto.agree(Caller::default(), agree).await;
     crypto.forget(Caller::default(), vec![once.key, hello.key]).await?;
     let [receive, send] = agreed?[..] else {
@@ -214,7 +212,7 @@ pub async fn greet_with(
 
 pub async fn seal(crypto: &dyn Crypto, key: u64, body: Vec<u8>, aad: Option<String>, to: Option<String>) -> Result<Envelope, Failure> {
     let bound = frame_bound(TO_MOBILE, aad.as_deref().unwrap_or_default());
-    let sealed = crypto.seal(Caller::default(), Seal { key, data: Bytes(body), bound }).await?;
+    let sealed = crypto.seal(Caller::default(), Seal::new().with_key(key).with_data(Bytes(body)).with_bound(bound)).await?;
     Ok(Envelope {
         kind: "cipher".to_owned(),
         alg: FRAME_ALG.to_owned(),
@@ -229,12 +227,11 @@ pub async fn seal(crypto: &dyn Crypto, key: u64, body: Vec<u8>, aad: Option<Stri
 
 pub async fn open(crypto: &dyn Crypto, key: u64, envelope: &Envelope) -> Option<Vec<u8>> {
     let seq = envelope.frame_seq(TO_DESKTOP)?;
-    let open = Open {
-        key,
-        seq,
-        iv: Bytes(unb64(&envelope.iv)?),
-        data: Bytes(unb64(&envelope.data)?),
-        bound: frame_bound(TO_DESKTOP, envelope.aad.as_deref().unwrap_or_default()),
-    };
+    let open = Open::new()
+        .with_key(key)
+        .with_seq(seq)
+        .with_iv(Bytes(unb64(&envelope.iv)?))
+        .with_data(Bytes(unb64(&envelope.data)?))
+        .with_bound(frame_bound(TO_DESKTOP, envelope.aad.as_deref().unwrap_or_default()));
     crypto.open(Caller::default(), open).await.ok().map(|plain| plain.0)
 }

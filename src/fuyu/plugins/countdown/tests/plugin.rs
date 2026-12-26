@@ -87,7 +87,7 @@ impl Db for MemDb {
             if inner.fail_open {
                 return Err(Failure::new("io", "db locked"));
             }
-            Ok(Opened { db: 1, set_aside: inner.set_aside.clone() })
+            Ok(Opened::new(1).with_set_aside(inner.set_aside.clone()))
         })
     }
 
@@ -98,7 +98,7 @@ impl Db for MemDb {
                 return Err(Failure::new("io", "disk full"));
             }
             Self::apply_stmt(&mut inner, &req.statement);
-            Ok(Changes { changes: 1, last_insert_rowid: 1 })
+            Ok(Changes::new(1, 1))
         })
     }
 
@@ -112,7 +112,7 @@ impl Db for MemDb {
             let mut out = Vec::new();
             for stmt in &req.statements {
                 Self::apply_stmt(&mut inner, stmt);
-                out.push(Changes { changes: 1, last_insert_rowid: 1 });
+                out.push(Changes::new(1, 1));
             }
             Ok(out)
         })
@@ -140,7 +140,7 @@ impl Db for MemDb {
             } else {
                 inner.meta.iter().map(|(k, v)| vec![Value::Text(k.clone()), Value::Text(v.clone())]).collect()
             };
-            out.send(&Page { columns: Vec::new(), rows })
+            out.send(&Page::new(Vec::new(), rows))
         })
     }
 }
@@ -194,7 +194,7 @@ impl World {
 }
 
 fn act(fake: &mut Fake<Countdown>, surface: &Surface, action: Act) {
-    fake.act(surface, UserAct { action: Action::of(&action), ..UserAct::default() });
+    fake.act(surface, UserAct::new(Action::of(&action)));
 }
 
 fn clear_all(fake: &mut Fake<Countdown>) {
@@ -383,12 +383,12 @@ fn background_image_validation_apply_and_clear() {
     let id = fake.plugin().book.items[0].id.clone();
 
     fake.pick_row(&manage(), MANAGE_LIST, &[id.as_str()], "编辑");
-    world.image.set_info(Info { width: 2000, height: 1000, format: Format::Png, size: 600_000 });
+    world.image.set_info(Info::new(2000, 1000, Format::Png, 600_000));
     fake.fill(&manage(), "bg_path", "C:/pics/huge.png");
     assert!(fake.plugin().book.items[0].bg_path.is_none());
     assert!(fake.texts(&manage()).iter().any(|t| t.contains("500 KB")));
 
-    world.image.set_info(Info { width: 1200, height: 800, format: Format::Png, size: 100_000 });
+    world.image.set_info(Info::new(1200, 800, Format::Png, 100_000));
     fake.fill(&manage(), "bg_path", "C:/pics/beach.png");
     assert!(fake.plugin().book.items[0].bg_path.is_some());
     assert_eq!(world.image.runs().len(), 1);
@@ -423,14 +423,14 @@ fn reminders_clock_jump_and_midnight_rollover() {
     assert!(world.timer.set_ids().contains(&expected_timer));
     assert!(!fake.plugin().book.reminded.has("2027-01-15", &today_id));
 
-    let due = Due { id: expected_timer.clone(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let due = Due::new(expected_timer.clone(), 1, 0, 0).with_missed(false);
     fake.emit(TimerV1::due(), &due);
     assert!(fake.plugin().book.reminded.has("2027-01-15", &today_id));
 
     let restarted = world.start();
     assert!(restarted.plugin().book.reminded.has("2027-01-15", &today_id));
 
-    let clock = Now { unix_ms: NOW_AFTER_9 as i64, utc_offset_minutes: -600 };
+    let clock = Now::new(NOW_AFTER_9 as i64, -600);
     assert_eq!(fake.emit(TimerV1::clock(), &clock), 1);
     assert_eq!(fake.trail(BAR).map(|t| t.text), Some("1天".to_owned()));
 }
@@ -480,9 +480,9 @@ fn calendar_widget_settings_link_full_list_and_english_ui() {
     fake.click(&page(), "Calendar");
     let cal_tree = fake.render(&page());
     assert!(serde_json::to_string(&cal_tree).expect("json").contains("Day counter calendar"));
-    fake.act(&page(), UserAct { action: Action::of(&Act::CalendarTurn), value: Some(json!("2027-07")), ..UserAct::default() });
+    fake.act(&page(), UserAct::new(Action::of(&Act::CalendarTurn)).with_value(Some(json!("2027-07"))));
     assert_eq!(fake.plugin().screen.calendar_month.as_deref(), Some("2027-07"));
-    fake.act(&page(), UserAct { action: Action::of(&Act::CalendarPick), value: Some(json!("2027-07-04")), ..UserAct::default() });
+    fake.act(&page(), UserAct::new(Action::of(&Act::CalendarPick)).with_value(Some(json!("2027-07-04"))));
     assert_eq!(fake.plugin().screen.draft.as_ref().map(|d| d.date.as_str()), Some("2027-07-04"));
 
     fake.click(&page(), "More settings");
@@ -497,7 +497,7 @@ fn calendar_widget_settings_link_full_list_and_english_ui() {
     let second_widget = fake.texts(&widget());
     assert!(second_widget.iter().any(|t| t != "New Year's Day"));
 
-    fake.send(Inbound::Render { id: 9999, surface: widget(), frame: Frame { width: 96, height: 98, dark: true } });
+    fake.send(Inbound::Render { id: 9999, surface: widget(), frame: Frame::new(96, 98, true) });
 
     clear_all(&mut fake);
     for i in 0..MAX_ITEMS {
@@ -510,7 +510,7 @@ fn calendar_widget_settings_link_full_list_and_english_ui() {
     let first_page = fake.rows(&manage(), MANAGE_LIST, 0, 60);
     assert_eq!(first_page.len(), 60);
     let _ = fake.render(&manage());
-    fake.send(Inbound::Render { id: 9998, surface: page(), frame: Frame { width: 280, height: 320, dark: true } });
+    fake.send(Inbound::Render { id: 9998, surface: page(), frame: Frame::new(280, 320, true) });
 }
 
 #[test]
@@ -541,7 +541,7 @@ fn labels_midnight_rollover_post_remind_edit_and_background_retry() {
     assert!(fake.row_texts(&manage(), MANAGE_LIST, 0, 10).iter().any(|t| t.contains("每月 5 日")));
 
     fake.pass(24 * 3_600_000);
-    let midnight = Due { id: remind::MIDNIGHT.to_owned(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let midnight = Due::new(remind::MIDNIGHT.to_owned(), 1, 0, 0).with_missed(false);
     fake.emit(TimerV1::due(), &midnight);
     assert!(fake.trail(BAR).is_some_and(|t| t.text == "已过1天"));
 

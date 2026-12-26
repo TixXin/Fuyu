@@ -43,6 +43,7 @@ fn identity(node: &Node) -> String {
         Node::Waveform(made) => format!("waveform:{}", made.name),
         Node::TimedText(made) => format!("timed:{}", made.name),
         Node::Preview(made) => format!("preview:{}", made.name),
+        _ => "unknown".to_owned(),
     }
 }
 

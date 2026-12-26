@@ -19,19 +19,16 @@ const TITLE_CHARS: usize = 200;
 const SUBTITLE_CHARS: usize = 300;
 
 pub fn register(cx: &mut Cx<Act>) {
-    let source = Source {
-        id: SOURCE.into(),
-        title: cx.t("search.title").to_owned(),
-        icon: "bookmark".into(),
-        keyword: KEYWORD.into(),
-        order: ORDER,
-        asks: Some(Asks { min_chars: 1, wait_ms: WAIT_MS }),
-        actions: vec![
-            Action { id: ACTION_DETAILS.into(), title: cx.t("action.details").to_owned(), icon: "info".into() },
-            Action { id: ACTION_COPY_URL.into(), title: cx.t("action.copyUrl").to_owned(), icon: "copy".into() },
-            Action { id: ACTION_COPY_MARKDOWN.into(), title: cx.t("action.copyMarkdown").to_owned(), icon: "file-text".into() },
-        ],
-    };
+    let source = Source::new(SOURCE.into(), cx.t("search.title").to_owned())
+        .with_icon("bookmark".into())
+        .with_keyword(KEYWORD.into())
+        .with_order(ORDER)
+        .with_asks(Some(Asks::new().with_min_chars(1).with_wait_ms(WAIT_MS)))
+        .with_actions(vec![
+            Action::new().with_id(ACTION_DETAILS.into()).with_title(cx.t("action.details").to_owned()).with_icon("info".into()),
+            Action::new().with_id(ACTION_COPY_URL.into()).with_title(cx.t("action.copyUrl").to_owned()).with_icon("copy".into()),
+            Action::new().with_id(ACTION_COPY_MARKDOWN.into()).with_title(cx.t("action.copyMarkdown").to_owned()).with_icon("file-text".into()),
+        ]);
     let search = cx.service::<SearchSourceV1>();
     cx.send(async move { search.register(Default::default(), source).await.map(drop) });
 }
@@ -66,7 +63,7 @@ pub fn found(bookmarks: &[Bookmark], ranked: &[(usize, u32)], query: &str) -> Ve
 
 pub fn answer(query: u64, items: Vec<Found>, problem: Option<String>, cx: &mut Cx<Act>) {
     let search = Arc::clone(&cx.service::<SearchSourceV1>());
-    let answer = Answer { query, source: SOURCE.into(), items, problem };
+    let answer = Answer::new(query, SOURCE.into(), items).with_problem(problem);
     cx.send(async move { search.answer(Default::default(), answer).await.map(drop) });
 }
 

@@ -139,7 +139,7 @@ impl Plugin for Pins {
         cx.run(async move { windows.list(Caller::default(), ()).await }, Act::Listed);
         if self.kept {
             let fs = cx.service::<FsV1>();
-            let folder = At { path: intake::FOLDER.to_owned() };
+            let folder = At::new(intake::FOLDER.to_owned());
             cx.run(async move { fs.list(Caller::default(), folder).await }, Act::Swept);
         }
     }

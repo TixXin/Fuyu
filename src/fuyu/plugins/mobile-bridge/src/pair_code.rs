@@ -61,11 +61,11 @@ impl MobileBridge {
         self.run.shown = Some(Shown { no, code, until, picture: None, copied: false });
         if let Some(bytes) = drawn {
             let image = cx.service::<ImageV1>();
-            let run = Run { source: Source::Bytes(Bytes(bytes)), steps: Vec::new(), format: None, quality: None, output: Default::default() };
+            let run = Run::new(Source::Bytes(Bytes(bytes))).with_steps(Vec::new()).with_format(None).with_quality(None).with_output(Default::default());
             cx.run(async move { image.run(Caller::default(), run).await }, move |made| Act::Drawn { no, made });
         }
         let timer = cx.service::<TimerV1>();
-        cx.run(async move { timer.wait(Caller::default(), Wait { millis: TOKEN_MS }).await }, move |_| Act::CodeOver(no));
+        cx.run(async move { timer.wait(Caller::default(), Wait::new(TOKEN_MS)).await }, move |_| Act::CodeOver(no));
     }
 
     pub fn drawn(&mut self, no: u64, made: Result<Made, Failure>, cx: &mut Cx<Act>) {
@@ -99,9 +99,9 @@ impl MobileBridge {
     pub fn copy_code(&mut self, cx: &mut Cx<Act>) {
         let Some(shown) = &self.run.shown else { return };
         let no = shown.no;
-        let content = Content { text: Some(Data::Inline(shown.code.clone())), ..Content::default() };
+        let content = Content::new().with_text(Some(Data::Inline(shown.code.clone())));
         let clipboard = cx.service::<ClipboardV1>();
-        cx.run(async move { clipboard.write(Caller::default(), Write { content, unrecorded: true }).await }, move |done| Act::Copied {
+        cx.run(async move { clipboard.write(Caller::default(), Write::new(content).with_unrecorded(true)).await }, move |done| Act::Copied {
             no,
             done: done.is_ok(),
         });
@@ -116,5 +116,5 @@ impl MobileBridge {
 
 fn release(id: u64, cx: &mut Cx<Act>) {
     let blobs = cx.service::<BlobV1>();
-    cx.send(async move { blobs.release(Caller::default(), blob::Id { id }).await.map(drop) });
+    cx.send(async move { blobs.release(Caller::default(), blob::Id::new(id)).await.map(drop) });
 }

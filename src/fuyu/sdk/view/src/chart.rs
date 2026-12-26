@@ -5,6 +5,7 @@ use crate::calendar::WeekStart;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum ChartKind {
     #[default]
     Line,
@@ -16,10 +17,13 @@ pub enum ChartKind {
     Heat,
     /// 占比条：用每组的和。
     Share,
+    #[serde(other)]
+    Unknown,
 }
 
 /// 一组数。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Series {
     #[serde(default, skip_serializing_if = "is_default")]
     pub name: String,
@@ -29,6 +33,14 @@ pub struct Series {
     #[serde(default, skip_serializing_if = "is_default")]
     pub tone: Tone,
 }
+
+impl Series {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Series { with_name => name: String, with_values => values: Vec<Option<f64>> });
 
 pub fn series<V: Into<Option<f64>>>(name: impl Into<String>, values: impl IntoIterator<Item = V>) -> Series {
     Series { name: name.into(), values: values.into_iter().map(Into::into).collect(), tone: Tone::default() }
@@ -43,6 +55,7 @@ impl Series {
 
 /// 一条横着的参考线，例如目标值。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct RefLine {
     pub value: f64,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -51,12 +64,21 @@ pub struct RefLine {
     pub tone: Tone,
 }
 
+impl RefLine {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(RefLine { with_value => value: f64, with_label => label: String });
+
 pub fn ref_line(value: f64, label: impl Into<String>) -> RefLine {
     RefLine { value, label: label.into(), tone: Tone::default() }
 }
 
 /// 图表。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Chart {
     /// 读屏名字，必须填。
     pub name: String,
@@ -110,6 +132,20 @@ pub struct Chart {
     #[serde(default, skip_serializing_if = "is_default")]
     pub on_pick: Action,
 }
+
+impl Chart {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Chart {
+    with_name => name: String,
+    with_kind => kind: ChartKind,
+    with_refs => refs: Vec<RefLine>,
+    with_low => low: Option<f64>,
+    with_high => high: Option<f64>,
+});
 
 pub fn chart(name: impl Into<String>, kind: ChartKind) -> Chart {
     Chart { name: name.into(), kind, ..Chart::default() }

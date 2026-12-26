@@ -27,19 +27,18 @@ pub fn problem(failure: &Failure) -> &'static str {
 }
 
 pub async fn suggest(ai: Arc<dyn Ai>, body: String) -> Result<String, Failure> {
-    let request = Ask {
-        messages: vec![Message::user(body.chars().take(BODY_CHARS).collect::<String>())],
-        system: Some(PROMPT.to_owned()),
-        choice: None,
-    };
+    let request = Ask::new(vec![Message::user(body.chars().take(BODY_CHARS).collect::<String>())])
+        .with_system(Some(PROMPT.to_owned()))
+        .with_choice(None);
     let (out, collected) = collect::<Piece>();
     ai.ask(Caller::default(), request, out).await?;
     let answer: String = collected
         .take()?
         .into_iter()
         .filter_map(|piece| match piece {
-            Piece::Text { text } => Some(text),
+            Piece::Text { text, .. } => Some(text),
             Piece::From { .. } => None,
+            _ => None,
         })
         .collect();
     Ok(clean(&answer))

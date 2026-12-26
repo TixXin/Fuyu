@@ -1,7 +1,7 @@
 use fuyu_contracts_agents::Session;
 use fuyu_plugin::view::{
     Align, Button, Clock, Columns, EmptyKind, List, Look, Menu, Node, ROWS_PER_ASK, Selection,
-    SendWhen, Size, Span, Stack, Tab, Tone, badge, button, column, empty, icon, input, list, menu,
+    SendWhen, Size, Span, Tab, Tone, badge, button, column, empty, icon, input, list, menu,
     menu_item, row, row_item, tabs, text, time_text, toast,
 };
 use fuyu_plugin::{Env, Row};
@@ -106,12 +106,11 @@ fn filter_bar(agents: &Agents, counts: &[usize; 4], env: &Env) -> Node {
         (FilterTab::Run, "filter.run", counts[2], false),
         (FilterTab::Done, "filter.done", counts[3], false),
     ];
-    let items = defs.map(|(tab, key, count, dot)| Tab {
-        id: tab.id().to_owned(),
-        label: env.t(key).to_owned(),
-        count: Some(to_u32(count)),
-        dot,
-    });
+    let items = defs.map(|(tab, key, count, dot)| Tab::new()
+        .with_id(tab.id().to_owned())
+        .with_label(env.t(key).to_owned())
+        .with_count(Some(to_u32(count)))
+        .with_dot(dot));
     tabs(agents.screen.filter.id(), items)
         .name(env.t("page.filters"))
         .on(Act::Page(PageAct::Filter))
@@ -222,11 +221,7 @@ fn draw_row(
     } else {
         Act::Jump(entry.key.clone())
     };
-    let mut line = Row {
-        id: entry.id.clone(),
-        title: vec![span],
-        ..Row::default()
-    }
+    let mut line = Row::new().with_id(entry.id.clone()).with_title(vec![span])
     .lead(status_icon(entry, env))
     .on(on_press);
 
@@ -419,15 +414,12 @@ fn split_view(agents: &Agents, arranged: &Arranged, width: u32, env: &Env) -> No
         None => text(env.t("detail.choose")).dim().into(),
     };
     let left = build_list(agents, arranged, width, env);
-    Stack {
-        narrow: SPLIT_NARROW,
-        ..row([
+    row([
             Node::from(column([left]).grow()),
             column([right]).card().grow().into(),
         ])
         .align(Align::Start)
-        .gap(Size::M)
-    }
+        .gap(Size::M).with_narrow(SPLIT_NARROW)
     .into()
 }
 

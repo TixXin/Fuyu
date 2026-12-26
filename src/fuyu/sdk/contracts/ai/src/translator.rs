@@ -15,6 +15,7 @@ pub const MAX_PROMPT: usize = 2_000;
 /// Text to translate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Translate {
     /// The text.
     pub text: String,
@@ -25,6 +26,14 @@ pub struct Translate {
     pub choice: Option<Choice>,
 }
 
+impl Translate {
+    pub fn new(text: String) -> Self {
+        Self { text, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Translate { with_direction => direction: String, with_choice => choice: Option<Choice> });
+
 impl Default for Translate {
     fn default() -> Self {
         Self { text: String::new(), direction: crate::direction::AUTO.to_owned(), choice: None }
@@ -34,6 +43,7 @@ impl Default for Translate {
 /// A translation.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Translated {
     /// The translation.
     pub text: String,
@@ -41,9 +51,18 @@ pub struct Translated {
     pub engine: String,
 }
 
+impl Translated {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Translated { with_text => text: String, with_engine => engine: String });
+
 /// What to do with a text.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum Task {
     /// The main points, in the language of the text.
     #[default]
@@ -56,11 +75,14 @@ pub enum Task {
     Translate,
     /// What [`Rewrite::prompt`] says.
     Custom,
+    #[serde(other)]
+    Unknown,
 }
 
 /// Text to rewrite.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Rewrite {
     /// The text.
     pub text: String,
@@ -72,9 +94,18 @@ pub struct Rewrite {
     pub choice: Option<Choice>,
 }
 
+impl Rewrite {
+    pub fn new(text: String, task: Task) -> Self {
+        Self { text, task, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Rewrite { with_prompt => prompt: Option<String>, with_choice => choice: Option<Choice> });
+
 /// A name in both languages.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Name {
     /// Chinese.
     pub zh: String,
@@ -82,9 +113,18 @@ pub struct Name {
     pub en: String,
 }
 
+impl Name {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Name { with_zh => zh: String, with_en => en: String });
+
 /// A service that can translate.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Engine {
     /// Its id.
     pub id: String,
@@ -100,15 +140,40 @@ pub struct Engine {
     pub model: Option<String>,
 }
 
+impl Engine {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Engine {
+    with_id => id: String,
+    with_name => name: Name,
+    with_ready => ready: bool,
+    with_rewrites => rewrites: bool,
+    with_plugin => plugin: Option<String>,
+    with_model => model: Option<String>,
+});
+
 /// Every service the user has not switched off.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Engines {
     /// The built-in ones, then those added by plugins.
+    #[serde(deserialize_with = "fuyu_api::read_items")]
     pub engines: Vec<Engine>,
     /// The id of the one that translates when a call names none.
     pub chosen: String,
 }
+
+impl Engines {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Engines { with_engines => engines: Vec<Engine>, with_chosen => chosen: String });
 
 service! {
     /// Translate and rewrite text.

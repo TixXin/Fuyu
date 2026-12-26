@@ -431,7 +431,7 @@ impl Hub {
                 topic.events.push_back((Instant::now(), item.clone()));
                 topic.trim(&self.limits);
             }
-            SignalKind::Unknown => return Ok(Vec::new()),
+            _ => return Ok(Vec::new()),
         }
         let (mut listeners, mut plugins) = (Vec::<Hears>::new(), Vec::new());
         if publish.active {
@@ -586,7 +586,7 @@ impl Hub {
                         .and_then(|now| topic.last.get(&now))
                         .map_or(0, |item| item.seq),
                     SignalKind::Event => topic.seq,
-                    SignalKind::Unknown => return false,
+                    _ => return false,
                 };
                 sub.watches.iter().any(|watch| watch.got < latest)
             })

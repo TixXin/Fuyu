@@ -221,7 +221,7 @@ fn one_phone_asks_at_a_time_and_an_old_answer_does_not_count() {
     world.ask(first.link, &mut phone, "pair.cancel", json!({}));
     let second = asks(&mut world, &mut other).unwrap();
     reveals(&mut world, &mut other, &second);
-    world.fake.act(&banner(), fuyu_plugin::api::UserAct { action: old, list: None, row: None, value: None });
+    world.fake.act(&banner(), fuyu_plugin::api::UserAct::new(old).with_list(None).with_row(None).with_value(None));
     let (_, frame) = other.request("pair.confirm", json!({}));
     world.message(second.link, &frame);
     assert_eq!(devices(&world), 0);

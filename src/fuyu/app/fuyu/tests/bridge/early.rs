@@ -62,7 +62,7 @@ fn a_page_drawn_before_the_island_hears_that_its_plugin_runs_still_gives_its_box
         assert!(began.elapsed() < Duration::from_secs(20), "the plugin did not start");
         std::thread::sleep(Duration::from_millis(5));
     }
-    let asked_after_the_island = rig.world.kernel.render("@a/one", Surface::page("main"), Frame { width: 640, height: 360, dark: true });
+    let asked_after_the_island = rig.world.kernel.render("@a/one", Surface::page("main"), Frame::new(640, 360, true));
     rig.runtime.block_on(asked_after_the_island).expect("a page");
     let mut frame = String::new();
     for _ in 0..3 {

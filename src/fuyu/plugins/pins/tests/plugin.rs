@@ -32,7 +32,7 @@ fn texts_match_and_the_service_is_provided() {
 fn a_picture_handed_over_is_copied_and_shown_where_it_was() {
     let desk = Desk::new();
     let mut fake = desk.start();
-    desk.pin(&mut fake, "C:/shots/a.png", Some(Point { x: 7, y: 8 }));
+    desk.pin(&mut fake, "C:/shots/a.png", Some(Point::new(7, 8)));
 
     let runs = desk.image.runs();
     assert_eq!(runs.len(), 1);
@@ -41,7 +41,7 @@ fn a_picture_handed_over_is_copied_and_shown_where_it_was() {
 
     let shown = desk.windows.pin("pin-1").expect("window");
     assert_eq!(shown.path, "pins/pin-1-0.png");
-    assert_eq!(shown.shown.at, Point { x: 7, y: 8 });
+    assert_eq!(shown.shown.at, Point::new(7, 8));
     assert_eq!((shown.shown.zoom, shown.shown.opacity, shown.shown.folded), (1.0, 1.0, false));
     assert!(shown.focus);
     let labels: Vec<_> = shown.menu.iter().map(|entry| entry.id.as_str()).collect();
@@ -62,7 +62,7 @@ fn the_copied_picture_is_pinned_and_an_empty_clipboard_is_told() {
     assert!(desk.windows.pins().is_empty());
 
     let held = desk.blob.put("test-plugin", PICTURE.to_vec());
-    desk.clipboard.copy(Content { image: Some(Data::Blob(held)), ..Content::default() }, false);
+    desk.clipboard.copy(Content::new().with_image(Some(Data::Blob(held))), false);
     fake.command("clipboard");
     assert_eq!(desk.image.runs()[0].source, Source::Blob(held));
     assert_eq!(desk.windows.pins().len(), 1);
@@ -88,7 +88,7 @@ fn what_the_hand_did_is_kept_and_the_menu_follows() {
     let desk = Desk::new();
     let mut fake = desk.start();
     desk.pin(&mut fake, "C:/a.png", None);
-    let moved = Shown { id: "pin-1".to_owned(), at: Point { x: 300, y: 40 }, zoom: 2.5, opacity: 0.4, folded: false, scale: 1.0 };
+    let moved = Shown::new("pin-1".to_owned(), Point::new(300, 40), 2.5, 0.4, false, 1.0);
     assert_eq!(fake.emit(PinWindowV1::events(), &PinEvent::Changed(moved.clone())), 1);
 
     let saved = &fake.saved().expect("state")["pins"][0];
@@ -96,7 +96,7 @@ fn what_the_hand_did_is_kept_and_the_menu_follows() {
     assert_eq!((saved["zoom"].as_f64(), saved["folded"].as_bool()), (Some(2.5), Some(false)));
     assert!(!desk.windows.pin("pin-1").expect("window").menu[2].disabled);
 
-    fake.emit(PinWindowV1::events(), &PinEvent::Changed(Shown { folded: true, ..moved }));
+    fake.emit(PinWindowV1::events(), &PinEvent::Changed(moved.with_folded(true)));
     let menu = desk.windows.pin("pin-1").expect("window").menu;
     let off: Vec<_> = menu.iter().filter(|entry| entry.disabled).map(|entry| entry.id.as_str()).collect();
     assert_eq!(off, ["actual", "annotate", "left", "right", "flipX", "flipY", "beautify"]);
@@ -111,7 +111,7 @@ fn pins_come_back_after_a_restart_as_they_were() {
     let back = desk.windows.pins();
     assert_eq!(back.iter().map(|pin| pin.shown.id.as_str()).collect::<Vec<_>>(), ["pin-3", "pin-5"]);
     assert_eq!(back[0].path, "pins/pin-3-0.png");
-    assert_eq!((back[0].shown.zoom, back[0].shown.opacity, back[0].shown.at), (2.0, 0.5, Point { x: 10, y: 20 }));
+    assert_eq!((back[0].shown.zoom, back[0].shown.opacity, back[0].shown.at), (2.0, 0.5, Point::new(10, 20)));
     assert!(!back[0].focus);
     drop(fake);
 }
@@ -195,7 +195,7 @@ fn an_annotation_replaces_the_picture_when_it_is_done() {
     assert_eq!((asked.id.as_str(), asked.to.as_str()), ("pin-1", "pins/pin-1-1.png"));
     assert_eq!(desk.windows.pin("pin-1").expect("window").path, "pins/pin-1-0.png");
 
-    fake.emit(PinWindowV1::events(), &PinEvent::Annotated { id: "pin-1".to_owned(), path: asked.to });
+    fake.emit(PinWindowV1::events(), &PinEvent::annotated("pin-1".to_owned(), asked.to));
     assert_eq!(desk.windows.pin("pin-1").expect("window").path, "pins/pin-1-1.png");
 }
 
@@ -239,7 +239,7 @@ fn a_window_the_system_closed_is_forgotten() {
     let desk = Desk::new();
     let mut fake = desk.start();
     desk.pin(&mut fake, "C:/a.png", None);
-    fake.emit(PinWindowV1::events(), &PinEvent::Closed { id: "pin-1".to_owned() });
+    fake.emit(PinWindowV1::events(), &PinEvent::closed("pin-1".to_owned()));
     assert_eq!(fake.saved().expect("state")["pins"], json!([]));
 }
 
@@ -253,7 +253,7 @@ fn a_window_nothing_lists_is_closed() {
 }
 
 fn there(n: u64, scale: f32) -> Shown {
-    Shown { id: format!("pin-{n}"), at: Point { x: 10, y: 20 }, zoom: 2.0, opacity: 0.5, folded: false, scale }
+    Shown::new(format!("pin-{n}"), Point::new(10, 20), 2.0, 0.5, false, scale)
 }
 
 fn asked_to_hide(fake: &Fake<Pins>) -> Vec<bool> {
@@ -274,7 +274,7 @@ fn the_first_press_after_a_rest_brings_hidden_pins_back() {
         let mut fake = desk.without(PinWindowV1::NAME).state(state_of(&[3])).start();
         (0..presses).for_each(|_| fake.command("toggle"));
         assert!(asked_to_hide(&fake).is_empty(), "not before it is known whether they are hidden");
-        answer_list(&mut fake, &Listed { pins: vec![there(3, 1.0)], hidden: true });
+        answer_list(&mut fake, &Listed::new(vec![there(3, 1.0)], true));
         assert_eq!(asked_to_hide(&fake), wanted, "{presses}");
     }
 }
@@ -285,7 +285,7 @@ fn a_new_pin_shows_them_all_even_when_the_answer_comes_later() {
     let mut fake = desk.without(PinWindowV1::NAME).state(state_of(&[3])).start();
     desk.pin(&mut fake, "C:/a.png", None);
     assert_eq!(asked_to_hide(&fake), [false]);
-    answer_list(&mut fake, &Listed { pins: vec![there(3, 1.0)], hidden: true });
+    answer_list(&mut fake, &Listed::new(vec![there(3, 1.0)], true));
     fake.command("toggle");
     assert_eq!(asked_to_hide(&fake), [false, true]);
 }
@@ -351,7 +351,7 @@ fn a_second_turn_waits_for_the_first() {
 #[test]
 fn a_copied_picture_is_let_go_once_it_is_pinned() {
     let desk = Desk::new();
-    desk.clipboard.copy(Content { image: Some(Data::Blob(41)), ..Content::default() }, false);
+    desk.clipboard.copy(Content::new().with_image(Some(Data::Blob(41))), false);
     let mut fake = desk.without(BlobV1::NAME).start();
     fake.command("clipboard");
     assert_eq!(asked(&fake, BlobV1::NAME, "release")[0].body, json!({ "id": 41 }));

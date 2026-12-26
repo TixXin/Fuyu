@@ -234,7 +234,7 @@ impl Search {
         let Some(number) = self.screen.question.take() else { return };
         let question = lock(&self.book).questions.remove(&number);
         if question.is_some_and(|question| question.asked && question.is_open()) {
-            cx.publish(SearchSourceV1::asked(), &Asked::Stop(Stop { query: number }));
+            cx.publish(SearchSourceV1::asked(), &Asked::Stop(Stop::new(number)));
         }
     }
 
@@ -261,7 +261,7 @@ impl Search {
         self.screen.quiet = question.is_none() && !self.icons.lacks(&self.seen());
         if !self.screen.quiet {
             let timer = cx.service::<TimerV1>();
-            let pause = async move { timer.wait(Caller::default(), Wait { millis: PAUSE_MS }).await };
+            let pause = async move { timer.wait(Caller::default(), Wait::new(PAUSE_MS)).await };
             cx.run(pause, move |_| Act::Paused(turn, question));
         }
     }
@@ -282,7 +282,7 @@ impl Search {
         let turn = self.icons.turn();
         for path in self.icons.next(&self.seen()) {
             let image = cx.service::<PicturesV1>();
-            let request = IconOf { path: path.clone(), side: SIDE, output: Output::Blob };
+            let request = IconOf::new(path.clone(), SIDE).with_output(Output::Blob);
             let work = async move { image.icon_of(Caller::default(), request).await };
             cx.run(work, move |made| Act::Icon(turn, path, made.ok().and_then(|made| made.blob)));
         }
@@ -291,7 +291,7 @@ impl Search {
     fn let_go(blobs: Vec<u64>, cx: &mut Cx<Act>) {
         for id in blobs {
             let blob = cx.service::<HeldV1>();
-            cx.send(async move { blob.release(Caller::default(), Id { id }).await.map(drop) });
+            cx.send(async move { blob.release(Caller::default(), Id::new(id)).await.map(drop) });
         }
     }
 
@@ -318,12 +318,12 @@ impl Search {
             let mut waits: Vec<u32> = question.pending.iter().map(|(_, wait)| *wait).collect();
             waits.sort_unstable();
             waits.dedup();
-            (Look { query: number, text: question.text.clone(), who }, waits)
+            (Look::new().with_query(number).with_text(question.text.clone()).with_who(who), waits)
         };
         cx.publish(SearchSourceV1::asked(), &Asked::Look(look.0));
         for wait_ms in look.1 {
             let timer = cx.service::<TimerV1>();
-            let wait = async move { timer.wait(Caller::default(), Wait { millis: u64::from(wait_ms) }).await };
+            let wait = async move { timer.wait(Caller::default(), Wait::new(u64::from(wait_ms))).await };
             cx.run(wait, move |over| if over.is_ok() { Act::Late(number, wait_ms) } else { Act::Woken });
         }
     }
@@ -331,7 +331,7 @@ impl Search {
     fn answered(&mut self, number: u64, cx: &mut Cx<Act>) {
         let given_up = lock(&self.book).questions.get(&number).is_some_and(|question| question.late && !question.is_open());
         if given_up {
-            cx.publish(SearchSourceV1::asked(), &Asked::Stop(Stop { query: number }));
+            cx.publish(SearchSourceV1::asked(), &Asked::Stop(Stop::new(number)));
         }
         if self.screen.question == Some(number) {
             self.show(cx);
@@ -394,7 +394,7 @@ impl Search {
 
     fn open(page: String, cx: &mut Cx<Act>) {
         let island = cx.service::<IslandV1>();
-        cx.run(async move { island.open(Caller::default(), Open { page }).await }, Act::Opened);
+        cx.run(async move { island.open(Caller::default(), Open::new().with_page(page)).await }, Act::Opened);
     }
 
     fn fold(cx: &mut Cx<Act>) {
@@ -435,7 +435,7 @@ impl Search {
         let Some(found) = found else { return };
         if let Some(target) = found.address(&self.screen.input.text) {
             let shell = cx.service::<ShellIntegrationV1>();
-            cx.run(async move { shell.open(Caller::default(), Address { target }).await }, Act::Browsed);
+            cx.run(async move { shell.open(Caller::default(), Address::new(target)).await }, Act::Browsed);
         } else if let Fallback::Entry { place, .. } = found {
             self.run(place, String::new(), cx);
         }
@@ -583,7 +583,7 @@ impl Plugin for Search {
                 self.answered(number, cx);
             }
             Act::Answered(number) => self.answered(number, cx),
-            Act::Stopped(number) => cx.publish(SearchSourceV1::asked(), &Asked::Stop(Stop { query: number })),
+            Act::Stopped(number) => cx.publish(SearchSourceV1::asked(), &Asked::Stop(Stop::new(number))),
             Act::Tell(run) => cx.publish(SearchSourceV1::run(), &run),
             Act::Used(place) => self.used(&place, cx),
             Act::Went(place, went) => self.went(&place, went, cx),

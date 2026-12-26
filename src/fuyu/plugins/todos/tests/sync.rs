@@ -8,7 +8,7 @@ use todos::synced::{pages, write};
 const NOW: i64 = 1_800_000_000_000;
 
 fn entry(id: &str, value: Value) -> Entry {
-    Entry { id: id.to_owned(), at_ms: UNKNOWN_AT, deleted: value.is_null(), value }
+    Entry::new().with_id(id.to_owned()).with_at_ms(UNKNOWN_AT).with_deleted(value.is_null()).with_value(value)
 }
 
 #[test]

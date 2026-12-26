@@ -52,7 +52,7 @@ impl Contract for MediaService {
             };
             let size = bytes.len() as u64;
             let blob = blobs.put(&owner, bytes)?;
-            Ok(Some(Artwork { blob, size }))
+            Ok(Some(Artwork::new().with_blob(blob).with_size(size)))
         })
     }
 

@@ -119,18 +119,17 @@ impl Nvidia {
             None
         };
         let detail = request.detail;
-        let read = DedicatedGpu {
-            name: if detail { self.card_name() } else { None },
-            percent: self.ask(self.busy).map(|busy| f64::from(busy.gpu)),
-            temperature_c,
-            memory_used_bytes: memory.as_ref().map(|memory| memory.used),
-            memory_total_bytes: memory.as_ref().map(|memory| memory.total),
-            power_w: self
+        let read = DedicatedGpu::new()
+            .with_name(if detail { self.card_name() } else { None })
+            .with_percent(self.ask(self.busy).map(|busy| f64::from(busy.gpu)))
+            .with_temperature_c(temperature_c)
+            .with_memory_used_bytes(memory.as_ref().map(|memory| memory.used))
+            .with_memory_total_bytes(memory.as_ref().map(|memory| memory.total))
+            .with_power_w(self
                 .power
                 .filter(|_| detail)
                 .and_then(|read| self.ask(Some(read)))
-                .map(|milliwatts| f64::from(milliwatts) / 1000.0),
-        };
+                .map(|milliwatts| f64::from(milliwatts) / 1000.0));
         (read != DedicatedGpu::default()).then_some(read)
     }
 

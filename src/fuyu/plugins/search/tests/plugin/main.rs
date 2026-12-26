@@ -8,7 +8,7 @@ use fuyu_contracts_plugins::commands::{Command, CommandsV1, FakeCommands, Plugin
 use fuyu_contracts_search::source::{
     Action, Answer, Asked, Asks, Found, Item, Items, Ran, Source, Who,
 };
-use fuyu_plugin::api::{BoxFuture, Caller, Contract, Inbound, Outbound, PROTOCOL, Start, UserAct, raw};
+use fuyu_plugin::api::{BoxFuture, Caller, Contract, Inbound, Outbound, Start, UserAct, raw};
 use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::Action as Doing;
 use fuyu_plugin::{Failure, Plugin, Runtime, Surface};
@@ -30,9 +30,9 @@ struct Spells(Mutex<Vec<String>>);
 impl Text for Spells {
     fn pinyin(&self, _: Caller, request: Texts) -> BoxFuture<'_, Result<Vec<Spelling>, Failure>> {
         let spell = |text: &String| match text.as_str() {
-            "音乐" => Spelling { full: "yinyue".into(), initials: "yy".into() },
-            "周报" => Spelling { full: "zhoubao".into(), initials: "zb".into() },
-            "打开笔记" => Spelling { full: "dakaibiji".into(), initials: "dkbj".into() },
+            "音乐" => Spelling::new().with_full("yinyue".into()).with_initials("yy".into()),
+            "周报" => Spelling::new().with_full("zhoubao".into()).with_initials("zb".into()),
+            "打开笔记" => Spelling::new().with_full("dakaibiji".into()).with_initials("dkbj".into()),
             _ => Spelling::default(),
         };
         let all = request.texts.iter().map(spell).collect();
@@ -65,11 +65,11 @@ fn page() -> Surface {
 }
 
 fn command(plugin: &str, id: &str, title: &str) -> Command {
-    Command { plugin: plugin.into(), id: id.into(), title: title.into(), plugin_title: "笔记".into(), ..Command::default() }
+    Command::new().with_plugin(plugin.into()).with_id(id.into()).with_title(title.into()).with_plugin_title("笔记".into())
 }
 
 fn source(id: &str, asks: Option<Asks>) -> Source {
-    Source { id: id.into(), title: "笔记".into(), icon: "notebook".into(), asks, ..Source::default() }
+    Source::new(id.into(), "笔记".into()).with_icon("notebook".into()).with_asks(asks)
 }
 
 impl World {
@@ -108,8 +108,8 @@ impl World {
 
     fn notes(&mut self, fake: &mut Fake<Search>) {
         self.call(fake, NOTES, "register", &source("notes", None));
-        let items = vec![Item::new("n1", "周报"), Item { subtitle: "昨天".into(), ..Item::new("n2", "Budget") }];
-        self.call(fake, NOTES, "put", &Items { source: "notes".into(), mark: "1".into(), items });
+        let items = vec![Item::new("n1", "周报"), Item::new("n2", "Budget").with_subtitle("昨天".into())];
+        self.call(fake, NOTES, "put", &Items::new("notes".into(), items).with_mark("1".into()));
     }
 
     fn files(&mut self, fake: &mut Fake<Search>) {
@@ -117,7 +117,7 @@ impl World {
     }
 
     fn answer(&mut self, fake: &mut Fake<Search>, query: u64, items: Vec<Found>) {
-        self.call(fake, FILES, "answer", &Answer { query, source: "files".into(), items, problem: None });
+        self.call(fake, FILES, "answer", &Answer::new(query, "files".into(), items).with_problem(None));
     }
 
     fn reopened(&self) -> Self {
@@ -144,7 +144,7 @@ impl World {
         next.db = Arc::default();
         mine.push(vec![Value::Text("schema".into()), Value::Text(search::store::VERSION.into())]);
         for rows in [mine, sources, items] {
-            next.db.answer(Page { columns: Vec::new(), rows });
+            next.db.answer(Page::new(Vec::new(), rows));
         }
         next
     }
@@ -258,9 +258,9 @@ fn a_picked_row_is_run_by_its_source_and_the_island_folds() {
     let row = fake.rows(&page(), LIST, 0, 1).remove(0).id;
     fake.tap(&page(), &row);
     let run = waits_for_run(&fake);
-    world.call(&mut fake, FILES, "ran", &Ran { run, ..Ran::default() });
+    world.call(&mut fake, FILES, "ran", &Ran::new(run));
     assert!(world.island.asked().is_empty(), "another plugin cannot answer for it");
-    world.call(&mut fake, NOTES, "ran", &Ran { run, ..Ran::default() });
+    world.call(&mut fake, NOTES, "ran", &Ran::new(run));
     assert_eq!(world.island.asked(), [None]);
     assert_eq!(fake.plugin().screen.text, "");
     assert_eq!(titles(&mut fake), ["Budget"]);
@@ -276,7 +276,7 @@ fn a_run_that_fails_says_why_and_stays() {
         fake.submit(&page(), INPUT, "budget");
         match problem {
             Some(problem) => {
-                let ran = Ran { run: waits_for_run(&fake), problem: Some(problem.into()), ..Ran::default() };
+                let ran = Ran::new(waits_for_run(&fake)).with_problem(Some(problem.into()));
                 world.call(&mut fake, NOTES, "ran", &ran);
             }
             None => assert!(ring(&mut fake, 10_000) > 0),
@@ -294,11 +294,11 @@ fn a_source_can_have_its_page_shown_or_keep_search_open() {
     fake.show(&page());
     world.notes(&mut fake);
     fake.submit(&page(), INPUT, "budget");
-    let ran = Ran { run: waits_for_run(&fake), message: "已复制".into(), ..Ran::default() };
+    let ran = Ran::new(waits_for_run(&fake)).with_message("已复制".into());
     world.call(&mut fake, NOTES, "ran", &ran);
     assert!(says(&mut fake, "已复制"));
     fake.submit(&page(), INPUT, "budget");
-    let ran = Ran { run: waits_for_run(&fake), page: "main".into(), ..Ran::default() };
+    let ran = Ran::new(waits_for_run(&fake)).with_page("main".into());
     world.call(&mut fake, NOTES, "ran", &ran);
     assert_eq!(world.island.asked(), [Some("@fuyu/notes/main".to_owned())]);
 }
@@ -306,11 +306,11 @@ fn a_source_can_have_its_page_shown_or_keep_search_open() {
 #[test]
 fn commands_and_programs_are_found_and_started() {
     let world = World::default();
-    let selects = Command { takes_selection: true, ..command(NOTES, "quote", "打开引用") };
-    let opens = Command { opens_island: true, key: Some("Ctrl+N".into()), ..command(NOTES, "open", "打开笔记") };
+    let selects = command(NOTES, "quote", "打开引用").with_takes_selection(true);
+    let opens = command(NOTES, "open", "打开笔记").with_opens_island(true).with_key(Some("Ctrl+N".into()));
     world.commands.set_commands(vec![opens, selects, command("@fuyu/search", "open", "统一搜索"), command(NOTES, "sync", "Sync")]);
     let path = r"C:\Start\Paint.lnk";
-    let app = App { name: "画图".into(), path: path.into(), folder: "附件".into(), source: From::StartMenu, aliases: vec!["Paint".into()] };
+    let app = App::new("画图".into(), path.into(), From::StartMenu).with_folder("附件".into()).with_aliases(vec!["Paint".into()]);
     world.apps.set_installed(vec![app]);
     let mut fake = world.fake();
     fake.show(&page());
@@ -339,7 +339,7 @@ fn pins_and_uses_are_there_after_a_restart_without_spelling_again() {
     fake.click(&page(), "固定到快捷栏");
     fake.submit(&page(), INPUT, "budget");
     let run = waits_for_run(&fake);
-    world.call(&mut fake, NOTES, "ran", &Ran { run, ..Ran::default() });
+    world.call(&mut fake, NOTES, "ran", &Ran::new(run));
     assert_eq!(fake.stop(), serde_json::json!({}));
 
     let mut world = world.reopened();
@@ -353,7 +353,7 @@ fn pins_and_uses_are_there_after_a_restart_without_spelling_again() {
     fake.click(&page(), "清空");
     fake.click(&page(), "周报");
     let run = waits_for_run(&fake);
-    world.call(&mut fake, NOTES, "ran", &Ran { run, ..Ran::default() });
+    world.call(&mut fake, NOTES, "ran", &Ran::new(run));
     assert_eq!(world.island.asked(), [None]);
 }
 
@@ -367,7 +367,7 @@ fn pinyin_kept_by_an_older_version_is_worked_out_again_once() {
         let mine = vec![vec![text("schema"), text(version)]];
         let sources = vec![vec![Value::Integer(7), text(NOTES), text("1"), text(&source)]];
         for rows in [mine, sources, vec![vec![Value::Integer(7), Value::Integer(0), text(item)]]] {
-            world.db.answer(Page { columns: Vec::new(), rows });
+            world.db.answer(Page::new(Vec::new(), rows));
         }
         world
     };
@@ -398,7 +398,7 @@ fn a_plugin_that_is_turned_off_takes_its_results_along() {
     fake.show(&page());
     world.notes(&mut fake);
     fake.type_into(&page(), INPUT, "budget");
-    let told = |on| vec![Installed { id: NOTES.into(), title: "笔记".into(), on }];
+    let told = |on| vec![Installed::new().with_id(NOTES.into()).with_title("笔记".into()).with_on(on)];
     world.commands.set_plugins(told(false));
     fake.emit(CommandsV1::changed(), &());
     assert!(results(&mut fake).is_empty());
@@ -419,7 +419,7 @@ fn a_plugin_that_is_removed_takes_its_answers_and_its_kept_list_along() {
     let question = asked(&fake);
     world.answer(&mut fake, question, vec![Found::new(Item::new("x", "budget.xlsx"), 0.95)]);
     assert_eq!(results(&mut fake), ["budget.xlsx", "Budget"]);
-    let left = |id: &str| Installed { id: id.into(), title: String::new(), on: true };
+    let left = |id: &str| Installed::new().with_id(id.into()).with_title(String::new()).with_on(true);
     world.commands.set_plugins(vec![left(NOTES)]);
     fake.emit(CommandsV1::changed(), &());
     assert_eq!(results(&mut fake), ["Budget"]);
@@ -473,13 +473,9 @@ fn the_shortcut_folds_search_when_it_is_already_there() {
 }
 
 fn programs(world: &World, names: impl IntoIterator<Item = String>) {
-    let app = |name: String| App {
-        path: format!("C:/Start/{name}.lnk"),
-        name,
-        folder: String::new(),
-        source: From::StartMenu,
-        aliases: Vec::new(),
-    };
+    let app = |name: String| App::new(name, format!("C:/Start/{name}.lnk"), From::StartMenu)
+        .with_folder(String::new())
+        .with_aliases(Vec::new());
     world.apps.set_installed(names.into_iter().map(app).collect());
 }
 
@@ -488,10 +484,10 @@ fn an_item_can_have_actions_of_its_own() {
     let mut world = World::default();
     let mut fake = world.fake();
     fake.show(&page());
-    let action = |id: &str, title: &str| Action { id: id.into(), title: title.into(), icon: "copy".into() };
-    world.call(&mut fake, NOTES, "register", &Source { actions: vec![action("copy", "复制全文")], ..source("notes", None) });
-    let items = vec![Item::new("a", "alpha"), Item { actions: vec![action("bin", "删掉")], ..Item::new("b", "beta") }];
-    world.call(&mut fake, NOTES, "put", &Items { source: "notes".into(), mark: String::new(), items });
+    let action = |id: &str, title: &str| Action::new().with_id(id.into()).with_title(title.into()).with_icon("copy".into());
+    world.call(&mut fake, NOTES, "register", &source("notes", None).with_actions(vec![action("copy", "复制全文")]));
+    let items = vec![Item::new("a", "alpha"), Item::new("b", "beta").with_actions(vec![action("bin", "删掉")])];
+    world.call(&mut fake, NOTES, "put", &Items::new("notes".into(), items).with_mark(String::new()));
     fake.type_into(&page(), INPUT, "alpha");
     let row = fake.rows(&page(), LIST, 0, 1).remove(0);
     let labels: Vec<String> = row.menu.expect("a menu").groups[0].items.iter().map(|item| item.label.clone()).collect();
@@ -553,7 +549,7 @@ fn a_source_that_fails_leaves_the_others_alone() {
     fake.type_into(&page(), INPUT, "budget");
     let query = asked(&fake);
     ring(&mut fake, 80);
-    let answer = Answer { query, source: "files".into(), items: Vec::new(), problem: Some("no network".into()) };
+    let answer = Answer::new(query, "files".into(), Vec::new()).with_problem(Some("no network".into()));
     world.call(&mut fake, FILES, "answer", &answer);
     assert_eq!(results(&mut fake), ["Budget"]);
     assert!(!says(&mut fake, "还在找"));
@@ -585,17 +581,14 @@ fn every_state_reads_well_in_both_languages_and_in_a_narrow_window() {
 }
 
 fn begin() -> Start {
-    Start {
-        id: 1,
-        protocol: PROTOCOL,
-        settings: BTreeMap::new(),
-        state: None,
-        memory: None,
-        locale: "zh-CN".into(),
-        utc_offset_min: 0,
-        data_dir: String::new(),
-        system: "windows".into(),
-    }
+    Start::new(1)
+        .with_settings(BTreeMap::new())
+        .with_state(None)
+        .with_memory(None)
+        .with_locale("zh-CN".into())
+        .with_utc_offset_min(0)
+        .with_data_dir(String::new())
+        .with_system("windows".into())
 }
 
 #[test]
@@ -626,7 +619,7 @@ fn a_source_is_told_when_its_answer_is_no_longer_wanted() {
     let typed = |text: &str| Inbound::Act {
         seq: 0,
         surface: page(),
-        act: UserAct { action: Doing::of(&Act::Typed), list: None, row: None, value: Some(text.into()) },
+        act: UserAct::new(Doing::of(&Act::Typed)).with_list(None).with_row(None).with_value(Some(text.into())),
     };
     turn(Inbound::Visible { surface: page(), visible: true });
     let pause = waits(&turn(typed("a"))).expect("a pause");
@@ -645,7 +638,7 @@ fn a_second_press_waits_for_the_first_one() {
     fake.submit(&page(), INPUT, "budget");
     fake.submit(&page(), INPUT, "budget");
     assert_eq!(search::book::lock(&fake.plugin().book).runs.len(), 1);
-    let ran = Ran { run: waits_for_run(&fake), keep_open: true, ..Ran::default() };
+    let ran = Ran::new(waits_for_run(&fake)).with_keep_open(true);
     world.call(&mut fake, NOTES, "ran", &ran);
     assert_eq!(fake.plugin().screen.text, "budget", "it asked to stay open");
     assert!(world.island.asked().is_empty());
@@ -691,7 +684,7 @@ fn the_quick_bar_says_its_keys_for_the_system() {
 fn a_command_says_its_shortcut_the_way_the_system_writes_it() {
     for (system, said) in [("windows", "笔记 · Ctrl+Shift+1"), ("macos", "笔记 · ⌃⇧1")] {
         let world = World::default();
-        world.commands.set_commands(vec![Command { key: Some("Ctrl+Shift+1".into()), ..command(NOTES, "open", "打开笔记") }]);
+        world.commands.set_commands(vec![command(NOTES, "open", "打开笔记").with_key(Some("Ctrl+Shift+1".into()))]);
         let mut fake = world.services().serve::<DbV1>(world.db.clone()).system(system).start();
         fake.show(&page());
         fake.type_into(&page(), INPUT, "打开");

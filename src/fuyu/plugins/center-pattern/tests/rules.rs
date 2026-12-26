@@ -133,11 +133,11 @@ fn image_headers_grid_rows_and_sprite_geometry() {
 
     assert_eq!(
         frame_rect(1536, 1872, 9, PetMood::Waiting, 0),
-        Some(Rect { x: 0, y: 6 * 208, width: 192, height: 208 })
+        Some(Rect::new(0, 6 * 208, 192, 208))
     );
     assert_eq!(
         frame_rect(1536, 1872, 9, PetMood::Done, 5),
-        Some(Rect { x: 192, y: 3 * 208, width: 192, height: 208 })
+        Some(Rect::new(192, 3 * 208, 192, 208))
     );
     assert_eq!(frame_rect(1536, 1872, 0, PetMood::Idle, 0), None);
 }
@@ -287,26 +287,9 @@ fn night_doze_hours_and_timezone_boundaries() {
 #[test]
 fn sessions_mapping_skips_ended_and_maps_stale() {
     let sessions = vec![
-        Session {
-            id: "ended".into(),
-            status: Status::Waiting,
-            ended: true,
-            updated_ms: 100,
-            ..Session::default()
-        },
-        Session {
-            id: "stale".into(),
-            status: Status::Working,
-            stale: true,
-            updated_ms: 200,
-            ..Session::default()
-        },
-        Session {
-            id: "done".into(),
-            status: Status::Done,
-            updated_ms: 300,
-            ..Session::default()
-        },
+        Session::new("ended".into()).with_status(Status::Waiting).with_ended(true).with_updated_ms(100),
+        Session::new("stale".into()).with_status(Status::Working).with_stale(true).with_updated_ms(200),
+        Session::new("done".into()).with_status(Status::Done).with_updated_ms(300),
     ];
     let acts = activities_from_sessions(&sessions);
     assert_eq!(acts.len(), 2);

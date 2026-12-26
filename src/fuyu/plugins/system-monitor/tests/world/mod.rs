@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_plugin::api::{
-    BoxFuture, Caller, Frame, Inbound, Outbound, PROTOCOL, Start, Surface, UserAct, raw,
+    BoxFuture, Caller, Frame, Inbound, Outbound, Start, Surface, UserAct, raw,
 };
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::view::{Node, check};
@@ -56,83 +56,65 @@ impl FakeSysinfo {
     pub fn windows() -> Self {
         let state = SysinfoState {
             fail_code: None,
-            base: BaseReading {
-                cpu_percent: 34.6,
-                cores: vec![42.0, 28.0, 35.0, 33.0],
-                cpu_model: "Ryzen 7 7840HS".to_owned(),
-                memory_used_bytes: Some(12 * 1024 * 1024 * 1024),
-                memory_total_bytes: 32 * 1024 * 1024 * 1024,
-                uptime_sec: 93_780,
-                hostname: "workstation".to_owned(),
-                arch: "x86_64".to_owned(),
-                network: Some(NetworkRate {
-                    down_bytes_per_sec: 2_400_000,
-                    up_bytes_per_sec: 320_000,
-                }),
-                cpu_temperature: Some(CpuTemperature {
-                    sensor_c: Some(61.4),
-                    zone_c: Some(27.8),
-                }),
-            },
-            gpu: GpuSource {
-                nvidia: Some(DedicatedGpu {
-                    name: Some("NVIDIA GeForce RTX 4070".to_owned()),
-                    percent: Some(48.0),
-                    temperature_c: Some(64.0),
-                    memory_used_bytes: Some(4 * 1024 * 1024 * 1024),
-                    memory_total_bytes: Some(12 * 1024 * 1024 * 1024),
-                    power_w: Some(115.0),
-                }),
-                adapters: vec![GpuAdapter {
-                    id: "luid-0".to_owned(),
-                    name: Some("NVIDIA GeForce RTX 4070".to_owned()),
-                    memory_used_bytes: Some(4 * 1024 * 1024 * 1024),
-                    engines: vec![
-                        RawEngine { kind: "3D".to_owned(), percent: 52.0 },
-                        RawEngine { kind: "Copy".to_owned(), percent: 8.0 },
-                        RawEngine { kind: "VideoDecode".to_owned(), percent: 14.0 },
-                        RawEngine { kind: "VideoEncode".to_owned(), percent: 3.0 },
-                    ],
-                }],
-                shared: None,
-                pending: false,
-            },
+            base: BaseReading::new()
+                .with_cpu_percent(34.6)
+                .with_cores(vec![42.0, 28.0, 35.0, 33.0])
+                .with_cpu_model("Ryzen 7 7840HS".to_owned())
+                .with_memory_used_bytes(Some(12 * 1024 * 1024 * 1024))
+                .with_memory_total_bytes(32 * 1024 * 1024 * 1024)
+                .with_uptime_sec(93_780)
+                .with_hostname("workstation".to_owned())
+                .with_arch("x86_64".to_owned())
+                .with_network(Some(NetworkRate::new().with_down_bytes_per_sec(2_400_000).with_up_bytes_per_sec(320_000)))
+                .with_cpu_temperature(Some(CpuTemperature::new().with_sensor_c(Some(61.4)).with_zone_c(Some(27.8)))),
+            gpu: GpuSource::new()
+                .with_nvidia(Some(DedicatedGpu::new()
+                    .with_name(Some("NVIDIA GeForce RTX 4070".to_owned()))
+                    .with_percent(Some(48.0))
+                    .with_temperature_c(Some(64.0))
+                    .with_memory_used_bytes(Some(4 * 1024 * 1024 * 1024))
+                    .with_memory_total_bytes(Some(12 * 1024 * 1024 * 1024))
+                    .with_power_w(Some(115.0))))
+                .with_adapters(vec![GpuAdapter::new()
+                    .with_id("luid-0".to_owned())
+                    .with_name(Some("NVIDIA GeForce RTX 4070".to_owned()))
+                    .with_memory_used_bytes(Some(4 * 1024 * 1024 * 1024))
+                    .with_engines(vec![
+                        RawEngine::new().with_kind("3D".to_owned()).with_percent(52.0),
+                        RawEngine::new().with_kind("Copy".to_owned()).with_percent(8.0),
+                        RawEngine::new().with_kind("VideoDecode".to_owned()).with_percent(14.0),
+                        RawEngine::new().with_kind("VideoEncode".to_owned()).with_percent(3.0),
+                    ])])
+                .with_shared(None)
+                .with_pending(false),
             programs: vec![
-                ProgramUse {
-                    name: "C:/Program Files/Code/Code.exe".to_owned(),
-                    count: 3,
-                    cpu_percent: 18.4,
-                    memory_bytes: 1_500 * 1024 * 1024,
-                    path: Some("C:/Program Files/Code/Code.exe".to_owned()),
-                    is_self: false,
-                },
-                ProgramUse {
-                    name: "C:/Apps/Fuyu/fuyu.exe".to_owned(),
-                    count: 2,
-                    cpu_percent: 2.1,
-                    memory_bytes: 140 * 1024 * 1024,
-                    path: Some("C:/Apps/Fuyu/fuyu.exe".to_owned()),
-                    is_self: true,
-                },
-                ProgramUse {
-                    name: "Browser.exe".to_owned(),
-                    count: 5,
-                    cpu_percent: 9.5,
-                    memory_bytes: 2_400 * 1024 * 1024,
-                    path: Some("C:/Program Files/Browser/Browser.exe".to_owned()),
-                    is_self: false,
-                },
+                ProgramUse::new()
+                    .with_name("C:/Program Files/Code/Code.exe".to_owned())
+                    .with_count(3)
+                    .with_cpu_percent(18.4)
+                    .with_memory_bytes(1_500 * 1024 * 1024)
+                    .with_path(Some("C:/Program Files/Code/Code.exe".to_owned()))
+                    .with_is_self(false),
+                ProgramUse::new()
+                    .with_name("C:/Apps/Fuyu/fuyu.exe".to_owned())
+                    .with_count(2)
+                    .with_cpu_percent(2.1)
+                    .with_memory_bytes(140 * 1024 * 1024)
+                    .with_path(Some("C:/Apps/Fuyu/fuyu.exe".to_owned()))
+                    .with_is_self(true),
+                ProgramUse::new()
+                    .with_name("Browser.exe".to_owned())
+                    .with_count(5)
+                    .with_cpu_percent(9.5)
+                    .with_memory_bytes(2_400 * 1024 * 1024)
+                    .with_path(Some("C:/Program Files/Browser/Browser.exe".to_owned()))
+                    .with_is_self(false),
             ],
-            disk: Some(DiskInfo {
-                mount: "C:".to_owned(),
-                free_bytes: 180 * 1024 * 1024 * 1024,
-                total_bytes: 512 * 1024 * 1024 * 1024,
-            }),
-            battery: Some(BatteryInfo {
-                percent: 78.0,
-                charging: true,
-                plugged_in: true,
-            }),
+            disk: Some(DiskInfo::new()
+                .with_mount("C:".to_owned())
+                .with_free_bytes(180 * 1024 * 1024 * 1024)
+                .with_total_bytes(512 * 1024 * 1024 * 1024)),
+            battery: Some(BatteryInfo::new().with_percent(78.0).with_charging(true).with_plugged_in(true)),
             base_calls: Vec::new(),
             gpu_calls: Vec::new(),
             program_calls: Vec::new(),
@@ -149,44 +131,35 @@ impl FakeSysinfo {
             s.base.cpu_model = "Apple M3 Pro".to_owned();
             s.base.arch = "aarch64".to_owned();
             s.base.cpu_temperature = None;
-            s.gpu = GpuSource {
-                nvidia: None,
-                adapters: Vec::new(),
-                shared: Some(SharedGpu {
-                    name: Some("Apple M3 Pro".to_owned()),
-                    percent: 29.0,
-                    memory_used_bytes: Some(3 * 1024 * 1024 * 1024),
-                }),
-                pending: false,
-            };
+            s.gpu = GpuSource::new()
+                .with_nvidia(None)
+                .with_adapters(Vec::new())
+                .with_shared(Some(SharedGpu::new()
+                    .with_name(Some("Apple M3 Pro".to_owned()))
+                    .with_percent(29.0)
+                    .with_memory_used_bytes(Some(3 * 1024 * 1024 * 1024))))
+                .with_pending(false);
             s.programs = vec![
-                ProgramUse {
-                    name: "/Applications/Code.app/Contents/MacOS/Electron".to_owned(),
-                    count: 2,
-                    cpu_percent: 14.2,
-                    memory_bytes: 1_200 * 1024 * 1024,
-                    path: Some("/Applications/Code.app".to_owned()),
-                    is_self: false,
-                },
-                ProgramUse {
-                    name: "/Applications/Fuyu.app/Contents/MacOS/Fuyu".to_owned(),
-                    count: 1,
-                    cpu_percent: 1.5,
-                    memory_bytes: 96 * 1024 * 1024,
-                    path: Some("/Applications/Fuyu.app".to_owned()),
-                    is_self: true,
-                },
+                ProgramUse::new()
+                    .with_name("/Applications/Code.app/Contents/MacOS/Electron".to_owned())
+                    .with_count(2)
+                    .with_cpu_percent(14.2)
+                    .with_memory_bytes(1_200 * 1024 * 1024)
+                    .with_path(Some("/Applications/Code.app".to_owned()))
+                    .with_is_self(false),
+                ProgramUse::new()
+                    .with_name("/Applications/Fuyu.app/Contents/MacOS/Fuyu".to_owned())
+                    .with_count(1)
+                    .with_cpu_percent(1.5)
+                    .with_memory_bytes(96 * 1024 * 1024)
+                    .with_path(Some("/Applications/Fuyu.app".to_owned()))
+                    .with_is_self(true),
             ];
-            s.disk = Some(DiskInfo {
-                mount: "/".to_owned(),
-                free_bytes: 220_000_000_000,
-                total_bytes: 500_000_000_000,
-            });
-            s.battery = Some(BatteryInfo {
-                percent: 84.0,
-                charging: false,
-                plugged_in: true,
-            });
+            s.disk = Some(DiskInfo::new()
+                .with_mount("/".to_owned())
+                .with_free_bytes(220_000_000_000)
+                .with_total_bytes(500_000_000_000));
+            s.battery = Some(BatteryInfo::new().with_percent(84.0).with_charging(false).with_plugged_in(true));
         }
         sys
     }
@@ -218,10 +191,7 @@ impl FakeSysinfo {
     }
 
     pub fn set_network(&self, down_bytes_per_sec: u64, up_bytes_per_sec: u64) {
-        self.lock().base.network = Some(NetworkRate {
-            down_bytes_per_sec,
-            up_bytes_per_sec,
-        });
+        self.lock().base.network = Some(NetworkRate::new().with_down_bytes_per_sec(down_bytes_per_sec).with_up_bytes_per_sec(up_bytes_per_sec));
     }
 
     pub fn set_gpu(&self, gpu: GpuSource) {
@@ -392,15 +362,7 @@ impl Pictures for FakePainter {
         }
         s.next_blob += 1;
         let id = s.next_blob;
-        let made = Made {
-            width: req.side,
-            height: req.side,
-            format: Format::Png,
-            size: 256,
-            blob: Some(id),
-            path: None,
-            bytes: None,
-        };
+        let made = Made::new(req.side, req.side, Format::Png, 256).with_blob(Some(id)).with_path(None).with_bytes(None);
         Box::pin(std::future::ready(Ok(made)))
     }
 }
@@ -493,26 +455,14 @@ pub fn network_widget() -> Surface {
 pub fn tick(fake: &mut Fake<SystemMonitor>, ms: u64) {
     fake.pass(ms);
     let now = fake.now() as i64;
-    let due = Due {
-        id: SAMPLE_TIMER.to_owned(),
-        seq: 1,
-        due_ms: now,
-        fired_ms: now,
-        missed: false,
-    };
+    let due = Due::new(SAMPLE_TIMER.to_owned(), 1, now, now).with_missed(false);
     fake.emit(TimerV1::due(), &due);
 }
 
 pub fn fire_settle(fake: &mut Fake<SystemMonitor>, ms: u64) {
     fake.pass(ms);
     let now = fake.now() as i64;
-    let due = Due {
-        id: SETTLE_TIMER.to_owned(),
-        seq: 1,
-        due_ms: now,
-        fired_ms: now,
-        missed: false,
-    };
+    let due = Due::new(SETTLE_TIMER.to_owned(), 1, now, now).with_missed(false);
     fake.emit(TimerV1::due(), &due);
 }
 
@@ -536,12 +486,7 @@ pub fn choose_option(fake: &mut Fake<SystemMonitor>, surface: &Surface, choice_n
         .unwrap_or_else(|| panic!("missing choice {choice_name}"));
     fake.act(
         surface,
-        UserAct {
-            action,
-            list: None,
-            row: None,
-            value: Some(json!([option_id])),
-        },
+        UserAct::new(action).with_list(None).with_row(None).with_value(Some(json!([option_id]))),
     );
 }
 
@@ -572,17 +517,14 @@ pub fn render_at_frame(
     ]);
 
     let state = raw(&json!({ "imported": true })).expect("state");
-    let out = runtime.turn(vec![Ok(Inbound::Start(Box::new(Start {
-        id: 1,
-        protocol: PROTOCOL,
-        settings,
-        state: Some(state),
-        memory: None,
-        locale: locale.to_owned(),
-        utc_offset_min: 480,
-        data_dir: String::new(),
-        system: system.to_owned(),
-    })))]);
+    let out = runtime.turn(vec![Ok(Inbound::Start(Box::new(Start::new(1)
+        .with_settings(settings)
+        .with_state(Some(state))
+        .with_memory(None)
+        .with_locale(locale.to_owned())
+        .with_utc_offset_min(480)
+        .with_data_dir(String::new())
+        .with_system(system.to_owned()))))]);
     let _ = out;
 
     if populate {
@@ -623,14 +565,13 @@ pub fn render_at_frame(
                         ("sysinfo/v1", "top_programs" | "topPrograms") => {
                             let mut rows = Vec::new();
                             for idx in 0..10 {
-                                rows.push(ProgramUse {
-                                    name: format!("App{idx:02}"),
-                                    count: 1,
-                                    cpu_percent: (20 - idx) as f64,
-                                    memory_bytes: ((10 - idx) as u64) * 128 * 1024 * 1024,
-                                    path: None,
-                                    is_self: false,
-                                });
+                                rows.push(ProgramUse::new()
+                                    .with_name(format!("App{idx:02}"))
+                                    .with_count(1)
+                                    .with_cpu_percent((20 - idx) as f64)
+                                    .with_memory_bytes(((10 - idx) as u64) * 128 * 1024 * 1024)
+                                    .with_path(None)
+                                    .with_is_self(false));
                             }
                             Some(serde_json::to_value(rows).expect("progs val"))
                         }

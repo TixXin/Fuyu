@@ -35,6 +35,7 @@ pub const MAX_PER_FILE: u32 = 1_000;
 /// One line, without its line end. Bytes that are not UTF-8 are replaced.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Line {
     /// The line, or its first [`HEAD_OF_LONG`] bytes when it is longer than [`MAX_LINE`].
     pub text: String,
@@ -45,9 +46,18 @@ pub struct Line {
     pub bytes: u64,
 }
 
+impl Line {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Line { with_text => text: String, with_blob => blob: Option<u64>, with_bytes => bytes: u64 });
+
 /// Follow the end of a file.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Tail {
     /// Relative to the plugin's data folder, or absolute. It must exist.
     pub path: String,
@@ -55,20 +65,32 @@ pub struct Tail {
     pub back: u64,
 }
 
+impl Tail {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Tail { with_path => path: String, with_back => back: u64 });
+
 /// Why [`Grown`] starts again at the beginning of the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Restart {
     /// The file got shorter.
     Truncated,
     /// Another file is at this path now.
     Replaced,
+    #[serde(other)]
+    Unknown,
 }
 
 /// Lines that were added to a followed file. Only whole lines come: what is after the last line
 /// end waits for it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Grown {
     /// As in [`Tail::path`].
     pub path: String,
@@ -82,9 +104,24 @@ pub struct Grown {
     pub gone: bool,
 }
 
+impl Grown {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Grown {
+    with_path => path: String,
+    with_lines => lines: Vec<Line>,
+    with_offset => offset: u64,
+    with_restarted => restarted: Option<Restart>,
+    with_gone => gone: bool,
+});
+
 /// List what is below a folder. Links are listed and not followed.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Tree {
     /// The folder.
     pub path: String,
@@ -102,9 +139,25 @@ pub struct Tree {
     pub folders: bool,
 }
 
+impl Tree {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Tree {
+    with_path => path: String,
+    with_include => include: Vec<String>,
+    with_exclude => exclude: Vec<String>,
+    with_modified_since_ms => modified_since_ms: u64,
+    with_max_depth => max_depth: u32,
+    with_folders => folders: bool,
+});
+
 /// One entry of a tree.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Branch {
     /// The path below [`Tree::path`], with forward slashes.
     pub path: String,
@@ -118,9 +171,24 @@ pub struct Branch {
     pub modified_ms: u64,
 }
 
+impl Branch {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Branch {
+    with_path => path: String,
+    with_dir => dir: bool,
+    with_link => link: bool,
+    with_size => size: u64,
+    with_modified_ms => modified_ms: u64,
+});
+
 /// Some of the entries of a tree. There is always at least one page.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct TreePage {
     /// Folder by folder, by name inside one.
     pub entries: Vec<Branch>,
@@ -130,9 +198,22 @@ pub struct TreePage {
     pub truncated: bool,
 }
 
+impl TreePage {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(TreePage {
+    with_entries => entries: Vec<Branch>,
+    with_unreadable => unreadable: Vec<String>,
+    with_truncated => truncated: bool,
+});
+
 /// What a line must hold to be given.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Rule {
     /// All of these, as they are written.
     pub contains: Vec<String>,
@@ -141,9 +222,18 @@ pub struct Rule {
     pub within: u32,
 }
 
+impl Rule {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Rule { with_contains => contains: Vec<String>, with_within => within: u32 });
+
 /// Find lines near the beginning of files, such as a title.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Lines {
     /// At most [`MAX_FILES`].
     pub files: Vec<String>,
@@ -155,8 +245,22 @@ pub struct Lines {
     pub per_file: u32,
 }
 
+impl Lines {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Lines {
+    with_files => files: Vec<String>,
+    with_rules => rules: Vec<Rule>,
+    with_head_bytes => head_bytes: u64,
+    with_per_file => per_file: u32,
+});
+
 /// A line that fitted.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Found {
     /// Which of [`Lines::files`], from 0.
     pub file: u32,
@@ -170,8 +274,15 @@ pub struct Found {
     pub line: Line,
 }
 
+impl Found {
+    pub const fn new(file: u32, rule: u32, number: u64, offset: u64, line: Line) -> Self {
+        Self { file, rule, number, offset, line }
+    }
+}
+
 /// A file that could not be read.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Unread {
     /// Which of [`Lines::files`], from 0.
     pub file: u32,
@@ -181,15 +292,30 @@ pub struct Unread {
     pub message: String,
 }
 
+impl Unread {
+    pub const fn new(file: u32, code: String, message: String) -> Self {
+        Self { file, code, message }
+    }
+}
+
 /// Some of the matches. There is always at least one page.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct LinesPage {
     /// File by file, in order.
     pub found: Vec<Found>,
     /// Files that gave nothing because they could not be read.
     pub unread: Vec<Unread>,
 }
+
+impl LinesPage {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(LinesPage { with_found => found: Vec<Found>, with_unread => unread: Vec<Unread> });
 
 service! {
     /// Go through files without loading them into the plugin.

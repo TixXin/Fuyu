@@ -198,12 +198,7 @@ impl Movable for Element {
     fn bounds(&self) -> Option<Bounds> {
         let [x, y] = self.pair("AXPosition", POINT)?;
         let [width, height] = self.pair("AXSize", SIZE)?;
-        Some(Bounds {
-            x,
-            y,
-            width,
-            height,
-        })
+        Some(Bounds::new(x, y, width, height))
     }
 }
 
@@ -265,12 +260,7 @@ fn bounds(facts: &Facts) -> Option<Bounds> {
         .ok()?;
     let found: CFRetained<Facts> = unsafe { CFRetained::cast_unchecked(found) };
     let side = |key| number(&found, key).map(|value| value.round() as i32);
-    Some(Bounds {
-        x: side("X")?,
-        y: side("Y")?,
-        width: side("Width")?,
-        height: side("Height")?,
-    })
+    Some(Bounds::new(side("X")?, side("Y")?, side("Width")?, side("Height")?))
 }
 
 fn read(options: u32) -> Vec<Found> {
@@ -285,15 +275,7 @@ fn read(options: u32) -> Vec<Found> {
         Some(Found {
             layer: number(&facts, "kCGWindowLayer")? as i64,
             alpha: number(&facts, "kCGWindowAlpha").unwrap_or(1.0),
-            window: Window {
-                id: number(&facts, "kCGWindowNumber")? as u64,
-                title: title.unwrap_or_default(),
-                app: None,
-                pid: number(&facts, "kCGWindowOwnerPID")? as u32,
-                bounds: bounds(&facts)?,
-                minimized: false,
-                maximized: false,
-            },
+            window: Window::new(number(&facts, "kCGWindowNumber")? as u64, title.unwrap_or_default(), number(&facts, "kCGWindowOwnerPID")? as u32, bounds(&facts)?, false, false).with_app(None),
         })
     };
     list.iter().filter_map(one).collect()

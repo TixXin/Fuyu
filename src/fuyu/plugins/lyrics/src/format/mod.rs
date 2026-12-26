@@ -21,5 +21,5 @@ pub fn without_mark(text: &str) -> &str {
 }
 
 pub fn sung(from_ms: u64, lasts_ms: u64, text: &str) -> Word {
-    Word { text: text.to_owned(), from_ms, until_ms: from_ms.saturating_add(lasts_ms) }
+    Word::new().with_text(text.to_owned()).with_from_ms(from_ms).with_until_ms(from_ms.saturating_add(lasts_ms))
 }

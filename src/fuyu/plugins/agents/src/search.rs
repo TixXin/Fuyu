@@ -64,6 +64,7 @@ fn status(session: &Session) -> &'static str {
         Status::Done if session.your_turn => "status.yourTurn",
         Status::Done => "status.done",
         Status::Failed => "status.failed",
+        _ => "status.idle",
     }
 }
 
@@ -142,30 +143,16 @@ impl Agents {
                 .into_keys()
                 .filter(|id| !known.contains_key(id))
                 .collect();
-            let change = Change {
-                source: SOURCE.into(),
-                was: before.mark,
-                mark: mark.clone(),
-                put,
-                gone,
-            };
+            let change = Change::new(SOURCE.into(), before.mark).with_mark(mark.clone()).with_put(put).with_gone(gone);
             cx.run(
                 async move { search.change(Default::default(), change).await.map(drop) },
                 Act::Indexed,
             );
         } else {
-            let source = Source {
-                id: SOURCE.into(),
-                title: cx.t("search.title").to_owned(),
-                icon: "bot".into(),
-                order: ORDER,
-                ..Source::default()
-            };
-            let list = Items {
-                source: SOURCE.into(),
-                mark: mark.clone(),
-                items,
-            };
+            let source = Source::new(SOURCE.into(), cx.t("search.title").to_owned())
+                .with_icon("bot".into())
+                .with_order(ORDER);
+            let list = Items::new(SOURCE.into(), items).with_mark(mark.clone());
             let work = async move {
                 if search.register(Default::default(), source).await?.mark != list.mark {
                     search.put(Default::default(), list).await?;
@@ -204,11 +191,7 @@ impl Agents {
         let Some((key, session)) = picked else {
             let problem = Some(cx.t("jump.gone").to_owned());
             Self::ran(
-                Ran {
-                    run: number,
-                    problem,
-                    ..Ran::default()
-                },
+                Ran::new(number).with_problem(problem),
                 cx,
             );
             return;
@@ -231,10 +214,7 @@ impl Agents {
             }
             Err(failure) => Said::Problem(failure.message),
         };
-        let mut ran = Ran {
-            run,
-            ..Ran::default()
-        };
+        let mut ran = Ran::new(run);
         match said {
             Said::Nothing => {}
             Said::Message(message) => ran.message = message,

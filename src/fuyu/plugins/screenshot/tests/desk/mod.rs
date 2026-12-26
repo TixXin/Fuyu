@@ -46,12 +46,12 @@ pub struct Desk {
 }
 
 pub fn area() -> Rect {
-    Rect { x: 100, y: 50, width: 640, height: 480 }
+    Rect::new(100, 50, 640, 480)
 }
 
 pub fn display(id: &str, x: i32) -> Display {
-    let bounds = Rect { x, y: 0, width: 1920, height: 1080 };
-    Display { id: id.to_owned(), bounds, work_area: bounds, scale: 1.0, primary: x == 0 }
+    let bounds = Rect::new(x, 0, 1920, 1080);
+    Display::new(id.to_owned(), bounds, bounds, 1.0, x == 0)
 }
 
 pub fn page() -> Surface {
@@ -63,7 +63,7 @@ pub fn entry(name: &str, at_ms: u64, text: Option<&str>) -> Value {
 }
 
 pub fn act(fake: &mut Fake<Screenshot>, act: &Act) {
-    fake.act(&page(), UserAct { action: Action::of(act), list: None, row: None, value: None });
+    fake.act(&page(), UserAct::new(Action::of(act)).with_list(None).with_row(None).with_value(None));
 }
 
 impl Desk {
@@ -71,12 +71,12 @@ impl Desk {
         let desk = Self::default();
         desk.pixels(640, 480);
         desk.screen.set_displays(vec![display("1", 0)]);
-        desk.fs.set_known(KnownDirs { pictures: Some("C:/Users/test/Pictures".to_owned()), ..KnownDirs::default() });
+        desk.fs.set_known(KnownDirs::new().with_pictures(Some("C:/Users/test/Pictures".to_owned())));
         desk
     }
 
     pub fn pixels(&self, width: u32, height: u32) {
-        self.image.set_info(Info { width, height, ..Info::default() });
+        self.image.set_info(Info::default().with_width(width).with_height(height));
     }
 
     pub fn fake(&self) -> Fake<Screenshot> {
@@ -107,12 +107,12 @@ impl Desk {
 
     pub fn shot(&self) -> Shot {
         let blob = self.blob.put("test-plugin", PICTURE.to_vec());
-        Shot { blob, area: area(), display: "1".to_owned(), window: None }
+        Shot::new(blob, area(), "1".to_owned()).with_window(None)
     }
 
     pub fn tell(&self, fake: &mut Fake<Screenshot>, what: What) {
         let session = self.pick.opens().len() as u64;
-        fake.emit(ScreenPickV1::picked(), &Picked { session, what });
+        fake.emit(ScreenPickV1::picked(), &Picked::new(session, what));
     }
 
     pub fn done(&self, fake: &mut Fake<Screenshot>) {
@@ -122,7 +122,7 @@ impl Desk {
 
     pub fn press(&self, fake: &mut Fake<Screenshot>, button: &str) {
         let shot = self.shot();
-        self.tell(fake, What::Button { button: button.to_owned(), shot });
+        self.tell(fake, What::button(button.to_owned(), shot));
     }
 
     pub fn saved_paths(&self) -> Vec<String> {

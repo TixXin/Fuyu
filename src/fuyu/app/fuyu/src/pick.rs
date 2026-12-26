@@ -203,20 +203,15 @@ fn spec(open: &contract::Open) -> PickSpec {
 }
 
 fn styled(style: Style) -> contract::Style {
-    contract::Style {
-        color: style.color,
-        level: match style.level {
+    contract::Style::new(style.color, match style.level {
             Level::Thin => contract::Level::Thin,
             Level::Medium => contract::Level::Medium,
             Level::Thick => contract::Level::Thick,
-        },
-        fill: match style.fill {
+        }, match style.fill {
             Fill::None => contract::Fill::None,
             Fill::Soft => contract::Fill::Soft,
             Fill::Solid => contract::Fill::Solid,
-        },
-        boxed: style.boxed,
-    }
+        }, style.boxed)
 }
 
 fn tool(tool: contract::Tool) -> Tool {

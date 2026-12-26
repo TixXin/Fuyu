@@ -232,10 +232,7 @@ impl Store {
         let mut rows = prepared
             .query(params_from_iter(statement.params.iter().map(to_sql)))
             .map_err(sql_error)?;
-        let mut page = Page {
-            columns,
-            rows: Vec::new(),
-        };
+        let mut page = Page::new(columns, Vec::new());
         let header = serde_json::to_vec(&page)
             .map_err(|error| Error::failed(error.to_string()))?
             .len();
@@ -256,19 +253,13 @@ impl Store {
                 values.push(from_sql(value));
             }
             if !page.rows.is_empty() && bytes + 1 + row_bytes > MAX_PAGE_BYTES {
-                send(Page {
-                    columns: page.columns.clone(),
-                    rows: std::mem::take(&mut page.rows),
-                })?;
+                send(Page::new(page.columns.clone(), std::mem::take(&mut page.rows)))?;
                 bytes = header;
             }
             bytes += row_bytes + usize::from(!page.rows.is_empty());
             page.rows.push(values);
             if page.rows.len() >= page_rows {
-                send(Page {
-                    columns: page.columns.clone(),
-                    rows: std::mem::take(&mut page.rows),
-                })?;
+                send(Page::new(page.columns.clone(), std::mem::take(&mut page.rows)))?;
                 bytes = header;
                 sent = true;
             }
@@ -310,10 +301,7 @@ fn step(connection: &Connection, statement: &Statement) -> Result<Changes> {
         while rows.next().map_err(sql_error)?.is_some() {}
         0
     };
-    Ok(Changes {
-        changes,
-        last_insert_rowid: connection.last_insert_rowid(),
-    })
+    Ok(Changes::new(changes, connection.last_insert_rowid()))
 }
 
 fn guard(dropping: &mut Option<String>, action: AuthAction<'_>) -> Authorization {
@@ -358,11 +346,7 @@ fn note(pending: &Mutex<Pending>, table: &str, row: i64) {
     let change = pending
         .open
         .entry(table.to_owned())
-        .or_insert_with(|| TableChange {
-            table: table.to_owned(),
-            rows: Vec::new(),
-            truncated: false,
-        });
+        .or_insert_with(|| TableChange::new(table.to_owned(), Vec::new()).with_truncated(false));
     if change.rows.contains(&row) {
         return;
     }

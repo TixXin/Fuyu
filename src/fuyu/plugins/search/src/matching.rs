@@ -66,7 +66,7 @@ impl Word {
     }
 
     pub fn spelling(&self) -> Spelling {
-        Spelling { full: self.full.clone(), initials: self.initials.clone() }
+        Spelling::new().with_full(self.full.clone()).with_initials(self.initials.clone())
     }
 }
 

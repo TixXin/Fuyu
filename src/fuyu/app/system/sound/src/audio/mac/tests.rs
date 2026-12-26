@@ -131,11 +131,7 @@ fn fast_pace() -> WatchPace {
 }
 
 fn vol(level: f32, muted: bool) -> Volume {
-    Volume {
-        level,
-        muted,
-        unavailable: false,
-    }
+    Volume::new(level, muted, false)
 }
 
 fn wait_for<T>(rx: &mpsc::Receiver<T>, what: &str) -> T {

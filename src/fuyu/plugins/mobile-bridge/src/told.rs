@@ -21,7 +21,7 @@ pub struct Told {
 pub async fn numbered(relay: &dyn Relay, listed: Vec<Approval>) -> Vec<(u64, Approval)> {
     let mut all = Vec::new();
     for one in listed {
-        let shown = Shown { id: one.id.clone(), digest: one.digest.clone() };
+        let shown = Shown::new(one.id.clone(), one.digest.clone());
         if let Ok(number) = relay.number(Caller::default(), shown).await {
             all.push((number, one));
         }
@@ -31,7 +31,7 @@ pub async fn numbered(relay: &dyn Relay, listed: Vec<Approval>) -> Vec<(u64, App
 
 impl MobileBridge {
     fn paired_phones(&self) -> Vec<Phone> {
-        let phone = |device: &crate::book::Device| Some(Phone { public: Bytes(unb64(&device.public_key)?), name: device.name.clone() });
+        let phone = |device: &crate::book::Device| Some(Phone::new().with_public(Bytes(unb64(&device.public_key)?)).with_name(device.name.clone()));
         self.book.devices.iter().filter_map(phone).collect()
     }
 

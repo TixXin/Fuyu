@@ -90,12 +90,11 @@ fn render_inbox(mail: &Mail, env: &Env) -> Node {
                     None
                 };
                 let dot = matches!(status, AccountStatus::AuthRequired | AccountStatus::Error);
-                Tab {
-                    id: acc.email.clone(),
-                    label: acc.email.clone(),
-                    count,
-                    dot,
-                }
+                Tab::new()
+                    .with_id(acc.email.clone())
+                    .with_label(acc.email.clone())
+                    .with_count(count)
+                    .with_dot(dot)
             })
             .collect();
         children.push(
@@ -170,11 +169,7 @@ fn render_inbox(mail: &Mail, env: &Env) -> Node {
         } else {
             Span::new(subj)
         };
-        let mut r = fuyu_plugin::view::Row {
-            id: item.id.clone(),
-            title: vec![title_span],
-            ..fuyu_plugin::view::Row::default()
-        }
+        let mut r = fuyu_plugin::view::Row::new().with_id(item.id.clone()).with_title(vec![title_span])
         .on(Act::OpenMail(item.id.clone()))
         .meta(text(snd).dim());
 

@@ -56,7 +56,7 @@ impl World {
 
     pub fn copy(&mut self, fake: &mut Fake<History>, change: Change) {
         self.seq += 1;
-        let change = Change { seq: self.seq, at_ms: i64::try_from(fake.now()).unwrap(), ..change };
+        let change = change.with_seq(self.seq).with_at_ms(i64::try_from(fake.now()).unwrap());
         assert_eq!(fake.emit(ClipboardV1::watch(), &change), 1, "the plugin listens to the clipboard");
         fake.pass(3_000);
     }
@@ -77,7 +77,7 @@ impl World {
     }
 
     pub fn released(&self, id: u64) -> bool {
-        let again = fuyu_system_base::blob::Id { id };
+        let again = fuyu_system_base::blob::Id::new(id);
         let owner = fuyu_plugin::api::Caller::of(&Arc::from(OWN));
         let mut size = fuyu_system_base::blob::Blob::size(&*self.blob, owner, again);
         let waker = std::task::Waker::noop();
@@ -86,7 +86,7 @@ impl World {
 }
 
 pub fn text_change(text: &str) -> Change {
-    Change { kinds: vec![Kind::Text], content: Content::text(text), ..Change::default() }
+    Change::new().with_kinds(vec![Kind::Text]).with_content(Content::text(text))
 }
 
 pub fn page() -> Surface {
@@ -106,12 +106,12 @@ pub fn ids(fake: &mut Fake<History>) -> Vec<String> {
 
 pub fn ring(fake: &mut Fake<History>, id: &str) {
     let now = i64::try_from(fake.now()).unwrap();
-    let due = Due { id: id.to_owned(), seq: 1, due_ms: now, fired_ms: now, missed: false };
+    let due = Due::new(id.to_owned(), 1, now, now).with_missed(false);
     fake.emit(TimerV1::due(), &due);
 }
 
 pub fn act(fake: &mut Fake<History>, act: &Act, value: Option<&str>) {
     let action = fuyu_plugin::view::Action::of(act);
-    let act = fuyu_plugin::api::UserAct { action, value: value.map(Into::into), ..Default::default() };
+    let act = fuyu_plugin::api::UserAct::new(action).with_value(value.map(Into::into));
     fake.act(&page(), act);
 }

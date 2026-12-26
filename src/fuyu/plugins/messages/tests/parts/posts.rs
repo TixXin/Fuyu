@@ -8,14 +8,7 @@ use super::rig::{Rig, START, quiet_rig};
 const MAIL: &str = "@fuyu/mail";
 
 fn letter(id: &str, title: &str) -> Post {
-    Post {
-        source: "work".into(),
-        name: "工作邮箱".into(),
-        id: id.into(),
-        title: title.into(),
-        body: "正文".into(),
-        ..Post::default()
-    }
+    Post::new("work".into(), id.into(), title.into()).with_name("工作邮箱".into()).with_body("正文".into())
 }
 
 fn with_mail() -> Rig {
@@ -41,11 +34,7 @@ fn messages_of_plugins_join_the_line() {
     rig.fake.close_banner(NEW, fuyu_plugin::Closed::Expired);
     rig.post(
         MAIL,
-        &Post {
-            body: "改过的".into(),
-            quiet: true,
-            ..letter("1", "周报")
-        },
+        &letter("1", "周报").with_body("改过的".into()).with_quiet(true),
     );
     assert_eq!(rig.bodies(), ["改过的"]);
     assert_eq!(
@@ -60,10 +49,7 @@ fn quiet_ones_are_kept_without_a_word() {
     let mut rig = with_mail();
     rig.post(
         MAIL,
-        &Post {
-            quiet: true,
-            ..letter("1", "旧邮件")
-        },
+        &letter("1", "旧邮件").with_quiet(true),
     );
     assert!(rig.fake.banner(NEW).is_none());
     assert_eq!(
@@ -104,42 +90,27 @@ fn bad_posts_are_refused_and_long_ones_cut() {
     let mut rig = with_mail();
     rig.post(
         MAIL,
-        &Post {
-            source: "Work".into(),
-            ..letter("1", "a")
-        },
+        &letter("1", "a").with_source("Work".into()),
     );
     rig.post(
         MAIL,
-        &Post {
-            source: "a/b".into(),
-            ..letter("1", "a")
-        },
+        &letter("1", "a").with_source("a/b".into()),
     );
     rig.post(
         MAIL,
-        &Post {
-            source: "x".repeat(64),
-            ..letter("1", "a")
-        },
+        &letter("1", "a").with_source("x".repeat(64)),
     );
     rig.post(MAIL, &letter("", "a"));
     assert!(rig.ids().is_empty());
     rig.post(
         MAIL,
-        &Post {
-            body: "长".repeat(MAX_LETTERS + 5),
-            ..letter("1", "a")
-        },
+        &letter("1", "a").with_body("长".repeat(MAX_LETTERS + 5)),
     );
     assert_eq!(rig.bodies()[0].chars().count(), MAX_LETTERS);
     for number in 0..40 {
         rig.post(
             MAIL,
-            &Post {
-                source: format!("box-{number}"),
-                ..letter("1", "a")
-            },
+            &letter("1", "a").with_source(format!("box-{number}")),
         );
     }
     assert_eq!(
@@ -159,10 +130,7 @@ fn others_can_mark_and_clear() {
     rig.post(MAIL, &letter("1", "一"));
     rig.post(
         MAIL,
-        &Post {
-            source: "home".into(),
-            ..letter("1", "二")
-        },
+        &letter("1", "二").with_source("home".into()),
     );
     rig.call("@fuyu/x", "seen", &json!({ "source": "@fuyu/mail/work" }));
     assert_eq!(

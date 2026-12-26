@@ -85,12 +85,9 @@ async fn owns(host: &Host, facts: &Facts, server: &Server) -> bool {
         return listeners_own(&listeners.unwrap_or_default(), server.pid);
     }
     let port = format!("-iTCP:{}", server.port);
-    let run = Run {
-        program: "/usr/sbin/lsof".to_owned(),
-        args: ["-nP", &port, "-sTCP:LISTEN", "-Fpn"].map(str::to_owned).to_vec(),
-        timeout_ms: Some(10_000),
-        ..Run::default()
-    };
+    let run = Run::new("/usr/sbin/lsof".to_owned())
+        .with_args(["-nP", &port, "-sTCP:LISTEN", "-Fpn"].map(str::to_owned).to_vec())
+        .with_timeout_ms(Some(10_000));
     let printed = host
         .run(run)
         .await
@@ -183,10 +180,7 @@ pub async fn query(host: &Host, server: &Server, now: i64) -> Result<Option<Usag
     if let Reply::Body(status) = call(host, port, &server.csrf, "GetUserStatus").await {
         let found = summary.take().or_else(|| parse::user_status(&status, now));
         if let Some(found) = found {
-            return Ok(Some(Usage {
-                plan: parse::plan(&status),
-                ..found
-            }));
+            return Ok(Some(found.with_plan(parse::plan(&status))));
         }
     } else if summary.is_some() {
         return Ok(summary);

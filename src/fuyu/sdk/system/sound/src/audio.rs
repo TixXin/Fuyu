@@ -18,6 +18,7 @@ pub const MAX_SOUND_BYTES: usize = 32 * 1024 * 1024;
 /// The default output device's volume.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Volume {
     /// From 0 to 1.
     pub level: f32,
@@ -27,6 +28,14 @@ pub struct Volume {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unavailable: bool,
 }
+
+impl Volume {
+    pub const fn new(level: f32, muted: bool, unavailable: bool) -> Self {
+        Self { level, muted, unavailable }
+    }
+}
+
+fuyu_api::setters!(Volume { with_level => level: f32 });
 
 impl Volume {
     /// Reported on `state volume` when there is no output device or it has no volume control.
@@ -44,6 +53,7 @@ fn full() -> f32 {
 /// Play a sound file or a built-in chime. Several can play at once.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Play {
     /// Chosen by the plugin; playing the same id again replaces the sound.
     pub id: String,
@@ -56,6 +66,14 @@ pub struct Play {
     #[serde(default)]
     pub looping: bool,
 }
+
+impl Play {
+    pub fn new(id: String, path: String) -> Self {
+        Self { id, path, volume: full(), looping: Default::default() }
+    }
+}
+
+fuyu_api::setters!(Play { with_path => path: String, with_volume => volume: f32, with_looping => looping: bool });
 
 /// Built-in chimes bundled with Fuyu.
 ///
@@ -108,9 +126,16 @@ pub mod chime {
 /// Stop a sound. Stopping one that already ended is not an error.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Stop {
     /// The id given to [`Play`].
     pub id: String,
+}
+
+impl Stop {
+    pub const fn new(id: String) -> Self {
+        Self { id }
+    }
 }
 
 /// Set the output volume.
@@ -118,6 +143,7 @@ pub struct Stop {
 /// A muted output is unmuted only when the new level is louder than before, or full.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct SetVolume {
     /// From 0 to 1.
     pub level: f32,
@@ -126,12 +152,27 @@ pub struct SetVolume {
     pub from: Option<f32>,
 }
 
+impl SetVolume {
+    pub fn new(level: f32) -> Self {
+        Self { level, from: None }
+    }
+}
+
+fuyu_api::setters!(SetVolume { with_from => from: Option<f32> });
+
 /// Mute or unmute the output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Mute {
     /// Whether to mute.
     pub muted: bool,
+}
+
+impl Mute {
+    pub const fn new(muted: bool) -> Self {
+        Self { muted }
+    }
 }
 
 service! {

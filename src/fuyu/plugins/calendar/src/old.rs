@@ -81,7 +81,7 @@ fn decoded(text: &str) -> Option<String> {
 }
 
 async fn read(fs: &dyn Files, home: &str, name: &str) -> Result<String, Failure> {
-    let request = Read { path: format!("{home}/{name}"), ..Read::default() };
+    let request = Read::new(format!("{home}/{name}"));
     match fs.read(Caller::default(), request).await {
         Ok(answer) => answer["content"]["bytes"].as_str().and_then(decoded).ok_or_else(unreadable),
         Err(failure) if failure.code == Failure::NOT_FOUND => Ok(String::new()),
@@ -140,7 +140,7 @@ async fn fetch(legacy: Arc<dyn Before>, fs: Arc<dyn Files>, imported: bool) -> R
     let Some(home) = told["path"].as_str() else {
         return Ok(None);
     };
-    let wanted = Wanted { keys: vec![PREFS.to_owned(), SETTINGS.to_owned()] };
+    let wanted = Wanted::new(vec![PREFS.to_owned(), SETTINGS.to_owned()]);
     let settings = legacy.settings(Caller::default(), wanted).await?;
     if settings["complete"].as_bool() != Some(true) {
         return Ok(None);

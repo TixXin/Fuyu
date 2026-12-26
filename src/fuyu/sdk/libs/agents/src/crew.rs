@@ -18,7 +18,7 @@ pub async fn listen<H: Harness>(relay: &dyn Relay) -> Result<(), Failure> {
     let mut done = Ok(());
     for agent in agents::<H>() {
         let channels = H::CHANNELS.iter().map(|one| (*one).to_owned()).collect();
-        let one = relay.listen(Caller::default(), Listen { channels, agent: agent.to_owned() }).await;
+        let one = relay.listen(Caller::default(), Listen::new().with_channels(channels).with_agent(agent.to_owned())).await;
         done = done.and(one);
     }
     done
@@ -59,7 +59,7 @@ pub fn named<'a>(from_env: &'a str, name: &str) -> &'a str {
 
 /// Whether any of the paths is there.
 pub async fn there(fs: &dyn Fs, paths: &[String]) -> bool {
-    let found = fs.stat(Caller::default(), Stat { paths: paths.to_vec() }).await;
+    let found = fs.stat(Caller::default(), Stat::new(paths.to_vec())).await;
     found.is_ok_and(|found| found.iter().any(|status| status.state == State::Present))
 }
 

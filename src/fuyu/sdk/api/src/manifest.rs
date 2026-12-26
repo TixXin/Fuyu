@@ -7,9 +7,16 @@ use crate::surface::Point;
 
 /// 中英两份的字。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Words {
     pub zh: String,
     pub en: String,
+}
+
+impl Words {
+    pub const fn new(zh: String, en: String) -> Self {
+        Self { zh, en }
+    }
 }
 
 impl Words {
@@ -19,6 +26,7 @@ impl Words {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct PointEntry {
     pub kind: Point,
     pub id: String,
@@ -34,7 +42,20 @@ pub struct PointEntry {
     pub extra: BTreeMap<String, Value>,
 }
 
+impl PointEntry {
+    pub fn new(kind: Point, id: String, title: Words) -> Self {
+        Self { kind, id, title, icon: None, replaces: None, extra: Default::default() }
+    }
+}
+
+crate::setters!(PointEntry {
+    with_icon => icon: Option<String>,
+    with_replaces => replaces: Option<String>,
+    with_extra => extra: BTreeMap<String, Value>,
+});
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Command {
     pub id: String,
     pub title: Words,
@@ -65,8 +86,41 @@ pub struct Command {
     pub extra: BTreeMap<String, Value>,
 }
 
+impl Command {
+    pub fn new(id: String, title: Words) -> Self {
+        Self {
+            id,
+            title,
+            icon: None,
+            key: None,
+            mac_key: None,
+            opens_island: Default::default(),
+            takes_selection: Default::default(),
+            only_in: Default::default(),
+            in_tray: Default::default(),
+            opens_links: Default::default(),
+            opens_files: Default::default(),
+            extra: Default::default(),
+        }
+    }
+}
+
+crate::setters!(Command {
+    with_icon => icon: Option<String>,
+    with_key => key: Option<String>,
+    with_mac_key => mac_key: Option<String>,
+    with_opens_island => opens_island: bool,
+    with_takes_selection => takes_selection: bool,
+    with_only_in => only_in: Vec<String>,
+    with_in_tray => in_tray: bool,
+    with_opens_links => opens_links: Vec<String>,
+    with_opens_files => opens_files: Vec<String>,
+    with_extra => extra: BTreeMap<String, Value>,
+});
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum SettingKind {
     Toggle,
     Number,
@@ -90,6 +144,7 @@ pub enum SettingKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Setting {
     pub key: String,
     pub kind: SettingKind,
@@ -111,6 +166,33 @@ pub struct Setting {
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
+
+impl Setting {
+    pub fn new(key: String, kind: SettingKind, title: Words) -> Self {
+        Self {
+            key,
+            kind,
+            title,
+            default: Default::default(),
+            help: None,
+            options: Default::default(),
+            min: None,
+            max: None,
+            systems: Default::default(),
+            extra: Default::default(),
+        }
+    }
+}
+
+crate::setters!(Setting {
+    with_default => default: Value,
+    with_help => help: Option<Words>,
+    with_options => options: Vec<Value>,
+    with_min => min: Option<f64>,
+    with_max => max: Option<f64>,
+    with_systems => systems: Vec<String>,
+    with_extra => extra: BTreeMap<String, Value>,
+});
 
 /// 插件用哪种宿主。旧清单没写时按 Rust 插件读取。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
@@ -146,6 +228,7 @@ impl<'de> Deserialize<'de> for PluginRuntime {
 
 /// 插件没起来，浮屿也要知道的事。打包后是包里的 `plugin.toml`。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Manifest {
     pub id: String,
     #[serde(default)]
@@ -183,6 +266,46 @@ pub struct Manifest {
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
+
+impl Manifest {
+    pub fn new(id: String, version: String, license: String, title: Words, summary: Words, icon: String) -> Self {
+        Self {
+            id,
+            version,
+            license,
+            title,
+            summary,
+            icon,
+            runtime: Default::default(),
+            repository: Default::default(),
+            categories: Default::default(),
+            keywords: Default::default(),
+            systems: Default::default(),
+            provides: Default::default(),
+            uses: Default::default(),
+            memory_mb: Manifest::default_memory_mb(),
+            points: Default::default(),
+            commands: Default::default(),
+            settings: Default::default(),
+            extra: Default::default(),
+        }
+    }
+}
+
+crate::setters!(Manifest {
+    with_runtime => runtime: PluginRuntime,
+    with_repository => repository: String,
+    with_categories => categories: Vec<String>,
+    with_keywords => keywords: Vec<String>,
+    with_systems => systems: Vec<String>,
+    with_provides => provides: Vec<String>,
+    with_uses => uses: Vec<String>,
+    with_memory_mb => memory_mb: u32,
+    with_points => points: Vec<PointEntry>,
+    with_commands => commands: Vec<Command>,
+    with_settings => settings: Vec<Setting>,
+    with_extra => extra: BTreeMap<String, Value>,
+});
 
 impl Manifest {
     pub const fn default_memory_mb() -> u32 {

@@ -133,10 +133,5 @@ pub fn frame_rect(width: u32, height: u32, rows: u32, mood: PetMood, frame: u32)
         return None;
     }
     let col = frame % spec.frames;
-    Some(Rect {
-        x: (col * cell_w) as i32,
-        y: (spec.row * cell_h) as i32,
-        width: cell_w,
-        height: cell_h,
-    })
+    Some(Rect::new((col * cell_w) as i32, (spec.row * cell_h) as i32, cell_w, cell_h))
 }

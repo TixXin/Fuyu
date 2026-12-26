@@ -49,15 +49,15 @@ impl World {
 
     fn answer(&self, body: &str) {
         self.net.answer(vec![
-            Chunk::Head { status: 200, url: LINK.to_owned(), headers: Vec::new(), not_modified: false, validators: Default::default() },
-            Chunk::Text { text: body.to_owned() },
-            Chunk::End { bytes: body.len() as u64 },
+            Chunk::head(200, LINK.to_owned(), Vec::new(), false, Default::default()),
+            Chunk::text(body.to_owned()),
+            Chunk::end(body.len() as u64),
         ]);
     }
 
     fn secret(&self, name: &str) -> Option<String> {
-        let caller = Caller { path: vec![PLUGIN.into()], ..Caller::default() };
-        let get = Get { name: name.to_owned(), plugin: None };
+        let caller = Caller::new().with_path(vec![PLUGIN.into()]);
+        let get = Get::new(name.to_owned()).with_plugin(None);
         pollster(self.secrets.get(caller, get)).ok().map(|secret| secret.value)
     }
 }
@@ -99,7 +99,7 @@ fn page() -> Surface {
 }
 
 fn due(id: &str, at: u64) -> Due {
-    Due { id: id.to_owned(), seq: 1, due_ms: at as i64, fired_ms: at as i64, missed: false }
+    Due::new(id.to_owned(), 1, at as i64, at as i64).with_missed(false)
 }
 
 fn shows(texts: &[String], wanted: &str) -> bool {
@@ -197,7 +197,7 @@ fn a_new_time_zone_reads_again_and_moves_the_shown_time() {
     assert!(shows(&fake.texts(&page()), "17:00"));
 
     world.answer(&standup(start));
-    fake.emit(TimerV1::clock(), &Now { unix_ms: NOW as i64, utc_offset_minutes: 540 });
+    fake.emit(TimerV1::clock(), &Now::new(NOW as i64, 540));
     assert_eq!(world.net.asked().len(), 2);
     assert!(shows(&fake.texts(&page()), "18:00"), "{:?}", fake.texts(&page()));
 }
@@ -270,13 +270,12 @@ fn without_any_calendar_the_month_and_timed_todos_still_work() {
     let world = World::new();
     let mut fake = world.fake().start();
     let asked = fake.calls().iter().find(|call| call.service == "todos/v1" && call.method == "list").expect("asks for todos").id;
-    let todo = |id: &str, title: &str, date: &str| Todo { id: id.into(), title: title.into(), date: date.into(), ..Todo::default() };
-    let listing = Listing {
-        date: "2027-01-15".into(),
-        todos: vec![todo("a", &format!("16:05 评审 {MEET}"), "2027-01-15")],
-        scheduled: vec![todo("b", "交报告", "2027-01-16")],
-        active: None,
-    };
+    let todo = |id: &str, title: &str, date: &str| Todo::new(id.into(), title.into()).with_date(date.into());
+    let listing = Listing::new()
+        .with_date("2027-01-15".into())
+        .with_todos(vec![todo("a", &format!("16:05 评审 {MEET}"), "2027-01-15")])
+        .with_scheduled(vec![todo("b", "交报告", "2027-01-16")])
+        .with_active(None);
     fake.reply(asked, &listing);
     let texts = fake.texts(&page());
     for wanted in ["还没有日历", "评审", "交报告"] {
@@ -307,7 +306,7 @@ fn a_very_full_week_still_draws() {
     world.answer(&feed(&events));
     let mut fake = world.fake().state(source()).start();
     for range in ["sevenDays", "week", "twoDays"] {
-        fake.act(&page(), UserAct { action: Action::of(&Act::Range), value: Some(range.into()), ..UserAct::default() });
+        fake.act(&page(), UserAct::new(Action::of(&Act::Range)).with_value(Some(range.into())));
         assert!(shows(&fake.texts(&page()), "日程"), "{range}");
     }
 }
@@ -362,7 +361,7 @@ fn from_a_plugin() -> Value {
 }
 
 fn installed(on: bool) -> Vec<Installed> {
-    let plugin = |id: &str, on: bool| Installed { id: id.into(), title: id.into(), on };
+    let plugin = |id: &str, on: bool| Installed::new().with_id(id.into()).with_title(id.into()).with_on(on);
     vec![plugin("@fuyu/calendar", true), plugin("@a/shifts", on)]
 }
 
@@ -406,7 +405,7 @@ fn with_only_plugin_calendars_the_quarter_hour_round_still_runs() {
     let mut fake = world.fake().start();
     let refresh = |world: &World| world.timer.set_ids().iter().any(|id| id == "refresh");
     assert!(!refresh(&world));
-    let feed = Feed { id: "shifts".into(), name: "排班".into(), ..Feed::default() };
+    let feed = Feed::default().with_id("shifts".into()).with_name("排班".into());
     let call = Inbound::Call { id: 900, service: "calendar.source/v1".into(), method: "put".into(), body: raw(&feed).expect("feed"), caller: vec!["@a/shifts".into()] };
     fake.send(call);
     fake.emit(TimerV1::due(), &due("inbox", fake.now()));

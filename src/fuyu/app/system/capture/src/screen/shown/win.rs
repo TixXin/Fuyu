@@ -56,12 +56,7 @@ pub fn frame(window: HWND) -> Option<RECT> {
 pub fn rect(found: RECT) -> Option<Rect> {
     let width = found.right.checked_sub(found.left)?;
     let height = found.bottom.checked_sub(found.top)?;
-    (width > 0 && height > 0).then_some(Rect {
-        x: found.left,
-        y: found.top,
-        width,
-        height,
-    })
+    (width > 0 && height > 0).then_some(Rect::new(found.left, found.top, width, height))
 }
 
 pub fn minimized(window: HWND) -> bool {

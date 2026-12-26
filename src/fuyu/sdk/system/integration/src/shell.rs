@@ -10,14 +10,22 @@ pub const SERVICE: &str = "shell-integration/v1";
 
 /// Open an address or a file with whatever the user set up for it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Open {
     /// An address such as `https://…` or `ms-settings:…`, or the absolute path of a file or folder.
     /// Files that would run a program are refused.
     pub target: String,
 }
 
+impl Open {
+    pub const fn new(target: String) -> Self {
+        Self { target }
+    }
+}
+
 /// Show files or folders where they are, selected, in Explorer or Finder.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Reveal {
     /// Absolute paths. Those in the same folder are selected together; each other folder gets a
     /// window of its own. If one does not exist, the call fails with `not-found` and nothing opens.
@@ -25,11 +33,24 @@ pub struct Reveal {
     pub paths: Vec<String>,
 }
 
+impl Reveal {
+    pub const fn new(paths: Vec<String>) -> Self {
+        Self { paths }
+    }
+}
+
 /// Keep the system's own volume and brightness flyout away, or give it back.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct HideOsd {
     /// `false` gives it back once no plugin asks to hide it.
     pub hidden: bool,
+}
+
+impl HideOsd {
+    pub const fn new(hidden: bool) -> Self {
+        Self { hidden }
+    }
 }
 
 service! {

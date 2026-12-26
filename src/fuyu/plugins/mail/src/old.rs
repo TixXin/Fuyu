@@ -105,13 +105,11 @@ pub async fn run_legacy_import(
     legacy: Arc<dyn Legacy>,
     secrets: Arc<dyn Secrets>,
 ) -> LegacyImportOutcome {
-    let wanted = Wanted {
-        keys: vec![
+    let wanted = Wanted::new(vec![
             KEY_OLD_MAIL.to_owned(),
             KEY_OLD_REMOTE_IMAGES.to_owned(),
             KEY_OLD_SETTINGS.to_owned(),
-        ],
-    };
+        ]);
     let Ok(old_settings) = legacy.settings(Caller::default(), wanted).await else {
         return LegacyImportOutcome {
             complete: false,

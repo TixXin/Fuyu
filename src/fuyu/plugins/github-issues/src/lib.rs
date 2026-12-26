@@ -140,7 +140,8 @@ impl Plugin for Issues {
         if surface.point == Point::Settings { page::settings(self, env) } else { page::page(self, env) }
     }
 
-    fn rows(&self, _surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+    fn rows(&self, request: fuyu_plugin::RowsRequest<'_>) -> Vec<Row> {
+        let fuyu_plugin::RowsRequest { list, from, to, env, .. } = request;
         if list == LIST { page::rows(self, env, from, to) } else { Vec::new() }
     }
 
@@ -213,7 +214,7 @@ impl Plugin for Issues {
             }
             Act::Open(url) if url.starts_with("https://") || url.starts_with("http://") => {
                 let service = cx.service::<ShellIntegrationV1>();
-                cx.send(async move { service.open(Caller::default(), Open { target: url }).await });
+                cx.send(async move { service.open(Caller::default(), Open::new(url)).await });
             }
             Act::Open(_) => {}
             Act::More(repo) => {
@@ -292,10 +293,10 @@ impl Issues {
         self.minutes = minutes;
         let service = cx.service::<TimerV1>();
         if minutes == 0 {
-            let request = Cancel { id: TICK.to_owned() };
+            let request = Cancel::new(TICK.to_owned());
             cx.send(async move { service.cancel(Caller::default(), request).await.map(drop) });
         } else {
-            let request = Every { id: TICK.to_owned(), millis: minutes * 60_000 };
+            let request = Every::new(TICK.to_owned(), minutes * 60_000);
             cx.send(async move { service.every(Caller::default(), request).await });
         }
     }
@@ -368,13 +369,11 @@ impl Issues {
                     && cx.setting("notifyNew")
                     && let Some(issue) = issues.iter().find(|issue| issue.number > seen && (self.pulls || !issue.pull))
                 {
-                    let banner = Banner {
-                        title: cx.tf("notice.title", &[("repo", &name)]),
-                        body: format!("#{} {}", issue.number, issue.title),
-                        icon: Some(IconSource::Name("circle-dot".to_owned())),
-                        ttl_ms: NOTICE_MS,
-                        ..Banner::default()
-                    };
+                    let banner = Banner::new()
+                        .with_title(cx.tf("notice.title", &[("repo", &name)]))
+                        .with_body(format!("#{} {}", issue.number, issue.title))
+                        .with_icon(Some(IconSource::Name("circle-dot".to_owned())))
+                        .with_ttl_ms(NOTICE_MS);
                     cx.banner(NOTICE, &banner);
                     self.banner_up = true;
                 }
@@ -477,13 +476,11 @@ impl Issues {
         }
         let count: usize = loaded.iter().map(|group| group.issues.iter().filter(|issue| self.pulls || !issue.pull).count()).sum();
         let number = format!("{count}{}", if loaded.iter().any(|group| group.more) { "+" } else { "" });
-        let trail = Trail {
-            icon: Some(IconSource::Name("circle-dot".to_owned())),
-            name: cx.tf("bar.name", &[("n", &number)]),
-            text: number,
-            level: Level::Ambient,
-            ..Trail::default()
-        };
+        let trail = Trail::new()
+            .with_icon(Some(IconSource::Name("circle-dot".to_owned())))
+            .with_name(cx.tf("bar.name", &[("n", &number)]))
+            .with_text(number)
+            .with_level(Level::Ambient);
         cx.trail(BAR, &trail);
         self.on_bar = true;
     }

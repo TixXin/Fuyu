@@ -52,13 +52,21 @@ pub const MAX_BORROWERS: usize = 16;
 
 /// One blob.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Id {
     /// The id the main program gave.
     pub id: u64,
 }
 
+impl Id {
+    pub const fn new(id: u64) -> Self {
+        Self { id }
+    }
+}
+
 /// A range of a blob.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Read {
     /// The blob.
     pub id: u64,
@@ -70,8 +78,17 @@ pub struct Read {
     pub length: Option<u64>,
 }
 
+impl Read {
+    pub fn new(id: u64) -> Self {
+        Self { id, offset: Default::default(), length: None }
+    }
+}
+
+fuyu_api::setters!(Read { with_offset => offset: u64, with_length => length: Option<u64> });
+
 /// Write a blob to a file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Save {
     /// The blob.
     pub id: u64,
@@ -79,11 +96,24 @@ pub struct Save {
     pub path: String,
 }
 
+impl Save {
+    pub const fn new(id: u64, path: String) -> Self {
+        Self { id, path }
+    }
+}
+
 /// Where a blob was written.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Saved {
     /// The full path, with forward slashes.
     pub path: String,
+}
+
+impl Saved {
+    pub const fn new(path: String) -> Self {
+        Self { path }
+    }
 }
 
 /// Lend a blob to another plugin.
@@ -93,6 +123,7 @@ pub struct Saved {
 /// capability takes it from the borrower. The loan ends after `seconds` or when the blob is
 /// released, whichever comes first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Lend {
     /// A blob of your own.
     pub id: u64,
@@ -100,6 +131,12 @@ pub struct Lend {
     pub plugin: String,
     /// For how long, from 1 to [`MAX_LEND_SECONDS`].
     pub seconds: u32,
+}
+
+impl Lend {
+    pub const fn new(id: u64, plugin: String, seconds: u32) -> Self {
+        Self { id, plugin, seconds }
+    }
 }
 
 service! {

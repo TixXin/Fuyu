@@ -8,7 +8,6 @@ use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Failure};
 use fuyu_system_base::timer::{Pace, Timer, TimerV1};
 use fuyu_system_base::{Bytes, Content};
-use fuyu_system_capture::pick::Style;
 use fuyu_system_data::fs::{At, Contents, Entry as DirEntry, Fs, FsV1, Kind, Put, Read, Remove};
 use fuyu_system_image::Source;
 use fuyu_system_image::image::{Image, ImageV1, Probe};
@@ -71,7 +70,7 @@ struct OldWord {
 }
 
 async fn list_dir(fs: &dyn Fs, path: String) -> Result<Vec<DirEntry>, Failure> {
-    match fs.list(Caller::default(), At { path }).await {
+    match fs.list(Caller::default(), At::new(path)).await {
         Ok(listing) => Ok(listing.entries),
         Err(failure) if failure.code == Failure::NOT_FOUND => Ok(Vec::new()),
         Err(failure) => Err(failure),
@@ -323,10 +322,10 @@ pub fn ocr_text(raw: &str) -> Option<String> {
 }
 
 async fn read_piece(fs: &dyn Fs, path: &str, offset: u64) -> Result<(Vec<u8>, u64), Failure> {
-    let request = Read { path: path.to_owned(), offset, length: Some(PIECE), blob: false };
+    let request = Read::new(path.to_owned()).with_offset(offset).with_length(Some(PIECE)).with_blob(false);
     match fs.read(Caller::default(), request).await? {
-        Contents { content: Content::Bytes(Bytes(bytes)), size } => Ok((bytes, size)),
-        Contents { content: Content::Text(text), size } => Ok((text.into_bytes(), size)),
+        Contents { content: Content::Bytes(Bytes(bytes)), size, .. } => Ok((bytes, size)),
+        Contents { content: Content::Text(text), size, .. } => Ok((text.into_bytes(), size)),
         _ => Err(Failure::new(Failure::BAD_PARAMS, "unexpected content")),
     }
 }
@@ -373,14 +372,14 @@ async fn stream_copy(
     let mut done = 0_u64;
     loop {
         let length = chunk.len() as u64;
-        let put = Put { path: dest_path.to_owned(), content: Content::Bytes(Bytes(chunk)) };
+        let put = Put::new(dest_path.to_owned(), Content::Bytes(Bytes(chunk)));
         let written = if done == 0 {
             fs.write(Caller::default(), put).await
         } else {
             fs.append(Caller::default(), put).await
         };
         if let Err(failure) = written {
-            let _ = fs.remove(Caller::default(), Remove { path: dest_path.to_owned(), recursive: false, permanent: true }).await;
+            let _ = fs.remove(Caller::default(), Remove::new(dest_path.to_owned()).with_recursive(false).with_permanent(true)).await;
             return Err(failure);
         }
         pace.spend(usize::try_from(length).unwrap_or(usize::MAX)).await;
@@ -391,7 +390,7 @@ async fn stream_copy(
         match read_piece(fs, source_path, done).await {
             Ok((next, _)) => chunk = next,
             Err(failure) => {
-                let _ = fs.remove(Caller::default(), Remove { path: dest_path.to_owned(), recursive: false, permanent: true }).await;
+                let _ = fs.remove(Caller::default(), Remove::new(dest_path.to_owned()).with_recursive(false).with_permanent(true)).await;
                 return Err(failure);
             }
         }
@@ -409,7 +408,7 @@ async fn copy_batch(
     if batch.is_empty() {
         return outcome;
     }
-    if let Err(failure) = fs.create_dir(Caller::default(), At { path: FOLDER.to_owned() }).await {
+    if let Err(failure) = fs.create_dir(Caller::default(), At::new(FOLDER.to_owned())).await {
         outcome.io_error = Some(failure.code);
         return outcome;
     }
@@ -463,13 +462,13 @@ async fn copy_batch(
 
         let dims = match header_dims {
             Some(dims) => Some(dims),
-            None => match image.info(Caller::default(), Probe { source: Source::Path(dest_path.clone()) }).await {
+            None => match image.info(Caller::default(), Probe::new(Source::Path(dest_path.clone()))).await {
                 Ok(info) if info.width > 0 && info.height > 0 => Some((info.width, info.height)),
                 _ => None,
             },
         };
         let Some((width, height)) = dims else {
-            let _ = fs.remove(Caller::default(), Remove { path: dest_path, recursive: false, permanent: true }).await;
+            let _ = fs.remove(Caller::default(), Remove::new(dest_path).with_recursive(false).with_permanent(true)).await;
             outcome.damaged += 1;
             outcome.skipped_keys.extend(candidate.keys);
             continue;
@@ -489,7 +488,7 @@ async fn copy_batch(
                 }
                 Ok(None) => None,
                 Err(failure) => {
-                    let _ = fs.remove(Caller::default(), Remove { path: dest_path, recursive: false, permanent: true }).await;
+                    let _ = fs.remove(Caller::default(), Remove::new(dest_path).with_recursive(false).with_permanent(true)).await;
                     outcome.io_error = Some(failure.code);
                     break;
                 }
@@ -559,7 +558,7 @@ impl Screenshot {
             && self.style.is_none()
             && color_setting == DEFAULT_COLOR_HEX
         {
-            self.style = Some(Style { color: rgb, ..self.configured_style(cx) });
+            self.style = Some(self.configured_style(cx).with_color(rgb));
         }
         self.claim_print_screen(cx);
         self.prune(cx);

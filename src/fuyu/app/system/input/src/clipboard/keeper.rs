@@ -156,12 +156,7 @@ pub fn hand_over(shared: &Shared, owner: &str, entry: &Entry) -> (Content, Vec<(
         }
         put(Kind::Image, png.clone())
     });
-    let content = Content {
-        text,
-        html,
-        image,
-        files: entry.files.clone(),
-    };
+    let content = Content::new().with_text(text).with_html(html).with_image(image).with_files(entry.files.clone());
     (content, missing)
 }
 
@@ -170,20 +165,19 @@ fn send(shared: &Shared, sink: &Sink, entry: &Entry, lost: bool) {
         return;
     }
     let (content, missing) = hand_over(shared, &sink.owner, entry);
-    let change = Change {
-        seq: entry.stamp.seq,
-        at_ms: entry.stamp.at_ms,
-        private: entry.private,
-        remote: entry.stamp.remote,
-        written_by: entry.stamp.written_by.clone(),
-        program: entry.stamp.program.clone(),
-        kinds: entry.stamp.kinds.clone(),
-        missing: if lost {
+    let change = Change::new()
+        .with_seq(entry.stamp.seq)
+        .with_at_ms(entry.stamp.at_ms)
+        .with_private(entry.private)
+        .with_remote(entry.stamp.remote)
+        .with_written_by(entry.stamp.written_by.clone())
+        .with_program(entry.stamp.program.clone())
+        .with_kinds(entry.stamp.kinds.clone())
+        .with_missing(if lost {
             entry.stamp.kinds.clone()
         } else {
             missing.into_iter().map(|(kind, _)| kind).collect()
-        },
-        content,
-    };
+        })
+        .with_content(content);
     let _ = sink.out.send(&change);
 }

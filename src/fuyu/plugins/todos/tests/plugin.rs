@@ -58,7 +58,7 @@ impl Kept {
             .map(|(bucket, day, _, data)| vec![Value::Integer(bucket), Value::Text(day), Value::Text(data)])
             .collect();
         let meta = self.meta.iter().map(|(key, value)| vec![Value::Text(key.clone()), Value::Text(value.clone())]).collect();
-        [Page { columns: Vec::new(), rows: items }, Page { columns: Vec::new(), rows: meta }]
+        [Page::new(Vec::new(), items), Page::new(Vec::new(), meta)]
     }
 }
 
@@ -74,7 +74,7 @@ struct World {
 impl World {
     fn new() -> Self {
         let fs = Arc::new(FakeFs::default());
-        fs.set_known(KnownDirs { home: Some("C:/Users/test".into()), ..KnownDirs::default() });
+        fs.set_known(KnownDirs::new().with_home(Some("C:/Users/test".into())));
         let notes = Arc::new(FakeNotes::default());
         notes.set_today(TODAY);
         Self {
@@ -139,7 +139,7 @@ fn latest(fake: &Fake<Todos>, part: &str) -> serde_json::Value {
 }
 
 fn tab(fake: &mut Fake<Todos>, id: &str) {
-    let act = UserAct { action: Action::of(&Act::Tab), list: None, row: None, value: Some(id.into()) };
+    let act = UserAct::new(Action::of(&Act::Tab)).with_list(None).with_row(None).with_value(Some(id.into()));
     fake.act(&page(), act);
 }
 
@@ -193,7 +193,7 @@ fn a_new_day_saves_the_old_one_as_markdown_with_the_note() {
     type_in(&mut fake, "交房租 !1");
     fake.pass(DAY);
     world.notes.set_today("2027-01-16");
-    fake.emit(TimerV1::due(), &Due { id: "day".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false });
+    fake.emit(TimerV1::due(), &Due::new("day".into(), 1, 0, 0).with_missed(false));
     let file = world.fs.file("C:/Users/test/todo/2027-01-15.md").expect("saved");
     let text = String::from_utf8(file).expect("utf-8");
     assert_eq!(text, "- [ ] [!高] 交房租\n\n今天的笔记");
@@ -229,7 +229,7 @@ fn a_timed_todo_is_armed_and_the_notice_button_ticks_it() {
     assert_eq!(due["notice"]["body"], "时间到了");
     assert_eq!(due["notice"]["actions"][0]["label"], "完成");
     let id = due["id"].as_str().expect("id").to_owned();
-    fake.emit(TimerV1::acted(), &Acted { id: id.clone(), action: "done".into() });
+    fake.emit(TimerV1::acted(), &Acted::new(id.clone(), "done".into()));
     assert!(!rows(&mut fake).contains("开会"));
     assert!(timers(&fake, "cancel").iter().any(|body| body["id"] == id.as_str()));
 }
@@ -240,7 +240,7 @@ fn a_new_time_zone_arms_the_reminders_again() {
     let mut fake = world.start(NOW);
     type_in(&mut fake, "23:00 睡觉");
     let before = latest(&fake, "#due")["atMs"].as_i64().expect("time");
-    let clock = Now { unix_ms: i64::try_from(NOW).expect("time"), utc_offset_minutes: 420 };
+    let clock = Now::new(i64::try_from(NOW).expect("time"), 420);
     fake.emit(TimerV1::clock(), &clock);
     let after = latest(&fake, "#due")["atMs"].as_i64().expect("time");
     assert_eq!(after - before, 3_600_000);
@@ -256,7 +256,7 @@ fn a_removed_todo_can_be_brought_back() {
     fake.click(&page(), "删除");
     fake.click(&page(), "确定删除？");
     assert!(fake.texts(&page()).iter().any(|text| text == "今天还很轻"));
-    let act = UserAct { action: Action::of(&Act::Undo), list: None, row: None, value: None };
+    let act = UserAct::new(Action::of(&Act::Undo)).with_list(None).with_row(None).with_value(None);
     fake.act(&page(), act);
     assert!(rows(&mut fake).contains("会删掉的"));
 }
@@ -383,7 +383,7 @@ fn a_time_zone_change_takes_back_reminders_whose_time_has_passed() {
     let mut fake = world.start(NOW);
     type_in(&mut fake, "17:00 开会");
     let id = latest(&fake, "#due")["id"].as_str().expect("id").to_owned();
-    let clock = Now { unix_ms: i64::try_from(NOW).expect("time"), utc_offset_minutes: 600 };
+    let clock = Now::new(i64::try_from(NOW).expect("time"), 600);
     fake.emit(TimerV1::clock(), &clock);
     assert!(timers(&fake, "cancel").iter().any(|body| body["id"] == id.as_str()));
 }
@@ -452,7 +452,7 @@ fn picking_a_search_result_shows_its_page() {
     type_in(&mut fake, "体检 @明天");
     let id = search.items("todos")[0].id.clone();
     let run =
-        |item: &str| Run { run: 7, plugin: "@fuyu/todos".into(), source: "todos".into(), item: item.into(), ..Run::default() };
+        |item: &str| Run::new().with_run(7).with_plugin("@fuyu/todos".into()).with_source("todos".into()).with_item(item.into());
     fake.emit(SearchSourceV1::run(), &run(&id));
     let ran = search.ran().pop().expect("a report");
     assert_eq!((ran.run, ran.page.as_str(), ran.problem), (7, "main", None));
@@ -471,6 +471,6 @@ fn a_restart_with_the_same_list_does_not_hand_it_over_again() {
     drop(fake);
     let mut fake = world.start(NOW + HOUR);
     let register = fake.calls().iter().find(|call| call.method == "register").expect("registered").id;
-    fake.reply(register, &Held { mark, count: 1 });
+    fake.reply(register, &Held::new().with_mark(mark).with_count(1));
     assert!(!fake.calls().iter().any(|call| call.method == "put"));
 }

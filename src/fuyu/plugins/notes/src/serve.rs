@@ -79,7 +79,7 @@ impl Server {
         let now = self.now().await?;
         let target = self.keeper.keep(Source::Path(path), now).await?;
         let line = image_line(&request.label, &target, "image");
-        let written = self.write(Write { note: None, append: Some(line) }).await;
+        let written = self.write(Write::new().with_note(None).with_append(Some(line))).await;
         if written.is_err()
             && let Err(failure) = self.keeper.give_up(target).await
         {
@@ -123,7 +123,7 @@ impl Notes for Server {
                 return Err(bad("the range is not two days written as YYYY-MM-DD, earlier first"));
             }
             let days = lock(&self.book).days_written(&request.from, &request.to, now);
-            Ok(Days { days })
+            Ok(Days::new(days))
         })
     }
 }

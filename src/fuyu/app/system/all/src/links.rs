@@ -48,10 +48,7 @@ mod tests {
         links(&kernel, &net, Ipv4Addr::LOCALHOST).expect("registered");
         let caller = || Caller::of(&Arc::from("@a/phones"));
         assert!(kernel.traces("@a/phones").is_empty());
-        let listen = Listen {
-            path: "/ws".into(),
-            ..Listen::default()
-        };
+        let listen = Listen::new().with_path("/ws".into());
         let service = kernel.service::<LinksV1>();
         let open = runtime.block_on(service.listen(caller(), listen));
         let port = open.expect("open").port;

@@ -43,13 +43,7 @@ fn window_reset_bell_subscribes_persists_and_alerts_confirmed_or_estimated() {
     let at = i64::try_from(restarted.fake.now()).expect("time");
     restarted.fake.emit(
         TimerV1::due(),
-        &Due {
-            id: "window-sub".to_owned(),
-            seq: 1,
-            due_ms: at,
-            fired_ms: at,
-            missed: false,
-        },
+        &Due::new("window-sub".to_owned(), 1, at, at).with_missed(false),
     );
     let banner = restarted.banner().expect("estimated reset banner");
     assert_eq!(banner.title, "Claude 5 小时已到预计重置时间");
@@ -61,16 +55,10 @@ fn window_reset_bell_subscribes_persists_and_alerts_confirmed_or_estimated() {
         resets_at_ms: NOW + 60_000,
         created_at_ms: NOW,
     };
-    let fresh = Usage {
-        updated_ms: Some(NOW + 75_000),
-        five_hour: Some(Window {
-            name: String::new(),
-            used: 0.0,
-            resets_at_ms: Some(NOW + 5 * 3_600_000),
-        }),
-        source: Source::Hud,
-        ..Usage::default()
-    };
+    let fresh = Usage::new()
+        .with_updated_ms(Some(NOW + 75_000))
+        .with_five_hour(Some(Window::new().with_name(String::new()).with_used(0.0).with_resets_at_ms(Some(NOW + 5 * 3_600_000))))
+        .with_source(Source::Hud);
     assert!(confirm_window_reset(&sub, Some(&fresh), NOW + 80_000));
     let (due, left) = take_due_window_subs(std::slice::from_ref(&sub), NOW + 60_000 + 25 * 3_600_000);
     assert!(due.is_empty() && left.is_empty());

@@ -70,8 +70,8 @@ fn a_text_is_split_only_when_both_ways_have_a_real_share() {
     }
     let mixed = plan("请阅读以下中文说明后再继续\r\nEnable automatic updates\r\nCheck for updates");
     let runs = vec![
-        Run { text: "请阅读以下中文说明后再继续".into(), after: "\r\n", direction: ZH_EN },
-        Run { text: "Enable automatic updates\r\nCheck for updates".into(), after: "", direction: EN_ZH },
+        Run::new("请阅读以下中文说明后再继续".into(), "\r\n", ZH_EN),
+        Run::new("Enable automatic updates\r\nCheck for updates".into(), "", EN_ZH),
     ];
     assert_eq!(mixed, Plan::Split(runs));
     assert!(matches!(plan("系统设置 保存 取消\nEnable automatic updates"), Plan::Split(_)));
@@ -148,7 +148,7 @@ fn blocks_of_one_way_share_a_request() {
     }));
     let wanted = ["[zh-en]系统设置 保存 取消", "[en-zh]Enable automatic updates", "[en-zh]确定 取消 Save changes"];
     let wanted = wanted.map(|text| Some(text.to_owned())).to_vec();
-    assert_eq!(made, Ok(Blocks { texts: wanted, failure: None }));
+    assert_eq!(made, Ok(Blocks::new(wanted).with_failure(None)));
     assert_eq!(asked.take(), ["zh-en:系统设置 保存 取消", "en-zh:Enable automatic updates\n确定 取消 Save changes"]);
 }
 

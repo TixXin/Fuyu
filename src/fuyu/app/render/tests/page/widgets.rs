@@ -179,7 +179,7 @@ fn rows_that_arrive_later_bring_their_menus(cx: &mut TestAppContext) {
 }
 
 fn card() -> fuyu_view::Popover {
-    let fields = form([Section { rows: vec![Field::new("sound", "响一声", Control::Toggle(false))], ..Section::default() }]).on("changed");
+    let fields = form([Section::new(vec![Field::new("sound", "响一声", Control::Toggle(false))])]).on("changed");
     let inside = column([Node::from(text("里面的字")), button("里面的按钮").on("inside").into(), fields.into(), input("note", "备注").on("note").into()]);
     popover("详情", button("看详情"), inside)
 }

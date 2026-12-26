@@ -72,11 +72,7 @@ fn a_change_in_the_folder_is_picked_up() {
     put(&world, "Tools/One.exe");
     let mut fake = with_folder(&world, "~/Tools");
     put(&world, "Tools/Two.exe");
-    let changed = Changed {
-        path: format!("{HOME}/Tools"),
-        changes: vec![Change { path: format!("{HOME}/Tools/Two.exe"), kind: ChangeKind::Created, dir: false }],
-        gone: false,
-    };
+    let changed = Changed::new(format!("{HOME}/Tools"), vec![Change::new(format!("{HOME}/Tools/Two.exe"), ChangeKind::Created, false)]).with_gone(false);
     assert_eq!(fake.emit(FsV1::changed(), &changed), 1);
     assert_eq!(titles(&mut fake, LIST), ["One", "Two"]);
 }
@@ -100,14 +96,12 @@ fn folder_apps_are_offered_to_search_and_run_from_there() {
     let mut fake = with_folder(&world, "~/Tools");
     let items = world.search.items("folders");
     assert_eq!(items.iter().map(|item| item.title.as_str()).collect::<Vec<_>>(), ["Ripgrep"]);
-    let run = Run {
-        run: 7,
-        plugin: PLUGIN_ID.into(),
-        source: "folders".into(),
-        item: items[0].id.clone(),
-        title: "Ripgrep".into(),
-        ..Run::default()
-    };
+    let run = Run::new()
+        .with_run(7)
+        .with_plugin(PLUGIN_ID.into())
+        .with_source("folders".into())
+        .with_item(items[0].id.clone())
+        .with_title("Ripgrep".into());
     fake.emit(SearchSourceV1::run(), &run);
     assert_eq!(world.desk.launched(), [format!("{HOME}/Tools/Ripgrep.exe")]);
     let ran = world.search.ran();
@@ -126,7 +120,7 @@ fn a_run_that_wakes_the_plugin_still_opens_the_program() {
     put(&world, "Tools/Ripgrep.exe");
     let path = format!("{HOME}/Tools/Ripgrep.exe");
     let mut fake = world.fake().state(json!({ "folders": ["~/Tools"], "imported": true })).start();
-    let run = Run { run: 1, plugin: PLUGIN_ID.into(), source: "folders".into(), item: path.clone(), ..Run::default() };
+    let run = Run::new().with_run(1).with_plugin(PLUGIN_ID.into()).with_source("folders".into()).with_item(path.clone());
     fake.emit(SearchSourceV1::run(), &run);
     assert_eq!(world.desk.launched(), [path]);
 }
@@ -144,7 +138,7 @@ fn a_folder_that_is_taken_away_is_not_watched_any_more_and_twenty_are_the_most()
     put(&world, "Tools/One.exe");
     let mut fake = with_folder(&world, "~/Tools");
     fake.fill(&settings(), "folders", json!([]));
-    let changed = Changed { path: format!("{HOME}/Tools"), changes: Vec::new(), gone: false };
+    let changed = Changed::new(format!("{HOME}/Tools"), Vec::new()).with_gone(false);
     assert_eq!(fake.emit(FsV1::changed(), &changed), 0);
     let many: Vec<String> = (0..25).map(|at| format!("~/F{at:02}")).collect();
     for at in 0..25 {
@@ -168,7 +162,7 @@ fn search_gets_the_other_apps_as_soon_as_one_is_left_out_and_none_when_it_is_bac
     assert_eq!(fake.emit(SearchSourceV1::wanted(), &()), 1);
     assert_eq!(names("apps"), ["Mail", "Notes"]);
 
-    let run = Run { run: 3, plugin: PLUGIN_ID.into(), source: "apps".into(), item: world::path("Notes"), ..Run::default() };
+    let run = Run::new().with_run(3).with_plugin(PLUGIN_ID.into()).with_source("apps".into()).with_item(world::path("Notes"));
     fake.emit(SearchSourceV1::run(), &run);
     assert_eq!(world.desk.launched(), [world::path("Notes")]);
 
@@ -199,8 +193,8 @@ fn a_scan_that_was_overtaken_changes_nothing() {
     for (scan, name) in scans.into_iter().rev().zip(["New.exe", "Old.exe"]) {
         fake.reply(scan, &KnownDirs::default());
         let list = waiting(&fake, "list")[0];
-        let entries = vec![Entry { name: name.into(), kind: Kind::File, size: 1, modified_ms: None }];
-        fake.reply(list, &Listing { entries, truncated: false });
+        let entries = vec![Entry::new(name.into(), Kind::File, 1).with_modified_ms(None)];
+        fake.reply(list, &Listing::new(entries, false));
         assert_eq!(titles(&mut fake, LIST), ["New"]);
     }
 }

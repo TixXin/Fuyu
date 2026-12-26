@@ -229,42 +229,37 @@ fn core() -> Core {
 #[test]
 fn a_source_adding_the_same_thing_again_changes_it() {
     let mut core = core();
-    let request = |title: &str| Add {
-        title: title.into(),
-        source: Some("calendar".into()),
-        external_id: Some("7".into()),
-        ..Add::default()
-    };
-    add(&mut core, Add { title: "手动".into(), ..Add::default() }, 1).expect("added");
+    let request = |title: &str| Add::new(title.into()).with_source(Some("calendar".into())).with_external_id(Some("7".into()));
+    add(&mut core, Add::new("手动".into()), 1).expect("added");
     let first = add(&mut core, request("开会"), 2).expect("added");
     let second = add(&mut core, request("开评审会"), 3).expect("added");
     assert_eq!(first.id, second.id);
     assert_eq!(second.title, "开评审会");
     assert_eq!(titles(&core.book.live), ["开评审会", "手动"]);
-    let found = listing(&core, &List { source: Some("calendar".into()), ..List::default() }).expect("listed");
+    let found = listing(&core, &List::new().with_source(Some("calendar".into()))).expect("listed");
     assert_eq!(found.todos.len(), 1);
-    assert!(listing(&core, &List { external_id: Some("7".into()), ..List::default() }).is_err());
+    assert!(listing(&core, &List::new().with_external_id(Some("7".into()))).is_err());
 }
 
 #[test]
 fn a_scheduled_todo_cannot_be_ticked_and_a_done_one_cannot_move_later() {
     let mut core = core();
     let later =
-        add(&mut core, Add { title: "以后".into(), date: Some("2027-01-20".into()), ..Add::default() }, 1).expect("added");
-    let done = Update { id: later.id.clone(), completed: Some(true), ..Update::default() };
+        add(&mut core, Add::new("以后".into()).with_date(Some("2027-01-20".into())), 1).expect("added");
+    let done = Update::new(later.id.clone()).with_completed(Some(true));
     assert!(update(&mut core, done, 2).is_err());
-    let now = Update { id: later.id, date: Some(TODAY.into()), completed: Some(true), ..Update::default() };
+    let now = Update::new(later.id).with_date(Some(TODAY.into())).with_completed(Some(true));
     let ticked = update(&mut core, now, 3).expect("changed");
     assert!(ticked.completed);
-    let push = Update { id: ticked.id, date: Some("2027-01-20".into()), ..Update::default() };
+    let push = Update::new(ticked.id).with_date(Some("2027-01-20".into()));
     assert!(update(&mut core, push, 4).is_err());
 }
 
 #[test]
 fn focus_time_is_counted_once() {
     let mut core = core();
-    let todo = add(&mut core, Add { title: "读书".into(), ..Add::default() }, 0).expect("added");
-    let focus = |minutes| Update { id: todo.id.clone(), add_focus_minutes: Some(minutes), ..Update::default() };
+    let todo = add(&mut core, Add::new("读书".into()), 0).expect("added");
+    let focus = |minutes| Update::new(todo.id.clone()).with_add_focus_minutes(Some(minutes));
     assert_eq!(update(&mut core, focus(25), 10 * 60_000).expect("changed").focus_minutes, 25);
     assert_eq!(update(&mut core, focus(25), 15 * 60_000).expect("changed").focus_minutes, 30);
     assert!(update(&mut core, focus(601), 16 * 60_000).is_err());
@@ -273,11 +268,11 @@ fn focus_time_is_counted_once() {
 #[test]
 fn days_count_history_today_and_scheduled() {
     let mut core = core();
-    add(&mut core, Add { title: "昨天的".into(), ..Add::default() }, 1).expect("added");
+    add(&mut core, Add::new("昨天的".into()), 1).expect("added");
     let rules = core.rules.clone();
     roll(&mut core.book, &rules, "2027-01-16");
-    add(&mut core, Add { title: "以后".into(), date: Some("2027-01-20".into()), ..Add::default() }, 2).expect("added");
-    let range = Range { from: "2027-01-01".into(), to: "2027-01-31".into() };
+    add(&mut core, Add::new("以后".into()).with_date(Some("2027-01-20".into())), 2).expect("added");
+    let range = Range::new("2027-01-01".into(), "2027-01-31".into());
     let found: Vec<(String, u32, bool)> =
         days(&core, &range).expect("days").into_iter().map(|day| (day.date, day.total, day.archived)).collect();
     assert_eq!(found, [(TODAY.into(), 1, true), ("2027-01-16".into(), 1, false), ("2027-01-20".into(), 1, false)]);
@@ -287,7 +282,7 @@ fn days_count_history_today_and_scheduled() {
 fn ticking_through_the_service_queues_the_next_repeat() {
     let mut core = core();
     let id = put(&mut core.book, &rules(), "浇花 @每天");
-    let done = Update { id: id.clone(), completed: Some(true), ..Update::default() };
+    let done = Update::new(id.clone()).with_completed(Some(true));
     update(&mut core, done, 5).expect("changed");
     assert_eq!(core.book.later.len(), 1);
 }
@@ -295,7 +290,7 @@ fn ticking_through_the_service_queues_the_next_repeat() {
 #[test]
 fn a_note_given_with_a_new_todo_is_kept() {
     let mut core = core();
-    let request = Add { title: "带备注".into(), note: Some("第一行\n\n第二行".into()), ..Add::default() };
+    let request = Add::new("带备注".into()).with_note(Some("第一行\n\n第二行".into()));
     assert_eq!(add(&mut core, request, 1).expect("added").note.as_deref(), Some("第一行 第二行"));
 }
 

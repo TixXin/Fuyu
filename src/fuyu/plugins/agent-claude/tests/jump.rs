@@ -15,7 +15,7 @@ use serde_json::json;
 use support::{CARGO, World, tool};
 
 fn landed(reach: Reach, why: Option<Why>, extension: &str) -> Landed {
-    Landed { reach, why, extension: extension.to_owned(), ..Landed::default() }
+    Landed::new().with_reach(reach).with_why(why).with_extension(extension.to_owned())
 }
 
 fn said(world: &mut World, number: u64) -> Option<String> {
@@ -28,15 +28,7 @@ fn marked(world: &mut World) -> bool {
 }
 
 fn front(world: &mut World, id: u64) {
-    let window = Window {
-        id,
-        title: String::new(),
-        app: None,
-        pid: 1,
-        bounds: Bounds::default(),
-        minimized: false,
-        maximized: false,
-    };
+    let window = Window::new(id, String::new(), 1, Bounds::default(), false, false).with_app(None);
     world.fake.emit(WindowsV1::front(), &Some(window));
 }
 
@@ -48,18 +40,16 @@ fn finished(world: &mut World) {
 #[test]
 fn a_row_goes_to_the_session_with_what_the_hooks_told() {
     let mut world = World::new(None);
-    let ancestor = Ancestor { pid: 42, name: "claude.exe".to_owned(), started: Some(7) };
+    let ancestor = Ancestor::new().with_pid(42).with_name("claude.exe".to_owned()).with_started(Some(7));
     let env = [("WT_SESSION", "w"), ("SECRET", "no")].map(|(key, value)| (key.to_owned(), value.to_owned()));
-    let told = Told {
-        channel: "status".to_owned(),
-        args: vec!["claudeCode".to_owned()],
-        body: json!({ "session_id": "s", "hook_event_name": "UserPromptSubmit", "cwd": "C:/work/app", "prompt": "修一下" })
-            .to_string(),
-        arrived_ms: 1,
-        env: env.into_iter().collect(),
-        ancestors: vec![ancestor],
-        ..Told::default()
-    };
+    let told = Told::new()
+        .with_channel("status".to_owned())
+        .with_args(vec!["claudeCode".to_owned()])
+        .with_body(json!({ "session_id": "s", "hook_event_name": "UserPromptSubmit", "cwd": "C:/work/app", "prompt": "修一下" })
+            .to_string())
+        .with_arrived_ms(1)
+        .with_env(env.into_iter().collect())
+        .with_ancestors(vec![ancestor]);
     world.fake.emit(RelayV1::told(), &told);
     let long = format!("开头{}结尾", "中".repeat(300));
     world.says("Stop", json!({ "last_assistant_message": long }));
@@ -100,14 +90,12 @@ fn falling_short_is_said_the_way_the_terminals_plugin_asks() {
 fn without_the_terminals_plugin_only_a_jump_that_was_asked_for_says_so() {
     let (relay, fs) = (Arc::new(FakeRelay::default()), Arc::new(FakeFs::default()));
     let mut fake = Fake::<Claude>::new().manifest(CARGO).serve::<RelayV1>(relay).serve::<LegacyV1>(Arc::new(FakeLegacy::default())).serve::<FsV1>(fs).start();
-    let asked = fuyu_system_relay::Asked {
-        id: "1".to_owned(),
-        channel: "approval".to_owned(),
-        args: vec!["claudeCode".to_owned()],
-        body: tool("s", "PermissionRequest", "Bash", json!({ "command": "ls" })).to_string(),
-        digest: "d".to_owned(),
-        ..fuyu_system_relay::Asked::default()
-    };
+    let asked = fuyu_system_relay::Asked::new()
+        .with_id("1".to_owned())
+        .with_channel("approval".to_owned())
+        .with_args(vec!["claudeCode".to_owned()])
+        .with_body(tool("s", "PermissionRequest", "Bash", json!({ "command": "ls" })).to_string())
+        .with_digest("d".to_owned());
     fake.emit(RelayV1::asked(), &asked);
     let page = Surface::page("sessions");
     let lost = |fake: &mut Fake<Claude>| {
@@ -153,7 +141,7 @@ fn a_turn_that_ends_in_the_window_in_front_is_seen() {
     finished(&mut world);
     assert!(!marked(&mut world));
     world.terminals.set_front(vec!["s".to_owned(), "other".to_owned()]);
-    world.others.0.lock().expect("others").push(Session { agent: "codex".to_owned(), id: "other".to_owned(), ..Session::default() });
+    world.others.0.lock().expect("others").push(Session::new("other".to_owned()).with_agent("codex".to_owned()));
     finished(&mut world);
     assert!(marked(&mut world), "another session shares the window");
 }

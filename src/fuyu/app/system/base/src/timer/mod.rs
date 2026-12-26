@@ -148,10 +148,7 @@ impl Timer {
 
     pub fn now(&self) -> Now {
         let now = instant(self.inner.setup.clock.as_ref());
-        Now {
-            unix_ms: now.wall,
-            utc_offset_minutes: now.offset,
-        }
+        Now::new(now.wall, now.offset)
     }
 
     pub fn problem(&self) -> Option<Problem> {
@@ -378,10 +375,7 @@ impl Inner {
             self.setup.due.dismiss(&owner, &id);
         }
         if !step.clock_changed.is_empty() {
-            let body = Now {
-                unix_ms: now.wall,
-                utc_offset_minutes: now.offset,
-            };
+            let body = Now::new(now.wall, now.offset);
             if let Ok(body) = serde_json::to_value(body) {
                 for owner in &step.clock_changed {
                     self.setup

@@ -130,7 +130,7 @@ fn the_closed_island_lights_the_words_as_they_are_sung() {
     let words: Vec<_> = line.line.words.iter().map(|word| (word.text.as_str(), word.from)).collect();
     assert_eq!(words, [("灯塔", 10_000), ("数着", 11_000)]);
     assert_eq!((line.line.text.as_str(), line.fill), ("灯塔数着", TimedFill::Smooth));
-    assert_eq!(line.playhead, Playhead::Walking { millis: 10_500, at: START, rate: 1.0 });
+    assert_eq!(line.playhead, Playhead::walking(10_500, START, 1.0));
     assert_eq!(desk.trail().unwrap().tone, Tone::Plain);
     desk.play(&tape(20_000));
     let line = sung(&desk);
@@ -152,17 +152,17 @@ fn the_light_on_the_closed_island_keeps_to_the_offset_the_speed_and_a_jump() {
     let mut now = tape(3_000);
     now.place.rate = 2.0;
     desk.play(&now);
-    assert_eq!(sung(&desk).playhead, Playhead::Walking { millis: 2_000, at: START, rate: 2.0 });
+    assert_eq!(sung(&desk).playhead, Playhead::walking(2_000, START, 2.0));
     now.place.position_ms = 3_100;
     desk.play(&now);
-    assert_eq!(sung(&desk).playhead, Playhead::Walking { millis: 2_000, at: START, rate: 2.0 }, "a small drift is not placed again");
+    assert_eq!(sung(&desk).playhead, Playhead::walking(2_000, START, 2.0), "a small drift is not placed again");
     now.place.position_ms = 5_000;
     desk.play(&now);
-    assert_eq!(sung(&desk).playhead, Playhead::Walking { millis: 4_000, at: START, rate: 2.0 });
+    assert_eq!(sung(&desk).playhead, Playhead::walking(4_000, START, 2.0));
     desk.fake.pass(1_000);
     now.place.position_ms = 600;
     desk.play(&now);
-    assert_eq!(sung(&desk).playhead, Playhead::Walking { millis: 0, at: START + 200, rate: 2.0 }, "the song began before the lyrics do");
+    assert_eq!(sung(&desk).playhead, Playhead::walking(0, START + 200, 2.0), "the song began before the lyrics do");
 }
 
 #[test]

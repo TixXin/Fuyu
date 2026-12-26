@@ -27,20 +27,14 @@ fn now<T>(future: impl Future<Output = T>) -> T {
 }
 
 fn head(status: u16) -> Chunk {
-    Chunk::Head {
-        status,
-        url: String::new(),
-        headers: Vec::new(),
-        not_modified: false,
-        validators: Validators::default(),
-    }
+    Chunk::head(status, String::new(), Vec::new(), false, Validators::default())
 }
 
 fn reply(status: u16, body: &str) -> Vec<Chunk> {
     vec![
         head(status),
-        Chunk::Text { text: body.to_owned() },
-        Chunk::End { bytes: body.len() as u64 },
+        Chunk::text(body.to_owned()),
+        Chunk::end(body.len() as u64),
     ]
 }
 
@@ -168,9 +162,9 @@ fn send_with_plugin_caller_uses_fake_net_and_classifies_bark_errors() {
     let mut multi_mb_chunks = vec![head(502)];
     let piece = "x".repeat(512 * 1024);
     for _ in 0..8 {
-        multi_mb_chunks.push(Chunk::Text { text: piece.clone() });
+        multi_mb_chunks.push(Chunk::text(piece.clone()));
     }
-    multi_mb_chunks.push(Chunk::End { bytes: 4 * 1024 * 1024 });
+    multi_mb_chunks.push(Chunk::end(4 * 1024 * 1024));
     net.answer(multi_mb_chunks);
     fake.fill(&page, "test", Value::Null);
     assert_eq!(fake.plugin().status, Some(StatusNote::Error(BarkError::Status(502))));

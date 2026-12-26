@@ -21,6 +21,7 @@ pub const MAX_ENTRIES: usize = 16;
 /// An address of this computer.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Card {
     /// What the system calls the network card, such as `Wi-Fi` or `en0`.
     pub name: String,
@@ -34,9 +35,24 @@ pub struct Card {
     pub internal: bool,
 }
 
+impl Card {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Card {
+    with_name => name: String,
+    with_address => address: String,
+    with_netmask => netmask: String,
+    with_mac => mac: String,
+    with_internal => internal: bool,
+});
+
 /// This computer on the network.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Here {
     /// The name of this computer.
     pub host: String,
@@ -44,9 +60,18 @@ pub struct Here {
     pub cards: Vec<Card>,
 }
 
+impl Here {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Here { with_host => host: String, with_cards => cards: Vec<Card> });
+
 /// A service others on the network can find.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Announce {
     /// Such as `_example._tcp`.
     pub service: String,
@@ -57,6 +82,19 @@ pub struct Announce {
     /// What else others can read, such as `v=1`.
     pub txt: Vec<String>,
 }
+
+impl Announce {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Announce {
+    with_service => service: String,
+    with_name => name: String,
+    with_port => port: u16,
+    with_txt => txt: Vec<String>,
+});
 
 service! {
     /// This computer on the local network.

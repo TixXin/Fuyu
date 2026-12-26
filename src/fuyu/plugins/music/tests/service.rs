@@ -8,7 +8,7 @@ use common::{NOW, OWN, World, session, untimed};
 use fuyu_contracts_media::media::{Clock, Cover, MediaV1, Now, Player, Seek, Target};
 use fuyu_plugin::view::{Node, check};
 use fuyu_plugin::{Point, Runtime, Surface};
-use fuyu_plugin::api::{Caller, Contract, Failure, Frame, Inbound, Outbound, PROTOCOL, Parts, Start, Wire, raw, read_batch};
+use fuyu_plugin::api::{Caller, Contract, Failure, Frame, Inbound, Outbound, Parts, Start, Wire, raw, read_batch};
 use fuyu_system_base::blob::{Blob, BlobV1, Id};
 use fuyu_system_desktop::windows::WindowsV1;
 use fuyu_system_sound::media_session::{Done, MediaSessionV1, Session, Sessions};
@@ -42,24 +42,21 @@ impl Desk {
         let mut runtime = Runtime::default();
         runtime.set_clock(NOW);
         let mut desk = Self { world, runtime, services, inbox: VecDeque::new(), watch: 0, done: None, published: Vec::new() };
-        desk.send(Inbound::Start(Box::new(Start {
-            id: 1,
-            protocol: PROTOCOL,
-            memory: None,
-            locale: "zh-CN".to_owned(),
-            settings: BTreeMap::from([("musicEnabled".to_owned(), json!(true))]),
-            state: None,
-            utc_offset_min: 480,
-            data_dir: String::new(),
-            system: "windows".to_owned(),
-        })));
+        desk.send(Inbound::Start(Box::new(Start::new(1)
+            .with_memory(None)
+            .with_locale("zh-CN".to_owned())
+            .with_settings(BTreeMap::from([("musicEnabled".to_owned(), json!(true))]))
+            .with_state(None)
+            .with_utc_offset_min(480)
+            .with_data_dir(String::new())
+            .with_system("windows".to_owned()))));
         desk.play(sessions);
         desk
     }
 
     fn play(&mut self, sessions: Vec<Session>) {
         self.world.media.set(sessions.clone());
-        let body = raw(&Sessions { sessions, known: true }).unwrap();
+        let body = raw(&Sessions::new().with_sessions(sessions).with_known(true)).unwrap();
         self.send(Inbound::Signal { watch: self.watch, seq: 0, body });
     }
 
@@ -111,7 +108,7 @@ fn now<T>(mut answer: std::pin::Pin<Box<impl Future<Output = T> + ?Sized>>) -> T
 }
 
 fn on(player: &str) -> Target {
-    Target { player: Some(player.to_owned()) }
+    Target::new().with_player(Some(player.to_owned()))
 }
 
 #[test]
@@ -150,7 +147,7 @@ fn a_named_player_is_controlled_and_never_another() {
     let mut fixed = session(A, "雨伞", true);
     fixed.can.seek = false;
     desk.play(vec![fixed]);
-    assert_eq!(desk.call::<()>("seek", &Seek { player: None, position_ms: 5 }), Err("unsupported".to_owned()));
+    assert_eq!(desk.call::<()>("seek", &Seek::new(5).with_player(None)), Err("unsupported".to_owned()));
     desk.play(vec![]);
     assert_eq!(desk.call::<()>("next", &Target::default()), Err("not-found".to_owned()));
 }
@@ -158,7 +155,7 @@ fn a_named_player_is_controlled_and_never_another() {
 #[test]
 fn a_jump_from_outside_is_shown_at_once() {
     let mut desk = Desk::new(vec![session(A, "雨伞", true)]);
-    assert_eq!(desk.call::<()>("seek", &Seek { player: None, position_ms: 150_000 }), Ok(()));
+    assert_eq!(desk.call::<()>("seek", &Seek::new(150_000).with_player(None)), Ok(()));
     assert_eq!(desk.now().place.position_ms, 150_000);
     assert_eq!(desk.published.last().unwrap().place.position_ms, 150_000);
 }
@@ -168,7 +165,7 @@ fn a_counted_song_can_be_put_right() {
     let mut desk = Desk::new(vec![untimed(A, "雨伞", true)]);
     let place = desk.now().place;
     assert_eq!((place.clock, place.from_start), (Clock::Counted, false));
-    assert_eq!(desk.call::<()>("align", &Seek { player: None, position_ms: 42_000 }), Ok(()));
+    assert_eq!(desk.call::<()>("align", &Seek::new(42_000).with_player(None)), Ok(()));
     let place = desk.now().place;
     assert_eq!((place.position_ms, place.from_start), (42_000, true));
     assert!(desk.world.media.done().is_empty(), "nothing is sent to the player");
@@ -185,18 +182,18 @@ fn a_cover_is_lent_to_the_one_who_asks() {
     (with.artwork, with.artwork_version) = (true, 1);
     desk.play(vec![with]);
     assert!(desk.now().cover);
-    assert_eq!(desk.call::<Option<Cover>>("cover", &()), Ok(Some(Cover { blob })));
-    let size = |desk: &Desk| now(desk.world.blob.size(Caller::of(&Arc::from(OTHER)), Id { id: blob }));
+    assert_eq!(desk.call::<Option<Cover>>("cover", &()), Ok(Some(Cover::new(blob))));
+    let size = |desk: &Desk| now(desk.world.blob.size(Caller::of(&Arc::from(OTHER)), Id::new(blob)));
     assert_eq!(size(&desk), Ok(3));
     desk.world.cover();
-    assert_eq!(desk.call::<Option<Cover>>("cover", &()), Ok(Some(Cover { blob })), "the same picture is not fetched twice");
+    assert_eq!(desk.call::<Option<Cover>>("cover", &()), Ok(Some(Cover::new(blob))), "the same picture is not fetched twice");
 }
 
 fn widget(playing: bool, height: u32) -> String {
     let mut desk = Desk::new(vec![session(A, "雨伞", playing)]);
     let surface = Surface::new(Point::Widget, music::widget::WIDGET);
     desk.done = None;
-    desk.send(Inbound::Render { id: 9_001, surface, frame: Frame { width: 224, height, dark: true } });
+    desk.send(Inbound::Render { id: 9_001, surface, frame: Frame::new(224, height, true) });
     let drawn = desk.done.take().expect("a widget").expect("no failure");
     check(&serde_json::from_value::<Node>(drawn.clone()).unwrap()).expect("a valid tree");
     drawn.to_string()

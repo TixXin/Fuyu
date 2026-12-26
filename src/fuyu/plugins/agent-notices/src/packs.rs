@@ -293,12 +293,7 @@ pub fn plan_sound_pack(
 }
 
 async fn read_bytes(fs: &dyn Fs, path: String, limit: u64) -> Result<Option<(Vec<u8>, u64)>, Failure> {
-    let request = Read {
-        path,
-        offset: 0,
-        length: Some(limit.saturating_add(1)),
-        blob: false,
-    };
+    let request = Read::new(path).with_offset(0).with_length(Some(limit.saturating_add(1))).with_blob(false);
     match fs.read(Caller::default(), request).await {
         Ok(found) => {
             let bytes = match found.content {
@@ -340,7 +335,7 @@ async fn read_pack_at(fs: &dyn Fs, root: &str, folder_id: &str, legacy: bool) ->
 }
 
 pub async fn list_packs_in(fs: &dyn Fs, root: &str, legacy: bool) -> Vec<SoundPack> {
-    let Ok(listing) = fs.list(Caller::default(), At { path: root.to_owned() }).await else {
+    let Ok(listing) = fs.list(Caller::default(), At::new(root.to_owned())).await else {
         return Vec::new();
     };
     let mut packs = Vec::new();
@@ -388,7 +383,7 @@ pub async fn import_pack_folder(
     }
     let folder_name = base_name(&clean_dir).to_owned();
     let listing = fs
-        .list(Caller::default(), At { path: clean_dir.clone() })
+        .list(Caller::default(), At::new(clean_dir.clone()))
         .await
         .map_err(|e| PackError::Io(e.message))?;
     let mut paths = Vec::new();
@@ -416,7 +411,7 @@ pub async fn import_pack_folder(
             }
         } else if entry.kind == FsKind::Dir
             && !entry.name.starts_with('.')
-            && let Ok(sub) = fs.list(Caller::default(), At { path: full }).await
+            && let Ok(sub) = fs.list(Caller::default(), At::new(full)).await
         {
             for child in sub.entries.into_iter().filter(|c| c.kind == FsKind::File) {
                 let rel = format!("{}/{}", entry.name, child.name);
@@ -431,7 +426,7 @@ pub async fn import_pack_folder(
     let own_root = full_path(&data_dir, PACKS_DIR);
     let staging = format!("{own_root}/{id}.importing");
     let target = format!("{own_root}/{id}");
-    fs.create_dir(Caller::default(), At { path: staging.clone() })
+    fs.create_dir(Caller::default(), At::new(staging.clone()))
         .await
         .map_err(|e| PackError::Io(e.message))?;
     let mut stored_sounds = BTreeMap::new();
@@ -454,10 +449,7 @@ pub async fn import_pack_folder(
             let file_name = format!("{}.{ext}", event.name());
             fs.write(
                 Caller::default(),
-                Put {
-                    path: format!("{staging}/{file_name}"),
-                    content: Content::Bytes(Bytes(bytes)),
-                },
+                Put::new(format!("{staging}/{file_name}"), Content::Bytes(Bytes(bytes))),
             )
             .await
             .map_err(|e| PackError::Io(e.message))?;
@@ -477,20 +469,13 @@ pub async fn import_pack_folder(
             .map_err(|e| PackError::Io(e.to_string()))?;
         fs.write(
             Caller::default(),
-            Put {
-                path: format!("{staging}/{STORED_MANIFEST}"),
-                content: Content::Bytes(Bytes(manifest_bytes)),
-            },
+            Put::new(format!("{staging}/{STORED_MANIFEST}"), Content::Bytes(Bytes(manifest_bytes))),
         )
         .await
         .map_err(|e| PackError::Io(e.message))?;
         fs.rename(
             Caller::default(),
-            Rename {
-                from: staging.clone(),
-                to: target.clone(),
-                replace: true,
-            },
+            Rename::new(staging.clone(), target.clone()).with_replace(true),
         )
         .await
         .map_err(|e| PackError::Io(e.message))?;
@@ -501,11 +486,7 @@ pub async fn import_pack_folder(
         let _ = fs
             .remove(
                 Caller::default(),
-                Remove {
-                    path: staging,
-                    recursive: true,
-                    permanent: true,
-                },
+                Remove::new(staging).with_recursive(true).with_permanent(true),
             )
             .await;
         return Err(err);
@@ -529,11 +510,7 @@ pub async fn remove_own_pack(fs: Arc<dyn Fs>, data_dir: String, id: String) -> R
     let target = format!("{}/{id}", full_path(&data_dir, PACKS_DIR));
     fs.remove(
         Caller::default(),
-        Remove {
-            path: target,
-            recursive: true,
-            permanent: true,
-        },
+        Remove::new(target).with_recursive(true).with_permanent(true),
     )
     .await
     .map_err(|e| e.message)
@@ -561,7 +538,7 @@ pub async fn resolve_sound_file(
     {
         let candidate = format!("{}/{rel}", pack.root_dir.trim_end_matches('/'));
         if let Ok(statuses) = fs
-            .stat(Caller::default(), Stat { paths: vec![candidate.clone()] })
+            .stat(Caller::default(), Stat::new(vec![candidate.clone()]))
             .await
             && statuses
                 .first()

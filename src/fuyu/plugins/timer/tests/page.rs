@@ -25,11 +25,11 @@ fn asked(fake: &Fake<Timers>, method: &str) -> Vec<Value> {
 
 fn answer_the_clock(fake: &mut Fake<Timers>) {
     let asked = fake.calls().iter().find(|call| call.method == "now").expect("the clock was asked").id;
-    fake.reply(asked, &Now { unix_ms: 0, utc_offset_minutes: 0 });
+    fake.reply(asked, &Now::new(0, 0));
 }
 
 fn due(id: &str) -> Due {
-    Due { id: id.into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false }
+    Due::new(id.into(), 1, 0, 0).with_missed(false)
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn a_rung_timer_waits_for_an_answer_from_the_page_or_the_notice() {
     assert_eq!(asked(&fake, "after").last().unwrap()["millis"], 300_000);
 
     fake.emit(TimerV1::due(), &due("t2"));
-    fake.emit(TimerV1::acted(), &Acted { id: "t2".into(), action: "dismiss".into() });
+    fake.emit(TimerV1::acted(), &Acted::new("t2".into(), "dismiss".into()));
     assert_eq!(fake.plugin().timers.len(), 1);
     fake.emit(TimerV1::due(), &due("t2"));
     assert_eq!(fake.plugin().timers.len(), 1);
@@ -180,10 +180,10 @@ fn withdrawing_all_timers_cancels_alarms_and_hides_the_bar() {
 
     fake.click(&page(), "1 分钟");
     fake.emit(TimerV1::due(), &due("t3"));
-    fake.emit(TimerV1::acted(), &Acted { id: "t3".into(), action: "extend".into() });
+    fake.emit(TimerV1::acted(), &Acted::new("t3".into(), "extend".into()));
     assert_eq!(timer.set_ids(), ["t3"]);
     assert_eq!(timer.set_for("t3"), Some(300_000));
-    fake.emit(TimerV1::acted(), &Acted { id: "t3".into(), action: "dismiss".into() });
+    fake.emit(TimerV1::acted(), &Acted::new("t3".into(), "dismiss".into()));
     assert!(timer.set_ids().is_empty());
     assert_eq!(fake.trail("timer"), None);
 }

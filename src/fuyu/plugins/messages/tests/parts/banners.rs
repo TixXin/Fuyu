@@ -51,10 +51,9 @@ fn a_code_is_written_as_not_to_be_recorded_and_plain_words_are_not() {
         .expect("the second question")
         .id;
     fake.reply(second, &());
-    let told = |notices| fuyu_system_integration::notify::Notices {
-        access: fuyu_system_integration::notify::Access::Allowed,
-        notices,
-    };
+    let told = |notices| fuyu_system_integration::notify::Notices::new()
+        .with_access(fuyu_system_integration::notify::Access::Allowed)
+        .with_notices(notices);
     let others = fuyu_system_integration::notify::NotifyV1::others();
     let set = [
         ("qq".to_owned(), true.into()),
@@ -71,10 +70,7 @@ fn a_code_is_written_as_not_to_be_recorded_and_plain_words_are_not() {
         (Act::CopyCode("qq".into(), id.clone()), true),
         (Act::Copy("qq".into(), id), false),
     ] {
-        let act = fuyu_plugin::api::UserAct {
-            action: fuyu_plugin::view::Action::of(&act),
-            ..Default::default()
-        };
+        let act = fuyu_plugin::api::UserAct::new(fuyu_plugin::view::Action::of(&act));
         fake.act(&super::rig::page(), act);
         let write = fake
             .calls()
@@ -169,10 +165,9 @@ fn until_the_lock_is_known_the_words_stay_hidden() {
     }
     let mut notices = Vec::new();
     let mut arrive = |fake: &mut fuyu_plugin::fake::Fake<messages::MessagesPlugin>, id| {
-        let told = fuyu_system_integration::notify::Notices {
-            access: fuyu_system_integration::notify::Access::Allowed,
-            notices: notices.clone(),
-        };
+        let told = fuyu_system_integration::notify::Notices::new()
+            .with_access(fuyu_system_integration::notify::Access::Allowed)
+            .with_notices(notices.clone());
         fake.emit(fuyu_system_integration::notify::NotifyV1::others(), &told);
         notices.push(notice(id, QQ, START, &["小林", "先别给人看"]));
     };
@@ -216,7 +211,7 @@ fn the_bar_counts_only_when_asked_to() {
 
 fn due(rig: &mut Rig) {
     let at = i64::try_from(rig.fake.now()).unwrap();
-    let due = Due { id: "later".into(), seq: 1, due_ms: at, fired_ms: at, missed: false };
+    let due = Due::new("later".into(), 1, at, at).with_missed(false);
     rig.fake.emit(TimerV1::due(), &due);
 }
 

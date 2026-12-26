@@ -22,9 +22,16 @@ pub const MAX_CHARS: usize = 4_000;
 /// A batch of texts.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Texts {
     /// At most [`MAX_TEXTS`].
     pub texts: Vec<String>,
+}
+
+impl Texts {
+    pub const fn new(texts: Vec<String>) -> Self {
+        Self { texts }
+    }
 }
 
 /// The pinyin of the Chinese characters of one text, without tones, `v` for `ü`. Everything that
@@ -34,12 +41,21 @@ pub struct Texts {
 /// character from the CJK extension blocks may be left out too.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Spelling {
     /// Every syllable in full: `zhongwen`.
     pub full: String,
     /// The first letter of every syllable: `zw`.
     pub initials: String,
 }
+
+impl Spelling {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Spelling { with_full => full: String, with_initials => initials: String });
 
 service! {
     /// Text work that needs a large dictionary or parser.

@@ -132,9 +132,7 @@ fn per_session_queue_and_concurrent_burst_and_gone_cleanup_work() {
     assert_eq!(
         world.fake.emit(
             RelayV1::gone(),
-            &Gone {
-                id: "same-1".to_owned()
-            },
+            &Gone::new("same-1".to_owned()),
         ),
         1
     );
@@ -144,9 +142,7 @@ fn per_session_queue_and_concurrent_burst_and_gone_cleanup_work() {
     assert_eq!(
         world.fake.emit(
             RelayV1::gone(),
-            &Gone {
-                id: "other-1".to_owned()
-            },
+            &Gone::new("other-1".to_owned()),
         ),
         1
     );
@@ -158,13 +154,7 @@ fn unanswered_timeouts_and_stop_and_turbo_switch_follow_mode_policy() {
     let mut strict = World::strict();
     strict.ask_cmd("1", "s1", "pnpm build");
     strict.fake.pass(120_000);
-    let due = Due {
-        id: "approval-deadline".to_owned(),
-        seq: 1,
-        due_ms: (NOW + 120_000) as i64,
-        fired_ms: (NOW + 120_000) as i64,
-        missed: false,
-    };
+    let due = Due::new("approval-deadline".to_owned(), 1, (NOW + 120_000) as i64, (NOW + 120_000) as i64).with_missed(false);
     strict.fake.emit(TimerV1::due(), &due);
     let Reply::Deny(Some(reason)) = &strict.relay.answered()[0].reply else {
         panic!("expected deny on strict 120s timeout");
@@ -178,19 +168,17 @@ fn unanswered_timeouts_and_stop_and_turbo_switch_follow_mode_policy() {
     assert_eq!(triage.relay.answered()[0].reply, Reply::HandBack);
 
     let mut short_left = World::strict();
-    let late_asked = Asked {
-        id: "late-1".to_owned(),
-        channel: "approval".to_owned(),
-        args: vec!["antigravity".to_owned()],
-        body: json!({
+    let late_asked = Asked::new()
+        .with_id("late-1".to_owned())
+        .with_channel("approval".to_owned())
+        .with_args(vec!["antigravity".to_owned()])
+        .with_body(json!({
             "conversationId": "s3",
             "toolCall": { "name": "run_command", "args": { "CommandLine": "pnpm build" } }
         })
-        .to_string(),
-        digest: "digest-late".to_owned(),
-        arrived_ms: NOW - 125_000,
-        ..Asked::default()
-    };
+        .to_string())
+        .with_digest("digest-late".to_owned())
+        .with_arrived_ms(NOW - 125_000);
     short_left.fake.emit(RelayV1::asked(), &late_asked);
     assert!(short_left.active_banner().is_none());
     let Reply::Deny(Some(unasked_msg)) = &short_left.relay.answered()[0].reply else {
@@ -222,12 +210,7 @@ fn ai_triage_screens_commands_respects_cloud_switch_high_risk_and_timeout() {
     assert_eq!(no_ai.relay.answered()[0].reply, Reply::HandBack);
     assert!(no_ai.shows("AI 没答，未拦"));
 
-    no_ai.ai.set_status(AiStatus {
-        engine: "cloud".to_owned(),
-        ready: true,
-        local: false,
-        ..AiStatus::default()
-    });
+    no_ai.ai.set_status(AiStatus::new().with_engine("cloud".to_owned()).with_ready(true).with_local(false));
     no_ai.fake.emit(AiV1::changed(), &());
     assert!(no_ai.shows("尚未打开「允许把命令发给云端模型」"));
     no_ai.ask_cmd("2", "s1", "pnpm build");

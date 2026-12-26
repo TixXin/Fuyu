@@ -98,66 +98,42 @@ impl Bench {
 }
 
 fn agree(key: u64, peer: &Pair, keys: &[Use]) -> Agree {
-    Agree {
-        with: vec![With {
-            key,
-            peer: peer.public.clone(),
-        }],
-        salt: Bytes(b"salt".to_vec()),
-        info: "test".into(),
-        keys: keys.to_vec(),
-    }
+    Agree::new()
+        .with_with(vec![With::new().with_key(key).with_peer(peer.public.clone())])
+        .with_salt(Bytes(b"salt".to_vec()))
+        .with_info("test".into())
+        .with_keys(keys.to_vec())
 }
 
 fn bound() -> Bound {
-    Bound {
-        before: "a|".into(),
-        after: "|b".into(),
-    }
+    Bound::new().with_before("a|".into()).with_after("|b".into())
 }
 
 fn seal(key: u64, text: &str) -> Seal {
-    Seal {
-        key,
-        data: Bytes(text.into()),
-        bound: bound(),
-    }
+    Seal::new().with_key(key).with_data(Bytes(text.into())).with_bound(bound())
 }
 
 fn open(key: u64, sealed: &Sealed) -> Open {
-    let Sealed { seq, iv, data } = sealed.clone();
-    Open {
-        key,
-        seq,
-        iv,
-        data,
-        bound: bound(),
-    }
+    let Sealed { seq, iv, data, .. } = sealed.clone();
+    Open::new().with_key(key).with_seq(seq).with_iv(iv).with_data(data).with_bound(bound())
 }
 
 fn halves(sample: &Value, seq: Option<u64>) -> Bound {
     let whole = sample["bound"].as_str().unwrap();
     let Some(seq) = seq else {
-        return Bound {
-            before: whole.to_owned(),
-            after: String::new(),
-        };
+        return Bound::new().with_before(whole.to_owned()).with_after(String::new());
     };
     let (before, after) = whole.split_once(&format!("|{seq}|")).unwrap();
-    Bound {
-        before: format!("{before}|"),
-        after: format!("|{after}"),
-    }
+    Bound::new().with_before(format!("{before}|")).with_after(format!("|{after}"))
 }
 
 fn recorded(key: u64, sample: &Value, seq: Option<u64>) -> Open {
-    Open {
-        key,
-        seq: seq.unwrap_or_default(),
-        iv: Bytes(unb64(&sample["iv"])),
-        data: Bytes(unb64(&sample["data"])),
-        bound: halves(sample, seq),
-    }
+    Open::new()
+        .with_key(key)
+        .with_seq(seq.unwrap_or_default())
+        .with_iv(Bytes(unb64(&sample["iv"])))
+        .with_data(Bytes(unb64(&sample["data"])))
+        .with_bound(halves(sample, seq))
 }
 
 #[test]
@@ -170,15 +146,10 @@ fn a_greeting_of_the_old_code_is_read_and_answered_byte_for_byte() {
     let phone_once = Bytes(unb64(&sample["phoneOnce"]["public"]));
     let phone = Bytes(unb64(&sample["phone"]["public"]));
 
-    let hello = Agree {
-        with: vec![With {
-            key: identity.key,
-            peer: phone_once.clone(),
-        }],
-        info: "fuyu-mobile/v1 hello".into(),
-        keys: vec![Use::Once],
-        ..Agree::default()
-    };
+    let hello = Agree::new()
+        .with_with(vec![With::new().with_key(identity.key).with_peer(phone_once.clone())])
+        .with_info("fuyu-mobile/v1 hello".into())
+        .with_keys(vec![Use::Once]);
     let hello = bench.crypto.agree(PHONE, &hello).unwrap()[0];
     let sealed = &sample["sealed"];
     let plain = bench
@@ -192,25 +163,15 @@ fn a_greeting_of_the_old_code_is_read_and_answered_byte_for_byte() {
         .decode(sample["welcome"]["aad"].as_str().unwrap())
         .unwrap();
     let header: Value = serde_json::from_slice(&aad).unwrap();
-    let session = Agree {
-        with: vec![
-            With {
-                key: once.key,
-                peer: phone_once.clone(),
-            },
-            With {
-                key: identity.key,
-                peer: phone_once,
-            },
-            With {
-                key: once.key,
-                peer: phone,
-            },
-        ],
-        salt: Bytes([unb64(&said["n"]), unb64(&header["n"])].concat()),
-        info: "fuyu-mobile/v1 session".into(),
-        keys: vec![TO_DESKTOP, TO_MOBILE],
-    };
+    let session = Agree::new()
+        .with_with(vec![
+            With::new().with_key(once.key).with_peer(phone_once.clone()),
+            With::new().with_key(identity.key).with_peer(phone_once),
+            With::new().with_key(once.key).with_peer(phone),
+        ])
+        .with_salt(Bytes([unb64(&said["n"]), unb64(&header["n"])].concat()))
+        .with_info("fuyu-mobile/v1 session".into())
+        .with_keys(vec![TO_DESKTOP, TO_MOBILE]);
     let [receive, send] = bench.crypto.agree(PHONE, &session).unwrap()[..] else {
         panic!("two keys")
     };
@@ -222,11 +183,10 @@ fn a_greeting_of_the_old_code_is_read_and_answered_byte_for_byte() {
         assert_eq!(plain.0, sealed[at]["plain"].as_str().unwrap().as_bytes());
     }
     for (seq, at) in [(0, 1), (1, 4), (2, 5)] {
-        let one = Seal {
-            key: send,
-            data: Bytes(sealed[at]["plain"].as_str().unwrap().into()),
-            bound: halves(&sealed[at], Some(seq)),
-        };
+        let one = Seal::new()
+            .with_key(send)
+            .with_data(Bytes(sealed[at]["plain"].as_str().unwrap().into()))
+            .with_bound(halves(&sealed[at], Some(seq)));
         let done = bench.crypto.seal(PHONE, one).unwrap();
         assert_eq!(done.seq, seq);
         assert_eq!(done.iv.0, unb64(&sealed[at]["iv"]));
@@ -291,10 +251,7 @@ fn a_private_key_is_read_by_no_other_plugin_and_by_its_own_only_until_it_is_take
     bench.secrets.set(PHONE, "token", "not a key").unwrap();
     let service = SecretsService(bench.secrets.clone());
     let get = |caller: &str, plugin: Option<&str>, name: &str| {
-        let get = Get {
-            name: name.to_owned(),
-            plugin: plugin.map(str::to_owned),
-        };
+        let get = Get::new(name.to_owned()).with_plugin(plugin.map(str::to_owned));
         oneshot::wait(service.get(Caller::of(&Arc::from(caller)), get)).map(|secret| secret.value)
     };
     assert_eq!(code(get(SPY, Some(PHONE), "identity")), "protected");
@@ -318,10 +275,7 @@ fn a_list_with_private_keys_in_it_is_read_by_its_own_plugin_only() {
     let plain = json!({ "active": { "room": "a" }, "retiring": [], "note": "not a key" });
     let service = SecretsService(bench.secrets.clone());
     let get = |caller: &str, plugin: Option<&str>| {
-        let get = Get {
-            name: "relayRooms".to_owned(),
-            plugin: plugin.map(str::to_owned),
-        };
+        let get = Get::new("relayRooms".to_owned()).with_plugin(plugin.map(str::to_owned));
         oneshot::wait(service.get(Caller::of(&Arc::from(caller)), get)).map(|secret| secret.value)
     };
     for (kept, with_a_key) in [
@@ -455,10 +409,7 @@ fn a_signature_is_the_kind_the_relay_checks() {
         .unwrap();
     let room = bench.load("room", false).unwrap().unwrap();
     let message = b"fuyu-room-proof/v2|room|desk|1|nonce";
-    let sign = Sign {
-        key: room.key,
-        data: Bytes(message.to_vec()),
-    };
+    let sign = Sign::new().with_key(room.key).with_data(Bytes(message.to_vec()));
     let signed = bench.crypto.sign(PHONE, &sign).unwrap();
     assert_eq!(signed.0.len(), 64);
     let public = UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, &room.public.0);
@@ -505,27 +456,13 @@ fn numbers_only_go_up_and_an_old_frame_is_never_opened_again() {
     let mut changed = frames[3].clone();
     changed.data.0[0] ^= 1;
     assert_eq!(code(open(&changed)), FORGED);
-    let renumbered = Sealed {
-        seq: 9,
-        iv: Bytes(frame_iv(1, 9).to_vec()),
-        ..frames[2].clone()
-    };
+    let renumbered = frames[2].clone().with_seq(9).with_iv(Bytes(frame_iv(1, 9).to_vec()));
     assert_eq!(code(open(&renumbered)), FORGED);
-    let other_iv = Sealed {
-        iv: Bytes(frame_iv(1, 9).to_vec()),
-        ..frames[2].clone()
-    };
+    let other_iv = frames[2].clone().with_iv(Bytes(frame_iv(1, 9).to_vec()));
     assert_eq!(code(open(&other_iv)), FORGED);
-    let far = Sealed {
-        seq: LAST_SEQ,
-        iv: Bytes(frame_iv(1, LAST_SEQ).to_vec()),
-        ..frames[2].clone()
-    };
+    let far = frames[2].clone().with_seq(LAST_SEQ).with_iv(Bytes(frame_iv(1, LAST_SEQ).to_vec()));
     assert_eq!(code(open(&far)), FORGED);
-    let short = Sealed {
-        data: Bytes(vec![1; 15]),
-        ..frames[2].clone()
-    };
+    let short = frames[2].clone().with_data(Bytes(vec![1; 15]));
     assert_eq!(code(open(&short)), FORGED);
     assert_eq!(open(&frames[2]).unwrap().0, b"2");
     assert_eq!(open(&frames[3]).unwrap().0, b"3");
@@ -580,10 +517,7 @@ fn a_key_does_only_what_it_is_for() {
         "bad-params"
     );
     assert_eq!(code(bench.crypto.keep(PHONE, send, "send")), "bad-params");
-    let sign = Sign {
-        key: send,
-        data: Bytes::default(),
-    };
+    let sign = Sign::new().with_key(send).with_data(Bytes::default());
     assert_eq!(code(bench.crypto.sign(PHONE, &sign)), "bad-params");
     let with_a_session_key = agree(send, &private, &[Use::Once]);
     assert_eq!(
@@ -638,10 +572,7 @@ fn a_public_key_that_is_not_on_the_curve_is_refused() {
         vec![4; 65],
         [vec![4], vec![0; 64]].concat(),
     ] {
-        let peer = Pair {
-            key: 0,
-            public: Bytes(public),
-        };
+        let peer = Pair::new().with_key(0).with_public(Bytes(public));
         let before = bench.crypto.count(PHONE);
         assert_eq!(
             code(
@@ -768,17 +699,13 @@ fn whoever_listens_hears_only_numbered_frames_with_the_keys_a_fresh_one_was_agre
     let make = || crypto.make(PHONE).unwrap();
     let (fresh, once, lasting, kept) = (make(), make(), make(), make());
     crypto.keep(PHONE, kept.key, "identity").unwrap();
-    let with = |key: u64, peer: &Pair| With {
-        key,
-        peer: peer.public.clone(),
-    };
+    let with = |key: u64, peer: &Pair| With::new().with_key(key).with_peer(peer.public.clone());
     let agree = |with: Vec<With>, keys: Vec<Use>| {
-        let agree = Agree {
-            with,
-            salt: Bytes(b"salt".to_vec()),
-            info: "info".to_owned(),
-            keys,
-        };
+        let agree = Agree::new()
+            .with_with(with)
+            .with_salt(Bytes(b"salt".to_vec()))
+            .with_info("info".to_owned())
+            .with_keys(keys);
         crypto.agree(PHONE, &agree).unwrap()
     };
     let one = |peer: &Pair| peer.public.0[1];
@@ -837,59 +764,4 @@ fn whoever_listens_hears_only_numbered_frames_with_the_keys_a_fresh_one_was_agre
     );
 }
 
-#[test]
-fn there_are_limits() {
-    let bench = bench();
-    let ours = bench.crypto.make(PHONE).unwrap();
-    let mut many = agree(ours.key, &ours, &[Use::Once; MAX_PARTS + 1]);
-    assert_eq!(code(bench.crypto.agree(PHONE, &many)), "bad-params");
-    many.keys.clear();
-    assert_eq!(code(bench.crypto.agree(PHONE, &many)), "bad-params");
-    many.keys.push(Use::Once);
-    many.with.clear();
-    assert_eq!(code(bench.crypto.agree(PHONE, &many)), "bad-params");
-    let (send, _) = bench.two_ends();
-    let large = Seal {
-        key: send,
-        data: Bytes(vec![0; MAX_DATA + 1]),
-        bound: bound(),
-    };
-    assert_eq!(code(bench.crypto.seal(PHONE, large)), "bad-params");
-    assert_eq!(bench.sealed(send, "x").seq, 0);
-    while bench.crypto.count(PHONE) < MAX_KEYS - 1 {
-        bench.crypto.make(PHONE).unwrap();
-    }
-    let two = agree(ours.key, &ours, &[Use::Once, Use::Once]);
-    assert_eq!(code(bench.crypto.agree(PHONE, &two)), "busy");
-    bench.crypto.make(PHONE).unwrap();
-    assert_eq!(code(bench.crypto.make(PHONE)), "busy");
-    assert!(bench.crypto.make(SPY).is_ok());
-}
-
-#[test]
-fn the_service_goes_by_the_plugin_that_calls_and_refuses_a_call_from_nobody() {
-    let bench = bench();
-    let service = CryptoService(bench.crypto.clone());
-    let caller = Caller::of(&Arc::from(PHONE));
-    let load = Load {
-        name: "identity".into(),
-        create: true,
-    };
-    let made = oneshot::wait(service.load(caller.clone(), load.clone()))
-        .unwrap()
-        .unwrap();
-    let keep = Keep {
-        key: made.key,
-        name: "copy".into(),
-    };
-    oneshot::wait(service.keep(caller.clone(), keep)).unwrap();
-    assert_eq!(bench.crypto.count(PHONE), 1);
-    oneshot::wait(service.forget(caller, vec![made.key])).unwrap();
-    assert_eq!(bench.crypto.count(PHONE), 0);
-    for failed in [
-        oneshot::wait(service.load(Caller::default(), load)).map(drop),
-        oneshot::wait(service.make(Caller::default(), ())).map(drop),
-    ] {
-        assert_eq!(code(failed), "bad-params");
-    }
-}
+mod limits;

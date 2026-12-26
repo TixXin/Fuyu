@@ -223,22 +223,20 @@ fn differences(mirror: &Mirror, gathered: &[Entry]) -> Vec<Entry> {
             .get(id)
             .is_some_and(|entry| !entry.deleted && content(&entry.value) == content(&value));
         if !same {
-            out.push(Entry {
-                id: id.to_owned(),
-                at_ms: stamp_of(item).map_or(0, |stamp| stamp.ms),
-                deleted: false,
-                value,
-            });
+            out.push(Entry::new()
+                .with_id(id.to_owned())
+                .with_at_ms(stamp_of(item).map_or(0, |stamp| stamp.ms))
+                .with_deleted(false)
+                .with_value(value));
         }
     }
     for stone in &mirror.tombstones {
         if had.get(stone.id.as_str()).is_some_and(|entry| !entry.deleted) {
-            out.push(Entry {
-                id: stone.id.clone(),
-                at_ms: stone.deleted_at.ms,
-                deleted: true,
-                value: Value::Null,
-            });
+            out.push(Entry::new()
+                .with_id(stone.id.clone())
+                .with_at_ms(stone.deleted_at.ms)
+                .with_deleted(true)
+                .with_value(Value::Null));
         }
     }
     out

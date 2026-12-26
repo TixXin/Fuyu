@@ -9,7 +9,7 @@ use crate::page::timed;
 use crate::samples::LINES;
 
 fn tape(title: &str, cover: bool) -> Now {
-    Now { cover, ..playing(song(title, "阿禾"), 11_000) }
+    playing(song(title, "阿禾"), 11_000).with_cover(cover)
 }
 
 fn seen(desk: &Desk) -> (SungLook, Tone) {
@@ -61,7 +61,7 @@ fn the_colour_of_the_cover_is_borrowed_once_for_a_song() {
     desk.play(&tape("渡口", true));
     assert_eq!(seen(&desk), (sung_look().dim(45).cover("blob:7"), Tone::Accent));
     assert_eq!(timed(&mut desk).look, sung_look().cover("blob:7"));
-    desk.play(&Now { place: playing(song("渡口", "阿禾"), 15_000).place, ..tape("渡口", true) });
+    desk.play(&tape("渡口", true).with_place(playing(song("渡口", "阿禾"), 15_000).place));
     assert_eq!(asked(&desk), 1);
     desk.deck.cover.store(8, Ordering::Relaxed);
     desk.play(&tape("纸船", true));

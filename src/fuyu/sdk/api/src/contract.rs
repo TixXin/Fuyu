@@ -27,6 +27,7 @@ impl<T: ?Sized> Shared for T {}
 
 /// 一次调用没做成。`code` 给程序看，`message` 给人看。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Failure {
     pub code: String,
     pub message: String,
@@ -67,6 +68,7 @@ impl std::error::Error for Failure {}
 
 /// 谁在调。`path` 从最早发起的那个插件排到直接调你的那个。
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct Caller {
     pub path: Vec<Arc<str>>,
     /// 用户刚点了、按了什么才引起的这次调用。主程序判的，插件自己说的不算；只告诉系统能力，插件的服务里总是假。
@@ -75,6 +77,18 @@ pub struct Caller {
     /// 只在按钮所在的插件自己直接调的时候有，10 秒内有效。
     pub click: Option<Click>,
 }
+
+impl Caller {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Caller {
+    with_path => path: Vec<Arc<str>>,
+    with_by_user => by_user: bool,
+    with_click => click: Option<Click>,
+});
 
 /// 用户按了一下带印记的按钮，换来的一次性凭据。复制多少份都只能用一次。
 #[derive(Debug, Clone)]
@@ -319,6 +333,7 @@ pub fn method_budget_ms(within: &[(&str, u32)], method: &str) -> Option<u32> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum SignalKind {
     /// 状态一律发全量。每份都能独立使用，慢订阅者和换了提供方的订阅者直接收最新一份。
     State,
@@ -328,17 +343,33 @@ pub enum SignalKind {
     Unknown,
 }
 
+type Reader<T> = fn(&[u8]) -> Result<T, Failure>;
+
 /// 一路能订阅的东西。`P` 是订阅时带的参数，`T` 是每次收到的内容。
+#[non_exhaustive]
 pub struct Signal<P, T> {
     pub service: &'static str,
     pub name: &'static str,
     pub kind: SignalKind,
     types: PhantomData<fn(P) -> T>,
+    reader: Option<Reader<T>>,
 }
 
 impl<P, T> Signal<P, T> {
     pub const fn new(service: &'static str, name: &'static str, kind: SignalKind) -> Self {
-        Self { service, name, kind, types: PhantomData }
+        Self { service, name, kind, types: PhantomData, reader: None }
+    }
+
+    pub const fn with_reader(mut self, reader: Reader<T>) -> Self {
+        self.reader = Some(reader);
+        self
+    }
+
+    pub fn reader(self) -> Reader<T>
+    where
+        T: DeserializeOwned,
+    {
+        self.reader.unwrap_or(decode)
     }
 }
 

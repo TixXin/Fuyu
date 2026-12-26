@@ -84,7 +84,7 @@ impl Bridge {
             }
             Msg::Rows { at, list, from, rows } => {
                 for (view, own) in self.faces(&at) {
-                    let Some(Rows { from: start, rows }) = &rows else {
+                    let Some(Rows { from: start, rows, .. }) = &rows else {
                         view.update(cx, |page, cx| page.rows_failed(&list, from, cx));
                         continue;
                     };
@@ -199,7 +199,7 @@ impl Bridge {
         if let Some(popup) = self.popup_room(&at).or_else(|| self.wings.room_of(&at)) {
             (width, height) = popup;
         }
-        let frame = Frame { width, height, dark: is_dark(cx) };
+        let frame = Frame::new(width, height, is_dark(cx));
         let escaped = self.escaped(&at);
         cx.background_executor().spawn(async move {
             let answer = kernel.render(&at.plugin, at.surface.clone(), frame).await;
@@ -218,7 +218,7 @@ impl Bridge {
         };
         log::warn!("plugins: the last build of {plugin} failed");
         let title = if self.chinese.get() { "这次没编过，下面还是上一份" } else { "The last build failed; what is below is the previous one" };
-        let said = fuyu_view::Text { selectable: true, ..fuyu_view::text(said) };
+        let said = fuyu_view::text(said).with_selectable(true);
         let tree = fuyu_view::column([Node::from(fuyu_view::text(title).tone(Tone::Danger).bold()), said.into()]);
         let view = self.failures.borrow_mut().entry(plugin).or_insert_with(|| cx.new(|_| app_render::Page::new(|_| {}))).clone();
         cx.update_entity(&view, |page, cx| page.set(tree.into(), window, cx));

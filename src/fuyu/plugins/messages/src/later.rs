@@ -28,7 +28,7 @@ impl MessagesPlugin {
 
     fn wake_for_later(&self, cx: &mut Cx<Act>) {
         let Some(first) = self.later.iter().map(|put| put.due_ms).min() else { return };
-        let after = After { id: LATER.to_owned(), millis: first.saturating_sub(cx.now_ms()).max(1), notice: None };
+        let after = After::new(LATER.to_owned(), first.saturating_sub(cx.now_ms()).max(1));
         let timer = cx.service::<TimerCalls>();
         cx.send(async move { timer.after(Caller::default(), after).await });
     }

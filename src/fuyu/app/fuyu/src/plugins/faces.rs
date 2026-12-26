@@ -95,7 +95,7 @@ impl Bridge {
         let Some(kernel) = self.kernel() else { return };
         let inbox = self.inbox.clone();
         let at = surface_of(&piece);
-        let frame = Frame { width: piece.room.width as u32, height: piece.room.height as u32, dark: is_dark(cx) };
+        let frame = Frame::new(piece.room.width as u32, piece.room.height as u32, is_dark(cx));
         cx.background_executor().spawn(async move {
             let answer = kernel.render(&at.plugin, at.surface.clone(), frame).await;
             match answer.map(|bytes| decode::<Node>(&bytes)) {

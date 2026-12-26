@@ -63,7 +63,7 @@ impl Entry {
                 name,
                 version: version.filter(|version| is_version(version)).unwrap_or_else(|| ALL.into()),
                 level: Level::Disable,
-                reason: reason.unwrap_or_else(|| Words { zh: "官方撤下了它".into(), en: "It was withdrawn".into() }),
+                reason: reason.unwrap_or_else(|| Words::new("官方撤下了它".into(), "It was withdrawn".into())),
                 guessed: true,
             })
         })

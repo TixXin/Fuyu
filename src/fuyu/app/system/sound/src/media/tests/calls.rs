@@ -51,10 +51,7 @@ fn only_the_named_player_is_controlled() {
 #[test]
 fn a_button_the_player_does_not_take_is_refused() {
     let mut one = player(1, "a.exe", "one");
-    one.playing.can = Can {
-        next: true,
-        ..Can::default()
-    };
+    one.playing.can = Can::new().with_next(true);
     one.accepts = false;
     let fake = Fake::with(vec![one]);
     let media = media(&fake);
@@ -97,18 +94,12 @@ fn the_service_passes_every_button_on_and_lends_the_cover_to_the_caller() {
     let service = MediaService::new(Arc::new(media(&fake)), blobs.clone());
     let caller = Caller::default;
     let id = || "a.exe".to_owned();
-    wait(service.play_pause(caller(), Target { id: id() })).expect("done");
-    wait(service.previous(caller(), Target { id: id() })).expect("done");
-    let seek = Seek {
-        id: id(),
-        position_ms: 7,
-    };
+    wait(service.play_pause(caller(), Target::new().with_id(id()))).expect("done");
+    wait(service.previous(caller(), Target::new().with_id(id()))).expect("done");
+    let seek = Seek::new(7).with_id(id());
     wait(service.seek(caller(), seek)).expect("done");
-    wait(service.shuffle(caller(), SetShuffle { id: id(), on: true })).expect("done");
-    let repeat = SetRepeat {
-        id: id(),
-        repeat: Repeat::All,
-    };
+    wait(service.shuffle(caller(), SetShuffle::new(true).with_id(id()))).expect("done");
+    let repeat = SetRepeat::new(Repeat::All).with_id(id());
     wait(service.repeat(caller(), repeat)).expect("done");
     let done: Vec<Act> = fake.state().done.iter().map(|(_, act)| *act).collect();
     assert_eq!(
@@ -121,9 +112,9 @@ fn the_service_passes_every_button_on_and_lends_the_cover_to_the_caller() {
             Act::Repeat(Repeat::All)
         ]
     );
-    wait(service.press(caller(), Press { key: Key::Next })).expect("pressed");
+    wait(service.press(caller(), Press::new(Key::Next))).expect("pressed");
     assert_eq!(fake.state().pressed, [Key::Next]);
-    let artwork = || wait(service.artwork(caller(), Target { id: id() })).expect("asked");
+    let artwork = || wait(service.artwork(caller(), Target::new().with_id(id()))).expect("asked");
     let cover = artwork().expect("a cover");
     assert_eq!(cover.size, 10);
     assert_eq!(blobs.size("", cover.blob), Ok(10));

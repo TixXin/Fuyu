@@ -67,7 +67,7 @@ fn a_button_with_only_an_icon_needs_a_name() {
 fn ids_inside_one_control_must_differ() {
     let again = Err(Broken::DuplicateId("a".into()));
     let options = || [Opt::new("a", "甲"), Opt::new("a", "乙")];
-    let tab = |label: &str| Tab { id: "a".into(), label: label.into(), ..Tab::default() };
+    let tab = |label: &str| Tab::new().with_id("a".into()).with_label(label.into());
     let twice: [Node; 4] = [
         choice("口味", options()).into(),
         select("口味", options()).into(),
@@ -81,16 +81,14 @@ fn ids_inside_one_control_must_differ() {
 }
 
 fn fields(rows: Vec<fuyu_view::Field>) -> Node {
-    fuyu_view::form([fuyu_view::Section { rows, ..Default::default() }]).into()
+    fuyu_view::form([fuyu_view::Section::new(rows)]).into()
 }
 
 #[test]
 fn small_lists_count_their_items_and_cannot_reset_to_a_huge_list() {
     use fuyu_view::{Control, Field};
 
-    let field = |id: usize, count| Field::new(id.to_string(), "常用", Control::List {
-        items: vec!["甲".to_owned(); count], max: 0, placeholder: String::new(),
-    });
+    let field = |id: usize, count| Field::new(id.to_string(), "常用", Control::list(vec!["甲".to_owned(); count], 0, String::new()));
     assert_eq!(check(&fields(vec![field(0, 100)])), Ok(()));
     assert!(check(&fields(vec![field(0, 101)])).is_err());
     assert!(check(&fields(vec![field(0, 1).with_default(vec!["乙"; 101])])).is_err());
@@ -152,9 +150,9 @@ fn interactive_rows_options_and_actions_need_spoken_words() {
         one().rows([table_row("a", Vec::<String>::new()).on("press")]).into(),
         choice("选项", options()).into(),
         select("下拉", options()).into(),
-        tabs("a", [Tab { id: "a".into(), label: blank.into(), ..Tab::default() }]).into(),
-        field(Control::Button { label: blank.into() }),
-        field(Control::Switches { options: options(), on: Vec::new(), least: 0 }),
+        tabs("a", [Tab::new().with_id("a".into()).with_label(blank.into())]).into(),
+        field(Control::button(blank.into())),
+        field(Control::switches(options(), Vec::new(), 0)),
         input("k", blank).into(),
         button(blank).into(),
     ];

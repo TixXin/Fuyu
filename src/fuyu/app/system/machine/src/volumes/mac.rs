@@ -188,14 +188,13 @@ fn root(mount: &libc::statfs) -> &Path {
 fn volume(root: &Path, mount: &libc::statfs, facts: Facts) -> Option<Volume> {
     let block = u64::from(mount.f_bsize);
     let total = mount.f_blocks.saturating_mul(block);
-    Some(Volume {
-        root: root.to_str()?.to_owned(),
-        label: facts.name,
-        file_system: facts.file_system,
-        serial: facts.uuid,
-        total_bytes: (total > 0).then_some(total),
-        free_bytes: (total > 0).then(|| mount.f_bavail.saturating_mul(block)),
-    })
+    Some(Volume::new()
+        .with_root(root.to_str()?.to_owned())
+        .with_label(facts.name)
+        .with_file_system(facts.file_system)
+        .with_serial(facts.uuid)
+        .with_total_bytes((total > 0).then_some(total))
+        .with_free_bytes((total > 0).then(|| mount.f_bavail.saturating_mul(block))))
 }
 
 type Wanted = fn(&Facts) -> bool;

@@ -1,11 +1,11 @@
 use super::*;
 
 fn alert(id: &str, when: i64) -> At {
-    At { notice: notice(id), ..at(id, when) }
+    at(id, when).with_notice(notice(id))
 }
 
 fn repeat(id: &str) -> Every {
-    Every { id: id.into(), millis: 1_000 }
+    Every::new(id.into(), 1_000)
 }
 
 #[test]
@@ -82,7 +82,7 @@ fn a_queued_banner_is_invalid_after_cancel_even_if_the_same_id_rings_again() {
     let timer = delayed(&rig, &shell);
     timer.at("a", alert("same", START)).unwrap();
     timer.step();
-    assert!(timer.cancel("a", &Cancel { id: "same".into() }).unwrap());
+    assert!(timer.cancel("a", &Cancel::new("same".into())).unwrap());
     timer.at("a", alert("same", START)).unwrap();
     timer.step();
     let mut shown = Vec::new();

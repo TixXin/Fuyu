@@ -22,7 +22,7 @@ async fn draw(world: &World, count: u32) -> UserAct {
     let view::Node::Button(button) = tree else { panic!("expected a button") };
     assert_eq!(button.label, format!("已点 {count} 次"));
     assert_eq!(button.on.read::<String>().as_deref(), Some("add"));
-    UserAct { action: button.on, ..UserAct::default() }
+    UserAct::new(button.on)
 }
 
 #[tokio::test(flavor = "multi_thread")]

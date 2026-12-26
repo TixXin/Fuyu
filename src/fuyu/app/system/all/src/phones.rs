@@ -77,13 +77,10 @@ mod tests {
         for caller in ["@a/phone", "@a/b"] {
             let caller = Caller::of(&Arc::from(caller));
             let (name, plugin) = (NAME.to_owned(), Some(OWNER.to_owned()));
-            let get = Get {
-                name,
-                plugin: plugin.clone(),
-            };
+            let get = Get::new(name).with_plugin(plugin.clone());
             let got = runtime.block_on(service.get(caller.clone(), get));
             assert!(got.is_err(), "{caller:?}");
-            let listed = runtime.block_on(service.list(caller, List { plugin }));
+            let listed = runtime.block_on(service.list(caller, List::new().with_plugin(plugin)));
             assert!(listed.map_or(true, |found| found.names.is_empty()));
         }
         assert!(Room(None).read().is_err() && Room(None).write("[]").is_err());

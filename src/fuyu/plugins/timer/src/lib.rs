@@ -186,7 +186,7 @@ impl Timers {
             Kind::Countdown => cx.tf("row.countdown", &[("length", &clock_text(timer.duration_ms))]),
             Kind::Stopwatch => cx.t("row.stopwatch").to_owned(),
         };
-        let mut trail = Trail { icon: Some(IconSource::Name("timer".to_owned())), name, level: Level::Active, ..Trail::default() };
+        let mut trail = Trail::new().with_icon(Some(IconSource::Name("timer".to_owned()))).with_name(name).with_level(Level::Active);
         if timer.ringing {
             trail.text = cx.t("row.over").to_owned();
             trail.tone = Tone::Warn;
@@ -196,7 +196,7 @@ impl Timers {
                 Kind::Countdown => {
                     let until = since + timer.duration_ms - timer.elapsed_ms;
                     trail.time = Some(Clock::Countdown(until));
-                    trail.progress = Some(Amount::Span { from: since.saturating_sub(timer.elapsed_ms), until });
+                    trail.progress = Some(Amount::span(since.saturating_sub(timer.elapsed_ms), until));
                 }
                 Kind::Stopwatch => trail.time = Some(Clock::Elapsed(since.saturating_sub(timer.elapsed_ms))),
             }
@@ -217,15 +217,12 @@ fn arm(timer: &Timer, how: Arm, cx: &mut Cx<Act>) {
         return;
     }
     let now = cx.now_ms();
-    let button = |id: &str, label: &str| fuyu_system_base::timer::Action { id: id.to_owned(), label: cx.t(label).to_owned() };
-    let notice = Notice {
-        title: cx.tf("notice.title", &[("length", &clock_text(timer.duration_ms))]),
-        actions: vec![button(EXTEND, "row.more"), button(DISMISS, "row.done")],
-        sound: cx.setting::<bool>("sound").then(|| SOUND.to_owned()),
-        repeat: 1,
-        ..Notice::default()
-    };
-    let request = After { id: timer.id.clone(), millis: timer.remaining(now).max(1), notice: Some(notice) };
+    let button = |id: &str, label: &str| fuyu_system_base::timer::Action::new(id.to_owned(), cx.t(label).to_owned());
+    let notice = Notice::new(cx.tf("notice.title", &[("length", &clock_text(timer.duration_ms))]))
+        .with_actions(vec![button(EXTEND, "row.more"), button(DISMISS, "row.done")])
+        .with_sound(cx.setting::<bool>("sound").then(|| SOUND.to_owned()))
+        .with_repeat(1);
+    let request = After::new(timer.id.clone(), timer.remaining(now).max(1)).with_notice(Some(notice));
     let service = cx.service::<TimerV1>();
     let set = async move {
         match how {
@@ -241,7 +238,7 @@ fn disarm(kind: Kind, id: String, cx: &mut Cx<Act>) {
         return;
     }
     let service = cx.service::<TimerV1>();
-    cx.send(async move { service.cancel(Caller::default(), Cancel { id }).await.map(|_| ()) });
+    cx.send(async move { service.cancel(Caller::default(), Cancel::new(id)).await.map(|_| ()) });
 }
 
 fuyu_plugin::export!(Timers);

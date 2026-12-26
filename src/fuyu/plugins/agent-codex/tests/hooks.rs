@@ -351,7 +351,7 @@ fn text_that_only_looks_like_a_table_or_a_marker_is_not_touched() {
 fn settings_can_point_at_another_folder() {
     let relay = Arc::new(FakeRelay::default());
     let fs = Arc::new(FakeFs::default());
-    fs.set_known(KnownDirs { home: Some("C:/home".to_owned()), ..KnownDirs::default() });
+    fs.set_known(KnownDirs::new().with_home(Some("C:/home".to_owned())));
     let mut fake: Fake<Codex> = Fake::new()
         .manifest(CARGO)
         .setting("configDir", "D:\\codex")

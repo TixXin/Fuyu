@@ -243,7 +243,7 @@ fn what_the_relay_says_is_shown() {
     assert!(says(&mut world, "中继已连上"));
     world.drops(link);
     assert!(says(&mut world, "中继断开，正在重连"));
-    world.happens(&Happened::Failed { name: room });
+    world.happens(&Happened::failed(room));
     assert!(says(&mut world, "中继断开，正在重连"));
 }
 

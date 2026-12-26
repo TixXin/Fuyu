@@ -149,13 +149,10 @@ impl Recent {
 
 async fn run(process: &dyn Process, program: &str, socket: Option<&str>, args: &[&str]) -> Result<Option<String>, Failure> {
     let socket = socket.map(|socket| ["-S", socket]);
-    let request = Run {
-        program: program.to_string(),
-        args: socket.iter().flatten().chain(args).map(|arg| (*arg).to_string()).collect(),
-        env: ENV.iter().map(|(name, value)| ((*name).to_string(), (*value).to_string())).collect(),
-        timeout_ms: Some(TIMEOUT_MS),
-        ..Run::default()
-    };
+    let request = Run::new(program.to_string())
+        .with_args(socket.iter().flatten().chain(args).map(|arg| (*arg).to_string()).collect())
+        .with_env(ENV.iter().map(|(name, value)| ((*name).to_string(), (*value).to_string())).collect())
+        .with_timeout_ms(Some(TIMEOUT_MS));
     let done = process.run(Caller::default(), request).await?;
     Ok((done.code == Some(0)).then_some(done.stdout))
 }
@@ -262,7 +259,7 @@ impl Search<'_> {
             told.ask(self.process, program, socket).await;
         }
         if self.jumping && told.listing.is_none() && !told.late {
-            let found = self.process.which(Caller::default(), Which { name: "tmux".to_string() }).await;
+            let found = self.process.which(Caller::default(), Which::new("tmux".to_string())).await;
             if let Some(found) = found.ok().flatten() {
                 told.ask(self.process, &found, socket).await;
             }

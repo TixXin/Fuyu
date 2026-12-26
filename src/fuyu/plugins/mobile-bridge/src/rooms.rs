@@ -103,7 +103,7 @@ pub async fn new_room(crypto: Arc<dyn Crypto>, timer: Arc<dyn Timer>) -> Result<
         if kept.is_ok() {
             break;
         }
-        let _ = timer.wait(Caller::default(), Wait { millis }).await;
+        let _ = timer.wait(Caller::default(), Wait::new(millis)).await;
         kept = keep(&*crypto, pair.key, &room).await;
     }
     let _ = crypto.forget(Caller::default(), vec![pair.key]).await;
@@ -111,7 +111,7 @@ pub async fn new_room(crypto: Arc<dyn Crypto>, timer: Arc<dyn Timer>) -> Result<
 }
 
 async fn keep(crypto: &dyn Crypto, key: u64, room: &Room) -> Result<(), Failure> {
-    crypto.keep(Caller::default(), Keep { key, name: secret_name(&room.id) }).await
+    crypto.keep(Caller::default(), Keep::new().with_key(key).with_name(secret_name(&room.id))).await
 }
 
 #[derive(Serialize)]
@@ -156,7 +156,7 @@ pub async fn join(crypto: Arc<dyn Crypto>, entering: Entering) -> Result<String,
         None => None,
         Some(RoomKey::Held { key, public }) => Some(prove(&*crypto, key, &public, &room, &desktop, now_ms).await?),
         Some(RoomKey::Kept(name)) => {
-            let load = Load { name, create: false };
+            let load = Load::new().with_name(name).with_create(false);
             let pair = crypto.load(Caller::default(), load).await?.ok_or_else(|| Failure::new("gone", "the key of the room is gone"))?;
             let proof = prove(&*crypto, pair.key, &pair.public.0, &room, &desktop, now_ms).await;
             let _ = crypto.forget(Caller::default(), vec![pair.key]).await;
@@ -183,7 +183,7 @@ async fn prove(crypto: &dyn Crypto, key: u64, public: &[u8], room: &str, desktop
     getrandom::fill(&mut bytes).map_err(|error| Failure::new("failed", error.to_string()))?;
     let nonce = b64(&bytes);
     let said = proof_text(room, desktop, now_ms, &nonce);
-    let signed = crypto.sign(Caller::default(), Sign { key, data: Bytes(said.into_bytes()) }).await?;
+    let signed = crypto.sign(Caller::default(), Sign::new().with_key(key).with_data(Bytes(said.into_bytes()))).await?;
     Ok(Proof { v: 2, pk: b64(public), ts: now_ms, nonce, sig: b64(&signed.0) })
 }
 

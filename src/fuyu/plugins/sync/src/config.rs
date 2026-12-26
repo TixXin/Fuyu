@@ -201,11 +201,7 @@ pub async fn load_or_create_device_id(fs: &dyn Fs, now_ms: u64) -> Result<String
                 let _ = fs
                     .rename(
                         Caller::default(),
-                        Rename {
-                            from: DEVICE_FILE.into(),
-                            to: aside,
-                            replace: true,
-                        },
+                        Rename::new(DEVICE_FILE.into(), aside).with_replace(true),
                     )
                     .await;
             }

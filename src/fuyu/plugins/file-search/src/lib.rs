@@ -306,7 +306,7 @@ impl FileSearch {
     }
 
     fn ran(&mut self, run: u64, path: &str, went: Went, cx: &mut Cx<Act>) {
-        let mut ran = Ran { run, ..Ran::default() };
+        let mut ran = Ran::new(run);
         match went {
             Went::Opened | Went::Revealed => self.keep_opened(path),
             Went::Ask => {
@@ -428,7 +428,7 @@ impl Plugin for FileSearch {
             }
             Act::Download => {
                 let shell = cx.service::<ShellIntegrationV1>();
-                let target = Open { target: DOWNLOAD.into() };
+                let target = Open::new(DOWNLOAD.into());
                 cx.run(async move { shell.open(Caller::default(), target).await }, Act::Downloaded);
             }
             Act::Downloaded(done) => self.notice = done.err().map(|failure| Notice::Download(failure.message)),

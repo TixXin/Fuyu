@@ -55,15 +55,7 @@ impl Desk for Fake {
 }
 
 fn window(id: u64, title: &str) -> Window {
-    Window {
-        id,
-        title: title.into(),
-        app: None,
-        pid: 7,
-        bounds: Bounds::default(),
-        minimized: false,
-        maximized: false,
-    }
+    Window::new(id, title.into(), 7, Bounds::default(), false, false).with_app(None)
 }
 
 #[test]
@@ -73,8 +65,8 @@ fn a_window_is_placed_unless_it_is_gone_is_one_of_ours_or_the_size_is_nonsense()
     own.pid = std::process::id();
     *fake.windows() = vec![window(1, "one"), own];
     let windows = Windows::new(Arc::new(fake), None, Poller::default());
-    let bounds = |width| Bounds { x: -5, y: 5, width, height: 9 };
-    let place = |id, width| windows.place(Place { id, bounds: bounds(width) });
+    let bounds = |width| Bounds::new(-5, 5, width, 9);
+    let place = |id, width| windows.place(Place::new(id, bounds(width)));
     assert_eq!(place(1, 7), Ok(bounds(7)));
     let refusals = [(3, 7), (2, 7), (1, 0), (1, i32::MAX)].map(|(id, width)| place(id, width));
     let codes = refusals.map(|refusal| refusal.unwrap_err().code);
@@ -145,12 +137,7 @@ fn covered_screens_come_from_whoever_watches_them() {
     let mut flow = windows.watch_covered(heard.out());
     assert!(begin(&mut flow).is_pending());
     assert_eq!(heard.take(), [Value::Array(Vec::new())]);
-    let screen = Bounds {
-        x: 0,
-        y: 0,
-        width: 1920,
-        height: 1080,
-    };
+    let screen = Bounds::new(0, 0, 1920, 1080);
     covered
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -178,7 +165,7 @@ fn without_a_watcher_of_full_screen_it_is_unsupported() {
     *fake.windows() = vec![window(1, "a")];
     let front = oneshot::wait(service.front(Caller::default(), ()));
     assert_eq!(front.ok(), Some(Some(window(1, "a"))));
-    let gone = oneshot::wait(service.focus(Caller::default(), Focus { id: 2 }));
+    let gone = oneshot::wait(service.focus(Caller::default(), Focus::new(2)));
     assert_eq!(gone.unwrap_err().code, "gone");
 }
 

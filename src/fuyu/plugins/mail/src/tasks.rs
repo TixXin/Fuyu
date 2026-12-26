@@ -91,10 +91,7 @@ async fn read_secret_and_proxy(
     let secret = match secrets
         .get(
             Caller::default(),
-            SecretGet {
-                name: key,
-                plugin: None,
-            },
+            SecretGet::new(key).with_plugin(None),
         )
         .await
     {
@@ -130,10 +127,7 @@ pub async fn connect_account_task(
     if secrets
         .set(
             Caller::default(),
-            SecretSet {
-                name: key.clone(),
-                value: code.clone(),
-            },
+            SecretSet::new(key.clone(), code.clone()),
         )
         .await
         .is_err()
@@ -143,7 +137,7 @@ pub async fn connect_account_task(
 
     let cleanup_on_first_fail = |secrets: Arc<dyn Secrets>, key: String| async move {
         if !had_existing_account {
-            let _ = secrets.remove(Caller::default(), SecretRemove { name: key }).await;
+            let _ = secrets.remove(Caller::default(), SecretRemove::new(key)).await;
         }
     };
 
@@ -220,12 +214,12 @@ async fn read_blob_checked(
     limit: u64,
     over_key: &'static str,
 ) -> Result<Vec<u8>, MailError> {
-    let size = match blob.size(Caller::default(), BlobId { id: blob_id }).await {
+    let size = match blob.size(Caller::default(), BlobId::new(blob_id)).await {
         Ok(sz) => sz,
         Err(_) => return Err(MailError::key("error.bodyDecode")),
     };
     if size > limit {
-        let _ = blob.release(Caller::default(), BlobId { id: blob_id }).await;
+        let _ = blob.release(Caller::default(), BlobId::new(blob_id)).await;
         return Err(MailError::key(over_key));
     }
     let mut out = Vec::with_capacity(size as usize);
@@ -234,15 +228,11 @@ async fn read_blob_checked(
         let piece = blob
             .read(
                 Caller::default(),
-                BlobRead {
-                    id: blob_id,
-                    offset,
-                    length: Some(CHUNK_READ_BYTES),
-                },
+                BlobRead::new(blob_id).with_offset(offset).with_length(Some(CHUNK_READ_BYTES)),
             )
             .await;
         let Ok(bytes) = piece else {
-            let _ = blob.release(Caller::default(), BlobId { id: blob_id }).await;
+            let _ = blob.release(Caller::default(), BlobId::new(blob_id)).await;
             return Err(MailError::key("error.bodyPartial"));
         };
         if bytes.0.is_empty() {
@@ -252,7 +242,7 @@ async fn read_blob_checked(
         offset = offset.saturating_add(bytes.0.len() as u64);
         out.extend_from_slice(&bytes.0);
     }
-    let _ = blob.release(Caller::default(), BlobId { id: blob_id }).await;
+    let _ = blob.release(Caller::default(), BlobId::new(blob_id)).await;
     Ok(out)
 }
 
@@ -307,7 +297,7 @@ pub async fn load_mail_body_task(
         if let Some(body_part) = sel.body {
             if body_part.size_bytes > MAX_BODY_BYTES {
                 if let Some(bid) = reply.body_blob_id {
-                    let _ = blob.release(Caller::default(), BlobId { id: bid }).await;
+                    let _ = blob.release(Caller::default(), BlobId::new(bid)).await;
                 }
                 return Err(MailError::key("error.bodyOver"));
             }
@@ -391,7 +381,7 @@ pub async fn load_mail_body_task(
         body_bytes
     } else {
         for (_, _, bid) in &reply.inline_blobs {
-            let _ = blob.release(Caller::default(), BlobId { id: *bid }).await;
+            let _ = blob.release(Caller::default(), BlobId::new(*bid)).await;
         }
         return Err(MailError::key("error.noText"));
     };
@@ -401,7 +391,7 @@ pub async fn load_mail_body_task(
     let decoded_text = backend.text(&charset, decoded_bytes).await;
     if decoded_text.trim().is_empty() && attachments.is_empty() {
         for (_, _, bid) in &reply.inline_blobs {
-            let _ = blob.release(Caller::default(), BlobId { id: *bid }).await;
+            let _ = blob.release(Caller::default(), BlobId::new(*bid)).await;
         }
         return Err(MailError::key("error.noText"));
     }
@@ -417,7 +407,7 @@ pub async fn load_mail_body_task(
         if cid_map.len() >= MAX_INLINE_IMAGES
             || (!wanted_cids.is_empty() && !wanted_cids.contains(&norm))
         {
-            let _ = blob.release(Caller::default(), BlobId { id: bid }).await;
+            let _ = blob.release(Caller::default(), BlobId::new(bid)).await;
             continue;
         }
         if let Ok(bytes) =
@@ -497,15 +487,15 @@ pub async fn save_attachment_task(
         .await
         .map_err(|f| map_failure(f, &imap_server, 993, via_proxy, false, &secret))?;
 
-    let actual_size = match blob.size(Caller::default(), BlobId { id: blob_id }).await {
+    let actual_size = match blob.size(Caller::default(), BlobId::new(blob_id)).await {
         Ok(sz) => sz,
         Err(_) => {
-            let _ = blob.release(Caller::default(), BlobId { id: blob_id }).await;
+            let _ = blob.release(Caller::default(), BlobId::new(blob_id)).await;
             return Err(MailError::key("error.attachmentDecode"));
         }
     };
     if actual_size > MAX_ATTACHMENT_BYTES {
-        let _ = blob.release(Caller::default(), BlobId { id: blob_id }).await;
+        let _ = blob.release(Caller::default(), BlobId::new(blob_id)).await;
         return Err(MailError::key("error.attachmentLarge"));
     }
 
@@ -514,7 +504,7 @@ pub async fn save_attachment_task(
         .await
         .map_err(|_| MailError::key("error.noDownloads"))?;
     let Some(downloads_raw) = dirs.downloads.filter(|d| !d.trim().is_empty()) else {
-        let _ = blob.release(Caller::default(), BlobId { id: blob_id }).await;
+        let _ = blob.release(Caller::default(), BlobId::new(blob_id)).await;
         return Err(MailError::key("error.noDownloads"));
     };
     let downloads = downloads_raw.replace('\\', "/").trim_end_matches('/').to_owned();
@@ -530,15 +520,13 @@ pub async fn save_attachment_task(
         let statuses = match fs
             .stat(
                 Caller::default(),
-                FsStat {
-                    paths: batch_paths.clone(),
-                },
+                FsStat::new(batch_paths.clone()),
             )
             .await
         {
             Ok(st) => st,
             Err(_) => {
-                let _ = blob.release(Caller::default(), BlobId { id: blob_id }).await;
+                let _ = blob.release(Caller::default(), BlobId::new(blob_id)).await;
                 return Err(MailError::key("error.fileWrite"));
             }
         };
@@ -552,33 +540,28 @@ pub async fn save_attachment_task(
     }
 
     let Some(target_path) = chosen_path else {
-        let _ = blob.release(Caller::default(), BlobId { id: blob_id }).await;
+        let _ = blob.release(Caller::default(), BlobId::new(blob_id)).await;
         return Err(MailError::key("error.tooManyNames"));
     };
 
     let saved = match blob
         .save(
             Caller::default(),
-            BlobSave {
-                id: blob_id,
-                path: target_path,
-            },
+            BlobSave::new(blob_id, target_path),
         )
         .await
     {
         Ok(s) => s,
         Err(_) => {
-            let _ = blob.release(Caller::default(), BlobId { id: blob_id }).await;
+            let _ = blob.release(Caller::default(), BlobId::new(blob_id)).await;
             return Err(MailError::key("error.fileWrite"));
         }
     };
-    let _ = blob.release(Caller::default(), BlobId { id: blob_id }).await;
+    let _ = blob.release(Caller::default(), BlobId::new(blob_id)).await;
     let _ = shell
         .reveal(
             Caller::default(),
-            Reveal {
-                paths: vec![saved.path.clone()],
-            },
+            Reveal::new(vec![saved.path.clone()]),
         )
         .await;
     Ok(saved.path)
@@ -687,10 +670,7 @@ pub async fn send_mail_task(
     let secret = match secrets
         .get(
             Caller::default(),
-            SecretGet {
-                name: key,
-                plugin: None,
-            },
+            SecretGet::new(key).with_plugin(None),
         )
         .await
     {

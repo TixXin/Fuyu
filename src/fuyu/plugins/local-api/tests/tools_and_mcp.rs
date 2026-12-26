@@ -248,10 +248,7 @@ fn schema_sanitizer_rejects_hidden_unicode_deep_nesting_and_isolates_bad_tools()
 fn claude_codex_and_cursor_mcp_configs_preserve_comments_crlf_backups_and_undo_cleanly() {
     let fs = Disk(FakeFs::default());
     let home = "C:/Users/tester";
-    fs.set_known(KnownDirs {
-        home: Some(home.into()),
-        ..Default::default()
-    });
+    fs.set_known(KnownDirs::new().with_home(Some(home.into())));
     let server = McpServer::for_program("C:/Program Files/Fuyu/bin/fuyu.exe", None, false).unwrap();
 
     let claude_original = "{\r\n  // keep user comment\r\n  \"theme\": \"dark\",\r\n  \"mcpServers\": {\r\n    \"github\": { \"command\": \"gh-mcp\", \"args\": [] }\r\n  }\r\n}\r\n";

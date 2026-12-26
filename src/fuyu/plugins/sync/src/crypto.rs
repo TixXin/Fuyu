@@ -159,7 +159,7 @@ impl Keys {
     }
 
     async fn named(&self, number: u64) -> Result<DataKey, CryptoError> {
-        let asked = Check { key: self.made(number), domain: KEY_CHECK_DOMAIN.into() };
+        let asked = Check::new().with_key(self.made(number)).with_domain(KEY_CHECK_DOMAIN.into());
         let value = self.host.check_value(Caller::default(), asked).await?;
         let check = value.0.iter().map(|byte| format!("{byte:02x}")).collect();
         Ok(DataKey { number, check })
@@ -171,7 +171,7 @@ impl Keys {
     }
 
     pub async fn load(&self) -> Result<Option<DataKey>, CryptoError> {
-        let asked = LoadSecret { name: ENCRYPTION_DATA_KEY_SECRET.into() };
+        let asked = LoadSecret::new(ENCRYPTION_DATA_KEY_SECRET.into());
         match self.host.load_secret(Caller::default(), asked).await? {
             Some(number) => self.named(number).await.map(Some),
             None => Ok(None),
@@ -179,12 +179,12 @@ impl Keys {
     }
 
     pub async fn keep(&self, key: &DataKey) -> Result<(), CryptoError> {
-        let asked = Keep { key: key.number, name: ENCRYPTION_DATA_KEY_SECRET.into() };
+        let asked = Keep::new().with_key(key.number).with_name(ENCRYPTION_DATA_KEY_SECRET.into());
         Ok(self.host.keep(Caller::default(), asked).await?)
     }
 
     pub async fn erase(&self) -> Result<(), CryptoError> {
-        let asked = Erase { name: ENCRYPTION_DATA_KEY_SECRET.into() };
+        let asked = Erase::new(ENCRYPTION_DATA_KEY_SECRET.into());
         Ok(self.host.erase(Caller::default(), asked).await?)
     }
 
@@ -194,13 +194,12 @@ impl Keys {
         salt: Vec<u8>,
         cost: KdfStrength,
     ) -> Result<u64, CryptoError> {
-        let asked = Passphrase {
-            passphrase: passphrase.into(),
-            salt: Bytes(salt),
-            memory_kib: cost.memory_kib,
-            iterations: cost.iterations,
-            parallelism: cost.parallelism,
-        };
+        let asked = Passphrase::new()
+            .with_passphrase(passphrase.into())
+            .with_salt(Bytes(salt))
+            .with_memory_kib(cost.memory_kib)
+            .with_iterations(cost.iterations)
+            .with_parallelism(cost.parallelism);
         let number = self.host.derive_passphrase(Caller::default(), asked).await?;
         Ok(self.made(number))
     }
@@ -215,7 +214,7 @@ impl Keys {
         let mut salt = vec![0u8; SALT_LEN];
         getrandom::fill(&mut salt).map_err(|error| CryptoError::Failed(error.to_string()))?;
         let with = self.wrapper(trimmed, salt.clone(), cost).await?;
-        let asked = Wrap { key: key.number, with, aad: WRAP_AAD.into() };
+        let asked = Wrap::new().with_key(key.number).with_with(with).with_aad(WRAP_AAD.into());
         let wrapped = self.host.wrap_secret(Caller::default(), asked).await?;
         Ok(EncryptionMeta {
             version: ENCRYPTION_VERSION,
@@ -276,7 +275,7 @@ impl Keys {
             parallelism: kdf.parallelism,
         };
         let with = self.wrapper(trimmed, salt, cost).await?;
-        let asked = Unwrap { with, nonce: Bytes(nonce), aad: WRAP_AAD.into(), data: Bytes(data) };
+        let asked = Unwrap::new().with_with(with).with_nonce(Bytes(nonce)).with_aad(WRAP_AAD.into()).with_data(Bytes(data));
         let number = self.host.unwrap_secret(Caller::default(), asked).await.map_err(rejected)?;
         let key = self.named(number).await?;
         if key.check != meta.key_check {
@@ -290,7 +289,7 @@ impl Keys {
         let mut left = data;
         while left.len() > PIECE {
             let (piece, rest) = left.split_at(PIECE);
-            let asked = Stage { job, data: Bytes(piece.to_vec()) };
+            let asked = Stage::new().with_job(job).with_data(Bytes(piece.to_vec()));
             job = self.host.stage(Caller::default(), asked).await?;
             left = rest;
         }
@@ -320,7 +319,7 @@ impl Keys {
         let said = |failure: Failure| format!("Could not encrypt {path}: {}", failure.message);
         let (job, data) = self.staged(plaintext).await.map_err(said)?;
         let aad = file_aad(path, schema_version);
-        let asked = XSeal { key: key.number, aad, data, job };
+        let asked = XSeal::new().with_key(key.number).with_aad(aad).with_data(data).with_job(job);
         let sealed = self.host.xchacha20_seal(Caller::default(), asked).await.map_err(said)?;
         let ciphertext = self.drained(sealed.data, sealed.job, sealed.rest).await.map_err(said)?;
         let envelope = EncryptedEnvelope {
@@ -353,7 +352,7 @@ impl Keys {
         let said = |_: Failure| format!("{path} failed authentication or could not be decrypted.");
         let (job, data) = self.staged(&ciphertext).await.map_err(said)?;
         let aad = file_aad(path, envelope.schema_version);
-        let asked = XOpen { key: key.number, nonce: Bytes(nonce), aad, data, job };
+        let asked = XOpen::new().with_key(key.number).with_nonce(Bytes(nonce)).with_aad(aad).with_data(data).with_job(job);
         let opened = self.host.xchacha20_open(Caller::default(), asked).await.map_err(said)?;
         self.drained(opened.data, opened.job, opened.rest).await.map_err(said)
     }

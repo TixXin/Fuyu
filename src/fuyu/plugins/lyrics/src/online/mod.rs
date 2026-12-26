@@ -138,13 +138,10 @@ pub struct Reply {
 
 pub async fn send(net: &Arc<dyn Net>, ask: Ask) -> Outcome<Reply> {
     let who = ask.who;
-    let request = Request {
-        url: ask.url,
-        headers: ask.headers,
-        secret_headers: ask.secret_headers,
-        total_timeout_ms: ask.timeout_ms,
-        ..Request::default()
-    };
+    let request = Request::new(ask.url)
+        .with_headers(ask.headers)
+        .with_secret_headers(ask.secret_headers)
+        .with_total_timeout_ms(ask.timeout_ms);
     let (out, parts) = collect::<Chunk>();
     if let Err(failure) = net.request(Caller::default(), request, out).await {
         return trouble(format!("{who} could not be reached: {}", failure.code));
@@ -153,7 +150,7 @@ pub async fn send(net: &Arc<dyn Net>, ask: Ask) -> Outcome<Reply> {
     for chunk in parts.take().map_err(|failure| Trouble(format!("{who}: {}", failure.code)))? {
         match chunk {
             Chunk::Head { status, .. } => reply.status = status,
-            Chunk::Text { text } if reply.body.len() + text.len() <= MAX_ANSWER => reply.body.push_str(&text),
+            Chunk::Text { text, .. } if reply.body.len() + text.len() <= MAX_ANSWER => reply.body.push_str(&text),
             Chunk::Text { .. } => return trouble(format!("{who} sent too much")),
             _ => {}
         }

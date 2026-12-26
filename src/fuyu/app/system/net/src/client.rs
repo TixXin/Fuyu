@@ -539,7 +539,7 @@ async fn run(
         if let Some(chunk) = cutter.finish() {
             send(chunk)?;
         }
-        send(Chunk::End { bytes })
+        send(Chunk::end(bytes))
     };
 
     match total {
@@ -557,10 +557,7 @@ fn head(response: &reqwest::Response) -> Chunk {
             .get(name)
             .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned())
     };
-    Chunk::Head {
-        status: response.status().as_u16(),
-        url: response.url().to_string(),
-        headers: response
+    Chunk::head(response.status().as_u16(), response.url().to_string(), response
             .headers()
             .iter()
             .map(|(name, value)| {
@@ -569,13 +566,7 @@ fn head(response: &reqwest::Response) -> Chunk {
                     String::from_utf8_lossy(value.as_bytes()).into_owned(),
                 )
             })
-            .collect(),
-        not_modified: response.status() == reqwest::StatusCode::NOT_MODIFIED,
-        validators: Validators {
-            etag: text(header::ETAG),
-            last_modified: text(header::LAST_MODIFIED),
-        },
-    }
+            .collect(), response.status() == reqwest::StatusCode::NOT_MODIFIED, Validators::new().with_etag(text(header::ETAG)).with_last_modified(text(header::LAST_MODIFIED)))
 }
 
 fn failure(error: reqwest::Error) -> Error {

@@ -119,7 +119,7 @@ fn code_and_changes_are_read_out(cx: &mut TestAppContext) {
     let made = column([
         Node::from(code("fn main() {}").language("rust")),
         diff("甲\n乙\n", "甲\n丙\n").name("a.txt").into(),
-        diff_rows([DiffRow::Skipped(3), DiffRow::Added { new: 4, text: "丁".into() }]).name("b.txt").into(),
+        diff_rows([DiffRow::Skipped(3), DiffRow::added(4, "丁".into())]).name("b.txt").into(),
     ]);
     let (_, _, cx) = show(cx, made);
     cx.need(Role::Code, "fn main() {}");
@@ -155,10 +155,10 @@ fn a_link_in_markdown_is_handed_to_the_host(cx: &mut TestAppContext) {
 
 fn settings(shortcut: &str) -> Node {
     let rows = vec![
-        Field::new("open", "打开", Control::Shortcut { value: shortcut.into(), trouble: String::new() }),
-        Field::new("about", "简介", Control::Long { value: String::new(), placeholder: String::new(), lines: 4 }),
+        Field::new("open", "打开", Control::shortcut(shortcut.into(), String::new())),
+        Field::new("about", "简介", Control::long(String::new(), String::new(), 4)),
     ];
-    column([form([Section { rows, ..Section::default() }]).on("changed").listening("listening")]).into()
+    column([form([Section::new(rows)]).on("changed").listening("listening")]).into()
 }
 
 #[gpui::test]
@@ -183,10 +183,10 @@ fn a_form_records_a_shortcut_and_takes_long_text(cx: &mut TestAppContext) {
 
 fn named(value: &str) -> Node {
     let rows = vec![
-        Field::new("name", "名字", Control::Text { value: value.into(), placeholder: String::new() }),
-        Field::new("go", "动手", Control::Button { label: "开始".into() }),
+        Field::new("name", "名字", Control::text(value.into(), String::new())),
+        Field::new("go", "动手", Control::button("开始".into())),
     ];
-    column([Node::from(form([Section { rows, ..Section::default() }]).on("changed")), button("保存").on("save").into()]).into()
+    column([Node::from(form([Section::new(rows)]).on("changed")), button("保存").on("save").into()]).into()
 }
 
 #[gpui::test]
@@ -207,6 +207,6 @@ fn words_in_a_form_reach_the_plugin_before_a_button_clicked_at_once(cx: &mut Tes
     cx.wait(1_000);
     let sent = told.take();
     assert_eq!(sent.len(), 2, "{sent:?}");
-    assert_eq!(sent[1], json!({ "action": "\"changed\"", "row": "go" }));
+    assert_eq!(sent[1], json!({ "action": "\"changed\"", "row": "go", "value": null }));
     assert!(sent[0]["value"].as_str().is_some_and(|value| value.contains('！')), "{sent:?}");
 }

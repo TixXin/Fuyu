@@ -16,12 +16,7 @@ use windows::{
 const BASE_DPI: f32 = 96.0;
 
 fn rect(rect: RECT) -> Rect {
-    Rect {
-        x: rect.left,
-        y: rect.top,
-        width: rect.right - rect.left,
-        height: rect.bottom - rect.top,
-    }
+    Rect::new(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
 }
 
 unsafe extern "system" fn collect(monitor: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> BOOL {
@@ -53,13 +48,7 @@ fn describe(screen: HMONITOR) -> Option<Display> {
         .iter()
         .position(|&unit| unit == 0)
         .unwrap_or(info.szDevice.len());
-    Some(Display {
-        id: String::from_utf16_lossy(&info.szDevice[..name_length]),
-        bounds: rect(info.monitorInfo.rcMonitor),
-        work_area: rect(info.monitorInfo.rcWork),
-        scale,
-        primary: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
-    })
+    Some(Display::new(String::from_utf16_lossy(&info.szDevice[..name_length]), rect(info.monitorInfo.rcMonitor), rect(info.monitorInfo.rcWork), scale, info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0))
 }
 
 pub fn list() -> Vec<Display> {

@@ -25,19 +25,18 @@ pub(super) use remote::{ansi, link, network_places, shortcut_targets};
 pub(super) use trash::trash;
 
 pub(super) fn known_dirs() -> KnownDirs {
-    KnownDirs {
-        home: folder(&FOLDERID_Profile),
-        desktop: folder(&FOLDERID_Desktop),
-        documents: folder(&FOLDERID_Documents),
-        downloads: folder(&FOLDERID_Downloads),
-        pictures: folder(&FOLDERID_Pictures),
-        music: folder(&FOLDERID_Music),
-        videos: folder(&FOLDERID_Videos),
-        config: folder(&FOLDERID_RoamingAppData),
-        local_data: folder(&FOLDERID_LocalAppData),
-        temp: Some(to_slash(&std::env::temp_dir())),
-        data: None,
-    }
+    KnownDirs::new()
+        .with_home(folder(&FOLDERID_Profile))
+        .with_desktop(folder(&FOLDERID_Desktop))
+        .with_documents(folder(&FOLDERID_Documents))
+        .with_downloads(folder(&FOLDERID_Downloads))
+        .with_pictures(folder(&FOLDERID_Pictures))
+        .with_music(folder(&FOLDERID_Music))
+        .with_videos(folder(&FOLDERID_Videos))
+        .with_config(folder(&FOLDERID_RoamingAppData))
+        .with_local_data(folder(&FOLDERID_LocalAppData))
+        .with_temp(Some(to_slash(&std::env::temp_dir())))
+        .with_data(None)
 }
 
 fn folder(id: &GUID) -> Option<String> {

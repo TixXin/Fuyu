@@ -26,7 +26,7 @@ const DENY_KEYS: &str = "Ctrl+Alt+N";
 const BACK_KEYS: &str = "Ctrl+Alt+E";
 
 fn careful(button: Button) -> Button {
-    Button { delay_ms: DELAY_MS, ..button }
+    button.with_delay_ms(DELAY_MS)
 }
 
 fn read_first(button: Button, allows: bool) -> Button {
@@ -69,7 +69,7 @@ pub fn trail<H: Harness>(desk: &Desk<H>, env: &Env) -> Option<Trail> {
     } else {
         return None;
     };
-    Some(Trail { icon: icon("terminal").source.into(), name: text.clone(), text, tone, level, ..Trail::default() })
+    Some(Trail::new().with_icon(icon("terminal").source.into()).with_name(text.clone()).with_text(text).with_tone(tone).with_level(level))
 }
 
 pub fn banner<H: Harness>(desk: &Desk<H>, env: &Env) -> Option<(String, Banner)> {
@@ -95,16 +95,14 @@ pub fn banner<H: Harness>(desk: &Desk<H>, env: &Env) -> Option<(String, Banner)>
     }
     let (_, lines, mut buttons) = body(env, card, true);
     buttons.retain(|button| !button.disabled);
-    let banner = Banner {
-        title,
-        body: summary,
-        icon: icon("terminal").source.into(),
-        tone: Tone::Warn,
-        level: Level::Urgent,
-        buttons,
-        content: Some(Box::new(column(lines).gap(Size::Xs).into())),
-        ..Banner::default()
-    };
+    let banner = Banner::new()
+        .with_title(title)
+        .with_body(summary)
+        .with_icon(icon("terminal").source.into())
+        .with_tone(Tone::Warn)
+        .with_level(Level::Urgent)
+        .with_buttons(buttons)
+        .with_content(Some(Box::new(column(lines).gap(Size::Xs).into())));
     Some((card.asked.id.clone(), banner))
 }
 
@@ -243,6 +241,7 @@ fn session_row(env: &Env, one: &Session, new: bool, name: &str) -> fuyu_plugin::
         Status::Done if one.your_turn => ("corner-down-left", Tone::Warn, "status.yourTurn"),
         Status::Done => ("check", Tone::Good, "status.done"),
         Status::Failed => ("x", Tone::Danger, "status.failed"),
+        _ => ("circle", Tone::Dim, "status.idle"),
     };
     let title = if one.title.is_empty() { env.t("sessions.untitled").to_owned() } else { one.title.clone() };
     let status = if one.ended { env.t("status.ended") } else { env.t(key) };

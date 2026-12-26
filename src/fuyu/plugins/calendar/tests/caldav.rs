@@ -20,9 +20,9 @@ fn run<T>(future: impl Future<Output = T>) -> T {
 
 fn answer(net: &FakeNet, status: u16, body: &str) {
     net.answer(vec![
-        Chunk::Head { status, url: String::new(), headers: Vec::new(), not_modified: false, validators: Default::default() },
-        Chunk::Text { text: body.to_owned() },
-        Chunk::End { bytes: body.len() as u64 },
+        Chunk::head(status, String::new(), Vec::new(), false, Default::default()),
+        Chunk::text(body.to_owned()),
+        Chunk::end(body.len() as u64),
     ]);
 }
 

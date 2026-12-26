@@ -32,17 +32,16 @@ fn told(listed: Listed, of: &[Installed], locale: &str) -> Command {
         words.extend(manifest.keywords.iter().cloned());
     }
     words.retain(|word| !word.is_empty());
-    Command {
-        plugin: listed.plugin.to_string(),
-        id: listed.command.id,
-        title: listed.command.title.get(locale).to_owned(),
-        plugin_title: manifest.map_or_else(String::new, |found| found.title.get(locale).to_owned()),
-        words,
-        key: listed.key.filter(|_| listed.holds_key),
-        opens_island: listed.command.opens_island,
-        takes_selection: listed.command.takes_selection,
-        takes_handed: !listed.command.opens_links.is_empty() || !listed.command.opens_files.is_empty(),
-    }
+    Command::new()
+        .with_plugin(listed.plugin.to_string())
+        .with_id(listed.command.id)
+        .with_title(listed.command.title.get(locale).to_owned())
+        .with_plugin_title(manifest.map_or_else(String::new, |found| found.title.get(locale).to_owned()))
+        .with_words(words)
+        .with_key(listed.key.filter(|_| listed.holds_key))
+        .with_opens_island(listed.command.opens_island)
+        .with_takes_selection(listed.command.takes_selection)
+        .with_takes_handed(!listed.command.opens_links.is_empty() || !listed.command.opens_files.is_empty())
 }
 
 impl Desk {
@@ -67,14 +66,13 @@ impl Commands for Desk {
         Box::pin(async move {
             let kernel = self.kernel()?;
             let locale = kernel.locale();
-            let all = kernel.plugins().into_iter().map(|plugin| Plugin {
-                title: plugin.manifest.as_ref().map_or_else(
+            let all = kernel.plugins().into_iter().map(|plugin| Plugin::new()
+                .with_title(plugin.manifest.as_ref().map_or_else(
                     || plugin.id.to_string(),
                     |manifest| manifest.title.get(&locale).to_owned(),
-                ),
-                on: is_on(&plugin.status),
-                id: plugin.id.to_string(),
-            });
+                ))
+                .with_on(is_on(&plugin.status))
+                .with_id(plugin.id.to_string()));
             Ok(all.collect())
         })
     }
@@ -128,6 +126,7 @@ impl Island for Desk {
             let at = wanted.at.map(|at| match at {
                 WindowAt::Pointer => app_kernel::WindowAt::Pointer,
                 WindowAt::Center => app_kernel::WindowAt::Center,
+                _ => app_kernel::WindowAt::Pointer,
             });
             self.kernel()?.open_window(plugin, &wanted.window, at, caller.by_user)
         })
@@ -256,21 +255,18 @@ commands = [
         assert!(!one.takes_handed);
         assert_eq!(all[1].id, "imp");
         assert!(all[1].takes_handed);
-        let run = |id: &str| Run {
-            plugin: "@a/one".into(),
-            id: id.into(),
-        };
+        let run = |id: &str| Run::new("@a/one".into(), id.into());
         let wrong = commands.run(nobody(), run("stay")).await.unwrap_err();
         assert!(wrong.is(Failure::NOT_FOUND));
 
         let island = kernel.service::<IslandV1>();
-        let open = |page: &str| Open { page: page.into() };
+        let open = |page: &str| Open::new().with_page(page.into());
         island.open(nobody(), open("@a/one/main")).await.unwrap();
         assert!(island.open(nobody(), open("@a/one/side")).await.is_err());
         island.close(nobody(), ()).await.unwrap();
         let itself = Caller::of(&"@a/one".into());
-        let asked = Caller { by_user: true, ..itself.clone() };
-        let of = |plugin: &str| Settings { plugin: plugin.into() };
+        let asked = itself.clone().with_by_user(true);
+        let of = |plugin: &str| Settings::new().with_plugin(plugin.into());
         for (who, whose, why) in [
             (itself.clone(), "", Failure::UNSUPPORTED),
             (itself.clone(), "@a/one", Failure::UNSUPPORTED),
@@ -279,21 +275,21 @@ commands = [
             assert!(island.settings(who, of(whose)).await.unwrap_err().is(why), "{whose}");
         }
         island.settings(asked.clone(), of("")).await.unwrap();
-        let another = Caller { by_user: true, ..Caller::of(&"@b/two".into()) };
+        let another = Caller::of(&"@b/two".into()).with_by_user(true);
         island.settings(another, of("@a/one")).await.unwrap();
-        let shut = |window: &str| CloseWindow { window: window.into() };
+        let shut = |window: &str| CloseWindow::new(window.into());
         island.close_window(itself.clone(), shut("pop")).await.unwrap();
-        let up = |window: &str, at| OpenWindow { window: window.into(), at };
+        let up = |window: &str, at| OpenWindow::new(window.into()).with_at(at);
         assert!(island.open_window(itself.clone(), up("pop", None)).await.unwrap_err().is(Failure::UNSUPPORTED));
         assert!(island.open_window(asked.clone(), up("main", None)).await.unwrap_err().is(Failure::NOT_FOUND));
         island.open_window(asked, up("pop", Some(WindowAt::Center))).await.unwrap();
         assert!(island.close_window(itself.clone(), shut("main")).await.unwrap_err().is(Failure::NOT_FOUND));
-        let busy = |page: &str, held: bool| Hold { page: page.into(), held };
+        let busy = |page: &str, held: bool| Hold::new(page.into(), held);
         island.hold(itself.clone(), busy("", true)).await.unwrap();
         island.hold(itself.clone(), busy("main", false)).await.unwrap();
         assert!(island.hold(itself.clone(), busy("side", true)).await.unwrap_err().is(Failure::NOT_FOUND));
-        island.stay(itself.clone(), Stay { on: true }).await.unwrap();
-        island.stay(itself, Stay { on: false }).await.unwrap();
+        island.stay(itself.clone(), Stay::new(true)).await.unwrap();
+        island.stay(itself, Stay::new(false)).await.unwrap();
         assert_eq!(*news.lock().unwrap(), ["@a/one/main", "fold", "settings @a/one", "settings @a/one", "close @a/one/pop", "window @a/one/pop Some(Center)", "hold @a/one/main true", "hold @a/one/main false", "stay @a/one true", "stay @a/one false"]);
 
         kernel.turn_off("@a/one", Why::User).await.unwrap();

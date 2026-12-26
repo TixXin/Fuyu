@@ -4,6 +4,7 @@ use crate::Node;
 
 /// 把一块界面按 `width`×`height` 画好再整体缩小，给设置页做预览。里面按不动，读屏只当一张图。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Preview {
     /// 读屏名字，写清画的是什么。
     pub name: String,
@@ -14,6 +15,12 @@ pub struct Preview {
     pub most: Option<f32>,
     /// 画什么。输入框、列表这类要记状态的放不了。
     pub content: Box<Node>,
+}
+
+impl Preview {
+    pub fn new(name: String, width: u32, height: u32, content: Box<Node>) -> Self {
+        Self { name, width, height, content, most: None }
+    }
 }
 
 pub fn preview(name: impl Into<String>, width: u32, height: u32, content: impl Into<Node>) -> Preview {

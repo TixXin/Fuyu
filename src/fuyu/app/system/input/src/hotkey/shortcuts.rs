@@ -70,9 +70,7 @@ impl Shortcuts {
         bound.retain(|(plugin, command), held| {
             let kept = wanted.contains(held);
             if !kept {
-                let request = Unregister {
-                    id: command.clone(),
-                };
+                let request = Unregister::new(command.clone());
                 let _ = self.hotkeys.unregister(&owner(plugin), request);
             }
             kept

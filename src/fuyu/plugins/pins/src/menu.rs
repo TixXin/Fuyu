@@ -94,13 +94,12 @@ pub fn entries(folded: bool, at_actual_size: bool, t: impl Fn(&str) -> String) -
         .into_iter()
         .map(|command| {
             let name = if command == Command::Fold && folded { "unfold" } else { command.id() };
-            MenuEntry {
-                id: command.id().to_owned(),
-                label: t(&format!("menu.{name}")),
-                keys: command.key().into_iter().map(str::to_owned).collect(),
-                disabled: (folded && command.needs_open()) || (at_actual_size && command == Command::Actual),
-                separated: command.starts_group(),
-            }
+            MenuEntry::new()
+                .with_id(command.id().to_owned())
+                .with_label(t(&format!("menu.{name}")))
+                .with_keys(command.key().into_iter().map(str::to_owned).collect())
+                .with_disabled((folded && command.needs_open()) || (at_actual_size && command == Command::Actual))
+                .with_separated(command.starts_group())
         })
         .collect()
 }

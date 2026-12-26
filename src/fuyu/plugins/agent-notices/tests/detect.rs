@@ -8,16 +8,13 @@ use fuyu_contracts_agents::{Session, Status};
 const NOW: u64 = 1_800_000_000_000;
 
 fn session(id: &str, status: Status) -> Session {
-    Session {
-        id: id.to_owned(),
-        agent: "claudeCode".to_owned(),
-        title: id.to_owned(),
-        status,
-        updated_ms: NOW,
-        listed: true,
-        unseen: true,
-        ..Session::default()
-    }
+    Session::new(id.to_owned())
+        .with_agent("claudeCode".to_owned())
+        .with_title(id.to_owned())
+        .with_status(status)
+        .with_updated_ms(NOW)
+        .with_listed(true)
+        .with_unseen(true)
 }
 
 fn all_kinds() -> AlertKinds {

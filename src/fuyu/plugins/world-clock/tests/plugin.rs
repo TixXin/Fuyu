@@ -159,15 +159,12 @@ fn inline_search_add_cancel_empty_match_and_limit_24() {
         let name = format!("Extra{idx}");
         fake.act(
             &page(),
-            UserAct {
-                action: Action::of(&Act::Add {
+            UserAct::new(Action::of(&Act::Add {
                     time_zone: "UTC".into(),
                     label_zh: name.clone(),
                     label_en: name,
                     short_code: "UTC".into(),
-                }),
-                ..UserAct::default()
-            },
+                })),
         );
     }
     assert_eq!(fake.plugin().cities.len(), 24);
@@ -176,15 +173,12 @@ fn inline_search_add_cancel_empty_match_and_limit_24() {
 
     fake.act(
         &page(),
-        UserAct {
-            action: Action::of(&Act::Add {
+        UserAct::new(Action::of(&Act::Add {
                 time_zone: "Asia/Seoul".into(),
                 label_zh: "首尔".into(),
                 label_en: "Seoul".into(),
                 short_code: "SEL".into(),
-            }),
-            ..UserAct::default()
-        },
+            })),
     );
     assert!(fake.texts(&page()).iter().any(|t| t == "最多添加 24 个城市。"));
 }
@@ -197,15 +191,12 @@ fn invalid_timezone_surfaces_error_and_leaves_state_unchanged() {
     let before = fake.plugin().cities.len();
     fake.act(
         &page(),
-        UserAct {
-            action: Action::of(&Act::Add {
+        UserAct::new(Action::of(&Act::Add {
                 time_zone: "Bad/Zone".into(),
                 label_zh: "Bad".into(),
                 label_en: "Bad".into(),
                 short_code: "BAD".into(),
-            }),
-            ..UserAct::default()
-        },
+            })),
     );
     assert_eq!(fake.plugin().cities.len(), before);
     assert!(fake.texts(&page()).iter().any(|t| t.contains("Bad/Zone")));
@@ -225,12 +216,9 @@ fn focus_sort_shift_and_rename_update_cities_and_collapsed_bar() {
 
     fake.act(
         &page(),
-        UserAct {
-            action: Action::of(&Act::Sort),
-            row: Some("preset-nyc".into()),
-            value: Some(json!("preset-tyo")),
-            ..UserAct::default()
-        },
+        UserAct::new(Action::of(&Act::Sort))
+            .with_row(Some("preset-nyc".into()))
+            .with_value(Some(json!("preset-tyo"))),
     );
     assert_eq!(fake.plugin().cities[0].id, "preset-nyc");
 
@@ -262,7 +250,7 @@ fn collapsed_bar_styles_local_fallback_and_clock_chip_actions() {
     assert_eq!(clock.text, "11/19 23:05");
     fake.act(
         &Surface::new(Point::Collapsed, CLOCK_TRAIL_ID),
-        UserAct { action: clock.on, ..UserAct::default() },
+        UserAct::new(clock.on),
     );
     assert_eq!(h.island.asked(), [Some(CALENDAR_PAGE.to_owned())]);
 
@@ -280,14 +268,14 @@ fn collapsed_bar_styles_local_fallback_and_clock_chip_actions() {
     let clock_noop = fake.trail(CLOCK_TRAIL_ID).expect("clock");
     fake.act(
         &Surface::new(Point::Collapsed, CLOCK_TRAIL_ID),
-        UserAct { action: clock_noop.on, ..UserAct::default() },
+        UserAct::new(clock_noop.on),
     );
     assert_eq!(h.island.asked().len(), 1);
 
     for id in ["preset-tyo", "preset-lon", "preset-nyc"] {
         fake.act(
             &page(),
-            UserAct { action: Action::of(&Act::Remove(id.into())), ..UserAct::default() },
+            UserAct::new(Action::of(&Act::Remove(id.into()))),
         );
     }
     fake.change_settings(BTreeMap::from([("barStyle".into(), json!("code"))]));
@@ -321,11 +309,11 @@ fn idle_timer_stops_when_inactive_and_updates_on_due_and_clock_jump() {
     assert!(h.timer.set_ids().contains(&TICK_TIMER_ID.to_owned()));
 
     fake.pass(60_000);
-    let due = Due { id: TICK_TIMER_ID.into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let due = Due::new(TICK_TIMER_ID.into(), 1, 0, 0).with_missed(false);
     assert_eq!(fake.emit(TimerV1::due(), &due), 1);
     assert_eq!(fake.trail(BAR_TRAIL_ID).expect("bar").text, "东京 08:06:09");
 
-    let jumped = Now { unix_ms: fake.now() as i64, utc_offset_minutes: 480 };
+    let jumped = Now::new(fake.now() as i64, 480);
     assert_eq!(fake.emit(TimerV1::clock(), &jumped), 1);
     assert_eq!(fake.plugin().screen.local_offset_min, Some(480));
 }
@@ -350,9 +338,9 @@ fn widget_narrow_window_and_near_full_manage_page_pass_view_checks() {
     assert!(w_texts.iter().any(|t| t == "东京"));
 
     for (idx, (surface, frame)) in [
-        (page(), Frame { width: 180, height: 320, dark: true }),
-        (widget(), Frame { width: 96, height: 98, dark: true }),
-        (widget(), Frame { width: 220, height: 260, dark: true }),
+        (page(), Frame::new(180, 320, true)),
+        (widget(), Frame::new(96, 98, true)),
+        (widget(), Frame::new(220, 260, true)),
     ]
     .into_iter()
     .enumerate()
@@ -364,15 +352,12 @@ fn widget_narrow_window_and_near_full_manage_page_pass_view_checks() {
         let name = format!("Near{idx}");
         fake.act(
             &page(),
-            UserAct {
-                action: Action::of(&Act::Add {
+            UserAct::new(Action::of(&Act::Add {
                     time_zone: "UTC".into(),
                     label_zh: name.clone(),
                     label_en: name,
                     short_code: "UTC".into(),
-                }),
-                ..UserAct::default()
-            },
+                })),
         );
     }
     let tree: Node = fake.render(&manage());
@@ -382,7 +367,7 @@ fn widget_narrow_window_and_near_full_manage_page_pass_view_checks() {
     for id in ["preset-tyo", "preset-lon", "preset-nyc"] {
         empty_fake.act(
             &page(),
-            UserAct { action: Action::of(&Act::Remove(id.into())), ..UserAct::default() },
+            UserAct::new(Action::of(&Act::Remove(id.into()))),
         );
     }
     assert!(empty_fake.texts(&widget()).iter().any(|t| t == "还没有城市。"));
@@ -404,7 +389,7 @@ fn calendar_open_failure_surfaces_error() {
     let clock = fake.trail(CLOCK_TRAIL_ID).expect("clock");
     fake.act(
         &Surface::new(Point::Collapsed, CLOCK_TRAIL_ID),
-        UserAct { action: clock.on, ..UserAct::default() },
+        UserAct::new(clock.on),
     );
     let call_id = fake
         .calls()
@@ -466,14 +451,14 @@ fn every_surface_passes_the_shared_checks() {
         for surface in [page(), widget(), manage(), bar, clock, hover] {
             fake.audit(&surface);
         }
-        fake.act(&page(), UserAct { action: Action::of(&Act::StartAdd), ..UserAct::default() });
+        fake.act(&page(), UserAct::new(Action::of(&Act::StartAdd)));
         fake.audit(&page());
         fake.type_into(&page(), SEARCH_INPUT, "zzz_nothing");
         fake.audit(&page());
-        fake.act(&manage(), UserAct { action: Action::of(&Act::StartRename("preset-tyo".into())), ..UserAct::default() });
+        fake.act(&manage(), UserAct::new(Action::of(&Act::StartRename("preset-tyo".into()))));
         fake.audit(&manage());
         for id in ["preset-tyo", "preset-lon", "preset-nyc"] {
-            fake.act(&page(), UserAct { action: Action::of(&Act::Remove(id.into())), ..UserAct::default() });
+            fake.act(&page(), UserAct::new(Action::of(&Act::Remove(id.into()))));
         }
         for surface in [page(), widget(), manage()] {
             fake.audit(&surface);

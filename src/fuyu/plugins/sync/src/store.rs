@@ -38,12 +38,7 @@ pub async fn read_bytes_chunked(
     let mut out: Vec<u8> = Vec::new();
     let mut pace = pace;
     loop {
-        let req = Read {
-            path: path.to_owned(),
-            offset,
-            length: Some(CHUNK_BYTES as u64),
-            blob: false,
-        };
+        let req = Read::new(path.to_owned()).with_offset(offset).with_length(Some(CHUNK_BYTES as u64)).with_blob(false);
         let contents = match fs.read(Caller::default(), req).await {
             Ok(contents) => contents,
             Err(failure) if failure.code == Failure::NOT_FOUND => return Ok(None),
@@ -86,9 +81,7 @@ pub async fn write_bytes_atomic(
         let _ = fs
             .create_dir(
                 Caller::default(),
-                At {
-                    path: parent.to_owned(),
-                },
+                At::new(parent.to_owned()),
             )
             .await;
     }
@@ -100,10 +93,7 @@ pub async fn write_bytes_atomic(
     let first_end = bytes.len().min(CHUNK_BYTES);
     fs.write(
         Caller::default(),
-        Put {
-            path: tmp.clone(),
-            content: Content::Bytes(Bytes(bytes[..first_end].to_vec())),
-        },
+        Put::new(tmp.clone(), Content::Bytes(Bytes(bytes[..first_end].to_vec()))),
     )
     .await?;
     if let Some(p) = pace.as_deref_mut() {
@@ -116,21 +106,14 @@ pub async fn write_bytes_atomic(
         if let Err(err) = fs
             .append(
                 Caller::default(),
-                Put {
-                    path: tmp.clone(),
-                    content: Content::Bytes(Bytes(slice.to_vec())),
-                },
+                Put::new(tmp.clone(), Content::Bytes(Bytes(slice.to_vec()))),
             )
             .await
         {
             let _ = fs
                 .remove(
                     Caller::default(),
-                    Remove {
-                        path: tmp,
-                        recursive: false,
-                        permanent: true,
-                    },
+                    Remove::new(tmp).with_recursive(false).with_permanent(true),
                 )
                 .await;
             return Err(err);
@@ -143,22 +126,14 @@ pub async fn write_bytes_atomic(
     if let Err(err) = fs
         .rename(
             Caller::default(),
-            Rename {
-                from: tmp.clone(),
-                to: path.to_owned(),
-                replace: true,
-            },
+            Rename::new(tmp.clone(), path.to_owned()).with_replace(true),
         )
         .await
     {
         let _ = fs
             .remove(
                 Caller::default(),
-                Remove {
-                    path: tmp,
-                    recursive: false,
-                    permanent: true,
-                },
+                Remove::new(tmp).with_recursive(false).with_permanent(true),
             )
             .await;
         return Err(err);
@@ -183,11 +158,7 @@ pub async fn set_aside_file(fs: &dyn Fs, path: &str, suffix: &str) {
     let _ = fs
         .rename(
             Caller::default(),
-            Rename {
-                from: path.to_owned(),
-                to: aside,
-                replace: true,
-            },
+            Rename::new(path.to_owned(), aside).with_replace(true),
         )
         .await;
 }
@@ -292,11 +263,7 @@ pub async fn clear_state_dir(fs: &dyn Fs) -> Result<(), String> {
     match fs
         .remove(
             Caller::default(),
-            Remove {
-                path: STATE_DIR.into(),
-                recursive: true,
-                permanent: true,
-            },
+            Remove::new(STATE_DIR.into()).with_recursive(true).with_permanent(true),
         )
         .await
     {

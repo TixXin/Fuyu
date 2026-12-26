@@ -130,10 +130,7 @@ fn picked(entry: &Entry) -> Vec<Picked> {
     let mut found: Vec<Picked> = Vec::new();
     for app in &listed {
         let word = |key: &str| app[key].as_str().unwrap_or_default().trim().to_owned();
-        let sender = Sender {
-            id: word("id"),
-            name: word("name"),
-        };
+        let sender = Sender::new().with_id(word("id")).with_name(word("name"));
         if can_pick(&sender) && !found.iter().any(|known| known.is(&sender.id)) {
             found.push(Picked {
                 id: sender.id,
@@ -145,12 +142,7 @@ fn picked(entry: &Entry) -> Vec<Picked> {
 }
 
 async fn read(files: &dyn Files, path: String) -> Result<Option<String>, Failure> {
-    let request = Read {
-        path,
-        offset: 0,
-        length: Some(MOST_BYTES + 1),
-        blob: false,
-    };
+    let request = Read::new(path).with_offset(0).with_length(Some(MOST_BYTES + 1)).with_blob(false);
     match files.read(Caller::default(), request).await {
         Ok(found) if found.size > MOST_BYTES => Ok(None),
         Ok(found) => Ok(match found.content {
@@ -166,9 +158,7 @@ async fn read(files: &dyn Files, path: String) -> Result<Option<String>, Failure
 async fn fetch(legacy: Arc<dyn Before>, files: Arc<dyn Files>) -> Result<Option<Vec<Picked>>, Failure> {
     let home = legacy.home(Caller::default(), ()).await?.path;
     let keys = STORED.iter().map(|(_, key)| key).chain(&STORED_CLEAR).chain([&ISLAND]);
-    let wanted = Wanted {
-        keys: keys.map(|key| (*key).to_owned()).collect(),
-    };
+    let wanted = Wanted::new(keys.map(|key| (*key).to_owned()).collect());
     let stored = legacy.settings(Caller::default(), wanted).await?;
     if !stored.complete {
         return Ok(None);

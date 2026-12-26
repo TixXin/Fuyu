@@ -16,8 +16,8 @@ service! {
 
 service! {
     pub trait Commands as CommandsV1 = "commands/v1" {
-        async fn list(()) -> Vec<commands::Command>;
-        async fn plugins(()) -> Vec<commands::Plugin>;
+        async fn list(()) -> Vec<commands::Command>, items;
+        async fn plugins(()) -> Vec<commands::Plugin>, items;
         async fn run(commands::Run) -> ();
         event changed -> ();
     }

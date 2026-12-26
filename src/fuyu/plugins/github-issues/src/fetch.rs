@@ -59,20 +59,17 @@ async fn get(net: &Arc<dyn Net>, url: String, etag: Option<String>) -> Result<Re
         ("X-GitHub-Api-Version", "2022-11-28"),
         ("User-Agent", "Fuyu-GitHub-Issues"),
     ];
-    let request = Request {
-        method: "GET".to_owned(),
-        url,
-        headers: headers.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect(),
-        total_timeout_ms: TIMEOUT_MS,
-        unless: Validators { etag, last_modified: None },
-        ..Request::default()
-    };
+    let request = Request::new(url)
+        .with_method("GET".to_owned())
+        .with_headers(headers.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect())
+        .with_total_timeout_ms(TIMEOUT_MS)
+        .with_unless(Validators::new().with_etag(etag).with_last_modified(None));
     let (out, heard) = collect::<Chunk>();
     net.request(Caller::default(), request, out).await?;
     let mut reply = Reply { status: 0, url: String::new(), rate: None, etag: None, body: String::new() };
     for chunk in heard.take()? {
         match chunk {
-            Chunk::Head { status, url, headers, not_modified, validators } => {
+            Chunk::Head { status, url, headers, not_modified, validators, .. } => {
                 let header = |wanted: &str| {
                     headers.iter().find(|(name, _)| name.eq_ignore_ascii_case(wanted))?.1.parse::<u64>().ok()
                 };
@@ -83,7 +80,7 @@ async fn get(net: &Arc<dyn Net>, url: String, etag: Option<String>) -> Result<Re
                 reply.url = url;
                 reply.etag = validators.etag;
             }
-            Chunk::Text { text } => reply.body.push_str(&text),
+            Chunk::Text { text, .. } => reply.body.push_str(&text),
             _ => {}
         }
     }

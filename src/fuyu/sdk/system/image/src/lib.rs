@@ -27,6 +27,7 @@ pub enum Source {
 /// A rectangle in the pixels of a picture. What lies outside the picture is cut off.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Rect {
     /// The left edge.
     pub x: i32,
@@ -37,6 +38,14 @@ pub struct Rect {
     /// The height.
     pub height: u32,
 }
+
+impl Rect {
+    pub const fn new(x: i32, y: i32, width: u32, height: u32) -> Self {
+        Self { x, y, width, height }
+    }
+}
+
+fuyu_api::setters!(Rect { with_x => x: i32, with_y => y: i32 });
 
 #[cfg(test)]
 mod tests;

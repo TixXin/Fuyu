@@ -58,14 +58,9 @@ pub async fn read_text_paced(
 ) -> Result<Option<String>, Failure> {
     let mut reader = Text::default();
     loop {
-        let request = Read {
-            path: path.to_owned(),
-            offset: reader.read(),
-            length: Some(CHUNK_BYTES),
-            blob: false,
-        };
+        let request = Read::new(path.to_owned()).with_offset(reader.read()).with_length(Some(CHUNK_BYTES)).with_blob(false);
         match fs.read(Caller::default(), request).await {
-            Ok(Contents { content: Content::Bytes(Bytes(bytes)), size }) => {
+            Ok(Contents { content: Content::Bytes(Bytes(bytes)), size, .. }) => {
                 let count = bytes.len();
                 let done = reader
                     .add(&bytes, size)
@@ -234,12 +229,7 @@ pub async fn resolve_and_write(
     }
     args.push("--".to_owned());
     args.push(target.destination.clone());
-    let run = Run {
-        program: "ssh".to_owned(),
-        args,
-        timeout_ms: Some(RESOLVE_TIMEOUT_MS),
-        ..Run::default()
-    };
+    let run = Run::new("ssh".to_owned()).with_args(args).with_timeout_ms(Some(RESOLVE_TIMEOUT_MS));
     let output = process
         .run(Caller::default(), run)
         .await
@@ -248,16 +238,13 @@ pub async fn resolve_and_write(
         return Err(exit_reason(&output));
     }
     let rendered = island_config(&output.stdout, forward_port);
-    fs.create_dir(Caller::default(), At { path: "ssh".to_owned() })
+    fs.create_dir(Caller::default(), At::new("ssh".to_owned()))
         .await
         .map_err(|failure| failure.message)?;
     let relative = format!("ssh/{config_name}.conf");
     fs.write(
         Caller::default(),
-        Put {
-            path: relative.clone(),
-            content: Content::Text(rendered),
-        },
+        Put::new(relative.clone(), Content::Text(rendered)),
     )
     .await
     .map_err(|failure| failure.message)?;

@@ -98,7 +98,7 @@ fn value_problem(key: &str, on: &Setting, is: &Value) -> Option<String> {
     let other = &on.key;
     let fits = match on.kind {
         SettingKind::Choice | SettingKind::Select | SettingKind::Multi => {
-            let offers = |option: &Value| ShowIf { key: String::new(), is: vec![is.clone()] }.holds(option.get("value").unwrap_or(option));
+            let offers = |option: &Value| ShowIf::new(String::new(), vec![is.clone()]).holds(option.get("value").unwrap_or(option));
             if !on.options.iter().any(offers) {
                 return Some(format!("设置 {key} 的 show_if：{other} 没有这个选项 / show_if of setting {key}: {other} has no such option: {is}"));
             }

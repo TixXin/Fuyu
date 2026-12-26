@@ -12,7 +12,7 @@ fn told<T: serde::de::DeserializeOwned>(world: &World, method: &str) -> Vec<T> {
 }
 
 fn cards(world: &World) -> Vec<Approval> {
-    told::<Vec<Approval>>(world, "approvals").pop().unwrap_or_default()
+    told::<fuyu_contracts_agents::harness::Approvals>(world, "approvals").pop().map(|r| r.approvals).unwrap_or_default()
 }
 
 fn answers(world: &World) -> Vec<(String, Option<String>)> {
@@ -20,7 +20,7 @@ fn answers(world: &World) -> Vec<(String, Option<String>)> {
 }
 
 fn decide(world: &mut World, id: &str, verdict: Verdict, extra: impl FnOnce(&mut Decide)) {
-    let mut decide = Decide { id: id.into(), digest: format!("digest-{id}"), verdict, ..Decide::default() };
+    let mut decide = Decide::new(id.into(), format!("digest-{id}"), verdict);
     extra(&mut decide);
     assert_eq!(world.fake.emit(HarnessV1::decide(), &decide), 1);
 }

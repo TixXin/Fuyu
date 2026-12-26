@@ -32,7 +32,7 @@ pub fn prune(book: &mut Book, now: u64) {
 }
 
 pub async fn text_of(fs: &dyn Fs, path: &str) -> Option<String> {
-    let request = Read { path: path.to_string(), ..Read::default() };
+    let request = Read::new(path.to_string());
     match fs.read(Caller::default(), request).await.ok()?.content {
         Content::Bytes(bytes) => String::from_utf8(bytes.0).ok(),
         Content::Text(text) => Some(text),
@@ -46,7 +46,7 @@ pub async fn load(fs: &dyn Fs) -> Book {
 
 pub async fn save(fs: &dyn Fs, book: &Book) {
     let Ok(text) = serde_json::to_string(book) else { return };
-    let request = Put { path: SEEN_FILE.to_string(), content: Content::Text(text) };
+    let request = Put::new(SEEN_FILE.to_string(), Content::Text(text));
     if let Err(failure) = fs.write(Caller::default(), request).await {
         eprintln!("{failure}");
     }
@@ -74,7 +74,7 @@ impl Attempt {
 
     pub async fn finish(self, fs: &dyn Fs, outcome: &str) {
         let path = LOG_FILE.to_string();
-        let sizes = fs.stat(Caller::default(), Stat { paths: vec![path.clone()] }).await.unwrap_or_default();
+        let sizes = fs.stat(Caller::default(), Stat::new(vec![path.clone()])).await.unwrap_or_default();
         let full = sizes.first().is_some_and(|status| status.state == State::Present && status.size > MAX_LOG);
         let line = self.line(outcome);
         let done = if full {
@@ -85,9 +85,9 @@ impl Attempt {
             }
             let cut = old[half..].find('\n').map_or(old.len(), |at| half + at + 1);
             let content = Content::Text(format!("{}{line}", &old[cut..]));
-            fs.write(Caller::default(), Put { path, content }).await
+            fs.write(Caller::default(), Put::new(path, content)).await
         } else {
-            fs.append(Caller::default(), Put { path, content: Content::Text(line) }).await
+            fs.append(Caller::default(), Put::new(path, Content::Text(line))).await
         };
         if let Err(failure) = done {
             eprintln!("{failure}");

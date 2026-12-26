@@ -49,15 +49,12 @@ fn build_request(source: CommunitySource, file: &str, receive: Receive, timeout_
     if source == CommunitySource::Api {
         headers.push(("Accept".to_owned(), "application/vnd.github.raw+json".to_owned()));
     }
-    Request {
-        url: community_url(source, file),
-        headers,
-        receive,
-        connect_timeout_ms: timeout_ms,
-        idle_timeout_ms: timeout_ms,
-        total_timeout_ms: timeout_ms,
-        ..Request::default()
-    }
+    Request::new(community_url(source, file))
+        .with_headers(headers)
+        .with_receive(receive)
+        .with_connect_timeout_ms(timeout_ms)
+        .with_idle_timeout_ms(timeout_ms)
+        .with_total_timeout_ms(timeout_ms)
 }
 
 async fn request_text(net: &dyn Net, source: CommunitySource, file: &str, timeout_ms: u32) -> Option<String> {
@@ -75,7 +72,7 @@ async fn request_text(net: &dyn Net, source: CommunitySource, file: &str, timeou
                 }
                 ok_status = true;
             }
-            Chunk::Text { text } => {
+            Chunk::Text { text, .. } => {
                 if body.len().saturating_add(text.len()) > MAX_COMMUNITY_JSON_BYTES {
                     return None;
                 }
@@ -113,14 +110,14 @@ async fn request_image_bytes(
                 }
                 ok_status = true;
             }
-            Chunk::Bytes { data } => {
+            Chunk::Bytes { data, .. } => {
                 let decoded = STANDARD.decode(data.as_bytes()).map_err(|_| ImageError::Failed)?;
                 if bytes.len().saturating_add(decoded.len()) > MAX_QR_IMAGE_BYTES {
                     return Err(ImageError::TooLarge);
                 }
                 bytes.extend_from_slice(&decoded);
             }
-            Chunk::Text { text } => {
+            Chunk::Text { text, .. } => {
                 if bytes.len().saturating_add(text.len()) > MAX_QR_IMAGE_BYTES {
                     return Err(ImageError::TooLarge);
                 }
@@ -171,10 +168,10 @@ pub async fn fetch_qr_image(
         }
         Err(err) => return Err(err),
     };
-    let _ = fs.create_dir(Caller::default(), At { path: QR_DIR.to_owned() }).await;
+    let _ = fs.create_dir(Caller::default(), At::new(QR_DIR.to_owned())).await;
     fs.write(
         Caller::default(),
-        Put { path: qr_rel_path(&file), content: Content::Bytes(Bytes(bytes)) },
+        Put::new(qr_rel_path(&file), Content::Bytes(Bytes(bytes))),
     )
     .await
     .map_err(|_| ImageError::Failed)?;
@@ -186,7 +183,7 @@ pub async fn remove_stale_qr_files(fs: Arc<dyn Fs>, files: Vec<String>) -> Resul
         let _ = fs
             .remove(
                 Caller::default(),
-                Remove { path: qr_rel_path(&file), recursive: false, permanent: true },
+                Remove::new(qr_rel_path(&file)).with_recursive(false).with_permanent(true),
             )
             .await;
     }
@@ -197,12 +194,7 @@ pub async fn read_file_bounded(fs: &dyn Fs, path: &str, max_bytes: usize) -> Res
     let mut offset = 0u64;
     let mut out = Vec::new();
     loop {
-        let request = Read {
-            path: path.to_owned(),
-            offset,
-            length: Some(READ_CHUNK),
-            blob: false,
-        };
+        let request = Read::new(path.to_owned()).with_offset(offset).with_length(Some(READ_CHUNK)).with_blob(false);
         let contents = match fs.read(Caller::default(), request).await {
             Ok(contents) => contents,
             Err(failure) if failure.code == Failure::NOT_FOUND => return Ok(None),
@@ -255,23 +247,18 @@ pub async fn copy_qr_image(
         return clipboard
             .write(
                 Caller::default(),
-                Write {
-                    content: ClipContent { image: Some(data), ..ClipContent::default() },
-                    unrecorded: false,
-                },
+                Write::new(ClipContent::new().with_image(Some(data))).with_unrecorded(false),
             )
             .await;
     }
     let made = image
         .run(
             Caller::default(),
-            Run {
-                source: ImageSource::Path(rel),
-                steps: Vec::new(),
-                format: Some(Format::Png),
-                quality: None,
-                output: Output::Blob,
-            },
+            Run::new(ImageSource::Path(rel))
+                .with_steps(Vec::new())
+                .with_format(Some(Format::Png))
+                .with_quality(None)
+                .with_output(Output::Blob),
         )
         .await?;
     let Some(id) = made.blob else {
@@ -280,19 +267,17 @@ pub async fn copy_qr_image(
     let result = clipboard
         .write(
             Caller::default(),
-            Write {
-                content: ClipContent { image: Some(Data::Blob(id)), ..ClipContent::default() },
-                unrecorded: false,
-            },
+            Write::new(ClipContent::new().with_image(Some(Data::Blob(id))))
+                .with_unrecorded(false),
         )
         .await;
-    let _ = blob_svc.release(Caller::default(), blob::Id { id }).await;
+    let _ = blob_svc.release(Caller::default(), blob::Id::new(id)).await;
     result
 }
 
 pub async fn import_legacy_copy(legacy: Arc<dyn Legacy>, fs: Arc<dyn Fs>) -> Result<Option<LegacyCommunityCopy>, Failure> {
     let settings = legacy
-        .settings(Caller::default(), Wanted { keys: vec![COMMUNITY_COPY_KEY.to_owned()] })
+        .settings(Caller::default(), Wanted::new(vec![COMMUNITY_COPY_KEY.to_owned()]))
         .await?;
     let Some(raw) = settings.values.get(COMMUNITY_COPY_KEY) else {
         return Ok(None);
@@ -301,12 +286,12 @@ pub async fn import_legacy_copy(legacy: Arc<dyn Legacy>, fs: Arc<dyn Fs>) -> Res
         return Ok(None);
     };
     if !copy.files.is_empty() {
-        let _ = fs.create_dir(Caller::default(), At { path: QR_DIR.to_owned() }).await;
+        let _ = fs.create_dir(Caller::default(), At::new(QR_DIR.to_owned())).await;
         for (file, bytes) in &copy.files {
             let _ = fs
                 .write(
                     Caller::default(),
-                    Put { path: qr_rel_path(file), content: Content::Bytes(Bytes(bytes.clone())) },
+                    Put::new(qr_rel_path(file), Content::Bytes(Bytes(bytes.clone()))),
                 )
                 .await;
         }

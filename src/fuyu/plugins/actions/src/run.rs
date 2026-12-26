@@ -81,7 +81,7 @@ struct Limit<'a> {
 
 impl<'a> Limit<'a> {
     fn new(timer: &'a dyn Timer, millis: u64) -> Self {
-        Self { over: Some(timer.wait(Caller::default(), Wait { millis })) }
+        Self { over: Some(timer.wait(Caller::default(), Wait::new(millis))) }
     }
 
     fn up(&mut self, context: &mut Context) -> bool {

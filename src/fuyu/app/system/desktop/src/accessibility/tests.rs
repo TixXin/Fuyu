@@ -35,11 +35,7 @@ impl Focus for Fake {
     }
 }
 
-const PASSWORD: Focused = Focused {
-    kind: Kind::Edit,
-    password: true,
-    own: false,
-};
+const PASSWORD: Focused = Focused::new(Kind::Edit, true, false);
 
 #[test]
 fn the_focused_control_is_answered_and_a_failure_keeps_its_code() {

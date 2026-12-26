@@ -215,13 +215,7 @@ impl Residents {
 
 impl Resident {
     fn start(keep: Keep, mut child: Child, tree: system::Tree, run: u64) -> Result<Arc<Self>> {
-        let kept = Kept {
-            id: keep.id.clone(),
-            pid: child.id(),
-            run,
-            started_ms: now_ms(),
-            ended: None,
-        };
+        let kept = Kept::new(keep.id.clone(), child.id(), run, now_ms()).with_ended(None);
         let told = Told {
             kept,
             seq: 0,
@@ -293,9 +287,9 @@ impl Resident {
         self.tree.kill();
         let longest = || if self.let_go.load(Ordering::SeqCst) { QUIET } else { LONGEST_REST };
         let is_whole = pipes.wait_until_empty(QUIET, longest);
-        let ended = Ended { code, truncated: !is_whole };
+        let ended = Ended::new().with_code(code).with_truncated(!is_whole);
         let mut told = lock(&self.told);
-        told.say(Said { seq: 0, line: String::new(), error: false, ended: Some(ended) });
+        told.say(Said::new(0, String::new(), false).with_ended(Some(ended)));
         told.kept.ended = Some(ended);
         drop(told);
         self.ended.notify_all();
@@ -304,7 +298,7 @@ impl Resident {
     fn say(&self, line: String, error: bool) {
         let mut told = lock(&self.told);
         if told.kept.ended.is_none() {
-            told.say(Said { seq: 0, line, error, ended: None });
+            told.say(Said::new(0, line, error).with_ended(None));
         }
     }
 

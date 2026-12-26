@@ -31,7 +31,7 @@ impl Pace {
 
     pub async fn rest(&mut self) {
         self.spent = 0;
-        let _ = self.timer.wait(Caller::default(), Wait { millis: 0 }).await;
+        let _ = self.timer.wait(Caller::default(), Wait::new(0)).await;
     }
 }
 

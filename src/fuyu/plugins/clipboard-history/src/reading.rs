@@ -43,6 +43,7 @@ fn picture(item: &Item) -> Option<&str> {
         Kind::Text => return None,
         Kind::Image => image.original_path.as_str(),
         Kind::Files => item.files.as_deref()?.first()?,
+        _ => return None,
     };
     (!path.is_empty() && !item.other.contains_key(READ)).then_some(path)
 }
@@ -56,7 +57,7 @@ fn next(book: &Book, tried: &[(String, i64)]) -> Option<Wanted> {
 }
 
 async fn read(ocr: Arc<dyn Ocr>, path: String) -> Result<String, Failure> {
-    let look = Look { source: Source::Path(path), region: None };
+    let look = Look::new(Source::Path(path)).with_region(None);
     ocr.recognize(Caller::default(), look).await.map(|read| read.text)
 }
 

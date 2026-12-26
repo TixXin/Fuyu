@@ -64,17 +64,17 @@ pub(super) fn ratio(picture: &Picture, bounds: Rect) -> f64 {
 
 fn scaled(rect: Rect, ratio: f64) -> Rect {
     let at = |value: i32| (f64::from(value) * ratio).round() as i32;
-    Rect { x: at(rect.x), y: at(rect.y), width: at(rect.width), height: at(rect.height) }
+    Rect::new(at(rect.x), at(rect.y), at(rect.width), at(rect.height))
 }
 
 fn local(area: Rect, bounds: Rect, ratio: f64) -> Option<Rect> {
     let shared = overlap(area, bounds)?;
-    Some(scaled(Rect { x: shared.x - bounds.x, y: shared.y - bounds.y, ..shared }, ratio))
+    Some(scaled(shared.with_x(shared.x - bounds.x).with_y(shared.y - bounds.y), ratio))
 }
 
 pub(super) fn desktop(area: Rect, bounds: Rect, ratio: f64) -> Rect {
     let back = scaled(area, 1.0 / ratio);
-    Rect { x: bounds.x + back.x, y: bounds.y + back.y, ..back }
+    back.with_x(bounds.x + back.x).with_y(bounds.y + back.y)
 }
 
 pub(super) fn found(outlines: &[(String, Rect)], parts: &[Vec<Rect>], bounds: Rect, ratio: f64) -> Vec<Found> {
@@ -91,9 +91,9 @@ pub(super) fn found(outlines: &[(String, Rect)], parts: &[Vec<Rect>], bounds: Re
 }
 
 pub(super) fn inside(area: Rect, picked: Rect) -> Option<Rect> {
-    let whole = Rect { x: 0, y: 0, width: picked.width, height: picked.height };
+    let whole = Rect::new(0, 0, picked.width, picked.height);
     let shared = overlap(area, whole)?;
-    Some(Rect { x: picked.x + shared.x, y: picked.y + shared.y, ..shared })
+    Some(shared.with_x(picked.x + shared.x).with_y(picked.y + shared.y))
 }
 
 #[cfg(test)]

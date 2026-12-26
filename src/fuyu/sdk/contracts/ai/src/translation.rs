@@ -11,7 +11,8 @@ pub const SERVICE: &str = "translation/v1";
 
 /// What to show.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Show {
     /// The text. A blank one is `bad-params`; for one longer than
     /// [`MAX_CHARS`](crate::translator::MAX_CHARS) the user is told that it is too long.
@@ -20,6 +21,14 @@ pub struct Show {
     /// user set in the plugin.
     pub translated: Option<String>,
 }
+
+impl Show {
+    pub fn new(text: String) -> Self {
+        Self { text, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Show { with_translated => translated: Option<String> });
 
 service! {
     /// Translations on the island.

@@ -193,11 +193,7 @@ impl DailyWidgets {
 
     fn schedule_boundary(&self, cx: &mut Cx<Act>) {
         let at_ms = next_boundary_utc_ms(cx.now_ms(), self.utc_offset_minutes(cx));
-        let request = At {
-            id: BOUNDARY_TIMER.to_owned(),
-            at_ms,
-            notice: None,
-        };
+        let request = At::new(BOUNDARY_TIMER.to_owned(), at_ms);
         let timer = cx.service::<TimerV1>();
         cx.send(async move { timer.at(Caller::default(), request).await });
     }
@@ -211,15 +207,10 @@ impl DailyWidgets {
         self.screen.minute_running = wanted;
         let timer = cx.service::<TimerV1>();
         if wanted {
-            let every = Every {
-                id: MINUTE_TIMER.to_owned(),
-                millis: 60_000,
-            };
+            let every = Every::new(MINUTE_TIMER.to_owned(), 60_000);
             cx.send(async move { timer.every(Caller::default(), every).await });
         } else {
-            let cancel = Cancel {
-                id: MINUTE_TIMER.to_owned(),
-            };
+            let cancel = Cancel::new(MINUTE_TIMER.to_owned());
             cx.send(async move { timer.cancel(Caller::default(), cancel).await.map(drop) });
         }
     }

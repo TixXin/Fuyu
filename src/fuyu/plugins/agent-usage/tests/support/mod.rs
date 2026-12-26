@@ -72,15 +72,9 @@ impl Net for Web {
             let Some((_, status, body)) = found else {
                 return Err(Failure::new("unreachable", "offline"));
             };
-            let head = Chunk::Head {
-                status,
-                url: String::new(),
-                headers: Vec::new(),
-                not_modified: false,
-                validators: Validators::default(),
-            };
+            let head = Chunk::head(status, String::new(), Vec::new(), false, Validators::default());
             out.send(&head)?;
-            out.send(&Chunk::Text { text: body })
+            out.send(&Chunk::text(body))
         })
     }
 
@@ -115,11 +109,7 @@ pub struct Stage {
 impl Stage {
     pub fn new() -> Self {
         let fs = Arc::new(FakeFs::default());
-        fs.set_known(KnownDirs {
-            home: Some("C:\\home".to_owned()),
-            temp: Some("C:\\temp".to_owned()),
-            ..KnownDirs::default()
-        });
+        fs.set_known(KnownDirs::new().with_home(Some("C:\\home".to_owned())).with_temp(Some("C:\\temp".to_owned())));
         let process = Arc::new(FakeProcess::default());
         process.set_login_env(BTreeMap::new());
         let net = Arc::new(Web::default());
@@ -254,13 +244,7 @@ impl World {
     pub fn later(&mut self, ms: u64) {
         self.fake.pass(ms);
         let at = i64::try_from(self.fake.now()).expect("time");
-        let due = Due {
-            id: "tick".to_owned(),
-            seq: 1,
-            due_ms: at,
-            fired_ms: at,
-            missed: false,
-        };
+        let due = Due::new("tick".to_owned(), 1, at, at).with_missed(false);
         assert_eq!(self.fake.emit(TimerV1::due(), &due), 1);
     }
 
@@ -290,10 +274,7 @@ impl World {
 }
 
 pub fn listener(pid: u32, address: &str) -> Listener {
-    Listener {
-        pid,
-        address: address.to_owned(),
-    }
+    Listener::new(pid, address.to_owned())
 }
 
 pub fn env_of(printed: &str) -> BTreeMap<String, String> {
@@ -305,24 +286,14 @@ pub fn env_of(printed: &str) -> BTreeMap<String, String> {
 }
 
 pub fn printed(stdout: &str) -> Output {
-    Output {
-        code: Some(0),
-        stdout: stdout.to_owned(),
-        ..Output::default()
-    }
+    Output::default().with_code(Some(0)).with_stdout(stdout.to_owned())
 }
 
 pub fn program(pid: u32, name: &str, args: &[&str]) -> Info {
-    Info {
-        pid,
-        parent: 1,
-        name: name.to_owned(),
-        path: None,
-        args: args.iter().map(|arg| (*arg).to_owned()).collect(),
-        env: Default::default(),
-        tty: None,
-        started: None,
-    }
+    Info::new(pid, 1, name.to_owned(), args.iter().map(|arg| (*arg).to_owned()).collect(), Default::default())
+        .with_path(None)
+        .with_tty(None)
+        .with_started(None)
 }
 
 pub fn credentials(token: &str, expires: i64) -> String {

@@ -46,12 +46,12 @@ impl Unit {
                     self.held.get_or_insert_default().push(message);
                 }
                 Ok(message) => self.obey(message),
-                Err(Unknown { id: Some(id) }) => {
+                Err(Unknown { id: Some(id), .. }) => {
                     let failure =
                         Failure::new(Failure::UNSUPPORTED, "this Fuyu does not know that message");
                     self.say(&Inbound::Failed { id, failure });
                 }
-                Err(Unknown { id: None }) => self.log("it said something nobody understands"),
+                Err(Unknown { id: None, .. }) => self.log("it said something nobody understands"),
             }
         }
     }

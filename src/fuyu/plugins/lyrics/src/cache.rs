@@ -71,14 +71,14 @@ pub fn encode(key: &str, found: Option<Hit>, fetched_at_ms: u64) -> Result<Strin
 
 pub async fn trim(fs: &dyn Fs) -> Result<(), Failure> {
     for name in oldest(files(fs, FOLDER).await, MAX_KEPT) {
-        fs.remove(Caller::default(), Remove { path: inside(FOLDER, &name), recursive: false, permanent: true }).await?;
+        fs.remove(Caller::default(), Remove::new(inside(FOLDER, &name)).with_recursive(false).with_permanent(true)).await?;
     }
     Ok(())
 }
 
 pub async fn put(fs: &dyn Fs, key: &str, found: Option<Hit>, now_ms: u64) -> Result<(), Failure> {
     let text = encode(key, found, now_ms)?;
-    fs.create_dir(Caller::default(), At { path: FOLDER.to_owned() }).await?;
-    fs.write(Caller::default(), Put { path: path(key), content: Content::Text(text) }).await?;
+    fs.create_dir(Caller::default(), At::new(FOLDER.to_owned())).await?;
+    fs.write(Caller::default(), Put::new(path(key), Content::Text(text))).await?;
     trim(fs).await
 }

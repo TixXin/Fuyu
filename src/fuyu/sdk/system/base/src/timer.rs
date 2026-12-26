@@ -37,6 +37,7 @@ pub mod event {
 /// A button on a notice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Action {
     /// Sent back in [`Acted`].
     pub id: String,
@@ -44,10 +45,17 @@ pub struct Action {
     pub label: String,
 }
 
+impl Action {
+    pub const fn new(id: String, label: String) -> Self {
+        Self { id, label }
+    }
+}
+
 /// What the main program shows and plays when a timer rings, even if the plugin is not running.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Notice {
     /// The first line.
     pub title: String,
@@ -69,9 +77,25 @@ pub struct Notice {
     pub expires_after_ms: Option<u64>,
 }
 
+impl Notice {
+    pub fn new(title: String) -> Self {
+        Self { title, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Notice {
+    with_body => body: String,
+    with_actions => actions: Vec<Action>,
+    with_sound => sound: Option<String>,
+    with_repeat => repeat: u32,
+    with_snooze => snooze: bool,
+    with_expires_after_ms => expires_after_ms: Option<u64>,
+});
+
 /// Ring at a wall clock instant.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct At {
     /// Chosen by the plugin; setting the same id again replaces the timer.
     pub id: String,
@@ -82,9 +106,18 @@ pub struct At {
     pub notice: Option<Notice>,
 }
 
+impl At {
+    pub fn new(id: String, at_ms: i64) -> Self {
+        Self { id, at_ms, notice: None }
+    }
+}
+
+fuyu_api::setters!(At { with_at_ms => at_ms: i64, with_notice => notice: Option<Notice> });
+
 /// Ring after a duration. Time asleep counts, and setting the clock back does not delay it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct After {
     /// Chosen by the plugin; setting the same id again replaces the timer.
     pub id: String,
@@ -95,9 +128,18 @@ pub struct After {
     pub notice: Option<Notice>,
 }
 
+impl After {
+    pub fn new(id: String, millis: u64) -> Self {
+        Self { id, millis, notice: None }
+    }
+}
+
+fuyu_api::setters!(After { with_notice => notice: Option<Notice> });
+
 /// Ring repeatedly, roughly. It is not saved: a plugin sets it again when it starts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Every {
     /// Chosen by the plugin; setting the same id again replaces the timer.
     pub id: String,
@@ -105,25 +147,46 @@ pub struct Every {
     pub millis: u64,
 }
 
+impl Every {
+    pub const fn new(id: String, millis: u64) -> Self {
+        Self { id, millis }
+    }
+}
+
 /// A short wait.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Wait {
     /// How long, one hour at most.
     pub millis: u64,
 }
 
+impl Wait {
+    pub const fn new(millis: u64) -> Self {
+        Self { millis }
+    }
+}
+
 /// Remove a timer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Cancel {
     /// The id given when it was set.
     pub id: String,
 }
 
+impl Cancel {
+    pub const fn new(id: String) -> Self {
+        Self { id }
+    }
+}
+
 /// The current time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Now {
     /// Milliseconds since the Unix epoch.
     pub unix_ms: i64,
@@ -131,9 +194,16 @@ pub struct Now {
     pub utc_offset_minutes: i32,
 }
 
+impl Now {
+    pub const fn new(unix_ms: i64, utc_offset_minutes: i32) -> Self {
+        Self { unix_ms, utc_offset_minutes }
+    }
+}
+
 /// A timer rang.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Due {
     /// The id given when it was set.
     pub id: String,
@@ -148,14 +218,29 @@ pub struct Due {
     pub missed: bool,
 }
 
+impl Due {
+    pub fn new(id: String, seq: u64, due_ms: i64, fired_ms: i64) -> Self {
+        Self { id, seq, due_ms, fired_ms, missed: Default::default() }
+    }
+}
+
+fuyu_api::setters!(Due { with_missed => missed: bool });
+
 /// A button of a notice was pressed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Acted {
     /// The timer the notice belonged to.
     pub id: String,
     /// The id of the button.
     pub action: String,
+}
+
+impl Acted {
+    pub const fn new(id: String, action: String) -> Self {
+        Self { id, action }
+    }
 }
 
 service! {

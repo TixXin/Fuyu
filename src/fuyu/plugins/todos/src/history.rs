@@ -119,7 +119,7 @@ pub(crate) fn review_rows(todos: &Todos, env: &Env) -> Vec<Row> {
         .map(|todo| {
             let (mark, key) = if todo.completed { ("circle-check", "history.done") } else { ("circle", "history.open") };
             let mut line = row_item(todo.id.as_str(), todo.title.as_str()).lead(icon(mark).name(env.t(key)));
-            if let Some(priority) = todo.priority {
+            if let Some(priority) = &todo.priority {
                 line = line.meta(priority_badge(env, priority));
             }
             if let Some(project) = &todo.project {

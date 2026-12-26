@@ -27,7 +27,7 @@ pub struct Old {
 }
 
 async fn text(fs: &dyn Fs, path: String) -> Result<Option<String>, Failure> {
-    let request = Read { path, ..Read::default() };
+    let request = Read::new(path);
     match fs.read(Caller::default(), request).await {
         Ok(read) => Ok(match read.content {
             Content::Text(text) => Some(text),
@@ -78,7 +78,7 @@ fn stored(old: &mut Old, value: &Value) {
 
 pub async fn fetch(legacy: Arc<dyn Legacy>, fs: Arc<dyn Fs>) -> Result<Option<Old>, Failure> {
     let mut old = Old::default();
-    let wanted = Wanted { keys: vec![QUICK_KEY.to_owned()] };
+    let wanted = Wanted::new(vec![QUICK_KEY.to_owned()]);
     let settings = legacy.settings(Caller::default(), wanted).await?;
     old.quick = settings.values.get(QUICK_KEY).and_then(|raw| read_old(raw));
     if old.quick.is_none() && !settings.complete {

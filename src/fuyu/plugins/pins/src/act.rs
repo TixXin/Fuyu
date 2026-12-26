@@ -18,7 +18,7 @@ fn actual(zoom: f32) -> bool {
 }
 
 pub(crate) fn removal(file: String) -> Remove {
-    Remove { path: file, recursive: false, permanent: true }
+    Remove::new(file).with_recursive(false).with_permanent(true)
 }
 
 impl Pins {
@@ -31,17 +31,11 @@ impl Pins {
     }
 
     fn show_of(pin: &Pin, focus: bool, cx: &Cx<Act>) -> Show {
-        Show {
-            id: window_id(pin.n),
-            path: intake::file_name(pin.n, pin.rev),
-            name: cx.tf("pin.name", &[]),
-            at: pin.at,
-            zoom: pin.zoom,
-            opacity: pin.opacity,
-            folded: pin.folded,
-            focus,
-            menu: Self::entries(pin, cx),
-        }
+        Show::new(window_id(pin.n), intake::file_name(pin.n, pin.rev), cx.tf("pin.name", &[]), pin.zoom, pin.opacity)
+            .with_at(pin.at)
+            .with_folded(pin.folded)
+            .with_focus(focus)
+            .with_menu(Self::entries(pin, cx))
     }
 
     fn apply(&mut self, shown: &Shown) -> bool {
@@ -65,7 +59,7 @@ impl Pins {
         let Some(pin) = number(&shown.id).and_then(|n| self.index(n)).map(|at| &self.pins[at]) else {
             return;
         };
-        let update = Update { id: shown.id.clone(), menu: Some(Self::entries(pin, cx)), ..Update::default() };
+        let update = Update::new(shown.id.clone()).with_menu(Some(Self::entries(pin, cx)));
         let windows = cx.service::<PinWindowV1>();
         cx.send(async move { windows.update(Caller::default(), update).await.map(drop) });
     }
@@ -75,7 +69,7 @@ impl Pins {
             self.moved(shown, cx);
         } else {
             let (windows, id) = (cx.service::<PinWindowV1>(), shown.id.clone());
-            cx.send(async move { windows.close(Caller::default(), Id { id }).await.map(drop) });
+            cx.send(async move { windows.close(Caller::default(), Id::new(id)).await.map(drop) });
         }
     }
 
@@ -92,13 +86,13 @@ impl Pins {
         cx.run(
             async move {
                 if let Some(old) = evicted {
-                    windows.close(Caller::default(), Id { id: window_id(old.n) }).await?;
+                    windows.close(Caller::default(), Id::new(window_id(old.n))).await?;
                     if let Err(failure) = fs.remove(Caller::default(), removal(intake::file_name(old.n, old.rev))).await {
                         eprintln!("an old picture was not removed: {}", failure.code);
                     }
                 }
                 if unhide {
-                    windows.hide(Caller::default(), Hide { hidden: false }).await?;
+                    windows.hide(Caller::default(), Hide::new(false)).await?;
                 }
                 windows.show(Caller::default(), show).await
             },
@@ -170,12 +164,12 @@ impl Pins {
     pub(crate) fn heard(&mut self, event: PinEvent, cx: &mut Cx<Act>) {
         match event {
             PinEvent::Changed(shown) => self.moved(&shown, cx),
-            PinEvent::Chosen { id, entry } => {
+            PinEvent::Chosen { id, entry, .. } => {
                 if let (Some(n), Some(command)) = (number(&id), Command::of(&entry)) {
                     self.choose(n, command, cx);
                 }
             }
-            PinEvent::Annotated { id, path } => {
+            PinEvent::Annotated { id, path, .. } => {
                 let name = path.rsplit(['/', '\\']).next().unwrap_or_default();
                 if let Some((n, rev)) = parse_file_name(name)
                     && number(&id) == Some(n)
@@ -184,11 +178,12 @@ impl Pins {
                     self.swap(n, rev, cx);
                 }
             }
-            PinEvent::Closed { id } => {
+            PinEvent::Closed { id, .. } => {
                 if let Some(n) = number(&id) {
                     self.close(n, cx);
                 }
             }
+            _ => {}
         }
     }
 
@@ -196,7 +191,7 @@ impl Pins {
         let Some(at) = self.index(n) else { return };
         let old = intake::file_name(n, self.pins[at].rev);
         self.pins[at].rev = rev;
-        let update = Update { id: window_id(n), path: Some(intake::file_name(n, rev)), ..Update::default() };
+        let update = Update::new(window_id(n)).with_path(Some(intake::file_name(n, rev)));
         let (windows, fs) = (cx.service::<PinWindowV1>(), cx.service::<FsV1>());
         cx.run(
             async move {
@@ -231,7 +226,7 @@ impl Pins {
         let pin = self.pins.remove(at);
         let (windows, fs) = (cx.service::<PinWindowV1>(), cx.service::<FsV1>());
         cx.send(async move {
-            windows.close(Caller::default(), Id { id: window_id(pin.n) }).await?;
+            windows.close(Caller::default(), Id::new(window_id(pin.n))).await?;
             fs.remove(Caller::default(), removal(intake::file_name(pin.n, pin.rev))).await
         });
     }
@@ -260,7 +255,7 @@ impl Pins {
         }
         self.hidden = !self.hidden;
         let (windows, hidden) = (cx.service::<PinWindowV1>(), self.hidden);
-        cx.send(async move { windows.hide(Caller::default(), Hide { hidden }).await });
+        cx.send(async move { windows.hide(Caller::default(), Hide::new(hidden)).await });
     }
 
     pub(crate) fn sweep(&mut self, listing: Listing, cx: &mut Cx<Act>) {
@@ -269,13 +264,13 @@ impl Pins {
             if n > self.before || self.index(n).is_some_and(|at| rev >= self.pins[at].rev) {
                 continue;
             }
-            let (fs, path) = (cx.service::<FsV1>(), At { path: format!("{}/{}", intake::FOLDER, entry.name) });
+            let (fs, path) = (cx.service::<FsV1>(), At::new(format!("{}/{}", intake::FOLDER, entry.name)));
             cx.send(async move { fs.remove(Caller::default(), removal(path.path)).await });
         }
     }
 
     pub(crate) fn notice(&mut self, key: &str, cx: &mut Cx<Act>) {
-        let banner = Banner { title: cx.tf(key, &[]), tone: Tone::Warn, ttl_ms: NOTICE_MS, ..Banner::default() };
+        let banner = Banner::new().with_title(cx.tf(key, &[])).with_tone(Tone::Warn).with_ttl_ms(NOTICE_MS);
         cx.banner(NOTICE, &banner);
     }
 }

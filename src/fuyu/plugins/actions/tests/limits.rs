@@ -256,18 +256,11 @@ fn an_answer_or_an_output_over_a_megabyte_stops_the_action() {
     );
     desk.services.process.set_output(
         "cmd",
-        Output {
-            code: Some(0),
-            ..Output::default()
-        },
+        Output::default().with_code(Some(0)),
     );
     desk.services.process.set_output(
         "C:/tools/say.exe",
-        Output {
-            code: Some(0),
-            truncated: true,
-            ..Output::default()
-        },
+        Output::default().with_code(Some(0)).with_truncated(true),
     );
     desk.confirmed(ID, None);
     assert!(desk.texts().contains("内容太大"), "{}", desk.texts());
@@ -498,8 +491,8 @@ fn a_step_without_a_time_limit_gets_ten_or_fifteen_seconds() {
     let mut desk = with(
         r#""accepts":{"input":"none"},"steps":[{"type":"run","program":"C:/tools/say.exe","args":[]}]"#,
     );
-    desk.services.process.set_output("cmd", Output { code: Some(0), ..Output::default() });
-    desk.services.process.set_output("C:/tools/say.exe", Output { code: Some(0), ..Output::default() });
+    desk.services.process.set_output("cmd", Output::default().with_code(Some(0)));
+    desk.services.process.set_output("C:/tools/say.exe", Output::default().with_code(Some(0)));
     desk.confirmed(ID, None);
     let runs = desk.services.process.runs();
     let ran = runs

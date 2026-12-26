@@ -23,15 +23,11 @@ fn cut(text: &str, most: usize) -> String {
 }
 
 pub fn register(cx: &mut Cx<Act>) {
-    let source = Source {
-        id: SOURCE.into(),
-        title: cx.t("search.title").to_owned(),
-        icon: "file".into(),
-        keyword: "f".into(),
-        order: ORDER,
-        asks: Some(Asks { min_chars: MIN_CHARS, wait_ms: WAIT_MS }),
-        ..Source::default()
-    };
+    let source = Source::new(SOURCE.into(), cx.t("search.title").to_owned())
+        .with_icon("file".into())
+        .with_keyword("f".into())
+        .with_order(ORDER)
+        .with_asks(Some(Asks::new().with_min_chars(MIN_CHARS).with_wait_ms(WAIT_MS)));
     let search = cx.service::<SearchSourceV1>();
     cx.send(async move { search.register(Default::default(), source).await.map(drop) });
 }
@@ -53,7 +49,7 @@ pub fn found(hits: &[Hit], typed: &str, windows: bool) -> Vec<Found> {
 
 pub fn answer(query: u64, items: Vec<Found>, cx: &mut Cx<Act>) {
     let search = Arc::clone(&cx.service::<SearchSourceV1>());
-    let answer = Answer { query, source: SOURCE.into(), items, problem: None };
+    let answer = Answer::new(query, SOURCE.into(), items).with_problem(None);
     cx.send(async move { search.answer(Default::default(), answer).await.map(drop) });
 }
 

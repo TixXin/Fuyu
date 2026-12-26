@@ -37,10 +37,7 @@ fn imports_old_config_and_remembered_thermal_zone_once() {
         &old_path("thermal-zone.json"),
         br#"{"fixedC": 27.8}"#.to_vec(),
     );
-    world.sysinfo.set_cpu_temp(Some(CpuTemperature {
-        sensor_c: None,
-        zone_c: Some(27.8),
-    }));
+    world.sysinfo.set_cpu_temp(Some(CpuTemperature::new().with_sensor_c(None).with_zone_c(Some(27.8))));
 
     let mut fake = world.fake().start();
     assert!(fake.plugin().imported);

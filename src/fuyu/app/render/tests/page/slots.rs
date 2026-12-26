@@ -7,15 +7,13 @@ use crate::support::{Seen, show};
 
 #[gpui::test]
 fn a_banner_shows_its_words_and_answers_its_buttons(cx: &mut TestAppContext) {
-    let given = Banner {
-        title: "要你批准".into(),
-        body: "运行 pnpm test".into(),
-        icon: Some(IconSource::Name("bell".into())),
-        buttons: vec![button("允许").on("allow")],
-        content: Some(Box::new(slider("音量", 0.0, 10.0, 5.0).on("volume").into())),
-        on: fuyu_view::Action::of(&"open"),
-        ..Banner::default()
-    };
+    let given = Banner::new()
+        .with_title("要你批准".into())
+        .with_body("运行 pnpm test".into())
+        .with_icon(Some(IconSource::Name("bell".into())))
+        .with_buttons(vec![button("允许").on("allow")])
+        .with_content(Some(Box::new(slider("音量", 0.0, 10.0, 5.0).on("volume").into())))
+        .with_on(fuyu_view::Action::of(&"open"));
     let tree = banner(&given);
     assert_eq!(check(&tree), Ok(()));
     let (_, told, cx) = show(cx, tree);
@@ -32,14 +30,12 @@ fn a_banner_shows_its_words_and_answers_its_buttons(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_trail_shows_its_parts_and_can_be_pressed(cx: &mut TestAppContext) {
-    let given = Trail {
-        icon: Some(IconSource::Name("timer".into())),
-        text: "专注".into(),
-        progress: Some(Amount::Value(0.5)),
-        name: "番茄钟".into(),
-        on: fuyu_view::Action::of(&"timer"),
-        ..Trail::default()
-    };
+    let given = Trail::new()
+        .with_icon(Some(IconSource::Name("timer".into())))
+        .with_text("专注".into())
+        .with_progress(Some(Amount::Value(0.5)))
+        .with_name("番茄钟".into())
+        .with_on(fuyu_view::Action::of(&"timer"));
     let tree = trail(&given);
     assert_eq!(check(&tree), Ok(()));
     let (_, told, cx) = show(cx, tree);

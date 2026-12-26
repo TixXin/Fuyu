@@ -105,10 +105,7 @@ impl SshHosts {
                 timer
                     .every(
                         Caller::default(),
-                        Every {
-                            id: PROXY_TIMER.to_owned(),
-                            millis: WATCH_PROXY_MS,
-                        },
+                        Every::new(PROXY_TIMER.to_owned(), WATCH_PROXY_MS),
                     )
                     .await
             });
@@ -119,9 +116,7 @@ impl SshHosts {
                 let _ = timer
                     .cancel(
                         Caller::default(),
-                        Cancel {
-                            id: PROXY_TIMER.to_owned(),
-                        },
+                        Cancel::new(PROXY_TIMER.to_owned()),
                     )
                     .await?;
                 Ok(())
@@ -341,10 +336,7 @@ impl SshHosts {
                 clipboard
                     .write(
                         Caller::default(),
-                        ClipWrite {
-                            content: ClipContent::text(value),
-                            unrecorded: false,
-                        },
+                        ClipWrite::new(ClipContent::text(value)).with_unrecorded(false),
                     )
                     .await
             },

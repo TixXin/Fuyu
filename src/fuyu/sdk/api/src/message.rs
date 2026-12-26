@@ -13,6 +13,7 @@ pub const PROTOCOL: u32 = 1;
 
 /// 插件起来时收到的第一条。
 #[derive(Debug, Serialize)]
+#[non_exhaustive]
 pub struct Start {
     pub id: u64,
     pub protocol: u32,
@@ -33,10 +34,43 @@ pub struct Start {
     /// 跑在什么系统上：`windows` 或 `macos`。
     #[serde(default)]
     pub system: String,
+    /// 支持的节点。老主程序没报时为空，必需的控件要在清单里声明 min_fuyu。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub view_nodes: Vec<String>,
 }
+
+impl Start {
+    pub fn new(id: u64) -> Self {
+        Self {
+            id,
+            protocol: PROTOCOL,
+            settings: Default::default(),
+            state: None,
+            memory: None,
+            locale: Default::default(),
+            utc_offset_min: Default::default(),
+            data_dir: Default::default(),
+            system: Default::default(),
+            view_nodes: crate::view::Node::KINDS.iter().copied().map(str::to_owned).collect(),
+        }
+    }
+}
+
+crate::setters!(Start {
+    with_protocol => protocol: u32,
+    with_settings => settings: BTreeMap<String, Value>,
+    with_state => state: Option<Box<RawValue>>,
+    with_memory => memory: Option<Box<RawValue>>,
+    with_locale => locale: String,
+    with_utc_offset_min => utc_offset_min: i32,
+    with_data_dir => data_dir: String,
+    with_system => system: String,
+    with_view_nodes => view_nodes: Vec<String>,
+});
 
 /// 用户在某一块上做了什么。
 #[derive(Debug, Default, Serialize)]
+#[non_exhaustive]
 pub struct UserAct {
     pub action: Action,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -49,9 +83,22 @@ pub struct UserAct {
     pub value: Option<Value>,
 }
 
+impl UserAct {
+    pub fn new(action: Action) -> Self {
+        Self { action, ..Self::default() }
+    }
+}
+
+crate::setters!(UserAct {
+    with_list => list: Option<String>,
+    with_row => row: Option<String>,
+    with_value => value: Option<Value>,
+});
+
 /// 一条横幅是怎么没的。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Closed {
     /// 用户点了叉，或把它划掉了。
     Dismissed,
@@ -109,6 +156,7 @@ pub enum Inbound {
 /// 插件改输入框里的字。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", try_from = "Value")]
+#[non_exhaustive]
 pub enum Edit {
     Clear,
     Set(String),
@@ -182,15 +230,29 @@ fn whole() -> bool {
 
 /// 启动完成时用 `Done` 回的内容。
 #[derive(Debug, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Ready {
     /// 提供的服务，例如 `todos/v1`。
     pub serves: Vec<String>,
 }
 
+impl Ready {
+    pub const fn new(serves: Vec<String>) -> Self {
+        Self { serves }
+    }
+}
+
 /// 认不出来的一条消息。`id` 有值说明对方在等答复，该回 `unsupported`。
 #[derive(Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Unknown {
     pub id: Option<u64>,
+}
+
+impl Unknown {
+    pub const fn new(id: Option<u64>) -> Self {
+        Self { id }
+    }
 }
 
 /// 把任何值写成消息里的 `body`。

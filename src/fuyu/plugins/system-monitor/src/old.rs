@@ -57,14 +57,9 @@ enum ReadPiece {
 async fn read_chunked(fs: &dyn Fs, path: String, pace: &mut Pace) -> Result<ReadPiece, Failure> {
     let mut text = Text::default();
     loop {
-        let request = Read {
-            path: path.clone(),
-            offset: text.read(),
-            length: Some(PIECE_BYTES),
-            blob: false,
-        };
+        let request = Read::new(path.clone()).with_offset(text.read()).with_length(Some(PIECE_BYTES)).with_blob(false);
         match fs.read(Caller::default(), request).await {
-            Ok(Contents { content, size }) => {
+            Ok(Contents { content, size, .. }) => {
                 if size > MAX_OLD_BYTES {
                     return Ok(ReadPiece::TooLarge);
                 }

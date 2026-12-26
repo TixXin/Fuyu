@@ -268,7 +268,7 @@ pub fn plain(
                 }
                 extra(message, out)?;
                 let serves = serves.iter().map(|name| (*name).to_owned()).collect();
-                out.done(start.id, serde_json::to_value(Ready { serves }).unwrap());
+                out.done(start.id, serde_json::to_value(Ready::new(serves)).unwrap());
                 return Ok(());
             }
             Inbound::Stop { id } => {

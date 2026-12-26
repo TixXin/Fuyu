@@ -84,7 +84,7 @@ impl Pace {
         self.spent += bytes;
         if self.spent >= TURN_BYTES {
             self.spent = 0;
-            if let Err(failure) = self.timer.wait(Caller::default(), Wait { millis: 0 }).await {
+            if let Err(failure) = self.timer.wait(Caller::default(), Wait::new(0)).await {
                 eprintln!("pace wait failed: {}", failure.code);
             }
         }

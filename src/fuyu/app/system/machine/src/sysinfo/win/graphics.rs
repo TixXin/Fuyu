@@ -41,10 +41,7 @@ impl Graphics {
         if let Some(last) = self.last.as_ref().filter(|_| recent) {
             return Ok(last.clone());
         }
-        let mut source = GpuSource {
-            nvidia: self.nvidia.as_ref().and_then(|card| card.read(request)),
-            ..GpuSource::default()
-        };
+        let mut source = GpuSource::new().with_nvidia(self.nvidia.as_ref().and_then(|card| card.read(request)));
         if let Some(counters) = &self.counters {
             if self.collected.is_none() {
                 source.pending = counters.collect().is_ok();
@@ -118,20 +115,16 @@ pub(super) fn adapters(
     let real = all
         .into_iter()
         .filter(|(id, _)| card_name(cards, id) != Some(&None));
-    real.map(|(id, engines)| GpuAdapter {
-        id: id.to_owned(),
-        name: card_name(cards, id).cloned().flatten(),
-        memory_used_bytes: memory
+    real.map(|(id, engines)| GpuAdapter::new()
+        .with_id(id.to_owned())
+        .with_name(card_name(cards, id).cloned().flatten())
+        .with_memory_used_bytes(memory
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case(id))
-            .map(|(_, bytes)| bytes.max(0.0) as u64),
-        engines: engines
+            .map(|(_, bytes)| bytes.max(0.0) as u64))
+        .with_engines(engines
             .into_values()
-            .map(|(kind, percent)| GpuEngine {
-                kind: kind.to_owned(),
-                percent: percent.min(100.0),
-            })
-            .collect(),
-    })
+            .map(|(kind, percent)| GpuEngine::new().with_kind(kind.to_owned()).with_percent(percent.min(100.0)))
+            .collect()))
     .collect()
 }

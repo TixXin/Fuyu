@@ -241,12 +241,7 @@ pub fn parse_old_seen(attention_json: Option<&str>, seen_turns_json: Option<&str
 }
 
 async fn read_text(fs: &dyn Fs, path: String) -> Result<Option<String>, Failure> {
-    let request = Read {
-        path,
-        offset: 0,
-        length: Some(512 * 1024),
-        blob: false,
-    };
+    let request = Read::new(path).with_offset(0).with_length(Some(512 * 1024)).with_blob(false);
     match fs.read(Caller::default(), request).await {
         Ok(found) => Ok(match found.content {
             Content::Text(text) => Some(text),
@@ -263,13 +258,11 @@ pub async fn migrate(
     fs: Arc<dyn Fs>,
     hidden_legacy: BTreeSet<String>,
 ) -> Result<Migrated, Failure> {
-    let wanted = Wanted {
-        keys: vec![
+    let wanted = Wanted::new(vec![
             OLD_SETTINGS_KEY.to_owned(),
             OLD_SOUNDS_KEY.to_owned(),
             OLD_SEEN_KEY.to_owned(),
-        ],
-    };
+        ]);
     let settings = legacy.settings(Caller::default(), wanted).await?;
     let (adopted, pack) = map_old_settings(
         settings.values.get(OLD_SETTINGS_KEY).map(String::as_str),

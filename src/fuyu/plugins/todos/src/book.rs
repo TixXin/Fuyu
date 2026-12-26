@@ -249,7 +249,7 @@ impl Book {
             title: todo.title.clone(),
             created_at: now,
             project: todo.project.clone(),
-            priority: todo.priority,
+            priority: todo.priority.clone(),
             color: todo.color,
             repeat: Some(next),
             time: todo.time.clone(),

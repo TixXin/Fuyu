@@ -38,10 +38,7 @@ fn listening(port: u16) -> app_system_base::Result<Vec<Listener>> {
             return Ok(rows
                 .iter()
                 .filter(|row| u16::from_be((row.dwLocalPort & 0xffff) as u16) == port)
-                .map(|row| Listener {
-                    pid: row.dwOwningPid,
-                    address: Ipv4Addr::from(row.dwLocalAddr.to_ne_bytes()).to_string(),
-                })
+                .map(|row| Listener::new(row.dwOwningPid, Ipv4Addr::from(row.dwLocalAddr.to_ne_bytes()).to_string()))
                 .collect());
         }
         if code != ERROR_INSUFFICIENT_BUFFER.0 && code != NO_ERROR.0 {
@@ -69,10 +66,7 @@ mod tests {
         let found = listening(port).expect("table");
         assert_eq!(
             found,
-            vec![Listener {
-                pid: std::process::id(),
-                address: "127.0.0.1".to_owned()
-            }]
+            vec![Listener::new(std::process::id(), "127.0.0.1".to_owned())]
         );
         drop(server);
         assert!(listening(port).expect("table").is_empty());

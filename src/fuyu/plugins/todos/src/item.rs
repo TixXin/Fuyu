@@ -39,16 +39,17 @@ impl Color {
 
 pub const PRIORITIES: [Priority; 3] = [Priority::High, Priority::Medium, Priority::Low];
 
-pub const fn priority_id(priority: Priority) -> &'static str {
+pub fn priority_id(priority: &Priority) -> &'static str {
     match priority {
         Priority::High => "high",
         Priority::Medium => "medium",
         Priority::Low => "low",
+        _ => "none",
     }
 }
 
 pub fn priority_from(id: &str) -> Option<Priority> {
-    PRIORITIES.into_iter().find(|priority| priority_id(*priority) == id)
+    PRIORITIES.into_iter().find(|priority| priority_id(priority) == id)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

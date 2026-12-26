@@ -75,7 +75,7 @@ impl PowerEvents {
 
     pub fn is_locked(&self) -> Result<Locked> {
         let locked = self.0.session.is_locked()?;
-        Ok(Locked { locked })
+        Ok(Locked::new(locked))
     }
 
     pub fn source(&self) -> Result<Source> {
@@ -106,7 +106,7 @@ impl PowerEvents {
 
 fn source(session: &dyn Session) -> Result<Source> {
     let battery = session.on_battery()?;
-    Ok(Source { battery })
+    Ok(Source::new(battery))
 }
 
 fn listen(shared: Arc<Shared>, change: Change, tell: Tell) -> Result<Subscription> {

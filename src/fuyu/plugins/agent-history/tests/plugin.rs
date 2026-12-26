@@ -15,12 +15,7 @@ use serde_json::json;
 use world::{DAY, HOUR, NOON, TODAY, World, midnight_now, page, session, sync_now};
 
 fn select_provider(fake: &mut fuyu_plugin::fake::Fake<AgentHistory>, provider: &str) {
-    let act = UserAct {
-        action: Action::of(&Act::Provider),
-        list: None,
-        row: None,
-        value: Some(provider.into()),
-    };
+    let act = UserAct::new(Action::of(&Act::Provider)).with_list(None).with_row(None).with_value(Some(provider.into()));
     fake.act(&page(), act);
 }
 
@@ -259,14 +254,14 @@ fn focus_uses_agents_open_falls_back_to_terminals_and_reports_miss_or_fail() {
     sync_now(&mut fake);
     let row_id = format!("{TODAY}:claudeCode:a");
 
-    world.agents.set_open(Ok(Landed { reach: Reach::Session, ..Landed::default() }));
+    world.agents.set_open(Ok(Landed::new().with_reach(Reach::Session)));
     fake.tap(&page(), &row_id);
     assert_eq!(world.agents.opened().len(), 1);
     assert!(world.terminals.jumped().is_empty());
     assert!(!fake.texts(&page()).iter().any(|t| t.contains("不在打开状态")));
 
     world.agents.set_open(Ok(Landed::default()));
-    world.terminals.answer(Landed { reach: Reach::Window, ..Landed::default() });
+    world.terminals.answer(Landed::new().with_reach(Reach::Window));
     fake.tap(&page(), &row_id);
     assert_eq!(world.terminals.jumped().len(), 1);
     assert!(!fake.texts(&page()).iter().any(|t| t.contains("不在打开状态")));
@@ -279,7 +274,7 @@ fn focus_uses_agents_open_falls_back_to_terminals_and_reports_miss_or_fail() {
     fake.tap(&page(), &row_id);
     assert!(fake.texts(&page()).iter().any(|t| t.contains("没能跳到这个会话")));
 
-    world.agents.set_open(Ok(Landed { reach: Reach::Session, ..Landed::default() }));
+    world.agents.set_open(Ok(Landed::new().with_reach(Reach::Session)));
     fake.tap(&page(), &row_id);
     assert!(!fake.texts(&page()).iter().any(|t| t.contains("没能跳到这个会话")));
 }
@@ -356,11 +351,7 @@ fn narrow_window_renders_valid_tree() {
     fake.send(Inbound::Render {
         id: 999,
         surface: page(),
-        frame: Frame {
-            width: 300,
-            height: 360,
-            dark: true,
-        },
+        frame: Frame::new(300, 360, true),
     });
     let tree: Node = fake.render(&page());
     assert!(check(&tree).is_ok());
@@ -378,10 +369,7 @@ fn timezone_change_rearms_midnight_and_updates_grouping() {
 
     fake.emit(
         TimerV1::clock(),
-        &Now {
-            unix_ms: at as i64,
-            utc_offset_minutes: 540,
-        },
+        &Now::new(at as i64, 540),
     );
     let after = serde_json::to_string(&fake.render(&page())).expect("json");
     assert!(after.contains("\"id\":\"2026-12-17\",\"title\":\"昨天\""));

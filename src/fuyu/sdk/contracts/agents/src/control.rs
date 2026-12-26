@@ -19,9 +19,8 @@ pub const MAX_TEXT: usize = 32 * 1024;
 /// Why something cannot be done to a session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum No {
-    /// No such session is known.
-    Unknown,
     /// It runs on another computer.
     Remote,
     /// It waits for an answer or an approval: typed words would land in that question.
@@ -40,11 +39,15 @@ pub enum No {
     TooLong,
     /// The way there did not take it.
     Failed,
+    /// No such session is known, or the reason is newer than this plugin.
+    #[serde(other)]
+    Unknown,
 }
 
 /// Which way the words take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Via {
     /// Typed into its tmux pane.
     Tmux,
@@ -54,11 +57,14 @@ pub enum Via {
     Editor,
     /// The conversation is continued by the agent's own command line, out of sight.
     CommandLine,
+    #[serde(other)]
+    Unknown,
 }
 
 /// What can be done to a session now. Ask again when its status changes.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Can {
     /// The way a message would go; none when it cannot be sent.
     pub send: Option<Via>,
@@ -68,9 +74,22 @@ pub struct Can {
     pub no_interrupt: Option<No>,
 }
 
+impl Can {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Can {
+    with_send => send: Option<Via>,
+    with_no_send => no_send: Option<No>,
+    with_no_interrupt => no_interrupt: Option<No>,
+});
+
 /// A message for a session.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Say {
     /// [`crate::Session::agent`].
     pub agent: String,
@@ -80,9 +99,16 @@ pub struct Say {
     pub text: String,
 }
 
+impl Say {
+    pub const fn new(agent: String, id: String, text: String) -> Self {
+        Self { agent, id, text }
+    }
+}
+
 /// What became of a message or an interrupt.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Outcome {
     /// The way it went; none when it did not.
     pub via: Option<Via>,
@@ -90,9 +116,18 @@ pub struct Outcome {
     pub no: Option<No>,
 }
 
+impl Outcome {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Outcome { with_via => via: Option<Via>, with_no => no: Option<No> });
+
 /// A mark set on a session.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Mark {
     /// [`crate::Session::agent`].
     pub agent: String,
@@ -100,6 +135,12 @@ pub struct Mark {
     pub id: String,
     /// Set it or take it back.
     pub on: bool,
+}
+
+impl Mark {
+    pub const fn new(agent: String, id: String, on: bool) -> Self {
+        Self { agent, id, on }
+    }
 }
 
 service! {

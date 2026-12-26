@@ -70,8 +70,9 @@ pub fn may(verdict: Verdict, grant: Grant) -> Result<(), Refused> {
         Verdict::Deny => Grant::Deny,
         Verdict::Allow => Grant::Allow,
         Verdict::Always | Verdict::Answers => Grant::Always,
+        _ => return Err(Refused::new("NOT_PERMITTED", "Unknown decision.")),
     };
-    if grant == Grant::None {
+    if grant <= Grant::None {
         return Err(Refused::new("PERMISSION_DENIED", "Phone remote is not authorized to decide agent approvals."));
     }
     if grant >= needs {
@@ -99,7 +100,7 @@ pub async fn decide(approvals: Arc<dyn Approvals>, known: Numbered, choice: Choi
     if choice.verdict == Verdict::Always && always(one).is_none_or(|always| always.id != choice.scope) {
         return Err(Refused::new("SCOPE_MISMATCH", "The approval scope no longer matches the active request."));
     }
-    let said = Decide { id: known.id, digest: known.digest, verdict: choice.verdict, message: choice.message, answers: choice.answers, ..Decide::default() };
+    let said = Decide::new(known.id, known.digest, choice.verdict).with_message(choice.message).with_answers(choice.answers);
     approvals.decide(Caller::default(), said).await.map_err(refused)?;
     whole(&json!({ "accepted": true, "id": choice.number, "decision": decision(choice.verdict) }))
 }

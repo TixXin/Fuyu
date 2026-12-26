@@ -23,7 +23,7 @@ fn newest(mut seen: Vec<Seen>) -> Vec<Seen> {
 
 async fn list(services: &Services, folder: &str) -> Vec<Seen> {
     let (out, pages) = collect::<TreePage>();
-    let request = Tree { path: folder.to_owned(), max_depth: 1, folders: true, ..Tree::default() };
+    let request = Tree::new().with_path(folder.to_owned()).with_max_depth(1).with_folders(true);
     if let Err(failure) = services.scan.tree(Caller::default(), request, out).await {
         eprintln!("a folder of recent files could not be listed: {}", failure.code);
         return Vec::new();
@@ -53,7 +53,7 @@ pub async fn recent(services: Services, opened: Vec<Hit>) -> (Vec<Hit>, Vec<Stri
     let paths: Vec<String> = opened.iter().map(|hit| &hit.path).chain(found.iter().map(|one| &one.hit.path)).cloned().collect();
     let statuses = match paths.is_empty() {
         true => Vec::new(),
-        false => services.fs.stat(Caller::default(), Stat { paths: paths.clone() }).await.unwrap_or_default(),
+        false => services.fs.stat(Caller::default(), Stat::new(paths.clone())).await.unwrap_or_default(),
     };
     let status = |path: &str| paths.iter().position(|known| known == path).and_then(|at| statuses.get(at));
     let missing = |path: &str| status(path).is_some_and(|status| status.state == State::Missing);

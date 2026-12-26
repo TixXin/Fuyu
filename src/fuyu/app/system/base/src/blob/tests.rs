@@ -155,20 +155,13 @@ fn plugins_call_it_through_the_contract() {
     let id = blobs.put("a", b"hello".to_vec()).unwrap();
     let service = BlobService(blobs);
     let me = || Caller::of(&Arc::from("a"));
-    let range = Range {
-        id,
-        offset: 1,
-        length: Some(3),
-    };
+    let range = Range::new(id).with_offset(1).with_length(Some(3));
     assert_eq!(
         wait(service.read(me(), range.clone())),
         Ok(Bytes(b"ell".to_vec()))
     );
-    assert_eq!(wait(service.size(me(), Id { id })), Ok(5));
-    let save = Save {
-        id,
-        path: "kept".into(),
-    };
+    assert_eq!(wait(service.size(me(), Id::new(id))), Ok(5));
+    let save = Save::new(id, "kept".into());
     assert!(
         wait(service.save(me(), save.clone()))
             .unwrap()
@@ -182,10 +175,10 @@ fn plugins_call_it_through_the_contract() {
         wait(service.save(stranger.clone(), save)).unwrap_err().code,
         "not-found"
     );
-    assert_eq!(wait(service.release(stranger, Id { id })), Ok(false));
-    assert_eq!(wait(service.release(me(), Id { id })), Ok(true));
+    assert_eq!(wait(service.release(stranger, Id::new(id))), Ok(false));
+    assert_eq!(wait(service.release(me(), Id::new(id))), Ok(true));
     assert_eq!(
-        wait(service.size(me(), Id { id })).unwrap_err().code,
+        wait(service.size(me(), Id::new(id))).unwrap_err().code,
         "not-found"
     );
 }

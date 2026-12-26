@@ -13,7 +13,7 @@ impl Plugin for Asks {
     type Act = ();
 
     fn start(&mut self, cx: &mut Cx<()>) {
-        cx.banner("ask", &Banner { title: "?".into(), ..Banner::default() });
+        cx.banner("ask", &Banner::new().with_title("?".into()));
     }
 
     fn banner_closed(&mut self, id: &str, why: Closed, _cx: &mut Cx<()>) {

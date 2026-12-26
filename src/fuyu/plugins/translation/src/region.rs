@@ -17,7 +17,7 @@ impl Translation {
     pub(crate) fn pick(&mut self, cx: &mut Cx<Act>) {
         self.region.opening = true;
         let pick = cx.service::<ScreenPickV1>();
-        let open = Open { quick: true, ..Open::default() };
+        let open = Open::new().with_quick(true);
         cx.run(async move { pick.open(Caller::default(), open).await }, |opened| Act::Opened(opened.map(|opened| opened.session)));
     }
 
@@ -37,12 +37,12 @@ impl Translation {
 
     fn close(session: u64, cx: &mut Cx<Act>) {
         let pick = cx.service::<ScreenPickV1>();
-        cx.send(async move { pick.finish(Caller::default(), Finish { session, then: Then::Close }).await });
+        cx.send(async move { pick.finish(Caller::default(), Finish::new(session, Then::Close)).await });
     }
 
     fn drop_shot(shot: &Shot, cx: &mut Cx<Act>) {
         let (blob, id) = (cx.service::<BlobV1>(), shot.blob);
-        cx.send(async move { blob.release(Caller::default(), Id { id }).await.map(drop) });
+        cx.send(async move { blob.release(Caller::default(), Id::new(id)).await.map(drop) });
     }
 
     pub(crate) fn picked(&mut self, picked: Picked, cx: &mut Cx<Act>) {
@@ -62,7 +62,7 @@ impl Translation {
                 Self::close(session, cx);
                 Self::drop_shot(&shot, cx);
             }
-            What::Failed { reason, open } => {
+            What::Failed { reason, open, .. } => {
                 eprintln!("the pick failed: {reason}");
                 if ours {
                     self.region.session = open.then_some(session);
@@ -76,6 +76,7 @@ impl Translation {
                     self.region.session = Some(session);
                 }
             }
+            _ => {}
         }
     }
 }

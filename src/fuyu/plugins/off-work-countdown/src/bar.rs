@@ -47,17 +47,15 @@ impl OffWork {
         let clock_text = format_bar_clock(eval.remaining_ms, settings.show_seconds, cx);
         let name = format!("{title} · {clock_text}");
         let target = u64::try_from(target_utc_ms.max(0)).unwrap_or(0);
-        let mut trail = Trail {
-            name,
-            level: Level::Ambient,
-            tone: match eval.phase {
+        let mut trail = Trail::new()
+            .with_name(name)
+            .with_level(Level::Ambient)
+            .with_tone(match eval.phase {
                 OffWorkPhase::ToLunch | OffWorkPhase::ToOffWork => Tone::Plain,
                 OffWorkPhase::AfterWork => Tone::Dim,
                 OffWorkPhase::RestDay => Tone::Good,
-            },
-            time: Some(Clock::Countdown(target)),
-            ..Trail::default()
-        };
+            })
+            .with_time(Some(Clock::Countdown(target)));
         match settings.bar_style {
             BarStyle::Compact => {}
             BarStyle::Icon => {
@@ -86,16 +84,14 @@ impl OffWork {
             self.clear_banner(cx);
             return;
         }
-        let banner = Banner {
-            title: cx.t("banner.title").to_owned(),
-            body: cx.t("banner.body").to_owned(),
-            icon: Some(IconSource::Name("sunset".to_owned())),
-            tone: Tone::Good,
-            level: Level::Active,
-            buttons: vec![button(cx.t("banner.dismiss")).on(Act::DismissBanner(shift_key.clone()))],
-            ttl_ms,
-            ..Banner::default()
-        };
+        let banner = Banner::new()
+            .with_title(cx.t("banner.title").to_owned())
+            .with_body(cx.t("banner.body").to_owned())
+            .with_icon(Some(IconSource::Name("sunset".to_owned())))
+            .with_tone(Tone::Good)
+            .with_level(Level::Active)
+            .with_buttons(vec![button(cx.t("banner.dismiss")).on(Act::DismissBanner(shift_key.clone()))])
+            .with_ttl_ms(ttl_ms);
         self.banner_shift = Some(shift_key);
         cx.banner(BANNER, &banner);
     }
@@ -160,17 +156,17 @@ impl OffWork {
         let timer = cx.service::<TimerV1>();
         match wanted {
             Some(millis) => {
-                cx.send(async move { timer.every(Caller::default(), Every { id: TICK_TIMER.to_owned(), millis }).await });
+                cx.send(async move { timer.every(Caller::default(), Every::new(TICK_TIMER.to_owned(), millis)).await });
             }
             None => {
-                cx.send(async move { timer.cancel(Caller::default(), Cancel { id: TICK_TIMER.to_owned() }).await.map(drop) });
+                cx.send(async move { timer.cancel(Caller::default(), Cancel::new(TICK_TIMER.to_owned())).await.map(drop) });
             }
         }
     }
 
     fn set_at(&self, id: &str, at_ms: i64, cx: &mut Cx<Act>) {
         let timer = cx.service::<TimerV1>();
-        let request = At { id: id.to_owned(), at_ms, notice: None };
+        let request = At::new(id.to_owned(), at_ms);
         cx.send(async move { timer.at(Caller::default(), request).await });
     }
 
@@ -182,6 +178,6 @@ impl OffWork {
         }
         let timer = cx.service::<TimerV1>();
         let id = id.to_owned();
-        cx.send(async move { timer.cancel(Caller::default(), Cancel { id }).await.map(drop) });
+        cx.send(async move { timer.cancel(Caller::default(), Cancel::new(id)).await.map(drop) });
     }
 }

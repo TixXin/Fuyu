@@ -90,7 +90,7 @@ pub async fn fetch(legacy: Arc<dyn Legacy>, fs: Arc<dyn Fs>) -> Result<Old, Fail
     let home = home.trim_end_matches('/');
     let mut damaged = false;
     for path in [format!("{home}/{FILE}"), format!("{home}/{FILE}.bak")] {
-        let request = Read { path, ..Read::default() };
+        let request = Read::new(path);
         let text = match fs.read(Caller::default(), request).await {
             Ok(read) => match read.content {
                 Content::Text(text) => Some(text),

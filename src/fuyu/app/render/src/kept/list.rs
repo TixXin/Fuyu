@@ -56,10 +56,12 @@ fn grid_spec(spec: ListSpec, cells: view::Cells) -> GridSpec {
         columns: match cells.columns {
             view::Columns::Count(count) => Columns::Count(count as usize),
             view::Columns::Least(least) => Columns::Least(least),
+            _ => Columns::Count(1),
         },
         look: match cells.look {
             view::Look::Picture => Look::Picture,
             view::Look::Tile => Look::Tile,
+            _ => Look::Picture,
         },
         gap: convert::size(cells.gap),
         picks: spec.picks,
@@ -483,7 +485,7 @@ impl Page {
             ListDone::Picks(ids) => at.tell(&kept.wants.pick, list, None, picked(ids)),
             ListDone::Move { id, group, before } => {
                 let value = if kept.ways.crosses {
-                    serde_json::to_value(view::Moved { group: group.to_string(), before: before.as_ref().map(ToString::to_string) }).ok()
+                    serde_json::to_value(view::Moved::new().with_group(group.to_string()).with_before(before.as_ref().map(ToString::to_string))).ok()
                 } else {
                     Some(before.as_ref().map_or(Json::Null, |before| Json::String(before.to_string())))
                 };

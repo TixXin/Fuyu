@@ -28,19 +28,18 @@ pub(super) fn known_dirs() -> KnownDirs {
     } else {
         temp
     };
-    KnownDirs {
-        home: home.as_deref().map(to_slash),
-        desktop: under("Desktop"),
-        documents: under("Documents"),
-        downloads: under("Downloads"),
-        pictures: under("Pictures"),
-        music: under("Music"),
-        videos: under("Movies"),
-        config: under("Library/Application Support"),
-        local_data: under("Library/Application Support"),
-        temp: Some(temp),
-        data: None,
-    }
+    KnownDirs::new()
+        .with_home(home.as_deref().map(to_slash))
+        .with_desktop(under("Desktop"))
+        .with_documents(under("Documents"))
+        .with_downloads(under("Downloads"))
+        .with_pictures(under("Pictures"))
+        .with_music(under("Music"))
+        .with_videos(under("Movies"))
+        .with_config(under("Library/Application Support"))
+        .with_local_data(under("Library/Application Support"))
+        .with_temp(Some(temp))
+        .with_data(None)
 }
 
 pub(super) fn mounted_volume(path: &Path) -> Option<PathBuf> {
@@ -113,10 +112,7 @@ mod tests {
         let read_err = service
             .read(
                 "a",
-                &Range {
-                    path: "cloud.json".into(),
-                    ..Range::default()
-                },
+                &Range::new("cloud.json".into()),
             )
             .unwrap_err();
         assert_eq!(read_err.code, Code::Unreachable);
@@ -127,16 +123,12 @@ mod tests {
         let edit_err = service
             .edit(
                 "a",
-                &Edit {
-                    path: "cloud.json".into(),
-                    content: r#"{"hooks":{"Stop":[{"command":"/h/fuyu"}]}}"#.into(),
-                    undo: vec![Step::CutItems {
+                &Edit::new("cloud.json".into(), r#"{"hooks":{"Stop":[{"command":"/h/fuyu"}]}}"#.into(), vec![Step::CutItems {
                         under: vec!["hooks".into()],
                         words: "/h/fuyu".into(),
-                    }],
-                    lasts: Lasts::UntilOff,
-                    from: None,
-                },
+                    }])
+                    .with_lasts(Lasts::UntilOff)
+                    .with_from(None),
             )
             .unwrap_err();
         assert_eq!(edit_err.code, Code::Unreachable);

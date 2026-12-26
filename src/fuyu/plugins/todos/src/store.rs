@@ -101,7 +101,7 @@ fn meta_of(book: &Book) -> BTreeMap<&'static str, String> {
 }
 
 fn statement(sql: &str, params: Vec<Value>) -> Statement {
-    Statement { sql: sql.to_owned(), params }
+    Statement::new().with_sql(sql.to_owned()).with_params(params)
 }
 
 fn text(value: impl Into<String>) -> Value {
@@ -243,7 +243,7 @@ pub async fn write(db: Arc<dyn Db>, handle: u64, statements: Vec<Statement>) -> 
             bytes += size(&statement);
             batch.push(statement);
         }
-        db.transaction(Caller::default(), Transaction { db: handle, statements: batch }).await?;
+        db.transaction(Caller::default(), Transaction::new(handle, batch)).await?;
     }
     Ok(())
 }
@@ -255,7 +255,7 @@ async fn rows(
     mut on: impl FnMut(Vec<Value>) + Movable + 'static,
 ) -> Result<(), Failure> {
     let (out, handled) = each::<Page>(move |page| page.rows.into_iter().for_each(&mut on));
-    let query = Query { db: handle, statement: statement(sql, Vec::new()), page_rows: 0 };
+    let query = Query::new(handle, statement(sql, Vec::new())).with_page_rows(0);
     db.query(Caller::default(), query, out).await?;
     handled.done()
 }
@@ -324,7 +324,7 @@ impl Reading {
 }
 
 pub async fn open(db: Arc<dyn Db>) -> Result<Loaded, Failure> {
-    let opened = db.open(Caller::default(), Open { path: PATH.to_owned(), read_only: false, reset_if_damaged: true }).await?;
+    let opened = db.open(Caller::default(), Open::new(PATH.to_owned()).with_read_only(false).with_reset_if_damaged(true)).await?;
     let schema = SCHEMA.iter().map(|sql| statement(sql, Vec::new())).collect();
     write(Arc::clone(&db), opened.db, schema).await?;
     let reading: Arc<Mutex<Reading>> = Arc::default();

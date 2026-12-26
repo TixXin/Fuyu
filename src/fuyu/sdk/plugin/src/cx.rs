@@ -155,9 +155,10 @@ impl<A: Movable + 'static> Cx<'_, A> {
             id
         };
         let name = signal.name;
+        let read = signal.reader();
         self.core.watches.insert(
             id,
-            Box::new(move |body| match serde_json::from_str::<T>(body.get()) {
+            Box::new(move |body| match read(body.get().as_bytes()) {
                 Ok(value) => then(value),
                 Err(error) => {
                     eprintln!("{name}: {error}");
@@ -270,7 +271,18 @@ impl<A: Movable + 'static> Cx<'_, A> {
 
     /// 控件带回来的值：开关的布尔、滑条的数、输入框里的字。
     pub fn value<T: DeserializeOwned>(&self) -> Option<T> {
-        let value = self.core.user.as_ref()?.1.value.clone()?;
-        serde_json::from_value(value).ok()
+        self.try_value().ok().flatten()
+    }
+
+    /// 没传返回 Ok(None)。用 Option<T> 读显式 null，会得到 Ok(Some(None))。
+    pub fn try_value<T: DeserializeOwned>(&self) -> Result<Option<T>, serde_json::Error> {
+        self.core.user.as_ref().and_then(|(_, act)| act.value.clone())
+            .map(serde_json::from_value).transpose()
+    }
+
+    /// 读表单事件，包括列表内的表单。拿不到行号时返回 None。
+    pub fn form_event<T: DeserializeOwned>(&self) -> Result<Option<fuyu_view::FormEvent<'_, T>>, serde_json::Error> {
+        let Some((_, act)) = &self.core.user else { return Ok(None) };
+        act.row.as_deref().map(|row| fuyu_view::FormEvent::read(row, act.list.is_some(), act.value.as_ref())).transpose()
     }
 }

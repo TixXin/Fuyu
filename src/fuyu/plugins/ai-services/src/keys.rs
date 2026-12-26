@@ -19,7 +19,7 @@ fn typed(text: &str) -> Option<&str> {
 }
 
 async fn read(secrets: &dyn Secrets, name: &str) -> Result<Option<String>, Trouble> {
-    match secrets.get(Caller::default(), Get { name: name.to_owned(), plugin: None }).await {
+    match secrets.get(Caller::default(), Get::new(name.to_owned()).with_plugin(None)).await {
         Ok(secret) => Ok(Some(secret.value.trim().to_owned()).filter(|value| !value.is_empty())),
         Err(failure) if failure.is(Failure::NOT_FOUND) => Ok(None),
         Err(_) => Err(Trouble::new(KEY_STORE)),
@@ -27,12 +27,12 @@ async fn read(secrets: &dyn Secrets, name: &str) -> Result<Option<String>, Troub
 }
 
 async fn write(secrets: &dyn Secrets, name: &str, value: &str) -> Result<(), Trouble> {
-    let set = Set { name: name.to_owned(), value: value.to_owned() };
+    let set = Set::new(name.to_owned(), value.to_owned());
     secrets.set(Caller::default(), set).await.map_err(|_| Trouble::new(KEY_STORE))
 }
 
 async fn forget(secrets: &dyn Secrets, name: &str) -> Result<(), Trouble> {
-    secrets.remove(Caller::default(), Remove { name: name.to_owned() }).await.map_err(|_| Trouble::new(KEY_STORE))
+    secrets.remove(Caller::default(), Remove::new(name.to_owned())).await.map_err(|_| Trouble::new(KEY_STORE))
 }
 
 pub async fn names(secrets: &dyn Secrets) -> Result<BTreeSet<String>, Trouble> {
@@ -116,12 +116,7 @@ pub async fn for_address(secrets: &dyn Secrets, provider: &Provider, address: &A
         let keyless = provider.is_custom() && address.local;
         return if keyless { Ok(None) } else { Err(Trouble { origin: address.origin.clone(), ..Trouble::new(code) }) };
     }
-    Ok(Some(SecretHeader {
-        name: "authorization".to_owned(),
-        secret: provider.id.to_owned(),
-        host: address.pinned.clone(),
-        prefix: "Bearer ".to_owned(),
-    }))
+    Ok(Some(SecretHeader::new("authorization".to_owned(), provider.id.to_owned(), address.pinned.clone()).with_prefix("Bearer ".to_owned())))
 }
 
 pub async fn clean(secrets: &dyn Secrets, sent: Option<&SecretHeader>, trouble: Trouble) -> Trouble {

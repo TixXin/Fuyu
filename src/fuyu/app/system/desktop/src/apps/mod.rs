@@ -76,12 +76,7 @@ pub fn app_at(path: &str, own: bool) -> Option<App> {
             !stem.is_empty() && (end.eq_ignore_ascii_case("exe") || end.eq_ignore_ascii_case("app"))
         })
         .map_or(file, |(stem, _)| stem);
-    (!file.is_empty()).then(|| App {
-        name: name.to_owned(),
-        file: file.to_owned(),
-        path: path.to_owned(),
-        own,
-    })
+    (!file.is_empty()).then(|| App::new(name.to_owned(), file.to_owned(), path.to_owned(), own))
 }
 
 #[cfg(test)]

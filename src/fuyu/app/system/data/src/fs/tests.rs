@@ -89,10 +89,7 @@ impl Setup {
 }
 
 fn text(path: &str, content: &str) -> Put {
-    Put {
-        path: path.into(),
-        content: Content::Text(content.into()),
-    }
+    Put::new(path.into(), Content::Text(content.into()))
 }
 
 fn range(path: &str) -> Range {
@@ -153,10 +150,7 @@ fn files_are_written_appended_and_read_whole_or_in_part() {
     let content = Content::Bytes(Bytes(big.clone()));
     fs.write(
         "a",
-        Put {
-            path: written.clone(),
-            content,
-        },
+        Put::new(written.clone(), content),
     )
     .unwrap();
     assert_eq!(code(fs.read("a", &range(&written))), Code::Invalid);
@@ -167,10 +161,7 @@ fn files_are_written_appended_and_read_whole_or_in_part() {
     let Content::Blob(id) = fs.read("a", &held).unwrap().content else {
         panic!("not a blob");
     };
-    let held = |path: &str| Put {
-        path: path.into(),
-        content: Content::Blob(id),
-    };
+    let held = |path: &str| Put::new(path.into(), Content::Blob(id));
     fs.write("a", held("copy")).unwrap();
     assert_eq!(std::fs::read(setup.own("copy")).unwrap(), big);
     fs.append("a", held("log")).unwrap();
@@ -194,10 +185,7 @@ fn writing_refuses_what_it_should_not_replace() {
     assert_eq!(code(fs.append("a", text("no/folder", "x"))), Code::NotFound);
     assert_eq!(code(fs.write("a", text(".", "x"))), Code::Invalid);
     assert_eq!(code(fs.write("a", text("", "x"))), Code::Invalid);
-    let stolen = Put {
-        path: "kept".into(),
-        content: Content::Blob(99),
-    };
+    let stolen = Put::new("kept".into(), Content::Blob(99));
     assert_eq!(code(fs.write("a", stolen)), Code::NotFound);
     assert!(!setup.own("kept").exists());
     link_dir(&setup.own("door"), &setup.dir.join("out"));
@@ -291,11 +279,7 @@ fn the_trail_tells_reading_writing_and_deleting_apart() {
     let (_, folder) = setup.outside("");
     let out = |name: &str| setup.outside(name).1;
     let rename = |from: &str, to: &str| {
-        let request = Rename {
-            from: from.into(),
-            to: to.into(),
-            replace: false,
-        };
+        let request = Rename::new(from.into(), to.into()).with_replace(false);
         fs.rename("a", &request).unwrap();
         noted()
     };
@@ -319,11 +303,7 @@ fn the_trail_tells_reading_writing_and_deleting_apart() {
 
     fs.trash("a", &out("back")).unwrap();
     assert_eq!(noted(), ["delete back"]);
-    let remove = Remove {
-        path: out("made"),
-        recursive: false,
-        permanent: true,
-    };
+    let remove = Remove::new(out("made")).with_recursive(false).with_permanent(true);
     fs.remove("a", &remove).unwrap();
     assert_eq!(noted(), ["delete made"]);
 }
@@ -335,11 +315,7 @@ fn moving_does_not_overwrite_unless_asked() {
     fs.write("a", text("one", "1")).unwrap();
     fs.write("a", text("two", "2")).unwrap();
     let rename = |from: &str, to: &str, replace| {
-        let request = Rename {
-            from: from.into(),
-            to: to.into(),
-            replace,
-        };
+        let request = Rename::new(from.into(), to.into()).with_replace(replace);
         fs.rename("a", &request)
     };
     assert_eq!(code(rename("one", "two", false)), Code::Invalid);
@@ -382,11 +358,7 @@ fn what_is_removed_outside_goes_to_the_bin() {
     let setup = Setup::new("fs-remove");
     let fs = &setup.fs;
     let remove = |path: &str, recursive, permanent| {
-        let request = Remove {
-            path: path.into(),
-            recursive,
-            permanent,
-        };
+        let request = Remove::new(path.into()).with_recursive(recursive).with_permanent(permanent);
         fs.remove("a", &request)
     };
     fs.write("a", text("mine", "x")).unwrap();
@@ -416,10 +388,7 @@ fn what_is_removed_outside_goes_to_the_bin() {
     remove("door", true, false).unwrap();
     assert!(!setup.own("door").exists() && kept.exists());
 
-    let request = Remove {
-        path: written.clone(),
-        ..Remove::default()
-    };
+    let request = Remove::new(written.clone());
     fs.remove("", &request).unwrap();
     assert_eq!(
         setup.binned(),
@@ -438,10 +407,7 @@ fn trash_keeps_the_file_where_there_is_no_bin() {
     std::fs::write(&kept, "x").unwrap();
     *setup.bin.none.lock().unwrap() = true;
     assert_eq!(code(fs.trash("a", "mine")), Code::Unsupported);
-    let remove = Remove {
-        path: written.clone(),
-        ..Remove::default()
-    };
+    let remove = Remove::new(written.clone());
     assert_eq!(code(fs.remove("a", &remove)), Code::Unsupported);
     assert!(setup.own("mine").exists() && kept.exists());
     *setup.bin.none.lock().unwrap() = false;
@@ -479,26 +445,19 @@ fn plugins_call_it_through_the_contract() {
     let setup = Setup::new("fs-service");
     let service = FsService(setup.fs.clone());
     let me = || Caller::of(&Arc::from("a"));
-    let at = |path: &str| At { path: path.into() };
+    let at = |path: &str| At::new(path.into());
     wait(service.create_dir(me(), at("d"))).unwrap();
     wait(service.write(me(), text("d/f", "a"))).unwrap();
     wait(service.append(me(), text("d/f", "b"))).unwrap();
     assert_eq!(wait(service.read(me(), range("d/f"))).unwrap().size, 2);
     assert_eq!(wait(service.list(me(), at("d"))).unwrap().entries.len(), 1);
     let paths = vec!["d/f".into()];
-    let found = wait(service.stat(me(), Stat { paths })).unwrap();
+    let found = wait(service.stat(me(), Stat::new(paths))).unwrap();
     assert_eq!(found[0].state, State::Present);
-    let rename = Rename {
-        from: "d/f".into(),
-        to: "d/g".into(),
-        replace: false,
-    };
+    let rename = Rename::new("d/f".into(), "d/g".into()).with_replace(false);
     wait(service.rename(me(), rename)).unwrap();
     wait(service.trash(me(), at("d/g"))).unwrap();
-    let folder = Remove {
-        path: "d".into(),
-        ..Remove::default()
-    };
+    let folder = Remove::new("d".into());
     wait(service.remove(me(), folder)).unwrap();
     assert!(wait(service.known_dirs(me(), ())).unwrap().home.is_some());
     let refused = wait(service.read(me(), range("d/g"))).unwrap_err();
@@ -506,16 +465,12 @@ fn plugins_call_it_through_the_contract() {
 }
 
 fn hooked(path: &str, content: &str) -> Edit {
-    Edit {
-        path: path.into(),
-        content: content.into(),
-        undo: vec![Step::CutItems {
+    Edit::new(path.into(), content.into(), vec![Step::CutItems {
             under: vec!["hooks".into()],
             words: "/h/fuyu".into(),
-        }],
-        lasts: Lasts::UntilOff,
-        from: None,
-    }
+        }])
+        .with_lasts(Lasts::UntilOff)
+        .with_from(None)
 }
 
 const OURS: &str = r#"{"a":1,"hooks":{"Stop":[{"command":"/h/fuyu stop"}]}}"#;
@@ -543,7 +498,7 @@ fn an_edit_made_from_text_the_file_no_longer_holds_is_refused() {
     let setup = Setup::new("fs-edit-stale");
     let fs = &setup.fs;
     let (path, written) = setup.outside("settings.json");
-    let edit = |from: &str| Edit { from: Some(from.into()), ..hooked(&written, OURS) };
+    let edit = |from: &str| hooked(&written, OURS).with_from(Some(from.into()));
     std::fs::write(&path, "{\"a\":2}").unwrap();
     for stale in ["{\"a\":1}", ""] {
         assert_eq!(fs.edit("a", &edit(stale)).unwrap_err().code, Code::Busy);
@@ -646,10 +601,7 @@ fn a_different_directory_with_the_same_folded_name_uses_the_bin() {
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
             let alias = other.join("file");
             fs::write(&alias, "mine").unwrap();
-            let remove = Remove {
-                path: to_slash(&alias),
-                ..Remove::default()
-            };
+            let remove = Remove::new(to_slash(&alias));
             setup.fs.remove("a", &remove).unwrap();
             assert_eq!(setup.binned(), 0);
             return;
@@ -658,10 +610,7 @@ fn a_different_directory_with_the_same_folded_name_uses_the_bin() {
     }
     let path = other.join("file");
     fs::write(&path, "keep").unwrap();
-    let remove = Remove {
-        path: to_slash(&path),
-        ..Remove::default()
-    };
+    let remove = Remove::new(to_slash(&path));
     setup.fs.remove("a", &remove).unwrap();
     assert_eq!(setup.binned(), 1);
 }

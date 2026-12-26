@@ -10,11 +10,18 @@ use serde::{Deserialize, Serialize};
 
 /// One program listening for TCP connections.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Listener {
     /// Its process number.
     pub pid: u32,
     /// The local IPv4 address it listens on, such as `127.0.0.1` or `0.0.0.0`.
     pub address: String,
+}
+
+impl Listener {
+    pub const fn new(pid: u32, address: String) -> Self {
+        Self { pid, address }
+    }
 }
 
 service! {

@@ -141,14 +141,14 @@ impl Chime {
             mark
         };
         let until = rings_for(length(wav), repeat);
-        if let Err(error) = audio.play(Play { id: mark.clone(), path, volume: 1.0, looping: until.is_some() }) {
+        if let Err(error) = audio.play(Play::new(mark.clone(), path).with_volume(1.0).with_looping(until.is_some())) {
             return log::warn!("the sound {name} did not play: {}", error.message);
         }
         if let Some(until) = until {
             let audio = Arc::clone(audio);
             drop(std::thread::Builder::new().name("chime".into()).spawn(move || {
                 std::thread::sleep(until);
-                audio.stop(&Stop { id: mark });
+                audio.stop(&Stop::new(mark));
             }));
         }
     }
@@ -156,7 +156,7 @@ impl Chime {
     pub fn hush(&self, id: &str) {
         let mark = self.playing().now.remove(id);
         if let (Some(audio), Some(id)) = (self.audio.get(), mark) {
-            audio.stop(&Stop { id });
+            audio.stop(&Stop::new(id));
         }
     }
 }

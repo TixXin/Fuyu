@@ -90,11 +90,7 @@ impl Scan {
             }
             let file = file as u32;
             if let Err(error) = self.find_in(owner, file, path, request, cancel, &mut pages) {
-                pages.page.unread.push(Unread {
-                    file,
-                    code: error.code.as_str().to_owned(),
-                    message: error.message,
-                });
+                pages.page.unread.push(Unread::new(file, error.code.as_str().to_owned(), error.message));
             }
         }
         if cancel.load(Ordering::Relaxed) {
@@ -164,13 +160,7 @@ impl Scan {
                     }
                     return Err(Error::timeout("the search was cancelled or took too long"));
                 }
-                pages.found(Found {
-                    file,
-                    rule,
-                    number,
-                    offset,
-                    line,
-                })?;
+                pages.found(Found::new(file, rule, number, offset, line))?;
                 given += 1;
             }
             offset += piece.taken();

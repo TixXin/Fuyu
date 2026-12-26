@@ -205,42 +205,28 @@ fn controls_form(state: &CenterPattern, config: &Config, env: &Env) -> Node {
     let mut pet_field = Field::new(
         "pet",
         env.t("form.pet"),
-        Control::Select {
-            options: pet_opts,
-            value: config.pet.clone(),
-        },
+        Control::select(pet_opts, config.pet.clone()),
     );
     if matches!(state.scan_state, ScanState::Scanning) {
         pet_field.disabled = env.t("pets.loading").to_owned();
     }
 
-    let appearance = Section {
-        title: env.t("form.appearance").to_owned(),
-        hint: env.t("form.appearanceHint").to_owned(),
-        rows: vec![
+    let appearance = Section::new(vec![
             Field::new(
                 "pattern",
                 env.t("form.pattern"),
-                Control::Choice {
-                    options: pattern_options,
-                    value: config.pattern.id().to_owned(),
-                },
+                Control::choice(pattern_options, config.pattern.id().to_owned()),
             ),
             pet_field,
             Field::new(
                 "size",
                 env.t("form.size"),
-                Control::Slider {
-                    value: f64::from(config.size),
-                    min: 16.0,
-                    max: 30.0,
-                    step: 1.0,
-                    bind: String::new(),
-                },
+                Control::slider(f64::from(config.size), 16.0, 30.0, 1.0, String::new()),
             ),
             Field::new("nightDoze", env.t("form.nightDoze"), Control::Toggle(config.night_doze)),
-        ],
-    };
+        ])
+        .with_title(env.t("form.appearance").to_owned())
+        .with_hint(env.t("form.appearanceHint").to_owned());
 
     let (status_text, status_tone) = match &state.scan_state {
         ScanState::Idle | ScanState::Scanning => (env.t("pets.loading").to_owned(), Tone::Dim),
@@ -248,27 +234,20 @@ fn controls_form(state: &CenterPattern, config: &Config, env: &Env) -> Node {
         ScanState::Ready => (env.tf("form.foundCount", &[("count", &state.pets.len())]), Tone::Plain),
     };
 
-    let packs = Section {
-        title: env.t("form.packs").to_owned(),
-        hint: env.t("form.packsHint").to_owned(),
-        rows: vec![
+    let packs = Section::new(vec![
             Field::new(
                 "status",
                 env.t("form.status"),
-                Control::Status {
-                    text: status_text,
-                    tone: status_tone,
-                },
+                Control::status(status_text, status_tone),
             ),
             Field::new(
                 "rescan",
                 env.t("form.packs"),
-                Control::Button {
-                    label: env.t("form.rescan").to_owned(),
-                },
+                Control::button(env.t("form.rescan").to_owned()),
             ),
-        ],
-    };
+        ])
+        .with_title(env.t("form.packs").to_owned())
+        .with_hint(env.t("form.packsHint").to_owned());
 
     form([appearance, packs]).on(Act::Form).into()
 }

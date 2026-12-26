@@ -32,7 +32,7 @@ impl Contract for BlobService {
         let (blobs, who) = (self.0.clone(), owner(&caller).to_owned());
         self.0.inner.calls.run(owner(&caller), BUDGET, move |call| {
             let path = blobs.save_for(&who, request.id, &request.path, &call)?;
-            Ok(Saved { path })
+            Ok(Saved::new(path))
         })
     }
 

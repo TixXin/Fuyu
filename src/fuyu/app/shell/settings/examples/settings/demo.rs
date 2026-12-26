@@ -22,10 +22,7 @@ pub struct Demo {
 }
 
 fn words(zh: &str, en: &str) -> Words {
-    Words {
-        zh: zh.into(),
-        en: en.into(),
-    }
+    Words::new(zh.into(), en.into())
 }
 
 fn accent() -> String {
@@ -139,18 +136,14 @@ fn cards() -> Vec<Card> {
 }
 
 fn setting(key: &str, kind: SettingKind, title: Words, default: Value) -> Setting {
-    Setting {
-        key: key.into(),
-        kind,
-        title,
-        default,
-        help: None,
-        options: Vec::new(),
-        min: None,
-        max: None,
-        systems: Vec::new(),
-        extra: BTreeMap::new(),
-    }
+    Setting::new(key.into(), kind, title)
+        .with_default(default)
+        .with_help(None)
+        .with_options(Vec::new())
+        .with_min(None)
+        .with_max(None)
+        .with_systems(Vec::new())
+        .with_extra(BTreeMap::new())
 }
 
 fn entry(plugin: &str, title: Words, settings: Vec<Setting>) -> Entry {

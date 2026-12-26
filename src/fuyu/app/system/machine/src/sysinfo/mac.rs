@@ -190,11 +190,10 @@ fn disk() -> Option<DiskInfo> {
     }
     let block = u64::from(stats.f_bsize);
     let total = stats.f_blocks.saturating_mul(block);
-    (total > 0).then(|| DiskInfo {
-        mount: "/".to_owned(),
-        free_bytes: stats.f_bavail.saturating_mul(block),
-        total_bytes: total,
-    })
+    (total > 0).then(|| DiskInfo::new()
+        .with_mount("/".to_owned())
+        .with_free_bytes(stats.f_bavail.saturating_mul(block))
+        .with_total_bytes(total))
 }
 
 fn found<T>(all: Vec<T>, what: &str) -> Result<Vec<T>> {
@@ -239,10 +238,7 @@ impl Meter for System {
     }
 
     fn gpu(&self, request: GpuRequest) -> Result<GpuSource> {
-        Ok(GpuSource {
-            shared: graphics::card(request.detail, request.memory),
-            ..GpuSource::default()
-        })
+        Ok(GpuSource::new().with_shared(graphics::card(request.detail, request.memory)))
     }
 
     fn tasks(&self) -> Result<Vec<Task>> {

@@ -19,6 +19,10 @@ impl Fields {
         serde_json::from_str(self.0.get(key)?.get()).ok()
     }
 
+    fn value(&self, key: &str) -> Option<Option<serde_json::Value>> {
+        self.0.get(key).map(|raw| serde_json::from_str(raw.get())).transpose().ok()
+    }
+
     fn take(&mut self, key: &str) -> Option<Box<RawValue>> {
         self.0.remove(key)
     }
@@ -39,16 +43,17 @@ fn start(mut fields: Fields) -> Option<Start> {
         utc_offset_min: fields.need("utc_offset_min")?,
         data_dir: fields.need("data_dir")?,
         system: fields.or_default("system")?,
+        view_nodes: fields.or_default("view_nodes")?,
     })
 }
 
 fn user_act(body: &RawValue) -> Option<UserAct> {
     let fields = Fields::of(body)?;
     Some(UserAct {
-        action: Action(fields.need("action")?),
+        action: Action::new(fields.need("action")?),
         list: fields.or_default("list")?,
         row: fields.or_default("row")?,
-        value: fields.or_default("value")?,
+        value: fields.value("value")?,
     })
 }
 
@@ -75,7 +80,7 @@ fn read(kind: &str, body: &RawValue) -> Option<Inbound> {
         "visible" => Inbound::Visible { surface: f.need("surface")?, visible: f.need("visible")? },
         "closed" => Inbound::Closed { surface: f.need("surface")?, why: f.need("why")? },
         "settings" => Inbound::Settings { values: f.need("values")? },
-        "command" => Inbound::Command { id: f.need("id")?, command: f.need("command")?, input: f.or_default("input")? },
+        "command" => Inbound::Command { id: f.need("id")?, command: f.need("command")?, input: f.value("input")? },
         "stop" => Inbound::Stop { id: f.need("id")? },
         "saved" => Inbound::Saved { saved: f.need("saved")? },
         _ => return None,

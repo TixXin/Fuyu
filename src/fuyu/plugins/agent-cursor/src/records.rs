@@ -99,7 +99,7 @@ async fn workspace(fs: &dyn Fs, project: &str) -> String {
         }
         let ends: Vec<usize> = rest.match_indices('-').map(|(at, _)| at).chain([rest.len()]).take(MAX_STAT).collect();
         let paths = ends.iter().map(|end| format!("{path}/{}", &rest[..*end])).collect();
-        let Ok(found) = fs.stat(Caller::default(), Stat { paths }).await else { return String::new() };
+        let Ok(found) = fs.stat(Caller::default(), Stat::new(paths)).await else { return String::new() };
         let Some(at) = found.iter().rposition(|one| one.kind == Some(Kind::Dir)) else { return String::new() };
         path = format!("{path}/{}", &rest[..ends[at]]);
         rest = &rest[ends[at]..];

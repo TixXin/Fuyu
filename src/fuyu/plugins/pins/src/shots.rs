@@ -49,12 +49,12 @@ struct Tools {
 
 async fn beautified(tools: Tools, run: Run, style: Style, data_dir: String) -> Result<(), Failure> {
     let steps = Change::Beautify(style).steps(scale(&*tools.screen, run.picture.at).await);
-    tools.fs.create_dir(Caller::default(), At { path: FOLDER.to_owned() }).await?;
+    tools.fs.create_dir(Caller::default(), At::new(FOLDER.to_owned())).await?;
     let file = format!("{FOLDER}/{}.png", run.run % FILES);
     let made = intake::make(&*tools.image, Source::Path(run.picture.path), steps, file.clone()).await;
     let taken = match made {
         Ok(()) => {
-            let take = Take { path: full(&data_dir, &file), then: Then::Copy };
+            let take = Take::new().with_path(full(&data_dir, &file)).with_then(Then::Copy);
             tools.screenshots.take(Caller::default(), take).await.map(drop)
         }
         Err(failure) => Err(failure),
@@ -67,25 +67,24 @@ async fn beautified(tools: Tools, run: Run, style: Style, data_dir: String) -> R
 
 fn report(run: u64, problem: Option<String>, cx: &mut Cx<Act>) {
     let screenshots = cx.service::<ScreenshotActionsV1>();
-    let ran = Ran { run, problem, ..Ran::default() };
+    let ran = Ran::new(run).with_problem(problem);
     cx.send(async move { screenshots.ran(Caller::default(), ran).await.map(drop) });
 }
 
 impl Pins {
     pub(crate) fn offer(&mut self, cx: &mut Cx<Act>) {
         cx.locale().clone_into(&mut self.offered);
-        let action = |id: &str, title: &str, icon: &str, order: i32, key: &str| Action {
-            id: id.to_owned(),
-            title: cx.tf(title, &[]),
-            icon: icon.to_owned(),
-            order,
-            places: vec![Place::Toolbar, Place::Card, Place::History],
-            key: key.to_owned(),
-            reads_text: false,
-        };
+        let action = |id: &str, title: &str, icon: &str, order: i32, key: &str| Action::new()
+            .with_id(id.to_owned())
+            .with_title(cx.tf(title, &[]))
+            .with_icon(icon.to_owned())
+            .with_order(order)
+            .with_places(vec![Place::Toolbar, Place::Card, Place::History])
+            .with_key(key.to_owned())
+            .with_reads_text(false);
         let actions = vec![action(PIN, "shot.pin", "pin", 10, "t"), action(BEAUTIFY, "shot.beautify", "wand-sparkles", 60, "")];
         let screenshots = cx.service::<ScreenshotActionsV1>();
-        cx.run(async move { screenshots.set(Caller::default(), Actions { actions }).await }, Act::Offered);
+        cx.run(async move { screenshots.set(Caller::default(), Actions::new(actions)).await }, Act::Offered);
     }
 
     pub(crate) fn pressed(&mut self, run: Run, cx: &mut Cx<Act>) {

@@ -13,7 +13,7 @@ const KEY: &str = "fuyu-translation-settings";
 const HOME: &str = "C:/old-home";
 
 fn turn(fake: &mut Fake<Translation>, act: &Act, to: &str) {
-    let act = UserAct { action: Action::of(act), value: Some(to.into()), ..UserAct::default() };
+    let act = UserAct::new(Action::of(act)).with_value(Some(to.into()));
     fake.act(&surface(), act);
 }
 

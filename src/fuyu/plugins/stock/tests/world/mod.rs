@@ -50,28 +50,16 @@ impl World {
         let text = body.into();
         let bytes = text.len() as u64;
         self.net.answer(vec![
-            Chunk::Head {
-                status: 200,
-                url: String::new(),
-                headers: Vec::new(),
-                not_modified: false,
-                validators: Validators::default(),
-            },
-            Chunk::Text { text },
-            Chunk::End { bytes },
+            Chunk::head(200, String::new(), Vec::new(), false, Validators::default()),
+            Chunk::text(text),
+            Chunk::end(bytes),
         ]);
     }
 
     pub fn answer_status(&self, status: u16) {
         self.net.answer(vec![
-            Chunk::Head {
-                status,
-                url: String::new(),
-                headers: Vec::new(),
-                not_modified: false,
-                validators: Validators::default(),
-            },
-            Chunk::End { bytes: 0 },
+            Chunk::head(status, String::new(), Vec::new(), false, Validators::default()),
+            Chunk::end(0),
         ]);
     }
 }
@@ -95,17 +83,15 @@ pub fn settings() -> Surface {
 pub fn render_in_frame(saved: &serde_json::Value, locale: &str, surface: Surface, frame: Frame) -> Node {
     let mut runtime = fuyu_plugin::Runtime::<Stock>::default();
     runtime.set_clock(1_800_000_000_000);
-    let start = Inbound::Start(Box::new(fuyu_plugin::api::Start {
-        id: 1,
-        protocol: fuyu_plugin::api::PROTOCOL,
-        settings: Default::default(),
-        state: Some(fuyu_plugin::api::raw(saved).expect("raw state")),
-        memory: None,
-        locale: locale.to_owned(),
-        utc_offset_min: 480,
-        data_dir: String::new(),
-        system: "windows".to_owned(),
-    }));
+    let start = Inbound::Start(Box::new(fuyu_plugin::api::Start::new(1)
+        .with_protocol(fuyu_plugin::api::PROTOCOL)
+        .with_settings(Default::default())
+        .with_state(Some(fuyu_plugin::api::raw(saved).expect("raw state")))
+        .with_memory(None)
+        .with_locale(locale.to_owned())
+        .with_utc_offset_min(480)
+        .with_data_dir(String::new())
+        .with_system("windows".to_owned())));
     let wire = serde_json::to_vec(&[start, Inbound::Render { id: 2, surface, frame }]).expect("wire");
     let out = runtime.turn(read_batch(&wire));
     let node = out

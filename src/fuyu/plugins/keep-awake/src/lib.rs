@@ -111,14 +111,13 @@ impl KeepAwake {
 
     pub(crate) fn status(&self, _env: &Env) -> Status {
         let manual = self.held(Share::Manual);
-        Status {
-            active: self.held_any(),
-            agent: self.held(Share::Agent),
-            manual,
-            phone: self.held(Share::Phone),
-            display: self.holds.iter().flatten().any(|hold| hold.held && hold.display),
-            until_ms: self.manual.filter(|_| manual).and_then(|manual| manual.until_ms),
-        }
+        Status::new()
+            .with_active(self.held_any())
+            .with_agent(self.held(Share::Agent))
+            .with_manual(manual)
+            .with_phone(self.held(Share::Phone))
+            .with_display(self.holds.iter().flatten().any(|hold| hold.held && hold.display))
+            .with_until_ms(self.manual.filter(|_| manual).and_then(|manual| manual.until_ms))
     }
 
     fn take(&mut self, share: Share, cx: &mut Cx<Act>) -> bool {
@@ -127,7 +126,7 @@ impl KeepAwake {
         if slot.as_ref().is_some_and(|hold| hold.display == display) {
             return false;
         }
-        let wish = Wish { display, reason: share.reason().to_owned() };
+        let wish = Wish::new().with_display(display).with_reason(share.reason().to_owned());
         let watch = cx.watch(PowerV1::awake(), wish, move |awake| Act::Awake(share, display, awake));
         let Some(old) = slot.replace(Hold { watch, display, held: false, before: None }) else { return true };
         if let Some(older) = old.before {
@@ -219,7 +218,7 @@ impl KeepAwake {
             (None, None) => (cx.t("banner.off").to_owned(), Tone::Plain),
         };
         let icon = Some(IconSource::Name("coffee".to_owned()));
-        cx.banner(BANNER, &Banner { title, icon, tone, ttl_ms: BANNER_MS, ..Banner::default() });
+        cx.banner(BANNER, &Banner::new().with_title(title).with_icon(icon).with_tone(tone).with_ttl_ms(BANNER_MS));
     }
 
     fn phone_connected(&self, now_ms: u64) -> bool {
@@ -317,7 +316,7 @@ impl KeepAwake {
             self.ticking = wanted;
             if wanted {
                 let service = cx.service::<TimerV1>();
-                let every = Every { id: TICK.to_owned(), millis: TICK_MS };
+                let every = Every::new(TICK.to_owned(), TICK_MS);
                 cx.send(async move { service.every(Caller::default(), every).await });
             } else {
                 cancel(TICK, cx);
@@ -333,14 +332,14 @@ impl KeepAwake {
 
 fn ring_at(id: &str, at_ms: u64, cx: &mut Cx<Act>) {
     let service = cx.service::<TimerV1>();
-    let at = At { id: id.to_owned(), at_ms: i64::try_from(at_ms).unwrap_or(i64::MAX), notice: None };
+    let at = At::new(id.to_owned(), i64::try_from(at_ms).unwrap_or(i64::MAX));
     cx.send(async move { service.at(Caller::default(), at).await });
 }
 
 fn cancel(id: &str, cx: &mut Cx<Act>) {
     let service = cx.service::<TimerV1>();
     let id = id.to_owned();
-    cx.send(async move { service.cancel(Caller::default(), Cancel { id }).await.map(drop) });
+    cx.send(async move { service.cancel(Caller::default(), Cancel::new(id)).await.map(drop) });
 }
 
 impl Plugin for KeepAwake {

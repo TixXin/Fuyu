@@ -49,10 +49,7 @@ impl Monitors for Fake {
         Box::new(move || {
             let level = fake.state().level;
             let level = level.ok_or_else(|| Error::unsupported("no brightness here"))?;
-            Ok(Brightness {
-                level,
-                settable: true,
-            })
+            Ok(Brightness::new(level, true))
         })
     }
 
@@ -81,19 +78,8 @@ fn screens(fake: &Fake) -> Screens {
 }
 
 fn display(width: i32) -> Display {
-    let bounds = Rect {
-        x: 0,
-        y: 0,
-        width,
-        height: 1080,
-    };
-    Display {
-        id: "one".into(),
-        bounds,
-        work_area: bounds,
-        scale: 1.0,
-        primary: true,
-    }
+    let bounds = Rect::new(0, 0, width, 1080);
+    Display::new("one".into(), bounds, bounds, 1.0, true)
 }
 
 fn wait_for(heard: &Heard) -> Vec<Value> {
@@ -122,7 +108,7 @@ fn brightness_is_read_and_set_and_says_why_it_cannot_be() {
     let fake = Fake::default();
     let screens = screens(&fake);
     assert_eq!(screens.brightness().unwrap_err().code, Code::Unsupported);
-    let set = |level| screens.set_brightness(SetBrightness { level });
+    let set = |level| screens.set_brightness(SetBrightness::new(level));
     assert_eq!(set(0.5).unwrap_err().code, Code::Unsupported);
     assert_eq!(set(f32::NAN).unwrap_err().code, Code::Invalid);
     fake.state().level = Some(0.4);

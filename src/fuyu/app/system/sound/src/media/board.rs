@@ -91,14 +91,13 @@ impl Board {
     }
 
     pub(super) fn sessions(&self) -> Sessions {
-        Sessions {
-            sessions: self
+        Sessions::new()
+            .with_sessions(self
                 .entries
                 .iter()
                 .map(|entry| entry.session.clone())
-                .collect(),
-            known: true,
-        }
+                .collect())
+            .with_known(true)
     }
 
     pub(super) fn refresh(

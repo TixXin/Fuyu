@@ -28,14 +28,14 @@ impl Playing {
     }
 
     pub fn position_ms(&self, now_ms: u64) -> i64 {
-        let place = Place { rate: self.rate(), ..self.place };
+        let place = self.place.with_rate(self.rate());
         let now_ms = i64::try_from(now_ms).unwrap_or(i64::MAX);
         i64::try_from(place.at(now_ms, self.player.playing, self.song.duration_ms)).unwrap_or(i64::MAX)
     }
 
     pub fn playhead(&self, now_ms: u64) -> Playhead {
         if self.player.playing {
-            Playhead::Walking { millis: self.place.position_ms, at: u64::try_from(self.place.at_ms).unwrap_or(0), rate: self.rate() }
+            Playhead::walking(self.place.position_ms, u64::try_from(self.place.at_ms).unwrap_or(0), self.rate())
         } else {
             Playhead::At(u64::try_from(self.position_ms(now_ms)).unwrap_or(0))
         }
@@ -46,13 +46,13 @@ impl Playing {
         let at = u64::try_from(self.place.at_ms).unwrap_or(0);
         let rate = self.rate();
         match u64::try_from(place) {
-            Ok(millis) => Playhead::Walking { millis, at, rate },
-            Err(_) => Playhead::Walking { millis: 0, at: at + (place.unsigned_abs() as f64 / rate).round() as u64, rate },
+            Ok(millis) => Playhead::walking(millis, at, rate),
+            Err(_) => Playhead::walking(0, at + (place.unsigned_abs() as f64 / rate).round() as u64, rate),
         }
     }
 
     pub fn telling(&self) -> Self {
-        Self { place: Place { clock: Clock::Player, ..self.place }, ..self.clone() }
+        Self { place: self.place.with_clock(Clock::Player), ..self.clone() }
     }
 
     pub fn is_counted(&self) -> bool {
@@ -68,6 +68,7 @@ impl Playing {
             Clock::Counted => Reach::Align,
             Clock::Player if self.can_seek => Reach::Seek,
             Clock::Player => Reach::Nothing,
+            _ => Reach::Nothing,
         }
     }
 

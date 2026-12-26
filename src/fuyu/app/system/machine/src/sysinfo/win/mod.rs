@@ -158,7 +158,7 @@ impl Meter for System {
         } else {
             None
         };
-        CpuTemperature { sensor_c, zone_c }
+        CpuTemperature::new().with_sensor_c(sensor_c).with_zone_c(zone_c)
     }
 
     fn gpu(&self, request: GpuRequest) -> Result<GpuSource> {
@@ -182,11 +182,7 @@ impl Meter for System {
         let (mut free, mut total) = (0u64, 0u64);
         let root = HSTRING::from(format!("{mount}\\"));
         unsafe { GetDiskFreeSpaceExW(&root, Some(&mut free), Some(&mut total), None) }.os()?;
-        Ok(Some(DiskInfo {
-            mount,
-            free_bytes: free,
-            total_bytes: total,
-        }))
+        Ok(Some(DiskInfo::new().with_mount(mount).with_free_bytes(free).with_total_bytes(total)))
     }
 
     fn battery(&self) -> Result<Option<BatteryInfo>> {
@@ -232,11 +228,10 @@ pub(super) fn battery(status: &SYSTEM_POWER_STATUS) -> Option<BatteryInfo> {
     if flag == UNKNOWN || flag & NO_BATTERY != 0 || status.BatteryLifePercent == UNKNOWN {
         return None;
     }
-    Some(BatteryInfo {
-        percent: f64::from(status.BatteryLifePercent.min(100)),
-        charging: flag & CHARGING != 0,
-        plugged_in: status.ACLineStatus == PLUGGED_IN,
-    })
+    Some(BatteryInfo::new()
+        .with_percent(f64::from(status.BatteryLifePercent.min(100)))
+        .with_charging(flag & CHARGING != 0)
+        .with_plugged_in(status.ACLineStatus == PLUGGED_IN))
 }
 
 fn cpu_model() -> Option<String> {

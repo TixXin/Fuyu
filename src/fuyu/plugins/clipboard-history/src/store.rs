@@ -42,11 +42,11 @@ pub struct Loaded {
 }
 
 fn plain(sql: &str) -> Statement {
-    Statement { sql: sql.to_owned(), params: Vec::new() }
+    Statement::new().with_sql(sql.to_owned()).with_params(Vec::new())
 }
 
 fn with(sql: &str, params: Vec<Value>) -> Statement {
-    Statement { sql: sql.to_owned(), params }
+    Statement::new().with_sql(sql.to_owned()).with_params(params)
 }
 
 fn text(value: &str) -> Value {
@@ -59,7 +59,7 @@ fn maybe(value: Option<String>) -> Value {
 
 pub async fn rows(db: &dyn Db, handle: u64, statement: Statement) -> Result<Vec<Vec<Value>>, Failure> {
     let (out, collected) = collect::<Page>();
-    let request = Query { db: handle, statement, page_rows: 0 };
+    let request = Query::new(handle, statement).with_page_rows(0);
     db.query(Caller::default(), request, out).await?;
     Ok(collected.take()?.into_iter().flat_map(|page| page.rows).collect())
 }
@@ -83,17 +83,17 @@ pub async fn entries(db: &dyn Db, handle: u64, sql: &str) -> Result<(Vec<Item>, 
             }
         }
     });
-    db.query(Caller::default(), Query { db: handle, statement: plain(sql), page_rows: 0 }, out).await?;
+    db.query(Caller::default(), Query::new(handle, plain(sql)).with_page_rows(0), out).await?;
     handled.done()?;
     Ok(std::mem::take(&mut *kept.lock().unwrap_or_else(PoisonError::into_inner)))
 }
 
 pub async fn open(db: Arc<dyn Db>) -> Result<Loaded, Failure> {
-    let request = Open { path: DB_PATH.to_owned(), reset_if_damaged: true, ..Open::default() };
+    let request = Open::new(DB_PATH.to_owned()).with_reset_if_damaged(true);
     let opened = db.open(Caller::default(), request).await?;
     let handle = opened.db;
-    db.execute(Caller::default(), Execute { db: handle, statement: plain("PRAGMA secure_delete=ON") }).await?;
-    let schema = Transaction { db: handle, statements: SCHEMA.map(plain).into() };
+    db.execute(Caller::default(), Execute::new(handle, plain("PRAGMA secure_delete=ON"))).await?;
+    let schema = Transaction::new(handle, SCHEMA.map(plain).into());
     db.transaction(Caller::default(), schema).await?;
     let (mut items, broken) = entries(&*db, handle, "SELECT body FROM items ORDER BY copied_at DESC").await?;
     if broken > 0 {
@@ -232,7 +232,7 @@ pub fn pieces(whole: &str) -> impl Iterator<Item = &str> {
 }
 
 async fn put_long(db: &dyn Db, handle: u64, id: &str, side: &Side) -> Result<(), Failure> {
-    let run = |statement| db.execute(Caller::default(), Execute { db: handle, statement });
+    let run = |statement| db.execute(Caller::default(), Execute::new(handle, statement));
     run(plain("DELETE FROM pieces")).await?;
     for (which, whole) in [&side.0, &side.1].into_iter().enumerate() {
         for (n, piece) in whole.iter().flat_map(|whole| pieces(whole)).enumerate() {
@@ -244,7 +244,7 @@ async fn put_long(db: &dyn Db, handle: u64, id: &str, side: &Side) -> Result<(),
         (SELECT group_concat(body, '' ORDER BY n) FROM pieces WHERE side = 0), \
         (SELECT group_concat(body, '' ORDER BY n) FROM pieces WHERE side = 1))";
     let statements = vec![with(join, vec![text(id)]), plain("DELETE FROM pieces")];
-    db.transaction(Caller::default(), Transaction { db: handle, statements }).await.map(drop)
+    db.transaction(Caller::default(), Transaction::new(handle, statements)).await.map(drop)
 }
 
 pub async fn cell(db: &dyn Db, handle: u64, (table, column): (&str, &str), id: &str, size: u64) -> Result<String, Failure> {
@@ -326,7 +326,7 @@ pub async fn flush(book: Shared, db: Arc<dyn Db>, fs: Arc<dyn Fs>) -> Result<(),
     let mut files = Vec::new();
     while let Some((mut writing, handle, statements)) = Writing::begin(&book) {
         if !statements.is_empty() {
-            db.transaction(Caller::default(), Transaction { db: handle, statements }).await?;
+            db.transaction(Caller::default(), Transaction::new(handle, statements)).await?;
         }
         let long = writing.long.as_ref().and_then(|id| Some((id, writing.writes.as_ref()?.side.get(id)?)));
         if let Some((id, side)) = long {
@@ -339,11 +339,11 @@ pub async fn flush(book: Shared, db: Arc<dyn Db>, fs: Arc<dyn Fs>) -> Result<(),
         files.extend(written.files);
     }
     if let Some(handle) = removed {
-        let purge = Execute { db: handle, statement: plain("PRAGMA wal_checkpoint(TRUNCATE)") };
+        let purge = Execute::new(handle, plain("PRAGMA wal_checkpoint(TRUNCATE)"));
         db.execute(Caller::default(), purge).await?;
     }
     for path in files {
-        let request = Remove { path, recursive: false, permanent: true };
+        let request = Remove::new(path).with_recursive(false).with_permanent(true);
         if let Err(failure) = fs.remove(Caller::default(), request).await {
             eprintln!("remove: {}", failure.code);
         }
@@ -358,14 +358,14 @@ pub async fn drop_old_copies(fs: Arc<dyn Fs>, days: u32, now: i64) -> Result<(),
         return Ok(());
     }
     let prefix = format!("{DB_PATH}.bad-");
-    let listing = fs.list(Caller::default(), At { path: ".".to_owned() }).await?;
+    let listing = fs.list(Caller::default(), At::new(".".to_owned())).await?;
     for entry in listing.entries {
         let Some(rest) = entry.name.strip_prefix(&prefix) else {
             continue;
         };
         let stamp = rest.split('-').next().and_then(|stamp| stamp.parse::<i64>().ok());
         if stamp.is_some_and(|at| now - at >= i64::from(days) * DAY_MS) {
-            let request = Remove { path: entry.name, recursive: false, permanent: true };
+            let request = Remove::new(entry.name).with_recursive(false).with_permanent(true);
             fs.remove(Caller::default(), request).await?;
         }
     }
@@ -373,9 +373,9 @@ pub async fn drop_old_copies(fs: Arc<dyn Fs>, days: u32, now: i64) -> Result<(),
 }
 
 pub async fn sweep(book: Shared, fs: Arc<dyn Fs>, started: i64) -> Result<(), Failure> {
-    let handed = Remove { path: HANDED.to_owned(), recursive: true, permanent: true };
+    let handed = Remove::new(HANDED.to_owned()).with_recursive(true).with_permanent(true);
     let _ = fs.remove(Caller::default(), handed).await;
-    let listing = fs.list(Caller::default(), At { path: IMAGE_FOLDER.to_owned() }).await?;
+    let listing = fs.list(Caller::default(), At::new(IMAGE_FOLDER.to_owned())).await?;
     let orphans: Vec<String> = {
         let book = lock(&book);
         let undone = book.undo.iter().flat_map(|(_, items)| items);
@@ -395,7 +395,7 @@ pub async fn sweep(book: Shared, fs: Arc<dyn Fs>, started: i64) -> Result<(), Fa
             .collect()
     };
     for path in orphans {
-        let request = Remove { path, recursive: false, permanent: true };
+        let request = Remove::new(path).with_recursive(false).with_permanent(true);
         fs.remove(Caller::default(), request).await?;
     }
     Ok(())

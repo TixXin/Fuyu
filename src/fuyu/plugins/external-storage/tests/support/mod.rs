@@ -44,25 +44,23 @@ pub fn run_now<T>(future: impl Future<Output = T>) -> T {
 }
 
 pub fn win_drive(letter: &str, label: &str, serial: &str, total: u64, free: u64) -> Volume {
-    Volume {
-        root: format!("{letter}:/"),
-        label: label.to_owned(),
-        file_system: "exFAT".to_owned(),
-        serial: serial.to_owned(),
-        total_bytes: Some(total),
-        free_bytes: Some(free),
-    }
+    Volume::new()
+        .with_root(format!("{letter}:/"))
+        .with_label(label.to_owned())
+        .with_file_system("exFAT".to_owned())
+        .with_serial(serial.to_owned())
+        .with_total_bytes(Some(total))
+        .with_free_bytes(Some(free))
 }
 
 pub fn mac_drive(name: &str, uuid: &str, total: u64, free: u64) -> Volume {
-    Volume {
-        root: format!("/Volumes/{name}"),
-        label: name.to_owned(),
-        file_system: "APFS".to_owned(),
-        serial: uuid.to_owned(),
-        total_bytes: Some(total),
-        free_bytes: Some(free),
-    }
+    Volume::new()
+        .with_root(format!("/Volumes/{name}"))
+        .with_label(name.to_owned())
+        .with_file_system("APFS".to_owned())
+        .with_serial(uuid.to_owned())
+        .with_total_bytes(Some(total))
+        .with_free_bytes(Some(free))
 }
 
 #[derive(Default)]
@@ -125,22 +123,12 @@ impl Process for ScriptProcess {
         let answer = if request.program == "powershell.exe" {
             let script = request.args.last().map(String::as_str).unwrap_or("");
             if script.contains("InvokeVerb('Eject')") {
-                state.eject.clone().unwrap_or(Output {
-                    code: Some(0),
-                    stdout: "OK".to_owned(),
-                    stderr: String::new(),
-                    truncated: false,
-                })
+                state.eject.clone().unwrap_or(Output::new("OK".to_owned(), String::new(), false).with_code(Some(0)))
             } else {
                 return Box::pin(async { Err(Failure::new(Failure::NOT_FOUND, "unknown script")) });
             }
         } else if request.program == "diskutil" && request.args.first().is_some_and(|verb| verb == "eject") {
-            state.eject.clone().unwrap_or(Output {
-                code: Some(0),
-                stdout: String::new(),
-                stderr: String::new(),
-                truncated: false,
-            })
+            state.eject.clone().unwrap_or(Output::new(String::new(), String::new(), false).with_code(Some(0)))
         } else {
             return Box::pin(async { Err(Failure::new(Failure::NOT_FOUND, "unknown program")) });
         };
@@ -215,7 +203,7 @@ impl FileShelf for MockShelf {
             .unwrap_or_else(PoisonError::into_inner)
             .push(request.paths.clone());
         let ids = request.paths.iter().enumerate().map(|(i, _)| format!("s{i}")).collect();
-        Box::pin(async move { Ok(Added { ids, refused: Vec::new() }) })
+        Box::pin(async move { Ok(Added::new().with_ids(ids).with_refused(Vec::new())) })
     }
 }
 

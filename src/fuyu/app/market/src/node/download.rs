@@ -100,7 +100,7 @@ impl Transfer {
         self.report.interested()?;
         match chunk {
             Chunk::Head { status, headers, .. } => self.head(status, &headers),
-            Chunk::Bytes { data } => {
+            Chunk::Bytes { data, .. } => {
                 let bytes = STANDARD.decode(data).map_err(|_| Failure::Archive)?;
                 if bytes.len() as u64 > self.all - self.have {
                     return Err(Failure::Size);
@@ -112,6 +112,7 @@ impl Transfer {
             }
             Chunk::End { .. } if self.have == self.all => reach_disk(&self.file).map_err(Failure::from),
             Chunk::End { .. } => Err(Failure::Network("the Node archive was cut off".into())),
+            Chunk::Unknown(_) => Ok(()),
             _ => Err(Failure::Archive),
         }
     }
@@ -122,11 +123,13 @@ fn request(net: &Net, url: String, transfer: Transfer) -> Result<(), Failure> {
     if transfer.have > 0 {
         headers.push(("Range".into(), format!("bytes={}-", transfer.have)));
     }
-    let request = Request {
-        url, headers, receive: Receive::Base64, no_redirect: true,
-        connect_timeout_ms: 10_000, idle_timeout_ms: 20_000, total_timeout_ms: 1_200_000,
-        ..Request::default()
-    };
+    let request = Request::new(url)
+        .with_headers(headers)
+        .with_receive(Receive::Base64)
+        .with_no_redirect(true)
+        .with_connect_timeout_ms(10_000)
+        .with_idle_timeout_ms(20_000)
+        .with_total_timeout_ms(1_200_000);
     transfer.tell();
     let done = transfer.report.done.clone();
     let slot = Arc::new(Mutex::new(Some(transfer)));

@@ -201,7 +201,7 @@ fn settings_that_were_not_written_are_carried_next_start_without_bringing_data_b
     let mut first = start(None);
     assert!(!first.plugin().imported);
     assert_eq!(first.plugin().history, ["1+1 = 2"]);
-    first.act(&Surface::page(PAGE), UserAct { action: Action::of(&Act::ClearHistory), ..UserAct::default() });
+    first.act(&Surface::page(PAGE), UserAct::new(Action::of(&Act::ClearHistory)));
     let saved = first.stop();
 
     legacy.refuse.store(false, Ordering::SeqCst);

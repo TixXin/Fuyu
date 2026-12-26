@@ -14,20 +14,20 @@ const ENGINES: &str = "translator.engines/v1";
 const DICTIONARY: &str = "@fuyu/ecdict";
 
 fn ask(text: &str) -> Ask {
-    Ask { messages: vec![Message::user(text)], ..Ask::default() }
+    Ask::new(vec![Message::user(text)])
 }
 
 fn translate(text: &str, direction: &str) -> Translate {
-    Translate { text: text.to_owned(), direction: direction.to_owned(), choice: None }
+    Translate::new(text.to_owned()).with_direction(direction.to_owned()).with_choice(None)
 }
 
 fn on(engine: &str) -> Option<Choice> {
-    Some(Choice { engine: engine.to_owned(), model: None })
+    Some(Choice::new(engine.to_owned()).with_model(None))
 }
 
 fn dictionary() -> Engine {
-    let name = Name { zh: "离线词典".to_owned(), en: "Offline dictionary".to_owned() };
-    Engine { id: "ecdict".to_owned(), name, ready: true, rewrites: false, model: None }
+    let name = Name::new().with_zh("离线词典".to_owned()).with_en("Offline dictionary".to_owned());
+    Engine::new("ecdict".to_owned()).with_name(name).with_ready(true).with_rewrites(false).with_model(None)
 }
 
 #[test]
@@ -73,16 +73,16 @@ fn an_answer_that_is_not_streamed_still_counts() {
 #[test]
 fn broken_conversations_are_refused_before_anything_is_sent() {
     let mut world = World::new(using("openai", "gpt")).with_key("openai");
-    let several = |messages: Vec<Message>| Ask { messages, ..Ask::default() };
-    let picture = Picture { blob: 1, format: Format::Png };
-    let with = |message: Message, count: usize| Message { pictures: vec![picture; count], ..message };
+    let several = |messages: Vec<Message>| Ask::new(messages);
+    let picture = Picture::new(1, Format::Png);
+    let with = |message: Message, count: usize| message.with_pictures(vec![picture; count]);
     let cases = [
         (several(Vec::new()), "ai.empty"),
         (ask("  "), "ai.empty"),
         (several(vec![Message::user("x"), Message::assistant("y")]), "ai.empty"),
         (several(vec![Message::assistant("x"), Message::user("y")]), "ai.messages"),
         (several((0..41).map(|index| if index % 2 == 0 { Message::user("x") } else { Message::assistant("x") }).collect()), "ai.messages"),
-        (Ask { system: Some("s".repeat(4_001)), ..ask("x") }, "ai.messages"),
+        (ask("x").with_system(Some("s".repeat(4_001))), "ai.messages"),
         (ask(&"字".repeat(MAX_CHARS + 1)), "ai.tooLong"),
         (several(vec![with(Message::user("x"), 5)]), "ai.image"),
         (several(vec![with(Message::user("x"), 1), with(Message::assistant("y"), 1), Message::user("z")]), "ai.messages"),
@@ -100,8 +100,8 @@ fn pictures_go_as_numbers_and_never_as_bytes() {
     choices.overrides.vision = Some(Other { provider: "dashscope".to_owned(), model: "qwen-vl".to_owned() });
     let mut world = World::new(choices).with_key("dashscope");
     let blob = world.blobs.put("@fuyu/ask", vec![7; 30]);
-    let message = Message { pictures: vec![Picture { blob, format: Format::Jpeg }], ..Message::user("这是什么") };
-    let question = Ask { messages: vec![message], ..Ask::default() };
+    let message = Message::user("这是什么").with_pictures(vec![Picture::new(blob, Format::Jpeg)]);
+    let question = Ask::new(vec![message]);
     assert_eq!(world.code(AI, "ask", &question), "ai.image", "the one who asks has to lend it");
     assert!(world.net.asked().is_empty());
     world.lend("@fuyu/ask", blob);
@@ -116,8 +116,8 @@ fn pictures_go_as_numbers_and_never_as_bytes() {
     assert_eq!(content[1]["image_url"]["url"], json!(format!("data:image/jpeg;base64,<{blob}>")));
 
     let large = world.blobs.put(PLUGIN, vec![0; 6 * 1024 * 1024 + 1]);
-    let message = Message { pictures: vec![Picture { blob: large, format: Format::Png }], ..Message::user("") };
-    assert_eq!(world.code(AI, "ask", &Ask { messages: vec![message], ..Ask::default() }), "ai.image");
+    let message = Message::user("").with_pictures(vec![Picture::new(large, Format::Png)]);
+    assert_eq!(world.code(AI, "ask", &Ask::new(vec![message])), "ai.image");
 }
 
 #[test]
@@ -143,8 +143,8 @@ fn a_connection_that_breaks_after_the_end_does_not_spoil_the_answer() {
         let id = world.begin("@fuyu/ask", AI, "ask", &ask("在吗"));
         let net = world.held("net/v1");
         world.part(net, &head(200, "text/event-stream"));
-        world.part(net, &Chunk::Line { line: line("好") });
-        world.part(net, &Chunk::Line { line: format!("data: {}", json!({ "choices": [{ "delta": {}, "finish_reason": last }] })) });
+        world.part(net, &Chunk::line(line("好")));
+        world.part(net, &Chunk::line(format!("data: {}", json!({ "choices": [{ "delta": {}, "finish_reason": last }] }))));
         assert!(world.result(id).is_none());
         world.fail(net, "failed");
         assert_eq!(world.result(id).unwrap().err().map(|failure| failure.code).as_deref(), wanted);
@@ -157,8 +157,8 @@ fn done_ends_the_request_and_dropping_a_question_stops_it() {
     let id = world.begin("@fuyu/ask", AI, "ask", &ask("在吗"));
     let net = world.held("net/v1");
     world.part(net, &head(200, "text/event-stream"));
-    world.part(net, &Chunk::Line { line: line("好") });
-    world.part(net, &Chunk::Line { line: "data: [DONE]".to_owned() });
+    world.part(net, &Chunk::line(line("好")));
+    world.part(net, &Chunk::line("data: [DONE]".to_owned()));
     assert_eq!(world.result(id), Some(Ok(Value::Null)));
     assert!(world.canceled.contains(&net));
     let id = world.begin("@fuyu/ask", AI, "ask", &ask("再问"));
@@ -228,11 +228,11 @@ fn rewriting_goes_to_the_service_chosen_for_questions() {
     choices.overrides.ask = Some(Other { provider: "openai".to_owned(), model: "gpt".to_owned() });
     let mut world = World::new(choices).with_key("openai");
     world.streams(&[&line("改好了"), "data: [DONE]"]);
-    let polish = Rewrite { text: "改一改".to_owned(), task: Task::Polish, ..Rewrite::default() };
+    let polish = Rewrite::new("改一改".to_owned(), Task::Polish);
     world.call(TRANSLATOR, "rewrite", &polish).unwrap();
     assert_eq!((world.words().as_str(), &world.pieces()[0]["engine"]), ("改好了", &json!("openai")));
     assert_eq!((world.asked().total_timeout_ms, world.asked().idle_timeout_ms), (120_000, 30_000));
-    let custom = Rewrite { text: "x".to_owned(), task: Task::Custom, ..Rewrite::default() };
+    let custom = Rewrite::new("x".to_owned(), Task::Custom);
     assert_eq!(world.code(TRANSLATOR, "rewrite", &custom), "translation.prompt");
 }
 
@@ -264,8 +264,8 @@ fn wanted(world: &World) -> Vec<Value> {
 
 fn work(world: &mut World, text: Option<&str>, problem: Option<&str>) -> Value {
     let job = wanted(world).pop().expect("a job")["job"].as_u64().unwrap();
-    let taken = world.call_as(DICTIONARY, ENGINES, "take", &Job { job }).unwrap();
-    let answer = Answer { job, text: text.map(str::to_owned), problem: problem.map(str::to_owned) };
+    let taken = world.call_as(DICTIONARY, ENGINES, "take", &Job::new(job)).unwrap();
+    let answer = Answer::new(job).with_text(text.map(str::to_owned)).with_problem(problem.map(str::to_owned));
     assert_eq!(world.call_as(DICTIONARY, ENGINES, "answer", &answer).unwrap(), json!(true));
     taken
 }
@@ -276,8 +276,8 @@ fn an_added_engine_translates_and_only_its_plugin_reads_the_text() {
     let id = world.begin("@fuyu/translation", TRANSLATOR, "translate", &translate("dictionary", "auto"));
     let event = wanted(&world).pop().unwrap();
     assert_eq!(event, json!({ "job": 1, "engine": "ecdict" }), "every plugin hears it, so it holds no text");
-    assert_eq!(world.call_as("@someone/nosy", ENGINES, "take", &Job { job: 1 }).unwrap_err().code, "not-found");
-    let nosy = Answer { job: 1, text: Some("假的".to_owned()), problem: None };
+    assert_eq!(world.call_as("@someone/nosy", ENGINES, "take", &Job::new(1)).unwrap_err().code, "not-found");
+    let nosy = Answer::new(1).with_text(Some("假的".to_owned())).with_problem(None);
     assert_eq!(world.call_as("@someone/nosy", ENGINES, "answer", &nosy).unwrap(), json!(false));
     let taken = work(&mut world, Some(" 词典 "), None);
     assert_eq!(taken["work"], json!({ "type": "translate", "text": "dictionary", "direction": "auto" }));
@@ -333,10 +333,10 @@ fn an_engine_that_does_not_answer_is_gone_until_it_does() {
 fn an_engine_that_only_translates_answers_no_questions() {
     let mut world = working(using("ecdict", ""));
     assert_eq!(world.code(AI, "ask", &ask("在吗")), "unsupported");
-    assert_eq!(world.code(AI, "ask", &Ask { choice: on("ecdict"), ..ask("在吗") }), "unsupported");
+    assert_eq!(world.code(AI, "ask", &ask("在吗").with_choice(on("ecdict"))), "unsupported");
     let status = world.call(AI, "status", &Which::default()).unwrap();
     assert_eq!((&status["ready"], &status["missing"]), (&json!(false), &json!("unsupported")));
-    let polish = Rewrite { text: "x".to_owned(), task: Task::Polish, ..Rewrite::default() };
+    let polish = Rewrite::new("x".to_owned(), Task::Polish);
     assert_eq!(world.code(TRANSLATOR, "rewrite", &polish), "unsupported");
 
     let mut choices = using("ecdict", "");
@@ -351,7 +351,7 @@ fn an_engine_that_only_translates_answers_no_questions() {
 fn engine_names_belong_to_whoever_took_them_and_survive_a_restart() {
     let mut world = working(Choices::default());
     let code = |world: &mut World, from: &str, id: &str| {
-        let engine = Engine { id: id.to_owned(), ..dictionary() };
+        let engine = dictionary().with_id(id.to_owned());
         world.call_as(from, ENGINES, "put", &engine).err().map(|failure| failure.code)
     };
     assert_eq!(code(&mut world, "@someone/else", "ecdict").as_deref(), Some("translation.engineTaken"));
@@ -363,8 +363,8 @@ fn engine_names_belong_to_whoever_took_them_and_survive_a_restart() {
     let state = world.state.clone().unwrap();
     let mut world = World::starting(state, &["timer/v1"], &[(DICTIONARY, true)]);
     assert_eq!(world.call(TRANSLATOR, "engines", &()).unwrap()["engines"][7]["id"], json!("ecdict"));
-    assert_eq!(world.call_as("@someone/else", ENGINES, "remove", &Id { id: "ecdict".to_owned() }).unwrap(), json!(false));
-    assert_eq!(world.call_as(DICTIONARY, ENGINES, "remove", &Id { id: "ecdict".to_owned() }).unwrap(), json!(true));
+    assert_eq!(world.call_as("@someone/else", ENGINES, "remove", &Id::new("ecdict".to_owned())).unwrap(), json!(false));
+    assert_eq!(world.call_as(DICTIONARY, ENGINES, "remove", &Id::new("ecdict".to_owned())).unwrap(), json!(true));
     assert_eq!(world.call(TRANSLATOR, "engines", &()).unwrap()["engines"].as_array().unwrap().len(), 7);
 }
 
@@ -384,7 +384,7 @@ fn listed(world: &mut World) -> Vec<String> {
 }
 
 fn second() -> Engine {
-    Engine { id: "second".to_owned(), ..dictionary() }
+    dictionary().with_id("second".to_owned())
 }
 
 #[test]
@@ -403,7 +403,7 @@ fn engines_leave_with_the_plugin_that_is_turned_off_or_removed() {
     let waiting = world.begin("@fuyu/translation", TRANSLATOR, "translate", &translate("one", "auto"));
     let taken = world.begin("@fuyu/translation", TRANSLATOR, "translate", &translate("two", "auto"));
     let job = wanted(&world).pop().unwrap()["job"].as_u64().unwrap();
-    world.call_as(DICTIONARY, ENGINES, "take", &Job { job }).unwrap();
+    world.call_as(DICTIONARY, ENGINES, "take", &Job::new(job)).unwrap();
     world.plugins_changed(&[(DICTIONARY, false)]);
     assert!(listed(&mut world).is_empty());
     for id in [waiting, taken] {

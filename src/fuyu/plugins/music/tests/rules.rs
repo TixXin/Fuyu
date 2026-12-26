@@ -221,7 +221,7 @@ fn the_list_of_players_forgets_after_sixty_days_and_sorts() {
 }
 
 fn line(position_ms: u64, at_ms: i64, rate: f64) -> Option<Timeline> {
-    Some(Timeline { position_ms, at_ms, duration_ms: 200_000, rate })
+    Some(Timeline::new().with_position_ms(position_ms).with_at_ms(at_ms).with_duration_ms(200_000).with_rate(rate))
 }
 
 fn hear(clock: &mut Clock, song: &str, timeline: Option<Timeline>, playing: bool, now: u64) {

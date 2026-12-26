@@ -255,9 +255,7 @@ fn a_system_without_a_dock_says_so_and_too_many_programs_are_refused() {
     assert!(begin(&mut quiet).is_pending());
     let nothing = json!({"access": "unsupported", "badges": []});
     assert_eq!(heard_by.take(), [nothing]);
-    let icons = Icons {
-        apps: vec!["chat".into(); MAX_RULES + 1],
-    };
+    let icons = Icons::new(vec!["chat".into(); MAX_RULES + 1]);
     let mut refused = nowhere.watch_badges(icons, heard_by.out());
     let Poll::Ready(Err(failure)) = begin(&mut refused) else {
         panic!("not refused");

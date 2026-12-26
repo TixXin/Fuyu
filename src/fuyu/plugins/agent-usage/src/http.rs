@@ -17,16 +17,13 @@ impl Answer {
 }
 
 pub fn get(url: String, headers: Vec<(String, String)>, timeout_ms: u32) -> Request {
-    Request {
-        url,
-        headers,
-        receive: Receive::Text,
-        connect_timeout_ms: timeout_ms,
-        idle_timeout_ms: timeout_ms,
-        total_timeout_ms: timeout_ms,
-        no_redirect: true,
-        ..Request::default()
-    }
+    Request::new(url)
+        .with_headers(headers)
+        .with_receive(Receive::Text)
+        .with_connect_timeout_ms(timeout_ms)
+        .with_idle_timeout_ms(timeout_ms)
+        .with_total_timeout_ms(timeout_ms)
+        .with_no_redirect(true)
 }
 
 pub fn post(
@@ -36,19 +33,12 @@ pub fn post(
     timeout_ms: u32,
 ) -> Request {
     headers.push(("Content-Type".to_owned(), "application/json".to_owned()));
-    Request {
-        method: "POST".to_owned(),
-        body: vec![Part::Text { text: body }],
-        ..get(url, headers, timeout_ms)
-    }
+    get(url, headers, timeout_ms).with_method("POST".to_owned()).with_body(vec![Part::Text { text: body }])
 }
 
 pub fn through(request: Request, proxy: Option<String>) -> Request {
     match proxy {
-        Some(url) => Request {
-            proxy: ProxyChoice::Url { url },
-            ..request
-        },
+        Some(url) => request.with_proxy(ProxyChoice::Url { url }),
         None => request,
     }
 }
@@ -75,7 +65,7 @@ pub async fn send(net: &dyn Net, request: Request) -> Option<Answer> {
                     body: String::new(),
                 });
             }
-            Chunk::Text { text } => {
+            Chunk::Text { text, .. } => {
                 let answer = answer.as_mut()?;
                 if answer.body.len() + text.len() > MAX_ANSWER {
                     return None;

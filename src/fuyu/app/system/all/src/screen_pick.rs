@@ -21,7 +21,7 @@ impl Keys for Escape {
         let hotkeys = self.0.clone().ok_or_else(|| Error::unsupported("there are no shortcuts"))?;
         hotkeys.hold_escape(OWNER, ESCAPE, move || pressed())?;
         Ok(Subscription::new(move || {
-            drop(hotkeys.unregister(OWNER, Unregister { id: ESCAPE.to_owned() }));
+            drop(hotkeys.unregister(OWNER, Unregister::new(ESCAPE.to_owned())));
         }))
     }
 }

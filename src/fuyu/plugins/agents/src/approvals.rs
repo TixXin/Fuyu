@@ -39,7 +39,7 @@ impl Server {
     pub(crate) async fn cards_of(&self, plugin: String, cards: Vec<Approval>) -> Result<(), Failure> {
         let mut kept = Vec::new();
         for card in cards {
-            let vouch = Vouch { agent: card.agent.clone(), plugin: plugin.clone() };
+            let vouch = Vouch::new(card.agent.clone(), plugin.clone());
             if self.relay.holds(Caller::default(), vouch).await? {
                 kept.push(card);
             }
@@ -76,7 +76,7 @@ impl Server {
         if !self.relay.is_phone(Caller::default(), ()).await? {
             return Err(refused(code::UNSUPPORTED));
         }
-        if matches!(decide.verdict, Verdict::Always | Verdict::Answers) {
+        if !matches!(decide.verdict, Verdict::Allow | Verdict::Deny) {
             return Err(refused(code::NOT_USER));
         }
         let id = decide.id.clone();
@@ -93,13 +93,13 @@ impl Server {
         }
         let held = Held { shared: Arc::clone(&self.shared), id };
         let phone = if decide.verdict == Verdict::Allow {
-            let shown = Shown { id: decide.id.clone(), digest: decide.digest.clone() };
+            let shown = Shown::new(decide.id.clone(), decide.digest.clone());
             self.relay.by_phone(Caller::default(), shown).await?
         } else {
             String::new()
         };
         let origin = caller.path.first().map(ToString::to_string).unwrap_or_default();
-        self.handle.post(Act::Ask(Decide { origin, phone, ..decide }));
+        self.handle.post(Act::Ask(decide.with_origin(origin).with_phone(phone)));
         let result = poll_fn(|_| {
             let mirror = lock(&held.shared);
             match mirror.waiting.get(&held.id).and_then(|waiting| waiting.result.clone()) {
@@ -149,7 +149,7 @@ impl Agents {
                         None if now >= old.deadline_ms => Reason::Timeout,
                         None => Reason::AnsweredElsewhere,
                     };
-                    Closed { id: old.id.clone(), reason, verdict }
+                    Closed::new().with_id(old.id.clone()).with_reason(reason).with_verdict(verdict)
                 })
                 .collect();
             if !cards.is_empty() {

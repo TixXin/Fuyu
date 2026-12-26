@@ -21,13 +21,12 @@ fn texts_and_bilingual_empty_and_setup_states_work() {
     assert_texts(AskPlugin::TEXT);
 
     let world = World::new();
-    world.ai.set_status(Status {
-        engine: "deepseek".to_owned(),
-        ready: false,
-        missing: Some(codes::NO_MODEL.to_owned()),
-        local: false,
-        pictures: false,
-    });
+    world.ai.set_status(Status::new()
+        .with_engine("deepseek".to_owned())
+        .with_ready(false)
+        .with_missing(Some(codes::NO_MODEL.to_owned()))
+        .with_local(false)
+        .with_pictures(false));
     let mut zh = world.open();
     assert!(shows(&mut zh, "还没配置模型"));
     assert!(!shows(&mut zh, "本地") && !shows(&mut zh, "云端"));
@@ -40,24 +39,22 @@ fn texts_and_bilingual_empty_and_setup_states_work() {
     en.click(&page(), "Open AI services");
     assert_eq!(world.island.settings_asked().len(), 2);
 
-    world.ai.set_status(Status {
-        engine: "custom".to_owned(),
-        ready: true,
-        missing: None,
-        local: true,
-        pictures: false,
-    });
+    world.ai.set_status(Status::new()
+        .with_engine("custom".to_owned())
+        .with_ready(true)
+        .with_missing(None)
+        .with_local(true)
+        .with_pictures(false));
     zh.emit(AiV1::changed(), &());
     assert!(shows(&mut zh, "本地"));
     assert!(shows(&mut zh, "随口问一句"));
 
-    world.ai.set_status(Status {
-        engine: "deepseek".to_owned(),
-        ready: false,
-        missing: Some("not-ready".to_owned()),
-        local: false,
-        pictures: false,
-    });
+    world.ai.set_status(Status::new()
+        .with_engine("deepseek".to_owned())
+        .with_ready(false)
+        .with_missing(Some("not-ready".to_owned()))
+        .with_local(false)
+        .with_pictures(false));
     zh.emit(AiV1::changed(), &());
     assert!(shows(&mut zh, "AI 服务当前不可用"));
 }
@@ -77,13 +74,12 @@ fn shortcut_folds_when_already_open_but_not_right_after_opening() {
 #[test]
 fn multi_turn_chat_saves_todo_and_note_copies_and_restarts_with_status_recheck() {
     let world = World::new();
-    world.ai.set_status(Status {
-        engine: "custom".to_owned(),
-        ready: true,
-        missing: None,
-        local: true,
-        pictures: false,
-    });
+    world.ai.set_status(Status::new()
+        .with_engine("custom".to_owned())
+        .with_ready(true)
+        .with_missing(None)
+        .with_local(true)
+        .with_pictures(false));
     world.ai.answer(&["检索增强生成。\n\n", "- 先查资料\n- 再回答"]);
     world.ai.answer(&["Retrieval-Augmented Generation"]);
 
@@ -126,13 +122,12 @@ fn multi_turn_chat_saves_todo_and_note_copies_and_restarts_with_status_recheck()
     assert_eq!(world.ai.asked()[1].messages.len(), 3);
     assert_eq!(world.ai.asked()[1].messages[1].role, Role::Assistant);
 
-    world.ai.set_status(Status {
-        engine: "openai".to_owned(),
-        ready: true,
-        missing: None,
-        local: false,
-        pictures: false,
-    });
+    world.ai.set_status(Status::new()
+        .with_engine("openai".to_owned())
+        .with_ready(true)
+        .with_missing(None)
+        .with_local(false)
+        .with_pictures(false));
     fake.click(&page(), "重新开始");
     assert!(fake.plugin().turns.is_empty());
     assert!(shows(&mut fake, "云端"));
@@ -148,13 +143,12 @@ fn streaming_pieces_partial_failure_cancellation_and_queue_work() {
         if call.method == "status" {
             fake.reply(
                 call.id,
-                &Status {
-                    engine: "deepseek".to_owned(),
-                    ready: true,
-                    missing: None,
-                    local: false,
-                    pictures: false,
-                },
+                &Status::new()
+                    .with_engine("deepseek".to_owned())
+                    .with_ready(true)
+                    .with_missing(None)
+                    .with_local(false)
+                    .with_pictures(false),
             );
         }
     }
@@ -163,26 +157,18 @@ fn streaming_pieces_partial_failure_cancellation_and_queue_work() {
     assert!(shows(&mut fake, "正在想…"));
     assert_eq!(
         world.island.held().last(),
-        Some(&Hold {
-            page: "main".to_owned(),
-            held: true,
-        })
+        Some(&Hold::new("main".to_owned(), true))
     );
     let first_call = latest_ask_call(&fake).expect("ask call");
     send_piece(
         &mut fake,
         first_call,
-        &Piece::From {
-            engine: "custom".to_owned(),
-            local: true,
-        },
+        &Piece::from_engine("custom".to_owned(), true),
     );
     send_piece(
         &mut fake,
         first_call,
-        &Piece::Text {
-            text: "这是前半段".to_owned(),
-        },
+        &Piece::text("这是前半段".to_owned()),
     );
     assert!(shows(&mut fake, "本地"));
     assert!(shows(&mut fake, "这是前半段"));
@@ -198,10 +184,7 @@ fn streaming_pieces_partial_failure_cancellation_and_queue_work() {
     assert_eq!(fake.plugin().queue.len(), 2);
     assert_eq!(
         world.island.held().last(),
-        Some(&Hold {
-            page: "main".to_owned(),
-            held: false,
-        })
+        Some(&Hold::new("main".to_owned(), false))
     );
 
     fake.click(&page(), "立即发送");
@@ -226,9 +209,7 @@ fn streaming_pieces_partial_failure_cancellation_and_queue_work() {
     send_piece(
         &mut fake,
         second_call,
-        &Piece::Text {
-            text: "第一条答完".to_owned(),
-        },
+        &Piece::text("第一条答完".to_owned()),
     );
     fake.reply(second_call, &());
     assert!(latest_ask_call(&fake).is_none());
@@ -286,10 +267,7 @@ fn switching_between_two_queued_edits_saves_the_first_and_enforces_limits() {
     let q2_id = fake.plugin().queue[1].id;
     fake.click(&page(), "编辑排队追问");
     fake.type_into(&page(), &format!("edit-queue-{q1_id}"), "排队一已改");
-    let second_edit = fuyu_plugin::api::UserAct {
-        action: fuyu_plugin::view::Action::of(&ask::Act::StartQueuedEdit(q2_id)),
-        ..Default::default()
-    };
+    let second_edit = fuyu_plugin::api::UserAct::new(fuyu_plugin::view::Action::of(&ask::Act::StartQueuedEdit(q2_id)));
     fake.act(&page(), second_edit);
     assert_eq!(fake.plugin().queue[0].text, "排队一已改");
 }
@@ -347,10 +325,7 @@ fn large_clipboard_blob_reads_in_batches_and_private_or_secret_skips_autofill() 
     let big_bytes = "大".repeat(350_000).into_bytes();
     let blob_id = world.blobs.put("test-plugin", big_bytes);
     world.clipboard.copy(
-        Content {
-            text: Some(Data::Blob(blob_id)),
-            ..Content::default()
-        },
+        Content::new().with_text(Some(Data::Blob(blob_id))),
         false,
     );
     fake.click(&page(), "粘贴剪贴板");
@@ -407,10 +382,7 @@ fn a_long_newest_answer_is_shown_whole_and_every_answer_that_was_cut_can_be_copi
     let tree = fake.render(&page());
     assert!(serde_json::to_vec(&tree).expect("json").len() <= fuyu_plugin::view::BYTE_LIMIT);
     let first = fake.plugin().turns[0].id;
-    let copy = fuyu_plugin::api::UserAct {
-        action: fuyu_plugin::view::Action::of(&ask::Act::Copy(first)),
-        ..Default::default()
-    };
+    let copy = fuyu_plugin::api::UserAct::new(fuyu_plugin::view::Action::of(&ask::Act::Copy(first)));
     assert!(serde_json::to_string(&tree).expect("json").contains(&format!("{{\\\"Copy\\\":{first}}}")));
     fake.act(&page(), copy);
     assert_eq!(world.clipboard.content(), Content::text("长".repeat(9_000)));
@@ -441,12 +413,12 @@ fn a_chat_left_behind_for_a_pick_is_forgotten_when_the_pick_is_given_up() {
     fake.click(&page(), "框选屏幕问 AI");
     fake.hide(&page());
     assert_eq!(fake.plugin().turns.len(), 1);
-    fake.emit(ScreenPickV1::picked(), &Picked { session: 1, what: What::Cancelled });
+    fake.emit(ScreenPickV1::picked(), &Picked::new(1, What::Cancelled));
     assert!(fake.plugin().turns.is_empty());
 }
 
 fn hand_over(fake: &mut Fake<AskPlugin>, text: &str) {
-    let request = AskOpen { text: text.to_owned() };
+    let request = AskOpen::new().with_text(text.to_owned());
     fake.send(Inbound::Call {
         id: 9_000,
         service: AskV1::NAME.to_owned(),

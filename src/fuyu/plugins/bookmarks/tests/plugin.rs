@@ -86,7 +86,7 @@ impl Fs for TestFs {
             let start = file.bytes.len().min(request.offset.try_into().unwrap_or(usize::MAX));
             let wanted = request.length.unwrap_or(u64::MAX);
             let taken = file.bytes[start..].len().min(wanted.try_into().unwrap_or(usize::MAX));
-            Ok(Contents { content: Content::Bytes(Bytes(file.bytes[start..start + taken].to_vec())), size: file.bytes.len() as u64 })
+            Ok(Contents::new(Content::Bytes(Bytes(file.bytes[start..start + taken].to_vec())), file.bytes.len() as u64))
         })
     }
 
@@ -121,21 +121,16 @@ impl Fs for TestFs {
                     let mtime = state.files.get(key).and_then(|f| f.mtime_ms);
                     entries.insert(
                         rest.to_owned(),
-                        Entry { name: rest.to_owned(), kind: Kind::File, size, modified_ms: mtime },
+                        Entry::new(rest.to_owned(), Kind::File, size).with_modified_ms(mtime),
                     );
                     continue;
                 };
-                entries.entry(name.to_owned()).or_insert_with(|| Entry {
-                    name: name.to_owned(),
-                    kind: Kind::Dir,
-                    size: 0,
-                    modified_ms: None,
-                });
+                entries.entry(name.to_owned()).or_insert_with(|| Entry::new(name.to_owned(), Kind::Dir, 0).with_modified_ms(None));
             }
             if entries.is_empty() {
                 return Err(Error::not_found(format!("{path} missing")).into());
             }
-            Ok(Listing { entries: entries.into_values().collect(), truncated: false })
+            Ok(Listing::new(entries.into_values().collect(), false))
         })
     }
 
@@ -147,39 +142,33 @@ impl Fs for TestFs {
                 .iter()
                 .map(|path| {
                     if state.unreachable.contains(path) {
-                        return Status {
-                            state: State::Unreachable,
-                            kind: None,
-                            link: false,
-                            size: 0,
-                            modified_ms: None,
-                            others_can_write: None,
-                            remote: false,
-                            real: None,
-                        };
+                        return Status::new(State::Unreachable)
+                            .with_kind(None)
+                            .with_link(false)
+                            .with_size(0)
+                            .with_modified_ms(None)
+                            .with_others_can_write(None)
+                            .with_remote(false)
+                            .with_real(None);
                     }
                     if let Some(file) = state.files.get(path) {
-                        Status {
-                            state: State::Present,
-                            kind: Some(Kind::File),
-                            link: false,
-                            size: file.bytes.len() as u64,
-                            modified_ms: file.mtime_ms,
-                            others_can_write: None,
-                            remote: false,
-                            real: None,
-                        }
+                        Status::new(State::Present)
+                            .with_kind(Some(Kind::File))
+                            .with_link(false)
+                            .with_size(file.bytes.len() as u64)
+                            .with_modified_ms(file.mtime_ms)
+                            .with_others_can_write(None)
+                            .with_remote(false)
+                            .with_real(None)
                     } else {
-                        Status {
-                            state: State::Missing,
-                            kind: None,
-                            link: false,
-                            size: 0,
-                            modified_ms: None,
-                            others_can_write: None,
-                            remote: false,
-                            real: None,
-                        }
+                        Status::new(State::Missing)
+                            .with_kind(None)
+                            .with_link(false)
+                            .with_size(0)
+                            .with_modified_ms(None)
+                            .with_others_can_write(None)
+                            .with_remote(false)
+                            .with_real(None)
                     }
                 })
                 .collect();
@@ -225,11 +214,11 @@ impl World {
     }
 
     fn windows() -> Self {
-        Self::at(KnownDirs { home: Some("C:/Users/demo".into()), local_data: Some("C:/Users/demo/AppData/Local".into()), ..KnownDirs::default() })
+        Self::at(KnownDirs::new().with_home(Some("C:/Users/demo".into())).with_local_data(Some("C:/Users/demo/AppData/Local".into())))
     }
 
     fn mac() -> Self {
-        Self::at(KnownDirs { home: Some("/Users/demo".into()), ..KnownDirs::default() })
+        Self::at(KnownDirs::new().with_home(Some("/Users/demo".into())))
     }
 
     fn build(&self, system: &str, locale: &str) -> Fake<Bookmarks> {
@@ -551,7 +540,7 @@ fn unified_search_source_registers_answers_and_executes_actions() {
     fake.emit(SearchSourceV1::wanted(), &());
     assert_eq!(world.sources.sources().len(), 1);
 
-    let look = Look { query: 7, text: "work tracker".into(), who: vec![Who::new(ME, SOURCE)] };
+    let look = Look::new().with_query(7).with_text("work tracker".into()).with_who(vec![Who::new(ME, SOURCE)]);
     fake.emit(SearchSourceV1::asked(), &Asked::Look(look));
     let answers = world.sources.answers();
     assert_eq!(answers.len(), 1);
@@ -559,38 +548,38 @@ fn unified_search_source_registers_answers_and_executes_actions() {
     assert_eq!(answers[0].items.len(), 1);
     assert_eq!(answers[0].items[0].item.id, "chrome:Default:b");
 
-    fake.emit(SearchSourceV1::asked(), &Asked::Stop(Stop { query: 7 }));
+    fake.emit(SearchSourceV1::asked(), &Asked::Stop(Stop::new(7)));
 
     fake.emit(
         SearchSourceV1::run(),
-        &Run { run: 1, plugin: ME.into(), source: SOURCE.into(), item: "chrome:Default:a".into(), title: "Fuyu docs".into(), action: String::new(), text: String::new() },
+        &Run::new().with_run(1).with_plugin(ME.into()).with_source(SOURCE.into()).with_item("chrome:Default:a".into()).with_title("Fuyu docs".into()).with_action(String::new()).with_text(String::new()),
     );
     assert_eq!(world.shell.opened(), vec!["https://fuyu.tix.xin/docs"]);
     assert_eq!(world.sources.ran()[0].problem, None);
 
     fake.emit(
         SearchSourceV1::run(),
-        &Run { run: 2, plugin: ME.into(), source: SOURCE.into(), item: "chrome:Default:b".into(), title: "Issue tracker".into(), action: ACTION_COPY_URL.into(), text: String::new() },
+        &Run::new().with_run(2).with_plugin(ME.into()).with_source(SOURCE.into()).with_item("chrome:Default:b".into()).with_title("Issue tracker".into()).with_action(ACTION_COPY_URL.into()).with_text(String::new()),
     );
     assert_eq!(world.clipboard.content().text, Some(Data::Inline("https://github.com/TixXin/fuyu/issues".into())));
     assert_eq!(world.sources.ran()[1].message, "Link copied");
 
     fake.emit(
         SearchSourceV1::run(),
-        &Run { run: 3, plugin: ME.into(), source: SOURCE.into(), item: "chrome:Default:b".into(), title: "Issue tracker".into(), action: ACTION_COPY_MARKDOWN.into(), text: String::new() },
+        &Run::new().with_run(3).with_plugin(ME.into()).with_source(SOURCE.into()).with_item("chrome:Default:b".into()).with_title("Issue tracker".into()).with_action(ACTION_COPY_MARKDOWN.into()).with_text(String::new()),
     );
     assert_eq!(world.sources.ran()[2].message, "Markdown link copied");
 
     fake.emit(
         SearchSourceV1::run(),
-        &Run { run: 4, plugin: ME.into(), source: SOURCE.into(), item: "chrome:Default:b".into(), title: "Issue tracker".into(), action: ACTION_DETAILS.into(), text: String::new() },
+        &Run::new().with_run(4).with_plugin(ME.into()).with_source(SOURCE.into()).with_item("chrome:Default:b".into()).with_title("Issue tracker".into()).with_action(ACTION_DETAILS.into()).with_text(String::new()),
     );
     assert_eq!(world.sources.ran()[3].page, PAGE);
     assert_eq!(fake.plugin().detail.as_deref(), Some("chrome:Default:b"));
 
     fake.emit(
         SearchSourceV1::run(),
-        &Run { run: 5, plugin: ME.into(), source: SOURCE.into(), item: "chrome:Default:missing".into(), title: "Gone".into(), action: String::new(), text: String::new() },
+        &Run::new().with_run(5).with_plugin(ME.into()).with_source(SOURCE.into()).with_item("chrome:Default:missing".into()).with_title("Gone".into()).with_action(String::new()).with_text(String::new()),
     );
     assert!(world.sources.ran()[4].problem.is_some());
 }
@@ -604,7 +593,7 @@ fn pinned_search_item_works_after_cold_start_and_stop_clears_cache() {
     let mut fake = world.build("windows", "zh-CN");
     fake.emit(
         SearchSourceV1::run(),
-        &Run { run: 9, plugin: ME.into(), source: SOURCE.into(), item: "chrome:Default:a".into(), title: "Fuyu docs".into(), action: String::new(), text: String::new() },
+        &Run::new().with_run(9).with_plugin(ME.into()).with_source(SOURCE.into()).with_item("chrome:Default:a".into()).with_title("Fuyu docs".into()).with_action(String::new()).with_text(String::new()),
     );
     assert_eq!(world.shell.opened(), vec!["https://fuyu.tix.xin/docs"]);
 
@@ -702,7 +691,7 @@ fn a_shrunk_file_read_for_unified_search_leaves_the_hidden_list_in_step() {
     fake.hide(&page());
 
     world.fs.put(CHROME, json_with(&[("only", "Only one", "https://only.example")]), Some(200));
-    let look = Look { query: 3, text: "only".into(), who: vec![Who::new(ME, SOURCE)] };
+    let look = Look::new().with_query(3).with_text("only".into()).with_who(vec![Who::new(ME, SOURCE)]);
     fake.emit(SearchSourceV1::asked(), &Asked::Look(look));
 
     let rows = fake.rows(&page(), LIST, 0, 10);

@@ -80,7 +80,7 @@ impl Pacer {
         self.spent += bytes;
         if self.spent >= TURN_BYTES {
             self.spent = 0;
-            let _ = self.timer.wait(Caller::default(), Wait { millis: 0 }).await;
+            let _ = self.timer.wait(Caller::default(), Wait::new(0)).await;
         }
     }
 }
@@ -113,7 +113,7 @@ pub async fn save_key(secrets: &dyn Secrets, name: &str, value: &str) -> Result<
     let cleaned = clean_key(value);
     if !cleaned.is_empty() {
         secrets
-            .set(Caller::default(), Set { name: name.to_owned(), value: cleaned })
+            .set(Caller::default(), Set::new(name.to_owned(), cleaned))
             .await
             .map_err(|_| ErrorInfo::simple(FailureReason::Secrets))?;
     }
@@ -123,7 +123,7 @@ pub async fn save_key(secrets: &dyn Secrets, name: &str, value: &str) -> Result<
 pub async fn clear_keys(secrets: &dyn Secrets) -> Result<SavedKeys, ErrorInfo> {
     for name in [ACCESS_KEY_ID, SECRET_ACCESS_KEY] {
         secrets
-            .remove(Caller::default(), SecretRemove { name: name.to_owned() })
+            .remove(Caller::default(), SecretRemove::new(name.to_owned()))
             .await
             .map_err(|_| ErrorInfo::simple(FailureReason::Secrets))?;
     }
@@ -148,7 +148,7 @@ async fn read_signing_keys(secrets: &dyn Secrets) -> Result<SigningKeys, ErrorIn
 }
 
 async fn read_one_secret(secrets: &dyn Secrets, name: &str) -> Result<Option<String>, ErrorInfo> {
-    let request = Get { name: name.to_owned(), plugin: None };
+    let request = Get::new(name.to_owned()).with_plugin(None);
     match secrets.get(Caller::default(), request).await {
         Ok(secret) => Ok(Some(secret.value)),
         Err(failure) if failure.is(Failure::NOT_FOUND) => Ok(None),
@@ -158,7 +158,7 @@ async fn read_one_secret(secrets: &dyn Secrets, name: &str) -> Result<Option<Str
 
 async fn hash_blob(blobs: &dyn Blob, timer: Arc<dyn Timer>, id: u64) -> Result<String, ErrorInfo> {
     let size = blobs
-        .size(Caller::default(), blob::Id { id })
+        .size(Caller::default(), blob::Id::new(id))
         .await
         .map_err(|_| ErrorInfo::simple(FailureReason::File))?;
     if size > MAX_UPLOAD_BYTES {
@@ -169,7 +169,7 @@ async fn hash_blob(blobs: &dyn Blob, timer: Arc<dyn Timer>, id: u64) -> Result<S
     let mut offset = 0u64;
     while offset < size {
         let length = (size - offset).min(HASH_CHUNK);
-        let read = blob::Read { id, offset, length: Some(length) };
+        let read = blob::Read::new(id).with_offset(offset).with_length(Some(length));
         let chunk = blobs
             .read(Caller::default(), read)
             .await
@@ -185,7 +185,7 @@ async fn hash_blob(blobs: &dyn Blob, timer: Arc<dyn Timer>, id: u64) -> Result<S
 }
 
 async fn prepare_test_png(fs: &dyn Fs) -> Result<Prepared, ErrorInfo> {
-    let put = Put { path: TEST_FILE.to_owned(), content: Content::Bytes(Bytes(TEST_PNG.to_vec())) };
+    let put = Put::new(TEST_FILE.to_owned(), Content::Bytes(Bytes(TEST_PNG.to_vec())));
     fs.write(Caller::default(), put)
         .await
         .map_err(|_| ErrorInfo::simple(FailureReason::File))?;
@@ -197,12 +197,12 @@ async fn prepare_test_png(fs: &dyn Fs) -> Result<Prepared, ErrorInfo> {
 }
 
 async fn prepare_file(fs: &dyn Fs, blobs: &dyn Blob, timer: Arc<dyn Timer>, path: &str) -> Result<Prepared, ErrorInfo> {
-    let blob_read = Read { path: path.to_owned(), offset: 0, length: None, blob: true };
+    let blob_read = Read::new(path.to_owned()).with_offset(0).with_length(None).with_blob(true);
     match fs.read(Caller::default(), blob_read).await {
         Ok(contents) => match contents.content {
             Content::Blob(id) => {
                 if contents.size > MAX_UPLOAD_BYTES {
-                    let _ = blobs.release(Caller::default(), blob::Id { id }).await;
+                    let _ = blobs.release(Caller::default(), blob::Id::new(id)).await;
                     return Err(ErrorInfo::simple(FailureReason::TooLarge));
                 }
                 match hash_blob(blobs, timer, id).await {
@@ -212,7 +212,7 @@ async fn prepare_file(fs: &dyn Fs, blobs: &dyn Blob, timer: Arc<dyn Timer>, path
                         cleanup: Cleanup::Blob(id),
                     }),
                     Err(error) => {
-                        let _ = blobs.release(Caller::default(), blob::Id { id }).await;
+                        let _ = blobs.release(Caller::default(), blob::Id::new(id)).await;
                         Err(error)
                     }
                 }
@@ -231,7 +231,7 @@ async fn prepare_file_chunked(fs: &dyn Fs, timer: Arc<dyn Timer>, path: &str) ->
     let mut total: Option<u64> = None;
     let mut created = false;
     loop {
-        let req = Read { path: path.to_owned(), offset, length: Some(HASH_CHUNK), blob: false };
+        let req = Read::new(path.to_owned()).with_offset(offset).with_length(Some(HASH_CHUNK)).with_blob(false);
         let contents = match fs.read(Caller::default(), req).await {
             Ok(contents) => contents,
             Err(_) => {
@@ -259,13 +259,13 @@ async fn prepare_file_chunked(fs: &dyn Fs, timer: Arc<dyn Timer>, path: &str) ->
             }
         };
         if !created {
-            let put = Put { path: TEMP_UPLOAD_FILE.to_owned(), content: Content::Bytes(Bytes(bytes.clone())) };
+            let put = Put::new(TEMP_UPLOAD_FILE.to_owned(), Content::Bytes(Bytes(bytes.clone())));
             if fs.write(Caller::default(), put).await.is_err() {
                 return Err(ErrorInfo::simple(FailureReason::File));
             }
             created = true;
         } else if !bytes.is_empty() {
-            let put = Put { path: TEMP_UPLOAD_FILE.to_owned(), content: Content::Bytes(Bytes(bytes.clone())) };
+            let put = Put::new(TEMP_UPLOAD_FILE.to_owned(), Content::Bytes(Bytes(bytes.clone())));
             if fs.append(Caller::default(), put).await.is_err() {
                 remove_temp(fs, TEMP_UPLOAD_FILE).await;
                 return Err(ErrorInfo::simple(FailureReason::File));
@@ -289,7 +289,7 @@ async fn prepare_file_chunked(fs: &dyn Fs, timer: Arc<dyn Timer>, path: &str) ->
 }
 
 async fn remove_temp(fs: &dyn Fs, path: &str) {
-    let remove = Remove { path: path.to_owned(), recursive: false, permanent: true };
+    let remove = Remove::new(path.to_owned()).with_recursive(false).with_permanent(true);
     let _ = fs.remove(Caller::default(), remove).await;
 }
 
@@ -297,7 +297,7 @@ async fn finish_cleanup(fs: &dyn Fs, blobs: &dyn Blob, cleanup: Cleanup) {
     match cleanup {
         Cleanup::None => {}
         Cleanup::Blob(id) => {
-            let _ = blobs.release(Caller::default(), blob::Id { id }).await;
+            let _ = blobs.release(Caller::default(), blob::Id::new(id)).await;
         }
         Cleanup::TempFile(path) => remove_temp(fs, path).await,
     }
@@ -341,7 +341,7 @@ pub async fn run_upload(
         if open_settings_if_missing {
             let _ = services
                 .island
-                .settings(Caller::default(), fuyu_contracts_island::Settings { plugin: String::new() })
+                .settings(Caller::default(), fuyu_contracts_island::Settings::new().with_plugin(String::new()))
                 .await;
         }
         return Err(ErrorInfo::simple(FailureReason::Setup));
@@ -384,15 +384,12 @@ pub async fn run_upload(
         service: "s3",
     });
 
-    let request = Request {
-        method: "PUT".to_owned(),
-        url: target.url,
-        headers: signed.into_iter().collect(),
-        body: vec![prepared.part],
-        receive: Receive::Text,
-        total_timeout_ms: TIMEOUT_MS,
-        ..Request::default()
-    };
+    let request = Request::new(target.url)
+        .with_method("PUT".to_owned())
+        .with_headers(signed.into_iter().collect())
+        .with_body(vec![prepared.part])
+        .with_receive(Receive::Text)
+        .with_total_timeout_ms(TIMEOUT_MS);
 
     let (out, heard) = collect::<Chunk>();
     let response = services.net.request(Caller::default(), request, out).await;
@@ -408,7 +405,7 @@ pub async fn run_upload(
     for chunk in chunks {
         match chunk {
             Chunk::Head { status: code, .. } => status = code,
-            Chunk::Text { text } if body.len() < MAX_ERROR_BODY => {
+            Chunk::Text { text, .. } if body.len() < MAX_ERROR_BODY => {
                 let left = MAX_ERROR_BODY - body.len();
                 let take: String = text.chars().take(left).collect();
                 body.push_str(&take);
@@ -423,7 +420,7 @@ pub async fn run_upload(
 
     let url = public_url(&config, &key).ok_or_else(|| ErrorInfo::simple(FailureReason::Setup))?;
     let copied = if copy_to_clipboard {
-        let write = Write { content: ClipContent::text(clip_text(config.copy_as, &url)), unrecorded: false };
+        let write = Write::new(ClipContent::text(clip_text(config.copy_as, &url))).with_unrecorded(false);
         services.clipboard.write(Caller::default(), write).await.is_ok()
     } else {
         false

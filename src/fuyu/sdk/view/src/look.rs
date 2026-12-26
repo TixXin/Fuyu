@@ -6,6 +6,7 @@ use crate::button::Button;
 /// 图标从哪来。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum IconSource {
     /// 内置图标的名字，例如 `timer`。
     Name(String),
@@ -17,6 +18,8 @@ pub enum IconSource {
     FileType(String),
     /// 一个色块，用户自己挑的颜色才用，例如 `#4f8cff`。
     Swatch(String),
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
 }
 
 impl IconSource {
@@ -27,6 +30,7 @@ impl IconSource {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Icon {
     pub source: IconSource,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -40,6 +44,19 @@ pub struct Icon {
     /// 只有图标能看出意思时，给读屏软件的名字。
     #[serde(default, skip_serializing_if = "is_default")]
     pub name: String,
+}
+
+impl Icon {
+    pub fn new(source: IconSource) -> Self {
+        Self {
+            source,
+            size: Default::default(),
+            tone: Default::default(),
+            badge: None,
+            spin: Default::default(),
+            name: Default::default(),
+        }
+    }
 }
 
 /// 内置图标。
@@ -75,6 +92,7 @@ impl Icon {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum BadgeKind {
     Text(String),
     /// 超过 99 显示 99+。
@@ -82,15 +100,24 @@ pub enum BadgeKind {
     Dot,
     /// 按键帽，例如 `Ctrl`。
     Key(String),
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Badge {
     pub kind: BadgeKind,
     #[serde(default, skip_serializing_if = "is_default")]
     pub tone: Tone,
     #[serde(default, skip_serializing_if = "is_default")]
     pub blink: bool,
+}
+
+impl Badge {
+    pub fn new(kind: BadgeKind) -> Self {
+        Self { kind, tone: Default::default(), blink: Default::default() }
+    }
 }
 
 pub fn badge(label: impl Into<String>) -> Badge {
@@ -115,6 +142,7 @@ impl Badge {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum EmptyKind {
     #[default]
     Nothing,
@@ -123,10 +151,13 @@ pub enum EmptyKind {
     Failed,
     /// 系统没给权限。
     Denied,
+    #[serde(other)]
+    Unknown,
 }
 
 /// 整块没有内容时放的东西。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Empty {
     #[serde(default, skip_serializing_if = "is_default")]
     pub kind: EmptyKind,
@@ -139,6 +170,14 @@ pub struct Empty {
     #[serde(default, skip_serializing_if = "is_default")]
     pub icon: String,
 }
+
+impl Empty {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Empty { with_title => title: String });
 
 pub fn empty(title: impl Into<String>) -> Empty {
     Empty { title: title.into(), ..Empty::default() }

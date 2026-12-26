@@ -10,7 +10,7 @@ use fuyu_system_data::text::Spelling;
 use support::{World, act, ids, titles};
 
 fn spelled(full: &str, initials: &str) -> Spelling {
-    Spelling { full: full.into(), initials: initials.into() }
+    Spelling::new().with_full(full.into()).with_initials(initials.into())
 }
 
 #[test]
@@ -47,7 +47,7 @@ fn the_search_page_waits_for_the_pinyin() {
     let mut fake = world.fake().serve::<SearchSourceV1>(search.clone()).start();
     world.text(&mut fake, "明天的会议");
     world.text.answer(vec![spelled("mingtiandehuiyi", "mtdhy")]);
-    let who = vec![Who { plugin: "@fuyu/clipboard-history".into(), source: "history".into() }];
-    fake.emit(SearchSourceV1::asked(), &Asked::Look(Look { query: 7, text: "huiyi".into(), who }));
+    let who = vec![Who::new("@fuyu/clipboard-history", "history")];
+    fake.emit(SearchSourceV1::asked(), &Asked::Look(Look::new().with_query(7).with_text("huiyi".into()).with_who(who)));
     assert_eq!(search.answers().last().map(|answer| answer.items.len()), Some(1));
 }

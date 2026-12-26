@@ -4,6 +4,7 @@ macro_rules! points {
     ($($(#[$doc:meta])* $variant:ident = $name:literal,)*) => {
         /// 插件的东西能放到哪。
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        #[non_exhaustive]
         pub enum Point {
             $($(#[$doc])* #[serde(rename = $name)] $variant,)*
             #[serde(other, rename = "unknown")]
@@ -40,6 +41,7 @@ points! {
 
 /// 插件放出来的某一块，例如 `island.page/v2` 上名叫 `issues` 的那一页。
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Surface {
     pub point: Point,
     pub id: String,
@@ -57,8 +59,15 @@ impl Surface {
 
 /// 要画的这一块有多大，什么主题。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
 pub struct Frame {
     pub width: u32,
     pub height: u32,
     pub dark: bool,
+}
+
+impl Frame {
+    pub const fn new(width: u32, height: u32, dark: bool) -> Self {
+        Self { width, height, dark }
+    }
 }

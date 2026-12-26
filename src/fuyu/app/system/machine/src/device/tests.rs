@@ -76,10 +76,7 @@ fn devices(fake: &Fake) -> (Devices, Poller) {
 }
 
 fn zoom() -> InUse {
-    InUse {
-        camera: vec!["Zoom".into()],
-        microphone: Vec::new(),
-    }
+    InUse::new(vec!["Zoom".into()], Vec::new())
 }
 
 fn wait_for(heard: &Heard) -> Vec<Value> {
@@ -101,11 +98,11 @@ fn readings_are_passed_on_and_failures_keep_their_code() {
     assert_eq!(devices.caps_lock(), unchanged(true));
     assert_eq!(devices.num_lock(), unchanged(false));
     assert_eq!(devices.in_use(), Ok(InUse::default()));
-    devices.set_caps_lock(SetLock { on: false }).unwrap();
+    devices.set_caps_lock(SetLock::new(false)).unwrap();
     assert_eq!(devices.caps_lock(), unchanged(false));
     fake.state().refuse = true;
     assert_eq!(devices.in_use().unwrap_err().code, Code::Unsupported);
-    let refused = devices.set_caps_lock(SetLock { on: true });
+    let refused = devices.set_caps_lock(SetLock::new(true));
     assert_eq!(refused.unwrap_err().code, Code::Failed);
     let mut failed = devices.watch_in_use(Heard::default().out());
     let std::task::Poll::Ready(Err(failure)) = begin(&mut failed) else {

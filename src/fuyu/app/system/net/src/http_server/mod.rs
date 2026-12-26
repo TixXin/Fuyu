@@ -114,7 +114,7 @@ impl HttpServer {
         let mut state = self.current(owner, turn)?;
         if let Some(held) = state.ports.get(&port) {
             return match &held.owner {
-                Some(by) if by == owner => Ok(Listening { port }),
+                Some(by) if by == owner => Ok(Listening::new(port)),
                 _ => Err(Error::busy(format!("port {port} is taken"))),
             };
         }
@@ -132,7 +132,7 @@ impl HttpServer {
         state
             .ports
             .insert(port, Port::new(Some(owner.to_owned()), open));
-        Ok(Listening { port })
+        Ok(Listening::new(port))
     }
 
     pub fn mount(&self, owner: &str, request: Mount) -> Result<Mounted> {
@@ -194,11 +194,7 @@ impl HttpServer {
         if let Some(one) = state.ports.get_mut(&port) {
             one.mounts.insert(path.clone(), mounting);
         }
-        Ok(Mounted {
-            url: format!("http://127.0.0.1:{port}{path}"),
-            port,
-            token,
-        })
+        Ok(Mounted::new(format!("http://127.0.0.1:{port}{path}"), port, token))
     }
 
     pub fn unmount(&self, owner: &str, port: u16, path: &str) -> Result<()> {

@@ -339,7 +339,7 @@ pub fn render(state: &Countdown, draft: &FormDraft, today: &str, env: &Env) -> N
     let mut title_field = Field::new(
         "title",
         env.t("form.title"),
-        Control::Text { value: draft.title.clone(), placeholder: env.t("form.titlePlaceholder").to_owned() },
+        Control::text(draft.title.clone(), env.t("form.titlePlaceholder").to_owned()),
     );
     title_field.disabled = locked.clone();
     rows.push(title_field);
@@ -351,10 +351,7 @@ pub fn render(state: &Countdown, draft: &FormDraft, today: &str, env: &Env) -> N
     let mut cal_field = Field::new(
         "calendar",
         env.t("form.calendar"),
-        Control::Choice {
-            options: cal_opts,
-            value: if draft.calendar == Calendar::Lunar { "lunar" } else { "solar" }.to_owned(),
-        },
+        Control::choice(cal_opts, if draft.calendar == Calendar::Lunar { "lunar" } else { "solar" }.to_owned()),
     );
     if !locked.is_empty() {
         cal_field.disabled = locked.clone();
@@ -365,19 +362,14 @@ pub fn render(state: &Countdown, draft: &FormDraft, today: &str, env: &Env) -> N
 
     if draft.calendar == Calendar::Solar {
         let date_label = if draft.repeat == RepeatMode::Week { env.t("form.startDate") } else { env.t("form.date") };
-        let mut date_field = Field::new("date", date_label, Control::Date { value: draft.date.clone() });
+        let mut date_field = Field::new("date", date_label, Control::date(draft.date.clone()));
         date_field.disabled = locked.clone();
         rows.push(date_field);
     } else {
         let mut year_field = Field::new(
             "lunar_year",
             env.t("form.lunarYear"),
-            Control::Number {
-                value: f64::from(draft.lunar.year),
-                min: f64::from(LUNAR_MIN_YEAR),
-                max: f64::from(LUNAR_MAX_YEAR),
-                step: 1.0,
-            },
+            Control::number(f64::from(draft.lunar.year), f64::from(LUNAR_MIN_YEAR), f64::from(LUNAR_MAX_YEAR), 1.0),
         );
         year_field.disabled = locked.clone();
         rows.push(year_field);
@@ -386,7 +378,7 @@ pub fn render(state: &Countdown, draft: &FormDraft, today: &str, env: &Env) -> N
         let mut month_field = Field::new(
             "lunar_month",
             env.t("form.lunarMonth"),
-            Control::Select { options: lunar_month_options(draft.lunar.year, zh), value: month_val },
+            Control::select(lunar_month_options(draft.lunar.year, zh), month_val),
         );
         month_field.disabled = locked.clone();
         rows.push(month_field);
@@ -394,16 +386,13 @@ pub fn render(state: &Countdown, draft: &FormDraft, today: &str, env: &Env) -> N
         let mut day_field = Field::new(
             "lunar_day",
             env.t("form.lunarDay"),
-            Control::Select {
-                options: lunar_day_options(draft.lunar.year, draft.lunar.month, draft.lunar.leap, zh),
-                value: draft.lunar.day.to_string(),
-            },
+            Control::select(lunar_day_options(draft.lunar.year, draft.lunar.month, draft.lunar.leap, zh), draft.lunar.day.to_string()),
         );
         day_field.disabled = locked.clone();
         rows.push(day_field);
 
         if let Some(solar) = draft.solar_preview() {
-            rows.push(Field::new("solar_preview", env.t("form.solarPreview"), Control::Status { text: solar, tone: Tone::Dim }));
+            rows.push(Field::new("solar_preview", env.t("form.solarPreview"), Control::status(solar, Tone::Dim)));
         }
     }
 
@@ -414,10 +403,7 @@ pub fn render(state: &Countdown, draft: &FormDraft, today: &str, env: &Env) -> N
     let mut kind_field = Field::new(
         "kind",
         env.t("form.kind"),
-        Control::Choice {
-            options: kind_opts,
-            value: if draft.kind == Kind::Anniversary { "anniversary" } else { "countdown" }.to_owned(),
-        },
+        Control::choice(kind_opts, if draft.kind == Kind::Anniversary { "anniversary" } else { "countdown" }.to_owned()),
     );
     kind_field.disabled = locked.clone();
     rows.push(kind_field);
@@ -439,14 +425,14 @@ pub fn render(state: &Countdown, draft: &FormDraft, today: &str, env: &Env) -> N
     let mut rep_field = Field::new(
         "repeat",
         env.t("form.repeat"),
-        Control::Choice { options: repeat_opts, value: rep_val.to_owned() },
+        Control::choice(repeat_opts, rep_val.to_owned()),
     );
     rep_field.disabled = locked.clone();
     rows.push(rep_field);
 
     if draft.calendar == Calendar::Solar && draft.repeat == RepeatMode::Week {
         let values: Vec<u8> = draft.weekdays.iter().map(|&d| day::sun0_to_mon1(d)).collect();
-        let mut wk_field = Field::new("weekdays", env.t("form.weekdays"), Control::Weekdays { values });
+        let mut wk_field = Field::new("weekdays", env.t("form.weekdays"), Control::weekdays(values));
         wk_field.disabled = locked.clone();
         rows.push(wk_field);
     }
@@ -456,19 +442,19 @@ pub fn render(state: &Countdown, draft: &FormDraft, today: &str, env: &Env) -> N
         rows.push(Field::new(
             "bg_path",
             env.t("form.background"),
-            Control::Path { value: current_bg.clone().unwrap_or_default(), folder: false },
+            Control::path(current_bg.clone().unwrap_or_default(), false),
         ));
         if current_bg.is_some() {
             rows.push(Field::new(
                 "bg_clear",
                 env.t("form.bgCurrent"),
-                Control::Button { label: env.t("form.clearBg").to_owned() },
+                Control::button(env.t("form.clearBg").to_owned()),
             ));
         }
     }
 
     let heading = if draft.editing_id.is_some() { env.t("form.editTitle") } else { env.t("form.addTitle") };
-    let section = Section { title: heading.to_owned(), hint: locked.clone(), rows };
+    let section = Section::new(rows).with_title(heading.to_owned()).with_hint(locked.clone());
     let made = form([section]).on(Act::FormField);
 
     let submit_label = if draft.editing_id.is_some() { env.t("form.save") } else { env.t("form.add") };

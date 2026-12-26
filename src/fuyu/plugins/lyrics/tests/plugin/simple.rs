@@ -124,7 +124,7 @@ fn timed_words_keep_their_times_and_the_translation_is_turned_too() {
     let lrc = "[00:10.00]<00:10.00>燈塔 <00:11.00>說過會<00:12.00>\n[00:10.00]聽見風\n";
     let mut desk = lrclib(&table, lrc);
     desk.play(&playing(song("渡口", "阿禾"), 10_500));
-    let word = |text: &str, from_ms, until_ms| Word { text: text.into(), from_ms, until_ms };
+    let word = |text: &str, from_ms, until_ms| Word::new().with_text(text.into()).with_from_ms(from_ms).with_until_ms(until_ms);
     let shown = &lines(&desk)[0];
     assert_eq!(shown.words, [word("灯塔 ", 10_000, 11_000), word("说过会", 11_000, 12_000)]);
     assert_eq!((shown.text.as_str(), shown.translation.as_str()), ("灯塔 说过会", "听见风"));
@@ -241,7 +241,7 @@ fn a_file_named_in_the_other_script_is_found_and_the_same_script_wins() {
 fn the_kugou_cache_is_matched_across_the_scripts() {
     let table = Arc::new(Table::default());
     let ready = |fs: &FakeFs| {
-        fs.set_known(KnownDirs { home: Some("C:/Users/me".into()), ..KnownDirs::default() });
+        fs.set_known(KnownDirs::new().with_home(Some("C:/Users/me".into())));
         let text = KRC.replace("渡口", "餘香").replace("阿禾", "張小九");
         fs.put("C:/KuGou/Lyric/張小九 - 餘香-0123456789abcdef0123456789abcdef-1-2.krc", krc_file(&text));
     };

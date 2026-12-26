@@ -34,7 +34,7 @@ pub(crate) async fn take_folder(legacy: Arc<dyn Legacy>, fs: Arc<dyn Fs>, agent:
     };
     let Some(old) = old.path else { return true };
     let path = format!("{}/{FILE}", old.replace('\\', "/").trim_end_matches('/'));
-    let request = Read { path, ..Read::default() };
+    let request = Read::new(path);
     let text = match fs.read(Caller::default(), request).await {
         Ok(read) => match read.content {
             Content::Text(text) => Some(text),

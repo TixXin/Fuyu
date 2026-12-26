@@ -31,10 +31,7 @@ pub struct Said {
 }
 
 fn careful(btn: Button) -> Button {
-    Button {
-        delay_ms: DELAY_MS,
-        ..btn
-    }
+    btn.with_delay_ms(DELAY_MS)
 }
 
 fn decide_button(env: &Env, key: &str, card: &ApprovalCard, verdict: Verdict) -> Button {
@@ -118,14 +115,12 @@ pub fn trail(app: &Antigravity, env: &Env) -> Option<Trail> {
     } else {
         return None;
     };
-    Some(Trail {
-        icon: icon("terminal").source.into(),
-        name: words.clone(),
-        text: words,
-        tone,
-        level,
-        ..Trail::default()
-    })
+    Some(Trail::new()
+        .with_icon(icon("terminal").source.into())
+        .with_name(words.clone())
+        .with_text(words)
+        .with_tone(tone)
+        .with_level(level))
 }
 
 pub fn banner(app: &Antigravity, env: &Env) -> Option<(String, Banner)> {
@@ -145,16 +140,14 @@ pub fn banner(app: &Antigravity, env: &Env) -> Option<(String, Banner)> {
     }
     let (_, lines, mut buttons) = card_body(env, card, true);
     buttons.retain(|btn| !btn.disabled);
-    let built = Banner {
-        title,
-        body: summary,
-        icon: icon("terminal").source.into(),
-        tone: Tone::Warn,
-        level: Level::Urgent,
-        buttons,
-        content: Some(Box::new(column(lines).gap(Size::Xs).into())),
-        ..Banner::default()
-    };
+    let built = Banner::new()
+        .with_title(title)
+        .with_body(summary)
+        .with_icon(icon("terminal").source.into())
+        .with_tone(Tone::Warn)
+        .with_level(Level::Urgent)
+        .with_buttons(buttons)
+        .with_content(Some(Box::new(column(lines).gap(Size::Xs).into())));
     Some((card.asked.id.clone(), built))
 }
 
@@ -307,6 +300,7 @@ fn session_row(env: &Env, one: &Session, extra: Option<&SessionExtra>, new: bool
         Status::Waiting => ("hand", Tone::Warn, "status.waiting"),
         Status::Done => ("check", Tone::Good, "status.done"),
         Status::Failed => ("x", Tone::Danger, "status.failed"),
+        _ => ("circle", Tone::Dim, "status.idle"),
     };
     let title = if one.title.is_empty() {
         env.t("sessions.untitled").to_owned()

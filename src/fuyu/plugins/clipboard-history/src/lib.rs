@@ -231,7 +231,7 @@ impl History {
     fn listen(&mut self, cx: &mut Cx<Act>) {
         if !self.watching {
             self.watching = true;
-            cx.watch(ClipboardV1::watch(), Watch { after: Some(self.seen) }, Act::Changed);
+            cx.watch(ClipboardV1::watch(), Watch::new().with_after(Some(self.seen)), Act::Changed);
         }
     }
 
@@ -239,7 +239,7 @@ impl History {
         let next = lock(&self.book).next_expiry();
         if let Some(at_ms) = next.filter(|_| next != self.armed) {
             let timer = cx.service::<TimerV1>();
-            let request = At { id: EXPIRE_TIMER.to_owned(), at_ms, notice: None };
+            let request = At::new(EXPIRE_TIMER.to_owned(), at_ms);
             cx.send(async move { timer.at(Default::default(), request).await });
         }
         self.armed = next;
@@ -250,11 +250,10 @@ impl History {
     fn announce(&self, cx: &mut Cx<Act>) {
         let changed = {
             let book = lock(&self.book);
-            Changed {
-                at_ms: now(cx),
-                count: u32::try_from(book.items.len()).unwrap_or(u32::MAX),
-                latest: book.items.first().map(|item| item.id.clone()),
-            }
+            Changed::new()
+                .with_at_ms(now(cx))
+                .with_count(u32::try_from(book.items.len()).unwrap_or(u32::MAX))
+                .with_latest(book.items.first().map(|item| item.id.clone()))
         };
         cx.publish(HistoryV1::changed(), &changed);
     }
@@ -306,7 +305,7 @@ impl History {
                 if rules.forget_cleared {
                     self.cleared = true;
                     let timer = cx.service::<TimerV1>();
-                    let request = After { id: FORGET_TIMER.to_owned(), millis: CLEARED_FOR_MS, notice: None };
+                    let request = After::new(FORGET_TIMER.to_owned(), CLEARED_FOR_MS);
                     cx.send(async move { timer.after(Default::default(), request).await });
                 }
                 continue;
@@ -465,7 +464,7 @@ impl History {
     fn copied(&mut self, done: Result<Put, Failure>, cx: &mut Cx<Act>) {
         if done.as_ref().is_ok_and(|put| put.close) {
             let island = cx.service::<IslandV1>();
-            let request = CloseWindow { window: POPUP.to_owned() };
+            let request = CloseWindow::new(POPUP.to_owned());
             cx.send(async move { island.close_window(Default::default(), request).await });
         }
         match done {
@@ -576,7 +575,7 @@ impl History {
             self.screen.open = None;
         }
         let timer = cx.service::<TimerV1>();
-        let request = At { id: UNDO_TIMER.to_owned(), at_ms: at + UNDO_MS + 1, notice: None };
+        let request = At::new(UNDO_TIMER.to_owned(), at + UNDO_MS + 1);
         cx.send(async move { timer.at(Default::default(), request).await });
         self.settle(cx);
     }
@@ -594,7 +593,8 @@ impl Plugin for History {
         }
     }
 
-    fn rows(&self, surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+    fn rows(&self, request: fuyu_plugin::RowsRequest<'_>) -> Vec<Row> {
+        let fuyu_plugin::RowsRequest { surface, list, from, to, env, .. } = request;
         if list == LIST { page::rows(self, surface.point == Point::Window, env, from, to) } else { Vec::new() }
     }
 
@@ -694,7 +694,7 @@ impl Plugin for History {
             Act::Wrote(Err(failure)) => {
                 eprintln!("the history could not be written: {}", failure.code);
                 self.failures = self.failures.saturating_add(1);
-                let after = After { id: SAVE_TIMER.to_owned(), millis: retry_after(self.failures), notice: None };
+                let after = After::new(SAVE_TIMER.to_owned(), retry_after(self.failures));
                 let timer = cx.service::<TimerV1>();
                 cx.send(async move { timer.after(Default::default(), after).await });
                 self.start_afresh(cx);

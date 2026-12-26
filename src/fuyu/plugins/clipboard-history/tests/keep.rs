@@ -17,21 +17,19 @@ fn picture(world: &World) -> Change {
     let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
     png.extend([0, 0, 0, 2, 0, 0, 0, 3, 8, 6, 0, 0, 0]);
     let image = Some(Data::Blob(world.blob.put(OWN, png)));
-    Change { kinds: vec![Kind::Image], content: Content { image, ..Content::default() }, ..Change::default() }
+    Change::new().with_kinds(vec![Kind::Image]).with_content(Content::new().with_image(image))
 }
 
 fn files() -> Change {
-    let content = Content { files: vec!["C:/work/report.pdf".to_owned()], ..Content::default() };
-    Change { kinds: vec![Kind::Files], content, ..Change::default() }
+    let content = Content::new().with_files(vec!["C:/work/report.pdf".to_owned()]);
+    Change::new().with_kinds(vec![Kind::Files]).with_content(content)
 }
 
 fn rich() -> Change {
-    let content = Content {
-        text: Some(Data::Inline("rich words".to_owned())),
-        html: Some(Data::Inline("<b>rich words</b>".to_owned())),
-        ..Content::default()
-    };
-    Change { kinds: vec![Kind::Text, Kind::Html], content, ..Change::default() }
+    let content = Content::new()
+        .with_text(Some(Data::Inline("rich words".to_owned())))
+        .with_html(Some(Data::Inline("<b>rich words</b>".to_owned())));
+    Change::new().with_kinds(vec![Kind::Text, Kind::Html]).with_content(content)
 }
 
 fn turn(fake: &mut Fake<History>, key: &str, on: bool) {

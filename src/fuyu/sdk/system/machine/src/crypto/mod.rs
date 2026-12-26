@@ -63,6 +63,7 @@ pub fn frame_iv(prefix: u32, seq: u64) -> [u8; 12] {
 /// Which kept key to load.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Load {
     /// The name it is kept under; the same letters `secrets/v1` allows.
     pub name: String,
@@ -71,9 +72,18 @@ pub struct Load {
     pub create: bool,
 }
 
+impl Load {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Load { with_name => name: String, with_create => create: bool });
+
 /// A private key the host holds, with its public half.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Pair {
     /// The number of the private key.
     pub key: u64,
@@ -81,9 +91,18 @@ pub struct Pair {
     pub public: Bytes,
 }
 
+impl Pair {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Pair { with_key => key: u64, with_public => public: Bytes });
+
 /// Keeps a private key in the system credential store.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Keep {
     /// The private key.
     pub key: u64,
@@ -91,23 +110,47 @@ pub struct Keep {
     pub name: String,
 }
 
+impl Keep {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Keep { with_key => key: u64, with_name => name: String });
+
 /// Which kept key to forget for good.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Erase {
     /// The name it is kept under.
     pub name: String,
 }
 
+impl Erase {
+    pub const fn new(name: String) -> Self {
+        Self { name }
+    }
+}
+
 /// One agreement: a private key of ours and a public key of theirs.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct With {
     /// Our private key.
     pub key: u64,
     /// Their public key.
     pub peer: Bytes,
 }
+
+impl With {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(With { with_key => key: u64, with_peer => peer: Bytes });
 
 /// What an agreed key is good for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +175,7 @@ pub enum Use {
 /// HKDF-SHA256.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Agree {
     /// The agreements, in the order they are put together.
     pub with: Vec<With>,
@@ -148,16 +192,38 @@ pub struct Agree {
     pub keys: Vec<Use>,
 }
 
+impl Agree {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Agree {
+    with_with => with: Vec<With>,
+    with_salt => salt: Bytes,
+    with_info => info: String,
+    with_keys => keys: Vec<Use>,
+});
+
 /// The text a sealed one is bound to. For numbered frames the number stands
 /// between the two halves, in decimal.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Bound {
     /// What comes before the number.
     pub before: String,
     /// What comes after it.
     pub after: String,
 }
+
+impl Bound {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Bound { with_before => before: String, with_after => after: String });
 
 impl Bound {
     /// The whole text; `seq` is `None` for a key used once.
@@ -170,6 +236,7 @@ impl Bound {
 /// Something to seal with AES-256-GCM.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Seal {
     /// The agreed key.
     pub key: u64,
@@ -178,6 +245,14 @@ pub struct Seal {
     /// What it is bound to.
     pub bound: Bound,
 }
+
+impl Seal {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Seal { with_key => key: u64, with_data => data: Bytes, with_bound => bound: Bound });
 
 impl fmt::Debug for Seal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -191,6 +266,7 @@ impl fmt::Debug for Seal {
 /// A sealed text.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Sealed {
     /// The number of the frame; 0 for a key used once.
     pub seq: u64,
@@ -200,9 +276,18 @@ pub struct Sealed {
     pub data: Bytes,
 }
 
+impl Sealed {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Sealed { with_seq => seq: u64, with_iv => iv: Bytes, with_data => data: Bytes });
+
 /// A sealed text to open.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Open {
     /// The agreed key.
     pub key: u64,
@@ -216,15 +301,38 @@ pub struct Open {
     pub bound: Bound,
 }
 
+impl Open {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Open {
+    with_key => key: u64,
+    with_seq => seq: u64,
+    with_iv => iv: Bytes,
+    with_data => data: Bytes,
+    with_bound => bound: Bound,
+});
+
 /// Something to sign.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Sign {
     /// The private key.
     pub key: u64,
     /// The message itself, not its hash.
     pub data: Bytes,
 }
+
+impl Sign {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Sign { with_key => key: u64, with_data => data: Bytes });
 
 impl fmt::Debug for Sign {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

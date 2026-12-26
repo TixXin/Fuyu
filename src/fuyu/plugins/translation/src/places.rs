@@ -25,7 +25,7 @@ mod tests {
     fn terminals_and_password_managers_keep_their_clipboard() {
         let allowed = |file: &str| {
             let name = file.trim_end_matches(".exe").to_owned();
-            may_use_the_clipboard(Some(&App { name, file: file.to_owned(), path: String::new(), own: false }))
+            may_use_the_clipboard(Some(&App::new(name, file.to_owned(), String::new(), false)))
         };
         for ordinary in ["Code.exe", "chrome.exe", "Notepad.exe", "WINWORD.EXE"] {
             assert!(allowed(ordinary), "{ordinary}");

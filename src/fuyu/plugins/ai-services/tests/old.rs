@@ -124,7 +124,7 @@ fn page() -> Surface {
 }
 
 fn fill_world(world: &mut World, row: &str, value: Value) {
-    let act = UserAct { action: Action("\"Form\"".to_owned()), list: None, row: Some(row.to_owned()), value: Some(value) };
+    let act = UserAct::new(Action::new("\"Form\"".to_owned())).with_list(None).with_row(Some(row.to_owned())).with_value(Some(value));
     world.send(Inbound::Act { surface: page(), act, seq: 0 });
 }
 
@@ -140,7 +140,7 @@ fn stop_world(world: &mut World) -> Value {
 
 fn kept(secrets: &FakeSecrets, plugin: &str, name: &str) -> Option<String> {
     let caller = Caller::of(&Arc::from(plugin));
-    let mut future = secrets.get(caller, Get { name: name.to_owned(), plugin: None });
+    let mut future = secrets.get(caller, Get::new(name.to_owned()).with_plugin(None));
     match future.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())) {
         std::task::Poll::Ready(found) => found.ok().map(|secret| secret.value),
         std::task::Poll::Pending => panic!("the fake answers at once"),
@@ -237,14 +237,14 @@ fn old_choices_and_secrets_come_over_once_and_work_at_once() {
     assert_eq!((&status["ready"], &status["engine"]), (&json!(true), &json!("openai")));
 
     world.reply(200, &completion("你好"));
-    let translated = world.call("translator/v1", "translate", &Translate { text: "hello".into(), direction: "en-zh".into(), choice: None }).unwrap();
+    let translated = world.call("translator/v1", "translate", &Translate::new("hello".into()).with_direction("en-zh".into()).with_choice(None)).unwrap();
     assert_eq!(translated, json!({ "text": "你好", "engine": "deepseek" }));
     let trans_req = world.asked();
     assert_eq!(key_of(&trans_req), Some(("deepseek", "api.deepseek.com:443")));
     assert_eq!(sent(&trans_req)["model"], json!("deepseek-chat"));
 
     world.streams(&[&line("答复"), "data: [DONE]"]);
-    world.call("ai/v1", "ask", &Ask { messages: vec![Message::user("在吗")], ..Ask::default() }).unwrap();
+    world.call("ai/v1", "ask", &Ask::new(vec![Message::user("在吗")])).unwrap();
     let ask_req = world.asked();
     assert_eq!(key_of(&ask_req), Some(("openai", "api.openai.com:443")));
     assert_eq!(sent(&ask_req)["model"], json!("gpt-4.1-mini"));
@@ -454,7 +454,7 @@ fn an_old_custom_key_without_recorded_origins_waits_for_confirmation_while_a_pin
     let mut world = World::starting_with(None, legacy, secrets.clone(), &["timer/v1"], &[]);
     let status = world.call("ai/v1", "status", &Which::default()).unwrap();
     assert_eq!((&status["ready"], &status["missing"]), (&json!(false), &json!("translation.keyAddressUnknown")));
-    let translate = Translate { text: "hello".into(), direction: "en-zh".into(), choice: None };
+    let translate = Translate::new("hello".into()).with_direction("en-zh".into()).with_choice(None);
     assert_eq!(world.code("translator/v1", "translate", &translate), "translation.keyAddressUnknown");
     assert!(world.net.asked().is_empty());
     assert_eq!(kept(&secrets, PLUGIN, "custom-key-origins"), None);

@@ -184,12 +184,7 @@ impl WorldClock {
                 BarStyle::Code => format!("{code} {time}"),
                 BarStyle::Time => time.clone(),
             };
-            let trail = Trail {
-                text,
-                name: format!("{label} {time}"),
-                level: Level::Ambient,
-                ..Trail::default()
-            };
+            let trail = Trail::new().with_text(text).with_name(format!("{label} {time}")).with_level(Level::Ambient);
             cx.trail(BAR_TRAIL_ID, &trail);
         } else {
             cx.hide_trail(BAR_TRAIL_ID);
@@ -202,13 +197,7 @@ impl WorldClock {
                 ClockClickAction::Calendar => Action::of(&Act::OpenCalendar),
                 ClockClickAction::None => Action::of(&Act::ClockNoop),
             };
-            let trail = Trail {
-                text: chip.clone(),
-                name: chip,
-                level: Level::Ambient,
-                on,
-                ..Trail::default()
-            };
+            let trail = Trail::new().with_text(chip.clone()).with_name(chip).with_level(Level::Ambient).with_on(on);
             cx.trail(CLOCK_TRAIL_ID, &trail);
         } else {
             cx.hide_trail(CLOCK_TRAIL_ID);
@@ -255,14 +244,12 @@ impl WorldClock {
                     format!("{} {time}", city_label(city, zh))
                 })
                 .collect();
-            let hover = Hover {
-                title,
-                body: others.join(" · "),
-                badge: badge_text,
-                icon: Some(IconSource::Name(icon_name.to_owned())),
-                level: Level::Ambient,
-                ..Hover::default()
-            };
+            let hover = Hover::new()
+                .with_title(title)
+                .with_body(others.join(" · "))
+                .with_badge(badge_text)
+                .with_icon(Some(IconSource::Name(icon_name.to_owned())))
+                .with_level(Level::Ambient);
             cx.hover(HOVER_ID, &hover);
         } else {
             cx.hide_hover(HOVER_ID);
@@ -275,19 +262,13 @@ impl WorldClock {
             Some(need_seconds) => {
                 let wait = ms_until_next_tick(cx.now_ms(), need_seconds);
                 self.screen.timer_armed = true;
-                let after = After {
-                    id: TICK_TIMER_ID.to_owned(),
-                    millis: wait,
-                    notice: None,
-                };
+                let after = After::new(TICK_TIMER_ID.to_owned(), wait);
                 cx.send(async move { timer.after(Caller::default(), after).await });
             }
             None => {
                 if self.screen.timer_armed {
                     self.screen.timer_armed = false;
-                    let cancel = Cancel {
-                        id: TICK_TIMER_ID.to_owned(),
-                    };
+                    let cancel = Cancel::new(TICK_TIMER_ID.to_owned());
                     cx.send(async move { timer.cancel(Caller::default(), cancel).await.map(drop) });
                 }
             }
@@ -453,9 +434,7 @@ impl Plugin for WorldClock {
         if self.screen.timer_armed {
             self.screen.timer_armed = false;
             let timer = cx.service::<TimerV1>();
-            let cancel = Cancel {
-                id: TICK_TIMER_ID.to_owned(),
-            };
+            let cancel = Cancel::new(TICK_TIMER_ID.to_owned());
             cx.send(async move { timer.cancel(Caller::default(), cancel).await.map(drop) });
         }
     }
@@ -603,9 +582,7 @@ impl Plugin for WorldClock {
             }
             Act::OpenCalendar => {
                 let island = cx.service::<IslandV1>();
-                let open = OpenIsland {
-                    page: CALENDAR_PAGE.to_owned(),
-                };
+                let open = OpenIsland::new().with_page(CALENDAR_PAGE.to_owned());
                 cx.run(
                     async move { island.open(Caller::default(), open).await },
                     Act::CalendarOpened,
@@ -614,9 +591,7 @@ impl Plugin for WorldClock {
             Act::ClockNoop => {}
             Act::OpenSettings => {
                 let island = cx.service::<IslandV1>();
-                let open = OpenSettings {
-                    plugin: String::new(),
-                };
+                let open = OpenSettings::new().with_plugin(String::new());
                 cx.run(
                     async move { island.settings(Caller::default(), open).await },
                     Act::SettingsOpened,

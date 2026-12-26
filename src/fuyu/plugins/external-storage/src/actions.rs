@@ -61,7 +61,7 @@ impl ExternalStorage {
         self.notice = None;
         let shell = cx.service::<ShellIntegrationV1>();
         cx.run(
-            async move { shell.open(Caller::default(), ShellOpen { target: path }).await },
+            async move { shell.open(Caller::default(), ShellOpen::new(path)).await },
             Act::Opened,
         );
     }
@@ -78,7 +78,7 @@ impl ExternalStorage {
         self.notice = None;
         let shell = cx.service::<ShellIntegrationV1>();
         cx.run(
-            async move { shell.reveal(Caller::default(), Reveal { paths: vec![path] }).await },
+            async move { shell.reveal(Caller::default(), Reveal::new(vec![path])).await },
             Act::Revealed,
         );
     }
@@ -96,7 +96,7 @@ impl ExternalStorage {
         let name = base_name(&path).to_owned();
         let shelf = cx.service::<FileShelfV1>();
         cx.run(
-            async move { shelf.add(Caller::default(), Add { paths: vec![path] }).await },
+            async move { shelf.add(Caller::default(), Add::new(vec![path])).await },
             move |result| Act::ShelfAdded { name, result },
         );
     }

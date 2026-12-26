@@ -82,21 +82,18 @@ impl Db for Flaky {
 
 pub fn ring(fake: &mut Fake<Snippets>) {
     let now = i64::try_from(fake.now()).unwrap();
-    let due = Due { id: "save".to_owned(), seq: 1, due_ms: now, fired_ms: now, missed: false };
+    let due = Due::new("save".to_owned(), 1, now, now).with_missed(false);
     fake.emit(TimerV1::due(), &due);
 }
 
 pub fn page(columns: &[&str], rows: Vec<Vec<String>>) -> Page {
-    Page {
-        columns: columns.iter().map(|one| (*one).to_owned()).collect(),
-        rows: rows.into_iter().map(|row| row.into_iter().map(Value::Text).collect()).collect(),
-    }
+    Page::new(columns.iter().map(|one| (*one).to_owned()).collect(), rows.into_iter().map(|row| row.into_iter().map(Value::Text).collect()).collect())
 }
 
 impl World {
     pub fn new() -> Self {
         let world = Self::default();
-        world.fs.set_known(KnownDirs { downloads: Some(DOWNLOADS.to_owned()), ..KnownDirs::default() });
+        world.fs.set_known(KnownDirs::new().with_downloads(Some(DOWNLOADS.to_owned())));
         world
     }
 
@@ -120,7 +117,7 @@ impl World {
 
     pub fn copy(&mut self, fake: &mut Fake<Snippets>, change: Change) {
         self.seq += 1;
-        let change = Change { seq: self.seq, at_ms: i64::try_from(fake.now()).unwrap(), ..change };
+        let change = change.with_seq(self.seq).with_at_ms(i64::try_from(fake.now()).unwrap());
         assert_eq!(fake.emit(ClipboardV1::watch(), &change), 1, "the plugin listens to the clipboard");
     }
 
@@ -150,12 +147,12 @@ impl World {
 }
 
 pub fn text_change(text: &str) -> Change {
-    Change { kinds: vec![Kind::Text], content: Content::text(text), ..Change::default() }
+    Change::new().with_kinds(vec![Kind::Text]).with_content(Content::text(text))
 }
 
 pub fn blob_change(id: u64) -> Change {
-    let content = Content { image: Some(Data::Blob(id)), ..Content::default() };
-    Change { kinds: vec![Kind::Image], content, ..Change::default() }
+    let content = Content::new().with_image(Some(Data::Blob(id)));
+    Change::new().with_kinds(vec![Kind::Image]).with_content(content)
 }
 
 pub fn main_page() -> Surface {
@@ -167,7 +164,7 @@ pub fn banner() -> Surface {
 }
 
 pub fn act(fake: &mut Fake<Snippets>, act: &Act, value: Option<serde_json::Value>) {
-    let act = UserAct { action: Action::of(act), value, ..UserAct::default() };
+    let act = UserAct::new(Action::of(act)).with_value(value);
     fake.act(&main_page(), act);
 }
 

@@ -91,7 +91,7 @@ impl<P: Plugin> Fake<P> {
             _ => {}
         }
 
-        let frame = Frame { width: 640, height: 360, dark: true };
+        let frame = Frame::new(640, 360, true);
         let tree: Node = self.ask(|id| Inbound::Render { id, surface: surface.clone(), frame });
         self.forget_gone(surface, &tree);
         let tree_check = check(&tree);
@@ -389,7 +389,7 @@ impl Auditor {
                     | Control::Long { placeholder, .. }
                     | Control::Secret { placeholder, .. } => self.copy_at(&fp, "占位", placeholder),
                     Control::Status { text, .. } => self.copy_at(&fp, "状态", text),
-                    Control::Button { label } => {
+                    Control::Button { label, .. } => {
                         self.require_named(&fp, label, "表单按钮名字不能为空");
                         self.copy_at(&fp, "按钮", label);
                     }
@@ -642,7 +642,7 @@ impl Auditor {
                 self.audit_node(&where_, &p.content);
                 self.in_preview = before;
             }
-            Node::TimeText(_) | Node::Code(_) | Node::Diff(_) | Node::Markdown(_) => {}
+            _ => {}
         }
     }
 }

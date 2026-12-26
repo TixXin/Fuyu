@@ -364,7 +364,7 @@ impl Todos {
                     let core = &mut *guard;
                     synced::write(&mut core.book, &write.entries, &core.rules, &core.marks, at);
                 }
-                let written = Written { ask: write.ask, store: write.store, mark: 0, failed: None };
+                let written = Written::new(write.ask, write.store).with_mark(0).with_failed(None);
                 cx.send(async move { sync.wrote(Caller::default(), written).await.map(drop) });
             }
             _ => {}
@@ -493,7 +493,7 @@ impl Todos {
             Act::Review(date) => {
                 self.screen.review = Some(date.clone());
                 let notes = cx.service::<NotesV1>();
-                cx.run(async move { notes.get(Default::default(), Ask { date: Some(date) }).await }, Act::ReviewNote);
+                cx.run(async move { notes.get(Default::default(), Ask::new().with_date(Some(date))).await }, Act::ReviewNote);
             }
             Act::ClearHistory => {
                 self.screen.review = None;
@@ -642,7 +642,8 @@ impl Plugin for Todos {
         page::view(self, surface, env)
     }
 
-    fn rows(&self, _surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+    fn rows(&self, request: fuyu_plugin::RowsRequest<'_>) -> Vec<Row> {
+        let fuyu_plugin::RowsRequest { list, from, to, env, .. } = request;
         page::rows(self, list, env).into_iter().skip(from as usize).take(to.saturating_sub(from) as usize).collect()
     }
 

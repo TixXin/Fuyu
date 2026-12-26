@@ -20,8 +20,10 @@ pub const MAX_CHARS: usize = 100_000;
 /// What became of asking for the selection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "got", rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Selection {
     /// Something is selected.
+    #[non_exhaustive]
     Text {
         /// The selected text.
         text: String,
@@ -40,6 +42,14 @@ pub enum Selection {
     /// The system does not let Fuyu read it yet: Accessibility has to be allowed first, on Mac.
     /// Never on Windows.
     Unpermitted,
+    #[serde(other)]
+    Unknown,
+}
+
+impl Selection {
+    pub fn selected(text: String, cut: bool) -> Self {
+        Self::Text { text, cut }
+    }
 }
 
 impl Selection {

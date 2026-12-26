@@ -428,7 +428,7 @@ impl Bench {
     }
 
     fn act(&self, action: &str) {
-        let act = UserAct { action: Action(action.into()), ..UserAct::default() };
+        let act = UserAct::new(Action::new(action.into()));
         self.kernel.act(&self.id, Surface::new(Point::IslandPage, "main"), act);
     }
 

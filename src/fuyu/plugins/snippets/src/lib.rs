@@ -140,7 +140,8 @@ impl Plugin for Snippets {
         page::page(self, env)
     }
 
-    fn rows(&self, _surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+    fn rows(&self, request: fuyu_plugin::RowsRequest<'_>) -> Vec<Row> {
+        let fuyu_plugin::RowsRequest { list, from, to, env, .. } = request;
         page::rows(self, list, from, to, env)
     }
 
@@ -155,7 +156,7 @@ impl Plugin for Snippets {
         cx.watch(SyncDataV1::wanted(), (), |()| Act::Offer);
         Self::offer(cx);
         let after = (self.seen > 0).then_some(self.seen);
-        cx.watch(ClipboardV1::watch(), Watch { after }, |change| Act::Clip(Box::new(change)));
+        cx.watch(ClipboardV1::watch(), Watch::new().with_after(after), |change| Act::Clip(Box::new(change)));
         cx.run(store::open(cx.service::<DbV1>()), Act::Opened);
     }
 

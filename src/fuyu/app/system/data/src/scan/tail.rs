@@ -188,13 +188,12 @@ impl Follower {
     }
 
     fn tell(&mut self, lines: Vec<Line>) {
-        let _ = self.out.send(&Grown {
-            path: self.asked.clone(),
-            lines,
-            offset: self.offset,
-            restarted: self.restarted.take(),
-            gone: self.gone,
-        });
+        let _ = self.out.send(&Grown::new()
+            .with_path(self.asked.clone())
+            .with_lines(lines)
+            .with_offset(self.offset)
+            .with_restarted(self.restarted.take())
+            .with_gone(self.gone));
     }
 
     fn long_line(&mut self, line: &mut Line) -> bool {
@@ -377,10 +376,7 @@ mod tests {
         let path = dir.join("log");
         fs::write(&path, b"").unwrap();
         let heard = Heard::default();
-        let request = Tail {
-            path: "log".into(),
-            back: 0,
-        };
+        let request = Tail::new().with_path("log".into()).with_back(0);
         let mut follower = Follower::open(&scan, "a", &request, heard.out()).unwrap();
         let length = PER_LOOK + 17;
         fs::write(&path, vec![b'x'; length as usize]).unwrap();

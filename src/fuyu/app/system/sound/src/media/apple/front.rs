@@ -129,12 +129,11 @@ impl Front {
 
     pub(super) fn song(&self) -> Song {
         Song {
-            track: Track {
-                title: self.text("title"),
-                artist: self.text("artist"),
-                album: self.text("album"),
-                id: None,
-            },
+            track: Track::new()
+                .with_title(self.text("title"))
+                .with_artist(self.text("artist"))
+                .with_album(self.text("album"))
+                .with_id(None),
             artwork: !self.text(ARTWORK).is_empty(),
         }
     }
@@ -159,14 +158,13 @@ impl Front {
             } else {
                 Playback::Paused
             },
-            can: Can {
-                play_pause: known,
-                next: known && !self.flag("prohibitsSkip"),
-                previous: known,
-                seek: known && duration_ms > 0,
-                shuffle: known && shuffle.is_some(),
-                repeat: known && repeat.is_some(),
-            },
+            can: Can::new()
+                .with_play_pause(known)
+                .with_next(known && !self.flag("prohibitsSkip"))
+                .with_previous(known)
+                .with_seek(known && duration_ms > 0)
+                .with_shuffle(known && shuffle.is_some())
+                .with_repeat(known && repeat.is_some()),
             shuffle: shuffle.map(|mode| mode > 1.0),
             repeat: repeat.and_then(|mode| match mode as i64 {
                 1 => Some(Repeat::Off),

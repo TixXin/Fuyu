@@ -67,7 +67,7 @@ impl Kept {
             .map(|(bucket, day, _, data)| vec![Value::Integer(bucket), Value::Text(day), Value::Text(data)])
             .collect();
         let meta = self.meta.iter().map(|(key, value)| vec![Value::Text(key.clone()), Value::Text(value.clone())]).collect();
-        [Page { columns: Vec::new(), rows: items }, Page { columns: Vec::new(), rows: meta }]
+        [Page::new(Vec::new(), items), Page::new(Vec::new(), meta)]
     }
 }
 
@@ -83,7 +83,7 @@ struct World {
 impl World {
     fn new() -> Self {
         let fs = Arc::new(FakeFs::default());
-        fs.set_known(KnownDirs { home: Some("C:/Users/test".into()), ..KnownDirs::default() });
+        fs.set_known(KnownDirs::new().with_home(Some("C:/Users/test".into())));
         let notes = Arc::new(FakeNotes::default());
         notes.set_today(TODAY);
         Self {
@@ -139,7 +139,7 @@ fn timers(fake: &Fake<Todos>, method: &str) -> Vec<serde_json::Value> {
 }
 
 fn tab(fake: &mut Fake<Todos>, id: &str) {
-    let act = UserAct { action: Action::of(&Act::Tab), list: None, row: None, value: Some(id.into()) };
+    let act = UserAct::new(Action::of(&Act::Tab)).with_list(None).with_row(None).with_value(Some(id.into()));
     fake.act(&page(), act);
 }
 
@@ -259,7 +259,7 @@ fn timed_reminder_arms_once_within_five_minute_window_and_skips_when_past() {
     assert_eq!(armed[0]["notice"]["expiresAfterMs"].as_u64(), Some(5 * MINUTE));
 
     let timer_id = armed[0]["id"].as_str().expect("id").to_owned();
-    fake.emit(TimerV1::due(), &Due { id: timer_id, seq: 1, due_ms: 0, fired_ms: 0, missed: false });
+    fake.emit(TimerV1::due(), &Due::new(timer_id, 1, 0, 0).with_missed(false));
     type_in(&mut fake, "顺手记一件");
     assert_eq!(due_calls(&fake).len(), 1);
 
@@ -280,7 +280,7 @@ fn collapsed_bar_rotates_open_todos_and_pauses_while_working() {
     let every = timers(&fake, "every");
     assert!(every.iter().any(|body| body["id"] == "spin" && body["millis"] == 7_000), "{every:?}");
 
-    let spin = Due { id: "spin".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let spin = Due::new("spin".into(), 1, 0, 0).with_missed(false);
     fake.emit(TimerV1::due(), &spin);
     assert_eq!(fake.trail("todo").map(|trail| trail.text), Some("第二件事".to_owned()));
     fake.emit(TimerV1::due(), &spin);
@@ -307,7 +307,7 @@ fn collapsed_bar_rotates_open_todos_and_pauses_while_working() {
 
 #[test]
 fn empty_archive_day_shows_no_record_message() {
-    let review = || UserAct { action: Action::of(&Act::Review("2027-01-14".into())), list: None, row: None, value: None };
+    let review = || UserAct::new(Action::of(&Act::Review("2027-01-14".into()))).with_list(None).with_row(None).with_value(None);
     let mut world = World::new();
     let mut fake = world.start(NOW);
     fake.act(&page(), review());
@@ -362,7 +362,7 @@ struct CountingFs {
 impl CountingFs {
     fn new() -> Self {
         let inner = FakeFs::default();
-        inner.set_known(KnownDirs { home: Some("C:/Users/test".into()), ..KnownDirs::default() });
+        inner.set_known(KnownDirs::new().with_home(Some("C:/Users/test".into())));
         Self { inner, writes: AtomicUsize::new(0), fail_write: AtomicBool::new(false) }
     }
 
@@ -454,21 +454,11 @@ fn subtasks_cap_at_fifty_and_external_id_caps_at_128() {
         ready: true,
         reading: false,
     };
-    let ok = Add {
-        title: "合法外部项".into(),
-        source: Some("calendar".into()),
-        external_id: Some("x".repeat(128)),
-        ..Add::default()
-    };
+    let ok = Add::new("合法外部项".into()).with_source(Some("calendar".into())).with_external_id(Some("x".repeat(128)));
     assert!(add(&mut core, ok, 1).is_ok());
-    let too_long = Add {
-        title: "超长外部项".into(),
-        source: Some("calendar".into()),
-        external_id: Some("x".repeat(129)),
-        ..Add::default()
-    };
+    let too_long = Add::new("超长外部项".into()).with_source(Some("calendar".into())).with_external_id(Some("x".repeat(129)));
     assert!(add(&mut core, too_long, 2).is_err());
-    let no_source = Add { title: "无来源".into(), external_id: Some("id-1".into()), ..Add::default() };
+    let no_source = Add::new("无来源".into()).with_external_id(Some("id-1".into()));
     assert!(add(&mut core, no_source, 3).is_err());
 }
 
@@ -552,7 +542,7 @@ fn failed_auto_digest_schedules_ten_minute_retry_and_recovers() {
 
     type_in(&mut fake, "整理文档");
     notes.fail.store(false, Ordering::SeqCst);
-    fake.emit(TimerV1::due(), &Due { id: "digest".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false });
+    fake.emit(TimerV1::due(), &Due::new("digest".into(), 1, 0, 0).with_missed(false));
     assert!(!fake.texts(&page()).iter().any(|text| text == "摘要没写进今日笔记"));
     assert!(fake.banner("digest").is_some_and(|banner| banner.title == "待办摘要已写入"));
     assert!(notes.text().contains("- 整理文档"));
@@ -749,7 +739,7 @@ fn all_clickable_icons_and_buttons_have_accessible_names() {
         check_accessible(&fake.render(&page()));
         tab(&mut fake, "history");
         check_accessible(&fake.render(&page()));
-        let review = UserAct { action: Action::of(&Act::Review("2027-01-14".into())), list: None, row: None, value: None };
+        let review = UserAct::new(Action::of(&Act::Review("2027-01-14".into()))).with_list(None).with_row(None).with_value(None);
         fake.act(&page(), review);
         check_accessible(&fake.render(&page()));
     }

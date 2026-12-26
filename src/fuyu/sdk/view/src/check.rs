@@ -215,7 +215,7 @@ impl Walk {
                 }
                 (0..count).try_for_each(|_| self.count())
             }
-            Control::Button { label } if label.trim().is_empty() => Err(Broken::Unnamed("表单按钮")),
+            Control::Button { label, .. } if label.trim().is_empty() => Err(Broken::Unnamed("表单按钮")),
             Control::Choice { options: items, .. } | Control::Multi { options: items, .. }
             | Control::Select { options: items, .. } | Control::Switches { options: items, .. } => named_options(items),
             _ => Ok(()),

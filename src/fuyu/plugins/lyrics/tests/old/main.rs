@@ -110,17 +110,16 @@ pub fn saved(fake: &Fake<Lyrics>) -> Value {
 }
 
 pub fn make_song(title: &str, artist: &str, duration_ms: u64) -> Song {
-    Song { title: title.into(), artist: artist.into(), album: String::new(), duration_ms, track: None }
+    Song::new().with_title(title.into()).with_artist(artist.into()).with_album(String::new()).with_duration_ms(duration_ms).with_track(None)
 }
 
 pub fn playing_now(song: Song, app: &str, position_ms: u64) -> Now {
-    Now {
-        player: Some(Player { id: "p1".into(), name: "Tape".into(), app: app.into(), browser: false, playing: true }),
-        song: Some(song),
-        place: Place { position_ms, at_ms: NOW_MS as i64, rate: 1.0, clock: Clock::Player, from_start: true },
-        can: Can { seek: true, ..Can::default() },
-        cover: false,
-    }
+    Now::new()
+        .with_player(Some(Player::new().with_id("p1".into()).with_name("Tape".into()).with_app(app.into()).with_browser(false).with_playing(true)))
+        .with_song(Some(song))
+        .with_place(Place::new().with_position_ms(position_ms).with_at_ms(NOW_MS as i64).with_rate(1.0).with_clock(Clock::Player).with_from_start(true))
+        .with_can(Can::new().with_seek(true))
+        .with_cover(false)
 }
 
 #[test]
@@ -252,7 +251,7 @@ fn settings_offsets_cache_and_apple_token_come_over_once_without_touching_old_fi
     assert_eq!(fake.plugin().songs.get("纸船\u{1f}阿禾\u{1f}100"), -10_000);
     assert_eq!(fake.plugin().songs.all().len(), 2);
 
-    let spotify_key = player_key(&Player { app: "Spotify.EXE".into(), ..Player::default() });
+    let spotify_key = player_key(&Player::new().with_app("Spotify.EXE".into()));
     assert_eq!(fake.plugin().players.get(&spotify_key), -300);
     assert_eq!(fake.plugin().players.get("cloudmusic.exe"), 10_000);
     assert_eq!(fake.plugin().players.all().len(), 2);
@@ -352,7 +351,7 @@ fn user_choices_and_deletions_in_the_new_version_are_never_overwritten_or_brough
     after_user_deleted["songs"] = json!([]);
     after_user_deleted["players"] = json!([]);
     world.legacy.put_secret(PLUGIN, TOKEN);
-    let remove = Remove { path: cache_path(&key), recursive: false, permanent: true };
+    let remove = Remove::new(cache_path(&key)).with_recursive(false).with_permanent(true);
     now(world.fs.remove(Caller::of(&Arc::from(PLUGIN)), remove)).unwrap();
     let restart = world.builder().state(after_user_deleted).start();
     assert!(restart.plugin().songs.all().is_empty());

@@ -60,7 +60,7 @@ impl Pacer<'_> {
     }
 
     async fn checkpoint(&self) -> bool {
-        let _ = self.timer.wait(Caller::default(), Wait { millis: 0 }).await;
+        let _ = self.timer.wait(Caller::default(), Wait::new(0)).await;
         !self.is_stale()
     }
 }
@@ -71,14 +71,12 @@ impl WindowSnap {
     }
 
     fn show_banner(&self, body: String, tone: Tone, cx: &mut Cx<Act>) {
-        let banner = Banner {
-            title: cx.t("app.title").to_owned(),
-            body,
-            icon: Some(IconSource::Name("layout-panel-left".to_owned())),
-            tone,
-            ttl_ms: NOTICE_TTL_MS,
-            ..Banner::default()
-        };
+        let banner = Banner::new()
+            .with_title(cx.t("app.title").to_owned())
+            .with_body(body)
+            .with_icon(Some(IconSource::Name("layout-panel-left".to_owned())))
+            .with_tone(tone)
+            .with_ttl_ms(NOTICE_TTL_MS);
         cx.banner(BANNER, &banner);
     }
 
@@ -291,7 +289,7 @@ async fn resolve(
         None => Ok(Outcome::Stale),
         Some(Ok(_)) if pacer.is_stale() => Ok(Outcome::Stale),
         Some(Ok(plan)) => {
-            let place = Place { id: plan.window_id, bounds: plan.native_frame };
+            let place = Place::new(plan.window_id, plan.native_frame);
             windows.place(Caller::default(), place).await?;
             Ok(Outcome::Placed { plan: Box::new(plan), large })
         }

@@ -83,7 +83,7 @@ impl Page {
     }
 
     fn reply(&self, body: &str) {
-        self.net.answer(vec![head(200, "application/json"), Chunk::Text { text: body.to_owned() }]);
+        self.net.answer(vec![head(200, "application/json"), Chunk::text(body.to_owned())]);
     }
 }
 
@@ -138,7 +138,7 @@ fn the_page_says_when_a_custom_key_has_to_be_typed_or_confirmed() {
     assert!(page.status("unknown").unwrap().contains("确认"));
     assert!(page.field("test").is_none(), "nothing can be tried before");
     let label = |page: &mut Page| match page.field("confirm@https://one.example.com").unwrap().control {
-        Control::Button { label } => label,
+        Control::Button { label, .. } => label,
         other => panic!("{other:?}"),
     };
     assert_eq!(label(&mut page), "用在 https://one.example.com");
@@ -224,7 +224,7 @@ fn purposes_list_only_what_can_be_used() {
     let mut choices = using("deepseek", "");
     choices.mark_images("openai", "gpt-4o", true);
     choices.mark_images("moonshot", "kimi", true);
-    let word = |id: &str, ready: bool| json!({ "plugin": "@fuyu/ecdict", "engine": Engine { id: id.to_owned(), ready, ..Engine::default() } });
+    let word = |id: &str, ready: bool| json!({ "plugin": "@fuyu/ecdict", "engine": Engine::new(id.to_owned()).with_ready(ready) });
     let state = json!({ "choices": choices, "engines": [word("ecdict", true), word("sleepy", false)] });
     let mut page = open_in("zh-CN", state, &["openai", "deepseek"]);
     assert_eq!(page.options("translate"), ["", "deepseek", "openai", "ecdict"]);

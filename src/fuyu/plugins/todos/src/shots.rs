@@ -65,8 +65,8 @@ pub fn title_and_note(text: &str) -> Option<(String, String)> {
 
 fn report(run: u64, done: Result<&str, &str>, cx: &mut Cx<Act>) {
     let ran = match done {
-        Ok(message) => Ran { run, message: message.to_owned(), ..Ran::default() },
-        Err(problem) => Ran { run, problem: Some(problem.to_owned()), ..Ran::default() },
+        Ok(message) => Ran::new(run).with_message(message.to_owned()),
+        Err(problem) => Ran::new(run).with_problem(Some(problem.to_owned())),
     };
     let shots = cx.service::<ScreenshotActionsV1>();
     cx.send(async move { shots.ran(Caller::default(), ran).await.map(drop) });
@@ -74,16 +74,14 @@ fn report(run: u64, done: Result<&str, &str>, cx: &mut Cx<Act>) {
 
 impl Todos {
     pub(crate) fn offer_button(&mut self, cx: &mut Cx<Act>) {
-        let todo = Action {
-            id: TODO.to_owned(),
-            title: cx.t("shot.todo").to_owned(),
-            icon: "list-todo".to_owned(),
-            order: 31,
-            reads_text: true,
-            ..Action::default()
-        };
+        let todo = Action::new()
+            .with_id(TODO.to_owned())
+            .with_title(cx.t("shot.todo").to_owned())
+            .with_icon("list-todo".to_owned())
+            .with_order(31)
+            .with_reads_text(true);
         let shots = cx.service::<ScreenshotActionsV1>();
-        cx.send(async move { shots.set(Caller::default(), Actions { actions: vec![todo] }).await });
+        cx.send(async move { shots.set(Caller::default(), Actions::new(vec![todo])).await });
     }
 
     pub(crate) fn wants_button(&mut self, cx: &mut Cx<Act>) {
@@ -130,7 +128,7 @@ impl Todos {
 
     pub(crate) fn add_shot(&mut self, run: &Run, cx: &mut Cx<Act>) {
         let (title, note) = self.words_of(&run.picture, cx);
-        let request = Add { title, note: Some(note), ..Add::default() };
+        let request = Add::new(title).with_note(Some(note));
         let added = serve::add(&mut lock(&self.core), request, now(cx));
         match added {
             Ok(_) => {

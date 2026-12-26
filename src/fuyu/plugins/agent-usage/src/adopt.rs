@@ -37,26 +37,18 @@ struct Login {
 }
 
 async fn read(secrets: &dyn Secrets, name: &str) -> Option<String> {
-    let get = Get {
-        name: name.to_owned(),
-        plugin: None,
-    };
+    let get = Get::new(name.to_owned()).with_plugin(None);
     let found = secrets.get(Caller::default(), get).await.ok()?;
     Some(found.value).filter(|value| !value.is_empty())
 }
 
 async fn write(secrets: &dyn Secrets, name: &str, value: &str) -> bool {
-    let set = Set {
-        name: name.to_owned(),
-        value: value.to_owned(),
-    };
+    let set = Set::new(name.to_owned(), value.to_owned());
     secrets.set(Caller::default(), set).await.is_ok()
 }
 
 async fn drop_saved(secrets: &dyn Secrets, name: &str) {
-    let remove = Remove {
-        name: name.to_owned(),
-    };
+    let remove = Remove::new(name.to_owned());
     let _ = secrets.remove(Caller::default(), remove).await;
 }
 

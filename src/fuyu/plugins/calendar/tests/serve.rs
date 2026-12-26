@@ -22,23 +22,23 @@ fn served(net: &Arc<FakeNet>, timer: &Arc<FakeTimer>) -> Served {
 }
 
 fn caller(plugin: &str) -> Caller {
-    Caller { path: vec![plugin.into()], ..Caller::default() }
+    Caller::new().with_path(vec![plugin.into()])
 }
 
 fn feed(id: &str) -> Feed {
-    Feed { id: id.to_owned(), name: id.to_owned(), ..Feed::default() }
+    Feed::default().with_id(id.to_owned()).with_name(id.to_owned())
 }
 
 fn answer(net: &FakeNet, status: u16, body: &str) {
     net.answer(vec![
-        Chunk::Head { status, url: String::new(), headers: Vec::new(), not_modified: false, validators: Default::default() },
-        Chunk::Text { text: body.to_owned() },
-        Chunk::End { bytes: body.len() as u64 },
+        Chunk::head(status, String::new(), Vec::new(), false, Default::default()),
+        Chunk::text(body.to_owned()),
+        Chunk::end(body.len() as u64),
     ]);
 }
 
 fn between(from: &str, to: &str) -> Between {
-    Between { from: from.to_owned(), to: to.to_owned() }
+    Between::new().with_from(from.to_owned()).with_to(to.to_owned())
 }
 
 #[test]
@@ -75,8 +75,8 @@ fn a_plugin_adds_only_its_own_calendars_and_not_without_end() {
         run(served.put(caller("a"), feed(&format!("c{n}")))).expect("room");
     }
     assert_eq!(run(served.put(caller("b"), feed("one-more"))).expect_err("full").code, "busy");
-    assert!(!run(served.remove(caller("b"), Id { id: "c0".into() })).expect("not theirs"));
-    assert!(run(served.remove(caller("a"), Id { id: "c0".into() })).expect("theirs"));
+    assert!(!run(served.remove(caller("b"), Id::new("c0".into()))).expect("not theirs"));
+    assert!(run(served.remove(caller("a"), Id::new("c0".into()))).expect("theirs"));
     {
         let mut shared = lock(&served.shared);
         assert_eq!(shared.feeds.len(), MAX_FEEDS - 1);

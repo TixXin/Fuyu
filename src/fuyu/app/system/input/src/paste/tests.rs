@@ -167,12 +167,7 @@ fn service(desk: &Fake, comes_back: bool) -> PasteService<Fake> {
             Box::pin(async move { comes_back })
         }),
         target: Arc::new(|| {
-            Some(App {
-                name: "Code".into(),
-                file: "Code.exe".into(),
-                path: "C:/Code.exe".into(),
-                own: false,
-            })
+            Some(App::new("Code".into(), "Code.exe".into(), "C:/Code.exe".into(), false))
         }),
     }
 }
@@ -182,7 +177,7 @@ fn caller() -> Caller {
 }
 
 fn ask(desk: &Fake, comes_back: bool) -> Result<Pasted, Failure> {
-    oneshot::wait(service(desk, comes_back).paste(caller(), Paste { enter: false }))
+    oneshot::wait(service(desk, comes_back).paste(caller(), Paste::new().with_enter(false)))
 }
 
 #[test]

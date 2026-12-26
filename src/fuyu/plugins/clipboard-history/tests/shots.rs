@@ -13,7 +13,7 @@ const SHOT: &str = "C:/shots/one.PNG";
 
 fn files(paths: &[&str]) -> Change {
     let files = paths.iter().map(|path| (*path).to_owned()).collect();
-    Change { kinds: vec![Kind::Files], content: Content { files, ..Content::default() }, ..Change::default() }
+    Change::new().with_kinds(vec![Kind::Files]).with_content(Content::new().with_files(files))
 }
 
 fn screenshot(world: &World, paths: &[&str], by: &str) -> Change {
@@ -91,7 +91,7 @@ fn only_a_single_picture_on_this_computer_is_read_and_a_broken_one_once() {
     }
     assert!(world.image.thumbnails().is_empty());
 
-    world.image.set_info(Info { width: 9, height: 9, format: Format::Png, size: 41 * 1024 * 1024 });
+    world.image.set_info(Info::new(9, 9, Format::Png, 41 * 1024 * 1024));
     world.copy(&mut fake, files(&["C:/huge.png"]));
     fake.show(&page());
     assert!(world.image.thumbnails().is_empty(), "too large to read");

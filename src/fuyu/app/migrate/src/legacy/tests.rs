@@ -112,7 +112,7 @@ fn caller(plugin: &str) -> Caller {
 }
 
 fn wanted(keys: &[&str]) -> Wanted {
-    Wanted { keys: keys.iter().map(|key| (*key).to_owned()).collect() }
+    Wanted::new(keys.iter().map(|key| (*key).to_owned()).collect())
 }
 
 #[test]

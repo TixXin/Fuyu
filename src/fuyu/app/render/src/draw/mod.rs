@@ -56,5 +56,6 @@ pub(crate) fn node(node: &Node, id: SharedString, at: &At, window: &mut Window, 
         Node::Waveform(made) => data::waveform(made, id, at),
         Node::TimedText(made) => data::timed_text(made, id, at, window, cx),
         Node::Preview(made) => data::preview(made, id, at),
+        _ => blank(),
     }
 }

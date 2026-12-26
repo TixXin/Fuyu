@@ -146,7 +146,7 @@ impl SystemMonitor {
                 self.timer_period = 0;
                 let timer = cx.service::<TimerV1>();
                 cx.send(async move {
-                    let _ = timer.cancel(Caller::default(), Cancel { id: SAMPLE_TIMER.to_owned() }).await;
+                    let _ = timer.cancel(Caller::default(), Cancel::new(SAMPLE_TIMER.to_owned())).await;
                     Ok(())
                 });
             }
@@ -160,10 +160,7 @@ impl SystemMonitor {
                 timer
                     .every(
                         Caller::default(),
-                        Every {
-                            id: SAMPLE_TIMER.to_owned(),
-                            millis: wanted,
-                        },
+                        Every::new(SAMPLE_TIMER.to_owned(), wanted),
                     )
                     .await
             });
@@ -177,11 +174,7 @@ impl SystemMonitor {
             timer
                 .after(
                     Caller::default(),
-                    After {
-                        id: SETTLE_TIMER.to_owned(),
-                        millis: NETWORK_SETTLE_MS,
-                        notice: None,
-                    },
+                    After::new(SETTLE_TIMER.to_owned(), NETWORK_SETTLE_MS),
                 )
                 .await
         });
@@ -192,7 +185,7 @@ impl SystemMonitor {
             self.settle_armed = false;
             let timer = cx.service::<TimerV1>();
             cx.send(async move {
-                let _ = timer.cancel(Caller::default(), Cancel { id: SETTLE_TIMER.to_owned() }).await;
+                let _ = timer.cancel(Caller::default(), Cancel::new(SETTLE_TIMER.to_owned())).await;
                 Ok(())
             });
         }
@@ -306,16 +299,15 @@ impl SystemMonitor {
         let need_cpu_temp = features.cpu_temperature
             && (plan.page || (plan.bar && config.bar_cpu_temperature));
 
-        let base_req = BaseRequest {
-            memory: memory_shown,
-            network: need_network,
-            cpu_temperature: need_cpu_temp,
-        };
+        let base_req = BaseRequest::new()
+            .with_memory(memory_shown)
+            .with_network(need_network)
+            .with_cpu_temperature(need_cpu_temp);
 
         let gpu_req = if features.gpu {
             if plan.page && (plan.force || is_due(self.last_gpu_at, now, GPU_INTERVAL_MS)) {
                 self.last_gpu_at = Some(now);
-                Some(GpuRequest { detail: true, memory: true })
+                Some(GpuRequest::new().with_detail(true).with_memory(true))
             } else if !plan.page {
                 let bar_gpu_temp = plan.bar && config.bar_gpu_temperature && features.gpu_temperature;
                 let bar_vram = plan.bar && config.bar_vram;
@@ -328,10 +320,7 @@ impl SystemMonitor {
                 };
                 if (extras || bar_gpu_temp || bar_vram) && (plan.force || is_due(self.last_gpu_at, now, gpu_every)) {
                     self.last_gpu_at = Some(now);
-                    Some(GpuRequest {
-                        detail: false,
-                        memory: bar_vram,
-                    })
+                    Some(GpuRequest::new().with_detail(false).with_memory(bar_vram))
                 } else {
                     None
                 }
@@ -398,7 +387,7 @@ impl SystemMonitor {
                 };
                 let programs = if need_programs {
                     match sysinfo
-                        .top_programs(Caller::default(), TopProgramsRequest { limit: PROGRAMS_LIMIT as u32 })
+                        .top_programs(Caller::default(), TopProgramsRequest::new(PROGRAMS_LIMIT as u32))
                         .await
                     {
                         Ok(rows) => {

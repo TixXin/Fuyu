@@ -20,18 +20,7 @@ use support::{START, World, drop_in, id_of, page, titles};
 const DAY: u64 = 24 * 60 * 60 * 1_000;
 
 fn shot_run(seq: u64, plugin: &str, action: &str, path: &str) -> Run {
-    Run {
-        run: seq,
-        plugin: plugin.to_owned(),
-        action: action.to_owned(),
-        place: Place::Card,
-        picture: Picture {
-            path: path.to_owned(),
-            width: 1920,
-            height: 1080,
-            ..Picture::default()
-        },
-    }
+    Run::new(seq, plugin.to_owned(), action.to_owned(), Place::Card, Picture::new().with_path(path.to_owned()).with_width(1920).with_height(1080))
 }
 
 fn press(fake: &mut Fake<FileShelf>, seq: u64, path: &str) {
@@ -83,7 +72,7 @@ fn copies_the_screenshot_puts_it_on_the_shelf_and_numbers_collisions_with_unders
     world.fs.put("data/test-plugin/shots/capture.png", "copy-1");
     assert_eq!(
         world.shots.reports(),
-        [Ran { run: 10, problem: None, message: "已放进文件中转".to_owned() }]
+        [Ran::new(10).with_problem(None).with_message("已放进文件中转".to_owned())]
     );
     let runs = world.image.runs();
     assert_eq!(runs.len(), 1);
@@ -177,7 +166,7 @@ fn dragging_out_evicting_and_auto_cleaning_delete_own_copies_at_the_right_time()
     assert!(world.fs.file("data/test-plugin/shots/drag.png").is_some());
 
     fake.pass(10_000);
-    fake.emit(TimerV1::due(), &Due { id: "undo".to_owned(), seq: 1, due_ms: 0, fired_ms: 0, missed: false });
+    fake.emit(TimerV1::due(), &Due::new("undo".to_owned(), 1, 0, 0).with_missed(false));
     assert!(world.fs.file("data/test-plugin/shots/drag.png").is_none());
 
     let saved = fake.stop();
@@ -258,12 +247,7 @@ fn failures_and_large_pictures_report_cleanly_in_both_languages() {
         ("en", "could not be found", "try again", "Put on the shelf"),
     ] {
         let world = World::with(&["C:/cap/five-mb.png"]);
-        world.image.set_info(Info {
-            width: 3840,
-            height: 2160,
-            format: Format::Png,
-            size: 5 * 1024 * 1024,
-        });
+        world.image.set_info(Info::new(3840, 2160, Format::Png, 5 * 1024 * 1024));
         let mut fake = world.fake().locale(locale).start();
 
         press(&mut fake, 1, "C:/cap/gone.png");
@@ -307,7 +291,7 @@ fn waking_from_sleep_on_a_button_press_before_sweep_finishes_does_not_lose_it() 
                     .iter()
                     .map(|p| {
                         let state = if p.starts_with("shots/") { fs::State::Missing } else { fs::State::Present };
-                        Status { state, kind: Some(Kind::File), link: false, size: 42, modified_ms: None, others_can_write: None, real: None, remote: false }
+                        Status::new(state).with_kind(Some(Kind::File)).with_link(false).with_size(42).with_modified_ms(None).with_others_can_write(None).with_real(None).with_remote(false)
                     })
                     .collect();
                 fake.reply(call.id, &statuses);
@@ -318,7 +302,7 @@ fn waking_from_sleep_on_a_button_press_before_sweep_finishes_does_not_lose_it() 
 
     assert_eq!(
         world.shots.reports(),
-        [Ran { run: 77, problem: None, message: "已放进文件中转".to_owned() }]
+        [Ran::new(77).with_problem(None).with_message("已放进文件中转".to_owned())]
     );
     assert_eq!(fake.plugin().shelf.lock().items.len(), 2);
     assert_eq!(fake.plugin().shelf.lock().items[0].path, "shots/woke.png");

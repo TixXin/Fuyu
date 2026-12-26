@@ -104,70 +104,50 @@ impl Plugin for AuditFixture {
 
     fn start(&mut self, cx: &mut Cx<Act>) {
         let _ = self.tag;
-        let clean_sung = Sung {
-            line: timed_line(1_000, "la la").until(3_000),
-            playhead: Playhead::At(1_500),
-            fill: TimedFill::Words,
-            look: Default::default(),
-        };
+        let clean_sung = Sung::new(timed_line(1_000, "la la").until(3_000), Playhead::At(1_500))
+            .with_fill(TimedFill::Words)
+            .with_look(Default::default());
         cx.trail(
             "clean-bar",
-            &Trail {
-                text: "la la".into(),
-                sung: Some(clean_sung),
-                name: cx.t("page.bar_name").to_owned(),
-                ..Trail::default()
-            },
+            &Trail::new()
+                .with_text("la la".into())
+                .with_sung(Some(clean_sung))
+                .with_name(cx.t("page.bar_name").to_owned()),
         );
         let bad_words = cx.t("page.bad_lyric").to_owned();
-        let bad_sung = Sung {
-            line: timed_line(0, bad_words.clone()).until(2_000),
-            playhead: Playhead::At(500),
-            fill: TimedFill::Smooth,
-            look: Default::default(),
-        };
+        let bad_sung = Sung::new(timed_line(0, bad_words.clone()).until(2_000), Playhead::At(500))
+            .with_fill(TimedFill::Smooth)
+            .with_look(Default::default());
         cx.trail(
             "dup-sung-bar",
-            &Trail {
-                text: bad_words,
-                sung: Some(bad_sung),
-                name: cx.t("page.bar_name").to_owned(),
-                ..Trail::default()
-            },
+            &Trail::new()
+                .with_text(bad_words)
+                .with_sung(Some(bad_sung))
+                .with_name(cx.t("page.bar_name").to_owned()),
         );
         cx.hover(
             "clean-hover",
-            &Hover {
-                title: cx.t("page.hover_title").to_owned(),
-                body: cx.t("page.hover_body").to_owned(),
-                badge: cx.t("page.hover_badge").to_owned(),
-                cover: "assets/cover.png".into(),
-                ..Hover::default()
-            },
+            &Hover::new()
+                .with_title(cx.t("page.hover_title").to_owned())
+                .with_body(cx.t("page.hover_body").to_owned())
+                .with_badge(cx.t("page.hover_badge").to_owned())
+                .with_cover("assets/cover.png".into()),
         );
         cx.hover(
             "hover-bad-copy",
-            &Hover {
-                title: cx.t("page.hover_title").to_owned(),
-                badge: cx.t("page.bad_hover_badge").to_owned(),
-                ..Hover::default()
-            },
+            &Hover::new()
+                .with_title(cx.t("page.hover_title").to_owned())
+                .with_badge(cx.t("page.bad_hover_badge").to_owned()),
         );
         cx.hover(
             "hover-unnamed-btn",
-            &Hover {
-                title: cx.t("page.hover_title").to_owned(),
-                buttons: vec![Button::icon_only("skip-forward", "  ").on(Act::Noop)],
-                ..Hover::default()
-            },
+            &Hover::new()
+                .with_title(cx.t("page.hover_title").to_owned())
+                .with_buttons(vec![Button::icon_only("skip-forward", "  ").on(Act::Noop)]),
         );
         cx.hover(
             "hover-card-acts",
-            &Hover {
-                title: cx.t("page.hover_title").to_owned(),
-                on: Action::of(&Act::Noop),
-                ..Hover::default()
-            },
+            &Hover::new().with_title(cx.t("page.hover_title").to_owned()).with_on(Action::of(&Act::Noop)),
         );
     }
 
@@ -183,8 +163,8 @@ impl Plugin for AuditFixture {
                 tabs(
                     "all",
                     [
-                        Tab { id: "all".into(), label: env.t("page.tab_all").into(), ..Tab::default() },
-                        Tab { id: "blank-tab".into(), label: String::new(), ..Tab::default() },
+                        Tab::new().with_id("all".into()).with_label(env.t("page.tab_all").into()),
+                        Tab::new().with_id("blank-tab".into()).with_label(String::new()),
                     ],
                 )
                 .on(Act::Noop),
@@ -258,7 +238,8 @@ impl Plugin for AuditFixture {
         }
     }
 
-    fn rows(&self, surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+    fn rows(&self, request: fuyu_plugin::RowsRequest<'_>) -> Vec<Row> {
+        let fuyu_plugin::RowsRequest { surface, list, from, to, env, .. } = request;
         match (surface.id.as_str(), list) {
             ("clean", "virtual-clean") => (from..to.min(80))
                 .map(|at| {
@@ -313,8 +294,8 @@ fn clean_page(env: &Env) -> Node {
     let tab_bar = tabs(
         "page.tab",
         [
-            Tab { id: "page.tab".into(), label: env.t("page.tab_all").into(), count: Some(3), dot: false },
-            Tab { id: "done".into(), label: env.t("page.tab_done").into(), count: None, dot: true },
+            Tab::new().with_id("page.tab".into()).with_label(env.t("page.tab_all").into()).with_count(Some(3)).with_dot(false),
+            Tab::new().with_id("done".into()).with_label(env.t("page.tab_done").into()).with_count(None).with_dot(true),
         ],
     )
     .on(Act::Noop);
@@ -360,11 +341,7 @@ fn clean_page(env: &Env) -> Node {
     )
     .name(env.t("page.time_name"))
     .empty(empty(env.t("page.empty")));
-    let prefs = form([Section {
-        title: env.t("page.form_sec").into(),
-        rows: vec![Field::new("sound", env.t("page.form_sound"), Control::Toggle(true))],
-        ..Section::default()
-    }])
+    let prefs = form([Section::new(vec![Field::new("sound", env.t("page.form_sound"), Control::Toggle(true))]).with_title(env.t("page.form_sec").into())])
     .on(Act::Noop);
     column([
         Node::from(top_bar),

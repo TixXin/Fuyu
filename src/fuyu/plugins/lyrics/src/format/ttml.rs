@@ -28,7 +28,7 @@ impl Heard {
     }
 
     fn line(&self, from_ms: u64) -> Line {
-        let words = self.words.iter().map(|word| Word { text: collapsed(&word.text), ..word.clone() }).collect();
+        let words = self.words.iter().map(|word| word.clone().with_text(collapsed(&word.text))).collect();
         let mut line = worded(from_ms, &collapsed(&self.plain), words);
         line.until_ms = self.finish().filter(|until| *until > from_ms);
         line
@@ -105,7 +105,7 @@ impl Reader {
                 None => match (time("begin"), self.lines.last_mut()) {
                     (Some(from_ms), Some(line)) => {
                         let until_ms = time("end").unwrap_or(from_ms).max(from_ms);
-                        line.words.push(Word { from_ms, until_ms, text: String::new() });
+                        line.words.push(Word::new().with_from_ms(from_ms).with_until_ms(until_ms).with_text(String::new()));
                         Frame::Word(line.words.len() - 1)
                     }
                     _ if matches!(parent, Frame::Word(_)) => parent,
@@ -181,7 +181,7 @@ pub fn read(ttml: &str) -> Option<Found> {
         out.push(line);
         let next = timed.get(index + 1).map(|(next, _)| *next);
         if let Some(end) = heard.finish().filter(|end| end > start && next.is_none_or(|next| next > end + INTERLUDE_GAP_MS)) {
-            out.push(Line { from_ms: end, ..Line::default() });
+            out.push(Line::new().with_from_ms(end));
         }
     }
     Found::of(out)

@@ -58,12 +58,11 @@ pub fn checked(post: Post) -> Result<Post, Failure> {
     if post.id.is_empty() || post.id.len() > LONGEST_ID {
         return bad("the id is 1 to 512 bytes");
     }
-    Ok(Post {
-        name: cut(&post.name, LONGEST_NAME),
-        title: cut(&post.title, MAX_LETTERS),
-        body: cut(&post.body, MAX_LETTERS),
-        ..post
-    })
+    let mut post = post;
+    post.name = cut(&post.name, LONGEST_NAME);
+    post.title = cut(&post.title, MAX_LETTERS);
+    post.body = cut(&post.body, MAX_LETTERS);
+    Ok(post)
 }
 
 impl Messages for Service {

@@ -172,7 +172,7 @@ fn read_file(path: &Path) -> Result<Handed, Reason> {
     }
     let text = String::from_utf8(bytes).map_err(|_| Reason::NotUtf8)?;
     let text = if let Some(rest) = text.strip_prefix('\u{feff}') { rest.to_owned() } else { text };
-    Ok(Handed::File { name: name.to_owned(), text })
+    Ok(Handed::file(name.to_owned(), text))
 }
 
 pub fn notices(failed: &[Failed], lang: Lang) -> Vec<Notice> {
@@ -370,7 +370,7 @@ struct Job {
 fn deliver_one(kernel: &Kernel, ready: Ready) -> Result<(), (Failed, String)> {
     let kind = ready.item.kind();
     let payload = match ready.item {
-        Item::Link(link) => Handed::Link { link },
+        Item::Link(link) => Handed::link(link),
         Item::File(path) => match read_file(&path) {
             Ok(handed) => handed,
             Err(why) => {

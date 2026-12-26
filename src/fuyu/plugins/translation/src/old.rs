@@ -39,7 +39,7 @@ fn opened_in_a_window(settings: Option<&str>) -> bool {
 
 async fn fetch(legacy: Arc<dyn Legacy>) -> Result<Option<Found>, Failure> {
     let home = legacy.home(Caller::default(), ()).await?;
-    let wanted = Wanted { keys: vec![STORAGE_KEY.to_owned(), SYSTEM_KEY.to_owned()] };
+    let wanted = Wanted::new(vec![STORAGE_KEY.to_owned(), SYSTEM_KEY.to_owned()]);
     let settings = legacy.settings(Caller::default(), wanted).await?;
     if !settings.complete {
         return Ok(None);

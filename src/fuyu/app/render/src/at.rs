@@ -39,7 +39,7 @@ pub(crate) struct Drawn {
 impl Shared {
     pub fn act(&self, action: &Action, list: Option<String>, row: Option<String>, value: Option<Value>) {
         if !action.is_empty() {
-            (self.send)(Event::Act(UserAct { action: action.clone(), list, row, value }));
+            (self.send)(Event::Act(UserAct::new(action.clone()).with_list(list).with_row(row).with_value(value)));
         }
     }
 }
@@ -75,7 +75,7 @@ impl At {
         }
         let (list, row) = self.place();
         self.shared.hand_over();
-        let act = UserAct { action: action.clone(), list, row, value: None };
+        let act = UserAct::new(action.clone()).with_list(list).with_row(row).with_value(None);
         (self.shared.send)(Event::Press { act, seal: seal.to_owned() });
     }
 

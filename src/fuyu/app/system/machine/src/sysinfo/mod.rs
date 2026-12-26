@@ -175,18 +175,17 @@ impl Sysinfo {
             None
         };
         let about = self.about.get_or_init(|| meter.about()).clone();
-        Ok(BaseReading {
-            cpu_percent: cores.iter().sum::<f64>() / cores.len().max(1) as f64,
-            cores,
-            cpu_model: about.cpu_model,
-            memory_used_bytes: memory.used,
-            memory_total_bytes: memory.total,
-            uptime_sec: meter.uptime_sec(),
-            hostname: about.hostname,
-            arch: std::env::consts::ARCH.to_owned(),
-            network,
-            cpu_temperature: request.cpu_temperature.then(|| meter.cpu_temperature()),
-        })
+        Ok(BaseReading::new()
+            .with_cpu_percent(cores.iter().sum::<f64>() / cores.len().max(1) as f64)
+            .with_cores(cores)
+            .with_cpu_model(about.cpu_model)
+            .with_memory_used_bytes(memory.used)
+            .with_memory_total_bytes(memory.total)
+            .with_uptime_sec(meter.uptime_sec())
+            .with_hostname(about.hostname)
+            .with_arch(std::env::consts::ARCH.to_owned())
+            .with_network(network)
+            .with_cpu_temperature(request.cpu_temperature.then(|| meter.cpu_temperature())))
     }
 
     pub fn gpu(&self, request: GpuRequest) -> Result<GpuSource> {
@@ -212,10 +211,7 @@ impl Sysinfo {
             .read(true, || meter.tasks(), merge)?
             .unwrap_or_default();
         let top = programs::top(all, limit.min(MAX_PROGRAMS) as usize);
-        let named = top.into_iter().map(|merged| ProgramUse {
-            path: meter.path_of(merged.pid),
-            ..merged.program
-        });
+        let named = top.into_iter().map(|merged| merged.program.with_path(meter.path_of(merged.pid)));
         Ok(named.collect())
     }
 
@@ -236,7 +232,7 @@ impl Sysinfo {
             let said = Arc::clone(&told);
             let watch = meter.watch_displays(Box::new(move |awake| {
                 *lock(&said) = true;
-                heard.publish(DisplaysAwake { awake });
+                heard.publish(DisplaysAwake::new(awake));
             }))?;
             if !*lock(&told) {
                 latest.publish(DisplaysAwake::default());
@@ -274,10 +270,7 @@ fn rate(old: &[Card], new: &[Card], passed: Duration) -> NetworkRate {
     }
     let seconds = passed.as_secs_f64().max(0.001);
     let each = |bytes: u64| (bytes as f64 / seconds).round() as u64;
-    NetworkRate {
-        down_bytes_per_sec: each(down),
-        up_bytes_per_sec: each(up),
-    }
+    NetworkRate::new().with_down_bytes_per_sec(each(down)).with_up_bytes_per_sec(each(up))
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

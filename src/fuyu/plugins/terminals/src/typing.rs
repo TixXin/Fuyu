@@ -53,28 +53,25 @@ struct Found {
 }
 
 async fn post(net: &dyn Net, bridge: &Bridge, path: &str, body: Value, limit: u32) -> Option<Value> {
-    let request = Request {
-        method: "POST".to_owned(),
-        url: format!("http://127.0.0.1:{}{path}", bridge.port),
-        headers: vec![
+    let request = Request::new(format!("http://127.0.0.1:{}{path}", bridge.port))
+        .with_method("POST".to_owned())
+        .with_headers(vec![
             ("Authorization".to_owned(), format!("Bearer {}", bridge.bearer)),
             ("Content-Type".to_owned(), "application/json".to_owned()),
-        ],
-        body: vec![Part::Text { text: body.to_string() }],
-        receive: Receive::Text,
-        connect_timeout_ms: limit,
-        idle_timeout_ms: limit,
-        total_timeout_ms: limit,
-        no_redirect: true,
-        ..Request::default()
-    };
+        ])
+        .with_body(vec![Part::Text { text: body.to_string() }])
+        .with_receive(Receive::Text)
+        .with_connect_timeout_ms(limit)
+        .with_idle_timeout_ms(limit)
+        .with_total_timeout_ms(limit)
+        .with_no_redirect(true);
     let heard: Arc<Mutex<(u16, String)>> = Arc::default();
     let into = Arc::clone(&heard);
     let out = Out::new(Parts::new(Arc::new(move |part: Vec<u8>| {
         let mut heard = into.lock().unwrap_or_else(PoisonError::into_inner);
         match decode::<Chunk>(&part) {
             Ok(Chunk::Head { status, .. }) => heard.0 = status,
-            Ok(Chunk::Text { text }) => heard.1.push_str(&text),
+            Ok(Chunk::Text { text, .. }) => heard.1.push_str(&text),
             _ => {}
         }
     })));
@@ -85,13 +82,10 @@ async fn post(net: &dyn Net, bridge: &Bridge, path: &str, body: Value, limit: u3
 
 impl Jumper {
     async fn run(&self, program: &str, args: &[&str], stdin: Option<&str>) -> bool {
-        let request = Run {
-            program: program.to_owned(),
-            args: args.iter().map(|arg| (*arg).to_owned()).collect(),
-            stdin: stdin.map(str::to_owned),
-            timeout_ms: Some(TIMEOUT_MS),
-            ..Run::default()
-        };
+        let request = Run::new(program.to_owned())
+            .with_args(args.iter().map(|arg| (*arg).to_owned()).collect())
+            .with_stdin(stdin.map(str::to_owned))
+            .with_timeout_ms(Some(TIMEOUT_MS));
         self.process.run(Caller::default(), request).await.is_ok_and(|done| done.code == Some(0))
     }
 
@@ -99,13 +93,13 @@ impl Jumper {
         let known = self.fs.known_dirs(Caller::default(), ()).await.ok().and_then(|known| known.home);
         let Some(home) = known else { return Vec::new() };
         let folder = format!("{}/{BRIDGES}", home.replace('\\', "/").trim_end_matches('/'));
-        let Ok(listing) = self.fs.list(Caller::default(), At { path: folder.clone() }).await else { return Vec::new() };
+        let Ok(listing) = self.fs.list(Caller::default(), At::new(folder.clone())).await else { return Vec::new() };
         let mut bridges = Vec::new();
         let files = listing.entries.iter().filter(|one| one.kind == Kind::File && one.name.ends_with(".json"));
         for one in files.take(MOST_BRIDGES) {
             let text = text_of(self.fs.as_ref(), &format!("{folder}/{}", one.name)).await;
             let Some(bridge) = text.and_then(|text| serde_json::from_str::<Bridge>(&text).ok()) else { continue };
-            let asked = Named { pid: bridge.pid, env: Vec::new() };
+            let asked = Named::new(bridge.pid).with_env(Vec::new());
             if self.process.info_env(Caller::default(), asked).await.is_ok() {
                 bridges.push(bridge);
             }
@@ -135,7 +129,7 @@ impl Jumper {
         let windows = matching::candidates(self.windows.as_ref()).await;
         let gui = windows.iter().find(|one| named(&one.app)).map(|one| one.path.as_str());
         let mut programs: Vec<String> = panes::wezterm_cli(gui, &self.system).into_iter().collect();
-        let on_path = self.process.which(Caller::default(), Which { name: "wezterm".to_owned() }).await;
+        let on_path = self.process.which(Caller::default(), Which::new("wezterm".to_owned())).await;
         programs.extend(on_path.ok().flatten());
         for cli in programs {
             let listed = panes::output(self.process.as_ref(), &cli, &["cli", "list", "--format", "json"]).await;
@@ -180,11 +174,10 @@ impl Jumper {
 
     pub async fn way_in(&self, goto: &Goto) -> Line {
         let found = self.find(goto).await;
-        Line {
-            wire: found.way.as_ref().map(Way::wire),
-            alive: found.alive,
-            needs_extension: found.needs_extension,
-        }
+        Line::new()
+            .with_wire(found.way.as_ref().map(Way::wire))
+            .with_alive(found.alive)
+            .with_needs_extension(found.needs_extension)
     }
 
     async fn leave_scrolling(&self, pane: &tmux::Target) {

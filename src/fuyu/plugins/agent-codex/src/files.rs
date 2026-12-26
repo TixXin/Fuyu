@@ -9,7 +9,7 @@ use crate::config::{self, BEGIN, Commands, END};
 
 async fn commands(relay: &dyn Relay) -> Result<Commands, String> {
     let line = async |channel: &str| {
-        let line = HookLine { args: vec![channel.to_owned(), "codex".to_owned()] };
+        let line = HookLine::new(vec![channel.to_owned(), "codex".to_owned()]);
         relay.hook_line(Caller::default(), line).await.map(|hook| hook.command).map_err(|failure| failure.to_string())
     };
     Ok(Commands { status: line("status").await?, approval: line("approval").await? })
@@ -96,7 +96,7 @@ async fn uninstall_once(fs: &dyn Fs, path: &str, kept: &[String]) -> Result<(), 
     edit(fs, path, now, next, back(&[])).await?;
     undo(fs, path).await?;
     if emptied && read(fs, path).await?.is_some_and(|left| left.trim_start_matches('\u{feff}').trim().is_empty()) {
-        let gone = Remove { path: path.to_owned(), recursive: false, permanent: false };
+        let gone = Remove::new(path.to_owned()).with_recursive(false).with_permanent(false);
         fs.remove(Caller::default(), gone).await.map_err(|failure| failure.to_string())?;
     }
     Ok(())

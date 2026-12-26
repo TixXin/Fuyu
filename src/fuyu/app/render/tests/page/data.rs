@@ -125,7 +125,7 @@ fn words() -> [TimedLine; 2] {
 #[gpui::test]
 fn timed_words_follow_a_walking_position_and_a_line_can_be_picked(cx: &mut TestAppContext) {
     let now = cx.executor().utc_now().duration_since(std::time::UNIX_EPOCH).expect("after 1970").as_millis() as u64;
-    let walking = timed_text("歌词", words(), Playhead::Walking { millis: 9_000, at: now, rate: 1.0 }).rows(3).on_now("now").on_pick("seek");
+    let walking = timed_text("歌词", words(), Playhead::walking(9_000, now, 1.0)).rows(3).on_now("now").on_pick("seek");
     let (page, told, cx) = show(cx, column([walking.clone()]));
     assert_eq!(told.take(), [act("now", json!({ "line": 0 }))]);
     cx.wait(1_100);
@@ -152,15 +152,15 @@ fn a_preview_is_one_picture_and_nothing_inside_answers(cx: &mut TestAppContext) 
 
 fn settings() -> Node {
     let rows = vec![
-        Field::new("token", "令牌", Control::Secret { kept: false, placeholder: "粘贴令牌".into() }),
-        Field::new("days", "哪几天", Control::Weekdays { values: vec![1] }),
-        Field::new("folder", "存到", Control::Path { value: String::new(), folder: true }),
-        Field::new("color", "颜色", Control::Color { value: String::new() }),
-        Field::new("date", "日期", Control::Date { value: "2026-12-24".into() }),
-        Field::new("at", "时间", Control::Time { value: "09:30".into() }),
-        Field::new("parts", "显示", Control::Switches { options: vec![fuyu_view::Opt::new("a", "天气"), fuyu_view::Opt::new("b", "日程")], on: vec!["a".into()], least: 0 }),
+        Field::new("token", "令牌", Control::secret(false, "粘贴令牌".into())),
+        Field::new("days", "哪几天", Control::weekdays(vec![1])),
+        Field::new("folder", "存到", Control::path(String::new(), true)),
+        Field::new("color", "颜色", Control::color(String::new())),
+        Field::new("date", "日期", Control::date("2026-12-24".into())),
+        Field::new("at", "时间", Control::time("09:30".into())),
+        Field::new("parts", "显示", Control::switches(vec![fuyu_view::Opt::new("a", "天气"), fuyu_view::Opt::new("b", "日程")], vec!["a".into()], 0)),
     ];
-    column([form([Section { title: "设置".into(), hint: String::new(), rows }]).on("set")]).into()
+    column([form([Section::new(rows).with_title("设置".into()).with_hint(String::new())]).on("set")]).into()
 }
 
 fn row_value(row: &str, value: serde_json::Value) -> serde_json::Value {

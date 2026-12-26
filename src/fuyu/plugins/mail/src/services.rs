@@ -135,7 +135,7 @@ impl Pacer {
 
     pub async fn rest(&mut self) {
         self.spent = 0;
-        let _ = self.timer.wait(Caller::default(), timer::Wait { millis: 0 }).await;
+        let _ = self.timer.wait(Caller::default(), timer::Wait::new(0)).await;
     }
 }
 

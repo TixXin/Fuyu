@@ -10,8 +10,8 @@ use serde_json::Value;
 
 service! {
     pub trait Agents as AgentsV1 = "agents/v1" {
-        async fn sessions(()) -> Vec<Session>;
-        state sessions -> Vec<Session>;
+        async fn sessions(()) -> Vec<Session>, items;
+        state sessions -> Vec<Session>, items;
     }
 }
 

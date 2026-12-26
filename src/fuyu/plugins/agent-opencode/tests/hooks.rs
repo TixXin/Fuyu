@@ -73,14 +73,12 @@ fn the_folders_come_from_the_settings_and_from_what_a_hook_reports() {
     fs.put("D:/mimo/x", "");
     fs.put("D:/xdg/opencode/x", "");
     let mut world = World::on(relay, fs, Fake::new().setting("mimoDir", "D:\\mimo"));
-    let told = Told {
-        channel: "status".to_owned(),
-        args: vec!["opencode".to_owned()],
-        body: r#"{"session_id":"s","hook_event_name":"SessionStart"}"#.to_owned(),
-        env: [("XDG_CONFIG_HOME".to_owned(), "D:\\xdg".to_owned())].into(),
-        arrived_ms: 1,
-        ..Told::default()
-    };
+    let told = Told::new()
+        .with_channel("status".to_owned())
+        .with_args(vec!["opencode".to_owned()])
+        .with_body(r#"{"session_id":"s","hook_event_name":"SessionStart"}"#.to_owned())
+        .with_env([("XDG_CONFIG_HOME".to_owned(), "D:\\xdg".to_owned())].into())
+        .with_arrived_ms(1);
     assert_eq!(world.fake.emit(RelayV1::told(), &told), 1);
     world.click("安装插件");
     assert!(world.text("D:/xdg/opencode/plugin/fuyu-relay.js").is_some(), "{:?}", world.texts());

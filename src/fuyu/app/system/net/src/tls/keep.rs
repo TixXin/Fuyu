@@ -112,9 +112,6 @@ impl Tls {
         let (mut fresh, size) = self.run(&line, work).await?;
         fresh.wanted = true;
         place.stays = true;
-        Ok(Kept {
-            blob: fresh.id,
-            size,
-        })
+        Ok(Kept::new().with_blob(fresh.id).with_size(size))
     }
 }

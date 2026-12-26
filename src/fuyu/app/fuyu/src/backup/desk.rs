@@ -27,19 +27,18 @@ struct Desk {
 }
 
 fn tell(backup: Backup) -> told::Backup {
-    told::Backup {
-        name: backup.name,
-        version: backup.version,
-        made_at: backup.made_ms,
-        reason: match backup.reason {
+    told::Backup::new()
+        .with_name(backup.name)
+        .with_version(backup.version)
+        .with_made_at(backup.made_ms)
+        .with_reason(match backup.reason {
             Reason::Update => told::Reason::Update,
             Reason::Asked => told::Reason::Asked,
             Reason::BeforeRestore => told::Reason::BeforeRestore,
-        },
-        files: u32::try_from(backup.files).unwrap_or(u32::MAX),
-        bytes: backup.bytes,
-        left_out: backup.left_out,
-    }
+        })
+        .with_files(u32::try_from(backup.files).unwrap_or(u32::MAX))
+        .with_bytes(backup.bytes)
+        .with_left_out(backup.left_out)
 }
 
 fn failure(trouble: &Trouble) -> Failure {
@@ -204,7 +203,7 @@ mod tests {
     }
 
     fn user() -> Caller {
-        Caller { by_user: true, ..Caller::default() }
+        Caller::new().with_by_user(true)
     }
 
     #[tokio::test]
@@ -216,7 +215,7 @@ mod tests {
         let settings = world.home.path().join("engine/settings.json");
         fs::write(&settings, "{\"a\":2}").unwrap();
         world.yes.store(true, Ordering::SeqCst);
-        assert!(world.shared.restore(user(), Restore { name: made.name.clone() }).await.unwrap());
+        assert!(world.shared.restore(user(), Restore::new(made.name.clone())).await.unwrap());
         assert_eq!(world.reopened.load(Ordering::SeqCst), 1);
         assert_eq!(fs::read_to_string(&settings).unwrap(), "{\"a\":2}", "nothing changes while Fuyu is open");
         let opening = Kept::new(world.home.path(), &room).before_opening(VERSION).unwrap();
@@ -228,12 +227,12 @@ mod tests {
     async fn nothing_goes_back_without_the_user() {
         let world = world();
         let made = world.shared.make(Caller::default(), ()).await.unwrap();
-        let back = || Restore { name: made.name.clone() };
+        let back = || Restore::new(made.name.clone());
         assert_eq!(world.shared.restore(Caller::default(), back()).await.unwrap_err().code, "not-allowed");
         assert_eq!(world.asked.load(Ordering::SeqCst), 0);
         assert!(!world.shared.restore(user(), back()).await.unwrap());
         for name in ["", "..", "../..", "20270115T080000123Z-1"] {
-            assert_eq!(world.shared.restore(user(), Restore { name: name.into() }).await.unwrap_err().code, "not-found", "{name}");
+            assert_eq!(world.shared.restore(user(), Restore::new(name.into())).await.unwrap_err().code, "not-found", "{name}");
         }
         assert_eq!((world.asked.load(Ordering::SeqCst), world.reopened.load(Ordering::SeqCst)), (1, 0));
         assert_eq!(Kept::new(world.home.path(), &room).before_opening(VERSION).unwrap().restored, None);

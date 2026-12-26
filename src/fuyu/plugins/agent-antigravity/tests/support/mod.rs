@@ -7,7 +7,6 @@ use agent_antigravity::Antigravity;
 use fuyu_contracts_agents::{
     Session,
     agents::{Agents, AgentsV1, Key},
-    approvals::Approval,
     harness::{Answered, Harness, HarnessV1},
     jump::{FakeTerminals, Landed, TerminalsV1},
 };
@@ -67,17 +66,19 @@ impl RecordedHarness {
 }
 
 impl Harness for RecordedHarness {
-    fn put(&self, _: Caller, sessions: Vec<Session>) -> BoxFuture<'_, Result<(), Failure>> {
+    fn put(&self, _: Caller, request: fuyu_contracts_agents::harness::Put) -> BoxFuture<'_, Result<(), Failure>> {
+        let sessions = request.sessions;
         self.puts.lock().expect("puts").push(sessions);
         Box::pin(async { Ok(()) })
     }
 
-    fn seen(&self, _: Caller, keys: Vec<Key>) -> BoxFuture<'_, Result<(), Failure>> {
+    fn seen(&self, _: Caller, request: fuyu_contracts_agents::harness::Seen) -> BoxFuture<'_, Result<(), Failure>> {
+        let keys = request.keys;
         self.seen.lock().expect("seen").extend(keys);
         Box::pin(async { Ok(()) })
     }
 
-    fn approvals(&self, _: Caller, _: Vec<Approval>) -> BoxFuture<'_, Result<(), Failure>> {
+    fn approvals(&self, _: Caller, _: fuyu_contracts_agents::harness::Approvals) -> BoxFuture<'_, Result<(), Failure>> {
         Box::pin(async { Ok(()) })
     }
 
@@ -127,10 +128,7 @@ impl Builder {
         let relay = Arc::new(FakeRelay::default());
         relay.set_program(PROGRAM);
         let fs = Arc::new(FakeFs::default());
-        fs.set_known(KnownDirs {
-            home: Some(HOME.to_owned()),
-            ..KnownDirs::default()
-        });
+        fs.set_known(KnownDirs::new().with_home(Some(HOME.to_owned())));
         Self {
             relay,
             fs,
@@ -269,25 +267,21 @@ impl World {
 
     pub fn told_status(&mut self, phase: &str, body: Value) {
         let now = self.fake.now();
-        let told = Told {
-            channel: "status".to_owned(),
-            args: vec!["antigravity".to_owned(), phase.to_owned()],
-            body: body.to_string(),
-            arrived_ms: now,
-            ..Told::default()
-        };
+        let told = Told::new()
+            .with_channel("status".to_owned())
+            .with_args(vec!["antigravity".to_owned(), phase.to_owned()])
+            .with_body(body.to_string())
+            .with_arrived_ms(now);
         assert_eq!(self.fake.emit(RelayV1::told(), &told), 1);
     }
 
     pub fn told_statusline(&mut self, body: Value) {
         let now = self.fake.now();
-        let told = Told {
-            channel: "statusline".to_owned(),
-            args: vec!["antigravity".to_owned()],
-            body: body.to_string(),
-            arrived_ms: now,
-            ..Told::default()
-        };
+        let told = Told::new()
+            .with_channel("statusline".to_owned())
+            .with_args(vec!["antigravity".to_owned()])
+            .with_body(body.to_string())
+            .with_arrived_ms(now);
         assert_eq!(self.fake.emit(RelayV1::told(), &told), 1);
     }
 
@@ -309,15 +303,13 @@ impl World {
 
     pub fn ask_raw(&mut self, id: &str, channel: &str, body: Value) {
         let now = self.fake.now();
-        let asked = Asked {
-            id: id.to_owned(),
-            channel: channel.to_owned(),
-            args: vec!["antigravity".to_owned()],
-            body: body.to_string(),
-            digest: format!("digest-{id}"),
-            arrived_ms: now,
-            ..Asked::default()
-        };
+        let asked = Asked::new()
+            .with_id(id.to_owned())
+            .with_channel(channel.to_owned())
+            .with_args(vec!["antigravity".to_owned()])
+            .with_body(body.to_string())
+            .with_digest(format!("digest-{id}"))
+            .with_arrived_ms(now);
         assert_eq!(self.fake.emit(RelayV1::asked(), &asked), 1);
     }
 

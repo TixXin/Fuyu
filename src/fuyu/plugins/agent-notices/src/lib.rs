@@ -259,9 +259,7 @@ impl Plugin for AgentNotices {
                     island
                         .open(
                             Caller::default(),
-                            IslandOpen {
-                                page: RECENT_PAGE.to_owned(),
-                            },
+                            IslandOpen::new().with_page(RECENT_PAGE.to_owned()),
                         )
                         .await
                 });
@@ -285,9 +283,7 @@ impl Plugin for AgentNotices {
                     island
                         .open(
                             Caller::default(),
-                            IslandOpen {
-                                page: RECENT_PAGE.to_owned(),
-                            },
+                            IslandOpen::new().with_page(RECENT_PAGE.to_owned()),
                         )
                         .await
                 });
@@ -424,12 +420,7 @@ impl Plugin for AgentNotices {
             }
             Act::SoundReady { event, gain, path } => {
                 let audio = cx.service::<AudioV1>();
-                let play = Play {
-                    id: format!("agent-{}", event.name()),
-                    path,
-                    volume: gain,
-                    looping: false,
-                };
+                let play = Play::new(format!("agent-{}", event.name()), path).with_volume(gain).with_looping(false);
                 cx.send(async move { audio.play(Caller::default(), play).await });
             }
             Act::PacksLoaded(packs) => self.packs = packs,

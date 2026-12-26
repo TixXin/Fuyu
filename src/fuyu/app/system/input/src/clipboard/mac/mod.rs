@@ -163,11 +163,7 @@ fn front_program() -> Option<Program> {
                 .filter(|name| !name.is_empty())
                 .map(str::to_owned)
         })?;
-    Some(Program {
-        name,
-        path,
-        guessed: true,
-    })
+    Some(Program::new().with_name(name).with_path(path).with_guessed(true))
 }
 
 fn item_with(entries: &[(String, Vec<u8>)]) -> Option<Retained<AnyObject>> {
@@ -246,11 +242,10 @@ impl Session for MacSession {
     fn program(&self) -> Option<Program> {
         let source = trimmed_text(self.board.stringForType(&NSString::from_str(SOURCE)));
         match source {
-            Some(name) => Some(Program {
-                path: apps::path_for_bundle_id(&name).unwrap_or_default(),
-                name,
-                guessed: false,
-            }),
+            Some(name) => Some(Program::new()
+                .with_path(apps::path_for_bundle_id(&name).unwrap_or_default())
+                .with_name(name)
+                .with_guessed(false)),
             None if self.is_general => front_program(),
             None => None,
         }

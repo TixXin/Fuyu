@@ -29,7 +29,7 @@ fn save_goes_where_screenshots_go() {
     desk.pin(&mut fake, "C:/a.png", None);
     let runs = desk.image.runs().len();
     desk.choose(&mut fake, "pin-1", "save");
-    assert_eq!(desk.shots.taken(), [Take { path: "pins/pin-1-0.png".to_owned(), then: Then::Save }]);
+    assert_eq!(desk.shots.taken(), [Take::new().with_path("pins/pin-1-0.png".to_owned()).with_then(Then::Save)]);
     assert_eq!(desk.image.runs().len(), runs);
     assert_eq!(said(&desk), ["已保存到 C:/Users/test/Pictures/shot.png"]);
 
@@ -46,7 +46,7 @@ fn save_goes_where_screenshots_go() {
 fn save_writes_the_file_itself_while_the_screenshot_plugin_is_off() {
     let desk = Desk::new();
     desk.shots.set_failure(Some(Failure::new(Failure::NOT_READY, "off")));
-    desk.fs.set_known(KnownDirs { pictures: Some("C:/Users/me/Pictures".to_owned()), ..KnownDirs::default() });
+    desk.fs.set_known(KnownDirs::new().with_pictures(Some("C:/Users/me/Pictures".to_owned())));
     let mut fake = desk.start();
     desk.pin(&mut fake, "C:/a.png", None);
     desk.choose(&mut fake, "pin-1", "save");
@@ -74,7 +74,7 @@ fn reading_text_says_what_happened() {
     assert_eq!(said(&desk), ["正在识别文字…", "没有识别到文字"]);
     assert_eq!(desk.clipboard.content().text, None);
 
-    desk.ocr.set_text(Recognized { text: "hello".to_owned(), ..Recognized::default() });
+    desk.ocr.set_text(Recognized::new().with_text("hello".to_owned()));
     desk.choose(&mut fake, "pin-1", "text");
     assert_eq!(said(&desk).last().map(String::as_str), Some("已复制识别出的文字"));
     assert_eq!(desk.clipboard.content().text, Some(Data::Inline("hello".to_owned())));

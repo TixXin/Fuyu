@@ -24,7 +24,7 @@ pub struct Found {
 }
 
 async fn secret(secrets: &dyn Secrets, name: &str) -> Result<Option<String>, Failure> {
-    match secrets.get(Caller::default(), Get { name: name.to_owned(), plugin: None }).await {
+    match secrets.get(Caller::default(), Get::new(name.to_owned()).with_plugin(None)).await {
         Ok(secret) => Ok(Some(secret.value)),
         Err(failure) if failure.code == "not-found" => Ok(None),
         Err(failure) => Err(failure),
@@ -32,7 +32,7 @@ async fn secret(secrets: &dyn Secrets, name: &str) -> Result<Option<String>, Fai
 }
 
 async fn read(fs: &dyn Fs, path: String) -> Result<Option<String>, Trouble> {
-    let read = Read { path, offset: 0, length: Some(MAX_OLD), blob: false };
+    let read = Read::new(path).with_offset(0).with_length(Some(MAX_OLD)).with_blob(false);
     match fs.read(Caller::default(), read).await {
         Ok(contents) => match contents.content {
             Content::Bytes(bytes) => String::from_utf8(bytes.0).map(Some).map_err(|_| Trouble::BookDamaged),
@@ -68,19 +68,19 @@ async fn take_rooms(secrets: &dyn Secrets, book: &Book, room: &str, now_ms: u64)
     let devices: Vec<String> = book.devices.iter().map(|device| device.id.clone()).collect();
     let old = read_old(kept.as_deref(), room, &devices, now_ms);
     for (name, value) in old.secrets {
-        secrets.set(Caller::default(), Set { name, value }).await?;
+        secrets.set(Caller::default(), Set::new(name, value)).await?;
     }
     Ok(old.rooms)
 }
 
 pub async fn mark_taken(secrets: Arc<dyn Secrets>) -> Result<(), Failure> {
-    secrets.set(Caller::default(), Set { name: TAKEN.to_owned(), value: "1".to_owned() }).await
+    secrets.set(Caller::default(), Set::new(TAKEN.to_owned(), "1".to_owned())).await
 }
 
 pub async fn tidy(secrets: Arc<dyn Secrets>) -> bool {
     if mark_taken(secrets.clone()).await.is_err() {
         return false;
     }
-    let removed = secrets.remove(Caller::default(), Remove { name: OLD_ROOMS.to_owned() }).await;
+    let removed = secrets.remove(Caller::default(), Remove::new(OLD_ROOMS.to_owned())).await;
     removed.is_ok() || matches!(secret(&*secrets, OLD_ROOMS).await, Ok(None))
 }

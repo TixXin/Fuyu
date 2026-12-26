@@ -136,31 +136,28 @@ impl Music {
     }
 
     fn player(&self, source: &Source, now_ms: u64) -> Player {
-        Player {
-            id: source.id.clone(),
-            name: source.name.clone(),
-            app: source.app.clone(),
-            browser: source.browser,
-            playing: self.intent_of(&source.id, now_ms).map_or(source.playing, |intent| intent.playing),
-        }
+        Player::new()
+            .with_id(source.id.clone())
+            .with_name(source.name.clone())
+            .with_app(source.app.clone())
+            .with_browser(source.browser)
+            .with_playing(self.intent_of(&source.id, now_ms).map_or(source.playing, |intent| intent.playing))
     }
 
     fn look(&self, target: Option<&Source>, now_ms: u64) -> Now {
         let Some(source) = target else { return Now::default() };
-        let song = (!source.title.is_empty()).then(|| Song {
-            title: source.title.clone(),
-            artist: source.artist.clone(),
-            album: source.album.clone(),
-            duration_ms: source.timeline.map_or(0, |timeline| timeline.duration_ms),
-            track: source.track.clone(),
-        });
-        Now {
-            player: Some(self.player(source, now_ms)),
-            song,
-            place: self.clocks.iter().find(|(id, _)| *id == source.id).map(|(_, clock)| clock.place(now_ms)).unwrap_or_default(),
-            can: source.can,
-            cover: source.artwork.is_some(),
-        }
+        let song = (!source.title.is_empty()).then(|| Song::new()
+            .with_title(source.title.clone())
+            .with_artist(source.artist.clone())
+            .with_album(source.album.clone())
+            .with_duration_ms(source.timeline.map_or(0, |timeline| timeline.duration_ms))
+            .with_track(source.track.clone()));
+        Now::new()
+            .with_player(Some(self.player(source, now_ms)))
+            .with_song(song)
+            .with_place(self.clocks.iter().find(|(id, _)| *id == source.id).map(|(_, clock)| clock.place(now_ms)).unwrap_or_default())
+            .with_can(source.can)
+            .with_cover(source.artwork.is_some())
     }
 
     pub(crate) fn update(&mut self, moved: bool, cx: &mut Cx<Act>) {
@@ -226,17 +223,15 @@ impl Music {
 
     fn show_trail(&mut self, cx: &mut Cx<Act>) {
         let playing = self.now.player.as_ref().is_some_and(|player| player.playing);
-        let trail = self.now.song.as_ref().filter(|_| playing).map(|song| Trail {
-            icon: Some(notice::icon(self.covers.current())),
-            text: song.title.clone(),
-            level: Level::Active,
-            name: if song.artist.is_empty() {
+        let trail = self.now.song.as_ref().filter(|_| playing).map(|song| Trail::new()
+            .with_icon(Some(notice::icon(self.covers.current())))
+            .with_text(song.title.clone())
+            .with_level(Level::Active)
+            .with_name(if song.artist.is_empty() {
                 cx.tf("trail.title", &[("title", &song.title)])
             } else {
                 cx.tf("trail.name", &[("title", &song.title), ("artist", &song.artist)])
-            },
-            ..Trail::default()
-        });
+            }));
         if trail == self.trail {
             return;
         }
@@ -252,7 +247,7 @@ impl Music {
         let on = playing && cx.setting::<bool>("autoTuckHoldMusic");
         if std::mem::replace(&mut self.holding, on) != on {
             let island = cx.service::<IslandCalls>();
-            cx.send(async move { island.stay(Caller::default(), Stay { on }).await });
+            cx.send(async move { island.stay(Caller::default(), Stay::new(on)).await });
         }
     }
 
@@ -269,7 +264,7 @@ impl Music {
         let mac = cx.system() == "macos";
         let in_front = async move {
             if rests {
-                let _ = timer.wait(Caller::default(), Wait { millis: notice::REST_MS }).await;
+                let _ = timer.wait(Caller::default(), Wait::new(notice::REST_MS)).await;
             }
             if !looks {
                 return false;
@@ -321,7 +316,7 @@ impl Music {
         }
         let timer = cx.service::<TimerCalls>();
         let millis = command.hold_ms() + MARGIN_MS;
-        cx.run(async move { timer.wait(Caller::default(), Wait { millis }).await }, |_| Act::Settle);
+        cx.run(async move { timer.wait(Caller::default(), Wait::new(millis)).await }, |_| Act::Settle);
     }
 
     pub(crate) fn missed(&mut self, id: &str, cx: &Cx<Act>) {

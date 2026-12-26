@@ -52,7 +52,7 @@ service! {
 
 service! {
     pub trait Approvals as ApprovalsV1 = "agents.approvals/v1" {
-        async fn list(()) -> Vec<approvals::Approval>;
+        async fn list(()) -> Vec<approvals::Approval>, items;
         async fn grant(()) -> approvals::Grant;
         async fn decide(approvals::Decide) -> ();
         event arrived -> approvals::Approval;
@@ -69,8 +69,8 @@ service! {
 
 service! {
     pub trait Agents as AgentsV1 = "agents/v1" {
-        async fn sessions(()) -> Vec<Session>;
-        state sessions -> Vec<Session>;
+        async fn sessions(()) -> Vec<Session>, items;
+        state sessions -> Vec<Session>, items;
     }
 }
 

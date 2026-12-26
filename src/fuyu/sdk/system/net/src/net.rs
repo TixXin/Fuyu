@@ -22,6 +22,7 @@ pub const MAX_LINE: usize = 1024 * 1024;
 /// One request.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Request {
     /// `GET` when empty.
     pub method: String,
@@ -51,6 +52,26 @@ pub struct Request {
     /// following it.
     pub no_redirect: bool,
 }
+
+impl Request {
+    pub fn new(url: String) -> Self {
+        Self { url, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Request {
+    with_method => method: String,
+    with_headers => headers: Vec<(String, String)>,
+    with_body => body: Vec<Part>,
+    with_receive => receive: Receive,
+    with_connect_timeout_ms => connect_timeout_ms: u32,
+    with_idle_timeout_ms => idle_timeout_ms: u32,
+    with_total_timeout_ms => total_timeout_ms: u32,
+    with_unless => unless: Validators,
+    with_secret_headers => secret_headers: Vec<SecretHeader>,
+    with_proxy => proxy: ProxyChoice,
+    with_no_redirect => no_redirect: bool,
+});
 
 /// Which proxy a request goes through, on every redirect it follows. This machine
 /// (`localhost` and loopback addresses) is always reached directly.
@@ -90,6 +111,7 @@ impl fmt::Debug for ProxyChoice {
 /// request goes without it. A request with one of these cannot set a `Host` header.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct SecretHeader {
     /// The header, such as `Authorization`. It replaces one of the same name in
     /// [`Request::headers`].
@@ -104,6 +126,14 @@ pub struct SecretHeader {
     #[serde(default)]
     pub prefix: String,
 }
+
+impl SecretHeader {
+    pub fn new(name: String, secret: String, host: String) -> Self {
+        Self { name, secret, host, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(SecretHeader { with_prefix => prefix: String });
 
 /// A piece of a request body.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,6 +184,7 @@ pub enum Receive {
 /// What tells whether a resource changed.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Validators {
     /// The `ETag` header.
     pub etag: Option<String>,
@@ -161,12 +192,22 @@ pub struct Validators {
     pub last_modified: Option<String>,
 }
 
+impl Validators {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Validators { with_etag => etag: Option<String>, with_last_modified => last_modified: Option<String> });
+
 /// A piece of a response: one `Head`, then the body, then one `End`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum Chunk {
     /// The status line and headers. A status such as 404 is not an error.
     #[serde(rename_all = "camelCase")]
+    #[non_exhaustive]
     Head {
         /// The status code.
         status: u16,
@@ -180,25 +221,57 @@ pub enum Chunk {
         validators: Validators,
     },
     /// In [`Receive::Text`].
+    #[non_exhaustive]
     Text {
         /// Some of the body.
         text: String,
     },
     /// In [`Receive::Lines`].
+    #[non_exhaustive]
     Line {
         /// One line.
         line: String,
     },
     /// In [`Receive::Base64`].
+    #[non_exhaustive]
     Bytes {
         /// Some of the body.
         data: String,
     },
     /// The body is complete.
+    #[non_exhaustive]
     End {
         /// Bytes received.
         bytes: u64,
     },
+    #[serde(untagged)]
+    Unknown(#[serde(deserialize_with = "read_extension")] fuyu_api::Json),
+}
+
+impl Chunk {
+    pub fn head(status: u16, url: String, headers: Vec<(String, String)>, not_modified: bool, validators: Validators) -> Self {
+        Self::Head { status, url, headers, not_modified, validators }
+    }
+
+    pub fn text(text: String) -> Self {
+        Self::Text { text }
+    }
+
+    pub fn line(line: String) -> Self {
+        Self::Line { line }
+    }
+
+    pub fn bytes(data: String) -> Self {
+        Self::Bytes { data }
+    }
+
+    pub fn end(bytes: u64) -> Self {
+        Self::End { bytes }
+    }
+}
+
+fn read_extension<'de, D: serde::Deserializer<'de>>(de: D) -> Result<fuyu_api::Json, D::Error> {
+    fuyu_api::extension(de, &["head", "text", "line", "bytes", "end"])
 }
 
 service! {

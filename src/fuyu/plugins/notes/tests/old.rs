@@ -155,12 +155,12 @@ fn old_notes_days_and_pictures_are_read_and_the_old_files_stay() {
 fn once_marked_nothing_is_imported_again() {
     let world = World::new();
     world.fs.put(FILE, OLD);
-    let empty = Page { columns: Vec::new(), rows: Vec::new() };
+    let empty = Page::new(Vec::new(), Vec::new());
     for _ in 0..3 {
         world.db.inner.answer(empty.clone());
     }
     let row = vec![Value::Text("upgraded".into()), Value::Text("1".into())];
-    world.db.inner.answer(Page { columns: Vec::new(), rows: vec![row] });
+    world.db.inner.answer(Page::new(Vec::new(), vec![row]));
     let fake = world.start();
     assert!(lock(&fake.plugin().book).notes.is_empty() && !world.marked());
     assert!(!fake.wants_afresh());
@@ -317,7 +317,7 @@ fn saves(fake: &mut Fake<Notes>) -> Vec<String> {
             return fake.calls().iter().map(|call| call.body.to_string()).collect();
         };
         match method.as_str() {
-            "open" => fake.reply(id, &Opened { db: 1, set_aside: None }),
+            "open" => fake.reply(id, &Opened::new(1).with_set_aside(None)),
             "transaction" => fake.reply(id, &Vec::<Changes>::new()),
             _ => fake.reply(id, &()),
         }
@@ -340,7 +340,7 @@ fn stopped_while_a_batch_is_being_written_the_import_is_not_called_finished() {
 }
 
 fn told(fake: &mut Fake<Notes>) {
-    fake.emit(TimerV1::due(), &Due { id: "told".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false });
+    fake.emit(TimerV1::due(), &Due::new("told".into(), 1, 0, 0).with_missed(false));
 }
 
 #[test]
@@ -374,7 +374,7 @@ fn an_import_cut_short_is_finished_next_time_with_nothing_lost_or_doubled() {
         world.written().into_iter().filter(|one| one.sql.contains("INTO notes")).map(|one| one.params).collect();
     assert!(!held.is_empty() && held.len() < 40, "{}", held.len());
     let world = World::new();
-    world.db.inner.answer(Page { columns: Vec::new(), rows: held });
+    world.db.inner.answer(Page::new(Vec::new(), held));
     world.fs.put(FILE, file.to_string().as_str());
     let mut fake = world.start();
     told(&mut fake);

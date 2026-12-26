@@ -81,11 +81,7 @@ impl Watch {
         }
         let before = self.seen.insert(key.clone(), state);
         if before.is_some_and(|before| before != state) {
-            let told = Changed {
-                name: key.0.to_owned(),
-                target: key.1,
-                state,
-            };
+            let told = Changed::new(key.0.to_owned(), state).with_target(key.1);
             for out in self.listeners.values() {
                 let _ = out.send(&told);
             }

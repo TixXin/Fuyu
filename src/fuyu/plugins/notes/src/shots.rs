@@ -32,8 +32,8 @@ impl Shots {
 
 fn report(run: u64, done: Result<&str, &str>, cx: &mut Cx<Act>) {
     let ran = match done {
-        Ok(message) => Ran { run, message: message.to_owned(), ..Ran::default() },
-        Err(problem) => Ran { run, problem: Some(problem.to_owned()), ..Ran::default() },
+        Ok(message) => Ran::new(run).with_message(message.to_owned()),
+        Err(problem) => Ran::new(run).with_problem(Some(problem.to_owned())),
     };
     let shots = cx.service::<ScreenshotActionsV1>();
     cx.send(async move { shots.ran(Caller::default(), ran).await.map(drop) });
@@ -41,15 +41,13 @@ fn report(run: u64, done: Result<&str, &str>, cx: &mut Cx<Act>) {
 
 impl Notes {
     pub(crate) fn offer_button(&mut self, cx: &mut Cx<Act>) {
-        let note = Action {
-            id: NOTE.to_owned(),
-            title: cx.t("shot.note").to_owned(),
-            icon: "notebook".to_owned(),
-            order: 30,
-            ..Action::default()
-        };
+        let note = Action::new()
+            .with_id(NOTE.to_owned())
+            .with_title(cx.t("shot.note").to_owned())
+            .with_icon("notebook".to_owned())
+            .with_order(30);
         let shots = cx.service::<ScreenshotActionsV1>();
-        cx.send(async move { shots.set(Caller::default(), Actions { actions: vec![note] }).await });
+        cx.send(async move { shots.set(Caller::default(), Actions::new(vec![note])).await });
     }
 
     pub(crate) fn wants_button(&mut self, cx: &mut Cx<Act>) {
@@ -71,7 +69,7 @@ impl Notes {
 
     fn keep_shot(&self, run: Run, cx: &mut Cx<Act>) {
         let server = self.server(cx);
-        let request = Attach { path: run.picture.path, label: cx.t("shot.label").to_owned() };
+        let request = Attach::new(run.picture.path).with_label(cx.t("shot.label").to_owned());
         cx.run(async move { server.picture(request).await.map(drop) }, move |done| Act::ShotKept(run.run, done));
     }
 

@@ -5,6 +5,7 @@ use crate::look::IconSource;
 
 /// 菜单里的一项。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct MenuItem {
     /// 在整个菜单里（子页也算）不能重复。
     pub id: String,
@@ -38,16 +39,34 @@ pub struct MenuItem {
     pub on: Action,
 }
 
+impl MenuItem {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(MenuItem { with_id => id: String });
+
 /// 菜单里的一组项，组和组之间有分隔线。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct MenuGroup {
     #[serde(default, skip_serializing_if = "is_default")]
     pub title: String,
     pub items: Vec<MenuItem>,
 }
 
+impl MenuGroup {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(MenuGroup { with_title => title: String, with_items => items: Vec<MenuItem> });
+
 /// 一个菜单。单独放在树里是一个「更多」按钮，放在列表行上是这一行的右键菜单。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Menu {
     /// 读屏名字，空着用现成的「更多」。
     #[serde(default, skip_serializing_if = "is_default")]
@@ -66,6 +85,14 @@ pub struct Menu {
     #[serde(default, skip_serializing_if = "is_default")]
     pub size: Size,
 }
+
+impl Menu {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Menu { with_name => name: String, with_groups => groups: Vec<MenuGroup> });
 
 /// 一个菜单，里面先放一组没有标题的项。
 pub fn menu(name: impl Into<String>, items: impl IntoIterator<Item = MenuItem>) -> Menu {

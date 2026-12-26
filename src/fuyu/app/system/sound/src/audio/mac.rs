@@ -225,11 +225,7 @@ fn volume_of(device: AudioObjectID) -> Result<Volume> {
     let channels = stereo_channels(device);
     let level = level_of(device, channels)
         .ok_or_else(|| Error::unsupported("this output has no volume control"))?;
-    Ok(Volume {
-        level,
-        muted: muted_of(device, channels),
-        unavailable: false,
-    })
+    Ok(Volume::new(level, muted_of(device, channels), false))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

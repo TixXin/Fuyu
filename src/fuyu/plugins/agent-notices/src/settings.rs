@@ -82,21 +82,18 @@ impl PreviewEvent {
 
 pub fn sample_detected(event: PreviewEvent, id_num: u64, now_ms: u64, env: &Env) -> Vec<Detected> {
     let make = |suffix: &str, agent: &str, status: Status, title_key: &str, detail_key: &str| {
-        Session {
-            id: format!("{TEST_SESSION_PREFIX}{id_num}-{suffix}"),
-            agent: agent.to_owned(),
-            title: env.t(title_key).to_owned(),
-            folder: "/projects/fuyu".to_owned(),
-            status,
-            detail: env.t(detail_key).to_owned(),
-            started_ms: now_ms.saturating_sub(20_000),
-            updated_ms: now_ms,
-            turn_ms: now_ms.saturating_sub(12_000),
-            last_prompt: env.t("preview.samplePrompt").to_owned(),
-            listed: true,
-            unseen: true,
-            ..Session::default()
-        }
+        Session::new(format!("{TEST_SESSION_PREFIX}{id_num}-{suffix}"))
+            .with_agent(agent.to_owned())
+            .with_title(env.t(title_key).to_owned())
+            .with_folder("/projects/fuyu".to_owned())
+            .with_status(status)
+            .with_detail(env.t(detail_key).to_owned())
+            .with_started_ms(now_ms.saturating_sub(20_000))
+            .with_updated_ms(now_ms)
+            .with_turn_ms(now_ms.saturating_sub(12_000))
+            .with_last_prompt(env.t("preview.samplePrompt").to_owned())
+            .with_listed(true)
+            .with_unseen(true)
     };
     match event {
         PreviewEvent::Approval => {
@@ -376,18 +373,13 @@ pub fn sounds_page(state: &AgentNotices, env: &Env) -> Node {
     } else {
         BUILTIN_PACK.to_owned()
     };
-    let pack_section = Section {
-        title: env.t("sounds.packSection").to_owned(),
-        hint: env.t("sounds.packSectionHint").to_owned(),
-        rows: vec![Field::new(
+    let pack_section = Section::new(vec![Field::new(
             "pack",
             env.t("sounds.packChoice"),
-            Control::Choice {
-                options: pack_opts,
-                value: selected_pack,
-            },
-        )],
-    };
+            Control::choice(pack_opts, selected_pack),
+        )])
+        .with_title(env.t("sounds.packSection").to_owned())
+        .with_hint(env.t("sounds.packSectionHint").to_owned());
 
     let event_rows: Vec<Field> = SoundEvent::ALL
         .into_iter()
@@ -395,17 +387,13 @@ pub fn sounds_page(state: &AgentNotices, env: &Env) -> Node {
             Field::new(
                 format!("audition:{}", ev.name()),
                 env.t(ev.label_key()),
-                Control::Button {
-                    label: env.t("sounds.play").to_owned(),
-                },
+                Control::button(env.t("sounds.play").to_owned()),
             )
         })
         .collect();
-    let events_section = Section {
-        title: env.t("sounds.eventsSection").to_owned(),
-        hint: env.t("sounds.eventsHint").to_owned(),
-        rows: event_rows,
-    };
+    let events_section = Section::new(event_rows)
+        .with_title(env.t("sounds.eventsSection").to_owned())
+        .with_hint(env.t("sounds.eventsHint").to_owned());
 
     let open_label = if env.system() == "macos" {
         env.t("sounds.openFolderMac")
@@ -415,19 +403,13 @@ pub fn sounds_page(state: &AgentNotices, env: &Env) -> Node {
     let mut pack_rows = vec![Field::new(
         "import",
         env.t("sounds.importFolder"),
-        Control::Path {
-            value: String::new(),
-            folder: true,
-        },
+        Control::path(String::new(), true),
     )];
     if state.packs.is_empty() {
         pack_rows.push(Field::new(
             "packs-empty",
             env.t("sounds.packsEmpty"),
-            Control::Status {
-                text: env.t("sounds.packsNone").to_owned(),
-                tone: Tone::Dim,
-            },
+            Control::status(env.t("sounds.packsNone").to_owned(), Tone::Dim),
         ));
     } else {
         for pack in &state.packs {
@@ -451,24 +433,18 @@ pub fn sounds_page(state: &AgentNotices, env: &Env) -> Node {
             pack_rows.push(Field::new(
                 format!("open:{}", pack.id),
                 title,
-                Control::Button {
-                    label: open_label.to_owned(),
-                },
+                Control::button(open_label.to_owned()),
             ));
             pack_rows.push(Field::new(
                 format!("ask-remove:{}", pack.id),
                 env.tf("sounds.removePack", &[("name", &pack.display_name(env.locale()))]),
-                Control::Button {
-                    label: env.t("sounds.deleteBtn").to_owned(),
-                },
+                Control::button(env.t("sounds.deleteBtn").to_owned()),
             ));
         }
     }
-    let packs_section = Section {
-        title: env.t("sounds.packsTitle").to_owned(),
-        hint: env.t("sounds.packsHint").to_owned(),
-        rows: pack_rows,
-    };
+    let packs_section = Section::new(pack_rows)
+        .with_title(env.t("sounds.packsTitle").to_owned())
+        .with_hint(env.t("sounds.packsHint").to_owned());
 
     let mut parts: Vec<Node> = Vec::new();
     if let Some((note, tone)) = &state.pack_note {

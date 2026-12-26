@@ -123,8 +123,8 @@ fn one_unknown_message_does_not_drop_the_batch() {
     let batch = br#"[{"cancel":{"id":1}},{"from-the-future":{"id":7,"x":true}},{"note-only":{}},{"cancel":{"id":2}}]"#;
     let read = read_batch::<Inbound>(batch);
     assert!(matches!(read[0], Ok(Inbound::Cancel { id: 1 })));
-    assert!(matches!(read[1], Err(Unknown { id: Some(7) })));
-    assert!(matches!(read[2], Err(Unknown { id: None })));
+    assert!(matches!(read[1], Err(Unknown { id: Some(7), .. })));
+    assert!(matches!(read[2], Err(Unknown { id: None, .. })));
     assert!(matches!(read[3], Ok(Inbound::Cancel { id: 2 })));
 }
 
@@ -135,19 +135,17 @@ fn every_kind_of_message_from_the_host_reads_back_as_written() {
 
     let body = raw(&json!({"n": 1})).unwrap();
     let surface = Surface::new(Point::Collapsed, "a");
-    let frame = Frame { width: 3, height: 4, dark: true };
-    let act = UserAct { action: Action("x".into()), list: Some("l".into()), row: None, value: Some(json!(false)) };
-    let start = Start {
-        id: 1,
-        protocol: 1,
-        settings: [("k".to_owned(), json!([1]))].into(),
-        state: Some(body.clone()),
-        memory: Some(body.clone()),
-        locale: "en".into(),
-        utc_offset_min: -300,
-        data_dir: "C:/d".into(),
-        system: "windows".into(),
-    };
+    let frame = Frame::new(3, 4, true);
+    let act = UserAct::new(Action::new("x".into())).with_list(Some("l".into())).with_row(None).with_value(Some(json!(false)));
+    let start = Start::new(1)
+        .with_protocol(1)
+        .with_settings([("k".to_owned(), json!([1]))].into())
+        .with_state(Some(body.clone()))
+        .with_memory(Some(body.clone()))
+        .with_locale("en".into())
+        .with_utc_offset_min(-300)
+        .with_data_dir("C:/d".into())
+        .with_system("windows".into());
     let sent = vec![
         Inbound::Start(Box::new(start)),
         Inbound::Call { id: 2, service: "s/v1".into(), method: "m".into(), body: body.clone(), caller: vec!["a".into()] },

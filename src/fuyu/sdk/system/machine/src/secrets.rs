@@ -49,6 +49,7 @@ pub fn value_fits(value: &str) -> bool {
 /// Which secret to read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Get {
     /// The name it was kept under.
     pub name: String,
@@ -57,14 +58,29 @@ pub struct Get {
     pub plugin: Option<String>,
 }
 
+impl Get {
+    pub fn new(name: String) -> Self {
+        Self { name, plugin: None }
+    }
+}
+
+fuyu_api::setters!(Get { with_plugin => plugin: Option<String> });
+
 /// A secret to keep, replacing the one of the same name.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Set {
     /// The name to keep it under.
     pub name: String,
     /// The secret itself.
     pub value: String,
+}
+
+impl Set {
+    pub const fn new(name: String, value: String) -> Self {
+        Self { name, value }
+    }
 }
 
 impl fmt::Debug for Set {
@@ -78,26 +94,49 @@ impl fmt::Debug for Set {
 /// Which secret to forget.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Remove {
     /// The name it was kept under.
     pub name: String,
 }
 
+impl Remove {
+    pub const fn new(name: String) -> Self {
+        Self { name }
+    }
+}
+
 /// Whose names to list.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct List {
     /// The full id of another plugin, to list its names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<String>,
 }
 
+impl List {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(List { with_plugin => plugin: Option<String> });
+
 /// A secret read back.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Secret {
     /// The secret itself.
     pub value: String,
+}
+
+impl Secret {
+    pub const fn new(value: String) -> Self {
+        Self { value }
+    }
 }
 
 impl fmt::Debug for Secret {
@@ -109,9 +148,16 @@ impl fmt::Debug for Secret {
 /// The names kept, in order. Values are never listed.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Names {
     /// The names.
     pub names: Vec<String>,
+}
+
+impl Names {
+    pub const fn new(names: Vec<String>) -> Self {
+        Self { names }
+    }
 }
 
 service! {

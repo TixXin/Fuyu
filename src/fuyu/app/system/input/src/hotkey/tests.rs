@@ -119,11 +119,7 @@ fn hotkeys() -> (Hotkeys, Fake, Seen) {
 }
 
 fn register(hotkeys: &Hotkeys, owner: &str, id: &str, accelerator: &str) -> Option<Code> {
-    let request = Register {
-        id: id.into(),
-        accelerator: accelerator.into(),
-        force: true,
-    };
+    let request = Register::new(id.into(), accelerator.into()).with_force(true);
     hotkeys
         .register(owner, request)
         .err()
@@ -187,7 +183,7 @@ fn registering_an_id_again_replaces_it_and_keeps_the_old_one_on_failure() {
 fn switching_force_keeps_the_original_callback_until_the_new_claim_succeeds() {
     for force in [true, false] {
         let (hotkeys, fake, seen) = hotkeys();
-        let request = Register { id: "paste".into(), accelerator: "Win+V".into(), force };
+        let request = Register::new("paste".into(), "Win+V".into()).with_force(force);
         hotkeys.register("a", request).unwrap();
         let switch = || hotkeys.bind("a", "paste", "Win+V", !force, || {});
         lock(&fake.0).foreign.push(Accelerator::parse("Win+V").unwrap());
@@ -229,7 +225,7 @@ fn one_plugin_cannot_hold_more_than_the_limit() {
 fn giving_back_and_releasing_free_the_keys() {
     let (hotkeys, fake, _) = hotkeys();
     let unregister = |owner: &str, id: &str| {
-        let request = Unregister { id: id.into() };
+        let request = Unregister::new(id.into());
         hotkeys
             .unregister(owner, request)
             .err()
@@ -250,7 +246,7 @@ fn giving_back_and_releasing_free_the_keys() {
 fn escape_can_be_grabbed_by_one_at_a_time() {
     let (hotkeys, fake, seen) = hotkeys();
     let grab = |owner: &str, id: &str| {
-        let request = Grab { id: id.into() };
+        let request = Grab::new(id.into());
         hotkeys.grab(owner, request).err().map(|error| error.code)
     };
     assert_eq!(grab("a", ""), Some(Code::Invalid));
@@ -275,7 +271,7 @@ fn conflicts_name_only_what_cannot_be_claimed() {
     assert_eq!(register(&hotkeys, "b", "1", "Ctrl+B"), None);
     let check = |accelerators: Vec<String>| {
         hotkeys
-            .conflicts("a", Check { accelerators })
+            .conflicts("a", Check::new(accelerators))
             .map(|answer| {
                 answer
                     .conflicts
@@ -448,12 +444,7 @@ fn taking(got: Selection, front: Option<&'static str>) -> (OnCommandPress, Told)
     let theirs = Arc::clone(&told);
     let press = OnCommandPress {
         front: Arc::new(move || {
-            front.map(|name| App {
-                name: name.into(),
-                file: format!("{name}.exe"),
-                path: format!(r"C:\Apps\{name}.exe"),
-                own: false,
-            })
+            front.map(|name| App::new(name.into(), format!("{name}.exe"), format!(r"C:\Apps\{name}.exe"), false))
         }),
         select: Arc::new(move || got.clone()),
         then: Arc::new(move |_, command: &str, input| {

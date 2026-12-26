@@ -1,14 +1,14 @@
 mod desk;
 
 use desk::{Desk, area, display, entry};
-use fuyu_system_capture::pick::{Chosen, Shot, What};
+use fuyu_system_capture::pick::{Chosen, What};
 use fuyu_system_capture::screen::Rect;
 use screenshot::history::{CUT, Entry, TEXT_ROOM, make_room};
 use screenshot::last::Last;
 use serde_json::{Value, json};
 
 fn at(x: i32) -> Rect {
-    Rect { x, y: 10, width: 200, height: 100 }
+    Rect::new(x, 10, 200, 100)
 }
 
 fn read(value: Value) -> Last {
@@ -56,7 +56,7 @@ fn a_display_that_was_unplugged_is_passed_over() {
     fake.command("region");
     desk.done(&mut fake);
     fake.command("region");
-    let far = Shot { area: at(2000), display: "2".to_owned(), ..desk.shot() };
+    let far = desk.shot().with_area(at(2000)).with_display("2".to_owned());
     desk.tell(&mut fake, What::Done(far));
     fake.command("last");
     assert_eq!(desk.pick.opens()[2].chosen, Some(Chosen::Area(at(2000))));

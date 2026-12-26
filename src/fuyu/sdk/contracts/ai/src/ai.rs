@@ -21,17 +21,21 @@ pub const MAX_IMAGE_BASE64: u64 = 8 * 1024 * 1024;
 /// Who said a message.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum Role {
     /// The person asking.
     #[default]
     User,
     /// The model, in an earlier answer.
     Assistant,
+    #[serde(other)]
+    Unknown,
 }
 
 /// The format of a picture.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum Format {
     /// PNG.
     #[default]
@@ -40,11 +44,14 @@ pub enum Format {
     Jpeg,
     /// WebP.
     Webp,
+    #[serde(other)]
+    Unknown,
 }
 
 /// A picture the main program holds. Only its number travels, never its bytes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Picture {
     /// The number `blob/v1` knows it by. Keep it until the answer is complete.
     /// Before asking, lend it with `blob/v1` to the plugin that answers `ai/v1`, which is
@@ -55,9 +62,16 @@ pub struct Picture {
     pub format: Format,
 }
 
+impl Picture {
+    pub const fn new(blob: u64, format: Format) -> Self {
+        Self { blob, format }
+    }
+}
+
 /// One turn of a conversation.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Message {
     /// Who said it.
     pub role: Role,
@@ -66,6 +80,14 @@ pub struct Message {
     /// Pictures that go with it; only the user's messages can have any.
     pub pictures: Vec<Picture>,
 }
+
+impl Message {
+    pub fn new(role: Role, text: String) -> Self {
+        Self { role, text, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Message { with_pictures => pictures: Vec<Picture> });
 
 impl Message {
     /// Something the user says.
@@ -82,6 +104,7 @@ impl Message {
 /// A service and a model to use instead of what the user chose.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Choice {
     /// One of the ids [`crate::translator::Engines`] lists.
     pub engine: String,
@@ -89,9 +112,18 @@ pub struct Choice {
     pub model: Option<String>,
 }
 
+impl Choice {
+    pub fn new(engine: String) -> Self {
+        Self { engine, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Choice { with_model => model: Option<String> });
+
 /// A question.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Ask {
     /// The conversation so far, oldest first. The first and the last message are the user's.
     pub messages: Vec<Message>,
@@ -101,11 +133,21 @@ pub struct Ask {
     pub choice: Option<Choice>,
 }
 
+impl Ask {
+    pub fn new(messages: Vec<Message>) -> Self {
+        Self { messages, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Ask { with_system => system: Option<String>, with_choice => choice: Option<Choice> });
+
 /// A piece of an answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum Piece {
     /// Comes first, before anything is sent: who is being asked.
+    #[non_exhaustive]
     From {
         /// The id of the service.
         engine: String,
@@ -113,15 +155,33 @@ pub enum Piece {
         local: bool,
     },
     /// The next words. Joined in order they are the answer.
+    #[non_exhaustive]
     Text {
         /// Some words.
         text: String,
     },
+    #[serde(untagged)]
+    Unknown(#[serde(deserialize_with = "read_extension")] fuyu_api::Json),
+}
+
+impl Piece {
+    pub fn from_engine(engine: String, local: bool) -> Self {
+        Self::From { engine, local }
+    }
+
+    pub fn text(text: String) -> Self {
+        Self::Text { text }
+    }
+}
+
+fn read_extension<'de, D: serde::Deserializer<'de>>(de: D) -> Result<fuyu_api::Json, D::Error> {
+    fuyu_api::extension(de, &["from", "text"])
 }
 
 /// Which service a question would go to.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Which {
     /// The question has pictures: the user can choose another service for those.
     pub pictures: bool,
@@ -129,9 +189,18 @@ pub struct Which {
     pub choice: Option<Choice>,
 }
 
+impl Which {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Which { with_pictures => pictures: bool, with_choice => choice: Option<Choice> });
+
 /// Whether a question can be asked. Nothing is sent to find out.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Status {
     /// The id of the service.
     pub engine: String,
@@ -144,6 +213,20 @@ pub struct Status {
     /// The user marked the model as one that sees pictures.
     pub pictures: bool,
 }
+
+impl Status {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Status {
+    with_engine => engine: String,
+    with_ready => ready: bool,
+    with_missing => missing: Option<String>,
+    with_local => local: bool,
+    with_pictures => pictures: bool,
+});
 
 service! {
     /// Ask the model the user set up.

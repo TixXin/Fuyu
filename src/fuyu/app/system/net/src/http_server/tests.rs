@@ -45,20 +45,11 @@ fn setup(name: &str) -> Setup {
 }
 
 fn text(status: u16, body: &str) -> Response {
-    Response {
-        status,
-        headers: Vec::new(),
-        body: Some(Content::Text(body.to_owned())),
-    }
+    Response::new().with_status(status).with_headers(Vec::new()).with_body(Some(Content::Text(body.to_owned())))
 }
 
 fn mounting(path: &str, hold_ms: u32) -> Mount {
-    Mount {
-        port: 0,
-        path: path.to_owned(),
-        hold_ms,
-        fallback: text(202, "nobody"),
-    }
+    Mount::new(path.to_owned(), text(202, "nobody")).with_port(0).with_hold_ms(hold_ms)
 }
 
 fn mount(setup: &Setup, owner: &str, path: &str) -> Mounted {
@@ -133,7 +124,7 @@ fn next_request(setup: &Setup) -> Request {
 }
 
 fn answer(setup: &Setup, id: u64, response: Response) -> Result<()> {
-    setup.server.respond(OWNER, Respond { id, response })
+    setup.server.respond(OWNER, Respond::new(id, response))
 }
 
 fn refused(port: u16) -> bool {
@@ -179,10 +170,7 @@ fn a_request_is_held_until_the_plugin_answers_it() {
     assert!(setup.server.pending(OTHER).is_empty());
     let theirs = setup.server.respond(
         OTHER,
-        Respond {
-            id: request.id,
-            response: text(200, ""),
-        },
+        Respond::new(request.id, text(200, "")),
     );
     assert_eq!(theirs.unwrap_err().code, Code::NotFound);
     let wrong = answer(&setup, request.id, text(99, ""));
@@ -265,10 +253,7 @@ fn turning_a_plugin_off_answers_what_waits_and_closes_its_ports() {
         setup.server.listen(OTHER, own).unwrap_err().code,
         Code::Busy
     );
-    let on = |path: &str| Mount {
-        port: own,
-        ..mounting(path, 0)
-    };
+    let on = |path: &str| mounting(path, 0).with_port(own);
     let theirs = setup.server.mount(OTHER, on("/x"));
     assert_eq!(theirs.unwrap_err().code, Code::NotFound);
     let fixed = setup.server.mount(OWNER, on("/")).expect("mounted");
@@ -292,10 +277,7 @@ fn turning_a_plugin_off_answers_what_waits_and_closes_its_ports() {
     assert!(refused(kept.port));
     let late = setup.server.respond(
         OTHER,
-        Respond {
-            id: request.id,
-            response: text(200, ""),
-        },
+        Respond::new(request.id, text(200, "")),
     );
     assert_eq!(late.unwrap_err().code, Code::Gone);
 }
@@ -334,11 +316,7 @@ fn large_bodies_come_as_blobs_and_too_large_ones_are_turned_away() {
     };
     assert_eq!(setup.blobs.bytes(OWNER, id).unwrap().as_slice(), large);
     let kept = setup.blobs.put(OWNER, b"from a blob".to_vec()).unwrap();
-    let response = Response {
-        status: 200,
-        headers: Vec::new(),
-        body: Some(Content::Blob(kept)),
-    };
+    let response = Response::new().with_status(200).with_headers(Vec::new()).with_body(Some(Content::Blob(kept)));
     answer(&setup, request.id, response).expect("answered");
     assert_eq!(client.join().unwrap(), (200, "from a blob".to_owned()));
     assert!(setup.blobs.size(OWNER, id).is_err());

@@ -77,7 +77,7 @@ pub async fn fetch(
     old.settings_damaged = damaged;
 
     let history_dir = format!("{base}/{HISTORY}");
-    let listing = match fs.list(Caller::default(), At { path: history_dir.clone() }).await {
+    let listing = match fs.list(Caller::default(), At::new(history_dir.clone())).await {
         Ok(listing) => Some(listing),
         Err(failure) if failure.code == Failure::NOT_FOUND => None,
         Err(failure) => return Err(failure),

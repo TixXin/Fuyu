@@ -65,12 +65,7 @@ impl Talk {
             25 | 587 => Start::Smtp,
             _ => Start::AtOnce,
         };
-        let request = Connect {
-            host: host.to_owned(),
-            port,
-            start,
-            ..Connect::default()
-        };
+        let request = Connect::new().with_host(host.to_owned()).with_port(port).with_start(start);
         let opened = tls.connect(Caller::default(), request).await;
         let opened = opened.map_err(|failure| explain(&failure, host, port, proxied))?;
         Ok(Self {
@@ -87,20 +82,12 @@ impl Talk {
     }
 
     pub async fn say(&self, data: Vec<u8>) -> Result<(), Failure> {
-        let write = Write {
-            id: self.id,
-            data: Bytes(data),
-        };
+        let write = Write::new(self.id, Bytes(data));
         self.tls.write(Caller::default(), write).await
     }
 
     async fn take(&self, most: u32, line: bool, timeout_ms: u32) -> Result<Vec<u8>, Failure> {
-        let read = Read {
-            id: self.id,
-            most,
-            line,
-            timeout_ms,
-        };
+        let read = Read::new().with_id(self.id).with_most(most).with_line(line).with_timeout_ms(timeout_ms);
         let got = self.tls.read(Caller::default(), read).await?;
         if got.data.0.is_empty() || (line && !got.data.0.ends_with(b"\n")) {
             return Err(Failure::new("gone", "the server hung up"));
@@ -138,16 +125,11 @@ impl Talk {
     }
 
     pub async fn keep(&self, length: u64, decode: Decode) -> Result<Kept, Failure> {
-        let keep = Keep {
-            id: self.id,
-            length,
-            decode,
-            timeout_ms: 0,
-        };
+        let keep = Keep::new(self.id, length).with_decode(decode).with_timeout_ms(0);
         self.tls.keep(Caller::default(), keep).await
     }
 
     pub async fn close(self) {
-        let _ = self.tls.close(Caller::default(), Close { id: self.id }).await;
+        let _ = self.tls.close(Caller::default(), Close::new(self.id)).await;
     }
 }

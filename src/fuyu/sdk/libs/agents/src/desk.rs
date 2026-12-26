@@ -21,7 +21,7 @@ use crate::{
     card::{Card, Kind, Verdict},
     crew::{listen, moved, places},
     files::{CHANGED, Found},
-    harness::Harness,
+    harness::{Harness, HookContext, Uninstall},
     hook::{Body, first_line},
     host,
     jumps::Said,
@@ -47,6 +47,8 @@ pub struct Place {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, bound = "H: Harness")]
 pub struct Desk<H> {
+    version: crate::state::Version,
+    #[serde(deserialize_with = "fuyu_plugin::api::read_items")]
     pub(crate) sessions: Vec<Session>,
     wanted: bool,
     wrote_for: String,
@@ -456,7 +458,7 @@ impl<H: Harness> Desk<H> {
             cx.unwatch(watch);
         }
         if let Some(path) = path {
-            let follow = Follow { path: path.clone(), recursive: true };
+            let follow = Follow::new().with_path(path.clone()).with_recursive(true);
             self.followed = Some((cx.watch(FsV1::changed(), follow, |_| Act::Changed), path));
         }
     }
@@ -466,7 +468,7 @@ impl<H: Harness> Desk<H> {
             return;
         }
         let timer = cx.service::<TimerV1>();
-        cx.run(async move { timer.wait(Caller::default(), Wait { millis: SETTLE_MS }).await.is_ok() }, |_| Act::Scan);
+        cx.run(async move { timer.wait(Caller::default(), Wait::new(SETTLE_MS)).await.is_ok() }, |_| Act::Scan);
     }
 
     fn clear(&mut self, cx: &mut Cx<Act>) {
@@ -485,7 +487,7 @@ impl<H: Harness> Desk<H> {
         }
         self.place.path = self.path(cx);
         let (fs, path, program) = (cx.service::<FsV1>(), self.place.path.clone(), self.place.program.clone());
-        cx.run(H::check(fs, cx.service::<RelayV1>(), path, program), Act::Checked);
+        cx.run(H::check(HookContext::new(fs, cx.service::<RelayV1>(), path, program)), Act::Checked);
     }
 
     fn resume_where_the_folder_is(&mut self, cx: &mut Cx<Act>) {
@@ -493,7 +495,7 @@ impl<H: Harness> Desk<H> {
         let folder = self.place.path.rsplit_once('/').map_or_else(String::new, |(folder, _)| folder.to_owned());
         cx.run(
             async move {
-                let found = fs.stat(Caller::default(), Stat { paths: vec![folder] }).await;
+                let found = fs.stat(Caller::default(), Stat::new(vec![folder])).await;
                 found.is_ok_and(|found| found.first().is_some_and(|status| status.state == State::Present))
             },
             Act::Resume,
@@ -521,7 +523,7 @@ impl<H: Harness> Desk<H> {
         self.busy = true;
         self.heard = false;
         let (fs, relay) = (cx.service::<FsV1>(), cx.service::<RelayV1>());
-        let work = H::install(fs, relay, self.place.path.clone(), self.place.program.clone());
+        let work = H::install(HookContext::new(fs, relay, self.place.path.clone(), self.place.program.clone()));
         cx.run(work, Act::Installed);
     }
 
@@ -532,7 +534,7 @@ impl<H: Harness> Desk<H> {
         self.busy = true;
         self.wanted = false;
         let fs = cx.service::<FsV1>();
-        let work = H::uninstall(fs, self.place.path.clone(), self.place.program.clone(), self.kept.clone());
+        let work = H::uninstall(Uninstall::new(fs, self.place.path.clone(), self.place.program.clone(), self.kept.clone()));
         cx.run(work, Act::Uninstalled);
     }
 
@@ -590,7 +592,7 @@ impl<H: Harness> Desk<H> {
 
     fn respond(&mut self, id: String, digest: String, reply: Reply, cx: &mut Cx<Act>) {
         let relay = cx.service::<RelayV1>();
-        cx.send(async move { relay.respond(Caller::default(), Respond { id, digest, reply }).await });
+        cx.send(async move { relay.respond(Caller::default(), Respond::new(id, digest, reply)).await });
     }
 
     fn find_link(&mut self, id: &str, cx: &mut Cx<Act>) {

@@ -338,7 +338,7 @@ fn the_service_lists_what_was_found_away_from_the_calling_thread() {
     let listed = oneshot::wait(service.installed(Caller::default(), ())).unwrap();
     let names: Vec<_> = listed.iter().map(|one| one.name.as_str()).collect();
     assert_eq!(names, ["A", "b"]);
-    let request = Launch { path: "b".into() };
+    let request = Launch::new("b".into());
     let refused = oneshot::wait(service.launch(Caller::default(), request)).unwrap_err();
     assert_eq!(refused.code, Failure::BAD_PARAMS);
 }

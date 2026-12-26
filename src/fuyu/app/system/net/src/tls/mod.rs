@@ -149,10 +149,7 @@ impl Tls {
             return Err(gone());
         }
         place.stays = true;
-        Ok(Connected {
-            id: place.id,
-            proxied,
-        })
+        Ok(Connected::new().with_id(place.id).with_proxied(proxied))
     }
 
     pub(crate) async fn wire(

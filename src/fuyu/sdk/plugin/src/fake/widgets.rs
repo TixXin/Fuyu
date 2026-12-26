@@ -140,13 +140,13 @@ impl<P: Plugin> Fake<P> {
         assert!(area.pictures > 0 && !area.on_pictures.is_empty(), "多行框 {key} 不收图片");
         let taken = &blobs[..blobs.len().min(area.pictures as usize)];
         if !taken.is_empty() {
-            self.act(surface, UserAct { action: area.on_pictures, list, row, value: Some(json!(taken)) });
+            self.act(surface, UserAct::new(area.on_pictures).with_list(list).with_row(row).with_value(Some(json!(taken))));
         }
     }
 
     pub(super) fn send_action(&mut self, surface: &Surface, action: Action, list: Option<&str>, row: Option<&str>, value: Option<Value>) {
         if !action.is_empty() {
-            self.act(surface, UserAct { action, list: list.map(str::to_owned), row: row.map(str::to_owned), value });
+            self.act(surface, UserAct::new(action).with_list(list.map(str::to_owned)).with_row(row.map(str::to_owned)).with_value(value));
         }
     }
 }

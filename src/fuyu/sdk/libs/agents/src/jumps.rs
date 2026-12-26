@@ -23,16 +23,14 @@ pub struct Said {
 }
 
 pub fn target(session: &Session) -> Goto {
-    Goto {
-        agent: session.agent.clone(),
-        session: session.id.clone(),
-        folder: session.folder.clone(),
-        title: session.title.clone(),
-        host: session.host.clone(),
-        remote: session.remote,
-        link: session.link.clone(),
-        ..Goto::default()
-    }
+    Goto::new()
+        .with_agent(session.agent.clone())
+        .with_session(session.id.clone())
+        .with_folder(session.folder.clone())
+        .with_title(session.title.clone())
+        .with_host(session.host.clone())
+        .with_remote(session.remote)
+        .with_link(session.link.clone())
 }
 
 fn words(env: &Env, landed: &Landed) -> Option<String> {
@@ -43,6 +41,7 @@ fn words(env: &Env, landed: &Landed) -> Option<String> {
             Why::NotRunning => "jump.notRunning",
             Why::Hidden => "jump.hidden",
             Why::Refused => "jump.refused",
+            _ => "jump.refused",
         });
         parts.push(match reason {
             Some(key) => env.tf("jump.because", &[("why", &env.t(key))]),
@@ -62,7 +61,7 @@ fn words(env: &Env, landed: &Landed) -> Option<String> {
 impl<H: Harness> Desk<H> {
     pub(crate) fn goto(&self, id: &str) -> Option<Goto> {
         let session = self.sessions.iter().find(|one| one.id == id)?;
-        Some(Goto { reply: self.replies.get(id).cloned().unwrap_or_default(), ..target(session) })
+        Some(target(session).with_reply(self.replies.get(id).cloned().unwrap_or_default()))
     }
 
     pub(crate) fn jump(&mut self, id: &str, asked: bool, cx: &mut Cx<Act>) {
@@ -90,14 +89,12 @@ impl<H: Harness> Desk<H> {
         };
         let Some(words) = words else { return };
         if banner {
-            let said = Banner {
-                title: words,
-                icon: icon("terminal").source.into(),
-                tone: if short { Tone::Warn } else { Tone::Accent },
-                level: Level::Active,
-                ttl_ms: SAID_MS,
-                ..Banner::default()
-            };
+            let said = Banner::new()
+                .with_title(words)
+                .with_icon(icon("terminal").source.into())
+                .with_tone(if short { Tone::Warn } else { Tone::Accent })
+                .with_level(Level::Active)
+                .with_ttl_ms(SAID_MS);
             cx.banner("jump", &said);
         } else {
             self.said_count += 1;

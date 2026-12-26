@@ -83,7 +83,7 @@ async fn read_chunked(fs: &dyn Fs, path: &str, pace: &mut Pace) -> Option<Vec<u8
     let mut buf = Vec::new();
     let mut offset = 0_u64;
     loop {
-        let req = Read { path: path.to_owned(), offset, length: Some(CHUNK_BYTES), blob: false };
+        let req = Read::new(path.to_owned()).with_offset(offset).with_length(Some(CHUNK_BYTES)).with_blob(false);
         let contents = fs.read(Caller::default(), req).await.ok()?;
         let chunk = match contents.content {
             Content::Bytes(bytes) => bytes.0,
@@ -120,7 +120,7 @@ pub async fn load_bookmarks(fs: Arc<dyn Fs>, timer: Arc<dyn Timer>, system: Stri
     let mut files_failed = 0_usize;
 
     for (browser, root_path) in roots {
-        let Ok(listing) = fs.list(Caller::default(), At { path: root_path.clone() }).await else {
+        let Ok(listing) = fs.list(Caller::default(), At::new(root_path.clone())).await else {
             continue;
         };
         let mut profiles: Vec<String> = listing
@@ -134,7 +134,7 @@ pub async fn load_bookmarks(fs: Arc<dyn Fs>, timer: Arc<dyn Timer>, system: Stri
             continue;
         }
         let paths: Vec<String> = profiles.iter().map(|profile| format!("{root_path}/{profile}/Bookmarks")).collect();
-        let Ok(statuses) = fs.stat(Caller::default(), Stat { paths: paths.clone() }).await else {
+        let Ok(statuses) = fs.stat(Caller::default(), Stat::new(paths.clone())).await else {
             continue;
         };
         for ((profile, path), status) in profiles.into_iter().zip(paths).zip(statuses) {

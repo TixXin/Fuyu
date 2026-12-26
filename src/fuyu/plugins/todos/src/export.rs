@@ -37,11 +37,12 @@ pub fn minutes_label(minutes: i64) -> String {
 
 fn line(todo: &Todo, parts: Parts, env: &Env, now: i64) -> String {
     let project = todo.project.as_deref().filter(|_| parts.project).map(|name| format!("[{name}] ")).unwrap_or_default();
-    let priority = todo.priority.filter(|_| parts.priority).map(|priority| {
+    let priority = todo.priority.as_ref().filter(|_| parts.priority).map(|priority| {
         env.t(match priority {
             Priority::High => "export.high",
             Priority::Medium => "export.medium",
             Priority::Low => "export.low",
+            _ => return String::new(),
         })
         .to_owned()
             + " "
@@ -109,7 +110,7 @@ pub async fn save(fs: std::sync::Arc<dyn Disk>, stored: String, date: String, co
         return Ok(None);
     };
     let path = format!("{folder}/{date}.md");
-    let read = Read { path: path.clone(), offset: 0, length: None, blob: false };
+    let read = Read::new(path.clone()).with_offset(0).with_length(None).with_blob(false);
     if let Ok(there) = fs.read(Caller::default(), read).await {
         let same = match &there.content {
             Content::Text(text) => *text == content,
@@ -120,7 +121,7 @@ pub async fn save(fs: std::sync::Arc<dyn Disk>, stored: String, date: String, co
             return Ok(Some(path));
         }
     }
-    fs.create_dir(Caller::default(), At { path: folder }).await?;
-    fs.write(Caller::default(), Put { path: path.clone(), content: Content::Text(content) }).await?;
+    fs.create_dir(Caller::default(), At::new(folder)).await?;
+    fs.write(Caller::default(), Put::new(path.clone(), Content::Text(content))).await?;
     Ok(Some(path))
 }

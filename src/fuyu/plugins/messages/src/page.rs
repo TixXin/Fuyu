@@ -128,22 +128,18 @@ fn head(plugin: &MessagesPlugin, on: &[String], width: u32, env: &Env) -> Node {
 }
 
 fn source_tabs(plugin: &MessagesPlugin, on: &[String], env: &Env) -> Node {
-    let all = Tab {
-        label: env.t("page.all").to_owned(),
-        ..Tab::default()
-    };
+    let all = Tab::new().with_label(env.t("page.all").to_owned());
     let with_items = on
         .iter()
         .filter(|id| !plugin.book.of(id).is_empty() || plugin.filter.as_ref() == Some(id));
     let each = with_items.map(|id| {
         let unread = plugin.book.unread(id);
         let count = (unread.count > 0).then_some(unread.count);
-        Tab {
-            id: id.clone(),
-            label: plugin.name(id, env),
-            count,
-            dot: unread.pending && count.is_none(),
-        }
+        Tab::new()
+            .with_id(id.clone())
+            .with_label(plugin.name(id, env))
+            .with_count(count)
+            .with_dot(unread.pending && count.is_none())
     });
     let active = plugin.filter.clone().unwrap_or_default();
     tabs(active, std::iter::once(all).chain(each))
@@ -200,16 +196,14 @@ pub fn row_of(plugin: &MessagesPlugin, thread: &Thread<'_>, env: &Env) -> Row {
     let newest = thread.newest();
     let seen = thread.is_seen();
     let title = Span::new(notice::title(newest, env));
-    let mut made = Row {
-        id: thread.id(),
-        title: vec![if seen { title } else { title.bold() }],
-        lead: Some(Box::new(
+    let mut made = Row::new()
+        .with_id(thread.id())
+        .with_title(vec![if seen { title } else { title.bold() }])
+        .with_lead(Some(Box::new(
             icon("message-circle")
                 .tone(if seen { Tone::Dim } else { Tone::Accent })
                 .into(),
-        )),
-        ..Row::default()
-    };
+        )));
     if plugin.filter.is_none() {
         made = made.meta(text(plugin.name(&newest.source, env)).dim());
     }

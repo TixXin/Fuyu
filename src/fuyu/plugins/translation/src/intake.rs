@@ -42,7 +42,7 @@ impl Found {
 
 impl Reader {
     async fn release(&self, id: u64) {
-        if let Err(failure) = self.blob.release(Caller::default(), Id { id }).await {
+        if let Err(failure) = self.blob.release(Caller::default(), Id::new(id)).await {
             eprintln!("a blob was not let go: {}", failure.code);
         }
     }
@@ -52,7 +52,7 @@ impl Reader {
             Data::Inline(text) => Ok(text),
             Data::Path(_) => Ok(String::new()),
             Data::Blob(id) => {
-                let read = self.blob.read(Caller::default(), ReadBlob { id, offset: 0, length: Some(MAX_BYTES) }).await;
+                let read = self.blob.read(Caller::default(), ReadBlob::new(id).with_offset(0).with_length(Some(MAX_BYTES))).await;
                 self.release(id).await;
                 let bytes = read?.0;
                 let text = String::from_utf8_lossy(&bytes);
@@ -63,7 +63,7 @@ impl Reader {
 
     async fn look(&self, source: Source) -> Result<String, Failure> {
         let held = if let Source::Blob(id) = &source { Some(*id) } else { None };
-        let seen = self.ocr.recognize(Caller::default(), Look { source, region: None }).await;
+        let seen = self.ocr.recognize(Caller::default(), Look::new(source).with_region(None)).await;
         if let Some(id) = held {
             self.release(id).await;
         }
@@ -75,7 +75,7 @@ impl Reader {
     }
 
     async fn any(&self, include_private: bool) -> Result<String, Failure> {
-        let read = Read { kinds: vec![Kind::Text, Kind::Image], include_private, seq: None };
+        let read = Read::new().with_kinds(vec![Kind::Text, Kind::Image]).with_include_private(include_private).with_seq(None);
         let current = self.clipboard.read(Caller::default(), read).await?;
         let (text, image) = (current.content.text, current.content.image);
         if current.private && !include_private {
@@ -113,7 +113,7 @@ impl Reader {
         if !may_use_the_clipboard(front.as_ref()) {
             return Found::Nothing;
         }
-        let read = Read { kinds: vec![Kind::Text], ..Read::default() };
+        let read = Read::new().with_kinds(vec![Kind::Text]);
         let text = match self.clipboard.read(Caller::default(), read).await {
             Ok(current) if !current.private => match current.content.text {
                 Some(data) => self.words(data).await,

@@ -302,7 +302,7 @@ impl Plugin for LocalApi {
                     let timer = cx.service::<TimerV1>();
                     cx.run(
                         async move {
-                            let _ = timer.wait(Caller::default(), Wait { millis: 0 }).await;
+                            let _ = timer.wait(Caller::default(), Wait::new(0)).await;
                             rest
                         },
                         Act::PendingLoaded,
@@ -381,7 +381,7 @@ impl Plugin for LocalApi {
                             let island = cx.service::<IslandV1>();
                             cx.send(async move {
                                 let _ = island
-                                    .open(Caller::default(), Open { page: "main".into() })
+                                    .open(Caller::default(), Open::new().with_page("main".into()))
                                     .await;
                                 Ok(())
                             });
@@ -477,16 +477,14 @@ impl Plugin for LocalApi {
                     island
                         .settings(
                             Caller::default(),
-                            Settings {
-                                plugin: String::new(),
-                            },
+                            Settings::new().with_plugin(String::new()),
                         )
                         .await
                 });
             }
             Act::OpenFeatureSettings { plugin } => {
                 let island = cx.service::<IslandV1>();
-                cx.send(async move { island.settings(Caller::default(), Settings { plugin }).await });
+                cx.send(async move { island.settings(Caller::default(), Settings::new().with_plugin(plugin)).await });
             }
             Act::CopyUrl => {
                 self.copy_text(cx, self.listening_url(), false, CopyKind::Url);
@@ -515,7 +513,7 @@ impl Plugin for LocalApi {
                 cx.run(
                     async move {
                         shell
-                            .reveal(Caller::default(), Reveal { paths: vec![path] })
+                            .reveal(Caller::default(), Reveal::new(vec![path]))
                             .await
                             .map_err(|failure| failure.message)
                     },
@@ -753,7 +751,7 @@ impl Plugin for LocalApi {
             let island = cx.service::<IslandV1>();
             cx.send(async move {
                 island
-                    .open(Caller::default(), Open { page: "main".into() })
+                    .open(Caller::default(), Open::new().with_page("main".into()))
                     .await
             });
         }

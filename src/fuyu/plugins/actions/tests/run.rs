@@ -12,7 +12,7 @@ fn with(rest: &str) -> Desk {
 }
 
 fn printed(text: &str) -> Output {
-    Output { code: Some(0), stdout: text.into(), ..Output::default() }
+    Output::default().with_code(Some(0)).with_stdout(text.into())
 }
 
 const HTTP: &str = r#""accepts":{"input":"none"},"steps":[{"type":"http","id":"reply","method":"GET","url":"https://api.example.com/x"},{"type":"show","text":"{{steps.reply}}"}]"#;
@@ -100,7 +100,7 @@ fn a_script_of_the_command_interpreter_is_not_run() {
 fn a_failing_program_shows_its_last_lines() {
     let mut desk = with(r#""accepts":{"input":"none"},"steps":[{"type":"run","program":"git","args":[]}]"#);
     desk.services.process.set_output("cmd", printed(""));
-    desk.services.process.set_output("git", Output { code: Some(1), stderr: "one\ntwo\nthree\nfour".into(), ..Output::default() });
+    desk.services.process.set_output("git", Output::default().with_code(Some(1)).with_stderr("one\ntwo\nthree\nfour".into()));
     desk.confirmed(ID, None);
     let texts = desk.texts();
     assert!(texts.contains("four") && !texts.contains("one\n"), "{texts}");
@@ -109,7 +109,7 @@ fn a_failing_program_shows_its_last_lines() {
 #[test]
 fn a_missing_working_folder_is_named() {
     let mut desk = with(r#""accepts":{"input":"none"},"steps":[{"type":"run","program":"git","args":[],"cwd":"~/nowhere"}]"#);
-    desk.services.files.set_known(KnownDirs { home: Some("C:/Users/someone".into()), ..KnownDirs::default() });
+    desk.services.files.set_known(KnownDirs::new().with_home(Some("C:/Users/someone".into())));
     desk.services.process.set_output("cmd", printed(""));
     desk.services.process.set_output("git", printed(""));
     desk.confirmed(ID, None);

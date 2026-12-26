@@ -42,14 +42,12 @@ fn build_trail(plugin: &HealthReminders, cfg: &Config, now: u64, cx: &Cx<Act>) -
                 .find(|item| item.id == *id)
                 .map_or("bell", |item| item.icon.lucide()),
         };
-        return Some(Trail {
-            icon: Some(IconSource::Name(icon.to_owned())),
-            text: label,
-            name: cx.t("bar.name").to_owned(),
-            tone: Tone::Warn,
-            level: Level::Urgent,
-            ..Trail::default()
-        });
+        return Some(Trail::new()
+            .with_icon(Some(IconSource::Name(icon.to_owned())))
+            .with_text(label)
+            .with_name(cx.t("bar.name").to_owned())
+            .with_tone(Tone::Warn)
+            .with_level(Level::Urgent));
     }
 
     if cfg.eye_enabled
@@ -57,29 +55,25 @@ fn build_trail(plugin: &HealthReminders, cfg: &Config, now: u64, cx: &Cx<Act>) -
         && until > now
     {
         let from = until.saturating_sub(cfg.eye_rest_ms());
-        return Some(Trail {
-            icon: Some(IconSource::Name("eye".into())),
-            text: cx.t("bar.resting").to_owned(),
-            time: Some(Clock::Countdown(until)),
-            progress: Some(Amount::Span { from, until }),
-            name: cx.t("kind.eye").to_owned(),
-            tone: Tone::Accent,
-            level: Level::Active,
-            ..Trail::default()
-        });
+        return Some(Trail::new()
+            .with_icon(Some(IconSource::Name("eye".into())))
+            .with_text(cx.t("bar.resting").to_owned())
+            .with_time(Some(Clock::Countdown(until)))
+            .with_progress(Some(Amount::span(from, until)))
+            .with_name(cx.t("kind.eye").to_owned())
+            .with_tone(Tone::Accent)
+            .with_level(Level::Active));
     }
 
     match cfg.bar_metric {
-        BarMetric::Water if cfg.water_enabled => Some(Trail {
-            icon: Some(IconSource::Name("glass-water".into())),
-            text: format!("{}/{}", plugin.cups_today, cfg.water_goal_cups),
-            progress: Some(Amount::Value(
+        BarMetric::Water if cfg.water_enabled => Some(Trail::new()
+            .with_icon(Some(IconSource::Name("glass-water".into())))
+            .with_text(format!("{}/{}", plugin.cups_today, cfg.water_goal_cups))
+            .with_progress(Some(Amount::Value(
                 (f64::from(plugin.cups_today) / f64::from(cfg.water_goal_cups.max(1))).min(1.0),
-            )),
-            name: cx.t("kind.water").to_owned(),
-            level: Level::Ambient,
-            ..Trail::default()
-        }),
+            )))
+            .with_name(cx.t("kind.water").to_owned())
+            .with_level(Level::Ambient)),
         BarMetric::Sedentary if cfg.sedentary_enabled => {
             Some(tracker_trail(
                 "person-standing",
@@ -96,14 +90,12 @@ fn build_trail(plugin: &HealthReminders, cfg: &Config, now: u64, cx: &Cx<Act>) -
                 return Some(target_trail(plugin, cfg, &target, now, cx));
             }
             if cfg.water_enabled && !is_water_active(plugin.cups_today, cfg) {
-                return Some(Trail {
-                    icon: Some(IconSource::Name("glass-water".into())),
-                    text: format!("{}/{}", plugin.cups_today, cfg.water_goal_cups),
-                    name: cx.t("kind.water").to_owned(),
-                    tone: Tone::Good,
-                    level: Level::Ambient,
-                    ..Trail::default()
-                });
+                return Some(Trail::new()
+                    .with_icon(Some(IconSource::Name("glass-water".into())))
+                    .with_text(format!("{}/{}", plugin.cups_today, cfg.water_goal_cups))
+                    .with_name(cx.t("kind.water").to_owned())
+                    .with_tone(Tone::Good)
+                    .with_level(Level::Ambient));
             }
             None
         }
@@ -167,19 +159,17 @@ fn tracker_trail(
     paused: bool,
 ) -> Trail {
     let left = slot.remaining(now, interval_ms);
-    let mut trail = Trail {
-        icon: Some(IconSource::Name(icon_name.to_owned())),
-        name: label.to_owned(),
-        level: Level::Ambient,
-        ..Trail::default()
-    };
+    let mut trail = Trail::new()
+        .with_icon(Some(IconSource::Name(icon_name.to_owned())))
+        .with_name(label.to_owned())
+        .with_level(Level::Ambient);
     if paused {
         trail.time = Some(Clock::Held(left));
         trail.tone = Tone::Dim;
     } else if let Some(until) = slot.deadline(interval_ms) {
         trail.time = Some(Clock::Countdown(until));
         if let Some((from, to)) = slot.span(interval_ms, snooze_ms) {
-            trail.progress = Some(Amount::Span { from, until: to });
+            trail.progress = Some(Amount::span(from, to));
         }
     } else {
         trail.time = Some(Clock::Held(left));

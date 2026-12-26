@@ -109,19 +109,31 @@ impl<'de> Deserialize<'de> for Value {
 
 /// Open a database.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Open {
     /// Relative to the plugin's data folder, or absolute; `:memory:` for a private one in memory.
     pub path: String,
     /// Open an existing file without being able to change it. Use it for another program's database.
+    #[serde(default)]
     pub read_only: bool,
     /// When the file is damaged, move it aside and start an empty one instead of failing.
+    #[serde(default)]
     pub reset_if_damaged: bool,
 }
+
+impl Open {
+    pub fn new(path: String) -> Self {
+        Self { path, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Open { with_read_only => read_only: bool, with_reset_if_damaged => reset_if_damaged: bool });
 
 /// An open database.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Opened {
     /// The handle for every later call.
     pub db: u64,
@@ -129,9 +141,18 @@ pub struct Opened {
     pub set_aside: Option<String>,
 }
 
+impl Opened {
+    pub fn new(db: u64) -> Self {
+        Self { db, set_aside: None }
+    }
+}
+
+fuyu_api::setters!(Opened { with_set_aside => set_aside: Option<String> });
+
 /// One SQL statement and its parameters.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Statement {
     /// Exactly one statement, with `?` placeholders.
     pub sql: String,
@@ -139,8 +160,17 @@ pub struct Statement {
     pub params: Vec<Value>,
 }
 
+impl Statement {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Statement { with_sql => sql: String, with_params => params: Vec<Value> });
+
 /// Run one statement.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Execute {
     /// The database.
     pub db: u64,
@@ -149,9 +179,16 @@ pub struct Execute {
     pub statement: Statement,
 }
 
+impl Execute {
+    pub const fn new(db: u64, statement: Statement) -> Self {
+        Self { db, statement }
+    }
+}
+
 /// What a statement changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Changes {
     /// Rows inserted, updated or deleted.
     pub changes: u64,
@@ -159,9 +196,16 @@ pub struct Changes {
     pub last_insert_rowid: i64,
 }
 
+impl Changes {
+    pub const fn new(changes: u64, last_insert_rowid: i64) -> Self {
+        Self { changes, last_insert_rowid }
+    }
+}
+
 /// Read rows, a page at a time.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Query {
     /// The database.
     pub db: u64,
@@ -173,8 +217,17 @@ pub struct Query {
     pub page_rows: u32,
 }
 
+impl Query {
+    pub fn new(db: u64, statement: Statement) -> Self {
+        Self { db, statement, page_rows: Default::default() }
+    }
+}
+
+fuyu_api::setters!(Query { with_page_rows => page_rows: u32 });
+
 /// Some of the rows of a query. A query always sends at least one page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Page {
     /// Column names.
     pub columns: Vec<String>,
@@ -182,8 +235,15 @@ pub struct Page {
     pub rows: Vec<Vec<Value>>,
 }
 
+impl Page {
+    pub const fn new(columns: Vec<String>, rows: Vec<Vec<Value>>) -> Self {
+        Self { columns, rows }
+    }
+}
+
 /// Run several statements as one: all of them or none.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Transaction {
     /// The database.
     pub db: u64,
@@ -191,22 +251,43 @@ pub struct Transaction {
     pub statements: Vec<Statement>,
 }
 
+impl Transaction {
+    pub const fn new(db: u64, statements: Vec<Statement>) -> Self {
+        Self { db, statements }
+    }
+}
+
 /// Close a database.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Close {
     /// The database.
     pub db: u64,
 }
 
+impl Close {
+    pub const fn new(db: u64) -> Self {
+        Self { db }
+    }
+}
+
 /// Which database to hear about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Watch {
     /// The database.
     pub db: u64,
 }
 
+impl Watch {
+    pub const fn new(db: u64) -> Self {
+        Self { db }
+    }
+}
+
 /// The rows of one table that changed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct TableChange {
     /// The table.
     pub table: String,
@@ -217,13 +298,28 @@ pub struct TableChange {
     pub truncated: bool,
 }
 
+impl TableChange {
+    pub fn new(table: String, rows: Vec<i64>) -> Self {
+        Self { table, rows, truncated: Default::default() }
+    }
+}
+
+fuyu_api::setters!(TableChange { with_truncated => truncated: bool });
+
 /// Something was committed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Changed {
     /// Your handle of the database.
     pub db: u64,
     /// Per table.
     pub tables: Vec<TableChange>,
+}
+
+impl Changed {
+    pub const fn new(db: u64, tables: Vec<TableChange>) -> Self {
+        Self { db, tables }
+    }
 }
 
 service! {

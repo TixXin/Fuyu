@@ -65,7 +65,7 @@ fn a_pasted_link_is_shown_before_anything_is_added() {
 fn a_dropped_file_is_read_and_export_never_overwrites() {
     let mut desk = Desk::new();
     desk.services.files.put("C:/in/one.fuyuaction", COPY);
-    desk.services.files.set_known(KnownDirs { downloads: Some("C:/Users/someone/Downloads".into()), ..KnownDirs::default() });
+    desk.services.files.set_known(KnownDirs::new().with_downloads(Some("C:/Users/someone/Downloads".into())));
     desk.click("导入");
     desk.drop_files(&["C:/in/one.fuyuaction"]);
     desk.click("导入");
@@ -105,7 +105,7 @@ fn saved_action_count(desk: &Desk) -> usize {
 fn a_handed_link_opens_preview_and_never_imports_or_runs_automatically() {
     let mut desk = Desk::new();
     let encoded = link(COPY).expect("link").strip_prefix("fuyu://action/import?").unwrap().to_owned();
-    let handed = Handed::Link { link: format!("FUYU://ACTION/IMPORT/?from=web&{encoded}#section") };
+    let handed = Handed::link(format!("FUYU://ACTION/IMPORT/?from=web&{encoded}#section"));
     desk.fake.command_with("import", &handed);
 
     let texts = desk.texts();
@@ -122,7 +122,7 @@ fn a_handed_link_opens_preview_and_never_imports_or_runs_automatically() {
 #[test]
 fn a_handed_file_opens_preview_and_never_imports_or_runs_automatically() {
     let mut desk = Desk::new();
-    let handed = Handed::File { name: "demo.fuyuaction".into(), text: COPY.into() };
+    let handed = Handed::file("demo.fuyuaction".into(), COPY.into());
     desk.fake.command_with("import", &handed);
 
     let texts = desk.texts();
@@ -143,7 +143,7 @@ fn a_handed_import_never_overwrites_an_unsaved_draft() {
     let draft = r#"{"format":1,"id":"local/draft123","title":"我的草稿","accepts":{"input":"none"},"steps":[]}"#;
     desk.fake.type_into(&page(), "draft-new", draft);
 
-    let handed = Handed::Link { link: link(COPY).expect("link") };
+    let handed = Handed::link(link(COPY).expect("link"));
     desk.fake.command_with("import", &handed);
 
     let texts = desk.texts();
@@ -164,7 +164,7 @@ fn a_handed_import_never_overwrites_an_unsaved_draft() {
 fn a_bad_handed_link_shows_the_reason_and_cannot_be_imported() {
     for bad in ["fuyu://action/import?d=!!!", "fuyu://action/import", "fuyu://action/import?d="] {
         let mut desk = Desk::new();
-        desk.fake.command_with("import", &Handed::Link { link: bad.into() });
+        desk.fake.command_with("import", &Handed::link(bad.into()));
         let texts = desk.texts();
         assert!(texts.contains("链接读不出来"), "{bad}: {texts}");
         assert!(!desk.fake.texts(&page()).iter().any(|text| text == "导入"), "{bad}: {texts}");
@@ -176,8 +176,8 @@ fn a_bad_handed_link_shows_the_reason_and_cannot_be_imported() {
 fn two_handed_files_are_both_kept_for_review() {
     let mut desk = Desk::new();
     let second = action("local/bbbbbbbb", r#""accepts":{"input":"none"},"steps":[{"type":"show","text":"second-one"}]"#);
-    desk.fake.command_with("import", &Handed::File { name: "one.fuyuaction".into(), text: COPY.into() });
-    desk.fake.command_with("import", &Handed::File { name: "two.fuyuaction".into(), text: second });
+    desk.fake.command_with("import", &Handed::file("one.fuyuaction".into(), COPY.into()));
+    desk.fake.command_with("import", &Handed::file("two.fuyuaction".into(), second));
 
     let first_view = desk.texts();
     assert!(first_view.contains("local/aaaaaaaa"), "{first_view}");
@@ -194,7 +194,7 @@ const DRAFT: &str = r#"{"format":1,"id":"local/draft123","title":"my own draft",
 
 fn file(id: &str) -> Handed {
     let text = format!(r#"{{"format":1,"id":"{id}","title":"trial","accepts":{{"input":"none"}},"steps":[{{"type":"show","text":"hi"}}]}}"#);
-    Handed::File { name: "a.fuyuaction".into(), text }
+    Handed::file("a.fuyuaction".into(), text)
 }
 
 fn on_button(tree: &Value, label: &str) -> Option<Value> {
@@ -223,7 +223,7 @@ fn a_waiting_import_cannot_be_opened_over_a_draft() {
         assert!(desk.texts().contains(told), "{}", desk.texts());
         assert!(!desk.fake.texts(&page()).iter().any(|text| text == review));
 
-        desk.fake.act(&page(), UserAct { action: open, list: None, row: None, value: None });
+        desk.fake.act(&page(), UserAct::new(open).with_list(None).with_row(None).with_value(None));
         assert!(desk.texts().contains("my own draft"), "the draft was lost: {}", desk.texts());
 
         desk.click(cancel);

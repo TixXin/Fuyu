@@ -133,12 +133,11 @@ pub async fn list_items(
         let listing = match history
             .list(
                 Caller::default(),
-                List {
-                    query: String::new(),
-                    only: Only::All,
-                    offset,
-                    limit: page_size,
-                },
+                List::new()
+                    .with_query(String::new())
+                    .with_only(Only::All)
+                    .with_offset(offset)
+                    .with_limit(page_size),
             )
             .await
         {
@@ -174,7 +173,7 @@ pub async fn list_items(
                 items.push(format_entry(entry, None, false));
                 continue;
             }
-            match history.get(Caller::default(), Id { id: entry.id.clone() }).await {
+            match history.get(Caller::default(), Id::new(entry.id.clone())).await {
                 Ok(detail) => {
                     let spent = detail.text.as_ref().map_or(256, |txt| txt.len().max(256));
                     pace.spend(spent).await;
@@ -257,7 +256,7 @@ pub async fn prepare_change(
     let (entry_id, action, source, name) = parse_change_request(params)?;
     ensure_readable(history, allow_read).await?;
     let detail = history
-        .get(Caller::default(), Id { id: entry_id.clone() })
+        .get(Caller::default(), Id::new(entry_id.clone()))
         .await
         .map_err(|failure| {
             if failure.code == Failure::NOT_FOUND {
@@ -311,7 +310,7 @@ pub async fn apply_change(
 ) -> Result<Value, ApiError> {
     ensure_readable(history, allow_read).await?;
     let detail = history
-        .get(Caller::default(), Id { id: id.to_owned() })
+        .get(Caller::default(), Id::new(id.to_owned()))
         .await
         .map_err(|failure| {
             if failure.code == Failure::NOT_FOUND {
@@ -325,10 +324,7 @@ pub async fn apply_change(
             history
                 .copy(
                     Caller::default(),
-                    CopyEntry {
-                        id: id.to_owned(),
-                        plain: false,
-                    },
+                    CopyEntry::new(id.to_owned()).with_plain(false),
                 )
                 .await
                 .map_err(map_history_failure)?;
@@ -339,10 +335,7 @@ pub async fn apply_change(
                 history
                     .set_favorite(
                         Caller::default(),
-                        SetFavorite {
-                            ids: vec![id.to_owned()],
-                            favorite: wanted,
-                        },
+                        SetFavorite::new(vec![id.to_owned()], wanted),
                     )
                     .await
                     .map_err(map_history_failure)?;
@@ -353,10 +346,7 @@ pub async fn apply_change(
                 history
                     .set_favorite(
                         Caller::default(),
-                        SetFavorite {
-                            ids: vec![id.to_owned()],
-                            favorite: false,
-                        },
+                        SetFavorite::new(vec![id.to_owned()], false),
                     )
                     .await
                     .map_err(map_history_failure)?;
@@ -364,9 +354,7 @@ pub async fn apply_change(
             history
                 .remove(
                     Caller::default(),
-                    Ids {
-                        ids: vec![id.to_owned()],
-                    },
+                    Ids::new(vec![id.to_owned()]),
                 )
                 .await
                 .map_err(map_history_failure)?;

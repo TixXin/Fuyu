@@ -69,13 +69,11 @@ impl FileShelf {
             cx.hide_trail(COUNT);
             return;
         }
-        let trail = Trail {
-            icon: Some(IconSource::Name("inbox".to_owned())),
-            text: count.to_string(),
-            name: cx.tf("bar.name", &[("n", &count)]),
-            level: Level::Ambient,
-            ..Trail::default()
-        };
+        let trail = Trail::new()
+            .with_icon(Some(IconSource::Name("inbox".to_owned())))
+            .with_text(count.to_string())
+            .with_name(cx.tf("bar.name", &[("n", &count)]))
+            .with_level(Level::Ambient);
         cx.trail(COUNT, &trail);
     }
 
@@ -83,7 +81,7 @@ impl FileShelf {
         let next = self.shelf.lock().next_clean();
         if let Some(at_ms) = next.filter(|_| next != self.armed) {
             let timer = cx.service::<TimerV1>();
-            let request = At { id: CLEAN_TIMER.to_owned(), at_ms, notice: None };
+            let request = At::new(CLEAN_TIMER.to_owned(), at_ms);
             cx.send(async move { timer.at(Caller::default(), request).await });
         }
         self.armed = next;
@@ -226,7 +224,7 @@ impl FileShelf {
         self.screen.undo = Some(Undo { id: format!("removed-{}", self.removals), items, at_ms });
         if arm_timer {
             let timer = cx.service::<TimerV1>();
-            let after = After { id: UNDO_TIMER.to_owned(), millis: u64::from(UNDO_SECONDS) * 1_000, notice: None };
+            let after = After::new(UNDO_TIMER.to_owned(), u64::from(UNDO_SECONDS) * 1_000);
             cx.send(async move { timer.after(Caller::default(), after).await });
         }
         self.settle(cx);
@@ -436,7 +434,7 @@ impl FileShelf {
             return;
         }
         let clipboard = cx.service::<ClipboardV1>();
-        let request = Write { content: Content::text(paths.join("\n")), unrecorded: false };
+        let request = Write::new(Content::text(paths.join("\n"))).with_unrecorded(false);
         cx.run(
             async move {
                 let done = clipboard.write(Caller::default(), request).await.map_err(|_| Trouble::Failed);
@@ -513,7 +511,7 @@ impl FileShelf {
             }
             Act::Page => {
                 let island = cx.service::<IslandV1>();
-                cx.send(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await });
+                cx.send(async move { island.open(Caller::default(), Open::new().with_page(PAGE.to_owned())).await });
             }
             Act::ClearMissing => {
                 let taken = self.shelf.lock().take(|item| item.state == State::Missing);

@@ -94,7 +94,7 @@ fn uploads_5mb_image_via_blob_path_with_pacing_and_releases_blob() {
 
     let rt = std::pin::pin!(world.blobs.size(
         fuyu_plugin::api::Caller::of(&Arc::from(PLUGIN_TEST_CALLER)),
-        fuyu_system_base::blob::Id { id: blob_id }
+        fuyu_system_base::blob::Id::new(blob_id)
     ));
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
     let released = match rt.poll(&mut cx) {
@@ -162,10 +162,7 @@ fn uploads_lent_blob_directly_without_releasing_it() {
     let mut fake = world.start_ready();
     fake.act(
         &surface(),
-        UserAct {
-            action: Action::of(&Act::UploadBlob(id)),
-            ..UserAct::default()
-        },
+        UserAct::new(Action::of(&Act::UploadBlob(id))),
     );
 
     assert_eq!(world.net.asked().len(), 1);

@@ -225,7 +225,7 @@ impl Translation {
     fn ask(&mut self, text: String, cx: &mut Cx<Act>, then: fn(u64, Answer) -> Act) -> Running {
         let running = Running { id: self.next(), stop: Stop::default() };
         let translator = cx.service::<TranslatorV1>();
-        let request = Translate { text, direction: self.direction.clone(), choice: None };
+        let request = Translate::new(text).with_direction(self.direction.clone()).with_choice(None);
         let id = running.id;
         let work = running.stop.until(async move { translator.translate(Caller::default(), request).await });
         cx.run(work, move |answer| then(id, answer));
@@ -259,7 +259,7 @@ impl Translation {
     fn open_settings(&mut self, cx: &mut Cx<Act>) {
         self.keep_draft(cx);
         let island = cx.service::<IslandV1>();
-        let whose = Settings { plugin: SERVICES.to_owned() };
+        let whose = Settings::new().with_plugin(SERVICES.to_owned());
         cx.run(async move { island.settings(Caller::default(), whose).await }, Act::SettingsOpened);
     }
 
@@ -267,10 +267,10 @@ impl Translation {
         let island = cx.service::<IslandV1>();
         if cx.setting::<String>("openIn") == WINDOW {
             self.handed = !cx.is_visible(&window_surface());
-            let window = OpenWindow { window: WINDOW.to_owned(), at: None };
+            let window = OpenWindow::new(WINDOW.to_owned()).with_at(None);
             cx.send(async move { island.open_window(Caller::default(), window).await });
         } else {
-            cx.send(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await });
+            cx.send(async move { island.open(Caller::default(), Open::new().with_page(PAGE.to_owned())).await });
         }
     }
 
@@ -341,7 +341,8 @@ impl Plugin for Translation {
                 }
             }
             "selection" => {
-                let selection = cx.value::<Selection>().unwrap_or(Selection::Nothing);
+                let Ok(Some(selection)) = cx.try_value::<Selection>() else { return };
+                if selection == Selection::Unknown { return; }
                 self.selected(selection, cx);
             }
             "region" => self.pick(cx),
@@ -371,7 +372,7 @@ impl Plugin for Translation {
             Act::Retry => self.retry(cx),
             Act::HeaderOpen => {
                 let island = cx.service::<IslandV1>();
-                cx.send(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await });
+                cx.send(async move { island.open(Caller::default(), Open::new().with_page(PAGE.to_owned())).await });
             }
             Act::WidgetTyped => self.widget_typed(cx.value().unwrap_or_default()),
             Act::WidgetSubmit => {

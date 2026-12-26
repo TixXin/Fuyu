@@ -55,14 +55,12 @@ fn a_file_that_cannot_be_read_is_left_alone() {
 fn the_folders_come_from_the_settings_and_from_what_a_hook_reports() {
     let (relay, fs) = fakes(&[("D:/buddy/x", ""), ("D:/qwen/x", "")]);
     let mut world = World::on(relay, fs, Fake::new().setting("codebuddyDir", "D:\\buddy"));
-    let told = Told {
-        channel: "status".to_owned(),
-        args: vec!["qwen".to_owned()],
-        body: r#"{"session_id":"s","hook_event_name":"SessionStart"}"#.to_owned(),
-        env: [("QWEN_HOME".to_owned(), "D:\\qwen".to_owned())].into(),
-        arrived_ms: 1,
-        ..Told::default()
-    };
+    let told = Told::new()
+        .with_channel("status".to_owned())
+        .with_args(vec!["qwen".to_owned()])
+        .with_body(r#"{"session_id":"s","hook_event_name":"SessionStart"}"#.to_owned())
+        .with_env([("QWEN_HOME".to_owned(), "D:\\qwen".to_owned())].into())
+        .with_arrived_ms(1);
     assert_eq!(world.fake.emit(RelayV1::told(), &told), 1);
     world.click("安装钩子");
     assert!(world.text("D:/buddy/settings.json").is_some(), "{:?}", world.texts());

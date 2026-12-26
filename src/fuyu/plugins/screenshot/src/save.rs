@@ -115,7 +115,7 @@ async fn free_path(fs: &dyn Fs, folder: &str, stem: &str, extension: &str, reser
             },
             None => None,
         };
-        let states = fs.stat(Caller::default(), Stat { paths: vec![path.clone()] }).await?;
+        let states = fs.stat(Caller::default(), Stat::new(vec![path.clone()])).await?;
         match states.first().map(|status| status.state) {
             Some(State::Missing) => return Ok((path, guard)),
             Some(State::Present) => {}
@@ -135,13 +135,13 @@ fn chosen_format(wanted: &str) -> (Format, &'static str, Option<u8>) {
 
 pub async fn to_folder(fs: &dyn Fs, image: &dyn Image, blobs: &dyn Blob, blob: u64, wanted: &Wanted) -> Result<String, Failure> {
     let folder = folder(fs, wanted).await?;
-    fs.create_dir(Caller::default(), At { path: folder.clone() }).await?;
+    fs.create_dir(Caller::default(), At::new(folder.clone())).await?;
     let (format, extension, quality) = chosen_format(&wanted.format);
     let (path, _guard) = free_path(fs, &folder, &stem(&wanted.template, wanted.local_ms, &wanted.origin), extension, None).await?;
     if format == Format::Png {
-        drop(blobs.save(Caller::default(), Save { id: blob, path: path.clone() }).await?);
+        drop(blobs.save(Caller::default(), Save::new(blob, path.clone())).await?);
     } else {
-        let run = Run { source: Source::Blob(blob), steps: Vec::new(), format: Some(format), quality, output: Output::File(path.clone()) };
+        let run = Run::new(Source::Blob(blob)).with_steps(Vec::new()).with_format(Some(format)).with_quality(quality).with_output(Output::File(path.clone()));
         image.run(Caller::default(), run).await?;
     }
     Ok(path)
@@ -155,10 +155,10 @@ pub(crate) async fn source_to_folder(
     wanted: &Wanted,
 ) -> Result<(String, Made), Failure> {
     let folder = folder(fs, wanted).await?;
-    fs.create_dir(Caller::default(), At { path: folder.clone() }).await?;
+    fs.create_dir(Caller::default(), At::new(folder.clone())).await?;
     let (format, extension, quality) = chosen_format(&wanted.format);
     let (path, _guard) = free_path(fs, &folder, &stem(&wanted.template, wanted.local_ms, &wanted.origin), extension, Some(reserved)).await?;
-    let run = Run { source, steps: Vec::new(), format: Some(format), quality, output: Output::File(path.clone()) };
+    let run = Run::new(source).with_steps(Vec::new()).with_format(Some(format)).with_quality(quality).with_output(Output::File(path.clone()));
     let made = image.run(Caller::default(), run).await?;
     Ok((path, made))
 }

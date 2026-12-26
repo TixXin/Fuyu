@@ -47,10 +47,14 @@ pub fn turns(ask: &Ask) -> Result<Vec<Turn>, Trouble> {
     }
     let mut turns = vec![Turn::new("system", system)];
     for message in messages {
+        if message.pictures.iter().any(|p| !matches!(p.format, Format::Png | Format::Jpeg | Format::Webp)) {
+            return Err(Trouble::new(codes::ASK_PICTURE));
+        }
         let role = match message.role {
             Role::User => "user",
             Role::Assistant if message.pictures.is_empty() => "assistant",
             Role::Assistant => return Err(Trouble::new(codes::ASK_MESSAGES)),
+            _ => return Err(Trouble::new(codes::ASK_MESSAGES)),
         };
         turns.push(Turn { role, text: message.text.clone(), pictures: message.pictures.clone() });
     }
@@ -59,7 +63,7 @@ pub fn turns(ask: &Ask) -> Result<Vec<Turn>, Trouble> {
 
 pub async fn weigh(blobs: &dyn Blob, turns: &[Turn]) -> Result<(), Trouble> {
     for picture in turns.iter().flat_map(|turn| &turn.pictures) {
-        let size = blobs.size(Caller::default(), Id { id: picture.blob }).await.unwrap_or_default();
+        let size = blobs.size(Caller::default(), Id::new(picture.blob)).await.unwrap_or_default();
         if size == 0 || size.div_ceil(3).saturating_mul(4) > MAX_IMAGE_BASE64 {
             return Err(Trouble::new(codes::ASK_PICTURE));
         }
@@ -76,6 +80,7 @@ fn kind(format: Format) -> &'static str {
         Format::Png => "image/png",
         Format::Jpeg => "image/jpeg",
         Format::Webp => "image/webp",
+        _ => "application/octet-stream",
     }
 }
 

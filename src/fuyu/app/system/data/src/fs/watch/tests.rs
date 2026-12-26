@@ -38,10 +38,7 @@ fn until(mut done: impl FnMut() -> bool) {
 fn subscribe(fs: &Fs, path: &str, recursive: bool, heard: &Heard) -> Flow {
     let ready = || fs.watches().values().filter(|one| one.ready).count();
     let before = ready();
-    let watch = Watch {
-        path: path.into(),
-        recursive,
-    };
+    let watch = Watch::new().with_path(path.into()).with_recursive(recursive);
     let mut flow = fs.watch("a", watch, heard.out());
     assert!(begin(&mut flow).is_pending());
     until(|| ready() > before);
@@ -235,10 +232,7 @@ fn watches_that_cannot_be_kept_are_refused_and_stopping_a_plugin_ends_them() {
     let dir = TestDir::new("watch-refused");
     let fs = files(&dir);
     let heard = Heard::default();
-    let watch = Watch {
-        path: "no/such/place".into(),
-        recursive: false,
-    };
+    let watch = Watch::new().with_path("no/such/place".into()).with_recursive(false);
     let mut flow = fs.watch("a", watch.clone(), heard.out());
     let mut refused = None;
     until(|| match begin(&mut flow) {

@@ -84,12 +84,12 @@ impl Desk {
             Engaged::Added { plugin, name, model, .. } => {
                 let (plugin, name, engine, model) = (plugin.as_str(), name.as_str(), pick.engine.as_str(), &model);
                 translate_keeping_auto(text, &request.direction, |text, direction| {
-                    self.hand_out(plugin, name, engine, model.clone(), Work::Translate { text, direction })
+                    self.hand_out(plugin, name, engine, model.clone(), Work::translate(text, direction))
                 })
                 .await?
             }
         };
-        Ok(Translated { text, engine: pick.engine })
+        Ok(Translated::new().with_text(text).with_engine(pick.engine))
     }
 
     fn checked<'a>(&self, text: &'a str) -> Result<&'a str, Failure> {
@@ -113,18 +113,18 @@ impl Desk {
                 let turns = instructed(instruction, text);
                 let answered = async {
                     let target = target(&self.host, provider, &self.choices(), &pick).await?;
-                    let _ = out.send(&Piece::From { engine: pick.engine.clone(), local: target.address.local });
+                    let _ = out.send(&Piece::from_engine(pick.engine.clone(), target.address.local));
                     stream(&self.host, &target, &turns, Wait::Whole, out).await
                 };
                 answered.await.map_err(|trouble| self.words.failure(&trouble, &name))
             }
             Engaged::Added { rewrites: false, name, .. } => Err(self.words.failure(&Trouble::new(Failure::UNSUPPORTED), &name)),
             Engaged::Added { plugin, name, model, .. } => {
-                out.send(&Piece::From { engine: pick.engine.clone(), local: false })?;
+                out.send(&Piece::from_engine(pick.engine.clone(), false))?;
                 let prompt = prompts::custom(prompt).filter(|_| request.task == Task::Custom).map(str::to_owned);
-                let work = Work::Rewrite { text: text.to_owned(), task: request.task, prompt };
+                let work = Work::rewrite(text.to_owned(), request.task, prompt);
                 let text = self.hand_out(&plugin, &name, &pick.engine, model, work).await?;
-                out.send(&Piece::Text { text })
+                out.send(&Piece::text(text))
             }
         }
     }
@@ -141,7 +141,7 @@ impl Desk {
         let name = self.words.provider(provider);
         let answered = async {
             let target = target(&self.host, provider, &self.choices(), &pick).await?;
-            let _ = out.send(&Piece::From { engine: pick.engine.clone(), local: target.address.local });
+            let _ = out.send(&Piece::from_engine(pick.engine.clone(), target.address.local));
             stream(&self.host, &target, &turns, Wait::Conversation, out).await
         };
         answered.await.map_err(|trouble| self.words.failure(&trouble.about_an_answer(), &name))
@@ -153,12 +153,12 @@ impl Desk {
         let provider = match self.engaged(&pick) {
             Ok(Engaged::Own(provider)) => provider,
             Ok(Engaged::Added { .. }) => {
-                return Ok(Status { engine: pick.engine, missing: Some(Failure::UNSUPPORTED.to_owned()), ..Status::default() });
+                return Ok(Status::new().with_engine(pick.engine).with_missing(Some(Failure::UNSUPPORTED.to_owned())));
             }
-            Err(failure) => return Ok(Status { engine: pick.engine, missing: Some(failure.code), ..Status::default() }),
+            Err(failure) => return Ok(Status::new().with_engine(pick.engine).with_missing(Some(failure.code))),
         };
         let choices = self.choices();
-        let missing = |code: &str| Status { engine: pick.engine.clone(), missing: Some(code.to_owned()), pictures: pick.images, ..Status::default() };
+        let missing = |code: &str| Status::new().with_engine(pick.engine.clone()).with_missing(Some(code.to_owned())).with_pictures(pick.images);
         let address = match provider.address(&choices.custom_base_url) {
             Ok(address) => address,
             Err(code) => return Ok(missing(code)),
@@ -173,7 +173,7 @@ impl Desk {
                 return Ok(missing(code));
             }
         }
-        Ok(Status { engine: pick.engine, ready: true, missing: None, local: address.local, pictures: pick.images })
+        Ok(Status::new().with_engine(pick.engine).with_ready(true).with_missing(None).with_local(address.local).with_pictures(pick.images))
     }
 
     async fn listed(&self) -> Engines {
@@ -183,14 +183,13 @@ impl Desk {
             let model = provider.model(Some(choices.model(provider.id))).ok();
             let address = provider.address(&choices.custom_base_url).ok();
             let keyless = provider.is_custom() && address.as_ref().is_some_and(|address| address.local);
-            Engine {
-                id: provider.id.to_owned(),
-                name: self.words.both(provider),
-                ready: address.is_some() && model.is_some() && (keyless || keys::missing(&keys, provider.id).is_none()),
-                rewrites: true,
-                plugin: None,
-                model,
-            }
+            Engine::new()
+                .with_id(provider.id.to_owned())
+                .with_name(self.words.both(provider))
+                .with_ready(address.is_some() && model.is_some() && (keyless || keys::missing(&keys, provider.id).is_none()))
+                .with_rewrites(true)
+                .with_plugin(None)
+                .with_model(model)
         });
         let mut engines: Vec<Engine> = own.collect();
         let chosen = choices.pick(Purpose::Translate, None).engine;
@@ -200,23 +199,22 @@ impl Desk {
                 continue;
             }
             let model = Some(choices.model(&engine.id).to_owned()).filter(|model| !model.is_empty());
-            engines.push(Engine {
-                id: engine.id.clone(),
-                name: engine.name.clone(),
-                ready: engine.ready && !added.gone,
-                rewrites: engine.rewrites,
-                plugin: Some(added.plugin.clone()),
-                model: model.or_else(|| engine.model.clone()),
-            });
+            engines.push(Engine::new()
+                .with_id(engine.id.clone())
+                .with_name(engine.name.clone())
+                .with_ready(engine.ready && !added.gone)
+                .with_rewrites(engine.rewrites)
+                .with_plugin(Some(added.plugin.clone()))
+                .with_model(model.or_else(|| engine.model.clone())));
         }
-        Engines { engines, chosen }
+        Engines::new().with_engines(engines).with_chosen(chosen)
     }
 
     async fn hand_out(&self, plugin: &str, name: &str, engine: &str, model: Option<String>, work: Work) -> Result<String, Failure> {
-        let job = lock(&self.registry).open(plugin, Taken { engine: engine.to_owned(), model, work });
+        let job = lock(&self.registry).open(plugin, Taken::new(engine.to_owned(), work).with_model(model));
         let open = OpenJob { desk: self, job };
-        self.handle.post(Act::Wanted(Wanted { job, engine: engine.to_owned() }));
-        let mut patience = self.host.timer.wait(Caller::default(), Sleep { millis: TAKE_WITHIN_MS });
+        self.handle.post(Act::Wanted(Wanted::new().with_job(job).with_engine(engine.to_owned())));
+        let mut patience = self.host.timer.wait(Caller::default(), Sleep::new(TAKE_WITHIN_MS));
         let answer = poll_fn(|context| {
             let stage = lock(&self.registry).stage(job).cloned();
             match stage {
@@ -244,12 +242,12 @@ impl Desk {
     }
 
     pub async fn try_out(&self, engine: String) -> Result<(), Failure> {
-        let choice = Some(Choice { engine, model: None });
-        self.translated(Translate { text: "Hello".to_owned(), direction: "en-zh".to_owned(), choice }).await.map(drop)
+        let choice = Some(Choice::new(engine).with_model(None));
+        self.translated(Translate::new("Hello".to_owned()).with_direction("en-zh".to_owned()).with_choice(choice)).await.map(drop)
     }
 
     pub fn effort_in_use(&self, engine: &str) -> Effort {
-        self.pick(Purpose::Translate, Some(&Choice { engine: engine.to_owned(), model: None })).effort
+        self.pick(Purpose::Translate, Some(&Choice::new(engine.to_owned()).with_model(None))).effort
     }
 }
 
@@ -261,7 +259,7 @@ struct OpenJob<'a> {
 impl Drop for OpenJob<'_> {
     fn drop(&mut self) {
         if lock(&self.desk.registry).close(self.job) {
-            self.desk.handle.post(Act::Dropped(Job { job: self.job }));
+            self.desk.handle.post(Act::Dropped(Job::new(self.job)));
         }
     }
 }
@@ -269,7 +267,7 @@ impl Drop for OpenJob<'_> {
 impl Words {
     pub fn both(&self, provider: &Provider) -> Name {
         let [zh, en] = ["zh", "en"].map(|locale| Self::of(crate::TEXT, locale).provider(provider));
-        Name { zh, en }
+        Name::new().with_zh(zh).with_en(en)
     }
 }
 
@@ -301,7 +299,7 @@ impl Translator for Desk {
         let added = || lock(&self.registry).find(&pick.engine).and_then(|added| added.engine.model.clone());
         let own = || find(&pick.engine).and_then(|provider| provider.model).map(str::to_owned);
         let model = pick.model.clone().or_else(own).or_else(added);
-        Box::pin(std::future::ready(Ok(Choice { engine: pick.engine, model })))
+        Box::pin(std::future::ready(Ok(Choice::new(pick.engine).with_model(model))))
     }
 }
 

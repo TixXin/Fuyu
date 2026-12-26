@@ -114,17 +114,15 @@ pub fn live(usage: &Usage, now: i64) -> Usage {
             .zip(window.resets_at_ms)
             .is_some_and(|(updated, reset)| updated < reset && reset <= now)
     };
-    Usage {
-        five_hour: usage.five_hour.clone().filter(|window| !over(window)),
-        seven_day: usage.seven_day.clone().filter(|window| !over(window)),
-        models: usage
+    usage.clone()
+        .with_five_hour(usage.five_hour.clone().filter(|window| !over(window)))
+        .with_seven_day(usage.seven_day.clone().filter(|window| !over(window)))
+        .with_models(usage
             .models
             .iter()
             .filter(|window| !over(window))
             .cloned()
-            .collect(),
-        ..usage.clone()
-    }
+            .collect())
 }
 
 pub fn tone(used: f64, old: bool) -> Tone {
@@ -265,12 +263,10 @@ pub fn bar(env: &Env, accounts: &[(&str, &Usage)], now: i64) -> Option<Trail> {
             ("value", &value),
         ],
     );
-    Some(Trail {
-        text: value,
-        progress: Some(amount(env, used)),
-        tone: tone(used, old),
-        level: Level::Ambient,
-        name,
-        ..Trail::default()
-    })
+    Some(Trail::new()
+        .with_text(value)
+        .with_progress(Some(amount(env, used)))
+        .with_tone(tone(used, old))
+        .with_level(Level::Ambient)
+        .with_name(name))
 }

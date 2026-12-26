@@ -70,12 +70,7 @@ fn expand_inside(shared: Rect, bounds: Rect) -> Rect {
     };
     let (x, width) = expand_axis(shared.x, shared.width, bounds.x, bounds.width);
     let (y, height) = expand_axis(shared.y, shared.height, bounds.y, bounds.height);
-    Rect {
-        x,
-        y,
-        width,
-        height,
-    }
+    Rect::new(x, y, width, height)
 }
 
 pub(super) fn best_scale(area: Rect, displays: &[Display]) -> f64 {

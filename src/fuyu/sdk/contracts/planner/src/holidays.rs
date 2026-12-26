@@ -12,6 +12,7 @@ pub const SERVICE: &str = "holidays/v1";
 /// A range of days, both ends included, as `YYYY-MM-DD`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Between {
     /// First day.
     pub from: String,
@@ -19,9 +20,18 @@ pub struct Between {
     pub to: String,
 }
 
+impl Between {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Between { with_from => from: String, with_to => to: String });
+
 /// A day that differs from the usual week.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Day {
     /// `YYYY-MM-DD`.
     pub date: String,
@@ -31,23 +41,51 @@ pub struct Day {
     pub off: bool,
 }
 
+impl Day {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Day { with_date => date: String, with_name => name: String, with_off => off: bool });
+
 /// The special days of a range.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Days {
     /// Ordered by date. A day not listed follows the week.
+    #[serde(deserialize_with = "fuyu_api::read_items")]
     pub days: Vec<Day>,
     /// Years of the range for which nothing is known yet.
+    #[serde(deserialize_with = "fuyu_api::read_items")]
     pub unknown_years: Vec<i32>,
 }
+
+impl Days {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Days { with_days => days: Vec<Day>, with_unknown_years => unknown_years: Vec<i32> });
 
 /// What is known about holidays changed.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Changed {
     /// The years that changed.
     pub years: Vec<i32>,
 }
+
+impl Changed {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Changed { with_years => years: Vec<i32> });
 
 service! {
     /// Holidays of mainland China, with what a subscribed holiday calendar says on top.

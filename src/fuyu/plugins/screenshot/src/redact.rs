@@ -247,7 +247,7 @@ fn is_cjk(c: char) -> bool {
 
 fn padded(left: i32, top: i32, right: i32, bottom: i32) -> Rect {
     let (x, y) = ((left - PAD).max(0), (top - PAD).max(0));
-    Rect { x, y, width: right.saturating_add(PAD) - x, height: bottom.saturating_add(PAD) - y }
+    Rect::new(x, y, right.saturating_add(PAD) - x, bottom.saturating_add(PAD) - y)
 }
 
 fn edges(x: i32, y: i32, width: u32, height: u32) -> (i32, i32, i32, i32) {

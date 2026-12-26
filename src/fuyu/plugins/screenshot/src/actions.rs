@@ -78,15 +78,14 @@ fn clean_actions(actions: Vec<Action>) -> Result<Vec<Action>, Failure> {
                 places.push(place);
             }
         }
-        cleaned.push(Action {
-            id: action.id,
-            title,
-            icon: cut(&action.icon, MAX_ICON),
-            order: action.order.clamp(-1000, 1000),
-            places,
-            key: cut(&action.key, MAX_KEY),
-            reads_text: action.reads_text,
-        });
+        cleaned.push(Action::new()
+            .with_id(action.id)
+            .with_title(title)
+            .with_icon(cut(&action.icon, MAX_ICON))
+            .with_order(action.order.clamp(-1000, 1000))
+            .with_places(places)
+            .with_key(cut(&action.key, MAX_KEY))
+            .with_reads_text(action.reads_text));
     }
     Ok(cleaned)
 }
@@ -283,12 +282,7 @@ impl Screenshot {
             .take(MAX_BUTTONS.saturating_sub(built_in))
             .map(|offered| {
                 let key = normalize_key(&offered.action.key).filter(|key| used.insert(key.clone()));
-                PickButton {
-                    id: format!("{}/{}", offered.plugin, offered.action.id),
-                    icon: offered.action.icon,
-                    name: offered.action.title,
-                    key,
-                }
+                PickButton::new(format!("{}/{}", offered.plugin, offered.action.id), offered.action.icon, offered.action.title).with_key(key)
             })
             .collect()
     }

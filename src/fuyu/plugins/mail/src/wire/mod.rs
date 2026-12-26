@@ -155,7 +155,7 @@ impl Wire {
         let tls = self.tls.clone();
         async move {
             for id in ids {
-                let _ = tls.close(Caller::default(), Close { id }).await;
+                let _ = tls.close(Caller::default(), Close::new(id)).await;
             }
         }
     }

@@ -128,7 +128,7 @@ pub fn wanted(book: &Book, settings: &Settings, env: &Env, now_ms: i64, offset_m
             list.push(Wanted {
                 id: timer_id(&today, &entry.id),
                 at: remind_at,
-                notice: Some(Notice { title, body, expires_after_ms: expires, ..Notice::default() }),
+                notice: Some(Notice::new(title).with_body(body).with_expires_after_ms(expires)),
             });
         }
     }

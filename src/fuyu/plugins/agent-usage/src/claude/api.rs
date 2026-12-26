@@ -156,13 +156,12 @@ fn credits(block: &Value) -> Option<Vec<ResetCredit>> {
         if grant["paused"].as_bool().unwrap_or(false) || remaining == 0 {
             continue;
         }
-        parsed.push(ResetCredit {
-            id: id.to_owned(),
-            remaining,
-            total,
-            expires_at_ms,
-            redeem_url: Some(REDEEM_URL.to_owned()),
-        });
+        parsed.push(ResetCredit::new()
+            .with_id(id.to_owned())
+            .with_remaining(remaining)
+            .with_total(total)
+            .with_expires_at_ms(expires_at_ms)
+            .with_redeem_url(Some(REDEEM_URL.to_owned())));
     }
     fuyu_plugin::sort_few(&mut parsed, |a, b| {
         a.expires_at_ms

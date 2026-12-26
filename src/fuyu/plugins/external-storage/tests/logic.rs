@@ -24,13 +24,11 @@ fn sample_drive(id: &str, root: &str, name: &str) -> ExternalDrive {
 
 #[test]
 fn a_listed_drive_is_known_by_its_letter_and_serial_and_named_by_its_letter_without_a_label() {
-    let one = |root: &str, label: &str, serial: &str, total_bytes| Volume {
-        root: root.to_owned(),
-        label: label.to_owned(),
-        serial: serial.to_owned(),
-        total_bytes,
-        ..Volume::default()
-    };
+    let one = |root: &str, label: &str, serial: &str, total_bytes| Volume::new()
+        .with_root(root.to_owned())
+        .with_label(label.to_owned())
+        .with_serial(serial.to_owned())
+        .with_total_bytes(total_bytes);
     let drives = drives_of(vec![one("E:/", "", "A1", Some(1000)), one("F:/", "备份硬盘", "", None)]);
     assert_eq!((drives[0].id.as_str(), drives[0].root.as_str(), drives[0].name.as_str()), ("win:E:A1", "E:/", "E:"));
     assert_eq!((drives[1].id.as_str(), drives[1].root.as_str(), drives[1].name.as_str()), ("win:F", "F:/", "备份硬盘"));
@@ -40,12 +38,7 @@ fn a_listed_drive_is_known_by_its_letter_and_serial_and_named_by_its_letter_with
 
 #[test]
 fn mac_volumes_keep_their_folder_and_are_sorted_by_name() {
-    let volume = |root: &str, label: &str, serial: &str| Volume {
-        root: root.to_owned(),
-        label: label.to_owned(),
-        serial: serial.to_owned(),
-        ..Volume::default()
-    };
+    let volume = |root: &str, label: &str, serial: &str| Volume::new().with_root(root.to_owned()).with_label(label.to_owned()).with_serial(serial.to_owned());
     let drives = drives_of(vec![
         volume("/Volumes/photos 1", "photos", "UUID-2"),
         volume("/Volumes/R&D <Lab>", "R&D <Lab>", "UUID-1"),

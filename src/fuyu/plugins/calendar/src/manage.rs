@@ -126,7 +126,7 @@ fn draft_source(draft: &Draft) -> Result<(Source, String), Problem> {
 async fn add(services: Services, mut task: Task, secret: String, now: i64) -> Result<Added, Problem> {
     let mut fetched = fetch::source(&services, &task, &secret, now).await?;
     let secret = fetched.secret.take().unwrap_or(secret);
-    let set = Set { name: task.source.id.clone(), value: secret.clone() };
+    let set = Set::new(task.source.id.clone(), secret.clone());
     services
         .secrets
         .set(Caller::default(), set)
@@ -210,7 +210,7 @@ impl Calendar {
         if self.sources.len() >= MAX_SOURCES {
             self.ui.notice = Some(Problem::new("calendar.tooMany"));
             let secrets = Self::services(cx).secrets;
-            cx.send(async move { secrets.remove(Caller::default(), Remove { name: id }).await });
+            cx.send(async move { secrets.remove(Caller::default(), Remove::new(id)).await });
             return;
         }
         let now = cx.now_ms() as i64;
@@ -241,7 +241,7 @@ impl Calendar {
         self.blocked.remove(id);
         self.reading.remove(id);
         let secrets = Self::services(cx).secrets;
-        let remove = Remove { name: id.to_owned() };
+        let remove = Remove::new(id.to_owned());
         cx.send(async move { secrets.remove(Caller::default(), remove).await });
         if self.sources.is_empty() {
             self.round(false, cx);
@@ -254,7 +254,7 @@ fn field(key: &str, env: &Env, control: Control) -> Field {
 }
 
 fn text_of(value: &str) -> Control {
-    Control::Text { value: value.to_owned(), placeholder: String::new() }
+    Control::text(value.to_owned(), String::new())
 }
 
 fn listed(calendar: &Calendar, env: &Env) -> Vec<Node> {
@@ -319,20 +319,20 @@ pub fn view(calendar: &Calendar, env: &Env) -> Node {
     let (preset, preset_kind, _) = draft.preset();
     let kind = kind_of(preset_kind, preset, draft.url());
     let options = |ids: Vec<&str>, group: &str| ids.into_iter().map(|id| Opt::new(id, env.t(&format!("{group}.{id}")))).collect::<Vec<_>>();
-    let services = Control::Select { options: options(PRESETS.iter().map(|p| p.0).collect(), "preset"), value: preset.to_owned() };
+    let services = Control::select(options(PRESETS.iter().map(|p| p.0).collect(), "preset"), preset.to_owned());
     let mut rows = vec![field("service", env, services)];
     if kind == GRAPH {
-        let status = Control::Status { text: env.t("problem.graphSignInOnly").to_owned(), tone: Tone::Warn };
+        let status = Control::status(env.t("problem.graphSignInOnly").to_owned(), Tone::Warn);
         rows.push(field("account", env, status));
     } else {
         rows.push(field("name", env, text_of(&draft.name)));
         if kind == ICS {
-            let secret = Control::Secret { kept: draft.url.is_some(), placeholder: env.t("form.enter").to_owned() };
+            let secret = Control::secret(draft.url.is_some(), env.t("form.enter").to_owned());
             rows.push(Field::new("url", env.t("form.link"), secret));
         } else {
             rows.push(field("url", env, text_of(draft.url())));
             rows.push(field("username", env, text_of(&draft.username)));
-            let secret = Control::Secret { kept: !draft.password.is_empty(), placeholder: env.t("form.enter").to_owned() };
+            let secret = Control::secret(!draft.password.is_empty(), env.t("form.enter").to_owned());
             rows.push(field("password", env, secret));
         }
     }
@@ -345,8 +345,8 @@ pub fn view(calendar: &Calendar, env: &Env) -> Node {
         })
         .map(|(id, _)| *id)
         .collect();
-    let holiday = Control::Select { options: options(regions, "region"), value: String::new() };
-    let section = |title: &str, rows: Vec<Field>| Section { title: env.t(title).to_owned(), rows, ..Section::default() };
+    let holiday = Control::select(options(regions, "region"), String::new());
+    let section = |title: &str, rows: Vec<Field>| Section::new(rows).with_title(env.t(title).to_owned());
     let mut back = button(env.t("source.back")).on(Act::Manage(false));
     back.icon = Some(IconSource::Name("arrow-left".to_owned()));
     let mut nodes: Vec<Node> = vec![row([back]).into()];

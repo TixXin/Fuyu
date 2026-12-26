@@ -246,7 +246,7 @@ async fn safe_subpath(fs: &dyn Fs, root: &str, relative: &str) -> bool {
         current.push_str(part);
         dirs.push(current.clone());
     }
-    let Ok(statuses) = fs.stat(Caller::default(), Stat { paths: dirs }).await else {
+    let Ok(statuses) = fs.stat(Caller::default(), Stat::new(dirs)).await else {
         return false;
     };
     statuses
@@ -256,7 +256,7 @@ async fn safe_subpath(fs: &dyn Fs, root: &str, relative: &str) -> bool {
 
 async fn read_regular_capped(fs: &dyn Fs, path: &str, max_bytes: u64, pace: &mut Pace) -> Option<Vec<u8>> {
     let statuses = fs
-        .stat(Caller::default(), Stat { paths: vec![path.to_owned()] })
+        .stat(Caller::default(), Stat::new(vec![path.to_owned()]))
         .await
         .ok()?;
     let status = statuses.first()?;
@@ -266,12 +266,7 @@ async fn read_regular_capped(fs: &dyn Fs, path: &str, max_bytes: u64, pace: &mut
     let read = fs
         .read(
             Caller::default(),
-            Read {
-                path: path.to_owned(),
-                offset: 0,
-                length: Some(max_bytes + 1),
-                blob: false,
-            },
+            Read::new(path.to_owned()).with_offset(0).with_length(Some(max_bytes + 1)).with_blob(false),
         )
         .await
         .ok()?;
@@ -285,7 +280,7 @@ async fn read_regular_capped(fs: &dyn Fs, path: &str, max_bytes: u64, pace: &mut
 
 async fn validate_sheet(fs: &dyn Fs, path: &str, pace: &mut Pace) -> Option<(u32, u32, u32)> {
     let statuses = fs
-        .stat(Caller::default(), Stat { paths: vec![path.to_owned()] })
+        .stat(Caller::default(), Stat::new(vec![path.to_owned()]))
         .await
         .ok()?;
     let status = statuses.first()?;
@@ -300,12 +295,7 @@ async fn validate_sheet(fs: &dyn Fs, path: &str, pace: &mut Pace) -> Option<(u32
     let read = fs
         .read(
             Caller::default(),
-            Read {
-                path: path.to_owned(),
-                offset: 0,
-                length: Some(HEADER_BYTES as u64),
-                blob: false,
-            },
+            Read::new(path.to_owned()).with_offset(0).with_length(Some(HEADER_BYTES as u64)).with_blob(false),
         )
         .await
         .ok()?;
@@ -328,7 +318,7 @@ async fn load_pet(
     }
     let dir = join_path(root, id);
     let dir_status = fs
-        .stat(Caller::default(), Stat { paths: vec![dir.clone()] })
+        .stat(Caller::default(), Stat::new(vec![dir.clone()]))
         .await
         .ok()?;
     let status = dir_status.first()?;
@@ -374,7 +364,7 @@ fn is_not_found(failure: &Failure) -> bool {
 }
 
 async fn collect_package_dirs(fs: &dyn Fs, packages_root: &str, pace: &mut Pace) -> Vec<String> {
-    let Ok(listing) = fs.list(Caller::default(), At { path: packages_root.to_owned() }).await else {
+    let Ok(listing) = fs.list(Caller::default(), At::new(packages_root.to_owned())).await else {
         return Vec::new();
     };
     pace.spend(listing.entries.len() * 64 + 128).await;
@@ -385,7 +375,7 @@ async fn collect_package_dirs(fs: &dyn Fs, packages_root: &str, pace: &mut Pace)
         }
         let path = join_path(packages_root, &entry.name);
         if entry.name.starts_with('@') {
-            if let Ok(scoped) = fs.list(Caller::default(), At { path: path.clone() }).await {
+            if let Ok(scoped) = fs.list(Caller::default(), At::new(path.clone())).await {
                 pace.spend(scoped.entries.len() * 64 + 128).await;
                 for sub in scoped.entries {
                     if sub.kind == Kind::Dir {
@@ -571,7 +561,7 @@ pub async fn scan_all(
         if root.is_empty() {
             continue;
         }
-        let entries = match fs.list(Caller::default(), At { path: root.clone() }).await {
+        let entries = match fs.list(Caller::default(), At::new(root.clone())).await {
             Ok(listing) => {
                 succeeded_any = true;
                 listing.entries

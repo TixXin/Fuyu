@@ -36,7 +36,7 @@ struct Candidate {
 }
 
 async fn entries(fs: &dyn Fs, path: &str) -> Vec<Entry> {
-    let listing = fs.list(Caller::default(), At { path: path.to_owned() }).await;
+    let listing = fs.list(Caller::default(), At::new(path.to_owned())).await;
     listing.map(|listing| listing.entries).unwrap_or_default()
 }
 
@@ -80,7 +80,7 @@ async fn candidates(fs: &dyn Fs) -> Vec<Candidate> {
 }
 
 async fn record(fs: &dyn Fs, path: &str) -> Option<Record> {
-    let wanted = Read { path: path.to_owned(), length: Some(LONGEST), ..Read::default() };
+    let wanted = Read::new(path.to_owned()).with_length(Some(LONGEST));
     let bytes = match fs.read(Caller::default(), wanted).await.ok()?.content {
         Content::Bytes(bytes) => bytes.0,
         Content::Text(text) => text.into_bytes(),

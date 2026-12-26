@@ -20,25 +20,22 @@ fn paired() -> (World, Phone, u64) {
 }
 
 fn session(id: &str, status: Status) -> Session {
-    Session {
-        id: id.into(),
-        title: "Fix the build".into(),
-        folder: "C:/work".into(),
-        status,
-        agent: "claude".into(),
-        updated_ms: NOW - 5,
-        turn_ms: if status == Status::Working { NOW - 9 } else { 0 },
-        listed: true,
-        ..Session::default()
-    }
+    Session::new(id.into())
+        .with_title("Fix the build".into())
+        .with_folder("C:/work".into())
+        .with_status(status)
+        .with_agent("claude".into())
+        .with_updated_ms(NOW - 5)
+        .with_turn_ms(if status == Status::Working { NOW - 9 } else { 0 })
+        .with_listed(true)
 }
 
 fn entry(pos: u64, text: &str) -> Entry {
-    Entry { pos, who: if pos % 2 == 1 { Who::User } else { Who::Agent }, text: text.into(), at_ms: NOW, cut: false }
+    Entry::new().with_pos(pos).with_who(if pos % 2 == 1 { Who::User } else { Who::Agent }).with_text(text.into()).with_at_ms(NOW).with_cut(false)
 }
 
 fn key(id: &str) -> Key {
-    Key { agent: "claude".into(), id: id.into() }
+    Key::new("claude".into(), id.into())
 }
 
 fn begin(world: &mut World, link: u64, phone: &mut Phone, method: &str, params: Value) -> i64 {
@@ -64,10 +61,10 @@ fn about_names_every_method_there_is() {
 #[test]
 fn sessions_come_with_what_waits_in_them() {
     let (mut world, mut phone, link) = paired();
-    world.net.net().waiting = vec![Approval { agent: "claude".into(), session: "s1".into(), ..Approval::default() }];
+    world.net.net().waiting = vec![Approval::new().with_agent("claude".into()).with_session("s1".into())];
     let id = begin(&mut world, link, &mut phone, "agents.sessions", json!({}));
     let (call, _) = world.pending("sessions").pop().unwrap();
-    let archived = Session { archived: true, ..session("s3", Status::Done) };
+    let archived = session("s3", Status::Done).with_archived(true);
     world.fake.reply(call, &vec![session("s1", Status::Working), session("s2", Status::Waiting), archived]);
     let told = world.answer(&mut phone, id).unwrap()["r"].clone();
     assert_eq!(told["others"], json!([]));
@@ -88,7 +85,7 @@ fn a_change_of_the_sessions_is_told_as_counts() {
     let (mut world, mut phone, _) = paired();
     world.fake.emit(AgentsV1::sessions(), &vec![session("s1", Status::Working)]);
     assert!(world.heard(&mut phone).is_empty());
-    let later = Session { updated_ms: NOW, ..session("s1", Status::Working) };
+    let later = session("s1", Status::Working).with_updated_ms(NOW);
     world.fake.emit(AgentsV1::sessions(), &vec![later]);
     assert!(world.heard(&mut phone).is_empty());
     world.fake.emit(AgentsV1::sessions(), &vec![session("s1", Status::Waiting), session("s2", Status::Working)]);
@@ -98,8 +95,8 @@ fn a_change_of_the_sessions_is_told_as_counts() {
 #[test]
 fn a_conversation_is_read_from_its_end_backwards() {
     let (mut world, mut phone, link) = paired();
-    world.transcripts.set(key("s1"), 0, Page { entries: vec![entry(3, "c"), entry(4, "d")], before: 3, missing: None });
-    world.transcripts.set(key("s1"), 3, Page { entries: vec![entry(1, "a"), entry(2, "b")], before: 0, missing: None });
+    world.transcripts.set(key("s1"), 0, Page::new().with_entries(vec![entry(3, "c"), entry(4, "d")]).with_before(3).with_missing(None));
+    world.transcripts.set(key("s1"), 3, Page::new().with_entries(vec![entry(1, "a"), entry(2, "b")]).with_before(0).with_missing(None));
     let ask = |more: Value| {
         let mut params = json!({ "provider": "claude", "sessionId": "s1" });
         params.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -133,7 +130,7 @@ fn a_long_conversation_fits_into_one_frame() {
     let (mut world, mut phone, link) = paired();
     let long = "\u{4f60}\"\n".repeat(12_000);
     let entries = (1..=9).map(|pos| entry(pos, &long)).collect();
-    world.transcripts.set(key("s1"), 0, Page { entries, before: 0, missing: None });
+    world.transcripts.set(key("s1"), 0, Page::new().with_entries(entries).with_before(0).with_missing(None));
     world.heard(&mut phone);
     let (_, frame) = phone.request("transcript.tail", json!({ "provider": "claude", "sessionId": "s1" }));
     world.message(link, &frame);
@@ -148,14 +145,14 @@ fn a_followed_session_sends_only_what_is_new() {
     let (mut world, mut phone, link) = paired();
     let mut other = Phone::new("phone-0002", "B");
     let other_link = world.paired(&mut other);
-    let page = |entries: Vec<Entry>| Page { entries, before: 0, missing: None };
+    let page = |entries: Vec<Entry>| Page::new().with_entries(entries).with_before(0).with_missing(None);
     world.transcripts.set(key("s1"), 0, page(vec![entry(1, "a")]));
     world.fake.emit(AgentsV1::sessions(), &vec![session("s1", Status::Working)]);
     let follow = json!({ "provider": "claude", "sessionId": "s1", "cursor": "1" });
     assert_eq!(world.ask(link, &mut phone, "transcript.subscribe", follow.clone())["r"], json!({ "watching": true }));
     world.heard(&mut other);
     world.transcripts.set(key("s1"), 0, page(vec![entry(1, "a"), entry(2, "b")]));
-    let moved = Session { updated_ms: NOW, ..session("s1", Status::Working) };
+    let moved = session("s1", Status::Working).with_updated_ms(NOW);
     world.sent();
     world.fake.emit(AgentsV1::sessions(), &vec![moved]);
     let frames = world.ciphers();
@@ -190,14 +187,14 @@ fn a_phone_follows_eight_sessions_and_none_once_it_is_gone() {
 fn what_a_session_can_do_is_told_with_a_reason() {
     let (mut world, mut phone, link) = paired();
     let params = json!({ "provider": "claude", "sessionId": "s1" });
-    world.control.set_can(Can { send: Some(Via::Editor), no_send: None, no_interrupt: Some(No::Idle) });
+    world.control.set_can(Can::new().with_send(Some(Via::Editor)).with_no_send(None).with_no_interrupt(Some(No::Idle)));
     let can = world.ask(link, &mut phone, "control.capabilities", params.clone())["r"].clone();
     assert_eq!((&can["canSendPrompt"], &can["controlTier"], &can["canInterrupt"], &can["canApprove"]), (&json!(true), &json!("L1"), &json!(false), &json!(false)));
     assert!(can.get("reasonCode").is_none());
-    world.control.set_can(Can { send: None, no_send: Some(No::NoExtension), no_interrupt: None });
+    world.control.set_can(Can::new().with_send(None).with_no_send(Some(No::NoExtension)).with_no_interrupt(None));
     let can = world.ask(link, &mut phone, "control.capabilities", params.clone())["r"].clone();
     assert_eq!((&can["canSendPrompt"], &can["controlTier"], &can["reasonCode"]), (&json!(false), &json!("L3"), &json!("NEEDS_IDE_EXTENSION")));
-    world.control.answer(Outcome { via: Some(Via::Tmux), no: None });
+    world.control.answer(Outcome::new().with_via(Some(Via::Tmux)).with_no(None));
     assert_eq!(world.ask(link, &mut phone, "control.interrupt", params.clone())["r"], json!({ "stopped": true, "mode": "tmux" }));
     assert_eq!(world.control.stopped(), [key("s1")]);
     assert_eq!(world.ask(link, &mut phone, "control.slashCommands", params)["r"]["commands"], json!([]));
@@ -206,18 +203,18 @@ fn what_a_session_can_do_is_told_with_a_reason() {
 #[test]
 fn todos_go_both_ways() {
     let (mut world, mut phone, link) = paired();
-    let todo = Todo { id: "t1".into(), title: "Buy milk".into(), date: "2027-01-15".into(), ..Todo::default() };
+    let todo = Todo::new("t1".into(), "Buy milk".into()).with_date("2027-01-15".into());
     let id = begin(&mut world, link, &mut phone, "todos.list", json!({ "date": "2027-01-15" }));
     let (call, asked) = world.pending("list").pop().unwrap();
     assert_eq!(asked["date"], "2027-01-15");
-    world.fake.reply(call, &Listing { date: "2027-01-15".into(), todos: vec![todo.clone()], ..Listing::default() });
+    world.fake.reply(call, &Listing::new().with_date("2027-01-15".into()).with_todos(vec![todo.clone()]));
     let day = world.answer(&mut phone, id).unwrap()["r"].clone();
     assert_eq!(day["todos"], json!([{ "id": "t1", "title": "Buy milk", "completed": false, "createdAt": 0, "date": "2027-01-15" }]));
     assert_eq!((&day["scheduled"], &day["activeTodoId"]), (&json!([]), &json!(null)));
     let id = begin(&mut world, link, &mut phone, "todos.update", json!({ "id": "t1", "completed": true }));
     let (call, asked) = world.pending("update").pop().unwrap();
     assert_eq!((&asked["id"], &asked["completed"]), (&json!("t1"), &json!(true)));
-    world.fake.reply(call, &Todo { completed: true, ..todo });
+    world.fake.reply(call, &todo.with_completed(true));
     assert_eq!(world.answer(&mut phone, id).unwrap()["r"]["completed"], true);
     let id = begin(&mut world, link, &mut phone, "todos.remove", json!({ "id": "t1" }));
     let (call, _) = world.pending("remove").pop().unwrap();
@@ -236,7 +233,7 @@ fn locking_and_staying_awake_are_told() {
     world.fake.emit(PowerV1::lock(), &());
     world.fake.emit(PowerV1::unlock(), &());
     world.fake.emit(KeepAwakeV1::status(), &Awake::default());
-    world.fake.emit(KeepAwakeV1::status(), &Awake { active: true, manual: true, ..Awake::default() });
+    world.fake.emit(KeepAwakeV1::status(), &Awake::new().with_active(true).with_manual(true));
     assert_eq!(
         world.heard(&mut phone),
         [

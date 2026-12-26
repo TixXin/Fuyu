@@ -41,7 +41,7 @@ fn to_local_ms(utc_ms: u64, env: &Env) -> u64 {
 }
 
 fn field_with_help(key: &str, title: &str, help: String, control: Control) -> Field {
-    Field { help, ..Field::new(key, title, control) }
+    Field::new(key, title, control).with_help(help)
 }
 
 fn status_section(host: &ImageHost, missing: &[Missing], env: &Env) -> Section {
@@ -56,17 +56,17 @@ fn status_section(host: &ImageHost, missing: &[Missing], env: &Env) -> Section {
             .join(" · ");
         (env.tf("status.missing", &[("items", &items)]), Tone::Warn)
     };
-    rows.push(Field::new("status", env.t("status.title"), Control::Status { text: summary, tone }));
+    rows.push(Field::new("status", env.t("status.title"), Control::status(summary, tone)));
 
     if let Some(last) = &host.last {
         let clock = format_clock(to_local_ms(last.at, env));
         let label = env.tf(if last.test { "status.lastTest" } else { "status.lastUpload" }, &[("clock", &clock)]);
         let text = format!("{label}\n{}", last.url);
-        rows.push(Field::new("last", env.t("status.lastTitle"), Control::Status { text, tone: Tone::Plain }));
+        rows.push(Field::new("last", env.t("status.lastTitle"), Control::status(text, Tone::Plain)));
         rows.push(Field::new(
             "copyLast",
             env.t("status.copyLastTitle"),
-            Control::Button { label: env.t("status.copyLast").to_owned() },
+            Control::button(env.t("status.copyLast").to_owned()),
         ));
     }
 
@@ -74,10 +74,7 @@ fn status_section(host: &ImageHost, missing: &[Missing], env: &Env) -> Section {
         rows.push(Field::new(
             "notice",
             env.t("status.noticeTitle"),
-            Control::Status {
-                text: notice.text.clone(),
-                tone: if notice.bad { Tone::Warn } else { Tone::Good },
-            },
+            Control::status(notice.text.clone(), if notice.bad { Tone::Warn } else { Tone::Good }),
         ));
     }
 
@@ -85,11 +82,11 @@ fn status_section(host: &ImageHost, missing: &[Missing], env: &Env) -> Section {
         rows.push(Field::new(
             "error",
             env.t("status.errorTitle"),
-            Control::Status { text: failure_text(error, env), tone: Tone::Danger },
+            Control::status(failure_text(error, env), Tone::Danger),
         ));
     }
 
-    Section { title: env.t("status.title").to_owned(), hint: String::new(), rows }
+    Section::new(rows).with_title(env.t("status.title").to_owned()).with_hint(String::new())
 }
 
 fn storage_section(host: &ImageHost, env: &Env) -> Section {
@@ -98,29 +95,26 @@ fn storage_section(host: &ImageHost, env: &Env) -> Section {
         "endpoint",
         env.t("storage.endpoint"),
         env.t("storage.endpointHint").to_owned(),
-        Control::Text { value: config.endpoint.clone(), placeholder: "https://...".to_owned() },
+        Control::text(config.endpoint.clone(), "https://...".to_owned()),
     )];
     if !config.endpoint.is_empty() && parse_endpoint(&config.endpoint).is_none() {
         rows.push(Field::new(
             "endpointWarn",
             env.t("storage.warning"),
-            Control::Status { text: env.t("storage.endpointBad").to_owned(), tone: Tone::Danger },
+            Control::status(env.t("storage.endpointBad").to_owned(), Tone::Danger),
         ));
     }
 
     rows.push(Field::new(
         "bucket",
         env.t("storage.bucket"),
-        Control::Text {
-            value: config.bucket.clone(),
-            placeholder: env.t("storage.bucketPlaceholder").to_owned(),
-        },
+        Control::text(config.bucket.clone(), env.t("storage.bucketPlaceholder").to_owned()),
     ));
     if !config.bucket.is_empty() && !bucket_valid(&config.bucket) {
         rows.push(Field::new(
             "bucketWarn",
             env.t("storage.warning"),
-            Control::Status { text: env.t("storage.bucketBad").to_owned(), tone: Tone::Danger },
+            Control::status(env.t("storage.bucketBad").to_owned(), Tone::Danger),
         ));
     }
 
@@ -128,7 +122,7 @@ fn storage_section(host: &ImageHost, env: &Env) -> Section {
         "region",
         env.t("storage.region"),
         env.t("storage.regionHint").to_owned(),
-        Control::Text { value: config.region.clone(), placeholder: "auto".to_owned() },
+        Control::text(config.region.clone(), "auto".to_owned()),
     ));
 
     rows.push(field_with_help(
@@ -138,11 +132,7 @@ fn storage_section(host: &ImageHost, env: &Env) -> Section {
         Control::Toggle(config.path_style),
     ));
 
-    Section {
-        title: env.t("storage.title").to_owned(),
-        hint: env.t("storage.hint").to_owned(),
-        rows,
-    }
+    Section::new(rows).with_title(env.t("storage.title").to_owned()).with_hint(env.t("storage.hint").to_owned())
 }
 
 fn keys_section(host: &ImageHost, env: &Env) -> Section {
@@ -150,28 +140,26 @@ fn keys_section(host: &ImageHost, env: &Env) -> Section {
     let key_row = |key: &str, title: &str, saved: bool| {
         let help = env.t(if saved { "keys.saved" } else { "keys.notSaved" }).to_owned();
         let placeholder = env.t(if saved { "keys.placeholderSaved" } else { "keys.placeholder" }).to_owned();
-        field_with_help(key, title, help, Control::Secret { kept: saved, placeholder })
+        field_with_help(key, title, help, Control::secret(saved, placeholder))
     };
 
     let mut clear = Field::new(
         "clearKeys",
         env.t("keys.clearTitle"),
-        Control::Button { label: env.t("keys.clear").to_owned() },
+        Control::button(env.t("keys.clear").to_owned()),
     );
     if !keys.any() {
         clear.disabled = env.t("keys.clearDisabled").to_owned();
     }
 
     let hint = env.t(if env.system() == "macos" { "keys.hintMac" } else { "keys.hintWin" }).to_owned();
-    Section {
-        title: env.t("keys.title").to_owned(),
-        hint,
-        rows: vec![
+    Section::new(vec![
             key_row("accessKeyId", env.t("keys.accessKeyId"), keys.access_key_id),
             key_row("secretAccessKey", env.t("keys.secretAccessKey"), keys.secret_access_key),
             clear,
-        ],
-    }
+        ])
+        .with_title(env.t("keys.title").to_owned())
+        .with_hint(hint)
 }
 
 fn link_section(host: &ImageHost, env: &Env) -> Section {
@@ -181,20 +169,20 @@ fn link_section(host: &ImageHost, env: &Env) -> Section {
         "prefix",
         env.t("link.prefix"),
         env.tf("link.prefixHint", &[("example", &example)]),
-        Control::Text { value: config.prefix.clone(), placeholder: "fuyu/".to_owned() },
+        Control::text(config.prefix.clone(), "fuyu/".to_owned()),
     )];
 
     rows.push(field_with_help(
         "publicBase",
         env.t("link.publicBase"),
         env.t("link.publicBaseHint").to_owned(),
-        Control::Text { value: config.public_base.clone(), placeholder: "https://...".to_owned() },
+        Control::text(config.public_base.clone(), "https://...".to_owned()),
     ));
     if !public_base_valid(&config.public_base) {
         rows.push(Field::new(
             "publicBaseWarn",
             env.t("storage.warning"),
-            Control::Status { text: env.t("link.publicBaseBad").to_owned(), tone: Tone::Danger },
+            Control::status(env.t("link.publicBaseBad").to_owned(), Tone::Danger),
         ));
     }
 
@@ -205,15 +193,15 @@ fn link_section(host: &ImageHost, env: &Env) -> Section {
     rows.push(Field::new(
         "copyAs",
         env.t("link.copyAs"),
-        Control::Choice { options: copy_options, value: config.copy_as.as_str().to_owned() },
+        Control::choice(copy_options, config.copy_as.as_str().to_owned()),
     ));
 
-    Section { title: env.t("link.title").to_owned(), hint: String::new(), rows }
+    Section::new(rows).with_title(env.t("link.title").to_owned()).with_hint(String::new())
 }
 
 fn test_section(host: &ImageHost, missing: &[Missing], env: &Env) -> Section {
     let label = env.t(if host.ui.busy { "test.running" } else { "test.run" }).to_owned();
-    let mut test_button = Field::new("test", env.t("test.runTitle"), Control::Button { label });
+    let mut test_button = Field::new("test", env.t("test.runTitle"), Control::button(label));
     if host.ui.busy {
         test_button.disabled = env.t("test.disabledBusy").to_owned();
     } else if !missing.is_empty() {
@@ -224,17 +212,15 @@ fn test_section(host: &ImageHost, missing: &[Missing], env: &Env) -> Section {
         "uploadFile",
         env.t("test.uploadFile"),
         env.t("test.uploadFileHelp").to_owned(),
-        Control::Path { value: String::new(), folder: false },
+        Control::path(String::new(), false),
     );
     if host.ui.busy {
         upload_file.disabled = env.t("test.disabledBusy").to_owned();
     }
 
-    Section {
-        title: env.t("test.title").to_owned(),
-        hint: env.t("test.hint").to_owned(),
-        rows: vec![test_button, upload_file],
-    }
+    Section::new(vec![test_button, upload_file])
+        .with_title(env.t("test.title").to_owned())
+        .with_hint(env.t("test.hint").to_owned())
 }
 
 pub fn settings(host: &ImageHost, env: &Env) -> Node {

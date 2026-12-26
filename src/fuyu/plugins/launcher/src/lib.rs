@@ -247,7 +247,7 @@ impl Launcher {
         let turn = self.icons.turn();
         for path in self.icons.next(&readable) {
             let image = cx.service::<PicturesV1>();
-            let request = fuyu_system_image::image::IconOf { path: path.clone(), side: SIDE, output: fuyu_system_image::image::Output::Blob };
+            let request = fuyu_system_image::image::IconOf::new(path.clone(), SIDE).with_output(fuyu_system_image::image::Output::Blob);
             let work = async move { image.icon_of(Caller::default(), request).await };
             cx.run(work, move |made| Act::Icon(turn, path, made.ok().and_then(|made| made.blob)));
         }
@@ -256,7 +256,7 @@ impl Launcher {
     fn let_go(blobs: Vec<u64>, cx: &mut Cx<Act>) {
         for id in blobs {
             let blob = cx.service::<HeldV1>();
-            cx.send(async move { blob.release(Caller::default(), fuyu_system_base::blob::Id { id }).await.map(drop) });
+            cx.send(async move { blob.release(Caller::default(), fuyu_system_base::blob::Id::new(id)).await.map(drop) });
         }
     }
 
@@ -419,7 +419,8 @@ impl Plugin for Launcher {
         }
     }
 
-    fn rows(&self, _surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+    fn rows(&self, request: fuyu_plugin::RowsRequest<'_>) -> Vec<Row> {
+        let fuyu_plugin::RowsRequest { list, from, to, env, .. } = request;
         if list == LIST { page::rows(self, env, from, to) } else { Vec::new() }
     }
 

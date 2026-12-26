@@ -141,7 +141,7 @@ impl Book {
         loop {
             let next = self.state().closed.get(owner).and_then(|ids| ids.front().copied());
             let Some(link) = next else { return };
-            if !self.hearing.send(owner, &Happened::Closed { link }) {
+            if !self.hearing.send(owner, &Happened::closed(link)) {
                 return;
             }
             if let Some(ids) = self.state().closed.get_mut(owner)

@@ -148,8 +148,8 @@ impl Plugin for Notes {
 
     fn view(&self, _surface: &Surface, _env: &Env) -> Node {
         let fields = vec![
-            Field::new("open", "打开", Control::Shortcut { value: String::new(), trouble: String::new() }),
-            Field::new("about", "简介", Control::Long { value: String::new(), placeholder: String::new(), lines: 0 }),
+            Field::new("open", "打开", Control::shortcut(String::new(), String::new())),
+            Field::new("about", "简介", Control::long(String::new(), String::new(), 0)),
         ];
         column([
             Node::from(textarea("draft", "草稿").value(self.draft.as_str()).on(Note::Draft).submit(Note::Send)),
@@ -157,7 +157,7 @@ impl Plugin for Notes {
             code("let a = 1;").language("rust").into(),
             markdown("**正文**").into(),
             diff("甲", "乙").name("a.txt").into(),
-            form([Section { rows: fields, ..Section::default() }]).on(Note::Changed).listening(Note::Listening).into(),
+            form([Section::new(fields)]).on(Note::Changed).listening(Note::Listening).into(),
         ])
         .into()
     }
