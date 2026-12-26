@@ -1,5 +1,6 @@
 mod bar_items;
 mod desktop_edit;
+mod general_edit;
 mod notice_edit;
 
 pub use bar_items::{BarMove, BarMoveReceipt};
@@ -359,6 +360,10 @@ impl Source for Desk {
         self.kept.set("island_off", &off)
     }
 
+    fn set_island_shown_from(&self, original: bool, proposed: bool) -> crate::GeneralSave<bool> {
+        general_edit::visibility(&self.kept, original, proposed)
+    }
+
     fn hover_plugins(&self) -> Vec<Offer> {
         let Ok(kernel) = self.kernel() else { return Vec::new() };
         kernel.plugins().iter().filter(|plugin| available(plugin)).filter_map(|plugin| {
@@ -490,6 +495,10 @@ impl Source for Desk {
 
     fn set_language(&self, language: Language) -> Result<Option<PathBuf>, String> {
         self.kept.replace(LANGUAGE, &language)
+    }
+
+    fn set_language_from(&self, original: Language, proposed: Language) -> crate::GeneralSave<Language> {
+        general_edit::language(&self.kept, original, proposed)
     }
 
     fn proxy(&self) -> (Proxy, Option<String>) {
