@@ -13,7 +13,7 @@ use gpui::{
     size,
 };
 
-use crate::{Popup, PopupDeed, PopupHost, PopupSpec, popup::Looked};
+use crate::{Popup, PopupDeed, PopupHost, PopupSpec, Stays, popup::Looked};
 
 const KEEP: Duration = Duration::from_secs(180);
 
@@ -62,6 +62,10 @@ struct Bench<'a> {
 }
 
 fn bench(pinned: Option<(i32, i32)>, cx: &mut TestAppContext) -> Bench<'_> {
+    staying(Stays::WhileUsed, pinned, cx)
+}
+
+fn staying(stays: Stays, pinned: Option<(i32, i32)>, cx: &mut TestAppContext) -> Bench<'_> {
     let heard = Rc::new(Heard {
         list: cx.update(|cx| cx.focus_handle()),
         deeds: RefCell::default(),
@@ -82,6 +86,7 @@ fn bench(pinned: Option<(i32, i32)>, cx: &mut TestAppContext) -> Bench<'_> {
             anchor: Anchor::Pointer,
             pinned,
             keep: Some(KEEP),
+            stays,
         };
         let eyes = Rc::clone(&seen);
         cx.new(|cx| Popup::seeing(Rc::new(move || eyes.get()), spec, host, cx))
@@ -288,4 +293,42 @@ fn beside_the_start_menu_it_stays_until_the_menu_is_gone(cx: &mut TestAppContext
     });
     look_again(&mut bench);
     assert!(!bench.open());
+}
+
+#[gpui::test]
+fn a_small_window_stays_until_it_is_closed(cx: &mut TestAppContext) {
+    let mut bench = staying(Stays::UntilClosed, None, cx);
+    bench.ask(Popup::open);
+    bench.ask(|popup, cx| popup.hear(Moment::Deactivated, cx));
+    bench.ask(|popup, cx| popup.leave(cx).detach());
+    assert!(bench.open());
+    bench.ask(Popup::press);
+    assert!(bench.open(), "the shortcut brings it to the front first");
+    bench.key("escape");
+    assert!(!bench.open());
+}
+
+#[gpui::test]
+fn a_small_window_forgets_where_it_was_put_once_it_is_gone(cx: &mut TestAppContext) {
+    for (stays, kept) in [
+        (Stays::UntilClosed, false),
+        (Stays::UntilClosedWhereItWasPut, true),
+    ] {
+        let mut bench = staying(stays, Some((40, 60)), cx);
+        bench.ask(Popup::open);
+        bench.ask(Popup::close);
+        assert!(
+            bench
+                .popup
+                .read_with(bench.cx, |popup, _| popup.is_pinned())
+        );
+        bench.cx.executor().advance_clock(KEEP);
+        bench.cx.run_until_parked();
+        assert_eq!(
+            bench
+                .popup
+                .read_with(bench.cx, |popup, _| popup.is_pinned()),
+            kept
+        );
+    }
 }

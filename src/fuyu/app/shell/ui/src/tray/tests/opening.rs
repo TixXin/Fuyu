@@ -5,7 +5,7 @@ use gpui::{AnyElement, App, AppContext, IntoElement, TestAppContext, Window, div
 
 use super::{NOTEPAD, bench, command};
 use crate::{
-    PopupDeed, PopupHost, PopupSpec,
+    PopupDeed, PopupHost, PopupSpec, Stays,
     popup::{Fitted, Looked, Popup},
 };
 
@@ -63,6 +63,7 @@ fn a_card_whose_window_cannot_be_looked_after_says_so_once(cx: &mut TestAppConte
     let popup = cx.update(|cx| {
         app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx);
         let spec = PopupSpec {
+            stays: Stays::default(),
             name: "card".into(),
             size: size(300.0, 300.0),
             anchor: Anchor::Pointer,

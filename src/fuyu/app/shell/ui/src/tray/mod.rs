@@ -29,7 +29,7 @@ pub use state::{Card, Choice, Feature, Page, Switch, TrayState};
 use walk::Walk;
 use words::Word;
 
-use crate::popup::{Fitted, Looked, Popup, PopupDeed, PopupHost, PopupSpec};
+use crate::popup::{Fitted, Looked, Popup, PopupDeed, PopupHost, PopupSpec, Stays};
 
 const WIDTH: f32 = 344.0;
 const FIRST_HEIGHT: f32 = 480.0;
@@ -176,6 +176,7 @@ impl TrayCard {
             failed: Rc::new(move |cx| drop(card.update(cx, |card, cx| card.want_menu(cx)))),
         };
         let spec = PopupSpec {
+            stays: Stays::default(),
             name: Word::Card.shared(app_kit::Theme::of(cx).lang),
             size: size(WIDTH, FIRST_HEIGHT),
             anchor: Anchor::Pointer,

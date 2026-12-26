@@ -29,6 +29,15 @@ pub struct PopupSpec {
     pub anchor: Anchor,
     pub pinned: Option<(i32, i32)>,
     pub keep: Option<Duration>,
+    pub stays: Stays,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stays {
+    #[default]
+    WhileUsed,
+    UntilClosed,
+    UntilClosedWhereItWasPut,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,7 +142,28 @@ impl Popup {
         self.spec.pinned.is_some()
     }
 
+    fn lasts(&self) -> bool {
+        self.is_pinned() || self.spec.stays != Stays::WhileUsed
+    }
+
+    pub fn aim_from(&mut self, anchor: Anchor) {
+        self.spec.anchor = anchor;
+    }
+
+    pub fn open_at(&mut self, anchor: Option<Anchor>, cx: &mut Context<Self>) {
+        if let Some(anchor) = anchor.filter(|_| !self.is_open()) {
+            self.spec.anchor = anchor;
+            if self.spec.stays != Stays::WhileUsed {
+                self.spec.pinned = None;
+            }
+        }
+        self.open(cx);
+    }
+
     pub fn press(&mut self, cx: &mut Context<Self>) {
+        if self.is_open() && self.spec.stays != Stays::WhileUsed && !self.in_front() {
+            return self.take_keyboard(cx);
+        }
         let seen = (self.eyes)();
         let front = if self.fitted.is_some() {
             Front::Plain
@@ -166,7 +196,7 @@ impl Popup {
     }
 
     pub fn leave(&mut self, cx: &mut Context<Self>) -> Task<Result<(), NotBack>> {
-        self.leave_with(!self.is_pinned(), cx)
+        self.leave_with(!self.lasts(), cx)
     }
 
     pub fn hold_open(&mut self, on: bool, cx: &mut Context<Self>) {
@@ -323,7 +353,7 @@ impl Popup {
             ours: self.in_front(),
             window: seen.window,
             front: seen.front,
-            pinned: self.is_pinned(),
+            pinned: self.lasts(),
             capturing: self.held_open,
         };
         if !stays(hold, now) {
@@ -336,7 +366,7 @@ impl Popup {
     }
 
     fn keep_looking(&mut self, cx: &mut Context<Self>) {
-        let pinned = self.is_pinned();
+        let pinned = self.lasts();
         if !self.hold.is_some_and(|hold| looks_again(hold, pinned)) {
             self.looking = None;
             return;
@@ -401,12 +431,17 @@ impl Popup {
         let Some(keep) = self.spec.keep else { return };
         self.leaving = Some(cx.spawn(async move |popup, cx| {
             cx.background_executor().timer(keep).await;
-            drop(popup.update(cx, |popup, cx| popup.drop_window(cx)));
+            drop(popup.update(cx, |popup, cx| {
+                if popup.spec.stays == Stays::UntilClosed {
+                    popup.spec.pinned = None;
+                }
+                popup.drop_window(cx);
+            }));
         }));
     }
 
     pub(crate) fn moved(&mut self, cx: &mut Context<Self>) {
-        if !self.is_pinned() || !self.is_open() {
+        if !self.lasts() || !self.is_open() {
             return;
         }
         let rest = app_kit::Theme::of(cx).motion.rest;
@@ -414,7 +449,7 @@ impl Popup {
             cx.background_executor().timer(rest).await;
             drop(popup.update(cx, |popup, cx| {
                 let now = popup.frame().map(|frame| (frame.left, frame.top));
-                if popup.is_pinned() && now != popup.spec.pinned {
+                if popup.lasts() && now != popup.spec.pinned {
                     popup.spec.pinned = now;
                     popup.tell(PopupDeed::Pinned(now), cx);
                 }

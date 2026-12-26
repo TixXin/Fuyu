@@ -7,7 +7,7 @@ use gpui::{
     div, px,
 };
 
-use super::{Popup, PopupHost};
+use super::{Popup, PopupHost, Stays};
 use crate::{letters::lettered, window::closes_a_window, words::Word};
 
 pub const BAR: f32 = 32.0;
@@ -17,6 +17,7 @@ pub struct Sheet {
     host: Rc<dyn PopupHost>,
     name: SharedString,
     barred: bool,
+    stays: Stays,
     pinned: bool,
 }
 
@@ -26,6 +27,7 @@ impl Sheet {
         host: Rc<dyn PopupHost>,
         name: SharedString,
         barred: bool,
+        stays: Stays,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -44,6 +46,7 @@ impl Sheet {
             host,
             name,
             barred,
+            stays,
             pinned: false,
         }
     }
@@ -95,13 +98,13 @@ impl Sheet {
                     .text_color(theme.colors.dim)
                     .child(div().min_w(px(0.0)).truncate().child(self.name.clone())),
             )
-            .child(
+            .children((self.stays == Stays::WhileUsed).then(|| {
                 Button::icon_only("pin", icon, says.text(theme.lang))
                     .size(Size::S)
                     .on_press(move |_, cx| {
                         drop(pin.update(cx, |popup, cx| popup.pin(!pinned, cx)));
-                    }),
-            )
+                    })
+            }))
             .child(
                 Button::icon_only("close", "x", Word::Close.text(theme.lang))
                     .size(Size::S)

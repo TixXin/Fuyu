@@ -6,7 +6,7 @@ use app_kit::{
     list::{List, ListEvent, ListSpec, Row, Ways},
 };
 use app_shell_core::popup::Anchor;
-use app_shell_ui::{Popup, PopupDeed, PopupHost, PopupSpec};
+use app_shell_ui::{Popup, PopupDeed, PopupHost, PopupSpec, Stays};
 use gpui::{
     AnyElement, App, AppContext, AsyncApp, Entity, Focusable, IntoElement, ParentElement, QuitMode,
     Styled, Window, div, px, size,
@@ -116,6 +116,7 @@ fn made(lang: Lang, cx: &mut App) -> (Entity<Popup>, Entity<List>) {
         list: list.clone(),
     });
     let spec = PopupSpec {
+        stays: Stays::default(),
         name: say("剪贴板", "Clipboard").into(),
         size: size(380.0, 559.0),
         anchor: Anchor::Pointer,

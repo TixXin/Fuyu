@@ -27,7 +27,7 @@ pub use drag::Ground;
 pub use host::{Deed, HeaderEntry, Host, HoverButton, HoverCover, HoverEntry, LineEntry, Notice, PageEntry, Standing, TrailEntry};
 pub use island::{Face, Island, Room};
 pub use pins::{Eyes, Pin, PinChange, PinDeed, PinSource, PinSpec, PinState, open_pin};
-pub use popup::{Popup, PopupDeed, PopupHost, PopupSpec};
+pub use popup::{Popup, PopupDeed, PopupHost, PopupSpec, Stays};
 pub use window::{OpenIsland, open};
 pub use words::Word;
 
