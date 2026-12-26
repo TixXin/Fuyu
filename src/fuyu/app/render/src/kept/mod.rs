@@ -42,8 +42,19 @@ pub(crate) enum Renew {
     Rows(SharedString, Range<usize>),
 }
 
+impl Drop for Page {
+    fn drop(&mut self) {
+        self.shared.drawn.take();
+    }
+}
+
 impl Page {
     pub(crate) fn keep(&mut self, renew: &Renew, window: &mut Window, cx: &mut Context<Self>) {
+        if let Renew::Rows(name, _) = renew
+            && self.kept.lists.get(name.as_ref()).is_some_and(|list| !list.controls_changed)
+        {
+            return;
+        }
         let tree = self.tree.clone();
         let all = matches!(renew, Renew::All);
         let top = At::top(&self.shared);
@@ -171,5 +182,28 @@ impl Page {
         drawn.lives = self.kept.lives.clone();
         drawn.popovers = popovers;
         drawn.areas = self.kept.areas.iter().map(|(key, kept)| (key.clone(), kept.entity.clone())).collect();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fuyu_view::{List, button, row_item};
+    use gpui::TestAppContext;
+
+    #[gpui::test]
+    fn dropping_a_page_releases_a_list_with_child_controls(cx: &mut TestAppContext) {
+        let (_, cx) = cx.add_window_view(|_, _| Page::new(|_| {}));
+        let (list, shared) = cx.update(|window, cx| {
+            let page = cx.new(|_| Page::new(|_| {}));
+            page.update(cx, |page, cx| {
+                let row = row_item("a", "甲").button(button("打开").on("open"));
+                page.set(List::of("files", [row]).into(), window, cx);
+                (page.list("files").expect("the list is kept").downgrade(), Rc::downgrade(&page.shared))
+            })
+        });
+        cx.run_until_parked();
+        assert!(list.upgrade().is_none());
+        assert!(shared.upgrade().is_none());
     }
 }

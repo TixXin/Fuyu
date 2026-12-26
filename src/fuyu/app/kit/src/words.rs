@@ -113,6 +113,7 @@ words! {
     Undo: "撤销", "Undo";
     Close: "关闭", "Close";
     Rename: "改名", "Rename";
+    RowGone: "列表已更新，请重新选择", "The list changed. Please choose again.";
     Back: "返回", "Back";
     Nothing: "这里还没有内容", "Nothing here yet";
     NotKept: "没存上", "Not saved";

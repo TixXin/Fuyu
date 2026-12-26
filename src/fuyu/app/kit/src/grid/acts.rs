@@ -33,7 +33,7 @@ enum Peek {
 
 impl Grid {
     pub(super) fn about(&self, at: usize) -> Vec<SharedString> {
-        let Some(row) = self.held.find(at) else {
+        let Some(row) = self.held.current(at) else {
             return Vec::new();
         };
         if self.ways.many && self.picks.ids.contains(&row.id) { self.picks.ids.clone() } else { vec![row.id.clone()] }
@@ -55,7 +55,11 @@ impl Grid {
             Some((menu, _)) => menu.clone(),
             None => {
                 let menu = cx.new(Menu::new);
-                let heard = cx.subscribe(&menu, |this, _, MenuPicked(item), cx| cx.emit(ListDone::Menu { rows: this.acts.about.clone(), item: item.clone() }));
+                let heard = cx.subscribe(&menu, |this, _, MenuPicked(item, _), cx| {
+                    if this.acts.about.iter().all(|id| this.held.fresh_place(id).is_some()) {
+                        cx.emit(ListDone::Menu { rows: this.acts.about.clone(), item: item.clone() });
+                    }
+                });
                 self.acts.menu = Some((menu.clone(), heard));
                 menu
             }
@@ -74,7 +78,7 @@ impl Grid {
             return false;
         };
         if self.ways.renames && stroke.key == "f2" && !stroke.modifiers.modified() {
-            if let Some(id) = self.held.find(at).map(|row| row.id.clone()) {
+            if let Some(id) = self.held.current(at).map(|row| row.id.clone()) {
                 self.rename(&id, window, cx);
             }
             return true;
@@ -103,7 +107,7 @@ impl Grid {
     }
 
     pub fn rename(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(old) = self.held.place(id).and_then(|at| self.held.find(at)).map(crate::list::Row::name) else {
+        let Some(old) = self.held.place(id).and_then(|at| self.held.current(at)).map(crate::list::Row::name) else {
             return;
         };
         let input = name_field(&old, window, cx);

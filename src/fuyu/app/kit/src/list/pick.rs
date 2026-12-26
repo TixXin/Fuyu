@@ -12,6 +12,7 @@ pub(crate) struct Picks {
     anchor: usize,
     root: Option<SharedString>,
     sweep: Option<Range<usize>>,
+    next: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +40,10 @@ impl Picks {
         self.ids = ids;
     }
 
+    pub fn cancel(&mut self) {
+        self.sweep = None;
+    }
+
     pub fn clear(&mut self) -> bool {
         let any = !self.ids.is_empty() || self.sweep.is_some();
         self.set(Vec::new());
@@ -47,11 +52,11 @@ impl Picks {
 
     pub fn stand(&mut self, at: usize, held: &Held) {
         self.anchor = at;
-        self.root = held.find(at).map(|row| row.id.clone());
+        self.root = held.current(at).map(|row| row.id.clone());
     }
 
     pub fn toggle(&mut self, at: usize, held: &Held) -> bool {
-        let Some(id) = held.find(at).map(|row| row.id.clone()) else {
+        let Some(id) = held.current(at).map(|row| row.id.clone()) else {
             return false;
         };
         self.stand(at, held);
@@ -71,22 +76,31 @@ impl Picks {
 
     pub fn span(&mut self, range: Range<usize>, held: &mut Held, total: usize) -> bool {
         self.ids.clear();
-        held.ask(range.clone());
+        self.next = range.start;
         self.sweep = Some(range);
         self.finish(held, total)
     }
 
-    pub fn finish(&mut self, held: &Held, total: usize) -> bool {
+    pub fn finish(&mut self, held: &mut Held, total: usize) -> bool {
         let Some(range) = self.sweep.clone() else {
             return false;
         };
         let range = range.start..range.end.min(total);
-        let ids: Option<Vec<_>> = range.map(|at| held.find(at).map(|row| row.id.clone())).collect();
+        while self.next < range.end {
+            if held.current(self.next).is_none() {
+                if !held.ask(self.next..range.end) {
+                    self.cancel();
+                }
+                return false;
+            }
+            self.next += 1;
+        }
+        let ids: Option<Vec<_>> = range.map(|at| held.current(at).map(|row| row.id.clone())).collect();
         let Some(ids) = ids else {
+            self.cancel();
             return false;
         };
         self.set(ids);
-        self.order(held);
         true
     }
 
@@ -143,9 +157,9 @@ impl List {
     }
 
     pub(super) fn finish_picks(&mut self, cx: &mut Context<Self>) {
-        let swept = self.picks.finish(&self.held, self.spec.total);
-        let dropped = self.picks.drop_gone(&self.held, self.spec.total);
-        self.tell_picks(swept || dropped, cx);
+        let changed = self.picks.finish(&mut self.held, self.spec.total) || self.picks.drop_gone(&self.held, self.spec.total);
+        self.tell_picks(changed, cx);
+        self.ask_later(cx);
     }
 
     fn tell_picks(&self, changed: bool, cx: &mut Context<Self>) {
@@ -155,15 +169,17 @@ impl List {
         cx.notify();
     }
 
-    pub(super) fn tick(&self, item: usize, picked: bool, name: &SharedString, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn tick(&self, id: SharedString, picked: bool, name: &SharedString, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         mark(picked, true, theme)
             .id("tick")
             .role(Role::CheckBox)
             .aria_label(name.clone())
             .aria_toggled(Toggled::from(picked))
-            .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 cx.stop_propagation();
-                if let Some(Item::Row(at)) = this.items.get(item).copied() {
+                if let Some(item) = this.clicked(&id, window, cx)
+                    && let Item::Row(at) = this.items[item]
+                {
                     this.at = item;
                     let how = How::from(event.modifiers(), cx);
                     this.choose_one(at, if how == How::Plain { How::Toggle } else { how }, cx);

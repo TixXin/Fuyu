@@ -137,6 +137,17 @@ fn on_a_mac_command_backspace_in_a_search_with_words_deletes_nothing(cx: &mut Te
     cx.need(Role::Menu, "条目");
 }
 
+#[test]
+fn a_disabled_parent_blocks_search_shortcuts_and_navigation() {
+    let child = MenuItem::new("drop", "移除").shortcut("Delete");
+    let inner = MenuItem::new("inner", "操作").inside(vec![MenuGroup::new(vec![child])]);
+    let parent = MenuItem::new("parent", "高级").inside(vec![MenuGroup::new(vec![inner])]).disabled(true);
+    let spec = MenuSpec::new("菜单", vec![MenuGroup::new(vec![parent])]).search();
+    assert!(found(&spec.groups, "移除").is_empty());
+    assert!(spec.page(&["parent".into()]).is_none());
+    assert_eq!(spec.meant(&Keystroke::parse("delete").expect("a key")), None);
+}
+
 #[gpui::test]
 fn searching_looks_into_the_pages(cx: &mut TestAppContext) {
     let (log, cx) = opened(cx, true);

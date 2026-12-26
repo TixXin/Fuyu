@@ -11,7 +11,7 @@ pub use spec::{MenuGroup, MenuItem, MenuSpec};
 use spec::found;
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct MenuPicked(pub SharedString);
+pub struct MenuPicked(pub SharedString, pub Option<bool>);
 
 struct Open {
     spec: MenuSpec,
@@ -169,16 +169,24 @@ impl Menu {
             }
             return;
         }
+        self.choose(item.id, Some(at), window, cx);
+    }
+
+    fn choose(&mut self, id: SharedString, at: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(item) = self.open.as_mut().and_then(|open| enabled(&mut open.spec.groups, &id)) else {
+            return;
+        };
+        item.checked = item.checked.map(|checked| !checked);
+        let picked = MenuPicked(id, item.checked);
         if item.stays {
-            self.point(at, false, cx);
-            if let Some(open) = &mut self.open {
-                flip(&mut open.spec.groups, &item.id);
+            if let Some(at) = at {
+                self.point(at, false, cx);
             }
             cx.notify();
         } else {
             self.close(window, cx);
         }
-        cx.emit(MenuPicked(item.id));
+        cx.emit(picked);
     }
 
     fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
@@ -201,8 +209,7 @@ impl Menu {
         let searching = open.search.is_some();
         let at = open.at;
         if let Some(id) = open.spec.meant(stroke).filter(|_| !searching || stroke.modifiers.control || stroke.modifiers.platform || stroke.modifiers.alt) {
-            self.close(window, cx);
-            cx.emit(MenuPicked(id));
+            self.choose(id, None, window, cx);
             return true;
         }
         let held = stroke.modifiers;
@@ -322,13 +329,17 @@ fn way(groups: &[MenuGroup], id: &SharedString) -> Option<Vec<SharedString>> {
     None
 }
 
-fn flip(groups: &mut [MenuGroup], id: &SharedString) {
-    for item in groups.iter_mut().flat_map(|group| &mut group.items) {
-        if item.id == *id {
-            item.checked = item.checked.map(|checked| !checked);
+fn enabled<'a>(groups: &'a mut [MenuGroup], id: &SharedString) -> Option<&'a mut MenuItem> {
+    for item in groups.iter_mut().flat_map(|group| &mut group.items).filter(|item| !item.disabled) {
+        if item.inside.is_empty() {
+            if item.id == *id {
+                return Some(item);
+            }
+        } else if let Some(found) = enabled(&mut item.inside, id) {
+            return Some(found);
         }
-        flip(&mut item.inside, id);
     }
+    None
 }
 
 impl Render for Menu {
@@ -448,16 +459,16 @@ pub type MenuOf = Rc<dyn Fn(&mut Window, &mut App) -> MenuSpec>;
 struct Kept {
     menu: Entity<Menu>,
     target: Bounds<Pixels>,
-    pick: Option<Choose<SharedString>>,
+    pick: Option<Choose<MenuPicked>>,
 }
 
-fn kept(id: &ElementId, pick: Option<Choose<SharedString>>, window: &mut Window, cx: &mut App) -> Entity<Kept> {
+fn kept(id: &ElementId, pick: Option<Choose<MenuPicked>>, window: &mut Window, cx: &mut App) -> Entity<Kept> {
     let state = window.use_keyed_state((id.clone(), "menu"), cx, |window, cx| {
         let menu = cx.new(Menu::new);
-        cx.subscribe_in(&menu, window, |kept: &mut Kept, _, MenuPicked(id), window, cx| {
+        cx.subscribe_in(&menu, window, |kept: &mut Kept, _, picked: &MenuPicked, window, cx| {
             if let Some(pick) = kept.pick.clone() {
-                let id = id.clone();
-                window.defer(cx, move |window, cx| pick(id, window, cx));
+                let picked = picked.clone();
+                window.defer(cx, move |window, cx| pick(picked, window, cx));
             }
         })
         .detach();
@@ -485,7 +496,7 @@ pub struct ContextMenu {
     id: ElementId,
     menu: MenuOf,
     child: AnyElement,
-    on_pick: Option<Choose<SharedString>>,
+    on_pick: Option<Choose<MenuPicked>>,
 }
 
 impl ContextMenu {
@@ -494,7 +505,7 @@ impl ContextMenu {
     }
 
     pub fn on_pick(mut self, pick: impl Fn(SharedString, &mut Window, &mut App) + 'static) -> Self {
-        self.on_pick = Some(Rc::new(pick));
+        self.on_pick = Some(Rc::new(move |picked, window, cx| pick(picked.0, window, cx)));
         self
     }
 }
@@ -521,14 +532,16 @@ impl RenderOnce for ContextMenu {
                 if menu.read(cx).is_open() {
                     return;
                 }
-                let spec = made(window, cx);
+                let mut spec = made(window, cx);
                 if asks_for_menu(&event.keystroke) {
                     cx.stop_propagation();
                     let target = state.read(cx).target;
                     menu.update(cx, |menu, cx| menu.open(spec, target, window, cx));
-                } else if let Some(id) = spec.meant(&event.keystroke) {
+                } else if let Some(id) = spec.meant(&event.keystroke)
+                    && let Some(item) = enabled(&mut spec.groups, &id)
+                {
                     cx.stop_propagation();
-                    menu.update(cx, |_, cx| cx.emit(MenuPicked(id)));
+                    menu.update(cx, |_, cx| cx.emit(MenuPicked(id, item.checked.map(|checked| !checked))));
                 }
             })
     }
@@ -542,7 +555,7 @@ pub struct MenuButton {
     icon: IconSource,
     size: Size,
     menu: MenuOf,
-    on_pick: Option<Choose<SharedString>>,
+    on_pick: Option<Choose<MenuPicked>>,
 }
 
 impl MenuButton {
@@ -571,6 +584,11 @@ impl MenuButton {
     }
 
     pub fn on_pick(mut self, pick: impl Fn(SharedString, &mut Window, &mut App) + 'static) -> Self {
+        self.on_pick = Some(Rc::new(move |picked, window, cx| pick(picked.0, window, cx)));
+        self
+    }
+
+    pub fn on_choice(mut self, pick: impl Fn(MenuPicked, &mut Window, &mut App) + 'static) -> Self {
         self.on_pick = Some(Rc::new(pick));
         self
     }

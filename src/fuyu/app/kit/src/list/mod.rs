@@ -140,6 +140,10 @@ impl List {
     }
 
     pub fn respec(&mut self, spec: ListSpec, cx: &mut Context<Self>) {
+        if let Some(fed) = &mut self.fed {
+            fed.waiting = false;
+        }
+        self.picks.cancel();
         if self.hold_spec(&spec, cx) {
             self.held.stale(self.spec.total);
         } else {
@@ -179,9 +183,17 @@ impl List {
     }
 
     pub fn put_rows(&mut self, from: usize, rows: Vec<Row>, cx: &mut Context<Self>) {
+        if self.fed.as_ref().is_some_and(|fed| fed.waiting) {
+            return;
+        }
         if !self.hold_rows(from, &rows, cx) {
             self.take_rows(from, rows, cx);
         }
+    }
+
+    pub fn rows_failed(&mut self, from: usize, cx: &mut Context<Self>) {
+        self.held.failed(from);
+        self.finish_picks(cx);
     }
 
     fn take_rows(&mut self, from: usize, rows: Vec<Row>, cx: &mut Context<Self>) {
@@ -191,7 +203,13 @@ impl List {
             self.carry = None;
         }
         self.held.put(from, rows, self.spec.total);
-        let place = |at: usize| self.items.iter().position(|item| matches!(item, Item::Row(row) if *row >= at)).unwrap_or(self.items.len());
+        let place = |at: usize| {
+            if self.spec.groups.is_empty() {
+                at.min(self.items.len())
+            } else {
+                self.items.iter().position(|item| matches!(item, Item::Row(row) if *row >= at)).unwrap_or(self.items.len())
+            }
+        };
         self.state.remeasure_items(place(from)..place(end));
         self.settle(cx);
         self.finish_picks(cx);
@@ -249,7 +267,7 @@ impl List {
         let Some(Item::Row(at)) = self.items.get(item) else {
             return;
         };
-        let Some(id) = self.held.find(*at).filter(|row| row.inside.is_some()).map(|row| row.id.clone()) else {
+        let Some(id) = self.held.current(*at).filter(|row| row.inside.is_some()).map(|row| row.id.clone()) else {
             return;
         };
         let changed = if open { self.opened.insert(id.clone()) } else { self.opened.remove(&id) };
@@ -260,11 +278,21 @@ impl List {
         }
     }
 
+    fn clicked(&self, id: &SharedString, window: &Window, cx: &mut App) -> Option<usize> {
+        let item = self.held.fresh_place(id).and_then(|at| self.items.iter().position(|item| *item == Item::Row(at)));
+        if item.is_none() {
+            row_gone(window, cx);
+        }
+        item
+    }
+
     fn digit(&mut self, digit: usize, cx: &mut Context<Self>) -> bool {
         let Some(row) = self.ways.digits.map(|first| first + digit - 1).filter(|row| self.held.find(*row).is_some()) else {
             return false;
         };
-        if let Some(item) = self.items.iter().position(|item| *item == Item::Row(row)) {
+        if self.held.current(row).is_some()
+            && let Some(item) = self.items.iter().position(|item| *item == Item::Row(row))
+        {
             self.act(item, How::Plain, cx);
         }
         true
@@ -279,7 +307,7 @@ impl List {
         match self.items.get(item).copied() {
             Some(Item::Head(group)) => self.fold(group, cx),
             Some(Item::Row(at)) => {
-                let Some(row) = self.held.find(at) else {
+                let Some(row) = self.held.current(at) else {
                     return;
                 };
                 let (id, presses, folds) = (row.id.clone(), row.presses, row.inside.is_some());
@@ -376,11 +404,17 @@ impl List {
 
     fn heading(&self, item: usize, group: usize, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let Group { id, title, count, .. } = self.spec.groups[group].clone();
-        heading(group, title, self.badge(&id, count), !self.closed.contains(&id), theme)
+        heading(&id, title, self.badge(&id, count), !self.closed.contains(&id), theme)
             .when(item == self.at, |made| made.aria_active_descendant())
             .ring_when(self.keyboard && item == self.at, theme)
             .when(self.lands_on(group), |made| made.bg(theme.wash(Tone::Accent)).chosen(true, theme))
-            .on_click(cx.listener(move |this, _, _, cx| this.act(item, How::Plain, cx)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(group) = this.spec.groups.iter().position(|group| group.id == id)
+                    && let Some(item) = this.items.iter().position(|item| *item == Item::Head(group))
+                {
+                    this.act(item, How::Plain, cx);
+                }
+            }))
             .into_any_element()
     }
 
@@ -416,16 +450,21 @@ impl List {
         let inside = row.inside.as_ref().filter(|_| open).map(&mut draw);
         let ground = over(colors.hover, over(colors.card, colors.base));
         let shown = here && self.keyboard;
-        let tick = self.ways.many.then(|| self.tick(item, picked, &name, theme, cx));
+        let tick = self.ways.many.then(|| self.tick(row.id.clone(), picked, &name, theme, cx));
         let digit = self.ways.digits.and_then(|first| at.checked_sub(first)).filter(|step| *step < 9).map(|step| Badge::new(BadgeKind::Key((step + 1).to_string().into())));
         let line_at = self.line(at);
         let faded = self.carried(at);
 
         let more = self.ways.menu.is_some().then(|| {
             let this = cx.entity().downgrade();
+            let id = row.id.clone();
             Button::icon_only("row-more", "ellipsis", format!("{} {name}", Word::Others.text(theme.lang))).size(Size::Xs).on_press(move |window, cx| {
                 let point = window.mouse_position();
-                let _ = this.update(cx, |this, cx| this.open_menu_at(item, point, window, cx));
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(item) = this.clicked(&id, window, cx) {
+                        this.open_menu_at(item, point, window, cx);
+                    }
+                });
             })
         });
 
@@ -468,9 +507,14 @@ impl List {
             .when(!trail.is_empty() || digit.is_some(), |made| made.child(div().flex_none().flex().items_center().whitespace_nowrap().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(trail).children(digit.map(|digit| div().relative().self_stretch().flex().items_center().child(digit).children(over_digit)))))
             .when(folds, |made| {
                 let this = cx.entity().downgrade();
+                let id = row.id.clone();
                 let word = if open { Word::Less } else { Word::More };
-                made.child(Button::icon_only("unfold", if open { "chevron-up" } else { "chevron-down" }, format!("{} {name}", word.text(theme.lang))).size(Size::Xs).expanded(open).on_press(move |_, cx| {
-                    let _ = this.update(cx, |this, cx| this.unfold_row(item, !open, cx));
+                made.child(Button::icon_only("unfold", if open { "chevron-up" } else { "chevron-down" }, format!("{} {name}", word.text(theme.lang))).size(Size::Xs).expanded(open).on_press(move |window, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        if let Some(item) = this.clicked(&id, window, cx) {
+                            this.unfold_row(item, !open, cx);
+                        }
+                    });
                 }))
             })
             .children(over_row);
@@ -511,9 +555,12 @@ impl List {
             })
             .on_hover(cx.listener(move |this, on: &bool, _, _| this.pointed(&id, *on)))
             .when(self.ways.menu.is_some(), |made| {
+                let id = row.id.clone();
                 made.on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    this.open_menu_at(item, event.position, window, cx);
+                    if let Some(item) = this.clicked(&id, window, cx) {
+                        this.open_menu_at(item, event.position, window, cx);
+                    }
                 }))
             })
             .children(line_at.map(|line| stroke(&line, theme)))
@@ -523,12 +570,20 @@ impl List {
             .child(line)
             .children(inside.map(|inside| div().w_full().px(theme.space(Size::M)).pb(theme.space(Size::M)).child(inside)))
             .when(acts && renaming.is_none(), |made| {
-                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_click(cx.listener(move |this, event: &ClickEvent, _, cx| this.act(item, How::from(event.modifiers(), cx), cx)))
+                let id = row.id;
+                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                    if let Some(item) = this.clicked(&id, window, cx) {
+                        this.act(item, How::from(event.modifiers(), cx), cx);
+                    }
+                }))
             })
             .into_any_element()
     }
 
     fn ask_later(&mut self, cx: &mut Context<Self>) {
+        if self.fed.as_ref().is_some_and(|fed| fed.waiting) || self.rest.rows.is_some() {
+            return;
+        }
         if self.held.lacks() && !std::mem::replace(&mut self.asking, true) {
             let this = cx.entity().downgrade();
             cx.defer(move |cx| {
@@ -539,16 +594,27 @@ impl List {
 
     fn ask(&mut self, cx: &mut Context<Self>) {
         self.asking = false;
+        if self.fed.as_ref().is_some_and(|fed| fed.waiting) {
+            return;
+        }
         for range in self.held.wanted(self.spec.total) {
             cx.emit(ListEvent::Need(range));
         }
     }
 }
 
-pub(crate) fn heading(group: usize, title: SharedString, badge: SharedString, open: bool, theme: &Theme) -> Stateful<Div> {
+pub(crate) fn row_gone(window: &Window, cx: &mut App) {
+    let handle = window.window_handle();
+    let toast = crate::toast::Toast::new("row-gone", Word::RowGone.shared(Theme::of(cx).lang));
+    cx.defer(move |cx| {
+        toast.show_over(handle, cx);
+    });
+}
+
+pub(crate) fn heading(group: &SharedString, title: SharedString, badge: SharedString, open: bool, theme: &Theme) -> Stateful<Div> {
     let colors = theme.colors;
     div()
-        .id(("head", group))
+        .id(SharedString::from(format!("head-{group}")))
         .role(Role::Button)
         .aria_label(title.clone())
         .aria_expanded(open)

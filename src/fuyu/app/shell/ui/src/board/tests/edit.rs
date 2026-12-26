@@ -66,6 +66,21 @@ fn every_change_is_handed_out_to_be_saved(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn adding_uses_the_kind_that_was_shown_even_after_the_catalog_changes(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, &[]);
+    bench.edit();
+    bench.press("Add widget");
+    bench.ask(|board, cx| board.set_kinds(vec![kind("b", &["s"]), kind("a", &["s"])], cx));
+    bench.press("The a");
+    assert_eq!(bench.order(), "a");
+    bench.press("Add widget");
+    let other = super::WidgetKind { plugin: "other".into(), ..kind("b", &["s"]) };
+    bench.ask(|board, cx| board.set_kinds(vec![other], cx));
+    bench.press("The b");
+    assert_eq!(bench.order(), "a");
+}
+
+#[gpui::test]
 fn the_same_widget_can_be_added_again(cx: &mut TestAppContext) {
     let mut bench = bench(cx, &[("a", "s")]);
     bench.edit();

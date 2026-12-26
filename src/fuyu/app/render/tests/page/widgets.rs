@@ -83,6 +83,8 @@ fn a_menu_button_hands_back_the_action_of_the_item(cx: &mut TestAppContext) {
     cx.press(Role::Button, "操作");
     cx.press(Role::MenuItemCheckBox, "换行");
     assert_eq!(told.take(), [act("wrap", true)]);
+    cx.press(Role::MenuItemCheckBox, "换行");
+    assert_eq!(told.take(), [act("wrap", false)]);
     cx.press(Role::MenuItem, "停用的");
     assert!(told.take().is_empty());
     cx.press(Role::MenuItem, "更多项");
@@ -164,7 +166,12 @@ fn rows_that_arrive_later_bring_their_menus(cx: &mut TestAppContext) {
     right_click(cx, Role::ListItem, "第一条");
     cx.press(Role::MenuItem, "置顶");
     assert_eq!(told.take(), [json!({ "action": "\"pin\"", "list": "history", "row": "a", "value": ["a"] })]);
+    right_click(cx, Role::ListItem, "第二条");
+    put(&page, cx, "history", vec![with_menu("a", "第一条"), with_menu("c", "第三条")]);
+    cx.press(Role::MenuItem, "置顶");
+    assert!(told.take().is_empty());
     set(&page, cx, column([list("history", 2)]));
+    put(&page, cx, "history", vec![with_menu("b", "第二条"), with_menu("a", "第一条")]);
     right_click(cx, Role::ListItem, "第二条");
     cx.press(Role::MenuItem, "置顶");
     assert!(told.take().contains(&json!({ "action": "\"pin\"", "list": "history", "row": "b", "value": ["b"] })));

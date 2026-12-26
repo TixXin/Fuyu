@@ -22,10 +22,6 @@ fn mark(marked: &ById, id: &SharedString, row: &Rc<view::Row>, has: bool) {
     }
 }
 
-fn having(rows: &BTreeMap<usize, Held>, has: impl Fn(&view::Row) -> bool) -> HashMap<SharedString, Rc<view::Row>> {
-    rows.values().filter(|held| has(&held.row)).map(|held| (held.row.id.clone().into(), Rc::clone(&held.row))).collect()
-}
-
 fn owner(menus: &ById, rows: &[SharedString]) -> Option<Rc<view::Row>> {
     let menus = menus.borrow();
     rows.iter().find_map(|id| menus.get(id).cloned())
@@ -135,6 +131,8 @@ pub(crate) struct ListKept {
     cells: Option<view::Cells>,
     pub rows: BTreeMap<usize, Held>,
     positions: HashMap<SharedString, usize>,
+    fresh: HashSet<usize>,
+    pub(super) controls_changed: bool,
     pub empty: Option<Rc<view::Node>>,
     spec: ListSpec,
     wants: Wants,
@@ -256,21 +254,37 @@ impl ListKept {
                 && self.rows.range(retained).any(|(_, held)| held.row.check_title(true).is_err()))
     }
 
+    fn stale(&mut self) {
+        self.fresh.clear();
+        self.menus.borrow_mut().clear();
+        self.files.borrow_mut().clear();
+    }
+
+    fn fresh_place(&self, id: &SharedString) -> Option<usize> {
+        self.positions.get(id).copied().filter(|place| self.fresh.contains(place))
+    }
+
     fn put(&mut self, name: &SharedString, from: usize, rows: impl IntoIterator<Item = view::Row>, top: &At, cx: &mut Context<Page>) -> usize {
         let mut drawn = Vec::new();
+        self.controls_changed = false;
         for (place, made) in (from..self.spec.total).zip(rows) {
             let stateful = stateful(&made);
             let made = Rc::new(made);
             drawn.push(row(name, &made, top));
             let id = SharedString::from(made.id.clone());
-            mark(&self.menus, &id, &made, made.menu.is_some());
-            mark(&self.files, &id, &made, !made.files.is_empty());
-            if let Some(old) = self.rows.insert(place, Held { row: made, stateful })
+            if let Some(old) = self.rows.get(&place)
                 && self.positions.get(old.row.id.as_str()) == Some(&place)
             {
                 self.positions.remove(old.row.id.as_str());
+                self.menus.borrow_mut().remove(old.row.id.as_str());
+                self.files.borrow_mut().remove(old.row.id.as_str());
             }
+            mark(&self.menus, &id, &made, made.menu.is_some());
+            mark(&self.files, &id, &made, !made.files.is_empty());
             self.positions.insert(id, place);
+            self.fresh.insert(place);
+            let old = self.rows.insert(place, Held { row: made, stateful });
+            self.controls_changed |= stateful || old.is_some_and(|old| old.stateful);
         }
         let end = from + drawn.len();
         if self.menued == self.menus.borrow().is_empty() || self.filed == self.files.borrow().is_empty() {
@@ -367,8 +381,7 @@ impl Page {
                 kept.positions.retain(|_, place| *place < total);
                 kept.wants = wants;
                 kept.ways = ways;
-                *kept.menus.borrow_mut() = having(&kept.rows, |row| row.menu.is_some());
-                *kept.files.borrow_mut() = having(&kept.rows, |row| !row.files.is_empty());
+                kept.stale();
                 kept.cells = cells;
                 kept.keys_from = made.keys_from.clone();
                 kept.entity.respec(spec, cells, cx);
@@ -390,7 +403,11 @@ impl Page {
                 };
                 entity.set_ways(ways.clone(), cx);
                 entity.set_badges(badges, cx);
-                let kept = ListKept { entity, cells, rows: BTreeMap::new(), positions: HashMap::new(), empty, spec, wants, ways, menus: ById::default(), menued: false, files: ById::default(), filed: false, keys_from: made.keys_from.clone(), _heard: heard };
+                let kept = ListKept {
+                    entity, cells, rows: BTreeMap::new(), positions: HashMap::new(), fresh: HashSet::new(), controls_changed: false,
+                    empty, spec, wants, ways, menus: ById::default(), menued: false, files: ById::default(), filed: false,
+                    keys_from: made.keys_from.clone(), _heard: heard,
+                };
                 self.kept.lists.insert(made.id.clone(), kept);
             }
             if let Some(kept) = self.kept.lists.get_mut(&made.id)
@@ -441,10 +458,20 @@ impl Page {
         Some(kept.put(&SharedString::from(list.to_owned()), from, rows, &top, cx))
     }
 
+    pub fn rows_failed(&mut self, list: &str, from: u32, cx: &mut Context<Self>) {
+        let Some(kept) = self.kept.lists.get(list) else { return };
+        match &kept.entity {
+            Shown::List(list) => list.update(cx, |list, cx| list.rows_failed(from as usize, cx)),
+            Shown::Grid(grid) => grid.update(cx, |grid, cx| grid.rows_failed(from as usize, cx)),
+        }
+    }
+
     pub(crate) fn mark_stale(&mut self, list: &str, cx: &mut Context<Self>) -> bool {
-        let Some(kept) = self.kept.lists.get(list) else {
+        let Some(kept) = self.kept.lists.get_mut(list) else {
             return false;
         };
+        kept.stale();
+        kept.arm(&At::top(&self.shared), cx);
         kept.entity.respec(kept.spec.clone(), kept.cells, cx);
         true
     }
@@ -468,11 +495,16 @@ impl Page {
             }
             ListDone::Dragged(rows) => {
                 let gone: Vec<_> = rows.iter().filter(|row| kept.files.borrow().contains_key(*row)).cloned().collect();
-                at.tell(&kept.wants.dragged, list, None, picked(&gone));
+                if !gone.is_empty() {
+                    at.tell(&kept.wants.dragged, list, None, picked(&gone));
+                }
             }
             ListDone::Menu { rows, item } => {
+                if !rows.iter().all(|id| kept.fresh_place(id).is_some()) {
+                    return;
+                }
                 let Some(row) = owner(&kept.menus, rows) else { return };
-                let Some(item) = row.menu.as_ref().and_then(|menu| menu.find(|one| one.id == item.as_ref())) else { return };
+                let Some(item) = row.menu.as_ref().and_then(|menu| draw::menu_item(&menu.groups, item)) else { return };
                 if item.renames {
                     let id = SharedString::from(row.id.clone());
                     match &kept.entity {
@@ -497,18 +529,15 @@ impl Page {
                     (self.shared.send)(Event::Rows { list: name.to_string(), from, to });
                 }
             }
-            ListEvent::Press { id, at } => {
-                let held = self.kept.lists.get(name.as_ref()).and_then(|kept| {
-                    let there = kept.rows.get(at).filter(|held| held.row.id == id.as_ref());
-                    there.or_else(|| kept.rows.values().find(|held| held.row.id == id.as_ref()))
-                });
+            ListEvent::Press { id, .. } => {
+                let held = self.kept.lists.get(name.as_ref()).and_then(|kept| kept.rows.get(&kept.fresh_place(id)?));
                 if let Some(held) = held {
                     let at = At { row: Some((name.clone(), id.clone())), ..At::top(&self.shared) };
                     at.act(&held.row.on, None);
                 }
             }
             ListEvent::Pick { id, .. } => {
-                if let Some(kept) = self.kept.lists.get(name.as_ref()).filter(|kept| !kept.wants.many) {
+                if let Some(kept) = self.kept.lists.get(name.as_ref()).filter(|kept| !kept.wants.many && kept.fresh_place(id).is_some()) {
                     At::top(&self.shared).tell(&kept.wants.pick, Some(name.to_string()), None, picked([id]));
                 }
             }

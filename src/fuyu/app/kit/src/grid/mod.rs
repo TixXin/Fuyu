@@ -102,6 +102,7 @@ impl Grid {
         if spec.total != self.spec.total || spec.groups != self.spec.groups {
             self.carry = None;
         }
+        self.picks.cancel();
         self.held.stale(spec.total);
         self.spec = spec;
         self.arrange(cx);
@@ -123,14 +124,31 @@ impl Grid {
         }
         self.held.put(from, rows, self.spec.total);
         self.follow();
-        for (at, line) in self.lines.iter().enumerate() {
-            if matches!(line, Line::Cells(range) if range.start < end && range.end > from) {
-                self.state.remeasure_items(at..at + 1);
+        if self.spec.groups.is_empty() && self.columns > 0 {
+            let last = end.div_ceil(self.columns).min(self.lines.len());
+            let first = from / self.columns;
+            if first < last {
+                self.state.remeasure_items(first..last);
+            }
+        } else {
+            for (at, line) in self.lines.iter().enumerate() {
+                if matches!(line, Line::Cells(range) if range.start < end && range.end > from) {
+                    self.state.remeasure_items(at..at + 1);
+                }
             }
         }
-        let swept = self.picks.finish(&self.held, self.spec.total);
-        let dropped = self.picks.drop_gone(&self.held, self.spec.total);
-        self.tell_picks(swept || dropped, cx);
+        self.finish_picks(cx);
+    }
+
+    pub fn rows_failed(&mut self, from: usize, cx: &mut Context<Self>) {
+        self.held.failed(from);
+        self.finish_picks(cx);
+    }
+
+    fn finish_picks(&mut self, cx: &mut Context<Self>) {
+        let changed = self.picks.finish(&mut self.held, self.spec.total) || self.picks.drop_gone(&self.held, self.spec.total);
+        self.tell_picks(changed, cx);
+        self.ask_later(cx);
     }
 
     fn remember(&mut self) {
@@ -211,10 +229,10 @@ impl Grid {
     }
 
     fn widen(&mut self, width: Pixels, window: &Window, cx: &mut Context<Self>) {
-        if self.width == width {
+        self.width = width;
+        if width <= px(0.0) {
             return;
         }
-        self.width = width;
         let Columns::Least(least) = self.spec.columns else {
             return;
         };
@@ -256,6 +274,14 @@ impl Grid {
         self.arrange(cx);
     }
 
+    fn clicked(&self, id: &SharedString, window: &Window, cx: &mut App) -> Option<usize> {
+        let at = self.held.fresh_place(id).filter(|at| line_of(&self.lines, Spot::Cell(*at)).is_some());
+        if at.is_none() {
+            crate::list::row_gone(window, cx);
+        }
+        at
+    }
+
     fn act(&mut self, spot: Spot, how: How, cx: &mut Context<Self>) {
         self.at = spot;
         self.column = column_of(&self.lines, spot).unwrap_or(self.column);
@@ -267,7 +293,7 @@ impl Grid {
             self.picks.stand(at, &self.held);
         }
         cx.notify();
-        let Some((id, presses)) = self.held.find(at).map(|row| (row.id.clone(), row.presses)) else {
+        let Some((id, presses)) = self.held.current(at).map(|row| (row.id.clone(), row.presses)) else {
             return;
         };
         if self.ways.many && (how != How::Plain || !presses) {
@@ -394,22 +420,30 @@ impl Grid {
         let ground = over(colors.hover, over(colors.card, colors.base));
         let more = self.ways.menu.is_some().then(|| {
             let this = cx.entity().downgrade();
+            let id = row.id.clone();
             Button::icon_only("cell-more", "ellipsis", format!("{} {name}", Word::Others.text(theme.lang))).size(Size::Xs).on_press(move |window, cx| {
                 let point = window.mouse_position();
-                let _ = this.update(cx, |this, cx| this.open_menu_at(at, point, window, cx));
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(at) = this.clicked(&id, window, cx) {
+                        this.open_menu_at(at, point, window, cx);
+                    }
+                });
             })
         });
         let tick = self.ways.many.then(|| {
+            let id = row.id.clone();
             let box_of = mark(picked, true, theme)
                 .bg(if picked { colors.accent } else { ground })
                 .id("tick")
                 .role(Role::CheckBox)
                 .aria_label(name.clone())
                 .aria_toggled(Toggled::from(picked))
-                .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     cx.stop_propagation();
-                    let how = How::from(event.modifiers(), cx);
-                    this.act(Spot::Cell(at), if how == How::Plain { How::Toggle } else { how }, cx);
+                    if let Some(at) = this.clicked(&id, window, cx) {
+                        let how = How::from(event.modifiers(), cx);
+                        this.act(Spot::Cell(at), if how == How::Plain { How::Toggle } else { how }, cx);
+                    }
                 }));
             let place = div().absolute().top(theme.space(Size::M)).left(theme.space(Size::M)).child(box_of);
             if picked || shown || !self.picks.ids.is_empty() { place } else { place.invisible().group_hover("cell", |style| style.visible()) }
@@ -479,9 +513,12 @@ impl Grid {
                 }
             })
             .when(self.ways.menu.is_some(), |made| {
+                let id = row.id.clone();
                 made.on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    this.open_menu_at(at, event.position, window, cx);
+                    if let Some(at) = this.clicked(&id, window, cx) {
+                        this.open_menu_at(at, event.position, window, cx);
+                    }
                 }))
             })
             .child(inside)
@@ -493,7 +530,11 @@ impl Grid {
                 if side == Side::Before { line.left(unit(-3.0)) } else { line.right(unit(-3.0)) }
             }))
             .when(acts && still, |made| {
-                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_click(cx.listener(move |this, event: &ClickEvent, _, cx| this.act(Spot::Cell(at), How::from(event.modifiers(), cx), cx)))
+                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                    if let Some(at) = this.clicked(&id, window, cx) {
+                        this.act(Spot::Cell(at), How::from(event.modifiers(), cx), cx);
+                    }
+                }))
             })
             .into_any_element()
     }
@@ -504,11 +545,15 @@ impl Grid {
             Some(Line::Head(group)) => {
                 let Group { id, title, count, .. } = self.spec.groups[group].clone();
                 let here = self.at == Spot::Head(group);
-                heading(group, title, count.to_string().into(), !self.closed.contains(&id), theme)
+                heading(&id, title, count.to_string().into(), !self.closed.contains(&id), theme)
                     .when(here, |made| made.aria_active_descendant())
                     .ring_when(here && self.keyboard, theme)
                     .when(self.lands_on(group), |made| made.bg(theme.wash(Tone::Accent)).chosen(true, theme))
-                    .on_click(cx.listener(move |this, _, _, cx| this.act(Spot::Head(group), How::Plain, cx)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(group) = this.spec.groups.iter().position(|group| group.id == id) {
+                            this.act(Spot::Head(group), How::Plain, cx);
+                        }
+                    }))
                     .into_any_element()
             }
             Some(Line::Cells(range)) => {

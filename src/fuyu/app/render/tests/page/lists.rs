@@ -40,6 +40,21 @@ fn a_long_list_asks_for_the_rows_it_shows(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn pages_retry_errors_but_do_not_poll_an_empty_result(cx: &mut TestAppContext) {
+    for made in [list("items", 3), list("items", 3).grid(Columns::Count(2))] {
+        let (page, told, cx) = show(cx, made);
+        let need = json!({ "rows": "items", "from": 0, "to": 3 });
+        assert_eq!(told.take(), [need.clone()]);
+        cx.update(|_, cx| page.update(cx, |page, cx| page.rows_failed("items", 0, cx)));
+        cx.redraw();
+        assert_eq!(told.take(), [need]);
+        assert!(put(&page, cx, "items", 0, Vec::new()));
+        cx.redraw();
+        assert!(told.take().is_empty());
+    }
+}
+
+#[gpui::test]
 fn what_is_done_inside_a_row_says_which_row(cx: &mut TestAppContext) {
     let rows = [
         row_item("a", "甲").lead(toggle("完成甲", false).on("done")).button(button("删甲").on("drop")),
@@ -197,6 +212,8 @@ fn rows_can_be_dragged_out_once_one_of_them_has_files(cx: &mut TestAppContext) {
     assert!(!drags(cx, "乙"));
     assert!(put(&page, cx, "history", 0, vec![row_item("b", "乙").files([&file])]));
     assert!(drags(cx, "乙"));
+    assert!(put(&page, cx, "history", 0, vec![row_item("c", "丙")]));
+    assert!(!drags(cx, "丙"));
 }
 
 #[gpui::test]
@@ -211,6 +228,9 @@ fn a_search_box_drives_the_list_that_names_it(cx: &mut TestAppContext) {
     assert_eq!(told.take(), [open(1)]);
     cx.keys("a");
     assert_eq!(told.take(), [act("find", "a")]);
+    cx.keys("enter");
+    assert!(told.take().is_empty());
+    set(&page, cx, driven());
     cx.keys("enter down enter");
     assert_eq!(told.take(), [open(0), open(1)]);
 

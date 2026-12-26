@@ -23,6 +23,38 @@ fn a_form_change_names_its_row(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn matching_fields_in_different_list_rows_keep_both_identities(cx: &mut TestAppContext) {
+    let row = |id: &str, name: &str| {
+        let rows = vec![Field::new("sound", name, Control::Toggle(false))];
+        let fields = form([Section { rows, ..Section::default() }]).on("changed");
+        fuyu_view::row_item(id, name).extra(fields)
+    };
+    let (_, told, cx) = show(cx, fuyu_view::List::of("alarms", [row("a", "早上"), row("b", "晚上")]));
+    for (id, name) in [("b", "晚上"), ("a", "早上")] {
+        cx.press(Role::Switch, name);
+        assert_eq!(told.take(), [json!({ "action": "\"changed\"", "list": "alarms", "row": id, "value": { "field": "sound", "value": true } })]);
+    }
+}
+
+#[gpui::test]
+fn flushing_a_nested_text_field_before_a_button_keeps_the_outer_row(cx: &mut TestAppContext) {
+    let rows = vec![
+        Field::new("name", "名字", Control::Text { value: String::new(), placeholder: String::new() }),
+        Field::new("save", "确认", Control::Button { label: "保存".into() }),
+    ];
+    let fields = form([Section { rows, ..Section::default() }]).on("changed");
+    let (_, told, cx) = show(cx, fuyu_view::List::of("users", [fuyu_view::row_item("a", "用户").extra(fields)]));
+    cx.press(Role::TextInput, "名字");
+    cx.simulate_input("阿屿");
+    cx.press(Role::Button, "保存");
+    cx.wait(1_000);
+    assert_eq!(told.take(), [
+        json!({ "action": "\"changed\"", "list": "users", "row": "a", "value": { "field": "name", "value": "阿屿" } }),
+        json!({ "action": "\"changed\"", "list": "users", "row": "a", "value": { "field": "save" } }),
+    ]);
+}
+
+#[gpui::test]
 fn a_change_the_plugin_did_not_take_goes_back(cx: &mut TestAppContext) {
     let (page, told, cx) = show(cx, column([settings(true)]));
     cx.press(Role::Switch, "响一声");

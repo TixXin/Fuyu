@@ -33,6 +33,17 @@ pub(crate) struct Typed {
     early: Option<Json>,
 }
 
+fn field_event(outer: Option<&(SharedString, SharedString)>, field: &str, value: Option<Json>) -> (Option<String>, Option<String>, Option<Json>) {
+    let Some((list, row)) = outer else {
+        return (None, Some(field.to_owned()), value);
+    };
+    let mut data = serde_json::json!({ "field": field });
+    if let Some(value) = value {
+        data["value"] = value;
+    }
+    (Some(list.to_string()), Some(row.to_string()), Some(data))
+}
+
 impl Shared {
     pub(super) fn hand_over_forms(&self) {
         let pending: Vec<_> = self
@@ -42,19 +53,25 @@ impl Shared {
             .filter_map(|one| {
                 let now = one.now.take()?;
                 one.early = Some(now.clone());
-                Some((one.form.action.clone(), one.field.to_string(), now))
+                Some((one.form.clone(), one.field.clone(), now))
             })
             .collect();
-        for (action, field, value) in pending {
-            self.act(&view::Action(action), None, Some(field), Some(value));
+        for (form, field, value) in pending {
+            let (list, row, value) = field_event(form.row.as_ref(), &field, Some(value));
+            self.act(&view::Action(form.action), list, row, value);
         }
     }
 }
 
 impl FormKept {
+    fn tell(&self, action: &view::Action, field: &SharedString, value: Option<Json>) {
+        let (list, row, value) = field_event(self.at.row.as_ref(), field, value);
+        self.at.tell(action, list, row, value);
+    }
+
     pub(super) fn let_go(&self) {
         if let Some(row) = &self.hearing {
-            self.at.tell(&self.listening, None, Some(row.to_string()), Some(Json::Bool(false)));
+            self.tell(&self.listening, row, Some(Json::Bool(false)));
         }
     }
 }
@@ -206,7 +223,7 @@ impl Page {
             let Some(path) = paths.first().map(|path| path.to_string_lossy().into_owned()) else { return };
             let _ = page.update(cx, |page, _| {
                 if let Some(kept) = page.kept.forms.get(&key) {
-                    kept.at.tell(&kept.on, None, Some(field.to_string()), Some(Json::String(path)));
+                    kept.tell(&kept.on, &field, Some(Json::String(path)));
                 }
             });
         }));
@@ -226,7 +243,7 @@ impl Page {
     fn hear_listening(&mut self, key: &FormKey, event: &FormListening) {
         if let Some(kept) = self.kept.forms.get_mut(key) {
             kept.hearing = event.on.then(|| event.key.clone());
-            kept.at.tell(&kept.listening, None, Some(event.key.to_string()), Some(Json::Bool(event.on)));
+            kept.tell(&kept.listening, &event.key, Some(Json::Bool(event.on)));
         }
     }
 
@@ -254,6 +271,6 @@ impl Page {
             FormEvent::Change { key, value } => (key, Some(json(value))),
             FormEvent::Press(key) => (key, None),
         };
-        kept.at.tell(&kept.on, None, Some(row.to_string()), value);
+        kept.tell(&kept.on, row, value);
     }
 }

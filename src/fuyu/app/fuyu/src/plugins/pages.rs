@@ -82,10 +82,19 @@ impl Bridge {
                 self.built(plugin, failure, window, cx);
                 cx.notify();
             }
-            Msg::Rows { at, list, rows: Rows { from, rows } } => {
+            Msg::Rows { at, list, from, rows } => {
                 for (view, own) in self.faces(&at) {
-                    let rows = rows.clone();
-                    self.in_face(&at, own, window, cx, |window, cx| _ = view.update(cx, |page, cx| page.put_rows(&list, from, rows, window, cx)));
+                    let Some(Rows { from: start, rows }) = &rows else {
+                        view.update(cx, |page, cx| page.rows_failed(&list, from, cx));
+                        continue;
+                    };
+                    self.in_face(&at, own, window, cx, |window, cx| {
+                        view.update(cx, |page, cx| {
+                            if !page.put_rows(&list, *start, rows.clone(), window, cx) {
+                                page.rows_failed(&list, from, cx);
+                            }
+                        });
+                    });
                 }
             }
         }
@@ -153,10 +162,14 @@ impl Bridge {
                 let inbox = self.inbox.clone();
                 cx.background_executor().spawn(async move {
                     let answer = kernel.rows(&at.plugin, at.surface.clone(), list.clone(), from, to).await;
-                    match answer.map(|bytes| decode::<Rows>(&bytes)) {
-                        Ok(Ok(rows)) => drop(inbox.unbounded_send(Msg::Rows { at, list, rows })),
-                        other => log::warn!("plugins: {} gave no rows: {other:?}", at.plugin),
-                    }
+                    let rows = match answer.map(|bytes| decode::<Rows>(&bytes)) {
+                        Ok(Ok(rows)) => Some(rows),
+                        other => {
+                            log::warn!("plugins: {} gave no rows: {other:?}", at.plugin);
+                            None
+                        }
+                    };
+                    drop(inbox.unbounded_send(Msg::Rows { at, list, from, rows }));
                 })
                 .detach();
             }

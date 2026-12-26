@@ -13,7 +13,11 @@ enum Told {
 }
 
 fn press(at: usize) -> Told {
-    Told::Event(ListEvent::Press { id: format!("r{at}").into(), at })
+    press_at(at, at)
+}
+
+fn press_at(id: usize, at: usize) -> Told {
+    Told::Event(ListEvent::Press { id: format!("r{id}").into(), at })
 }
 
 fn look(at: usize, on: bool) -> Told {
@@ -76,10 +80,33 @@ fn arrows_and_enter_go_to_the_list_with_or_without_words(cx: &mut TestAppContext
     assert_eq!(pair.log.take(), [press(2)]);
     cx.keys("a");
     assert_eq!(pair.log.take(), [typed("a")]);
+    cx.keys("enter");
+    assert!(pair.log.take().is_empty());
+    give(&pair, &[0, 1, 2, 3], cx);
     cx.keys("enter down enter up enter");
     assert_eq!(pair.log.take(), [press(0), press(1), press(0)]);
     assert_eq!(words(&pair, cx), "a");
     assert!(cx.update(|window, cx| pair.input.focus_handle(cx).is_focused(window)));
+}
+
+#[gpui::test]
+fn stale_search_rows_cannot_be_pressed_by_enter_or_digit(cx: &mut TestAppContext) {
+    let (pair, cx) = pair(cx, SendWhen::Every, Ways { digits: Some(0), ..Ways::default() }, Vec::new());
+    cx.keys("a backspace");
+    assert_eq!(pair.log.take(), [typed("a"), typed("")]);
+    cx.keys("enter 2");
+    assert!(pair.log.take().is_empty());
+    cx.update(|_, cx| pair.list.update(cx, |list, cx| {
+        list.put_rows(0, vec![Row { presses: true, ..Row::new("late", "迟到的旧结果") }], cx);
+    }));
+    cx.keys("enter");
+    assert!(pair.log.take().is_empty());
+    cx.update(|_, cx| pair.list.update(cx, |list, cx| list.respec(list.spec.clone(), cx)));
+    cx.keys("enter 2");
+    assert!(pair.log.take().is_empty());
+    give(&pair, &[7, 8], cx);
+    cx.keys("enter 2");
+    assert_eq!(pair.log.take(), [press_at(7, 0), press_at(8, 1)]);
 }
 
 #[gpui::test]
@@ -124,7 +151,10 @@ fn enter_waits_for_words_that_were_not_told_yet(cx: &mut TestAppContext) {
     cx.keys("a enter");
     assert_eq!(pair.log.take(), [Told::Box(InputSent::Entered("a".into()))]);
     cx.keys("enter");
-    assert_eq!(pair.log.take(), [press(0)]);
+    assert!(pair.log.take().is_empty());
+    give(&pair, &[7], cx);
+    cx.keys("enter");
+    assert_eq!(pair.log.take(), [press_at(7, 0)]);
 }
 
 #[gpui::test]
@@ -168,6 +198,7 @@ fn on_a_mac_command_backspace_deletes_the_row_only_while_the_box_is_empty(cx: &m
     cx.keys("a cmd-backspace");
     assert_eq!(pair.log.take(), [typed("a"), typed("")]);
     assert_eq!(words(&pair, cx), "");
+    give(&pair, &[0, 1, 2, 3], cx);
     cx.wait(1300);
     cx.keys("cmd-backspace");
     assert_eq!(pair.log.take(), [Told::Done(ListDone::Menu { rows: vec!["r0".into()], item: "gone".into() })]);
@@ -184,6 +215,7 @@ fn on_a_mac_holding_command_backspace_empties_the_box_and_leaves_the_rows(cx: &m
         cx.wait(pause);
     }
     assert_eq!(pair.log.take(), [typed("a"), typed("")]);
+    give(&pair, &[0, 1, 2, 3], cx);
     cx.wait(1300);
     cx.keys("cmd-backspace");
     assert_eq!(pair.log.take(), [Told::Done(ListDone::Menu { rows: vec!["r0".into()], item: "gone".into() })]);
