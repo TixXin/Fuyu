@@ -20,14 +20,14 @@
 
 | 题目 | 做什么 | 用到 | 难度 | 来源 |
 |---|---|---|---|---|
-| Gemini CLI | Gemini CLI 的会话、状态灯和额度 | 接缝 `agents.sources` | 中 | 上游 fly-island 的插件（[调研](../research/plugin/upstream-plugin-system.md)） |
+| Gemini CLI | Gemini CLI 的会话、状态灯和额度 | 接缝 `agents.sources` | 中 | [代理插件调研](../research/plugin/upstream-plugin-system.md) |
 | 更多 API 余额 | 硅基流动、Moonshot 开放平台、火山方舟这类的账户余额，低于自己设的线时提醒 | 收起条或岛上页面、`secrets/v1` 存密钥、`messages/v1` 提醒 | 中 | 上游的「通用 API 余额」想法（[调研](../research/product/upstream-recent-changes.md)） |
 
 ## 消息
 
 | 题目 | 做什么 | 用到 | 难度 | 来源 |
 |---|---|---|---|---|
-| 企业微信、钉钉、飞书的未读和内容 | 用各家的开放接口或机器人取未读数和消息内容（内置只认系统通知横幅） | 接缝 `messages.sources`、`messages/v1` | 中 | 上游 fly-island 的企业 IM 提醒插件 |
+| 企业微信、钉钉、飞书的未读和内容 | 用各家的开放接口或机器人取未读数和消息内容（内置只认系统通知横幅） | 接缝 `messages.sources`、`messages/v1` | 中 | [企业 IM 提醒插件调研](../research/plugin/upstream-plugin-system.md) |
 
 ## 翻译
 

@@ -349,8 +349,8 @@ export function DownloadFooterSection({
           <div className="kf-lineage">
             <span>
               {zh
-                ? "原名 fly-island / FocuSD Island，2026 年 11 月改名浮屿 · 由 TixXin 和 ShengLin1001 共同维护 · AGPL-3.0"
-                : "Formerly fly-island / FocuSD Island (renamed Fuyu in Nov 2026) · Maintained by TixXin & ShengLin1001 · AGPL-3.0"}
+                ? "由 TixXin 和 ShengLin1001 共同维护 · AGPL-3.0"
+                : "Maintained by TixXin & ShengLin1001 · AGPL-3.0"}
             </span>
           </div>
         </div>

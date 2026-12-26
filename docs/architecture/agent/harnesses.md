@@ -124,7 +124,7 @@ Google Antigravity（IDE、2.0 桌面版和 `agy` CLI），id `antigravity`。�
 
 ## DeepSeek Harness（B24、B72.1）
 
-DeepSeek Harness（DSH），id `dsh`。代码在 `dsh.rs`、`dsh_hooks.rs`。做法参考 flyl1u/fly-island 的 DSH 接入；写的时候那台 Windows 上没装 DSH，都没跑过（#179）。
+DeepSeek Harness（DSH），id `dsh`。代码在 `dsh.rs`、`dsh_hooks.rs`。[B24](../../tasks/0-archive/B/B24.md) 记录了接入思路和参考来源。写的时候那台 Windows 上没装 DSH，都没跑过（#179）。
 
 | 层 | DSH |
 |---|---|
