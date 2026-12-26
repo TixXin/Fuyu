@@ -82,6 +82,12 @@ pub fn closes_by_itself() {
     }
 }
 
+pub fn stays_open() {
+    if let Some(note) = ON_TRIAL.get() {
+        let _ = std::fs::remove_file(note);
+    }
+}
+
 pub fn resume(data: &Path) -> bool {
     let Ok(program) = std::env::current_exe() else { return true };
     let Some((install, _)) = home_of(&program, cfg!(target_os = "macos")) else { return true };

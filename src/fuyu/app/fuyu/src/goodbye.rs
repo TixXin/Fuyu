@@ -32,6 +32,12 @@ impl Goodbye {
     }
 
     pub fn hear(&self, moment: Moment) {
+        if moment == Moment::SessionEnding {
+            crate::update::closes_by_itself();
+        }
+        if moment == Moment::SessionStays {
+            crate::update::stays_open();
+        }
         if moment == Moment::SessionOver {
             self.say();
         }

@@ -1,7 +1,10 @@
 use std::{
     ffi::{CString, OsString},
     io,
-    os::unix::{ffi::OsStrExt, process::CommandExt},
+    os::unix::{
+        ffi::OsStrExt,
+        process::{CommandExt, ExitStatusExt},
+    },
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
@@ -36,8 +39,13 @@ impl Start for Started {
             if healthy.is_file() {
                 return Seen::Healthy;
             }
-            if !matches!(self.open.try_wait(), Ok(None)) {
-                return Seen::once_ended(healthy);
+            let ended = self.open.try_wait();
+            if !matches!(ended, Ok(None)) {
+                let was_killed = ended.is_ok_and(|status| status.is_some_and(|status| status.signal().is_some()));
+                return match Seen::once_ended(healthy) {
+                    Seen::Gone if was_killed => Seen::Still,
+                    seen => seen,
+                };
             }
             if Instant::now() >= until {
                 return Seen::Still;

@@ -1,6 +1,6 @@
 use std::{fs, os::unix::fs::PermissionsExt};
 
-use app_market::update::{Outcome, failed_version, finish, keep_previous, pending};
+use app_market::update::{CLOSED, Outcome, failed_version, finish, keep_previous, pending};
 
 use super::*;
 
@@ -126,6 +126,19 @@ fn it_waits_for_the_old_program_and_knows_where_it_may_not_write() {
     assert!(must_be_replaced_by_hand(&app));
     fs::set_permissions(folder.path(), fs::Permissions::from_mode(0o755)).unwrap();
     assert!(must_be_replaced_by_hand(Path::new("/System/Applications/Calculator.app")));
+}
+
+#[test]
+fn when_the_one_who_waits_is_ended_nothing_is_said_about_the_app() {
+    let folder = tempfile::tempdir().unwrap();
+    let seen = |does: &str| {
+        let open = Command::new("/bin/sh").args(["-c", does]).spawn().unwrap();
+        Started { open, was_seen: false }.seen(&folder.path().join("healthy"), Duration::from_secs(10))
+    };
+    assert_eq!(seen("kill -9 $$"), Seen::Still);
+    assert_eq!(seen("exit 0"), Seen::Gone);
+    fs::write(folder.path().join(CLOSED), "").unwrap();
+    assert_eq!(seen("exit 0"), Seen::Still);
 }
 
 #[test]
