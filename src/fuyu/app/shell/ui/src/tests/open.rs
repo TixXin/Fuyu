@@ -1,5 +1,6 @@
 use app_shell_core::{
     open::{collapse::CollapseMode, session::OpenedBy},
+    pages::layout::{Dock, Sides},
     settings::IslandSettings,
 };
 use gpui::{Pixels, Point, TestAppContext, point, px};
@@ -382,8 +383,6 @@ fn fullscreen_quiet_on_another_screen_is_checked_at_the_deadline(cx: &mut TestAp
 
 #[gpui::test]
 fn changing_the_visible_pages_revokes_pending_closes(cx: &mut TestAppContext) {
-    use app_shell_core::pages::layout::{Dock, Sides};
-
     let mut bench = leaving(cx);
     let mut settings = delayed();
     settings.layout.set_hidden("a", true);
@@ -398,6 +397,161 @@ fn changing_the_visible_pages_revokes_pending_closes(cx: &mut TestAppContext) {
     bench.wait(600);
     assert_eq!(bench.active().as_deref(), Some("c"));
     assert_eq!(bench.face(), Face::Panel);
+}
+
+#[gpui::test]
+fn a_returning_page_fills_the_empty_panel_and_cancels_its_pending_close(cx: &mut TestAppContext) {
+    let mut settings = delayed();
+    settings.layout.set_dock("a", Dock::Left);
+    let mut bench = bench_with(cx, settings);
+    let left = Sides { left: true, right: false };
+    bench.ask(|island, _, cx| {
+        island.set_pages(vec![PageEntry { height: Some(412.0), ..page("a") }], cx);
+    });
+    bench.move_to(BAR);
+    bench.wait(1_000);
+    assert!(bench.shows("inside a"));
+    bench.deeds();
+    bench.ask(|island, _, cx| island.set_sides(left, cx));
+    assert_eq!(bench.active(), None);
+    assert_eq!(bench.deeds(), [Deed::PageSeen { key: "a".into(), seen: false }]);
+    bench.move_to(AWAY);
+    bench.wait(100);
+    bench.ask(|island, _, cx| island.set_sides(Sides::default(), cx));
+    bench.wait(600);
+    assert_eq!(bench.face(), Face::Panel);
+    assert_eq!(bench.active().as_deref(), Some("a"));
+    assert!(bench.nodes().iter().any(|node| {
+        node.role() == gpui::Role::Tab && node.label() == Some("page a") && node.is_selected() == Some(true)
+    }));
+    assert!(bench.shows("inside a"));
+    assert_eq!(bench.ask(|island, _, _| island.panel_size().height), 412.0);
+    assert_eq!(bench.deeds(), [Deed::PageSeen { key: "a".into(), seen: true }]);
+}
+
+#[gpui::test]
+fn wings_return_pages_in_order_without_replacing_the_last_choice(cx: &mut TestAppContext) {
+    let (a, b) = ("rust#main", "node#main");
+    let mut settings = IslandSettings::default();
+    settings.layout.set_dock(a, Dock::Left);
+    settings.layout.set_dock(b, Dock::Right);
+    settings.layout.order = vec![b.into(), a.into()];
+    let mut bench = bench_with(cx, settings);
+    let same_title = |key| PageEntry { title: "Library".into(), ..page(key) };
+    let seen = |key: &'static str, seen| Deed::PageSeen { key: key.into(), seen };
+    bench.ask(|island, window, cx| {
+        island.set_pages(vec![same_title(a), same_title(b)], cx);
+        island.remember_last_page(Some(a.into()));
+        island.set_sides(Sides { left: true, right: true }, cx);
+        island.unfold(OpenedBy::Click, window, cx);
+    });
+    assert_eq!(bench.active(), None);
+    assert!(bench.deeds().is_empty());
+    bench.ask(|island, _, cx| island.set_sides(Sides::default(), cx));
+    assert_eq!(bench.active().as_deref(), Some(b));
+    assert_eq!(bench.deeds(), [seen(b, true)]);
+    bench.ask(|island, _, cx| island.set_sides(Sides { left: false, right: true }, cx));
+    assert_eq!(bench.deeds(), [seen(b, false), seen(a, true)]);
+    bench.ask(|island, _, cx| island.set_sides(Sides { left: true, right: false }, cx));
+    assert_eq!(bench.deeds(), [seen(a, false), seen(b, true)]);
+    bench.ask(|island, window, cx| {
+        island.fold(window, cx);
+        island.set_sides(Sides::default(), cx);
+    });
+    assert!(!bench.ask(|island, _, _| island.is_open()));
+    assert_eq!(bench.deeds(), [seen(b, false)]);
+    bench.ask(|island, window, cx| island.unfold(OpenedBy::Click, window, cx));
+    assert_eq!(bench.active().as_deref(), Some(a));
+    assert_eq!(bench.deeds(), [seen(a, true)]);
+}
+
+#[gpui::test]
+fn an_explicit_reminder_survives_repeated_sides_but_not_an_ordinary_reopen(cx: &mut TestAppContext) {
+    let mut settings = IslandSettings::default();
+    settings.layout.hidden = vec!["a".into(), "b".into(), "c".into()];
+    let mut bench = bench_with(cx, settings);
+    bench.ask(|island, window, cx| island.open_page_of("b", window, cx));
+    bench.wait(1_000);
+    assert!(bench.shows("inside b"));
+    bench.deeds();
+    bench.ask(|island, _, cx| {
+        island.set_pages(vec![page("a"), page("b"), page("c")], cx);
+        island.set_sides(Sides::default(), cx);
+    });
+    assert_eq!(bench.active().as_deref(), Some("b"));
+    assert!(bench.deeds().is_empty());
+    bench.ask(|island, window, cx| {
+        island.fold(window, cx);
+        island.unfold(OpenedBy::Shortcut, window, cx);
+    });
+    assert_eq!(bench.active(), None);
+    assert_eq!(bench.deeds(), [Deed::PageSeen { key: "b".into(), seen: false }]);
+}
+
+#[gpui::test]
+fn a_returning_tab_leaves_the_held_page_and_its_scroll_alone(cx: &mut TestAppContext) {
+    let mut settings = IslandSettings::default();
+    settings.layout.set_dock("a", Dock::Left);
+    let mut bench = bench_with(cx, settings);
+    bench.ask(|island, window, cx| {
+        let tall = PageEntry { title: "tall".into(), ..page("b") };
+        island.set_pages(vec![page("a"), tall], cx);
+        island.set_sides(Sides { left: true, right: false }, cx);
+        island.unfold(OpenedBy::Click, window, cx);
+        island.hold_page("b", true, cx);
+    });
+    bench.wait(1_000);
+    bench.wheel(point(px(500.0), px(200.0)), -300.0);
+    let offset = |bench: &mut Bench<'_>| bench.ask(|island, _, _| island.scroll.offset().y);
+    let before = offset(&mut bench);
+    assert!(before < px(-100.0));
+    bench.deeds();
+    bench.ask(|island, _, cx| island.set_sides(Sides::default(), cx));
+    assert!(bench.shows("page a") && bench.shows("收起"));
+    assert_eq!(bench.active().as_deref(), Some("b"));
+    assert_eq!(offset(&mut bench), before);
+    assert!(bench.deeds().is_empty());
+}
+
+#[gpui::test]
+fn a_page_returning_while_hidden_is_seen_only_when_the_island_is_shown(cx: &mut TestAppContext) {
+    let mut settings = IslandSettings::default();
+    settings.layout.set_dock("a", Dock::Right);
+    let mut bench = bench_with(cx, settings);
+    bench.ask(|island, window, cx| {
+        island.set_pages(vec![page("a")], cx);
+        island.set_sides(Sides { left: false, right: true }, cx);
+        island.unfold(OpenedBy::Click, window, cx);
+        island.show(false, window, cx);
+        island.set_sides(Sides::default(), cx);
+    });
+    assert!(bench.deeds().is_empty());
+    bench.ask(|island, window, cx| island.show(true, window, cx));
+    bench.wait(1_000);
+    assert!(bench.shows("inside a"));
+    assert_eq!(bench.deeds(), [Deed::PageSeen { key: "a".into(), seen: true }]);
+}
+
+#[gpui::test]
+fn an_open_menu_cannot_pick_a_page_that_just_moved_to_a_wing(cx: &mut TestAppContext) {
+    let mut settings = IslandSettings::default();
+    settings.panel.width = 480.0;
+    settings.layout.set_dock("z", Dock::Left);
+    let mut bench = bench_with(cx, settings);
+    let keys = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "y", "z"];
+    bench.ask(|island, window, cx| {
+        island.set_pages(keys.into_iter().map(page).collect(), cx);
+        island.unfold(OpenedBy::Click, window, cx);
+    });
+    bench.wait(1_000);
+    bench.press("更多页面");
+    bench.wait(1_000);
+    assert!(bench.shows("page z"));
+    bench.deeds();
+    bench.ask(|island, _, cx| island.set_sides(Sides { left: true, right: false }, cx));
+    assert!(!bench.shows("page z"));
+    assert!(bench.shows("inside a"));
+    assert!(bench.deeds().is_empty());
 }
 
 #[gpui::test]
