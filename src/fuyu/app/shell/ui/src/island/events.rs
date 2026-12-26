@@ -6,7 +6,7 @@ use app_shell_core::{
     },
     open::{
         blank::BlankClick,
-        collapse::Leaving,
+        collapse::{Leaving, Trigger},
         focus::{DWELL_MS, FocusMove, Pointer},
         session::{Change, HoverRules, OpenedBy},
     },
@@ -31,16 +31,13 @@ impl Island {
         if self.visit.tick(at) {
             self.host.visit_ended();
         }
-        if self.is_aiming(at) {
-            self.session.put_off(self.looks_again_at(at));
-            return self.schedule(window, cx);
+        self.cancel_blocked_hover();
+        if self.session.due_change(at) == Some(Change::Open)
+            && let Some(wait) = self.aim_wait(at)
+        {
+            self.session.wait_to_open(wait);
         }
-        if self.peek_tick(window, cx) {
-            return self.schedule(window, cx);
-        }
-        if self.banner_blocks_hover() || self.over_bar_grip() {
-            self.session.stand_down();
-        }
+        self.peek_tick(window, cx);
         if self.session.due_change(at) == Some(Change::Close)
             && (self.is_hidden()
                 || self.session.is_hovering()
@@ -407,12 +404,14 @@ impl Island {
             cx.notify();
         }
         let at = now(cx);
-        if let Some(spot) = spot.filter(|_| moved && self.face == Face::Bar) {
+        let entering = inside && !self.session.is_hovering();
+        if let Some(spot) = spot.filter(|_| (moved || entering) && self.face == Face::Bar) {
             self.aimed(spot, at);
         }
         let peek_changed = self.peek_moved(spot, inside, at);
         self.pointer(inside, window, cx);
-        if peek_changed {
+        let resumed = moved && inside && !entering && self.resume_aim(window, cx);
+        if peek_changed && !resumed {
             self.report_hovers(cx);
             self.schedule(window, cx);
             cx.notify();
@@ -435,6 +434,39 @@ impl Island {
         })
     }
 
+    pub(super) fn hover_blocked(&self) -> bool {
+        self.is_hidden()
+            || self.picture.is_some()
+            || self.resize.blocks_hover()
+            || self.over_bar_grip()
+            || self.popups.is_open()
+            || self.shown.asking.is_some()
+            || self.said.is_some()
+            || self.lists_more()
+            || self.away.is_away()
+            || self.away.pressing
+            || self.away.carrying
+            || self.files.is_over()
+            || self.files.stands_aside()
+            || self.put.is_dragging()
+            || self.put.was_dragged()
+            || self.away.yielding.quiet
+            || (self.face == Face::Bar
+                && self.spot.zip(self.bounds()).is_none_or(|(at, bar)| !bar.contains(at)))
+    }
+
+    fn panel_hover_blocked(&self) -> bool {
+        self.hover_blocked() || self.banner_blocks_hover() || self.line_only_acts()
+    }
+
+    pub(super) fn cancel_blocked_hover(&mut self) {
+        if self.session.opening().is_some()
+            && (self.settings.trigger != Trigger::Hover || self.panel_hover_blocked())
+        {
+            self.session.stand_down();
+        }
+    }
+
     fn closes_on_leave(&self) -> bool {
         self.collapse_rules().on_leave(Leaving {
             opened_by_hover: self.session.opened_by() == Some(OpenedBy::Hover),
@@ -452,13 +484,7 @@ impl Island {
         #[cfg(target_os = "macos")]
         self.look_haptic(inside, cx);
         let quiet = self.away.yielding.quiet;
-        let waits = self.banner_blocks_hover() || self.resize.blocks_hover() || self.over_bar_grip()
-            || self.said.is_some()
-            || self.lists_more()
-            || self.line_only_acts()
-            || self.away.is_away()
-            || self.put.was_dragged()
-            || quiet;
+        let waits = self.panel_hover_blocked();
         let rules = HoverRules {
             open_delay_ms: self.opens_after(),
             ..self.settings.hover_rules(waits, self.closes_on_leave())

@@ -4,7 +4,7 @@ use app_kit::{Theme, Tone, icon::IconSource};
 use app_shell_core::{
     arbiter::{lane::Lane, limits::Part},
     bar::peek::{self, Peek, PeekLayout, WhenEmpty, day_clock},
-    open::{collapse::Trigger, session::OpenedBy},
+    open::{collapse::Trigger, heading::HoverWait, session::OpenedBy},
 };
 use gpui::{
     AnyElement, App, Context, ModifiersChangedEvent, Pixels, Point, ScrollEvent, SharedString,
@@ -31,7 +31,7 @@ pub(super) struct PeekState {
     armed: bool,
     alt_down: bool,
     card_hovered: bool,
-    open_at: Option<f64>,
+    pub(super) opening: Option<HoverWait>,
     close_at: Option<f64>,
     expand_at: Option<f64>,
     rotate_from: f64,
@@ -51,7 +51,7 @@ impl Default for PeekState {
             armed: true,
             alt_down: false,
             card_hovered: false,
-            open_at: None,
+            opening: None,
             close_at: None,
             expand_at: None,
             rotate_from: 0.0,
@@ -81,7 +81,11 @@ impl Island {
         }
         self.peek.since = next_since;
         self.peek.entries = hovers;
+        let before = self.peek.opening.and_then(HoverWait::due_at);
         self.peek_sync(at);
+        if self.peek.opening.and_then(HoverWait::due_at) != before {
+            self.refresh_waits(cx);
+        }
         self.report_hovers(cx);
         cx.notify();
     }
@@ -368,7 +372,7 @@ impl Island {
     }
 
     fn open_peek_now(&mut self, at: f64) {
-        self.peek.open_at = None;
+        self.peek.opening = None;
         self.peek.close_at = None;
         self.peek.open = true;
         self.peek.rotate_from = at;
@@ -381,7 +385,7 @@ impl Island {
 
     pub(super) fn close_peek(&mut self, disarm: bool) {
         self.peek.open = false;
-        self.peek.open_at = None;
+        self.peek.opening = None;
         self.peek.close_at = None;
         self.peek.expand_at = None;
         self.peek.card_hovered = false;
@@ -398,10 +402,37 @@ impl Island {
         self.changed(window, cx);
     }
 
+    fn sync_hover_trigger(&mut self) {
+        if self.settings.trigger == Trigger::Preview
+            && !self.peek.alt_down
+            && let Some(wait) = self.session.opening()
+        {
+            self.peek.armed = true;
+            self.peek.opening = Some(wait);
+        } else if self.settings.trigger == Trigger::Hover
+            && let Some(wait) = self.peek.opening.take()
+        {
+            self.session.wait_to_open(wait);
+        }
+        self.cancel_blocked_hover();
+    }
+
     pub(super) fn peek_sync(&mut self, at: f64) {
+        self.sync_hover_trigger();
+        if !self.peek.open
+            && self.settings.trigger == Trigger::Preview
+            && self.session.is_hovering()
+            && self.hover_blocked()
+        {
+            self.close_peek(true);
+            return;
+        }
         if !self.can_peek(at) {
             let blocked_while_hovering = !self.can_peek_now() && self.session.is_hovering();
-            if self.peek.open || self.peek.open_at.is_some() {
+            if !blocked_while_hovering && self.peek.opening == Some(HoverWait::Button) {
+                return;
+            }
+            if self.peek.open || self.peek.opening.is_some() {
                 self.close_peek(blocked_while_hovering);
             } else if blocked_while_hovering {
                 self.peek.armed = false;
@@ -409,19 +440,18 @@ impl Island {
             return;
         }
         if !self.peek.open
-            && self.peek.open_at.is_none()
+            && self.peek.opening.is_none()
             && self.session.is_hovering()
             && self.peek.armed
-            && !self.away.pressing
             && !self.peek.alt_down
         {
-            self.peek.open_at = Some(at + self.opens_after());
+            self.peek.opening = Some(HoverWait::Delay(at + self.opens_after()));
         }
     }
 
     pub(super) fn peek_hover(&mut self, inside: bool, at: f64) {
         if !inside {
-            self.peek.open_at = None;
+            self.peek.opening = None;
             self.peek.expand_at = None;
             self.peek.card_hovered = false;
             self.peek.paused_elapsed = None;
@@ -437,9 +467,8 @@ impl Island {
             if self.settings.peek_auto_expand_ms > 0.0 && self.peek.expand_at.is_none() {
                 self.peek.expand_at = Some(at + self.settings.peek_auto_expand_ms);
             }
-        } else if self.can_peek(at) && self.peek.armed && !self.away.pressing && !self.peek.alt_down
-        {
-            self.peek.open_at = Some(at + self.opens_after());
+        } else {
+            self.peek_sync(at);
         }
     }
 
@@ -514,7 +543,7 @@ impl Island {
         if self.shows_peek() && self.in_peek_drawer(at) {
             return;
         }
-        let had = self.peek.open || self.peek.open_at.is_some();
+        let had = self.peek.open || self.peek.opening.is_some();
         self.peek.armed = false;
         self.close_peek(true);
         if had {
@@ -535,7 +564,7 @@ impl Island {
         self.resize_alt(alt, cx);
         self.peek.alt_down = alt;
         if alt {
-            let had = self.peek.open || self.peek.open_at.is_some();
+            let had = self.peek.open || self.peek.opening.is_some();
             if self.session.is_hovering() {
                 self.peek.armed = false;
             }
@@ -546,16 +575,15 @@ impl Island {
         }
     }
 
-    pub(super) fn peek_tick(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(super) fn peek_tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let at = now(cx);
-        if let Some(due) = self.peek.open_at
+        if let Some(due) = self.peek.opening.and_then(HoverWait::due_at)
             && at >= due
         {
-            if !self.can_peek(at) {
+            if self.hover_blocked() || !self.can_peek(at) {
                 self.close_peek(false);
-            } else if self.aiming_holds(at) {
-                self.peek.open_at = Some(self.looks_again_at(at));
-                return true;
+            } else if let Some(wait) = self.aim_wait(at) {
+                self.peek.opening = Some(wait);
             } else {
                 self.open_peek_now(at);
             }
@@ -575,7 +603,6 @@ impl Island {
             }
         }
         self.peek_sync(at);
-        false
     }
 
     pub(super) fn peek_due_at(&self, at: f64) -> Option<f64> {
@@ -611,7 +638,7 @@ impl Island {
             }
         });
         [
-            self.peek.open_at,
+            self.peek.opening.and_then(HoverWait::due_at),
             self.peek.close_at,
             self.peek.expand_at,
             urgent_due,
