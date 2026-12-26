@@ -15,7 +15,7 @@ pub(super) struct Attempt(Arc<AtomicU8>);
 
 impl Attempt {
     pub fn offer(&self, seq: u64, first: bool, timer: &Arc<Inner>) -> Option<Presentation> {
-        let previous = self.0.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+        let previous = self.0.try_update(Ordering::AcqRel, Ordering::Acquire, |state| {
             matches!(state, NEW | RETRY).then_some(OFFERED)
         }).ok()?;
         Some(Presentation {

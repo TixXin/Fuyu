@@ -403,6 +403,7 @@ dependencies = [
  "gpui_platform",
  "image",
  "log",
+ "pinyin_pro",
  "serde",
  "serde_json",
 ]

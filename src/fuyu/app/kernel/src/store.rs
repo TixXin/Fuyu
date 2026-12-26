@@ -115,7 +115,7 @@ impl Store {
     }
 
     pub async fn flush_checked(&self) -> Result<(), String> {
-        if flush(&self.inner).await {
+        if flush(&self.inner, None).await {
             Ok(())
         } else {
             Err("pending plugin data could not be written".into())
