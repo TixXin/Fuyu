@@ -18,6 +18,7 @@
 - [x] G7 G8 令牌 24 字节、5 分钟、只用一次、最多 4 个；作废、重出、到时间、插件重开都失效（`pairing::tests`、`flow::pairing::a_token_works_once`、`a_token_ends_with_its_time_a_discard_or_a_new_code`）
 - [x] G10 中继开着时先开一个临时房间；中继 300 毫秒没应也照样出码（`flow::relay::a_code_brings_the_phone_through_a_room_of_its_own`、`a_code_shows_even_when_the_relay_does_not_answer`）
 - [x] G11 满 16 台拒新手机，已配过的同一台可以重扫（`flow::pairing::a_seventeenth_phone_is_refused_but_a_known_one_pairs_again`）
+- [x] 握手走完、手机的第一条消息到了才写进名单；同编号的手机钥匙变了，要先在电脑上吊销再扫（`flow::pairing::a_code_alone_changes_nothing_on_the_list`、`a_paired_phone_is_not_replaced_by_another_key`）
 - [x] 复制配对码不进剪贴板历史，码不进状态、不进页面文字（`flow::screens::the_code_is_copied_without_a_trace`）
 
 ## 不扫码配对
@@ -35,6 +36,7 @@
 - [x] G20 时间差超过 10 分钟拒，随机数记 20 分钟（`wire::a_greeting_from_another_time_or_with_a_changed_text_is_not_taken`、`flow::pairing::a_greeting_or_a_frame_sent_again_does_nothing`）
 - [x] G21 编号和公钥都对才认（`flow::pairing::only_a_phone_on_the_list_with_its_own_key_gets_in`）
 - [x] G22 重发的帧不处理（`flow::pairing::a_greeting_or_a_frame_sent_again_does_nothing`；序号和比较在主程序）
+- [x] 握手走完才换下上一次的会话；没走完的有个数和时限（`flow::pairing::a_greeting_without_proof_does_not_cut_a_phone_off_and_ends_in_time`、`flow::relay::a_greeting_without_proof_leaves_the_session_on_the_relay_alone`）
 - [x] G23 每收一条再核一遍名单（`flow::pairing::a_revoked_phone_is_cut_off_and_stays_out`）
 - [x] G24 指纹（`flow::screens::every_page_passes_the_checks_in_both_languages`）
 - [x] 插件换新、崩溃重开后手机不掉线，序号接着走，直连和中继都一样（`flow::pairing::numbers_go_on_when_the_plugin_is_opened_again`、`flow::relay::a_phone_goes_on_over_the_relay_when_the_plugin_opens_again`）

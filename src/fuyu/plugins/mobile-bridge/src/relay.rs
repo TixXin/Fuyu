@@ -84,7 +84,7 @@ impl MobileBridge {
     }
 
     fn is_talking_in(&self, dial: &str) -> bool {
-        self.link_of(dial).is_some_and(|link| self.talk_on(link, None).is_some())
+        self.link_of(dial).is_some_and(|link| self.is_talking_on(link))
     }
 
     fn drain(&mut self, name: String, cx: &mut Cx<Act>) {

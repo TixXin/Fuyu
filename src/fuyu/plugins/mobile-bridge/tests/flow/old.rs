@@ -64,17 +64,21 @@ fn the_old_settings_and_rooms_come_along() {
 
 #[test]
 fn a_revoked_phone_does_not_come_back_from_the_old_list() {
-    let mut phone = Phone::new("phone-0001", "Pocket");
-    let mut world = moved(&devices(&phone));
-    world.fake.click(&page(), "吊销");
-    world.fake.click(&page(), "确定吊销");
-    world.reopen(&[]);
-    world.loses_everything();
-    let link = world.accept("192.168.1.20");
-    let room = world.desktop_id();
-    assert_ne!(room, DESK);
-    world.message(link, &phone.join(&room));
-    assert_eq!(world.greets(link, &mut phone, With::Nothing).unwrap_err(), "not-paired");
+    for opened_again in [true, false] {
+        let mut phone = Phone::new("phone-0001", "Pocket");
+        let mut world = moved(&devices(&phone));
+        world.fake.click(&page(), "吊销");
+        world.fake.click(&page(), "确定吊销");
+        if opened_again {
+            world.reopen(&[]);
+        }
+        world.loses_everything();
+        let link = world.accept("192.168.1.20");
+        let room = world.desktop_id();
+        assert_ne!(room, DESK);
+        world.message(link, &phone.join(&room));
+        assert_eq!(world.greets(link, &mut phone, With::Nothing).unwrap_err(), "not-paired");
+    }
 }
 
 #[test]

@@ -44,6 +44,7 @@ uses = [
 points = [
   { kind = "settings.page/v2", id = "phone", title = { zh = "手机远控", en = "Phone remote" } },
   { kind = "island.banner/v2", id = "pair", title = { zh = "手机请求配对", en = "A phone asks to pair" } },
+  { kind = "island.banner/v2", id = "otherKey", title = { zh = "同一台手机换了钥匙", en = "A paired phone came with another key" } },
   { kind = "island.banner/v2", id = "outdated", title = { zh = "旧版手机 App 请求配对", en = "An old phone app asks to pair" } },
 ]
 settings = [

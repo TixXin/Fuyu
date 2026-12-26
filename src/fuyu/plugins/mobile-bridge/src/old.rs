@@ -73,9 +73,12 @@ async fn take_rooms(secrets: &dyn Secrets, book: &Book, room: &str, now_ms: u64)
     Ok(old.rooms)
 }
 
+pub async fn mark_taken(secrets: Arc<dyn Secrets>) -> Result<(), Failure> {
+    secrets.set(Caller::default(), Set { name: TAKEN.to_owned(), value: "1".to_owned() }).await
+}
+
 pub async fn tidy(secrets: Arc<dyn Secrets>) -> bool {
-    let taken = Set { name: TAKEN.to_owned(), value: "1".to_owned() };
-    if secrets.set(Caller::default(), taken).await.is_err() {
+    if mark_taken(secrets.clone()).await.is_err() {
         return false;
     }
     let removed = secrets.remove(Caller::default(), Remove { name: OLD_ROOMS.to_owned() }).await;

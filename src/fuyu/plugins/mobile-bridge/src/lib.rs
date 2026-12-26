@@ -46,7 +46,7 @@ use crate::old::{Found, tidy};
 use crate::rooms::{Room, Rooms};
 use crate::rpc::Reply;
 use crate::services::LinksV1;
-use crate::state::{Live, Run, Trouble};
+use crate::state::{Live, Peer, Run, Trouble};
 use crate::wire::Envelope;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -126,9 +126,11 @@ pub enum Act {
     },
     #[serde(skip)]
     Opened {
-        no: u64,
-        plain: Option<Vec<u8>>,
+        peer: Peer,
+        plain: Option<(u64, Vec<u8>)>,
     },
+    #[serde(skip)]
+    ProofDue(u64),
     #[serde(skip)]
     Given {
         no: u64,
@@ -321,7 +323,8 @@ impl Plugin for MobileBridge {
             Act::HelloRead { link, device, read } => self.hello_read(link, device, read, cx),
             Act::Denied { link, device, reason, done } => self.denied(link, device, reason, done, cx),
             Act::Greeted { link, hello, asking, done } => self.greeted(link, hello, asking, done, cx),
-            Act::Opened { no, plain } => self.opened(no, plain, cx),
+            Act::Opened { peer, plain } => self.opened(&peer, plain, cx),
+            Act::ProofDue(no) => self.proof_due(no, cx),
             Act::Given { no, done } => self.given(no, done, cx),
             Act::AskingDue { no, stage } => self.asking_due(no, stage, cx),
             Act::JoinMade { link, made } => self.join_made(link, made, cx),

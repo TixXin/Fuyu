@@ -1,16 +1,23 @@
 use fuyu_plugin::Cx;
 use fuyu_plugin::api::{Caller, Failure};
+use fuyu_system_base::timer::Wait;
+use fuyu_system_machine::secrets::SecretsV1;
 use fuyu_system_net::links::{Close, Happened, Hold, Send};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use fuyu_plugin::view::{Banner, Tone};
+
+use crate::asking::{OTHER_KEY_BANNER, icon};
 use crate::address::{endpoints, is_tailscale, plain_source, wake_targets};
 use crate::hello::{Hello, HelloError, Keys, deny, device_of, greet, open, read_hello, seal};
 use crate::map::{add, take};
+use crate::old::mark_taken;
 use crate::pairing::{ANSWER_MS, Endpoints, REVEAL_MS, Relayed, WINDOW_MS, sources};
 use crate::rpc::Request;
 use crate::services::{Crypto, CryptoV1, Links, LinksV1};
-use crate::state::{Link, LinkKind, Out, RelayState, Talk};
+use crate::services::TimerV1;
+use crate::state::{Link, LinkKind, Out, Peer, RelayState, Talk};
 use crate::wire::{Envelope, is_id, read_json};
 use crate::{Act, MobileBridge};
 
@@ -22,6 +29,7 @@ pub const RECORDS_UNREADABLE: &str = "records-unreadable";
 
 const MAX_WAITING: usize = 1000;
 const BATCH: usize = 16;
+const MOST_UNPROVEN: usize = 2;
 const SEEN_MS: u64 = 60_000;
 
 pub type Reason = &'static str;
@@ -80,6 +88,10 @@ impl MobileBridge {
         for link in open.iter().filter(|link| !self.live.links.contains_key(link)) {
             close(cx, *link, 1001, "bridge stopped");
         }
+        let unproven: Vec<u64> = self.live.talks.iter().filter(|talk| talk.is_unproven()).map(|talk| talk.no).collect();
+        for no in unproven {
+            wait_for_proof(no, cx);
+        }
     }
 
     fn message(&mut self, id: u64, text: &str, cx: &mut Cx<Act>) {
@@ -117,7 +129,7 @@ impl MobileBridge {
             close(cx, id, 4400, "join required");
             return;
         };
-        let joined = Joined { kind: "joined", device_id: device, role: "mobile", peers: [Peer { device_id: room, role: "desktop" }] };
+        let joined = Joined { kind: "joined", device_id: device, role: "mobile", peers: [Seen { device_id: room, role: "desktop" }] };
         send(cx, id, serde_json::to_string(&joined).unwrap_or_default());
         if let Some(link) = self.live.links.get_mut(&id) {
             link.joined = true;
@@ -131,8 +143,8 @@ impl MobileBridge {
             Some("joined") => self.relay_joined(id, cx),
             Some("cipher") if joined => self.cipher(id, frame, cx),
             Some("peer-left") => {
-                if let Some(no) = frame["deviceId"].as_str().and_then(|device| self.talk_on(id, Some(device))) {
-                    self.drop_talk(no, cx);
+                if let Some(device) = frame["deviceId"].as_str() {
+                    self.peer_left(&(id, device.to_owned()), cx);
                 }
             }
             Some("error") if joined && frame["to"].is_string() => {}
@@ -152,17 +164,34 @@ impl MobileBridge {
         if shared && from.is_none() {
             return;
         }
-        let Some(no) = self.talk_on(id, from.as_deref()) else { return };
-        let lane = self.run.lanes.or_default(no);
-        if lane.inbox.len() < MAX_WAITING {
-            lane.inbox.push_back(envelope);
+        let peer = (id, from.unwrap_or_default());
+        if self.talks_of(&peer).next().is_none() {
+            return;
         }
-        self.take(no, cx);
+        let inbox = self.run.inboxes.or_default(peer.clone());
+        if inbox.waiting.len() < MAX_WAITING {
+            inbox.waiting.push_back(envelope);
+        }
+        self.take(&peer, cx);
     }
 
-    pub fn talk_on(&self, link: u64, device: Option<&str>) -> Option<u64> {
-        let mine = |talk: &&Talk| talk.link == link && device.is_none_or(|device| talk.device == device);
-        self.live.talks.iter().find(mine).map(|talk| talk.no)
+    pub fn talks_of<'a>(&'a self, peer: &'a Peer) -> impl Iterator<Item = &'a Talk> {
+        let (link, device) = peer;
+        self.live.talks.iter().filter(move |talk| talk.link == *link && (device.is_empty() || talk.device == *device))
+    }
+
+    pub fn is_talking_on(&self, link: u64) -> bool {
+        self.live.talks.iter().any(|talk| talk.link == link)
+    }
+
+    fn peer_left(&mut self, peer: &Peer, cx: &mut Cx<Act>) {
+        let gone: Vec<u64> = self.talks_of(peer).map(|talk| talk.no).collect();
+        for no in gone {
+            self.drop_talk(no, cx);
+        }
+        if let Some(inbox) = self.run.inboxes.get_mut(peer) {
+            inbox.waiting.clear();
+        }
     }
 
     pub fn talk(&self, no: u64) -> Option<&Talk> {
@@ -255,18 +284,22 @@ impl MobileBridge {
         if self.has_seen(&hello.nonce) {
             return Answer::No("replayed");
         }
-        let known = self.book.find(&hello.device).is_some();
+        let paired = self.book.find(&hello.device).map(|device| (device.is(&hello.public), device.name.clone()));
+        let known = paired.is_some();
         if let Some(token) = &hello.token {
             if !self.run.tokens.take(token, now) {
                 return Answer::No("pairing-expired");
             }
             self.hide_code(cx);
+            if let Some((false, name)) = paired {
+                other_key(&name, cx);
+                return Answer::No("rejected");
+            }
             if !known && self.book.is_full() {
                 return Answer::No("too-many-devices");
             }
             self.remember_nonce(&hello.nonce, now);
             self.live.limits.forgive(&self.sources(link, &hello.device));
-            self.add_device(hello, cx);
             return Answer::Welcome;
         }
         if !known && hello.asks != crate::hello::Asks::Nothing {
@@ -341,12 +374,17 @@ impl MobileBridge {
             forget(cx, vec![keys.send, keys.receive]);
             return;
         };
-        if asking.is_none() && !self.book.knows(&hello.device, &hello.public) {
+        let newcomer = hello.token.is_some();
+        if asking.is_none() && !newcomer && !self.book.knows(&hello.device, &hello.public) {
             forget(cx, vec![keys.send, keys.receive]);
             self.close_direct(link, 4403, "not-paired", cx);
             return;
         }
-        while let Some(before) = self.talk_on(link, kind.is_shared().then_some(hello.device.as_str())) {
+        let peer = (link, if kind.is_shared() { hello.device.clone() } else { String::new() });
+        let asked: Vec<u64> = self.talks_of(&peer).filter(|talk| talk.pairing).map(|talk| talk.no).collect();
+        let unproven: Vec<u64> = self.talks_of(&peer).filter(|talk| talk.is_unproven()).map(|talk| talk.no).collect();
+        let too_many = (unproven.len() + 1).saturating_sub(MOST_UNPROVEN);
+        for before in asked.into_iter().chain(unproven.into_iter().take(too_many)) {
             self.drop_talk(before, cx);
         }
         send(cx, link, envelope.text());
@@ -361,33 +399,68 @@ impl MobileBridge {
             name: hello.name,
             keys,
             pairing: asking.is_some(),
+            newcomer,
             ..Talk::default()
         });
         if let Some(asking) = self.run.asking.as_mut().filter(|one| Some(one.no) == asking) {
             asking.talk = Some(no);
         }
-        if !kind.is_shared() {
+        let first = self.live.links.get_mut(&link).is_some_and(|link| !std::mem::replace(&mut link.greeted, true));
+        if asking.is_none() {
+            wait_for_proof(no, cx);
+        }
+        if !kind.is_shared() && (asking.is_some() || first) {
             hold(cx, link, if asking.is_some() { PAIRING_MS } else { GREETING_MS }, "handshake timeout");
         }
     }
 
-    fn take(&mut self, no: u64, cx: &mut Cx<Act>) {
-        let Some(key) = self.talk(no).map(|talk| talk.keys.receive) else { return };
-        let Some(lane) = self.run.lanes.get_mut(&no).filter(|lane| !lane.opening) else { return };
-        let Some(envelope) = lane.inbox.pop_front() else { return };
-        lane.opening = true;
-        let crypto = cx.service::<CryptoV1>();
-        cx.run(async move { open(&*crypto, key, &envelope).await }, move |plain| Act::Opened { no, plain });
+    pub fn proof_due(&mut self, no: u64, cx: &mut Cx<Act>) {
+        if self.talk(no).is_some_and(Talk::is_unproven) {
+            self.drop_talk(no, cx);
+            self.tidy_pair_room(cx);
+        }
     }
 
-    pub fn opened(&mut self, no: u64, plain: Option<Vec<u8>>, cx: &mut Cx<Act>) {
-        if let Some(lane) = self.run.lanes.get_mut(&no) {
-            lane.opening = false;
+    fn take(&mut self, peer: &Peer, cx: &mut Cx<Act>) {
+        let mut keys: Vec<(bool, u64, u64)> = self.talks_of(peer).map(|talk| (!talk.verified, talk.no, talk.keys.receive)).collect();
+        keys.sort_unstable();
+        let Some(inbox) = self.run.inboxes.get_mut(peer).filter(|inbox| !inbox.opening) else { return };
+        let Some(envelope) = inbox.waiting.pop_front() else { return };
+        inbox.opening = true;
+        let (crypto, peer) = (cx.service::<CryptoV1>(), peer.clone());
+        let opened = async move {
+            for (_, no, key) in keys {
+                if let Some(plain) = open(&*crypto, key, &envelope).await {
+                    return Some((no, plain));
+                }
+            }
+            None
+        };
+        cx.run(opened, move |plain| Act::Opened { peer, plain });
+    }
+
+    pub fn opened(&mut self, peer: &Peer, plain: Option<(u64, Vec<u8>)>, cx: &mut Cx<Act>) {
+        if let Some(inbox) = self.run.inboxes.get_mut(peer) {
+            inbox.opening = false;
         }
-        if let Some(plain) = plain.filter(|plain| read_json::<serde::de::IgnoredAny>(plain).is_some()) {
+        if let Some((no, plain)) = plain.filter(|(_, plain)| read_json::<serde::de::IgnoredAny>(plain).is_some()) {
             self.heard(no, &plain, cx);
         }
-        self.take(no, cx);
+        self.take(peer, cx);
+    }
+
+    fn admit(&mut self, talk: &Talk, cx: &mut Cx<Act>) -> Result<(), Reason> {
+        match self.book.find(&talk.device) {
+            Some(device) if !device.is(&talk.public) => return Err("rejected"),
+            None if self.book.is_full() => return Err("too-many-devices"),
+            _ => {}
+        }
+        let (device, public, name) = (talk.device.clone(), talk.public.clone(), talk.name.clone());
+        self.add_device(&Hello { device, public, name, ..Hello::default() }, cx);
+        if let Some(talk) = self.talk_mut(talk.no) {
+            talk.newcomer = false;
+        }
+        Ok(())
     }
 
     fn heard(&mut self, no: u64, plain: &[u8], cx: &mut Cx<Act>) {
@@ -399,9 +472,11 @@ impl MobileBridge {
             }
             return;
         }
-        if !self.book.knows(&talk.device, &talk.public) {
+        let known = self.book.knows(&talk.device, &talk.public);
+        let let_in = if talk.newcomer { self.admit(&talk, cx) } else { known.then_some(()).ok_or("not-paired") };
+        if let Err(reason) = let_in {
             self.drop_talk(no, cx);
-            self.close_direct(talk.link, 4403, "not-paired", cx);
+            self.close_direct(talk.link, 4403, reason, cx);
             return;
         }
         let now = cx.now_ms();
@@ -418,6 +493,12 @@ impl MobileBridge {
     }
 
     pub fn verify(&mut self, no: u64, cx: &mut Cx<Act>) {
+        let Some(talk) = self.talk(no) else { return };
+        let peer = (talk.link, if talk.kind.is_shared() { talk.device.clone() } else { String::new() });
+        let before: Vec<u64> = self.talks_of(&peer).map(|talk| talk.no).filter(|before| *before != no).collect();
+        for before in before {
+            self.drop_talk(before, cx);
+        }
         let Some(talk) = self.talk_mut(no) else { return };
         talk.verified = true;
         talk.pairing = false;
@@ -499,8 +580,12 @@ impl MobileBridge {
         if self.run.asking.as_ref().is_some_and(|asking| asking.link == id) {
             self.end_asking(true, cx);
         }
-        while let Some(no) = self.talk_on(id, None) {
+        while let Some(no) = self.live.talks.iter().find(|talk| talk.link == id).map(|talk| talk.no) {
             self.drop_talk(no, cx);
+        }
+        let boxes: Vec<Peer> = self.run.inboxes.keys().filter(|peer| peer.0 == id).cloned().collect();
+        for peer in boxes {
+            self.run.inboxes.remove(&peer);
         }
         self.run.greeting.retain(|(on, _)| *on != id);
         if link.kind.is_shared() && self.is_active_dial(&link.dial) && self.run.relay != RelayState::Refused {
@@ -510,6 +595,9 @@ impl MobileBridge {
 
     pub fn revoke(&mut self, device: &str, cx: &mut Cx<Act>) -> bool {
         let existed = self.book.remove(device);
+        if existed && !self.old_tidied {
+            cx.send(mark_taken(cx.service::<SecretsV1>()));
+        }
         while let Some((no, link)) = self.live.talks.iter().find(|talk| talk.device == device).map(|talk| (talk.no, talk.link)) {
             self.drop_talk(no, cx);
             self.close_direct(link, 4403, "revoked", cx);
@@ -537,12 +625,12 @@ struct Joined<'a> {
     kind: &'a str,
     device_id: &'a str,
     role: &'a str,
-    peers: [Peer<'a>; 1],
+    peers: [Seen<'a>; 1],
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Peer<'a> {
+struct Seen<'a> {
     device_id: &'a str,
     role: &'a str,
 }
@@ -564,6 +652,19 @@ async fn pass(crypto: &dyn Crypto, links: &dyn Links, talk: &Talk, batch: Vec<Ou
         }
     }
     Ok(false)
+}
+
+fn wait_for_proof(no: u64, cx: &mut Cx<Act>) {
+    let timer = cx.service::<TimerV1>();
+    let wait = Wait { millis: u64::from(GREETING_MS) };
+    cx.run(async move { timer.wait(Caller::default(), wait).await }, move |_| Act::ProofDue(no));
+}
+
+fn other_key(name: &str, cx: &mut Cx<Act>) {
+    let title = cx.tf("pair.otherKeyTitle", &[("name", &name)]);
+    let body = cx.t("pair.otherKeyBody").to_owned();
+    let banner = Banner { title, body, icon: icon(), tone: Tone::Warn, ttl_ms: ANSWER_MS, ..Banner::default() };
+    cx.banner(OTHER_KEY_BANNER, &banner);
 }
 
 pub fn send(cx: &mut Cx<Act>, link: u64, text: String) {

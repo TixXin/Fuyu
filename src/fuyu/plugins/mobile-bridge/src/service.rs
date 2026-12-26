@@ -94,6 +94,7 @@ impl MobileBridge {
         self.run.loading = false;
         self.run.trouble = self.run.trouble.filter(|_| !self.imported);
         self.run.lanes.clear();
+        self.run.inboxes.clear();
         self.run.greeting.clear();
         self.run.sending.clear();
         self.run.no_address = false;

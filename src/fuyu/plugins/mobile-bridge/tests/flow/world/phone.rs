@@ -3,6 +3,7 @@ use mobile_bridge::pairing::{check_code, commit};
 use mobile_bridge::wire::{b64, encode_json, frame_iv, sha256, unb64};
 use serde_json::{Value, json};
 
+#[derive(Clone)]
 pub struct Phone {
     pub id: String,
     pub name: String,
@@ -52,6 +53,12 @@ impl Phone {
     pub fn other_key(mut self) -> Phone {
         self.secret.push(b'!');
         self
+    }
+
+    pub fn twin(&self) -> Phone {
+        let mut twin = self.clone();
+        twin.greetings += 100;
+        twin
     }
 
     pub fn public(&self) -> String {

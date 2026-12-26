@@ -93,7 +93,7 @@ fn a_seventeenth_phone_is_refused_but_a_known_one_pairs_again() {
     let link = world.joins(&extra);
     assert_eq!(world.greets(link, &mut extra, With::Token(&token)).unwrap_err(), "too-many-devices");
     let token = world.token();
-    let mut again = Phone::new("phone-0003", "New name").other_key();
+    let mut again = Phone::new("phone-0003", "New name").twin();
     let link = world.joins(&again);
     assert!(world.greets(link, &mut again, With::Token(&token)).is_ok());
 }
@@ -110,6 +110,78 @@ fn only_a_phone_on_the_list_with_its_own_key_gets_in() {
     let link = world.joins(&thief);
     assert_eq!(world.greets(link, &mut thief, With::Nothing).unwrap_err(), "not-paired");
     assert_eq!(world.last_closed(), (4403, "not-paired".to_owned()));
+}
+
+fn names(world: &World) -> Vec<String> {
+    let devices = world.fake.saved().map(|saved| saved["book"]["devices"].clone()).unwrap_or_default();
+    devices.as_array().into_iter().flatten().map(|device| device["name"].as_str().unwrap().to_owned()).collect()
+}
+
+#[test]
+fn a_code_alone_changes_nothing_on_the_list() {
+    let mut world = World::new();
+    let mut phone = Phone::new("phone-0001", "Pocket");
+    let token = world.token();
+    let link = world.joins(&phone);
+    world.greets(link, &mut phone, With::Token(&token)).unwrap();
+    assert!(names(&world).is_empty());
+    let mut guess = phone.twin().frame(&json!({ "t": "ready" }));
+    guess["data"] = json!("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+    world.message(link, &guess);
+    assert!(names(&world).is_empty());
+    world.waits(10_000);
+    world.says_ready(link, &mut phone);
+    assert!(names(&world).is_empty());
+    world.drops(link);
+
+    let link = world.paired(&mut phone);
+    assert_eq!(names(&world), ["Pocket"]);
+    let token = world.token();
+    let mut twin = phone.twin();
+    twin.name = "Not your phone".into();
+    let other = world.joins(&twin);
+    world.greets(other, &mut twin, With::Token(&token)).unwrap();
+    assert_eq!(names(&world), ["Pocket"]);
+    assert_eq!(world.ask(link, &mut phone, "desktop.about", json!({}))["ok"], true);
+    world.says_ready(other, &mut twin);
+    assert_eq!(names(&world), ["Not your phone"]);
+}
+
+#[test]
+fn a_paired_phone_is_not_replaced_by_another_key() {
+    let mut world = World::new();
+    let mut phone = Phone::new("phone-0001", "Pocket");
+    let link = world.paired(&mut phone);
+    let before = world.fake.saved().unwrap()["book"].clone();
+    let token = world.token();
+    let mut thief = phone.twin().other_key();
+    thief.name = "Thief".into();
+    let other = world.joins(&thief);
+    assert_eq!(world.greets(other, &mut thief, With::Token(&token)).unwrap_err(), "rejected");
+    assert_eq!(world.fake.saved().unwrap()["book"], before);
+    assert!(world.fake.banner("otherKey").unwrap().title.contains("Pocket"));
+    assert_eq!(world.ask(link, &mut phone, "desktop.about", json!({}))["ok"], true);
+}
+
+#[test]
+fn a_greeting_without_proof_does_not_cut_a_phone_off_and_ends_in_time() {
+    let mut world = World::new();
+    let mut phone = Phone::new("phone-0001", "A");
+    let link = world.paired(&mut phone);
+    let keys = world.crypto.count();
+    let mut twin = phone.twin();
+    let other = world.joins(&twin);
+    let holds = |world: &World| world.links.seen().holds.iter().filter(|(on, _)| *on == other).count();
+    let joined = holds(&world);
+    for _ in 0..5 {
+        world.greets(other, &mut twin, With::Nothing).unwrap();
+    }
+    assert_eq!(holds(&world), joined + 1);
+    assert_eq!(world.crypto.count(), keys + 4);
+    assert_eq!(world.ask(link, &mut phone, "desktop.about", json!({}))["ok"], true);
+    world.waits(10_000);
+    assert_eq!(world.crypto.count(), keys);
+    assert_eq!(world.ask(link, &mut phone, "desktop.about", json!({}))["ok"], true);
 }
 
 #[test]

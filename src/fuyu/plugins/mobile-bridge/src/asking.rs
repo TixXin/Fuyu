@@ -15,6 +15,7 @@ use crate::{Act, MobileBridge};
 
 pub const PAIR_BANNER: &str = "pair";
 pub const OUTDATED_BANNER: &str = "outdated";
+pub const OTHER_KEY_BANNER: &str = "otherKey";
 
 const READ_FIRST_MS: u32 = 500;
 
@@ -232,7 +233,7 @@ fn wait(no: u64, stage: Stage, millis: u64, cx: &mut Cx<Act>) {
     cx.run(async move { timer.wait(Caller::default(), Wait { millis }).await }, move |_| Act::AskingDue { no, stage });
 }
 
-fn icon() -> Option<IconSource> {
+pub fn icon() -> Option<IconSource> {
     Some(IconSource::Name("smartphone".to_owned()))
 }
 

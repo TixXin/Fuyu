@@ -123,6 +123,38 @@ fn phones_share_one_link_and_leave_it_alone() {
 }
 
 #[test]
+fn a_greeting_without_proof_leaves_the_session_on_the_relay_alone() {
+    let mut world = World::relayed();
+    let mut phone = over_relay("phone-0001");
+    pairs(&mut world, &mut phone);
+    let room = active(&world);
+    let link = world.dialed(&room);
+    world.greets(link, &mut phone, With::Nothing).unwrap();
+    world.says_ready(link, &mut phone);
+    let keys = world.crypto.count();
+    let mut twin = phone.twin();
+    for _ in 0..5 {
+        world.greets(link, &mut twin, With::Nothing).unwrap();
+        assert_eq!(world.ask(link, &mut phone, "desktop.about", json!({}))["ok"], true);
+    }
+    assert_eq!(world.crypto.count(), keys + 4);
+    world.reopen(&[("relay", json!(true)), ("relayUrl", json!("wss://relay.example/ws"))]);
+    assert_eq!(world.ask(link, &mut phone, "desktop.about", json!({}))["ok"], true);
+    world.waits(10_000);
+    assert_eq!(world.crypto.count(), keys);
+    assert_eq!(world.ask(link, &mut phone, "desktop.about", json!({}))["ok"], true);
+
+    world.greets(link, &mut twin, With::Nothing).unwrap();
+    world.says_ready(link, &mut twin);
+    assert_eq!(world.crypto.count(), keys);
+    let (_, frame) = phone.request("desktop.about", json!({}));
+    world.sent();
+    world.message(link, &frame);
+    assert!(world.ciphers().is_empty());
+    assert_eq!(world.ask(link, &mut twin, "desktop.about", json!({}))["ok"], true);
+}
+
+#[test]
 fn a_revoked_phone_costs_everyone_the_room() {
     let mut world = World::relayed();
     let (mut stays, mut goes) = (over_relay("phone-0001"), over_relay("phone-0002"));

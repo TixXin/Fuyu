@@ -36,6 +36,7 @@ pub struct Link {
     pub from: String,
     pub dial: String,
     pub joined: bool,
+    pub greeted: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -51,7 +52,16 @@ pub struct Talk {
     pub verified: bool,
     pub pairing: bool,
     pub closing: bool,
+    pub newcomer: bool,
 }
+
+impl Talk {
+    pub fn is_unproven(&self) -> bool {
+        !self.verified && !self.pairing
+    }
+}
+
+pub type Peer = (u64, String);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SentOnce {
@@ -119,9 +129,13 @@ pub enum Out {
 }
 
 #[derive(Default)]
-pub struct Lane {
-    pub inbox: VecDeque<Envelope>,
+pub struct Inbox {
+    pub waiting: VecDeque<Envelope>,
     pub opening: bool,
+}
+
+#[derive(Default)]
+pub struct Lane {
     pub outbox: VecDeque<Out>,
     pub sending: bool,
 }
@@ -205,6 +219,7 @@ pub struct Run {
     pub announced: Option<Announce>,
     pub told_phone: Phone,
     pub lanes: Map<u64, Lane>,
+    pub inboxes: Map<Peer, Inbox>,
     pub greeting: Vec<(u64, String)>,
     pub tokens: Tokens,
     pub asking: Option<Asking>,
