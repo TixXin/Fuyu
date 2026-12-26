@@ -23,10 +23,10 @@ fn session(id: &str, status: Status) -> Session {
     Session::new(id.into())
         .with_title("Fix the build".into())
         .with_folder("C:/work".into())
-        .with_status(status)
         .with_agent("claude".into())
         .with_updated_ms(NOW - 5)
         .with_turn_ms(if status == Status::Working { NOW - 9 } else { 0 })
+        .with_status(status)
         .with_listed(true)
 }
 

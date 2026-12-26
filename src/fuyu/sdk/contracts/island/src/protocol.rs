@@ -176,7 +176,7 @@ mod tests {
     #[test]
     fn the_wire_keeps_instances_and_callers_apart() {
         let island = IslandV1::proxy(IslandV1::serve(Arc::new(FakeIsland::default())));
-        let owner = || Caller { by_user: true, ..Caller::of(&"one".into()) };
+        let owner = || Caller::of(&"one".into()).with_by_user(true);
         let other = || Caller::of(&"two".into());
         let default = OpenWindow { window: "read".into(), at: None };
         let instance = OpenInstance { instance: Some("second".into()), ..default.clone().into() };

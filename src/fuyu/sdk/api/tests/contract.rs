@@ -157,7 +157,7 @@ fn every_kind_of_message_from_the_host_reads_back_as_written() {
         Inbound::Render { id: 9, surface: surface.clone(), frame },
         Inbound::RenderWidget {
             id: 15,
-            surface: Surface { instance: Some("desktop/2".into()), ..Surface::new(Point::Widget, "city") },
+            surface: Surface::new(Point::Widget, "city").with_instance(Some("desktop/2".into())),
             frame: fuyu_api::ViewFrame {
                 area: frame,
                 widget: Some(Box::new(fuyu_api::WidgetContext {

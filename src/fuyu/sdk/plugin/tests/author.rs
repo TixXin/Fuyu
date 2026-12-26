@@ -103,7 +103,7 @@ impl Plugin for Example {
 }
 
 fn act(host: &mut Fake<Example>, action: Act) {
-    host.act(&Surface::page("a"), UserAct { action: Action::of(&action), ..Default::default() });
+    host.act(&Surface::page("a"), UserAct::new(Action::of(&action)));
 }
 
 #[test]

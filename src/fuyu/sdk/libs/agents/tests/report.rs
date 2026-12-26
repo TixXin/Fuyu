@@ -1,10 +1,6 @@
-use std::sync::Arc;
-
 use fuyu_contracts_agents::harness::HarnessV1;
-use fuyu_libs_agents::{Desk, Found, Harness};
+use fuyu_libs_agents::{Desk, Found, Harness, HookContext, Uninstall};
 use fuyu_plugin::{Movable, Texts, fake::Fake};
-use fuyu_system_data::fs::Fs;
-use fuyu_system_relay::Relay;
 
 #[derive(Default)]
 struct Demo;
@@ -20,19 +16,15 @@ impl Harness for Demo {
         String::new()
     }
 
-    fn check(_: Arc<dyn Fs>, _: Arc<dyn Relay>, _: String, _: String) -> impl Future<Output = Found> + Movable + 'static {
+    fn check(_: HookContext) -> impl Future<Output = Found> + Movable + 'static {
         std::future::ready(Found::Missing)
     }
 
-    fn install(
-        _: Arc<dyn Fs>, _: Arc<dyn Relay>, _: String, _: String,
-    ) -> impl Future<Output = Result<Vec<String>, String>> + Movable + 'static {
+    fn install(_: HookContext) -> impl Future<Output = Result<Vec<String>, String>> + Movable + 'static {
         std::future::ready(Ok(Vec::new()))
     }
 
-    fn uninstall(
-        _: Arc<dyn Fs>, _: String, _: String, _: Vec<String>,
-    ) -> impl Future<Output = Result<(), String>> + Movable + 'static {
+    fn uninstall(_: Uninstall) -> impl Future<Output = Result<(), String>> + Movable + 'static {
         std::future::ready(Ok(()))
     }
 }

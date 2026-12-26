@@ -123,7 +123,7 @@ impl World {
 
     pub fn kept(&self) -> BTreeMap<String, String> {
         let mut kept = BTreeMap::new();
-        for Statement { sql, params } in self.db.ran() {
+        for Statement { sql, params, .. } in self.db.ran() {
             let mut cells = params.into_iter().filter_map(|value| match value {
                 Value::Text(text) => Some(text),
                 _ => None,

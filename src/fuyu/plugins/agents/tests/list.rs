@@ -16,7 +16,7 @@ fn world(sessions: &[(&str, Status)]) -> World {
     let made: Vec<Session> = sessions
         .iter()
         .enumerate()
-        .map(|(at, (id, status))| session("claudeCode", id, *status, NOW + 100 - at as u64))
+        .map(|(at, (id, status))| session("claudeCode", id, status.clone(), NOW + 100 - at as u64))
         .collect();
     world.put(CLAUDE, made);
     world.show(true);
