@@ -212,6 +212,10 @@ impl RenderOnce for Popover {
             let tallest = (area.size.height * if self.middle { 0.86 } else { 0.7 }).max(gpui::px(48.0));
             let (out, pointer, escape, key) = (state.downgrade(), state.downgrade(), state.downgrade(), state.downgrade());
             let pressed = pressed_layer(cx);
+            let close = state.downgrade();
+            let top = crate::theme::popup_layer(cx, move |window, cx| {
+                let _ = close.update(cx, |shown, cx| shown.set(false, window, cx));
+            });
             let inner = div()
                 .id("sheet")
                 .role(if takes { Role::Dialog } else { Role::Tooltip })
@@ -222,6 +226,7 @@ impl RenderOnce for Popover {
                 .when(!self.bare, |made| made.p(theme.space(Size::L)))
                 .child((self.content)(window, cx))
                 .on_mouse_down_out(move |event: &MouseDownEvent, window, cx| {
+                    if !top() { return; }
                     let at = event.position;
                     pressed.set(0);
                     let (pressed, out) = (Rc::clone(&pressed), out.clone());

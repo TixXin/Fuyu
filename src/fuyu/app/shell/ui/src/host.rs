@@ -189,7 +189,18 @@ pub enum Deed {
     },
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum SizeChange {
+    Page(String, app_shell_core::pages::size::PanelSize),
+    Panel(app_shell_core::pages::size::PanelSize),
+    Bar(f64),
+}
+
 pub trait Host {
+    fn visit_ended(&self) {}
+
+    fn resized(&self, _change: SizeChange, _cx: &mut App) {}
+
     fn page(
         &self,
         page: &PageEntry,
@@ -207,6 +218,10 @@ pub trait Host {
     fn toggle_notices(&self, _cx: &mut App) {}
 
     fn demoted(&self, _plugin: String, _demotion: app_shell_core::arbiter::attention::Demotion, _cx: &mut App) {}
+
+    fn plugin_banner(&self, plugin: &str) -> bool {
+        !plugin.is_empty()
+    }
 
     fn settings_wanted(&self, _cx: &mut App) {}
 

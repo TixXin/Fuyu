@@ -152,6 +152,12 @@ impl Desk {
             .unwrap_or_default()
     }
 
+    pub fn demotions(&self) -> BTreeMap<String, Demotion> {
+        self.attention.iter().filter_map(|(plugin, state)| {
+            Some((plugin.clone(), state.demotion()?))
+        }).collect()
+    }
+
     pub fn demotion(&self, plugin: &str) -> Option<Demotion> {
         self.attention.get(plugin).and_then(Attention::demotion)
     }

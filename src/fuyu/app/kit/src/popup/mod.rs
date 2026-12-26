@@ -72,7 +72,7 @@ pub(crate) fn paper(theme: &Theme) -> Div {
 pub(crate) fn raise(theme: &Rc<Theme>, place: impl ParentElement + IntoElement, shell: Div, cx: &App) -> Deferred {
     let (pressed, mine) = (pressed_layer(cx), layer(cx) + 1);
     let marked = shell.capture_any_mouse_down(move |_, _, _| pressed.set(pressed.get().max(mine)));
-    deferred(scope(Rc::clone(theme), place.child(marked)).raised()).with_priority(9 + mine as usize)
+    deferred(scope(Rc::clone(theme), place.child(marked)).track_popups(crate::theme::popups(cx)).raised()).with_priority(9 + mine as usize)
 }
 
 pub(crate) fn popup(theme: &Rc<Theme>, target: Bounds<Pixels>, widest: f32, child: impl IntoElement, window: &Window, cx: &App) -> Deferred {

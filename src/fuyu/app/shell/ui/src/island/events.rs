@@ -28,12 +28,18 @@ enum Ask {
 impl Island {
     pub(super) fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let at = now(cx);
+        if self.visit.tick(at) {
+            self.host.visit_ended();
+        }
         if self.is_aiming(at) {
             self.session.put_off(self.looks_again_at(at));
             return self.schedule(window, cx);
         }
         if self.peek_tick(window, cx) {
             return self.schedule(window, cx);
+        }
+        if self.banner_blocks_hover() || self.over_bar_grip() {
+            self.session.stand_down();
         }
         if let Some(change) = self.session.tick(at) {
             match change {
@@ -90,9 +96,9 @@ impl Island {
         let passes = self.desk.banners().shown().is_some_and(|one| !one.stays());
         let wanted = self.is_open() || self.lists_more() || self.shows_peek() || passes;
         if wanted != self.follows_presses
-            && let Some(seat) = &self.seat
+            && let Some(signals) = self.seat.as_ref().and_then(|seat| seat.signals.as_ref())
         {
-            seat.signals.follow_presses(wanted);
+            signals.follow_presses(wanted);
             self.follows_presses = wanted;
         }
     }
@@ -181,6 +187,10 @@ impl Island {
     }
 
     pub(super) fn opened(&mut self, page: Option<&str>, _: &mut Window, cx: &mut Context<Self>) {
+        self.visit.opened();
+        self.paging.changed(now(cx));
+        self.repaint = None;
+        self.needs_repaint = false;
         let urgent = self
             .desk
             .banners()
@@ -218,6 +228,13 @@ impl Island {
 
     pub(super) fn closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_notice_panel(cx);
+        self.end_resize(cx);
+        self.resize.menu = false;
+        self.paging = Default::default();
+        self.popups.close_all(window, cx);
+        self.shown.asking = None;
+        self.needs_repaint = cfg!(windows);
+        self.visit.folded(now(cx));
         self.presses.reset();
         self.away.tuck.closed(now(cx));
         if let Some(plugin) = self.desk.folded(now(cx)) {
@@ -244,6 +261,8 @@ impl Island {
         };
         if self.is_open() && self.active.as_ref() != Some(&key) {
             self.take_over_panel();
+            self.paging.changed(now(cx));
+            self.popups.close_all(window, cx);
             self.turned = true;
             self.scroll = ScrollHandle::new();
         }
@@ -297,15 +316,14 @@ impl Island {
         scrolled
     }
 
-    pub(crate) fn watch_carrying(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn watch_carrying(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.window.set(Some(window.window_handle()));
-        cx.observe_global_in::<DragOut>(window, |island, window, cx| {
+        self.carrying = Some(cx.observe_global_in::<DragOut>(window, |island, window, cx| {
             if !DragOut::is_on(cx) {
                 island.away.pressing = false;
                 island.put_out(window, cx);
             }
-        })
-        .detach();
+        }));
     }
 
     pub(super) fn pointer_seen(
@@ -360,8 +378,14 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.put.is_dragging() {
+        if self.put.is_dragging() || self.resizing() {
             return;
+        }
+        if self.resize.released {
+            if spot.is_none() || spot == self.spot {
+                return;
+            }
+            self.resize.released = false;
         }
         if self.away.pressing && self.is_open() && spot.is_some() {
             self.spot = spot;
@@ -397,6 +421,12 @@ impl Island {
         }
     }
 
+    fn banner_blocks_hover(&self) -> bool {
+        self.desk.banners().shown().is_some_and(|banner| {
+            !self.host.plugin_banner(&banner.plugin) || banner.buttons.is_empty()
+        })
+    }
+
     fn pointer(&mut self, inside: bool, window: &mut Window, cx: &mut Context<Self>) {
         if inside == self.session.is_hovering() {
             return;
@@ -408,11 +438,11 @@ impl Island {
             opened_by_hover: self.session.opened_by() == Some(OpenedBy::Hover),
             focused: self.keyboard.holds(),
             quiet: self.away.yielding.quiet,
-            overlay_open: false,
+            overlay_open: self.popups.is_open() || self.shown.asking.is_some() || self.resize.menu,
         };
         let closes = self.collapse_rules().on_leave(leaving);
         let quiet = self.away.yielding.quiet;
-        let waits = self.desk.banners().shown().is_some()
+        let waits = self.banner_blocks_hover() || self.resize.blocks_hover() || self.over_bar_grip()
             || self.said.is_some()
             || self.lists_more()
             || self.line_only_acts()
@@ -437,7 +467,7 @@ impl Island {
         self.tick(window, cx);
     }
 
-    fn move_keyboard(&mut self, why: Reason, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn move_keyboard(&mut self, why: Reason, window: &mut Window, cx: &mut Context<Self>) {
         let pointer = Pointer {
             expanded: self.is_open(),
             hovering: self.session.is_hovering() || (self.is_open() && why == Reason::Asked),
@@ -499,6 +529,9 @@ impl Island {
     }
 
     pub fn pressed_outside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.back_one_layer(window, cx) {
+            return;
+        }
         if self.is_open() {
             if self.collapse_rules().on_blur() {
                 self.fold(window, cx);
@@ -530,15 +563,18 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.presses.pressed(true, false, now(cx));
-        self.hand_down(event, window, cx);
+        if !self.popups.is_open() {
+            self.hand_down(event, window, cx);
+        }
     }
 
     pub(crate) fn header_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.put.was_dragged() {
+        if self.put.was_dragged() || self.resize.released {
             return;
         }
-        let click = self.presses.blank_click(true, || false);
+        let mut presses = std::mem::take(&mut self.presses);
+        let click = presses.blank_click(true, || self.back_one_layer(window, cx));
+        self.presses = presses;
         if click == BlankClick::Collapses && self.collapse_rules().on_blank_click() {
             self.fold(window, cx);
         }

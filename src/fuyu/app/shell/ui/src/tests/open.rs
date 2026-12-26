@@ -218,3 +218,20 @@ fn a_page_can_ask_to_stay_open(cx: &mut TestAppContext) {
     bench.wait(1_000);
     assert_eq!(bench.face(), Face::Bar);
 }
+
+#[gpui::test]
+fn reopening_cancels_the_temporary_islands_pending_return(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.ask(|island, window, cx| {
+        island.temporary(true, window, cx);
+        island.unfold(OpenedBy::Click, window, cx);
+        island.fold(window, cx);
+    });
+    bench.wait(9_000);
+    bench.ask(|island, window, cx| island.unfold(OpenedBy::Click, window, cx));
+    bench.wait(2_000);
+    assert_eq!(bench.host.visits_ended.get(), 0);
+    bench.ask(|island, window, cx| island.fold(window, cx));
+    bench.wait(10_000);
+    assert_eq!(bench.host.visits_ended.get(), 1);
+}

@@ -9,7 +9,7 @@ use std::{
 use app_kernel::{Kernel, News};
 use app_render::{Event, Page};
 use app_shell_core::{pages::layout::PageLayout, tray::Deed as TrayDeed};
-use app_shell_ui::{Deed, HeaderEntry, Host, Island, PageEntry, tray::TrayCard};
+use app_shell_ui::{Deed, HeaderEntry, Host, IslandRoute, PageEntry, tray::TrayCard};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, DeliveryState, Point, Surface, UserAct};
 use fuyu_contracts_island::WindowHost;
@@ -18,7 +18,7 @@ use futures::{
     StreamExt,
     channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded},
 };
-use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, EntityId, IntoElement, ParentElement, Pixels, SharedString, Size, Styled, Window, WindowHandle, div};
+use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, EntityId, IntoElement, ParentElement, Pixels, SharedString, Size, Styled, Window, div};
 
 use super::{
     assets, convert, desktop::Desk, faces::Faces, home,
@@ -209,7 +209,8 @@ impl Bridge {
         *self.wanted.borrow_mut() = Some(Box::new(show));
     }
 
-    pub fn feed(self: &Rc<Self>, island: WindowHandle<Island>, cx: &mut App) {
+    pub fn feed(self: &Rc<Self>, island: impl Into<IslandRoute>, cx: &mut App) {
+        let route = island.into();
         let Some(mut messages) = self.messages.borrow_mut().take() else { return };
         if self.places.connected.get() {
             self.windows.get_or_init(|| self.window_host(cx));
@@ -221,8 +222,16 @@ impl Bridge {
         let bridge = self.clone();
         cx.spawn(async move |cx| {
             while let Some(msg) = messages.next().await {
-                if island.update(cx, |island, window, cx| bridge.take(msg, island, window, cx)).is_err() {
-                    break;
+                let mut pending = Some(msg);
+                let mut deliver = |island: &mut app_shell_ui::Island, window: &mut Window, cx: &mut gpui::Context<app_shell_ui::Island>| {
+                    if let Some(msg) = pending.take() {
+                        bridge.take(msg, island, window, cx);
+                    }
+                };
+                if route.handle().update(cx, &mut deliver).is_err()
+                    && route.relay().update(cx, deliver).is_err()
+                {
+                    log::warn!("the plugin UI is unavailable");
                 }
             }
         })
@@ -422,7 +431,11 @@ impl Host for Bridge {
         self.opens_in_a_wing(page, by_user, cx)
     }
 
-    fn escape(&self, page: &SharedString, _: &mut App) -> bool {
+    fn escape(&self, page: &SharedString, cx: &mut App) -> bool {
+        if page.as_ref() == home::HOME && let Some(board) = self.board() && board.read(cx).is_editing() {
+            board.update(cx, |board, cx| board.edit(false, cx));
+            return true;
+        }
         At::of(Point::IslandPage, page).is_some_and(|at| self.takes_escape(&at))
     }
 

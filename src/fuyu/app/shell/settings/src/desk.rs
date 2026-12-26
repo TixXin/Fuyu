@@ -14,7 +14,7 @@ use app_shell_core::{
 };
 use fuyu_api::{Manifest, Point, Words};
 use fuyu_system_desktop::permission::State;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::{
     desktop,
@@ -27,6 +27,7 @@ use crate::{
 };
 
 const ISLAND: &str = "island";
+const ISLAND_DEMOTIONS: &str = "island_demotions";
 const LOOK: &str = "look";
 const LANGUAGE: &str = "language";
 const DESKTOP: &str = "desktop";
@@ -200,6 +201,11 @@ pub(crate) fn available(plugin: &Plugin) -> bool {
     app_kernel::supports_runtime(plugin.runtime) && !matches!(plugin.status, Status::Off { .. })
 }
 
+fn home() -> Offer {
+    let title = Words::new("首页".into(), "Home".into());
+    Offer { key: "fuyu#home".into(), from: title.clone(), title }
+}
+
 fn offers(plugins: &[Plugin], point: Point) -> Vec<Offer> {
     let on = plugins.iter().filter(|plugin| available(plugin));
     on.filter_map(|plugin| Some((&plugin.id, plugin.manifest.as_ref()?)))
@@ -268,11 +274,18 @@ fn tray_offers(plugins: &[Plugin]) -> Vec<Offer> {
     .collect()
 }
 
+fn demotion_records(parts: &mut Map<String, Value>) -> Result<&mut Map<String, Value>, String> {
+    if !parts.contains_key(DEMOTIONS) {
+        let saved = parts.get(ISLAND_DEMOTIONS).cloned().unwrap_or_else(|| Value::Object(Map::new()));
+        parts.insert(DEMOTIONS.to_owned(), saved);
+    }
+    parts.get_mut(DEMOTIONS).and_then(Value::as_object_mut).ok_or_else(|| "invalid notice demotions".to_owned())
+}
+
 impl Desk {
     pub fn remember_demotion(&self, plugin: &str, demotion: Demotion) -> Result<(), String> {
         self.kept.edit(|parts| {
-            let records = parts.entry(DEMOTIONS).or_insert_with(|| Value::Object(Default::default()));
-            let records = records.as_object_mut().ok_or("invalid notice demotions")?;
+            let records = demotion_records(parts)?;
             records.insert(plugin.to_owned(), serde_json::to_value(demotion).map_err(|e| e.to_string())?);
             Ok(())
         })
@@ -291,7 +304,11 @@ impl Desk {
 
 impl Source for Desk {
     fn notices(&self) -> (Notices, Option<String>) {
-        let (notices, trouble) = self.kept.read::<Notices>(NOTICES);
+        let (mut notices, trouble) = self.kept.read::<Notices>(NOTICES);
+        let saved = self.kept.get::<Value>(NOTICES).ok().flatten();
+        if saved.as_ref().and_then(|value| value.get("wishes")).is_none() {
+            notices.wishes = self.island().0.wishes;
+        }
         (notices.cleaned(), trouble)
     }
 
@@ -304,16 +321,38 @@ impl Source for Desk {
     }
 
     fn notice_demotions(&self) -> Demotions {
-        self.kept.read::<Demotions>(DEMOTIONS).0
+        match self.kept.get::<Demotions>(DEMOTIONS) {
+            Ok(Some(records)) => records,
+            Ok(None) => self.kept.read::<Demotions>(ISLAND_DEMOTIONS).0,
+            Err(_) => self.kept.read::<Demotions>(DEMOTIONS).0,
+        }
     }
 
     fn restore_notice(&self, plugin: &str) -> Result<(), String> {
         self.kept.edit(|parts| {
-            if let Some(records) = parts.get_mut(DEMOTIONS) {
-                records.as_object_mut().ok_or("invalid notice demotions")?.remove(plugin);
-            }
+            demotion_records(parts)?.remove(plugin);
             Ok(())
         })
+    }
+
+    fn island_off(&self) -> bool {
+        self.kept.get("island_off").ok().flatten().unwrap_or(false)
+    }
+
+    fn set_island_off(&self, off: bool) -> Result<(), String> {
+        self.kept.set("island_off", &off)
+    }
+
+    fn hover_plugins(&self) -> Vec<Offer> {
+        let Ok(kernel) = self.kernel() else { return Vec::new() };
+        kernel.plugins().iter().filter(|plugin| available(plugin)).filter_map(|plugin| {
+            let manifest = plugin.manifest.as_ref()?;
+            manifest.points.iter().any(|entry| entry.kind == Point::Hover).then(|| Offer {
+                key: plugin.id.to_string(),
+                title: manifest.title.clone(),
+                from: manifest.title.clone(),
+            })
+        }).collect()
     }
 
     fn island(&self) -> (IslandSettings, Option<String>) {
@@ -435,6 +474,7 @@ impl Source for Desk {
         let safe = self.helper().and_then(|helper| helper.safe());
         let Ok(kernel) = self.kernel() else {
             return Facts {
+                pages: vec![home()],
                 proxy_password,
                 at_login,
                 permissions,
@@ -463,7 +503,7 @@ impl Source for Desk {
                 .map(|phones| phones.list())
                 .unwrap_or_default(),
             commands: commands(&kernel, &plugins, &refused),
-            pages: offers(&plugins, Point::IslandPage),
+            pages: std::iter::once(home()).chain(offers(&plugins, Point::IslandPage)).collect(),
             bar: offers(&plugins, Point::Collapsed),
             widgets: offers(&plugins, Point::Widget),
             waiting_cards,

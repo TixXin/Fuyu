@@ -18,5 +18,5 @@ pub use panel::Panel;
 pub use screens::{cursor, front_spot, left_button_down, screens, shift_down};
 pub use signals::Signals;
 pub use fullscreen::covered;
-pub use taskbar::taskbars;
+pub use taskbar::{taskbar_at_top, taskbars};
 pub use window::{in_dock, pop_up_menu, to_front};

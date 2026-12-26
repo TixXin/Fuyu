@@ -4,6 +4,48 @@ use gpui::{AnyElement, App, Bounds, Element, ElementId, Global, GlobalElementId,
 
 use super::{Spec, Theme};
 
+type Close = Box<dyn Fn(&mut Window, &mut App)>;
+
+#[derive(Clone, Default)]
+pub struct PopupStack(Rc<RefCell<Vec<Close>>>);
+
+impl PopupStack {
+    pub fn clear(&self) {
+        self.0.borrow_mut().clear();
+    }
+
+    pub fn is_open(&self) -> bool {
+        !self.0.borrow().is_empty()
+    }
+
+    pub fn dismiss(&self, window: &mut Window, cx: &mut App) -> bool {
+        let close = self.0.borrow_mut().pop();
+        if let Some(close) = close {
+            close(window, cx);
+            return true;
+        }
+        false
+    }
+
+    pub fn close_all(&self, window: &mut Window, cx: &mut App) {
+        while self.dismiss(window, cx) {}
+    }
+}
+
+pub(crate) fn popups(cx: &App) -> Option<PopupStack> {
+    here(cx)?.popups
+}
+
+pub(crate) fn popup_layer<F: Fn(&mut Window, &mut App) + 'static>(cx: &App, close: F) -> impl Fn() -> bool + use<F> {
+    let stack = popups(cx);
+    let at = stack.as_ref().map(|stack| {
+        let mut layers = stack.0.borrow_mut();
+        layers.push(Box::new(close));
+        layers.len()
+    });
+    move || stack.as_ref().is_none_or(|stack| Some(stack.0.borrow().len()) == at)
+}
+
 pub(crate) type Area = Rc<Cell<Bounds<Pixels>>>;
 
 #[derive(Clone)]
@@ -11,6 +53,7 @@ struct Here {
     theme: Rc<Theme>,
     area: Option<Area>,
     layer: u32,
+    popups: Option<PopupStack>,
     still: bool,
 }
 
@@ -57,18 +100,24 @@ pub(crate) fn pressed_layer(cx: &App) -> Rc<Cell<u32>> {
 }
 
 pub fn scope(theme: Rc<Theme>, child: impl IntoElement) -> Scope {
-    Scope { theme, area: None, raised: false, still: false, child: child.into_any_element() }
+    Scope { theme, area: None, popups: None, raised: false, still: false, child: child.into_any_element() }
 }
 
 pub struct Scope {
     theme: Rc<Theme>,
     area: Option<Area>,
     raised: bool,
+    popups: Option<PopupStack>,
     still: bool,
     child: AnyElement,
 }
 
 impl Scope {
+    pub fn track_popups(mut self, popups: Option<PopupStack>) -> Self {
+        self.popups = popups;
+        self
+    }
+
     pub(crate) fn inside(mut self, area: Area) -> Self {
         self.area = Some(area);
         self
@@ -92,8 +141,9 @@ impl Scope {
         let outer = inner.borrow().last().cloned();
         let area = self.area.clone().or_else(|| outer.as_ref().and_then(|outer| outer.area.clone()));
         let still = self.still || outer.as_ref().is_some_and(|outer| outer.still);
+        let popups = self.popups.clone().or_else(|| outer.as_ref()?.popups.clone());
         let layer = outer.map_or(0, |outer| outer.layer) + u32::from(self.raised);
-        inner.borrow_mut().push(Here { theme: Rc::clone(&self.theme), area, layer, still });
+        inner.borrow_mut().push(Here { theme: Rc::clone(&self.theme), area, layer, popups, still });
         let made = work(&mut self.child, cx);
         inner.borrow_mut().pop();
         made

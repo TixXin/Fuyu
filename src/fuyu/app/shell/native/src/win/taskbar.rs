@@ -137,6 +137,14 @@ fn guests(bar: HWND, area: Pixels, windows: &[HWND]) -> Vec<TaskbarPart> {
 }
 
 #[must_use]
+pub fn taskbar_at_top(screen: Pixels, work: Pixels) -> bool {
+    work.top > screen.top && windows().into_iter().any(|window| {
+        matches!(order::class(window).as_str(), FIRST | OTHERS)
+            && order::frame(window).is_some_and(|area| crate::rules::topmost::is_top_bar(&area, &screen, &work))
+    })
+}
+
+#[must_use]
 pub fn taskbars() -> Vec<Taskbar> {
     let _apartment = Apartment::enter();
     let windows = windows();

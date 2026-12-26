@@ -67,7 +67,10 @@ impl Bridge {
     }
 
     fn tray_pages(&self, kernel: &Kernel, plugins: &[Plugin]) -> Vec<TrayPage> {
-        let entries: Vec<PageEntry> = plugins.iter().flat_map(|plugin| self.entries(kernel, plugin)).collect();
+        let mut entries: Vec<PageEntry> = plugins.iter().flat_map(|plugin| self.entries(kernel, plugin)).collect();
+        if self.board().is_some() {
+            entries.insert(0, self.home_entry());
+        }
         let layout = self.tray_layout.borrow();
         let keys: Vec<&str> = entries.iter().map(|entry| entry.key.as_ref()).collect();
         arrange(&keys, &layout.order)
@@ -76,7 +79,9 @@ impl Bridge {
             .filter_map(|key| {
                 let entry = entries.iter().find(|entry| entry.key.as_ref() == key.as_str())?;
                 let name = layout.name(&key).map_or_else(|| entry.title.clone(), |name| name.to_owned().into());
-                Some(TrayPage { key: entry.key.clone(), name, icon: entry.icon.clone() })
+                let icon = layout.icon(&key).filter(|icon| app_kit::has_icon(icon))
+                    .map_or_else(|| entry.icon.clone(), |icon| app_kit::icon::IconSource::Name(icon.to_owned().into()));
+                Some(TrayPage { key: entry.key.clone(), name, icon })
             })
             .collect()
     }

@@ -76,6 +76,7 @@ pub struct Board {
     origin: Point<Pixels>,
     wheel: Wheel,
     showing: Vec<Piece>,
+    bound: gpui::AnyWindowHandle,
     _heard: [Subscription; 2],
 }
 
@@ -93,14 +94,7 @@ impl Board {
         cx: &mut Context<Self>,
     ) -> Self {
         let menu = cx.new(Menu::new);
-        let picked = cx.subscribe_in(&menu, window, |board, _, MenuPicked(id, _), window, cx| {
-            board.picked(id, window, cx);
-        });
-        let left = cx.observe_window_activation(window, |board, window, cx| {
-            if !window.is_window_active() {
-                board.edit(false, cx);
-            }
-        });
+        let heard = Self::listen(&menu, window, cx);
         Self {
             arrival: None,
             host,
@@ -127,7 +121,27 @@ impl Board {
             origin: Point::default(),
             wheel: Wheel::default(),
             showing: Vec::new(),
-            _heard: [picked, left],
+            bound: window.window_handle(),
+            _heard: heard,
+        }
+    }
+
+    fn listen(menu: &Entity<Menu>, window: &mut Window, cx: &mut Context<Self>) -> [Subscription; 2] {
+        let picked = cx.subscribe_in(menu, window, |board, _, MenuPicked(id, _), window, cx| {
+            board.picked(id, window, cx);
+        });
+        let left = cx.observe_window_activation(window, |board, window, cx| {
+            if !window.is_window_active() {
+                board.edit(false, cx);
+            }
+        });
+        [picked, left]
+    }
+
+    fn bind_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.bound != window.window_handle() {
+            self._heard = Self::listen(&self.menu, window, cx);
+            self.bound = window.window_handle();
         }
     }
 

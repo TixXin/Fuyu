@@ -38,6 +38,52 @@ pub use tuck::{
     IDLE_SECONDS_RANGE, MAX_RETRACT_DELAY_MS, MAX_TOUCH_DELAY_MS, Touched, TuckSettings,
 };
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IslandForm {
+    Auto,
+    Top,
+    Pill,
+    Notch,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MenuBarPlacement {
+    Below,
+    Notch,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PowerMode {
+    Normal,
+    #[default]
+    Smart,
+    Saver,
+}
+
+impl PowerMode {
+    pub fn interval(self, active: bool) -> std::time::Duration {
+        let ms = match (self, active) {
+            (Self::Normal, _) | (_, true) => 800,
+            (Self::Smart, false) => 1_200,
+            (Self::Saver, false) => 2_400,
+        };
+        std::time::Duration::from_millis(ms)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BarResize {
+    #[default]
+    Alt,
+    Hold,
+    Hover,
+    Off,
+}
+
 pub const MIN_PANEL_HEIGHT: f64 = 320.0;
 pub const MAX_CORNER_RADIUS: f64 = 60.0;
 pub const MAX_OPEN_DELAY_MS: f64 = 1_000.0;
@@ -74,6 +120,10 @@ pub struct IslandSettings {
     pub same_size_everywhere: bool,
     pub corner_radius: f64,
     pub bar_height: f64,
+    pub collapsed_scale: f64,
+    pub expanded_scale: f64,
+    pub bar_resize: BarResize,
+    pub side_height: crate::bar::column::ColumnHeight,
     pub bar_mode: WidthMode,
     pub bar_width_extra: f64,
     pub bar_fixed_width: f64,
@@ -101,6 +151,11 @@ pub struct IslandSettings {
     pub tuck: TuckSettings,
     pub scenes: SceneSettings,
     pub screen: MonitorFollow,
+    pub power_mode: PowerMode,
+    pub wishes: crate::arbiter::desk::Wishes,
+    pub form: IslandForm,
+    pub menu_bar_placement: MenuBarPlacement,
+    pub margin_y: f64,
 }
 
 impl Default for IslandSettings {
@@ -123,6 +178,10 @@ impl Default for IslandSettings {
             same_size_everywhere: false,
             corner_radius: 24.0,
             bar_height: BAR_HEIGHT,
+            collapsed_scale: 1.0,
+            expanded_scale: 1.0,
+            bar_resize: BarResize::Alt,
+            side_height: crate::bar::column::ColumnHeight::Panel,
             bar_mode: WidthMode::Auto,
             bar_width_extra: 0.0,
             bar_fixed_width: 480.0,
@@ -150,6 +209,11 @@ impl Default for IslandSettings {
             tuck: TuckSettings::default(),
             scenes: SceneSettings::default(),
             screen: MonitorFollow::Primary,
+            power_mode: PowerMode::Smart,
+            wishes: Default::default(),
+            form: if cfg!(target_os = "macos") { IslandForm::Auto } else { IslandForm::Top },
+            menu_bar_placement: if cfg!(target_os = "macos") { MenuBarPlacement::Notch } else { MenuBarPlacement::Below },
+            margin_y: 0.0,
         }
     }
 }
@@ -179,6 +243,7 @@ impl IslandSettings {
                 0.0,
                 MAX_CLOSE_DELAY_MS,
             ),
+            margin_y: within(self.margin_y, 0.0, 0.0, 160.0),
             peek: self.peek.cleaned(),
             peek_auto_expand_ms: within(
                 self.peek_auto_expand_ms,
@@ -197,6 +262,13 @@ impl IslandSettings {
                 0.0,
                 MAX_CORNER_RADIUS,
             ),
+            collapsed_scale: within(self.collapsed_scale, 1.0, 0.75, 1.4),
+            expanded_scale: within(self.expanded_scale, 1.0, 0.75, 1.4),
+            side_height: match self.side_height {
+                crate::bar::column::ColumnHeight::Custom(height) =>
+                    crate::bar::column::ColumnHeight::Custom(within(height, 320.0, 120.0, 640.0)),
+                mode => mode,
+            },
             bar_height: within(
                 self.bar_height,
                 usual.bar_height,
@@ -250,7 +322,7 @@ impl IslandSettings {
 
     pub fn widest_bar(&self, screen_width: f64) -> f64 {
         match self.bar_mode {
-            WidthMode::Auto => 0.0,
+            WidthMode::Auto => (self.bar_width_extra + 340.0).max(520.0),
             WidthMode::Fixed => self.bar_fixed_width,
             WidthMode::Strip => screen_width,
         }

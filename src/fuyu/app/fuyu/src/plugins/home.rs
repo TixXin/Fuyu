@@ -232,7 +232,7 @@ impl Bridge {
         headers.push(HeaderEntry { key: ADJUST.into(), plugin: SharedString::default(), pages: vec![HOME.into()] });
     }
 
-    fn home_entry(&self) -> PageEntry {
+    pub(super) fn home_entry(&self) -> PageEntry {
         PageEntry {
             key: HOME.into(),
             plugin: SharedString::default(),

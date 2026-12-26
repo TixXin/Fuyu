@@ -217,7 +217,10 @@ impl Panel<'_> {
             .child(measure.absolute().size_full())
             .child(tabs(&self.pages, self.active, room, theme, cx))
             .child(blank("blank", cx));
-        let row = div().w_full().flex().flex_none().items_center().child(pages);
+        let row = div().w_full().flex().flex_none().items_center().child(pages)
+            .on_scroll(cx.listener(|island, event, window, cx| {
+                island.page_wheel(event, true, window, cx);
+            }));
         let buttons = |made: gpui::Div| {
             made.children(self.headers.drain(..).map(|made| {
                 div()

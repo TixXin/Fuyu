@@ -46,6 +46,13 @@ impl Island {
         if press.composing {
             return;
         }
+        if escape_closes(&press, false) && (self.popups.is_open() || self.shown.asking.is_some() || self.resize.menu) {
+            cx.stop_propagation();
+            if !press.repeat {
+                self.back_one_layer(window, cx);
+            }
+            return;
+        }
         if !self.is_open() {
             if self.shows_peek() {
                 let arrows = self.settings.arrow_keys && !modifiers.modified() && !matches!(focus, Focus::FilledText | Focus::ArrowOwner);
@@ -77,7 +84,7 @@ impl Island {
         }
         if escape_closes(&press, false) {
             cx.stop_propagation();
-            if !press.repeat && !self.page_takes_escape(cx) {
+            if !press.repeat && !self.back_one_layer(window, cx) {
                 self.fold(window, cx);
             }
             return;
@@ -113,7 +120,14 @@ impl Island {
         }
     }
 
-    fn page_takes_escape(&self, cx: &mut Context<Self>) -> bool {
+    pub(super) fn back_one_layer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.popups.dismiss(window, cx) {
+            return true;
+        }
+        if std::mem::take(&mut self.resize.menu) || self.shown.asking.take().is_some() {
+            cx.notify();
+            return true;
+        }
         let page = self.seen.as_ref();
         page.is_some_and(|page| self.host.escape(page, cx))
     }
@@ -140,6 +154,9 @@ impl Island {
     ) {
         self.touched(cx);
         if self.peek_scrolled(event, window, cx) {
+            return;
+        }
+        if self.page_wheel(event, false, window, cx) {
             return;
         }
         self.bar_scrolled(event, window, cx);

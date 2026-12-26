@@ -72,6 +72,7 @@ impl Tastes {
             let event = match part {
                 app_shell_core::arbiter::notices::NOTICES | app_shell_core::arbiter::notices::DEMOTIONS => Event::Notices,
                 ISLAND => Event::Tastes,
+                "island_off" => Event::IslandPreference,
                 LOOK => Event::Look,
                 LANGUAGE => Event::Language,
                 TRAY => Event::TraySettings,
@@ -93,6 +94,10 @@ impl Tastes {
 
     fn noted<T>(&self, part: &'static str) -> Noted<T> {
         Noted { kept: self.kept(), part, latest: Arc::default() }
+    }
+
+    pub fn demotions(&self) -> Noted<std::collections::BTreeMap<String, app_shell_core::arbiter::attention::Demotion>> {
+        self.noted("island_demotions")
     }
 
     pub fn last_page(&self) -> Noted<String> {

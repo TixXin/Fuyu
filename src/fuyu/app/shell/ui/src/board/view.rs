@@ -202,6 +202,7 @@ impl Board {
 
 impl Render for Board {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.bind_window(window, cx);
         let theme = Theme::of(cx);
         let lang = theme.lang;
         let scene = self.scene(cx);

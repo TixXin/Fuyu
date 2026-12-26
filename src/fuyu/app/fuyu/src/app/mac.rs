@@ -9,7 +9,7 @@ impl Front {
     pub(super) fn mac_changed(&self, cx: &mut AsyncApp) {
         let next = self.tastes.mac();
         let before = self.mac.replace(next);
-        apply(self.island, next, cx);
+        apply(self.island(), next, cx);
         if self.settings.is_open() && next.hover_haptic && (!before.hover_haptic || before.hover_haptic_strength != next.hover_haptic_strength) {
             cx.update(|_| tap_trackpad(next.hover_haptic_strength));
         }
@@ -17,12 +17,12 @@ impl Front {
 
     pub(super) fn space_changed(&self, cx: &mut AsyncApp) {
         let area = self
-            .island
+            .island()
             .update(cx, |island, _, _| island.panel_area())
             .ok()
             .flatten();
         if let Some(switched) = self.spaces.switched(area) {
-            drop(self.island.update(cx, |island, _, cx| island.space_switched(switched, cx)));
+            drop(self.island().update(cx, |island, _, cx| island.space_switched(switched, cx)));
         }
     }
 }
