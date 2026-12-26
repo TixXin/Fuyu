@@ -110,7 +110,7 @@ fn failure(error: image::ImageError) -> Trouble {
 }
 
 fn frame(width: u32, height: u32, mut rgba: Vec<u8>, delay: Duration, longest: Option<u32>) -> Result<Frame, Trouble> {
-    for pixel in rgba.chunks_exact_mut(4) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     let (width, height, bgra) = within(width, height, rgba, longest).ok_or(Trouble::Broken)?;

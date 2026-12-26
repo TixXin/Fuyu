@@ -315,6 +315,7 @@ impl Bridge {
         self.furnish(&kernel, &plugins, &mut pages, &mut headers, cx);
         island.set_pages(pages, cx);
         island.set_headers(headers, cx);
+        self.sync_windows(cx);
         self.sync_wings(cx);
         island.set_sides(self.wing_sides(), cx);
         self.sync_tray(cx);

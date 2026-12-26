@@ -45,7 +45,7 @@ pub(super) struct Places {
     keep: RefCell<Option<Keep>>,
     taskbar: RefCell<TaskbarSettings>,
     changes: PerPlugin<WindowInfo>,
-    connected: Cell<bool>,
+    pub(super) connected: Cell<bool>,
 }
 
 struct Orders {
@@ -390,6 +390,7 @@ impl Bridge {
 
     pub fn sync_windows(&self, cx: &mut App) {
         let Some(kernel) = self.kernel() else { return };
+        self.set_taskbar(self.places.taskbar.take(), cx);
         let held: Vec<_> = self.popups.borrow().keys().cloned().collect();
         for at in held {
             let replacing = matches!(kernel.status(&at.plugin), Some(Status::Starting | Status::Updating | Status::Waiting { .. }));

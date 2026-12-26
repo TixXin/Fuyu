@@ -3,7 +3,7 @@ use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
     rc::{Rc, Weak},
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 use app_kernel::{Kernel, News};
@@ -12,6 +12,7 @@ use app_shell_core::{pages::layout::PageLayout, tray::Deed as TrayDeed};
 use app_shell_ui::{Deed, HeaderEntry, Host, Island, PageEntry, tray::TrayCard};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, Point, Surface, UserAct};
+use fuyu_contracts_island::WindowHost;
 use fuyu_view::{Action, Node, Rows};
 use futures::{
     StreamExt,
@@ -71,24 +72,27 @@ impl At {
 }
 
 #[derive(Clone)]
-pub struct Teller(UnboundedSender<Msg>);
+pub struct Teller {
+    inbox: UnboundedSender<Msg>,
+    pub windows: Arc<OnceLock<Arc<dyn WindowHost>>>,
+}
 
 impl Teller {
     #[cfg_attr(test, allow(dead_code))]
     pub fn stores(&self, blobs: Blobs, data: PathBuf) {
-        drop(self.0.unbounded_send(Msg::Stores { blobs, data }));
+        drop(self.inbox.unbounded_send(Msg::Stores { blobs, data }));
     }
 
     pub fn ready(&self, kernel: Arc<Kernel>) {
-        drop(self.0.unbounded_send(Msg::Ready(kernel)));
+        drop(self.inbox.unbounded_send(Msg::Ready(kernel)));
     }
 
     pub fn news(&self, news: News) {
-        drop(self.0.unbounded_send(Msg::News(news)));
+        drop(self.inbox.unbounded_send(Msg::News(news)));
     }
 
     pub fn built(&self, plugin: &str, failure: Option<String>) {
-        drop(self.0.unbounded_send(Msg::Built { plugin: plugin.into(), failure }));
+        drop(self.inbox.unbounded_send(Msg::Built { plugin: plugin.into(), failure }));
     }
 }
 
@@ -96,6 +100,7 @@ pub struct Bridge {
     pub(super) kernel: RefCell<Option<Arc<Kernel>>>,
     pub(super) inbox: UnboundedSender<Msg>,
     messages: RefCell<Option<UnboundedReceiver<Msg>>>,
+    windows: Arc<OnceLock<Arc<dyn WindowHost>>>,
     pub(super) views: RefCell<HashMap<At, Entity<Page>>>,
     pub(super) failures: RefCell<HashMap<Arc<str>, Entity<Page>>>,
     pub(super) shown: RefCell<HashSet<At>>,
@@ -140,10 +145,12 @@ pub struct Bridge {
 impl Bridge {
     pub fn new(chinese: bool) -> (Rc<Self>, Teller) {
         let (inbox, messages) = unbounded();
+        let teller = Teller { inbox: inbox.clone(), windows: Arc::default() };
         let bridge = Rc::new_cyclic(|me| Self {
             kernel: RefCell::default(),
-            inbox: inbox.clone(),
+            inbox,
             messages: RefCell::new(Some(messages)),
+            windows: Arc::clone(&teller.windows),
             views: RefCell::default(),
             failures: RefCell::default(),
             read: RefCell::default(),
@@ -184,7 +191,7 @@ impl Bridge {
             wings: Wings::default(),
             me: me.clone(),
         });
-        (bridge, Teller(inbox))
+        (bridge, teller)
     }
 
     pub fn keeps_board(&self, file: PathBuf, old: impl FnOnce() -> Option<String> + Send + 'static) {
@@ -201,6 +208,9 @@ impl Bridge {
 
     pub fn feed(self: &Rc<Self>, island: WindowHandle<Island>, cx: &mut App) {
         let Some(mut messages) = self.messages.borrow_mut().take() else { return };
+        if self.places.connected.get() {
+            self.windows.get_or_init(|| self.window_host(cx));
+        }
         self.pictures.serve(cx);
         if let Some((file, old)) = self.keeping.borrow_mut().take() {
             home::keep(file, old, self.inbox.clone(), cx);

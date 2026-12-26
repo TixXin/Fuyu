@@ -19,6 +19,11 @@ pub(super) struct Desk {
     save: Rc<dyn Fn(Saved)>,
     saving: Vec<Saved>,
     seen: Option<Saved>,
+    screens: Vec<(gpui::DisplayId, gpui::Bounds<gpui::Pixels>)>,
+}
+
+fn screens(cx: &App) -> Vec<(gpui::DisplayId, gpui::Bounds<gpui::Pixels>)> {
+    cx.displays().iter().map(|display| (display.id(), display.bounds())).collect()
 }
 
 struct Host(Weak<Bridge>);
@@ -40,7 +45,9 @@ impl Bridge {
     pub fn keeps_desktop(&self, eyes: Eyes, save: impl Fn(Saved) + 'static, cx: &mut App) {
         let host = Rc::new(Host(self.me.clone()));
         let desktop = cx.new(|cx| Desktop::new(host, eyes, cx));
-        *self.desktop.borrow_mut() = Some(Desk { desktop, save: Rc::new(save), saving: Vec::new(), seen: None });
+        *self.desktop.borrow_mut() = Some(Desk {
+            desktop, save: Rc::new(save), saving: Vec::new(), seen: None, screens: screens(cx),
+        });
     }
 
     pub(super) fn desktop(&self) -> Option<Entity<Desktop>> {
@@ -95,9 +102,18 @@ impl Bridge {
     }
 
     pub fn desktop_looks(&self, cx: &mut App) {
-        if let Some(desktop) = self.desktop() {
-            desktop.update(cx, Desktop::look);
+        let (desktop, changed) = {
+            let mut desk = self.desktop.borrow_mut();
+            let Some(desk) = desk.as_mut() else { return };
+            let now = screens(cx);
+            let changed = desk.screens != now;
+            desk.screens = now;
+            (desk.desktop.clone(), changed)
+        };
+        if changed {
+            self.screens_changed(cx);
         }
+        desktop.update(cx, Desktop::look);
     }
 
     pub fn desktop_picked(&self, row: &str, cx: &mut App) -> bool {

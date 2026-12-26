@@ -53,7 +53,7 @@ fn surface_of(piece: &Piece) -> At {
 }
 
 fn matches_piece(at: &At, piece: &Piece) -> bool {
-    piece.plugin == &*at.plugin && piece.widget == at.surface.id.as_str()
+    piece.plugin == *at.plugin && piece.widget == at.surface.id.as_str()
         && at.surface.instance.as_deref().is_none_or(|id| piece.id == id)
 }
 
