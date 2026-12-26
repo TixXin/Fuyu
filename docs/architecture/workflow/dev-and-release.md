@@ -4,6 +4,8 @@
 
 Mac 上平时用 `pnpm dev:app`（`tauri dev --no-watch`）起开发版：前端照样热更新，Rust 改了不自动重编，要看 Rust 改动时自己停了再起。主工作区里十几个会话一直在改 `src/desktop/tauri/`，开着文件监视时每改一个 `.rs` 文件就在本机重编一次（2026-12-04 起，见 [mac-zero-local-build.md](../../research/macos/mac-zero-local-build.md)）。
 
+新版（`src/fuyu`）用 `pnpm dev:next`：编主程序和 `bundled.json` 里的插件，再把开发版开起来，Ctrl+C 退出。只重编内容变了的插件；`sdk/` 变了会全部重编。成品放在 `src/fuyu/app/target/dev/`，和共用的编译目录分开，开着时不挡别的会话编译。数据在 `com.tixxin.fuyu-next.dev`，和装着的浮屿分开。`--no-plugins` 只编主程序，`--build-only` 只编不开。改了代码要自己重跑，不盯文件。
+
 `pnpm tauri dev` 起的开发版和安装的正式版可以同时开着（F38、F39）。调试构建默认用独立身份 `com.tixxin.fuyu.lane-1`（`src/desktop/tauri/src/dev_lane.rs`），单实例锁、数据目录、WebView2 的数据目录和进程组、凭据都和正式版分开：
 
 - 启动前只停本仓库 `src/desktop/tauri/target/debug/` 里的 `fuyu.exe`（`scripts/build/stop-running-island.mjs` 按可执行文件路径判断），安装的正式版和别处的岛屿不动。
