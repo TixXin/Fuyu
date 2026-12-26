@@ -140,11 +140,11 @@ fn svg(bytes: &[u8], longest: Option<u32>) -> Result<Decoded, Trouble> {
     if bytes.len() > 1 << 20 {
         return Err(Trouble::TooBig);
     }
-    let mut options = usvg::Options::default();
-    options.image_href_resolver.resolve_data = Box::new(|_, _, _| None);
-    options.image_href_resolver.resolve_string = Box::new(|_, _| None);
+    let mut resolvers = usvg::Resolvers::default();
+    resolvers.image_href.resolve_data = Box::new(|_, _, _, _| None);
+    resolvers.image_href.resolve_string = Box::new(|_, _, _| None);
     let text = std::str::from_utf8(bytes).map_err(|_| Trouble::Broken)?;
-    let tree = usvg::Tree::from_str(text, &options).map_err(|_| Trouble::Broken)?;
+    let tree = usvg::Tree::from_str(text, &usvg::Options::default(), &resolvers).map_err(|_| Trouble::Broken)?;
     let size = tree.size().to_int_size();
     let (width, height) = (size.width(), size.height());
     check(width, height, 1)?;
@@ -157,24 +157,26 @@ fn svg(bytes: &[u8], longest: Option<u32>) -> Result<Decoded, Trouble> {
 }
 
 pub(super) fn unpack(format: ImageFormat, bytes: Vec<u8>, longest: Option<u32>) -> Result<Decoded, Trouble> {
-    let format = match format {
-        ImageFormat::SVG => return svg(&bytes, longest),
-        ImageFormat::GIF => {
-            let count = gif(&bytes)?;
-            let mut decoder = GifDecoder::new(Cursor::new(bytes)).map_err(failure)?;
-            decoder.set_limits(limits()).map_err(failure)?;
-            let (width, height) = decoder.dimensions();
-            return animated(decoder, count, width, height, longest);
-        }
-        ImageFormat::WEBP => image::ImageFormat::WebP,
-        ImageFormat::PNG => image::ImageFormat::Png,
-        ImageFormat::JPEG => image::ImageFormat::Jpeg,
-        other => {
-            if other != ImageFormat::BMP {
-                return Err(Trouble::Broken);
-            }
-            image::ImageFormat::Bmp
-        }
+    if format == ImageFormat::SVG {
+        return svg(&bytes, longest);
+    }
+    if format == ImageFormat::GIF {
+        let count = gif(&bytes)?;
+        let mut decoder = GifDecoder::new(Cursor::new(bytes)).map_err(failure)?;
+        decoder.set_limits(limits()).map_err(failure)?;
+        let (width, height) = decoder.dimensions();
+        return animated(decoder, count, width, height, longest);
+    }
+    let format = if format == ImageFormat::WEBP {
+        image::ImageFormat::WebP
+    } else if format == ImageFormat::PNG {
+        image::ImageFormat::Png
+    } else if format == ImageFormat::JPEG {
+        image::ImageFormat::Jpeg
+    } else if format == ImageFormat::BMP {
+        image::ImageFormat::Bmp
+    } else {
+        return Err(Trouble::Broken);
     };
     if matches!(format, image::ImageFormat::Png | image::ImageFormat::WebP) {
         let png = format == image::ImageFormat::Png;

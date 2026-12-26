@@ -147,7 +147,7 @@ fn the_fake_download_crosses_the_same_wire() {
     let heard = Heard::default();
     wait(net.download(Caller::default(), ask.clone(), heard.out())).unwrap();
     assert_eq!(heard.take()[0]["received"], 3);
-    assert_eq!(fake.downloads(), [ask.clone()]);
+    assert_eq!(fake.downloads().as_slice(), std::slice::from_ref(&ask));
     assert!(!wait(net.cancel_download(Caller::default(), "file".into())).unwrap());
     assert_eq!(fake.cancelled_downloads(), ["file"]);
     let missing = wait(net.download(Caller::default(), ask, Out::new(Parts::default())));

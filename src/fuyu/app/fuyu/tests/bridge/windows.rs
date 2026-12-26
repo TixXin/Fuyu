@@ -84,7 +84,7 @@ fn the_frame_fits_below_the_bar_and_inside_the_padding(cx: &mut TestAppContext) 
         })
     });
     let popup = cx.windows().into_iter().find(|window| *window != rig.island.into()).unwrap();
-    let mut window = gpui::VisualTestContext::from_window(popup, cx);
+    let window = gpui::VisualTestContext::from_window(popup, cx);
     window.simulate_resize(gpui::size(gpui::px(460.0), gpui::px(400.0)));
     window.run_until_parked();
     rig.see(cx, "the resized content below the bar", |_, world| {
