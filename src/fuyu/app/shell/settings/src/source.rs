@@ -159,6 +159,15 @@ pub enum NoticeSaveError {
     Unavailable,
 }
 
+#[must_use]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GeneralSave<T> {
+    Saved,
+    Changed(T),
+    Unread,
+    Failed(Option<T>),
+}
+
 pub trait Source: Send + Sync + 'static {
     fn notices(&self) -> (Notices, Option<String>) {
         (Notices::default(), None)
@@ -257,6 +266,10 @@ pub trait Source: Send + Sync + 'static {
         Err("island switch unavailable".to_owned())
     }
 
+    fn set_island_shown_from(&self, _original: bool, _proposed: bool) -> GeneralSave<bool> {
+        GeneralSave::Failed(Some(!self.island_off()))
+    }
+
     fn hover_plugins(&self) -> Vec<Offer> {
         Vec::new()
     }
@@ -274,6 +287,13 @@ pub trait Source: Send + Sync + 'static {
     fn language(&self) -> (Language, Option<String>);
 
     fn set_language(&self, language: Language) -> Result<Option<PathBuf>, String>;
+
+    fn set_language_from(&self, _original: Language, _proposed: Language) -> GeneralSave<Language> {
+        match self.language() {
+            (now, None) => GeneralSave::Failed(Some(now)),
+            (_, Some(_)) => GeneralSave::Unread,
+        }
+    }
 
     fn proxy(&self) -> (Proxy, Option<String>);
 
