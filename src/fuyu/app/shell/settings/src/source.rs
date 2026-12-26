@@ -1,9 +1,9 @@
-use std::{path::PathBuf, pin::Pin};
+use std::{collections::BTreeMap, path::PathBuf, pin::Pin};
 
 use app_kernel::{Status, Trace};
 use app_kit::{Lang, Opt, icon::IconSource};
 use app_shell_core::{
-    arbiter::notices::{Demotions, Notices},
+    arbiter::notices::{Demotions, Mode, Notices},
     bar::items::Placement,
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
@@ -109,6 +109,49 @@ pub enum BarItemsSave {
     Conflict,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NoticeSourceEdit {
+    pub enabled: Option<Option<bool>>,
+    pub mode: Option<Option<Mode>>,
+    pub glow: Option<bool>,
+    pub tint: Option<bool>,
+    pub flash: Option<bool>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NoticeSwitchEdit {
+    pub interrupts: Option<bool>,
+    pub lights: Option<bool>,
+    pub busy: Option<bool>,
+    pub holds: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NoticeEdit {
+    pub mode: Option<Mode>,
+    pub panel_seconds: Option<u8>,
+    pub paused: Option<bool>,
+    pub quiet_button: Option<bool>,
+    pub pulse: Option<bool>,
+    pub sources: BTreeMap<(String, String), NoticeSourceEdit>,
+    pub switches: BTreeMap<String, NoticeSwitchEdit>,
+    pub order: Option<Vec<String>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoticeSave {
+    Saved,
+    Unchanged,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoticeSaveError {
+    Conflict,
+    InvalidData,
+    WriteFailed,
+    Unavailable,
+}
+
 pub trait Source: Send + Sync + 'static {
     fn notices(&self) -> (Notices, Option<String>) {
         (Notices::default(), None)
@@ -116,6 +159,14 @@ pub trait Source: Send + Sync + 'static {
 
     fn set_notices(&self, _notices: &Notices) -> Result<Option<PathBuf>, String> {
         Err("notice settings unavailable".to_owned())
+    }
+
+    fn edit_notices(
+        &self,
+        _original: &Notices,
+        _edit: &NoticeEdit,
+    ) -> Result<NoticeSave, NoticeSaveError> {
+        Err(NoticeSaveError::Unavailable)
     }
 
     fn notice_sources(&self) -> Vec<Offer> {

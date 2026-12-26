@@ -1,4 +1,5 @@
 mod bar_items;
+mod notice_edit;
 
 use std::{
     path::{Component, Path, PathBuf},
@@ -317,6 +318,14 @@ impl Source for Desk {
 
     fn set_notices(&self, notices: &Notices) -> Result<Option<PathBuf>, String> {
         self.kept.replace(NOTICES, &notices.clone().cleaned())
+    }
+
+    fn edit_notices(
+        &self,
+        original: &Notices,
+        edit: &crate::NoticeEdit,
+    ) -> Result<crate::NoticeSave, crate::NoticeSaveError> {
+        notice_edit::save(&self.kept, original, edit)
     }
 
     fn notice_sources(&self) -> Vec<Offer> {
