@@ -7,7 +7,7 @@ use std::{
 use fuyu_api::{Manifest, PluginRuntime, Point};
 use serde_json::Value;
 
-use crate::{board::most, files, names, needed};
+use crate::{InstallError, board::most, files, names, needed};
 
 pub const MANIFEST: &str = "plugin.toml";
 pub const CODE: &str = "plugin.wasm";
@@ -23,11 +23,19 @@ pub struct Package {
 
 impl Package {
     pub fn read(folder: &Path) -> Result<Self, String> {
+        Self::read_for_install(folder).map_err(InstallError::message)
+    }
+
+    pub fn read_for_install(folder: &Path) -> Result<Self, InstallError> {
         let path = folder.join(MANIFEST);
         let bytes = files::read(&path)
             .map_err(|error| format!("{}: {error}", path.display()))?
-            .ok_or_else(|| format!("{} is missing", path.display()))?;
-        let text = std::str::from_utf8(&bytes).map_err(|_| format!("{MANIFEST} is not UTF-8"))?;
+            .ok_or_else(|| InstallError::Refused(format!("{} is missing", path.display())))?;
+        Self::parse(folder, &bytes).map_err(InstallError::Refused)
+    }
+
+    fn parse(folder: &Path, bytes: &[u8]) -> Result<Self, String> {
+        let text = std::str::from_utf8(bytes).map_err(|_| format!("{MANIFEST} is not UTF-8"))?;
         let manifest: Manifest =
             toml::from_str(text).map_err(|error| format!("{MANIFEST}: {error}"))?;
         let found = problems(&manifest);

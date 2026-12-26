@@ -60,7 +60,7 @@ pub use runner::{
     BATCH_LIMIT, Crowded, Ending, Fault, Hears, Launch, Launching, Refusal, Runner, Running,
     supports_runtime,
 };
-pub use source::Source;
+pub use source::{InstallError, Source};
 pub use system::{Ctx, Provided};
 pub use trail::{Did, Trace, Trail};
 pub use unit::Status;

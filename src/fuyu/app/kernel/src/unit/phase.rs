@@ -8,7 +8,7 @@ use super::{
     Afresh, After, Beginning, Ears, Msg, Phase, Queued, Status, Told, Unit, Waiting, not_ready,
 };
 use crate::{
-    files,
+    InstallError, files,
     lock,
     news::News,
     package::Package,
@@ -209,7 +209,7 @@ impl Unit {
             }
             Err(Refusal::Later { why, room }) => {
                 let why = format!("an old copy has not gone away yet ({why:?})");
-                if self.give_up_trial(&why).await {
+                if self.give_up_trial(InstallError::Failed(why.clone())).await {
                     return;
                 }
                 self.phase = Phase::Pausing { until: None };
@@ -221,7 +221,7 @@ impl Unit {
                 });
             }
             Err(Refusal::Failed(why)) => {
-                if self.give_up_trial(&why).await {
+                if self.give_up_trial(InstallError::Failed(why.clone())).await {
                     return;
                 }
                 self.launch_later(why);
@@ -363,14 +363,14 @@ impl Unit {
         }
     }
 
-    async fn give_up_trial(&mut self, why: &str) -> bool {
+    async fn give_up_trial(&mut self, error: InstallError) -> bool {
         let trying = self.trial.is_some()
             || (self.held.is_some() && !matches!(self.phase, Phase::Starting { .. }));
         if trying {
             self.end_run(false).await;
             self.phase = Phase::Resting;
             if let Some(done) = self.trial.take() {
-                let _ = done.send(Err(why.to_owned()));
+                let _ = done.send(Err(error));
             }
         }
         trying
@@ -384,7 +384,7 @@ impl Unit {
                 alone: true,
             } => self.fault("it brought its process down".into()).await,
             Ending::ProcessLost { running, .. } => {
-                if self.give_up_trial("its process went away").await {
+                if self.give_up_trial(InstallError::Failed("its process went away".into())).await {
                     return;
                 }
                 self.crashed = true;
@@ -403,7 +403,7 @@ impl Unit {
         if let Some(tape) = self.tape.take() {
             tapes::keep(&tape);
         }
-        if self.give_up_trial(&detail).await {
+        if self.give_up_trial(InstallError::Refused(detail.clone())).await {
             return;
         }
         let limits = &self.shared.limits;
@@ -566,10 +566,10 @@ impl Unit {
         source: Option<crate::Source>,
         state: Option<Box<RawValue>>,
         forgets: bool,
-        done: Told<Result<(), String>>,
+        done: Told<Result<(), InstallError>>,
     ) {
         if !matches!(self.phase, Phase::Resting) {
-            let _ = done.send(Err("it is not at rest".into()));
+            let _ = done.send(Err(InstallError::Failed("it is not at rest".into())));
             return;
         }
         self.settings = package.settings(&self.stored_settings());

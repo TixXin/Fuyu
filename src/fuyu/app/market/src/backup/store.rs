@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     fs, io,
     path::{Path, PathBuf},
 };
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use super::{
     Backups, CopyDatabase, Reason, Trouble, at, files,
     names::{self, first_clash, is_backup, is_sound},
-    scan::{Scene, is_database, scan},
+    scan::{Scene, is_database, scan, scan_for},
 };
 
 const FORMAT: u32 = 1;
@@ -149,7 +149,7 @@ impl Backups<'_> {
 
     fn plan(&self, scene: &Scene, alive: bool) -> Result<(Vec<Plan>, u64), Trouble> {
         let mut databases = Vec::new();
-        for path in scene.files.keys().filter(|_| alive) {
+        for path in scene.files.keys().filter(|path| alive && !path.starts_with("engine/packages/")) {
             let source = self.data.join(path);
             if is_database(&source).map_err(at(&source))? {
                 databases.push(path.clone());
@@ -157,7 +157,7 @@ impl Backups<'_> {
         }
         let (mut plans, mut wanted) = (Vec::new(), 0);
         for (path, size) in &scene.files {
-            if scene.is_shared_memory(path) || scene.is_journal_of(path, &databases) {
+            if scene.is_shared_memory(self.data, path)? || scene.is_journal_of(path, &databases) {
                 continue;
             }
             if databases.contains(path) {
@@ -247,33 +247,78 @@ impl Backups<'_> {
         keep: Option<&str>,
     ) -> Result<String, Trouble> {
         files::folder(&self.root).map_err(at(&self.root))?;
-        let scene = scan(self.data).map_err(at(self.data))?;
-        let (plans, wanted) = self.plan(&scene, copy.is_some())?;
-        self.needs(wanted)?;
-        let making = tempfile::Builder::new()
-            .prefix(MAKING)
-            .tempdir_in(&self.root)
-            .map_err(at(&self.root))?
-            .keep();
-        let made = self.finish(&making, plans, scene, version, reason, copy);
-        if made.is_err() {
-            let _ = files::remove_folder(&making);
+        for _ in 0..2 {
+            let scene = scan(self.data).map_err(at(self.data))?;
+            let (plans, wanted) = self.plan(&scene, copy.is_some())?;
+            self.needs(wanted)?;
+            let making = tempfile::Builder::new()
+                .prefix(MAKING)
+                .tempdir_in(&self.root)
+                .map_err(at(&self.root))?;
+            let files = self.collect(making.path(), plans, copy)?;
+            if copy.is_some() && !self.plugins_match(&scene, &files)? {
+                continue;
+            }
+            let name = self.finish(making.path(), files, scene, version, reason)?;
+            self.prune(&[Some(name.as_str()), keep]);
+            return Ok(name);
         }
-        let name = made?;
-        self.prune(&[Some(name.as_str()), keep]);
-        Ok(name)
+        Err(Trouble::Failed("the plugin list and packages do not match".into()))
+    }
+
+    fn plugins_match(&self, scene: &Scene, files: &[Kept]) -> Result<bool, Trouble> {
+        let takes = |path: &str| {
+            matches!(path, "engine" | "engine/roster.json" | "engine/roster.last.json" | "engine/packages")
+                || path.starts_with("engine/packages/") && names::is_ours(path)
+        };
+        let current = scan_for(self.data, &takes).map_err(at(self.data))?;
+        if current.files.iter().ne(scene.files.iter().filter(|(path, _)| takes(path))) {
+            return Ok(false);
+        }
+        let mut saved: BTreeMap<_, _> = files.iter().filter(|file| takes(&file.path))
+            .map(|file| (file.path.as_str(), file)).collect();
+        for path in current.files.keys() {
+            if current.is_shared_memory(self.data, path)? {
+                continue;
+            }
+            let Some(file) = saved.remove(path.as_str()) else { return Ok(false) };
+            let source = self.data.join(path);
+            let seen = files::look(&source).map_err(at(&source))?;
+            if seen.sum != file.sha256 || seen.size != file.size {
+                return Ok(false);
+            }
+        }
+        if !saved.is_empty() {
+            return Ok(false);
+        }
+        for roster in ["engine/roster.json", "engine/roster.last.json"] {
+            let Some(file) = files.iter().find(|file| file.path == roster) else { continue };
+            let path = self.content(&file.sha256);
+            let bytes = fs::read(&path).map_err(at(&path))?;
+            if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes)
+                && let Some(plugins) = value.get("plugins").and_then(|plugins| plugins.as_object())
+            {
+                return Ok(plugins.values().all(|entry| {
+                    let folder = entry.get("folder").and_then(|folder| folder.as_str());
+                    folder.is_none_or(|folder| {
+                        let folder = folder.replace('\\', "/");
+                        let manifest = format!("engine/packages/{folder}/{}", app_kernel::MANIFEST);
+                        current.files.contains_key(&manifest)
+                    })
+                }));
+            }
+        }
+        Ok(true)
     }
 
     fn finish(
         &self,
         making: &Path,
-        plans: Vec<Plan>,
+        files: Vec<Kept>,
         scene: Scene,
         version: &str,
         reason: Reason,
-        copy: Option<CopyDatabase<'_>>,
     ) -> Result<String, Trouble> {
-        let files = self.collect(making, plans, copy)?;
         let mut made_ms = self.now_ms;
         let mut name = names::of(made_ms, version);
         while files::is_there(&self.root.join(&name))? {

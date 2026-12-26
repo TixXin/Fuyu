@@ -94,9 +94,11 @@ pub fn scan_for(data: &Path, takes: &dyn Fn(&str) -> bool) -> io::Result<Scene> 
 }
 
 impl Scene {
-    pub fn is_shared_memory(&self, path: &str) -> bool {
-        let base = path.strip_suffix(SHARED);
-        base.is_some_and(|base| self.files.contains_key(base))
+    pub fn is_shared_memory(&self, data: &Path, path: &str) -> io::Result<bool> {
+        match path.strip_suffix(SHARED) {
+            Some(base) if self.files.contains_key(base) => is_database(&data.join(base)),
+            _ => Ok(false),
+        }
     }
 
     pub fn is_journal_of(&self, path: &str, databases: &[String]) -> bool {

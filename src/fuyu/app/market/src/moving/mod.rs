@@ -2,7 +2,6 @@ mod old;
 mod places;
 
 use std::{
-    collections::BTreeMap,
     fmt,
     fs::{self, File, OpenOptions},
     io,
@@ -14,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::backup::{
     files,
+    names::first_clash,
     scan::{Scene, leads_through_a_link, scan_for},
     store::{Kept, SPARE},
 };
@@ -160,6 +160,27 @@ fn drop_empty<'a>(root: &Path, paths: impl Iterator<Item = &'a String>) {
     }
 }
 
+fn unchanged(root: &Path, file: &Kept) -> bool {
+    matches!(leads_through_a_link(root, &file.path), Ok(false))
+        && files::look(&root.join(&file.path))
+            .is_ok_and(|seen| seen.sum == file.sha256 && seen.size == file.size)
+}
+
+fn check_names(to: &Path, scene: &Scene) -> Result<(), Trouble> {
+    if first_clash(scene.files.keys().map(String::as_str)).is_none() {
+        return Ok(());
+    }
+    let probe = tempfile::Builder::new().prefix(PASSING).tempdir_in(to).map_err(at(to))?;
+    for name in scene.files.keys() {
+        let path = probe.path().join(name);
+        if let Some(parent) = path.parent() {
+            files::folder(parent).map_err(at(parent))?;
+        }
+        File::create_new(&path).map_err(at(&path))?;
+    }
+    Ok(())
+}
+
 impl Moves<'_> {
     pub fn ask(&self, to: &Path, agreed: Agreed) -> Result<(), Trouble> {
         let use_data = agreed.use_data;
@@ -206,7 +227,6 @@ impl Moves<'_> {
             return None;
         }
         if wanted.tries >= MOST_TRIES {
-            self.clear_half(&wanted.to);
             let _ = files::remove(&path);
             let why = "it was tried and stopped halfway each time";
             return Some(Err(Trouble::Failed(why.into())));
@@ -218,7 +238,6 @@ impl Moves<'_> {
         let Err(trouble) = self.go(&wanted) else {
             return Some(Ok(Turned::OpenAgain));
         };
-        self.clear_half(&wanted.to);
         let may_pass = matches!(
             trouble,
             Trouble::Failed(_) | Trouble::NoRoom { .. } | Trouble::InUse
@@ -295,16 +314,21 @@ impl Moves<'_> {
 
     fn go(&self, wanted: &Wanted) -> Result<(), Trouble> {
         let to = &wanted.to;
-        let ready = self.check(to, wanted.use_data)?;
+        self.check(to, wanted.use_data)?;
         files::folder(to).map_err(at(to))?;
         let held = hold(to)?;
+        let ready = self.check(to, wanted.use_data)?;
         if ready == Ready::Data {
             let record = to.join(RECORD);
             files::remove(&record).map_err(at(&record))?;
+            (self.beat)("pointer");
         } else {
-            self.copy_all(to)?;
+            let mut written = Vec::new();
+            if let Err(error) = self.copy_all(to, ready, &mut written) {
+                self.clear_half(to, &written, ready);
+                return Err(error);
+            }
         }
-        (self.beat)("pointer");
         if let Err(trouble) = self.point(to)
             && !self.points_to(to)
         {
@@ -316,25 +340,21 @@ impl Moves<'_> {
         Ok(())
     }
 
-    fn copy_all(&self, to: &Path) -> Result<(), Trouble> {
+    fn copy_all(&self, to: &Path, ready: Ready, written: &mut Vec<Kept>) -> Result<(), Trouble> {
         let scene = scan_for(self.data, &takes).map_err(at(self.data))?;
         self.needs(to, &scene)?;
-        let from = self.data.to_owned();
-        let marker = to.join(MARKER);
-        files::write(&marker, &Marker { from }).map_err(at(&marker))?;
+        check_names(to, &scene)?;
+        if ready == Ready::Empty {
+            let from = self.data.to_owned();
+            let marker = to.join(MARKER);
+            files::write(&marker, &Marker { from }).map_err(at(&marker))?;
+        }
         let mut kept = Vec::new();
         for path in scene.files.keys() {
-            if !scene.is_shared_memory(path) {
+            if !scene.is_shared_memory(self.data, path)? {
                 (self.beat)("file");
-                kept.push(self.copy_one(to, path)?);
+                kept.push(self.copy_one(to, path, written)?);
             }
-        }
-        self.drop_extras(to, &kept)?;
-        let again = scan_for(self.data, &takes).map_err(at(self.data))?;
-        if again.files != scene.files {
-            return Err(Trouble::Failed(
-                "the data changed while it was copied".into(),
-            ));
         }
         (self.beat)("record");
         let record = Record {
@@ -344,66 +364,74 @@ impl Moves<'_> {
             left_out: scene.odd,
         };
         let path = to.join(RECORD);
+        if files::is_there(&path)? {
+            let prior = files::read::<Record>(&path).map_err(at(&path))?;
+            if ready != Ready::Half || !prior.is_some_and(|prior| is_same(&prior.from, self.data)) {
+                return Err(Trouble::NotEmpty);
+            }
+        }
+        (self.beat)("pointer");
+        let again = scan_for(self.data, &takes).map_err(at(self.data))?;
+        let there = scan_for(to, &takes).map_err(at(to))?;
+        if again.files != scene.files
+            || there.files.keys().ne(record.files.iter().map(|file| &file.path))
+            || record.files.iter().any(|file| !unchanged(self.data, file) || !unchanged(to, file))
+        {
+            return Err(Trouble::Failed("the data changed while it was copied".into()));
+        }
         files::write(&path, &record).map_err(at(&path))
     }
 
-    fn copy_one(&self, to: &Path, path: &str) -> Result<Kept, Trouble> {
+    fn copy_one(&self, to: &Path, path: &str, written: &mut Vec<Kept>) -> Result<Kept, Trouble> {
         if leads_through_a_link(to, path)? {
             return Err(Trouble::Linked);
         }
         let (source, target) = (self.data.join(path), to.join(path));
-        let is_done = files::is_there(&target)?.then(|| files::look(&target));
-        let source_now = is_done.is_some().then(|| files::look(&source));
-        let seen = match (is_done, source_now) {
-            (Some(Ok(there)), Some(Ok(here))) if there.sum == here.sum => here,
-            _ => {
-                let passing = to.join(PASSING);
-                files::remove(&passing).map_err(at(&passing))?;
-                let seen = files::copy(&source, &passing).map_err(at(&source))?;
-                let again = files::look(&passing).map_err(at(&passing))?;
-                if again.sum != seen.sum || again.size != seen.size {
-                    let why = format!("{path} was not written as it was read");
-                    return Err(Trouble::Failed(why));
-                }
-                if let Some(parent) = target.parent() {
-                    files::folder(parent).map_err(at(parent))?;
-                }
-                files::rename(&passing, &target).map_err(at(&target))?;
-                seen
+        let exists = files::is_there(&target)?;
+        let seen = if exists {
+            let here = files::look(&source).map_err(at(&source))?;
+            if files::look(&target).map_err(at(&target))?.sum != here.sum {
+                return Err(Trouble::NotEmpty);
             }
+            here
+        } else {
+            let passing = tempfile::Builder::new()
+                .prefix(PASSING)
+                .tempfile_in(to)
+                .map_err(at(to))?;
+            let seen = files::copy_into(&source, || passing.as_file().try_clone()).map_err(at(&source))?;
+            if let Some(parent) = target.parent() {
+                files::folder(parent).map_err(at(parent))?;
+            }
+            passing.persist_noclobber(&target).map_err(|error| at(&target)(error.error))?;
+            seen
         };
-        Ok(Kept {
+        let file = Kept {
             path: path.to_owned(),
             size: seen.size,
             sha256: seen.sum,
-        })
-    }
-
-    fn drop_extras(&self, to: &Path, kept: &[Kept]) -> Result<(), Trouble> {
-        let kept: BTreeMap<&String, u64> = kept.iter().map(|one| (&one.path, one.size)).collect();
-        let there = scan_for(to, &takes).map_err(at(to))?;
-        for path in there.files.keys().filter(|path| !kept.contains_key(path)) {
-            files::remove(&to.join(path)).map_err(at(to))?;
+        };
+        if !exists {
+            written.push(file.clone());
+            if let Some(parent) = target.parent() {
+                files::settle(parent).map_err(at(parent))?;
+            }
         }
-        Ok(())
+        Ok(file)
     }
 
-    fn clear_half(&self, to: &Path) {
+    fn clear_half(&self, to: &Path, written: &[Kept], ready: Ready) {
         if overlap(to, self.data) || self.points_to(to) || !self.is_half(to) {
             return;
         }
-        let Ok(there) = scan_for(to, &takes) else {
-            return;
-        };
-        let gone = there.files.keys().all(|path| {
+        let mut gone = true;
+        for file in written {
             (self.beat)("clear");
-            files::remove(&to.join(path)).is_ok()
-        });
-        drop_empty(to, there.files.keys());
-        if gone {
-            for name in [PASSING, RECORD, MARKER] {
-                let _ = files::remove(&to.join(name));
-            }
+            gone &= unchanged(to, file) && files::remove(&to.join(&file.path)).is_ok();
+        }
+        if gone && ready == Ready::Empty {
+            drop_empty(to, written.iter().map(|file| &file.path));
+            let _ = files::remove(&to.join(MARKER));
         }
     }
 

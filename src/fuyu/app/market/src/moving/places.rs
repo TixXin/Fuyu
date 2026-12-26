@@ -45,6 +45,7 @@ pub fn is_plain(path: &Path) -> bool {
 pub fn takes(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
     match parts.as_slice() {
+        ["market" | "update"] | ["market", "state.json" | "state.last.json"] | ["update", "channel"] => true,
         [names::FOLDER] | [names::FOLDER, "seen.json"] | [names::FOLDER, "contents", ..] => true,
         [names::FOLDER, name, ..] => names::is_backup(name),
         _ => names::is_ours(path) || names::is_about_the_computer(path),

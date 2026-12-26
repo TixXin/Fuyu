@@ -10,7 +10,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use snapshot::Record;
-use tokio::sync::{oneshot, watch};
+use tokio::sync::{OwnedMutexGuard, oneshot, watch};
 
 use crate::{
     files,
@@ -20,7 +20,7 @@ use crate::{
     package::Package,
     roster::{Entry, Roster, Why},
     shared::{Shared, UnitHandle},
-    source::Source,
+    source::{InstallError, Source},
     unit::{Msg, Status, Unit},
     version::rank,
 };
@@ -46,6 +46,8 @@ pub struct Snapshot {
 const GONE: &str = "Fuyu is closing";
 const CANCELLED: &str = "the background update was cancelled by another operation";
 
+type InstallGuard = (OwnedMutexGuard<()>, Option<watch::Receiver<()>>);
+
 pub(crate) struct Gate {
     serial: Arc<tokio::sync::Mutex<()>>,
     interrupt: watch::Sender<()>,
@@ -61,7 +63,7 @@ impl Default for Gate {
 }
 
 impl Gate {
-    pub async fn lock_owned(&self) -> tokio::sync::OwnedMutexGuard<()> {
+    pub async fn lock_owned(&self) -> OwnedMutexGuard<()> {
         let mut waiting = std::pin::pin!(Arc::clone(&self.serial).lock_owned());
         std::future::poll_fn(|cx| {
             let guard = waiting.as_mut().poll(cx);
@@ -69,6 +71,16 @@ impl Gate {
             guard
         })
         .await
+    }
+
+    async fn background(&self) -> Result<InstallGuard, InstallError> {
+        let mut cancel = self.interrupt.subscribe();
+        let held = tokio::select! {
+            biased;
+            _ = cancel.changed() => return Err(InstallError::Failed(CANCELLED.into())),
+            guard = Arc::clone(&self.serial).lock_owned() => guard,
+        };
+        Ok((held, Some(cancel)))
     }
 }
 
@@ -176,22 +188,23 @@ impl Shared {
         self.tell(News::Commands);
     }
 
-    async fn staged(&self, from: PathBuf) -> Result<Package, String> {
+    async fn staged(&self, from: PathBuf) -> Result<Package, InstallError> {
         let staging = self.packages().join(".staging").join(files::unused_name());
-        blocking(move || {
-            let found = Package::read(&from)?;
+        tokio::task::spawn_blocking(move || {
+            let found = Package::read_for_install(&from)?;
             if !found.runs_here() {
-                return Err(format!("{} does not run on this system", found.id));
+                return Err(InstallError::Refused(format!("{} does not run on this system", found.id)));
             }
             let copied = files::copy_tree(&from, &staging, &|_| false)
-                .map_err(described)
-                .and_then(|()| Package::read(&staging));
+                .map_err(|error| InstallError::Failed(described(error)))
+                .and_then(|()| Package::read_for_install(&staging));
             if copied.is_err() {
                 let _ = std::fs::remove_dir_all(&staging);
             }
             copied
         })
         .await
+        .map_err(described)?
     }
 
     fn sync_holders(&self, roster: &mut Roster, package: &Package, restore: Option<&Record>) {
@@ -215,10 +228,27 @@ impl Shared {
         source: Source,
         patience: Patience,
         off: Option<Why>,
-    ) -> Result<Arc<str>, String> {
+        expected: Option<crate::Plugin>,
+    ) -> Result<Arc<str>, InstallError> {
+        let _changing = self.changes.read().await;
+        let checked = match (&expected, patience) {
+            (Some(was), Patience::Background) => {
+                let unit = lock(&self.book)
+                    .units
+                    .get(&was.id)
+                    .cloned()
+                    .ok_or(InstallError::Changed)?;
+                let held = unit.gate.background().await?;
+                self.installed_for(&was.id, Some(was))?;
+                Some(held)
+            }
+            _ => self.update_guard(expected.as_ref()).await?.map(|held| (held, None)),
+        };
         let package = self.staged(from).await?;
         let staging = package.folder.clone();
-        let result = self.put_staged(package, source, patience, off).await;
+        let result = self
+            .put_staged(package, source, patience, off, expected.as_ref(), checked)
+            .await;
         if result.is_err() {
             let _ = files::discard(&staging, &self.trash());
         }
@@ -231,31 +261,30 @@ impl Shared {
         source: Source,
         patience: Patience,
         off: Option<Why>,
-    ) -> Result<Arc<str>, String> {
+        expected: Option<&crate::Plugin>,
+        checked: Option<InstallGuard>,
+    ) -> Result<Arc<str>, InstallError> {
         let id = Arc::clone(&package.id);
-        source.may_bring(&id)?;
+        source.may_bring(&id).map_err(InstallError::Refused)?;
         if !package.runs_here() {
-            return Err(format!("{id} does not run on this system"));
+            return Err(InstallError::Refused(format!("{id} does not run on this system")));
         }
-        let unit = self.unit(&id).ok_or(GONE)?;
-        let mut interrupt =
-            (patience == Patience::Background).then(|| unit.gate.interrupt.subscribe());
-        let _one_at_a_time = match &mut interrupt {
-            Some(cancel) => tokio::select! {
-                biased;
-                _ = cancel.changed() => return Err(CANCELLED.into()),
-                guard = Arc::clone(&unit.gate.serial).lock_owned() => guard,
-            },
-            None => unit.gate.lock_owned().await,
-        };
-        let installed = {
+        let (_one_at_a_time, interrupt) = if let Some(checked) = checked {
+            checked
+        } else {
+            let unit = self.unit(&id).ok_or_else(|| GONE.to_owned())?;
+            let held = match patience {
+                Patience::User => (unit.gate.lock_owned().await, None),
+                Patience::Background => unit.gate.background().await?,
+            };
             let book = lock(&self.book);
             let current = book.units.get(&id);
             if !current.is_some_and(|now| now.tx.same_channel(&unit.tx)) {
-                return Err(format!("{id} was uninstalled"));
+                return Err(format!("{id} was uninstalled").into());
             }
-            book.roster.plugins.contains_key(&*id)
+            held
         };
+        let installed = self.installed_for(&id, expected)?;
         if installed {
             self.may_update(&id)?;
         }
@@ -263,16 +292,16 @@ impl Shared {
         let folder = self.folder_of(&name);
         let placed = blocking(move || {
             files::rename(&package.folder, &folder).map_err(described)?;
-            Ok(Package::read(&folder))
+            Ok(Package::read_for_install(&folder))
         })
         .await?;
         let result = match placed {
-            Ok(package) if package.id != id => Err("the staged plugin changed".into()),
+            Ok(package) if package.id != id => Err(InstallError::Refused("the staged plugin changed".into())),
             Ok(package) if installed => {
                 self.update(Arc::new(package), name.clone(), source, interrupt)
                     .await
             }
-            Ok(package) => self.first(package, name.clone(), source, off),
+            Ok(package) => self.first(package, name.clone(), source, off).map_err(InstallError::from),
             Err(error) => Err(error),
         };
         if result.is_err() {
@@ -323,7 +352,7 @@ impl Shared {
         folder: String,
         source: Source,
         interrupt: Option<watch::Receiver<()>>,
-    ) -> Result<(), String> {
+    ) -> Result<(), InstallError> {
         let id = Arc::clone(&new.id);
         let (before, state) = self.pause_and_copy(&id, interrupt).await?;
         self.swap(
@@ -418,7 +447,7 @@ impl Shared {
         written.map_err(described)
     }
 
-    async fn swap(&self, id: &Arc<str>, mut target: Target, before: &Record) -> Result<(), String> {
+    async fn swap(&self, id: &Arc<str>, mut target: Target, before: &Record) -> Result<(), InstallError> {
         let old_state = self.saved_state(id);
         let provided = lock(&self.book)
             .packages
@@ -432,7 +461,7 @@ impl Shared {
                 self.back(id, old_state).await;
             }
             let _ = files::discard(&self.snapshots(id).join(&before.about.name), &self.trash());
-            return Err(format!("nothing was changed: {error}"));
+            return Err(format!("nothing was changed: {error}").into());
         }
         let tried = async {
             if let Some(record) = &target.restore {
@@ -459,8 +488,12 @@ impl Shared {
                     done,
                 })
                 .await?
+                .map_err(|why| match why.as_str() {
+                    "it stopped just after it was started" => InstallError::Refused(why),
+                    _ => InstallError::Failed(why),
+                })
             } else {
-                self.commit(id, &target)
+                self.commit(id, &target).map_err(InstallError::from)
             }
         }
         .await;
@@ -504,8 +537,8 @@ impl Shared {
         before: &Record,
         state: Option<Box<RawValue>>,
         trying: bool,
-        error: String,
-    ) -> String {
+        error: InstallError,
+    ) -> InstallError {
         let restored = async {
             if trying {
                 let _ = self
@@ -525,14 +558,15 @@ impl Shared {
                     self.back(id, state).await;
                 }
                 let _ = files::discard(&self.snapshots(id).join(&before.about.name), &self.trash());
-                format!("the new version did not work, so the old one is back: {error}")
+                error.rolled_back()
             }
             Err(trouble) => {
                 let why = format!(
-                    "the new version did not work ({error}), and its data could not be put back: {trouble}"
+                    "the new version did not work ({}), and its data could not be put back: {trouble}",
+                    error.message()
                 );
                 self.blocked(id, why.clone());
-                why
+                InstallError::Failed(why)
             }
         }
     }
@@ -582,6 +616,7 @@ impl Shared {
     }
 
     pub async fn go_back_to(&self, id: &Arc<str>, name: &str) -> Result<(), String> {
+        let _changing = self.changes.read().await;
         let unit = self.unit(id).ok_or(GONE)?;
         let _one_at_a_time = unit.gate.lock_owned().await;
         self.may_update(id)?;
@@ -595,7 +630,7 @@ impl Shared {
             restore: Some(chosen),
             state,
         };
-        self.swap(id, target, &before).await?;
+        self.swap(id, target, &before).await.map_err(InstallError::message)?;
         self.tidy_snapshots(id);
         self.tell(News::Plugins);
         Ok(())
@@ -658,6 +693,7 @@ impl Shared {
     }
 
     pub async fn uninstall(&self, id: &Arc<str>, keep_data: bool) -> Result<(), String> {
+        let _changing = self.changes.read().await;
         let unit = self.unit(id).ok_or(GONE)?;
         let _one_at_a_time = unit.gate.lock_owned().await;
         if keep_data {

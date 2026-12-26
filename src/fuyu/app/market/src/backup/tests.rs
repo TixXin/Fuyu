@@ -633,6 +633,9 @@ fn a_database_comes_back_with_what_is_still_in_its_log() {
         .backups_on(NOW + 1)
         .make("1", Reason::Asked, Some(&copy_live))
         .unwrap();
+    for name in [&cold, &live] {
+        assert!(world.sum_in(name, "engine/data/@a/x/notes.db-shm").is_none());
+    }
     assert!(
         world
             .sum_in(&live, "engine/data/@a/x/notes.db-wal")
@@ -696,4 +699,100 @@ fn a_backup_that_fails_twice_is_not_tried_at_every_start() {
         backups.before_opening("3").unwrap().made,
         Some(Err(_))
     ));
+}
+
+#[test]
+fn a_plain_file_beside_notes_survives_both_restores() {
+    let side = "engine/data/@a/x/notes-shm";
+    let world = World::new(&[("engine/data/@a/x/notes", "plain"), (side, "first")]);
+    let backups = world.backups();
+    let first = backups.make("1", Reason::Asked, Some(&copy_live)).unwrap();
+    world.fill(&[(side, "second")]);
+    backups.ask_restore(&first).unwrap();
+    assert_eq!(world.open().restored, Some(Ok(first)));
+    assert_eq!(fs::read(world.at(side)).unwrap(), b"first");
+    let before = backups.list().into_iter().find(|one| one.reason == Reason::BeforeRestore).unwrap();
+    backups.ask_restore(&before.name).unwrap();
+    assert_eq!(world.open().restored, Some(Ok(before.name)));
+    assert_eq!(fs::read(world.at(side)).unwrap(), b"second");
+}
+
+#[test]
+fn an_uncleared_request_never_replaces_later_work() {
+    let (world, name, _, wanted) = changed();
+    world.backups().ask_restore(&name).unwrap();
+    let request = world.at("backups/wanted.json");
+    let aside = world.at("backups/held");
+    let phases = Cell::new(0);
+    let block = |step| {
+        if step == "phase" {
+            phases.set(phases.get() + 1);
+            if phases.get() == 2 {
+                fs::rename(&request, &aside).unwrap();
+                fs::create_dir(&request).unwrap();
+            }
+        }
+    };
+    let backups = Backups { beat: &block, ..world.backups() };
+    assert_eq!(backups.before_opening("2").unwrap().restored, Some(Ok(name)));
+    assert_eq!(world.tree(), wanted);
+    fs::remove_dir(&request).unwrap();
+    fs::rename(&aside, &request).unwrap();
+    world.fill(&[("engine/settings.json", "later")]);
+    let later = world.tree();
+    world.open();
+    assert_eq!(world.open(), Opening::default());
+    assert_eq!(world.tree(), later);
+    assert!(world.passing().is_empty());
+}
+
+#[test]
+fn an_old_completed_swap_without_a_request_number_still_closes() {
+    let (world, name, now, _) = changed();
+    let wanted = serde_json::json!({"name":name, "tries":1});
+    let swap = serde_json::json!({"name":name, "before":"old", "phase":"done", "out":[], "in":[]});
+    world.fill(&[("backups/wanted.json", &wanted.to_string()), ("backups/swap.json", &swap.to_string())]);
+    assert_eq!(world.open().restored, Some(Ok(name)));
+    assert_eq!(world.open(), Opening::default());
+    assert_eq!(world.tree(), now);
+}
+
+#[test]
+fn another_request_for_the_same_backup_is_honoured() {
+    let (world, name, _, wanted) = changed();
+    world.backups().ask_restore(&name).unwrap();
+    assert!(world.stop_at(0, &|at| at == "closed"));
+    world.fill(&[("engine/settings.json", "later")]);
+    world.backups().ask_restore(&name).unwrap();
+    assert_eq!(world.open().restored, Some(Ok(name)));
+    assert_eq!(world.tree(), wanted);
+}
+
+#[test]
+fn a_live_backup_never_publishes_a_new_roster_without_its_package() {
+    let roster = "engine/roster.json";
+    let world = World::new(&[(roster, r#"{"plugins":{}}"#)]);
+    let package = "engine/packages/@a/x/one/plugin.toml";
+    let manifest = r#"id = "@a/x"
+version = "1.0.0"
+license = "MIT"
+icon = "i.svg"
+title = { zh = "甲", en = "A" }
+summary = { zh = "甲", en = "A" }"#;
+    let added = r#"{"plugins":{"@a/x":{"folder":"@a/x/one","version":"1.0.0"}}}"#;
+    let once = Cell::new(true);
+    let install = |at| {
+        if at == "file" && once.replace(false) {
+            world.fill(&[(roster, added), (package, manifest), ("engine/packages/@a/x/one/plugin.wasm", "code")]);
+        }
+    };
+    let backups = Backups { beat: &install, ..world.backups() };
+    let name = backups.make("1", Reason::Asked, Some(&copy_live)).unwrap();
+    assert_eq!(backups.list().len(), 1);
+    assert_eq!(world.sum_in(&name, roster), Some(files::sum_of(added.as_bytes())));
+    assert_eq!(world.sum_in(&name, package), Some(files::sum_of(manifest.as_bytes())));
+    assert_eq!(world.sum_in(&name, "engine/packages/@a/x/one/plugin.wasm"), Some(files::sum_of(b"code")));
+    fs::remove_file(world.at(package)).unwrap();
+    assert!(backups.make("1", Reason::Asked, Some(&copy_live)).is_err());
+    assert_eq!(backups.list().len(), 1);
 }
