@@ -1,6 +1,6 @@
 # 写浮屿插件
 
-浮屿有两种插件。Rust 插件编成 `.wasm`，在沙箱里运行。Node 插件沿用第 3 版的写法。两种都不设插件权限。这里讲 Rust 插件，下面的模板、编译目标和体积限制都针对 Rust。
+浮屿有两种插件。Rust 插件编成 `.wasm`，在沙箱里运行。Node 插件可用 TypeScript 或 JavaScript 写，默认导出 `definePlugin(...)`。两种都用浮屿的界面节点，都不设插件权限。这里讲 Rust 插件。
 
 设计里有、现在还用不了的东西，都收在最后一节「现在还没有的」。
 
@@ -43,6 +43,8 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 | `settings` | 在设置里切换敬语，页面跟着变 |
 | `service` | 调用 `timer/v1` 读时区，用假定时器测试 |
 | `command` | 登记一条加一命令，执行时打开页面 |
+
+注意，`service` 模板里如果写着 `timer.now(Caller::default())`，要补成 `timer.now(Caller::default(), ())`。时间服务的请求是空元组。
 
 ### 先检查，再打包
 
@@ -140,6 +142,7 @@ impl Plugin for Counter {
 | `cx.post(动作)` | 这个动作做完再做那个 |
 | `cx.trail`、`cx.hide_trail` | 收起条项目 |
 | `cx.banner`、`cx.hide_banner` | 横幅 |
+| `cx.live_put(name, seq, value)` | 给实时通道送值，序号要递增。`value` 用 `fuyu_plugin::api::LiveValue` |
 | `cx.edit(surface, 输入框的 key, Edit::Clear)` | 清空或改输入框里的字 |
 
 `println!` 和 `eprintln!` 打的字进插件日志。
@@ -265,7 +268,7 @@ sprite("呼吸灯", "assets/light.png", (64, 64), "idle", [
 ]).height(32)
 ```
 
-- `atlas` 用包内图片、数据目录或 blob。`cell` 是原图里一格的宽高，列、行从 0 起。只在换动作时改 `action` 和 `frames`，主程序循环播放。Node 插件用 `view.sprite({ name, atlas, cell: [64, 64], action, frames, height: 32 })`。
+- `atlas` 用包内图片、数据目录或 blob。`cell` 是原图里一格的宽高，列、行从 0 起。只在换动作时改 `action` 和 `frames`，主程序循环播放。
 - 每格宽高和显示高度最多 2048，显示宽度最多 4096。每个动作 1 到 256 帧，每帧至少 20 毫秒。格子必须在图内，右边和下边不超过原图坐标 8192。
 - 看不见时暂停，减少动态时只画第一帧。播放时可点一下或用 Tab 和回车暂停、继续。读屏只报名字和播放状态。
 
@@ -308,7 +311,7 @@ chat("ask", "问答", [
 
 - 用稳定的对话和轮次 id。正文 `Text` 和思考 `Thinking` 按 Markdown 排版。另有 `Code(code(…))`、`Diff(diff(…))`、`Tool { name, output }` 和 `Error`。连续工具默认折成一组，单个结果最多 8192 字节。一次最多 200 轮、共 500 块。不能放在列表行、表格单元格或预览里。
 - 流式回答用 `.writing(已收到的序号)` 标出最后一块，限正文、思考或代码。每次重画可交完整记录。已经交过开头、能保证每段都送到时，也可以只交 `chat("ask", "问答", []).append(ChatAppend { turn: "a".into(), seq: 1, text: "这样写".into(), done: false })`。
-- 每段最多 8192 字节，追加后末块最多 64 KiB。序号每次加一，最后一段设 `done: true`。重复片段跳过，缺段时提示等待同步。重开、跳号、可能合并多次刷新时交完整记录。Node 插件用 `view.chat({ id, name, turns, writing: true })` 或 `view.chat({ id, name, append })`。
+- 每段最多 8192 字节，追加后末块最多 64 KiB。序号每次加一，最后一段设 `done: true`。重复片段跳过，缺段时提示等待同步。重开、跳号、可能合并多次刷新时交完整记录。
 - 上翻后新字不会把人拉走。End 或「回到底部」恢复跟随。Tab 能到复制和工具按钮，回车操作。
 
 ### 按钮
@@ -682,7 +685,7 @@ canvas("日出", 300, 120, [
 - `Line` 画线，`Rect` 和 `Circle` 填色。`Path` 连点，线宽 0 就闭合填色，全部路径共用 4096 个点。线宽最多 128。坐标绝对值不超过 4096。
 - `Text` 放一行字，最多 1024 字节，字号 1 到 256。`Image` 用包内路径、数据目录或 blob，一帧最多 16 张。`Gradient` 画双色渐变。`area` 按左、上、宽、高写。`Clip` 和 `Restore` 成对，最多套 8 层。
 - `.motion(CanvasMove { key, from, to, millis })` 让主程序平移，换 key 重播。减少动态时直接到终点。
-- `cx.value::<CanvasPoint>()` 取原画布坐标 `x`、`y` 和 `phase`，点击是 `click`，拖动依次是 `start`、`drag`、`end`。方向键移动，回车点击，Shift 加方向键拖动。Node 插件用 `view.canvas({ name, width, height, ops, on: view.action('pick') })`，指令用 `kind` 区分，点写成 `[x, y]`。
+- `cx.value::<CanvasPoint>()` 取原画布坐标 `x`、`y` 和 `phase`，点击是 `click`，拖动依次是 `start`、`drag`、`end`。方向键移动，回车点击，Shift 加方向键拖动。
 
 ### 图表
 
@@ -765,10 +768,10 @@ points = [
 |---|---|---|
 | `island.page/v2` | `view` 返回内容。`height` 是默认高度 | 2 页 |
 | `island.collapsed/v2` | `cx.trail(id, &Trail { … })` | 2 项 |
-| `island.banner/v2` | `cx.banner(id, &Banner { … })` | 不限 |
+| `island.banner/v2` | `cx.banner(id, &Banner { … })` | 声明数不限，同时保留 8 个 id |
 | `widget/v2` | `view` 返回内容，见「首页组件」 | 8 个 |
 
-超过上限的包能打出来、测试能过，但浮屿装不上。
+安装时会检查声明数量。横幅按当前保留的 id 计数，同一个 id 再发一次会替换原内容。
 
 有两页时，`view` 里看 `surface.id` 分开画。
 
@@ -850,7 +853,7 @@ cx.put_line("peek", &line);
 { kind = "tray.card/v2", id = "tray", title = { zh = "正在播放", en = "Now playing" } }
 ```
 
-- 默认不显示，用户在设置的「托盘」页打开。`title` 不写就用插件的名字。
+- 默认不显示，用户在设置的「托盘」页打开。清单要写中英文 `title`。
 - 宽 302，最高 232，再高就在里面滚。画法、动作、`visible` 和页面一样；卡片关着时不会来要界面，别为它定时刷新。
 - 只想在托盘里放一个动作，用命令的 `in_tray = true`（第 6 节），不用画卡。
 
@@ -874,9 +877,9 @@ cx.put_line("peek", &line);
 ```
 
 - `sizes` 是支持的大小：`s`（1×1）、`m`（2×1）、`l`（2×2）、`w`（4×1）。不写是四种都行。写了别的字，包装不上。
-- `settings = true` 时组件的菜单里有「组件设置」，打开插件的设置页。一份组件单独的设置还没有。
+- `settings = true` 时组件的菜单里有「组件设置」，打开插件的设置页。
 - `env.frame()` 的宽高是卡片里面能画的大小（1×1 是 96×98），整体缩放由主程序做。放不下的部分被裁掉。
-- 同一个组件用户可以摆几份、大小不同，每份各画一次，只能靠 `env.frame()` 分。
+- 同一组件摆多份时，用 `env.widget_instance()` 分清每一份。`env.frame().widget` 里有 `instance`、`place`、`size`、`config` 和 `revision`。改这份配置用 `cx.update_widget(instance, revision, patch)`。版本对不上就不写。
 
 ## 6. 命令和快捷键
 
@@ -927,7 +930,7 @@ points = [
 
 - `window = "popup"`：弹窗。点别处就收，标题栏有图钉，钉住后一直开着，下次也开在钉的地方。
 - `window = "small"`：小窗。一直开着，按 Esc、点关闭或在它前面再按一次快捷键才关；开着但不在最前时，按快捷键是叫到最前。
-- `width`、`height` 是 240 到 900，不写是 380 × 559。两种都置顶、能打中文、能拖，不能拉大小。
+- 弹窗和小窗的 `width`、`height` 是 240 到 900，不写是 380 × 559。两种默认置顶。省略 `window` 是普通窗口，默认 760 × 540，可缩放，默认不置顶。
 - `at = "pointer"`（鼠标旁边）或 `"center"`（屏幕中间）。弹窗不写是鼠标旁边。小窗不写就先开在中间，以后记住用户放的地方；写了就每次重开都照写的来。
 - 想让用户挑，写 `at_setting = "<设置键>"`，那个设置的值是 `pointer` 或 `center`。
 - 开它：命令写 `view = "<窗口的 id>"`，按快捷键、从托盘和搜索里点都直接开，按快捷键时不经过你的 `command`。或者自己调 `island/v1` 的 `open_window(OpenWindow { window, at })`，只有用户动过手引出来的才开，否则是 `unsupported`。关它用 `close_window`。
@@ -1056,6 +1059,8 @@ let unit: String = env.setting("unit");
 - 没有这个键、类型对不上时，读到的是类型的默认值（`false`、`0`、空串），不报错。
 - 能改的 `kind`：`toggle`、`number`、`slider`（要写 `min`、`max`）、`choice`、`multi`、`select`、`text`、`multiline`、`list`、`color`、`file`、`folder`、`hotkey`、`time`、`weekday`、`date`。只有 `password` 能写进清单但设置页上暂时改不了。
 - `weekday` 存的是数字数组，1 是周一、7 是周日，读成 `Vec<u8>`。
+- `settings_groups` 声明组，设置项的 `section` 填组 id。对象列表用 `kind = "list"`、`item_fields` 和指向文本列的 `id_key`。`env.try_setting::<Vec<T>>(键)` 能区分缺键和类型错误。
+- `password` 要写唯一的 `secret_id`，不填默认值。`options_from` 能声明动态候选。两者在主程序里的接入限制见第 16 节。
 - 可以写 `help = { zh, en }`、`min`、`max`、`systems = ["windows"]`。
 - 还没做好的设置写 `hidden = true`：设置页不显示它，键和存过的值留着，读到的还是存的值或默认值。
 - 改了之后调 `settings_changed`；看得见的页自动重画。
@@ -1754,7 +1759,7 @@ for locale in LOCALES {
 | `keywords` | 搜索词 |
 | `systems` | 只支持一个系统时写 `["windows"]` 或 `["macos"]` |
 | `memory_mb` | 内存上限，默认 64，最多 512，超了装不上 |
-| `points`、`commands`、`settings` | 见上面各节 |
+| `points`、`commands`、`settings`、`settings_groups`、`settings_blocks` | 见第 5 至 7 节 |
 | `listens` | 浮屿一启动就要替插件听着的东西，插件没在跑也记得住。现在只有 `["clipboard"]` |
 | `hooks` | 这个插件要接哪几家 AI 的钩子（审批、提问和状态），例如 `["claudeCode"]`，和 `relay/v1` 的 `agent` 写法一样。几个插件都写了同一家，默认给先装的，用户在设置里能换 |
 
@@ -1819,10 +1824,10 @@ for locale in LOCALES {
 
 ## 16. 现在还没有的
 
-- 自绘设置页和引导页有接入点名称，没查到主程序把它们画出来的入口。普通设置用第 7 节的清单。
-- 渲染器认识滑条的 `bind` 和 `Figure::Live`、`Amount::Live`、`Sound::Live`、`Playhead::Live`。没查到插件把实时值送到这些通道的公开接口。
+- 设置窗口能读 `settings.page/v2` 和 `settings_blocks`，没查到主程序挂载自绘区、查询动态选项或编辑密码的调用。普通设置用第 7 节的清单。中心图案和引导页也没查到主程序展示入口。
+- 当前 Node 开发包的节点表没列 `sprite`、`chat`、`canvas`。第 4 节这三种节点的例子只适用于 Rust。
 - 单行输入框没有日期选择和手动标红。日期可以用表单的 `Date` 或月历。
-- 图片节点不能直接填网址。Markdown 也不会替插件下载网络图片。包里的图用第 4 节的 `image`。
+- Markdown 不会替插件下载网络图片。单独的 `image` 节点支持符合第 4 节要求的 HTTPS 网址。
 - 插件不能主动开关弹层。提示条跟着页面显示。没查到全岛共用的提示条，也没查到任意块的右键菜单。
 - 设置页不能改 `password`，可以在自己的页面用表单的 `Secret`。没查到插件任意改写用户设置的接口。
 - 没查到供插件随时弹出系统文件选择框的服务。表单可以用 `Path`，设置项可以用 `file`、`folder`。
