@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { applyAutoSince } from "../../../scripts/build/settings-search-index.mjs";
 import { channelProblems, darwinProblems, finishedIssues, parseTask, RELEASED_MARKER, releasedComment, shippedIssues } from "../../../scripts/release/after-release.mjs";
 import { commandLine, quoteArg } from "../../../scripts/release/command-line.mjs";
-import { baseTag, commitNotes, commitPlatform, downloadLinks, DRAFT_MARKER, draftNotes, userFacingCommits } from "../../../scripts/release/notes-draft.mjs";
+import { baseTag, commitNotes, commitPlatform, downloadLinks, DRAFT_MARKER, draftNotes, isNewAppCommit, userFacingCommits } from "../../../scripts/release/notes-draft.mjs";
 import { expiredSinceVersions, findSourceNextSince, parsePruneSinceVersion, pruneSinceText, pruneSourceSince, sourceNextSinceProblem, stampNextSince, stampSinceText } from "../../../scripts/release/since.mjs";
 import { versionCommitProblem } from "../../../scripts/release/open-pr.mjs";
 import { bumpProblem, readVersion, VERSION_FILES, writeVersion } from "../../../scripts/release/versions.mjs";
@@ -51,6 +51,12 @@ test("notes count from the last release, a final one from the last final one", (
   assert.equal(baseTag("0.3.4", tags), "v0.3.3");
   assert.equal(baseTag("0.3.3", ["v0.3.2", "v0.3.3-beta.1"]), "v0.3.2");
   assert.equal(baseTag("0.1.0", []), null);
+});
+
+test("commits of the Rust rewrite stay out of the notes of the old app", () => {
+  const left = ["feat(next): a", "fix(next/todos): b", "docs(rewrite): c", "docs(rust-rewrite)!: d"];
+  const kept = ["feat(island): e", "fix(nextcloud): f", "feat: g", "merge: h next"];
+  assert.deepEqual([...left, ...kept].filter((subject) => !isNewAppCommit({ subject })), kept);
 });
 
 test("the draft lists user-facing commits and carries the marker", () => {
