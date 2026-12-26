@@ -230,5 +230,8 @@ fn search(login: &Login, path: Option<&str>) -> which::Search {
     }
 }
 
+#[cfg(windows)]
+pub(crate) use system::path_of_process;
+
 #[cfg(test)]
 mod tests;

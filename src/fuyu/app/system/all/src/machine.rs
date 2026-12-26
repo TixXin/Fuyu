@@ -6,10 +6,12 @@ use app_system_machine::{
     device::{self, DeviceService, Devices},
     power::{self, Awakes, Change, PowerEvents, PowerService},
     process::{ProcessService, Processes},
+    sysinfo::{self, Sysinfo, SysinfoService},
     volumes::{self, Bays, VolumesService},
 };
 use fuyu_system_machine::{
-    device::DeviceV1, power::PowerV1, process::ProcessV1, volumes::VolumesV1,
+    device::DeviceV1, power::PowerV1, process::ProcessV1, sysinfo::SysinfoV1,
+    volumes::VolumesV1,
 };
 
 pub fn machine(kernel: &Kernel) -> Result<(), String> {
@@ -18,8 +20,8 @@ pub fn machine(kernel: &Kernel) -> Result<(), String> {
     processes(kernel, poller.clone())?;
     #[cfg(windows)]
     {
-        drop(poller);
         let messages = Arc::default();
+        busyness(kernel, sysinfo::System::new(Arc::clone(&messages), poller))?;
         power_events(
             kernel,
             power::System {
@@ -30,6 +32,7 @@ pub fn machine(kernel: &Kernel) -> Result<(), String> {
     }
     #[cfg(target_os = "macos")]
     {
+        busyness(kernel, sysinfo::System)?;
         power_events(kernel, power::System { poller })?;
         drives(kernel, Arc::new(volumes::System))
     }
@@ -44,6 +47,19 @@ fn drives(kernel: &Kernel, bays: Arc<dyn Bays>) -> Result<(), String> {
                 .event(VolumesV1::changed(), move |_, (), out| {
                     volumes::watch(Arc::clone(&bays), out)
                 });
+            Ok(())
+        },
+    )
+}
+
+fn busyness(kernel: &Kernel, meter: sysinfo::System) -> Result<(), String> {
+    let sysinfo = Arc::new(Sysinfo::new(Arc::new(meter)));
+    kernel.system(
+        "sysinfo",
+        |_| {},
+        move |ctx| {
+            ctx.provide::<SysinfoV1>(Arc::new(SysinfoService(Arc::clone(&sysinfo))))
+                .state(SysinfoV1::displays_awake(), move |_, (), out| sysinfo.watch_displays(out));
             Ok(())
         },
     )

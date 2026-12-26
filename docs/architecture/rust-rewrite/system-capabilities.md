@@ -197,11 +197,12 @@ last_reviewed: 2026-12-23
 
 **13. `sysinfo` 系统状态**
 
-- 第 1 批：不要。插件页看每个插件用多少，靠沙箱自己数，不靠它
-- 以后：`cpu`、`memory`、`network`、`disks`（容量和读写速度）、`battery`、`gpu`（占用和显存）、`temperature`、`top_apps`（按程序合好，只给前几名）、`host`。活数据：CPU、内存、网速
+- 已做（Windows；Mac 半待补）：`base`（处理器和每核、内存、网速、温度、电脑名）、`gpu`、`top_programs`（按程序合好，只给前几名）、`disk`（只有系统盘）、`battery`，订阅 `displays_awake`（屏幕亮着没有）。没人问就不采样，不起任何子进程
+- 插件页看每个插件用多少，靠沙箱自己数，不靠它
+- 以后：别的盘、磁盘读写速度
 - 不做：「释放内存」。`P/win32/memory_trim.rs` 171 行不搬
 - 现有：读数 450 行照搬（含上面不搬的 171 行），合并和估算 785 行改（3/0）。显卡、温度、磁盘读写、每个程序的 CPU 在 Rust 里没有，新写。在 `P/{win32,macos}/system_stats.rs`、`K/system_widgets/`
-- 接口：Win `GetSystemTimes`、`GetIfTable2`，新加 PDH、NVML、WMI；Mac `host_statistics`、IORegistry
+- 接口：Win `NtQuerySystemInformation`（每核和进程表）、`GetIfTable2`、PDH（显卡引擎、温区）、NVML、WMI（LibreHardwareMonitor 的传感器）；Mac `host_statistics`、IORegistry
 - 谁用：系统监控、设备和电量、首次引导、主程序更新
 - 三问：系统接口
 
@@ -451,7 +452,7 @@ last_reviewed: 2026-12-23
 | 亮度 | `screen` | 每 400 毫秒读一次，20 秒没变改成 1 秒 | 1 |
 | 声音大小 | `audio` | 主程序采样 | 以后 |
 | 播放进度 | `media-session` | 系统只在换歌、暂停、拖动时报一次，中间按时钟推算 | 以后 |
-| CPU、内存、网速 | `sysinfo` | 定时读 | 以后 |
+| CPU、内存、网速 | `sysinfo` | 插件自己定时问，没人问不读 | 已做（Windows） |
 | 电量 | `device` | 定时读 | 以后 |
 | 录了多久 | `screen` | 录屏的助手进程报 | 以后 |
 | 指针位置 | `input` | 有人绑才看 | 以后 |

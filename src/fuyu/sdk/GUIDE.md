@@ -1121,6 +1121,7 @@ let notice = Notice {
 | 显示器、亮度、截图 | `capture`（`screen`） | `ScreenV1` | `FakeScreen`：`set_displays`、`set_reading`、`set_windows`、`set_color`、`captures()` |
 | 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)` |
 | 睡眠、锁屏、电源 | `machine`（`power`） | `PowerV1` | `FakePower`：`set_locked(bool)`、`set_battery(bool)` |
+| 处理器、内存、显卡、网速、最占的程序 | `machine`（`sysinfo`） | `SysinfoV1` | `FakeSysinfo`：`set_base`、`set_gpu`、`set_programs`、`set_disk`、`set_battery`、`asked()` |
 | U 盘和移动硬盘 | `machine`（`volumes`） | `VolumesV1` | `FakeVolumes`：`set(Option<Vec<Volume>>)`、`asked()` |
 | 焦点控件 | `desktop`（`accessibility`） | `AccessibilityV1` | `FakeAccessibility`：`set_focused(…)` |
 | 前台程序、已装的程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)`、`set_installed(…)`、`launched()` |
@@ -1233,6 +1234,17 @@ cx.send(async move {
 `source(())` 返回 `Source { battery: bool }`，订阅 `source()` 在插拔电源时再来一次。
 
 不让电脑睡：订阅 `awake()`，参数 `KeepAwake { display: bool, reason: String }`，来的是 `Awake { held, since_ms, problem }`。订着就是拿着，取消订阅就放开。插件停用、卸载、一直起不来，或者浮屿退出、崩溃，都会放开；插件只是重启时会留着，`start` 里要用同样的参数再订一次。
+
+### 处理器、内存、显卡、网速 `SysinfoV1`
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `base` | `BaseRequest { memory, network, cpu_temperature }`：要哪几样费事的 | `BaseReading`：总占用、每核占用、型号、内存、开机多久、电脑名、网速、处理器温度 |
+| `gpu` | `GpuRequest { detail, memory }` | `GpuSource`：Windows 填 `adapters`（每张卡的各引擎）和 `nvidia`，Mac 填 `shared`；`pending` 时过一秒再问 |
+| `top_programs` | `TopProgramsRequest { limit }` | `Vec<ProgramUse>`：最占处理器的和最占内存的各 `limit` 个，合在一起、不重复、不排序；一个程序的多个进程合成一行 |
+| `disk`、`battery` | `()` | 系统盘 `Option<DiskInfo>`、电池 `Option<BatteryInfo>`，没有就是 `None` |
+
+没人问就不采样，要多久读一次由插件自己用定时器定，页面看不见时别问。占用是「离上次有人问」这段时间的；头一次问会自己等 0.2 秒。订阅 `displays_awake()` 来 `DisplaysAwake { awake }`，屏幕熄了就停。
 
 ### U 盘和移动硬盘 `VolumesV1`
 

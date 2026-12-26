@@ -157,6 +157,11 @@ pub(super) fn details(pid: u32) -> Result<Info> {
     })
 }
 
+pub(crate) fn path_of_process(pid: u32) -> Option<String> {
+    let process = open(PROCESS_QUERY_LIMITED_INFORMATION, pid).ok()?;
+    image_path(*process).map(|path| to_slash(&PathBuf::from(path)))
+}
+
 fn image_path(process: HANDLE) -> Option<String> {
     let mut path = vec![0u16; PATH_UNITS];
     let mut length = path.len() as u32;
