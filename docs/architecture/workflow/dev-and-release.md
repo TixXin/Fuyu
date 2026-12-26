@@ -4,7 +4,7 @@
 
 Mac 上平时用 `pnpm dev:app`（`tauri dev --no-watch`）起开发版：前端照样热更新，Rust 改了不自动重编，要看 Rust 改动时自己停了再起。主工作区里十几个会话一直在改 `src/desktop/tauri/`，开着文件监视时每改一个 `.rs` 文件就在本机重编一次（2026-12-04 起，见 [mac-zero-local-build.md](../../research/macos/mac-zero-local-build.md)）。
 
-新版（`src/fuyu`）用 `pnpm dev:next`：编主程序和 `bundled.json` 里的插件，再把开发版开起来，Ctrl+C 退出。默认在本机编；Mac 上加 `--win` 才转到远程 Windows 编，编出来的是 Windows 版，留在那边，不启动。只重编内容变了的插件；`sdk/` 变了会全部重编。成品放在 `src/fuyu/app/target/dev/`，和共用的编译目录分开，开着时不挡别的会话编译。数据在 `com.tixxin.fuyu-next.dev`，和装着的浮屿分开。`--no-plugins` 只编主程序，`--build-only` 只编不开。改了代码要自己重跑，不盯文件。没编过时开上次编好的那份。人自己跑时可以改自己的配置（例如点「接管」）；代理跑、或设了 `FUYU_NEXT_HOME`、`FUYU_USER_HOME` 时照旧只许改测试目录。
+新版（`src/fuyu`）用 `pnpm dev:next`：编主程序和 `bundled.json` 里的插件，再把开发版开起来，Ctrl+C 退出。2026-12-26 起 `bundled.json` 是空的（用户定：先做底座和基本功能，官方插件全停），所以只编主程序，开起来一个插件都没有。要试某个插件用 `fuyu plugin dev <插件的文件夹>`，不往名单里加；清空只管新装的，数据目录里装过的要在设置里关。默认在本机编；Mac 上加 `--win` 才转到远程 Windows 编，编出来的是 Windows 版，留在那边，不启动。只重编内容变了的插件；`sdk/` 变了会全部重编。成品放在 `src/fuyu/app/target/dev/`，和共用的编译目录分开，开着时不挡别的会话编译。数据在 `com.tixxin.fuyu-next.dev`，和装着的浮屿分开。`--no-plugins` 只编主程序，`--build-only` 只编不开。改了代码要自己重跑，不盯文件。没编过时开上次编好的那份。人自己跑时可以改自己的配置（例如点「接管」）；代理跑、或设了 `FUYU_NEXT_HOME`、`FUYU_USER_HOME` 时照旧只许改测试目录。
 
 `pnpm tauri dev` 起的开发版和安装的正式版可以同时开着（F38、F39）。调试构建默认用独立身份 `com.tixxin.fuyu.lane-1`（`src/desktop/tauri/src/dev_lane.rs`），单实例锁、数据目录、WebView2 的数据目录和进程组、凭据都和正式版分开：
 

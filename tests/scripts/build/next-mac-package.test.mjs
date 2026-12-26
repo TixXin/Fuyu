@@ -135,6 +135,7 @@ test("a wrong, missing or misplaced file stops the packing", () => {
   const icon = { path: "Contents/Resources/bundled/todos/assets/icon.svg", code: false, runs: false };
   assert.deepEqual(contentProblems(dev, plugins, [...good, icon]), []);
   assert.deepEqual(contentProblems(dev, plugins, good.filter((file) => !file.path.endsWith("fuyu-cli"))), ["Contents/MacOS/fuyu-cli is missing"]);
+  assert.deepEqual(contentProblems(dev, plugins, good.filter((file) => !file.path.endsWith("plugin.wasm"))), ["Contents/Resources/bundled/todos/plugin.wasm is missing"]);
   assert.deepEqual(contentProblems(dev, plugins, good.filter((file) => !file.path.includes("zh-Hans"))), ["Contents/Resources/zh-Hans.lproj/InfoPlist.strings is missing"]);
   for (const change of [{ runs: false }, { code: false }]) {
     const changed = good.map((file) => (file.path === "Contents/MacOS/fuyu-next" ? { ...file, ...change } : file));
@@ -195,6 +196,7 @@ function programFor(file, words) {
 
 function standIns(folder, identity = dev, ofCommand = identity) {
   const [bundled, framework] = [path.join(folder, "bundled"), path.join(folder, "MediaRemoteAdapter.framework")];
+  mkdirSync(bundled, { recursive: true });
   for (const name of BUNDLED) {
     mkdirSync(path.join(bundled, name), { recursive: true });
     for (const file of ["plugin.toml", "plugin.wasm"]) writeFileSync(path.join(bundled, name, file), file);
@@ -210,6 +212,12 @@ function standIns(folder, identity = dev, ofCommand = identity) {
   programFor(program, `com.tixxin.fuyu.pac ${identity.identifier}`);
   programFor(command, ofCommand.identifier);
   return ["--app", program, "--cli", command, "--bundled", bundled, "--adapter", framework];
+}
+
+function giveUnlisted(folder) {
+  const plugin = path.join(folder, "bundled", "not-on-the-list");
+  mkdirSync(plugin, { recursive: true });
+  writeFileSync(path.join(plugin, "plugin.wasm"), "plugin.wasm");
 }
 
 function pack(folder, ...args) {
@@ -288,14 +296,13 @@ test("a program or a command made for the other identity is refused", { skip: !o
   }
 });
 
-test("plugins that should come with the app and are not given stop the packing", { skip: !onMac }, () => {
+test("a plugin that is not on the list of those that come with the app stops the packing", { skip: !onMac }, () => {
   inFolder((folder) => {
     const inputs = standIns(folder);
-    rmSync(path.join(folder, "bundled", BUNDLED[0]), { recursive: true });
+    giveUnlisted(folder);
     const done = pack(folder, ...inputs);
     assert.notEqual(done.status, 0);
-    assert.ok(done.stderr.includes(`Contents/Resources/bundled/${BUNDLED[0]}/plugin.wasm is missing`), done.stderr);
-    assert.ok(!done.stderr.includes(`bundled/${BUNDLED[1]}/`), done.stderr);
+    assert.ok(done.stderr.includes("Contents/Resources/bundled/not-on-the-list/plugin.wasm is not in the list of what goes in"), done.stderr);
   });
 });
 
@@ -306,7 +313,7 @@ test("no second app is left behind, whether the packing worked or not", { skip: 
     const apps = () => readdirSync(target, { recursive: true }).filter((name) => name.endsWith(".app"));
     assert.equal(pack(folder, ...inputs).status, 0);
     assert.equal(apps().length, 1, apps().join("\n"));
-    rmSync(path.join(folder, "bundled", BUNDLED[0]), { recursive: true });
+    giveUnlisted(folder);
     assert.notEqual(pack(folder, ...inputs).status, 0);
     assert.equal(apps().length, 1, apps().join("\n"));
     assert.ok(apps()[0].startsWith("dist/"));
