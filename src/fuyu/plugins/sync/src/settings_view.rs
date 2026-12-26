@@ -409,7 +409,7 @@ pub fn render_encryption_section(plugin: &Sync, env: &Env) -> Node {
     sec.into()
 }
 
-fn cat_state_text<'a>(state: CategoryState, env: &'a Env) -> &'a str {
+fn cat_state_text(state: CategoryState, env: &Env) -> &str {
     match state {
         CategoryState::Off => env.t("syncCats.stateOff"),
         CategoryState::Waiting => env.t("syncCats.stateWaiting"),

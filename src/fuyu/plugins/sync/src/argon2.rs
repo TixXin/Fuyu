@@ -176,7 +176,7 @@ impl Default for ArgonBlock {
 impl ArgonBlock {
     fn from_bytes(bytes: &[u8; 1024]) -> Self {
         let mut words = [0u64; 128];
-        for (slot, chunk) in words.iter_mut().zip(bytes.chunks_exact(8)) {
+        for (slot, chunk) in words.iter_mut().zip(bytes.as_chunks::<8>().0) {
             *slot = u64::from_le_bytes([
                 chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7],
             ]);
@@ -186,7 +186,7 @@ impl ArgonBlock {
 
     fn to_bytes(self) -> [u8; 1024] {
         let mut out = [0u8; 1024];
-        for (chunk, word) in out.chunks_exact_mut(8).zip(self.0) {
+        for (chunk, word) in out.as_chunks_mut::<8>().0.iter_mut().zip(self.0) {
             chunk.copy_from_slice(&word.to_le_bytes());
         }
         out

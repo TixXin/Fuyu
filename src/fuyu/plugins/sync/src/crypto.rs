@@ -152,7 +152,7 @@ impl DataKey {
 
 fn encode_base32_35(bytes: &[u8; 35]) -> String {
     let mut out = String::with_capacity(56);
-    for group in bytes.chunks_exact(5) {
+    for group in bytes.as_chunks::<5>().0 {
         let value = (u64::from(group[0]) << 32)
             | (u64::from(group[1]) << 24)
             | (u64::from(group[2]) << 16)
@@ -171,7 +171,7 @@ fn decode_base32_35(text: &str) -> Option<[u8; 35]> {
         return None;
     }
     let mut out = [0u8; 35];
-    for (group_idx, chars) in text.as_bytes().chunks_exact(8).enumerate() {
+    for (group_idx, chars) in text.as_bytes().as_chunks::<8>().0.iter().enumerate() {
         let mut acc = 0u64;
         for &byte in chars {
             let val = BASE32_ALPHABET.iter().position(|&c| c == byte)? as u64;

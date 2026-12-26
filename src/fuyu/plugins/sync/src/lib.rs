@@ -570,11 +570,7 @@ impl Plugin for Sync {
     fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
         match command {
             "sync-now" => self.trigger_round(cx, RoundOptions::default(), Some(NoticeKind::Synced)),
-            "open" => {
-                if !self.screen.busy {
-                    self.trigger_overview_refresh(cx);
-                }
-            }
+            "open" if !self.screen.busy => self.trigger_overview_refresh(cx),
             _ => {}
         }
     }

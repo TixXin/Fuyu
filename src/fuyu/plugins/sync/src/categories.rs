@@ -513,9 +513,11 @@ pub fn strip_secret_values_for_base(merged: &Doc) -> Doc {
     base
 }
 
+pub type VaultFallback<'a> = dyn Fn(&str, &str) -> Result<Option<String>, String> + 'a;
+
 pub fn reconcile_plugin_secrets_doc(
     listed_secrets: &BTreeMap<String, String>,
-    vault_fallback: &dyn Fn(&str, &str) -> Result<Option<String>, String>,
+    vault_fallback: &VaultFallback<'_>,
     stamps: &mut SecretStamps,
     tick: &mut dyn FnMut() -> Hlc,
 ) -> Result<Doc, String> {
