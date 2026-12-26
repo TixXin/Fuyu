@@ -1121,6 +1121,7 @@ let notice = Notice {
 | 显示器、亮度、截图 | `capture`（`screen`） | `ScreenV1` | `FakeScreen`：`set_displays`、`set_reading`、`set_windows`、`set_color`、`captures()` |
 | 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)` |
 | 睡眠、锁屏、电源 | `machine`（`power`） | `PowerV1` | `FakePower`：`set_locked(bool)`、`set_battery(bool)` |
+| U 盘和移动硬盘 | `machine`（`volumes`） | `VolumesV1` | `FakeVolumes`：`set(Option<Vec<Volume>>)`、`asked()` |
 | 焦点控件 | `desktop`（`accessibility`） | `AccessibilityV1` | `FakeAccessibility`：`set_focused(…)` |
 | 前台程序、已装的程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)`、`set_installed(…)`、`launched()` |
 | 选中的文字 | `input`（`selection`） | `SelectionV1` | `FakeSelections`：`answer(Selection)` |
@@ -1232,6 +1233,12 @@ cx.send(async move {
 `source(())` 返回 `Source { battery: bool }`，订阅 `source()` 在插拔电源时再来一次。
 
 不让电脑睡：订阅 `awake()`，参数 `KeepAwake { display: bool, reason: String }`，来的是 `Awake { held, since_ms, problem }`。订着就是拿着，取消订阅就放开。插件停用、卸载、一直起不来，或者浮屿退出、崩溃，都会放开；插件只是重启时会留着，`start` 里要用同样的参数再订一次。
+
+### U 盘和移动硬盘 `VolumesV1`
+
+`external(())` 返回现在插着的 U 盘、存储卡和 USB 硬盘 `Vec<Volume>`（`root`、`label`、`file_system`、`serial`、`total_bytes`、`free_bytes`），不读盘上的文件，没插卡的读卡器不列。插上或拔掉时来 `changed()`（`()`），收到再列一次，不用定时去问；刚插上的盘可能要过一两秒才读得出名字和大小。
+
+Mac 上这两样都回 `unsupported`：用 `fs/v1` 监听 `/Volumes`。
 
 ### 前台程序和焦点控件 `AppsV1`、`AccessibilityV1`
 
