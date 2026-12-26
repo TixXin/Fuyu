@@ -1,13 +1,28 @@
-use fuyu_contracts_agents::harness::HarnessV1;
+use fuyu_contracts_agents::{
+    approvals::{self, Approval, Decide},
+    harness::{Answered, HarnessV1},
+};
 use fuyu_plugin::{Cx, api::Caller};
+use fuyu_system_relay::code;
 
 use crate::{
+    card::{Card, Kind, Verdict},
     desk::{Act, Desk},
     harness::Harness,
+    hook::cut,
 };
+
+const MOST_INPUT: usize = 64 * 1024;
+
+#[derive(Default)]
+pub(crate) struct Elsewhere {
+    told: Vec<String>,
+    deciding: Vec<String>,
+}
 
 impl<H: Harness> Desk<H> {
     pub(crate) fn report(&mut self, cx: &mut Cx<Act>) {
+        self.report_cards(cx);
         if self.sent.as_ref() == Some(&self.sessions) {
             return;
         }
@@ -17,5 +32,114 @@ impl<H: Harness> Desk<H> {
             let _ = sessions.put(Caller::default(), list).await;
             Ok(())
         });
+    }
+
+    fn report_cards(&mut self, cx: &mut Cx<Act>) {
+        let waiting: Vec<&str> = self.cards.iter().map(|card| card.asked.id.as_str()).collect();
+        if self.elsewhere.told == waiting && (self.sent.is_some() || waiting.is_empty()) {
+            return;
+        }
+        self.elsewhere.told = waiting.into_iter().map(str::to_owned).collect();
+        let cards: Vec<Approval> = self.cards.iter().map(|card| approval(card, H::AGENT)).collect();
+        let sessions = cx.service::<HarnessV1>();
+        cx.send(async move {
+            let _ = sessions.approvals(Caller::default(), cards).await;
+            Ok(())
+        });
+    }
+
+    pub(crate) fn remote(&mut self, decide: Decide, cx: &mut Cx<Act>) {
+        let Some(card) = self.cards.iter_mut().find(|card| card.asked.id == decide.id) else { return };
+        let verdict = match decide.verdict {
+            approvals::Verdict::Allow => Verdict::Allow,
+            approvals::Verdict::Always => Verdict::Always,
+            approvals::Verdict::Deny => Verdict::Deny,
+            approvals::Verdict::Answers => Verdict::Answers,
+        };
+        let answers = matches!(card.kind, Kind::Question(_)) == (verdict == Verdict::Answers);
+        let whole = serde_json::to_string(&card.body.tool_input).is_ok_and(|input| input.len() <= MOST_INPUT);
+        let refused = if card.asked.digest != decide.digest {
+            Some(code::CHANGED)
+        } else if card.sending {
+            Some(approvals::code::SETTLED)
+        } else if verdict != Verdict::Deny && !(answers && whole) {
+            Some(approvals::code::UNSUPPORTED)
+        } else {
+            card.feedback = decide.message;
+            if let Kind::Question(questions) = &mut card.kind {
+                for one in questions {
+                    one.typed = decide.answers.get(&one.question).cloned().unwrap_or_default();
+                    one.picked.clear();
+                }
+            }
+            card.respond(verdict).is_none().then_some(approvals::code::UNSUPPORTED)
+        };
+        if let Some(why) = refused {
+            return self.answered(decide.id, Some(why.to_owned()), cx);
+        }
+        self.elsewhere.deciding.push(decide.id.clone());
+        self.decide(&decide.id, verdict, cx);
+    }
+
+    pub(crate) fn landed(&mut self, id: &str, verdict: Verdict, failure: Option<String>, cx: &mut Cx<Act>) {
+        let Some(at) = self.elsewhere.deciding.iter().position(|one| one == id) else {
+            return self.decided(id, verdict, failure, cx);
+        };
+        self.elsewhere.deciding.remove(at);
+        self.answered(id.to_owned(), failure.clone(), cx);
+        let before = self.trouble.clone();
+        self.decided(id, verdict, failure, cx);
+        self.trouble = before;
+    }
+
+    pub(crate) fn answered(&mut self, id: String, failure: Option<String>, cx: &mut Cx<Act>) {
+        let sessions = cx.service::<HarnessV1>();
+        cx.send(async move {
+            let _ = sessions.answered(Caller::default(), Answered { id, failure }).await;
+            Ok(())
+        });
+    }
+}
+
+fn approval(card: &Card, family: &str) -> Approval {
+    let input = serde_json::to_string(&card.body.tool_input).unwrap_or_default();
+    let (kind, questions) = match &card.kind {
+        Kind::Tool => (approvals::Kind::Tool, Vec::new()),
+        Kind::Plan => (approvals::Kind::Plan, Vec::new()),
+        Kind::Question(asked) => {
+            let question = |one: &crate::card::Question| approvals::Question {
+                question: one.question.clone(),
+                header: one.header.clone(),
+                multi: one.multi,
+                custom: true,
+                options: one
+                    .options
+                    .iter()
+                    .map(|choice| approvals::Choice { label: choice.label.clone(), description: choice.description.clone() })
+                    .collect(),
+            };
+            (approvals::Kind::Question, asked.iter().map(question).collect())
+        }
+    };
+    let always = if card.has_rules() {
+        card.rules().into_iter().map(|(tool, rule)| format!("{tool}({rule})")).collect()
+    } else {
+        Vec::new()
+    };
+    Approval {
+        id: card.asked.id.clone(),
+        digest: card.asked.digest.clone(),
+        agent: card.asked.args.first().map_or(family, String::as_str).to_owned(),
+        session: card.body.session_id.clone(),
+        folder: card.body.cwd.clone(),
+        host: String::new(),
+        kind,
+        tool: card.body.tool_name.clone(),
+        can_decide: input.len() <= MOST_INPUT,
+        input: cut(&input, MOST_INPUT).0,
+        at_ms: card.asked.arrived_ms,
+        deadline_ms: card.asked.deadline_ms,
+        questions,
+        always,
     }
 }

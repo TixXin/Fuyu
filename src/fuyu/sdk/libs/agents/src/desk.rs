@@ -1,5 +1,5 @@
 use fuyu_plugin::sort_few;
-use fuyu_contracts_agents::{Session, Status, harness::HarnessV1, jump::Landed};
+use fuyu_contracts_agents::{Session, Status, approvals::Decide, harness::HarnessV1, jump::Landed};
 use fuyu_plugin::{
     Closed, Cx, Env, Failure, Node, Plugin, Surface, Texts, Watch,
     api::Caller,
@@ -26,6 +26,7 @@ use crate::{
     host,
     jumps::Said,
     old,
+    report::Elsewhere,
     scan::{self, Scanned, Stamp, WINDOW_MS},
     seen,
     sessions::{self, Happened},
@@ -104,6 +105,8 @@ pub struct Desk<H> {
     #[serde(skip)]
     pub(crate) sent: Option<Vec<Session>>,
     #[serde(skip)]
+    pub(crate) elsewhere: Elsewhere,
+    #[serde(skip)]
     pub(crate) watching: Option<Watch>,
     #[serde(skip)]
     pub(crate) front: Option<u64>,
@@ -140,6 +143,8 @@ pub enum Act {
     Uninstalled(Result<(), String>),
     Decide { id: String, verdict: Verdict },
     Decided { id: String, verdict: Verdict, failure: Option<String> },
+    #[serde(skip)]
+    Remote(Decide),
     Pick { id: String, question: usize, option: usize },
     Type { id: String, question: usize },
     Feedback { id: String },
@@ -177,6 +182,7 @@ impl<H: Harness> Plugin for Desk<H> {
         cx.watch(RelayV1::holders(), (), |()| Act::Holders);
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(HarnessV1::wanted(), (), |()| Act::Wanted);
+        cx.watch(HarnessV1::decide(), (), Act::Remote);
         let relay = cx.service::<RelayV1>();
         let switch = H::APPROVES.then(|| (cx.service::<FsV1>(), cx.service::<LegacyV1>()));
         cx.run(
@@ -314,8 +320,9 @@ impl<H: Harness> Plugin for Desk<H> {
                 self.check(cx);
             }
             Act::Decide { id, verdict } => self.decide(&id, verdict, cx),
-            Act::Decided { id, verdict, failure } => self.decided(&id, verdict, failure, cx),
+            Act::Decided { id, verdict, failure } => self.landed(&id, verdict, failure, cx),
             Act::Pick { id, question, option } => self.pick(&id, question, option, cx),
+            Act::Remote(decide) => self.remote(decide, cx),
             Act::Type { id, question } => {
                 let typed: String = cx.value().unwrap_or_default();
                 if let Some(Kind::Question(questions)) = self.card(&id).map(|card| &mut card.kind)
@@ -659,7 +666,7 @@ impl<H: Harness> Desk<H> {
         }
     }
 
-    fn decide(&mut self, id: &str, verdict: Verdict, cx: &mut Cx<Act>) {
+    pub(crate) fn decide(&mut self, id: &str, verdict: Verdict, cx: &mut Cx<Act>) {
         let Some(card) = self.card(id) else { return };
         if card.sending {
             return;
@@ -679,7 +686,7 @@ impl<H: Harness> Desk<H> {
         });
     }
 
-    fn decided(&mut self, id: &str, verdict: Verdict, failure: Option<String>, cx: &mut Cx<Act>) {
+    pub(crate) fn decided(&mut self, id: &str, verdict: Verdict, failure: Option<String>, cx: &mut Cx<Act>) {
         let now = cx.now_ms();
         match failure.as_deref() {
             None => {

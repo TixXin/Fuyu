@@ -1,6 +1,6 @@
 //! Reads the conversations an agent keeps on disk, for the agents whose hooks say too little.
 
-use std::{cmp::Reverse, collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, sync::Arc};
 
 use fuyu_contracts_agents::{Session, Status};
 use fuyu_plugin::api::Caller;
@@ -197,12 +197,12 @@ pub(crate) async fn scan<H: Harness>(
     for chat in chats {
         let its: Vec<Stamp> = stamps.by_ref().take(chat.files.len()).collect();
         let Some(newest) = its.iter().flatten().map(|(_, at)| *at).max() else { continue };
-        if newest == 0 || newest >= since {
-            rows.push((newest, chat, its));
+        let at = rows.partition_point(|(other, ..)| *other >= newest);
+        if (newest == 0 || newest >= since) && at < LIMIT {
+            rows.truncate(LIMIT - 1);
+            rows.insert(at, (newest, chat, its));
         }
     }
-    rows.sort_by_key(|(newest, ..)| Reverse(*newest));
-    rows.truncate(LIMIT);
     let mut pace = Pace::new(timer);
     let mut scanned = Scanned { folder, present: one, ..Scanned::default() };
     for (newest, chat, its) in rows {

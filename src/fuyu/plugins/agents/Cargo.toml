@@ -31,7 +31,7 @@ summary = { zh = "把各家 AI 代理的会话合成一张清单，点一下跳�
 icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["agent", "session", "claude", "codex", "会话", "代理"]
-provides = ["agents/v1", "agents.harness/v1", "agents.control/v1", "agents.transcript/v1"]
+provides = ["agents/v1", "agents.harness/v1", "agents.control/v1", "agents.transcript/v1", "agents.approvals/v1"]
 uses = ["terminals/v1", "search.source/v1", "commands/v1", "relay/v1", "fs/v1", "process/v1"]
 
 points = [

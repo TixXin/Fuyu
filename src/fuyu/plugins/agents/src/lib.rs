@@ -1,3 +1,4 @@
+mod approvals;
 pub mod book;
 pub mod control;
 pub mod jump;
@@ -13,6 +14,7 @@ use std::sync::Arc;
 use fuyu_contracts_agents::{
     Session,
     agents::{AgentsV1, Key},
+    approvals::{Approval, ApprovalsV1, Decide},
     control::{Can, ControlV1, Outcome},
     harness::HarnessV1,
     jump::{Landed, TerminalsV1},
@@ -65,6 +67,12 @@ pub enum Act {
     Send,
     Stop,
     Jump(Key),
+    #[serde(skip)]
+    Cards(String, Vec<Approval>),
+    #[serde(skip)]
+    Ask(Decide),
+    #[serde(skip)]
+    Wake,
     #[serde(skip)]
     Read(Key, u64, Page),
     #[serde(skip)]
@@ -155,6 +163,7 @@ impl Plugin for Agents {
         cx.provide::<AgentsV1>(server.clone());
         cx.provide::<ControlV1>(server.clone());
         cx.provide::<TranscriptV1>(server.clone());
+        cx.provide::<ApprovalsV1>(server.clone());
         self.screen.server = Some(server);
         cx.watch(RelayV1::holders(), (), |()| Act::Holders);
         cx.watch(CommandsV1::changed(), (), |()| Act::PluginsChanged);
@@ -192,6 +201,9 @@ impl Plugin for Agents {
             Act::Stop => self.stop(cx),
             Act::Jump(key) => self.jump_to(key, cx),
             Act::Read(key, before, page) => self.got_page(&key, before, page),
+            Act::Cards(plugin, cards) => self.cards(plugin, cards, cx),
+            Act::Ask(decide) => self.ask_holder(decide, cx),
+            Act::Wake => {}
             Act::Could(key, can) => self.could(&key, can),
             Act::Sent(key, outcome) => self.sent(&key, outcome, cx),
             Act::Stopped(key, outcome) => self.stopped(&key, outcome, cx),

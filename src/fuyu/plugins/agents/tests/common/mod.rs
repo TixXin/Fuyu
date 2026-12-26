@@ -76,6 +76,7 @@ pub struct World {
     next: u64,
     done: BTreeMap<u64, Result<Value, Failure>>,
     pub published: Vec<Vec<Session>>,
+    pub news: Vec<(String, Value)>,
     pub wanted: usize,
     pub called: Vec<String>,
     pub waiting: Vec<Call>,
@@ -131,6 +132,7 @@ impl World {
             next: 1_000_000,
             done: BTreeMap::new(),
             published: Vec::new(),
+            news: Vec::new(),
             wanted: 0,
             called: Vec::new(),
             waiting: Vec::new(),
@@ -174,9 +176,12 @@ impl World {
             ),
             Outbound::Failed { id, failure } => drop(self.done.insert(id, Err(failure))),
             Outbound::Publish { signal, .. } if signal == "wanted" => self.wanted += 1,
-            Outbound::Publish { body, .. } => self
+            Outbound::Publish { signal, body, .. } if signal == "sessions" => self
                 .published
                 .push(serde_json::from_str(body.get()).unwrap()),
+            Outbound::Publish { signal, body, .. } => self
+                .news
+                .push((signal, serde_json::from_str(body.get()).unwrap())),
             Outbound::State { body } => {
                 self.state = Some(serde_json::from_str(body.get()).unwrap())
             }
@@ -245,6 +250,23 @@ impl World {
         self.done
             .remove(&id)
             .unwrap_or_else(|| panic!("{service} {method} did not answer"))
+    }
+
+    pub fn begin(&mut self, caller: &str, service: &str, method: &str, request: &impl Serialize) -> u64 {
+        self.next += 1;
+        let id = self.next;
+        self.send(Inbound::Call {
+            id,
+            service: service.to_owned(),
+            method: method.to_owned(),
+            body: raw(request).unwrap(),
+            caller: vec![caller.to_owned()],
+        });
+        id
+    }
+
+    pub fn ended(&mut self, id: u64) -> Option<Result<Value, Failure>> {
+        self.done.remove(&id)
     }
 
     pub fn begin_put(&mut self, plugin: &str, sessions: &[Session]) -> u64 {

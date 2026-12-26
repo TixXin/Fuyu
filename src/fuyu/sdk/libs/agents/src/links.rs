@@ -49,7 +49,7 @@ fn address(value: &str) -> String {
         }
     }
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let host = rest[..end].to_lowercase();
+    let host = rest[..end].to_ascii_lowercase();
     let host = host.strip_prefix("www.").unwrap_or(&host);
     format!("{host}{}", rest[end..].trim_end_matches('/'))
 }
@@ -62,7 +62,7 @@ fn without_line(value: &str) -> &str {
 fn names_a_place(word: &str) -> bool {
     let word = without_line(word);
     word.contains(['/', '\\'])
-        || word.to_lowercase().starts_with("www.")
+        || word.to_ascii_lowercase().starts_with("www.")
         || word.rsplit_once('.').is_some_and(|(before, ending)| {
             !before.is_empty() && (2..=8).contains(&ending.len()) && ending.chars().all(|ch| ch.is_ascii_alphabetic())
         })
@@ -81,13 +81,13 @@ fn goes_where_it_says(word: &str, target: &str) -> bool {
         return false;
     }
     let path = there.split(['?', '#']).next().unwrap_or_default();
-    let path = without_line(path).trim_start_matches("./").to_lowercase();
-    let word = without_line(&word).trim_start_matches("./").to_lowercase();
+    let path = without_line(path).trim_start_matches("./").to_ascii_lowercase();
+    let word = without_line(&word).trim_start_matches("./").to_ascii_lowercase();
     path == word || path.ends_with(&format!("/{word}"))
 }
 
 fn disguised(target: &str) -> bool {
-    let web = ["http://", "https://"].iter().any(|scheme| target.to_lowercase().starts_with(scheme));
+    let web = ["http://", "https://"].iter().any(|scheme| target.to_ascii_lowercase().starts_with(scheme));
     let host = address(target);
     let host = host.split(['/', '?', '#']).next().unwrap_or_default();
     web && (host.contains('@') || !host.is_ascii() || host.contains("xn--"))

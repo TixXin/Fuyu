@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use fuyu_contracts_agents::{
     Session,
     agents::{Agents, Key},
-    harness::Harness,
+    approvals::{Approval, Verdict},
+    harness::{Answered, Harness},
     jump::{Landed, Terminals},
 };
 use fuyu_plugin::api::{BoxFuture, Caller};
@@ -13,6 +14,7 @@ use fuyu_system_data::fs::Fs;
 use fuyu_system_machine::process::Process;
 use fuyu_system_relay::Relay;
 
+use crate::approvals::Waiting;
 use crate::{Act, jump, vouch};
 
 #[derive(Default)]
@@ -20,6 +22,9 @@ pub struct Mirror {
     pub known: Vec<Session>,
     pub choices: u64,
     pub resuming: BTreeSet<Key>,
+    pub cards: BTreeMap<String, Vec<Approval>>,
+    pub waiting: BTreeMap<String, Waiting>,
+    pub decided: BTreeMap<String, Verdict>,
     puts: u64,
     newest: BTreeMap<String, u64>,
 }
@@ -77,6 +82,21 @@ impl Harness for Server {
             }
             Ok(())
         })
+    }
+
+    fn approvals(&self, caller: Caller, cards: Vec<Approval>) -> Reply<'_, ()> {
+        let Some(plugin) = caller.plugin().map(str::to_owned) else {
+            let refused = Failure::new(Failure::BAD_PARAMS, "only a plugin has requests");
+            return Box::pin(std::future::ready(Err(refused)));
+        };
+        Box::pin(self.cards_of(plugin, cards))
+    }
+
+    fn answered(&self, caller: Caller, answered: Answered) -> Reply<'_, ()> {
+        if let Some(plugin) = caller.plugin() {
+            self.heard(plugin, answered);
+        }
+        Box::pin(std::future::ready(Ok(())))
     }
 
     fn seen(&self, caller: Caller, keys: Vec<Key>) -> Reply<'_, ()> {

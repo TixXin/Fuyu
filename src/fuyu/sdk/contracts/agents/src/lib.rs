@@ -1,6 +1,7 @@
 //! Data shared by the plugins about AI agents.
 
 pub mod agents;
+pub mod approvals;
 pub mod control;
 pub mod harness;
 pub mod jump;

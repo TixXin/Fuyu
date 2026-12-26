@@ -1,4 +1,5 @@
 use fuyu_libs_agents::Found;
+use fuyu_plugin::sort_few;
 use toml::{Table, Value};
 
 pub const BEGIN: &str = "# BEGIN fuyu next hooks";
@@ -405,9 +406,9 @@ fn told(text: &str) -> Option<(Table, Vec<String>, Vec<&str>)> {
             }
         }
     }
-    hooks.sort_unstable();
+    sort_few(&mut hooks, String::cmp);
     let mut notes: Vec<&str> = text.lines().map(str::trim).filter(|line| line.starts_with('#')).collect();
-    notes.sort_unstable();
+    sort_few(&mut notes, Ord::cmp);
     Some((table, hooks, notes))
 }
 
