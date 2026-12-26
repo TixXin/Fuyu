@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use fuyu_plugin::sort_few;
+
 use fuyu_plugin::{Env, Failure, api::Caller};
 use fuyu_system_data::fs::{Fs, Stat, State};
 use fuyu_system_relay::{Listen, Relay};
@@ -29,12 +31,15 @@ pub fn moved<H: Harness>(env: &BTreeMap<String, String>, before: &str) -> String
     if H::MORE_ENVS.is_empty() {
         return named(H::CONFIG_ENV).map_or_else(|| before.to_owned(), Clone::clone);
     }
-    let mut known: BTreeMap<&str, &str> = before.lines().filter_map(|line| line.split_once('=')).collect();
-    for name in std::iter::once(&H::CONFIG_ENV).chain(H::MORE_ENVS) {
-        if let Some(value) = named(name) {
-            known.insert(name, value);
+    let now = std::iter::once(&H::CONFIG_ENV).chain(H::MORE_ENVS).filter_map(|name| Some((*name, named(name)?.as_str())));
+    let mut known: Vec<(&str, &str)> = Vec::new();
+    for (name, value) in before.lines().filter_map(|line| line.split_once('=')).chain(now) {
+        match known.iter_mut().find(|one| one.0 == name) {
+            Some(one) => one.1 = value,
+            None => known.push((name, value)),
         }
     }
+    sort_few(&mut known, |a, b| a.0.cmp(b.0));
     known.iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>().join("\n")
 }
 

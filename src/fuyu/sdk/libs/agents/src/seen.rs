@@ -7,6 +7,7 @@ use fuyu_contracts_agents::{
 use fuyu_plugin::{Cx, api::Caller};
 use fuyu_system_desktop::windows::{Window, WindowsV1};
 
+use crate::map;
 use crate::{
     crew,
     desk::{Act, Desk},
@@ -25,7 +26,7 @@ pub fn ending(reply: &str) -> String {
 impl<H: Harness> Desk<H> {
     pub(crate) fn prune(&mut self) {
         let sessions = &self.sessions;
-        self.replies.retain(|id, _| sessions.iter().any(|one| one.id == *id));
+        self.replies.retain(|id, _| sessions.iter().any(|one| one.id == id));
         self.unseen.retain(|id| {
             let waits = |status| matches!(status, Status::Done | Status::Failed | Status::Waiting);
             sessions.iter().any(|one| one.id == *id && waits(one.status))
@@ -33,7 +34,7 @@ impl<H: Harness> Desk<H> {
     }
 
     pub(crate) fn saw(&mut self, id: &str, cx: &mut Cx<Act>) {
-        if !self.unseen.remove(id) {
+        if !map::take(&mut self.unseen, id) {
             return;
         }
         let its = self.sessions.iter().find(|one| one.id == id).map(|one| one.agent.clone());

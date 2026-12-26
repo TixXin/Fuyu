@@ -38,7 +38,7 @@ impl Body {
 
     /// The same from an object that was already read, such as [`renamed`] gives.
     pub fn of(object: Map<String, Value>) -> Option<Body> {
-        serde_json::from_value(Value::Object(object)).ok()
+        Self::read(&Value::Object(object).to_string())
     }
 
     pub fn waits_for_itself(&self) -> bool {

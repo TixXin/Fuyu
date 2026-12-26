@@ -11,6 +11,7 @@ pub mod hookfile;
 mod host;
 mod jumps;
 mod links;
+mod map;
 mod mask;
 mod old;
 pub mod record;

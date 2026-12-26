@@ -11,11 +11,11 @@ use fuyu_system_legacy::LegacyV1;
 use fuyu_system_relay::{Asked, Gone, RelayV1, Reply, Respond, Told, code};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, BTreeSet},
     marker::PhantomData,
 };
 
 use crate::{
+    map::{self, Map},
     approve,
     borrowed::borrowed,
     card::{Card, Kind, Verdict},
@@ -54,11 +54,11 @@ pub struct Desk<H> {
     pub(crate) kept: Vec<String>,
     pub(crate) heard: bool,
     folder_taken: bool,
-    pub(crate) replies: BTreeMap<String, String>,
-    pub(crate) unseen: BTreeSet<String>,
-    cleared: BTreeMap<String, u64>,
+    pub(crate) replies: Map<String>,
+    pub(crate) unseen: Vec<String>,
+    cleared: Map<u64>,
     #[serde(skip)]
-    stamps: BTreeMap<String, Vec<Stamp>>,
+    stamps: Map<Vec<Stamp>>,
     #[serde(skip)]
     followed: Option<(Watch, String)>,
     #[serde(skip)]
@@ -98,7 +98,7 @@ pub struct Desk<H> {
     #[serde(skip)]
     trail: Option<Trail>,
     #[serde(skip)]
-    looking: BTreeSet<String>,
+    looking: Vec<String>,
     #[serde(skip)]
     pub(crate) alarm: Option<u64>,
     #[serde(skip)]
@@ -338,7 +338,7 @@ impl<H: Harness> Plugin for Desk<H> {
             }
             Act::Clear => self.clear(cx),
             Act::Linked { id, link } => {
-                self.looking.remove(&id);
+                map::take(&mut self.looking, &id);
                 if !link.is_empty()
                     && let Some(session) = self.sessions.iter_mut().find(|one| one.id == id)
                 {
@@ -466,7 +466,7 @@ impl<H: Harness> Desk<H> {
             let now = cx.now_ms();
             self.cleared.retain(|_, at| now.saturating_sub(*at) < WINDOW_MS);
             let ended = self.sessions.iter().filter(|one| one.ended);
-            self.cleared.extend(ended.map(|one| (one.id.clone(), now)));
+            ended.for_each(|one| self.cleared.insert(one.id.clone(), now));
         }
         self.sessions.retain(|one| !one.ended);
     }
@@ -557,7 +557,7 @@ impl<H: Harness> Desk<H> {
         host::place(&mut self.sessions, &card.body.session_id, &card.asked.ancestors, &card.asked.env);
         self.tag(&card.body.session_id, &card.asked.args);
         self.find_link(&card.body.session_id, cx);
-        self.unseen.insert(card.body.session_id.clone());
+        map::add(&mut self.unseen, &card.body.session_id);
         self.cards.push(card);
         sort_few(&mut self.cards, |a, b| (a.asked.arrived_ms, &a.asked.id).cmp(&(b.asked.arrived_ms, &b.asked.id)));
     }
@@ -587,7 +587,7 @@ impl<H: Harness> Desk<H> {
 
     fn find_link(&mut self, id: &str, cx: &mut Cx<Act>) {
         let Some(session) = self.sessions.iter().find(|one| one.id == id) else { return };
-        if !H::LINKS || !session.link.is_empty() || !self.looking.insert(id.to_owned()) {
+        if !H::LINKS || !session.link.is_empty() || !map::add(&mut self.looking, id) {
             return;
         }
         let (fs, since, id) = (cx.service::<FsV1>(), session.started_ms, id.to_owned());
@@ -629,7 +629,7 @@ impl<H: Harness> Desk<H> {
         }
         if told.arrived_ms != 0 {
             if happened != Happened::Nothing {
-                self.unseen.insert(body.session_id.clone());
+                map::add(&mut self.unseen, &body.session_id);
             }
             self.notify(happened, &body.session_id, cx);
         }

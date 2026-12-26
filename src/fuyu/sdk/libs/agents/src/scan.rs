@@ -1,6 +1,6 @@
 //! Reads the conversations an agent keeps on disk, for the agents whose hooks say too little.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::sync::Arc;
 
 use fuyu_contracts_agents::{Session, Status};
 use fuyu_plugin::api::Caller;
@@ -12,6 +12,7 @@ use fuyu_system_data::fs::{At, Fs, Kind, MAX_STAT, Read, Stat, State, Status as 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::map::Map;
 use crate::{
     harness::Harness,
     hook::{Body, first_line},
@@ -72,7 +73,7 @@ pub struct Recorded {
 pub struct Scanned {
     pub folder: String,
     pub present: bool,
-    pub stamps: BTreeMap<String, Vec<Stamp>>,
+    pub stamps: Map<Vec<Stamp>>,
     pub found: Vec<Recorded>,
 }
 
@@ -180,7 +181,7 @@ pub(crate) async fn scan<H: Harness>(
     timer: Arc<dyn Timer>,
     folder: String,
     since: u64,
-    known: BTreeMap<String, Vec<Stamp>>,
+    known: Map<Vec<Stamp>>,
 ) -> Scanned {
     let one = H::AGENTS.is_empty();
     if one {
@@ -226,8 +227,8 @@ pub(crate) async fn scan<H: Harness>(
 /// Puts what the records say into the list. What a hook said later stays.
 pub(crate) fn merge(
     list: &mut Vec<Session>,
-    replies: &mut BTreeMap<String, String>,
-    cleared: &BTreeMap<String, u64>,
+    replies: &mut Map<String>,
+    cleared: &Map<u64>,
     found: Vec<Recorded>,
     now: u64,
 ) {
