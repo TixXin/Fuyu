@@ -80,5 +80,7 @@
 
 ## Wasm 体积与真机
 
+- [x] 随安装包带上，装好时是关着的，用户自己打开（清单里 `off_at_first`，`app/packaging/bundled.json`）
+
 - [ ] `fuyu plugin build` 打出的 `plugin.wasm` 不超过 600 KB（614,400 字节）
 - [ ] 真机：两台电脑通过网盘文件夹与坚果云 WebDAV 互通待办、每日笔记并验证端到端加密解锁
