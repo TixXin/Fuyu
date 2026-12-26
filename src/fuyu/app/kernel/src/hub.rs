@@ -3,13 +3,14 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use fuyu_api::SignalKind;
+use fuyu_api::{Confirmation, Failure, SignalKind};
 use serde_json::value::RawValue;
 use tokio::{task::AbortHandle, time::Instant};
 
 use crate::{limits::Limits, lock, shared::SYSTEM};
 
 const NAME_LIMIT: usize = 64;
+const SIGNAL_LIMIT: usize = fuyu_api::MESSAGE_LIMIT - 128;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Key {
@@ -22,24 +23,59 @@ pub(crate) struct Key {
 #[derive(Clone)]
 pub(crate) struct Item {
     pub seq: u64,
+    confirm: Option<Confirmation>,
     pub path: Vec<Arc<str>>,
     pub body: Arc<RawValue>,
     pub by_user: Option<Instant>,
 }
 
 pub(crate) struct Delivery {
+    pub receipt: Receipt,
+    pub content: Content,
+}
+
+pub(crate) enum Content {
+    Signal(Item),
+    Gap { from: u64 },
+    Failed { failure: Failure, retrying: bool },
+}
+
+pub(crate) struct Receipt {
     pub key: Key,
     pub watch: u64,
-    pub item: Item,
-    pub event: bool,
+    pub seq: u64,
+    pub retry: bool,
+    stamp: u64,
+    event: bool,
+    failure: Option<(u64, bool)>,
+    confirm: Option<Confirmation>,
+}
+
+struct Watch {
+    id: u64,
+    run: Option<u64>,
+    stamp: u64,
+    got: u64,
+    warned: bool,
 }
 
 #[derive(Default)]
 struct Sub {
-    watches: Vec<u64>,
-    fresh: BTreeSet<u64>,
-    got: u64,
-    tried: u64,
+    watches: Vec<Watch>,
+    retry_through: u64,
+    skipped: u64,
+}
+
+struct Source {
+    generation: u64,
+    task: AbortHandle,
+    ended: Option<Interruption>,
+}
+
+struct Interruption {
+    failure: Failure,
+    retrying: bool,
+    through: u64,
 }
 
 type Hears = Arc<dyn Fn(&RawValue) + Send + Sync>;
@@ -52,14 +88,14 @@ struct Topic {
     last: HashMap<Arc<str>, Item>,
     subs: HashMap<Arc<str>, Sub>,
     listeners: HashMap<u64, Hears>,
-    source: Option<AbortHandle>,
+    source: Option<Source>,
     provider: Option<Arc<str>>,
 }
 
 impl Drop for Topic {
     fn drop(&mut self) {
         if let Some(source) = self.source.take() {
-            source.abort();
+            source.task.abort();
         }
     }
 }
@@ -85,6 +121,18 @@ impl Topic {
 
     fn done(&self) -> bool {
         self.unused() && (self.source.is_some() || self.last.is_empty())
+    }
+
+    fn accepts(&self, generation: u64) -> bool {
+        self.source.as_ref().is_some_and(|source| {
+            source.generation == generation && source.ended.is_none()
+        })
+    }
+
+    fn needs_source(&self) -> bool {
+        self.source.as_ref().is_none_or(|source| {
+            source.ended.as_ref().is_some_and(|issue| !issue.retrying)
+        })
     }
 
     fn trim(&mut self, limits: &Limits) {
@@ -176,6 +224,8 @@ pub(crate) struct Hub {
 
 pub(crate) struct Publish<'a> {
     pub provider: &'a Arc<str>,
+    pub source: Option<u64>,
+    pub confirm: Option<Confirmation>,
     pub active: bool,
     pub kind: SignalKind,
     pub path: Vec<Arc<str>>,
@@ -191,20 +241,33 @@ impl Hub {
         }
     }
 
-    pub fn watch(&self, plugin: &Arc<str>, watch: u64, key: &Key, kind: SignalKind) -> bool {
+    pub fn watch(&self, plugin: &Arc<str>, run: u64, id: u64, key: &Key, kind: SignalKind) -> bool {
         let mut tables = lock(&self.tables);
+        tables.next += 1;
+        let stamp = tables.next;
         let topic = tables
             .topics
             .entry(key.clone())
             .or_insert_with(|| Topic::new(kind));
-        let first = topic.unused();
-        let now = topic.seq;
-        let sub = topic.subs.entry(Arc::clone(plugin)).or_insert_with(|| Sub {
-            got: now,
-            ..Sub::default()
-        });
-        sub.watches.push(watch);
-        sub.fresh.insert(watch);
+        let first = topic.needs_source();
+        let sub = topic.subs.entry(Arc::clone(plugin)).or_default();
+        let parked = sub.watches.iter().position(|w| w.run.is_none() && w.id == id)
+            .or_else(|| sub.watches.iter().position(|w| w.run.is_none()));
+        let mut watch = Watch {
+            id,
+            run: Some(run),
+            stamp,
+            got: if topic.kind == SignalKind::State { 0 } else { topic.seq },
+            warned: false,
+        };
+        if let Some(index) = parked {
+            if topic.kind == SignalKind::Event {
+                watch.got = sub.watches[index].got;
+            }
+            sub.watches[index] = watch;
+        } else {
+            sub.watches.push(watch);
+        }
         first
     }
 
@@ -222,7 +285,7 @@ impl Hub {
             .topics
             .entry(key.clone())
             .or_insert_with(|| Topic::new(kind));
-        let first = topic.unused();
+        let first = topic.needs_source();
         topic.listeners.insert(number, Arc::clone(&hears));
         let now = provider
             .and_then(|now| topic.last.get(now))
@@ -244,25 +307,47 @@ impl Hub {
         }
     }
 
-    pub fn sourced(&self, key: &Key, source: AbortHandle) {
-        match lock(&self.tables).topics.get_mut(key) {
-            Some(topic) => {
-                if let Some(old) = topic.source.replace(source) {
-                    old.abort();
-                }
-            }
-            None => source.abort(),
+    pub fn start_source(&self, key: &Key, spawn: impl FnOnce(u64) -> AbortHandle) {
+        let mut tables = lock(&self.tables);
+        tables.next += 1;
+        let generation = tables.next;
+        if let Some(topic) = tables.topics.get_mut(key)
+            && topic.needs_source() && !topic.unused()
+        {
+            topic.source = Some(Source { generation, task: spawn(generation), ended: None });
         }
     }
 
-    pub fn source_ended(&self, key: &Key) -> Vec<(Arc<str>, u64)> {
-        let mut told = Vec::new();
-        if let Some(topic) = lock(&self.tables).remove(key) {
-            for (plugin, sub) in &topic.subs {
-                told.extend(sub.watches.iter().map(|watch| (Arc::clone(plugin), *watch)));
-            }
+    pub fn source_ended(
+        &self,
+        key: &Key,
+        generation: u64,
+        failure: Failure,
+        retrying: bool,
+    ) -> Option<Vec<Arc<str>>> {
+        let mut tables = lock(&self.tables);
+        let through = tables.next;
+        let topic = tables.topics.get_mut(key).filter(|t| t.accepts(generation))?;
+        let failure = if failure.code.len() + failure.message.len() > SIGNAL_LIMIT / 6 {
+            Failure::new(Failure::TOO_LARGE, "the subscription error was too large")
+        } else {
+            failure
+        };
+        topic.source.as_mut()?.ended = Some(Interruption { failure, retrying, through });
+        Some(topic.subs.keys().cloned().collect())
+    }
+
+    pub fn reconnect(&self, key: &Key, previous: u64) -> Option<u64> {
+        let mut tables = lock(&self.tables);
+        tables.next += 1;
+        let generation = tables.next;
+        let source = tables.topics.get_mut(key)?.source.as_mut()?;
+        if source.generation != previous || !source.ended.as_ref()?.retrying {
+            return None;
         }
-        told
+        source.generation = generation;
+        source.ended = None;
+        Some(generation)
     }
 
     pub fn unwatch(&self, plugin: &str, watch: u64, key: &Key) {
@@ -271,8 +356,7 @@ impl Hub {
             return;
         };
         if let Some(sub) = topic.subs.get_mut(plugin) {
-            sub.watches.retain(|known| *known != watch);
-            sub.fresh.remove(&watch);
+            sub.watches.retain(|known| known.run.is_none() || known.id != watch);
             if sub.watches.is_empty() {
                 topic.subs.remove(plugin);
             }
@@ -285,6 +369,17 @@ impl Hub {
     pub fn publish(&self, key: &Key, publish: Publish) -> Result<Vec<Arc<str>>, Option<String>> {
         let mut tables = lock(&self.tables);
         let by_plugin = &**publish.provider != SYSTEM;
+        if let Some(generation) = publish.source
+            && !tables.topics.get(key).is_some_and(|topic| topic.accepts(generation))
+        {
+            return Ok(Vec::new());
+        }
+        if publish.kind == SignalKind::Event && !publish.active {
+            return Ok(Vec::new());
+        }
+        if publish.kind == SignalKind::State && publish.body.get().len() > SIGNAL_LIMIT {
+            return Err(Some(format!("{} {} state was too large to deliver", key.service, key.signal)));
+        }
         if by_plugin {
             let refusal = tables.refusal(key, &publish, &self.limits);
             let left = tables.left.entry(Arc::clone(publish.provider)).or_default();
@@ -301,12 +396,21 @@ impl Hub {
             .topics
             .entry(key.clone())
             .or_insert_with(|| Topic::new(publish.kind));
+        if topic.kind != publish.kind && topic.seq != 0 {
+            return Err(Some(format!("{} {} changed signal kind", key.service, key.signal)));
+        }
         topic.kind = publish.kind;
+        if publish.source.is_some() {
+            for watch in topic.subs.values_mut().flat_map(|sub| &mut sub.watches) {
+                watch.warned = false;
+            }
+        }
         let starts =
             publish.kind == SignalKind::State && !topic.last.contains_key(publish.provider);
         topic.seq += 1;
         let item = Item {
             seq: topic.seq,
+            confirm: publish.confirm,
             path: publish.path,
             body: publish.body,
             by_user: (publish.by_user && !starts).then(Instant::now),
@@ -319,12 +423,11 @@ impl Hub {
                     .insert(Arc::clone(publish.provider), item.clone());
                 counted = by_plugin.then(|| before.map(|before| before.body.get().len()));
             }
-            SignalKind::Event if publish.active => {
+            SignalKind::Event => {
                 topic.bytes += item.body.get().len();
                 topic.events.push_back((Instant::now(), item.clone()));
                 topic.trim(&self.limits);
             }
-            SignalKind::Event => return Ok(Vec::new()),
         }
         let (mut listeners, mut plugins) = (Vec::<Hears>::new(), Vec::new());
         if publish.active {
@@ -379,65 +482,92 @@ impl Hub {
     pub fn collect(
         &self,
         plugin: &str,
+        run: u64,
         provider: &dyn Fn(&str) -> Option<Arc<str>>,
         most: usize,
         room: usize,
     ) -> (Vec<Delivery>, bool) {
         let mut found = Vec::new();
-        let (mut size, mut more) = (0, false);
-        let mut fits = |found: &[Delivery], item: &Item, watches: usize| {
-            let next = size + item.body.get().len() * watches;
-            let fits = found.is_empty() || found.len() < most && next <= room;
-            if fits {
-                size = next;
-            }
-            more |= !fits;
-            fits
-        };
+        let mut size = 0;
+        let mut more = false;
         for (key, topic) in &mut lock(&self.tables).topics {
             topic.trim(&self.limits);
-            let Some(sub) = topic.subs.get_mut(plugin) else {
+            let Some(sub) = topic.subs.get(plugin) else {
                 continue;
             };
-            if sub.watches.is_empty() {
-                continue;
-            }
-            if topic.kind == SignalKind::State {
-                let Some(item) = provider(&key.service).and_then(|now| topic.last.get(&now)) else {
-                    continue;
+            let watches = || sub.watches.iter().filter(|w| w.run == Some(run));
+            let mut push = |watch: &Watch, seq: u64, content: Content| {
+                let (bytes, event, failure) = match &content {
+                    Content::Signal(item) => (item.body.get().len(), topic.kind == SignalKind::Event, None),
+                    Content::Gap { .. } => (0, false, None),
+                    Content::Failed { failure, retrying } => (
+                        failure.message.len() + failure.code.len(),
+                        false,
+                        topic.source.as_ref().map(|source| (source.generation, *retrying)),
+                    ),
                 };
-                let watches: Vec<u64> = sub
-                    .watches
-                    .iter()
-                    .copied()
-                    .filter(|watch| item.seq > sub.got || sub.fresh.contains(watch))
-                    .collect();
-                if watches.is_empty() || !fits(&found, item, watches.len()) {
-                    continue;
+                let retry = event && seq <= sub.retry_through;
+                if !found.is_empty() && (retry || found.len() >= most || size + bytes > room) {
+                    return false;
                 }
-                for watch in watches {
-                    found.push(Delivery {
-                        key: key.clone(),
-                        watch,
-                        item: item.clone(),
-                        event: false,
-                    });
+                size += bytes;
+                let receipt = Receipt {
+                    key: key.clone(),
+                    watch: watch.id,
+                    stamp: watch.stamp,
+                    seq,
+                    event,
+                    retry,
+                    failure,
+                    confirm: match &content {
+                        Content::Signal(item) => item.confirm.clone(),
+                        _ => None,
+                    },
+                };
+                found.push(Delivery { receipt, content });
+                !retry
+            };
+            if topic.kind == SignalKind::State {
+                if let Some(item) = provider(&key.service).and_then(|now| topic.last.get(&now)) {
+                    for watch in watches().filter(|w| w.got < item.seq) {
+                        if !push(watch, item.seq, Content::Signal(item.clone())) {
+                            return (found, true);
+                        }
+                    }
                 }
-                sub.got = sub.got.max(item.seq);
-                sub.fresh.clear();
-                continue;
+            } else {
+                let floor = topic.events.front().map_or(topic.seq, |(_, item)| item.seq - 1);
+                for watch in watches().filter(|w| w.got < floor) {
+                    if !push(watch, floor, Content::Gap { from: watch.got + 1 }) {
+                        return (found, true);
+                    }
+                    more |= floor < topic.seq;
+                }
+                let earliest = watches().filter(|w| w.got >= floor).map(|w| w.got).min();
+                let skip = earliest.unwrap_or(topic.seq) - floor;
+                for (_, item) in topic.events.iter().skip(skip as usize) {
+                    for watch in watches().filter(|w| w.got >= floor && w.got < item.seq) {
+                        let content = if item.seq == sub.skipped || item.body.get().len() > SIGNAL_LIMIT {
+                            Content::Gap { from: item.seq }
+                        } else {
+                            Content::Signal(item.clone())
+                        };
+                        if !push(watch, item.seq, content) {
+                            return (found, true);
+                        }
+                    }
+                }
             }
-            for (_, item) in topic.events.iter().filter(|(_, item)| item.seq > sub.got) {
-                if !fits(&found, item, sub.watches.len()) {
-                    break;
-                }
-                for watch in &sub.watches {
-                    found.push(Delivery {
-                        key: key.clone(),
-                        watch: *watch,
-                        item: item.clone(),
-                        event: true,
-                    });
+            if let Some(ended) = topic.source.as_ref().and_then(|s| s.ended.as_ref()) {
+                for watch in watches().filter(|w| w.stamp <= ended.through && (!w.warned || !ended.retrying)) {
+                    if !ended.retrying && topic.kind == SignalKind::Event && watch.got < topic.seq {
+                        more = true;
+                        continue;
+                    }
+                    let issue = Content::Failed { failure: ended.failure.clone(), retrying: ended.retrying };
+                    if !push(watch, watch.got, issue) {
+                        return (found, true);
+                    }
                 }
             }
         }
@@ -446,41 +576,70 @@ impl Hub {
 
     pub fn waiting(&self, plugin: &str, provider: &dyn Fn(&str) -> Option<Arc<str>>) -> bool {
         lock(&self.tables).topics.iter().any(|(key, topic)| {
-            topic.subs.get(plugin).is_some_and(|sub| match topic.kind {
-                SignalKind::State => provider(&key.service)
-                    .and_then(|now| topic.last.get(&now))
-                    .is_some_and(|item| item.seq > sub.got),
-                SignalKind::Event => topic.events.iter().any(|(_, item)| item.seq > sub.got),
+            topic.subs.get(plugin).is_some_and(|sub| {
+                let latest = match topic.kind {
+                    SignalKind::State => provider(&key.service)
+                        .and_then(|now| topic.last.get(&now))
+                        .map_or(0, |item| item.seq),
+                    SignalKind::Event => topic.seq,
+                };
+                sub.watches.iter().any(|watch| watch.got < latest)
             })
         })
     }
 
-    pub fn received(&self, plugin: &str, events: &[(Key, u64)]) {
+    pub fn received(&self, plugin: &str, receipts: &[Receipt]) -> Vec<u64> {
         let mut tables = lock(&self.tables);
-        for (key, seq) in events {
-            if let Some(sub) = tables
-                .topics
-                .get_mut(key)
-                .and_then(|topic| topic.subs.get_mut(plugin))
-            {
-                sub.got = sub.got.max(*seq);
+        let mut confirmations = Vec::new();
+        let mut ended = Vec::new();
+        for receipt in receipts {
+            let Some(topic) = tables.topics.get_mut(&receipt.key) else {
+                continue;
+            };
+            let Some(sub) = topic.subs.get_mut(plugin) else {
+                continue;
+            };
+            let Some(watch) = sub.watches.iter_mut().find(|w| w.stamp == receipt.stamp) else {
+                continue;
+            };
+            if let Some((generation, retrying)) = receipt.failure {
+                if topic.source.as_ref().is_some_and(|s| s.generation == generation) {
+                    watch.warned = true;
+                    if !retrying {
+                        ended.push(watch.id);
+                    }
+                }
+            } else {
+                watch.got = watch.got.max(receipt.seq);
+                if let Some(confirm) = &receipt.confirm
+                    && sub.watches.iter().all(|w| w.got >= receipt.seq)
+                {
+                    confirmations.push(confirm);
+                }
             }
         }
+        drop(tables);
+        for confirm in confirmations {
+            confirm();
+        }
+        ended
     }
 
-    pub fn crashed_on(&self, plugin: &str, events: &[(Key, u64)]) {
+    pub fn crashed_on(&self, plugin: &str, receipts: &[Receipt]) {
         let mut tables = lock(&self.tables);
-        for (key, seq) in events {
-            if let Some(sub) = tables
-                .topics
-                .get_mut(key)
+        for receipt in receipts.iter().filter(|r| r.event) {
+            let Some(sub) = tables.topics.get_mut(&receipt.key)
                 .and_then(|topic| topic.subs.get_mut(plugin))
-            {
-                if *seq <= sub.tried {
-                    sub.got = sub.got.max(*seq);
-                } else {
-                    sub.tried = *seq;
-                }
+            else {
+                continue;
+            };
+            if !sub.watches.iter().any(|w| w.stamp == receipt.stamp) {
+                continue;
+            }
+            if receipt.retry {
+                sub.skipped = receipt.seq;
+            } else {
+                sub.retry_through = sub.retry_through.max(receipt.seq);
             }
         }
     }
@@ -488,20 +647,20 @@ impl Hub {
     pub fn park(&self, plugin: &str) {
         for topic in lock(&self.tables).topics.values_mut() {
             if let Some(sub) = topic.subs.get_mut(plugin) {
-                sub.watches.clear();
-                sub.fresh.clear();
+                for watch in &mut sub.watches {
+                    watch.run = None;
+                }
             }
         }
     }
 
     pub fn drop_parked(&self, plugin: &str) {
         self.sweep(|_, topic| {
-            if topic
-                .subs
-                .get(plugin)
-                .is_some_and(|sub| sub.watches.is_empty())
-            {
-                topic.subs.remove(plugin);
+            if let Some(sub) = topic.subs.get_mut(plugin) {
+                sub.watches.retain(|watch| watch.run.is_some());
+                if sub.watches.is_empty() {
+                    topic.subs.remove(plugin);
+                }
             }
         });
     }
@@ -547,5 +706,49 @@ impl Hub {
             }
             !done
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn old_source_endings_and_old_runs_cannot_detach_the_replacement() {
+        let hub = Hub::new(Limits::default());
+        let key = Key {
+            service: "bells/v1".into(),
+            signal: "rang".into(),
+            param: "null".into(),
+            owner: None,
+        };
+        let plugin = Arc::from("reader");
+        let begin = |run| {
+            hub.watch(&plugin, run, 7, &key, SignalKind::Event);
+            let mut generation = 0;
+            hub.start_source(&key, |id| {
+                generation = id;
+                tokio::spawn(std::future::pending::<()>()).abort_handle()
+            });
+            generation
+        };
+        let old = begin(1);
+        hub.unwatch(&plugin, 7, &key);
+        let current = begin(1);
+        let failure = || Failure::new("offline", "ended");
+        assert!(hub.source_ended(&key, old, failure(), false).is_none());
+        let collect = |run| hub.collect(&plugin, run, &|_| None, 10, 4096).0;
+        assert!(collect(1).is_empty());
+        assert!(hub.source_ended(&key, current, failure(), true).is_some());
+        let pending = collect(1).pop().unwrap();
+        hub.park(&plugin);
+        hub.watch(&plugin, 2, 7, &key, SignalKind::Event);
+        assert!(hub.received(&plugin, &[pending.receipt]).is_empty());
+        assert!(collect(1).is_empty());
+        assert!(collect(2).is_empty());
+        let next = hub.reconnect(&key, current).unwrap();
+        assert!(hub.source_ended(&key, current, failure(), false).is_none());
+        hub.source_ended(&key, next, failure(), false).unwrap();
+        assert!(matches!(collect(2)[0].content, Content::Failed { retrying: false, .. }));
     }
 }

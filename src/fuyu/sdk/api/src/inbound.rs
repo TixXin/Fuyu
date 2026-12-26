@@ -67,6 +67,8 @@ fn read(kind: &str, body: &RawValue) -> Option<Inbound> {
         "part" => Inbound::Part { id: f.need("id")?, body: f.take("body")? },
         "cancel" => Inbound::Cancel { id: f.need("id")? },
         "signal" => Inbound::Signal { watch: f.need("watch")?, seq: f.need("seq")?, body: f.take("body")? },
+        "watch-failed" => Inbound::WatchFailed { watch: f.need("watch")?, failure: f.need("failure")?, retrying: f.need("retrying")? },
+        "gap" => Inbound::Gap { watch: f.need("watch")?, from: f.need("from")?, to: f.need("to")? },
         "render" => Inbound::Render { id: f.need("id")?, surface: f.need("surface")?, frame: frame(&f.take("frame")?)? },
         "rows" => Inbound::Rows { id: f.need("id")?, surface: f.need("surface")?, list: f.need("list")?, from: f.need("from")?, to: f.need("to")? },
         "act" => Inbound::Act { seq: f.or_default("seq")?, surface: f.need("surface")?, act: user_act(&f.take("act")?)? },

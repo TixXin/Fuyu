@@ -5,7 +5,7 @@ use serde_json::value::RawValue;
 use tokio::time::Instant;
 
 use super::{Ask, Incoming, Phase, Question, Queued, Turn, Unit, Waiting, is_fresh, not_ready};
-use crate::{cause::Cause, lock, news::News, runner::BATCH_LIMIT};
+use crate::{cause::Cause, hub::Content, lock, news::News, runner::BATCH_LIMIT};
 
 const MESSAGES: usize = 256;
 const BATCH: usize = 1 << 20;
@@ -233,8 +233,9 @@ impl Unit {
             self.take_news(&mut texts, &mut size, &mut turn);
         }
         let mut kept = std::collections::VecDeque::new();
+        let isolated = turn.events.first().is_some_and(|receipt| receipt.retry);
         while let Some(queued) = self.queue.pop_front() {
-            if texts.len() >= MESSAGES || size >= BATCH {
+            if isolated || texts.len() >= MESSAGES || size >= BATCH {
                 kept.push_back(queued);
                 break;
             }
@@ -269,43 +270,45 @@ impl Unit {
         let shared = Arc::clone(&self.shared);
         let (found, more) = shared.hub.collect(
             &self.id,
+            self.run,
             &|service| shared.publisher(service),
             MESSAGES / 2,
             BATCH / 2,
         );
         self.news = more;
         for delivery in found {
-            let own = self.asked_at.get(&*delivery.key.service).copied();
-            if let Some(at) = delivery.item.by_user
-                && !own.is_some_and(is_fresh)
-            {
-                self.user_at = self.user_at.max(Some(at));
-            }
-            let seq = self.number();
-            let path = delivery.item.path.clone();
-            self.causes.remember(
-                seq,
-                Cause {
-                    path,
-                    ..Default::default()
+            let receipt = delivery.receipt;
+            let watch = receipt.watch;
+            let message = match &delivery.content {
+                Content::Signal(item) => Inbound::Signal {
+                    watch,
+                    seq: self.number(),
+                    body: (*item.body).to_owned(),
                 },
-            );
-            let body: Box<RawValue> = (*delivery.item.body).to_owned();
-            let text = self.text(&Inbound::Signal {
-                watch: delivery.watch,
-                seq,
-                body,
-            });
-            if delivery.event {
-                turn.events.push((delivery.key, delivery.item.seq));
+                Content::Gap { from } => Inbound::Gap { watch, from: *from, to: receipt.seq },
+                Content::Failed { failure, retrying } => Inbound::WatchFailed {
+                    watch,
+                    failure: failure.clone(),
+                    retrying: *retrying,
+                },
+            };
+            let Some(text) = self.text(&message) else {
+                break;
+            };
+            if *size + text.len() > LARGEST {
+                self.news = true;
+                break;
             }
-            match text {
-                Some(text) if *size + text.len() <= LARGEST => {
-                    *size += text.len() + 1;
-                    texts.push(text);
+            if let (Inbound::Signal { seq, .. }, Content::Signal(item)) = (&message, delivery.content) {
+                let own = self.asked_at.get(&*receipt.key.service).copied();
+                if let Some(at) = item.by_user && !own.is_some_and(is_fresh) {
+                    self.user_at = self.user_at.max(Some(at));
                 }
-                _ => self.log("a signal was too large to hand over"),
+                self.causes.remember(*seq, Cause { path: item.path, ..Default::default() });
             }
+            *size += text.len() + 1;
+            texts.push(text);
+            turn.events.push(receipt);
         }
     }
 

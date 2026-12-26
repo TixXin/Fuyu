@@ -15,7 +15,7 @@ use crate::link::{HostWire, Link};
 
 /// 一路订阅，退订时用。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Watch(u64);
+pub struct Watch(pub(crate) u64);
 
 /// 给本插件提供的服务实现用：它们拿不到 `&mut self`，把动作交回来处理。
 pub struct Handle<A>(Arc<Mutex<Vec<A>>>);
@@ -129,7 +129,13 @@ impl<A: Movable + 'static> Cx<'_, A> {
 
     /// 同 [`Cx::watch`]，但可以放过一次：返回 `None` 时插件不动，界面也不重画。
     pub fn watch_some<P: Serialize, T: DeserializeOwned + 'static>(&mut self, signal: Signal<P, T>, param: P, mut then: impl FnMut(T) -> Option<A> + 'static) -> Watch {
-        let body = raw(&param).unwrap_or_else(|_| RawValue::NULL.to_owned());
+        let body = match raw(&param) {
+            Ok(body) => body,
+            Err(error) => {
+                eprintln!("{} {}: {error}", signal.service, signal.name);
+                return Watch(0);
+            }
+        };
         let id = {
             let mut queue = self.core.link.lock();
             let id = queue.id();
@@ -161,13 +167,21 @@ impl<A: Movable + 'static> Cx<'_, A> {
         self.core.served.insert(C::NAME, C::serve(api));
     }
 
-    /// 本插件提供的服务有了新状态或新事件。
-    pub fn publish<P, T: Serialize>(&mut self, signal: Signal<P, T>, value: &T) {
-        if let Ok(body) = raw(value) {
-            let during = self.core.link.lock().during;
-            let (service, name) = (signal.service.to_owned(), signal.name.to_owned());
-            self.core.link.push(Outbound::Publish { service, signal: name, kind: signal.kind, body, during });
-        }
+    /// 发布无参数的事件或完整状态。状态一律发全量。
+    pub fn publish<T: Serialize>(&mut self, signal: Signal<(), T>, value: &T) {
+        self.publish_for(signal, (), value);
+    }
+
+    /// 只发给参数相同的订阅。状态必须传入契约声明的完整值。
+    pub fn publish_for<P: Serialize, T: Serialize>(&mut self, signal: Signal<P, T>, param: P, value: &T) {
+        let (param, body) = match raw(&param).and_then(|param| raw(value).map(|body| (param, body))) {
+            Ok(pair) => pair,
+            Err(error) => return eprintln!("{} {}: {error}", signal.service, signal.name),
+        };
+        let during = self.core.link.lock().during;
+        let (service, name) = (signal.service.to_owned(), signal.name.to_owned());
+        let param = (param.get() != "null").then_some(param);
+        self.core.link.push(Outbound::Publish { service, signal: name, kind: signal.kind, param, full: true, body, during });
     }
 
     fn put(&mut self, surface: Surface, content: &impl Serialize) {

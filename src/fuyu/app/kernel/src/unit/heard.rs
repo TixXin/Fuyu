@@ -17,7 +17,9 @@ const UNSAID: Duration = Duration::from_secs(30);
 impl Unit {
     pub(super) fn heard(&mut self, bytes: &[u8], last: bool) {
         if last && let Some(turn) = self.turn.take() {
-            self.shared.hub.received(&self.id, &turn.events);
+            for watch in self.shared.hub.received(&self.id, &turn.events) {
+                self.unwatch(watch);
+            }
             self.busy_at = Instant::now();
         }
         let run = self.run;
@@ -74,19 +76,21 @@ impl Unit {
                 kind,
                 body,
             } => self.watches(id, &service, &signal, kind, &body),
-            Outbound::Unwatch { id } => {
-                if let Some(key) = self.watches.remove(&id) {
-                    self.shared.hub.unwatch(&self.id, id, &key);
-                }
-            }
+            Outbound::Unwatch { id } => self.unwatch(id),
             Outbound::Publish {
                 service,
                 signal,
                 kind,
+                param,
+                full,
                 body,
                 during,
             } => {
-                self.publishes(&service, &signal, kind, body, during);
+                if kind == SignalKind::State && !full {
+                    return self.log(format!("{service} {signal} requires a full state"));
+                }
+                let param = param.as_deref().map_or("null", RawValue::get);
+                self.publishes(&service, &signal, param, kind, body, during);
             }
             Outbound::Changed { surface, list } => {
                 self.shared.tell(News::Changed {
@@ -271,6 +275,12 @@ impl Unit {
         self.outgoing.insert(id, task.abort_handle());
     }
 
+    fn unwatch(&mut self, id: u64) {
+        if let Some(key) = self.watches.remove(&id) {
+            self.shared.hub.unwatch(&self.id, id, &key);
+        }
+    }
+
     fn watches(
         &mut self,
         id: u64,
@@ -279,27 +289,25 @@ impl Unit {
         kind: SignalKind,
         param: &RawValue,
     ) {
-        if self.watches.len() >= self.shared.limits.watches {
+        if self.watches.len() >= self.shared.limits.watches && !self.watches.contains_key(&id) {
             let failure = Failure::new("busy", "too many subscriptions");
-            return self.say(&Inbound::Failed { id, failure });
+            return self.say(&Inbound::WatchFailed { watch: id, failure, retrying: false });
         }
-        if let Some(old) = self.watches.remove(&id) {
-            self.shared.hub.unwatch(&self.id, id, &old);
-        }
+        self.unwatch(id);
         match self
             .shared
             .key(Some(&self.id), service, signal, param.get())
         {
             Ok((key, sourced)) => {
                 let kind = Shared::signal_kind(sourced.as_ref(), kind);
-                let first = self.shared.hub.watch(&self.id, id, &key, kind);
+                let first = self.shared.hub.watch(&self.id, self.run, id, &key, kind);
                 self.watches.insert(id, key.clone());
                 self.news = true;
                 if let Some(sourced) = sourced.filter(|_| first) {
                     self.shared.begin(&key, &sourced);
                 }
             }
-            Err(failure) => self.say(&Inbound::Failed { id, failure }),
+            Err(failure) => self.say(&Inbound::WatchFailed { watch: id, failure, retrying: false }),
         }
     }
 
@@ -307,6 +315,7 @@ impl Unit {
         &mut self,
         service: &str,
         signal: &str,
+        param: &str,
         kind: SignalKind,
         body: Box<RawValue>,
         during: Option<u64>,
@@ -332,11 +341,13 @@ impl Unit {
             .shared
             .publisher(service)
             .is_some_and(|now| now == self.id);
-        if let Ok((key, _)) = self.shared.key(None, service, signal, "") {
+        if let Ok((key, _)) = self.shared.key(None, service, signal, param) {
             self.shared.publish(
                 &key,
                 Publish {
                     provider: &self.id,
+                    source: None,
+                    confirm: None,
                     active,
                     kind,
                     path: cause.path,

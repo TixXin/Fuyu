@@ -19,7 +19,7 @@ use tokio::{
 
 use crate::{
     cause::{Cause, Causes},
-    hub::Key,
+    hub::{Key, Receipt},
     lock,
     news::News,
     package::Package,
@@ -109,7 +109,6 @@ pub(crate) enum Msg {
         id: u64,
         body: Vec<u8>,
     },
-    WatchFailed(u64, Failure),
     Room {
         run: u64,
     },
@@ -198,7 +197,7 @@ enum Phase {
 }
 
 struct Turn {
-    events: Vec<(Key, u64)>,
+    events: Vec<Receipt>,
 }
 
 pub(crate) struct Unit {
@@ -451,11 +450,6 @@ impl Unit {
                 if run == self.run && self.outgoing.contains_key(&id) =>
             {
                 self.part(id, body)
-            }
-            Msg::WatchFailed(watch, failure) => {
-                if self.watches.remove(&watch).is_some() {
-                    self.say(&fuyu_api::Inbound::Failed { id: watch, failure });
-                }
             }
             Msg::Room { run } => self.room(run),
             Msg::Launched { run, result } => self.launched(run, result),

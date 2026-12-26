@@ -13,7 +13,7 @@ use serde_json::{Value, value::RawValue};
 use tokio::{
     runtime::Handle,
     sync::{mpsc, oneshot},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use crate::{
@@ -356,14 +356,13 @@ impl Shared {
                 format!("{service} has no signal {signal}"),
             ));
         }
+        let mut param: Value = serde_json::from_str(param)
+            .map_err(|error| Failure::new(Failure::BAD_PARAMS, error.to_string()))?;
+        param.sort_all_objects();
         let key = Key {
             service: service.into(),
             signal: signal.into(),
-            param: if sourced.is_some() {
-                param.into()
-            } else {
-                "".into()
-            },
+            param: param.to_string().into(),
             owner: sourced
                 .as_ref()
                 .filter(|sourced| sourced.own)
@@ -373,9 +372,54 @@ impl Shared {
     }
 
     pub fn begin(&self, key: &Key, sourced: &Sourced) {
+        let (me, to, sourced) = (self.me.clone(), key.clone(), sourced.clone());
+        self.hub.start_source(key, move |generation| {
+            tokio::spawn(Self::follow(me, to, sourced, generation)).abort_handle()
+        });
+    }
+
+    async fn follow(me: Weak<Self>, key: Key, sourced: Sourced, mut generation: u64) {
+        let mut delay = Duration::from_secs(1);
+        loop {
+            let caller = key.owner.as_ref().map(Caller::of).unwrap_or_default();
+            let parts = Self::parts(&me, &key, &sourced, generation);
+            let started = Instant::now();
+            let work = async { (sourced.start)(caller, key.param.as_bytes(), parts)?.await };
+            let failure = match caught(work).await {
+                Ok(Ok(())) => Failure::new(Failure::PEER_GONE, "the subscription ended"),
+                Ok(Err(failure)) => failure,
+                Err(panic) => Failure::new("broken", panic),
+            };
+            let retrying = !matches!(
+                failure.code.as_str(),
+                Failure::BAD_PARAMS | Failure::NO_METHOD | Failure::UNSUPPORTED
+            );
+            {
+                let Some(shared) = me.upgrade() else { return };
+                let Some(plugins) = shared.hub.source_ended(&key, generation, failure, retrying) else {
+                    return;
+                };
+                shared.nudge(plugins);
+            }
+            if !retrying {
+                return;
+            }
+            if started.elapsed() >= Duration::from_secs(30) {
+                delay = Duration::from_secs(1);
+            }
+            tokio::time::sleep(delay).await;
+            delay = (delay * 2).min(Duration::from_secs(30));
+            let Some(next) = me.upgrade().and_then(|shared| shared.hub.reconnect(&key, generation)) else {
+                return;
+            };
+            generation = next;
+        }
+    }
+
+    fn parts(me: &Weak<Self>, key: &Key, sourced: &Sourced, generation: u64) -> Parts {
         let (kind, by_user) = (sourced.kind, sourced.by_user);
-        let (me, to) = (self.me.clone(), key.clone());
-        let parts = Parts::new(Arc::new(move |body| {
+        let (me, to) = (me.clone(), key.clone());
+        Parts::confirming(move |body, confirm| {
             let Some(shared) = me.upgrade() else { return };
             match String::from_utf8(body).map(RawValue::from_string) {
                 Ok(Ok(body)) => {
@@ -384,6 +428,8 @@ impl Shared {
                         &to,
                         Publish {
                             provider: &provider,
+                            source: Some(generation),
+                            confirm,
                             active: true,
                             kind,
                             path: Vec::new(),
@@ -397,24 +443,7 @@ impl Shared {
                     format!("{} sent something that is not JSON", to.service),
                 ),
             }
-        }));
-        let caller = key.owner.as_ref().map(Caller::of).unwrap_or_default();
-        let started = (sourced.start)(caller, key.param.as_bytes(), parts);
-        let (me, to) = (self.me.clone(), key.clone());
-        let task = tokio::spawn(async move {
-            let ended = match started {
-                Ok(running) => caught(running)
-                    .await
-                    .unwrap_or_else(|panic| Err(Failure::new("broken", panic))),
-                Err(failure) => Err(failure),
-            };
-            if let (Err(failure), Some(shared)) = (ended, me.upgrade()) {
-                for (plugin, watch) in shared.hub.source_ended(&to) {
-                    shared.send(&plugin, Msg::WatchFailed(watch, failure.clone()));
-                }
-            }
-        });
-        self.hub.sourced(key, task.abort_handle());
+        })
     }
 
     pub fn wake(&self, id: &Arc<str>) {
