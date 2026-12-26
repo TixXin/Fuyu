@@ -122,7 +122,8 @@ fn sizes(items: &[Item]) -> Vec<(f32, f32)> {
 
 fn row(on_right: bool, start: f32, items: Vec<Item>) -> impl Iterator<Item = AnyElement> {
     let sizes = sizes(&items);
-    items.into_iter().enumerate().filter(|(_, item)| item.shown > 0.5).map(move |(at, item)| {
+    let present = move |(_, item): &(usize, Item)| if on_right { item.shown > 0.5 } else { item.shown >= 0.5 };
+    items.into_iter().enumerate().filter(present).map(move |(at, item)| {
         let along = start + taken(&sizes[..at]);
         let landed = between(0.5, 1.0, item.shown);
         div()
@@ -276,6 +277,9 @@ impl RenderOnce for StripButton {
             })
             .when_some(self.on_arrow, |made, arrow| {
                 made.on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    if event.keystroke.modifiers.modified() {
+                        return;
+                    }
                     let to_right = match event.keystroke.key.as_str() {
                         "left" => false,
                         "right" => true,

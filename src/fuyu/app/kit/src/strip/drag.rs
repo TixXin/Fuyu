@@ -38,8 +38,31 @@ impl SideDrag {
         self.press.is_some()
     }
 
+    fn watch_focus(handle: &FocusHandle, window: &mut Window, cx: &mut Context<Self>) -> Subscription {
+        let mut watch = cx.on_focus_lost(window, |this, _, cx| this.cancel(cx));
+        if let Some(focused) = window.focused(cx) {
+            let blur = cx.on_blur(&focused, window, |this, _, cx| this.cancel(cx));
+            watch = Subscription::join(watch, blur);
+        }
+        if handle.is_focused(window) {
+            return watch;
+        }
+        let owner = window.window_handle();
+        let drag = cx.weak_entity();
+        let keys = cx.intercept_keystrokes(move |event, window, cx| {
+            if window.window_handle() != owner {
+                return;
+            }
+            let _ = drag.update(cx, Self::cancel);
+            if event.keystroke.key == "escape" {
+                window.prevent_default();
+                cx.stop_propagation();
+            }
+        });
+        Subscription::join(watch, keys)
+    }
+
     fn start(&mut self, origin: Point<Pixels>, from_right: bool, delay: Duration, handle: &FocusHandle, window: &mut Window, cx: &mut Context<Self>) {
-        window.focus(handle, cx);
         let wait = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(delay).await;
             let _ = this.update(cx, |this, cx| {
@@ -54,7 +77,7 @@ impl SideDrag {
             from_right,
             wait: Some(wait),
             target: None,
-            _blur: cx.on_blur(handle, window, |this, _, cx| this.cancel(cx)),
+            _blur: Self::watch_focus(handle, window, cx),
             _activation: cx.observe_window_activation(window, |this, window, cx| {
                 if !window.is_window_active() {
                     this.cancel(cx);
@@ -101,6 +124,16 @@ impl SideDrag {
             this.visible = frame.intersect(&window.content_mask().bounds);
             this.scale = f32::from(window.rem_size()) / 16.0;
         });
+        let interrupted = drag.clone();
+        let interrupt = move |button, phase: gpui::DispatchPhase, cx: &mut App| {
+            if phase.capture() && button != MouseButton::Left && interrupted.read(cx).pressed() {
+                interrupted.update(cx, Self::cancel);
+                cx.stop_propagation();
+            }
+        };
+        let down = interrupt.clone();
+        window.on_mouse_event(move |event: &gpui::MouseDownEvent, phase, _, cx| down(event.button, phase, cx));
+        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| interrupt(event.button, phase, cx));
         let (moved, left) = (drag.clone(), drag.clone());
         window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
             if phase.capture() && moved.read(cx).pressed() {
@@ -120,6 +153,14 @@ impl SideDrag {
         });
     }
 
+    fn focus_button(handle: &FocusHandle, window: &mut Window, cx: &mut App) {
+        use crate::input::{EditorFocus, editor_focus};
+
+        if matches!(editor_focus(window, cx), EditorFocus::Floor | EditorFocus::Control) {
+            window.focus(handle, cx);
+        }
+    }
+
     pub(super) fn bind(
         drag: Entity<Self>,
         button: Stateful<Div>,
@@ -130,6 +171,7 @@ impl SideDrag {
         arrow: Option<Choose<bool>>,
     ) -> Stateful<Div> {
         let (start, key, escape) = (drag.clone(), drag.clone(), drag.clone());
+        let button_focus = handle.clone();
         let lift = move |inside, event: &MouseUpEvent, window: &mut Window, cx: &mut App| {
             if event.button != MouseButton::Left || !drag.read(cx).pressed() {
                 return;
@@ -144,9 +186,11 @@ impl SideDrag {
             cx.stop_propagation();
             if let Some(right) = released.target {
                 if right != released.from_right && let Some(arrow) = &arrow {
+                    Self::focus_button(&button_focus, window, cx);
                     arrow(right, window, cx);
                 }
             } else if inside && released.wait.is_some() && let Some(press) = &press {
+                Self::focus_button(&button_focus, window, cx);
                 press(window, cx);
             }
         };
@@ -154,11 +198,12 @@ impl SideDrag {
         button
             .capture_any_mouse_down(move |event, window, cx| {
                 if event.button == MouseButton::Left {
+                    window.prevent_default();
                     cx.stop_propagation();
                     start.update(cx, |this, cx| this.start(event.position, from_right, delay, &handle, window, cx));
                 } else if event.button == MouseButton::Right {
-                    start.update(cx, Self::cancel);
-                    window.focus(&handle, cx);
+                    window.prevent_default();
+                    Self::focus_button(&handle, window, cx);
                 }
             })
             .capture_any_mouse_up(move |event, window, cx| lift(true, event, window, cx))
