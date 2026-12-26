@@ -289,8 +289,10 @@ fn read(at: PathBuf) -> Option<String> {
     std::fs::read_to_string(at).ok()
 }
 
+#[cfg(not(target_os = "macos"))]
 struct Adds<'a>(&'a Machine);
 
+#[cfg(not(target_os = "macos"))]
 impl Runs for Adds<'_> {
     fn gone(&self, process: u32, wait: Duration) -> bool {
         self.0.gone(process, wait)
@@ -309,6 +311,7 @@ impl Runs for Adds<'_> {
     fn pause(&self, _: Duration) {}
 }
 
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn going_back_touches_only_what_was_installed() {
     let (_folder, plan, machine) = updating(true, Seen::Gone);

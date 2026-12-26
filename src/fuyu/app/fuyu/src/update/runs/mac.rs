@@ -13,7 +13,7 @@ impl Runs for Here {
         false
     }
 
-    fn install(&self, _: &Path) -> io::Result<bool> {
+    fn install(&self, _: &Plan) -> io::Result<bool> {
         Err(not_yet())
     }
 
