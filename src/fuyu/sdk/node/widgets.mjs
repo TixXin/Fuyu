@@ -72,22 +72,23 @@ export class Surfaces {
     const partial = new Set()
     let targeted = false
     const target = s => current?.instance != null && s.instance == null && sameDeclaration(s, current) ? current : s
-    const rowsChanged = (s, list) => {
-      const surface = target(s)
+    const change = (surface, list) => {
+      if (surface.point === points.Widget && (surface.instance == null || surface.instance === '')) return
       this.changed(surface, list)
-      partial.add(keyOf(surface))
+      if (list !== undefined) partial.add(keyOf(surface))
     }
+    const rowsChanged = (s, list) => change(target(s), list)
     const controls = {
       rowsChanged,
       onlyRowsChanged: (s, list) => {
-        rowsChanged(s, list)
         targeted = true
+        rowsChanged(s, list)
       },
       edit: (s, key, edit) => this.send({ edit: { surface: target(s), key, edit } }),
       redraw: (s = current) => {
         if (!s) throw error('bad-params', 'Expected a surface to redraw')
-        this.changed(target(s))
         targeted = true
+        change(target(s))
       },
       updateWidget: (instance, expectedRevision, patch) => {
         if (current?.instance != null && current.instance !== instance) {
@@ -99,7 +100,7 @@ export class Surfaces {
     }
     const refresh = () => {
       if (targeted) return
-      for (const [key, s] of this.#visible) if (!partial.has(key)) this.changed(s)
+      for (const [key, s] of this.#visible) if (!partial.has(key)) change(s)
     }
     return { controls, refresh }
   }
