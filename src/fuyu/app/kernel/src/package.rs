@@ -11,6 +11,8 @@ use crate::{InstallError, board::most, files, names, needed};
 
 pub const MANIFEST: &str = "plugin.toml";
 pub const CODE: &str = "plugin.wasm";
+const NODE_CODE: &str = "plugin.mjs";
+const NODE_LIMIT: u64 = 5 << 20;
 const MEMORY_MOST: u32 = 512;
 
 #[derive(Debug, Clone)]
@@ -42,10 +44,7 @@ impl Package {
         if !found.is_empty() {
             return Err(found.join("; "));
         }
-        let code = match manifest.runtime {
-            PluginRuntime::Rust => Some(folder.join(CODE)).filter(|path| path.is_file()),
-            PluginRuntime::Node => None,
-        };
+        let code = entry(folder, &manifest)?;
         Ok(Self {
             id: Arc::from(manifest.id.as_str()),
             code,
@@ -107,6 +106,40 @@ impl Package {
         }
         all
     }
+}
+
+fn entry(folder: &Path, manifest: &Manifest) -> Result<Option<PathBuf>, String> {
+    let (name, other) = match manifest.runtime {
+        PluginRuntime::Rust => (CODE, NODE_CODE),
+        PluginRuntime::Node => (NODE_CODE, CODE),
+    };
+    let metadata = |file: &str| match folder.join(file).symlink_metadata() {
+        Ok(info) => Ok(Some(info)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{file}: {error}")),
+    };
+    if metadata(other)?.is_some() {
+        return Err(format!("入口与类型不符 / runtime {} only accepts {name}, found {other}", manifest.runtime.as_str()));
+    }
+    let Some(info) = metadata(name)? else {
+        let resources = ["themes", "fonts", "sounds", "mascots"]
+            .iter()
+            .any(|key| manifest.extra.get(*key).and_then(Value::as_array).is_some_and(|items| !items.is_empty()));
+        if resources && manifest.provides.is_empty() && manifest.commands.is_empty()
+            && manifest.points.is_empty() && !manifest.extra.contains_key("hooks")
+            && !manifest.extra.contains_key("listens")
+        {
+            return Ok(None);
+        }
+        return Err(format!("缺少入口 / missing {name}"));
+    };
+    if !info.is_file() {
+        return Err(format!("入口必须是普通文件 / {name} must be a regular file"));
+    }
+    if name == NODE_CODE && info.len() > NODE_LIMIT {
+        return Err(format!("{name} 超过 5 MiB / exceeds 5 MiB"));
+    }
+    Ok(Some(folder.join(name)))
 }
 
 fn twice<'a>(names: impl Iterator<Item = &'a str>) -> Option<&'a str> {

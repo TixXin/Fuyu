@@ -46,11 +46,7 @@ pub enum Status {
 }
 
 impl Status {
-    pub const NODE_UNAVAILABLE: &str = "这一版还跑不了 Node 插件 / This version cannot run Node plugins yet";
-
-    pub(crate) fn unavailable(runtime: fuyu_api::PluginRuntime) -> Option<Self> {
-        (!crate::supports_runtime(runtime)).then(|| Self::Broken { why: Self::NODE_UNAVAILABLE.into() })
-    }
+    pub const NODE_UNAVAILABLE: &str = "要先下载 Node / Download Node first";
 }
 
 pub(crate) struct Incoming {
@@ -132,8 +128,10 @@ pub(crate) enum Msg {
         run: u64,
         bytes: Vec<u8>,
         last: bool,
+        consumed: Option<Box<dyn FnOnce() + Send>>,
     },
     Log(String),
+    MemoryPressure(u64),
     Ended {
         run: u64,
         ending: Ending,
@@ -302,7 +300,21 @@ impl Hears for Ears {
             run: self.run,
             bytes,
             last,
+            consumed: None,
         });
+    }
+
+    fn answer_with_receipt(&self, bytes: Vec<u8>, last: bool, consumed: Box<dyn FnOnce() + Send>) {
+        let _ = self.tx.send(Msg::Answer {
+            run: self.run,
+            bytes,
+            last,
+            consumed: Some(consumed),
+        });
+    }
+
+    fn memory_pressure(&self) {
+        let _ = self.tx.send(Msg::MemoryPressure(self.run));
     }
 
     fn log(&self, line: String) {
@@ -482,10 +494,22 @@ impl Unit {
             }
             Msg::Room { run } => self.room(run),
             Msg::Launched { run } => self.launched(run).await,
-            Msg::Answer { run, bytes, last } if run == self.run => self.heard(&bytes, last).await,
+            Msg::Answer { run, bytes, last, consumed } => {
+                if run == self.run {
+                    self.heard(&bytes, last).await;
+                }
+                if let Some(consumed) = consumed {
+                    consumed();
+                }
+            }
             Msg::Log(line) => self.log(line),
+            Msg::MemoryPressure(run) => {
+                if run == self.run && self.open() && self.calm() && self.visible.is_empty() {
+                    self.stop(After::Idle);
+                }
+            }
             Msg::Ended { run, ending } if run == self.run => self.fell(ending).await,
-            Msg::Reply { .. } | Msg::ReplyPart { .. } | Msg::Answer { .. } | Msg::Ended { .. } => {}
+            Msg::Reply { .. } | Msg::ReplyPart { .. } | Msg::Ended { .. } => {}
             Msg::On { package, start } => self.turn_on(package, start),
             Msg::Off { why, done } => self.turn_off(why, done).await,
             Msg::Rest { patience, done } => self.rest(patience, done),
@@ -509,7 +533,7 @@ impl Unit {
                 } else {
                     let committed = self.shared.commit(&self.id, &target);
                     if committed.is_ok() {
-                        self.accept().await;
+                        self.accept();
                     }
                     committed
                 };

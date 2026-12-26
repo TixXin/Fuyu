@@ -124,6 +124,7 @@ impl Unit {
         let tapes = self.shared.tapes(&self.id);
         self.tape = records.then(|| tapes::new_run(&tapes));
         let launch = Launch {
+            runtime: package.manifest.runtime,
             tape: self.tape.clone(),
             plugin: Arc::clone(&self.id),
             code,
@@ -156,6 +157,7 @@ impl Unit {
             })
             .await;
             let result = match made {
+                Ok(Ok(())) if !runner.available(launch.runtime) => Err(Refusal::MissingRuntime),
                 Ok(Ok(())) => tokio::select! {
                     biased;
                     _ = cancelled => return Err(Refusal::Failed("launch cancelled".into())),
@@ -220,6 +222,8 @@ impl Unit {
                     let _ = tx.send(Msg::Room { run });
                 });
             }
+            Err(Refusal::MissingRuntime) => self.unavailable(Status::NODE_UNAVAILABLE.into()).await,
+            Err(Refusal::Suspended(why)) => self.unavailable(why).await,
             Err(Refusal::Failed(why)) => {
                 if self.give_up_trial(InstallError::Failed(why.clone())).await {
                     return;
@@ -227,6 +231,17 @@ impl Unit {
                 self.launch_later(why);
             }
         }
+    }
+
+    async fn unavailable(&mut self, why: String) {
+        if self.give_up_trial(InstallError::Failed(why.clone())).await {
+            return;
+        }
+        lock(&self.shared.book).roster.missing_runtime.insert(self.id.to_string());
+        self.end_run(false).await;
+        let _ = self.off(None).await;
+        self.show(Status::Broken { why });
+        self.shared.holder_changed();
     }
 
     fn launch_later(&mut self, why: String) {
@@ -590,15 +605,11 @@ impl Unit {
         self.launch_from(source);
     }
 
-    pub(super) async fn accept(&mut self) {
+    pub(super) fn accept(&mut self) {
         let Some(held) = self.held.take() else { return };
         self.memory_before = None;
         self.faults.clear();
-        if let Some(status) = self.package.as_ref().and_then(|now| Status::unavailable(now.manifest.runtime)) {
-            self.package = None;
-            let _ = self.off(None).await;
-            self.show(status);
-        } else if self.copy.is_none() {
+        if self.copy.is_none() {
             self.phase = Phase::Idle;
             self.show(Status::Idle);
         } else {

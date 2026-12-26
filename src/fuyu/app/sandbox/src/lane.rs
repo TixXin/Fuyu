@@ -72,7 +72,7 @@ fn thread(name: &str, work: impl FnOnce() + Send + 'static) -> Result<()> {
         .map(drop)
 }
 
-fn fault(why: Why) -> Fault {
+pub(crate) fn fault(why: Why) -> Fault {
     match why {
         Why::Code => Fault::Code,
         Why::Endless => Fault::Endless,

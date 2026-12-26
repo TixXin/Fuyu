@@ -58,6 +58,7 @@ pub struct Roster {
     paper: Paper,
     pub plugins: BTreeMap<String, Entry>,
     pub paused: BTreeSet<String>,
+    pub missing_runtime: BTreeSet<String>,
     holders: BTreeMap<String, Vec<String>>,
     vacant: BTreeMap<String, String>,
     deputy: Option<String>,
@@ -123,7 +124,7 @@ impl Roster {
     }
 
     pub fn on(&self, id: &str) -> bool {
-        self.enabled(id) && crate::supports_runtime(self.plugins[id].runtime)
+        self.enabled(id) && !self.missing_runtime.contains(id)
     }
 
     pub fn enabled(&self, id: &str) -> bool {

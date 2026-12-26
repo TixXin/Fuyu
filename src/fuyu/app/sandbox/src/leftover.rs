@@ -142,6 +142,13 @@ impl<P> Leftovers<P> {
         processes
     }
 
+    pub fn pending(&self, plugin: &str) -> Option<fuyu_api::BoxFuture<'static, ()>> {
+        let mut copies = lock(&self.copies);
+        copies.retain(|_, trace| !trace.over());
+        let trace = copies.values().find(|trace| *trace.plugin == *plugin)?;
+        Some(Box::pin(wait_over(trace.gone.clone())))
+    }
+
     pub async fn room_for(&self, plugin: &str, clear: impl Fn()) {
         if let Some(last) = self.of(plugin).pop() {
             drop(tokio::time::timeout(GRACE + HANDOVER, wait_over(last)).await);

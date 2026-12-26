@@ -115,10 +115,16 @@ impl Shared {
         make: impl FnOnce(oneshot::Sender<T>) -> Msg,
     ) -> Result<T, String> {
         let (tx, rx) = oneshot::channel();
-        if !self.send(id, make(tx)) {
+        let msg = make(tx);
+        let stopping = matches!(msg, Msg::Off { .. } | Msg::Rest { .. });
+        if !self.send(id, msg) {
             return Err(format!("{id} is not installed"));
         }
-        rx.await.map_err(|_| GONE.to_owned())
+        let result = rx.await.map_err(|_| GONE.to_owned())?;
+        if stopping {
+            self.runner.wait_stopped(id).await;
+        }
+        Ok(result)
     }
 
     fn folder_of(&self, name: &str) -> PathBuf {
@@ -210,16 +216,7 @@ impl Shared {
     fn sync_holders(&self, roster: &mut Roster, package: &Package, restore: Option<&Record>) {
         let positions = restore.map(|record| &record.positions);
         let falls_back = |key: &str| self.falls_back(key);
-        if crate::supports_runtime(package.manifest.runtime) {
-            roster.sync_holders(package, positions, &falls_back);
-        } else {
-            let mut inactive = package.clone();
-            let manifest = Arc::make_mut(&mut inactive.manifest);
-            manifest.provides.clear();
-            manifest.points.clear();
-            manifest.extra.remove("hooks");
-            roster.sync_holders(&inactive, None, &falls_back);
-        }
+        roster.sync_holders(package, positions, &falls_back);
     }
 
     pub async fn install(
@@ -297,6 +294,14 @@ impl Shared {
         .await?;
         let result = match placed {
             Ok(package) if package.id != id => Err(InstallError::Refused("the staged plugin changed".into())),
+            Ok(package) if patience == Patience::Background
+                && lock(&self.book).roster.plugins.get(&*id)
+                    .is_some_and(|old| old.runtime != package.manifest.runtime) =>
+            {
+                Err(InstallError::Refused(
+                    "插件类型变了，请手动更新 / Update manually to change runtime".into(),
+                ))
+            }
             Ok(package) if installed => {
                 self.update(Arc::new(package), name.clone(), source, interrupt)
                     .await
@@ -401,6 +406,7 @@ impl Shared {
         } else {
             self.saved_state(id)
         };
+        self.runner.wait_stopped(id).await;
         let copied = self.copy_data(id).await;
         match copied {
             Ok(snapshot) => Ok((snapshot, state)),
@@ -713,6 +719,7 @@ impl Shared {
                 roster.leave(id, &|thing| self.falls_back(thing));
             });
             written.map_err(described)?;
+            book.roster.missing_runtime.remove(&**id);
             book.packages.remove(id);
             let _ = unit.tx.send(Msg::Quit);
         }

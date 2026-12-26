@@ -328,6 +328,9 @@ impl Kernel {
         for unit in units.values() {
             let _ = unit.tx.send(Msg::Quit);
         }
+        for id in units.keys() {
+            self.0.runner.wait_stopped(id).await;
+        }
         let kept = "writing down what plugins keep";
         self.watched(kept, self.0.store.flush()).await;
         let put_back = self.0.put_back(None, Undo::UntilStopped);

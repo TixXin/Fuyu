@@ -1,3 +1,6 @@
+#[path = "node/kernel.rs"]
+mod node;
+
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},

@@ -2,6 +2,7 @@ mod dying;
 mod frame;
 mod lane;
 mod leftover;
+mod node;
 mod sandbox;
 mod serve;
 
@@ -10,6 +11,7 @@ use std::{
     time::Duration,
 };
 
+pub use node::NodeUsage;
 pub use sandbox::{Options, Sandbox};
 pub use serve::{Reopen, Replayed, replay, serve};
 

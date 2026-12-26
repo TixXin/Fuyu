@@ -38,7 +38,7 @@ fn an_old_entry_is_rust_and_an_unknown_runtime_is_never_enabled() {
     assert_eq!(roster.plugins["@a/old"].runtime, PluginRuntime::Rust);
     assert!(roster.on("@a/old"));
     assert_eq!(roster.plugins["@a/node"].runtime, PluginRuntime::Node);
-    assert!(!roster.on("@a/node"));
+    assert!(roster.on("@a/node"));
     assert!(!roster.on("@a/other"));
     assert_eq!(roster.skipped(), ["@a/other"]);
 }

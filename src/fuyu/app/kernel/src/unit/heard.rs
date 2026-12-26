@@ -17,7 +17,10 @@ const UNSAID: Duration = Duration::from_secs(30);
 fn first_look(body: &RawValue) -> Result<(), Failure> {
     let invalid = |why: String| Failure::new(Failure::BAD_RESULT, why);
     if body.get().len() > view::BYTE_LIMIT {
-        return Err(invalid(format!("the page exceeds {} bytes", view::BYTE_LIMIT)));
+        return Err(Failure::new(
+            Failure::TOO_LARGE,
+            format!("the page exceeds {} bytes", view::BYTE_LIMIT),
+        ));
     }
     let tree: view::Node = serde_json::from_str(body.get()).map_err(|e| invalid(e.to_string()))?;
     view::check(&tree).map_err(|e| invalid(e.to_string()))

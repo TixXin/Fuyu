@@ -113,6 +113,7 @@ pub struct Fakes {
     copies: Mutex<Vec<(Arc<str>, Weak<Copy>)>>,
     pub launches: AtomicUsize,
     pub official: Mutex<Vec<bool>>,
+    pub node: AtomicBool,
     pub refuse: Mutex<Vec<Refusal>>,
     pub leaving: Mutex<Option<fuyu_api::BoxFuture<'static, ()>>>,
     pub heard: Mutex<Vec<(Arc<str>, String)>>,
@@ -181,6 +182,10 @@ impl Fakes {
 pub struct FakeRunner(pub Arc<Fakes>);
 
 impl Runner for FakeRunner {
+    fn available(&self, runtime: fuyu_api::PluginRuntime) -> bool {
+        runtime == fuyu_api::PluginRuntime::Rust || self.0.node.load(Ordering::SeqCst)
+    }
+
     fn launch(&self, launch: Launch, hears: Arc<dyn Hears>) -> Launching<'_> {
         let fakes = Arc::clone(&self.0);
         Box::pin(async move {
