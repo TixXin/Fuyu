@@ -43,7 +43,7 @@ points = [
   { kind = "widget/v2", id = "recent", title = { zh = "最近复制的", en = "Recently copied" }, sizes = ["m", "l"] },
 ]
 commands = [
-  { id = "open", title = { zh = "打开剪贴板历史", en = "Open clipboard history" }, key = "Ctrl+Shift+W", opens_island = true, view = "popup", view_setting = "openIn", win_v_setting = "winV" },
+  { id = "open", title = { zh = "打开剪贴板历史", en = "Open clipboard history" }, key = "Ctrl+Shift+W", mac_key = "Shift+Win+V", opens_island = true, view = "popup", view_setting = "openIn", win_v_setting = "winV" },
   { id = "pause", title = { zh = "暂停或继续记录剪贴板", en = "Pause or resume recording the clipboard" } },
 ]
 settings = [
