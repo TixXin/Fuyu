@@ -476,7 +476,7 @@ function developer(){
  (fail?note(row(t('模拟 · ','Simulation · ')+messages()[fail],B('recover',t('恢复实例','Recover'),'primary')),'danger'):'')+
  row(outline(t('热重载','Hot reload'),dev.hot?t('保存后自动替换，失败保留上一版。','Reload on save. Keep the last good build on failure.'):t('已暂停监听，仍可手动重载。','Watching paused. Manual reload is still available.')),sw('hot',dev.hot,t('热重载','Hot reload')))+
  labPreview()+group(B('save',t('模拟保存','Simulate save'),'',!!dev.failed)+B('reload',I('refresh',15)+t('重载','Reload'),'',!!dev.failed)+B('unload',t('移除引用','Detach'),'ghost')))+
- box(`<div>${tabs(devTabs().map((s,i)=>!i&&dev.unread?s+' · '+dev.unread:s,devTab,'devtab')}${inspector()}</div>`))
+ box(`<div>${tabs(devTabs().map((s,i)=>!i&&dev.unread?s+' · '+dev.unread:s),devTab,'devtab')}${inspector()}</div>`))
 }
 function loadFolder(){
  show(t('本地开发目录','Local development folder'),note(t('选择示例，替换当前开发实例。保留市场版数据，不修改源文件。','Choose a sample to replace the development instance. Marketplace data and source files stay intact.'))+
