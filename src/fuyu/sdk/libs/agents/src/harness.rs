@@ -10,6 +10,16 @@ use crate::{
     scan::{Chat, Recorded},
 };
 
+/// What an agent's desktop app records about one CLI session.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Desktop {
+    /// The address that opens this conversation in the desktop app; empty when there is none.
+    pub link: String,
+    /// The CLI session id of the conversation in the desktop app that spawned this one; empty when
+    /// it stands on its own.
+    pub parent_id: String,
+}
+
 /// What differs from one agent to the next. [`Desk`](crate::Desk) does the rest.
 pub trait Harness: Default + 'static {
     /// The agent's name in `relay/v1` and in the manifest's `hooks`.
@@ -30,8 +40,10 @@ pub trait Harness: Default + 'static {
     const SHOWS_REASON: bool = false;
     /// The agent rewrites the file with the hooks itself: look at it again when a session starts.
     const REWRITES_CONFIG: bool = false;
-    /// Its desktop app has a link to a conversation: [`Harness::link`] is asked for it.
+    /// Its desktop app has a link to a conversation: [`Harness::desktop`] is asked for it.
     const LINKS: bool = false;
+    /// Hooks carry an `agent_id` for subagents that run under the parent session.
+    const SUBAGENTS: bool = false;
     /// Its permission requests are answered on a card. Without it the page and the strip only say
     /// that a session waits.
     const APPROVES: bool = true;
@@ -84,6 +96,16 @@ pub trait Harness: Default + 'static {
     fn link(fs: Arc<dyn Fs>, session: String, since_ms: u64) -> impl Future<Output = String> + Movable + 'static {
         drop((fs, session, since_ms));
         std::future::ready(String::new())
+    }
+
+    /// What the agent's desktop app wrote about `session` since `since_ms`.
+    fn desktop(fs: Arc<dyn Fs>, session: String, since_ms: u64) -> impl Future<Output = Desktop> + Movable + 'static {
+        async move {
+            Desktop {
+                link: Self::link(fs, session, since_ms).await,
+                parent_id: String::new(),
+            }
+        }
     }
 
     /// The file the hooks go into, from the chosen folder, the environment's and the home.

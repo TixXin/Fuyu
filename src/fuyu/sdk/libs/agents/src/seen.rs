@@ -72,8 +72,17 @@ impl<H: Harness> Desk<H> {
     }
 
     pub(crate) fn look(&mut self, finished: Option<String>, cx: &mut Cx<Act>) {
+        let all = &self.sessions;
+        let in_parent_tab = |one: &fuyu_contracts_agents::Session| {
+            !one.parent_id.is_empty()
+                && one.turn_ms == 0
+                && !one.host.is_empty()
+                && all.iter().any(|parent| parent.id == one.parent_id && parent.host == one.host)
+        };
         let asked = self.sessions.iter().filter(|one| {
-            !one.remote && (!one.ended || self.unseen.contains(&one.id) || finished.as_ref() == Some(&one.id))
+            !one.remote
+                && !in_parent_tab(one)
+                && (!one.ended || self.unseen.contains(&one.id) || finished.as_ref() == Some(&one.id))
         });
         let mut sessions: Vec<_> = asked.filter_map(|one| self.goto(&one.id)).collect();
         let (agents, terminals) = (cx.service::<AgentsV1>(), cx.service::<TerminalsV1>());
@@ -81,7 +90,14 @@ impl<H: Harness> Desk<H> {
         cx.run(
             async move {
                 let others = agents.sessions(Caller::default(), ()).await.unwrap_or_default();
-                let others = others.iter().filter(|one| !mine.contains(&one.agent.as_str()) && !one.ended && !one.remote);
+                let in_other_parent = |one: &fuyu_contracts_agents::Session| {
+                    !one.parent_id.is_empty()
+                        && !one.host.is_empty()
+                        && others
+                            .iter()
+                            .any(|parent| parent.agent == one.agent && parent.id == one.parent_id && parent.host == one.host)
+                };
+                let others = others.iter().filter(|one| !mine.contains(&one.agent.as_str()) && !one.ended && !one.remote && !in_other_parent(one));
                 sessions.extend(others.map(target));
                 let front = terminals.in_front(Caller::default(), Sessions { sessions }).await.unwrap_or_default();
                 <[String; 1]>::try_from(front).ok().map(|[only]| only)

@@ -4,7 +4,7 @@ mod setup;
 
 use std::{future::Future, sync::Arc};
 
-use fuyu_libs_agents::{Desk, Found, Harness, config_file};
+use fuyu_libs_agents::{Desk, Desktop, Found, Harness, config_file};
 use fuyu_plugin::{Movable, Texts};
 use fuyu_system_data::fs::Fs;
 use fuyu_system_relay::Relay;
@@ -32,9 +32,14 @@ impl Harness for ClaudeCode {
     const OLD_FOLDER: Option<&'static str> = Some("claudeCode");
     const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
     const LINKS: bool = true;
+    const SUBAGENTS: bool = true;
 
     fn link(fs: Arc<dyn Fs>, session: String, since_ms: u64) -> impl Future<Output = String> + Movable + 'static {
         desktop::link(fs, session, since_ms)
+    }
+
+    fn desktop(fs: Arc<dyn Fs>, session: String, since_ms: u64) -> impl Future<Output = Desktop> + Movable + 'static {
+        desktop::lookup(fs, session, since_ms)
     }
 
     fn path(configured: &str, from_env: &str, home: &str) -> String {

@@ -36,10 +36,10 @@
 
 - [x] 钩子事件得出 空闲 / 工作中 / 等你 / 做完 / 出错
 - [x] 做完、出错、在终端里等你各弹一次；浮屿没开时存下的消息不补弹
-- [x] 一轮结束时看回复结尾的标记和后台任务，还在等后台的不算做完
+- [x] 一轮结束时看回复结尾的标记和后台任务，还在等后台的不算做完，`↩` 标成轮到你（`the_mark_at_the_end_of_the_reply_says_whether_the_turn_is_over`、`reply_markers_set_and_clear_your_turn_with_variation_selectors`）
 - [x] 收起条分得出在等确认还是在等回答
 - [x] 记下会话在哪跑（钩子上面的进程链和几个环境变量）、本轮开始时间和最后一句话
-- [x] Claude 桌面版开的会话按 `cliSessionId` 查出它的链接（桌面版可能挪过数据目录）
+- [x] Claude 桌面版开的会话按 `cliSessionId` 查出它的链接与 `spawnedFrom` 父会话（桌面版可能挪过数据目录：`a_session_of_the_desktop_app_gets_its_link`、`a_spawned_desktop_session_reports_its_parent_session_id`）
 - [x] Orca 里没有卡、又等了超过一小时的会话标 `stale`，不再算在跑
 - [x] 归档、置顶、已读（在「AI 会话」插件里做）
 - [ ] 回复标记的开关和写入；没有标记时看回复像不像在问
@@ -47,7 +47,7 @@
 - [x] 读会话记录：正文按页读（经「AI 会话」插件）
 - [ ] 读会话记录：用时、改了哪些文件
 - [ ] Claude 桌面版里开的会话
-- [ ] 子代理单独列出
+- [ ] 子代理单独列出（钩子里的子代理已按 `parentId` 上报：`subagent_hooks_report_a_child_session_under_its_parent`；未装钩子时读 `subagents/*.meta.json` 待会话记录模块）
 - [x] 发消息、打断（终端通道和命令行续聊，经「AI 会话」插件；没在真机上发过）
 - [ ] Claude 桌面版、Windows Terminal、cmd、PowerShell 里开着的会话没有通道，只能看
 - [ ] 代理进程被强关后状态怎么收（现在半小时没动静就不再算在工作中）

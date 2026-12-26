@@ -152,7 +152,12 @@ pub enum Act {
     Taken,
     Listened(bool),
     Holders,
-    Linked { id: String, link: String },
+    Linked {
+        id: String,
+        link: String,
+        #[serde(default)]
+        parent_id: String,
+    },
     Due(Due),
     Wanted,
     Jump { id: String },
@@ -337,12 +342,15 @@ impl<H: Harness> Plugin for Desk<H> {
                 }
             }
             Act::Clear => self.clear(cx),
-            Act::Linked { id, link } => {
+            Act::Linked { id, link, parent_id } => {
                 map::take(&mut self.looking, &id);
-                if !link.is_empty()
-                    && let Some(session) = self.sessions.iter_mut().find(|one| one.id == id)
-                {
-                    session.link = link;
+                if let Some(session) = self.sessions.iter_mut().find(|one| one.id == id) {
+                    if !link.is_empty() {
+                        session.link = link;
+                    }
+                    if !parent_id.is_empty() && parent_id != id {
+                        session.parent_id = parent_id;
+                    }
                 }
             }
             Act::Due(due) => {
@@ -591,7 +599,11 @@ impl<H: Harness> Desk<H> {
             return;
         }
         let (fs, since, id) = (cx.service::<FsV1>(), session.started_ms, id.to_owned());
-        cx.run(H::link(fs, id.clone(), since), move |link| Act::Linked { id, link });
+        cx.run(H::desktop(fs, id.clone(), since), move |desktop| Act::Linked {
+            id,
+            link: desktop.link,
+            parent_id: desktop.parent_id,
+        });
     }
 
     fn told(&mut self, told: Told, cx: &mut Cx<Act>) {
@@ -612,9 +624,12 @@ impl<H: Harness> Desk<H> {
         if H::REWRITES_CONFIG && body.hook_event_name == "SessionStart" {
             self.check(cx);
         }
-        let happened = sessions::apply(&mut self.sessions, &body, now, H::LATE_RESULTS);
+        let (target_id, happened) = sessions::apply(&mut self.sessions, &body, now, H::LATE_RESULTS, H::SUBAGENTS);
         host::place(&mut self.sessions, &body.session_id, &told.ancestors, &told.env);
         self.tag(&body.session_id, &told.args);
+        if target_id != body.session_id && !target_id.is_empty() {
+            host::place(&mut self.sessions, &target_id, &told.ancestors, &told.env);
+        }
         if body.agent_id.is_none() && !body.last_assistant_message.trim().is_empty() {
             self.replies.insert(body.session_id.clone(), seen::ending(&body.last_assistant_message));
         }

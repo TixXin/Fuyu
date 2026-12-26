@@ -125,3 +125,45 @@ fn a_session_of_a_terminal_gets_no_link_until_the_app_knows_it() {
     world.says("Stop", json!({}));
     assert_eq!(session(&world).link, "claude://claude.ai/epitaxy/local_new");
 }
+
+fn spawned_record(world: &World, folder: &str, file: &str, local_id: &str, cli: &str, parent_local: Option<&str>) {
+    let mut value = json!({ "sessionId": local_id, "cliSessionId": cli, "title": "t" });
+    if let Some(parent) = parent_local {
+        value["spawnedFrom"] = json!({ "sessionId": parent, "sideSession": true });
+    }
+    world.fs.put(&format!("{folder}/claude-code-sessions/org/account/{file}.json"), value.to_string());
+}
+
+fn session_of(world: &World, id: &str) -> Session {
+    let saved = world.fake.saved().expect("state")["sessions"].clone();
+    let sessions: Vec<Session> = serde_json::from_value(saved).expect("sessions");
+    sessions.into_iter().find(|one| one.id == id).expect("session")
+}
+
+#[test]
+fn a_spawned_desktop_session_reports_its_parent_session_id() {
+    let roaming = "C:/home/AppData/Roaming/Claude";
+    let msix = "C:/home/AppData/Local/Packages/Claude_abc/LocalCache/Roaming/Claude";
+    let moved = "C:/home/AppData/Local/Claude-Data/claude_moved";
+    let mut world = World::new(None);
+    spawned_record(&world, roaming, "local_1", "local_root", "cli-root", None);
+    world.fake.pass(2 * HOUR_MS);
+    spawned_record(&world, msix, "local_child", "local_child", "cli-child", Some("local_root"));
+    spawned_record(&world, moved, "local_grand", "local_grand", "cli-grand", Some("local_child"));
+    spawned_record(&world, roaming, "local_orphan", "local_orphan", "cli-orphan", Some("local_gone"));
+    spawned_record(&world, roaming, "local_self", "local_self", "cli-self", Some("local_self"));
+
+    for id in ["cli-root", "cli-child", "cli-grand", "cli-orphan", "cli-self"] {
+        world.told(json!({ "session_id": id, "hook_event_name": "UserPromptSubmit", "cwd": "C:/work/app", "prompt": "做" }));
+    }
+
+    assert_eq!(session_of(&world, "cli-root").parent_id, "");
+    let child = session_of(&world, "cli-child");
+    assert_eq!(child.link, "claude://claude.ai/epitaxy/local_child");
+    assert_eq!(child.parent_id, "cli-root");
+    assert_eq!(session_of(&world, "cli-grand").parent_id, "cli-child");
+    let orphan = session_of(&world, "cli-orphan");
+    assert_eq!(orphan.link, "claude://claude.ai/epitaxy/local_orphan");
+    assert_eq!(orphan.parent_id, "");
+    assert_eq!(session_of(&world, "cli-self").parent_id, "");
+}

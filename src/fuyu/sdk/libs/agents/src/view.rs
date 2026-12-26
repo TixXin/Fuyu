@@ -43,7 +43,12 @@ pub fn working<H: Harness>(desk: &Desk<H>, now: u64) -> usize {
     desk
         .sessions
         .iter()
-        .filter(|one| !one.ended && one.status == Status::Working && now.saturating_sub(one.updated_ms) < STALE_MS)
+        .filter(|one| {
+            !(one.turn_ms == 0 && !one.parent_id.is_empty())
+                && !one.ended
+                && one.status == Status::Working
+                && now.saturating_sub(one.updated_ms) < STALE_MS
+        })
         .count()
 }
 
@@ -235,6 +240,7 @@ fn session_row(env: &Env, one: &Session, new: bool, name: &str) -> fuyu_plugin::
         Status::Idle => ("circle", Tone::Dim, "status.idle"),
         Status::Working => ("loader", Tone::Accent, "status.working"),
         Status::Waiting => ("hand", Tone::Warn, "status.waiting"),
+        Status::Done if one.your_turn => ("corner-down-left", Tone::Warn, "status.yourTurn"),
         Status::Done => ("check", Tone::Good, "status.done"),
         Status::Failed => ("x", Tone::Danger, "status.failed"),
     };

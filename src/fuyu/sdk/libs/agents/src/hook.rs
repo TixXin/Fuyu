@@ -4,6 +4,27 @@ use serde_json::{Map, Value};
 const LONG_SPACES: &str = "        ";
 const INJECTED: [&str; 4] = ["task-notification", "system-reminder", "side-sessions-event", "ci-monitor-event"];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReplyMarker {
+    YourTurn,
+    Background,
+    Done,
+}
+
+pub fn reply_marker(text: &str) -> Option<ReplyMarker> {
+    let trimmed = text.trim_end();
+    let last = match trimmed.rfind('\n') {
+        Some(index) => &trimmed[index + 1..],
+        None => trimmed,
+    };
+    match last.trim().trim_end_matches('\u{FE0E}').trim_end_matches('\u{FE0F}') {
+        "↩" => Some(ReplyMarker::YourTurn),
+        "⋯" => Some(ReplyMarker::Background),
+        "✓" => Some(ReplyMarker::Done),
+        _ => None,
+    }
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Body {
@@ -18,6 +39,7 @@ pub struct Body {
     pub message: String,
     pub source: String,
     pub agent_id: Option<String>,
+    pub agent_type: String,
     pub permission_suggestions: Value,
     pub background_tasks: Option<Vec<Value>>,
     pub session_crons: Vec<Value>,
@@ -41,15 +63,24 @@ impl Body {
         Self::read(&Value::Object(object).to_string())
     }
 
+    pub fn reply_marker(&self) -> Option<ReplyMarker> {
+        reply_marker(&self.last_assistant_message)
+    }
+
+    pub fn your_turn(&self) -> bool {
+        self.reply_marker() == Some(ReplyMarker::YourTurn)
+    }
+
     pub fn waits_for_itself(&self) -> bool {
-        let mark = self.last_assistant_message.lines().map(str::trim).rfind(|line| !line.is_empty());
-        if matches!(mark, Some("✓" | "↩")) {
-            return false;
-        }
-        let marked = mark == Some("⋯");
-        match &self.background_tasks {
-            Some(tasks) => tasks.iter().any(|task| task["status"] == "running") || (marked && !self.session_crons.is_empty()),
-            None => marked,
+        match self.reply_marker() {
+            Some(ReplyMarker::Done | ReplyMarker::YourTurn) => false,
+            marker => {
+                let marked = marker == Some(ReplyMarker::Background);
+                match &self.background_tasks {
+                    Some(tasks) => tasks.iter().any(|task| task["status"] == "running") || (marked && !self.session_crons.is_empty()),
+                    None => marked,
+                }
+            }
         }
     }
 }
@@ -177,4 +208,23 @@ pub fn tool_text(tool: &str, input: &Value) -> String {
     };
     let text = main.unwrap_or_else(|| if input.is_null() { String::new() } else { input.to_string() });
     shown(&text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_only_a_standalone_trailing_reply_marker() {
+        assert_eq!(reply_marker("Which one?\n\n↩"), Some(ReplyMarker::YourTurn));
+        assert_eq!(reply_marker("Which one?\n  ↩\u{FE0F} \n"), Some(ReplyMarker::YourTurn));
+        assert_eq!(reply_marker("Started the build.\r\n⋯\r\n"), Some(ReplyMarker::Background));
+        assert_eq!(reply_marker("Done.\n  ✓\u{FE0E} "), Some(ReplyMarker::Done));
+        assert_eq!(reply_marker("✓"), Some(ReplyMarker::Done));
+        assert_eq!(reply_marker("Tests ✓"), None);
+        assert_eq!(reply_marker("Tests ↩"), None);
+        assert_eq!(reply_marker("↩\nmore text"), None);
+        assert_eq!(reply_marker("`↩`"), None);
+        assert_eq!(reply_marker(""), None);
+    }
 }

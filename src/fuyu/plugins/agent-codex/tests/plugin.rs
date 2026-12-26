@@ -120,3 +120,29 @@ fn hooks_another_plugin_holds_are_said_out_loud() {
     let mut world = World::on(relay, fs, None);
     assert!(world.shows("另一个插件"));
 }
+
+#[test]
+fn reply_markers_set_your_turn_or_keep_working() {
+    let mut world = World::new(None);
+    let saved = |world: &World| -> fuyu_contracts_agents::Session {
+        let list = world.fake.saved().expect("state")["sessions"].clone();
+        let sessions: Vec<fuyu_contracts_agents::Session> = serde_json::from_value(list).expect("sessions");
+        sessions.into_iter().find(|one| one.id == "s").expect("session")
+    };
+    world.says("UserPromptSubmit", json!({ "prompt": "走" }));
+    world.says("Stop", json!({ "last_assistant_message": "后台构建中\r\n⋯\u{FE0E}\r\n" }));
+    assert_eq!(saved(&world).status, fuyu_contracts_agents::Status::Working);
+    assert!(!saved(&world).your_turn);
+
+    world.says("Stop", json!({ "last_assistant_message": "要继续吗？\n\n↩" }));
+    assert_eq!(saved(&world).status, fuyu_contracts_agents::Status::Done);
+    assert!(saved(&world).your_turn);
+    assert!(world.rows().iter().any(|words| words == "轮到你"), "{:?}", world.rows());
+
+    world.says("UserPromptSubmit", json!({ "prompt": "继续" }));
+    assert!(!saved(&world).your_turn);
+    world.says("Stop", json!({ "last_assistant_message": "完工\n✓" }));
+    assert_eq!(saved(&world).status, fuyu_contracts_agents::Status::Done);
+    assert!(!saved(&world).your_turn);
+    assert!(world.rows().iter().any(|words| words == "做完了"), "{:?}", world.rows());
+}

@@ -160,3 +160,42 @@ fn the_record_file_the_hooks_name_goes_along_and_a_subagent_does_not_change_it()
     world.says("Stop", json!({}));
     assert_eq!(reported(&world).record, "C:/c/projects/p/s.jsonl");
 }
+
+#[test]
+fn subagent_hooks_report_a_child_session_under_its_parent() {
+    let mut world = World::new(None);
+    world.says("UserPromptSubmit", json!({ "prompt": "主任务" }));
+    world.says(
+        "PreToolUse",
+        json!({
+            "agent_id": "sub-1",
+            "agent_type": "Explore",
+            "tool_name": "Read",
+            "tool_input": { "file_path": "src/lib.rs" },
+        }),
+    );
+    let (_, list) = puts(&world).pop().expect("sessions");
+    let parent = list.iter().find(|one| one.id == "s").expect("parent");
+    let child = list.iter().find(|one| one.id == "sub-1").expect("child");
+    assert_eq!((parent.parent_id.as_str(), parent.status), ("", Status::Working));
+    assert_eq!(
+        (child.parent_id.as_str(), child.title.as_str(), child.status, child.ended),
+        ("s", "Explore", Status::Working, false)
+    );
+    assert_eq!(child.detail, "Read src/lib.rs");
+    assert_eq!(world.fake.trail("status").expect("trail").text, "Claude 工作中 1");
+
+    world.says("SubagentStop", json!({ "agent_id": "sub-1" }));
+    let (_, list) = puts(&world).pop().expect("sessions");
+    let stopped = list.iter().find(|one| one.id == "sub-1").expect("child");
+    assert_eq!((stopped.status, stopped.ended), (Status::Done, true));
+
+    world.says(
+        "PreToolUse",
+        json!({ "agent_id": "sub-2", "tool_name": "Bash", "tool_input": { "command": "ls" } }),
+    );
+    world.says("SessionEnd", json!({}));
+    let (_, list) = puts(&world).pop().expect("sessions");
+    let sub2 = list.iter().find(|one| one.id == "sub-2").expect("sub-2");
+    assert!(sub2.ended && sub2.status == Status::Idle);
+}

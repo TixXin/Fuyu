@@ -453,6 +453,35 @@ fn the_mark_at_the_end_of_the_reply_says_whether_the_turn_is_over() {
 }
 
 #[test]
+fn reply_markers_set_and_clear_your_turn_with_variation_selectors() {
+    let mut world = World::new(None);
+    let saved = |world: &World| -> fuyu_contracts_agents::Session {
+        let list = world.fake.saved().expect("state")["sessions"].clone();
+        let sessions: Vec<fuyu_contracts_agents::Session> = serde_json::from_value(list).expect("sessions");
+        sessions.into_iter().find(|one| one.id == "s").expect("session")
+    };
+    world.says("UserPromptSubmit", json!({ "prompt": "做" }));
+    world.says("Stop", json!({ "last_assistant_message": "选哪个？\n\n  ↩\u{FE0F} \n" }));
+    assert!(saved(&world).your_turn);
+    assert!(world.rows().iter().any(|words| words == "轮到你"), "{:?}", world.rows());
+
+    world.says("UserPromptSubmit", json!({ "prompt": "选甲" }));
+    assert!(!saved(&world).your_turn);
+    for plain in ["已经改好 ✓", "`↩`", "↩\n后面还有字", "好了\n  ✓\u{FE0E} "] {
+        world.says("UserPromptSubmit", json!({ "prompt": "继续" }));
+        world.says("Stop", json!({ "last_assistant_message": plain }));
+        assert!(!saved(&world).your_turn, "{plain}");
+        assert!(world.rows().iter().any(|words| words == "做完了"), "{plain}");
+    }
+
+    world.says("UserPromptSubmit", json!({ "prompt": "再问" }));
+    world.says("Stop", json!({ "last_assistant_message": "好吗？\r\n↩\u{FE0E}\r\n" }));
+    assert!(saved(&world).your_turn);
+    world.says("StopFailure", json!({}));
+    assert!(!saved(&world).your_turn);
+}
+
+#[test]
 fn text_the_app_put_into_a_prompt_is_not_the_title() {
     let mut world = World::new(None);
     let prompt = "<system-reminder>\n别说这个\n</system-reminder>\n修一下登录";
