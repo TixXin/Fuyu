@@ -4,9 +4,15 @@
 
   <h1>Fuyu</h1>
 
-  <p><b>데스크톱의 자잘한 일들을 섬 하나에</b></p>
+  <p><b>여백이 있는 작은 섬, 그 모습은 당신이 정해요.</b></p>
 
-  <p>이것 하나만 설치하면 충분합니다. 할 일, 클립보드, Telegram·Discord·WhatsApp 등의 메시지, 번역, 음악, AI 상태처럼 자주 쓰는 작은 도구들이 화면 위쪽의 작은 섬 하나에 모여 있고, 백그라운드에서 일이 생기면 섬이 먼저 알려 줍니다. Windows와 macOS를 모두 지원하고 iPhone·Android용 컴패니언 앱도 있으며, 무료 오픈 소스입니다.</p>
+  <p>
+    Fuyu는 바다 위에 떠 있는, 여백이 있는 작은 섬이에요.<br>
+    우리가 튼튼한 토대를 마련하면 사방에서 온 배들이 여러 가지 재료를 싣고 하나둘씩 닻을 내려요.<br>
+    마음에 드는 것을 골라 상상하던 섬을 조금씩 만들어 보세요.
+  </p>
+
+  <p>Fuyu는 Windows와 macOS에서 쓸 수 있는 무료 오픈 소스 데스크톱 섬이에요. iPhone과 Android용 연동 앱도 있어요. 할 일, 클립보드, 메시지, 번역, 음악, AI 에이전트 상태 표시부터 커뮤니티 플러그인까지 화면 위쪽의 작은 섬에 원하는 대로 담을 수 있어요.</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Windows용 다운로드 (x64)" width="156" height="38"></a>
