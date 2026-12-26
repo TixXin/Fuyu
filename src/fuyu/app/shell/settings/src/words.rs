@@ -83,6 +83,11 @@ words! {
     GroundSoftDark: "柔和深色", "Soft dark";
     GroundSoftLight: "柔和浅色", "Soft light";
     GroundLight: "浅色", "Light";
+    StageName: "岛现在的样子", "How the island looks now";
+    StageClosed: "收起", "Closed";
+    StageOpen: "展开", "Open";
+    StagePressToOpen: "点一下展开", "Click to open";
+    StagePressToClose: "点一下收起", "Click to close";
     Whereabouts: "现在的位置", "Where you are";
     Search: "搜索设置", "Search settings";
     SearchNothing: "没有找到", "Nothing found";

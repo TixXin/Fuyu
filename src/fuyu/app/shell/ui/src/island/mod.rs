@@ -15,6 +15,7 @@ mod look;
 pub(crate) mod mac;
 mod more;
 mod peek;
+mod picture;
 mod reading;
 mod said;
 
@@ -81,6 +82,7 @@ pub struct Island {
     host: Rc<dyn Host>,
     settings: IslandSettings,
     room: Room,
+    picture: Option<(f32, f32)>,
     seat: Option<Seat>,
     window: Cell<Option<AnyWindowHandle>>,
     pages: Vec<PageEntry>,
@@ -152,6 +154,7 @@ impl Island {
             host,
             settings: settings.cleaned(),
             room,
+            picture: None,
             seat: None,
             window: Cell::new(None),
             pages: Vec::new(),
@@ -354,12 +357,12 @@ impl Island {
         };
         let declared = self.active_entry().and_then(|page| page.height);
         let wanted = sizes.of(self.active.as_deref().unwrap_or_default(), declared);
+        let share = f64::from(self.picture_share());
         PanelSize {
-            width: wanted
-                .width
+            width: (wanted.width * share)
                 .min(max_expanded_width(1.0, self.room.width))
                 .min(self.room.width - 32.0),
-            height: wanted.height.min(self.room.height - 32.0),
+            height: (wanted.height * share).min(self.room.height - 32.0),
         }
     }
 
@@ -417,7 +420,7 @@ impl Island {
                 Frame::expanded(Shape {
                     width: panel.width,
                     height: panel.height,
-                    radius,
+                    radius: radius * f64::from(self.picture_share()),
                 })
             }
         };

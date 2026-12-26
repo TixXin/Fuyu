@@ -105,6 +105,7 @@ impl Island {
             turned: self.turned,
             scroll: &self.scroll,
             notch: self.lines.notch(),
+            share: self.picture_share(),
         };
         panel.draw(self.host.as_ref(), &theme, window, cx)
     }
@@ -186,14 +187,18 @@ impl Render for Island {
         #[cfg(test)]
         self.draws.set(self.draws.get() + 1);
         self.window.set(Some(window.window_handle()));
-        self.watch_window_edge(window, cx);
+        if self.picture.is_none() {
+            self.watch_window_edge(window, cx);
+        }
         self.turn_to_card(window, cx);
         let theme = Self::theme(cx);
         let (frame, notice) = self.frame(window, cx);
         let (ground_opacity, opacity) = self.see_through(window, cx);
         let stage = window.viewport_size();
-        self.put
-            .drawn_in(f32::from(stage.width), f32::from(stage.height));
+        let (stage_width, stage_height) = self
+            .picture
+            .unwrap_or((stage.width.into(), stage.height.into()));
+        self.put.drawn_in(stage_width, stage_height);
         let corner = self.put.spot_of((frame.shape.width, frame.shape.height));
         let shape = outline(frame.shape, corner, self.put.hugs_the_top());
         let shape = match self.lines.notch() {
@@ -247,6 +252,12 @@ impl Render for Island {
                 Face::Panel => {
                     let width = self.panel_size().width as f32;
                     let inside = self.panel(window, cx);
+                    let share = self.picture_share();
+                    let inside = if share < 1.0 {
+                        app_kit::smaller(share, inside).into_any_element()
+                    } else {
+                        inside
+                    };
                     Some(layer(width, frame.expanded, inside))
                 }
                 _ => None,
@@ -265,8 +276,9 @@ impl Render for Island {
             .overflow_hidden()
             .on_scroll(cx.listener(Self::scrolled))
             .children(expanded)
-            .children(
-                matches!(self.face, Face::Bar | Face::Strip | Face::Peek).then(|| {
+            .children({
+                let presses = matches!(self.face, Face::Bar | Face::Strip | Face::Peek);
+                (presses && self.picture.is_none()).then(|| {
                     let ring = theme.colors.focus;
                     let bar_only = self.face == Face::Peek;
                     let height = if bar_only {
@@ -294,8 +306,8 @@ impl Render for Island {
                         .on_mouse_down(MouseButton::Left, cx.listener(Self::hand_down))
                         .on_click(cx.listener(Self::island_clicked))
                         .on_aux_click(cx.listener(Self::island_aux_clicked))
-                }),
-            )
+                })
+            })
             .children(collapsed)
             .children(sweep)
             .when(self.files.is_ringed(), |made| {
@@ -317,6 +329,13 @@ impl Render for Island {
             .w(px(shape.width))
             .h(px(shape.height))
             .child(app_kit::stage(theme, island));
+        if self.picture.is_some() {
+            return div()
+                .size_full()
+                .opacity(opacity)
+                .child(ground(shape, color))
+                .child(island);
+        }
         div()
             .size_full()
             .when(opacity < 1.0, |made| made.opacity(opacity))

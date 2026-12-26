@@ -3,7 +3,8 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 use app_kernel::Preferences;
 use app_shell_native::{in_dock, to_front};
 use app_shell_settings::{Desk, FreshSettings, OpenFresh, OpenSettings, SettingsWindow, Target, open, open_fresh};
-use gpui::{App, Context, Render, Window, WindowHandle, WindowId};
+use app_shell_ui::Island;
+use gpui::{App, Context, Entity, Render, Window, WindowHandle, WindowId};
 
 #[derive(Default)]
 enum Shown {
@@ -84,7 +85,7 @@ impl Settings {
         }
     }
 
-    pub fn show_fresh(&self, cx: &mut App) {
+    pub fn show_fresh(&self, island: Option<Entity<Island>>, cx: &mut App) {
         if matches!(&*self.fresh.borrow(), Fresh::Opening) {
             return;
         }
@@ -93,7 +94,7 @@ impl Settings {
         }
         self.fresh.replace(Fresh::Opening);
         in_dock(true);
-        let opening = open_fresh(OpenFresh { source: self.desk(), kept: self.kept.clone() }, cx);
+        let opening = open_fresh(OpenFresh { source: self.desk(), kept: self.kept.clone(), island }, cx);
         let here = self.clone();
         cx.spawn(async move |cx| match opening.await {
             Ok(window) => {

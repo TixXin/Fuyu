@@ -53,6 +53,7 @@ pub struct Panel<'a> {
     pub turned: bool,
     pub scroll: &'a ScrollHandle,
     pub notch: Option<Notch>,
+    pub share: f32,
 }
 
 impl Panel<'_> {
@@ -60,7 +61,7 @@ impl Panel<'_> {
         let header = self.notch.map_or(TOP + HEADER, |notch| {
             (notch.height as f32).max(LOWEST_HEADER)
         });
-        header + GAP
+        (header + GAP) * self.share
     }
 
     pub fn draw(
@@ -79,12 +80,12 @@ impl Panel<'_> {
         lettered(theme)
             .w(px(self.width))
             .h(px(self.height))
-            .px(px(SIDE))
-            .when(self.notch.is_none(), |made| made.pt(px(TOP)))
-            .pb(px(SIDE))
+            .px(px(SIDE * self.share))
+            .when(self.notch.is_none(), |made| made.pt(px(TOP * self.share)))
+            .pb(px(SIDE * self.share))
             .flex()
             .flex_col()
-            .gap(px(GAP))
+            .gap(px(GAP * self.share))
             .child(header)
             .children(card)
             .child(body)
@@ -282,8 +283,8 @@ impl Panel<'_> {
         let inside = match page.standing {
             Standing::Ready => {
                 let room = size(
-                    px(self.width - 2.0 * SIDE),
-                    px(self.height - self.above_page() - SIDE),
+                    px(self.width - 2.0 * SIDE * self.share),
+                    px(self.height - self.above_page() - SIDE * self.share),
                 );
                 host.page(page, room, window, cx)
             }

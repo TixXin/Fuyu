@@ -1,5 +1,6 @@
 mod changes;
 mod ground;
+mod home;
 mod known;
 mod pages;
 mod panels;
@@ -10,10 +11,12 @@ mod tests;
 
 use std::{
     collections::HashMap,
+    rc::Rc,
     sync::Arc,
 };
 
 use app_kernel::Preferences;
+use app_shell_ui::Island;
 use app_kit::{
     Arrive, Ground, Size, Theme, Tone,
     context_menu::MenuButton,
@@ -32,7 +35,7 @@ use gpui::{
 };
 use serde::{Deserialize, Serialize};
 
-use self::{known::Known, panels::Panels, plugins::Shelf, size::{LEAST, Sizes, Stretch}};
+use self::{home::Stage, known::Known, panels::Panels, plugins::Shelf, size::{LEAST, Sizes, Stretch}};
 use crate::{CloseWindow, MinimizeWindow, Source, Word, ZoomWindow, window::writes::Writes};
 
 const GROUND: &str = "settings-ground";
@@ -58,6 +61,7 @@ impl Default for Side {
 pub struct OpenFresh {
     pub source: Arc<dyn Source>,
     pub kept: Preferences,
+    pub island: Option<Entity<Island>>,
 }
 
 pub struct FreshSettings {
@@ -68,6 +72,7 @@ pub struct FreshSettings {
     panels: Panels,
     at: SharedString,
     arrive: Arrive,
+    stage: Stage,
     shelf: Shelf,
     form: Entity<Form>,
     bare: bool,
@@ -90,7 +95,7 @@ pub struct FreshSettings {
 
 impl FreshSettings {
     fn new(opened: OpenFresh, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let OpenFresh { source, kept } = opened;
+        let OpenFresh { source, kept, island } = opened;
         let handle = cx.focus_handle();
         window.focus(&handle, cx);
         let ground = kept.get::<String>(GROUND).ok().flatten();
@@ -112,6 +117,7 @@ impl FreshSettings {
             cx.subscribe(&form, Self::note_typed),
             cx.observe_window_bounds(window, |this, window, cx| this.sized(window, cx)),
             cx.on_release(|this, cx| {
+                this.stage.let_go(cx);
                 let rest = this.rest();
                 cx.background_spawn(async move { rest() }).detach();
             }),
@@ -127,6 +133,7 @@ impl FreshSettings {
             panels: Panels::new(window, cx),
             at: pages::HOME.into(),
             arrive: Arrive::default(),
+            stage: Stage::new(island.as_ref(), cx),
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
             form,
             bare: true,
@@ -231,10 +238,11 @@ impl FreshSettings {
         self.send(Box::new(write), cx);
     }
 
-    fn page(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+    fn page(&self, theme: &Rc<Theme>, window: &Window, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let cards = &self.known.facts.cards;
         match self.at.as_ref() {
+            pages::HOME => return self.home(theme, window, cx),
             pages::CORE => return self.plugin_list(true, lang, cx),
             pages::OTHER => return self.plugin_list(false, lang, cx),
             _ => {}
@@ -288,7 +296,7 @@ impl Render for FreshSettings {
             let words = Text::plain("problem", problem).size(Size::S).paint(Tone::Danger).lines(3);
             div().flex_none().px(unit(SideShell::INSET)).pt(unit(14.0)).child(words)
         });
-        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&theme, cx));
+        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&theme, window, cx));
         let (read, picked, lang) = (cx.entity().downgrade(), cx.entity().downgrade(), theme.lang);
         let menu = move |window: &mut Window, cx: &mut App| {
             let made = read.read_with(cx, |this, cx| this.size_menu(lang, window, cx));

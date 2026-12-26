@@ -27,10 +27,10 @@ const FRAME: &str = "TaskbarFrame";
 const TRAY: &str = "SystemTray.";
 const PATIENCE_MS: u32 = 500;
 
-struct Apartment(bool);
+pub(super) struct Apartment(bool);
 
 impl Apartment {
-    fn enter() -> Self {
+    pub(super) fn enter() -> Self {
         Self(unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok())
     }
 }

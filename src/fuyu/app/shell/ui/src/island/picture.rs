@@ -1,0 +1,114 @@
+use std::rc::Rc;
+
+use app_shell_core::{
+    arbiter::desk::{Desk, Wishes},
+    open::{collapse::CollapseMode, session::OpenedBy},
+    settings::IslandSettings,
+};
+use gpui::{AnyElement, App, AppContext, Bounds, Context, Entity, Pixels, SharedString, Size, Window, point, px, size};
+
+use super::{Island, Room};
+use crate::{
+    host::{Deed, HeaderEntry, Host, PageEntry},
+    outline::SHOULDER,
+};
+
+const MARGIN: f64 = 32.0;
+const WHOLE: f32 = 1080.0;
+const SMALLEST: f32 = 0.5;
+
+struct Quiet(Rc<dyn Host>);
+
+impl Host for Quiet {
+    fn page(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
+        self.0.page(page, size, window, cx)
+    }
+
+    fn banner(&self, plugin: &str, id: &str, window: &mut Window, cx: &mut App) -> AnyElement {
+        self.0.banner(plugin, id, window, cx)
+    }
+
+    fn header(&self, entry: &HeaderEntry, window: &mut Window, cx: &mut App) -> AnyElement {
+        self.0.header(entry, window, cx)
+    }
+
+    fn line(&self, key: &SharedString, centered: bool, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+        self.0.line(key, centered, window, cx)
+    }
+
+    fn utc_offset_minutes(&self) -> i32 {
+        self.0.utc_offset_minutes()
+    }
+
+    fn told(&self, _: Deed, _: &mut App) {}
+}
+
+fn stays_put(settings: &IslandSettings) -> IslandSettings {
+    let mut still = IslandSettings { collapse: CollapseMode::Manual, hover_takes_keyboard: false, ..settings.clone() };
+    still.collapse_by_page.clear();
+    still.tuck = IslandSettings::default().tuck;
+    still
+}
+
+impl Island {
+    pub fn picture_of(real: &Entity<Self>, cx: &mut App) -> Entity<Self> {
+        let host = Rc::new(Quiet(Rc::clone(&real.read(cx).host)));
+        let made = cx.new(|cx| {
+            cx.observe(real, |island: &mut Self, real, cx| island.look_like(&real, cx)).detach();
+            let room = Room { width: 0.0, height: 0.0 };
+            let mut made = Self::new(host, IslandSettings::default(), Desk::new(Wishes::default(), []), room);
+            made.picture = Some((0.0, 0.0));
+            made
+        });
+        made.update(cx, |island, cx| island.look_like(real, cx));
+        made
+    }
+
+    fn look_like(&mut self, real: &Entity<Self>, cx: &mut Context<Self>) {
+        let real = real.read(cx);
+        self.settings = stays_put(&real.settings);
+        self.pages.clone_from(&real.pages);
+        self.book.clone_from(&real.book);
+        self.trail.clone_from(&real.trail);
+        self.sides = real.sides;
+        self.last.clone_from(&real.last);
+        self.copy_headers(real);
+        if self.is_open() && self.active_entry().is_none() {
+            self.active = self.first_page();
+        }
+        cx.notify();
+    }
+
+    pub(super) fn picture_share(&self) -> f32 {
+        self.picture.map_or(1.0, |(width, _)| (width / WHOLE).clamp(SMALLEST, 1.0))
+    }
+
+    pub fn draw_picture_in(&mut self, (width, height): (f32, f32), cx: &mut Context<Self>) {
+        if self.picture == Some((width, height)) {
+            return;
+        }
+        self.picture = Some((width, height));
+        let room = Room {
+            width: (f64::from(width) - 2.0 * f64::from(SHOULDER)).max(0.0),
+            height: f64::from(height) + MARGIN,
+        };
+        self.set_room(room, cx);
+    }
+
+    pub fn show_picture_open(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picture.is_none() || self.is_open() == open {
+            return;
+        }
+        if open {
+            self.unfold(OpenedBy::Hover, window, cx);
+        } else {
+            self.fold(window, cx);
+        }
+    }
+
+    pub fn outline_drawn(&self) -> Option<Bounds<Pixels>> {
+        let drawn = self.drawn?;
+        let (at, size) = (point(px(drawn.left), px(drawn.top)), size(px(drawn.width), px(drawn.height)));
+        Some(Bounds::new(at, size))
+    }
+}

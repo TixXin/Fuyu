@@ -21,6 +21,10 @@ impl Island {
         cx.notify();
     }
 
+    pub(super) fn copy_headers(&mut self, other: &Self) {
+        self.headers.entries.clone_from(&other.headers.entries);
+    }
+
     fn headers_here(&self) -> Vec<&HeaderEntry> {
         let entries = &self.headers.entries;
         let here = |entry: &&HeaderEntry| {

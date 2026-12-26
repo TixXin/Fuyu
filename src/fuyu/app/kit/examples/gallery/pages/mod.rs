@@ -7,6 +7,7 @@ mod choice;
 mod code;
 mod context_menu;
 mod crumbs;
+mod desk_card;
 mod diff;
 mod empty;
 mod entry;
@@ -100,6 +101,7 @@ pub const ALL: &[Page] = &[
     page("capsule", capsule::states, &["tab"]),
     page("crumbs", crumbs::states, &["tab"]),
     page("entry", entry::states, &["tab"]),
+    page("desk_card", desk_card::states, &["tab"]),
     page("strip", strip::states, &["tab"]),
     page("side_nav", side_nav::states, &["tab", "down"]),
     page("side_shell", side_shell::states, &[]),

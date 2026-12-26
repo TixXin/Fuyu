@@ -29,6 +29,7 @@ fn opened<'a>(
     let opened = OpenFresh {
         source: Arc::new(Told::default()),
         kept: given,
+        island: None,
     };
     let (_, cx) = cx.add_window_view(move |window, cx| FreshSettings::new(opened, window, cx));
     cx.run_until_parked();
