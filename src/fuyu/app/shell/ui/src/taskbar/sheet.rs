@@ -11,7 +11,7 @@ use crate::letters::lettered;
 
 pub struct Sheet {
     host: Rc<dyn StripHost>,
-    name: SharedString,
+    pub(super) name: SharedString,
     light: bool,
 }
 

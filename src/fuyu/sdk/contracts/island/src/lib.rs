@@ -1,9 +1,14 @@
 //! The island itself, provided by the main program.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::{collections::BTreeMap, sync::{Mutex, MutexGuard, PoisonError}};
 
-use fuyu_api::{BoxFuture, Caller, Failure, service};
+use fuyu_api::{BoxFuture, Caller, Failure};
 use serde::{Deserialize, Serialize};
+
+mod protocol;
+mod windows;
+pub use protocol::{Island, IslandV1, WindowHost};
+pub use windows::{OpenInstance, UpdateWindow, WindowBounds, WindowInfo, WindowKind};
 
 /// The service name.
 pub const SERVICE: &str = "island/v1";
@@ -100,38 +105,6 @@ pub struct Stay {
     pub on: bool,
 }
 
-service! {
-    /// Open and fold the island, and the other windows of the main program a plugin may ask for.
-    pub trait Island as IslandV1 = "island/v1" {
-        /// Open the island at a page, and give it the keyboard when the user asked for this. Fails
-        /// with `not-found` when the plugin is off or has no such page.
-        async fn open(Open) -> ();
-        /// Fold the island.
-        async fn close(()) -> ();
-        /// Open the settings of the main program at a plugin: your own, or one the user has to set
-        /// up before yours can go on. Only when the user asked for it: fails with `unsupported`
-        /// otherwise, and with `not-found` when that plugin is off or not there.
-        async fn settings(Settings) -> ();
-        /// Open a window of your own, or bring it to the front when it is open already. Only when
-        /// the user asked for it: fails with `unsupported` otherwise, and with `not-found` when you
-        /// have no such window.
-        async fn open_window(OpenWindow) -> ();
-        /// Close a window of your own. Closing one that is not open does nothing; `not-found` when
-        /// you have no such window.
-        async fn close_window(CloseWindow) -> ();
-        /// Say that a page of your own is busy, such as with a text half written: while it shows,
-        /// the island does not fold when the pointer leaves or another program is used, and the
-        /// user gets a button to fold it. Say `held: false` when the work is done; it also ends
-        /// when your plugin stops. `not-found` when you are off or have no such page.
-        async fn hold(Hold) -> ();
-        /// Say that something of yours is going on, such as a song or a to-do in progress: the
-        /// island does not tuck itself away when it is left alone. It does not bring a tucked
-        /// island back, and the user can still tuck it. Say `on: false` when it is over; it also
-        /// ends when your plugin stops. `not-found` when you are off.
-        async fn stay(Stay) -> ();
-    }
-}
-
 /// An island for plugin tests: it remembers what was asked of it.
 #[derive(Default)]
 pub struct FakeIsland(Mutex<Asked>);
@@ -141,6 +114,7 @@ struct Asked {
     pages: Vec<Option<String>>,
     settings: Vec<String>,
     windows: Vec<OpenWindow>,
+    live: BTreeMap<(String, String), WindowInfo>,
     closed: Vec<String>,
     held: Vec<Hold>,
     stays: Vec<bool>,
@@ -198,14 +172,55 @@ impl Island for FakeIsland {
         Box::pin(std::future::ready(Ok(())))
     }
 
-    fn open_window(&self, _caller: Caller, request: OpenWindow) -> BoxFuture<'_, Result<(), Failure>> {
-        self.lock().windows.push(request);
+    fn open_window(&self, caller: Caller, request: OpenWindow) -> BoxFuture<'_, Result<(), Failure>> {
+        self.open_instance(caller, request.into())
+    }
+
+    fn open_instance(&self, caller: Caller, request: OpenInstance) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move {
+            request.validate()?;
+            let id = request.id();
+            let key = (caller.plugin().unwrap_or_default().to_owned(), id.clone());
+            let mut asked = self.lock();
+            asked.windows.push(OpenWindow { window: id.clone(), at: request.at });
+            let info = asked.live.entry(key).or_insert_with(|| WindowInfo {
+                title: request.window,
+                id,
+                kind: WindowKind::Normal,
+                bounds: WindowBounds { width: 760, height: 540, ..WindowBounds::default() },
+                topmost: false,
+                click_through: false,
+                visible: true,
+                closed: false,
+            });
+            info.visible = true;
+            info.click_through = false;
+            Ok(())
+        })
+    }
+
+    fn close_window(&self, caller: Caller, request: CloseWindow) -> BoxFuture<'_, Result<(), Failure>> {
+        let mut asked = self.lock();
+        asked.live.remove(&(caller.plugin().unwrap_or_default().to_owned(), request.window.clone()));
+        asked.closed.push(request.window);
         Box::pin(std::future::ready(Ok(())))
     }
 
-    fn close_window(&self, _caller: Caller, request: CloseWindow) -> BoxFuture<'_, Result<(), Failure>> {
-        self.lock().closed.push(request.window);
-        Box::pin(std::future::ready(Ok(())))
+    fn update_window(&self, caller: Caller, request: UpdateWindow) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move {
+            let key = (caller.plugin().unwrap_or_default().to_owned(), request.id.clone());
+            let mut asked = self.lock();
+            let info = asked.live.get_mut(&key).ok_or_else(|| Failure::new(Failure::NOT_FOUND, "window not found"))?;
+            *info = info.updated(&request, caller.by_user)?;
+            info.visible = request.visible.unwrap_or(info.visible);
+            Ok(())
+        })
+    }
+
+    fn windows(&self, caller: Caller, (): ()) -> BoxFuture<'_, Result<Vec<WindowInfo>, Failure>> {
+        let owner = caller.plugin().unwrap_or_default();
+        let windows = self.lock().live.iter().filter(|((plugin, _), _)| plugin == owner).map(|(_, info)| info.clone()).collect();
+        Box::pin(std::future::ready(Ok(windows)))
     }
 
     fn hold(&self, _caller: Caller, request: Hold) -> BoxFuture<'_, Result<(), Failure>> {
