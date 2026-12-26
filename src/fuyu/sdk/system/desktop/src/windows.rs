@@ -53,6 +53,17 @@ pub struct Focus {
     pub id: u64,
 }
 
+/// Where to put a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Place {
+    /// [`Window::id`].
+    pub id: u64,
+    /// The part of the screen it is to show on, counted as [`Window::bounds`]: the shadow and the
+    /// invisible border around it are not part of it.
+    pub bounds: Bounds,
+}
+
 service! {
     /// The windows of other programs.
     pub trait Windows as WindowsV1 = "windows/v1" {
@@ -66,6 +77,14 @@ service! {
         /// there is no such window and `failed` when the system refuses. On macOS without the
         /// Accessibility permission only its program comes forward, which counts as done.
         async fn focus(Focus) -> ();
+        /// Move and resize a window, restoring it first when minimized or maximized. It does not
+        /// come forward and the order of the windows stays. Answers where it is afterwards, which
+        /// differs from what was asked when the program does not let its window have that size.
+        /// Fails with `gone` when there is no such window, `protected` when it is one of Fuyu's
+        /// own, `bad-params` when the size is not above zero, `os-permission` on macOS without the
+        /// Accessibility permission and `failed` when the system or the program refuses, as it
+        /// does for a window in a full screen space of macOS.
+        async fn place(Place) -> Bounds;
         /// The bounds of the screens that a program covers full screen. A maximized window does
         /// not count.
         async fn covered(()) -> Vec<Bounds>;
@@ -90,6 +109,8 @@ pub struct FakeWindows {
 struct FakeState {
     windows: Vec<Window>,
     covered: Vec<Bounds>,
+    places: Vec<Place>,
+    refusal: Option<Failure>,
 }
 
 impl FakeWindows {
@@ -101,6 +122,16 @@ impl FakeWindows {
     /// The covered screens from here on.
     pub fn set_covered(&self, covered: Vec<Bounds>) {
         self.lock().covered = covered;
+    }
+
+    /// The windows that were moved so far, and where to.
+    pub fn places(&self) -> Vec<Place> {
+        self.lock().places.clone()
+    }
+
+    /// What [`Windows::place`] fails with from here on; none lets windows move again.
+    pub fn refuse_places(&self, failure: Option<Failure>) {
+        self.lock().refusal = failure;
     }
 
     fn lock(&self) -> MutexGuard<'_, FakeState> {
@@ -134,6 +165,21 @@ impl Windows for FakeWindows {
             state.windows.insert(0, window);
         });
         answer(done.ok_or_else(|| Failure::new("gone", "no such window")))
+    }
+
+    fn place(&self, _caller: Caller, request: Place) -> BoxFuture<'_, Result<Bounds, Failure>> {
+        let mut state = self.lock();
+        if let Some(refusal) = state.refusal.clone() {
+            return answer(Err(refusal));
+        }
+        let Some(window) = state.windows.iter_mut().find(|one| one.id == request.id) else {
+            return answer(Err(Failure::new("gone", "no such window")));
+        };
+        window.bounds = request.bounds;
+        window.minimized = false;
+        window.maximized = false;
+        state.places.push(request);
+        answer(Ok(request.bounds))
     }
 
     fn covered(

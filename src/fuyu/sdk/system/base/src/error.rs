@@ -23,6 +23,8 @@ pub enum Code {
     Damaged,
     /// The other end could not be reached: offline, no such host, refused.
     Unreachable,
+    /// That is off limits, whoever asks.
+    Protected,
     /// The request itself is wrong.
     Invalid,
     /// Anything else.
@@ -41,6 +43,7 @@ impl Code {
             Self::Gone => "gone",
             Self::Damaged => "damaged",
             Self::Unreachable => "unreachable",
+            Self::Protected => "protected",
             Self::Invalid => "invalid",
             Self::Failed => "failed",
         }
@@ -113,6 +116,11 @@ impl Error {
     /// [`Code::Unreachable`].
     pub fn unreachable(message: impl Into<String>) -> Self {
         Self::new(Code::Unreachable, message)
+    }
+
+    /// [`Code::Protected`].
+    pub fn protected(message: impl Into<String>) -> Self {
+        Self::new(Code::Protected, message)
     }
 
     /// [`Code::Invalid`].
