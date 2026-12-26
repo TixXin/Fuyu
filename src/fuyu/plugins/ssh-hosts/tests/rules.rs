@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
 use fuyu_system_base::timer::{FakeTimer, Pace, TURN_BYTES};
-use fuyu_system_machine::process::Output;
+use fuyu_system_machine::process::Said;
 use serde_json::{Map, Value, json};
 use ssh_hosts::hosts::{
     CustomHost, HostBook, HostProblem, MAX_CUSTOM, MAX_ENABLED, SshTarget, format_custom_address,
@@ -18,9 +18,9 @@ use ssh_hosts::ssh_config::{
     island_config, parse_config_hosts, parse_config_hosts_paced, written_value,
 };
 use ssh_hosts::tunnel::{
-    Heard, HostTunnel, LiveState, MAX_TUNNELS, PortCheckProblem, TunnelBook, TunnelProblem,
+    Heard, HostTunnel, LiveState, MAX_TUNNELS, PortCheckProblem, Story, TunnelBook, TunnelProblem,
     backoff_ms, export_line, hear, parse_remote_port, port_listening, ssh_args,
-    ssh_args_with_config, summarize_tunnel_exit,
+    ssh_args_with_config,
 };
 
 fn block_on<T>(future: impl Future<Output = T>) -> T {
@@ -403,28 +403,38 @@ fn tunnel_rules_keep_real_exit_reasons_parse_ports_and_cap_backoff() {
         hear("Error: remote port forwarding failed for listen port 10089"),
         Heard::PortTaken
     );
-    let exit_out = Output {
-        code: Some(255),
-        stdout: String::new(),
-        stderr: "\
-            OpenSSH_9.5p1\n\
-            ** WARNING: post-quantum kex\n\
-            Authenticated to example.invalid ([192.0.2.1]:22) using \"publickey\".\n\
-            debug1: remote forward success for: listen 127.0.0.1:10089, connect 127.0.0.1:7897\n\
-            Connection to example.invalid closed by remote host.\n\
-            Transferred: sent 3512, received 3120 bytes, in 61.2 seconds\n\
-            Bytes per second: sent 57.4, received 51.0\n"
-            .to_owned(),
-        truncated: false,
-    };
-    let (state, was_up) = summarize_tunnel_exit(&exit_out);
-    assert!(was_up);
+    let lines = [
+        "OpenSSH_9.5p1",
+        "** WARNING: post-quantum kex",
+        "Authenticated to example.invalid ([192.0.2.1]:22) using \"publickey\".",
+        "debug1: remote forward success for: listen 127.0.0.1:10089, connect 127.0.0.1:7897",
+        "Connection to example.invalid closed by remote host.",
+        "Transferred: sent 3512, received 3120 bytes, in 61.2 seconds",
+        "Bytes per second: sent 57.4, received 51.0",
+    ];
+    let said = |seq: u64, line: &str| Said { seq, line: line.into(), error: true, ended: None };
+    let mut story = Story::default();
+    let mut up_at = Vec::new();
+    for (seq, line) in (1..).zip(lines) {
+        story.hear(&said(seq, line));
+        up_at.push(story.up);
+    }
+    assert_eq!(up_at, [false, false, false, true, true, true, true]);
+    let state = story.end(Some(255));
     assert_eq!(
         state,
         LiveState::Failed(
             "ssh exited with 255: Connection to example.invalid closed by remote host.".to_owned()
         )
     );
+
+    let mut late = Story::default();
+    late.hear(&said(900, "debug1: channel 0: new"));
+    assert!(late.up, "the line that says so was forgotten long ago");
+    assert_eq!(late.end(None), LiveState::Failed("ssh was stopped".to_owned()));
+    let mut taken = Story::default();
+    taken.hear(&said(1, "Error: remote port forwarding failed for listen port 10089"));
+    assert_eq!(taken.end(Some(255)), LiveState::PortInUse);
 
     let netstat = "Proto Recv-Q Send-Q Local Address Foreign Address State\n\
         tcp 0 0 127.0.0.1:37897 0.0.0.0:* LISTEN\n\

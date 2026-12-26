@@ -1,6 +1,6 @@
-use fuyu_plugin::Env;
 use fuyu_plugin::api::Caller;
-use fuyu_system_machine::process::{Output, Run};
+use fuyu_plugin::{Env, Watch};
+use fuyu_system_machine::process::{Kept, Run, Said};
 use serde::{Deserialize, Serialize};
 
 use crate::hosts::{SshTarget, is_valid_alias};
@@ -108,7 +108,9 @@ pub struct TunnelRuntime {
     pub invalid_port: bool,
     pub run_seq: u64,
     pub state: LiveState,
-    pub started_ms: u64,
+    pub kept: Option<Kept>,
+    pub story: Story,
+    pub listening: Option<Watch>,
     pub local_port: Option<u16>,
     pub failures: u32,
 }
@@ -199,31 +201,41 @@ pub fn hear(line: &str) -> Heard {
     }
 }
 
-pub fn summarize_tunnel_exit(output: &Output) -> (LiveState, bool) {
-    let mut was_up = false;
-    let mut port_taken = false;
-    let mut last_said = String::new();
-    for line in output.stderr.lines() {
-        match hear(line) {
-            Heard::Up => was_up = true,
-            Heard::PortTaken => port_taken = true,
-            Heard::Said(words) => last_said = words,
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Story {
+    pub up: bool,
+    pub heard: u64,
+    port_taken: bool,
+    last_said: String,
+}
+
+impl Story {
+    pub fn hear(&mut self, said: &Said) {
+        let missed_the_start = self.heard == 0 && said.seq > 1;
+        self.up |= missed_the_start;
+        self.heard = said.seq;
+        match hear(&said.line) {
+            Heard::Up => self.up = true,
+            Heard::PortTaken => self.port_taken = true,
+            Heard::Said(words) => self.last_said = words,
             Heard::Noise => {}
         }
     }
-    if port_taken {
-        return (LiveState::PortInUse, was_up);
+
+    pub fn end(&self, code: Option<i32>) -> LiveState {
+        if self.port_taken {
+            return LiveState::PortInUse;
+        }
+        let exit_words = match code {
+            Some(code) => format!("exited with {code}"),
+            None => "was stopped".to_owned(),
+        };
+        LiveState::Failed(if self.last_said.is_empty() {
+            format!("ssh {exit_words}")
+        } else {
+            format!("ssh {exit_words}: {}", self.last_said)
+        })
     }
-    let exit_words = match output.code {
-        Some(code) => format!("exited with {code}"),
-        None => "was stopped".to_owned(),
-    };
-    let detail = if last_said.is_empty() {
-        format!("ssh {exit_words}")
-    } else {
-        format!("ssh {exit_words}: {last_said}")
-    };
-    (LiveState::Failed(detail), was_up)
 }
 
 pub fn port_listening(output: &str, port: u16) -> Result<bool, PortCheckProblem> {

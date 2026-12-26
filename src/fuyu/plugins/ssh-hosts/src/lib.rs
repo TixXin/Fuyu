@@ -3,6 +3,7 @@ pub mod old;
 pub mod page;
 pub mod proxy;
 pub mod services;
+mod link;
 mod settings;
 pub mod ssh_config;
 pub mod tunnel;
@@ -10,11 +11,11 @@ mod upkeep;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use fuyu_plugin::api::{Caller, Edit};
+use fuyu_plugin::api::Edit;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Row, Surface, Texts, Watch};
-use fuyu_system_base::timer::{After, Due, TURN_BYTES, TimerV1};
+use fuyu_system_base::timer::{Due, TURN_BYTES, TimerV1};
 use fuyu_system_data::fs::{Changed as FsChanged, Watch as FsWatch};
-use fuyu_system_machine::process::Output;
+use fuyu_system_machine::process::{Kept, Said};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -24,10 +25,9 @@ use crate::page::tunnel_port_key;
 use crate::proxy::LocalProxy;
 use crate::services::DiskV1;
 use crate::tunnel::{
-    LiveState, PortCheckProblem, PortQuestion, STABLE_MS, TunnelBook, TunnelProblem, TunnelRuntime,
-    backoff_ms, export_line, summarize_tunnel_exit,
+    PortCheckProblem, PortQuestion, TunnelBook, TunnelProblem, TunnelRuntime, export_line,
 };
-use crate::upkeep::{edit_on_surfaces, retry_timer_id};
+use crate::upkeep::edit_on_surfaces;
 
 pub const MAIN_PAGE: &str = "main";
 pub const SETTINGS_PAGE: &str = "manage";
@@ -199,11 +199,17 @@ pub enum Act {
         result: Result<bool, PortCheckProblem>,
     },
     #[serde(skip)]
-    TunnelExited {
+    TunnelStarted {
         host: String,
         seq: u64,
-        result: Result<Output, String>,
+        result: Result<(Kept, Vec<Said>), String>,
     },
+    #[serde(skip)]
+    TunnelSaid { host: String, run: u64, said: Said },
+    #[serde(skip)]
+    TunnelGone { host: String, run: u64 },
+    #[serde(skip)]
+    TunnelsKept(Vec<Kept>),
     #[serde(skip)]
     Copied(Result<(), Failure>),
     #[serde(skip)]
@@ -259,6 +265,7 @@ impl Plugin for SshHosts {
         if !self.imported {
             self.start_import(cx);
         }
+        self.look_at_kept_tunnels(cx);
         self.reconcile_tunnels(false, cx);
     }
 
@@ -522,43 +529,10 @@ impl Plugin for SshHosts {
                     }
                 }
             }
-            Act::TunnelExited { host, seq, result } => {
-                if !self.tunnels.get(&host).is_some_and(|item| item.enabled) {
-                    return;
-                }
-                let Some(rt) = self.screen.runtime.get_mut(&host) else {
-                    return;
-                };
-                if rt.run_seq != seq {
-                    return;
-                }
-                let elapsed = cx.now_ms().saturating_sub(rt.started_ms);
-                let (next_state, was_up) = match result {
-                    Ok(output) => summarize_tunnel_exit(&output),
-                    Err(reason) => (LiveState::Failed(reason), false),
-                };
-                if was_up && elapsed >= STABLE_MS {
-                    rt.failures = 1;
-                } else {
-                    rt.failures = rt.failures.saturating_add(1);
-                }
-                let delay_ms = backoff_ms(rt.failures);
-                rt.state = next_state;
-                let retry_id = retry_timer_id(&host);
-                let timer = cx.service::<TimerV1>();
-                cx.send(async move {
-                    timer
-                        .after(
-                            Caller::default(),
-                            After {
-                                id: retry_id,
-                                millis: delay_ms,
-                                notice: None,
-                            },
-                        )
-                        .await
-                });
-            }
+            Act::TunnelStarted { host, seq, result } => self.tunnel_started(&host, seq, result, cx),
+            Act::TunnelSaid { host, run, said } => self.tunnel_said(&host, run, &said, cx),
+            Act::TunnelGone { host, run } => self.tunnel_gone(&host, run, cx),
+            Act::TunnelsKept(kept) => self.let_go_of_leftovers(kept, cx),
             Act::Copied(result) => match result {
                 Ok(()) => {
                     self.screen.problem = None;

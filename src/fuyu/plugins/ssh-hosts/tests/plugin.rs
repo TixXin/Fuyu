@@ -3,13 +3,14 @@ mod support;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use fuyu_plugin::Plugin;
-use fuyu_plugin::api::{Failure, Frame};
-use fuyu_plugin::fake::{LOCALES, assert_texts};
+use fuyu_plugin::{Plugin, Surface};
+use fuyu_plugin::api::{Caller, Failure, Frame};
+use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::{Control, Node};
 use fuyu_system_base::timer::{Due, TimerV1};
 use fuyu_system_data::fs::{Change, ChangeKind, Changed as FsChanged, FsV1};
 use fuyu_system_input::clipboard::{ClipboardV1, Data};
+use fuyu_system_machine::process::{Exit, Keep, Kept, Process, ProcessV1, Said};
 use serde_json::{Value, json};
 use ssh_hosts::{LIST_ID, PROXY_TIMER, SshHosts};
 use support::{
@@ -292,7 +293,8 @@ fn proxy_timer_stops_when_idle_and_reconnects_tunnels_when_local_proxy_changes()
         "enabled tunnel keeps proxy watch active while hidden"
     );
 
-    world.process.clear_runs();
+    let first = world.process.kept.keeps();
+    assert_eq!(first.len(), 1);
     world.fs.put(
         &format!("{CONFIG_DIR}/io.github.clash-verge-rev.clash-verge-rev/clash-verge.yaml"),
         b"mixed-port: 7899\n".to_vec(),
@@ -307,14 +309,12 @@ fn proxy_timer_stops_when_idle_and_reconnects_tunnels_when_local_proxy_changes()
             missed: false,
         },
     );
-    let runs = world.process.runs();
+    let keeps = world.process.kept.keeps();
+    assert_eq!(keeps.len(), 2);
+    assert_eq!(keeps[1].id, first[0].id, "the new one takes the place of the old one");
     assert!(
-        runs.iter().any(|run| {
-            run.args
-                .iter()
-                .any(|arg| arg == "127.0.0.1:10089:127.0.0.1:7899")
-        }),
-        "tunnel reconnected to new local proxy port: {runs:?}"
+        keeps[1].args.iter().any(|arg| arg == "127.0.0.1:10089:127.0.0.1:7899"),
+        "tunnel reconnected to new local proxy port: {keeps:?}"
     );
 
     fake.show(&page);
@@ -349,14 +349,15 @@ fn switching_off_during_port_check_stays_off_and_two_questions_stay_independent(
     );
     assert!(!fake.plugin().tunnels.get("zcm6").unwrap().enabled);
     assert!(
-        fake.calls().is_empty(),
+        waiting(&fake, "keep").is_none() && waiting(&fake, "run").is_none(),
         "stale port check must not launch a tunnel after being switched off"
     );
 
     fake.type_into(&page, "port:ln2", "20089");
     fake.toggle(&page, "zcm6 的代理隧道", true);
     fake.toggle(&page, "ln2 的代理隧道", true);
-    let pending: Vec<_> = fake.calls().to_vec();
+    let pending: Vec<_> =
+        fake.calls().iter().filter(|call| call.method == "run").cloned().collect();
     assert_eq!(pending.len(), 2);
 
     fake.reply(
@@ -441,34 +442,135 @@ fn tunnel_failure_keeps_real_reason_backs_off_and_resets_after_stable_minute() {
         },
     );
     assert_eq!(world.timer.set_for("retry:zcm6"), Some(10_000));
+}
 
-    let manual_world = World::new();
-    manual_world.put_ssh_config("Host zcm6\n");
-    let mut manual = manual_world.fake_manual_process().start();
-    manual.show(&page);
-    answer_process_lists(&mut manual);
-    manual.type_into(&page, "port:zcm6", "10089");
-    manual.toggle(&page, "zcm6 的代理隧道", true);
-    let port_call = manual.calls()[0].id;
-    manual.reply(port_call, &ok_output("", ""));
+fn open_tunnel(world: &World) -> (Fake<SshHosts>, Surface) {
+    world.put_ssh_config("Host zcm6\n");
+    let page = main_surface();
+    let mut fake = world.fake().start();
+    fake.show(&page);
+    fake.type_into(&page, "port:zcm6", "10089");
+    fake.toggle(&page, "zcm6 的代理隧道", true);
+    (fake, page)
+}
 
-    let ssh_g_call = manual.calls()[0].id;
-    manual.reply(ssh_g_call, &ok_output("hostname zcm6\nport 22\n", ""));
+fn page_says(fake: &mut Fake<SshHosts>, page: &Surface, words: &str) -> bool {
+    fake.texts(page).iter().any(|line| line.contains(words))
+}
 
-    let tunnel_call = manual.calls()[0].id;
-    manual.pass(65_000);
-    manual.reply(
-        tunnel_call,
-        &fail_output(
-            255,
-            "debug1: remote forward success\nConnection closed by remote host.\n",
-        ),
-    );
-    assert_eq!(
-        manual_world.timer.set_for("retry:zcm6"),
-        Some(5_000),
-        "a tunnel that stayed up for over 60s resets its retry backoff to 5s"
-    );
+const UP: &str =
+    "debug1: remote forward success for: listen 127.0.0.1:10089, connect 127.0.0.1:7897";
+
+#[test]
+fn a_tunnel_is_connected_only_once_ssh_says_so_and_then_only_its_end_is_heard() {
+    let world = World::new();
+    let (mut fake, page) = open_tunnel(&world);
+    world.process.set_started(fake.now());
+    assert!(page_says(&mut fake, &page, "隧道连接中"));
+
+    let said = world.process.print(1, 1, "debug1: Connecting to zcm6 port 22.");
+    fake.emit(ProcessV1::said(), &said);
+    assert!(page_says(&mut fake, &page, "隧道连接中"));
+    let said = world.process.print(1, 2, UP);
+    fake.emit(ProcessV1::said(), &said);
+    assert!(page_says(&mut fake, &page, "隧道已连接"));
+
+    let noise = world.process.print(1, 3, "debug1: channel 0: new [127.0.0.1]");
+    assert_eq!(fake.emit(ProcessV1::said(), &noise), 0, "each connection would wake the plugin");
+    let gone = Exit { pid: 10_001, code: Some(255) };
+    assert_eq!(fake.emit(ProcessV1::exit(), &gone), 1);
+    for said in [
+        world.process.print(1, 4, "Connection closed by remote host."),
+        world.process.finish(1, 5, 255),
+    ] {
+        assert_eq!(fake.emit(ProcessV1::said(), &said), 1);
+    }
+    assert!(page_says(&mut fake, &page, "Connection closed by remote host."));
+    assert_eq!(world.timer.set_for("retry:zcm6"), Some(5_000));
+    assert_eq!(fake.emit(ProcessV1::said(), &noise), 0);
+}
+
+#[test]
+fn a_tunnel_that_was_up_for_a_minute_starts_over_with_a_short_wait() {
+    let world = World::new();
+    world.process.set_started(0);
+    let died = || Ok(fail_output(255, format!("{UP}\nConnection closed by remote host.\n")));
+    for _ in 0..3 {
+        world.process.queue_tunnel("zcm6", died());
+    }
+    let (mut fake, _) = open_tunnel(&world);
+    let due = Due {
+        id: "retry:zcm6".to_owned(),
+        seq: 1,
+        due_ms: 5_000,
+        fired_ms: 5_000,
+        missed: false,
+    };
+    fake.emit(TimerV1::due(), &due);
+    assert_eq!(world.timer.set_for("retry:zcm6"), Some(5_000));
+    world.process.set_started(u64::MAX);
+    fake.emit(TimerV1::due(), &due);
+    assert_eq!(world.timer.set_for("retry:zcm6"), Some(10_000));
+}
+
+#[test]
+fn a_new_instance_goes_on_with_the_tunnels_of_the_one_before() {
+    let world = World::new();
+    let (mut fake, page) = open_tunnel(&world);
+    let said = world.process.print(1, 1, UP);
+    fake.emit(ProcessV1::said(), &said);
+    let left = Keep { id: "tunnel:gone".into(), program: "ssh".into(), ..Keep::default() };
+    drop(world.process.kept.keep(Caller::default(), left));
+    let state = fake.stop();
+    assert!(world.process.kept.let_go_of().is_empty(), "a restart must not end a tunnel");
+
+    let mut next = world.fake().state(state).start();
+    next.show(&page);
+    assert!(page_says(&mut next, &page, "隧道已连接"));
+    let tunnels = world.process.kept.keeps();
+    assert_eq!(tunnels.iter().filter(|keep| keep.id == "tunnel:zcm6").count(), 1);
+    assert_eq!(world.process.kept.let_go_of(), ["tunnel:gone"], "nobody wants that one any more");
+
+    next.toggle(&page, "zcm6 的代理隧道", false);
+    assert_eq!(world.process.kept.let_go_of(), ["tunnel:gone", "tunnel:zcm6"]);
+    let gone = Exit { pid: 10_001, code: None };
+    assert_eq!(next.emit(ProcessV1::exit(), &gone), 0);
+}
+
+#[test]
+fn a_tunnel_switched_off_while_it_starts_is_let_go_of() {
+    let world = World::new();
+    world.put_ssh_config("Host zcm6\n");
+    let page = main_surface();
+    let mut fake = world.fake_manual_process().start();
+    fake.show(&page);
+    answer_process_lists(&mut fake);
+    fake.type_into(&page, "port:zcm6", "10089");
+    fake.toggle(&page, "zcm6 的代理隧道", true);
+    answer(&mut fake, "run", &ok_output("", ""));
+    answer(&mut fake, "run", &ok_output("hostname zcm6\nport 22\n", ""));
+    let kept = Kept {
+        id: "tunnel:zcm6".into(),
+        pid: 7,
+        run: 1,
+        started_ms: 0,
+        ended: None,
+    };
+    let starting = waiting(&fake, "keep").expect("the tunnel starts");
+    fake.toggle(&page, "zcm6 的代理隧道", false);
+    answer(&mut fake, "let_go", &false);
+    fake.reply(starting, &kept);
+    answer(&mut fake, "lines", &Vec::<Said>::new());
+    assert!(waiting(&fake, "let_go").is_some(), "it would stay without anybody knowing");
+}
+
+fn waiting(fake: &Fake<SshHosts>, method: &str) -> Option<u64> {
+    fake.calls().iter().find(|call| call.method == method).map(|call| call.id)
+}
+
+fn answer(fake: &mut Fake<SshHosts>, method: &str, value: &impl serde::Serialize) {
+    let id = waiting(fake, method).unwrap_or_else(|| panic!("no {method}: {:?}", fake.calls()));
+    fake.reply(id, value);
 }
 
 #[test]

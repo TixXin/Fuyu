@@ -4,7 +4,9 @@ use fuyu_plugin::service;
 use fuyu_system_data::fs::{At, Changed, Contents, KnownDirs, Put, Read, Watch};
 use fuyu_system_input::clipboard::Write as ClipWrite;
 use fuyu_system_legacy::{Home, Settings, Wanted};
-use fuyu_system_machine::process::{Entry, Info, Output, Pid, Run};
+use fuyu_system_machine::process::{
+    Entry, Exit, Follow, Info, Keep, Kept, KeptId, Output, Pid, Run, Said, Watch as Ending,
+};
 use serde_json::Value;
 
 service! {
@@ -20,8 +22,14 @@ service! {
 service! {
     pub trait Runner as RunnerV1 = "process/v1" {
         async fn run(Run) -> Output, within 3600;
+        async fn keep(Keep) -> Kept;
+        async fn kept(()) -> Vec<Kept>;
+        async fn let_go(KeptId) -> bool;
+        async fn lines(Follow) -> Vec<Said>;
         async fn list(()) -> Vec<Entry>;
         async fn info(Pid) -> Info;
+        event said(Follow) -> Said;
+        event exit(Ending) -> Exit;
     }
 }
 

@@ -18,7 +18,8 @@ use fuyu_system_input::clipboard::{
 };
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_machine::process::{
-    Entry, Info, Named, Output, Pid, Process, ProcessV1, Run, Which,
+    Ended, Entry, FakeProcess, Follow, Info, Keep, Kept, KeptId, Named, Output, Pid, Process,
+    ProcessV1, Run, Said, Which,
 };
 use fuyu_system_net::net::{FakeNet, NetV1};
 use serde_json::Value;
@@ -67,12 +68,13 @@ struct ProcessState {
     default_port_check: Option<Result<Output, Failure>>,
     port_check_by_dest: BTreeMap<String, Result<Output, Failure>>,
     tunnel_by_dest: BTreeMap<String, VecDeque<Result<Output, Failure>>>,
-    default_tunnel: Option<Result<Output, Failure>>,
+    started_ms: Option<u64>,
 }
 
 #[derive(Default)]
 pub struct MockProcess {
     state: Mutex<ProcessState>,
+    pub kept: FakeProcess,
 }
 
 impl MockProcess {
@@ -118,6 +120,23 @@ impl MockProcess {
         self.lock()
             .port_check_by_dest
             .insert(destination.to_owned(), result);
+    }
+
+    pub fn set_started(&self, ms: u64) {
+        self.lock().started_ms = Some(ms);
+    }
+
+    pub fn print(&self, run: u64, seq: u64, line: &str) -> Said {
+        let said = Said { seq, line: line.to_owned(), error: true, ended: None };
+        self.kept.say(run, said.clone());
+        said
+    }
+
+    pub fn finish(&self, run: u64, seq: u64, code: i32) -> Said {
+        let ended = Some(Ended { code: Some(code) });
+        let said = Said { seq, line: String::new(), error: false, ended };
+        self.kept.say(run, said.clone());
+        said
     }
 
     pub fn queue_tunnel(&self, destination: &str, result: Result<Output, Failure>) {
@@ -190,20 +209,41 @@ impl Process for MockProcess {
             return ready(out);
         }
 
-        let dest = request.args.last().cloned().unwrap_or_default();
-        let queued = state
-            .tunnel_by_dest
-            .get_mut(&dest)
-            .and_then(VecDeque::pop_front);
-        let out = queued
-            .or_else(|| state.default_tunnel.clone())
-            .unwrap_or_else(|| {
-                Ok(fail_output(
-                    255,
-                    "debug1: remote forward success for: listen 127.0.0.1:10089, connect 127.0.0.1:7897\nConnection closed by remote host.\nTransferred: sent 2048, received 1024 bytes, in 65.0 seconds\nBytes per second: sent 31.5, received 15.7\n",
-                ))
-            });
-        ready(out)
+        ready(Err(Failure::new(Failure::NOT_FOUND, "a tunnel is not a run")))
+    }
+
+    fn keep(&self, caller: Caller, request: Keep) -> BoxFuture<'_, Result<Kept, Failure>> {
+        Box::pin(async move {
+            let destination = request.args.last().cloned().unwrap_or_default();
+            let mut kept = self.kept.keep(caller, request).await?;
+            let mut state = self.lock();
+            kept.started_ms = state.started_ms.unwrap_or(u64::MAX);
+            let queued = state.tunnel_by_dest.get_mut(&destination).and_then(VecDeque::pop_front);
+            drop(state);
+            if let Some(output) = queued {
+                let output = output?;
+                let mut seq = 0;
+                for line in output.stderr.lines() {
+                    seq += 1;
+                    self.print(kept.run, seq, line);
+                }
+                self.finish(kept.run, seq + 1, output.code.unwrap_or(-1));
+                self.kept.end_kept(&kept.id, output.code);
+            }
+            Ok(kept)
+        })
+    }
+
+    fn kept(&self, caller: Caller, request: ()) -> BoxFuture<'_, Result<Vec<Kept>, Failure>> {
+        self.kept.kept(caller, request)
+    }
+
+    fn let_go(&self, caller: Caller, request: KeptId) -> BoxFuture<'_, Result<bool, Failure>> {
+        self.kept.let_go(caller, request)
+    }
+
+    fn lines(&self, caller: Caller, request: Follow) -> BoxFuture<'_, Result<Vec<Said>, Failure>> {
+        self.kept.lines(caller, request)
     }
 
     fn which(
@@ -333,7 +373,7 @@ pub fn answer_process_lists(fake: &mut Fake<SshHosts>) {
     let ids: Vec<u64> = fake
         .calls()
         .iter()
-        .filter(|call| call.service == "process/v1" && call.method == "list")
+        .filter(|call| call.service == "process/v1" && matches!(call.method.as_str(), "list"))
         .map(|call| call.id)
         .collect();
     for id in ids {

@@ -3,21 +3,14 @@ use fuyu_plugin::Surface;
 use fuyu_plugin::api::{Caller, Edit};
 use fuyu_system_base::timer::{Cancel, Every, Pace, TimerV1};
 use fuyu_system_input::clipboard::{Content as ClipContent, Write as ClipWrite};
-use fuyu_system_machine::process::{MAX_TIMEOUT_MS, Run};
 
 use crate::hosts::{CustomHost, parse_optional_port};
 use crate::page::tunnel_port_key;
-use crate::proxy::{self, CLASH_VERGE_PORT, WATCH_PROXY_MS, choice_with_adopted};
+use crate::proxy::{self, WATCH_PROXY_MS, choice_with_adopted};
 use crate::services::{BeforeV1, CopyBoardV1, DiskV1, ProxyNetV1, RunnerV1};
 use crate::ssh_config::{parse_config_hosts_paced, read_text_paced, resolve_and_write};
-use crate::tunnel::{
-    self, LiveState, TunnelProblem, check_remote_port, parse_remote_port, ssh_args_with_config,
-};
-use crate::{Act, LoadedConfig, MAIN_PAGE, PROXY_TIMER, RETRY_PREFIX, SshHosts, UiNotice, UiProblem, old};
-
-pub(crate) fn retry_timer_id(host: &str) -> String {
-    format!("{RETRY_PREFIX}{host}")
-}
+use crate::tunnel::{self, TunnelProblem, check_remote_port, parse_remote_port};
+use crate::{Act, LoadedConfig, MAIN_PAGE, PROXY_TIMER, SshHosts, UiNotice, UiProblem, old};
 
 pub(crate) fn edit_on_surfaces(cx: &mut Cx<Act>, key: &str, edit: Edit) {
     let main = Surface::page(MAIN_PAGE);
@@ -134,105 +127,6 @@ impl SshHosts {
                 Ok(())
             });
         }
-    }
-
-    pub(crate) fn reconcile_tunnels(&mut self, force_port_switch: bool, cx: &mut Cx<Act>) {
-        let local_port = self.screen.proxy.map_or(CLASH_VERGE_PORT, |found| found.port);
-        let enabled_hosts: Vec<String> = self
-            .tunnels
-            .hosts
-            .iter()
-            .filter(|entry| entry.enabled)
-            .map(|entry| entry.host.clone())
-            .collect();
-        for host in enabled_hosts {
-            let needs_launch = match self.screen.runtime.get(&host) {
-                None => true,
-                Some(rt) => {
-                    rt.state == LiveState::Off
-                        || (force_port_switch && rt.local_port != Some(local_port))
-                }
-            };
-            if needs_launch {
-                self.launch_tunnel(&host, cx);
-            }
-        }
-        self.sync_proxy_timer(cx);
-    }
-
-    pub(crate) fn launch_tunnel(&mut self, host: &str, cx: &mut Cx<Act>) {
-        let Some(entry) = self.tunnels.get(host).filter(|item| item.enabled).cloned() else {
-            return;
-        };
-        let local_port = self.screen.proxy.map_or(CLASH_VERGE_PORT, |found| found.port);
-        let rt = self.screen.runtime.entry(host.to_owned()).or_default();
-        rt.run_seq = rt.run_seq.saturating_add(1);
-        let seq = rt.run_seq;
-        rt.state = LiveState::Connecting;
-        rt.started_ms = cx.now_ms();
-        rt.local_port = Some(local_port);
-
-        let retry_id = retry_timer_id(host);
-        let timer = cx.service::<TimerV1>();
-        cx.send(async move {
-            let _ = timer.cancel(Caller::default(), Cancel { id: retry_id }).await?;
-            Ok(())
-        });
-
-        let target = self.hosts.target(host);
-        let config_name = format!("tunnel-{host}");
-        let data_dir = cx.data_dir().trim_end_matches('/').to_owned();
-        let host_owned = host.to_owned();
-        let process = cx.service::<RunnerV1>();
-        let fs = cx.service::<DiskV1>();
-        cx.run(
-            async move {
-                let relative =
-                    resolve_and_write(&*process, &*fs, &config_name, &target, None).await?;
-                let config_path = if data_dir.is_empty() {
-                    relative
-                } else {
-                    format!("{data_dir}/{relative}")
-                };
-                let args = ssh_args_with_config(
-                    Some(&config_path),
-                    entry.remote_port,
-                    local_port,
-                    &target.destination,
-                );
-                let run = Run {
-                    program: "ssh".to_owned(),
-                    args,
-                    timeout_ms: Some(MAX_TIMEOUT_MS),
-                    ..Run::default()
-                };
-                process
-                    .run(Caller::default(), run)
-                    .await
-                    .map_err(|failure| format!("Failed to start ssh: {}", failure.message))
-            },
-            move |result| Act::TunnelExited {
-                host: host_owned,
-                seq,
-                result,
-            },
-        );
-    }
-
-    pub(crate) fn stop_tunnel(&mut self, host: &str, cx: &mut Cx<Act>) {
-        if let Some(rt) = self.screen.runtime.get_mut(host) {
-            rt.run_seq = rt.run_seq.saturating_add(1);
-            rt.state = LiveState::Off;
-            rt.local_port = None;
-            rt.failures = 0;
-        }
-        let retry_id = retry_timer_id(host);
-        let timer = cx.service::<TimerV1>();
-        cx.send(async move {
-            let _ = timer.cancel(Caller::default(), Cancel { id: retry_id }).await?;
-            Ok(())
-        });
-        self.sync_proxy_timer(cx);
     }
 
     pub(crate) fn enable_and_launch_tunnel(&mut self, host: &str, port: u16, cx: &mut Cx<Act>) {
