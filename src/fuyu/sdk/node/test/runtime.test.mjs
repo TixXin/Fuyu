@@ -25,6 +25,38 @@ test('one mixed batch preserves u64 ids and the action inside the JSON string', 
   assert.deepEqual(runtime.turn([]), [])
 })
 
+test('异步消息遇到 busy 后按序补送，不重复已发出的消息', async () => {
+  const sent = []
+  let post, blocked = true
+  const delivered = Promise.withResolvers()
+  const app = definePlugin({
+    ...counter,
+    start(_, cx) { post = cx.post }
+  }).createRuntime({
+    push(frame) {
+      if (blocked) throw Object.assign(Error('busy'), { code: 'busy' })
+      sent.push(frame[0].state.body.count)
+      if (sent.length === 2) delivered.resolve()
+    }
+  })
+  try {
+    app.turn([start])
+    post('add')
+    await Promise.resolve()
+    post('add')
+    await Promise.resolve()
+    assert.deepEqual(sent, [])
+    blocked = false
+    await delivered.promise
+    assert.deepEqual(sent, [1, 2])
+    blocked = true
+    post('add')
+    await Promise.resolve()
+    const next = app.turn([{ act: { surface: page(), act: { action: action('add') } } }])
+    assert.deepEqual(next.map(m => m.state.body.count), [3, 4])
+  } finally { app.dispose() }
+})
+
 test('unknown requests fail individually and malformed messages do not consume the rest', () => {
   const diagnostics = []
   const runtime = counter.createRuntime({ diagnostic: problem => diagnostics.push(problem) })
@@ -34,6 +66,14 @@ test('unknown requests fail individually and malformed messages do not consume t
   assert.equal(batch.at(-1).done.id, 9n)
   const other = counter.createRuntime()
   assert.equal(other.turn([{ start: { ...start.start, protocol: 5 } }])[0].failed.failure.code, 'unsupported')
+})
+
+test('按钮的编号按十进制字符串往返，拒绝直接编码 bigint', () => {
+  const id = 18446744073709551615n
+  assert.throws(() => view.button('打开', { id }), TypeError)
+  assert.throws(() => action({ id }), TypeError)
+  const button = checkView(view.button('打开', { id: String(id) })).button
+  assert.equal(BigInt(JSON.parse(button.on).id), id)
 })
 
 test('a fake click survives a restart and settings are saved without another click', () => {

@@ -64,9 +64,13 @@ impl Process {
     ) -> io::Result<Self> {
         let script = Script::write(root)?;
         let mut command = Command::new(program);
+        #[cfg(windows)]
+        let cwd = os::working_dir(root)?;
+        #[cfg(not(windows))]
+        let cwd = root;
         command
             .arg(&script.0)
-            .current_dir(root)
+            .current_dir(cwd)
             .env_remove("NODE_OPTIONS")
             .env_remove("NODE_PATH")
             .env_remove("NODE_CHANNEL_FD")

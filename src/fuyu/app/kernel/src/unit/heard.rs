@@ -13,6 +13,49 @@ use crate::{
 
 const STATE_LIMIT: usize = 1 << 20;
 const UNSAID: Duration = Duration::from_secs(30);
+const HELD_MESSAGES: usize = 1024;
+const HELD_BYTES: usize = 8 << 20;
+
+#[derive(Default)]
+pub(super) struct Held {
+    items: Vec<(Outbound, usize)>,
+    bytes: usize,
+}
+
+impl Held {
+    fn push(&mut self, message: Outbound) -> bool {
+        if let Outbound::Changed { surface, list } = &message {
+            if self.items.iter().any(|(old, _)| matches!(old,
+                Outbound::Changed { surface: s, list: l } if s == surface && (l.is_none() || l == list)
+            )) {
+                return true;
+            }
+            if list.is_none() {
+                self.items.retain(|(old, size)| {
+                    let covered = matches!(old, Outbound::Changed { surface: s, .. } if s == surface);
+                    if covered {
+                        self.bytes -= *size;
+                    }
+                    !covered
+                });
+            }
+        }
+        if self.items.len() >= HELD_MESSAGES {
+            return false;
+        }
+        let Ok(encoded) = serde_json::to_vec(&message) else { return false };
+        if encoded.len() > HELD_BYTES - self.bytes {
+            return false;
+        }
+        self.bytes += encoded.len();
+        self.items.push((message, encoded.len()));
+        true
+    }
+
+    pub(super) fn messages(self) -> impl Iterator<Item = Outbound> {
+        self.items.into_iter().map(|(message, _)| message)
+    }
+}
 
 fn first_look(body: &RawValue) -> Result<(), Failure> {
     let invalid = |why: String| Failure::new(Failure::BAD_RESULT, why);
@@ -42,10 +85,14 @@ impl Unit {
             match message {
                 Ok(Outbound::Done { id, body }) => self.answered(id, Ok(body)).await,
                 Ok(Outbound::Failed { id, failure }) => self.answered(id, Err(failure)).await,
-                Ok(message) if self.held.is_some() => {
-                    self.held.get_or_insert_default().push(message);
-                }
-                Ok(message) => self.obey(message),
+                Ok(message) => match &mut self.held {
+                    Some(held) => {
+                        if !held.push(message) {
+                            return self.overflowed().await;
+                        }
+                    }
+                    None => self.obey(message),
+                },
                 Err(Unknown { id: Some(id), .. }) => {
                     let failure =
                         Failure::new(Failure::UNSUPPORTED, "this Fuyu does not know that message");
@@ -397,5 +444,31 @@ impl Unit {
                 },
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn held_redraws_coalesce_and_data_cannot_outgrow_the_startup_budget() {
+        let mut held = Held::default();
+        let change = |list| Outbound::Changed { surface: fuyu_api::Surface::page("p"), list };
+        for _ in 0..=HELD_MESSAGES {
+            assert!(held.push(change(Some("rows".into()))));
+        }
+        assert!(held.push(change(None)));
+        assert!(held.push(change(Some("other".into()))));
+        assert_eq!(held.messages().count(), 1);
+
+        let mut held = Held::default();
+        let data = || Outbound::State {
+            body: serde_json::value::to_raw_value(&"字".repeat(334_000)).unwrap(),
+        };
+        for _ in 0..8 {
+            assert!(held.push(data()));
+        }
+        assert!(!held.push(data()));
     }
 }

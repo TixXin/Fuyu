@@ -129,6 +129,12 @@ function convert(type, value, writing, path = '$') {
   const [kind, inner, tag] = type
   switch (kind) {
     case 'option': return value === null ? null : convert(inner, value, writing, path)
+    case 'union':
+      for (const spec of inner) {
+        try { return convert(spec, value, writing, path) }
+        catch (e) { if (!(e instanceof TypeError)) throw e }
+      }
+      return bad()
     case 'array': case 'known': case 'tuple': {
       if (!Array.isArray(value) || (kind === 'tuple' && value.length !== type.length - 1)) return bad()
       const result = []
@@ -156,14 +162,22 @@ function convert(type, value, writing, path = '$') {
       for (const key of Object.keys(value)) {
         if (Object.hasOwn(result, key) || Object.hasOwn(inner, key + '?')) continue
         if (inner['*']) Object.defineProperty(result, key, { value: nested(inner['*'], value[key], key), enumerable: true })
-        else if (writing) throw TypeError(path + '.' + key + ' is unknown')
+        else if (writing || tag === 'strict') throw TypeError(path + '.' + key + ' is unknown')
       }
       return result
     }
     case 'enum': {
-      if (!tag && typeof value === 'string') return inner[value] === null ? value : bad()
+      const fallback = !writing && type[3]
+      if (!tag && typeof value === 'string') {
+        if (fallback && !Object.hasOwn(inner, value)) return fallback
+        return inner[value] === null ? value : bad()
+      }
       if (!record(value) || (!tag && Object.keys(value).length !== 1)) return bad()
       const key = tag ? value[tag] : Object.keys(value)[0]
+      if (fallback && type[4] === 'edit') {
+        if (!Object.hasOwn(inner, key) || key === fallback) return fallback
+        if (key === 'clear' && value[key] === null) return key
+      }
       if (typeof key !== 'string' || !Object.hasOwn(inner, key)) return bad()
       const spec = inner[key]
       if (!tag) return spec ? { [key]: nested(spec, value[key], key) } : bad()

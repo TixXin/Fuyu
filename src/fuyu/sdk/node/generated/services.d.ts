@@ -1,6 +1,6 @@
 import type { Service, Method, Signal } from '../service.js'
 export declare const points: {"IslandPage":"island.page/v2","Header":"island.header/v2","Collapsed":"island.collapsed/v2","Center":"island.center/v2","Line":"island.line/v2","Hover":"island.hover/v2","Banner":"island.banner/v2","Widget":"widget/v2","SideDock":"side-dock.action/v2","Tray":"tray.card/v2","Window":"plugin-window/v1","Settings":"settings.page/v2","Onboarding":"onboarding.step/v1"}
-export declare const nodes: {"stack":"stack","text":"text","timeText":"time-text","icon":"icon","badge":"badge","empty":"empty","button":"button","toggle":"toggle","choice":"choice","select":"select","slider":"slider","input":"input","form":"form","list":"list","tabs":"tabs","metric":"metric","progress":"progress","image":"image","menu":"menu","popover":"popover","toast":"toast","textarea":"textarea","viewer":"viewer","code":"code","diff":"diff","markdown":"markdown","table":"table","timeline":"timeline","calendar":"calendar","chart":"chart","waveform":"waveform","timedText":"timed-text","preview":"preview"}
+export declare const nodes: {"stack":"stack","text":"text","timeText":"time-text","icon":"icon","badge":"badge","empty":"empty","button":"button","toggle":"toggle","choice":"choice","select":"select","slider":"slider","input":"input","form":"form","list":"list","tabs":"tabs","metric":"metric","progress":"progress","image":"image","menu":"menu","popover":"popover","toast":"toast","textarea":"textarea","viewer":"viewer","code":"code","diff":"diff","markdown":"markdown","table":"table","timeline":"timeline","calendar":"calendar","canvas":"canvas","chat":"chat","sprite":"sprite","chart":"chart","waveform":"waveform","timedText":"timed-text","preview":"preview"}
 export declare const protocol: 1
 export declare const AgentsV1: Service<"agents/v1",
   { sessions: Method<null, Array<import('./contracts.js').AgentsSession>, false>; open: Method<import('./contracts.js').AgentsAgentsKey, import('./contracts.js').AgentsJumpLanded, false> },
@@ -79,9 +79,9 @@ export declare const SnippetsV1: Service<"snippets/v1",
   {  },
   { changed: Signal<null, import('./contracts.js').ClipboardSnippetsChanged, "event"> }>
 export declare const IslandV1: Service<"island/v1",
-  { open: Method<import('./contracts.js').IslandOpen, null, false>; close: Method<null, null, false>; settings: Method<import('./contracts.js').IslandSettings, null, false>; open_window: Method<import('./contracts.js').IslandOpenWindow, null, false>; close_window: Method<import('./contracts.js').IslandCloseWindow, null, false>; hold: Method<import('./contracts.js').IslandHold, null, false>; stay: Method<import('./contracts.js').IslandStay, null, false> },
+  { open: Method<import('./contracts.js').IslandOpen, null, false>; close: Method<null, null, false>; settings: Method<import('./contracts.js').IslandSettings, null, false>; open_window: Method<import('./contracts.js').IslandWindowsOpenInstance, null, false>; close_window: Method<import('./contracts.js').IslandCloseWindow, null, false>; hold: Method<import('./contracts.js').IslandHold, null, false>; stay: Method<import('./contracts.js').IslandStay, null, false>; update_window: Method<import('./contracts.js').IslandWindowsUpdateWindow, null, false>; windows: Method<null, Array<import('./contracts.js').IslandWindowsWindowInfo>, false> },
   {  },
-  {  }>
+  { window_changed: Signal<null, import('./contracts.js').IslandWindowsWindowInfo, "event"> }>
 export declare const LyricsV1: Service<"lyrics/v1",
   { lookup: Method<import('./contracts.js').MediaLyricsLookup, import('./contracts.js').MediaLyricsLyrics | null, false>; sources: Method<null, Array<import('./contracts.js').MediaLyricsSource>, false> },
   { now: Signal<null, import('./contracts.js').MediaLyricsLyrics | null, "state"> },
@@ -195,7 +195,7 @@ export declare const AccessibilityV1: Service<"accessibility/v1",
   { focused: Signal<null, import('./system.js').DesktopAccessibilityFocused | null, "state"> },
   {  }>
 export declare const AppsV1: Service<"apps/v1",
-  { front: Method<null, import('./system.js').DesktopAppsApp | null, false>; installed: Method<null, Array<import('./system.js').DesktopAppsInstalled>, false>; launch: Method<import('./system.js').DesktopAppsLaunch, null, false> },
+  { front: Method<null, import('./system.js').DesktopAppsApp | null, false>; installed: Method<null, Array<import('./system.js').DesktopAppsInstalled>, false>; launch: Method<import('./system.js').DesktopAppsLaunch, null, false>; info: Method<string, import('./system.js').DesktopAppsInfo, false> },
   { front: Signal<null, import('./system.js').DesktopAppsApp | null, "state"> },
   { changed: Signal<null, null, "event"> }>
 export declare const OsPermissionV1: Service<"os-permission/v1",
@@ -230,12 +230,16 @@ export declare const SelectionV1: Service<"selection/v1",
   { get: Method<null, import('./system.js').InputSelectionSelection, false> },
   {  },
   {  }>
-export declare const NotifyV1: Service<"notify/v1",
-  { access: Method<null, import('./system.js').IntegrationNotifyAllowed, false>; ask: Method<null, import('./system.js').IntegrationNotifyAllowed, false>; senders: Method<null, Array<import('./system.js').IntegrationNotifySender>, false> },
-  { others: Signal<import('./system.js').IntegrationNotifyWanted, import('./system.js').IntegrationNotifyNotices, "state">; badges: Signal<import('./system.js').IntegrationNotifyIcons, import('./system.js').IntegrationNotifyBadges, "state"> },
+export declare const AppearanceV1: Service<"appearance/v1",
+  { current: Method<null, import('./system.js').IntegrationAppearanceLook, false>; theme: Method<null, import('./system.js').IntegrationAppearanceTheme, false>; accent: Method<null, number | null, false>; locale: Method<null, string, false> },
+  { changed: Signal<null, import('./system.js').IntegrationAppearanceLook, "state"> },
   {  }>
+export declare const NotifyV1: Service<"notify/v1",
+  { show: Method<import('./system.js').IntegrationNotifyPostPost, null, false>; update: Method<import('./system.js').IntegrationNotifyPostPost, null, false>; close: Method<string, boolean, false>; quiet_state: Method<null, import('./system.js').IntegrationNotifyPostQuiet, false>; access: Method<null, import('./system.js').IntegrationNotifyAllowed, false>; ask: Method<null, import('./system.js').IntegrationNotifyAllowed, false>; senders: Method<null, Array<import('./system.js').IntegrationNotifySender>, false> },
+  { others: Signal<import('./system.js').IntegrationNotifyWanted, import('./system.js').IntegrationNotifyNotices, "state">; badges: Signal<import('./system.js').IntegrationNotifyIcons, import('./system.js').IntegrationNotifyBadges, "state"> },
+  { pressed: Signal<null, import('./system.js').IntegrationNotifyPostPressed, "event"> }>
 export declare const ShellIntegrationV1: Service<"shell-integration/v1",
-  { open: Method<import('./system.js').IntegrationShellOpen, null, false>; reveal: Method<import('./system.js').IntegrationShellReveal, null, false>; hide_system_osd: Method<import('./system.js').IntegrationShellHideOsd, null, false> },
+  { open: Method<import('./system.js').IntegrationShellOpen, null, false>; reveal: Method<import('./system.js').IntegrationShellReveal, null, false>; hide_system_osd: Method<import('./system.js').IntegrationShellHideOsd, null, false>; url_scheme: Method<string, null, false>; file_types: Method<Array<string>, null, false> },
   {  },
   {  }>
 export declare const LegacyV1: Service<"legacy/v1",
@@ -243,7 +247,7 @@ export declare const LegacyV1: Service<"legacy/v1",
   {  },
   {  }>
 export declare const CryptoV1: Service<"crypto/v1",
-  { load: Method<import('./system.js').MachineCryptoLoad, import('./system.js').MachineCryptoPair | null, false>; make: Method<null, import('./system.js').MachineCryptoPair, false>; keep: Method<import('./system.js').MachineCryptoKeep, null, false>; erase: Method<import('./system.js').MachineCryptoErase, null, false>; agree: Method<import('./system.js').MachineCryptoAgree, Array<bigint>, false>; seal: Method<import('./system.js').MachineCryptoSeal, import('./system.js').MachineCryptoSealed, false>; open: Method<import('./system.js').MachineCryptoOpen, Uint8Array, false>; sign: Method<import('./system.js').MachineCryptoSign, Uint8Array, false>; hold: Method<Array<bigint>, null, false>; forget: Method<Array<bigint>, null, false>; derive_passphrase: Method<import('./system.js').MachineCryptoSecretboxPassphrase, bigint, false>; make_secret: Method<null, bigint, false>; xchacha20_seal: Method<import('./system.js').MachineCryptoSecretboxXSeal, import('./system.js').MachineCryptoSecretboxBoxed, false>; xchacha20_open: Method<import('./system.js').MachineCryptoSecretboxXOpen, import('./system.js').MachineCryptoSecretboxOpened, false>; stage: Method<import('./system.js').MachineCryptoSecretboxStage, bigint, false>; fetch: Method<bigint, Uint8Array, false>; wrap_secret: Method<import('./system.js').MachineCryptoSecretboxWrap, import('./system.js').MachineCryptoSecretboxBoxed, false>; unwrap_secret: Method<import('./system.js').MachineCryptoSecretboxUnwrap, bigint, false>; load_secret: Method<import('./system.js').MachineCryptoSecretboxLoadSecret, bigint | null, false>; export_recovery: Method<bigint, string, false>; import_recovery: Method<string, bigint, false>; check_value: Method<import('./system.js').MachineCryptoSecretboxCheck, Uint8Array, false> },
+  { load: Method<import('./system.js').MachineCryptoLoad, import('./system.js').MachineCryptoPair | null, false>; make: Method<null, import('./system.js').MachineCryptoPair, false>; keep: Method<import('./system.js').MachineCryptoKeep, null, false>; erase: Method<import('./system.js').MachineCryptoErase, null, false>; agree: Method<import('./system.js').MachineCryptoAgree, Array<bigint>, false>; seal: Method<import('./system.js').MachineCryptoSeal, import('./system.js').MachineCryptoSealed, false>; open: Method<import('./system.js').MachineCryptoOpen, Uint8Array, false>; sign: Method<import('./system.js').MachineCryptoSign, Uint8Array, false>; hold: Method<Array<bigint>, null, false>; forget: Method<Array<bigint>, null, false>; derive_passphrase: Method<import('./system.js').MachineCryptoSecretboxPassphrase, bigint, false>; make_secret: Method<null, bigint, false>; xchacha20_seal: Method<import('./system.js').MachineCryptoSecretboxXSeal, import('./system.js').MachineCryptoSecretboxBoxed, false>; xchacha20_open: Method<import('./system.js').MachineCryptoSecretboxXOpen, import('./system.js').MachineCryptoSecretboxOpened, false>; stage: Method<import('./system.js').MachineCryptoSecretboxStage, bigint, false>; fetch: Method<bigint, Uint8Array, false>; wrap_secret: Method<import('./system.js').MachineCryptoSecretboxWrap, import('./system.js').MachineCryptoSecretboxBoxed, false>; unwrap_secret: Method<import('./system.js').MachineCryptoSecretboxUnwrap, bigint, false>; load_secret: Method<import('./system.js').MachineCryptoSecretboxLoadSecret, bigint | null, false>; export_recovery: Method<bigint, string, false>; import_recovery: Method<string, bigint, false>; check_value: Method<import('./system.js').MachineCryptoSecretboxCheck, Uint8Array, false>; hash: Method<import('./system.js').MachineCryptoDigestInput, Uint8Array, false>; hmac: Method<import('./system.js').MachineCryptoDigestHmac, Uint8Array, false>; random: Method<number, Uint8Array, false> },
   {  },
   {  }>
 export declare const DeviceV1: Service<"device/v1",
@@ -287,8 +291,8 @@ export declare const LinksV1: Service<"links/v1",
   {  },
   { happened: Signal<null, import('./system.js').NetLinksHappened, "event"> }>
 export declare const NetV1: Service<"net/v1",
-  { request: Method<import('./system.js').NetNetRequest, import('./system.js').NetNetChunk, true>; proxy_for: Method<string, string | null, false> },
-  {  },
+  { proxy_for: Method<string, string | null, false>; cancel_download: Method<string, boolean, false>; request: Method<import('./system.js').NetNetRequest, import('./system.js').NetNetChunk, true>; download: Method<import('./system.js').NetNetDownloadDownload, import('./system.js').NetNetDownloadProgress, true> },
+  { status: Signal<null, import('./system.js').NetNetStatus, "state"> },
   {  }>
 export declare const SocketsV1: Service<"sockets/v1",
   { listeners: Method<number, Array<import('./system.js').NetSocketsListener>, false> },

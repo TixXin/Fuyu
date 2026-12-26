@@ -15,6 +15,7 @@ export interface Method<I = unknown, O = unknown, Stream extends boolean = boole
   readonly input: unknown
   readonly output: unknown
   readonly stream: Stream
+  readonly split?: string
   readonly budget_ms: number
   readonly split?: string
 }

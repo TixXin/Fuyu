@@ -45,6 +45,8 @@ Treat state as read-only in `view`. The button shortcut encodes actions. Use `vi
 
 按清单读设置时，从 `@fuyu/plugin` 导入 `readSettings`。把清单里的设置数组以 `as const` 声明，传给 `readSettings(cx.env, fields)`。TypeScript 会推断各键的类型。只在缺键时用默认值。没有默认值报 `not-found`。数字和数字字符串可以互读，其他类型错误报 `bad-params`。
 
+按钮和 `view.action` 只收可保存的 JSON 值。服务返回的 `bigint` 编号要先转十进制字符串，例如 `view.button('打开', { id: String(id) })`。处理动作时用 `BigInt(event.id)` 还原。列表宫格用 `cells.columns.count` 指定 1 到 32 列，或用 `cells.columns.least` 指定有限的正列宽。
+
 ## 3. 调用和订阅 / Calls and subscriptions
 
 ```ts
@@ -83,6 +85,23 @@ Keep lifecycle callbacks synchronous. Route Promise results through `cx.run` and
 - 横幅用 `cx.banner` 和 `cx.hideBanner`。在 `bannerDelivery(state, id, delivery, cx)` 读 `cx.deliveryRevision` 和 `queued`、`shown`、`unavailable`。关闭另走 `bannerClosed`。
 - 发系统通知先订阅 `NotificationsV1.events.acted`。调用 `cx.service(NotificationsV1).show({ id, title, body, actions, replace })` 后，点击事件的 `seq` 等于回执的 `revision`。测试时从 `@fuyu/plugin/fake` 导入 `FakeBus`，在 `host.start()` 前调用 `new FakeBus(host)`。
 
+### 启动外部程序
+
+从 `@fuyu/plugin` 导入 `ProcessV1`，在 `fuyu.uses` 写入 `process/v1`。在 `start`、`act` 等同步回调里用 `cx.run` 接结果。不要给这些回调、`stop` 或 `cx.onDispose` 的清理函数加 `async`。宿主不会等异步清理结束。
+
+下面的例子在动作类型为 `string` 的插件里启动常驻程序。`program` 换成程序的完整路径。
+
+```ts
+const processes = cx.service(ProcessV1)
+cx.run(processes.keep({ id: 'worker', program }), job => String(job.pid), err => String(err))
+```
+
+单次任务用 `processes.run({ program, args: [] })`。常驻程序会跨休眠、插件重启和更新保留。主程序在插件停用或自己退出时清理。要提前结束，调用 `processes.let_go({ id: 'worker' })`。接口见 `sdk/system/machine/src/process.rs:481–509`。
+
+Node 插件共用一个进程。停用或崩溃只结束当前 Worker 时，直接用 `node:child_process` 启动的程序可能还在运行。长期任务请交给主程序。文件路径用 `cx.env.dataDir` 或 `import.meta.url` 拼出绝对路径，不依赖当前工作目录。
+
+`memory_mb` 限制每个 Worker 的 V8 老生代。Buffer 等外部内存仍占用整个进程的内存。进程耗尽内存或被回收时，同进程的其他 Node 插件也会中断。读大文件要分块，限制同时处理的份数。内联字节和 blob 都受 `cx.blobs.read` 的 `limit` 和 `signal` 约束。
+
 ## 4. 测试和打包 / Test and bundle
 
 在项目里保存 `test/counter.test.mjs`。Node 22.12 开发机先执行 `fuyu plugin build`，再执行 `node --test`。假主程序也能直接接收用 ESM 写的插件。异步回调可用 `await host.settle()` 等当前事件循环的工作结束。文件读写等外部任务要等它们自己的完成信号。
@@ -110,10 +129,10 @@ test('count', () => {
 
 ## 5. 宿主接线 / Host integration
 
-从 `plugin.mjs` 取默认导出。每个 Worker 调用一次 `definition.createRuntime({ push, diagnostic })`。用入口导出的 `parseWire(text)` 读取消息，再交给 `runtime.turn(batch)`。同步返回的消息和异步 `push(batch)` 都用 `stringifyWire(batch)` 编码。关闭实例时调用 `runtime.dispose()`。
+从 `plugin.mjs` 取默认导出。每个 Worker 调用一次 `definition.createRuntime({ push, diagnostic })`。异步 `push(batch)` 用入口或运行时导出的 `stringifyWire(batch)` 编码。队列满时抛出带 `code: "busy"` 的错误，开发包会暂存并重试。关闭实例时调用 `runtime.dispose()`。
 
-直接传原始 UTF-8 JSON 文本时，用 `runtime.turnJson(text, piece)`。`piece(text)` 依次收到前面的批次，返回值是最后一批，空批返回 `[]`。保留原文，普通 JSON 解析会丢失大整数精度和旧版小数的写法。
+宿主把原始 UTF-8 JSON 文本和消息条数传给 `runtime.turnJson(text, piece, count)`。`piece(text)` 依次收到前面的批次，返回值是最后一批，空批返回 `[]`。保留原文，普通 JSON 解析会丢失大整数精度和旧版小数的写法。
 
-已有调用方仍可用 `definition.turn(batch, push)`。同一份默认导出会复用第一次调用创建的实例。对象里的大整数用 `bigint`，传输时写成十进制 JSON 数字。SQLite 浮点数带标记，例如 `{"f":"1e0"}`。SDK 负责转换，插件代码仍用 `number`。
+需要传对象时，用入口导出的 `parseWire(text)` 读取消息，交给 `runtime.turn(batch)`，再用 `stringifyWire(batch)` 编码结果。已有调用方仍可用 `definition.turn(batch, push)`。同一份默认导出会复用第一次调用创建的实例。对象里的大整数用 `bigint`，传输时写成十进制 JSON 数字。SQLite 浮点数带标记，例如 `{"f":"1e0"}`。SDK 负责转换，插件代码仍用 `number`。
 
 Import the default definition from `plugin.mjs`. Create one runtime per instance. Pass original JSON text to `turnJson`. Send any earlier pieces before its returned final array. Encode asynchronous pushes using the entry's `stringifyWire` before crossing a worker boundary. Keep decimal integers and SQL real literals intact. `turn(batch)` is also available for in-process callers. Dispose the runtime when unloading.

@@ -35,7 +35,8 @@ function attributes(source) {
   for (const [, list] of source.matchAll(/#\[serde\(([^)]*)\)\]/g)) {
     for (const item of split(list)) {
       const [, key, value] = item.match(/^(\w+)(?:\s*=\s*"([^"]+)")?$/) ?? []
-      if (!['rename_all', 'rename', 'default', 'tag', 'skip_serializing_if', 'flatten', 'deserialize_with', 'alias', 'other', 'try_from', 'untagged', 'deny_unknown_fields'].includes(key)) {
+      if (!['rename_all', 'rename', 'default', 'tag', 'skip_serializing_if', 'flatten',
+        'deserialize_with', 'alias', 'try_from', 'other', 'untagged', 'deny_unknown_fields'].includes(key)) {
         throw Error('Unknown serde attribute: ' + item)
       }
       attrs[key] = value ?? true
@@ -83,14 +84,14 @@ for (const root of roots) {
       if (attrs.try_from && !(id === 'api.Edit' && attrs.try_from === 'Value')) throw Error('Custom serde: ' + id)
       items.set(id, { id, crate, prefix, kind, open, body, attrs })
     }
-    if (root === 'system/base' && path === 'compatible.rs') continue
     for (const m of text.matchAll(/\b(compatible_)?service!\s*\{/g)) {
       const body = block(text, m.index + m[0].length)
-      const [, rustName, name, declarations] = body.match(/^\s*pub trait \w+ as (\w+)\s*=\s*"([^"]+)"\s*\{([\s\S]*)\}\s*$/) ?? []
-      const symbol = name === 'island/v1' ? 'IslandV1' : rustName
+      if (prefix === 'system.base.compatible' && body.includes('= $name')) continue
+      const [, wire, name, members] = body.match(/^\s*pub trait \w+ as (\w+)\s*=\s*"([^"]+)"\s*\{([\s\S]*)\}\s*$/) ?? []
+      const symbol = name === 'island/v1' && wire === 'Messages' ? 'IslandV1' : wire
       if (!symbol || services.has(symbol)) throw Error('Unknown service: ' + body)
-      const members = m[1] ? declarations.replace(/(?:calls|streams)\s*\{([^{}]*)\}/g, '$1').replace(/\s*=>\s*optional/g, '') : declarations
-      services.set(symbol, { prefix, crate, name, members })
+      const methods = m[1] ? members.replace(/\b(?:calls|streams)\s*\{([^{}]*)\}/g, '$1').replace(/\s*=>\s*optional/g, '') : members
+      services.set(symbol, { prefix, crate, name, members: methods })
     }
   }
 }
@@ -150,7 +151,7 @@ function fields(ctx, body, attrs, variant = '') {
     const optional = (!strict && attrs.default) || attr.default || type[0] === 'option'
     result[name + (optional ? '?' : '')] = type
   }
-  return ['object', result]
+  return attrs.deny_unknown_fields ? ['object', result, 'strict'] : ['object', result]
 }
 
 function describe(id) {
@@ -158,7 +159,6 @@ function describe(id) {
   const { attrs, open, body, kind } = ctx
   if (id === 'system.base.content.Bytes') return 'bytes'
   if (id === 'system.data.db.Value') return 'sql'
-  if (id === 'api.LiveValue') return 'json'
   if (id === 'view.Node') {
     const text = readFileSync(join(sdk, 'view/src/lib.rs'), 'utf8')
     const nodes = text.matchAll(/^\s*\w+\(([\w<>]+)\) = "([^"]+)",/gm)
@@ -167,21 +167,30 @@ function describe(id) {
   if (open === '(') return resolve(ctx, body.replace(/^pub /, ''))
   if (kind === 'struct') return fields(ctx, body, attrs)
   const variants = {}
+  let fallback
   for (const v of split(body)) {
     const [, annotations, name, tail] = v.match(/^((?:#\[[^\]]+\]\s*)*)(\w+)\s*(?:=\s*\d+\s*)?([\s\S]*)$/) ?? []
     if (!name || (tail && !/^[({]/.test(tail))) throw Error('Unknown variant: ' + id + ' ' + v)
     const attr = attributes(annotations)
-    if (attr.other || (name === 'Unknown' && (attr.untagged || id === 'api.Edit'))) continue
+    if (name === 'Unknown' && attr.untagged) continue
     const label = attr.rename ?? rename(name, attrs.rename_all, true)
+    if (attr.other) {
+      if (tail || attrs.untagged || fallback) throw Error('Unsupported fallback: ' + id)
+      fallback = label
+    }
     variants[label] = !tail ? null : tail[0] === '{'
       ? fields(ctx, tail.slice(1, -1), attr, label)
       : resolve(ctx, tail.slice(1, -1))
   }
-  return ['enum', variants, attrs.tag ?? null]
+  if (attrs.untagged) return ['union', Object.values(variants).map(type => type ?? '()')]
+  if (attrs.try_from) return ['enum', variants, null, 'unknown', 'edit']
+  const schema = ['enum', variants, attrs.tag ?? null]
+  if (fallback) schema.push(fallback)
+  return schema
 }
 
 export const schemas = Object.fromEntries(keys.filter(id => /^(api|view)\./.test(id)).map(id => [id, describe(id)]))
-schemas['api.Point'] = ['enum', Object.fromEntries(Object.values(points).map(point => [point, null])), null]
+schemas['api.Point'] = ['enum', { ...Object.fromEntries(Object.values(points).map(point => [point, null])), unknown: null }, null, 'unknown']
 const data = describe('system.input.clipboard.Data')
 schemas['system.input.clipboard.ImageData'] = ['enum', { ...data[1], inline: 'bytes' }, null]
 

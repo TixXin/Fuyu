@@ -11,7 +11,7 @@ use std::{
     sync::{Arc, Mutex, atomic::AtomicBool},
 };
 
-use fuyu_api::{Failure, Frame, Outbound, Parts, Surface, UserAct};
+use fuyu_api::{Failure, Frame, Parts, Surface, UserAct};
 use serde_json::{Value, value::RawValue};
 use tokio::{
     sync::{mpsc, oneshot, watch},
@@ -291,7 +291,7 @@ pub(crate) struct Unit {
     closing: bool,
     trial: Option<Told<Result<(), InstallError>>>,
     look_by: Option<Instant>,
-    held: Option<Vec<Outbound>>,
+    held: Option<heard::Held>,
     crashed: bool,
     user_at: Option<Instant>,
     asked_at: HashMap<String, Instant>,

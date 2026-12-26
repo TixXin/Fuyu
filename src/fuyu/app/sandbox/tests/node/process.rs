@@ -5,7 +5,7 @@ mod parent;
 
 use std::{fs, sync::{Arc, atomic::Ordering}, time::Duration};
 
-use app_kernel::{Ending, Fault, Launch, Refusal, Runner};
+use app_kernel::{Ending, Fault, Hears, Launch, Refusal, Runner};
 use fuyu_api::PluginRuntime;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -27,8 +27,19 @@ fn bench() -> Option<Bench> {
 
 impl Bench {
     async fn node(&self, plugin: &str, source: &str, memory_mb: u32) -> One {
+        self.listen(self.folder.path(), plugin, source, memory_mb, None).await
+    }
+
+    async fn listen(
+        &self,
+        home: &std::path::Path,
+        plugin: &str,
+        source: &str,
+        memory_mb: u32,
+        receipts: Option<mpsc::UnboundedSender<Receipt>>,
+    ) -> One {
         let file = self.files.fetch_add(1, Ordering::Relaxed);
-        let folder = self.folder.path().join(format!("插件 {file}"));
+        let folder = home.join(format!("插件 {file}"));
         fs::create_dir_all(&folder).unwrap();
         let code = folder.join("plugin.mjs");
         fs::write(&code, source).unwrap();
@@ -36,14 +47,19 @@ impl Bench {
             runtime: PluginRuntime::Node,
             plugin: plugin.into(),
             code,
-            data: self.folder.path().join("data").join(plugin),
+            data: home.join("data").join(plugin),
             memory_mb,
             official: false,
             tape: None,
         };
         let (send, heard) = mpsc::unbounded_channel();
         let (log, lines) = mpsc::unbounded_channel();
-        let copy = match self.sandbox.launch(launch, Arc::new(Ear(send, log, None))).await {
+        let ear = Ear(send, log, None);
+        let listener: Arc<dyn Hears> = match receipts {
+            Some(receipts) => Arc::new(Delayed(ear, receipts)),
+            None => Arc::new(ear),
+        };
+        let copy = match self.sandbox.launch(launch, listener).await {
             Ok(copy) => copy,
             Err(Refusal::Failed(why)) => panic!("Node launch failed: {why}"),
             Err(_) => panic!("Node was not ready"),
@@ -52,10 +68,131 @@ impl Bench {
     }
 }
 
+type Receipt = Box<dyn FnOnce() + Send>;
+
+struct Delayed(Ear, mpsc::UnboundedSender<Receipt>);
+
+impl Hears for Delayed {
+    fn answer(&self, bytes: Vec<u8>, last: bool) {
+        self.0.answer(bytes, last);
+    }
+
+    fn answer_with_receipt(&self, bytes: Vec<u8>, last: bool, consumed: Receipt) {
+        assert!(self.1.send(consumed).is_ok());
+        self.answer(bytes, last);
+    }
+
+    fn log(&self, line: String) {
+        self.0.log(line);
+    }
+
+    fn ended(&self, ending: Ending) {
+        self.0.ended(ending);
+    }
+}
+
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn long_unicode_host_paths_use_a_short_working_directory() {
+    use std::os::windows::ffi::OsStrExt;
+
+    let Some(bench) = bench() else { return };
+    let base = bench.folder.path();
+    let width = base.as_os_str().encode_wide().count();
+    let script = r#"
+import { isAbsolute } from "node:path"
+export default (_, push) => [{done:{id:1, body:process.cwd().length < 240 && isAbsolute(push.dataDir)}}]
+"#;
+    for boundary in [239_usize, 240, 241, 244] {
+        let length = boundary.max(width + 4);
+        let home = base.join(format!("路径 {}", "x".repeat(length - width - 4)));
+        assert_eq!(home.as_os_str().encode_wide().count(), length);
+        let mut one = bench.listen(&home, "@t/long", script, 64, None).await;
+        assert_eq!(one.ask(ASK).await, answer(r#"[{"done":{"id":1,"body":true}}]"#));
+        stop(&bench, "@t/long", &one).await;
+    }
+}
+
 async fn stop(bench: &Bench, id: &str, one: &One) {
     one.copy.stop();
     tokio::time::timeout(Duration::from_secs(8), bench.sandbox.wait_stopped(id))
         .await.expect("Node Worker was not reaped");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn async_results_wait_for_receipts_without_blocking_the_final_frame() {
+    let Some(bench) = bench() else { return };
+    let script = r#"
+export default (_, push) => {
+  for (let id = 1; id <= 3; id++) push([{done:{id, body:"x".repeat(3000000)}}])
+}
+"#;
+    let (send, mut receipts) = mpsc::unbounded_channel();
+    let mut one = bench.listen(bench.folder.path(), "@t/burst", script, 128, Some(send)).await;
+    one.copy.turn(1, ASK.as_bytes().to_vec());
+    let mut ids = Vec::new();
+    let mut held = Vec::new();
+    let mut ended = false;
+    for _ in 0..4 {
+        let Heard::Answer(bytes, last) = one.next().await else { panic!("worker stopped") };
+        let receipt = receipts.try_recv().unwrap();
+        if last {
+            assert!(!ended);
+            assert_eq!(bytes.as_slice(), b"[]");
+            ended = true;
+        } else {
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            ids.push(body[0]["done"]["id"].as_u64().unwrap());
+        }
+        held.push(receipt);
+        if ended {
+            for consumed in held.drain(..) {
+                consumed();
+            }
+        }
+    }
+    assert!(ended);
+    assert_eq!(ids, [1, 2, 3]);
+    stop(&bench, "@t/burst", &one).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sdk_sql_reals_keep_their_type_in_answers_and_async_pushes() {
+    let Some(bench) = bench() else { return };
+    let sdk = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sdk/node/index.mjs");
+    let script = r#"
+import { pathToFileURL } from "node:url"
+const { definePlugin, DbV1, stringifyWire } = await import(pathToFileURL(SDK).href)
+export { stringifyWire }
+export default definePlugin({
+  initial: () => ({}),
+  start(_, cx) {
+    cx.provide(DbV1, {
+      async query({params}, request) {
+        const page = {columns:["i","f","b","n"], rows:[params]}
+        request.part(page)
+        await Promise.resolve()
+        request.part(page)
+      }
+    })
+  },
+  act() {}, view() { return {text:{spans:[]}} }
+})
+"#.replace("SDK", &serde_json::to_string(&sdk).unwrap());
+    let mut one = bench.node("@t/sql", &script, 64).await;
+    let start = r#"[{"start":{"id":1,"protocol":1,"locale":"en","data_dir":"","settings":{},"utc_offset_min":0}}]"#;
+    assert_eq!(one.ask(start).await, answer(r#"[{"done":{"id":1,"body":{"serves":["db/v1"]}}}]"#));
+    let call = r#"[{"call":{"id":2,"caller":[],"service":"db/v1","method":"query","body":{"db":1,"params":[1,1.0,{"base64":"/w=="},null]}}}]"#;
+    one.copy.turn(1, call.as_bytes().to_vec());
+    for last in [true, false] {
+        let Heard::Answer(bytes, final_frame) = one.next().await else { panic!("missing query page") };
+        assert_eq!(final_frame, last);
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        let row = &body[0]["part"]["body"]["rows"][0];
+        assert_eq!(row, &json!([1, 1.0, {"base64":"/w=="}, null]));
+        assert!(row[0].is_i64() && row[1].is_f64());
+    }
+    stop(&bench, "@t/sql", &one).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

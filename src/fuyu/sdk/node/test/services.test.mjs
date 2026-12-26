@@ -206,6 +206,22 @@ test('raw Base64, inline text and images, and owned blobs keep their distinct wi
   host.reply(host.calls()[0].id, null)
 })
 
+test('内联字节和 blob 都在读取前检查取消和大小，限额包含边界', async () => {
+  let blobs
+  const host = new Fake(plugin({ start(_, cx) { blobs = cx.blobs } })).start()
+  const bytes = new Uint8Array([1, 2, 3]).subarray(1)
+  const signal = AbortSignal.abort()
+  for (const source of [bytes, { bytes }, { inline: bytes }]) {
+    assert.equal(await blobs.read(source, { limit: 2n }), bytes)
+    await assert.rejects(blobs.read(source, { limit: 1n }), { code: 'too-large' })
+    await assert.rejects(blobs.read(source, { signal }), { code: 'cancelled' })
+  }
+  await assert.rejects(blobs.read({ blob: 7n }, { signal }), { code: 'cancelled' })
+  assert.deepEqual(host.calls(), [])
+  host.stop()
+  await assert.rejects(blobs.read(bytes), { code: 'cancelled' })
+})
+
 test('wrong field names, unsafe numbers and incomplete writes fail before dispatch', async () => {
   const rejected = []
   const host = new Fake(plugin({
