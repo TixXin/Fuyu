@@ -13,13 +13,18 @@ pub(super) struct Limits {
 
 impl Limits {
     pub(super) fn of(canvas: Canvas, width: f64, height: f64) -> Self {
-        let last =
-            |whole: f64, part: f64| (((whole - part - MARGIN) / STEP).floor() * STEP).max(MARGIN);
+        let span = |spare: f64| {
+            let margin = (spare / 2.0).clamp(0.0, MARGIN);
+            let last = ((spare - margin) / STEP).floor() * STEP;
+            (margin, last.max(margin))
+        };
+        let (left, right) = span(canvas.width - width);
+        let (top, bottom) = span(canvas.height - height);
         Self {
-            left: MARGIN,
-            right: last(canvas.width, width),
-            top: MARGIN,
-            bottom: last(canvas.height, height),
+            left,
+            right,
+            top,
+            bottom,
         }
     }
 }
@@ -79,6 +84,13 @@ pub fn landed(raw: Frame, others: &[Frame], canvas: Canvas) -> Option<Frame> {
 }
 
 pub fn cleared(wanted: Frame, others: &[Frame], canvas: Canvas, gap: f64) -> Option<Frame> {
+    if !canvas.is_good()
+        || !wanted.is_good()
+        || wanted.width > canvas.width
+        || wanted.height > canvas.height
+    {
+        return None;
+    }
     let limits = Limits::of(canvas, wanted.width, wanted.height);
     let inside = wanted.at(
         wanted.left.clamp(limits.left, limits.right),
@@ -90,16 +102,25 @@ pub fn cleared(wanted: Frame, others: &[Frame], canvas: Canvas, gap: f64) -> Opt
     nearest(inside, others, limits)
 }
 
-fn stops(wanted: f64, length: f64, spans: &[Span], least: f64, most: f64, gap: f64) -> Vec<f64> {
-    let beside = spans
-        .iter()
-        .flat_map(|(start, end)| [end + gap, start - gap - length])
-        .flat_map(|value| [(value / STEP).floor() * STEP, (value / STEP).ceil() * STEP]);
-    let mut found: Vec<f64> = [wanted, least, most]
-        .into_iter()
-        .chain(beside)
-        .filter(|value| (least..=most).contains(value))
-        .collect();
+fn stops(
+    wanted: f64,
+    length: f64,
+    spans: &[Span],
+    (least, most): Span,
+    gap: f64,
+    snap: bool,
+) -> Vec<f64> {
+    let mut found = vec![wanted, least, most];
+    for &(start, end) in spans {
+        for edge in [end + gap, start - gap - length] {
+            if snap {
+                found.extend([(edge / STEP).floor() * STEP, (edge / STEP).ceil() * STEP]);
+            } else {
+                found.push(edge);
+            }
+        }
+    }
+    found.retain(|value| (least..=most).contains(value));
     found.sort_by(f64::total_cmp);
     found.dedup();
     found
@@ -111,17 +132,17 @@ fn nearest(wanted: Frame, others: &[Frame], limits: Limits) -> Option<Frame> {
             wanted.left,
             wanted.width,
             &across(others),
-            limits.left,
-            limits.right,
+            (limits.left, limits.right),
             gap,
+            true,
         );
         let tops = stops(
             wanted.top,
             wanted.height,
             &down(others),
-            limits.top,
-            limits.bottom,
+            (limits.top, limits.bottom),
             gap,
+            true,
         );
         let far =
             |spot: &Frame| (spot.left - wanted.left).powi(2) + (spot.top - wanted.top).powi(2);
@@ -130,4 +151,37 @@ fn nearest(wanted: Frame, others: &[Frame], limits: Limits) -> Option<Frame> {
             .filter(|spot| !others.iter().any(|other| spot.meets(other, gap)))
             .min_by(|one, other| far(one).total_cmp(&far(other)))
     })
+}
+
+pub(super) fn placed(wanted: Frame, others: &[Frame], canvas: Canvas, gap: f64) -> Frame {
+    if !canvas.is_good() || !wanted.is_good() {
+        return Frame::default();
+    }
+    let sized = Frame {
+        width: wanted.width.min(canvas.width),
+        height: wanted.height.min(canvas.height),
+        ..wanted
+    };
+    if let Some(free) = cleared(sized, others, canvas, gap) {
+        return free;
+    }
+    let right = canvas.width - sized.width;
+    let bottom = canvas.height - sized.height;
+    let inside = sized.at(sized.left.clamp(0.0, right), sized.top.clamp(0.0, bottom));
+    let lefts = stops(inside.left, sized.width, &across(others), (0.0, right), 0.0, false);
+    let tops = stops(inside.top, sized.height, &down(others), (0.0, bottom), 0.0, false);
+    let mut best = inside;
+    let mut score = (f64::INFINITY, f64::INFINITY);
+    for top in tops {
+        for &left in &lefts {
+            let spot = sized.at(left, top);
+            let overlap = others.iter().map(|other| spot.overlap(other)).sum::<f64>();
+            let distance = (left - inside.left).powi(2) + (top - inside.top).powi(2);
+            if (overlap, distance) < score {
+                best = spot;
+                score = (overlap, distance);
+            }
+        }
+    }
+    best
 }
