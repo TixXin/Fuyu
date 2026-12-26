@@ -1,13 +1,10 @@
 use std::sync::Arc;
 
 use app_system_base::{test_dir::TestDir, trace::Tracer};
-use argon2::{Algorithm, Argon2, Params, Version};
-use chacha20poly1305::{
-    KeyInit, XChaCha20Poly1305, XNonce,
-    aead::{Aead, Payload},
-};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use fuyu_system_base::Bytes;
 use fuyu_system_machine::crypto::{Check, Passphrase, Unwrap, Wrap, XOpen, XSeal};
+use serde_json::{Value, json};
 
 use crate::{
     crypto::Crypto,
@@ -35,48 +32,116 @@ fn asked(passphrase: &str) -> Passphrase {
     }
 }
 
-fn old_app_seal(key: &[u8], nonce: &[u8; 24], aad: &str, data: &[u8]) -> Vec<u8> {
-    let payload = Payload { msg: data, aad: aad.as_bytes() };
-    XChaCha20Poly1305::new_from_slice(key)
-        .unwrap()
-        .encrypt(XNonce::from_slice(nonce), payload)
-        .unwrap()
-}
-
 #[test]
 fn what_the_old_app_wrapped_and_sealed_opens_without_the_key_leaving() {
-    let data_key = [0x42; 32];
-    let mut wrapping = [0; 32];
-    let params = Params::new(8_192, 1, 1, Some(32)).unwrap();
-    Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
-        .hash_password_into(b"correct-horse-battery", &[0x11; 16], &mut wrapping)
-        .unwrap();
-    let wrapped = old_app_seal(&wrapping, &[0x22; 24], WRAP_AAD, &data_key);
-    let file = old_app_seal(&data_key, &[0x33; 24], "fuyu-sync:v1:1:a.json", b"{}");
+    let sample: Value = serde_json::from_str(include_str!("../samples/old-sync.json")).unwrap();
+    let text = |value: &Value| value.as_str().unwrap().to_owned();
+    let bytes = |value: &Value| Bytes(STANDARD.decode(text(value)).unwrap());
+    let (meta, envelope) = (&sample["meta"], &sample["envelope"]);
+    let number = |name: &str| u32::try_from(meta["kdf"][name].as_u64().unwrap()).unwrap();
+    let typed = text(&sample["passphrase"]);
+    let old = Passphrase {
+        passphrase: typed.trim().into(),
+        salt: bytes(&meta["kdf"]["salt"]),
+        memory_kib: number("memoryKib"),
+        iterations: number("iterations"),
+        parallelism: number("parallelism"),
+    };
 
     let (crypto, _folder) = crypto();
     let run = crypto.run(SYNC);
-    let with = crypto.derive_passphrase(SYNC, run, asked("correct-horse-battery")).unwrap();
+    let with = crypto.derive_passphrase(SYNC, run, old.clone()).unwrap();
     let unwrap = Unwrap {
         with,
-        nonce: Bytes(vec![0x22; 24]),
+        nonce: bytes(&meta["wrappedKey"]["nonce"]),
         aad: WRAP_AAD.into(),
-        data: Bytes(wrapped),
+        data: bytes(&meta["wrappedKey"]["ciphertext"]),
     };
     let key = crypto.unwrap(SYNC, &unwrap).unwrap();
+    let check = |key| {
+        let asked = Check { key, domain: "fuyu-sync-key-check-v1:".into() };
+        let value = crypto.check_value(SYNC, &asked).unwrap().0;
+        value.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+    };
+    assert_eq!(check(key), text(&meta["keyCheck"]));
+    let recovery = text(&sample["recoveryKey"]);
+    assert_eq!(crypto.export_recovery(SYNC, key).unwrap(), recovery);
+    assert_eq!(check(crypto.import_recovery(SYNC, recovery).unwrap()), check(key));
+
     let open = XOpen {
         key,
-        nonce: Bytes(vec![0x33; 24]),
-        aad: "fuyu-sync:v1:1:a.json".into(),
-        data: Bytes(file),
+        nonce: bytes(&envelope["nonce"]),
+        aad: format!("fuyu-sync:v1:1:{}", text(&sample["path"])),
+        data: bytes(&envelope["ciphertext"]),
     };
-    assert_eq!(crypto.xopen(SYNC, open.clone()).unwrap().0, b"{}");
+    assert_eq!(crypto.xopen(SYNC, open.clone()).unwrap().0, text(&sample["plain"]).as_bytes());
     assert!(crypto.xopen(SPY, open.clone()).is_err());
+    let mut tampered = open.clone();
+    tampered.data.0[0] ^= 1;
+    assert!(crypto.xopen(SYNC, tampered).is_err());
+    let moved = XOpen { aad: "fuyu-sync:v1:1:devices/other/todos.json".into(), ..open };
+    assert!(crypto.xopen(SYNC, moved).is_err());
 
-    let wrong = crypto.derive_passphrase(SYNC, run, asked("wrong-passphrase-here")).unwrap();
+    let other = Passphrase { passphrase: "wrong-passphrase-here".into(), ..old };
+    let wrong = crypto.derive_passphrase(SYNC, run, other).unwrap();
     assert!(crypto.unwrap(SYNC, &Unwrap { with: wrong, ..unwrap.clone() }).is_err());
     let as_data = XOpen { key: with, nonce: unwrap.nonce, aad: unwrap.aad, data: unwrap.data };
     assert!(crypto.xopen(SYNC, as_data).is_err(), "a wrapper must not open");
+}
+
+#[test]
+#[ignore = "writes a sample for the old app's code to read back"]
+fn a_sample_for_the_old_app() {
+    let (crypto, _folder) = crypto();
+    let run = crypto.run(SYNC);
+    let typed = "interop passphrase 新版";
+    let asked = Passphrase {
+        passphrase: typed.into(),
+        salt: Bytes(vec![0x5a; 16]),
+        memory_kib: 64 * 1024,
+        iterations: 3,
+        parallelism: 1,
+    };
+    let with = crypto.derive_passphrase(SYNC, run, asked).unwrap();
+    let key = crypto.make_secret(SYNC).unwrap();
+    let wrapped = crypto.wrap(SYNC, &Wrap { key, with, aad: WRAP_AAD.into() }).unwrap();
+    let path = "devices/deva000000000001/todos.json";
+    let plain = r#"{"hello":"from the new app"}"#;
+    let aad = format!("fuyu-sync:v1:1:{path}");
+    let seal = XSeal { key, aad, data: Bytes(plain.as_bytes().to_vec()) };
+    let sealed = crypto.xseal(SYNC, seal).unwrap();
+    let asked = Check { key, domain: "fuyu-sync-key-check-v1:".into() };
+    let check: String = crypto
+        .check_value(SYNC, &asked)
+        .unwrap()
+        .0
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let b64 = |bytes: &Bytes| STANDARD.encode(&bytes.0);
+    let sample = json!({
+        "passphrase": typed,
+        "meta": {
+            "version": 1,
+            "kdf": {
+                "algorithm": "argon2id",
+                "memoryKib": 65536,
+                "iterations": 3,
+                "parallelism": 1,
+                "salt": b64(&Bytes(vec![0x5a; 16])),
+            },
+            "wrappedKey": { "nonce": b64(&wrapped.nonce), "ciphertext": b64(&wrapped.data) },
+            "keyCheck": check,
+        },
+        "plain": plain,
+        "envelope": {
+            "fuyuEncrypted": 1,
+            "schemaVersion": 1,
+            "nonce": b64(&sealed.nonce),
+            "ciphertext": b64(&sealed.data),
+        },
+    });
+    std::fs::write(std::env::var("NEW_SAMPLE").unwrap(), sample.to_string()).unwrap();
 }
 
 #[test]
