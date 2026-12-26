@@ -2,13 +2,19 @@ use std::rc::Rc;
 
 use app_kit::{
     Theme, Word,
-    context_menu::{MenuButton, MenuGroup, MenuItem, MenuSpec},
+    context_menu::{MenuButton, MenuGroup, MenuItem, MenuPicked, MenuSpec},
 };
 use fuyu_view as view;
 use gpui::{AnyElement, App, IntoElement, SharedString};
 use serde_json::Value;
 
 use crate::{at::At, convert};
+
+pub(crate) fn enabled<'a>(groups: &'a [view::MenuGroup], id: &str) -> Option<&'a view::MenuItem> {
+    groups.iter().flat_map(|group| &group.items).filter(|item| !item.disabled).find_map(|item| {
+        if item.inside.is_empty() { (item.id == id).then_some(item) } else { enabled(&item.inside, id) }
+    })
+}
 
 fn item(made: &view::MenuItem, at: &At) -> MenuItem {
     MenuItem {
@@ -43,9 +49,9 @@ pub(super) fn button(made: &view::Menu, id: SharedString, at: &At) -> AnyElement
     }
     let at = at.clone();
     button
-        .on_pick(move |picked, _, _| {
-            if let Some(item) = made.find(|item| item.id == picked.as_ref()) {
-                at.act(&item.on, item.checked.map(|checked| Value::Bool(!checked)));
+        .on_choice(move |MenuPicked(picked, checked), _, _| {
+            if let Some(item) = enabled(&made.groups, &picked) {
+                at.act(&item.on, checked.map(Value::Bool));
             }
         })
         .into_any_element()

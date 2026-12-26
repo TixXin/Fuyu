@@ -61,6 +61,76 @@ fn rows_are_asked_for_by_the_page_and_only_once() {
     assert!(held.find(60).is_none());
 }
 
+#[test]
+fn a_failed_page_retries_once() {
+    let mut held = Held::default();
+    held.row(0);
+    let first = held.wanted(40);
+    assert_eq!(first.len(), 1);
+    held.failed(0);
+    assert_eq!(held.wanted(40), first);
+    held.failed(0);
+    held.row(0);
+    assert!(held.wanted(40).is_empty());
+    held.stale(40);
+    held.row(0);
+    assert_eq!(held.wanted(40), first);
+}
+
+#[test]
+fn empty_pages_wait_for_a_change_and_short_pages_resume_at_the_first_gap() {
+    let mut held = Held::default();
+    held.row(0);
+    let first = held.wanted(40);
+    assert_eq!(first.len(), 1);
+    held.put(0, Vec::new(), 40);
+    held.row(0);
+    assert!(held.wanted(40).is_empty());
+    held.stale(40);
+    held.row(0);
+    assert_eq!(held.wanted(40), first);
+    held.put(0, numbered(0, 12), 40);
+    held.row(12);
+    let rest = held.wanted(40);
+    assert_eq!(rest.len(), 1);
+    assert_eq!(rest[0], 12..40);
+    held.put(12, numbered(12, 28), 40);
+    assert!(held.whole(40));
+    held.row(0);
+    assert!(held.wanted(40).is_empty());
+}
+
+#[test]
+fn picking_a_large_range_bounds_outstanding_requests_and_finishes_in_row_order() {
+    let (mut held, mut picks) = (Held::default(), Picks::default());
+    assert!(!picks.span(0..100_000, &mut held, 100_000));
+    assert!((1..=4).contains(&held.wanted(100_000).len()));
+    let total = 997;
+    held.stale(total);
+    assert!(!picks.span(0..total, &mut held, total));
+    let mut pending = held.wanted(total);
+    let mut received = 0;
+    while received < total {
+        assert!((1..=4).contains(&pending.len()));
+        let range = pending.pop().expect("another page");
+        received += range.len();
+        held.put(range.start, numbered(range.start, range.len()), total);
+        assert_eq!(picks.finish(&mut held, total), received == total);
+        pending.extend(held.wanted(total));
+    }
+    assert!(pending.is_empty());
+    assert_eq!(picks.ids.len(), total);
+    for (at, id) in picks.ids.iter().enumerate() {
+        assert_eq!(id.as_ref(), format!("r{at}"));
+        assert_eq!(held.place(id), Some(at));
+    }
+    held.shift(0, 80);
+    assert_eq!(held.place(&"r0".into()), Some(80));
+    assert_eq!(held.place(&"r80".into()), Some(79));
+    held.put(79, numbered(total, 1), total);
+    assert_eq!(held.place(&"r80".into()), None);
+}
+
 #[gpui::test]
 fn only_what_can_be_seen_is_asked_for(cx: &mut TestAppContext) {
     let (list, log, cx) = listed(cx, ListSpec { name: "历史".into(), total: 5000, ..ListSpec::default() });
@@ -88,6 +158,27 @@ fn a_row_is_pressed_with_the_mouse_and_the_keyboard(cx: &mut TestAppContext) {
     cx.keys("down enter");
     let ((id, at), again) = (one(2), one(2));
     assert_eq!(log.take(), [ListEvent::Pick { id, at }, ListEvent::Press { id: again.0, at: again.1 }]);
+}
+
+#[gpui::test]
+fn releasing_after_a_row_moves_or_disappears_never_presses_its_replacement(cx: &mut TestAppContext) {
+    for moved in [true, false] {
+        let (list, log, cx) = filled(cx, ListSpec { name: "历史".into(), total: 2, ..ListSpec::default() }, Ways::default(), 2);
+        let position = row_middle(&list, 0, cx);
+        cx.simulate_mouse_down(position, MouseButton::Left, Modifiers::default());
+        cx.update(|window, cx| {
+            let rows = [1, if moved { 0 } else { 2 }].into_iter().flat_map(|at| numbered(at, 1)).collect();
+            list.update(cx, |list, cx| list.put_rows(0, rows, cx));
+            window.dispatch_event(gpui::PlatformInput::MouseUp(gpui::MouseUpEvent { position, button: MouseButton::Left, modifiers: Modifiers::default(), click_count: 1 }), cx);
+        });
+        cx.run_until_parked();
+        if moved {
+            assert_eq!(log.take(), [Told::Event(ListEvent::Press { id: "r0".into(), at: 1 })]);
+        } else {
+            assert!(log.take().is_empty());
+            cx.need(Role::Status, "列表已更新，请重新选择");
+        }
+    }
 }
 
 #[gpui::test]

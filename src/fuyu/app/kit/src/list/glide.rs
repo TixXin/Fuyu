@@ -32,7 +32,15 @@ pub(super) struct Rest {
     pub acted: Option<Duration>,
     since: Option<Duration>,
     spec: Option<ListSpec>,
-    rows: Option<Vec<Row>>,
+    pub rows: Option<Vec<Row>>,
+}
+
+impl Rest {
+    pub(super) fn discard(&mut self) {
+        self.since = None;
+        self.spec = None;
+        self.rows = None;
+    }
 }
 
 impl Glide {
@@ -120,11 +128,11 @@ impl List {
         let Some(before) = self.glide.before.clone().filter(|before| !before.is_empty()) else {
             return;
         };
-        let ids: Vec<Option<SharedString>> = self.items.iter().map(|item| if let Item::Row(at) = item { self.held.find(*at).map(|row| row.id.clone()) } else { None }).collect();
-        let now: HashMap<&SharedString, usize> = ids.iter().enumerate().filter_map(|(item, id)| Some((id.as_ref()?, item))).collect();
-        if before.iter().all(|(id, spot)| now.get(id) == Some(&spot.item)) {
+        if before.iter().all(|(id, spot)| matches!(self.items.get(spot.item), Some(Item::Row(at)) if self.held.place(id) == Some(*at))) {
             return;
         }
+        let ids: Vec<Option<SharedString>> = self.items.iter().map(|item| if let Item::Row(at) = item { self.held.find(*at).map(|row| row.id.clone()) } else { None }).collect();
+        let now: HashMap<&SharedString, usize> = ids.iter().enumerate().filter_map(|(item, id)| Some((id.as_ref()?, item))).collect();
         let usual = before.values().map(|spot| spot.tall).fold(px(0.0), |sum, tall| sum + tall) / before.len() as f32;
         let places: Vec<_> = ids.iter().map(|id| (id.clone(), id.as_ref().and_then(|id| before.get(id)).map_or(usual, |spot| spot.tall))).collect();
         let tops = |list: &Self| {
@@ -200,10 +208,7 @@ impl List {
             }
             return false;
         }
-        for row in rows {
-            self.held.renew(row);
-        }
-        self.held.all_fresh();
+        self.held.renew(rows);
         self.state.remeasure_items(0..self.items.len());
         let left = HOLD.saturating_sub(clock(cx).saturating_sub(self.rest.since.unwrap_or_default()));
         self.rest.rows = Some(rows.to_vec());

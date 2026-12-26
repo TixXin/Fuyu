@@ -107,6 +107,20 @@ fn arrows_walk_the_cells_and_enter_presses_one(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn releasing_a_cell_after_reordering_uses_the_original_id(cx: &mut TestAppContext) {
+    let (grid, log, cx) = drawn(cx, by(2, 2), Ways::default(), 330.0);
+    let position = inside(cx, "第 0 张", 0.5);
+    cx.simulate_mouse_down(position, MouseButton::Left, Modifiers::default());
+    cx.update(|window, cx| {
+        let rows = [1, 0].into_iter().flat_map(|at| numbered(at, 1)).collect();
+        grid.update(cx, |grid, cx| grid.put_rows(0, rows, cx));
+        window.dispatch_event(gpui::PlatformInput::MouseUp(gpui::MouseUpEvent { position, button: MouseButton::Left, modifiers: Modifiers::default(), click_count: 1 }), cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(log.take(), [Told::Event(ListEvent::Press { id: "c0".into(), at: 1 })]);
+}
+
+#[gpui::test]
 fn columns_follow_the_width(cx: &mut TestAppContext) {
     let spec = GridSpec { columns: Columns::Least(100.0), ..by(1, 12) };
     let (grid, _, cx) = drawn(cx, spec.clone(), Ways::default(), 330.0);
@@ -115,6 +129,18 @@ fn columns_follow_the_width(cx: &mut TestAppContext) {
     let first = cx.need(Role::GridCell, "第 0 张").bounds().expect("it has a place");
     let next = cx.need(Role::GridCell, "第 1 张").bounds().expect("it has a place");
     assert!((first.y0 - next.y0).abs() < 1.0 && next.x0 >= first.x1, "{first:?} {next:?}");
+}
+
+#[gpui::test]
+fn changing_the_minimum_reflows_cells_at_the_same_width(cx: &mut TestAppContext) {
+    let (grid, _, cx) = drawn(cx, by(3, 6), Ways::default(), 330.0);
+    let spec = GridSpec { columns: Columns::Least(150.0), ..by(1, 6) };
+    cx.update(|_, cx| grid.update(cx, |grid, cx| grid.respec(spec, cx)));
+    cx.redraw();
+    cx.redraw();
+    assert_eq!(cx.update(|_, cx| grid.read(cx).columns), 2);
+    let first = inside(cx, "第 0 张", 0.5);
+    assert!(inside(cx, "第 2 张", 0.5).y > first.y);
 }
 
 #[gpui::test]

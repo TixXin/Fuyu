@@ -91,7 +91,7 @@ impl Board {
         cx: &mut Context<Self>,
     ) -> Self {
         let menu = cx.new(Menu::new);
-        let picked = cx.subscribe_in(&menu, window, |board, _, MenuPicked(id), window, cx| {
+        let picked = cx.subscribe_in(&menu, window, |board, _, MenuPicked(id, _), window, cx| {
             board.picked(id, window, cx);
         });
         let left = cx.observe_window_activation(window, |board, window, cx| {

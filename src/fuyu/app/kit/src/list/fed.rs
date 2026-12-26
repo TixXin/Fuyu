@@ -13,6 +13,7 @@ pub(super) struct Fed {
     input: WeakEntity<Input>,
     handle: FocusHandle,
     wiping: Option<Duration>,
+    pub waiting: bool,
     _heard: [Subscription; 4],
 }
 
@@ -28,12 +29,17 @@ impl List {
             input: input.downgrade(),
             handle: input.focus_handle(cx),
             wiping: None,
+            waiting: false,
             _heard: [
                 cx.observe(input, |_, _, cx| cx.notify()),
-                cx.subscribe(input, |this, _, sent: &InputSent, cx| {
-                    if matches!(sent, InputSent::Text(_)) {
-                        this.restart(cx);
+                cx.subscribe(input, |this, _, _: &InputSent, cx| {
+                    if let Some(fed) = &mut this.fed {
+                        fed.waiting = true;
                     }
+                    this.picks.cancel();
+                    this.rest.discard();
+                    this.held.stale(this.spec.total);
+                    this.restart(cx);
                 }),
                 cx.subscribe(input, |this, _, told: &Told, cx| match told {
                     Told::SpaceUp => this.fed_up(cx),
@@ -134,7 +140,11 @@ impl List {
             "pagedown" => self.walk(true, 10, cx),
             "home" if empty => self.walk(false, usize::MAX, cx),
             "end" if empty => self.walk(true, usize::MAX, cx),
-            "enter" if !unsent && matches!(self.items.get(self.at), Some(Item::Row(_))) => self.act(self.at, super::pick::How::Plain, cx),
+            "enter" if !unsent && matches!(self.items.get(self.at), Some(Item::Row(_))) => {
+                if self.id_here().is_some() {
+                    self.act(self.at, super::pick::How::Plain, cx);
+                }
+            }
             "space" if empty && self.ways.peeks => self.fed_down(cx),
             "delete" if empty => return self.row_key(stroke, window, cx),
             "f2" => return self.row_key(stroke, window, cx),

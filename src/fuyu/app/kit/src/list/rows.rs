@@ -1,4 +1,4 @@
-use std::{collections::{HashMap, HashSet}, ops::Range};
+use std::{collections::{BTreeSet, HashMap, HashSet}, ops::Range};
 
 use gpui::SharedString;
 
@@ -49,8 +49,8 @@ pub(crate) fn resettle(held: &mut Held, groups: &mut [Group], total: usize, from
     if old == gap.group && (gap.at == from || gap.at == from + 1) {
         return None;
     }
-    let before = if gap.at < span(groups, total, gap.group).end { Some(held.find(gap.at)?.id.clone()) } else { None };
-    let id = held.find(from)?.id.clone();
+    let before = if gap.at < span(groups, total, gap.group).end { Some(held.current(gap.at)?.id.clone()) } else { None };
+    let id = held.current(from)?.id.clone();
     let to = if gap.at > from { gap.at - 1 } else { gap.at };
     held.shift(from, to);
     if old != gap.group {
@@ -67,36 +67,72 @@ pub(crate) fn resettle(held: &mut Held, groups: &mut [Group], total: usize, from
 
 pub(crate) const PAGE: usize = 40;
 
+const IN_FLIGHT: usize = 4;
+
 #[derive(Default)]
 pub(crate) struct Held {
     rows: HashMap<usize, Row>,
+    places: HashMap<SharedString, usize>,
     fresh: HashSet<usize>,
     asked: HashSet<usize>,
-    missing: Option<Range<usize>>,
+    retried: HashSet<usize>,
+    stopped: HashSet<usize>,
+    missing: BTreeSet<usize>,
 }
 
 impl Held {
     pub fn put(&mut self, from: usize, rows: Vec<Row>, total: usize) {
-        let end = from + rows.len().max(1);
-        for (at, row) in rows.into_iter().enumerate().map(|(step, row)| (from + step, row)).filter(|(at, _)| *at < total) {
+        if rows.is_empty() {
+            let page = from / PAGE;
+            self.asked.remove(&page);
+            self.stopped.insert(page);
+            return;
+        }
+        let end = from.saturating_add(rows.len()).min(total);
+        for (at, row) in (from..end).zip(rows) {
+            if let Some(old) = self.rows.get(&at)
+                && self.places.get(&old.id) == Some(&at)
+            {
+                self.places.remove(&old.id);
+            }
+            self.places.insert(row.id.clone(), at);
             self.rows.insert(at, row);
             self.fresh.insert(at);
         }
         for page in from / PAGE..end.div_ceil(PAGE) {
             self.asked.remove(&page);
+            self.retried.remove(&page);
+            self.stopped.remove(&page);
+        }
+    }
+
+    pub fn failed(&mut self, from: usize) {
+        let page = from / PAGE;
+        if !self.asked.remove(&page) {
+            return;
+        }
+        if self.retried.insert(page) {
+            self.missing.insert(page);
+        } else {
+            self.stopped.insert(page);
         }
     }
 
     pub fn stale(&mut self, total: usize) {
         self.fresh.clear();
         self.asked.clear();
+        self.retried.clear();
+        self.stopped.clear();
+        self.missing.clear();
         self.rows.retain(|at, _| *at < total);
+        self.places.retain(|_, at| *at < total);
     }
 
     pub fn row(&mut self, at: usize) -> Option<&Row> {
         if !self.fresh.contains(&at) {
-            let range = self.missing.get_or_insert(at..at + 1);
-            *range = range.start.min(at)..range.end.max(at + 1);
+            let before = at.saturating_sub(PAGE / 2) / PAGE;
+            let after = at.saturating_add(PAGE / 2) / PAGE;
+            self.missing.extend(before..=after);
         }
         self.rows.get(&at)
     }
@@ -105,26 +141,30 @@ impl Held {
         self.rows.get(&at)
     }
 
+    pub fn current(&self, at: usize) -> Option<&Row> {
+        self.rows.get(&at).filter(|_| self.fresh.contains(&at))
+    }
+
     pub fn place(&self, id: &SharedString) -> Option<usize> {
-        self.rows.iter().find(|(_, row)| row.id == *id).map(|(at, _)| *at)
+        self.places.get(id).copied()
     }
 
     pub fn fresh_place(&self, id: &SharedString) -> Option<usize> {
-        self.fresh.iter().copied().find(|at| self.rows.get(at).is_some_and(|row| row.id == *id))
+        self.place(id).filter(|at| self.fresh.contains(at))
     }
 
     pub fn same(&self, from: usize, rows: &[Row]) -> bool {
         rows.iter().enumerate().all(|(step, row)| self.rows.get(&(from + step)).is_none_or(|old| old.id == row.id))
     }
 
-    pub fn renew(&mut self, row: &Row) {
-        if let Some(at) = self.place(&row.id) {
-            self.rows.insert(at, row.clone());
+    pub fn renew(&mut self, rows: &[Row]) {
+        self.fresh.clear();
+        for row in rows {
+            if let Some(at) = self.place(&row.id) {
+                self.rows.insert(at, row.clone());
+                self.fresh.insert(at);
+            }
         }
-    }
-
-    pub fn all_fresh(&mut self) {
-        self.fresh.extend(self.rows.keys());
     }
 
     pub fn all_here(&self, total: usize) -> bool {
@@ -135,42 +175,55 @@ impl Held {
         self.fresh.len() >= total
     }
 
-    pub fn ask(&mut self, range: Range<usize>) {
-        for at in range {
-            self.row(at);
+    pub fn ask(&mut self, range: Range<usize>) -> bool {
+        let first = range.start / PAGE;
+        if self.stopped.contains(&first) {
+            return false;
         }
+        self.missing.extend((first..range.end.div_ceil(PAGE)).take(IN_FLIGHT));
+        true
     }
 
     pub fn shift(&mut self, from: usize, to: usize) {
         let Some(moved) = self.rows.remove(&from) else {
             return;
         };
+        let fresh = self.fresh.remove(&from);
         let steps: Vec<(usize, usize)> = if from < to { (from + 1..=to).map(|at| (at, at - 1)).collect() } else { (to..from).rev().map(|at| (at, at + 1)).collect() };
         for (old, new) in steps {
             if let Some(row) = self.rows.remove(&old) {
+                self.places.insert(row.id.clone(), new);
                 self.rows.insert(new, row);
+                if self.fresh.remove(&old) {
+                    self.fresh.insert(new);
+                }
             }
         }
+        self.places.insert(moved.id.clone(), to);
         self.rows.insert(to, moved);
+        if fresh {
+            self.fresh.insert(to);
+        }
     }
 
     pub fn lacks(&self) -> bool {
-        self.missing.is_some()
+        !self.missing.is_empty() && self.asked.len() < IN_FLIGHT
     }
 
     pub fn wanted(&mut self, total: usize) -> Vec<Range<usize>> {
-        let Some(missing) = self.missing.take() else {
-            return Vec::new();
-        };
-        let before = missing.start.saturating_sub(PAGE / 2) / PAGE;
-        let after = (missing.end + PAGE / 2).div_ceil(PAGE);
-        (before..after)
-            .filter(|page| page * PAGE < total)
-            .filter_map(|page| {
-                let range = page * PAGE..((page + 1) * PAGE).min(total);
-                let whole = range.clone().all(|at| self.fresh.contains(&at));
-                (!whole && self.asked.insert(page)).then_some(range)
-            })
-            .collect()
+        let mut wanted = Vec::new();
+        while self.lacks() {
+            let Some(page) = self.missing.pop_first() else { break };
+            if self.asked.contains(&page) || self.stopped.contains(&page) {
+                continue;
+            }
+            let start = page * PAGE;
+            let end = start.saturating_add(PAGE).min(total);
+            if let Some(from) = (start..end).find(|at| !self.fresh.contains(at)) {
+                self.asked.insert(page);
+                wanted.push(from..end);
+            }
+        }
+        wanted
     }
 }

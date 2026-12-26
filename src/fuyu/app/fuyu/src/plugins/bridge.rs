@@ -40,7 +40,7 @@ pub enum Msg {
     Headers { keys: Vec<SharedString> },
     TrayCards { plugins: Vec<SharedString> },
     Drawn { at: At, tree: Box<Node>, escaped: u64 },
-    Rows { at: At, list: String, rows: Rows },
+    Rows { at: At, list: String, from: u32, rows: Option<Rows> },
     Built { plugin: Arc<str>, failure: Option<String> },
     Stores { blobs: Blobs, data: PathBuf },
     Kept(Box<home::Kept>),

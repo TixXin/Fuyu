@@ -14,7 +14,7 @@ use crate::at::At;
 
 pub(crate) use control::button;
 pub(crate) use id::{button_names, names};
-pub(crate) use menu::spec as menu_spec;
+pub(crate) use menu::{enabled as menu_item, spec as menu_spec};
 
 fn blank() -> AnyElement {
     div().into_any_element()

@@ -81,14 +81,26 @@ impl Bridge {
                 self.built(plugin, failure, window, cx);
                 cx.notify();
             }
-            Msg::Rows { at, list, rows: Rows { from, rows } } => {
-                if let Err(broken) = check_rows(&rows) {
-                    log::warn!("plugins: {} sent wrong rows: {broken}", at.plugin);
-                } else {
-                    for (view, own) in self.faces(&at) {
-                        let rows = rows.clone();
-                        self.in_face(&at, own, window, cx, |window, cx| _ = view.update(cx, |page, cx| page.put_rows(&list, from, rows, window, cx)));
+            Msg::Rows { at, list, from, rows } => {
+                let rows = rows.filter(|rows| {
+                    if let Err(broken) = check_rows(&rows.rows) {
+                        log::warn!("plugins: {} sent wrong rows: {broken}", at.plugin);
+                        return false;
                     }
+                    true
+                });
+                for (view, own) in self.faces(&at) {
+                    let Some(Rows { from: start, rows }) = &rows else {
+                        view.update(cx, |page, cx| page.rows_failed(&list, from, cx));
+                        continue;
+                    };
+                    self.in_face(&at, own, window, cx, |window, cx| {
+                        view.update(cx, |page, cx| {
+                            if !page.put_rows(&list, *start, rows.clone(), window, cx) {
+                                page.rows_failed(&list, from, cx);
+                            }
+                        });
+                    });
                 }
             }
         }
@@ -156,10 +168,14 @@ impl Bridge {
                 let inbox = self.inbox.clone();
                 cx.spawn(async move |_| {
                     let answer = kernel.rows(&at.plugin, at.surface.clone(), list.clone(), from, to).await;
-                    match answer.map(|bytes| serde_json::from_slice(&bytes)) {
-                        Ok(Ok(rows)) => drop(inbox.unbounded_send(Msg::Rows { at, list, rows })),
-                        other => log::warn!("plugins: {} gave no rows: {other:?}", at.plugin),
-                    }
+                    let rows = match answer.map(|bytes| serde_json::from_slice(&bytes)) {
+                        Ok(Ok(rows)) => Some(rows),
+                        other => {
+                            log::warn!("plugins: {} gave no rows: {other:?}", at.plugin);
+                            None
+                        }
+                    };
+                    drop(inbox.unbounded_send(Msg::Rows { at, list, from, rows }));
                 })
                 .detach();
             }

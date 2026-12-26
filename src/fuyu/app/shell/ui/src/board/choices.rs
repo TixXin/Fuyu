@@ -20,13 +20,19 @@ fn item(id: &'static str, icon: &'static str, word: Word, lang: Lang) -> MenuIte
     MenuItem::new(id, word.shared(lang)).icon(icon)
 }
 
+fn ids(key: &str) -> Option<(&str, &str)> {
+    let (length, pair) = key.split_once(':')?;
+    pair.split_at_checked(length.parse().ok()?)
+}
+
 impl Board {
     fn addable(&self) -> MenuGroup {
-        let kinds = self.kinds.iter().enumerate();
+        let kinds = self.kinds.iter();
         MenuGroup::new(
             kinds
-                .map(|(at, kind)| {
-                    MenuItem::new(format!("add:{at}"), kind.title.clone())
+                .map(|kind| {
+                    let id = format!("add:{}:{}{}", kind.plugin.len(), kind.plugin, kind.widget);
+                    MenuItem::new(id, kind.title.clone())
                         .icon(kind.icon.clone())
                         .hint(kind.maker.clone())
                         .disabled(self.layout.is_full())
@@ -134,15 +140,10 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(at) = picked.strip_prefix("add:") {
-            let kind = at
-                .parse()
-                .ok()
-                .and_then(|at: usize| self.kinds.get(at))
-                .cloned();
-            if let Some(kind) = kind {
+        if let Some((plugin, widget)) = picked.strip_prefix("add:").and_then(ids) {
+            if !self.layout.is_full() && self.kind(plugin, widget).is_some() {
                 self.edit(true, cx);
-                self.add(&kind.plugin, &kind.widget, None, cx);
+                self.add(plugin, widget, None, cx);
                 window.focus(&self.focus, cx);
             }
             return;

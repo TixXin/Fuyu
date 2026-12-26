@@ -48,6 +48,14 @@ impl Column {
         self
     }
 
+    fn minimum(&self) -> f32 {
+        if self.least.is_finite() && self.least > 0.0 { self.least } else { super::LEAST }
+    }
+
+    pub(super) fn fit(&self, wide: f32) -> f32 {
+        if wide.is_finite() { wide.max(self.minimum()) } else { self.minimum() }
+    }
+
     pub fn sorts(mut self) -> Self {
         self.sorts = true;
         self
@@ -137,16 +145,28 @@ pub(super) fn starts_down(columns: &[Column], lines: &[Line], column: &str) -> b
 }
 
 pub(super) fn widths(columns: &[Column], set: impl Fn(&Column) -> Option<f32>, room: f32) -> Vec<f32> {
-    let share = |column: &Column| if set(column).is_some() { 0.0 } else if let Width::Share(share) = column.width { share.max(0.0) } else { 0.0 };
-    let fixed = |column: &Column| set(column).or(if let Width::Fixed(wide) = column.width { Some(wide) } else { None });
+    let share = |column: &Column| match column.width {
+        Width::Share(share) if share.is_finite() && share > 0.0 => f64::from(share),
+        _ => 0.0,
+    };
+    let fixed = |column: &Column| {
+        let given = set(column).or(match column.width {
+            Width::Fixed(wide) => Some(wide),
+            Width::Share(_) => None,
+        });
+        given.map(|wide| column.fit(wide))
+    };
     let mut made: Vec<_> = columns.iter().map(fixed).collect();
     loop {
         let left = room - made.iter().flatten().sum::<f32>();
-        let shares: f32 = columns.iter().zip(&made).filter(|(_, made)| made.is_none()).map(|(column, _)| share(column)).sum();
-        let small = columns.iter().zip(&made).position(|(column, made)| made.is_none() && (shares <= 0.0 || left * share(column) / shares < column.least));
+        let shares: f64 = columns.iter().zip(&made).filter(|(_, made)| made.is_none()).map(|(column, _)| share(column)).sum();
+        let portion = |column: &Column| {
+            if shares > 0.0 && left.is_finite() { (f64::from(left) * share(column) / shares) as f32 } else { 0.0 }
+        };
+        let small = columns.iter().zip(&made).position(|(column, made)| made.is_none() && portion(column) < column.minimum());
         match small {
-            Some(at) => made[at] = Some(columns[at].least),
-            None => return columns.iter().zip(&made).map(|(column, made)| made.unwrap_or_else(|| left * share(column) / shares)).collect(),
+            Some(at) => made[at] = Some(columns[at].minimum()),
+            None => return columns.iter().zip(&made).map(|(column, made)| made.unwrap_or_else(|| portion(column))).collect(),
         }
     }
 }
