@@ -1,11 +1,11 @@
 use std::rc::Rc;
 
 use app_kernel::Preferences;
-use app_kit::{Ground, Radius, Size, Theme, scope, stage, unit};
+use app_kit::{Glow, Ground, Size, Theme, scope, stage, unit};
 use gpui::{
     App, AppContext, Bounds, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement,
     Render, Role, StatefulInteractiveElement, Styled, Task, TitlebarOptions, Window, WindowBounds,
-    WindowControlArea, WindowHandle, WindowOptions, div, point, px, size,
+    WindowControlArea, WindowHandle, WindowOptions, canvas, div, point, px, size,
 };
 
 use crate::{CloseWindow, MinimizeWindow, Word, ZoomWindow};
@@ -15,12 +15,13 @@ const LEAST: (f32, f32) = (560.0, 420.0);
 const LIGHTS_AT: (f32, f32) = (15.0, 14.0);
 const TOP: f32 = 42.0;
 const SIDE: f32 = 200.0;
-const HAIR: f32 = 0.5;
+const CARD: f32 = 14.0;
 const GROUND: &str = "settings-ground";
 
 pub struct FreshSettings {
     kept: Preferences,
     ground: Ground,
+    glow: Option<Glow>,
     saving: Task<()>,
     handle: FocusHandle,
 }
@@ -35,6 +36,7 @@ impl FreshSettings {
                 .and_then(|id| Ground::find(&id))
                 .unwrap_or_default(),
             kept,
+            glow: None,
             saving: Task::ready(()),
             handle,
         }
@@ -80,30 +82,44 @@ fn sidebar(theme: &Theme) -> impl IntoElement {
 }
 
 fn sheet(theme: Rc<Theme>) -> impl IntoElement {
-    let colors = theme.colors;
     let inside = div()
         .id("sheet")
         .role(Role::Main)
         .size_full()
-        .rounded(theme.radius(Radius::Large))
-        .border(px(HAIR))
-        .border_color(colors.line)
-        .bg(colors.base)
+        .rounded(unit(CARD))
+        .bg(theme.colors.base)
+        .shadow(vec![theme.sheet_rim()])
         .overflow_hidden();
     scope(theme, inside)
 }
 
 impl Render for FreshSettings {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let one = f32::from(window.rem_size()) / 16.0;
+        Glow::keep(&mut self.glow, self.ground, CARD * one, window, cx);
         let around = Theme::of(cx);
         let theme = Rc::new(around.on(self.ground));
         let inner = Rc::new(around.on_sheet(self.ground));
         let gap = theme.space(Size::S);
+        let paint = self.glow.as_ref().map(Glow::paint);
+        let glow = canvas(
+            |_, _, _| {},
+            move |whole, (), window, _| {
+                let Some(paint) = paint else {
+                    return;
+                };
+                let gap = gap.to_pixels(window.rem_size());
+                let from = whole.origin + point(px(SIDE * one), px(TOP * one));
+                let to = whole.bottom_right() - point(gap, gap);
+                paint(Bounds::from_corners(from, to), window);
+            },
+        );
         let frame = div()
             .size_full()
             .flex()
             .flex_col()
             .bg(theme.colors.base)
+            .child(glow.absolute().inset_0())
             .child(top())
             .child(
                 div()

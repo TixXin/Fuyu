@@ -1,3 +1,5 @@
+use gpui::{BoxShadow, black, px, white};
+
 use super::{Look, Spec, Theme};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -44,7 +46,7 @@ impl Ground {
     pub const fn sheet(self) -> u32 {
         match self {
             Self::Dark => 0x12_1116,
-            Self::SoftDark => 0x1e_1e20,
+            Self::SoftDark => 0x1e_1e1f,
             Self::SoftLight => 0xff_ffff,
             Self::Light => 0xf7_f7f9,
         }
@@ -58,6 +60,12 @@ impl Theme {
 
     pub fn on_sheet(&self, ground: Ground) -> Self {
         self.over(ground.look(), ground.sheet())
+    }
+
+    pub fn sheet_rim(&self) -> BoxShadow {
+        let color = if self.look == Look::Dark { white() } else { black() };
+        let share = if self.contrast { 0.5 } else { 0.1 };
+        BoxShadow::new(px(0.0), px(0.0), color.opacity(share)).spread_radius(px(0.5))
     }
 
     fn over(&self, look: Look, base: u32) -> Self {
