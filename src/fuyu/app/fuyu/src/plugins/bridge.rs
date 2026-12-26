@@ -272,6 +272,9 @@ impl Bridge {
 
     pub(super) fn view(&self, kernel: &Arc<Kernel>, at: &At, cx: &mut App) -> Entity<Page> {
         if let Some(view) = self.element(at) {
+            if at.surface.point == Point::Window && let Some(tallest) = self.tallest_list(at) {
+                view.update(cx, |page, _| page.set_list_height(tallest));
+            }
             return view;
         }
         let view = self.page_for(kernel, at, self.tallest_list(at), cx);

@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod list_height;
 mod picture;
 
 use std::{cell::RefCell, rc::Rc};
@@ -75,8 +77,12 @@ impl Page {
     }
 
     pub fn list_height(mut self, tallest: f32) -> Self {
-        self.tallest = tallest;
+        self.set_list_height(tallest);
         self
+    }
+
+    pub fn set_list_height(&mut self, tallest: f32) {
+        self.tallest = tallest;
     }
 
     pub fn set(&mut self, tree: Node, window: &mut Window, cx: &mut Context<Self>) {
