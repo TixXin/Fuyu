@@ -1035,8 +1035,73 @@ cx.run(openBoth(), () => undefined)
 - `at = "pointer"` 在鼠标旁，`"center"` 在屏幕中间。弹窗默认在鼠标旁，小窗默认先居中，以后记住位置。用 `at_setting = "place"` 让用户通过设置选。侧预览 `"side"` 用 `beside` 指向已显示的主窗，位置跟随主窗。贴边小窗用 `edge`，打开省略 `at`，更新省略 `bounds`，见 [edge-bar](examples/edge-bar/)。
 - `x`、`y` 是窗口左上角相对主屏左上角的桌面坐标。Windows 用物理像素，左边或上方的副屏可以为负。Mac 用点。两边的 `width`、`height` 都是逻辑尺寸，不要再乘缩放倍数。
 - Windows 横向任务栏用 `window = "taskbar"`。所有插件和屏幕共用一个位置，每个插件只取第一条任务栏声明。位置被占或用户选了别的插件时会报 `busy`。不能传 `instance` 或 `at`。改尺寸只改宽度（40 到 480），保留原位置和高度，别传置顶或点穿。隐藏仍占位，见 [taskbar-screen](examples/taskbar-screen/)。
-- Mac 开任务栏小条会报 `unsupported`。要放独立菜单栏项目，在命令里写 `mac_menu_item`。每个插件只取第一条有效声明，左键点击走快捷键的路径。它和浮屿托盘菜单的 `in_tray` 各自独立。Windows 忽略 `mac_menu_item`，见 [menu-item](examples/menu-item/)。
+- Mac 开任务栏小条会报 `unsupported`。要在 Mac 菜单栏放独立项目，见下方的弹窗例子。
 - 只想用快捷键开默认窗口时，命令写 `view = "doc"`。快捷键直接处理窗口，跳过 `command`。要在回调里开两份，就别让这条命令的 `view` 指向窗口。让用户在窗口和岛页之间选，用 `opens_island = true` 和 `view_setting = "<设置键>"`。Windows 还可用 `win_v_setting = "<开关的键>"` 让开关打开时用 Win+V 触发。
+
+#### 点 Mac 菜单栏项目打开弹窗
+
+把下面的接入点和命令加到现有清单。已有 `points` 或 `commands` 数组时，把条目并进去。命令的 `view` 和 `mac_menu_anchor` 都填同一个默认弹窗的 id。Rust 示例开 `counter`，Node 示例开 `note`。用 `view` 回调画窗口，窗内按钮交给 `act`。这次点击不用自己调 `open_window`。
+
+**Rust 插件**写在 [Cargo.toml](examples/menu-item/rust/Cargo.toml#L24-L44)。
+
+```toml
+[package.metadata.fuyu]
+points = [{ kind = "plugin-window/v1", id = "counter", window = "popup", title = { zh = "计数", en = "Count" } }]
+
+[[package.metadata.fuyu.commands]]
+id = "open"
+title = { zh = "打开计数器", en = "Open counter" }
+view = "counter"
+mac_menu_anchor = "counter"
+
+[package.metadata.fuyu.commands.mac_menu_item]
+title = { zh = "计数", en = "Count" }
+tooltip = { zh = "查看次数", en = "Show count" }
+icon = "hash"
+```
+
+**Node 插件**写在 [package.json](examples/menu-item/node/package.json#L20-L37)。
+
+```json
+{
+  "fuyu": {
+    "runtime": "node",
+    "points": [{
+      "kind": "plugin-window/v1", "id": "note", "window": "popup",
+      "title": { "zh": "便签", "en": "Note" }
+    }],
+    "commands": [{
+      "id": "open", "title": { "zh": "打开便签", "en": "Open note" },
+      "view": "note", "mac_menu_anchor": "note",
+      "mac_menu_item": {
+        "title": { "zh": "便签", "en": "Note" },
+        "tooltip": { "zh": "查看提醒", "en": "Show reminder" },
+        "icon": "hash"
+      }
+    }]
+  }
+}
+```
+
+**菜单项没出现时**，先跑 `FUYU plugin check <文件夹>`。报错里有命令名和字段路径。菜单栏的回退提醒写到标准错误，不会让检查失败。用 `FUYU plugin docs plugin-window/v1` 或 `FUYU plugin docs island/v1` 查例子。
+
+插件要支持 Mac。每个插件按命令顺序只显示第一条有效的 `mac_menu_item`。它只收下面三项。
+
+| 字段 | 写法 |
+|---|---|
+| `title` | 必填。把 `zh` 和 `en` 放进 `title`。每种语言 1 到 12 个字符，首尾空格也计数。不能全空白或含控制字符。 |
+| `tooltip` | 可省，默认用命令标题。写了就要中英两个字符串。去掉首尾空白后，空串或含控制字符就用短标题。最多显示 120 个字符。 |
+| `icon` | 可省。填内置名，如 `hash`。这里不读插件图片。找不到时只显示文字。 |
+
+**弹窗没出现在项目下方时**，按下面几步看。
+
+1. 在同一项上左键按下、松开。右键和 Control 点击不触发。停用或换包前的旧点击会丢弃。快捷键、托盘和插件自己开的窗都不带这次坐标。
+2. `mac_menu_anchor` 可省。写时用本插件所有接入点中唯一的 `popup` id 字符串，不填 `true` 或 `note#two`。`view_setting` 选到已有接入点时优先，否则用 `view`。没写锚点或当前目标不匹配时走普通命令。选中窗口就直接开关窗口，跳过 `command`。没选中窗口才调 `command`。
+3. 目标只要写了 `at`、`at_setting`、`x`、`y` 或 `edge` 中任何一项，就不用菜单栏定位。固定坐标要成对写 `x`、`y`。`edge` 只给贴边小窗用。用户钉住的位置优先。
+4. 只定位新建的默认实例。浮屿按松开时的项目矩形选屏。点副屏上的项目，弹窗也在副屏。靠边时向内挪，空间不足时缩小。拿不到有效矩形或找不到对应屏幕时，普通弹窗按鼠标定位。已有窗口和隐藏后恢复的窗口不重新对齐。再点通常收起，点穿时先恢复点击。
+5. 菜单栏点击没有开窗回执。目标失效时可能直接忽略，其他拒绝走宿主的日志和退回流程。别依赖插件收到失败通知。需要结果时，从用户操作里调用上面的窗口服务，按[什么时候算生效](#什么时候算生效)核对。
+
+Windows 忽略 `mac_menu_item` 和 `mac_menu_anchor`，可以照常用普通命令。`in_tray` 单独控制托盘菜单。菜单栏点击不需要绑定快捷键。要给命令加默认快捷键用 `key`，Mac 优先用 `mac_key`。用户自己设的键优先。
 
 ### 查插件命令和主程序备份
 
@@ -1971,7 +2036,7 @@ for locale in LOCALES {
 | `keywords` | 搜索词 |
 | `systems` | 只支持一个系统时写 `["windows"]` 或 `["macos"]` |
 | `memory_mb` | 内存上限，默认 64，最多 512，超了装不上 |
-| `points`、`commands`、`settings`、`settings_groups`、`settings_blocks` | 见第 5 至 7 节 |
+| `points`、`commands`、`settings`、`settings_groups`、`settings_blocks` | 见第 5 至 7 节。命令里的 `mac_menu_item` 和 `mac_menu_anchor` 见[点 Mac 菜单栏项目打开弹窗](#点-mac-菜单栏项目打开弹窗) |
 | `listens` | 浮屿一启动就要替插件听着的东西，插件没在跑也记得住。现在只有 `["clipboard"]` |
 | `hooks` | 这个插件要接哪几家 AI 的钩子（审批、提问和状态），例如 `["claudeCode"]`，和 `relay/v1` 的 `agent` 写法一样。几个插件都写了同一家，默认给先装的，用户在设置里能换 |
 

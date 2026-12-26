@@ -124,6 +124,60 @@ export default definePlugin<{ status: string }, Act>({
 
 示例只在打开后查一次。要跟踪变化，在 `start` 里订阅 `IslandV1.events.window_changed`，用 `cx.onDispose` 退订。隐藏仍占名额。开窗、恢复显示和开启点穿需要用户操作。移动后看事件里的 `info.bounds`，取消或漏事件后重查 `island.windows()`。见[两种写法和平台限制](../GUIDE.md#自己的窗口)和[完整的 Node 示例](../examples/window-control/src/index.ts)。
 
+#### 点 Mac 菜单栏项目打开弹窗
+
+把下面的条目并进 [package.json](../examples/menu-item/node/package.json#L20-L37) 的 `fuyu.points` 和 `fuyu.commands`。保留已有条目。左键点「便签」，浮屿就打开默认弹窗 `note`。在 `view` 里按 `surface.point === points.Window` 和 `surface.id === 'note'` 画内容。窗内按钮交给 `act`。不用再调一次 `open_window`。
+
+```json
+{
+  "fuyu": {
+    "runtime": "node",
+    "points": [{
+      "kind": "plugin-window/v1", "id": "note", "window": "popup",
+      "title": { "zh": "便签", "en": "Note" }
+    }],
+    "commands": [{
+      "id": "open", "title": { "zh": "打开便签", "en": "Open note" },
+      "view": "note", "mac_menu_anchor": "note",
+      "mac_menu_item": {
+        "title": { "zh": "便签", "en": "Note" },
+        "tooltip": { "zh": "查看提醒", "en": "Show reminder" },
+        "icon": "hash"
+      }
+    }]
+  }
+}
+```
+
+Rust 插件用同样的字段。[计数器的 Cargo.toml](../examples/menu-item/rust/Cargo.toml#L24-L44) 把两处 id 都换成了 `counter`。
+
+```toml
+[package.metadata.fuyu]
+points = [{ kind = "plugin-window/v1", id = "counter", window = "popup", title = { zh = "计数", en = "Count" } }]
+
+[[package.metadata.fuyu.commands]]
+id = "open"
+title = { zh = "打开计数器", en = "Open counter" }
+view = "counter"
+mac_menu_anchor = "counter"
+
+[package.metadata.fuyu.commands.mac_menu_item]
+title = { zh = "计数", en = "Count" }
+tooltip = { zh = "查看次数", en = "Show count" }
+icon = "hash"
+```
+
+在 Node 项目里用 `fuyu plugin check` 查字段。报错里有命令名和字段路径。菜单栏的回退提醒写到标准错误，不会让检查失败。用 `fuyu plugin docs plugin-window/v1` 或 `fuyu plugin docs island/v1` 看两份例子。
+
+- **显示什么**。插件要支持 Mac。按命令顺序，每插件只显示第一条有效的 `mac_menu_item`。里面只写 `title`、`tooltip`、`icon`。必填的 `title.zh` 和 `title.en` 各 1 到 12 个字符，首尾空格也算。不能全空白或含控制字符。
+- **提示和图标**。`tooltip` 可省，默认用命令标题。写时补齐 `zh` 和 `en` 字符串。去掉首尾空白后，空串或含控制字符就用短标题。最多显示 120 个字符。`icon` 可省，填内置名，如 `hash`。这里不读插件图片，找不到就只显示文字。
+- **点哪里**。左键在同一项上按下、松开才触发。右键、Control 点击和换包前的旧点击都无效。快捷键、托盘和插件自行开窗拿不到这次坐标。
+- **开哪一扇**。`view` 和 `mac_menu_anchor` 都放在命令上，填本插件所有接入点中唯一的默认 `popup` id。锚点用字符串，别填 `true` 或 `note#two`。`view_setting` 选到已有接入点时优先，否则看 `view`。没有锚点或目标不匹配时走普通命令。选中窗口就直接开关窗口，跳过 `command`。没选中窗口才调 `command`。
+- **放在哪里**。只定位新建的默认实例。目标写了 `at`、`at_setting`、`x`、`y` 或 `edge` 中任一项就不用菜单栏定位。固定位置写一对 `x`、`y`。`edge` 只给贴边小窗用。用户钉住的位置优先。浮屿按松开时的项目矩形选屏。点副屏上的项目，弹窗也在副屏。拿不到有效矩形或找不到屏幕时，普通弹窗按鼠标定位。
+- **再点一次**。已有窗口和隐藏后恢复的窗口不会挪到项目下方。再点通常收起，点穿时先恢复点击。菜单栏点击没有开窗回执。目标失效时可能直接忽略，其他拒绝由宿主记录并退回。别依赖插件收到失败通知。需要结果时，从用户操作里调上面的窗口服务，用 `cx.run` 接结果。
+
+Windows 忽略 `mac_menu_item` 和 `mac_menu_anchor`，仍可用普通命令。`in_tray` 单独控制托盘菜单。菜单栏点击不需要绑定快捷键。要给命令加默认快捷键用 `key`，Mac 优先用 `mac_key`。用户自己设的键优先。
+
 ### 投递和回执
 
 - 在 `fuyu.commands` 的命令里写 `accepts: ["text", "files", "image", "url"]`。只写支持的种类。发送方先调 `cx.service(IntentsV1).find({ kind, count })`。选中后把原样的 `target` 和 `payload` 传给 `dispatch`。一次查询只投一个目标。接收方用 `command(state, name, cx)` 读 `cx.value`。图片用 `cx.run(cx.blobs.read({ blob: cx.value.image }), onRead)` 读，不要释放借来的图片。
