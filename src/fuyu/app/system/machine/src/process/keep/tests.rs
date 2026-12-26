@@ -125,7 +125,24 @@ fn what_was_printed_right_before_the_end_arrives_whole() {
     let said: Vec<String> = lines(&all).iter().map(|(line, _)| (*line).to_owned()).collect();
     assert!(said.iter().map(String::as_str).eq((1..=4000).map(|at| format!("line {at}")).collect::<Vec<_>>()));
     assert_eq!(all.last().unwrap()["ended"], serde_json::json!({ "code": 5 }));
-    assert_eq!(processes.residents.lines("a", &Follow { id: "one".into(), run: kept.run, after: 0 }).unwrap().len(), KEPT_LINES);
+    let ended_at = all.last().unwrap()["seq"].as_u64().unwrap();
+    let whole = Follow { id: "one".into(), run: kept.run, after: 0 };
+    let remembered = processes.residents.lines("a", &whole).unwrap();
+    let (_late, late) = follow(&processes, &kept, 0);
+    let first_told = late.take()[0]["seq"].as_u64().unwrap();
+    let gone = ended_at - KEPT_LINES as u64;
+    assert!(gone > 0 && remembered.len() == KEPT_LINES);
+    assert_eq!((remembered[0].seq, first_told), (gone + 1, gone + 1), "it does not start at one");
+}
+
+#[test]
+fn an_end_told_before_there_was_a_word_for_missing_lines_is_still_read() {
+    let old: Said = serde_json::from_str(r#"{"seq":3,"line":"","error":false,"ended":{"code":7}}"#).unwrap();
+    assert_eq!(old.ended, Some(Ended { code: Some(7), truncated: false }));
+    let cut = Ended { code: None, truncated: true };
+    let told = serde_json::to_value(cut).unwrap();
+    assert_eq!(told, serde_json::json!({ "code": null, "truncated": true }));
+    assert_eq!(serde_json::from_value::<Ended>(told).unwrap(), cut);
 }
 
 #[test]
