@@ -13,9 +13,8 @@ use app_kit::{
 use app_shell_core::arbiter::notices::{Mode, Notices};
 use gpui::{Context, SharedString, Window};
 
-use self::setting::{
-    MODE, MODES, PAUSED, SECONDS, SOURCE, STATES, Setting, enabled, mode_option, source_id, state_option,
-};
+pub(super) use self::setting::{MODE, PAUSED, SECONDS, SOURCE};
+use self::setting::{MODES, STATES, Setting, enabled, mode_option, source_id, state_option};
 use super::FreshSettings;
 use crate::{NoticeSave, NoticeSaveError, Offer, Source, Word, pages::NOTICES};
 
@@ -27,12 +26,21 @@ pub(super) struct Snapshot {
     values: Notices,
     error: Option<String>,
     sources: Vec<Offer>,
+    confirmed: bool,
 }
 
 impl Snapshot {
     pub(super) fn read(source: &dyn Source) -> Self {
         let (values, error) = source.notices();
-        Self { values, error, sources: sources::available(source.notice_sources()) }
+        let confirmed = error.is_none();
+        Self { values, error, sources: sources::available(source.notice_sources()), confirmed }
+    }
+
+    pub(super) fn index_sections(&self, lang: Lang) -> Vec<Section> {
+        if !self.confirmed {
+            return Vec::new();
+        }
+        make_sections(self, lang, true)
     }
 }
 
@@ -61,6 +69,10 @@ fn select(
 }
 
 pub(super) fn sections(snapshot: &Snapshot, lang: Lang) -> Vec<Section> {
+    make_sections(snapshot, lang, false)
+}
+
+fn make_sections(snapshot: &Snapshot, lang: Lang, for_index: bool) -> Vec<Section> {
     if snapshot.error.is_some() {
         return Vec::new();
     }
@@ -83,21 +95,31 @@ pub(super) fn sections(snapshot: &Snapshot, lang: Lang) -> Vec<Section> {
         )],
         ..Section::default()
     };
-    if values.mode == Mode::Panel {
+    if for_index || values.mode == Mode::Panel {
         let duration = Control::Slider {
             value: f64::from(values.panel_seconds),
             limits: Limits { min: 3.0, max: 10.0, step: 1.0 },
             unit: Word::NoticeSeconds.shared(lang),
             bound: None,
         };
-        style.fields.push(Field::new(SECONDS, Word::NoticeDuration.shared(lang), duration)
-            .default(Value::Number(f64::from(defaults.panel_seconds))));
+        let mut seconds = Field::new(SECONDS, Word::NoticeDuration.shared(lang), duration)
+            .default(Value::Number(f64::from(defaults.panel_seconds)));
+        if values.mode != Mode::Panel {
+            seconds.blocked = Word::NoticeDurationFirst.shared(lang);
+        }
+        style.fields.push(seconds);
     }
 
     let mut by_source = Section { title: Word::NoticeSources.shared(lang), ..Section::default() };
     let labels = sources::labels(&snapshot.sources, lang);
-    for (offer, label) in snapshot.sources.iter().zip(labels) {
+    for (offer, mut label) in snapshot.sources.iter().zip(labels) {
         let Some((plugin, id)) = source_id(&offer.key) else { continue };
+        if for_index {
+            let name = offer.name(lang);
+            if let Some(suffix) = label.strip_prefix(name.as_ref()).and_then(|tail| tail.strip_prefix(" · ")) {
+                label = format!("{suffix} · {name}").into();
+            }
+        }
         let on = enabled(values, &(plugin.to_owned(), id.to_owned()));
         by_source.fields.push(select(
             format!("{SOURCE}{}", offer.key),

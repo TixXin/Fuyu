@@ -5,10 +5,10 @@ use gpui::SharedString;
 use super::Snapshot;
 use crate::{NoticeEdit, NoticeSourceEdit, Word};
 
-pub(super) const PAUSED: &str = "notices/paused";
-pub(super) const MODE: &str = "notices/mode";
-pub(super) const SECONDS: &str = "notices/panel_seconds";
-pub(super) const SOURCE: &str = "notices/source/";
+pub(in crate::fresh) const PAUSED: &str = "notices/paused";
+pub(in crate::fresh) const MODE: &str = "notices/mode";
+pub(in crate::fresh) const SECONDS: &str = "notices/panel_seconds";
+pub(in crate::fresh) const SOURCE: &str = "notices/source/";
 
 pub(super) const MODES: [Mode; 3] = [Mode::Line, Mode::Banner, Mode::Panel];
 pub(super) const STATES: [Option<bool>; 3] = [None, Some(true), Some(false)];

@@ -120,6 +120,9 @@ words! {
     NoticeBanner: "横幅", "Banner";
     NoticePanel: "自动展开", "Auto-expand";
     NoticeDuration: "停留时间", "Stay open for";
+    NoticeDurationFirst: "先把提醒方式改成自动展开", "Choose Auto-expand first.";
+    NoticePauseShort: "暂停提醒", "Pause alerts";
+    NoticeResumeShort: "恢复提醒", "Resume alerts";
     NoticeSeconds: " 秒", " s";
     NoticeSources: "按来源设置", "By source";
     NoticeEmpty: "启用提供岛上提醒的插件后，来源会出现在这里。", "Sources appear when you enable plugins that send island alerts.";
