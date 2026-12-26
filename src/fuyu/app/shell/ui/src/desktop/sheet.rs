@@ -40,6 +40,7 @@ pub(super) struct Shown {
     pub(super) is_ready: bool,
     pub(super) is_carried: bool,
     pub(super) is_locked: bool,
+    pub(super) temporary: bool,
 }
 
 impl Shown {
@@ -130,7 +131,7 @@ impl Sheet {
         cx.stop_propagation();
         let (id, lang) = (self.shown.piece.id.clone(), Theme::of(cx).lang);
         let asked = self.desktop.update(cx, |desktop, _| {
-            desktop.hold = None;
+            desktop.hold.take_if(|hold| hold.now.id == id.as_ref());
             (desktop.rows(&id, lang), Rc::clone(&desktop.eyes.menu))
         });
         if let Ok((rows, menu)) = asked {
@@ -263,7 +264,7 @@ impl Render for Sheet {
         let is_carried = self.shown.is_carried;
         let kind = self.shown.kind.as_ref();
         let name = kind.map_or_else(|| Word::Card.shared(theme.lang), |kind| kind.title.clone());
-        let border = if is_carried {
+        let border = if is_carried || self.shown.temporary {
             colors.accent
         } else {
             colors.line

@@ -4,6 +4,7 @@ mod host;
 mod keys;
 mod menu;
 mod sheet;
+mod through;
 mod window;
 mod words;
 
@@ -44,6 +45,7 @@ struct Seat {
     at: Option<Pixels>,
     put: Option<Pixels>,
     drawn: Option<Shown>,
+    through: bool,
 }
 
 pub struct Desktop {
@@ -61,6 +63,7 @@ pub struct Desktop {
     showing: Vec<Piece>,
     looking: Option<Task<()>>,
     writing: Option<String>,
+    temporary: Option<String>,
 }
 
 impl Desktop {
@@ -81,6 +84,7 @@ impl Desktop {
             showing: Vec::new(),
             looking: None,
             writing: None,
+            temporary: None,
         }
     }
 
@@ -100,7 +104,13 @@ impl Desktop {
         if self.settings == settings && self.cards == cards {
             return;
         }
-        (self.settings, self.cards, self.hold) = (settings, cards, None);
+        let held_changed = self.hold.as_ref().is_some_and(|hold| {
+            self.cards.get(&hold.now.id) != cards.get(&hold.now.id)
+        });
+        if settings.locked || held_changed {
+            self.hold = None;
+        }
+        (self.settings, self.cards) = (settings, cards);
         self.wake(cx);
     }
 
@@ -204,14 +214,17 @@ impl Desktop {
         }
         let eyes = Arc::clone(&self.eyes.desks);
         self.looking = Some(cx.spawn(async move |desktop, cx| {
+            let mut first = true;
             loop {
                 let eyes = Arc::clone(&eyes);
                 let desks = cx.background_spawn(async move { eyes() }).await;
                 let there = desktop.update(cx, |desktop, cx| {
+                    desktop.settle(first);
+                    desktop.check_shift();
                     desktop.see(desks);
-                    desktop.settle();
                     desktop.sync(cx);
                 });
+                first = false;
                 if there.is_err() {
                     return;
                 }
@@ -227,17 +240,25 @@ impl Desktop {
         let points = self.eyes.points;
         let grounds: Vec<_> = desks.iter().map(|desk| ground(desk, points)).collect();
         if grounds != self.grounds {
-            (self.grounds, self.hold) = (grounds, None);
+            (self.grounds, self.hold, self.temporary) = (grounds, None, None);
         }
         self.desks = desks;
     }
 
-    fn settle(&mut self) {
-        for seat in self.seats.values_mut() {
+    fn settle(&mut self, first: bool) {
+        for (id, seat) in &mut self.seats {
             let Some(panel) = &seat.panel else { continue };
             if panel.alive() {
-                panel.soon(|panel| _ = panel.settle());
+                let through = seat.through;
+                panel.soon(move |panel| {
+                    if (panel.settle() || first) && through {
+                        panel.pass_through(true);
+                    }
+                });
             } else {
+                self.hold.take_if(|hold| hold.now.id == *id);
+                self.writing.take_if(|card| card == id);
+                self.temporary.take_if(|card| card == id);
                 *seat = Seat::default();
             }
         }
@@ -248,7 +269,7 @@ impl Desktop {
             Moment::Rescaled(_) => {
                 if let Some(seat) = self.seats.get_mut(card) {
                     seat.put = None;
-                    Self::place(seat);
+                    Self::place(seat, seat.through);
                 }
             }
             Moment::ScreensChanged | Moment::Resumed => self.look(cx),
@@ -276,6 +297,7 @@ impl Desktop {
             is_ready: self.is_ready,
             is_carried: self.carried() == Some(&spot.id),
             is_locked: self.settings.locked,
+            temporary: self.temporary.as_ref() == Some(&spot.id),
         })
     }
 
@@ -288,24 +310,25 @@ impl Desktop {
             return;
         }
         self.place_new(cx);
-        self.spots = plan(&self.cards, &self.grounds);
-        let seen: Vec<Spot> = self.spots.iter().map(|spot| self.now(spot)).collect();
+        let spots = plan(&self.cards, &self.grounds);
         let gone: Vec<String> = self
             .seats
             .keys()
-            .filter(|id| !seen.iter().any(|spot| spot.id == **id))
+            .filter(|id| !spots.iter().any(|spot| spot.id == **id))
             .cloned()
             .collect();
         for id in gone {
-            if self.writing.as_ref() == Some(&id) {
-                self.writing = None;
-            }
+            self.hold.take_if(|hold| hold.now.id == id);
+            self.writing.take_if(|card| *card == id);
+            self.temporary.take_if(|card| *card == id);
             if let Some(seat) = self.seats.remove(&id) {
                 close(seat, cx);
             }
         }
         let mut showing = Vec::new();
-        for spot in seen {
+        for original in &spots {
+            let through = self.prepare_input(original, cx);
+            let spot = self.now(original);
             let Some(shown) = self.shown(&spot) else {
                 continue;
             };
@@ -315,12 +338,10 @@ impl Desktop {
                 showing.push(shown.piece.clone());
             }
             let is_seen = how != Seen::Fullscreen;
-            if !is_seen {
-                self.stop_writing(Some(&spot.id), cx);
-            }
             let at = pixels(self.grounds[spot.ground].pixels(&spot.frame));
-            self.sit(&spot.id, shown, is_seen.then_some(at), cx);
+            self.sit(&spot.id, shown, is_seen.then_some(at), through, cx);
         }
+        self.spots = spots;
         self.show(showing, cx);
     }
 
@@ -329,7 +350,14 @@ impl Desktop {
         held.filter(|now| now.id == spot.id).unwrap_or(spot).clone()
     }
 
-    fn sit(&mut self, id: &str, shown: Shown, at: Option<Pixels>, cx: &mut Context<Self>) {
+    fn sit(
+        &mut self,
+        id: &str,
+        shown: Shown,
+        at: Option<Pixels>,
+        through: bool,
+        cx: &mut Context<Self>,
+    ) {
         let is_missing = !self
             .seats
             .get(id)
@@ -341,7 +369,7 @@ impl Desktop {
         }
         seat.at = at;
         Self::draw(seat, shown, cx);
-        Self::place(seat);
+        Self::place(seat, through);
     }
 
     fn draw(seat: &mut Seat, shown: Shown, cx: &mut Context<Self>) {
@@ -354,14 +382,23 @@ impl Desktop {
         }
     }
 
-    fn place(seat: &mut Seat) {
+    fn place(seat: &mut Seat, through: bool) {
         let Some(panel) = &seat.panel else { return };
-        if seat.at == seat.put && panel.visible() == seat.at.is_some() {
+        let moved = seat.at != seat.put || panel.visible() != seat.at.is_some();
+        let changed = seat.through != through;
+        if !moved && !changed {
             return;
         }
+        seat.through = through;
         seat.put = seat.at;
         let at = seat.at;
         panel.soon(move |panel| {
+            if changed || through {
+                panel.pass_through(through);
+            }
+            if !moved {
+                return;
+            }
             let Some(at) = at else {
                 panel.show(false);
                 return;
@@ -394,6 +431,7 @@ impl Desktop {
 
     fn close_all(&mut self, cx: &mut App) {
         self.writing = None;
+        self.temporary = None;
         for (_, seat) in std::mem::take(&mut self.seats) {
             close(seat, cx);
         }

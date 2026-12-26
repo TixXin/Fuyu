@@ -2,7 +2,7 @@ use app_kit::{
     Lang,
     form::{Control, Field, Section, Value},
 };
-use app_shell_core::desktop::{frame::Frame, ground::Home, settings::Saved};
+use app_shell_core::desktop::{cards::Card, frame::Frame, ground::Home, settings::Saved};
 use gpui::SharedString;
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +34,7 @@ pub const OLD: &str = "old_desktop";
 const ON: &str = "on";
 const LOCKED: &str = "locked";
 const CARD: &str = "card/";
+const CLICK_THROUGH: &str = "click_through/";
 
 fn key(name: &str) -> SharedString {
     format!("{PREFIX}{name}").into()
@@ -72,17 +73,25 @@ pub fn sections(now: &Saved, widgets: &[Offer], waiting: usize, lang: Lang) -> V
             )
             .help(say(
                 (
-                    "锁定后拖不动，里面的按钮照常能点",
-                    "Locked widgets do not move; their buttons still work",
+                    "锁定只限制拖动和缩放，点穿可以单独设置。",
+                    "Locking prevents moving and resizing. Click-through is set separately.",
                 ),
                 lang,
             ))
             .default(Value::Flag(false)),
         ],
     };
-    if widgets.is_empty() {
-        return vec![main];
+    let mut sections = vec![main];
+    if !widgets.is_empty() {
+        sections.push(available(now, widgets, lang));
     }
+    if !now.cards.items.is_empty() {
+        sections.push(instances(now, widgets, lang));
+    }
+    sections
+}
+
+fn available(now: &Saved, widgets: &[Offer], lang: Lang) -> Section {
     let limit = say(
         (
             "桌面上已经放满了，先移除一个",
@@ -106,26 +115,79 @@ pub fn sections(now: &Saved, widgets: &[Offer], waiting: usize, lang: Lang) -> V
             field
         })
         .collect();
-    vec![
-        main,
-        Section {
-            title: say(("桌面上的组件", "On the desktop"), lang),
-            hint: say(
-                (
-                    "打开就放到桌面空的地方。拖动可以挪，拖边角改大小，右键有更多操作",
-                    "Turning one on puts it in a free spot. Drag to move it, drag an edge to resize it, right-click for more",
-                ),
-                lang,
+    Section {
+        title: say(("桌面上的组件", "On the desktop"), lang),
+        hint: say(
+            (
+                "打开可添加组件。拖动可挪位置，拖边角可改大小，右键可添加另一份。关闭会移除同类的所有组件。",
+                "Turn on to add a widget. Drag to move, drag an edge to resize or right-click to add a copy. Turning off removes all copies.",
             ),
-            fields,
-        },
-    ]
+            lang,
+        ),
+        fields,
+    }
+}
+
+fn location(card: &Card, lang: Lang) -> SharedString {
+    if !card.frame.is_good() {
+        return say(("等待放到桌面上", "Waiting for a spot on the desktop"), lang);
+    }
+    let Frame {
+        left, top, width, height,
+    } = card.frame;
+    let place = format!("({left:.0}, {top:.0}) · {width:.0} × {height:.0}");
+    let screen = if card.home.key.is_empty() {
+        &card.home.id
+    } else {
+        &card.home.key
+    };
+    match (lang, screen.is_empty()) {
+        (Lang::Zh, true) => format!("保存的位置 {place}"),
+        (Lang::En, true) => format!("Saved position {place}"),
+        (Lang::Zh, false) => format!("保存的位置 {place} · 屏幕 {screen}"),
+        (Lang::En, false) => format!("Saved position {place} · Display {screen}"),
+    }
+    .into()
+}
+
+fn instances(now: &Saved, widgets: &[Offer], lang: Lang) -> Section {
+    let field = |card: &Card| {
+        let kind = format!("{}#{}", card.plugin, card.widget);
+        let name = widgets
+            .iter()
+            .find(|offer| offer.key == kind)
+            .map(|offer| offer.name(lang))
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| kind.into());
+        let label = say(("点穿", "Click-through"), lang);
+        Field::new(
+            key(&format!("{CLICK_THROUGH}{}", card.id)),
+            format!("{label} #{} · {name}", card.id),
+            Control::Toggle(card.click_through),
+        )
+        .help(location(card, lang))
+        .default(Value::Flag(false))
+    };
+    Section {
+        title: say(("逐个设置点穿", "Click-through by widget"), lang),
+        hint: say(
+            (
+                "打开后，点击会落到组件下方。关掉对应开关即可恢复。临时操作时，把鼠标放到组件上，按住 Shift 等边框亮起。",
+                "Turn on to pass clicks to the desktop below. Turn off to interact again. For temporary access, hover over a widget and hold Shift until its border lights up.",
+            ),
+            lang,
+        ),
+        fields: now.cards.items.iter().map(field).collect(),
+    }
 }
 
 pub fn store(now: &mut Saved, key: &str, value: &Value) -> bool {
     let (Some(name), Value::Flag(on)) = (key.strip_prefix(PREFIX), value) else {
         return false;
     };
+    if let Some(id) = name.strip_prefix(CLICK_THROUGH) {
+        return now.cards.set_click_through(id, *on);
+    }
     match name {
         ON => now.settings.on = *on,
         LOCKED => now.settings.locked = *on,
@@ -146,4 +208,44 @@ pub fn store(now: &mut Saved, key: &str, value: &Value) -> bool {
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_copy_can_be_restored_even_when_the_plugin_is_off() {
+        let mut saved = Saved::default();
+        saved.settings.locked = true;
+        for left in [16.0, 400.0] {
+            let frame = Frame::new(left, 32.0, 208.0, 144.0);
+            saved.cards.add("p", "w", Home::default(), frame);
+        }
+        let before = saved.clone();
+        let one = "desktop/click_through/1";
+        let two = "desktop/click_through/2";
+        assert!(store(&mut saved, one, &Value::Flag(true)));
+        assert!(store(&mut saved, two, &Value::Flag(true)));
+        let offer = crate::tests::source::offer("p#w");
+        for lang in [Lang::Zh, Lang::En] {
+            let offers = std::slice::from_ref(&offer);
+            let rows = sections(&saved, offers, 0, lang).pop().unwrap().fields;
+            assert_eq!(rows.len(), 2);
+            assert_eq!((rows[0].key.as_ref(), rows[1].key.as_ref()), (one, two));
+            assert_ne!(rows[0].title, rows[1].title);
+            assert!(rows[0].title.ends_with(offer.name(lang).as_ref()));
+            assert_ne!(rows[0].help, rows[1].help);
+            assert!(rows.iter().all(|row| row.changed() && row.blocked.is_empty()));
+        }
+        let missing = sections(&saved, &[], 0, Lang::Zh).pop().unwrap().fields;
+        assert_eq!(missing.len(), 2);
+        assert!(missing[0].title.contains("p#w"));
+        assert!(!store(&mut saved, "desktop/click_through/3", &Value::Flag(false)));
+        assert!(!store(&mut saved, one, &Value::Text("false".into())));
+        assert!(store(&mut saved, one, &Value::Flag(false)));
+        assert!(saved.cards.get("2").unwrap().click_through);
+        assert!(store(&mut saved, two, &Value::Flag(false)));
+        assert_eq!(saved, before);
+    }
 }

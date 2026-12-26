@@ -32,7 +32,7 @@ impl Desktop {
     }
 
     pub(super) fn grab(&mut self, id: &str, act: Act, cx: &mut Context<Self>) {
-        if self.settings.locked {
+        if self.settings.locked || !self.accepts_input(id) {
             return;
         }
         let spot = self.spots.iter().find(|spot| spot.id == id).cloned();
