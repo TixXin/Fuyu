@@ -756,6 +756,9 @@ impl Kernel {
             paper.save(&bytes).map_err(|error| error.to_string())?;
             package.settings(&set)
         };
+        if matches!(self.status(plugin), Some(Status::NotNeeded)) {
+            self.look_for_needed();
+        }
         self.0.send(plugin, Msg::Settings(now));
         Ok(true)
     }

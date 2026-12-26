@@ -47,6 +47,7 @@ use crate::{
 };
 
 const WORKERS: usize = 2;
+const LOOK_FOR_PROGRAMS: Duration = Duration::from_secs(60);
 const APPROVAL: Duration = Duration::from_secs(120);
 const UNCLAIMED: Duration = Duration::from_secs(20);
 const HANDING_BACK: Duration = Duration::from_secs(1);
@@ -327,6 +328,14 @@ impl Engine {
         if let Some(market) = &market {
             runtime.spawn(Arc::clone(market).run());
         }
+        let looking = Arc::downgrade(&kernel);
+        runtime.spawn(async move {
+            loop {
+                tokio::time::sleep(LOOK_FOR_PROGRAMS).await;
+                let Some(kernel) = looking.upgrade() else { return };
+                kernel.look_for_needed();
+            }
+        });
         let engine = Self { market, speaks, kernel, shell, timer, relay, clipboard, net, secrets, permissions, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe.is_some() };
         if !engine.safe
             && let Some(folder) = setup.places.fresh_plugins()

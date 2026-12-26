@@ -33,6 +33,19 @@ categories = ["ai"]
 keywords = ["opencode", "mimo", "agent", "approval", "审批", "会话"]
 uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1", "agents/v1", "terminals/v1", "windows/v1", "legacy/v1"]
 hooks = ["opencode", "mimo"]
+start_if = [
+  "~/.config/opencode",
+  "~/.local/share/opencode",
+  "$XDG_CONFIG_HOME/opencode",
+  "$XDG_DATA_HOME/opencode",
+  "~/.config/mimocode",
+  "~/.local/share/mimocode",
+  "$XDG_CONFIG_HOME/mimocode",
+  "$XDG_DATA_HOME/mimocode",
+  "$MIMOCODE_HOME",
+  "setting:configDir",
+  "setting:mimoDir",
+]
 
 points = [
   { kind = "island.page/v2", id = "sessions", title = { zh = "opencode", en = "opencode" } },

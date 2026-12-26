@@ -510,6 +510,35 @@ async fn a_damaged_or_unwanted_plugin_does_not_hold_up_the_rest() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_plugin_starts_as_soon_as_the_program_it_works_with_is_here() {
+    let world = world(fake::quick()).await;
+    world.fakes.script("quiet", quiet);
+    let program = tempfile::tempdir().unwrap();
+    let later = program.path().join("tea");
+    let folder = later.to_str().unwrap().replace('\\', "/");
+    let setting = "settings = [{ key = \"configDir\", kind = \"folder\", title = { zh = \"a\", en = \"a\" }, default = \"\" }]";
+    world.install("@a/late", "quiet", &format!("start_if = {folder:?}")).await;
+    let moved = format!("start_if = [\"~/surely-not-there-4711\", \"setting:configDir\"]\n{setting}");
+    world.install("@a/moved", "quiet", &moved).await;
+    world.install("@a/off", "quiet", &format!("start_if = {folder:?}")).await;
+    let kernel = &world.kernel;
+    for id in ["@a/late", "@a/moved", "@a/off"] {
+        assert_eq!(kernel.status(id), Some(Status::NotNeeded), "{id}");
+    }
+    kernel.turn_off("@a/off", app_kernel::Why::User).await.unwrap();
+    kernel.set("@a/moved", "configDir", Some(json!("D:/tea"))).unwrap();
+    world.up("@a/moved").await;
+    assert_eq!(world.heard("@a/late", "start"), 0);
+    fs::create_dir(&later).unwrap();
+    kernel.look_for_needed();
+    world.up("@a/late").await;
+    kernel.look_for_needed();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(world.heard("@a/late", "start"), 1);
+    assert_eq!(world.heard("@a/off", "start"), 0);
+}
+
+#[tokio::test(start_paused = true)]
 async fn safe_mode_starts_nothing_and_still_lists_everything() {
     let world = world(fake::quick()).await;
     world.kernel.close().await;

@@ -33,6 +33,7 @@ categories = ["ai"]
 keywords = ["kimi", "kimi code", "moonshot", "agent", "会话"]
 uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1", "agents/v1", "terminals/v1", "windows/v1"]
 hooks = ["kimiCode"]
+start_if = ["~/.kimi-code", "$KIMI_CODE_HOME", "setting:configDir"]
 
 points = [
   { kind = "island.page/v2", id = "sessions", title = { zh = "Kimi Code", en = "Kimi Code" } },

@@ -421,7 +421,7 @@ impl Shared {
         let (Some(package), Some(unit)) = (package, self.unit(id)) else {
             return;
         };
-        if !package.wanted_here() {
+        if !self.is_needed(&package) {
             *lock(&unit.status) = Status::NotNeeded;
             self.holder_changed();
             return;

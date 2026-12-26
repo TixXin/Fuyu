@@ -17,8 +17,8 @@ use super::{
 
 pub(super) fn standing(status: &Status) -> Option<Standing> {
     match status {
-        Status::Off { .. } => None,
-        Status::NotNeeded | Status::Idle | Status::Running => Some(Standing::Ready),
+        Status::Off { .. } | Status::NotNeeded => None,
+        Status::Idle | Status::Running => Some(Standing::Ready),
         Status::Starting | Status::Updating | Status::Waiting { .. } => Some(Standing::Starting),
         Status::Broken { .. } => Some(Standing::Stuck),
     }

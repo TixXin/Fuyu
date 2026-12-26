@@ -72,7 +72,7 @@ words! {
     StatePaused: "已暂停", "Paused";
     StateFaults: "出错太多，停了", "Stopped after errors";
     StateRevoked: "已被撤下", "Withdrawn";
-    StateNotNeeded: "这台电脑用不上", "Not needed here";
+    StateNotNeeded: "没装它配合的软件", "Its program is not installed";
     StateIdle: "待命", "Ready";
     StateStarting: "正在启动", "Starting";
     StateRunning: "在运行", "Running";

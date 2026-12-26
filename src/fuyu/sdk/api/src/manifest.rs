@@ -140,6 +140,10 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settings: Vec<Setting>,
     /// `screenshots`、`min_fuyu`、`start_if`、`listens`、`cache`、`files`、`themes` 等。
+    ///
+    /// `start_if` 写插件要配合的软件放在哪，一个或几个，有一个在就启动插件，都没有就先不启动，
+    /// 装上以后一分钟内会自己启动。能写 `~/.tea`、`{config}/tea`、环境变量 `$TEA_HOME` 或
+    /// `$TEA_HOME/in`，还有 `setting:键名`：用户在这个设置项里填了东西就算有。
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }

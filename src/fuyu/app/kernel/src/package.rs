@@ -7,7 +7,7 @@ use std::{
 use fuyu_api::{Manifest, Point};
 use serde_json::Value;
 
-use crate::{board::most, files, names};
+use crate::{board::most, files, names, needed};
 
 pub const MANIFEST: &str = "plugin.toml";
 pub const CODE: &str = "plugin.wasm";
@@ -49,21 +49,6 @@ impl Package {
         systems.is_empty() || systems.iter().any(|system| system == here)
     }
 
-    pub fn wanted_here(&self) -> bool {
-        let Some(asked) = self.manifest.extra.get("start_if") else {
-            return true;
-        };
-        let folders: Vec<&str> = match asked {
-            Value::String(one) => vec![one],
-            Value::Array(many) => many.iter().filter_map(Value::as_str).collect(),
-            _ => return true,
-        };
-        folders.is_empty()
-            || folders
-                .iter()
-                .any(|folder| rooted(folder).is_some_and(|folder| folder.exists()))
-    }
-
     pub fn listens(&self) -> impl Iterator<Item = &str> {
         self.words("listens")
     }
@@ -96,29 +81,6 @@ impl Package {
         }
         all
     }
-}
-
-fn configs() -> Option<PathBuf> {
-    if cfg!(windows) {
-        std::env::var_os("APPDATA").map(PathBuf::from)
-    } else {
-        std::env::home_dir().map(|home| home.join("Library").join("Application Support"))
-    }
-}
-
-fn rooted(path: &str) -> Option<PathBuf> {
-    let (base, rest) = if let Some(rest) = path.strip_prefix("~/") {
-        (std::env::home_dir()?, rest)
-    } else if let Some(rest) = path.strip_prefix("{config}/") {
-        (configs()?, rest)
-    } else {
-        (PathBuf::new(), path)
-    };
-    if rest.split(['/', '\\']).any(|part| part == "..") {
-        return None;
-    }
-    let found = base.join(rest);
-    found.is_absolute().then_some(found)
 }
 
 fn twice<'a>(names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
@@ -186,6 +148,7 @@ pub fn problems(manifest: &Manifest) -> Vec<String> {
     if let Some(name) = twice(manifest.provides.iter().map(String::as_str)) {
         found.push(format!("{name} is provided twice"));
     }
+    found.extend(needed::problems(manifest));
     found
 }
 

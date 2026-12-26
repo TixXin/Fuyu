@@ -33,6 +33,7 @@ categories = ["ai"]
 keywords = ["droid", "factory", "agent", "approval", "审批", "会话"]
 uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1", "agents/v1", "terminals/v1", "windows/v1", "legacy/v1"]
 hooks = ["droid"]
+start_if = ["~/.factory", "$FACTORY_HOME", "setting:configDir"]
 
 points = [
   { kind = "island.page/v2", id = "sessions", title = { zh = "Droid", en = "Droid" } },

@@ -24,7 +24,7 @@ impl Shared {
         let mut wanted = BTreeMap::new();
         for (id, package) in on {
             let names: Vec<&str> = package.listens().collect();
-            if !names.is_empty() && package.wanted_here() {
+            if !names.is_empty() && self.is_needed(&package) {
                 for name in names {
                     wanted.insert(name.to_owned(), Arc::clone(&id));
                 }

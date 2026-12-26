@@ -33,6 +33,7 @@ categories = ["ai"]
 keywords = ["cursor", "agent", "session", "会话", "代理"]
 uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1", "agents/v1", "terminals/v1", "windows/v1"]
 hooks = ["cursor"]
+start_if = ["~/.cursor", "setting:configDir"]
 
 points = [
   { kind = "island.page/v2", id = "sessions", title = { zh = "Cursor", en = "Cursor" } },

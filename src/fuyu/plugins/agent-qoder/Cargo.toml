@@ -33,6 +33,20 @@ categories = ["ai"]
 keywords = ["qoder", "codebuddy", "qwen", "agent", "approval", "审批", "会话"]
 uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1", "agents/v1", "terminals/v1", "windows/v1", "legacy/v1"]
 hooks = ["qoder", "codebuddy", "qwen"]
+start_if = [
+  "~/.qoder",
+  "~/.qoder-cn",
+  "~/.codebuddy",
+  "~/.qwen",
+  "$QODER_CONFIG_DIR",
+  "$QODERCN_CONFIG_DIR",
+  "$CODEBUDDY_CONFIG_DIR",
+  "$QWEN_HOME",
+  "setting:configDir",
+  "setting:qoderCnDir",
+  "setting:codebuddyDir",
+  "setting:qwenDir",
+]
 
 points = [
   { kind = "island.page/v2", id = "sessions", title = { zh = "Qoder", en = "Qoder" } },
