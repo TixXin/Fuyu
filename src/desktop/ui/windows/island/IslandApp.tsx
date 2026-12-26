@@ -61,6 +61,7 @@ import { useNotchTextModes } from "../../lib/settings/collapsedText";
 import "./IslandApp.css";
 import { PluginSlot } from "../../features/plugin-kernel/PluginSlot";
 import { runIslandAction, useIslandContributed, useSettleIslandContributions } from "../../features/plugin-kernel/useIslandContributions";
+import { noticeWidthText } from "./collapsedWidth";
 import { useCollapsedBarCap, useCollapsedWidth, useNotchWingCap } from "./useCollapsedWidth";
 import { effectiveIslandOpacity } from "./idleDim";
 import { useIdleDim } from "./useIdleDim";
@@ -151,7 +152,7 @@ export function IslandApp() {
   const textWidth = useCollapsedWidth({
     barText, showTitle: settings.showTitle, widthExtra: notch ? 0 : settings.collapsedWidthExtra,
     widthMode: effectiveWidthMode, fixedWidth: settings.collapsedFixedWidth, stripPercent: settings.collapsedStripPercent, collapsedScale: settings.collapsedScale,
-    noticeText: islandNotice ? (islandNotice.measure ?? layerNotice.text ?? space.notice.text ?? v2Upgrade.text ?? emptyGreeting.text ?? (firstHints.current ? t.island.firstHint.tips[firstHints.current.id] : null)) : null,
+    noticeText: noticeWidthText(islandNotice, [layerNotice.text, space.notice.text, v2Upgrade.text, emptyGreeting.text, firstHints.current ? t.island.firstHint.tips[firstHints.current.id] : null]),
     peeking: barPreview !== null || contributedLines.some((line) => line.drop === true),
     slots: collapsedSlots, cap: widthCap, growWidth: grow?.width ?? 0,
   });

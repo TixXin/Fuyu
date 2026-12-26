@@ -1,18 +1,17 @@
 import { BellRing, Plus, X } from "lucide-react";
 import { useTranslation } from "../../i18n";
+import { ringingText } from "./noticeText";
 import { dismissRinging, extendRinging } from "./store";
-import { clockText, type Timer } from "./timers";
+import type { Timer } from "./timers";
 import "../../components/notice/IslandNotice.css";
 
 export function TimerNotice({ ringing }: { ringing: readonly Timer[] }) {
   const t = useTranslation().timer;
-  const first = ringing[0];
-  if (!first) return null;
-  const text = t.timeUp(clockText(first.durationMs, true));
+  if (ringing.length === 0) return null;
   return (
     <span className="screenshot-notice timer-notice" role="alert">
       <BellRing size={14} strokeWidth={2.2} aria-hidden="true" />
-      <span className="screenshot-notice__text">{ringing.length > 1 ? `${text} · ${t.moreUp(ringing.length - 1)}` : text}</span>
+      <span className="screenshot-notice__text">{ringingText(ringing, t)}</span>
     </span>
   );
 }

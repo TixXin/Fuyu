@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.39.7
+
+- 已配对的手机改了名字后，等它在这次连接里正常通信了，电脑上的名单才跟着更新。
+
+- When a paired phone has a new name, the list on the computer now picks it up once the phone is talking normally on that connection.
+
 ## 0.39.6
 
 - 电脑上读到 WorkBuddy 国内版的可用积分后，用量里一起带给手机；手机不会让电脑为此多查一次。
