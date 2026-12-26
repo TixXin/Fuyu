@@ -1,0 +1,155 @@
+[package]
+name = "agent-notices"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-agents.workspace = true
+fuyu-contracts-island.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-desktop.workspace = true
+fuyu-system-integration.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-sound.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/agent-notices"
+title = { zh = "会话提醒", en = "Agent notices" }
+summary = { zh = "AI 会话做完、出错或等你确认和回答时，在岛上弹提醒、出声，也能回看刚收起的提醒", en = "Banners, sounds and a recent list when an AI session finishes, fails or waits for your approval or answer" }
+icon = "assets/icon.svg"
+categories = ["ai"]
+keywords = ["agent", "notice", "alert", "sound", "claude", "codex", "会话", "提醒", "通知", "音效"]
+uses = ["agents/v1", "terminals/v1", "island/v1", "audio/v1", "fs/v1", "timer/v1", "windows/v1", "shell-integration/v1", "legacy/v1"]
+
+points = [
+  { kind = "island.page/v2", id = "recent", title = { zh = "最近提醒", en = "Recent notices" }, height = 380 },
+  { kind = "island.banner/v2", id = "notice", title = { zh = "会话提醒", en = "Session notices" } },
+  { kind = "island.banner/v2", id = "test", title = { zh = "测试提醒", en = "Test notice" } },
+  { kind = "settings.page/v2", id = "preview", title = { zh = "提醒预览与试一下", en = "Notice preview & tryout" } },
+  { kind = "settings.page/v2", id = "sounds", title = { zh = "音效试听与音效包", en = "Sound preview & sound packs" } },
+]
+
+commands = [
+  { id = "recent", title = { zh = "查看最近会话提醒", en = "View recent agent notices" }, opens_island = true, view = "recent" },
+  { id = "dismiss", title = { zh = "收起当前会话提醒", en = "Dismiss current agent notice" } },
+]
+
+settings = [
+  { key = "agentAlertApproval", kind = "toggle", title = { zh = "需要审批时提醒", en = "Notify when approval is needed" }, help = { zh = "代理请求运行命令或修改文件、等你允许或拒绝时弹出提醒", en = "Pop up a notice when an agent asks to run a command or edit files" }, default = true },
+  { key = "agentAlertQuestion", kind = "toggle", title = { zh = "提问或等你回复时提醒", en = "Notify when asked a question or waiting for your reply" }, help = { zh = "代理向你提问或回复结尾标记轮到你时弹出提醒，与权限审批分开控制", en = "Pop up when an agent asks a question or marks the turn as yours, separate from permission approvals" }, default = true },
+  { key = "agentAlertCompleted", kind = "toggle", title = { zh = "这一轮完成时提醒", en = "Notify when a turn finishes" }, default = true },
+  { key = "agentAlertFailed", kind = "toggle", title = { zh = "出错时提醒", en = "Notify when a turn fails" }, default = true },
+  { key = "agentAlertStarted", kind = "choice", title = { zh = "开始新一轮时", en = "When a new turn starts" }, default = "off", options = [
+    { value = "off", zh = "不弹出提醒", en = "Do not pop up" },
+    { value = "newSession", zh = "只在新会话弹出", en = "New sessions only" },
+    { value = "everyTurn", zh = "每一轮都弹出", en = "Every turn" },
+    { value = "hidden", zh = "完全不显示", en = "Show nothing" },
+  ] },
+  { key = "agentRemindSeconds", kind = "choice", title = { zh = "没处理时再提醒一次", en = "Remind again while waiting" }, help = { zh = "会话仍在等你确认或回答且没看过时，到点再提醒一次并响一声，每次等待最多补一次", en = "If a session is still waiting and unseen, remind once more with its sound" }, default = 0, options = [
+    { value = 0, zh = "不再提醒", en = "Never" },
+    { value = 30, zh = "30 秒后", en = "After 30 s" },
+    { value = 60, zh = "1 分钟后", en = "After 1 min" },
+    { value = 120, zh = "2 分钟后", en = "After 2 min" },
+    { value = 300, zh = "5 分钟后", en = "After 5 min" },
+  ] },
+  { key = "agentAlertSeconds", kind = "choice", title = { zh = "完成的提醒停留", en = "Finished notices stay" }, help = { zh = "等你审批或回答的提醒始终留到处理完", en = "Approval and question requests always stay until handled" }, default = 8, options = [
+    { value = 0, zh = "留到看过", en = "Until seen" },
+    { value = 3, zh = "3 秒", en = "3 s" },
+    { value = 5, zh = "5 秒", en = "5 s" },
+    { value = 8, zh = "8 秒", en = "8 s" },
+    { value = 15, zh = "15 秒", en = "15 s" },
+    { value = 30, zh = "30 秒", en = "30 s" },
+  ] },
+  { key = "agentNoticeYourTurnSeconds", kind = "choice", title = { zh = "等你回复的提醒停留", en = "Your-turn notices stay" }, default = 10, options = [
+    { value = 0, zh = "留到看过", en = "Until seen" },
+    { value = 10, zh = "10 秒", en = "10 s" },
+    { value = 15, zh = "15 秒", en = "15 s" },
+    { value = 30, zh = "30 秒", en = "30 s" },
+  ] },
+  { key = "agentNoticeFailedSeconds", kind = "choice", title = { zh = "出错的提醒停留", en = "Failure notices stay" }, default = 0, options = [
+    { value = 0, zh = "留到看过", en = "Until seen" },
+    { value = 10, zh = "10 秒", en = "10 s" },
+    { value = 30, zh = "30 秒", en = "30 s" },
+  ] },
+  { key = "agentNoticeHoverHold", kind = "toggle", title = { zh = "鼠标停在岛上时暂停倒计时", en = "Pause the countdown while hovering" }, default = true },
+  { key = "agentNoticeAfterHoverSeconds", kind = "choice", title = { zh = "鼠标移开后再停留", en = "Stay after pointer leaves" }, default = 3, options = [
+    { value = 1, zh = "1 秒", en = "1 s" },
+    { value = 2, zh = "2 秒", en = "2 s" },
+    { value = 3, zh = "3 秒", en = "3 s" },
+    { value = 5, zh = "5 秒", en = "5 s" },
+    { value = 8, zh = "8 秒", en = "8 s" },
+  ] },
+  { key = "agentNoticeHoverMaxSeconds", kind = "choice", title = { zh = "鼠标停着时最多留多久", en = "Max idle hover hold" }, default = 120, options = [
+    { value = 30, zh = "30 秒", en = "30 s" },
+    { value = 60, zh = "1 分钟", en = "1 min" },
+    { value = 120, zh = "2 分钟", en = "2 min" },
+    { value = 0, zh = "一直保持", en = "No limit" },
+  ] },
+  { key = "agentNoticeStyle", kind = "choice", title = { zh = "提醒样式", en = "Notice style" }, default = "status", options = [
+    { value = "status", zh = "状态优先", en = "Status first" },
+    { value = "compact", zh = "精简两行", en = "Compact, two lines" },
+    { value = "wings", zh = "两翼 + 下拉", en = "Wings + drop-down" },
+  ] },
+  { key = "agentNoticeStack", kind = "choice", title = { zh = "多个会话同时来", en = "Several sessions at once" }, default = "peek", options = [
+    { value = "peek", zh = "叠放（1/N）", en = "Stacked (1/N)" },
+    { value = "count", zh = "一次一条（+N）", en = "One at a time (+N)" },
+    { value = "wings", zh = "左翼堆叠", en = "Wing pile" },
+  ] },
+  { key = "agentNoticeMessageLines", kind = "choice", title = { zh = "消息正文最多显示", en = "Message shows up to" }, default = 6, options = [
+    { value = 4, zh = "4 行", en = "4 lines" },
+    { value = 6, zh = "6 行", en = "6 lines" },
+    { value = 8, zh = "8 行", en = "8 lines" },
+    { value = 12, zh = "12 行", en = "12 lines" },
+    { value = 0, zh = "随内容长高", en = "Fit content" },
+  ] },
+  { key = "agentNoticeCommandLines", kind = "choice", title = { zh = "命令摘要最多显示", en = "Command shows up to" }, default = 3, options = [
+    { value = 1, zh = "1 行", en = "1 line" },
+    { value = 2, zh = "2 行", en = "2 lines" },
+    { value = 3, zh = "3 行", en = "3 lines" },
+    { value = 5, zh = "5 行", en = "5 lines" },
+  ] },
+  { key = "agentNoticeMarkdown", kind = "toggle", title = { zh = "消息按 Markdown 显示", en = "Show messages as Markdown" }, default = true },
+  { key = "agentNoticeMeta", kind = "choice", title = { zh = "用时与「你：」提示词", en = "Elapsed time and \"You:\"" }, default = "hover", options = [
+    { value = "hover", zh = "精简隐藏", en = "Hidden on card" },
+    { value = "inline", zh = "提醒里也显示", en = "Show in notice" },
+  ] },
+  { key = "agentNoticeClick", kind = "choice", title = { zh = "点提醒主按钮", en = "Primary notice action" }, default = "window", options = [
+    { value = "window", zh = "切到会话所在的窗口", en = "Switch to session window" },
+    { value = "page", zh = "打开最近提醒页", en = "Open recent notices page" },
+  ] },
+  { key = "agentNoticeRecentBar", kind = "toggle", title = { zh = "保留刚收起的最近提醒", en = "Keep recently closed notices" }, default = true },
+  { key = "agentNoticeRecentLimit", kind = "choice", title = { zh = "最多保留最近提醒", en = "Recent notices to keep" }, default = 5, options = [
+    { value = 3, zh = "3 条", en = "3" },
+    { value = 5, zh = "5 条", en = "5" },
+    { value = 10, zh = "10 条", en = "10" },
+  ] },
+  { key = "soundEnabled", kind = "toggle", title = { zh = "AI 会话音效", en = "AI session sounds" }, help = { zh = "会话开始、完成、出错或等你处理时播放提示音，与弹窗开关互不影响", en = "Plays a sound when a session starts, finishes, fails or waits for you, independent of banner switches" }, default = true },
+  { key = "soundVolume", kind = "slider", title = { zh = "音效音量", en = "Sound volume" }, min = 0.0, max = 100.0, default = 70 },
+  { key = "soundEvents", kind = "multi", title = { zh = "播放音效的事件", en = "Events that play a sound" }, default = ["error", "approval", "question", "complete", "compact", "idle", "start", "ack"], options = [
+    { value = "error", zh = "任务出错", en = "Task failed" },
+    { value = "approval", zh = "需要审批", en = "Needs approval" },
+    { value = "question", zh = "需要回答", en = "Needs an answer" },
+    { value = "complete", zh = "任务完成", en = "Task done" },
+    { value = "compact", zh = "上下文快满", en = "Context nearly full" },
+    { value = "idle", zh = "完成 5 分钟未看", en = "Unseen for 5 minutes" },
+    { value = "start", zh = "新会话开始", en = "Session starts" },
+    { value = "ack", zh = "发出新提问", en = "Prompt sent" },
+  ] },
+  { key = "soundQuietWhenInFront", kind = "toggle", title = { zh = "会话的窗口在前台时不响", en = "Quiet while the session's window is in front" }, help = { zh = "新会话开始和发出新提问不受影响", en = "Session starts and sent prompts still play" }, default = false },
+  { key = "soundQuietHours", kind = "toggle", title = { zh = "静音时段", en = "Quiet hours" }, help = { zh = "结束早于开始时跨过午夜；起止相同则不静音", en = "An end before the start runs past midnight; equal times stay audible" }, default = false },
+  { key = "soundQuietStart", kind = "time", title = { zh = "静音开始", en = "Quiet from" }, default = "22:00" },
+  { key = "soundQuietEnd", kind = "time", title = { zh = "静音结束", en = "Quiet until" }, default = "08:00" },
+]

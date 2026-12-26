@@ -190,6 +190,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent-notices"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-agents",
+ "fuyu-contracts-island",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-desktop",
+ "fuyu-system-integration",
+ "fuyu-system-legacy",
+ "fuyu-system-sound",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "agent-opencode"
 version = "0.1.0"
 dependencies = [
