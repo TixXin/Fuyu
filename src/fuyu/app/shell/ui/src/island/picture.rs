@@ -2,13 +2,15 @@ use std::rc::Rc;
 
 use app_shell_core::{
     arbiter::desk::{Desk, Wishes},
+    bar::items::{Placement, arrange},
     open::{collapse::CollapseMode, session::OpenedBy},
     settings::IslandSettings,
 };
 use gpui::{AnyElement, App, AppContext, Bounds, Context, Entity, Pixels, SharedString, Size, Window, point, px, size};
 
-use super::{Island, Room};
+use super::{Face, Island, Room};
 use crate::{
+    bar::{BarLayout, offer},
     host::{Deed, HeaderEntry, Host, PageEntry},
     outline::SHOULDER,
 };
@@ -21,6 +23,7 @@ const SMALLEST: f32 = 0.5;
 pub(super) struct Picture {
     size: (f32, f32),
     page: Option<SharedString>,
+    saved_bar_items: Option<Vec<Placement>>,
 }
 
 struct Quiet(Rc<dyn Host>);
@@ -72,7 +75,13 @@ impl Island {
 
     fn look_like(&mut self, real: &Entity<Self>, cx: &mut Context<Self>) {
         let real = real.read(cx);
-        self.settings = stays_put(&real.settings);
+        let mut settings = stays_put(&real.settings);
+        if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_bar_items.as_mut()) {
+            *saved = std::mem::take(&mut settings.bar_items);
+            settings.bar_items = std::mem::take(&mut self.settings.bar_items);
+        }
+        self.settings = settings;
+        let notch = real.lines.notch();
         self.put.picture_of(real.put.stage());
         self.pages.clone_from(&real.pages);
         self.book.clone_from(&real.book);
@@ -90,6 +99,63 @@ impl Island {
             if self.active != next {
                 self.active = next;
                 self.scroll = gpui::ScrollHandle::new();
+            }
+        }
+        if self.lines.notch() != notch {
+            self.set_notch(notch, cx);
+        } else {
+            cx.notify();
+        }
+    }
+
+    pub fn bar_layout(&self) -> BarLayout {
+        let saved = self.picture.as_ref().and_then(|p| p.saved_bar_items.as_ref());
+        let notch = self.lines.notch();
+        let vertical = self.shows_column();
+        let offered: Vec<_> = self.trail.iter()
+            .map(|entry| offer(entry, &self.settings, notch.is_none() && !vertical))
+            .collect();
+        let items = arrange(&offered, &self.settings.bar_items);
+        let visible = self.cut.is_some()
+            && self.room.width > 0.0
+            && self.room.height > 0.0
+            && self.picture.as_ref().is_none_or(|p| p.size.1 > 0.0)
+            && matches!(self.face, Face::Bar | Face::Peek)
+            && self.wanted_face() == self.face
+            && !self.is_hidden()
+            && !self.flashing();
+        let measured = if visible {
+            self.peek.item_spots.borrow().measured(&self.trail, &self.settings, notch, vertical)
+        } else {
+            None
+        };
+        BarLayout {
+            saved: saved.unwrap_or(&self.settings.bar_items).clone(),
+            drafting: saved.is_some(),
+            items,
+            offered,
+            measured,
+        }
+    }
+
+    pub fn set_picture_bar_items(
+        &mut self,
+        items: Option<Vec<Placement>>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(picture) = &mut self.picture else { return };
+        let current = &mut self.settings.bar_items;
+        match items {
+            Some(items) => {
+                if picture.saved_bar_items.is_some() && *current == items {
+                    return;
+                }
+                picture.saved_bar_items.get_or_insert_with(|| std::mem::take(current));
+                *current = items;
+            }
+            None => {
+                let Some(saved) = picture.saved_bar_items.take() else { return };
+                *current = saved;
             }
         }
         cx.notify();

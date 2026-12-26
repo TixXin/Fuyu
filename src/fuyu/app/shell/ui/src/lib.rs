@@ -24,6 +24,7 @@ mod window;
 pub mod wing;
 
 pub use app_shell_core::popup::NotBack;
+pub use bar::{BarFrame, BarLayout};
 pub use covers::{CoverScreen, Covers, CoversEvent, Longs};
 pub use drag::Ground;
 pub use host::{Deed, HeaderEntry, Host, HoverButton, HoverCover, HoverEntry, LineEntry, Notice, PageEntry, SizeChange, Standing, TrailEntry};

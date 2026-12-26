@@ -4,13 +4,14 @@ use app_kit::{
     Amount, Lang, Radius, Size, Theme, Tone,
     icon::Icon,
     progress::{Progress, ProgressStyle},
-    time_text::TimeText,
+    time_text::{Clock, TimeText},
     timed_text::{Sung, SungText},
     unit,
 };
 use app_shell_core::{
     bar::{
-        items::{Offered, Zone},
+        column::ColumnHeight,
+        items::{Offered, Placement, Zone},
         lanes::Side,
         line::{LineSize, plan_around, plan_beside},
         plan::{Measured, Plan, PlanRules, plan},
@@ -40,7 +41,127 @@ const ITEM_HEIGHT: f32 = 26.0;
 const DOT: f32 = 7.0;
 const AFTER_THE_REST: u32 = 1 << 16;
 
-pub(crate) type ItemSpots = Rc<RefCell<Vec<(SharedString, Bounds)>>>;
+#[derive(Clone, Debug, PartialEq)]
+pub struct BarLayout {
+    pub saved: Vec<Placement>,
+    pub drafting: bool,
+    pub items: Vec<Placement>,
+    pub offered: Vec<Offered>,
+    pub measured: Option<BarFrame>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BarFrame {
+    pub left: Vec<SharedString>,
+    pub center: Vec<SharedString>,
+    pub right: Vec<SharedString>,
+    pub more: Vec<SharedString>,
+    pub chip_on_left: bool,
+    pub vertical: bool,
+    pub width: f64,
+    pub notch: Option<Notch>,
+    pub notch_space: f64,
+}
+
+#[derive(PartialEq)]
+struct BarItem {
+    key: SharedString,
+    rank: u32,
+    side: Side,
+    center: bool,
+    icon: bool,
+    progress: bool,
+    time: Option<Clock>,
+    text: SharedString,
+}
+
+impl From<&TrailEntry> for BarItem {
+    fn from(entry: &TrailEntry) -> Self {
+        Self {
+            key: entry.key.clone(),
+            rank: entry.rank,
+            side: entry.side,
+            center: entry.center,
+            icon: entry.icon.is_some(),
+            progress: entry.progress.is_some(),
+            time: entry.time.clone(),
+            text: entry_text(entry),
+        }
+    }
+}
+
+#[derive(PartialEq)]
+struct BarOptions {
+    scale: f64,
+    side_height: ColumnHeight,
+    mode: WidthMode,
+    extra: f64,
+    fixed: f64,
+    percent: f64,
+    align: BarTextAlign,
+    name: bool,
+    text: bool,
+    more: bool,
+}
+
+impl From<&IslandSettings> for BarOptions {
+    fn from(settings: &IslandSettings) -> Self {
+        Self {
+            scale: settings.collapsed_scale,
+            side_height: settings.side_height,
+            mode: settings.bar_mode,
+            extra: settings.bar_width_extra,
+            fixed: settings.bar_fixed_width,
+            percent: settings.bar_strip_percent,
+            align: settings.text_align,
+            name: settings.shows_name,
+            text: settings.shows_text,
+            more: settings.shows_more,
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct BarSpots {
+    bounds: Vec<(SharedString, Bounds)>,
+    entries: Vec<BarItem>,
+    saved: Vec<Placement>,
+    options: Option<BarOptions>,
+    frame: BarFrame,
+}
+
+pub(crate) type ItemSpots = Rc<RefCell<BarSpots>>;
+
+impl BarSpots {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &(SharedString, Bounds)> {
+        self.bounds.iter()
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.bounds.clear();
+        self.options = None;
+    }
+
+    pub(crate) fn measured(
+        &self,
+        trail: &[TrailEntry],
+        settings: &IslandSettings,
+        notch: Option<Notch>,
+        vertical: bool,
+    ) -> Option<BarFrame> {
+        let ready = !trail.is_empty()
+            && self.frame.width > 0.0
+            && self.frame.notch == notch
+            && self.frame.vertical == vertical
+            && self.options == Some(settings.into())
+            && self.saved == settings.bar_items
+            && self.entries.len() == trail.len()
+            && self.entries.iter().zip(trail).all(|(item, entry)| {
+                *item == BarItem::from(entry)
+            });
+        ready.then(|| self.frame.clone())
+    }
+}
 
 fn outlined(color: Hsla) -> Vec<BoxShadow> {
     vec![BoxShadow {
@@ -146,6 +267,22 @@ fn is_among_the_words(entry: &TrailEntry, settings: &IslandSettings) -> bool {
     says(entry, settings) && !entry.center && !has_own_place()
 }
 
+pub(crate) fn offer(entry: &TrailEntry, settings: &IslandSettings, group_words: bool) -> Offered {
+    let is_words = group_words && is_among_the_words(entry, settings);
+    let after = match entry.side {
+        _ if !is_words => 0,
+        Side::Left => AFTER_THE_REST,
+        Side::Right => 2 * AFTER_THE_REST,
+    };
+    let zone = match entry.side {
+        _ if entry.center => Zone::Center,
+        _ if is_words => Zone::Left,
+        Side::Left => Zone::Left,
+        Side::Right => Zone::Right,
+    };
+    Offered::new(&entry.key, zone, entry.rank.saturating_add(after))
+}
+
 fn shows_name(settings: &IslandSettings, notch: Option<Notch>) -> bool {
     settings.shows_name && settings.shows_text && notch.is_none()
 }
@@ -177,25 +314,12 @@ pub fn measured_plan(
     let items: Vec<Measured> = trail
         .iter()
         .map(|entry| {
-            let is_words = notch.is_none() && is_among_the_words(entry, settings);
-            let after = match entry.side {
-                _ if !is_words => 0,
-                Side::Left => AFTER_THE_REST,
-                Side::Right => 2 * AFTER_THE_REST,
-            };
-            let rank = entry.rank.saturating_add(after);
-            let zone = match entry.side {
-                _ if entry.center => Zone::Center,
-                _ if is_words => Zone::Left,
-                Side::Left => Zone::Left,
-                Side::Right => Zone::Right,
-            };
             let room = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
             let drawn = item_contents(entry, theme, false, settings.shows_text)
                 .into_any_element()
                 .layout_as_root(room, window, cx);
             Measured {
-                offered: Offered::new(&entry.key, zone, rank),
+                offered: offer(entry, settings, notch.is_none()),
                 width: f64::from(f32::from(drawn.width)),
             }
         })
@@ -258,6 +382,42 @@ pub struct Bar<'a> {
 }
 
 impl Bar<'_> {
+    fn notch_space(&self) -> f64 {
+        self.notch.map_or(0.0, |notch| {
+            notch.width + 2.0 * GAP * self.settings.collapsed_scale
+        })
+    }
+
+    fn record(&self, left: &[usize], center: &[usize], vertical: bool) {
+        self.buttons.borrow_mut().clear();
+        let mut spots = self.items.borrow_mut();
+        spots.bounds.clear();
+        spots.options = Some(self.settings.into());
+        if spots.saved != self.settings.bar_items {
+            spots.saved.clone_from(&self.settings.bar_items);
+        }
+        spots.entries.clear();
+        spots.entries.extend(self.trail.iter().map(BarItem::from));
+        let keys = |target: &mut Vec<SharedString>, indices: &[usize]| {
+            target.clear();
+            target.extend(indices.iter().map(|&i| self.trail[i].key.clone()));
+        };
+        let frame = &mut spots.frame;
+        keys(&mut frame.left, left);
+        keys(&mut frame.center, center);
+        keys(&mut frame.right, &self.plan.right);
+        keys(&mut frame.more, &self.plan.more);
+        frame.chip_on_left = !vertical && self.plan.chip_on_left;
+        frame.vertical = vertical;
+        frame.width = if vertical {
+            app_shell_core::place::SIDE_COLUMN_WIDTH * self.settings.collapsed_scale
+        } else {
+            self.plan.width
+        };
+        frame.notch = self.notch;
+        frame.notch_space = self.notch_space();
+    }
+
     fn side(
         &self,
         zone: &[usize],
@@ -310,6 +470,7 @@ impl Bar<'_> {
             .iter()
             .copied()
             .partition(|index| is_among_the_words(&self.trail[*index], self.settings));
+        self.record(&left, &words, false);
         let right = &self.plan.right;
         let middle = self.side(&words, self.name(theme), theme, cx).mx_auto();
         row.gap(unit(GAP as f32))
@@ -340,7 +501,7 @@ impl Bar<'_> {
         let items = Rc::clone(self.items);
         let note = move |place: gpui::Bounds<Pixels>, _: &mut Window, _: &mut App| {
             let side = |length: Pixels| f64::from(f32::from(length));
-            items.borrow_mut().push((
+            items.borrow_mut().bounds.push((
                 key.clone(),
                 Bounds {
                     left: side(place.left()),
@@ -402,8 +563,7 @@ impl Bar<'_> {
     }
 
     pub(crate) fn vertical(&self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
-        self.buttons.borrow_mut().clear();
-        self.items.borrow_mut().clear();
+        self.record(&self.plan.left, &[], true);
         let rows = self.plan.left.iter().map(|index| {
             let entry = &self.trail[*index];
             let key = entry.key.clone();
@@ -432,8 +592,6 @@ impl Bar<'_> {
     }
 
     pub fn draw(self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
-        self.buttons.borrow_mut().clear();
-        self.items.borrow_mut().clear();
         let (more, plan) = (self.more(theme, cx), self.plan);
         let row = div()
             .w(px(plan.width as f32))
@@ -445,6 +603,8 @@ impl Bar<'_> {
             let made = self.around_the_words(row, more, theme, cx);
             return lettered(theme).child(made).into_any_element();
         }
+        self.record(&plan.left, &plan.center, false);
+        let camera = self.notch_space();
         let (on_left, on_right) = if plan.chip_on_left {
             (more, None)
         } else {
@@ -483,9 +643,8 @@ impl Bar<'_> {
                     .bg(theme.colors.pulse)
                     .into_any_element()
             }),
-            (None, Some(notch)) => {
+            (None, Some(_)) => {
                 let wing = || div().flex_1().min_w_0().flex();
-                let camera = notch.width + 2.0 * GAP * self.settings.collapsed_scale;
                 row.child(wing().justify_end().child(left))
                     .child(div().flex_none().w(px(camera as f32)))
                     .child(wing().child(right))
