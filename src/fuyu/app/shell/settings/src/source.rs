@@ -193,6 +193,18 @@ pub trait Source: Send + Sync + 'static {
         Vec::new()
     }
 
+    fn notice_snapshot(&self) -> Option<crate::NoticeSnapshot> {
+        None
+    }
+
+    fn edit_notices_from(
+        &self,
+        _original: &crate::NoticeSnapshot,
+        _edit: &NoticeEdit,
+    ) -> Result<NoticeSave, NoticeSaveError> {
+        Err(NoticeSaveError::Unavailable)
+    }
+
     fn notice_demotions(&self) -> Demotions {
         Demotions::default()
     }
