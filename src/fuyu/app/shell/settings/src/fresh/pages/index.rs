@@ -11,8 +11,9 @@ use serde_json::{Value, json};
 
 use super::{ABOUT, SettingsLayout, category, item, listed, plugin_of, plugin_page};
 use crate::{
-    Facts,
-    fresh::known::Known,
+    Facts, Word,
+    fresh::{general, known::Known},
+    language, startup,
     pages::{self as old, Now, PLUGINS},
     phones, spec,
     window::hits,
@@ -25,6 +26,7 @@ pub(in crate::fresh) struct Index {
     sources: HashMap<&'static str, Vec<usize>>,
     plugins: HashMap<String, usize>,
     fields: HashMap<(&'static str, SharedString), usize>,
+    general: Vec<(usize, SharedString, SharedString, String)>,
     initials: HashMap<String, String>,
     dynamic_options: bool,
 }
@@ -131,7 +133,12 @@ impl Index {
                     }
                     continue;
                 }
-                for section in source.sections(&now) {
+                let sections = if source.id == old::GENERAL {
+                    general::sections(known, lang)
+                } else {
+                    source.sections(&now)
+                };
+                for section in sections {
                     index.rows(source.id, at, section, &mut changes);
                 }
             }
@@ -169,6 +176,22 @@ impl Index {
             {
                 continue;
             }
+            if source == old::GENERAL {
+                let (name, aliases) = match field.key.as_ref() {
+                    general::SHOW => (Word::ShowFuyu, "显示岛屿 隐藏岛屿 隐藏浮屿 关闭岛 开启岛 后台运行 托盘 show island hide island hide fuyu visibility island_off tray"),
+                    startup::KEY => (Word::AtLogin, "开机自启 自动启动 登录启动 启动应用 login startup launch autostart"),
+                    language::KEY => (Word::AppLanguage, "英文"),
+                    _ => continue,
+                };
+                let mut terms = format!("{} {aliases} {} {}", field.key, name.text(Lang::Zh), name.text(Lang::En));
+                if field.key != language::KEY {
+                    for lang in [Lang::Zh, Lang::En] {
+                        terms.push(' ');
+                        terms.push_str(Word::StartupDisplay.text(lang));
+                    }
+                }
+                self.general.push((at, field.key.clone(), field.title.clone(), terms.to_lowercase()));
+            }
             if field.changed() {
                 changes.push(at, &self.pages[at], Some(&field.key), field.title);
             }
@@ -187,6 +210,11 @@ impl Index {
             if lower.split_whitespace().all(|word| names.iter().any(|name| name.contains(word))) {
                 let page = &self.pages[*at];
                 found.push(*at, page, None, page.label.clone());
+            }
+        }
+        for (at, key, title, terms) in &self.general {
+            if lower.split_whitespace().all(|word| terms.contains(word)) {
+                found.push(*at, &self.pages[*at], Some(key), title.clone());
             }
         }
         let now = known.now(lang);
