@@ -3,12 +3,14 @@ use crate::number::round_half_up;
 
 pub const FREE_SNAP: f64 = 10.0;
 pub const PRESET_SNAP: f64 = 28.0;
+pub const EDGE_DWELL: std::time::Duration = std::time::Duration::from_millis(180);
 const MIN_GAP: f64 = 40.0;
 const EDGE: f64 = 10.0;
 const OUTSIDE: f64 = 4.0;
 const CORNER_WIDTH: f64 = 26.0;
 const CORNER_HEIGHT: f64 = 22.0;
 const GRAB_ZONE: f64 = 40.0;
+const GRAB_WIDTH: f64 = 60.0;
 const GRAB_GAP: f64 = 56.0;
 const KNOB_ZONE: f64 = 70.0;
 const CAP_ZONE: f64 = 44.0;
@@ -162,6 +164,10 @@ pub enum Pointer {
 }
 
 impl Handle {
+    pub fn waits(self) -> bool {
+        matches!(self, Self::Left | Self::Right | Self::Free)
+    }
+
     pub fn pointer(self, flipped: bool) -> Pointer {
         match (self, flipped) {
             (Self::Grab, _) => Pointer::Move,
@@ -201,13 +207,18 @@ impl Grips {
         let side_top = if self.flipped() { corner } else { 0.0 };
         let side = |x| Area::new(x, side_top, strip, height - corner);
         let knob = |x| Area::new(x, self.free_top(height, corner), inset, corner);
-        let free = Area::new(inset, self.free_top(height, depth), width - 2.0 * inset, depth);
+        let grab = GRAB_WIDTH.min(width - 2.0 * inset);
+        let middle = (width - grab) / 2.0;
+        let free = |x, length| Area::new(x, self.free_top(height, depth), length, depth);
+        let panel = self != Self::Bar;
         [
             (left, Handle::Left, side(0.0)),
             (right, Handle::Right, side(width - strip)),
             (left, Handle::LeftCorner, knob(0.0)),
             (right, Handle::RightCorner, knob(width - inset)),
-            (self != Self::Bar, Handle::Free, free),
+            (panel, Handle::Free, free(inset, middle - inset)),
+            (panel, Handle::Grab, free(middle, grab)),
+            (panel, Handle::Free, free(middle + grab, middle - inset)),
         ]
         .into_iter()
         .filter_map(|(enabled, handle, area)| {
@@ -294,8 +305,8 @@ impl Pull {
     pub fn grown_from(self, at: (f64, f64), against_wall: bool) -> (f64, f64) {
         let side = match self.handle {
             Handle::Left | Handle::LeftCorner => -1.0,
-            Handle::Right | Handle::RightCorner => 1.0,
-            Handle::Free | Handle::Grab => 0.0,
+            Handle::Right | Handle::RightCorner | Handle::Grab => 1.0,
+            Handle::Free => 0.0,
         };
         let down = if self.flipped {
             self.from.1 - at.1
@@ -304,7 +315,7 @@ impl Pull {
         };
         let taller = matches!(
             self.handle,
-            Handle::Free | Handle::LeftCorner | Handle::RightCorner
+            Handle::Free | Handle::Grab | Handle::LeftCorner | Handle::RightCorner
         );
         let sides = if against_wall { 1.0 } else { 2.0 };
         let width = side * sides * (at.0 - self.from.0) / self.per_unit;

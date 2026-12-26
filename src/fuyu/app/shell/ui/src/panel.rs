@@ -7,8 +7,8 @@ use app_kit::{
 };
 use app_shell_core::place::Notch;
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, Context, FocusHandle, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Role, ScrollHandle, SharedString, SpringAnimation,
+    Animation, AnimationExt, AnyElement, App, Bounds, Context, FocusHandle, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, Pixels, Role, ScrollHandle, SharedString, SpringAnimation,
     StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder, px, relative,
     size, transparent_black,
 };
@@ -60,6 +60,15 @@ pub struct Panel<'a> {
 struct PageFocus {
     area: FocusHandle,
     restore: Option<FocusHandle>,
+}
+
+fn protect(
+    island: gpui::WeakEntity<Island>,
+    select: fn(&[Bounds<Pixels>]) -> &[Bounds<Pixels>],
+) -> impl Fn(Vec<Bounds<Pixels>>, &mut Window, &mut App) {
+    move |areas, _, cx| {
+        drop(island.update(cx, |island, _| island.panel_controls(select(&areas))));
+    }
 }
 
 impl Island {
@@ -147,6 +156,7 @@ impl Panel<'_> {
             .child(header)
             .children(card.map(|card| card.element))
             .children(body)
+            .on_children_prepainted(protect(cx.weak_entity(), |rows| &rows[1..]))
             .into_any_element()
     }
 
@@ -273,12 +283,14 @@ impl Panel<'_> {
         let pages = half()
             .child(measure.absolute().size_full())
             .child(tabs(&self.pages, self.active, room, theme, cx))
+            .on_children_prepainted(protect(island.clone(), |pages| &pages[1..2]))
             .child(blank("blank", cx));
         let row = div().w_full().flex().flex_none().items_center().child(pages)
             .on_scroll(cx.listener(|island, event, window, cx| {
                 island.page_wheel(event, true, window, cx);
             }));
         let buttons = |made: gpui::Div| {
+            let made = made.on_children_prepainted(protect(island.clone(), |row| &row[1..]));
             made.children(self.headers.drain(..).map(|made| {
                 div()
                     .max_h(unit(HEADER))
@@ -417,6 +429,7 @@ impl Panel<'_> {
             .child(shown)
             .children(self.arrow(false, theme, cx))
             .children(self.arrow(true, theme, cx))
+            .on_children_prepainted(protect(cx.weak_entity(), |body| &body[2..]))
             .into_any_element()
     }
 }

@@ -344,7 +344,7 @@ impl Render for Island {
                 island.files_dropped(paths, window, cx)
             }))
             .children(self.said_over(&theme))
-            .children(self.grips(&theme, shape))
+            .children(self.grips(&theme, shape, cx))
             .children(self.size_menu(&theme, cx));
         let color = color.opacity(ground_opacity);
         let island = div()

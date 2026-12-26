@@ -96,15 +96,21 @@ fn the_grab_the_corners_and_the_edges_of_a_panel_keep_apart() {
 }
 
 #[test]
-fn the_free_edge_includes_the_middle_but_not_the_hint_or_the_opposite_row() {
+fn the_middle_grip_only_takes_its_part_of_the_free_edge() {
     let size = (800.0, 320.0);
     for (flipped, edge, other, hint) in [(false, 315.0, 5.0, 300.0), (true, 5.0, 315.0, 20.0)] {
         let grips = Grips::Panel { flipped, wall: None };
         let hit = |x, y| grips.hit((x, y), size);
-        for x in [26.0, 200.0, 344.0, 400.0, 456.0, 773.5] {
+        for x in [26.0, 200.0, 344.0, 456.0, 773.5] {
             assert_eq!(hit(x, edge), Some(Handle::Free));
             assert_eq!(hit(x, other), None);
         }
+        assert_eq!(hit(369.5, edge), Some(Handle::Free));
+        for x in [370.0, 400.0, 429.5] {
+            assert_eq!(hit(x, edge), Some(Handle::Grab));
+        }
+        assert_eq!(hit(430.0, edge), Some(Handle::Free));
+        assert_eq!(hit(400.0, other), None);
         assert!(panel_zone((400.0, hint), size, flipped).near.contains(&Handle::Grab));
         assert_eq!(hit(400.0, hint), None);
         assert_eq!(hit(40.0, hint), None);
@@ -121,9 +127,9 @@ fn the_free_edge_includes_the_middle_but_not_the_hint_or_the_opposite_row() {
 #[test]
 fn each_grip_owns_its_boundary_and_a_wall_has_no_corner() {
     let at = |flipped, wall, x, y| Grips::Panel { flipped, wall }.hit((x, y), (800.0, 320.0));
-    assert_eq!(at(false, None, 400.0, 310.0), Some(Handle::Free));
+    assert_eq!(at(false, None, 400.0, 310.0), Some(Handle::Grab));
     assert_eq!(at(false, None, 400.0, 309.5), None);
-    assert_eq!(at(true, None, 400.0, 0.0), Some(Handle::Free));
+    assert_eq!(at(true, None, 400.0, 0.0), Some(Handle::Grab));
     assert_eq!(at(true, None, 400.0, 10.0), None);
     assert_eq!(at(false, None, 5.0, 297.5), Some(Handle::Left));
     assert_eq!(at(false, None, 5.0, 298.0), Some(Handle::LeftCorner));
@@ -191,6 +197,14 @@ fn the_height_follows_the_free_edge() {
     assert_eq!(pull(Handle::Free, true, (100.0, 60.0)), (0.0, 20.0));
     let corner = pull(Handle::RightCorner, false, (110.0, 110.0));
     assert_eq!(corner, (10.0, 5.0));
+}
+
+#[test]
+fn the_middle_grip_grows_only_on_the_axes_pulled() {
+    assert_eq!(pull(Handle::Grab, false, (100.0, 140.0)), (0.0, 20.0));
+    assert_eq!(pull(Handle::Grab, false, (120.0, 100.0)), (20.0, 0.0));
+    assert_eq!(pull(Handle::Grab, true, (120.0, 60.0)), (20.0, 20.0));
+    assert_eq!(pull(Handle::Grab, true, (80.0, 140.0)), (-20.0, -20.0));
 }
 
 #[test]
