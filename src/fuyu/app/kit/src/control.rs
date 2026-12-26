@@ -114,7 +114,7 @@ fn rests_after_press(window: &Window, cx: &App) -> bool {
     cx.try_global::<PressedAt>().and_then(|pressed| pressed.0).is_some_and(|pressed| (at.x - pressed.x).abs().max((at.y - pressed.y).abs()) < px(STILL))
 }
 
-pub(crate) trait Tip: StatefulInteractiveElement + Sized {
+pub trait Tip: StatefulInteractiveElement + Sized {
     fn tip(self, words: SharedString, theme: &Rc<Theme>) -> Self {
         if words.is_empty() {
             return self;

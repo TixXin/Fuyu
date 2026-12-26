@@ -1,12 +1,19 @@
+mod switch;
+#[cfg(test)]
+mod tests;
+
 use std::rc::Rc;
 
 use app_kernel::Preferences;
-use app_kit::{Glow, Ground, Size, Theme, scope, stage, unit};
+use app_kit::{Glow, Ground, Theme, scope, stage, unit};
 use gpui::{
-    App, AppContext, Bounds, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement,
-    Render, Role, StatefulInteractiveElement, Styled, Task, TitlebarOptions, Window, WindowBounds,
-    WindowControlArea, WindowHandle, WindowOptions, canvas, div, point, px, size,
+    App, AppContext, Bounds, Context, FocusHandle, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Render, Role, StatefulInteractiveElement, Styled, Task, TitlebarOptions, Window,
+    WindowBounds, WindowControlArea, WindowHandle, WindowOptions, canvas, div, point,
+    prelude::FluentBuilder, px, size,
 };
+use serde::Serialize;
+use switch::{Side, Switch};
 
 use crate::{CloseWindow, MinimizeWindow, Word, ZoomWindow};
 
@@ -16,12 +23,15 @@ const LIGHTS_AT: (f32, f32) = (15.0, 14.0);
 const TOP: f32 = 42.0;
 const SIDE: f32 = 200.0;
 const CARD: f32 = 14.0;
+const GAP: f32 = 6.0;
 const GROUND: &str = "settings-ground";
+const SIDEBAR: &str = "settings-sidebar";
 
 pub struct FreshSettings {
     kept: Preferences,
     ground: Ground,
     glow: Option<Glow>,
+    switch: Switch,
     saving: Task<()>,
     handle: FocusHandle,
 }
@@ -31,12 +41,14 @@ impl FreshSettings {
         let handle = cx.focus_handle();
         window.focus(&handle, cx);
         let ground = kept.get::<String>(GROUND).ok().flatten();
+        let side = kept.get::<Side>(SIDEBAR).ok().flatten().unwrap_or_default();
         Self {
             ground: ground
                 .and_then(|id| Ground::find(&id))
                 .unwrap_or_default(),
             kept,
             glow: None,
+            switch: Switch::new(side),
             saving: Task::ready(()),
             handle,
         }
@@ -51,14 +63,19 @@ impl FreshSettings {
             return;
         }
         self.ground = ground;
-        let (kept, before) = (self.kept.clone(), std::mem::replace(&mut self.saving, Task::ready(())));
+        self.keep(GROUND, ground.id(), cx);
+        cx.notify();
+    }
+
+    fn keep(&mut self, part: &'static str, value: impl Serialize + Send + 'static, cx: &Context<Self>) {
+        let kept = self.kept.clone();
+        let before = std::mem::replace(&mut self.saving, Task::ready(()));
         self.saving = cx.background_spawn(async move {
             before.await;
-            if let Err(error) = kept.set(GROUND, &ground.id()) {
-                log::warn!("the color of the settings window was not kept: {error}");
+            if let Err(error) = kept.set(part, &value) {
+                log::warn!("{part} was not kept: {error}");
             }
         });
-        cx.notify();
     }
 }
 
@@ -66,19 +83,34 @@ fn top() -> impl IntoElement {
     div()
         .id("grip")
         .window_control_area(WindowControlArea::Drag)
+        .when(cfg!(target_os = "macos"), |made| {
+            made.on_mouse_down(MouseButton::Left, |event, window, _| {
+                if event.click_count == 2 {
+                    window.titlebar_double_click();
+                } else {
+                    window.start_window_move();
+                }
+            })
+        })
         .flex_none()
         .w_full()
         .h(unit(TOP))
 }
 
-fn sidebar(theme: &Theme) -> impl IntoElement {
-    div()
+fn sidebar(shown: f32, theme: &Theme) -> impl IntoElement {
+    let inside = div()
         .id("sidebar")
         .role(Role::Navigation)
         .aria_label(Word::Pages.shared(theme.lang))
-        .flex_none()
         .w(unit(SIDE))
         .h_full()
+        .opacity(shown);
+    div()
+        .flex_none()
+        .w(unit(SIDE * shown))
+        .h_full()
+        .overflow_hidden()
+        .when(shown > 0.0, |made| made.child(inside))
 }
 
 fn sheet(theme: Rc<Theme>) -> impl IntoElement {
@@ -100,7 +132,9 @@ impl Render for FreshSettings {
         let around = Theme::of(cx);
         let theme = Rc::new(around.on(self.ground));
         let inner = Rc::new(around.on_sheet(self.ground));
-        let gap = theme.space(Size::S);
+        let gap = unit(GAP);
+        let shown = self.switch.shown.now(window, cx);
+        let aside = (1.0 - shown) * GAP;
         let paint = self.glow.as_ref().map(Glow::paint);
         let glow = canvas(
             |_, _, _| {},
@@ -109,7 +143,8 @@ impl Render for FreshSettings {
                     return;
                 };
                 let gap = gap.to_pixels(window.rem_size());
-                let from = whole.origin + point(px(SIDE * one), px(TOP * one));
+                let left = SIDE * shown + aside;
+                let from = whole.origin + point(px(left * one), px(TOP * one));
                 let to = whole.bottom_right() - point(gap, gap);
                 paint(Bounds::from_corners(from, to), window);
             },
@@ -127,17 +162,19 @@ impl Render for FreshSettings {
                     .min_h_0()
                     .w_full()
                     .flex()
-                    .child(sidebar(&theme))
+                    .child(sidebar(shown, &theme))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .h_full()
+                            .pl(unit(aside))
                             .pr(gap)
                             .pb(gap)
                             .child(sheet(inner)),
                     ),
-            );
+            )
+            .child(self.draw_switch(&theme, window, cx));
         div()
             .id("fresh-settings")
             .track_focus(&self.handle)
@@ -161,6 +198,7 @@ pub fn open_fresh(
             appears_transparent: cfg!(target_os = "macos"),
             traffic_light_position: Some(point(px(LIGHTS_AT.0), px(LIGHTS_AT.1))),
         }),
+        app_owns_titlebar_drag: true,
         window_min_size: Some(size(px(LEAST.0), px(LEAST.1))),
         ..WindowOptions::default()
     };

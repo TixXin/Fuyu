@@ -46,10 +46,11 @@ mod popup;
 mod shortcut;
 mod stage;
 mod theme;
+mod tween;
 mod words;
 
 pub use assets::{Assets, has_icon, icon_names};
-pub use control::{Choose, Draw, Opt, Press};
+pub use control::{Choose, Draw, Opt, Press, Tip};
 pub use drag_out::DragOut;
 pub use glow::Glow;
 pub use live::{Amount, Live, Pace};
@@ -57,6 +58,7 @@ pub use paste_hold::hold_while_pasting;
 pub use shortcut::{Keys, measuring};
 pub use stage::{install, stage};
 pub use theme::{Ground, Look, Motion, Paint, Palette, Radius, Scope, Size, Skin, Spec, Theme, Tone, contrast, hex, legible, openings, over, scope, unit, with_latin_letters};
+pub use tween::Tween;
 pub use words::{Lang, Word};
 
 pub mod editing {

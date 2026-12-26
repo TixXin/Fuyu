@@ -17,7 +17,7 @@ pub use color::{contrast, hex, legible, over};
 pub use fonts::with_latin_letters;
 pub use ground::Ground;
 pub use motion::Motion;
-pub(crate) use motion::ease_out;
+pub(crate) use motion::{ease_out, slide};
 pub use palette::Palette;
 pub use scale::{Radius, Size, unit};
 pub use scope::{Scope, scope};
