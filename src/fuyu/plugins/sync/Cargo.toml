@@ -42,6 +42,7 @@ provides = ["sync.data/v1"]
 uses = [
   "clipboard/v1",
   "clipboard-history/v1",
+  "crypto/v1",
   "fs/v1",
   "island/v1",
   "legacy/v1",
@@ -73,7 +74,5 @@ settings = [
 
 [dev-dependencies]
 fuyu-contracts-planner.workspace = true
-argon2 = "0.5"
 base64.workspace = true
-chacha20poly1305 = "0.10"
 serde_json.workspace = true

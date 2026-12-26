@@ -1,9 +1,15 @@
-use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use std::sync::{Arc, Mutex, PoisonError};
 
-pub use crate::aead::{xchacha20_poly1305_decrypt, xchacha20_poly1305_encrypt};
-pub use crate::argon2::{argon2id_derive, argon2id_hash};
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
+use fuyu_plugin::{Failure, api::Caller};
+use fuyu_system_base::Bytes;
+use fuyu_system_machine::crypto::{
+    Check, Crypto, Erase, FORGED, Keep, LoadSecret, PIECE, Passphrase, Stage, Unwrap, Wrap, XOpen,
+    XSeal,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::config::ENCRYPTION_DATA_KEY_SECRET;
 
 pub const ENCRYPTION_VERSION: u32 = 1;
 pub const ARGON2_MEMORY_KIB: u32 = 65_536;
@@ -12,28 +18,33 @@ pub const ARGON2_PARALLELISM: u32 = 1;
 pub const MIN_PASSPHRASE_CHARS: usize = 10;
 
 const MIN_ACCEPTED_MEMORY_KIB: u32 = 8_192;
-const MAX_ACCEPTED_MEMORY_KIB: u32 = 262_144;
-const MIN_ACCEPTED_ITERATIONS: u32 = 1;
 const MAX_ACCEPTED_ITERATIONS: u32 = 8;
-const MIN_ACCEPTED_PARALLELISM: u32 = 1;
 const MAX_ACCEPTED_PARALLELISM: u32 = 4;
-
 const SALT_LEN: usize = 16;
-const NONCE_LEN: usize = 24;
-const KEY_LEN: usize = 32;
-const WRAP_AAD: &[u8] = b"fuyu-sync/meta.json:wrap:v1";
-const KEY_CHECK_DOMAIN: &[u8] = b"fuyu-sync-key-check-v1:";
-const RECOVERY_CHECK_DOMAIN: &[u8] = b"fuyu-sync-rk-v1:";
-const RECOVERY_PREFIX: &str = "FUYU";
-const BASE32_ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+pub const WRAP_AAD: &str = "fuyu-sync/meta.json:wrap:v1";
+const KEY_CHECK_DOMAIN: &str = "fuyu-sync-key-check-v1:";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CryptoError {
     PassphraseTooShort,
     BadPassphrase,
     InvalidMeta,
     NewerVersion,
-    RandomFailed,
+    Failed(String),
+}
+
+impl From<Failure> for CryptoError {
+    fn from(failure: Failure) -> Self {
+        Self::Failed(failure.message)
+    }
+}
+
+fn rejected(failure: Failure) -> CryptoError {
+    if failure.code == FORGED {
+        CryptoError::BadPassphrase
+    } else {
+        failure.into()
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -53,138 +64,20 @@ impl Default for KdfStrength {
     }
 }
 
-#[derive(Clone, PartialEq, Eq)]
-pub struct DataKey([u8; KEY_LEN]);
-
-impl std::fmt::Debug for DataKey {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("DataKey([REDACTED])")
-    }
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DataKey {
+    number: u64,
+    check: String,
 }
 
 impl DataKey {
-    pub fn generate() -> Result<Self, CryptoError> {
-        let mut bytes = [0u8; KEY_LEN];
-        getrandom::fill(&mut bytes).map_err(|_| CryptoError::RandomFailed)?;
-        Ok(Self(bytes))
-    }
-
-    pub fn from_bytes(bytes: [u8; KEY_LEN]) -> Self {
-        Self(bytes)
-    }
-
-    pub fn to_hex(&self) -> String {
-        self.0.iter().map(|byte| format!("{byte:02x}")).collect()
-    }
-
-    pub fn from_hex(hex: &str) -> Option<Self> {
-        let trimmed = hex.trim();
-        if trimmed.len() != KEY_LEN * 2 || !trimmed.is_ascii() {
-            return None;
-        }
-        let mut bytes = [0u8; KEY_LEN];
-        for (index, slot) in bytes.iter_mut().enumerate() {
-            *slot = u8::from_str_radix(&trimmed[index * 2..index * 2 + 2], 16).ok()?;
-        }
-        Some(Self(bytes))
-    }
-
-    pub fn key_check(&self) -> String {
-        let mut hasher = Sha256::new();
-        hasher.update(KEY_CHECK_DOMAIN);
-        hasher.update(self.0);
-        hasher
-            .finalize()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect()
+    pub fn key_check(&self) -> &str {
+        &self.check
     }
 
     pub fn key_id(&self) -> String {
-        self.key_check().chars().take(12).collect()
+        self.check.chars().take(12).collect()
     }
-
-    pub fn to_recovery_key(&self) -> String {
-        let mut check_hasher = Sha256::new();
-        check_hasher.update(RECOVERY_CHECK_DOMAIN);
-        check_hasher.update(self.0);
-        let check = check_hasher.finalize();
-
-        let mut raw = [0u8; 35];
-        raw[..32].copy_from_slice(&self.0);
-        raw[32..35].copy_from_slice(&check[..3]);
-
-        let encoded = encode_base32_35(&raw);
-        let mut out = String::with_capacity(68);
-        out.push_str(RECOVERY_PREFIX);
-        for chunk in encoded.as_bytes().chunks(7) {
-            out.push('-');
-            for &ch in chunk {
-                out.push(char::from(ch));
-            }
-        }
-        out
-    }
-
-    pub fn from_recovery_key(input: &str) -> Option<Self> {
-        let mut cleaned: String = input
-            .chars()
-            .filter(|ch| !ch.is_whitespace() && *ch != '-')
-            .map(|ch| ch.to_ascii_uppercase())
-            .collect();
-        if let Some(rest) = cleaned.strip_prefix(RECOVERY_PREFIX) {
-            cleaned = rest.to_owned();
-        }
-        let raw = decode_base32_35(&cleaned)?;
-        let mut key_bytes = [0u8; KEY_LEN];
-        key_bytes.copy_from_slice(&raw[..32]);
-
-        let mut check_hasher = Sha256::new();
-        check_hasher.update(RECOVERY_CHECK_DOMAIN);
-        check_hasher.update(key_bytes);
-        let expected = check_hasher.finalize();
-        if raw[32..35] != expected[..3] {
-            return None;
-        }
-        Some(Self(key_bytes))
-    }
-}
-
-fn encode_base32_35(bytes: &[u8; 35]) -> String {
-    let mut out = String::with_capacity(56);
-    for group in bytes.as_chunks::<5>().0 {
-        let value = (u64::from(group[0]) << 32)
-            | (u64::from(group[1]) << 24)
-            | (u64::from(group[2]) << 16)
-            | (u64::from(group[3]) << 8)
-            | u64::from(group[4]);
-        for shift in (0..8).rev() {
-            let index = ((value >> (shift * 5)) & 0x1F) as usize;
-            out.push(char::from(BASE32_ALPHABET[index]));
-        }
-    }
-    out
-}
-
-fn decode_base32_35(text: &str) -> Option<[u8; 35]> {
-    if text.len() != 56 {
-        return None;
-    }
-    let mut out = [0u8; 35];
-    for (group_idx, chars) in text.as_bytes().as_chunks::<8>().0.iter().enumerate() {
-        let mut acc = 0u64;
-        for &byte in chars {
-            let val = BASE32_ALPHABET.iter().position(|&c| c == byte)? as u64;
-            acc = (acc << 5) | val;
-        }
-        let offset = group_idx * 5;
-        out[offset] = ((acc >> 32) & 0xFF) as u8;
-        out[offset + 1] = ((acc >> 24) & 0xFF) as u8;
-        out[offset + 2] = ((acc >> 16) & 0xFF) as u8;
-        out[offset + 3] = ((acc >> 8) & 0xFF) as u8;
-        out[offset + 4] = (acc & 0xFF) as u8;
-    }
-    Some(out)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -236,175 +129,231 @@ pub fn check_passphrase_strength(passphrase: &str) -> Result<&str, CryptoError> 
     Ok(trimmed)
 }
 
-pub fn wrap_data_key(data_key: &DataKey, passphrase: &str) -> Result<EncryptionMeta, CryptoError> {
-    wrap_data_key_with_params(
-        data_key,
-        passphrase,
-        ARGON2_MEMORY_KIB,
-        ARGON2_ITERATIONS,
-        ARGON2_PARALLELISM,
-    )
-}
-
-pub fn wrap_data_key_with_params(
-    data_key: &DataKey,
-    passphrase: &str,
-    memory_kib: u32,
-    iterations: u32,
-    parallelism: u32,
-) -> Result<EncryptionMeta, CryptoError> {
-    let trimmed = check_passphrase_strength(passphrase)?;
-    let mut salt = [0u8; SALT_LEN];
-    let mut nonce = [0u8; NONCE_LEN];
-    getrandom::fill(&mut salt).map_err(|_| CryptoError::RandomFailed)?;
-    getrandom::fill(&mut nonce).map_err(|_| CryptoError::RandomFailed)?;
-    wrap_data_key_deterministic(
-        data_key,
-        trimmed,
-        memory_kib,
-        iterations,
-        parallelism,
-        &salt,
-        &nonce,
-    )
-}
-
-pub fn wrap_data_key_deterministic(
-    data_key: &DataKey,
-    trimmed_passphrase: &str,
-    memory_kib: u32,
-    iterations: u32,
-    parallelism: u32,
-    salt: &[u8],
-    nonce: &[u8; NONCE_LEN],
-) -> Result<EncryptionMeta, CryptoError> {
-    let kek = argon2id_derive(
-        trimmed_passphrase.as_bytes(),
-        salt,
-        memory_kib,
-        iterations,
-        parallelism,
-    )?;
-    let wrapped = xchacha20_poly1305_encrypt(&kek, nonce, WRAP_AAD, &data_key.0);
-    Ok(EncryptionMeta {
-        version: ENCRYPTION_VERSION,
-        kdf: KdfMeta {
-            algorithm: "argon2id".into(),
-            memory_kib,
-            iterations,
-            parallelism,
-            salt: BASE64.encode(salt),
-        },
-        wrapped_key: WrappedKeyMeta {
-            nonce: BASE64.encode(nonce),
-            ciphertext: BASE64.encode(wrapped),
-        },
-        key_check: data_key.key_check(),
-    })
-}
-
-pub fn unwrap_with_secret(meta: &EncryptionMeta, secret: &str) -> Result<DataKey, CryptoError> {
-    if meta.version > ENCRYPTION_VERSION {
-        return Err(CryptoError::NewerVersion);
-    }
-    let trimmed = secret.trim();
-    if trimmed.is_empty() {
-        return Err(CryptoError::BadPassphrase);
-    }
-    if let Some(recovered) = DataKey::from_recovery_key(trimmed)
-        && recovered.key_check() == meta.key_check
-    {
-        return Ok(recovered);
-    }
-    if meta.kdf.algorithm != "argon2id"
-        || !(MIN_ACCEPTED_MEMORY_KIB..=MAX_ACCEPTED_MEMORY_KIB).contains(&meta.kdf.memory_kib)
-        || !(MIN_ACCEPTED_ITERATIONS..=MAX_ACCEPTED_ITERATIONS).contains(&meta.kdf.iterations)
-        || !(MIN_ACCEPTED_PARALLELISM..=MAX_ACCEPTED_PARALLELISM).contains(&meta.kdf.parallelism)
-    {
-        return Err(CryptoError::InvalidMeta);
-    }
-    let salt = BASE64
-        .decode(&meta.kdf.salt)
-        .map_err(|_| CryptoError::InvalidMeta)?;
-    if !(8..=64).contains(&salt.len()) {
-        return Err(CryptoError::InvalidMeta);
-    }
-    let nonce_vec = BASE64
-        .decode(&meta.wrapped_key.nonce)
-        .map_err(|_| CryptoError::InvalidMeta)?;
-    let nonce: [u8; NONCE_LEN] = nonce_vec
-        .try_into()
-        .map_err(|_| CryptoError::InvalidMeta)?;
-    let ciphertext = BASE64
-        .decode(&meta.wrapped_key.ciphertext)
-        .map_err(|_| CryptoError::InvalidMeta)?;
-
-    let kek = argon2id_derive(
-        trimmed.as_bytes(),
-        &salt,
-        meta.kdf.memory_kib,
-        meta.kdf.iterations,
-        meta.kdf.parallelism,
-    )?;
-    let raw_key = xchacha20_poly1305_decrypt(&kek, &nonce, WRAP_AAD, &ciphertext)
-        .ok_or(CryptoError::BadPassphrase)?;
-    let key_bytes: [u8; KEY_LEN] = raw_key
-        .try_into()
-        .map_err(|_| CryptoError::InvalidMeta)?;
-    let key = DataKey(key_bytes);
-    if key.key_check() != meta.key_check {
-        return Err(CryptoError::BadPassphrase);
-    }
-    Ok(key)
-}
-
-fn file_aad(path: &str, schema_version: u32) -> String {
+pub fn file_aad(path: &str, schema_version: u32) -> String {
     format!("fuyu-sync:v1:{schema_version}:{path}")
 }
 
-pub fn seal_bytes(
-    key: &DataKey,
-    path: &str,
-    schema_version: u32,
-    plaintext: &[u8],
-) -> Result<Vec<u8>, String> {
-    let mut nonce = [0u8; NONCE_LEN];
-    getrandom::fill(&mut nonce)
-        .map_err(|error| format!("Could not generate sync file nonce: {error}"))?;
-    let aad = file_aad(path, schema_version);
-    let ciphertext = xchacha20_poly1305_encrypt(&key.0, &nonce, aad.as_bytes(), plaintext);
-    let envelope = EncryptedEnvelope {
-        fuyu_encrypted: ENCRYPTION_VERSION,
-        schema_version,
-        nonce: BASE64.encode(nonce),
-        ciphertext: BASE64.encode(ciphertext),
-    };
-    let mut out = serde_json::to_vec(&envelope)
-        .map_err(|error| format!("Could not serialize encrypted envelope for {path}: {error}"))?;
-    out.push(b'\n');
-    Ok(out)
+pub struct Keys {
+    host: Arc<dyn Crypto>,
+    made: Mutex<Vec<u64>>,
 }
 
-pub fn open_bytes(key: &DataKey, path: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let stripped = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    let envelope: EncryptedEnvelope = serde_json::from_slice(stripped)
-        .map_err(|error| format!("{path} is not a valid encrypted sync file: {error}"))?;
-    if envelope.fuyu_encrypted != ENCRYPTION_VERSION {
-        return Err(format!(
-            "{path} uses unsupported encryption version {}.",
-            envelope.fuyu_encrypted
-        ));
+impl Keys {
+    pub fn new(host: Arc<dyn Crypto>) -> Self {
+        Self { host, made: Mutex::default() }
     }
-    let nonce_vec = BASE64
-        .decode(&envelope.nonce)
-        .map_err(|_| format!("{path} has an invalid nonce."))?;
-    let nonce: [u8; NONCE_LEN] = nonce_vec
-        .try_into()
-        .map_err(|_| format!("{path} has an unexpected nonce length."))?;
-    let ciphertext = BASE64
-        .decode(&envelope.ciphertext)
-        .map_err(|_| format!("{path} has invalid ciphertext encoding."))?;
-    let aad = file_aad(path, envelope.schema_version);
-    xchacha20_poly1305_decrypt(&key.0, &nonce, aad.as_bytes(), &ciphertext)
-        .ok_or_else(|| format!("{path} failed authentication or could not be decrypted."))
+
+    fn made(&self, number: u64) -> u64 {
+        self.made.lock().unwrap_or_else(PoisonError::into_inner).push(number);
+        number
+    }
+
+    pub async fn release(&self) {
+        let keys = std::mem::take(&mut *self.made.lock().unwrap_or_else(PoisonError::into_inner));
+        if !keys.is_empty() {
+            let _ = self.host.forget(Caller::default(), keys).await;
+        }
+    }
+
+    async fn named(&self, number: u64) -> Result<DataKey, CryptoError> {
+        let asked = Check { key: self.made(number), domain: KEY_CHECK_DOMAIN.into() };
+        let value = self.host.check_value(Caller::default(), asked).await?;
+        let check = value.0.iter().map(|byte| format!("{byte:02x}")).collect();
+        Ok(DataKey { number, check })
+    }
+
+    pub async fn generate(&self) -> Result<DataKey, CryptoError> {
+        let number = self.host.make_secret(Caller::default(), ()).await?;
+        self.named(number).await
+    }
+
+    pub async fn load(&self) -> Result<Option<DataKey>, CryptoError> {
+        let asked = LoadSecret { name: ENCRYPTION_DATA_KEY_SECRET.into() };
+        match self.host.load_secret(Caller::default(), asked).await? {
+            Some(number) => self.named(number).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
+    pub async fn keep(&self, key: &DataKey) -> Result<(), CryptoError> {
+        let asked = Keep { key: key.number, name: ENCRYPTION_DATA_KEY_SECRET.into() };
+        Ok(self.host.keep(Caller::default(), asked).await?)
+    }
+
+    pub async fn erase(&self) -> Result<(), CryptoError> {
+        let asked = Erase { name: ENCRYPTION_DATA_KEY_SECRET.into() };
+        Ok(self.host.erase(Caller::default(), asked).await?)
+    }
+
+    async fn wrapper(
+        &self,
+        passphrase: &str,
+        salt: Vec<u8>,
+        cost: KdfStrength,
+    ) -> Result<u64, CryptoError> {
+        let asked = Passphrase {
+            passphrase: passphrase.into(),
+            salt: Bytes(salt),
+            memory_kib: cost.memory_kib,
+            iterations: cost.iterations,
+            parallelism: cost.parallelism,
+        };
+        let number = self.host.derive_passphrase(Caller::default(), asked).await?;
+        Ok(self.made(number))
+    }
+
+    pub async fn wrap(
+        &self,
+        key: &DataKey,
+        passphrase: &str,
+        cost: KdfStrength,
+    ) -> Result<EncryptionMeta, CryptoError> {
+        let trimmed = check_passphrase_strength(passphrase)?;
+        let mut salt = vec![0u8; SALT_LEN];
+        getrandom::fill(&mut salt).map_err(|error| CryptoError::Failed(error.to_string()))?;
+        let with = self.wrapper(trimmed, salt.clone(), cost).await?;
+        let asked = Wrap { key: key.number, with, aad: WRAP_AAD.into() };
+        let wrapped = self.host.wrap_secret(Caller::default(), asked).await?;
+        Ok(EncryptionMeta {
+            version: ENCRYPTION_VERSION,
+            kdf: KdfMeta {
+                algorithm: "argon2id".into(),
+                memory_kib: cost.memory_kib,
+                iterations: cost.iterations,
+                parallelism: cost.parallelism,
+                salt: BASE64.encode(salt),
+            },
+            wrapped_key: WrappedKeyMeta {
+                nonce: BASE64.encode(wrapped.nonce.0),
+                ciphertext: BASE64.encode(wrapped.data.0),
+            },
+            key_check: key.check.clone(),
+        })
+    }
+
+    pub async fn unwrap(
+        &self,
+        meta: &EncryptionMeta,
+        secret: &str,
+    ) -> Result<DataKey, CryptoError> {
+        if meta.version > ENCRYPTION_VERSION {
+            return Err(CryptoError::NewerVersion);
+        }
+        let trimmed = secret.trim();
+        if trimmed.is_empty() {
+            return Err(CryptoError::BadPassphrase);
+        }
+        if let Ok(number) = self.host.import_recovery(Caller::default(), trimmed.into()).await {
+            let recovered = self.named(number).await?;
+            if recovered.check == meta.key_check {
+                return Ok(recovered);
+            }
+        }
+        let kdf = &meta.kdf;
+        if kdf.algorithm != "argon2id"
+            || !(MIN_ACCEPTED_MEMORY_KIB..=ARGON2_MEMORY_KIB).contains(&kdf.memory_kib)
+            || !(1..=MAX_ACCEPTED_ITERATIONS).contains(&kdf.iterations)
+            || !(1..=MAX_ACCEPTED_PARALLELISM).contains(&kdf.parallelism)
+        {
+            return Err(CryptoError::InvalidMeta);
+        }
+        let decode = |text: &str| BASE64.decode(text).map_err(|_| CryptoError::InvalidMeta);
+        let salt = decode(&kdf.salt)?;
+        if !(8..=64).contains(&salt.len()) {
+            return Err(CryptoError::InvalidMeta);
+        }
+        let nonce = decode(&meta.wrapped_key.nonce)?;
+        let data = decode(&meta.wrapped_key.ciphertext)?;
+        let cost = KdfStrength {
+            memory_kib: kdf.memory_kib,
+            iterations: kdf.iterations,
+            parallelism: kdf.parallelism,
+        };
+        let with = self.wrapper(trimmed, salt, cost).await?;
+        let asked = Unwrap { with, nonce: Bytes(nonce), aad: WRAP_AAD.into(), data: Bytes(data) };
+        let number = self.host.unwrap_secret(Caller::default(), asked).await.map_err(rejected)?;
+        let key = self.named(number).await?;
+        if key.check != meta.key_check {
+            return Err(CryptoError::BadPassphrase);
+        }
+        Ok(key)
+    }
+
+    async fn staged(&self, data: &[u8]) -> Result<(u64, Bytes), Failure> {
+        let mut job = 0;
+        let mut left = data;
+        while left.len() > PIECE {
+            let (piece, rest) = left.split_at(PIECE);
+            let asked = Stage { job, data: Bytes(piece.to_vec()) };
+            job = self.host.stage(Caller::default(), asked).await?;
+            left = rest;
+        }
+        Ok((job, Bytes(left.to_vec())))
+    }
+
+    async fn drained(&self, first: Bytes, job: u64, rest: u64) -> Result<Vec<u8>, Failure> {
+        let mut all = first.0;
+        let whole = all.len() + usize::try_from(rest).unwrap_or(0);
+        while all.len() < whole {
+            let piece = self.host.fetch(Caller::default(), job).await?;
+            if piece.0.is_empty() {
+                return Err(Failure::new("failed", "the sealed data came back short"));
+            }
+            all.extend_from_slice(&piece.0);
+        }
+        Ok(all)
+    }
+
+    pub async fn seal(
+        &self,
+        key: &DataKey,
+        path: &str,
+        schema_version: u32,
+        plaintext: &[u8],
+    ) -> Result<Vec<u8>, String> {
+        let said = |failure: Failure| format!("Could not encrypt {path}: {}", failure.message);
+        let (job, data) = self.staged(plaintext).await.map_err(said)?;
+        let aad = file_aad(path, schema_version);
+        let asked = XSeal { key: key.number, aad, data, job };
+        let sealed = self.host.xchacha20_seal(Caller::default(), asked).await.map_err(said)?;
+        let ciphertext = self.drained(sealed.data, sealed.job, sealed.rest).await.map_err(said)?;
+        let envelope = EncryptedEnvelope {
+            fuyu_encrypted: ENCRYPTION_VERSION,
+            schema_version,
+            nonce: BASE64.encode(sealed.nonce.0),
+            ciphertext: BASE64.encode(ciphertext),
+        };
+        let mut out = serde_json::to_vec(&envelope)
+            .map_err(|error| format!("Could not serialize encrypted envelope for {path}: {error}"))?;
+        out.push(b'\n');
+        Ok(out)
+    }
+
+    pub async fn open(&self, key: &DataKey, path: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
+        let stripped = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+        let envelope: EncryptedEnvelope = serde_json::from_slice(stripped)
+            .map_err(|error| format!("{path} is not a valid encrypted sync file: {error}"))?;
+        if envelope.fuyu_encrypted != ENCRYPTION_VERSION {
+            return Err(format!(
+                "{path} uses unsupported encryption version {}.",
+                envelope.fuyu_encrypted
+            ));
+        }
+        let nonce = BASE64
+            .decode(&envelope.nonce)
+            .map_err(|_| format!("{path} has an invalid nonce."))?;
+        let ciphertext = BASE64
+            .decode(&envelope.ciphertext)
+            .map_err(|_| format!("{path} has invalid ciphertext encoding."))?;
+        let said = |_: Failure| format!("{path} failed authentication or could not be decrypted.");
+        let (job, data) = self.staged(&ciphertext).await.map_err(said)?;
+        let aad = file_aad(path, envelope.schema_version);
+        let asked = XOpen { key: key.number, nonce: Bytes(nonce), aad, data, job };
+        let opened = self.host.xchacha20_open(Caller::default(), asked).await.map_err(said)?;
+        self.drained(opened.data, opened.job, opened.rest).await.map_err(said)
+    }
+
+    pub async fn recovery(&self, key: &DataKey) -> Result<String, CryptoError> {
+        Ok(self.host.export_recovery(Caller::default(), key.number).await?)
+    }
 }

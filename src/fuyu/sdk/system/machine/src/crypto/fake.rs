@@ -260,7 +260,8 @@ impl FakeCrypto {
 
     /// How many keys are in memory.
     pub fn count(&self) -> usize {
-        self.all().keys.len()
+        let all = self.all();
+        all.keys.len() + all.boxes.len()
     }
 
     /// Ends the run of the plugin, as the host does when it crashes or is
@@ -387,6 +388,9 @@ impl Crypto for FakeCrypto {
 
     fn load_secret(&self, _: Caller, load: LoadSecret) -> BoxFuture<'_, Result<Option<u64>, Failure>> {
         let mut all = self.all();
+        if all.unreadable {
+            return ready(Err(Failure::new("failed", "the store does not answer")));
+        }
         let kept = all.kept.get(&load.name).cloned();
         ready(Ok(kept.map(|key| all.boxed(false, key))))
     }

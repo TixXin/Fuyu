@@ -270,7 +270,8 @@ pub async fn prepare_remote_and_devices(
         older_until: None,
     };
     let own_info_path = device_info_path(device_id);
-    if let Ok(encoded_info) = encode(&own_info_path, SCHEMA_VERSION, &own_info, &cipher)
+    if let Ok(encoded_info) =
+        encode(&own_info_path, SCHEMA_VERSION, &own_info, &cipher, &deps.keys).await
         && remote.write(&own_info_path, &encoded_info, pace).await.is_ok()
     {
         state.device_info_at = now_ms;
@@ -303,7 +304,7 @@ pub async fn prepare_remote_and_devices(
             if matches!(cipher, Cipher::Plain) && is_sealed(&bytes) {
                 continue;
             }
-            if let Ok(val) = decode(&info_path, &bytes, &cipher)
+            if let Ok(val) = decode(&info_path, &bytes, &cipher, &deps.keys).await
                 && let Ok(info) = serde_json::from_value::<DeviceInfo>(val)
             {
                 devices.push(SyncDevice {

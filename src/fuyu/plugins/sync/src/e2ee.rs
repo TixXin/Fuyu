@@ -8,13 +8,12 @@ use fuyu_system_machine::secrets::{Get as SecretGet, Remove as SecretRemove, Set
 use crate::{
     categories::text_sha256,
     config::{
-        ENCRYPTION_DATA_KEY_SECRET, ErrorInfo, SyncBackendKind, SyncConfig, WEBDAV_PASSWORD_SECRET,
+        ErrorInfo, SyncBackendKind, SyncConfig, WEBDAV_PASSWORD_SECRET,
         load_config, save_config,
     },
     crypto::{
-        CryptoError, DataKey, ENCRYPTION_VERSION, KdfStrength, MIN_PASSPHRASE_CHARS,
-        check_passphrase_strength, open_bytes, seal_bytes, unwrap_with_secret,
-        wrap_data_key_with_params,
+        CryptoError, ENCRYPTION_VERSION, KdfStrength, Keys, MIN_PASSPHRASE_CHARS,
+        check_passphrase_strength,
     },
     layout::{
         DEVICES_DIR, META_FILE, Meta, SCHEMA_VERSION, decode_plain, encode_plain, is_sealed,
@@ -35,6 +34,7 @@ pub struct E2eeDeps {
     pub net: Arc<dyn Net>,
     pub secrets: Arc<dyn Secrets>,
     pub timer: Arc<dyn Timer>,
+    pub keys: Arc<Keys>,
 }
 
 fn map_crypto_err(err: CryptoError) -> ErrorInfo {
@@ -45,9 +45,7 @@ fn map_crypto_err(err: CryptoError) -> ErrorInfo {
         CryptoError::BadPassphrase => ErrorInfo::BadPassphrase,
         CryptoError::InvalidMeta => ErrorInfo::CryptoInvalidMeta,
         CryptoError::NewerVersion => ErrorInfo::CryptoNewer,
-        CryptoError::RandomFailed => ErrorInfo::IoFailed {
-            why: "random generator failed".into(),
-        },
+        CryptoError::Failed(why) => ErrorInfo::IoFailed { why },
     }
 }
 
@@ -214,22 +212,13 @@ pub async fn enable_encryption(
         return Err(ErrorInfo::AlreadyEncrypted);
     }
 
-    let data_key = DataKey::generate().map_err(map_crypto_err)?;
-    let enc_meta = wrap_data_key_with_params(
-        &data_key,
-        &passphrase,
-        kdf.memory_kib,
-        kdf.iterations,
-        kdf.parallelism,
-    )
-    .map_err(map_crypto_err)?;
-
-    set_secret_val(
-        &*deps.secrets,
-        ENCRYPTION_DATA_KEY_SECRET,
-        &data_key.to_hex(),
-    )
-    .await?;
+    let data_key = deps.keys.generate().await.map_err(map_crypto_err)?;
+    let enc_meta = deps
+        .keys
+        .wrap(&data_key, &passphrase, kdf)
+        .await
+        .map_err(map_crypto_err)?;
+    deps.keys.keep(&data_key).await.map_err(map_crypto_err)?;
 
     for path in list_all_device_files(&mut remote, &mut pace).await? {
         let Some(bytes) = remote.read(&path, &mut pace).await.map_err(map_transport_err)? else {
@@ -241,8 +230,11 @@ pub async fn enable_encryption(
         let ver = peek_schema_version(&bytes)
             .and_then(|v| u32::try_from(v).ok())
             .unwrap_or(SCHEMA_VERSION);
-        let sealed =
-            seal_bytes(&data_key, &path, ver, &bytes).map_err(|why| ErrorInfo::IoFailed { why })?;
+        let sealed = deps
+            .keys
+            .seal(&data_key, &path, ver, &bytes)
+            .await
+            .map_err(|why| ErrorInfo::IoFailed { why })?;
         remote
             .write(&path, &sealed, &mut pace)
             .await
@@ -291,13 +283,8 @@ pub async fn unlock_encryption(
     if enc_meta.version > ENCRYPTION_VERSION {
         return Err(ErrorInfo::CryptoNewer);
     }
-    let data_key = unwrap_with_secret(&enc_meta, &secret).map_err(map_crypto_err)?;
-    set_secret_val(
-        &*deps.secrets,
-        ENCRYPTION_DATA_KEY_SECRET,
-        &data_key.to_hex(),
-    )
-    .await?;
+    let data_key = deps.keys.unwrap(&enc_meta, &secret).await.map_err(map_crypto_err)?;
+    deps.keys.keep(&data_key).await.map_err(map_crypto_err)?;
 
     let key_id = data_key.key_id();
     let mut state = state_at_target(&*deps.fs, &target, Some(&key_id), now_ms)
@@ -334,15 +321,13 @@ pub async fn change_passphrase(
         .await?
         .ok_or(ErrorInfo::NotEncrypted)?;
     let enc_meta = meta.encryption.as_ref().ok_or(ErrorInfo::NotEncrypted)?;
-    let data_key = unwrap_with_secret(enc_meta, &current_secret).map_err(map_crypto_err)?;
-    let next_enc = wrap_data_key_with_params(
-        &data_key,
-        &new_passphrase,
-        kdf.memory_kib,
-        kdf.iterations,
-        kdf.parallelism,
-    )
-    .map_err(map_crypto_err)?;
+    let data_key =
+        deps.keys.unwrap(enc_meta, &current_secret).await.map_err(map_crypto_err)?;
+    let next_enc = deps
+        .keys
+        .wrap(&data_key, &new_passphrase, kdf)
+        .await
+        .map_err(map_crypto_err)?;
 
     meta.encryption = Some(next_enc);
     let meta_bytes = encode_plain(&meta).map_err(|why| ErrorInfo::IoFailed { why })?;
@@ -350,12 +335,7 @@ pub async fn change_passphrase(
         .write(META_FILE, &meta_bytes, &mut pace)
         .await
         .map_err(map_transport_err)?;
-    set_secret_val(
-        &*deps.secrets,
-        ENCRYPTION_DATA_KEY_SECRET,
-        &data_key.to_hex(),
-    )
-    .await?;
+    deps.keys.keep(&data_key).await.map_err(map_crypto_err)?;
     record_encryption(&*deps.fs, &target, Some(&data_key.key_id()), now_ms)
         .await
         .map_err(|why| ErrorInfo::IoFailed { why })?;
@@ -378,7 +358,8 @@ pub async fn disable_encryption(
         .await?
         .ok_or(ErrorInfo::NotEncrypted)?;
     let enc_meta = meta.encryption.as_ref().ok_or(ErrorInfo::NotEncrypted)?;
-    let data_key = unwrap_with_secret(enc_meta, &current_secret).map_err(map_crypto_err)?;
+    let data_key =
+        deps.keys.unwrap(enc_meta, &current_secret).await.map_err(map_crypto_err)?;
 
     for path in list_all_device_files(&mut remote, &mut pace).await? {
         if path.ends_with("/plugin-secrets.json") || path.ends_with("/v4-plugin-secrets.json") {
@@ -389,8 +370,11 @@ pub async fn disable_encryption(
             continue;
         };
         if is_sealed(&bytes) {
-            let plain =
-                open_bytes(&data_key, &path, &bytes).map_err(|why| ErrorInfo::IoFailed { why })?;
+            let plain = deps
+                .keys
+                .open(&data_key, &path, &bytes)
+                .await
+                .map_err(|why| ErrorInfo::IoFailed { why })?;
             remote
                 .write(&path, &plain, &mut pace)
                 .await
@@ -417,7 +401,7 @@ pub async fn disable_encryption(
         .await
         .map_err(|why| ErrorInfo::IoFailed { why })?;
     if !another_location_needs_key(&*deps.fs, Some(&key_id)).await {
-        let _ = remove_secret_val(&*deps.secrets, ENCRYPTION_DATA_KEY_SECRET).await;
+        let _ = deps.keys.erase().await;
     }
 
     let mut state = state_at_target(&*deps.fs, &target, None, now_ms)
@@ -446,15 +430,8 @@ pub async fn reset_remote(
         .filter(|s| !s.is_empty());
     let new_enc = if let Some(pass) = clean_pass {
         check_passphrase_strength(pass).map_err(map_crypto_err)?;
-        let key = DataKey::generate().map_err(map_crypto_err)?;
-        let meta = wrap_data_key_with_params(
-            &key,
-            pass,
-            kdf.memory_kib,
-            kdf.iterations,
-            kdf.parallelism,
-        )
-        .map_err(map_crypto_err)?;
+        let key = deps.keys.generate().await.map_err(map_crypto_err)?;
+        let meta = deps.keys.wrap(&key, pass, kdf).await.map_err(map_crypto_err)?;
         Some((key, meta))
     } else {
         None
@@ -470,14 +447,15 @@ pub async fn reset_remote(
     }
 
     let mut meta = Meta::new(now_ms);
-    let prev_key_hex = get_secret_opt(&*deps.secrets, ENCRYPTION_DATA_KEY_SECRET).await?;
-    let prev_key_id = prev_key_hex
-        .as_deref()
-        .and_then(DataKey::from_hex)
-        .map(|k| k.key_id());
+    let prev_key_id = deps
+        .keys
+        .load()
+        .await
+        .map_err(map_crypto_err)?
+        .map(|key| key.key_id());
 
     let next_key_id = if let Some((key, enc_meta)) = new_enc {
-        set_secret_val(&*deps.secrets, ENCRYPTION_DATA_KEY_SECRET, &key.to_hex()).await?;
+        deps.keys.keep(&key).await.map_err(map_crypto_err)?;
         let id = enc_meta.key_id();
         meta.encryption = Some(enc_meta);
         Some(id)
@@ -506,7 +484,7 @@ pub async fn reset_remote(
 
     if next_key_id.is_none() && !another_location_needs_key(&*deps.fs, prev_key_id.as_deref()).await
     {
-        let _ = remove_secret_val(&*deps.secrets, ENCRYPTION_DATA_KEY_SECRET).await;
+        let _ = deps.keys.erase().await;
     }
 
     let state = State {
@@ -522,15 +500,21 @@ pub async fn reset_remote(
     Ok(remote.take_budget().unwrap_or_default())
 }
 
+async fn recovery_text(keys: &Keys) -> Result<(String, String), ErrorInfo> {
+    let key = keys
+        .load()
+        .await
+        .map_err(map_crypto_err)?
+        .ok_or(ErrorInfo::NoUnlockedKey)?;
+    let recovery = keys.recovery(&key).await.map_err(map_crypto_err)?;
+    Ok((recovery, key.key_id()))
+}
+
 pub async fn copy_recovery_key(
-    secrets: Arc<dyn Secrets>,
+    keys: Arc<Keys>,
     clipboard: Arc<dyn Clipboard>,
 ) -> Result<String, ErrorInfo> {
-    let hex = get_secret_opt(&*secrets, ENCRYPTION_DATA_KEY_SECRET)
-        .await?
-        .ok_or(ErrorInfo::NoUnlockedKey)?;
-    let key = DataKey::from_hex(&hex).ok_or(ErrorInfo::NoUnlockedKey)?;
-    let recovery = key.to_recovery_key();
+    let (recovery, _) = recovery_text(&keys).await?;
     let digest = text_sha256(&recovery);
     clipboard
         .write(
@@ -593,15 +577,10 @@ fn format_utc_date(now_ms: u64) -> String {
 
 pub async fn save_recovery_key_file(
     fs: Arc<dyn Fs>,
-    secrets: Arc<dyn Secrets>,
+    keys: Arc<Keys>,
     now_ms: u64,
 ) -> Result<String, ErrorInfo> {
-    let hex = get_secret_opt(&*secrets, ENCRYPTION_DATA_KEY_SECRET)
-        .await?
-        .ok_or(ErrorInfo::NoUnlockedKey)?;
-    let key = DataKey::from_hex(&hex).ok_or(ErrorInfo::NoUnlockedKey)?;
-    let recovery = key.to_recovery_key();
-    let key_id = key.key_id();
+    let (recovery, key_id) = recovery_text(&keys).await?;
 
     let known = fs
         .known_dirs(Caller::default(), ())

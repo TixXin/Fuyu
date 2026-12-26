@@ -27,6 +27,7 @@ use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_machine::{
     power::{FakePower, PowerV1},
     secrets::{FakeSecrets, SecretsV1},
+    crypto::{CryptoV1, FakeCrypto},
 };
 use fuyu_system_net::net::{FakeNet, NetV1};
 use serde_json::{Value, json};
@@ -384,6 +385,7 @@ pub struct TestWorld {
     pub power: Arc<FakePower>,
     pub snippets: Arc<FakeSnippets>,
     pub history: Arc<FakeHistory>,
+    pub crypto: Arc<FakeCrypto>,
 }
 
 impl Default for TestWorld {
@@ -411,7 +413,17 @@ impl TestWorld {
             power: Arc::new(FakePower::default()),
             snippets: Arc::new(FakeSnippets::default()),
             history: Arc::new(FakeHistory::default()),
+            crypto: Arc::new(FakeCrypto::default()),
         }
+    }
+
+    pub fn seed_key(&self, key: &[u8]) {
+        let name = sync::config::ENCRYPTION_DATA_KEY_SECRET.to_owned();
+        self.crypto.all().kept.insert(name, key.to_vec());
+    }
+
+    pub fn kept_key(&self) -> Option<Vec<u8>> {
+        self.crypto.all().kept.get(sync::config::ENCRYPTION_DATA_KEY_SECRET).cloned()
     }
 
     pub fn builder(&self, locale: &str) -> Fake<Sync> {
@@ -430,6 +442,7 @@ impl TestWorld {
             .serve::<PowerV1>(self.power.clone())
             .serve::<SnippetsV1>(self.snippets.clone())
             .serve::<HistoryV1>(self.history.clone())
+            .serve::<CryptoV1>(self.crypto.clone())
     }
 
     pub fn boot(&self, locale: &str) -> Fake<Sync> {
@@ -470,6 +483,7 @@ impl TestWorld {
             net: self.slim_net(),
             secrets: self.slim_secrets(),
             timer: self.slim_timer(),
+            keys: Arc::new(sync::crypto::Keys::new(self.crypto.clone())),
         }
     }
 }

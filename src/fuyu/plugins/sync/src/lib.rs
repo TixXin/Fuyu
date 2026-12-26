@@ -1,6 +1,4 @@
 mod actions;
-pub mod aead;
-pub mod argon2;
 pub mod categories;
 pub mod clock;
 pub mod config;
@@ -31,6 +29,7 @@ use fuyu_plugin::api::{Caller, Closed, Edit, Point};
 use fuyu_plugin::view::{Node, Row};
 use fuyu_plugin::{Cx, Env, Plugin, Surface, Texts};
 use fuyu_system_base::timer::{After, Cancel, Due, Every};
+use fuyu_system_machine::crypto::CryptoV1;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -40,6 +39,7 @@ use crate::{
         CONFIG_FILE, ErrorInfo, SyncBackendKind, SyncConfig, SyncPhase, SyncStatus,
         WEBDAV_PASSWORD_SECRET, WebdavConfig, load_config, save_config,
     },
+    crypto::Keys,
     e2ee::{E2eeDeps, get_secret_opt, set_secret_val},
     round::{RoundDeps, RoundOptions, RoundOutput, refresh_overview, run_sync_round},
     services::{
@@ -196,6 +196,7 @@ impl Sync {
             net: cx.service::<NetV1>(),
             secrets: cx.service::<SecretsV1>(),
             timer: cx.service::<TimerV1>(),
+            keys: Arc::new(Keys::new(cx.service::<CryptoV1>())),
         }
     }
 
@@ -205,6 +206,7 @@ impl Sync {
             net: cx.service::<NetV1>(),
             secrets: cx.service::<SecretsV1>(),
             timer: cx.service::<TimerV1>(),
+            keys: Arc::new(Keys::new(cx.service::<CryptoV1>())),
         }
     }
 
@@ -373,10 +375,11 @@ impl Sync {
         }
         let fs = cx.service::<FsV1>();
         let secrets = cx.service::<SecretsV1>();
+        let keys = Arc::new(Keys::new(cx.service::<CryptoV1>()));
         let prev = self.status.clone();
         let now_ms = cx.now_ms();
         cx.run(
-            async move { refresh_overview(fs, secrets, prev, now_ms).await },
+            async move { refresh_overview(fs, secrets, keys, prev, now_ms).await },
             Act::Refreshed,
         );
     }

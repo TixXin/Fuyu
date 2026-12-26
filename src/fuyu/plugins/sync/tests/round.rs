@@ -16,10 +16,10 @@ use sync::{
     SETTINGS_PAGE, STARTUP_TIMER,
     categories::SyncCategory,
     config::{
-        CategoryState, ConfirmReason, ENCRYPTION_DATA_KEY_SECRET, SyncBackendKind, SyncConfig,
+        CategoryState, ConfirmReason, SyncBackendKind, SyncConfig,
         SyncPhase,
     },
-    crypto::{DataKey, KdfStrength},
+    crypto::{KdfStrength, Keys},
     e2ee::{
         E2eeDeps, change_passphrase, disable_encryption, enable_encryption, unlock_encryption,
     },
@@ -27,7 +27,7 @@ use sync::{
     store::{EncryptedRecords, folder_key, same_target, webdav_key},
     transport::RateBudget,
 };
-use world::{FIXED_NOW_MS, TEST_PLUGIN, TestWorld, call};
+use world::{FIXED_NOW_MS, TestWorld, call};
 
 fn fire_timer(fake: &mut fuyu_plugin::fake::Fake<sync::Sync>, id: &str) {
     let now = fake.now() as i64;
@@ -415,29 +415,8 @@ fn e2ee_lifecycle_downgrade_guards_plain_agreed_and_multi_location_key_retention
     world_b.round(&mut fake_b, |fake| fire_timer(fake, STARTUP_TIMER));
     assert_eq!(fake_b.plugin().status.phase, SyncPhase::Locked);
 
-    let key_hex = futures_poll(fuyu_system_machine::secrets::Secrets::get(
-        &*world_a.secrets,
-        fuyu_plugin::api::Caller::of(&Arc::from(TEST_PLUGIN)),
-        fuyu_system_machine::secrets::Get {
-            name: ENCRYPTION_DATA_KEY_SECRET.into(),
-            plugin: None,
-        },
-    ))
-    .unwrap()
-    .value;
-    let data_key = DataKey::from_hex(&key_hex).unwrap();
-    let recovery_key = data_key.to_recovery_key();
-
-    let caller_b = fuyu_plugin::api::Caller::of(&Arc::from(TEST_PLUGIN));
-    futures_poll(fuyu_system_machine::secrets::Secrets::set(
-        &*world_b.secrets,
-        caller_b,
-        fuyu_system_machine::secrets::Set {
-            name: ENCRYPTION_DATA_KEY_SECRET.into(),
-            value: DataKey::from_recovery_key(&recovery_key).unwrap().to_hex(),
-        },
-    ))
-    .unwrap();
+    let data_key = world_a.kept_key().expect("the host keeps the data key");
+    world_b.seed_key(&data_key);
     world_b.round(&mut fake_b, |fake| {
         fake.command("sync-now");
     });
@@ -461,11 +440,13 @@ fn e2ee_lifecycle_downgrade_guards_plain_agreed_and_multi_location_key_retention
     });
     assert_eq!(fake_b.plugin().status.phase, SyncPhase::Idle);
 
+    let asked = Keys::new(world_a.crypto.clone());
+    let key_id = futures_poll(asked.load()).unwrap().expect("a kept key").key_id();
     world_a.put_own_file(
         "sync-encrypted.json",
         serde_json::to_vec(&json!({
-            format!("folder:{cloud}"): data_key.key_id(),
-            "folder:/cloud/SecondEncrypted": data_key.key_id()
+            format!("folder:{cloud}"): key_id.clone(),
+            "folder:/cloud/SecondEncrypted": key_id
         }))
         .unwrap(),
     );
@@ -494,15 +475,7 @@ fn e2ee_lifecycle_downgrade_guards_plain_agreed_and_multi_location_key_retention
     });
     assert_eq!(fake_a.plugin().status.phase, SyncPhase::Idle);
 
-    let kept_secret = futures_poll(fuyu_system_machine::secrets::Secrets::get(
-        &*world_a.secrets,
-        fuyu_plugin::api::Caller::of(&Arc::from(TEST_PLUGIN)),
-        fuyu_system_machine::secrets::Get {
-            name: ENCRYPTION_DATA_KEY_SECRET.into(),
-            plugin: None,
-        },
-    ));
-    assert!(kept_secret.is_ok());
+    assert!(world_a.kept_key().is_some());
 
     fake_a.pass(5_000);
     world_a.round(&mut fake_a, |fake| {
@@ -510,12 +483,14 @@ fn e2ee_lifecycle_downgrade_guards_plain_agreed_and_multi_location_key_retention
     });
     assert_eq!(fake_a.plugin().status.phase, SyncPhase::Idle);
 
-    let new_sealed = sync::crypto::seal_bytes(
-        &data_key,
+    let keys = Keys::new(world_a.crypto.clone());
+    let key = futures_poll(keys.load()).unwrap().expect("a kept key");
+    let new_sealed = futures_poll(keys.seal(
+        &key,
         "fuyu-sync/devices/devb000000000002/links.json",
         1,
         br#"{"schemaVersion":1}"#,
-    )
+    ))
     .unwrap();
     world_a.raw_fs.put(
         &format!("{cloud}/fuyu-sync/devices/devb000000000002/links.json"),
@@ -562,9 +537,7 @@ fn e2ee_lifecycle_downgrade_guards_plain_agreed_and_multi_location_key_retention
     world_c.todos.put_local("c-1", "Plain after disable", false);
     let mut fake_c = world_c.boot("en");
     world_c.round(&mut fake_c, |fake| fire_timer(fake, STARTUP_TIMER));
-    world_c
-        .secrets
-        .put(TEST_PLUGIN, ENCRYPTION_DATA_KEY_SECRET, &data_key.to_hex());
+    world_c.seed_key(&data_key);
     futures_poll(enable_encryption(
         world_e2ee_deps(&world_c),
         "disable-me-passphrase".into(),

@@ -12,10 +12,10 @@ use sync::{
     BAR_ID, CLEAR_RECOVERY_TIMER, CONFIRM_BANNER, LOCKED_BANNER, PAGE, PULL_TIMER, PUSH_TIMER,
     SETTINGS_PAGE, STARTUP_TIMER, Sync,
     config::{
-        ConfirmReason, ENCRYPTION_DATA_KEY_SECRET, EncryptionState, SyncBackendKind, SyncConfig,
+        ConfirmReason, EncryptionState, SyncBackendKind, SyncConfig,
         SyncConfirm, SyncDevice, SyncPhase, WEBDAV_PASSWORD_SECRET,
     },
-    crypto::{DataKey, KdfStrength},
+    crypto::KdfStrength,
     e2ee::enable_encryption,
     transport::RateBudget,
 };
@@ -255,13 +255,10 @@ fn timers_stopped_credentials_reveal_and_recovery_key_export_and_clipboard_clear
         downloads: Some("/users/alice/Downloads".into()),
         ..KnownDirs::default()
     });
-    let key = DataKey::from_bytes([0x55u8; 32]);
     world
         .secrets
         .put(TEST_PLUGIN, WEBDAV_PASSWORD_SECRET, "saved-dav-pw");
-    world
-        .secrets
-        .put(TEST_PLUGIN, ENCRYPTION_DATA_KEY_SECRET, &key.to_hex());
+    world.seed_key(&[0x55; 32]);
     world.put_own_file(
         "sync-config.json",
         br#"{"version":1,"backend":"off","webdav":{"url":"https://dav.example.com/sync/","username":"alice"}}"#.to_vec(),

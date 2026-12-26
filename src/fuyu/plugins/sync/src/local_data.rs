@@ -10,10 +10,10 @@ use crate::{
     },
     clock::Tombstone,
     config::{
-        CategoryState, ENCRYPTION_DATA_KEY_SECRET, ErrorInfo, LOCAL_MIRROR_DIR,
+        CategoryState, ErrorInfo, LOCAL_MIRROR_DIR,
         SyncPhase, SyncStatus, WEBDAV_PASSWORD_SECRET, load_config, load_or_create_device_id,
     },
-    crypto::DataKey,
+    crypto::{CryptoError, DataKey, Keys},
     e2ee::get_secret_opt,
     layout::Doc,
     round::RoundDeps,
@@ -52,6 +52,7 @@ pub fn mirror_path(cat: SyncCategory) -> String {
 
 pub async fn inspect_secrets(
     secrets: &dyn Secrets,
+    keys: &Keys,
 ) -> (Option<String>, Option<DataKey>, bool, Option<String>) {
     let mut err_msg = None;
     let webdav_pass = match get_secret_opt(secrets, WEBDAV_PASSWORD_SECRET).await {
@@ -62,28 +63,29 @@ pub async fn inspect_secrets(
         }
         Err(_) => None,
     };
-    let (local_key, key_unreadable) =
-        match get_secret_opt(secrets, ENCRYPTION_DATA_KEY_SECRET).await {
-            Ok(Some(hex)) => (DataKey::from_hex(&hex), false),
-            Ok(None) => (None, false),
-            Err(ErrorInfo::SecretsFailed { why }) => {
-                if err_msg.is_none() {
-                    err_msg = Some(why);
-                }
-                (None, true)
+    let (local_key, key_unreadable) = match keys.load().await {
+        Ok(key) => (key, false),
+        Err(error) => {
+            if let CryptoError::Failed(why) = error
+                && err_msg.is_none()
+            {
+                err_msg = Some(why);
             }
-            Err(_) => (None, false),
-        };
+            (None, true)
+        }
+    };
     (webdav_pass, local_key, key_unreadable, err_msg)
 }
 
 pub async fn refresh_overview(
     fs: Arc<dyn Fs>,
     secrets: Arc<dyn Secrets>,
+    keys: Arc<Keys>,
     mut prev: SyncStatus,
     now_ms: u64,
 ) -> (SyncStatus, bool) {
-    let (webdav_pass, local_key, _, _) = inspect_secrets(&*secrets).await;
+    let (webdav_pass, local_key, _, _) = inspect_secrets(&*secrets, &keys).await;
+    keys.release().await;
     let config = match load_config(&*fs).await {
         Ok(cfg) => cfg,
         Err(LoadProblem::Unreadable(_)) => {

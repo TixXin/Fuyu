@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use crate::{
     clock::Hlc,
-    crypto::{DataKey, EncryptionMeta, open_bytes, seal_bytes},
+    crypto::{DataKey, EncryptionMeta, Keys},
 };
 
 pub const SCHEMA_VERSION: u32 = 1;
@@ -148,20 +148,26 @@ pub fn decode_plain(path: &str, bytes: &[u8]) -> Result<Value, String> {
     serde_json::from_slice(stripped).map_err(|error| format!("{path} is not readable: {error}"))
 }
 
-pub fn encode(
+pub async fn encode(
     path: &str,
     version: u32,
     value: &impl Serialize,
     cipher: &Cipher,
+    keys: &Keys,
 ) -> Result<Vec<u8>, String> {
     let plain = encode_plain(value)?;
     match cipher {
         Cipher::Plain => Ok(plain),
-        Cipher::Encrypted(key) => seal_bytes(key, path, version, &plain),
+        Cipher::Encrypted(key) => keys.seal(key, path, version, &plain).await,
     }
 }
 
-pub fn decode(path: &str, bytes: &[u8], cipher: &Cipher) -> Result<Value, String> {
+pub async fn decode(
+    path: &str,
+    bytes: &[u8],
+    cipher: &Cipher,
+    keys: &Keys,
+) -> Result<Value, String> {
     match cipher {
         Cipher::Plain => {
             let value = decode_plain(path, bytes)?;
@@ -173,7 +179,7 @@ pub fn decode(path: &str, bytes: &[u8], cipher: &Cipher) -> Result<Value, String
             Ok(value)
         }
         Cipher::Encrypted(key) => {
-            let plain = open_bytes(key, path, bytes)?;
+            let plain = keys.open(key, path, bytes).await?;
             decode_plain(path, &plain)
         }
     }

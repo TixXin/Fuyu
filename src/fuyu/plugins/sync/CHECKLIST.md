@@ -17,11 +17,11 @@
 - [x] 远端已同步过但 `meta.json` 消失或设备数据被清空时暂停确认（`RemoteCleared`），确认前不覆盖
 - [x] 远端加密头丢失、曾加密的位置变成明文、或明文位置出现加密文件时立即停下询问（`EncryptionRemoved`），确认前不读不写
 - [x] 远端 `meta.json` 的 `schemaVersion` 大于 1 时整轮停下提示升级；单个类别文件 `schemaVersion` 大于 1 时仅跳过该类别并提示升级
-- [x] 端到端加密格式与旧版完全一致：Argon2id（64 MiB、3 轮、1 并行）派生密钥封装 32 字节随机数据密钥（AAD 为 `fuyu-sync/meta.json:wrap:v1`），类别文件用 XChaCha20-Poly1305 加密（AAD 为 `fuyu-sync:v1:<schemaVersion>:<path>`），能直接解开旧版写出的密文并写出旧版可读的密文
+- [x] 端到端加密格式与旧版一致：Argon2id（64 MiB、3 轮、1 并行）派生密钥封装 32 字节随机数据密钥（AAD 为 `fuyu-sync/meta.json:wrap:v1`），类别文件用 XChaCha20-Poly1305 加密（AAD 为 `fuyu-sync:v1:<schemaVersion>:<path>`）。加解密在主程序 `crypto/v1`，插件只拿钥匙编号；超过一条消息的文件分块送取。旧版代码录下的样本解得开、新版写的旧版代码读得出（主程序 `what_the_old_app_wrapped_and_sealed_opens_without_the_key_leaving`、`a_sample_for_the_old_app`）。头部口令代价超过 64 MiB 的不接受（旧版只写 64 MiB）
 - [ ] 加密口令至少 10 个字符；修改口令只重包 `meta.json` 数据密钥，不重写全部设备文件；关闭加密把远端迁回明文并清理 `plugin-secrets` 远端文件；支持用本机数据重置远端（可选明文或新口令）
 - [x] 恢复密钥以 `FUYU-` 开头（8 组 7 位自定义 Base32，含 3 字节校验，容忍大小写、空格与连字符，拒绝错字）；复制时写 `unrecorded: true` 不进剪贴板历史，60 秒后若剪贴板仍是该恢复密钥则自动清掉；支持导出为下载目录下的 `fuyu-sync-recovery-key-*.txt`（重名自动加 ` (2)`）
-- [ ] 口令与数据密钥、WebDAV 应用密码只走 `secrets/v1`（`webdav-password`、`encryption-data-key`），绝不写入插件持久化状态、配置或日志，报错信息自动脱敏密码
-- [ ] 大份数据与多设备文件分批处理：合并、加密迁移与远端读写接入 `fuyu_system_base::timer::Pace` 按字节预算分轮让出，单条消息不超沙箱计算量；跑完 Argon2id 重计算后调用 `cx.start_afresh(true)` 归还线性内存
+- [ ] 数据密钥存在主程序 `crypto/v1`（名字 `encryption-data-key`，插件拿不到字节），WebDAV 应用密码走 `secrets/v1`；口令与两者都不写入插件持久化状态、配置或日志，报错信息自动脱敏密码
+- [ ] 大份数据与多设备文件分批处理：合并、加密迁移与远端读写接入 `fuyu_system_base::timer::Pace` 按字节预算分轮让出，单条消息不超沙箱计算量；Argon2id 在主程序后台线程跑，一次只算一个
 - [ ] 同步设置（`sync-config.json`）、配对名单（`sync-lan-peers.json`）暂时读不出时：当轮停下并说明，按退避间隔重试，期间禁止覆盖原配置或清空配对名单
 - [ ] 同步设置、配对名单损坏时：停下提示用户重新设置或重新配对，直到用户重新保存时才将坏文件改名 `.bad-<毫秒>` 留底
 - [ ] 某一类的上次合并底稿（`sync-state/<类别>.json`）暂时读不出时：只有这一类本轮不合并也不推送，其余类别照常；底稿损坏时改名 `.bad-<毫秒>` 留底并保留本机仅首次同步项
@@ -31,7 +31,7 @@
 - [ ] 短语和网址收藏经 `sync.data/v1` 与短语插件读写（`src/feed.rs`，有测试；还没在真主程序里跑过）。本轮不接：剪贴板收藏、动作、倒数日、预设、主程序设置、已装插件名单、插件设置和密钥
 - [ ] 第一次同步合并前请求主程序创建升级前快照备份（缺主程序接口：`market` / `backup` 的快照创建服务尚未在 `sdk/` 暴露）
 - [x] 第一次启动经 `legacy/v1` 与 `fs/v1` 只读导入旧版 `sync-config.json`、`sync-device.json`、`sync-encrypted.json`、`sync-state/`、`sync-lan-peers.json`，不修改旧文件；旧文件暂时读不出时下次启动再试
-- [ ] 旧版系统凭据库中的 `com.tixxin.fuyu.sync` 密钥自动迁入插件 `secrets/v1`（本插件已在导入时调用 `legacy/v1::adopt_secrets`，但主程序 `app/migrate/src/legacy.rs` 的 `ADOPTABLE` 目前仅登记了 `@fuyu/calendar`，需主程序补登记 `@fuyu/sync`）
+- [ ] 旧版系统凭据库中的 WebDAV 密码和同步数据密钥不会自动迁过来：主程序 `app/migrate/src/legacy.rs` 的 `ADOPTABLE` 没登记 `@fuyu/sync`。现在要重输 WebDAV 密码、用口令或恢复密钥解锁
 - [x] 中英双语文案键完全一致（`assert_texts` 校验）
 - [ ] 设置页与岛上同步页覆盖中英双语、窄窗口自适应（`< 420px` 不溢出）、空状态、加载/同步中状态、出错状态、确认横幅与解锁面板
 - [ ] 岛关掉时后台照常定时同步（由 `timer/v1` 驱动，不依赖页面可见）

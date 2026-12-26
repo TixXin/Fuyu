@@ -1,9 +1,13 @@
+use std::sync::Arc;
+
 use fuyu_contracts_sync::data::{Asked, SyncDataV1, Write};
 use fuyu_contracts_island::Settings as IslandSettings;
 use fuyu_plugin::Cx;
 use fuyu_plugin::api::Caller;
 use fuyu_system_base::timer::retry_after;
 use fuyu_system_integration::shell::Reveal;
+
+use fuyu_system_machine::crypto::CryptoV1;
 
 use crate::{
     Act, CLEAR_RECOVERY_TIMER, CryptoPanel, NoticeKind, PULL_TIMER, PUSH_DEBOUNCE_MS, PUSH_TIMER,
@@ -13,7 +17,7 @@ use crate::{
         CONFIG_FILE, ConfirmReason, ErrorInfo, SyncBackendKind, SyncConfig, WEBDAV_PASSWORD_SECRET,
         load_config, save_config,
     },
-    crypto::{KdfStrength, MIN_PASSPHRASE_CHARS, check_passphrase_strength},
+    crypto::{KdfStrength, Keys, MIN_PASSPHRASE_CHARS, check_passphrase_strength},
     e2ee::{
         change_passphrase, clear_recovery_clipboard, copy_recovery_key, disable_encryption,
         enable_encryption, remove_secret_val, reset_remote, save_recovery_key_file,
@@ -203,7 +207,10 @@ impl Sync {
                 let budget = self.screen.budget.clone();
                 cx.run(
                     async move {
-                        let next_budget = unlock_encryption(deps, secret, now_ms, budget).await?;
+                        let keys = Arc::clone(&deps.keys);
+                        let done = unlock_encryption(deps, secret, now_ms, budget).await;
+                        keys.release().await;
+                        let next_budget = done?;
                         Ok((next_budget, NoticeKind::EncUnlocked))
                     },
                     Act::CryptoFinished,
@@ -249,9 +256,11 @@ impl Sync {
                 let budget = self.screen.budget.clone();
                 cx.run(
                     async move {
-                        let next_budget =
-                            enable_encryption(deps, pass, KdfStrength::default(), now_ms, budget)
-                                .await?;
+                        let keys = Arc::clone(&deps.keys);
+                        let done = enable_encryption(deps, pass, KdfStrength::default(), now_ms, budget)
+                                .await;
+                        keys.release().await;
+                        let next_budget = done?;
                         Ok((next_budget, NoticeKind::EncEnabled))
                     },
                     Act::CryptoFinished,
@@ -281,7 +290,8 @@ impl Sync {
                 let budget = self.screen.budget.clone();
                 cx.run(
                     async move {
-                        let next_budget = change_passphrase(
+                        let keys = Arc::clone(&deps.keys);
+                        let done = change_passphrase(
                             deps,
                             current,
                             pass,
@@ -289,7 +299,9 @@ impl Sync {
                             now_ms,
                             budget,
                         )
-                        .await?;
+                        .await;
+                        keys.release().await;
+                        let next_budget = done?;
                         Ok((next_budget, NoticeKind::EncChanged))
                     },
                     Act::CryptoFinished,
@@ -308,7 +320,10 @@ impl Sync {
                 let budget = self.screen.budget.clone();
                 cx.run(
                     async move {
-                        let next_budget = disable_encryption(deps, current, now_ms, budget).await?;
+                        let keys = Arc::clone(&deps.keys);
+                        let done = disable_encryption(deps, current, now_ms, budget).await;
+                        keys.release().await;
+                        let next_budget = done?;
                         Ok((next_budget, NoticeKind::EncDisabled))
                     },
                     Act::CryptoFinished,
@@ -335,28 +350,38 @@ impl Sync {
                 let budget = self.screen.budget.clone();
                 cx.run(
                     async move {
-                        let next_budget =
-                            reset_remote(deps, opt_pass, KdfStrength::default(), now_ms, budget)
-                                .await?;
+                        let keys = Arc::clone(&deps.keys);
+                        let done = reset_remote(deps, opt_pass, KdfStrength::default(), now_ms, budget)
+                                .await;
+                        keys.release().await;
+                        let next_budget = done?;
                         Ok((next_budget, NoticeKind::RemoteReset))
                     },
                     Act::CryptoFinished,
                 );
             }
             Act::CopyRecovery => {
-                let secrets = cx.service::<SecretsV1>();
+                let keys = Arc::new(Keys::new(cx.service::<CryptoV1>()));
                 let clipboard = cx.service::<ClipboardV1>();
                 cx.run(
-                    async move { copy_recovery_key(secrets, clipboard).await },
+                    async move {
+                        let done = copy_recovery_key(Arc::clone(&keys), clipboard).await;
+                        keys.release().await;
+                        done
+                    },
                     Act::RecoveryCopied,
                 );
             }
             Act::SaveRecovery => {
                 let fs = cx.service::<FsV1>();
-                let secrets = cx.service::<SecretsV1>();
+                let keys = Arc::new(Keys::new(cx.service::<CryptoV1>()));
                 let now_ms = cx.now_ms();
                 cx.run(
-                    async move { save_recovery_key_file(fs, secrets, now_ms).await },
+                    async move {
+                        let done = save_recovery_key_file(fs, Arc::clone(&keys), now_ms).await;
+                        keys.release().await;
+                        done
+                    },
                     Act::RecoverySaved,
                 );
             }

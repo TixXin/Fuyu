@@ -7,7 +7,7 @@ use crate::{
         CategoryState, ConfirmReason, ErrorInfo, SyncBackendKind, SyncConfirm, SyncPhase,
         SyncStatus, UNKNOWN_KEY_ID, load_config, load_or_create_device_id,
     },
-    crypto::DataKey,
+    crypto::{DataKey, Keys},
     layout::{
         Cipher, Doc, DocFile, SCHEMA_VERSION, category_path, decode, encode, is_sealed,
         peek_schema_version, schema_version,
@@ -40,6 +40,7 @@ pub struct RoundDeps {
     pub net: Arc<dyn Net>,
     pub secrets: Arc<dyn Secrets>,
     pub timer: Arc<dyn Timer>,
+    pub keys: Arc<Keys>,
 }
 
 pub struct RoundOutput {
@@ -51,6 +52,24 @@ pub struct RoundOutput {
 
 #[allow(clippy::too_many_arguments)]
 pub async fn run_sync_round(
+    deps: RoundDeps,
+    clock: Clock,
+    status: SyncStatus,
+    budget: RateBudget,
+    now_ms: u64,
+    device_name: String,
+    system: String,
+    options: RoundOptions,
+) -> RoundOutput {
+    let keys = Arc::clone(&deps.keys);
+    let output =
+        one_round(deps, clock, status, budget, now_ms, device_name, system, options).await;
+    keys.release().await;
+    output
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn one_round(
     deps: RoundDeps,
     mut clock: Clock,
     mut status: SyncStatus,
@@ -64,7 +83,7 @@ pub async fn run_sync_round(
     status.skipped_files = 0;
 
     let (webdav_pass, local_key, key_unreadable, secrets_err) =
-        inspect_secrets(&*deps.secrets).await;
+        inspect_secrets(&*deps.secrets, &deps.keys).await;
 
     let config = match load_config(&*deps.fs).await {
         Ok(cfg) => cfg,
@@ -308,7 +327,7 @@ pub async fn run_sync_round(
             };
             if let Some(bytes) = own_bytes
                 && !(matches!(cipher, Cipher::Plain) && is_sealed(&bytes))
-                && let Ok(val) = decode(&own_cat_path, &bytes, &cipher)
+                && let Ok(val) = decode(&own_cat_path, &bytes, &cipher, &deps.keys).await
                 && schema_version(&val) <= u64::from(SCHEMA_VERSION)
                 && let Ok(df) = serde_json::from_value::<DocFile>(val)
             {
@@ -354,7 +373,7 @@ pub async fn run_sync_round(
                 cat_newer = true;
                 break;
             }
-            let val = match decode(&peer_path, &bytes, &cipher) {
+            let val = match decode(&peer_path, &bytes, &cipher, &deps.keys).await {
                 Ok(v) => v,
                 Err(_) => {
                     status.skipped_files += 1;
@@ -470,7 +489,7 @@ pub async fn run_sync_round(
                 written_at: now_ms,
                 doc: merged,
             };
-            match encode(&own_cat_path, SCHEMA_VERSION, &doc_file, &cipher) {
+            match encode(&own_cat_path, SCHEMA_VERSION, &doc_file, &cipher, &deps.keys).await {
                 Ok(bytes) => {
                     if let Err(err) = remote.write(&own_cat_path, &bytes, &mut pace).await {
                         match err {
