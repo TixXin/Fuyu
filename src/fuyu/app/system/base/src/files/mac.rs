@@ -31,6 +31,17 @@ unsafe extern "C" {
     fn CFRelease(value: CFTypeRef);
 }
 
+pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    use std::{ffi::CString, os::unix::ffi::OsStrExt};
+    let name = |path: &Path| CString::new(path.as_os_str().as_bytes()).map_err(io::Error::other);
+    let (from, to) = (name(from)?, name(to)?);
+    if unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) } == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
 pub fn same_path(first: &Path, second: &Path) -> bool {
     if first == second {
         return true;

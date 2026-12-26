@@ -1,10 +1,6 @@
 use std::time::Duration;
 
-use app_system_base::{
-    Result,
-    flow::Flow,
-    reply::{owner, within_time},
-};
+use app_system_base::{Result, flow::Flow, reply::owner};
 use fuyu_system_base::{BoxFuture, Caller, Failure, Out};
 use fuyu_system_data::fs::{
     At, Changed, Contents, Edit, Fs as Contract, KnownDirs, Listing, Put, Read, Remove, Rename,
@@ -30,7 +26,9 @@ impl FsService {
         work: impl FnOnce(Fs, &str) -> Result<T> + Send + 'static,
     ) -> Answer<'_, T> {
         let (fs, who) = (self.0.clone(), owner(caller).to_owned());
-        within_time(BUDGET, move || work(fs, &who))
+        self.0.inner.calls.run(owner(caller), BUDGET, move |call| {
+            work(Fs { call, ..fs }, &who)
+        })
     }
 }
 

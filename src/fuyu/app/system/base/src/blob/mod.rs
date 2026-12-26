@@ -21,6 +21,7 @@ use crate::{
     path::to_slash,
     place::{self, Places},
     replace,
+    reply::{Call, Calls},
     trace::Touch,
 };
 
@@ -148,6 +149,7 @@ impl Drop for Claim<'_> {
 }
 
 struct Inner {
+    calls: Calls,
     folder: PathBuf,
     places: Places,
     limits: Limits,
@@ -169,6 +171,7 @@ impl Blobs {
     fn build(folder: PathBuf, places: Places, limits: Limits) -> Self {
         clear_leftovers(&folder);
         let inner = Inner {
+            calls: Calls::new(8),
             folder,
             places,
             limits,
@@ -245,11 +248,15 @@ impl Blobs {
     }
 
     pub fn save(&self, owner: &str, id: u64, path: &str) -> Result<String> {
+        self.save_for(owner, id, path, &Call::default())
+    }
+
+    fn save_for(&self, owner: &str, id: u64, path: &str, call: &Call) -> Result<String> {
         let mut data = self.reader(owner, id)?;
         let place = self.inner.places.reach(owner, path, Touch::Write)?;
         replace::refuse_link(&place.path)?;
-        replace::whole(&place.path, !place.outside, |file| {
-            io::copy(&mut data, file).map(drop)
+        replace::publish(&place.path, !place.outside, true, call, |file| {
+            replace::copy(&mut data, file, call)
         })
         .map_err(|error| place::failed(&place.path, &error))?;
         Ok(to_slash(&place.path))
@@ -267,6 +274,7 @@ impl Blobs {
     }
 
     pub fn release(&self, owner: &str) {
+        self.inner.calls.release(owner);
         let gone: Vec<Data> = {
             let mut book = self.lock();
             let ids: Vec<u64> = book

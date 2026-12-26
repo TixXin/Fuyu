@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     fs::{self, Metadata},
     path::PathBuf,
     sync::atomic::AtomicBool,
@@ -53,6 +54,7 @@ pub(super) fn gather(sources: Vec<Source>, limits: Limits, cancel: &AtomicBool) 
         match fs::metadata(&source.path) {
             Ok(found) => {
                 let name = taken.free(name, found.is_dir());
+                gathering.reserve(&name, &found, 0)?;
                 gathering.add(source.path, name, found, 0)?;
             }
             Err(_) => gathering.plan.left_out.add(name),
@@ -69,14 +71,27 @@ impl Gathering<'_> {
         if found.is_dir() {
             self.folder(path, name, found, depth)
         } else if found.is_file() {
-            self.file(path, name, found)
+            self.plan.items.push(Item { path, name, found });
+            Ok(())
         } else {
             self.plan.left_out.add(name);
             Ok(())
         }
     }
 
-    fn file(&mut self, path: PathBuf, name: String, found: Metadata) -> Result<()> {
+    fn reserve(&mut self, name: &str, found: &Metadata, depth: usize) -> Result<()> {
+        if found.is_dir() {
+            self.folders += 1;
+            if depth >= self.limits.depth || self.folders > self.limits.folders {
+                return Err(Error::invalid(format!(
+                    "{name} is too deep or has too many folders"
+                )));
+            }
+            return Ok(());
+        }
+        if !found.is_file() {
+            return Ok(());
+        }
         if self.plan.files as usize == self.limits.files {
             return Err(Error::invalid(format!(
                 "one archive takes at most {} files",
@@ -89,40 +104,35 @@ impl Gathering<'_> {
         }
         self.plan.files += 1;
         self.plan.bytes = bytes;
-        self.plan.items.push(Item { path, name, found });
         Ok(())
     }
 
     fn folder(&mut self, path: PathBuf, name: String, found: Metadata, depth: usize) -> Result<()> {
-        self.folders += 1;
-        if depth == self.limits.depth || self.folders > self.limits.folders {
-            return Err(Error::invalid(format!(
-                "{name} is too deep or has too many folders"
-            )));
-        }
         let Ok(listed) = fs::read_dir(&path) else {
             self.plan.left_out.add(format!("{name}/"));
             return Ok(());
         };
-        let mut inside = Vec::new();
+        let mut inside = BTreeMap::new();
         for entry in listed {
             go_on(self.cancel)?;
-            match entry {
-                Ok(entry) => inside.push(entry),
-                Err(_) => self.plan.left_out.add(format!("{name}/…")),
+            let Ok(entry) = entry else {
+                self.plan.left_out.add(format!("{name}/…"));
+                continue;
+            };
+            let file_name = entry.file_name();
+            let child = format!("{name}/{}", file_name.to_string_lossy());
+            match entry.metadata() {
+                Ok(inner) if (inner.is_file() || inner.is_dir()) && !mounted(&found, &inner) => {
+                    self.reserve(&child, &inner, depth + 1)?;
+                    inside.insert(file_name, (child, inner));
+                }
+                _ => self.plan.left_out.add(child),
             }
         }
-        inside.sort_by_key(fs::DirEntry::file_name);
         let before = self.plan.items.len();
-        for entry in inside {
+        for (file_name, (child, inner)) in inside {
             go_on(self.cancel)?;
-            let name = format!("{name}/{}", entry.file_name().to_string_lossy());
-            match entry.metadata() {
-                Ok(inner) if !mounted(&found, &inner) => {
-                    self.add(entry.path(), name, inner, depth + 1)?;
-                }
-                _ => self.plan.left_out.add(name),
-            }
+            self.add(path.join(file_name), child, inner, depth + 1)?;
         }
         if self.plan.items.len() == before {
             self.plan.items.push(Item { path, name, found });

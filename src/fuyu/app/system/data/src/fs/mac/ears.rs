@@ -112,6 +112,10 @@ impl Stop {
         Ok(Self(Arc::default()))
     }
 
+    pub fn is_set(&self) -> bool {
+        self.0.lock().stopped
+    }
+
     pub fn set(&self) {
         self.0.lock().stopped = true;
         self.0.wake.notify_all();

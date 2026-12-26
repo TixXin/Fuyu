@@ -1,6 +1,6 @@
 use std::{ffi::c_void, fs, path::Path};
 
-use app_system_base::{Error, Result, place};
+use app_system_base::{Error, Result, place, reply::Call};
 use objc2_foundation::{NSFileManager, NSString, NSURL};
 
 const COCOA_DOMAIN: &str = "NSCocoaErrorDomain";
@@ -31,7 +31,7 @@ impl Drop for Pool {
     }
 }
 
-pub fn trash(path: &Path) -> Result<()> {
+pub fn trash(path: &Path, call: &Call) -> Result<()> {
     if !path.is_absolute() {
         return Err(Error::unsupported(format!(
             "{} cannot go to Trash; give a full path",
@@ -46,6 +46,7 @@ pub fn trash(path: &Path) -> Result<()> {
     let done = {
         let _pool = Pool::enter();
         let url = NSURL::fileURLWithPath_isDirectory(&NSString::from_str(written), is_dir);
+        call.check()?;
         NSFileManager::defaultManager()
             .trashItemAtURL_resultingItemURL_error(&url, None)
             .map_err(|error| {
@@ -82,7 +83,7 @@ mod tests {
 
     #[test]
     fn relative_paths_and_trash_errors_are_classified_without_touching_trash() {
-        let refused = trash(Path::new("relative/file")).unwrap_err();
+        let refused = trash(Path::new("relative/file"), &Call::default()).unwrap_err();
         assert_eq!(refused.code, Code::Unsupported);
         assert_eq!(
             classify_error(COCOA_DOMAIN, FEATURE_UNSUPPORTED, "x".into()).code,
@@ -115,7 +116,7 @@ mod tests {
         let dir = TestDir::new("fs-mac-trash-real");
         let file = dir.join("binned.txt");
         fs::write(&file, b"bye").unwrap();
-        trash(&file).unwrap();
+        trash(&file, &Call::default()).unwrap();
         assert!(!file.exists());
     }
 }

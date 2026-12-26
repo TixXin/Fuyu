@@ -15,7 +15,8 @@ use std::{
 };
 
 use app_system_base::{
-    Error, Result, blob::Blobs, oneshot, place::Places, poll::Poller, subscription::Subscription,
+    Error, Result, blob::Blobs, oneshot, place::Places, poll::Poller, reply::Calls,
+    subscription::Subscription,
 };
 
 pub use service::ScanService;
@@ -26,6 +27,7 @@ struct Inner {
     places: Places,
     blobs: Blobs,
     poller: Poller,
+    copies: Arc<Calls>,
     tails: Mutex<HashMap<u64, (String, Held)>>,
     next: AtomicU64,
 }
@@ -41,6 +43,7 @@ impl Scan {
             places,
             blobs,
             poller: Poller::default(),
+            copies: Arc::new(Calls::new(4)),
             tails: Mutex::default(),
             next: AtomicU64::new(1),
         };
@@ -50,6 +53,7 @@ impl Scan {
     }
 
     pub fn release(&self, owner: &str) {
+        self.inner.copies.release(owner);
         let gone: Vec<Held> = {
             let mut tails = self.tails();
             let ids: Vec<u64> = tails

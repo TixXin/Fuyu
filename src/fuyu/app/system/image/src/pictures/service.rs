@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use app_system_base::{
     contract::{BoxFuture, Caller, Failure},
-    reply::{owner, within_time},
+    reply::{Call, owner},
 };
 use fuyu_system_image::image::{IconOf, Image as Contract, Info, Made, Probe, Run, Thumbnail};
 
@@ -16,39 +16,45 @@ pub struct ImageService(pub Arc<Pictures>);
 type Answer<'a, T> = BoxFuture<'a, Result<T, Failure>>;
 
 impl ImageService {
+    pub fn release(&self, owner: &str) {
+        self.0.calls.release(owner);
+    }
+
     fn call<'a, T: Send + 'static>(
         &self,
         caller: &Caller,
         budget: Duration,
-        work: impl FnOnce(&Pictures, &str) -> app_system_base::Result<T> + Send + 'static,
+        work: impl FnOnce(&Pictures, &str, &Call) -> app_system_base::Result<T> + Send + 'static,
     ) -> Answer<'a, T> {
         let (pictures, who) = (Arc::clone(&self.0), owner(caller).to_owned());
-        within_time(budget, move || work(&pictures, &who))
+        self.0.calls.run(owner(caller), budget, move |call| {
+            work(&pictures, &who, &call)
+        })
     }
 }
 
 impl Contract for ImageService {
     fn info(&self, caller: Caller, request: Probe) -> Answer<'_, Info> {
-        self.call(&caller, QUICK, move |pictures, who| {
+        self.call(&caller, QUICK, move |pictures, who, _| {
             pictures.info(who, request)
         })
     }
 
     fn run(&self, caller: Caller, request: Run) -> Answer<'_, Made> {
-        self.call(&caller, LONG, move |pictures, who| {
-            pictures.run(who, request)
+        self.call(&caller, LONG, move |pictures, who, call| {
+            pictures.run_for(who, request, call)
         })
     }
 
     fn thumbnail(&self, caller: Caller, request: Thumbnail) -> Answer<'_, Made> {
-        self.call(&caller, QUICK, move |pictures, who| {
-            pictures.thumbnail(who, request)
+        self.call(&caller, QUICK, move |pictures, who, call| {
+            pictures.thumbnail_for(who, request, call)
         })
     }
 
     fn icon_of(&self, caller: Caller, request: IconOf) -> Answer<'_, Made> {
-        self.call(&caller, QUICK, move |pictures, who| {
-            pictures.icon_of(who, request)
+        self.call(&caller, QUICK, move |pictures, who, call| {
+            pictures.icon_of_for(who, request, call)
         })
     }
 }

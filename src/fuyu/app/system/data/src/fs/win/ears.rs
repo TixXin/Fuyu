@@ -37,6 +37,14 @@ impl Stop {
         Ok(Self(Arc::new(Event(event))))
     }
 
+    pub fn is_set(&self) -> bool {
+        self.within(Duration::ZERO)
+    }
+
+    fn within(&self, pause: Duration) -> bool {
+        unsafe { WaitForSingleObject(self.0.0, millis(pause)) == WAIT_OBJECT_0 }
+    }
+
     pub fn set(&self) {
         let _ = unsafe { SetEvent(self.0.0) };
     }
@@ -80,7 +88,7 @@ impl Ears {
     }
 
     pub fn stopped_within(&self, pause: Duration) -> bool {
-        unsafe { WaitForSingleObject(self.stop.0.0, millis(pause)) == WAIT_OBJECT_0 }
+        self.stop.within(pause)
     }
 
     pub fn wait(&mut self, timeout: Duration) -> Woke {
