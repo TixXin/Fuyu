@@ -649,3 +649,5 @@ fn ensure_sets_only_what_is_not_there_any_more() {
     assert!(!rig.timer.ensure("a", after("egg", 20)).unwrap());
     assert!(rig.shown.take().is_empty());
 }
+
+mod reliability;

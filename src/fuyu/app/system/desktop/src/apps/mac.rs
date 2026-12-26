@@ -36,6 +36,11 @@ impl Programs for System {
     fn front(&self) -> Option<App> {
         front_process().and_then(program)
     }
+
+    fn follow(self: std::sync::Arc<Self>) -> Box<dyn Fn() -> Option<App> + Send> {
+        let watch = app_system_base::front::follow();
+        Box::new(move || watch.process().and_then(program))
+    }
 }
 
 fn pid_path(process: c_int) -> Option<String> {

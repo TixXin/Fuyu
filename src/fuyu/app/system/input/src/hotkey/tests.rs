@@ -23,7 +23,7 @@ impl Keyboard for Fake {
     fn claim(&self, accelerator: Accelerator, force: bool, on: OnPress) -> Result<Subscription> {
         let mut state = lock(&self.0);
         let taken = state.foreign.contains(&accelerator)
-            || state.claimed.iter().any(|claim| claim.0 == accelerator);
+            || state.claimed.iter().any(|claim| claim.0 == accelerator && claim.1 == force);
         if taken {
             return Err(Error::busy("taken"));
         }
@@ -33,7 +33,7 @@ impl Keyboard for Fake {
         state.claimed.push((accelerator, force, on));
         let fake = self.clone();
         Ok(Subscription::new(move || {
-            lock(&fake.0).claimed.retain(|claim| claim.0 != accelerator);
+            lock(&fake.0).claimed.retain(|claim| claim.0 != accelerator || claim.1 != force);
         }))
     }
 
@@ -181,6 +181,25 @@ fn registering_an_id_again_replaces_it_and_keeps_the_old_one_on_failure() {
     assert_eq!(fake.held(), ["Ctrl+A"]);
     assert_eq!(register(&hotkeys, "a", "1", "Ctrl+B"), None);
     assert_eq!(fake.held(), ["Ctrl+B"]);
+}
+
+#[test]
+fn switching_force_keeps_the_original_callback_until_the_new_claim_succeeds() {
+    for force in [true, false] {
+        let (hotkeys, fake, seen) = hotkeys();
+        let request = Register { id: "paste".into(), accelerator: "Win+V".into(), force };
+        hotkeys.register("a", request).unwrap();
+        let switch = || hotkeys.bind("a", "paste", "Win+V", !force, || {});
+        lock(&fake.0).foreign.push(Accelerator::parse("Win+V").unwrap());
+        assert_eq!(switch().unwrap_err().code, Code::Busy);
+        assert_eq!(fake.held(), ["Win+V"]);
+        fake.press("Win+V", Press::Down);
+        assert_eq!(seen.take(), [event("a", "pressed", json!({"id": "paste"}))]);
+        lock(&fake.0).foreign.clear();
+        switch().unwrap();
+        assert_eq!(fake.held(), ["Win+V"]);
+        assert_eq!(lock(&fake.0).claimed[0].1, !force);
+    }
 }
 
 #[test]

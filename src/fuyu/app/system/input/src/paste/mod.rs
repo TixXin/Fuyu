@@ -43,6 +43,10 @@ pub trait Desk: Send + Sync + 'static {
         true
     }
 
+    fn unlocked(&self) -> bool {
+        true
+    }
+
     fn pause(&self, duration: Duration) {
         thread::sleep(duration);
     }
@@ -57,18 +61,26 @@ impl<D: Desk> Paster<D> {
 
     pub fn send(&self, enter: bool) -> Pasted {
         let desk = &self.0;
+        if !desk.unlocked() {
+            return Pasted::NoTarget;
+        }
+        if !desk.may_send_keys() {
+            return Pasted::Unpermitted;
+        }
         let Some(window) = desk.front().filter(|window| !window.own) else {
             return Pasted::NoTarget;
         };
         if window.elevated {
             return Pasted::Elevated;
         }
-        if !desk.may_send_keys() {
-            return Pasted::Unpermitted;
-        }
         desk.pause(if window.remote { REMOTE_SETTLE } else { SETTLE });
+        if !desk.unlocked() {
+            return Pasted::NoTarget;
+        }
         desk.let_go();
-        let is_still_there = || desk.front().is_some_and(|front| front.id == window.id);
+        let is_still_there = || {
+            desk.front() == Some(window) && desk.unlocked() && desk.may_send_keys()
+        };
         if !is_still_there() {
             return Pasted::NoTarget;
         }

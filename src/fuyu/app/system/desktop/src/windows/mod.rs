@@ -39,6 +39,9 @@ const COVERED_POLL: Duration = Duration::from_millis(500);
 pub trait Desk: Send + Sync + 'static {
     fn list(&self) -> Result<Vec<Window>>;
     fn front(&self) -> Option<Window>;
+    fn follow(self: Arc<Self>) -> Box<dyn Fn() -> Option<Window> + Send> {
+        Box::new(move || self.front())
+    }
     fn focus(&self, id: u64) -> Result<()>;
     fn owner(&self, id: u64) -> Option<u32>;
     fn place(&self, id: u64, bounds: Bounds) -> Result<Bounds>;
@@ -97,8 +100,9 @@ impl Windows {
         let poller = self.poller.clone();
         hold(move || {
             let mut told = None;
+            let read = desk.follow();
             let mut look = move || {
-                let front = desk.front();
+                let front = read();
                 let now = seen(front.as_ref());
                 if told.as_ref() != Some(&now) && out.send(&front).is_ok() {
                     told = Some(now);

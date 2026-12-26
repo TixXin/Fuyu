@@ -13,6 +13,29 @@ use crate::Code;
 const PING: u32 = WM_APP + 1;
 
 #[test]
+fn a_timed_out_registration_cannot_keep_a_shortcut() {
+    use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+
+    let window = Messages::default().open().unwrap();
+    let held = Arc::new(AtomicBool::new(false));
+    let key = held.clone();
+    let (resume, paused) = mpsc::channel();
+    let late = window.register_for(
+        Duration::from_millis(100),
+        move |_| {
+            paused.recv().unwrap();
+            key.store(true, Ordering::SeqCst);
+            Ok(key)
+        },
+        |_, key| key.store(false, Ordering::SeqCst),
+    );
+    assert_eq!(late.err().unwrap().code, Code::Timeout);
+    let _ = resume.send(());
+    window.run(|_| ()).unwrap();
+    assert!(!held.load(Ordering::SeqCst));
+}
+
+#[test]
 fn work_runs_on_the_window_thread_and_messages_reach_listeners() {
     let messages = Messages::default();
     assert!(!messages.is_running());
