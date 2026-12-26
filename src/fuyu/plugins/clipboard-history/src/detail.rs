@@ -5,6 +5,7 @@ use fuyu_plugin::{Env, Node};
 use crate::item::{Item, head};
 use crate::page::{picture, title};
 use crate::paste::Ask;
+use crate::reading;
 use crate::{Act, EDIT_INPUT, Editing, NOTE_INPUT, Screen};
 
 const DETAIL_BYTES: usize = 4_000;
@@ -30,6 +31,9 @@ fn ways(item: &Item, popup: bool, env: &Env) -> Vec<Node> {
     }
     if item.kind != Kind::Text {
         actions.push(button(env.t("action.copyPath")).on(Act::CopyPath(id.clone())).into());
+    }
+    if reading::words(item).is_some() {
+        actions.push(button(env.t("action.copyWords")).on(Act::CopyWords(id.clone())).into());
     }
     if item.kind == Kind::Text && !item.masked {
         actions.push(button(env.t("action.edit")).on(Act::Edit(id.clone())).into());
@@ -86,6 +90,15 @@ fn contents(item: &Item, limit: usize, env: &Env) -> Vec<Node> {
             let rows = paths.iter().map(|path| row_item(path.as_str(), path.as_str()));
             blocks.push(List::of("files", rows).name(env.t("detail.files")).into());
         }
+    }
+    if item.kind != Kind::Text && item.masked {
+        blocks.push(text(env.t("detail.secretPicture")).tone(Tone::Dim).into());
+    }
+    if let Some(read) = reading::words(item) {
+        blocks.push(text(env.t("detail.words")).tone(Tone::Dim).into());
+        let mut words = text(head(read, limit));
+        words.selectable = true;
+        blocks.push(words.into());
     }
     blocks
 }

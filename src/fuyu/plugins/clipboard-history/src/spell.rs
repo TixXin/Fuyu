@@ -4,6 +4,7 @@ use fuyu_system_data::text::{MAX_CHARS, MAX_TEXTS, Spelling, Text, Texts};
 
 use crate::book::{Shared, lock};
 use crate::item::Item;
+use crate::reading;
 
 const BATCH_BYTES: usize = 256 * 1024;
 
@@ -23,7 +24,7 @@ pub fn sounds_like(item: &Item, word: &str) -> bool {
 fn words(item: &Item) -> String {
     let body = item.text.as_deref().filter(|_| !item.masked).unwrap_or(&item.preview);
     let source = item.source.as_ref().map(|source| source.name.as_str()).unwrap_or_default();
-    let read = item.other.get("ocrText").and_then(serde_json::Value::as_str).filter(|_| !item.masked).unwrap_or_default();
+    let read = reading::words(item).unwrap_or_default();
     [body, item.note.as_str(), source, read].join(" ").chars().take(MAX_CHARS).collect()
 }
 

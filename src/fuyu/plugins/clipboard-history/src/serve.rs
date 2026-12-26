@@ -18,6 +18,7 @@ use crate::command::{flatten_command, looks_like_split_command};
 use crate::find::{Query, select};
 use crate::item::Item;
 use crate::missing::is_remote_path;
+use crate::reading::words;
 use crate::{Act, intake, store};
 
 pub const HANDED: &str = "handed";
@@ -73,6 +74,7 @@ pub enum Form {
     Original,
     Plain,
     Path,
+    Words,
 }
 
 fn quoted(path: &str) -> String {
@@ -147,6 +149,7 @@ pub async fn copy_out(
     let (item, text, html) = whole(&book, &*services.db, &id).await?;
     let mut unrecorded = item.masked || item.private;
     let content = match item.kind {
+        _ if form == Form::Words => Content::text(words(&item).ok_or_else(missing)?),
         Kind::Text => match text.as_deref().filter(|text| join && looks_like_split_command(text)) {
             Some(split) => {
                 unrecorded = true;

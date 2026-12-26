@@ -34,7 +34,7 @@ icon = "assets/icon.svg"
 categories = ["productivity"]
 keywords = ["clipboard", "history", "copy", "paste", "剪贴板", "复制", "粘贴"]
 provides = ["clipboard-history/v1"]
-uses = ["legacy/v1", "clipboard/v1", "paste/v1", "blob/v1", "fs/v1", "db/v1", "image/v1", "timer/v1", "search.source/v1", "island/v1", "text/v1"]
+uses = ["legacy/v1", "clipboard/v1", "paste/v1", "blob/v1", "fs/v1", "db/v1", "image/v1", "ocr/v1", "timer/v1", "search.source/v1", "island/v1", "text/v1"]
 listens = ["clipboard"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "剪贴板", en = "Clipboard" }, height = 420 },
@@ -63,6 +63,7 @@ settings = [
   { key = "captureImages", kind = "toggle", title = { zh = "记录图片", en = "Record pictures" }, default = true },
   { key = "captureFiles", kind = "toggle", title = { zh = "记录复制的文件", en = "Record copied files" }, default = true },
   { key = "captureHtml", kind = "toggle", title = { zh = "保留格式（HTML）", en = "Keep formatting (HTML)" }, default = true },
+  { key = "ocr", kind = "toggle", title = { zh = "认出图片里的字", en = "Read the words in pictures" }, default = true, help = { zh = "只在这台电脑上认，不上传。能按图里的字搜，图里有密钥时也会打码", en = "Read on this computer and never uploaded. Lets you search by those words, and masks a picture that holds a secret" } },
   { key = "maxItems", kind = "number", title = { zh = "最多保留几条", en = "Entries to keep" }, default = 30, min = 5, max = 500, help = { zh = "收藏的不算在内", en = "Favorites do not count" } },
   { key = "retentionDays", kind = "choice", title = { zh = "自动清理", en = "Clean up" }, default = 0, options = [
     { value = 0, zh = "不清理", en = "Never" },

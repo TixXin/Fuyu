@@ -1,6 +1,7 @@
 use fuyu_contracts_clipboard::{Kind, Only};
 
 use crate::item::Item;
+use crate::reading::words;
 use crate::spell::sounds_like;
 
 const MAX_SHAPED: usize = 20_000;
@@ -150,11 +151,10 @@ impl Query {
         }
         let text = item.text.as_deref().filter(|_| !item.masked).unwrap_or_default();
         let files = item.files.iter().flatten().map(String::as_str);
-        let ocr = item.other.get("ocrText").and_then(serde_json::Value::as_str).filter(|_| !item.masked);
         let all: Vec<&str> = [item.preview.as_str(), text, item.note.as_str(), source.as_str()]
             .into_iter()
             .chain(files)
-            .chain(ocr)
+            .chain(words(item))
             .collect();
         self.words.iter().all(|word| all.iter().any(|field| has(field, word)) || sounds_like(item, word))
     }

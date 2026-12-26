@@ -5,6 +5,7 @@ use fuyu_plugin::view::{Menu, MenuItem, menu, menu_item};
 use crate::Act;
 use crate::item::Item;
 use crate::paste::Ask;
+use crate::reading::words;
 
 pub fn row(item: &Item, popup: bool, env: &Env) -> Menu {
     let id = item.id.clone();
@@ -24,6 +25,9 @@ pub fn row(item: &Item, popup: bool, env: &Env) -> Menu {
     }
     if item.kind != Kind::Text {
         ways.push(entry("copyPath", Act::CopyPath(id.clone())));
+    }
+    if words(item).is_some() {
+        ways.push(entry("copyWords", Act::CopyWords(id.clone())));
     }
     let star = if item.favorite { "unfavorite" } else { "favorite" };
     let mut own = vec![entry(star, Act::Favorite(id.clone())).shortcut("Ctrl+S")];

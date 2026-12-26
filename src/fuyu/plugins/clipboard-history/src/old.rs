@@ -21,11 +21,12 @@ use crate::{Act, History, Notice, store};
 const DATABASE: &str = "clipboard-history.db";
 const FILE: &str = "clipboard-history.json";
 const PIECE: u64 = 1 << 20;
-const SWITCHES: [&str; 10] = [
+const SWITCHES: [&str; 11] = [
     "enabled",
     "captureImages",
     "captureFiles",
     "captureHtml",
+    "ocr",
     "autoPaste",
     "terminalImagePath",
     "flattenTerminalCommands",

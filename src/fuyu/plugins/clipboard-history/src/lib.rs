@@ -11,6 +11,7 @@ mod old;
 mod page;
 pub mod paste;
 mod pause;
+mod reading;
 pub mod rules;
 pub mod search;
 pub mod secrets;
@@ -32,7 +33,6 @@ use fuyu_system_base::timer::{After, At, Due, TimerV1, retry_after};
 use fuyu_system_data::db::DbV1;
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_data::text::TextV1;
-use fuyu_system_image::image::ImageV1;
 use fuyu_system_input::clipboard::{Change, ClipboardV1, Content, Watch};
 use fuyu_system_input::paste::PasteV1;
 use serde::{Deserialize, Serialize};
@@ -118,6 +118,8 @@ pub struct History {
     #[serde(skip)]
     tried: Vec<(String, i64)>,
     #[serde(skip)]
+    reading: reading::Reading,
+    #[serde(skip)]
     looking: Option<Look>,
     #[serde(skip)]
     picking: Option<Run>,
@@ -139,6 +141,7 @@ pub enum Act {
     Paste(String, Ask),
     CopyPlain(String),
     CopyPath(String),
+    CopyWords(String),
     Favorite(String),
     Remove(String),
     Undo,
@@ -183,6 +186,8 @@ pub enum Act {
     Checked(Vec<(String, bool)>),
     #[serde(skip)]
     Shrunk(String, i64, Result<Option<Image>, Failure>),
+    #[serde(skip)]
+    Read(String, i64, Result<String, Failure>),
     #[serde(skip)]
     Touched,
     #[serde(skip)]
@@ -562,33 +567,6 @@ impl History {
         self.settle(cx);
     }
 
-    fn shrink(&mut self, cx: &mut Cx<Act>) {
-        if self.shrinking {
-            return;
-        }
-        let next = {
-            let book = lock(&self.book);
-            self.tried.retain(|(id, _)| book.find(id).is_some());
-            thumbs::next(&book, &self.tried).filter(|_| book.loaded)
-        };
-        if let Some(wanted) = next {
-            self.shrinking = true;
-            let (id, copied_at) = (wanted.id.clone(), wanted.copied_at);
-            let make = thumbs::make(cx.service::<ImageV1>(), cx.service::<FsV1>(), wanted);
-            cx.run(make, move |made| Act::Shrunk(id, copied_at, made));
-        }
-    }
-
-    fn shrunk(&mut self, id: &str, copied_at: i64, made: Result<Option<Image>, Failure>, cx: &mut Cx<Act>) {
-        self.shrinking = false;
-        self.tried.push((id.to_owned(), copied_at));
-        if let Ok(Some(image)) = made {
-            lock(&self.book).show_file(id, copied_at, image);
-            self.save(cx);
-        }
-        self.shrink(cx);
-    }
-
     fn remove(&mut self, id: String, cx: &mut Cx<Act>) {
         let at = now(cx);
         if lock(&self.book).remove(std::slice::from_ref(&id), at) == 0 {
@@ -649,6 +627,7 @@ impl Plugin for History {
             Act::Paste(id, ask) => self.paste(id, ask, cx),
             Act::CopyPlain(id) => self.copy(id, Form::Plain, cx),
             Act::CopyPath(id) => self.copy(id, Form::Path, cx),
+            Act::CopyWords(id) => self.copy(id, Form::Words, cx),
             Act::Favorite(id) => {
                 let on = lock(&self.book).find(&id).is_some_and(|item| item.favorite);
                 lock(&self.book).set_favorite(std::slice::from_ref(&id), !on);
@@ -729,6 +708,7 @@ impl Plugin for History {
                 }
             }
             Act::Shrunk(id, copied_at, made) => self.shrunk(&id, copied_at, made, cx),
+            Act::Read(id, copied_at, text) => self.read_done(id, copied_at, text, cx),
             Act::Touched => self.settle(cx),
         }
     }
@@ -776,6 +756,7 @@ impl Plugin for History {
         }
         if loaded {
             self.settle(cx);
+            self.read_again(cx);
         }
     }
 

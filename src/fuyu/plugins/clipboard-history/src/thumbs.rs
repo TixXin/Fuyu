@@ -1,15 +1,16 @@
 use std::sync::Arc;
 
 use fuyu_plugin::api::Caller;
-use fuyu_plugin::Failure;
-use fuyu_system_data::fs::{At, Fs};
+use fuyu_plugin::{Cx, Failure};
+use fuyu_system_data::fs::{At, Fs, FsV1};
 use fuyu_system_image::Source;
-use fuyu_system_image::image::{Image as Pictures, Output, Probe, Thumbnail};
+use fuyu_system_image::image::{Image as Pictures, ImageV1, Output, Probe, Thumbnail};
 
-use crate::book::Book;
+use crate::book::{Book, lock};
 use crate::intake::IMAGE_FOLDER;
 use crate::item::{Image, Item};
 use crate::missing::is_remote_path;
+use crate::{Act, History};
 
 const ENDINGS: [&str; 6] = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
 const LATEST: usize = 60;
@@ -59,4 +60,35 @@ pub async fn make(pictures: Arc<dyn Pictures>, fs: Arc<dyn Fs>, wanted: Wanted) 
         original_path: String::new(),
         thumbnail_path: wanted.into,
     }))
+}
+
+impl History {
+    pub(crate) fn shrink(&mut self, cx: &mut Cx<Act>) {
+        if self.shrinking {
+            return;
+        }
+        let next = {
+            let book = lock(&self.book);
+            self.tried.retain(|(id, _)| book.find(id).is_some());
+            next(&book, &self.tried).filter(|_| book.loaded)
+        };
+        if let Some(wanted) = next {
+            self.shrinking = true;
+            let (id, copied_at) = (wanted.id.clone(), wanted.copied_at);
+            let make = make(cx.service::<ImageV1>(), cx.service::<FsV1>(), wanted);
+            cx.run(make, move |made| Act::Shrunk(id, copied_at, made));
+        } else {
+            self.read_pictures(cx);
+        }
+    }
+
+    pub(crate) fn shrunk(&mut self, id: &str, copied_at: i64, made: Result<Option<Image>, Failure>, cx: &mut Cx<Act>) {
+        self.shrinking = false;
+        self.tried.push((id.to_owned(), copied_at));
+        if let Ok(Some(image)) = made {
+            lock(&self.book).show_file(id, copied_at, image);
+            self.save(cx);
+        }
+        self.shrink(cx);
+    }
 }

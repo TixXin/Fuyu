@@ -20,6 +20,7 @@ pub struct Rules {
     pub images: bool,
     pub files: bool,
     pub html: bool,
+    pub reads_pictures: bool,
     pub max_items: usize,
     pub retention_days: u32,
     pub secrets: Secrets,
@@ -43,6 +44,7 @@ impl Default for Rules {
             images: true,
             files: true,
             html: true,
+            reads_pictures: true,
             max_items: 30,
             retention_days: 0,
             secrets: Secrets::Mask,
@@ -99,6 +101,7 @@ impl Rules {
             images: on("captureImages", true),
             files: on("captureFiles", true),
             html: on("captureHtml", true),
+            reads_pictures: on("ocr", true),
             max_items: number(env, "maxItems", 30).clamp(5, 500) as usize,
             retention_days: number(env, "retentionDays", 0).min(365),
             secrets: match env.setting::<String>("secrets").as_str() {

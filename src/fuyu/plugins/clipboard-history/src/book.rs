@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use fuyu_contracts_clipboard::{Kind, MAX_IDS, Recorded, Status};
 
 use crate::item::{Image, Item, Source, files_preview, preview};
+use crate::reading::READ;
 use crate::rules::{Rules, Secrets};
 use crate::secrets::hidden;
 
@@ -252,6 +253,9 @@ impl Book {
                     Incoming::Image { image, .. } => item.image = Some(image),
                     Incoming::Files { .. } => {
                         self.writes.files.extend(item.image.take().map(|image| image.thumbnail_path));
+                        if !item.masked {
+                            item.other.remove(READ);
+                        }
                     }
                     Incoming::Text { .. } => {}
                 }

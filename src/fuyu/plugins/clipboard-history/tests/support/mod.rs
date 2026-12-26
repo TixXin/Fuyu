@@ -9,6 +9,7 @@ use fuyu_system_data::db::{DbV1, FakeDb, Value};
 use fuyu_system_data::fs::{FakeFs, FsV1};
 use fuyu_system_data::text::{FakeText, TextV1};
 use fuyu_system_image::image::{FakeImage, ImageV1};
+use fuyu_system_image::ocr::{FakeOcr, OcrV1};
 use fuyu_system_input::clipboard::{Change, ClipboardV1, Content, FakeClipboard, Kind};
 use fuyu_system_input::paste::{FakePasting, PasteV1};
 
@@ -25,6 +26,7 @@ pub struct World {
     pub paste: Arc<FakePasting>,
     pub image: Arc<FakeImage>,
     pub text: Arc<FakeText>,
+    pub ocr: Arc<FakeOcr>,
     pub seq: u64,
 }
 
@@ -49,6 +51,7 @@ impl World {
             .serve::<PasteV1>(self.paste.clone())
             .serve::<ImageV1>(self.image.clone())
             .serve::<TextV1>(self.text.clone())
+            .serve::<OcrV1>(self.ocr.clone())
     }
 
     pub fn copy(&mut self, fake: &mut Fake<History>, change: Change) {
