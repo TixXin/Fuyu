@@ -100,6 +100,7 @@ FUYU_HEAVY_REMOTE=off pnpm heavy -- node src/fuyu/app/packaging/mac/build.mjs
 - 下载太慢时换线路还没做，只有断了接着下。
 - MSI 没有。装着旧版 MSI 的人怎么升没做。
 - 界面里没有「退回旧版」的入口。
+- 告诉用户：在新版里接管过代理钩子的，换回旧版前先点「移除钩子」（旧的会原样放回）；忘了点，就在旧版 设置 → AI Agent 点「连接」。
 
 ## 正式发版前还缺
 
