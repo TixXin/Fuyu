@@ -22,17 +22,17 @@
       "id": "note",
       "title": { "zh": "便签", "en": "Note" },
       "window": "popup",
-      "at": "pointer",
       "width": 300,
-      "height": 180
+      "height": 240
     }],
     "commands": [{
       "id": "open",
       "title": { "zh": "打开便签", "en": "Open note" },
       "view": "note",
+      "mac_menu_anchor": "note",
       "mac_menu_item": {
         "title": { "zh": "便签", "en": "Note" },
-        "tooltip": { "zh": "在鼠标旁打开便签", "en": "Open the note near the pointer" }
+        "tooltip": { "zh": "在便签项下方打开提醒", "en": "Open the reminder below Note" }
       }
     }]
   }

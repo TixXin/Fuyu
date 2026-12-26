@@ -1,7 +1,8 @@
-use std::{collections::{BTreeMap, BTreeSet}, io, sync::Arc};
+use std::{collections::BTreeMap, io, sync::Arc};
 
 use app_kernel::{Listed, Plugin, Status};
 use fuyu_api::{Command, Manifest, Words};
+use fuyu_contracts_island::WindowKind;
 use serde::Deserialize;
 
 use super::Lang;
@@ -19,12 +20,28 @@ struct Declaration {
 struct Item {
     owner: Arc<Manifest>,
     command: String,
+    anchor: Option<String>,
     title: String,
     tooltip: String,
     icon: Option<String>,
 }
 
 impl Item {
+    fn anchor(owner: &Manifest, command: &Command) -> Option<String> {
+        let id = command.extra.get("mac_menu_anchor")?.as_str()?;
+        if id.is_empty() || id.contains('#') || owner.commands.iter().filter(|c| c.id == command.id).count() != 1 {
+            return None;
+        }
+        let mut targets = owner.points.iter().filter(|point| point.id == id);
+        let point = targets.next()?;
+        if targets.next().is_some() || WindowKind::of(point) != Some(WindowKind::Popup)
+            || ["at", "at_setting", "x", "y", "edge"].iter().any(|key| point.extra.contains_key(*key))
+        {
+            return None;
+        }
+        Some(id.to_owned())
+    }
+
     fn read(owner: &Arc<Manifest>, command: &Command, lang: Lang) -> Option<Self> {
         let value = command.extra.get(FIELD)?;
         if !value.get("title")?.is_object() || value.get("tooltip").is_some_and(|text| !text.is_object()) {
@@ -43,6 +60,7 @@ impl Item {
         Some(Self {
             owner: Arc::clone(owner),
             command: command.id.clone(),
+            anchor: Self::anchor(owner, command),
             tooltip: tooltip.chars().take(120).collect(),
             title,
             icon: declaration.icon,
@@ -50,16 +68,21 @@ impl Item {
     }
 
     fn same_command(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.owner, &other.owner) && self.command == other.command
+        Arc::ptr_eq(&self.owner, &other.owner) && self.command == other.command && self.anchor == other.anchor
+    }
+
+    fn menu_window(&self, resolve: impl FnOnce(&str, &str) -> Option<String>) -> Option<String> {
+        let target = self.anchor.as_ref()?;
+        resolve(&self.owner.id, &self.command).filter(|id| id == target)
     }
 }
 
 type Wanted = BTreeMap<Arc<str>, Item>;
 
 fn wanted(commands: &[Listed], plugins: impl FnOnce() -> Vec<Plugin>, lang: Lang) -> Wanted {
-    let declared: BTreeSet<_> = commands.iter()
+    let declared: BTreeMap<_, _> = commands.iter()
         .filter(|one| one.command.extra.contains_key(FIELD))
-        .map(|one| (one.plugin.as_ref(), one.command.id.as_str()))
+        .map(|one| ((one.plugin.as_ref(), one.command.id.as_str()), &one.command.extra))
         .collect();
     if declared.is_empty() {
         return Wanted::new();
@@ -73,7 +96,9 @@ fn wanted(commands: &[Listed], plugins: impl FnOnce() -> Vec<Plugin>, lang: Lang
         {
             continue;
         }
-        let mut own = owner.commands.iter().filter(|command| declared.contains(&(plugin.id.as_ref(), command.id.as_str())));
+        let mut own = owner.commands.iter().filter(|command| {
+            declared.get(&(plugin.id.as_ref(), command.id.as_str())).copied() == Some(&command.extra)
+        });
         if let Some(item) = own.find_map(|command| Item::read(&owner, command, lang)) {
             wanted.insert(plugin.id, item);
         }
@@ -130,22 +155,26 @@ mod status;
 #[cfg(test)]
 mod tests {
     use app_kernel::Source;
-    use fuyu_api::PluginRuntime;
+    use fuyu_api::{PluginRuntime, Point, PointEntry};
     use serde_json::json;
 
     use super::*;
 
     fn plugin(id: &str, runtime: PluginRuntime) -> Plugin {
+        let window = runtime.as_str();
         let command = serde_json::from_value(json!({
             "id": "open", "title": { "zh": "打开", "en": "Open" },
+            "view": window, "mac_menu_anchor": window,
             "mac_menu_item": {
                 "title": { "zh": "同名", "en": "Same" },
                 "tooltip": { "zh": "打开窗口", "en": "Open window" },
                 "icon": "hash"
             }
         })).unwrap();
+        let mut point = PointEntry::new(Point::Window, window.into(), Words::default());
+        point.extra.insert("window".into(), json!("popup"));
         let manifest = Manifest::new(id.into(), "1.0.0".into(), "MIT".into(), Words::default(), Words::default(), String::new())
-            .with_commands(vec![command]).with_runtime(runtime);
+            .with_commands(vec![command]).with_points(vec![point]).with_runtime(runtime);
         Plugin {
             id: id.into(), runtime, version: manifest.version.clone(), official: false, source: Source::File,
             since: 1, manifest: Some(Arc::new(manifest)), folder: Default::default(), status: Status::Running, slowed: false,
@@ -169,10 +198,7 @@ mod tests {
         let plugins = [plugin("@a/one", PluginRuntime::Rust), plugin("@b/two", PluginRuntime::Node)];
         let mut shown = Items::new();
         let mut next = 0;
-        let mut create = |_: &Item| {
-            next += 1;
-            Ok(next)
-        };
+        let mut create = |_: &Item| { next += 1; Ok(next) };
         sync(&mut shown, list(&plugins, Lang::Zh), &mut create, |_, _| unreachable!());
         assert_eq!(shown.len(), 2);
         let first = shown["@a/one"].handle;
@@ -187,10 +213,13 @@ mod tests {
         }
         assert_eq!(renamed, vec![("Same".to_owned(), "Open window".to_owned()); 2]);
         assert_eq!(next, 2);
-        for (id, owner) in [(first, "@a/one"), (second, "@b/two")] {
+        for (id, owner, window) in [(first, "@a/one", "rust"), (second, "@b/two", "node")] {
             let hit = released(&shown, |handle| *handle == id, || list(&plugins, Lang::En)).unwrap();
             assert_eq!((hit.owner.id.as_str(), hit.command.as_str()), (owner, "open"));
             assert_eq!(hit.icon.as_deref(), Some("hash"));
+            assert_eq!(hit.menu_window(|_, _| Some(window.into())).as_deref(), Some(window));
+            assert!(hit.menu_window(|_, _| Some("other".into())).is_none());
+            assert!(hit.menu_window(|_, _| None).is_none());
         }
     }
 
@@ -244,12 +273,14 @@ mod tests {
         let command = &mut manifest.commands[0];
         let mut valid = command.clone();
         valid.id = "other".into();
+        valid.extra.remove("mac_menu_anchor");
         valid.extra.insert(FIELD.into(), json!({"title":{"zh":"开","en":"Go"}}));
         command.in_tray = true;
         command.extra.insert(FIELD.into(), json!({"title":{"zh":"开","en":"Go"}, "plugin":"@b/two", "command":"open"}));
         manifest.commands.push(valid);
         let found = list(std::slice::from_ref(&a), Lang::En);
         assert_eq!(found["@a/one"].command, "other");
+        assert!(found["@a/one"].menu_window(|_, _| unreachable!()).is_none());
         assert_eq!(found["@a/one"].tooltip, "Open");
         let manifest = Arc::make_mut(a.manifest.as_mut().unwrap());
         manifest.systems = vec!["windows".into()];
