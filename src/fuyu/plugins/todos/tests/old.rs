@@ -5,6 +5,7 @@ use std::task::{Context, Poll, Waker};
 
 use fuyu_contracts_planner::holidays::{FakeHolidays, HolidaysV1};
 use fuyu_contracts_planner::notes::{FakeNotes, NotesV1};
+use fuyu_contracts_sync::data::Entry;
 use fuyu_plugin::api::{BoxFuture, Caller, Failure, Out};
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::{Point, Surface};
@@ -19,6 +20,7 @@ use todos::item::{Color, Todo};
 use todos::old::{self, Keys, take};
 use todos::repeat::Marks;
 use todos::settings::Rules;
+use todos::synced;
 use todos::Todos;
 
 const CARGO: &str = include_str!("../Cargo.toml");
@@ -77,6 +79,19 @@ fn yesterday_is_filed_and_what_was_left_comes_to_today() {
     assert!(!book.past.contains_key("2027-01-12"));
     assert_eq!(book.later[0].time.as_deref(), Some("09:30"));
     assert_eq!(book.projects, ["家里"]);
+}
+
+#[test]
+fn what_was_deleted_before_the_move_does_not_come_back_from_a_sync() {
+    let old = r#"{"version":2,"date":"2026-11-01","todos":[{"id":"here","title":"还在","createdAt":1}],"scheduled":[],"archives":[],"tombstones":[{"id":"removed","deletedAt":"1-0-a","deviceId":"a"},{"id":"here"},{"deletedAt":"2-0-a"},7]}"#;
+    let mut book = today();
+    take(&mut book, parse(old).expect("old file"), &stored(), &Marks::default());
+    assert_eq!(book.gone.keys().map(String::as_str).collect::<Vec<_>>(), ["removed"]);
+    assert_eq!(book.gone["removed"], TODAY);
+    let remote = |id: &str| Entry { id: id.into(), at_ms: NOW, deleted: false, value: serde_json::json!({ "title": "别的电脑上的" }) };
+    synced::write(&mut book, &[remote("removed"), remote("fresh")], &Rules::default(), &Marks::default(), NOW as i64);
+    let titles: Vec<&str> = book.live.iter().map(|todo| todo.title.as_str()).collect();
+    assert_eq!(titles, ["还在", "别的电脑上的"]);
 }
 
 #[test]
