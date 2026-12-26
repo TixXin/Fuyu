@@ -291,9 +291,11 @@ impl Front {
                 cx.update(|cx| self.tray_card.update(cx, |card, cx| card.clicked(icon, cx)));
             }
             #[cfg(target_os = "macos")]
-            Event::Tray(TrayTold::StatusItem { id, primary }) => {
-                if let (Some(menu), Some(engine)) = (self.tray.borrow().as_ref(), self.engine.get()) {
-                    menu.press_item(&id, primary, engine);
+            Event::Tray(TrayTold::StatusItem { id, primary, rect }) => {
+                let Some(engine) = self.engine.get() else { return };
+                let popup = self.tray.borrow().as_ref().and_then(|menu| menu.press_item(&id, primary, engine));
+                if let Some((owner, window)) = popup {
+                    cx.update(|cx| self.plugins.press_menu_popup(&owner, &window, rect, cx));
                 }
             }
             Event::Tray(TrayTold::Picked(id)) if id == crate::tray::UPDATE => self.pick_update(None),

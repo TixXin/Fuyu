@@ -1,4 +1,5 @@
 mod edge;
+mod menu_anchor;
 
 use std::{
     cell::{Cell, RefCell},
@@ -394,9 +395,16 @@ impl Bridge {
     }
 
     fn declaration(&self, at: &At) -> Result<PointEntry, Failure> {
+        self.declaration_for(at, None)
+    }
+
+    fn declaration_for(&self, at: &At, menu: Option<&menu_anchor::Click<'_>>) -> Result<PointEntry, Failure> {
         let kernel = self.kernel().ok_or_else(missing)?;
         let id = at.surface.id.split('#').next().ok_or_else(missing)?;
         let owner = kernel.plugins().into_iter().find(|plugin| plugin.id == at.plugin).ok_or_else(missing)?;
+        if let Some(click) = menu {
+            click.check(&owner)?;
+        }
         if matches!(owner.status, Status::Off { .. } | Status::NotNeeded | Status::Broken { .. }) {
             return Err(missing());
         }
@@ -437,13 +445,19 @@ impl Bridge {
     }
 
     fn show_window(&self, plugin: &str, request: OpenInstance, press: bool, cx: &mut App) -> Result<Rc<Inside>, Failure> {
+        self.show_window_from(plugin, request, press, None, cx)
+    }
+
+    fn show_window_from(
+        &self, plugin: &str, request: OpenInstance, press: bool, menu: Option<menu_anchor::Click<'_>>, cx: &mut App,
+    ) -> Result<Rc<Inside>, Failure> {
         request.validate()?;
         let at = At::new(plugin, Point::Window, &request.id());
-        let point = self.declaration(&at)?;
+        let point = self.declaration_for(&at, menu.as_ref())?;
         let kernel = self.kernel().ok_or_else(missing)?;
         let plan = edge::Plan::new(&point, request.at, |stays| anchor(&kernel, plugin, &point, stays))?;
         let (width, height) = plan.size(&point);
-        let info = WindowInfo::declared(&point, request.id(), self.locale(), width, height)?;
+        let mut info = WindowInfo::declared(&point, request.id(), self.locale(), width, height)?;
         let asked = match request.at {
             at if info.kind == WindowKind::Taskbar && (request.instance.is_some() || at.is_some()) => return Err(unsupported()),
             Some(AskedAt::Pointer) => Some(Anchor::Pointer),
@@ -453,6 +467,7 @@ impl Bridge {
         };
         let aim = plan.aim;
         let existing = self.popups.borrow().get(&at).cloned();
+        let once = menu.filter(|_| existing.is_none()).and_then(|click| click.position(self, &at, &mut info));
         let held = match existing {
             Some(held) => held,
             None => self.make_window(&at, &point, info, plan, cx)?,
@@ -469,7 +484,7 @@ impl Bridge {
                         popup.aim_from(aim);
                     }
                     if press {
-                        popup.press(cx);
+                        menu_anchor::press(popup, once, aim, cx);
                     } else {
                         popup.open_at(asked, cx);
                     }
