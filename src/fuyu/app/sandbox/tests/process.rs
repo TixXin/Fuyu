@@ -513,11 +513,7 @@ async fn a_file_outside_the_data_folder_is_read_and_reported_once() {
     let mut own = bench.run("@a/own", &plugins::reads("missing.txt")).await;
     own.ask("[]").await;
     tokio::time::sleep(Duration::from_millis(200)).await;
-    let shown = if cfg!(windows) {
-        path
-    } else {
-        place.canonicalize().unwrap().to_string_lossy().into_owned()
-    };
+    let shown = full_name(&place);
     assert_eq!(
         one.lines.try_recv().unwrap(),
         format!("opened: read {shown}")
@@ -529,11 +525,13 @@ fn outside(bench: &Bench, name: &str) -> (String, String) {
     let place = bench.folder.path().join(name);
     std::fs::write(&place, "x").unwrap();
     let path = place.to_string_lossy().replace('\\', "/");
-    if cfg!(windows) {
-        return (path.clone(), path);
-    }
-    let shown = place.canonicalize().unwrap();
-    (format!("disk:{path}"), shown.to_string_lossy().into_owned())
+    let path = if cfg!(windows) { path } else { format!("disk:{path}") };
+    (path, full_name(&place))
+}
+
+fn full_name(place: &Path) -> String {
+    let name = place.canonicalize().unwrap().to_string_lossy().into_owned();
+    if cfg!(windows) { name.trim_start_matches(r"\\?\").replace('\\', "/") } else { name }
 }
 
 async fn line(one: &mut One) -> String {
