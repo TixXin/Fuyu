@@ -31,13 +31,13 @@ pub struct Desk {
 }
 
 pub fn engines(ready: bool) -> Engines {
-    let name = Name { zh: "深度求索".to_owned(), en: "DeepSeek".to_owned() };
-    let engine = Engine { id: "deepseek".to_owned(), name, ready, ..Engine::default() };
-    Engines { engines: vec![engine], chosen: "deepseek".to_owned() }
+    let name = Name::new().with_zh("深度求索".to_owned()).with_en("DeepSeek".to_owned());
+    let engine = Engine::new().with_id("deepseek".to_owned()).with_name(name).with_ready(ready);
+    Engines::new().with_engines(vec![engine]).with_chosen("deepseek".to_owned())
 }
 
 pub fn translated(text: &str) -> Translated {
-    Translated { text: text.to_owned(), engine: "deepseek".to_owned() }
+    Translated::new().with_text(text.to_owned()).with_engine("deepseek".to_owned())
 }
 
 impl Desk {
@@ -78,7 +78,7 @@ impl Desk {
 
     pub fn front(&self, file: &str) {
         let name = file.trim_end_matches(".exe").to_owned();
-        self.apps.set_front(Some(App { name, file: file.to_owned(), path: String::new(), own: false }));
+        self.apps.set_front(Some(App::new(name, file.to_owned(), String::new(), false)));
     }
 
     pub fn copy(&self, text: &str) {
@@ -87,12 +87,12 @@ impl Desk {
 
     pub fn copy_picture(&self) -> u64 {
         let blob = self.blob.put(OWN, vec![1, 2, 3]);
-        self.clipboard.copy(Content { image: Some(Data::Blob(blob)), ..Content::default() }, false);
+        self.clipboard.copy(Content::new().with_image(Some(Data::Blob(blob))), false);
         blob
     }
 
     pub fn sees(&self, text: &str) {
-        self.ocr.set_text(Recognized { text: text.to_owned(), ..Recognized::default() });
+        self.ocr.set_text(Recognized::new().with_text(text.to_owned()));
     }
 
     pub fn asked(&self) -> Vec<(String, String)> {
@@ -101,15 +101,15 @@ impl Desk {
 
     pub fn shoot(&self, fake: &mut Fake<Translation>, session: u64) -> u64 {
         let blob = self.blob.put(OWN, vec![1, 2, 3]);
-        let shot = Shot { blob, area: Rect { x: 0, y: 0, width: 9, height: 9 }, display: String::new(), window: None };
-        fake.emit(ScreenPickV1::picked(), &Picked { session, what: What::Done(shot) });
+        let shot = Shot::new(blob, Rect::new(0, 0, 9, 9), String::new()).with_window(None);
+        fake.emit(ScreenPickV1::picked(), &Picked::new(session, What::Done(shot)));
         blob
     }
 
     pub fn holds(&self, id: u64) -> bool {
         use fuyu_system_base::blob::{Blob, Id};
         let owner = fuyu_plugin::api::Caller::of(&Arc::from(OWN));
-        let mut size = self.blob.size(owner, Id { id });
+        let mut size = self.blob.size(owner, Id::new(id));
         let mut context = std::task::Context::from_waker(std::task::Waker::noop());
         matches!(size.as_mut().poll(&mut context), std::task::Poll::Ready(Ok(_)))
     }

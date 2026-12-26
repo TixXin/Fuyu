@@ -188,7 +188,8 @@ impl Plugin for Agents {
         self.view_page(env)
     }
 
-    fn rows(&self, _surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+    fn rows(&self, request: fuyu_plugin::RowsRequest<'_>) -> Vec<Row> {
+        let fuyu_plugin::RowsRequest { list, from, to, env, .. } = request;
         self.view_rows(list, from, to, env)
     }
 

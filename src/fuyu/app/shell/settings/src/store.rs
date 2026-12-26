@@ -247,7 +247,7 @@ impl Store for Kernel {
                 let mut all = self.plugins().into_iter().filter(|plugin| plugin.id == id);
                 let manifest = all.next().and_then(|plugin| plugin.manifest);
                 let title = manifest.map(|manifest| manifest.title.clone());
-                title.unwrap_or_else(|| Words { zh: id.to_string(), en: id.to_string() })
+                title.unwrap_or_else(|| Words::new(id.to_string(), id.to_string()))
             }),
             able: self
                 .plugins()

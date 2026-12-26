@@ -309,14 +309,13 @@ impl Clipboard {
             png: seen.held.picture.and_then(png_of),
             files: seen.held.files,
         };
-        Ok(Current {
-            kinds: seen.kinds,
-            private: seen.private,
-            remote: seen.remote,
-            written_by,
-            program: seen.program,
-            content: content_of(shared, owner, &entry)?,
-        })
+        Ok(Current::new()
+            .with_kinds(seen.kinds)
+            .with_private(seen.private)
+            .with_remote(seen.remote)
+            .with_written_by(written_by)
+            .with_program(seen.program)
+            .with_content(content_of(shared, owner, &entry)?))
     }
 
     fn read_kept(&self, owner: &str, seq: u64, kinds: &[Kind]) -> Result<Current> {
@@ -340,14 +339,13 @@ impl Clipboard {
                 Vec::new()
             },
         };
-        Ok(Current {
-            kinds: chosen.stamp.kinds.clone(),
-            private: chosen.private,
-            remote: chosen.stamp.remote,
-            written_by: chosen.stamp.written_by.clone(),
-            program: chosen.stamp.program.clone(),
-            content: content_of(shared, owner, &chosen)?,
-        })
+        Ok(Current::new()
+            .with_kinds(chosen.stamp.kinds.clone())
+            .with_private(chosen.private)
+            .with_remote(chosen.stamp.remote)
+            .with_written_by(chosen.stamp.written_by.clone())
+            .with_program(chosen.stamp.program.clone())
+            .with_content(content_of(shared, owner, &chosen)?))
     }
 
     pub fn write(&self, writer: &str, request: Write) -> Result<()> {
@@ -356,19 +354,14 @@ impl Clipboard {
 
     pub fn formats(&self) -> Result<Formats> {
         let seen = look(&self.inner.shared, Want::Nothing)?;
-        Ok(Formats {
-            kinds: seen.kinds,
-            names: seen.names,
-            private: seen.private,
-        })
+        Ok(Formats::new().with_kinds(seen.kinds).with_names(seen.names).with_private(seen.private))
     }
 
     pub fn owner(&self) -> Result<Owner> {
         let seen = look(&self.inner.shared, Want::Nothing)?;
-        Ok(Owner {
-            written_by: lock(&self.inner.shared.gate).writer_of(seen.version),
-            program: seen.program,
-        })
+        Ok(Owner::new()
+            .with_written_by(lock(&self.inner.shared.gate).writer_of(seen.version))
+            .with_program(seen.program))
     }
 
     pub fn borrow(&self, owner: &str) -> Result<Loan> {
@@ -416,10 +409,7 @@ impl Clipboard {
             _charge: charge,
         };
         lent.insert(number, entry);
-        Ok(Borrowed {
-            loan: number,
-            limit_ms: limit,
-        })
+        Ok(Borrowed::new(number, limit))
     }
 
     pub fn give_back(&self, owner: &str, loan: u64) -> Result<()> {

@@ -190,12 +190,7 @@ pub fn loopback_port(server: &str) -> Option<u16> {
 }
 
 async fn read_small(fs: &dyn Disk, path: String) -> Option<String> {
-    let request = Read {
-        path,
-        offset: 0,
-        length: Some(512 << 10),
-        blob: false,
-    };
+    let request = Read::new(path).with_offset(0).with_length(Some(512 << 10)).with_blob(false);
     let contents = fs.read(Caller::default(), request).await.ok()?;
     match contents.content {
         Content::Text(text) => Some(text),
@@ -223,7 +218,7 @@ async fn v2rayn_port(fs: &dyn Disk, process: &dyn Runner, config_root: Option<&s
         lower == "v2rayn.exe" || lower == "v2rayn"
     })?;
     let mut folders = Vec::new();
-    if let Ok(info) = process.info(Caller::default(), Pid { pid: running.pid }).await
+    if let Ok(info) = process.info(Caller::default(), Pid::new(running.pid)).await
         && let Some(exe) = info.path
     {
         let normalized = exe.replace('\\', "/");
@@ -252,12 +247,9 @@ async fn system_proxy_port(net: &dyn ProxyNet, process: &dyn Runner, system: &st
         return Some(port);
     }
     if system == "macos" {
-        let run = Run {
-            program: "/usr/sbin/scutil".to_owned(),
-            args: vec!["--proxy".to_owned()],
-            timeout_ms: Some(3_000),
-            ..Run::default()
-        };
+        let run = Run::new("/usr/sbin/scutil".to_owned())
+            .with_args(vec!["--proxy".to_owned()])
+            .with_timeout_ms(Some(3_000));
         if let Ok(output) = process.run(Caller::default(), run).await
             && output.code == Some(0)
         {

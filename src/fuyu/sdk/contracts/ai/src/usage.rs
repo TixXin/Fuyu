@@ -2,8 +2,7 @@
 //! this contract.
 
 use fuyu_api::service;
-use serde::de::IgnoredAny;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 
 /// The service name.
 pub const SERVICE: &str = "agent-usage/v1";
@@ -11,6 +10,7 @@ pub const SERVICE: &str = "agent-usage/v1";
 /// One limit that fills up and resets.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Window {
     /// Empty for the main 5-hour and 7-day limits, otherwise which one it is, such as `month` or
     /// the name of a model.
@@ -21,9 +21,22 @@ pub struct Window {
     pub resets_at_ms: Option<i64>,
 }
 
+impl Window {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Window {
+    with_name => name: String,
+    with_used => used: f64,
+    with_resets_at_ms => resets_at_ms: Option<i64>,
+});
+
 /// Free resets the account still holds.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct ResetCredit {
     /// The vendor's id of it.
     pub id: String,
@@ -37,9 +50,24 @@ pub struct ResetCredit {
     pub redeem_url: Option<String>,
 }
 
+impl ResetCredit {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(ResetCredit {
+    with_id => id: String,
+    with_remaining => remaining: u32,
+    with_total => total: u32,
+    with_expires_at_ms => expires_at_ms: Option<i64>,
+    with_redeem_url => redeem_url: Option<String>,
+});
+
 /// Where the numbers were read.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum Source {
     /// The snapshot claude-hud keeps.
     #[default]
@@ -62,11 +90,14 @@ pub enum Source {
     Kimi,
     /// Cursor's own service.
     Cursor,
+    #[serde(other)]
+    Unknown,
 }
 
 /// Why the numbers are missing or old.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum Problem {
     /// Not signed in.
     NoCredentials,
@@ -91,11 +122,14 @@ pub enum Problem {
     /// The address set for the vendor is neither `https` nor this computer, so
     /// nothing was sent.
     InsecureAddress,
+    #[serde(other)]
+    Unknown,
 }
 
 /// The usage of one account.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Usage {
     /// When the numbers were true, in milliseconds since 1970.
     pub updated_ms: Option<i64>,
@@ -104,6 +138,7 @@ pub struct Usage {
     /// The weekly limit.
     pub seven_day: Option<Window>,
     /// Every other limit.
+    #[serde(deserialize_with = "fuyu_api::read_items")]
     pub models: Vec<Window>,
     /// The name of the plan.
     pub plan: Option<String>,
@@ -112,12 +147,31 @@ pub struct Usage {
     /// What went wrong on the last try; the numbers, if any, are from before.
     pub problem: Option<Problem>,
     /// Free resets still held.
+    #[serde(deserialize_with = "fuyu_api::read_items")]
     pub reset_credits: Vec<ResetCredit>,
 }
+
+impl Usage {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Usage {
+    with_updated_ms => updated_ms: Option<i64>,
+    with_five_hour => five_hour: Option<Window>,
+    with_seven_day => seven_day: Option<Window>,
+    with_models => models: Vec<Window>,
+    with_plan => plan: Option<String>,
+    with_source => source: Source,
+    with_problem => problem: Option<Problem>,
+    with_reset_credits => reset_credits: Vec<ResetCredit>,
+});
 
 /// One account and what it has used.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Account {
     /// The agent it belongs to, such as `claudeCode`, `codex`, `antigravity`, `glm`, `kimi` or
     /// `cursor`. More may be added.
@@ -126,40 +180,46 @@ pub struct Account {
     pub usage: Usage,
 }
 
+impl Account {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Account { with_id => id: String, with_usage => usage: Usage });
+
 /// Every account the user keeps on the island, in the order shown.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Report {
-    /// Accounts with numbers or a problem to tell. One whose values this version does not know
-    /// is left out.
-    #[serde(deserialize_with = "known")]
+    /// 可读的账户。遇到没见过的来源也保留这一项。
+    #[serde(deserialize_with = "fuyu_api::read_items")]
     pub accounts: Vec<Account>,
 }
 
-fn known<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<Account>, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Read {
-        Known(Box<Account>),
-        Unknown(IgnoredAny),
+impl Report {
+    pub const fn new(accounts: Vec<Account>) -> Self {
+        Self { accounts }
     }
-    let all = Vec::<Read>::deserialize(from)?;
-    Ok(all
-        .into_iter()
-        .filter_map(|one| match one {
-            Read::Known(account) => Some(*account),
-            Read::Unknown(_) => None,
-        })
-        .collect())
 }
 
 /// What to ask for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Ask {
     /// Also look again now. The answer holds what is known; newer numbers arrive as `report`.
     pub refresh: bool,
 }
+
+impl Ask {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Ask { with_refresh => refresh: bool });
 
 service! {
     /// How much of each AI plan is used.

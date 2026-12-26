@@ -21,6 +21,7 @@ pub const RECORD_LIMIT_MS: u64 = 60_000;
 /// Claim a shortcut.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Register {
     /// Chosen by the plugin; registering the same id again replaces the shortcut.
     pub id: String,
@@ -31,43 +32,76 @@ pub struct Register {
     pub force: bool,
 }
 
+impl Register {
+    pub fn new(id: String, accelerator: String) -> Self {
+        Self { id, accelerator, force: Default::default() }
+    }
+}
+
+fuyu_api::setters!(Register { with_force => force: bool });
+
 /// Give a shortcut back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Unregister {
     /// The id given to [`Register`] or [`Grab`].
     pub id: String,
 }
 
+impl Unregister {
+    pub const fn new(id: String) -> Self {
+        Self { id }
+    }
+}
+
 /// Hold `Esc` for a short while, until [`Unregister`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Grab {
     /// Chosen by the plugin.
     pub id: String,
 }
 
+impl Grab {
+    pub const fn new(id: String) -> Self {
+        Self { id }
+    }
+}
+
 /// Ask which of these shortcuts cannot be claimed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Check {
     /// The shortcuts to try.
     pub accelerators: Vec<String>,
 }
 
+impl Check {
+    pub const fn new(accelerators: Vec<String>) -> Self {
+        Self { accelerators }
+    }
+}
+
 /// Why a shortcut cannot be claimed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Reason {
     /// It is not a shortcut.
     Invalid,
     /// Another program or Windows holds it.
     Taken,
+    #[serde(other)]
+    Unknown,
 }
 
 /// A shortcut that cannot be claimed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Conflict {
     /// As it was asked.
     pub accelerator: String,
@@ -75,28 +109,55 @@ pub struct Conflict {
     pub reason: Reason,
 }
 
+impl Conflict {
+    pub const fn new(accelerator: String, reason: Reason) -> Self {
+        Self { accelerator, reason }
+    }
+}
+
 /// The answer to [`Check`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Conflicts {
     /// Only the ones that cannot be claimed.
     pub conflicts: Vec<Conflict>,
 }
 
+impl Conflicts {
+    pub const fn new(conflicts: Vec<Conflict>) -> Self {
+        Self { conflicts }
+    }
+}
+
 /// A registered shortcut went down or came up.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Hit {
     /// The id given when it was claimed.
     pub id: String,
 }
 
+impl Hit {
+    pub const fn new(id: String) -> Self {
+        Self { id }
+    }
+}
+
 /// What the user pressed while recording.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Recorded {
     /// None when the user cancelled or nothing was pressed in time.
     pub accelerator: Option<String>,
+}
+
+impl Recorded {
+    pub const fn new(accelerator: Option<String>) -> Self {
+        Self { accelerator }
+    }
 }
 
 service! {

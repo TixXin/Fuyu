@@ -54,7 +54,8 @@ pub struct Server {
 type Reply<'a, T> = BoxFuture<'a, Result<T, Failure>>;
 
 impl Harness for Server {
-    fn put(&self, caller: Caller, mut sessions: Vec<Session>) -> Reply<'_, ()> {
+    fn put(&self, caller: Caller, request: fuyu_contracts_agents::harness::Put) -> Reply<'_, ()> {
+        let mut sessions = request.sessions;
         let Some(plugin) = caller.plugin().map(str::to_owned) else {
             let refused = Failure::new(Failure::BAD_PARAMS, "only a plugin has sessions");
             return Box::pin(std::future::ready(Err(refused)));
@@ -83,7 +84,8 @@ impl Harness for Server {
         })
     }
 
-    fn approvals(&self, caller: Caller, cards: Vec<Approval>) -> Reply<'_, ()> {
+    fn approvals(&self, caller: Caller, request: fuyu_contracts_agents::harness::Approvals) -> Reply<'_, ()> {
+        let cards = request.approvals;
         let Some(plugin) = caller.plugin().map(str::to_owned) else {
             let refused = Failure::new(Failure::BAD_PARAMS, "only a plugin has requests");
             return Box::pin(std::future::ready(Err(refused)));
@@ -98,7 +100,8 @@ impl Harness for Server {
         Box::pin(std::future::ready(Ok(())))
     }
 
-    fn seen(&self, caller: Caller, keys: Vec<Key>) -> Reply<'_, ()> {
+    fn seen(&self, caller: Caller, request: fuyu_contracts_agents::harness::Seen) -> Reply<'_, ()> {
+        let keys = request.keys;
         if let Some(plugin) = caller.plugin() {
             self.handle.post(Act::SeenBy(plugin.to_owned(), keys));
         }

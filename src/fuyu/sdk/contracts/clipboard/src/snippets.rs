@@ -30,14 +30,24 @@ pub const FULL: &str = "full";
 /// Which texts to list.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Find {
     /// Keeps those whose name or text holds this, whatever the case; empty keeps all.
     pub query: String,
 }
 
+impl Find {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Find { with_query => query: String });
+
 /// One kept text.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Phrase {
     /// The same after a restart.
     pub id: String,
@@ -48,64 +58,128 @@ pub struct Phrase {
     pub preview: String,
 }
 
+impl Phrase {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Phrase { with_id => id: String, with_title => title: String, with_preview => preview: String });
+
 /// Kept texts, in the user's order.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Phrases {
     /// At most [`MAX_PHRASES`].
+    #[serde(deserialize_with = "fuyu_api::read_items")]
     pub phrases: Vec<Phrase>,
+}
+
+impl Phrases {
+    pub const fn new(phrases: Vec<Phrase>) -> Self {
+        Self { phrases }
+    }
 }
 
 /// One kept text.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Id {
     /// [`Phrase::id`].
     pub id: String,
 }
 
+impl Id {
+    pub const fn new(id: String) -> Self {
+        Self { id }
+    }
+}
+
 /// A text ready to be pasted.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Filled {
     /// `{date}`, `{time}`, `{datetime}`, `{weekday}` and `{clipboard}` replaced; `{{` and `}}`
     /// stand for one brace.
     pub text: String,
 }
 
+impl Filled {
+    pub const fn new(text: String) -> Self {
+        Self { text }
+    }
+}
+
 /// Keep a new text.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct NewPhrase {
     /// Empty takes the first line of the text.
+    #[serde(default)]
     pub title: String,
     /// Cannot be blank.
     pub text: String,
 }
 
+impl NewPhrase {
+    pub fn new(text: String) -> Self {
+        Self { text, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(NewPhrase { with_title => title: String });
+
 /// Bookmark an address.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct NewBookmark {
     /// A web address; one without `http://` or `https://` gets `https://`.
     pub url: String,
     /// Its title, or empty.
+    #[serde(default)]
     pub title: String,
 }
 
+impl NewBookmark {
+    pub fn new(url: String) -> Self {
+        Self { url, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(NewBookmark { with_title => title: String });
+
 /// Addresses, as written.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Addresses {
     /// At most [`MAX_BOOKMARKS`]; the rest is left out.
     pub urls: Vec<String>,
 }
 
+impl Addresses {
+    pub const fn new(urls: Vec<String>) -> Self {
+        Self { urls }
+    }
+}
+
 /// Something kept is different now: ask again.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Changed {
     /// Texts kept.
     pub phrases: u32,
     /// Bookmarks kept.
     pub bookmarks: u32,
 }
+
+impl Changed {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Changed { with_phrases => phrases: u32, with_bookmarks => bookmarks: u32 });
 
 service! {
     /// Kept texts and bookmarks.

@@ -155,10 +155,7 @@ impl Desk {
 }
 
 fn named(id: &str) -> Words {
-    Words {
-        zh: id.to_owned(),
-        en: id.to_owned(),
-    }
+    Words::new(id.to_owned(), id.to_owned())
 }
 
 fn icon(folder: &Path, manifest: &Manifest) -> Option<IconSource> {

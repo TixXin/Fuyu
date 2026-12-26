@@ -39,12 +39,7 @@ impl Bounds {
 
     fn rect(self) -> Rect {
         let (left, top) = (self.left.floor(), self.top.floor());
-        Rect {
-            x: left as i32,
-            y: top as i32,
-            width: (self.right.ceil() - left).max(0.0) as u32,
-            height: (self.bottom.ceil() - top).max(0.0) as u32,
-        }
+        Rect::new(left as i32, top as i32, (self.right.ceil() - left).max(0.0) as u32, (self.bottom.ceil() - top).max(0.0) as u32)
     }
 }
 
@@ -77,10 +72,7 @@ fn line_of(words: &[Word]) -> Option<Read> {
         glue(&mut text, trimmed);
         let here = Bounds::of(word);
         bounds = Some(bounds.map_or(here, |bounds| bounds.with(here)));
-        kept.push(Out {
-            text: trimmed.to_owned(),
-            bounds: here.rect(),
-        });
+        kept.push(Out::new(trimmed.to_owned(), here.rect()));
     }
     Some(Read {
         text,
@@ -162,26 +154,14 @@ pub(crate) fn lay_out(lines: &[Vec<Word>]) -> Recognized {
     }
     let paragraphs: Vec<Paragraph> = groups
         .into_iter()
-        .map(|(text, bounds, lines)| Paragraph {
-            text,
-            bounds: bounds.rect(),
-            lines: lines
+        .map(|(text, bounds, lines)| Paragraph::new(text, bounds.rect(), lines
                 .into_iter()
-                .map(|line| Line {
-                    text: line.text,
-                    bounds: line.bounds.rect(),
-                    words: line.words,
-                })
-                .collect(),
-        })
+                .map(|line| Line::new(line.text, line.bounds.rect(), line.words))
+                .collect()))
         .collect();
     let text: Vec<&str> = paragraphs
         .iter()
         .map(|paragraph| paragraph.text.as_str())
         .collect();
-    Recognized {
-        text: text.join("\n"),
-        paragraphs,
-        latin_missing: false,
-    }
+    Recognized::new().with_text(text.join("\n")).with_paragraphs(paragraphs).with_latin_missing(false)
 }

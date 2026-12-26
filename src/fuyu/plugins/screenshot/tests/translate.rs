@@ -18,11 +18,11 @@ fn read(paragraphs: &[&str]) -> Recognized {
         .iter()
         .zip(0..)
         .map(|(text, at)| {
-            let bounds = fuyu_system_image::Rect { x: 10, y: 10 + at * 100, width: 300, height: 20 };
-            Paragraph { text: (*text).to_owned(), bounds, lines: vec![Line { text: (*text).to_owned(), bounds, words: Vec::new() }] }
+            let bounds = fuyu_system_image::Rect::new(10, 10 + at * 100, 300, 20);
+            Paragraph::new((*text).to_owned(), bounds, vec![Line::new((*text).to_owned(), bounds, Vec::new())])
         })
         .collect();
-    Recognized { text: "x".to_owned(), paragraphs, latin_missing: false }
+    Recognized::new().with_text("x".to_owned()).with_paragraphs(paragraphs).with_latin_missing(false)
 }
 
 fn start(paragraphs: &[&str]) -> (Desk, Arc<FakeTranslator>, Fake<Screenshot>) {
@@ -61,7 +61,7 @@ fn translate_reads_the_picture_sends_the_text_and_lays_the_answer_over_each_para
     assert_eq!(notices(&desk), ["正在翻译…"]);
     let laid = desk.pick.patchings().remove(0);
     assert_eq!(texts(&laid), ["你好", "第二段"]);
-    assert_eq!(laid.patches[0].area, Rect { x: 7, y: 7, width: 306, height: 26 });
+    assert_eq!(laid.patches[0].area, Rect::new(7, 7, 306, 26));
     assert_eq!(laid.patches[0].size, 20);
     assert!(laid.notice.is_empty());
     assert!(desk.blob.saved().is_empty());

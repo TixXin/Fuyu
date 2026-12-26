@@ -25,13 +25,7 @@ fn fire_timer(fake: &mut fuyu_plugin::fake::Fake<sync::Sync>, id: &str) {
     let now = fake.now() as i64;
     fake.emit(
         fuyu_system_base::timer::TimerV1::due(),
-        &Due {
-            id: id.into(),
-            seq: 1,
-            due_ms: now,
-            fired_ms: now,
-            missed: false,
-        },
+        &Due::new(id.into(), 1, now, now).with_missed(false),
     );
 }
 
@@ -39,9 +33,7 @@ fn setup_cloud_dir(world: &TestWorld, dir: &str) {
     let _ = futures_poll(
         world.raw_fs.create_dir(
             fuyu_plugin::api::Caller::default(),
-            At {
-                path: dir.to_owned(),
-            },
+            At::new(dir.to_owned()),
         ),
     );
 }
@@ -65,9 +57,7 @@ fn copy_dir_rec(src: &TestWorld, dst: &TestWorld, dir: &str) {
     let Ok(listing) = futures_poll(
         src.raw_fs.list(
             fuyu_plugin::api::Caller::default(),
-            At {
-                path: dir.to_owned(),
-            },
+            At::new(dir.to_owned()),
         ),
     ) else {
         return;
@@ -94,24 +84,14 @@ fn configure_folder(world: &TestWorld, folder: &str) {
 }
 
 fn net_reply(status: u16, headers: Vec<(&str, &str)>, body: &str) -> Vec<Chunk> {
-    let mut chunks = vec![Chunk::Head {
-        status,
-        url: String::new(),
-        headers: headers
+    let mut chunks = vec![Chunk::head(status, String::new(), headers
             .into_iter()
             .map(|(k, v)| (k.to_owned(), v.to_owned()))
-            .collect(),
-        not_modified: status == 304,
-        validators: Validators::default(),
-    }];
+            .collect(), status == 304, Validators::default())];
     if !body.is_empty() {
-        chunks.push(Chunk::Text {
-            text: body.to_owned(),
-        });
+        chunks.push(Chunk::text(body.to_owned()));
     }
-    chunks.push(Chunk::End {
-        bytes: body.len() as u64,
-    });
+    chunks.push(Chunk::end(body.len() as u64));
     chunks
 }
 

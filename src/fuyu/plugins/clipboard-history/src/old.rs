@@ -51,15 +51,15 @@ fn unreadable() -> Failure {
 }
 
 async fn piece(fs: &dyn Fs, path: &str, offset: u64) -> Result<(Vec<u8>, u64), Failure> {
-    let request = Read { path: path.to_owned(), offset, length: Some(PIECE), blob: false };
+    let request = Read::new(path.to_owned()).with_offset(offset).with_length(Some(PIECE)).with_blob(false);
     match fs.read(Caller::default(), request).await? {
-        Contents { content: Content::Bytes(Bytes(bytes)), size } => Ok((bytes, size)),
+        Contents { content: Content::Bytes(Bytes(bytes)), size, .. } => Ok((bytes, size)),
         _ => Err(unreadable()),
     }
 }
 
 async fn texts(db: &dyn Db, handle: u64, sql: &str) -> Result<Vec<String>, Failure> {
-    let statement = Statement { sql: sql.to_owned(), params: Vec::new() };
+    let statement = Statement::new().with_sql(sql.to_owned()).with_params(Vec::new());
     let rows = store::rows(db, handle, statement).await?;
     Ok(rows.into_iter().filter_map(store::first_text).collect())
 }
@@ -70,7 +70,7 @@ async fn long_entries(db: &dyn Db, handle: u64) -> Result<Vec<Item>, Failure> {
         CASE WHEN json_valid(body) THEN octet_length(json_extract(body, '$.html')) END \
         FROM items WHERE octet_length(body) > 1048576";
     let mut items = Vec::new();
-    for row in store::rows(db, handle, Statement { sql: sql.to_owned(), params: Vec::new() }).await? {
+    for row in store::rows(db, handle, Statement::new().with_sql(sql.to_owned()).with_params(Vec::new())).await? {
         let [Cell::Text(id), Cell::Text(rest), text, html] = row.as_slice() else {
             return Err(unreadable());
         };
@@ -88,13 +88,13 @@ async fn long_entries(db: &dyn Db, handle: u64) -> Result<Vec<Item>, Failure> {
 }
 
 async fn from_database(db: &dyn Db, path: String) -> Result<(Vec<Item>, Value), Failure> {
-    let request = Open { path, read_only: true, ..Open::default() };
+    let request = Open::new(path).with_read_only(true);
     let handle = db.open(Caller::default(), request).await?.db;
     let schema = texts(db, handle, "SELECT value FROM meta WHERE key = 'schema'").await;
     let entries = store::entries(db, handle, "SELECT body FROM items WHERE octet_length(body) <= 1048576 ORDER BY copied_at DESC").await;
     let settings = texts(db, handle, "SELECT value FROM meta WHERE key = 'settings'").await.unwrap_or_default();
     let long = long_entries(db, handle).await;
-    db.close(Caller::default(), Close { db: handle }).await?;
+    db.close(Caller::default(), Close::new(handle)).await?;
     if schema?.first().map(String::as_str) != Some("1") {
         return Err(unreadable());
     }
@@ -158,7 +158,7 @@ async fn copy(fs: &dyn Fs, from: &str) -> Result<Option<String>, Failure> {
     let mut done = 0;
     loop {
         let length = bytes.len() as u64;
-        let put = Put { path: to.clone(), content: Content::Bytes(Bytes(bytes)) };
+        let put = Put::new(to.clone(), Content::Bytes(Bytes(bytes)));
         if done == 0 {
             fs.write(Caller::default(), put).await?;
         } else {
@@ -177,7 +177,7 @@ async fn copy(fs: &dyn Fs, from: &str) -> Result<Option<String>, Failure> {
 
 async fn keep_pictures(fs: &dyn Fs, items: Vec<Item>) -> Result<Vec<Item>, Failure> {
     if items.iter().any(|item| item.image.is_some()) {
-        fs.create_dir(Caller::default(), At { path: IMAGE_FOLDER.to_owned() }).await?;
+        fs.create_dir(Caller::default(), At::new(IMAGE_FOLDER.to_owned())).await?;
     }
     let mut kept = Vec::with_capacity(items.len());
     for mut item in items {
@@ -233,7 +233,7 @@ async fn fetch(
         return Ok(None);
     };
     let path = format!("{home}/{DATABASE}");
-    let stat = Stat { paths: vec![path.clone()] };
+    let stat = Stat::new(vec![path.clone()]);
     let (mut items, settings) = match fs.stat(Caller::default(), stat).await?.first().map(|status| status.state) {
         Some(State::Present) => from_database(&*db, path).await?,
         Some(State::Missing) => match from_file(&*fs, timer, &format!("{home}/{FILE}")).await? {

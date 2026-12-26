@@ -74,7 +74,7 @@ fn a_token_ends_with_its_time_a_discard_or_a_new_code() {
 #[test]
 fn no_code_is_made_when_a_phone_could_not_connect() {
     let mut world = World::new();
-    world.fake.emit(LanV1::here(), &Here { host: "DESK".into(), cards: Vec::new() });
+    world.fake.emit(LanV1::here(), &Here::new().with_host("DESK".into()).with_cards(Vec::new()));
     world.fake.click(&page(), "生成配对二维码");
     assert!(world.fake.plugin().shown_code().is_none());
     assert!(world.fake.texts(&page()).iter().any(|text| text.starts_with("暂时没找到局域网地址")));

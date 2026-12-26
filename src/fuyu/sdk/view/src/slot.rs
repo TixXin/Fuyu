@@ -11,6 +11,7 @@ use crate::timed::{Playhead, SungLook, TimedFill, TimedLine};
 /// 打断的档位，决定几家抢同一个地方时谁在前。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Level {
     /// 天气、网速一类。占位置，不亮灯、不弹。
     Ambient,
@@ -19,18 +20,24 @@ pub enum Level {
     Active,
     /// 等用户处理：审批、到点的闹钟。
     Urgent,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Side {
     Left,
     #[default]
     Right,
+    #[serde(other)]
+    Unknown,
 }
 
 /// 跟着进度走的一句。暂停、拖动、换速度、换句时重新放一次，中间主程序自己推。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Sung {
     /// `until` 要填。没有逐词的起止时整句按匀速走。
     pub line: TimedLine,
@@ -42,8 +49,17 @@ pub struct Sung {
     pub look: SungLook,
 }
 
+impl Sung {
+    pub fn new(line: TimedLine, playhead: Playhead) -> Self {
+        Self { line, playhead, fill: Default::default(), look: Default::default() }
+    }
+}
+
+crate::setters!(Sung { with_playhead => playhead: Playhead, with_fill => fill: TimedFill, with_look => look: SungLook });
+
 /// 收起条上的一项。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Trail {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<IconSource>,
@@ -75,8 +91,30 @@ pub struct Trail {
     pub ttl_ms: u64,
 }
 
+impl Trail {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Trail {
+    with_icon => icon: Option<IconSource>,
+    with_text => text: String,
+    with_sung => sung: Option<Sung>,
+    with_time => time: Option<Clock>,
+    with_progress => progress: Option<Amount>,
+    with_tone => tone: Tone,
+    with_level => level: Level,
+    with_side => side: Side,
+    with_center => center: bool,
+    with_on => on: Action,
+    with_name => name: String,
+    with_ttl_ms => ttl_ms: u64,
+});
+
 /// 岛下面多出的一行：收起条放不下的歌词、待办，选中文字的译文。同一个 id 再放一次就是改它。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Line {
     /// 最多 6 小段，合起来 64 字。
     pub spans: Vec<Span>,
@@ -92,8 +130,23 @@ pub struct Line {
     pub ttl_ms: u64,
 }
 
+impl Line {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Line {
+    with_spans => spans: Vec<Span>,
+    with_icon => icon: Option<IconSource>,
+    with_level => level: Level,
+    with_on => on: Action,
+    with_ttl_ms => ttl_ms: u64,
+});
+
 /// 横幅。同一个 id 再放一次就是改它。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Banner {
     pub title: String,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -117,8 +170,27 @@ pub struct Banner {
     pub ttl_ms: u64,
 }
 
+impl Banner {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Banner {
+    with_title => title: String,
+    with_body => body: String,
+    with_icon => icon: Option<IconSource>,
+    with_tone => tone: Tone,
+    with_level => level: Level,
+    with_buttons => buttons: Vec<Button>,
+    with_content => content: Option<Box<Node>>,
+    with_on => on: Action,
+    with_ttl_ms => ttl_ms: u64,
+});
+
 /// 悬停卡：鼠标停在收起的岛上时，岛往下长出的一张小卡。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Hover {
     /// 一行。
     pub title: String,
@@ -148,3 +220,22 @@ pub struct Hover {
     #[serde(default, skip_serializing_if = "is_default")]
     pub urgent_ms: u64,
 }
+
+impl Hover {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Hover {
+    with_title => title: String,
+    with_body => body: String,
+    with_badge => badge: String,
+    with_cover => cover: String,
+    with_icon => icon: Option<IconSource>,
+    with_tone => tone: Tone,
+    with_level => level: Level,
+    with_buttons => buttons: Vec<Button>,
+    with_on => on: Action,
+    with_urgent_ms => urgent_ms: u64,
+});

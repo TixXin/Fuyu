@@ -119,11 +119,7 @@ impl FakeCommands {
             "@fuyu/messages",
         ]
         .into_iter()
-        .map(|id| InstalledPlugin {
-            id: id.into(),
-            title: id.into(),
-            on: true,
-        })
+        .map(|id| InstalledPlugin::new().with_id(id.into()).with_title(id.into()).with_on(true))
         .collect();
         Self {
             plugins: Mutex::new(list),
@@ -244,7 +240,8 @@ pub struct FakeHarness {
 }
 
 impl Harness for FakeHarness {
-    fn put(&self, _caller: Caller, sessions: Vec<Session>) -> BoxFuture<'_, Result<(), Failure>> {
+    fn put(&self, _caller: Caller, request: fuyu_contracts_agents::harness::Put) -> BoxFuture<'_, Result<(), Failure>> {
+        let sessions = request.sessions;
         *self.latest.lock().unwrap_or_else(PoisonError::into_inner) = sessions;
         Box::pin(std::future::ready(Ok(())))
     }
@@ -276,7 +273,7 @@ impl HttpServer for RenewingHttp {
         }
         let token = Self::token(count);
         let mounted = self.inner.mount(caller, request);
-        Box::pin(async move { mounted.await.map(|mounted| Mounted { token, ..mounted }) })
+        Box::pin(async move { mounted.await.map(|mounted| mounted.with_token(token)) })
     }
     fn unmount(&self, caller: Caller, request: Unmount) -> BoxFuture<'_, Result<(), Failure>> {
         self.unmounts.fetch_add(1, Ordering::SeqCst);
@@ -316,12 +313,10 @@ pub struct EnvHarness {
 impl EnvHarness {
     pub fn new() -> Self {
         let fs = Arc::new(FaultyFs::default());
-        fs.inner.set_known(KnownDirs {
-            home: Some("C:/Users/me".into()),
-            config: Some("C:/Users/me/AppData/Roaming".into()),
-            data: Some("C:/Users/me/.fuyu/engine/data/@fuyu/local-api".into()),
-            ..Default::default()
-        });
+        fs.inner.set_known(KnownDirs::new()
+            .with_home(Some("C:/Users/me".into()))
+            .with_config(Some("C:/Users/me/AppData/Roaming".into()))
+            .with_data(Some("C:/Users/me/.fuyu/engine/data/@fuyu/local-api".into())));
         let notes = Arc::new(FakeNotes::default());
         notes.set_today("2027-01-15");
         Self {
@@ -378,21 +373,20 @@ impl EnvHarness {
 
     pub fn make_request(&mut self, method: &str, path: &str, query: &str, body: &str, token: &str) -> Request {
         self.next_req_id += 1;
-        Request {
-            id: self.next_req_id,
-            port: 39_271,
-            mount: "/v1".into(),
-            method: method.into(),
-            path: path.into(),
-            query: query.into(),
-            headers: vec![
+        Request::new()
+            .with_id(self.next_req_id)
+            .with_port(39_271)
+            .with_mount("/v1".into())
+            .with_method(method.into())
+            .with_path(path.into())
+            .with_query(query.into())
+            .with_headers(vec![
                 ("host".into(), "127.0.0.1:39271".into()),
                 ("authorization".into(), format!("Bearer {token}")),
-            ],
-            body: (!body.is_empty()).then(|| Content::Text(body.into())),
-            arrived_ms: T0,
-            deadline_ms: T0 + 60_000,
-        }
+            ])
+            .with_body((!body.is_empty()).then(|| Content::Text(body.into())))
+            .with_arrived_ms(T0)
+            .with_deadline_ms(T0 + 60_000)
     }
 
     pub fn send_sync(

@@ -17,10 +17,7 @@ fn header() -> Surface {
 
 fn in_locale(locale: &str, layout: &str) -> Rig {
     let system = System::default();
-    system.notify.set_senders(vec![Sender {
-        id: "Bare.App".into(),
-        name: String::new(),
-    }]);
+    system.notify.set_senders(vec![Sender::new().with_id("Bare.App".into()).with_name(String::new())]);
     let mut rig = build(system, |fake| {
         let fake = fake.locale(locale).setting("layout", layout);
         fake.setting("discord", true).state(json!({
@@ -64,10 +61,7 @@ fn every_surface_reads_well_in_both_languages() {
             rig.act(&Act::Panel(true));
             audit_all(&mut rig);
             for access in [Access::Undecided, Access::Denied, Access::Unsupported] {
-                let told = Notices {
-                    access,
-                    notices: Vec::new(),
-                };
+                let told = Notices::new().with_access(access).with_notices(Vec::new());
                 rig.fake.emit(NotifyV1::others(), &told);
                 audit_all(&mut rig);
             }

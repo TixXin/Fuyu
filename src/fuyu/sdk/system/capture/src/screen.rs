@@ -11,6 +11,7 @@ pub const SERVICE: &str = "screen/v1";
 /// A rectangle of the virtual desktop: physical pixels on Windows, logical points on macOS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Rect {
     /// The left edge; negative for a display left of the primary one.
     pub x: i32,
@@ -22,9 +23,18 @@ pub struct Rect {
     pub height: i32,
 }
 
+impl Rect {
+    pub const fn new(x: i32, y: i32, width: i32, height: i32) -> Self {
+        Self { x, y, width, height }
+    }
+}
+
+fuyu_api::setters!(Rect { with_x => x: i32, with_y => y: i32, with_width => width: i32, with_height => height: i32 });
+
 /// One display.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Display {
     /// Stays the same while the display is connected.
     pub id: String,
@@ -38,12 +48,25 @@ pub struct Display {
     pub primary: bool,
 }
 
+impl Display {
+    pub const fn new(id: String, bounds: Rect, work_area: Rect, scale: f32, primary: bool) -> Self {
+        Self { id, bounds, work_area, scale, primary }
+    }
+}
+
 /// All connected displays.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Displays {
     /// In no particular order.
     pub displays: Vec<Display>,
+}
+
+impl Displays {
+    pub const fn new(displays: Vec<Display>) -> Self {
+        Self { displays }
+    }
 }
 
 /// The brightness of the built-in panel, or of an external monitor on Windows if there is no
@@ -51,6 +74,7 @@ pub struct Displays {
 /// `unsupported`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Brightness {
     /// From 0 to 1.
     pub level: f32,
@@ -58,23 +82,47 @@ pub struct Brightness {
     pub settable: bool,
 }
 
+impl Brightness {
+    pub const fn new(level: f32, settable: bool) -> Self {
+        Self { level, settable }
+    }
+}
+
+fuyu_api::setters!(Brightness { with_level => level: f32 });
+
 /// Set the brightness.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct SetBrightness {
     /// From 0 to 1.
     pub level: f32,
 }
 
+impl SetBrightness {
+    pub const fn new(level: f32) -> Self {
+        Self { level }
+    }
+}
+
 /// What subscribers of the brightness are told: either a reading or why there is none.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct BrightnessState {
     /// The reading, if the brightness can be read.
     pub now: Option<Brightness>,
     /// Why it cannot be read. It is tried again every minute.
     pub problem: Option<String>,
 }
+
+impl BrightnessState {
+    pub fn new(now: Option<Brightness>) -> Self {
+        Self { now, problem: None }
+    }
+}
+
+fuyu_api::setters!(BrightnessState { with_problem => problem: Option<String> });
 
 /// What a picture is taken of.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,6 +140,7 @@ pub enum Source {
 /// Take a picture. It is a PNG the main program keeps; pixels never travel to the plugin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Capture {
     /// What to take a picture of.
     pub source: Source,
@@ -101,9 +150,18 @@ pub struct Capture {
     pub to: Option<String>,
 }
 
+impl Capture {
+    pub fn new(source: Source) -> Self {
+        Self { source, to: None }
+    }
+}
+
+fuyu_api::setters!(Capture { with_to => to: Option<String> });
+
 /// A picture that was taken.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Captured {
     /// Where on the virtual desktop it was taken. On Windows its width and height are the
     /// picture's; on macOS the PNG is at the display's backing pixel resolution
@@ -115,9 +173,18 @@ pub struct Captured {
     pub path: Option<String>,
 }
 
+impl Captured {
+    pub fn new(area: Rect) -> Self {
+        Self { area, blob: None, path: None }
+    }
+}
+
+fuyu_api::setters!(Captured { with_blob => blob: Option<u64>, with_path => path: Option<String> });
+
 /// A point of the virtual desktop: physical pixels on Windows, logical points on macOS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Point {
     /// From the left.
     pub x: i32,
@@ -125,9 +192,16 @@ pub struct Point {
     pub y: i32,
 }
 
+impl Point {
+    pub const fn new(x: i32, y: i32) -> Self {
+        Self { x, y }
+    }
+}
+
 /// The colour shown at a point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Color {
     /// Red.
     pub r: u8,
@@ -137,9 +211,16 @@ pub struct Color {
     pub b: u8,
 }
 
+impl Color {
+    pub const fn new(r: u8, g: u8, b: u8) -> Self {
+        Self { r, g, b }
+    }
+}
+
 /// Ask what can be picked on the screen.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct ReadTargets {
     /// Also read the controls inside the frontmost windows. This can take a few seconds, so
     /// ask without it first. On macOS `parts` stays empty without the Accessibility
@@ -147,9 +228,16 @@ pub struct ReadTargets {
     pub controls: bool,
 }
 
+impl ReadTargets {
+    pub const fn new(controls: bool) -> Self {
+        Self { controls }
+    }
+}
+
 /// One window that is on screen.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Target {
     /// The window, for [`Source::Window`]. It is reused after the window closes.
     pub window: String,
@@ -159,12 +247,25 @@ pub struct Target {
     pub parts: Vec<Rect>,
 }
 
+impl Target {
+    pub const fn new(window: String, bounds: Rect, parts: Vec<Rect>) -> Self {
+        Self { window, bounds, parts }
+    }
+}
+
 /// The windows on screen.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Targets {
     /// The frontmost first. Minimized and hidden windows are left out.
     pub windows: Vec<Target>,
+}
+
+impl Targets {
+    pub const fn new(windows: Vec<Target>) -> Self {
+        Self { windows }
+    }
 }
 
 service! {

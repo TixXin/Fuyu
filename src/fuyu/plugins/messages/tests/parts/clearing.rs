@@ -103,13 +103,9 @@ fn opening_reaches_a_window_out_of_sight_and_takes_one_in_sight_first() {
 fn opening_starts_the_program_when_it_does_not_run() {
     let mut rig = quiet_rig();
     let path = "C:/Start/QQ.lnk".to_owned();
-    rig.system.apps.set_installed(vec![Installed {
-        name: "QQ".into(),
-        path: path.clone(),
-        folder: String::new(),
-        source: Source::StartMenu,
-        aliases: Vec::new(),
-    }]);
+    rig.system.apps.set_installed(vec![Installed::new("QQ".into(), path.clone(), Source::StartMenu)
+        .with_folder(String::new())
+        .with_aliases(Vec::new())]);
     rig.set("autoClear", false);
     rig.there(&[notice(1, QQ, START, &["小林", "一"])]);
     let id = first_id(&rig);
@@ -125,18 +121,10 @@ fn opening_starts_the_program_when_it_does_not_run() {
 #[test]
 fn a_program_in_the_tray_is_not_started_a_second_time() {
     let mut rig = quiet_rig();
-    rig.system.apps.set_installed(vec![Installed {
-        name: "QQ".into(),
-        path: "C:/Start/QQ.lnk".into(),
-        folder: String::new(),
-        source: Source::StartMenu,
-        aliases: Vec::new(),
-    }]);
-    rig.system.process.add_process(Info {
-        pid: 5,
-        name: "QQ.exe".into(),
-        ..blank()
-    });
+    rig.system.apps.set_installed(vec![Installed::new("QQ".into(), "C:/Start/QQ.lnk".into(), Source::StartMenu)
+        .with_folder(String::new())
+        .with_aliases(Vec::new())]);
+    rig.system.process.add_process(blank().with_pid(5).with_name("QQ.exe".into()));
     rig.there(&[notice(1, QQ, START, &["小林", "一"])]);
     let id = first_id(&rig);
     rig.act(&Act::Open("qq".into(), id));
@@ -293,13 +281,9 @@ impl Apps for Counting {
 }
 
 fn program(path: &str) -> Installed {
-    Installed {
-        name: "QQ".into(),
-        path: path.into(),
-        folder: String::new(),
-        source: Source::StartMenu,
-        aliases: Vec::new(),
-    }
+    Installed::new("QQ".into(), path.into(), Source::StartMenu)
+        .with_folder(String::new())
+        .with_aliases(Vec::new())
 }
 
 #[test]
@@ -348,10 +332,7 @@ fn a_list_that_changed_while_it_was_asked_for_is_not_kept() {
         let action = Action::of(&Act::Open("qq".into(), "gone".into()));
         fake.act(
             &page(),
-            UserAct {
-                action,
-                ..UserAct::default()
-            },
+            UserAct::new(action),
         );
         for service in ["windows/v1", "process/v1"] {
             let call = pending(fake, service, "list").expect(service);

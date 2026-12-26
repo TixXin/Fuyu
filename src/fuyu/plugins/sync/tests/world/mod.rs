@@ -115,10 +115,7 @@ impl Fs for FaultyFs {
             ))));
         }
         if let Some(size) = oversized {
-            return Box::pin(std::future::ready(Ok(Contents {
-                content: Content::Bytes(Bytes(vec![b'{'; 32])),
-                size,
-            })));
+            return Box::pin(std::future::ready(Ok(Contents::new(Content::Bytes(Bytes(vec![b'{'; 32])), size))));
         }
         self.inner.read(caller, request)
     }
@@ -215,13 +212,7 @@ impl FakeTodos {
         let mut st = self.lock();
         let today = st.today.clone();
         st.items.retain(|t| t.id != id);
-        st.items.push(Todo {
-            id: id.to_owned(),
-            title: title.to_owned(),
-            completed,
-            date: today,
-            ..Todo::default()
-        });
+        st.items.push(Todo::new(id.to_owned(), title.to_owned()).with_completed(completed).with_date(today));
     }
 
     pub fn all(&self) -> Vec<Todo> {
@@ -252,12 +243,7 @@ impl Todos for FakeTodos {
                 scheduled.push(item.clone());
             }
         }
-        Box::pin(std::future::ready(Ok(Listing {
-            date,
-            todos,
-            scheduled,
-            active: None,
-        })))
+        Box::pin(std::future::ready(Ok(Listing::new().with_date(date).with_todos(todos).with_scheduled(scheduled).with_active(None))))
     }
 
     fn get(&self, _caller: Caller, request: Id) -> BoxFuture<'_, Result<Todo, Failure>> {
@@ -304,20 +290,16 @@ impl Todos for FakeTodos {
         let id = format!("local-{}", st.next_id);
         st.next_id += 1;
         let date = request.date.unwrap_or_else(|| st.today.clone());
-        let item = Todo {
-            id,
-            title: request.title,
-            completed: false,
-            date,
-            project: request.project,
-            priority: request.priority,
-            time: request.time,
-            deadline: request.deadline,
-            note: request.note,
-            source: request.source,
-            external_id: request.external_id,
-            ..Todo::default()
-        };
+        let item = Todo::new(id, request.title)
+            .with_completed(false)
+            .with_date(date)
+            .with_project(request.project)
+            .with_priority(request.priority)
+            .with_time(request.time)
+            .with_deadline(request.deadline)
+            .with_note(request.note)
+            .with_source(request.source)
+            .with_external_id(request.external_id);
         st.items.push(item.clone());
         Box::pin(std::future::ready(Ok(item)))
     }
@@ -532,7 +514,7 @@ impl TestWorld {
         let daily = now_or_never(fuyu_contracts_planner::notes::Notes::get(
             &*self.notes,
             fuyu_plugin::api::Caller::default(),
-            fuyu_contracts_planner::notes::Ask { date: None },
+            fuyu_contracts_planner::notes::Ask::new().with_date(None),
         ))
         .unwrap();
         (daily.date, daily.note)
@@ -547,21 +529,20 @@ impl TestWorld {
             .todos
             .all()
             .into_iter()
-            .map(|todo| Entry {
-                id: todo.id,
-                at_ms: UNKNOWN_AT,
-                deleted: false,
-                value: json!({
+            .map(|todo| Entry::new()
+                .with_id(todo.id)
+                .with_at_ms(UNKNOWN_AT)
+                .with_deleted(false)
+                .with_value(json!({
                     "title": todo.title,
                     "completed": todo.completed,
                     "date": todo.date,
                     "scheduled": false,
-                }),
-            })
+                })))
             .collect();
         let (date, text) = self.planner_note();
         let value = if text.is_empty() { json!({}) } else { json!({ "text": text }) };
-        let notes = vec![Entry { id: date, at_ms: UNKNOWN_AT, deleted: false, value }];
+        let notes = vec![Entry::new().with_id(date).with_at_ms(UNKNOWN_AT).with_deleted(false).with_value(value)];
         let got = Got::from_iter([(TODOS.to_owned(), todos), (NOTES.to_owned(), notes)]);
         for ask in 1..=12 {
             for (store, entries) in &got {

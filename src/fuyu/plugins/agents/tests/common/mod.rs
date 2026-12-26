@@ -12,7 +12,7 @@ use fuyu_contracts_plugins::commands::{CommandsV1, FakeCommands, Plugin as Insta
 use fuyu_contracts_search::source::{FakeSources, Run, SearchSourceV1};
 use fuyu_plugin::Runtime;
 use fuyu_plugin::api::{
-    Caller, Contract, Failure, Frame, Inbound, Outbound, PROTOCOL, Parts, Start, Surface, UserAct, Wire,
+    Caller, Contract, Failure, Frame, Inbound, Outbound, Parts, Start, Surface, UserAct, Wire,
     raw, read_batch,
 };
 use fuyu_plugin::view::{Action, Node, check};
@@ -28,16 +28,13 @@ pub const PHONE: &str = "@fuyu/mobile-bridge";
 pub const NOW: u64 = 1_800_000_000_000;
 
 pub fn session(agent: &str, id: &str, status: Status, updated_ms: u64) -> Session {
-    Session {
-        agent: agent.into(),
-        id: id.into(),
-        title: format!("task {id}"),
-        folder: format!("E:\\work\\{id}"),
-        status,
-        started_ms: updated_ms.saturating_sub(1_000),
-        updated_ms,
-        ..Session::default()
-    }
+    Session::new(id.into())
+        .with_agent(agent.into())
+        .with_title(format!("task {id}"))
+        .with_folder(format!("E:\\work\\{id}"))
+        .with_status(status)
+        .with_started_ms(updated_ms.saturating_sub(1_000))
+        .with_updated_ms(updated_ms)
 }
 
 fn wire<C: Contract>(api: Arc<C::Api>) -> (String, Arc<dyn Wire>) {
@@ -86,11 +83,7 @@ pub struct World {
 
 pub fn installed(ids: &[(&str, bool)]) -> Vec<Installed> {
     ids.iter()
-        .map(|(id, on)| Installed {
-            id: (*id).into(),
-            title: (*id).into(),
-            on: *on,
-        })
+        .map(|(id, on)| Installed::new().with_id((*id).into()).with_title((*id).into()).with_on(*on))
         .collect()
 }
 
@@ -139,17 +132,14 @@ impl World {
             waiting: Vec::new(),
             state: set.state.clone(),
         };
-        world.send(Inbound::Start(Box::new(Start {
-            id: 1,
-            protocol: PROTOCOL,
-            memory: None,
-            locale: "zh-CN".to_owned(),
-            settings: set.settings,
-            state: set.state.map(|state| raw(&state).unwrap()),
-            utc_offset_min: 480,
-            data_dir: String::new(),
-            system: "windows".to_owned(),
-        })));
+        world.send(Inbound::Start(Box::new(Start::new(1)
+            .with_memory(None)
+            .with_locale("zh-CN".to_owned())
+            .with_settings(set.settings)
+            .with_state(set.state.map(|state| raw(&state).unwrap()))
+            .with_utc_offset_min(480)
+            .with_data_dir(String::new())
+            .with_system("windows".to_owned()))));
         world.done.remove(&1).unwrap().unwrap();
         world
     }
@@ -279,7 +269,7 @@ impl World {
             id,
             service: "agents.harness/v1".to_owned(),
             method: "put".to_owned(),
-            body: raw(&sessions).unwrap(),
+            body: raw(&fuyu_contracts_agents::harness::Put::from(sessions.to_vec())).unwrap(),
             caller: vec![plugin.to_owned()],
         });
         id
@@ -295,7 +285,7 @@ impl World {
     }
 
     pub fn put(&mut self, plugin: &str, sessions: Vec<Session>) {
-        self.call_from(&[plugin], "agents.harness/v1", "put", &sessions)
+        self.call_from(&[plugin], "agents.harness/v1", "put", &fuyu_contracts_agents::harness::Put::from(sessions))
             .unwrap();
     }
 
@@ -332,22 +322,17 @@ impl World {
     }
 
     pub fn pick(&mut self, item: &str) {
-        let run = Run {
-            run: 7,
-            plugin: agents::PLUGIN_ID.into(),
-            source: agents::SOURCE.into(),
-            item: item.into(),
-            ..Run::default()
-        };
+        let run = Run::new()
+            .with_run(7)
+            .with_plugin(agents::PLUGIN_ID.into())
+            .with_source(agents::SOURCE.into())
+            .with_item(item.into());
         self.emit("search.source/v1 run", &run);
     }
 
     pub fn act(&mut self, act: &agents::Act) {
         self.next += 1;
-        let act = UserAct {
-            action: Action::of(act),
-            ..UserAct::default()
-        };
+        let act = UserAct::new(Action::of(act));
         self.send(Inbound::Act {
             seq: self.next,
             surface: Surface::page("main"),
@@ -357,11 +342,7 @@ impl World {
 
     pub fn act_with(&mut self, act: &agents::Act, value: Value) {
         self.next += 1;
-        let act = UserAct {
-            action: Action::of(act),
-            value: Some(value),
-            ..UserAct::default()
-        };
+        let act = UserAct::new(Action::of(act)).with_value(Some(value));
         self.send(Inbound::Act {
             seq: self.next,
             surface: Surface::page("main"),
@@ -371,11 +352,7 @@ impl World {
 
     pub fn act_on_row(&mut self, act: &agents::Act, row: &str) {
         self.next += 1;
-        let act = UserAct {
-            action: Action::of(act),
-            row: Some(row.to_owned()),
-            ..UserAct::default()
-        };
+        let act = UserAct::new(Action::of(act)).with_row(Some(row.to_owned()));
         self.send(Inbound::Act {
             seq: self.next,
             surface: Surface::page("main"),
@@ -400,11 +377,7 @@ impl World {
         self.send(Inbound::Render {
             id,
             surface: Surface::page("main"),
-            frame: Frame {
-                width: 640,
-                height: 360,
-                dark: true,
-            },
+            frame: Frame::new(640, 360, true),
         });
         let tree = self.done.remove(&id).expect("no page").expect("page");
         let node: Node = serde_json::from_value(tree.clone()).expect("a node");

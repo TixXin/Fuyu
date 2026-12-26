@@ -26,8 +26,8 @@ fn play(scripted: Scripted, engine: &str, out: &Out<Piece>) -> Result<(), Failur
         Ok(pieces) => (pieces, None),
         Err((pieces, failure)) => (pieces, Some(failure)),
     };
-    out.send(&Piece::From { engine: engine.to_owned(), local: false })?;
-    pieces.into_iter().try_for_each(|text| out.send(&Piece::Text { text }))?;
+    out.send(&Piece::from_engine(engine.to_owned(), false))?;
+    pieces.into_iter().try_for_each(|text| out.send(&Piece::text(text)))?;
     failure.map_or(Ok(()), Err)
 }
 

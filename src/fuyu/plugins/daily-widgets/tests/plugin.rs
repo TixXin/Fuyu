@@ -56,28 +56,22 @@ fn render_at_frame(plugin: &DailyWidgets, locale: &str, id: &str, width: u32, he
         serde_json::to_string(plugin).expect("serialize"),
     )
     .expect("raw");
-    let start = Inbound::Start(Box::new(fuyu_plugin::api::Start {
-        id: 1,
-        protocol: fuyu_plugin::api::PROTOCOL,
-        settings: Default::default(),
-        state: Some(state),
-        memory: None,
-        locale: locale.to_owned(),
-        utc_offset_min: 480,
-        data_dir: String::new(),
-        system: "windows".to_owned(),
-    }));
+    let start = Inbound::Start(Box::new(fuyu_plugin::api::Start::new(1)
+        .with_protocol(fuyu_plugin::api::PROTOCOL)
+        .with_settings(Default::default())
+        .with_state(Some(state))
+        .with_memory(None)
+        .with_locale(locale.to_owned())
+        .with_utc_offset_min(480)
+        .with_data_dir(String::new())
+        .with_system("windows".to_owned())));
     let wire = serde_json::to_vec(&[start]).expect("wire");
     let _ = runtime.turn(read_batch(&wire));
 
     let ask = Inbound::Render {
         id: 2,
         surface: surface(id),
-        frame: Frame {
-            width,
-            height,
-            dark: true,
-        },
+        frame: Frame::new(width, height, true),
     };
     let wire = serde_json::to_vec(&[ask]).expect("wire");
     let out = runtime.turn(read_batch(&wire));
@@ -217,7 +211,7 @@ fn water_widget_logs_cups_undoes_caps_at_twenty_and_cycles_goals() {
     for _ in 6..20 {
         fake.click(&water, "喝了一杯");
     }
-    fake.act(&water, UserAct { action: Action::of(&Act::AddCup), ..UserAct::default() });
+    fake.act(&water, UserAct::new(Action::of(&Act::AddCup)));
     assert_eq!(fake.plugin().water.get("2027-01-15"), Some(&20));
 }
 
@@ -236,13 +230,10 @@ fn habits_widget_toggles_past_days_blocks_future_and_edits_in_place() {
 
     fake.act(
         &habits,
-        UserAct {
-            action: Action::of(&Act::ToggleHabit {
+        UserAct::new(Action::of(&Act::ToggleHabit {
                 day: "2027-01-16".into(),
                 habit: 0,
-            }),
-            ..UserAct::default()
-        },
+            })),
     );
     assert!(!fake.plugin().habits.contains_key("2027-01-16"));
 
@@ -252,10 +243,7 @@ fn habits_widget_toggles_past_days_blocks_future_and_edits_in_place() {
 
     fake.act(
         &habits,
-        UserAct {
-            action: Action::of(&Act::AddHabit),
-            ..UserAct::default()
-        },
+        UserAct::new(Action::of(&Act::AddHabit)),
     );
     assert!(shows(&mut fake, WIDGET_HABITS, "最多添加 4 个习惯"));
 
@@ -290,10 +278,7 @@ fn habits_widget_toggles_past_days_blocks_future_and_edits_in_place() {
 
     fake.act(
         &habits,
-        UserAct {
-            action: Action::of(&Act::RemoveHabit(0)),
-            ..UserAct::default()
-        },
+        UserAct::new(Action::of(&Act::RemoveHabit(0))),
     );
     assert!(shows(&mut fake, WIDGET_HABITS, "至少保留 1 个习惯"));
 
@@ -412,13 +397,7 @@ fn midnight_rollover_timezone_change_unknown_surface_and_restart_work() {
     assert_eq!(fake.plugin().water.get("2027-01-15"), Some(&1));
 
     fake.pass(80 * DAY_MS);
-    let due = Due {
-        id: BOUNDARY_TIMER.into(),
-        seq: 1,
-        due_ms: 0,
-        fired_ms: 0,
-        missed: false,
-    };
+    let due = Due::new(BOUNDARY_TIMER.into(), 1, 0, 0).with_missed(false);
     fake.emit(TimerV1::due(), &due);
     assert!(!fake.plugin().water.contains_key("2027-01-15"));
     assert!(fake.plugin().checkins.contains("2027-01-15"));
@@ -428,10 +407,7 @@ fn midnight_rollover_timezone_change_unknown_surface_and_restart_work() {
     assert!(shows(&mut tz_fake, WIDGET_TODAY, "1月15日"));
     tz_fake.emit(
         TimerV1::clock(),
-        &Now {
-            unix_ms: 1_799_942_400_000,
-            utc_offset_minutes: -300,
-        },
+        &Now::new(1_799_942_400_000, -300),
     );
     assert!(shows(&mut tz_fake, WIDGET_TODAY, "1月14日"));
 
@@ -470,7 +446,7 @@ fn every_state_of_every_card_passes_the_shared_checks() {
             Act::AddHabit,
             Act::PickSunCity(Some("tokyo".into())),
         ] {
-            fake.act(&surface(WIDGET_HABITS), UserAct { action: Action::of(&act), ..UserAct::default() });
+            fake.act(&surface(WIDGET_HABITS), UserAct::new(Action::of(&act)));
         }
         fake.type_into(&surface(WIDGET_NOTE), "note", &"a".repeat(2001));
         for id in ALL_WIDGETS {

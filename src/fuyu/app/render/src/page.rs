@@ -87,7 +87,7 @@ impl Page {
                     Edit::Clear => input.set_text("", window, cx),
                     Edit::Set(text) => input.set_text(text, window, cx),
                     Edit::Insert(text) => input.insert(text, window, cx),
-                    Edit::Unknown => {}
+                    _ => {}
                 }
                 input.text(cx)
             })
@@ -97,7 +97,7 @@ impl Page {
                     Edit::Clear => area.set_text("", window, cx),
                     Edit::Set(text) => area.set_text(text, window, cx),
                     Edit::Insert(text) => area.insert(text, window, cx),
-                    Edit::Unknown => {}
+                    _ => {}
                 }
                 area.text(cx)
             })

@@ -17,14 +17,22 @@ pub const SERVICE: &str = "power/v1";
 /// Whether the screen is locked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Locked {
     /// Whether it is locked.
     pub locked: bool,
 }
 
+impl Locked {
+    pub const fn new(locked: bool) -> Self {
+        Self { locked }
+    }
+}
+
 /// Keep the computer from falling asleep by itself. Closing the lid or choosing Sleep still works.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct KeepAwake {
     /// Keep the screen on too.
     pub display: bool,
@@ -33,9 +41,18 @@ pub struct KeepAwake {
     pub reason: String,
 }
 
+impl KeepAwake {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(KeepAwake { with_display => display: bool, with_reason => reason: String });
+
 /// How a request to stay awake went.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Awake {
     /// The computer stays awake for you.
     pub held: bool,
@@ -46,12 +63,31 @@ pub struct Awake {
     pub problem: Option<String>,
 }
 
+impl Awake {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Awake {
+    with_held => held: bool,
+    with_since_ms => since_ms: u64,
+    with_problem => problem: Option<String>,
+});
+
 /// Where the power comes from.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Source {
     /// It runs on its battery. A computer without one never does.
     pub battery: bool,
+}
+
+impl Source {
+    pub const fn new(battery: bool) -> Self {
+        Self { battery }
+    }
 }
 
 service! {

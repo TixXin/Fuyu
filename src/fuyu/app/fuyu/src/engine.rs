@@ -126,7 +126,7 @@ fn started_with(safe: Option<Level>) -> Which {
 }
 
 fn covered_screens() -> Vec<Bounds> {
-    let read = |area: Pixels| Bounds { x: area.left, y: area.top, width: area.width(), height: area.height() };
+    let read = |area: Pixels| Bounds::new(area.left, area.top, area.width(), area.height());
     covered().into_iter().map(read).collect()
 }
 

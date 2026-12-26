@@ -192,7 +192,7 @@ impl Actions {
 
     pub(crate) fn show_page(&mut self, cx: &mut Cx<Act>) {
         let island = cx.service::<IslandV1>();
-        cx.send(async move { island.open(Caller::default(), IslandOpen { page: PAGE.into() }).await });
+        cx.send(async move { island.open(Caller::default(), IslandOpen::new().with_page(PAGE.into())).await });
     }
 
     fn ask(&mut self, request: Request, why: Option<Why>, print: String, params: Map<String, Value>, cx: &mut Cx<Act>) -> Launched {
@@ -225,7 +225,7 @@ impl Actions {
         let message = cx.t(key).to_owned();
         match request.from {
             Via::Schedule => self.record(request, RunState::Blocked, Some(message), cx),
-            Via::Hotkey | Via::Widget => cx.banner(BANNER, &Banner { title, body: message, tone: Tone::Warn, ..Banner::default() }),
+            Via::Hotkey | Via::Widget => cx.banner(BANNER, &Banner::new().with_title(title).with_body(message).with_tone(Tone::Warn)),
             Via::Island | Via::Trial | Via::Search => self.live.note = Some(format!("{title}: {message}")),
         }
         Launched::Refused(key)
@@ -258,7 +258,7 @@ impl Actions {
         cx.run(run(host, job, control, move |step| handle.post(Act::Step(run_id, step))), move |outcome| Act::Done(run_id, Box::new(outcome)));
         if !from.on_page() {
             let timer = cx.service::<TimerV1>();
-            cx.run(async move { timer.wait(Caller::default(), Wait { millis: SLOW_MS }).await }, move |_| Act::Slow(run_id));
+            cx.run(async move { timer.wait(Caller::default(), Wait::new(SLOW_MS)).await }, move |_| Act::Slow(run_id));
         }
     }
 
@@ -270,7 +270,7 @@ impl Actions {
         schedule.last_run = Some(LastRun { at: now, scheduled_at: ticket.at, state, error: error.clone(), catch_up: ticket.catch_up });
         if schedule.notify_on_failure && matches!(state, RunState::Failed | RunState::Blocked) {
             let body = error.unwrap_or_default();
-            cx.banner(BANNER, &Banner { title, body, tone: Tone::Warn, ..Banner::default() });
+            cx.banner(BANNER, &Banner::new().with_title(title).with_body(body).with_tone(Tone::Warn));
         }
     }
 

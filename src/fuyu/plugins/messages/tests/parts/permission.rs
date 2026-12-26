@@ -8,10 +8,7 @@ use super::rig::{Rig, START, System, build, notice, page, quiet_rig, rig};
 fn told(rig: &mut Rig, access: Access) {
     rig.fake.emit(
         NotifyV1::others(),
-        &Notices {
-            access,
-            notices: Vec::new(),
-        },
+        &Notices::new().with_access(access).with_notices(Vec::new()),
     );
 }
 
@@ -25,10 +22,7 @@ fn never_asked_offers_a_button_and_asks_only_then() {
     told(&mut rig, Access::Undecided);
     assert!(has(&mut rig, "请求允许"));
     assert_eq!(rig.system.notify.asked(), 0);
-    rig.system.notify.will_answer(Allowed {
-        others: Access::Allowed,
-        badges: Access::Unsupported,
-    });
+    rig.system.notify.will_answer(Allowed::new().with_others(Access::Allowed).with_badges(Access::Unsupported));
     rig.fake.click(&page(), "请求允许");
     assert_eq!(rig.system.notify.asked(), 1);
     assert!(!has(&mut rig, "请求允许"));
@@ -55,15 +49,9 @@ fn while_asking_the_button_waits_and_a_second_question_is_explained() {
     }
     fake.emit(
         NotifyV1::others(),
-        &Notices {
-            access: Access::Undecided,
-            notices: Vec::new(),
-        },
+        &Notices::new().with_access(Access::Undecided).with_notices(Vec::new()),
     );
-    let ask = || fuyu_plugin::api::UserAct {
-        action: fuyu_plugin::view::Action::of(&Act::Ask),
-        ..Default::default()
-    };
+    let ask = || fuyu_plugin::api::UserAct::new(fuyu_plugin::view::Action::of(&Act::Ask));
     fake.act(&page(), ask());
     fake.act(&page(), ask());
     let asked: Vec<u64> = fake
@@ -139,10 +127,7 @@ fn wechat_alone_needs_no_permission() {
 #[test]
 fn other_programs_are_heard_once_picked() {
     let mut rig = quiet_rig();
-    let sender = |id: &str, name: &str| Sender {
-        id: id.into(),
-        name: name.into(),
-    };
+    let sender = |id: &str, name: &str| Sender::new().with_id(id.into()).with_name(name.into());
     rig.system.notify.set_senders(vec![
         sender("com.example.Reader", "晨读"),
         sender("com.squirrel.Discord.Discord", "Discord"),
@@ -184,10 +169,7 @@ fn fifty_programs_are_the_most() {
         fake.state(json!({ "picked": picked }))
     });
     rig.there(&[]);
-    rig.system.notify.set_senders(vec![Sender {
-        id: "com.example.more".into(),
-        name: "再来一个".into(),
-    }]);
+    rig.system.notify.set_senders(vec![Sender::new().with_id("com.example.more".into()).with_name("再来一个".into())]);
     rig.act(&Act::Panel(true));
     assert!(has(&mut rig, "最多打开 50 个") && !has(&mut rig, "再来一个"));
     rig.act_with(&Act::Pick("com.example.more".into()), json!(true));
@@ -221,10 +203,7 @@ fn the_channel_of_qq_is_checked_and_repaired_only_when_asked() {
         ("repaired\r\n", "修好了"),
         ("", "没修好"),
     ] {
-        let output = Output {
-            stdout: said.into(),
-            ..Output::default()
-        };
+        let output = Output::default().with_stdout(said.into());
         rig.system.process.set_output("powershell.exe", output);
         rig.fake.click(&page(), start);
         assert!(has(&mut rig, words), "{said}");
@@ -245,10 +224,7 @@ fn the_channel_of_qq_is_checked_and_repaired_only_when_asked() {
 #[test]
 fn only_windows_has_a_channel_to_repair() {
     let mut rig = build(System::default(), |fake| fake.system("macos"));
-    let told = Badges {
-        access: Access::Allowed,
-        badges: Vec::new(),
-    };
+    let told = Badges::new().with_access(Access::Allowed).with_badges(Vec::new());
     rig.fake.emit(NotifyV1::badges(), &told);
     rig.act(&Act::Panel(true));
     assert!(!has(&mut rig, "收不到 QQ 消息"));

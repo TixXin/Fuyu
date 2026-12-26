@@ -195,7 +195,7 @@ impl Relay {
     pub fn vouch(&self, caller: &str, vouch: Vouch) -> bool {
         let may = self.0.gate.taker(&vouch.agent).is_none_or(|taker| taker == vouch.plugin);
         if !may {
-            let Vouch { agent, plugin } = vouch;
+            let Vouch { agent, plugin, .. } = vouch;
             self.0.gate.note(caller, &Noted::ReportRefused { agent, plugin });
         }
         may
@@ -211,7 +211,7 @@ impl Relay {
         let moves = self.state().settle(Instant::now());
         for (owner, id) in moves.gone {
             self.0.phones.moved(&id);
-            self.emit(&owner, event::GONE, &Gone { id });
+            self.emit(&owner, event::GONE, &Gone::new(id));
         }
         for (owner, asked) in moves.asked {
             self.emit(&owner, event::ASKED, &asked);
@@ -263,7 +263,7 @@ impl Relay {
     }
 
     fn redeem(&self, caller: &Caller, owner: &str, respond: &Respond) -> Option<String> {
-        let shown = Shown { id: respond.id.clone(), digest: respond.digest.clone() };
+        let shown = Shown::new(respond.id.clone(), respond.digest.clone());
         let phone = self.0.phones.redeem(caller, owner, &shown)?;
         (respond.reply == Reply::Allow).then(|| phone.shown())
     }
@@ -408,7 +408,7 @@ impl Relay {
     fn closed(&self, id: &str) {
         let owner = self.forget(id).and_then(|held| held.owner);
         if let Some(owner) = owner {
-            self.emit(&owner, event::GONE, &Gone { id: id.to_owned() });
+            self.emit(&owner, event::GONE, &Gone::new(id.to_owned()));
         }
     }
 
@@ -451,18 +451,17 @@ impl Relay {
 
 fn asked(card: Card) -> Asked {
     let Request { id, channel, args, body, cwd, env, ancestors: above, .. } = card.request;
-    Asked {
-        id,
-        channel,
-        args,
-        body: String::from_utf8_lossy(&body).into_owned(),
-        cwd,
-        env,
-        ancestors: ancestors(above),
-        arrived_ms: card.arrived_ms,
-        deadline_ms: card.deadline_ms,
-        digest: card.digest,
-    }
+    Asked::new()
+        .with_id(id)
+        .with_channel(channel)
+        .with_args(args)
+        .with_body(String::from_utf8_lossy(&body).into_owned())
+        .with_cwd(cwd)
+        .with_env(env)
+        .with_ancestors(ancestors(above))
+        .with_arrived_ms(card.arrived_ms)
+        .with_deadline_ms(card.deadline_ms)
+        .with_digest(card.digest)
 }
 
 fn now_ms() -> u64 {
@@ -470,17 +469,16 @@ fn now_ms() -> u64 {
 }
 
 fn told(request: Request, arrived_ms: u64) -> Told {
-    Told {
-        channel: request.channel,
-        args: request.args,
-        body: String::from_utf8_lossy(&request.body).into_owned(),
-        cwd: request.cwd,
-        env: request.env,
-        ancestors: ancestors(request.ancestors),
-        arrived_ms,
-    }
+    Told::new()
+        .with_channel(request.channel)
+        .with_args(request.args)
+        .with_body(String::from_utf8_lossy(&request.body).into_owned())
+        .with_cwd(request.cwd)
+        .with_env(request.env)
+        .with_ancestors(ancestors(request.ancestors))
+        .with_arrived_ms(arrived_ms)
 }
 
 fn ancestors(above: Vec<fuyu_relay::Ancestor>) -> Vec<Ancestor> {
-    above.into_iter().map(|one| Ancestor { pid: one.pid, name: one.name, started: one.started }).collect()
+    above.into_iter().map(|one| Ancestor::new().with_pid(one.pid).with_name(one.name).with_started(one.started)).collect()
 }

@@ -568,7 +568,7 @@ impl Countdown {
                     self.saving.failures = self.saving.failures.saturating_add(1);
                     self.saving.waiting = true;
                     self.screen.write_failed = true;
-                    let after = After { id: SAVE_RETRY.to_owned(), millis: retry_after(self.saving.failures), notice: None };
+                    let after = After::new(SAVE_RETRY.to_owned(), retry_after(self.saving.failures));
                     let timer = cx.service::<TimerV1>();
                     cx.send(async move { timer.after(Caller::default(), after).await });
                 }
@@ -584,11 +584,11 @@ impl Countdown {
         let timer = cx.service::<TimerV1>();
         for id in plan.cancel {
             let timer = Arc::clone(&timer);
-            cx.send(async move { timer.cancel(Caller::default(), Cancel { id }).await.map(drop) });
+            cx.send(async move { timer.cancel(Caller::default(), Cancel::new(id)).await.map(drop) });
         }
         for one in plan.set {
             let timer = Arc::clone(&timer);
-            let request = At { id: one.id, at_ms: one.at, notice: one.notice };
+            let request = At::new(one.id, one.at).with_notice(one.notice);
             cx.send(async move { timer.at(Caller::default(), request).await });
         }
     }
@@ -637,7 +637,8 @@ impl Plugin for Countdown {
         page::view(self, surface, &today, env)
     }
 
-    fn rows(&self, _surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+    fn rows(&self, request: fuyu_plugin::RowsRequest<'_>) -> Vec<Row> {
+        let fuyu_plugin::RowsRequest { list, from, to, env, .. } = request;
         if list == MANAGE_LIST && self.ready {
             let today = self.today(env);
             page::manage_rows(self, &today, env, from, to)

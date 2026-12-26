@@ -276,11 +276,7 @@ pub(super) fn entries() -> Result<Vec<Entry>> {
     let all = pids.into_iter().filter_map(|pid| {
         let pid = u32::try_from(pid).ok().filter(|pid| *pid > 0)?;
         let info = about(pid).filter(|info| info.pbi_status != libc::SZOMB)?;
-        Some(Entry {
-            pid,
-            parent: info.pbi_ppid,
-            name: name_of(&info, path_of(pid).as_deref()),
-        })
+        Some(Entry::new(pid, info.pbi_ppid, name_of(&info, path_of(pid).as_deref())))
     });
     Ok(all.collect())
 }
@@ -297,16 +293,10 @@ pub(super) fn details(pid: u32) -> Result<Info> {
         .ok_or_else(|| Error::not_found("the process is not running"))?;
     let path = path_of(pid);
     let (args, env) = arguments(pid).unwrap_or_default();
-    Ok(Info {
-        pid,
-        parent: info.pbi_ppid,
-        name: name_of(&info, path.as_deref()),
-        path,
-        args,
-        env,
-        tty: terminal(info.e_tdev),
-        started: Some(started(&info)),
-    })
+    Ok(Info::new(pid, info.pbi_ppid, name_of(&info, path.as_deref()), args, env)
+        .with_path(path)
+        .with_tty(terminal(info.e_tdev))
+        .with_started(Some(started(&info))))
 }
 
 unsafe extern "C" {
@@ -570,15 +560,12 @@ pub(super) fn login_until(stop: &AtomicBool, deadline: Instant) -> Result<BTreeM
         .ok()
         .filter(|shell| shell.starts_with('/') && Path::new(shell).is_file())
         .unwrap_or_else(|| "/bin/zsh".into());
-    let ask = Run {
-        program: shell,
-        args: vec![
+    let ask = Run::new(shell)
+        .with_args(vec![
             "-ilc".into(),
             format!("printf '{MARK}'; /usr/bin/env -0; printf '{MARK}'"),
-        ],
-        timeout_ms: Some(SHELL_TIME_MS),
-        ..Run::default()
-    };
+        ])
+        .with_timeout_ms(Some(SHELL_TIME_MS));
     let search = search(None, None);
     let answer = run::execute(&ask, &search, stop, deadline.min(run::deadline(&ask)), |_| {})?;
     let env = between_marks(&answer.stdout);

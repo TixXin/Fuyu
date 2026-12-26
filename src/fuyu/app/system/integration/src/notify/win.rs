@@ -95,10 +95,9 @@ impl Shown for Toast {
     fn sender(&self) -> Option<Sender> {
         let app = self.0.AppInfo().ok()?;
         let name = app.DisplayInfo().and_then(|shown| shown.DisplayName());
-        Some(Sender {
-            id: app.AppUserModelId().ok()?.to_string_lossy(),
-            name: name.map(|name| name.to_string_lossy()).unwrap_or_default(),
-        })
+        Some(Sender::new()
+            .with_id(app.AppUserModelId().ok()?.to_string_lossy())
+            .with_name(name.map(|name| name.to_string_lossy()).unwrap_or_default()))
     }
 
     fn texts(&self) -> Vec<String> {

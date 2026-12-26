@@ -85,12 +85,7 @@ impl Camera for FakeCamera {
 }
 
 fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
-    Rect {
-        x,
-        y,
-        width,
-        height,
-    }
+    Rect::new(x, y, width, height)
 }
 
 struct Rig {
@@ -104,20 +99,8 @@ struct Rig {
 fn rig(kept: bool) -> Rig {
     let monitors = FakeMonitors::default();
     monitors.set_displays(vec![
-        Display {
-            id: "left".into(),
-            bounds: rect(-8, 0, 8, 6),
-            work_area: rect(-8, 0, 8, 5),
-            scale: 1.0,
-            primary: false,
-        },
-        Display {
-            id: "main".into(),
-            bounds: rect(0, 0, 10, 8),
-            work_area: rect(0, 0, 10, 7),
-            scale: 1.5,
-            primary: true,
-        },
+        Display::new("left".into(), rect(-8, 0, 8, 6), rect(-8, 0, 8, 5), 1.0, false),
+        Display::new("main".into(), rect(0, 0, 10, 8), rect(0, 0, 10, 7), 1.5, true),
     ]);
     let camera = FakeCamera::default();
     camera.state().windows = vec![("7".into(), rect(1, 1, 4, 3))];
@@ -155,7 +138,7 @@ impl Rig {
     }
 
     fn shoot(&self, source: Source, to: Option<String>) -> Result<Captured> {
-        self.screens.capture("@a/b", Capture { source, to })
+        self.screens.capture("@a/b", Capture::new(source).with_to(to))
     }
 
     fn files(&self) -> usize {
@@ -283,19 +266,15 @@ fn a_failed_capture_keeps_the_file_that_was_there_and_holds_nothing() {
 #[test]
 fn a_pixel_is_read_from_the_screen_and_not_from_outside_it() {
     let rig = rig(false);
-    let color = rig.screens.pixel(Point { x: -1, y: 0 });
+    let color = rig.screens.pixel(Point::new(-1, 0));
     assert_eq!(
         color,
-        Ok(Color {
-            r: 10,
-            g: 20,
-            b: 30
-        })
+        Ok(Color::new(10, 20, 30))
     );
-    let outside = rig.screens.pixel(Point { x: 10, y: 0 });
+    let outside = rig.screens.pixel(Point::new(10, 0));
     assert_eq!(outside.unwrap_err().code, Code::NotFound);
     rig.camera.state().broken = true;
-    let locked = rig.screens.pixel(Point { x: 0, y: 0 });
+    let locked = rig.screens.pixel(Point::new(0, 0));
     assert_eq!(locked.unwrap_err().code, Code::Failed);
 }
 
@@ -309,12 +288,12 @@ fn controls_are_read_only_when_asked_and_only_for_the_front_windows() {
     rig.camera.state().parts = vec![rect(5, 5, 20, 2), rect(30, 30, 2, 2)];
     let plain = rig
         .screens
-        .targets(ReadTargets { controls: false })
+        .targets(ReadTargets::new(false))
         .unwrap();
     assert_eq!(plain.windows.len(), 10);
     assert!(plain.windows.iter().all(|target| target.parts.is_empty()));
     assert!(rig.camera.state().asked.is_empty());
-    let full = rig.screens.targets(ReadTargets { controls: true }).unwrap();
+    let full = rig.screens.targets(ReadTargets::new(true)).unwrap();
     assert_eq!(full.windows[0].parts, [rect(5, 5, 5, 2)]);
     assert!(full.windows[8].parts.is_empty());
     assert_eq!(rig.camera.state().asked.len(), WINDOWS_WITH_CONTROLS);
@@ -334,7 +313,7 @@ fn a_window_whose_controls_cannot_be_read_takes_no_place_from_the_others() {
     state.parts = vec![rect(1, 1, 2, 2)];
     state.without_parts = vec!["0".into(), "1".into(), "4".into()];
     drop(state);
-    let read = rig.screens.targets(ReadTargets { controls: true }).unwrap();
+    let read = rig.screens.targets(ReadTargets::new(true)).unwrap();
     let with_parts: Vec<_> = read
         .windows
         .iter()

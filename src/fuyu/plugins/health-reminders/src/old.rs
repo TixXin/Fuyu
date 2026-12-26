@@ -45,12 +45,7 @@ async fn read_chunked(fs: &dyn Fs, pace: &mut Pace, path: &str) -> Result<Option
     let mut bytes = Vec::new();
     let mut offset = 0_u64;
     loop {
-        let request = Read {
-            path: path.to_owned(),
-            offset,
-            length: Some(CHUNK),
-            blob: false,
-        };
+        let request = Read::new(path.to_owned()).with_offset(offset).with_length(Some(CHUNK)).with_blob(false);
         let chunk = match fs.read(Caller::default(), request).await {
             Ok(read) => read,
             Err(failure) if failure.code == Failure::NOT_FOUND && offset == 0 => return Ok(None),
@@ -306,7 +301,7 @@ pub async fn fetch(
     fs: Arc<dyn Fs>,
     timer: Arc<dyn Timer>,
 ) -> Result<Option<OldData>, Failure> {
-    let wanted = Wanted { keys: vec![BREAKS_KEY.to_owned()] };
+    let wanted = Wanted::new(vec![BREAKS_KEY.to_owned()]);
     let legacy_settings = legacy.settings(Caller::default(), wanted).await?;
     if !legacy_settings.complete {
         return Ok(None);

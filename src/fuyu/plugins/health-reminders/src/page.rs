@@ -244,7 +244,7 @@ fn eye_rest_card(until: u64, cfg: &Config, env: &Env) -> Node {
     .align(Align::Center);
     column([
         Node::from(top),
-        progress(env.t("status.resting"), Amount::Span { from, until }).tone(Tone::Accent).into(),
+        progress(env.t("status.resting"), Amount::span(from, until)).tone(Tone::Accent).into(),
         text(env.tf("due.eyeBody", &[("sec", &cfg.eye_rest_seconds)])).dim().size(Size::S).lines(2).into(),
         row([button(env.t("action.restDone")).primary().on(Act::CompleteEyeRest)]).wrap().into(),
     ])
@@ -360,7 +360,7 @@ fn slot_amount(slot: &Tracker, interval_ms: u64, snooze_ms: u64, now: u64, pause
         return Amount::Value(1.0);
     }
     if !paused && let Some((from, until)) = slot.span(interval_ms, snooze_ms) {
-        return Amount::Span { from, until };
+        return Amount::span(from, until);
     }
     let elapsed = slot.live_elapsed(now, interval_ms) as f64;
     Amount::Value((elapsed / interval_ms.max(1) as f64).clamp(0.0, 1.0))
@@ -487,7 +487,7 @@ fn eye_card(
     .align(Align::Center);
 
     let amount = if eye_resting && let Some(until) = plugin.eye_resting_until {
-        Amount::Span { from: until.saturating_sub(cfg.eye_rest_ms()), until }
+        Amount::span(until.saturating_sub(cfg.eye_rest_ms()), until)
     } else {
         slot_amount(&plugin.eye, interval, cfg.eye_snooze_ms(), now, paused)
     };

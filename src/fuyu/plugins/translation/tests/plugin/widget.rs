@@ -39,7 +39,7 @@ fn widget_cuts_long_text_at_five_thousand_chars_and_shows_direction() {
     let desk = Desk::new();
     let mut fake = desk.start();
     assert!(has(&mut fake, "自动"));
-    let turn = UserAct { action: Action::of(&Act::Target), value: Some("ja".into()), ..UserAct::default() };
+    let turn = UserAct::new(Action::of(&Act::Target)).with_value(Some("ja".into()));
     fake.act(&surface(), turn);
     assert!(has(&mut fake, "自动 → 日语"));
 

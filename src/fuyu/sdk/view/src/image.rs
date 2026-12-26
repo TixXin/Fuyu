@@ -5,17 +5,21 @@ use crate::base::{Action, is_default};
 /// 图片框的宽高和图片对不上时怎么放。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Fit {
     /// 铺满，多出来的裁掉。
     #[default]
     Cover,
     /// 整张放全，可能留边。
     Contain,
+    #[serde(other)]
+    Unknown,
 }
 
 /// 圆角的档位。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Radius {
     Small,
     #[default]
@@ -23,10 +27,13 @@ pub enum Radius {
     Large,
     /// 两头全圆；方图就是圆图。
     Pill,
+    #[serde(other)]
+    Unknown,
 }
 
 /// 一张图片。主程序按画多大去取缩略图，动图自己走。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Image {
     /// 包内路径、data:、blob:、https:// 地址或 qr: 加原文。
     pub asset: String,
@@ -49,6 +56,14 @@ pub struct Image {
     #[serde(default, skip_serializing_if = "is_default")]
     pub on: Action,
 }
+
+impl Image {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Image { with_asset => asset: String, with_name => name: String, with_fit => fit: Fit });
 
 /// 本地图片或 HTTPS 图片，`name` 给读屏软件。
 pub fn image(asset: impl Into<String>, name: impl Into<String>) -> Image {

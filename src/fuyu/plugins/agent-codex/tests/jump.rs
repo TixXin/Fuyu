@@ -8,7 +8,7 @@ use support::{World, request};
 fn the_list_goes_to_the_session_and_so_does_giving_a_card_back() {
     let mut world = World::new(None);
     world.says("UserPromptSubmit", json!({ "prompt": "走" }));
-    world.terminals.answer(Landed { reach: Reach::Nowhere, why: Some(Why::Hidden), ..Landed::default() });
+    world.terminals.answer(Landed::new().with_reach(Reach::Nowhere).with_why(Some(Why::Hidden)));
     world.click("跳过去");
     let goto = world.terminals.jumped().pop().expect("jumped");
     assert_eq!((goto.agent.as_str(), goto.session.as_str(), goto.title.as_str()), ("codex", "s", "走"));

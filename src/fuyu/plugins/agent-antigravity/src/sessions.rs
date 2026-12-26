@@ -344,13 +344,7 @@ pub fn find_or_insert<'a>(sessions: &'a mut Vec<Session>, id: &str, now: u64) ->
     let at = match sessions.iter().position(|one| one.id == id) {
         Some(at) => at,
         None => {
-            sessions.push(Session {
-                id: id.to_owned(),
-                agent: AGENT.to_owned(),
-                started_ms: now,
-                updated_ms: now,
-                ..Session::default()
-            });
+            sessions.push(Session::new(id.to_owned()).with_agent(AGENT.to_owned()).with_started_ms(now).with_updated_ms(now));
             sessions.len() - 1
         }
     };
@@ -465,7 +459,7 @@ pub fn apply_hook(
             Happened::Nothing
         }
         "AskQuestion" => {
-            let before = session.status;
+            let before = session.status.clone();
             session.status = Status::Waiting;
             extra.bg_waiting_since = None;
             extra.question_waiting = true;
@@ -488,7 +482,7 @@ pub fn apply_hook(
             Happened::Nothing
         }
         "Notification" => {
-            let before = session.status;
+            let before = session.status.clone();
             session.status = Status::Waiting;
             extra.question_waiting = true;
             if before == Status::Waiting {
@@ -667,20 +661,13 @@ pub fn place_host(
 ) {
     let processes = ancestors
         .iter()
-        .map(|one| jump::Proc {
-            pid: one.pid,
-            name: one.name.clone(),
-            started: one.started,
-        })
+        .map(|one| jump::Proc::new().with_pid(one.pid).with_name(one.name.clone()).with_started(one.started))
         .collect();
     let env_kept = jump::ENV
         .iter()
         .filter_map(|name| Some(((*name).to_owned(), env.get(*name)?.clone())))
         .collect();
-    let host = jump::Host {
-        processes,
-        env: env_kept,
-    };
+    let host = jump::Host::new().with_processes(processes).with_env(env_kept);
     if !host.is_empty()
         && let Some(session) = sessions.iter_mut().find(|one| one.id == id)
     {

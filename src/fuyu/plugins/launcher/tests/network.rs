@@ -103,7 +103,7 @@ fn a_share_program_picked_in_the_search_box_brings_up_the_question() {
     world.fs.on_network("/Volumes/Team");
     let state = json!({ "folders": ["/Volumes/Team"], "imported": true });
     let mut fake = world.fake().system("macos").state(state).start();
-    let run = Run { run: 5, plugin: PLUGIN_ID.into(), source: "folders".into(), item: SHARE.into(), ..Run::default() };
+    let run = Run::new().with_run(5).with_plugin(PLUGIN_ID.into()).with_source("folders".into()).with_item(SHARE.into());
     fake.emit(SearchSourceV1::run(), &run);
     assert!(world.desk.launched().is_empty());
     let ran = world.search.ran();

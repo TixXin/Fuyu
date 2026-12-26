@@ -18,14 +18,10 @@ const TITLE_BYTES: usize = 200;
 const ICON: &str = "clipboard";
 
 pub fn register(cx: &mut Cx<Act>) {
-    let source = Source {
-        id: SOURCE.into(),
-        title: cx.t("search.title").to_owned(),
-        icon: ICON.into(),
-        asks: Some(Asks { min_chars: 1, wait_ms: 0 }),
-        order: 200,
-        ..Source::default()
-    };
+    let source = Source::new(SOURCE.into(), cx.t("search.title").to_owned())
+        .with_icon(ICON.into())
+        .with_asks(Some(Asks::new().with_min_chars(1).with_wait_ms(0)))
+        .with_order(200);
     let search = cx.service::<SearchSourceV1>();
     cx.send(async move { search.register(Default::default(), source).await.map(drop) });
 }
@@ -49,13 +45,13 @@ pub async fn look(book: Shared, text: Arc<dyn Text>, look: Look, now: i64) -> An
         spell::spell(Arc::clone(&book), text).await;
     }
     let items = found(&lock(&book), &look.text, now);
-    Answer { query: look.query, source: SOURCE.into(), items, ..Answer::default() }
+    Answer::new(look.query, SOURCE.into(), items)
 }
 
 pub fn report(run: u64, problem: Option<String>, cx: &mut Cx<Act>) -> impl Future<Output = ()> + use<> {
     let search = Arc::clone(&cx.service::<SearchSourceV1>());
     async move {
-        let ran = Ran { run, problem, ..Ran::default() };
+        let ran = Ran::new(run).with_problem(problem);
         if let Err(failure) = search.ran(Default::default(), ran).await {
             eprintln!("the search was not told: {}", failure.code);
         }

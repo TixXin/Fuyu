@@ -255,9 +255,9 @@ pub fn filename_time_ms(name: &str, now_ms: u64, local_ms: u64) -> Option<u64> {
 pub(super) async fn read_limited_text(fs: &dyn Fs, path: &str, limit: u64) -> Result<Option<String>, Failure> {
     let mut text = Text::default();
     loop {
-        let request = Read { path: path.to_owned(), offset: text.read(), length: Some(PIECE), blob: false };
+        let request = Read::new(path.to_owned()).with_offset(text.read()).with_length(Some(PIECE)).with_blob(false);
         match fs.read(Caller::default(), request).await {
-            Ok(Contents { content: Content::Bytes(Bytes(more)), size }) => {
+            Ok(Contents { content: Content::Bytes(Bytes(more)), size, .. }) => {
                 if size > limit {
                     return Ok(None);
                 }
@@ -268,7 +268,7 @@ pub(super) async fn read_limited_text(fs: &dyn Fs, path: &str, limit: u64) -> Re
                     return Ok(Some(text.done()));
                 }
             }
-            Ok(Contents { content: Content::Text(whole), size }) => {
+            Ok(Contents { content: Content::Text(whole), size, .. }) => {
                 return Ok((size <= limit).then_some(whole));
             }
             Ok(_) => return Ok(None),

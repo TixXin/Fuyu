@@ -24,7 +24,7 @@ fn json_of(node: &Node) -> String {
 fn held(world: &World, blob: u64) -> bool {
     use std::task::{Context, Poll, Waker};
     let caller = fuyu_plugin::api::Caller::of(&std::sync::Arc::from(common::OWN));
-    let mut size = world.blob.size(caller, Id { id: blob });
+    let mut size = world.blob.size(caller, Id::new(blob));
     matches!(size.as_mut().poll(&mut Context::from_waker(Waker::noop())), Poll::Ready(Ok(_)))
 }
 
@@ -61,7 +61,7 @@ fn the_bar_walks_by_itself_and_nothing_wakes_the_plugin() {
     let mut fake = world.start(vec![session(A, "雨伞", true)]);
     fake.show(&page());
     let tree = serde_json::to_value(fake.render(&page())).unwrap().to_string();
-    let runs = serde_json::to_value(Runs { from: NOW, rate: 1.0 }).unwrap().to_string();
+    let runs = serde_json::to_value(Runs::new().with_from(NOW).with_rate(1.0)).unwrap().to_string();
     assert!(tree.contains(&format!("\"runs\":{runs}")) && tree.contains("\"value\":60000.0") && tree.contains("\"wheel\":5000.0"), "{tree}");
     assert_eq!(waits(&fake), Vec::<u64>::new());
     fake.take_changed();
@@ -75,7 +75,7 @@ fn a_song_that_cannot_be_moved_only_shows_how_far_it_is() {
     let mut fixed = session(A, "雨伞", true);
     fixed.can.seek = false;
     let mut fake = world.start(vec![fixed]);
-    let wanted = serde_json::to_value(Amount::Span { from: NOW - 60_000, until: NOW + 140_000 }).unwrap();
+    let wanted = serde_json::to_value(Amount::span(NOW - 60_000, NOW + 140_000)).unwrap();
     let tree = serde_json::to_value(fake.render(&page())).unwrap().to_string();
     assert!(tree.contains(&wanted.to_string()), "{tree}");
 }
@@ -126,7 +126,7 @@ fn a_pause_keeps_the_position() {
     fake.pass(5_000);
     fake.click(&page(), "暂停");
     let mut paused = session(A, "雨伞", false);
-    paused.timeline = Some(Timeline { position_ms: 64_300, at_ms: (NOW + 5_100) as i64, duration_ms: 200_000, rate: 1.0 });
+    paused.timeline = Some(Timeline::new().with_position_ms(64_300).with_at_ms((NOW + 5_100) as i64).with_duration_ms(200_000).with_rate(1.0));
     world.play(&mut fake, vec![paused]);
     assert!(json_of(&fake.render(&page())).contains("65000"));
 }
@@ -158,7 +158,7 @@ fn a_jump_is_not_pulled_back() {
     assert!(from(&mut fake), "the bar walks on from the target");
     fake.pass(500);
     let mut old = session(A, "雨伞", true);
-    old.timeline = Some(Timeline { position_ms: 60_400, at_ms: (NOW + 400) as i64, duration_ms: 200_000, rate: 1.0 });
+    old.timeline = Some(Timeline::new().with_position_ms(60_400).with_at_ms((NOW + 400) as i64).with_duration_ms(200_000).with_rate(1.0));
     world.play(&mut fake, vec![old]);
     assert!(from(&mut fake), "an old position within two seconds changes nothing");
     fake.pass(1_600);
@@ -170,7 +170,7 @@ fn a_jump_is_not_pulled_back() {
 fn what_the_player_does_not_take_is_grey() {
     let world = World::default();
     let mut only = session(A, "雨伞", true);
-    only.can = Can { play_pause: true, ..Can::default() };
+    only.can = Can::new().with_play_pause(true);
     let mut fake = world.start(vec![only]);
     let tree = serde_json::to_value(fake.render(&page())).unwrap().to_string();
     assert_eq!(tree.matches("\"disabled\":true").count(), 2);
@@ -481,8 +481,8 @@ fn the_notice_is_quiet_while_its_player_is_in_front() {
 
 fn mac_window(file: &str) -> Window {
     let name = file.trim_end_matches(".app").to_owned();
-    let program = App { name, file: file.to_owned(), path: format!("/Applications/{file}"), own: false };
-    Window { app: Some(program), ..window(file, 5, "雨伞") }
+    let program = App::new(name, file.to_owned(), format!("/Applications/{file}"), false);
+    window(file, 5, "雨伞").with_app(Some(program))
 }
 
 fn told_on_mac(settings: &[(&str, serde_json::Value)], player: &str, front: &str) -> bool {
@@ -618,7 +618,7 @@ fn a_session_that_tells_no_position_has_no_bar() {
     let mut fake = world.start(vec![untimed(A, "雨伞", true)]);
     let tree = json_of(&fake.render(&page()));
     assert!(!tree.contains("\"progress\"") && has(&mut fake, "可能不准"));
-    let stopped = fuyu_system_sound::media_session::Session { playback: Playback::Stopped, can: all(), ..untimed(A, "雨伞", false) };
+    let stopped = untimed(A, "雨伞", false).with_playback(Playback::Stopped).with_can(all());
     world.play(&mut fake, vec![stopped]);
     assert_eq!(title(&fake), None);
 }
@@ -632,7 +632,7 @@ fn the_widget_shows_the_song_with_its_cover_and_controls_it() {
     fake.show(&widget);
     let Node::Stack(empty) = fake.render(&widget) else { panic!("no words") };
     assert_eq!(empty.name, "没有播放");
-    fake.act(&widget, fuyu_plugin::api::UserAct { action: empty.on, ..Default::default() });
+    fake.act(&widget, fuyu_plugin::api::UserAct::new(empty.on));
     assert_eq!(world.island.asked(), [Some("main".to_owned())]);
     let mut paused = session("a.exe", "河灯", false);
     (paused.artwork, paused.artwork_version) = (true, 1);

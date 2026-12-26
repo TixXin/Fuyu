@@ -1,5 +1,5 @@
 use fuyu_contracts_media::lyrics::Line;
-use fuyu_contracts_media::media::{Clock, Now, Place, Player};
+use fuyu_contracts_media::media::{Clock, Now, Player};
 use lyrics::bar::{Bar, Known, SHORTEST_MS, at};
 use lyrics::format::lrc;
 use lyrics::offsets::{BROWSER_MS, Kept, LIMIT_MS, NATIVE_MS, is_browser, lead, player_key, rounded, song_key};
@@ -15,7 +15,7 @@ fn lines(text: &str) -> Vec<Line> {
 }
 
 fn line(from_ms: u64, until_ms: Option<u64>, text: &str) -> Line {
-    Line { from_ms, until_ms, text: text.into(), ..Line::default() }
+    Line::new().with_from_ms(from_ms).with_until_ms(until_ms).with_text(text.into())
 }
 
 #[test]
@@ -114,7 +114,7 @@ fn a_crowd_of_lines_never_wakes_the_bar_ten_times_a_second() {
 #[test]
 fn a_song_whose_start_was_missed_shows_no_wrong_line() {
     let mut lost = tape(11_000);
-    lost.place = Place { clock: Clock::Counted, from_start: false, ..lost.place };
+    lost.place = lost.place.with_clock(Clock::Counted).with_from_start(false);
     assert_eq!(seen(&lost, &lines(LINES), look(), 0, START), Bar::default());
     lost.place.from_start = true;
     assert!(seen(&lost, &lines(LINES), look(), 0, START).text.is_some());
@@ -128,7 +128,7 @@ fn a_very_long_line_is_cut() {
 }
 
 fn player(app: &str) -> Player {
-    Player { app: app.into(), ..Player::default() }
+    Player::new().with_app(app.into())
 }
 
 #[test]
@@ -161,7 +161,7 @@ fn browsers_and_other_players_are_told_apart() {
     ] {
         assert!(!is_browser(&player(app)), "{app}");
     }
-    assert!(is_browser(&Player { browser: true, ..player("unknown") }));
+    assert!(is_browser(&player("unknown").with_browser(true)));
 }
 
 #[test]
@@ -192,7 +192,7 @@ fn kept_offsets_are_rounded_bounded_and_dropped_at_zero() {
 #[test]
 fn offsets_are_kept_by_program_and_by_song() {
     assert_eq!(player_key(&player(" Spotify.EXE ")), "spotify.exe");
-    assert_eq!(player_key(&Player { name: "Tape".into(), ..Player::default() }), "tape");
+    assert_eq!(player_key(&Player::new().with_name("Tape".into())), "tape");
     let (mut one, other) = (song("渡口", "阿禾"), song("渡口", "小林"));
     let key = song_key(&one);
     assert_ne!(key, song_key(&other));

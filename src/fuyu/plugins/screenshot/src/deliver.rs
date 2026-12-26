@@ -62,15 +62,15 @@ struct Plan {
 }
 
 fn picture(path: Data, file: Option<String>) -> Write {
-    let content = Content { image: Some(path), files: file.into_iter().collect(), ..Content::default() };
-    Write { content, unrecorded: false }
+    let content = Content::new().with_image(Some(path)).with_files(file.into_iter().collect());
+    Write::new(content).with_unrecorded(false)
 }
 
 async fn keep(services: &Services, blob: u64, entry: &Entry, data_dir: &str) -> Option<String> {
-    let folder = At { path: FOLDER.to_owned() };
+    let folder = At::new(FOLDER.to_owned());
     let rel = entry.file();
     let saved = match services.fs.create_dir(Caller::default(), folder).await {
-        Ok(()) => services.blobs.save(Caller::default(), Save { id: blob, path: rel.clone() }).await,
+        Ok(()) => services.blobs.save(Caller::default(), Save::new(blob, rel.clone())).await,
         Err(failure) => Err(failure),
     };
     saved
@@ -80,7 +80,7 @@ async fn keep(services: &Services, blob: u64, entry: &Entry, data_dir: &str) -> 
 }
 
 pub(crate) async fn measured(image: &dyn Image, mut entry: Entry, path: String) -> Entry {
-    match image.info(Caller::default(), Probe { source: Source::Path(path) }).await {
+    match image.info(Caller::default(), Probe::new(Source::Path(path))).await {
         Ok(info) => (entry.width, entry.height) = (info.width, info.height),
         Err(failure) => eprintln!("the size of a screenshot could not be told: {failure}"),
     }
@@ -88,11 +88,11 @@ pub(crate) async fn measured(image: &dyn Image, mut entry: Entry, path: String) 
 }
 
 async fn read_text(services: &Services, blob: u64) -> Result<Success, Failure> {
-    let look = Look { source: Source::Blob(blob), region: None };
+    let look = Look::new(Source::Blob(blob)).with_region(None);
     let text = services.ocr.recognize(Caller::default(), look).await?;
     let line = text.text.lines().find(|line| !line.trim().is_empty()).map(|line| line.trim().to_owned());
     if line.is_some() {
-        let write = Write { content: Content::text(text.text), unrecorded: false };
+        let write = Write::new(Content::text(text.text)).with_unrecorded(false);
         services.clipboard.write(Caller::default(), write).await.map_err(|failure| Failure::new("text-not-copied", failure.message))?;
     }
     Ok(Success::Text { line, latin_missing: text.latin_missing })
@@ -145,7 +145,7 @@ async fn run(services: Services, mut plan: Plan) -> Delivered {
             services.clipboard.write(Caller::default(), write).await.map(|()| Success::Copied { file: kept.clone() })
         }
     };
-    if let Err(failure) = services.blobs.release(Caller::default(), Id { id: blob }).await {
+    if let Err(failure) = services.blobs.release(Caller::default(), Id::new(blob)).await {
         eprintln!("a screenshot was not released: {failure}");
     }
     let entry = match entry.zip(kept) {
@@ -202,17 +202,17 @@ impl Screenshot {
 
     pub(crate) fn release(&self, blob: u64, cx: &mut Cx<Act>) {
         let blobs = cx.service::<BlobV1>();
-        cx.send(async move { blobs.release(Caller::default(), Id { id: blob }).await.map(drop) });
+        cx.send(async move { blobs.release(Caller::default(), Id::new(blob)).await.map(drop) });
     }
 
     pub(crate) fn redact(&mut self, session: u64, shot: Shot, cx: &mut Cx<Act>) {
         let (ocr, blobs) = (cx.service::<OcrV1>(), cx.service::<BlobV1>());
         let blob = shot.blob;
         let work = async move {
-            let look = Look { source: Source::Blob(blob), region: None };
+            let look = Look::new(Source::Blob(blob)).with_region(None);
             let text: Result<Recognized, Failure> = ocr.recognize(Caller::default(), look.clone()).await;
             let codes: Result<Codes, Failure> = ocr.read_qr(Caller::default(), look).await;
-            if let Err(failure) = blobs.release(Caller::default(), Id { id: blob }).await {
+            if let Err(failure) = blobs.release(Caller::default(), Id::new(blob)).await {
                 eprintln!("a screenshot was not released: {failure}");
             }
             match (text, codes) {
@@ -228,7 +228,7 @@ impl Screenshot {
             Ok(mut areas) if !areas.is_empty() => {
                 areas.truncate(fuyu_system_capture::pick::MAX_REDACTIONS);
                 let pick = cx.service::<ScreenPickV1>();
-                cx.send(async move { pick.redact(Caller::default(), Redact { session, areas }).await });
+                cx.send(async move { pick.redact(Caller::default(), Redact::new(session, areas)).await });
             }
             Ok(_) => {
                 let notice = cx.t("cover.nothingToHide").to_owned();

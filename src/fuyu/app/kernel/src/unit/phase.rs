@@ -1,6 +1,6 @@
 use std::sync::{Arc, atomic::Ordering};
 
-use fuyu_api::{Failure, Frame, Inbound, Outbound, PROTOCOL, Point, Ready, Start, Surface};
+use fuyu_api::{Failure, Frame, Inbound, Outbound, Point, Ready, Start, Surface};
 use serde_json::value::RawValue;
 use tokio::time::{Duration, Instant};
 
@@ -19,11 +19,7 @@ use crate::{
     tapes,
 };
 
-const FIRST_LOOK: Frame = Frame {
-    width: 360,
-    height: 420,
-    dark: false,
-};
+const FIRST_LOOK: Frame = Frame::new(360, 420, false);
 const LAUNCH_AGAIN: [Duration; 4] = [
     Duration::from_millis(200),
     Duration::from_secs(1),
@@ -192,21 +188,18 @@ impl Unit {
                 self.waiting.insert(id, Waiting::Start);
                 self.language.clone_from(&lock(&self.shared.locale));
                 self.reword = None;
-                let start = Start {
-                    id,
-                    protocol: PROTOCOL,
-                    system: std::env::consts::OS.into(),
-                    settings: self.settings.clone(),
-                    state: self.state.clone(),
-                    memory: self.memory.clone(),
-                    locale: self.language.clone(),
-                    utc_offset_min: (self.shared.utc_offset_min)(),
-                    data_dir: self
+                let start = Start::new(id)
+                    .with_system(std::env::consts::OS.into())
+                    .with_settings(self.settings.clone())
+                    .with_state(self.state.clone())
+                    .with_memory(self.memory.clone())
+                    .with_locale(self.language.clone())
+                    .with_utc_offset_min((self.shared.utc_offset_min)())
+                    .with_data_dir(self
                         .shared
                         .data(&self.id)
                         .to_string_lossy()
-                        .replace('\\', "/"),
-                };
+                        .replace('\\', "/"));
                 self.say_first(&Inbound::Start(Box::new(start)));
             }
             Err(Refusal::Later { why, room }) => {

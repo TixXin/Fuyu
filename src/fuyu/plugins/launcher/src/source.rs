@@ -66,7 +66,7 @@ impl Launcher {
             if known.is_none_or(|mark| !mark.is_empty()) {
                 self.offered.insert(id, String::new());
                 let search = cx.service::<SearchSourceV1>();
-                let work = async move { search.remove(Caller::default(), Id { id: id.into() }).await.map(drop) };
+                let work = async move { search.remove(Caller::default(), Id::new(id.into())).await.map(drop) };
                 cx.run(work, move |done| Act::Offered(id.into(), done));
             }
             return;
@@ -77,8 +77,8 @@ impl Launcher {
             return;
         }
         self.offered.insert(id, mark.clone());
-        let source = Source { id: id.into(), title, icon: ICON.into(), order: ORDER, ..Source::default() };
-        let list = Items { source: id.into(), mark, items };
+        let source = Source::new(id.into(), title).with_icon(ICON.into()).with_order(ORDER);
+        let list = Items::new(id.into(), items).with_mark(mark);
         let search = cx.service::<SearchSourceV1>();
         let work = async move {
             if search.register(Caller::default(), source).await?.mark != list.mark {
@@ -107,7 +107,7 @@ impl Launcher {
         let asleep = (self.offers() && !self.catalog.loaded && is_program(&run.item, cx.system())).then(|| run.item.clone());
         let Some(path) = found.or(asleep).filter(|path| !excluded.contains(&key(path))) else {
             let problem = Some(cx.t("search.gone").to_owned());
-            self.tell(Ran { run: run.run, problem, ..Ran::default() }, cx);
+            self.tell(Ran::new(run.run).with_problem(problem), cx);
             return;
         };
         self.start_app(Start::App(path), Origin::Search(run.run), cx);

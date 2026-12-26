@@ -83,7 +83,7 @@ fn the_kugou_folder_is_read_from_its_ini_in_any_encoding() {
         assert_eq!(folder_in_ini(bytes), expected);
     }
     assert_eq!(folder_in_ini(b"[Lyric]\nLyricPath=\n"), None);
-    let known = KnownDirs { home: Some("C:/Users/me".into()), ..KnownDirs::default() };
+    let known = KnownDirs::new().with_home(Some("C:/Users/me".into()));
     assert_eq!(folders(&known, Some(ini.as_bytes())), ["D:/KuGou/Lyric", "C:/KuGou/Lyric"]);
     assert_eq!(folders(&known, Some(b"LyricPath=c:\\kugou\\lyric")), ["c:/kugou/lyric"]);
     assert!(folders(&KnownDirs::default(), None).is_empty());
@@ -111,11 +111,9 @@ fn the_kugou_file_must_be_of_the_playing_song() {
 fn kugou(system: &str, settings: crate::desk::Settings<'_>) -> Desk {
     let name = "阿禾 - 渡口-0123456789abcdef0123456789abcdef-1-2.krc";
     let ready = |fs: &fuyu_system_data::fs::FakeFs| {
-        fs.set_known(KnownDirs {
-            home: Some("C:/Users/me".into()),
-            config: Some("C:/Users/me/AppData/Roaming".into()),
-            ..KnownDirs::default()
-        });
+        fs.set_known(KnownDirs::new()
+            .with_home(Some("C:/Users/me".into()))
+            .with_config(Some("C:/Users/me/AppData/Roaming".into())));
         fs.put("C:/Users/me/AppData/Roaming/KuGou8/KuGou.ini", "LyricPath=D:\\KG\\");
         fs.put(&format!("D:/KG/{name}"), krc_file(KRC));
     };

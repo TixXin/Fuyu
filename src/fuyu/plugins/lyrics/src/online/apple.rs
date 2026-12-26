@@ -121,12 +121,7 @@ impl Visit<'_> {
             .header("Accept", "application/json")
             .header("Authorization", &format!("Bearer {}", self.developer));
         if as_user {
-            let secret = |name: &str, prefix: &str| SecretHeader {
-                name: name.into(),
-                secret: TOKEN.into(),
-                host: HOST.into(),
-                prefix: prefix.into(),
-            };
+            let secret = |name: &str, prefix: &str| SecretHeader::new(name.into(), TOKEN.into(), HOST.into()).with_prefix(prefix.into());
             ask.secret_headers = vec![secret("media-user-token", ""), secret("Cookie", "media-user-token=")];
         }
         let reply = send(self.net, ask).await?;

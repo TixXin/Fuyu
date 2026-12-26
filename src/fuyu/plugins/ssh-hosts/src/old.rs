@@ -252,7 +252,7 @@ pub async fn fetch(
     timer: Arc<dyn Timer>,
 ) -> Result<Option<ImportedOld>, OldProblem> {
     let settings_check = legacy
-        .settings(Caller::default(), Wanted { keys: Vec::new() })
+        .settings(Caller::default(), Wanted::new(Vec::new()))
         .await;
     if let Ok(found) = &settings_check
         && !found.complete

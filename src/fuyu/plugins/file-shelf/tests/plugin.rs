@@ -122,7 +122,7 @@ fn a_missing_file_goes_by_itself_or_is_greyed_and_cleared_with_one_click() {
 fn answer(fake: &mut Fake<FileShelf>, state: fs::State) {
     let known = fake.calls().iter().rev().find(|call| call.service == FsV1::NAME && call.method == "stat").unwrap();
     let (id, paths) = (known.id, serde_json::from_value::<Stat>(known.body.clone()).unwrap().paths.len());
-    let status = Status { state, kind: Some(Kind::File), link: false, size: 9, modified_ms: None, others_can_write: None, remote: false, real: None };
+    let status = Status::new(state).with_kind(Some(Kind::File)).with_link(false).with_size(9).with_modified_ms(None).with_others_can_write(None).with_remote(false).with_real(None);
     fake.reply(id, &vec![status; paths]);
 }
 
@@ -376,7 +376,7 @@ fn other_plugins_can_put_files_here() {
         id: 9_000,
         service: FileShelfV1::NAME.to_owned(),
         method: "add".to_owned(),
-        body: raw(&Add { paths: vec!["C:\\a.txt".to_owned()] }).unwrap(),
+        body: raw(&Add::new(vec!["C:\\a.txt".to_owned()])).unwrap(),
         caller: vec!["@someone/else".to_owned()],
     });
     assert_eq!(titles(&mut fake), ["a.txt"]);
@@ -444,16 +444,14 @@ fn pictures_over_fifty_mb_are_refused_for_conversion_and_skipped_for_thumbnails(
     fake.show(&page());
     drop_in(&mut fake, &["C:/huge.png"]);
     let call = fake.calls().iter().rev().find(|c| c.service == FsV1::NAME && c.method == "stat").unwrap().id;
-    let big_status = Status {
-        state: fs::State::Present,
-        kind: Some(Kind::File),
-        link: false,
-        size: 51 * 1024 * 1024,
-        modified_ms: None,
-        others_can_write: None,
-        real: None,
-        remote: false,
-    };
+    let big_status = Status::new(fs::State::Present)
+        .with_kind(Some(Kind::File))
+        .with_link(false)
+        .with_size(51 * 1024 * 1024)
+        .with_modified_ms(None)
+        .with_others_can_write(None)
+        .with_real(None)
+        .with_remote(false);
     fake.reply(call, &vec![big_status.clone()]);
     let look_call = fake.calls().iter().rev().find(|c| c.service == FsV1::NAME && c.method == "stat").unwrap().id;
     fake.reply(look_call, &vec![big_status.clone()]);
@@ -487,7 +485,7 @@ fn programs_are_refused_on_open_and_at_most_ten_files_open_at_once() {
 #[test]
 fn service_list_and_clean_timer_and_filter_tabs_and_peek_thumbnail_work() {
     let world = World::with(&["C:/pic.png", "C:/doc.pdf", "C:/folder/sub.txt"]);
-    world.image.set_info(Info { width: 200, height: 150, format: Format::Png, size: 1024 });
+    world.image.set_info(Info::new(200, 150, Format::Png, 1024));
     let mut fake = world.fake().setting("autoCleanupDays", 1).start();
     fake.show(&page());
     drop_in(&mut fake, &["C:/pic.png", "C:/doc.pdf", "C:/folder"]);
@@ -507,21 +505,21 @@ fn service_list_and_clean_timer_and_filter_tabs_and_peek_thumbnail_work() {
     assert!(tree_json.contains(&format!("data:thumbs/{pic_id}.png")));
     fake.peek(&page(), LIST, &pic_id, false);
 
-    fake.act(&page(), UserAct { action: Action::of(&Act::Filter), value: Some(json!("pinned")), ..UserAct::default() });
+    fake.act(&page(), UserAct::new(Action::of(&Act::Filter)).with_value(Some(json!("pinned"))));
     says(&mut fake, "还没有置顶的文件");
 
-    fake.act(&page(), UserAct { action: Action::of(&Act::Filter), value: Some(json!("all")), ..UserAct::default() });
+    fake.act(&page(), UserAct::new(Action::of(&Act::Filter)).with_value(Some(json!("all"))));
     let doc_id = id_of(&fake, "doc.pdf");
-    fake.act(&page(), UserAct { action: Action::of(&Act::Picked), value: Some(json!([pic_id.clone(), doc_id.clone()])), ..UserAct::default() });
+    fake.act(&page(), UserAct::new(Action::of(&Act::Picked)).with_value(Some(json!([pic_id.clone(), doc_id.clone()]))));
     choose(&mut fake, &["pic.png"], "置顶");
-    fake.act(&page(), UserAct { action: Action::of(&Act::Filter), value: Some(json!("pinned")), ..UserAct::default() });
+    fake.act(&page(), UserAct::new(Action::of(&Act::Filter)).with_value(Some(json!("pinned"))));
     assert_eq!(titles(&mut fake), ["pic.png"]);
     assert_eq!(fake.plugin().screen.picked, [pic_id]);
 
     fake.type_into(&page(), SEARCH, "no-such-file");
     says(&mut fake, "没有匹配的文件");
     fake.type_into(&page(), SEARCH, "");
-    fake.act(&page(), UserAct { action: Action::of(&Act::Filter), value: Some(json!("all")), ..UserAct::default() });
+    fake.act(&page(), UserAct::new(Action::of(&Act::Filter)).with_value(Some(json!("all"))));
 
     fake.send(Inbound::Call {
         id: 9_100,
@@ -534,7 +532,7 @@ fn service_list_and_clean_timer_and_filter_tabs_and_peek_thumbnail_work() {
     assert_eq!(listed.len(), 3);
 
     fake.pass(DAY + 10);
-    fake.emit(TimerV1::due(), &Due { id: "clean".to_owned(), seq: 1, due_ms: 0, fired_ms: 0, missed: false });
+    fake.emit(TimerV1::due(), &Due::new("clean".to_owned(), 1, 0, 0).with_missed(false));
     assert_eq!(titles(&mut fake), ["pic.png"]);
 }
 
@@ -549,7 +547,7 @@ fn unreachable_disk_during_pack_says_unreachable_and_pinned_missing_stays_greyed
 
     choose(&mut fake, &["doc.txt"], "打包成 ZIP");
     let present_stat = fake.calls().iter().rev().find(|c| c.service == FsV1::NAME && c.method == "stat").unwrap().id;
-    let ok = Status { state: fs::State::Present, kind: Some(Kind::File), link: false, size: 9, modified_ms: None, others_can_write: None, real: None, remote: false };
+    let ok = Status::new(fs::State::Present).with_kind(Some(Kind::File)).with_link(false).with_size(9).with_modified_ms(None).with_others_can_write(None).with_real(None).with_remote(false);
     fake.reply(present_stat, &vec![ok]);
     answer(&mut fake, fs::State::Unreachable);
     says(&mut fake, "暂时连不上");
@@ -604,7 +602,7 @@ fn page_and_collapsed_bar_pass_shared_surface_audit_in_both_languages() {
         fake.audit(&page());
         fake.audit(&bar);
 
-        fake.act(&page(), UserAct { action: Action::of(&Act::Picked), value: Some(json!(["f0", "f1"])), ..UserAct::default() });
+        fake.act(&page(), UserAct::new(Action::of(&Act::Picked)).with_value(Some(json!(["f0", "f1"]))));
         fake.audit(&page());
 
         fake.peek(&page(), LIST, "f1", true);
@@ -620,13 +618,13 @@ fn page_and_collapsed_bar_pass_shared_surface_audit_in_both_languages() {
         fake.click(&page(), pack_label);
         fake.audit(&page());
 
-        fake.act(&page(), UserAct { action: Action::of(&Act::Filter), value: Some(json!("pinned")), ..UserAct::default() });
+        fake.act(&page(), UserAct::new(Action::of(&Act::Filter)).with_value(Some(json!("pinned"))));
         fake.type_into(&page(), SEARCH, "zz-no-match");
         fake.audit(&page());
 
         let grid_label = if locale == "en" { "Show as grid" } else { "改成网格" };
         fake.type_into(&page(), SEARCH, "");
-        fake.act(&page(), UserAct { action: Action::of(&Act::Filter), value: Some(json!("all")), ..UserAct::default() });
+        fake.act(&page(), UserAct::new(Action::of(&Act::Filter)).with_value(Some(json!("all"))));
         fake.click(&page(), grid_label);
         fake.audit(&page());
     }

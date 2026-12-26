@@ -45,7 +45,7 @@ impl MobileBridge {
             self.live.limits.deny(&sources, now);
             let title = cx.tf("pair.outdatedTitle", &[("name", &hello.label())]);
             let body = cx.t("pair.outdatedBody").to_owned();
-            cx.banner(OUTDATED_BANNER, &Banner { title, body, icon: icon(), tone: Tone::Warn, ttl_ms: ANSWER_MS, ..Banner::default() });
+            cx.banner(OUTDATED_BANNER, &Banner::new().with_title(title).with_body(body).with_icon(icon()).with_tone(Tone::Warn).with_ttl_ms(ANSWER_MS));
             return Answer::No("upgrade-required");
         }
         if !hello.commit.as_deref().is_some_and(is_commit) {
@@ -230,7 +230,7 @@ fn not_paired() -> Refused {
 
 fn wait(no: u64, stage: Stage, millis: u64, cx: &mut Cx<Act>) {
     let timer = cx.service::<TimerV1>();
-    cx.run(async move { timer.wait(Caller::default(), Wait { millis }).await }, move |_| Act::AskingDue { no, stage });
+    cx.run(async move { timer.wait(Caller::default(), Wait::new(millis)).await }, move |_| Act::AskingDue { no, stage });
 }
 
 pub fn icon() -> Option<IconSource> {
@@ -238,19 +238,17 @@ pub fn icon() -> Option<IconSource> {
 }
 
 pub fn prompt(no: u64, name: &str, code: &str, env: &Env) -> Banner {
-    Banner {
-        title: env.tf("pair.askTitle", &[("name", &name)]),
-        body: env.tf("pair.askBody", &[("code", &code)]),
-        icon: icon(),
-        level: Level::Urgent,
-        buttons: buttons(no, env).into(),
-        ttl_ms: ANSWER_MS,
-        ..Banner::default()
-    }
+    Banner::new()
+        .with_title(env.tf("pair.askTitle", &[("name", &name)]))
+        .with_body(env.tf("pair.askBody", &[("code", &code)]))
+        .with_icon(icon())
+        .with_level(Level::Urgent)
+        .with_buttons(buttons(no, env).into())
+        .with_ttl_ms(ANSWER_MS)
 }
 
 pub fn buttons(no: u64, env: &Env) -> [Button; 2] {
     let allow = fuyu_plugin::view::button(env.t("pair.allow")).primary().on(Act::AnswerPair { no, allow: true });
     let deny = fuyu_plugin::view::button(env.t("pair.deny")).on(Act::AnswerPair { no, allow: false });
-    [Button { delay_ms: READ_FIRST_MS, ..allow }, deny]
+    [allow.with_delay_ms(READ_FIRST_MS), deny]
 }

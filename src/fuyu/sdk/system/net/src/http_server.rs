@@ -46,21 +46,36 @@ pub mod event {
 /// Listen on a port of your own.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Listen {
     /// On the loopback address; 0 takes any free port.
     pub port: u16,
 }
 
+impl Listen {
+    pub const fn new(port: u16) -> Self {
+        Self { port }
+    }
+}
+
 /// A port that is listened on.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Listening {
     /// The port.
     pub port: u16,
 }
 
+impl Listening {
+    pub const fn new(port: u16) -> Self {
+        Self { port }
+    }
+}
+
 /// What a request is answered with.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Response {
     /// 200 to 599.
     pub status: u16,
@@ -70,9 +85,22 @@ pub struct Response {
     pub body: Option<Content>,
 }
 
+impl Response {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Response {
+    with_status => status: u16,
+    with_headers => headers: Vec<(String, String)>,
+    with_body => body: Option<Content>,
+});
+
 /// Take the requests below one path.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Mount {
     /// A port you listen on, or 0 for the port the main program keeps for all plugins.
     #[serde(default)]
@@ -86,8 +114,17 @@ pub struct Mount {
     pub fallback: Response,
 }
 
+impl Mount {
+    pub fn new(path: String, fallback: Response) -> Self {
+        Self { path, fallback, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Mount { with_port => port: u16, with_hold_ms => hold_ms: u32 });
+
 /// A mounted path.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Mounted {
     /// Where to send requests, such as `http://127.0.0.1:39271/hooks`.
     pub url: String,
@@ -98,9 +135,17 @@ pub struct Mounted {
     pub token: String,
 }
 
+impl Mounted {
+    pub const fn new(url: String, port: u16, token: String) -> Self {
+        Self { url, port, token }
+    }
+}
+
+fuyu_api::setters!(Mounted { with_token => token: String });
+
 /// Give a path back.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct Unmount {
     /// As in [`Mount::port`].
     pub port: u16,
@@ -108,16 +153,30 @@ pub struct Unmount {
     pub path: String,
 }
 
+impl Unmount {
+    pub const fn new(port: u16, path: String) -> Self {
+        Self { port, path }
+    }
+}
+
 /// Stop listening on a port of your own.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Close {
     /// The port.
     pub port: u16,
 }
 
+impl Close {
+    pub const fn new(port: u16) -> Self {
+        Self { port }
+    }
+}
+
 /// A request that waits for an answer.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Request {
     /// Answer with this.
     pub id: u64,
@@ -142,9 +201,28 @@ pub struct Request {
     pub deadline_ms: u64,
 }
 
+impl Request {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Request {
+    with_id => id: u64,
+    with_port => port: u16,
+    with_mount => mount: String,
+    with_method => method: String,
+    with_path => path: String,
+    with_query => query: String,
+    with_headers => headers: Vec<(String, String)>,
+    with_body => body: Option<Content>,
+    with_arrived_ms => arrived_ms: u64,
+    with_deadline_ms => deadline_ms: u64,
+});
+
 /// The answer to one request.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct Respond {
     /// The request.
     pub id: u64,
@@ -152,24 +230,40 @@ pub struct Respond {
     pub response: Response,
 }
 
+impl Respond {
+    pub const fn new(id: u64, response: Response) -> Self {
+        Self { id, response }
+    }
+}
+
 /// Why a request is over.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Why {
     /// The other end hung up.
     #[default]
     Away,
     /// The time to answer ran out and it got the fallback.
     Late,
+    #[serde(other)]
+    Unknown,
 }
 
 /// Nobody waits for your answer to this request any more.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Gone {
     /// The request.
     pub id: u64,
     /// Why.
     pub why: Why,
+}
+
+impl Gone {
+    pub const fn new(id: u64, why: Why) -> Self {
+        Self { id, why }
+    }
 }
 
 mod pending_parts {

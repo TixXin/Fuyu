@@ -14,15 +14,13 @@ fn hook(world: &mut World, event: &str, extra: Value, env: &[(&str, &str)]) {
     let mut body = json!({ "session_id": "s", "hook_event_name": event, "cwd": "C:/work/app" });
     body.as_object_mut().expect("body").extend(extra.as_object().expect("extra").clone());
     let env: BTreeMap<String, String> = env.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect();
-    let told = Told {
-        channel: "status".to_owned(),
-        args: vec!["codex".to_owned()],
-        body: body.to_string(),
-        arrived_ms: 1,
-        env,
-        ancestors: vec![Ancestor { pid: 7, name: "codex.exe".to_owned(), started: None }],
-        ..Told::default()
-    };
+    let told = Told::new()
+        .with_channel("status".to_owned())
+        .with_args(vec!["codex".to_owned()])
+        .with_body(body.to_string())
+        .with_arrived_ms(1)
+        .with_env(env)
+        .with_ancestors(vec![Ancestor::new().with_pid(7).with_name("codex.exe".to_owned()).with_started(None)]);
     assert_eq!(world.fake.emit(RelayV1::told(), &told), 1);
 }
 
@@ -51,7 +49,7 @@ fn a_waiting_card_never_counts_as_left_behind() {
     world.ask("1", request("Bash", json!({ "command": "ls" })));
     hook(&mut world, "PreToolUse", json!({ "tool_name": "Read", "agent_id": "a" }), &orca);
     world.fake.pass(2 * HOUR_MS);
-    let due = Due { id: "stale".to_owned(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let due = Due::new("stale".to_owned(), 1, 0, 0).with_missed(false);
     assert_eq!(world.fake.emit(TimerV1::due(), &due), 1);
     let waiting = session(&world);
     assert!(!waiting.stale && waiting.status == Status::Waiting, "{waiting:?}");

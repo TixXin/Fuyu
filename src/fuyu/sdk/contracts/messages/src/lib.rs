@@ -14,6 +14,7 @@ pub const MAX_LETTERS: usize = 2_000;
 /// Where messages come from.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Source {
     /// Its id, such as `qq`; one a plugin feeds has the plugin's id in front.
     pub id: String,
@@ -29,9 +30,25 @@ pub struct Source {
     pub latest_ms: Option<i64>,
 }
 
+impl Source {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Source {
+    with_id => id: String,
+    with_name => name: String,
+    with_on => on: bool,
+    with_unread => unread: u32,
+    with_pending => pending: bool,
+    with_latest_ms => latest_ms: Option<i64>,
+});
+
 /// A message.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Message {
     /// Its id within the source.
     pub id: String,
@@ -49,37 +66,82 @@ pub struct Message {
     pub code: Option<String>,
 }
 
+impl Message {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Message {
+    with_id => id: String,
+    with_source => source: String,
+    with_title => title: String,
+    with_body => body: String,
+    with_at_ms => at_ms: i64,
+    with_seen => seen: bool,
+    with_code => code: Option<String>,
+});
+
 /// Hand in a message of the calling plugin, such as a new mail.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Post {
     /// The source within the plugin: lower case letters, digits, `.`, `_` and `-`, at most 63.
     pub source: String,
     /// The name of the source.
+    #[serde(default)]
     pub name: String,
     /// Its id within the source; the same id again changes the message.
     pub id: String,
     /// Who or which chat.
     pub title: String,
     /// The words.
+    #[serde(default)]
     pub body: String,
     /// When it came, milliseconds since the Unix epoch; 0 for now.
+    #[serde(default)]
     pub at_ms: i64,
     /// It is old news: keep it, without a notice and already seen.
+    #[serde(default)]
     pub quiet: bool,
 }
+
+impl Post {
+    pub fn new(source: String, id: String, title: String) -> Self {
+        Self { source, id, title, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Post {
+    with_source => source: String,
+    with_name => name: String,
+    with_body => body: String,
+    with_at_ms => at_ms: i64,
+    with_quiet => quiet: bool,
+});
 
 /// One source, or all.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Which {
     /// The [`Source::id`]; all when empty.
     pub source: Option<String>,
 }
 
+impl Which {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Which { with_source => source: Option<String> });
+
 /// A message the user pressed.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Opened {
     /// The [`Source::id`].
     pub source: String,
@@ -87,13 +149,21 @@ pub struct Opened {
     pub id: String,
 }
 
+impl Opened {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Opened { with_source => source: String, with_id => id: String });
+
 service! {
     /// Messages in one place.
     pub trait Messages as MessagesV1 = "messages/v1" {
         /// The sources, in the order they are shown.
-        async fn sources(()) -> Vec<Source>;
+        async fn sources(()) -> Vec<Source>, items;
         /// The messages kept, newest first.
-        async fn recent(Which) -> Vec<Message>;
+        async fn recent(Which) -> Vec<Message>, items;
         /// Take these as seen.
         async fn seen(Which) -> ();
         /// Throw these away.

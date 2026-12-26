@@ -141,10 +141,7 @@ impl MockFs {
         let start = node.bytes.len().min(request.offset as usize);
         let want = request.length.unwrap_or(u64::MAX) as usize;
         let end = node.bytes.len().min(start.saturating_add(want));
-        Ok(Contents {
-            content: Content::Bytes(Bytes(node.bytes[start..end].to_vec())),
-            size: total,
-        })
+        Ok(Contents::new(Content::Bytes(Bytes(node.bytes[start..end].to_vec())), total))
     }
 
     fn do_list(&self, request: At) -> Result<Listing, Failure> {
@@ -170,31 +167,18 @@ impl MockFs {
             if state.links.contains(&child) {
                 found.insert(
                     name.to_owned(),
-                    FsEntry { name: name.to_owned(), kind: Kind::Link, size: 0, modified_ms: None },
+                    FsEntry::new(name.to_owned(), Kind::Link, 0).with_modified_ms(None),
                 );
             } else if let Some(node) = state.files.get(&child) {
                 found.insert(
                     name.to_owned(),
-                    FsEntry {
-                        name: name.to_owned(),
-                        kind: Kind::File,
-                        size: node.bytes.len() as u64,
-                        modified_ms: node.modified_ms,
-                    },
+                    FsEntry::new(name.to_owned(), Kind::File, node.bytes.len() as u64).with_modified_ms(node.modified_ms),
                 );
             } else {
-                found.entry(name.to_owned()).or_insert(FsEntry {
-                    name: name.to_owned(),
-                    kind: Kind::Dir,
-                    size: 0,
-                    modified_ms: None,
-                });
+                found.entry(name.to_owned()).or_insert(FsEntry::new(name.to_owned(), Kind::Dir, 0).with_modified_ms(None));
             }
         }
-        Ok(Listing {
-            entries: found.into_values().collect(),
-            truncated: state.truncated_dirs.contains(&path),
-        })
+        Ok(Listing::new(found.into_values().collect(), state.truncated_dirs.contains(&path)))
     }
 
     fn do_stat(&self, request: Stat) -> Result<Vec<Status>, Failure> {
@@ -205,62 +189,52 @@ impl MockFs {
             .map(|raw| {
                 let path = clean_path(raw);
                 if state.unreachable_paths.contains(&path) {
-                    return Status {
-                        state: State::Unreachable,
-                        kind: None,
-                        link: false,
-                        size: 0,
-                        modified_ms: None,
-                        others_can_write: None,
-                        remote: false,
-                        real: None,
-                    };
+                    return Status::new(State::Unreachable)
+                        .with_kind(None)
+                        .with_link(false)
+                        .with_size(0)
+                        .with_modified_ms(None)
+                        .with_others_can_write(None)
+                        .with_remote(false)
+                        .with_real(None);
                 }
                 let is_link = state.links.contains(&path);
                 if let Some(node) = state.files.get(&path) {
-                    Status {
-                        state: State::Present,
-                        kind: Some(Kind::File),
-                        link: is_link,
-                        size: node.bytes.len() as u64,
-                        modified_ms: node.modified_ms,
-                        others_can_write: None,
-                        remote: false,
-                        real: None,
-                    }
+                    Status::new(State::Present)
+                        .with_kind(Some(Kind::File))
+                        .with_link(is_link)
+                        .with_size(node.bytes.len() as u64)
+                        .with_modified_ms(node.modified_ms)
+                        .with_others_can_write(None)
+                        .with_remote(false)
+                        .with_real(None)
                 } else if state.is_dir(&path) {
-                    Status {
-                        state: State::Present,
-                        kind: Some(Kind::Dir),
-                        link: is_link,
-                        size: 0,
-                        modified_ms: None,
-                        others_can_write: None,
-                        remote: false,
-                        real: None,
-                    }
+                    Status::new(State::Present)
+                        .with_kind(Some(Kind::Dir))
+                        .with_link(is_link)
+                        .with_size(0)
+                        .with_modified_ms(None)
+                        .with_others_can_write(None)
+                        .with_remote(false)
+                        .with_real(None)
                 } else if is_link {
-                    Status {
-                        state: State::Present,
-                        kind: Some(Kind::Link),
-                        link: true,
-                        size: 0,
-                        modified_ms: None,
-                        others_can_write: None,
-                        remote: false,
-                        real: None,
-                    }
+                    Status::new(State::Present)
+                        .with_kind(Some(Kind::Link))
+                        .with_link(true)
+                        .with_size(0)
+                        .with_modified_ms(None)
+                        .with_others_can_write(None)
+                        .with_remote(false)
+                        .with_real(None)
                 } else {
-                    Status {
-                        state: State::Missing,
-                        kind: None,
-                        link: false,
-                        size: 0,
-                        modified_ms: None,
-                        others_can_write: None,
-                        remote: false,
-                        real: None,
-                    }
+                    Status::new(State::Missing)
+                        .with_kind(None)
+                        .with_link(false)
+                        .with_size(0)
+                        .with_modified_ms(None)
+                        .with_others_can_write(None)
+                        .with_remote(false)
+                        .with_real(None)
                 }
             })
             .collect();
@@ -412,7 +386,7 @@ impl Fs for MockFs {
     }
 
     fn trash(&self, _caller: Caller, request: At) -> BoxFuture<'_, Result<(), Failure>> {
-        let result = self.do_remove(Remove { path: request.path, recursive: true, permanent: false });
+        let result = self.do_remove(Remove::new(request.path).with_recursive(true).with_permanent(false));
         Box::pin(async move { result })
     }
 

@@ -220,7 +220,8 @@ impl Plugin for TextActions {
     }
 
     fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
-        let selection = cx.value::<Selection>().unwrap_or(Selection::Nothing);
+        let Ok(Some(selection)) = cx.try_value::<Selection>() else { return };
+        if selection == Selection::Unknown { return; }
         match command {
             "open" => self.handle_selection(selection, false, cx),
             "explain" => self.handle_selection(selection, true, cx),

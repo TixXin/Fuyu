@@ -108,9 +108,7 @@ impl FolderTransport {
             .fs
             .stat(
                 Caller::default(),
-                Stat {
-                    paths: vec![self.root.clone()],
-                },
+                Stat::new(vec![self.root.clone()]),
             )
             .await
             .map_err(|_| {
@@ -130,7 +128,7 @@ impl FolderTransport {
         let full = self.resolve(dir)?;
         let listing = match self
             .fs
-            .list(Caller::default(), At { path: full.clone() })
+            .list(Caller::default(), At::new(full.clone()))
             .await
         {
             Ok(listing) => listing,
@@ -178,7 +176,7 @@ impl FolderTransport {
                 if let Some(holder) = icloud_placeholder_path(&full)
                     && let Ok(st) = self
                         .fs
-                        .stat(Caller::default(), Stat { paths: vec![holder] })
+                        .stat(Caller::default(), Stat::new(vec![holder]))
                         .await
                     && st.first().is_some_and(|s| s.state == FsState::Present)
                 {
@@ -218,11 +216,7 @@ impl FolderTransport {
                 .fs
                 .remove(
                     Caller::default(),
-                    Remove {
-                        path: holder,
-                        recursive: false,
-                        permanent: true,
-                    },
+                    Remove::new(holder).with_recursive(false).with_permanent(true),
                 )
                 .await;
         }
@@ -230,11 +224,7 @@ impl FolderTransport {
             .fs
             .remove(
                 Caller::default(),
-                Remove {
-                    path: full,
-                    recursive: false,
-                    permanent: true,
-                },
+                Remove::new(full).with_recursive(false).with_permanent(true),
             )
             .await
         {

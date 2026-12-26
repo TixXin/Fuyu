@@ -4,11 +4,20 @@ use crate::base::{Action, Size, Tone, is_default};
 
 /// 一个词从几毫秒唱到几毫秒。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct TimedWord {
     pub text: String,
     pub from: u64,
     pub until: u64,
 }
+
+impl TimedWord {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(TimedWord { with_text => text: String, with_from => from: u64 });
 
 pub fn timed_word(text: impl Into<String>, from: u64, until: u64) -> TimedWord {
     TimedWord { text: text.into(), from, until }
@@ -16,6 +25,7 @@ pub fn timed_word(text: impl Into<String>, from: u64, until: u64) -> TimedWord {
 
 /// 一行字，时间都从头算起，单位毫秒。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct TimedLine {
     pub from: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -29,6 +39,14 @@ pub struct TimedLine {
     #[serde(default, skip_serializing_if = "is_default")]
     pub translation: String,
 }
+
+impl TimedLine {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(TimedLine { with_from => from: u64, with_text => text: String, with_words => words: Vec<TimedWord> });
 
 pub fn timed_line(from: u64, text: impl Into<String>) -> TimedLine {
     TimedLine { from, text: text.into(), ..TimedLine::default() }
@@ -58,19 +76,30 @@ impl TimedLine {
 /// 现在唱到哪。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Playhead {
     /// 停在第几毫秒。
     At(u64),
     /// 在走：`at` 这个时刻（`cx.now_ms()`）是第 `millis` 毫秒，`rate` 是倍速。
     /// 之后主程序自己推，插件只在播放、暂停、拖动时重画。
+    #[non_exhaustive]
     Walking { millis: u64, at: u64, rate: f64 },
     /// 绑一路活数据。
     Live(String),
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
+}
+
+impl Playhead {
+    pub fn walking(millis: u64, at: u64, rate: f64) -> Self {
+        Self::Walking { millis, at, rate }
+    }
 }
 
 /// 一个字怎么亮起来。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum TimedFill {
     /// 连续地扫过去。
     #[default]
@@ -79,11 +108,14 @@ pub enum TimedFill {
     Words,
     /// 整行一起亮。
     Whole,
+    #[serde(other)]
+    Unknown,
 }
 
 /// 走字自己的样子。页面上的走字（[`TimedText::look`]）和收起条上的那一句
 /// （[`Sung::look`](crate::Sung::look)）都认它，别的字不认。全是默认值时照主题画。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct SungLook {
     /// 唱过的字的颜色，`0xRRGGBB`。和底色太近时主程序保住色相、调深浅，深浅底都看得清。
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -102,6 +134,14 @@ pub struct SungLook {
     #[serde(default, skip_serializing_if = "is_default")]
     pub no_follow: bool,
 }
+
+impl SungLook {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(SungLook { with_color => color: Option<u32>, with_no_follow => no_follow: bool });
 
 pub fn sung_look() -> SungLook {
     SungLook::default()
@@ -137,6 +177,7 @@ impl SungLook {
 /// 现在是哪一段，[`TimedText::on_now`] 带回来的值。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum TimedNow {
     /// 还没开始。
     Before,
@@ -146,10 +187,13 @@ pub enum TimedNow {
     Gap,
     /// 唱完了。
     Over,
+    #[serde(untagged)]
+    Unknown(#[serde(deserialize_with = "crate::unknown")] ()),
 }
 
 /// 跟着进度走的字：歌词、字幕。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct TimedText {
     /// 读屏名字，必须填。
     pub name: String,
@@ -189,6 +233,30 @@ pub struct TimedText {
     #[serde(default, skip_serializing_if = "is_default")]
     pub on_pick: Action,
 }
+
+impl TimedText {
+    pub fn new(name: String, playhead: Playhead) -> Self {
+        Self {
+            name,
+            playhead,
+            lines: Default::default(),
+            offset: Default::default(),
+            rows: Default::default(),
+            fill: Default::default(),
+            even: Default::default(),
+            size: Default::default(),
+            tone: Default::default(),
+            center: Default::default(),
+            look: Default::default(),
+            untranslated: Default::default(),
+            lead: Default::default(),
+            on_now: Default::default(),
+            on_pick: Default::default(),
+        }
+    }
+}
+
+crate::setters!(TimedText { with_lines => lines: Vec<TimedLine> });
 
 pub fn timed_text(name: impl Into<String>, lines: impl IntoIterator<Item = TimedLine>, playhead: Playhead) -> TimedText {
     TimedText {

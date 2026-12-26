@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 /// The kind of a control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Kind {
     /// A text field.
     Edit,
@@ -21,11 +22,14 @@ pub enum Kind {
     List,
     /// Anything else.
     Other,
+    #[serde(other)]
+    Unknown,
 }
 
 /// The focused control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Focused {
     /// What it is.
     pub kind: Kind,
@@ -33,6 +37,12 @@ pub struct Focused {
     pub password: bool,
     /// Whether it belongs to Fuyu itself.
     pub own: bool,
+}
+
+impl Focused {
+    pub const fn new(kind: Kind, password: bool, own: bool) -> Self {
+        Self { kind, password, own }
+    }
 }
 
 service! {

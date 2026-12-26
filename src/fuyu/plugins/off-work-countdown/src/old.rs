@@ -24,7 +24,7 @@ pub struct Old {
 }
 
 async fn read_text(fs: &dyn Fs, path: String) -> Result<Option<String>, Failure> {
-    let request = Read { path, offset: 0, length: Some(MAX_READ_BYTES), blob: false };
+    let request = Read::new(path).with_offset(0).with_length(Some(MAX_READ_BYTES)).with_blob(false);
     match fs.read(Caller::default(), request).await {
         Ok(read) => Ok(match read.content {
             Content::Text(text) => Some(text),

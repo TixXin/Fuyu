@@ -9,15 +9,15 @@ use window_snap::model::{
 };
 
 fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
-    Rect { x, y, width, height }
+    Rect::new(x, y, width, height)
 }
 
 fn bounds(x: i32, y: i32, width: i32, height: i32) -> Bounds {
-    Bounds { x, y, width, height }
+    Bounds::new(x, y, width, height)
 }
 
 fn display(id: &str, whole: Rect, work: Rect, scale: f32, primary: bool) -> Display {
-    Display { id: id.to_owned(), bounds: whole, work_area: work, scale, primary }
+    Display::new(id.to_owned(), whole, work, scale, primary)
 }
 
 fn mixed_dpi_displays() -> Vec<Display> {
@@ -35,20 +35,7 @@ fn arranged_mixed_dpi() -> Vec<NativeDisplay> {
 }
 
 fn window_at(frame: Bounds) -> Window {
-    Window {
-        id: 42,
-        title: "Draft".to_owned(),
-        app: Some(App {
-            name: "Notes".to_owned(),
-            file: "notes.exe".to_owned(),
-            path: "C:\\Program Files\\Notes\\notes.exe".to_owned(),
-            own: false,
-        }),
-        pid: 7,
-        bounds: frame,
-        minimized: false,
-        maximized: false,
-    }
+    Window::new(42, "Draft".to_owned(), 7, frame, false, false).with_app(Some(App::new("Notes".to_owned(), "notes.exe".to_owned(), "C:\\Program Files\\Notes\\notes.exe".to_owned(), false)))
 }
 
 #[test]
@@ -264,27 +251,14 @@ fn own_system_minimized_tiny_and_windows_untitled_windows_are_not_eligible() {
 
     for blocked in PROTECTED_APPS {
         let mut candidate = window.clone();
-        candidate.app = Some(App {
-            name: (*blocked).to_uppercase(),
-            file: format!("{blocked}.exe"),
-            path: format!("C:\\Windows\\System32\\{blocked}.exe"),
-            own: false,
-        });
+        candidate.app = Some(App::new((*blocked).to_uppercase(), format!("{blocked}.exe"), format!("C:\\Windows\\System32\\{blocked}.exe"), false));
         assert!(is_protected(&candidate), "{blocked} must be protected");
     }
 
-    let nested_bundle_helper = Window {
-        app: Some(App {
-            name: String::new(),
-            file: String::new(),
-            path: "/System/Library/CoreServices/Control Center.app/Contents/MacOS/helper".to_owned(),
-            own: false,
-        }),
-        ..window.clone()
-    };
+    let nested_bundle_helper = window.clone().with_app(Some(App::new(String::new(), String::new(), "/System/Library/CoreServices/Control Center.app/Contents/MacOS/helper".to_owned(), false)));
     assert!(is_protected(&nested_bundle_helper));
 
-    let no_app = Window { app: None, ..window };
+    let no_app = window.with_app(None);
     assert!(!is_protected(&no_app));
     assert!(is_eligible_on(&no_app, "windows"));
 }

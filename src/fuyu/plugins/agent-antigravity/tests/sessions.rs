@@ -143,13 +143,7 @@ fn annotations_subagents_headless_cli_and_five_megabyte_transcript_tail_work() {
     world.fake.pass(11 * 60_000);
     world.fake.emit(
         TimerV1::due(),
-        &Due {
-            id: "stale".to_owned(),
-            seq: 1,
-            due_ms: 0,
-            fired_ms: 0,
-            missed: false,
-        },
+        &Due::new("stale".to_owned(), 1, 0, 0).with_missed(false),
     );
     assert_eq!(world.harness.latest()[0].status, Status::Done);
 
@@ -205,18 +199,16 @@ fn annotations_subagents_headless_cli_and_five_megabyte_transcript_tail_work() {
 fn five_thousand_session_updates_stay_bounded_and_virtual_list_paginates() {
     let mut world = World::new();
     for i in 0..5_000 {
-        let told = Told {
-            channel: "status".to_owned(),
-            args: vec!["antigravity".to_owned(), "start".to_owned()],
-            body: json!({
+        let told = Told::new()
+            .with_channel("status".to_owned())
+            .with_args(vec!["antigravity".to_owned(), "start".to_owned()])
+            .with_body(json!({
                 "conversationId": format!("s-{}", i % 45),
                 "cwd": "C:/work/batch",
                 "lastUserInput": format!("Task number {i}")
             })
-            .to_string(),
-            arrived_ms: 0,
-            ..Told::default()
-        };
+            .to_string())
+            .with_arrived_ms(0);
         world.fake.emit(RelayV1::told(), &told);
     }
     let page = world.page();
@@ -244,12 +236,7 @@ fn jump_prefers_desktop_app_for_desktop_transcripts_and_front_window_clears_unse
     );
     assert!(world.rows().join(" | ").contains("没看"));
 
-    world.terminals.answer(Landed {
-        reach: Reach::Window,
-        why: None,
-        extension: String::new(),
-        ..Landed::default()
-    });
+    world.terminals.answer(Landed::new().with_reach(Reach::Window).with_why(None).with_extension(String::new()));
     world.click("跳过去");
 
     let jumped = world.terminals.jumped();
@@ -273,50 +260,29 @@ fn jump_prefers_desktop_app_for_desktop_transcripts_and_front_window_clears_unse
     world.terminals.set_front(vec!["desk-1".to_owned()]);
     world.fake.emit(
         WindowsV1::front(),
-        &Some(Window {
-            id: 42,
-            title: String::new(),
-            app: None,
-            pid: 100,
-            bounds: Bounds::default(),
-            minimized: false,
-            maximized: false,
-        }),
+        &Some(Window::new(42, String::new(), 100, Bounds::default(), false, false).with_app(None)),
     );
     assert!(!world.fake.plugin().unseen.contains("desk-1"));
 
-    world.terminals.answer(Landed {
-        reach: Reach::Nowhere,
-        why: Some(Why::NotRunning),
-        extension: String::new(),
-        ..Landed::default()
-    });
+    world.terminals.answer(Landed::new().with_reach(Reach::Nowhere).with_why(Some(Why::NotRunning)).with_extension(String::new()));
     world.click("跳过去");
     assert!(world.shows("应用没开着"));
 
     let mut orca = World::new();
     let mut env = std::collections::BTreeMap::new();
     env.insert("ORCA_PANE_KEY".to_owned(), "pane-1".to_owned());
-    let told = Told {
-        channel: "status".to_owned(),
-        args: vec!["antigravity".to_owned(), "ask".to_owned()],
-        body: json!({ "conversationId": "orca-1", "cwd": "C:/work/orca" }).to_string(),
-        arrived_ms: NOW,
-        env,
-        ..Told::default()
-    };
+    let told = Told::new()
+        .with_channel("status".to_owned())
+        .with_args(vec!["antigravity".to_owned(), "ask".to_owned()])
+        .with_body(json!({ "conversationId": "orca-1", "cwd": "C:/work/orca" }).to_string())
+        .with_arrived_ms(NOW)
+        .with_env(env);
     orca.fake.emit(RelayV1::told(), &told);
     assert!(!orca.harness.latest()[0].stale);
     orca.fake.pass(60 * 60_000);
     orca.fake.emit(
         TimerV1::due(),
-        &Due {
-            id: "stale".to_owned(),
-            seq: 2,
-            due_ms: 0,
-            fired_ms: 0,
-            missed: false,
-        },
+        &Due::new("stale".to_owned(), 2, 0, 0).with_missed(false),
     );
     assert!(orca.harness.latest()[0].stale);
 }

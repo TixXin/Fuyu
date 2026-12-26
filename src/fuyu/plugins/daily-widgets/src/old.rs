@@ -211,9 +211,7 @@ pub async fn parse(raw: &str, timer: Arc<dyn Timer>) -> Option<OldDaily> {
 }
 
 pub async fn fetch(legacy: Arc<dyn Legacy>, timer: Arc<dyn Timer>) -> Result<FetchOutcome, Failure> {
-    let wanted = Wanted {
-        keys: vec![DAILY_WIDGETS_KEY.to_owned()],
-    };
+    let wanted = Wanted::new(vec![DAILY_WIDGETS_KEY.to_owned()]);
     let settings = legacy.settings(Caller::default(), wanted).await?;
     let Some(raw) = settings.values.get(DAILY_WIDGETS_KEY) else {
         return Ok(if settings.complete {

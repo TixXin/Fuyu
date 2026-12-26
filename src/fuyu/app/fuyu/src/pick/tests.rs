@@ -16,7 +16,7 @@ fn frozen(mut picture: Grab, paint: impl Fn(usize) -> [u8; 4]) -> Frozen {
         *dot = paint(at);
     }
     let bounds = Area { x: 0, y: 0, width: picture.width as i32 / 2, height: picture.height as i32 / 2 };
-    let display = Display { id: "1".into(), bounds, work_area: bounds, scale: 2.0, primary: true };
+    let display = Display::new("1".into(), bounds, bounds, 2.0, true);
     Frozen { screen: 1, display, picture, windows: Vec::new(), chosen: Some(Area { x: 0, y: 0, width: bounds.width * 2, height: bounds.height * 2 }) }
 }
 

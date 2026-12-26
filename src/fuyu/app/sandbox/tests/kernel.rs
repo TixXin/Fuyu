@@ -260,11 +260,7 @@ async fn a_built_plugin_starts_draws_its_page_and_goes() {
         .iter()
         .filter(|entry| entry.kind == Point::IslandPage)
     {
-        let frame = Frame {
-            width: 360,
-            height: 420,
-            dark: true,
-        };
+        let frame = Frame::new(360, 420, true);
         let page = world
             .kernel
             .render(&id, Surface::page(&entry.id), frame)

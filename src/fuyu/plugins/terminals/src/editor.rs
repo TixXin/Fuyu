@@ -38,7 +38,7 @@ pub fn extension_among<'a>(folders: &[&'a str], obsolete: &Value) -> Option<&'st
 pub async fn installed_extension(fs: &dyn Fs, folder: &str) -> Option<&'static str> {
     let home = fs.known_dirs(Caller::default(), ()).await.ok()?.home?;
     let extensions = format!("{}/{folder}/extensions", home.replace('\\', "/").trim_end_matches('/'));
-    let listing = fs.list(Caller::default(), At { path: extensions.clone() }).await.ok()?;
+    let listing = fs.list(Caller::default(), At::new(extensions.clone())).await.ok()?;
     let folders: Vec<&str> =
         listing.entries.iter().filter(|one| one.kind != Kind::File).map(|one| one.name.as_str()).collect();
     let obsolete = text_of(fs, &format!("{extensions}/.obsolete"))

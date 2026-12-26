@@ -62,7 +62,7 @@ impl MobileBridge {
                 self.run.relay_error.clear();
             }
             let links = cx.service::<LinksV1>();
-            let dial = Dial { name, url: url.clone(), max_bytes: MAX_FRAME, ping: ping(cx.now_ms()), ping_ms: PING_MS };
+            let dial = Dial::new().with_name(name).with_url(url.clone()).with_max_bytes(MAX_FRAME).with_ping(ping(cx.now_ms())).with_ping_ms(PING_MS);
             cx.send(async move { links.dial(Caller::default(), dial).await });
         }
     }
@@ -90,7 +90,7 @@ impl MobileBridge {
     fn drain(&mut self, name: String, cx: &mut Cx<Act>) {
         if add(&mut self.run.draining, name.clone()) {
             let timer = cx.service::<TimerV1>();
-            cx.run(async move { timer.wait(Caller::default(), Wait { millis: DRAIN_MS }).await }, move |_| Act::Drained(name));
+            cx.run(async move { timer.wait(Caller::default(), Wait::new(DRAIN_MS)).await }, move |_| Act::Drained(name));
         }
     }
 
@@ -105,7 +105,7 @@ impl MobileBridge {
             return;
         }
         let links = cx.service::<LinksV1>();
-        let hang_up = HangUp { name: name.to_owned() };
+        let hang_up = HangUp::new(name.to_owned());
         cx.send(async move { links.hang_up(Caller::default(), hang_up).await });
         if let Some(link) = self.link_of(name) {
             self.closed(link, cx);
@@ -226,7 +226,7 @@ impl MobileBridge {
         let now = self.rooms.secrets();
         for name in before.iter().filter(|name| !now.contains(name)).cloned() {
             let crypto = cx.service::<CryptoV1>();
-            cx.send(async move { crypto.erase(Caller::default(), Erase { name }).await });
+            cx.send(async move { crypto.erase(Caller::default(), Erase::new(name)).await });
         }
     }
 
@@ -247,7 +247,7 @@ impl MobileBridge {
         self.live.pair_room = Some(PairRoom { id: room_of(&pair.public.0), key: pair.key, public: pair.public.0 });
         self.sync_dials(cx);
         let timer = cx.service::<TimerV1>();
-        cx.run(async move { timer.wait(Caller::default(), Wait { millis: PAIR_READY_MS }).await }, move |_| Act::PairRoomReady(no));
+        cx.run(async move { timer.wait(Caller::default(), Wait::new(PAIR_READY_MS)).await }, move |_| Act::PairRoomReady(no));
     }
 
     fn pair_room_ready(&mut self, cx: &mut Cx<Act>) {

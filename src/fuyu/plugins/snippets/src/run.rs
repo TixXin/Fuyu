@@ -37,9 +37,9 @@ async fn save_export(fs: Arc<dyn Fs>, content: String, local_ms: i64) -> Result<
     let folder = folder.trim_end_matches('/');
     for number in 1..=NAMES {
         let path = format!("{folder}/{}", link::file_name(local_ms, number));
-        let states = fs.stat(Caller::default(), Stat { paths: vec![path.clone()] }).await?;
+        let states = fs.stat(Caller::default(), Stat::new(vec![path.clone()])).await?;
         if states.first().is_some_and(|status| status.state == State::Missing) {
-            let put = Put { path: path.clone(), content: Content::Bytes(Bytes(content.into_bytes())) };
+            let put = Put::new(path.clone(), Content::Bytes(Bytes(content.into_bytes())));
             fs.write(Caller::default(), put).await?;
             return Ok(path);
         }
@@ -101,7 +101,7 @@ impl Snippets {
                     cx.t(key).to_owned()
                 });
                 let search = cx.service::<SearchSourceV1>();
-                let ran = Ran { run, problem, ..Ran::default() };
+                let ran = Ran::new(run).with_problem(problem);
                 cx.send(async move { search.ran(Caller::default(), ran).await.map(drop) });
             }
             other => self.pressed(other, cx),
@@ -110,7 +110,7 @@ impl Snippets {
 
     fn retry_later(&mut self, cx: &mut Cx<Act>) {
         self.failures = self.failures.saturating_add(1);
-        let after = After { id: SAVE_TIMER.to_owned(), millis: retry_after(self.failures), notice: None };
+        let after = After::new(SAVE_TIMER.to_owned(), retry_after(self.failures));
         let timer = cx.service::<TimerV1>();
         cx.send(async move { timer.after(Caller::default(), after).await });
     }
@@ -354,7 +354,7 @@ impl Snippets {
     pub fn offer(cx: &mut Cx<Act>) {
         for store in synced::STORES {
             let sync = cx.service::<SyncDataV1>();
-            let offer = Offer { store: store.to_owned() };
+            let offer = Offer::new(store.to_owned());
             cx.send(async move { sync.offer(Caller::default(), offer).await.map(drop) });
         }
     }
@@ -363,6 +363,7 @@ impl Snippets {
         let (store, ask) = match &asked {
             Asked::Changes(since) => (since.store.clone(), since.ask),
             Asked::Write(write) => (write.store.clone(), write.ask),
+            _ => return,
         };
         if !synced::STORES.contains(&store.as_str()) {
             return;
@@ -375,7 +376,7 @@ impl Snippets {
                 let pages = if loaded {
                     synced::pages(&lock(&self.book), ask, &store, since.since)
                 } else {
-                    vec![Page { ask, store, failed, ..Page::default() }]
+                    vec![Page::default().with_ask(ask).with_store(store).with_failed(failed)]
                 };
                 cx.send(async move {
                     for page in pages {
@@ -389,9 +390,10 @@ impl Snippets {
                     synced::write(&mut lock(&self.book), &store, &write.entries);
                     self.settle(cx);
                 }
-                let written = Written { ask, store, mark: 0, failed };
+                let written = Written::new(ask, store).with_mark(0).with_failed(failed);
                 cx.send(async move { sync.wrote(Caller::default(), written).await.map(drop) });
             }
+            _ => {},
         }
     }
 
@@ -399,7 +401,7 @@ impl Snippets {
         let (changed, loaded) = {
             let book = lock(&self.book);
             let count = |number: usize| u32::try_from(number).unwrap_or(u32::MAX);
-            (Changed { phrases: count(book.phrases.len()), bookmarks: count(book.links.len()) }, book.loaded)
+            (Changed::new().with_phrases(count(book.phrases.len())).with_bookmarks(count(book.links.len())), book.loaded)
         };
         if !loaded {
             return;
@@ -407,7 +409,7 @@ impl Snippets {
         cx.run(store::flush(Arc::clone(&self.book), self.services(cx).db), Act::Flushed);
         for store in synced::STORES {
             let sync = cx.service::<SyncDataV1>();
-            let offer = Offer { store: store.to_owned() };
+            let offer = Offer::new(store.to_owned());
             cx.send(async move { sync.changed(Caller::default(), offer).await.map(drop) });
         }
         cx.publish(SnippetsV1::changed(), &changed);
@@ -427,7 +429,7 @@ impl Snippets {
 
     fn show(&mut self, target: String, cx: &mut Cx<Act>) {
         let shell = cx.service::<ShellIntegrationV1>();
-        cx.run(async move { shell.open(Caller::default(), Open { target }).await }, Act::Shown);
+        cx.run(async move { shell.open(Caller::default(), Open::new(target)).await }, Act::Shown);
     }
 
     fn ran(&mut self, run: Run, cx: &mut Cx<Act>) {
@@ -441,7 +443,7 @@ impl Snippets {
             let shell = cx.service::<ShellIntegrationV1>();
             let work = async move {
                 let target = url.ok_or_else(|| Failure::new(Failure::NOT_FOUND, "the bookmark is gone"))?;
-                shell.open(Caller::default(), Open { target }).await
+                shell.open(Caller::default(), Open::new(target)).await
             };
             cx.run(work, move |outcome| Act::Ran(id, outcome));
         }
@@ -454,7 +456,7 @@ impl Snippets {
         for data in held.into_iter().flatten() {
             if let Data::Blob(id) = data {
                 let (blob, id) = (cx.service::<BlobV1>(), *id);
-                cx.send(async move { blob.release(Caller::default(), BlobId { id }).await.map(drop) });
+                cx.send(async move { blob.release(Caller::default(), BlobId::new(id)).await.map(drop) });
             }
         }
         let fresh = now(cx).saturating_sub(change.at_ms) <= FRESH_MS;
@@ -488,14 +490,12 @@ impl Snippets {
         let buttons: Vec<Button> =
             if known { Vec::new() } else { vec![button(cx.t("offer.save")).primary().on(Act::Bookmark)] };
         let title = cx.t(if known { "offer.known" } else { "offer.title" }).to_owned();
-        let banner = Banner {
-            title,
-            body: label(url),
-            icon: Some(fuyu_plugin::view::IconSource::Name("link".to_owned())),
-            buttons,
-            ttl_ms: BANNER_MS,
-            ..Banner::default()
-        };
+        let banner = Banner::new()
+            .with_title(title)
+            .with_body(label(url))
+            .with_icon(Some(fuyu_plugin::view::IconSource::Name("link".to_owned())))
+            .with_buttons(buttons)
+            .with_ttl_ms(BANNER_MS);
         cx.banner(BANNER, &banner);
     }
 
@@ -510,7 +510,7 @@ impl Snippets {
             Err(Refused::Full) => cx.t("notice.fullLinks"),
             Err(_) => cx.t("offer.failed"),
         };
-        let banner = Banner { title: title.to_owned(), body: label(&url), ttl_ms: ANSWER_MS, ..Banner::default() };
+        let banner = Banner::new().with_title(title.to_owned()).with_body(label(&url)).with_ttl_ms(ANSWER_MS);
         cx.banner(BANNER, &banner);
         if added.is_ok() {
             self.settle(cx);

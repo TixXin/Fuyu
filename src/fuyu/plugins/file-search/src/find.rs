@@ -61,7 +61,7 @@ pub struct Found {
 }
 
 fn run(program: String, args: Vec<String>, timeout_ms: u64) -> Run {
-    Run { program, args, timeout_ms: Some(timeout_ms), ..Run::default() }
+    Run::new(program).with_args(args).with_timeout_ms(Some(timeout_ms))
 }
 
 fn failed(failure: &Failure) -> Status {
@@ -113,7 +113,7 @@ async fn spotlight(services: &Services, ask: &Ask, found: &mut Found) {
         Scope::Common => {
             let dirs = known(services).await;
             let paths: Vec<String> = [dirs.desktop, dirs.downloads, dirs.documents].into_iter().flatten().collect();
-            let there = services.fs.stat(Caller::default(), Stat { paths: paths.clone() }).await.unwrap_or_default();
+            let there = services.fs.stat(Caller::default(), Stat::new(paths.clone())).await.unwrap_or_default();
             let kept: Vec<String> = paths.into_iter().zip(there).filter(|(_, status)| status.state == State::Present).map(|(path, _)| path).collect();
             if kept.is_empty() { dirs.home.into_iter().collect() } else { kept }
         }
@@ -134,7 +134,7 @@ pub async fn look_at(services: &Services, hits: Vec<Hit>) -> Vec<Hit> {
         return hits;
     }
     let paths = hits.iter().take(MAX_STAT).map(|hit| hit.path.clone()).collect();
-    let Ok(statuses) = services.fs.stat(Caller::default(), Stat { paths }).await else { return hits };
+    let Ok(statuses) = services.fs.stat(Caller::default(), Stat::new(paths)).await else { return hits };
     let mut statuses = statuses.into_iter();
     hits.into_iter()
         .filter_map(|mut hit| match statuses.next() {
@@ -150,7 +150,7 @@ pub async fn look_at(services: &Services, hits: Vec<Hit>) -> Vec<Hit> {
 
 pub async fn search(services: Services, ask: Ask, tools: Option<Tools>) -> Found {
     if ask.after_ms > 0 {
-        let wait = Wait { millis: ask.after_ms };
+        let wait = Wait::new(ask.after_ms);
         if let Err(failure) = services.timer.wait(Caller::default(), wait).await {
             eprintln!("could not wait: {failure}");
         }

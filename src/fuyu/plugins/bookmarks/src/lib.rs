@@ -223,7 +223,7 @@ impl Bookmarks {
         };
         self.notice = None;
         let shell = cx.service::<ShellIntegrationV1>();
-        cx.run(async move { shell.open(Caller::default(), Open { target: url }).await }, Act::Opened);
+        cx.run(async move { shell.open(Caller::default(), Open::new(url)).await }, Act::Opened);
     }
 
     fn copy_bookmark(&mut self, id: &str, markdown: bool, cx: &mut Cx<Act>) {
@@ -233,7 +233,7 @@ impl Bookmarks {
         };
         self.notice = None;
         let clipboard = cx.service::<ClipboardV1>();
-        let req = Write { content: Content::text(text), unrecorded: false };
+        let req = Write::new(Content::text(text)).with_unrecorded(false);
         cx.run(async move { clipboard.write(Caller::default(), req).await }, move |res| Act::Copied(markdown, res));
     }
 
@@ -270,31 +270,31 @@ impl Bookmarks {
 
     fn run_picked(&mut self, run: Run, cx: &mut Cx<Act>) {
         let Some(bookmark) = self.find(&run.item).cloned() else {
-            let ran = Ran { run: run.run, problem: Some(cx.t("notice.gone").to_owned()), ..Ran::default() };
+            let ran = Ran::new(run.run).with_problem(Some(cx.t("notice.gone").to_owned()));
             source::report(ran, cx);
             return;
         };
         match run.action.as_str() {
             source::ACTION_DETAILS => {
                 self.detail = Some(bookmark.id);
-                let ran = Ran { run: run.run, page: page::PAGE.into(), ..Ran::default() };
+                let ran = Ran::new(run.run).with_page(page::PAGE.into());
                 source::report(ran, cx);
             }
             source::ACTION_COPY_URL => {
                 let clipboard = cx.service::<ClipboardV1>();
-                let req = Write { content: Content::text(bookmark.url), unrecorded: false };
+                let req = Write::new(Content::text(bookmark.url)).with_unrecorded(false);
                 let id = run.run;
                 cx.run(async move { clipboard.write(Caller::default(), req).await }, move |res| Act::RanCopy(id, false, res));
             }
             source::ACTION_COPY_MARKDOWN => {
                 let clipboard = cx.service::<ClipboardV1>();
-                let req = Write { content: Content::text(markdown_link(&bookmark)), unrecorded: false };
+                let req = Write::new(Content::text(markdown_link(&bookmark))).with_unrecorded(false);
                 let id = run.run;
                 cx.run(async move { clipboard.write(Caller::default(), req).await }, move |res| Act::RanCopy(id, true, res));
             }
             _ => {
                 let shell = cx.service::<ShellIntegrationV1>();
-                let target = Open { target: bookmark.url };
+                let target = Open::new(bookmark.url);
                 let id = run.run;
                 cx.run(async move { shell.open(Caller::default(), target).await }, move |res| Act::RanOpen(id, res));
             }
@@ -359,7 +359,8 @@ impl Plugin for Bookmarks {
         page::view(self, env)
     }
 
-    fn rows(&self, _surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+    fn rows(&self, request: fuyu_plugin::RowsRequest<'_>) -> Vec<Row> {
+        let fuyu_plugin::RowsRequest { list, from, to, env, .. } = request;
         if list == page::LIST { page::rows(self, from, to, env) } else { Vec::new() }
     }
 
@@ -453,16 +454,16 @@ impl Plugin for Bookmarks {
             }
             Act::RanOpen(run, result) => {
                 let problem = result.err().map(|failure| cx.tf("notice.openFailed", &[("why", &failure.message)]));
-                source::report(Ran { run, problem, ..Ran::default() }, cx);
+                source::report(Ran::new(run).with_problem(problem), cx);
             }
             Act::RanCopy(run, markdown, result) => {
                 let ran = match result {
                     Ok(()) => {
                         let key = if markdown { "notice.copiedMarkdown" } else { "notice.copiedUrl" };
-                        Ran { run, message: cx.t(key).to_owned(), ..Ran::default() }
+                        Ran::new(run).with_message(cx.t(key).to_owned())
                     }
                     Err(failure) => {
-                        Ran { run, problem: Some(cx.tf("notice.copyFailed", &[("why", &failure.message)])), ..Ran::default() }
+                        Ran::new(run).with_problem(Some(cx.tf("notice.copyFailed", &[("why", &failure.message)])))
                     }
                 };
                 source::report(ran, cx);

@@ -70,7 +70,7 @@ impl Kept {
     }
 
     pub fn held(&self) -> Held {
-        Held { mark: self.mark.clone(), count: u32::try_from(self.entries.len()).unwrap_or(u32::MAX) }
+        Held::new().with_mark(self.mark.clone()).with_count(u32::try_from(self.entries.len()).unwrap_or(u32::MAX))
     }
 }
 
@@ -132,16 +132,13 @@ fn clean(item: Item, longest_id: usize) -> Option<Item> {
         return None;
     }
     let words = item.words.iter().map(|word| cut(word, 64)).filter(|word| !word.is_empty());
-    Some(Item {
-        title,
-        subtitle: cut(&item.subtitle, 300),
-        icon: cut(&item.icon, 64),
-        words: words.take(MAX_WORDS).collect(),
-        keyword: cut(&item.keyword, 16).to_lowercase(),
-        same_as: item.same_as,
-        actions: clean_actions(item.actions),
-        id: item.id,
-    })
+    Some(Item::new(item.id, title)
+        .with_subtitle(cut(&item.subtitle, 300))
+        .with_icon(cut(&item.icon, 64))
+        .with_words(words.take(MAX_WORDS).collect())
+        .with_keyword(cut(&item.keyword, 16).to_lowercase())
+        .with_same_as(item.same_as)
+        .with_actions(clean_actions(item.actions)))
 }
 
 fn clean_all(items: Vec<Item>, longest_id: usize) -> Vec<Item> {
@@ -157,12 +154,11 @@ fn clean_source(source: Source) -> Result<Source, Failure> {
         return Err(Failure::new(Failure::BAD_PARAMS, "the id or the keyword of the source is not allowed"));
     }
     let title = Some(cut(&source.title, 40)).filter(|title| !title.is_empty());
-    Ok(Source {
-        title: title.unwrap_or_else(|| source.id.clone()),
-        order: source.order.clamp(-1000, 1000),
-        actions: clean_actions(source.actions),
-        ..source
-    })
+    let mut source = source;
+    source.title = title.unwrap_or_else(|| source.id.clone());
+    source.order = source.order.clamp(-1000, 1000);
+    source.actions = clean_actions(source.actions);
+    Ok(source)
 }
 
 fn unregistered() -> Failure {
@@ -301,7 +297,7 @@ impl Book {
 
     pub fn order_put(&mut self, plugin: &str, request: Items) -> Result<Order, Failure> {
         let who = Who::new(plugin, request.source);
-        self.order(who, Change { put: request.items, mark: request.mark, ..Change::default() }, true)
+        self.order(who, Change::default().with_put(request.items).with_mark(request.mark), true)
     }
 
     pub fn order_change(&mut self, plugin: &str, request: Change) -> Result<Order, Failure> {
@@ -378,7 +374,7 @@ impl Book {
         let Some(at) = question.pending.iter().position(|(waits, _)| waits == who) else { return false };
         question.pending.remove(at);
         let mut seen = HashSet::new();
-        let found = items.into_iter().filter_map(|found| Some(Found { item: clean(found.item, LONGEST_ID)?, score: found.score }));
+        let found = items.into_iter().filter_map(|found| Some(Found::new(clean(found.item, LONGEST_ID)?, found.score)));
         let found = found.filter(|found| seen.insert(found.item.id.clone())).take(MAX_FOUND).collect();
         question.found.push((who.clone(), found));
         self.say(who, problem);

@@ -20,7 +20,7 @@ fn released(fake: &Fake<Search>) -> Vec<u64> {
 }
 
 fn hand_over(fake: &mut Fake<Search>, call: u64, blob: u64) {
-    fake.reply(call, &Made { blob: Some(blob), ..Made::default() });
+    fake.reply(call, &Made::default().with_blob(Some(blob)));
 }
 
 fn drawn_icons(fake: &mut Fake<Search>) -> Vec<Option<String>> {

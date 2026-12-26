@@ -17,25 +17,22 @@ use screenshot::{Act, Screenshot};
 use serde_json::json;
 
 fn text_of(text: &str) -> Recognized {
-    Recognized { text: text.to_owned(), ..Recognized::default() }
+    Recognized::new().with_text(text.to_owned())
 }
 
 fn words(line: &[&str]) -> Recognized {
     let words = line
         .iter()
         .enumerate()
-        .map(|(n, text)| Word {
-            text: (*text).to_owned(),
-            bounds: fuyu_system_image::Rect { x: 10 + 100 * i32::try_from(n).unwrap_or(0), y: 10, width: 90, height: 20 },
-        })
+        .map(|(n, text)| Word::new((*text).to_owned(), fuyu_system_image::Rect::new(10 + 100 * i32::try_from(n).unwrap_or(0), 10, 90, 20)))
         .collect();
-    let line = Line { words, ..Line::default() };
-    Recognized { text: "x".to_owned(), paragraphs: vec![Paragraph { lines: vec![line], ..Paragraph::default() }], latin_missing: false }
+    let line = Line::default().with_words(words);
+    Recognized::new().with_text("x".to_owned()).with_paragraphs(vec![Paragraph::default().with_lines(vec![line])]).with_latin_missing(false)
 }
 
 fn window(name: &str, title: &str, own: bool) -> Window {
-    let app = App { name: name.to_owned(), file: format!("{name}.exe"), path: format!("C:/apps/{name}.exe"), own };
-    Window { id: 1, title: title.to_owned(), app: Some(app), pid: 9, bounds: Bounds::default(), minimized: false, maximized: false }
+    let app = App::new(name.to_owned(), format!("{name}.exe"), format!("C:/apps/{name}.exe"), own);
+    Window::new(1, title.to_owned(), 9, Bounds::default(), false, false).with_app(Some(app))
 }
 
 fn closed(desk: &Desk) -> bool {
@@ -266,7 +263,7 @@ fn the_colour_is_copied_and_the_cover_stays() {
     let desk = Desk::new();
     let mut fake = desk.start();
     fake.command("region");
-    desk.tell(&mut fake, What::Color { color: "#336699".to_owned() });
+    desk.tell(&mut fake, What::color("#336699".to_owned()));
     assert_eq!(desk.clipboard.content().text, Some(Data::Inline("#336699".to_owned())));
     assert_eq!(notices(&desk), ["已复制 #336699"]);
 }
@@ -284,7 +281,7 @@ fn a_delayed_capture_counts_down_and_a_second_press_cancels() {
     assert!(fake.trail("delay").is_none());
 
     fake.command("delayed");
-    let due = Due { id: "delay".to_owned(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let due = Due::new("delay".to_owned(), 1, 0, 0).with_missed(false);
     fake.emit(TimerV1::due(), &due);
     assert!(fake.trail("delay").is_none());
     assert_eq!(desk.pick.opens().len(), 1);
@@ -297,7 +294,7 @@ fn print_screen_is_taken_only_when_wanted() {
     assert!(desk.hotkey.held().is_empty());
     let mut fake_on = desk.fake().setting("printScreen", true).start();
     assert_eq!(desk.hotkey.held()[0].accelerator, "PrintScreen");
-    fake_on.emit(HotkeyV1::pressed(), &Hit { id: "printscreen".to_owned() });
+    fake_on.emit(HotkeyV1::pressed(), &Hit::new("printscreen".to_owned()));
     assert_eq!(desk.pick.opens().len(), 1);
     fake.command("region");
     assert_eq!(desk.pick.opens().len(), 2);
@@ -383,8 +380,8 @@ fn the_style_chosen_on_the_cover_is_offered_next_time_until_the_setting_changes(
     let desk = Desk::new();
     let mut fake = desk.start();
     fake.command("region");
-    let chosen = Style { color: 0x0034_c759, level: Level::Thick, fill: Fill::Solid, boxed: true };
-    desk.tell(&mut fake, What::Styled { style: chosen });
+    let chosen = Style::new(0x0034_c759, Level::Thick, Fill::Solid, true);
+    desk.tell(&mut fake, What::styled(chosen));
     desk.done(&mut fake);
     fake.command("region");
     assert_eq!(desk.pick.opens()[1].style, Some(chosen));
@@ -393,11 +390,11 @@ fn the_style_chosen_on_the_cover_is_offered_next_time_until_the_setting_changes(
     let state = fake.saved().expect("state");
     let mut again = desk.fake().state(state.clone()).setting("level", "thin").start();
     again.command("region");
-    assert_eq!(desk.pick.opens()[2].style, Some(Style { level: Level::Thin, ..chosen }));
+    assert_eq!(desk.pick.opens()[2].style, Some(chosen.with_level(Level::Thin)));
 }
 
 fn bound(plugin: &str, id: &str, key: Option<&str>) -> Command {
-    Command { plugin: plugin.to_owned(), id: id.to_owned(), key: key.map(str::to_owned), ..Command::default() }
+    Command::new().with_plugin(plugin.to_owned()).with_id(id.to_owned()).with_key(key.map(str::to_owned))
 }
 
 fn says(fake: &mut Fake<Screenshot>, words: &str) -> bool {

@@ -274,11 +274,7 @@ impl Listener {
             if changes.len() == MAX_TOLD {
                 self.tell(std::mem::take(&mut changes), false)?;
             }
-            changes.push(Change {
-                path: self.name(path),
-                kind,
-                dir,
-            });
+            changes.push(Change::new(self.name(path), kind, dir));
             Ok(())
         })?;
         if !changes.is_empty() || gone {
@@ -293,11 +289,7 @@ impl Listener {
             return Ok(());
         }
         self.out
-            .send(&Changed {
-                path: self.asked.clone(),
-                changes,
-                gone,
-            })
+            .send(&Changed::new(self.asked.clone(), changes).with_gone(gone))
             .map_err(|failure| Error::failed(failure.message))
     }
 

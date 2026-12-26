@@ -21,6 +21,7 @@ pub(crate) fn button(made: &view::Button, id: SharedString, at: &At) -> Button {
         view::ButtonStyle::Plain => ButtonStyle::Plain,
         view::ButtonStyle::Primary => ButtonStyle::Primary,
         view::ButtonStyle::Ghost => ButtonStyle::Ghost,
+        _ => ButtonStyle::Plain,
     })
     .tone(convert::tone(made.tone))
     .size(convert::size(made.size))

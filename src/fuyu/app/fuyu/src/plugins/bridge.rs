@@ -304,7 +304,7 @@ impl Bridge {
         if let Some(kernel) = self.kernel()
             && !action.is_empty()
         {
-            kernel.press(&at.plugin, at.surface.clone(), UserAct { action, ..UserAct::default() }, seal);
+            kernel.press(&at.plugin, at.surface.clone(), UserAct::new(action), seal);
         }
     }
 

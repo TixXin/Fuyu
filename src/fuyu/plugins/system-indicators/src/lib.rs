@@ -140,7 +140,7 @@ fn privacy_page(device: Device, system: &str) -> &'static str {
 fn open_privacy(device: Device, cx: &mut Cx<Act>) {
     let target = privacy_page(device, cx.system()).to_owned();
     let service = cx.service::<ShellIntegrationV1>();
-    cx.send(async move { service.open(Caller::default(), Open { target }).await });
+    cx.send(async move { service.open(Caller::default(), Open::new(target)).await });
 }
 
 fn config(env: &Env) -> Config {
@@ -201,7 +201,7 @@ impl Plugin for Indicators {
             }
             Act::CapsOff => {
                 let service = cx.service::<DeviceV1>();
-                cx.send(async move { service.set_caps_lock(Caller::default(), SetLock { on: false }).await });
+                cx.send(async move { service.set_caps_lock(Caller::default(), SetLock::new(false)).await });
             }
         }
     }
@@ -225,7 +225,7 @@ impl Indicators {
         if hide != self.osd_hidden {
             self.osd_hidden = hide;
             let service = cx.service::<ShellIntegrationV1>();
-            cx.send(async move { service.hide_system_osd(Caller::default(), HideOsd { hidden: hide }).await });
+            cx.send(async move { service.hide_system_osd(Caller::default(), HideOsd::new(hide)).await });
         }
 
         let caps: bool = cx.setting("capsLock");
@@ -301,7 +301,7 @@ impl Indicators {
         }
         self.volume_hold.touch(now);
         self.levels.volume = Some(to);
-        let request = SetVolume { level: f32::from(to) / 100.0, from: Some(f32::from(self.drag_from) / 100.0) };
+        let request = SetVolume::new(f32::from(to) / 100.0).with_from(Some(f32::from(self.drag_from) / 100.0));
         let service = cx.service::<AudioV1>();
         cx.send(async move { service.set_volume(Caller::default(), request).await });
         if cx.surface().is_some_and(|surface| surface.point == Point::Banner) {
@@ -315,7 +315,7 @@ impl Indicators {
         };
         self.brightness_hold.touch(cx.now_ms());
         self.levels.brightness = Some(to);
-        let request = SetBrightness { level: f32::from(to) / 100.0 };
+        let request = SetBrightness::new(f32::from(to) / 100.0);
         let service = cx.service::<ScreenV1>();
         cx.send(async move { service.set_brightness(Caller::default(), request).await });
         if cx.surface().is_some_and(|surface| surface.point == Point::Banner) {
@@ -361,13 +361,11 @@ impl Indicators {
 
     fn show_badge(&mut self, cx: &mut Cx<Act>) {
         if self.caps_watch.is_some() && caps::shows_badge(self.caps_on, config(cx)) {
-            let trail = Trail {
-                icon: Some(IconSource::Name("arrow-big-up".to_owned())),
-                name: cx.t("caps.on").to_owned(),
-                level: Level::Ambient,
-                on: if config(cx).badge_click { Action::of(&Act::CapsOff) } else { Action::default() },
-                ..Trail::default()
-            };
+            let trail = Trail::new()
+                .with_icon(Some(IconSource::Name("arrow-big-up".to_owned())))
+                .with_name(cx.t("caps.on").to_owned())
+                .with_level(Level::Ambient)
+                .with_on(if config(cx).badge_click { Action::of(&Act::CapsOff) } else { Action::default() });
             cx.trail(CAPS_BADGE, &trail);
         } else {
             cx.hide_trail(CAPS_BADGE);
@@ -381,13 +379,11 @@ impl Indicators {
             return;
         };
         let names: Vec<String> = used.iter().map(|device| view::used_by(*device, &self.holders, cx)).collect();
-        let trail = Trail {
-            icon: Some(IconSource::Name(if *first == Device::Camera { "camera" } else { "mic" }.to_owned())),
-            name: names.join(" · "),
-            tone: if used.contains(&Device::Microphone) { Tone::Warn } else { Tone::Good },
-            on: Action::of(if *first == Device::Camera { &Act::PrivacyCamera } else { &Act::PrivacyMicrophone }),
-            ..Trail::default()
-        };
+        let trail = Trail::new()
+            .with_icon(Some(IconSource::Name(if *first == Device::Camera { "camera" } else { "mic" }.to_owned())))
+            .with_name(names.join(" · "))
+            .with_tone(if used.contains(&Device::Microphone) { Tone::Warn } else { Tone::Good })
+            .with_on(Action::of(if *first == Device::Camera { &Act::PrivacyCamera } else { &Act::PrivacyMicrophone }));
         cx.trail(DEVICE_USE, &trail);
     }
 }

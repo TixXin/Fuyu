@@ -105,12 +105,7 @@ fn on_a_hidden_desktop() {
             (first.id, first.pid, first.minimized, first.maximized),
             (id(above), std::process::id(), false, false)
         );
-        let bounds = Bounds {
-            x: 10,
-            y: 20,
-            width: 80,
-            height: 40,
-        };
+        let bounds = Bounds::new(10, 20, 80, 40);
         assert_eq!(first.bounds, bounds);
         assert!(first.app.as_ref().is_some_and(|app| app.own));
         let _ = unsafe { ShowWindow(below, SW_SHOWMINNOACTIVE) };
@@ -171,7 +166,7 @@ fn windows_go_where_they_are_told() {
     let above = open(WINDOW_EX_STYLE(0), w!("above the framed one"), None);
     let _ = System.focus(id(above));
     let placed = |x, y, width, height| {
-        let wanted = Bounds { x, y, width, height };
+        let wanted = Bounds::new(x, y, width, height);
         assert_eq!(System.place(id(framed), wanted), Ok(wanted));
         assert_eq!(bounds(framed, false), wanted);
         let front = unsafe { GetForegroundWindow() };
@@ -191,7 +186,7 @@ fn windows_go_where_they_are_told() {
     let _ = unsafe { ShowWindow(framed, SW_SHOWMINNOACTIVE) };
     placed(5, 6, 700, 500);
     assert!(!unsafe { IsZoomed(framed) }.as_bool());
-    let least = System.place(id(framed), Bounds { x: 5, y: 6, width: 1, height: 1 }).unwrap();
+    let least = System.place(id(framed), Bounds::new(5, 6, 1, 1)).unwrap();
     assert!(least.width > 1 && (least.x, least.y) == (5, 6), "{least:?}");
     for window in [framed, above] {
         unsafe { DestroyWindow(window) }.unwrap();
@@ -200,7 +195,7 @@ fn windows_go_where_they_are_told() {
 
 #[test]
 fn a_border_that_cannot_be_one_is_not_added() {
-    let area = |x, y, width, height| Bounds { x, y, width, height };
+    let area = |x, y, width, height| Bounds::new(x, y, width, height);
     let wanted = area(100, 100, 500, 400);
     let borders = |outer, frame| place::with_borders(wanted, outer, frame);
     assert_eq!(borders(area(0, 0, 214, 107), area(7, 0, 200, 100)), area(93, 100, 514, 407));

@@ -148,7 +148,7 @@ impl Picks {
         {
             let mut state = self.lock();
             let Some(active) = state.of(session) else {
-                return Ok(Opened { session });
+                return Ok(Opened::new(session));
             };
             active.displays = displays.clone();
             active.windows = outlines.iter().map(|(window, _)| window.clone()).collect();
@@ -158,7 +158,7 @@ impl Picks {
         if controls && !outlines.is_empty() {
             self.read_controls(session, outlines, displays);
         }
-        Ok(Opened { session })
+        Ok(Opened::new(session))
     }
 
     fn ear(&self, session: u64) -> Ear {
@@ -202,9 +202,9 @@ impl Picks {
                     self.keep(session, *selection);
                 }
             }
-            Heard::Color(color) => self.tell(&active.owner, session, What::Color { color }),
-            Heard::Hints(shown) => self.tell(&active.owner, session, What::Hints { shown }),
-            Heard::Styled(style) => self.tell(&active.owner, session, What::Styled { style }),
+            Heard::Color(color) => self.tell(&active.owner, session, What::color(color)),
+            Heard::Hints(shown) => self.tell(&active.owner, session, What::hints(shown)),
+            Heard::Styled(style) => self.tell(&active.owner, session, What::styled(style)),
             Heard::Steer(steer) => {
                 if let Some(long) = &active.long {
                     _ = long.send(steer);
@@ -278,7 +278,7 @@ impl Picks {
             let (_, display, ratio) = active.displays.iter().find(|(screen, _, _)| *screen == selection.screen)?;
             let area = frozen::desktop(selection.area, display.bounds, *ratio);
             let window = selection.window.and_then(|id| active.windows.get(usize::try_from(id).ok()?).cloned());
-            let shot = Shot { blob, area, display: display.id.clone(), window };
+            let shot = Shot::new(blob, area, display.id.clone()).with_window(window);
             if selection.button.is_some() {
                 active.delivered = Some(selection.area);
             }
@@ -290,7 +290,7 @@ impl Picks {
             return;
         };
         let what = match selection.button {
-            Some(button) => What::Button { button, shot },
+            Some(button) => What::button(button, shot),
             None => What::Done(shot),
         };
         self.tell(&owner, session, what);
@@ -300,7 +300,7 @@ impl Picks {
         let mut state = self.lock();
         let Some(active) = state.of(session) else { return };
         active.waiting = false;
-        self.tell(&active.owner, session, What::Failed { reason: reason.to_owned(), open: true });
+        self.tell(&active.owner, session, What::failed(reason.to_owned(), true));
         self.stage.order(Order::GoOn { session, notice: String::new() });
     }
 
@@ -330,7 +330,10 @@ impl Picks {
         let mut state = self.lock();
         let active = state.owned(owner, session).ok_or_else(|| Error::not_found("that cover is gone"))?;
         let picked = active.delivered.ok_or_else(|| Error::invalid("no button was pressed on this cover"))?;
-        let patches = request.patches.into_iter().filter_map(|patch| Some(Patch { area: frozen::inside(patch.area, picked)?, ..patch })).collect();
+        let patches = request.patches.into_iter().filter_map(|patch| {
+            let area = frozen::inside(patch.area, picked)?;
+            Some(patch.with_area(area))
+        }).collect();
         active.waiting = false;
         self.stage.order(Order::Patch { session, patches });
         self.stage.order(Order::GoOn { session, notice: request.notice });
@@ -393,7 +396,7 @@ impl Picks {
     }
 
     fn tell(&self, owner: &str, session: u64, what: What) {
-        self.sinks.send(owner, &Picked { session, what });
+        self.sinks.send(owner, &Picked::new(session, what));
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {

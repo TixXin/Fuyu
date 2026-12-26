@@ -18,11 +18,7 @@ mod tests {
     use super::*;
 
     fn muted(level: f32) -> Option<Volume> {
-        Some(Volume {
-            level,
-            muted: true,
-            unavailable: false,
-        })
+        Some(Volume::new(level, true, false))
     }
 
     #[test]
@@ -39,11 +35,7 @@ mod tests {
             !should_unmute(None, 1.0, None),
             "the earlier state is unknown"
         );
-        let open = Some(Volume {
-            level: 0.4,
-            muted: false,
-            unavailable: false,
-        });
+        let open = Some(Volume::new(0.4, false, false));
         assert!(!should_unmute(open, 0.9, None));
     }
 

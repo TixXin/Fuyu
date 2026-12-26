@@ -35,14 +35,11 @@ impl Wire {
         let file = File::options().write(true).create(true).truncate(false).open(into);
         let file = file.map_err(|error| format!("{}: {error}", into.display()))?;
         let headers = (from > 0).then(|| ("Range".to_owned(), format!("bytes={from}-"))).into_iter().collect();
-        let request = Request {
-            url: url.to_owned(),
-            headers,
-            receive: Receive::Base64,
-            idle_timeout_ms: 30_000,
-            total_timeout_ms: 600_000,
-            ..Request::default()
-        };
+        let request = Request::new(url.to_owned())
+            .with_headers(headers)
+            .with_receive(Receive::Base64)
+            .with_idle_timeout_ms(30_000)
+            .with_total_timeout_ms(600_000);
         let held = Arc::new(Mutex::new((file, 0_u64, 0_u16)));
         let writing = Arc::clone(&held);
         let asked = self.ask(request, move |chunk| {
@@ -60,7 +57,7 @@ impl Wire {
                     file.set_len(*length).map_err(failed)?;
                     file.seek(SeekFrom::Start(*length)).map_err(failed)?;
                 }
-                Chunk::Bytes { data } => {
+                Chunk::Bytes { data, .. } => {
                     let bytes = STANDARD.decode(data).map_err(|error| Error::failed(error.to_string()))?;
                     *length += bytes.len() as u64;
                     if *length > most {
@@ -85,12 +82,12 @@ impl Fetch for Wire {
     fn text(&self, url: &str) -> Result<String, String> {
         let got = Arc::new(Mutex::new(Got::default()));
         let into = Arc::clone(&got);
-        let request = Request { url: url.to_owned(), total_timeout_ms: 20_000, ..Request::default() };
+        let request = Request::new(url.to_owned()).with_total_timeout_ms(20_000);
         self.ask(request, move |chunk| {
             let mut got = into.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             match chunk {
                 Chunk::Head { status, .. } => got.status = status,
-                Chunk::Text { text } if got.text.len() + text.len() <= MOST_TEXT => got.text.push_str(&text),
+                Chunk::Text { text, .. } if got.text.len() + text.len() <= MOST_TEXT => got.text.push_str(&text),
                 Chunk::Text { .. } => return Err(Error::failed("the update list is too large")),
                 _ => {}
             }

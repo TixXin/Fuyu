@@ -9,7 +9,6 @@ use fuyu_libs_agents::{
 };
 use fuyu_plugin::{Movable, Texts};
 use fuyu_system_data::fs::Fs;
-use fuyu_system_relay::Relay;
 use serde_json::{Value, json};
 
 const GATED: &str = "^(Bash|Execute|RunCommand|Edit|Write|MultiEdit)$";
@@ -101,22 +100,20 @@ impl Harness for FactoryDroid {
         records::read(fs, chat)
     }
 
-    async fn check(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, program: String) -> Found {
+    async fn check(context: fuyu_libs_agents::HookContext) -> Found {
+        let fuyu_libs_agents::HookContext { fs, relay, path, program, .. } = context;
         let (shape, path) = target(&*fs, path).await;
         shape.check(fs, relay, path, program).await
     }
 
-    async fn install(
-        fs: Arc<dyn Fs>,
-        relay: Arc<dyn Relay>,
-        path: String,
-        program: String,
-    ) -> Result<Vec<String>, String> {
+    async fn install(context: fuyu_libs_agents::HookContext) -> Result<Vec<String>, String> {
+        let fuyu_libs_agents::HookContext { fs, relay, path, program, .. } = context;
         let (shape, path) = target(&*fs, path).await;
         shape.install(fs, relay, path, program).await
     }
 
-    async fn uninstall(fs: Arc<dyn Fs>, path: String, program: String, _kept: Vec<String>) -> Result<(), String> {
+    async fn uninstall(context: fuyu_libs_agents::Uninstall) -> Result<(), String> {
+        let fuyu_libs_agents::Uninstall { fs, path, program, .. } = context;
         let [top, nested_folder] = beside(&path);
         let mut done = Ok(());
         for (shape, path) in [(SETTINGS, path), (HOOKS_FILE, top), (HOOKS_FILE, nested_folder)] {

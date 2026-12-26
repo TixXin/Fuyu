@@ -47,7 +47,7 @@ impl Agents for Others {
 pub fn fakes(config: Option<&str>) -> (Arc<FakeRelay>, Arc<FakeFs>) {
     let relay = Arc::new(FakeRelay::default());
     let fs = Arc::new(FakeFs::default());
-    fs.set_known(KnownDirs { home: Some("C:\\home".to_owned()), ..KnownDirs::default() });
+    fs.set_known(KnownDirs::new().with_home(Some("C:\\home".to_owned())));
     if let Some(config) = config {
         fs.put(CONFIG, config);
     }
@@ -146,18 +146,16 @@ impl World {
     pub fn says_of(&mut self, session: &str, event: &str, extra: Value) {
         let mut body = json!({ "session_id": session, "hook_event_name": event, "cwd": "C:/work/app" });
         body.as_object_mut().expect("body").extend(extra.as_object().expect("extra").clone());
-        let told = Told {
-            channel: "status".to_owned(),
-            args: vec!["kimiCode".to_owned()],
-            body: body.to_string(),
-            arrived_ms: 1,
-            ..Told::default()
-        };
+        let told = Told::new()
+            .with_channel("status".to_owned())
+            .with_args(vec!["kimiCode".to_owned()])
+            .with_body(body.to_string())
+            .with_arrived_ms(1);
         assert_eq!(self.fake.emit(RelayV1::told(), &told), 1);
     }
 
     pub fn disk_changed(&mut self) -> usize {
-        let changed = Changed { path: format!("{FOLDER}/sessions"), changes: Vec::new(), gone: false };
+        let changed = Changed::new(format!("{FOLDER}/sessions"), Vec::new()).with_gone(false);
         self.fake.emit(FsV1::changed(), &changed)
     }
 

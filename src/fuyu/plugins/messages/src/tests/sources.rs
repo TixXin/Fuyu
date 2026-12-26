@@ -6,19 +6,11 @@ use crate::source::{
 };
 
 fn sender(id: &str, name: &str) -> Sender {
-    Sender {
-        id: id.into(),
-        name: name.into(),
-    }
+    Sender::new().with_id(id.into()).with_name(name.into())
 }
 
 fn app(file: &str) -> App {
-    App {
-        name: file.rsplit_once('.').map_or(file, |(name, _)| name).into(),
-        file: file.into(),
-        path: String::new(),
-        own: false,
-    }
+    App::new(file.rsplit_once('.').map_or(file, |(name, _)| name).into(), file.into(), String::new(), false)
 }
 
 #[test]

@@ -302,8 +302,8 @@ mod tests {
     }
 
     fn notice(actions: &[&str], snooze: bool) -> Notice {
-        let actions = actions.iter().map(|id| Action { id: (*id).to_owned(), label: id.to_uppercase() }).collect();
-        Notice { title: "tea".into(), actions, snooze, ..Notice::default() }
+        let actions = actions.iter().map(|id| Action::new((*id).to_owned(), id.to_uppercase())).collect();
+        Notice::new("tea".into()).with_actions(actions).with_snooze(snooze)
     }
 
     #[test]
@@ -332,7 +332,7 @@ mod tests {
             messages: None,
         });
         let timer = open();
-        timer.after("a", After { id: "tea".into(), millis: 0, notice: Some(notice(&[], false)) }).unwrap();
+        timer.after("a", After::new("tea".into(), 0).with_notice(Some(notice(&[], false)))).unwrap();
         timer.step();
         let queued = Queued::default();
         let id = key("a", "tea");
@@ -368,12 +368,12 @@ mod tests {
             messages: None,
         });
         for (action, id) in [("press done", "tea"), (LATER, "egg")] {
-            timer.after("@a/b", After { id: id.into(), millis: 1, notice: Some(notice(&["done"], true)) }).unwrap();
+            timer.after("@a/b", After::new(id.into(), 1).with_notice(Some(notice(&["done"], true)))).unwrap();
             std::thread::sleep(std::time::Duration::from_millis(20));
             timer.step();
             press(&timer, &key("@a/b", id), action);
         }
         assert_eq!(*heard.0.lock().unwrap(), ["rang ring @a/b tea", "over ring @a/b tea", "rang ring @a/b egg", "over ring @a/b egg"]);
-        assert!(timer.cancel("@a/b", &fuyu_system_base::timer::Cancel { id: "egg".into() }).unwrap(), "it rings again later");
+        assert!(timer.cancel("@a/b", &fuyu_system_base::timer::Cancel::new("egg".into())).unwrap(), "it rings again later");
     }
 }

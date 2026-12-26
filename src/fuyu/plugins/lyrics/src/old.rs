@@ -248,9 +248,9 @@ enum ReadOutcome {
 async fn read_file(fs: &dyn Fs, path: &str) -> Result<ReadOutcome, Failure> {
     let mut text = Text::default();
     loop {
-        let request = Read { path: path.to_owned(), offset: text.read(), length: Some(PIECE), blob: false };
+        let request = Read::new(path.to_owned()).with_offset(text.read()).with_length(Some(PIECE)).with_blob(false);
         match fs.read(Caller::default(), request).await {
-            Ok(Contents { content: Content::Bytes(Bytes(more)), size }) => {
+            Ok(Contents { content: Content::Bytes(Bytes(more)), size, .. }) => {
                 if size > MAX_FILE_BYTES || text.read() + more.len() as u64 > MAX_FILE_BYTES {
                     return Ok(ReadOutcome::Skip);
                 }
@@ -260,7 +260,7 @@ async fn read_file(fs: &dyn Fs, path: &str) -> Result<ReadOutcome, Failure> {
                     None => return Ok(ReadOutcome::Skip),
                 }
             }
-            Ok(Contents { content: Content::Text(whole), size }) => {
+            Ok(Contents { content: Content::Text(whole), size, .. }) => {
                 if size > MAX_FILE_BYTES || whole.len() as u64 > MAX_FILE_BYTES {
                     return Ok(ReadOutcome::Skip);
                 }
@@ -278,15 +278,15 @@ async fn write_text(fs: &dyn Fs, path: String, text: String) -> Result<(), Failu
     let chunk_size = PIECE as usize;
     let mut chunks = bytes.chunks(chunk_size);
     let first = chunks.next().unwrap_or_default().to_vec();
-    fs.write(Caller::default(), Put { path: path.clone(), content: Content::Bytes(Bytes(first)) }).await?;
+    fs.write(Caller::default(), Put::new(path.clone(), Content::Bytes(Bytes(first)))).await?;
     for more in chunks {
-        fs.append(Caller::default(), Put { path: path.clone(), content: Content::Bytes(Bytes(more.to_vec())) }).await?;
+        fs.append(Caller::default(), Put::new(path.clone(), Content::Bytes(Bytes(more.to_vec())))).await?;
     }
     Ok(())
 }
 
 async fn list_json(fs: &dyn Fs, folder: &str) -> Result<Vec<Entry>, Failure> {
-    match fs.list(Caller::default(), At { path: folder.to_owned() }).await {
+    match fs.list(Caller::default(), At::new(folder.to_owned())).await {
         Ok(listing) => Ok(listing
             .entries
             .into_iter()
@@ -311,7 +311,7 @@ async fn fetch_meta(legacy: Arc<dyn Legacy>, state: State) -> Meta {
     };
     meta.home = Some(home);
     if !state.settings {
-        let wanted = Wanted { keys: KEYS.iter().map(|key| (*key).to_owned()).collect() };
+        let wanted = Wanted::new(KEYS.iter().map(|key| (*key).to_owned()).collect());
         match legacy.settings(Caller::default(), wanted).await {
             Ok(settings) if settings.complete => {
                 let mut adopt_ok = true;
@@ -426,7 +426,7 @@ async fn migrate_cache(home: String, fs: Arc<dyn Fs>, timer: Arc<dyn Timer>, now
             }
         };
         if !created {
-            if let Err(failure) = fs.create_dir(Caller::default(), At { path: cache::FOLDER.to_owned() }).await {
+            if let Err(failure) = fs.create_dir(Caller::default(), At::new(cache::FOLDER.to_owned())).await {
                 eprintln!("the lyrics cache folder could not be created: {}", failure.code);
                 return Cache { done: false, brought };
             }

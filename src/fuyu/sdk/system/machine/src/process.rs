@@ -29,6 +29,7 @@ pub const MAX_OUTPUT: u64 = 4 * 1024 * 1024;
 /// looked up as [`Process::which`] does, so `npx` finds `npx.cmd` on Windows.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Run {
     /// A name or a full path.
     pub program: String,
@@ -56,9 +57,26 @@ pub struct Run {
     pub max_output: Option<u64>,
 }
 
+impl Run {
+    pub fn new(program: String) -> Self {
+        Self { program, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Run {
+    with_args => args: Vec<String>,
+    with_cwd => cwd: Option<String>,
+    with_env => env: BTreeMap<String, String>,
+    with_env_remove => env_remove: Vec<String>,
+    with_stdin => stdin: Option<String>,
+    with_timeout_ms => timeout_ms: Option<u64>,
+    with_max_output => max_output: Option<u64>,
+});
+
 /// What a program that ran to its end left behind.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Output {
     /// The exit code; none when a signal ended it.
     pub code: Option<i32>,
@@ -71,17 +89,38 @@ pub struct Output {
     pub truncated: bool,
 }
 
+impl Output {
+    pub fn new(stdout: String, stderr: String, truncated: bool) -> Self {
+        Self { stdout, stderr, truncated, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Output {
+    with_code => code: Option<i32>,
+    with_stdout => stdout: String,
+    with_stderr => stderr: String,
+    with_truncated => truncated: bool,
+});
+
 /// A program to look up.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Which {
     /// A file name, with or without `.exe`, `.cmd` and the like, or a path.
     pub name: String,
 }
 
+impl Which {
+    pub const fn new(name: String) -> Self {
+        Self { name }
+    }
+}
+
 /// A running process.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Entry {
     /// Its number.
     pub pid: u32,
@@ -91,17 +130,31 @@ pub struct Entry {
     pub name: String,
 }
 
+impl Entry {
+    pub const fn new(pid: u32, parent: u32, name: String) -> Self {
+        Self { pid, parent, name }
+    }
+}
+
 /// One process to ask about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Pid {
     /// Its number.
     pub pid: u32,
 }
 
+impl Pid {
+    pub const fn new(pid: u32) -> Self {
+        Self { pid }
+    }
+}
+
 /// One process to ask about, together with some of its environment variables.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Named {
     /// Its number.
     pub pid: u32,
@@ -110,10 +163,19 @@ pub struct Named {
     pub env: Vec<String>,
 }
 
+impl Named {
+    pub fn new(pid: u32) -> Self {
+        Self { pid, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Named { with_env => env: Vec<String> });
+
 /// What is known of one process. A part the system does not tell, for instance about a process of
 /// another user, is empty.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Info {
     /// Its number.
     pub pid: u32,
@@ -136,9 +198,24 @@ pub struct Info {
     pub started: Option<u64>,
 }
 
+impl Info {
+    pub fn new(pid: u32, parent: u32, name: String, args: Vec<String>, env: BTreeMap<String, String>) -> Self {
+        Self { pid, parent, name, args, env, path: None, tty: None, started: None }
+    }
+}
+
+fuyu_api::setters!(Info {
+    with_pid => pid: u32,
+    with_name => name: String,
+    with_path => path: Option<String>,
+    with_tty => tty: Option<String>,
+    with_started => started: Option<u64>,
+});
+
 /// The process whose end is waited for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Watch {
     /// Its number.
     pub pid: u32,
@@ -148,15 +225,32 @@ pub struct Watch {
     pub started: Option<u64>,
 }
 
+impl Watch {
+    pub fn new(pid: u32) -> Self {
+        Self { pid, started: None }
+    }
+}
+
+fuyu_api::setters!(Watch { with_started => started: Option<u64> });
+
 /// A watched process ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Exit {
     /// Its number.
     pub pid: u32,
     /// Its exit code; none when the system does not tell, or it had ended before the watch.
     pub code: Option<i32>,
 }
+
+impl Exit {
+    pub fn new(pid: u32) -> Self {
+        Self { pid, code: None }
+    }
+}
+
+fuyu_api::setters!(Exit { with_code => code: Option<i32> });
 
 /// The programs one plugin can keep running at a time.
 pub const MAX_KEPT: usize = 40;
@@ -177,6 +271,7 @@ pub const MAX_INPUT: usize = 1024 * 1024;
 /// Found and started as [`Run`] is. Its input is empty unless [`Keep::input`] is given.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Keep {
     /// The plugin's own name for it, at most 128 bytes.
     pub id: String,
@@ -202,6 +297,21 @@ pub struct Keep {
     pub input: Option<String>,
 }
 
+impl Keep {
+    pub fn new(id: String, program: String) -> Self {
+        Self { id, program, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Keep {
+    with_program => program: String,
+    with_args => args: Vec<String>,
+    with_cwd => cwd: Option<String>,
+    with_env => env: BTreeMap<String, String>,
+    with_env_remove => env_remove: Vec<String>,
+    with_input => input: Option<String>,
+});
+
 impl fmt::Debug for Keep {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         out.debug_struct("Keep")
@@ -219,14 +329,22 @@ impl fmt::Debug for Keep {
 /// The name of a kept program.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct KeptId {
     /// [`Keep::id`].
     pub id: String,
 }
 
+impl KeptId {
+    pub const fn new(id: String) -> Self {
+        Self { id }
+    }
+}
+
 /// A program that was started with [`Process::keep`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Kept {
     /// [`Keep::id`].
     pub id: String,
@@ -240,9 +358,18 @@ pub struct Kept {
     pub ended: Option<Ended>,
 }
 
+impl Kept {
+    pub fn new(id: String, pid: u32, run: u64, started_ms: u64) -> Self {
+        Self { id, pid, run, started_ms, ended: None }
+    }
+}
+
+fuyu_api::setters!(Kept { with_ended => ended: Option<Ended> });
+
 /// How a kept program ended.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Ended {
     /// The exit code; none when a signal ended it.
     pub code: Option<i32>,
@@ -252,9 +379,18 @@ pub struct Ended {
     pub truncated: bool,
 }
 
+impl Ended {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Ended { with_code => code: Option<i32>, with_truncated => truncated: bool });
+
 /// The kept program to listen to.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Follow {
     /// [`Keep::id`].
     pub id: String,
@@ -266,9 +402,18 @@ pub struct Follow {
     pub after: u64,
 }
 
+impl Follow {
+    pub fn new(id: String, run: u64) -> Self {
+        Self { id, run, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Follow { with_run => run: u64, with_after => after: u64 });
+
 /// Something a kept program printed, or its end.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Said {
     /// Counts up from one within a run and leaves out no number. When it jumps, as many lines are
     /// gone as numbers are missing: only so many wait for a plugin that does not listen, and only
@@ -282,6 +427,14 @@ pub struct Said {
     /// Set in the last one, which has no line: the program ended.
     pub ended: Option<Ended>,
 }
+
+impl Said {
+    pub fn new(seq: u64, line: String, error: bool) -> Self {
+        Self { seq, line, error, ended: None }
+    }
+}
+
+fuyu_api::setters!(Said { with_ended => ended: Option<Ended> });
 
 mod output_parts {
     use super::{Failure, MAX_OUTPUT, Output};

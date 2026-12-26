@@ -30,7 +30,7 @@ fn line(item: &Item, env: &Env) -> Row {
 
 pub fn open_page(cx: &mut Cx<Act>) {
     let island = cx.service::<IslandV1>();
-    cx.send(async move { island.open(Default::default(), Open { page: "main".to_owned() }).await });
+    cx.send(async move { island.open(Default::default(), Open::new().with_page("main".to_owned())).await });
 }
 
 pub fn widget(history: &History, tall: u32, env: &Env) -> Node {

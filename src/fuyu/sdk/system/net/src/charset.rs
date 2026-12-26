@@ -13,6 +13,7 @@ pub const MAX_TEXT: usize = 4 * 1024 * 1024;
 /// Bytes and the encoding they are in.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Text {
     /// The name as mails and web pages give it, in any case, such as `gb2312`. One that is not
     /// known counts as UTF-8.
@@ -20,6 +21,14 @@ pub struct Text {
     /// The bytes.
     pub data: Bytes,
 }
+
+impl Text {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Text { with_charset => charset: String, with_data => data: Bytes });
 
 service! {
     /// Reads older text encodings.

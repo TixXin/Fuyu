@@ -18,15 +18,25 @@ pub const SERVICE: &str = "paste/v1";
 
 /// How to paste.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Paste {
     /// Whether to press Enter after pasting.
     #[serde(default)]
     pub enter: bool,
 }
 
+impl Paste {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Paste { with_enter => enter: bool });
+
 /// What became of a paste. Whatever it is, the clipboard keeps what was written to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Pasted {
     /// The paste shortcut was sent.
     Sent,
@@ -37,6 +47,8 @@ pub enum Pasted {
     /// There is no window to paste into, or the user moved to another one meanwhile. Nothing more
     /// was pressed from then on: no paste, or a paste without its Enter.
     NoTarget,
+    #[serde(other)]
+    Unknown,
 }
 
 service! {

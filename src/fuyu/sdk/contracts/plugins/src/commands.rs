@@ -11,6 +11,7 @@ pub const SERVICE: &str = "commands/v1";
 /// One command of a plugin that is on.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Command {
     /// The plugin that has it.
     pub plugin: String,
@@ -21,6 +22,7 @@ pub struct Command {
     /// The plugin's name in the user's language.
     pub plugin_title: String,
     /// Other words to find it by: both names in the other language and the plugin's keywords.
+    #[serde(deserialize_with = "fuyu_api::read_items")]
     pub words: Vec<String>,
     /// The shortcut that runs it now.
     pub key: Option<String>,
@@ -32,9 +34,28 @@ pub struct Command {
     pub takes_handed: bool,
 }
 
+impl Command {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Command {
+    with_plugin => plugin: String,
+    with_id => id: String,
+    with_title => title: String,
+    with_plugin_title => plugin_title: String,
+    with_words => words: Vec<String>,
+    with_key => key: Option<String>,
+    with_opens_island => opens_island: bool,
+    with_takes_selection => takes_selection: bool,
+    with_takes_handed => takes_handed: bool,
+});
+
 /// One installed plugin.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Plugin {
     /// Its id.
     pub id: String,
@@ -44,9 +65,17 @@ pub struct Plugin {
     pub on: bool,
 }
 
+impl Plugin {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Plugin { with_id => id: String, with_title => title: String, with_on => on: bool });
+
 /// Which command to run.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct Run {
     /// The plugin that has it.
     pub plugin: String,
@@ -54,13 +83,19 @@ pub struct Run {
     pub id: String,
 }
 
+impl Run {
+    pub const fn new(plugin: String, id: String) -> Self {
+        Self { plugin, id }
+    }
+}
+
 service! {
     /// Commands of the plugins that are on.
     pub trait Commands as CommandsV1 = "commands/v1" {
         /// Every command, the plugin installed first at the front.
-        async fn list(()) -> Vec<Command>;
+        async fn list(()) -> Vec<Command>, items;
         /// Every installed plugin.
-        async fn plugins(()) -> Vec<Plugin>;
+        async fn plugins(()) -> Vec<Plugin>, items;
         /// Run a command, as if its shortcut was pressed. Fails with `not-found` when there is no
         /// such command or its plugin is off.
         async fn run(Run) -> ();

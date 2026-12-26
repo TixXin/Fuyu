@@ -36,11 +36,7 @@ fn net() -> Net {
 }
 
 fn card(name: &str, address: &str) -> Card {
-    Card {
-        name: name.into(),
-        address: address.into(),
-        ..Card::default()
-    }
+    Card::new().with_name(name.into()).with_address(address.into())
 }
 
 #[derive(Deserialize)]
@@ -140,10 +136,7 @@ fn a_broken_packet_is_not_a_question() {
 
 #[test]
 fn only_the_home_network_is_told() {
-    let internal = Card {
-        internal: true,
-        ..card("Ethernet 9", "192.168.9.9")
-    };
+    let internal = card("Ethernet 9", "192.168.9.9").with_internal(true);
     let cards = [
         card("Wi-Fi", "192.168.1.5"),
         card("Tailscale", "100.101.2.3"),
@@ -177,12 +170,11 @@ async fn a_question_is_answered_until_the_plugin_is_quiet_or_off() {
     let cards = cards(&samples.service.addresses);
     let reading: Reading = Arc::new(move || Ok(cards.clone()));
     let lan = Lan::reading(net(), Reach::ThisComputer, reading);
-    let announce = Announce {
-        service: service.kind.clone(),
-        name: service.instance.clone(),
-        port: service.port,
-        txt: service.txt.clone(),
-    };
+    let announce = Announce::new()
+        .with_service(service.kind.clone())
+        .with_name(service.instance.clone())
+        .with_port(service.port)
+        .with_txt(service.txt.clone());
     lan.announce(PHONES, announce.clone()).await.unwrap();
     let port = lan.lock()[PHONES].port;
     lan.announce(PHONES, announce.clone()).await.unwrap();
@@ -237,12 +229,11 @@ async fn a_question_is_answered_until_the_plugin_is_quiet_or_off() {
 #[tokio::test]
 async fn only_a_well_formed_service_is_announced() {
     let lan = Lan::reading(net(), Reach::ThisComputer, Arc::new(|| Ok(Vec::new())));
-    let good = Announce {
-        service: "_fuyu-remote._tcp".into(),
-        name: "desk".into(),
-        port: 1,
-        txt: vec!["v=1".into()],
-    };
+    let good = Announce::new()
+        .with_service("_fuyu-remote._tcp".into())
+        .with_name("desk".into())
+        .with_port(1)
+        .with_txt(vec!["v=1".into()]);
     let change = |change: fn(&mut Announce)| {
         let mut odd = good.clone();
         change(&mut odd);

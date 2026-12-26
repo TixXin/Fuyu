@@ -4,6 +4,7 @@ use crate::base::{Action, is_default};
 
 /// 盖在图片上的一段字，位置和大小按图片自己的像素算。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Overlay {
     pub text: String,
     pub x: f32,
@@ -18,8 +19,24 @@ pub struct Overlay {
     pub front: String,
 }
 
+impl Overlay {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Overlay {
+    with_text => text: String,
+    with_x => x: f32,
+    with_y => y: f32,
+    with_width => width: f32,
+    with_back => back: String,
+    with_front => front: String,
+});
+
 /// 能缩放、拖动、旋转的看图框，图是插件包里的。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Viewer {
     pub asset: String,
     /// 读屏名字，必须填。
@@ -42,6 +59,14 @@ pub struct Viewer {
     #[serde(default, skip_serializing_if = "is_default")]
     pub on_turn: Action,
 }
+
+impl Viewer {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Viewer { with_asset => asset: String, with_name => name: String });
 
 pub fn viewer(asset: impl Into<String>, name: impl Into<String>) -> Viewer {
     Viewer { asset: asset.into(), name: name.into(), ..Viewer::default() }

@@ -39,7 +39,7 @@ fn parent(path: &str) -> String {
 
 impl Screenshot {
     fn show(&self, title: String, body: String, buttons: Vec<Button>, ttl_ms: u64, tone: Tone, cx: &mut Cx<Act>) {
-        cx.banner(ID, &Banner { title, body, buttons, ttl_ms, tone, level: Level::default(), ..Banner::default() });
+        cx.banner(ID, &Banner::new().with_title(title).with_body(body).with_buttons(buttons).with_ttl_ms(ttl_ms).with_tone(tone).with_level(Level::default()));
     }
 
     pub(crate) fn notice(&mut self, key: &str, cx: &mut Cx<Act>) {
@@ -99,7 +99,7 @@ impl Screenshot {
         let buttons = self.card_buttons(&card, cx);
         let content = self.card_picture(&card, cx);
         let (title, body, ttl_ms, tone) = (card.title.clone(), card.body.clone(), card.ttl_ms, card.tone);
-        cx.banner(ID, &Banner { title, body, buttons, content, ttl_ms, tone, ..Banner::default() });
+        cx.banner(ID, &Banner::new().with_title(title).with_body(body).with_buttons(buttons).with_content(content).with_ttl_ms(ttl_ms).with_tone(tone));
         self.card = Some(card);
     }
 

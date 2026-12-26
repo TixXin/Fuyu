@@ -161,12 +161,7 @@ impl Gpu {
         }
         .ok()?;
         let pitch = mapped.RowPitch as usize;
-        let whole = Rect {
-            x: 0,
-            y: 0,
-            width: described.Width as i32,
-            height: described.Height as i32,
-        };
+        let whole = Rect::new(0, 0, described.Width as i32, described.Height as i32);
         let converted = (!mapped.pData.is_null()).then(|| {
             let length = pitch.saturating_mul(described.Height as usize);
             let bytes = unsafe { std::slice::from_raw_parts(mapped.pData.cast::<u8>(), length) };

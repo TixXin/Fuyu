@@ -15,10 +15,7 @@ fn named(names: &mut Names, players: &[(u64, &str, &str)]) -> Vec<String> {
         .iter()
         .map(|(key, _, title)| {
             let title = (*title).to_owned();
-            let track = Track {
-                title,
-                ..Track::default()
-            };
+            let track = Track::new().with_title(title);
             (*key, track)
         })
         .collect();

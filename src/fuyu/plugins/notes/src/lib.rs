@@ -162,13 +162,13 @@ fn now(cx: &Cx<Act>) -> i64 {
 
 fn offer(cx: &mut Cx<Act>) {
     let sync = cx.service::<SyncDataV1>();
-    let store = Offer { store: NOTES.to_owned() };
+    let store = Offer::new(NOTES.to_owned());
     cx.send(async move { sync.offer(Caller::default(), store).await.map(drop) });
 }
 
 fn timer_after(cx: &mut Cx<Act>, id: &str, millis: u64) {
     let timer = cx.service::<TimerV1>();
-    let request = After { id: id.to_owned(), millis, notice: None };
+    let request = After::new(id.to_owned(), millis);
     cx.send(async move { timer.after(Caller::default(), request).await });
 }
 
@@ -235,7 +235,7 @@ impl Notes {
         let at = now(cx);
         let next = lock(&self.book).clock.next_day_ms(at);
         let timer = cx.service::<TimerV1>();
-        let request = At { id: DAY_TIMER.to_owned(), at_ms: next, notice: None };
+        let request = At::new(DAY_TIMER.to_owned(), next);
         cx.send(async move { timer.at(Caller::default(), request).await });
     }
 
@@ -308,13 +308,9 @@ impl Notes {
             return;
         }
         let shown = search::Shown { book: Arc::clone(&self.book), names, now: now(cx) };
-        let source = Source {
-            id: search::SOURCE.into(),
-            title: cx.t("search.title").to_owned(),
-            icon: search::ICON.into(),
-            order: 150,
-            ..Source::default()
-        };
+        let source = Source::new(search::SOURCE.into(), cx.t("search.title").to_owned())
+            .with_icon(search::ICON.into())
+            .with_order(150);
         self.listing = true;
         let service = cx.service::<SearchSourceV1>();
         cx.run(search::sync(service, source, shown, self.listed.take(), cx.service::<TimerV1>()), Act::Listed);
@@ -327,7 +323,7 @@ impl Notes {
         }
         self.tick(cx);
         let found = lock(&self.book).find(&run.item).map(|note| note.daily_date.clone());
-        let mut ran = Ran { run: run.run, ..Ran::default() };
+        let mut ran = Ran::new(run.run);
         match found {
             Some(daily) => {
                 self.leave(cx);
@@ -450,7 +446,7 @@ impl Notes {
         let unused = lock(&self.book).unused_images(paths, self.removed.as_ref());
         for path in unused {
             let fs = cx.service::<FsV1>();
-            cx.send(async move { fs.trash(Caller::default(), Place { path }).await });
+            cx.send(async move { fs.trash(Caller::default(), Place::new(path)).await });
         }
     }
 
@@ -485,11 +481,11 @@ impl Notes {
                 let today = lock(&self.book).today(now(cx));
                 if dates.contains(&today) {
                     let sync = cx.service::<SyncDataV1>();
-                    let store = Offer { store: NOTES.to_owned() };
+                    let store = Offer::new(NOTES.to_owned());
                     cx.send(async move { sync.changed(Caller::default(), store).await.map(drop) });
                 }
                 if !dates.is_empty() {
-                    cx.publish(NotesV1::changed(), &Changed { dates });
+                    cx.publish(NotesV1::changed(), &Changed::new().with_dates(dates));
                 }
                 self.list(cx);
                 self.start_afresh(cx);
@@ -571,7 +567,8 @@ impl Plugin for Notes {
         page::page(self, env)
     }
 
-    fn rows(&self, _surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+    fn rows(&self, request: fuyu_plugin::RowsRequest<'_>) -> Vec<Row> {
+        let fuyu_plugin::RowsRequest { list, from, to, env, .. } = request;
         if list == page::LIST { page::rows(self, env, from, to) } else { Vec::new() }
     }
 

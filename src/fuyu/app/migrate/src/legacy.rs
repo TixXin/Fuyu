@@ -181,7 +181,7 @@ impl Service {
 
 impl Legacy for Service {
     fn home(&self, _: Caller, (): ()) -> BoxFuture<'_, Result<Home, Failure>> {
-        self.off(|desk| Ok(Home { path: desk.install.home().map(|home| written(&home)) }))
+        self.off(|desk| Ok(Home::new().with_path(desk.install.home().map(|home| written(&home)))))
     }
 
     fn settings(&self, _: Caller, wanted: Wanted) -> BoxFuture<'_, Result<Settings, Failure>> {
@@ -202,7 +202,7 @@ impl Legacy for Service {
 }
 
 pub(crate) fn stored(install: &Install, wanted: &[String]) -> Settings {
-    let nothing = Settings { values: BTreeMap::new(), complete: true };
+    let nothing = Settings::new(BTreeMap::new(), true);
     let home = install.home();
     if home.is_none() && install.self_contained() {
         return nothing;
@@ -233,7 +233,7 @@ pub(crate) fn stored(install: &Install, wanted: &[String]) -> Settings {
         .filter(|(key, _)| kept_in_backup(key) && (wanted.is_empty() || wanted.contains(key)))
         .filter_map(|(key, value)| scrub::setting(&key, value).map(|value| (key, value)))
         .collect();
-    Settings { values, complete }
+    Settings::new(values, complete)
 }
 
 pub fn host_settings(install: &Install, wanted: &[&str]) -> io::Result<Option<BTreeMap<String, String>>> {

@@ -15,21 +15,20 @@ pub fn shown_title(session: &Session) -> &str {
 }
 
 pub fn goto(session: &Session) -> Goto {
-    Goto {
-        agent: session.agent.clone(),
-        session: session.id.clone(),
-        folder: session.folder.clone(),
-        title: shown_title(session).to_owned(),
-        reply: String::new(),
-        host: if session.remote {
+    Goto::new()
+        .with_agent(session.agent.clone())
+        .with_session(session.id.clone())
+        .with_folder(session.folder.clone())
+        .with_title(shown_title(session).to_owned())
+        .with_reply(String::new())
+        .with_host(if session.remote {
             Host::default()
         } else {
             session.host.clone()
-        },
-        remote: session.remote,
-        link: session.link.clone(),
-        apps: Vec::new(),
-    }
+        })
+        .with_remote(session.remote)
+        .with_link(session.link.clone())
+        .with_apps(Vec::new())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +49,7 @@ pub fn said(landed: &Landed, env: &Env) -> Said {
             Some(Why::Hidden) => "jump.hidden",
             Some(Why::Refused) => "jump.refused",
             None => fallback,
+            Some(_) => fallback,
         };
         env.t(key).to_owned()
     };
@@ -58,5 +58,6 @@ pub fn said(landed: &Landed, env: &Env) -> Said {
         _ if landed.why == Some(Why::Refused) => Said::Message(env.t("jump.behind").to_owned()),
         Reach::Window => Said::Message(env.t("jump.window").to_owned()),
         Reach::Session => Said::Nothing,
+        _ => Said::Problem(why("jump.nowhere")),
     }
 }

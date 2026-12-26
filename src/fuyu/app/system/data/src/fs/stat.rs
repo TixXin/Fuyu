@@ -271,16 +271,14 @@ pub(super) fn volume_root(path: &Path) -> PathBuf {
 }
 
 fn unknown(state: State) -> Status {
-    Status {
-        state,
-        kind: None,
-        link: false,
-        size: 0,
-        modified_ms: None,
-        others_can_write: None,
-        remote: false,
-        real: None,
-    }
+    Status::new(state)
+        .with_kind(None)
+        .with_link(false)
+        .with_size(0)
+        .with_modified_ms(None)
+        .with_others_can_write(None)
+        .with_remote(false)
+        .with_real(None)
 }
 
 fn gone(error: &io::Error) -> State {
@@ -307,25 +305,20 @@ fn look(path: &Path) -> Status {
         match fs::metadata(path) {
             Ok(target) => target,
             Err(error) => {
-                return Status {
-                    link,
-                    ..unknown(gone(&error))
-                };
+                return unknown(gone(&error)).with_link(link);
             }
         }
     } else {
         found
     };
-    Status {
-        state: State::Present,
-        kind: Some(kind(&found)),
-        link,
-        size: size(&found),
-        modified_ms: modified_ms(&found),
-        others_can_write: system::others_can_write(path),
-        remote: false,
-        real: None,
-    }
+    Status::new(State::Present)
+        .with_kind(Some(kind(&found)))
+        .with_link(link)
+        .with_size(size(&found))
+        .with_modified_ms(modified_ms(&found))
+        .with_others_can_write(system::others_can_write(path))
+        .with_remote(false)
+        .with_real(None)
 }
 
 #[cfg(test)]

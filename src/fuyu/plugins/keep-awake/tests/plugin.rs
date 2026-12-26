@@ -31,22 +31,22 @@ fn header() -> Surface {
 }
 
 fn grant(fake: &mut Fake<KeepAwake>, since_ms: u64) -> usize {
-    fake.emit(PowerV1::awake(), &Awake { held: true, since_ms, problem: None })
+    fake.emit(PowerV1::awake(), &Awake::new().with_held(true).with_since_ms(since_ms).with_problem(None))
 }
 
 fn pick(fake: &mut Fake<KeepAwake>, preset: &str) {
-    let act = UserAct { action: Action::of(&Act::Pick), value: Some(json!([preset])), ..UserAct::default() };
+    let act = UserAct::new(Action::of(&Act::Pick)).with_value(Some(json!([preset])));
     fake.act(&header(), act);
 }
 
 fn phone(fake: &mut Fake<KeepAwake>, connected: bool, keep_awake: bool) {
-    let body = serde_json::value::to_raw_value(&Phone { connected, keep_awake }).unwrap();
+    let body = serde_json::value::to_raw_value(&Phone::new(connected, keep_awake)).unwrap();
     let (service, method) = ("keep-awake/v1".to_owned(), "phone".to_owned());
     fake.send(Inbound::Call { id: 900_000, service, method, body, caller: vec![BRIDGE.to_owned()] });
 }
 
 fn session(status: Status, updated_ms: u64) -> Session {
-    Session { id: "s".into(), status, updated_ms, ..Session::default() }
+    Session::new("s".into()).with_status(status).with_updated_ms(updated_ms)
 }
 
 fn asked(fake: &Fake<KeepAwake>) -> Vec<u64> {
@@ -57,7 +57,7 @@ fn answer(fake: &mut Fake<KeepAwake>, status: Status) -> usize {
     let asked = asked(fake);
     let now = fake.now();
     for id in &asked {
-        fake.reply(*id, &[session(status, now)]);
+        fake.reply(*id, &[session(status.clone(), now)]);
     }
     asked.len()
 }
@@ -70,7 +70,7 @@ fn no_agents(fake: &mut Fake<KeepAwake>) {
 
 fn ring(fake: &mut Fake<KeepAwake>, id: &str) {
     let now = i64::try_from(fake.now()).unwrap();
-    fake.emit(TimerV1::due(), &Due { id: id.into(), seq: 1, due_ms: now, fired_ms: now, missed: false });
+    fake.emit(TimerV1::due(), &Due::new(id.into(), 1, now, now).with_missed(false));
 }
 
 fn line(fake: &mut Fake<KeepAwake>) -> String {
@@ -115,7 +115,7 @@ fn the_time_left_is_written_as_the_old_app_did() {
 fn a_refusal_puts_the_switch_back_and_says_why() {
     let mut fake = new().start();
     pick(&mut fake, "hour");
-    fake.emit(PowerV1::awake(), &Awake { held: false, since_ms: 1, problem: Some("no".into()) });
+    fake.emit(PowerV1::awake(), &Awake::new().with_held(false).with_since_ms(1).with_problem(Some("no".into())));
     let shown = fake.texts(&Surface::new(Point::Settings, PAGE));
     assert!(shown.iter().any(|text| text == "系统没让保持唤醒：no"), "{shown:?}");
     assert_eq!(line(&mut fake), "未开启防休眠");
@@ -140,7 +140,7 @@ fn a_connected_phone_can_ask_alone_and_is_gone_when_it_stops_telling() {
     let mut fake = new().start();
     phone(&mut fake, true, true);
     no_agents(&mut fake);
-    fake.emit(PowerV1::source(), &Source { battery: true });
+    fake.emit(PowerV1::source(), &Source::new(true));
     assert_eq!(grant(&mut fake, 1), 1);
     assert_eq!(line(&mut fake), "手机连着，防休眠中");
     fake.pass(MINUTE);
@@ -154,7 +154,7 @@ fn a_connected_phone_can_ask_alone_and_is_gone_when_it_stops_telling() {
 }
 
 fn bridge(commands: &FakeCommands, on: bool) {
-    commands.set_plugins(vec![Installed { id: BRIDGE.into(), on, ..Installed::default() }]);
+    commands.set_plugins(vec![Installed::new().with_id(BRIDGE.into()).with_on(on)]);
 }
 
 #[test]
@@ -204,10 +204,10 @@ fn the_battery_drops_only_the_agents_share() {
     answer(&mut fake, Status::Working);
     pick(&mut fake, "hour");
     assert_eq!(grant(&mut fake, 1), 2);
-    fake.emit(PowerV1::source(), &Source { battery: true });
+    fake.emit(PowerV1::source(), &Source::new(true));
     assert_eq!(grant(&mut fake, 1), 1);
     assert_eq!(line(&mut fake), "手动防休眠 · 剩余 1 小时");
-    fake.emit(PowerV1::source(), &Source { battery: false });
+    fake.emit(PowerV1::source(), &Source::new(false));
     answer(&mut fake, Status::Working);
     assert_eq!(grant(&mut fake, 1), 2);
     assert_eq!(line(&mut fake), "Agent 活跃 + 手动剩余 1 小时");
@@ -258,8 +258,8 @@ fn finished_ended_and_silent_sessions_do_not_count() {
     answer(&mut fake, Status::Done);
     assert_eq!(grant(&mut fake, 1), 0);
     let now = fake.now();
-    let ended = Session { ended: true, ..session(Status::Working, now) };
-    let stale = Session { stale: true, ..session(Status::Waiting, now) };
+    let ended = session(Status::Working, now).with_ended(true);
+    let stale = session(Status::Waiting, now).with_stale(true);
     for quiet in [ended, stale, session(Status::Working, now - 121 * MINUTE)] {
         fake.emit(AgentsV1::sessions(), &Vec::<Session>::new());
         let id = asked(&fake)[0];
@@ -272,7 +272,7 @@ fn finished_ended_and_silent_sessions_do_not_count() {
 fn a_session_on_another_computer_counts_as_before() {
     let mut fake = always();
     let id = asked(&fake)[0];
-    let far = Session { remote: true, ..session(Status::Working, fake.now()) };
+    let far = session(Status::Working, fake.now()).with_remote(true);
     fake.reply(id, &[far]);
     assert_eq!(grant(&mut fake, 1), 1);
 }
@@ -296,7 +296,7 @@ fn it_waits_quietly_until_somebody_provides_the_sessions() {
 fn a_refused_agents_share_is_not_asked_for_over_and_over() {
     let mut fake = always();
     answer(&mut fake, Status::Working);
-    fake.emit(PowerV1::awake(), &Awake { held: false, since_ms: 1, problem: Some("no".into()) });
+    fake.emit(PowerV1::awake(), &Awake::new().with_held(false).with_since_ms(1).with_problem(Some("no".into())));
     answer(&mut fake, Status::Working);
     assert_eq!(grant(&mut fake, 1), 0);
     fake.pass(MINUTE);
@@ -373,7 +373,7 @@ fn every_surface_passes_the_ui_checks_in_both_languages() {
         for surface in &surfaces {
             fake.audit(surface);
         }
-        fake.emit(PowerV1::awake(), &Awake { held: false, since_ms: 2, problem: Some("x".repeat(400)) });
+        fake.emit(PowerV1::awake(), &Awake::new().with_held(false).with_since_ms(2).with_problem(Some("x".repeat(400))));
         for surface in &surfaces {
             fake.audit(surface);
         }

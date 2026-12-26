@@ -127,12 +127,7 @@ impl Pictures {
                 (load::probe_bytes(bytes)?, size)
             }
         };
-        Ok(Info {
-            width,
-            height,
-            format,
-            size,
-        })
+        Ok(Info::new(width, height, format, size))
     }
 
     pub fn run(&self, owner: &str, request: Run) -> Result<Made> {
@@ -294,13 +289,7 @@ impl Pictures {
         call: &Call,
     ) -> Result<Made> {
         call.check()?;
-        let mut made = Made {
-            width,
-            height,
-            format,
-            size: data.len() as u64,
-            ..Made::default()
-        };
+        let mut made = Made::new(width, height, format, data.len() as u64);
         match output {
             Output::Blob => {
                 let blobs = self.loader.blobs();

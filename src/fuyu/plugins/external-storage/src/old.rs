@@ -43,7 +43,7 @@ pub async fn import_old_settings(legacy: Arc<dyn Legacy>, fs: Arc<dyn Fs>) -> Re
     let home = home.replace('\\', "/");
     let home = home.trim_end_matches('/');
     let path = format!("{home}/{OLD_CONFIG}");
-    let content = match fs.read(Caller::default(), Read { path, ..Read::default() }).await {
+    let content = match fs.read(Caller::default(), Read::new(path)).await {
         Ok(read) => match read.content {
             Content::Text(text) => text,
             Content::Bytes(bytes) => String::from_utf8(bytes.0).unwrap_or_default(),

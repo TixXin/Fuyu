@@ -54,13 +54,7 @@ pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) 
         state.account = None;
         state.pace = Pace::default();
         state.usage = match login {
-            Some(_) => Some(Usage {
-                problem: Some(Problem::InsecureAddress),
-                ..local.unwrap_or_else(|| Usage {
-                    source: Source::Codex,
-                    ..Usage::default()
-                })
-            }),
+            Some(_) => Some(local.unwrap_or_else(|| Usage::new().with_source(Source::Codex)).with_problem(Some(Problem::InsecureAddress))),
             None => local,
         };
         return state;

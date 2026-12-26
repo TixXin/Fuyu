@@ -14,7 +14,7 @@ impl<P: Plugin> Fake<P> {
             return true;
         }
         let Some(action) = self.render(surface).escape().cloned() else { return false };
-        self.act(surface, UserAct { action, ..UserAct::default() });
+        self.act(surface, UserAct::new(action));
         true
     }
 }

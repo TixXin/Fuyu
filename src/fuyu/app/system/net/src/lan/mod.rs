@@ -105,10 +105,7 @@ impl Lan {
 
     fn here(&self) -> Option<Here> {
         let cards = (self.inner.cards)().ok()?;
-        Some(Here {
-            host: host(),
-            cards,
-        })
+        Some(Here::new().with_host(host()).with_cards(cards))
     }
 
     fn follow(&self, changed: &Arc<Notify>) -> Option<Subscription> {

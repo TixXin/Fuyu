@@ -45,9 +45,9 @@ async fn export(files: Arc<dyn Fs>, name: String, text: String) -> Result<String
             1 => format!("{folder}/{name}"),
             _ => format!("{folder}/{stem} ({number}){}", share::SUFFIX),
         };
-        let found = files.stat(Caller::default(), Stat { paths: vec![path.clone()] }).await?;
+        let found = files.stat(Caller::default(), Stat::new(vec![path.clone()])).await?;
         if found.first().is_some_and(|status| status.state == State::Missing) {
-            files.write(Caller::default(), Put { path: path.clone(), content: Content::Text(text) }).await?;
+            files.write(Caller::default(), Put::new(path.clone(), Content::Text(text))).await?;
             return Ok(path);
         }
     }
@@ -84,7 +84,7 @@ impl Actions {
                 self.live.note = Some(cx.tf("ask.fill_secret", &[("name", name)]));
                 return;
             };
-            fill.push(Set { name: format!("{prefix}.{name}"), value: value.clone() });
+            fill.push(Set::new(format!("{prefix}.{name}"), value.clone()));
         }
         let doc = self.library.actions.get(&asking.request.id).map(|entry| entry.doc());
         let kind = doc.as_ref().map_or("none", |doc| input_of(doc));
@@ -175,8 +175,9 @@ impl Actions {
 
     pub(crate) fn handed(&mut self, handed: Handed, cx: &mut Cx<Act>) {
         let text = match handed {
-            Handed::Link { link } => link,
+            Handed::Link { link, .. } => link,
             Handed::File { text, .. } => text,
+            _ => return,
         };
         if !self.is_busy() {
             self.preview(text, cx);
@@ -237,7 +238,7 @@ impl Actions {
             let secrets = cx.service::<SecretsV1>();
             cx.send(async move {
                 for name in names {
-                    secrets.remove(Caller::default(), Remove { name }).await?;
+                    secrets.remove(Caller::default(), Remove::new(name)).await?;
                 }
                 Ok(())
             });
@@ -415,7 +416,7 @@ impl Actions {
                 let files = cx.service::<FsV1>();
                 let most = MOST_BYTES as u64 + 1;
                 let work = async move {
-                    let request = Read { path, offset: 0, length: Some(most), blob: false };
+                    let request = Read::new(path).with_offset(0).with_length(Some(most)).with_blob(false);
                     let Contents { content, .. } = files.read(Caller::default(), request).await?;
                     let bytes = match content {
                         Content::Bytes(Bytes(bytes)) => bytes,
@@ -493,12 +494,12 @@ impl Actions {
                 let title: String = js_trim(&text).lines().next().unwrap_or_default().chars().take(200).collect();
                 let todos = cx.service::<TodosV1>();
                 let done = cx.t("result.added").to_owned();
-                let add = Add { title, note: Some(text), ..Add::default() };
+                let add = Add::new(title).with_note(Some(text));
                 told(cx, async move { todos.add(Caller::default(), add).await.map_err(|failure| failure.message) }, done);
             }
             Act::Settings(plugin) => {
                 let island = cx.service::<IslandV1>();
-                cx.send(async move { island.settings(Caller::default(), IslandSettings { plugin }).await });
+                cx.send(async move { island.settings(Caller::default(), IslandSettings::new().with_plugin(plugin)).await });
             }
             Act::SaveSecret { id, name } => {
                 let Some(value) = self.live.secret_drafts.remove(&name).filter(|value| !value.is_empty()) else {
@@ -506,7 +507,7 @@ impl Actions {
                     return;
                 };
                 let secrets = cx.service::<SecretsV1>();
-                let set = Set { name: format!("{}.{name}", secret_prefix(&id)), value };
+                let set = Set::new(format!("{}.{name}", secret_prefix(&id)), value);
                 let done = cx.t("detail.secret_saved").to_owned();
                 told(cx, async move { secrets.set(Caller::default(), set).await.map_err(|failure| failure.message) }, done);
             }
@@ -547,7 +548,7 @@ impl Actions {
                 if let Some(running) = self.live.runs.get(&run) {
                     let title = cx.tf("result.running", &[("title", &running.title)]);
                     let stop = button(cx.t("result.stop")).on(Act::Stop(run));
-                    cx.banner(BANNER, &Banner { title, buttons: vec![stop], ttl_ms: 60_000, ..Banner::default() });
+                    cx.banner(BANNER, &Banner::new().with_title(title).with_buttons(vec![stop]).with_ttl_ms(60_000));
                 }
             }
             Act::Listed(request, names) => self.listed(*request, names, cx),
@@ -580,6 +581,7 @@ impl Actions {
             Act::Search(Asked::Look(look)) => self.look(&look, cx),
             Act::Search(Asked::Stop(_)) => {}
             Act::Picked(run) => self.picked(&run, cx),
+            Act::Search(_) => {},
         }
     }
 }

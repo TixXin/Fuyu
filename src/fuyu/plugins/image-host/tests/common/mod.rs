@@ -34,23 +34,17 @@ pub fn surface() -> Surface {
 }
 
 pub fn head(status: u16) -> Chunk {
-    Chunk::Head {
-        status,
-        url: String::new(),
-        headers: Vec::new(),
-        not_modified: false,
-        validators: Validators::default(),
-    }
+    Chunk::head(status, String::new(), Vec::new(), false, Validators::default())
 }
 
 pub fn ok_response() -> Vec<Chunk> {
-    vec![head(200), Chunk::End { bytes: 0 }]
+    vec![head(200), Chunk::end(0)]
 }
 
 pub fn xml_error(status: u16, code: &str, extra: &str) -> Vec<Chunk> {
     let body = format!("<Error><Code>{code}</Code><Message>{extra}</Message></Error>");
     let bytes = body.len() as u64;
-    vec![head(status), Chunk::Text { text: body }, Chunk::End { bytes }]
+    vec![head(status), Chunk::text(body), Chunk::end(bytes)]
 }
 
 #[derive(Default)]
@@ -127,10 +121,7 @@ pub fn status_text(fake: &mut Fake<ImageHost>, key: &str) -> Option<String> {
 pub fn trigger_upload_file(fake: &mut Fake<ImageHost>, path: &str) {
     fake.act(
         &surface(),
-        UserAct {
-            action: Action::of(&Act::UploadFile(path.to_owned())),
-            ..UserAct::default()
-        },
+        UserAct::new(Action::of(&Act::UploadFile(path.to_owned()))),
     );
 }
 
@@ -207,7 +198,7 @@ impl Fs for BlobBackedFs {
                     data.len() as u64
                 };
                 let id = blobs.put(&owner, data);
-                Ok(Contents { content: Content::Blob(id), size })
+                Ok(Contents::new(Content::Blob(id), size))
             });
         }
         self.inner.read(caller, request)

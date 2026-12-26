@@ -30,7 +30,7 @@ pub(super) struct Open {
 }
 
 fn mark_of(session: &Session) -> (u64, Option<Status>, bool) {
-    (session.updated_ms, Some(session.status), session.ended)
+    (session.updated_ms, Some(session.status.clone()), session.ended)
 }
 
 fn refusal(no: No) -> &'static str {
@@ -45,6 +45,7 @@ fn refusal(no: No) -> &'static str {
         No::BadText => "no.badText",
         No::TooLong => "no.tooLong",
         No::Failed => "no.failed",
+        _ => "no.unknown",
     }
 }
 
@@ -56,6 +57,7 @@ fn status(session: &Session) -> &'static str {
         Status::Waiting => "status.waiting",
         Status::Done => "status.done",
         Status::Failed => "status.failed",
+        _ => "status.idle",
     }
 }
 
@@ -65,7 +67,7 @@ fn title(session: &Session) -> &str {
 }
 
 fn key(session: &Session) -> Key {
-    Key { agent: session.agent.clone(), id: session.id.clone() }
+    Key::new(session.agent.clone(), session.id.clone())
 }
 
 fn pin_button(env: &Env, session: &Session) -> Button {
@@ -99,6 +101,7 @@ fn said(env: &Env, agent: &str, entry: &Entry) -> Node {
     let who = match entry.who {
         Who::User => env.t("page.you"),
         Who::Agent => label(agent),
+        _ => "",
     };
     let mut block: Vec<Node> = vec![text(who).dim().into(), markdown(entry.text.clone()).into()];
     if entry.cut {
@@ -117,6 +120,7 @@ fn transcript(env: &Env, open: &Open) -> Vec<Node> {
             Missing::Unknown => "no.unknown",
             Missing::Unreadable => "page.unreadable",
             Missing::Gone => "page.gone",
+            _ => "page.unreadable",
         };
         return vec![empty(env.t(why)).into()];
     }
@@ -203,7 +207,7 @@ impl Agents {
         let (Some(server), Some(open)) = (self.screen.server.clone(), self.screen.open.as_mut()) else { return };
         open.reading = true;
         open.before = before;
-        let ask = Ask { agent: open.key.agent.clone(), id: open.key.id.clone(), before };
+        let ask = Ask::new().with_agent(open.key.agent.clone()).with_id(open.key.id.clone()).with_before(before);
         let key = open.key.clone();
         cx.run(async move { server.read(ask).await }, move |page| Act::Read(key, before, page));
     }
@@ -286,7 +290,7 @@ impl Agents {
         open.sending = true;
         open.note = None;
         self.unsent.remove(&open.key);
-        let say = Say { agent: open.key.agent.clone(), id: open.key.id.clone(), text: open.draft.clone() };
+        let say = Say::new(open.key.agent.clone(), open.key.id.clone(), open.draft.clone());
         let key = open.key.clone();
         cx.run(async move { server.say(say).await }, move |outcome| Act::Sent(key, outcome));
     }

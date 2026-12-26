@@ -48,7 +48,7 @@ fn the_whole_song_is_handed_over_once() {
     let shown = timed(&mut desk);
     assert_eq!(shown.lines.len(), 2);
     assert_eq!((shown.lines[0].from, shown.lines[0].words.len(), shown.lines[0].translation.as_str()), (10_000, 2, "the lighthouse"));
-    assert_eq!(shown.playhead, Playhead::Walking { millis: 10_500, at: START, rate: 1.0 });
+    assert_eq!(shown.playhead, Playhead::walking(10_500, START, 1.0));
     assert_eq!((shown.offset, shown.fill, shown.even, shown.tone, shown.untranslated), (0, TimedFill::Smooth, true, Tone::Plain, false));
     let mut paused = playing(song("渡口", "阿禾"), 11_000);
     paused.player.as_mut().unwrap().playing = false;
@@ -184,7 +184,7 @@ fn netease_without_a_position_gets_a_note_about_inflink() {
 fn kept(desk: &Desk) -> Option<String> {
     use std::task::{Context, Poll, Waker};
     let caller = fuyu_plugin::api::Caller::of(&std::sync::Arc::from("test-plugin"));
-    let get = Get { name: "apple-music-token".into(), plugin: None };
+    let get = Get::new("apple-music-token".into()).with_plugin(None);
     let mut asked = desk.secrets.get(caller, get);
     match asked.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
         Poll::Ready(secret) => secret.ok().map(|secret| secret.value),
@@ -242,7 +242,7 @@ fn the_widget_walks_with_the_song_and_opens_the_page_when_there_is_nothing() {
     desk.fake.show(&widget);
     let Node::Stack(empty) = desk.fake.render(&widget) else { panic!("no words") };
     assert_eq!(empty.name, "没有在放的歌");
-    desk.fake.act(&widget, fuyu_plugin::api::UserAct { action: empty.on, ..Default::default() });
+    desk.fake.act(&widget, fuyu_plugin::api::UserAct::new(empty.on));
     assert_eq!(desk.island.asked(), [Some("main".to_owned())]);
     desk.play(&playing(song("渡口", "阿禾"), 11_000));
     let Node::TimedText(shown) = desk.fake.render(&widget) else { panic!("no lyrics") };

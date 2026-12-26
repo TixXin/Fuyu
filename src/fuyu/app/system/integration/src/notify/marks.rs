@@ -65,9 +65,5 @@ impl Mark {
 }
 
 fn badge(app: &str, running: bool, text: &str) -> Badge {
-    Badge {
-        app: app.to_owned(),
-        running,
-        text: text.to_owned(),
-    }
+    Badge::new().with_app(app.to_owned()).with_running(running).with_text(text.to_owned())
 }

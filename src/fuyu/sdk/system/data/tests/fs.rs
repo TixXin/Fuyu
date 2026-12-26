@@ -23,25 +23,17 @@ fn me() -> Caller {
 }
 
 fn at(path: &str) -> At {
-    At { path: path.into() }
+    At::new(path.into())
 }
 
 #[test]
 fn the_fake_behaves_like_the_files_a_plugin_sees() {
     let fs = FakeFs::default();
-    let put = |text: &str| Put {
-        path: "notes/x".into(),
-        content: Content::Text(text.into()),
-    };
+    let put = |text: &str| Put::new("notes/x".into(), Content::Text(text.into()));
     now(fs.write(me(), put("ab"))).unwrap();
     now(fs.append(me(), put("cd"))).unwrap();
     assert_eq!(fs.file("data/a/notes/x"), Some(b"abcd".to_vec()));
-    let read = Read {
-        path: "notes/x".into(),
-        offset: 1,
-        length: Some(2),
-        blob: false,
-    };
+    let read = Read::new("notes/x".into()).with_offset(1).with_length(Some(2)).with_blob(false);
     let got = now(fs.read(me(), read)).unwrap();
     assert_eq!(
         (got.content, got.size),
@@ -50,21 +42,14 @@ fn the_fake_behaves_like_the_files_a_plugin_sees() {
     let listed = now(fs.list(me(), at("notes"))).unwrap();
     assert_eq!(listed.entries[0].kind, Kind::File);
     let paths = vec!["notes".into(), "gone".into()];
-    let seen = now(fs.stat(me(), Stat { paths })).unwrap();
+    let seen = now(fs.stat(me(), Stat::new(paths))).unwrap();
     assert_eq!(
         (seen[0].state, seen[1].state),
         (State::Present, State::Missing)
     );
-    let folder = Remove {
-        path: "notes".into(),
-        ..Remove::default()
-    };
+    let folder = Remove::new("notes".into());
     assert_eq!(now(fs.remove(me(), folder)).unwrap_err().code, "bad-params");
-    let moved = Rename {
-        from: "notes".into(),
-        to: "/out/notes".into(),
-        replace: false,
-    };
+    let moved = Rename::new("notes".into(), "/out/notes".into()).with_replace(false);
     now(fs.rename(me(), moved)).unwrap();
     now(fs.trash(me(), at("/out/notes"))).unwrap();
     assert_eq!(fs.trashed(), ["/out/notes"]);
@@ -86,11 +71,7 @@ fn a_status_is_read_by_older_and_newer_versions_alike() {
     let old = r#"{"state":"present","kind":"file","link":true,"size":1,"modifiedMs":null,"othersCanWrite":null}"#;
     let read: Status = serde_json::from_str(old).unwrap();
     assert_eq!((read.state, read.remote, &read.real), (State::Present, false, &None));
-    let new = Status {
-        remote: true,
-        real: Some("/Volumes/Team/x".into()),
-        ..read
-    };
+    let new = read.with_remote(true).with_real(Some("/Volumes/Team/x".into()));
     let written = serde_json::to_string(&new).unwrap();
     let before: Before = serde_json::from_str(&written).unwrap();
     assert_eq!((before.state, before.link), (State::Present, true));
@@ -111,7 +92,7 @@ fn the_fake_follows_the_links_and_network_folders_it_was_told_of() {
     ]
     .map(String::from)
     .into();
-    let seen = now(fs.stat(me(), Stat { paths })).unwrap();
+    let seen = now(fs.stat(me(), Stat::new(paths))).unwrap();
     let told: Vec<_> = seen
         .iter()
         .map(|one| (one.state, one.link, one.remote, one.real.as_deref()))
@@ -134,7 +115,7 @@ fn the_fake_has_disks_that_do_not_answer() {
     fs.silent("/Volumes/Team");
     fs.silent("/Volumes/USB");
     let paths = ["/Volumes/Team/Tool", "/Volumes/USB/Tool"].map(String::from).into();
-    let seen = now(fs.stat(me(), Stat { paths })).unwrap();
+    let seen = now(fs.stat(me(), Stat::new(paths))).unwrap();
     let told: Vec<_> = seen.iter().map(|one| (one.state, one.kind, one.remote)).collect();
     assert_eq!(told, [(State::Unreachable, None, true), (State::Unreachable, None, false)]);
 }
@@ -145,13 +126,13 @@ fn a_full_path_is_the_same_file_with_disk_before_it() {
     fs.put("/Users/me/a.txt", "hi");
     let read = |path: &str| {
         let (path, offset) = (path.into(), 0);
-        let ask = Read { path, offset, length: None, blob: false };
+        let ask = Read::new(path).with_offset(offset).with_length(None).with_blob(false);
         now(fs.read(me(), ask)).is_ok()
     };
     assert!(read("/Users/me/a.txt") && read("disk:/Users/me/a.txt"));
     assert!(!read("disk:a.txt"));
     let content = Content::Text("new".into());
     let path = "disk:/Users/me/b.txt".into();
-    now(fs.write(me(), Put { path, content })).unwrap();
+    now(fs.write(me(), Put::new(path, content))).unwrap();
     assert_eq!(fs.file("/Users/me/b.txt"), Some(b"new".to_vec()));
 }

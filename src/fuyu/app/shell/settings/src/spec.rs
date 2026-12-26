@@ -307,7 +307,7 @@ fn control(entry: &Entry, s: &Setting, d: &SettingDetails, value: &Json, lang: L
         Kind::Weekday => Control::weekdays(many(value), lang),
         Kind::Date => Control::Date { value: string },
         Kind::Password => Control::Status { text: invalid(lang), tone: Tone::Warn },
-        Kind::Unknown => Control::Status { text: Word::Later.shared(lang), tone: Tone::Dim },
+        _ => Control::Status { text: Word::Later.shared(lang), tone: Tone::Dim },
     }
 }
 

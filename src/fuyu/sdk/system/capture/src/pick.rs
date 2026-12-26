@@ -92,6 +92,7 @@ pub enum Fill {
 /// What the tools start with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Style {
     /// The colour as `0xRRGGBB`.
     pub color: u32,
@@ -103,9 +104,18 @@ pub struct Style {
     pub boxed: bool,
 }
 
+impl Style {
+    pub const fn new(color: u32, level: Level, fill: Fill, boxed: bool) -> Self {
+        Self { color, level, fill, boxed }
+    }
+}
+
+fuyu_api::setters!(Style { with_color => color: u32, with_level => level: Level });
+
 /// A button of the plugin on the cover's toolbar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Button {
     /// Comes back in [`What::Button`].
     pub id: String,
@@ -117,6 +127,14 @@ pub struct Button {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
 }
+
+impl Button {
+    pub fn new(id: String, icon: String, name: String) -> Self {
+        Self { id, icon, name, key: None }
+    }
+}
+
+fuyu_api::setters!(Button { with_key => key: Option<String> });
 
 /// What is already selected when the cover opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -131,6 +149,7 @@ pub enum Chosen {
 /// Cover the screen.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Open {
     /// Finish as soon as the mouse button is released, without a toolbar.
     pub quick: bool,
@@ -150,17 +169,42 @@ pub struct Open {
     pub chosen: Option<Chosen>,
 }
 
+impl Open {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Open {
+    with_quick => quick: bool,
+    with_windows_only => windows_only: bool,
+    with_guides => guides: bool,
+    with_hints => hints: bool,
+    with_tools => tools: Vec<Tool>,
+    with_style => style: Option<Style>,
+    with_buttons => buttons: Vec<Button>,
+    with_chosen => chosen: Option<Chosen>,
+});
+
 /// The cover is on its way.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Opened {
     /// Names this cover in events and answers. Never reused.
     pub session: u64,
 }
 
+impl Opened {
+    pub const fn new(session: u64) -> Self {
+        Self { session }
+    }
+}
+
 /// The picture the user picked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Shot {
     /// A PNG with the drawings on it, for `blob/v1`. It belongs to the plugin; release it when
     /// done.
@@ -174,6 +218,18 @@ pub struct Shot {
     pub window: Option<String>,
 }
 
+impl Shot {
+    pub fn new(blob: u64, area: Rect, display: String) -> Self {
+        Self { blob, area, display, window: None }
+    }
+}
+
+fuyu_api::setters!(Shot {
+    with_area => area: Rect,
+    with_display => display: String,
+    with_window => window: Option<String>,
+});
+
 /// Scroll an area of the live screen and join what passes by into one long picture, down or to
 /// the right.
 ///
@@ -182,9 +238,16 @@ pub struct Shot {
 /// [`What::Button`] with [`SAVE`] when the user asked to save it. Either one ends the session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct LongShot {
     /// A rectangle of the virtual desktop, such as [`Shot::area`].
     pub area: Rect,
+}
+
+impl LongShot {
+    pub const fn new(area: Rect) -> Self {
+        Self { area }
+    }
 }
 
 /// The [`What::Button::button`] of a long picture the user wants saved.
@@ -193,10 +256,12 @@ pub const SAVE: &str = "save";
 /// What the user did on the cover.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum What {
     /// The usual finish: `Enter`, a double click, or the release of a quick pick.
     Done(Shot),
     /// One of the plugin's buttons.
+    #[non_exhaustive]
     Button {
         /// Its [`Button::id`].
         button: String,
@@ -204,17 +269,20 @@ pub enum What {
         shot: Shot,
     },
     /// The colour under the pointer was asked for. The cover stays.
+    #[non_exhaustive]
     Color {
         /// As `#RRGGBB`.
         color: String,
     },
     /// The list of keys was shown or hidden.
+    #[non_exhaustive]
     Hints {
         /// Whether it is shown now.
         shown: bool,
     },
     /// The user chose another colour, thickness, fill or text box on the toolbar. Keep it and
     /// pass it as [`Open::style`] next time.
+    #[non_exhaustive]
     Styled {
         /// What the tools draw with now.
         style: Style,
@@ -223,17 +291,43 @@ pub enum What {
     Cancelled,
     /// No cover could be shown, or the picture could not be kept. The cover is gone unless
     /// [`What::Failed::open`] says it is still there.
+    #[non_exhaustive]
     Failed {
         /// Why, for the log.
         reason: String,
         /// Whether the user can try again on the same cover.
         open: bool,
     },
+    #[serde(untagged)]
+    Unknown(fuyu_api::Json),
+}
+
+impl What {
+    pub fn button(button: String, shot: Shot) -> Self {
+        Self::Button { button, shot }
+    }
+
+    pub fn color(color: String) -> Self {
+        Self::Color { color }
+    }
+
+    pub fn hints(shown: bool) -> Self {
+        Self::Hints { shown }
+    }
+
+    pub fn styled(style: Style) -> Self {
+        Self::Styled { style }
+    }
+
+    pub fn failed(reason: String, open: bool) -> Self {
+        Self::Failed { reason, open }
+    }
 }
 
 /// One thing that happened on a cover.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Picked {
     /// The cover, as in [`Opened::session`].
     pub session: u64,
@@ -241,11 +335,18 @@ pub struct Picked {
     pub what: What,
 }
 
+impl Picked {
+    pub const fn new(session: u64, what: What) -> Self {
+        Self { session, what }
+    }
+}
+
 /// Black out parts of the picture that the latest [`What::Button`] delivered, for instance what
 /// looks like a password. The fill is solid, so nothing of what it covers can be read back. The
 /// user sees it and can remove it with a click. The cover stays.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Redact {
     /// The cover.
     pub session: u64,
@@ -254,9 +355,16 @@ pub struct Redact {
     pub areas: Vec<Rect>,
 }
 
+impl Redact {
+    pub const fn new(session: u64, areas: Vec<Rect>) -> Self {
+        Self { session, areas }
+    }
+}
+
 /// Text laid over a part of the picture.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Patch {
     /// The part it covers, in pixels of the picture.
     pub area: Rect,
@@ -267,6 +375,12 @@ pub struct Patch {
     pub size: u32,
 }
 
+impl Patch {
+    pub const fn new(area: Rect, text: String, size: u32) -> Self {
+        Self { area, text, size }
+    }
+}
+
 /// Lay text over the picture that the latest [`What::Button`] delivered, for instance its
 /// translation. Each patch covers its area with the colour around it and writes the text on top.
 ///
@@ -275,6 +389,7 @@ pub struct Patch {
 /// rectangle is moved. The cover stays.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Patching {
     /// The cover.
     pub session: u64,
@@ -282,6 +397,12 @@ pub struct Patching {
     pub patches: Vec<Patch>,
     /// Said on the cover, already in the user's language. Empty says nothing.
     pub notice: String,
+}
+
+impl Patching {
+    pub const fn new(session: u64, patches: Vec<Patch>, notice: String) -> Self {
+        Self { session, patches, notice }
+    }
 }
 
 /// What becomes of the cover.
@@ -300,11 +421,18 @@ pub enum Then {
 /// The plugin's answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Finish {
     /// The cover.
     pub session: u64,
     /// What becomes of it.
     pub then: Then,
+}
+
+impl Finish {
+    pub const fn new(session: u64, then: Then) -> Self {
+        Self { session, then }
+    }
 }
 
 service! {

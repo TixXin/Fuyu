@@ -139,7 +139,7 @@ fn field(row: &Row, state: State, lang: Lang) -> Field {
             (button, format!("{before}{needed_for}{after}").into())
         }
         State::Granted => (status(("已允许", "Allowed"), Tone::Good), needed_for),
-        State::Unknown | State::NotNeeded => {
+        _ => {
             let asks = ("用到时系统会问", "macOS asks when needed");
             (status(asks, Tone::Dim), needed_for)
         }

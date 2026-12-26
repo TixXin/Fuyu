@@ -108,7 +108,7 @@ impl Bridge {
     fn render_piece(&self, piece: Piece, cx: &mut App) {
         let at = surface_of(&piece);
         let widget = self.context_for(&piece, cx);
-        let frame = Frame { width: piece.room.width as u32, height: piece.room.height as u32, dark: is_dark(cx) };
+        let frame = Frame::new(piece.room.width as u32, piece.room.height as u32, is_dark(cx));
         self.request(at, Request { frame, widget: Some((piece, Box::new(widget))), escaped: 0, retry: false }, cx);
     }
 

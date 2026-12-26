@@ -128,6 +128,7 @@ fn read(text: &Text) -> Option<Found> {
     match text.format {
         Format::Lrc => lrc::read(&text.text, &text.translation),
         Format::Ttml => ttml::read(&text.text),
+        _ => None,
     }
 }
 
@@ -140,8 +141,8 @@ pub async fn ask(book: &Shared, handle: &Handle<Act>, timer: &dyn Timer, source:
         number
     };
     let _left = Left(Arc::clone(book), number);
-    handle.post(Act::Ask(Asked { plugin: source.plugin.clone(), id: source.id.clone(), ask: number, song: song.clone() }));
-    let mut over = timer.wait(Caller::default(), Wait { millis: u64::from(ANSWER_SECONDS) * 1_000 });
+    handle.post(Act::Ask(Asked::new().with_plugin(source.plugin.clone()).with_id(source.id.clone()).with_ask(number).with_song(song.clone())));
+    let mut over = timer.wait(Caller::default(), Wait::new(u64::from(ANSWER_SECONDS) * 1_000));
     let answer = poll_fn(|context| {
         if let Some(answer) = lock(book).question(number).and_then(|question| question.answer.take()) {
             return Poll::Ready(Some(answer));

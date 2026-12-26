@@ -490,7 +490,8 @@ impl Plugin for About {
         }
     }
 
-    fn rows(&self, _surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+    fn rows(&self, request: fuyu_plugin::RowsRequest<'_>) -> Vec<Row> {
+        let fuyu_plugin::RowsRequest { list, from, to, env, .. } = request;
         if list == page::CONTRIBUTORS_LIST {
             page::contributor_rows(self, env, from, to)
         } else {
@@ -514,7 +515,7 @@ impl Plugin for About {
             Act::CopyNumber(number) => {
                 self.notice = None;
                 let clipboard = cx.service::<ClipboardV1>();
-                let req = Write { content: ClipContent::text(number), unrecorded: false };
+                let req = Write::new(ClipContent::text(number)).with_unrecorded(false);
                 cx.run(async move { clipboard.write(Caller::default(), req).await }, Act::CopiedNumber);
             }
             Act::CopyImage(group_id) => self.copy_image(&group_id, cx),
@@ -522,7 +523,7 @@ impl Plugin for About {
                 if let Some(safe) = parse_https_url(&url) {
                     self.notice = None;
                     let shell = cx.service::<ShellIntegrationV1>();
-                    cx.run(async move { shell.open(Caller::default(), Open { target: safe }).await }, Act::OpenedUrl);
+                    cx.run(async move { shell.open(Caller::default(), Open::new(safe)).await }, Act::OpenedUrl);
                 } else {
                     self.notice = Some(Notice::OpenFailed);
                 }

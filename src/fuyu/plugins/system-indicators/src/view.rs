@@ -31,27 +31,23 @@ pub fn level_banner(change: Change, settable: bool, env: &Env) -> Banner {
         Change::Volume { percent, .. } => env.tf("level.volume", &[("percent", &percent)]),
         Change::Brightness { percent } => env.tf("level.brightness", &[("percent", &percent)]),
     };
-    Banner {
-        title,
-        icon: Some(IconSource::Name(name_of(change).to_owned())),
-        content: Some(Box::new(bar(change, settable, env))),
-        ttl_ms: POPUP_MS,
-        ..Banner::default()
-    }
+    Banner::new()
+        .with_title(title)
+        .with_icon(Some(IconSource::Name(name_of(change).to_owned())))
+        .with_content(Some(Box::new(bar(change, settable, env))))
+        .with_ttl_ms(POPUP_MS)
 }
 
 pub fn lock_banner(symbol: &str, title: &str, ttl_ms: u64) -> Banner {
-    Banner { title: title.to_owned(), icon: Some(IconSource::Name(symbol.to_owned())), ttl_ms, ..Banner::default() }
+    Banner::new().with_title(title.to_owned()).with_icon(Some(IconSource::Name(symbol.to_owned()))).with_ttl_ms(ttl_ms)
 }
 
 pub fn password_banner(title: &str) -> Banner {
-    Banner {
-        title: title.to_owned(),
-        icon: Some(IconSource::Name("arrow-big-up".to_owned())),
-        tone: Tone::Warn,
-        level: Level::Urgent,
-        ..Banner::default()
-    }
+    Banner::new()
+        .with_title(title.to_owned())
+        .with_icon(Some(IconSource::Name("arrow-big-up".to_owned())))
+        .with_tone(Tone::Warn)
+        .with_level(Level::Urgent)
 }
 
 pub fn used_by(device: Device, holders: &Holders, env: &Env) -> String {

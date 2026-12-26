@@ -35,7 +35,7 @@ fn said(failure: Failure) -> Failure {
 }
 
 async fn borrowed(blob: &dyn Blob, id: u64) -> Result<Vec<u8>, Failure> {
-    if blob.size(Caller::default(), BlobId { id }).await? > MAX_FILLED {
+    if blob.size(Caller::default(), BlobId::new(id)).await? > MAX_FILLED {
         return Err(too_long());
     }
     let mut bytes = Vec::new();
@@ -44,7 +44,7 @@ async fn borrowed(blob: &dyn Blob, id: u64) -> Result<Vec<u8>, Failure> {
 }
 
 async fn current_text(services: &Services) -> Result<String, Failure> {
-    let request = Read { kinds: vec![Kind::Text], ..Read::default() };
+    let request = Read::new().with_kinds(vec![Kind::Text]);
     let current = match services.clipboard.read(Caller::default(), request).await {
         Ok(current) => current,
         Err(failure) if failure.is(Failure::TOO_LARGE) => return Err(too_long()),
@@ -54,7 +54,7 @@ async fn current_text(services: &Services) -> Result<String, Failure> {
         Some(Data::Inline(text)) => Ok(text),
         Some(Data::Blob(id)) => {
             let bytes = borrowed(services.blob.as_ref(), id).await;
-            let _ = services.blob.release(Caller::default(), BlobId { id }).await;
+            let _ = services.blob.release(Caller::default(), BlobId::new(id)).await;
             Ok(String::from_utf8(bytes?).unwrap_or_default())
         }
         _ => Ok(String::new()),
@@ -74,7 +74,7 @@ pub async fn filled(book: Shared, services: Services, id: String, local_ms: i64)
 
 pub async fn copy(book: Shared, services: Services, id: String, local_ms: i64) -> Result<(), Failure> {
     let text = filled(book, services.clone(), id, local_ms).await?;
-    let request = Write { content: Content::text(text), unrecorded: true };
+    let request = Write::new(Content::text(text)).with_unrecorded(true);
     services.clipboard.write(Caller::default(), request).await.map_err(said)
 }
 
@@ -127,9 +127,9 @@ impl Contract for Server {
             self.read(|book| {
                 let held = book.phrases.iter().filter(|phrase| phrase.holds(&request.query));
                 let phrases = held
-                    .map(|phrase| Phrase { id: phrase.id.clone(), title: phrase.title.clone(), preview: phrase.preview() })
+                    .map(|phrase| Phrase::new().with_id(phrase.id.clone()).with_title(phrase.title.clone()).with_preview(phrase.preview()))
                     .collect();
-                Phrases { phrases }
+                Phrases::new(phrases)
             })
         })
     }
@@ -138,14 +138,14 @@ impl Contract for Server {
         Box::pin(async move {
             let local = now() + self.read(|book| book.offset_ms)?;
             let text = filled(Arc::clone(&self.book), self.services.clone(), request.id, local).await?;
-            Ok(Filled { text })
+            Ok(Filled::new(text))
         })
     }
 
     fn save(&self, _: Caller, request: NewPhrase) -> Answer<'_, Id> {
         Box::pin(async move {
             let id = self.change(|book| book.save_phrase(None, &request.title, &request.text, now())).await?;
-            Ok(Id { id })
+            Ok(Id::new(id))
         })
     }
 
@@ -157,7 +157,7 @@ impl Contract for Server {
         Box::pin(async move {
             self.read(|book| {
                 let asked = request.urls.into_iter().take(MAX_BOOKMARKS);
-                Addresses { urls: asked.filter(|url| book.bookmarked(url)).collect() }
+                Addresses::new(asked.filter(|url| book.bookmarked(url)).collect())
             })
         })
     }

@@ -99,7 +99,7 @@ impl Look {
 
     pub fn sung(&self, cover: Option<u64>) -> SungLook {
         let cover = cover.filter(|_| self.of_cover).map(|blob| format!("blob:{blob}")).unwrap_or_default();
-        SungLook { color: self.color, ..sung_look().cover(cover).glow(self.glow).follow(!self.still) }
+        sung_look().cover(cover).glow(self.glow).follow(!self.still).with_color(self.color)
     }
 }
 

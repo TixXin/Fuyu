@@ -152,14 +152,12 @@ impl State {
                     },
                 );
                 self.api_problem = None;
-                self.api = Some(Usage {
-                    updated_ms: Some(now),
-                    five_hour: limits.five_hour,
-                    seven_day: limits.seven_day,
-                    reset_credits: limits.reset_credits,
-                    source: Source::Api,
-                    ..Usage::default()
-                });
+                self.api = Some(Usage::new()
+                    .with_updated_ms(Some(now))
+                    .with_five_hour(limits.five_hour)
+                    .with_seven_day(limits.seven_day)
+                    .with_reset_credits(limits.reset_credits)
+                    .with_source(Source::Api));
             }
             Err(failed) => {
                 if self.direct {

@@ -192,13 +192,9 @@ impl Reader {
         let part = Self::part(self.loader.picture(owner, &request.source)?, request.region)?;
         let mut codes = qr::read(&part.picture);
         for code in &mut codes {
-            code.bounds = Rect {
-                x: code.bounds.x + part.x as i32,
-                y: code.bounds.y + part.y as i32,
-                ..code.bounds
-            };
+            code.bounds = code.bounds.with_x(code.bounds.x + part.x as i32).with_y(code.bounds.y + part.y as i32);
         }
-        Ok(Codes { codes })
+        Ok(Codes::new(codes))
     }
 
     fn part(picture: RgbaImage, region: Option<Rect>) -> Result<Part> {

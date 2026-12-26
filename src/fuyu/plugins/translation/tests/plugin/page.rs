@@ -20,7 +20,7 @@ fn has(fake: &mut Fake<Translation>, text: &str) -> bool {
 }
 
 fn turn(fake: &mut Fake<Translation>, act: &Act, to: &str) {
-    let act = UserAct { action: Action::of(act), list: None, row: None, value: Some(to.into()) };
+    let act = UserAct::new(Action::of(act)).with_list(None).with_row(None).with_value(Some(to.into()));
     fake.act(&surface(), act);
 }
 
@@ -57,8 +57,8 @@ fn its_own_window_starts_empty_each_time_but_keeps_what_was_handed_to_it() {
     fake.show(&window);
     assert!(!fake.texts(&window).iter().any(|text| text == "[auto]hello"));
     fake.hide(&window);
-    fake.act(&surface(), UserAct { action: Action::of(&Act::WidgetTyped), value: Some("good day".into()), ..UserAct::default() });
-    fake.act(&surface(), UserAct { action: Action::of(&Act::WidgetOpen), ..UserAct::default() });
+    fake.act(&surface(), UserAct::new(Action::of(&Act::WidgetTyped)).with_value(Some("good day".into())));
+    fake.act(&surface(), UserAct::new(Action::of(&Act::WidgetOpen)));
     let opened: Vec<_> = desk.island.windows_asked().into_iter().map(|asked| asked.window).collect();
     assert_eq!(opened, ["window"]);
     assert!(desk.island.asked().is_empty());
@@ -347,7 +347,7 @@ fn a_copied_picture_is_read_and_let_go() {
 fn long_copied_text_comes_through_a_blob() {
     let desk = Desk::new();
     let blob = desk.blob.put(OWN, "长".repeat(30_000).into_bytes());
-    desk.clipboard.copy(Content { text: Some(Data::Blob(blob)), ..Content::default() }, false);
+    desk.clipboard.copy(Content::new().with_text(Some(Data::Blob(blob))), false);
     let mut fake = desk.start();
     fake.show(&surface());
     assert!(has(&mut fake, "20000 字"));
@@ -455,7 +455,7 @@ fn the_shortcut_folds_translation_when_it_is_already_there() {
 
 #[test]
 fn keep_open_with_content_holds_the_island_only_while_there_is_text() {
-    let hold = |held| Hold { page: "main".to_owned(), held };
+    let hold = |held| Hold::new("main".to_owned(), held);
     let desk = Desk::new();
     let mut fake = desk.start();
     fake.submit(&surface(), "source", "hi");

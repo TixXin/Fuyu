@@ -54,15 +54,11 @@ impl Rig {
         let blob = Arc::new(FakeBlob::default());
         let image = Arc::new(FakeImage::keeping(blob.clone()));
         let fs = Arc::new(FakeFs::default());
-        fs.set_known(KnownDirs {
-            home: Some("/home".to_owned()),
-            data: Some("/data".to_owned()),
-            ..KnownDirs::default()
-        });
+        fs.set_known(KnownDirs::new().with_home(Some("/home".to_owned())).with_data(Some("/data".to_owned())));
         let commands = Arc::new(FakeCommands::default());
         commands.set_plugins(vec![
-            InstalledPlugin { id: "@fuyu/agents".into(), title: "Agents".into(), on: true },
-            InstalledPlugin { id: "@fuyu/music".into(), title: "Music".into(), on: true },
+            InstalledPlugin::new().with_id("@fuyu/agents".into()).with_title("Agents".into()).with_on(true),
+            InstalledPlugin::new().with_id("@fuyu/music".into()).with_title("Music".into()).with_on(true),
         ]);
         Self {
             fs,
@@ -112,37 +108,19 @@ fn texts_match_and_builtin_patterns_react_to_agents_music_and_plugin_shutdown() 
     let now = fake.now();
     fake.emit(
         MediaV1::now(),
-        &MediaNow {
-            player: Some(Player {
-                id: "p1".into(),
-                name: "Music".into(),
-                playing: true,
-                ..Player::default()
-            }),
-            ..MediaNow::default()
-        },
+        &MediaNow::new().with_player(Some(Player::new().with_id("p1".into()).with_name("Music".into()).with_playing(true))),
     );
     assert_eq!(render_image_asset(&mut fake).as_deref(), Some("assets/patterns/mark-running.svg"));
 
     fake.emit(
         AgentsV1::sessions(),
-        &vec![Session {
-            id: "s1".into(),
-            status: Status::Waiting,
-            updated_ms: now,
-            ..Session::default()
-        }],
+        &vec![Session::new("s1".into()).with_status(Status::Waiting).with_updated_ms(now)],
     );
     assert_eq!(render_image_asset(&mut fake).as_deref(), Some("assets/patterns/mark-waiting.svg"));
 
     fake.emit(
         AgentsV1::sessions(),
-        &vec![Session {
-            id: "s1".into(),
-            status: Status::Done,
-            updated_ms: now,
-            ..Session::default()
-        }],
+        &vec![Session::new("s1".into()).with_status(Status::Done).with_updated_ms(now)],
     );
     assert_eq!(render_image_asset(&mut fake).as_deref(), Some("assets/patterns/mark-done.svg"));
     assert!(rig.timer.set_ids().contains(&"mood-change".to_owned()));
@@ -151,33 +129,18 @@ fn texts_match_and_builtin_patterns_react_to_agents_music_and_plugin_shutdown() 
     let fired = i64::try_from(fake.now()).unwrap();
     fake.emit(
         TimerV1::due(),
-        &Due {
-            id: "mood-change".into(),
-            seq: 1,
-            due_ms: fired,
-            fired_ms: fired,
-            missed: false,
-        },
+        &Due::new("mood-change".into(), 1, fired, fired).with_missed(false),
     );
     assert_eq!(render_image_asset(&mut fake).as_deref(), Some("assets/patterns/mark-running.svg"));
 
-    rig.commands.set_plugins(vec![InstalledPlugin {
-        id: "@fuyu/agents".into(),
-        title: "Agents".into(),
-        on: true,
-    }]);
+    rig.commands.set_plugins(vec![InstalledPlugin::new().with_id("@fuyu/agents".into()).with_title("Agents".into()).with_on(true)]);
     fake.emit(CommandsV1::changed(), &());
     assert!(!fake.plugin().music_playing);
     assert_eq!(render_image_asset(&mut fake).as_deref(), Some("assets/patterns/mark-idle.svg"));
 
     fake.emit(
         AgentsV1::sessions(),
-        &vec![Session {
-            id: "s2".into(),
-            status: Status::Working,
-            updated_ms: fake.now(),
-            ..Session::default()
-        }],
+        &vec![Session::new("s2".into()).with_status(Status::Working).with_updated_ms(fake.now())],
     );
     assert_eq!(render_image_asset(&mut fake).as_deref(), Some("assets/patterns/mark-running.svg"));
     rig.commands.set_plugins(Vec::new());
@@ -204,10 +167,7 @@ fn night_doze_switches_on_time_and_timezone_change() {
 
     fake.emit(
         TimerV1::clock(),
-        &TimerNow {
-            unix_ms: i64::try_from(utc_1530).unwrap(),
-            utc_offset_minutes: 0,
-        },
+        &TimerNow::new(i64::try_from(utc_1530).unwrap(), 0),
     );
     assert_eq!(render_image_asset(&mut fake).as_deref(), Some("assets/patterns/mark-idle.svg"));
 }
@@ -227,12 +187,7 @@ fn pet_crops_mood_row_releases_old_blobs_and_falls_back_when_missing_or_broken()
 
     fake.emit(
         AgentsV1::sessions(),
-        &vec![Session {
-            id: "s".into(),
-            status: Status::Waiting,
-            updated_ms: fake.now(),
-            ..Session::default()
-        }],
+        &vec![Session::new("s".into()).with_status(Status::Waiting).with_updated_ms(fake.now())],
     );
     let next_asset = render_image_asset(&mut fake).expect("waiting mood crops new blob");
     let second_blob: u64 = next_asset.strip_prefix("blob:").unwrap().parse().unwrap();
@@ -248,7 +203,7 @@ fn pet_crops_mood_row_releases_old_blobs_and_falls_back_when_missing_or_broken()
         let fut = fuyu_system_base::blob::Blob::size(
             &*rig.blob,
             Caller::of(&Arc::from("test-plugin")),
-            BlobId { id: first_blob },
+            BlobId::new(first_blob),
         );
         match pin!(fut).poll(&mut Context::from_waker(Waker::noop())) {
             Poll::Ready(res) => res.is_err(),
@@ -260,12 +215,7 @@ fn pet_crops_mood_row_releases_old_blobs_and_falls_back_when_missing_or_broken()
     rig.image.set_failure(Some(ImageError::new(Code::Invalid, "corrupt")));
     fake.emit(
         AgentsV1::sessions(),
-        &vec![Session {
-            id: "s".into(),
-            status: Status::Failed,
-            updated_ms: fake.now(),
-            ..Session::default()
-        }],
+        &vec![Session::new("s".into()).with_status(Status::Failed).with_updated_ms(fake.now())],
     );
     assert_eq!(render_image_asset(&mut fake).as_deref(), Some("assets/patterns/eyes.svg"));
     let texts = fake.texts(&manage_surface());
@@ -329,7 +279,7 @@ fn settings_ui_supports_zh_en_narrow_empty_rescan_and_tile_pick() {
     let mut restarted = rig.fake().locale("en").state(saved).start();
     assert_eq!(restarted.plugin().override_pet.as_deref(), Some("mochi"));
 
-    let narrow = Frame { width: 300, height: 420, dark: false };
+    let narrow = Frame::new(300, 420, false);
     let narrow_node = restarted.plugin().view(&manage_surface(), &{
         let _ = narrow;
         fuyu_plugin::Env::default()

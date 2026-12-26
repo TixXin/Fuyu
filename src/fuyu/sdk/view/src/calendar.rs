@@ -5,22 +5,29 @@ use crate::base::{Action, Tone, is_default};
 /// 一周从哪天开始。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum WeekStart {
     #[default]
     Monday,
     Sunday,
+    #[serde(other)]
+    Unknown,
 }
 
 /// 日子角上的「休」和「班」。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum DayMark {
     Rest,
     Work,
+    #[serde(other)]
+    Unknown,
 }
 
 /// 某一天多画的东西。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct DayNote {
     /// `2026-12-24`。
     pub day: String,
@@ -39,6 +46,14 @@ pub struct DayNote {
     #[serde(default, skip_serializing_if = "is_default")]
     pub hint: String,
 }
+
+impl DayNote {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(DayNote { with_day => day: String, with_text => text: String, with_dots => dots: Vec<Tone> });
 
 pub fn day_note(day: impl Into<String>, text: impl Into<String>) -> DayNote {
     DayNote { day: day.into(), text: text.into(), ..DayNote::default() }
@@ -68,6 +83,7 @@ impl DayNote {
 
 /// 月历。日子都写成 `2026-12-24`，月份写成 `2026-12`；写错的当没填。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Calendar {
     /// 读屏名字，必须填。
     pub name: String,
@@ -102,6 +118,14 @@ pub struct Calendar {
     #[serde(default, skip_serializing_if = "is_default")]
     pub on_turn: Action,
 }
+
+impl Calendar {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Calendar { with_name => name: String, with_from => from: String, with_until => until: String });
 
 pub fn calendar(name: impl Into<String>) -> Calendar {
     Calendar { name: name.into(), ..Calendar::default() }

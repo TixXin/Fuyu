@@ -78,19 +78,13 @@ impl Net for Sky {
                 Some(Reply::Fail(code)) => return Err(Failure::new(code, "made up")),
                 None => return Err(Failure::new("unreachable", "no answer was prepared")),
             };
-            out.send(&Chunk::Head {
-                status,
-                url: String::new(),
-                headers: Vec::new(),
-                not_modified: false,
-                validators: Validators::default(),
-            })?;
+            out.send(&Chunk::head(status, String::new(), Vec::new(), false, Validators::default()))?;
             let bytes = text.len() as u64;
             let letters: Vec<char> = text.chars().collect();
             for piece in letters.chunks(20_000) {
-                out.send(&Chunk::Text { text: piece.iter().collect() })?;
+                out.send(&Chunk::text(piece.iter().collect()))?;
             }
-            out.send(&Chunk::End { bytes })
+            out.send(&Chunk::end(bytes))
         })
     }
 
@@ -181,7 +175,7 @@ pub fn open_meteo(hours: i64, days: i64) -> Value {
 }
 
 pub fn due(fake: &mut Fake<Weather>, id: &str) {
-    let due = Due { id: id.to_owned(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let due = Due::new(id.to_owned(), 1, 0, 0).with_missed(false);
     assert_eq!(fake.emit(TimerV1::due(), &due), 1);
 }
 
@@ -209,18 +203,16 @@ pub fn has(texts: &[String], part: &str) -> bool {
 pub fn render_in_frame(saved: &Value, surface: Surface, width: u32, height: u32) -> Node {
     let mut runtime = Runtime::<Weather>::default();
     runtime.set_clock(NOW);
-    let start = Inbound::Start(Box::new(fuyu_plugin::api::Start {
-        id: 1,
-        protocol: fuyu_plugin::api::PROTOCOL,
-        settings: Default::default(),
-        state: Some(fuyu_plugin::api::raw(saved).unwrap()),
-        memory: None,
-        locale: "zh-CN".to_owned(),
-        utc_offset_min: 480,
-        data_dir: String::new(),
-        system: "windows".to_owned(),
-    }));
-    let frame = Frame { width, height, dark: true };
+    let start = Inbound::Start(Box::new(fuyu_plugin::api::Start::new(1)
+        .with_protocol(fuyu_plugin::api::PROTOCOL)
+        .with_settings(Default::default())
+        .with_state(Some(fuyu_plugin::api::raw(saved).unwrap()))
+        .with_memory(None)
+        .with_locale("zh-CN".to_owned())
+        .with_utc_offset_min(480)
+        .with_data_dir(String::new())
+        .with_system("windows".to_owned())));
+    let frame = Frame::new(width, height, true);
     let wire = serde_json::to_vec(&[start, Inbound::Render { id: 2, surface, frame }]).unwrap();
     let node = runtime.turn(read_batch(&wire)).into_iter().find_map(|sent| match sent {
         Outbound::Done { id: 2, body } => Some(serde_json::from_str::<Node>(body.get()).unwrap()),

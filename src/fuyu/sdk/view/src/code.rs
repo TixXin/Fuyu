@@ -4,6 +4,7 @@ use crate::base::{Size, is_default};
 
 /// 一段代码：等宽字、按语言上色、带复制按钮。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Code {
     pub source: String,
     /// 例如 `rust`、`ts`、`json`，不填不上色。
@@ -16,6 +17,14 @@ pub struct Code {
     #[serde(default, skip_serializing_if = "is_default")]
     pub nowrap: bool,
 }
+
+impl Code {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Code { with_source => source: String });
 
 pub fn code(source: impl Into<String>) -> Code {
     Code { source: source.into(), ..Code::default() }
@@ -41,16 +50,37 @@ impl Code {
 /// 改动里的一行。行号从 1 起。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum DiffRow {
+    #[non_exhaustive]
     Same { old: u32, new: u32, text: String },
+    #[non_exhaustive]
     Added { new: u32, text: String },
+    #[non_exhaustive]
     Removed { old: u32, text: String },
     /// 中间省掉了几行没改的。
     Skipped(u32),
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
+}
+
+impl DiffRow {
+    pub fn same(old: u32, new: u32, text: String) -> Self {
+        Self::Same { old, new, text }
+    }
+
+    pub fn added(new: u32, text: String) -> Self {
+        Self::Added { new, text }
+    }
+
+    pub fn removed(old: u32, text: String) -> Self {
+        Self::Removed { old, text }
+    }
 }
 
 /// 改了什么。给前后两份全文让主程序比，或者给已经比好的行。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Diff {
     #[serde(default, skip_serializing_if = "is_default")]
     pub before: String,
@@ -67,6 +97,14 @@ pub struct Diff {
     #[serde(default, skip_serializing_if = "is_default")]
     pub lines: u32,
 }
+
+impl Diff {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Diff { with_before => before: String, with_after => after: String, with_rows => rows: Vec<DiffRow> });
 
 pub fn diff(before: impl Into<String>, after: impl Into<String>) -> Diff {
     Diff { before: before.into(), after: after.into(), ..Diff::default() }
@@ -95,6 +133,7 @@ impl Diff {
 
 /// Markdown 正文。链接只有 `http`、`https`、`mailto` 能点，点了由主程序打开；不认 HTML。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Markdown {
     pub source: String,
     /// 超过几行先收起来，0 是不收。
@@ -106,6 +145,14 @@ pub struct Markdown {
     #[serde(default, skip_serializing_if = "is_default")]
     pub size: Size,
 }
+
+impl Markdown {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Markdown { with_source => source: String });
 
 pub fn markdown(source: impl Into<String>) -> Markdown {
     Markdown { source: source.into(), ..Markdown::default() }

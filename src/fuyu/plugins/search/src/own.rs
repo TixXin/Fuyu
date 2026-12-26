@@ -16,7 +16,7 @@ pub const CHOSEN_APPS: (&str, &str) = ("@fuyu/launcher", "apps");
 
 pub fn source(id: &str, title: &str) -> Source {
     let (icon, order) = if id == APPS { ("app-window", 10) } else { ("zap", 40) };
-    Source { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), order, ..Source::default() }
+    Source::new(id.to_owned(), title.to_owned()).with_icon(icon.to_owned()).with_order(order)
 }
 
 fn command(command: Command, env: &Env) -> Item {
@@ -28,33 +28,26 @@ fn command(command: Command, env: &Env) -> Item {
     words.extend(command.words);
     words.truncate(15);
     words.push(command.id.clone());
-    Item {
-        id: format!("{}#{}", command.plugin, command.id),
-        title: if command.title.is_empty() { command.id } else { command.title },
-        subtitle,
-        words,
-        ..Item::default()
-    }
+    Item::new(format!("{}#{}", command.plugin, command.id), if command.title.is_empty() { command.id } else { command.title })
+        .with_subtitle(subtitle)
+        .with_words(words)
 }
 
 pub fn commands(list: Vec<Command>, env: &Env) -> Items {
     let shown = list.into_iter().filter(|command| command.plugin != PLUGIN_ID && !command.takes_selection);
-    Items { source: COMMANDS.to_owned(), items: shown.map(|one| command(one, env)).collect(), ..Items::default() }
+    Items::new(COMMANDS.to_owned(), shown.map(|one| command(one, env)).collect())
 }
 
 fn app(app: Installed) -> Item {
-    Item {
-        same_as: app.path.to_lowercase(),
-        id: app.path,
-        title: app.name,
-        subtitle: app.folder,
-        words: app.aliases,
-        ..Item::default()
-    }
+    let same_as = app.path.to_lowercase();
+    Item::new(app.path, app.name)
+        .with_same_as(same_as)
+        .with_subtitle(app.folder)
+        .with_words(app.aliases)
 }
 
 pub fn apps(list: Vec<Installed>) -> Items {
-    Items { source: APPS.to_owned(), items: list.into_iter().map(app).collect(), ..Items::default() }
+    Items::new(APPS.to_owned(), list.into_iter().map(app).collect())
 }
 
 #[derive(Clone)]
@@ -77,13 +70,13 @@ pub fn path_of(place: &Place) -> Option<&str> {
 
 pub async fn run(runners: &Runners, place: &Place) -> Result<bool, Failure> {
     if place.who.source == APPS {
-        runners.apps.launch(Caller::default(), Launch { path: place.id.clone() }).await?;
+        runners.apps.launch(Caller::default(), Launch::new(place.id.clone())).await?;
         return Ok(false);
     }
     let missing = || Failure::new(Failure::NOT_FOUND, "no such command");
     let (plugin, id) = place.id.split_once('#').ok_or_else(missing)?;
     let known = runners.commands.list(Caller::default(), ()).await?;
     let known = known.into_iter().find(|command| command.plugin == plugin && command.id == id).ok_or_else(missing)?;
-    runners.commands.run(Caller::default(), Run { plugin: known.plugin, id: known.id }).await?;
+    runners.commands.run(Caller::default(), Run::new(known.plugin, known.id)).await?;
     Ok(known.opens_island)
 }

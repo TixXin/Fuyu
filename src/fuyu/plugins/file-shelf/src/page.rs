@@ -1,6 +1,6 @@
 use fuyu_contracts_clipboard::shelf::State;
 use fuyu_plugin::view::{
-    Align, Amount, Button, Clock, Columns, EmptyKind, Icon, IconSource, Look, Radius, Selection, SendWhen, Size, Stack, Tab, Tone, badge,
+    Align, Amount, Button, Clock, Columns, EmptyKind, Icon, IconSource, Look, Radius, Selection, SendWhen, Size, Tab, Tone, badge,
     button, column, empty, icon, image, input, list, progress, row, row_item, tabs, text, time_text, toast,
 };
 use fuyu_plugin::{Env, Node, Row};
@@ -50,6 +50,7 @@ fn draw(item: &Item, grid: bool, busy: bool, env: &Env) -> Row {
         State::Unreachable => made = made.meta(badge(env.t("row.unreachable")).tone(Tone::Warn)),
         State::Present if item.folder => made = made.meta(text(env.t("row.folder")).tone(Tone::Dim)),
         State::Present => made = made.meta(text(size_text(item.size)).tone(Tone::Dim)),
+        _ => {},
     }
     if !grid {
         made = made.meta(time_text(Clock::Ago(u64::try_from(item.added_ms).unwrap_or_default())).tone(Tone::Dim));
@@ -136,12 +137,10 @@ fn head(state: &FileShelf, env: &Env) -> Node {
 
 fn filters(state: &FileShelf, shelf: &Shelf, env: &Env) -> Node {
     let pinned = shelf.items.iter().filter(|item| item.pinned).count();
-    let tab = |id: &str, items: usize| Tab {
-        id: id.to_owned(),
-        label: env.t(&format!("page.{id}")).to_owned(),
-        count: Some(count(items)),
-        ..Tab::default()
-    };
+    let tab = |id: &str, items: usize| Tab::new()
+        .with_id(id.to_owned())
+        .with_label(env.t(&format!("page.{id}")).to_owned())
+        .with_count(Some(count(items)));
     let items = [tab("all", shelf.items.len()), tab("pinned", pinned)];
     tabs(if state.screen.pinned { "pinned" } else { "all" }, items).name(env.t("page.filters")).on(Act::Filter).into()
 }
@@ -173,7 +172,7 @@ fn peek(item: &Item, env: &Env) -> Node {
         return words.card().into();
     }
     let picture = image(format!("data:{}", thumb(&item.id)), item.title()).contain().width(PEEK_WIDTH).tallest(PEEK_TALLEST);
-    Stack { narrow: TIGHT, ..row([Node::from(picture), words.grow().into()]).align(Align::Start).gap(Size::M).card() }.into()
+    row([Node::from(picture), words.grow().into()]).align(Align::Start).gap(Size::M).card().with_narrow(TIGHT).into()
 }
 
 fn picked(state: &FileShelf, env: &Env) -> Option<Node> {

@@ -286,7 +286,8 @@ impl Plugin for MessagesPlugin {
         }
     }
 
-    fn rows(&self, _: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+    fn rows(&self, request: fuyu_plugin::RowsRequest<'_>) -> Vec<Row> {
+        let fuyu_plugin::RowsRequest { list, from, to, env, .. } = request;
         if list == FEED {
             page::rows(self, from, to, env)
         } else {
@@ -304,16 +305,11 @@ impl Plugin for MessagesPlugin {
             let known = timer
                 .cancel(
                     Caller::default(),
-                    Cancel {
-                        id: HERE.to_owned(),
-                    },
+                    Cancel::new(HERE.to_owned()),
                 )
                 .await
                 .unwrap_or(false);
-            let every = Every {
-                id: HERE.to_owned(),
-                millis: YEAR_MS,
-            };
+            let every = Every::new(HERE.to_owned(), YEAR_MS);
             let _ = timer.every(Caller::default(), every).await;
             known
         };

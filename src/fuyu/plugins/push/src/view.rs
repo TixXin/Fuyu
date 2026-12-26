@@ -67,15 +67,15 @@ fn onboarding(plugin: &Push, config: &PushConfig, env: &Env, narrow: bool) -> No
     let mut rows = vec![Field::new(
         "switch",
         env.t("onboarding.switchLabel"),
-        Control::Status { text: switch_text, tone: switch_tone },
+        Control::status(switch_text, switch_tone),
     )];
     rows.extend(key_fields(plugin, env, narrow));
     rows.push(test_field(plugin, config, env, true));
     if let Some(note) = &plugin.status {
         let (msg, tone) = note_text(note, env);
-        rows.push(Field::new("result", env.t("page.resultLabel"), Control::Status { text: msg, tone }));
+        rows.push(Field::new("result", env.t("page.resultLabel"), Control::status(msg, tone)));
     }
-    let section = Section { title: env.t("onboarding.title").to_owned(), hint: hint.to_owned(), rows };
+    let section = Section::new(rows).with_title(env.t("onboarding.title").to_owned()).with_hint(hint.to_owned());
     column([Node::from(form([section]).on(Act::Form)), text(env.t("onboarding.note")).dim().into()]).into()
 }
 
@@ -86,16 +86,16 @@ fn bark_section(plugin: &Push, config: &PushConfig, env: &Env, narrow: bool) -> 
         Ok(_) => (config.server.clone(), Tone::Plain),
         Err(error) => (error_text(&error, env), Tone::Danger),
     };
-    rows.push(Field::new("server", env.t("page.serverLabel"), Control::Status { text: server_text, tone: server_tone }));
+    rows.push(Field::new("server", env.t("page.serverLabel"), Control::status(server_text, server_tone)));
     rows.extend(key_fields(plugin, env, narrow));
     let hint = if narrow { "" } else { env.t("page.barkHint") };
-    Section { title: env.t("page.barkTitle").to_owned(), hint: hint.to_owned(), rows }
+    Section::new(rows).with_title(env.t("page.barkTitle").to_owned()).with_hint(hint.to_owned())
 }
 
 fn key_fields(plugin: &Push, env: &Env, narrow: bool) -> Vec<Field> {
     let kept = plugin.has_bark_key;
     let placeholder = env.t(if kept { "page.keySavedPlaceholder" } else { "page.keyPlaceholder" });
-    let mut key_row = Field::new("key", env.t("page.keyLabel"), Control::Secret { kept, placeholder: placeholder.to_owned() });
+    let mut key_row = Field::new("key", env.t("page.keyLabel"), Control::secret(kept, placeholder.to_owned()));
     if !narrow {
         key_row.help = env.t("page.keyHint").to_owned();
     }
@@ -107,10 +107,10 @@ fn key_fields(plugin: &Push, env: &Env, narrow: bool) -> Vec<Field> {
     let status_tone = if kept { Tone::Good } else { Tone::Dim };
     let mut rows = vec![
         key_row,
-        Field::new("keyStatus", env.t("page.keyStatusLabel"), Control::Status { text: status_text.to_owned(), tone: status_tone }),
+        Field::new("keyStatus", env.t("page.keyStatusLabel"), Control::status(status_text.to_owned(), status_tone)),
     ];
     if kept {
-        let mut clear = Field::new("clear", env.t("page.keyClearTitle"), Control::Button { label: env.t("page.keyClear").to_owned() });
+        let mut clear = Field::new("clear", env.t("page.keyClearTitle"), Control::button(env.t("page.keyClear").to_owned()));
         if plugin.busy {
             clear.disabled = env.t("page.testDisabledBusy").to_owned();
         }
@@ -123,10 +123,10 @@ fn chat_section(config: &PushConfig, env: &Env, narrow: bool) -> Section {
     let mut rows = vec![Field::new(
         "chatUnavailable",
         env.t("page.chatUnavailableTitle"),
-        Control::Status { text: env.t("page.chatUnavailable").to_owned(), tone: Tone::Warn },
+        Control::status(env.t("page.chatUnavailable").to_owned(), Tone::Warn),
     )];
     let title_only = env.t(if config.title_only { "page.chatTitleOnlyOn" } else { "page.chatTitleOnlyOff" });
-    rows.push(Field::new("titleOnly", env.t("page.chatTitleOnlyLabel"), Control::Status { text: title_only.to_owned(), tone: Tone::Dim }));
+    rows.push(Field::new("titleOnly", env.t("page.chatTitleOnlyLabel"), Control::status(title_only.to_owned(), Tone::Dim)));
     let host_count = config.cc_connect.len();
     let chat_count: usize = config.cc_connect.values().map(|host| host.chats.len()).sum();
     let routes_text = if chat_count == 0 {
@@ -134,9 +134,9 @@ fn chat_section(config: &PushConfig, env: &Env, narrow: bool) -> Section {
     } else {
         env.tf("page.chatRoutesCount", &[("hosts", &host_count), ("chats", &chat_count)])
     };
-    rows.push(Field::new("routes", env.t("page.chatRoutesLabel"), Control::Status { text: routes_text, tone: Tone::Dim }));
+    rows.push(Field::new("routes", env.t("page.chatRoutesLabel"), Control::status(routes_text, Tone::Dim)));
     let hint = if narrow { "" } else { env.t("page.chatHint") };
-    Section { title: env.t("page.chatTitle").to_owned(), hint: hint.to_owned(), rows }
+    Section::new(rows).with_title(env.t("page.chatTitle").to_owned()).with_hint(hint.to_owned())
 }
 
 fn delivery_section(plugin: &Push, config: &PushConfig, env: &Env, narrow: bool) -> Section {
@@ -152,8 +152,8 @@ fn delivery_section(plugin: &Push, config: &PushConfig, env: &Env, narrow: bool)
         env.tf("page.queueCount", &[("count", &queued)])
     };
     let mut rows = vec![
-        Field::new("away", env.t("page.awayLabel"), Control::Status { text: away, tone: Tone::Plain }),
-        Field::new("queue", env.t("page.queueLabel"), Control::Status { text: queue_text, tone: Tone::Dim }),
+        Field::new("away", env.t("page.awayLabel"), Control::status(away, Tone::Plain)),
+        Field::new("queue", env.t("page.queueLabel"), Control::status(queue_text, Tone::Dim)),
     ];
     if !narrow || !config.muted_hosts.is_empty() {
         let muted = if config.muted_hosts.is_empty() {
@@ -161,19 +161,19 @@ fn delivery_section(plugin: &Push, config: &PushConfig, env: &Env, narrow: bool)
         } else {
             config.muted_hosts.join(", ")
         };
-        rows.push(Field::new("muted", env.t("page.mutedLabel"), Control::Status { text: muted, tone: Tone::Dim }));
+        rows.push(Field::new("muted", env.t("page.mutedLabel"), Control::status(muted, Tone::Dim)));
     }
     rows.push(test_field(plugin, config, env, false));
     if let Some(note) = &plugin.status {
         let (msg, tone) = note_text(note, env);
-        rows.push(Field::new("result", env.t("page.resultLabel"), Control::Status { text: msg, tone }));
+        rows.push(Field::new("result", env.t("page.resultLabel"), Control::status(msg, tone)));
     }
-    Section { title: env.t("page.deliveryTitle").to_owned(), hint: String::new(), rows }
+    Section::new(rows).with_title(env.t("page.deliveryTitle").to_owned()).with_hint(String::new())
 }
 
 fn test_field(plugin: &Push, config: &PushConfig, env: &Env, force_bark: bool) -> Field {
     let label = env.t(if plugin.busy { "page.testSending" } else { "page.testAction" });
-    let mut field = Field::new("test", env.t("page.testTitle"), Control::Button { label: label.to_owned() });
+    let mut field = Field::new("test", env.t("page.testTitle"), Control::button(label.to_owned()));
     if plugin.busy {
         field.disabled = env.t("page.testDisabledBusy").to_owned();
     } else if !force_bark && config.channel == Channel::CcConnect {

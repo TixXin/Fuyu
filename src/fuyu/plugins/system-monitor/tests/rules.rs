@@ -191,20 +191,14 @@ fn thermal_zone_guard_prefers_sensor_and_hides_fixed_placeholder_zone() {
     let mut guard = ThermalZoneGuard::default();
     let base_at = 1_000_000_u64;
 
-    let sensor_and_zone = Some(CpuTemperature {
-        sensor_c: Some(58.2),
-        zone_c: Some(27.8),
-    });
+    let sensor_and_zone = Some(CpuTemperature::new().with_sensor_c(Some(58.2)).with_zone_c(Some(27.8)));
     assert_eq!(guard.evaluate(sensor_and_zone, 10.0, base_at), Reading::Ok(58.2));
     assert_eq!(
         guard.evaluate(sensor_and_zone, 80.0, base_at + FIXED_ZONE_MS + 10_000),
         Reading::Ok(58.2)
     );
 
-    let zone_only = Some(CpuTemperature {
-        sensor_c: None,
-        zone_c: Some(27.8),
-    });
+    let zone_only = Some(CpuTemperature::new().with_sensor_c(None).with_zone_c(Some(27.8)));
     let mut flat_guard = ThermalZoneGuard::default();
     assert_eq!(flat_guard.evaluate(zone_only, 15.0, base_at), Reading::Ok(27.8));
     assert_eq!(
@@ -228,10 +222,7 @@ fn thermal_zone_guard_prefers_sensor_and_hides_fixed_placeholder_zone() {
     let mut restarted = ThermalZoneGuard::with_remembered(swing_guard.remembered());
     assert_eq!(restarted.evaluate(zone_only, 10.0, base_at + 900_000), Reading::Absent);
 
-    let moved_zone = Some(CpuTemperature {
-        sensor_c: None,
-        zone_c: Some(46.5),
-    });
+    let moved_zone = Some(CpuTemperature::new().with_sensor_c(None).with_zone_c(Some(46.5)));
     assert_eq!(
         restarted.evaluate(moved_zone, 30.0, base_at + 905_000),
         Reading::Ok(46.5)
@@ -246,37 +237,33 @@ fn gpu_resolution_picks_largest_vram_adapter_merges_nvidia_and_marks_mac_shared(
     assert_eq!(short_gpu_name(Some("Intel(R) Arc(TM) A770")), "A770");
     assert_eq!(short_gpu_name(None), "GPU");
 
-    let source = GpuSource {
-        nvidia: Some(DedicatedGpu {
-            name: Some("NVIDIA GeForce RTX 4070".to_owned()),
-            percent: Some(31.0),
-            temperature_c: Some(68.0),
-            memory_used_bytes: Some(6 * 1024 * 1024 * 1024),
-            memory_total_bytes: Some(12 * 1024 * 1024 * 1024),
-            power_w: Some(140.0),
-        }),
-        adapters: vec![
-            GpuAdapter {
-                id: "igpu".to_owned(),
-                name: Some("AMD Radeon(TM) 780M".to_owned()),
-                memory_used_bytes: Some(512 * 1024 * 1024),
-                engines: vec![RawEngine { kind: "3D".to_owned(), percent: 95.0 }],
-            },
-            GpuAdapter {
-                id: "dgpu".to_owned(),
-                name: Some("NVIDIA GeForce RTX 4070".to_owned()),
-                memory_used_bytes: Some(5 * 1024 * 1024 * 1024),
-                engines: vec![
-                    RawEngine { kind: "3D".to_owned(), percent: 44.0 },
-                    RawEngine { kind: "Copy".to_owned(), percent: 12.0 },
-                    RawEngine { kind: "VideoDecode".to_owned(), percent: 27.0 },
-                    RawEngine { kind: "VideoEncode".to_owned(), percent: 9.0 },
-                ],
-            },
-        ],
-        shared: None,
-        pending: false,
-    };
+    let source = GpuSource::new()
+        .with_nvidia(Some(DedicatedGpu::new()
+            .with_name(Some("NVIDIA GeForce RTX 4070".to_owned()))
+            .with_percent(Some(31.0))
+            .with_temperature_c(Some(68.0))
+            .with_memory_used_bytes(Some(6 * 1024 * 1024 * 1024))
+            .with_memory_total_bytes(Some(12 * 1024 * 1024 * 1024))
+            .with_power_w(Some(140.0))))
+        .with_adapters(vec![
+            GpuAdapter::new()
+                .with_id("igpu".to_owned())
+                .with_name(Some("AMD Radeon(TM) 780M".to_owned()))
+                .with_memory_used_bytes(Some(512 * 1024 * 1024))
+                .with_engines(vec![RawEngine::new().with_kind("3D".to_owned()).with_percent(95.0)]),
+            GpuAdapter::new()
+                .with_id("dgpu".to_owned())
+                .with_name(Some("NVIDIA GeForce RTX 4070".to_owned()))
+                .with_memory_used_bytes(Some(5 * 1024 * 1024 * 1024))
+                .with_engines(vec![
+                    RawEngine::new().with_kind("3D".to_owned()).with_percent(44.0),
+                    RawEngine::new().with_kind("Copy".to_owned()).with_percent(12.0),
+                    RawEngine::new().with_kind("VideoDecode".to_owned()).with_percent(27.0),
+                    RawEngine::new().with_kind("VideoEncode".to_owned()).with_percent(9.0),
+                ]),
+        ])
+        .with_shared(None)
+        .with_pending(false);
 
     let resolved = resolve_gpu(&source, 32 * 1024 * 1024 * 1024)
         .value()
@@ -294,16 +281,14 @@ fn gpu_resolution_picks_largest_vram_adapter_merges_nvidia_and_marks_mac_shared(
     assert_eq!(resolved.engines[2].id, GpuEngineId::Decode);
     assert_eq!(resolved.engines[2].percent, 27.0);
 
-    let mac_source = GpuSource {
-        nvidia: None,
-        adapters: Vec::new(),
-        shared: Some(SharedGpu {
-            name: Some("Apple M3".to_owned()),
-            percent: 37.0,
-            memory_used_bytes: Some(2 * 1024 * 1024 * 1024),
-        }),
-        pending: false,
-    };
+    let mac_source = GpuSource::new()
+        .with_nvidia(None)
+        .with_adapters(Vec::new())
+        .with_shared(Some(SharedGpu::new()
+            .with_name(Some("Apple M3".to_owned()))
+            .with_percent(37.0)
+            .with_memory_used_bytes(Some(2 * 1024 * 1024 * 1024))))
+        .with_pending(false);
     let mac_gpu = resolve_gpu(&mac_source, 16 * 1024 * 1024 * 1024)
         .value()
         .cloned()
@@ -346,14 +331,13 @@ fn program_normalization_decodes_mac_vis_and_paces_five_thousand_processes() {
     let mut rows = Vec::with_capacity(5_000);
     for i in 0..5_000_u32 {
         let bucket = i % 250;
-        rows.push(ProgramUse {
-            name: format!("C:/Program Files/Suite{bucket:03}/Worker{bucket:03}.exe"),
-            count: 1,
-            cpu_percent: if bucket == 7 { 4.2 } else { 0.1 },
-            memory_bytes: u64::from(bucket + 1) * 1024 * 1024,
-            path: Some(format!("C:/Program Files/Suite{bucket:03}/Worker{bucket:03}.exe")),
-            is_self: false,
-        });
+        rows.push(ProgramUse::new()
+            .with_name(format!("C:/Program Files/Suite{bucket:03}/Worker{bucket:03}.exe"))
+            .with_count(1)
+            .with_cpu_percent(if bucket == 7 { 4.2 } else { 0.1 })
+            .with_memory_bytes(u64::from(bucket + 1) * 1024 * 1024)
+            .with_path(Some(format!("C:/Program Files/Suite{bucket:03}/Worker{bucket:03}.exe")))
+            .with_is_self(false));
     }
 
     let timer = Arc::new(FakeTimer::default());

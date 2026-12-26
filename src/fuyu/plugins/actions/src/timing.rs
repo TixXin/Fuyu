@@ -47,11 +47,11 @@ impl Actions {
         }
         let hotkeys = cx.service::<HotkeyV1>();
         for id in self.live.hotkeys.keys().filter(|id| !wanted.contains_key(*id)) {
-            let (hotkeys, gone) = (hotkeys.clone(), Unregister { id: id.clone() });
+            let (hotkeys, gone) = (hotkeys.clone(), Unregister::new(id.clone()));
             cx.send(async move { hotkeys.unregister(Caller::default(), gone).await });
         }
         for (id, keys) in wanted.iter().filter(|(id, keys)| self.live.hotkeys.get(*id) != Some(*keys)) {
-            let (hotkeys, request) = (hotkeys.clone(), Register { id: id.clone(), accelerator: keys.clone(), force: false });
+            let (hotkeys, request) = (hotkeys.clone(), Register::new(id.clone(), keys.clone()).with_force(false));
             let name = id.clone();
             cx.run(async move { hotkeys.register(Caller::default(), request).await }, move |result| Act::Bound(name, result));
         }
@@ -70,7 +70,7 @@ impl Actions {
         let id = id.to_owned();
         cx.run(async move { selection.get(Caller::default(), ()).await }, move |found| {
             let text = match found {
-                Ok(Selection::Text { text, cut: false }) => Some(text),
+                Ok(Selection::Text { text, cut: false, .. }) => Some(text),
                 _ => None,
             };
             Act::Selected(id, text)
@@ -101,14 +101,10 @@ impl Actions {
             return;
         }
         self.live.indexed = Some(mark.clone());
-        let source = Source {
-            id: SOURCE.into(),
-            title: cx.t("search.title").to_owned(),
-            icon: "zap".into(),
-            asks: Some(Asks { min_chars: 4, wait_ms: 0 }),
-            ..Source::default()
-        };
-        let list = Items { source: SOURCE.into(), mark, items };
+        let source = Source::new(SOURCE.into(), cx.t("search.title").to_owned())
+            .with_icon("zap".into())
+            .with_asks(Some(Asks::new().with_min_chars(4).with_wait_ms(0)));
+        let list = Items::new(SOURCE.into(), items).with_mark(mark);
         let search = cx.service::<SearchSourceV1>();
         let work = async move {
             if search.register(Caller::default(), source).await?.mark != list.mark {
@@ -131,7 +127,7 @@ impl Actions {
             })
         });
         let items = found.take(20).map(|item| Found::new(item, MATCH_SCORE)).collect();
-        let answer = Answer { query: look.query, source: SOURCE.into(), items, problem: None };
+        let answer = Answer::new(look.query, SOURCE.into(), items).with_problem(None);
         let search = cx.service::<SearchSourceV1>();
         cx.send(async move { search.answer(Caller::default(), answer).await.map(drop) });
     }
@@ -140,7 +136,7 @@ impl Actions {
         if !run.is_for(ME, SOURCE) {
             return;
         }
-        let mut ran = Ran { run: run.run, ..Ran::default() };
+        let mut ran = Ran::new(run.run);
         let mut request = Request::new(&run.item, Via::Search);
         if let Some(entry) = self.library.actions.get(&run.item) {
             let doc = entry.doc();
@@ -198,10 +194,10 @@ impl Actions {
         let timer = cx.service::<TimerV1>();
         match next {
             Some(at_ms) if self.live.armed != Some(at_ms) => {
-                cx.send(async move { timer.at(Caller::default(), At { id: NEXT.into(), at_ms, notice: None }).await });
+                cx.send(async move { timer.at(Caller::default(), At::new(NEXT.into(), at_ms)).await });
             }
             None if self.live.armed.is_some() => {
-                cx.send(async move { timer.cancel(Caller::default(), Cancel { id: NEXT.into() }).await.map(drop) });
+                cx.send(async move { timer.cancel(Caller::default(), Cancel::new(NEXT.into())).await.map(drop) });
             }
             _ => {}
         }

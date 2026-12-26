@@ -11,6 +11,7 @@ pub const SERVICE: &str = "apps/v1";
 /// A running program.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct App {
     /// The file name without `.exe` or `.app`.
     pub name: String,
@@ -20,6 +21,12 @@ pub struct App {
     pub path: String,
     /// Whether it is Fuyu itself.
     pub own: bool,
+}
+
+impl App {
+    pub const fn new(name: String, file: String, path: String, own: bool) -> Self {
+        Self { name, file, path, own }
+    }
 }
 
 impl App {
@@ -52,6 +59,7 @@ fn bare(name: &str) -> &str {
 /// A program that can be started.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Installed {
     /// The name the system shows for it, in the language of the system.
     pub name: String,
@@ -71,9 +79,18 @@ pub struct Installed {
     pub aliases: Vec<String>,
 }
 
+impl Installed {
+    pub fn new(name: String, path: String, source: Source) -> Self {
+        Self { name, path, source, folder: Default::default(), aliases: Default::default() }
+    }
+}
+
+fuyu_api::setters!(Installed { with_folder => folder: String, with_aliases => aliases: Vec<String> });
+
 /// Where an installed program was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum Source {
     /// A shortcut in the Windows start menu.
     StartMenu,
@@ -81,15 +98,24 @@ pub enum Source {
     Store,
     /// A bundle in one of the macOS applications folders.
     Applications,
+    #[serde(other)]
+    Unknown,
 }
 
 /// The program to start.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Launch {
     /// The [`Installed::path`] of the program, or the full path of another program, shortcut or
     /// bundle.
     pub path: String,
+}
+
+impl Launch {
+    pub const fn new(path: String) -> Self {
+        Self { path }
+    }
 }
 
 /// 一个程序的系统信息。

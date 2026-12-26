@@ -300,23 +300,13 @@ fn screenshot_rules_scale_consent_and_keep_picture_across_long_conversations() {
         MAX_SHOT_QUESTION
     );
 
-    let recognized = Recognized {
-        text: String::new(),
-        paragraphs: vec![Paragraph {
-            lines: vec![
-                Line {
-                    text: " Retry later ".to_owned(),
-                    ..Line::default()
-                },
-                Line {
-                    text: "错误代码".to_owned(),
-                    ..Line::default()
-                },
-            ],
-            ..Paragraph::default()
-        }],
-        latin_missing: false,
-    };
+    let recognized = Recognized::new()
+        .with_text(String::new())
+        .with_paragraphs(vec![Paragraph::default().with_lines(vec![
+                Line::default().with_text(" Retry later ".to_owned()),
+                Line::default().with_text("错误代码".to_owned()),
+            ])])
+        .with_latin_missing(false);
     assert_eq!(screenshot_text_of(&recognized), "Retry later\n错误代码");
 
     assert!(looks_like_secret("sk-1234567890abcdefghijklmnop"));

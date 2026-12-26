@@ -14,7 +14,7 @@ pub async fn check(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, program
 
 async fn commands(relay: &dyn Relay) -> Result<Commands, String> {
     let line = async |channel: &str| {
-        let line = HookLine { args: vec![channel.to_owned(), "claudeCode".to_owned()] };
+        let line = HookLine::new(vec![channel.to_owned(), "claudeCode".to_owned()]);
         relay.hook_line(Caller::default(), line).await.map_err(|failure| failure.to_string())
     };
     let status = line("status").await?;

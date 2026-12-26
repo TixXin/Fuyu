@@ -101,14 +101,14 @@ fn incomplete_legacy_settings_do_not_mark_done_and_retry_with_backoff() {
     let texts = fake.texts(&page());
     assert!(texts.iter().any(|line| line.contains("旧版设置暂未读全")), "{texts:?}");
 
-    let due = Due { id: "legacy-retry".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let due = Due::new("legacy-retry".into(), 1, 0, 0).with_missed(false);
     assert_eq!(fake.emit(TimerV1::due(), &due), 1);
     assert!(!fake.plugin().legacy_done);
     assert_eq!(fake.plugin().legacy_failures, 2);
     assert_eq!(timer.set_for("legacy-retry"), Some(10_000));
 
     legacy.set_incomplete(false);
-    let due2 = Due { id: "legacy-retry".into(), seq: 2, due_ms: 0, fired_ms: 0, missed: false };
+    let due2 = Due::new("legacy-retry".into(), 2, 0, 0).with_missed(false);
     assert_eq!(fake.emit(TimerV1::due(), &due2), 1);
     assert!(fake.plugin().legacy_done);
     assert_eq!(fake.plugin().legacy_failures, 0);
@@ -131,10 +131,7 @@ fn adopt_settings_failure_does_not_mark_done_and_retries() {
         .find(|call| call.service == "legacy/v1" && call.method == "settings")
         .expect("settings call")
         .clone();
-    let settings = Settings {
-        values: [("fuyu-settings".to_owned(), r#"{"deviceAlerts":false}"#.to_owned())].into(),
-        complete: true,
-    };
+    let settings = Settings::new([("fuyu-settings".to_owned(), r#"{"deviceAlerts":false}"#.to_owned())].into(), true);
     fake.reply(read_call.id, &settings);
 
     let adopt_call = fake
@@ -149,7 +146,7 @@ fn adopt_settings_failure_does_not_mark_done_and_retries() {
     assert_eq!(fake.plugin().legacy_failures, 1);
     assert_eq!(timer.set_for("legacy-retry"), Some(5_000));
 
-    let due = Due { id: "legacy-retry".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let due = Due::new("legacy-retry".into(), 1, 0, 0).with_missed(false);
     assert_eq!(fake.emit(TimerV1::due(), &due), 1);
     let retry_read = fake
         .calls()
@@ -203,7 +200,7 @@ fn large_legacy_battery_history_is_batched_trimmed_and_interactive() {
     let before = fake.texts(&page());
     assert!(before.iter().any(|line| line == "点按曲线查看采样点"), "{before:?}");
 
-    fake.act(&page(), UserAct { action: Action::of(&Act::PickCurvePoint), value: Some(0.into()), ..UserAct::default() });
+    fake.act(&page(), UserAct::new(Action::of(&Act::PickCurvePoint)).with_value(Some(0.into())));
     let after = fake.texts(&page());
     assert!(after.iter().any(|line| line.contains("· ") && line.contains('%')), "{after:?}");
 }

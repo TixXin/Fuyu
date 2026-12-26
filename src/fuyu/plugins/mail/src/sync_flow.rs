@@ -40,10 +40,7 @@ impl Mail {
             island
                 .hold(
                     Caller::default(),
-                    Hold {
-                        page: PAGE.to_owned(),
-                        held: hold,
-                    },
+                    Hold::new(PAGE.to_owned(), hold),
                 )
                 .await
         });
@@ -52,14 +49,12 @@ impl Mail {
     pub(crate) fn refresh_trail(&self, cx: &mut Cx<Act>) {
         let total = self.total_enabled_unread();
         if self.mail_enabled(cx) && self.show_in_bar(cx) && total > 0 {
-            let trail = Trail {
-                icon: Some(IconSource::Asset("assets/icon.svg".to_owned())),
-                text: total.to_string(),
-                tone: Tone::Accent,
-                level: Level::Active,
-                name: cx.tf("page.unread", &[("count", &total)]),
-                ..Trail::default()
-            };
+            let trail = Trail::new()
+                .with_icon(Some(IconSource::Asset("assets/icon.svg".to_owned())))
+                .with_text(total.to_string())
+                .with_tone(Tone::Accent)
+                .with_level(Level::Active)
+                .with_name(cx.tf("page.unread", &[("count", &total)]));
             cx.trail(UNREAD_TRAIL, &trail);
         } else {
             cx.hide_trail(UNREAD_TRAIL);
@@ -77,14 +72,12 @@ impl Mail {
         };
         let banner = if self.screen_locked {
             let count = nb.more_count + 1;
-            Banner {
-                title: cx.t("banner.newMail").to_owned(),
-                body: cx.tf("banner.lockedCount", &[("count", &count)]),
-                icon: Some(IconSource::Asset("assets/icon.svg".to_owned())),
-                level: Level::Active,
-                buttons: vec![button(cx.t("banner.read")).primary().on(Act::OpenBannerMail)],
-                ..Banner::default()
-            }
+            Banner::new()
+                .with_title(cx.t("banner.newMail").to_owned())
+                .with_body(cx.tf("banner.lockedCount", &[("count", &count)]))
+                .with_icon(Some(IconSource::Asset("assets/icon.svg".to_owned())))
+                .with_level(Level::Active)
+                .with_buttons(vec![button(cx.t("banner.read")).primary().on(Act::OpenBannerMail)])
         } else {
             let sender = display_sender(&nb.item.sender, cx).to_owned();
             let raw_subj = display_subject(&nb.item.subject, cx);
@@ -105,14 +98,12 @@ impl Mail {
                         .on(Act::CopyOtp(code.clone())),
                 );
             }
-            Banner {
-                title: sender,
-                body,
-                icon: Some(IconSource::Asset("assets/icon.svg".to_owned())),
-                level: Level::Active,
-                buttons,
-                ..Banner::default()
-            }
+            Banner::new()
+                .with_title(sender)
+                .with_body(body)
+                .with_icon(Some(IconSource::Asset("assets/icon.svg".to_owned())))
+                .with_level(Level::Active)
+                .with_buttons(buttons)
         };
         cx.banner(NEW_BANNER, &banner);
     }
@@ -170,23 +161,21 @@ impl Mail {
         } else {
             Tone::Warn
         };
-        let banner = Banner {
-            title: cx.tf("banner.healthTitle", &[("email", email)]),
-            body: cx.tf(
+        let banner = Banner::new()
+            .with_title(cx.tf("banner.healthTitle", &[("email", email)]))
+            .with_body(cx.tf(
                 "banner.healthDetail",
                 &[
                     ("status", &status_word),
                     ("count", &rt.health.consecutive_failures),
                 ],
-            ),
-            icon: Some(IconSource::Asset("assets/icon.svg".to_owned())),
-            tone,
-            level: Level::Active,
-            buttons: vec![
+            ))
+            .with_icon(Some(IconSource::Asset("assets/icon.svg".to_owned())))
+            .with_tone(tone)
+            .with_level(Level::Active)
+            .with_buttons(vec![
                 button(cx.t("banner.openSettings")).on(Act::OpenHealthAccount(email.clone())),
-            ],
-            ..Banner::default()
-        };
+            ]);
         cx.banner(HEALTH_BANNER, &banner);
     }
 
@@ -198,7 +187,7 @@ impl Mail {
             if let Some(hung_up) = hung_up {
                 hung_up.await;
             }
-            let _ = timer.cancel(Caller::default(), Cancel { id }).await;
+            let _ = timer.cancel(Caller::default(), Cancel::new(id)).await;
             Ok(())
         });
     }
@@ -210,11 +199,7 @@ impl Mail {
             timer
                 .after(
                     Caller::default(),
-                    After {
-                        id,
-                        millis,
-                        notice: None,
-                    },
+                    After::new(id, millis),
                 )
                 .await
         });
@@ -227,9 +212,7 @@ impl Mail {
             let _ = messages
                 .clear(
                     Caller::default(),
-                    Which {
-                        source: Some(full_source),
-                    },
+                    Which::new().with_source(Some(full_source)),
                 )
                 .await;
             Ok(())
@@ -259,15 +242,11 @@ impl Mail {
                     body = format!("{body} ({}: {code})", cx.t("reader.codeLabel"));
                 }
                 let is_alert = alert_id == Some(item.id.as_str()) && item.unread;
-                Post {
-                    source: source.clone(),
-                    name: name.clone(),
-                    id: item.id.clone(),
-                    title,
-                    body,
-                    at_ms: item.received_at_ms.unwrap_or(0),
-                    quiet: !is_alert,
-                }
+                Post::new(source.clone(), item.id.clone(), title)
+                    .with_name(name.clone())
+                    .with_body(body)
+                    .with_at_ms(item.received_at_ms.unwrap_or(0))
+                    .with_quiet(!is_alert)
             })
             .collect();
         if posts.is_empty() {

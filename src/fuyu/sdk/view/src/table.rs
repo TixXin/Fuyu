@@ -6,20 +6,26 @@ use crate::base::{Action, Tone, is_default};
 /// 表格里一列的字靠哪边。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum ColumnSide {
     #[default]
     Start,
     Center,
     /// 数字列常用。
     End,
+    #[serde(other)]
+    Unknown,
 }
 
 /// 列宽：定死，或按比例分剩下的。
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum ColumnWidth {
     Fixed(f32),
     Share(f32),
+    #[serde(untagged)]
+    Unknown(#[serde(deserialize_with = "crate::unknown")] ()),
 }
 
 impl Default for ColumnWidth {
@@ -30,6 +36,7 @@ impl Default for ColumnWidth {
 
 /// 表格的一列。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct TableColumn {
     pub id: String,
     pub title: String,
@@ -47,6 +54,19 @@ pub struct TableColumn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wide: Option<f32>,
 }
+
+impl TableColumn {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(TableColumn {
+    with_id => id: String,
+    with_title => title: String,
+    with_side => side: ColumnSide,
+    with_width => width: ColumnWidth,
+});
 
 pub fn table_column(id: impl Into<String>, title: impl Into<String>) -> TableColumn {
     TableColumn { id: id.into(), title: title.into(), ..TableColumn::default() }
@@ -92,6 +112,7 @@ impl TableColumn {
 
 /// 表格的一格。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct TableCell {
     /// 显示的字；这一格画节点时给读屏和按字排序用。
     #[serde(default, skip_serializing_if = "is_default")]
@@ -105,6 +126,14 @@ pub struct TableCell {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node: Option<Box<Node>>,
 }
+
+impl TableCell {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(TableCell { with_text => text: String });
 
 pub fn table_cell(text: impl Into<String>) -> TableCell {
     TableCell { text: text.into(), ..TableCell::default() }
@@ -141,6 +170,7 @@ impl From<String> for TableCell {
 
 /// 表格的一行。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct TableRow {
     pub id: String,
     /// 和列一一对应，少了的空着。
@@ -149,6 +179,14 @@ pub struct TableRow {
     #[serde(default, skip_serializing_if = "is_default")]
     pub on: Action,
 }
+
+impl TableRow {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(TableRow { with_id => id: String, with_cells => cells: Vec<TableCell> });
 
 pub fn table_row<C: Into<TableCell>>(id: impl Into<String>, cells: impl IntoIterator<Item = C>) -> TableRow {
     TableRow { id: id.into(), cells: cells.into_iter().map(Into::into).collect(), on: Action::default() }
@@ -163,6 +201,7 @@ impl TableRow {
 
 /// 按哪一列排。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Sort {
     pub column: String,
     /// 从大到小。
@@ -170,16 +209,34 @@ pub struct Sort {
     pub down: bool,
 }
 
+impl Sort {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Sort { with_column => column: String, with_down => down: bool });
+
 /// 用户拖了一列的宽度。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Resized {
     pub column: String,
     /// 双击表头的边恢复原样时是 `None`。
     pub wide: Option<f32>,
 }
 
+impl Resized {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Resized { with_column => column: String, with_wide => wide: Option<f32> });
+
 /// 表格：表头不动、点表头排序、拖表头的边改列宽。行整份给，最多 [`crate::TABLE_LIMIT`] 行。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Table {
     /// 同一棵树里唯一。
     pub id: String,
@@ -207,6 +264,18 @@ pub struct Table {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empty: Option<Box<Node>>,
 }
+
+impl Table {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Table {
+    with_id => id: String,
+    with_columns => columns: Vec<TableColumn>,
+    with_on_pick => on_pick: Action,
+});
 
 pub fn table(id: impl Into<String>, columns: impl IntoIterator<Item = TableColumn>) -> Table {
     Table { id: id.into(), columns: columns.into_iter().collect(), ..Table::default() }

@@ -49,20 +49,23 @@ pub const NAMES: [&str; 7] = [
 /// How a permission stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum State {
     /// It is allowed.
     Granted,
     /// It is not allowed, or the user has not been asked yet.
     Missing,
-    /// The system does not tell. It asks by itself when the thing is first used.
-    Unknown,
     /// This system has no such permission. Always the answer on Windows.
     NotNeeded,
+    /// 系统没告诉我们，或当前开发包还不认识这个结果。
+    #[serde(other)]
+    Unknown,
 }
 
 /// The permission to look at.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct About {
     /// One of [`NAMES`].
     pub name: String,
@@ -72,17 +75,33 @@ pub struct About {
     pub target: Option<String>,
 }
 
+impl About {
+    pub fn new(name: String) -> Self {
+        Self { name, target: None }
+    }
+}
+
+fuyu_api::setters!(About { with_target => target: Option<String> });
+
 /// The page of the system settings to open.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Page {
     /// One of [`NAMES`].
     pub name: String,
 }
 
+impl Page {
+    pub const fn new(name: String) -> Self {
+        Self { name }
+    }
+}
+
 /// A permission that no longer stands as it did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Changed {
     /// One of [`NAMES`].
     pub name: String,
@@ -92,6 +111,14 @@ pub struct Changed {
     /// How it stands now.
     pub state: State,
 }
+
+impl Changed {
+    pub fn new(name: String, state: State) -> Self {
+        Self { name, state, target: None }
+    }
+}
+
+fuyu_api::setters!(Changed { with_target => target: Option<String> });
 
 service! {
     /// What the operating system has granted, and where to grant it.

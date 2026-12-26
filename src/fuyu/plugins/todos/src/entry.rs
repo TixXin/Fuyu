@@ -35,7 +35,7 @@ impl Todos {
         let new = New {
             title: typed.title,
             project,
-            priority: typed.priority.or(core.rules.default_priority),
+            priority: typed.priority.or_else(|| core.rules.default_priority.clone()),
             date: typed.date.or(draft),
             repeat: typed.repeat,
             ..New::default()

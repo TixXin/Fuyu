@@ -229,10 +229,7 @@ impl AskPlugin {
             island
                 .hold(
                     Caller::default(),
-                    Hold {
-                        page: PAGE.to_owned(),
-                        held: wanted,
-                    },
+                    Hold::new(PAGE.to_owned(), wanted),
                 )
                 .await
         });
@@ -247,7 +244,7 @@ impl AskPlugin {
 
     pub(crate) fn release_blob(blob: u64, cx: &mut Cx<Act>) {
         let blobs = cx.service::<AskBlobV1>();
-        cx.send(async move { blobs.release(Caller::default(), BlobId { id: blob }).await.map(drop) });
+        cx.send(async move { blobs.release(Caller::default(), BlobId::new(blob)).await.map(drop) });
     }
 
     pub(crate) fn drop_shot_session(&mut self, cx: &mut Cx<Act>) {
@@ -294,9 +291,7 @@ impl AskPlugin {
             island
                 .open(
                     Caller::default(),
-                    IslandOpen {
-                        page: PAGE.to_owned(),
-                    },
+                    IslandOpen::new().with_page(PAGE.to_owned()),
                 )
                 .await
         });
@@ -487,7 +482,8 @@ impl Plugin for AskPlugin {
                 }
             }
             "selection" => {
-                let selection = cx.value::<Selection>().unwrap_or(Selection::Nothing);
+                let Ok(Some(selection)) = cx.try_value::<Selection>() else { return };
+                if selection == Selection::Unknown { return; }
                 self.on_selection_command(selection, cx);
             }
             "screenshot" => self.pick_screen(cx),
@@ -541,9 +537,7 @@ impl Plugin for AskPlugin {
             Act::PresetLatex => self.ask_preset("shot.presetLatexQuestion", cx),
             Act::OpenSettings => {
                 let island = cx.service::<AskIslandV1>();
-                let target = Settings {
-                    plugin: SERVICES_ID.to_owned(),
-                };
+                let target = Settings::new().with_plugin(SERVICES_ID.to_owned());
                 cx.run(
                     async move { island.settings(Caller::default(), target).await },
                     |res| Act::inner(InnerAct::SettingsOpened(res)),

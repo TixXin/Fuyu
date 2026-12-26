@@ -50,11 +50,11 @@ pub fn nobody() -> Phones {
 }
 
 fn through(path: &[&str]) -> Caller {
-    Caller { path: path.iter().map(|plugin| Arc::from(*plugin)).collect(), ..Caller::default() }
+    Caller::new().with_path(path.iter().map(|plugin| Arc::from(*plugin)).collect())
 }
 
 fn phone(seed: u8, name: &str) -> Phone {
-    Phone { public: Bytes([vec![4], vec![seed; 64]].concat()), name: name.to_owned() }
+    Phone::new().with_public(Bytes([vec![4], vec![seed; 64]].concat())).with_name(name.to_owned())
 }
 
 fn allows(number: u64) -> String {
@@ -97,7 +97,7 @@ impl Bench {
     fn waits(&self, command: &str) -> Waits {
         let sent = send(&self.home.0, &request("approval", "claudeCode", true, &body(command)));
         let asked = asked(wait_for(&self.heard, "asked"));
-        let shown = Shown { id: asked.id, digest: asked.digest };
+        let shown = Shown::new(asked.id, asked.digest);
         let number = self.relay.number(&through(&[LIST, REMOTE]), shown.clone()).unwrap();
         Waits { shown, number, sent }
     }
@@ -115,7 +115,7 @@ impl Bench {
     }
 
     fn gives_through(&self, path: &[&str], shown: &Shown, reply: Reply) -> Result<(), Failure> {
-        self.relay.respond(&through(path), Respond { id: shown.id.clone(), digest: shown.digest.clone(), reply })
+        self.relay.respond(&through(path), Respond::new(shown.id.clone(), shown.digest.clone(), reply))
     }
 
     fn noted(&self) -> Vec<(String, Noted)> {
@@ -236,7 +236,7 @@ fn nothing_but_allowing_once_goes_through() {
 fn content_that_changed_is_not_allowed() {
     let bench = Bench::new();
     let waits = bench.waits("one");
-    let other = Shown { digest: "0".to_owned(), ..waits.shown.clone() };
+    let other = waits.shown.clone().with_digest("0".to_owned());
     bench.taps(1, &allows(waits.number));
     assert_eq!(bench.passes(&other).unwrap_err().code, code::UNKNOWN);
     bench.passes(&waits.shown).unwrap();
@@ -364,7 +364,7 @@ fn only_the_phone_remote_gets_numbers_and_tells_the_phones() {
         refused(bench.phones.told(&through(path), vec![phone(3, "Three")]));
     }
     assert_eq!(bench.relay.number(&through(&[REMOTE]), waits.shown.clone()).unwrap(), waits.number);
-    let gone = Shown { id: "gone".to_owned(), ..waits.shown };
+    let gone = waits.shown.with_id("gone".to_owned());
     assert_eq!(bench.relay.number(&through(&[REMOTE]), gone).unwrap_err().code, code::UNKNOWN);
 }
 
@@ -408,7 +408,7 @@ fn a_new_phone_and_a_new_key_start_without_a_tick() {
     bench.phones.told(&through(&[REMOTE]), vec![phone(1, "One")]).unwrap();
     assert!(!list()[0].may_allow);
     assert!(bench.phones.let_allow(&public(2), true).is_err());
-    let short = Phone { public: Bytes(vec![4; 64]), ..Phone::default() };
+    let short = Phone::new().with_public(Bytes(vec![4; 64]));
     assert_eq!(bench.phones.told(&through(&[REMOTE]), vec![short]).unwrap_err().code, Failure::BAD_PARAMS);
 }
 

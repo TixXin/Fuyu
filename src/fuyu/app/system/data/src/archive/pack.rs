@@ -75,11 +75,7 @@ pub(super) fn pack(
     let unfinished = beside(folder).map_err(|error| place::failed(folder, &error))?;
     let mut telling = Telling {
         send,
-        now: Progress {
-            of_files: plan.files,
-            of_bytes: plan.bytes,
-            ..Progress::default()
-        },
+        now: Progress::new().with_of_files(plan.files).with_of_bytes(plan.bytes),
         left_out: plan.left_out,
         told: Instant::now(),
     };
@@ -289,11 +285,7 @@ mod tests {
         fs::write(&some, noise()).unwrap();
         let mut telling = Telling {
             send: |_| Ok(()),
-            now: Progress {
-                of_files: 5,
-                of_bytes: 1_500_000,
-                ..Progress::default()
-            },
+            now: Progress::new().with_of_files(5).with_of_bytes(1_500_000),
             left_out: LeftOut::default(),
             told: Instant::now(),
         };

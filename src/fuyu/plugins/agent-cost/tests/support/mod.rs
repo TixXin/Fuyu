@@ -51,10 +51,7 @@ pub struct TestFs {
 impl TestFs {
     pub fn new(home: &str) -> Self {
         let fs = Self::default();
-        fs.inner.set_known(KnownDirs {
-            home: (!home.is_empty()).then(|| home.to_owned()),
-            ..KnownDirs::default()
-        });
+        fs.inner.set_known(KnownDirs::new().with_home((!home.is_empty()).then(|| home.to_owned())));
         fs
     }
 
@@ -68,11 +65,7 @@ impl TestFs {
         let clean = path.replace('\\', "/");
         let mut fut = self.inner.remove(
             Caller::default(),
-            Remove {
-                path: clean.clone(),
-                recursive: false,
-                permanent: true,
-            },
+            Remove::new(clean.clone()).with_recursive(false).with_permanent(true),
         );
         let _ = fut
             .as_mut()
@@ -281,23 +274,18 @@ impl Scan for TestScan {
             {
                 continue;
             }
-            entries.push(Branch {
-                path: rel.to_owned(),
-                dir: false,
-                link: false,
-                size,
-                modified_ms: mtime,
-            });
+            entries.push(Branch::new()
+                .with_path(rel.to_owned())
+                .with_dir(false)
+                .with_link(false)
+                .with_size(size)
+                .with_modified_ms(mtime));
         }
         Box::pin(async move {
             if !any_under_root {
                 return Err(Failure::new(Failure::NOT_FOUND, "missing directory"));
             }
-            out.send(&TreePage {
-                entries,
-                unreadable: Vec::new(),
-                truncated: false,
-            })
+            out.send(&TreePage::new().with_entries(entries).with_unreadable(Vec::new()).with_truncated(false))
         })
     }
 
@@ -390,7 +378,7 @@ impl Db for TestDb {
             return Box::pin(async move { Err(err) });
         }
         let set_aside = store.set_aside.take();
-        Box::pin(async move { Ok(Opened { db: 1, set_aside }) })
+        Box::pin(async move { Ok(Opened::new(1).with_set_aside(set_aside)) })
     }
 
     fn execute(
@@ -404,10 +392,7 @@ impl Db for TestDb {
         }
         Self::apply_statement(&mut self.lock(), &request.statement);
         Box::pin(async move {
-            Ok(Changes {
-                changes: 1,
-                last_insert_rowid: 1,
-            })
+            Ok(Changes::new(1, 1))
         })
     }
 
@@ -430,10 +415,7 @@ impl Db for TestDb {
         let mut out = Vec::with_capacity(request.statements.len());
         for stmt in &request.statements {
             Self::apply_statement(&mut store, stmt);
-            out.push(Changes {
-                changes: 1,
-                last_insert_rowid: 1,
-            });
+            out.push(Changes::new(1, 1));
         }
         Box::pin(async move { Ok(out) })
     }
@@ -478,10 +460,7 @@ impl Db for TestDb {
         };
         drop(store);
         Box::pin(async move {
-            out.send(&Page {
-                columns: Vec::new(),
-                rows,
-            })
+            out.send(&Page::new(Vec::new(), rows))
         })
     }
 }
@@ -531,19 +510,9 @@ impl World {
 
     pub fn queue_prices_json(&self, body: &str) {
         self.net.answer(vec![
-            Chunk::Head {
-                status: 200,
-                url: agent_cost::prices::SOURCE.to_owned(),
-                headers: Vec::new(),
-                not_modified: false,
-                validators: Validators::default(),
-            },
-            Chunk::Text {
-                text: body.to_owned(),
-            },
-            Chunk::End {
-                bytes: body.len() as u64,
-            },
+            Chunk::head(200, agent_cost::prices::SOURCE.to_owned(), Vec::new(), false, Validators::default()),
+            Chunk::text(body.to_owned()),
+            Chunk::end(body.len() as u64),
         ]);
     }
 
@@ -688,12 +657,7 @@ pub fn switch_tab(fake: &mut Fake<AgentCost>, surface: &Surface, tab_id: &str) {
     let action = tabs.on.clone();
     fake.act(
         surface,
-        UserAct {
-            action,
-            list: None,
-            row: None,
-            value: Some(Value::from(tab_id)),
-        },
+        UserAct::new(action).with_list(None).with_row(None).with_value(Some(Value::from(tab_id))),
     );
 }
 
@@ -707,11 +671,6 @@ pub fn choose_select(fake: &mut Fake<AgentCost>, surface: &Surface, name: &str, 
     let action = sel.on.clone();
     fake.act(
         surface,
-        UserAct {
-            action,
-            list: None,
-            row: None,
-            value: Some(Value::from(option_id)),
-        },
+        UserAct::new(action).with_list(None).with_row(None).with_value(Some(Value::from(option_id))),
     );
 }

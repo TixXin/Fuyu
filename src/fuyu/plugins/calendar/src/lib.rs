@@ -196,7 +196,7 @@ impl Calendar {
             return;
         }
         let shell = cx.service::<ShellIntegrationV1>();
-        let open = Open { target: link };
+        let open = Open::new(link);
         cx.run(async move { shell.open(Caller::default(), open).await }, Act::Done);
     }
 
@@ -372,7 +372,7 @@ impl Calendar {
         }
         let today = civil::day_of(cx.local_ms() as i64);
         let day = self.ui.selected.unwrap_or(today).max(today);
-        let add = Add { title: clipped(&title, 500), date: (day > today).then(|| civil::date_string(day)), ..Add::default() };
+        let add = Add::new(clipped(&title, 500)).with_date((day > today).then(|| civil::date_string(day)));
         if let Some(surface) = cx.surface().cloned() {
             cx.edit(&surface, page::TODO_INPUT, fuyu_plugin::api::Edit::Clear);
         }

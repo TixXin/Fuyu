@@ -56,20 +56,18 @@ pub fn banner(item: &Item, name: &str, more: u32, env: &Env) -> Banner {
             .primary()
             .on(Act::CopyCode(at.0.clone(), at.1.clone()))
     });
-    Banner {
-        title: cut(&title, TITLE),
-        body: cut(&body, BODY),
-        icon: symbol(),
-        tone: Tone::Accent,
-        buttons: copy.into_iter().chain([open, later]).collect(),
-        on: fuyu_plugin::view::Action::of(&Act::Open(at.0, at.1)),
-        ttl_ms: if item.source.starts_with("app:") {
+    Banner::new()
+        .with_title(cut(&title, TITLE))
+        .with_body(cut(&body, BODY))
+        .with_icon(symbol())
+        .with_tone(Tone::Accent)
+        .with_buttons(copy.into_iter().chain([open, later]).collect())
+        .with_on(fuyu_plugin::view::Action::of(&Act::Open(at.0, at.1)))
+        .with_ttl_ms(if item.source.starts_with("app:") {
             PICKED_MS
         } else {
             0
-        },
-        ..Banner::default()
-    }
+        })
 }
 
 pub fn locked(name: &str, count: u32, env: &Env) -> Banner {
@@ -81,21 +79,11 @@ pub fn locked(name: &str, count: u32, env: &Env) -> Banner {
         },
         &[("n", &count)],
     );
-    Banner {
-        title: name.to_owned(),
-        body,
-        icon: symbol(),
-        tone: Tone::Accent,
-        ..Banner::default()
-    }
+    Banner::new().with_title(name.to_owned()).with_body(body).with_icon(symbol()).with_tone(Tone::Accent)
 }
 
 pub fn said(words: &str) -> Banner {
-    Banner {
-        title: words.to_owned(),
-        icon: symbol(),
-        ..Banner::default()
-    }
+    Banner::new().with_title(words.to_owned()).with_icon(symbol())
 }
 
 pub fn trail(unread: Unread, env: &Env) -> Trail {
@@ -109,11 +97,5 @@ pub fn trail(unread: Unread, env: &Env) -> Trail {
     } else {
         env.t("item.hint").to_owned()
     };
-    Trail {
-        icon: symbol(),
-        text,
-        tone: Tone::Accent,
-        name,
-        ..Trail::default()
-    }
+    Trail::new().with_icon(symbol()).with_text(text).with_tone(Tone::Accent).with_name(name)
 }

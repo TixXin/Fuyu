@@ -281,7 +281,7 @@ mod tests {
     #[test]
     fn a_placed_view_is_limited_by_its_original_json_bytes() {
         let placed = |extra: usize| {
-            let mut banner = Banner { title: "中".into(), ..Banner::default() };
+            let mut banner = Banner::new().with_title("中".into());
             let used = serde_json::to_vec(&banner).unwrap().len();
             banner.title.push_str(&"x".repeat(BYTE_LIMIT - used + extra));
             Placed {
@@ -299,7 +299,7 @@ mod tests {
     #[test]
     fn pages_and_rows_check_bytes_before_parsing_and_structure_before_delivery() {
         let mut tree = serde_json::to_vec(&Node::from(text("页"))).unwrap();
-        let mut rows = serde_json::to_vec(&Rows { from: 0, rows: vec![row_item("a", "行")] }).unwrap();
+        let mut rows = serde_json::to_vec(&Rows::new().with_from(0).with_rows(vec![row_item("a", "行")])).unwrap();
         tree.resize(BYTE_LIMIT, b' ');
         rows.resize(BYTE_LIMIT, b' ');
         assert!(decode::<Node>(&tree).is_ok());
@@ -312,9 +312,9 @@ mod tests {
         assert_eq!(decode::<Node>(&tree).unwrap_err(), oversized);
         let unnamed = Node::from(button(""));
         assert!(decode::<Node>(&serde_json::to_vec(&unnamed).unwrap()).is_err());
-        let banner = Banner { content: Some(Box::new(unnamed)), ..Banner::default() };
+        let banner = Banner::new().with_content(Some(Box::new(unnamed)));
         assert!(decode::<Banner>(&serde_json::to_vec(&banner).unwrap()).is_err());
-        let twice = Rows { from: 0, rows: vec![row_item("a", "甲"), row_item("a", "乙")] };
+        let twice = Rows::new().with_from(0).with_rows(vec![row_item("a", "甲"), row_item("a", "乙")]);
         assert!(decode::<Rows>(&serde_json::to_vec(&twice).unwrap()).is_err());
     }
 

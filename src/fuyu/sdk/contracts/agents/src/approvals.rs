@@ -33,6 +33,7 @@ pub mod code {
 /// What a request is about.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Kind {
     /// To use a tool.
     #[default]
@@ -41,11 +42,14 @@ pub enum Kind {
     Plan,
     /// Questions to answer.
     Question,
+    #[serde(other)]
+    Unknown,
 }
 
 /// One option of a question.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Choice {
     /// What it is called.
     pub label: String,
@@ -53,9 +57,18 @@ pub struct Choice {
     pub description: String,
 }
 
+impl Choice {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Choice { with_label => label: String, with_description => description: String });
+
 /// One question of a request.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Question {
     /// The question; [`Decide::answers`] is keyed by it.
     pub question: String,
@@ -69,9 +82,24 @@ pub struct Question {
     pub options: Vec<Choice>,
 }
 
+impl Question {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Question {
+    with_question => question: String,
+    with_header => header: String,
+    with_multi => multi: bool,
+    with_custom => custom: bool,
+    with_options => options: Vec<Choice>,
+});
+
 /// One request that waits.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Approval {
     /// The request.
     pub id: String,
@@ -103,24 +131,51 @@ pub struct Approval {
     pub always: Vec<String>,
 }
 
+impl Approval {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Approval {
+    with_id => id: String,
+    with_digest => digest: String,
+    with_agent => agent: String,
+    with_session => session: String,
+    with_folder => folder: String,
+    with_host => host: String,
+    with_kind => kind: Kind,
+    with_tool => tool: String,
+    with_input => input: String,
+    with_at_ms => at_ms: u64,
+    with_deadline_ms => deadline_ms: u64,
+    with_can_decide => can_decide: bool,
+    with_questions => questions: Vec<Question>,
+    with_always => always: Vec<String>,
+});
+
 /// How far the caller may go through here.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Grant {
     /// Nothing.
     #[default]
-    None,
+    None = 1,
     /// Refuse.
     Deny,
     /// Also allow once, when the main program finds that a ticked phone asked for it.
     Allow,
     /// Also answer questions and allow from here on.
     Always,
+    #[serde(other)]
+    Unknown = 0,
 }
 
 /// An answer.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Verdict {
     /// Allow this one.
     Allow,
@@ -131,11 +186,14 @@ pub enum Verdict {
     Deny,
     /// The answers to the questions.
     Answers,
+    #[serde(other)]
+    Unknown,
 }
 
 /// The answer to one request.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Decide {
     /// [`Approval::id`].
     pub id: String,
@@ -144,20 +202,40 @@ pub struct Decide {
     /// The answer.
     pub verdict: Verdict,
     /// Why it is refused, told to the agent.
+    #[serde(default)]
     pub message: String,
     /// Question to answer.
+    #[serde(default)]
     pub answers: BTreeMap<String, String>,
     /// The plugin this decision started with, to be shown only. The provider fills it in from the
     /// call; what the caller puts here is dropped.
+    #[serde(default)]
     pub origin: String,
     /// The phone that allowed it, by the name the main program gave, to be shown only. Empty for
     /// everything else; what the caller puts here is dropped.
+    #[serde(default)]
     pub phone: String,
 }
+
+impl Decide {
+    pub fn new(id: String, digest: String, verdict: Verdict) -> Self {
+        Self { id, digest, verdict, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Decide {
+    with_digest => digest: String,
+    with_verdict => verdict: Verdict,
+    with_message => message: String,
+    with_answers => answers: BTreeMap<String, String>,
+    with_origin => origin: String,
+    with_phone => phone: String,
+});
 
 /// Why a request is gone.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum Reason {
     /// It was answered through here.
     Decided,
@@ -170,11 +248,14 @@ pub enum Reason {
     HandedBack,
     /// It was answered somewhere else.
     AnsweredElsewhere,
+    #[serde(other)]
+    Unknown,
 }
 
 /// A request that is gone.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Closed {
     /// [`Approval::id`].
     pub id: String,
@@ -184,11 +265,19 @@ pub struct Closed {
     pub verdict: Option<Verdict>,
 }
 
+impl Closed {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Closed { with_id => id: String, with_reason => reason: Reason, with_verdict => verdict: Option<Verdict> });
+
 service! {
     /// Requests of the agents that wait for an answer.
     pub trait Approvals as ApprovalsV1 = "agents.approvals/v1" {
         /// All that wait, the oldest first.
-        async fn list(()) -> Vec<Approval>;
+        async fn list(()) -> Vec<Approval>, items;
         /// How far the calling plugin may go.
         async fn grant(()) -> Grant;
         /// Answer one. It returns once the agent has the answer, and fails with a [`code`]

@@ -15,7 +15,7 @@ fn popup() -> Surface {
 
 fn files(paths: &[&str]) -> Change {
     let files = paths.iter().map(|path| (*path).to_owned()).collect();
-    Change { kinds: vec![Kind::Files], content: Content { files, ..Content::default() }, ..Change::default() }
+    Change::new().with_kinds(vec![Kind::Files]).with_content(Content::new().with_files(files))
 }
 
 fn says(fake: &mut Fake<History>, words: &str) -> bool {

@@ -32,6 +32,7 @@ fn spec(made: &view::Textarea, keeps: Option<Keeps>) -> TextareaSpec {
             view::SendWhen::Pause => SendWhen::Pause,
             view::SendWhen::Every => SendWhen::Every,
             view::SendWhen::Enter => SendWhen::Enter,
+            _ => SendWhen::Enter,
         },
         fewest: if made.fewest == 0 { usual.fewest } else { made.fewest as usize },
         most: if made.most == 0 { usual.most } else { made.most as usize },

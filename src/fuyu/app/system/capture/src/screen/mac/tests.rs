@@ -14,12 +14,7 @@ fn cg(x: f64, y: f64, width: f64, height: f64) -> CGRect {
 }
 
 fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
-    Rect {
-        x,
-        y,
-        width,
-        height,
-    }
+    Rect::new(x, y, width, height)
 }
 
 #[test]
@@ -169,10 +164,7 @@ fn brightness_symbols_enforce_can_change_clamping_finiteness_and_notify_on_write
     }
     assert_eq!(
         symbols.read(7).unwrap(),
-        Brightness {
-            level: 1.0,
-            settable: true,
-        }
+        Brightness::new(1.0, true)
     );
 
     assert_eq!(symbols.write(7, f32::NAN).unwrap_err().code, Code::Invalid);
@@ -273,13 +265,7 @@ fn the_built_in_display_brightness_can_be_set_and_restored() {
 
 #[test]
 fn a_busy_main_thread_does_not_give_the_menu_bar_and_dock_back_to_the_work_area() {
-    let display = |id: &str, bounds: Rect, work_area: Rect| Display {
-        id: id.into(),
-        bounds,
-        work_area,
-        scale: 2.0,
-        primary: id == "1",
-    };
+    let display = |id: &str, bounds: Rect, work_area: Rect| Display::new(id.into(), bounds, work_area, 2.0, id == "1");
     let whole = rect(0, 0, 1440, 900);
     let free = rect(0, 25, 1440, 805);
     let beside = rect(1440, 0, 1920, 1080);

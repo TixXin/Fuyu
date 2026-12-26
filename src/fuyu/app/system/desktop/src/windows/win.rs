@@ -178,15 +178,7 @@ fn listed(window: HWND) -> Option<Window> {
 
 fn describe(window: HWND, title: String) -> Window {
     let minimized = unsafe { IsIconic(window) }.as_bool();
-    Window {
-        id: window.0 as usize as u64,
-        title,
-        app: program_of(window),
-        pid: process_of(window),
-        bounds: bounds(window, minimized),
-        minimized,
-        maximized: unsafe { IsZoomed(window) }.as_bool(),
-    }
+    Window::new(window.0 as usize as u64, title, process_of(window), bounds(window, minimized), minimized, unsafe { IsZoomed(window) }.as_bool()).with_app(program_of(window))
 }
 
 fn bounds(window: HWND, minimized: bool) -> Bounds {
@@ -212,12 +204,7 @@ fn bounds(window: HWND, minimized: bool) -> Bounds {
             let _ = unsafe { GetWindowRect(window, &mut area) };
         }
     }
-    Bounds {
-        x: area.left,
-        y: area.top,
-        width: area.right - area.left,
-        height: area.bottom - area.top,
-    }
+    Bounds::new(area.left, area.top, area.right - area.left, area.bottom - area.top)
 }
 
 #[cfg(test)]

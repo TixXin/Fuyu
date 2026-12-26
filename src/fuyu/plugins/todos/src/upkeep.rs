@@ -15,7 +15,7 @@ use crate::{Act, DIGEST_TIMER, FOCUS_TIMER, Focus, HOLIDAY_DAYS, MINUTE, SPIN_TI
 
 pub(crate) fn offer(cx: &mut Cx<Act>) {
     let sync = cx.service::<SyncDataV1>();
-    let store = Offer { store: TODOS.to_owned() };
+    let store = Offer::new(TODOS.to_owned());
     cx.send(async move { sync.offer(Caller::default(), store).await.map(drop) });
 }
 
@@ -51,7 +51,7 @@ impl Todos {
         let notes = cx.service::<NotesV1>();
         cx.run(
             async move {
-                let ask = Ask { date: Some(date.clone()) };
+                let ask = Ask::new().with_date(Some(date.clone()));
                 let note = notes.get(Default::default(), ask).await.map(|daily| daily.note).unwrap_or_default();
                 let note = note.trim_end().to_owned();
                 let content = [list, note].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n\n");
@@ -73,7 +73,7 @@ impl Todos {
         };
         self.asked_holidays = Some(today.clone());
         let holidays = cx.service::<HolidaysV1>();
-        let between = Between { to: day::add(&today, HOLIDAY_DAYS), from: day::add(&today, -31) };
+        let between = Between::new().with_to(day::add(&today, HOLIDAY_DAYS)).with_from(day::add(&today, -31));
         cx.run(async move { holidays.days(Default::default(), between).await }, Act::Holidays);
     }
 
@@ -95,7 +95,7 @@ impl Todos {
         if self.focus.as_ref().is_some_and(|focus| Some(focus.id.as_str()) != started_id) {
             self.credit(now(cx), false);
             let timer = cx.service::<TimerV1>();
-            cx.send(async move { timer.cancel(Default::default(), Cancel { id: FOCUS_TIMER.into() }).await.map(drop) });
+            cx.send(async move { timer.cancel(Default::default(), Cancel::new(FOCUS_TIMER.into())).await.map(drop) });
         }
         if started_id == before || !cx.setting::<bool>("focusTimerEnabled") {
             return;
@@ -106,13 +106,8 @@ impl Todos {
         let minutes: u32 = cx.setting("focusTimerMinutes");
         let minutes = if minutes == 0 { 25 } else { minutes.clamp(5, 120) };
         self.focus = Some(Focus { id, from: now(cx), minutes });
-        let notice = fuyu_system_base::timer::Notice {
-            title: cx.t("notice.focus").to_owned(),
-            body: title,
-            snooze: true,
-            ..Default::default()
-        };
-        let after = After { id: FOCUS_TIMER.into(), millis: u64::from(minutes) * 60_000, notice: Some(notice) };
+        let notice = fuyu_system_base::timer::Notice::new(cx.t("notice.focus").to_owned()).with_body(title).with_snooze(true);
+        let after = After::new(FOCUS_TIMER.into(), u64::from(minutes) * 60_000).with_notice(Some(notice));
         let timer = cx.service::<TimerV1>();
         cx.send(async move { timer.after(Default::default(), after).await });
     }
@@ -127,11 +122,11 @@ impl Todos {
         let timer = cx.service::<TimerV1>();
         for id in plan.cancel {
             let timer = Arc::clone(&timer);
-            cx.send(async move { timer.cancel(Default::default(), Cancel { id }).await.map(drop) });
+            cx.send(async move { timer.cancel(Default::default(), Cancel::new(id)).await.map(drop) });
         }
         for one in plan.set {
             let timer = Arc::clone(&timer);
-            let request = At { id: one.id, at_ms: one.at, notice: one.notice };
+            let request = At::new(one.id, one.at).with_notice(one.notice);
             cx.send(async move { timer.at(Default::default(), request).await });
         }
     }
@@ -159,7 +154,7 @@ impl Todos {
         if self.digest.at != at {
             self.digest.at = at;
             let timer = cx.service::<TimerV1>();
-            let request = At { id: DIGEST_TIMER.into(), at_ms: at, notice: None };
+            let request = At::new(DIGEST_TIMER.into(), at);
             cx.send(async move { timer.at(Default::default(), request).await });
         }
     }
@@ -178,9 +173,9 @@ impl Todos {
         let timer = cx.service::<TimerV1>();
         match wanted {
             Some(millis) => {
-                cx.send(async move { timer.every(Default::default(), Every { id: SPIN_TIMER.into(), millis }).await });
+                cx.send(async move { timer.every(Default::default(), Every::new(SPIN_TIMER.into(), millis)).await });
             }
-            None => cx.send(async move { timer.cancel(Default::default(), Cancel { id: SPIN_TIMER.into() }).await.map(drop) }),
+            None => cx.send(async move { timer.cancel(Default::default(), Cancel::new(SPIN_TIMER.into())).await.map(drop) }),
         }
     }
 
@@ -219,9 +214,9 @@ impl Todos {
 
     fn tell(&mut self, cx: &mut Cx<Act>, today: String) {
         let sync = cx.service::<SyncDataV1>();
-        let store = Offer { store: TODOS.to_owned() };
+        let store = Offer::new(TODOS.to_owned());
         cx.send(async move { sync.changed(Caller::default(), store).await.map(drop) });
-        cx.publish(TodosV1::changed(), &Changed { date: today });
+        cx.publish(TodosV1::changed(), &Changed::new(today));
         self.index(cx);
     }
 
@@ -244,7 +239,7 @@ impl Todos {
                 self.saving.failures = self.saving.failures.saturating_add(1);
                 self.saving.waiting = true;
                 self.screen.problem = Some("problem.write");
-                let after = After { id: SAVE_TIMER.into(), millis: retry_after(self.saving.failures), notice: None };
+                let after = After::new(SAVE_TIMER.into(), retry_after(self.saving.failures));
                 let timer = cx.service::<TimerV1>();
                 cx.send(async move { timer.after(Default::default(), after).await });
             }

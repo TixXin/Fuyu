@@ -163,7 +163,7 @@ fn everything_without_es_says_es_is_separate() {
 fn a_stopped_everything_is_said_and_searching_again_works() {
     let world = World::windows();
     world.file("C:/w/a.txt");
-    world.process.set_output(ES, Output { code: Some(8), ..Output::default() });
+    world.process.set_output(ES, Output::default().with_code(Some(8)));
     let mut fake = world.open();
     fake.type_into(&page(), "q", "a");
     let texts = fake.texts(&page()).join("\n");
@@ -177,12 +177,12 @@ fn a_stopped_everything_is_said_and_searching_again_works() {
 fn the_start_button_opens_everything_and_searches_again() {
     let world = World::windows();
     world.file("C:/w/a.txt");
-    world.process.set_output(ES, Output { code: Some(8), ..Output::default() });
+    world.process.set_output(ES, Output::default().with_code(Some(8)));
     let mut fake = world.open();
     fake.type_into(&page(), "q", "a");
     fake.audit(&page());
     world.es(&["C:\\w\\a.txt"]);
-    world.process.set_output("explorer.exe", Output { code: Some(1), ..Output::default() });
+    world.process.set_output("explorer.exe", Output::default().with_code(Some(1)));
     fake.click(&page(), "启动 Everything");
     let started = world.process.runs().into_iter().find(|run| run.program == "explorer.exe").expect("started");
     assert_eq!(started.args, ["C:\\Program Files\\Everything\\Everything.exe"]);
@@ -193,12 +193,12 @@ fn the_start_button_opens_everything_and_searches_again() {
 #[test]
 fn a_failing_es_shows_what_it_said() {
     let world = World::windows();
-    world.process.set_output(ES, Output { code: Some(5), stderr: "x".repeat(900), ..Output::default() });
+    world.process.set_output(ES, Output::default().with_code(Some(5)).with_stderr("x".repeat(900)));
     let mut fake = world.open();
     fake.type_into(&page(), "q", "a");
     let texts = fake.texts(&page());
     assert!(texts.contains(&"搜索出错".to_owned()) && texts.contains(&"x".repeat(400)), "{texts:?}");
-    world.process.set_output(ES, Output { code: Some(6), ..Output::default() });
+    world.process.set_output(ES, Output::default().with_code(Some(6)));
     fake.type_into(&page(), "q", "ab");
     assert!(fake.texts(&page()).contains(&"es.exe exit 6".to_owned()));
 }
@@ -223,7 +223,7 @@ fn the_mac_searches_the_home_folder_the_three_folders_or_everything() {
         let world = World::mac();
         world.file("/Users/t/Desktop/a.txt");
         world.file("/Users/t/Documents/b.txt");
-        world.process.set_output("mdfind", Output { code: Some(0), stdout: "/Users/t/Desktop/a.txt\n".into(), ..Output::default() });
+        world.process.set_output("mdfind", Output::default().with_code(Some(0)).with_stdout("/Users/t/Desktop/a.txt\n".into()));
         let mut fake = world.fake().system("macos").setting("macScope", scope).start();
         fake.show(&page());
         fake.type_into(&page(), "q", "a b");
@@ -240,7 +240,7 @@ fn a_program_is_opened_by_the_mac_itself() {
     let world = World::mac();
     world.shell.refuse(&[".app"]);
     world.file("/Applications/Safari.app/Contents/Info.plist");
-    world.process.set_output("mdfind", Output { code: Some(0), stdout: "/Applications/Safari.app\n".into(), ..Output::default() });
+    world.process.set_output("mdfind", Output::default().with_code(Some(0)).with_stdout("/Applications/Safari.app\n".into()));
     world.process.set_output("open", printed(&[]));
     let mut fake = world.fake().system("macos").start();
     fake.show(&page());
@@ -310,7 +310,7 @@ fn on_a_mac_a_program_on_a_mounted_share_or_a_link_to_one_is_started_only_when_c
         world.file("/Volumes/Team/Tool.app/Contents/Info.plist");
         world.fs.on_network("/Volumes/Team");
         world.fs.link("/Users/t/Desktop/Tool.app", "/Volumes/Team/Tool.app");
-        world.process.set_output("mdfind", Output { code: Some(0), stdout: format!("{chosen}\n"), ..Output::default() });
+        world.process.set_output("mdfind", Output::default().with_code(Some(0)).with_stdout(format!("{chosen}\n")));
         world.process.set_output("open", printed(&[]));
         let mut fake = world.fake().system("macos").start();
         fake.show(&page());
@@ -346,15 +346,15 @@ fn opening_folds_the_island_and_showing_in_the_folder_does_too() {
 #[test]
 fn recent_files_are_the_newest_of_desktop_downloads_and_documents() {
     let world = World::windows();
-    let entry = |path: &str, modified_ms: u64, dir: bool| Branch { path: path.into(), dir, modified_ms, ..Branch::default() };
+    let entry = |path: &str, modified_ms: u64, dir: bool| Branch::new().with_path(path.into()).with_dir(dir).with_modified_ms(modified_ms);
     let desktop: Vec<Branch> = (0..10).map(|at| entry(&format!("d{at}.txt"), 100 + at, false)).collect();
     for at in 0..10 {
         world.file(&format!("{HOME}/Desktop/d{at}.txt"));
     }
     world.file(&format!("{DOWNLOADS}/folder/x"));
-    world.scan.answer_tree(TreePage { entries: desktop, ..TreePage::default() });
+    world.scan.answer_tree(TreePage::new().with_entries(desktop));
     let downloads = vec![entry("folder", 900, true), entry("desktop.ini", 999, false), entry("~$a.docx", 998, false), entry("gone.txt", 997, false)];
-    world.scan.answer_tree(TreePage { entries: downloads, ..TreePage::default() });
+    world.scan.answer_tree(TreePage::new().with_entries(downloads));
     let mut fake = world.open();
     let shown = rows(&mut fake);
     assert_eq!(shown.len(), 8);
@@ -465,7 +465,7 @@ fn a_path_the_plugin_never_gave_out_is_not_opened() {
     let mut fake = world.open();
     fake.type_into(&page(), "q", "a");
     for act in [Act::Open("C:/w/secret.txt".into(), "a".into()), Act::Reveal("C:/w/secret.txt".into(), "a".into())] {
-        fake.act(&page(), UserAct { action: Action::of(&act), ..UserAct::default() });
+        fake.act(&page(), UserAct::new(Action::of(&act)));
     }
     assert!(world.shell.opened().is_empty() && world.shell.revealed().is_empty());
 }

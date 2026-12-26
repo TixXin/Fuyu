@@ -114,12 +114,12 @@ fn sources() -> (World, Arc<FakeSources>) {
 }
 
 fn look(query: u64, text: &str) -> Asked {
-    let who = vec![Who { plugin: ME.into(), source: "files".into() }];
-    Asked::Look(Look { query, text: text.into(), who })
+    let who = vec![Who::new(ME, "files")];
+    Asked::Look(Look::new().with_query(query).with_text(text.into()).with_who(who))
 }
 
 fn run(item: &str) -> Run {
-    Run { run: 9, plugin: ME.into(), source: "files".into(), item: item.into(), ..Run::default() }
+    Run::new().with_run(9).with_plugin(ME.into()).with_source("files".into()).with_item(item.into())
 }
 
 #[test]

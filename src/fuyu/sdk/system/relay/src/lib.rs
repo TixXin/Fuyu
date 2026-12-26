@@ -66,6 +66,7 @@ pub mod code {
 /// waits moves over, `gone` to the one that had it and `asked` to the new one.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Listen {
     /// Such as `approval` and `status`.
     pub channels: Vec<String>,
@@ -73,9 +74,18 @@ pub struct Listen {
     pub agent: String,
 }
 
+impl Listen {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Listen { with_channels => channels: Vec<String>, with_agent => agent: String });
+
 /// A process above the hook.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Ancestor {
     /// Its number.
     pub pid: u32,
@@ -85,9 +95,17 @@ pub struct Ancestor {
     pub started: Option<u64>,
 }
 
+impl Ancestor {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Ancestor { with_pid => pid: u32, with_name => name: String, with_started => started: Option<u64> });
+
 /// Whether a plugin may hand in the sessions of an agent.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct Vouch {
     /// Such as `claudeCode`.
     pub agent: String,
@@ -95,9 +113,16 @@ pub struct Vouch {
     pub plugin: String,
 }
 
+impl Vouch {
+    pub const fn new(agent: String, plugin: String) -> Self {
+        Self { agent, plugin }
+    }
+}
+
 /// A hook that waits for an answer.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Asked {
     /// Random, made by the hook's process and kept across reconnects.
     pub id: String,
@@ -121,9 +146,29 @@ pub struct Asked {
     pub digest: String,
 }
 
+impl Asked {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Asked {
+    with_id => id: String,
+    with_channel => channel: String,
+    with_args => args: Vec<String>,
+    with_body => body: String,
+    with_cwd => cwd: String,
+    with_env => env: BTreeMap<String, String>,
+    with_ancestors => ancestors: Vec<Ancestor>,
+    with_arrived_ms => arrived_ms: u64,
+    with_deadline_ms => deadline_ms: u64,
+    with_digest => digest: String,
+});
+
 /// A hook that only reports.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Told {
     /// The channel.
     pub channel: String,
@@ -141,11 +186,34 @@ pub struct Told {
     pub arrived_ms: u64,
 }
 
+impl Told {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Told {
+    with_channel => channel: String,
+    with_args => args: Vec<String>,
+    with_body => body: String,
+    with_cwd => cwd: String,
+    with_env => env: BTreeMap<String, String>,
+    with_ancestors => ancestors: Vec<Ancestor>,
+    with_arrived_ms => arrived_ms: u64,
+});
+
 /// Nobody waits for this request any more.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Gone {
     /// The request.
     pub id: String,
+}
+
+impl Gone {
+    pub const fn new(id: String) -> Self {
+        Self { id }
+    }
 }
 
 /// What to tell the agent. Everything but `HandBack`, `Silent` and `Deny` counts as allowing, and is taken
@@ -179,7 +247,7 @@ impl Reply {
 
 /// The answer to one request.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct Respond {
     /// The request.
     pub id: String,
@@ -188,6 +256,14 @@ pub struct Respond {
     /// The answer.
     pub reply: Reply,
 }
+
+impl Respond {
+    pub const fn new(id: String, digest: String, reply: Reply) -> Self {
+        Self { id, digest, reply }
+    }
+}
+
+fuyu_api::setters!(Respond { with_digest => digest: String, with_reply => reply: Reply });
 
 /// The longest request a phone may allow, in bytes.
 pub const LONGEST_BY_PHONE: usize = 60_000;
@@ -198,6 +274,7 @@ pub const NUMBERS_BELOW: u64 = 1_000_000_000_000;
 /// A phone that is paired.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Phone {
     /// Its lasting public key, 65 bytes. Another key is another phone.
     pub public: Bytes,
@@ -205,9 +282,17 @@ pub struct Phone {
     pub name: String,
 }
 
+impl Phone {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Phone { with_public => public: Bytes, with_name => name: String });
+
 /// One request, by its content.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct Shown {
     /// The request.
     pub id: String,
@@ -215,15 +300,31 @@ pub struct Shown {
     pub digest: String,
 }
 
+impl Shown {
+    pub const fn new(id: String, digest: String) -> Self {
+        Self { id, digest }
+    }
+}
+
+fuyu_api::setters!(Shown { with_id => id: String, with_digest => digest: String });
+
 /// The arguments of a hook command, such as `approval claudeCode`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct HookLine {
     /// What follows `fuyu relay`.
     pub args: Vec<String>,
 }
 
+impl HookLine {
+    pub const fn new(args: Vec<String>) -> Self {
+        Self { args }
+    }
+}
+
 /// A command line to put into an agent's configuration.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct HookCommand {
     /// The command.
     pub command: String,
@@ -231,13 +332,26 @@ pub struct HookCommand {
     pub bash: bool,
 }
 
+impl HookCommand {
+    pub const fn new(command: String, bash: bool) -> Self {
+        Self { command, bash }
+    }
+}
+
 /// The relay program hooks start.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Program {
     /// Its full path with forward slashes; every hook command of Fuyu contains it.
     pub path: String,
     /// Whether the file is there.
     pub installed: bool,
+}
+
+impl Program {
+    pub const fn new(path: String, installed: bool) -> Self {
+        Self { path, installed }
+    }
 }
 
 service! {

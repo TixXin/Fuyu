@@ -125,7 +125,7 @@ impl Translation {
         if wanted != self.draft.held {
             self.draft.held = wanted;
             let island = cx.service::<IslandV1>();
-            let hold = Hold { page: PAGE.to_owned(), held: wanted };
+            let hold = Hold::new(PAGE.to_owned(), wanted);
             cx.send(async move { island.hold(Caller::default(), hold).await });
         }
     }
@@ -164,7 +164,7 @@ impl Translation {
         }
         let kept = Running::default();
         let timer = cx.service::<TimerV1>();
-        let wait = kept.stop.until(async move { timer.wait(Caller::default(), Wait { millis: KEPT_MS }).await });
+        let wait = kept.stop.until(async move { timer.wait(Caller::default(), Wait::new(KEPT_MS)).await });
         cx.run(wait, |_| Act::Kept);
         self.draft.kept = Some(kept);
     }
@@ -192,7 +192,7 @@ impl Translation {
         if wanted {
             let pause = Running { id: self.next(), ..Running::default() };
             let (timer, id) = (cx.service::<TimerV1>(), pause.id);
-            let wait = pause.stop.until(async move { timer.wait(Caller::default(), Wait { millis: PAUSE_MS }).await });
+            let wait = pause.stop.until(async move { timer.wait(Caller::default(), Wait::new(PAUSE_MS)).await });
             cx.run(wait, move |over| Act::Paused(id, matches!(over, Some(Ok(())))));
             self.draft.pause = Some(pause);
         }
@@ -250,7 +250,7 @@ impl Translation {
         let id = self.next();
         self.draft.copying = id;
         let clipboard = cx.service::<ClipboardV1>();
-        let write = Write { content: Content::text(self.draft.output.clone()), unrecorded: false };
+        let write = Write::new(Content::text(self.draft.output.clone())).with_unrecorded(false);
         cx.run(async move { clipboard.write(Caller::default(), write).await }, move |result| Act::Copied(id, result));
     }
 

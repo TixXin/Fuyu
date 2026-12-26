@@ -53,9 +53,9 @@ impl Net for Web {
         Box::pin(async move {
             let Some((_, status, body)) = found else { return Err(Failure::new("unreachable", "offline")) };
             let head =
-                Chunk::Head { status, url: String::new(), headers: Vec::new(), not_modified: false, validators: Validators::default() };
+                Chunk::head(status, String::new(), Vec::new(), false, Validators::default());
             out.send(&head)?;
-            out.send(&Chunk::Text { text: body })
+            out.send(&Chunk::text(body))
         })
     }
 
@@ -121,22 +121,21 @@ impl Media for Deck {
     fn cover(&self, _: Caller, (): ()) -> BoxFuture<'_, Result<Option<Cover>, Failure>> {
         self.covers.fetch_add(1, Ordering::Relaxed);
         let blob = self.cover.load(Ordering::Relaxed);
-        Box::pin(async move { Ok((blob != 0).then_some(Cover { blob })) })
+        Box::pin(async move { Ok((blob != 0).then_some(Cover::new(blob))) })
     }
 }
 
 pub fn song(title: &str, artist: &str) -> Song {
-    Song { title: title.into(), artist: artist.into(), album: String::new(), duration_ms: 200_000, track: None }
+    Song::new().with_title(title.into()).with_artist(artist.into()).with_album(String::new()).with_duration_ms(200_000).with_track(None)
 }
 
 pub fn playing(song: Song, position_ms: u64) -> Now {
-    Now {
-        player: Some(Player { id: "p1".into(), name: "Tape".into(), app: "tape.exe".into(), browser: false, playing: true }),
-        song: Some(song),
-        place: Place { position_ms, at_ms: START as i64, rate: 1.0, clock: Clock::Player, from_start: true },
-        can: Can { seek: true, ..Can::default() },
-        cover: false,
-    }
+    Now::new()
+        .with_player(Some(Player::new().with_id("p1".into()).with_name("Tape".into()).with_app("tape.exe".into()).with_browser(false).with_playing(true)))
+        .with_song(Some(song))
+        .with_place(Place::new().with_position_ms(position_ms).with_at_ms(START as i64).with_rate(1.0).with_clock(Clock::Player).with_from_start(true))
+        .with_can(Can::new().with_seek(true))
+        .with_cover(false)
 }
 
 pub struct Desk {
@@ -240,6 +239,6 @@ impl Desk {
 
     pub fn act(&mut self, act: &lyrics::Act, value: Option<Value>) {
         let action = fuyu_plugin::view::Action::of(act);
-        self.fake.act(&page(), UserAct { action, value, ..UserAct::default() });
+        self.fake.act(&page(), UserAct::new(action).with_value(value));
     }
 }

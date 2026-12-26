@@ -80,7 +80,7 @@ pub fn lock(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
 
 impl Served {
     async fn soon(&self, id: &str) -> Result<(), Failure> {
-        let after = After { id: id.to_owned(), millis: 1_000, notice: None };
+        let after = After::new(id.to_owned(), 1_000);
         self.timer.after(Caller::default(), after).await
     }
 }
@@ -168,11 +168,10 @@ pub fn parse_year(body: &str, year: i32) -> Option<Vec<Day>> {
             .filter_map(|day| {
                 let date = day.get("date")?.as_str()?;
                 parse_date(date)?;
-                Some(Day {
-                    date: date.to_owned(),
-                    name: day.get("name").and_then(Value::as_str).unwrap_or("").trim().to_owned(),
-                    off: day.get("isOffDay")?.as_bool()?,
-                })
+                Some(Day::new()
+                    .with_date(date.to_owned())
+                    .with_name(day.get("name").and_then(Value::as_str).unwrap_or("").trim().to_owned())
+                    .with_off(day.get("isOffDay")?.as_bool()?))
             })
             .take(400)
             .collect(),
@@ -230,10 +229,10 @@ impl Holidays for Served {
             for (day, special) in lock(&self.shared).marks.range(from..=to) {
                 let date = date_string(*day);
                 let off = special.mark == Mark::Off;
-                days.insert(date.clone(), Day { date, name: special.name.clone(), off });
+                days.insert(date.clone(), Day::new().with_date(date).with_name(special.name.clone()).with_off(off));
             }
             days.retain(|date, _| *date >= between.from && *date <= between.to);
-            Ok(Days { days: days.into_values().collect(), unknown_years: unknown })
+            Ok(Days::new().with_days(days.into_values().collect()).with_unknown_years(unknown))
         })
     }
 }

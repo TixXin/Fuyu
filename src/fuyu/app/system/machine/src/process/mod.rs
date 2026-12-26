@@ -211,11 +211,11 @@ impl Processes {
         hold(move || {
             let pid = watch.pid;
             let Some(process) = system::Alive::open(watch)? else {
-                let _ = out.send(&Exit { pid, code: None });
+                let _ = out.send(&Exit::new(pid).with_code(None));
                 return Ok(Subscription::new(|| {}));
             };
             let check = move || match process.ended() {
-                Some(code) if out.send(&Exit { pid, code }).is_ok() => None,
+                Some(code) if out.send(&Exit::new(pid).with_code(code)).is_ok() => None,
                 _ => Some(WATCH_POLL),
             };
             Ok(poller.add(Duration::ZERO, check))

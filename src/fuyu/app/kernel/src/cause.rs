@@ -32,11 +32,7 @@ impl Cause {
     pub fn caller(self) -> Caller {
         let by_user = self.is_by_user();
         let direct = by_user && self.path.len() == 1;
-        Caller {
-            by_user,
-            click: self.click.filter(|_| direct),
-            path: self.path,
-        }
+        Caller::new().with_by_user(by_user).with_click(self.click.filter(|_| direct)).with_path(self.path)
     }
 
     pub fn is_by_user(&self) -> bool {

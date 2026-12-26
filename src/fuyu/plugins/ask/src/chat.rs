@@ -111,20 +111,12 @@ impl AskPlugin {
                     ShotSource::Image { blob } => Some(*blob),
                     ShotSource::Text { .. } => None,
                 };
-                let ask = AiAsk {
-                    messages,
-                    system: Some(system_prompt(source)),
-                    choice: None,
-                };
+                let ask = AiAsk::new(messages).with_system(Some(system_prompt(source))).with_choice(None);
                 (ask, cut, blob)
             }
             _ => {
                 let (messages, cut) = messages_for(&base, &question);
-                let ask = AiAsk {
-                    messages,
-                    system: None,
-                    choice: None,
-                };
+                let ask = AiAsk::new(messages).with_system(None).with_choice(None);
                 (ask, cut, None)
             }
         };
@@ -162,17 +154,18 @@ impl AskPlugin {
             return;
         }
         match piece {
-            Piece::From { engine, local } => {
+            Piece::From { engine, local, .. } => {
                 if let Some(shot) = &mut self.shot {
                     shot.local = Some(local);
                 }
                 self.service = ServiceState::Ready { engine, local };
             }
-            Piece::Text { text } => {
+            Piece::Text { text, .. } => {
                 if let Some(turn) = self.turns.iter_mut().find(|turn| turn.id == turn_id) {
                     turn.push_piece(&text);
                 }
             }
+            _ => {},
         }
     }
 
@@ -295,10 +288,7 @@ impl AskPlugin {
         };
         let line = note_from(&turn.question, &turn.answer);
         let notes = cx.service::<AskNotesV1>();
-        let request = NoteWrite {
-            note: None,
-            append: Some(line),
-        };
+        let request = NoteWrite::new().with_note(None).with_append(Some(line));
         cx.run(
             async move { notes.set(Caller::default(), request).await.map(drop) },
             |res| Act::inner(InnerAct::NoteSaved(res)),
@@ -393,7 +383,7 @@ impl AskPlugin {
             Selection::Unpermitted => {
                 self.flash(cx.t("say.unpermitted").to_owned(), Tone::Warn);
             }
-            Selection::Busy => {}
+            _ => {}
         }
     }
 }

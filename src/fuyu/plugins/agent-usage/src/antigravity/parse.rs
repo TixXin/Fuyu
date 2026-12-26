@@ -93,10 +93,7 @@ fn pooled<'a>(configs: impl Iterator<Item = (&'a str, &'a Value)>, now: i64) -> 
             *slot = Some((remaining, reset));
         }
     }
-    let mut usage = Usage {
-        five_hour: gemini.map(|(remaining, reset)| window(GEMINI_5H, remaining, reset)),
-        ..Usage::default()
-    };
+    let mut usage = Usage::new().with_five_hour(gemini.map(|(remaining, reset)| window(GEMINI_5H, remaining, reset)));
     if let Some((remaining, reset)) = other {
         if usage.five_hour.is_none() {
             usage.five_hour = Some(window("", remaining, reset));

@@ -32,20 +32,18 @@ pub fn trail_of(state: &Teleprompter, env: &Env) -> Option<Trail> {
 
     let progress = if state.playback.is_walking(timeline.total_ms) {
         let from = now.saturating_sub(pos);
-        Some(Amount::Span { from, until: from.saturating_add(timeline.total_ms) })
+        Some(Amount::span(from, from.saturating_add(timeline.total_ms)))
     } else if prog > 0.0 {
         Some(Amount::Value(prog))
     } else {
         None
     };
 
-    Some(Trail {
-        icon,
-        text,
-        progress,
-        tone: if state.playback.playing { Tone::Accent } else { Tone::Plain },
-        level: if state.playback.playing { Level::Active } else { Level::Ambient },
-        name: format!("{} · {}", active.title, pct),
-        ..Trail::default()
-    })
+    Some(Trail::new()
+        .with_icon(icon)
+        .with_text(text)
+        .with_progress(progress)
+        .with_tone(if state.playback.playing { Tone::Accent } else { Tone::Plain })
+        .with_level(if state.playback.playing { Level::Active } else { Level::Ambient })
+        .with_name(format!("{} · {}", active.title, pct)))
 }

@@ -99,11 +99,11 @@ impl Jumper {
     }
 
     async fn open(&self, link: &str) -> bool {
-        !link.is_empty() && self.shell.open(Caller::default(), Open { target: link.to_string() }).await.is_ok()
+        !link.is_empty() && self.shell.open(Caller::default(), Open::new(link.to_string())).await.is_ok()
     }
 
     async fn focus(&self, window: u64) -> Result<(), Failure> {
-        self.windows.focus(Caller::default(), Focus { id: window }).await
+        self.windows.focus(Caller::default(), Focus::new(window)).await
     }
 
     async fn running(&self, apps: &[&str]) -> bool {
@@ -191,7 +191,7 @@ impl Jumper {
         let mut in_orca = workspace::Target::known(&chain.env, &goto);
         if link.starts_with("cursor://") && chain.pids.is_empty() && in_orca.is_none() && self.open(link).await {
             log.finish(self.fs.as_ref(), "app link sent").await;
-            return Landed { reach: Depth::Session, app: host::display_name("cursor"), ..Landed::default() };
+            return Landed::new().with_reach(Depth::Session).with_app(host::display_name("cursor"));
         }
         if local
             && chain.pids.is_empty()
@@ -227,11 +227,11 @@ impl Jumper {
             if steps.link {
                 log.finish(self.fs.as_ref(), "app link sent, window not up yet").await;
                 let app = host::display_name(app_of_link(link));
-                return Landed { reach: Depth::Session, app, ..Landed::default() };
+                return Landed::new().with_reach(Depth::Session).with_app(app);
             }
             let why = self.missing(&goto, chain.ended).await;
             log.finish(self.fs.as_ref(), "not found").await;
-            return Landed { why, ..Landed::default() };
+            return Landed::new().with_why(why);
         };
         log.note(format!("window={}", chosen.app));
         let refused = match self.focus(chosen.id).await {
@@ -305,12 +305,11 @@ impl Jumper {
             memory::save(self.fs.as_ref(), &book).await;
         }
         log.finish(self.fs.as_ref(), if refused { "found, kept behind by the system" } else { "focused" }).await;
-        Landed {
-            reach: if exact { Depth::Session } else { Depth::Window },
-            app: host::display_name(&chosen.app),
-            why: refused.then_some(Why::Refused),
-            extension,
-        }
+        Landed::new()
+            .with_reach(if exact { Depth::Session } else { Depth::Window })
+            .with_app(host::display_name(&chosen.app))
+            .with_why(refused.then_some(Why::Refused))
+            .with_extension(extension)
     }
 
     pub async fn in_front(&self, sessions: Vec<Goto>) -> Vec<String> {

@@ -32,13 +32,7 @@ fn hooks() -> Step {
 }
 
 fn edit(content: &str, undo: Vec<Step>) -> Edit {
-    Edit {
-        path: "/c/settings.json".into(),
-        content: content.into(),
-        undo,
-        lasts: Lasts::UntilOff,
-        from: None,
-    }
+    Edit::new("/c/settings.json".into(), content.into(), undo).with_lasts(Lasts::UntilOff).with_from(None)
 }
 
 const OURS: &str = r#"{"a":1,"hooks":{"Stop":[{"hooks":[{"command":"/h/fuyu stop"}]}]}}"#;
@@ -198,9 +192,7 @@ fn an_edit_that_cannot_be_undone_is_refused() {
 fn the_fake_undoes_edits_like_fuyu_does() {
     let fs = FakeFs::default();
     let me = || Caller::of(&Arc::from("a"));
-    let at = || At {
-        path: "/c/settings.json".into(),
-    };
+    let at = || At::new("/c/settings.json".into());
     now(fs.edit(me(), edit(OURS, vec![hooks()]))).unwrap();
     assert!(now(fs.undo(me(), at())).unwrap());
     assert!(!now(fs.undo(me(), at())).unwrap());

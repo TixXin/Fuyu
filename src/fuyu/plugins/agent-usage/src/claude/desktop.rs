@@ -130,13 +130,11 @@ pub fn fill_in(usage: Option<Usage>, sample: Option<Sample>, now: i64) -> Option
     if five_hour.is_none() && seven_day.is_none() {
         return usage;
     }
-    Some(Usage {
-        updated_ms: Some(sample.at),
-        five_hour,
-        seven_day,
-        models: Vec::new(),
-        source: Source::ClaudeDesktop,
-        problem: before.problem.filter(|_| age >= FRESH),
-        ..before
-    })
+    let problem = before.problem.filter(|_| age >= FRESH);
+    Some(before.with_problem(problem)
+        .with_updated_ms(Some(sample.at))
+        .with_five_hour(five_hour)
+        .with_seven_day(seven_day)
+        .with_models(Vec::new())
+        .with_source(Source::ClaudeDesktop))
 }

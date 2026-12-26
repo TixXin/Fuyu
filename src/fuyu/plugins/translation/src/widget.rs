@@ -121,7 +121,7 @@ impl Translation {
         let id = self.next();
         self.widget.copying = id;
         let clipboard = cx.service::<ClipboardV1>();
-        let write = Write { content: Content::text(self.widget.output.clone()), unrecorded: false };
+        let write = Write::new(Content::text(self.widget.output.clone())).with_unrecorded(false);
         cx.run(async move { clipboard.write(Caller::default(), write).await }, move |result| Act::WidgetCopied(id, result));
     }
 

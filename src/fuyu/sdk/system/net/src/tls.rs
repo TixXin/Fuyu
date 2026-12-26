@@ -68,6 +68,7 @@ pub enum Start {
 /// Where to connect.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Connect {
     /// A host name or an IP address. The certificate must be for it.
     pub host: String,
@@ -81,9 +82,24 @@ pub struct Connect {
     pub proxy: ProxyChoice,
 }
 
+impl Connect {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Connect {
+    with_host => host: String,
+    with_port => port: u16,
+    with_start => start: Start,
+    with_timeout_ms => timeout_ms: u32,
+    with_proxy => proxy: ProxyChoice,
+});
+
 /// An open connection.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Connected {
     /// Name it with this.
     pub id: u64,
@@ -91,9 +107,18 @@ pub struct Connected {
     pub proxied: bool,
 }
 
+impl Connected {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Connected { with_id => id: u64, with_proxied => proxied: bool });
+
 /// Take what the server sent.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Read {
     /// The connection.
     pub id: u64,
@@ -107,9 +132,23 @@ pub struct Read {
     pub timeout_ms: u32,
 }
 
+impl Read {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Read {
+    with_id => id: u64,
+    with_most => most: u32,
+    with_line => line: bool,
+    with_timeout_ms => timeout_ms: u32,
+});
+
 /// What the server sent.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Got {
     /// Never empty unless `end` is set.
     pub data: Bytes,
@@ -117,14 +156,29 @@ pub struct Got {
     pub end: bool,
 }
 
+impl Got {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Got { with_data => data: Bytes, with_end => end: bool });
+
 /// Send something.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Write {
     /// The connection.
     pub id: u64,
     /// At most [`MAX_WRITE`] bytes.
     pub data: Bytes,
+}
+
+impl Write {
+    pub const fn new(id: u64, data: Bytes) -> Self {
+        Self { id, data }
+    }
 }
 
 /// How data was packed to travel in a mail.
@@ -142,21 +196,33 @@ pub enum Decode {
 
 /// Put what the server sends into a blob, without it passing through the plugin.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Keep {
     /// The connection.
     pub id: u64,
     /// Exactly this many bytes come off the connection, up to [`MAX_KEEP`].
     pub length: u64,
     /// Unpack them on the way.
+    #[serde(default)]
     pub decode: Decode,
     /// The longest silence; 0 means one minute.
+    #[serde(default)]
     pub timeout_ms: u32,
 }
+
+impl Keep {
+    pub fn new(id: u64, length: u64) -> Self {
+        Self { id, length, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Keep { with_decode => decode: Decode, with_timeout_ms => timeout_ms: u32 });
 
 /// Where it was put.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Kept {
     /// A blob of the plugin, for `blob/v1`.
     pub blob: u64,
@@ -164,12 +230,27 @@ pub struct Kept {
     pub size: u64,
 }
 
+impl Kept {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Kept { with_blob => blob: u64, with_size => size: u64 });
+
 /// Close a connection.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Close {
     /// The connection.
     pub id: u64,
+}
+
+impl Close {
+    pub const fn new(id: u64) -> Self {
+        Self { id }
+    }
 }
 
 service! {

@@ -298,11 +298,7 @@ impl Limits {
         let watched = self.trail.is_some() || !self.seen.is_empty();
         let millis = if watched { SEEN_MS } else { UNSEEN_MS };
         let timer = cx.service::<TimerV1>();
-        let after = After {
-            id: TICK.to_owned(),
-            millis,
-            notice: None,
-        };
+        let after = After::new(TICK.to_owned(), millis);
         cx.send(async move { timer.after(Caller::default(), after).await });
     }
 
@@ -325,23 +321,17 @@ impl Limits {
             return;
         }
         let timer = cx.service::<TimerV1>();
-        let after = After { id: EARLY.to_owned(), millis: 1_000, notice: None };
+        let after = After::new(EARLY.to_owned(), 1_000);
         cx.send(async move { timer.after(Caller::default(), after).await });
     }
 
     fn schedule_window_subs(&self, cx: &mut Cx<Act>) {
         let timer = cx.service::<TimerV1>();
         if let Some(earliest) = self.window_subs.iter().map(|sub| sub.resets_at_ms).min() {
-            let at = At {
-                id: WINDOW_SUB_TIMER.to_owned(),
-                at_ms: earliest.saturating_add(alerts::DUE_GRACE_MS),
-                notice: None,
-            };
+            let at = At::new(WINDOW_SUB_TIMER.to_owned(), earliest.saturating_add(alerts::DUE_GRACE_MS));
             cx.send(async move { timer.at(Caller::default(), at).await });
         } else {
-            let cancel = Cancel {
-                id: WINDOW_SUB_TIMER.to_owned(),
-            };
+            let cancel = Cancel::new(WINDOW_SUB_TIMER.to_owned());
             cx.send(async move { timer.cancel(Caller::default(), cancel).await.map(|_| ()) });
         }
     }
@@ -412,14 +402,12 @@ impl Limits {
             buttons.push(button(cx.t("alert.view")).on(Act::OpenBannerUrl));
         }
         buttons.push(button(cx.t("alert.open")).on(Act::Dismiss));
-        let banner = Banner {
-            title,
-            body: lines.cloned().collect::<Vec<_>>().join("\n"),
-            tone: if low { Tone::Warn } else { Tone::Good },
-            level: Level::Active,
-            buttons,
-            ..Banner::default()
-        };
+        let banner = Banner::new()
+            .with_title(title)
+            .with_body(lines.cloned().collect::<Vec<_>>().join("\n"))
+            .with_tone(if low { Tone::Warn } else { Tone::Good })
+            .with_level(Level::Active)
+            .with_buttons(buttons);
         cx.banner(BANNER, &banner);
     }
 
@@ -485,7 +473,7 @@ impl Limits {
     fn open_https(&self, cx: &mut Cx<Act>, target: String) {
         if reset_feed::is_safe_https_url(&target) {
             let shell = cx.service::<ShellIntegrationV1>();
-            cx.send(async move { shell.open(Caller::default(), Open { target }).await });
+            cx.send(async move { shell.open(Caller::default(), Open::new(target)).await });
         }
     }
 
@@ -498,12 +486,9 @@ impl Limits {
         }
         let accounts = shown
             .iter()
-            .map(|(id, usage)| Account {
-                id: (*id).to_owned(),
-                usage: show::live(usage, at),
-            })
+            .map(|(id, usage)| Account::new().with_id((*id).to_owned()).with_usage(show::live(usage, at)))
             .collect();
-        let report = Report { accounts };
+        let report = Report::new(accounts);
         let changed = {
             let mut held = self.report.lock().unwrap_or_else(PoisonError::into_inner);
             let changed = *held != report;
@@ -610,7 +595,7 @@ impl Plugin for Limits {
             }
             Act::CopyLogin => {
                 let clipboard = cx.service::<ClipboardV1>();
-                let write = Write { content: Content::text(LOGIN.to_owned()), unrecorded: false };
+                let write = Write::new(Content::text(LOGIN.to_owned())).with_unrecorded(false);
                 cx.run(async move { clipboard.write(Caller::default(), write).await }, |done| Act::Copied(done.is_ok()));
             }
             Act::Copied(done) => self.copied = done,
@@ -624,7 +609,7 @@ impl Plugin for Limits {
                 });
                 if let Some(target) = url.filter(|url| PAGES.contains(&url.as_str())) {
                     let shell = cx.service::<ShellIntegrationV1>();
-                    cx.send(async move { shell.open(Caller::default(), Open { target }).await });
+                    cx.send(async move { shell.open(Caller::default(), Open::new(target)).await });
                 }
             }
             Act::ToggleSub(agent, window, resets_at_ms) => {

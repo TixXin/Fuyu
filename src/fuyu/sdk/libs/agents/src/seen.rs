@@ -28,8 +28,8 @@ impl<H: Harness> Desk<H> {
         let sessions = &self.sessions;
         self.replies.retain(|id, _| sessions.iter().any(|one| one.id == id));
         self.unseen.retain(|id| {
-            let waits = |status| matches!(status, Status::Done | Status::Failed | Status::Waiting);
-            sessions.iter().any(|one| one.id == *id && waits(one.status))
+            let waits = |status: &Status| matches!(status, Status::Done | Status::Failed | Status::Waiting);
+            sessions.iter().any(|one| one.id == *id && waits(&one.status))
         });
     }
 
@@ -39,10 +39,10 @@ impl<H: Harness> Desk<H> {
         }
         let its = self.sessions.iter().find(|one| one.id == id).map(|one| one.agent.clone());
         let agent = its.filter(|agent| !agent.is_empty()).unwrap_or_else(|| H::AGENT.to_owned());
-        let key = Key { agent, id: id.to_owned() };
+        let key = Key::new(agent, id.to_owned());
         let harness = cx.service::<HarnessV1>();
         cx.send(async move {
-            let _ = harness.seen(Caller::default(), vec![key]).await;
+            let _ = harness.seen(Caller::default(), vec![key].into()).await;
             Ok(())
         });
     }
@@ -99,7 +99,7 @@ impl<H: Harness> Desk<H> {
                 };
                 let others = others.iter().filter(|one| !mine.contains(&one.agent.as_str()) && !one.ended && !one.remote && !in_other_parent(one));
                 sessions.extend(others.map(target));
-                let front = terminals.in_front(Caller::default(), Sessions { sessions }).await.unwrap_or_default();
+                let front = terminals.in_front(Caller::default(), Sessions::new(sessions)).await.unwrap_or_default();
                 <[String; 1]>::try_from(front).ok().map(|[only]| only)
             },
             move |front| Act::Looked { front },

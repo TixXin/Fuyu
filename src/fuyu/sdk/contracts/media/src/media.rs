@@ -12,6 +12,7 @@ pub const COVER_SECONDS: u32 = 3_600;
 /// A player.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Player {
     /// Names it in the calls below, for as long as it is there.
     pub id: String,
@@ -25,9 +26,24 @@ pub struct Player {
     pub playing: bool,
 }
 
+impl Player {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Player {
+    with_id => id: String,
+    with_name => name: String,
+    with_app => app: String,
+    with_browser => browser: bool,
+    with_playing => playing: bool,
+});
+
 /// A song.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Song {
     /// The title.
     pub title: String,
@@ -41,20 +57,38 @@ pub struct Song {
     pub track: Option<String>,
 }
 
+impl Song {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Song {
+    with_title => title: String,
+    with_artist => artist: String,
+    with_album => album: String,
+    with_duration_ms => duration_ms: u64,
+    with_track => track: Option<String>,
+});
+
 /// Where a position comes from.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Clock {
     /// The player tells it.
     #[default]
     Player,
     /// The player tells none; the plugin counts from when the song began.
     Counted,
+    #[serde(other)]
+    Unknown,
 }
 
 /// Where the song is. At a later moment it is at `position + (moment - at) * rate` while playing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Place {
     /// Milliseconds from the start of the song.
     pub position_ms: u64,
@@ -68,6 +102,20 @@ pub struct Place {
     /// While it is false the position may be far off.
     pub from_start: bool,
 }
+
+impl Place {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Place {
+    with_position_ms => position_ms: u64,
+    with_at_ms => at_ms: i64,
+    with_rate => rate: f64,
+    with_clock => clock: Clock,
+    with_from_start => from_start: bool,
+});
 
 impl Place {
     /// The position at a moment, within a song of `duration_ms`; 0 for an unknown length.
@@ -90,6 +138,7 @@ impl Place {
 /// Which buttons work.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Can {
     /// Play and pause.
     pub play_pause: bool,
@@ -101,9 +150,23 @@ pub struct Can {
     pub seek: bool,
 }
 
+impl Can {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Can {
+    with_play_pause => play_pause: bool,
+    with_next => next: bool,
+    with_previous => previous: bool,
+    with_seek => seek: bool,
+});
+
 /// What is playing.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Now {
     /// The player shown; none when there is no player.
     pub player: Option<Player>,
@@ -117,17 +180,41 @@ pub struct Now {
     pub cover: bool,
 }
 
+impl Now {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Now {
+    with_player => player: Option<Player>,
+    with_song => song: Option<Song>,
+    with_place => place: Place,
+    with_can => can: Can,
+    with_cover => cover: bool,
+});
+
 /// Which player; the one shown when empty.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Target {
     /// The player. It fails with `not-found` when that one is gone, and never controls another.
     pub player: Option<String>,
 }
 
+impl Target {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Target { with_player => player: Option<String> });
+
 /// Jump within the song.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Seek {
     /// The player; the one shown when empty.
     pub player: Option<String>,
@@ -135,12 +222,27 @@ pub struct Seek {
     pub position_ms: u64,
 }
 
+impl Seek {
+    pub fn new(position_ms: u64) -> Self {
+        Self { position_ms, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Seek { with_player => player: Option<String> });
+
 /// The cover of a song, lent to the caller for [`COVER_SECONDS`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Cover {
     /// The picture in `blob/v1`.
     pub blob: u64,
+}
+
+impl Cover {
+    pub const fn new(blob: u64) -> Self {
+        Self { blob }
+    }
 }
 
 service! {
@@ -149,7 +251,7 @@ service! {
         /// What is playing.
         async fn now(()) -> Now;
         /// Every player there is.
-        async fn players(()) -> Vec<Player>;
+        async fn players(()) -> Vec<Player>, items;
         /// Play or pause.
         async fn play_pause(Target) -> ();
         /// The next song.

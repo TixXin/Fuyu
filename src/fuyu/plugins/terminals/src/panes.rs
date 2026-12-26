@@ -10,12 +10,9 @@ const TIMEOUT_MS: u64 = 5_000;
 const OSASCRIPT: &str = "/usr/bin/osascript";
 
 pub async fn output(process: &dyn Process, program: &str, args: &[&str]) -> Option<String> {
-    let request = Run {
-        program: program.to_string(),
-        args: args.iter().map(|arg| (*arg).to_string()).collect(),
-        timeout_ms: Some(TIMEOUT_MS),
-        ..Run::default()
-    };
+    let request = Run::new(program.to_string())
+        .with_args(args.iter().map(|arg| (*arg).to_string()).collect())
+        .with_timeout_ms(Some(TIMEOUT_MS));
     let done = process.run(Caller::default(), request).await.ok()?;
     (done.code == Some(0)).then_some(done.stdout)
 }
@@ -78,7 +75,7 @@ pub async fn wezterm_activate(
         None => None,
     };
     if asked.is_none() && may_look {
-        let on_path = process.which(Caller::default(), Which { name: "wezterm".to_string() }).await;
+        let on_path = process.which(Caller::default(), Which::new("wezterm".to_string())).await;
         if let Some(cli) = on_path.ok().flatten() {
             asked = listed(process, cli).await;
         }

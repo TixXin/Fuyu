@@ -40,6 +40,26 @@ pub trait Movable {}
 #[cfg(target_family = "wasm")]
 impl<T: ?Sized> Movable for T {}
 
+/// 一次取行请求。范围含 from，不含 to。
+#[non_exhaustive]
+pub struct RowsRequest<'a> {
+    pub surface: &'a Surface,
+    pub list: &'a str,
+    pub from: u32,
+    pub to: u32,
+    pub env: &'a Env,
+}
+
+impl<'a> RowsRequest<'a> {
+    pub fn new(surface: &'a Surface, list: &'a str, range: std::ops::Range<u32>, env: &'a Env) -> Self {
+        Self { surface, list, from: range.start, to: range.end, env }
+    }
+
+    pub fn range(&self) -> std::ops::Range<u32> {
+        self.from..self.to
+    }
+}
+
 /// 一个插件。结构体里的字段就是状态：每次动作之后自动交给主程序存着，重启后读回来。
 /// 存不下来的字段标 `#[serde(skip)]`；以后加字段标 `#[serde(default)]`，不然读不回旧状态。
 pub trait Plugin: Default + Serialize + DeserializeOwned + 'static {
@@ -59,7 +79,7 @@ pub trait Plugin: Default + Serialize + DeserializeOwned + 'static {
     fn start(&mut self, _cx: &mut Cx<Self::Act>) {}
 
     /// 长列表的第 `from` 到 `to` 行（不含 `to`）。
-    fn rows(&self, _surface: &Surface, _list: &str, _from: u32, _to: u32, _env: &Env) -> Vec<Row> {
+    fn rows(&self, _request: RowsRequest<'_>) -> Vec<Row> {
         Vec::new()
     }
 

@@ -30,6 +30,7 @@ fn finished(kind: view::InputKind, text: &str) -> bool {
         view::InputKind::Text | view::InputKind::Password => true,
         view::InputKind::Number => text.is_empty() || text.parse::<f64>().is_ok_and(|value| value.is_finite() && number_text(value) == text),
         view::InputKind::Time => text.is_empty() || text.split_once(':').is_some_and(|(hour, minute)| two(hour, 24) && two(minute, 60)),
+        _ => false,
     }
 }
 
@@ -105,12 +106,13 @@ fn spec(made: &view::Input, at: &At) -> InputSpec {
             view::InputKind::Password => InputKind::Password,
             view::InputKind::Number => InputKind::Number,
             view::InputKind::Time => InputKind::Time,
+            _ => InputKind::Password,
         },
         limits: Limits::default(),
         send: match made.send {
             view::SendWhen::Pause => SendWhen::Pause,
             view::SendWhen::Every => SendWhen::Every,
-            view::SendWhen::Enter => SendWhen::Enter,
+            _ => SendWhen::Enter,
         },
         history: made.history,
         autofocus: made.autofocus,

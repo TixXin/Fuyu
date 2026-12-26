@@ -221,14 +221,8 @@ fn dsh_and_cursor_credentials_never_leak_to_page_state_or_other_hosts() {
         )
         .answer("api.deepseek.com/user/balance", 401, &format!("{dsh_secret} {cursor_secret}"))
         .answer("GetCurrentPeriodUsage", 401, &format!("{dsh_secret} {cursor_secret}"));
-    stage.db.answer(Page {
-        columns: vec!["value".to_owned()],
-        rows: vec![vec![DbValue::Text(cursor_secret.to_owned())]],
-    });
-    stage.db.answer(Page {
-        columns: vec!["value".to_owned()],
-        rows: vec![],
-    });
+    stage.db.answer(Page::new(vec!["value".to_owned()], vec![vec![DbValue::Text(cursor_secret.to_owned())]]));
+    stage.db.answer(Page::new(vec!["value".to_owned()], vec![]));
     let mut world = stage.start();
     let dump = searched(&mut world);
     assert!(!dump.contains(dsh_secret) && !dump.contains(cursor_secret));

@@ -190,13 +190,7 @@ fn baseline_incremental_sync_cursor_idle_vs_poll_and_tabs_without_connected_dot(
     let timer_a = format!("sync:{}", account_key("a@example.com"));
     rig.fake.emit(
         TimerV1::due(),
-        &Due {
-            id: timer_a.clone(),
-            seq: 1,
-            due_ms: 0,
-            fired_ms: 0,
-            missed: false,
-        },
+        &Due::new(timer_a.clone(), 1, 0, 0).with_missed(false),
     );
     assert_eq!(rig.fake.plugin().accounts[0].high_water, Some(7));
     let tab_items_err = find_tabs(&rig.fake.render(&page)).unwrap();
@@ -242,13 +236,7 @@ fn baseline_incremental_sync_cursor_idle_vs_poll_and_tabs_without_connected_dot(
     );
     rig.fake.emit(
         TimerV1::due(),
-        &Due {
-            id: timer_a.clone(),
-            seq: 2,
-            due_ms: 0,
-            fired_ms: 0,
-            missed: false,
-        },
+        &Due::new(timer_a.clone(), 2, 0, 0).with_missed(false),
     );
 
     let banner = rig.fake.banner(NEW_BANNER).expect("new mail banner");
@@ -262,11 +250,10 @@ fn baseline_incremental_sync_cursor_idle_vs_poll_and_tabs_without_connected_dot(
     let read_back = fuyu_system_input::clipboard::Clipboard::read(
         &*rig.clipboard,
         fuyu_plugin::api::Caller::default(),
-        fuyu_system_input::clipboard::Read {
-            kinds: Vec::new(),
-            include_private: false,
-            seq: None,
-        },
+        fuyu_system_input::clipboard::Read::new()
+            .with_kinds(Vec::new())
+            .with_include_private(false)
+            .with_seq(None),
     );
     use std::pin::pin;
     use std::task::{Context, Poll, Waker};
@@ -334,13 +321,7 @@ fn screen_lock_hides_banner_content_and_body_otp_peek_respects_lock_and_messages
     );
     rig.fake.emit(
         TimerV1::due(),
-        &Due {
-            id: timer_a.clone(),
-            seq: 1,
-            due_ms: 0,
-            fired_ms: 0,
-            missed: false,
-        },
+        &Due::new(timer_a.clone(), 1, 0, 0).with_missed(false),
     );
 
     let unlocked_banner = rig.fake.banner(NEW_BANNER).expect("banner");
@@ -369,10 +350,7 @@ fn screen_lock_hides_banner_content_and_body_otp_peek_respects_lock_and_messages
     let source_id = format!("@fuyu/mail/{}", account_key("a@example.com"));
     rig.fake.emit(
         MessagesV1::opened(),
-        &Opened {
-            source: source_id.clone(),
-            id: "10:2".into(),
-        },
+        &Opened::new().with_source(source_id.clone()).with_id("10:2".into()),
     );
     assert_eq!(rig.island.asked(), vec![Some("main".into())]);
     assert_eq!(

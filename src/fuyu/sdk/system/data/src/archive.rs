@@ -18,7 +18,7 @@ pub const MAX_NAMED: usize = 3;
 
 /// Make a zip.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct Create {
     /// Files and folders, full paths with forward slashes. Two of the same name both go in, the
     /// second with a number behind its name. A link given here stands for what it points to; links
@@ -28,9 +28,16 @@ pub struct Create {
     pub to: String,
 }
 
+impl Create {
+    pub const fn new(paths: Vec<String>, to: String) -> Self {
+        Self { paths, to }
+    }
+}
+
 /// How far it is.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Progress {
     /// Files that are in.
     pub files: u32,
@@ -46,6 +53,21 @@ pub struct Progress {
     /// How many things were left out in all.
     pub of_left_out: u32,
 }
+
+impl Progress {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Progress {
+    with_files => files: u32,
+    with_of_files => of_files: u32,
+    with_bytes => bytes: u64,
+    with_of_bytes => of_bytes: u64,
+    with_left_out => left_out: Vec<String>,
+    with_of_left_out => of_left_out: u32,
+});
 
 service! {
     /// Pack files.

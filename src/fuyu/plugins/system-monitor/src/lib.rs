@@ -219,11 +219,7 @@ impl SystemMonitor {
             let pictures = cx.service::<PicturesV1>();
             cx.run(
                 async move {
-                    let req = IconOf {
-                        path: path.clone(),
-                        side: SIDE,
-                        output: Output::Blob,
-                    };
+                    let req = IconOf::new(path.clone(), SIDE).with_output(Output::Blob);
                     let blob = pictures.icon_of(Caller::default(), req).await.ok().and_then(|m| m.blob);
                     (turn, path, blob)
                 },
@@ -236,7 +232,7 @@ impl SystemMonitor {
         for id in ids {
             let held = cx.service::<HeldV1>();
             cx.send(async move {
-                let _ = held.release(Caller::default(), blob::Id { id }).await;
+                let _ = held.release(Caller::default(), blob::Id::new(id)).await;
                 Ok(())
             });
         }
@@ -425,9 +421,7 @@ impl Plugin for SystemMonitor {
                     island
                         .open(
                             Caller::default(),
-                            island::Open {
-                                page: PAGE_ID.to_owned(),
-                            },
+                            island::Open::new().with_page(PAGE_ID.to_owned()),
                         )
                         .await
                 });
@@ -445,7 +439,7 @@ impl Plugin for SystemMonitor {
         self.cancel_settle(cx);
         let timer = cx.service::<TimerV1>();
         cx.send(async move {
-            let _ = timer.cancel(Caller::default(), Cancel { id: SAMPLE_TIMER.to_owned() }).await;
+            let _ = timer.cancel(Caller::default(), Cancel::new(SAMPLE_TIMER.to_owned())).await;
             Ok(())
         });
         let gone = self.icons.clear();
@@ -475,7 +469,7 @@ impl Plugin for SystemMonitor {
                 };
                 let apps = cx.service::<AppsV1>();
                 cx.run(
-                    async move { apps.launch(Caller::default(), Launch { path }).await },
+                    async move { apps.launch(Caller::default(), Launch::new(path)).await },
                     move |res| Act::TaskManagerLaunched(macos, res),
                 );
             }
@@ -515,11 +509,7 @@ impl Plugin for SystemMonitor {
                     if self.network_tracker.is_holding() && self.keeps_network(&config, &features, cx) {
                         let now = cx.now_ms();
                         let sysinfo = cx.service::<SysinfoV1>();
-                        let req = BaseRequest {
-                            memory: false,
-                            network: true,
-                            cpu_temperature: false,
-                        };
+                        let req = BaseRequest::new().with_memory(false).with_network(true).with_cpu_temperature(false);
                         cx.run(
                             async move { (now, Box::new(sysinfo.base(Caller::default(), req).await)) },
                             |(at, res)| Act::NetworkSettled(at, res),

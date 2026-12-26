@@ -5,14 +5,18 @@ use crate::look::IconSource;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum ButtonStyle {
     #[default]
     Plain,
     Primary,
     Ghost,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Button {
     #[serde(default, skip_serializing_if = "is_default")]
     pub label: String,
@@ -49,6 +53,22 @@ pub struct Button {
     #[serde(default, skip_serializing_if = "is_default")]
     pub seal: String,
 }
+
+impl Button {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Button {
+    with_label => label: String,
+    with_style => style: ButtonStyle,
+    with_tone => tone: Tone,
+    with_size => size: Size,
+    with_delay_ms => delay_ms: u32,
+    with_name => name: String,
+    with_seal => seal: String,
+});
 
 /// 带印记的按钮出现多久以后才能点，最少这么多毫秒。
 const SEALED_MS: u32 = 500;

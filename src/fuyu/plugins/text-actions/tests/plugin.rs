@@ -92,16 +92,16 @@ fn action_bar_tracks_ai_readiness_and_plugin_availability() {
     fake.click(&page(), "去 AI 服务设置");
     assert_eq!(world.island.settings_asked(), ["@fuyu/ai-services"]);
 
-    world.ai.set_status(Status { engine: "deepseek".into(), ready: true, local: false, ..Status::default() });
+    world.ai.set_status(Status::new().with_engine("deepseek".into()).with_ready(true).with_local(false));
     fake.emit(fuyu_contracts_ai::ai::AiV1::changed(), &());
     let ids: Vec<String> = fake.rows(&page(), ACTIONS_LIST, 0, 20).into_iter().map(|row| row.id).collect();
     assert_eq!(ids, ["translate", "explain", "summarize", "rewrite", "todo", "search"]);
     assert!(!shows(&mut fake, "去 AI 服务设置"));
 
     world.commands.set_plugins(vec![
-        InstalledPlugin { id: "@fuyu/text-actions".into(), title: "划词动作".into(), on: true },
-        InstalledPlugin { id: "@fuyu/todos".into(), title: "待办".into(), on: false },
-        InstalledPlugin { id: "@fuyu/search".into(), title: "搜索".into(), on: true },
+        InstalledPlugin::new().with_id("@fuyu/text-actions".into()).with_title("划词动作".into()).with_on(true),
+        InstalledPlugin::new().with_id("@fuyu/todos".into()).with_title("待办".into()).with_on(false),
+        InstalledPlugin::new().with_id("@fuyu/search".into()).with_title("搜索".into()).with_on(true),
     ]);
     fake.emit(fuyu_contracts_plugins::commands::CommandsV1::changed(), &());
     let ids: Vec<String> = fake.rows(&page(), ACTIONS_LIST, 0, 20).into_iter().map(|row| row.id).collect();
@@ -231,27 +231,27 @@ fn in_flight_request_holds_island_streams_pieces_and_cancels_when_unwanted() {
     let mut fake = world.fake_without_ai().start();
 
     let status_call = fake.calls().iter().find(|call| call.service == "ai/v1" && call.method == "status").expect("status").id;
-    fake.reply(status_call, &Status { engine: "local".into(), ready: true, local: true, ..Status::default() });
+    fake.reply(status_call, &Status::new().with_engine("local".into()).with_ready(true).with_local(true));
 
     fake.command_with("open", &Selection::text("streaming test"));
     if let Some(id) = fake.calls().iter().find(|call| call.service == "ai/v1" && call.method == "status").map(|call| call.id) {
-        fake.reply(id, &Status { engine: "local".into(), ready: true, local: true, ..Status::default() });
+        fake.reply(id, &Status::new().with_engine("local".into()).with_ready(true).with_local(true));
     }
 
     fake.tap(&page(), "explain");
     let ask_id = fake.calls().iter().find(|call| call.service == "ai/v1" && call.method == "ask").expect("ask").id;
-    assert_eq!(world.island.held().last(), Some(&Hold { page: PAGE.into(), held: true }));
+    assert_eq!(world.island.held().last(), Some(&Hold::new(PAGE.into(), true)));
     assert!(shows(&mut fake, "正在处理…"));
     assert!(shows(&mut fake, "停止"));
 
-    fake.send(Inbound::Part { id: ask_id, body: raw(&Piece::From { engine: "local".into(), local: true }).expect("raw") });
-    fake.send(Inbound::Part { id: ask_id, body: raw(&Piece::Text { text: "第一段".into() }).expect("raw") });
+    fake.send(Inbound::Part { id: ask_id, body: raw(&Piece::from_engine("local".into(), true)).expect("raw") });
+    fake.send(Inbound::Part { id: ask_id, body: raw(&Piece::text("第一段".into())).expect("raw") });
     assert!(shows(&mut fake, "第一段"));
     assert!(shows(&mut fake, "本地"));
 
     fake.click(&page(), "停止");
     assert!(fake.calls().iter().all(|call| call.id != ask_id));
-    assert_eq!(world.island.held().last(), Some(&Hold { page: PAGE.into(), held: false }));
+    assert_eq!(world.island.held().last(), Some(&Hold::new(PAGE.into(), false)));
     assert!(shows(&mut fake, "第一段"));
     assert_eq!(fake.plugin().result.as_ref().expect("result").state, RunState::Done);
 
@@ -259,12 +259,12 @@ fn in_flight_request_holds_island_streams_pieces_and_cancels_when_unwanted() {
     let ask_id2 = fake.calls().iter().find(|call| call.service == "ai/v1" && call.method == "ask").expect("ask2").id;
     fake.hide(&page());
     assert!(fake.calls().iter().all(|call| call.id != ask_id2));
-    assert_eq!(world.island.held().last(), Some(&Hold { page: PAGE.into(), held: false }));
+    assert_eq!(world.island.held().last(), Some(&Hold::new(PAGE.into(), false)));
     assert!(fake.plugin().result.is_none());
 
     fake.tap(&page(), "rewrite");
     let ask_id3 = fake.calls().iter().find(|call| call.service == "ai/v1" && call.method == "ask").expect("ask3").id;
-    fake.send(Inbound::Part { id: ask_id3, body: raw(&Piece::Text { text: "草稿".into() }).expect("raw") });
+    fake.send(Inbound::Part { id: ask_id3, body: raw(&Piece::text("草稿".into())).expect("raw") });
     fake.hide(&page());
     assert!(fake.calls().iter().all(|call| call.id != ask_id3));
     assert!(shows(&mut fake, "草稿"));
@@ -319,7 +319,7 @@ fn todo_and_search_actions_call_services_and_handle_unavailable_todos() {
     assert!(shows(&mut fake, "待办插件关着，存不了"));
 
     fake.tap(&page(), "search");
-    assert_eq!(world.search.opened(), [SearchOpen { text: "明天交周报 附上数据".into() }]);
+    assert_eq!(world.search.opened(), [SearchOpen::new().with_text("明天交周报 附上数据".into())]);
 }
 
 #[test]
@@ -393,7 +393,7 @@ fn a_busy_capture_leaves_the_running_request_and_the_finished_answer() {
     fake.command_with("open", &Selection::Busy);
     assert_eq!(asking(&fake), ask);
     assert_eq!(world.island.held().last(), Some(&held(true)));
-    fake.send(Inbound::Part { id: ask, body: raw(&Piece::Text { text: "still coming".into() }).expect("raw") });
+    fake.send(Inbound::Part { id: ask, body: raw(&Piece::text("still coming".into())).expect("raw") });
     assert!(shows(&mut fake, "still coming"));
 
     fake.reply(ask, &());
@@ -488,7 +488,7 @@ fn english_locale_and_narrow_window_layout_stay_valid() {
     assert!(shows(&mut fake, "Short explanation"));
     assert!(shows(&mut fake, "Cloud"));
 
-    let narrow_frame = Frame { width: 280, height: 360, dark: true };
+    let narrow_frame = Frame::new(280, 360, true);
     let tree = fake.render(&page());
     check(&tree).expect("valid tree");
     let json = serde_json::to_string(&tree).expect("json");
@@ -520,7 +520,7 @@ fn large_selection_stays_bounded_and_within_view_byte_limit() {
 fn ready(fake: &mut Fake<TextActions>) {
     let asked: Vec<u64> = fake.calls().iter().filter(|call| call.service == "ai/v1" && call.method == "status").map(|call| call.id).collect();
     for id in asked {
-        fake.reply(id, &Status { engine: "local".into(), ready: true, local: true, ..Status::default() });
+        fake.reply(id, &Status::new().with_engine("local".into()).with_ready(true).with_local(true));
     }
 }
 
@@ -529,7 +529,7 @@ fn asking(fake: &Fake<TextActions>) -> u64 {
 }
 
 fn held(held: bool) -> Hold {
-    Hold { page: PAGE.into(), held }
+    Hold::new(PAGE.into(), held)
 }
 
 #[test]
@@ -577,9 +577,9 @@ fn the_selected_text_goes_to_quick_ask_only_while_that_plugin_is_on() {
     let ids = |fake: &mut Fake<TextActions>| fake.rows(&page(), ACTIONS_LIST, 0, 20).into_iter().map(|row| row.id).collect::<Vec<_>>();
     assert_eq!(ids(&mut fake), ["translate", "todo", "search"]);
 
-    world.commands.set_plugins(vec![InstalledPlugin { id: "@fuyu/ask".into(), title: "快问".into(), on: true }]);
+    world.commands.set_plugins(vec![InstalledPlugin::new().with_id("@fuyu/ask".into()).with_title("快问".into()).with_on(true)]);
     fake.emit(CommandsV1::changed(), &());
     assert_eq!(ids(&mut fake), ["translate", "ask"]);
     fake.tap(&page(), "ask");
-    assert_eq!(world.ask.opened(), [AskOpen { text: "what is RAG".into() }]);
+    assert_eq!(world.ask.opened(), [AskOpen::new().with_text("what is RAG".into())]);
 }

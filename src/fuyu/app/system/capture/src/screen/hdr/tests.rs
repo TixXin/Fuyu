@@ -9,12 +9,7 @@ const HALF: u16 = 0x3800;
 const FOUR: u16 = 0x4400;
 
 fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
-    Rect {
-        x,
-        y,
-        width,
-        height,
-    }
+    Rect::new(x, y, width, height)
 }
 
 fn filled(width: u32, height: u32, value: u8) -> Picture {

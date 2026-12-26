@@ -45,17 +45,11 @@ fn drawn(path: &Path, width: u32, height: u32) {
 }
 
 fn wanted(id: &str, path: &str) -> Show {
-    Show {
-        id: id.to_owned(),
-        path: path.to_owned(),
-        name: "shot".to_owned(),
-        at: None,
-        zoom: 1.0,
-        opacity: 1.0,
-        folded: false,
-        focus: false,
-        menu: Vec::new(),
-    }
+    Show::new(id.to_owned(), path.to_owned(), "shot".to_owned(), 1.0, 1.0)
+        .with_at(None)
+        .with_folded(false)
+        .with_focus(false)
+        .with_menu(Vec::new())
 }
 
 struct Bench<'a> {
@@ -123,10 +117,7 @@ impl Bench<'_> {
 
     fn show(&mut self, plugin: &str, id: &str) -> Result<Shown> {
         let picture = self.picture("shot.png", 40, 30);
-        let request = Show {
-            at: Some(Point { x: 100, y: 100 }),
-            ..wanted(id, "shot.png")
-        };
+        let request = wanted(id, "shot.png").with_at(Some(Point::new(100, 100)));
         let plugin = plugin.to_owned();
         self.ask(|answer| Order::Show {
             plugin,
@@ -153,16 +144,11 @@ fn a_window_is_opened_changed_listed_and_closed(cx: &mut TestAppContext) {
     let shown = bench.show("a", "one").expect("shown");
     assert_eq!(
         (shown.at, shown.zoom, shown.scale),
-        (Point { x: 100, y: 100 }, 1.0, 2.0)
+        (Point::new(100, 100), 1.0, 2.0)
     );
     assert_eq!(bench.windows(), 1);
     let picture = bench.picture("next.png", 80, 60);
-    let request = Update {
-        id: "one".to_owned(),
-        zoom: Some(2.0),
-        opacity: Some(0.5),
-        ..Update::default()
-    };
+    let request = Update::new("one".to_owned()).with_zoom(Some(2.0)).with_opacity(Some(0.5));
     let changed = bench
         .ask(|answer| Order::Update {
             plugin: "a".to_owned(),
@@ -173,19 +159,16 @@ fn a_window_is_opened_changed_listed_and_closed(cx: &mut TestAppContext) {
         .expect("changed");
     assert_eq!(
         (changed.at, changed.zoom, changed.opacity),
-        (Point { x: 40, y: 55 }, 2.0, 0.5)
+        (Point::new(40, 55), 2.0, 0.5)
     );
     let again = bench.show("a", "one").expect("shown again");
-    assert_eq!((again.at, again.zoom), (Point { x: 100, y: 100 }, 1.0));
+    assert_eq!((again.at, again.zoom), (Point::new(100, 100), 1.0));
     assert_eq!(bench.windows(), 1);
     assert_eq!(bench.list("a").pins, [again]);
     assert_eq!(bench.list("b"), Listed::default());
     let gone = bench.ask(|answer| Order::Update {
         plugin: "b".to_owned(),
-        request: Update {
-            id: "one".to_owned(),
-            ..Update::default()
-        },
+        request: Update::new("one".to_owned()),
         picture: None,
         answer,
     });
@@ -257,10 +240,7 @@ fn what_is_done_by_hand_reaches_the_plugin_and_marks_are_written_to_the_asked_fi
     let mut bench = bench(cx);
     bench.show("a", "one").expect("shown");
     let to = bench.folder.join("marked.png");
-    let written = Annotate {
-        id: "one".to_owned(),
-        to: "pins/marked.png".to_owned(),
-    };
+    let written = Annotate::new("one".to_owned(), "pins/marked.png".to_owned());
     bench
         .ask(|answer| Order::Annotate {
             plugin: "a".to_owned(),

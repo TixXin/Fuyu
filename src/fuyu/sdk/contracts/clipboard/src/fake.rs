@@ -87,6 +87,7 @@ fn wanted(entry: &Entry, only: Only) -> bool {
         Only::Files => entry.kind == Kind::Files,
         Only::Links => entry.preview.starts_with("http://") || entry.preview.starts_with("https://"),
         Only::Colors => entry.preview.starts_with('#'),
+        Only::Unknown => false,
     }
 }
 

@@ -48,6 +48,7 @@ pub fn rewrite(task: Task, prompt: Option<&str>, text: &str) -> Option<String> {
             format!("Translate the user's text into {into}. Preserve meaning and formatting.")
         }
         Task::Custom => format!("Do this with the user's text: {}", custom(prompt)?),
+        _ => return None,
     };
     Some(format!("{ask} Output only the result, without quotes or explanations. {DATA}"))
 }

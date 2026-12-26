@@ -16,6 +16,7 @@ pub const MAX_PROGRAMS: u32 = 50;
 /// Which of the readings that take extra work are wanted.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct BaseRequest {
     /// The memory in use.
     pub memory: bool,
@@ -25,9 +26,22 @@ pub struct BaseRequest {
     pub cpu_temperature: bool,
 }
 
+impl BaseRequest {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(BaseRequest {
+    with_memory => memory: bool,
+    with_network => network: bool,
+    with_cpu_temperature => cpu_temperature: bool,
+});
+
 /// How fast data moves through the network cards, loopback and virtual ones left out.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct NetworkRate {
     /// Bytes received in a second.
     pub down_bytes_per_sec: u64,
@@ -35,9 +49,21 @@ pub struct NetworkRate {
     pub up_bytes_per_sec: u64,
 }
 
+impl NetworkRate {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(NetworkRate {
+    with_down_bytes_per_sec => down_bytes_per_sec: u64,
+    with_up_bytes_per_sec => up_bytes_per_sec: u64,
+});
+
 /// The temperature of the processor, in degrees Celsius.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct CpuTemperature {
     /// From a sensor in the processor, when a program that reads it is running.
     pub sensor_c: Option<f64>,
@@ -45,9 +71,18 @@ pub struct CpuTemperature {
     pub zone_c: Option<f64>,
 }
 
+impl CpuTemperature {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(CpuTemperature { with_sensor_c => sensor_c: Option<f64>, with_zone_c => zone_c: Option<f64> });
+
 /// The readings that are cheap to take.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct BaseReading {
     /// How busy the processor is, 0 to 100.
     pub cpu_percent: f64,
@@ -72,9 +107,29 @@ pub struct BaseReading {
     pub cpu_temperature: Option<CpuTemperature>,
 }
 
+impl BaseReading {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(BaseReading {
+    with_cpu_percent => cpu_percent: f64,
+    with_cores => cores: Vec<f64>,
+    with_cpu_model => cpu_model: String,
+    with_memory_used_bytes => memory_used_bytes: Option<u64>,
+    with_memory_total_bytes => memory_total_bytes: u64,
+    with_uptime_sec => uptime_sec: u64,
+    with_hostname => hostname: String,
+    with_arch => arch: String,
+    with_network => network: Option<NetworkRate>,
+    with_cpu_temperature => cpu_temperature: Option<CpuTemperature>,
+});
+
 /// How much to read of the graphics cards.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct GpuRequest {
     /// The name and the power draw too.
     pub detail: bool,
@@ -82,9 +137,18 @@ pub struct GpuRequest {
     pub memory: bool,
 }
 
+impl GpuRequest {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(GpuRequest { with_detail => detail: bool, with_memory => memory: bool });
+
 /// What the driver of an NVIDIA card tells about it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct DedicatedGpu {
     /// The name of the card.
     pub name: Option<String>,
@@ -100,9 +164,25 @@ pub struct DedicatedGpu {
     pub power_w: Option<f64>,
 }
 
+impl DedicatedGpu {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(DedicatedGpu {
+    with_name => name: Option<String>,
+    with_percent => percent: Option<f64>,
+    with_temperature_c => temperature_c: Option<f64>,
+    with_memory_used_bytes => memory_used_bytes: Option<u64>,
+    with_memory_total_bytes => memory_total_bytes: Option<u64>,
+    with_power_w => power_w: Option<f64>,
+});
+
 /// One engine of a graphics card.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct GpuEngine {
     /// What it does, as Windows names it: `3D`, `Copy`, `VideoDecode` and so on.
     pub kind: String,
@@ -110,9 +190,18 @@ pub struct GpuEngine {
     pub percent: f64,
 }
 
+impl GpuEngine {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(GpuEngine { with_kind => kind: String, with_percent => percent: f64 });
+
 /// A graphics card and its engines, on Windows.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct GpuAdapter {
     /// Stays the same until the computer restarts.
     pub id: String,
@@ -124,9 +213,23 @@ pub struct GpuAdapter {
     pub engines: Vec<GpuEngine>,
 }
 
+impl GpuAdapter {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(GpuAdapter {
+    with_id => id: String,
+    with_name => name: Option<String>,
+    with_memory_used_bytes => memory_used_bytes: Option<u64>,
+    with_engines => engines: Vec<GpuEngine>,
+});
+
 /// The graphics processor of a Mac, which has no memory of its own.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct SharedGpu {
     /// Its name.
     pub name: Option<String>,
@@ -136,9 +239,22 @@ pub struct SharedGpu {
     pub memory_used_bytes: Option<u64>,
 }
 
+impl SharedGpu {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(SharedGpu {
+    with_name => name: Option<String>,
+    with_percent => percent: f64,
+    with_memory_used_bytes => memory_used_bytes: Option<u64>,
+});
+
 /// Everything known of the graphics cards.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct GpuSource {
     /// The first NVIDIA card, on Windows.
     pub nvidia: Option<DedicatedGpu>,
@@ -150,17 +266,38 @@ pub struct GpuSource {
     pub pending: bool,
 }
 
+impl GpuSource {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(GpuSource {
+    with_nvidia => nvidia: Option<DedicatedGpu>,
+    with_adapters => adapters: Vec<GpuAdapter>,
+    with_shared => shared: Option<SharedGpu>,
+    with_pending => pending: bool,
+});
+
 /// How many programs to rank.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct TopProgramsRequest {
     /// The programs wanted in each order, at most [`MAX_PROGRAMS`].
     pub limit: u32,
 }
 
+impl TopProgramsRequest {
+    pub const fn new(limit: u32) -> Self {
+        Self { limit }
+    }
+}
+
 /// A program: all its processes together.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct ProgramUse {
     /// The file name of the program, or on macOS of the app it is part of.
     pub name: String,
@@ -176,9 +313,25 @@ pub struct ProgramUse {
     pub is_self: bool,
 }
 
+impl ProgramUse {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(ProgramUse {
+    with_name => name: String,
+    with_count => count: u32,
+    with_cpu_percent => cpu_percent: f64,
+    with_memory_bytes => memory_bytes: u64,
+    with_path => path: Option<String>,
+    with_is_self => is_self: bool,
+});
+
 /// The disk the system is on.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct DiskInfo {
     /// `C:` or `/`.
     pub mount: String,
@@ -188,9 +341,22 @@ pub struct DiskInfo {
     pub total_bytes: u64,
 }
 
+impl DiskInfo {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(DiskInfo {
+    with_mount => mount: String,
+    with_free_bytes => free_bytes: u64,
+    with_total_bytes => total_bytes: u64,
+});
+
 /// The battery of the computer.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct BatteryInfo {
     /// How full it is, 0 to 100.
     pub percent: f64,
@@ -200,12 +366,31 @@ pub struct BatteryInfo {
     pub plugged_in: bool,
 }
 
+impl BatteryInfo {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(BatteryInfo {
+    with_percent => percent: f64,
+    with_charging => charging: bool,
+    with_plugged_in => plugged_in: bool,
+});
+
 /// Whether anybody can see the screens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct DisplaysAwake {
     /// False while the screens are switched off to save power.
     pub awake: bool,
+}
+
+impl DisplaysAwake {
+    pub const fn new(awake: bool) -> Self {
+        Self { awake }
+    }
 }
 
 impl Default for DisplaysAwake {

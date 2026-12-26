@@ -16,7 +16,7 @@ use std::{
 };
 
 use fuyu_api::{
-    Caller, Click, Closed, Contract, Edit, Failure, Frame, Inbound, MESSAGE_LIMIT, Outbound, PROTOCOL, Parts, Point, Signal, Start, Surface, UserAct, Wire, raw, read_batch,
+    Caller, Click, Closed, Contract, Edit, Failure, Frame, Inbound, MESSAGE_LIMIT, Outbound, Parts, Point, Signal, Start, Surface, UserAct, Wire, raw, read_batch,
 };
 use fuyu_view::{Action, Banner, Button, Hover, Line, List, Node, Row, Rows, SendWhen, Trail, check, check_rows, column, ROWS_PER_ASK};
 use serde::{Serialize, de::DeserializeOwned};
@@ -218,17 +218,14 @@ impl<P: Plugin> Fake<P> {
         let state = self.state.as_ref().map(|state| raw(state).expect("state"));
         let memory = self.memory.as_ref().map(|memory| raw(memory).expect("memory"));
         self.runtime.set_clock(self.now);
-        self.send(Inbound::Start(Box::new(Start {
-            id,
-            protocol: PROTOCOL,
-            settings: self.settings.clone(),
-            state,
-            memory,
-            locale: self.locale.clone(),
-            utc_offset_min: self.utc_offset_min,
-            data_dir: self.data_dir.clone(),
-            system: self.system.clone(),
-        })));
+        self.send(Inbound::Start(Box::new(Start::new(id)
+            .with_settings(self.settings.clone())
+            .with_state(state)
+            .with_memory(memory)
+            .with_locale(self.locale.clone())
+            .with_utc_offset_min(self.utc_offset_min)
+            .with_data_dir(self.data_dir.clone())
+            .with_system(self.system.clone()))));
         let ready = self.answers.remove(&id).expect("插件没回启动").expect("插件启动失败");
         self.served = serde_json::from_value(ready["serves"].clone()).unwrap_or_default();
         self
@@ -297,7 +294,7 @@ impl<P: Plugin> Fake<P> {
         let keep = Arc::clone(&parts);
         let out = Parts::new(Arc::new(move |part| keep.lock().expect("parts").push(part)));
         let click = during.and_then(|seq| self.clicks.get(&seq).cloned());
-        let caller = Caller { click, ..Caller::of(&Arc::from("test-plugin")) };
+        let caller = Caller::of(&Arc::from("test-plugin")).with_click(click);
         let mut future = wire.call(caller, method, body.get().as_bytes().to_vec(), out);
         let Poll::Ready(result) = future.as_mut().poll(&mut Context::from_waker(Waker::noop())) else {
             panic!("假实现要当场回答：{method}");
@@ -324,7 +321,7 @@ impl<P: Plugin> Fake<P> {
 
     /// 要某一块的界面树。画不出来（超限、能点的没名字）就 panic。
     pub fn render(&mut self, surface: &Surface) -> Node {
-        let frame = Frame { width: 640, height: 360, dark: true };
+        let frame = Frame::new(640, 360, true);
         let node: Node = self.ask(|id| Inbound::Render { id, surface: surface.clone(), frame });
         if let Err(broken) = check(&node) {
             panic!("{broken}");
@@ -454,7 +451,7 @@ impl<P: Plugin> Fake<P> {
             }
             self.asking.retain(|(known, _)| known != press);
         }
-        let act = UserAct { action: press.on.clone(), list: press.list.clone(), row: press.row.clone(), value: None };
+        let act = UserAct::new(press.on.clone()).with_list(press.list.clone()).with_row(press.row.clone()).with_value(None);
         let seal = press.seal.clone();
         self.press(surface, act, &seal);
     }
@@ -490,17 +487,17 @@ impl<P: Plugin> Fake<P> {
         let mut long = Vec::new();
         walk(&tree, None, &mut |found| match found {
             Found::Row(list, row) if row.id == row_id => {
-                hit = Some(UserAct { action: row.on.clone(), list: Some(list.to_owned()), row: Some(row.id.clone()), value: None });
+                hit = Some(UserAct::new(row.on.clone()).with_list(Some(list.to_owned())).with_row(Some(row.id.clone())).with_value(None));
             }
             Found::Other(Node::List(list)) if list.total as usize > list.rows.len() => long.push((list.id.clone(), list.total)),
             Found::Other(Node::Table(table)) => {
                 if let Some(line) = table.rows.iter().find(|line| line.id == row_id) {
-                    hit = Some(UserAct { action: line.on.clone(), list: Some(table.id.clone()), row: Some(line.id.clone()), value: None });
+                    hit = Some(UserAct::new(line.on.clone()).with_list(Some(table.id.clone())).with_row(Some(line.id.clone())).with_value(None));
                 }
             }
             Found::Other(Node::Timeline(timeline)) => {
                 if let Some(moment) = timeline.moments.iter().find(|moment| moment.id == row_id) {
-                    hit = Some(UserAct { action: moment.on.clone(), list: Some(timeline.id.clone()), row: Some(moment.id.clone()), value: None });
+                    hit = Some(UserAct::new(moment.on.clone()).with_list(Some(timeline.id.clone())).with_row(Some(moment.id.clone())).with_value(None));
                 }
             }
             _ => {}
@@ -514,7 +511,7 @@ impl<P: Plugin> Fake<P> {
                 }
                 from += ROWS_PER_ASK;
                 let row = rows.into_iter().find(|row| row.id == row_id);
-                hit = row.map(|row| UserAct { action: row.on, list: Some(list.clone()), row: Some(row.id), value: None });
+                hit = row.map(|row| UserAct::new(row.on).with_list(Some(list.clone())).with_row(Some(row.id)).with_value(None));
             }
         }
         let act = hit.unwrap_or_else(|| panic!("没有行 {row_id}"));
@@ -558,7 +555,7 @@ impl<P: Plugin> Fake<P> {
     pub fn submit(&mut self, surface: &Surface, key: &str, text: &str) {
         let typed = self.typed(surface, key);
         let action = if typed.submit.is_empty() { typed.on } else { typed.submit };
-        self.act(surface, UserAct { action, list: typed.list, row: typed.row, value: Some(text.into()) });
+        self.act(surface, UserAct::new(action).with_list(typed.list).with_row(typed.row).with_value(Some(text.into())));
     }
 
     /// 往输入框里打字，不按回车。和主程序停手后做的一样：把整框的字交给 `.on()`。
@@ -566,7 +563,7 @@ impl<P: Plugin> Fake<P> {
     pub fn type_into(&mut self, surface: &Surface, key: &str, text: &str) {
         let typed = self.typed(surface, key);
         if typed.send != SendWhen::Enter && !typed.on.is_empty() {
-            self.act(surface, UserAct { action: typed.on, list: typed.list, row: typed.row, value: Some(text.into()) });
+            self.act(surface, UserAct::new(typed.on).with_list(typed.list).with_row(typed.row).with_value(Some(text.into())));
         }
     }
 
@@ -616,12 +613,12 @@ impl<P: Plugin> Fake<P> {
             }
         });
         if !action.is_empty() {
-            self.act(surface, UserAct { action, list: Some(list.to_owned()), row: None, value: Some(rows.into()) });
+            self.act(surface, UserAct::new(action).with_list(Some(list.to_owned())).with_row(None).with_value(Some(rows.into())));
         }
     }
 
     fn value(&mut self, surface: &Surface, action: Action, row: Option<String>, value: Value) {
-        self.act(surface, UserAct { action, list: None, row, value: Some(value) });
+        self.act(surface, UserAct::new(action).with_list(None).with_row(row).with_value(Some(value)));
     }
 
     /// 这一页上的所有字，按出现顺序。

@@ -25,7 +25,7 @@ pub(crate) const TRIAGE_TIMER_PREFIX: &str = "triage-";
 impl Antigravity {
     pub(crate) fn respond_raw(&self, id: String, digest: String, reply: Reply, cx: &mut Cx<Act>) {
         let relay = cx.service::<RelayV1>();
-        cx.send(async move { relay.respond(Caller::default(), Respond { id, digest, reply }).await });
+        cx.send(async move { relay.respond(Caller::default(), Respond::new(id, digest, reply)).await });
     }
 
     pub(crate) fn settle_unanswered(
@@ -79,7 +79,7 @@ impl Antigravity {
         let timer = cx.service::<TimerV1>();
         let timer_id = format!("{TRIAGE_TIMER_PREFIX}{id}");
         cx.send(async move {
-            let _ = timer.cancel(Caller::default(), TimerCancel { id: timer_id }).await;
+            let _ = timer.cancel(Caller::default(), TimerCancel::new(timer_id)).await;
             Ok(())
         });
     }
@@ -152,11 +152,7 @@ impl Antigravity {
                     let _ = timer
                         .at(
                             Caller::default(),
-                            TimerAt {
-                                id: timer_id,
-                                at_ms,
-                                notice: None,
-                            },
+                            TimerAt::new(timer_id, at_ms),
                         )
                         .await;
                     Ok(())

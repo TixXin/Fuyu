@@ -1,11 +1,7 @@
 mod script;
 
-use std::sync::Arc;
-
 use fuyu_libs_agents::{Body, Desk, Found, Harness, named};
 use fuyu_plugin::Texts;
-use fuyu_system_data::fs::Fs;
-use fuyu_system_relay::Relay;
 use serde_json::{Value, json};
 
 use script::Target;
@@ -76,20 +72,18 @@ impl Harness for OpenCode {
         [opencode(configured, from_env, home), mimo(from_env, home)].map(|target| target.line()).join("\n")
     }
 
-    async fn check(fs: Arc<dyn Fs>, _relay: Arc<dyn Relay>, path: String, program: String) -> Found {
+    async fn check(context: fuyu_libs_agents::HookContext) -> Found {
+        let fuyu_libs_agents::HookContext { fs, path, program, .. } = context;
         script::check(&*fs, &path, &program).await
     }
 
-    async fn install(
-        fs: Arc<dyn Fs>,
-        _relay: Arc<dyn Relay>,
-        path: String,
-        program: String,
-    ) -> Result<Vec<String>, String> {
+    async fn install(context: fuyu_libs_agents::HookContext) -> Result<Vec<String>, String> {
+        let fuyu_libs_agents::HookContext { fs, path, program, .. } = context;
         script::install(&*fs, &path, &program).await
     }
 
-    async fn uninstall(fs: Arc<dyn Fs>, path: String, _program: String, _kept: Vec<String>) -> Result<(), String> {
+    async fn uninstall(context: fuyu_libs_agents::Uninstall) -> Result<(), String> {
+        let fuyu_libs_agents::Uninstall { fs, path, .. } = context;
         script::uninstall(&*fs, &path).await
     }
 }

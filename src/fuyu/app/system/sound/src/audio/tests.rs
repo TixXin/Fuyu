@@ -30,22 +30,14 @@ impl Fake {
 
     fn heard(level: f32, muted: bool) -> Self {
         let fake = Self::default();
-        fake.state().volume = Some(Volume {
-            level,
-            muted,
-            unavailable: false,
-        });
+        fake.state().volume = Some(Volume::new(level, muted, false));
         fake
     }
 
     fn report(&self, level: f32, muted: bool) {
         let report = self.state().report.take();
         if let Some(mut report) = report {
-            report(Volume {
-                level,
-                muted,
-                unavailable: false,
-            });
+            report(Volume::new(level, muted, false));
             self.state().report = Some(report);
         }
     }
@@ -110,16 +102,11 @@ fn audio(fake: &Fake) -> Audio {
 }
 
 fn play(id: &str) -> Play {
-    Play {
-        id: id.into(),
-        path: "C:/sounds/ding.wav".into(),
-        volume: 0.5,
-        looping: true,
-    }
+    Play::new(id.into(), "C:/sounds/ding.wav".into()).with_volume(0.5).with_looping(true)
 }
 
 fn set(level: f32) -> SetVolume {
-    SetVolume { level, from: None }
+    SetVolume::new(level).with_from(None)
 }
 
 #[test]
@@ -129,22 +116,14 @@ fn raising_a_muted_output_unmutes_it_and_lowering_it_does_not() {
     audio.set_volume(set(0.3)).unwrap();
     assert_eq!(
         audio.volume(),
-        Ok(Volume {
-            level: 0.3,
-            muted: true,
-            unavailable: false,
-        })
+        Ok(Volume::new(0.3, true, false))
     );
     audio.set_volume(set(2.0)).unwrap();
     assert_eq!(
         audio.volume(),
-        Ok(Volume {
-            level: 1.0,
-            muted: false,
-            unavailable: false,
-        })
+        Ok(Volume::new(1.0, false, false))
     );
-    audio.mute(Mute { muted: true }).unwrap();
+    audio.mute(Mute::new(true)).unwrap();
     assert!(audio.volume().unwrap().muted);
 }
 
@@ -158,7 +137,7 @@ fn volume_calls_report_what_is_wrong() {
         Code::NotFound
     );
     assert_eq!(
-        without.mute(Mute { muted: true }).unwrap_err().code,
+        without.mute(Mute::new(true)).unwrap_err().code,
         Code::NotFound
     );
     let some = audio(&Fake::heard(0.5, false));
@@ -195,8 +174,8 @@ fn sounds_play_together_stop_alone_and_leave_with_their_owner() {
     assert_eq!((audio.playing("a"), audio.playing("b")), (2, 1));
     audio.play("a", play("one")).unwrap();
     assert_eq!(fake.state().stopped, 1, "the same id replaces the sound");
-    audio.stop("a", &Stop { id: "two".into() });
-    audio.stop("a", &Stop { id: "gone".into() });
+    audio.stop("a", &Stop::new("two".into()));
+    audio.stop("a", &Stop::new("gone".into()));
     assert_eq!((audio.playing("a"), fake.state().stopped), (1, 2));
     audio.release("a");
     assert_eq!((audio.playing("a"), audio.playing("b")), (0, 1));
@@ -253,10 +232,7 @@ fn sounds_that_cannot_play_are_refused_and_not_kept() {
     }
     assert_eq!(audio.play("a", play("more")).unwrap_err().code, Code::Busy);
     assert_eq!(audio.play("b", play("")).unwrap_err().code, Code::Invalid);
-    let missing = Play {
-        path: "C:/sounds/missing.wav".into(),
-        ..play("one")
-    };
+    let missing = play("one").with_path("C:/sounds/missing.wav".into());
     assert_eq!(audio.play("b", missing).unwrap_err().code, Code::NotFound);
     fake.state().refuse_play = true;
     assert_eq!(audio.play("b", play("one")).unwrap_err().code, Code::Failed);
@@ -270,10 +246,7 @@ fn built_in_chime_names_resolve_through_the_library_and_stop_with_their_owner() 
         chime::COMPLETE => Ok(PathBuf::from("C:/chimes/complete.wav")),
         _ => Err(Error::not_found(format!("no such sound: {name}"))),
     });
-    let request = Play {
-        path: chime::own(chime::COMPLETE),
-        ..play("ding")
-    };
+    let request = play("ding").with_path(chime::own(chime::COMPLETE));
     audio.play("plugin-a", request).unwrap();
     assert_eq!(
         fake.state().played,
@@ -288,10 +261,7 @@ fn built_in_chime_names_resolve_through_the_library_and_stop_with_their_owner() 
 fn set_library_wires_chime_lookup_after_creation() {
     let fake = Fake::heard(0.5, false);
     let audio = audio(&fake);
-    let request = Play {
-        path: chime::own(chime::ACK),
-        ..play("ack")
-    };
+    let request = play("ack").with_path(chime::own(chime::ACK));
     assert_eq!(
         audio.play("plugin-a", request.clone()).unwrap_err().code,
         Code::NotFound
@@ -326,10 +296,7 @@ fn bad_or_unknown_chime_names_never_touch_the_device_or_escape() {
         "fuyu:a:b",
         "fuyu:complete\0",
     ] {
-        let request = Play {
-            path: bad.into(),
-            ..play("bad")
-        };
+        let request = play("bad").with_path(bad.into());
         assert_eq!(
             audio.play("plugin-a", request).unwrap_err().code,
             Code::NotFound,
@@ -337,10 +304,7 @@ fn bad_or_unknown_chime_names_never_touch_the_device_or_escape() {
         );
     }
     assert_eq!(looked_up.load(Ordering::SeqCst), 0);
-    let unknown = Play {
-        path: chime::own("does-not-exist"),
-        ..play("unknown")
-    };
+    let unknown = play("unknown").with_path(chime::own("does-not-exist"));
     assert_eq!(
         audio.play("plugin-a", unknown).unwrap_err().code,
         Code::NotFound

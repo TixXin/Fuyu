@@ -8,15 +8,8 @@ fn mac() -> Rig {
 }
 
 fn dock(rig: &mut Rig, badges: &[(&str, &str)]) {
-    let badge = |(app, text): &(&str, &str)| Badge {
-        app: (*app).into(),
-        running: true,
-        text: (*text).into(),
-    };
-    let told = Badges {
-        access: Access::Allowed,
-        badges: badges.iter().map(badge).collect(),
-    };
+    let badge = |(app, text): &(&str, &str)| Badge::new().with_app((*app).into()).with_running(true).with_text((*text).into());
+    let told = Badges::new().with_access(Access::Allowed).with_badges(badges.iter().map(badge).collect());
     assert_eq!(rig.fake.emit(NotifyV1::badges(), &told), 1);
 }
 
@@ -84,10 +77,7 @@ fn an_unreadable_dock_changes_nothing() {
     dock(&mut rig, &[(QQ, "2")]);
     rig.fake.emit(
         NotifyV1::badges(),
-        &Badges {
-            access: Access::Denied,
-            badges: Vec::new(),
-        },
+        &Badges::new().with_access(Access::Denied).with_badges(Vec::new()),
     );
     assert_eq!(rig.source("qq").unread, 2);
     let shown = rig.shown().join("\n");

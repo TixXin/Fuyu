@@ -6,6 +6,7 @@ use crate::input::SendWhen;
 /// 多行输入，高度跟着字长。框里的字归主程序，插件只给初值，之后要改就用 `cx.edit`。
 /// 交回的 `value` 是框里的字。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Textarea {
     /// 和单行输入框一起，同一棵树里唯一。
     pub key: String,
@@ -49,6 +50,19 @@ pub struct Textarea {
     #[serde(default, skip_serializing_if = "is_default")]
     pub on_pictures: Action,
 }
+
+impl Textarea {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Textarea {
+    with_key => key: String,
+    with_name => name: String,
+    with_fewest => fewest: u32,
+    with_most => most: u32,
+});
 
 pub fn textarea(key: impl Into<String>, name: impl Into<String>) -> Textarea {
     Textarea { key: key.into(), name: name.into(), ..Textarea::default() }

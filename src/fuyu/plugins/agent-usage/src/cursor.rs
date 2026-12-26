@@ -67,13 +67,11 @@ pub struct State {
 
 impl State {
     pub fn usage(&self) -> Option<Usage> {
-        (!self.windows.is_empty()).then(|| Usage {
-            updated_ms: self.updated_ms,
-            models: self.windows.clone(),
-            plan: self.plan.clone(),
-            source: Source::Cursor,
-            ..Usage::default()
-        })
+        (!self.windows.is_empty()).then(|| Usage::new()
+            .with_updated_ms(self.updated_ms)
+            .with_models(self.windows.clone())
+            .with_plan(self.plan.clone())
+            .with_source(Source::Cursor))
     }
 }
 
@@ -237,18 +235,13 @@ fn state_db_path(facts: &Facts) -> String {
 }
 
 async fn query_item(db: &Arc<dyn Db>, handle: u64, key: &str) -> Option<String> {
-    let statement = Statement {
-        sql: "SELECT value FROM ItemTable WHERE key = ?1".to_owned(),
-        params: vec![DbValue::Text(key.to_owned())],
-    };
+    let statement = Statement::new()
+        .with_sql("SELECT value FROM ItemTable WHERE key = ?1".to_owned())
+        .with_params(vec![DbValue::Text(key.to_owned())]);
     let (out, heard) = collect::<Page>();
     db.query(
         Caller::default(),
-        Query {
-            db: handle,
-            statement,
-            page_rows: 1,
-        },
+        Query::new(handle, statement).with_page_rows(1),
         out,
     )
     .await
@@ -275,17 +268,13 @@ async fn read_login(
     let opened = db
         .open(
             Caller::default(),
-            Open {
-                path,
-                read_only: true,
-                reset_if_damaged: false,
-            },
+            Open::new(path).with_read_only(true).with_reset_if_damaged(false),
         )
         .await
         .map_err(|_| CursorProblem::NoCredentials)?;
     let raw = query_item(db, opened.db, TOKEN_KEY).await;
     let membership = query_item(db, opened.db, MEMBERSHIP_KEY).await;
-    let _ = db.close(Caller::default(), Close { db: opened.db }).await;
+    let _ = db.close(Caller::default(), Close::new(opened.db)).await;
     let raw = raw.ok_or(CursorProblem::NoCredentials)?;
     let mut hasher = DefaultHasher::new();
     raw.hash(&mut hasher);

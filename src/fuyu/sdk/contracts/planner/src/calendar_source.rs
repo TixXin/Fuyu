@@ -16,6 +16,7 @@ pub const MAX_FEEDS: usize = 8;
 /// The time the calendar shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Window {
     /// The first moment, milliseconds since the Unix epoch.
     pub from_ms: i64,
@@ -23,14 +24,23 @@ pub struct Window {
     pub to_ms: i64,
 }
 
+impl Window {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Window { with_from_ms => from_ms: i64, with_to_ms => to_ms: i64 });
+
 /// Everything one calendar of the calling plugin holds. It replaces what was given before.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct Feed {
     /// Lower case letters, digits, `.`, `_` and `-`, at most 63; one plugin's ids do not clash
     /// with another's.
     pub id: String,
     /// The name of the calendar, also used for events that name none.
+    #[serde(default)]
     pub name: String,
     /// The events.
     pub events: Vec<Event>,
@@ -39,11 +49,26 @@ pub struct Feed {
     pub problem: Option<String>,
 }
 
+impl Feed {
+    pub fn new(id: String, events: Vec<Event>) -> Self {
+        Self { id, events, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Feed { with_id => id: String, with_name => name: String, with_problem => problem: Option<String> });
+
 /// One calendar of the calling plugin.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Id {
     /// Its id.
     pub id: String,
+}
+
+impl Id {
+    pub const fn new(id: String) -> Self {
+        Self { id }
+    }
 }
 
 service! {

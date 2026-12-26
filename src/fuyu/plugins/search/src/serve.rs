@@ -73,7 +73,7 @@ fn owner(caller: &Caller) -> Result<String, Failure> {
 pub async fn spell(service: &dyn Text, texts: &[String]) -> Option<Vec<Spelling>> {
     let mut all = Vec::with_capacity(texts.len());
     for some in texts.chunks(MAX_TEXTS) {
-        match service.pinyin(Caller::default(), Texts { texts: some.to_vec() }).await {
+        match service.pinyin(Caller::default(), Texts::new(some.to_vec())).await {
             Ok(spelled) if spelled.len() == some.len() => all.extend(spelled),
             Ok(_) => return None,
             Err(failure) => {
@@ -130,16 +130,15 @@ impl Server {
             run
         };
         let _left = Left { server: self, question: None, run: Some(run) };
-        self.handle.post(Act::Tell(Run {
-            run,
-            plugin: place.who.plugin.clone(),
-            source: place.who.source.clone(),
-            item: place.id.clone(),
-            title: title.to_owned(),
-            action: action.to_owned(),
-            text: text.to_owned(),
-        }));
-        let mut timer = pin!(self.services.timer.wait(Caller::default(), Wait { millis: u64::from(RUN_MS) }));
+        self.handle.post(Act::Tell(Run::new()
+            .with_run(run)
+            .with_plugin(place.who.plugin.clone())
+            .with_source(place.who.source.clone())
+            .with_item(place.id.clone())
+            .with_title(title.to_owned())
+            .with_action(action.to_owned())
+            .with_text(text.to_owned())));
+        let mut timer = pin!(self.services.timer.wait(Caller::default(), Wait::new(u64::from(RUN_MS))));
         let mut ticking = true;
         let ran = poll_fn(|cx| {
             let ran = lock(&self.book).runs.get_mut(&run).and_then(|(_, ran)| ran.take());
@@ -182,7 +181,7 @@ impl Server {
         let book = lock(&self.book);
         let found = question.and_then(|number| book.questions.get(&number)).map_or(&[][..], |question| &question.found);
         let shown = rank(&book, &input, found, now(), limit as usize);
-        shown.into_iter().map(|shown| Hit { who: shown.place.who, item: shown.item }).collect()
+        shown.into_iter().map(|shown| Hit::new().with_who(shown.place.who).with_item(shown.item)).collect()
     }
 }
 
@@ -260,16 +259,15 @@ impl Search for Server {
             let book = lock(&self.book);
             let mut all: Vec<Listed> = book
                 .live()
-                .map(|kept| Listed {
-                    who: kept.who.clone(),
-                    title: kept.source.title.clone(),
-                    icon: kept.source.icon.clone(),
-                    keyword: if book.has_keyword(kept) { kept.source.keyword.clone() } else { String::new() },
-                    order: kept.source.order,
-                    count: kept.held().count,
-                    asks: kept.source.asks.is_some(),
-                    problem: kept.problem.clone(),
-                })
+                .map(|kept| Listed::new()
+                    .with_who(kept.who.clone())
+                    .with_title(kept.source.title.clone())
+                    .with_icon(kept.source.icon.clone())
+                    .with_keyword(if book.has_keyword(kept) { kept.source.keyword.clone() } else { String::new() })
+                    .with_order(kept.source.order)
+                    .with_count(kept.held().count)
+                    .with_asks(kept.source.asks.is_some())
+                    .with_problem(kept.problem.clone()))
                 .collect();
             all.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.who.cmp(&b.who)));
             Ok(all)
@@ -286,7 +284,7 @@ impl Search for Server {
             let place = Place { who: request.who, id: request.item };
             let went = self.go(&place, &request.title, &request.action, &short(&request.text)).await?;
             self.handle.post(Act::Used(place));
-            Ok(Done { message: went.ran.message, page: went.ran.page })
+            Ok(Done::new().with_message(went.ran.message).with_page(went.ran.page))
         })
     }
 }

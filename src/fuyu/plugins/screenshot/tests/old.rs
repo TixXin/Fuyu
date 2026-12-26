@@ -160,10 +160,7 @@ impl Fs for TimedFs {
 fn desk_with_timed_fs() -> (Desk, Arc<TimedFs>) {
     let desk = Desk::new();
     let timed = Arc::new(TimedFs::default());
-    timed.inner.set_known(KnownDirs {
-        pictures: Some("C:/Users/test/Pictures".to_owned()),
-        ..KnownDirs::default()
-    });
+    timed.inner.set_known(KnownDirs::new().with_pictures(Some("C:/Users/test/Pictures".to_owned())));
     desk.legacy.set_home(HOME);
     (desk, timed)
 }
@@ -263,12 +260,7 @@ fn old_and_synced_settings_are_adopted_and_applied() {
     assert!(!open.hints, "collapsed shortcutPanel starts hints hidden while keeping the setting on");
     assert_eq!(
         open.style,
-        Some(Style {
-            color: 0x0000_7aff,
-            level: Level::Thick,
-            fill: Fill::Soft,
-            boxed: true,
-        })
+        Some(Style::new(0x0000_7aff, Level::Thick, Fill::Soft, true))
     );
     assert_eq!(fake.saved().expect("state")["imported"], json!(true));
     assert!(!fake.wants_afresh(), "settings without pictures do not ask for a restart");
@@ -352,10 +344,7 @@ fn old_history_kept_pictures_and_recognized_words_come_over_in_order() {
     timed.put_at("C:/old-home/screenshots/e_expired.png", expired_png.clone(), NOW - 10 * DAY_MS);
     timed.put("C:/old-home/screenshots/e_expired.words.json", r#"[[{"text":"过期","x":0.0,"y":0.0,"width":0.2,"height":0.2}]]"#);
 
-    desk.ocr.set_text(fuyu_system_image::ocr::Recognized {
-        text: "后台补识字".to_owned(),
-        ..Default::default()
-    });
+    desk.ocr.set_text(fuyu_system_image::ocr::Recognized::new().with_text("后台补识字".to_owned()));
 
     let mut fake = start_timed(&desk, &timed);
     assert!(fake.wants_afresh());
@@ -436,12 +425,7 @@ fn choices_already_made_in_new_version_are_not_overwritten() {
     timed.put_at("C:/old-home/screenshots/fresh.png", make_png(50, 50, b"fresh"), NOW - 1_000);
     timed.put_at("C:/old-home/screenshots/three_days.png", make_png(50, 50, b"old"), NOW - 3 * DAY_MS);
 
-    let chosen_style = Style {
-        color: 0x0034_c759,
-        level: Level::Thin,
-        fill: Fill::Solid,
-        boxed: false,
-    };
+    let chosen_style = Style::new(0x0034_c759, Level::Thin, Fill::Solid, false);
     let mut fake = desk
         .fake()
         .serve::<FsV1>(timed.clone())
@@ -589,10 +573,7 @@ fn damaged_pictures_and_words_are_skipped_without_crashing() {
     desk.fs.put("C:/old-home/screenshots/Fuyu_2027-01-15_07-55-00.png", good.clone());
     desk.fs.put("C:/old-home/screenshots/Fuyu_2027-01-15_07-55-00.words.json", b"{corrupt words".to_vec());
 
-    desk.ocr.set_text(fuyu_system_image::ocr::Recognized {
-        text: "重新识别成功".to_owned(),
-        ..Default::default()
-    });
+    desk.ocr.set_text(fuyu_system_image::ocr::Recognized::new().with_text("重新识别成功".to_owned()));
 
     let mut fake = desk.start();
     assert_eq!(fake.saved().expect("state")["imported"], json!(true));

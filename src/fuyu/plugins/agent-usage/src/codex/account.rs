@@ -146,12 +146,10 @@ fn window(
 }
 
 pub fn usage(body: &Value, now: i64) -> Option<Usage> {
-    let mut usage = Usage {
-        updated_ms: Some(now),
-        plan: parse::capitalized(&body["plan_type"]),
-        source: Source::Codex,
-        ..Usage::default()
-    };
+    let mut usage = Usage::new()
+        .with_updated_ms(Some(now))
+        .with_plan(parse::capitalized(&body["plan_type"]))
+        .with_source(Source::Codex);
     for (key, short) in [("primary_window", true), ("secondary_window", false)] {
         if let Some((minutes, found)) = window(&body["rate_limit"][key], "", now) {
             place(&mut usage, found, minutes, short);
@@ -175,13 +173,12 @@ pub fn usage(body: &Value, now: i64) -> Option<Usage> {
 }
 
 pub fn credits(body: &Value, now: i64) -> Vec<ResetCredit> {
-    let credit = |id: String, count: u32, expires_at_ms: Option<i64>| ResetCredit {
-        id,
-        remaining: count,
-        total: count,
-        expires_at_ms,
-        redeem_url: Some(REDEEM_URL.to_owned()),
-    };
+    let credit = |id: String, count: u32, expires_at_ms: Option<i64>| ResetCredit::new()
+        .with_id(id)
+        .with_remaining(count)
+        .with_total(count)
+        .with_expires_at_ms(expires_at_ms)
+        .with_redeem_url(Some(REDEEM_URL.to_owned()));
     if let Some(listed) = body["credits"].as_array() {
         let mut found: Vec<ResetCredit> = listed
             .iter()
@@ -221,17 +218,12 @@ pub fn credits(body: &Value, now: i64) -> Vec<ResetCredit> {
 pub fn merge(local: Option<Usage>, account: Option<Usage>) -> Option<Usage> {
     match (local, account) {
         (Some(local), Some(account)) => Some(if account.updated_ms >= local.updated_ms {
-            Usage {
-                plan: account.plan.clone().or(local.plan),
-                ..account
-            }
+            let plan = account.plan.clone().or(local.plan);
+            account.with_plan(plan)
         } else if account.reset_credits.is_empty() {
             local
         } else {
-            Usage {
-                reset_credits: account.reset_credits,
-                ..local
-            }
+            local.with_reset_credits(account.reset_credits)
         }),
         (local, account) => local.or(account),
     }

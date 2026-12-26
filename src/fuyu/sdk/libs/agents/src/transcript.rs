@@ -34,7 +34,7 @@ fn said(format: Format, chunk: &[u8], start: u64) -> Option<Said> {
                 if body.text.is_empty() {
                     continue;
                 }
-                let entry = Entry { pos: at + 1, who, text: mask(&body.text), at_ms, cut: body.truncated };
+                let entry = Entry::new().with_pos(at + 1).with_who(who).with_text(mask(&body.text)).with_at_ms(at_ms).with_cut(body.truncated);
                 if found.last().is_none_or(|last| (last.who, &last.text) != (entry.who, &entry.text)) {
                     found.push(entry);
                 }
@@ -55,17 +55,17 @@ fn said(format: Format, chunk: &[u8], start: u64) -> Option<Said> {
 /// The page of the record at `path` that ends before the byte `before`, or the newest one when
 /// that is 0. The file is read in pieces from there backwards, never as a whole.
 pub async fn page(fs: &dyn Fs, path: &str, format: Format, before: u64) -> Page {
-    let gone = Page { missing: Some(Missing::Gone), ..Page::default() };
+    let gone = Page::new().with_missing(Some(Missing::Gone));
     let Some((size, _)) = scan::look(fs, &[path.to_owned()]).await.pop().flatten() else { return gone };
     let mut end = if before == 0 { size } else { before.min(size) };
     let mut long = CHUNK;
     for _ in 0..MOST_READS {
         let start = end.saturating_sub(long);
-        let read = Read { path: path.to_owned(), offset: start, length: Some(end - start), ..Read::default() };
+        let read = Read::new(path.to_owned()).with_offset(start).with_length(Some(end - start));
         let Some(chunk) = scan::bytes(fs, read).await else { return gone };
         match said(format, &chunk, start) {
             Some(found) if !found.entries.is_empty() || found.before == 0 => {
-                return Page { entries: found.entries, before: found.before, missing: None };
+                return Page::new().with_entries(found.entries).with_before(found.before).with_missing(None);
             }
             Some(found) => (end, long) = (found.before, CHUNK),
             None if long < MOST_CHUNK => long *= 2,
@@ -75,7 +75,7 @@ pub async fn page(fs: &dyn Fs, path: &str, format: Format, before: u64) -> Page 
             break;
         }
     }
-    Page { before: end, ..Page::default() }
+    Page::new().with_before(end)
 }
 
 #[cfg(test)]

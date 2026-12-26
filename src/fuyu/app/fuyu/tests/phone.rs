@@ -225,7 +225,7 @@ impl Computer {
     }
 
     fn acts(&self, action: &Value) {
-        let act = UserAct { action: Action(action.to_string()), ..UserAct::default() };
+        let act = UserAct::new(Action::new(action.to_string()));
         self.kernel.act(&self.id, Surface::new(Point::Settings, "phone"), act);
     }
 

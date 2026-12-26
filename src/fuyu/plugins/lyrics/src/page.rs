@@ -45,7 +45,7 @@ fn around(lines: &[Line], place_ms: i64) -> &[Line] {
 pub fn timed_row(line: &Line, words: bool) -> TimedLine {
     let mut shown = if words && !line.words.is_empty() {
         let parts = line.words.iter().map(|word| timed_word(word.text.as_str(), word.from_ms, word.until_ms));
-        TimedLine { from: line.from_ms, ..TimedLine::of_words(parts) }
+        TimedLine::of_words(parts).with_from(line.from_ms)
     } else {
         timed_line(line.from_ms, line.text.as_str())
     };
@@ -207,11 +207,11 @@ fn note(content: &str) -> Node {
 fn apple(lyrics: &Lyrics, env: &Env) -> Node {
     let kept = lyrics.screen.token_kept;
     let placeholder = env.t(if kept { "apple.replace" } else { "apple.enter" }).to_owned();
-    let mut rows = vec![Field::new(TOKEN_ROW, env.t("apple.token"), Control::Secret { kept, placeholder })];
+    let mut rows = vec![Field::new(TOKEN_ROW, env.t("apple.token"), Control::secret(kept, placeholder))];
     if kept {
-        rows.push(Field::new(FORGET_ROW, env.t("apple.kept"), Control::Button { label: env.t("apple.forget").to_owned() }));
+        rows.push(Field::new(FORGET_ROW, env.t("apple.kept"), Control::button(env.t("apple.forget").to_owned())));
     }
-    let section = Section { title: String::new(), hint: env.t("apple.how").to_owned(), rows };
+    let section = Section::new(rows).with_title(String::new()).with_hint(env.t("apple.how").to_owned());
     column([Node::from(form([section]).on(Act::Token))]).title(env.t("apple.title")).foldable("apple", !kept).into()
 }
 

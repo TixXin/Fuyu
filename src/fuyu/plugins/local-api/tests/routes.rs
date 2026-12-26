@@ -55,12 +55,10 @@ fn token_generation_and_config_normalization_reject_bom_and_invalid_tokens() {
     assert_eq!(adopted.token, VALID_TOKEN);
 
     let at = |data: &str| {
-        ConfigPaths::from_known(&fuyu_system_data::fs::KnownDirs {
-            home: Some("C:\\Users\\alice".into()),
-            config: Some("C:\\Users\\alice\\AppData\\Roaming".into()),
-            data: Some(data.into()),
-            ..Default::default()
-        })
+        ConfigPaths::from_known(&fuyu_system_data::fs::KnownDirs::new()
+            .with_home(Some("C:\\Users\\alice".into()))
+            .with_config(Some("C:\\Users\\alice\\AppData\\Roaming".into()))
+            .with_data(Some(data.into())))
         .primary
     };
     assert_eq!(
@@ -301,16 +299,14 @@ fn feature_switches_answer_503_when_target_plugin_is_off() {
     let mut roster = FeatureRoster::default();
     assert_eq!(roster.check("todos.list"), Ok(()));
     roster.update(&[
-        fuyu_contracts_plugins::commands::Plugin {
-            id: TODOS_PLUGIN.into(),
-            title: "Todos".into(),
-            on: false,
-        },
-        fuyu_contracts_plugins::commands::Plugin {
-            id: MESSAGES_PLUGIN.into(),
-            title: "Messages".into(),
-            on: true,
-        },
+        fuyu_contracts_plugins::commands::Plugin::new()
+            .with_id(TODOS_PLUGIN.into())
+            .with_title("Todos".into())
+            .with_on(false),
+        fuyu_contracts_plugins::commands::Plugin::new()
+            .with_id(MESSAGES_PLUGIN.into())
+            .with_title("Messages".into())
+            .with_on(true),
     ]);
     assert_eq!(roster.check("todos.list").unwrap_err().status, 503);
     assert_eq!(roster.check("notify"), Ok(()));

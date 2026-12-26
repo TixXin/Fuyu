@@ -61,17 +61,13 @@ impl Todos {
         if let Some(before) = self.told.take() {
             let put = items.into_iter().filter(|item| before.items.get(&item.id) != Some(item)).collect();
             let gone = before.items.into_keys().filter(|id| !known.contains_key(id)).collect();
-            let change = Change { source: SOURCE.into(), was: before.mark, mark: mark.clone(), put, gone };
+            let change = Change::new(SOURCE.into(), before.mark).with_mark(mark.clone()).with_put(put).with_gone(gone);
             cx.run(async move { search.change(Default::default(), change).await.map(drop) }, Act::Indexed);
         } else {
-            let source = Source {
-                id: SOURCE.into(),
-                title: cx.t("search.title").to_owned(),
-                icon: "list-todo".into(),
-                order: ORDER,
-                ..Source::default()
-            };
-            let list = Items { source: SOURCE.into(), mark: mark.clone(), items };
+            let source = Source::new(SOURCE.into(), cx.t("search.title").to_owned())
+                .with_icon("list-todo".into())
+                .with_order(ORDER);
+            let list = Items::new(SOURCE.into(), items).with_mark(mark.clone());
             let work = async move {
                 if search.register(Default::default(), source).await?.mark != list.mark {
                     search.put(Default::default(), list).await?;
@@ -104,7 +100,7 @@ impl Todos {
             let core = lock(&self.core);
             core.book.find(&run.item).map(|_| if core.book.is_scheduled(&run.item) { Tab::Upcoming } else { Tab::Today })
         };
-        let mut ran = Ran { run: run.run, ..Ran::default() };
+        let mut ran = Ran::new(run.run);
         if let Some(tab) = tab {
             self.screen.tab = tab;
             self.screen.filter = None;

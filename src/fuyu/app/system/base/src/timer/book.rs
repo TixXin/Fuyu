@@ -453,13 +453,7 @@ impl Core {
                 .as_ref()
                 .and_then(|notice| notice.expires_after_ms)
                 .is_some_and(|limit| late > signed(limit));
-            let due = Due {
-                id: key.1.clone(),
-                seq: self.seq,
-                due_ms,
-                fired_ms: now.wall,
-                missed,
-            };
+            let due = Due::new(key.1.clone(), self.seq, due_ms, now.wall).with_missed(missed);
             let notice = slip.notice.filter(|_| !missed);
             if let Some(notice) = notice {
                 self.ringing.insert(key.clone(), SavedRinging {
@@ -481,13 +475,7 @@ impl Core {
         for (key, repeat) in &mut self.repeats {
             if now.steady >= repeat.next {
                 self.seq += 1;
-                let due = Due {
-                    id: key.1.clone(),
-                    seq: self.seq,
-                    due_ms: now.wall - (now.steady - repeat.next),
-                    fired_ms: now.wall,
-                    missed: false,
-                };
+                let due = Due::new(key.1.clone(), self.seq, now.wall - (now.steady - repeat.next), now.wall).with_missed(false);
                 step.repeats.push((key.0.clone(), due));
                 let interval = signed(repeat.millis);
                 let mut next = repeat.next + interval;
@@ -547,10 +535,7 @@ impl Core {
     }
 
     fn tell_acted(&mut self, owner: &str, id: &str, action: &str) {
-        let acted = Acted {
-            id: id.to_owned(),
-            action: action.to_owned(),
-        };
+        let acted = Acted::new(id.to_owned(), action.to_owned());
         self.wait_to_tell(owner, id, event::ACTED, &acted);
     }
 

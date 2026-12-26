@@ -123,7 +123,7 @@ impl Book {
     pub fn day_note(&self, date: &str, now: i64) -> Daily {
         let archived = date < self.today(now).as_str();
         let note = if archived { self.frozen.get(date).cloned().unwrap_or_default() } else { self.content_for(date) };
-        Daily { date: date.to_owned(), note, archived }
+        Daily::new().with_date(date.to_owned()).with_note(note).with_archived(archived)
     }
 
     pub fn days_written(&self, from: &str, to: &str, now: i64) -> Vec<Day> {
@@ -133,10 +133,10 @@ impl Book {
             .frozen
             .iter()
             .filter(|(date, content)| within(date) && **date < today && !content.is_empty())
-            .map(|(date, _)| Day { date: date.clone(), archived: true })
+            .map(|(date, _)| Day::new().with_date(date.clone()).with_archived(true))
             .collect();
         if within(&today) && self.has_written(&today) {
-            days.push(Day { date: today, archived: false });
+            days.push(Day::new().with_date(today).with_archived(false));
         }
         days
     }

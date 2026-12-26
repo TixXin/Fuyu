@@ -21,13 +21,13 @@ fn kept_id(host: &str) -> String {
 
 fn let_go(id: String, cx: &mut Cx<Act>) {
     let process = cx.service::<RunnerV1>();
-    cx.send(async move { process.let_go(Caller::default(), KeptId { id }).await.map(drop) });
+    cx.send(async move { process.let_go(Caller::default(), KeptId::new(id)).await.map(drop) });
 }
 
 fn cancel_retry(host: &str, cx: &mut Cx<Act>) {
     let id = retry_timer_id(host);
     let timer = cx.service::<TimerV1>();
-    cx.send(async move { timer.cancel(Caller::default(), Cancel { id }).await.map(drop) });
+    cx.send(async move { timer.cancel(Caller::default(), Cancel::new(id)).await.map(drop) });
 }
 
 impl SshHosts {
@@ -108,12 +108,12 @@ impl SshHosts {
                     local_port,
                     &target.destination,
                 );
-                let keep = Keep { id, program: "ssh".to_owned(), args, ..Keep::default() };
+                let keep = Keep::new(id, "ssh".to_owned()).with_args(args);
                 let kept = process
                     .keep(Caller::default(), keep)
                     .await
                     .map_err(|failure| format!("Failed to start ssh: {}", failure.message))?;
-                let all = Follow { id: kept.id.clone(), run: kept.run, after: 0 };
+                let all = Follow::new(kept.id.clone(), kept.run).with_after(0);
                 let lines = process.lines(Caller::default(), all).await;
                 Ok((kept, lines.unwrap_or_default()))
             },
@@ -175,7 +175,7 @@ impl SshHosts {
         let before = if rt.story.up {
             rt.state = LiveState::Connected;
             let host = host.to_owned();
-            let ending = Ending { pid, started: None };
+            let ending = Ending::new(pid).with_started(None);
             let gone = move |_| Act::TunnelGone { host: host.clone(), run };
             rt.listening.replace(cx.watch(RunnerV1::exit(), ending, gone))
         } else {
@@ -228,18 +228,14 @@ impl SshHosts {
         rt.kept = None;
         rt.state = state;
         rt.failures = if was_stable { 1 } else { rt.failures.saturating_add(1) };
-        let after = After {
-            id: retry_timer_id(host),
-            millis: backoff_ms(rt.failures),
-            notice: None,
-        };
+        let after = After::new(retry_timer_id(host), backoff_ms(rt.failures));
         let timer = cx.service::<TimerV1>();
         cx.send(async move { timer.after(Caller::default(), after).await });
     }
 }
 
 fn follow(host: &str, run: u64, after: u64, cx: &mut Cx<Act>) -> fuyu_plugin::Watch {
-    let param = Follow { id: kept_id(host), run, after };
+    let param = Follow::new(kept_id(host), run).with_after(after);
     let host = host.to_owned();
     cx.watch(RunnerV1::said(), param, move |said| Act::TunnelSaid {
         host: host.clone(),

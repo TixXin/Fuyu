@@ -71,7 +71,7 @@ fn settings_page() -> Surface {
 }
 
 fn due(id: &str, at: u64) -> Due {
-    Due { id: id.into(), seq: 1, due_ms: at as i64, fired_ms: at as i64, missed: false }
+    Due::new(id.into(), 1, at as i64, at as i64).with_missed(false)
 }
 
 #[test]
@@ -135,27 +135,27 @@ fn notice_snooze_and_done_target_the_exact_reminder_in_zh_and_en() {
             .start();
 
         fake.emit(TimerV1::due(), &due(TIMER_SEDENTARY, fake.now()));
-        fake.emit(TimerV1::acted(), &Acted { id: TIMER_SEDENTARY.into(), action: "snooze".into() });
+        fake.emit(TimerV1::acted(), &Acted::new(TIMER_SEDENTARY.into(), "snooze".into()));
         assert!(fake.plugin().sedentary.is_snoozed());
         assert!(!fake.plugin().water.is_snoozed());
         assert!(!fake.plugin().eye.is_snoozed());
         assert_eq!(world.timer.set_for(TIMER_SEDENTARY), Some(12 * MIN_MS));
 
         fake.emit(TimerV1::due(), &due(TIMER_WATER, fake.now()));
-        fake.emit(TimerV1::acted(), &Acted { id: TIMER_WATER.into(), action: "snooze".into() });
+        fake.emit(TimerV1::acted(), &Acted::new(TIMER_WATER.into(), "snooze".into()));
         assert!(fake.plugin().water.is_snoozed());
         assert_eq!(world.timer.set_for(TIMER_WATER), Some(15 * MIN_MS));
 
         fake.emit(TimerV1::due(), &due(TIMER_EYE, fake.now()));
-        fake.emit(TimerV1::acted(), &Acted { id: TIMER_EYE.into(), action: "snooze".into() });
+        fake.emit(TimerV1::acted(), &Acted::new(TIMER_EYE.into(), "snooze".into()));
         assert!(fake.plugin().eye.is_snoozed());
         assert_eq!(world.timer.set_for(TIMER_EYE), Some(7 * MIN_MS));
 
-        fake.emit(TimerV1::acted(), &Acted { id: TIMER_WATER.into(), action: "done".into() });
+        fake.emit(TimerV1::acted(), &Acted::new(TIMER_WATER.into(), "done".into()));
         assert_eq!(fake.plugin().cups_today, 1);
-        fake.emit(TimerV1::acted(), &Acted { id: TIMER_SEDENTARY.into(), action: "done".into() });
+        fake.emit(TimerV1::acted(), &Acted::new(TIMER_SEDENTARY.into(), "done".into()));
         assert_eq!(fake.plugin().stands_today, 1);
-        fake.emit(TimerV1::acted(), &Acted { id: TIMER_EYE.into(), action: "done".into() });
+        fake.emit(TimerV1::acted(), &Acted::new(TIMER_EYE.into(), "done".into()));
         assert_eq!(fake.plugin().eye_rests_today, 1);
     }
 }
@@ -232,13 +232,7 @@ fn pc_off_or_missed_due_does_not_count_as_sitting_while_quick_restart_keeps_elap
 
     off.emit(
         TimerV1::due(),
-        &Due {
-            id: TIMER_SEDENTARY.into(),
-            seq: 2,
-            due_ms: off.now() as i64 - (10 * MIN_MS) as i64,
-            fired_ms: off.now() as i64,
-            missed: true,
-        },
+        &Due::new(TIMER_SEDENTARY.into(), 2, off.now() as i64 - (10 * MIN_MS) as i64, off.now() as i64).with_missed(true),
     );
     assert!(!off.plugin().sedentary.is_due());
     assert!(off_world.audio.playing().is_empty());
@@ -285,7 +279,7 @@ fn midnight_rollover_clock_shift_and_sound_chime_work() {
     fake.emit(TimerV1::due(), &due(TIMER_MIDNIGHT, fake.now()));
     assert_eq!((fake.plugin().cups_today, fake.plugin().stands_today, fake.plugin().eye_rests_today), (0, 0, 0));
 
-    fake.emit(TimerV1::clock(), &Now { unix_ms: fake.now() as i64, utc_offset_minutes: -300 });
+    fake.emit(TimerV1::clock(), &Now::new(fake.now() as i64, -300));
     assert_eq!(fake.plugin().utc_offset_minutes, -300);
 }
 
@@ -301,7 +295,7 @@ fn custom_break_reminders_support_add_validate_snooze_toggle_and_confirm_delete(
 
     fake.act(
         &page(),
-        UserAct { action: Action::of(&Act::DraftIcon), value: Some(json!(["stretch"])), ..UserAct::default() },
+        UserAct::new(Action::of(&Act::DraftIcon)).with_value(Some(json!(["stretch"]))),
     );
     fake.submit(&page(), BREAK_MINUTES_INPUT, "25");
     assert_eq!(fake.plugin().custom_breaks.len(), 1);
@@ -314,11 +308,11 @@ fn custom_break_reminders_support_add_validate_snooze_toggle_and_confirm_delete(
 
     fake.emit(TimerV1::due(), &due(&tid, fake.now()));
     assert!(fake.plugin().custom_breaks[0].slot.is_due());
-    fake.emit(TimerV1::acted(), &Acted { id: tid.clone(), action: "snooze".into() });
+    fake.emit(TimerV1::acted(), &Acted::new(tid.clone(), "snooze".into()));
     assert!(fake.plugin().custom_breaks[0].slot.is_snoozed());
     assert_eq!(world.timer.set_for(&tid), Some(BREAK_SNOOZE_MS));
 
-    fake.emit(TimerV1::acted(), &Acted { id: tid.clone(), action: "done".into() });
+    fake.emit(TimerV1::acted(), &Acted::new(tid.clone(), "done".into()));
     assert!(!fake.plugin().custom_breaks[0].slot.is_due());
     assert!(!fake.plugin().custom_breaks[0].slot.is_snoozed());
 
@@ -355,21 +349,19 @@ fn collapsed_bar_widget_narrow_layout_and_error_states_render_cleanly() {
     assert!(fake.texts(&widget()).iter().any(|t| t == "已起身"));
     let mut rt = Runtime::<HealthReminders>::default();
     rt.set_clock(NOW);
-    let _ = rt.turn(vec![Ok(Inbound::Start(Box::new(Start {
-        id: 1,
-        protocol: fuyu_plugin::api::PROTOCOL,
-        settings: BTreeMap::new(),
-        state: None,
-        memory: None,
-        locale: "zh-CN".into(),
-        utc_offset_min: 480,
-        data_dir: String::new(),
-        system: "windows".into(),
-    })))]);
+    let _ = rt.turn(vec![Ok(Inbound::Start(Box::new(Start::new(1)
+        .with_protocol(fuyu_plugin::api::PROTOCOL)
+        .with_settings(BTreeMap::new())
+        .with_state(None)
+        .with_memory(None)
+        .with_locale("zh-CN".into())
+        .with_utc_offset_min(480)
+        .with_data_dir(String::new())
+        .with_system("windows".into()))))]);
     let out = rt.turn(vec![Ok(Inbound::Render {
         id: 2,
         surface: widget(),
-        frame: Frame { width: 96, height: 98, dark: true },
+        frame: Frame::new(96, 98, true),
     })]);
     let compact_node = out
         .into_iter()
@@ -417,15 +409,15 @@ fn every_surface_passes_the_shared_checks_from_empty_to_full() {
             }
         };
         audit(&mut fake);
-        fake.act(&page(), UserAct { action: Action::of(&Act::ToggleAddBreak), ..UserAct::default() });
+        fake.act(&page(), UserAct::new(Action::of(&Act::ToggleAddBreak)));
         audit(&mut fake);
         for n in 0..8 {
             if !fake.plugin().draft.open {
-                fake.act(&page(), UserAct { action: Action::of(&Act::ToggleAddBreak), ..UserAct::default() });
+                fake.act(&page(), UserAct::new(Action::of(&Act::ToggleAddBreak)));
             }
             fake.type_into(&page(), BREAK_NAME_INPUT, &format!("{n} {}", (if locale.starts_with("zh") { "长" } else { "w" }).repeat(40)));
             fake.type_into(&page(), BREAK_MINUTES_INPUT, "480");
-            fake.act(&page(), UserAct { action: Action::of(&Act::SaveBreak), ..UserAct::default() });
+            fake.act(&page(), UserAct::new(Action::of(&Act::SaveBreak)));
         }
         assert_eq!(fake.plugin().custom_breaks.len(), 8);
         audit(&mut fake);
@@ -435,9 +427,9 @@ fn every_surface_passes_the_shared_checks_from_empty_to_full() {
             fake.emit(TimerV1::due(), &due(id, now));
         }
         audit(&mut fake);
-        fake.act(&page(), UserAct { action: Action::of(&Act::StartEyeRest), ..UserAct::default() });
+        fake.act(&page(), UserAct::new(Action::of(&Act::StartEyeRest)));
         audit(&mut fake);
-        fake.act(&page(), UserAct { action: Action::of(&Act::SetPaused(true)), ..UserAct::default() });
+        fake.act(&page(), UserAct::new(Action::of(&Act::SetPaused(true))));
         audit(&mut fake);
         fake.change_settings(BTreeMap::from([
             ("sedentaryEnabled".into(), json!(false)),

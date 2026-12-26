@@ -137,11 +137,7 @@ pub(super) fn entries() -> Result<Vec<Entry>> {
                 .iter()
                 .position(|unit| *unit == 0)
                 .unwrap_or(name.len());
-            all.push(Entry {
-                pid: entry.th32ProcessID,
-                parent: entry.th32ParentProcessID,
-                name: String::from_utf16_lossy(&name[..end]),
-            });
+            all.push(Entry::new(entry.th32ProcessID, entry.th32ParentProcessID, String::from_utf16_lossy(&name[..end])));
         }
         more = unsafe { Process32NextW(*snapshot, &mut entry) }.is_ok();
     }
@@ -161,16 +157,10 @@ pub(super) fn details(pid: u32) -> Result<Info> {
     let path = limited.as_ref().and_then(|process| image_path(**process));
     let started = limited.as_ref().and_then(|process| started(**process));
     let (args, env) = parameters(pid).unwrap_or_default();
-    Ok(Info {
-        pid,
-        parent: entry.parent,
-        name: entry.name,
-        path: path.map(|path| to_slash(&PathBuf::from(path))),
-        args,
-        env,
-        tty: None,
-        started,
-    })
+    Ok(Info::new(pid, entry.parent, entry.name, args, env)
+        .with_path(path.map(|path| to_slash(&PathBuf::from(path))))
+        .with_tty(None)
+        .with_started(started))
 }
 
 pub(crate) fn path_of_process(pid: u32) -> Option<String> {

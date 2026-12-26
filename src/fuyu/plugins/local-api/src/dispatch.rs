@@ -24,11 +24,10 @@ use crate::LocalApi;
 pub(crate) fn json_http_response(status: u16, payload: &Value) -> Response {
     let text = serde_json::to_string(payload)
         .unwrap_or_else(|_| r#"{"ok":false,"error":"Serialization failed."}"#.to_owned());
-    Response {
-        status,
-        headers: vec![("content-type".into(), "application/json".into())],
-        body: Some(Content::Text(text)),
-    }
+    Response::new()
+        .with_status(status)
+        .with_headers(vec![("content-type".into(), "application/json".into())])
+        .with_body(Some(Content::Text(text)))
 }
 
 pub(crate) fn ok_response(data: Value) -> Response {
@@ -157,15 +156,13 @@ impl LocalApi {
                     };
                     cx.banner(
                         "notice",
-                        &Banner {
-                            title: notice.title,
-                            body,
-                            icon: Some(IconSource::Name("bell".into())),
-                            tone: Tone::Accent,
-                            level: Level::Active,
-                            ttl_ms: notice.duration_ms,
-                            ..Banner::default()
-                        },
+                        &Banner::new()
+                            .with_title(notice.title)
+                            .with_body(body)
+                            .with_icon(Some(IconSource::Name("bell".into())))
+                            .with_tone(Tone::Accent)
+                            .with_level(Level::Active)
+                            .with_ttl_ms(notice.duration_ms),
                     );
                 }
                 self.send_http(cx, request_id, ok_response(json!({ "shown": !muted })));
@@ -252,7 +249,7 @@ impl LocalApi {
                         let island = cx.service::<IslandV1>();
                         cx.send(async move {
                             let _ = island
-                                .open(Caller::default(), Open { page: "main".into() })
+                                .open(Caller::default(), Open::new().with_page("main".into()))
                                 .await;
                             Ok(())
                         });

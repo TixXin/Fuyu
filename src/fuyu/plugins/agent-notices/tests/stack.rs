@@ -9,17 +9,14 @@ use agent_notices::stack::{
 use fuyu_contracts_agents::{Session, Status};
 
 fn session(id: &str, status: Status, detail: &str) -> Session {
-    Session {
-        id: id.to_owned(),
-        agent: "claudeCode".to_owned(),
-        title: id.to_owned(),
-        status,
-        detail: detail.to_owned(),
-        updated_ms: 1_000,
-        listed: true,
-        unseen: true,
-        ..Session::default()
-    }
+    Session::new(id.to_owned())
+        .with_agent("claudeCode".to_owned())
+        .with_title(id.to_owned())
+        .with_status(status)
+        .with_detail(detail.to_owned())
+        .with_updated_ms(1_000)
+        .with_listed(true)
+        .with_unseen(true)
 }
 
 fn detected(kind: AlertKind, session: Session) -> Detected {

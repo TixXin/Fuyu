@@ -127,7 +127,7 @@ fn cli_settings_path(gemini: &str) -> String {
 
 pub async fn read_text(fs: &dyn Fs, path: &str) -> Result<Option<String>, String> {
     let found = fs
-        .stat(Caller::default(), Stat { paths: vec![path.to_owned()] })
+        .stat(Caller::default(), Stat::new(vec![path.to_owned()]))
         .await
         .map_err(|failure| failure.to_string())?;
     match found.first().map(|status| (status.state, status.kind)) {
@@ -139,10 +139,7 @@ pub async fn read_text(fs: &dyn Fs, path: &str) -> Result<Option<String>, String
     let contents = fs
         .read(
             Caller::default(),
-            Read {
-                path: path.to_owned(),
-                ..Read::default()
-            },
+            Read::new(path.to_owned()),
         )
         .await
         .map_err(|failure| failure.to_string())?;
@@ -157,7 +154,7 @@ pub async fn read_text(fs: &dyn Fs, path: &str) -> Result<Option<String>, String
 }
 
 async fn dir_exists(fs: &dyn Fs, path: &str) -> bool {
-    let Ok(found) = fs.stat(Caller::default(), Stat { paths: vec![path.to_owned()] }).await else {
+    let Ok(found) = fs.stat(Caller::default(), Stat::new(vec![path.to_owned()])).await else {
         return false;
     };
     found
@@ -173,10 +170,7 @@ async fn set_aside(fs: &dyn Fs, path: &str, content: &str) -> Result<(), String>
         };
         match read_text(fs, &copy).await {
             Ok(None) => {
-                let put = Put {
-                    path: copy,
-                    content: Content::Text(content.to_owned()),
-                };
+                let put = Put::new(copy, Content::Text(content.to_owned()));
                 return fs
                     .write(Caller::default(), put)
                     .await
@@ -190,29 +184,21 @@ async fn set_aside(fs: &dyn Fs, path: &str, content: &str) -> Result<(), String>
 }
 
 async fn edit_file(fs: &dyn Fs, path: &str, from: String, content: String, undo: Vec<Step>) -> Result<(), String> {
-    let req = Edit {
-        path: path.to_owned(),
-        content,
-        undo,
-        lasts: Lasts::UntilOff,
-        from: Some(from),
-    };
+    let req = Edit::new(path.to_owned(), content, undo).with_lasts(Lasts::UntilOff).with_from(Some(from));
     fs.edit(Caller::default(), req)
         .await
         .map_err(|failure| if failure.code == "busy" { CHANGED.to_owned() } else { failure.to_string() })
 }
 
 async fn undo_file(fs: &dyn Fs, path: &str) -> Result<bool, String> {
-    fs.undo(Caller::default(), At { path: path.to_owned() })
+    fs.undo(Caller::default(), At::new(path.to_owned()))
         .await
         .map_err(|failure| failure.to_string())
 }
 
 async fn commands(relay: &dyn Relay) -> Result<Commands, String> {
     let line = async |args: &[&str]| {
-        let req = HookLine {
-            args: args.iter().map(|s| (*s).to_owned()).collect(),
-        };
+        let req = HookLine::new(args.iter().map(|s| (*s).to_owned()).collect());
         relay
             .hook_line(Caller::default(), req)
             .await
@@ -447,10 +433,7 @@ async fn sync_cli_statusline(fs: &dyn Fs, spec: &HookSpec, cmds: &Commands, take
         let _ = fs
             .write(
                 Caller::default(),
-                Put {
-                    path: next_path,
-                    content: Content::Text(format!("{user_cmd}\n")),
-                },
+                Put::new(next_path, Content::Text(format!("{user_cmd}\n"))),
             )
             .await;
     }

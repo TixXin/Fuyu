@@ -266,14 +266,14 @@ impl Stock {
                 self.next_at = Some(now_ms + millis as i64);
                 self.armed_while_live = status == FeedStatus::Live;
                 self.timer_armed = true;
-                let request = After { id: REFRESH_TIMER.to_owned(), millis, notice: None };
+                let request = After::new(REFRESH_TIMER.to_owned(), millis);
                 cx.send(async move { timer.after(Caller::default(), request).await });
             }
             None => {
                 self.next_at = None;
                 self.armed_while_live = false;
                 if std::mem::take(&mut self.timer_armed) {
-                    let request = Cancel { id: REFRESH_TIMER.to_owned() };
+                    let request = Cancel::new(REFRESH_TIMER.to_owned());
                     cx.send(async move { timer.cancel(Caller::default(), request).await.map(drop) });
                 }
             }
@@ -289,10 +289,10 @@ impl Stock {
             self.bar_millis = wanted_millis;
             let timer = cx.service::<TimerV1>();
             if wanted_millis == 0 {
-                let request = Cancel { id: BAR_TIMER.to_owned() };
+                let request = Cancel::new(BAR_TIMER.to_owned());
                 cx.send(async move { timer.cancel(Caller::default(), request).await.map(drop) });
             } else {
-                let request = Every { id: BAR_TIMER.to_owned(), millis: wanted_millis };
+                let request = Every::new(BAR_TIMER.to_owned(), wanted_millis);
                 cx.send(async move { timer.every(Caller::default(), request).await });
             }
         }
@@ -320,14 +320,12 @@ impl Stock {
             Some(price) => format!("{} {} {arrow}{pct}", stock.name, format_price(Some(price))),
             None => format!("{} {arrow}{pct}", stock.name),
         };
-        let trail = Trail {
-            icon: Some(IconSource::Name("trending-up".to_owned())),
-            text,
-            name: format!("{} {}", stock.name, display_code(stock)),
-            tone: tone_of(trend, self.effective_color(cx)),
-            level: Level::Ambient,
-            ..Trail::default()
-        };
+        let trail = Trail::new()
+            .with_icon(Some(IconSource::Name("trending-up".to_owned())))
+            .with_text(text)
+            .with_name(format!("{} {}", stock.name, display_code(stock)))
+            .with_tone(tone_of(trend, self.effective_color(cx)))
+            .with_level(Level::Ambient);
         cx.trail(BAR, &trail);
         self.on_bar = true;
     }

@@ -47,25 +47,21 @@ pub fn alert_banner(alert: &DeviceAlert, env: &Env) -> Banner {
         DeviceAlert::PowerDisconnected { battery } => ("unplug", env.t("alert.unplugged").to_owned(), Tone::Plain, *battery),
     };
     let body = battery.map_or_else(String::new, |percent| env.tf("alert.battery", &[("percent", &percent)]));
-    Banner {
-        title,
-        body,
-        icon: Some(IconSource::Name(symbol.to_owned())),
-        tone,
-        ttl_ms: DEVICE_ALERT_MS,
-        ..Banner::default()
-    }
+    Banner::new()
+        .with_title(title)
+        .with_body(body)
+        .with_icon(Some(IconSource::Name(symbol.to_owned())))
+        .with_tone(tone)
+        .with_ttl_ms(DEVICE_ALERT_MS)
 }
 
 pub fn low_battery_banner(alert: &PeripheralLowBatteryAlert, env: &Env) -> Banner {
-    Banner {
-        title: env.tf("alert.batteryLow", &[("name", &alert.name)]),
-        body: env.tf("alert.battery", &[("percent", &alert.battery)]),
-        icon: Some(IconSource::Name("battery-low".to_owned())),
-        tone: Tone::Warn,
-        ttl_ms: LOW_ALERT_MS,
-        ..Banner::default()
-    }
+    Banner::new()
+        .with_title(env.tf("alert.batteryLow", &[("name", &alert.name)]))
+        .with_body(env.tf("alert.battery", &[("percent", &alert.battery)]))
+        .with_icon(Some(IconSource::Name("battery-low".to_owned())))
+        .with_tone(Tone::Warn)
+        .with_ttl_ms(LOW_ALERT_MS)
 }
 
 pub fn format_duration(minutes: u32, env: &Env) -> String {

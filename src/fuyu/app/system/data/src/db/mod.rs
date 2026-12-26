@@ -180,10 +180,7 @@ impl Db {
                 key,
             },
         );
-        Ok(Opened {
-            db,
-            set_aside: set_aside.map(|path| to_slash(&path)),
-        })
+        Ok(Opened::new(db).with_set_aside(set_aside.map(|path| to_slash(&path))))
     }
 
     pub fn close(&self, owner: &str, db: u64) -> Result<()> {
@@ -460,10 +457,7 @@ impl Inner {
                 .collect()
         };
         for (db, out) in listeners {
-            let changed = Changed {
-                db,
-                tables: changes.to_vec(),
-            };
+            let changed = Changed::new(db, changes.to_vec());
             let _ = out.send(&changed);
         }
     }

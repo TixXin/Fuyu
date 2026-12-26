@@ -26,28 +26,16 @@ pub fn ok_chunks(text: impl Into<String>) -> Vec<Chunk> {
     let body = text.into();
     let len = body.len() as u64;
     vec![
-        Chunk::Head {
-            status: 200,
-            url: String::new(),
-            headers: Vec::new(),
-            not_modified: false,
-            validators: Validators::default(),
-        },
-        Chunk::Text { text: body },
-        Chunk::End { bytes: len },
+        Chunk::head(200, String::new(), Vec::new(), false, Validators::default()),
+        Chunk::text(body),
+        Chunk::end(len),
     ]
 }
 
 pub fn status_chunks(status: u16) -> Vec<Chunk> {
     vec![
-        Chunk::Head {
-            status,
-            url: String::new(),
-            headers: Vec::new(),
-            not_modified: false,
-            validators: Validators::default(),
-        },
-        Chunk::End { bytes: 0 },
+        Chunk::head(status, String::new(), Vec::new(), false, Validators::default()),
+        Chunk::end(0),
     ]
 }
 
@@ -96,7 +84,7 @@ impl World {
 }
 
 pub fn act(fake: &mut Fake<Calculator>, act: Act) {
-    fake.act(&page(), UserAct { action: Action::of(&act), ..UserAct::default() });
+    fake.act(&page(), UserAct::new(Action::of(&act)));
 }
 
 pub fn open(fake: &mut Fake<Calculator>, tab: Tab) {
@@ -113,21 +101,20 @@ pub fn shows(fake: &mut Fake<Calculator>, text: &str) -> bool {
 
 pub fn look(fake: &mut Fake<Calculator>, query: u64, text: &str) {
     let who = vec![Who::new(PLUGIN_ID, SOURCE)];
-    fake.emit(SearchSourceV1::asked(), &Asked::Look(Look { query, text: text.to_owned(), who }));
+    fake.emit(SearchSourceV1::asked(), &Asked::Look(Look::new().with_query(query).with_text(text.to_owned()).with_who(who)));
 }
 
 pub fn run(fake: &mut Fake<Calculator>, id: u64, item: &str, action: &str, text: &str) {
     fake.emit(
         SearchSourceV1::run(),
-        &Run {
-            run: id,
-            plugin: PLUGIN_ID.to_owned(),
-            source: SOURCE.to_owned(),
-            item: item.to_owned(),
-            title: String::new(),
-            action: action.to_owned(),
-            text: text.to_owned(),
-        },
+        &Run::new()
+            .with_run(id)
+            .with_plugin(PLUGIN_ID.to_owned())
+            .with_source(SOURCE.to_owned())
+            .with_item(item.to_owned())
+            .with_title(String::new())
+            .with_action(action.to_owned())
+            .with_text(text.to_owned()),
     );
 }
 

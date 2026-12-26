@@ -120,7 +120,7 @@ impl Listener {
 
     pub async fn until_changed(self, before: Sounds, millis: u64) -> Option<Sounds> {
         loop {
-            self.timer.wait(Caller::default(), Wait { millis }).await.ok()?;
+            self.timer.wait(Caller::default(), Wait::new(millis)).await.ok()?;
             if self.turns.load(Ordering::Relaxed) != self.turn {
                 return None;
             }

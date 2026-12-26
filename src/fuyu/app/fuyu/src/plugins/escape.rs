@@ -31,7 +31,7 @@ impl Bridge {
             return false;
         }
         *self.escaped.borrow_mut().entry(at.clone()).or_default() += 1;
-        kernel.act(&at.plugin, at.surface.clone(), UserAct { action, ..UserAct::default() });
+        kernel.act(&at.plugin, at.surface.clone(), UserAct::new(action));
         true
     }
 }

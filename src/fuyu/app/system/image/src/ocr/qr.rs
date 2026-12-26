@@ -34,15 +34,7 @@ pub(crate) fn read(picture: &RgbaImage) -> Vec<Code> {
         let ys = grid.bounds.iter().map(|point| point.y.max(0) as u32);
         let (left, right) = (xs.clone().min().unwrap_or(0), xs.max().unwrap_or(0));
         let (top, bottom) = (ys.clone().min().unwrap_or(0), ys.max().unwrap_or(0));
-        codes.push(Code {
-            text,
-            bounds: Rect {
-                x: (left * factor) as i32,
-                y: (top * factor) as i32,
-                width: (right - left) * factor,
-                height: (bottom - top) * factor,
-            },
-        });
+        codes.push(Code::new(text, Rect::new((left * factor) as i32, (top * factor) as i32, (right - left) * factor, (bottom - top) * factor)));
     }
     codes
 }

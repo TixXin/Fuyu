@@ -70,7 +70,7 @@ impl Shape {
     async fn plan(&self, relay: &dyn Relay, program: &str) -> Result<Plan, String> {
         let mut lines = Vec::with_capacity(self.channels.len());
         for channel in self.channels {
-            let line = HookLine { args: vec![(*channel).to_owned(), self.agent.to_owned()] };
+            let line = HookLine::new(vec![(*channel).to_owned(), self.agent.to_owned()]);
             let hook = relay.hook_line(Caller::default(), line).await.map_err(|failure| failure.to_string())?;
             lines.push((*channel, hook.command));
         }

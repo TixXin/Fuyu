@@ -80,7 +80,7 @@ impl Line {
                 }
             } else {
                 let name = self.dial.name.clone();
-                let failed = Happened::Failed { name };
+                let failed = Happened::failed(name);
                 tokio::select! {
                     _ = stopped.changed() => return,
                     () = self.book.tell(&self.owner, &failed) => {}
@@ -102,10 +102,7 @@ impl Line {
             return false;
         }
         let kept = Arc::clone(&ends.kept);
-        let first = Happened::Dialed {
-            link: ends.id,
-            name,
-        };
+        let first = Happened::dialed(ends.id, name);
         let talk = Talk {
             book: Arc::clone(&self.book),
             owner: self.owner.clone(),

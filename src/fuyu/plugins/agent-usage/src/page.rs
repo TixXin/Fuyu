@@ -28,6 +28,7 @@ fn source(env: &Env, source: Source) -> &str {
         Source::Glm => "source.glm",
         Source::Kimi => "source.kimi",
         Source::Cursor => "source.cursor",
+        _ => return "",
     })
 }
 
@@ -58,6 +59,7 @@ fn problem(env: &Env, account: &str, problem: Problem) -> String {
         Problem::InvalidResponse => "invalidResponse",
         Problem::EndpointChanged => "endpointChanged",
         Problem::InsecureAddress => return env.t("codex.insecureAddress").to_owned(),
+        _ => "invalidResponse",
     };
     env.t(&format!("{group}.{key}")).to_owned()
 }
@@ -243,25 +245,18 @@ fn keys(
     let mut rows = Vec::new();
     for (id, kept) in plans {
         let placeholder = env.t(if *kept { "keys.replace" } else { "keys.enter" });
-        let secret = Control::Secret {
-            kept: *kept,
-            placeholder: placeholder.to_owned(),
-        };
+        let secret = Control::secret(*kept, placeholder.to_owned());
         rows.push(Field::new(*id, env.t(&format!("keys.{id}")), secret));
         if *kept {
-            let forget = Control::Button {
-                label: env.t("keys.forget").to_owned(),
-            };
+            let forget = Control::button(env.t("keys.forget").to_owned());
             let row = format!("{id}.forget");
             rows.push(Field::new(row, env.t(&format!("keys.{id}Forget")), forget));
         }
     }
     rows.extend(cards::relay_key_rows(env, relays));
-    let section = Section {
-        title: env.t("keys.title").to_owned(),
-        hint: env.t(note.unwrap_or("keys.hint")).to_owned(),
-        rows,
-    };
+    let section = Section::new(rows)
+        .with_title(env.t("keys.title").to_owned())
+        .with_hint(env.t(note.unwrap_or("keys.hint")).to_owned());
     form(vec![section]).on(Act::Form).into()
 }
 

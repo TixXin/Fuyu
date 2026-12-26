@@ -109,31 +109,15 @@ fn open(
 }
 
 fn notice(title: &str) -> Option<Notice> {
-    Some(Notice {
-        title: title.into(),
-        actions: vec![Action {
-            id: "open".into(),
-            label: "Open".into(),
-        }],
-        snooze: true,
-        ..Notice::default()
-    })
+    Some(Notice::new(title.into()).with_actions(vec![Action::new("open".into(), "Open".into())]).with_snooze(true))
 }
 
 fn at(id: &str, at_ms: i64) -> At {
-    At {
-        id: id.into(),
-        at_ms,
-        notice: None,
-    }
+    At::new(id.into(), at_ms)
 }
 
 fn after(id: &str, millis: i64) -> After {
-    After {
-        id: id.into(),
-        millis: millis.unsigned_abs(),
-        notice: None,
-    }
+    After::new(id.into(), millis.unsigned_abs())
 }
 
 #[test]
@@ -191,14 +175,8 @@ fn a_jumped_clock_or_a_new_time_zone_is_told_to_plugins_that_wait() {
 #[test]
 fn a_slip_that_passed_while_closed_rings_at_start_and_a_stale_one_shows_nothing() {
     let mut rig = Rig::new("timer-restart");
-    let fresh = At {
-        notice: notice("fresh"),
-        ..at("fresh", START + MINUTE)
-    };
-    let mut stale = At {
-        notice: notice("stale"),
-        ..at("stale", START + MINUTE)
-    };
+    let fresh = at("fresh", START + MINUTE).with_notice(notice("fresh"));
+    let mut stale = at("stale", START + MINUTE).with_notice(notice("stale"));
     stale.notice.as_mut().unwrap().expires_after_ms = Some(60_000);
     rig.timer.at("a", fresh).unwrap();
     rig.timer.at("a", stale).unwrap();
@@ -252,10 +230,7 @@ fn every_rings_once_after_a_sleep_and_is_not_saved() {
     rig.timer
         .every(
             "a",
-            Every {
-                id: "tick".into(),
-                millis: 5_000,
-            },
+            Every::new("tick".into(), 5_000),
         )
         .unwrap();
     assert_eq!(rig.pass(5_000), ["a tick"]);
@@ -269,10 +244,7 @@ fn every_rings_once_after_a_sleep_and_is_not_saved() {
 #[test]
 fn a_notice_can_be_snoozed_or_answered_only_while_it_rings() {
     let mut rig = Rig::new("timer-notice");
-    let slip = At {
-        notice: notice("tea"),
-        ..at("tea", START + MINUTE)
-    };
+    let slip = at("tea", START + MINUTE).with_notice(notice("tea"));
     rig.timer.at("a", slip).unwrap();
     assert_eq!(
         rig.timer.acted("a", "tea", "open").unwrap_err().code,
@@ -309,15 +281,12 @@ fn cancel_replace_and_release_leave_nothing_behind() {
     rig.timer.at("a", at("x", START + 2 * MINUTE)).unwrap();
     rig.timer.at("b", at("x", START + MINUTE)).unwrap();
     assert_eq!(rig.pass(MINUTE), ["b x"]);
-    assert!(rig.timer.cancel("a", &Cancel { id: "x".into() }).unwrap());
-    assert!(!rig.timer.cancel("a", &Cancel { id: "x".into() }).unwrap());
+    assert!(rig.timer.cancel("a", &Cancel::new("x".into())).unwrap());
+    assert!(!rig.timer.cancel("a", &Cancel::new("x".into())).unwrap());
     rig.timer
         .at(
             "c",
-            At {
-                notice: notice("n"),
-                ..at("y", START + 2 * MINUTE)
-            },
+            at("y", START + 2 * MINUTE).with_notice(notice("n")),
         )
         .unwrap();
     rig.pass(MINUTE);
@@ -337,31 +306,22 @@ fn bad_requests_are_refused() {
     invalid(rig.timer.after("a", after("long", i64::MAX)));
     invalid(rig.timer.every(
         "a",
-        Every {
-            id: "fast".into(),
-            millis: 10,
-        },
+        Every::new("fast".into(), 10),
     ));
     invalid(rig.timer.at(
         "a",
-        At {
-            notice: notice(""),
-            ..at("untitled", START)
-        },
+        at("untitled", START).with_notice(notice("")),
     ));
     invalid(
         rig.timer
-            .cancel("a", &Cancel { id: String::new() })
+            .cancel("a", &Cancel::new(String::new()))
             .map(drop),
     );
     for n in 0..fuyu_system_base::timer::MAX_TIMERS {
         rig.timer
             .every(
                 "a",
-                Every {
-                    id: n.to_string(),
-                    millis: 5_000,
-                },
+                Every::new(n.to_string(), 5_000),
             )
             .unwrap();
     }
@@ -370,10 +330,7 @@ fn bad_requests_are_refused() {
     rig.timer
         .every(
             "a",
-            Every {
-                id: "0".into(),
-                millis: 6_000,
-            },
+            Every::new("0".into(), 6_000),
         )
         .unwrap();
     rig.timer.after("b", after("other", 1_000)).unwrap();
@@ -632,10 +589,7 @@ fn a_queued_ring_stays_on_disk_until_the_reader_confirms_it() {
 fn a_missed_ring_survives_the_same_id_being_set_again_at_start() {
     for stepped in [false, true] {
         let mut rig = Rig::new(&format!("timer-again-{stepped}"));
-        let slip = At {
-            notice: notice("tea"),
-            ..at("tea", START + MINUTE)
-        };
+        let slip = at("tea", START + MINUTE).with_notice(notice("tea"));
         rig.timer.at("a", slip.clone()).unwrap();
         rig.restart();
         rig.events.refuse(true);
@@ -643,10 +597,7 @@ fn a_missed_ring_survives_the_same_id_being_set_again_at_start() {
         if stepped {
             rig.timer.step();
         }
-        let again = At {
-            at_ms: START + 60 * MINUTE,
-            ..slip
-        };
+        let again = slip.with_at_ms(START + 60 * MINUTE);
         rig.timer.at("a", again).unwrap();
         assert_eq!(rig.shown.take(), ["show a tea tea"], "stepped {stepped}");
         rig.events.refuse(false);
@@ -664,7 +615,7 @@ fn cancel_still_drops_what_was_not_heard() {
     rig.events.refuse(true);
     rig.timer.at("a", at("one", START + MINUTE)).unwrap();
     rig.pass(2 * MINUTE);
-    assert!(rig.timer.cancel("a", &Cancel { id: "one".into() }).unwrap());
+    assert!(rig.timer.cancel("a", &Cancel::new("one".into())).unwrap());
     rig.events.refuse(false);
     rig.timer.resume();
     assert!(rig.events.take().is_empty());
@@ -678,10 +629,7 @@ fn ensure_sets_only_what_is_not_there_any_more() {
     assert_eq!(rig.pass(MINUTE), ["a tea"]);
     assert!(rig.timer.ensure("a", after("tea", MINUTE)).unwrap());
 
-    let slip = At {
-        notice: notice("egg"),
-        ..at("egg", START + 3 * MINUTE)
-    };
+    let slip = at("egg", START + 3 * MINUTE).with_notice(notice("egg"));
     rig.timer.at("a", slip).unwrap();
     rig.events.refuse(true);
     rig.clock.pass(10 * MINUTE);
@@ -698,7 +646,7 @@ fn ensure_sets_only_what_is_not_there_any_more() {
 fn a_failed_release_stops_ringing_and_retries_without_reviving_old_timers() {
     let mut rig = Rig::new("timer-release-retry");
     rig.events.refuse(true);
-    let bell = |id, at_ms| At { notice: notice(id), ..at(id, at_ms) };
+    let bell = |id, at_ms| at(id, at_ms).with_notice(notice(id));
     rig.timer.at("a", bell("shown", START)).unwrap();
     rig.timer.at("a", bell("soon", START + MINUTE)).unwrap();
     rig.timer.at("a", bell("later", START + 3 * MINUTE)).unwrap();

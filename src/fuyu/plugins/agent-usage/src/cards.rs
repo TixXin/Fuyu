@@ -105,6 +105,7 @@ fn relay_problem(env: &Env, problem: Problem) -> &str {
         Problem::InvalidResponse | Problem::EndpointChanged | Problem::InsecureAddress => {
             "relay.invalidResponse"
         }
+        _ => "relay.invalidResponse",
     })
 }
 
@@ -309,10 +310,7 @@ pub fn relay_key_rows(env: &Env, relays: &[(Relay, &relay::State)]) -> Vec<Field
             rows.push(Field::new(
                 format!("{id}.url"),
                 env.t(&format!("keys.{id}Url")),
-                Control::Text {
-                    value: state.url.clone().unwrap_or_default(),
-                    placeholder: env.t("keys.urlPlaceholder").to_owned(),
-                },
+                Control::text(state.url.clone().unwrap_or_default(), env.t("keys.urlPlaceholder").to_owned()),
             ));
         }
         let placeholder = if state.saved {
@@ -325,34 +323,26 @@ pub fn relay_key_rows(env: &Env, relays: &[(Relay, &relay::State)]) -> Vec<Field
         rows.push(Field::new(
             id,
             env.t(&format!("keys.{id}")),
-            Control::Secret {
-                kept: state.saved,
-                placeholder: placeholder.to_owned(),
-            },
+            Control::secret(state.saved, placeholder.to_owned()),
         ));
         if relay == Relay::Sub2Api {
             rows.push(Field::new(
                 format!("{id}.refresh"),
                 env.t("keys.sub2apiRefresh"),
-                Control::Secret {
-                    kept: state.has_refresh,
-                    placeholder: env
+                Control::secret(state.has_refresh, env
                         .t(if state.has_refresh {
                             "keys.replace"
                         } else {
                             "keys.refreshPlaceholder"
                         })
-                        .to_owned(),
-                },
+                        .to_owned()),
             ));
         }
         if state.saved {
             rows.push(Field::new(
                 format!("{id}.forget"),
                 env.t(&format!("keys.{id}Forget")),
-                Control::Button {
-                    label: env.t("keys.forget").to_owned(),
-                },
+                Control::button(env.t("keys.forget").to_owned()),
             ));
         }
     }

@@ -37,7 +37,7 @@ mod tests {
     use super::borrowed;
 
     fn above(names: &[&str]) -> Vec<Ancestor> {
-        names.iter().map(|name| Ancestor { name: (*name).to_owned(), ..Ancestor::default() }).collect()
+        names.iter().map(|name| Ancestor::new().with_name((*name).to_owned())).collect()
     }
 
     #[test]

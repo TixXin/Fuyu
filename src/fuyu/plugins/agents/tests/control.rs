@@ -16,7 +16,7 @@ use serde_json::json;
 const OUTSIDE: &[&str] = &["@someone/else"];
 
 fn key(agent: &str, id: &str) -> Key {
-    Key { agent: agent.into(), id: id.into() }
+    Key::new(agent.into(), id.into())
 }
 
 fn call<T: DeserializeOwned>(world: &mut World, service: &str, method: &str, request: &impl Serialize) -> T {
@@ -28,7 +28,7 @@ fn can(world: &mut World, agent: &str, id: &str) -> Can {
 }
 
 fn send(world: &mut World, agent: &str, id: &str, text: &str) -> Outcome {
-    let say = Say { agent: agent.into(), id: id.into(), text: text.into() };
+    let say = Say::new(agent.into(), id.into(), text.into());
     call(world, "agents.control/v1", "send", &say)
 }
 
@@ -37,20 +37,20 @@ fn interrupt(world: &mut World, agent: &str, id: &str) -> Outcome {
 }
 
 fn running(id: &str, status: Status) -> Session {
-    let host = Host { processes: vec![Proc { pid: 9, name: "claude".into(), ..Proc::default() }], ..Host::default() };
-    Session { host, ..session("claudeCode", id, status, NOW) }
+    let host = Host::new().with_processes(vec![Proc::new().with_pid(9).with_name("claude".into())]);
+    session("claudeCode", id, status, NOW).with_host(host)
 }
 
 fn closed(agent: &str, id: &str) -> Session {
-    Session { ended: true, ..session(agent, id, Status::Done, NOW) }
+    session(agent, id, Status::Done, NOW).with_ended(true)
 }
 
 fn refused(no: No) -> Outcome {
-    Outcome { via: None, no: Some(no) }
+    Outcome::new().with_via(None).with_no(Some(no))
 }
 
 fn through(world: &World, wire: Option<Wire>, alive: bool) {
-    world.terminals.set_line(Line { wire, alive, needs_extension: false });
+    world.terminals.set_line(Line::new().with_wire(wire).with_alive(alive).with_needs_extension(false));
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn words_and_escape_go_through_the_terminal_of_a_running_session() {
     let mut world = World::new();
     world.put(CLAUDE, vec![running("a", Status::Working)]);
     through(&world, Some(Wire::Wezterm), true);
-    assert_eq!(can(&mut world, "claudeCode", "a"), Can { send: Some(Via::Wezterm), ..Can::default() });
+    assert_eq!(can(&mut world, "claudeCode", "a"), Can::new().with_send(Some(Via::Wezterm)));
     assert_eq!(send(&mut world, "claudeCode", "a", "两行\r\n好\r\n").via, Some(Via::Wezterm));
     assert_eq!(world.terminals.typed()[0].text, "两行\n好");
     assert_eq!(interrupt(&mut world, "claudeCode", "a").via, Some(Via::Wezterm));
@@ -81,7 +81,7 @@ fn a_running_session_without_a_way_in_takes_nothing_and_is_not_resumed_beside_it
 #[test]
 fn nothing_is_sent_while_it_asks_from_elsewhere_or_with_words_that_would_act() {
     let mut world = World::new();
-    let far = Session { remote: true, ..running("far", Status::Done) };
+    let far = running("far", Status::Done).with_remote(true);
     world.put(CLAUDE, vec![running("asks", Status::Waiting), far, running("a", Status::Done)]);
     through(&world, Some(Wire::Tmux), true);
     assert_eq!(send(&mut world, "claudeCode", "asks", "1"), refused(No::Busy));
@@ -151,7 +151,7 @@ fn a_resume_that_fails_says_so_and_keeps_the_words() {
     let mut world = World::new();
     world.process.set_output("claude", Output::default());
     world.put(CLAUDE, vec![closed("claudeCode", "a")]);
-    let key = Key { agent: "claudeCode".into(), id: "a".into() };
+    let key = Key::new("claudeCode".into(), "a".into());
     world.show(true);
     world.act(&Act::Open(key));
     world.act_with(&Act::Send, json!("接着改登录页"));
@@ -183,7 +183,7 @@ fn archiving_and_pinning_show_in_the_list_and_stay_after_a_restart() {
     let listed = |world: &mut World| -> Vec<(String, bool, bool, bool)> {
         world.sessions().into_iter().map(|one| (one.id, one.listed, one.archived, one.pinned)).collect()
     };
-    let mark = |id: &str, on| Mark { agent: "claudeCode".into(), id: id.into(), on };
+    let mark = |id: &str, on| Mark::new("claudeCode".into(), id.into(), on);
     let () = call(&mut world, "agents.control/v1", "archive", &mark("new", true));
     let () = call(&mut world, "agents.control/v1", "pin", &mark("old", true));
     let now = [("new".to_owned(), false, true, false), ("old".to_owned(), true, false, true)];
@@ -208,13 +208,13 @@ fn the_transcript_is_read_from_the_record_the_session_names() {
     let mut world = World::new();
     let line = json!({"type": "user", "message": {"role": "user", "content": "修一下"}}).to_string() + "\n";
     world.fs.put("C:/u/.claude/projects/p/a.jsonl", line);
-    let with = |id: &str, record: &str| Session { record: record.into(), ..closed("claudeCode", id) };
+    let with = |id: &str, record: &str| closed("claudeCode", id).with_record(record.into());
     world.put(
         CLAUDE,
         vec![with("a", "C:/u/.claude/projects/p/a.jsonl"), with("none", ""), with("odd", "C:/u/secrets.txt")],
     );
     let mut page = |id: &str| -> Page {
-        call(&mut world, "agents.transcript/v1", "page", &Ask { agent: "claudeCode".into(), id: id.into(), before: 0 })
+        call(&mut world, "agents.transcript/v1", "page", &Ask::new().with_agent("claudeCode".into()).with_id(id.into()).with_before(0))
     };
     let read: Vec<String> = page("a").entries.into_iter().map(|one| one.text).collect();
     assert_eq!(read, ["修一下"]);

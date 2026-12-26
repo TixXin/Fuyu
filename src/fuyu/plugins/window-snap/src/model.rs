@@ -63,12 +63,7 @@ impl RectF {
                 0
             }
         };
-        Bounds {
-            x: clamp(self.x),
-            y: clamp(self.y),
-            width: clamp(self.width).max(1),
-            height: clamp(self.height).max(1),
-        }
+        Bounds::new(clamp(self.x), clamp(self.y), clamp(self.width).max(1), clamp(self.height).max(1))
     }
 
     pub fn right(&self) -> f64 {

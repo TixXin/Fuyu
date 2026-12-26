@@ -46,15 +46,9 @@ fn eastmoney_one(id: &str, price: f64, change: f64, percent: f64, time_sec: i64)
 }
 
 fn deliver_http(fake: &mut Fake<Stock>, call_id: u64, body: &str) {
-    let head = Chunk::Head {
-        status: 200,
-        url: String::new(),
-        headers: Vec::new(),
-        not_modified: false,
-        validators: Validators::default(),
-    };
-    let text = Chunk::Text { text: body.to_owned() };
-    let end = Chunk::End { bytes: body.len() as u64 };
+    let head = Chunk::head(200, String::new(), Vec::new(), false, Validators::default());
+    let text = Chunk::text(body.to_owned());
+    let end = Chunk::end(body.len() as u64);
     fake.send(Inbound::Part { id: call_id, body: raw(&head).expect("head") });
     fake.send(Inbound::Part { id: call_id, body: raw(&text).expect("text") });
     fake.send(Inbound::Part { id: call_id, body: raw(&end).expect("end") });
@@ -138,7 +132,7 @@ fn offline_backs_off_without_false_holiday_retries_after_close_and_sleeps_quietl
 
     fake.plugin().quotes.get("1.600519").expect("quote");
     fake.pass(30_000);
-    let due = Due { id: "refresh".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let due = Due::new("refresh".into(), 1, 0, 0).with_missed(false);
     fake.emit(TimerV1::due(), &due);
     assert_eq!(fake.plugin().failures, 1);
     assert_eq!(world.timer.set_for("refresh"), Some(60_000));
@@ -229,10 +223,7 @@ fn stock_added_while_refresh_is_inflight_immediately_fetches_second_round() {
     };
     fake.act(
         &settings(),
-        UserAct {
-            action: Action::of(&Act::AddStock(vanke)),
-            ..UserAct::default()
-        },
+        UserAct::new(Action::of(&Act::AddStock(vanke))),
     );
 
     deliver_http(&mut fake, first_call, &eastmoney_one("1.600519", 1465.0, 1.0, 0.07, 1_795_657_545));
@@ -328,7 +319,7 @@ fn collapsed_bar_rotates_formats_price_and_stops_timer_when_hidden_fixed_or_sing
     assert_eq!(first.text, "上证指数 3475.46 ↓−0.03%");
     assert_eq!(first.tone, Tone::Good);
 
-    let bar_due = Due { id: "bar".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let bar_due = Due::new("bar".into(), 1, 0, 0).with_missed(false);
     fake.emit(TimerV1::due(), &bar_due);
     let second = fake.trail(BAR).expect("second trail");
     assert_eq!(second.name, "贵州茅台 SH600519");
@@ -393,10 +384,7 @@ fn search_stale_clear_add_limits_reorder_remove_and_sample_guard_work() {
     fake.click(&page(), "刷新");
     fake.act(
         &page(),
-        UserAct {
-            action: Action::of(&Act::RestoreSample),
-            ..UserAct::default()
-        },
+        UserAct::new(Action::of(&Act::RestoreSample)),
     );
     assert_eq!(
         fake.plugin().stocks.len(),
@@ -406,58 +394,46 @@ fn search_stale_clear_add_limits_reorder_remove_and_sample_guard_work() {
 
     fake.act(
         &settings(),
-        UserAct {
-            action: Action::of(&Act::AddStock(StockItem {
+        UserAct::new(Action::of(&Act::AddStock(StockItem {
                 id: "1.600519".into(),
                 code: "600519".into(),
                 name: "贵州茅台".into(),
                 kind: "沪A".into(),
-            })),
-            ..UserAct::default()
-        },
+            }))),
     );
     assert!(fake.texts(&settings()).contains(&"已经在自选股里了。".to_owned()));
 
     fake.act(
         &settings(),
-        UserAct {
-            action: Action::of(&Act::AddStock(StockItem {
+        UserAct::new(Action::of(&Act::AddStock(StockItem {
                 id: "bad_id".into(),
                 code: String::new(),
                 name: String::new(),
                 kind: String::new(),
-            })),
-            ..UserAct::default()
-        },
+            }))),
     );
     assert!(fake.texts(&settings()).contains(&"这一项加不了。".to_owned()));
 
     for idx in 2..=20 {
         fake.act(
             &settings(),
-            UserAct {
-                action: Action::of(&Act::AddStock(StockItem {
+            UserAct::new(Action::of(&Act::AddStock(StockItem {
                     id: format!("1.{idx:06}"),
                     code: format!("{idx:06}"),
                     name: format!("股票{idx}"),
                     kind: "沪A".into(),
-                })),
-                ..UserAct::default()
-            },
+                }))),
         );
     }
     assert_eq!(fake.plugin().stocks.len(), 20);
     fake.act(
         &settings(),
-        UserAct {
-            action: Action::of(&Act::AddStock(StockItem {
+        UserAct::new(Action::of(&Act::AddStock(StockItem {
                 id: "1.999999".into(),
                 code: "999999".into(),
                 name: "超限".into(),
                 kind: "沪A".into(),
-            })),
-            ..UserAct::default()
-        },
+            }))),
     );
     assert!(fake.texts(&settings()).contains(&"最多 20 只。".to_owned()));
 
@@ -519,7 +495,7 @@ fn view_menu_table_layout_narrow_windows_widget_frames_and_clock_events_work() {
     );
     let mut fake = world.fake().at(sh_ms(2026, 11, 26, 10, 24)).start();
 
-    let bar_due = Due { id: "bar".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let bar_due = Due::new("bar".into(), 1, 0, 0).with_missed(false);
     fake.emit(TimerV1::due(), &bar_due);
     assert_eq!(fake.trail(BAR).expect("trail").tone, Tone::Good);
     fake.pick(&page(), "视图与外观", "绿涨红跌");
@@ -538,11 +514,7 @@ fn view_menu_table_layout_narrow_windows_widget_frames_and_clock_events_work() {
 
     fake.act(
         &page(),
-        UserAct {
-            action: Action::of(&Act::TableFilter),
-            value: Some(json!("hk")),
-            ..UserAct::default()
-        },
+        UserAct::new(Action::of(&Act::TableFilter)).with_value(Some(json!("hk"))),
     );
     let hk_texts = fake.texts(&page());
     assert!(hk_texts.iter().any(|t| t.contains("腾讯控股")));
@@ -550,19 +522,13 @@ fn view_menu_table_layout_narrow_windows_widget_frames_and_clock_events_work() {
 
     fake.act(
         &widget(),
-        UserAct {
-            action: Action::of(&Act::OpenPage),
-            ..UserAct::default()
-        },
+        UserAct::new(Action::of(&Act::OpenPage)),
     );
     assert_eq!(world.island.asked(), [Some(PAGE.to_owned())]);
 
     fake.emit(
         TimerV1::clock(),
-        &Now {
-            unix_ms: sh_ms(2026, 11, 26, 10, 24) as i64,
-            utc_offset_minutes: 0,
-        },
+        &Now::new(sh_ms(2026, 11, 26, 10, 24) as i64, 0),
     );
     assert!(fake.texts(&page()).iter().any(|t| t.contains("02:24")));
 
@@ -573,7 +539,7 @@ fn view_menu_table_layout_narrow_windows_widget_frames_and_clock_events_work() {
                 &table_saved,
                 locale,
                 page(),
-                Frame { width, height: 382, dark: true },
+                Frame::new(width, 382, true),
             );
         }
         for (w, h) in [(96, 98), (232, 104), (488, 104), (248, 240)] {
@@ -581,7 +547,7 @@ fn view_menu_table_layout_narrow_windows_widget_frames_and_clock_events_work() {
                 &table_saved,
                 locale,
                 widget(),
-                Frame { width: w, height: h, dark: false },
+                Frame::new(w, h, false),
             );
         }
     }
@@ -594,7 +560,7 @@ fn view_menu_table_layout_narrow_windows_widget_frames_and_clock_events_work() {
                 &split_saved,
                 locale,
                 page(),
-                Frame { width, height: 382, dark: true },
+                Frame::new(width, 382, true),
             );
         }
     }

@@ -31,11 +31,11 @@ pub struct Loaded {
 }
 
 fn plain(sql: &str) -> Statement {
-    Statement { sql: sql.to_owned(), params: Vec::new() }
+    Statement::new().with_sql(sql.to_owned()).with_params(Vec::new())
 }
 
 fn with(sql: &str, params: Vec<Value>) -> Statement {
-    Statement { sql: sql.to_owned(), params }
+    Statement::new().with_sql(sql.to_owned()).with_params(params)
 }
 
 fn text(value: &str) -> Value {
@@ -60,7 +60,7 @@ async fn pairs<T: Movable + 'static>(
         });
         into.lock().unwrap_or_else(PoisonError::into_inner).extend(found);
     });
-    let request = Query { db: handle, statement: plain(sql), page_rows: 0 };
+    let request = Query::new(handle, plain(sql)).with_page_rows(0);
     db.query(Caller::default(), request, out).await?;
     handled.done()?;
     Ok(std::mem::take(&mut *kept.lock().unwrap_or_else(PoisonError::into_inner)))
@@ -85,10 +85,10 @@ fn note(id: String, value: Value) -> Option<Note> {
 }
 
 pub async fn open(db: Arc<dyn Db>) -> Result<Loaded, Failure> {
-    let request = Open { path: DB_PATH.to_owned(), reset_if_damaged: true, ..Open::default() };
+    let request = Open::new(DB_PATH.to_owned()).with_reset_if_damaged(true);
     let opened = db.open(Caller::default(), request).await?;
     let handle = opened.db;
-    let schema = Transaction { db: handle, statements: SCHEMA.map(plain).into() };
+    let schema = Transaction::new(handle, SCHEMA.map(plain).into());
     db.transaction(Caller::default(), schema).await?;
     let notes = pairs(&*db, handle, "SELECT id, body FROM notes", note).await?;
     let frozen = pairs(&*db, handle, "SELECT date, content FROM days", written).await?.into_iter().collect();
@@ -158,7 +158,7 @@ pub async fn write(db: Arc<dyn Db>, handle: u64, statements: Vec<Statement>) -> 
             room = room.saturating_sub(size(&one));
             batch.push(one);
         }
-        db.transaction(Caller::default(), Transaction { db: handle, statements: batch }).await?;
+        db.transaction(Caller::default(), Transaction::new(handle, batch)).await?;
     }
     Ok(())
 }

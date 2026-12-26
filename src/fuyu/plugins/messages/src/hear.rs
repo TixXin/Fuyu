@@ -100,9 +100,7 @@ impl MessagesPlugin {
         } else {
             self.others = Some(cx.watch(
                 NotifyV1::others(),
-                Wanted {
-                    from: rules.clone(),
-                },
+                Wanted::new(rules.clone()),
                 Act::Notices,
             ));
         }
@@ -137,9 +135,7 @@ impl MessagesPlugin {
         } else {
             self.badges = Some(cx.watch(
                 NotifyV1::badges(),
-                Icons {
-                    apps: icons.clone(),
-                },
+                Icons::new(icons.clone()),
                 Act::Badges,
             ));
         }
@@ -316,7 +312,7 @@ impl MessagesPlugin {
         cx.run(
             async move {
                 timer
-                    .wait(Caller::default(), Wait { millis: SURE_MS })
+                    .wait(Caller::default(), Wait::new(SURE_MS))
                     .await
             },
             |_| Act::BadgeGone(source),

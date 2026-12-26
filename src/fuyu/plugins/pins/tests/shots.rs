@@ -14,18 +14,18 @@ use pins::shots::{BEAUTIFY, PIN, PLUGIN};
 const SHOT: &str = "C:/shots/a.png";
 
 fn press(fake: &mut Fake<Pins>, run: u64, plugin: &str, action: &str, at: Option<Point>) {
-    let picture = Picture { path: SHOT.to_owned(), width: 640, height: 480, at, ..Picture::default() };
-    let run = Run { run, plugin: plugin.to_owned(), action: action.to_owned(), place: Place::Toolbar, picture };
+    let picture = Picture::new().with_path(SHOT.to_owned()).with_width(640).with_height(480).with_at(at);
+    let run = Run::new(run, plugin.to_owned(), action.to_owned(), Place::Toolbar, picture);
     fake.emit(ScreenshotActionsV1::run(), &run);
 }
 
 fn went(run: u64) -> Ran {
-    Ran { run, ..Ran::default() }
+    Ran::new(run)
 }
 
 fn display(id: &str, x: i32, scale: f32) -> Display {
-    let bounds = Rect { x, y: 0, width: 1920, height: 1080 };
-    Display { id: id.to_owned(), bounds, work_area: bounds, scale, primary: x == 0 }
+    let bounds = Rect::new(x, 0, 1920, 1080);
+    Display::new(id.to_owned(), bounds, bounds, scale, x == 0)
 }
 
 fn padding(desk: &Desk) -> u32 {
@@ -58,10 +58,10 @@ fn the_buttons_are_there_from_the_start_when_asked_for_and_in_the_language_of_th
 fn a_screenshot_is_pinned_where_it_was_taken() {
     let desk = Desk::new();
     let mut fake = desk.start();
-    press(&mut fake, 3, PLUGIN, PIN, Some(Point { x: 7, y: 8 }));
+    press(&mut fake, 3, PLUGIN, PIN, Some(Point::new(7, 8)));
     assert_eq!(desk.image.runs()[0].source, Source::Path(SHOT.to_owned()));
     let shown = desk.windows.pin("pin-1").expect("window");
-    assert_eq!((shown.path.as_str(), shown.shown.at), ("pins/pin-1-0.png", Point { x: 7, y: 8 }));
+    assert_eq!((shown.path.as_str(), shown.shown.at), ("pins/pin-1-0.png", Point::new(7, 8)));
     assert_eq!(desk.buttons.reports(), [went(3)]);
 
     press(&mut fake, 4, PLUGIN, PIN, None);
@@ -86,17 +86,17 @@ fn a_beautified_screenshot_goes_back_as_a_new_one_and_leaves_no_file() {
     desk.screen.set_displays(vec![display("a", 0, 1.0), display("b", 1920, 2.0)]);
     let mut fake = desk.start();
     desk.file("beautified/1.png");
-    press(&mut fake, 5, PLUGIN, BEAUTIFY, Some(Point { x: 2000, y: 8 }));
+    press(&mut fake, 5, PLUGIN, BEAUTIFY, Some(Point::new(2000, 8)));
     let run = desk.image.runs().pop().expect("run");
     assert_eq!(run.source, Source::Path(SHOT.to_owned()));
     assert_eq!(run.output, Output::File("beautified/1.png".to_owned()));
     assert_eq!(padding(&desk), 96);
-    assert_eq!(desk.shots.taken(), [Take { path: "beautified/1.png".to_owned(), then: Then::Copy }]);
+    assert_eq!(desk.shots.taken(), [Take::new().with_path("beautified/1.png".to_owned()).with_then(Then::Copy)]);
     assert!(!desk.has("beautified/1.png"));
     assert_eq!(desk.buttons.reports(), [went(5)]);
     assert!(desk.windows.pins().is_empty());
 
-    press(&mut fake, 6, PLUGIN, BEAUTIFY, Some(Point { x: 1919, y: 8 }));
+    press(&mut fake, 6, PLUGIN, BEAUTIFY, Some(Point::new(1919, 8)));
     assert_eq!(padding(&desk), 48);
     press(&mut fake, 7, PLUGIN, BEAUTIFY, None);
     assert_eq!(padding(&desk), 48);

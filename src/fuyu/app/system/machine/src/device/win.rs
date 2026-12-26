@@ -49,10 +49,7 @@ fn toggled(key: VIRTUAL_KEY) -> bool {
 }
 
 fn read_in_use() -> InUse {
-    InUse {
-        camera: apps_using(CAMERA),
-        microphone: apps_using(MICROPHONE),
-    }
+    InUse::new(apps_using(CAMERA), apps_using(MICROPHONE))
 }
 
 fn tap(key: VIRTUAL_KEY) -> Result<()> {

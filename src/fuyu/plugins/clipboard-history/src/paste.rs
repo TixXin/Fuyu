@@ -79,7 +79,7 @@ pub async fn put(
     };
     copy_out(book, services, id.clone(), form, join, now).await?;
     let pasted = match auto {
-        true => Some(paste.paste(Caller::default(), Paste { enter: ask.enter }).await),
+        true => Some(paste.paste(Caller::default(), Paste::new().with_enter(ask.enter)).await),
         false => None,
     };
     Ok(Put { id, pasted, enter: ask.enter, close: false })

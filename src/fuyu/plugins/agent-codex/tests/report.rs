@@ -7,7 +7,7 @@ use support::{World, request};
 
 fn puts(world: &World) -> Vec<Vec<Session>> {
     let calls = world.fake.calls().iter().filter(|call| call.service == "agents.harness/v1" && call.method == "put");
-    calls.map(|call| serde_json::from_value(call.body.clone()).expect("sessions")).collect()
+    calls.map(|call| serde_json::from_value(call.body["sessions"].clone()).expect("sessions")).collect()
 }
 
 fn reported(world: &World) -> Session {
@@ -57,7 +57,7 @@ fn a_session_with_a_card_is_handed_over_as_waiting_until_the_card_is_over() {
     assert_eq!(reported(&world).status, Status::Working);
     world.ask("2", request("Bash", json!({ "command": "ls" })));
     waits(&world, "asked again");
-    assert_eq!(world.fake.emit(RelayV1::gone(), &Gone { id: "2".to_owned() }), 1);
+    assert_eq!(world.fake.emit(RelayV1::gone(), &Gone::new("2".to_owned())), 1);
     world.says("Stop", json!({}));
     assert_eq!(reported(&world).status, Status::Done);
 }

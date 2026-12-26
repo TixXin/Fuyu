@@ -13,6 +13,7 @@ pub struct Env {
     pub(crate) utc_offset_min: i32,
     pub(crate) data_dir: String,
     pub(crate) system: String,
+    pub(crate) view_nodes: Vec<String>,
     pub(crate) texts: SmallMap<String, String>,
     pub(crate) frame: ViewFrame,
     pub(crate) widgets: BTreeMap<Surface, ViewFrame>,
@@ -22,6 +23,17 @@ pub struct Env {
 }
 
 impl Env {
+    /// 主程序明确支持这个节点。节点名见 fuyu_view::Node::KINDS。
+    pub fn supports_node(&self, kind: &str) -> bool {
+        self.view_nodes.iter().any(|known| known == kind)
+    }
+
+    /// 老主程序不能画这个节点时，改画备用内容。
+    pub fn node_or(&self, node: impl Into<crate::Node>, fallback: impl FnOnce() -> crate::Node) -> crate::Node {
+        let node = node.into();
+        if self.supports_node(node.kind()) { node } else { fallback() }
+    }
+
     /// 一条文案。没有这一条就把键显示出来，一眼看得出漏了。
     pub fn t<'a>(&'a self, key: &'a str) -> &'a str {
         self.texts.get(key).map_or(key, String::as_str)

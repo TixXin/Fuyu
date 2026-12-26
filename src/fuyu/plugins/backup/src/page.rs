@@ -121,7 +121,7 @@ fn export_tab(state: &Backup, env: &Env) -> Vec<Node> {
             sched_rows.push(
                 row([
                     Node::from(text(env.t("schedule.next")).dim().size(Size::S)),
-                    time_text(Clock::At { at: next_ms, zone: String::new() }).size(Size::S).into(),
+                    time_text(Clock::at(next_ms, String::new())).size(Size::S).into(),
                 ])
                 .gap(Size::S)
                 .wrap()
@@ -383,26 +383,21 @@ fn profile_preview_card(state: &Backup, name: &str, plan: &ProfilePlan, env: &En
 
 fn import_tab(state: &Backup, env: &Env) -> Vec<Node> {
     let mut parts: Vec<Node> = Vec::new();
-    let import_form = form([Section {
-        title: env.t("import.title").to_owned(),
-        hint: env.t("import.hint").to_owned(),
-        rows: vec![
+    let import_form = form([Section::new(vec![
             Field::new(
                 "pick",
                 env.t("import.pick"),
-                Control::Path { value: state.screen.import_path.clone(), folder: false },
+                Control::path(state.screen.import_path.clone(), false),
             ),
             Field::new(
                 "path",
                 env.t("import.path"),
-                Control::Text {
-                    value: state.screen.import_path.clone(),
-                    placeholder: env.t("import.pathPlaceholder").to_owned(),
-                },
+                Control::text(state.screen.import_path.clone(), env.t("import.pathPlaceholder").to_owned()),
             ),
-            Field::new("load", env.t("import.load"), Control::Button { label: env.t("import.load").to_owned() }),
-        ],
-    }])
+            Field::new("load", env.t("import.load"), Control::button(env.t("import.load").to_owned())),
+        ])
+        .with_title(env.t("import.title").to_owned())
+        .with_hint(env.t("import.hint").to_owned())])
     .on(Act::ImportForm);
     let _ = IMPORT_FORM;
     parts.push(import_form.into());
@@ -506,15 +501,14 @@ pub fn page(state: &Backup, env: &Env, _surface: &Surface) -> Node {
     let tab_bar = tabs(
         state.tab.as_str(),
         [
-            Tab { id: TabId::Export.as_str().into(), label: env.t("tab.export").into(), count: None, dot: false },
-            Tab { id: TabId::Import.as_str().into(), label: env.t("tab.import").into(), count: None, dot: false },
-            Tab {
-                id: TabId::Snapshots.as_str().into(),
-                label: env.t("tab.snapshots").into(),
-                count: (!state.screen.snapshots.snapshots.is_empty())
-                    .then_some(state.screen.snapshots.snapshots.len() as u32),
-                dot: !state.screen.snapshots.broken_files.is_empty(),
-            },
+            Tab::new().with_id(TabId::Export.as_str().into()).with_label(env.t("tab.export").into()).with_count(None).with_dot(false),
+            Tab::new().with_id(TabId::Import.as_str().into()).with_label(env.t("tab.import").into()).with_count(None).with_dot(false),
+            Tab::new()
+                .with_id(TabId::Snapshots.as_str().into())
+                .with_label(env.t("tab.snapshots").into())
+                .with_count((!state.screen.snapshots.snapshots.is_empty())
+                    .then_some(state.screen.snapshots.snapshots.len() as u32))
+                .with_dot(!state.screen.snapshots.broken_files.is_empty()),
         ],
     )
     .name(env.t("tab.export"))
@@ -543,23 +537,19 @@ pub fn page(state: &Backup, env: &Env, _surface: &Surface) -> Node {
 }
 
 pub fn done_banner(path: &str, env: &Env) -> Banner {
-    Banner {
-        title: env.t("banner.doneTitle").to_owned(),
-        body: env.tf("banner.doneBody", &[("path", &path)]),
-        icon: Some(IconSource::Name("check-circle".into())),
-        buttons: vec![button(env.t("banner.reveal")).on(Act::Reveal(path.to_owned()))],
-        ttl_ms: 8_000,
-        ..Banner::default()
-    }
+    Banner::new()
+        .with_title(env.t("banner.doneTitle").to_owned())
+        .with_body(env.tf("banner.doneBody", &[("path", &path)]))
+        .with_icon(Some(IconSource::Name("check-circle".into())))
+        .with_buttons(vec![button(env.t("banner.reveal")).on(Act::Reveal(path.to_owned()))])
+        .with_ttl_ms(8_000)
 }
 
 pub fn fail_banner(why: &str, env: &Env) -> Banner {
-    Banner {
-        title: env.t("banner.failTitle").to_owned(),
-        body: env.tf("banner.failBody", &[("why", &why)]),
-        icon: Some(IconSource::Name("alert-triangle".into())),
-        buttons: vec![button(env.t("banner.retry")).primary().on(Act::RunScheduledNow)],
-        ttl_ms: 12_000,
-        ..Banner::default()
-    }
+    Banner::new()
+        .with_title(env.t("banner.failTitle").to_owned())
+        .with_body(env.tf("banner.failBody", &[("why", &why)]))
+        .with_icon(Some(IconSource::Name("alert-triangle".into())))
+        .with_buttons(vec![button(env.t("banner.retry")).primary().on(Act::RunScheduledNow)])
+        .with_ttl_ms(12_000)
 }

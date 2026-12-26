@@ -178,12 +178,7 @@ pub(super) fn execute(
     let (stdout, out_cut) = read_back(&printed, is_whole);
     let (stderr, err_cut) = read_back(&complained, is_whole);
     check(stop, deadline)?;
-    Ok(Output {
-        code: status.code(),
-        stdout,
-        stderr,
-        truncated: out_cut || err_cut,
-    })
+    Ok(Output::new(stdout, stderr, out_cut || err_cut).with_code(status.code()))
 }
 
 fn refused(error: std::io::Error) -> Error {

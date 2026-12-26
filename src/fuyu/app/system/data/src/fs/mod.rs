@@ -166,10 +166,7 @@ impl Fs {
             }
             Content::Bytes(Bytes(bytes))
         };
-        Ok(Contents {
-            content,
-            size: found.len(),
-        })
+        Ok(Contents::new(content, found.len()))
     }
 
     pub fn write(&self, owner: &str, request: Put) -> Result<()> {
@@ -215,12 +212,7 @@ impl Fs {
             let Ok(metadata) = found.metadata() else {
                 continue;
             };
-            entries.push(Entry {
-                name: found.file_name().to_string_lossy().into_owned(),
-                kind: kind(&metadata),
-                size: size(&metadata),
-                modified_ms: modified_ms(&metadata),
-            });
+            entries.push(Entry::new(found.file_name().to_string_lossy().into_owned(), kind(&metadata), size(&metadata)).with_modified_ms(modified_ms(&metadata)));
             if entries.len() == 2 * MAX_ENTRIES {
                 entries.sort_by(|one, two| one.name.cmp(&two.name));
                 entries.truncate(MAX_ENTRIES);
@@ -231,7 +223,7 @@ impl Fs {
         entries.sort_by(|one, two| one.name.cmp(&two.name));
         truncated |= entries.len() > MAX_ENTRIES;
         entries.truncate(MAX_ENTRIES);
-        Ok(Listing { entries, truncated })
+        Ok(Listing::new(entries, truncated))
     }
 
     pub fn create_dir(&self, owner: &str, path: &str) -> Result<()> {
@@ -392,19 +384,18 @@ fn under(home: &Path) -> KnownDirs {
             at(&["AppData", "Local", "Temp"]),
         )
     };
-    KnownDirs {
-        home: at(&[]),
-        desktop: at(&["Desktop"]),
-        documents: at(&["Documents"]),
-        downloads: at(&["Downloads"]),
-        pictures: at(&["Pictures"]),
-        music: at(&["Music"]),
-        videos,
-        config,
-        local_data,
-        temp,
-        data: None,
-    }
+    KnownDirs::new()
+        .with_home(at(&[]))
+        .with_desktop(at(&["Desktop"]))
+        .with_documents(at(&["Documents"]))
+        .with_downloads(at(&["Downloads"]))
+        .with_pictures(at(&["Pictures"]))
+        .with_music(at(&["Music"]))
+        .with_videos(videos)
+        .with_config(config)
+        .with_local_data(local_data)
+        .with_temp(temp)
+        .with_data(None)
 }
 
 struct Reading<'a, R> {

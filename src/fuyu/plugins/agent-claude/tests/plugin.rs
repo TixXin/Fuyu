@@ -511,7 +511,7 @@ fn a_session_that_quit_while_waiting_is_not_waiting_and_stays_ended() {
 fn what_came_while_fuyu_was_closed_is_listed() {
     let mut world = World::new(None);
     let body = json!({ "session_id": "s", "hook_event_name": "Stop" }).to_string();
-    let told = Told { channel: "status".to_owned(), args: vec!["claudeCode".to_owned()], body, ..Told::default() };
+    let told = Told::new().with_channel("status".to_owned()).with_args(vec!["claudeCode".to_owned()]).with_body(body);
     world.fake.emit(RelayV1::told(), &told);
     assert!(world.rows().contains(&"做完了".to_owned()));
 }
@@ -580,7 +580,7 @@ fn hooks_another_plugin_holds_are_said_out_loud() {
     let relay = Arc::new(FakeRelay::default());
     relay.hold_elsewhere();
     let fs = Arc::new(FakeFs::default());
-    fs.set_known(KnownDirs { home: Some("C:/home".to_owned()), ..KnownDirs::default() });
+    fs.set_known(KnownDirs::new().with_home(Some("C:/home".to_owned())));
     let fake = Fake::new().manifest(CARGO).serve::<RelayV1>(relay.clone()).serve::<LegacyV1>(Arc::new(FakeLegacy::default())).serve::<FsV1>(fs.clone()).start();
     let mut world = World { fake, relay, fs, terminals: Default::default(), others: Default::default() };
     assert!(world.shows("另一个插件"));

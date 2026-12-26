@@ -409,10 +409,7 @@ impl Default for RigBuilder {
 impl RigBuilder {
     pub fn new() -> Self {
         let fs = Arc::new(FakeFs::default());
-        fs.set_known(KnownDirs {
-            downloads: Some("C:/Users/test/Downloads".to_owned()),
-            ..KnownDirs::default()
-        });
+        fs.set_known(KnownDirs::new().with_downloads(Some("C:/Users/test/Downloads".to_owned())));
         let blob = Arc::new(FakeBlob::default());
         Self {
             locale: "zh-CN".to_owned(),

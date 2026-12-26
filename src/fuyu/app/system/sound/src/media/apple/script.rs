@@ -88,12 +88,11 @@ pub(super) fn parse(player: Player, answer: &str, now: i64) -> Option<Told> {
     }
     Some(Told {
         player,
-        track: Track {
-            title: title.trim().to_owned(),
-            artist: artist.trim().to_owned(),
-            album: album.trim().to_owned(),
-            id: None,
-        },
+        track: Track::new()
+            .with_title(title.trim().to_owned())
+            .with_artist(artist.trim().to_owned())
+            .with_album(album.trim().to_owned())
+            .with_id(None),
         playing: state.trim() == "playing",
         timeline: Reported {
             position_ms: (number(position) * 1000.0) as u64,
@@ -167,14 +166,13 @@ impl Players for Scripts {
             } else {
                 Playback::Paused
             },
-            can: Can {
-                play_pause: true,
-                next: true,
-                previous: true,
-                seek: told.timeline.duration_ms > 0,
-                shuffle: false,
-                repeat: false,
-            },
+            can: Can::new()
+                .with_play_pause(true)
+                .with_next(true)
+                .with_previous(true)
+                .with_seek(told.timeline.duration_ms > 0)
+                .with_shuffle(false)
+                .with_repeat(false),
             shuffle: None,
             repeat: None,
             rate: 1.0,

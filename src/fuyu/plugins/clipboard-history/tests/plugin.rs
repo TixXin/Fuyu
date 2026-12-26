@@ -60,11 +60,11 @@ fn what_is_marked_not_to_be_recorded_is_never_kept_whatever_the_settings_say() {
         .start();
     world.text(&mut fake, "before");
 
-    world.copy(&mut fake, Change { private: true, ..Change::default() });
+    world.copy(&mut fake, Change::new().with_private(true));
 
     let blob = world.blob.put(OWN, b"blob-password".to_vec());
-    let content = Content { text: Some(Data::Inline("hunter2-password".to_owned())), html: Some(Data::Blob(blob)), ..Content::default() };
-    world.copy(&mut fake, Change { private: true, kinds: vec![Kind::Text], content, ..Change::default() });
+    let content = Content::new().with_text(Some(Data::Inline("hunter2-password".to_owned()))).with_html(Some(Data::Blob(blob)));
+    world.copy(&mut fake, Change::new().with_private(true).with_kinds(vec![Kind::Text]).with_content(content));
 
     ring(&mut fake, "forget");
     assert_eq!(titles(&mut fake), ["before"], "a private copy is neither listed nor taken for a cleared clipboard");
@@ -116,11 +116,11 @@ fn nothing_is_recorded_while_off_paused_excluded_or_unwanted() {
         .setting("recordRemote", false)
         .start();
 
-    let program = Program { name: "KeePass".to_owned(), path: "C:/Apps/KeePass/keepass.EXE".to_owned(), guessed: false };
+    let program = Program::new().with_name("KeePass".to_owned()).with_path("C:/Apps/KeePass/keepass.EXE".to_owned()).with_guessed(false);
     let blob = world.blob.put(OWN, b"from-excluded".to_vec());
-    let content = Content { text: Some(Data::Blob(blob)), ..Content::default() };
-    world.copy(&mut fake, Change { program: Some(program), kinds: vec![Kind::Text], content, ..Change::default() });
-    world.copy(&mut fake, Change { remote: true, ..text_change("from-the-phone") });
+    let content = Content::new().with_text(Some(Data::Blob(blob)));
+    world.copy(&mut fake, Change::new().with_program(Some(program)).with_kinds(vec![Kind::Text]).with_content(content));
+    world.copy(&mut fake, text_change("from-the-phone").with_remote(true));
     fake.command("pause");
     world.text(&mut fake, "while-paused");
     assert!(ids(&mut fake).is_empty());
@@ -145,8 +145,8 @@ fn long_text_arrives_as_a_blob_is_parked_beside_the_entry_and_released() {
     let long = "长".repeat(100_000);
     let blob = world.blob.put(OWN, long.clone().into_bytes());
     let html = world.blob.put(OWN, vec![b'h'; 300 * 1024]);
-    let content = Content { text: Some(Data::Blob(blob)), html: Some(Data::Blob(html)), ..Content::default() };
-    world.copy(&mut fake, Change { kinds: vec![Kind::Text, Kind::Html], content, ..Change::default() });
+    let content = Content::new().with_text(Some(Data::Blob(blob))).with_html(Some(Data::Blob(html)));
+    world.copy(&mut fake, Change::new().with_kinds(vec![Kind::Text, Kind::Html]).with_content(content));
 
     assert_eq!(ids(&mut fake).len(), 1);
     assert!(world.released(blob) && world.released(html));
@@ -163,8 +163,8 @@ fn a_picture_is_saved_under_its_hash_and_its_blob_released() {
     let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
     png.extend([0, 0, 0, 2, 0, 0, 0, 3, 8, 6, 0, 0, 0]);
     let blob = world.blob.put(OWN, png);
-    let content = Content { image: Some(Data::Blob(blob)), ..Content::default() };
-    world.copy(&mut fake, Change { kinds: vec![Kind::Image], content, ..Change::default() });
+    let content = Content::new().with_image(Some(Data::Blob(blob)));
+    world.copy(&mut fake, Change::new().with_kinds(vec![Kind::Image]).with_content(content));
 
     assert_eq!(titles(&mut fake), ["图片 2×3"]);
     let saved = world.blob.saved();
@@ -193,10 +193,10 @@ fn what_found_no_room_in_the_blobs_is_asked_for_again_after_releasing() {
         .serve::<TimerV1>(world.timer.clone())
         .start();
     let first = world.blob.put(OWN, b"long words".to_vec());
-    let content = Content { text: Some(Data::Blob(first)), ..Content::default() };
+    let content = Content::new().with_text(Some(Data::Blob(first)));
     let kinds = vec![Kind::Text, Kind::Html];
     let missing = vec![Kind::Html];
-    world.copy(&mut fake, Change { kinds, missing, content, ..Change::default() });
+    world.copy(&mut fake, Change::new().with_kinds(kinds).with_missing(missing).with_content(content));
 
     assert!(world.released(first), "room is made before asking");
     let (call, request) = asked(&fake).remove(0);
@@ -205,18 +205,16 @@ fn what_found_no_room_in_the_blobs_is_asked_for_again_after_releasing() {
     assert!(ids(&mut fake).is_empty());
 
     let second = world.blob.put(OWN, b"long words".to_vec());
-    let content = Content {
-        text: Some(Data::Blob(second)),
-        html: Some(Data::Inline("<i>long words</i>".to_owned())),
-        ..Content::default()
-    };
-    fake.reply(call, &Current { kinds: vec![Kind::Text, Kind::Html], content, ..Current::default() });
+    let content = Content::new()
+        .with_text(Some(Data::Blob(second)))
+        .with_html(Some(Data::Inline("<i>long words</i>".to_owned())));
+    fake.reply(call, &Current::new().with_kinds(vec![Kind::Text, Kind::Html]).with_content(content));
     assert_eq!(titles(&mut fake), ["long words"]);
     assert!(world.released(second));
     assert!(world.stored().contains("<i>long words</i>"));
 
     let missing = vec![Kind::Text];
-    world.copy(&mut fake, Change { kinds: vec![Kind::Text], missing, ..Change::default() });
+    world.copy(&mut fake, Change::new().with_kinds(vec![Kind::Text]).with_missing(missing));
     let (call, _) = asked(&fake).remove(0);
     fake.fail(call, "not-found", "no longer kept");
     assert_eq!(titles(&mut fake), ["long words"]);
@@ -323,7 +321,7 @@ fn old_entries_are_read_in_and_private_ones_are_left_out() {
     let world = World::new();
     let old: Vec<serde_json::Value> = serde_json::from_str(OLD).unwrap();
     let rows = old.iter().map(|item| vec![Value::Text(item.to_string())]).collect();
-    world.db.answer(Page { columns: vec!["body".to_owned()], rows });
+    world.db.answer(Page::new(vec!["body".to_owned()], rows));
     let mut fake = world.fake().setting("maxItems", 500).start();
 
     assert_eq!(titles(&mut fake), ["old favorite", "old rich", "report.pdf"]);
@@ -365,8 +363,8 @@ fn a_picture_copied_again_after_it_was_removed_keeps_its_file() {
     png.extend([0, 0, 0, 4, 0, 0, 0, 4, 8, 6, 0, 0, 0]);
     let copy = |world: &mut World, fake: &mut Fake<History>| {
         let blob = world.blob.put(OWN, png.clone());
-        let content = Content { image: Some(Data::Blob(blob)), ..Content::default() };
-        world.copy(fake, Change { kinds: vec![Kind::Image], content, ..Change::default() });
+        let content = Content::new().with_image(Some(Data::Blob(blob)));
+        world.copy(fake, Change::new().with_kinds(vec![Kind::Image]).with_content(content));
         format!("data/{OWN}/{}", world.blob.saved().last().expect("saved").path)
     };
     let forget = |fake: &mut Fake<History>| {
@@ -421,7 +419,7 @@ fn card(fake: &Fake<History>) -> String {
 }
 
 fn aimed(file: &str) -> Option<App> {
-    Some(App { name: file.to_owned(), file: file.to_owned(), path: format!("C:/{file}"), own: false })
+    Some(App::new(file.to_owned(), file.to_owned(), format!("C:/{file}"), false))
 }
 
 #[test]
@@ -434,13 +432,13 @@ fn picking_in_the_popup_writes_the_clipboard_and_pastes_it() {
 
     fake.tap(&popup(), &both[1]);
     assert_eq!(world.clipboard.content(), Content::text("first"));
-    assert_eq!(world.paste.asked(), [Paste { enter: false }]);
+    assert_eq!(world.paste.asked(), [Paste::new().with_enter(false)]);
     assert_eq!(card(&fake), "已粘贴 · first");
     assert_eq!(titles(&mut fake), ["first", "second"], "what was used is on top");
 
     act(&mut fake, &Act::Show(both[0].clone()), None);
     fake.click(&popup(), "粘贴并回车");
-    assert_eq!(world.paste.asked()[1], Paste { enter: true });
+    assert_eq!(world.paste.asked()[1], Paste::new().with_enter(true));
     assert_eq!(world.clipboard.content(), Content::text("second"));
 }
 
@@ -475,7 +473,7 @@ fn a_paste_that_does_not_happen_leaves_the_clipboard_and_says_why() {
     act(&mut fake, &Act::Show(id), None);
     world.paste.answer(Pasted::NoTarget);
     fake.click(&popup(), "粘贴并回车");
-    assert_eq!(world.paste.asked().last(), Some(&Paste { enter: true }));
+    assert_eq!(world.paste.asked().last(), Some(&Paste::new().with_enter(true)));
     assert_eq!(card(&fake), "没有贴完：窗口换了或关了，内容还在剪贴板里");
 }
 
@@ -483,8 +481,8 @@ fn a_paste_that_does_not_happen_leaves_the_clipboard_and_says_why() {
 fn nothing_is_pasted_when_the_clipboard_could_not_be_written() {
     let mut world = World::new();
     let mut fake = world.fake().start();
-    let content = Content { files: vec!["C:/work/report.pdf".to_owned()], ..Content::default() };
-    world.copy(&mut fake, Change { kinds: vec![Kind::Files], content, ..Change::default() });
+    let content = Content::new().with_files(vec!["C:/work/report.pdf".to_owned()]);
+    world.copy(&mut fake, Change::new().with_kinds(vec![Kind::Files]).with_content(content));
     let id = ids(&mut fake).remove(0);
     fake.tap(&popup(), &id);
     assert!(world.paste.asked().is_empty(), "the file is gone");
@@ -506,8 +504,8 @@ fn a_terminal_gets_a_path_for_a_picture_and_one_line_for_a_split_command() {
     let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
     png.extend([0, 0, 0, 5, 0, 0, 0, 5, 8, 6, 0, 0, 0]);
     let blob = world.blob.put(OWN, png);
-    let content = Content { image: Some(Data::Blob(blob)), ..Content::default() };
-    world.copy(&mut fake, Change { kinds: vec![Kind::Image], content, ..Change::default() });
+    let content = Content::new().with_image(Some(Data::Blob(blob)));
+    world.copy(&mut fake, Change::new().with_kinds(vec![Kind::Image]).with_content(content));
     let both = ids(&mut fake);
     let saved = world.blob.saved()[0].path.clone();
 
@@ -537,7 +535,7 @@ fn what_the_plugin_writes_itself_is_not_recorded_or_flashed_again() {
     let both = ids(&mut fake);
     fake.tap(&popup(), &both[1]);
     let own = Some("@fuyu/clipboard-history".to_owned());
-    world.copy(&mut fake, Change { written_by: own, ..text_change("one") });
+    world.copy(&mut fake, text_change("one").with_written_by(own));
     assert_eq!(card(&fake), "已粘贴 · one");
     assert_eq!(titles(&mut fake), ["one", "two"]);
 }
@@ -574,7 +572,7 @@ fn the_row_menu_pastes_only_in_the_popup() {
     assert!(offered(&mut fake, &popup()));
     assert!(!offered(&mut fake, &page()));
     fake.pick_row(&popup(), LIST, &[&id], "粘贴并回车");
-    assert_eq!(world.paste.asked(), [Paste { enter: true }]);
+    assert_eq!(world.paste.asked(), [Paste::new().with_enter(true)]);
 }
 
 #[test]
@@ -618,7 +616,7 @@ fn a_long_text_is_edited_whole_and_a_secret_is_not_offered() {
     world.text(&mut fake, &long);
     let id = ids(&mut fake).remove(0);
     let cells = vec![Value::Text(long.clone()), Value::Null];
-    world.db.answer(Page { columns: vec!["text".to_owned(), "html".to_owned()], rows: vec![cells] });
+    world.db.answer(Page::new(vec!["text".to_owned(), "html".to_owned()], vec![cells]));
     act(&mut fake, &Act::Edit(id), None);
     assert!(fake.texts(&page()).contains(&long), "the whole text is edited, not only what is kept in memory");
     fake.submit(&page(), "edit", &format!("{long}end"));
@@ -685,13 +683,13 @@ fn the_history_answers_the_search_and_a_pick_copies_it() {
     world.text(&mut fake, "quarterly report");
     world.text(&mut fake, "lunch");
     let me = "@fuyu/clipboard-history";
-    let look = Look { query: 7, text: "report".into(), who: vec![Who { plugin: me.into(), source: "history".into() }] };
+    let look = Look::new().with_query(7).with_text("report".into()).with_who(vec![Who::new(me, "history")]);
     fake.emit(SearchSourceV1::asked(), &Asked::Look(look));
     let answer = search.answers().pop().expect("an answer");
     assert_eq!(answer.query, 7);
     let titles: Vec<&str> = answer.items.iter().map(|found| found.item.title.as_str()).collect();
     assert_eq!(titles, ["quarterly report"]);
-    let run = Run { run: 3, plugin: me.into(), source: "history".into(), item: answer.items[0].item.id.clone(), ..Run::default() };
+    let run = Run::new().with_run(3).with_plugin(me.into()).with_source("history".into()).with_item(answer.items[0].item.id.clone());
     fake.emit(SearchSourceV1::run(), &run);
     assert_eq!(world.clipboard.content(), Content::text("quarterly report"));
     assert_eq!(search.ran().pop().map(|ran| (ran.run, ran.problem)), Some((3, None)));
@@ -703,8 +701,8 @@ fn copied_files_can_be_dragged_out_of_their_row() {
     let mut fake = world.fake().start();
     world.text(&mut fake, "words");
     let files = vec!["C:/work/report.pdf".to_owned()];
-    let content = Content { files: files.clone(), ..Content::default() };
-    world.copy(&mut fake, Change { kinds: vec![Kind::Files], content, ..Change::default() });
+    let content = Content::new().with_files(files.clone());
+    world.copy(&mut fake, Change::new().with_kinds(vec![Kind::Files]).with_content(content));
     let rows = fake.rows(&page(), LIST, 0, 10);
     assert_eq!(rows[0].files, files);
     assert!(rows[1].files.is_empty());
@@ -733,7 +731,7 @@ fn copying_from_the_popup_closes_it_and_from_the_page_does_not() {
     fake.tap(&page(), &id);
     assert!(island.closed().is_empty());
     let action = fuyu_plugin::view::Action::of(&Act::Copy(id));
-    fake.act(&popup(), fuyu_plugin::api::UserAct { action, ..Default::default() });
+    fake.act(&popup(), fuyu_plugin::api::UserAct::new(action));
     assert_eq!(island.closed(), ["popup"]);
 }
 
@@ -746,8 +744,8 @@ fn a_copy_is_named_after_its_program_not_its_file_or_identifier() {
         ("from-windows", "Chrome.EXE", "C:/Program Files/Google/Chrome.EXE"),
         ("from-nowhere", "com.example.unknown", ""),
     ] {
-        let program = Program { name: name.to_owned(), path: path.to_owned(), guessed: false };
-        world.copy(&mut fake, Change { program: Some(program), ..text_change(text) });
+        let program = Program::new().with_name(name.to_owned()).with_path(path.to_owned()).with_guessed(false);
+        world.copy(&mut fake, text_change(text).with_program(Some(program)));
     }
     let texts = fake.row_texts(&page(), LIST, 0, 60);
     for shown in ["Safari", "Chrome", "com.example.unknown"] {
@@ -772,8 +770,8 @@ fn a_program_is_left_out_with_or_without_the_ending_of_its_name() {
     for (written, path, left_out) in cases {
         let mut world = World::new();
         let mut fake = world.fake().setting("excludedApps", json!([written])).start();
-        let program = Program { name: "com.example.keys".to_owned(), path: path.to_owned(), guessed: false };
-        world.copy(&mut fake, Change { program: Some(program), ..text_change("a-secret") });
+        let program = Program::new().with_name("com.example.keys".to_owned()).with_path(path.to_owned()).with_guessed(false);
+        world.copy(&mut fake, text_change("a-secret").with_program(Some(program)));
         assert_eq!(titles(&mut fake).is_empty(), left_out, "{written} / {path}");
     }
 }

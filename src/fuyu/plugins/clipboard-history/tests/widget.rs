@@ -47,7 +47,7 @@ fn a_tap_copies_and_the_last_row_opens_the_page() {
     fake.hide(&place);
     assert_eq!(flat(&fake).len(), 3);
     let action = fuyu_plugin::view::Action::of(&clipboard_history::Act::Page);
-    fake.act(&place, fuyu_plugin::api::UserAct { action, ..Default::default() });
+    fake.act(&place, fuyu_plugin::api::UserAct::new(action));
     assert_eq!(island.asked(), [Some("main".to_owned())]);
 }
 

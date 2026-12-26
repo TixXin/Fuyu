@@ -12,7 +12,7 @@ use serde_json::json;
 const RECORD: &str = "C:/u/.claude/projects/p/a.jsonl";
 
 fn key() -> Key {
-    Key { agent: "claudeCode".into(), id: "a".into() }
+    Key::new("claudeCode".into(), "a".into())
 }
 
 fn said(who: &str, text: &str) -> String {
@@ -24,15 +24,15 @@ fn said(who: &str, text: &str) -> String {
 }
 
 fn running(status: Status, at: u64) -> Session {
-    let host = Host { processes: vec![Proc { pid: 9, name: "claude".into(), ..Proc::default() }], ..Host::default() };
-    Session { host, record: RECORD.into(), ..session("claudeCode", "a", status, at) }
+    let host = Host::new().with_processes(vec![Proc::new().with_pid(9).with_name("claude".into())]);
+    session("claudeCode", "a", status, at).with_host(host).with_record(RECORD.into())
 }
 
 fn world(status: Status, wire: Option<Wire>) -> World {
     let mut world = World::new();
     world.fs.put(RECORD, said("user", "修一下登录") + &said("assistant", "改好了"));
     world.put(CLAUDE, vec![running(status, NOW + 1)]);
-    world.terminals.set_line(Line { wire, alive: true, needs_extension: false });
+    world.terminals.set_line(Line::new().with_wire(wire).with_alive(true).with_needs_extension(false));
     world.show(true);
     world
 }

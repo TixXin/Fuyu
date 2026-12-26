@@ -122,6 +122,7 @@ impl Light {
             Status::Done if session.your_turn => Self::YourTurn,
             Status::Done => Self::Done,
             Status::Idle => Self::Idle,
+            _ => Self::Idle,
         }
     }
 
@@ -324,10 +325,7 @@ fn first_seen_ms(session: &Session) -> u64 {
 impl Entry {
     pub fn from_session(session: Session) -> Self {
         let id = book::name(&session);
-        let key = Key {
-            agent: session.agent.clone(),
-            id: session.id.clone(),
-        };
+        let key = Key::new(session.agent.clone(), session.id.clone());
         let folder = folder_name(&session.folder).to_owned();
         let agent_label = label(&session.agent).to_owned();
         let raw_title = jump::shown_title(&session).trim();

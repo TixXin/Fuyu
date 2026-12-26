@@ -16,34 +16,55 @@ pub const SERVICE: &str = "island/v1";
 /// Which page to open.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Open {
     /// The id of one of your own pages, or `<plugin>/<page>` for a page of another plugin, such as
     /// `@fuyu/todos/main`. Empty is your first page.
     pub page: String,
 }
 
+impl Open {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Open { with_page => page: String });
+
 /// Whose settings to open.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Settings {
     /// The id of a plugin, such as `@fuyu/ai-services`. Empty is yourself.
     pub plugin: String,
 }
 
+impl Settings {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Settings { with_plugin => plugin: String });
+
 /// Where a window of yours comes up.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum WindowAt {
     /// Beside the mouse pointer.
     #[default]
     Pointer,
     /// In the middle of the screen the pointer is on.
     Center,
+    #[serde(other)]
+    Unknown,
 }
 
 /// Which of your windows to open.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct OpenWindow {
     /// The id of your `plugin-window/v1` contribution.
     pub window: String,
@@ -51,22 +72,42 @@ pub struct OpenWindow {
     pub at: Option<WindowAt>,
 }
 
+impl OpenWindow {
+    pub fn new(window: String) -> Self {
+        Self { window, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(OpenWindow { with_at => at: Option<WindowAt> });
+
 /// Which of your windows to close.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct CloseWindow {
     /// The id of your `plugin-window/v1` contribution.
     pub window: String,
 }
 
+impl CloseWindow {
+    pub const fn new(window: String) -> Self {
+        Self { window }
+    }
+}
+
 /// Whether one of your pages is busy.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct Hold {
     /// The id of one of your own pages. Empty is your first page.
     pub page: String,
     /// `true` while the page is busy, `false` when it no longer is.
     pub held: bool,
+}
+
+impl Hold {
+    pub const fn new(page: String, held: bool) -> Self {
+        Self { page, held }
+    }
 }
 
 /// A `fuyu://` link or a file handed to a plugin command that declared `opens_links` or
@@ -79,9 +120,11 @@ pub struct Hold {
 /// the user confirming in the UI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "handed", rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Handed {
     /// A `fuyu://` link opened from outside Fuyu. Untrusted input: only show it to the user,
     /// never act on it automatically.
+    #[non_exhaustive]
     Link {
         /// The `fuyu://` link as opened.
         link: String,
@@ -89,20 +132,39 @@ pub enum Handed {
     /// A UTF-8 file opened from outside Fuyu. Only the file name (without any directory path) and
     /// its text (at most 64 KiB) are passed on. Untrusted input: only show it to the user, never
     /// act on it automatically.
+    #[non_exhaustive]
     File {
         /// The file name without any directory path.
         name: String,
         /// The UTF-8 contents of the file.
         text: String,
     },
+    #[serde(other)]
+    Unknown,
+}
+
+impl Handed {
+    pub fn link(link: String) -> Self {
+        Self::Link { link }
+    }
+
+    pub fn file(name: String, text: String) -> Self {
+        Self::File { name, text }
+    }
 }
 
 /// Whether something of yours is going on.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct Stay {
     /// `true` while it goes on, `false` when it no longer does.
     pub on: bool,
+}
+
+impl Stay {
+    pub const fn new(on: bool) -> Self {
+        Self { on }
+    }
 }
 
 /// An island for plugin tests: it remembers what was asked of it.

@@ -26,10 +26,7 @@ fn picture(id: &str, at: i64, extra: &Json) -> Json {
 
 fn holding(items: &[Json]) -> (World, Fake<History>) {
     let world = World::new();
-    let page = |cells: Vec<String>| Page {
-        columns: vec!["value".to_owned()],
-        rows: cells.into_iter().map(|cell| vec![Value::Text(cell)]).collect(),
-    };
+    let page = |cells: Vec<String>| Page::new(vec!["value".to_owned()], cells.into_iter().map(|cell| vec![Value::Text(cell)]).collect());
     for item in items {
         let id = item["id"].as_str().unwrap();
         world.fs.put(&format!("data/test-plugin/images/{id}.png"), b"picture".to_vec());
@@ -88,8 +85,8 @@ fn the_card_on_the_collapsed_island_carries_no_picture() {
     let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
     png.extend([0, 0, 0, 2, 0, 0, 0, 3, 8, 6, 0, 0, 0]);
     let blob = world.blob.put(OWN, png);
-    let content = Content { image: Some(Data::Blob(blob)), ..Content::default() };
-    world.copy(&mut fake, Change { kinds: vec![Kind::Image], content, ..Change::default() });
+    let content = Content::new().with_image(Some(Data::Blob(blob)));
+    world.copy(&mut fake, Change::new().with_kinds(vec![Kind::Image]).with_content(content));
     let card = fake.trail("copied").unwrap();
     assert!(!serde_json::to_string(&card).unwrap().contains("data:"));
     assert!(leads(&mut fake)[0].1.contains("data:images/"));

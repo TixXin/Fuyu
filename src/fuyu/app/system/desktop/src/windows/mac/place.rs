@@ -72,12 +72,7 @@ mod tests {
 
     use super::*;
 
-    const WANTED: Bounds = Bounds {
-        x: -800,
-        y: 40,
-        width: 640,
-        height: 480,
-    };
+    const WANTED: Bounds = Bounds::new(-800, 40, 640, 480);
 
     struct Fake {
         full_screen: bool,
@@ -98,12 +93,7 @@ mod tests {
             deaf: Cell::new(0),
             refuses: false,
             smallest: 0,
-            now: Cell::new(Bounds {
-                x: 0,
-                y: 0,
-                width: 1000,
-                height: 900,
-            }),
+            now: Cell::new(Bounds::new(0, 0, 1000, 900)),
             steps: RefCell::default(),
         }
     }

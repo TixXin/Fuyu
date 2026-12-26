@@ -156,18 +156,12 @@ mod tests {
         let listen = |plugin: &str| {
             let service = kernel.service::<RelayV1>();
             let caller = Caller::of(&Arc::from(plugin));
-            let listen = Listen {
-                channels: vec!["approval".into()],
-                agent: "claudeCode".into(),
-            };
+            let listen = Listen::new().with_channels(vec!["approval".into()]).with_agent("claudeCode".into());
             runtime.block_on(service.listen(caller, listen))
         };
         assert!(listen("@a/first").is_err());
         assert!(listen("@a/first").is_err());
-        let vouch = Vouch {
-            agent: "claudeCode".into(),
-            plugin: "@a/first".into(),
-        };
+        let vouch = Vouch::new("claudeCode".into(), "@a/first".into());
         let caller = Caller::of(&Arc::from("@a/list"));
         let may = runtime.block_on(kernel.service::<RelayV1>().vouch(caller, vouch));
         assert!(may.expect("answered"), "nobody takes these hooks yet");

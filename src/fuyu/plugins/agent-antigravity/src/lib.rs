@@ -82,6 +82,7 @@ pub struct Antigravity {
     pub last_stops_commands: Option<bool>,
     pub last_reply_marker: Option<bool>,
     pub kept: Vec<String>,
+    #[serde(deserialize_with = "fuyu_plugin::api::read_items")]
     pub sessions: Vec<Session>,
     pub extras: Table<SessionExtra>,
     pub replies: Table<String>,
@@ -198,10 +199,7 @@ pub enum Act {
 }
 
 fn hooks_listen() -> Listen {
-    Listen {
-        channels: CHANNELS.iter().map(|s| (*s).to_owned()).collect(),
-        agent: AGENT.to_owned(),
-    }
+    Listen::new().with_channels(CHANNELS.iter().map(|s| (*s).to_owned()).collect()).with_agent(AGENT.to_owned())
 }
 
 fn hook_failure_text(cx: &Cx<Act>, err: String) -> String {
@@ -226,7 +224,8 @@ impl Plugin for Antigravity {
         view::page(self, &cfg, env)
     }
 
-    fn rows(&self, _surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+    fn rows(&self, request: fuyu_plugin::RowsRequest<'_>) -> Vec<Row> {
+        let fuyu_plugin::RowsRequest { list, from, to, env, .. } = request;
         view::rows(self, list, from, to, env)
     }
 

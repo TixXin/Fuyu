@@ -231,7 +231,7 @@ fn valid_chime_name(name: &str) -> bool {
 
 fn published(volume: Volume) -> Volume {
     let level = rule::percent(volume.level) as f32 / 100.0;
-    Volume { level, ..volume }
+    volume.with_level(level)
 }
 
 fn forget(playing: &Owned<Playing>, owner: &str, id: &str, generation: u64) {

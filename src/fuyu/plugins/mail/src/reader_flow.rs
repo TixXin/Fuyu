@@ -377,9 +377,7 @@ impl Mail {
                     let _ = messages
                         .seen(
                             Caller::default(),
-                            Which {
-                                source: Some(full_source),
-                            },
+                            Which::new().with_source(Some(full_source)),
                         )
                         .await;
                     Ok(())
@@ -407,10 +405,7 @@ impl Mail {
                 clipboard
                     .write(
                         Caller::default(),
-                        ClipWrite {
-                            content: ClipContent::text(text_value),
-                            unrecorded,
-                        },
+                        ClipWrite::new(ClipContent::text(text_value)).with_unrecorded(unrecorded),
                     )
                     .await
                     .is_ok()
@@ -490,7 +485,7 @@ impl Mail {
         cx.run(
             async move {
                 shell
-                    .open(Caller::default(), ShellOpen { target })
+                    .open(Caller::default(), ShellOpen::new(target))
                     .await
                     .is_ok()
             },

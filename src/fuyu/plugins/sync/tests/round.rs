@@ -34,13 +34,7 @@ fn fire_timer(fake: &mut fuyu_plugin::fake::Fake<sync::Sync>, id: &str) {
     let now = fake.now() as i64;
     fake.emit(
         fuyu_system_base::timer::TimerV1::due(),
-        &Due {
-            id: id.into(),
-            seq: 1,
-            due_ms: now,
-            fired_ms: now,
-            missed: false,
-        },
+        &Due::new(id.into(), 1, now, now).with_missed(false),
     );
 }
 
@@ -48,9 +42,7 @@ fn setup_cloud_dir(world: &TestWorld, dir: &str) {
     let _ = futures_poll(
         world.raw_fs.create_dir(
             fuyu_plugin::api::Caller::default(),
-            At {
-                path: dir.to_owned(),
-            },
+            At::new(dir.to_owned()),
         ),
     );
 }
@@ -74,9 +66,7 @@ fn copy_dir_rec(src: &TestWorld, dst: &TestWorld, dir: &str) {
     let Ok(listing) = futures_poll(
         src.raw_fs.list(
             fuyu_plugin::api::Caller::default(),
-            At {
-                path: dir.to_owned(),
-            },
+            At::new(dir.to_owned()),
         ),
     ) else {
         return;
@@ -158,11 +148,9 @@ fn two_devices_folder_sync_live_todos_daily_notes_and_conflict_files() {
         .unwrap();
     let _ = futures_poll(world_b.raw_fs.remove(
         fuyu_plugin::api::Caller::default(),
-        fuyu_system_data::fs::Remove {
-            path: format!("{cloud}/fuyu-sync/devices/deva000000000001/todos.json"),
-            recursive: false,
-            permanent: true,
-        },
+        fuyu_system_data::fs::Remove::new(format!("{cloud}/fuyu-sync/devices/deva000000000001/todos.json"))
+            .with_recursive(false)
+            .with_permanent(true),
     ));
     world_b.raw_fs.put(
         &format!("{cloud}/fuyu-sync/devices/deva000000000001/.todos.json.icloud"),
@@ -203,7 +191,7 @@ fn two_devices_folder_sync_live_todos_daily_notes_and_conflict_files() {
     let merged_note = futures_poll(fuyu_contracts_planner::notes::Notes::get(
         &*world_a.notes,
         fuyu_plugin::api::Caller::default(),
-        fuyu_contracts_planner::notes::Ask { date: None },
+        fuyu_contracts_planner::notes::Ask::new().with_date(None),
     ))
     .unwrap();
     assert!(merged_note.note.contains("Note edited on A"));
@@ -350,11 +338,9 @@ fn deletion_brake_remote_cleared_seen_writes_and_schema_versions() {
 
     let _ = futures_poll(world_a.raw_fs.remove(
         fuyu_plugin::api::Caller::default(),
-        fuyu_system_data::fs::Remove {
-            path: format!("{cloud}/{META_FILE}"),
-            recursive: false,
-            permanent: true,
-        },
+        fuyu_system_data::fs::Remove::new(format!("{cloud}/{META_FILE}"))
+            .with_recursive(false)
+            .with_permanent(true),
     ));
     world_a.round(&mut fake_a, |fake| {
         fake.command("sync-now");
@@ -454,11 +440,9 @@ fn e2ee_lifecycle_downgrade_guards_plain_agreed_and_multi_location_key_retention
 
     let _ = futures_poll(world_a.raw_fs.remove(
         fuyu_plugin::api::Caller::default(),
-        fuyu_system_data::fs::Remove {
-            path: format!("{cloud}/{META_FILE}"),
-            recursive: false,
-            permanent: true,
-        },
+        fuyu_system_data::fs::Remove::new(format!("{cloud}/{META_FILE}"))
+            .with_recursive(false)
+            .with_permanent(true),
     ));
     fake_a.pass(5_000);
     world_a.round(&mut fake_a, |fake| {
@@ -666,12 +650,11 @@ fn a_removed_to_do_is_removed_elsewhere_and_a_new_day_does_not_erase_its_note() 
 #[test]
 fn an_unknown_change_time_counts_as_new_only_when_something_differs() {
     let world = TestWorld::default();
-    let entry = |title: &str| Entry {
-        id: "t1".into(),
-        at_ms: UNKNOWN_AT,
-        deleted: false,
-        value: json!({ "title": title, "completed": false, "scheduled": false }),
-    };
+    let entry = |title: &str| Entry::new()
+        .with_id("t1".into())
+        .with_at_ms(UNKNOWN_AT)
+        .with_deleted(false)
+        .with_value(json!({ "title": title, "completed": false, "scheduled": false }));
     let kept = |title: &str, now_ms: u64| {
         let got = Got::from_iter([(TODOS.to_owned(), vec![entry(title)])]);
         futures_poll(keep(&*world.slim_fs(), &got, "deva000000000001", now_ms)).unwrap();
@@ -684,13 +667,12 @@ fn an_unknown_change_time_counts_as_new_only_when_something_differs() {
     assert_ne!(kept("Water the plants", 3_000), first);
     assert_ne!(kept("Water", 500), first);
 
-    let older = Entry {
-        id: "2027-01-15".into(),
-        at_ms: 1,
-        deleted: false,
-        value: json!({ "text": "stale" }),
-    };
-    let newer = Entry { at_ms: 4_000, value: json!({ "text": "fresh" }), ..older.clone() };
+    let older = Entry::new()
+        .with_id("2027-01-15".into())
+        .with_at_ms(1)
+        .with_deleted(false)
+        .with_value(json!({ "text": "stale" }));
+    let newer = older.clone().with_at_ms(4_000).with_value(json!({ "text": "fresh" }));
     for note in [newer, older] {
         let got = Got::from_iter([(NOTES.to_owned(), vec![note])]);
         futures_poll(keep(&*world.slim_fs(), &got, "deva000000000001", 5_000)).unwrap();

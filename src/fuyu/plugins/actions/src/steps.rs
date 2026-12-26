@@ -174,7 +174,7 @@ fn show(job: &Job, step: &Value, values: &Values) -> Result<Made, StepError> {
 }
 
 pub async fn copy(clipboard: &dyn Clipboard, text: String) -> Result<(), StepError> {
-    clipboard.write(Caller::default(), ClipboardWrite { content: Content::text(text), unrecorded: false }).await.map_err(failed)
+    clipboard.write(Caller::default(), ClipboardWrite::new(Content::text(text)).with_unrecorded(false)).await.map_err(failed)
 }
 
 pub const NOT_PASTED: [&str; 3] = ["paste-elevated", "paste-unpermitted", "paste-no-target"];
@@ -182,11 +182,11 @@ pub const NOT_PASTED: [&str; 3] = ["paste-elevated", "paste-unpermitted", "paste
 pub async fn type_into(clipboard: &dyn Clipboard, pasting: &dyn Pasting, text: String, enter: bool) -> Result<(), StepError> {
     copy(clipboard, text).await?;
     let copied_only = |code: &str| Err(StepError::new(code, "the text is only on the clipboard"));
-    match pasting.paste(Caller::default(), Paste { enter }).await.map_err(failed)? {
+    match pasting.paste(Caller::default(), Paste::new().with_enter(enter)).await.map_err(failed)? {
         Pasted::Sent => Ok(()),
         Pasted::Elevated => copied_only(NOT_PASTED[0]),
         Pasted::Unpermitted => copied_only(NOT_PASTED[1]),
-        Pasted::NoTarget => copied_only(NOT_PASTED[2]),
+        _ => copied_only(NOT_PASTED[2]),
     }
 }
 
@@ -195,7 +195,7 @@ async fn open(host: &Host, step: &Value, values: &Values) -> Result<Made, StepEr
     if !url::same_target(text_of(step, "url"), &target) {
         return Err(StepError::new("bad-url", "the address would point somewhere else than what is written"));
     }
-    host.open.open(Caller::default(), Open { target }).await.map_err(failed)?;
+    host.open.open(Caller::default(), Open::new(target)).await.map_err(failed)?;
     Ok(Made::default())
 }
 
@@ -206,7 +206,7 @@ async fn todo(host: &Host, step: &Value, values: &Values) -> Result<Made, StepEr
         return Err(nothing("the to-do has no title"));
     }
     let optional = |key: &str| field(step, key, values).map(|text| Some(text).filter(|text| !text.is_empty()));
-    let add = Add { title, date: optional("date")?, project: optional("project")?, note: optional("note")?, ..Add::default() };
+    let add = Add::new(title).with_date(optional("date")?).with_project(optional("project")?).with_note(optional("note")?);
     let added = host.todos.add(Caller::default(), add).await.map_err(failed)?;
     Ok(output(Json::Str(added.get("id").and_then(Value::as_str).unwrap_or_default().to_owned())))
 }
@@ -216,7 +216,7 @@ async fn note(host: &Host, step: &Value, values: &Values) -> Result<Made, StepEr
     if append.is_empty() {
         return Err(nothing("there is no text to add to the note"));
     }
-    host.notes.set(Caller::default(), NoteWrite { note: None, append: Some(append) }).await.map_err(failed)?;
+    host.notes.set(Caller::default(), NoteWrite::new().with_note(None).with_append(Some(append))).await.map_err(failed)?;
     Ok(Made::default())
 }
 
@@ -234,15 +234,16 @@ async fn ai(host: &Host, step: &Value, values: &Values) -> Result<Made, StepErro
         _ => Task::Custom,
     };
     let prompt = step.get("prompt").map(|_| field(step, "prompt", values)).transpose()?;
-    let request = Rewrite { text: field(step, "text", values)?, task, prompt, choice: None };
+    let request = Rewrite::new(field(step, "text", values)?, task).with_prompt(prompt).with_choice(None);
     let (out, heard) = collect::<Piece>();
     host.translator.rewrite(Caller::default(), request, out).await.map_err(failed)?;
     let mut answer = String::new();
     let mut local = status.local;
     for piece in heard.take().map_err(failed)? {
         match piece {
-            Piece::Text { text } => answer.push_str(&text),
+            Piece::Text { text, .. } => answer.push_str(&text),
             Piece::From { local: here, .. } => local = here,
+            _ => {},
         }
         if answer.len() > MOST_OUTPUT {
             return Err(too_large());
@@ -257,7 +258,7 @@ async fn command(host: &Host, step: &Value) -> Result<Made, StepError> {
     }
     let plugin = text_of(step, "plugin");
     let plugin = if plugin.starts_with('@') { plugin.to_owned() } else { format!("@fuyu/{plugin}") };
-    let run = CommandRun { plugin: plugin.clone(), id: text_of(step, "command").into() };
+    let run = CommandRun::new(plugin.clone(), text_of(step, "command").into());
     host.commands.run(Caller::default(), run).await.map_err(|failure| match failure.code.as_str() {
         Failure::NOT_READY | "not-found" => StepError::new("plugin-missing", plugin.clone()),
         _ => failed(failure),
@@ -281,7 +282,7 @@ fn hidden(name: &str) -> bool {
 
 async fn secret_variables(process: &dyn Process, mac: bool) -> Result<Vec<String>, StepError> {
     let (program, args): (&str, &[&str]) = if mac { ("/usr/bin/env", &[]) } else { ("cmd", &["/d", "/c", "set"]) };
-    let ask = ProgramRun { program: program.into(), args: args.iter().map(|arg| (*arg).to_owned()).collect(), ..ProgramRun::default() };
+    let ask = ProgramRun::new(program.into()).with_args(args.iter().map(|arg| (*arg).to_owned()).collect());
     let listed = process.run(Caller::default(), ask).await.map_err(|_| StepError::new("unavailable", "the environment could not be cleaned"))?;
     if listed.code != Some(0) || listed.truncated {
         return Err(StepError::new("unavailable", "the environment could not be cleaned"));
@@ -313,7 +314,7 @@ async fn program(host: &Host, job: &Job, step: &Value, values: &Values) -> Resul
     let cwd = folder.map(|folder| expand(folder, home.as_deref()));
     if let Some(cwd) = &cwd {
         let no_folder = || StepError::new("no-folder", folder.unwrap_or_default().to_owned());
-        let found = host.files.stat(Caller::default(), Stat { paths: vec![cwd.clone()] }).await.map_err(|_| no_folder())?;
+        let found = host.files.stat(Caller::default(), Stat::new(vec![cwd.clone()])).await.map_err(|_| no_folder())?;
         if !found.first().is_some_and(|status| status.state == State::Present && status.kind == Some(Kind::Dir)) {
             return Err(no_folder());
         }
@@ -322,22 +323,19 @@ async fn program(host: &Host, job: &Job, step: &Value, values: &Values) -> Resul
     let path = if name.contains(['/', '\\']) {
         name
     } else {
-        let found = host.process.which(Caller::default(), Which { name: name.clone() }).await.map_err(failed)?;
+        let found = host.process.which(Caller::default(), Which::new(name.clone())).await.map_err(failed)?;
         found.ok_or_else(|| StepError::new("not-found", name))?
     };
     if batch(&path) {
         return Err(StepError::new("bad-input", "a batch file runs only through a shell, and actions never use one"));
     }
-    let run = ProgramRun {
-        env_remove: secret_variables(&*host.process, job.mac).await?,
-        program: path,
-        args,
-        cwd,
-        stdin,
-        timeout_ms: Some(step.get("timeoutMs").and_then(Value::as_u64).unwrap_or(RUN_MS)),
-        max_output: Some(MOST_OUTPUT as u64),
-        ..ProgramRun::default()
-    };
+    let run = ProgramRun::new(path)
+        .with_env_remove(secret_variables(&*host.process, job.mac).await?)
+        .with_args(args)
+        .with_cwd(cwd)
+        .with_stdin(stdin)
+        .with_timeout_ms(Some(step.get("timeoutMs").and_then(Value::as_u64).unwrap_or(RUN_MS)))
+        .with_max_output(Some(MOST_OUTPUT as u64));
     let done = host.process.run(Caller::default(), run).await.map_err(failed)?;
     if done.truncated {
         return Err(too_large());
@@ -383,7 +381,7 @@ async fn send(net: &dyn Net, request: Request) -> Result<Reply, StepError> {
                 reply.status = status;
                 reply.location = headers.into_iter().find(|(name, _)| name.eq_ignore_ascii_case("location")).map(|(_, value)| value);
             }
-            Chunk::Text { text } => reply.body.push_str(&text),
+            Chunk::Text { text, .. } => reply.body.push_str(&text),
             _ => {}
         }
         if reply.body.len() > MOST_OUTPUT {
@@ -411,7 +409,7 @@ async fn http(host: &Host, job: &Job, step: &Value, values: &Values) -> Result<M
     }
     let mut filling = values.clone();
     for name in secret_names(step) {
-        let get = Get { name: format!("{}.{name}", job.secret_prefix), plugin: None };
+        let get = Get::new(format!("{}.{name}", job.secret_prefix)).with_plugin(None);
         let found = host.secrets.get(Caller::default(), get).await.map_err(|_| StepError::new("unavailable", format!("the secret {name} is not filled in")))?;
         filling.secrets.insert(name, found.value);
     }
@@ -436,15 +434,12 @@ async fn http(host: &Host, job: &Job, step: &Value, values: &Values) -> Result<M
     let mut method = text_of(step, "method").to_owned();
     let timeout = step.get("timeoutMs").and_then(Value::as_u64).unwrap_or(HTTP_MS);
     for _ in 0..=MOST_REDIRECTS {
-        let request = Request {
-            method: method.clone(),
-            url: address.clone(),
-            headers: headers.clone(),
-            body: body.iter().map(|text| Part::Text { text: text.clone() }).collect(),
-            total_timeout_ms: u32::try_from(timeout).unwrap_or(u32::MAX),
-            no_redirect: true,
-            ..Request::default()
-        };
+        let request = Request::new(address.clone())
+            .with_method(method.clone())
+            .with_headers(headers.clone())
+            .with_body(body.iter().map(|text| Part::Text { text: text.clone() }).collect())
+            .with_total_timeout_ms(u32::try_from(timeout).unwrap_or(u32::MAX))
+            .with_no_redirect(true);
         let reply = send(&*host.net, request).await.map_err(|error| StepError::new(&error.code, scrub(error.detail, &secrets)))?;
         if (300..400).contains(&reply.status)
             && let Some(location) = &reply.location

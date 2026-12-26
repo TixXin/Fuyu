@@ -430,9 +430,7 @@ pub async fn inspect_all(
         let stats = fs
             .stat(
                 Caller::default(),
-                Stat {
-                    paths: vec![config_path.clone(), probe_dir],
-                },
+                Stat::new(vec![config_path.clone(), probe_dir]),
             )
             .await
             .unwrap_or_default();
@@ -498,23 +496,14 @@ pub async fn install_client(
     if had_file {
         fs.write(
             Caller::default(),
-            Put {
-                path: backup_path(&path),
-                content: Content::Text(original.clone()),
-            },
+            Put::new(backup_path(&path), Content::Text(original.clone())),
         )
         .await
         .map_err(|failure| format!("Could not back up {path}: {}", failure.message))?;
     }
     fs.edit(
         Caller::default(),
-        Edit {
-            path,
-            content: next,
-            undo,
-            lasts: Lasts::UntilOff,
-            from: Some(original),
-        },
+        Edit::new(path, next, undo).with_lasts(Lasts::UntilOff).with_from(Some(original)),
     )
     .await
     .map_err(|failure| failure.message)
@@ -553,16 +542,13 @@ pub async fn uninstall_client(
     if !next.is_empty() {
         fs.write(
             Caller::default(),
-            Put {
-                path: backup_path(&path),
-                content: Content::Text(original.clone()),
-            },
+            Put::new(backup_path(&path), Content::Text(original.clone())),
         )
         .await
         .map_err(|failure| format!("Could not back up {path}: {}", failure.message))?;
     }
     let undone = fs
-        .undo(Caller::default(), At { path: path.clone() })
+        .undo(Caller::default(), At::new(path.clone()))
         .await
         .unwrap_or(false);
     if undone {
@@ -593,13 +579,7 @@ pub async fn uninstall_client(
     };
     fs.edit(
         Caller::default(),
-        Edit {
-            path,
-            content: next,
-            undo,
-            lasts: Lasts::UntilOff,
-            from: Some(original),
-        },
+        Edit::new(path, next, undo).with_lasts(Lasts::UntilOff).with_from(Some(original)),
     )
     .await
     .map_err(|failure| failure.message)

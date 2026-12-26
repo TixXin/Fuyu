@@ -47,10 +47,7 @@ fn sample(bytes: &[u8]) -> RgbaImage {
 }
 
 fn look(bytes: &[u8], region: Option<Rect>) -> Look {
-    Look {
-        source: Source::Bytes(Bytes(bytes.to_vec())),
-        region,
-    }
+    Look::new(Source::Bytes(Bytes(bytes.to_vec()))).with_region(region)
 }
 
 fn png(picture: &RgbaImage) -> Vec<u8> {
@@ -99,8 +96,8 @@ fn recognised_lines_are_joined_into_paragraphs_only_when_they_wrap() {
         "The quick brown fox jumped over the lazy dog. End.\nNext paragraph"
     );
     assert_eq!(found.paragraphs[0].lines.len(), 3);
-    assert_eq!(found.paragraphs[0].bounds, Rect { x: 0, y: 0, width: 440, height: 76 });
-    assert_eq!(found.paragraphs[1].lines[0].words[1].bounds, Rect { x: 90, y: 110, width: 180, height: 20 });
+    assert_eq!(found.paragraphs[0].bounds, Rect::new(0, 0, 440, 76));
+    assert_eq!(found.paragraphs[1].lines[0].words[1].bounds, Rect::new(90, 110, 180, 20));
     let chinese = vec![
         each_character(0.0, "浮屿是一个悬浮岛效率工具它把常用"),
         each_character(26.0, "的东西放在一起。"),
@@ -185,22 +182,22 @@ fn words_come_back_where_they_are_in_the_whole_picture() {
         Box::new(Told(Arc::clone(&seen), vec![word("hi", 10.0, 5.0, 30.0)])),
     );
     let picture = png(&RgbaImage::new(100, 80));
-    let region = Rect { x: 40, y: -20, width: 100, height: 70 };
+    let region = Rect::new(40, -20, 100, 70);
     let found = reader.recognize("a", look(&picture, Some(region))).unwrap();
     assert_eq!(seen.lock().unwrap()[0], (60, 50));
     assert!(found.latin_missing);
     assert_eq!(
         found.paragraphs[0].lines[0].words[0].bounds,
-        Rect { x: 50, y: 5, width: 30, height: 20 }
+        Rect::new(50, 5, 30, 20)
     );
     let long = png(&RgbaImage::new(800, 20_000));
     let found = reader.recognize("a", look(&long, None)).unwrap();
     assert_eq!(seen.lock().unwrap()[1], (640, 16_000));
     assert_eq!(
         found.paragraphs[0].bounds,
-        Rect { x: 12, y: 6, width: 38, height: 26 }
+        Rect::new(12, 6, 38, 26)
     );
-    let outside = Rect { x: 500, y: 0, width: 5, height: 5 };
+    let outside = Rect::new(500, 0, 5, 5);
     assert_eq!(
         reader
             .recognize("a", look(&picture, Some(outside)))
@@ -218,7 +215,7 @@ fn a_plugin_reads_a_picture_it_keeps_in_its_own_folder_and_no_other_plugin_can()
     fs::write(kept.join("copy.png"), png(&RgbaImage::new(40, 20))).unwrap();
     let engine = Told(Seen::default(), vec![word("hi", 1.0, 2.0, 8.0)]);
     let reader = Reader::with_engine(loader(&dir), Box::new(engine));
-    let look = Look { source: Source::Path("images/copy.png".to_owned()), region: None };
+    let look = Look::new(Source::Path("images/copy.png".to_owned())).with_region(None);
     assert_eq!(reader.recognize("a", look.clone()).unwrap().text, "hi");
     assert_eq!(reader.recognize("b", look).unwrap_err().code, Code::NotFound);
 }
@@ -243,7 +240,7 @@ fn a_code_beside_other_content_is_found_where_it_is() {
     let at = codes[0].bounds;
     assert!((190..230).contains(&at.x) && (30..70).contains(&at.y), "{at:?}");
     assert!(at.width > 80 && at.height > 80, "{at:?}");
-    let region = Rect { x: 180, y: 20, width: 200, height: 200 };
+    let region = Rect::new(180, 20, 200, 200);
     let inside = reader.read_qr("a", look(URL, Some(region))).unwrap().codes;
     assert!((inside[0].bounds.x - at.x).abs() <= 2 && (inside[0].bounds.y - at.y).abs() <= 2);
     let chinese = reader.read_qr("a", look(TEXT, None)).unwrap().codes;

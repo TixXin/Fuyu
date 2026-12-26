@@ -122,7 +122,7 @@ impl Screenshot {
             local_ms: cx.local_ms(),
             origin: Origin::default(),
         };
-        let (entry, guard) = self.new_entry(Rect { x: 0, y: 0, width: 0, height: 0 }, &wanted, cx);
+        let (entry, guard) = self.new_entry(Rect::new(0, 0, 0, 0), &wanted, cx);
         let data_dir = cx.data_dir().to_owned();
         let reserved_saves = self.reserved_saves.clone();
         let (fs, image, blobs, clipboard) = (
@@ -139,22 +139,20 @@ impl Screenshot {
                 if let Some(mut entry) = entry {
                     let rel = entry.file();
                     let full = full_path(&data_dir, &rel);
-                    fs.create_dir(Caller::default(), At { path: FOLDER.to_owned() }).await?;
-                    let copy_run = Run {
-                        source: Source::Path(source_path),
-                        steps: Vec::new(),
-                        format: Some(Format::Png),
-                        quality: None,
-                        output: Output::File(rel.clone()),
-                    };
+                    fs.create_dir(Caller::default(), At::new(FOLDER.to_owned())).await?;
+                    let copy_run = Run::new(Source::Path(source_path))
+                        .with_steps(Vec::new())
+                        .with_format(Some(Format::Png))
+                        .with_quality(None)
+                        .with_output(Output::File(rel.clone()));
                     let made = image.run(Caller::default(), copy_run).await?;
                     entry.width = made.width;
                     entry.height = made.height;
                     return match request.then {
                         Then::Copy => {
-                            let content = Content { image: Some(Data::Path(full.clone())), files: vec![full.clone()], ..Content::default() };
-                            if let Err(failure) = clipboard.write(Caller::default(), Write { content, unrecorded: false }).await {
-                                let _ = fs.remove(Caller::default(), Remove { path: rel, recursive: false, permanent: true }).await;
+                            let content = Content::new().with_image(Some(Data::Path(full.clone()))).with_files(vec![full.clone()]);
+                            if let Err(failure) = clipboard.write(Caller::default(), Write::new(content).with_unrecorded(false)).await {
+                                let _ = fs.remove(Caller::default(), Remove::new(rel).with_recursive(false).with_permanent(true)).await;
                                 return Err(failure);
                             }
                             Ok(TakeFinished::Copied { entry: Some(entry), file: Some(full), width: made.width, height: made.height, _guard: guard })
@@ -164,26 +162,25 @@ impl Screenshot {
                                 Ok(TakeFinished::Saved { path, entry: Some(entry), file: Some(full), width: made.width, height: made.height, _guard: guard })
                             }
                             Err(failure) => {
-                                let _ = fs.remove(Caller::default(), Remove { path: rel, recursive: false, permanent: true }).await;
+                                let _ = fs.remove(Caller::default(), Remove::new(rel).with_recursive(false).with_permanent(true)).await;
                                 Err(failure)
                             }
                         },
+                        _ => Err(Failure::new(Failure::UNSUPPORTED, "unknown screenshot action")),
                     };
                 }
                 match request.then {
                     Then::Copy => {
-                        let run = Run {
-                            source: Source::Path(source_path),
-                            steps: Vec::new(),
-                            format: Some(Format::Png),
-                            quality: None,
-                            output: Output::Blob,
-                        };
+                        let run = Run::new(Source::Path(source_path))
+                            .with_steps(Vec::new())
+                            .with_format(Some(Format::Png))
+                            .with_quality(None)
+                            .with_output(Output::Blob);
                         let made = image.run(Caller::default(), run).await?;
                         let blob = made.blob.ok_or_else(|| Failure::new("failed", "no picture blob"))?;
-                        let content = Content { image: Some(Data::Blob(blob)), files: Vec::new(), ..Content::default() };
-                        let copied = clipboard.write(Caller::default(), Write { content, unrecorded: false }).await;
-                        let _ = blobs.release(Caller::default(), Id { id: blob }).await;
+                        let content = Content::new().with_image(Some(Data::Blob(blob))).with_files(Vec::new());
+                        let copied = clipboard.write(Caller::default(), Write::new(content).with_unrecorded(false)).await;
+                        let _ = blobs.release(Caller::default(), Id::new(blob)).await;
                         copied?;
                         Ok(TakeFinished::Copied { entry: None, file: None, width: made.width, height: made.height, _guard: None })
                     }
@@ -192,6 +189,7 @@ impl Screenshot {
                         let full = full_path(&data_dir, &path);
                         Ok(TakeFinished::Saved { path, entry: None, file: Some(full), width: made.width, height: made.height, _guard: None })
                     }
+                    _ => Err(Failure::new(Failure::UNSUPPORTED, "unknown screenshot action")),
                 }
             },
             move |done| Act::EndTake(ticket, Box::new(done)),
@@ -211,7 +209,7 @@ impl Screenshot {
                 if let Some(file) = file {
                     self.card("card.copied", String::new(), Some(file), history_name, None, width, height, Origin::default(), cx);
                 }
-                Ok(Taken { path: None })
+                Ok(Taken::new().with_path(None))
             }
             Ok(TakeFinished::Saved { path, entry, file, width, height, _guard }) => {
                 let history_name = entry.as_ref().map(|item| item.name.clone());
@@ -223,7 +221,7 @@ impl Screenshot {
                 }
                 let folder = parent(&path);
                 self.card("card.saved", path.clone(), file, history_name, Some(folder), width, height, Origin::default(), cx);
-                Ok(Taken { path: Some(path) })
+                Ok(Taken::new().with_path(Some(path)))
             }
             Err(failure) => Err(failure),
         };

@@ -40,10 +40,7 @@ mod tests {
         assert!(again.ends_with("is already there"), "{again}");
         std::fs::write(dir.join("note.txt"), b"one").expect("a file");
         let to = dir.join("note.zip");
-        let request = Create {
-            paths: vec![to_slash(&dir.join("note.txt"))],
-            to: to_slash(&to),
-        };
+        let request = Create::new(vec![to_slash(&dir.join("note.txt"))], to_slash(&to));
         let heard = Heard::default();
         runtime
             .block_on(kernel.service::<ArchiveV1>().create(

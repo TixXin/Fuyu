@@ -20,11 +20,11 @@ pub struct Covers {
 }
 
 pub async fn fetch(sessions: Arc<dyn MediaSession>, timer: Arc<dyn Timer>, id: String) -> Option<u64> {
-    let ask = || sessions.artwork(Caller::default(), Target { id: id.clone() });
+    let ask = || sessions.artwork(Caller::default(), Target::new().with_id(id.clone()));
     if let Ok(Some(found)) = ask().await {
         return Some(found.blob);
     }
-    timer.wait(Caller::default(), Wait { millis: AGAIN_MS }).await.ok()?;
+    timer.wait(Caller::default(), Wait::new(AGAIN_MS)).await.ok()?;
     ask().await.ok().flatten().map(|found| found.blob)
 }
 
@@ -32,9 +32,9 @@ pub fn release(blob: u64, after_ms: u64, cx: &mut Cx<Act>) {
     let (blobs, timer): (Arc<dyn Blob>, Arc<dyn Timer>) = (cx.service::<BlobCalls>(), cx.service::<TimerCalls>());
     cx.send(async move {
         if after_ms > 0 {
-            let _ = timer.wait(Caller::default(), Wait { millis: after_ms }).await;
+            let _ = timer.wait(Caller::default(), Wait::new(after_ms)).await;
         }
-        blobs.release(Caller::default(), Id { id: blob }).await.map(drop)
+        blobs.release(Caller::default(), Id::new(blob)).await.map(drop)
     });
 }
 

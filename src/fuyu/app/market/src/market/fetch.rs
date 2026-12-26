@@ -96,15 +96,12 @@ impl Fetcher {
 
     async fn ask(&self, url: String, from: u64, whole: Duration, send: impl FnMut(Chunk) -> Sent<()> + Send + 'static) -> Result<(), String> {
         let headers = if from > 0 { vec![("Range".to_owned(), format!("bytes={from}-"))] } else { Vec::new() };
-        let request = Request {
-            url,
-            headers,
-            receive: Receive::Base64,
-            connect_timeout_ms: millis(CONNECT),
-            idle_timeout_ms: millis(SILENT),
-            total_timeout_ms: millis(whole),
-            ..Request::default()
-        };
+        let request = Request::new(url)
+            .with_headers(headers)
+            .with_receive(Receive::Base64)
+            .with_connect_timeout_ms(millis(CONNECT))
+            .with_idle_timeout_ms(millis(SILENT))
+            .with_total_timeout_ms(millis(whole));
         self.net.request(OWNER, request, send).await.map_err(|error| error.to_string())
     }
 
@@ -114,7 +111,7 @@ impl Fetcher {
         let send = move |chunk| match chunk {
             Chunk::Head { status: 200, .. } | Chunk::End { .. } => Ok(()),
             Chunk::Head { status, .. } => Err(failed(format!("the server answered {status}"))),
-            Chunk::Bytes { data } => {
+            Chunk::Bytes { data, .. } => {
                 let bytes = STANDARD.decode(data).map_err(failed)?;
                 let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
                 if kept.len() + bytes.len() > most {
@@ -123,6 +120,7 @@ impl Fetcher {
                 kept.extend(bytes);
                 Ok(())
             }
+            Chunk::Unknown(_) => Ok(()),
             _ => Err(failed("the answer came in another form")),
         };
         self.ask(url, 0, SMALL, send).await?;
@@ -164,7 +162,7 @@ impl Fetcher {
                 }
                 Err(failed(format!("the server answered {status}")))
             }
-            Chunk::Bytes { data } => {
+            Chunk::Bytes { data, .. } => {
                 let bytes = STANDARD.decode(data).map_err(failed)?;
                 length += bytes.len() as u64;
                 if length > size {
@@ -176,6 +174,7 @@ impl Fetcher {
                 Ok(())
             }
             Chunk::End { .. } => file.sync_all().map_err(failed),
+            Chunk::Unknown(_) => Ok(()),
             _ => Err(failed("the answer came in another form")),
         };
         self.ask(url, from, WHOLE, send).await

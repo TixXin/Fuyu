@@ -175,14 +175,13 @@ impl Device for Fake {
 }
 
 pub fn everything() -> Can {
-    Can {
-        play_pause: true,
-        next: true,
-        previous: true,
-        seek: true,
-        shuffle: true,
-        repeat: true,
-    }
+    Can::new()
+        .with_play_pause(true)
+        .with_next(true)
+        .with_previous(true)
+        .with_seek(true)
+        .with_shuffle(true)
+        .with_repeat(true)
 }
 
 pub fn player(key: u64, app: &str, title: &str) -> Player {
@@ -190,11 +189,7 @@ pub fn player(key: u64, app: &str, title: &str) -> Player {
         key,
         app: app.into(),
         song: Song {
-            track: Track {
-                title: title.into(),
-                artist: "Someone".into(),
-                ..Track::default()
-            },
+            track: Track::new().with_title(title.into()).with_artist("Someone".into()),
             artwork: false,
         },
         playing: Playing {

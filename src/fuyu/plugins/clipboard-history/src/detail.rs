@@ -90,6 +90,7 @@ fn contents(item: &Item, limit: usize, env: &Env) -> Vec<Node> {
             let rows = paths.iter().map(|path| row_item(path.as_str(), path.as_str()));
             blocks.push(List::of("files", rows).name(env.t("detail.files")).into());
         }
+        _ => {},
     }
     if item.kind != Kind::Text && item.masked {
         blocks.push(text(env.t("detail.secretPicture")).tone(Tone::Dim).into());

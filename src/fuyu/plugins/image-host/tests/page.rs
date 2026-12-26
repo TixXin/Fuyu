@@ -84,7 +84,7 @@ fn page_passes_audit_in_both_languages_and_both_systems_across_states() {
 fn narrow_window_renders_valid_tree() {
     let world = World::configured();
     let mut fake = world.start_ready();
-    let frame = Frame { width: 280, height: 360, dark: true };
+    let frame = Frame::new(280, 360, true);
     fake.send(Inbound::Render { id: 999, surface: surface(), frame });
     let node = fake.render(&surface());
     check(&node).expect("valid view tree");

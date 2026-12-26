@@ -12,12 +12,12 @@ const KEY: &str = "ghp_16C7e42F292c6912E7710c838347Ae178B4a";
 fn picture(world: &World, side: u8) -> Change {
     let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
     png.extend([0, 0, 0, side, 0, 0, 0, 3, 8, 6, 0, 0, 0]);
-    let content = Content { image: Some(Data::Blob(world.blob.put(OWN, png))), ..Content::default() };
-    Change { kinds: vec![Kind::Image], content, ..Change::default() }
+    let content = Content::new().with_image(Some(Data::Blob(world.blob.put(OWN, png))));
+    Change::new().with_kinds(vec![Kind::Image]).with_content(content)
 }
 
 fn says(world: &World, text: &str) {
-    world.ocr.set_text(Recognized { text: text.to_owned(), ..Recognized::default() });
+    world.ocr.set_text(Recognized::new().with_text(text.to_owned()));
 }
 
 fn detail(fake: &mut fuyu_plugin::fake::Fake<clipboard_history::History>) -> String {
@@ -115,11 +115,9 @@ fn a_copied_picture_file_is_read_and_read_again_when_it_is_copied_again() {
     let mut world = World::new();
     says(&world, "first");
     let mut fake = world.fake().start();
-    let file = || Change {
-        kinds: vec![Kind::Files],
-        content: Content { files: vec!["C:/shots/one.png".to_owned()], ..Content::default() },
-        ..Change::default()
-    };
+    let file = || Change::new()
+        .with_kinds(vec![Kind::Files])
+        .with_content(Content::new().with_files(vec!["C:/shots/one.png".to_owned()]));
     world.copy(&mut fake, file());
     assert_eq!(world.ocr.asked()[0].source, Source::Path("C:/shots/one.png".to_owned()));
     world.text(&mut fake, "between");

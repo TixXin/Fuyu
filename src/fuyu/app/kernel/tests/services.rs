@@ -600,10 +600,7 @@ async fn a_press_of_a_sealed_button_is_handed_on_once_and_only_directly() {
     world.up("@a/asks").await;
     let page = Surface::page("p");
     let press = |name: &str, seal: &str| {
-        let act = UserAct {
-            value: Some(json!(name)),
-            ..UserAct::default()
-        };
+        let act = UserAct::default().with_value(Some(json!(name)));
         let seal = seal.to_owned();
         world.kernel.press("@a/asks", page.clone(), act, seal);
     };

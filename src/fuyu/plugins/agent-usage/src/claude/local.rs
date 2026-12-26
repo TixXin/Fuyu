@@ -40,14 +40,12 @@ fn profile(text: &str) -> Option<Profile> {
         .is_some_and(|(mine, theirs)| mine != theirs);
     let usage = fetched.filter(|_| !foreign).and_then(|fetched| {
         let limits = api::limits(&cached["utilization"])?;
-        Some(Usage {
-            updated_ms: Some(fetched),
-            five_hour: limits.five_hour,
-            seven_day: limits.seven_day,
-            reset_credits: limits.reset_credits,
-            source: Source::Api,
-            ..Usage::default()
-        })
+        Some(Usage::new()
+            .with_updated_ms(Some(fetched))
+            .with_five_hour(limits.five_hour)
+            .with_seven_day(limits.seven_day)
+            .with_reset_credits(limits.reset_credits)
+            .with_source(Source::Api))
     });
     Some(Profile {
         stamp: None,
@@ -83,17 +81,15 @@ pub fn snapshot(text: &str) -> Option<Usage> {
         ))
     };
     let scoped = snapshot["model_scoped"].as_array().into_iter().flatten();
-    let usage = Usage {
-        updated_ms: snapshot["updated_at"].as_str().and_then(parse::iso_ms),
-        five_hour: window(&snapshot["five_hour"], "", "used_percentage"),
-        seven_day: window(&snapshot["seven_day"], "", "used_percentage"),
-        models: scoped
+    let usage = Usage::new()
+        .with_updated_ms(snapshot["updated_at"].as_str().and_then(parse::iso_ms))
+        .with_five_hour(window(&snapshot["five_hour"], "", "used_percentage"))
+        .with_seven_day(window(&snapshot["seven_day"], "", "used_percentage"))
+        .with_models(scoped
             .filter_map(|model| window(model, &parse::text(&model["display_name"])?, "utilization"))
-            .collect(),
-        plan: parse::text(&snapshot["balance_label"]),
-        source: Source::Hud,
-        ..Usage::default()
-    };
+            .collect())
+        .with_plan(parse::text(&snapshot["balance_label"]))
+        .with_source(Source::Hud);
     parse::has_windows(&usage).then_some(usage)
 }
 

@@ -9,7 +9,7 @@ use fuyu_system_relay::{HookLine, Relay};
 use crate::config::{self, BEGIN, END};
 
 async fn command(relay: &dyn Relay) -> Result<String, String> {
-    let line = HookLine { args: vec!["status".to_owned(), "kimiCode".to_owned()] };
+    let line = HookLine::new(vec!["status".to_owned(), "kimiCode".to_owned()]);
     relay.hook_line(Caller::default(), line).await.map(|hook| hook.command).map_err(|failure| failure.to_string())
 }
 

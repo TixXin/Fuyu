@@ -46,12 +46,7 @@ fn receive(mut input: impl Read) -> Result<(Arc<Vec<u8>>, Option<Rect>)> {
     }
     let region = match number::<1>(&mut input)? {
         [0] => None,
-        [1] => Some(Rect {
-            x: i32::from_le_bytes(number(&mut input)?),
-            y: i32::from_le_bytes(number(&mut input)?),
-            width: u32::from_le_bytes(number(&mut input)?),
-            height: u32::from_le_bytes(number(&mut input)?),
-        }),
+        [1] => Some(Rect::new(i32::from_le_bytes(number(&mut input)?), i32::from_le_bytes(number(&mut input)?), u32::from_le_bytes(number(&mut input)?), u32::from_le_bytes(number(&mut input)?))),
         _ => return Err(Error::invalid("unknown picture region")),
     };
     let mut bytes = vec![0; size as usize];
@@ -158,7 +153,7 @@ mod tests {
     #[test]
     fn the_pipe_preserves_the_encoded_picture_and_the_requested_region() {
         let picture = b"\0\r\n\xff";
-        for region in [None, Some(Rect { x: -3, y: 4, width: 20, height: 31 })] {
+        for region in [None, Some(Rect::new(-3, 4, 20, 31))] {
             let mut pipe = Vec::new();
             send(&mut pipe, picture, region).unwrap();
             let (bytes, area) = receive(pipe.as_slice()).unwrap();

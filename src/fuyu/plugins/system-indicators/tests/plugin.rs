@@ -28,19 +28,15 @@ fn widget() -> Surface {
 }
 
 fn volume(level: f32, muted: bool) -> Volume {
-    Volume {
-        level,
-        muted,
-        unavailable: false,
-    }
+    Volume::new(level, muted, false)
 }
 
 fn brightness(level: f32, settable: bool) -> BrightnessState {
-    BrightnessState { now: Some(Brightness { level, settable }), problem: None }
+    BrightnessState::new(Some(Brightness::new(level, settable))).with_problem(None)
 }
 
 fn lock(on: bool, cause: Option<Cause>) -> LockState {
-    LockState { on, cause }
+    LockState::new(on).with_cause(cause)
 }
 
 fn asked(fake: &Fake<Indicators>, method: &str) -> Vec<Value> {
@@ -319,17 +315,17 @@ fn caps_lock_is_watched_from_the_start_and_only_while_it_is_on() {
 #[test]
 fn a_marker_names_who_holds_the_camera_and_goes_when_they_let_go() {
     let mut fake = start();
-    fake.emit(DeviceV1::in_use(), &InUse { camera: vec!["Zoom".into()], microphone: Vec::new() });
+    fake.emit(DeviceV1::in_use(), &InUse::new(vec!["Zoom".into()], Vec::new()));
     let cam = fake.trail(DEVICE_USE).unwrap();
     assert_eq!((icon_name(cam.icon.as_ref()), cam.tone), (Some("camera"), Tone::Good));
 
-    let held = InUse { camera: vec!["Zoom".into()], microphone: vec![String::new()] };
+    let held = InUse::new(vec!["Zoom".into()], vec![String::new()]);
     fake.emit(DeviceV1::in_use(), &held);
     let both = fake.trail(DEVICE_USE).unwrap();
     assert_eq!((icon_name(both.icon.as_ref()), both.tone), (Some("camera"), Tone::Warn));
     assert_eq!(both.name, "Zoom 正在使用摄像头，点击打开隐私设置 · 麦克风正在使用，点击打开隐私设置");
 
-    fake.emit(DeviceV1::in_use(), &InUse { camera: Vec::new(), microphone: vec!["Teams".into()] });
+    fake.emit(DeviceV1::in_use(), &InUse::new(Vec::new(), vec!["Teams".into()]));
     let mic = fake.trail(DEVICE_USE).unwrap();
     assert_eq!((icon_name(mic.icon.as_ref()), mic.tone), (Some("mic"), Tone::Warn));
 
@@ -345,7 +341,7 @@ fn a_marker_names_who_holds_the_camera_and_goes_when_they_let_go() {
 fn tap_marker(fake: &mut Fake<Indicators>) -> String {
     let marker = fake.trail(DEVICE_USE).unwrap();
     let surface = Surface::new(Point::Collapsed, DEVICE_USE);
-    fake.act(&surface, UserAct { action: marker.on, list: None, row: None, value: None });
+    fake.act(&surface, UserAct::new(marker.on).with_list(None).with_row(None).with_value(None));
     asked(fake, "open").last().unwrap()["target"].as_str().unwrap().to_owned()
 }
 
@@ -355,9 +351,9 @@ fn the_marker_opens_the_privacy_page_of_the_device_on_this_system() {
         [("windows", "ms-settings:privacy-webcam", "ms-settings:privacy-microphone"), ("macos", "Privacy_Camera", "Privacy_Microphone")]
     {
         let mut fake = Fake::<Indicators>::new().manifest(CARGO).system(system).start();
-        fake.emit(DeviceV1::in_use(), &InUse { camera: vec!["Zoom".into()], microphone: vec![String::new()] });
+        fake.emit(DeviceV1::in_use(), &InUse::new(vec!["Zoom".into()], vec![String::new()]));
         assert!(tap_marker(&mut fake).ends_with(camera));
-        fake.emit(DeviceV1::in_use(), &InUse { camera: Vec::new(), microphone: vec![String::new()] });
+        fake.emit(DeviceV1::in_use(), &InUse::new(Vec::new(), vec![String::new()]));
         assert!(tap_marker(&mut fake).ends_with(microphone));
     }
 }
@@ -386,7 +382,7 @@ fn the_system_overlay_is_never_hidden_on_macos_or_when_level_popup_is_off() {
 }
 
 fn field(password: bool, own: bool) -> Option<Focused> {
-    Some(Focused { kind: Kind::Edit, password, own })
+    Some(Focused::new(Kind::Edit, password, own))
 }
 
 #[test]
@@ -425,7 +421,7 @@ fn clicking_the_badge_turns_caps_lock_off_only_when_that_is_allowed() {
     let mut fake = with_caps();
     fake.emit(DeviceV1::caps_lock(), &lock(true, Some(Cause::Key)));
     let badge = fake.trail(CAPS_BADGE).unwrap();
-    fake.act(&surface, UserAct { action: badge.on, list: None, row: None, value: None });
+    fake.act(&surface, UserAct::new(badge.on).with_list(None).with_row(None).with_value(None));
     assert_eq!(asked(&fake, "set_caps_lock")[0]["on"], false);
     fake.change_settings([("badgeClick".to_owned(), false.into())].into());
     assert!(fake.trail(CAPS_BADGE).unwrap().on.is_empty());
@@ -441,7 +437,7 @@ fn a_display_that_cannot_be_dimmed_is_said_in_the_users_language() {
         let mut fake = Fake::<Indicators>::new().manifest(CARGO).locale(locale).start();
         fake.show(&widget());
         fake.emit(ScreenV1::brightness(), &brightness(0.5, true));
-        let state = BrightnessState { now: None, problem: Some("no display offers its brightness to be read".to_owned()) };
+        let state = BrightnessState::new(None).with_problem(Some("no display offers its brightness to be read".to_owned()));
         fake.emit(ScreenV1::brightness(), &state);
         let said = fake.texts(&widget());
         assert!(said.iter().any(|one| one == words), "{said:?}");
@@ -460,7 +456,7 @@ fn a_display_that_cannot_be_dimmed_is_said_in_the_users_language() {
 fn plugin_relies_on_push_watches_without_polling() {
     let mut fake = start();
     fake.pass(120_000);
-    assert_eq!(fake.emit(DeviceV1::in_use(), &InUse { camera: vec!["Zoom".into()], microphone: Vec::new() }), 1);
+    assert_eq!(fake.emit(DeviceV1::in_use(), &InUse::new(vec!["Zoom".into()], Vec::new())), 1);
     assert_eq!(fake.emit(AudioV1::volume(), &volume(0.5, false)), 1);
     assert_eq!(fake.emit(ScreenV1::brightness(), &brightness(0.5, true)), 1);
     assert!(fake.calls().is_empty());
@@ -482,7 +478,7 @@ fn every_surface_passes_the_shared_screen_checks() {
         fake.emit(ScreenV1::brightness(), &brightness(0.5, true));
         fake.audit(&widget());
 
-        fake.emit(DeviceV1::in_use(), &InUse { camera: vec!["Zoom".into()], microphone: vec!["Teams".into()] });
+        fake.emit(DeviceV1::in_use(), &InUse::new(vec!["Zoom".into()], vec!["Teams".into()]));
         fake.audit(&Surface::new(Point::Collapsed, DEVICE_USE));
 
         fake.emit(DeviceV1::caps_lock(), &lock(true, Some(Cause::Key)));
@@ -498,7 +494,7 @@ fn a_mac_says_that_only_its_own_screen_can_be_dimmed() {
     for (locale, words) in [("zh", "只能调自带屏幕"), ("en", "Built-in screen only")] {
         let mut fake = Fake::<Indicators>::new().manifest(CARGO).system("macos").locale(locale).start();
         fake.show(&widget());
-        let state = BrightnessState { now: None, problem: Some("no built-in display".to_owned()) };
+        let state = BrightnessState::new(None).with_problem(Some("no built-in display".to_owned()));
         fake.emit(ScreenV1::brightness(), &state);
         let said = fake.texts(&widget());
         assert!(said.iter().any(|one| one == words), "{said:?}");

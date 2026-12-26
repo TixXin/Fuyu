@@ -203,10 +203,7 @@ impl Door {
             self.book.forget(ends.id);
             return page(StatusCode::SERVICE_UNAVAILABLE, "{}");
         }
-        let first = Happened::Accepted {
-            link: ends.id,
-            from: self.from.to_string(),
-        };
+        let first = Happened::accepted(ends.id, self.from.to_string());
         let talk = Talk {
             book: Arc::clone(&self.book),
             owner: rules.owner.clone(),

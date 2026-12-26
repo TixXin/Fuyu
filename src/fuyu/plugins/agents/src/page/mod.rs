@@ -127,18 +127,16 @@ pub enum BgAct {
 
 fn open_page(cx: &mut Cx<Act>) {
     let island = cx.service::<IslandV1>();
-    cx.send(async move { island.open(Caller::default(), OpenIsland { page: PAGE.to_owned() }).await });
+    cx.send(async move { island.open(Caller::default(), OpenIsland::new().with_page(PAGE.to_owned())).await });
 }
 
 fn show_banner(title: String, tone: Tone, cx: &mut Cx<Act>) {
-    let banner = Banner {
-        title,
-        icon: Some(icon("bot").source),
-        tone,
-        level: Level::Active,
-        ttl_ms: BANNER_TTL_MS,
-        ..Banner::default()
-    };
+    let banner = Banner::new()
+        .with_title(title)
+        .with_icon(Some(icon("bot").source))
+        .with_tone(tone)
+        .with_level(Level::Active)
+        .with_ttl_ms(BANNER_TTL_MS);
     cx.banner(JUMP_BANNER, &banner);
 }
 
@@ -303,7 +301,7 @@ impl Agents {
         }
         let shell = cx.service::<ShellIntegrationV1>();
         cx.run(
-            async move { shell.reveal(Caller::default(), Reveal { paths: vec![path] }).await },
+            async move { shell.reveal(Caller::default(), Reveal::new(vec![path])).await },
             |result| Act::PageBg(BgAct::Revealed(result)),
         );
     }
@@ -313,7 +311,7 @@ impl Agents {
             return;
         }
         let clipboard = cx.service::<ClipboardV1>();
-        let write = WriteClipboard { content: Content::text(value), unrecorded: false };
+        let write = WriteClipboard::new(Content::text(value)).with_unrecorded(false);
         cx.run(
             async move { clipboard.write(Caller::default(), write).await },
             |result| Act::PageBg(BgAct::Copied(result)),

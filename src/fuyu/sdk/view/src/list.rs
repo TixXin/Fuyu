@@ -8,6 +8,7 @@ use crate::text::Span;
 
 /// 列表的一行：左边一块，中间最多三行，右边一排，鼠标移上去才出现的按钮，展开后的子块。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Row {
     /// 在这个列表里固定不变的编号。主程序按它认行，点击时带回来。
     pub id: String,
@@ -40,6 +41,20 @@ pub struct Row {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,
 }
+
+impl Row {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Row {
+    with_id => id: String,
+    with_lead => lead: Option<Box<Node>>,
+    with_title => title: Vec<Span>,
+    with_buttons => buttons: Vec<Button>,
+    with_children => children: Vec<Node>,
+});
 
 pub fn row_item(id: impl Into<String>, title: impl Into<String>) -> Row {
     Row { id: id.into(), title: vec![Span::new(title)], ..Row::default() }
@@ -89,6 +104,7 @@ impl Row {
 
 /// 一组行。组头和折叠归主程序：它照 `count` 算出每组占哪几行。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Group {
     pub id: String,
     pub title: String,
@@ -100,23 +116,43 @@ pub struct Group {
     pub badge: Option<String>,
 }
 
+impl Group {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Group {
+    with_id => id: String,
+    with_title => title: String,
+    with_count => count: u32,
+    with_collapsed => collapsed: bool,
+    with_badge => badge: Option<String>,
+});
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Selection {
     #[default]
     None,
     Single,
     Multi,
+    #[serde(other)]
+    Unknown,
 }
 
 /// 格子一排放几个。
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Columns {
     /// 定死几列。
     Count(u32),
     /// 按宽度算，每列至少这么宽。
     Least(f32),
+    #[serde(untagged)]
+    Unknown(#[serde(deserialize_with = "crate::unknown")] ()),
 }
 
 impl Default for Columns {
@@ -128,16 +164,20 @@ impl Default for Columns {
 /// 格子的样子。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Look {
     /// 图片格子：`lead` 放在上面撑满。
     #[default]
     Picture,
     /// 图标、按键：居中的小卡片。
     Tile,
+    #[serde(other)]
+    Unknown,
 }
 
 /// 把列表画成一格一格。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Cells {
     #[serde(default, skip_serializing_if = "is_default")]
     pub columns: Columns,
@@ -147,16 +187,34 @@ pub struct Cells {
     pub gap: Size,
 }
 
+impl Cells {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Cells { with_columns => columns: Columns });
+
 /// 拖到了哪一组的哪里，[`List::crosses`] 带回来的值。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Moved {
     pub group: String,
     /// 现在排在它前面那一行的编号，排到组尾是 `None`。
     pub before: Option<String>,
 }
 
+impl Moved {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Moved { with_group => group: String, with_before => before: Option<String> });
+
 /// 列表。短的直接把行放进 `rows`；长的只报 `total`，主程序按范围要行。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct List {
     /// 同一棵树里唯一。要行的时候用它指明是哪个列表。
     pub id: String,
@@ -219,6 +277,25 @@ pub struct List {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keys_from: Option<String>,
 }
+
+impl List {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(List {
+    with_id => id: String,
+    with_total => total: u32,
+    with_rows => rows: Vec<Row>,
+    with_groups => groups: Vec<Group>,
+    with_on_pick => on_pick: Action,
+    with_on_sort => on_sort: Action,
+    with_on_rename => on_rename: Action,
+    with_on_peek => on_peek: Action,
+    with_on_files => on_files: Action,
+    with_cells => cells: Option<Cells>,
+});
 
 /// 长列表：只报总数。
 pub fn list(id: impl Into<String>, total: u32) -> List {
@@ -330,7 +407,16 @@ impl List {
 
 /// 按范围要行的回答：从第 `from` 行起的几行。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Rows {
     pub from: u32,
     pub rows: Vec<Row>,
 }
+
+impl Rows {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Rows { with_from => from: u32, with_rows => rows: Vec<Row> });

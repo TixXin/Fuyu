@@ -239,15 +239,9 @@ fn litellm_parser_filters_models_and_download_respects_status_and_pace() {
 
     let net = Arc::new(FakeNet::default());
     net.answer(vec![
-        Chunk::Head {
-            status: 200,
-            url: SOURCE.to_owned(),
-            headers: Vec::new(),
-            not_modified: false,
-            validators: Validators::default(),
-        },
-        Chunk::Text { text: sample },
-        Chunk::End { bytes: 128 },
+        Chunk::head(200, SOURCE.to_owned(), Vec::new(), false, Validators::default()),
+        Chunk::text(sample),
+        Chunk::end(128),
     ]);
     let downloaded = poll_ready(download(
         HttpV1::proxy(NetV1::serve(Arc::clone(&net) as Arc<_>)),
@@ -256,13 +250,7 @@ fn litellm_parser_filters_models_and_download_respects_status_and_pace() {
     .expect("downloaded");
     assert_eq!(downloaded.len(), 4);
 
-    net.answer(vec![Chunk::Head {
-        status: 503,
-        url: SOURCE.to_owned(),
-        headers: Vec::new(),
-        not_modified: false,
-        validators: Validators::default(),
-    }]);
+    net.answer(vec![Chunk::head(503, SOURCE.to_owned(), Vec::new(), false, Validators::default())]);
     let err = poll_ready(download(
         HttpV1::proxy(NetV1::serve(net as Arc<_>)),
         timer as Arc<_>,

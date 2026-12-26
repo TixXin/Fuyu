@@ -50,7 +50,7 @@ impl Found {
         let state = match status.state {
             fs::State::Present => State::Present,
             fs::State::Missing => State::Missing,
-            fs::State::Unreachable => State::Unreachable,
+            _ => State::Unreachable,
         };
         Self { path, state, folder: status.kind == Some(Kind::Dir), size: status.size, remote: status.remote }
     }

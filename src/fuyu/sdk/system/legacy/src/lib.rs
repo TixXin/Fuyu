@@ -37,6 +37,7 @@ pub fn secret_name(old: &str) -> String {
 /// Where the old files are.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Home {
     /// The old data folder, written with forward slashes. None when the old app
     /// left nothing here.
@@ -44,18 +45,34 @@ pub struct Home {
     pub path: Option<String>,
 }
 
+impl Home {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Home { with_path => path: Option<String> });
+
 /// Which of the old interface settings to read.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Wanted {
     /// The old storage keys, such as `fuyu-settings`. Empty asks for all of
     /// them.
     pub keys: Vec<String>,
 }
 
+impl Wanted {
+    pub const fn new(keys: Vec<String>) -> Self {
+        Self { keys }
+    }
+}
+
 /// The old interface settings.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Settings {
     /// Each key that was there, with its value as the old app stored it: often
     /// JSON text. Passwords, tokens and the like are taken out.
@@ -64,6 +81,12 @@ pub struct Settings {
     /// `values` may miss keys the user had. Ask again on a later start before
     /// treating a missing key as never set.
     pub complete: bool,
+}
+
+impl Settings {
+    pub const fn new(values: BTreeMap<String, String>, complete: bool) -> Self {
+        Self { values, complete }
+    }
 }
 
 service! {

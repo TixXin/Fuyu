@@ -37,7 +37,7 @@ impl Picks {
         let (steer, orders) = mpsc::channel();
         {
             let mut state = self.lock();
-            let Some(active) = state.of(session) else { return Ok(Opened { session }) };
+            let Some(active) = state.of(session) else { return Ok(Opened::new(session)) };
             active.long = Some(Arc::new(steer));
             active.wants_escape = true;
         }
@@ -45,15 +45,15 @@ impl Picks {
         {
             let mut state = self.lock();
             let Some(steer) = state.of(session).and_then(|active| active.long.as_ref()) else {
-                return Ok(Opened { session });
+                return Ok(Opened::new(session));
             };
             self.stage.order(Order::Long { session, area, ear: self.ear(session), live: Arc::downgrade(steer) });
         }
         let work = move || me.roll(session, area, &orders);
         if let Err(error) = thread::Builder::new().name("fuyu-long".into()).spawn(work) {
-            self.over(session, What::Failed { reason: error.to_string(), open: false });
+            self.over(session, What::failed(error.to_string(), false));
         }
-        Ok(Opened { session })
+        Ok(Opened::new(session))
     }
 
     fn grab(&self, area: Rect) -> Option<Picture> {
@@ -81,7 +81,7 @@ impl Picks {
             return;
         }
         let Some(mut roll) = self.grab(area).and_then(Roll::new) else {
-            return self.over(session, What::Failed { reason: "the area could not be read".to_owned(), open: false });
+            return self.over(session, What::failed("the area could not be read".to_owned(), false));
         };
         self.show(session, roll.progress(true));
         let centre = (area.x + area.width / 2, area.y + area.height / 2);
@@ -123,15 +123,15 @@ impl Picks {
         let blob = encode(&picture).and_then(|png| self.blobs.put(&owner, png));
         let blob = match blob {
             Ok(blob) => blob,
-            Err(error) => return self.over(session, What::Failed { reason: error.message, open: false }),
+            Err(error) => return self.over(session, What::failed(error.message, false)),
         };
         let middle = (area.x + area.width / 2, area.y + area.height / 2);
         let display = self.screens.displays().ok().and_then(|found| {
             let holds = |bounds: Rect| middle.0 >= bounds.x && middle.0 < bounds.x + bounds.width && middle.1 >= bounds.y && middle.1 < bounds.y + bounds.height;
             found.displays.into_iter().find(|display| holds(display.bounds)).map(|display| display.id)
         });
-        let shot = Shot { blob, area, display: display.unwrap_or_default(), window: None };
-        let what = if save { What::Button { button: SAVE.to_owned(), shot } } else { What::Done(shot) };
+        let shot = Shot::new(blob, area, display.unwrap_or_default()).with_window(None);
+        let what = if save { What::button(SAVE.to_owned(), shot) } else { What::Done(shot) };
         if self.lock().of(session).is_none() {
             self.blobs.remove(&owner, blob);
             return;

@@ -1,4 +1,3 @@
-use fuyu_contracts_agents::Session;
 use fuyu_contracts_clipboard as history;
 use fuyu_contracts_island as island;
 use fuyu_contracts_planner::{notes, todos};
@@ -81,7 +80,7 @@ service! {
 
 service! {
     pub trait Commands as CommandsV1 = "commands/v1" {
-        async fn plugins(()) -> Vec<commands::Plugin>;
+        async fn plugins(()) -> Vec<commands::Plugin>, items;
         event changed -> ();
     }
 }
@@ -117,7 +116,7 @@ service! {
 
 service! {
     pub trait Harness as HarnessV1 = "agents.harness/v1" {
-        async fn put(Vec<Session>) -> ();
+        async fn put(fuyu_contracts_agents::harness::Put) -> ();
         event wanted -> ();
     }
 }

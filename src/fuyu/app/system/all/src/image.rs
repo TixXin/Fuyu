@@ -74,19 +74,14 @@ mod tests {
         let info = runtime
             .block_on(kernel.service::<ImageV1>().info(
                 Caller::default(),
-                Probe {
-                    source: source.clone(),
-                },
+                Probe::new(source.clone()),
             ))
             .expect("info");
         assert_eq!((info.width, info.height, info.format), (2, 1, Format::Gif));
         let codes = runtime
             .block_on(kernel.service::<OcrV1>().read_qr(
                 Caller::default(),
-                Look {
-                    source,
-                    region: None,
-                },
+                Look::new(source).with_region(None),
             ))
             .expect("read");
         assert!(codes.codes.is_empty());

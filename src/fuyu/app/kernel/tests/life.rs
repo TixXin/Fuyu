@@ -333,10 +333,7 @@ async fn the_page_is_asked_for_and_told_again_after_a_restart() {
     world.kernel.act(
         "@a/page",
         page.clone(),
-        UserAct {
-            value: Some(json!("typed")),
-            ..UserAct::default()
-        },
+        UserAct::default().with_value(Some(json!("typed"))),
     );
     world
         .until(|world| {

@@ -28,7 +28,7 @@ fn names(rows: &[Row]) -> Vec<String> {
 fn the_card_shows_what_fits_checks_off_and_opens_the_page() {
     let (db, island) = (Arc::new(FakeDb::default()), Arc::new(FakeIsland::default()));
     for _ in 0..2 {
-        db.answer(Page { columns: Vec::new(), rows: Vec::new() });
+        db.answer(Page::new(Vec::new(), Vec::new()));
     }
     let mut fake = Fake::<Todos>::new()
         .manifest(CARGO)
@@ -49,7 +49,7 @@ fn the_card_shows_what_fits_checks_off_and_opens_the_page() {
     let five = names(&rows(&widget(fake.plugin(), 400, &Env::default())));
     assert_eq!(five, ["one", "two", "three", "four", "five"], "the card takes one too, and nothing for blanks");
     let last = rows(&widget(fake.plugin(), 400, &Env::default()))[4].id.clone();
-    fake.act(&page, UserAct { action: Action::of(&Act::Remove(last)), ..UserAct::default() });
+    fake.act(&page, UserAct::new(Action::of(&Act::Remove(last))));
     let shown = |fake: &Fake<Todos>, tall| rows(&widget(fake.plugin(), tall, &Env::default()));
     assert_eq!(names(&shown(&fake, 130)), ["one", "two"], "a low one has no row to spare for the count");
     assert_eq!(names(&shown(&fake, 226)), ["one", "two", "three", "four"]);
@@ -57,7 +57,7 @@ fn the_card_shows_what_fits_checks_off_and_opens_the_page() {
     assert_eq!((some.len(), some[2].id.as_str()), (3, MORE));
 
     let first = some[0].id.clone();
-    let act = |act: &Act| UserAct { action: Action::of(act), ..UserAct::default() };
+    let act = |act: &Act| UserAct::new(Action::of(act));
     fake.act(&card, act(&Act::Check(first)));
     assert_eq!(names(&shown(&fake, 226)), ["two", "three", "four", "one"], "what is done goes last");
     fake.act(&card, act(&Act::Page(Some(some[1].id.clone()))));

@@ -19,7 +19,7 @@ pub struct Help {
 }
 
 fn write(clipboard: &Clipboard, text: &str) -> bool {
-    let written = clipboard.write("", Write { content: Content::text(text), unrecorded: true });
+    let written = clipboard.write("", Write::new(Content::text(text)).with_unrecorded(true));
     written.inspect_err(|error| log::warn!("the diagnostics were not copied: {error}")).is_ok()
 }
 

@@ -240,31 +240,16 @@ pub(crate) fn rect_from_cg(area: CGRect) -> Rect {
         || !area.width.is_finite()
         || !area.height.is_finite()
     {
-        return Rect {
-            x: 0,
-            y: 0,
-            width: 0,
-            height: 0,
-        };
+        return Rect::new(0, 0, 0, 0);
     }
     let x = area.x.round() as i32;
     let y = area.y.round() as i32;
     if area.width <= 0.0 || area.height <= 0.0 {
-        return Rect {
-            x,
-            y,
-            width: 0,
-            height: 0,
-        };
+        return Rect::new(x, y, 0, 0);
     }
     let right = (area.x + area.width).round() as i32;
     let bottom = (area.y + area.height).round() as i32;
-    Rect {
-        x,
-        y,
-        width: right.saturating_sub(x).max(0),
-        height: bottom.saturating_sub(y).max(0),
-    }
+    Rect::new(x, y, right.saturating_sub(x).max(0), bottom.saturating_sub(y).max(0))
 }
 
 pub(crate) fn scale_from_mode(
@@ -356,13 +341,7 @@ fn collect_displays(facts: Option<&NsScreens>) -> Vec<Display> {
             let work_area =
                 screen.map_or(bounds, |entry| visible_to_cg(entry.visible, main_height, bounds));
             let scale = display_scale(display, cg.width, screen.map(|entry| entry.backing));
-            Some(Display {
-                id: display.to_string(),
-                bounds,
-                work_area,
-                scale,
-                primary: display == main_id,
-            })
+            Some(Display::new(display.to_string(), bounds, work_area, scale, display == main_id))
         })
         .collect()
 }
@@ -449,10 +428,7 @@ impl Symbols {
                 "the display did not tell its brightness",
             ));
         }
-        Ok(Brightness {
-            level: level.clamp(0.0, 1.0),
-            settable: self.can_set(display),
-        })
+        Ok(Brightness::new(level.clamp(0.0, 1.0), self.can_set(display)))
     }
 
     fn write(&self, display: u32, level: f32) -> Result<()> {

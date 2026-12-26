@@ -167,12 +167,12 @@ fn sleep_wake_displays_awake_and_power_source_control_sampling() {
     tick(&mut fake, 2_000);
     assert!(world.timer.set_ids().contains(&SAMPLE_TIMER.to_owned()));
 
-    fake.emit(SysinfoV1::displays_awake(), &DisplaysAwake { awake: false });
+    fake.emit(SysinfoV1::displays_awake(), &DisplaysAwake::new(false));
     assert!(!world.timer.set_ids().contains(&SAMPLE_TIMER.to_owned()));
 
     world.sysinfo.set_network(5_242_880, 524_288);
     fake.pass(10_000);
-    fake.emit(SysinfoV1::displays_awake(), &DisplaysAwake { awake: true });
+    fake.emit(SysinfoV1::displays_awake(), &DisplaysAwake::new(true));
     assert!(world.timer.set_ids().contains(&SAMPLE_TIMER.to_owned()));
     assert_eq!(world.timer.set_for(SETTLE_TIMER), Some(600));
     fire_settle(&mut fake, 600);
@@ -189,12 +189,8 @@ fn sleep_wake_displays_awake_and_power_source_control_sampling() {
     assert_eq!(hot_trail.tone, Tone::Danger);
 
     let bat_before = world.sysinfo.battery_calls();
-    world.sysinfo.set_battery(Some(BatteryInfo {
-        percent: 15.0,
-        charging: false,
-        plugged_in: false,
-    }));
-    fake.emit(PowerV1::source(), &Source { battery: true });
+    world.sysinfo.set_battery(Some(BatteryInfo::new().with_percent(15.0).with_charging(false).with_plugged_in(false)));
+    fake.emit(PowerV1::source(), &Source::new(true));
     assert_eq!(world.sysinfo.battery_calls(), bat_before + 1);
     assert_eq!(fake.trail("bar").expect("battery warn").tone, Tone::Danger);
 
@@ -212,7 +208,7 @@ fn windows_background_history_and_macos_background_cadences_match_spec() {
     assert!(win.sysinfo.base_calls()[0].network);
     assert_eq!(win.sysinfo.gpu_calls().len(), 1);
 
-    win_fake.emit(SysinfoV1::displays_awake(), &DisplaysAwake { awake: false });
+    win_fake.emit(SysinfoV1::displays_awake(), &DisplaysAwake::new(false));
     assert_eq!(
         win.timer.set_for(SAMPLE_TIMER),
         Some(5_000),
@@ -242,14 +238,13 @@ fn windows_background_history_and_macos_background_cadences_match_spec() {
 fn windows_program_icons_limit_concurrency_evict_lru_and_release_blobs_on_stop() {
     let world = World::windows();
     let first_batch: Vec<ProgramUse> = (0..10)
-        .map(|i| ProgramUse {
-            name: format!("AppA{i:02}.exe"),
-            count: 1,
-            cpu_percent: (30 - i) as f64,
-            memory_bytes: (100 + i as u64) * 1024 * 1024,
-            path: Some(format!("C:/Apps/AppA{i:02}.exe")),
-            is_self: false,
-        })
+        .map(|i| ProgramUse::new()
+            .with_name(format!("AppA{i:02}.exe"))
+            .with_count(1)
+            .with_cpu_percent((30 - i) as f64)
+            .with_memory_bytes((100 + i as u64) * 1024 * 1024)
+            .with_path(Some(format!("C:/Apps/AppA{i:02}.exe")))
+            .with_is_self(false))
         .collect();
     world.sysinfo.set_programs(first_batch);
 
@@ -260,14 +255,13 @@ fn windows_program_icons_limit_concurrency_evict_lru_and_release_blobs_on_stop()
 
     for batch in 1..=7_u32 {
         let entries: Vec<ProgramUse> = (0..10)
-            .map(|i| ProgramUse {
-                name: format!("Batch{batch}App{i:02}.exe"),
-                count: 1,
-                cpu_percent: (40 - i) as f64,
-                memory_bytes: (200 + i as u64) * 1024 * 1024,
-                path: Some(format!("C:/Apps/Batch{batch}App{i:02}.exe")),
-                is_self: false,
-            })
+            .map(|i| ProgramUse::new()
+                .with_name(format!("Batch{batch}App{i:02}.exe"))
+                .with_count(1)
+                .with_cpu_percent((40 - i) as f64)
+                .with_memory_bytes((200 + i as u64) * 1024 * 1024)
+                .with_path(Some(format!("C:/Apps/Batch{batch}App{i:02}.exe")))
+                .with_is_self(false))
             .collect();
         world.sysinfo.set_programs(entries);
         tick(&mut fake, 3_000);
@@ -339,14 +333,13 @@ fn widgets_poll_at_2s_handle_five_thousand_processes_and_stop_when_hidden() {
     let many: Vec<ProgramUse> = (0..5_000_u32)
         .map(|i| {
             let group = i % 100;
-            ProgramUse {
-                name: format!("App{group:03}.exe"),
-                count: 1,
-                cpu_percent: 0.2,
-                memory_bytes: u64::from(group + 1) * 10 * 1024 * 1024,
-                path: None,
-                is_self: false,
-            }
+            ProgramUse::new()
+                .with_name(format!("App{group:03}.exe"))
+                .with_count(1)
+                .with_cpu_percent(0.2)
+                .with_memory_bytes(u64::from(group + 1) * 10 * 1024 * 1024)
+                .with_path(None)
+                .with_is_self(false)
         })
         .collect();
     world.sysinfo.set_programs(many);
@@ -357,11 +350,7 @@ fn widgets_poll_at_2s_handle_five_thousand_processes_and_stop_when_hidden() {
         "zh-CN",
         "auto",
         &status_widget(),
-        Frame {
-            width: 208,
-            height: 144,
-            dark: true,
-        },
+        Frame::new(208, 144, true),
         false,
     );
     let empty_json = serde_json::to_string(&empty_small).expect("empty small json");

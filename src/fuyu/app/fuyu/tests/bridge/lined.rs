@@ -28,8 +28,8 @@ pub fn furnishing() -> fake::Act {
                 let tree: Node = if surface.point == Point::Widget {
                     fuyu_view::button(format!("drawn:{}:{}:{}", surface.id, frame.width, pressed.load(Ordering::SeqCst))).on("Pressed").into()
                 } else {
-                    let line = Line { spans: vec![Span::new("hello"), Span::new(" words")], on: Action("LinePressed".into()), ttl_ms: 600_000, ..Line::default() };
-                    let trail = Trail { name: "beside".into(), on: Action("TrailPressed".into()), ..Trail::default() };
+                    let line = Line::new().with_spans(vec![Span::new("hello"), Span::new(" words")]).with_on(Action::new("LinePressed".into())).with_ttl_ms(600_000);
+                    let trail = Trail::new().with_name("beside".into()).with_on(Action::new("TrailPressed".into()));
                     let put = |point, content: Value| Outbound::Put { surface: Surface::new(point, "words"), content: raw(&content).expect("content") };
                     out.said.push(put(Point::Line, serde_json::to_value(line).expect("a line")));
                     out.said.push(put(Point::Collapsed, serde_json::to_value(trail).expect("a trail")));

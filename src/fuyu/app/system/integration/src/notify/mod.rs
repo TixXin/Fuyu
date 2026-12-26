@@ -93,16 +93,15 @@ impl Notifications {
     }
 
     pub fn access(&self) -> Result<Allowed> {
-        Ok(Allowed {
-            others: match &self.others {
+        Ok(Allowed::new()
+            .with_others(match &self.others {
                 Some(others) => others.access()?,
                 None => Access::Unsupported,
-            },
-            badges: match &self.dock {
+            })
+            .with_badges(match &self.dock {
                 Some(dock) => dock.access(),
                 None => Access::Unsupported,
-            },
-        })
+            }))
     }
 
     pub fn ask(&self) -> Result<Allowed> {
@@ -113,16 +112,15 @@ impl Notifications {
                 return Err(Error::busy("the user is being asked already"));
             }
         };
-        Ok(Allowed {
-            others: match &self.others {
+        Ok(Allowed::new()
+            .with_others(match &self.others {
                 Some(others) => others.ask()?,
                 None => Access::Unsupported,
-            },
-            badges: match &self.dock {
+            })
+            .with_badges(match &self.dock {
                 Some(dock) => dock.ask()?,
                 None => Access::Unsupported,
-            },
-        })
+            }))
     }
 
     pub fn senders(&self) -> Result<Vec<Sender>> {

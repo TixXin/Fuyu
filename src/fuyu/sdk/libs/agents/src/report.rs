@@ -45,7 +45,7 @@ impl<H: Harness> Desk<H> {
         self.sent = Some(self.sessions.clone());
         let (sessions, list) = (cx.service::<HarnessV1>(), self.sessions.clone());
         cx.send(async move {
-            let _ = sessions.put(Caller::default(), list).await;
+            let _ = sessions.put(Caller::default(), list.into()).await;
             Ok(())
         });
     }
@@ -59,7 +59,7 @@ impl<H: Harness> Desk<H> {
         let cards: Vec<Approval> = self.cards.iter().map(|card| approval(card, H::AGENT)).collect();
         let sessions = cx.service::<HarnessV1>();
         cx.send(async move {
-            let _ = sessions.approvals(Caller::default(), cards).await;
+            let _ = sessions.approvals(Caller::default(), cards.into()).await;
             Ok(())
         });
     }
@@ -71,6 +71,7 @@ impl<H: Harness> Desk<H> {
             approvals::Verdict::Always => Verdict::Always,
             approvals::Verdict::Deny => Verdict::Deny,
             approvals::Verdict::Answers => Verdict::Answers,
+            _ => return,
         };
         let answers = matches!(card.kind, Kind::Question(_)) == (verdict == Verdict::Answers);
         let whole = serde_json::to_string(&card.body.tool_input).is_ok_and(|input| input.len() <= MOST_INPUT);
@@ -118,21 +119,19 @@ impl<H: Harness> Desk<H> {
 
     fn tell_who(&mut self, id: &str, phone: &str, cx: &mut Cx<Act>) {
         let Some(tool) = self.card(id).map(|card| card.body.tool_name.clone()) else { return };
-        let said = Banner {
-            title: cx.tf("card.byPhone", &[("phone", &phone), ("tool", &tool)]),
-            icon: icon("smartphone").source.into(),
-            tone: Tone::Accent,
-            level: Level::Active,
-            ttl_ms: SAID_MS,
-            ..Banner::default()
-        };
+        let said = Banner::new()
+            .with_title(cx.tf("card.byPhone", &[("phone", &phone), ("tool", &tool)]))
+            .with_icon(icon("smartphone").source.into())
+            .with_tone(Tone::Accent)
+            .with_level(Level::Active)
+            .with_ttl_ms(SAID_MS);
         cx.banner("jump", &said);
     }
 
     pub(crate) fn answered(&mut self, id: String, failure: Option<String>, cx: &mut Cx<Act>) {
         let sessions = cx.service::<HarnessV1>();
         cx.send(async move {
-            let _ = sessions.answered(Caller::default(), Answered { id, failure }).await;
+            let _ = sessions.answered(Caller::default(), Answered::new(id).with_failure(failure)).await;
             Ok(())
         });
     }
@@ -144,17 +143,16 @@ fn approval(card: &Card, family: &str) -> Approval {
         Kind::Tool => (approvals::Kind::Tool, Vec::new()),
         Kind::Plan => (approvals::Kind::Plan, Vec::new()),
         Kind::Question(asked) => {
-            let question = |one: &crate::card::Question| approvals::Question {
-                question: one.question.clone(),
-                header: one.header.clone(),
-                multi: one.multi,
-                custom: true,
-                options: one
+            let question = |one: &crate::card::Question| approvals::Question::new()
+                .with_question(one.question.clone())
+                .with_header(one.header.clone())
+                .with_multi(one.multi)
+                .with_custom(true)
+                .with_options(one
                     .options
                     .iter()
-                    .map(|choice| approvals::Choice { label: choice.label.clone(), description: choice.description.clone() })
-                    .collect(),
-            };
+                    .map(|choice| approvals::Choice::new().with_label(choice.label.clone()).with_description(choice.description.clone()))
+                    .collect());
             (approvals::Kind::Question, asked.iter().map(question).collect())
         }
     };
@@ -163,20 +161,19 @@ fn approval(card: &Card, family: &str) -> Approval {
     } else {
         Vec::new()
     };
-    Approval {
-        id: card.asked.id.clone(),
-        digest: card.asked.digest.clone(),
-        agent: card.asked.args.first().map_or(family, String::as_str).to_owned(),
-        session: card.body.session_id.clone(),
-        folder: card.body.cwd.clone(),
-        host: String::new(),
-        kind,
-        tool: card.body.tool_name.clone(),
-        can_decide: input.len() <= MOST_INPUT,
-        input: cut(&input, MOST_INPUT).0,
-        at_ms: card.asked.arrived_ms,
-        deadline_ms: card.asked.deadline_ms,
-        questions,
-        always,
-    }
+    Approval::new()
+        .with_id(card.asked.id.clone())
+        .with_digest(card.asked.digest.clone())
+        .with_agent(card.asked.args.first().map_or(family, String::as_str).to_owned())
+        .with_session(card.body.session_id.clone())
+        .with_folder(card.body.cwd.clone())
+        .with_host(String::new())
+        .with_kind(kind)
+        .with_tool(card.body.tool_name.clone())
+        .with_can_decide(input.len() <= MOST_INPUT)
+        .with_input(cut(&input, MOST_INPUT).0)
+        .with_at_ms(card.asked.arrived_ms)
+        .with_deadline_ms(card.asked.deadline_ms)
+        .with_questions(questions)
+        .with_always(always)
 }

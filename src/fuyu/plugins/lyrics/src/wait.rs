@@ -36,7 +36,7 @@ pub async fn unless<A: Future>(work: A, over: impl Fn() -> bool) -> Option<A::Ou
 }
 
 pub async fn within<A: Future>(timer: &dyn Timer, millis: u64, work: A) -> Option<A::Output> {
-    let (mut work, mut over) = (pin!(work), timer.wait(Caller::default(), Wait { millis }));
+    let (mut work, mut over) = (pin!(work), timer.wait(Caller::default(), Wait::new(millis)));
     poll_fn(|context| match work.as_mut().poll(context) {
         Poll::Ready(done) => Poll::Ready(Some(done)),
         Poll::Pending => over.as_mut().poll(context).map(|_| None),

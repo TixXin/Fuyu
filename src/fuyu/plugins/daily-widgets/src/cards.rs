@@ -169,9 +169,7 @@ fn today_card(state: &DailyWidgets, env: &Env) -> Node {
         )
     };
 
-    let clock = time_text(Clock::Now {
-        zone: String::new(),
-    })
+    let clock = time_text(Clock::now(String::new()))
     .size(if compact { Size::L } else { Size::Xl });
 
     let foot = row([

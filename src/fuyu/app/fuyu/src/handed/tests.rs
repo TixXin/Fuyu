@@ -48,7 +48,7 @@ fn reads_valid_utf8_files_and_rejects_directories_large_and_binary_files() {
     fs::write(&good, "\u{feff}{\"format\":1}").unwrap();
     assert_eq!(
         read_file(&good),
-        Ok(Handed::File { name: "demo.fuyuaction".into(), text: "{\"format\":1}".into() })
+        Ok(Handed::file("demo.fuyuaction".into(), "{\"format\":1}".into()))
     );
 
     let folder = dir.path().join("dir.fuyuaction");
@@ -61,7 +61,7 @@ fn reads_valid_utf8_files_and_rejects_directories_large_and_binary_files() {
 
     let exact = dir.path().join("exact.fuyuaction");
     fs::write(&exact, vec![b'a'; MAX_FILE_BYTES]).unwrap();
-    assert!(matches!(read_file(&exact), Ok(Handed::File { name, text }) if name == "exact.fuyuaction" && text.len() == MAX_FILE_BYTES));
+    assert!(matches!(read_file(&exact), Ok(Handed::File { name, text, .. }) if name == "exact.fuyuaction" && text.len() == MAX_FILE_BYTES));
 
     let bad_utf8 = dir.path().join("bin.fuyuaction");
     fs::write(&bad_utf8, [0xff, 0xfe, 0x00]).unwrap();
@@ -212,7 +212,7 @@ impl Running for RecordingPlugin {
         for message in read_batch::<Inbound>(&batch) {
             match message.unwrap() {
                 Inbound::Start(start) => {
-                    let body = raw(&PluginReady { serves: Vec::new() }).unwrap();
+                    let body = raw(&PluginReady::new(Vec::new())).unwrap();
                     out.push(Outbound::Done { id: start.id, body });
                 }
                 Inbound::Command { id, command, input } => {
@@ -314,10 +314,10 @@ commands = [{ id = "import", title = { zh = "导", en = "Import" }, opens_island
     assert_eq!(
         parsed,
         [
-            Handed::Link { link: "fuyu://action/import?d=first".into() },
-            Handed::File { name: "item-1.fuyuaction".into(), text: "{\"n\":1}".into() },
-            Handed::File { name: "item-2.fuyuaction".into(), text: "{\"n\":2}".into() },
-            Handed::File { name: "item-3.fuyuaction".into(), text: "{\"n\":3}".into() },
+            Handed::link("fuyu://action/import?d=first".into()),
+            Handed::file("item-1.fuyuaction".into(), "{\"n\":1}".into()),
+            Handed::file("item-2.fuyuaction".into(), "{\"n\":2}".into()),
+            Handed::file("item-3.fuyuaction".into(), "{\"n\":3}".into()),
         ]
     );
     assert_eq!(opened.lock().unwrap().as_slice(), ["@a/receiver/main"; 4]);
@@ -385,9 +385,9 @@ commands = [{ id = "import", title = { zh = "导", en = "Import" }, opens_files 
     assert_eq!(
         *received.lock().unwrap(),
         [
-            Handed::File { name: "seq-1.fuyuaction".into(), text: "{\"seq\":1}".into() },
-            Handed::File { name: "seq-2.fuyuaction".into(), text: "{\"seq\":2}".into() },
-            Handed::File { name: "seq-3.fuyuaction".into(), text: "{\"seq\":3}".into() },
+            Handed::file("seq-1.fuyuaction".into(), "{\"seq\":1}".into()),
+            Handed::file("seq-2.fuyuaction".into(), "{\"seq\":2}".into()),
+            Handed::file("seq-3.fuyuaction".into(), "{\"seq\":3}".into()),
         ]
     );
     assert_eq!(kernel.plugins().len(), 1, "opening a .fuyu file never auto-installs a plugin");

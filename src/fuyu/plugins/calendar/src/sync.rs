@@ -39,14 +39,14 @@ pub fn message(problem: &Problem, t: &dyn Fn(&str) -> String) -> String {
 }
 
 fn arm(id: &str, millis: i64, cx: &mut Cx<Act>) {
-    let after = After { id: id.to_owned(), millis: millis.max(1) as u64, notice: None };
+    let after = After::new(id.to_owned(), millis.max(1) as u64);
     let timer = cx.service::<TimerV1>();
     cx.send(async move { timer.after(Caller::default(), after).await });
 }
 
 fn cancel(id: &str, cx: &mut Cx<Act>) {
     let timer = cx.service::<TimerV1>();
-    let cancel = Cancel { id: id.to_owned() };
+    let cancel = Cancel::new(id.to_owned());
     cx.send(async move { timer.cancel(Caller::default(), cancel).await.map(drop) });
 }
 
@@ -71,7 +71,7 @@ impl Calendar {
         let age = now - self.fetched_ms;
         if !force && complete && (0..REFRESH_MS).contains(&age) {
             let timer = cx.service::<TimerV1>();
-            let after = After { id: REFRESH_TIMER.to_owned(), millis: (REFRESH_MS - age) as u64, notice: None };
+            let after = After::new(REFRESH_TIMER.to_owned(), (REFRESH_MS - age) as u64);
             cx.send(async move { timer.ensure(Caller::default(), after).await.map(drop) });
             return;
         }
@@ -79,7 +79,7 @@ impl Calendar {
         self.reading.clear();
         arm(REFRESH_TIMER, REFRESH_MS, cx);
         let window = read_window(now, self.offset, "");
-        cx.publish(CalendarSourceV1::wanted(), &fuyu_contracts_planner::calendar_source::Window { from_ms: window.from, to_ms: window.to });
+        cx.publish(CalendarSourceV1::wanted(), &fuyu_contracts_planner::calendar_source::Window::new().with_from_ms(window.from).with_to_ms(window.to));
         if self.sources.is_empty() {
             self.fetched_ms = now;
         }
@@ -254,45 +254,43 @@ impl Calendar {
                 None => Some(Problem::new(SYNCING)),
             };
             if let Some(problem) = problem {
-                problems.push(Reported { source_id: source.id.clone(), message: message(&problem, &t), reason: problem.code });
+                problems.push(Reported::new().with_source_id(source.id.clone()).with_message(message(&problem, &t)).with_reason(problem.code));
             }
         }
         for (key, held) in &self.held {
             if let Some(problem) = held.problem.as_ref().filter(|_| !held.owner.is_empty()) {
-                problems.push(Reported { source_id: key.clone(), reason: problem.code.clone(), message: message(problem, &t) });
+                problems.push(Reported::new().with_source_id(key.clone()).with_reason(problem.code.clone()).with_message(message(problem, &t)));
             }
         }
         let window = read_window(now, self.offset, "");
         let events: Vec<Event> = everything.into_iter().map(|shown| shown.event).collect();
-        let listed = self.sources.iter().map(|s| Listed { id: s.id.clone(), kind: s.kind.clone(), name: s.name.clone(), host: s.host.clone() });
-        let plugins = self.held.iter().filter(|(_, held)| !held.owner.is_empty()).map(|(key, held)| Listed {
-            id: key.clone(),
-            kind: "plugin".to_owned(),
-            name: held.name.clone(),
-            host: held.owner.clone(),
-        });
-        let sources = Sources { sources: listed.chain(plugins).collect() };
+        let listed = self.sources.iter().map(|s| Listed::new().with_id(s.id.clone()).with_kind(s.kind.clone()).with_name(s.name.clone()).with_host(s.host.clone()));
+        let plugins = self.held.iter().filter(|(_, held)| !held.owner.is_empty()).map(|(key, held)| Listed::new()
+            .with_id(key.clone())
+            .with_kind("plugin".to_owned())
+            .with_name(held.name.clone())
+            .with_host(held.owner.clone()));
+        let sources = Sources::new(listed.chain(plugins).collect());
         let fetched_at_ms = (self.fetched_ms != 0).then_some(self.fetched_ms);
-        let fresh = Events {
-            events,
-            problems,
-            fetched_at_ms,
-            from_ms: window.from,
-            to_ms: window.to,
-            source_count: self.source_count() as u32,
-        };
+        let fresh = Events::new()
+            .with_events(events)
+            .with_problems(problems)
+            .with_fetched_at_ms(fetched_at_ms)
+            .with_from_ms(window.from)
+            .with_to_ms(window.to)
+            .with_source_count(self.source_count() as u32);
         let changed = {
             let mut shared = lock(&self.shared);
             let changed = shared.events.events != fresh.events || shared.events.problems != fresh.problems;
             shared.events = fresh;
             shared.sources = sources;
-            shared.window = fuyu_contracts_planner::calendar_source::Window { from_ms: window.from, to_ms: window.to };
+            shared.window = fuyu_contracts_planner::calendar_source::Window::new().with_from_ms(window.from).with_to_ms(window.to);
             shared.marks = marks;
             shared.now = now;
             changed
         };
         if changed {
-            cx.publish(CalendarV1::changed(), &Changed { fetched_at_ms: self.fetched_ms });
+            cx.publish(CalendarV1::changed(), &Changed::new().with_fetched_at_ms(self.fetched_ms));
         }
     }
 
@@ -307,7 +305,7 @@ impl Calendar {
         let health = self.health.values().cloned().collect::<Vec<_>>();
         match alerts::next_wake(&shown, &self.prefs, &self.quiet, health.into_iter(), now, self.offset) {
             Some(at) => {
-                let at = At { id: NEXT_TIMER.to_owned(), at_ms: at, notice: None };
+                let at = At::new(NEXT_TIMER.to_owned(), at);
                 let timer = cx.service::<TimerV1>();
                 cx.send(async move { timer.at(Caller::default(), at).await });
             }
@@ -349,14 +347,12 @@ impl Calendar {
         } else {
             (!started).then(|| Clock::Countdown(event.start_ms.max(0) as u64))
         };
-        let mut trail = Trail {
-            icon: Some(IconSource::Name("calendar".to_owned())),
-            text,
-            time,
-            level: Level::Active,
-            name: if event.meeting_link.is_some() { cx.tf("meeting.join_named", &[("title", &title)]) } else { title },
-            ..Trail::default()
-        };
+        let mut trail = Trail::new()
+            .with_icon(Some(IconSource::Name("calendar".to_owned())))
+            .with_text(text)
+            .with_time(time)
+            .with_level(Level::Active)
+            .with_name(if event.meeting_link.is_some() { cx.tf("meeting.join_named", &[("title", &title)]) } else { title });
         if let Some(link) = &event.meeting_link {
             trail.on = fuyu_plugin::view::Action::of(&Act::Join(link.clone()));
         }
@@ -386,14 +382,12 @@ impl Calendar {
             cx.t("meeting.started").to_owned()
         };
         let until = alerts::banner_window(&self.prefs, event.start_ms, event.end_ms).1;
-        let mut banner = Banner {
-            title: self.title_of(due, cx),
-            body,
-            icon: Some(IconSource::Name("calendar".to_owned())),
-            level: Level::Urgent,
-            ttl_ms: (until - now).max(1_000) as u64,
-            ..Banner::default()
-        };
+        let mut banner = Banner::new()
+            .with_title(self.title_of(due, cx))
+            .with_body(body)
+            .with_icon(Some(IconSource::Name("calendar".to_owned())))
+            .with_level(Level::Urgent)
+            .with_ttl_ms((until - now).max(1_000) as u64);
         if let Some(link) = &event.meeting_link {
             banner.buttons = vec![button(cx.t("meeting.join")).primary().on(Act::Join(link.clone()))];
         }
@@ -429,7 +423,7 @@ impl Calendar {
                 (cx.tf("eve.named", &[("name", &name)]), cx.tf("eve.days", &[("n", &length)]))
             }
         };
-        let banner = Banner { title, body, icon: Some(IconSource::Name("calendar".to_owned())), ..Banner::default() };
+        let banner = Banner::new().with_title(title).with_body(body).with_icon(Some(IconSource::Name("calendar".to_owned())));
         cx.banner(EVE_BANNER, &banner);
         self.eve_reminded = today;
     }
@@ -448,13 +442,11 @@ impl Calendar {
         let Some((id, health)) = due.map(|(id, health)| (id.clone(), health.clone())) else { return };
         let Some(source) = self.sources.iter().find(|source| source.id == id) else { return };
         let why = message(&Problem::new(&health.code), &|key| cx.t(key).to_owned());
-        let banner = Banner {
-            title: cx.tf("health.title", &[("name", &source.name)]),
-            body: cx.tf("health.body", &[("why", &why), ("n", &health.failures)]),
-            icon: Some(IconSource::Name("calendar".to_owned())),
-            buttons: vec![button(cx.t("health.retry")).on(Act::Refresh)],
-            ..Banner::default()
-        };
+        let banner = Banner::new()
+            .with_title(cx.tf("health.title", &[("name", &source.name)]))
+            .with_body(cx.tf("health.body", &[("why", &why), ("n", &health.failures)]))
+            .with_icon(Some(IconSource::Name("calendar".to_owned())))
+            .with_buttons(vec![button(cx.t("health.retry")).on(Act::Refresh)]);
         cx.banner(HEALTH_BANNER, &banner);
         self.dismissed.insert(id.clone(), health.signature());
         self.ui.banner_health = Some(id);

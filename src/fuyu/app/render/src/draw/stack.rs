@@ -20,11 +20,13 @@ pub(super) fn stack(made: &view::Stack, id: SharedString, at: &At, window: &mut 
             view::Align::Center => Align::Center,
             view::Align::End => Align::End,
             view::Align::Between => Align::Between,
+            _ => Align::Stretch,
         })
         .fill(match made.fill {
             view::Fill::None => Fill::None,
             view::Fill::Card => Fill::Card,
             view::Fill::Sunken => Fill::Sunken,
+            _ => Fill::None,
         })
         .grow(made.grow)
         .wrap(made.wrap)

@@ -66,10 +66,7 @@ mod tests {
 
         fn song(&mut self, _: u64) -> Result<Song, Trouble> {
             Ok(Song {
-                track: Track {
-                    title: "A made-up song".into(),
-                    ..Track::default()
-                },
+                track: Track::new().with_title("A made-up song".into()),
                 artwork: true,
             })
         }
@@ -82,10 +79,7 @@ mod tests {
                 } else {
                     Playback::Playing
                 },
-                can: Can {
-                    play_pause: true,
-                    ..Can::default()
-                },
+                can: Can::new().with_play_pause(true),
                 shuffle: None,
                 repeat: None,
                 rate: 1.0,
@@ -156,9 +150,7 @@ mod tests {
         assert_eq!(first.sessions[0].playback, Playback::Playing);
 
         let service = kernel.service::<MediaSessionV1>();
-        let target = || Target {
-            id: "player.exe".into(),
-        };
+        let target = || Target::new().with_id("player.exe".into());
         runtime
             .block_on(service.play_pause(Caller::default(), target()))
             .expect("done");
@@ -175,7 +167,7 @@ mod tests {
             .block_on(
                 kernel
                     .service::<BlobV1>()
-                    .size(Caller::default(), Id { id: cover.blob }),
+                    .size(Caller::default(), Id::new(cover.blob)),
             )
             .expect("held");
         assert_eq!((cover.size, size), (3, 3));

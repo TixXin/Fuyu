@@ -156,14 +156,8 @@ mod tests {
         part_of::<TimerV1, fuyu_system_base::timer::TimerV1>();
         part_of::<NetV1, fuyu_system_net::net::NetV1>();
 
-        let head = fuyu_system_net::net::Chunk::Head {
-            status: 200,
-            url: "https://example.com".into(),
-            headers: vec![("x".into(), "y".into())],
-            not_modified: false,
-            validators: Default::default(),
-        };
-        let end = fuyu_system_net::net::Chunk::End { bytes: 12 };
+        let head = fuyu_system_net::net::Chunk::head(200, "https://example.com".into(), vec![("x".into(), "y".into())], false, Default::default());
+        let end = fuyu_system_net::net::Chunk::end(12);
         let parsed_head: HttpChunk = serde_json::from_value(serde_json::to_value(&head).expect("head")).expect("slim head");
         let parsed_end: HttpChunk = serde_json::from_value(serde_json::to_value(&end).expect("end")).expect("slim end");
         assert_eq!(parsed_head, HttpChunk { status: Some(200), text: String::new() });

@@ -171,13 +171,13 @@ impl Devices {
         self.legacy_failures = self.legacy_failures.saturating_add(1);
         let millis = retry_after(self.legacy_failures);
         let timer = cx.service::<TimerV1>();
-        let after = After { id: LEGACY_RETRY_TIMER.to_owned(), millis, notice: None };
+        let after = After::new(LEGACY_RETRY_TIMER.to_owned(), millis);
         cx.send(async move { timer.after(Caller::default(), after).await });
     }
 
     fn cancel_legacy_retry(&self, cx: &mut Cx<Act>) {
         let timer = cx.service::<TimerV1>();
-        let cancel = Cancel { id: LEGACY_RETRY_TIMER.to_owned() };
+        let cancel = Cancel::new(LEGACY_RETRY_TIMER.to_owned());
         cx.send(async move { timer.cancel(Caller::default(), cancel).await.map(drop) });
     }
 

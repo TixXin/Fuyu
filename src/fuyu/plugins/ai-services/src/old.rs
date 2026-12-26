@@ -56,7 +56,7 @@ async fn fetch(
         let (keys_owed, moved) = adopt_keys(&*legacy).await;
         return Ok(Some(Found { keys_owed, moved, ..Found::default() }));
     }
-    let wanted = Wanted { keys: vec![SETTINGS_KEY.to_owned()] };
+    let wanted = Wanted::new(vec![SETTINGS_KEY.to_owned()]);
     let settings = legacy.settings(Caller::default(), wanted).await?;
     if !settings.complete {
         return Ok(None);

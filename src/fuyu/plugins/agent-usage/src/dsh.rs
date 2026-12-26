@@ -1,7 +1,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use fuyu_system_data::fs::Kind;
-use fuyu_system_net::net::{ProxyChoice, Request};
+use fuyu_system_net::net::ProxyChoice;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -518,10 +518,7 @@ async fn send_once(
         ("Accept".to_owned(), "application/json".to_owned()),
     ];
     let base = http::get(url, headers, TIMEOUT_MS);
-    let direct = Request {
-        proxy: ProxyChoice::Direct,
-        ..base.clone()
-    };
+    let direct = base.clone().with_proxy(ProxyChoice::Direct);
     let answer = match http::send(&*host.net, direct).await {
         Some(answer) => answer,
         None => match proxy {

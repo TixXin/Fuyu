@@ -16,13 +16,9 @@ use super::{
 };
 
 fn staying(id: &str, act: &str) -> Keep {
-    Keep {
-        id: id.into(),
-        program: own_program(),
-        args: HELPER.map(str::to_owned).to_vec(),
-        env: [(ACT.to_owned(), act.to_owned())].into(),
-        ..Keep::default()
-    }
+    Keep::new(id.into(), own_program())
+        .with_args(HELPER.map(str::to_owned).to_vec())
+        .with_env([(ACT.to_owned(), act.to_owned())].into())
 }
 
 fn keep(processes: &Processes, keep: Keep) -> std::result::Result<Kept, Failure> {
@@ -31,7 +27,7 @@ fn keep(processes: &Processes, keep: Keep) -> std::result::Result<Kept, Failure>
 
 fn follow(processes: &Processes, kept: &Kept, after: u64) -> (Flow, Heard) {
     let heard = Heard::default();
-    let follow = Follow { id: kept.id.clone(), run: kept.run, after };
+    let follow = Follow::new(kept.id.clone(), kept.run).with_after(after);
     let mut flow = processes.follow("a", follow, heard.out());
     let _ = begin(&mut flow);
     (flow, heard)
@@ -91,19 +87,19 @@ fn the_end_comes_last_and_the_record_stays_until_it_is_let_go() {
     assert!(seqs.is_sorted() && seqs.windows(2).all(|two| two[0] + 1 == two[1]));
     assert_eq!(all.last().unwrap()["ended"]["code"], 5);
     let record = processes.residents.kept("a").pop().unwrap();
-    let ended = Some(Ended { code: Some(5), truncated: false });
+    let ended = Some(Ended::new().with_code(Some(5)).with_truncated(false));
     assert_eq!(record.ended, ended);
     let (_late, late) = follow(&processes, &kept, 0);
     let late = late.take();
     assert_eq!(late.len(), KEPT_LINES);
     assert!(is_over(&late));
-    let after = |after: u64| Follow { id: "one".into(), run: kept.run, after };
+    let after = |after: u64| Follow::new("one".into(), kept.run).with_after(after);
     let last = seqs[seqs.len() - 1];
     let lines = |after: Follow| processes.residents.lines("a", &after);
     assert_eq!(lines(after(0)).unwrap().len(), KEPT_LINES);
     assert_eq!(lines(after(last - 1)).unwrap().pop().unwrap().ended, ended);
     assert!(lines(after(last)).unwrap().is_empty());
-    assert!(lines(Follow { run: kept.run + 1, ..after(0) }).is_err());
+    assert!(lines(after(0).with_run(kept.run + 1)).is_err());
     let again = keep(&processes, staying("one", "count")).unwrap();
     assert!(again.run > kept.run);
     assert!(oneshot::wait(processes.let_go("a", "one".into())).unwrap());
@@ -126,7 +122,7 @@ fn what_was_printed_right_before_the_end_arrives_whole() {
     assert!(said.iter().map(String::as_str).eq((1..=4000).map(|at| format!("line {at}")).collect::<Vec<_>>()));
     assert_eq!(all.last().unwrap()["ended"], serde_json::json!({ "code": 5 }));
     let ended_at = all.last().unwrap()["seq"].as_u64().unwrap();
-    let whole = Follow { id: "one".into(), run: kept.run, after: 0 };
+    let whole = Follow::new("one".into(), kept.run).with_after(0);
     let remembered = processes.residents.lines("a", &whole).unwrap();
     let (_late, late) = follow(&processes, &kept, 0);
     let first_told = late.take()[0]["seq"].as_u64().unwrap();
@@ -138,8 +134,8 @@ fn what_was_printed_right_before_the_end_arrives_whole() {
 #[test]
 fn an_end_told_before_there_was_a_word_for_missing_lines_is_still_read() {
     let old: Said = serde_json::from_str(r#"{"seq":3,"line":"","error":false,"ended":{"code":7}}"#).unwrap();
-    assert_eq!(old.ended, Some(Ended { code: Some(7), truncated: false }));
-    let cut = Ended { code: None, truncated: true };
+    assert_eq!(old.ended, Some(Ended::new().with_code(Some(7)).with_truncated(false)));
+    let cut = Ended::new().with_code(None).with_truncated(true);
     let told = serde_json::to_value(cut).unwrap();
     assert_eq!(told, serde_json::json!({ "code": null, "truncated": true }));
     assert_eq!(serde_json::from_value::<Ended>(told).unwrap(), cut);
@@ -177,7 +173,7 @@ fn another_command_under_the_same_name_takes_the_place_of_the_first() {
     let second = keep(&processes, staying("one", "sleep")).unwrap();
     assert!(ended(first.pid));
     assert_eq!(oneshot::wait(&mut flow).unwrap_err().code, "not-found");
-    let gone = Follow { id: "one".into(), run: first.run, after: 0 };
+    let gone = Follow::new("one".into(), first.run).with_after(0);
     let stale = processes.follow("a", gone, Heard::default().out());
     assert_eq!(oneshot::wait(stale).unwrap_err().code, "not-found");
     assert_eq!(processes.residents.kept("a"), [second]);
@@ -195,7 +191,7 @@ fn letting_go_ends_what_the_program_started_too() {
     let grandchild = written(&file).expect("the grandchild started");
     let service = ProcessService(processes);
     let caller = || Caller::of(&"b".into());
-    let id = || KeptId { id: "one".into() };
+    let id = || KeptId::new("one".into());
     assert_eq!(oneshot::wait(service.let_go(caller(), id())), Ok(false), "it is another's");
     let caller = Caller::of(&"a".into());
     assert_eq!(oneshot::wait(service.let_go(caller, id())), Ok(true));
@@ -217,9 +213,9 @@ fn what_cannot_be_kept_is_refused() {
     let code = |wrong: Keep| keep(&processes, wrong).unwrap_err().code;
     assert_eq!(code(staying("", "stay")), Failure::BAD_PARAMS);
     assert_eq!(code(staying(&"x".repeat(129), "stay")), Failure::BAD_PARAMS);
-    let missing = Keep { program: "fuyu-no-such-program".into(), ..staying("one", "stay") };
+    let missing = staying("one", "stay").with_program("fuyu-no-such-program".into());
     assert_eq!(code(missing), "not-found");
-    let nowhere = Keep { cwd: Some("Z:/fuyu/none".into()), ..staying("one", "stay") };
+    let nowhere = staying("one", "stay").with_cwd(Some("Z:/fuyu/none".into()));
     let code = code(nowhere);
     assert!(code == "not-found" || code == Failure::BAD_PARAMS, "{code}");
 }
@@ -239,7 +235,7 @@ fn lines_are_put_together_from_pieces_and_long_ones_are_cut() {
 }
 
 fn with(input: &str, keep: Keep) -> Keep {
-    Keep { input: Some(input.into()), ..keep }
+    keep.with_input(Some(input.into()))
 }
 
 #[test]

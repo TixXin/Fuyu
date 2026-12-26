@@ -75,7 +75,7 @@ impl Service {
         if let Some((_, blob)) = cover.filter(|(held, _)| *held == key) {
             return Ok(Some(blob));
         }
-        let Some(found) = self.sessions.artwork(Caller::default(), Session { id }).await? else { return Ok(None) };
+        let Some(found) = self.sessions.artwork(Caller::default(), Session::new().with_id(id)).await? else { return Ok(None) };
         self.handle.post(Act::Lent(key, found.blob));
         Ok(Some(found.blob))
     }
@@ -125,10 +125,10 @@ impl Media for Service {
         Box::pin(async move {
             let Some(blob) = self.picture().await? else { return Ok(None) };
             if let Some(plugin) = caller.plugin() {
-                let lend = Lend { id: blob, plugin: plugin.to_owned(), seconds: COVER_SECONDS };
+                let lend = Lend::new(blob, plugin.to_owned(), COVER_SECONDS);
                 self.blob.lend(Caller::default(), lend).await?;
             }
-            Ok(Some(Cover { blob }))
+            Ok(Some(Cover::new(blob)))
         })
     }
 }

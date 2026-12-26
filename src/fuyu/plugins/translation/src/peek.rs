@@ -61,13 +61,14 @@ impl Translation {
             Selection::Elevated => self.tell(&Trouble::Text("elevated"), cx),
             Selection::Unsaved => self.tell(&Trouble::Text("unsaved"), cx),
             Selection::Unpermitted => self.tell(&Trouble::Text("unpermitted"), cx),
-            Selection::Nothing | Selection::Busy => {
+            Selection::Nothing => {
                 let running = Running { id: self.next(), ..Running::default() };
                 let (reader, apps) = (Self::reader(cx), cx.service::<AppsV1>());
                 let id = running.id;
                 cx.run(async move { reader.instead_of_a_selection(&*apps).await }, move |found| Act::Instead(id, found));
                 self.peek.running = Some(running);
             }
+            _ => {}
         }
     }
 
@@ -129,11 +130,7 @@ impl Translation {
     }
 
     fn finish(&mut self, translated: String, cx: &mut Cx<Act>) {
-        let line = Line {
-            spans: vec![Span::new(one_line(&translated, MAX_LINE))],
-            level: Level::Active,
-            ..Line::default()
-        };
+        let line = Line::new().with_spans(vec![Span::new(one_line(&translated, MAX_LINE))]).with_level(Level::Active);
         self.peek.output = translated;
         self.show(line, cx);
     }
@@ -154,11 +151,9 @@ impl Translation {
             Trouble::Text("off") if self.peek.from_screen => cx.t("say.offForScreen").to_owned(),
             trouble => trouble.say(cx),
         };
-        let line = Line {
-            spans: vec![Span::new(one_line(&said, MAX_LINE)).tone(Tone::Warn)],
-            level: Level::Urgent,
-            ..Line::default()
-        };
+        let line = Line::new()
+            .with_spans(vec![Span::new(one_line(&said, MAX_LINE)).tone(Tone::Warn)])
+            .with_level(Level::Urgent);
         self.show(line, cx);
     }
 

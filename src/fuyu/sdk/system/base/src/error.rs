@@ -52,6 +52,7 @@ impl Code {
 
 /// What a system capability answers when it cannot do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Error {
     /// What kind of failure this is.
     pub code: Code,
@@ -61,6 +62,8 @@ pub struct Error {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permission: Option<String>,
 }
+
+fuyu_api::setters!(Error { with_permission => permission: Option<String> });
 
 /// The result of a system capability call.
 pub type Result<T> = std::result::Result<T, Error>;

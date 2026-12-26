@@ -67,7 +67,7 @@ impl ExternalStorage {
         let id = id.to_owned();
         cx.send(async move {
             timer
-                .after(Caller::default(), After { id, millis, notice: None })
+                .after(Caller::default(), After::new(id, millis))
                 .await
         });
     }
@@ -76,7 +76,7 @@ impl ExternalStorage {
         let timer = cx.service::<TimerV1>();
         let id = id.to_owned();
         cx.send(async move {
-            let _ = timer.cancel(Caller::default(), Cancel { id }).await?;
+            let _ = timer.cancel(Caller::default(), Cancel::new(id)).await?;
             Ok(())
         });
     }
@@ -224,7 +224,7 @@ impl ExternalStorage {
             let island = cx.service::<IslandV1>();
             cx.send(async move {
                 island
-                    .open(Caller::default(), IslandOpen { page: PAGE_ID.to_owned() })
+                    .open(Caller::default(), IslandOpen::new().with_page(PAGE_ID.to_owned()))
                     .await
             });
         }

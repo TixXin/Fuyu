@@ -43,8 +43,8 @@ impl<P: Plugin> Runtime<P> {
         for message in batch {
             match message {
                 Ok(message) => self.take(message),
-                Err(Unknown { id: Some(id) }) => self.failed(id, Failure::new(Failure::UNSUPPORTED, "unknown message")),
-                Err(Unknown { id: None }) => {}
+                Err(Unknown { id: Some(id), .. }) => self.failed(id, Failure::new(Failure::UNSUPPORTED, "unknown message")),
+                Err(Unknown { id: None, .. }) => {}
             }
         }
         self.settle();
@@ -148,8 +148,8 @@ impl<P: Plugin> Runtime<P> {
                 self.dirty |= final_value;
             }
             Inbound::Rows { id, surface, list, from, to } => {
-                let rows = self.plugin.rows(&surface, &list, from, to, &self.core.env);
-                self.done(id, &Rows { from, rows });
+                let rows = self.plugin.rows(crate::RowsRequest::new(&surface, &list, from..to, &self.core.env));
+                self.done(id, &Rows::new().with_from(from).with_rows(rows));
             }
             Inbound::Act { surface, act, .. } => self.user(surface, act),
             Inbound::Visible { surface, visible } => {
@@ -183,7 +183,7 @@ impl<P: Plugin> Runtime<P> {
                 self.dirty = true;
             }
             Inbound::Command { id, command, input } => {
-                let act = UserAct { value: input, ..UserAct::default() };
+                let act = UserAct::default().with_value(input);
                 self.core.user = Some((None, act));
                 let (plugin, mut cx) = self.cx();
                 plugin.command(&command, &mut cx);
@@ -243,18 +243,19 @@ impl<P: Plugin> Runtime<P> {
         env.utc_offset_min = start.utc_offset_min;
         env.data_dir = start.data_dir;
         env.system = start.system;
+        env.view_nodes = start.view_nodes;
         self.saved = self.state().or(start.state);
         let (plugin, mut cx) = self.cx();
         plugin.start(&mut cx);
         let serves = self.core.served.entries().iter().map(|(name, _)| (*name).to_owned()).collect();
-        self.done(start.id, &Ready { serves });
+        self.done(start.id, &Ready::new(serves));
         self.dirty = true;
     }
 
     fn serve(&mut self, id: u64, service: String, method: String, body: Box<RawValue>, caller: Vec<String>) {
         let wire = self.core.served.get(service.as_str()).cloned();
         let link = self.core.link.clone();
-        let caller = Caller { path: caller.into_iter().map(Into::into).collect(), ..Caller::default() };
+        let caller = Caller::new().with_path(caller.into_iter().map(Into::into).collect());
         let parts = Parts::new(std::sync::Arc::new({
             let link = link.clone();
             move |body| link.push(Outbound::Part { id, body: text_of(body) })

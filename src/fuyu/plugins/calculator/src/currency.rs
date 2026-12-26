@@ -171,14 +171,11 @@ async fn download_body(
     pace: &mut Pace,
     url: &str,
 ) -> Result<String, Failure> {
-    let request = Request {
-        url: url.to_owned(),
-        headers: vec![("Accept".into(), "application/json".into())],
-        connect_timeout_ms: REQUEST_TIMEOUT_MS,
-        idle_timeout_ms: REQUEST_TIMEOUT_MS,
-        total_timeout_ms: REQUEST_TIMEOUT_MS,
-        ..Request::default()
-    };
+    let request = Request::new(url.to_owned())
+        .with_headers(vec![("Accept".into(), "application/json".into())])
+        .with_connect_timeout_ms(REQUEST_TIMEOUT_MS)
+        .with_idle_timeout_ms(REQUEST_TIMEOUT_MS)
+        .with_total_timeout_ms(REQUEST_TIMEOUT_MS);
     let acc: Arc<Mutex<Result<String, Failure>>> = Arc::new(Mutex::new(Ok(String::new())));
     let acc_chunk = Arc::clone(&acc);
     let (out, handled) = each::<Chunk>(move |chunk| {
@@ -188,7 +185,7 @@ async fn download_body(
             Chunk::Head { status, .. } if status / 100 != 2 => {
                 *guard = Err(Failure::new("http", format!("HTTP {status}")));
             }
-            Chunk::Text { text } => {
+            Chunk::Text { text, .. } => {
                 if buf.len() + text.len() > MAX_RESPONSE_BYTES {
                     *guard = Err(Failure::new("too-large", "response too large"));
                 } else {

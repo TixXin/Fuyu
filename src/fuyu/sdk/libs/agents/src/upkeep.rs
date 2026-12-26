@@ -38,7 +38,7 @@ impl<H: Harness> Desk<H> {
             && next != self.alarm
         {
             let timer = cx.service::<TimerV1>();
-            let at = At { id: ALARM.to_owned(), at_ms: at_ms.try_into().unwrap_or(i64::MAX), notice: None };
+            let at = At::new(ALARM.to_owned(), at_ms.try_into().unwrap_or(i64::MAX));
             cx.send(async move {
                 let _ = timer.at(Caller::default(), at).await;
                 Ok(())

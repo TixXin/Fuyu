@@ -135,10 +135,7 @@ pub fn session_key(session: &Session) -> String {
 
 pub fn parse_key(key: &str) -> Option<Key> {
     let (agent, id) = key.split_once(':')?;
-    (!agent.is_empty() && !id.is_empty()).then(|| Key {
-        agent: agent.to_owned(),
-        id: id.to_owned(),
-    })
+    (!agent.is_empty() && !id.is_empty()).then(|| Key::new(agent.to_owned(), id.to_owned()))
 }
 
 pub fn is_test_session(session: &Session) -> bool {
@@ -254,6 +251,7 @@ pub fn raw_phase(session: &Session) -> Phase {
             Status::Waiting | Status::Done => Phase::Done,
             Status::Failed => Phase::Failed,
             Status::Idle | Status::Working => Phase::Idle,
+            _ => Phase::Idle,
         };
     }
     match session.status {
@@ -263,6 +261,7 @@ pub fn raw_phase(session: &Session) -> Phase {
         Status::Waiting => Phase::Waiting,
         Status::Done => Phase::Done,
         Status::Failed => Phase::Failed,
+        _ => Phase::Idle,
     }
 }
 

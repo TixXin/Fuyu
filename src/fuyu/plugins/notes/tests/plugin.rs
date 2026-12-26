@@ -88,7 +88,7 @@ impl World {
 
     fn call(&self, fake: &mut Fake<Notes>, method: &str, body: Json) {
         let now = i64::try_from(fake.now()).unwrap();
-        self.timer.set_now(Now { unix_ms: now, utc_offset_minutes: 480 });
+        self.timer.set_now(Now::new(now, 480));
         fake.send(Inbound::Call {
             id: 9_000,
             service: NotesV1::NAME.to_owned(),
@@ -130,7 +130,7 @@ fn type_body(fake: &mut Fake<Notes>, text: &str) {
 
 fn due(fake: &mut Fake<Notes>, id: &str) {
     let at = i64::try_from(fake.now()).unwrap();
-    let due = Due { id: id.to_owned(), seq: 1, due_ms: at, fired_ms: at, missed: false };
+    let due = Due::new(id.to_owned(), 1, at, at).with_missed(false);
     assert_eq!(fake.emit(TimerV1::due(), &due), 1);
 }
 
@@ -235,10 +235,10 @@ fn another_program_appends_without_undoing_what_is_being_typed() {
 fn a_picture_is_copied_in_and_a_large_one_changes_nothing() {
     let world = World::default();
     let mut fake = world.start();
-    world.image.set_info(Info { size: 26 * 1024 * 1024, ..Info::default() });
+    world.image.set_info(Info::default().with_size(26 * 1024 * 1024));
     world.call(&mut fake, "attach", json!({ "path": "C:/shots/a.jpg", "label": "截图" }));
     assert!(contents(&fake).is_empty() && world.image.runs().is_empty());
-    world.image.set_info(Info { size: 1024, ..Info::default() });
+    world.image.set_info(Info::default().with_size(1024));
     world.call(&mut fake, "attach", json!({ "path": "a.jpg", "label": "截图" }));
     assert!(contents(&fake).is_empty());
     world.call(&mut fake, "attach", json!({ "path": "C:/shots/a.jpg", "label": "截图" }));
@@ -270,7 +270,7 @@ fn another_time_zone_changes_the_day_at_once() {
     fake.click(&page(), "今天的笔记");
     type_body(&mut fake, "written at home");
     fake.click(&page(), "返回笔记列表");
-    let now = Now { unix_ms: i64::try_from(fake.now()).unwrap(), utc_offset_minutes: 960 };
+    let now = Now::new(i64::try_from(fake.now()).unwrap(), 960);
     assert_eq!(fake.emit(TimerV1::clock(), &now), 1);
     assert_eq!(lock(&fake.plugin().book).day_note(D, now.unix_ms).note, "written at home");
     assert!(lock(&fake.plugin().book).day_note(D, now.unix_ms).archived);
@@ -349,7 +349,7 @@ fn a_file_that_cannot_be_opened_is_neither_written_nor_edited() {
 
 fn texts(rows: Vec<(&str, String)>) -> Page {
     let rows = rows.into_iter().map(|(key, value)| vec![Value::Text(key.to_owned()), Value::Text(value)]).collect();
-    Page { columns: Vec::new(), rows }
+    Page::new(Vec::new(), rows)
 }
 
 #[test]
@@ -406,11 +406,11 @@ fn picking_a_result_opens_that_note() {
     type_body(&mut fake, "kept");
     let id = fake.plugin().open.as_ref().unwrap().id.clone();
     fake.click(&page(), "返回笔记列表");
-    let run = Run { run: 7, plugin: "@fuyu/notes".to_owned(), source: "notes".to_owned(), item: id.clone(), ..Run::default() };
+    let run = Run::new().with_run(7).with_plugin("@fuyu/notes".to_owned()).with_source("notes".to_owned()).with_item(id.clone());
     assert_eq!(fake.emit(SearchSourceV1::run(), &run), 1);
     assert_eq!(fake.plugin().open.as_ref().map(|open| open.id.as_str()), Some(id.as_str()));
     assert_eq!(world.search.ran().last().map(|ran| (ran.run, ran.page.as_str())), Some((7, "main")));
-    fake.emit(SearchSourceV1::run(), &Run { run: 8, item: "no-such-note".to_owned(), ..run });
+    fake.emit(SearchSourceV1::run(), &run.with_run(8).with_item("no-such-note".to_owned()));
     assert_eq!(world.search.ran().last().and_then(|ran| ran.problem.clone()).as_deref(), Some("这篇笔记已经删了"));
 }
 
@@ -435,17 +435,17 @@ fn the_note_of_today_goes_to_sync_and_what_it_writes_back_is_kept() {
     let world = World::default();
     let mut fake = world.start();
     let at = i64::try_from(fake.now()).unwrap();
-    world.timer.set_now(Now { unix_ms: at, utc_offset_minutes: 480 });
+    world.timer.set_now(Now::new(at, 480));
     assert!(world.sync.offers().iter().any(|offer| offer.store == NOTES));
-    let ask = |number| Wanted::Changes(Since { ask: number, store: NOTES.to_owned(), since: 0 });
+    let ask = |number| Wanted::Changes(Since::new().with_ask(number).with_store(NOTES.to_owned()).with_since(0));
 
     fake.emit(SyncDataV1::asked(), &ask(1));
     let first = world.sync.pages().pop().unwrap().entries.remove(0);
     assert!(first.value.get("text").is_none());
 
     let value = serde_json::json!({ "text": "from the other one" });
-    let entry = Entry { id: first.id.clone(), value, ..Entry::default() };
-    let write = Write { ask: 2, store: NOTES.to_owned(), entries: vec![entry] };
+    let entry = Entry::new().with_id(first.id.clone()).with_value(value);
+    let write = Write::new(2, NOTES.to_owned(), vec![entry]);
     fake.emit(SyncDataV1::asked(), &Wanted::Write(write));
     assert_eq!(contents(&fake), ["from the other one"]);
 

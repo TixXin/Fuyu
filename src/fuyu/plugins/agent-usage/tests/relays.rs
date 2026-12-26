@@ -277,16 +277,8 @@ impl Net for Sub2ApiNet {
             (404, "{}")
         };
         Box::pin(async move {
-            out.send(&Chunk::Head {
-                status,
-                url: String::new(),
-                headers: Vec::new(),
-                not_modified: false,
-                validators: Validators::default(),
-            })?;
-            out.send(&Chunk::Text {
-                text: body.to_owned(),
-            })
+            out.send(&Chunk::head(status, String::new(), Vec::new(), false, Validators::default()))?;
+            out.send(&Chunk::text(body.to_owned()))
         })
     }
 
@@ -304,7 +296,7 @@ fn drop_secret(secrets: &FakeSecrets, name: &str) {
     use std::pin::pin;
     use std::task::{Context, Poll, Waker};
     let caller = Caller::of(&Arc::from("test-plugin"));
-    let gone = secrets.remove(caller, Remove { name: name.to_owned() });
+    let gone = secrets.remove(caller, Remove::new(name.to_owned()));
     assert!(matches!(pin!(gone).poll(&mut Context::from_waker(Waker::noop())), Poll::Ready(Ok(()))));
 }
 
@@ -315,10 +307,7 @@ fn futures_secret(secrets: &FakeSecrets, name: &str) -> Option<String> {
     let caller = Caller::of(&Arc::from("test-plugin"));
     let fut = secrets.get(
         caller,
-        Get {
-            name: name.to_owned(),
-            plugin: None,
-        },
+        Get::new(name.to_owned()).with_plugin(None),
     );
     match pin!(fut).poll(&mut Context::from_waker(Waker::noop())) {
         Poll::Ready(Ok(secret)) => Some(secret.value),
@@ -329,11 +318,7 @@ fn futures_secret(secrets: &FakeSecrets, name: &str) -> Option<String> {
 #[test]
 fn sub2api_refreshes_on_401_writes_new_tokens_and_retries_auth_me() {
     let fs = Arc::new(FakeFs::default());
-    fs.set_known(KnownDirs {
-        home: Some("C:\\home".to_owned()),
-        temp: Some("C:\\temp".to_owned()),
-        ..KnownDirs::default()
-    });
+    fs.set_known(KnownDirs::new().with_home(Some("C:\\home".to_owned())).with_temp(Some("C:\\temp".to_owned())));
     let process = Arc::new(FakeProcess::default());
     process.set_login_env(Default::default());
     let secrets = Arc::new(FakeSecrets::default());
@@ -388,11 +373,7 @@ fn sub2api_refreshes_on_401_writes_new_tokens_and_retries_auth_me() {
 #[test]
 fn sub2api_refresh_follows_the_login_still_in_use() {
     let fs = Arc::new(FakeFs::default());
-    fs.set_known(KnownDirs {
-        home: Some("C:\\home".to_owned()),
-        temp: Some("C:\\temp".to_owned()),
-        ..KnownDirs::default()
-    });
+    fs.set_known(KnownDirs::new().with_home(Some("C:\\home".to_owned())).with_temp(Some("C:\\temp".to_owned())));
     let process = Arc::new(FakeProcess::default());
     process.set_login_env(Default::default());
     let secrets = Arc::new(FakeSecrets::default());
@@ -472,11 +453,7 @@ impl Secrets for CountingSecrets {
 #[test]
 fn missing_relay_key_is_remembered_for_five_minutes_without_rechecking_secrets() {
     let fs = Arc::new(FakeFs::default());
-    fs.set_known(KnownDirs {
-        home: Some("C:\\home".to_owned()),
-        temp: Some("C:\\temp".to_owned()),
-        ..KnownDirs::default()
-    });
+    fs.set_known(KnownDirs::new().with_home(Some("C:\\home".to_owned())).with_temp(Some("C:\\temp".to_owned())));
     let process = Arc::new(FakeProcess::default());
     process.set_login_env(Default::default());
     let secrets = Arc::new(CountingSecrets {
@@ -509,26 +486,14 @@ fn missing_relay_key_is_remembered_for_five_minutes_without_rechecking_secrets()
     let at = i64::try_from(fake.now()).expect("time");
     fake.emit(
         TimerV1::due(),
-        &fuyu_system_base::timer::Due {
-            id: "tick".to_owned(),
-            seq: 1,
-            due_ms: at,
-            fired_ms: at,
-            missed: false,
-        },
+        &fuyu_system_base::timer::Due::new("tick".to_owned(), 1, at, at).with_missed(false),
     );
     assert_eq!(secrets.lists.load(Ordering::SeqCst), 1);
     fake.pass(4 * MINUTE);
     let at = i64::try_from(fake.now()).expect("time");
     fake.emit(
         TimerV1::due(),
-        &fuyu_system_base::timer::Due {
-            id: "tick".to_owned(),
-            seq: 2,
-            due_ms: at,
-            fired_ms: at,
-            missed: false,
-        },
+        &fuyu_system_base::timer::Due::new("tick".to_owned(), 2, at, at).with_missed(false),
     );
     assert_eq!(secrets.lists.load(Ordering::SeqCst), 2);
 }

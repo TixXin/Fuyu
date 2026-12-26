@@ -155,7 +155,7 @@ impl TurnPace {
         if self.spent >= PACE_BUDGET_BYTES {
             self.spent = 0;
             if let Some(timer) = &self.timer {
-                let _ = timer.wait(Caller::default(), Wait { millis: 0 }).await;
+                let _ = timer.wait(Caller::default(), Wait::new(0)).await;
             }
         }
     }
@@ -168,7 +168,7 @@ pub async fn read_text_bounded(
     pace: &mut TurnPace,
 ) -> Result<ReadText, String> {
     let statuses = fs
-        .stat(Caller::default(), Stat { paths: vec![path.to_owned()] })
+        .stat(Caller::default(), Stat::new(vec![path.to_owned()]))
         .await
         .map_err(|failure| failure.message)?;
     let Some(status) = statuses.first() else {
@@ -176,8 +176,8 @@ pub async fn read_text_bounded(
     };
     match status.state {
         State::Missing => return Ok(ReadText::Missing),
-        State::Unreachable => return Err(format!("{path} is unreachable")),
         State::Present => {}
+        _ => return Err(format!("{path} is unreachable")),
     }
     if status.link {
         return Err(format!("{path} is a link"));
@@ -199,12 +199,7 @@ pub async fn read_text_bounded(
         let chunk = fs
             .read(
                 Caller::default(),
-                Read {
-                    path: path.to_owned(),
-                    offset,
-                    length: Some(wanted),
-                    blob: false,
-                },
+                Read::new(path.to_owned()).with_offset(offset).with_length(Some(wanted)).with_blob(false),
             )
             .await
             .map_err(|failure| failure.message)?;
@@ -243,10 +238,7 @@ pub async fn save_config(
     let text = serde_json::to_string_pretty(config).map_err(|error| error.to_string())?;
     fs.write(
         Caller::default(),
-        Put {
-            path: paths.primary.clone(),
-            content: Content::Text(text),
-        },
+        Put::new(paths.primary.clone(), Content::Text(text)),
     )
     .await
     .map(|_| ())

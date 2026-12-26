@@ -113,7 +113,7 @@ impl Simple {
 
     pub async fn rest(&self, bytes: usize) {
         if bytes >= MANY_BYTES
-            && let Err(failure) = self.timer.wait(Caller::default(), Wait { millis: 0 }).await
+            && let Err(failure) = self.timer.wait(Caller::default(), Wait::new(0)).await
         {
             eprintln!("could not wait for the next turn: {}", failure.code);
         }
@@ -131,7 +131,7 @@ impl Simple {
         let asked = self.names.wanted();
         let mut answers = Vec::with_capacity(asked.len());
         for texts in asked.chunks(MAX_TEXTS) {
-            let work = self.text.simplify(Caller::default(), Texts { texts: texts.to_vec() });
+            let work = self.text.simplify(Caller::default(), Texts::new(texts.to_vec()));
             match within(&*self.timer, PATIENCE_MS, work).await {
                 Some(Ok(some)) if some.len() == texts.len() => answers.extend(some),
                 _ => {

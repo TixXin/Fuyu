@@ -32,25 +32,18 @@ use serde_json::{Value, json};
 use crate::Entry;
 
 pub fn words(zh: &str, en: &str) -> Words {
-    Words {
-        zh: zh.into(),
-        en: en.into(),
-    }
+    Words::new(zh.into(), en.into())
 }
 
 pub fn setting(key: &str, kind: SettingKind, default: Value) -> Setting {
-    Setting {
-        key: key.into(),
-        kind,
-        title: words(&format!("中{key}"), key),
-        default,
-        help: None,
-        options: Vec::new(),
-        min: None,
-        max: None,
-        systems: Vec::new(),
-        extra: BTreeMap::new(),
-    }
+    Setting::new(key.into(), kind, words(&format!("中{key}"), key))
+        .with_default(default)
+        .with_help(None)
+        .with_options(Vec::new())
+        .with_min(None)
+        .with_max(None)
+        .with_systems(Vec::new())
+        .with_extra(BTreeMap::new())
 }
 
 pub fn entry(plugin: &str, settings: Vec<Setting>) -> Entry {

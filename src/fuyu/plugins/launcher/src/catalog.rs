@@ -132,7 +132,7 @@ impl Launcher {
             }
         }
         for path in wanted {
-            let folder = Folder { path: path.clone(), recursive: true };
+            let folder = Folder::new().with_path(path.clone()).with_recursive(true);
             self.watches.entry(path).or_insert_with(|| cx.watch(FsV1::changed(), folder, |_| Act::FoldersChanged));
         }
     }
@@ -145,7 +145,7 @@ impl Launcher {
             let work = async move {
                 let mut spelled = Vec::new();
                 for chunk in names.chunks(MAX_TEXTS) {
-                    match text.pinyin(Caller::default(), Texts { texts: chunk.to_vec() }).await {
+                    match text.pinyin(Caller::default(), Texts::new(chunk.to_vec())).await {
                         Ok(found) => spelled.extend(chunk.iter().cloned().zip(found)),
                         Err(failure) => eprintln!("names could not be spelled: {}", failure.code),
                     }
@@ -219,7 +219,7 @@ impl Launcher {
             let work = async move {
                 let home = fs.known_dirs(Caller::default(), ()).await.ok().and_then(|known| known.home);
                 let paths = added.iter().map(|folder| full_folder(folder, home.as_deref())).collect();
-                let found = fs.stat(Caller::default(), Stat { paths }).await.unwrap_or_default();
+                let found = fs.stat(Caller::default(), Stat::new(paths)).await.unwrap_or_default();
                 added.into_iter().zip(found).map(|(folder, status)| (folder, status.state == State::Missing)).collect()
             };
             cx.run(work, Act::Checked);

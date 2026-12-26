@@ -6,20 +6,31 @@ use crate::text::Clock;
 /// 大数字显示什么。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Figure {
     Text(String),
     Time(Clock),
     /// 绑一路活数据，跟着变。
     Live(String),
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Delta {
     pub text: String,
     pub tone: Tone,
 }
 
+impl Delta {
+    pub const fn new(text: String, tone: Tone) -> Self {
+        Self { text, tone }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Metric {
     pub value: Figure,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -33,6 +44,21 @@ pub struct Metric {
     #[serde(default, skip_serializing_if = "is_default")]
     pub tone: Tone,
 }
+
+impl Metric {
+    pub fn new(value: Figure) -> Self {
+        Self {
+            value,
+            unit: Default::default(),
+            caption: Default::default(),
+            delta: None,
+            size: Default::default(),
+            tone: Default::default(),
+        }
+    }
+}
+
+crate::setters!(Metric { with_delta => delta: Option<Delta> });
 
 pub fn metric(value: impl ToString) -> Metric {
     Metric::of(Figure::Text(value.to_string()))
@@ -62,26 +88,40 @@ impl Metric {
 /// 进度走到哪。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Amount {
     /// 0 到 1。
     Value(f64),
     /// 从 `from` 走到 `until`（毫秒时刻），主程序自己走。
+    #[non_exhaustive]
     Span { from: u64, until: u64 },
     /// 绑一路活数据。
     Live(String),
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
+}
+
+impl Amount {
+    pub fn span(from: u64, until: u64) -> Self {
+        Self::Span { from, until }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum ProgressStyle {
     #[default]
     Bar,
     Ring,
     /// 一小格一小格。
     Cells(u8),
+    #[serde(untagged)]
+    Unknown(#[serde(deserialize_with = "crate::unknown")] ()),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Progress {
     pub amount: Amount,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -99,6 +139,22 @@ pub struct Progress {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub center: Option<Figure>,
 }
+
+impl Progress {
+    pub fn new(amount: Amount, name: String) -> Self {
+        Self {
+            amount,
+            name,
+            style: Default::default(),
+            tone: Default::default(),
+            steps: Default::default(),
+            size: Default::default(),
+            center: None,
+        }
+    }
+}
+
+crate::setters!(Progress { with_style => style: ProgressStyle, with_steps => steps: Vec<(f64, Tone)> });
 
 pub fn progress(name: impl Into<String>, amount: Amount) -> Progress {
     Progress { amount, name: name.into(), style: ProgressStyle::default(), tone: Tone::default(), steps: Vec::new(), size: Size::default(), center: None }

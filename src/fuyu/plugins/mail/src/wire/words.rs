@@ -109,10 +109,7 @@ pub async fn read(charsets: &Arc<dyn Charset>, charset: &str, data: Vec<u8>) -> 
         Err(bad) => bad.into_bytes(),
     };
     let charset = if is_plain(charset) { GUESS } else { charset };
-    let ask = vec![Text {
-        charset: charset.to_owned(),
-        data: Bytes(data.clone()),
-    }];
+    let ask = vec![Text::new().with_charset(charset.to_owned()).with_data(Bytes(data.clone()))];
     let read = charsets.decode(Caller::default(), ask).await.ok();
     let read = read.and_then(|mut texts| texts.pop());
     read.unwrap_or_else(|| String::from_utf8_lossy(&data).into_owned())
@@ -124,10 +121,7 @@ pub async fn in_utf8(charsets: &Arc<dyn Charset>, data: Vec<u8>) -> String {
     if words.is_empty() {
         return text;
     }
-    let ask = |word: &Foreign| Text {
-        charset: word.charset.clone(),
-        data: Bytes(word.data.clone()),
-    };
+    let ask = |word: &Foreign| Text::new().with_charset(word.charset.clone()).with_data(Bytes(word.data.clone()));
     let asked = words.iter().map(ask).collect();
     match charsets.decode(Caller::default(), asked).await {
         Ok(read) => {

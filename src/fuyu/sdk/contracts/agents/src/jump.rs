@@ -31,6 +31,7 @@ pub const ENV: [&str; 9] = [
 /// A process above the hook of an agent.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Proc {
     /// Its number.
     pub pid: u32,
@@ -40,16 +41,34 @@ pub struct Proc {
     pub started: Option<u64>,
 }
 
+impl Proc {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Proc { with_pid => pid: u32, with_name => name: String, with_started => started: Option<u64> });
+
 /// What the hooks of a session tell about where it runs. A harness plugin keeps the latest one
 /// with the session and hands it back to jump there.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Host {
     /// The processes above the hook, the nearest first.
+    #[serde(deserialize_with = "fuyu_api::read_items")]
     pub processes: Vec<Proc>,
     /// The variables of [`ENV`] the agent has.
     pub env: BTreeMap<String, String>,
 }
+
+impl Host {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Host { with_processes => processes: Vec<Proc>, with_env => env: BTreeMap<String, String> });
 
 impl Host {
     /// Whether nothing is known.
@@ -61,6 +80,7 @@ impl Host {
 /// The session to go to.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Goto {
     /// Such as `claudeCode`, as hooks name it.
     pub agent: String,
@@ -85,9 +105,28 @@ pub struct Goto {
     pub apps: Vec<String>,
 }
 
+impl Goto {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Goto {
+    with_agent => agent: String,
+    with_session => session: String,
+    with_folder => folder: String,
+    with_title => title: String,
+    with_reply => reply: String,
+    with_host => host: Host,
+    with_remote => remote: bool,
+    with_link => link: String,
+    with_apps => apps: Vec<String>,
+});
+
 /// How close a jump came.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Reach {
     /// Nothing came forward.
     #[default]
@@ -96,11 +135,14 @@ pub enum Reach {
     Window,
     /// The very tab, pane or conversation.
     Session,
+    #[serde(other)]
+    Unknown,
 }
 
 /// Why a jump fell short.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Why {
     /// The processes of the session are gone; it was probably closed.
     Ended,
@@ -110,11 +152,14 @@ pub enum Why {
     Hidden,
     /// The system refused to bring the window forward.
     Refused,
+    #[serde(other)]
+    Unknown,
 }
 
 /// Where a jump ended up.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Landed {
     /// How close it came.
     pub reach: Reach,
@@ -129,9 +174,23 @@ pub struct Landed {
     pub extension: String,
 }
 
+impl Landed {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Landed {
+    with_reach => reach: Reach,
+    with_app => app: String,
+    with_why => why: Option<Why>,
+    with_extension => extension: String,
+});
+
 /// A way words can be typed where a session runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Wire {
     /// Its tmux pane.
     Tmux,
@@ -139,11 +198,14 @@ pub enum Wire {
     Wezterm,
     /// Its editor terminal, through the Fuyu extension.
     Editor,
+    #[serde(other)]
+    Unknown,
 }
 
 /// Whether words can be typed where a session runs.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Line {
     /// The way there; none when nothing reaches it.
     pub wire: Option<Wire>,
@@ -153,9 +215,22 @@ pub struct Line {
     pub needs_extension: bool,
 }
 
+impl Line {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Line {
+    with_wire => wire: Option<Wire>,
+    with_alive => alive: bool,
+    with_needs_extension => needs_extension: bool,
+});
+
 /// Words to type into a session.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Words {
     /// The session.
     pub goto: Goto,
@@ -164,11 +239,26 @@ pub struct Words {
     pub text: String,
 }
 
+impl Words {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Words { with_goto => goto: Goto, with_text => text: String });
+
 /// Sessions to look at.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Sessions {
     /// As they would be jumped to.
     pub sessions: Vec<Goto>,
+}
+
+impl Sessions {
+    pub const fn new(sessions: Vec<Goto>) -> Self {
+        Self { sessions }
+    }
 }
 
 service! {
@@ -177,7 +267,7 @@ service! {
         /// Bring the session to the front. Call it for something the user just did.
         async fn jump(Goto) -> Landed;
         /// The ids of those sessions whose window is in front right now.
-        async fn in_front(Sessions) -> Vec<String>;
+        async fn in_front(Sessions) -> Vec<String>, items;
         /// Whether words can be typed where the session runs.
         async fn line(Goto) -> Line;
         /// Type the words there and press Enter. Answers the way they took, none when they did

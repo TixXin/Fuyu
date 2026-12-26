@@ -108,7 +108,7 @@ impl TextActions {
         }
         self.holding = held;
         let island = cx.service::<IslandV1>();
-        let request = Hold { page: PAGE.to_owned(), held };
+        let request = Hold::new(PAGE.to_owned(), held);
         cx.send(async move { island.hold(Caller::default(), request).await });
     }
 
@@ -140,7 +140,7 @@ impl TextActions {
         cx.edit(&surface(), crate::page::QUESTION_INPUT, Edit::Clear);
         self.refresh_services(cx);
         match selection {
-            Selection::Text { text, cut } => {
+            Selection::Text { text, cut, .. } => {
                 let trimmed = text.trim();
                 if trimmed.is_empty() {
                     self.selection.clear();
@@ -182,7 +182,7 @@ impl TextActions {
                 self.selection_cut = false;
                 self.issue = CaptureIssue::Unpermitted;
             }
-            Selection::Busy => {}
+            _ => {}
         }
     }
 
@@ -227,7 +227,7 @@ impl TextActions {
         });
         self.set_hold(true, cx);
         let translator = cx.service::<TranslatorV1>();
-        let request = Translate { text, ..Translate::default() };
+        let request = Translate::new(text);
         let work = stop.until(async move { translator.translate(Caller::default(), request).await });
         cx.run(work, move |answer| Act::Translated(id, answer));
     }
@@ -326,7 +326,7 @@ impl TextActions {
         };
         match piece {
             Piece::From { local, .. } => result.local = Some(local),
-            Piece::Text { text } => {
+            Piece::Text { text, .. } => {
                 let current_chars = result.text.chars().count();
                 if current_chars >= MAX_ANSWER_CHARS {
                     result.answer_cut = true;
@@ -339,6 +339,7 @@ impl TextActions {
                     result.answer_cut = true;
                 }
             }
+            _ => {},
         }
     }
 
@@ -447,7 +448,7 @@ impl TextActions {
 
     fn hand_to_ask(&mut self, cx: &mut Cx<Act>) {
         let ask = cx.service::<AskV1>();
-        let request = AskOpen { text: self.selection.clone() };
+        let request = AskOpen::new().with_text(self.selection.clone());
         cx.run(async move { ask.open(Caller::default(), request).await }, Act::Handed);
     }
 
@@ -461,7 +462,7 @@ impl TextActions {
     fn open_search(&mut self, cx: &mut Cx<Act>) {
         let query = search_query_of(&self.selection);
         let search = cx.service::<SearchV1>();
-        cx.run(async move { search.open(Caller::default(), SearchOpen { text: query }).await }, Act::Searched);
+        cx.run(async move { search.open(Caller::default(), SearchOpen::new().with_text(query)).await }, Act::Searched);
     }
 
     pub(crate) fn on_searched(&mut self, result: Result<(), Failure>, cx: &mut Cx<Act>) {
@@ -484,7 +485,7 @@ impl TextActions {
         let id = self.next_seq();
         self.copy_seq = id;
         let clipboard = cx.service::<ClipboardV1>();
-        let write = Write { content: Content::text(answer.clone()), unrecorded: false };
+        let write = Write::new(Content::text(answer.clone())).with_unrecorded(false);
         cx.run(async move { clipboard.write(Caller::default(), write).await }, move |result| Act::Copied(id, answer, result));
     }
 
@@ -505,7 +506,7 @@ impl TextActions {
 
     pub(crate) fn open_ai_settings(&mut self, cx: &mut Cx<Act>) {
         let island = cx.service::<IslandV1>();
-        let request = Settings { plugin: SERVICES_PLUGIN.to_owned() };
+        let request = Settings::new().with_plugin(SERVICES_PLUGIN.to_owned());
         cx.run(async move { island.settings(Caller::default(), request).await }, Act::SettingsOpened);
     }
 

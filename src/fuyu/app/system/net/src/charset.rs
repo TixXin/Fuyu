@@ -43,10 +43,7 @@ mod tests {
 
     #[test]
     fn older_encodings_become_text() {
-        let text = |charset: &str, data: &[u8]| Text {
-            charset: charset.to_owned(),
-            data: Bytes(data.to_vec()),
-        };
+        let text = |charset: &str, data: &[u8]| Text::new().with_charset(charset.to_owned()).with_data(Bytes(data.to_vec()));
         let read = decode(&[
             text("GB2312", b"\xd3\xca\xbc\xfe"),
             text("cp936", b"\xd3\xca\xbc\xfe"),

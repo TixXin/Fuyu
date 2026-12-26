@@ -90,10 +90,7 @@ fn windows(fake: &Arc<Fake>) -> NotifyService {
 }
 
 fn by_user() -> Caller {
-    Caller {
-        by_user: true,
-        ..Caller::default()
-    }
+    Caller::new().with_by_user(true)
 }
 
 fn code<T>(result: std::result::Result<T, Failure>) -> Option<String> {
