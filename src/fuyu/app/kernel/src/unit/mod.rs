@@ -147,17 +147,20 @@ pub(crate) enum Msg {
         patience: Option<Duration>,
         done: Told<State>,
     },
+    CancelBackground,
     Close {
         done: Told<State>,
     },
     Try {
         package: Arc<Package>,
+        source: Option<crate::Source>,
         state: State,
         forgets: bool,
         done: Told<Result<(), String>>,
     },
     Accept {
-        done: Told<bool>,
+        target: Box<crate::install::Target>,
+        done: Told<Result<(), String>>,
     },
     Back {
         package: Arc<Package>,
@@ -474,17 +477,28 @@ impl Unit {
             Msg::On { package, start } => self.turn_on(package, start),
             Msg::Off { why, done } => self.turn_off(why, done),
             Msg::Rest { patience, done } => self.rest(patience, done),
+            Msg::CancelBackground => {
+                self.rest.take_if(|(by, _)| by.is_none());
+            }
             Msg::Close { done } => {
                 self.closing = true;
                 self.rest(Some(Duration::ZERO), done);
             }
             Msg::Try {
                 package,
+                source,
                 state,
                 forgets,
                 done,
-            } => self.try_out(package, state, forgets, done),
-            Msg::Accept { done } => self.accept(done),
+            } => self.try_out(package, source, state, forgets, done),
+            Msg::Accept { target, done } => {
+                let result = if self.closing || self.held.is_none() {
+                    Err("it stopped just after it was started".into())
+                } else {
+                    self.shared.commit(&self.id, &target).map(|()| self.accept())
+                };
+                let _ = done.send(result);
+            }
             Msg::Back {
                 package,
                 state,

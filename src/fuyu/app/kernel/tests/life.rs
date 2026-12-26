@@ -327,7 +327,7 @@ async fn the_page_is_asked_for_and_told_again_after_a_restart() {
             .render("@a/page", page.clone(), Frame::default())
             .await
             .unwrap(),
-        b"\"page\""
+        serde_json::to_vec(&fake::page()).unwrap()
     );
     world.kernel.visible("@a/page", page.clone(), true);
     world.kernel.act(

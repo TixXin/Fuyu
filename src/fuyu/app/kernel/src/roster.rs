@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{
+    chosen::hooks_of,
     names,
+    package::Package,
     paper::{Loaded, Paper, Written},
 };
 
@@ -57,6 +59,7 @@ pub struct Roster {
     pub plugins: BTreeMap<String, Entry>,
     pub paused: BTreeSet<String>,
     holders: BTreeMap<String, Vec<String>>,
+    vacant: BTreeMap<String, String>,
     deputy: Option<String>,
     lapsed: Option<String>,
     unread: BTreeMap<String, Value>,
@@ -89,6 +92,9 @@ impl Roster {
         all.insert("version".into(), 1.into());
         all.insert("plugins".into(), plugins.into());
         all.insert("holders".into(), serde_json::to_value(&self.holders)?);
+        if !self.vacant.is_empty() {
+            all.insert("vacant".into(), serde_json::to_value(&self.vacant)?);
+        }
         if let Some(deputy) = &self.deputy {
             all.insert("deputy".into(), deputy.as_str().into());
         }
@@ -102,6 +108,7 @@ impl Roster {
         let before = (
             self.plugins.clone(),
             self.holders.clone(),
+            self.vacant.clone(),
             self.deputy.clone(),
             self.lapsed.clone(),
         );
@@ -109,7 +116,7 @@ impl Roster {
         match self.save() {
             Ok(()) => Ok(result),
             Err(error) => {
-                (self.plugins, self.holders, self.deputy, self.lapsed) = before;
+                (self.plugins, self.holders, self.vacant, self.deputy, self.lapsed) = before;
                 Err(error)
             }
         }
@@ -148,15 +155,77 @@ impl Roster {
     }
 
     pub fn join(&mut self, thing: &str, base: Option<&str>, id: &str) {
-        let list = self
-            .holders
-            .entry(names::family(thing).to_owned())
-            .or_default();
+        let key = names::family(thing);
+        let list = self.holders.entry(key.to_owned()).or_default();
         for name in base.into_iter().chain([id]) {
             if !list.iter().any(|known| known == name) {
-                list.push(name.to_owned());
+                if self.vacant.get(key).is_some_and(|was| was == name) {
+                    self.vacant.remove(key);
+                    list.insert(0, name.to_owned());
+                } else {
+                    list.push(name.to_owned());
+                }
             }
         }
+    }
+
+    pub fn positions(&self, id: &str) -> BTreeMap<String, usize> {
+        self.holders
+            .iter()
+            .filter_map(|(key, list)| {
+                let at = list.iter().position(|known| known == id)?;
+                Some((key.clone(), at))
+            })
+            .collect()
+    }
+
+    pub fn sync_holders(
+        &mut self,
+        package: &Package,
+        positions: Option<&BTreeMap<String, usize>>,
+        falls_back: &dyn Fn(&str) -> bool,
+    ) {
+        let id = &*package.id;
+        let mut wanted = BTreeSet::new();
+        for service in &package.manifest.provides {
+            wanted.insert(names::family(service).to_owned());
+            self.join(service, None, id);
+        }
+        for agent in package.hooks() {
+            let hook = hooks_of(agent);
+            wanted.insert(names::family(&hook).to_owned());
+            self.join(&hook, None, id);
+        }
+        for point in &package.manifest.points {
+            wanted.insert(format!("{id}/{}", point.id));
+            if let Some(replaced) = &point.replaces {
+                let base = replaced.rsplit_once('/').map(|(base, _)| base);
+                let base = base.filter(|base| self.plugins.contains_key(*base));
+                wanted.insert(names::family(replaced).to_owned());
+                self.join(replaced, base, id);
+            }
+        }
+        self.holders.retain(|key, list| {
+            let Some(at) = list.iter().position(|known| known == id) else {
+                return true;
+            };
+            if wanted.contains(key) {
+                if let Some(&prior) = positions.and_then(|saved| saved.get(key)) {
+                    let plugin = list.remove(at);
+                    list.insert(prior.min(list.len()), plugin);
+                }
+                return true;
+            }
+            list.remove(at);
+            if list.is_empty() {
+                self.vacant.remove(key);
+                return false;
+            }
+            if at == 0 && !falls_back(key) && !key.starts_with("hooks/") {
+                self.vacant.entry(key.clone()).or_insert_with(|| id.to_owned());
+            }
+            true
+        });
     }
 
     pub fn deputy(&self) -> Option<&str> {
@@ -183,6 +252,7 @@ impl Roster {
         let plugins = &self.plugins;
         self.holders
             .retain(|_, list| list.iter().any(|known| plugins.contains_key(known)));
+        self.vacant.retain(|key, _| self.holders.contains_key(key));
     }
 
     pub fn choose(&mut self, thing: &str, id: &str) -> bool {
@@ -196,10 +266,14 @@ impl Roster {
         let chosen = list.remove(at);
         list.insert(0, chosen);
         list.retain(|known| plugins.contains_key(known));
+        self.vacant.remove(names::family(thing));
         true
     }
 
     pub fn holder(&self, thing: &str, falls_back: bool) -> Holder {
+        if !falls_back && let Some(was) = self.vacant.get(names::family(thing)) {
+            return Holder::Vacant { was: was.clone() };
+        }
         let Some(list) = self.holders.get(names::family(thing)) else {
             return Holder::Nobody;
         };
@@ -229,12 +303,14 @@ fn parse(bytes: &[u8]) -> Option<Roster> {
         return None;
     };
     let holders = all.remove("holders").unwrap_or_default();
+    let vacant = all.remove("vacant").and_then(|value| serde_json::from_value(value).ok());
     let word = |value: Option<Value>| value.and_then(|value| value.as_str().map(str::to_owned));
     let deputy = word(all.remove("deputy"));
     let lapsed = word(all.remove("lapsed"));
     all.remove("version");
     let mut roster = Roster {
         extra: all,
+        vacant: vacant.unwrap_or_default(),
         deputy,
         lapsed,
         ..Roster::default()

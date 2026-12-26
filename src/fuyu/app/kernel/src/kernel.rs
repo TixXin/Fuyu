@@ -245,6 +245,9 @@ impl Kernel {
                 .map_or_else(Vec::new, |hunt| hunt.paused.clone())
         };
         for (id, entry) in entries {
+            if entry.updating.is_some() {
+                continue;
+            }
             let read = Package::installed(&self.0.packages().join(&entry.folder), &id, entry.runtime);
             let Some(unit) = self.0.unit(&id) else { return };
             match read {

@@ -99,6 +99,10 @@ impl Unit {
     }
 
     pub(super) fn launch(&mut self) {
+        self.launch_from(None);
+    }
+
+    fn launch_from(&mut self, source: Option<crate::Source>) {
         let Some(package) = self.package.clone() else {
             return;
         };
@@ -124,11 +128,14 @@ impl Unit {
             code,
             data: self.shared.data(&self.id),
             memory_mb: package.manifest.memory_mb,
-            official: lock(&self.shared.book)
-                .roster
-                .plugins
-                .get(&*self.id)
-                .is_some_and(|entry| entry.official),
+            official: match source {
+                Some(source) => source == crate::Source::Official,
+                None => lock(&self.shared.book)
+                    .roster
+                    .plugins
+                    .get(&*self.id)
+                    .is_some_and(|entry| entry.official),
+            },
         };
         let (tx, run) = (self.tx.clone(), self.run);
         let ears = Arc::new(Ears {
@@ -627,6 +634,7 @@ impl Unit {
     pub(super) fn try_out(
         &mut self,
         package: Arc<Package>,
+        source: Option<crate::Source>,
         state: Option<Box<RawValue>>,
         forgets: bool,
         done: Told<Result<(), String>>,
@@ -650,14 +658,11 @@ impl Unit {
         }
         self.trial = Some(done);
         self.held = Some(Vec::new());
-        self.launch();
+        self.launch_from(source);
     }
 
-    pub(super) fn accept(&mut self, done: Told<bool>) {
-        let Some(held) = self.held.take() else {
-            let _ = done.send(false);
-            return;
-        };
+    pub(super) fn accept(&mut self) {
+        let Some(held) = self.held.take() else { return };
         self.memory_before = None;
         self.faults.clear();
         if let Some(status) = self.package.as_ref().and_then(|now| Status::unavailable(now.manifest.runtime)) {
@@ -690,7 +695,6 @@ impl Unit {
             }
             self.tell_saved();
         }
-        let _ = done.send(true);
     }
 
     pub(super) fn go_back(
