@@ -3,6 +3,7 @@ mod bar;
 mod cell;
 mod choices;
 mod hand;
+mod history;
 mod host;
 mod keys;
 mod view;
@@ -219,14 +220,22 @@ impl Board {
         self.page
     }
 
-    pub fn set_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {
-        let layout = layout.cleaned();
-        if layout == self.layout {
+    pub fn set_layout(&mut self, mut layout: Layout, cx: &mut Context<Self>) {
+        if self.is_picture() || layout == self.layout {
             return;
         }
-        self.hand = Hand::default();
-        self.past.clear();
-        self.layout = layout;
+        if history::settings_only(&self.layout, &layout) {
+            self.layout.items = layout.cleaned().items;
+            self.hand.refresh(&self.layout);
+        } else {
+            self.hand = Hand::default();
+            self.past.clear();
+            self.said = SharedString::default();
+            layout.made = layout.made.max(self.layout.made);
+            layout = layout.cleaned();
+            history::keep_latest(&self.layout, &mut layout);
+            self.layout = layout;
+        }
         self.settle(cx);
     }
 
