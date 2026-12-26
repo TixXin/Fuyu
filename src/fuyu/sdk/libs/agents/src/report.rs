@@ -2,7 +2,11 @@ use fuyu_contracts_agents::{
     approvals::{self, Approval, Decide},
     harness::{Answered, HarnessV1},
 };
-use fuyu_plugin::{Cx, api::Caller};
+use fuyu_plugin::{
+    Cx,
+    api::Caller,
+    view::{Banner, Level, Tone, icon},
+};
 use fuyu_system_relay::code;
 
 use crate::{
@@ -10,6 +14,7 @@ use crate::{
     desk::{Act, Desk},
     harness::Harness,
     hook::cut,
+    jumps::SAID_MS,
 };
 
 const MOST_INPUT: usize = 64 * 1024;
@@ -17,7 +22,7 @@ const MOST_INPUT: usize = 64 * 1024;
 #[derive(Default)]
 pub(crate) struct Elsewhere {
     told: Vec<String>,
-    deciding: Vec<String>,
+    deciding: Vec<(String, String)>,
 }
 
 impl<H: Harness> Desk<H> {
@@ -90,7 +95,7 @@ impl<H: Harness> Desk<H> {
             (card.feedback, card.kind) = kept;
             return self.answered(decide.id, Some(why.to_owned()), cx);
         }
-        self.elsewhere.deciding.push(decide.id.clone());
+        self.elsewhere.deciding.push((decide.id.clone(), decide.phone));
         self.decide(&decide.id, verdict, cx);
         if let Some(card) = self.card(&decide.id) {
             (card.feedback, card.kind) = kept;
@@ -98,14 +103,30 @@ impl<H: Harness> Desk<H> {
     }
 
     pub(crate) fn landed(&mut self, id: &str, verdict: Verdict, failure: Option<String>, cx: &mut Cx<Act>) {
-        let Some(at) = self.elsewhere.deciding.iter().position(|one| one == id) else {
+        let Some(at) = self.elsewhere.deciding.iter().position(|(one, _)| one == id) else {
             return self.decided(id, verdict, failure, cx);
         };
-        self.elsewhere.deciding.remove(at);
+        let (_, phone) = self.elsewhere.deciding.remove(at);
+        if failure.is_none() && verdict == Verdict::Allow && !phone.is_empty() {
+            self.tell_who(id, &phone, cx);
+        }
         self.answered(id.to_owned(), failure.clone(), cx);
         let before = self.trouble.clone();
         self.decided(id, verdict, failure, cx);
         self.trouble = before;
+    }
+
+    fn tell_who(&mut self, id: &str, phone: &str, cx: &mut Cx<Act>) {
+        let Some(tool) = self.card(id).map(|card| card.body.tool_name.clone()) else { return };
+        let said = Banner {
+            title: cx.tf("card.byPhone", &[("phone", &phone), ("tool", &tool)]),
+            icon: icon("smartphone").source.into(),
+            tone: Tone::Accent,
+            level: Level::Active,
+            ttl_ms: SAID_MS,
+            ..Banner::default()
+        };
+        cx.banner("jump", &said);
     }
 
     pub(crate) fn answered(&mut self, id: String, failure: Option<String>, cx: &mut Cx<Act>) {

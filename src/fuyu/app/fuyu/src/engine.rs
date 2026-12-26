@@ -15,7 +15,7 @@ use app_market::market::{Key, Market, Stuck};
 use app_sandbox::Sandbox;
 use app_shell_native::{Pixels, covered};
 use app_shell_settings::{Level, NoKeys, NotFree, Proxy, Reopen, island_keys};
-use app_system_all::{self as system, Relay, RelaySetup};
+use app_system_all::{self as system, Phones, Relay, RelaySetup};
 use app_system_base::Code;
 use app_system_base::main_thread::MainThread;
 use app_system_base::timer::{DueSink, Timer};
@@ -36,7 +36,7 @@ use crate::{
     chime::Chime,
     dialog,
     market::{self, Stall},
-    offer::{Offer, Told},
+    offer::{Offer, Told, Unfit},
     old,
     pins,
     places::{self, Places},
@@ -81,6 +81,7 @@ pub struct Engine {
     shell: Option<Shell>,
     timer: Option<Arc<Timer>>,
     relay: Option<Relay>,
+    phones: Phones,
     clipboard: Option<Clipboard>,
     net: Option<Net>,
     secrets: Option<Secrets>,
@@ -101,11 +102,18 @@ fn usable<T>(name: &str, made: Result<T, String>) -> Option<T> {
     made.inspect_err(|error| log::error!("plugins have to do without {name}: {error}")).ok()
 }
 
-fn relay_setup(places: &Places, safe: Option<Level>) -> Result<RelaySetup, String> {
+const ROLES: &str = include_str!("../../packaging/phone-approvals.json");
+
+fn phones_that_may_allow(kernel: &Kernel, secrets: Option<Secrets>, places: &Places) -> std::io::Result<Phones> {
+    let roles = serde_json::from_str(ROLES)?;
+    Ok(system::phones(kernel, secrets, roles, places.fresh_plugins().or_else(bundled::plugins)))
+}
+
+fn relay_setup(places: &Places, safe: Option<Level>, phones: Phones) -> Result<RelaySetup, String> {
     let program = std::env::current_exe().map_err(|error| error.to_string())?;
     let bundled = bundled::shipped(&program).map(|shipped| shipped.command).filter(|command| command.is_file());
     let grace = if safe == Some(Level::Nothing) { Duration::ZERO } else { UNCLAIMED };
-    Ok(RelaySetup { home: places.data.clone(), program, bundled, patience: APPROVAL, grace })
+    Ok(RelaySetup { home: places.data.clone(), program, bundled, patience: APPROVAL, grace, phones })
 }
 
 fn started_with(safe: Option<Level>) -> Which {
@@ -255,8 +263,9 @@ impl Engine {
             usable("the local server", system::http_server(&kernel, blobs.clone(), SERVER_PORT));
         }
         let secrets = usable("passwords", system::secrets(&kernel, &home, &places::passwords()));
+        let phones = phones_that_may_allow(&kernel, secrets.clone(), &setup.places)?;
         if let Some(secrets) = &secrets {
-            usable("keys", system::crypto(&kernel, secrets.clone()));
+            usable("keys", system::crypto(&kernel, secrets.clone(), phones.clone()));
         }
         let (lang, reopens) = (setup.lang, setup.events.clone());
         let doors = backup::Doors {
@@ -265,7 +274,7 @@ impl Engine {
         };
         usable("backups", backup::serve(&kernel, setup.places.data.clone(), doors));
         usable("the data of the old version", old::serve(&kernel, secrets.as_ref()));
-        let relay = usable("agent hooks", relay_setup(&setup.places, setup.safe).and_then(|setup| system::relay(&kernel, setup)));
+        let relay = usable("agent hooks", relay_setup(&setup.places, setup.safe, phones.clone()).and_then(|setup| system::relay(&kernel, setup)));
         let clipboard = blobs.clone().and_then(|blobs| usable("the clipboard", system::clipboard(&kernel, home.join("clipboard"), blobs)));
         usable("commands", system::plugins(&kernel));
         let net = usable("the network", system::net(&kernel, AGENT, folder, blobs.clone(), secrets.clone()));
@@ -343,7 +352,7 @@ impl Engine {
                 kernel.look_for_needed();
             }
         });
-        let engine = Self { market, speaks, kernel, shell, timer, relay, clipboard, net, secrets, permissions, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe.is_some() };
+        let engine = Self { market, speaks, kernel, shell, timer, relay, phones, clipboard, net, secrets, permissions, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe.is_some() };
         if !engine.safe
             && let Some(folder) = setup.places.fresh_plugins()
         {
@@ -381,6 +390,10 @@ impl Engine {
         }
     }
 
+    pub fn phones(&self) -> Phones {
+        self.phones.clone()
+    }
+
     pub fn kernel(&self) -> Arc<Kernel> {
         Arc::clone(&self.kernel)
     }
@@ -394,11 +407,9 @@ impl Engine {
         self.market.as_ref().map(|market| market.trusted()).unwrap_or_default()
     }
 
-    pub fn allows(&self, offer: &Offer) -> Result<(), Stuck> {
-        match &self.market {
-            Some(market) if offer.official => market.allows(&offer.id, &offer.version),
-            _ => Ok(()),
-        }
+    pub fn fits(&self, offer: &Offer) -> Result<(), Unfit> {
+        let allowed = || self.market.as_ref().map_or(Err(Stuck::Expired), |market| market.allows(&offer.id, &offer.version));
+        offer.fits(self.version_of(&offer.id).as_deref(), allowed)
     }
 
     pub fn clipboard(&self) -> Option<&Clipboard> {
@@ -462,12 +473,12 @@ impl Engine {
 
     pub fn put_in(&self, offer: Offer, events: UnboundedSender<Event>) {
         let (kernel, market) = (Arc::clone(&self.kernel), self.market.clone());
-        let allowed = self.allows(&offer).map_err(|why| why.to_string());
+        if let Err(why) = self.fits(&offer) {
+            drop(events.unbounded_send(Event::Offer(offer.refused(why))));
+            return;
+        }
         let work = async move {
-            let trouble = match allowed {
-                Ok(()) => kernel.install(offer.folder(), offer.official, Patience::User).await.err(),
-                Err(why) => Some(why),
-            };
+            let trouble = kernel.install(offer.folder(), offer.official, Patience::User).await.err();
             if let Some(market) = market {
                 market.apply_revoked().await;
             }

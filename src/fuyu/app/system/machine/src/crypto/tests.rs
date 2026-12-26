@@ -1,13 +1,16 @@
+use std::sync::mpsc;
+
 use app_system_base::{contract::Caller, oneshot, test_dir::TestDir, trace::Tracer};
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use fuyu_system_machine::crypto::{
     Crypto as Contract, FORGED, Keep, LAST_SEQ, Load, MAX_KEYS, REPLAYED, Use, With, frame_iv,
 };
+use fuyu_system_machine::secrets::{Get, Secrets as _};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::secrets::{MemoryVault, RELEASE_SPACE};
+use crate::secrets::{MemoryVault, RELEASE_SPACE, SecretsService, Vault};
 
 const PHONE: &str = "@test/phone";
 const SPY: &str = "@test/spy";
@@ -278,6 +281,147 @@ fn keys_the_old_app_kept_are_copied_to_a_place_no_plugin_reads_and_stay_for_the_
         bench.load("identity", true).unwrap().unwrap().public.0,
         public
     );
+}
+
+#[test]
+fn a_private_key_is_read_by_no_other_plugin_and_by_its_own_only_until_it_is_taken_over() {
+    let (bench, sample) = (bench(), sample());
+    let text = sample["room"]["secret"].as_str().unwrap();
+    bench.secrets.set(PHONE, "identity", text).unwrap();
+    bench.secrets.set(PHONE, "token", "not a key").unwrap();
+    let service = SecretsService(bench.secrets.clone());
+    let get = |caller: &str, plugin: Option<&str>, name: &str| {
+        let get = Get {
+            name: name.to_owned(),
+            plugin: plugin.map(str::to_owned),
+        };
+        oneshot::wait(service.get(Caller::of(&Arc::from(caller)), get)).map(|secret| secret.value)
+    };
+    assert_eq!(code(get(SPY, Some(PHONE), "identity")), "protected");
+    assert_eq!(get(SPY, Some(PHONE), "token").unwrap(), "not a key");
+    assert_eq!(get(PHONE, None, "identity").unwrap(), text);
+    bench.load("identity", false).unwrap().unwrap();
+    for (caller, named) in [(PHONE, None), (PHONE, Some(PHONE)), (SPY, Some(PHONE))] {
+        assert_eq!(code(get(caller, named, "identity")), "protected");
+    }
+    assert_eq!(bench.secrets.get(PHONE, None, "identity").unwrap(), text);
+}
+
+#[test]
+fn a_list_with_private_keys_in_it_is_read_by_its_own_plugin_only() {
+    let (bench, sample) = (bench(), sample());
+    let secret = sample["room"]["secret"].as_str().unwrap();
+    let rooms = json!({ "active": { "room": "a", "secret": secret }, "retiring": [] });
+    let earlier =
+        json!({ "active": { "room": "a" }, "retiring": [{ "room": "b", "secret": secret }] });
+    let nested = json!({ "rooms": [{ "privateJwk": { "kty": "EC" } }] });
+    let plain = json!({ "active": { "room": "a" }, "retiring": [], "note": "not a key" });
+    let service = SecretsService(bench.secrets.clone());
+    let get = |caller: &str, plugin: Option<&str>| {
+        let get = Get {
+            name: "relayRooms".to_owned(),
+            plugin: plugin.map(str::to_owned),
+        };
+        oneshot::wait(service.get(Caller::of(&Arc::from(caller)), get)).map(|secret| secret.value)
+    };
+    for (kept, with_a_key) in [
+        (rooms, true),
+        (earlier, true),
+        (nested, true),
+        (plain, false),
+    ] {
+        let kept = kept.to_string();
+        bench.secrets.set(PHONE, "relayRooms", &kept).unwrap();
+        assert_eq!(get(PHONE, None).unwrap(), kept);
+        assert_eq!(get(PHONE, Some(PHONE)).unwrap(), kept);
+        let read = get(SPY, Some(PHONE));
+        if with_a_key {
+            assert_eq!(code(read), "protected", "{kept}");
+        } else {
+            assert_eq!(read.unwrap(), kept);
+        }
+    }
+}
+
+struct Asks {
+    kept: MemoryVault,
+    asked: Mutex<mpsc::Sender<()>>,
+    answers: Mutex<mpsc::Receiver<bool>>,
+}
+
+impl Vault for Asks {
+    fn room(&self) -> usize {
+        self.kept.room()
+    }
+
+    fn read(&self, service: &str, account: &str) -> Result<Option<String>> {
+        if service.ends_with(PHONE) {
+            self.asked.lock().unwrap().send(()).unwrap();
+            if !self.answers.lock().unwrap().recv().unwrap() {
+                return Err(Error::os_permission("keychain", "the user said no"));
+            }
+        }
+        self.kept.read(service, account)
+    }
+
+    fn write(&self, service: &str, account: &str, value: &str) -> Result<()> {
+        self.kept.write(service, account, value)
+    }
+
+    fn delete(&self, service: &str, account: &str) -> Result<()> {
+        self.kept.delete(service, account)
+    }
+
+    fn accounts(&self, service: &str) -> Result<Option<Vec<String>>> {
+        self.kept.accounts(service)
+    }
+}
+
+#[test]
+fn while_the_system_asks_only_that_plugin_waits_and_a_no_makes_no_new_key() {
+    let folder = TestDir::new("crypto");
+    let kept = MemoryVault::default();
+    let sample = sample();
+    let old = format!("{RELEASE_SPACE}plugin.{PHONE}");
+    kept.write(&old, "identity", sample["room"]["secret"].as_str().unwrap())
+        .unwrap();
+    let (asked, asks) = mpsc::channel();
+    let (answer, answers) = mpsc::channel();
+    let vault = Arc::new(Asks {
+        kept,
+        asked: Mutex::new(asked),
+        answers: Mutex::new(answers),
+    });
+    let secrets = Secrets::new(
+        vault.clone(),
+        folder.path(),
+        RELEASE_SPACE,
+        Arc::new(|_| {}),
+    );
+    let crypto = Crypto::new(secrets.clone());
+    let load = || {
+        let crypto = crypto.clone();
+        std::thread::spawn(move || crypto.load(PHONE, crypto.run(PHONE), "identity", true))
+    };
+    let first = load();
+    asks.recv().unwrap();
+    secrets.set(SPY, "token", "x").unwrap();
+    assert!(
+        crypto
+            .load(SPY, crypto.run(SPY), "own", true)
+            .unwrap()
+            .is_some()
+    );
+    assert!(!first.is_finished());
+    answer.send(false).unwrap();
+    assert_eq!(code(first.join().unwrap()), "os-permission");
+    let inside = format!("{old}/keys");
+    assert_eq!(vault.kept.read(&inside, "identity").unwrap(), None);
+    let again = load();
+    asks.recv().unwrap();
+    answer.send(true).unwrap();
+    let loaded = again.join().unwrap().unwrap().unwrap();
+    assert_eq!(loaded.public.0, unb64(&sample["room"]["proof"]["pk"]));
 }
 
 #[test]
@@ -586,6 +730,111 @@ fn a_key_asked_for_before_the_run_ended_is_neither_held_nor_kept_afterwards() {
     assert_eq!(code(bench.crypto.keep(PHONE, made.key, "room")), "gone");
     assert_eq!(bench.crypto.count(PHONE), 0);
     assert!(bench.vault.entries().is_empty());
+}
+
+#[derive(Default)]
+struct Heard(Mutex<Vec<String>>);
+
+impl Heard {
+    fn take(&self) -> Vec<String> {
+        std::mem::take(&mut *self.0.lock().unwrap())
+    }
+}
+
+impl Hears for Heard {
+    fn opened(&self, plugin: &str, key: u64, peers: &[Vec<u8>], plain: &[u8]) {
+        let peers: Vec<u8> = peers.iter().map(|peer| peer[1]).collect();
+        let plain = String::from_utf8_lossy(plain);
+        let line = format!("opened {plugin} {key} {peers:?} {plain}");
+        self.0.lock().unwrap().push(line);
+    }
+
+    fn dropped(&self, plugin: &str, keys: &[u64]) {
+        self.0
+            .lock()
+            .unwrap()
+            .push(format!("dropped {plugin} {keys:?}"));
+    }
+
+    fn stopped(&self, plugin: &str) {
+        self.0.lock().unwrap().push(format!("stopped {plugin}"));
+    }
+}
+
+#[test]
+fn whoever_listens_hears_only_numbered_frames_with_the_keys_a_fresh_one_was_agreed_with() {
+    let heard = Arc::new(Heard::default());
+    let crypto = Crypto::heard_by(bench().secrets, Some(heard.clone()));
+    let make = || crypto.make(PHONE).unwrap();
+    let (fresh, once, lasting, kept) = (make(), make(), make(), make());
+    crypto.keep(PHONE, kept.key, "identity").unwrap();
+    let with = |key: u64, peer: &Pair| With {
+        key,
+        peer: peer.public.clone(),
+    };
+    let agree = |with: Vec<With>, keys: Vec<Use>| {
+        let agree = Agree {
+            with,
+            salt: Bytes(b"salt".to_vec()),
+            info: "info".to_owned(),
+            keys,
+        };
+        crypto.agree(PHONE, &agree).unwrap()
+    };
+    let one = |peer: &Pair| peer.public.0[1];
+    let mine = agree(
+        vec![
+            with(fresh.key, &once),
+            with(kept.key, &once),
+            with(fresh.key, &lasting),
+        ],
+        vec![TO_DESKTOP],
+    )[0];
+    let theirs = agree(
+        vec![
+            with(once.key, &fresh),
+            with(once.key, &kept),
+            with(lasting.key, &fresh),
+        ],
+        vec![Use::Send { prefix: 1 }],
+    )[0];
+    assert_eq!(heard.take(), Vec::<String>::new());
+    let sealed = crypto.seal(PHONE, seal(theirs, "a tap")).unwrap();
+    crypto.open(PHONE, open(mine, &sealed)).unwrap();
+    let peers = [one(&once), one(&lasting)];
+    assert_eq!(
+        heard.take(),
+        [format!("opened {PHONE} {mine} {peers:?} a tap")]
+    );
+    let again = code(crypto.open(PHONE, open(mine, &sealed)));
+    assert_eq!(again, REPLAYED);
+    let mut broken = crypto.seal(PHONE, seal(theirs, "a tap")).unwrap();
+    broken.data.0[0] ^= 1;
+    assert_eq!(code(crypto.open(PHONE, open(mine, &broken))), FORGED);
+    assert_eq!(heard.take(), Vec::<String>::new());
+
+    let lasting_only = |peer: &Pair| agree(vec![with(kept.key, peer)], vec![Use::Once, Use::Once]);
+    let used_once = lasting_only(&kept)[0];
+    let sealed = crypto.seal(PHONE, seal(used_once, "a greeting")).unwrap();
+    crypto.open(PHONE, open(used_once, &sealed)).unwrap();
+    assert_eq!(
+        heard.take(),
+        [format!("opened {PHONE} {used_once} [] a greeting")]
+    );
+
+    crypto.hold(PHONE, vec![mine]);
+    crypto.end_run(PHONE);
+    assert_eq!(crypto.count(PHONE), 1);
+    crypto.forget(PHONE, &[mine]);
+    crypto.release(PHONE);
+    assert_eq!(
+        heard.take(),
+        [
+            format!("stopped {PHONE}"),
+            format!("dropped {PHONE} [{mine}]"),
+            format!("stopped {PHONE}")
+        ]
+    );
 }
 
 #[test]

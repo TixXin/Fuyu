@@ -20,6 +20,7 @@ use fuyu_system_machine::crypto::{CryptoV1, FakeCrypto, public_of};
 use fuyu_system_machine::secrets::{FakeSecrets, Get, Secrets, SecretsV1};
 use fuyu_system_net::lan::{Card, FakeLan, Here, LanV1};
 use fuyu_system_net::links::{FakeLinks, Happened, LinksV1};
+use fuyu_system_relay::{FakeRelay, RelayV1};
 use mobile_bridge::MobileBridge;
 use mobile_bridge::services::{Approvals, ApprovalsV1};
 use mobile_bridge::wire::{b64, decode_json};
@@ -79,6 +80,7 @@ pub struct World {
     pub crypto: Arc<FakeCrypto>,
     pub net: Arc<FakeNet>,
     pub links: Arc<FakeLinks>,
+    pub relay: Arc<FakeRelay>,
     pub lan: Arc<FakeLan>,
     pub secrets: Arc<FakeSecrets>,
     pub legacy: Arc<FakeLegacy>,
@@ -125,6 +127,7 @@ impl World {
             crypto: Arc::default(),
             net: Arc::default(),
             links: Arc::default(),
+            relay: Arc::default(),
             lan: Arc::default(),
             secrets: Arc::default(),
             legacy: Arc::default(),
@@ -148,6 +151,7 @@ impl World {
             .serve::<CryptoV1>(self.crypto.clone())
             .serve::<LinksV1>(self.links.clone())
             .serve::<LanV1>(self.lan.clone())
+            .serve::<RelayV1>(self.relay.clone())
             .serve::<ApprovalsV1>(self.net.clone())
             .serve::<LegacyV1>(self.legacy.clone())
             .serve::<ControlV1>(self.control.clone())

@@ -79,7 +79,7 @@ words! {
     Checked: "来自文件 {}，是官方出的。", "From the file {}, which is an official one.";
     Older: "你装着的比它新。", "The one you have is newer.";
     TakenBack: "这一版已经被官方撤下。", "This version was withdrawn.";
-    NotLookedUp: "还没查到它有没有被撤下。联网等一分钟，再打开一次。", "Fuyu does not know yet whether it was withdrawn. Go online, wait a minute and open it again.";
+    NotLookedUp: "先联网再装：太久没查它有没有被撤下了。联网后等一分钟，再打开一次。", "Go online before you install it: Fuyu has not checked for a while whether it was withdrawn. Wait a minute once you are online and open it again.";
     Unchecked: "来自文件 {}，没人审过。只装信得过的人给你的。", "From the file {}. Nobody has reviewed it, so only install it if you trust who gave it to you.";
     InstallIt: "装上", "Install";
     NotNow: "不装", "Not now";
@@ -105,6 +105,8 @@ words! {
     DataPutBack: "数据换回了升级前的备份。新版改过的那份另存在 {}", "Your data is back to how it was before the update. What the new version changed is saved in {}";
     NoRoomToBackUp: "升级前的备份没做成，数据没有动。请腾出约 {} MB 再从托盘菜单升级。", "The backup before the update could not be made, so your data was not touched. Free about {} MB and update again from the tray menu.";
     NoBackupFirst: "升级前的备份没做成，数据没有动。可以从托盘菜单再试。", "The backup before the update could not be made, so your data was not touched. You can try again from the tray menu.";
+    NotOpenedNoRoom: "新版打开前要先备份数据，磁盘空间不够，所以没有打开，数据没有动。请腾出约 {} MB 再打开浮屿。", "This new version backs up your data before it opens. There was not enough room on the disk, so it did not open and your data was not touched. Free about {} MB and open Fuyu again.";
+    NotOpenedNoBackup: "新版打开前要先备份数据，这次没做成，所以没有打开，数据没有动。请看看磁盘空间够不够，再打开浮屿。", "This new version backs up your data before it opens. That did not work, so it did not open and your data was not touched. Check that there is room on the disk, then open Fuyu again.";
     DataNotPutBack: "数据没能换回升级前的备份，现在用的是新版改过的。升级前的备份还留着，可以手动还原。", "Your data could not be put back to how it was, so this is what the new version left. The backup from before the update is still there to restore by hand.";
     UpToDate: "已经是最新版", "Fuyu is up to date";
     NotChecked: "这次没查到更新", "Updates could not be checked";

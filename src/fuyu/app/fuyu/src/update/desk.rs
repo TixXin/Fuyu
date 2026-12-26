@@ -17,7 +17,12 @@ use super::{DATA_FORMAT, confirm, runs, setup::{Setup, VERSION}, waits_to_be_con
 
 const EVERY: Duration = Duration::from_secs(3600);
 const AGAIN: [Duration; 3] = [Duration::from_secs(60), Duration::from_secs(300), Duration::from_secs(900)];
+#[cfg(windows)]
 const PLATFORMS: [&str; 2] = ["windows-x86_64-nsis", "windows-x86_64"];
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const PLATFORMS: [&str; 2] = ["darwin-aarch64-app", "darwin-aarch64"];
+#[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
+const PLATFORMS: [&str; 2] = ["darwin-x86_64-app", "darwin-x86_64"];
 const RELEASES: &str = "https://github.com/TixXin/fuyu/releases/tag/v";
 
 #[derive(Clone, Debug, PartialEq, Eq)]

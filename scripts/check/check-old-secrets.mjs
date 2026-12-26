@@ -45,12 +45,13 @@ function filesUnder(dir, ending) {
 
 const keepsSecrets = (file) => existsSync(file) && /secrets\/v1|secretsV1/.test(readFileSync(file, "utf8"));
 
+export const compared = (names, written) => names.filter((name) => !name.startsWith("@") || written.includes(name));
+
 function pluginsWithSecrets(root) {
   const official = inside(join(root, OLD_PLUGINS))
     .map((entry) => join(root, OLD_PLUGINS, entry.name, "package.json"))
     .filter(keepsSecrets)
-    .map((manifest) => JSON.parse(readFileSync(manifest, "utf8")).name)
-    .filter((name) => !name.startsWith("@"));
+    .map((manifest) => JSON.parse(readFileSync(manifest, "utf8")).name);
   const builtIn = inside(join(root, OLD_FEATURES))
     .filter((entry) => filesUnder(join(root, OLD_FEATURES, entry.name, "host"), ".mjs").some(keepsSecrets))
     .map((entry) => entry.name);
@@ -62,9 +63,10 @@ export function checkOldSecrets(root) {
   if (!folders.every((folder) => existsSync(join(root, folder)))) return null;
   const list = readFileSync(join(root, LIST), "utf8");
   const found = OLD_RUST.flatMap((folder) => filesUnder(join(root, folder), ".rs")).flatMap((file) => services(readFileSync(file, "utf8")));
+  const written = listed(list, "OLD_PLUGINS_WITH_SECRETS");
   return [
     ...differences("secret store", found, listed(list, "OLD_SERVICES")),
-    ...differences("secrets of the old plugin", pluginsWithSecrets(root), listed(list, "OLD_PLUGINS_WITH_SECRETS")),
+    ...differences("secrets of the old plugin", compared(pluginsWithSecrets(root), written), written),
   ];
 }
 

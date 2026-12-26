@@ -12,8 +12,8 @@ use app_shell_core::{
 use app_shell_native::Fullscreen;
 use gpui::TestAppContext;
 
-use super::{Bench, bench, bench_with, notice};
-use crate::{Deed, Face, Notice};
+use super::{Bench, bench, bench_with, notice, page};
+use crate::{Deed, Face, Notice, PageEntry};
 
 fn waiting(id: &str) -> Notice {
     let made = notice("a", id);
@@ -154,6 +154,24 @@ fn it_opens_on_the_page_of_the_one_that_reminded(cx: &mut TestAppContext) {
         (bench.face(), bench.active()),
         (Face::Panel, Some("b".into()))
     );
+}
+
+#[gpui::test]
+fn a_hidden_page_opens_for_its_own_reminder_when_there_is_no_better_one(cx: &mut TestAppContext) {
+    let mut settings = IslandSettings::default();
+    settings.layout.hidden = vec!["b".into(), "more".into()];
+    let mut bench = bench_with(cx, settings);
+    bench.ask(|island, window, cx| island.open_page_of("b", window, cx));
+    assert_eq!(bench.active().as_deref(), Some("b"));
+    bench.ask(|island, _, cx| {
+        let more = PageEntry {
+            plugin: "a".into(),
+            ..page("more")
+        };
+        island.set_pages(vec![more, page("a"), page("b")], cx);
+    });
+    bench.ask(|island, window, cx| island.open_page_of("a", window, cx));
+    assert_eq!(bench.active().as_deref(), Some("a"));
 }
 
 #[gpui::test]

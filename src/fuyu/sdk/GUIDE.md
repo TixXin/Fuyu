@@ -787,7 +787,7 @@ cx.put_line("peek", &line);
 
 ### 首页组件
 
-首页和桌面上用户自己摆的小卡片，两处画的是同一个组件。桌面上的卡片不抢键盘，里面的输入框打不了字，别把必须打字的事放进去。`points` 里写一条 `widget/v2`，`view` 里看 `surface.point == Point::Widget` 和 `surface.id` 分开画。
+首页和桌面上用户自己摆的小卡片，两处画的是同一个组件。桌面上的卡片平时不抢键盘，用户点到输入框才拿，点别处、按 Esc 或切到别的程序就还回去；`autofocus` 只在用户刚点过这张卡片时管用。`points` 里写一条 `widget/v2`，`view` 里看 `surface.point == Point::Widget` 和 `surface.id` 分开画。
 
 ```toml
 { kind = "widget/v2", id = "cups", title = { zh = "杯数", en = "Cups" }, sizes = ["s", "m"], settings = true }

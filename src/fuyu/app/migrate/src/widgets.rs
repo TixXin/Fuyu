@@ -1,4 +1,4 @@
-const TABLE: [(&str, &str, &str); 20] = [
+const TABLE: [(&str, &str, &str); 27] = [
     ("actions", "@fuyu/actions", "picked"),
     ("clipboard-recent", "@fuyu/clipboard-history", "recent"),
     ("launcher", "@fuyu/launcher", "quick"),
@@ -19,10 +19,21 @@ const TABLE: [(&str, &str, &str); 20] = [
     ("world-clock", "@fuyu/world-clock", "world-clock"),
     ("todos", "@fuyu/todos", "today"),
     ("weather", "@fuyu/weather", "card"),
+    ("world-clock-desktop", "@fuyu/world-clock", "world-clock"),
+    ("system-status", "@fuyu/system-monitor", "system-status"),
+    ("network", "@fuyu/system-monitor", "network"),
+    ("stock", "@fuyu/stock", "main"),
+    ("@fuyu/stock", "@fuyu/stock", "main"),
+    ("@fuyu/weather", "@fuyu/weather", "card"),
+    ("@fuyu/world-clock", "@fuyu/world-clock", "world-clock"),
 ];
 
 pub fn owner(old: &str) -> Option<(&'static str, &'static str)> {
     TABLE.iter().find(|(name, ..)| *name == old).map(|&(_, plugin, widget)| (plugin, widget))
+}
+
+pub fn owner_of(old: &str, plugin: Option<&str>) -> Option<(&'static str, &'static str)> {
+    owner(old).or_else(|| plugin.and_then(owner))
 }
 
 #[cfg(test)]
@@ -66,13 +77,31 @@ mod tests {
             ("world-clock", "@fuyu/world-clock", "world-clock"),
             ("todos", "@fuyu/todos", "today"),
             ("weather", "@fuyu/weather", "card"),
+            ("world-clock-desktop", "@fuyu/world-clock", "world-clock"),
+            ("system-status", "@fuyu/system-monitor", "system-status"),
+            ("network", "@fuyu/system-monitor", "network"),
+            ("stock", "@fuyu/stock", "main"),
+            ("@fuyu/stock", "@fuyu/stock", "main"),
+            ("@fuyu/weather", "@fuyu/weather", "card"),
+            ("@fuyu/world-clock", "@fuyu/world-clock", "world-clock"),
         ];
         for (old, plugin, widget) in expected {
             assert_eq!(owner(old), Some((plugin, widget)), "{old}");
         }
-        for gone in ["battery", "network", "pomodoro", "focus-stats", "next-meeting", "timer"] {
+        for gone in ["battery", "pomodoro", "focus-stats", "next-meeting", "timer"] {
             assert_eq!(owner(gone), None, "{gone}");
         }
+    }
+
+    #[test]
+    fn a_card_from_the_market_is_known_by_its_own_name_or_by_its_plugin() {
+        let weather = Some(("@fuyu/weather", "card"));
+        assert_eq!(owner_of("@fuyu/weather", Some("@fuyu/weather")), weather);
+        assert_eq!(owner_of("card-of-old", Some("@fuyu/weather")), weather);
+        let clock = owner_of("world-clock-desktop", Some("@fuyu/world-clock"));
+        assert_eq!(clock, Some(("@fuyu/world-clock", "world-clock")));
+        assert_eq!(owner_of("card", Some("@someone/else")), None);
+        assert_eq!(owner_of("card", None), None);
     }
 
     #[test]

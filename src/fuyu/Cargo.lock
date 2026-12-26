@@ -832,6 +832,7 @@ name = "fuyu-system-relay"
 version = "0.1.0"
 dependencies = [
  "fuyu-api",
+ "fuyu-system-base",
  "serde",
  "sha2",
 ]
@@ -1088,6 +1089,7 @@ dependencies = [
  "fuyu-system-legacy",
  "fuyu-system-machine",
  "fuyu-system-net",
+ "fuyu-system-relay",
  "getrandom",
  "serde",
  "serde_json",
@@ -1350,6 +1352,29 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "sync"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "fuyu-contracts-clipboard",
+ "fuyu-contracts-island",
+ "fuyu-contracts-planner",
+ "fuyu-contracts-sync",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-input",
+ "fuyu-system-integration",
+ "fuyu-system-legacy",
+ "fuyu-system-machine",
+ "fuyu-system-net",
+ "getrandom",
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

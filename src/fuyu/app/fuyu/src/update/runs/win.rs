@@ -26,12 +26,8 @@ impl Start for Started {
             if healthy.is_file() {
                 return Seen::Healthy;
             }
-            if let Some(ended) = self.0.try_wait().map_or(Some(false), |ended| ended.map(|status| status.success())) {
-                return match (healthy.is_file(), ended) {
-                    (true, _) => Seen::Healthy,
-                    (false, true) => Seen::Still,
-                    (false, false) => Seen::Gone,
-                };
+            if !matches!(self.0.try_wait(), Ok(None)) {
+                return Seen::once_ended(healthy);
             }
             if Instant::now() >= until {
                 return Seen::Still;
@@ -59,7 +55,7 @@ impl Runs for Here {
     }
 
     fn start(&self, program: &Path) -> io::Result<Box<dyn Start>> {
-        Ok(Box::new(Started(Command::new(program).spawn()?)))
+        Ok(Box::new(Started(Command::new(program).arg(crate::start::WATCHED).spawn()?)))
     }
 }
 
@@ -73,6 +69,10 @@ pub fn hand_over(plan: &Plan) -> io::Result<()> {
         .creation_flags((DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP).0)
         .spawn()
         .map(drop)
+}
+
+pub fn must_be_replaced_by_hand(folder: &Path) -> bool {
+    folder.join(app_kernel::home::PORTABLE).is_file()
 }
 
 pub fn browse(address: &str) -> io::Result<()> {

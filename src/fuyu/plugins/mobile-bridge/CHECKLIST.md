@@ -53,6 +53,20 @@
 - [x] G33 旧名单坏了：原文件不动，下次启动从空名单开始（`flow::old::a_damaged_list_is_left_alone_until_the_next_start`）。新版自己的名单由主程序存，坏了有上一份
 - [x] 搬过一次后，新版的数据就算丢了也不再读旧名单，吊销过的手机不会回来（`flow::old::a_revoked_phone_does_not_come_back_from_the_old_list`）
 
+## 手机点「允许」
+
+开关在主程序的设置里，按手机一台一台勾，默认全关，有配过对的手机时才显示。放不放行由主程序判，插件只转交。
+
+- [x] 点的那一下由主程序自己从加密帧里读出来，帧要由那台手机的长期公钥和这次现做的钥匙一起协商出的编号钥匙解开（`crypto::tests::whoever_listens_hears_only_numbered_frames_with_the_keys_a_fresh_one_was_agreed_with`、`tests::phones::only_a_frame_of_the_phone_remote_counts_as_a_tap`）
+- [x] 没勾、没点、点了别的、已用过、过了 10 秒、内容变了、请求没了、丢了钥匙、插件停了、手机吊销了，都不放行（`app/system/relay/src/tests/phones.rs`）
+- [x] 只认随程序带的手机远控、AI 会话和代理插件这一条链，多一环、少一环、换一个、冒名的都拒（同上 `another_chain_of_plugins_is_refused_at_every_step`、`a_plugin_that_only_has_the_name_is_refused`）
+- [x] 只能允许这一次；「本会话允许」、回答提问、带改写内容的都拒（同上 `nothing_but_allowing_once_goes_through`）
+- [x] 先写下是哪台手机，写不进去就不放行；电脑上弹一句谁允许了什么（同上 `what_cannot_be_written_down_is_not_allowed`、`agent-claude` 的 `who_allowed_it_from_a_phone_is_said_on_the_computer`）
+- [x] 整条路跑过一遍：没勾被拒，勾了放行，插件被杀后还能用，换成内容不同的同名插件被拒，取消勾选被拒（`app/fuyu/tests/phone.rs` 的 `a_tap_on_a_phone_the_user_ticked_allows_one_request_and_every_other_is_refused`）
+- 从市场或文件装的版本和随程序带的不一样时，手机点「允许」被拒，要在电脑上点
+- OpenCode 的「允许」是它自己的回答格式，手机上点不了，拒绝可以
+- 原文超过 60,000 字节的请求只能在电脑上允许
+
 ## 审批
 
 - [x] G35–G38 四档（`flow::approvals::each_grant_reaches_only_so_far`）
@@ -63,7 +77,8 @@
 - [x] G65 M15 不带 `acceptEdits` 发话，一律回不支持（`flow::approvals::only_a_sent_message_counts_as_sent`）
 - [x] G116 来了、关了马上告诉手机（`flow::approvals::requests_that_come_and_go_are_told_at_once`）
 - [x] 断线、过了一天、插件重开都不放行，重发同一帧只算一次（`flow::approvals::leaving_waiting_and_opening_again_decide_nothing`、`a_decision_sent_again_is_made_once`）
-- [x] 审批编号不重复用，重开后不变（`flow::approvals::numbers_of_requests_are_never_used_twice`）
+- [x] 审批编号由主程序发，插件重开后不变，拿不到编号就不列（`flow::approvals::requests_go_by_the_numbers_the_main_program_gives`）
+- [x] 配对名单一变就告诉主程序（`flow::approvals::the_main_program_is_told_which_phones_are_paired_and_when_one_is_gone`）
 
 ## 连接
 
@@ -96,6 +111,7 @@
 ## 界面和迁移
 
 - [x] 9.1 设置页每种状态、中英文（`flow::screens::every_page_passes_the_checks_in_both_languages`）
+- [x] 系统不让读密钥：报出原因，不自动反复弹框，不新建，点「再试一次」再读（`flow::old::keys_that_cannot_be_read_are_asked_for_again_and_never_made_anew`）
 - [x] M9 M23 旧设置分不清的一律当关（`config::tests`）
 - [x] 旧版名单、设置、房间密钥搬过来，手机不用重新配对（`flow::old::a_phone_of_the_old_app_needs_no_new_pairing`、`the_old_settings_and_rooms_come_along`、`a_locked_keychain_puts_the_move_off`）
 
@@ -105,11 +121,11 @@
 - [x] `links/v1`：监听（G86–G90、M11、M14、M30）、拨中继（G97 1 秒翻倍到 30 秒、G98 每 25 秒一次心跳、M28）
 - [x] `lan/v1`：网卡列表、mDNS 广播（G91–G93）
 - [x] `agents.approvals/v1`：换成 AI 会话插件的正式契约；G41 的限频、G66「岛关着时等不等手机」在那一侧
-- [ ] 进随包名单，默认关
+- [x] 进随包名单，默认关，旧版开着的也要自己再开一次（`the_plugins_that_are_off_at_first_say_so`）；旧凭据登记了，第一次开时抄过来，旧的不删（`every_old_plugin_that_kept_secrets_is_carried`、`the_phone_keeps_its_old_keys_and_the_old_app_keeps_them_too`）
 
 ## 用手机 App 的客户端代码验过
 
-`app/fuyu/tests/phone.rs`：真的主程序沙箱、密钥、监听和拨号，跑打包好的插件；对面是手机 App 用的 `packages/mobile-client` 原样的代码，中继是 `packages/mobile-relay`，全在 127.0.0.1。只有凭据库、剪贴板和旧版数据是假的。要先打包，再设 `FUYU_TEST_PLUGINS` 跑 `cargo test -p app-fuyu --test phone -- --ignored`，机器上要有 Node。
+`app/fuyu/tests/phone.rs`：真的主程序沙箱、密钥、监听和拨号，跑打包好的插件；对面是手机 App 用的 `packages/mobile-client` 原样的代码，中继是 `packages/mobile-relay`，全在 127.0.0.1。只有凭据库、剪贴板和旧版数据是假的。要先打包 `mobile-bridge`、`agents`、`agent-claude`，再设 `FUYU_TEST_PLUGINS` 跑 `cargo test -p app-fuyu --test phone -- --ignored`，机器上要有 Node。
 
 - [x] 不改就能配对、调用、重连；局域网和中继都行
 - [x] 插件换新、插件进程被杀，手机都不掉线，两条路都一样
@@ -121,9 +137,10 @@
 - [ ] 手机 App 0.1 和 0.2 不改就能扫码配对、重连、重启电脑后接着连
 - [ ] iOS 和安卓在同一 Wi-Fi 下能搜到电脑，两边数字一致
 - [ ] 局域网、Tailscale、自建中继三条路各连一次，切 Wi-Fi 和蜂窝网能换路（G82、G83、G101–G104）
+- [ ] Mac 上第一次打开：正式包弹不弹钥匙串的框，选拒绝和不理时是什么样
 - [ ] 旧版升级上来的电脑，手机不重新配对就能连
 - [ ] 手机连着时更新插件，真手机也不掉线
-- [ ] 手机上点审批，代理真的继续；手机断网时代理不放行
+- [ ] 电脑上勾了这台手机后，手机上点允许，代理真的继续；没勾和手机断网时代理不放行
 - [ ] 电脑睡眠再唤醒后手机多久连回来；网络唤醒（G109）
 - [ ] 二维码在深色主题和高缩放下扫得出
 
@@ -167,6 +184,6 @@
 
 ## 大小
 
-打包后 969,110 字节，上限 1,048,576。超过 600 KB，进随包名单时要在 `check-rust-crates.mjs` 的 `BIG_PLUGINS` 登记。
+打包后 987,166 字节，上限 1,048,576。超过 600 KB，已在 `check-rust-crates.mjs` 的 `BIG_PLUGINS` 登记。
 
 大头是读写 JSON。为了省，读一律走 `serde_json::from_str`（`wire::read_json`），不混用 `from_slice` 和 `from_value`；映射用 `src/map.rs`，不用 `BTreeMap`、`BTreeSet`。

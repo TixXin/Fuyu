@@ -10,7 +10,7 @@ use app_shell_core::desktop::{
 };
 use app_shell_native::{Point, Row, Screen};
 use gpui::{
-    AnyElement, AppContext, Entity, IntoElement, Modifiers, MouseButton, TestAppContext,
+    AnyElement, AppContext, Entity, FocusHandle, InteractiveElement, IntoElement, Modifiers, MouseButton, Styled, TestAppContext,
     VisualTestContext, Window, div, point, px,
 };
 
@@ -21,12 +21,22 @@ use crate::host::Standing;
 struct Heard {
     deeds: RefCell<Vec<DesktopDeed>>,
     drawn: RefCell<Vec<Piece>>,
+    texts: RefCell<BTreeMap<String, FocusHandle>>,
 }
 
 impl DesktopHost for Heard {
-    fn widget(&self, piece: &Piece, _: &mut Window, _: &mut App) -> AnyElement {
+    fn widget(&self, piece: &Piece, _: &mut Window, cx: &mut App) -> AnyElement {
         self.drawn.borrow_mut().push(piece.clone());
-        div().into_any_element()
+        let mut texts = self.texts.borrow_mut();
+        let focus = texts
+            .entry(piece.id.to_string())
+            .or_insert_with(|| cx.focus_handle());
+        let text = div()
+            .key_context("Input")
+            .track_focus(focus)
+            .w(px(120.0))
+            .h(px(40.0));
+        text.into_any_element()
     }
 
     fn told(&self, deed: DesktopDeed, _: &mut App) {
@@ -358,4 +368,112 @@ fn a_new_card_waits_for_a_place_and_gets_one_on_the_screen_of_the_pointer(cx: &m
     assert_eq!((one.0.as_str(), other.0.as_str()), ("side", "side"));
     assert!(one.1.is_good() && !one.1.meets(&other.1, 0.0));
     assert!(matches!(bench.heard.deeds.take()[0], DesktopDeed::Changed(_)));
+}
+
+const TEXT: gpui::Point<gpui::Pixels> = point(px(40.0), px(30.0));
+const BARE: gpui::Point<gpui::Pixels> = point(px(260.0), px(150.0));
+
+impl Bench<'_> {
+    fn click(&mut self, card: &str, at: gpui::Point<gpui::Pixels>) {
+        let window = self.window(card);
+        let mut there = VisualTestContext::from_window(window, self.cx);
+        there.run_until_parked();
+        there.simulate_click(at, Modifiers::default());
+        there.run_until_parked();
+    }
+
+    fn window(&mut self, card: &str) -> AnyWindowHandle {
+        self.desktop
+            .read_with(self.cx, |desktop, _| desktop.window_of(card))
+            .unwrap()
+    }
+
+    fn writing(&mut self) -> Option<String> {
+        self.desktop
+            .read_with(self.cx, |desktop, _| desktop.writing.clone())
+    }
+
+    fn has_focus(&mut self, card: &str) -> bool {
+        let focus = self.heard.texts.borrow()[card].clone();
+        let window = self.window(card);
+        window
+            .update(self.cx, |_, window, _| focus.is_focused(window))
+            .unwrap()
+    }
+}
+
+fn two_cards(cx: &mut TestAppContext) -> Bench<'_> {
+    let mut bench = bench(cx);
+    bench.put(&[("side", frame(16.0, 16.0)), ("side", frame(16.0, 400.0))]);
+    assert_eq!(bench.writing(), None);
+    bench
+}
+
+#[gpui::test]
+fn only_a_press_in_a_text_takes_the_keyboard_and_a_press_beside_it_gives_it_back(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = two_cards(cx);
+    bench.click("1", BARE);
+    assert_eq!(bench.writing(), None);
+    bench.click("1", TEXT);
+    assert_eq!(bench.writing().as_deref(), Some("1"));
+    bench.click("1", TEXT);
+    assert!(bench.has_focus("1") && bench.writing().is_some());
+    bench.click("1", BARE);
+    assert!(!bench.has_focus("1") && bench.writing().is_none());
+    bench.click("1", TEXT);
+    bench.click("2", BARE);
+    assert!(!bench.has_focus("1") && bench.writing().is_none());
+    bench.click("1", TEXT);
+    bench.click("2", TEXT);
+    assert_eq!(bench.writing().as_deref(), Some("2"));
+    assert!(bench.has_focus("2") && !bench.has_focus("1"));
+}
+
+#[gpui::test]
+fn escape_another_program_and_a_full_screen_end_the_writing(cx: &mut TestAppContext) {
+    let mut bench = two_cards(cx);
+    bench.click("1", TEXT);
+    let window = bench.window("1");
+    let mut there = VisualTestContext::from_window(window, bench.cx);
+    there.simulate_keystrokes("escape");
+    there.run_until_parked();
+    assert!(!bench.has_focus("1") && bench.writing().is_none());
+    bench.click("1", TEXT);
+    bench.does(|desktop, cx| desktop.hear("2", Moment::Deactivated, cx));
+    assert!(bench.writing().is_some());
+    bench.does(|desktop, cx| desktop.hear("1", Moment::Deactivated, cx));
+    assert!(!bench.has_focus("1") && bench.writing().is_none());
+    bench.click("1", TEXT);
+    bench.desks.lock().unwrap()[1].seen = Seen::Fullscreen;
+    bench.does(|desktop, cx| desktop.look(cx));
+    assert_eq!(bench.writing(), None);
+}
+
+#[gpui::test]
+fn a_text_that_has_the_focus_without_a_press_does_not_take_the_keyboard(cx: &mut TestAppContext) {
+    let mut bench = two_cards(cx);
+    let focus = bench.heard.texts.borrow()["1"].clone();
+    let window = bench.window("1");
+    let given = window.update(bench.cx, |_, window, cx| window.focus(&focus, cx));
+    given.unwrap();
+    bench.cx.run_until_parked();
+    assert!(bench.has_focus("1") && bench.writing().is_none());
+}
+
+#[gpui::test]
+fn choosing_text_does_not_carry_the_card(cx: &mut TestAppContext) {
+    let mut bench = two_cards(cx);
+    let window = bench.window("1");
+    bench.cursor.set(Point { x: 1960, y: 40 });
+    let mut there = VisualTestContext::from_window(window, bench.cx);
+    there.simulate_mouse_down(TEXT, MouseButton::Left, Modifiers::default());
+    bench.cursor.set(Point { x: 2100, y: 160 });
+    there.simulate_mouse_move(TEXT, MouseButton::Left, Modifiers::default());
+    there.simulate_mouse_up(TEXT, MouseButton::Left, Modifiers::default());
+    there.run_until_parked();
+    assert_eq!(bench.stored("1").1, frame(16.0, 16.0));
+    bench.does(|desktop, cx| desktop.remove("1", cx));
+    assert_eq!((bench.writing(), bench.windows()), (None, 1));
 }

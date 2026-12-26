@@ -325,10 +325,11 @@ fn general(now: &Now) -> Vec<Section> {
 }
 
 pub fn by_plugin(now: &Now) -> Vec<(String, Section)> {
-    deputy::section(&now.facts.deputy, &now.facts.hooks, now.lang)
+    let facts = now.facts;
+    deputy::section(&facts.deputy, &facts.phones, &facts.hooks, now.lang)
         .map(|section| (deputy::KEY.to_owned(), section))
         .into_iter()
-        .chain(spec::sections(&now.facts.entries, now.lang))
+        .chain(spec::sections(&facts.entries, now.lang))
         .collect()
 }
 

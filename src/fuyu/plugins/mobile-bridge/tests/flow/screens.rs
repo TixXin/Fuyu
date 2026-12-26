@@ -51,6 +51,24 @@ fn every_page_passes_the_checks_in_both_languages() {
             world.fake = std::mem::take(&mut world.fake).locale(locale).setting("enabled", true).setting("discoverable", true);
         });
         taken.fake.audit(&page());
+        let mut refused = World::with(|world| {
+            world.crypto.all().refused = true;
+            world.fake = std::mem::take(&mut world.fake).locale(locale).setting("enabled", true);
+        });
+        refused.fake.audit(&page());
+        let mut unread = World::with(|world| {
+            world.secrets_silent = true;
+            let fake = std::mem::take(&mut world.fake).system("macos").locale(locale).setting("enabled", true);
+            world.fake = fake.setting("relay", true).setting("relayUrl", RELAY[0].1);
+        });
+        unread.fake.audit(&page());
+        let (taken_over, _) = unread.pending("get").remove(0);
+        unread.fake.fail(taken_over, "not-found", "nothing yet");
+        while let Some((read, body)) = unread.pending("get").pop() {
+            let code = if body["name"] == "relayAccessCode" { "os-permission" } else { "not-found" };
+            unread.fake.fail(read, code, "no");
+        }
+        unread.fake.audit(&page());
     }
 }
 

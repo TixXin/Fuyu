@@ -788,6 +788,35 @@ async fn the_usage_keys_come_over_from_both_old_services() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_phone_keeps_its_old_keys_and_the_old_app_keeps_them_too() {
+    const PHONE: &str = "@fuyu/mobile-bridge";
+    let computer = Computer::new();
+    let old = Arc::new(MemoryVault::default());
+    let service = format!("{SPACE}plugin.{PHONE}");
+    let kept = [("identity", "FAKE-SECRET-ID"), ("relayAccessCode", "FAKE-SECRET-CODE"), ("relayRooms", "FAKE-SECRET-ROOMS")];
+    for (name, value) in kept {
+        old.write(&service, name, value).unwrap();
+    }
+    computer.write("me/.fuyu/home-migration.json", "{}");
+    let (keys, new) = keys(&computer, Arc::clone(&old));
+    let kernel = computer.kernel();
+    provide(&kernel, computer.install(), Some(keys)).unwrap();
+    let legacy = kernel.service::<LegacyV1>();
+    assert!(legacy.adopt_secrets(caller("@someone/mobile-bridge"), ()).await.unwrap().is_empty());
+    assert_eq!(legacy.adopt_secrets(caller(PHONE), ()).await.unwrap(), kept.map(|(name, _)| name));
+    for (name, value) in kept {
+        assert_eq!(new.get(PHONE, None, name).unwrap(), value);
+        assert_eq!(old.read(&service, name).unwrap().as_deref(), Some(value));
+    }
+    new.remove(PHONE, "relayRooms").unwrap();
+    assert!(legacy.adopt_secrets(caller(PHONE), ()).await.unwrap().is_empty());
+    assert!(new.get(PHONE, None, "relayRooms").is_err());
+    assert_eq!(old.entries().len(), 3);
+    let noted = kernel.trail().of(PHONE);
+    assert!(!noted.is_empty() && noted.iter().all(|trace| !trace.what.contains("FAKE")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_mail_passwords_come_over_under_names_that_do_not_show_the_address() {
     const MAIL: &str = "@fuyu/mail";
     let several = r#"{"accounts":[{"email":" One@Example.com ","enabled":true},{"email":"gone@example.com"}]}"#;

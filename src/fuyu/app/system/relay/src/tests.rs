@@ -1,3 +1,5 @@
+mod phones;
+
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -34,6 +36,10 @@ impl Home {
     }
 
     fn open_with(&self, grace: Duration, gate: Arc<dyn Gate>) -> (Relay, Arc<Recorder>) {
+        self.open_for(grace, gate, phones::nobody())
+    }
+
+    fn open_for(&self, grace: Duration, gate: Arc<dyn Gate>, phones: Phones) -> (Relay, Arc<Recorder>) {
         let heard = Arc::new(Recorder::default());
         let setup = Setup {
             home: self.0.clone(),
@@ -41,6 +47,7 @@ impl Home {
             bundled: None,
             patience: Duration::from_secs(60),
             grace,
+            phones,
         };
         (Relay::open(setup, heard.clone(), gate).unwrap(), heard)
     }
@@ -57,12 +64,13 @@ struct Chosen {
     proxy: Mutex<Option<String>>,
     taker: Mutex<Option<String>>,
     noted: Mutex<Vec<(String, Noted)>>,
+    full: AtomicBool,
 }
 
 impl Default for Chosen {
     fn default() -> Self {
         let taker = Mutex::new(Some("@a/b".to_owned()));
-        Self { user: AtomicBool::default(), proxy: Mutex::default(), taker, noted: Mutex::default() }
+        Self { user: AtomicBool::default(), proxy: Mutex::default(), taker, noted: Mutex::default(), full: AtomicBool::default() }
     }
 }
 
@@ -87,6 +95,14 @@ impl Gate for Chosen {
 
     fn note(&self, plugin: &str, noted: &Noted) {
         self.noted.lock().unwrap().push((plugin.to_owned(), noted.clone()));
+    }
+
+    fn write_down(&self, plugin: &str, noted: &Noted) -> Result<(), String> {
+        if self.full.load(Ordering::Relaxed) {
+            return Err("disk full".to_owned());
+        }
+        self.note(plugin, noted);
+        Ok(())
     }
 }
 
@@ -418,6 +434,7 @@ fn a_request_whose_encoded_signal_exceeds_the_message_limit_is_handed_straight_b
         bundled: None,
         patience: Duration::from_secs(2),
         grace: Duration::from_secs(2),
+        phones: phones::nobody(),
     };
     let relay = Relay::open(setup, heard.clone(), Arc::new(Chosen::default())).unwrap();
     listen(&relay, "claudeCode");
@@ -647,6 +664,7 @@ fn a_disk_that_takes_no_writes_does_not_close_it_when_what_is_there_will_do() {
             bundled: Some(bundled.clone()),
             patience: Duration::from_secs(60),
             grace: Duration::from_secs(60),
+            phones: phones::nobody(),
         };
         Relay::open(setup, Arc::new(Recorder::default()), Arc::new(Chosen::default()))
     };

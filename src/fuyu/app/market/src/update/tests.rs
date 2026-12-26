@@ -371,7 +371,8 @@ fn an_update_cut_off_before_the_end_is_put_right_at_the_next_start() {
     let (_folder, plan, _machine) = updating(true, Seen::Still);
     put(plan.install.join("bundled").join("a"), "half");
     assert_eq!(resume(&plan.work, "1.1.0", &plan.install, 1, 7), Resume::Open);
-    assert_eq!(held(&plan), ["old", "old"]);
+    let left_alone = cfg!(target_os = "macos");
+    assert_eq!(held(&plan), ["old", if left_alone { "half" } else { "old" }], "on a Mac the whole app trades places at once");
     assert!(!plan.work.join(PENDING).exists() && failed_version(&plan.work).is_none());
 }
 
@@ -405,7 +406,7 @@ fn a_version_that_changes_the_data_does_not_run_without_a_backup() {
     put(plan.work.join("format"), "2");
     let watching = std::fs::File::create(plan.work.join("watching.lock")).unwrap();
     watching.lock().unwrap();
-    assert_eq!(turn_back(&plan.work, 5, 7), Resume::Open);
+    assert_eq!(turn_back(&plan.work, 5, 7), TurnBack::Watched);
     drop(watching);
     assert_eq!(finish(&plan, &machine), Outcome::DidNotStart { restored: true });
     assert_eq!(held(&plan), ["old", "old"]);
@@ -418,8 +419,46 @@ fn a_version_that_changes_the_data_does_not_run_without_a_backup() {
 fn a_version_nobody_watches_hands_itself_back_when_it_cannot_back_up() {
     let (folder, plan, _machine) = updating(true, Seen::Still);
     put(folder.path().join("engine").join("settings.json"), "before");
-    let Resume::HandBack(told) = turn_back(&plan.work, 1, 7) else { panic!("nobody is watching") };
+    let TurnBack::HandBack(told) = turn_back(&plan.work, 1, 7) else { panic!("nobody is watching") };
     assert_eq!((told.give_up, told.waits_for), (true, 7));
+}
+
+#[test]
+fn a_version_that_cannot_even_hand_itself_back_knows_that_nobody_will_speak_for_it() {
+    let (_folder, plan, _machine) = updating(true, Seen::Still);
+    std::fs::remove_file(plan.work.join(PENDING)).unwrap();
+    assert_eq!(turn_back(&plan.work, 1, 7), TurnBack::Alone);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_disk_that_takes_no_note_leaves_the_new_version_alone_too() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (_folder, plan, _machine) = updating(true, Seen::Still);
+    let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(plan.work.join(PENDING)).unwrap();
+    assert_eq!(turn_back(&plan.work, 1, 7), TurnBack::Alone);
+    drop(held);
+}
+
+fn copies_of_newer_data(plan: &Plan) -> usize {
+    let names = std::fs::read_dir(&plan.work).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap());
+    names.filter(|name| name.contains("data")).count()
+}
+
+#[cfg(windows)]
+#[test]
+fn a_copy_of_the_newer_data_that_stops_halfway_does_not_stay() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (folder, plan, machine) = updating(true, Seen::Gone);
+    let note = changed_data(folder.path(), &plan);
+    put(note.with_file_name("timers.json"), "held");
+    put(plan.work.join("half-copied-data").join("old"), "from a copy that was cut off");
+    let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(note.with_file_name("timers.json")).unwrap();
+    assert_eq!(finish(&plan, &machine), Outcome::DidNotStart { restored: true });
+    assert!(news_of_failure(&plan.work).unwrap().stuck);
+    assert_eq!(copies_of_newer_data(&plan), 0);
+    assert_eq!(read(note).as_deref(), Some("after"));
+    drop(held);
 }
 
 #[test]
@@ -465,6 +504,19 @@ fn data_that_cannot_be_put_back_is_said() {
     assert_eq!(finish(&plan, &machine), Outcome::DidNotStart { restored: true });
     let setback = news_of_failure(&plan.work).unwrap();
     assert!(setback.stuck && setback.kept.is_none());
+    assert_eq!(copies_of_newer_data(&plan), 1, "nobody can tell whether the restore still happens");
+    assert_eq!(read(note).as_deref(), Some("after"));
+}
+
+#[test]
+fn a_restore_that_was_called_off_needs_no_copy_of_the_newer_data() {
+    let (folder, plan, machine) = updating(true, Seen::Gone);
+    let note = changed_data(folder.path(), &plan);
+    std::fs::create_dir_all(plan.work.join("put-back")).unwrap();
+    assert_eq!(finish(&plan, &machine), Outcome::DidNotStart { restored: true });
+    assert!(news_of_failure(&plan.work).unwrap().stuck);
+    assert!(!folder.path().join("backups").join("wanted.json").exists());
+    assert_eq!(copies_of_newer_data(&plan), 0);
     assert_eq!(read(note).as_deref(), Some("after"));
 }
 
@@ -485,4 +537,15 @@ fn a_file_that_is_held_does_not_keep_the_others_from_going_back() {
     assert!(restore(&plan).is_ok(), "what is the same already is left as it is");
     assert_eq!(held(&plan), ["old", "old"]);
     drop(unchanged);
+}
+
+#[test]
+fn a_version_that_ended_is_judged_by_what_it_left_and_not_by_how_it_ended() {
+    let folder = tempfile::tempdir().unwrap();
+    let healthy = folder.path().join(HEALTHY);
+    assert_eq!(Seen::once_ended(&healthy), Seen::Gone);
+    std::fs::write(folder.path().join(CLOSED), "").unwrap();
+    assert_eq!(Seen::once_ended(&healthy), Seen::Still);
+    std::fs::write(&healthy, "").unwrap();
+    assert_eq!(Seen::once_ended(&healthy), Seen::Healthy);
 }

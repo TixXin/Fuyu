@@ -1,0 +1,27 @@
+{
+  "envelope": {
+    "ciphertext": "/RDoHth5FeUIXdpyiXBPUMQvDt7WhjVBv5VgcvgGMM1iNst6YV729uCx3F8=",
+    "fuyuEncrypted": 1,
+    "nonce": "aCsebjF0OqLcF+Fu7yFH+eR7v2XmTU7J",
+    "schemaVersion": 1
+  },
+  "meta": {
+    "kdf": {
+      "algorithm": "argon2id",
+      "iterations": 3,
+      "memoryKib": 65536,
+      "parallelism": 1,
+      "salt": "/O6F4yiOHiDo3xIjJGNkoA=="
+    },
+    "keyCheck": "62f6946935bc8c10dfb1bace329861d1db6605f7e711dec7faa673c1b157b49c",
+    "version": 1,
+    "wrappedKey": {
+      "ciphertext": "K4k3BvS3IDSgisaa0+k9UN1nRkaPlsabmRlUScDeTXFALW/oUrAW4nbnKjnYZu+A",
+      "nonce": "FLr4Y0jv3fcv4qn3VSBDvfUt88/v6zHe"
+    }
+  },
+  "passphrase": "  interop passphrase 旧版 ",
+  "path": "devices/deva000000000001/todos.json",
+  "plain": "{\"hello\":\"from the old app\"}",
+  "recoveryKey": "FUYU-27QMVCE-3A62FE8-S3U4JWM-HMMNHKJ-2L5MDE7-LDQ892Z-P5H2C8P-YTWYG2B"
+}

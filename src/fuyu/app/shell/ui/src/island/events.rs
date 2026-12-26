@@ -144,8 +144,16 @@ impl Island {
         let mut pages = order.order().into_iter().filter_map(|key| self.entry(key));
         pages
             .find(|page| page.plugin == plugin)
-            .or_else(|| self.pages.iter().find(|page| page.plugin == plugin))
+            .or_else(|| {
+                let own = self.pages.iter().filter(|page| page.plugin == plugin);
+                own.min_by_key(|page| self.settings.layout.is_hidden(&page.key))
+            })
             .map(|page| page.key.clone())
+    }
+
+    pub fn open_beside(&mut self, plugin: &str, cx: &mut Context<Self>) -> bool {
+        let page = self.page_of(plugin);
+        page.is_some_and(|page| self.host.opens_beside(&page, true, cx))
     }
 
     pub fn open_page_of(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {

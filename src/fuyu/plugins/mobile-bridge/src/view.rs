@@ -31,6 +31,7 @@ fn trouble_key(trouble: Trouble) -> &'static str {
         Trouble::PortInUse => "trouble.portInUse",
         Trouble::ListenFailed => "trouble.listenFailed",
         Trouble::Keys => "trouble.keys",
+        Trouble::KeysRefused => "trouble.keysRefused",
         Trouble::KeysDamaged => "trouble.keysDamaged",
         Trouble::BookUnreadable => "trouble.bookUnreadable",
         Trouble::BookDamaged => "trouble.bookDamaged",
@@ -40,13 +41,19 @@ fn trouble_key(trouble: Trouble) -> &'static str {
 fn state(bridge: &MobileBridge, env: &Env) -> Node {
     let config = &bridge.config;
     if let Some(trouble) = bridge.run.trouble.or(bridge.run.port_trouble) {
-        return text(env.t(trouble_key(trouble))).tone(Tone::Danger).into();
+        let said = text(env.t(trouble_key(trouble))).tone(Tone::Danger);
+        if trouble != Trouble::KeysRefused {
+            return said.into();
+        }
+        let again = button(env.t("page.tryAgain")).busy(bridge.run.importing || bridge.run.loading).on(Act::Retry);
+        return column([Node::from(said), row([Node::from(again)]).into()]).into();
     }
     if !config.lan && config.relay.is_none() {
         return text(env.t("trouble.noAddress")).tone(Tone::Warn).into();
     }
     if !bridge.is_running() {
-        return text(env.t("page.starting")).dim().into();
+        let asks = env.system() == "macos" && (bridge.run.importing || bridge.run.loading);
+        return text(env.t(if asks { "page.startingAsks" } else { "page.starting" })).dim().into();
     }
     let said = match bridge.live.listen {
         Some(listen) if listen.port != listen.wanted => env.tf("page.movedPort", &[("port", &listen.port), ("wanted", &listen.wanted)]),
@@ -172,6 +179,9 @@ fn connection(bridge: &MobileBridge, env: &Env) -> Node {
         rows.push(Field::new("access", env.t("page.access"), Control::Secret { kept, placeholder }));
         if kept {
             rows.push(Field::new("clearAccess", env.t("page.accessClear"), Control::Button { label: env.t("page.clear").to_owned() }));
+        }
+        if bridge.run.access_unread {
+            rows.push(status("accessUnread", env.t("page.access"), env.t("page.accessUnread").to_owned(), Tone::Warn));
         }
         if bridge.run.access_code_lost {
             rows.push(status("accessLost", env.t("page.access"), env.t("page.accessLost").to_owned(), Tone::Danger));

@@ -8,12 +8,10 @@ use fuyu_contracts_agents::{
 };
 use fuyu_plugin::api::{BoxFuture, Caller};
 use fuyu_plugin::{Cx, Failure, sort_few};
-use fuyu_system_relay::Vouch;
+use fuyu_system_relay::{Shown, Vouch};
 
 use crate::serve::{Server, Shared, lock};
 use crate::{Act, Agents};
-
-pub const PHONE: &str = "@fuyu/mobile-bridge";
 
 pub struct Waiting {
     pub verdict: Verdict,
@@ -75,8 +73,11 @@ impl Server {
     }
 
     async fn answer(self: &Server, caller: Caller, decide: Decide) -> Result<(), Failure> {
-        if !from_the_phone(&caller) {
+        if !self.relay.is_phone(Caller::default(), ()).await? {
             return Err(refused(code::UNSUPPORTED));
+        }
+        if matches!(decide.verdict, Verdict::Always | Verdict::Answers) {
+            return Err(refused(code::NOT_USER));
         }
         let id = decide.id.clone();
         let found = self.waits().into_iter().find(|card| card.id == id).ok_or_else(|| refused(code::UNKNOWN))?;
@@ -91,8 +92,14 @@ impl Server {
             mirror.waiting.insert(id.clone(), Waiting { verdict: decide.verdict, result: None });
         }
         let held = Held { shared: Arc::clone(&self.shared), id };
+        let phone = if decide.verdict == Verdict::Allow {
+            let shown = Shown { id: decide.id.clone(), digest: decide.digest.clone() };
+            self.relay.by_phone(Caller::default(), shown).await?
+        } else {
+            String::new()
+        };
         let origin = caller.path.first().map(ToString::to_string).unwrap_or_default();
-        self.handle.post(Act::Ask(Decide { origin, ..decide }));
+        self.handle.post(Act::Ask(Decide { origin, phone, ..decide }));
         let result = poll_fn(|_| {
             let mirror = lock(&held.shared);
             match mirror.waiting.get(&held.id).and_then(|waiting| waiting.result.clone()) {
@@ -105,18 +112,16 @@ impl Server {
     }
 }
 
-fn from_the_phone(caller: &Caller) -> bool {
-    matches!(caller.path.as_slice(), [only] if &**only == PHONE)
-}
-
 impl Approvals for Server {
     fn list(&self, _caller: Caller, (): ()) -> Reply<'_, Vec<Approval>> {
         Box::pin(std::future::ready(Ok(self.waits())))
     }
 
-    fn grant(&self, caller: Caller, (): ()) -> Reply<'_, Grant> {
-        let grant = if from_the_phone(&caller) { Grant::Deny } else { Grant::None };
-        Box::pin(std::future::ready(Ok(grant)))
+    fn grant(&self, _caller: Caller, (): ()) -> Reply<'_, Grant> {
+        Box::pin(async {
+            let is_phone = self.relay.is_phone(Caller::default(), ()).await?;
+            Ok(if is_phone { Grant::Allow } else { Grant::None })
+        })
     }
 
     fn decide(&self, caller: Caller, decide: Decide) -> Reply<'_, ()> {

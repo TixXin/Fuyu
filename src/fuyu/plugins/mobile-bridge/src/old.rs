@@ -45,8 +45,8 @@ async fn read(fs: &dyn Fs, path: String) -> Result<Option<String>, Trouble> {
 }
 
 pub async fn fetch(legacy: Arc<dyn Legacy>, fs: Arc<dyn Fs>, secrets: Arc<dyn Secrets>, skip_book: bool, now_ms: u64) -> Result<Found, Trouble> {
-    legacy.adopt_secrets(Caller::default(), ()).await.map_err(|_| Trouble::Keys)?;
-    if secret(&*secrets, TAKEN).await.map_err(|_| Trouble::Keys)?.is_some() {
+    legacy.adopt_secrets(Caller::default(), ()).await.map_err(|failure| Trouble::with_keys(&failure))?;
+    if secret(&*secrets, TAKEN).await.map_err(|failure| Trouble::with_keys(&failure))?.is_some() {
         return Ok(Found::default());
     }
     let home = legacy.home(Caller::default(), ()).await.map_err(|_| Trouble::BookUnreadable)?;
@@ -59,7 +59,7 @@ pub async fn fetch(legacy: Arc<dyn Legacy>, fs: Arc<dyn Fs>, secrets: Arc<dyn Se
     if let Ok(Some(text)) = read(&*fs, format!("{home}/{OLD_DIR}/config.json")).await {
         let _ = legacy.adopt_settings(Caller::default(), carried(&text)).await;
     }
-    let rooms = take_rooms(&*secrets, &book, &room, now_ms).await.map_err(|_| Trouble::Keys)?;
+    let rooms = take_rooms(&*secrets, &book, &room, now_ms).await.map_err(|failure| Trouble::with_keys(&failure))?;
     Ok(Found { book, rooms })
 }
 

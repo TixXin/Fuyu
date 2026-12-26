@@ -32,7 +32,7 @@ pub(super) fn goodbye(shut: Option<Step>, engine: &Running, sandbox: &Arc<Sandbo
         log::info!("said goodbye");
         log::logger().flush();
     };
-    let steps: [Step; 5] = [Box::new(on_purpose), Box::new(questions), Box::new(plugins), Box::new(notifications), Box::new(guard)];
+    let steps: [Step; 6] = [Box::new(crate::update::closes_by_itself), Box::new(on_purpose), Box::new(questions), Box::new(plugins), Box::new(notifications), Box::new(guard)];
     Arc::new(Goodbye::new(shut.into_iter().chain(steps).collect()))
 }
 

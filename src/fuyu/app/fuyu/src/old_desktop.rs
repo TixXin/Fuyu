@@ -19,18 +19,18 @@ struct Kept {
     waiting: usize,
 }
 
-fn successor(widget: &str) -> Option<(String, String)> {
-    widgets::owner(widget).map(|(plugin, widget)| (plugin.to_owned(), widget.to_owned()))
+fn successor(widget: &str, plugin: Option<&str>) -> Option<(String, String)> {
+    widgets::owner_of(widget, plugin).map(|(plugin, widget)| (plugin.to_owned(), widget.to_owned()))
 }
 
-fn step(old: &mut Kept, now: Option<Saved>, is_new: bool, owner: impl Fn(&str) -> Option<(String, String)>) -> Option<Saved> {
+fn step(old: &mut Kept, now: Option<Saved>, is_new: bool, owner: impl Fn(&str, Option<&str>) -> Option<(String, String)>) -> Option<Saved> {
     let desktop = OldDesktop::deserialize(&old.whole).unwrap_or_default();
     let has_own = now.is_some();
     let mut saved = now.unwrap_or_else(|| Saved { settings: desktop.settings(), ..Saved::default() });
     let before = saved.clone();
     let mut unused = saved.cards.clone();
     let cards = if is_new && has_own { &mut unused } else { &mut saved.cards };
-    old.waiting = desktop.bring(cards, &mut old.came, |widget, _| owner(widget));
+    old.waiting = desktop.bring(cards, &mut old.came, owner);
     if !has_own && desktop.was_used() {
         saved.cards.made = saved.cards.made.max(1);
     }
@@ -85,7 +85,7 @@ mod tests {
         assert_eq!((old.waiting, old.came.get("world-clock").map(String::as_str)), (1, Some("1")));
         bring_from(&kept, || panic!("read once")).expect("nothing to do");
         assert_eq!(kept.get::<Saved>(DESKTOP).expect("read"), Some(saved.clone()));
-        let now = step(&mut old, Some(saved), false, |widget| Some(("@a/devices".into(), widget.into()))).expect("one more");
+        let now = step(&mut old, Some(saved), false, |widget, _| Some(("@a/devices".into(), widget.into()))).expect("one more");
         assert_eq!((now.cards.items.len(), old.waiting), (2, 0));
         assert_eq!(now.cards.items[1].home.key, "0,0:2560x1440");
     }

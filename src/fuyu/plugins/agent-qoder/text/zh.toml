@@ -38,6 +38,7 @@ misleading = "链接文字和网址对不上：{text} → {target}"
 expired = "这条请求已经结束，请看终端"
 refused = "这条回答没有送出去，请回终端处理"
 notUser = "刚才点的和卡上现在的对不上，没有送出去；再点一次，或者回终端处理"
+byPhone = "「{phone}」允许了 {tool}"
 
 [hooks]
 checking = "正在看这几家的钩子……"

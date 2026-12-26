@@ -32,6 +32,12 @@ impl Goodbye {
     }
 
     pub fn hear(&self, moment: Moment) {
+        if moment == Moment::SessionEnding {
+            crate::update::closes_by_itself();
+        }
+        if moment == Moment::SessionStays {
+            crate::update::stays_open();
+        }
         if moment == Moment::SessionOver {
             self.say();
         }
@@ -43,6 +49,7 @@ pub fn hold(turn: File) {
 }
 
 pub fn end() -> ! {
+    crate::update::closes_by_itself();
     log::logger().flush();
     drop(TURN.lock().unwrap_or_else(PoisonError::into_inner).take());
     #[cfg(windows)]

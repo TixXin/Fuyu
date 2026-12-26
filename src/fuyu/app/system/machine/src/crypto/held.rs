@@ -8,11 +8,16 @@ use fuyu_system_machine::crypto::{
 };
 use zeroize::Zeroizing;
 
-use super::cipher::{self, Private};
+use super::{
+    cipher::{self, Private},
+    secretbox::Symmetric,
+};
 
 type Done<T> = std::result::Result<T, Failure>;
 
 pub(super) enum Key {
+    Wrapper(Symmetric),
+    Secret(Symmetric),
     Private {
         key: Private,
         fresh: bool,
@@ -31,11 +36,12 @@ pub(super) enum Key {
         key: LessSafeKey,
         prefix: u32,
         last: Option<u64>,
+        peers: Vec<Vec<u8>>,
     },
 }
 
 impl Key {
-    fn of(key: LessSafeKey, good_for: Use) -> Self {
+    fn of(key: LessSafeKey, good_for: Use, peers: &[Vec<u8>]) -> Self {
         match good_for {
             Use::Once => Self::Once {
                 key,
@@ -51,6 +57,7 @@ impl Key {
                 key,
                 prefix,
                 last: None,
+                peers: peers.to_vec(),
             },
         }
     }
@@ -160,6 +167,17 @@ impl Book {
         }
     }
 
+    pub fn peers(&self, plugin: &str, key: u64) -> &[Vec<u8>] {
+        match self
+            .owners
+            .get(plugin)
+            .and_then(|owner| owner.keys.get(&key))
+        {
+            Some(Key::Receive { peers, .. }) => peers,
+            _ => &[],
+        }
+    }
+
     pub fn stale(&mut self, plugin: &str, key: u64) -> Done<&Private> {
         match self.key(plugin, key)? {
             Key::Private { key, fresh } => {
@@ -168,6 +186,11 @@ impl Book {
             }
             _ => Err(other_kind()),
         }
+    }
+
+    pub fn find(&self, plugin: &str, key: u64) -> Done<&Key> {
+        let owner = self.owners.get(plugin).ok_or_else(gone)?;
+        owner.keys.get(&key).ok_or_else(gone)
     }
 
     fn fresh_in(&self, plugin: &str, agree: &Agree) -> Vec<u64> {
@@ -202,6 +225,8 @@ impl Book {
                 Error::invalid("numbered keys need a private key that was just made").into(),
             );
         }
+        let fresh = agree.with.iter().filter(|with| used_up.contains(&with.key));
+        let peers: Vec<Vec<u8>> = fresh.map(|with| with.peer.0.clone()).collect();
         let made = cipher::derive(
             &material,
             &agree.salt.0,
@@ -210,7 +235,7 @@ impl Book {
         )?;
         let keys = made.into_iter().zip(&agree.keys);
         let keys = keys
-            .map(|(key, good_for)| Key::of(key, *good_for))
+            .map(|(key, good_for)| Key::of(key, *good_for, &peers))
             .collect();
         let numbers = self.add(plugin, keys)?;
         self.forget(plugin, &used_up);
@@ -237,6 +262,7 @@ impl Book {
                 )
             }
             Key::Private { .. } | Key::Receive { .. } => return Err(other_kind()),
+            Key::Wrapper(_) | Key::Secret(_) => return Err(other_kind()),
         };
         let data = cipher::seal(key, iv, &bound, seal.data.0)?;
         Ok(Sealed {
@@ -256,7 +282,9 @@ impl Book {
                 *opened = true;
                 Ok(Bytes(plain))
             }
-            Key::Receive { key, prefix, last } => {
+            Key::Receive {
+                key, prefix, last, ..
+            } => {
                 if last.is_some_and(|last| open.seq <= last) {
                     return Err(Failure::new(REPLAYED, "an old number"));
                 }
@@ -269,7 +297,9 @@ impl Book {
                 *last = Some(open.seq);
                 Ok(Bytes(plain))
             }
-            Key::Private { .. } | Key::Send { .. } => Err(other_kind()),
+            Key::Private { .. } | Key::Send { .. } | Key::Wrapper(_) | Key::Secret(_) => {
+                Err(other_kind())
+            }
         }
     }
 }

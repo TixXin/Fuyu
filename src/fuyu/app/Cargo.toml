@@ -50,7 +50,9 @@ futures-util = { version = "0.3", default-features = false, features = ["sink"] 
 rusqlite = { version = "0.42", features = ["backup", "bundled", "hooks", "limits"] }
 pinyin_pro = "=3.29.4"
 hanconv = { version = "=0.6.0", default-features = false }
+argon2 = "0.5"
 base64 = "0.22"
+chacha20poly1305 = "0.10"
 windows = "0.62"
 windows-core = "0.62"
 objc2 = "0.6"
@@ -73,19 +75,6 @@ fuyu-system-relay = { path = "../sdk/system/relay", version = "0.1.0" }
 fuyu-system-legacy = { path = "../sdk/system/legacy", version = "0.1.0" }
 fuyu-contracts-island = { path = "../sdk/contracts/island", version = "0.1.0" }
 fuyu-contracts-plugins = { path = "../sdk/contracts/plugins", version = "0.1.0" }
-fuyu-contracts-agents = { path = "../sdk/contracts/agents", version = "0.1.0" }
-fuyu-contracts-ai = { path = "../sdk/contracts/ai", version = "0.1.0" }
-fuyu-contracts-capture = { path = "../sdk/contracts/capture", version = "0.1.0" }
-fuyu-contracts-media = { path = "../sdk/contracts/media", version = "0.1.0" }
-fuyu-contracts-messages = { path = "../sdk/contracts/messages", version = "0.1.0" }
-fuyu-contracts-planner = { path = "../sdk/contracts/planner", version = "0.1.0" }
-fuyu-contracts-clipboard = { path = "../sdk/contracts/clipboard", version = "0.1.0" }
-fuyu-contracts-search = { path = "../sdk/contracts/search", version = "0.1.0" }
-fuyu-contracts-info = { path = "../sdk/contracts/info", version = "0.1.0" }
-fuyu-contracts-sync = { path = "../sdk/contracts/sync", version = "0.1.0" }
-fuyu-plugin = { path = "../sdk/plugin", version = "0.1.0" }
-fuyu-libs-lunar = { path = "../sdk/libs/lunar", version = "0.1.0" }
-fuyu-libs-sessions = { path = "../sdk/libs/sessions", version = "0.1.0" }
 app-kernel = { path = "kernel" }
 app-sandbox = { path = "sandbox" }
 app-system-base = { path = "system/base" }

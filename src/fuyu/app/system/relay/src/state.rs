@@ -129,6 +129,10 @@ impl State {
         Some((held.asked.channel.clone(), agent_of(&held.asked.args)))
     }
 
+    pub fn waiting(&self, id: &str, digest: &str) -> Option<&Asked> {
+        self.held.get(id).filter(|held| held.owner.is_some() && held.asked.digest == digest).map(|held| &held.asked)
+    }
+
     pub fn remove(&mut self, id: &str) -> Option<Held> {
         self.held.remove(id)
     }

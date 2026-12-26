@@ -4,4 +4,5 @@ pub mod power;
 pub mod process;
 pub mod secrets;
 pub mod sysinfo;
+mod turns;
 pub mod volumes;

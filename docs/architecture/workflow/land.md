@@ -10,7 +10,7 @@ land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变�
 
 两台机器配了对时，平时只有 Mac 推：Windows 的提交由 `mq:peer` 带到 Mac，跟 Mac 的一起推；Windows 上的 `mq:land`、`mq:autoland` 默认拒绝，例外加 `--peer-offline`（见 [tasks-and-machines.md](tasks-and-machines.md)「两台机器」）。
 
-用户定：干活的会话只在本地 `main` 上提交（提交前跑 `pnpm test:changed`），报提交号就停下；每台机器只有一个推手整批推。推手由总管指定（写在总管手册 `~/.fuyu-dispatch/coordinator-handbook.md`），没指定时总管自己推。原因：一台机器只有一条 land 分支（F84）和一把验证锁，几个会话各自 land 会互相顶掉 PR、排队等验证，会话都卡在「等合入」上。
+用户定：干活的会话只在本地 `main` 上提交（提交前不跑测试），报提交号就停下；每台机器只有一个推手整批推。推手由总管指定（写在总管手册 `~/.fuyu-dispatch/coordinator-handbook.md`），没指定时总管自己推。原因：一台机器只有一条 land 分支（F84）和一把验证锁，几个会话各自 land 会互相顶掉 PR、排队等验证，会话都卡在「等合入」上。
 
 推手每攒到几个提交、或者有会话报了提交号就推一次：
 

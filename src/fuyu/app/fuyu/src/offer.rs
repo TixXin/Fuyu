@@ -18,7 +18,6 @@ use tempfile::TempDir;
 
 use crate::{
     app::{Event, Running},
-    places,
     ring::FUYU,
     words::{Lang, Word},
 };
@@ -87,10 +86,6 @@ impl From<Stuck> for Unfit {
     }
 }
 
-const fn who_vouches(market: &[Key], is_for_trying: bool) -> &[Key] {
-    if is_for_trying { market } else { &[] }
-}
-
 fn read(file: &Path, market: &[Key], lang: Lang) -> Result<Offer, Unfit> {
     let folder = tempfile::tempdir().map_err(Refused::from)?;
     let vouched = app_market::unpack_for(file, folder.path(), market)?;
@@ -131,16 +126,8 @@ pub fn look(files: Vec<String>, lang: Lang, engine: Running, events: UnboundedSe
         wait_for(&engine);
         for file in files.iter().map(PathBuf::from).take(AT_ONCE) {
             let market = engine.get().map(|engine| engine.trusted()).unwrap_or_default();
-            let market = who_vouches(market, places::BESIDE_THE_INSTALLED);
-            let allowed = |offer: Offer| {
-                let allowed = engine.get().map_or(Ok(()), |engine| engine.allows(&offer));
-                allowed.map(|()| offer).map_err(Unfit::from)
-            };
-            let newer = |offer: Offer| match engine.get().and_then(|engine| engine.version_of(&offer.id)) {
-                Some(now) if offer.official && is_older(&offer.version, &now) => Err(Unfit { word: Word::Older, detail: format!("{} is older than {now}", offer.version) }),
-                _ => Ok(offer),
-            };
-            let told = match read(&file, market, lang).and_then(newer).and_then(allowed) {
+            let fits = |offer: Offer| engine.get().map_or(Ok(()), |engine| engine.fits(&offer)).map(|()| offer);
+            let told = match read(&file, market, lang).and_then(fits) {
                 Ok(offer) => Told::Read(offer),
                 Err(why) => Told::Unread { file: shown(&file), why },
             };
@@ -203,84 +190,21 @@ impl Offer {
     pub fn folder(&self) -> PathBuf {
         self.folder.path().to_owned()
     }
+
+    pub fn fits(&self, now: Option<&str>, allowed: impl FnOnce() -> Result<(), Stuck>) -> Result<(), Unfit> {
+        if !self.official {
+            return Ok(());
+        }
+        if let Some(now) = now.filter(|now| is_older(&self.version, now)) {
+            return Err(Unfit { word: Word::Older, detail: format!("{} is older than {now}", self.version) });
+        }
+        allowed().map_err(Unfit::from)
+    }
+
+    pub fn refused(&self, why: Unfit) -> Told {
+        Told::Unread { file: self.file.clone(), why }
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn offer(version: &str) -> Offer {
-        Offer { id: "@a/b".into(), title: "Tea".into(), version: version.into(), file: "tea.fuyu".into(), folder: tempfile::tempdir().unwrap(), official: false }
-    }
-
-    #[test]
-    fn it_says_what_it_is_and_waits_for_a_yes() {
-        let mut offers = Offers::default();
-        let shown = offers.ask(offer("1.2.0"), Some("1.0.0"), Lang::En).banner;
-        assert_eq!((shown.lane, shown.cause.clone()), (Lane::NeedsYou, Cause::NeedsAnswer));
-        assert!(shown.title.contains("Tea") && shown.body.contains("@a/b 1.0.0 → 1.2.0") && shown.body.contains("tea.fuyu"), "{shown:?}");
-        assert!(is_key(&shown.id));
-        let place = offers.0[&shown.id].folder();
-        assert!(offers.answered(&shown.id, NO).is_none());
-        assert!(!place.exists(), "what was not wanted is thrown away");
-        assert!(offers.answered(&shown.id, YES).is_none(), "an answer counts once");
-        offers.ask(offer("1.2.0"), None, Lang::En);
-        assert_eq!(offers.answered(&shown.id, YES).unwrap().version, "1.2.0");
-    }
-
-    #[test]
-    fn a_newer_file_of_the_same_plugin_takes_the_place_of_the_older() {
-        let mut offers = Offers::default();
-        let first = offers.ask(offer("1.0.0"), None, Lang::Zh).banner.id;
-        assert_eq!(offers.ask(offer("2.0.0"), None, Lang::Zh).banner.id, first);
-        assert_eq!(offers.answered(&first, YES).unwrap().version, "2.0.0");
-    }
-
-    #[test]
-    fn only_a_fuyu_file_is_a_package_and_a_broken_one_says_so() {
-        assert!(is_package("C:/a/Tea.FUYU") && !is_package("C:/a/tea.zip") && !is_package("fuyu"));
-        let folder = tempfile::tempdir().unwrap();
-        let file = folder.path().join("tea.fuyu");
-        std::fs::write(&file, "not a package").unwrap();
-        assert_eq!(read(&file, &[], Lang::En).err().unwrap().word, Word::Damaged);
-        assert_eq!(read(&folder.path().join("gone.fuyu"), &[], Lang::En).err().unwrap().word, Word::Unreadable);
-    }
-
-    #[test]
-    fn a_released_fuyu_takes_no_official_plugin_from_a_file() {
-        let key = [Key { key_id: "one".into(), public_key: String::new() }];
-        assert!(who_vouches(&key, false).is_empty());
-    }
-
-    #[test]
-    fn a_fuyu_for_trying_takes_an_official_plugin_the_market_signed_from_a_file() {
-        let key = [Key { key_id: "one".into(), public_key: String::new() }];
-        assert_eq!(who_vouches(&key, true), key);
-    }
-
-    #[test]
-    fn it_tells_withdrawn_from_not_looked_up() {
-        assert_eq!(Unfit::from(Stuck::Withdrawn("bad".into())).word, Word::TakenBack);
-        assert_eq!(Unfit::from(Stuck::Expired).word, Word::NotLookedUp);
-    }
-
-    #[test]
-    fn a_file_with_an_official_name_is_not_even_offered() {
-        let named = |id: &str, vouched: Option<(&str, &str)>| {
-            let folder = tempfile::tempdir().unwrap();
-            let manifest = format!(
-                "id = \"{id}\"\nversion = \"9.9.9\"\nlicense = \"MIT\"\nicon = \"i.svg\"\n[title]\nzh = \"甲\"\nen = \"A\"\n[summary]\nzh = \"甲\"\nen = \"A\"\n"
-            );
-            std::fs::write(folder.path().join(app_kernel::MANIFEST), manifest).unwrap();
-            std::fs::write(folder.path().join(app_kernel::CODE), "").unwrap();
-            let vouched = vouched.map(|(id, version)| Vouched { id: id.into(), version: version.into() });
-            unpacked(folder, vouched.as_ref(), "asks.fuyu".into(), Lang::En)
-        };
-        assert_eq!(&*named("@a/asks", None).unwrap().id, "@a/asks");
-        assert!(!named("@a/asks", Some(("@a/asks", "9.9.9"))).unwrap().official);
-        for vouched in [None, Some(("@fuyu/other", "9.9.9")), Some(("@fuyu/asks", "9.9.8"))] {
-            assert_eq!(named("@fuyu/asks", vouched).err().unwrap().word, Word::OfficialName);
-        }
-        assert!(named("@fuyu/asks", Some(("@fuyu/asks", "9.9.9"))).unwrap().official);
-    }
-}
+mod tests;

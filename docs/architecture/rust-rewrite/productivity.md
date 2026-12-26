@@ -254,7 +254,7 @@ last_reviewed: 2026-12-23
 | `fuyu-timer-recents` | [] | ≤4 项，每项 1–1440 分钟 | 本机，不备份 |
 | `fuyu-break-reminders` 的 enabled | false | 开关 | 本机，进备份 |
 | 同上 items | 久坐 60 分、护眼 20 分 | ≤8 项；名字 ≤40 字；1–480 分钟 | 同上 |
-| 番茄时长 | 25 | 25、45、15、60 分钟 | `fuyu-daily-widgets`，不备份、不在同步名单 |
+| 番茄时长 | 25 | 25、45、15、60 分钟 | `fuyu-daily-widgets`，番茄钟进度不同步（同一键里的其他数据备份并同步） |
 
 **看得到的行为**
 

@@ -298,6 +298,17 @@ pub async fn parse(text: &str, timer: Arc<dyn Timer>) -> Option<Book> {
         }
     }
     book.past = days.into_iter().map(|(date, (record, _))| (date, Arc::new(record))).collect();
+    let removed = match part(&file, "tombstones") {
+        Some(raw) => items(raw, &mut pace).await.unwrap_or_default(),
+        None => Vec::new(),
+    };
+    for raw in removed {
+        let stone: Value = serde_json::from_str(raw).unwrap_or_default();
+        if let Some(id) = stone["id"].as_str().filter(|id| !id.is_empty()) {
+            book.gone.insert(id.to_owned(), book.today.clone());
+        }
+        pace.spend(raw.len()).await;
+    }
     pace.rest().await;
     Some(book)
 }
@@ -322,6 +333,8 @@ pub fn take(book: &mut Book, mut old: Book, keys: &Keys, marks: &Marks) {
             .unwrap_or_default(),
         ..Rules::default()
     };
+    let removed = std::mem::take(&mut old.gone);
+    let since = if book.today.is_empty() { old.today.clone() } else { book.today.clone() };
     if !book.today.is_empty() {
         let at = day::wall(&old.today, 0, 0, 0).unwrap_or_default();
         old.roll(&book.today, &rules, marks, at);
@@ -365,6 +378,12 @@ pub fn take(book: &mut Book, mut old: Book, keys: &Keys, marks: &Marks) {
         if !fresh.is_empty() {
             Arc::make_mut(held).extend(fresh);
         }
+    }
+    let filed = book.past.values().flat_map(|record| record.iter());
+    let here: BTreeSet<&str> = book.live.iter().chain(&book.later).chain(filed).map(|todo| todo.id.as_str()).collect();
+    let removed: Vec<String> = removed.into_keys().filter(|id| !here.contains(id.as_str())).collect();
+    for id in removed {
+        book.gone.entry(id).or_insert_with(|| since.clone());
     }
     book.sort_later();
     book.imported = true;

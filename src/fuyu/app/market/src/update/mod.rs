@@ -11,6 +11,8 @@ mod tests;
 pub use get::{Channel, Endpoints, Fetch, check, download};
 pub use manifest::Offer;
 pub use signed::{check_comment, verify};
+#[cfg(target_os = "macos")]
+pub use kept::copy_tree;
 pub use kept::{INSTALLED, PREVIOUS, keep_previous, restore};
-pub use resume::{Resume, confirm, pending, resume, safe_to_change, turn_back, waits_to_be_confirmed};
-pub use swap::{HEALTHY, Outcome, PENDING, Plan, Runs, Seen, Start, Setback, failed_version, finish, last_failure, news_of_failure};
+pub use resume::{Resume, TurnBack, confirm, pending, resume, safe_to_change, turn_back, waits_to_be_confirmed};
+pub use swap::{CLOSED, HEALTHY, Outcome, PENDING, Plan, Runs, Seen, Start, Setback, failed_version, finish, last_failure, news_of_failure};

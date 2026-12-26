@@ -1,5 +1,5 @@
 use fuyu_contracts_island::{IslandV1, Open};
-use fuyu_plugin::view::{Align, Button, EmptyKind, List, Node, Size, Tone, button, column, empty, icon, row, row_item, text};
+use fuyu_plugin::view::{Align, Button, EmptyKind, List, Node, Size, Tone, button, column, empty, icon, input, row, row_item, text};
 use fuyu_plugin::{Cx, Env, Row};
 
 use crate::item::Todo;
@@ -49,7 +49,7 @@ pub fn widget(todos: &Todos, tall: u32, env: &Env) -> Node {
     let open = Button::icon_only("arrow-up-right", env.t("widget.open")).on(Act::Page(None));
     let head = row([
         Node::from(icon("list-checks").tone(Tone::Accent)),
-        text(env.t("tab.today")).bold().lines(1).grow().into(),
+        column([Node::from(input("new", env.t("today.add")).placeholder(env.t("today.placeholder")).submit(Act::Add))]).grow().into(),
         text(env.tf("today.progress", &[("done", &done), ("total", &total)])).dim().size(Size::S).into(),
         open.into(),
     ]);

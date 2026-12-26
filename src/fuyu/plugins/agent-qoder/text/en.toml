@@ -38,6 +38,7 @@ misleading = "This link does not go where its words say: {text} → {target}"
 expired = "This request is over; look at the terminal"
 refused = "The answer was not sent; use the terminal"
 notUser = "What you pressed no longer matches the card, so it was not sent; press again or answer in the terminal"
+byPhone = "{phone} allowed {tool}"
 
 [hooks]
 checking = "Looking at the hooks…"

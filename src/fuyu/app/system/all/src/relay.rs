@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use app_kernel::{Deputies, Did, Kernel, Trail};
+use app_kernel::{Deputies, Did, Kernel, Launched, Trail};
 use app_system_base::{events::Streams, flow::PerPlugin};
 use app_system_relay::{Gate, Noted, Relay, RelayService, Setup};
 use fuyu_system_base::Caller;
@@ -9,6 +9,44 @@ use fuyu_system_relay::RelayV1;
 struct Judge {
     deputies: Deputies,
     trail: Trail,
+    launched: Launched,
+}
+
+fn line(noted: &Noted) -> String {
+    let phone = |phone: &Option<String>| phone.clone().unwrap_or_else(|| "?".to_owned());
+    match noted {
+        Noted::Took { agent, channels } => format!("take {agent} {}", channels.join(",")),
+        Noted::TakeRefused { agent, channels } => {
+            format!("take-refused {agent} {}", channels.join(","))
+        }
+        Noted::Proxied {
+            channel,
+            agent,
+            allowed: true,
+        } => format!("allow {agent} {channel}"),
+        Noted::Proxied {
+            channel,
+            agent,
+            allowed: false,
+        } => format!("deny {agent} {channel}"),
+        Noted::ProxyRefused { channel, agent } => format!("allow-refused {agent} {channel}"),
+        Noted::PhoneAllowed {
+            channel,
+            agent,
+            phone,
+        } => format!("phone-allow {agent} {channel} {phone}"),
+        Noted::PhoneMissed {
+            channel,
+            agent,
+            phone,
+        } => format!("phone-allow-missed {agent} {channel} {phone}"),
+        Noted::PhoneRefused {
+            channel,
+            agent,
+            phone: from,
+        } => format!("phone-allow-refused {agent} {channel} {}", phone(from)),
+        Noted::ReportRefused { agent, plugin } => format!("report-refused {agent} {plugin}"),
+    }
 }
 
 impl Gate for Judge {
@@ -25,25 +63,21 @@ impl Gate for Judge {
     }
 
     fn note(&self, plugin: &str, noted: &Noted) {
-        let line = match noted {
-            Noted::Took { agent, channels } => format!("take {agent} {}", channels.join(",")),
-            Noted::TakeRefused { agent, channels } => {
-                format!("take-refused {agent} {}", channels.join(","))
-            }
-            Noted::Proxied {
-                channel,
-                agent,
-                allowed: true,
-            } => format!("allow {agent} {channel}"),
-            Noted::Proxied {
-                channel,
-                agent,
-                allowed: false,
-            } => format!("deny {agent} {channel}"),
-            Noted::ProxyRefused { channel, agent } => format!("allow-refused {agent} {channel}"),
-            Noted::ReportRefused { agent, plugin } => format!("report-refused {agent} {plugin}"),
-        };
+        let line = line(noted);
         self.trail.note(plugin, Did::Approval, &line);
+        if matches!(
+            noted,
+            Noted::PhoneMissed { .. } | Noted::PhoneRefused { .. }
+        ) {
+            self.launched.log(plugin, line);
+        }
+    }
+
+    fn write_down(&self, plugin: &str, noted: &Noted) -> Result<(), String> {
+        let line = line(noted);
+        self.trail.write_down(plugin, Did::Approval, &line)?;
+        self.launched.log(plugin, line);
+        Ok(())
     }
 }
 
@@ -52,6 +86,7 @@ pub fn relay(kernel: &Kernel, setup: Setup) -> Result<Relay, String> {
     let judge = Judge {
         deputies: kernel.deputies(),
         trail: kernel.trail(),
+        launched: kernel.launched(),
     };
     let relay = Relay::open(setup, Arc::new(streams.clone()), Arc::new(judge))?;
     let service = Arc::new(RelayService {
@@ -94,6 +129,7 @@ mod tests {
     use std::time::Duration;
 
     use app_system_base::test_dir::TestDir;
+    use app_system_relay::Roles;
     use fuyu_system_relay::{Listen, Vouch};
 
     use super::*;
@@ -104,12 +140,17 @@ mod tests {
         let dir = TestDir::new("system-all-relay");
         let runtime = tokio::runtime::Runtime::new().expect("a runtime");
         let kernel = kernel(&dir, &runtime);
+        let roles = Roles {
+            phone: "@a/phone".to_owned(),
+            list: "@a/list".to_owned(),
+        };
         let setup = Setup {
             home: dir.path().join("relay"),
             program: std::env::current_exe().expect("this program"),
             bundled: None,
             patience: Duration::from_secs(60),
             grace: Duration::ZERO,
+            phones: crate::phones(&kernel, None, roles, None),
         };
         relay(&kernel, setup).expect("registered");
         let listen = |plugin: &str| {
@@ -133,6 +174,7 @@ mod tests {
         let judge = Judge {
             deputies: kernel.deputies(),
             trail: kernel.trail(),
+            launched: kernel.launched(),
         };
         assert_eq!(judge.proxy(), None);
         assert_eq!(judge.taker("claudeCode"), None);
@@ -159,6 +201,19 @@ mod tests {
                 plugin: "@a/first".to_owned(),
             },
         );
+        let (channel, agent, phone) = ("approval", "claudeCode", "One (AB-CD)");
+        let allowed = Noted::PhoneAllowed {
+            channel: channel.to_owned(),
+            agent: agent.to_owned(),
+            phone: phone.to_owned(),
+        };
+        judge
+            .write_down("@a/phone", &allowed)
+            .expect("written down");
+        let written = std::fs::read_to_string(dir.path().join("home/trail/@a/phone.json"));
+        let written = written.expect("on the disk already");
+        assert!(written.contains("phone-allow claudeCode approval One (AB-CD)"));
+        assert!(judge.write_down("", &allowed).is_err());
         let lines = |plugin: &str| {
             let traces = kernel.traces(plugin).into_iter();
             let mut lines: Vec<String> = traces

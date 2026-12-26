@@ -1,0 +1,79 @@
+[package]
+name = "sync"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+fuyu-contracts-clipboard.workspace = true
+fuyu-contracts-island.workspace = true
+fuyu-plugin.workspace = true
+fuyu-contracts-sync.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-integration.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-machine.workspace = true
+fuyu-system-net.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/sync"
+off_at_first = true
+title = { zh = "跨设备同步", en = "Cross-device sync" }
+summary = { zh = "通过同步文件夹或 WebDAV 在多台电脑间按条合并待办、短语、书签与设置，支持端到端加密", en = "Merge to-dos, snippets, bookmarks and settings across computers via a synced folder or WebDAV, with optional end-to-end encryption" }
+icon = "assets/icon.svg"
+categories = ["productivity"]
+keywords = ["sync", "cloud", "webdav", "encryption", "backup", "devices", "同步", "跨设备", "网盘", "坚果云", "端到端加密"]
+memory_mb = 128
+provides = ["sync.data/v1"]
+uses = [
+  "clipboard/v1",
+  "clipboard-history/v1",
+  "crypto/v1",
+  "fs/v1",
+  "island/v1",
+  "legacy/v1",
+  "net/v1",
+  "notes/v1",
+  "power/v1",
+  "secrets/v1",
+  "shell-integration/v1",
+  "snippets/v1",
+  "timer/v1",
+  "todos/v1",
+]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "同步", en = "Sync" }, height = 440 },
+  { kind = "settings.page/v2", id = "settings", title = { zh = "跨设备同步", en = "Cross-device sync" } },
+  { kind = "island.collapsed/v2", id = "sync", title = { zh = "同步状态", en = "Sync status" } },
+  { kind = "island.banner/v2", id = "confirm", title = { zh = "同步需要确认", en = "Sync needs confirmation" } },
+  { kind = "island.banner/v2", id = "locked", title = { zh = "同步等待解锁", en = "Sync locked" } },
+]
+commands = [
+  { id = "open", title = { zh = "打开跨设备同步", en = "Open cross-device sync" }, opens_island = true, view = "main" },
+  { id = "sync-now", title = { zh = "立即同步", en = "Sync now" } },
+]
+settings = [
+  { key = "deviceName", kind = "text", title = { zh = "这台电脑的显示名称", en = "Name of this computer" }, default = "", help = { zh = "留空则显示设备标识前 8 位；会写在同步目录的设备记录里", en = "Leave empty to use the first 8 characters of the device ID; shown in the synced device list" } },
+  { key = "showOnBar", kind = "toggle", title = { zh = "同步暂停或出错时在收起条提示", en = "Show sync warnings on the collapsed bar" }, default = true },
+  { key = "bannerOnProblem", kind = "toggle", title = { zh = "需要确认或解锁时弹出岛上横幅", en = "Show an island banner when confirmation or unlocking is needed" }, default = true },
+]
+
+[dev-dependencies]
+fuyu-contracts-planner.workspace = true
+base64.workspace = true
+serde_json.workspace = true

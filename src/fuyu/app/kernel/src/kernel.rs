@@ -182,6 +182,7 @@ impl Kernel {
             }),
             runtime: options.runtime.clone(),
             setting: Mutex::new(()),
+            launched: Mutex::default(),
             tickets: AtomicU64::new(1),
             me: me.clone(),
         });

@@ -14,7 +14,7 @@ const OLD_SERVICES: [&str; 10] = [
     "sync",
     "translation",
 ];
-const OLD_PLUGINS_WITH_SECRETS: [&str; 1] = ["actions"];
+const OLD_PLUGINS_WITH_SECRETS: [&str; 2] = ["actions", "@fuyu/mobile-bridge"];
 const BY_THE_APP: [&str; 1] = ["network-proxy"];
 const NOT_YET: [&str; 2] = ["mcp", "sync"];
 

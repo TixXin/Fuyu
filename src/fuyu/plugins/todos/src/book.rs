@@ -8,7 +8,7 @@ use crate::item::{MAX_PROJECTS, MAX_SUBTASKS, Repeat, Subtask, Todo, clean_note,
 use crate::repeat::{self, Marks};
 use crate::settings::Rules;
 
-const GONE_DAYS: i32 = 31;
+const GONE_DAYS: i32 = 90;
 const AHEAD_DAYS: i32 = 31;
 
 pub type Record = Arc<Vec<Todo>>;

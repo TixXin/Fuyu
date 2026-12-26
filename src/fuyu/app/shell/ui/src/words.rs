@@ -30,6 +30,7 @@ words! {
     Open: "展开浮屿", "Open Fuyu";
     Fold: "收起", "Close";
     Settings: "设置", "Settings";
+    FreshSettings: "新设置", "New settings";
     Tuck: "收到屏幕边上", "Hide at the edge";
     Close: "关闭", "Close";
     Pin: "固定在桌面上", "Keep open";

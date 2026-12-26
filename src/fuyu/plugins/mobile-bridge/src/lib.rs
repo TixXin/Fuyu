@@ -19,6 +19,7 @@ pub mod rpc;
 pub mod service;
 pub mod services;
 pub mod state;
+pub mod told;
 pub mod view;
 pub mod wire;
 
@@ -90,7 +91,6 @@ pub enum Act {
     OldTidied(bool),
     #[serde(skip)]
     OldFetched(Result<Found, Trouble>),
-    #[serde(skip)]
     Retry,
     #[serde(skip)]
     IdentityLoaded(Result<Option<Pair>, Failure>),
@@ -186,7 +186,7 @@ pub enum Act {
     ApprovalsListed {
         no: u64,
         id: i64,
-        listed: Result<Vec<Approval>, Failure>,
+        listed: Result<Vec<(u64, Approval)>, Failure>,
         grant: Grant,
     },
     #[serde(skip)]
@@ -194,8 +194,14 @@ pub enum Act {
     #[serde(skip)]
     Arrived(Approval),
     #[serde(skip)]
+    PhonesTold {
+        phones: Vec<fuyu_system_relay::Phone>,
+        done: Result<(), Failure>,
+    },
+    #[serde(skip)]
     ArrivedWith {
         one: Approval,
+        number: Result<u64, Failure>,
         grant: Grant,
     },
     #[serde(skip)]
@@ -263,6 +269,7 @@ impl Plugin for MobileBridge {
         self.refresh(cx);
         self.tidy_pair_room(cx);
         self.sync_held(cx);
+        self.sync_phones(cx);
     }
 
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {
@@ -340,7 +347,8 @@ impl Plugin for MobileBridge {
             Act::ApprovalsListed { no, id, listed, grant } => self.approvals_listed(no, id, listed, grant, cx),
             Act::Sessions(sessions) => self.sessions_told(sessions, cx),
             Act::Arrived(one) => self.arrived(one, cx),
-            Act::ArrivedWith { one, grant } => self.arrived_with(&one, grant, cx),
+            Act::ArrivedWith { one, number, grant } => self.arrived_with(&one, number, grant, cx),
+            Act::PhonesTold { phones, done } => self.phones_told(phones, &done),
             Act::ApprovalClosed(closed) => self.approval_closed(&closed, cx),
             Act::Todos(changed) => self.todos_changed(&changed, cx),
             Act::Awake(status) => self.awake_told(status, cx),
@@ -349,6 +357,7 @@ impl Plugin for MobileBridge {
         }
         self.sync_port(cx);
         self.sync_held(cx);
+        self.sync_phones(cx);
     }
 }
 

@@ -4,15 +4,18 @@ use std::{
     path::PathBuf,
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
     sync::{Arc, Mutex},
+    thread::JoinHandle,
     time::{Duration, Instant},
 };
 
 use app_kernel::{Kernel, Limits, News, Options, Package, Patience, Status, Which, Why};
 use app_sandbox::Sandbox;
 use app_system_all as system;
+use app_system_all::Phones;
 use app_system_base::timer::DueSink;
 use app_system_machine::secrets::{MemoryVault, Secrets, SecretsService};
 use fuyu_api::{Point, Surface, UserAct};
+use fuyu_relay::{Client, Endpoint, Outcome, Request, VERSION, new_id};
 use fuyu_system_base::timer::{Due, Notice};
 use fuyu_system_input::clipboard::{ClipboardV1, Data, FakeClipboard};
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
@@ -21,6 +24,10 @@ use fuyu_view::Action;
 use serde_json::{Value, json};
 
 const PHONE: &str = "phone-test-0001";
+const LIST: &str = "agents";
+const HOLDER: &str = "agent-claude";
+const ROLES: &str = include_str!("../../packaging/phone-approvals.json");
+const COMMAND: &str = "echo a-command-to-allow";
 
 struct NoBell;
 
@@ -62,6 +69,24 @@ impl Phone {
         self.tries(what).unwrap_or_else(|error| panic!("{}: {error}", what["do"]))
     }
 
+    fn sees_the_request(&mut self) -> Value {
+        let began = Instant::now();
+        loop {
+            let listed = self.does(&json!({ "do": "ask", "method": "approvals.list" }));
+            if let Some(one) = listed["approvals"].as_array().and_then(|all| all.first()) {
+                assert_eq!(one["toolInput"], json!({ "command": COMMAND }), "{one}");
+                assert_eq!(one["canDecide"], true);
+                return one["id"].clone();
+            }
+            assert!(began.elapsed() < Duration::from_secs(20), "the phone sees no request");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    fn decides(&mut self, id: &Value, decision: &str) -> Result<Value, String> {
+        self.tries(&json!({ "do": "ask", "method": "approvals.decide", "params": { "id": id, "decision": decision } }))
+    }
+
     fn asks_about(&mut self) {
         let about = self.does(&json!({ "do": "ask", "method": "desktop.about" }));
         assert_eq!(about["protocol"], 1, "{about}");
@@ -76,7 +101,8 @@ impl Drop for Phone {
 }
 
 struct Computer {
-    _home: tempfile::TempDir,
+    home: tempfile::TempDir,
+    phones: Phones,
     package: PathBuf,
     id: Arc<str>,
     runtime: tokio::runtime::Runtime,
@@ -116,7 +142,7 @@ impl Computer {
             runtime: runtime.handle().clone(),
         }));
         let clipboard = Arc::new(FakeClipboard::default());
-        {
+        let phones = {
             let _inside = runtime.enter();
             let root = home.path().join("data");
             let folder = Arc::new(move |plugin: &str| root.join(plugin));
@@ -125,7 +151,19 @@ impl Computer {
             let blobs = system::blob(&kernel, home.path().join("blobs"), folder.clone()).expect("blobs");
             system::fs(&kernel, folder.clone(), blobs.clone()).expect("files");
             system::image(&kernel, folder.clone(), blobs.clone()).expect("pictures");
-            system::crypto(&kernel, secrets.clone()).expect("keys");
+            let roles: system::Roles = serde_json::from_str(ROLES).expect("who is who");
+            assert_eq!(roles.phone, *id);
+            let phones = system::phones(&kernel, Some(secrets.clone()), roles, package.parent().map(Into::into));
+            system::crypto(&kernel, secrets.clone(), phones.clone()).expect("keys");
+            let setup = system::RelaySetup {
+                home: home.path().to_owned(),
+                program: std::env::current_exe().expect("this program"),
+                bundled: None,
+                patience: Duration::from_secs(120),
+                grace: Duration::from_secs(20),
+                phones: phones.clone(),
+            };
+            system::relay(&kernel, setup).expect("hooks");
             let net = system::net(&kernel, "test", folder, Some(blobs), Some(secrets.clone())).expect("the network");
             system::links(&kernel, &net, Ipv4Addr::LOCALHOST).expect("links");
             let (service, board) = (Arc::new(SecretsService(secrets)), clipboard.clone());
@@ -136,17 +174,50 @@ impl Computer {
                 Ok(())
             });
             provided.expect("stand-ins");
-        }
+            phones
+        };
         runtime.block_on(kernel.start(Which::All));
-        let computer = Self { _home: home, package, id, runtime, kernel, sandbox, clipboard, news };
+        let computer = Self { home, phones, package, id, runtime, kernel, sandbox, clipboard, news };
         computer.installs();
         computer
     }
 
     fn installs(&self) {
-        let installed = self.kernel.install(self.package.clone(), true, Patience::User);
-        self.runtime.block_on(installed).expect("installed");
-        self.until("the plugin running", |computer| computer.kernel.status(&computer.id) == Some(Status::Running));
+        self.installs_from(self.package.clone());
+    }
+
+    fn installs_from(&self, package: PathBuf) {
+        let id = Package::read(&package).expect("a packaged plugin").id;
+        self.runtime.block_on(self.kernel.install(package, true, Patience::User)).expect("installed");
+        self.until("the plugin running", |computer| computer.kernel.status(&id) == Some(Status::Running));
+    }
+
+    fn installs_beside(&self, name: &str) {
+        self.installs_from(self.package.with_file_name(name));
+    }
+
+    fn asks_to_run(&self) -> JoinHandle<Outcome> {
+        let body = json!({
+            "session_id": "s", "cwd": "C:/work", "hook_event_name": "PermissionRequest",
+            "tool_name": "Bash", "tool_input": { "command": COMMAND },
+        });
+        let request = Request {
+            version: VERSION,
+            id: new_id().expect("an id"),
+            channel: "approval".to_owned(),
+            args: vec!["claudeCode".to_owned()],
+            wait: true,
+            body: body.to_string().into_bytes(),
+            ..Request::default()
+        };
+        let endpoint = Endpoint::new(self.home.path());
+        std::thread::spawn(move || Client::new(endpoint).send(&request))
+    }
+
+    fn lets_allow(&self, may: bool) {
+        let phone = self.phones.list().expect("the phones").pop().expect("a phone");
+        assert_eq!(phone.name, "Test phone");
+        self.phones.let_allow(&phone.public, may).expect("kept");
     }
 
     fn sets(&self, key: &str, value: Value) {
@@ -262,4 +333,86 @@ fn the_client_of_the_phone_app_pairs_and_stays_while_the_plugin_is_renewed_and_c
     computer.runtime.block_on(computer.kernel.turn_off(&computer.id, Why::User)).expect("turned off");
     computer.until("the port closed", |_| is_free(port));
     computer.closes();
+}
+
+fn said(outcome: JoinHandle<Outcome>) -> String {
+    match outcome.join().expect("the hook ends") {
+        Outcome::Answer(answer) => String::from_utf8(answer).expect("words"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+#[ignore = "needs node and FUYU_TEST_PLUGINS, a folder holding mobile-bridge, agents and agent-claude, packaged"]
+fn a_tap_on_a_phone_the_user_ticked_allows_one_request_and_every_other_is_refused() {
+    let computer = Computer::new();
+    computer.installs_beside(LIST);
+    computer.installs_beside(HOLDER);
+    computer.sets("enabled", json!(true));
+    std::thread::sleep(Duration::from_secs(1));
+    let mut phone = Phone::new();
+    let code = computer.code();
+    phone.does(&json!({ "do": "pair", "code": code, "kind": "lan", "id": PHONE }));
+    computer.until("the phone in the list", |computer| computer.phones.list().is_ok_and(|all| all.len() == 1));
+
+    let waits = computer.asks_to_run();
+    let id = phone.sees_the_request();
+    assert_eq!(phone.decides(&id, "allow").unwrap_err(), "PERMISSION_DENIED");
+    assert!(!waits.is_finished());
+    computer.lets_allow(true);
+    let other = json!(id.as_u64().expect("a number") + 1);
+    assert_eq!(phone.decides(&other, "allow").unwrap_err(), "NOT_FOUND");
+    assert_eq!(phone.decides(&id, "allow").expect("allowed")["accepted"], true);
+    let answer = said(waits);
+    assert!(answer.contains("allow"), "{answer}");
+    let noted = || {
+        let traces = computer.kernel.traces(&computer.id).into_iter();
+        let allowed = traces.filter(|trace| trace.what.starts_with("phone-allow claudeCode approval Test phone ("));
+        allowed.map(|trace| trace.times).sum::<u64>()
+    };
+    assert_eq!(noted(), 1);
+
+    computer.sandbox.kill_all();
+    let waits = computer.asks_to_run();
+    let id = phone.sees_the_request();
+    assert_eq!(phone.decides(&id, "allow").expect("allowed after a crash")["accepted"], true);
+    assert!(said(waits).contains("allow"));
+    assert_eq!(noted(), 2);
+
+    let copy = computer.home.path().join("copy");
+    std::fs::create_dir(&copy).expect("a folder");
+    copy_folder(&computer.package.with_file_name(LIST), &copy);
+    let manifest = std::fs::read_to_string(copy.join("plugin.toml")).expect("the manifest");
+    std::fs::write(copy.join("plugin.toml"), manifest + "\n").expect("written");
+    computer.installs_from(copy);
+    let waits = computer.asks_to_run();
+    let id = phone.sees_the_request();
+    for decision in ["allow", "deny"] {
+        assert_eq!(phone.decides(&id, decision).unwrap_err(), "PERMISSION_DENIED", "{decision}");
+    }
+    assert!(!waits.is_finished());
+    computer.installs_beside(LIST);
+    let id = phone.sees_the_request();
+    computer.lets_allow(false);
+    assert_eq!(phone.decides(&id, "allow").unwrap_err(), "PERMISSION_DENIED");
+    assert_eq!(phone.decides(&id, "deny").expect("refused")["accepted"], true);
+    assert!(!said(waits).contains("allow"));
+    assert_eq!(noted(), 2);
+
+    computer.acts(&json!({ "Revoke": PHONE }));
+    computer.until("the phone off the list", |computer| computer.phones.list().is_ok_and(|all| all.is_empty()));
+    computer.closes();
+}
+
+fn copy_folder(from: &std::path::Path, to: &std::path::Path) {
+    for entry in std::fs::read_dir(from).expect("a folder") {
+        let entry = entry.expect("an entry");
+        let there = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            std::fs::create_dir(&there).expect("a folder");
+            copy_folder(&entry.path(), &there);
+        } else {
+            std::fs::copy(entry.path(), there).expect("copied");
+        }
+    }
 }

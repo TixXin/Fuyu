@@ -183,6 +183,15 @@ impl Trail {
         });
     }
 
+    pub fn write_down(&self, plugin: &str, did: Did, what: &str) -> Result<(), String> {
+        if !crate::is_plugin_id(plugin) {
+            return Err(format!("{plugin} has no record"));
+        }
+        self.note(plugin, did, what);
+        let bytes = serde_json::to_vec(&self.of(plugin)).map_err(|error| error.to_string())?;
+        files::write(&self.path(plugin), &bytes).map_err(|error| error.to_string())
+    }
+
     pub fn of(&self, plugin: &str) -> Vec<Trace> {
         let mut all = lock(&self.0.all);
         if !crate::is_plugin_id(plugin) {

@@ -44,6 +44,12 @@ fn the_card_shows_what_fits_checks_off_and_opens_the_page() {
     for title in ["one", "two", "three", "four"] {
         fake.submit(&page, "new", title);
     }
+    fake.submit(&card, "new", "five");
+    fake.submit(&card, "new", "  ");
+    let five = names(&rows(&widget(fake.plugin(), 400, &Env::default())));
+    assert_eq!(five, ["one", "two", "three", "four", "five"], "the card takes one too, and nothing for blanks");
+    let last = rows(&widget(fake.plugin(), 400, &Env::default()))[4].id.clone();
+    fake.act(&page, UserAct { action: Action::of(&Act::Remove(last)), ..UserAct::default() });
     let shown = |fake: &Fake<Todos>, tall| rows(&widget(fake.plugin(), tall, &Env::default()));
     assert_eq!(names(&shown(&fake, 130)), ["one", "two"], "a low one has no row to spare for the count");
     assert_eq!(names(&shown(&fake, 226)), ["one", "two", "three", "four"]);

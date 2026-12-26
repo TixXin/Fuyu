@@ -3,6 +3,7 @@ mod board;
 mod caught;
 mod cause;
 mod chosen;
+mod copy;
 mod diagnostics;
 mod files;
 pub mod home;
@@ -39,6 +40,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub use board::{Placed, most};
 pub use chosen::{Deputies, Hooked};
+pub use copy::Launched;
 pub use diagnostics::About;
 pub use files::reach_disk;
 pub use hunt::{Hunt, Verdict};

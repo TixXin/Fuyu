@@ -206,6 +206,8 @@ pub trait Host {
 
     fn settings_wanted(&self, _cx: &mut App) {}
 
+    fn fresh_settings_wanted(&self, _cx: &mut App) {}
+
     fn header(&self, _entry: &HeaderEntry, _window: &mut Window, _cx: &mut App) -> AnyElement {
         div().into_any_element()
     }

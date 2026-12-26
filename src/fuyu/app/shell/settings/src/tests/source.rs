@@ -43,6 +43,7 @@ pub enum Said {
     Check,
     ByItself(bool),
     Betas(String, bool),
+    Phone(String, bool),
 }
 
 #[derive(Default)]
@@ -269,6 +270,10 @@ impl Source for Told {
 
     fn choose_hooks(&self, agent: &str, plugin: &str) -> Result<(), String> {
         self.note(Said::Hooks(agent.into(), plugin.into()))
+    }
+
+    fn let_phone_allow(&self, public: &str, may: bool) -> Result<(), String> {
+        self.note(Said::Phone(public.into(), may))
     }
 
     fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String> {

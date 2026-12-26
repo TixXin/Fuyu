@@ -4,18 +4,24 @@ mod runs;
 mod desk;
 mod setup;
 mod wire;
+#[cfg(all(test, windows))]
+mod tests;
 
 pub use desk::{Outside, Said, State, Updates};
 
 use desk::CHOSEN;
+use setup::home_of;
 pub use setup::{Setup, VERSION};
 pub use wire::Wire;
 
-use std::path::Path;
+use std::{
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
 
 use app_market::{
     backup::Trouble,
-    update::{Fetch, Resume, finish},
+    update::{CLOSED, Fetch, Resume, TurnBack, finish},
 };
 use app_migrate::{keys::UPDATE_CHANNEL, settings};
 use futures::channel::mpsc::UnboundedSender;
@@ -59,14 +65,39 @@ pub fn start(data: &Path, engine: Running, events: UnboundedSender<Event>) -> Op
     started.inspect_err(|error| log::error!("Fuyu will not update itself: {error}")).ok()
 }
 
-fn work(data: &Path) -> std::path::PathBuf {
+fn work(data: &Path) -> PathBuf {
     data.join("update")
+}
+
+static ON_TRIAL: OnceLock<PathBuf> = OnceLock::new();
+
+fn closing_note(data: &Path, watched: bool) -> Option<PathBuf> {
+    let work = work(data);
+    (watched && waits_to_be_confirmed(&work)).then(|| work.join(CLOSED))
+}
+
+pub fn note_a_trial(data: &Path, watched: bool) {
+    if let Some(note) = closing_note(data, watched) {
+        let _ = ON_TRIAL.set(note);
+    }
+}
+
+pub fn closes_by_itself() {
+    if let Some(note) = ON_TRIAL.get() {
+        let _ = std::fs::write(note, VERSION);
+    }
+}
+
+pub fn stays_open() {
+    if let Some(note) = ON_TRIAL.get() {
+        let _ = std::fs::remove_file(note);
+    }
 }
 
 pub fn resume(data: &Path) -> bool {
     let Ok(program) = std::env::current_exe() else { return true };
-    let Some(install) = program.parent() else { return true };
-    match app_market::update::resume(&work(data), VERSION, install, DATA_FORMAT, std::process::id()) {
+    let Some((install, _)) = home_of(&program, cfg!(target_os = "macos")) else { return true };
+    match app_market::update::resume(&work(data), VERSION, &install, DATA_FORMAT, std::process::id()) {
         Resume::Open => true,
         Resume::HandBack(plan) => {
             log::warn!("{} did not stay up, going back to {}", plan.to, plan.from);
@@ -78,7 +109,7 @@ pub fn resume(data: &Path) -> bool {
 
 pub enum Untouched {
     Carry,
-    Close { alone: bool },
+    Close { unsaid: Option<u64> },
 }
 
 pub fn keep_data_safe(data: &Path) -> Untouched {
@@ -92,13 +123,14 @@ pub fn keep_data_safe(data: &Path) -> Untouched {
         _ => 0,
     };
     let alone = match app_market::update::turn_back(&work, short, std::process::id()) {
-        Resume::Open => false,
-        Resume::HandBack(plan) => {
+        TurnBack::Watched => false,
+        TurnBack::Alone => true,
+        TurnBack::HandBack(plan) => {
             let handed = runs::hand_over(&plan);
             handed.inspect_err(|error| log::error!("the updater cannot be started: {error}")).is_err()
         }
     };
-    Untouched::Close { alone }
+    Untouched::Close { unsaid: alone.then(|| short.div_ceil(1 << 20)) }
 }
 
 pub fn waits_to_be_confirmed(work: &Path) -> bool {

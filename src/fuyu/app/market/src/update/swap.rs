@@ -14,6 +14,7 @@ use crate::backup::files;
 
 pub const PENDING: &str = "pending.json";
 pub const HEALTHY: &str = "healthy";
+pub const CLOSED: &str = "closed";
 const FAILED: &str = "failed.json";
 const QUIT: Duration = Duration::from_secs(60);
 const LATE: Duration = Duration::from_secs(600);
@@ -52,6 +53,18 @@ pub enum Outcome {
     NotInstalled { restored: bool },
     DidNotStart { restored: bool },
     StillRunning,
+}
+
+impl Seen {
+    pub fn once_ended(healthy: &Path) -> Self {
+        if healthy.is_file() {
+            Self::Healthy
+        } else if healthy.with_file_name(CLOSED).is_file() {
+            Self::Still
+        } else {
+            Self::Gone
+        }
+    }
 }
 
 pub trait Start {

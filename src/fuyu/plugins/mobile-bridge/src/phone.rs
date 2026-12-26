@@ -396,7 +396,7 @@ pub fn approval(number: u64, one: &Approval, grant: Grant) -> PhoneApproval {
         tool_input: raw.unwrap_or_else(|_| RawValue::NULL.to_owned()),
         received_at: one.at_ms,
         remote_host: filled(&one.host),
-        can_decide: whole && one.can_decide && (!asks || questions.is_some()),
+        can_decide: whole && one.can_decide && (!asks || (questions.is_some() && grant >= Grant::Always)),
         session_allow: if asks || grant < Grant::Always { None } else { always(one) },
         questions,
     }

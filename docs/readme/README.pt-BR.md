@@ -257,7 +257,7 @@ Cada estrela ajuda o Fuyu a seguir em frente.
 [AGPL-3.0](../../LICENSE). Quem cria plugins pode escolher a própria licença. As dependências de terceiros e os recursos incluídos mantêm suas próprias licenças: a origem e os avisos estão nos [avisos de terceiros](../THIRD_PARTY_NOTICES.md), e as fontes incluídas, nas [notas sobre fontes](../../src/desktop/ui/assets/fonts/README.md).
 
 > [!NOTE]
-> Este projeto é mantido em conjunto por [TixXin](https://github.com/TixXin) e [ShengLin1001](https://github.com/ShengLin1001); em novembro de 2026 mudou de nome, de fly-island para Fuyu. O autor original, [flyl1u](https://github.com/flyl1u/fly-island), prefere uma ilha dinâmica simples e minimalista. Para dar mais funções à ilha e permitir que mais pessoas coloquem nela suas próprias funções feitas à mão, este projeto seguiu seu próprio caminho, mantido por todos, e desenvolveu uma loja de plugins. Pull requests são bem-vindos (veja [como contribuir](../../.github/CONTRIBUTING.md)), assim como enviar seus componentes para a [loja de plugins](https://github.com/TixXin/fuyu-plugins) ou instalar seus próprios plugins localmente (veja a [documentação de plugins](../plugins/README.md)).
+> [TixXin](https://github.com/TixXin) e [ShengLin1001](https://github.com/ShengLin1001) mantêm o Fuyu em conjunto. Você pode [contribuir com código](../../.github/CONTRIBUTING.md), [criar e instalar plugins no seu computador](../plugins/README.md) ou compartilhá-los na [loja de plugins](https://github.com/TixXin/fuyu-plugins).
 
 <p align="center">
   <a href="#readme-top"><img src="../assets/readme/island-tuck.svg" alt="Voltar ao topo" width="480" height="64"></a>

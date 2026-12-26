@@ -1,6 +1,7 @@
 mod eyes;
 mod hand;
 mod host;
+mod keys;
 mod menu;
 mod sheet;
 mod window;
@@ -29,6 +30,7 @@ pub use words::Word;
 use crate::board::{Piece, WidgetKind};
 use eyes::{ground, pixels};
 use hand::Hold;
+use keys::close;
 use sheet::{Sheet, Shown};
 use window::Made;
 
@@ -58,6 +60,7 @@ pub struct Desktop {
     hold: Option<Hold>,
     showing: Vec<Piece>,
     looking: Option<Task<()>>,
+    writing: Option<String>,
 }
 
 impl Desktop {
@@ -77,6 +80,7 @@ impl Desktop {
             hold: None,
             showing: Vec::new(),
             looking: None,
+            writing: None,
         }
     }
 
@@ -248,6 +252,7 @@ impl Desktop {
                 }
             }
             Moment::ScreensChanged | Moment::Resumed => self.look(cx),
+            Moment::Deactivated => self.left(card, cx),
             _ => {}
         }
     }
@@ -292,8 +297,11 @@ impl Desktop {
             .cloned()
             .collect();
         for id in gone {
+            if self.writing.as_ref() == Some(&id) {
+                self.writing = None;
+            }
             if let Some(seat) = self.seats.remove(&id) {
-                Self::close(seat, cx);
+                close(seat, cx);
             }
         }
         let mut showing = Vec::new();
@@ -307,6 +315,9 @@ impl Desktop {
                 showing.push(shown.piece.clone());
             }
             let is_seen = how != Seen::Fullscreen;
+            if !is_seen {
+                self.stop_writing(Some(&spot.id), cx);
+            }
             let at = pixels(self.grounds[spot.ground].pixels(&spot.frame));
             self.sit(&spot.id, shown, is_seen.then_some(at), cx);
         }
@@ -381,17 +392,10 @@ impl Desktop {
         }
     }
 
-    fn close(seat: Seat, cx: &mut App) {
-        let Seat { window, panel, .. } = seat;
-        drop(panel);
-        if let Some(window) = window {
-            cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.remove_window())));
-        }
-    }
-
     fn close_all(&mut self, cx: &mut App) {
+        self.writing = None;
         for (_, seat) in std::mem::take(&mut self.seats) {
-            Self::close(seat, cx);
+            close(seat, cx);
         }
     }
 }

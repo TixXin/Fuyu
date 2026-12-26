@@ -38,7 +38,7 @@ use crate::{
     AtLogin, Facts, MacSettings, Offer, Source, Watching, Word, commands, deputy, desktop, island, language,
     look, mac,
     pages::{self, Now, OVERVIEW, PLUGIN_SETTINGS, Page, TROUBLE},
-    permissions,
+    permissions, phones,
     place::Place,
     proxy::{self as proxies, Draft, Proxy},
     row, spec, startup, tray, updates, wings,
@@ -397,6 +397,12 @@ impl SettingsWindow {
             }
             return;
         }
+        if let Some(public) = key.strip_prefix(phones::PREFIX) {
+            if let Value::Flag(may) = *value {
+                self.let_phone_allow(public.to_owned(), may, window, cx);
+            }
+            return;
+        }
         if let Some((plugin, command)) = commands::parts(key) {
             if let Value::Text(keys) = value {
                 let (plugin, command) = (plugin.to_owned(), command.to_owned());
@@ -480,6 +486,22 @@ impl SettingsWindow {
         self.facts.deputy.lapsed = None;
         self.send(window, cx, move |source| {
             source.choose_deputy(chosen.as_deref())
+        });
+    }
+
+    fn let_phone_allow(
+        &mut self,
+        public: String,
+        may: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let phones = &mut self.facts.phones;
+        if let Some(phone) = phones.iter_mut().find(|phone| phone.public == public) {
+            phone.may_allow = may;
+        }
+        self.send(window, cx, move |source| {
+            source.let_phone_allow(&public, may)
         });
     }
 

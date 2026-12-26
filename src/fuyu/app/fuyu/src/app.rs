@@ -46,6 +46,7 @@ use crate::{
     pins,
     places::{self, Places},
     plugins::Bridge,
+    phones::Allowed,
     proxy::Password,
     revival::Mood,
     ring::{self, Bells, Desktop, FUYU, Ring},
@@ -103,6 +104,7 @@ pub enum Event {
     Market,
     Settings(String),
     Overview,
+    FreshSettings,
     Trouble,
     Reopen(Reopen),
     CardKey(String),
@@ -439,6 +441,7 @@ impl Front {
             Event::Market => cx.update(|cx| self.settings.reload(cx)),
             Event::Settings(plugin) => cx.update(|cx| self.settings.show(Target::Plugin(plugin), cx)),
             Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
+            Event::FreshSettings => cx.update(|cx| self.settings.show_fresh(cx)),
             Event::CardKey(key) => {
                 let known = self.island.update(cx, |island, window, cx| island.press_card_key(&key, window, cx));
                 log::info!("{key} was pressed for the card: {known:?}");
@@ -508,6 +511,7 @@ impl Front {
         match slip {
             Slip::Unread { plugin, id } => {
                 drop(self.island.update(cx, |island, window, cx| island.bring_up(&plugin, &id, window, cx)));
+                self.step(IslandStep::Show { focused: false }, cx);
                 self.open_for(plugin, &id, cx);
             }
             Slip::Pressed { plugin, id, action } => drop(self.island.update(cx, |island, window, cx| island.toast_pressed(&plugin, &id, action.as_deref(), window, cx))),
@@ -531,8 +535,11 @@ impl Front {
     }
 
     fn open_for(&self, plugin: String, id: &str, cx: &mut AsyncApp) {
-        self.step(IslandStep::Show { focused: false }, cx);
         let owner = toasts::owner(&plugin, id).unwrap_or(plugin);
+        if self.island.update(cx, |island, _, cx| island.open_beside(&owner, cx)).unwrap_or(false) {
+            return;
+        }
+        self.step(IslandStep::Show { focused: false }, cx);
         drop(self.island.update(cx, |island, window, cx| island.open_page_of(&owner, window, cx)));
     }
 }
@@ -549,6 +556,7 @@ fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
             if let Some(stall) = engine.stall() {
                 settings.market_ready(Arc::new(stall));
             }
+            settings.phones_ready(Arc::new(Allowed(engine.phones())));
             settings.permissions_ready(Arc::new(Grants(engine.permissions())));
             drop(running.set(engine));
             changed();

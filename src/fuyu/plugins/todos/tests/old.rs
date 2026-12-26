@@ -5,6 +5,7 @@ use std::task::{Context, Poll, Waker};
 
 use fuyu_contracts_planner::holidays::{FakeHolidays, HolidaysV1};
 use fuyu_contracts_planner::notes::{FakeNotes, NotesV1};
+use fuyu_contracts_sync::data::{Asked, Entry, SyncDataV1, TODOS, Write};
 use fuyu_plugin::api::{BoxFuture, Caller, Failure, Out};
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::{Point, Surface};
@@ -19,6 +20,7 @@ use todos::item::{Color, Todo};
 use todos::old::{self, Keys, take};
 use todos::repeat::Marks;
 use todos::settings::Rules;
+use todos::synced;
 use todos::Todos;
 
 const CARGO: &str = include_str!("../Cargo.toml");
@@ -77,6 +79,19 @@ fn yesterday_is_filed_and_what_was_left_comes_to_today() {
     assert!(!book.past.contains_key("2027-01-12"));
     assert_eq!(book.later[0].time.as_deref(), Some("09:30"));
     assert_eq!(book.projects, ["家里"]);
+}
+
+#[test]
+fn what_was_deleted_before_the_move_does_not_come_back_from_a_sync() {
+    let old = r#"{"version":2,"date":"2026-11-01","todos":[{"id":"here","title":"还在","createdAt":1}],"scheduled":[],"archives":[],"tombstones":[{"id":"removed","deletedAt":"1-0-a","deviceId":"a"},{"id":"here"},{"deletedAt":"2-0-a"},7]}"#;
+    let mut book = today();
+    take(&mut book, parse(old).expect("old file"), &stored(), &Marks::default());
+    assert_eq!(book.gone.keys().map(String::as_str).collect::<Vec<_>>(), ["removed"]);
+    assert_eq!(book.gone["removed"], TODAY);
+    let remote = |id: &str| Entry { id: id.into(), at_ms: NOW, deleted: false, value: serde_json::json!({ "title": "别的电脑上的" }) };
+    synced::write(&mut book, &[remote("removed"), remote("fresh")], &Rules::default(), &Marks::default(), NOW as i64);
+    let titles: Vec<&str> = book.live.iter().map(|todo| todo.title.as_str()).collect();
+    assert_eq!(titles, ["还在", "别的电脑上的"]);
 }
 
 #[test]
@@ -549,4 +564,19 @@ fn what_could_not_be_saved_yet_is_saved_when_the_plugin_stops() {
     assert!(world.db.items().is_empty());
     fake.stop();
     assert_eq!(world.db.items().len(), 1);
+}
+
+#[test]
+fn a_deletion_brought_over_by_the_upgrade_outlasts_what_another_computer_sends() {
+    let world = World::new();
+    world.fs.put(FILE, r#"{"version":2,"date":"2026-11-01","todos":[{"id":"here","title":"还在","createdAt":1}],"scheduled":[],"archives":[],"tombstones":[{"id":"removed","deletedAt":"1-0-a","deviceId":"a"}]}"#);
+    world.legacy.put("fuyu-settings", "{}");
+    let mut fake = world.start();
+    let remote = |id: &str, title: &str| Entry { id: id.into(), at_ms: NOW, deleted: false, value: serde_json::json!({ "title": title }) };
+    let entries = vec![remote("removed", "删掉过的"), remote("fresh", "别处新加的")];
+    let heard = fake.emit(SyncDataV1::asked(), &Asked::Write(Write { ask: 1, store: TODOS.into(), entries }));
+    assert_eq!(heard, 1);
+    let listed = rows(&mut fake);
+    assert!(listed.contains("还在") && listed.contains("别处新加的"), "{listed}");
+    assert!(!listed.contains("删掉过的"), "{listed}");
 }

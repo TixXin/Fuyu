@@ -1,3 +1,4 @@
+mod bar;
 mod scenes;
 
 use std::io;
@@ -9,6 +10,7 @@ use crate::{legacy, old::Install};
 const SETTINGS: &str = "fuyu-settings";
 const PAGES: &str = "fuyu-island-pages";
 const LOCALE: &str = "fuyu-locale";
+const BAR_ITEMS: &str = "fuyu-collapsed-items";
 const MOTIONS: [(&str, &str); 11] = [
     ("unified", "unified"),
     ("pop", "pop"),
@@ -55,13 +57,15 @@ pub fn read(install: &Install) -> io::Result<Option<Island>> {
     if install.home().is_none() {
         return Ok(None);
     }
-    let found = legacy::stored(install, &[SETTINGS, PAGES, LOCALE].map(str::to_owned));
+    let found = legacy::stored(install, &[SETTINGS, PAGES, LOCALE, BAR_ITEMS].map(str::to_owned));
     if !found.complete {
         return Err(io::Error::other("the old settings"));
     }
     let parsed = |key: &str| found.values.get(key).and_then(|text| serde_json::from_str(text).ok()).unwrap_or(Value::Null);
     let language = language(found.values.get(LOCALE).map(String::as_str));
-    Ok(Some(Island { language, ..changed(&parsed(SETTINGS), &parsed(PAGES)) }))
+    let mut brought = changed(&parsed(SETTINGS), &parsed(PAGES));
+    brought.island.extend(bar::changed(&parsed(BAR_ITEMS)).map(|items| ("bar_items".to_owned(), items)));
+    Ok(Some(Island { language, ..brought }))
 }
 
 fn flag(old: &Value, key: &str, usual: bool) -> Option<Value> {

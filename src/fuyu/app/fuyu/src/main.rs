@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+#![cfg_attr(all(target_os = "macos", debug_assertions), allow(linker_messages))]
 
 mod again;
 mod app;
@@ -30,6 +31,7 @@ mod old;
 mod old_desktop;
 mod parting;
 mod permissions;
+mod phones;
 mod pick;
 mod pins;
 mod places;
@@ -81,7 +83,13 @@ fn main() -> ExitCode {
         Start::Plugins => app_sandbox::serve().map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS),
         Start::Uninstall { delete_data } => parting::run(begun, delete_data),
         Start::FinishUpdate { plan } => if update::watch(&plan) { ExitCode::SUCCESS } else { ExitCode::FAILURE },
-        Start::Main { why, safe, asks } => open(begun, why, safe, asks),
+        Start::Main { why, safe, asks, watched } => {
+            let code = open(begun, why, safe, asks, watched);
+            if code == ExitCode::SUCCESS {
+                update::closes_by_itself();
+            }
+            code
+        }
     }
 }
 
@@ -95,7 +103,7 @@ fn sandbox(mood: Mood, revives: bool) -> std::io::Result<Arc<Sandbox>> {
     Ok(Arc::new(Sandbox::new(Options { program, args: vec![PLUGINS.into()], reopen, note })))
 }
 
-fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks) -> ExitCode {
+fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks, watched: bool) -> ExitCode {
     let lang = Lang::of_this_computer();
     let program = std::env::current_exe().ok();
     let look = || Places::locate(|name| std::env::var_os(name), program.as_deref().and_then(Path::parent));
@@ -121,6 +129,7 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks) -> ExitCode {
     };
     let lang = Lang::chosen(tastes::language_in(&places.settings()));
     crash::arm(places.log());
+    update::note_a_trial(&places.data, watched);
     let held = why == Why::Asked && app_shell_native::shift_down();
     let safe = safe.max(held.then_some(Level::Official));
     let tells = matches!(why, Why::Asked | Why::Autostart);
@@ -215,9 +224,10 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks) -> ExitCode {
         }
     };
     let lang = Lang::chosen(tastes::language_in(&places.settings()));
-    if on_trial && let update::Untouched::Close { alone } = update::keep_data_safe(&places.data) {
-        if alone {
-            dialog::tell(Word::Name.text(lang), Word::NotStarted.text(lang), lang);
+    if on_trial && let update::Untouched::Close { unsaid } = update::keep_data_safe(&places.data) {
+        if let Some(short) = unsaid {
+            let why = if short == 0 { Word::NotOpenedNoBackup } else { Word::NotOpenedNoRoom };
+            dialog::tell(Word::Name.text(lang), &why.text(lang).replacen("{}", &short.to_string(), 1), lang);
         }
         log::logger().flush();
         return ExitCode::FAILURE;

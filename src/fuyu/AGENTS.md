@@ -31,7 +31,7 @@ pnpm heavy -- cargo run --manifest-path src/fuyu/Cargo.toml -p fuyu-command -- p
 ```
 
 - 依次是测插件和 `sdk`、测主程序、编插件（`plugin build` 写好之前没有这一条）。clippy 带 `--all-targets -- -D warnings`。
-- 只编改到的包：编整个工作区占的核多一倍。`pnpm test:changed` 会照改动自己挑。
+- 只编改到的包：编整个工作区占的核多一倍。测试开发中不跑，推 PR 时由 CI 跑（根 `AGENTS.md`「验证」）。
 - 构建目录是 `src/fuyu/target/agents` 和 `src/fuyu/app/target/agents`，`pnpm heavy` 按 `--manifest-path` 选，不手设。
 
 ## 改契约

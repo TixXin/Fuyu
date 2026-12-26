@@ -1,7 +1,9 @@
 //! `secrets/v1`: passwords and tokens kept in the system credential store.
 //!
 //! A plugin sees its own secrets. Another plugin's are reached only by naming
-//! that plugin in full, and the host notes it down. A secret that is not there
+//! that plugin in full, and the host notes it down. A private key is the
+//! exception: no other plugin reads it, and once `crypto/v1` has taken it over
+//! its own plugin does not either; both answer `protected`. A secret that is not there
 //! answers `not-found`; one that cannot be read answers with another code, so
 //! the two are never mistaken for each other.
 

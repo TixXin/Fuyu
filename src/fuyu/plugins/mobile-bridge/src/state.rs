@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 
 use fuyu_contracts_agents::keep_awake::Phone;
 use fuyu_plugin::Watch;
+use fuyu_plugin::api::Failure;
 use fuyu_system_net::lan::{Announce, Here};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -11,6 +12,7 @@ use crate::map::Map;
 use crate::pairing::{Limits, Tokens};
 use crate::phone::{KeptAwake, PhoneSession};
 use crate::rooms::RoomKey;
+use crate::told::Told;
 use crate::wire::Envelope;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,7 +82,6 @@ pub struct Live {
     pub last_talk: u64,
     pub once: VecDeque<SentOnce>,
     pub numbers: VecDeque<Numbered>,
-    pub last_number: u64,
     pub watching: Vec<Watching>,
     pub dials: Map<String, String>,
     pub identity: Option<Identity>,
@@ -188,12 +189,21 @@ pub enum Trouble {
     PortInUse,
     ListenFailed,
     Keys,
+    KeysRefused,
     KeysDamaged,
     BookUnreadable,
     BookDamaged,
 }
 
 impl Trouble {
+    pub fn with_keys(failure: &Failure) -> Self {
+        match failure.code.as_str() {
+            "damaged" => Trouble::KeysDamaged,
+            "os-permission" | "timeout" => Trouble::KeysRefused,
+            _ => Trouble::Keys,
+        }
+    }
+
     pub fn refuses(self) -> bool {
         matches!(self, Trouble::BookUnreadable | Trouble::BookDamaged)
     }
@@ -215,9 +225,11 @@ pub struct Run {
     pub access_code: Option<String>,
     pub access_known: bool,
     pub access_code_lost: bool,
+    pub access_unread: bool,
     pub here: Here,
     pub announced: Option<Announce>,
     pub told_phone: Phone,
+    pub told: Told,
     pub lanes: Map<u64, Lane>,
     pub inboxes: Map<Peer, Inbox>,
     pub greeting: Vec<(u64, String)>,

@@ -1,10 +1,11 @@
 use fuyu_contracts_agents::approvals::{Approval, Choice, Closed, Grant, Kind, Question, Reason, Verdict};
 use fuyu_contracts_agents::control::{Outcome, Via};
 use mobile_bridge::services::ApprovalsV1;
+use mobile_bridge::wire::b64;
 use serde_json::{Value, json};
 
 use crate::world::phone::Phone;
-use crate::world::{NOW, World};
+use crate::world::{NOW, World, page};
 
 fn wants(id: &str) -> Approval {
     Approval {
@@ -27,6 +28,8 @@ fn asks(id: &str) -> Approval {
     let question = Question { question: "Which one?".into(), options: vec![option("A"), option("B")], ..Question::default() };
     Approval { kind: Kind::Question, questions: vec![question], always: Vec::new(), ..wants(id) }
 }
+
+const FIRST: u64 = 700_000_000_001;
 
 struct Desk {
     world: World,
@@ -70,7 +73,7 @@ fn a_request_reads_as_phones_know_it() {
     assert_eq!(
         listed[0],
         json!({
-            "id": NOW, "kind": "permission", "agent": "claude", "sessionId": "s1", "cwd": "C:/work", "toolName": "Bash",
+            "id": FIRST, "kind": "permission", "agent": "claude", "sessionId": "s1", "cwd": "C:/work", "toolName": "Bash",
             "toolInput": { "command": "pnpm test" }, "receivedAt": NOW, "canDecide": true,
             "sessionAllow": {
                 "id": scope, "kind": "tool", "rule": "Bash(pnpm test:*)",
@@ -78,7 +81,7 @@ fn a_request_reads_as_phones_know_it() {
             },
         })
     );
-    assert_eq!((listed[1]["kind"].as_str(), listed[1]["id"].as_u64()), (Some("question"), Some(NOW + 1)));
+    assert_eq!((listed[1]["kind"].as_str(), listed[1]["id"].as_u64()), (Some("question"), Some(FIRST + 1)));
     assert_eq!(listed[1]["questions"][0]["options"], json!([{ "label": "A" }, { "label": "B" }]));
     assert_eq!(desk.listed(), listed);
 }
@@ -88,7 +91,7 @@ fn each_grant_reaches_only_so_far() {
     for (grant, codes) in [
         (Grant::None, ["PERMISSION_DENIED", "PERMISSION_DENIED", "PERMISSION_DENIED", "PERMISSION_DENIED"]),
         (Grant::Deny, ["", "NOT_PERMITTED", "NOT_PERMITTED", "NOT_PERMITTED"]),
-        (Grant::Allow, ["", "", "", "NOT_PERMITTED"]),
+        (Grant::Allow, ["", "", "NOT_PERMITTED", "NOT_PERMITTED"]),
         (Grant::Always, ["", "", "", ""]),
     ] {
         let mut desk = desk(Grant::Always, vec![wants("a"), asks("q")]);
@@ -105,8 +108,9 @@ fn each_grant_reaches_only_so_far() {
             assert_eq!(desk.decide(params).err().unwrap_or_default(), code, "{grant:?}");
         }
         assert_eq!(desk.decided(), codes.iter().filter(|code| code.is_empty()).count());
-        let offered = desk.listed()[0].get("sessionAllow").is_some();
-        assert_eq!(offered, grant == Grant::Always);
+        let listed = desk.listed();
+        assert_eq!(listed[0].get("sessionAllow").is_some(), grant == Grant::Always);
+        assert_eq!((&listed[0]["canDecide"], &listed[1]["canDecide"]), (&json!(true), &json!(grant == Grant::Always)));
     }
 }
 
@@ -176,6 +180,9 @@ fn what_the_computer_answers_is_told_in_the_words_phones_know() {
         ("not-user", "PERMISSION_DENIED"),
         ("rate-limited", "RATE_LIMITED"),
         ("unsupported", "UNSUPPORTED_KIND"),
+        ("too-long", "UNSUPPORTED_KIND"),
+        ("not-shipped", "UNSUPPORTED_KIND"),
+        ("not-noted", "FAILED"),
         ("gone", "FAILED"),
     ] {
         desk.world.net.net().decision = Some(said);
@@ -223,7 +230,7 @@ fn requests_that_come_and_go_are_told_at_once() {
 }
 
 #[test]
-fn numbers_of_requests_are_never_used_twice() {
+fn requests_go_by_the_numbers_the_main_program_gives() {
     let mut desk = desk(Grant::Allow, vec![wants("a"), wants("b")]);
     let first: Vec<u64> = desk.listed().iter().map(|one| one["id"].as_u64().unwrap()).collect();
     desk.world.reopen(&[]);
@@ -231,6 +238,13 @@ fn numbers_of_requests_are_never_used_twice() {
     assert_eq!(first, again);
     desk.world.net.net().waiting = vec![wants("c")];
     assert!(desk.listed()[0]["id"].as_u64().unwrap() > first[1]);
+    assert!(first.iter().all(|number| *number < 1_000_000_000_000));
+    desk.world.relay.gives_no_numbers();
+    desk.world.net.net().waiting = vec![wants("c"), wants("d")];
+    assert!(desk.listed().is_empty());
+    desk.world.heard(&mut desk.phone);
+    desk.world.fake.emit(ApprovalsV1::arrived(), &wants("e"));
+    assert!(desk.world.heard(&mut desk.phone).is_empty());
 }
 
 #[test]
@@ -260,4 +274,17 @@ fn only_a_sent_message_counts_as_sent() {
     plain["permissionMode"] = json!("acceptEdits");
     assert_eq!(desk.ask("control.sendPrompt", plain)["e"]["code"], "UNSUPPORTED");
     assert_eq!(desk.world.control.said().len(), 5);
+}
+
+#[test]
+fn the_main_program_is_told_which_phones_are_paired_and_when_one_is_gone() {
+    let mut desk = desk(Grant::Allow, Vec::new());
+    let told = desk.world.relay.phones_told();
+    assert_eq!(told.len(), 1);
+    assert_eq!((told[0].name.as_str(), b64(&told[0].public.0)), ("A", desk.phone.public()));
+    desk.world.reopen(&[]);
+    assert_eq!(desk.world.relay.phones_told(), told);
+    desk.world.fake.click(&page(), "吊销");
+    desk.world.fake.click(&page(), "确定吊销");
+    assert_eq!(desk.world.relay.phones_told(), []);
 }

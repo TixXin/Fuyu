@@ -88,3 +88,17 @@ fn words_from_elsewhere_do_not_stay_on_the_card() {
     let after = format!("{:?}", world.card());
     assert!(before.contains("好吗？") && !after.contains("远处填的字"), "{after}");
 }
+
+#[test]
+fn who_allowed_it_from_a_phone_is_said_on_the_computer() {
+    let mut world = World::new(None);
+    world.relay.choose();
+    asks_bash(&mut world, "1");
+    decide(&mut world, "1", Verdict::Allow, |_| {});
+    assert!(world.fake.banner("jump").is_none());
+    asks_bash(&mut world, "2");
+    decide(&mut world, "2", Verdict::Allow, |said| said.phone = "One (AB-CD)".into());
+    let replies: Vec<Reply> = world.relay.answered().into_iter().map(|one| one.reply).collect();
+    assert_eq!(replies, [Reply::Allow, Reply::Allow]);
+    assert_eq!(world.fake.banner("jump").expect("a banner").title, "「One (AB-CD)」允许了 Bash");
+}

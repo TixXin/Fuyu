@@ -32,11 +32,18 @@
 - [x] 旧版存的两种写法都认；抄到插件读不到的一格，旧的那条不动，退回旧版照常用（`keys_the_old_app_kept_are_copied_to_a_place_no_plugin_reads_and_stay_for_the_old_app`）
 - [x] 存着但坏了回 `damaged`，不拿新的盖掉（`a_damaged_key_is_told_and_never_replaced`）
 - [x] 发送的序号由主程序数，只增不重；收到旧序号、改过的密文、对不上的随机数都不开，也不推进序号（`numbers_only_go_up_and_an_old_frame_is_never_opened_again`）
+- [x] 私钥不能经 `secrets/v1` 读走：别的插件点名读不到；自己的抄进 `crypto/v1` 之后也读不到，旧那条不删；一条里夹着私钥的也只有自己能读（`a_private_key_is_read_by_no_other_plugin_and_by_its_own_only_until_it_is_taken_over`、`a_list_with_private_keys_in_it_is_read_by_its_own_plugin_only`）
+- [x] 系统弹框问用户时，只有那个插件在等；用户不允许就回 `os-permission`，不新建，下次能再读（`while_the_system_asks_only_that_plugin_waits_and_a_no_makes_no_new_key`）
 - [x] 刚生成的私钥参与一次协商就作废，带序号的钥匙必须有它参与：同一次协商不会又从 0 数起，也不会再算出一把同值的钥匙另作他用（`numbered_keys_never_come_twice_from_the_same_agreement`）
 - [x] 只用一次的钥匙封一段、开一段就不再能用（`a_key_used_once_opens_one_text_and_seals_one`）
 - [x] 对方的公钥不在曲线上、写法不对都拒（`a_public_key_that_is_not_on_the_curve_is_refused`）
 - [x] 插件崩溃、换新、闲置收起：只留它点名要留的，序号接着数；停用一把不留；卸载连存着的一起删（`when_a_run_ends_only_the_keys_it_holds_stay_and_the_numbers_go_on`、`turning_the_plugin_off_drops_the_keys_it_holds_too`、`a_key_asked_for_before_the_run_ended_is_neither_held_nor_kept_afterwards`，内核一侧 `kernel/tests/ended.rs`）
 - [x] 一个插件最多 256 把，一次最多 1 MB（`there_are_limits`）
+- [x] 口令经 Argon2id 变成只能包钥匙的钥匙：内存最多 64 MiB、最多 10 遍，一次只算一个，在后台线程（`a_passphrase_cannot_ask_for_more_than_the_host_gives`）
+- [x] 口令代价 8 MiB–64 MiB；改过的密文或绑定、长度不对的随机数都拒；没有用户点击不给恢复密钥；停用清掉内存里的钥匙（存着的留到卸载），卸载连存着的一起清。旧版代码录的样本（`samples/old-sync.json`：包钥匙、数据文件、核对值、恢复密钥）都读得出；新版写的包钥匙和数据文件让旧版代码读过一次，读得出（`a_sample_for_the_old_app`）
+- [x] 旧版写法包的数据钥匙和封的文件解得开，钥匙字节不出主程序；别的插件用不了（`what_the_old_app_wrapped_and_sealed_opens_without_the_key_leaving`）
+- [x] 数据钥匙能随机生成、包起、按名字存取、给校验值；恢复密钥沿用旧版写法，导出要用户点（`a_secret_is_wrapped_kept_and_typed_back_as_the_same_key`，导出要点没有单独测试）
+- [ ] 真机：64 MiB 口令解一次要多久、算完内存还没还；旧版真实数据解一次
 - [ ] Windows 真机上建一把、重开浮屿读回、卸载，凭据管理器里不留条目
 - [ ] Mac 上编一次、跑一次
 

@@ -2,13 +2,30 @@ use std::sync::Arc;
 
 use app_kernel::Kernel;
 use app_system_machine::{
-    crypto::{Crypto, CryptoService},
+    crypto::{Crypto, CryptoService, Hears},
     secrets::Secrets,
 };
+use app_system_relay::Phones;
 use fuyu_system_machine::crypto::CryptoV1;
 
-pub fn crypto(kernel: &Kernel, secrets: Secrets) -> Result<(), String> {
-    let crypto = Crypto::new(secrets);
+struct Ear(Phones);
+
+impl Hears for Ear {
+    fn opened(&self, plugin: &str, key: u64, peers: &[Vec<u8>], plain: &[u8]) {
+        self.0.heard(plugin, key, peers, plain);
+    }
+
+    fn dropped(&self, plugin: &str, keys: &[u64]) {
+        self.0.keys_dropped(plugin, keys);
+    }
+
+    fn stopped(&self, plugin: &str) {
+        self.0.stopped(plugin);
+    }
+}
+
+pub fn crypto(kernel: &Kernel, secrets: Secrets, phones: Phones) -> Result<(), String> {
+    let crypto = Crypto::heard_by(secrets, Some(Arc::new(Ear(phones))));
     let service = Arc::new(CryptoService(crypto.clone()));
     let (released, ended) = (crypto.clone(), crypto.clone());
     kernel.system(
