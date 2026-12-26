@@ -182,14 +182,14 @@ fn icon(folder: &Path, manifest: &Manifest) -> Option<IconSource> {
         .map(|bytes| IconSource::Svg(bytes.into()))
 }
 
-fn card(kernel: &Kernel, plugin: Plugin) -> Card {
+fn card(kernel: &Kernel, plugin: Plugin, settings: bool) -> Card {
     let manifest = plugin.manifest.as_deref();
     Card {
         runtime: plugin.runtime,
         title: manifest.map_or_else(|| named(&plugin.id), |manifest| manifest.title.clone()),
         summary: manifest.map_or_else(Words::default, |manifest| manifest.summary.clone()),
         icon: manifest.and_then(|manifest| icon(&plugin.folder, manifest)),
-        settings: manifest.is_some_and(|manifest| !manifest.settings.is_empty()),
+        settings,
         services: manifest.map_or_else(Vec::new, |m| kernel.resolve_services(&m.uses)),
         traces: kernel.traces(&plugin.id),
         plugin: plugin.id.to_string(),
@@ -500,13 +500,15 @@ impl Source for Desk {
             };
         };
         let plugins = kernel.plugins();
+        let entries = crate::store::read_entries(&plugins, |id| kernel.settings(id));
+        let settings = crate::store::settings_pages(&entries);
         let refused = self
             .not_free
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
         Facts {
-            entries: kernel.read(),
+            entries,
             deputy: Store::deputy(&*kernel),
             hooks: Store::hooks(&*kernel),
             phones: self
@@ -520,7 +522,10 @@ impl Source for Desk {
             waiting_cards,
             cards: plugins
                 .into_iter()
-                .map(|plugin| card(&kernel, plugin))
+                .map(|plugin| {
+                    let listed = settings.contains(plugin.id.as_ref());
+                    card(&kernel, plugin, listed)
+                })
                 .collect(),
             fonts: Vec::new(),
             proxy_password,
@@ -537,7 +542,7 @@ impl Source for Desk {
     }
 
     fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {
-        self.kernel()?.set(plugin, key, value)
+        Store::write(&*self.kernel()?, plugin, key, value)
     }
 
     fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String> {
