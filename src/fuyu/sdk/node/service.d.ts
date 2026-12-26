@@ -17,7 +17,6 @@ export interface Method<I = unknown, O = unknown, Stream extends boolean = boole
   readonly stream: Stream
   readonly split?: string
   readonly budget_ms: number
-  readonly split?: string
 }
 export interface Signal<I = unknown, O = unknown, Kind extends 'event' | 'state' = 'event' | 'state'> {
   readonly [payload]?: [I, O]

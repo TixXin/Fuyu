@@ -1,0 +1,5 @@
+celsius = "Celsius °C"
+fahrenheit = "Fahrenheit °F"
+change = "Switch unit"
+refresh = "Refresh"
+legacy = "Update Fuyu to change units"

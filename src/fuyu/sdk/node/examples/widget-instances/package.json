@@ -1,0 +1,28 @@
+{
+  "name": "@sample/widget-instances",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": { "node": ">=22.12" },
+  "devDependencies": {
+    "@fuyu/plugin": "file:../..",
+    "esbuild": "0.28.1",
+    "typescript": "~5.8.3"
+  },
+  "fuyu": {
+    "runtime": "node",
+    "title": { "zh": "温度单位", "en": "Temperature units" },
+    "summary": { "zh": "每张卡片单独选摄氏或华氏", "en": "Choose Celsius or Fahrenheit for each card" },
+    "icon": "assets/icon.svg",
+    "categories": ["tools"],
+    "points": [
+      {
+        "kind": "widget/v2",
+        "id": "unit",
+        "title": { "zh": "温度单位", "en": "Temperature units" },
+        "sizes": ["m", "l", "w"]
+      }
+    ]
+  }
+}

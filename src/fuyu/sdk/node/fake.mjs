@@ -5,8 +5,7 @@ import { IntentsV1, NotificationsV1, ServicesV1, points, protocol } from './gene
 import { Services } from './service.mjs'
 import { createRuntime } from './runtime.mjs'
 import { page, surface } from './view.mjs'
-
-const keyOf = s => JSON.stringify([s.point, s.id])
+import { declarationKey, keyOf } from './widgets.mjs'
 
 function* controls(value, location = {}) {
   if (!value || typeof value !== 'object') return
@@ -37,6 +36,8 @@ export class Fake {
   #queue = []
   #taking = false
   #slots = new Map()
+  #frames = new Map()
+  #widgetUpdates = []
   #calls = new Map()
   #watches = new Map()
   #changed = []
@@ -57,7 +58,7 @@ export class Fake {
 
   manifest(packageJson) {
     const manifest = packageJson.fuyu ?? packageJson
-    this.#points = new Set((manifest.points ?? []).map(p => keyOf(surface(decode('api.Point', p.kind), p.id))))
+    this.#points = new Set((manifest.points ?? []).map(p => declarationKey(surface(decode('api.Point', p.kind), p.id))))
     this.#provides = new Set(manifest.provides ?? [])
     for (const field of manifest.settings ?? []) {
       if (Object.hasOwn(field, 'default') && !Object.hasOwn(this.#start.settings, field.key)) this.setting(field.key, field.default)
@@ -81,10 +82,11 @@ export class Fake {
   wantsAfresh() { return this.#afresh }
   takeChanged() { return this.#changed.splice(0) }
   takeEdits() { return this.#edits.splice(0) }
-  trail(id) { return this.#slots.get(keyOf(surface(points.Collapsed, id))) }
-  banner(id) { return this.#slots.get(keyOf(surface(points.Banner, id))) }
-  line(id) { return this.#slots.get(keyOf(surface(points.Line, id))) }
-  hover(id) { return this.#slots.get(keyOf(surface(points.Hover, id))) }
+  takeWidgetUpdates() { return this.#widgetUpdates.splice(0) }
+  trail(id, instance) { return this.#slots.get(keyOf(surface(points.Collapsed, id, instance))) }
+  banner(id, instance) { return this.#slots.get(keyOf(surface(points.Banner, id, instance))) }
+  line(id, instance) { return this.#slots.get(keyOf(surface(points.Line, id, instance))) }
+  hover(id, instance) { return this.#slots.get(keyOf(surface(points.Hover, id, instance))) }
 
   start() {
     this.#saved = this.#start.state
@@ -95,7 +97,19 @@ export class Fake {
   send(message) {
     if (size(stringifyWire([message])) > messageLimit) throw error('too-large', 'Inbound message exceeds 4 MiB')
     const batch = this.#runtime.turn([message])
+    if (message?.render?.surface) {
+      const { id, surface, frame } = message.render
+      const key = keyOf(surface)
+      const request = Number.isSafeInteger(id) ? BigInt(id) : id
+      if (batch.some(m => m.done && m.done.id === request)) this.#frames.set(key, decode('api.ViewFrame', frame))
+      else this.#frames.delete(key)
+    }
+    if (message?.visible?.surface && message.visible.visible === false) this.#frames.delete(keyOf(message.visible.surface))
     this.#take(batch)
+    if (message?.stop) {
+      this.#frames.clear()
+      this.#watches.clear()
+    }
     return batch
   }
   #ask(tag, fields) {
@@ -123,9 +137,10 @@ export class Fake {
           case 'memory': this.memory = m.body; break
           case 'changed': this.#changed.push(m); break
           case 'edit': this.#edits.push(m); break
+          case 'widget.update': this.#widgetUpdates.push(m); break
           case 'afresh': this.#afresh = m.wanted; break
           case 'put':
-            if (this.#points && !this.#points.has(keyOf(m.surface))) throw Error('Undeclared surface: ' + m.surface.id)
+            if (this.#points && !this.#points.has(declarationKey(m.surface))) throw Error('Undeclared surface: ' + m.surface.id)
             this.#slots.set(keyOf(m.surface), m.content)
             break
           case 'remove':
@@ -164,7 +179,7 @@ export class Fake {
     for (const m of matches) this.send({ signal: { watch: m.id, seq: ++this.#id, body } })
     return matches.length
   }
-  render(s = page(), frame = { width: 400, height: 400, dark: false }) {
+  render(s = page(), frame = this.#frames.get(keyOf(s)) ?? { width: 400, height: 400, dark: false }) {
     return decode('view.Node', this.#ask('render', { surface: s, frame }))
   }
   rows(s, list, from, to) {
@@ -178,16 +193,16 @@ export class Fake {
     this.#start.settings = { ...this.#start.settings, ...values }
     this.send({ settings: { values: this.#start.settings } })
   }
-  deliverBanner(id, revision, state) {
-    this.send({ delivery: { surface: surface(points.Banner, id), revision, state } })
+  deliverBanner(id, revision, state, instance) {
+    this.send({ delivery: { surface: surface(points.Banner, id, instance), revision, state } })
   }
-  closeBanner(id, why) {
-    const s = surface(points.Banner, id)
+  closeBanner(id, why, instance) {
+    const s = surface(points.Banner, id, instance)
     this.#slots.delete(keyOf(s))
     this.send({ closed: { surface: s, why } })
   }
   #find(s, test) {
-    const tree = s.point === points.Banner ? this.banner(s.id) : this.render(s)
+    const tree = s.point === points.Banner ? this.banner(s.id, s.instance) : this.render(s)
     const match = [...controls(tree)].find(({ kind, item }) => test(kind, item))
     if (!match || match.item.disabled) throw Error('Control missing or disabled on ' + s.id)
     return match
