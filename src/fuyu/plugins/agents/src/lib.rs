@@ -10,7 +10,7 @@ mod search;
 mod serve;
 mod vouch;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use fuyu_contracts_agents::{
@@ -24,7 +24,7 @@ use fuyu_contracts_agents::{
 };
 use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as Installed};
 use fuyu_contracts_search::source::{Run, SearchSourceV1};
-use fuyu_plugin::api::Caller;
+use fuyu_plugin::api::{Caller, SmallMap};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts};
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_machine::process::{Follow, ProcessV1, Said};
@@ -55,9 +55,9 @@ pub struct Agents {
     #[serde(skip)]
     screen: Screen,
     #[serde(skip)]
-    ending: BTreeMap<Key, (fuyu_plugin::Watch, String)>,
+    ending: SmallMap<Key, (fuyu_plugin::Watch, String)>,
     #[serde(skip)]
-    unsent: BTreeMap<Key, String>,
+    unsent: SmallMap<Key, String>,
     #[serde(skip)]
     watching: Option<fuyu_plugin::Watch>,
     #[serde(skip)]
@@ -141,9 +141,7 @@ impl Agents {
 
     fn await_end(&mut self, key: Key, follow: Follow, words: String, cx: &mut Cx<Act>) {
         let ended = key.clone();
-        let watch = cx.watch(ProcessV1::said(), follow, move |said: Said| {
-            said.ended.map_or(Act::Wake, |how| Act::Resumed(ended.clone(), how.code))
-        });
+        let watch = cx.watch_some(ProcessV1::said(), follow, move |said: Said| said.ended.map(|how| Act::Resumed(ended.clone(), how.code)));
         if let Some((old, _)) = self.ending.insert(key, (watch, words)) {
             cx.unwatch(old);
         }
@@ -283,7 +281,7 @@ impl Plugin for Agents {
             Act::Going(found) => {
                 for (key, follow) in found {
                     match follow {
-                        Some(follow) if !self.ending.contains_key(&key) => self.await_end(key, follow, String::new(), cx),
+                        Some(follow) if self.ending.get(&key).is_none() => self.await_end(key, follow, String::new(), cx),
                         Some(_) => {}
                         None => {
                             self.ending.remove(&key);
