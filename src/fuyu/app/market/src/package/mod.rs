@@ -1,5 +1,6 @@
 mod entries;
 mod rules;
+pub(crate) mod signed;
 
 use std::{
     collections::BTreeSet,
@@ -12,6 +13,9 @@ use std::{
 use app_kernel::{Kernel, Patience};
 
 use entries::Archive;
+pub use signed::Vouched;
+
+use crate::market::sign::{Key, sha256};
 
 pub const FILE_LIMIT: u64 = 20 << 20;
 pub const WHOLE_LIMIT: u64 = 100 << 20;
@@ -111,8 +115,16 @@ fn look_over(folder: &Path) -> Result<(), Refused> {
 }
 
 pub fn unpack(file: &Path, to: &Path) -> Result<(), Refused> {
+    unpack_for(file, to, &[]).map(drop)
+}
+
+pub fn unpack_for(file: &Path, to: &Path, market: &[Key]) -> Result<Option<Vouched>, Refused> {
     let bytes = whole(fs::File::open(file)?)?;
-    let archive = Archive::read(&bytes)?;
+    unpack_bytes(&bytes, to, market)
+}
+
+pub(crate) fn unpack_bytes(bytes: &[u8], to: &Path, market: &[Key]) -> Result<Option<Vouched>, Refused> {
+    let archive = Archive::read(bytes)?;
     let mut taken = rules::Taken::default();
     let mut whole = 0;
     for entry in &archive.entries {
@@ -124,6 +136,7 @@ pub fn unpack(file: &Path, to: &Path) -> Result<(), Refused> {
         }
     }
     let mut made = BTreeSet::new();
+    let (mut sums, mut signature) = (Vec::new(), None);
     for entry in archive.entries.iter().filter(|entry| !entry.folder) {
         let content = archive.content(entry)?;
         if rules::is_program(&entry.name, &content) {
@@ -135,9 +148,15 @@ pub fn unpack(file: &Path, to: &Path) -> Result<(), Refused> {
         {
             fs::create_dir_all(folder)?;
         }
-        fs::write(place, content)?;
+        if !market.is_empty() {
+            sums.push((entry.name.clone(), sha256(&content)));
+        }
+        fs::write(place, &content)?;
+        if entry.name == signed::FILE {
+            signature = Some(content);
+        }
     }
-    Ok(())
+    Ok(signature.and_then(|file| signed::by_the_market(&file, &signed::digest(&sums), market)))
 }
 
 pub async fn install(

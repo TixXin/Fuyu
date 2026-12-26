@@ -275,15 +275,23 @@ version = "0.1.0"
 dependencies = [
  "app-kernel",
  "app-system-base",
+ "app-system-net",
+ "aws-lc-rs",
+ "base64 0.22.1",
  "flate2",
+ "fuyu-api",
+ "fuyu-system-net",
  "icu_normalizer",
  "jiff",
+ "log",
  "rusqlite",
+ "semver",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
  "tokio",
+ "zip",
 ]
 
 [[package]]

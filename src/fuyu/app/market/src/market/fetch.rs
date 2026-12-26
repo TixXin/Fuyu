@@ -1,0 +1,234 @@
+use std::{
+    fs,
+    io::{Seek, SeekFrom, Write},
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
+
+use app_system_base::{Error, Result as Sent};
+use app_system_net::Net;
+use base64::{Engine, engine::general_purpose::STANDARD};
+use fuyu_system_net::net::{Chunk, Receive, Request};
+
+use super::sign::sha256;
+
+const OWNER: &str = "fuyu";
+const CONNECT: Duration = Duration::from_secs(10);
+const SILENT: Duration = Duration::from_secs(15);
+const WHOLE: Duration = Duration::from_secs(20 * 60);
+const MIRRORS: [&str; 4] = [
+    "https://gh-proxy.org/",
+    "https://gh-proxy.com/",
+    "https://hk.gh-proxy.org/",
+    "https://ghproxy.net/",
+];
+const GITHUB: [&str; 5] = [
+    "github.com",
+    "raw.githubusercontent.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+    "codeload.github.com",
+];
+pub const PART: &str = "part";
+pub const NOT_IT: &str = "what came is not the package that was listed";
+
+#[derive(Clone)]
+pub struct Fetcher {
+    net: Net,
+    first: Arc<AtomicUsize>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Wanted<'a> {
+    pub url: &'a str,
+    pub sha256: &'a str,
+    pub size: u64,
+}
+
+fn millis(time: Duration) -> u32 {
+    u32::try_from(time.as_millis()).unwrap_or(u32::MAX)
+}
+
+fn is_on_github(url: &str) -> bool {
+    let host = url.strip_prefix("https://").and_then(|rest| rest.split('/').next());
+    host.is_some_and(|host| GITHUB.iter().any(|known| host.eq_ignore_ascii_case(known)))
+}
+
+fn number_after<'h>(headers: &'h [(String, String)], name: &str) -> Option<&'h str> {
+    headers.iter().find(|(known, _)| known.eq_ignore_ascii_case(name)).map(|(_, value)| value.as_str())
+}
+
+fn begins_at(headers: &[(String, String)]) -> Option<u64> {
+    let range = number_after(headers, "content-range")?.trim().strip_prefix("bytes")?.trim();
+    range.split('-').next()?.trim().parse().ok()
+}
+
+fn failed(error: impl std::fmt::Display) -> Error {
+    Error::failed(error.to_string())
+}
+
+async fn read(file: PathBuf) -> Result<Vec<u8>, String> {
+    let read = tokio::task::spawn_blocking(move || fs::read(file));
+    let read = read.await.map_err(|error| error.to_string())?;
+    read.map_err(|error| error.to_string())
+}
+
+impl Fetcher {
+    pub fn new(net: Net) -> Self {
+        Self { net, first: Arc::default() }
+    }
+
+    pub fn ways(&self, url: &str) -> Vec<(usize, String)> {
+        let direct = (0, url.to_owned());
+        if !is_on_github(url) {
+            return vec![direct];
+        }
+        let others = MIRRORS.iter().enumerate().map(|(at, mirror)| (at + 1, format!("{mirror}{url}")));
+        let mut all: Vec<_> = std::iter::once(direct).chain(others).collect();
+        let first = self.first.load(Ordering::Relaxed) % all.len();
+        let known = all.remove(first);
+        all.insert(0, known);
+        all
+    }
+
+    pub fn worked(&self, way: usize) {
+        self.first.store(way, Ordering::Relaxed);
+    }
+
+    async fn ask(&self, url: String, from: u64, send: impl FnMut(Chunk) -> Sent<()> + Send + 'static) -> Result<(), String> {
+        let headers = if from > 0 { vec![("Range".to_owned(), format!("bytes={from}-"))] } else { Vec::new() };
+        let request = Request {
+            url,
+            headers,
+            receive: Receive::Base64,
+            connect_timeout_ms: millis(CONNECT),
+            idle_timeout_ms: millis(SILENT),
+            total_timeout_ms: millis(WHOLE),
+            ..Request::default()
+        };
+        self.net.request(OWNER, request, send).await.map_err(|error| error.to_string())
+    }
+
+    pub async fn small(&self, url: String, most: usize) -> Result<Vec<u8>, String> {
+        let whole = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&whole);
+        let send = move |chunk| match chunk {
+            Chunk::Head { status: 200, .. } | Chunk::End { .. } => Ok(()),
+            Chunk::Head { status, .. } => Err(failed(format!("the server answered {status}"))),
+            Chunk::Bytes { data } => {
+                let bytes = STANDARD.decode(data).map_err(failed)?;
+                let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+                if kept.len() + bytes.len() > most {
+                    return Err(failed("the answer is too long"));
+                }
+                kept.extend(bytes);
+                Ok(())
+            }
+            _ => Err(failed("the answer came in another form")),
+        };
+        self.ask(url, 0, send).await?;
+        let mut whole = whole.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(std::mem::take(&mut *whole))
+    }
+
+    async fn rest_of(
+        &self,
+        url: String,
+        part: &Path,
+        size: u64,
+        told: Arc<dyn Fn(u64) + Send + Sync>,
+    ) -> Result<(), String> {
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(part)
+            .map_err(|error| error.to_string())?;
+        let mut length = file.seek(SeekFrom::End(0)).map_err(|error| error.to_string())?;
+        if length >= size {
+            return Ok(());
+        }
+        let from = length;
+        told(length);
+        let send = move |chunk| match chunk {
+            Chunk::Head { status: 200, .. } => {
+                file.set_len(0).map_err(failed)?;
+                length = file.seek(SeekFrom::Start(0)).map_err(failed)?;
+                told(length);
+                Ok(())
+            }
+            Chunk::Head { status: 206, headers, .. } if from > 0 && begins_at(&headers) == Some(from) => Ok(()),
+            Chunk::Head { status, .. } => {
+                if matches!(status, 206 | 416) {
+                    file.set_len(0).map_err(failed)?;
+                }
+                Err(failed(format!("the server answered {status}")))
+            }
+            Chunk::Bytes { data } => {
+                let bytes = STANDARD.decode(data).map_err(failed)?;
+                length += bytes.len() as u64;
+                if length > size {
+                    file.set_len(0).map_err(failed)?;
+                    return Err(failed("the package is longer than it should be"));
+                }
+                file.write_all(&bytes).map_err(failed)?;
+                told(length);
+                Ok(())
+            }
+            Chunk::End { .. } => file.sync_all().map_err(failed),
+            _ => Err(failed("the answer came in another form")),
+        };
+        self.ask(url, from, send).await
+    }
+
+    pub async fn package(
+        &self,
+        wanted: Wanted<'_>,
+        folder: &Path,
+        told: Arc<dyn Fn(u64) + Send + Sync>,
+    ) -> Result<Vec<u8>, String> {
+        fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+        let part = part_of(folder, wanted.sha256);
+        let mut why = String::new();
+        for (way, url) in self.ways(wanted.url) {
+            for _ in 0..2 {
+                let had = fs::metadata(&part).map_or(0, |about| about.len());
+                if let Err(error) = self.rest_of(url.clone(), &part, wanted.size, Arc::clone(&told)).await {
+                    let has = fs::metadata(&part).map_or(0, |about| about.len());
+                    why = error;
+                    if has == had {
+                        break;
+                    }
+                    continue;
+                }
+                let bytes = read(part.clone()).await?;
+                if (bytes.len() as u64) < wanted.size {
+                    why = "the package was cut off".into();
+                    if bytes.len() as u64 == had {
+                        break;
+                    }
+                    continue;
+                }
+                if bytes.len() as u64 == wanted.size && sha256(&bytes) == wanted.sha256 {
+                    self.worked(way);
+                    return Ok(bytes);
+                }
+                why = NOT_IT.into();
+                fs::remove_file(&part).map_err(|error| error.to_string())?;
+                if had == 0 {
+                    break;
+                }
+            }
+        }
+        Err(why)
+    }
+}
+
+pub fn part_of(folder: &Path, sha256: &str) -> PathBuf {
+    folder.join(format!("{sha256}.{PART}"))
+}
