@@ -79,7 +79,7 @@ words! {
     Checked: "来自文件 {}，是官方出的。", "From the file {}, which is an official one.";
     Older: "你装着的比它新。", "The one you have is newer.";
     TakenBack: "这一版已经被官方撤下。", "This version was withdrawn.";
-    NotLookedUp: "还没查到它有没有被撤下。联网等一分钟，再打开一次。", "Fuyu does not know yet whether it was withdrawn. Go online, wait a minute and open it again.";
+    NotLookedUp: "先联网再装：太久没查它有没有被撤下了。联网后等一分钟，再打开一次。", "Go online before you install it: Fuyu has not checked for a while whether it was withdrawn. Wait a minute once you are online and open it again.";
     Unchecked: "来自文件 {}，没人审过。只装信得过的人给你的。", "From the file {}. Nobody has reviewed it, so only install it if you trust who gave it to you.";
     InstallIt: "装上", "Install";
     NotNow: "不装", "Not now";

@@ -36,7 +36,7 @@ use crate::{
     chime::Chime,
     dialog,
     market::{self, Stall},
-    offer::{Offer, Told},
+    offer::{Offer, Told, Unfit},
     old,
     pins,
     places::{self, Places},
@@ -407,11 +407,9 @@ impl Engine {
         self.market.as_ref().map(|market| market.trusted()).unwrap_or_default()
     }
 
-    pub fn allows(&self, offer: &Offer) -> Result<(), Stuck> {
-        match &self.market {
-            Some(market) if offer.official => market.allows(&offer.id, &offer.version),
-            _ => Ok(()),
-        }
+    pub fn fits(&self, offer: &Offer) -> Result<(), Unfit> {
+        let allowed = || self.market.as_ref().map_or(Err(Stuck::Expired), |market| market.allows(&offer.id, &offer.version));
+        offer.fits(self.version_of(&offer.id).as_deref(), allowed)
     }
 
     pub fn clipboard(&self) -> Option<&Clipboard> {
@@ -475,12 +473,12 @@ impl Engine {
 
     pub fn put_in(&self, offer: Offer, events: UnboundedSender<Event>) {
         let (kernel, market) = (Arc::clone(&self.kernel), self.market.clone());
-        let allowed = self.allows(&offer).map_err(|why| why.to_string());
+        if let Err(why) = self.fits(&offer) {
+            drop(events.unbounded_send(Event::Offer(offer.refused(why))));
+            return;
+        }
         let work = async move {
-            let trouble = match allowed {
-                Ok(()) => kernel.install(offer.folder(), offer.official, Patience::User).await.err(),
-                Err(why) => Some(why),
-            };
+            let trouble = kernel.install(offer.folder(), offer.official, Patience::User).await.err();
             if let Some(market) = market {
                 market.apply_revoked().await;
             }
