@@ -1,3 +1,5 @@
+mod edge;
+
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
@@ -7,13 +9,12 @@ use std::{
 };
 
 use app_kernel::{Kernel, Status, WindowAt};
-use app_kit::{Size as Step, Theme};
 use app_shell_core::{
     place::Rect,
-    popup::{Anchor, Refusal, WindowStyle, admit},
+    popup::{Anchor, Refusal, admit},
     taskbar::{SLOT_WIDTH_RANGE, State, TaskbarSettings},
 };
-use app_shell_ui::{Popup, PopupDeed, PopupHost, PopupSpec, Stays, taskbar::{Strip, StripHost, StripSpec}};
+use app_shell_ui::{Popup, PopupDeed, PopupHost, Stays, taskbar::{Strip, StripHost, StripSpec}};
 use app_system_base::flow::PerPlugin;
 use fuyu_api::{BoxFuture, Caller, Closed, Failure, Out, Point, PointEntry};
 use fuyu_contracts_island::{
@@ -21,8 +22,8 @@ use fuyu_contracts_island::{
 };
 use futures::{StreamExt, channel::{mpsc, oneshot}};
 use gpui::{
-    AnyElement, AnyWindowHandle, App, AppContext, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled,
-    Task, Window, canvas, div, size,
+    AnyElement, AnyWindowHandle, App, AppContext, Entity, IntoElement, ParentElement, Styled,
+    Task, Window, div,
 };
 use serde_json::Value;
 
@@ -161,6 +162,7 @@ fn stays(point: &PointEntry) -> Option<Stays> {
     let remember = point.extra.get("remember").and_then(Value::as_bool);
     match WindowKind::of(point)? {
         WindowKind::Popup => Some(Stays::WhileUsed),
+        WindowKind::Small if point.extra.contains_key("edge") => Some(Stays::UntilClosed),
         WindowKind::Small | WindowKind::Normal if remember.unwrap_or(!aimed) => Some(Stays::UntilClosedWhereItWasPut),
         _ => Some(Stays::UntilClosed),
     }
@@ -305,24 +307,7 @@ impl StripHost for Inside {
 
 impl PopupHost for Inside {
     fn content(&self, _: &mut Window, cx: &mut App) -> AnyElement {
-        let theme = Theme::of(cx);
-        let inside = self.bridge().and_then(|bridge| bridge.element(&self.at));
-        let toasts = inside.as_ref().and_then(|view| view.read(cx).toasts());
-        let (host, at) = (self.bridge.clone(), self.at.clone());
-        let measure = canvas(move |bounds, window, cx| {
-            let Some(bridge) = host.upgrade() else { return };
-            let own = bridge.popups.borrow().get(&at).and_then(|held| held.host.window.get());
-            if own == Some(window.window_handle()) {
-                bridge.measured(&at, (f32::from(bounds.size.width) as u32, f32::from(bounds.size.height) as u32), cx);
-            }
-        }, |_, (), _, _| {}).absolute().size_full();
-        let body = div()
-            .id(SharedString::from(format!("plugin-popup {}#{}", self.at.plugin, self.at.surface.id)))
-            .size_full()
-            .overflow_y_scroll()
-            .children(inside);
-        let content = div().relative().size_full().child(measure).child(body).children(toasts);
-        div().size_full().px(theme.space(Step::S)).pb(theme.space(Step::S)).child(content).into_any_element()
+        self.popup_content(cx)
     }
 
     fn escape(&self, _: &mut App) -> bool {
@@ -353,6 +338,9 @@ impl PopupHost for Inside {
     fn changed(&self, frame: Rect, through: bool, cx: &mut App) {
         if !self.hidden.get() && let Some(bridge) = self.bridge() {
             self.frame(&bridge, frame, through, cx);
+            if bridge.is_edge(&self.at, cx) {
+                bridge.measured(&self.at, (frame.width as u32, frame.height as u32), cx);
+            }
         }
     }
 
@@ -454,8 +442,10 @@ impl Bridge {
         request.validate()?;
         let at = At::new(plugin, Point::Window, &request.id());
         let point = self.declaration(&at)?;
-        let (width, height) = wanted(&point);
-        let info = WindowInfo::declared(&point, request.id(), self.locale(), width as u32, height as u32)?;
+        let kernel = self.kernel().ok_or_else(missing)?;
+        let plan = edge::Plan::new(&point, request.at, |stays| anchor(&kernel, plugin, &point, stays))?;
+        let (width, height) = plan.size(&point);
+        let info = WindowInfo::declared(&point, request.id(), self.locale(), width, height)?;
         let asked = match request.at {
             at if info.kind == WindowKind::Taskbar && (request.instance.is_some() || at.is_some()) => return Err(unsupported()),
             Some(AskedAt::Pointer) => Some(Anchor::Pointer),
@@ -463,13 +453,11 @@ impl Bridge {
             Some(_) => return Err(unsupported()),
             None => None,
         };
-        let stays = stays(&point).ok_or_else(unsupported)?;
-        let kernel = self.kernel().ok_or_else(missing)?;
-        let aim = anchor(&kernel, plugin, &point, stays);
+        let aim = plan.aim;
         let existing = self.popups.borrow().get(&at).cloned();
         let held = match existing {
             Some(held) => held,
-            None => self.make_window(&at, &point, info, stays, aim, cx)?,
+            None => self.make_window(&at, &point, info, plan, cx)?,
         };
         let host = held.host;
         let hidden = host.hidden.replace(false);
@@ -504,7 +492,7 @@ impl Bridge {
     }
 
     fn make_window(
-        &self, at: &At, point: &PointEntry, info: WindowInfo, stays: Stays, aim: Anchor, cx: &mut App,
+        &self, at: &At, point: &PointEntry, info: WindowInfo, plan: edge::Plan, cx: &mut App,
     ) -> Result<Held, Failure> {
         let strip = info.kind == WindowKind::Taskbar;
         let windows = self.popups.borrow();
@@ -525,11 +513,8 @@ impl Bridge {
         } else {
             None
         };
-        let style = WindowStyle { normal: info.kind == WindowKind::Normal, topmost: info.topmost, click_through: info.click_through };
-        let name = info.title.clone().into();
-        let room = size(info.bounds.width as f32, info.bounds.height as f32);
         let host = Rc::new(Inside {
-            bridge: self.me.clone(), at: at.clone(), window: Cell::default(), stays,
+            bridge: self.me.clone(), at: at.clone(), window: Cell::default(), stays: plan.stays,
             parent: parent.as_ref().map(|(key, _)| key.clone()), info: RefCell::new(info),
             hidden: Cell::default(), ready: Cell::default(), pending: RefCell::default(),
         });
@@ -537,15 +522,7 @@ impl Bridge {
             let spec = strip_spec(&host.info.borrow());
             Native::Strip(cx.new(|cx| Strip::new(spec, host.clone(), cx)))
         } else {
-            let pinned = self.places.put.borrow().get(&at.name()).copied().filter(|_| stays != Stays::UntilClosed);
-            let spec = PopupSpec { name, size: room, anchor: aim, pinned, keep: Some(KEPT), stays };
-            let native = self.places.connected.get();
-            let popup = cx.new(|cx| Popup::new(spec, host.clone(), cx).managed(style, native));
-            if let Some((_, source)) = parent {
-                let frame = source.read(cx).frame_on_screen().ok_or_else(unsupported)?;
-                popup.update(cx, |popup, cx| popup.beside(frame, cx));
-            }
-            Native::Popup(popup)
+            Native::Popup(plan.make(self, &host, parent, cx)?)
         };
         let held = Held { native, host };
         self.popups.borrow_mut().insert(at.clone(), held.clone());
@@ -578,6 +555,9 @@ impl Bridge {
         let at = At::new(plugin, Point::Window, &request.id);
         self.declaration(&at)?;
         let held = self.popups.borrow().get(&at).cloned().ok_or_else(missing)?;
+        if request.bounds.is_some() && self.is_edge(&at, cx) {
+            return Err(edge::fixed());
+        }
         let host = held.host;
         let current = host.info.borrow().clone();
         let mut next = current.updated(&request, by_user)?;

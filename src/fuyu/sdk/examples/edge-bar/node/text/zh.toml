@@ -1,0 +1,4 @@
+add = "加一"
+undo = "撤销"
+reset = "清零"
+close = "关闭"

@@ -18,7 +18,7 @@ pub fn pixels(at: Rect) -> Pixels {
     Pixels::new(at.left, at.top, at.width, at.height)
 }
 
-fn options(spec: &PopupSpec, normal: bool) -> WindowOptions {
+fn options(spec: &PopupSpec, normal: bool, docked: bool) -> WindowOptions {
     let bounds = Bounds::new(
         point(px(0.0), px(0.0)),
         size(px(spec.size.width), px(spec.size.height)),
@@ -46,7 +46,8 @@ fn options(spec: &PopupSpec, normal: bool) -> WindowOptions {
         focus: false,
         show: false,
         kind: WindowKind::PopUp,
-        is_movable: true,
+        window_min_size: docked.then(|| size(px(1.0), px(1.0))),
+        is_movable: !docked,
         is_resizable: false,
         is_minimizable: false,
         inactive_frame_interval: None,
@@ -72,11 +73,12 @@ impl Popup {
         let (told, popup) = (Self::ears(cx), cx.weak_entity());
         let (host, name) = (Rc::clone(&self.host), self.spec.name.clone());
         let normal = self.style.is_some_and(|style| style.normal);
-        let (barred, stays) = (self.fitted.is_none() && !normal, self.spec.stays);
+        let docked = self.is_edge();
+        let (barred, stays) = (self.fitted.is_none() && !normal && !docked, self.spec.stays);
         let resizable = barred && self.style.is_some();
         let kept: Rc<RefCell<Option<Panel>>> = Rc::default();
         let slot = Rc::clone(&kept);
-        let opening = cx.open_window(options(&self.spec, normal), move |window: &mut Window, cx| {
+        let opening = cx.open_window(options(&self.spec, normal, docked), move |window: &mut Window, cx| {
             window.set_window_title(&name);
             let panel = Panel::adopt(window, Kind::Popup, told);
             *slot.borrow_mut() = panel
@@ -84,6 +86,7 @@ impl Popup {
                 .ok();
             cx.new(|cx| {
                 let mut sheet = Sheet::new(popup, host, name, barred, stays, window, cx);
+                sheet.docked = docked;
                 sheet.resizable = resizable;
                 sheet
             })

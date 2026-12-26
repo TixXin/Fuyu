@@ -1,0 +1,4 @@
+add = "Add"
+undo = "Undo"
+reset = "Reset"
+close = "Close"

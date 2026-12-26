@@ -1,0 +1,33 @@
+{
+  "name": "@sample/edge-bar-node",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": { "node": ">=22.12" },
+  "devDependencies": {
+    "@fuyu/plugin": "file:../../../node",
+    "esbuild": "0.28.1",
+    "typescript": "~5.8.3"
+  },
+  "fuyu": {
+    "runtime": "node",
+    "title": { "zh": "贴边计数栏", "en": "Counter sidebar" },
+    "summary": { "zh": "在工作区右侧放一整栏计数器。", "en": "Count items on the right edge of the work area." },
+    "icon": "assets/icon.svg",
+    "categories": ["tools"],
+    "uses": ["island/v1"],
+    "points": [
+      {
+        "kind": "plugin-window/v1",
+        "id": "bar",
+        "title": { "zh": "计数栏", "en": "Counter" },
+        "window": "small",
+        "edge": { "side": "right", "thickness": 112 }
+      }
+    ],
+    "commands": [
+      { "id": "open", "title": { "zh": "打开计数栏", "en": "Open counter sidebar" }, "view": "bar", "in_tray": true }
+    ]
+  }
+}

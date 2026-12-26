@@ -5,8 +5,10 @@ use std::{collections::BTreeMap, sync::{Mutex, MutexGuard, PoisonError}};
 use fuyu_api::{BoxFuture, Caller, Failure};
 use serde::{Deserialize, Serialize};
 
+mod edge;
 mod protocol;
 mod windows;
+pub use edge::{EdgeSide, EdgeWindow};
 pub use protocol::{Island, IslandV1, WindowHost};
 pub use windows::{OpenInstance, UpdateWindow, WindowBounds, WindowInfo, WindowKind};
 

@@ -1,3 +1,4 @@
+mod edge;
 mod hold;
 mod managed;
 mod place;
@@ -6,6 +7,7 @@ mod side_view;
 #[cfg(test)]
 mod tests;
 
+pub use edge::{EdgeBar, edge_frame};
 pub use hold::{
     COMES_BACK_MS, Front, Hold, LOOK_AGAIN_MS, NotBack, Now, Press, WayBack, looks_again,
     opens_with, pressed, stays,

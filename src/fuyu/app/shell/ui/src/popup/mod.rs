@@ -1,3 +1,4 @@
+mod edge;
 mod look;
 mod managed;
 mod sheet;
@@ -70,6 +71,7 @@ pub(crate) struct Fitted {
 
 pub struct Popup {
     spec: PopupSpec,
+    edge: Option<edge::Docked>,
     eyes: Eyes,
     fitted: Option<Fitted>,
     needs_panel: bool,
@@ -105,6 +107,7 @@ impl Popup {
         cx.on_release(|popup, cx| popup.drop_window(cx)).detach();
         Self {
             spec,
+            edge: None,
             eyes,
             fitted: None,
             needs_panel: false,
@@ -179,6 +182,17 @@ impl Popup {
         if self.showing.is_some() {
             return;
         }
+        if self.is_edge() {
+            if !self.is_open() {
+                let seen = (self.eyes)();
+                self.begin(Hold::Without { window: seen.window }, &seen, cx);
+            } else if self.through() {
+                self.open(cx);
+            } else {
+                self.close(cx);
+            }
+            return;
+        }
         if self.is_open() && self.through() {
             self.click_through(false, cx);
             self.report(cx);
@@ -203,6 +217,14 @@ impl Popup {
     pub fn open(&mut self, cx: &mut Context<Self>) {
         if !self.is_open() {
             return self.press(cx);
+        }
+        if self.is_edge() {
+            if self.through() {
+                self.click_through(false, cx);
+                self.report(cx);
+            }
+            self.realign(cx);
+            return;
         }
         if self.making || self.showing.is_some() {
             return;
@@ -236,6 +258,9 @@ impl Popup {
     }
 
     pub fn pin(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.is_edge() {
+            return;
+        }
         let at = self.frame().map(|frame| (frame.left, frame.top));
         self.spec.pinned = at.filter(|_| on);
         self.show_pin(cx);
@@ -247,6 +272,7 @@ impl Popup {
     pub fn hear(&mut self, moment: Moment, cx: &mut Context<Self>) {
         match moment {
             Moment::Activated | Moment::Deactivated => self.look(cx),
+            Moment::ScreensChanged | Moment::Resumed | Moment::Rescaled(_) if self.is_edge() => self.realign(cx),
             Moment::ScreensChanged | Moment::Resumed if self.is_open() => {
                 let anchor = self
                     .frame()
@@ -270,6 +296,13 @@ impl Popup {
             },
             hold => hold,
         });
+        if self.edge.as_ref().is_some_and(|edge| edge.waiting) {
+            return;
+        }
+        self.present(cx);
+    }
+
+    fn present(&mut self, cx: &mut Context<Self>) {
         match self.window {
             Some(window) if self.fitted.is_some() => Self::draw_first(window, cx),
             Some(_) => self.appear(cx),
@@ -309,7 +342,7 @@ impl Popup {
         self.showing = None;
         self.report(cx);
         self.tell(PopupDeed::Seen(true), cx);
-        if !self.through() && matches!(self.hold, Some(Hold::Without { .. })) {
+        if !self.is_edge() && !self.through() && matches!(self.hold, Some(Hold::Without { .. })) {
             self.take_keyboard(cx);
         } else {
             self.keep_looking(cx);
@@ -317,6 +350,10 @@ impl Popup {
     }
 
     fn aim(&mut self, anchor: Anchor, flyout: Option<Rect>) {
+        if self.is_edge() {
+            self.aim_edge();
+            return;
+        }
         let size = (
             f64::from(self.spec.size.width),
             f64::from(self.spec.size.height),
@@ -394,7 +431,7 @@ impl Popup {
     }
 
     pub(crate) fn touched(&mut self, cx: &mut Context<Self>) {
-        if matches!(self.hold, Some(Hold::Without { .. })) {
+        if !self.is_edge() && matches!(self.hold, Some(Hold::Without { .. })) {
             self.take_keyboard(cx);
         }
     }
