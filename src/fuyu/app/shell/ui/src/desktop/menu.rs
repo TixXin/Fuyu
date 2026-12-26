@@ -4,6 +4,7 @@ use app_shell_core::{
     desktop::{
         GAP,
         arrange::cleared,
+        cards::Card,
         fit::{fit, usual},
         frame::Frame,
         plan::on,
@@ -45,6 +46,20 @@ fn row(id: String, label: String, on: Option<bool>) -> Row {
     }
 }
 
+fn through_row(card: &Card, supported: bool, lang: Lang) -> Option<Row> {
+    if !supported && !card.click_through {
+        return None;
+    }
+    let title = Word::ClickThrough.text(lang);
+    let help = Word::HoldShift.text(lang);
+    let action = if card.click_through { "off" } else { "on" };
+    Some(row(
+        id(&card.id, &["through", action]),
+        format!("{title} #{} ({help})", card.id),
+        Some(card.click_through),
+    ))
+}
+
 impl Desktop {
     pub(super) fn rows(&self, card: &str, lang: Lang) -> Vec<Row> {
         let Some(found) = self.cards.get(card) else {
@@ -82,6 +97,7 @@ impl Desktop {
             Word::Lock.text(lang).to_owned(),
             Some(self.settings.locked),
         ));
+        rows.extend(through_row(found, self.can_pass_through(card), lang));
         if kind.is_some_and(|kind| kind.settings) {
             let label = Word::Settings.text(lang).to_owned();
             rows.push(row(id(card, &["settings"]), label, None));
@@ -114,6 +130,10 @@ impl Desktop {
                 self.tell(DesktopDeed::Set(self.settings), cx);
                 self.sync(cx);
             }
+            ["through", "on"] if self.can_pass_through(card) => {
+                self.click_through(card, true, cx);
+            }
+            ["through", "off"] => self.click_through(card, false, cx),
             ["settings"] => {
                 let id = (*card).to_owned().into();
                 self.tell(DesktopDeed::Settings { id }, cx);
@@ -144,5 +164,29 @@ impl Desktop {
         self.kinds
             .iter()
             .find(|kind| kind.plugin == plugin && kind.widget == widget)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_panel_prevents_enabling_but_never_prevents_restoring() {
+        let mut card = Card { id: "42".into(), ..Card::default() };
+        assert!(through_row(&card, false, Lang::Zh).is_none());
+        assert!(matches!(
+            through_row(&card, true, Lang::En),
+            Some(Row::Command { label, on: Some(false), enabled: true, .. })
+                if label.contains("#42") && label.contains("Shift")
+        ));
+        card.click_through = true;
+        for supported in [false, true] {
+            assert!(matches!(
+                through_row(&card, supported, Lang::Zh),
+                Some(Row::Command { label, on: Some(true), enabled: true, .. })
+                    if label.contains("#42") && label.contains("点穿")
+            ));
+        }
     }
 }

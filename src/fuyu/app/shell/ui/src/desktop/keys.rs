@@ -57,6 +57,9 @@ impl Desktop {
     }
 
     fn write(&mut self, card: &str, cx: &mut Context<Self>) {
+        if !self.accepts_input(card) {
+            return;
+        }
         if self.writing.as_deref() != Some(card) {
             self.stop_writing(None, cx);
             self.writing = Some(card.to_owned());
@@ -66,7 +69,7 @@ impl Desktop {
         }
     }
 
-    pub(super) fn stop_writing(&mut self, only: Option<&str>, cx: &mut Context<Self>) {
+    fn stop_writing(&mut self, only: Option<&str>, cx: &mut Context<Self>) {
         let is_other = only.is_some_and(|only| self.writing.as_deref() != Some(only));
         let Some(card) = self.writing.take_if(|_| !is_other) else {
             return;
@@ -74,8 +77,34 @@ impl Desktop {
         if let Some(panel) = self.panel(&card) {
             panel.soon(|panel| panel.give_back_keyboard(Reason::Asked));
         }
-        if let Some(window) = self.seats.get(&card).and_then(|seat| seat.window) {
-            cx.defer(move |cx| drop(window.update(cx, |_, window, cx| window.blur(cx))));
+        self.blur(&card, false, cx);
+    }
+
+    pub(super) fn accepts_input(&self, card: &str) -> bool {
+        self.seats
+            .get(card)
+            .is_some_and(|seat| seat.at.is_some() && !seat.through)
+    }
+
+    pub(super) fn release_input(&mut self, card: &str, cx: &mut Context<Self>) {
+        self.hold.take_if(|hold| hold.now.id == card);
+        let writing = self.writing.take_if(|id| id == card).is_some();
+        if let Some(panel) = self.panel(card).filter(|panel| writing || panel.in_front()) {
+            panel.soon(|panel| panel.give_back_keyboard(Reason::Asked));
+        }
+        self.blur(card, true, cx);
+    }
+
+    fn blur(&self, card: &str, forget_press: bool, cx: &mut Context<Self>) {
+        if let Some(window) = self.seats.get(card).and_then(|seat| seat.window) {
+            cx.defer(move |cx| {
+                drop(window.update(cx, |sheet, window, cx| {
+                    if forget_press {
+                        sheet.pressed = None;
+                    }
+                    window.blur(cx);
+                }));
+            });
         }
     }
 
