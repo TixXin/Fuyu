@@ -232,6 +232,7 @@ impl ExternalAgentsStore {
                     last_prompt: String::new(),
                     listed: true,
                     unseen: false,
+                    ..Session::default()
                 })
             })
             .collect()

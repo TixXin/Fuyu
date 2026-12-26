@@ -7,7 +7,8 @@ use agent_antigravity::Antigravity;
 use fuyu_contracts_agents::{
     Session,
     agents::{Agents, AgentsV1, Key},
-    harness::{Harness, HarnessV1},
+    approvals::Approval,
+    harness::{Answered, Harness, HarnessV1},
     jump::{FakeTerminals, Landed, TerminalsV1},
 };
 use fuyu_contracts_ai::{ai::AiV1, fake::FakeAi};
@@ -73,6 +74,14 @@ impl Harness for RecordedHarness {
 
     fn seen(&self, _: Caller, keys: Vec<Key>) -> BoxFuture<'_, Result<(), Failure>> {
         self.seen.lock().expect("seen").extend(keys);
+        Box::pin(async { Ok(()) })
+    }
+
+    fn approvals(&self, _: Caller, _: Vec<Approval>) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn answered(&self, _: Caller, _: Answered) -> BoxFuture<'_, Result<(), Failure>> {
         Box::pin(async { Ok(()) })
     }
 }
