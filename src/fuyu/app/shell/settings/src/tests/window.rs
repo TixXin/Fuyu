@@ -257,7 +257,7 @@ fn uninstalling_asks_first_and_says_what_goes(cx: &mut TestAppContext) {
     press(
         cx,
         Role::Button,
-        "Press again; the data cannot be recovered",
+        "Press again; data is lost and passphrases must be typed again",
     );
     let act = Act::Uninstall { keep_data: false };
     assert_eq!(told.take(), [Said::Act("first".into(), act)]);
