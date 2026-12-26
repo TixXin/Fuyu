@@ -1,11 +1,11 @@
 use app_shell_core::{
     place::Rect,
-    popup::{EdgeBar, edge_frame, logical},
+    popup::{EdgeBar, EdgeRegion, edge_frame, logical},
 };
 use app_shell_native::{Screen, screens};
 use gpui::{Context, size};
 
-use super::{Popup, Stays, look::rect};
+use super::{Popup, Stays, look::rect, reveal::AutoHide};
 
 pub(super) struct Docked {
     bar: EdgeBar,
@@ -13,6 +13,7 @@ pub(super) struct Docked {
     requested: Option<Rect>,
     pub(super) waiting: bool,
     repairing: bool,
+    pub(super) auto: Option<AutoHide>,
 }
 
 impl Docked {
@@ -33,7 +34,7 @@ impl Popup {
     pub fn on_edge(mut self, bar: EdgeBar, waiting: bool) -> Self {
         self.spec.stays = Stays::UntilClosed;
         self.spec.pinned = None;
-        self.edge = Some(Docked { bar, screen: None, requested: None, waiting, repairing: false });
+        self.edge = Some(Docked { bar, screen: None, requested: None, waiting, repairing: false, auto: None });
         self
     }
 
@@ -59,9 +60,22 @@ impl Popup {
             return;
         }
         let screens = screens();
-        let Some(screen) = edge.target(&screens) else { return };
+        let Some(screen) = edge.target(&screens) else {
+            if let Some(auto) = &mut edge.auto {
+                auto.layout(None);
+            }
+            return;
+        };
         let Some(work) = screen.area.overlap(&screen.work) else { return };
-        let Some(frame) = edge_frame(edge.bar, rect(work), f64::from(screen.scale)) else { return };
+        let scale = f64::from(screen.scale);
+        let frame = if let Some(auto) = &mut edge.auto {
+            let region = EdgeRegion::new(edge.bar, rect(screen.area), rect(work), scale);
+            auto.layout(region.map(|region| (region, screen.scale)));
+            region.map(|region| region.frame)
+        } else {
+            edge_frame(edge.bar, rect(work), scale)
+        };
+        let Some(frame) = frame else { return };
         let room = logical(frame, screen.scale);
         self.spec.size = size(room.width as f32, room.height as f32);
         self.at = Some(frame);
@@ -77,6 +91,10 @@ impl Popup {
         }
         edge.repairing = false;
         self.aim_edge();
+        if self.edge_tucked() {
+            self.report(cx);
+            return;
+        }
         if self.window.is_some() {
             if self.frame() != self.at {
                 self.put(cx);
@@ -86,6 +104,9 @@ impl Popup {
     }
 
     pub(super) fn settle_edge(&mut self, cx: &mut Context<Self>) {
+        if self.edge_tucked() {
+            return;
+        }
         self.aim_edge();
         if self.frame() != self.at && let Some(edge) = &mut self.edge && !edge.repairing {
             edge.repairing = true;
@@ -124,7 +145,7 @@ mod tests {
         let mut connected = vec![screen("main", true, 0), screen("external", false, -1000)];
         let mut dock = Docked {
             bar: EdgeBar { side: Edge::Right, thickness: 48, length: None },
-            screen: None, waiting: false, repairing: false,
+            screen: None, waiting: false, repairing: false, auto: None,
             requested: Some(Rect::new(-1000, 0, 1000, 800)),
         };
         let mut pick = |screens: &[Screen]| dock.target(screens).map(|screen| screen.id.clone());

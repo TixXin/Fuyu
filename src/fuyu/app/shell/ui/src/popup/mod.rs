@@ -1,6 +1,7 @@
 mod edge;
 mod look;
 mod managed;
+mod reveal;
 mod sheet;
 mod window;
 
@@ -186,7 +187,7 @@ impl Popup {
             if !self.is_open() {
                 let seen = (self.eyes)();
                 self.begin(Hold::Without { window: seen.window }, &seen, cx);
-            } else if self.through() {
+            } else if self.through() || self.edge_tucked() {
                 self.open(cx);
             } else {
                 self.close(cx);
@@ -223,7 +224,7 @@ impl Popup {
                 self.click_through(false, cx);
                 self.report(cx);
             }
-            self.realign(cx);
+            self.restore_edge(cx);
             return;
         }
         if self.making || self.showing.is_some() {
@@ -252,7 +253,9 @@ impl Popup {
 
     pub fn hold_open(&mut self, on: bool, cx: &mut Context<Self>) {
         self.held_open = on;
-        if !on {
+        if on && self.auto_hides() {
+            self.restore_edge(cx);
+        } else if !on {
             self.look(cx);
         }
     }
@@ -273,6 +276,7 @@ impl Popup {
         match moment {
             Moment::Activated | Moment::Deactivated => self.look(cx),
             Moment::ScreensChanged | Moment::Resumed | Moment::Rescaled(_) if self.is_edge() => self.realign(cx),
+            Moment::SpaceChanged if self.auto_hides() => self.realign(cx),
             Moment::ScreensChanged | Moment::Resumed if self.is_open() => {
                 let anchor = self
                     .frame()
@@ -372,18 +376,22 @@ impl Popup {
 
     fn put(&mut self, _: &mut Context<Self>) {
         if let (Some(panel), Some(at)) = (&self.panel, self.at) {
-            let area = pixels(at);
             let normal = self.style.is_some_and(|style| style.normal);
             panel.soon(move |panel| {
                 if normal {
-                    panel.place(area);
+                    panel.place(pixels(at));
                 } else {
-                    panel.fit(area);
-                    if panel.inside() != area {
-                        panel.fit(area);
-                    }
+                    Self::fit_panel(panel, at);
                 }
             });
+        }
+    }
+
+    fn fit_panel(panel: &Panel, at: Rect) {
+        let area = pixels(at);
+        panel.fit(area);
+        if panel.inside() != area {
+            panel.fit(area);
         }
     }
 
@@ -456,6 +464,9 @@ impl Popup {
     }
 
     fn keep_looking(&mut self, cx: &mut Context<Self>) {
+        if self.watch_edge(cx) {
+            return;
+        }
         let pinned = self.lasts();
         if !self.hold.is_some_and(|hold| looks_again(hold, pinned)) {
             self.looking = None;
@@ -504,9 +515,10 @@ impl Popup {
             None => drop(sender.send(())),
         }
         if hides {
-            if self.style.is_some() {
+            if self.style.is_some() && !self.auto_hides() {
                 self.remember(cx);
             }
+            self.stop_reveal();
             self.showing = None;
             self.settling = None;
             self.recovering = None;
@@ -544,7 +556,7 @@ impl Popup {
     }
 
     pub(crate) fn moved(&mut self, cx: &mut Context<Self>) {
-        if (!self.lasts() && self.style.is_none()) || !self.is_open() {
+        if (!self.lasts() && self.style.is_none()) || !self.is_open() || self.edge_tucked() {
             return;
         }
         let rest = app_kit::Theme::of(cx).motion.rest;
@@ -597,6 +609,7 @@ impl Popup {
     }
 
     fn drop_window(&mut self, cx: &mut App) {
+        self.stop_reveal();
         self.panel = None;
         if let Some(window) = self.window.take() {
             cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.remove_window())));
