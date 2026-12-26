@@ -1,3 +1,4 @@
+use app_kernel::Preferences;
 use app_kit::Lang;
 use app_shell_core::{
     desktop::settings::Saved,
@@ -17,7 +18,10 @@ pub(super) struct Known {
     pub(super) facts: Facts,
     island: IslandSettings,
     look: LookSettings,
-    language: Language,
+    pub(super) language: Language,
+    pub(super) language_error: Option<String>,
+    pub(super) island_off: bool,
+    pub(super) visibility_error: Option<String>,
     desktop: Saved,
     tray: TraySettings,
     tray_cards: Vec<Offer>,
@@ -30,11 +34,15 @@ pub(super) struct Known {
 impl Known {
     pub(super) fn read(source: &dyn Source) -> Self {
         let proxy = source.proxy().0;
+        let (language, language_error) = source.language();
         Self {
             facts: source.facts(),
             island: source.island().0,
             look: source.look().0,
-            language: source.language().0,
+            language,
+            language_error,
+            island_off: source.island_off(),
+            visibility_error: None,
             desktop: source.desktop().0,
             tray: source.tray().0,
             tray_cards: source.tray_cards(),
@@ -43,6 +51,11 @@ impl Known {
             draft: Draft::of(&proxy),
             proxy,
         }
+    }
+
+    pub(super) fn checked(mut self, kept: &Preferences) -> Self {
+        self.visibility_error = kept.get::<bool>("island_off").err();
+        self
     }
 
     pub(super) const fn now(&self, lang: Lang) -> Now<'_> {

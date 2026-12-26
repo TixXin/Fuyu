@@ -1,5 +1,7 @@
+mod body;
 mod capture;
 mod changes;
+mod general;
 mod ground;
 mod home {
     include!("home.rs");
@@ -26,6 +28,7 @@ pub use layout::SettingsLayout;
 pub use place::SettingsPlace;
 
 use std::{
+    cell::Cell,
     collections::HashMap,
     rc::Rc,
     sync::Arc,
@@ -44,6 +47,7 @@ use app_kit::{
     text::Text,
     unit,
 };
+use futures::{FutureExt, future::Shared};
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
     KeyDownEvent, MouseButton, NavigationDirection, ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, TitlebarOptions, Window, WindowBounds,
@@ -84,6 +88,8 @@ pub struct FreshSettings {
     source: Arc<dyn Source>,
     kept: Preferences,
     known: Known,
+    general: general::General,
+    reading: Cell<u64>,
     loaded: bool,
     panels: Panels,
     at: SharedString,
@@ -91,6 +97,7 @@ pub struct FreshSettings {
     stage: Stage,
     shelf: Shelf,
     form: Entity<Form>,
+    rows: Vec<SharedString>,
     bare: bool,
     scroll: ScrollHandle,
     pending_scroll: Option<(f32, f32)>,
@@ -100,7 +107,7 @@ pub struct FreshSettings {
     half_typed: HashMap<SharedString, Value>,
     asking: Task<()>,
     writes: Arc<Writes>,
-    writing: Task<()>,
+    writing: Shared<Task<()>>,
     ground: Ground,
     sides: Entity<Sides>,
     sizes: Sizes,
@@ -139,6 +146,11 @@ impl FreshSettings {
             cx.observe_window_bounds(window, |this, window, cx| this.sized(window, cx)),
         ];
         if !hidden {
+            heard.push(cx.observe_window_activation(window, |this, window, cx| {
+                if this.loaded && window.is_window_active() && this.at == crate::pages::GENERAL {
+                    this.reload(cx);
+                }
+            }));
             heard.push(cx.on_release(|this, cx| {
                 this.stage.let_go(cx);
                 let rest = this.rest();
@@ -152,6 +164,8 @@ impl FreshSettings {
         let made = Self {
             source,
             known: Known::default(),
+            general: general::General::default(),
+            reading: Cell::new(0),
             loaded: false,
             panels: Panels::new(window, cx),
             at: pages::HOME.into(),
@@ -159,6 +173,7 @@ impl FreshSettings {
             stage: if hidden { home::drawn(island.as_ref(), cx) } else { Stage::new(island.as_ref(), cx) },
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
             form,
+            rows: Vec::new(),
             bare: true,
             scroll: ScrollHandle::new(),
             pending_scroll: None,
@@ -168,7 +183,7 @@ impl FreshSettings {
             half_typed: HashMap::new(),
             asking: Task::ready(()),
             writes: Arc::default(),
-            writing: Task::ready(()),
+            writing: Task::ready(()).shared(),
             window: window.window_handle(),
             ground: ground
                 .and_then(|id| Ground::find(&id))
@@ -190,14 +205,23 @@ impl FreshSettings {
 
     fn read(&self, cx: &Context<Self>) -> Task<()> {
         let (source, asked, window) = (Arc::clone(&self.source), self.changes, self.window);
+        let kept = self.kept.clone();
+        let writing = self.writing.clone();
+        let request = self.reading.get() + 1;
+        self.reading.set(request);
         cx.spawn(async move |this, cx| {
-            let known = cx.background_spawn(async move { Known::read(&*source) }).await;
+            writing.await;
+            let known = cx.background_spawn(async move { Known::read(&*source).checked(&kept) }).await;
             let _ = window.update(cx, |_, window, cx| {
                 this.update(cx, |this, cx| {
+                    if request != this.reading.get() {
+                        return;
+                    }
                     if this.changes != asked {
                         this.reload(cx);
                         return;
                     }
+                    this.general.reloaded(&known);
                     this.known = known;
                     this.loaded = true;
                     this.fill(window, cx);
@@ -274,7 +298,7 @@ impl FreshSettings {
             _ => {}
         }
         let Some(plugin) = pages::plugin_of(&self.at) else {
-            return div().into_any_element();
+            return self.body(theme, cx);
         };
         let card = cards.iter().find(|card| card.plugin == plugin);
         let settings = if self.bare && self.loaded {
@@ -307,6 +331,7 @@ impl Render for FreshSettings {
         let theme = Theme::of(cx);
         self.stretch(window, cx);
         if self.panels.speak(&self.known, window, cx) {
+            window.set_window_title(Word::Settings.text(theme.lang));
             self.shelf.speak(theme.lang, window, cx);
             self.fill(window, cx);
         }

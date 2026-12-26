@@ -228,7 +228,9 @@ impl Panels {
 impl FreshSettings {
     fn follow(&mut self, _: &Entity<NavState>, NavPicked(id): &NavPicked, window: &mut Window, cx: &mut Context<Self>) {
         self.go(pages::page_of(id).to_owned().into(), window, cx);
-        if let Some(field) = pages::field_of(id).filter(|_| pages::plugin_of(&self.at).is_some()) {
+        if self.loaded && let Some(field) = pages::field_of(id)
+            && self.rows.iter().any(|row| row.as_ref() == field)
+        {
             let (field, scroll) = (field.to_owned(), self.scroll.clone());
             self.form.update(cx, |form, cx| form.point(field, Some(scroll), cx));
         }

@@ -1,10 +1,11 @@
 use std::{mem, sync::Arc};
 
 use app_kit::form::{Form, FormBrowse, FormEvent, FormSpec, FormTyped, Value};
-use gpui::{AppContext, Context, Entity, PathPromptOptions, SharedString, Task, Window};
+use futures::FutureExt;
+use gpui::{AppContext, Context, Entity, PathPromptOptions, SharedString, Window};
 
 use super::{FreshSettings, SIZES, pages};
-use crate::{Word, pages as old, spec, window::writes::Write};
+use crate::{Source, Word, pages as old, spec, window::writes::Write};
 
 impl FreshSettings {
     pub(super) fn say_problem(&mut self, what: Word, why: &str, cx: &mut Context<Self>) {
@@ -15,7 +16,7 @@ impl FreshSettings {
 
     pub(super) fn send(&mut self, write: Write, cx: &mut Context<Self>) {
         self.writes.push(write);
-        let before = mem::replace(&mut self.writing, Task::ready(()));
+        let before = self.writing.clone();
         let (source, writes) = (Arc::clone(&self.source), Arc::clone(&self.writes));
         self.writing = cx.spawn(async move |this, cx| {
             before.await;
@@ -25,7 +26,28 @@ impl FreshSettings {
                 this.say_problem(Word::NotSaved, &why, cx);
                 this.reload(cx);
             });
-        });
+        }).shared();
+    }
+
+    pub(super) fn save<T: Send + 'static>(
+        &mut self,
+        work: impl FnOnce(&dyn Source) -> T + Send + 'static,
+        reply: impl FnOnce(&mut Self, T, &mut Window, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (sent, answer) = futures::channel::oneshot::channel();
+        self.send(Box::new(move |source| {
+            let _ = sent.send(work(source));
+            Ok(None)
+        }), cx);
+        let before = self.writing.clone();
+        self.writing = cx.spawn_in(window, async move |this, cx| {
+            before.await;
+            if let Ok(result) = answer.await {
+                let _ = this.update_in(cx, |this, window, cx| reply(this, result, window, cx));
+            }
+        }).shared();
     }
 
     fn written(&mut self, key: &str, value: &Value) -> Option<Write> {
@@ -43,7 +65,9 @@ impl FreshSettings {
     }
 
     pub(super) fn hear(&mut self, _: &Entity<Form>, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if let FormEvent::Change { key, value } = event {
+        if pages::plugin_of(&self.at).is_none() {
+            self.body_event(event, window, cx);
+        } else if let FormEvent::Change { key, value } = event {
             self.change(key, value, window, cx);
         }
     }
@@ -86,7 +110,10 @@ impl FreshSettings {
             for section in &mut made.sections {
                 section.title = SharedString::default();
             }
+        } else if let Some(spec) = self.body_spec(lang) {
+            made = spec;
         }
+        self.rows = made.sections.iter().flat_map(|section| &section.fields).map(|field| field.key.clone()).collect();
         self.bare = made.sections.is_empty();
         self.form.update(cx, |form, cx| form.respec(made, window, cx));
     }
