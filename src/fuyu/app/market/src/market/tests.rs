@@ -288,7 +288,7 @@ fn list(serial: u64, entries: &serde_json::Value, withdrawn: &serde_json::Value)
 fn what_was_revoked_stays_revoked_until_it_is_taken_back_by_name() {
     let entry = |id: &str, version: &str, level: &str| json!({ "id": id, "name": "@fuyu/b", "version": version, "level": level, "reason": { "zh": "坏", "en": "bad" } });
     let mut revoked = Revoked::default();
-    revoked.add(list(1, &json!([entry("one", "2.0.0", "disable"), entry("two", "1.5.0", "warn"), entry("odd", "1.0.0", "explode"), 7]), &json!([])));
+    revoked.add(list(1, &json!([entry("one", "2.0.0", "disable"), entry("two", "1.5.0", "warn")]), &json!([])));
     let all = ["1.0.0", "1.5.0", "2.0.0"].map(|text| version(text, json!({})));
     assert_eq!(picked(&all, &revoked, None, false, 9)[0], some("1.0.0"));
     assert_eq!(picked(&all, &revoked, Some("1.0.0"), false, 9), [None, None, None]);
@@ -303,6 +303,32 @@ fn what_was_revoked_stays_revoked_until_it_is_taken_back_by_name() {
     assert!(revoked.others_need_more_than(&Version::new(1, 2, 9)) && !revoked.others_need_more_than(&Version::new(1, 3, 0)));
     let kept: Revoked = serde_json::from_str(&serde_json::to_string(&revoked).unwrap()).unwrap();
     assert_eq!(kept, revoked);
+}
+
+#[test]
+fn a_revocation_that_is_not_understood_is_taken_at_its_strictest() {
+    let day = "2026-12-21T00:00:00Z".parse::<jiff::Timestamp>().unwrap().as_millisecond();
+    let reason = json!({ "zh": "坏", "en": "bad" });
+    for (odd, stopped, spared) in [
+        (json!({ "id": "a", "name": "@fuyu/b", "version": "1.0.0", "level": "explode", "reason": reason }), "1.0.0", Some("1.0.1")),
+        (json!({ "id": "a", "name": "@fuyu/b", "version": "1.0.0", "level": "warn", "reason": 7 }), "1.0.0", Some("1.0.1")),
+        (json!({ "id": "a", "name": "@fuyu/b", "version": "<2.0.0", "level": "warn", "reason": reason }), "3.0.0", None),
+        (json!({ "name": "@fuyu/b" }), "3.0.0", None),
+    ] {
+        let mut revoked = Revoked::default();
+        revoked.add(list(1, &json!([odd]), &json!([])));
+        assert!(revoked.stops("@fuyu/b", stopped).is_some_and(|entry| !entry.reason.zh.is_empty()), "{odd}");
+        assert!(spared.is_none_or(|version| revoked.stops("@fuyu/b", version).is_none()), "{odd}");
+        assert!(revoked.stops("@fuyu/c", stopped).is_none() && revoked.is_fresh(day), "{odd}");
+    }
+    let mut revoked = Revoked::default();
+    revoked.add(list(1, &json!([{ "id": "a", "name": "@fuyu/b", "version": "<2.0.0", "level": "warn", "reason": reason }]), &json!([])));
+    revoked.add(list(2, &json!([{ "id": "a", "name": "@fuyu/b", "version": "1.0.0", "level": "warn", "reason": reason }]), &json!([])));
+    assert!(revoked.stops("@fuyu/b", "1.0.0").is_none() && revoked.of("@fuyu/b", "1.0.0").is_some());
+    revoked.add(list(3, &json!([7]), &json!([])));
+    assert!(!revoked.is_fresh(day), "nothing is installed while a revocation does not say what it is about");
+    revoked.add(list(4, &json!([]), &json!([7, { "id": "a" }])));
+    assert!(revoked.is_fresh(day) && revoked.of("@fuyu/b", "1.0.0").is_none());
 }
 
 #[test]

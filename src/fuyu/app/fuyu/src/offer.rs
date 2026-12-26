@@ -6,7 +6,7 @@ use std::{
 };
 
 use app_kernel::{Package, Source};
-use app_market::{Refused, Vouched, is_older, market::Key};
+use app_market::{Refused, Vouched, is_older, market::{Key, Stuck}};
 use app_shell_core::arbiter::{
     attention::Cause,
     banner::{Banner, Button},
@@ -18,6 +18,7 @@ use tempfile::TempDir;
 
 use crate::{
     app::{Event, Running},
+    places,
     ring::FUYU,
     words::{Lang, Word},
 };
@@ -33,7 +34,7 @@ const SAID_MS: f64 = 8_000.0;
 pub struct Offer {
     pub id: Arc<str>,
     pub title: String,
-    version: String,
+    pub version: String,
     file: String,
     folder: TempDir,
     pub official: bool,
@@ -79,6 +80,17 @@ impl From<Refused> for Unfit {
     }
 }
 
+impl From<Stuck> for Unfit {
+    fn from(stuck: Stuck) -> Self {
+        let word = if matches!(stuck, Stuck::Withdrawn(_)) { Word::TakenBack } else { Word::NotLookedUp };
+        Self { word, detail: stuck.to_string() }
+    }
+}
+
+const fn who_vouches(market: &[Key], is_for_trying: bool) -> &[Key] {
+    if is_for_trying { market } else { &[] }
+}
+
 fn read(file: &Path, market: &[Key], lang: Lang) -> Result<Offer, Unfit> {
     let folder = tempfile::tempdir().map_err(Refused::from)?;
     let vouched = app_market::unpack_for(file, folder.path(), market)?;
@@ -119,11 +131,16 @@ pub fn look(files: Vec<String>, lang: Lang, engine: Running, events: UnboundedSe
         wait_for(&engine);
         for file in files.iter().map(PathBuf::from).take(AT_ONCE) {
             let market = engine.get().map(|engine| engine.trusted()).unwrap_or_default();
+            let market = who_vouches(market, places::BESIDE_THE_INSTALLED);
+            let allowed = |offer: Offer| {
+                let allowed = engine.get().map_or(Ok(()), |engine| engine.allows(&offer));
+                allowed.map(|()| offer).map_err(Unfit::from)
+            };
             let newer = |offer: Offer| match engine.get().and_then(|engine| engine.version_of(&offer.id)) {
                 Some(now) if offer.official && is_older(&offer.version, &now) => Err(Unfit { word: Word::Older, detail: format!("{} is older than {now}", offer.version) }),
                 _ => Ok(offer),
             };
-            let told = match read(&file, market, lang).and_then(newer) {
+            let told = match read(&file, market, lang).and_then(newer).and_then(allowed) {
                 Ok(offer) => Told::Read(offer),
                 Err(why) => Told::Unread { file: shown(&file), why },
             };
@@ -227,6 +244,24 @@ mod tests {
         std::fs::write(&file, "not a package").unwrap();
         assert_eq!(read(&file, &[], Lang::En).err().unwrap().word, Word::Damaged);
         assert_eq!(read(&folder.path().join("gone.fuyu"), &[], Lang::En).err().unwrap().word, Word::Unreadable);
+    }
+
+    #[test]
+    fn a_released_fuyu_takes_no_official_plugin_from_a_file() {
+        let key = [Key { key_id: "one".into(), public_key: String::new() }];
+        assert!(who_vouches(&key, false).is_empty());
+    }
+
+    #[test]
+    fn a_fuyu_for_trying_takes_an_official_plugin_the_market_signed_from_a_file() {
+        let key = [Key { key_id: "one".into(), public_key: String::new() }];
+        assert_eq!(who_vouches(&key, true), key);
+    }
+
+    #[test]
+    fn it_tells_withdrawn_from_not_looked_up() {
+        assert_eq!(Unfit::from(Stuck::Withdrawn("bad".into())).word, Word::TakenBack);
+        assert_eq!(Unfit::from(Stuck::Expired).word, Word::NotLookedUp);
     }
 
     #[test]

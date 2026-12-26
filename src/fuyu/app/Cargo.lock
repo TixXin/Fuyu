@@ -283,6 +283,7 @@ dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
  "flate2",
+ "futures",
  "fuyu-api",
  "fuyu-system-net",
  "icu_normalizer",

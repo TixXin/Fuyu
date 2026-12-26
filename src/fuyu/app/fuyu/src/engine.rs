@@ -11,7 +11,7 @@ use std::{
 };
 
 use app_kernel::{Kernel, Limits, News, Options, Package, Patience, Preferences, Status, Which};
-use app_market::market::{Key, Market};
+use app_market::market::{Key, Market, Stuck};
 use app_sandbox::Sandbox;
 use app_shell_native::{Pixels, covered};
 use app_shell_settings::{Level, NoKeys, NotFree, Proxy, Reopen, island_keys};
@@ -390,6 +390,13 @@ impl Engine {
         self.market.as_ref().map(|market| market.trusted()).unwrap_or_default()
     }
 
+    pub fn allows(&self, offer: &Offer) -> Result<(), Stuck> {
+        match &self.market {
+            Some(market) if offer.official => market.allows(&offer.id, &offer.version),
+            _ => Ok(()),
+        }
+    }
+
     pub fn clipboard(&self) -> Option<&Clipboard> {
         self.clipboard.as_ref()
     }
@@ -451,8 +458,12 @@ impl Engine {
 
     pub fn put_in(&self, offer: Offer, events: UnboundedSender<Event>) {
         let (kernel, market) = (Arc::clone(&self.kernel), self.market.clone());
+        let allowed = self.allows(&offer).map_err(|why| why.to_string());
         let work = async move {
-            let trouble = kernel.install(offer.folder(), offer.official, Patience::User).await.err();
+            let trouble = match allowed {
+                Ok(()) => kernel.install(offer.folder(), offer.official, Patience::User).await.err(),
+                Err(why) => Some(why),
+            };
             if let Some(market) = market {
                 market.apply_revoked().await;
             }

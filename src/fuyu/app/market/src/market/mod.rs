@@ -93,6 +93,12 @@ struct Now {
     checked: Option<i64>,
 }
 
+impl Now {
+    fn needed(&self) -> u64 {
+        self.index.as_ref().map_or(0, |index| index.revoked_serial)
+    }
+}
+
 pub struct Market {
     kernel: Arc<Kernel>,
     fetcher: Fetcher,
@@ -136,7 +142,7 @@ impl Market {
         let market = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             kernel: setup.kernel,
-            fetcher: Fetcher::new(setup.net),
+            fetcher: Fetcher::new(setup.net, &setup.place),
             place: setup.place,
             version,
             clock: setup.now,
@@ -177,10 +183,22 @@ impl Market {
         };
         let time = (self.clock)();
         let index = index.filter(|index| index.head().is_fresh(time, Index::DAYS)).ok_or(Stuck::Expired)?;
-        if !revoked.is_fresh(time) || revoked.serial() < Some(index.revoked_serial) {
+        if !revoked.is_fresh(time) || revoked.is_behind(index.revoked_serial) {
             return Err(Stuck::Expired);
         }
         Ok((index, revoked))
+    }
+
+    pub fn allows(&self, id: &str, version: &str) -> Result<(), Stuck> {
+        let (revoked, needed) = {
+            let now = self.now();
+            (Arc::clone(&now.revoked), now.needed())
+        };
+        if !revoked.is_fresh((self.clock)()) || revoked.is_behind(needed) {
+            return Err(Stuck::Expired);
+        }
+        let stopped = revoked.stops(id, version);
+        stopped.map_or(Ok(()), |entry| Err(Stuck::Withdrawn(entry.reason.get(&(self.locale)()).to_owned())))
     }
 
     fn installed(&self, id: &str) -> Option<app_kernel::Plugin> {

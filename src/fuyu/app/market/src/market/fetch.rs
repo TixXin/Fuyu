@@ -14,18 +14,13 @@ use app_system_net::Net;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use fuyu_system_net::net::{Chunk, Receive, Request};
 
-use super::sign::sha256;
+use super::{index::Hosts, place::Place, sign::sha256};
 
 const OWNER: &str = "fuyu";
 const CONNECT: Duration = Duration::from_secs(10);
 const SILENT: Duration = Duration::from_secs(15);
 const WHOLE: Duration = Duration::from_secs(20 * 60);
-const MIRRORS: [&str; 4] = [
-    "https://gh-proxy.org/",
-    "https://gh-proxy.com/",
-    "https://hk.gh-proxy.org/",
-    "https://ghproxy.net/",
-];
+const SMALL: Duration = Duration::from_secs(2 * 60);
 const GITHUB: [&str; 5] = [
     "github.com",
     "raw.githubusercontent.com",
@@ -39,6 +34,8 @@ pub const NOT_IT: &str = "what came is not the package that was listed";
 #[derive(Clone)]
 pub struct Fetcher {
     net: Net,
+    mirrors: Arc<[String]>,
+    hosts: Hosts,
     first: Arc<AtomicUsize>,
 }
 
@@ -78,28 +75,26 @@ async fn read(file: PathBuf) -> Result<Vec<u8>, String> {
 }
 
 impl Fetcher {
-    pub fn new(net: Net) -> Self {
-        Self { net, first: Arc::default() }
+    pub fn new(net: Net, place: &Place) -> Self {
+        Self { net, mirrors: place.mirrors.clone().into(), hosts: place.hosts, first: Arc::default() }
     }
 
-    pub fn ways(&self, url: &str) -> Vec<(usize, String)> {
-        let direct = (0, url.to_owned());
-        if !is_on_github(url) {
-            return vec![direct];
+    pub fn mirrored(&self, url: &str) -> Vec<String> {
+        if !is_on_github(url) && self.hosts != Hosts::AlsoThisMachine {
+            return Vec::new();
         }
-        let others = MIRRORS.iter().enumerate().map(|(at, mirror)| (at + 1, format!("{mirror}{url}")));
-        let mut all: Vec<_> = std::iter::once(direct).chain(others).collect();
+        self.mirrors.iter().map(|mirror| format!("{mirror}{url}")).collect()
+    }
+
+    fn ways(&self, url: &str) -> Vec<(usize, String)> {
+        let mut all: Vec<_> = std::iter::once(url.to_owned()).chain(self.mirrored(url)).enumerate().collect();
         let first = self.first.load(Ordering::Relaxed) % all.len();
         let known = all.remove(first);
         all.insert(0, known);
         all
     }
 
-    pub fn worked(&self, way: usize) {
-        self.first.store(way, Ordering::Relaxed);
-    }
-
-    async fn ask(&self, url: String, from: u64, send: impl FnMut(Chunk) -> Sent<()> + Send + 'static) -> Result<(), String> {
+    async fn ask(&self, url: String, from: u64, whole: Duration, send: impl FnMut(Chunk) -> Sent<()> + Send + 'static) -> Result<(), String> {
         let headers = if from > 0 { vec![("Range".to_owned(), format!("bytes={from}-"))] } else { Vec::new() };
         let request = Request {
             url,
@@ -107,7 +102,7 @@ impl Fetcher {
             receive: Receive::Base64,
             connect_timeout_ms: millis(CONNECT),
             idle_timeout_ms: millis(SILENT),
-            total_timeout_ms: millis(WHOLE),
+            total_timeout_ms: millis(whole),
             ..Request::default()
         };
         self.net.request(OWNER, request, send).await.map_err(|error| error.to_string())
@@ -130,7 +125,7 @@ impl Fetcher {
             }
             _ => Err(failed("the answer came in another form")),
         };
-        self.ask(url, 0, send).await?;
+        self.ask(url, 0, SMALL, send).await?;
         let mut whole = whole.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(std::mem::take(&mut *whole))
     }
@@ -183,7 +178,7 @@ impl Fetcher {
             Chunk::End { .. } => file.sync_all().map_err(failed),
             _ => Err(failed("the answer came in another form")),
         };
-        self.ask(url, from, send).await
+        self.ask(url, from, WHOLE, send).await
     }
 
     pub async fn package(
@@ -215,7 +210,7 @@ impl Fetcher {
                     continue;
                 }
                 if bytes.len() as u64 == wanted.size && sha256(&bytes) == wanted.sha256 {
-                    self.worked(way);
+                    self.first.store(way, Ordering::Relaxed);
                     return Ok(bytes);
                 }
                 why = NOT_IT.into();

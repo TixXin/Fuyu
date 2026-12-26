@@ -183,6 +183,14 @@ impl Shop {
         self.sealed("revoked.v4.json", &self.revocation, &document);
     }
 
+    fn move_to(&self, mirror: &str) {
+        for name in ["index.v4.json", "index.v4.json.sig", "revoked.v4.json", "revoked.v4.json.sig"] {
+            if let Some(file) = self.take(name) {
+                self.put(&format!("{mirror}/{}/{name}", self.address), file);
+            }
+        }
+    }
+
     fn list(&self, serial: u64, plugins: &[Value]) {
         self.sealed("index.v4.json", &self.index, &self.document(serial, plugins));
     }
@@ -240,6 +248,10 @@ impl Bench {
     }
 
     fn market_at(&self, now: fn() -> i64) -> Arc<Market> {
+        self.market_with(now, &[])
+    }
+
+    fn market_with(&self, now: fn() -> i64, mirrors: &[&str]) -> Arc<Market> {
         let told = Arc::clone(&self.told);
         Market::open(Setup {
             kernel: Arc::clone(&self.world.kernel),
@@ -247,6 +259,7 @@ impl Bench {
             data: self.world.home.path(),
             place: Place {
                 folder: self.shop.address.clone(),
+                mirrors: mirrors.iter().map(|name| format!("{}/{name}/", self.shop.address)).collect(),
                 trust: Trust { index: vec![self.shop.index.key()], revocation: vec![self.shop.revocation.key()] },
                 hosts: Hosts::AlsoThisMachine,
             },
@@ -549,10 +562,95 @@ async fn without_the_newest_revocations_nothing_is_installed() {
     document["revokedSerial"] = 2.into();
     bench.shop.sealed("index.v4.json", &bench.shop.index, &document);
     let market = bench.market();
-    market.refresh().await.unwrap();
+    assert_eq!(market.refresh().await, Err(Stuck::Expired));
     assert_eq!(pressed(&market, B).await, Err(Stuck::Expired));
     bench.shop.revoke(2, &json!([]));
     assert_eq!(pressed(&market, B).await, Ok("1.0.0".into()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_place_with_old_revocations_is_passed_over_for_one_with_the_newest() {
+    let bench = Bench::new();
+    bench.world.install(B, "quiet", "").await;
+    let entry = json!([{ "id": "one", "name": B, "version": "1.0.0", "level": "disable", "reason": { "zh": "坏", "en": "bad" } }]);
+    bench.shop.revoke(2, &entry);
+    bench.shop.move_to("good");
+    bench.shop.revoke(1, &json!([]));
+    let mut document = bench.shop.document(1, &[official(B, &[bench.release(B, "1.0.1")])]);
+    document["revokedSerial"] = 2.into();
+    bench.shop.sealed("index.v4.json", &bench.shop.index, &document);
+    let market = bench.market_with(noon, &["good"]);
+    market.refresh().await.unwrap();
+    assert!(matches!(bench.world.kernel.status(B), Some(Status::Off { why: Some(Why::Revoked { .. }) })));
+    assert_eq!(pressed(&market, B).await, Ok("1.0.1".into()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mirror_that_stays_behind_does_not_hide_what_is_new() {
+    let bench = Bench::new();
+    bench.shop.list(1, &[]);
+    bench.shop.move_to("slow");
+    bench.shop.revoke(1, &json!([]));
+    bench.shop.list(1, &[]);
+    bench.shop.move_to("good");
+    let market = bench.market_with(noon, &["slow", "good"]);
+    market.refresh().await.unwrap();
+    assert_eq!(market.shelf().items.len(), 0);
+    bench.shop.revoke(1, &json!([]));
+    bench.shop.list(2, &[official(B, &[bench.release(B, "1.0.0")])]);
+    bench.shop.move_to("good");
+    market.refresh().await.unwrap();
+    assert_eq!(market.shelf().items.len(), 1);
+    bench.shop.revoke(1, &json!([]));
+    bench.shop.list(3, &[]);
+    let before = bench.shop.asked(&format!("good/{}/index.v4.json.sig", bench.shop.address)).len();
+    market.refresh().await.unwrap();
+    assert_eq!(market.shelf().items.len(), 0);
+    let after = bench.shop.asked(&format!("good/{}/index.v4.json.sig", bench.shop.address)).len();
+    assert_eq!(before, after, "a mirror is only asked when the usual place does not answer");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_revoked_plugin_stays_off_when_the_list_is_lost_until_it_is_read_again() {
+    let bench = Bench::new();
+    bench.world.install(B, "quiet", "").await;
+    let entry = json!([{ "id": "one", "name": B, "version": "1.0.0", "level": "disable", "reason": { "zh": "坏", "en": "bad" } }]);
+    bench.shop.revoke(2, &entry);
+    bench.shop.list(1, &[]);
+    bench.market().refresh().await.unwrap();
+    let is_off = || matches!(bench.world.kernel.status(B), Some(Status::Off { why: Some(Why::Revoked { .. }) }));
+    assert!(is_off());
+    for file in std::fs::read_dir(bench.market_folder()).unwrap().flatten() {
+        if file.file_name().to_string_lossy().starts_with("state") {
+            std::fs::remove_file(file.path()).unwrap();
+        }
+    }
+    let market = bench.market();
+    market.apply_revoked().await;
+    let why = bench.world.kernel.turn_on(B).await.unwrap_err();
+    assert!(why.contains("withdrawn"), "nothing is known yet: {why}");
+    bench.shop.revoke(3, &json!([]));
+    market.refresh().await.unwrap();
+    bench.world.up(B).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_official_file_needs_a_list_of_revocations_that_is_not_too_old() {
+    let bench = Bench::new();
+    let entry = json!([{ "id": "one", "name": B, "version": "1.0.0", "level": "disable", "reason": { "zh": "坏", "en": "bad" } }]);
+    bench.shop.revoke(1, &entry);
+    bench.shop.list(1, &[]);
+    let market = bench.market();
+    assert_eq!(market.allows(B, "1.0.1"), Err(Stuck::Expired));
+    market.refresh().await.unwrap();
+    assert_eq!(market.allows(B, "1.0.1"), Ok(()));
+    assert_eq!(market.allows(B, "1.0.0"), Err(Stuck::Withdrawn("坏".into())));
+    assert_eq!(bench.market_at(|| NOON + 91 * 24 * HOUR).allows(B, "1.0.1"), Err(Stuck::Expired));
+    let mut document = bench.shop.document(2, &[]);
+    document["revokedSerial"] = 9.into();
+    bench.shop.sealed("index.v4.json", &bench.shop.index, &document);
+    assert_eq!(market.refresh().await, Err(Stuck::Expired));
+    assert_eq!(market.allows(B, "1.0.1"), Err(Stuck::Expired));
 }
 
 #[tokio::test(flavor = "multi_thread")]

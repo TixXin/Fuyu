@@ -1,6 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
 use app_kernel::{Patience, Source, Status, Why};
+use futures::{StreamExt, stream::FuturesUnordered};
 
 use super::{
     Document, INDEX, Index, List, Market, REVOKED, Revoked, Seen, Stuck, Unsealed,
@@ -12,10 +13,29 @@ const SIGNATURE_MOST: usize = 64 << 10;
 const FIRST: Duration = Duration::from_secs(20);
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 const AFTER_TROUBLE: Duration = Duration::from_secs(10 * 60);
+const FOR_THE_OTHERS: Duration = Duration::from_secs(5);
 
 enum Came<T> {
     Same,
     New { read: T, text: Vec<u8>, signature: Vec<u8> },
+}
+
+impl<T: Document> Came<T> {
+    fn serial(&self) -> u64 {
+        match self {
+            Self::Same => 0,
+            Self::New { read, .. } => read.head().serial,
+        }
+    }
+}
+
+fn is_better<T: Document>(this: &Result<Came<T>, Stuck>, than: &Result<Came<T>, Stuck>) -> bool {
+    match (this, than) {
+        (Ok(this), Ok(than)) => this.serial() > than.serial(),
+        (Ok(_), Err(_)) => true,
+        (Err(this), Err(Stuck::Offline(_))) => !matches!(this, Stuck::Offline(_)),
+        _ => false,
+    }
 }
 
 struct Checking<'a>(&'a Market);
@@ -28,52 +48,71 @@ impl Drop for Checking<'_> {
 }
 
 impl Market {
+    async fn sealed_at<T: Document>(&self, url: String, keys: &[Key], seen: u64, last: Option<&[u8]>) -> Result<Came<T>, Stuck> {
+        let signature = self.fetcher.small(format!("{url}.sig"), SIGNATURE_MOST).await;
+        let signature = signature.map_err(Stuck::Offline)?;
+        if last == Some(&*signature) {
+            return Ok(Came::Same);
+        }
+        let text = self.fetcher.small(url, TEXT_MOST).await.map_err(Stuck::Offline)?;
+        let read = unseal::<T>(&text, &signature, keys, seen, self.place.hosts).map_err(|why| match why {
+            Unsealed::NotSigned | Unsealed::Older { .. } => Stuck::NotTrusted(why.to_string()),
+            Unsealed::Unread(_) => Stuck::Damaged(why.to_string()),
+        })?;
+        if !read.head().is_fresh((self.clock)(), T::DAYS) {
+            return Err(Stuck::Expired);
+        }
+        Ok(Came::New { read, text, signature })
+    }
+
     async fn sealed<T: Document>(&self, name: &str, keys: &[Key], seen: u64, last: Option<&[u8]>) -> Result<Came<T>, Stuck> {
         let url = self.place.of(name);
-        let mut worst = None;
-        for (way, url) in self.fetcher.ways(&url) {
-            let came = async {
-                let signature = self.fetcher.small(format!("{url}.sig"), SIGNATURE_MOST).await;
-                let signature = signature.map_err(Stuck::Offline)?;
-                if last == Some(&*signature) {
-                    return Ok(Came::Same);
-                }
-                let text = self.fetcher.small(url, TEXT_MOST).await.map_err(Stuck::Offline)?;
-                let read = unseal::<T>(&text, &signature, keys, seen, self.place.hosts).map_err(|why| match why {
-                    Unsealed::NotSigned | Unsealed::Older { .. } => Stuck::NotTrusted(why.to_string()),
-                    Unsealed::Unread(_) => Stuck::Damaged(why.to_string()),
-                })?;
-                if !read.head().is_fresh((self.clock)(), T::DAYS) {
-                    return Err(Stuck::Expired);
-                }
-                Ok(Came::New { read, text, signature })
+        let mut best = self.sealed_at(url.clone(), keys, seen, last).await;
+        if best.is_ok() {
+            return best;
+        }
+        let mirrored = self.fetcher.mirrored(&url).into_iter();
+        let mut others: FuturesUnordered<_> = mirrored.map(|url| self.sealed_at(url, keys, seen, last)).collect();
+        loop {
+            let next = match &best {
+                Ok(_) => tokio::time::timeout(FOR_THE_OTHERS, others.next()).await.unwrap_or_default(),
+                Err(_) => others.next().await,
             };
-            match came.await {
-                Ok(came) => {
-                    self.fetcher.worked(way);
-                    return Ok(came);
-                }
-                Err(why) => {
-                    let is_worse = !matches!(why, Stuck::Offline(_));
-                    if worst.is_none() || is_worse && matches!(worst, Some(Stuck::Offline(_))) {
-                        worst = Some(why);
-                    }
-                }
+            let Some(came) = next else { return best };
+            if is_better(&came, &best) {
+                best = came;
             }
         }
-        Err(worst.unwrap_or(Stuck::Expired))
+    }
+
+    async fn list(&self, seen: u64) -> Result<List, Stuck> {
+        match self.sealed::<List>(REVOKED, &self.place.trust.revocation, seen, None).await? {
+            Came::New { read, .. } => Ok(read),
+            Came::Same => Err(Stuck::Expired),
+        }
+    }
+
+    fn revoke(&self, list: List) -> Result<(), Stuck> {
+        let mut revoked = Revoked::clone(&self.now().revoked);
+        revoked.add(list);
+        self.kept.revoke(&revoked).map_err(Stuck::Disk)?;
+        self.now().revoked = Arc::new(revoked);
+        Ok(())
     }
 
     async fn fetch_revoked(&self) -> Result<(), Stuck> {
-        let mut revoked = Revoked::clone(&self.now().revoked);
-        let seen = revoked.serial().unwrap_or_default();
-        let came = self.sealed::<List>(REVOKED, &self.place.trust.revocation, seen, None).await?;
-        if let Came::New { read, .. } = came {
-            revoked.add(read);
-            self.kept.revoke(&revoked).map_err(Stuck::Disk)?;
-            self.now().revoked = Arc::new(revoked);
-        }
-        Ok(())
+        let seen = self.now().revoked.serial().unwrap_or_default();
+        self.list(seen).await.and_then(|list| self.revoke(list))
+    }
+
+    async fn fetch_missing_revoked(&self) -> Result<(), Stuck> {
+        let needed = {
+            let now = self.now();
+            Some(now.needed()).filter(|needed| now.revoked.is_behind(*needed))
+        };
+        let Some(needed) = needed else { return Ok(()) };
+        let list = self.list(needed).await.map_err(|why| if matches!(why, Stuck::NotTrusted(_)) { Stuck::Expired } else { why });
+        list.and_then(|list| self.revoke(list))
     }
 
     async fn fetch_index(&self) -> Result<(), Stuck> {
@@ -111,6 +150,10 @@ impl Market {
         (self.tell)();
         let revoked = self.fetch_revoked().await;
         let index = self.fetch_index().await;
+        let revoked = match revoked {
+            Ok(()) => self.fetch_missing_revoked().await,
+            Err(why) => Err(why),
+        };
         self.apply_revoked().await;
         let whole = index.and(revoked);
         if whole.is_ok()
@@ -126,7 +169,10 @@ impl Market {
     }
 
     pub async fn apply_revoked(&self) {
-        let revoked = Arc::clone(&self.now().revoked);
+        let (revoked, is_known) = {
+            let now = self.now();
+            (Arc::clone(&now.revoked), !now.revoked.is_behind(now.needed()))
+        };
         for plugin in self.kernel.plugins() {
             if matches!(plugin.source, Source::Developer(_)) {
                 continue;
@@ -144,7 +190,7 @@ impl Market {
                     let detail = if zh { "先更新浮屿，才能再用别人做的插件" } else { "Update Fuyu to use plugins from others again" };
                     self.kernel.turn_off(&plugin.id, Why::Revoked { detail: detail.into() }).await
                 }
-                (None, true) if !too_old => self.kernel.no_longer_revoked(&plugin.id).await,
+                (None, true) if !too_old && is_known => self.kernel.no_longer_revoked(&plugin.id).await,
                 _ => Ok(()),
             };
             if let Err(error) = done {

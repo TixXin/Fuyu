@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use fuyu_api::Words;
 use semver::Version;
-use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use super::{
@@ -26,6 +26,8 @@ pub struct Revocation {
     pub version: String,
     pub level: Level,
     pub reason: Words,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    guessed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -33,13 +35,52 @@ struct Withdrawn {
     id: String,
 }
 
-fn those_that_can_be_read<'de, D, T>(from: D) -> Result<Vec<T>, D::Error>
-where
-    D: Deserializer<'de>,
-    T: DeserializeOwned,
-{
+#[derive(Debug, Clone, PartialEq)]
+enum Entry {
+    Read(Revocation),
+    Nameless,
+}
+
+fn is_version(text: &str) -> bool {
+    text == ALL || Version::parse(text).is_ok()
+}
+
+impl Entry {
+    fn read(value: Value) -> Self {
+        let said = value.to_string();
+        let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
+        let (id, name, version) = (text("id"), text("name"), text("version"));
+        let reason = value.get("reason").cloned().and_then(|reason| serde_json::from_value(reason).ok());
+        if let Ok(read) = serde_json::from_value::<Revocation>(value)
+            && is_version(&read.version)
+        {
+            return Self::Read(read);
+        }
+        log::warn!("a revocation is not understood and is taken at its strictest: {said}");
+        name.map_or(Self::Nameless, |name| {
+            Self::Read(Revocation {
+                id: id.unwrap_or(said),
+                name,
+                version: version.filter(|version| is_version(version)).unwrap_or_else(|| ALL.into()),
+                level: Level::Disable,
+                reason: reason.unwrap_or_else(|| Words { zh: "官方撤下了它".into(), en: "It was withdrawn".into() }),
+                guessed: true,
+            })
+        })
+    }
+}
+
+fn entries<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<Entry>, D::Error> {
+    Ok(Vec::<Value>::deserialize(from)?.into_iter().map(Entry::read).collect())
+}
+
+fn withdrawn<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<Withdrawn>, D::Error> {
     let all = Vec::<Value>::deserialize(from)?;
-    Ok(all.into_iter().filter_map(|one| serde_json::from_value(one).ok()).collect())
+    let read = |one: Value| {
+        let read = Withdrawn::deserialize(&one);
+        read.inspect_err(|why| log::warn!("a revocation that was taken back stays, {one} is not understood: {why}")).ok()
+    };
+    Ok(all.into_iter().filter_map(read).collect())
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -47,9 +88,9 @@ where
 pub struct List {
     #[serde(flatten)]
     head: Head,
-    #[serde(deserialize_with = "those_that_can_be_read")]
-    entries: Vec<Revocation>,
-    #[serde(deserialize_with = "those_that_can_be_read")]
+    #[serde(deserialize_with = "entries")]
+    entries: Vec<Entry>,
+    #[serde(deserialize_with = "withdrawn")]
     withdrawn: Vec<Withdrawn>,
     #[serde(default)]
     others_need: Option<Version>,
@@ -62,6 +103,7 @@ pub struct Revoked {
     entries: BTreeMap<String, Revocation>,
     withdrawn: BTreeSet<String>,
     others_need: Option<Version>,
+    unclear: bool,
 }
 
 impl Document for List {
@@ -82,12 +124,20 @@ impl Revoked {
     }
 
     pub fn is_fresh(&self, now: i64) -> bool {
-        self.head.as_ref().is_some_and(|head| head.is_fresh(now, List::DAYS))
+        !self.unclear && self.head.as_ref().is_some_and(|head| head.is_fresh(now, List::DAYS))
+    }
+
+    pub fn is_behind(&self, needed: u64) -> bool {
+        self.serial().is_none_or(|serial| serial < needed)
     }
 
     pub fn add(&mut self, list: List) {
+        self.unclear = list.entries.contains(&Entry::Nameless);
         for entry in list.entries {
-            self.entries.entry(entry.id.clone()).or_insert(entry);
+            let Entry::Read(entry) = entry else { continue };
+            if self.entries.get(&entry.id).is_none_or(|known| known.guessed) {
+                self.entries.insert(entry.id.clone(), entry);
+            }
         }
         self.withdrawn.extend(list.withdrawn.into_iter().map(|gone| gone.id));
         self.others_need = list.others_need;
