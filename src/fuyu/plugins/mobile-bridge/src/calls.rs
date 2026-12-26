@@ -14,8 +14,9 @@ use serde_json::{Value, json};
 use crate::approve::{Choice, decide};
 use crate::phone::{self, Approvals, Day, Message, PhoneTodo, Tail, fit};
 use crate::rpc::{Params, Refused, Reply, Request, whole};
-use crate::services::{AgentsV1, ApprovalsV1, ControlV1, TodosV1, TranscriptV1, Transcripts};
-use crate::state::{Numbered, Out, SentOnce};
+use crate::services::{AgentsV1, ApprovalsV1, ControlV1, RelayV1, TodosV1, TranscriptV1, Transcripts};
+use crate::state::{Out, SentOnce};
+use crate::told::numbered;
 use crate::{Act, MobileBridge};
 
 pub const METHODS: [&str; 16] = [
@@ -42,7 +43,6 @@ const FEATURES: [&str; 1] = ["transcript.before"];
 const MAX_PROMPT: usize = 32_768;
 const MAX_ONCE: usize = 500;
 const ONCE_MS: u64 = 24 * 60 * 60 * 1000;
-const MAX_NUMBERS: usize = 1000;
 const DEFAULT_LIMIT: u64 = 80;
 const MAX_LIMIT: u64 = 200;
 const MAX_PAGES: usize = 40;
@@ -148,10 +148,13 @@ impl MobileBridge {
                 self.reply(no, id, Ok(json!({ "provider": agent, "sessionId": session, "commands": [] })), cx);
             }
             "approvals.list" => {
-                let approvals = cx.service::<ApprovalsV1>();
+                let (approvals, relay) = (cx.service::<ApprovalsV1>(), cx.service::<RelayV1>());
                 cx.run(
                     async move {
-                        let listed = approvals.list(Caller::default(), ()).await;
+                        let listed = match approvals.list(Caller::default(), ()).await {
+                            Ok(listed) => Ok(numbered(&*relay, listed).await),
+                            Err(failure) => Err(failure),
+                        };
                         let grant = approvals.grant(Caller::default(), ()).await.unwrap_or(Grant::None);
                         (listed, grant)
                     },
@@ -302,23 +305,13 @@ impl MobileBridge {
         }
     }
 
-    pub fn number(&mut self, id: &str, digest: &str, now_ms: u64) -> u64 {
-        if let Some(known) = self.live.numbers.iter().find(|one| one.id == id && one.digest == digest) {
-            return known.number;
-        }
-        while self.live.numbers.len() >= MAX_NUMBERS {
-            self.live.numbers.pop_front();
-        }
-        let number = now_ms.max(self.live.last_number + 1);
-        self.live.last_number = number;
-        self.live.numbers.push_back(Numbered { number, id: id.to_owned(), digest: digest.to_owned() });
-        number
-    }
-
-    pub fn approvals_listed(&mut self, no: u64, id: i64, listed: Result<Vec<Approval>, Failure>, grant: Grant, cx: &mut Cx<Act>) {
+    pub fn approvals_listed(&mut self, no: u64, id: i64, listed: Result<Vec<(u64, Approval)>, Failure>, grant: Grant, cx: &mut Cx<Act>) {
         let at = cx.now_ms();
         let reply = listed.map_err(unavailable).map(|listed| {
-            let approvals = listed.iter().map(|one| phone::approval(self.number(&one.id, &one.digest, at), one, grant)).collect();
+            for (number, one) in &listed {
+                self.note_number(*number, one);
+            }
+            let approvals = listed.iter().map(|(number, one)| phone::approval(*number, one, grant)).collect();
             Approvals { approvals, at }
         });
         self.reply(no, id, reply, cx);

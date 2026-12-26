@@ -10,6 +10,7 @@ use fuyu_system_input::clipboard;
 use fuyu_system_legacy as legacy;
 use fuyu_system_machine::crypto;
 use fuyu_system_net::{lan, links};
+use fuyu_system_relay as relay;
 use serde_json::Value;
 
 service! {
@@ -56,6 +57,13 @@ service! {
         async fn decide(approvals::Decide) -> ();
         event arrived -> approvals::Approval;
         event closed -> approvals::Closed;
+    }
+}
+
+service! {
+    pub trait Relay as RelayV1 = "relay/v1" {
+        async fn phones(Vec<relay::Phone>) -> ();
+        async fn number(relay::Shown) -> u64;
     }
 }
 
@@ -168,6 +176,7 @@ mod tests {
         part_of::<super::LinksV1, super::links::LinksV1>();
         part_of::<super::LanV1, super::lan::LanV1>();
         part_of::<super::ApprovalsV1, super::approvals::ApprovalsV1>();
+        part_of::<super::RelayV1, super::relay::RelayV1>();
         part_of::<super::AgentsV1, super::agents::AgentsV1>();
         part_of::<super::TranscriptV1, super::transcript::TranscriptV1>();
         part_of::<super::ControlV1, super::control::ControlV1>();

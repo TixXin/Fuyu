@@ -82,7 +82,7 @@ impl MobileBridge {
             forget(cx, keys);
         }
         let live = std::mem::take(&mut self.live);
-        self.live = Live { nonces: live.nonces, limits: live.limits, once: live.once, last_talk: live.last_talk, last_number: live.last_number, ..Live::default() };
+        self.live = Live { nonces: live.nonces, limits: live.limits, once: live.once, last_talk: live.last_talk, ..Live::default() };
         self.tell_phone(cx);
         self.sync_feeds(cx);
         self.sync_timer(cx);
@@ -379,6 +379,7 @@ impl MobileBridge {
     }
 
     pub fn beat(&mut self, cx: &mut Cx<Act>) {
+        self.tell_phones_again();
         if self.is_phone_here() {
             self.say_phone(Phone { connected: true, keep_awake: self.config.keep_awake }, cx);
         }

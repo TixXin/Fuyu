@@ -1,8 +1,9 @@
 //! `agents.approvals/v1`: the approvals and questions the agents wait for, for a phone to see and
 //! answer. The AI sessions plugin provides it; the cards stay with the plugin of each agent.
 //!
-//! Only the plugin the person chose to answer approvals can allow anything: the main program
-//! checks it, and refuses an allow that came through here with `not-user`. Refusing works.
+//! The main program checks every answer. What came through here can refuse, and it can allow one
+//! request once after a tap on a paired phone the person ticked at the computer. Any other allow
+//! fails with `not-user`.
 
 use std::{
     collections::BTreeMap,
@@ -23,7 +24,7 @@ pub mod code {
     pub const CHANGED: &str = "changed";
     /// Somebody else is answering it, or it was answered already.
     pub const SETTLED: &str = "settled";
-    /// The main program does not take an allow from here.
+    /// The main program does not take this allow from here.
     pub const NOT_USER: &str = "not-user";
     /// This caller, or this kind of request, cannot be answered like that.
     pub const UNSUPPORTED: &str = "unsupported";
@@ -111,9 +112,9 @@ pub enum Grant {
     None,
     /// Refuse.
     Deny,
-    /// Also allow once and answer questions.
+    /// Also allow once, when the main program finds that a ticked phone asked for it.
     Allow,
-    /// Also allow from here on.
+    /// Also answer questions and allow from here on.
     Always,
 }
 
@@ -146,9 +147,12 @@ pub struct Decide {
     pub message: String,
     /// Question to answer.
     pub answers: BTreeMap<String, String>,
-    /// The plugin this decision started with. The provider fills it in from the call; what the
-    /// caller puts here is dropped.
+    /// The plugin this decision started with, to be shown only. The provider fills it in from the
+    /// call; what the caller puts here is dropped.
     pub origin: String,
+    /// The phone that allowed it, by the name the main program gave, to be shown only. Empty for
+    /// everything else; what the caller puts here is dropped.
+    pub phone: String,
 }
 
 /// Why a request is gone.

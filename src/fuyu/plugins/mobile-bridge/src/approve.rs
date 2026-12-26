@@ -4,6 +4,7 @@ use std::sync::Arc;
 use fuyu_contracts_agents::approvals::code::{CHANGED, NOT_USER, SETTLED, UNKNOWN, UNSUPPORTED};
 use fuyu_contracts_agents::approvals::{Decide, Grant, Kind, Verdict};
 use fuyu_plugin::api::{Caller, Failure};
+use fuyu_system_relay::code::TOO_LONG;
 use serde_json::{Value, json};
 
 use crate::calls::answers_of;
@@ -67,8 +68,8 @@ impl Choice {
 pub fn may(verdict: Verdict, grant: Grant) -> Result<(), Refused> {
     let needs = match verdict {
         Verdict::Deny => Grant::Deny,
-        Verdict::Allow | Verdict::Answers => Grant::Allow,
-        Verdict::Always => Grant::Always,
+        Verdict::Allow => Grant::Allow,
+        Verdict::Always | Verdict::Answers => Grant::Always,
     };
     if grant == Grant::None {
         return Err(Refused::new("PERMISSION_DENIED", "Phone remote is not authorized to decide agent approvals."));
@@ -76,8 +77,9 @@ pub fn may(verdict: Verdict, grant: Grant) -> Result<(), Refused> {
     if grant >= needs {
         return Ok(());
     }
-    let message = match needs {
-        Grant::Always => "This plugin is not authorized to approve actions for the whole session.",
+    let message = match verdict {
+        Verdict::Answers => "Questions are answered at the computer.",
+        Verdict::Always => "This plugin is not authorized to approve actions for the whole session.",
         _ => "This plugin is only authorized to deny agent approvals.",
     };
     Err(Refused::new("NOT_PERMITTED", message))
@@ -110,8 +112,13 @@ fn refused(failure: Failure) -> Refused {
         "not-permitted" => "NOT_PERMITTED",
         "rate-limited" => "RATE_LIMITED",
         Failure::BAD_PARAMS => "BAD_PARAMS",
-        UNSUPPORTED => "UNSUPPORTED_KIND",
+        UNSUPPORTED | TOO_LONG => "UNSUPPORTED_KIND",
         _ => "FAILED",
     };
-    Refused::new(code, failure.message)
+    let message = match failure.code.as_str() {
+        NOT_USER => "This phone may not allow requests. Tick it at the computer first, in Fuyu's settings under Plugin settings, Answering approvals.".to_owned(),
+        TOO_LONG => "This request is too long to allow from a phone. Answer it at the computer.".to_owned(),
+        _ => failure.message,
+    };
+    Refused::new(code, message)
 }

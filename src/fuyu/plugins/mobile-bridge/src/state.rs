@@ -12,6 +12,7 @@ use crate::map::Map;
 use crate::pairing::{Limits, Tokens};
 use crate::phone::{KeptAwake, PhoneSession};
 use crate::rooms::RoomKey;
+use crate::told::Told;
 use crate::wire::Envelope;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,7 +82,6 @@ pub struct Live {
     pub last_talk: u64,
     pub once: VecDeque<SentOnce>,
     pub numbers: VecDeque<Numbered>,
-    pub last_number: u64,
     pub watching: Vec<Watching>,
     pub dials: Map<String, String>,
     pub identity: Option<Identity>,
@@ -229,6 +229,7 @@ pub struct Run {
     pub here: Here,
     pub announced: Option<Announce>,
     pub told_phone: Phone,
+    pub told: Told,
     pub lanes: Map<u64, Lane>,
     pub inboxes: Map<Peer, Inbox>,
     pub greeting: Vec<(u64, String)>,

@@ -1,10 +1,10 @@
 mod common;
 
-use common::{CLAUDE, CODEX, NOW, World};
+use common::{CLAUDE, CODEX, NOW, PHONE, World};
 use fuyu_contracts_agents::approvals::{Approval, Closed, Decide, Grant, Reason, Verdict, code};
 use fuyu_contracts_agents::harness::Answered;
+use fuyu_system_relay::Shown;
 
-const PHONE: &str = "@fuyu/mobile-bridge";
 const APPROVALS: &str = "agents.approvals/v1";
 
 fn card(id: &str, at_ms: u64) -> Approval {
@@ -97,15 +97,17 @@ fn the_holder_learns_who_the_decision_started_with() {
     let mut world = holding();
     hand(&mut world, CLAUDE, &[card("a", NOW)]);
     world.news.clear();
-    let forged = Decide { origin: "@someone/else".into(), ..deny("a") };
+    let forged = Decide { origin: "@someone/else".into(), phone: "My phone".into(), ..deny("a") };
     world.begin(PHONE, APPROVALS, "decide", &forged);
-    assert_eq!(world.news.remove(0).1["origin"], PHONE);
+    let told = world.news.remove(0).1;
+    assert_eq!((told["origin"].as_str(), told["phone"].as_str()), (Some(PHONE), Some("")));
 }
 
 #[test]
 fn a_refusal_of_the_main_program_comes_back_and_the_card_keeps_waiting() {
     let mut world = holding();
     hand(&mut world, CLAUDE, &[card("a", NOW)]);
+    world.relay.tap(Some("One"));
     let allow = Decide { verdict: Verdict::Allow, ..deny("a") };
     let call = world.begin(PHONE, APPROVALS, "decide", &allow);
     answer(&mut world, CLAUDE, "a", Some(code::NOT_USER));
@@ -127,7 +129,7 @@ fn only_the_phone_remote_may_answer_and_only_what_it_saw() {
     let grant = |world: &mut World, caller: &str| -> Grant {
         serde_json::from_value(world.call_from(&[caller], APPROVALS, "grant", &()).unwrap()).unwrap()
     };
-    assert_eq!(grant(&mut world, PHONE), Grant::Deny);
+    assert_eq!(grant(&mut world, PHONE), Grant::Allow);
     assert_eq!(grant(&mut world, "@someone/else"), Grant::None);
 }
 
@@ -150,5 +152,40 @@ fn another_plugin_cannot_answer_by_going_through_the_phone_remote() {
     assert_eq!(failed.code, code::UNSUPPORTED);
     assert!(news(&mut world).is_empty());
     assert_eq!(world.call_from(&through, APPROVALS, "grant", &()).unwrap(), "none");
-    assert_eq!(world.call_from(&[PHONE], APPROVALS, "grant", &()).unwrap(), "deny");
+    assert_eq!(world.call_from(&[PHONE], APPROVALS, "grant", &()).unwrap(), "allow");
+}
+
+#[test]
+fn an_allow_goes_on_only_after_the_main_program_found_the_tap() {
+    let mut world = holding();
+    hand(&mut world, CLAUDE, &[card("a", NOW)]);
+    news(&mut world);
+    let allow = Decide { verdict: Verdict::Allow, ..deny("a") };
+    assert_eq!(refused(&mut world, PHONE, &allow), code::NOT_USER);
+    assert!(news(&mut world).is_empty());
+    world.relay.tap(Some("One"));
+    for verdict in [Verdict::Always, Verdict::Answers] {
+        assert_eq!(refused(&mut world, PHONE, &Decide { verdict, ..deny("a") }), code::NOT_USER);
+    }
+    assert_eq!(refused(&mut world, PHONE, &Decide { digest: "old".into(), ..allow.clone() }), code::CHANGED);
+    assert_eq!(world.relay.passed(), []);
+    let call = world.begin(PHONE, APPROVALS, "decide", &allow);
+    assert_eq!(world.relay.passed(), [Shown { id: "a".into(), digest: "digest-a".into() }]);
+    assert_eq!(world.news.remove(0).1["phone"], "One");
+    answer(&mut world, CLAUDE, "a", None);
+    assert!(world.ended(call).is_some_and(|result| result.is_ok()));
+}
+
+#[test]
+fn a_plugin_that_says_it_is_the_phone_remote_can_neither_allow_nor_refuse() {
+    let mut world = holding();
+    hand(&mut world, CLAUDE, &[card("a", NOW)]);
+    news(&mut world);
+    world.relay.tap(Some("One"));
+    for verdict in [Verdict::Allow, Verdict::Deny] {
+        let said = Decide { verdict, origin: PHONE.into(), phone: "One".into(), ..deny("a") };
+        assert_eq!(refused(&mut world, "@someone/else", &said), code::UNSUPPORTED);
+    }
+    assert!(news(&mut world).is_empty());
+    assert_eq!(world.relay.passed(), []);
 }

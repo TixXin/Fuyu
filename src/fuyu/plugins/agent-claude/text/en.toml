@@ -39,6 +39,7 @@ expired = "This request is over; look at the terminal"
 refused = "The answer was not sent; use the terminal"
 away = "The terminal is not connected just now; press again in a moment or answer there"
 notUser = "What you pressed no longer matches the card, so it was not sent; press again or answer in the terminal"
+byPhone = "{phone} allowed {tool}"
 
 [hooks]
 checking = "Looking at Claude Code's hooks…"

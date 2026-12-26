@@ -13,7 +13,7 @@ use crate::{
     harness::Harness,
 };
 
-const SAID_MS: u64 = 5_000;
+pub(crate) const SAID_MS: u64 = 5_000;
 
 #[derive(Debug, Clone)]
 pub struct Said {

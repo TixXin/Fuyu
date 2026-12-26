@@ -24,6 +24,7 @@ use serde_json::Value;
 
 pub const CLAUDE: &str = "@fuyu/agent-claude";
 pub const CODEX: &str = "@fuyu/agent-codex";
+pub const PHONE: &str = "@fuyu/mobile-bridge";
 pub const NOW: u64 = 1_800_000_000_000;
 
 pub fn session(agent: &str, id: &str, status: Status, updated_ms: u64) -> Session {
@@ -237,6 +238,7 @@ impl World {
         method: &str,
         request: &impl Serialize,
     ) -> Result<Value, Failure> {
+        self.relay.set_phone(caller == [PHONE]);
         self.next += 1;
         let id = self.next;
         let caller = caller.iter().map(|one| (*one).to_owned()).collect();
@@ -253,6 +255,7 @@ impl World {
     }
 
     pub fn begin(&mut self, caller: &str, service: &str, method: &str, request: &impl Serialize) -> u64 {
+        self.relay.set_phone(caller == PHONE);
         self.next += 1;
         let id = self.next;
         self.send(Inbound::Call {

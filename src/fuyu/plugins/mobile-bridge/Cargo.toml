@@ -24,6 +24,7 @@ fuyu-system-input.workspace = true
 fuyu-system-legacy.workspace = true
 fuyu-system-machine.workspace = true
 fuyu-system-net.workspace = true
+fuyu-system-relay.workspace = true
 getrandom.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -39,7 +40,7 @@ keywords = ["phone", "mobile", "remote", "pair", "relay", "手机", "远控", "�
 off_at_first = true
 uses = [
   "agents/v1", "agents.approvals/v1", "agents.control/v1", "agents.transcript/v1", "blob/v1", "clipboard/v1", "crypto/v1", "fs/v1", "image/v1",
-  "keep-awake/v1", "lan/v1", "legacy/v1", "links/v1", "power/v1", "secrets/v1", "timer/v1", "todos/v1",
+  "keep-awake/v1", "lan/v1", "legacy/v1", "links/v1", "power/v1", "relay/v1", "secrets/v1", "timer/v1", "todos/v1",
 ]
 points = [
   { kind = "settings.page/v2", id = "phone", title = { zh = "手机远控", en = "Phone remote" } },

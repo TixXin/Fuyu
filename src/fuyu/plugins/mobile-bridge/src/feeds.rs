@@ -4,11 +4,12 @@ use fuyu_contracts_agents::{Session, keep_awake};
 use fuyu_contracts_planner::todos::Changed;
 use fuyu_plugin::Cx;
 use fuyu_plugin::api::{Caller, Failure};
+use fuyu_system_relay::Shown;
 use serde_json::json;
 
 use crate::map::{add, take};
 use crate::phone::{Arrived, KeptAwake, Message, PhoneSession, Tail, approval, counts, ended, fit};
-use crate::services::{ApprovalsV1, TranscriptV1};
+use crate::services::{ApprovalsV1, RelayV1, TranscriptV1};
 use crate::state::Watching;
 use crate::{Act, MobileBridge};
 
@@ -89,13 +90,21 @@ impl MobileBridge {
     }
 
     pub fn arrived(&mut self, one: Approval, cx: &mut Cx<Act>) {
-        let approvals = cx.service::<ApprovalsV1>();
-        cx.run(async move { approvals.grant(Caller::default(), ()).await.unwrap_or(Grant::None) }, move |grant| Act::ArrivedWith { one, grant });
+        let (approvals, relay) = (cx.service::<ApprovalsV1>(), cx.service::<RelayV1>());
+        let shown = Shown { id: one.id.clone(), digest: one.digest.clone() };
+        cx.run(
+            async move {
+                let grant = approvals.grant(Caller::default(), ()).await.unwrap_or(Grant::None);
+                (relay.number(Caller::default(), shown).await, grant)
+            },
+            move |(number, grant)| Act::ArrivedWith { one, number, grant },
+        );
     }
 
-    pub fn arrived_with(&mut self, one: &Approval, grant: Grant, cx: &mut Cx<Act>) {
+    pub fn arrived_with(&mut self, one: &Approval, number: Result<u64, Failure>, grant: Grant, cx: &mut Cx<Act>) {
+        let Ok(number) = number else { return };
         let at = cx.now_ms();
-        let number = self.number(&one.id, &one.digest, at);
+        self.note_number(number, one);
         self.emit("approvals.arrived", &Arrived { approval: approval(number, one, grant), at }, |_| true, cx);
         self.emit("agents.changed", &json!({ "approvals": true }), |_| true, cx);
     }
