@@ -224,6 +224,8 @@ words! {
     PickSize: "改选区大小", "Change the selection size";
     PickCopyKey: "C 复制颜色", "C copies the colour";
     PickMeasureKey: "按住 M 量距离", "Hold M to measure";
+    PickArrows: "方向键", "Arrow keys";
+    PickArrowsDoes: "移动选区，按住 Shift 改大小", "Move the area, Shift resizes";
     PickColorCopied: "已复制颜色", "Colour copied";
     PickShortcuts: "快捷键", "Shortcuts";
     PickDrag: "拖动", "Drag";

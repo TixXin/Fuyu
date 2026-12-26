@@ -21,7 +21,8 @@
 - [x] 快捷键提示卡开关跟设置走，按 `?` 改过的记住
 - [x] 十字准线按设置
 - [x] C 取色：复制色值，选区留着并提示
-- [ ] 定住所有屏、点窗口和控件、滚轮换层级、Shift、直接输宽高、放大镜、量距离、撤销重做、右键退一步、双击和 Enter 完成、Esc 规则：归主程序，这里没有真屏核对
+- [x] 定住所有屏、点窗口和控件、滚轮换层级、Shift、直接输宽高、放大镜、量距离、撤销重做、右键退一步、双击和 Enter 完成、Esc 规则：在主程序做（`app/system/capture` 的 `pick`、kit 的 `screen_pick`），有测试（`every_screen_is_frozen_with_the_windows_in_its_own_pixels`、`a_click_takes_the_window_and_the_wheel_changes_what_it_takes`、`the_wheel_steps_out_from_a_control_and_a_right_click_steps_back`、`a_drag_selects_moves_and_resizes_and_shift_keeps_it_square`、`the_size_can_be_typed`、`colours_are_copied_measures_show_while_held_and_the_card_toggles`、`unsaved_marks_make_escape_ask_and_a_second_press_soon_after_closes`、`a_double_click_in_the_box_finishes`）；放大镜只做过眼看代码，没有单独的测试；整组没在真屏幕上核对，等用户在场
+- [x] 方向键把选区挪 1 像素，加 Shift 改宽高（旧版没有）（`arrow_keys_move_the_box_by_a_pixel_and_resize_it_with_shift`）
 - [x] 有没保存的标注时第一次 Esc 只提示，几秒内再按一次才关（kit 的 `screen_pick` 做，有 kit 测试；遮罩没拿到键盘时的全局 Esc 走同一条）
 - [x] 在工具条上改的颜色、粗细、填充、文字底框记在插件状态里，下次照用；改设置里的某一项就换掉那一项。旧版还记最近用过的自定义颜色，新版工具条只有八个固定色，没这回事
 - [ ] 快捷键提示卡换角：第 M4 批

@@ -15,6 +15,7 @@ pub fn rows(editing: bool, lang: Lang) -> Vec<(String, &'static str)> {
     ];
     if editing {
         rows.extend([
+            row(Word::PickArrows.text(lang), Word::PickArrowsDoes),
             row("Enter", Word::MarkDone),
             row(&step_keys(), Word::PickUndoDoes),
             row("Delete", Word::PickDeleteDoes),

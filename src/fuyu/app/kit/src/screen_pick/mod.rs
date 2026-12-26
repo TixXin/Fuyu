@@ -552,7 +552,8 @@ impl ScreenPick {
         }
         let key = event.keystroke.key.as_str();
         let control = held.control || held.platform;
-        if key == "enter" && !control && !self.focus.is_focused(window) {
+        let arrow = matches!(key, "left" | "right" | "up" | "down");
+        if (key == "enter" || arrow) && !control && !self.focus.is_focused(window) {
             return;
         }
         cx.stop_propagation();
@@ -571,6 +572,9 @@ impl ScreenPick {
         let button = self.spec.buttons.iter().find(|button| button.key.as_ref().is_some_and(|wanted| *wanted == stroke)).map(|button| button.extra.id.clone());
         if let Some(act) = step(&event.keystroke) {
             return self.act(act, window, cx);
+        }
+        if arrow && !control && button.is_none() {
+            return self.nudge(key, held.shift, cx);
         }
         if event.is_held {
             return;
@@ -594,6 +598,27 @@ impl ScreenPick {
             }
             _ => {}
         }
+    }
+
+    fn nudge(&mut self, arrow: &str, stretch: bool, cx: &mut Context<Self>) {
+        if self.drag.is_some() || self.editor.picked().is_some() {
+            return;
+        }
+        let Some(area) = self.chosen() else { return };
+        let (across, down): (i32, i32) = match arrow {
+            "left" => (-1, 0),
+            "right" => (1, 0),
+            "up" => (0, -1),
+            _ => (0, 1),
+        };
+        let whole = self.picture.whole();
+        self.selection = Some(if stretch {
+            geometry::sized(area, area.width.saturating_add_signed(across), area.height.saturating_add_signed(down), whole)
+        } else {
+            geometry::moved(area, across as f32, down as f32, whole)
+        });
+        self.notice = None;
+        cx.notify();
     }
 
     fn key_up(&mut self, event: &KeyUpEvent, _: &mut Window, cx: &mut Context<Self>) {

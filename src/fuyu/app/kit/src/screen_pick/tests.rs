@@ -455,3 +455,19 @@ fn a_mark_carried_out_of_the_box_leaves_nothing_behind(cx: &mut TestAppContext) 
     };
     assert_eq!((over(near), over(far)), (true, false));
 }
+
+#[gpui::test]
+fn arrow_keys_move_the_box_by_a_pixel_and_resize_it_with_shift(cx: &mut TestAppContext) {
+    let mut stage = open(cx, PickSpec::default());
+    stage.drag((20.0, 40.0), (120.0, 90.0), Modifiers::default());
+    let start = stage.selection().expect("a box");
+    stage.cx.keys("right right down");
+    assert_eq!(stage.selection(), Some(Cut { x: start.x + 2, y: start.y + 1, ..start }));
+    stage.cx.keys("shift-right shift-up");
+    assert_eq!(stage.selection(), Some(Cut { x: start.x + 2, y: start.y + 1, width: start.width + 1, height: start.height - 1 }));
+    stage.cx.simulate_event(KeyDownEvent { keystroke: Keystroke::parse("left").expect("a key"), is_held: true, prefer_character_input: false });
+    stage.cx.run_until_parked();
+    assert_eq!(stage.selection().map(|cut| cut.x), Some(start.x + 1), "holding the key keeps moving it");
+    stage.cx.keys("enter");
+    assert!(matches!(&stage.told.take()[..], [PickEvent::Done(picked)] if picked.area.x == start.x + 1));
+}
