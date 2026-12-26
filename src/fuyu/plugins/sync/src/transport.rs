@@ -1,3 +1,4 @@
+use crate::order::sort_stably;
 use std::sync::Arc;
 
 use fuyu_plugin::{Failure, api::Caller};
@@ -159,7 +160,7 @@ impl FolderTransport {
                 })
             })
             .collect();
-        out.sort_by(|a, b| a.name.cmp(&b.name));
+        sort_stably(&mut out, |a, b| a.name.cmp(&b.name));
         out.dedup_by(|a, b| a.name == b.name);
         Ok(out)
     }

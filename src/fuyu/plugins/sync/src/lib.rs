@@ -1,5 +1,6 @@
 mod actions;
 pub mod map;
+pub mod order;
 pub mod categories;
 pub mod clock;
 pub mod config;
@@ -129,6 +130,7 @@ pub struct Screen {
 pub struct Sync {
     pub imported: bool,
     pub clock: Clock,
+    #[serde(skip)]
     pub status: SyncStatus,
     #[serde(skip)]
     pub screen: Screen,

@@ -1,5 +1,6 @@
 mod world;
 
+use sync::round::refresh_overview;
 use std::sync::Arc;
 
 use fuyu_contracts_sync::data::{Entry, NOTES, SNIPPETS, SyncDataV1, TODOS, UNKNOWN_AT};
@@ -17,7 +18,7 @@ use sync::{
     categories::SyncCategory,
     config::{
         CategoryState, ConfirmReason, SyncBackendKind, SyncConfig,
-        SyncPhase,
+        STATE_FILE, SyncPhase, SyncStatus,
     },
     crypto::{KdfStrength, Keys},
     e2ee::{
@@ -713,4 +714,19 @@ fn a_round_goes_on_when_a_data_plugin_never_answers() {
     assert!(!fake.plugin().screen.busy);
     assert_eq!(fake.plugin().status.phase, SyncPhase::Idle);
     assert!(world.own_file("sync-local/todos.json").is_none());
+}
+
+#[test]
+fn the_last_sync_time_comes_back_from_the_state_file_after_a_restart() {
+    let world = TestWorld::default();
+    world.put_own_file(STATE_FILE, br#"{"lastSyncAt":1800000000000}"#.to_vec());
+    let keys = Arc::new(Keys::new(world.crypto.clone()));
+    let (status, retry) = futures_poll(refresh_overview(
+        world.slim_fs(),
+        world.slim_secrets(),
+        keys,
+        SyncStatus::default(),
+        FIXED_NOW_MS,
+    ));
+    assert_eq!((status.last_sync_at, retry), (Some(1_800_000_000_000), false));
 }

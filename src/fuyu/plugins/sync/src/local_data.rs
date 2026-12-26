@@ -20,7 +20,7 @@ use crate::{
     round::RoundDeps,
     services::{Fs, Pace, Secrets},
     store::{
-        LoadProblem, load_lan_peers, read_bytes_chunked, set_aside_file,
+        LoadProblem, load_lan_peers, read_bytes_chunked, read_stored_state, set_aside_file,
         write_bytes_atomic,
     },
     todos_sync::{todos_apply, todos_mirror_path, todos_to_doc},
@@ -87,6 +87,9 @@ pub async fn refresh_overview(
 ) -> (SyncStatus, bool) {
     let (webdav_pass, local_key, _, _) = inspect_secrets(&*secrets, &keys).await;
     keys.release().await;
+    if let Ok(Some(state)) = read_stored_state(&*fs).await {
+        prev.last_sync_at = (state.last_sync_at > 0).then_some(state.last_sync_at);
+    }
     let config = match load_config(&*fs).await {
         Ok(cfg) => cfg,
         Err(LoadProblem::Unreadable(_)) => {

@@ -71,6 +71,7 @@
 - [ ] `3c8dfafc1` 远端丢失加密头时不自动跟随降级为明文，必须用户确认
 - [ ] `4b514f50c` 找不到同步文件夹的错误提示使用当前界面语言（中/英）
 - [ ] `5d9053fb6` 同步停着时也从 `secrets/v1` 刷新并正确显示是否已保存 WebDAV 密码与加密密钥
+- [x] 界面状态不存进插件保存数据：插件重启后从配置、密钥库和 `sync-state/state.json` 读回（含上次同步时间），设备列表和各分类的时间在下一轮同步后出现（测试 `the_last_sync_time_comes_back_from_the_state_file_after_a_restart`）
 - [x] `764fdf2b0`、`c10518d1e` 已废弃的第 2 版插件键不再同步（新版没这回事：无第 2 版键）
 - [x] `c077faa7e` `settings.json` 缺失或读不出时不误删动作等数据（新版没这回事：不再从 `settings.json` 镜像反推删除动作）
 - [x] `7a0b434b4`、`dad45aa38`、`8e64f2f90`、`3b706dc5b`、`0685936ab`、`e8a976d42`、`de961a198` 旧版 `settings_whitelist.json` 字段增补与前端尺寸编辑防抖（新版没这回事：各插件自行管理设置清单与状态）

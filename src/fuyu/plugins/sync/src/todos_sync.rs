@@ -1,3 +1,4 @@
+use crate::order::sort_stably;
 use crate::clock::{tombstones_in, tombstones_value};
 use crate::map::{SortedMap, SortedSet};
 
@@ -194,7 +195,7 @@ fn todos_in_order(local: &[Value], items: Vec<Value>) -> Vec<Value> {
             }
         }
     }
-    rest.sort_by(|left, right| {
+    sort_stably(&mut rest, |left, right| {
         let created = |item: &Value| item.get("createdAt").and_then(Value::as_f64).unwrap_or(0.0);
         created(left)
             .total_cmp(&created(right))
@@ -257,7 +258,7 @@ fn build_archives(
         .filter(|date| !dates.iter().any(|kept| kept == date))
         .map(str::to_owned)
         .collect();
-    fresh.sort_by(|left, right| right.cmp(left));
+    sort_stably(&mut fresh, |left, right| right.cmp(left));
     dates.extend(fresh);
     for date in dates {
         let kept = local_archives

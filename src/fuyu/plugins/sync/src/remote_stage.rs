@@ -1,3 +1,4 @@
+use crate::order::sort_stably;
 use crate::map::{SortedMap, SortedSet};
 
 use crate::{
@@ -327,7 +328,7 @@ pub async fn prepare_remote_and_devices(
             this_device: false,
         });
     }
-    devices.sort_by(|a, b| {
+    sort_stably(&mut devices, |a, b| {
         b.this_device
             .cmp(&a.this_device)
             .then_with(|| b.last_sync_at.cmp(&a.last_sync_at))
