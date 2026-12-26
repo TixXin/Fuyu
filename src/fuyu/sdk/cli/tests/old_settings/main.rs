@@ -206,7 +206,11 @@ impl Computer {
         let folder = std::env::temp_dir().join(format!("fuyu-old-settings-{}", new_id().unwrap()));
         let (home, program) = (folder.join("小明"), below(&folder, PROGRAM));
         std::fs::create_dir_all(program.parent().unwrap()).unwrap();
-        std::fs::copy(env!("CARGO_BIN_EXE_fuyu"), &program).unwrap();
+        let built = env!("CARGO_BIN_EXE_fuyu");
+        let linked = cfg!(target_os = "linux") && std::fs::hard_link(built, &program).is_ok();
+        if !linked {
+            std::fs::copy(built, &program).unwrap();
+        }
         let settings = keep(&below(&home, APP_DATA).join(RELEASED.unwrap_or(DEVELOPING)), &island, &island.token);
         Self { folder, home, program, settings, island }
     }

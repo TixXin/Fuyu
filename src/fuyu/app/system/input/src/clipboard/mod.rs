@@ -462,7 +462,7 @@ impl Clipboard {
             };
             let _ = running.pokes.send(Poke::Sync(done));
         }
-        wait.recv_timeout(Duration::from_secs(10))
+        wait.recv_timeout(Duration::from_secs(60))
             .expect("the clipboard threads answer");
     }
 }
