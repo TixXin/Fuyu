@@ -15,7 +15,7 @@ use app_system_base::{
     subscription::Subscription,
 };
 use fuyu_system_capture::{
-    pick::{Finish, MAX_BUTTONS, MAX_REDACTIONS, Open, Opened, Picked, Redact, Shot, Style, Then, What},
+    pick::{Finish, MAX_BUTTONS, MAX_PATCH_CHARS, MAX_PATCHES, MAX_REDACTIONS, Open, Opened, Patch, Patching, Picked, Redact, Shot, Style, Then, What},
     screen::{Display, Rect},
 };
 
@@ -31,6 +31,7 @@ pub enum Order {
     Open { session: u64, open: Box<Open>, screens: Vec<Frozen>, ear: Ear },
     Windows { session: u64, screen: u64, windows: Vec<Found> },
     Mark { session: u64, areas: Vec<Rect> },
+    Patch { session: u64, patches: Vec<Patch> },
     GoOn { session: u64, notice: String },
     Close { session: u64 },
     Escape { session: u64 },
@@ -311,6 +312,22 @@ impl Picks {
             self.stage.order(Order::Mark { session, areas });
         }
         self.stage.order(Order::GoOn { session, notice: String::new() });
+        Ok(())
+    }
+
+    pub fn patch(&self, owner: &str, request: Patching) -> Result<()> {
+        let chars: usize = request.patches.iter().map(|patch| patch.text.chars().count()).sum();
+        if request.patches.len() > MAX_PATCHES || chars > MAX_PATCH_CHARS {
+            return Err(Error::invalid("too much to lay over the picture at once"));
+        }
+        let session = request.session;
+        let mut state = self.lock();
+        let active = state.owned(owner, session).ok_or_else(|| Error::not_found("that cover is gone"))?;
+        let picked = active.delivered.ok_or_else(|| Error::invalid("no button was pressed on this cover"))?;
+        let patches = request.patches.into_iter().filter_map(|patch| Some(Patch { area: frozen::inside(patch.area, picked)?, ..patch })).collect();
+        active.waiting = false;
+        self.stage.order(Order::Patch { session, patches });
+        self.stage.order(Order::GoOn { session, notice: request.notice });
         Ok(())
     }
 

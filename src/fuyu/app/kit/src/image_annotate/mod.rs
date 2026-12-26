@@ -5,6 +5,7 @@ mod keys;
 mod letters;
 mod mark;
 mod paint;
+mod patch;
 mod toolbar;
 mod words;
 

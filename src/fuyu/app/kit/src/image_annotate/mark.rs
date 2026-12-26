@@ -198,6 +198,7 @@ pub enum Kind {
     Spotlight { from: Dot, to: Dot },
     Magnify { from: Dot, to: Dot },
     Number { at: Dot, value: u32 },
+    Patch { from: Dot, to: Dot, lines: Vec<String> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -223,6 +224,12 @@ pub struct Mark {
     pub color: u32,
     pub size: f32,
     pub kind: Kind,
+}
+
+impl Mark {
+    pub fn is_patch(&self) -> bool {
+        matches!(self.kind, Kind::Patch { .. })
+    }
 }
 
 pub fn next_number(marks: &[Mark]) -> u32 {
@@ -296,6 +303,7 @@ impl Mark {
             Kind::Spotlight { .. } => Tool::Spotlight,
             Kind::Magnify { .. } => Tool::Magnify,
             Kind::Number { .. } => Tool::Number,
+            Kind::Patch { .. } => Tool::Text,
         }
     }
 
@@ -308,7 +316,7 @@ impl Mark {
             }
             Kind::Line { from, to } => *to = if snap { snapped(*from, dot) } else { dot },
             Kind::Rect { to, .. } | Kind::Ellipse { to, .. } | Kind::Arrow { to, .. } | Kind::Mosaic { to, .. } | Kind::Blur { to, .. } | Kind::Spotlight { to, .. } | Kind::Magnify { to, .. } => *to = dot,
-            Kind::Text { .. } | Kind::Number { .. } => {}
+            Kind::Text { .. } | Kind::Number { .. } | Kind::Patch { .. } => {}
         }
     }
 
@@ -321,14 +329,14 @@ impl Mark {
             Kind::Line { from, to } | Kind::Arrow { from, to } => from.distance(*to) >= 4.0,
             Kind::Pen { points } | Kind::Highlighter { points } => points.len() >= 2,
             Kind::Text { text, .. } => !text.trim().is_empty(),
-            Kind::Number { .. } => true,
+            Kind::Number { .. } | Kind::Patch { .. } => true,
         }
     }
 
     pub fn bounds(&self) -> Span {
         match &self.kind {
             Kind::Rect { from, to, .. } | Kind::Ellipse { from, to, .. } | Kind::Magnify { from, to } | Kind::Line { from, to } => Span::between(*from, *to).grown(self.size),
-            Kind::Mosaic { from, to, .. } | Kind::Blur { from, to } | Kind::Spotlight { from, to } => Span::between(*from, *to).grown(1.0),
+            Kind::Mosaic { from, to, .. } | Kind::Blur { from, to } | Kind::Spotlight { from, to } | Kind::Patch { from, to, .. } => Span::between(*from, *to).grown(1.0),
             Kind::Arrow { from, to } => Span::between(*from, *to).grown((self.size * 4.0).max(10.0) + self.size),
             Kind::Pen { points } | Kind::Highlighter { points } => Span::around(points).grown(self.size),
             Kind::Text { at, text, .. } => {
@@ -359,6 +367,7 @@ impl Mark {
             Kind::Arrow { from, to } => near_line(&[*from, *to], dot, slack + self.size),
             Kind::Pen { points } | Kind::Highlighter { points } => near_line(points, dot, slack + self.size / 2.0),
             Kind::Text { .. } | Kind::Number { .. } => self.bounds().holds(dot, slack),
+            Kind::Patch { .. } => false,
         }
     }
 
@@ -374,7 +383,7 @@ impl Mark {
                     (Handle::SouthWest, Dot::new(span.x, span.bottom())),
                 ]
             }
-            Kind::Pen { .. } | Kind::Highlighter { .. } | Kind::Text { .. } | Kind::Number { .. } => Vec::new(),
+            Kind::Pen { .. } | Kind::Highlighter { .. } | Kind::Text { .. } | Kind::Number { .. } | Kind::Patch { .. } => Vec::new(),
         }
     }
 
@@ -383,7 +392,7 @@ impl Mark {
         match &mut mark.kind {
             Kind::Pen { points } | Kind::Highlighter { points } => points.iter_mut().for_each(|dot| *dot = dot.shifted(dx, dy)),
             Kind::Text { at, .. } | Kind::Number { at, .. } => *at = at.shifted(dx, dy),
-            Kind::Rect { from, to, .. } | Kind::Ellipse { from, to, .. } | Kind::Line { from, to } | Kind::Arrow { from, to } | Kind::Mosaic { from, to, .. } | Kind::Blur { from, to } | Kind::Spotlight { from, to } | Kind::Magnify { from, to } => {
+            Kind::Rect { from, to, .. } | Kind::Ellipse { from, to, .. } | Kind::Line { from, to } | Kind::Arrow { from, to } | Kind::Mosaic { from, to, .. } | Kind::Blur { from, to } | Kind::Spotlight { from, to } | Kind::Magnify { from, to } | Kind::Patch { from, to, .. } => {
                 *from = from.shifted(dx, dy);
                 *to = to.shifted(dx, dy);
             }

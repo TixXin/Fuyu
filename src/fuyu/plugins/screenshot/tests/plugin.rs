@@ -71,7 +71,7 @@ fn a_region_opens_the_cover_with_tools_buttons_and_the_set_style() {
     let style = open.style.expect("style");
     assert_eq!((style.color, style.level, style.fill), (0x0000_7aff, Level::Thick, Fill::Soft));
     let buttons: Vec<_> = open.buttons.iter().map(|button| (button.id.as_str(), button.key.as_deref())).collect();
-    assert_eq!(buttons, [("save", Some("ctrl-s")), ("text", None), ("redact", None), ("long", None)]);
+    assert_eq!(buttons, [("save", Some("ctrl-s")), ("text", None), ("translate", None), ("redact", None), ("long", None)]);
     assert_eq!(open.chosen, None);
 }
 

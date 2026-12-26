@@ -559,3 +559,24 @@ fn enter_on_a_button_presses_it_and_does_not_finish(cx: &mut TestAppContext) {
     cx.keys("tab enter");
     assert!(!told.take().contains(&Annotated::Done));
 }
+
+#[test]
+fn laid_text_takes_the_colour_around_it_shrinks_to_fit_and_cannot_be_picked() {
+    let dark = [30, 40, 90, 255];
+    let picture = Picture::new(200, 100, dark.repeat(200 * 100)).expect("a picture");
+    let area = Span { x: 20.0, y: 20.0, width: 100.0, height: 40.0 };
+    let one = Mark::patch(area, "ab", 20.0, &picture, &Blocks);
+    assert_eq!((one.color, one.size), (0x001e_285a, 20.0));
+    assert!(matches!(&one.kind, Kind::Patch { lines, .. } if lines.len() == 1 && lines[0] == "ab"));
+
+    let long = Mark::patch(area, "这是一段比原文长得多的译文 and more words", 20.0, &picture, &Blocks);
+    let Kind::Patch { lines, .. } = &long.kind else { panic!("not laid text") };
+    assert!(long.size < 20.0 && lines.len() > 1, "{} {lines:?}", long.size);
+    assert_eq!(lines.concat().replace(' ', ""), "这是一段比原文长得多的译文andmorewords");
+
+    let made = compose(&picture, std::slice::from_ref(&one), picture.whole(), picture.whole(), &Blocks).expect("painted").rgba();
+    let pixel = |x: usize, y: usize| made[(y * 200 + x) * 4..][..4].to_vec();
+    assert_eq!(pixel(21, 21), dark);
+    assert!((20..60).any(|y| (20..120).any(|x| pixel(x, y) == [255, 255, 255, 255])), "light ink on a dark ground");
+    assert_eq!(mark_at(&[one], Dot::new(60.0, 40.0), 6.0), None);
+}

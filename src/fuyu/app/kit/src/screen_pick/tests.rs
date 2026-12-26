@@ -9,7 +9,7 @@ use super::{
     *,
 };
 use crate::{
-    image_annotate::{Cut, Dot, Letters, Level, Mask, Picture, Style},
+    image_annotate::{Cut, Dot, Kind, Letters, Level, Mask, Picture, Span, Style},
     testing::{Log, Seen, show},
 };
 
@@ -519,4 +519,47 @@ fn the_long_bar_shows_what_happens_and_stops_turning_after_the_first_step(cx: &m
     cx.run_until_parked();
     cx.need(Role::Button, "继续自动滚动");
     assert_eq!(super::words::length(12345, false, crate::words::Lang::Zh), "高 12,345 px");
+}
+
+fn patches_on(stage: &mut Stage<'_>) -> Vec<(u32, Vec<String>)> {
+    let view = stage.view.clone();
+    stage.cx.update(|_, cx| {
+        view.read(cx)
+            .marks()
+            .iter()
+            .filter_map(|mark| if let Kind::Patch { lines, .. } = &mark.kind { Some((mark.color, lines.clone())) } else { None })
+            .collect()
+    })
+}
+
+fn lay(stage: &mut Stage<'_>, texts: &[&str]) {
+    let patches: Vec<Patch> = texts.iter().map(|text| Patch { area: Span { x: 50.0, y: 50.0, width: 120.0, height: 30.0 }, text: (*text).to_owned(), size: 20.0 }).collect();
+    let view = stage.view.clone();
+    stage.cx.update(|_, cx| view.update(cx, |pick, cx| pick.patch(patches, cx)));
+    stage.cx.run_until_parked();
+}
+
+#[gpui::test]
+fn text_laid_over_the_picture_switches_off_and_on_undoes_and_leaves_with_a_moved_box(cx: &mut TestAppContext) {
+    let buttons = vec![PickButton::new("translate", "languages", "翻译")];
+    let mut stage = open(cx, PickSpec { buttons, ..PickSpec::default() });
+    stage.click(200.0, 120.0);
+    lay(&mut stage, &["你好"]);
+    assert!(patches_on(&mut stage).is_empty(), "nothing was asked for yet");
+
+    stage.cx.press(Role::Button, "翻译");
+    lay(&mut stage, &["你好"]);
+    assert_eq!(patches_on(&mut stage), [(0x00c8_2828, vec!["你好".to_owned()])]);
+    lay(&mut stage, &["你好"]);
+    assert!(patches_on(&mut stage).is_empty(), "the same again takes them away");
+    lay(&mut stage, &["你好"]);
+    lay(&mut stage, &["世界"]);
+    assert_eq!(patches_on(&mut stage).len(), 1);
+    stage.cx.keys("ctrl-z");
+    assert_eq!(patches_on(&mut stage)[0].1, ["你好"]);
+
+    stage.cx.keys("right");
+    assert!(patches_on(&mut stage).is_empty(), "the box moved");
+    lay(&mut stage, &["你好"]);
+    assert!(patches_on(&mut stage).is_empty(), "an answer for the old box is dropped");
 }

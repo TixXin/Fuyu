@@ -16,7 +16,7 @@ use app_system_base::{
     test_dir::TestDir,
 };
 use fuyu_system_capture::{
-    pick::{Button, Chosen, Fill, Finish, Level, LongShot, Open, Redact, SAVE, Then},
+    pick::{Button, Chosen, Fill, Finish, Level, LongShot, Open, Patch, Patching, Redact, SAVE, Then},
     screen::{Brightness, Display, Rect},
 };
 use serde_json::{Value, json};
@@ -103,6 +103,7 @@ fn named(order: &Order) -> &'static str {
         Order::Open { .. } => "open",
         Order::Windows { .. } => "windows",
         Order::Mark { .. } => "mark",
+        Order::Patch { .. } => "patch",
         Order::GoOn { .. } => "go on",
         Order::Close { .. } => "close",
         Order::Escape { .. } => "escape",
@@ -286,6 +287,25 @@ fn areas_to_cover_are_moved_from_the_picture_to_the_screen() {
     rig.picks.redact("@a/b", Redact { session, areas }).unwrap();
     assert!(matches!(rig.order(), Order::Mark { areas, .. } if areas == [rect(2, 2, 3, 2)]));
     assert!(matches!(rig.order(), Order::GoOn { notice, .. } if notice.is_empty()));
+}
+
+#[test]
+fn text_to_lay_is_moved_from_the_picture_to_the_screen_and_the_press_is_answered() {
+    let rig = rig();
+    let (session, _) = rig.open(quiet());
+    let patch = |area| Patch { area, text: "你好".to_owned(), size: 12 };
+    let asked = |patches, notice: &str| Patching { session, patches, notice: notice.to_owned() };
+    assert_eq!(rig.picks.patch("@a/b", asked(Vec::new(), "")).unwrap_err().code, Code::Invalid);
+    rig.pick(session, Some("translate"));
+    rig.event();
+    let patches = vec![patch(rect(1, 1, 10, 10)), patch(rect(20, 20, 1, 1))];
+    assert_eq!(rig.picks.patch("@c/d", asked(patches.clone(), "")).unwrap_err().code, Code::NotFound);
+    assert_eq!(rig.picks.patch("@a/b", asked(vec![patch(rect(1, 1, 2, 2)); 513], "")).unwrap_err().code, Code::Invalid);
+    rig.picks.patch("@a/b", asked(patches, "有一段没译出来")).unwrap();
+    assert!(matches!(rig.order(), Order::Patch { patches, .. } if patches == [patch(rect(2, 2, 3, 2))]));
+    assert!(matches!(rig.order(), Order::GoOn { notice, .. } if notice == "有一段没译出来"));
+    rig.picks.patch("@a/b", asked(Vec::new(), "")).unwrap();
+    assert!(matches!(rig.order(), Order::Patch { patches, .. } if patches.is_empty()));
 }
 
 #[test]

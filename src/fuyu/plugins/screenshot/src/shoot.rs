@@ -80,7 +80,7 @@ fn origin(window: Window) -> Origin {
 }
 
 fn built_in_buttons(env: &Env) -> Vec<Button> {
-    [(SAVE, "download", Some("ctrl-s")), ("text", "scan-text", None), ("redact", "eye-off", None), ("long", "square-bottom-dashed-scissors", None)]
+    [(SAVE, "download", Some("ctrl-s")), ("text", "scan-text", None), ("translate", "languages", None), ("redact", "eye-off", None), ("long", "square-bottom-dashed-scissors", None)]
         .into_iter()
         .map(|(id, icon, key)| Button {
             id: id.to_owned(),
@@ -258,6 +258,7 @@ impl Screenshot {
 
     pub(crate) fn close(&mut self, session: u64, cx: &mut Cx<Act>) {
         self.current.take_if(|(current, _)| *current == session);
+        self.forget_translation(session);
         self.finish(session, Then::Close, cx);
     }
 
@@ -279,6 +280,7 @@ impl Screenshot {
                 "long" => self.roll(session, shot, want.origin, cx),
                 "text" => self.take(session, Job::Text, shot, want.origin, cx),
                 "redact" => self.redact(session, shot, cx),
+                "translate" => self.translate(session, shot, cx),
                 other => match other.rsplit_once('/') {
                     Some((plugin, action)) => self.run_toolbar_action(session, plugin, action, shot, want.origin, cx),
                     None => {
@@ -290,7 +292,10 @@ impl Screenshot {
             What::Color { color } => self.color(session, color, cx),
             What::Hints { shown } => self.hints = Some(shown),
             What::Styled { style } => self.style = Some(style),
-            What::Cancelled => self.current = None,
+            What::Cancelled => {
+                self.current = None;
+                self.forget_translation(session);
+            }
             What::Failed { reason, open } => {
                 eprintln!("the pick failed: {reason}");
                 if !open {

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use app_kit::{
     image_annotate::Mark,
-    screen_pick::{PickEvent, PickScreen, PickSession, PickSpec, PickWindow},
+    screen_pick::{Patch, PickEvent, PickScreen, PickSession, PickSpec, PickWindow},
 };
 use app_shell_core::place::Rect;
 use app_shell_native::{Moment, Panel, Reason, screens};
@@ -152,6 +152,14 @@ impl Covers {
         if let Some(id) = self.session.read(cx).holder() {
             self.in_cover(id, cx, |sheet, _, cx| {
                 sheet.pick.update(cx, |pick, cx| pick.add(marks, cx));
+            });
+        }
+    }
+
+    pub fn patch(&mut self, patches: Vec<Patch>, cx: &mut Context<Self>) {
+        if let Some(id) = self.session.read(cx).holder() {
+            self.in_cover(id, cx, |sheet, _, cx| {
+                sheet.pick.update(cx, |pick, cx| pick.patch(patches, cx));
             });
         }
     }

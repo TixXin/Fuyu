@@ -20,7 +20,7 @@ use crate::{
     context_menu::{MenuButton, MenuGroup, MenuItem, MenuSpec},
     control::{Choose, Lettered},
     icon::IconSource,
-    image_annotate::{Act, Cut, Dot, Down, Editor, Extra, Letters, Mark, Picture, Style, Tool, Typing, button_key, compose, step, system_letters, toolbar},
+    image_annotate::{Act, Cut, Dot, Down, Editor, Extra, Letters, Mark, Picture, Span, Style, Tool, Typing, button_key, compose, step, system_letters, toolbar},
     input::{Input, InputSent, InputSpec, SendWhen},
     popup::watch_bounds,
     textarea::{Textarea, TextareaSent, TextareaSpec},
@@ -39,6 +39,13 @@ const REACH: f32 = 6.0;
 const GAP: f32 = 8.0;
 const SHOWN: usize = 6;
 const FIELD: f32 = 220.0;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Patch {
+    pub area: Span,
+    pub text: String,
+    pub size: f32,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PickButton {
@@ -109,6 +116,8 @@ pub struct ScreenPick {
     focus: FocusHandle,
     under_pointer: bool,
     selection: Option<Cut>,
+    delivered: Option<Cut>,
+    patched: Option<Cut>,
     pointer: Option<Dot>,
     level: (Vec<Cut>, usize),
     wheel: f32,
@@ -184,6 +193,8 @@ impl ScreenPick {
             measuring: false,
             ruler: None,
             notice: None,
+            delivered: None,
+            patched: None,
             writing: None,
             sizing: None,
             layers: Layers::default(),
@@ -211,6 +222,20 @@ impl ScreenPick {
             self.editor.add(marks);
             self.changed(cx);
         }
+    }
+
+    pub fn patch(&mut self, patches: Vec<Patch>, cx: &mut Context<Self>) {
+        if self.chosen().is_none() || self.chosen() != self.delivered {
+            return;
+        }
+        let marks = patches.iter().map(|patch| Mark::patch(patch.area, &patch.text, patch.size, &self.picture, self.letters.as_ref())).collect();
+        self.editor.patch(marks);
+        self.patched = self.delivered;
+        self.changed(cx);
+    }
+
+    fn unpatch_a_moved_box(&mut self) -> bool {
+        self.selection != self.patched && self.editor.unpatch()
     }
 
     pub fn notice(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
@@ -445,6 +470,10 @@ impl ScreenPick {
         }
         self.editor.cancel();
         self.drag = None;
+        self.unpatch_a_moved_box();
+        if button.is_some() {
+            self.delivered = Some(area);
+        }
         let Some(picture) = compose(&self.picture, self.editor.marks(), area, area, self.letters.as_ref()) else { return };
         let made = Box::new(Picked { screen: self.screen, area, window: geometry::window_of(&self.windows, area, self.picture.whole()), marks: self.editor.marks().to_vec(), picture });
         self.session.update(cx, |session, cx| match button {
@@ -637,6 +666,9 @@ impl ScreenPick {
 
 impl Render for ScreenPick {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.unpatch_a_moved_box() {
+            cx.defer_in(window, |this, _, cx| this.changed(cx));
+        }
         self.refresh(window, cx);
         let theme = Theme::of(cx);
         let lang = theme.lang;

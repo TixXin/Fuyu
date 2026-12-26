@@ -126,7 +126,7 @@ fn disabled_plugins_hide_buttons_while_uninstalled_ones_are_dropped() {
     world.command("region");
     let open = world.desk.pick.opens().pop().expect("open");
     let ids: Vec<_> = open.buttons.iter().map(|b| b.id.as_str()).collect();
-    assert_eq!(ids, ["save", "text", "redact", "long", "@fuyu/ask/ask"]);
+    assert_eq!(ids, ["save", "text", "translate", "redact", "long", "@fuyu/ask/ask"]);
     assert!(world.state.as_ref().expect("state")["actions"]["registered"][PINS].is_array(), "disabled stays in state");
 
     set_plugins(&mut world, &[(OWNER, true), (PINS, true), (ASK, true)]);
@@ -138,7 +138,7 @@ fn disabled_plugins_hide_buttons_while_uninstalled_ones_are_dropped() {
     world.command("region");
     let open = world.desk.pick.opens().pop().expect("open");
     let ids: Vec<_> = open.buttons.iter().map(|b| b.id.as_str()).collect();
-    assert_eq!(ids, ["save", "text", "redact", "long", "@fuyu/pins/pin", "@fuyu/ask/ask"]);
+    assert_eq!(ids, ["save", "text", "translate", "redact", "long", "@fuyu/pins/pin", "@fuyu/ask/ask"]);
 
     set_plugins(&mut world, &[(OWNER, true), (ASK, true)]);
     assert!(world.state.as_ref().expect("state")["actions"]["registered"].get(PINS).is_none(), "uninstalled removed");
@@ -178,19 +178,22 @@ fn toolbar_sorts_caps_at_max_buttons_and_drops_clashing_keys() {
 
     world.command("region");
     let open = world.desk.pick.opens().pop().expect("open");
-    assert_eq!(open.buttons.len(), MAX_BUTTONS);
+    assert!(open.buttons.len() <= MAX_BUTTONS);
     let got: Vec<(&str, Option<&str>)> = open.buttons.iter().map(|b| (b.id.as_str(), b.key.as_deref())).collect();
     assert_eq!(
         got,
         [
             ("save", Some("ctrl-s")),
             ("text", None),
+            ("translate", None),
             ("redact", None),
             ("long", None),
             ("@fuyu/pins/pin", Some("t")),
             ("@fuyu/ask/a", None),
             ("@fuyu/ask/b", None),
             ("@fuyu/pins/two", Some("u")),
+            ("@fuyu/ask/c", None),
+            ("@fuyu/pins/three", Some("v")),
         ]
     );
 

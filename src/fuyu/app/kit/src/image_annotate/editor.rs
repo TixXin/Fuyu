@@ -282,6 +282,29 @@ impl Editor {
         self.commit(next);
     }
 
+    pub fn patch(&mut self, patches: Vec<Mark>) {
+        let shown: Vec<&Mark> = self.marks.iter().filter(|mark| mark.is_patch()).collect();
+        let same = shown.len() == patches.len() && shown.iter().zip(&patches).all(|(shown, new)| *shown == new);
+        if same && patches.is_empty() {
+            return;
+        }
+        let mut next = if same { Vec::new() } else { patches };
+        next.extend(self.marks.iter().filter(|mark| !mark.is_patch()).cloned());
+        self.cancel();
+        self.picked = None;
+        self.commit(next);
+    }
+
+    pub fn unpatch(&mut self) -> bool {
+        if !self.marks.iter().any(Mark::is_patch) {
+            return false;
+        }
+        self.marks.retain(|mark| !mark.is_patch());
+        self.picked = None;
+        self.version += 1;
+        true
+    }
+
     fn replace(&mut self, index: usize, mark: Mark) {
         let mut next = self.marks.clone();
         next[index] = mark;

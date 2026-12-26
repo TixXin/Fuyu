@@ -7,6 +7,7 @@ use super::{
     held::{Fresh, Held},
     letters::{Letters, Mask},
     mark::{Dot, Fill, Kind, LINE_HEIGHT, Mark, Span},
+    patch::{PATCH_LINE, patch_pad},
 };
 
 const SOFT: u8 = 71;
@@ -339,6 +340,19 @@ impl Brush<'_, '_> {
             Kind::Magnify { from, to } => self.magnify(Span::between(*from, *to), mark),
             Kind::Text { at, text, boxed } => self.words(*at, text, *boxed, mark),
             Kind::Number { at, value } => self.number(*at, *value, mark),
+            Kind::Patch { from, to, lines } => self.patch(Span::between(*from, *to), lines, mark),
+        }
+    }
+
+    fn patch(&mut self, area: Span, lines: &[String], mark: &Mark) {
+        let area = Cut::rounded(area).span();
+        self.fill(Rect::from_xywh(area.x, area.y, area.width, area.height).map(PathBuilder::from_rect), mark.color, 255);
+        let (pad, step) = (patch_pad(mark.size), mark.size * PATCH_LINE);
+        let top = area.y + pad.max((area.height - lines.len() as f32 * step) / 2.0) + (step - mark.size) / 2.0;
+        for (index, line) in lines.iter().enumerate() {
+            if let Some(mask) = self.letters.mask(line, mark.size) {
+                self.stamp(&mask, (area.x + pad).round() as i32, (top + index as f32 * step).round() as i32, ink_on(mark.color));
+            }
         }
     }
 

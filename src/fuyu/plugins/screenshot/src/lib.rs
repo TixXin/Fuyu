@@ -11,6 +11,7 @@ pub mod redact;
 mod run_action;
 pub mod save;
 mod shoot;
+mod translate;
 mod trigger;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -93,6 +94,10 @@ pub struct Screenshot {
     reserved_saves: Pool,
     #[serde(skip)]
     tickets: SharedTickets,
+    #[serde(skip)]
+    translation: Option<translate::Translation>,
+    #[serde(skip)]
+    stamp: u64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -153,6 +158,10 @@ pub enum Act {
     BeginTake(u64, Take),
     #[serde(skip)]
     EndTake(u64, Box<Result<TakeFinished, Failure>>),
+    #[serde(skip)]
+    Words(u64, Result<Recognized, Failure>),
+    #[serde(skip)]
+    Translated(u64, Vec<translate::Piece>, Result<String, Failure>),
     #[serde(skip)]
     OldPlanned(Result<old::Planned, Failure>),
     #[serde(skip)]
@@ -289,6 +298,8 @@ impl Plugin for Screenshot {
             Act::ActionRan(slot, problem, message) => self.action_ran(*slot, problem, message, cx),
             Act::BeginTake(ticket, request) => self.begin_take(ticket, request, cx),
             Act::EndTake(ticket, done) => self.end_take(ticket, *done, cx),
+            Act::Words(stamp, text) => self.words(stamp, text, cx),
+            Act::Translated(stamp, batch, answer) => self.translated(stamp, batch, answer, cx),
         }
     }
 }

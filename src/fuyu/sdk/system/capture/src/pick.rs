@@ -7,8 +7,8 @@
 //! [`ScreenPick::open`] returns at once. Everything the user then does arrives as a
 //! [`ScreenPickV1::picked`] event that only the plugin which opened the cover receives. After
 //! [`What::Done`] or [`What::Button`] the cover stays until the plugin answers with
-//! [`ScreenPick::finish`] or, for a button, [`ScreenPick::redact`]; until then further button
-//! presses are dropped. `Esc` closes the cover, also while the plugin has not answered; with
+//! [`ScreenPick::finish`] or, for a button, [`ScreenPick::redact`] or [`ScreenPick::patch`];
+//! until then further button presses are dropped. `Esc` closes the cover, also while the plugin has not answered; with
 //! drawings on it the first press only warns and a second one within a few seconds closes.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -22,10 +22,16 @@ use crate::screen::Rect;
 pub const SERVICE: &str = "screen-pick/v1";
 
 /// The most buttons one cover can offer.
-pub const MAX_BUTTONS: usize = 8;
+pub const MAX_BUTTONS: usize = 12;
 
 /// The most areas one [`Redact`] can cover.
 pub const MAX_REDACTIONS: usize = 512;
+
+/// The most patches one [`Patching`] can lay.
+pub const MAX_PATCHES: usize = 512;
+
+/// The most characters all the patches of one [`Patching`] can hold together.
+pub const MAX_PATCH_CHARS: usize = 100_000;
 
 /// A drawing tool of the cover.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -248,6 +254,36 @@ pub struct Redact {
     pub areas: Vec<Rect>,
 }
 
+/// Text laid over a part of the picture.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Patch {
+    /// The part it covers, in pixels of the picture.
+    pub area: Rect,
+    /// What is written on it.
+    pub text: String,
+    /// How tall the letters should be, in pixels of the picture. They are made smaller if the
+    /// text does not fit.
+    pub size: u32,
+}
+
+/// Lay text over the picture that the latest [`What::Button`] delivered, for instance its
+/// translation. Each patch covers its area with the colour around it and writes the text on top.
+///
+/// They replace the patches laid before; asking for exactly those that are shown takes them away,
+/// so that one button can switch between both. The user can undo them, and they are gone when the
+/// rectangle is moved. The cover stays.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Patching {
+    /// The cover.
+    pub session: u64,
+    /// At most [`MAX_PATCHES`]. Empty takes the shown ones away.
+    pub patches: Vec<Patch>,
+    /// Said on the cover, already in the user's language. Empty says nothing.
+    pub notice: String,
+}
+
 /// What becomes of the cover.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -283,6 +319,8 @@ service! {
         async fn long(LongShot) -> Opened;
         /// Black out parts of the picked picture.
         async fn redact(Redact) -> ();
+        /// Lay text over parts of the picked picture.
+        async fn patch(Patching) -> ();
         /// Close the cover or let the user go on.
         async fn finish(Finish) -> ();
         /// What the user does on the cover this plugin opened.
@@ -297,6 +335,7 @@ pub struct FakeScreenPick {
     opens: Mutex<Vec<Open>>,
     longs: Mutex<Vec<LongShot>>,
     redactions: Mutex<Vec<Redact>>,
+    patchings: Mutex<Vec<Patching>>,
     finishes: Mutex<Vec<Finish>>,
     busy: Mutex<bool>,
 }
@@ -315,6 +354,11 @@ impl FakeScreenPick {
     /// The redactions asked for, oldest first.
     pub fn redactions(&self) -> Vec<Redact> {
         lock(&self.redactions).clone()
+    }
+
+    /// The patches asked for, oldest first.
+    pub fn patchings(&self) -> Vec<Patching> {
+        lock(&self.patchings).clone()
     }
 
     /// The answers given, oldest first.
@@ -361,6 +405,11 @@ impl ScreenPick for FakeScreenPick {
 
     fn redact(&self, _caller: Caller, request: Redact) -> BoxFuture<'_, Result<(), Failure>> {
         lock(&self.redactions).push(request);
+        done(Ok(()))
+    }
+
+    fn patch(&self, _caller: Caller, request: Patching) -> BoxFuture<'_, Result<(), Failure>> {
+        lock(&self.patchings).push(request);
         done(Ok(()))
     }
 

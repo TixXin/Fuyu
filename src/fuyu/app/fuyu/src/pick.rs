@@ -2,7 +2,7 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use app_kit::{
     image_annotate::{Cut, Fill, Level, Mark, Picture, Span, Style, Tool},
-    screen_pick::{LongAct, LongPhase, LongShown, PickButton, PickEvent, PickScreen, PickSpec, PickWindow, Picked},
+    screen_pick::{LongAct, LongPhase, LongShown, Patch, PickButton, PickEvent, PickScreen, PickSpec, PickWindow, Picked},
 };
 use app_shell_core::place::Rect;
 use app_shell_native::{Screen, Spot, cursor, nearest, screens};
@@ -46,6 +46,7 @@ impl Picking {
             Order::Open { session, open, screens, ear } => self.open(session, &open, screens, ear, cx),
             Order::Windows { session, screen, windows } => self.on(session, cx, |covers, cx| covers.set_windows(screen, windows.into_iter().map(window).collect(), cx)),
             Order::Mark { session, areas } => self.on(session, cx, |covers, cx| covers.add(areas.into_iter().map(redaction).collect(), cx)),
+            Order::Patch { session, patches } => self.on(session, cx, |covers, cx| covers.patch(patches.into_iter().map(patch).collect(), cx)),
             Order::GoOn { session, notice } => self.on(session, cx, |covers, cx| covers.go_on(notice, cx)),
             Order::Close { session } => {
                 self.on(session, cx, |covers, cx| covers.close(cx).detach());
@@ -240,6 +241,11 @@ fn window(found: Found) -> PickWindow {
 
 fn redaction(area: Area) -> Mark {
     Mark::redaction(Span { x: area.x as f32, y: area.y as f32, width: area.width as f32, height: area.height as f32 })
+}
+
+fn patch(patch: app_system_all::picking::Patch) -> Patch {
+    let area = patch.area;
+    Patch { area: Span { x: area.x as f32, y: area.y as f32, width: area.width as f32, height: area.height as f32 }, text: patch.text, size: patch.size as f32 }
 }
 
 fn selection(button: Option<String>, picked: &Picked) -> Box<Selection> {
