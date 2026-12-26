@@ -1,11 +1,13 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use fuyu_command::{Failed, Options, Sdk, build, check, dev, docs, scaffold_with};
+use fuyu_command::{Diagnostic, Failed, Options, Report, Sdk, build, check, dev, docs, node, scaffold_with};
 
 const USAGE: &str = "用法 / usage:
-  fuyu plugin new <文件夹 dir> [--template basic|page|settings|service|command] [--author <名字 name>] [--sdk <开发包目录 sdk dir>]
+  fuyu plugin new <文件夹 dir> [--runtime rust] [--template basic|page|settings|service|command] [--author <名字 name>] [--sdk <开发包目录 sdk dir>]
+  fuyu plugin new <文件夹 dir> --runtime node [--author <名字 name>] [--sdk <开发包目录 sdk dir>]
   fuyu plugin check <文件夹 dir> [--json] [--target-dir <dir>] [--out <dir>]
+  fuyu plugin check [--json]  (Node 插件目录内 / in a Node plugin directory)
   fuyu plugin docs [<服务或接入点 service or point>]
   fuyu plugin build [<文件夹 dir>] [--target-dir <dir>] [--out <dir>]
   fuyu plugin dev [<文件夹 dir>] [--app <主程序 app exe>] [--target-dir <dir>] [--out <dir>]";
@@ -41,10 +43,20 @@ fn command(mut args: Vec<String>) -> Result<ExitCode, Failed> {
         return Ok(ExitCode::SUCCESS);
     }
     if command == "new" {
+        let runtime = flag(&mut args, "--runtime")?;
         let template = flag(&mut args, "--template")?;
         let author = flag(&mut args, "--author")?;
         let sdk = flag(&mut args, "--sdk")?;
         let dir = directory(args)?.ok_or_else(usage)?;
+        match runtime.as_deref() {
+            Some("node") if template.is_none() => {
+                node::scaffold(&dir, author.as_deref().unwrap_or("me"), sdk.as_deref())?;
+                println!("建好了 / created: {}", dir.display());
+                return Ok(ExitCode::SUCCESS);
+            }
+            None | Some("rust") => {}
+            _ => return Err(usage()),
+        }
         let inside = dir.parent().and_then(|plugins| {
             let named = plugins.file_name().is_some_and(|name| name == "plugins");
             let root = plugins.parent().unwrap_or(plugins);
@@ -100,7 +112,7 @@ fn options(mut args: Vec<String>, required: bool) -> Result<Options, Failed> {
     let out = flag(&mut args, "--out")?.map(PathBuf::from);
     let dir = match directory(args)? {
         Some(dir) => dir,
-        None if required => return Err(Failed(USAGE.into())),
+        None if required && !node::selected(std::path::Path::new(".")) => return Err(Failed(USAGE.into())),
         None => PathBuf::from("."),
     };
     Ok(Options { dir, target_dir, out })
@@ -118,7 +130,29 @@ fn flag(args: &mut Vec<String>, name: &str) -> Result<Option<String>, Failed> {
 
 fn check_plugin(mut args: Vec<String>) -> Result<ExitCode, Failed> {
     let json = args.iter().position(|arg| arg == "--json").map(|index| args.remove(index)).is_some();
-    let report = check(&options(args, true)?);
+    let options = options(args, true)?;
+    let dir = &options.dir;
+    let packed = !dir.join("Cargo.toml").exists() && dir.join("plugin.toml").is_file();
+    let report = if !packed && node::selected(dir) {
+        let result = node::check(dir);
+        if !json {
+            result?;
+            println!("检查通过 / checked: {}", dir.display());
+            return Ok(ExitCode::SUCCESS);
+        }
+        let mut report = Report::default();
+        if let Err(error) = result {
+            report.errors.push(Diagnostic {
+                file: dir.clone(),
+                line: 1,
+                message: error.0,
+                fix: "按提示修正 Node 插件后重新检查 / fix the reported Node plugin error and check again".into(),
+            });
+        }
+        report
+    } else {
+        check(&options)
+    };
     let ok = report.errors.is_empty();
     if json {
         println!("{}", serde_json::to_string(&report)?);

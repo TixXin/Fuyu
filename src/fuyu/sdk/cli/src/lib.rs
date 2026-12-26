@@ -4,6 +4,7 @@ mod docs;
 mod failed;
 mod manifest;
 mod new;
+pub mod node;
 mod package;
 
 pub use check::{Diagnostic, Report, check};

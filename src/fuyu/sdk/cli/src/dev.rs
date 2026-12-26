@@ -17,8 +17,9 @@ use crate::package::{attempt, id_of};
 use crate::{Failed, Options};
 
 const LOOK_EVERY: Duration = Duration::from_millis(500);
-const WATCHED: [&str; 11] = [
+const WATCHED: [&str; 16] = [
     "Cargo.toml", "plugin.toml", "build.rs", "src", "text", "assets", "dist", "package.json", "README.md", "CHANGELOG.md", "LICENSE",
+    "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "tsconfig.json",
 ];
 static STOP: AtomicBool = AtomicBool::new(false);
 
@@ -31,8 +32,15 @@ pub fn stamp(dir: &Path) -> (u64, Option<SystemTime>) {
 
 fn snapshot(dir: &Path) -> Snapshot {
     let mut seen = Snapshot::new();
+    let node = crate::node::selected(dir);
     for name in WATCHED {
+        if node && name == "dist" {
+            continue;
+        }
         visit(dir.join(name), &mut seen);
+    }
+    if let Some(path) = crate::node::extra_source(dir) {
+        visit(path, &mut seen);
     }
     seen
 }
@@ -124,7 +132,7 @@ fn explanation(summary: &str, said: &str) -> String {
 fn once(options: &Options, app: Option<&Path>, last_id: &mut Option<String>) -> Option<Outcome> {
     let mut said = String::new();
     let cargo = options.dir.join("Cargo.toml");
-    let result = if cargo.is_file() || options.dir.join("plugin.toml").is_file() {
+    let result = if cargo.is_file() || options.dir.join("plugin.toml").is_file() || crate::node::selected(&options.dir) {
         attempt(options, Some(&mut said))
     } else {
         Err(Failed(format!("请补上插件清单 / missing manifest: {}", cargo.display())))

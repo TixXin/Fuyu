@@ -1,0 +1,69 @@
+import type { Failure } from './generated/api.js'
+import type { Context } from './index.js'
+
+export type Json = null | boolean | number | bigint | string | Json[] | { [key: string]: Json }
+export type Stored = null | boolean | number | string | Stored[] | { [key: string]: Stored }
+export type ByteSource = Uint8Array | { bytes: Uint8Array } | { inline: Uint8Array } | { blob: bigint }
+export interface Blobs {
+  read(source: ByteSource, options?: { release?: boolean; limit?: bigint; signal?: AbortSignal }): Promise<Uint8Array>
+  release(id: bigint): Promise<boolean>
+}
+declare const payload: unique symbol
+export interface Method<I = unknown, O = unknown, Stream extends boolean = boolean> {
+  readonly [payload]?: [I, O]
+  readonly input: unknown
+  readonly output: unknown
+  readonly stream: Stream
+  readonly budget_ms: number
+}
+export interface Signal<I = unknown, O = unknown, Kind extends 'event' | 'state' = 'event' | 'state'> {
+  readonly [payload]?: [I, O]
+  readonly input: unknown
+  readonly output: unknown
+  readonly kind: Kind
+  readonly signal: string
+  readonly service: string
+}
+export interface Service<
+  Name extends string = string,
+  Methods extends Record<string, Method> = Record<string, Method>,
+  States extends Record<string, Signal> = Record<string, Signal>,
+  Events extends Record<string, Signal> = Record<string, Signal>
+> {
+  readonly name: Name
+  readonly methods: Methods
+  readonly states: States
+  readonly events: Events
+}
+export type Request<M> = M extends Method<infer I> ? I : never
+export type Answer<M> = M extends Method<unknown, infer O> ? O : never
+export type WatchParam<S> = S extends Signal<infer I> ? I : never
+export type SignalValue<S> = S extends Signal<unknown, infer O> ? O : never
+export type CallOptions<M extends Method> = { signal?: AbortSignal } &
+  (M['stream'] extends true ? { onPart: (part: Answer<M>) => void } : {})
+export type Call<M extends Method> = (...args:
+  M['stream'] extends true ? [body: Request<M>, options: CallOptions<M>] :
+  [Request<M>] extends [null] ? [body?: null, options?: CallOptions<M>] :
+  [body: Request<M>, options?: CallOptions<M>]
+) => Promise<M['stream'] extends true ? null : Answer<M>>
+export type Methods<C extends Service> = { [K in keyof C['methods']]: Call<C['methods'][K]> }
+export type Client<C extends Service> = Methods<C> & { methods: Methods<C> }
+export type ProviderContext<M extends Method, A> = Context<A> & {
+  readonly caller: readonly string[]
+  readonly signal: AbortSignal
+  part: M['stream'] extends true ? (value: Answer<M>) => void : never
+}
+type Result<M extends Method> = M['stream'] extends true ? void :
+  [Answer<M>] extends [null] ? void | null : Answer<M>
+export type Provider<C extends Service, A> = {
+  [K in keyof C['methods']]?: (input: Request<C['methods'][K]>, cx: ProviderContext<C['methods'][K], A>) =>
+    Result<C['methods'][K]> | Promise<Result<C['methods'][K]>>
+}
+export interface ServiceContext<A> {
+  service<C extends Service>(contract: C): Client<C>
+  provide<C extends Service>(contract: C, implementation: Provider<NoInfer<C>, A>): void
+  watch<S extends Signal>(spec: S, param: WatchParam<S>,
+    then: (value: SignalValue<S>, meta: { watch: bigint; seq: bigint }) => A | undefined,
+    failed?: (failure: Failure) => A | undefined): () => void
+  publish<S extends Signal<null>>(spec: S, value: SignalValue<S>): void
+}

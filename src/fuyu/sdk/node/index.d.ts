@@ -1,0 +1,103 @@
+import type { Closed, Edit, Failure, Frame, Inbound, Outbound, Point, Surface, UserAct } from './generated/api.js'
+import type { Action, Banner, Button, Hover, Line, Node, Row, Stack, Text, Trail } from './generated/view.js'
+import type { nodes, points } from './generated/services.js'
+import type { Blobs, Json, ServiceContext, Stored } from './service.js'
+
+export * from './generated/services.js'
+export type * from './generated/api.js'
+export type * from './generated/view.js'
+export type * from './service.js'
+export type * as Contracts from './generated/contracts.js'
+export type * as System from './generated/system.js'
+
+export declare function action(value: unknown): Action
+export declare function surface<P extends Point>(point: P, id: string): { point: P; id: string }
+export declare function page(id?: string): { point: typeof points.IslandPage; id: string }
+export declare function checkView(node: Node): Node
+export declare function base64(value: Uint8Array): string
+export declare function bytes(text: string): Uint8Array
+export declare function parseWire(text: string): unknown
+export declare function stringifyWire(value: unknown): string
+
+type Kind = typeof nodes
+type Tree<K extends keyof Kind> = Extract<Node, Record<Kind[K], unknown>>
+type Props<K extends keyof Kind> = Tree<K> extends Record<Kind[K], infer P> ? P : never
+type Builders = { [K in keyof Kind]: (props: Props<K>) => Tree<K> }
+export declare const view: Builders & {
+  action: typeof action
+  row(children: Node[], props?: Omit<Stack, 'children' | 'across'>): { stack: Stack }
+  column(children: Node[], props?: Omit<Stack, 'children'>): { stack: Stack }
+  button(label: string, act: unknown, props?: Omit<Button, 'label' | 'on'>): { button: Button }
+  text(text: string, props?: Omit<Text, 'spans'>): { text: Text }
+}
+
+export type Texts = Record<'zh' | 'en', Record<string, string>>
+export interface Time {
+  readonly unixMs: bigint
+  readonly localMs: bigint
+  readonly utcOffsetMinutes: number
+}
+export interface Env {
+  readonly locale: string
+  readonly system: string
+  readonly dataDir: string
+  readonly settings: Readonly<Record<string, Json>>
+  readonly frame: Readonly<Frame>
+  readonly utcOffsetMinutes: number
+  time(): Time
+  text(key: string): string
+  isVisible(surface: Surface): boolean
+}
+type Contents = Record<typeof points.Collapsed, Trail> & Record<typeof points.Line, Line> &
+  Record<typeof points.Hover, Hover> & Record<typeof points.Banner, Banner>
+export interface Context<A> extends ServiceContext<A>, Omit<UserAct, 'action'> {
+  readonly env: Env
+  readonly signal: AbortSignal
+  readonly surface?: Surface
+  readonly memory: Stored
+  readonly blobs: Blobs
+  post(action: A): void
+  run<T>(task: PromiseLike<T>, then: (value: T) => A | undefined, failed?: (error: unknown) => A | undefined): void
+  onDispose(cleanup: () => void): void
+  remember(memory: Stored): void
+  rowsChanged(surface: Surface, list: string): void
+  edit(surface: Surface, key: string, edit: Edit): void
+  startAfresh(wanted: boolean): void
+  put<P extends keyof Contents>(surface: { point: P; id: string }, content: Contents[NoInfer<P>]): void
+  remove(surface: Surface): void
+  banner(id: string, content: Banner): void
+  hover(id: string, content: Hover): void
+  line(id: string, content: Line): void
+  trail(id: string, content: Trail): void
+}
+export interface Plugin<S, A> {
+  initial(): S
+  view(state: Readonly<S>, surface: Surface, env: Env): Node
+  act(state: S, action: A, cx: Context<A>): void
+  texts?: Texts
+  start?(state: S, cx: Context<A>): void
+  rows?(state: Readonly<S>, surface: Surface, list: string, from: number, to: number, env: Env): Row[]
+  visible?(state: S, surface: Surface, visible: boolean, cx: Context<A>): void
+  bannerClosed?(state: S, id: string, why: Closed, cx: Context<A>): void
+  command?(state: S, command: string, cx: Context<A>): void
+  settingsChanged?(state: S, cx: Context<A>): void
+  stateSaved?(state: S, saved: boolean, cx: Context<A>): void
+  stop?(state: S, cx: Context<A>): void
+}
+export interface RuntimeOptions {
+  push?(batch: Outbound[]): void
+  diagnostic?(problem: Failure): void
+  now?(): bigint
+  texts?: Texts
+}
+export interface Runtime<S> {
+  readonly state: Readonly<S> | undefined
+  turn(batch: Inbound[]): Outbound[]
+  turnJson(text: string, piece?: (text: string) => void): string
+  dispose(): void
+}
+export interface Definition<S, A> extends Plugin<S, A> {
+  createRuntime(options?: RuntimeOptions): Runtime<S>
+}
+export declare function definePlugin<S, A>(plugin: Plugin<S, A>): Definition<S, A>
+export declare function createRuntime<S, A>(plugin: Plugin<S, A>, options?: RuntimeOptions): Runtime<S>
