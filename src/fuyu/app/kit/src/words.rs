@@ -112,8 +112,8 @@ words! {
     Others: "更多", "More";
     SideHide: "收起侧栏", "Hide sidebar";
     SideShow: "展开侧栏", "Show sidebar";
-    SideToRight: "右键把侧栏换到右边", "Right-click to move the sidebar to the right";
-    SideToLeft: "右键把侧栏换到左边", "Right-click to move the sidebar to the left";
+    SideToRight: "长按拖到右边，或右键换边", "Hold and drag right, or right-click to switch sides";
+    SideToLeft: "长按拖到左边，或右键换边", "Hold and drag left, or right-click to switch sides";
     Undo: "撤销", "Undo";
     Close: "关闭", "Close";
     Rename: "改名", "Rename";
