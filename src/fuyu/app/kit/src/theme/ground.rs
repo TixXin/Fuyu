@@ -40,18 +40,35 @@ impl Ground {
             Self::Light => 0xff_ffff,
         }
     }
+
+    pub const fn sheet(self) -> u32 {
+        match self {
+            Self::Dark => 0x12_1116,
+            Self::SoftDark => 0x1e_1e20,
+            Self::SoftLight => 0xff_ffff,
+            Self::Light => 0xf7_f7f9,
+        }
+    }
 }
 
 impl Theme {
     pub fn on(&self, ground: Ground) -> Self {
+        self.over(ground.look(), ground.base())
+    }
+
+    pub fn on_sheet(&self, ground: Ground) -> Self {
+        self.over(ground.look(), ground.sheet())
+    }
+
+    fn over(&self, look: Look, base: u32) -> Self {
         Self {
             font: self.font.clone(),
             mono: self.mono.clone(),
             motion: self.motion,
             ..Self::new(&Spec {
-                look: ground.look(),
+                look,
                 lang: self.lang,
-                base: Some(ground.base()),
+                base: Some(base),
                 font_scale: self.font_scale,
                 zone: self.zone.clone(),
                 contrast: self.contrast,

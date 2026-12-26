@@ -1,19 +1,21 @@
 use std::rc::Rc;
 
 use app_kernel::Preferences;
-use app_kit::{Ground, Opt, Size, Theme, choice::Choice, stage, unit};
+use app_kit::{Ground, Opt, Radius, Size, Theme, choice::Choice, scope, stage, unit};
 use gpui::{
     App, AppContext, Bounds, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement,
-    Render, Styled, Task, TitlebarOptions, Window, WindowBounds, WindowControlArea, WindowHandle,
-    WindowOptions, div, point, px, size,
+    Render, Role, StatefulInteractiveElement, Styled, Task, TitlebarOptions, Window, WindowBounds,
+    WindowControlArea, WindowHandle, WindowOptions, div, point, px, size,
 };
 
 use crate::{CloseWindow, MinimizeWindow, Word, ZoomWindow};
 
 const USUAL: (f32, f32) = (1120.0, 760.0);
 const LEAST: (f32, f32) = (560.0, 420.0);
-const LIGHTS_AT: (f32, f32) = (16.0, 17.0);
-const TOP: f32 = 48.0;
+const LIGHTS_AT: (f32, f32) = (15.0, 14.0);
+const TOP: f32 = 42.0;
+const SIDE: f32 = 200.0;
+const HAIR: f32 = 0.5;
 const GROUND: &str = "settings-ground";
 
 pub struct FreshSettings {
@@ -102,15 +104,59 @@ impl FreshSettings {
     }
 }
 
+fn sidebar(theme: &Theme) -> impl IntoElement {
+    div()
+        .id("sidebar")
+        .role(Role::Navigation)
+        .aria_label(Word::Pages.shared(theme.lang))
+        .flex_none()
+        .w(unit(SIDE))
+        .h_full()
+}
+
+fn sheet(theme: Rc<Theme>) -> impl IntoElement {
+    let colors = theme.colors;
+    let inside = div()
+        .id("sheet")
+        .role(Role::Main)
+        .size_full()
+        .rounded(theme.radius(Radius::Large))
+        .border(px(HAIR))
+        .border_color(colors.line)
+        .bg(colors.base)
+        .overflow_hidden();
+    scope(theme, inside)
+}
+
 impl Render for FreshSettings {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = Rc::new(Theme::of(cx).on(self.ground));
+        let around = Theme::of(cx);
+        let theme = Rc::new(around.on(self.ground));
+        let inner = Rc::new(around.on_sheet(self.ground));
+        let gap = theme.space(Size::S);
         let frame = div()
             .size_full()
             .flex()
             .flex_col()
             .bg(theme.colors.base)
-            .child(self.top(&theme, cx));
+            .child(self.top(&theme, cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .flex()
+                    .child(sidebar(&theme))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .pr(gap)
+                            .pb(gap)
+                            .child(sheet(inner)),
+                    ),
+            );
         div()
             .id("fresh-settings")
             .track_focus(&self.handle)
