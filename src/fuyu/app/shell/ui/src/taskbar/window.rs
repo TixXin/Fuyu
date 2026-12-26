@@ -55,19 +55,22 @@ impl Strip {
                 .ok();
             cx.new(|_| Sheet::new(host, name, light))
         });
-        self.making = true;
+        let opening_now = Rc::downgrade(self.making.insert(Rc::new(())));
         cx.spawn(async move |strip, cx| {
             match opening.await {
                 Ok(window) => {
                     let panel = kept.borrow_mut().take();
-                    if strip.update(cx, |strip, cx| strip.ready(Made { window, panel }, cx)).is_err() {
+                    if opening_now.upgrade().is_none()
+                        || strip.update(cx, |strip, cx| strip.ready(Made { window, panel }, cx)).is_err()
+                    {
                         drop(window.update(cx, |_, window, _| window.remove_window()));
                     }
                 }
-                Err(error) => {
+                Err(error) if opening_now.upgrade().is_some() => {
                     log::error!("the taskbar strip did not open: {error:#}");
                     drop(strip.update(cx, |strip, cx| strip.failed(cx)));
                 }
+                Err(_) => {}
             }
         })
         .detach();

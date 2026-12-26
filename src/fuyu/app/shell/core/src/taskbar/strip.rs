@@ -60,13 +60,14 @@ pub struct Seat {
     pub state: State,
     pub bar: Option<isize>,
     pub at: Option<Rect>,
+    pub logical: Option<Rect>,
     pub light: bool,
 }
 
 fn bar_for(bars: &[Bar], screen: Option<Rect>) -> Option<&Bar> {
     match screen {
         Some(screen) => bars.iter().find(|bar| bar.screen == screen),
-        None => bars.iter().find(|bar| bar.primary).or(bars.first()),
+        None => bars.iter().find(|bar| bar.primary),
     }
 }
 
@@ -91,12 +92,14 @@ pub fn seat(bars: &[Bar], want: Want) -> Seat {
     } else {
         State::Shown
     };
+    let at = span
+        .filter(|_| state == State::Shown)
+        .map(|span| bar.place(span));
     Seat {
         state,
         bar: Some(bar.id),
-        at: span
-            .filter(|_| state == State::Shown)
-            .map(|span| bar.place(span)),
+        at,
+        logical: at.map(|frame| crate::popup::logical(frame, bar.scale as f32)),
         light: bar.light,
     }
 }

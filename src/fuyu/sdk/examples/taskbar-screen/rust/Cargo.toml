@@ -1,0 +1,35 @@
+[package]
+name = "taskbar-rust"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fuyu-plugin = { path = "../../../plugin" }
+fuyu-contracts-island = { path = "../../../contracts/island" }
+fuyu-system-capture = { path = "../../../system/capture" }
+serde = { version = "1", features = ["derive"] }
+
+[package.metadata.fuyu]
+id = "@sample/taskbar-rust"
+runtime = "rust"
+title = { zh = "任务栏选屏 · Rust", en = "Taskbar display · Rust" }
+summary = { zh = "把小条放到指定屏幕，点它打开面板。", en = "Place a strip on a display and click it to open a panel." }
+systems = ["windows"]
+categories = ["tools"]
+icon = "assets/icon.svg"
+uses = ["island/v1", "screen/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "任务栏示例", en = "Taskbar demo" } },
+  { kind = "plugin-window/v1", id = "strip", window = "taskbar", width = 168, screen = "primary", screen_setting = "display", title = { zh = "小条", en = "Strip" } },
+  { kind = "plugin-window/v1", id = "panel", window = "small", title = { zh = "控制面板", en = "Controls" } },
+]
+settings = [
+  { key = "display", kind = "text", default = "primary", title = { zh = "任务栏显示器", en = "Taskbar display" }, help = { zh = "填 primary 或示例页列出的显示器 ID。", en = "Enter primary or a display ID from the demo page." } },
+]
