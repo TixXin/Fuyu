@@ -22,6 +22,7 @@ pub struct Sheet {
     stays: Stays,
     pinned: bool,
     pub(super) resizable: bool,
+    pub(super) docked: bool,
     resizing: Option<(Point, Rect)>,
 }
 
@@ -53,6 +54,7 @@ impl Sheet {
             stays,
             pinned: false,
             resizable: false,
+            docked: false,
             resizing: None,
         }
     }
@@ -162,8 +164,6 @@ impl Render for Sheet {
         let theme = Theme::of(cx);
         let host = Rc::clone(&self.host);
         let content = host.content(window, cx);
-        let bar = self.barred.then(|| self.bar(&theme));
-        let grip = self.resizable.then(|| self.grip(cx));
         let sheet = div()
             .id("popup")
             .role(Role::Dialog)
@@ -172,16 +172,21 @@ impl Render for Sheet {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .rounded(theme.radius(Radius::Large))
-            .bg(theme.colors.base)
-            .border_1()
-            .border_color(theme.colors.line_strong)
-            .capture_any_mouse_down(cx.listener(|sheet, _, _, cx| {
-                drop(sheet.popup.update(cx, |popup, cx| popup.touched(cx)));
-            }))
-            .children(bar)
-            .child(div().flex_1().min_h(px(0.0)).child(content))
-            .children(grip);
+            .bg(theme.colors.base);
+        let sheet = if self.docked {
+            sheet.child(content)
+        } else {
+            sheet
+                .rounded(theme.radius(Radius::Large))
+                .border_1()
+                .border_color(theme.colors.line_strong)
+                .capture_any_mouse_down(cx.listener(|sheet, _, _, cx| {
+                    drop(sheet.popup.update(cx, |popup, cx| popup.touched(cx)));
+                }))
+                .children(self.barred.then(|| self.bar(&theme)))
+                .child(div().flex_1().min_h(px(0.0)).child(content))
+                .children(self.resizable.then(|| self.grip(cx)))
+        };
         div()
             .size_full()
             .on_key_down(cx.listener(Self::key_down))

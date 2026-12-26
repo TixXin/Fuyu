@@ -36,6 +36,9 @@ impl Popup {
     }
 
     pub fn move_resize(&mut self, bounds: Rect, cx: &mut Context<Self>) {
+        if self.is_edge() {
+            return;
+        }
         let origin = (bounds.left, bounds.top);
         self.spec.size = size(bounds.width as f32, bounds.height as f32);
         self.spec.anchor = Anchor::At(origin);
@@ -153,7 +156,7 @@ impl Popup {
         let Some(bounds) = self.bounds() else { return };
         self.at = self.frame();
         self.spec.size = size(bounds.width as f32, bounds.height as f32);
-        if let (Some(panel), Some(window)) = (&self.panel, self.window)
+        if !self.is_edge() && let (Some(panel), Some(window)) = (&self.panel, self.window)
             && self.style.is_some_and(|style| !style.normal)
         {
             let panel = panel.clone();
@@ -177,6 +180,10 @@ impl Popup {
 
     pub(super) fn remember(&mut self, cx: &mut Context<Self>) {
         if !self.is_open() {
+            return;
+        }
+        if self.is_edge() {
+            self.settle_edge(cx);
             return;
         }
         self.report(cx);
