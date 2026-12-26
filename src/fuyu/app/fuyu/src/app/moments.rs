@@ -8,7 +8,7 @@ use super::{Front, SETTLED};
 
 impl Front {
     fn look_again(&self, cx: &mut AsyncApp) {
-        let (island, begun) = (self.island, self.begun);
+        let (island, begun) = (self.island(), self.begun);
         drop(look_above(island, begun, cx));
         cx.spawn(async move |cx| {
             cx.background_executor().timer(SETTLED).await;
@@ -29,8 +29,8 @@ impl Front {
             cx.update(|cx| self.plugins.desktop_looks(cx));
         }
         match moment {
-            Moment::Rescaled(_) | Moment::ScreensChanged | Moment::Resumed => drop(self.island.update(cx, |island, _, cx| island.screens_changed(cx))),
-            Moment::Pressed(at) => drop(self.island.update(cx, |island, window, cx| island.pressed(at, window, cx))),
+            Moment::Rescaled(_) | Moment::ScreensChanged | Moment::Resumed => drop(self.island().update(cx, |island, _, cx| island.screens_changed(cx))),
+            Moment::Pressed(at) => drop(self.island().update(cx, |island, window, cx| island.pressed(at, window, cx))),
             Moment::FrontChanged => self.look_again(cx),
             Moment::ComfortChanged => cx.update(|cx| self.redress(cx)),
             Moment::SessionEnding => log::info!("the session is about to end"),

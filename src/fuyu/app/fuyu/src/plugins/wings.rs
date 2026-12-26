@@ -25,6 +25,7 @@ use serde_json::Value;
 use super::{
     bridge::{At, Bridge},
     convert,
+    home::HOME,
     pages::pictured,
 };
 
@@ -196,7 +197,10 @@ impl Bridge {
         let Some(kernel) = self.kernel() else { return };
         let (settings, sides) = (self.wings.settings.borrow().clone(), self.wings.sides_on());
         let plugins = kernel.plugins();
-        let entries: Vec<PageEntry> = plugins.iter().flat_map(|plugin| self.entries(&kernel, plugin)).collect();
+        let mut entries: Vec<PageEntry> = plugins.iter().flat_map(|plugin| self.entries(&kernel, plugin)).collect();
+        if self.board().is_some() {
+            entries.insert(0, self.home_entry());
+        }
         for edge in WingEdge::BOTH {
             let on = match edge {
                 WingEdge::Left => sides.left,
@@ -245,6 +249,9 @@ impl Bridge {
     }
 
     fn beside_page(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
+        if page.key == HOME {
+            return self.home_page(size, cx);
+        }
         let made = self.page(page, size, window, cx);
         let Some(at) = At::of(Point::IslandPage, &page.key) else { return made };
         let room = whole(size);

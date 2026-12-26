@@ -234,6 +234,8 @@ impl RenderOnce for Select {
 
         let menu = open.then(|| {
             let (over, out) = (hand.clone(), hand.clone());
+            let close = hand.clone();
+            let top = crate::theme::popup_layer(cx, move |window, cx| close.close(window, cx));
             let field = search.as_ref().map(|search| {
                 dress(search, &theme, &Word::Search.shared(theme.lang), &Word::Search.shared(theme.lang), false, cx);
                 div()
@@ -269,7 +271,7 @@ impl RenderOnce for Select {
                 target,
                 360.0,
                 div().flex().flex_col().children(field).child(body).on_mouse_down_out(move |event: &MouseDownEvent, window, cx| {
-                    if !target.contains(&event.position) {
+                    if top() && !target.contains(&event.position) {
                         out.close(window, cx);
                     }
                 }),

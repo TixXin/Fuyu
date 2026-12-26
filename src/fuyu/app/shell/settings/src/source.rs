@@ -122,6 +122,18 @@ pub trait Source: Send + Sync + 'static {
         Ok(None)
     }
 
+    fn island_off(&self) -> bool {
+        false
+    }
+
+    fn set_island_off(&self, _off: bool) -> Result<(), String> {
+        Err("island switch unavailable".to_owned())
+    }
+
+    fn hover_plugins(&self) -> Vec<Offer> {
+        Vec::new()
+    }
+
     fn tray_cards(&self) -> Vec<Offer>;
 
     fn mac(&self) -> (MacSettings, Option<String>) {

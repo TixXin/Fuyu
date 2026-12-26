@@ -47,6 +47,7 @@ impl Front {
 
     pub(super) fn island_off(&self, off: bool, cx: &mut AsyncApp) {
         self.off.set(off);
+        drop(self.island().update(cx, |island, window, cx| island.temporary(false, window, cx)));
         let now = IslandNow::at_start(off);
         if self.shown.get() == now {
             self.apply_tray_settings(cx);
@@ -56,15 +57,15 @@ impl Front {
         self.tray_actions(cx);
     }
 
-    pub(super) fn after_fold(&self, cx: &mut AsyncApp) {
-        if self.off.get() && self.shown.get().is_shown() {
-            let open = self.island.update(cx, |island, _, _| island.is_open()).unwrap_or(false);
-            self.turn_to(self.shown.get().after_fold(true, open), cx);
+    pub(super) fn read_off(&self, cx: &mut AsyncApp) {
+        let off = self.tastes.kept().get::<bool>(OFF).ok().flatten().unwrap_or(false);
+        if off != self.off.get() {
+            self.island_off(off, cx);
         }
     }
 
     fn unfold(&self, cx: &mut AsyncApp) {
-        drop(self.island.update(cx, |island, window, cx| island.unfold(OpenedBy::Click, window, cx)));
+        drop(self.island().update(cx, |island, window, cx| island.unfold(OpenedBy::Click, window, cx)));
     }
 
     fn save_off(&self, off: bool, cx: &mut AsyncApp) {
@@ -90,17 +91,19 @@ impl Front {
         }
     }
 
-    fn turn_to(&self, now: IslandNow, cx: &mut AsyncApp) {
+    pub(super) fn turn_to(&self, now: IslandNow, cx: &mut AsyncApp) {
         let before = self.shown.replace(now);
         if before == now {
             return;
         }
+        log::info!(target: "app_island_visibility", "state {before:?} -> {now:?} off={}", self.off.get());
         let keys = if now == IslandNow::Behind { self.layer_keys() } else { String::new() };
-        drop(self.island.update(cx, |island, window, cx| {
+        drop(self.island().update(cx, |island, window, cx| {
             if !now.is_shown() {
                 island.fold(window, cx);
             }
             if before.is_shown() != now.is_shown() {
+                island.temporary(now.is_shown() && self.off.get(), window, cx);
                 island.show(now.is_shown(), window, cx);
             }
             if now == IslandNow::Behind {
@@ -125,7 +128,7 @@ impl Front {
         match (command, now) {
             (island_keys::OPEN, _) => {
                 self.step(IslandStep::Show { focused: false }, cx);
-                drop(self.island.update(cx, |island, window, cx| island.open_key_pressed(now != IslandNow::Shown, window, cx)));
+                drop(self.island().update(cx, |island, window, cx| island.open_key_pressed(now != IslandNow::Shown, window, cx)));
             }
             (island_keys::LAYER, IslandNow::Shown) => self.turn_to(IslandNow::Behind, cx),
             (island_keys::LAYER, IslandNow::Behind) => self.turn_to(IslandNow::Shown, cx),
@@ -135,7 +138,7 @@ impl Front {
 
     pub(super) fn apply_tray_settings(&self, cx: &mut AsyncApp) {
         let settings = self.tastes.tray();
-        let shown = icon_shown(settings.visible, !self.off.get());
+        let shown = icon_shown(settings.visible, !self.off.get() && (self.shown.get().is_shown() || self.windows.attached()));
         if let Some(Err(error)) = self.tray.borrow_mut().as_mut().map(|tray| tray.set_visible(shown)) {
             log::warn!("the tray icon visibility did not change: {error}");
         }
@@ -159,7 +162,7 @@ impl Front {
             Deed::PluginSettings => cx.update(|cx| self.settings.show(Target::Page(PLUGIN_SETTINGS), cx)),
             Deed::Page { key } => {
                 self.step(IslandStep::Show { focused: false }, cx);
-                drop(self.island.update(cx, |island, window, cx| island.open_at(Some(&key), OpenedBy::Click, window, cx)));
+                drop(self.island().update(cx, |island, window, cx| island.open_at(Some(&key), OpenedBy::Click, window, cx)));
             }
             Deed::Feature { plugin, id, .. } if plugin.is_empty() => match id.as_str() {
                 GUIDE => self.guide(Action::Guide, cx),
@@ -176,7 +179,7 @@ impl Front {
             Deed::Quiet(on) => {
                 let mut settings = self.tastes.island();
                 settings.scenes.quiet_in_fullscreen = on;
-                drop(self.island.update(cx, |island, _, cx| island.set_settings(settings.clone(), cx)));
+                drop(self.island().update(cx, |island, _, cx| island.set_settings(settings.clone(), cx)));
                 cx.update(|cx| self.tray_card.update(cx, |card, cx| card.update_state(|state| state.quiet = Some(on), cx)));
                 let (kept, shown, events) = (self.tastes.kept(), self.settings.clone(), self.events.clone());
                 cx.spawn(async move |cx| {
@@ -208,7 +211,7 @@ impl Front {
 
     pub(super) fn tray_menu(&self, cx: &mut AsyncApp) {
         self.list_in_tray();
-        let pop_up = self.island.update(cx, |_, window, _| self.tray.borrow().as_ref().and_then(|tray| tray.pop_up(window)));
+        let pop_up = self.island().update(cx, |_, window, _| self.tray.borrow().as_ref().and_then(|tray| tray.pop_up(window)));
         match pop_up {
             Ok(Some(pop_up)) => drop(pop_up()),
             _ => log::warn!("the tray menu has no window to open from"),

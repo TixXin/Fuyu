@@ -10,7 +10,7 @@ use app_shell_core::{
     bar::gestures::Gesture,
     place::Position,
 };
-use app_shell_ui::{Deed, HeaderEntry, Host, Notice as Shown, PageEntry};
+use app_shell_ui::{Deed, HeaderEntry, Host, Notice as Shown, PageEntry, SizeChange};
 use app_system_base::timer::{DueSink, Presentation, Timer};
 use fuyu_system_base::timer::{Due, Notice};
 use futures::channel::mpsc::UnboundedSender;
@@ -136,6 +136,7 @@ pub struct Desktop {
     pub card_keys: Arc<CardKeys>,
     pub last_page: Noted<String>,
     pub position: Noted<Option<Position>>,
+    pub sizes: UnboundedSender<SizeChange>,
     pub slips: Arc<Slips>,
     pub queued: Queued,
 }
@@ -163,6 +164,10 @@ impl Host for Desktop {
 
     fn utc_offset_minutes(&self) -> i32 {
         self.plugins.utc_offset_minutes()
+    }
+
+    fn plugin_banner(&self, plugin: &str) -> bool {
+        plugin != FUYU && self.plugins.plugin_banner(plugin)
     }
 
     fn settings_wanted(&self, _: &mut App) {
@@ -212,6 +217,14 @@ impl Host for Desktop {
             (Gesture::Command { plugin, command }, Some(engine)) => engine.press(plugin, command),
             _ => log::info!("nothing answers the gesture {gesture:?}"),
         }
+    }
+
+    fn visit_ended(&self) {
+        drop(self.events.unbounded_send(Event::Folded));
+    }
+
+    fn resized(&self, change: SizeChange, _: &mut App) {
+        drop(self.sizes.unbounded_send(change));
     }
 
     fn position_kept(&self, _: &App) -> Option<Position> {

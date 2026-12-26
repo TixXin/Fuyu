@@ -8,16 +8,16 @@ use std::{
 use app_kit::{Assets, Spec, Theme, toast::Toast};
 use app_sandbox::Sandbox;
 use app_shell_core::{
-    arbiter::desk::{Desk, Wishes},
+    arbiter::desk::Desk,
     tray::{Deed, IslandNow, IslandStep, MenuPick, icon_shown, reopened},
 };
-use app_shell_native::{Moment, Signals, TrayTold, comfort};
+use app_shell_native::{Moment, TrayTold, comfort};
 use app_shell_settings::{Desk as SettingsDesk, LoginItem, Reopen, TRAY, TROUBLE, Target, WINGS};
-use app_shell_ui::{Island, OpenIsland, board::welcome::{Action, Welcome}, tray::TrayCard};
+use app_shell_ui::{IslandWindows, board::welcome::{Action, Welcome}, tray::TrayCard};
 use futures::{StreamExt, channel::{mpsc::{UnboundedReceiver, UnboundedSender}, oneshot}};
 #[cfg(target_os = "macos")]
 use gpui::WindowingRequest;
-use gpui::{App, AppContext, AsyncApp, Entity, QuitMode, WindowHandle};
+use gpui::{App, AppContext, AsyncApp, Entity, QuitMode};
 
 use crate::{
     again::Again,
@@ -53,6 +53,7 @@ use crate::{
 };
 
 mod first;
+mod island;
 mod leaving;
 #[cfg(target_os = "macos")]
 mod mac;
@@ -61,10 +62,8 @@ mod rescue;
 mod tray;
 
 use leaving::{goodbye, say_goodbye};
-use moments::look_above;
 
 const SAYS_WHO: Duration = Duration::from_secs(8);
-const LOOK_AROUND: Duration = Duration::from_millis(800);
 const SETTLED: Duration = Duration::from_millis(400);
 
 pub enum Event {
@@ -83,6 +82,7 @@ pub enum Event {
     Migration(String),
     Ring(Ring),
     WindowGone,
+    IslandLost,
     Wings,
     ChooseWings,
     Tastes,
@@ -103,6 +103,7 @@ pub enum Event {
     Welcome(Welcome),
     IslandOff(Result<bool, String>),
     Folded,
+    IslandPreference,
     Market,
     Settings(String),
     Overview,
@@ -132,7 +133,7 @@ pub type Running = Arc<OnceLock<Engine>>;
 
 struct Front {
     begun: Instant,
-    island: WindowHandle<Island>,
+    windows: IslandWindows,
     goodbye: Arc<Goodbye>,
     lang: Cell<Lang>,
     leaving: Cell<bool>,
@@ -155,7 +156,7 @@ struct Front {
     tray_card: Entity<TrayCard>,
     login: Option<Arc<dyn LoginItem>>,
     shown: Cell<IslandNow>,
-    off: Rc<Cell<bool>>,
+    off: Cell<bool>,
     saving_off: Cell<bool>,
     first: first::First,
     said_who: Cell<bool>,
@@ -176,12 +177,12 @@ impl Front {
             return;
         }
         let toast = Toast::new("in-use", Word::NewInUse.text(self.lang.get())).icon("info").stay(SAYS_WHO);
-        drop(self.island.update(cx, |island, window, cx| island.say(toast, window, cx)));
+        drop(self.island().update(cx, |island, window, cx| island.say(toast, window, cx)));
     }
 
     fn show_handed_failures(&self, failed: Vec<handed::Failed>, cx: &mut AsyncApp) {
         for notice in handed::notices(&failed, self.lang.get()) {
-            drop(self.island.update(cx, |island, window, cx| {
+            drop(self.island().update(cx, |island, window, cx| {
                 let _ = island.notify_user(notice, window, cx);
             }));
         }
@@ -262,7 +263,7 @@ impl Front {
         self.list_in_tray();
         let now = app_system_base::clock::wall_ms() as f64;
         if let Some(notice) = about_update(&said, self.lang.get(), now) {
-            drop(self.island.update(cx, |island, window, cx| log::info!("about an update: {:?}", island.notify_user(notice, window, cx))));
+            drop(self.island().update(cx, |island, window, cx| log::info!("about an update: {:?}", island.notify_user(notice, window, cx))));
         }
     }
 
@@ -272,7 +273,7 @@ impl Front {
         }
         drop(self.tray.take());
         self.slips.stop();
-        drop(self.island.update(cx, |island, window, cx| island.close_up(window, cx)));
+        drop(self.island().update(cx, |island, window, cx| island.close_up(window, cx)));
         let (said, heard) = oneshot::channel::<()>();
         let restart = Arc::clone(&self.restart);
         say_and_see_it_end(Arc::clone(&self.goodbye), move || drop(said), move || restart.open_if_wanted());
@@ -296,7 +297,7 @@ impl Front {
             Event::Moment(moment) => self.moment(moment, cx),
             Event::Migration(text) => {
                 let toast = Toast::new("migration", text).icon("info").stay(SAYS_WHO);
-                drop(self.island.update(cx, |island, window, cx| island.say(toast, window, cx)));
+                drop(self.island().update(cx, |island, window, cx| island.say(toast, window, cx)));
             }
             Event::Tray(TrayTold::Clicked(icon)) => {
                 tray::ask_login(self.login.as_ref(), &self.events, cx);
@@ -313,7 +314,7 @@ impl Front {
             Event::Update(said) => self.updated(said, cx),
             Event::UpdatePicked(version) => self.pick_update(Some(version)),
             Event::UpdateProbe(reply) => {
-                if !self.leaving.get() && self.engine.get().is_some() && self.island.update(cx, |_, _, _| ()).is_ok() {
+                if !self.leaving.get() && self.engine.get().is_some() && self.island().update(cx, |_, _, _| ()).is_ok() {
                     let _ = reply.send(());
                 }
             }
@@ -336,7 +337,7 @@ impl Front {
                         self.step(IslandStep::Show { focused: true }, cx);
                     }
                     if action.opens_settings {
-                        cx.update(|cx| self.settings.show(Target::Page(TRAY), cx));
+                        cx.update(|cx| self.settings.show(if self.off.get() { Target::Overview } else { Target::Page(TRAY) }, cx));
                     }
                 }
                 self.wanted(asks, cx);
@@ -351,17 +352,17 @@ impl Front {
                 let settings = self.tastes.island();
                 let quiet = settings.scenes.quiet_in_fullscreen;
                 let layout = settings.layout.clone();
-                drop(self.island.update(cx, |island, _, cx| island.set_settings(settings, cx)));
+                drop(self.island().update(cx, |island, _, cx| island.set_settings(settings, cx)));
                 cx.update(|cx| {
                     self.plugins.set_tray_layout(layout, cx);
                     self.tray_card.update(cx, |card, cx| card.update_state(|state| state.quiet = Some(quiet), cx));
                 });
-                beside::follow(&self.plugins, self.island, cx);
+                beside::follow(&self.plugins, self.island(), cx);
             }
             Event::Wings => {
                 let settings = self.tastes.wings();
                 cx.update(|cx| self.plugins.set_wings(settings, cx));
-                beside::follow(&self.plugins, self.island, cx);
+                beside::follow(&self.plugins, self.island(), cx);
             }
             Event::ChooseWings => cx.update(|cx| self.settings.show(Target::Page(WINGS), cx)),
             Event::Look => cx.update(|cx| self.redress(cx)),
@@ -394,14 +395,15 @@ impl Front {
                 let reveal = matches!(card, Welcome::Hello | Welcome::Changes(_));
                 cx.update(|cx| self.plugins.welcome(card, cx));
                 if reveal && self.shown.get() == IslandNow::Shown && !self.off.get() {
-                    drop(self.island.update(cx, |island, window, cx| self.plugins.open_home(island, window, cx)));
+                    drop(self.island().update(cx, |island, window, cx| self.plugins.open_home(island, window, cx)));
                 }
             }
             Event::Guide(action) => self.guide(action, cx),
             Event::IslandOff(result) => {
                 self.saving_off.set(false);
                 match result {
-                    Ok(off) => self.island_off(off, cx),
+                    Ok(off) if off != self.off.get() => self.island_off(off, cx),
+                    Ok(_) => {}
                     Err(error) => {
                         log::error!("island visibility: {error}");
                         self.tray_actions(cx);
@@ -410,6 +412,7 @@ impl Front {
                 }
             }
             Event::Folded => self.after_fold(cx),
+            Event::IslandPreference => self.read_off(cx),
             Event::Plugins => {
                 self.first.plugins();
                 if let Some(engine) = self.engine.get() {
@@ -430,7 +433,7 @@ impl Front {
             Event::Settings(plugin) => cx.update(|cx| self.settings.show(Target::Plugin(plugin), cx)),
             Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
             Event::CardKey(key) => {
-                let known = self.island.update(cx, |island, window, cx| island.press_card_key(&key, window, cx));
+                let known = self.island().update(cx, |island, window, cx| island.press_card_key(&key, window, cx));
                 log::info!("{key} was pressed for the card: {known:?}");
             }
             Event::IslandKey(command) => self.island_key(&command, cx),
@@ -440,6 +443,11 @@ impl Front {
                 cx.spawn(async move |_| _ = answer.send(left.await)).detach();
             }
             Event::Trouble => cx.update(|cx| self.settings.show(Target::Page(TROUBLE), cx)),
+            Event::IslandLost => {
+                log::warn!(target: "app_island_visibility", "window lost");
+                self.windows.lost(cx);
+                self.turn_to(if self.off.get() { IslandNow::Off } else { IslandNow::Hidden }, cx);
+            }
             Event::WindowGone | Event::Reopen(_) => {}
             Event::Work(work) => work(),
         }
@@ -450,7 +458,7 @@ impl Front {
         let look = self.tastes.look();
         let seen = see_through(&look, comfort().less_see_through);
         dress(look, self.lang.get(), cx);
-        drop(self.island.update(cx, |island, window, cx| island.set_see_through(seen, window, cx)));
+        drop(self.island().update(cx, |island, window, cx| island.set_see_through(seen, window, cx)));
         if Theme::of(cx).look != before {
             self.plugins.look_changed(cx);
         }
@@ -483,11 +491,11 @@ impl Front {
                 offer::installed(&title, well, off, self.lang.get())
             }
         };
-        drop(self.island.update(cx, |island, window, cx| log::info!("asked about a package: {:?}", island.notify_user(notice, window, cx))));
+        drop(self.island().update(cx, |island, window, cx| log::info!("asked about a package: {:?}", island.notify_user(notice, window, cx))));
     }
 
     fn ring(&self, ring: Ring, cx: &mut AsyncApp) {
-        drop(self.island.update(cx, |island, window, cx| match ring {
+        drop(self.island().update(cx, |island, window, cx| match ring {
             Ring::Rang { owner, id, notice, ticket } => self.queued.offer(ring::key(&owner, &id), ticket, || {
                 let shown = ring::banner(&owner, &id, &notice, self.lang.get());
                 self.slips.sounds_by_itself(FUYU, &shown.banner.id, notice.sound.is_some());
@@ -508,19 +516,19 @@ impl Front {
         let Some(slip) = self.slips.sorted(slip, Instant::now(), |plugin, id| self.is_unseen(plugin, id, cx)) else { return };
         match slip {
             Slip::Unread { plugin, id } => {
-                drop(self.island.update(cx, |island, window, cx| island.bring_up(&plugin, &id, window, cx)));
+                drop(self.island().update(cx, |island, window, cx| island.bring_up(&plugin, &id, window, cx)));
                 self.step(IslandStep::Show { focused: false }, cx);
                 self.open_for(plugin, &id, cx);
             }
-            Slip::Pressed { plugin, id, action } => drop(self.island.update(cx, |island, window, cx| island.toast_pressed(&plugin, &id, action.as_deref(), window, cx))),
-            Slip::Shown { plugin, id } => drop(self.island.update(cx, |island, _, _| island.toast_shown(&plugin, &id))),
+            Slip::Pressed { plugin, id, action } => drop(self.island().update(cx, |island, window, cx| island.toast_pressed(&plugin, &id, action.as_deref(), window, cx))),
+            Slip::Shown { plugin, id } => drop(self.island().update(cx, |island, _, _| island.toast_shown(&plugin, &id))),
             Slip::Refused { plugin, id } => {
                 self.slips.refused(&plugin, &id);
-                drop(self.island.update(cx, |island, _, _| island.toast_refused(&plugin, &id)));
+                drop(self.island().update(cx, |island, _, _| island.toast_refused(&plugin, &id)));
             }
-            Slip::NeverShown { plugin, id } => drop(self.island.update(cx, |island, window, cx| island.toast_never_shown(&plugin, &id, window, cx))),
+            Slip::NeverShown { plugin, id } => drop(self.island().update(cx, |island, window, cx| island.toast_never_shown(&plugin, &id, window, cx))),
             Slip::More => {
-                drop(self.island.update(cx, |island, _, _| island.more_pressed()));
+                drop(self.island().update(cx, |island, _, _| island.more_pressed()));
                 self.step(IslandStep::Show { focused: true }, cx);
             }
             Slip::MoreRefused => self.slips.more_refused(),
@@ -529,16 +537,16 @@ impl Front {
     }
 
     fn is_unseen(&self, plugin: &str, id: &str, cx: &mut AsyncApp) -> bool {
-        self.island.update(cx, |island, _, _| island.desk().toast_unseen(plugin, id)).unwrap_or(false)
+        self.island().update(cx, |island, _, _| island.desk().toast_unseen(plugin, id)).unwrap_or(false)
     }
 
     fn open_for(&self, plugin: String, id: &str, cx: &mut AsyncApp) {
         let owner = toasts::owner(&plugin, id).unwrap_or(plugin);
-        if self.island.update(cx, |island, _, cx| island.open_beside(&owner, cx)).unwrap_or(false) {
+        if self.island().update(cx, |island, _, cx| island.open_beside(&owner, cx)).unwrap_or(false) {
             return;
         }
         self.step(IslandStep::Show { focused: false }, cx);
-        drop(self.island.update(cx, |island, window, cx| island.open_page_of(&owner, window, cx)));
+        drop(self.island().update(cx, |island, window, cx| island.open_page_of(&owner, window, cx)));
     }
 }
 
@@ -596,7 +604,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         let tastes = Tastes::open(opening.settings(), preferences.clone());
         old::bring_island(tastes.kept(), lang, move |text| drop(preferences.unbounded_send(Event::Migration(text))));
         old_desktop::bring(tastes.kept());
-        let off = tastes.kept().get::<bool>(tray::OFF).ok().flatten().unwrap_or(false);
+        let off = std::env::var_os("FUYU_START_WITHOUT_ISLAND").as_deref() == Some(std::ffi::OsStr::new("1"))
+            || tastes.kept().get::<bool>(tray::OFF).ok().flatten().unwrap_or(false);
         (tastes, returning, off)
     }).await;
     cx.update(|cx| dress(tastes.look(), lang, cx));
@@ -634,24 +643,14 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     });
     let queued = ring::Queued::default();
     let open = async {
-        let signals = Signals::listen(told.clone()).map_err(|error| format!("system messages: {error}"))?;
-        let host = Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine), events: events.clone(), card_keys, last_page, position: tastes.position(), slips: Arc::clone(&slips), queued: queued.clone() });
-        let asked = OpenIsland { host, settings: tastes.island(), desk: Desk::new(Wishes::default(), []), signals, told };
-        let island = app_shell_ui::open(asked, cx).await.map_err(|error| format!("the island window: {error:#}"))?;
-        let ready = island.update(cx, |island, window, cx| {
-            if off {
-                island.show(false, window, cx);
-            }
-            island.has_panel()
-        }).unwrap_or(false);
-        if !ready {
-            drop(island.update(cx, |_, window, _| window.remove_window()));
-            return Err("the system could not attach the island".to_owned());
-        }
-        Ok(island)
+        let host = Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine), events: events.clone(), card_keys, last_page, position: tastes.position(), sizes: island::sizes(tastes.kept(), cx), slips: Arc::clone(&slips), queued: queued.clone() });
+        let settings = tastes.island();
+        let desk = Desk::new(settings.wishes.clone(), tastes.demotions().read().unwrap_or_default());
+        IslandWindows::start(host, settings, desk, told, cx).await
+            .map_err(|error| format!("the UI dispatcher: {error:#}"))
     };
-    let island = match open.await {
-        Ok(island) => island,
+    let windows = match open.await {
+        Ok(windows) => windows,
         Err(why) => {
             drop(bridge);
             drop(start_engine(&engine, setup, settings.desk()));
@@ -659,6 +658,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
             return rescue.run(why, cx).await;
         }
     };
+    let island = windows.route.relay();
+    let route = windows.route.clone();
     let first = first::First::start(tastes.kept(), Arc::clone(&engine), returning, mood.level().is_some(), lang, events.clone(), cx);
     let seen = see_through(&tastes.look(), comfort().less_see_through);
     drop(island.update(cx, |island, window, cx| island.set_see_through(seen, window, cx)));
@@ -669,8 +670,10 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let (gone, shaded) = (events.clone(), events.clone());
     cx.update(|cx| {
         cx.on_window_closed(move |_, id| {
-            if id == island.window_id() {
+            if id == route.relay().window_id() {
                 drop(gone.unbounded_send(Event::WindowGone));
+            } else if id == route.handle().window_id() {
+                drop(gone.unbounded_send(Event::IslandLost));
             }
         }).detach();
         #[cfg(target_os = "macos")]
@@ -689,7 +692,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
             window.observe_window_appearance(move |_, _| drop(shaded.unbounded_send(Event::Look))).detach();
             island.remember_last_page(begins_at.map(Into::into));
         }));
-        bridge.feed(island, cx);
+        bridge.feed(windows.route.clone(), cx);
     });
     let login = autostart::offered(places::BESIDE_THE_INSTALLED);
     if let Some(item) = &login {
@@ -728,16 +731,15 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let mark = cx.background_executor().spawn(async { crate::tray::kept_mark() }).await;
     let tray = cx.update(|_| Menu::show(lang, mark, icon_on, Arc::new(move |told| drop(picks.unbounded_send(Event::Tray(told))))));
     let tray = tray.inspect_err(|error| log::error!("there is no tray icon: {error}")).ok();
-    log::info!("the island is up after {} ms", begun.elapsed().as_millis());
+    log::info!(target: "app_island_visibility", "start off={off}");
+    log::info!("the UI is ready after {} ms", begun.elapsed().as_millis());
     let updates = update::start(&data, Arc::clone(&engine), started, events.clone(), sandbox);
     if let Some(updates) = &updates {
         settings.desk().updates_ready(Arc::new(updates.clone()));
     }
-    let covers = Arc::clone(&slips);
-    let wings = Rc::clone(&bridge);
     let handed = Hander::new(events.clone(), begun);
     let front = Front {
-        begun, island, goodbye, restart, engine, tastes,
+        begun, windows, goodbye, restart, engine, tastes,
         lang: Cell::new(lang), leaving: Cell::new(false),
         #[cfg(target_os = "macos")]
         mac: Cell::new(initial_mac),
@@ -748,7 +750,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         picking: Picking::default(), pins, events,
         tray: RefCell::new(tray), tray_card, login,
         shown: Cell::new(IslandNow::at_start(off)),
-        off: Rc::new(Cell::new(off)), saving_off: Cell::new(false),
+        off: Cell::new(off), saving_off: Cell::new(false),
         first, said_who: Cell::new(false), slips, queued, updates,
     };
     front.tray_actions(cx);
@@ -757,24 +759,13 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         front.island_off(false, cx);
     }
     front.wanted(asks, cx);
-    let folded = front.events.clone();
-    let background = Rc::clone(&front.off);
-    cx.spawn(async move |cx| {
-        loop {
-            cx.background_executor().timer(LOOK_AROUND).await;
-            if look_above(island, begun, cx).is_err() {
-                return;
-            }
-            beside::look(&wings, island, begun, cx);
-            let (is_quiet, closed) = island.update(cx, |island, _, _| (island.desk().is_quiet(), !island.is_open() && !island.is_hidden())).unwrap_or((true, false));
-            if closed && background.get() {
-                drop(folded.unbounded_send(Event::Folded));
-            }
-            covers.look(is_quiet, Instant::now());
-        }
-    }).detach();
+    front.sync_island(cx).await;
+    front.watch_island(cx);
     while let Some(event) = inbox.next().await {
         front.hear(event, cx);
+        if !front.leaving.get() {
+            front.sync_island(cx).await;
+        }
     }
 }
 

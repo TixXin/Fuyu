@@ -352,6 +352,10 @@ impl Render for Menu {
         };
         let theme = Theme::of(cx);
         let colors = theme.colors;
+        let menu = cx.weak_entity();
+        let top = crate::theme::popup_layer(cx, move |window, cx| {
+            drop(menu.update(cx, |menu, cx| menu.close(window, cx)));
+        });
         let (place, at, search) = (open.place, open.at, open.search.clone());
         let name = open.spec.name.clone();
         let parent = open.spec.page(&open.path).and_then(|(_, parent)| parent.map(|item| item.label.clone()));
@@ -434,8 +438,8 @@ impl Render for Menu {
             .children(field)
             .children(heading)
             .child(body)
-            .on_mouse_down_out(cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                if this.open.as_ref().is_none_or(|open| open.button.is_none_or(|button| !button.contains(&event.position))) {
+            .on_mouse_down_out(cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                if top() && this.open.as_ref().is_none_or(|open| open.button.is_none_or(|button| !button.contains(&event.position))) {
                     this.close(window, cx);
                 }
             }))

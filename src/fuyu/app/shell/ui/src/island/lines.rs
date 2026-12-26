@@ -284,7 +284,7 @@ impl Island {
 
     pub(super) fn bar_height(&self) -> f64 {
         let notch = self.lines.notch;
-        notch.map_or(self.settings.bar_height, |notch| notch.height)
+        notch.map_or(self.settings.bar_height * self.settings.collapsed_scale, |notch| notch.height)
     }
 
     pub(super) fn row_height(&self) -> f64 {
@@ -309,7 +309,7 @@ impl Island {
         let key = entry.key.clone();
         let centered = self.lines.notch.is_some();
         let given = self.host.line(&key, centered, window, cx);
-        let width = given.as_ref().map(|_| px(self.lines.natural as f32));
+        let width = given.as_ref().map(|_| px((self.lines.natural * self.settings.collapsed_scale) as f32));
         let inside = given.unwrap_or_else(|| {
             let text = Text::new("line-text", entry.spans.iter().cloned());
             text.lines(1).size(Size::S).into_any_element()

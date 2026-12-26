@@ -86,3 +86,62 @@ fn the_pill_lies_under_its_page_however_the_screen_is_scaled(cx: &mut TestAppCon
         }
     }
 }
+
+#[gpui::test]
+fn a_changed_title_hover_and_wheel_follow_the_visible_tabs(cx: &mut TestAppContext) {
+    use app_shell_core::settings::IslandSettings;
+    use gpui::{point, px};
+
+    let mut bench = opened(4, cx);
+    let mut chosen = IslandSettings { hover_switch: true, wheel_switch: true, ..IslandSettings::default() };
+    chosen.layout.set_name("c", Some("Third"));
+    chosen.layout.set_hidden("b", true);
+    bench.ask(|island, _, cx| island.set_settings(chosen, cx));
+    bench.redraw();
+    assert_eq!(tabs(&mut bench), ["page a", "Third", "page d"]);
+    let (left, top, right, bottom) = bench.sides("Third").unwrap();
+    let at = point(px(((left + right) / 2.0) as f32), px(((top + bottom) / 2.0) as f32));
+    bench.move_to(at);
+    bench.wait(100);
+    assert_eq!(bench.active().as_deref(), Some("a"));
+    bench.wait(25);
+    assert_eq!(bench.active().as_deref(), Some("c"));
+    bench.wheel(at, 100.0);
+    assert_eq!(bench.active().as_deref(), Some("a"));
+}
+
+#[gpui::test]
+fn blank_header_and_escape_each_close_just_one_layer(cx: &mut TestAppContext) {
+    let mut bench = opened(26, cx);
+    bench.host.takes_escape.set(true);
+    bench.press("更多页面");
+    bench.keys("escape");
+    assert!(bench.host.escapes.take().is_empty());
+    assert_eq!(bench.face(), crate::Face::Panel);
+    bench.ask(|island, _, cx| island.set_pages(vec![page("a")], cx));
+    let blank = gpui::point(gpui::px(500.0), gpui::px(25.0));
+    bench.click(blank);
+    assert_eq!(bench.host.escapes.take(), ["a"]);
+    assert_eq!(bench.face(), crate::Face::Panel);
+    bench.host.takes_escape.set(false);
+    bench.click(blank);
+    assert_eq!(bench.face(), crate::Face::Bar);
+}
+
+#[gpui::test]
+fn extra_header_actions_are_visible_to_plugins_only_while_the_popover_is_open(cx: &mut TestAppContext) {
+    let mut bench = opened(2, cx);
+    let entries = ["one", "two", "three", "four", "five"].map(|key| crate::HeaderEntry {
+        key: key.into(), plugin: key.into(), pages: Vec::new(),
+    });
+    bench.ask(|island, _, cx| island.set_headers(entries.to_vec(), cx));
+    assert!(bench.shows("更多操作"));
+    assert!(!bench.shows("header five"));
+    bench.press("更多操作");
+    bench.redraw();
+    assert!(bench.shows("header five"));
+    bench.keys("escape");
+    assert_eq!(bench.face(), crate::Face::Panel);
+    let counts: Vec<_> = bench.host.headers.take().iter().map(Vec::len).collect();
+    assert_eq!(counts, [4, 5, 4]);
+}

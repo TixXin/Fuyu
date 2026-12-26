@@ -385,7 +385,7 @@ impl Front {
     pub(super) fn guide(&self, action: Action, cx: &mut AsyncApp) {
         if action == Action::Guide {
             self.step(app_shell_core::tray::IslandStep::Show { focused: false }, cx);
-            drop(self.island.update(cx, |island, window, cx| self.plugins.open_home(island, window, cx)));
+            drop(self.island().update(cx, |island, window, cx| self.plugins.open_home(island, window, cx)));
         }
         match action {
             Action::Trouble => cx.update(|cx| self.settings.show(Target::Page(TROUBLE), cx)),

@@ -123,6 +123,7 @@ impl Island {
             && !self.desk.is_quiet()
             && self.desk.banners().shown().is_none()
             && !self.lists_more()
+            && !self.over_bar_grip()
             && !self.put.is_dragging()
             && !self.put.was_dragged()
             && !self.files.is_over()
@@ -531,6 +532,7 @@ impl Island {
     }
 
     pub(super) fn set_alt_down(&mut self, alt: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.resize_alt(alt, cx);
         self.peek.alt_down = alt;
         if alt {
             let had = self.peek.open || self.peek.open_at.is_some();

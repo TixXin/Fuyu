@@ -39,7 +39,7 @@ pub enum Refused {
     NotItsPage,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Demotion {
     pub at: f64,
     pub dismissals: u32,

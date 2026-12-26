@@ -18,8 +18,8 @@ pub use motion::Motion;
 pub(crate) use motion::ease_out;
 pub use palette::Palette;
 pub use scale::{Radius, Size, unit};
-pub use scope::{Scope, scope};
-pub(crate) use scope::{Area, area, layer, lively, pressed_layer};
+pub use scope::{PopupStack, Scope, scope};
+pub(crate) use scope::{Area, area, layer, lively, popup_layer, popups, pressed_layer};
 
 use crate::words::Lang;
 

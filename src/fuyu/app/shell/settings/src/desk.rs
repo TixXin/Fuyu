@@ -201,6 +201,11 @@ pub(crate) fn available(plugin: &Plugin) -> bool {
     app_kernel::supports_runtime(plugin.runtime) && !matches!(plugin.status, Status::Off { .. })
 }
 
+fn home() -> Offer {
+    let title = Words { zh: "首页".into(), en: "Home".into() };
+    Offer { key: "fuyu#home".into(), from: title.clone(), title }
+}
+
 fn offers(plugins: &[Plugin], point: Point) -> Vec<Offer> {
     let on = plugins.iter().filter(|plugin| available(plugin));
     on.filter_map(|plugin| Some((&plugin.id, plugin.manifest.as_ref()?)))
@@ -270,6 +275,26 @@ fn tray_offers(plugins: &[Plugin]) -> Vec<Offer> {
 }
 
 impl Source for Desk {
+    fn island_off(&self) -> bool {
+        self.kept.get("island_off").ok().flatten().unwrap_or(false)
+    }
+
+    fn set_island_off(&self, off: bool) -> Result<(), String> {
+        self.kept.set("island_off", &off)
+    }
+
+    fn hover_plugins(&self) -> Vec<Offer> {
+        let Ok(kernel) = self.kernel() else { return Vec::new() };
+        kernel.plugins().iter().filter(|plugin| available(plugin)).filter_map(|plugin| {
+            let manifest = plugin.manifest.as_ref()?;
+            manifest.points.iter().any(|entry| entry.kind == Point::Hover).then(|| Offer {
+                key: plugin.id.to_string(),
+                title: manifest.title.clone(),
+                from: manifest.title.clone(),
+            })
+        }).collect()
+    }
+
     fn island(&self) -> (IslandSettings, Option<String>) {
         let (kept, trouble) = self.kept.read::<IslandSettings>(ISLAND);
         (kept.cleaned(), trouble)
@@ -389,6 +414,7 @@ impl Source for Desk {
         let safe = self.helper().and_then(|helper| helper.safe());
         let Ok(kernel) = self.kernel() else {
             return Facts {
+                pages: vec![home()],
                 proxy_password,
                 at_login,
                 permissions,
@@ -417,7 +443,7 @@ impl Source for Desk {
                 .map(|phones| phones.list())
                 .unwrap_or_default(),
             commands: commands(&kernel, &plugins, &refused),
-            pages: offers(&plugins, Point::IslandPage),
+            pages: std::iter::once(home()).chain(offers(&plugins, Point::IslandPage)).collect(),
             bar: offers(&plugins, Point::Collapsed),
             widgets: offers(&plugins, Point::Widget),
             waiting_cards,

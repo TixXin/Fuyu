@@ -205,7 +205,7 @@ pub fn measured_plan(
         screen_width,
         ..BarRoom::default()
     };
-    let cap = room.cap(settings.bar_mode);
+    let cap = room.cap(settings.bar_mode).min(screen_width.max(1.0));
     let fixed = match settings.bar_mode {
         WidthMode::Auto => None,
         WidthMode::Fixed => Some(settings.bar_fixed_width.min(cap)),
@@ -291,7 +291,7 @@ impl Bar<'_> {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(GAP as f32))
+            .gap(unit(GAP as f32))
             .children(before.iter().map(item))
             .children(name)
             .children(after.iter().map(item))
@@ -312,7 +312,7 @@ impl Bar<'_> {
             .partition(|index| is_among_the_words(&self.trail[*index], self.settings));
         let right = &self.plan.right;
         let middle = self.side(&words, self.name(theme), theme, cx).mx_auto();
-        row.gap(px(GAP as f32))
+        row.gap(unit(GAP as f32))
             .when(!left.is_empty(), |made| {
                 made.child(self.side(&left, None, theme, cx))
             })
@@ -384,7 +384,7 @@ impl Bar<'_> {
                     cx.stop_propagation();
                     island.list_more(window, cx);
                 }))
-                .w(px(CHIP as f32))
+                .w(unit(CHIP as f32))
                 .h(unit(20.0))
                 .flex()
                 .flex_none()
@@ -401,6 +401,36 @@ impl Bar<'_> {
         })
     }
 
+    pub(crate) fn vertical(&self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
+        self.buttons.borrow_mut().clear();
+        self.items.borrow_mut().clear();
+        let rows = self.plan.left.iter().map(|index| {
+            let entry = &self.trail[*index];
+            let key = entry.key.clone();
+            let icon = entry.icon.clone().map_or_else(
+                || div().child(entry.name.chars().take(1).collect::<String>()).into_any_element(),
+                |icon| Icon::new(icon).size(Size::M).paint(entry.tone).into_any_element(),
+            );
+            div().id(key.clone()).relative().role(Role::Button)
+                .aria_label(entry.label(theme.lang)).tab_index(0)
+                .size(unit(app_shell_core::bar::column::ROW_HEIGHT as f32))
+                .flex().flex_none().items_center().justify_center().cursor_pointer()
+                .child(icon).child(self.spot(key.clone()))
+                .when(entry.page.is_none(), |made| made.child(self.place()))
+                .on_click(cx.listener(move |island, _, window, cx| {
+                    cx.stop_propagation();
+                    island.trail_pressed(&key, window, cx);
+                }))
+        });
+        lettered(theme).w(unit(app_shell_core::place::SIDE_COLUMN_WIDTH as f32))
+            .h(px(self.height as f32)).flex().flex_col().gap(unit(6.0))
+            .items_center().justify_center()
+            .when(self.plan.is_empty(), |made| made.child(
+                div().size(unit(DOT)).rounded_full().bg(theme.colors.pulse)
+            ))
+            .children(rows).children(self.more(theme, cx)).into_any_element()
+    }
+
     pub fn draw(self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
         self.buttons.borrow_mut().clear();
         self.items.borrow_mut().clear();
@@ -408,7 +438,7 @@ impl Bar<'_> {
         let row = div()
             .w(px(plan.width as f32))
             .h(px(self.height as f32))
-            .px(px(PADDING as f32))
+            .px(unit(PADDING as f32))
             .flex()
             .items_center();
         if self.has_words_in_the_middle() {
@@ -436,7 +466,7 @@ impl Bar<'_> {
         };
         let row = match (beside, self.notch) {
             (Some(line), _) => row
-                .gap(px(GAP as f32))
+                .gap(unit(GAP as f32))
                 .when(has_left, |made| made.child(left))
                 .child(div().flex().flex_none().w(px(plan.line as f32)).child(line))
                 .when(has_center, |made| made.child(center))
@@ -455,7 +485,7 @@ impl Bar<'_> {
             }),
             (None, Some(notch)) => {
                 let wing = || div().flex_1().min_w_0().flex();
-                let camera = notch.width + 2.0 * GAP;
+                let camera = notch.width + 2.0 * GAP * self.settings.collapsed_scale;
                 row.child(wing().justify_end().child(left))
                     .child(div().flex_none().w(px(camera as f32)))
                     .child(wing().child(right))
@@ -474,7 +504,7 @@ impl Bar<'_> {
                 div()
                     .w(px(plan.width as f32))
                     .h(px(NOTCH_DROP_HEIGHT as f32))
-                    .px(px(PADDING as f32))
+                    .px(unit(PADDING as f32))
                     .flex()
                     .items_center()
                     .justify_center()

@@ -648,3 +648,17 @@ fn press_alt_tuck_banners_quiet_hidden_yielding_files_stop_and_keys_govern_peek(
     bench.keys("up");
     assert_eq!(bench.face(), Face::Bar);
 }
+
+#[gpui::test]
+fn a_hidden_plugin_stays_out_of_a_reordered_preview(cx: &mut TestAppContext) {
+    let mut settings = preview_settings();
+    settings.peek.layout = PeekLayout::Dual;
+    settings.peek.order = vec!["b".into(), "c".into(), "a".into()];
+    settings.peek.hidden = vec!["b".into()];
+    let mut bench = bench_with(cx, settings);
+    bench.ask(|island, _, cx| island.set_hovers(vec![card("a", "One"), card("b", "Two"), card("c", "Three")], cx));
+    bench.move_to(BAR);
+    bench.wait(1_000);
+    assert_eq!(bench.deeds(), [Deed::HoverSeen { keys: vec!["c#card".into(), "a#card".into()] }]);
+    assert!(!bench.shows("Two：detail b"));
+}

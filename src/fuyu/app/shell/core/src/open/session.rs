@@ -109,3 +109,64 @@ impl Session {
         Some(change)
     }
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Visit {
+    #[default]
+    Off,
+    Waiting(f64),
+    Open,
+    Ended,
+}
+
+impl Visit {
+    pub fn begin(&mut self, open: bool, at: f64) {
+        *self = if open { Self::Open } else { Self::Waiting(at + 60_000.0) };
+    }
+
+    pub fn opened(&mut self) {
+        if *self != Self::Off {
+            *self = Self::Open;
+        }
+    }
+
+    pub fn folded(&mut self, at: f64) {
+        if *self == Self::Open {
+            *self = Self::Waiting(at + 10_000.0);
+        }
+    }
+
+    pub fn due_at(self) -> Option<f64> {
+        if let Self::Waiting(at) = self { Some(at) } else { None }
+    }
+
+    pub fn tick(&mut self, at: f64) -> bool {
+        if self.due_at().is_some_and(|due| due <= at) {
+            *self = Self::Ended;
+            return true;
+        }
+        false
+    }
+}
+
+#[cfg(test)]
+mod visits {
+    use super::Visit;
+
+    #[test]
+    fn a_temporary_island_waits_for_a_minute_or_ten_seconds_after_its_last_fold() {
+        let mut visit = Visit::Off;
+        visit.begin(false, 0.0);
+        assert!(!visit.tick(59_999.0));
+        assert!(visit.tick(60_000.0));
+        assert!(!visit.tick(61_000.0));
+        visit.begin(true, 70_000.0);
+        assert!(!visit.tick(180_000.0));
+        visit.folded(180_000.0);
+        assert!(!visit.tick(189_999.0));
+        visit.opened();
+        assert!(!visit.tick(190_000.0));
+        visit.folded(200_000.0);
+        assert!(visit.tick(210_000.0));
+    }
+}

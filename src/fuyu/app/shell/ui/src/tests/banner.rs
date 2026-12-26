@@ -79,9 +79,22 @@ fn answering_and_dismissing_are_told_apart(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_pointer_keeps_a_banner_and_does_not_open_the_island(cx: &mut TestAppContext) {
+fn hovering_a_plugin_banner_with_buttons_opens_the_panel_and_keeps_its_actions(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
     bench.ask(|island, window, cx| island.notify_user(notice("a", "1"), window, cx));
+    bench.wait(500);
+    bench.move_to(BAR);
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Panel);
+    assert!(bench.shows("go 1"));
+}
+
+#[gpui::test]
+fn the_pointer_keeps_a_banner_and_does_not_open_the_island(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    let mut plain = notice("a", "1");
+    plain.banner.buttons.clear();
+    bench.ask(|island, window, cx| island.notify_user(plain, window, cx));
     bench.wait(500);
     bench.move_to(BAR);
     bench.wait(USUAL_MS as u64 * 2);

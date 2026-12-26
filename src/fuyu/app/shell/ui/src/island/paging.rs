@@ -1,0 +1,113 @@
+use std::{collections::BTreeMap, time::Duration};
+
+use app_shell_core::pages::{
+    hover::HoverGate, keys::Held, layout::Step, wheel::{Scroll, Wheel},
+};
+use gpui::{Bounds, Context, Pixels, ScrollDelta, ScrollEvent, SharedString, Task, Window};
+
+use super::{Island, now};
+
+#[derive(Default)]
+pub(super) struct Paging {
+    gate: HoverGate,
+    tabs: BTreeMap<String, Bounds<Pixels>>,
+    over: Option<SharedString>,
+    pending: Option<Task<()>>,
+    wheel: Wheel,
+}
+
+impl Paging {
+    pub fn changed(&mut self, at: f64) {
+        self.pending = None;
+        let spots = self.tabs.iter().map(|(key, bounds)| {
+            (key.clone(), f64::from(f32::from(bounds.left())))
+        }).collect();
+        self.gate.page_changed(at, spots);
+    }
+
+    fn leave(&mut self) {
+        if let Some(key) = self.over.take() {
+            self.gate.left(&key);
+        }
+        self.pending = None;
+    }
+}
+
+impl Island {
+    pub(crate) fn tab_bounds(&mut self, key: SharedString, bounds: Bounds<Pixels>) {
+        let previous = self.paging.tabs.insert(key.to_string(), bounds);
+        if self.paging.over.as_ref() == Some(&key) && previous != Some(bounds) {
+            self.paging.gate.tabs_moved(
+                Some((&key, f64::from(f32::from(bounds.left())))),
+                self.active.as_deref().unwrap_or_default(),
+            );
+        }
+    }
+
+    fn can_turn(&self) -> bool {
+        self.is_open() && !self.is_hidden() && !self.popups.is_open() && !self.resize.menu
+            && !self.away.pressing && !self.put.is_dragging()
+    }
+
+    pub(crate) fn tab_hover(&mut self, page: &SharedString, over: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let same = self.paging.over.as_ref() == Some(page);
+        if !over {
+            if same {
+                self.paging.leave();
+            }
+            return;
+        }
+        if !self.settings.hover_switch || !self.can_turn() || self.active.as_ref() == Some(page) {
+            self.paging.leave();
+            return;
+        }
+        if !same {
+            self.paging.leave();
+            self.paging.over = Some(page.clone());
+        }
+        let pos = window.mouse_position();
+        let (x, y) = (f64::from(f32::from(pos.x)), f64::from(f32::from(pos.y)));
+        let gate = &mut self.paging.gate;
+        if !gate.moved(x, y) {
+            return;
+        }
+        if gate.is_blocked(page) || !gate.restarts(x, y) {
+            return;
+        }
+        let wait = Duration::from_secs_f64(gate.wait_ms(self.settings.hover_switch_delay_ms, now(cx)) / 1000.0);
+        let page = page.clone();
+        self.paging.pending = Some(cx.spawn_in(window, async move |island, cx| {
+            cx.background_executor().timer(wait).await;
+            drop(island.update_in(cx, |island, window, cx| {
+                let still = island.paging.tabs.get::<str>(page.as_ref()).is_some_and(|bounds| bounds.contains(&window.mouse_position()));
+                if still && island.can_turn() && island.settings.hover_switch && island.book().is_shown(&page)
+                    && island.paging.over.as_ref() == Some(&page) && !island.paging.gate.is_blocked(&page)
+                    && island.morph.as_ref().is_none_or(|morph| morph.done(now(cx)))
+                {
+                    island.go(&page, window, cx);
+                }
+            }));
+        }));
+    }
+
+    pub(crate) fn page_wheel(&mut self, event: &ScrollEvent, header: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let keys = event.modifiers;
+        let held = Held { ctrl: keys.control, alt: keys.alt, shift: keys.shift, win: keys.platform };
+        let wants = (header && self.settings.wheel_switch && !keys.modified())
+            || self.settings.wheel_modifier.matches(held);
+        if !wants || !self.can_turn() || self.book().order().len() < 2 {
+            return false;
+        }
+        let delta = match event.delta {
+            ScrollDelta::Pixels(d) => Scroll::Pixels {
+                x: -f64::from(f32::from(d.x)), y: -f64::from(f32::from(d.y)),
+            },
+            ScrollDelta::Lines(d) => Scroll::Lines { x: -f64::from(d.x), y: -f64::from(d.y) },
+        };
+        cx.stop_propagation();
+        if let Some(step) = self.paging.wheel.feed(delta, f64::from(window.scale_factor()), now(cx)) {
+            self.step(step == Step::Forward, window, cx);
+        }
+        true
+    }
+}

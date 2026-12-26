@@ -123,8 +123,23 @@ impl Island {
     fn keep_moving(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.moving(now(cx), cx) {
             cx.on_next_frame(window, |_, _, cx| cx.notify());
-        } else if self.face != Face::Card {
-            self.leaving = None;
+        } else {
+            if self.face != Face::Card {
+                self.leaving = None;
+            }
+            if self.needs_repaint && !self.is_open() {
+                self.needs_repaint = false;
+                let wait = Self::theme(cx).motion.echo / 2;
+                self.repaint = Some(cx.spawn_in(window, async move |island, cx| {
+                    cx.background_executor().timer(wait).await;
+                    drop(island.update_in(cx, |island, window, cx| {
+                        if !island.is_open() && !island.is_hidden() {
+                            window.refresh();
+                            cx.notify();
+                        }
+                    }));
+                }));
+            }
         }
     }
 
@@ -154,10 +169,19 @@ impl Island {
             measure,
             natural: *natural,
         });
-        let room = (self.room.width, self.lines.notch());
+        let scale = self.settings.collapsed_scale;
+        let notch = self.lines.notch().map(|notch| app_shell_core::place::Notch {
+            width: notch.width / scale, ..notch
+        });
+        let room = (self.room.width / scale, notch);
         let plans = measured_plan(&self.trail, &self.settings, room, line, &theme, window, cx);
         self.plan = plans.with_line;
-        self.bare_width = plans.bare_width;
+        self.plan.width *= scale;
+        self.plan.line *= scale;
+        self.bare_width = plans.bare_width * scale;
+        if self.put.stage().side().is_some() {
+            self.plan_column();
+        }
         let notice = self.notice();
         let width = WIDTH.max(self.bare_width) as f32;
         let lists = notice.is_none() && self.lists_more();
@@ -185,8 +209,12 @@ fn spot(event: &MouseMoveEvent) -> (f64, f64) {
 
 impl Render for Island {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.relay == Some(window.window_handle()) {
+            return div().into_any_element();
+        }
         #[cfg(test)]
         self.draws.set(self.draws.get() + 1);
+        self.popups.clear();
         self.window.set(Some(window.window_handle()));
         self.watch_window_edge(window, cx);
         self.turn_to_card(window, cx);
@@ -213,7 +241,13 @@ impl Render for Island {
                 .opacity(opacity as f32)
                 .child(inside)
         };
+        let scaled = |scale: f64, child| crate::board::scaled::scaled(scale as f32, child).into_any_element();
         let collapsed = (frame.collapsed > 0.0).then(|| {
+            if self.put.stage().side().is_some() {
+                let column = self.draw_column(&theme, cx);
+                let inside = scaled(self.settings.collapsed_scale, column);
+                return layer(self.bar_size().0 as f32, frame.collapsed, inside);
+            }
             #[cfg(target_os = "macos")]
             let space_line = self.draw_mac_space_row(&theme);
             #[cfg(not(target_os = "macos"))]
@@ -231,7 +265,7 @@ impl Render for Island {
                 buttons: &self.aiming.buttons,
                 items: &self.peek.item_spots,
             };
-            let inside = bar.draw(&theme, cx);
+            let inside = scaled(self.settings.collapsed_scale, bar.draw(&theme, cx));
             layer(self.plan.width as f32, frame.collapsed, inside)
         });
         let expanded = (frame.expanded > 0.0)
@@ -248,7 +282,7 @@ impl Render for Island {
                 }
                 Face::Panel => {
                     let width = self.panel_size().width as f32;
-                    let inside = self.panel(window, cx);
+                    let inside = scaled(self.settings.expanded_scale, self.panel(window, cx));
                     Some(layer(width, frame.expanded, inside))
                 }
                 _ => None,
@@ -310,7 +344,9 @@ impl Render for Island {
             .on_drop(cx.listener(|island, paths: &ExternalPaths, window, cx| {
                 island.files_dropped(paths, window, cx)
             }))
-            .children(self.said_over(&theme));
+            .children(self.said_over(&theme))
+            .children(self.grips(&theme, shape))
+            .children(self.size_menu(&theme, cx));
         let color = theme.colors.base.opacity(ground_opacity);
         let island = div()
             .absolute()
@@ -318,7 +354,7 @@ impl Render for Island {
             .top(px(shape.top))
             .w(px(shape.width))
             .h(px(shape.height))
-            .child(app_kit::stage(theme, island));
+            .child(app_kit::stage(theme, island).track_popups(Some(self.popups.clone())));
         div()
             .size_full()
             .when(opacity < 1.0, |made| made.opacity(opacity))
@@ -329,6 +365,11 @@ impl Render for Island {
                 }
             }))
             .capture_any_mouse_down(cx.listener(|island, event: &MouseDownEvent, window, cx| {
+                if island.size_press(event, window, cx) {
+                    cx.stop_propagation();
+                    return;
+                }
+                island.presses.pressed(event.button == MouseButton::Left, island.popups.is_open(), now(cx));
                 island.peek_mouse_down(event.position, window, cx);
                 island.pressing(true, window, cx);
             }))
@@ -352,5 +393,6 @@ impl Render for Island {
             .child(hand(cx))
             .child(ground(shape, color))
             .child(island)
+            .into_any_element()
     }
 }
