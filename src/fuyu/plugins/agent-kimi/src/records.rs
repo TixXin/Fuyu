@@ -30,7 +30,7 @@ pub fn body(text: &str) -> Option<Body> {
             object.insert(ours.to_owned(), said);
         }
     }
-    serde_json::from_value(value).ok()
+    Body::read(&serde_json::to_string(&value).ok()?)
 }
 
 fn name(path: &str) -> &str {

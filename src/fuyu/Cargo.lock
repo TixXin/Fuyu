@@ -692,6 +692,7 @@ dependencies = [
  "fuyu-system-relay",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

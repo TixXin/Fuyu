@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::list::Table;
 use fuyu_contracts_agents::{Session, Status, jump};
 use fuyu_system_relay::Ancestor;
 use serde::{Deserialize, Serialize};
@@ -370,8 +371,8 @@ fn check_headless_cli(cwd: &str, extra: &SessionExtra, annotation_present: bool)
 
 pub fn apply_hook(
     sessions: &mut Vec<Session>,
-    extras: &mut BTreeMap<String, SessionExtra>,
-    replies: &mut BTreeMap<String, String>,
+    extras: &mut Table<SessionExtra>,
+    replies: &mut Table<String>,
     payload: &HookPayload,
     now: u64,
 ) -> Happened {
@@ -385,7 +386,7 @@ pub fn apply_hook(
     let session = find_or_insert(sessions, &payload.session_id, now);
     session.agent = AGENT.to_owned();
     session.updated_ms = now;
-    let extra = extras.entry(payload.session_id.clone()).or_default();
+    let extra = extras.or_default(payload.session_id.clone());
 
     if let Some(cwd) = &payload.cwd {
         session.folder.clone_from(cwd);
@@ -543,15 +544,15 @@ pub fn apply_hook(
 
 pub fn apply_enrichment(
     sessions: &mut [Session],
-    extras: &mut BTreeMap<String, SessionExtra>,
-    replies: &mut BTreeMap<String, String>,
-    statuslines: &BTreeMap<String, StatuslineSnap>,
+    extras: &mut Table<SessionExtra>,
+    replies: &mut Table<String>,
+    statuslines: &Table<StatuslineSnap>,
     enrichment: Enrichment,
     was_stop: bool,
     now: u64,
 ) -> Option<Happened> {
     let session = sessions.iter_mut().find(|s| s.id == enrichment.session_id)?;
-    let extra = extras.entry(enrichment.session_id.clone()).or_default();
+    let extra = extras.or_default(enrichment.session_id.clone());
     let Annotation {
         present,
         title: ann_title,
@@ -693,7 +694,7 @@ pub fn in_orca(session: &Session) -> bool {
         .any(|name| session.host.env.get(*name).is_some_and(|v| !v.is_empty()))
 }
 
-pub fn visible_session(session: &Session, extras: &BTreeMap<String, SessionExtra>) -> bool {
+pub fn visible_session(session: &Session, extras: &Table<SessionExtra>) -> bool {
     let Some(extra) = extras.get(&session.id) else {
         return true;
     };
@@ -702,8 +703,8 @@ pub fn visible_session(session: &Session, extras: &BTreeMap<String, SessionExtra
 
 fn trim_sessions(
     sessions: &mut Vec<Session>,
-    extras: &mut BTreeMap<String, SessionExtra>,
-    replies: &mut BTreeMap<String, String>,
+    extras: &mut Table<SessionExtra>,
+    replies: &mut Table<String>,
 ) {
     while sessions.len() > KEPT_SESSIONS {
         let oldest = sessions
@@ -720,7 +721,7 @@ fn trim_sessions(
 
 pub fn ordered_sessions<'a>(
     sessions: &'a [Session],
-    extras: &BTreeMap<String, SessionExtra>,
+    extras: &Table<SessionExtra>,
 ) -> Vec<&'a Session> {
     let rank = |one: &Session| match one.status {
         _ if one.ended => 3,

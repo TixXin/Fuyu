@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use crate::list::Table;
 
 use fuyu_contracts_agents::{
     Session, Status,
@@ -28,7 +28,7 @@ const JUMP_TTL_MS: u64 = 5_000;
 
 pub(crate) fn visible_session_by_id(
     sessions: &[Session],
-    extras: &BTreeMap<String, SessionExtra>,
+    extras: &Table<SessionExtra>,
     session_id: &str,
 ) -> bool {
     sessions
@@ -70,7 +70,7 @@ impl Antigravity {
                     .current_tokens
                     .and_then(|toks| context_percent(toks, snap.window_size));
                 if let Some(pct) = pct {
-                    self.extras.entry(snap.session_id.clone()).or_default().context_percent = Some(pct);
+                    self.extras.or_default(snap.session_id.clone()).context_percent = Some(pct);
                 }
                 self.statuslines.insert(snap.session_id.clone(), snap);
             }
@@ -97,6 +97,7 @@ impl Antigravity {
         if matches!(phase.as_str(), "Stop" | "StopFailure" | "SessionEnd" | "Interrupt") {
             let screening_ids: Vec<String> = self
                 .screening
+                .entries()
                 .iter()
                 .filter(|(_, job)| job.call.session_id == session_id)
                 .map(|(k, _)| k.clone())
@@ -420,10 +421,10 @@ impl Antigravity {
     pub(crate) fn prune(&mut self) {
         let sessions = &self.sessions;
         let extras = &self.extras;
-        self.replies.retain(|id, _| sessions.iter().any(|s| s.id == *id));
+        self.replies.retain(|id| sessions.iter().any(|s| s.id == id));
         self.unseen.retain(|id| {
             sessions.iter().any(|s| {
-                s.id == *id
+                s.id == id
                     && visible_session(s, extras)
                     && matches!(s.status, Status::Done | Status::Failed | Status::Waiting)
             })

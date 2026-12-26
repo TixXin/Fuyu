@@ -1,6 +1,6 @@
 use fuyu_plugin::sort_few;
-use fuyu_libs_agents::{Found, Quote, heading};
-use toml::{Table, Value};
+use fuyu_libs_agents::{Found, Quote, heading, toml_table};
+use serde_json::{Map, Value};
 
 pub const BEGIN: &str = "# BEGIN fuyu next hooks";
 pub const END: &str = "# END fuyu next hooks";
@@ -216,8 +216,10 @@ fn newline(text: &str) -> &'static str {
     if text.contains("\r\n") { "\r\n" } else { "\n" }
 }
 
+type Table = Map<String, Value>;
+
 fn parse(text: &str) -> Option<Table> {
-    toml::from_str(bom(text).1).ok()
+    toml_table(bom(text).1)
 }
 
 fn command_of(hook: &Value) -> &str {
@@ -304,7 +306,7 @@ pub fn inspect(content: &str, command: &str) -> Found {
         .filter(|hook| mine(command_of(hook)))
         .map(|hook| {
             let event = hook.get("event").and_then(Value::as_str).unwrap_or_default();
-            let timeout = hook.get("timeout").and_then(Value::as_integer).unwrap_or_default();
+            let timeout = hook.get("timeout").and_then(Value::as_i64).unwrap_or_default();
             (event, command_of(hook), timeout)
         })
         .collect();

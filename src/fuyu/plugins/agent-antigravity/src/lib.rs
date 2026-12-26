@@ -2,6 +2,7 @@ mod approval;
 pub mod cards;
 pub mod high_risk;
 pub mod hooks;
+pub mod list;
 pub mod model;
 pub mod old;
 mod presence;
@@ -15,7 +16,7 @@ pub mod transcript;
 pub mod triage;
 pub mod view;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use fuyu_contracts_agents::{Session, jump::Landed};
 use fuyu_contracts_ai::ai::{Status as AiStatus, Which};
@@ -32,6 +33,7 @@ use serde_json::Value;
 
 use crate::cards::{ApprovalQueue, Verdict};
 use crate::hooks::{Found, HookSpec, fuyu_home_of_program, gemini_dir};
+use crate::list::{Set, Table};
 use crate::model::{AiInfo, Config, Mode, NoAnswer, ParsedCall, RecentCall, normalize_prefix_lines};
 use crate::old::ImportOutcome;
 use crate::presence::visible_session_by_id;
@@ -81,14 +83,14 @@ pub struct Antigravity {
     pub last_reply_marker: Option<bool>,
     pub kept: Vec<String>,
     pub sessions: Vec<Session>,
-    pub extras: BTreeMap<String, SessionExtra>,
-    pub replies: BTreeMap<String, String>,
-    pub unseen: BTreeSet<String>,
-    pub statuslines: BTreeMap<String, StatuslineSnap>,
+    pub extras: Table<SessionExtra>,
+    pub replies: Table<String>,
+    pub unseen: Set,
+    pub statuslines: Table<StatuslineSnap>,
     #[serde(skip)]
     pub queue: ApprovalQueue,
     #[serde(skip)]
-    pub screening: BTreeMap<String, ScreeningJob>,
+    pub screening: Table<ScreeningJob>,
     #[serde(skip)]
     pub hooks: Found,
     #[serde(skip)]
@@ -295,7 +297,7 @@ impl Plugin for Antigravity {
     fn stop(&mut self, cx: &mut Cx<Act>) {
         let cfg = self.effective_config(cx);
         let now = cx.now_ms();
-        for (_, job) in std::mem::take(&mut self.screening) {
+        for job in std::mem::take(&mut self.screening).into_values() {
             self.cancel_triage_timer(&job.asked.id, cx);
             self.settle_unanswered(
                 job.asked,

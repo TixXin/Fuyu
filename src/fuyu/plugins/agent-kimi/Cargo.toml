@@ -19,10 +19,10 @@ fuyu-plugin.workspace = true
 fuyu-system-data.workspace = true
 fuyu-system-relay.workspace = true
 serde_json.workspace = true
-toml.workspace = true
 
 [dev-dependencies]
 fuyu-system-base.workspace = true
+toml.workspace = true
 
 [package.metadata.fuyu]
 id = "@fuyu/agent-kimi"

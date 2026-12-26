@@ -1,6 +1,6 @@
-use fuyu_libs_agents::Found;
+use fuyu_libs_agents::{Found, toml_table};
 use fuyu_plugin::sort_few;
-use toml::{Table, Value};
+use serde_json::{Map, Value};
 
 pub const BEGIN: &str = "# BEGIN fuyu next hooks";
 pub const END: &str = "# END fuyu next hooks";
@@ -371,10 +371,12 @@ fn meaning<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
     lines.map(str::trim).filter(|line| !says_nothing(line)).collect()
 }
 
+type Table = Map<String, Value>;
+
 fn outline(text: &str) -> Option<(Table, Vec<(String, Value)>)> {
-    let mut table: Table = toml::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let mut table = toml_table(text.trim_start_matches('\u{feff}'))?;
     let mut others = Vec::new();
-    if let Some(Value::Table(hooks)) = table.remove("hooks") {
+    if let Some(Value::Object(hooks)) = table.remove("hooks") {
         for (event, groups) in hooks.iter().filter(|(event, _)| *event != "state") {
             for group in groups.as_array().into_iter().flatten() {
                 for hook in group.get("hooks").and_then(Value::as_array).into_iter().flatten() {
@@ -390,16 +392,16 @@ fn outline(text: &str) -> Option<(Table, Vec<(String, Value)>)> {
 }
 
 fn told(text: &str) -> Option<(Table, Vec<String>, Vec<&str>)> {
-    let mut table: Table = toml::from_str(bom(text).1).ok()?;
+    let mut table = toml_table(bom(text).1)?;
     let mut hooks = Vec::new();
-    if let Some(Value::Table(events)) = table.remove("hooks") {
+    if let Some(Value::Object(events)) = table.remove("hooks") {
         for (event, groups) in events {
             let Value::Array(groups) = groups else {
                 hooks.push(format!("{event} {groups}"));
                 continue;
             };
             for mut group in groups {
-                match group.as_table_mut().and_then(|group| group.remove("hooks")) {
+                match group.as_object_mut().and_then(|group| group.remove("hooks")) {
                     Some(Value::Array(inner)) => hooks.extend(inner.iter().map(|hook| format!("{event} {group} {hook}"))),
                     inner => hooks.push(format!("{event} {group} {inner:?}")),
                 }

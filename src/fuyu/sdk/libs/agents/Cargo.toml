@@ -18,6 +18,7 @@ fuyu-system-legacy.workspace = true
 fuyu-system-relay.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+toml.workspace = true
 
 [lints]
 workspace = true

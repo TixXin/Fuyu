@@ -62,7 +62,7 @@ impl Antigravity {
 
     pub(crate) fn hand_back_all_waiting(&mut self, cx: &mut Cx<Act>) {
         let now = cx.now_ms();
-        for (_, job) in std::mem::take(&mut self.screening) {
+        for job in std::mem::take(&mut self.screening).into_values() {
             self.cancel_triage_timer(&job.asked.id, cx);
             remember_recent(&mut self.recent, now, &job.call.command, VerdictTag::Ask);
             self.respond_raw(job.asked.id, job.asked.digest, Reply::HandBack, cx);
@@ -277,7 +277,7 @@ impl Antigravity {
                     session.folder = cwd;
                 }
                 if let Some(tp) = &transcript {
-                    let extra = self.extras.entry(session_id.clone()).or_default();
+                    let extra = self.extras.or_default(session_id.clone());
                     if extra.transcript_path.is_none() {
                         extra.transcript_path = Some(tp.clone());
                     }
