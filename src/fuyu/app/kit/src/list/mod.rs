@@ -1,4 +1,5 @@
 pub(crate) mod carry;
+mod drop_target;
 mod fed;
 mod glide;
 pub(crate) mod pick;
@@ -82,6 +83,7 @@ pub struct Ways {
     pub files: Option<RowFiles>,
     pub crosses: bool,
     pub takes: bool,
+    pub file_target_revision: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -93,6 +95,7 @@ pub enum ListDone {
     Rename { id: SharedString, name: SharedString },
     Peek { id: SharedString, on: bool },
     Files(Vec<std::path::PathBuf>),
+    FilesOn { id: SharedString, revision: u64, paths: Vec<std::path::PathBuf> },
     Dragged(Vec<SharedString>),
 }
 
@@ -534,6 +537,14 @@ impl List {
             .rounded(theme.radius(Radius::Medium))
             .when(faded, |made| made.opacity(FADED))
             .when(off != px(0.0), |made| made.top(off))
+            .when_some(self.ways.file_target(&self.held, at, &row.id), |made, target| {
+                made.on_drop(cx.listener(move |this, paths: &ExternalPaths, _, cx| {
+                    if this.ways.takes {
+                        let visible = this.items.get(item) == Some(&Item::Row(at));
+                        cx.emit(target.dropped(&this.ways, &this.held, visible, paths));
+                    }
+                }))
+            })
             .when(renaming.is_none() && (self.ways.sorts || self.ways.files.is_some()), |made| {
                 let (carried, theme) = (Carried { list: cx.entity_id(), id: row.id.clone(), name }, Rc::clone(theme));
                 let made = made.on_drag(carried, move |carried, grip, _, cx| Ghost::of(carried, grip, &theme, cx));

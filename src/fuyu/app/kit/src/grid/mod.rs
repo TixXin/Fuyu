@@ -493,6 +493,14 @@ impl Grid {
             .when(tile, |made| made.bg(colors.card))
             .when(picked, |made| made.bg(theme.wash(Tone::Accent)))
             .chosen(picked, theme)
+            .when_some(self.ways.file_target(&self.held, at, &row.id), |made, target| {
+                made.on_drop(cx.listener(move |this, paths: &ExternalPaths, _, cx| {
+                    if this.ways.takes {
+                        let visible = line_of(&this.lines, spot).is_some();
+                        cx.emit(target.dropped(&this.ways, &this.held, visible, paths));
+                    }
+                }))
+            })
             .when(still && (self.ways.sorts || self.ways.files.is_some()), |made| {
                 let (carried, theme) = (Carried { list: cx.entity_id(), id: row.id.clone(), name }, Rc::clone(theme));
                 let made = made.on_drag(carried, move |carried, grip, _, cx| Ghost::of(carried, grip, &theme, cx));

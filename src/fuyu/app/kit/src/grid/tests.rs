@@ -220,6 +220,86 @@ fn a_cell_is_dragged_next_to_another(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [moved("c0", "", Some("c5"))]);
 }
 
+fn drop_files(cx: &mut VisualTestContext, from: gpui::Point<Pixels>, to: gpui::Point<Pixels>) {
+    let paths = ExternalPaths(vec!["b.png".into(), "a.txt".into()].into());
+    cx.simulate_event(gpui::FileDropEvent::Entered { position: from, paths });
+    cx.simulate_event(gpui::FileDropEvent::Pending { position: from });
+    cx.simulate_event(gpui::FileDropEvent::Submit { position: to });
+}
+
+#[gpui::test]
+fn tiles_receive_files_at_submit_but_the_gap_and_unused_cells_have_no_target(cx: &mut TestAppContext) {
+    let ways = Ways { takes: true, file_target_revision: Some(3), sorts: true, ..Ways::default() };
+    let spec = GridSpec { look: Look::Tile, gap: Size::L, ..by(3, 2) };
+    let (_, log, cx) = drawn(cx, spec, ways, 330.0);
+    let from = inside(cx, "第 0 张", 0.5);
+    let to = inside(cx, "第 1 张", 0.5);
+    let left = inside(cx, "第 0 张", 1.0);
+    let right = inside(cx, "第 1 张", 0.0);
+    let gap = point((left.x + right.x) / 2.0, to.y);
+    let unused = point(to.x + (to.x - from.x), to.y);
+    drop_files(cx, from, to);
+    let paths = vec!["b.png".into(), "a.txt".into()];
+    assert_eq!(log.take(), [Told::Done(ListDone::FilesOn { id: "c1".into(), revision: 3, paths })]);
+    for position in [gap, unused] {
+        drop_files(cx, to, position);
+        assert_eq!(log.take(), [Told::Done(ListDone::Files(vec!["b.png".into(), "a.txt".into()]))]);
+    }
+    cx.press(Role::GridCell, "第 0 张");
+    assert_eq!(log.take(), [pressed(0)]);
+}
+
+#[gpui::test]
+fn grid_drops_require_takes_and_only_opted_in_grids_name_the_cell(cx: &mut TestAppContext) {
+    let ways = Ways { file_target_revision: Some(0), ..Ways::default() };
+    let (grid, log, cx) = drawn(cx, by(2, 2), ways, 330.0);
+    let at = inside(cx, "第 1 张", 0.5);
+    drop_files(cx, at, at);
+    assert!(log.take().is_empty());
+    cx.update(|_, cx| grid.update(cx, |grid, cx| grid.set_ways(Ways { takes: true, ..Ways::default() }, cx)));
+    cx.redraw();
+    drop_files(cx, at, at);
+    assert_eq!(log.take(), [Told::Done(ListDone::Files(vec!["b.png".into(), "a.txt".into()]))]);
+}
+
+#[gpui::test]
+fn sorting_inside_a_file_grid_moves_the_target_with_the_cell(cx: &mut TestAppContext) {
+    let ways = Ways { takes: true, file_target_revision: Some(9), sorts: true, ..Ways::default() };
+    let (_, log, cx) = drawn(cx, by(3, 3), ways, 330.0);
+    let from = inside(cx, "第 0 张", 0.5);
+    let to = inside(cx, "第 1 张", 0.8);
+    let none = Modifiers::default();
+    cx.simulate_mouse_down(from, MouseButton::Left, none);
+    cx.simulate_mouse_move(from + point(px(12.0), px(4.0)), MouseButton::Left, none);
+    cx.simulate_mouse_move(to, MouseButton::Left, none);
+    cx.redraw();
+    cx.simulate_mouse_up(to, MouseButton::Left, none);
+    assert_eq!(log.take(), [moved("c0", "", Some("c2"))]);
+    let after = inside(cx, "第 0 张", 0.5);
+    assert!(after.x > from.x);
+    drop_files(cx, from, after);
+    let paths = vec!["b.png".into(), "a.txt".into()];
+    assert_eq!(log.take(), [Told::Done(ListDone::FilesOn { id: "c0".into(), revision: 9, paths })]);
+}
+
+#[gpui::test]
+fn pending_cells_cannot_inherit_a_target_from_a_different_page(cx: &mut TestAppContext) {
+    let ways = Ways { takes: true, file_target_revision: Some(2), ..Ways::default() };
+    let spec = by(2, 2);
+    let (grid, log, cx) = drawn(cx, spec.clone(), ways, 330.0);
+    let at = inside(cx, "第 1 张", 0.5);
+    cx.update(|_, cx| grid.update(cx, |grid, cx| grid.respec(spec, cx)));
+    cx.redraw();
+    log.take();
+    drop_files(cx, at, at);
+    assert_eq!(log.take(), [Told::Done(ListDone::Files(vec!["b.png".into(), "a.txt".into()]))]);
+    cx.update(|_, cx| grid.update(cx, |grid, cx| grid.put_rows(0, numbered(8, 2), cx)));
+    let new = inside(cx, "第 9 张", 0.5);
+    drop_files(cx, at, new);
+    let paths = vec!["b.png".into(), "a.txt".into()];
+    assert_eq!(log.take(), [Told::Done(ListDone::FilesOn { id: "c9".into(), revision: 2, paths })]);
+}
+
 #[gpui::test]
 fn a_group_folds_and_its_cells_are_gone(cx: &mut TestAppContext) {
     let spec = GridSpec { groups: vec![group("a", 4), group("b", 2)], ..by(3, 6) };
