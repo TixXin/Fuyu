@@ -1,3 +1,6 @@
+#[cfg(any(target_os = "macos", test))]
+mod mac;
+
 use std::rc::{Rc, Weak};
 
 use app_shell_core::desktop::settings::Saved;
@@ -20,6 +23,8 @@ pub(super) struct Desk {
     saving: Vec<Saved>,
     seen: Option<Saved>,
     screens: Vec<(gpui::DisplayId, gpui::Bounds<gpui::Pixels>)>,
+    #[cfg(target_os = "macos")]
+    work: Option<mac::WorkAreas>,
 }
 
 fn screens(cx: &App) -> Vec<(gpui::DisplayId, gpui::Bounds<gpui::Pixels>)> {
@@ -44,9 +49,21 @@ impl DesktopHost for Host {
 impl Bridge {
     pub fn keeps_desktop(&self, eyes: Eyes, save: impl Fn(Saved) + 'static, cx: &mut App) {
         let host = Rc::new(Host(self.me.clone()));
+        #[cfg(target_os = "macos")]
+        let (eyes, work) = {
+            let me = self.me.clone();
+            let look = move |cx: &mut App| {
+                if let Some(desktop) = me.upgrade().and_then(|bridge| bridge.desktop()) {
+                    desktop.update(cx, Desktop::look);
+                }
+            };
+            mac::attach(eyes, app_shell_native::screens, look, cx)
+        };
         let desktop = cx.new(|cx| Desktop::new(host, eyes, cx));
         *self.desktop.borrow_mut() = Some(Desk {
             desktop, save: Rc::new(save), saving: Vec::new(), seen: None, screens: screens(cx),
+            #[cfg(target_os = "macos")]
+            work,
         });
     }
 
@@ -105,6 +122,10 @@ impl Bridge {
         let (desktop, changed) = {
             let mut desk = self.desktop.borrow_mut();
             let Some(desk) = desk.as_mut() else { return };
+            #[cfg(target_os = "macos")]
+            if let Some(work) = &desk.work {
+                work.refresh();
+            }
             let now = screens(cx);
             let changed = desk.screens != now;
             desk.screens = now;

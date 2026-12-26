@@ -70,9 +70,9 @@ fn windows(never: &[String]) -> Vec<Shown> {
     list.iter().filter_map(&mut read).collect()
 }
 
-fn displays() -> Vec<Display> {
+fn displays(screens: &[Screen]) -> Vec<Display> {
     let spaces = space::full_displays();
-    screens()
+    screens
         .iter()
         .map(|screen| {
             let managed = space::display_name(screen.area);
@@ -101,11 +101,12 @@ pub(super) fn front_window() -> Option<Pixels> {
 
 #[must_use]
 pub fn desks() -> Vec<Desk> {
-    let displays = displays();
+    let screens = screens();
+    let displays = displays(&screens);
     let windows = windows(&[]);
-    let full: Vec<_> = covered_all(&windows, &displays).into_iter().map(|at| displays[at].area).collect();
-    let seen = |screen: &Screen| {
-        if full.contains(&screen.area) {
+    let full = covered_all(&windows, &displays);
+    let seen = |at: usize, screen: &Screen| {
+        if full.contains(&at) {
             Seen::Fullscreen
         } else if windows.iter().any(|window| !window.clear && hides(&window.area, &screen.work)) {
             Seen::Covered
@@ -113,18 +114,18 @@ pub fn desks() -> Vec<Desk> {
             Seen::Open
         }
     };
-    screens().into_iter().map(|screen| Desk { seen: seen(&screen), screen }).collect()
+    screens.into_iter().enumerate().map(|(at, screen)| Desk { seen: seen(at, &screen), screen }).collect()
 }
 
 #[must_use]
 pub fn covered() -> Vec<Pixels> {
-    let displays = displays();
+    let displays = displays(&screens());
     let taken = covered_all(&windows(&[]), &displays);
     taken.into_iter().map(|at| displays[at].area).collect()
 }
 
 pub(super) fn look(island: Pixels, never: &[String], before: Fullscreen) -> Fullscreen {
-    let displays = displays();
+    let displays = displays(&screens());
     if displays.is_empty() {
         return before;
     }
