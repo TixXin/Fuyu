@@ -23,7 +23,8 @@
 - [x] 去填密钥时原文留着，最多一小时，回来点「重试」就行（`page::the_way_to_the_key_and_back_keeps_the_text`、`page::the_text_is_kept_while_the_settings_are_open_and_let_go_on_return`）
 - [ ] 「去设置」打开 AI 服务的设置页：插件和主程序都接好了（假实现有测试 `page::the_way_to_the_key_and_back_keeps_the_text`、`page::settings_that_stay_shut_are_mentioned`），还没在真机上点过
 - [x] 有内容时保持展开 `keepOpenWithContent`（走 `island/v1::hold`，`page::keep_open_with_content_holds_the_island_only_while_there_is_text`）
-- [ ] 独立翻译窗口、`translationTarget`、窗口里的剪贴板预览和 Tab 粘贴（主程序与 SDK 还没有独立窗口、动态切换打开目标和空框 Tab 粘贴）
+- [x] 独立翻译窗口，`translationTarget` 改叫 `openIn`，旧版选了窗口的搬过来；每次打开先清空，从译文条、组件带过来的除外；居中、留在用户放的地方、Esc 关 —— `page::its_own_window_starts_empty_each_time_but_keeps_what_was_handed_to_it`、`old::someone_who_used_the_old_window_keeps_it`
+- [ ] 窗口里的剪贴板预览和空框按 Tab 粘贴（输入框没有接 Tab 的办法）
 - [x] 岛内小组件、岛顶栏按钮、托盘「翻译」（`widget::*`、`page::header_button_opens_the_page_and_marks_when_open`、`page::open_command_is_listed_in_the_tray`；注：旧版首页布局里的 `"translate"` 小组件映射归 `app/migrate/src/widgets.rs`）
 - [x] 旧设置搬过来：`fuyu-translation-settings` 的方向和三个开关（`pasteClipboardOnOpen`、`autoTranslate`、`keepOpenWithContent`）经 `legacy/v1` 搬入且不盖新版选择（假实现有测试 `old::*`；`shortcut`、`selectionShortcut`、`fuyu-settings.translationEnabled`、`fuyu-settings.translationTarget` 归主程序/未做独立窗口，未搬）
 - [x] 旧版改过的快捷键（打开、划词、框选）由主程序搬过来，默认键不搬（`app/migrate/src/shortcuts/tests.rs`）

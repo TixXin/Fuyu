@@ -1,6 +1,5 @@
 use fuyu_contracts_ai::direction::{AUTO, languages_of};
 use fuyu_contracts_ai::translator::MAX_CHARS;
-use fuyu_contracts_island::{IslandV1, Open};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::{Align, Button, SendWhen, Size, Tone, button, column, icon, input, row, text};
 use fuyu_plugin::{Cx, Env, Failure, Node};
@@ -8,7 +7,7 @@ use fuyu_system_input::clipboard::{ClipboardV1, Content, Write};
 
 use crate::draft::halt;
 use crate::peek::one_line;
-use crate::{Act, Answer, PAGE, Running, Translation, Trouble};
+use crate::{Act, Answer, Running, Translation, Trouble};
 
 pub const WIDGET: &str = "translate";
 pub const WIDGET_INPUT: &str = "widgetSource";
@@ -143,7 +142,6 @@ impl Translation {
                 self.load(trimmed.to_owned(), String::new(), cx);
             }
         }
-        let island = cx.service::<IslandV1>();
-        cx.send(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await });
+        self.show_where_it_opens(cx);
     }
 }

@@ -7,9 +7,10 @@ use fuyu_plugin::{Cx, Failure};
 use fuyu_system_legacy::{Legacy, LegacyV1, Wanted};
 use serde_json::{Map, Value};
 
-use crate::{Act, Translation};
+use crate::{Act, Translation, WINDOW};
 
 const STORAGE_KEY: &str = "fuyu-translation-settings";
+const SYSTEM_KEY: &str = "fuyu-settings";
 const SWITCHES: [&str; 3] = ["pasteClipboardOnOpen", "autoTranslate", "keepOpenWithContent"];
 
 #[derive(Default)]
@@ -31,12 +32,21 @@ fn carried(object: &Map<String, Value>) -> BTreeMap<String, Value> {
     map
 }
 
+fn opened_in_a_window(settings: Option<&str>) -> bool {
+    let settings = settings.and_then(|raw| serde_json::from_str::<Value>(raw).ok());
+    settings.is_some_and(|settings| settings["translationTarget"] == "window")
+}
+
 async fn fetch(legacy: Arc<dyn Legacy>) -> Result<Option<Found>, Failure> {
     let home = legacy.home(Caller::default(), ()).await?;
-    let wanted = Wanted { keys: vec![STORAGE_KEY.to_owned()] };
+    let wanted = Wanted { keys: vec![STORAGE_KEY.to_owned(), SYSTEM_KEY.to_owned()] };
     let settings = legacy.settings(Caller::default(), wanted).await?;
     if !settings.complete {
         return Ok(None);
+    }
+    if opened_in_a_window(settings.values.get(SYSTEM_KEY).map(String::as_str)) {
+        let choice = BTreeMap::from([("openIn".to_owned(), Value::from(WINDOW))]);
+        legacy.adopt_settings(Caller::default(), choice).await?;
     }
     let Some(raw) = settings.values.get(STORAGE_KEY) else {
         return Ok(home.path.is_some().then(Found::default));

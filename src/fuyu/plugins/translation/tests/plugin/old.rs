@@ -50,6 +50,17 @@ fn old_settings_and_direction_are_carried_over_once() {
 }
 
 #[test]
+fn someone_who_used_the_old_window_keeps_it() {
+    for (old, opens) in [("window", Some(json!("window"))), ("island", None)] {
+        let desk = Desk::new();
+        desk.legacy.set_home(HOME);
+        desk.legacy.put("fuyu-settings", &json!({ "translationTarget": old }).to_string());
+        let _fake = desk.start();
+        assert_eq!(desk.legacy.carried().get("openIn").cloned(), opens, "{old}");
+    }
+}
+
+#[test]
 fn restart_never_reimports_or_overwrites_later_changes() {
     let desk = Desk::new();
     desk.legacy.set_home(HOME);

@@ -16,7 +16,7 @@ use fuyu_contracts_ai::codes;
 use fuyu_contracts_ai::direction::{AUTO, normalize, swapped, with_source, with_target};
 use fuyu_contracts_ai::translation::{Show, TranslationV1};
 use fuyu_contracts_ai::translator::{Engine, Engines, Translate, Translated, TranslatorV1};
-use fuyu_contracts_island::{IslandV1, Open, Settings};
+use fuyu_contracts_island::{IslandV1, Open, OpenWindow, Settings};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::column;
 use fuyu_plugin::{Closed, Cx, Env, Failure, Node, Plugin, Point, Surface, Texts};
@@ -35,6 +35,7 @@ use crate::stop::Stop;
 pub use crate::widget::{WIDGET, WIDGET_INPUT};
 
 pub const PAGE: &str = "main";
+pub const WINDOW: &str = "window";
 pub const HEADER: &str = "button";
 pub const PEEK: &str = "peek";
 const SERVICES: &str = "@fuyu/ai-services";
@@ -50,6 +51,8 @@ pub struct Translation {
     direction_touched: bool,
     #[serde(skip)]
     opened_at: u64,
+    #[serde(skip)]
+    handed: bool,
     #[serde(skip)]
     draft: Draft,
     #[serde(skip)]
@@ -71,6 +74,7 @@ impl Default for Translation {
             imported: false,
             direction_touched: false,
             opened_at: 0,
+            handed: false,
             draft: Draft::default(),
             peek: Peek::default(),
             region: Region::default(),
@@ -196,6 +200,10 @@ pub fn surface() -> Surface {
     Surface::page(PAGE)
 }
 
+pub fn window_surface() -> Surface {
+    Surface::new(Point::Window, WINDOW)
+}
+
 pub fn header_surface() -> Surface {
     Surface::new(Point::Header, HEADER)
 }
@@ -255,6 +263,17 @@ impl Translation {
         cx.run(async move { island.settings(Caller::default(), whose).await }, Act::SettingsOpened);
     }
 
+    pub(crate) fn show_where_it_opens(&mut self, cx: &mut Cx<Act>) {
+        let island = cx.service::<IslandV1>();
+        if cx.setting::<String>("openIn") == WINDOW {
+            self.handed = !cx.is_visible(&window_surface());
+            let window = OpenWindow { window: WINDOW.to_owned(), at: None };
+            cx.send(async move { island.open_window(Caller::default(), window).await });
+        } else {
+            cx.send(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await });
+        }
+    }
+
     fn not_set_up(&self) -> bool {
         matches!(self.service, Service::NotSetUp(_))
     }
@@ -267,7 +286,7 @@ impl Plugin for Translation {
 
     fn view(&self, surface: &Surface, env: &Env) -> Node {
         match (surface.point, surface.id.as_str()) {
-            (Point::IslandPage, PAGE) => self.page(env),
+            (Point::IslandPage, PAGE) | (Point::Window, WINDOW) => self.page(env),
             (Point::Header, HEADER) => self.header(env),
             (Point::Widget, WIDGET) => self.widget(env),
             _ => column(Vec::<Node>::new()).into(),
@@ -284,9 +303,21 @@ impl Plugin for Translation {
     }
 
     fn visible(&mut self, surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
-        if visible && surface.point == Point::IslandPage && surface.id == PAGE {
-            self.opened_at = cx.now_ms();
-            self.opened(cx);
+        if !visible {
+            return;
+        }
+        match (surface.point, surface.id.as_str()) {
+            (Point::IslandPage, PAGE) => {
+                self.opened_at = cx.now_ms();
+                self.opened(cx);
+            }
+            (Point::Window, WINDOW) => {
+                if !std::mem::take(&mut self.handed) && !cx.is_visible(&crate::surface()) {
+                    self.clear(cx);
+                }
+                self.opened(cx);
+            }
+            _ => {}
         }
     }
 
@@ -334,8 +365,7 @@ impl Plugin for Translation {
             Act::Clear => self.clear(cx),
             Act::Take => {
                 self.take(cx);
-                let island = cx.service::<IslandV1>();
-                cx.send(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await });
+                self.show_where_it_opens(cx);
             }
             Act::Settings => self.open_settings(cx),
             Act::Retry => self.retry(cx),

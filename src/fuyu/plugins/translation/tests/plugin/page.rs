@@ -13,7 +13,7 @@ use fuyu_system_base::blob::BlobV1;
 use fuyu_system_input::clipboard::{Content, Data};
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use serde_json::json;
-use translation::{Act, Translation, header_surface, surface};
+use translation::{Act, Translation, header_surface, surface, window_surface};
 
 fn has(fake: &mut Fake<Translation>, text: &str) -> bool {
     fake.texts(&surface()).iter().any(|shown| shown == text)
@@ -43,6 +43,28 @@ fn typed_text_is_translated_on_submit() {
     fake.submit(&surface(), "source", " hello there ");
     assert_eq!(desk.asked(), [("auto".to_owned(), "hello there".to_owned())]);
     assert!(has(&mut fake, "[auto]hello there"));
+}
+
+#[test]
+fn its_own_window_starts_empty_each_time_but_keeps_what_was_handed_to_it() {
+    let desk = Desk::new();
+    let mut fake = desk.fake().setting("openIn", "window").setting("pasteClipboardOnOpen", false).start();
+    let window = window_surface();
+    fake.show(&window);
+    fake.submit(&window, "source", "hello");
+    assert!(fake.texts(&window).iter().any(|text| text == "[auto]hello"));
+    fake.hide(&window);
+    fake.show(&window);
+    assert!(!fake.texts(&window).iter().any(|text| text == "[auto]hello"));
+    fake.hide(&window);
+    fake.act(&surface(), UserAct { action: Action::of(&Act::WidgetTyped), value: Some("good day".into()), ..UserAct::default() });
+    fake.act(&surface(), UserAct { action: Action::of(&Act::WidgetOpen), ..UserAct::default() });
+    let opened: Vec<_> = desk.island.windows_asked().into_iter().map(|asked| asked.window).collect();
+    assert_eq!(opened, ["window"]);
+    assert!(desk.island.asked().is_empty());
+    fake.show(&window);
+    fake.click(&window, "翻译");
+    assert!(fake.texts(&window).iter().any(|text| text == "[auto]good day"));
 }
 
 #[test]

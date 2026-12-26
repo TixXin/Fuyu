@@ -8,7 +8,7 @@ use fuyu_system_input::clipboard::{ClipboardV1, Content, Write};
 
 use crate::intake::Found;
 use crate::secrets::looks_like_secret;
-use crate::{Act, Answer, PAGE, Running, Service, Translation, Trouble, surface};
+use crate::{Act, Answer, PAGE, Running, Service, Translation, Trouble, surface, window_surface};
 
 pub const SOURCE: &str = "source";
 const PAUSE_MS: u64 = 200;
@@ -98,6 +98,7 @@ impl Translation {
         self.draft.trouble = None;
         self.draft.copied = false;
         cx.edit(&surface(), SOURCE, Edit::Set(input.clone()));
+        cx.edit(&window_surface(), SOURCE, Edit::Set(input.clone()));
         self.draft.input = input;
         self.draft.output = output;
         self.sync_hold(cx);
