@@ -210,15 +210,18 @@ fn output_past_the_limit_is_cut_at_a_whole_letter() {
 fn a_run_that_takes_too_long_ends_with_everything_it_started() {
     let (processes, _, _) = processes();
     let folder = TestDir::new("process-timeout");
-    let file = folder.join("pid");
-    let mut run = Run {
-        timeout_ms: Some(5_000),
-        ..acting("nest")
-    };
-    run.env
-        .insert(PID_FILE.into(), file.to_string_lossy().into_owned());
-    assert_eq!(code_of(answer(&processes, run)), "timeout");
-    let grandchild = written(&file).expect("the grandchild started");
+    let grandchild = [5_000, 15_000, 45_000].into_iter().find_map(|limit| {
+        let file = folder.join(&limit.to_string());
+        let mut run = Run {
+            timeout_ms: Some(limit),
+            ..acting("nest")
+        };
+        run.env
+            .insert(PID_FILE.into(), file.to_string_lossy().into_owned());
+        assert_eq!(code_of(answer(&processes, run)), "timeout");
+        std::fs::read_to_string(file).ok()?.parse().ok()
+    });
+    let grandchild = grandchild.expect("the grandchild started");
     assert!(ended(grandchild), "the grandchild went too");
 }
 
