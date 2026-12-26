@@ -188,8 +188,9 @@ last_reviewed: 2026-12-23
 **12. `process` 运行程序**
 
 - 第 1 批：`run`（跑完给结果）、`which`、`login_env`（Mac 上拿终端里的 PATH）、`list`、`info`（路径、参数、环境变量、父进程、tty）。订阅：`watch_exit`
-- 以后：`spawn`（分段，一直开着，按行或按原始字节收发）、`kill`（连子孙一起）、`ports`（在听哪个本机端口）
-- `run` 有时限和输出上限，按系统编码转成文字。`spawn` 的程序随主程序一起结束，插件换新不断；一行太长就给文件，不给原文；Windows 上认得 npx 这类 `.cmd`
+- 已做：`keep`、`kept`、`lines`、`let_go` 和订阅 `said`（一直开着的程序，逐行给输出，最后给退出码）。按插件和名字认，插件重启、换新都不断；停用插件、浮屿退出或崩溃时连子孙一起结束
+- 以后：给常驻程序送输入、按原始字节收发、`kill`、`ports`（在听哪个本机端口）
+- `run` 有时限和输出上限，按系统编码转成文字。常驻程序一行最多 8 KB，每秒最多 500 行，再快就让它等；Windows 上认得 npx 这类 `.cmd`
 - 现有：进程一族 932 行照搬（0/0）。其中 `P/win32/process_memory.rs` 100 行只有微信那个插件用，先不搬。上层乱：42 个文件里 54 处起程序，各写各的超时和收尾，合成一套。在 `P/{win32,macos}/{job,process,process_env,process_times,process_tree}.rs`、`P/macos/proc_info.rs`、`P/win32/ansi.rs`
 - 接口：Win 作业对象、`NtQueryInformationProcess`；Mac 进程组、libproc、sysctl
 - 谁用：AI 会话、额度、终端、动作、SSH 隧道、cc-connect

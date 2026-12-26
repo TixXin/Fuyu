@@ -56,6 +56,9 @@ pub(super) fn prepare(command: &mut Command) {
 
 pub(super) struct Tree(Owned<HANDLE>);
 
+unsafe impl Send for Tree {}
+unsafe impl Sync for Tree {}
+
 impl Tree {
     pub(super) fn adopt(child: &Child) -> Result<Self> {
         let job = unsafe { Owned::new(CreateJobObjectW(None, None).os()?) };

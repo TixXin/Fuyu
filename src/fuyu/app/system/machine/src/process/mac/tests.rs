@@ -295,3 +295,26 @@ fn parent_death_ends_child_and_grandchild() {
     }
     panic!("child {child_pid} or grandchild {grandchild_pid} survived parent death");
 }
+
+#[test]
+fn the_whole_group_is_asked_to_stop_before_it_is_ended() {
+    let mut command = Command::new("/bin/sh");
+    command
+        .args([
+            "-c",
+            "trap 'echo asked; exit 7' TERM; (trap '' TERM; echo deaf; exec sleep 60) & wait",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    prepare(&mut command);
+    let mut child = command.spawn().unwrap();
+    let tree = Tree::adopt(&child).unwrap();
+    let mut said = BufReader::new(child.stdout.take().unwrap()).lines();
+    assert_eq!(said.next().unwrap().unwrap(), "deaf");
+    tree.ask();
+    assert_eq!(said.next().unwrap().unwrap(), "asked");
+    assert_eq!(child.wait().unwrap().code(), Some(7));
+    tree.kill();
+    assert!(said.next().is_none());
+    tree.ask();
+}

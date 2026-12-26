@@ -1,0 +1,180 @@
+use app_system_base::{
+    contract::{Caller, Failure},
+    flow::{Heard, begin},
+    oneshot,
+    test_dir::TestDir,
+};
+use fuyu_system_machine::process::{KeptId, Process as Contract};
+use serde_json::Value;
+
+use super::{
+    super::{
+        ProcessService, Processes,
+        tests::{ACT, HELPER, PID_FILE, ended, own_program, processes, until, written},
+    },
+    *,
+};
+
+fn staying(id: &str, act: &str) -> Keep {
+    Keep {
+        id: id.into(),
+        program: own_program(),
+        args: HELPER.map(str::to_owned).to_vec(),
+        env: [(ACT.to_owned(), act.to_owned())].into(),
+        ..Keep::default()
+    }
+}
+
+fn keep(processes: &Processes, keep: Keep) -> std::result::Result<Kept, Failure> {
+    oneshot::wait(processes.keep("a", keep))
+}
+
+fn follow(processes: &Processes, kept: &Kept, after: u64) -> (Flow, Heard) {
+    let heard = Heard::default();
+    let follow = Follow { id: kept.id.clone(), run: kept.run, after };
+    let mut flow = processes.follow("a", follow, heard.out());
+    let _ = begin(&mut flow);
+    (flow, heard)
+}
+
+fn hear(heard: &Heard, enough: impl Fn(&[Value]) -> bool) -> Vec<Value> {
+    let mut all = Vec::new();
+    let done = until(|| {
+        all.extend(heard.take());
+        enough(&all).then_some(())
+    });
+    assert!(done.is_some(), "{all:?}");
+    all
+}
+
+fn lines(all: &[Value]) -> Vec<(&str, bool)> {
+    let own = all.iter().map(|said| (said["line"].as_str().unwrap(), said["error"] == true));
+    own.filter(|(line, _)| line.starts_with("line")).collect()
+}
+
+fn is_over(all: &[Value]) -> bool {
+    all.last().is_some_and(|said| !said["ended"].is_null())
+}
+
+#[test]
+fn a_kept_program_is_heard_line_by_line_and_again_by_whoever_comes_later() {
+    let (processes, traced, _) = processes();
+    let kept = keep(&processes, staying("one", "stay")).unwrap();
+    assert_eq!(traced.take().len(), 1);
+    let (flow, heard) = follow(&processes, &kept, 0);
+    let all = hear(&heard, |all| lines(all).len() == 2);
+    let mut said = lines(&all);
+    said.sort_unstable();
+    assert_eq!(said, [("line side", true), ("line up 浮屿", false)]);
+    drop(flow);
+    let (again, later) = follow(&processes, &kept, 0);
+    assert_eq!(hear(&later, |all| lines(all).len() == 2).len(), all.len());
+    let last = all.last().unwrap()["seq"].as_u64().unwrap();
+    let (_after, silent) = follow(&processes, &kept, last);
+    assert!(silent.take().is_empty());
+    drop(again);
+    assert_eq!(keep(&processes, staying("one", "stay")).unwrap(), kept, "it was started twice");
+    assert_eq!(processes.residents.kept("a"), std::slice::from_ref(&kept));
+    assert!(processes.residents.kept("b").is_empty());
+    processes.release("a");
+    assert!(ended(kept.pid));
+}
+
+#[test]
+fn the_end_comes_last_and_the_record_stays_until_it_is_let_go() {
+    let (processes, _, _) = processes();
+    let kept = keep(&processes, staying("one", "count")).unwrap();
+    let (_flow, heard) = follow(&processes, &kept, 0);
+    let all = hear(&heard, is_over);
+    assert_eq!(lines(&all).len(), 700);
+    let seqs: Vec<u64> = all.iter().map(|said| said["seq"].as_u64().unwrap()).collect();
+    assert!(seqs.is_sorted() && seqs.windows(2).all(|two| two[0] + 1 == two[1]));
+    assert_eq!(all.last().unwrap()["ended"]["code"], 5);
+    let record = processes.residents.kept("a").pop().unwrap();
+    assert_eq!(record.ended, Some(Ended { code: Some(5) }));
+    let (_late, late) = follow(&processes, &kept, 0);
+    let late = late.take();
+    assert_eq!(late.len(), KEPT_LINES);
+    assert!(is_over(&late));
+    let after = |after: u64| Follow { id: "one".into(), run: kept.run, after };
+    let last = seqs[seqs.len() - 1];
+    let lines = |after: Follow| processes.residents.lines("a", &after);
+    assert_eq!(lines(after(0)).unwrap().len(), KEPT_LINES);
+    assert_eq!(lines(after(last - 1)).unwrap().pop().unwrap().ended, Some(Ended { code: Some(5) }));
+    assert!(lines(after(last)).unwrap().is_empty());
+    assert!(lines(Follow { run: kept.run + 1, ..after(0) }).is_err());
+    let again = keep(&processes, staying("one", "count")).unwrap();
+    assert!(again.run > kept.run);
+    assert!(processes.residents.let_go("a", "one"));
+    assert!(!processes.residents.let_go("a", "one"));
+    assert!(processes.residents.kept("a").is_empty());
+}
+
+#[test]
+fn another_command_under_the_same_name_takes_the_place_of_the_first() {
+    let (processes, _, _) = processes();
+    let first = keep(&processes, staying("one", "stay")).unwrap();
+    let (mut flow, _heard) = follow(&processes, &first, 0);
+    let second = keep(&processes, staying("one", "sleep")).unwrap();
+    assert!(ended(first.pid));
+    assert_eq!(oneshot::wait(&mut flow).unwrap_err().code, "not-found");
+    let gone = Follow { id: "one".into(), run: first.run, after: 0 };
+    let stale = processes.follow("a", gone, Heard::default().out());
+    assert_eq!(oneshot::wait(stale).unwrap_err().code, "not-found");
+    assert_eq!(processes.residents.kept("a"), [second]);
+    processes.release("a");
+}
+
+#[test]
+fn letting_go_ends_what_the_program_started_too() {
+    let (processes, _, _) = processes();
+    let folder = TestDir::new("process-let-go");
+    let file = folder.join("pid");
+    let mut nest = staying("one", "nest");
+    nest.env.insert(PID_FILE.into(), file.to_string_lossy().into_owned());
+    let kept = keep(&processes, nest).unwrap();
+    let grandchild = written(&file).expect("the grandchild started");
+    let service = ProcessService(processes);
+    let caller = || Caller::of(&"b".into());
+    let id = || KeptId { id: "one".into() };
+    assert_eq!(oneshot::wait(service.let_go(caller(), id())), Ok(false), "it is another's");
+    let caller = Caller::of(&"a".into());
+    assert_eq!(oneshot::wait(service.let_go(caller, id())), Ok(true));
+    assert!(ended(kept.pid) && ended(grandchild));
+}
+
+#[test]
+fn a_program_started_while_its_plugin_is_turned_off_does_not_stay() {
+    let (processes, _, _) = processes();
+    let late = processes.keep("a", staying("one", "stay"));
+    processes.release("a");
+    assert_eq!(oneshot::wait(late).unwrap_err().code, "gone");
+    assert!(processes.residents.kept("a").is_empty());
+}
+
+#[test]
+fn what_cannot_be_kept_is_refused() {
+    let (processes, _, _) = processes();
+    let code = |wrong: Keep| keep(&processes, wrong).unwrap_err().code;
+    assert_eq!(code(staying("", "stay")), Failure::BAD_PARAMS);
+    assert_eq!(code(staying(&"x".repeat(129), "stay")), Failure::BAD_PARAMS);
+    let missing = Keep { program: "fuyu-no-such-program".into(), ..staying("one", "stay") };
+    assert_eq!(code(missing), "not-found");
+    let nowhere = Keep { cwd: Some("Z:/fuyu/none".into()), ..staying("one", "stay") };
+    let code = code(nowhere);
+    assert!(code == "not-found" || code == Failure::BAD_PARAMS, "{code}");
+}
+
+#[test]
+fn lines_are_put_together_from_pieces_and_long_ones_are_cut() {
+    let mut told = Vec::new();
+    let mut lines = Lines::default();
+    let long = "浮".repeat(MAX_LINE);
+    for piece in ["one\r", "\ntwo\n\nth", "ree\n", &long, "\nend"] {
+        lines.take(piece.as_bytes(), |line| told.push(line));
+    }
+    lines.finish(|line| told.push(line));
+    assert_eq!(told[..4], ["one", "two", "", "three"]);
+    assert!(told[4].len() <= MAX_LINE && told[4].ends_with('浮'));
+    assert_eq!(told[5..], ["end"]);
+}

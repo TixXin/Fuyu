@@ -1120,6 +1120,7 @@ let notice = Notice {
 | 音量和声音 | `sound`（`audio`） | `AudioV1` | `FakeAudio`：`set_output(Volume)`、`playing()` |
 | 显示器、亮度、截图 | `capture`（`screen`） | `ScreenV1` | `FakeScreen`：`set_displays`、`set_reading`、`set_windows`、`set_color`、`captures()` |
 | 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)` |
+| 运行程序、常驻程序 | `machine`（`process`） | `ProcessV1` | `FakeProcess`：`answer(…)`、`ran()`、`keeps()`、`let_go_of()`、`end_kept(名字, 码)` |
 | 睡眠、锁屏、电源 | `machine`（`power`） | `PowerV1` | `FakePower`：`set_locked(bool)`、`set_battery(bool)` |
 | 处理器、内存、显卡、网速、最占的程序 | `machine`（`sysinfo`） | `SysinfoV1` | `FakeSysinfo`：`set_base`、`set_gpu`、`set_programs`、`set_disk`、`set_battery`、`asked()` |
 | U 盘和移动硬盘 | `machine`（`volumes`） | `VolumesV1` | `FakeVolumes`：`set(Option<Vec<Volume>>)`、`asked()` |
@@ -1227,6 +1228,19 @@ cx.send(async move {
 | `set_caps_lock` | `SetLock { on: bool }` | `()` |
 
 订阅 `in_use()`、`caps_lock()`、`num_lock()`，来的类型同上。
+
+### 一直开着的程序 `ProcessV1`
+
+跑完就给结果的用 `run`。要一直开着的（隧道、监听）用下面几样：
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `keep` | `Keep { id, program, args, cwd, env, env_remove }`：`id` 是你自己起的名字 | `Kept { id, pid, run, started_ms, ended }`。同名、同命令的已经开着就直接给那一个；命令不同先停旧的 |
+| `kept` | `()` | `Vec<Kept>`：你开着的，和自己退出了还没放手的 |
+| `let_go` | `KeptId { id }` | `bool`：连它起的程序一起停掉，停完才返回；没有这个名字是 `false` |
+| `lines` | `Follow { id, run, after }` | `Vec<Said>`：`after` 之后还记着的行，最多 500 行 |
+
+订阅 `said()`，参数也是 `Follow`，来的是 `Said { seq, line, error, ended }`，一行一次；最后一条 `ended` 有值。插件重启不影响程序：`start` 里用同样的 `Keep` 再调一次 `keep`，拿到的还是那一个；再用 `lines` 从 `after: 0` 取旧行，最后拿最后一行的 `seq` 去订阅 `said`。直接从 `after: 0` 重新订阅，只会接着上次收到的往下送，补不到旧行。停用插件、浮屿退出或崩溃，程序都会结束。
 
 ### 睡眠、锁屏和电源 `PowerV1`
 

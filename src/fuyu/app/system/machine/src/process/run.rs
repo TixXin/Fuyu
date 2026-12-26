@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     io::{ErrorKind, Read, Write},
     path::PathBuf,
     process::{Child, Command, Stdio},
@@ -30,13 +31,21 @@ struct Kept {
 
 type Stream = Arc<Mutex<Kept>>;
 
-pub(super) fn execute(
-    run: &Run,
+pub(super) struct Launch<'a> {
+    pub(super) program: &'a str,
+    pub(super) args: &'a [String],
+    pub(super) cwd: Option<&'a str>,
+    pub(super) env: &'a BTreeMap<String, String>,
+    pub(super) env_remove: &'a [String],
+}
+
+pub(super) fn launch(
+    what: &Launch<'_>,
     search: &Search,
-    stop: &AtomicBool,
-    starting: impl FnOnce(&PathBuf),
-) -> Result<Output> {
-    let folder = run.cwd.as_deref().filter(|folder| !folder.is_empty());
+    stdin: Stdio,
+    starting: impl FnOnce(&PathBuf) -> Result<()>,
+) -> Result<(Child, system::Tree)> {
+    let folder = what.cwd.filter(|folder| !folder.is_empty());
     let folder = folder.map(from_slash);
     if let Some(folder) = &folder {
         if !folder.is_absolute() {
@@ -47,42 +56,57 @@ pub(super) fn execute(
         }
     }
     let program = search
-        .find(&run.program, folder.as_deref())
+        .find(what.program, folder.as_deref())
         .ok_or_else(|| Error::not_found("there is no such program"))?;
     let mut command = Command::new(&program);
-    command
-        .args(&run.args);
+    command.args(what.args);
     if cfg!(unix) {
         command.env("PATH", &search.path);
     }
-    for name in &run.env_remove {
+    for name in what.env_remove {
         command.env_remove(name);
     }
     command
-        .envs(&run.env)
-        .stdin(if run.stdin.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
+        .envs(what.env)
+        .stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if let Some(folder) = &folder {
         command.current_dir(folder);
     }
     system::prepare(&mut command);
-    if stop.load(Ordering::SeqCst) {
-        return Err(cancelled());
-    }
-    starting(&program);
+    starting(&program)?;
     let mut child = command.spawn().map_err(refused)?;
-    let tree = match system::Tree::adopt(&child) {
-        Ok(tree) => tree,
+    match system::Tree::adopt(&child) {
+        Ok(tree) => Ok((child, tree)),
         Err(error) => {
             end(&mut child);
-            return Err(error);
+            Err(error)
         }
+    }
+}
+
+pub(super) fn execute(
+    run: &Run,
+    search: &Search,
+    stop: &AtomicBool,
+    starting: impl FnOnce(&PathBuf),
+) -> Result<Output> {
+    let what = Launch {
+        program: &run.program,
+        args: &run.args,
+        cwd: run.cwd.as_deref(),
+        env: &run.env,
+        env_remove: &run.env_remove,
     };
+    let stdin = if run.stdin.is_some() { Stdio::piped() } else { Stdio::null() };
+    let (mut child, tree) = launch(&what, search, stdin, |program| {
+        if stop.load(Ordering::SeqCst) {
+            return Err(cancelled());
+        }
+        starting(program);
+        Ok(())
+    })?;
     if let (Some(text), Some(mut input)) = (run.stdin.clone(), child.stdin.take()) {
         spawn("fuyu-run-input", move || {
             let _ = input.write_all(text.as_bytes());
@@ -156,7 +180,7 @@ fn end(child: &mut Child) {
     let _ = child.wait();
 }
 
-fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> Result<()> {
+pub(super) fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> Result<()> {
     thread::Builder::new()
         .name(name.into())
         .spawn(work)

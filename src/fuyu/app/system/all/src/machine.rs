@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use app_kernel::Kernel;
-use app_system_base::poll::Poller;
+use app_system_base::{poll::Poller, reply::owner};
 use app_system_machine::{
     device::{self, DeviceService, Devices},
     power::{self, Awakes, Change, PowerEvents, PowerService},
@@ -72,9 +72,13 @@ fn processes(kernel: &Kernel, poller: Poller) -> Result<(), String> {
         "process",
         move |plugin| released.release(plugin),
         move |ctx| {
+            let kept = Arc::clone(&processes);
             ctx.provide::<ProcessV1>(Arc::new(ProcessService(Arc::clone(&processes))))
                 .event(ProcessV1::exit(), move |_, watch, out| {
                     processes.watch_exit(watch, out)
+                })
+                .own(ProcessV1::said(), move |caller, follow, out| {
+                    kept.follow(owner(&caller), follow, out)
                 });
             Ok(())
         },

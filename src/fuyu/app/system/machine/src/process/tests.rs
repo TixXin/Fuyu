@@ -21,9 +21,9 @@ use serde_json::json;
 
 use super::*;
 
-const ACT: &str = "FUYU_PROCESS_HELPER";
-const PID_FILE: &str = "FUYU_PROCESS_PID_FILE";
-const HELPER: [&str; 4] = [
+pub(super) const ACT: &str = "FUYU_PROCESS_HELPER";
+pub(super) const PID_FILE: &str = "FUYU_PROCESS_PID_FILE";
+pub(super) const HELPER: [&str; 4] = [
     "process::tests::helper",
     "--exact",
     "--ignored",
@@ -46,6 +46,15 @@ fn helper() {
         }
         "look" => println!("path[{}]", std::env::var_os("PATH").is_some()),
         "flood" => println!("{}", "浮".repeat(100_000)),
+        "stay" => {
+            println!("line up 浮屿");
+            eprintln!("line side");
+            thread::sleep(Duration::from_secs(60));
+        }
+        "count" => {
+            (1..=700).for_each(|at| println!("line {at}"));
+            std::process::exit(5);
+        }
         "sleep" => {
             if let Ok(file) = std::env::var(PID_FILE) {
                 std::fs::write(file, std::process::id().to_string()).unwrap();
@@ -73,11 +82,11 @@ fn helper() {
     }
 }
 
-fn written(file: &Path) -> Option<u32> {
+pub(super) fn written(file: &Path) -> Option<u32> {
     until(|| std::fs::read_to_string(file).ok()?.parse().ok())
 }
 
-fn until<T>(mut check: impl FnMut() -> Option<T>) -> Option<T> {
+pub(super) fn until<T>(mut check: impl FnMut() -> Option<T>) -> Option<T> {
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(30) {
         if let Some(found) = check() {
@@ -88,7 +97,7 @@ fn until<T>(mut check: impl FnMut() -> Option<T>) -> Option<T> {
     None
 }
 
-fn ended(pid: u32) -> bool {
+pub(super) fn ended(pid: u32) -> bool {
     let watch = Watch { pid, started: None };
     until(|| match system::Alive::open(watch).unwrap() {
         Some(process) if process.ended().is_none() => None,
@@ -98,7 +107,7 @@ fn ended(pid: u32) -> bool {
 }
 
 #[derive(Clone, Default)]
-struct Traced(Arc<Mutex<Vec<Trace>>>);
+pub(super) struct Traced(Arc<Mutex<Vec<Trace>>>);
 
 impl Traced {
     fn tracer(&self) -> Tracer {
@@ -110,19 +119,19 @@ impl Traced {
         })
     }
 
-    fn take(&self) -> Vec<Trace> {
+    pub(super) fn take(&self) -> Vec<Trace> {
         std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 
-fn processes() -> (Arc<Processes>, Traced, Poller) {
+pub(super) fn processes() -> (Arc<Processes>, Traced, Poller) {
     let traced = Traced::default();
     let poller = Poller::default();
     let processes = Arc::new(Processes::new(traced.tracer(), poller.clone()));
     (processes, traced, poller)
 }
 
-fn own_program() -> String {
+pub(super) fn own_program() -> String {
     to_slash(&std::env::current_exe().unwrap())
 }
 

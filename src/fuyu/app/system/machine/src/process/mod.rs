@@ -1,3 +1,4 @@
+mod keep;
 mod redact;
 mod run;
 mod service;
@@ -31,7 +32,9 @@ use app_system_base::{
     subscription::Subscription,
     trace::{Tracer, What, record},
 };
-use fuyu_system_machine::process::{Entry, Exit, Info, Named, Output, Run, Watch};
+use fuyu_system_machine::process::{
+    Entry, Exit, Follow, Info, Keep, Kept, Named, Output, Run, Said, Watch,
+};
 
 pub use service::ProcessService;
 
@@ -69,6 +72,7 @@ pub struct Processes {
     going: Stops,
     next: AtomicU64,
     login: Login,
+    residents: Arc<keep::Residents>,
 }
 
 impl Processes {
@@ -79,6 +83,7 @@ impl Processes {
             going: Arc::default(),
             next: AtomicU64::new(0),
             login: Login::default(),
+            residents: Arc::default(),
         }
     }
 
@@ -86,6 +91,31 @@ impl Processes {
         for stop in self.going.release(plugin) {
             stop.store(true, Ordering::SeqCst);
         }
+        self.residents.release(plugin);
+    }
+
+    pub fn keep(&self, plugin: &str, keep: Keep) -> Answer<'static, Kept> {
+        let residents = Arc::clone(&self.residents);
+        let tracer = Arc::clone(&self.tracer);
+        let login = Arc::clone(&self.login);
+        let owner = plugin.to_owned();
+        let turn = residents.turn(plugin);
+        in_background(move || {
+            let search = || search(&login, path_of(&keep.env));
+            residents.keep(&owner, turn, &keep, search, |program| {
+                record(&tracer, &owner, What::Program, to_slash(program));
+            })
+        })
+    }
+
+    pub fn let_go(&self, plugin: &str, id: String) -> Answer<'static, bool> {
+        let residents = Arc::clone(&self.residents);
+        let owner = plugin.to_owned();
+        in_background(move || Ok(residents.let_go(&owner, &id)))
+    }
+
+    pub fn follow(&self, plugin: &str, follow: Follow, out: Out<Said>) -> Flow {
+        self.residents.follow(plugin, &follow, out)
     }
 
     pub fn run(&self, plugin: &str, run: Run) -> Answer<'static, Output> {

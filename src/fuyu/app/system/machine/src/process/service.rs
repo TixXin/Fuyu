@@ -5,7 +5,7 @@ use app_system_base::{
     reply::owner,
 };
 use fuyu_system_machine::process::{
-    Entry, Info, Named, Output, Pid, Process as Contract, Run, Which,
+    Entry, Follow, Info, Keep, Kept, KeptId, Named, Output, Pid, Process as Contract, Run, Said, Which,
 };
 
 use super::Processes;
@@ -17,6 +17,24 @@ pub struct ProcessService(pub Arc<Processes>);
 impl Contract for ProcessService {
     fn run(&self, caller: Caller, request: Run) -> Answer<'_, Output> {
         self.0.run(owner(&caller), request)
+    }
+
+    fn keep(&self, caller: Caller, request: Keep) -> Answer<'_, Kept> {
+        self.0.keep(owner(&caller), request)
+    }
+
+    fn kept(&self, caller: Caller, _: ()) -> Answer<'_, Vec<Kept>> {
+        let kept = self.0.residents.kept(owner(&caller));
+        Box::pin(std::future::ready(Ok(kept)))
+    }
+
+    fn let_go(&self, caller: Caller, request: KeptId) -> Answer<'_, bool> {
+        self.0.let_go(owner(&caller), request.id)
+    }
+
+    fn lines(&self, caller: Caller, request: Follow) -> Answer<'_, Vec<Said>> {
+        let lines = self.0.residents.lines(owner(&caller), &request);
+        Box::pin(std::future::ready(lines.map_err(Into::into)))
     }
 
     fn which(&self, _: Caller, request: Which) -> Answer<'_, Option<String>> {

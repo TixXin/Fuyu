@@ -41,6 +41,13 @@ impl Tree {
         }))))
     }
 
+    pub(super) fn ask(&self) {
+        let guarded = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(guarded) = guarded.as_ref().filter(|guarded| guarded.group > 0) {
+            unsafe { libc::killpg(guarded.group, libc::SIGTERM) };
+        }
+    }
+
     pub(super) fn kill(&self) {
         let Some(mut guarded) = self.0.lock().unwrap_or_else(PoisonError::into_inner).take() else {
             return;
