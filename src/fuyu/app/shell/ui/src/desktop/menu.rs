@@ -61,13 +61,15 @@ fn through_row(card: &Card, supported: bool, lang: Lang) -> Option<Row> {
 }
 
 impl Desktop {
-    pub(super) fn rows(&self, card: &str, lang: Lang) -> Vec<Row> {
+    pub(super) fn rows(&mut self, card: &str, lang: Lang) -> Vec<Row> {
+        self.size_for = None;
         let Some(found) = self.cards.get(card) else {
             return Vec::new();
         };
         let kind = self.kind(&found.plugin, &found.widget);
         let mut rows = Vec::new();
-        if let Some(kind) = kind {
+        let target = self.window_of(card).filter(|_| !self.settings.locked && kind.is_some());
+        if let Some(kind) = kind.filter(|_| target.is_some()) {
             let now = fit(&found.frame, kind.offered()).size;
             let sizes = kind.offered().iter().map(|size| {
                 let is_now = *size == now && usual(now) == (found.frame.width, found.frame.height);
@@ -105,6 +107,7 @@ impl Desktop {
         rows.push(Row::Line);
         let label = Word::Remove.text(lang).to_owned();
         rows.push(row(id(card, &["remove"]), label, None));
+        self.size_for = target;
         rows
     }
 
@@ -125,6 +128,7 @@ impl Desktop {
                 self.add(plugin, widget, ground, cx);
             }
             ["lock"] => {
+                self.size_for = None;
                 self.settings.locked = !self.settings.locked;
                 self.hold = None;
                 self.tell(DesktopDeed::Set(self.settings), cx);
@@ -145,6 +149,15 @@ impl Desktop {
     }
 
     fn resize(&mut self, card: &str, size: WidgetSize, cx: &mut Context<Self>) {
+        let Some(window) = self.size_for.take() else { return };
+        if self.settings.locked || !self.is_awake() || self.window_of(card) != Some(window) {
+            return;
+        }
+        let Some(found) = self.cards.get(card) else { return };
+        let Some(kind) = self.kind(&found.plugin, &found.widget) else { return };
+        if !kind.offered().contains(&size) {
+            return;
+        }
         let Some(spot) = self.spots.iter().find(|spot| spot.id == card) else {
             return;
         };

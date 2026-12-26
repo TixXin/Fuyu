@@ -15,11 +15,12 @@ use app_shell_core::{
     wing::{LOOK_AGAIN_MS, Pieces, Rules, View, Wing, WingEdge, WingSettings, dragged},
 };
 use app_shell_native::{Fullscreen, Moment, Panel, Reason};
-use gpui::{AnyElement, App, Context, Pixels, SharedString, Size, Task, Window};
+use gpui::{AnyElement, AnyWindowHandle, App, Context, Pixels, SharedString, Size, Task, Window};
 
 use crate::host::PageEntry;
 use drawer::Drawer;
 use handle::Handle;
+use placement::Placement;
 use window::Made;
 
 pub use drawer::room;
@@ -55,6 +56,8 @@ pub trait WingHost {
 
     fn seen(&self, page: &SharedString, size: Option<Size<Pixels>>, window: &mut Window, cx: &mut App);
 
+    fn window_lost(&self, _page: &SharedString, _window: AnyWindowHandle, _cx: &mut App) {}
+
     fn told(&self, edge: WingEdge, deed: WingDeed, cx: &mut App);
 
     fn escape(&self, _page: &SharedString, _cx: &mut App) -> bool {
@@ -77,15 +80,27 @@ pub(crate) enum Which {
 #[derive(Default)]
 pub(crate) struct Pane {
     made: Option<Made>,
-    making: bool,
+    making: Option<Rc<()>>,
+    failed: bool,
     at: Option<Rect>,
-    positioning: bool,
+    placing: Option<(Placement, Rc<()>)>,
+    outlines: Vec<app_shell_native::Outline>,
     shown: bool,
 }
 
 impl Pane {
     fn panel(&self) -> Option<Panel> {
         self.made.as_ref()?.panel.clone().filter(Panel::alive)
+    }
+
+    fn window(&self) -> Option<AnyWindowHandle> {
+        self.made.as_ref().map(|made| made.window)
+    }
+
+    fn visible(&self) -> bool {
+        self.shown && self.made.as_ref().is_some_and(|made| {
+            made.panel.as_ref().is_none_or(|panel| panel.alive() && panel.visible())
+        })
     }
 }
 
@@ -100,6 +115,7 @@ pub struct SideWing {
     edge: WingEdge,
     host: Rc<dyn WingHost>,
     eyes: eyes::Source,
+    needs_panel: bool,
     ground: Option<Ground>,
     pieces: Option<Pieces>,
     never: Vec<String>,
@@ -152,6 +168,7 @@ impl SideWing {
             edge,
             host,
             eyes,
+            needs_panel: !cx.is_test(),
             ground: None,
             pieces: None,
             never: Vec::new(),
@@ -177,12 +194,16 @@ impl SideWing {
     }
 
     pub fn set_settings(&mut self, settings: WingSettings, on: bool, cx: &mut Context<Self>) {
+        let settings = settings.cleaned();
+        if on != self.on || self.settings != settings {
+            self.retry_failed();
+        }
         if self.settings.hides_in_fullscreen != settings.hides_in_fullscreen || !on {
             self.full = Fullscreen::default();
             self.handle.at = None;
             self.drawer.at = None;
         }
-        self.settings = settings.cleaned();
+        self.settings = settings;
         self.on = on;
         if self.page.is_none() {
             let last = self.settings.side(self.edge).last_page.clone();
@@ -211,6 +232,7 @@ impl SideWing {
     pub fn set_hidden(&mut self, hidden: bool, cx: &mut Context<Self>) {
         if self.hidden != hidden {
             self.hidden = hidden;
+            self.retry_failed();
             self.sync(cx);
         }
     }
@@ -250,6 +272,7 @@ impl SideWing {
     }
 
     fn show_page(&mut self, page: &SharedString, cx: &mut Context<Self>) {
+        self.drawer.failed = false;
         self.view.show_page();
         self.page = Some(page.clone());
         let mut settings = self.settings.clone();
@@ -305,7 +328,8 @@ impl SideWing {
     }
 
     fn files_dropped(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
-        let page = self.seen.clone().filter(|_| self.settings.takes_files);
+        let page = self.showing().map(|(page, _)| page)
+            .filter(|page| self.settings.takes_files && self.seen.as_ref() == Some(page));
         if let Some(page) = page.filter(|page| self.host.takes_files(page, cx)) {
             self.host.files_dropped(&page, paths, cx);
         }
@@ -332,6 +356,7 @@ impl SideWing {
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
+        self.handle.failed = false;
         let mut settings = self.settings.clone();
         let side = settings.side_mut(self.edge);
         if std::mem::take(&mut side.pinned) {
@@ -342,6 +367,7 @@ impl SideWing {
     }
 
     fn press(&mut self, cx: &mut Context<Self>) {
+        self.drawer.failed = false;
         self.view.press(&self.rules());
         self.wants_keyboard = true;
         self.sync(cx);
@@ -369,7 +395,7 @@ impl SideWing {
     }
 
     fn wait(&mut self, cx: &mut Context<Self>) {
-        let shown = self.handle.shown || self.drawer.shown;
+        let shown = self.handle.visible() || self.drawer.visible();
         let Some(due) = self.view.due().filter(|_| shown && self.grab.is_none()) else {
             self.waiting = None;
             return;
@@ -389,13 +415,17 @@ impl SideWing {
 
     fn tick(&mut self, cx: &mut Context<Self>) {
         self.waiting = None;
-        if !self.view.is_open() {
+        let closed = !self.view.is_open();
+        if closed {
             let over = self.over_handle();
             self.view
                 .pointer(over, crate::island::now(cx), &self.rules());
         }
         let busy = self.is_typing(cx);
         let page = self.view.tick(crate::island::now(cx), busy, &self.rules());
+        if closed && self.view.is_open() {
+            self.drawer.failed = false;
+        }
         match page {
             Some(page) => self.show_page(&page.into(), cx),
             None => self.sync(cx),
@@ -403,9 +433,7 @@ impl SideWing {
     }
 
     fn has_keyboard(&self) -> bool {
-        let made = self.drawer.made.as_ref();
-        made.and_then(|made| made.panel.as_ref())
-            .is_none_or(app_shell_native::Panel::in_front)
+        self.drawer.visible() && self.drawer.panel().is_none_or(|panel| panel.in_front())
     }
 
     fn is_typing(&self, cx: &mut Context<Self>) -> bool {
@@ -420,15 +448,17 @@ impl SideWing {
     }
 
     fn take_keyboard(&mut self) {
-        if self.drawer.shown
-            && let Some(panel) = self.drawer.panel()
-        {
-            panel.soon(|panel| {
-                if panel.visible() {
+        if !self.drawer.visible() || self.drawer.placing.is_some() {
+            return;
+        }
+        self.wants_keyboard = false;
+        if let Some(made) = &self.drawer.made && let Some(panel) = &made.panel {
+            let current = made.current();
+            panel.soon(move |panel| {
+                if current() && panel.visible() {
                     _ = panel.take_keyboard(Reason::Asked);
                 }
             });
-            self.wants_keyboard = false;
         }
     }
 
@@ -459,42 +489,62 @@ impl SideWing {
         }
     }
 
-    pub(crate) fn ready(&mut self, which: Which, made: Made, cx: &mut Context<Self>) {
-        let pane = self.pane_mut(which);
-        pane.making = false;
-        pane.made = Some(made);
-        pane.at = None;
-        self.sync(cx);
+    fn showing(&self) -> Option<(SharedString, Size<Pixels>)> {
+        if !self.visible() || !self.drawer.visible() || self.view.view() != View::Drawer {
+            return None;
+        }
+        let page = self.active()?;
+        if (self.drawer.placing.is_some() || self.ground.is_none())
+            && self.seen.as_ref() != Some(&page.key)
+        {
+            return None;
+        }
+        let size = drawer::page_size(self.pieces?.drawer);
+        (page.standing == crate::Standing::Ready && size.width > gpui::px(0.0)
+            && size.height > gpui::px(0.0)).then(|| (page.key.clone(), size))
     }
 
-    fn report_page(&mut self, cx: &mut Context<Self>) {
-        let Some(window) = self.drawer.made.as_ref().map(|made| made.window) else {
-            return;
-        };
-        let drawn = self.drawer.shown && self.view.view() == View::Drawer;
-        let showing = self.active().map(|page| page.key.clone()).filter(|_| drawn);
-        if showing == self.seen {
+    fn report_page(&self, cx: &mut Context<Self>) {
+        let Some(handle) = self.drawer.window() else { return };
+        if self.showing().map(|(page, _)| page) == self.seen {
             return;
         }
-        let size = self.pieces.map(|layout| drawer::page_size(layout.drawer));
-        let before = std::mem::replace(&mut self.seen, showing.clone());
-        let host = Rc::clone(&self.host);
+        let (wing, host) = (cx.weak_entity(), self.host.clone());
         cx.defer(move |cx| {
-            drop(window.update(cx, |_, window, cx| {
+            let result = handle.update(cx, |_, window, cx| {
+                let change = wing.update(cx, |wing, _| {
+                    if wing.drawer.window() != Some(handle) {
+                        return None;
+                    }
+                    let showing = wing.showing();
+                    let page = showing.as_ref().map(|(key, _)| key.clone());
+                    if page == wing.seen {
+                        return None;
+                    }
+                    Some((std::mem::replace(&mut wing.seen, page), showing))
+                });
+                let Ok(Some((before, showing))) = change else { return };
                 if let Some(before) = before {
                     host.seen(&before, None, window, cx);
                 }
-                if let Some(showing) = showing {
-                    host.seen(&showing, size, window, cx);
+                if let Some((page, size)) = showing {
+                    host.seen(&page, Some(size), window, cx);
                     window.refresh();
                 }
-            }));
+            });
+            if result.is_err() {
+                drop(wing.update(cx, |wing, cx| {
+                    if wing.drawer.window() == Some(handle) {
+                        wing.failed(Which::Drawer, cx);
+                    }
+                }));
+            }
         });
     }
 
     fn watch(&mut self, cx: &mut Context<Self>) {
-        if !self.drawer.shown
-            || self.drawer.positioning
+        if !self.drawer.visible()
+            || self.drawer.placing.is_some()
             || self.ground.is_none()
             || !self.view.watches_leave(&self.rules())
         {
@@ -527,7 +577,7 @@ impl SideWing {
                 self.screens_changed(cx);
             }
             Moment::AskedToClose if which == Which::Drawer && self.is_open() => self.close(cx),
-            Moment::Deactivated if which == Which::Drawer && self.drawer.shown => {
+            Moment::Deactivated if which == Which::Drawer && self.drawer.visible() => {
                 self.view.lost_keyboard(&self.rules());
                 self.sync(cx);
             }
@@ -583,21 +633,51 @@ impl SideWing {
         }));
     }
 
+    fn retry_failed(&mut self) {
+        self.handle.failed = false;
+        self.drawer.failed = false;
+    }
+
+    fn failed(&mut self, which: Which, cx: &mut Context<Self>) {
+        self.drop_pane(which, cx);
+        self.pane_mut(which).failed = true;
+        if which == Which::Drawer && self.is_open() {
+            self.wants_keyboard = false;
+            self.view.forget_pointer();
+            if !self.settings.side(self.edge).pinned {
+                self.view.close_at(self.visible() && self.over_handle());
+            }
+        }
+        if which == Which::Handle {
+            self.grab = None;
+        }
+        self.sync(cx);
+    }
+
     fn drop_pane(&mut self, which: Which, cx: &mut App) {
-        let pane = self.pane_mut(which);
-        if pane.making {
-            return;
+        if which == Which::Drawer {
+            self.leaving = None;
         }
-        let pane = std::mem::take(pane);
-        if let Some(made) = pane.made {
-            drop(made.panel);
-            cx.defer(move |cx| {
-                drop(
-                    made.window
-                        .update(cx, |_, window, _| window.remove_window()),
-                )
+        let pane = std::mem::take(self.pane_mut(which));
+        let Some(made) = pane.made else { return };
+        made.invalidate();
+        let seen = if which == Which::Drawer { self.seen.take() } else { None };
+        let host = self.host.clone();
+        cx.defer(move |cx| {
+            if let Some(panel) = made.panel.as_ref().filter(|panel| panel.alive() && panel.in_front()) {
+                panel.give_back_keyboard(Reason::Asked);
+            }
+            let result = made.window.update(cx, |_, window, cx| {
+                if let Some(page) = &seen {
+                    host.seen(page, None, window, cx);
+                }
+                window.blur(cx);
+                window.remove_window();
             });
-        }
+            if result.is_err() && let Some(page) = seen {
+                host.window_lost(&page, made.window, cx);
+            }
+        });
     }
 }
 

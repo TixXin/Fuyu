@@ -26,6 +26,7 @@ const ON_HANDLE: (i32, i32) = (1915, 540);
 #[derive(Default)]
 struct Heard {
     seen: RefCell<Vec<(String, bool)>>,
+    lost: RefCell<Vec<(String, AnyWindowHandle)>>,
     shown_size: Cell<Option<Size<Pixels>>>,
     painted_size: Cell<Option<Size<Pixels>>>,
     dropped: RefCell<Vec<(String, Vec<PathBuf>)>>,
@@ -46,6 +47,10 @@ impl WingHost for Rc<Heard> {
     fn seen(&self, page: &SharedString, size: Option<Size<Pixels>>, _: &mut Window, _: &mut App) {
         self.shown_size.set(size);
         self.seen.borrow_mut().push((page.to_string(), size.is_some()));
+    }
+
+    fn window_lost(&self, page: &SharedString, window: AnyWindowHandle, _: &mut App) {
+        self.lost.borrow_mut().push((page.to_string(), window));
     }
 
     fn told(&self, _: WingEdge, deed: WingDeed, _: &mut App) {
@@ -557,4 +562,178 @@ fn an_arrow_inside_a_select_does_not_turn_the_drawer_page(cx: &mut TestAppContex
         }
     }
     panic!("the select was skipped");
+}
+
+#[gpui::test]
+fn a_failed_drawer_leaves_the_handle_usable_until_the_next_press(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    let handle = bench.cx.windows()[0];
+    bench.ask(|wing, cx| {
+        wing.needs_panel = true;
+        wing.open_page(&"todo".into(), true, cx);
+    });
+    assert_eq!(bench.cx.windows(), [handle]);
+    assert!(!bench.open());
+    assert!(bench.heard.seen.take().is_empty());
+    assert_eq!(
+        bench.kept().unwrap().right.last_page.as_deref(),
+        Some("todo")
+    );
+    bench.ask(|wing, cx| {
+        assert!(!wing.drawer.shown && !wing.wants_keyboard);
+        wing.needs_panel = false;
+        wing.press(cx);
+    });
+    assert_eq!(bench.heard.seen.take(), [seen("todo", true)]);
+    assert_eq!(bench.cx.windows().len(), 2);
+}
+
+#[gpui::test]
+fn failed_pinned_windows_wait_for_a_real_event_then_check_fullscreen(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_quit_mode(gpui::QuitMode::Explicit));
+    let mut bench = bench(on(Side::default()), cx);
+    bench.ask(|wing, cx| {
+        wing.needs_panel = true;
+        wing.set_settings(on(pinned()), true, cx);
+    });
+    assert!(bench.open());
+    assert!(bench.cx.windows().is_empty());
+    bench.ask(|wing, cx| {
+        wing.needs_panel = false;
+        for _ in 0..5 {
+            wing.look_above(&[], Duration::ZERO, cx);
+        }
+    });
+    assert!(bench.cx.windows().is_empty());
+    bench.cover(true);
+    bench.ask(SideWing::screens_changed);
+    assert!(bench.heard.seen.take().is_empty());
+    assert_eq!(bench.cx.windows().len(), 1);
+    bench.cover(false);
+    assert_eq!(bench.heard.seen.take(), [seen("todo", true)]);
+    assert!(bench.kept().is_none());
+}
+
+#[gpui::test]
+fn cancelling_and_reopening_in_one_turn_only_reports_the_last_drawer(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    bench.ask(|wing, cx| {
+        wing.open_page(&"notes".into(), true, cx);
+        wing.close(cx);
+        wing.open_page(&"todo".into(), true, cx);
+    });
+    assert_eq!(bench.cx.windows().len(), 2);
+    assert_eq!(bench.heard.seen.take(), [seen("todo", true)]);
+    let kept = bench.drawer();
+    bench.ask(|wing, cx| {
+        wing.open_page(&"notes".into(), true, cx);
+        wing.set_hidden(true, cx);
+    });
+    assert_eq!(bench.heard.seen.take(), [seen("todo", false)]);
+    bench.ask(|wing, cx| wing.set_hidden(false, cx));
+    assert_eq!(bench.drawer(), kept);
+    assert_eq!(bench.heard.seen.take(), [seen("notes", true)]);
+}
+
+#[gpui::test]
+fn only_a_ready_page_in_the_live_drawer_is_reported(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    bench.ask(|wing, cx| {
+        let mut entry = page("notes");
+        entry.standing = Standing::Stuck;
+        wing.set_pages(vec![entry], Vec::new(), cx);
+        wing.open_page(&"notes".into(), true, cx);
+    });
+    assert!(bench.drawer().is_some());
+    assert!(bench.heard.seen.take().is_empty());
+    bench.ask(|wing, cx| wing.set_pages(vec![page("notes")], Vec::new(), cx));
+    assert_eq!(bench.heard.seen.take(), [seen("notes", true)]);
+    let gone = bench.drawer().unwrap();
+    gone.update(bench.cx, |_, window, _| window.remove_window())
+        .unwrap();
+    bench.cx.run_until_parked();
+    assert_eq!(bench.heard.lost.take(), [("notes".to_owned(), gone)]);
+    assert!(!bench.open());
+    assert!(bench.drawer().is_none());
+    bench.ask(|wing, cx| wing.open_page(&"notes".into(), true, cx));
+    assert_ne!(bench.drawer(), Some(gone));
+    assert_eq!(bench.heard.seen.take(), [seen("notes", true)]);
+}
+
+#[gpui::test]
+fn a_failure_from_a_retired_window_cannot_close_the_replacement(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_quit_mode(gpui::QuitMode::Explicit));
+    let mut bench = bench(on(pinned()), cx);
+    let gone = bench.drawer().unwrap();
+    bench.ask(|wing, cx| {
+        wing.set_settings(WingSettings::default(), false, cx);
+        wing.set_settings(on(pinned()), true, cx);
+    });
+    let replacement = bench.drawer().unwrap();
+    assert_ne!(replacement, gone);
+    assert_eq!(
+        bench.heard.seen.take(),
+        [seen("todo", true), seen("todo", false), seen("todo", true)]
+    );
+    let delivery = bench.pending_show();
+    bench.ask(|wing, cx| wing.delivered(Which::Drawer, gone, false, cx));
+    assert_eq!(bench.drawer(), Some(replacement));
+    assert!(bench.heard.seen.take().is_empty());
+    assert_eq!(bench.cx.windows(), [replacement]);
+    bench.ask(SideWing::close);
+    drop(delivery);
+    bench.cx.run_until_parked();
+}
+
+impl Bench<'_> {
+    fn pending_show(&mut self) -> futures::channel::oneshot::Sender<bool> {
+        let window = self.drawer().unwrap();
+        let (send, done) = futures::channel::oneshot::channel();
+        self.ask(|wing, cx| {
+            let receipt = crate::desktop::recovery::receipt(cx, done, move |wing, ok, cx| {
+                wing.delivered(Which::Drawer, window, ok, cx);
+            });
+            let show = super::Placement::Show(wing.drawer.at.unwrap(), Vec::new());
+            wing.drawer.placing = Some((show, receipt));
+        });
+        send
+    }
+}
+
+#[gpui::test]
+fn a_retired_hide_or_show_cannot_fail_the_active_drawer(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    bench.ask(|wing, cx| wing.open_page(&"todo".into(), true, cx));
+    let window = bench.drawer().unwrap();
+    let send = bench.pending_show();
+    bench.ask(|wing, cx| {
+        wing.close(cx);
+        wing.open_page(&"notes".into(), true, cx);
+    });
+    _ = send.send(false);
+    bench.cx.run_until_parked();
+    assert_eq!(bench.drawer(), Some(window));
+    assert_eq!(
+        bench.heard.seen.take(),
+        [seen("todo", true), seen("todo", false), seen("notes", true)]
+    );
+    assert!(bench.open());
+}
+
+#[gpui::test]
+fn a_dropped_delivery_releases_the_page_but_not_the_handle(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    let handle = bench.cx.windows()[0];
+    bench.ask(|wing, cx| wing.open_page(&"todo".into(), true, cx));
+    let window = bench.drawer().unwrap();
+    drop(bench.pending_show());
+    bench.cx.run_until_parked();
+    assert_eq!(bench.cx.windows(), [handle]);
+    assert_eq!(
+        bench.heard.seen.take(),
+        [seen("todo", true), seen("todo", false)]
+    );
+    bench.ask(|wing, cx| wing.open_page(&"notes".into(), true, cx));
+    assert_ne!(bench.drawer(), Some(window));
+    assert_eq!(bench.heard.seen.take(), [seen("notes", true)]);
 }
