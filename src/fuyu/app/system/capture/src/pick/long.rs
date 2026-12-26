@@ -35,12 +35,20 @@ impl Picks {
         let Some(me) = self.me.upgrade() else { return Err(Error::failed("the screen is closing")) };
         let session = self.reserve(owner)?;
         let (steer, orders) = mpsc::channel();
-        if let Some(active) = self.lock().of(session) {
-            active.long = Some(steer);
+        {
+            let mut state = self.lock();
+            let Some(active) = state.of(session) else { return Ok(Opened { session }) };
+            active.long = Some(Arc::new(steer));
             active.wants_escape = true;
         }
         self.grab_escape(session);
-        self.stage.order(Order::Long { session, area, ear: self.ear(session) });
+        {
+            let mut state = self.lock();
+            let Some(steer) = state.of(session).and_then(|active| active.long.as_ref()) else {
+                return Ok(Opened { session });
+            };
+            self.stage.order(Order::Long { session, area, ear: self.ear(session), live: Arc::downgrade(steer) });
+        }
         let work = move || me.roll(session, area, &orders);
         if let Err(error) = thread::Builder::new().name("fuyu-long".into()).spawn(work) {
             self.over(session, What::Failed { reason: error.to_string(), open: false });
@@ -69,6 +77,9 @@ impl Picks {
 
     fn roll(&self, session: u64, area: Rect, orders: &Receiver<Steer>) {
         thread::sleep(LEAD);
+        if self.lock().of(session).is_none() {
+            return;
+        }
         let Some(mut roll) = self.grab(area).and_then(Roll::new) else {
             return self.over(session, What::Failed { reason: "the area could not be read".to_owned(), open: false });
         };
@@ -87,6 +98,7 @@ impl Picks {
                 Ok(Steer::Save) => break true,
                 Ok(Steer::Cancel) => return self.over(session, What::Cancelled),
                 Err(RecvTimeoutError::Disconnected) => return,
+                Err(RecvTimeoutError::Timeout) if roll.full() => continue,
                 Err(RecvTimeoutError::Timeout) => {
                     let Some(frame) = self.grab(area) else { continue };
                     let mut tick = roll.frame(started.elapsed(), frame);

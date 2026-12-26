@@ -24,8 +24,15 @@ impl<T> Owned<T> {
     }
 
     pub fn remove(&self, owner: &str, key: &str) -> Option<T> {
+        self.remove_if(owner, key, |_| true)
+    }
+
+    pub fn remove_if(&self, owner: &str, key: &str, matches: impl FnOnce(&T) -> bool) -> Option<T> {
         let mut all = self.lock();
         let held = all.get_mut(owner)?;
+        if !matches(held.get(key)?) {
+            return None;
+        }
         let removed = held.remove(key);
         if held.is_empty() {
             all.remove(owner);
@@ -59,6 +66,16 @@ impl<T> Owned<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn conditional_removal_checks_the_current_entry_and_returns_it_unlocked() {
+        let owned = Owned::default();
+        owned.insert("a", "sound", 1);
+        let old = owned.insert("a", "sound", 2).unwrap();
+        assert_eq!(owned.remove_if("a", "sound", |now| *now == old), None);
+        assert_eq!(owned.remove_if("a", "sound", |now| *now == 2), Some(2));
+        assert!(owned.is_empty());
+    }
 
     #[test]
     fn releasing_an_owner_drops_only_what_it_holds() {

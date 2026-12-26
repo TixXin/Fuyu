@@ -35,7 +35,7 @@ pub enum Order {
     GoOn { session: u64, notice: String },
     Close { session: u64 },
     Escape { session: u64 },
-    Long { session: u64, area: Rect, ear: Ear },
+    Long { session: u64, area: Rect, ear: Ear, live: Weak<Sender<Steer>> },
     Progress { session: u64, progress: Box<Progress> },
 }
 
@@ -78,7 +78,7 @@ struct Active {
     delivered: Option<Rect>,
     wants_escape: bool,
     escape: Option<Subscription>,
-    long: Option<Sender<Steer>>,
+    long: Option<Arc<Sender<Steer>>>,
 }
 
 #[derive(Default)]
@@ -94,6 +94,12 @@ impl State {
 
     fn owned(&mut self, owner: &str, session: u64) -> Option<&mut Active> {
         self.of(session).filter(|active| active.owner == owner)
+    }
+
+    fn take_active(&mut self) -> Option<Active> {
+        let mut ended = self.active.take()?;
+        drop(ended.long.take());
+        Some(ended)
     }
 }
 
@@ -205,7 +211,7 @@ impl Picks {
                 }
             }
             Heard::Cancelled | Heard::Closed => {
-                let ended = state.active.take();
+                let ended = state.take_active();
                 if let Some(ended) = &ended {
                     self.tell(&ended.owner, session, What::Cancelled);
                 }
@@ -337,7 +343,7 @@ impl Picks {
         let Some(active) = state.owned(owner, session) else { return Ok(()) };
         match request.then {
             Then::Close => {
-                let ended = state.active.take();
+                let ended = state.take_active();
                 self.stage.order(Order::Close { session });
                 drop(state);
                 drop(ended);
@@ -353,7 +359,7 @@ impl Picks {
     pub fn release(&self, owner: &str) {
         let mut state = self.lock();
         let Some(session) = state.active.as_ref().filter(|active| active.owner == owner).map(|active| active.session) else { return };
-        let ended = state.active.take();
+        let ended = state.take_active();
         self.stage.order(Order::Close { session });
         drop(state);
         drop(ended);
@@ -383,7 +389,7 @@ impl Picks {
     fn end(&self, session: u64) -> Option<Active> {
         let mut state = self.lock();
         state.of(session)?;
-        state.active.take()
+        state.take_active()
     }
 
     fn tell(&self, owner: &str, session: u64, what: What) {

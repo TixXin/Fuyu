@@ -1,18 +1,27 @@
-use std::fs;
-use std::sync::{Arc, Mutex};
+use std::{
+    fs,
+    sync::{Arc, Mutex, mpsc},
+    task::{Context, Poll, Waker},
+    time::Duration,
+};
 
 use app_system_base::{
     Code,
     blob::Blobs,
+    contract::Caller,
+    oneshot,
     place::{DataDir, Places},
     test_dir::TestDir,
     trace::silent,
 };
-use fuyu_system_image::{Bytes, Rect, Source, ocr::Look};
+use fuyu_system_image::{
+    Bytes, Rect, Source,
+    ocr::{Look, Ocr},
+};
 use image::{Rgba, RgbaImage, imageops};
 
 use super::{
-    Engine, Reader, ReadLine, Reading, Word,
+    Engine, OcrService, Reader, ReadLine, Reading, Word,
     layout::lay_out,
     merge::{is_latin_line, latin_recognizer, merge, reads_cjk, wants_latin},
     qr, readable_size,
@@ -116,6 +125,44 @@ fn recognised_lines_are_joined_into_paragraphs_only_when_they_wrap() {
 }
 
 type Seen = Arc<Mutex<Vec<(u32, u32)>>>;
+
+struct Waiting {
+    entered: mpsc::Sender<()>,
+    resume: Mutex<mpsc::Receiver<()>>,
+}
+
+impl Engine for Waiting {
+    fn read(&self, _: RgbaImage) -> app_system_base::Result<Reading> {
+        self.entered.send(()).unwrap();
+        self.resume.lock().unwrap().recv_timeout(Duration::from_secs(10)).unwrap();
+        Ok(Reading::default())
+    }
+}
+
+#[test]
+fn a_stuck_reader_refuses_more_work_immediately_and_frees_its_slot_on_exit() {
+    let dir = TestDir::new("ocr-busy");
+    let (enter, entered) = mpsc::channel();
+    let (resume, wait) = mpsc::channel();
+    let engine = Waiting { entered: enter, resume: Mutex::new(wait) };
+    let service = OcrService(Arc::new(Reader::with_engine(loader(&dir), Box::new(engine))));
+    let mut context = Context::from_waker(Waker::noop());
+    let mut first = service.recognize(Caller::default(), look(NONE, None));
+    assert!(first.as_mut().poll(&mut context).is_pending());
+    entered.recv_timeout(Duration::from_secs(10)).unwrap();
+    let mut next = service.recognize(Caller::default(), look(NONE, None));
+    let answer = next.as_mut().poll(&mut context);
+    assert!(matches!(answer, Poll::Ready(Err(failure)) if failure.code == "busy"));
+    service.0.release("another");
+    resume.send(()).unwrap();
+    assert!(oneshot::wait(first).is_ok());
+    let mut again = service.recognize(Caller::default(), look(NONE, None));
+    assert!(again.as_mut().poll(&mut context).is_pending());
+    entered.recv_timeout(Duration::from_secs(10)).unwrap();
+    service.0.release("");
+    resume.send(()).unwrap();
+    assert_eq!(oneshot::wait(again).unwrap_err().code, "gone");
+}
 
 struct Told(Seen, Vec<Word>);
 
@@ -263,7 +310,7 @@ fn the_system_reads_large_letters_and_places_them() {
     }
     let dir = TestDir::new("ocr-system");
     fs::create_dir_all(dir.join("data")).unwrap();
-    let reader = Reader::new(loader(&dir));
+    let reader = Reader::with_engine(loader(&dir), Box::new(super::System));
     let found = match reader.recognize("a", look(&png(&picture), None)) {
         Err(error) if error.code == Code::Unsupported => return,
         found => found.unwrap(),

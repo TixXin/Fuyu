@@ -124,10 +124,15 @@ impl Stage for Told {
 struct Escapes {
     held: Arc<AtomicUsize>,
     pressed: Arc<Mutex<Option<Pressed>>>,
+    during_grab: Arc<Mutex<Option<Pressed>>>,
 }
 
 impl Keys for Escapes {
     fn hold_escape(&self, pressed: Pressed) -> Result<Subscription> {
+        let during = lock(&self.during_grab).take();
+        if let Some(during) = during {
+            during();
+        }
         self.held.fetch_add(1, Ordering::SeqCst);
         *lock(&self.pressed) = Some(pressed);
         let held = Arc::clone(&self.held);
@@ -369,6 +374,24 @@ fn started(rig: &Rig) -> u64 {
         other => panic!("{}", named(&other)),
     }
     session
+}
+
+#[test]
+fn a_long_picture_released_while_grabbing_escape_never_opens() {
+    let rig = rig();
+    let picks = Arc::clone(&rig.picks);
+    *lock(&rig.escapes.during_grab) = Some(Arc::new(move || picks.release("@a/b")));
+    let request = LongShot { area: rect(-12, -8, 32, 24) };
+    let opened = rig.picks.long("@a/b", request).unwrap();
+    assert!(matches!(rig.order(), Order::Close { session } if session == opened.session));
+    assert!(rig.orders.try_recv().is_err());
+    assert_eq!(rig.escapes.held.load(Ordering::SeqCst), 0);
+
+    rig.picks.long("@a/b", request).unwrap();
+    rig.picks.release("@a/b");
+    let Order::Long { live, .. } = rig.order() else { panic!("no long order") };
+    assert!(live.upgrade().is_none(), "a queued order must expire before it is shown");
+    assert!(rig.picks.open("@c/d", quiet()).is_ok());
 }
 
 #[test]

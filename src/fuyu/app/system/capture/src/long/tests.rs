@@ -48,6 +48,40 @@ impl Clock {
 }
 
 #[test]
+fn a_full_picture_cannot_be_restarted_or_extended_by_hand() {
+    assert_eq!(limit(4096), 8192);
+    assert!(Roll::new(Picture::blank(16, MAX_LENGTH + 1)).is_none());
+    assert!(Roll::new(Picture::blank(16, MAX_LENGTH)).unwrap().full());
+    let mut roll = Roll::new(view(0)).unwrap();
+    let mut clock = Clock(Duration::ZERO);
+    let mut scroll = 0;
+    while TALL + scroll < MAX_LENGTH {
+        scroll += 60;
+        clock.settle(&mut roll, || view(scroll));
+    }
+    let full = roll.progress(false);
+    assert_eq!((full.phase, full.length, full.paused), (Phase::Full, MAX_LENGTH, true));
+    assert_eq!(roll.toggle(), full);
+    assert_eq!(clock.settle(&mut roll, || view(scroll + 30)), Tick::default());
+    assert_eq!(roll.progress(false), full);
+    assert_eq!(roll.finish().height, MAX_LENGTH);
+}
+
+#[test]
+fn the_last_step_keeps_only_the_rows_that_fit_and_the_footer() {
+    let mut scroller = Scroller::new(WIDE, TALL, view(0).rgba.to_vec());
+    let limit = Some(TALL + 7);
+    assert_eq!(scroller.try_push(view(30).rgba.to_vec(), limit).unwrap(), Step::Added(7));
+    assert_eq!(scroller.try_push(view(60).rgba.to_vec(), limit).unwrap(), Step::Unchanged);
+    let (height, pixels) = scroller.finish();
+    assert_eq!(height, TALL + 7);
+    let row = WIDE as usize * 4;
+    let last = (TALL - FOOTER) as usize * row;
+    assert_eq!(&pixels[..last], &view(0).rgba[..last]);
+    assert_eq!(&pixels[last..], &view(7).rgba[last - 7 * row..]);
+}
+
+#[test]
 fn scrolling_by_hand_is_joined_while_it_waits() {
     let mut roll = Roll::new(view(0)).expect("a picture");
     let mut clock = Clock(Duration::ZERO);

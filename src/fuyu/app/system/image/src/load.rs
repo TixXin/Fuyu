@@ -18,7 +18,7 @@ use image::{
     metadata::Orientation,
 };
 
-const MAX_STORED: u64 = MAX_DECODED + 1024 * 1024;
+pub(crate) const MAX_STORED: u64 = MAX_DECODED + 1024 * 1024;
 
 struct Held(Arc<Vec<u8>>);
 

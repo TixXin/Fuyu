@@ -1,4 +1,7 @@
-use std::sync::Arc;
+use std::{
+    io::{BufWriter, Write},
+    sync::Arc,
+};
 
 use app_kernel::Kernel;
 use app_system_base::{
@@ -10,14 +13,21 @@ use fuyu_system_image::{image::ImageV1, ocr::OcrV1};
 
 use crate::{places::places, trace::tracer};
 
+pub fn run_ocr() -> bool {
+    let answer = app_system_image::ocr::read_picture();
+    let mut out = BufWriter::new(std::io::stdout().lock());
+    serde_json::to_writer(&mut out, &answer).is_ok() && out.flush().is_ok()
+}
+
 pub fn image(kernel: &Kernel, data_dir: DataDir, blobs: Blobs) -> Result<(), String> {
     let loader = Loader::new(places(kernel, data_dir.clone()), blobs);
     let pictures = Pictures::new(loader.clone(), data_dir, tracer(kernel));
     let pictures = Arc::new(ImageService(Arc::new(pictures)));
     let reader = Arc::new(OcrService(Arc::new(Reader::new(loader))));
+    let released = Arc::clone(&reader.0);
     kernel.system(
         "image",
-        |_| {},
+        move |plugin| released.release(plugin),
         move |ctx| {
             ctx.provide::<ImageV1>(pictures);
             ctx.provide::<OcrV1>(reader);

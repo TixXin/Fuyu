@@ -88,13 +88,18 @@ fn transposed(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
 }
 
 fn fits(picture: &Picture) -> bool {
-    let bytes = u64::from(picture.width) * u64::from(picture.height) * 4;
-    bytes > 0 && picture.rgba.len() as u64 == bytes
+    let pixels = u64::from(picture.width) * u64::from(picture.height);
+    pixels > 0 && pixels.checked_mul(4) == Some(picture.rgba.len() as u64)
+}
+
+fn limit(across: u32) -> u32 {
+    MAX_LENGTH.min(Scroller::max_height(across))
 }
 
 impl Roll {
     pub fn new(first: Picture) -> Option<Self> {
-        if !fits(&first) {
+        let length = limit(first.width);
+        if !fits(&first) || first.height > length {
             return None;
         }
         let pixels = first.rgba.to_vec();
@@ -108,7 +113,7 @@ impl Roll {
             wheeled: None,
             still: 0,
             frames: 1,
-            phase: Phase::Ready,
+            phase: if first.height == length { Phase::Full } else { Phase::Ready },
             paused: true,
             sideways: false,
         })
@@ -128,9 +133,12 @@ impl Roll {
     }
 
     pub fn toggle(&mut self) -> Progress {
+        if self.full() {
+            return self.progress(false);
+        }
         self.paused = !self.paused;
         if self.paused {
-            if !matches!(self.phase, Phase::End | Phase::Full) {
+            if self.phase != Phase::End {
                 self.phase = Phase::Paused;
             }
         } else {
@@ -142,6 +150,9 @@ impl Roll {
     }
 
     pub fn barred(&mut self) -> Progress {
+        if self.full() {
+            return self.progress(false);
+        }
         self.paused = true;
         self.wheeled = None;
         self.phase = Phase::Barred;
@@ -149,7 +160,8 @@ impl Roll {
     }
 
     pub fn turn(&mut self) -> Option<Progress> {
-        if self.frames != 1 {
+        let (across, length) = if self.sideways { (self.width, self.height) } else { (self.height, self.width) };
+        if self.frames != 1 || length > limit(across) {
             return None;
         }
         self.sideways = !self.sideways;
@@ -160,11 +172,26 @@ impl Roll {
             Scroller::new(width, height, self.previous.clone())
         };
         self.notches = START_NOTCHES;
+        if length == limit(across) {
+            self.stop_at_limit();
+        } else if self.full() {
+            self.phase = Phase::Ready;
+        }
         Some(self.progress(true))
     }
 
+    pub(crate) fn full(&self) -> bool {
+        self.phase == Phase::Full
+    }
+
+    fn stop_at_limit(&mut self) {
+        self.paused = true;
+        self.wheeled = None;
+        self.phase = Phase::Full;
+    }
+
     pub fn frame(&mut self, now: Duration, frame: Picture) -> Tick {
-        if (frame.width, frame.height) != (self.width, self.height) || !fits(&frame) {
+        if self.full() || (frame.width, frame.height) != (self.width, self.height) || !fits(&frame) {
             return Tick::default();
         }
         if *frame.rgba != *self.previous.as_slice() {
@@ -176,7 +203,7 @@ impl Roll {
             self.tried = true;
             return self.take();
         }
-        if self.paused || self.phase == Phase::Full {
+        if self.paused {
             return Tick::default();
         }
         match self.wheeled {
@@ -199,17 +226,21 @@ impl Roll {
     }
 
     fn take(&mut self) -> Tick {
+        let length = limit(if self.sideways { self.height } else { self.width });
         let pixels = if self.sideways { transposed(self.width, self.height, &self.previous) } else { self.previous.clone() };
-        match self.stitcher.push(pixels) {
+        let Ok(step) = self.stitcher.try_push(pixels, Some(length)) else {
+            self.stop_at_limit();
+            return Tick { wheel: None, progress: Some(self.progress(false)) };
+        };
+        match step {
             Step::Added(shift) => {
                 self.frames += 1;
                 self.still = 0;
                 if self.wheeled.take().is_some() && shift.saturating_mul(3) < self.stitcher.band() {
                     self.notches = (self.notches + 1).min(MAX_NOTCHES);
                 }
-                if self.stitcher.height() >= MAX_LENGTH {
-                    self.paused = true;
-                    self.phase = Phase::Full;
+                if self.stitcher.height() >= length {
+                    self.stop_at_limit();
                 } else if !self.paused {
                     self.phase = Phase::Scrolling;
                 } else if self.phase != Phase::Ready {
@@ -231,9 +262,7 @@ impl Roll {
 
     pub fn finish(self) -> Picture {
         let across = if self.sideways { self.height } else { self.width };
-        let (length, mut rgba) = self.stitcher.finish();
-        let length = length.min(MAX_LENGTH);
-        rgba.truncate(across as usize * length as usize * 4);
+        let (length, rgba) = self.stitcher.finish();
         let (width, height, rgba) = if self.sideways { (length, across, transposed(across, length, &rgba)) } else { (across, length, rgba) };
         let mut picture = Picture::blank(width, height);
         if picture.rgba.len() == rgba.len() {

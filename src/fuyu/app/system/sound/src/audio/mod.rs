@@ -235,11 +235,8 @@ fn published(volume: Volume) -> Volume {
 }
 
 fn forget(playing: &Owned<Playing>, owner: &str, id: &str, generation: u64) {
-    let same = playing.with(owner, id, |entry| entry.generation == generation);
-    if same == Some(true) {
-        let done = playing.remove(owner, id);
-        drop(done);
-    }
+    let done = playing.remove_if(owner, id, |entry| entry.generation == generation);
+    drop(done);
 }
 
 #[cfg(test)]
