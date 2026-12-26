@@ -1,8 +1,11 @@
 # 写浮屿插件
 
-浮屿支持 Rust 插件和 Node 插件。Rust 插件编成 `plugin.wasm`。Node 插件用 JavaScript 或 TypeScript，打包成 `plugin.mjs`。清单的 `runtime` 分别填 `"rust"` 或 `"node"`，省略按 Rust 读。两种都不设插件权限。操作系统自己的授权照常生效。
+浮屿支持 Rust 插件和 Node 插件。两种插件都用浮屿的界面节点，都不设插件权限。操作系统自己的授权照常生效。
 
-本页的模板和 wasm 体积限制适用于 Rust。Node 作者看 [Node 开发指南](node/GUIDE.md)。可以用 `FUYU plugin new counter --runtime node --author me --sdk <sdk>` 建项目，再用 `plugin check` 和 `plugin build` 检查和打包。
+- **Rust 插件**编成 `plugin.wasm`，在沙箱里运行。清单的 `runtime` 填 `"rust"`，省略时也按 Rust 读。
+- **Node 插件**用 JavaScript 或 TypeScript 写，入口默认导出 `definePlugin(...)`，打包成 `plugin.mjs`。清单的 `runtime` 填 `"node"`。
+
+本页主要讲 Rust 插件。下面的模板、编译目标和 wasm 体积限制只适用于 Rust。写 Node 插件请看 [Node 开发指南](node/GUIDE.md)。用 `FUYU plugin new counter --runtime node --author me --sdk <sdk>` 建项目，装好依赖后用 `plugin check` 检查，用 `plugin build` 打包。
 
 设计里有、现在还用不了的东西，都收在最后一节「现在还没有的」。
 
@@ -36,7 +39,7 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 
 下面五个模板只生成 Rust 插件。每个模板都带中英文案、图标和一个测试。省略 `--template` 就用计数器。
 
-要写 Node 插件，用 `FUYU plugin new <文件夹> --runtime node --sdk <sdk>`，别带 `--template`。检查和打包见 `<sdk>/node/GUIDE.md`。
+要写 Node 插件，用 `FUYU plugin new <文件夹> --runtime node --sdk <sdk>`，别带 `--template`。检查和打包见 [Node 开发指南](node/GUIDE.md)。
 
 | 模板 | 可以照着改的地方 |
 |---|---|
@@ -45,6 +48,8 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 | `settings` | 在设置里切换敬语，页面跟着变 |
 | `service` | 调用 `timer/v1` 读时区，用假定时器测试 |
 | `command` | 登记一条加一命令，执行时打开页面 |
+
+注意，`service` 模板里如果写着 `timer.now(Caller::default())`，要补成 `timer.now(Caller::default(), ())`。时间服务的请求是空元组。
 
 ### 先检查，再打包
 
@@ -143,6 +148,7 @@ impl Plugin for Counter {
 | `cx.post(动作)` | 这个动作做完再做那个 |
 | `cx.trail`、`cx.hide_trail` | 收起条项目 |
 | `cx.banner`、`cx.hide_banner` | 横幅 |
+| `cx.live_put(name, seq, value)` | 给实时通道送值，序号要递增。`value` 用 `fuyu_plugin::api::LiveValue` |
 | `cx.edit(surface, 输入框的 key, Edit::Clear)` | 清空或改输入框里的字 |
 
 `println!` 和 `eprintln!` 打的字进插件日志。
@@ -201,7 +207,9 @@ pub enum Act {
 
 ## 4. 界面节点
 
-全部在 `fuyu_plugin::view` 里。颜色和字号只写语气 `Tone`（`Plain` `Dim` `Accent` `Good` `Warn` `Danger` `Info`）和档位 `Size`（`None` `Xs` `S` `M` `L` `Xl`）。
+Rust 插件从 `fuyu_plugin::view` 引入节点。Node 插件用 `@fuyu/plugin` 导出的 `view` 创建节点，支持哪些节点看开发包导出的 `nodes`。
+
+颜色和字号只写语气 `Tone`（`Plain` `Dim` `Accent` `Good` `Warn` `Danger` `Info`）和档位 `Size`（`None` `Xs` `S` `M` `L` `Xl`）。
 
 **`column` 和 `row` 里放不同种类的节点时**，第一个写 `Node::from(…)`，后面的写 `.into()`，否则编不过。同一种的直接放。
 
@@ -768,11 +776,11 @@ points = [
 | 接入点 | 怎么放 | 每个插件最多 |
 |---|---|---|
 | `island.page/v2` | `view` 返回内容。`height` 是默认高度 | 2 页 |
-| `island.collapsed/v2` | `cx.trail(id, &Trail { … })` | 2 项 |
-| `island.banner/v2` | `cx.banner(id, &Banner { … })` | 最多同时占用 8 个不同的 id |
+| `island.collapsed/v2` | `cx.trail(id, &trail)` | 2 项 |
+| `island.banner/v2` | `cx.banner(id, &banner)` | 声明数不限，同时最多保留 50 个不同的 id |
 | `widget/v2` | `view` 返回内容，见「首页组件」 | 8 个 |
 
-超过上限的包能打出来、测试能过，但浮屿装不上。
+安装时检查页面、收起条项目和首页组件的声明数量。横幅在运行时按当前保留的 id 计数。用同一个 id 更新内容，不多占名额。
 
 有两页时，`view` 里看 `surface.id` 分开画。
 
@@ -785,13 +793,11 @@ points = [
 ### 收起条项目
 
 ```rust
-let trail = Trail {
-    icon: Some(IconSource::Name("glass-water".into())),
-    text: format!("{}", self.cups),
-    name: cx.t("bar.name").to_owned(),
-    level: Level::Ambient,
-    ..Trail::default()
-};
+let trail = Trail::new()
+    .with_icon(Some(IconSource::Name("glass-water".into())))
+    .with_text(format!("{}", self.cups))
+    .with_name(cx.t("bar.name").to_owned())
+    .with_level(Level::Ambient);
 cx.trail("cups", &trail);
 ```
 
@@ -808,7 +814,10 @@ cx.trail("cups", &trail);
 鼠标停在收起的岛上时长出的一张小卡，每个插件最多 1 张。`points` 里写一条 `island.hover/v2`，再放内容：
 
 ```rust
-let hover = Hover { title: song.title.clone(), body: song.artist.clone(), cover: song.cover.clone(), ..Hover::default() };
+let hover = Hover::new()
+    .with_title(song.title.clone())
+    .with_body(song.artist.clone())
+    .with_cover(song.cover.clone());
 cx.hover("now", &hover);
 ```
 
@@ -818,14 +827,12 @@ cx.hover("now", &hover);
 ### 横幅
 
 ```rust
-let banner = Banner {
-    title: cx.t("remind.title").to_owned(),
-    body: cx.t("remind.body").to_owned(),
-    icon: Some(IconSource::Name("glass-water".into())),
-    buttons: vec![button(cx.t("remind.done")).on(Act::Drank)],
-    ttl_ms: 8_000,
-    ..Banner::default()
-};
+let banner = Banner::new()
+    .with_title(cx.t("remind.title").to_owned())
+    .with_body(cx.t("remind.body").to_owned())
+    .with_icon(Some(IconSource::Name("glass-water".into())))
+    .with_buttons(vec![button(cx.t("remind.done")).on(Act::Drank)])
+    .with_ttl_ms(8_000);
 cx.banner("remind", &banner);
 ```
 
@@ -834,7 +841,7 @@ cx.banner("remind", &banner);
 - 点横幅本身：写了 `on` 就把这个动作交回来，没写就打开插件的第一页，没有页的点不动。点完横幅收走，`why` 是 `Acted`；等用户回答的只打开，不收走，也不算回答：`Urgent` 又带按钮的，或者有按钮标了危险、要等一会或要读完才能按的。点按钮和 `content` 里的控件不算点横幅。
 - 横幅没了会调 `banner_closed(id, why, cx)`。`why` 是 `fuyu_plugin::Closed`：`Dismissed` 用户点了叉，`Expired` 到时间，`Acted` 按了上面的按钮（按钮的动作另外送到），`Withdrawn` 插件自己收的或插件停用，`HandedBack` 要用户回答但开着勿扰。同一个 `id` 再放一次是改它，不算没了。插件正收着的时候，只有用户点叉会把它叫起来。测试里用 `fake.close_banner(id, Closed::Dismissed)`。
 
-每次交横幅，主程序都会给这次提交一个修订号。用 `banner_delivery` 收去向，关闭原因仍在 `banner_closed` 里收。示例放在 `impl Plugin` 里。
+主程序给每次新发或更新的横幅分配修订号。同一次运行里，插件在后台重复发送同一 id 的相同内容时，主程序沿用原修订号。用 `banner_delivery` 收去向，关闭原因仍在 `banner_closed` 里收。示例放在 `impl Plugin` 里。
 
 ```rust
 fn banner_delivery(&mut self, id: &str, state: fuyu_plugin::DeliveryState, cx: &mut Cx<Self::Act>) {
@@ -844,6 +851,7 @@ fn banner_delivery(&mut self, id: &str, state: fuyu_plugin::DeliveryState, cx: &
         Queued => "还在排队",
         Shown => "已显示",
         Unavailable => "这次显示不了",
+        _ => return,
     };
     eprintln!("{id} #{revision} {message}");
 }
@@ -859,7 +867,7 @@ fn banner_delivery(&mut self, id: &str, state: fuyu_plugin::DeliveryState, cx: &
 岛下面多出的一行，给收起条放不下的歌词、待办，选中文字的译文。`points` 里写一条 `island.line/v2`（每个插件最多 2 条），再放内容：
 
 ```rust
-let line = Line { spans: vec![Span::new(translated)], ..Line::default() };
+let line = Line::new().with_spans(vec![Span::new(translated)]);
 cx.put_line("peek", &line);
 ```
 
@@ -874,7 +882,7 @@ cx.put_line("peek", &line);
 { kind = "tray.card/v2", id = "tray", title = { zh = "正在播放", en = "Now playing" } }
 ```
 
-- 默认不显示，用户在设置的「托盘」页打开。`title` 不写就用插件的名字。
+- 默认不显示，用户在设置的「托盘」页打开。清单要写中英文 `title`。
 - 宽 302，最高 232，再高就在里面滚。画法、动作、`visible` 和页面一样；卡片关着时不会来要界面，别为它定时刷新。
 - 只想在托盘里放一个动作，用命令的 `in_tray = true`（第 6 节），不用画卡。
 
@@ -898,9 +906,9 @@ cx.put_line("peek", &line);
 ```
 
 - `sizes` 是支持的大小：`s`（1×1）、`m`（2×1）、`l`（2×2）、`w`（4×1）。不写是四种都行。写了别的字，包装不上。
-- `settings = true` 时组件的菜单里有「组件设置」，打开插件的设置页。一份组件单独的设置还没有。
+- `settings = true` 时组件的菜单里有「组件设置」，打开插件的设置页。
 - `env.frame()` 的宽高是卡片里面能画的大小（1×1 是 96×98），整体缩放由主程序做。放不下的部分被裁掉。
-- 同一个组件用户可以摆几份、大小不同，每份各画一次，只能靠 `env.frame()` 分。
+- 同一组件摆多份时，用 `env.widget_instance()` 分清每一份。`env.frame().widget` 里有 `instance`、`place`、`size`、`config` 和 `revision`。改这份配置用 `cx.update_widget(instance, revision, patch)`。版本对不上就不写。
 
 ## 6. 命令和快捷键
 
@@ -951,7 +959,7 @@ points = [
 
 - `window = "popup"`：弹窗。点别处就收，标题栏有图钉，钉住后一直开着，下次也开在钉的地方。
 - `window = "small"`：小窗。一直开着，按 Esc、点关闭或在它前面再按一次快捷键才关；开着但不在最前时，按快捷键是叫到最前。
-- `width`、`height` 是 240 到 900，不写是 380 × 559。两种都置顶、能打中文、能拖，不能拉大小。
+- 弹窗和小窗的 `width`、`height` 是 240 到 900，不写是 380 × 559。两种默认置顶。省略 `window` 是普通窗口，默认 760 × 540，可缩放，默认不置顶。
 - `at = "pointer"`（鼠标旁边）或 `"center"`（屏幕中间）。弹窗不写是鼠标旁边。小窗不写就先开在中间，以后记住用户放的地方；写了就每次重开都照写的来。
 - 想让用户挑，写 `at_setting = "<设置键>"`，那个设置的值是 `pointer` 或 `center`。
 - 开它：命令写 `view = "<窗口的 id>"`，按快捷键、从托盘和搜索里点都直接开，按快捷键时不经过你的 `command`。或者自己调 `island/v1` 的 `open_window(OpenWindow { window, at })`，只有用户动过手引出来的才开，否则是 `unsupported`。关它用 `close_window`。
@@ -1141,6 +1149,8 @@ fn main() {
 
 - 能改的 `kind`：`toggle`、`number`、`slider`（要写 `min`、`max`）、`choice`、`multi`、`select`、`text`、`multiline`、`list`、`color`、`file`、`folder`、`hotkey`、`time`、`weekday`、`date`。只有 `password` 能写进清单但设置页上暂时改不了。
 - `weekday` 存的是数字数组，1 是周一、7 是周日，读成 `Vec<u8>`。
+- `settings_groups` 声明组，设置项的 `section` 填组 id。对象列表用 `kind = "list"`、`item_fields` 和指向文本列的 `id_key`。`env.try_setting::<Vec<T>>(键)` 能区分缺键和类型错误。
+- `password` 要写唯一的 `secret_id`，不填默认值。`options_from` 能声明动态候选。两者在主程序里的接入限制见第 16 节。
 - 可以写 `help = { zh, en }`、`min`、`max`、`systems = ["windows"]`。
 - 还没做好的设置写 `hidden = true`：设置页不显示它，键和存过的值留着，读到的还是存的值或默认值。
 - 改了之后调 `settings_changed`；看得见的页自动重画。
@@ -1889,7 +1899,7 @@ for locale in LOCALES {
 | `keywords` | 搜索词 |
 | `systems` | 只支持一个系统时写 `["windows"]` 或 `["macos"]` |
 | `memory_mb` | 内存上限，默认 64，最多 512，超了装不上 |
-| `points`、`commands`、`settings` | 见上面各节 |
+| `points`、`commands`、`settings`、`settings_groups`、`settings_blocks` | 见第 5 至 7 节 |
 | `listens` | 浮屿一启动就要替插件听着的东西，插件没在跑也记得住。现在只有 `["clipboard"]` |
 | `hooks` | 这个插件要接哪几家 AI 的钩子（审批、提问和状态），例如 `["claudeCode"]`，和 `relay/v1` 的 `agent` 写法一样。几个插件都写了同一家，默认给先装的，用户在设置里能换 |
 
@@ -1966,10 +1976,9 @@ cx.run(async move {
 
 ## 16. 现在还没有的
 
-- 自绘设置页和引导页有接入点名称，没查到主程序把它们画出来的入口。普通设置用第 7 节的清单。
-- 渲染器认识滑条的 `bind` 和 `Figure::Live`、`Amount::Live`、`Sound::Live`、`Playhead::Live`。没查到插件把实时值送到这些通道的公开接口。
+- 设置窗口能读 `settings.page/v2` 和 `settings_blocks`，没查到主程序挂载自绘区、查询动态选项或编辑密码的调用。普通设置用第 7 节的清单。中心图案和引导页也没查到主程序展示入口。
 - 单行输入框没有日期选择和手动标红。日期可以用表单的 `Date` 或月历。
-- 图片节点不能直接填网址。Markdown 也不会替插件下载网络图片。包里的图用第 4 节的 `image`。
+- Markdown 不会替插件下载网络图片。单独的 `image` 节点支持符合第 4 节要求的 HTTPS 网址。
 - 插件不能主动开关弹层。提示条跟着页面显示。没查到全岛共用的提示条，也没查到任意块的右键菜单。
 - 设置页不能改 `password`，可以在自己的页面用表单的 `Secret`。没查到插件任意改写用户设置的接口。
 - 没查到供插件随时弹出系统文件选择框的服务。表单可以用 `Path`，设置项可以用 `file`、`folder`。

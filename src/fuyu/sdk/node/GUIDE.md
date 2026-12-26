@@ -9,7 +9,7 @@ Run `fuyu plugin new counter --runtime node --author me --sdk <sdk-directory>`. 
 | 项目 / Field | 约定 / Rule |
 |---|---|
 | `name` | 用 `@作者/名字`。如有 `fuyu.id`，它必须相同。 / Use `@author/name`. An explicit `fuyu.id` must match. |
-| `type`、`main` | 写 `module`。包内入口默认是 `src/index.ts`。 / Use `module`. The entry defaults to `src/index.ts` inside the package. |
+| `type`、`main` | `type` 写 `module`。`main` 默认是 `src/index.ts`，也支持包内的 `.mts`、`.js`、`.mjs`。 / Set `type` to `module`. The default `main` is `src/index.ts`. Local `.mts`, `.js` and `.mjs` entries also work. |
 | `version`、`license`、`repository` | 前两项必填。发布前写源码地址。 / Version and license are required. Add the source URL before publishing. |
 | `fuyu.runtime` | 明写 `"node"`。 / Set `"node"` explicitly. |
 | `fuyu.title`、`fuyu.summary` | 各写 `zh` 和 `en`。 / Supply `zh` and `en` for both. |
@@ -17,7 +17,7 @@ Run `fuyu plugin new counter --runtime node --author me --sdk <sdk-directory>`. 
 | `fuyu.points` | 例如 `{"kind":"island.page/v2","id":"main","title":{"zh":"计数","en":"Count"}}`。 / Register each surface with its kind, id and title. |
 | `fuyu.commands`、`fuyu.settings` | 用 Rust 清单的键名，例如 `opens_files`、`show_if`。 / Keep the Rust manifest spelling. |
 | `fuyu.provides`、`fuyu.uses` | 写完整服务名。工具补充能识别的调用。动态调用请手填。 / Use versioned service names. Add dynamic dependencies explicitly. |
-| `fuyu.systems`、`fuyu.memory_mb` | 可选 `windows`、`macos`，省略时两端都支持。内存默认 64，范围 1–512。 / Omit platforms for both systems. Memory defaults to 64 MiB, range 1–512. |
+| `fuyu.systems`、`fuyu.memory_mb` | 系统可填 `windows`、`macos`，省略表示两端。Worker 老生代堆上限默认 64 MiB，可填 1–512，进程总内存另计。 / Omit platforms for both systems. The worker old-generation heap limit defaults to 64 MiB (1–512). Total process memory can be higher. |
 
 ## 2. 写状态和界面 / State and views
 
@@ -39,9 +39,9 @@ export default definePlugin<{ count: number }, 'add'>({
 
 Put `count = "已点 {n} 次"` in `text/zh.toml` and `count = "Clicks: {n}"` in `text/en.toml`. Both tables need matching keys and support one section level. `initial` runs only without a saved state. State and `cx.remember` each have a 1 MiB limit. Use JSON values and store large integers as decimal strings. `stateSaved` receives save failures. Clear volatile memory with `cx.remember(null)`.
 
-`view` 只读状态。`view.button(label, act)` 自动编码动作。给其他节点的 `on` 传 `view.action(act)`。`view.row` 和 `view.column` 接收子节点数组。每种节点都有同名的小驼峰函数，例如 `view.timeText({ clock: { ago: 1000n } })`。节点属性沿用 Rust 的 JSON 名。每棵树最多 500 个节点、12 层、256 KiB。`rows` 返回所需范围内的行，左闭右开。一次最多 60 行。只改行时调用 `cx.rowsChanged(surface, list)`。
+`view` 只读状态。`view.button(label, act)` 自动编码动作。给其他节点的 `on` 传 `view.action(act)`。`view.row` 和 `view.column` 接收子节点数组。可用节点以 `@fuyu/plugin` 导出的 `nodes` 为准，例如 `view.timeText({ clock: { ago: 1000n } })`。当前表里没有 `chat`、`sprite`、`canvas`。每棵树最多 500 个节点、12 层、256 KiB。`rows` 返回所需范围内的行，左闭右开。一次最多 60 行。只改行时调用 `cx.rowsChanged(surface, list)`。
 
-Treat state as read-only in `view`. The button shortcut encodes actions. Use `view.action(act)` for an `on` prop. Rows and columns take child arrays. Each node has a camelCase builder accepting its JSON properties. A tree may have up to 500 nodes, 12 levels and 256 KiB. Return at most 60 rows for the half-open interval in `rows`. Use `cx.rowsChanged(surface, list)` for a list-only refresh.
+Treat state as read-only in `view`. The button shortcut encodes actions. Use `view.action(act)` for an `on` prop. Rows and columns take child arrays. Check the exported `nodes` for available builders. The current list omits `chat`, `sprite` and `canvas`. A tree may have up to 500 nodes, 12 levels and 256 KiB. Return at most 60 rows for the half-open interval in `rows`. Use `cx.rowsChanged(surface, list)` for a list-only refresh.
 
 按清单读设置时，从 `@fuyu/plugin` 导入 `readSettings`。把清单里的设置数组以 `as const` 声明，传给 `readSettings(cx.env, fields)`。TypeScript 会推断各键的类型。只在缺键时用默认值。没有默认值报 `not-found`。数字和数字字符串可以互读，其他类型错误报 `bad-params`。
 
@@ -123,11 +123,15 @@ test('count', () => {
 })
 ```
 
-`fuyu plugin check` 读取清单、对照文案、检查类型，并在内存里试打包。`fuyu plugin build` 输出 `plugin.toml`、`plugin.mjs`、`assets/` 和可选说明。代码上限 5 MiB。工具把 SDK 和纯 JS 依赖一起打包，外部导入只留 Node 内置模块。开发机用 `typescript` 和 `esbuild`。用户电脑不安装依赖。`fuyu plugin dev --app <路径>` 监听改动，成功后通知支持 Node 的主程序换包。没有主程序时只重编。
+`fuyu plugin check` 读取清单、对照文案、检查类型，并在内存里试打包。开发机用 Node 22.12 以上。若写 `engines.node`，范围要包含打包工具核对的 26.13.1。`fuyu plugin build` 输出目录，内有 `plugin.toml`、`plugin.mjs`、`assets/`、`THIRD_PARTY_NOTICES` 和可选说明。入口上限 5 MiB。工具把 SDK 和纯 JS 依赖一起打包，外部导入只留 Node 内置模块。
 
-`check` validates metadata, translation keys, types and an in-memory bundle. `build` writes a manifest, one ESM entry up to 5 MiB, assets and optional documents. TypeScript and esbuild are development tools. The SDK and JS dependencies ship inside the entry. Only Node built-ins remain external. `dev --app <path>` sends successful rebuilds to a Node-capable host. With no app, it only rebuilds.
+`check` validates metadata, translations and types and tries an in-memory bundle. Use Node 22.12 or newer. If specified, `engines.node` must include the bundler baseline of 26.13.1. `build` writes a directory containing `plugin.toml`, `plugin.mjs` (up to 5 MiB), `assets/`, `THIRD_PARTY_NOTICES` and optional documents. The SDK and JS dependencies ship inside the entry. Only Node built-ins remain external.
 
-## 5. 宿主接线 / Host integration
+`fuyu plugin dev` 监听并重编。用 `--app` 或 `FUYU_APP` 指向调试版主程序，退出安全模式，启动主程序前把 `FUYU_NODE_PATH` 设为 Node 可执行文件的绝对路径。当前调试版读默认导出的函数或 `turn`，模板导出的定义只有 `createRuntime` 能创建带 `turn` 的实例。两边还没接上，先用上面的模拟宿主看效果。
+
+`dev` watches and rebuilds. Set `--app` or `FUYU_APP` to the debug app, leave safe mode and set `FUYU_NODE_PATH` to an absolute Node executable path before launching the app. The current host expects a function or a default export with `turn`. The template exports a definition whose `createRuntime` returns that instance. Until the host handles this, use the fake above.
+
+## 5. SDK 的宿主接口 / SDK host API
 
 从 `plugin.mjs` 取默认导出。每个 Worker 调用一次 `definition.createRuntime({ push, diagnostic })`。异步 `push(batch)` 用入口或运行时导出的 `stringifyWire(batch)` 编码。队列满时抛出带 `code: "busy"` 的错误，开发包会暂存并重试。关闭实例时调用 `runtime.dispose()`。
 
