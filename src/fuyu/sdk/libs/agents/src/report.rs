@@ -21,8 +21,19 @@ pub(crate) struct Elsewhere {
 }
 
 impl<H: Harness> Desk<H> {
+    fn mark(&mut self, cx: &mut Cx<Act>) {
+        let off = |key| cx.setting::<Option<bool>>(key) == Some(false);
+        let (done, waiting) = (off("doneNotice"), off("waitingNotice"));
+        for session in &mut self.sessions {
+            session.quiet_done = done;
+            session.quiet_waiting = waiting;
+            session.carded = self.cards.iter().any(|card| card.body.session_id == session.id);
+        }
+    }
+
     pub(crate) fn report(&mut self, cx: &mut Cx<Act>) {
         self.report_cards(cx);
+        self.mark(cx);
         if self.sent.as_ref() == Some(&self.sessions) {
             return;
         }

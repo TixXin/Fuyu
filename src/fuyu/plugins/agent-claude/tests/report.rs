@@ -74,6 +74,24 @@ fn the_whole_list_is_handed_over_when_it_changes_or_is_asked_for() {
 }
 
 #[test]
+fn a_session_says_which_notices_are_off_and_whether_a_card_is_up() {
+    let mut world = World::new(None);
+    world.says("UserPromptSubmit", json!({ "prompt": "做" }));
+    let session = reported(&world);
+    assert!(!session.quiet_done && !session.quiet_waiting && !session.carded);
+
+    asks(&mut world, "1", "approval");
+    assert!(reported(&world).carded);
+
+    world.fake.change_settings(BTreeMap::from([("doneNotice".to_owned(), Value::Bool(false))]));
+    let session = reported(&world);
+    assert!(session.quiet_done && !session.quiet_waiting);
+
+    world.fake.change_settings(BTreeMap::from([("waitingNotice".to_owned(), Value::Bool(false))]));
+    assert!(reported(&world).quiet_waiting);
+}
+
+#[test]
 fn nothing_is_said_when_nobody_takes_the_list() {
     let mut world = World::new(None);
     world.says("UserPromptSubmit", json!({ "prompt": "做" }));

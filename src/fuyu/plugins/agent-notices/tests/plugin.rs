@@ -1,177 +1,31 @@
 use std::future::Future;
 use std::pin::pin;
-use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll, Waker};
 
 use agent_notices::packs::resolve_sound_file;
+use agent_notices::detect::muted;
 use agent_notices::sounds::SoundEvent;
 use agent_notices::{
     Act, AgentNotices, BANNER_SLOT, PREVIEW_PAGE, RECENT_PAGE, SOUNDS_PAGE, TEST_BANNER_SLOT,
 };
 use fuyu_contracts_agents::{
     Session, Status,
-    agents::{Agents, AgentsV1, Key},
-    jump::{FakeTerminals, Landed, Reach, TerminalsV1, Why},
+    agents::Key,
+    jump::{Landed, Reach, Why},
 };
-use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_plugin::api::{
-    BoxFuture, Caller, Frame, Inbound, Outbound, PROTOCOL, Point, Start, UserAct, raw,
+    Frame, Inbound, Outbound, PROTOCOL, Point, Start, UserAct, raw,
 };
-use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::fake::assert_texts;
 use fuyu_plugin::view::{Action, Node, check};
 use fuyu_plugin::{Closed, Failure, Plugin, Runtime, Surface};
-use fuyu_system_base::timer::{Due, FakeTimer, Now, TURN_BYTES, TimerV1};
-use fuyu_system_data::fs::{FakeFs, FsV1};
-use fuyu_system_desktop::windows::{Bounds, FakeWindows, Window, WindowsV1};
-use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
-use fuyu_system_legacy::{FakeLegacy, LegacyV1};
-use fuyu_system_sound::audio::{AudioV1, FakeAudio};
+use fuyu_system_base::timer::{Due, Now, TURN_BYTES, TimerV1};
+use fuyu_system_desktop::windows::{Bounds, Window, WindowsV1};
 use serde_json::json;
 
-const CARGO: &str = include_str!("../Cargo.toml");
-const START_MS: u64 = 1_800_000_000_000;
+mod world;
 
-struct FakeAgents {
-    sessions: Mutex<Vec<Session>>,
-    opened: Mutex<Vec<Key>>,
-    fail: Mutex<Option<String>>,
-    landed: Mutex<Landed>,
-}
-
-impl Default for FakeAgents {
-    fn default() -> Self {
-        Self {
-            sessions: Mutex::default(),
-            opened: Mutex::default(),
-            fail: Mutex::default(),
-            landed: Mutex::new(Landed {
-                reach: Reach::Session,
-                app: "Windows Terminal".to_owned(),
-                why: None,
-                extension: String::new(),
-            }),
-        }
-    }
-}
-
-impl FakeAgents {
-    fn set(&self, list: Vec<Session>) {
-        *self.sessions.lock().unwrap_or_else(PoisonError::into_inner) = list;
-    }
-
-    fn set_error(&self, message: Option<&str>) {
-        *self.fail.lock().unwrap_or_else(PoisonError::into_inner) = message.map(str::to_owned);
-    }
-
-    fn set_landed(&self, landed: Landed) {
-        *self.landed.lock().unwrap_or_else(PoisonError::into_inner) = landed;
-    }
-
-    fn opened(&self) -> Vec<Key> {
-        self.opened
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    }
-}
-
-impl Agents for FakeAgents {
-    fn sessions(&self, _: Caller, (): ()) -> BoxFuture<'_, Result<Vec<Session>, Failure>> {
-        if let Some(msg) = self
-            .fail
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-        {
-            return Box::pin(std::future::ready(Err(Failure::new("unavailable", msg))));
-        }
-        let list = self
-            .sessions
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        Box::pin(std::future::ready(Ok(list)))
-    }
-
-    fn open(&self, _: Caller, key: Key) -> BoxFuture<'_, Result<Landed, Failure>> {
-        self.opened
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(key);
-        let landed = self
-            .landed
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        Box::pin(std::future::ready(Ok(landed)))
-    }
-}
-
-struct World {
-    agents: Arc<FakeAgents>,
-    terminals: Arc<FakeTerminals>,
-    island: Arc<FakeIsland>,
-    audio: Arc<FakeAudio>,
-    fs: Arc<FakeFs>,
-    timer: Arc<FakeTimer>,
-    windows: Arc<FakeWindows>,
-    shell: Arc<FakeShellIntegration>,
-    legacy: Arc<FakeLegacy>,
-}
-
-impl World {
-    fn new() -> Self {
-        Self {
-            agents: Arc::new(FakeAgents::default()),
-            terminals: Arc::new(FakeTerminals::default()),
-            island: Arc::new(FakeIsland::default()),
-            audio: Arc::new(FakeAudio::default()),
-            fs: Arc::new(FakeFs::default()),
-            timer: Arc::new(FakeTimer::default()),
-            windows: Arc::new(FakeWindows::default()),
-            shell: Arc::new(FakeShellIntegration::default()),
-            legacy: Arc::new(FakeLegacy::default()),
-        }
-    }
-
-    fn fake(&self) -> Fake<AgentNotices> {
-        Fake::<AgentNotices>::new()
-            .manifest(CARGO)
-            .at(START_MS)
-            .serve::<AgentsV1>(self.agents.clone())
-            .serve::<TerminalsV1>(self.terminals.clone())
-            .serve::<IslandV1>(self.island.clone())
-            .serve::<AudioV1>(self.audio.clone())
-            .serve::<FsV1>(self.fs.clone())
-            .serve::<TimerV1>(self.timer.clone())
-            .serve::<WindowsV1>(self.windows.clone())
-            .serve::<ShellIntegrationV1>(self.shell.clone())
-            .serve::<LegacyV1>(self.legacy.clone())
-    }
-
-    fn push_sessions(&self, fake: &mut Fake<AgentNotices>, list: Vec<Session>) {
-        self.agents.set(list.clone());
-        fake.emit(AgentsV1::sessions(), &list);
-    }
-}
-
-fn session(id: &str, status: Status, detail: &str, updated_ms: u64) -> Session {
-    Session {
-        id: id.to_owned(),
-        agent: "claudeCode".to_owned(),
-        title: format!("Task {id}"),
-        folder: "/projects/fuyu".to_owned(),
-        status,
-        detail: detail.to_owned(),
-        started_ms: START_MS - 30_000,
-        updated_ms,
-        turn_ms: START_MS - 20_000,
-        last_prompt: "Run checks".to_owned(),
-        listed: true,
-        unseen: true,
-        ..Session::default()
-    }
-}
+use world::{START_MS, World, session};
 
 fn poll_ready<T>(fut: impl Future<Output = T>) -> T {
     match pin!(fut).poll(&mut Context::from_waker(Waker::noop())) {
@@ -343,6 +197,59 @@ fn completed_failed_approval_and_question_have_separate_switches_and_question_he
     );
     let stacked = fake.banner(BANNER_SLOT).expect("stacked banner");
     assert_eq!(stacked.title, "Claude Code · 出错了（1/2）");
+}
+
+#[test]
+fn an_agent_whose_notices_are_off_and_a_session_with_its_own_card_stay_silent() {
+    let world = World::new();
+    let ids = ["done", "failed", "asks", "carded", "loud"];
+    let at = |id: &str, status, detail: &str, ms| {
+        let mut one = session(id, status, detail, ms);
+        one.quiet_done = matches!(id, "done" | "failed");
+        one.quiet_waiting = id == "asks";
+        one.carded = id == "carded";
+        one
+    };
+    world.agents.set(ids.map(|id| at(id, Status::Working, "", START_MS)).to_vec());
+    let mut fake = world.fake().start();
+
+    let ended = vec![
+        at("done", Status::Done, "All tests passed", START_MS + 1_000),
+        at("failed", Status::Failed, "Error: build failed", START_MS + 1_000),
+        at("asks", Status::Waiting, "Bash cargo test", START_MS + 1_000),
+        at("carded", Status::Waiting, "Bash cargo test", START_MS + 1_000),
+        at("loud", Status::Working, "", START_MS),
+    ];
+    world.push_sessions(&mut fake, ended.clone());
+    assert!(fake.banner(BANNER_SLOT).is_none());
+    assert!(world.audio.playing().is_empty());
+
+    let mut now = ended;
+    now[4] = at("loud", Status::Waiting, "Bash cargo build", START_MS + 2_000);
+    world.push_sessions(&mut fake, now.clone());
+    let banner = fake.banner(BANNER_SLOT).expect("the other one still speaks");
+    assert!(banner.body.contains("cargo build"), "{}", banner.body);
+
+    now[4].carded = true;
+    world.push_sessions(&mut fake, now);
+    assert!(fake.banner(BANNER_SLOT).is_none(), "its card took over");
+}
+
+#[test]
+fn muting_follows_what_the_notice_is_about() {
+    let mut one = session("a", Status::Done, "All tests passed", START_MS);
+    one.quiet_waiting = true;
+    one.carded = true;
+    assert!(!muted(&one));
+    one.quiet_done = true;
+    assert!(muted(&one));
+    one.status = Status::Waiting;
+    one.quiet_waiting = false;
+    one.carded = false;
+    assert!(!muted(&one));
+    one.status = Status::Working;
+    one.quiet_waiting = true;
+    assert!(!muted(&one));
 }
 
 #[test]

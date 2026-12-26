@@ -477,11 +477,13 @@ impl Antigravity {
     }
 
     pub(crate) fn report_sessions(&mut self, cx: &mut Cx<Act>) {
+        let quiet_done = !self.setting_bool(cx, "doneNotice");
+        let quiet_waiting = !self.setting_bool(cx, "waitingNotice");
         let visible_list: Vec<Session> = self
             .sessions
             .iter()
             .filter(|s| visible_session(s, &self.extras))
-            .cloned()
+            .map(|s| Session { quiet_done, quiet_waiting, carded: self.queue.has_session(&s.id), ..s.clone() })
             .collect();
         if self.sent_sessions.as_ref() == Some(&visible_list) {
             return;

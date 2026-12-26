@@ -32,6 +32,12 @@ pub enum Status {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Session {
+    /// The user turned off this agent's notice about a finished or failed turn.
+    pub quiet_done: bool,
+    /// The user turned off this agent's notice about a turn that waits for them.
+    pub quiet_waiting: bool,
+    /// The agent's plugin is showing its own card for this session.
+    pub carded: bool,
     /// The agent's own id of the conversation.
     pub id: String,
     /// The first prompt, shortened; empty before there is one.

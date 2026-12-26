@@ -5,7 +5,7 @@ use fuyu_plugin::Env;
 use serde::{Deserialize, Serialize};
 
 use crate::detect::{
-    AlertKind, Detected, Phase, WaitingKind, is_test_session, raw_phase, session_key, waiting_kind,
+    AlertKind, Detected, Phase, WaitingKind, is_test_session, muted, raw_phase, session_key, waiting_kind,
 };
 
 pub const DEFAULT_COMPLETED_MS: u64 = 8_000;
@@ -286,7 +286,7 @@ pub fn prune_notices(
     for mut entry in entries.drain(..) {
         let current = live.get(&entry.key).copied();
         if entry.stay == NoticeStay::Handled {
-            if let Some(session) = current.filter(|s| raw_phase(s) == Phase::Waiting) {
+            if let Some(session) = current.filter(|s| raw_phase(s) == Phase::Waiting && !muted(s)) {
                 entry.session = session.clone();
                 entry.waiting = waiting_kind(session);
                 kept.push(entry);

@@ -287,6 +287,14 @@ pub fn waiting_kind(session: &Session) -> Option<WaitingKind> {
     }
 }
 
+pub fn muted(session: &Session) -> bool {
+    match raw_phase(session) {
+        Phase::Waiting => session.quiet_waiting || session.carded,
+        Phase::Done | Phase::Failed => session.quiet_done,
+        _ => false,
+    }
+}
+
 pub fn waits_on_user(session: &Session) -> bool {
     waiting_kind(session).is_some()
 }
@@ -355,7 +363,7 @@ impl Looks {
         now_ms: u64,
     ) -> Vec<Detected> {
         let mut out = Vec::new();
-        for session in sessions.iter().filter(|one| one.listed) {
+        for session in sessions.iter().filter(|one| one.listed && !muted(one)) {
             let key = session_key(session);
             let known = self.known.get(&key);
             if !self.initialized {
@@ -505,7 +513,7 @@ impl WaitingReminders {
         }
         let waiting: BTreeSet<String> = sessions
             .iter()
-            .filter(|one| one.listed && waits_on_user(one))
+            .filter(|one| one.listed && waits_on_user(one) && !muted(one))
             .map(session_key)
             .collect();
         self.since.retain(|key, _| waiting.contains(key));
@@ -514,7 +522,7 @@ impl WaitingReminders {
             self.since.entry(key).or_insert(now_ms);
         }
         let mut due = Vec::new();
-        for session in sessions.iter().filter(|one| one.listed && waits_on_user(one)) {
+        for session in sessions.iter().filter(|one| one.listed && waits_on_user(one) && !muted(one)) {
             let key = session_key(session);
             let Some(&since) = self.since.get(&key) else {
                 continue;

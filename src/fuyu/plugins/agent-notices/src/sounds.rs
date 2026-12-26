@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::detect::{
     Looks, Phase, ReplyEnd, WaitingKind, asks_question, ended_between_looks, raw_phase,
-    reply_marker, session_key, waiting_kind,
+    muted, reply_marker, session_key, waiting_kind,
 };
 
 pub const IDLE_SOUND_MS: u64 = 5 * 60_000;
@@ -239,7 +239,7 @@ pub fn changes<'a>(
     }
     sessions
         .iter()
-        .filter(|one| one.listed)
+        .filter(|one| one.listed && !muted(one))
         .filter_map(|session| {
             let key = session_key(session);
             let known = previous.known.get(&key);
@@ -272,6 +272,7 @@ impl IdleSessions {
             .iter()
             .filter(|one| {
                 one.listed
+                    && !muted(one)
                     && raw_phase(one) == Phase::Done
                     && reply_marker(&one.detail) != Some(ReplyEnd::Background)
                     && is_unseen(one)
