@@ -9,4 +9,5 @@ mod walk;
 
 pub use event::Event;
 pub use page::Page;
+pub use page::PagePicture;
 pub use slot::{banner, trail};

@@ -177,6 +177,10 @@ impl Host for Desktop {
         self.plugins.page(page, size, window, cx)
     }
 
+    fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
+        self.plugins.page_picture(page, size, window, cx)
+    }
+
     fn banner(&self, plugin: &str, id: &str, window: &mut Window, cx: &mut App) -> AnyElement {
         self.plugins.banner(plugin, id, window, cx)
     }

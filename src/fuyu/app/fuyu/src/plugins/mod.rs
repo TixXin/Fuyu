@@ -15,6 +15,7 @@ mod pages;
 mod pictures;
 mod placed;
 pub mod popups;
+mod preview;
 mod refresh;
 mod takes;
 mod tray_cards;
