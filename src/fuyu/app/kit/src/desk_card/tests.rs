@@ -14,7 +14,7 @@ fn the_picture_knows_how_much_room_it_has_and_the_dock_switches(cx: &mut TestApp
                 drawn.add(format!("tall {}", f32::from(size.height)));
                 div().into_any_element()
             })
-            .spot(Bounds::new(point(px(40.0), px(0.0)), size(px(120.0), px(38.0))), "点一下展开", move |_, _| presses.add("press"))
+            .spot(Bounds::new(point(px(40.0), px(0.0)), size(px(120.0), px(38.0))), "点一下展开", move |_, _| presses.add("press".to_owned()))
             .option("closed", "收起")
             .option("open", "展开")
             .picked("closed")
