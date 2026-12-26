@@ -43,8 +43,10 @@ pub(super) fn launch(
     what: &Launch<'_>,
     search: &Search,
     stdin: Stdio,
-    starting: impl FnOnce(&PathBuf) -> Result<()>,
+    starting: impl FnOnce(&PathBuf),
+    allowed: impl Fn() -> Result<()>,
 ) -> Result<(Child, system::Tree)> {
+    allowed()?;
     let folder = what.cwd.filter(|folder| !folder.is_empty());
     let folder = folder.map(from_slash);
     if let Some(folder) = &folder {
@@ -75,10 +77,23 @@ pub(super) fn launch(
         command.current_dir(folder);
     }
     system::prepare(&mut command);
-    starting(&program)?;
+    allowed()?;
+    starting(&program);
+    allowed()?;
     let mut child = command.spawn().map_err(refused)?;
-    match system::Tree::adopt(&child) {
-        Ok(tree) => Ok((child, tree)),
+    #[cfg(windows)]
+    let adopted = system::Tree::adopt(&child, &allowed);
+    #[cfg(target_os = "macos")]
+    let adopted = system::Tree::adopt(&child);
+    match adopted {
+        Ok(tree) => {
+            if let Err(error) = allowed() {
+                tree.kill();
+                end(&mut child);
+                return Err(error);
+            }
+            Ok((child, tree))
+        }
         Err(error) => {
             end(&mut child);
             Err(error)
@@ -86,12 +101,33 @@ pub(super) fn launch(
     }
 }
 
+pub(super) fn deadline(run: &Run) -> Instant {
+    let allowed = run.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS);
+    Instant::now() + Duration::from_millis(allowed.min(MAX_TIMEOUT_MS))
+}
+
+pub(super) fn timeout() -> Error {
+    Error::timeout("the program did not finish in time")
+}
+
+pub(super) fn check(stop: &AtomicBool, deadline: Instant) -> Result<()> {
+    if Instant::now() >= deadline {
+        Err(timeout())
+    } else if stop.load(Ordering::SeqCst) {
+        Err(Error::gone("the call was cancelled"))
+    } else {
+        Ok(())
+    }
+}
+
 pub(super) fn execute(
     run: &Run,
     search: &Search,
     stop: &AtomicBool,
+    deadline: Instant,
     starting: impl FnOnce(&PathBuf),
 ) -> Result<Output> {
+    check(stop, deadline)?;
     let what = Launch {
         program: &run.program,
         args: &run.args,
@@ -100,13 +136,7 @@ pub(super) fn execute(
         env_remove: &run.env_remove,
     };
     let stdin = if run.stdin.is_some() { Stdio::piped() } else { Stdio::null() };
-    let (mut child, tree) = launch(&what, search, stdin, |program| {
-        if stop.load(Ordering::SeqCst) {
-            return Err(cancelled());
-        }
-        starting(program);
-        Ok(())
-    })?;
+    let (mut child, tree) = launch(&what, search, stdin, starting, || check(stop, deadline))?;
     if let (Some(text), Some(mut input)) = (run.stdin.clone(), child.stdin.take()) {
         spawn("fuyu-run-input", move || {
             let _ = input.write_all(text.as_bytes());
@@ -117,10 +147,15 @@ pub(super) fn execute(
     let pipes = Pipes::default();
     let printed = collect(child.stdout.take(), limit, &pipes)?;
     let complained = collect(child.stderr.take(), limit, &pipes)?;
-    let allowed = run.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS);
-    let deadline = Instant::now() + Duration::from_millis(allowed.min(MAX_TIMEOUT_MS));
     let mut nap = SHORTEST_NAP;
     let status = loop {
+        if let Err(error) = check(stop, deadline) {
+            tree.kill();
+            end(&mut child);
+            return Err(error);
+        }
+        #[cfg(target_os = "macos")]
+        tree.track();
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) => {}
@@ -130,35 +165,25 @@ pub(super) fn execute(
                 return Err(Error::failed(error.to_string()));
             }
         }
-        let given_up = if stop.load(Ordering::SeqCst) {
-            Some(cancelled())
-        } else if Instant::now() >= deadline {
-            Some(Error::timeout("the program did not finish in time"))
-        } else {
-            None
-        };
-        if let Some(error) = given_up {
-            tree.kill();
-            end(&mut child);
-            return Err(error);
-        }
-        thread::sleep(nap);
+        thread::sleep(nap.min(deadline.saturating_duration_since(Instant::now())));
         nap = (nap * 2).min(LONGEST_NAP);
     };
     tree.kill();
-    let is_whole = pipes.wait_until_empty(QUIET, || LONGEST_REST);
+    check(stop, deadline)?;
+    let longest = LONGEST_REST.min(deadline.saturating_duration_since(Instant::now()));
+    let is_whole = pipes.wait_until_empty(QUIET, || {
+        if check(stop, deadline).is_ok() { longest } else { Duration::ZERO }
+    });
+    check(stop, deadline)?;
     let (stdout, out_cut) = read_back(&printed, is_whole);
     let (stderr, err_cut) = read_back(&complained, is_whole);
+    check(stop, deadline)?;
     Ok(Output {
         code: status.code(),
         stdout,
         stderr,
         truncated: out_cut || err_cut,
     })
-}
-
-fn cancelled() -> Error {
-    Error::gone("the call was cancelled")
 }
 
 fn refused(error: std::io::Error) -> Error {
@@ -183,7 +208,7 @@ pub(super) fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> Result<
 }
 
 fn collect(
-    pipe: Option<impl Read + Send + 'static>,
+    pipe: Option<impl Read + system::PipeHandle + Send + 'static>,
     limit: usize,
     pipes: &Pipes,
 ) -> Result<Stream> {

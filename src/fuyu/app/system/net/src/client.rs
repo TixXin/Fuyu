@@ -12,13 +12,12 @@ use app_system_base::{
     subscription::Subscription,
     trace::{Tracer, What, record},
 };
-use bytes::Bytes;
 use fuyu_system_net::net::{Chunk, MAX_RUNNING, ProxyChoice, Request, Validators};
 use reqwest::{Method, Proxy, Url, header, redirect};
-use tokio::{runtime::Runtime, task::AbortHandle, time::timeout};
+use tokio::{runtime::Runtime, sync::OwnedSemaphorePermit, task::AbortHandle, time::timeout};
 
 use crate::{
-    body::{Sources, assemble},
+    body::{Budget, Sources, Upload},
     network::{QUIET, once_quiet},
     proxy::{Os, Proxies, ProxySettings, SystemSource, explicit, without_account},
     receive::Cutter,
@@ -50,6 +49,7 @@ struct Running {
 struct Inner {
     agent: String,
     sources: Arc<dyn Sources>,
+    uploads: Budget,
     proxies: Arc<Proxies>,
     trace: Tracer,
     clients: Mutex<Clients>,
@@ -91,6 +91,7 @@ impl Net {
         let inner = Inner {
             agent: agent.to_owned(),
             sources,
+            uploads: Budget::default(),
             proxies: Arc::new(Proxies::new(system)),
             trace,
             clients: Mutex::default(),
@@ -203,11 +204,12 @@ impl Net {
                 "a plugin can have {MAX_RUNNING} requests running"
             )));
         }
+        let text = self.inner.uploads.reserve(&request.body)?;
         let id = self.inner.next.fetch_add(1, Ordering::SeqCst);
         let inner = Arc::clone(&self.inner);
         let who = owner.to_owned();
         let task = handle.spawn(async move {
-            give.send(run(inner, who, url, method, request, send).await);
+            give.send(run(inner, who, url, method, request, text, send).await);
         });
         let task = task.abort_handle();
         running.tasks.insert(id, (owner.to_owned(), task.clone()));
@@ -340,7 +342,7 @@ struct Outgoing {
     url: Url,
     headers: header::HeaderMap,
     secrets: header::HeaderMap,
-    body: Bytes,
+    body: Option<Arc<Upload>>,
 }
 
 impl Outgoing {
@@ -348,6 +350,10 @@ impl Outgoing {
         let mut headers = self.headers.clone();
         for (name, value) in &self.secrets {
             headers.insert(name.clone(), value.clone());
+        }
+        if let Some(body) = &self.body {
+            headers.remove(header::TRANSFER_ENCODING);
+            headers.insert(header::CONTENT_LENGTH, header::HeaderValue::from(body.total as u64));
         }
         headers
     }
@@ -357,12 +363,12 @@ impl Outgoing {
             || (matches!(status, 301 | 302) && self.method == Method::POST);
         if becomes_get {
             self.method = Method::GET;
-            self.body = Bytes::new();
+            self.body = None;
             for name in [header::CONTENT_TYPE, header::CONTENT_LENGTH] {
                 self.headers.remove(name);
             }
         }
-        redirects::check(&self.url, &to, starts_here, !self.body.is_empty())?;
+        redirects::check(&self.url, &to, starts_here, self.body.is_some())?;
         if to.origin() != self.url.origin() {
             let carried = [
                 header::ACCEPT,
@@ -441,6 +447,7 @@ async fn run(
     url: Url,
     method: Method,
     request: Request,
+    text: OwnedSemaphorePermit,
     mut send: impl FnMut(Chunk) -> Result<()>,
 ) -> Result<()> {
     let millis = |value: u32, default: Duration| match value {
@@ -467,16 +474,17 @@ async fn run(
         let prepare = Arc::clone(&inner);
         let parts = request.body;
         let who = owner.clone();
-        let body =
-            tokio::task::spawn_blocking(move || assemble(&who, &parts, prepare.sources.as_ref()))
-                .await
-                .map_err(|error| Error::failed(error.to_string()))??;
+        let body = tokio::task::spawn_blocking(move || {
+            prepare.uploads.plan(who, parts, Arc::clone(&prepare.sources), text)
+        })
+        .await
+        .map_err(|error| Error::failed(error.to_string()))??;
         let mut outgoing = Outgoing {
             method,
             url,
             headers,
             secrets,
-            body: body.into(),
+            body,
         };
         let silent = || Error::timeout("the server said nothing for too long");
         let mut hops = 0;
@@ -493,8 +501,8 @@ async fn run(
             let mut builder = client
                 .request(outgoing.method.clone(), outgoing.url.clone())
                 .headers(outgoing.sent_headers());
-            if !outgoing.body.is_empty() {
-                builder = builder.body(outgoing.body.clone());
+            if let Some(body) = &outgoing.body {
+                builder = builder.body(body.body());
             }
             let response = timeout(idle, builder.send())
                 .await

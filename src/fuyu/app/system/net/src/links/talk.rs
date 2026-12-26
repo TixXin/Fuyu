@@ -122,12 +122,9 @@ impl Talk {
                 },
             }
         };
-        let told = book.forget(id);
+        book.finished(id);
         if let Over::Said(bye) = over {
             let _ = timeout(GOODBYE, part(&mut sending, &mut coming, &bye)).await;
-        }
-        if told {
-            book.tell(&owner, &Happened::Closed { link: id }).await;
         }
     }
 }

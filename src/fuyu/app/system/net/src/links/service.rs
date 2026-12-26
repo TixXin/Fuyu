@@ -20,9 +20,11 @@ impl LinksService {
         out: Out<Happened>,
     ) -> BoxFuture<'static, Result<(), Failure>> {
         let book = std::sync::Arc::clone(&self.0.book);
-        let hearing = book.hearing.listen(owner(caller), out);
+        let who = owner(caller).to_owned();
+        let hearing = book.hearing.listen(&who, out);
         Box::pin(async move {
             let begun = async {
+                book.flush(&who);
                 book.hears.notify_waiters();
                 Ok(())
             };

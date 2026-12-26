@@ -531,6 +531,9 @@ impl Engine {
         if self.closed.swap(true, Ordering::SeqCst) {
             return;
         }
+        if let Some(relay) = &self.relay {
+            relay.shutdown();
+        }
         if let Some(runtime) = self.runtime.lock().unwrap_or_else(PoisonError::into_inner).take() {
             let parted = runtime.block_on(async { tokio::time::timeout(PARTING, self.kernel.close()).await });
             if parted.is_err() {

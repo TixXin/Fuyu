@@ -12,6 +12,7 @@ use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt,
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -94,11 +95,24 @@ pub(crate) enum Connect {
 pub(crate) struct Stream {
     inner: UnixStream,
     deadline: Option<Instant>,
+    stopped: Option<Arc<AtomicBool>>,
 }
 
 impl Stream {
     fn new(inner: UnixStream) -> Self {
-        Self { inner, deadline: None }
+        Self { inner, deadline: None, stopped: None }
+    }
+
+    pub fn stop_with(&mut self, stop: Arc<AtomicBool>) {
+        self.stopped = Some(stop);
+        self.inner.set_write_timeout(Some(SETTLE)).ok();
+    }
+
+    fn check(&self) -> io::Result<()> {
+        if self.stopped.as_ref().is_some_and(|stop| stop.load(Ordering::Acquire)) {
+            return Err(io::ErrorKind::ConnectionAborted.into());
+        }
+        Ok(())
     }
 
     pub fn within<T>(&mut self, time: Duration, read: impl FnOnce(&mut Stream) -> io::Result<T>) -> io::Result<T> {
@@ -156,15 +170,17 @@ impl Read for Stream {
             return self.inner.read(buffer);
         };
         loop {
+            self.check()?;
             let now = Instant::now();
             if now >= deadline {
                 return Err(io::ErrorKind::TimedOut.into());
             }
             let timeout = deadline.duration_since(now).as_millis().clamp(1, c_int::MAX as u128) as c_int;
+            let timeout = if self.stopped.is_some() { timeout.min(100) } else { timeout };
             let mut pfd = PollFd { fd: self.inner.as_raw_fd(), events: POLLIN, revents: 0 };
             let ready = unsafe { poll(&raw mut pfd, 1, timeout) };
             if ready == 0 {
-                return Err(io::ErrorKind::TimedOut.into());
+                continue;
             }
             if ready < 0 {
                 let err = io::Error::last_os_error();
@@ -183,7 +199,16 @@ impl Read for Stream {
 
 impl Write for Stream {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        self.inner.write(buffer)
+        let until = Instant::now() + WRITE_LIMIT;
+        loop {
+            self.check()?;
+            match self.inner.write(buffer) {
+                Err(error) if self.stopped.is_some()
+                    && matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut)
+                    && Instant::now() < until => {}
+                result => return result,
+            }
+        }
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -195,6 +220,7 @@ type FileId = (u64, u64);
 
 pub(crate) struct Listener {
     inner: UnixListener,
+    stopped: Option<Arc<AtomicBool>>,
     home: (PathBuf, FileId),
     dir: PathBuf,
     sock: PathBuf,
@@ -232,11 +258,19 @@ impl Listener {
                 fs::remove_file(&lock_file).ok();
             }
         })?;
-        Ok(Listener { inner, home, dir: dir.to_owned(), sock: sock.to_owned(), id, uid, lock, watch })
+        Ok(Listener { inner, stopped: None, home, dir: dir.to_owned(), sock: sock.to_owned(), id, uid, lock, watch })
+    }
+
+    pub fn stop_with(&mut self, stop: Arc<AtomicBool>) -> io::Result<()> {
+        self.stopped = Some(stop);
+        self.inner.set_nonblocking(true)
     }
 
     pub fn accept(&mut self) -> io::Result<Stream> {
         let stream = loop {
+            if self.stopped.as_ref().is_some_and(|stop| stop.load(Ordering::Acquire)) {
+                return Err(io::ErrorKind::ConnectionAborted.into());
+            }
             match self.inner.accept() {
                 Ok((stream, _)) => break stream,
                 Err(err) if err.kind() == io::ErrorKind::WouldBlock => self.wait()?,
@@ -256,11 +290,20 @@ impl Listener {
                 self.put_back().ok();
             }
         }
-        let limit = (!self.is_whole()).then_some(LOOK_AGAIN);
+        let limit = if self.stopped.is_some() {
+            Some(SETTLE)
+        } else {
+            (!self.is_whole()).then_some(LOOK_AGAIN)
+        };
         if self.watch.as_ref().is_some_and(|watch| watch.wait(limit).is_ok()) {
             return Ok(());
         }
         self.watch = None;
+        if self.stopped.is_some() {
+            self.inner.set_nonblocking(true)?;
+            std::thread::park_timeout(SETTLE);
+            return Ok(());
+        }
         self.inner.set_nonblocking(false)
     }
 

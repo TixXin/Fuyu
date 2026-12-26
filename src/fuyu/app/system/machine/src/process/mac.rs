@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{Mutex, PoisonError, atomic::AtomicBool},
+    time::{Duration, Instant},
 };
 
 use app_system_base::{Error, Result};
@@ -20,6 +21,16 @@ const SHELL_TIME_MS: u64 = 8_000;
 const MARK: &str = "__FUYU_ENV__";
 const USUAL_FOLDERS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
 
+pub(super) use std::os::fd::AsRawFd as PipeHandle;
+
+pub(super) fn readable(pipe: &impl PipeHandle) -> std::io::Result<bool> {
+    let mut fd = libc::pollfd { fd: pipe.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+    match unsafe { libc::poll(&mut fd, 1, 0) } {
+        -1 => Err(std::io::Error::last_os_error()),
+        count => Ok(count > 0),
+    }
+}
+
 pub(super) fn prepare(command: &mut Command) {
     command.process_group(0);
 }
@@ -27,6 +38,8 @@ pub(super) fn prepare(command: &mut Command) {
 struct Guarded {
     group: c_int,
     watchdog: Option<Child>,
+    family: BTreeMap<u32, u64>,
+    next: Instant,
 }
 
 pub(super) struct Tree(Mutex<Option<Guarded>>);
@@ -38,13 +51,37 @@ impl Tree {
         Ok(Self(Mutex::new(Some(Guarded {
             group,
             watchdog: Some(watchdog),
+            family: about(child.id())
+                .map(|info| (child.id(), started(&info)))
+                .into_iter()
+                .collect(),
+            next: Instant::now(),
         }))))
     }
 
+    pub(super) fn track(&self) {
+        let mut guarded = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(guarded) = guarded.as_mut()
+            && Instant::now() >= guarded.next
+        {
+            guarded.track();
+        }
+    }
+
+    pub(super) fn wait(&self, child: &mut Child) -> std::io::Result<std::process::ExitStatus> {
+        loop {
+            self.track();
+            if let Some(status) = child.try_wait()? {
+                return Ok(status);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
     pub(super) fn ask(&self) {
-        let guarded = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(guarded) = guarded.as_ref().filter(|guarded| guarded.group > 0) {
-            unsafe { libc::killpg(guarded.group, libc::SIGTERM) };
+        let mut guarded = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(guarded) = guarded.as_mut() {
+            guarded.signal(libc::SIGTERM);
         }
     }
 
@@ -52,8 +89,11 @@ impl Tree {
         let Some(mut guarded) = self.0.lock().unwrap_or_else(PoisonError::into_inner).take() else {
             return;
         };
-        if guarded.group > 0 {
-            unsafe { libc::killpg(guarded.group, libc::SIGKILL) };
+        guarded.signal(libc::SIGKILL);
+        let until = Instant::now() + Duration::from_millis(250);
+        while Instant::now() < until && guarded.survivors() {
+            std::thread::sleep(Duration::from_millis(10));
+            guarded.signal_children(libc::SIGKILL);
         }
         if let Some(mut watchdog) = guarded.watchdog.take() {
             let keepalive = watchdog.stdin.take();
@@ -61,6 +101,70 @@ impl Tree {
             let _ = watchdog.wait();
             drop(keepalive);
         }
+    }
+}
+
+unsafe extern "C" {
+    fn proc_listchildpids(parent: c_int, buffer: *mut c_void, size: c_int) -> c_int;
+}
+
+impl Guarded {
+    fn track(&mut self) {
+        self.family.retain(|pid, birth| poll_alive(*pid, Some(*birth)));
+        let mut visit: Vec<_> = self.family.keys().copied().collect();
+        let mut children = [0u32; 1024];
+        while let Some(parent) = visit.pop() {
+            if self.family.len() >= MAX_PIDS {
+                break;
+            }
+            children.fill(0);
+            let count = unsafe {
+                proc_listchildpids(
+                    parent as c_int,
+                    children.as_mut_ptr().cast(),
+                    std::mem::size_of_val(&children) as c_int,
+                )
+            };
+            if count <= 0 || !poll_alive(parent, Some(self.family[&parent])) {
+                continue;
+            }
+            for &pid in children.iter().take_while(|pid| **pid != 0) {
+                if self.family.contains_key(&pid) {
+                    continue;
+                }
+                if let Some(info) = about(pid)
+                    && info.pbi_ppid == parent
+                    && info.pbi_status != libc::SZOMB
+                {
+                    self.family.insert(pid, started(&info));
+                    visit.push(pid);
+                }
+            }
+        }
+        self.next = Instant::now() + Duration::from_millis(50);
+    }
+
+    fn signal(&mut self, signal: c_int) {
+        self.track();
+        if self.group > 0 {
+            unsafe { libc::killpg(self.group, signal) };
+        }
+        self.signal_children(signal);
+    }
+
+    fn signal_children(&self, signal: c_int) {
+        for (&pid, &birth) in &self.family {
+            let group = unsafe { libc::getpgid(pid as c_int) };
+            if pid != self.group as u32 && group > 0 && group != self.group
+                && poll_alive(pid, Some(birth))
+            {
+                unsafe { libc::kill(pid as c_int, signal) };
+            }
+        }
+    }
+
+    fn survivors(&self) -> bool {
+        self.family.iter().any(|(&pid, &birth)| poll_alive(pid, Some(birth)))
     }
 }
 
@@ -456,6 +560,12 @@ pub(super) fn search(path: Option<&str>, login: Option<&String>) -> Search {
 }
 
 pub(super) fn login_env() -> Result<BTreeMap<String, String>> {
+    let deadline = Instant::now() + Duration::from_millis(SHELL_TIME_MS);
+    login_until(&AtomicBool::new(false), deadline)
+}
+
+pub(super) fn login_until(stop: &AtomicBool, deadline: Instant) -> Result<BTreeMap<String, String>> {
+    run::check(stop, deadline)?;
     let shell = std::env::var("SHELL")
         .ok()
         .filter(|shell| shell.starts_with('/') && Path::new(shell).is_file())
@@ -470,7 +580,7 @@ pub(super) fn login_env() -> Result<BTreeMap<String, String>> {
         ..Run::default()
     };
     let search = search(None, None);
-    let answer = run::execute(&ask, &search, &AtomicBool::new(false), |_| {})?;
+    let answer = run::execute(&ask, &search, stop, deadline.min(run::deadline(&ask)), |_| {})?;
     let env = between_marks(&answer.stdout);
     env.ok_or_else(|| Error::failed("the shell did not tell its environment"))
 }

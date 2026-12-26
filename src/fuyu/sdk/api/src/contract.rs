@@ -3,7 +3,7 @@ use std::{
     marker::PhantomData,
     pin::Pin,
     sync::{
-        Arc,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -116,28 +116,152 @@ pub type Give = Arc<dyn Fn(Vec<u8>)>;
 /// 接收方处理完事件后，主程序通知来源清掉待送记录。
 pub type Confirmation = Arc<dyn Fn() + Send + Sync>;
 
-type Tracked = Arc<dyn Fn(Vec<u8>, Option<Confirmation>) + Send + Sync>;
+#[cfg(not(target_family = "wasm"))]
+type Checked = Arc<dyn Fn(Vec<u8>, Option<Confirmation>) -> Result<(), Failure> + Send + Sync>;
+#[cfg(target_family = "wasm")]
+type Checked = Arc<dyn Fn(Vec<u8>, Option<Confirmation>) -> Result<(), Failure>>;
+
+type Delivery = BoxFuture<'static, Result<(), Failure>>;
+#[cfg(not(target_family = "wasm"))]
+type Waiting = Arc<dyn Fn(Vec<u8>) -> Delivery + Send + Sync>;
+#[cfg(target_family = "wasm")]
+type Waiting = Arc<dyn Fn(Vec<u8>) -> Delivery>;
 
 /// 分段答复的出口。
 #[derive(Clone, Default)]
-pub struct Parts(Option<Give>, Option<Tracked>);
+pub struct Parts {
+    send: Option<Checked>,
+    wait: Option<Waiting>,
+}
 
 impl Parts {
+    /// 每段给消息外层和批次留出空间。
+    pub const BODY_LIMIT: usize = crate::MESSAGE_LIMIT - 16 - 4096;
+
     pub fn new(give: Give) -> Self {
-        Self(Some(give), None)
+        Self::checked(move |body| {
+            give(body);
+            Ok(())
+        })
     }
 
     /// 系统订阅用这个出口把确认留到插件处理完。
     pub fn confirming(give: impl Fn(Vec<u8>, Option<Confirmation>) + Send + Sync + 'static) -> Self {
-        Self(None, Some(Arc::new(give)))
+        Self {
+            send: Some(Arc::new(move |body, done| {
+                give(body, done);
+                Ok(())
+            })),
+            wait: None,
+        }
+    }
+
+    /// 接收端可以拒绝一段，发送方从 [`Out::send`] 得到原因。
+    pub fn checked(send: impl Fn(Vec<u8>) -> Result<(), Failure> + Shared + 'static) -> Self {
+        Self {
+            send: Some(Arc::new(move |body, done| {
+                send(body)?;
+                if let Some(done) = done {
+                    done();
+                }
+                Ok(())
+            })),
+            wait: None,
+        }
+    }
+
+    /// 给能等待的发送方提供异步入口。
+    pub fn with_wait(mut self, wait: impl Fn(Vec<u8>) -> Delivery + Shared + 'static) -> Self {
+        self.wait = Some(Arc::new(wait));
+        self
     }
 
     pub fn give(&self, body: Vec<u8>) {
-        if let Some(give) = &self.0 {
-            give(body);
-        } else if let Some(give) = &self.1 {
-            give(body, None);
+        let _ = self.try_give(body);
+    }
+
+    /// 同步发送，队列满或调用已取消时返回错误。
+    pub fn try_give(&self, body: Vec<u8>) -> Result<(), Failure> {
+        match &self.send {
+            Some(send) => send(body, None),
+            None => Ok(()),
         }
+    }
+
+    /// 异步发送，等接收端腾出空间。
+    pub async fn deliver(&self, body: Vec<u8>) -> Result<(), Failure> {
+        match &self.wait {
+            Some(wait) => wait(body).await,
+            None => self.try_give(body),
+        }
+    }
+
+    /// 没有分段接收端的本地调用仍直接返回整份结果。
+    pub fn accepts_parts(&self) -> bool {
+        self.send.is_some()
+    }
+
+    #[doc(hidden)]
+    pub fn fitting<T: Serialize>(&self, value: &T) -> Result<Option<Vec<u8>>, Failure> {
+        if !self.accepts_parts() {
+            return encode(value).map(Some);
+        }
+        struct Limited(Vec<u8>);
+        impl std::io::Write for Limited {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                if bytes.len() > Parts::BODY_LIMIT - self.0.len() {
+                    return Err(std::io::ErrorKind::WriteZero.into());
+                }
+                self.0.extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut bytes = Limited(Vec::new());
+        match serde_json::to_writer(&mut bytes, value) {
+            Ok(()) => Ok(Some(bytes.0)),
+            Err(error) if error.is_io() => Ok(None),
+            Err(error) => Err(Failure::new(Failure::BAD_RESULT, error.to_string())),
+        }
+    }
+
+    #[doc(hidden)]
+    pub async fn collect_answer<T: Default + DeserializeOwned + Shared + 'static>(
+        wire: &dyn Wire,
+        caller: Caller,
+        method: &str,
+        body: Vec<u8>,
+        join: fn(&mut T, T) -> Result<(), Failure>,
+    ) -> Result<T, Failure> {
+        let received = Arc::new(Mutex::new(Ok((0usize, T::default()))));
+        let kept = Arc::clone(&received);
+        let parts = Self::checked(move |body| {
+            let mut held = kept.lock().unwrap_or_else(PoisonError::into_inner);
+            let (count, whole) = held.as_mut().map_err(|error: &mut Failure| error.clone())?;
+            match decode(&body).and_then(|part| join(whole, part)) {
+                Ok(()) => {
+                    *count += 1;
+                    Ok(())
+                }
+                Err(error) => {
+                    *held = Err(error.clone());
+                    Err(error)
+                }
+            }
+        });
+        let answer = wire.call(caller, method, body, parts).await?;
+        let mut held = received.lock().unwrap_or_else(PoisonError::into_inner);
+        let (count, whole) = held.as_mut().map_err(|error| error.clone())?;
+        if *count == 0 {
+            return decode(&answer);
+        }
+        if decode::<usize>(&answer)? != *count {
+            return Err(Failure::new(Failure::BAD_RESULT, "incomplete answer"));
+        }
+        Ok(std::mem::take(whole))
     }
 }
 
@@ -153,22 +277,15 @@ impl<T: Serialize> Out<T> {
     }
 
     pub fn send(&self, part: &T) -> Result<(), Failure> {
-        self.parts.give(encode(part)?);
-        Ok(())
+        self.parts.try_give(encode(part)?)
     }
 
     /// 发送主程序已保存的事件。只有收到确认才能删掉原记录。同步出口在回调返回时确认。
     pub fn send_confirmed(&self, part: &T, done: Confirmation) -> Result<(), Failure> {
         let body = encode(part)?;
-        if let Some(give) = &self.parts.1 {
-            give(body, Some(done));
-        } else if let Some(give) = &self.parts.0 {
-            give(body);
-            done();
-        } else {
-            return Err(Failure::new(Failure::NOT_READY, "no subscriber"));
-        }
-        Ok(())
+        let send = self.parts.send.as_ref()
+            .ok_or_else(|| Failure::new(Failure::NOT_READY, "no subscriber"))?;
+        send(body, Some(done))
     }
 
     pub fn into_parts(self) -> Parts {

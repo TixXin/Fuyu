@@ -1,6 +1,7 @@
 mod cleanup;
 mod heard;
 mod pace;
+mod parts;
 mod phase;
 mod pump;
 
@@ -13,7 +14,7 @@ use std::{
 use fuyu_api::{Failure, Frame, Outbound, Parts, Surface, UserAct};
 use serde_json::{Value, value::RawValue};
 use tokio::{
-    sync::{mpsc, oneshot},
+    sync::{mpsc, oneshot, watch},
     task::JoinHandle,
     time::{Duration, Instant},
 };
@@ -109,12 +110,13 @@ pub(crate) enum Msg {
     Language,
     Nudge,
     Reply {
-        run: u64,
+        alive: watch::Receiver<()>,
         id: u64,
         result: Result<Vec<u8>, Failure>,
     },
     ReplyPart {
-        run: u64,
+        alive: watch::Receiver<()>,
+        space: parts::Space,
         id: u64,
         body: Vec<u8>,
     },
@@ -176,7 +178,27 @@ enum Queued {
     Call(Incoming),
     Ask(Ask),
     User(Surface, UserAct, String),
-    Raw(String),
+    Raw((String, Option<parts::Space>)),
+}
+
+struct Outgoing {
+    task: JoinHandle<()>,
+    _alive: watch::Sender<()>,
+}
+
+impl Outgoing {
+    fn abort(&self) {
+        self.task.abort();
+    }
+}
+
+impl std::future::IntoFuture for Outgoing {
+    type Output = Result<(), tokio::task::JoinError>;
+    type IntoFuture = JoinHandle<()>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        self.task
+    }
 }
 
 enum Waiting {
@@ -236,7 +258,8 @@ pub(crate) struct Unit {
     retry: Option<(Instant, Option<Why>)>,
     queue: VecDeque<Queued>,
     waiting: HashMap<u64, Waiting>,
-    outgoing: HashMap<u64, JoinHandle<()>>,
+    outgoing: HashMap<u64, Outgoing>,
+    parts: parts::Budget,
     watches: HashMap<u64, Key>,
     causes: Causes,
     turn: Option<Turn>,
@@ -376,6 +399,7 @@ impl Unit {
             queue: VecDeque::new(),
             waiting: HashMap::new(),
             outgoing: HashMap::new(),
+            parts: parts::Budget::new(seed.shared.limits.queued),
             watches: HashMap::new(),
             causes: Causes::default(),
             turn: None,
@@ -486,11 +510,9 @@ impl Unit {
                     self.launch();
                 }
             }
-            Msg::Reply { run, id, result } if run == self.run => self.replied(id, result),
-            Msg::ReplyPart { run, id, body }
-                if run == self.run && self.outgoing.contains_key(&id) =>
-            {
-                self.part(id, body)
+            Msg::Reply { alive, id, result } if alive.has_changed().is_ok() => self.replied(id, result),
+            Msg::ReplyPart { alive, id, body, space } if alive.has_changed().is_ok() => {
+                self.part(id, body, space)
             }
             Msg::Room { run } => self.room(run),
             Msg::Launched { run } => self.launched(run).await,

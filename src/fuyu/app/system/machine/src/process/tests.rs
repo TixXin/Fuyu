@@ -60,6 +60,13 @@ fn helper() {
             (1..=4000).for_each(|at| println!("line {at}"));
             std::process::exit(5);
         }
+        "both" => {
+            for at in 0..300 {
+                println!("line out {at}");
+                eprintln!("line err {at}");
+            }
+            std::process::exit(0);
+        }
         "count" => {
             (1..=700).for_each(|at| println!("line {at}"));
             std::process::exit(5);
@@ -70,14 +77,18 @@ fn helper() {
             }
             thread::sleep(Duration::from_secs(60));
         }
-        "leave" | "nest" => {
+        "leave" | "nest" | "separate" => {
             let file = std::env::var(PID_FILE).unwrap();
             let mut command = Command::new(std::env::current_exe().unwrap());
             command.args(HELPER).env(ACT, "sleep");
+            #[cfg(target_os = "macos")]
+            if act == "separate" {
+                std::os::unix::process::CommandExt::process_group(&mut command, 0);
+            }
             #[allow(clippy::zombie_processes)]
             let _child = command.spawn().unwrap();
             assert!(written(Path::new(&file)).is_some());
-            if act == "nest" {
+            if act != "leave" {
                 thread::sleep(Duration::from_secs(60));
             }
             std::process::exit(0);
@@ -443,4 +454,15 @@ fn a_shell_that_does_not_answer_is_left_alone_for_a_minute() {
     assert_eq!(told_by(&login, after(60), || Ok(env.clone())).unwrap(), env);
     let later = told_by(&login, after(9000), || panic!("it is known"));
     assert_eq!(later.unwrap(), env);
+}
+
+#[test]
+fn an_expired_run_does_not_even_look_up_or_start_a_program() {
+    let (processes, traced, _) = processes();
+    let mut run = acting("look");
+    run.timeout_ms = Some(0);
+    assert_eq!(code_of(answer(&processes, run.clone())), "timeout");
+    run.program = "fuyu-missing-on-purpose".into();
+    assert_eq!(code_of(answer(&processes, run)), "timeout");
+    assert!(traced.take().is_empty());
 }

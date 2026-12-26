@@ -62,6 +62,7 @@ pub(super) struct Ended {
 
 #[derive(Default)]
 pub(super) struct State {
+    pub turns: HashMap<String, u64>,
     pub ports: HashMap<u16, Port>,
     pub shared: Option<u16>,
     pub held: BTreeMap<u64, Held>,
