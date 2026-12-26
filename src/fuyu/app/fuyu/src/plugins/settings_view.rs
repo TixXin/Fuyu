@@ -306,10 +306,6 @@ fn prepare(node: &mut Node, draft: Option<&Draft>) {
 }
 
 #[cfg(test)]
-#[path = "../../../kernel/tests/fake/mod.rs"]
-mod fake;
-
-#[cfg(test)]
 mod tests {
     use std::time::{Duration, Instant};
 
@@ -322,6 +318,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::offer::fake;
 
     #[test]
     fn a_preview_changes_only_matching_status_text() {
