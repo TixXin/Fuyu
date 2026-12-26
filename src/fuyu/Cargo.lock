@@ -107,6 +107,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent-cost"
+version = "0.1.0"
+dependencies = [
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-legacy",
+ "fuyu-system-machine",
+ "fuyu-system-net",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "agent-cursor"
 version = "0.1.0"
 dependencies = [

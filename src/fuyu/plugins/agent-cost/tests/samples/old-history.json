@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "updatedAt": 1799900000000,
+  "days": {
+    "2027-01-10": {
+      "claude": { "input": 1000, "output": 500, "cacheWrite": 200, "cacheRead": 300 },
+      "codex": { "input": 400, "output": 100, "cacheWrite": 0, "cacheRead": 500 }
+    }
+  },
+  "frozen": {
+    "2027-01-10": {
+      "claude": { "input": 1000, "output": 500, "cacheWrite": 200, "cacheRead": 300 },
+      "codex": { "input": 400, "output": 100, "cacheWrite": 0, "cacheRead": 500 }
+    },
+    "not-a-date": {
+      "claude": { "input": 99999, "output": 0, "cacheWrite": 0, "cacheRead": 0 }
+    }
+  },
+  "files": {
+    "C:\\Users\\demo\\.claude\\projects\\gone\\deleted.jsonl": {
+      "source": "claude",
+      "len": 512,
+      "mtimeMs": 1799800000000,
+      "days": {
+        "2027-01-12": { "input": 2000, "output": 800, "cacheWrite": 100, "cacheRead": 100 },
+        "2027-01-15": { "input": 7777, "output": 0, "cacheWrite": 0, "cacheRead": 0 }
+      }
+    },
+    "D:/CustomClaude/projects/app/present.jsonl": {
+      "source": "claude",
+      "len": 256,
+      "mtimeMs": 1799850000000,
+      "days": {
+        "2027-01-13": { "input": 5000, "output": 1000, "cacheWrite": 0, "cacheRead": 0 }
+      }
+    }
+  }
+}
