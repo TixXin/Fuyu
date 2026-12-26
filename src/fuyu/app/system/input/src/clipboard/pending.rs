@@ -24,7 +24,7 @@ impl Budget {
     pub fn pack(&self, held: Held, private: bool) -> Result<Pending> {
         let held = if private { Held::default() } else { held };
         let bytes = footprint(&held);
-        let room = self.used.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
+        let room = self.used.try_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
             used.checked_add(bytes).filter(|total| *total <= self.limit)
         });
         if room.is_ok() {

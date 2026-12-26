@@ -50,11 +50,13 @@ struct Memory {
     heaps: HashMap<u32, u64>,
 }
 
+type PendingLoad = (oneshot::Sender<Result<(), Refusal>>, Vec<u8>);
+
 struct Seat {
     plugin: Arc<str>,
     hears: Arc<dyn Hears>,
     stopped: Arc<std::sync::atomic::AtomicBool>,
-    waiting: Option<(oneshot::Sender<Result<(), Refusal>>, Vec<u8>)>,
+    waiting: Option<PendingLoad>,
     turn: Option<Duration>,
     stopping: Option<Duration>,
     fault: Option<Ending>,
