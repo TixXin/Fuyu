@@ -13,6 +13,8 @@ mod runtime;
 mod settings;
 mod sort;
 mod texts;
+/// 通过用户选择的文件，在不同插件间交接一组业务记录。
+pub mod transfer;
 
 #[cfg(not(target_family = "wasm"))]
 pub mod fake;

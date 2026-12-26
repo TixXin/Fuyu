@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "service": "todos/v1",
+  "dataVersion": 1,
+  "source": "@cedar/node-list",
+  "records": [
+    { "key": "cedar-3", "body": { "title": "归还图书", "completed": false } },
+    { "key": "9007199254740993", "body": { "title": "整理书架", "completed": true } }
+  ]
+}

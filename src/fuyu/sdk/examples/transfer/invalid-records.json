@@ -1,0 +1,17 @@
+[
+  "null",
+  "[\"a\", {\"title\":\"A\",\"completed\":false}]",
+  "{\"key\":\"a\",\"key\":\"b\",\"body\":{\"title\":\"A\",\"completed\":false}}",
+  "{\"key\":\"a\",\"body\":{\"title\":\"A\",\"t\\u0069tle\":\"B\",\"completed\":false}}",
+  "{\"key\":\"a\",\"body\":{\"title\":\"A\",\"completed\":false,\"extra\":\"private\"}}",
+  "{\"key\":\"a\",\"body\":{\"title\":\"A\",\"completed\":false},\"extra\":0}",
+  "{\"key\":\"a\",\"body\":{\"title\":\"A\",\"completed\":\"false\"}}",
+  "{\"key\":\"a\",\"body\":{\"title\":\"A\",\"completed\":null}}",
+  "{\"key\":\"a\",\"body\":{\"title\":\"A\"}}",
+  "{\"key\":\"a\",\"body\":{\"title\":[[[\"A\"]]],\"completed\":true}}",
+  "{\"key\":\"a\",\"body\":{\"title\":\"\\uD800\",\"completed\":true}}",
+  "{\"key\":\"a\",\"body\":{\"title\":\"　\",\"completed\":true}}",
+  "{\"key\":\"\\n\",\"body\":{\"title\":\"A\",\"completed\":true}}",
+  "{\"key\":9007199254740993,\"body\":{\"title\":\"A\",\"completed\":false}}",
+  "{\"key\":\"existing\",\"body\":{\"title\":\"B\",\"completed\":true}}"
+]
