@@ -49,6 +49,17 @@ struct Spot {
     top: f64,
 }
 
+enum Mode {
+    Island {
+        menu: Entity<Menu>,
+        bound: gpui::AnyWindowHandle,
+        _heard: [Subscription; 2],
+    },
+    Picture {
+        _updates: Subscription,
+    },
+}
+
 pub struct Board {
     arrival: Option<welcome::Arrival>,
     host: Rc<dyn BoardHost>,
@@ -66,7 +77,7 @@ pub struct Board {
     past: Vec<Layout>,
     said: SharedString,
     focus: FocusHandle,
-    menu: Entity<Menu>,
+    mode: Mode,
     menu_for: Option<String>,
     hand: Hand,
     glides: Glides,
@@ -75,8 +86,6 @@ pub struct Board {
     origin: Point<Pixels>,
     wheel: Wheel,
     showing: Vec<Piece>,
-    bound: gpui::AnyWindowHandle,
-    _heard: [Subscription; 2],
 }
 
 impl Focusable for Board {
@@ -93,15 +102,23 @@ impl Board {
         cx: &mut Context<Self>,
     ) -> Self {
         let menu = cx.new(Menu::new);
-        let heard = Self::listen(&menu, window, cx);
+        let mode = Mode::Island {
+            bound: window.window_handle(),
+            _heard: Self::listen(&menu, window, cx),
+            menu,
+        };
+        Self::make(host, layout.cleaned(), mode, cx)
+    }
+
+    fn make(host: Rc<dyn BoardHost>, layout: Layout, mode: Mode, cx: &Context<Self>) -> Self {
         Self {
             arrival: None,
             host,
-            layout: layout.cleaned(),
+            layout,
             kinds: Vec::new(),
             is_ready: false,
             room: Room::default(),
-            is_shown: true,
+            is_shown: matches!(mode, Mode::Island { .. }),
             is_editing: false,
             page: 0,
             down: 0.0,
@@ -111,7 +128,7 @@ impl Board {
             past: Vec::new(),
             said: SharedString::default(),
             focus: cx.focus_handle(),
-            menu,
+            mode,
             menu_for: None,
             hand: Hand::default(),
             glides: Glides::default(),
@@ -120,8 +137,6 @@ impl Board {
             origin: Point::default(),
             wheel: Wheel::default(),
             showing: Vec::new(),
-            bound: window.window_handle(),
-            _heard: heard,
         }
     }
 
@@ -138,9 +153,22 @@ impl Board {
     }
 
     fn bind_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.bound != window.window_handle() {
-            self._heard = Self::listen(&self.menu, window, cx);
-            self.bound = window.window_handle();
+        if let Mode::Island { menu, bound, _heard } = &mut self.mode
+            && *bound != window.window_handle()
+        {
+            *_heard = Self::listen(menu, window, cx);
+            *bound = window.window_handle();
+        }
+    }
+
+    fn is_picture(&self) -> bool {
+        matches!(self.mode, Mode::Picture { .. })
+    }
+
+    fn menu(&self) -> Option<&Entity<Menu>> {
+        match &self.mode {
+            Mode::Island { menu, .. } => Some(menu),
+            Mode::Picture { .. } => None,
         }
     }
 
@@ -149,15 +177,15 @@ impl Board {
     }
 
     pub fn picture_of(real: &Entity<Self>, size: Size<f32>, window: &mut Window, cx: &mut App) -> Entity<Self> {
-        let picture = window.use_keyed_state(("board-picture", real.entity_id()), cx, |window, cx| {
-            cx.observe(real, |board: &mut Self, real, cx| {
+        let picture = window.use_keyed_state(("board-picture", real.entity_id()), cx, |_, cx| {
+            let updates = cx.observe(real, |board: &mut Self, real, cx| {
                 board.copy_contents(real.read(cx));
                 board.settle(cx);
-            }).detach();
-            let host = Rc::clone(&real.read(cx).host);
-            let mut board = Self::new(host, Layout::default(), window, cx);
-            board.is_shown = false;
-            board.copy_contents(real.read(cx));
+            });
+            let real = real.read(cx);
+            let mode = Mode::Picture { _updates: updates };
+            let mut board = Self::make(Rc::clone(&real.host), Layout::default(), mode, cx);
+            board.copy_contents(real);
             board
         });
         picture.update(cx, |board, cx| board.set_room(size, cx));
@@ -217,7 +245,7 @@ impl Board {
     }
 
     pub fn set_shown(&mut self, shown: bool, cx: &mut Context<Self>) {
-        if shown == self.is_shown {
+        if self.is_picture() || shown == self.is_shown {
             return;
         }
         self.is_shown = shown;
@@ -230,7 +258,7 @@ impl Board {
     }
 
     pub fn edit(&mut self, editing: bool, cx: &mut Context<Self>) {
-        if editing == self.is_editing || editing && !self.is_shown {
+        if self.is_picture() || editing == self.is_editing || editing && !self.is_shown {
             return;
         }
         self.is_editing = editing;
@@ -246,7 +274,7 @@ impl Board {
     }
 
     pub fn turn_to(&mut self, page: usize, cx: &mut Context<Self>) {
-        if page == self.page || page >= self.pages() {
+        if self.is_picture() || page == self.page || page >= self.pages() {
             return;
         }
         self.show_page(page);
@@ -266,6 +294,9 @@ impl Board {
     }
 
     fn tell(&self, deed: BoardDeed, cx: &mut Context<Self>) {
+        if self.is_picture() {
+            return;
+        }
         let host = Rc::clone(&self.host);
         cx.defer(move |cx| host.told(deed, cx));
     }
@@ -380,6 +411,10 @@ impl Board {
             }
         }
         self.down = self.down.min(self.deepest());
+        if self.is_picture() {
+            cx.notify();
+            return;
+        }
         let is_here = |id: &String| self.layout.index(id).is_some();
         self.at = self.at.take().filter(|_| self.is_editing).filter(is_here);
         let plan = self.plan();

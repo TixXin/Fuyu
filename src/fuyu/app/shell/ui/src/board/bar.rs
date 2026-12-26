@@ -56,11 +56,20 @@ impl Board {
             let colors = theme.colors;
             div()
                 .id(("dot", at))
-                .role(Role::Tab)
-                .aria_label(page_words(at + 1, pages, theme.lang))
-                .aria_selected(is_here)
-                .focusable()
-                .tab_stop(is_here)
+                .when(!self.is_picture(), |made| {
+                    made.role(Role::Tab)
+                        .aria_label(page_words(at + 1, pages, theme.lang))
+                        .aria_selected(is_here)
+                        .focusable()
+                        .tab_stop(is_here)
+                        .focus_visible(|style| style.border_color(colors.focus))
+                        .cursor_pointer()
+                        .hover(|style| style.bg(colors.hover).border_color(colors.edge_over))
+                        .on_click(cx.listener(move |board, _, _, cx| {
+                            cx.stop_propagation();
+                            board.turn_to(at, cx);
+                        }))
+                })
                 .size(px(DOTS as f32))
                 .flex()
                 .items_center()
@@ -68,21 +77,14 @@ impl Board {
                 .rounded(theme.radius(Radius::Small))
                 .border_1()
                 .border_color(gpui::transparent_black())
-                .focus_visible(|style| style.border_color(colors.focus))
-                .cursor_pointer()
-                .hover(|style| style.bg(colors.hover).border_color(colors.edge_over))
                 .child(div().size(px(DOT)).rounded_full().bg(if is_here {
                     colors.text
                 } else {
                     colors.faint
                 }))
-                .on_click(cx.listener(move |board, _, _, cx| {
-                    cx.stop_propagation();
-                    board.turn_to(at, cx);
-                }))
         };
         let dots: Vec<_> = (0..pages).map(|at| dot(at, cx)).collect();
-        let row = div().id("pages").role(Role::TabList).flex().flex_none();
+        let row = div().id("pages").when(!self.is_picture(), |made| made.role(Role::TabList)).flex().flex_none();
         Some(row.children(dots).into_any_element())
     }
 
@@ -112,7 +114,7 @@ impl Board {
         let add = add
             .size(Size::S)
             .disabled(is_full || self.kinds.is_empty())
-            .expanded(self.menu.read(cx).is_open() && self.menu_for.is_none())
+            .expanded(self.menu_for.is_none() && self.menu().is_some_and(|menu| menu.read(cx).is_open()))
             .on_press(press(cx, |board, window, cx| {
                 let low = px(board.room.height as f32 - ADD_TALL);
                 let place = Bounds::new(

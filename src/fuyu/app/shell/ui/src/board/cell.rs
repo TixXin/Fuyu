@@ -50,18 +50,6 @@ impl Board {
         let name = self.name_of(id);
         let is_here = self.is_editing && self.at.as_deref() == Some(id);
         let standing = self.standing(id);
-        let acted = id.to_owned();
-        let (asks, asks_too) = (self.asks(id, cx), self.asks(id, cx));
-        let (grabs, grabs_too) = (self.grabs(id, cx), self.grabs(id, cx));
-        let board = cx.entity().downgrade();
-        let (left, top) = (
-            self.origin.x + px(drawn.left as f32),
-            self.origin.y + px(drawn.top as f32),
-        );
-        let bounds = Bounds::new(
-            gpui::point(left, top),
-            size(px(drawn.width as f32), px(drawn.height as f32)),
-        );
         let border = match (is_carried, is_here) {
             (true, _) => colors.accent,
             (_, true) => colors.line_strong,
@@ -79,10 +67,18 @@ impl Board {
             .when(is_here, |made| {
                 made.aria_active_descendant().aria_selected(true)
             })
-            .on_a11y_action(accesskit::Action::Click, move |_, window, cx| {
-                drop(board.update(cx, |board, cx| {
-                    board.open_menu(Some(&acted), bounds, window, cx);
-                }));
+            .when(!self.is_picture(), |made| {
+                let acted = id.to_owned();
+                let board = cx.entity().downgrade();
+                let bounds = Bounds::new(
+                    self.origin + gpui::point(px(drawn.left as f32), px(drawn.top as f32)),
+                    size(px(drawn.width as f32), px(drawn.height as f32)),
+                );
+                made.on_a11y_action(accesskit::Action::Click, move |_, window, cx| {
+                    drop(board.update(cx, |board, cx| {
+                        board.open_menu(Some(&acted), bounds, window, cx);
+                    }));
+                })
             })
             .rounded(theme.radius(Radius::Large))
             .overflow_hidden()
@@ -93,15 +89,15 @@ impl Board {
             } else {
                 colors.card
             })
-            .when(!self.is_editing, |made| {
-                made.on_mouse_down(MouseButton::Right, asks)
-                    .on_mouse_down(MouseButton::Left, grabs)
+            .when(!self.is_picture() && !self.is_editing, |made| {
+                made.on_mouse_down(MouseButton::Right, self.asks(id, cx))
+                    .on_mouse_down(MouseButton::Left, self.grabs(id, cx))
             })
             .child(self.inside(drawn, standing, theme, window, cx))
             .children(self.is_editing.then(|| {
                 let shield = div().absolute().size_full().block_mouse_except_scroll();
-                let shield = shield.on_mouse_down(MouseButton::Right, asks_too);
-                let shield = shield.on_mouse_down(MouseButton::Left, grabs_too);
+                let shield = shield.on_mouse_down(MouseButton::Right, self.asks(id, cx));
+                let shield = shield.on_mouse_down(MouseButton::Left, self.grabs(id, cx));
                 if is_carried {
                     shield.cursor_grabbing()
                 } else {

@@ -6,7 +6,7 @@ use app_kit::{
 };
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
-    SharedString, StatefulInteractiveElement, Styled, div, px,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 
 use super::{Board, Word};
@@ -178,7 +178,7 @@ impl Board {
             .aria_label(title)
             .w(px(self.room.width as f32))
             .h(px(self.room.height as f32))
-            .overflow_y_scroll()
+            .map(|made| if self.is_picture() { made.overflow_hidden() } else { made.overflow_y_scroll() })
             .child(body)
             .children(together.then(|| div().mt(theme.space(Size::S)).child(board)))
             .into_any_element()
