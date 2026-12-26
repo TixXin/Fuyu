@@ -1,4 +1,3 @@
-#[cfg(windows)]
 use std::fs;
 use std::sync::{Arc, Mutex};
 
@@ -162,6 +161,19 @@ fn words_come_back_where_they_are_in_the_whole_picture() {
             .code,
         Code::Invalid
     );
+}
+
+#[test]
+fn a_plugin_reads_a_picture_it_keeps_in_its_own_folder_and_no_other_plugin_can() {
+    let dir = TestDir::new("ocr-own-folder");
+    let kept = dir.join("data").join("a").join("images");
+    fs::create_dir_all(&kept).unwrap();
+    fs::write(kept.join("copy.png"), png(&RgbaImage::new(40, 20))).unwrap();
+    let engine = Told(Seen::default(), vec![word("hi", 1.0, 2.0, 8.0)]);
+    let reader = Reader::with_engine(loader(&dir), Box::new(engine));
+    let look = Look { source: Source::Path("images/copy.png".to_owned()), region: None };
+    assert_eq!(reader.recognize("a", look.clone()).unwrap().text, "hi");
+    assert_eq!(reader.recognize("b", look).unwrap_err().code, Code::NotFound);
 }
 
 #[test]
