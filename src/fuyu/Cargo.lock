@@ -43,6 +43,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent-antigravity"
+version = "0.1.0"
+dependencies = [
+ "fuyu-contracts-agents",
+ "fuyu-contracts-ai",
+ "fuyu-contracts-island",
+ "fuyu-libs-edits",
+ "fuyu-plugin",
+ "fuyu-system-base",
+ "fuyu-system-data",
+ "fuyu-system-desktop",
+ "fuyu-system-legacy",
+ "fuyu-system-relay",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "agent-claude"
 version = "0.1.0"
 dependencies = [

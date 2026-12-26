@@ -18,6 +18,7 @@ const BREAK_REMINDERS: &str = "fuyu-break-reminders";
 
 const SOURCES: [(&str, &[&str]); 54] = [
     ("@fuyu/actions", &["actions"]),
+    ("@fuyu/agent-antigravity", &["agents"]),
     ("@fuyu/agent-claude", &["agents"]),
     ("@fuyu/agent-codex", &["agents"]),
     ("@fuyu/agent-copilot", &["agents"]),

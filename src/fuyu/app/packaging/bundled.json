@@ -2,6 +2,7 @@
   "plugins": [
     "about",
     "actions",
+    "agent-antigravity",
     "agent-claude",
     "agent-codex",
     "agent-copilot",
