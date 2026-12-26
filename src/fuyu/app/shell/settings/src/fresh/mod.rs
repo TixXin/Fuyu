@@ -152,7 +152,7 @@ impl Render for FreshSettings {
         let shell = SideShell::new(&self.sides, self.ground)
             .strip(strip)
             .sidebar(Word::Pages.shared(theme.lang), move |on_right, _, _| {
-                let mut made = SideNav::new(("nav", usize::from(on_right)), &nav);
+                let mut made = SideNav::new(("nav", usize::from(on_right)), &nav).mirrored(on_right);
                 for section in &sections {
                     made = made.section(section.clone());
                 }
