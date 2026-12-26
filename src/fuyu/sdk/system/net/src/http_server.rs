@@ -172,6 +172,30 @@ pub struct Gone {
     pub why: Why,
 }
 
+mod pending_parts {
+    use super::{Failure, MAX_WAITING, Request};
+    use fuyu_api::{Parts, encode};
+
+    pub(super) async fn send(parts: Parts, waiting: Vec<Request>) -> Result<Vec<u8>, Failure> {
+        if let Some(body) = parts.fitting(&waiting)? {
+            return Ok(body);
+        }
+        let count = waiting.len();
+        for request in waiting {
+            parts.deliver(encode(&[request])?).await?;
+        }
+        encode(&count)
+    }
+
+    pub(super) fn join(whole: &mut Vec<Request>, part: Vec<Request>) -> Result<(), Failure> {
+        if whole.len() + part.len() > MAX_WAITING {
+            return Err(Failure::new(Failure::TOO_LARGE, "too many pending requests"));
+        }
+        whole.extend(part);
+        Ok(())
+    }
+}
+
 service! {
     /// Requests from programs on this computer.
     pub trait HttpServer as HttpServerV1 = "http-server/v1" {
@@ -185,8 +209,8 @@ service! {
         async fn close(Close) -> ();
         /// Answer one request. Fails with `gone` when nobody waits for it any more.
         async fn respond(Respond) -> ();
-        /// The requests still waiting for you.
-        async fn pending(()) -> Vec<Request>;
+        /// 返回仍在等待的请求。超过单条消息上限时按请求分段传回，顺序不变。
+        async fn pending(()) -> Vec<Request>, split pending_parts;
         /// A request came.
         event request -> Request;
         /// A request is over before you answered it.
@@ -294,5 +318,41 @@ impl HttpServer for FakeHttpServer {
     ) -> BoxFuture<'_, Result<Vec<Request>, Failure>> {
         let waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
         now(Ok(waiting.iter().cloned().collect()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{sync::Arc, task::{Context, Poll, Waker}};
+    use fuyu_api::{Contract, MESSAGE_LIMIT, Parts};
+    use super::*;
+
+    fn ready<T>(mut future: BoxFuture<'_, T>) -> T {
+        let Poll::Ready(value) = future.as_mut().poll(&mut Context::from_waker(Waker::noop())) else {
+            panic!("the fake answers at once");
+        };
+        value
+    }
+
+    #[test]
+    fn pending_can_return_all_inline_bodies_across_the_wire() {
+        let fake = Arc::new(FakeHttpServer::default());
+        for id in 1..=MAX_WAITING as u64 {
+            fake.wait_for_answer(Request {
+                id,
+                body: Some(Content::Text("x".repeat(MAX_INLINE))),
+                ..Request::default()
+            });
+        }
+        let wire = HttpServerV1::serve(fake);
+        let check = Parts::new(Arc::new(|part| assert!(part.len() < MESSAGE_LIMIT)));
+        let end = ready(wire.call(Caller::default(), "pending", b"null".to_vec(), check)).unwrap();
+        assert!(end.len() < MESSAGE_LIMIT);
+        let got = ready(HttpServerV1::proxy(wire).pending(Caller::default(), ())).unwrap();
+        assert_eq!(got.len(), MAX_WAITING);
+        for (at, request) in got.into_iter().enumerate() {
+            assert_eq!(request.id, at as u64 + 1);
+            assert_eq!(request.body, Some(Content::Text("x".repeat(MAX_INLINE))));
+        }
     }
 }

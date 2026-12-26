@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use fuyu_api::{Failure, Inbound, Outbound, Parts, SignalKind, Unknown, read_batch};
+use fuyu_api::{Failure, Inbound, Outbound, SignalKind, Unknown, read_batch};
 use serde_json::value::RawValue;
 use tokio::time::{Duration, Instant};
 
-use super::{Afresh, Msg, Phase, Unit, Waiting, is_fresh};
+use super::{Afresh, Msg, Outgoing, Phase, Unit, Waiting, is_fresh};
 use crate::{
     hub::Publish,
     news::News,
@@ -48,8 +48,11 @@ impl Unit {
             Outbound::Done { id, body } => self.answered(id, Ok(body)),
             Outbound::Failed { id, failure } => self.answered(id, Err(failure)),
             Outbound::Part { id, body } => {
-                if let Some(Waiting::Call { parts, .. }) = self.waiting.get(&id) {
-                    parts.give(body.get().as_bytes().to_vec());
+                if let Some(Waiting::Call { parts, .. }) = self.waiting.get(&id)
+                    && let Err(failure) = parts.try_give(body.get().as_bytes().to_vec())
+                {
+                    self.answered(id, Err(failure));
+                    self.say(&Inbound::Cancel { id });
                 }
             }
             Outbound::Call {
@@ -252,11 +255,9 @@ impl Unit {
             Duration::from_millis(budget_ms.into())
         };
         let cause = cause.until(Instant::now() + budget);
-        let (tx, run) = (self.tx.clone(), self.run);
-        let parts = Parts::new(Arc::new({
-            let tx = tx.clone();
-            move |body| drop(tx.send(Msg::ReplyPart { run, id, body }))
-        }));
+        let tx = self.tx.clone();
+        let (live, alive) = tokio::sync::watch::channel(());
+        let parts = self.parts.parts(tx.clone(), id, alive.clone());
         let work = self.shared.call(
             cause,
             service,
@@ -266,9 +267,9 @@ impl Unit {
         );
         let task = tokio::spawn(async move {
             let result = work.await;
-            let _ = tx.send(Msg::Reply { run, id, result });
+            let _ = tx.send(Msg::Reply { alive, id, result });
         });
-        self.outgoing.insert(id, task.abort_handle());
+        self.outgoing.insert(id, Outgoing { task: task.abort_handle(), _alive: live });
     }
 
     fn watches(

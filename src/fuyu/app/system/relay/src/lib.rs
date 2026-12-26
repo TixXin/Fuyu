@@ -11,7 +11,7 @@ mod tests;
 use std::{
     collections::BTreeSet,
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, mpsc::Receiver},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, atomic::{AtomicBool, Ordering}, mpsc::Receiver},
     thread::{self, Thread},
     time::{Duration, Instant},
 };
@@ -39,7 +39,34 @@ pub struct Setup {
 }
 
 #[derive(Clone)]
-pub struct Relay(Arc<Inner>);
+pub struct Relay(Arc<Inner>, Option<Arc<Workers>>);
+
+struct Workers {
+    inner: Arc<Inner>,
+    threads: Mutex<Vec<thread::JoinHandle<()>>>,
+}
+
+impl Workers {
+    fn shutdown(&self) {
+        let mut threads = self.threads.lock().unwrap_or_else(PoisonError::into_inner);
+        self.inner.stopped.store(true, Ordering::Release);
+        for handle in threads.iter() {
+            handle.thread().unpark();
+        }
+        self.inner.desk.shutdown();
+        for handle in threads.drain(..) {
+            if handle.thread().id() != thread::current().id() {
+                let _ = handle.join();
+            }
+        }
+    }
+}
+
+impl Drop for Workers {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
 
 struct Inner {
     home: PathBuf,
@@ -52,6 +79,7 @@ struct Inner {
     opened: Instant,
     grace: Duration,
     sweeper: OnceLock<Thread>,
+    stopped: AtomicBool,
 }
 
 impl Relay {
@@ -79,27 +107,48 @@ impl Relay {
         let (opened, grace) = (Instant::now(), setup.grace);
         let (choosing, state) = (Mutex::new(()), Mutex::new(state));
         let sweeper = OnceLock::new();
-        let relay = Relay(Arc::new(Inner { home: setup.home, desk, events, gate, phones: setup.phones, choosing, state, opened, grace, sweeper }));
-        let pumping = relay.clone();
-        thread::Builder::new().name("relay-pump".to_owned()).spawn(move || pumping.pump(&received)).map_err(|error| error.to_string())?;
-        let sweeping = relay.clone();
+        let inner = Arc::new(Inner {
+            home: setup.home, desk, events, gate, phones: setup.phones, choosing, state, opened, grace,
+            sweeper, stopped: AtomicBool::default(),
+        });
+        let workers = Arc::new(Workers { inner: Arc::clone(&inner), threads: Mutex::default() });
+        let pumping = Relay(Arc::clone(&inner), None);
+        let pump = thread::Builder::new()
+            .name("relay-pump".to_owned())
+            .spawn(move || pumping.pump(&received))
+            .map_err(|error| error.to_string())?;
+        workers.threads.lock().unwrap_or_else(PoisonError::into_inner).push(pump);
+        let sweeping = Relay(Arc::clone(&inner), None);
         let sweeper = thread::Builder::new()
             .name("relay-unclaimed".to_owned())
             .spawn(move || loop {
+                if sweeping.0.stopped.load(Ordering::Acquire) {
+                    return;
+                }
                 let due = sweeping.state().unclaimed_due(sweeping.0.grace);
                 match due {
                     Some(at) => thread::park_timeout(at.saturating_duration_since(Instant::now())),
                     None => thread::park(),
                 }
-                sweeping.drop_unclaimed();
+                if !sweeping.0.stopped.load(Ordering::Acquire) {
+                    sweeping.drop_unclaimed();
+                }
             })
             .map_err(|error| error.to_string())?;
-        let _ = relay.0.sweeper.set(sweeper.thread().clone());
-        Ok(relay)
+        let _ = inner.sweeper.set(sweeper.thread().clone());
+        sweeper.thread().unpark();
+        workers.threads.lock().unwrap_or_else(PoisonError::into_inner).push(sweeper);
+        Ok(Relay(inner, Some(workers)))
     }
 
     pub fn hand_back_all(&self, within: Duration) {
         self.0.desk.hand_back_all(within);
+    }
+
+    pub fn shutdown(&self) {
+        if let Some(workers) = &self.1 {
+            workers.shutdown();
+        }
     }
 
     pub fn release(&self, owner: &str) {
@@ -305,6 +354,9 @@ impl Relay {
 
     fn pump(&self, received: &Receiver<Event>) {
         for event in received {
+            if self.0.stopped.load(Ordering::Acquire) {
+                return;
+            }
             match event {
                 Event::Card(card) => self.arrived(*card),
                 Event::Note(request) => self.reported(told(*request, now_ms())),

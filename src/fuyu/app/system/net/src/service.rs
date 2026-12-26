@@ -16,8 +16,11 @@ impl Contract for NetService {
         Box::pin(async move {
             let owner = caller.plugin().unwrap_or("").to_owned();
             let send = move |chunk: Chunk| {
-                out.send(&chunk)
-                    .map_err(|failure| Error::failed(failure.message))
+                out.send(&chunk).map_err(|failure| match failure.code.as_str() {
+                    "busy" => Error::busy(failure.message),
+                    Failure::CANCELLED | Failure::PEER_GONE => Error::gone(failure.message),
+                    _ => Error::failed(failure.message),
+                })
             };
             Ok(self.0.request(&owner, request, send).await?)
         })

@@ -1,9 +1,12 @@
 use std::{
     io::{ErrorKind, Read, Result},
-    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, atomic::{AtomicBool, Ordering}},
     time::{Duration, Instant},
 };
 
+use super::system::{PipeHandle, readable};
+
+const RETRY: Duration = Duration::from_millis(15);
 const LOOK_EVERY: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Copy, PartialEq)]
@@ -17,9 +20,10 @@ enum Reader {
 struct Shared {
     readers: Mutex<Vec<Reader>>,
     done: Condvar,
+    stopped: AtomicBool,
 }
 
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub(super) struct Pipes(Arc<Shared>);
 
 pub(super) struct Pipe<R> {
@@ -28,7 +32,18 @@ pub(super) struct Pipe<R> {
     shared: Arc<Shared>,
 }
 
+impl Drop for Pipes {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
 impl Pipes {
+    fn stop(&self) {
+        self.0.stopped.store(true, Ordering::Release);
+        self.0.done.notify_all();
+    }
+
     pub(super) fn add<R: Read>(&self, from: R) -> Pipe<R> {
         let mut readers = lock(&self.0);
         readers.push(Reader::Works);
@@ -42,7 +57,9 @@ impl Pipes {
             if readers.iter().all(|reader| *reader == Reader::Done) {
                 return true;
             }
-            if begun.elapsed() >= longest() {
+            let left = longest().saturating_sub(begun.elapsed());
+            if left.is_zero() {
+                self.stop();
                 return false;
             }
             let is_quiet = readers.iter().all(|reader| match reader {
@@ -51,18 +68,41 @@ impl Pipes {
                 Reader::Done => true,
             });
             if is_quiet {
+                self.stop();
                 return true;
             }
-            let waited = self.0.done.wait_timeout(readers, LOOK_EVERY);
+            let waited = self.0.done.wait_timeout(readers, LOOK_EVERY.min(left));
             readers = waited.unwrap_or_else(PoisonError::into_inner).0;
         }
     }
 }
 
-impl<R: Read> Pipe<R> {
+impl<R: Read + PipeHandle> Pipe<R> {
+    pub(super) fn stopped(&self) -> bool {
+        self.shared.stopped.load(Ordering::Acquire)
+    }
+
+    pub(super) fn pause(&self, duration: Duration) {
+        let waited = self.shared.done.wait_timeout_while(lock(&self.shared), duration, |_| !self.stopped());
+        drop(waited.unwrap_or_else(PoisonError::into_inner));
+    }
+
     pub(super) fn next(&mut self, piece: &mut [u8]) -> Result<usize> {
         self.is(Reader::Waits(Instant::now()));
         let read = loop {
+            if self.stopped() {
+                break Ok(0);
+            }
+            match readable(&self.from) {
+                Ok(false) => {
+                    self.pause(RETRY);
+                    continue;
+                }
+                Ok(true) => {}
+                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+                Err(error) if error.kind() == ErrorKind::BrokenPipe => break Ok(0),
+                Err(error) => break Err(error),
+            }
             match self.from.read(piece) {
                 Err(error) if error.kind() == ErrorKind::Interrupted => {}
                 read => break read,
@@ -92,39 +132,34 @@ fn lock(shared: &Shared) -> MutexGuard<'_, Vec<Reader>> {
 
 #[cfg(test)]
 mod tests {
-    use std::{sync::mpsc, thread};
+    use std::{io::Write, sync::mpsc, thread};
 
     use super::*;
 
     const LONG: Duration = Duration::from_secs(60);
 
-    struct Held(mpsc::Receiver<()>);
-
-    impl Read for Held {
-        fn read(&mut self, _: &mut [u8]) -> Result<usize> {
-            let _ = self.0.recv();
-            Ok(0)
-        }
-    }
-
     #[test]
     fn a_pipe_that_someone_holds_open_is_waited_for_only_a_while() {
         let pipes = Pipes::default();
-        let (holder, held) = mpsc::channel();
-        let mut pipe = pipes.add(Held(held));
-        let reader = thread::spawn(move || pipe.next(&mut [0; 8]).unwrap());
+        let (held, holder) = std::io::pipe().unwrap();
+        let mut pipe = pipes.add(held);
+        let (done, ended) = mpsc::channel();
+        let reader = thread::spawn(move || done.send(pipe.next(&mut [0; 8]).unwrap()).unwrap());
         let begun = Instant::now();
         let quiet = Duration::from_millis(300);
         assert!(pipes.wait_until_empty(quiet, || LONG));
         assert!(begun.elapsed() >= quiet && begun.elapsed() < LONG);
+        assert_eq!(ended.recv_timeout(Duration::from_secs(5)).unwrap(), 0);
         drop(holder);
-        assert_eq!(reader.join().unwrap(), 0);
+        reader.join().unwrap();
     }
 
     #[test]
     fn work_on_what_was_read_is_not_quiet_and_the_longest_wait_ends_it() {
         let pipes = Pipes::default();
-        let mut pipe = pipes.add(&b"text"[..]);
+        let (from, mut to) = std::io::pipe().unwrap();
+        to.write_all(b"text").unwrap();
+        let mut pipe = pipes.add(from);
         assert_eq!(pipe.next(&mut [0; 8]).unwrap(), 4);
         let quiet = Duration::from_millis(10);
         assert!(!pipes.wait_until_empty(quiet, || Duration::from_millis(400)));

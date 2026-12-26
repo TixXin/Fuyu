@@ -106,8 +106,8 @@ fn the_end_comes_last_and_the_record_stays_until_it_is_let_go() {
     assert!(lines(Follow { run: kept.run + 1, ..after(0) }).is_err());
     let again = keep(&processes, staying("one", "count")).unwrap();
     assert!(again.run > kept.run);
-    assert!(processes.residents.let_go("a", "one"));
-    assert!(!processes.residents.let_go("a", "one"));
+    assert!(oneshot::wait(processes.let_go("a", "one".into())).unwrap());
+    assert!(!oneshot::wait(processes.let_go("a", "one".into())).unwrap());
     assert!(processes.residents.kept("a").is_empty());
 }
 
@@ -151,7 +151,7 @@ fn the_rest_of_a_program_that_is_let_go_of_is_not_waited_for() {
     let kept = keep(&processes, staying("one", "many")).unwrap();
     assert!(ended(kept.pid));
     let since = Instant::now();
-    assert!(processes.residents.let_go("a", "one"));
+    assert!(oneshot::wait(processes.let_go("a", "one".into())).unwrap());
     assert!(since.elapsed() < TO_DIE);
 }
 
@@ -267,7 +267,7 @@ fn a_program_that_does_not_read_its_input_holds_nothing_up() {
     let kept = keep(&processes, with(&long, staying("one", "stay"))).unwrap();
     let (_flow, heard) = follow(&processes, &kept, 0);
     hear(&heard, |all| lines(all).len() == 2);
-    assert!(processes.residents.let_go("a", "one"));
+    assert!(oneshot::wait(processes.let_go("a", "one".into())).unwrap());
     assert!(ended(kept.pid) && since.elapsed() < Duration::from_secs(20));
     let too_long = with(&(long + "x"), staying("one", "stay"));
     assert_eq!(keep(&processes, too_long).unwrap_err().code, Failure::BAD_PARAMS);
@@ -287,4 +287,50 @@ fn a_text_for_a_program_that_still_runs_is_refused_and_that_one_goes_on() {
     assert!(processes.residents.kept("a")[0].ended.is_none());
     assert_eq!(keep(&processes, staying("one", "stay")).unwrap(), kept, "no text, no second one");
     processes.release("a");
+}
+
+#[test]
+fn delayed_keep_and_let_go_cannot_touch_a_new_run_of_the_same_name() {
+    let (processes, _, _) = processes();
+    let residents = &processes.residents;
+    let old = residents.turn("a");
+    processes.release("a");
+    let current = keep(&processes, staying("one", "stay")).unwrap();
+    let replace = staying("one", "sleep");
+    let late = residents.keep("a", old, &replace, None, || panic!("old launch"), |_| {});
+    assert!(late.is_err());
+    assert!(residents.let_go("a", old, "one").is_err());
+    assert_eq!(residents.kept("a"), [current]);
+    processes.release("a");
+}
+
+#[test]
+fn stdout_and_stderr_spend_the_same_second_of_output() {
+    let (processes, _, _) = processes();
+    let started = Instant::now();
+    let kept = keep(&processes, staying("both", "both")).unwrap();
+    let (_flow, heard) = follow(&processes, &kept, 0);
+    hear(&heard, is_over);
+    assert!(started.elapsed() >= Duration::from_secs(1));
+    let mut pace = Pace::default();
+    for _ in 0..MAX_LINES_A_SECOND {
+        assert_eq!(pace.take(started), Duration::ZERO);
+    }
+    assert_eq!(pace.take(started), Duration::from_secs(1));
+    assert_eq!(pace.take(started + Duration::from_secs(1)), Duration::ZERO);
+    processes.release("a");
+}
+
+#[test]
+fn a_descendant_in_another_process_group_also_ends_on_release() {
+    let (processes, _, _) = processes();
+    let folder = TestDir::new("process-separate");
+    let file = folder.join("pid");
+    let mut nest = staying("one", "separate");
+    nest.env.insert(PID_FILE.into(), file.to_string_lossy().into_owned());
+    let kept = keep(&processes, nest).unwrap();
+    let grandchild = written(&file).expect("grandchild started");
+    processes.release("a");
+    assert!(ended(kept.pid));
+    assert!(ended(grandchild));
 }

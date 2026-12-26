@@ -590,3 +590,51 @@ async fn a_link_that_went_silent_is_found_out_and_one_that_answers_stays() {
     assert_eq!(reading.await.unwrap().as_deref(), Some("good"));
     drop(asleep);
 }
+
+#[tokio::test]
+async fn a_closed_link_needs_no_waiting_task_and_release_discards_old_events() {
+    let bench = Bench::new().await;
+    bench.goes_away().await;
+    let book = &bench.links.book;
+    let disconnect = || {
+        let ends = book.add(PHONES, book::Way::Accepted(HERE.into()), None);
+        book.finished(ends.id);
+        ends.id
+    };
+    disconnect();
+    bench.links.release(PHONES);
+    let limit = MAX_ACCEPTED as usize + MAX_DIALS;
+    let ids: Vec<_> = (0..=limit).map(|_| disconnect()).collect();
+    bench.comes_back().await;
+    for &link in &ids[1..] {
+        assert_eq!(bench.next().await, Happened::Closed { link });
+    }
+    assert!(bench.oldest().is_none());
+}
+
+#[tokio::test]
+async fn peer_disconnect_finishes_even_when_the_subscription_is_gone() {
+    use tokio_tungstenite::tungstenite::protocol::Role;
+
+    let bench = Bench::new().await;
+    let book = Arc::clone(&bench.links.book);
+    let ends = book.add(PHONES, book::Way::Accepted(HERE.into()), None);
+    let link = ends.id;
+    let talk = talk::Talk {
+        book,
+        owner: PHONES.to_owned(),
+        manner: talk::Manner { ping: LONG, says: String::new(), strange: false },
+        ends,
+    };
+    let (local, peer) = tokio::io::duplex(1024);
+    let stream = WebSocketStream::from_raw_socket(local, Role::Server, None).await;
+    let first = Happened::Accepted { link, from: HERE.to_string() };
+    let task = tokio::spawn(talk.run(stream, first.clone()));
+    assert_eq!(bench.next().await, first);
+    bench.goes_away().await;
+    drop(peer);
+    timeout(Duration::from_secs(5), task).await.unwrap().unwrap();
+    assert!(bench.links.list(PHONES).is_empty());
+    bench.comes_back().await;
+    assert_eq!(bench.next().await, Happened::Closed { link });
+}

@@ -10,7 +10,7 @@ use crate::{cause::Cause, lock, news::News, runner::BATCH_LIMIT};
 const MESSAGES: usize = 256;
 const BATCH: usize = 1 << 20;
 const LARGEST: usize = BATCH_LIMIT - 16;
-const BODY: usize = LARGEST - 4096;
+pub(super) const BODY: usize = fuyu_api::Parts::BODY_LIMIT;
 
 fn too_large(what: &str, size: usize) -> Failure {
     Failure::new(
@@ -61,13 +61,13 @@ impl Unit {
 
     pub(super) fn say(&mut self, message: &Inbound) {
         if let Some(text) = self.text(message) {
-            self.queue.push_back(Queued::Raw(text));
+            self.queue.push_back(Queued::Raw((text, None)));
         }
     }
 
     pub(super) fn say_first(&mut self, message: &Inbound) {
         if let Some(text) = self.text(message) {
-            self.queue.push_front(Queued::Raw(text));
+            self.queue.push_front(Queued::Raw((text, None)));
         }
     }
 
@@ -136,7 +136,7 @@ impl Unit {
         self.say(&message);
     }
 
-    pub(super) fn part(&mut self, id: u64, body: Vec<u8>) {
+    pub(super) fn part(&mut self, id: u64, body: Vec<u8>, space: super::parts::Space) {
         let full = self.queue.len() >= self.shared.limits.queued;
         let body = if full {
             Err(Failure::new(
@@ -147,7 +147,11 @@ impl Unit {
             json(body)
         };
         match body {
-            Ok(body) if body.get().len() <= BODY => self.say(&Inbound::Part { id, body }),
+            Ok(body) if body.get().len() <= BODY => {
+                if let Some(text) = self.text(&Inbound::Part { id, body }) {
+                    self.queue.push_back(Queued::Raw((text, Some(space))));
+                }
+            }
             Ok(body) => self.cut(id, too_large("one part", body.get().len())),
             Err(failure) => self.cut(id, failure),
         }
@@ -242,9 +246,13 @@ impl Unit {
                 kept.push_back(queued);
                 continue;
             }
-            if let Some(text) = self.unpack(queued) {
+            let unpacked = match queued {
+                Queued::Raw(raw) => Some(raw),
+                other => self.unpack(other).map(|text| (text, None)),
+            };
+            if let Some((text, space)) = unpacked {
                 if size > 0 && size + text.len() > LARGEST {
-                    kept.push_back(Queued::Raw(text));
+                    kept.push_back(Queued::Raw((text, space)));
                     break;
                 }
                 size += text.len() + 1;
@@ -326,7 +334,7 @@ impl Unit {
 
     fn unpack(&mut self, queued: Queued) -> Option<String> {
         match queued {
-            Queued::Raw(text) => Some(text),
+            Queued::Raw((text, _)) => Some(text),
             Queued::User(surface, act, seal) => {
                 let seq = self.number();
                 self.causes.remember(seq, Cause::by_a_press(seal));

@@ -356,3 +356,18 @@ fn large_bodies_come_as_blobs_and_too_large_ones_are_turned_away() {
     assert_eq!(read_reply(connect(mounted.port, head.as_bytes())).0, 413);
     assert!(setup.events.take().is_empty());
 }
+
+#[test]
+fn work_queued_before_release_cannot_open_or_replace_a_listener() {
+    let setup = setup("http-stale-work");
+    let server = &setup.server;
+    let old = server.turn(OWNER);
+    server.release(OWNER);
+    assert!(server.listen_at(OWNER, old, 0).is_err());
+    assert!(server.mount_at(OWNER, old, mounting("/old", 0)).is_err());
+    assert!(server.state().ports.is_empty());
+    let current = mount(&setup, OWNER, "/new");
+    assert!(server.unmount_at(OWNER, old, 0, "/new").is_err());
+    assert_eq!(mount(&setup, OWNER, "/new"), current);
+    server.release(OWNER);
+}

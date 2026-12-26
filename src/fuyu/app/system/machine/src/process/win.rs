@@ -1,7 +1,7 @@
 use std::{
     collections::BTreeMap,
     ffi::{OsStr, c_void},
-    os::windows::{io::AsRawHandle, process::CommandExt},
+    os::windows::process::CommandExt,
     path::PathBuf,
     process::{Child, Command},
 };
@@ -50,6 +50,18 @@ const ENVIRONMENT_SIZE: usize = 0x3F0;
 const MAX_ENVIRONMENT_BYTES: usize = 1024 * 1024;
 const RUNNABLE: [&str; 4] = [".com", ".exe", ".bat", ".cmd"];
 
+pub(super) use std::os::windows::io::AsRawHandle as PipeHandle;
+
+pub(super) fn readable(pipe: &impl PipeHandle) -> std::io::Result<bool> {
+    use windows::Win32::System::Pipes::PeekNamedPipe;
+
+    let mut bytes = 0;
+    let handle = HANDLE(pipe.as_raw_handle());
+    unsafe { PeekNamedPipe(handle, None, 0, None, Some(&mut bytes), None) }
+        .map_err(|error| std::io::Error::from_raw_os_error(error.code().0 & 0xffff))?;
+    Ok(bytes > 0)
+}
+
 pub(super) fn prepare(command: &mut Command) {
     command.creation_flags(CREATE_NO_WINDOW.0 | CREATE_SUSPENDED.0);
 }
@@ -60,7 +72,7 @@ unsafe impl Send for Tree {}
 unsafe impl Sync for Tree {}
 
 impl Tree {
-    pub(super) fn adopt(child: &Child) -> Result<Self> {
+    pub(super) fn adopt(child: &Child, allowed: &impl Fn() -> Result<()>) -> Result<Self> {
         let job = unsafe { Owned::new(CreateJobObjectW(None, None).os()?) };
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -74,7 +86,7 @@ impl Tree {
         }
         .os()?;
         unsafe { AssignProcessToJobObject(*job, HANDLE(child.as_raw_handle())) }.os()?;
-        resume(child.id())?;
+        resume(child.id(), allowed)?;
         Ok(Self(job))
     }
 
@@ -83,7 +95,7 @@ impl Tree {
     }
 }
 
-fn resume(process: u32) -> Result<()> {
+fn resume(process: u32, allowed: &impl Fn() -> Result<()>) -> Result<()> {
     let snapshot = unsafe { Owned::new(CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0).os()?) };
     let mut entry = THREADENTRY32 {
         dwSize: size_of::<THREADENTRY32>() as u32,
@@ -97,6 +109,7 @@ fn resume(process: u32) -> Result<()> {
                 unsafe { OpenThread(THREAD_SUSPEND_RESUME, false, entry.th32ThreadID) }
         {
             let thread = unsafe { Owned::new(thread) };
+            allowed()?;
             if unsafe { ResumeThread(*thread) } != u32::MAX {
                 resumed += 1;
             }

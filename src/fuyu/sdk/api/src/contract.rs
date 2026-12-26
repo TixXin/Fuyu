@@ -3,7 +3,7 @@ use std::{
     marker::PhantomData,
     pin::Pin,
     sync::{
-        Arc,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -113,19 +113,132 @@ pub type Give = Arc<dyn Fn(Vec<u8>) + Send + Sync>;
 #[cfg(target_family = "wasm")]
 pub type Give = Arc<dyn Fn(Vec<u8>)>;
 
+#[cfg(not(target_family = "wasm"))]
+type Checked = Arc<dyn Fn(Vec<u8>) -> Result<(), Failure> + Send + Sync>;
+#[cfg(target_family = "wasm")]
+type Checked = Arc<dyn Fn(Vec<u8>) -> Result<(), Failure>>;
+
+type Delivery = BoxFuture<'static, Result<(), Failure>>;
+#[cfg(not(target_family = "wasm"))]
+type Waiting = Arc<dyn Fn(Vec<u8>) -> Delivery + Send + Sync>;
+#[cfg(target_family = "wasm")]
+type Waiting = Arc<dyn Fn(Vec<u8>) -> Delivery>;
+
 /// 分段答复的出口。
 #[derive(Clone, Default)]
-pub struct Parts(Option<Give>);
+pub struct Parts {
+    send: Option<Checked>,
+    wait: Option<Waiting>,
+}
 
 impl Parts {
+    /// 每段给消息外层和批次留出空间。
+    pub const BODY_LIMIT: usize = crate::MESSAGE_LIMIT - 16 - 4096;
+
     pub fn new(give: Give) -> Self {
-        Self(Some(give))
+        Self::checked(move |body| {
+            give(body);
+            Ok(())
+        })
+    }
+
+    /// 接收端可以拒绝一段，发送方从 [`Out::send`] 得到原因。
+    pub fn checked(send: impl Fn(Vec<u8>) -> Result<(), Failure> + Shared + 'static) -> Self {
+        Self { send: Some(Arc::new(send)), wait: None }
+    }
+
+    /// 给能等待的发送方提供异步入口。
+    pub fn with_wait(mut self, wait: impl Fn(Vec<u8>) -> Delivery + Shared + 'static) -> Self {
+        self.wait = Some(Arc::new(wait));
+        self
     }
 
     pub fn give(&self, body: Vec<u8>) {
-        if let Some(give) = &self.0 {
-            give(body);
+        let _ = self.try_give(body);
+    }
+
+    /// 同步发送，队列满或调用已取消时返回错误。
+    pub fn try_give(&self, body: Vec<u8>) -> Result<(), Failure> {
+        match &self.send {
+            Some(send) => send(body),
+            None => Ok(()),
         }
+    }
+
+    /// 异步发送，等接收端腾出空间。
+    pub async fn deliver(&self, body: Vec<u8>) -> Result<(), Failure> {
+        match &self.wait {
+            Some(wait) => wait(body).await,
+            None => self.try_give(body),
+        }
+    }
+
+    /// 没有分段接收端的本地调用仍直接返回整份结果。
+    pub fn accepts_parts(&self) -> bool {
+        self.send.is_some()
+    }
+
+    #[doc(hidden)]
+    pub fn fitting<T: Serialize>(&self, value: &T) -> Result<Option<Vec<u8>>, Failure> {
+        if !self.accepts_parts() {
+            return encode(value).map(Some);
+        }
+        struct Limited(Vec<u8>);
+        impl std::io::Write for Limited {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                if bytes.len() > Parts::BODY_LIMIT - self.0.len() {
+                    return Err(std::io::ErrorKind::WriteZero.into());
+                }
+                self.0.extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut bytes = Limited(Vec::new());
+        match serde_json::to_writer(&mut bytes, value) {
+            Ok(()) => Ok(Some(bytes.0)),
+            Err(error) if error.is_io() => Ok(None),
+            Err(error) => Err(Failure::new(Failure::BAD_RESULT, error.to_string())),
+        }
+    }
+
+    #[doc(hidden)]
+    pub async fn collect_answer<T: Default + DeserializeOwned + Shared + 'static>(
+        wire: &dyn Wire,
+        caller: Caller,
+        method: &str,
+        body: Vec<u8>,
+        join: fn(&mut T, T) -> Result<(), Failure>,
+    ) -> Result<T, Failure> {
+        let received = Arc::new(Mutex::new(Ok((0usize, T::default()))));
+        let kept = Arc::clone(&received);
+        let parts = Self::checked(move |body| {
+            let mut held = kept.lock().unwrap_or_else(PoisonError::into_inner);
+            let (count, whole) = held.as_mut().map_err(|error: &mut Failure| error.clone())?;
+            match decode(&body).and_then(|part| join(whole, part)) {
+                Ok(()) => {
+                    *count += 1;
+                    Ok(())
+                }
+                Err(error) => {
+                    *held = Err(error.clone());
+                    Err(error)
+                }
+            }
+        });
+        let answer = wire.call(caller, method, body, parts).await?;
+        let mut held = received.lock().unwrap_or_else(PoisonError::into_inner);
+        let (count, whole) = held.as_mut().map_err(|error| error.clone())?;
+        if *count == 0 {
+            return decode(&answer);
+        }
+        if decode::<usize>(&answer)? != *count {
+            return Err(Failure::new(Failure::BAD_RESULT, "incomplete answer"));
+        }
+        Ok(std::mem::take(whole))
     }
 }
 
@@ -141,8 +254,7 @@ impl<T: Serialize> Out<T> {
     }
 
     pub fn send(&self, part: &T) -> Result<(), Failure> {
-        self.parts.give(encode(part)?);
-        Ok(())
+        self.parts.try_give(encode(part)?)
     }
 
     pub fn into_parts(self) -> Parts {

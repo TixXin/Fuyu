@@ -283,14 +283,55 @@ pub struct Said {
     pub ended: Option<Ended>,
 }
 
+mod output_parts {
+    use super::{Failure, MAX_OUTPUT, Output};
+    use fuyu_api::{Parts, encode};
+
+    pub(super) async fn send(parts: Parts, answer: Output) -> Result<Vec<u8>, Failure> {
+        if let Some(body) = parts.fitting(&answer)? {
+            return Ok(body);
+        }
+        let mut count = 0usize;
+        for (error, mut text) in [(false, answer.stdout.as_str()), (true, answer.stderr.as_str())] {
+            while !text.is_empty() {
+                let end = text.floor_char_boundary(512 * 1024);
+                let mut part = Output {
+                    code: answer.code,
+                    truncated: answer.truncated,
+                    ..Output::default()
+                };
+                let to = if error { &mut part.stderr } else { &mut part.stdout };
+                to.push_str(&text[..end]);
+                parts.deliver(encode(&part)?).await?;
+                count += 1;
+                text = &text[end..];
+            }
+        }
+        encode(&count)
+    }
+
+    pub(super) fn join(whole: &mut Output, part: Output) -> Result<(), Failure> {
+        for (to, text) in [(&mut whole.stdout, part.stdout), (&mut whole.stderr, part.stderr)] {
+            if to.len() + text.len() > 3 * MAX_OUTPUT as usize || to.try_reserve(text.len()).is_err() {
+                return Err(Failure::new(Failure::TOO_LARGE, "too much output"));
+            }
+            to.push_str(&text);
+        }
+        whole.code = part.code;
+        whole.truncated |= part.truncated;
+        Ok(())
+    }
+}
+
 service! {
     /// Run programs and see which ones are running.
     pub trait Process as ProcessV1 = "process/v1" {
-        /// Run a program to its end. Everything it started ends with the call, at the latest
-        /// when the time is up; to open something that stays, use the shell integration. Fails
-        /// with `not-found` when there is no such program or folder, `timeout` when the time is
-        /// up and `busy` when too many runs are going.
-        async fn run(Run) -> Output, within 3600;
+        /// 运行到结束。时限包括查找程序、取登录环境、启动和收尾。结束时清理进程树。
+        /// Windows 用作业对象。macOS 清理进程组和已发现的子孙，脱组后很快失去父进程的
+        /// 程序可能来不及发现。要让程序留下，请用外壳接口。
+        /// 程序或目录不存在返回 `not-found`，超时返回 `timeout`，同时运行过多返回 `busy`。
+        /// 两路输出合计超过单条消息上限时分段传回，调用方仍收到一份完整结果。
+        async fn run(Run) -> Output, within 3600, split output_parts;
         /// The full path a name stands for; none when there is no such program.
         async fn which(Which) -> Option<String>;
         /// The variables a terminal of the user has, on macOS; the ones this program was
@@ -303,19 +344,15 @@ service! {
         /// [`Process::info`] with the named environment variables filled in. A name containing
         /// KEY, TOKEN, SECRET, PASSWORD or PASSWD is never given.
         async fn info_env(Named) -> Info;
-        /// Start a program that stays, without a window. It goes on when the plugin restarts,
-        /// rests or is updated, and ends together with everything it started when it is let go of,
-        /// when the plugin is turned off and when Fuyu closes, however that happens. While one of
-        /// that name and with the same command runs, that one is the answer; one with another
-        /// command is ended first. Fails with `not-found` when there is no such program or folder
-        /// and `busy` when the plugin keeps [`MAX_KEPT`] already, or when there is a text for the
-        /// input and one of that name still runs.
+        /// 无窗口启动常驻程序。插件重启、休眠、更新时继续运行。释放、停用或退出时
+        /// 按 [`Process::run`] 的规则清理。macOS 上浮屿异常退出时只能清理原进程组。
+        /// 同名同命令复用现有程序，换命令会先结束原程序。程序或目录不存在返回 `not-found`。
+        /// 已达到 [`MAX_KEPT`] 或指定了输入且同名程序仍在运行时返回 `busy`。
         async fn keep(Keep) -> Kept;
         /// The programs the plugin keeps, and those that ended on their own and were not let go
         /// of since.
         async fn kept(()) -> Vec<Kept>;
-        /// End a kept program with everything it started, and forget it. Answers once it is gone;
-        /// false when there was none of that name.
+        /// 按 [`Process::run`] 的规则结束并忘掉这个程序。没有这个名字时返回 `false`。
         async fn let_go(KeptId) -> bool;
         /// The remembered lines after a number, at most [`KEPT_LINES`]. A new instance of the
         /// plugin reads these first and then listens to `said` from the last one, because a
@@ -532,6 +569,28 @@ mod tests {
             Poll::Ready(value) => value,
             Poll::Pending => panic!("the fake answers at once"),
         }
+    }
+
+    #[test]
+    fn both_full_streams_cross_the_wire_in_fitting_parts() {
+        use fuyu_api::{Contract, MESSAGE_LIMIT, Parts, encode};
+        use std::sync::Arc;
+
+        let fake = Arc::new(FakeProcess::default());
+        let expected = Output {
+            stdout: "浮".repeat(MAX_OUTPUT as usize / 3),
+            stderr: "\0".repeat(MAX_OUTPUT as usize),
+            code: Some(5),
+            truncated: true,
+        };
+        fake.set_output("both", expected.clone());
+        let wire = ProcessV1::serve(fake);
+        let run = Run { program: "both".into(), ..Run::default() };
+        let check = Parts::new(Arc::new(|part| assert!(part.len() < MESSAGE_LIMIT)));
+        let end = now(wire.call(Caller::default(), "run", encode(&run).unwrap(), check)).unwrap();
+        assert!(end.len() < MESSAGE_LIMIT);
+        let got = now(ProcessV1::proxy(wire).run(Caller::default(), run)).unwrap();
+        assert_eq!(got, expected);
     }
 
     #[test]

@@ -7,6 +7,7 @@ use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::ptr::{null, null_mut};
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -42,6 +43,10 @@ use windows_sys::Win32::System::Threading::{
 
 use crate::endpoint::Endpoint;
 use crate::message::Ancestor;
+
+pub(crate) fn interrupt(handle: &std::thread::JoinHandle<()>) {
+    unsafe { windows_sys::Win32::System::IO::CancelSynchronousIo(handle.as_raw_handle()) };
+}
 
 const BUFFER: u32 = 64 * 1024;
 const LOOK: Duration = Duration::from_millis(5);
@@ -87,11 +92,23 @@ impl Tree {
 pub(crate) struct Stream {
     handle: Handle,
     deadline: Option<Instant>,
+    stopped: Option<Arc<AtomicBool>>,
 }
 
 impl Stream {
     fn new(handle: Handle) -> Self {
-        Self { handle, deadline: None }
+        Self { handle, deadline: None, stopped: None }
+    }
+
+    pub fn stop_with(&mut self, stop: Arc<AtomicBool>) {
+        self.stopped = Some(stop);
+    }
+
+    fn check(&self) -> io::Result<()> {
+        if self.stopped.as_ref().is_some_and(|stop| stop.load(Ordering::Acquire)) {
+            return Err(io::ErrorKind::ConnectionAborted.into());
+        }
+        Ok(())
     }
 
     pub fn within<T>(&mut self, time: Duration, read: impl FnOnce(&mut Stream) -> io::Result<T>) -> io::Result<T> {
@@ -129,12 +146,14 @@ impl Read for Stream {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         if let Some(deadline) = self.deadline {
             while self.available()? == 0 {
+                self.check()?;
                 if Instant::now() >= deadline {
                     return Err(io::ErrorKind::TimedOut.into());
                 }
                 sleep(LOOK);
             }
         }
+        self.check()?;
         let mut read = 0;
         let size = u32::try_from(buffer.len()).unwrap_or(u32::MAX);
         let ok = unsafe { ReadFile(self.handle.0, buffer.as_mut_ptr(), size, &mut read, null_mut()) };
@@ -144,6 +163,7 @@ impl Read for Stream {
 
 impl Write for Stream {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        self.check()?;
         let mut written = 0;
         let size = u32::try_from(buffer.len()).unwrap_or(u32::MAX);
         let ok = unsafe { WriteFile(self.handle.0, buffer.as_ptr(), size, &mut written, null_mut()) };

@@ -677,3 +677,26 @@ fn a_disk_that_takes_no_writes_does_not_close_it_when_what_is_there_will_do() {
     assert!(open(&home.0).is_ok());
     assert_eq!(std::fs::read(&placed).unwrap(), b"old");
 }
+
+#[test]
+fn closing_or_dropping_the_last_relay_releases_the_endpoint_and_the_pump() {
+    let home = Home::new();
+    let (relay, heard) = home.open(Duration::from_secs(30));
+    let last = relay.clone();
+    let released = Arc::downgrade(&heard);
+    drop((heard, relay));
+    assert!(released.upgrade().is_some());
+    drop(last);
+    assert!(released.upgrade().is_none());
+
+    let (again, heard) = home.open(Duration::from_secs(30));
+    listen(&again, "claudeCode");
+    let sent = send(&home.0, &request("approval", "claudeCode", true, "{}"));
+    wait_for(&heard, "asked");
+    again.hand_back_all(Duration::from_secs(5));
+    again.shutdown();
+    assert_eq!(sent.join().unwrap(), Outcome::HandBack);
+    let (third, _) = home.open(Duration::from_secs(30));
+    third.shutdown();
+    third.shutdown();
+}
