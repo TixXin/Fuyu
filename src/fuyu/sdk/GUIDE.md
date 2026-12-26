@@ -825,6 +825,26 @@ fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
 
 有事在进行（在放歌、有进行中的待办）就 `stay(Stay { on: true })`：岛闲着时不自动贴边收起；不会把已经收起的岛叫出来，用户自己收照样收。完了 `on: false`，插件停了也自动解除。测试用 `stays()` 看。
 
+**自己的窗口**：清单里写一个 `plugin-window/v1`，界面照画页那样在 `view` 里按 `Point::Window` 和 id 分。
+
+```toml
+points = [
+  { kind = "plugin-window/v1", id = "popup", title = { zh = "剪贴板历史", en = "Clipboard history" }, window = "popup", at_setting = "place" },
+  { kind = "plugin-window/v1", id = "reader", title = { zh = "讲稿", en = "Script" }, window = "small", width = 560, height = 300 },
+]
+```
+
+- `window = "popup"`：弹窗。点别处就收，标题栏有图钉，钉住后一直开着，下次也开在钉的地方。
+- `window = "small"`：小窗。一直开着，按 Esc、点关闭或在它前面再按一次快捷键才关；开着但不在最前时，按快捷键是叫到最前。
+- `width`、`height` 是 240 到 900，不写是 380 × 559。两种都置顶、能打中文、能拖，不能拉大小。
+- `at = "pointer"`（鼠标旁边）或 `"center"`（屏幕中间）。弹窗不写是鼠标旁边。小窗不写就先开在中间，以后记住用户放的地方；写了就每次重开都照写的来。
+- 想让用户挑，写 `at_setting = "<设置键>"`，那个设置的值是 `pointer` 或 `center`。
+- 开它：命令写 `view = "<窗口的 id>"`，按快捷键、从托盘和搜索里点都直接开，按快捷键时不经过你的 `command`。或者自己调 `island/v1` 的 `open_window(OpenWindow { window, at })`，只有用户动过手引出来的才开，否则是 `unsupported`。关它用 `close_window`。
+- 让用户挑快捷键开的是窗口还是岛上的页，命令再写 `opens_island = true, view_setting = "<设置键>"`，那个设置的值是窗口或页的 id。
+- 命令写 `win_v_setting = "<开关的键>"`，那个开关打开时，按 Win+V 也算按了这条命令的快捷键（只有 Windows）。
+- 开着、关上都会调 `visible`。关上一分钟后窗口就销毁，界面的状态要自己存。
+- 测试用 `FakeIsland` 的 `windows_asked()`、`closed()` 看，界面用 `fake.show(&Surface::new(Point::Window, "popup"))`。
+
 别的插件有哪些命令，问 `commands/v1`（包 `fuyu-contracts-plugins`）：`list(())` 是所有开着的插件的命令，`plugins(())` 是装着的插件，`run(Run { plugin, id })` 等于按了它的快捷键，变了来 `changed`。测试用 `FakeCommands`。
 
 主程序给全部数据做的备份，问 `backup/v1`（同一个包）：`list(())` 新的在前，`make(())` 现在做一份，`restore(Restore { name })` 换回某一份。`restore` 只在用户刚点了什么的时候能用，主程序会自己弹框再问一遍，点了“是”就关掉重开、换回数据，返回值说用户点没点“是”。磁盘满了是 `no-room`，备份坏了是 `damaged`，没有这一份是 `not-found`，前一件还没做完是 `busy`。测试用 `FakeBackups`。
@@ -1596,7 +1616,7 @@ for locale in LOCALES {
 
 - 开发包还没发到 crates.io。
 - `plugin dev` 只重编并打出错误。它的 `--app <主程序>` 用来把新包交给正在跑的浮屿，主程序那头还没接。
-- 桌面组件（`widget/v2` 现在只在首页画）、独立窗口、侧边翼、引导页、插件自己画的设置页等接入点：清单能写，主程序还不画。
+- 桌面组件（`widget/v2` 现在只在首页画）、侧边翼、引导页、插件自己画的设置页等接入点：清单能写，主程序还不画。
 - 命令不能打开岛或某一页；没有命令列表。
 - 绑活数据（滑条的 `bind`、`Figure::Live`、`Amount::Live`、`Sound::Live`、`Playhead::Live`）。
 - 页上单独的日期输入框（表单的 `Date` 和月历可以用）；把输入框标红。

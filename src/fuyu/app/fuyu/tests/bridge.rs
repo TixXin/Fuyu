@@ -20,6 +20,8 @@ mod lined;
 mod looked;
 #[path = "bridge/tray.rs"]
 mod tray;
+#[path = "bridge/windows.rs"]
+mod windows;
 
 use std::{
     collections::BTreeSet,
@@ -159,7 +161,7 @@ fn without_an_open_pop_up_nothing_leaves_and_nothing_opens(cx: &mut TestAppConte
         limits: Limits::default(),
         runtime: runtime.handle().clone(),
     }));
-    assert_eq!(plugins::popup_of(&kernel, "@me/gone", "open"), None);
+    assert_eq!(kernel.window_for("@me/gone", "open"), None);
     let (bridge, teller): (_, plugins::Teller) = plugins::Bridge::new(true);
     let host = bridge.clone();
     let island = cx.add_window(move |_, _| Island::new(host, IslandSettings::default(), Desk::new(Wishes::default(), []), Room { width: 1000.0, height: 700.0 }));

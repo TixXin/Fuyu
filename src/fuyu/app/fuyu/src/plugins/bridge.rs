@@ -22,7 +22,7 @@ use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, InteractiveElem
 use super::{
     assets, convert, home,
     pictures,
-    popups::Held,
+    popups::{Held, Places},
     takes::Takes,
 };
 
@@ -57,6 +57,10 @@ pub struct At {
 impl At {
     pub fn new(plugin: &str, point: Point, id: &str) -> Self {
         Self { plugin: plugin.into(), surface: Surface::new(point, id) }
+    }
+
+    pub fn name(&self) -> String {
+        format!("{}#{}", self.plugin, self.surface.id)
     }
 
     pub fn of(point: Point, key: &str) -> Option<Self> {
@@ -99,6 +103,7 @@ pub struct Bridge {
     presses: RefCell<HashMap<(Point, SharedString), Action>>,
     pub(super) room: Cell<(u32, u32)>,
     pub(super) popups: RefCell<HashMap<At, Held>>,
+    pub(super) places: Places,
     pub(super) data: RefCell<Option<PathBuf>>,
     pub(super) chinese: Cell<bool>,
     pub(super) held: RefCell<HashSet<At>>,
@@ -136,6 +141,7 @@ impl Bridge {
             presses: RefCell::default(),
             room: Cell::new((640, 360)),
             popups: RefCell::default(),
+            places: Places::default(),
             data: RefCell::default(),
             chinese: Cell::new(chinese),
             held: RefCell::default(),

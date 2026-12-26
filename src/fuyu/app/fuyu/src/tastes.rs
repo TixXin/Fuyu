@@ -14,7 +14,7 @@ use futures::channel::mpsc::UnboundedSender;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
-use crate::app::Event;
+use crate::{app::Event, plugins::popups::Put};
 
 pub const ISLAND: &str = "island";
 pub const LOOK: &str = "look";
@@ -25,6 +25,7 @@ const TRAY: &str = "tray";
 pub const PROXY: &str = "proxy";
 const LAST_PAGE: &str = "last_page";
 const POSITION: &str = "position";
+const WINDOWS: &str = "windows";
 
 pub struct Tastes(Preferences);
 
@@ -93,6 +94,10 @@ impl Tastes {
 
     pub fn position(&self) -> Noted<Option<Position>> {
         self.noted(POSITION)
+    }
+
+    pub fn windows(&self) -> Noted<Put> {
+        self.noted(WINDOWS)
     }
 
     fn known<T: Default + Serialize + DeserializeOwned>(&self, part: &str) -> T {

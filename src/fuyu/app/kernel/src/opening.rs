@@ -1,12 +1,18 @@
 use std::{
+    collections::BTreeMap,
     path::Path,
     sync::{Arc, Weak},
 };
 
-use fuyu_api::{Command, Failure, Manifest, Point};
+use fuyu_api::{Command, Failure, Manifest, Point, PointEntry};
 use serde_json::Value;
 
-use crate::{Kernel, lock, news::News, shared::Shared, unit::Msg};
+use crate::{
+    Kernel, lock,
+    news::{News, WindowAt},
+    shared::Shared,
+    unit::Msg,
+};
 
 const LINK_SCHEME: &str = "fuyu://";
 const RESERVED_FILES: [&str; 2] = [".fuyu", ".fuyuplug"];
@@ -20,7 +26,9 @@ fn link_target(link: &str) -> Option<String> {
         .filter(|head| head.eq_ignore_ascii_case(LINK_SCHEME))
         .map(|_| &link[LINK_SCHEME.len()..])?;
     let without_hash = rest.split_once('#').map_or(rest, |(before, _)| before);
-    let path = without_hash.split_once('?').map_or(without_hash, |(before, _)| before);
+    let path = without_hash
+        .split_once('?')
+        .map_or(without_hash, |(before, _)| before);
     let trimmed = path.trim_end_matches('/');
     if trimmed.is_empty() || trimmed.starts_with('/') {
         return None;
@@ -29,7 +37,9 @@ fn link_target(link: &str) -> Option<String> {
 }
 
 fn reserved_file(lower_name: &str) -> bool {
-    RESERVED_FILES.iter().any(|ending| lower_name.ends_with(ending))
+    RESERVED_FILES
+        .iter()
+        .any(|ending| lower_name.ends_with(ending))
 }
 
 #[derive(Clone)]
@@ -43,11 +53,6 @@ impl KernelRef {
 
 fn missing(what: String) -> Failure {
     Failure::new(Failure::NOT_FOUND, what)
-}
-
-fn view_of(command: &Command) -> &str {
-    let view = command.extra.get("view").and_then(Value::as_str);
-    view.unwrap_or_default()
 }
 
 impl Kernel {
@@ -134,7 +139,36 @@ impl Kernel {
         Ok(())
     }
 
-    pub fn close_window(&self, plugin: &str, window: &str) -> Result<(), Failure> {
+    pub fn chosen(
+        &self,
+        plugin: &str,
+        extra: &BTreeMap<String, Value>,
+        what: &str,
+    ) -> Option<String> {
+        let said = |name: &str| extra.get(name).and_then(Value::as_str);
+        let by_user = said(&format!("{what}_setting")).and_then(|key| {
+            let settings = self.settings(plugin).ok()?;
+            settings.get(key)?.as_str().map(str::to_owned)
+        });
+        by_user.or_else(|| said(what).map(str::to_owned))
+    }
+
+    fn view_of(&self, plugin: &str, manifest: &Manifest, command: &Command) -> Option<PointEntry> {
+        let find = |id: &str| manifest.points.iter().find(|point| point.id == id).cloned();
+        let chosen = self.chosen(plugin, &command.extra, "view");
+        chosen
+            .and_then(|id| find(&id))
+            .or_else(|| find(command.extra.get("view")?.as_str()?))
+    }
+
+    pub fn window_for(&self, plugin: &str, command: &str) -> Option<String> {
+        let (_, manifest) = self.manifest_of(plugin)?;
+        let command = manifest.commands.iter().find(|known| known.id == command)?;
+        let view = self.view_of(plugin, &manifest, command)?;
+        (view.kind == Point::Window).then_some(view.id)
+    }
+
+    fn window_of(&self, plugin: &str, window: &str) -> Result<Arc<str>, Failure> {
         let (plugin, manifest) = self
             .manifest_of(plugin)
             .ok_or_else(|| missing(format!("{plugin} is not there or is off")))?;
@@ -142,9 +176,35 @@ impl Kernel {
             .points
             .iter()
             .any(|point| point.kind == Point::Window && point.id == window);
-        if !known {
-            return Err(missing(format!("{plugin} has no window {window}")));
+        if known {
+            Ok(plugin)
+        } else {
+            Err(missing(format!("{plugin} has no window {window}")))
         }
+    }
+
+    pub fn open_window(
+        &self,
+        plugin: &str,
+        window: &str,
+        at: Option<WindowAt>,
+        by_user: bool,
+    ) -> Result<(), Failure> {
+        let plugin = self.window_of(plugin, window)?;
+        if !by_user {
+            let refused = "a window opens only when the user asked for it";
+            return Err(Failure::new(Failure::UNSUPPORTED, refused));
+        }
+        self.0.tell(News::OpenWindow {
+            plugin,
+            window: window.to_owned(),
+            at,
+        });
+        Ok(())
+    }
+
+    pub fn close_window(&self, plugin: &str, window: &str) -> Result<(), Failure> {
+        let plugin = self.window_of(plugin, window)?;
         self.0.tell(News::CloseWindow {
             plugin,
             window: window.to_owned(),
@@ -153,11 +213,21 @@ impl Kernel {
     }
 
     pub(crate) fn open_for(&self, plugin: &str, command: &str) {
-        let opens = self.manifest_of(plugin).and_then(|(_, manifest)| {
+        let opened = self.manifest_of(plugin).and_then(|(_, manifest)| {
             let known = manifest.commands.iter().find(|known| known.id == command)?;
-            known.opens_island.then(|| view_of(known).to_owned())
+            match self.view_of(plugin, &manifest, known) {
+                Some(view) if view.kind == Point::Window => {
+                    Some(self.open_window(plugin, &view.id, None, true))
+                }
+                view if known.opens_island => {
+                    let said = known.extra.get("view").and_then(Value::as_str);
+                    let page = view.map(|view| view.id).or(said.map(str::to_owned));
+                    Some(self.open_page(plugin, &page.unwrap_or_default(), true))
+                }
+                _ => None,
+            }
         });
-        if let Some(Err(failure)) = opens.map(|page| self.open_page(plugin, &page, true)) {
+        if let Some(Err(failure)) = opened {
             self.0.trouble(None, failure.message);
         }
     }
@@ -183,7 +253,9 @@ impl Kernel {
         self.commands().into_iter().find_map(|listed| {
             let matched = listed.command.opens_files.iter().any(|suffix| {
                 let suffix = suffix.to_lowercase();
-                !RESERVED_FILES.contains(&suffix.as_str()) && lower.len() > suffix.len() && lower.ends_with(&suffix)
+                !RESERVED_FILES.contains(&suffix.as_str())
+                    && lower.len() > suffix.len()
+                    && lower.ends_with(&suffix)
             });
             matched.then_some((listed.plugin, listed.command.id))
         })

@@ -48,7 +48,7 @@ pub use keys::{Brought, Listed, same_key};
 pub use ledger::Ledger;
 pub use limits::Limits;
 pub use names::{is_plugin_id, is_version};
-pub use news::{News, Tells};
+pub use news::{News, Tells, WindowAt};
 pub use opening::KernelRef;
 pub use package::{CODE, MANIFEST, Package, problems};
 pub use preferences::Preferences;

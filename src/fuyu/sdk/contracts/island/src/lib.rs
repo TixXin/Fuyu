@@ -25,6 +25,27 @@ pub struct Settings {
     pub plugin: String,
 }
 
+/// Where a window of yours comes up.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WindowAt {
+    /// Beside the mouse pointer.
+    #[default]
+    Pointer,
+    /// In the middle of the screen the pointer is on.
+    Center,
+}
+
+/// Which of your windows to open.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OpenWindow {
+    /// The id of your `plugin-window/v1` contribution.
+    pub window: String,
+    /// Where it comes up when it is not open yet. Without it, where your manifest or the user says.
+    pub at: Option<WindowAt>,
+}
+
 /// Which of your windows to close.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -91,7 +112,11 @@ service! {
         /// up before yours can go on. Only when the user asked for it: fails with `unsupported`
         /// otherwise, and with `not-found` when that plugin is off or not there.
         async fn settings(Settings) -> ();
-        /// Close a pop-up of your own. Closing one that is not open does nothing; `not-found` when
+        /// Open a window of your own, or bring it to the front when it is open already. Only when
+        /// the user asked for it: fails with `unsupported` otherwise, and with `not-found` when you
+        /// have no such window.
+        async fn open_window(OpenWindow) -> ();
+        /// Close a window of your own. Closing one that is not open does nothing; `not-found` when
         /// you have no such window.
         async fn close_window(CloseWindow) -> ();
         /// Say that a page of your own is busy, such as with a text half written: while it shows,
@@ -115,6 +140,7 @@ pub struct FakeIsland(Mutex<Asked>);
 struct Asked {
     pages: Vec<Option<String>>,
     settings: Vec<String>,
+    windows: Vec<OpenWindow>,
     closed: Vec<String>,
     held: Vec<Hold>,
     stays: Vec<bool>,
@@ -129,6 +155,11 @@ impl FakeIsland {
     /// The plugins whose settings were asked for, in order; empty is the caller itself.
     pub fn settings_asked(&self) -> Vec<String> {
         self.lock().settings.clone()
+    }
+
+    /// The windows asked to be opened, in order.
+    pub fn windows_asked(&self) -> Vec<OpenWindow> {
+        self.lock().windows.clone()
     }
 
     /// The windows asked to be closed, in order.
@@ -164,6 +195,11 @@ impl Island for FakeIsland {
 
     fn settings(&self, _caller: Caller, request: Settings) -> BoxFuture<'_, Result<(), Failure>> {
         self.lock().settings.push(request.plugin);
+        Box::pin(std::future::ready(Ok(())))
+    }
+
+    fn open_window(&self, _caller: Caller, request: OpenWindow) -> BoxFuture<'_, Result<(), Failure>> {
+        self.lock().windows.push(request);
         Box::pin(std::future::ready(Ok(())))
     }
 

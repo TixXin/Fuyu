@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use app_kernel::{Kernel, KernelRef, Listed, Plugin as Installed, Status};
 use app_system_base::flow::PerPlugin;
-use fuyu_contracts_island::{CloseWindow, Hold, Island, IslandV1, Open, Settings, Stay};
+use fuyu_contracts_island::{CloseWindow, Hold, Island, IslandV1, Open, OpenWindow, Settings, Stay, WindowAt};
 use fuyu_contracts_plugins::commands::{Command, Commands, CommandsV1, Plugin, Run};
 use fuyu_system_base::{BoxFuture, Caller, Failure};
 
@@ -122,6 +122,17 @@ impl Island for Desk {
         })
     }
 
+    fn open_window(&self, caller: Caller, wanted: OpenWindow) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let plugin = caller.plugin().unwrap_or_default();
+            let at = wanted.at.map(|at| match at {
+                WindowAt::Pointer => app_kernel::WindowAt::Pointer,
+                WindowAt::Center => app_kernel::WindowAt::Center,
+            });
+            self.kernel()?.open_window(plugin, &wanted.window, at, caller.by_user)
+        })
+    }
+
     fn close_window(&self, caller: Caller, shut: CloseWindow) -> Answer<'_, ()> {
         Box::pin(async move {
             let plugin = caller.plugin().unwrap_or_default();
@@ -216,6 +227,7 @@ commands = [
                     News::Open { plugin, page, .. } => format!("{plugin}/{page}"),
                     News::Fold => "fold".to_owned(),
                     News::Settings { plugin } => format!("settings {plugin}"),
+                    News::OpenWindow { plugin, window, at } => format!("window {plugin}/{window} {at:?}"),
                     News::CloseWindow { plugin, window } => format!("close {plugin}/{window}"),
                     News::Hold { plugin, page, held } => format!("hold {plugin}/{page} {held}"),
                     News::Stay { plugin, on } => format!("stay {plugin} {on}"),
@@ -266,11 +278,15 @@ commands = [
         ] {
             assert!(island.settings(who, of(whose)).await.unwrap_err().is(why), "{whose}");
         }
-        island.settings(asked, of("")).await.unwrap();
+        island.settings(asked.clone(), of("")).await.unwrap();
         let another = Caller { by_user: true, ..Caller::of(&"@b/two".into()) };
         island.settings(another, of("@a/one")).await.unwrap();
         let shut = |window: &str| CloseWindow { window: window.into() };
         island.close_window(itself.clone(), shut("pop")).await.unwrap();
+        let up = |window: &str, at| OpenWindow { window: window.into(), at };
+        assert!(island.open_window(itself.clone(), up("pop", None)).await.unwrap_err().is(Failure::UNSUPPORTED));
+        assert!(island.open_window(asked.clone(), up("main", None)).await.unwrap_err().is(Failure::NOT_FOUND));
+        island.open_window(asked, up("pop", Some(WindowAt::Center))).await.unwrap();
         assert!(island.close_window(itself.clone(), shut("main")).await.unwrap_err().is(Failure::NOT_FOUND));
         let busy = |page: &str, held: bool| Hold { page: page.into(), held };
         island.hold(itself.clone(), busy("", true)).await.unwrap();
@@ -278,7 +294,7 @@ commands = [
         assert!(island.hold(itself.clone(), busy("side", true)).await.unwrap_err().is(Failure::NOT_FOUND));
         island.stay(itself.clone(), Stay { on: true }).await.unwrap();
         island.stay(itself, Stay { on: false }).await.unwrap();
-        assert_eq!(*news.lock().unwrap(), ["@a/one/main", "fold", "settings @a/one", "settings @a/one", "close @a/one/pop", "hold @a/one/main true", "hold @a/one/main false", "stay @a/one true", "stay @a/one false"]);
+        assert_eq!(*news.lock().unwrap(), ["@a/one/main", "fold", "settings @a/one", "settings @a/one", "close @a/one/pop", "window @a/one/pop Some(Center)", "hold @a/one/main true", "hold @a/one/main false", "stay @a/one true", "stay @a/one false"]);
 
         kernel.turn_off("@a/one", Why::User).await.unwrap();
         assert!(commands.list(nobody(), ()).await.unwrap().is_empty());

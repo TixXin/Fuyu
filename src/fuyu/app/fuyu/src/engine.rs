@@ -40,7 +40,7 @@ use crate::{
     old,
     pins,
     places::{self, Places},
-    plugins::{Teller, popup_of},
+    plugins::Teller,
     proxy,
     start::Asks,
     words::{Lang, Word},
@@ -147,7 +147,7 @@ fn pressed(kernel: Weak<Kernel>, runtime: Handle, events: UnboundedSender<Event>
         if plugin == island_keys::OWNER {
             return drop(events.unbounded_send(Event::IslandKey(command.to_owned())));
         }
-        if let Some(id) = kernel.upgrade().and_then(|kernel| popup_of(&kernel, plugin, command)) {
+        if let Some(id) = kernel.upgrade().and_then(|kernel| kernel.window_for(plugin, command)) {
             return drop(events.unbounded_send(Event::Popup { plugin: plugin.to_owned(), id }));
         }
         let (kernel, plugin, command) = (kernel.clone(), plugin.to_owned(), command.to_owned());
@@ -166,7 +166,7 @@ fn write_down(news: &News) {
         News::Status { plugin, status: Status::Broken { why } } => log::warn!("{plugin} is broken: {why}"),
         News::Status { plugin, status } => log::info!("{plugin}: {status:?}"),
         News::Trouble { plugin, detail } => log::warn!("plugins: {}: {detail}", plugin.as_deref().unwrap_or("kernel")),
-        News::Plugins | News::Commands | News::Open { .. } | News::Fold | News::Settings { .. } | News::CloseWindow { .. } | News::Hold { .. } | News::Stay { .. } | News::Changed { .. } | News::Placed { .. } | News::Edit { .. } | News::Log { .. } => {}
+        News::Plugins | News::Commands | News::Open { .. } | News::Fold | News::Settings { .. } | News::OpenWindow { .. } | News::CloseWindow { .. } | News::Hold { .. } | News::Stay { .. } | News::Changed { .. } | News::Placed { .. } | News::Edit { .. } | News::Log { .. } => {}
     }
 }
 

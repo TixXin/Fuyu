@@ -599,6 +599,12 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     settings.desk().helper_ready(Arc::new(Help { mood, log: places.log(), engine: Arc::clone(&engine), events: events.clone() }));
     let changes = events.clone();
     let card_keys = Arc::new(CardKeys::new(events.clone()));
+    let windows = tastes.windows();
+    bridge.keeps_windows(windows.read().unwrap_or_default(), move |put, cx| {
+        let windows = windows.clone();
+        windows.note(put);
+        cx.background_executor().spawn(async move { windows.save() }).detach();
+    });
     let last_page = tastes.last_page();
     let begins_at = last_page.read();
     let (pins, pinned) = pins::wire();

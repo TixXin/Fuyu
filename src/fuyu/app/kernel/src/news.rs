@@ -4,6 +4,12 @@ use fuyu_api::{Edit, Surface};
 
 use crate::Status;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindowAt {
+    Pointer,
+    Center,
+}
+
 #[derive(Debug)]
 pub enum News {
     Plugins,
@@ -16,6 +22,11 @@ pub enum News {
     Fold,
     Settings {
         plugin: Arc<str>,
+    },
+    OpenWindow {
+        plugin: Arc<str>,
+        window: String,
+        at: Option<WindowAt>,
     },
     CloseWindow {
         plugin: Arc<str>,

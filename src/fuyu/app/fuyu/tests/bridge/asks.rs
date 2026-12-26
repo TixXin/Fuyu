@@ -53,6 +53,11 @@ impl Rig {
     }
 
     pub fn with(cx: &mut TestAppContext, script: fn() -> fake::Act, plugins_of: &[(&str, &[String])], before: impl FnOnce(&Rc<plugins::Bridge>)) -> Self {
+        let said: Vec<_> = plugins_of.iter().map(|(id, points)| (*id, format!("points = [{}]", points.join(", ")))).collect();
+        Self::said(cx, script, &said, before)
+    }
+
+    pub fn said(cx: &mut TestAppContext, script: fn() -> fake::Act, plugins_of: &[(&str, String)], before: impl FnOnce(&Rc<plugins::Bridge>)) -> Self {
         cx.executor().allow_parking();
         let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("a runtime");
         let world = {
@@ -60,8 +65,8 @@ impl Rig {
             fake::World::new()
         };
         world.fakes.script("drawing", script);
-        for (id, points) in plugins_of {
-            runtime.block_on(world.install(id, "drawing", &format!("points = [{}]", points.join(", "))));
+        for (id, more) in plugins_of {
+            runtime.block_on(world.install(id, "drawing", more));
         }
         runtime.block_on(world.until(|world| world.kernel.plugins().iter().all(|plugin| !matches!(plugin.status, Status::Off { .. }))));
         cx.update(|cx| install(Theme::new(&Spec::default()), cx));
